@@ -1,0 +1,9 @@
+[package]
+name = "jf-db"
+description = "Postgres via sqlx: migrations and repositories (L2)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true

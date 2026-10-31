@@ -1,0 +1,26 @@
+# 0001. Stack and architecture
+
+## Context
+
+We rewrite Jellyfin 10.11.11 (server and web) in Rust. Official clients must
+keep working unchanged, so the wire format (JSON field names, enums, IDs,
+dates) must match exactly. The reference sources are read-only; the port
+reproduces behaviour, never C# structure.
+
+## Decision
+
+HTTP: axum 0.8 + tower-http on tokio, thin handlers. Database: PostgreSQL via
+sqlx (tokio, rustls) with our own clean schema under `sqlx migrate`; Jellyfin's
+SQLite is imported one-time in Phase 17. Web: Leptos 0.8, client-side rendered
+(WASM, trunk), talking only through the public API. Media: a `MediaBackend`
+trait tried in order — native Rust, GPU pipeline (Phase 15), then a
+jellyfin-ffmpeg subprocess fallback (software-only args, never feature-gated
+off). License: GPL-2.0-only with a `deny.toml` whitelist (no Apache-2.0-only).
+
+## Consequences
+
+Layers: L0 `jf-model`/`jf-core` (no frameworks) → L1 `jf-naming`/`jf-probe`/
+`jf-images` → L2 `jf-db` → L3 `jf-auth`→`jf-library`→`jf-media`→`jf-providers`
+→ L4 `jf-api` (thin axum) → L5 `jf-server` (wiring only); `jf-web` depends on
+`jf-model` only. Dependencies point down, no cycles. Enforced by
+`xtask check-layers`.

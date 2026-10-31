@@ -1,0 +1,9 @@
+[package]
+name = "jf-web"
+description = "Leptos CSR web client (web)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,9 @@
+[package]
+name = "jf-naming"
+description = "Pure filename parsing, port of Emby.Naming (L1)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true

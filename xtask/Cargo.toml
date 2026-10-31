@@ -1,0 +1,9 @@
+[package]
+name = "xtask"
+description = "Codegen and helper commands (outside the layer model)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true

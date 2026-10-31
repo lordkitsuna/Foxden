@@ -230,16 +230,24 @@ are strings; `Option` fields skip when null only where Jellyfin does.
   comma/pipe-delimited query lists, bool-as-string query values.
 
 ### Phase 2: Naming (jf-naming), port of Emby.Naming (4.0K lines, 3.1K test lines)
-Pure logic, no IO; the calibration phase for sub-step size.
-- P2.1 Common: `NamingOptions` (the big regex/extension tables), `MediaType`,
-  `EpisodeExpression` (`Emby.Naming/Common`, 1.0K).
-- P2.2 Video part 1: `CleanDateTimeParser`, `CleanStringParser`,
-  `Format3DParser`, `StubResolver`, `ExtraRuleResolver`.
-- P2.3 Video part 2: `VideoResolver`, `StackResolver`, `VideoListResolver`,
-  `FileStack`, `ExtraResult`.
-- P2.4 TV: `EpisodePathParser`, `EpisodeResolver`, `SeasonPathParser`,
-  `SeriesPathParser`, `SeriesResolver`, `TvParserHelpers` (0.9K).
-- P2.5 Audio, AudioBook, ExternalFiles (0.8K).
+Pure logic, no IO; the calibration phase for sub-step size. Final split from
+the P0.1 inventory in `docs/naming-split.md`:
+- P2.1 Common I: `MediaType`, `EpisodeExpression` (0.1K).
+- P2.2 Common II: `NamingOptions` (0.9K; data tables — the one oversized
+  sub-step, mostly extension/flag/regex string tables plus `Compile`).
+- P2.3 Video part 1: `CleanDateTimeParser`, `CleanStringParser`,
+  `Format3DParser`, `StubResolver`, `ExtraRuleResolver` + their rule/result
+  models (0.5K).
+- P2.4 Video part 2: `VideoResolver`, `VideoFileInfo`, `VideoInfo`,
+  `FileStackRule` (0.4K).
+- P2.5 Video part 3: `StackResolver`, `VideoListResolver`, `FileStack` (0.4K).
+- P2.6 TV part 1: `EpisodePathParser`, `EpisodeResolver`, `EpisodeInfo`,
+  `TvParserHelpers` + result types (0.5K).
+- P2.7 TV part 2: `SeasonPathParser`, `SeriesPathParser`, `SeriesResolver`,
+  `SeriesInfo` + result types (0.4K).
+- P2.8 Audio + AudioBook: `AlbumParser`, `AudioFileParser`, AudioBook parsers,
+  `AudioBookListResolver`, `AudioBookResolver` + models (0.6K).
+- P2.9 ExternalFiles: `ExternalPathParser` + result (0.2K).
 
 ### Phase 3: Database and domain model (jf-db, jf-core)
 Before P3.1 the user provides a dev Postgres (apply bundle) and `DATABASE_URL`

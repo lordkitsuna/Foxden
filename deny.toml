@@ -1,0 +1,19 @@
+# GPL-2.0-compatible license whitelist.
+# Apache-2.0-only is intentionally NOT allowed: it is incompatible with
+# GPL-2.0-only. Dual licenses such as "MIT OR Apache-2.0" pass because the
+# MIT alternative is allowed.
+
+[licenses]
+allow = [
+    "MIT",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "Unicode-3.0",
+    "MPL-2.0",
+    "CC0-1.0",
+    "GPL-2.0-only",
+    "GPL-2.0-or-later",
+    "LGPL-2.1-or-later",
+]
