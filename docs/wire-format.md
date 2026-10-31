@@ -31,7 +31,9 @@ only in naming policy.
 
 ## IDs, ticks, dates
 
-- Item ID = `Guid(MD5(UTF-16LE bytes of (Type.FullName + lowercased path)))`; paths under the program-data root are normalized first. `reference/server/Emby.Server.Implementations/Library/LibraryManager.cs:631-658`, `reference/server/MediaBrowser.Common/Extensions/BaseExtensions.cs:30-34`.
+- Item ID = `new Guid(MD5(UTF-16LE bytes of (Type.FullName + key)))`; `key` is the path, with paths under the program-data root made relative and `\`-separated first. `reference/server/Emby.Server.Implementations/Library/LibraryManager.cs:631-658`, `reference/server/MediaBrowser.Common/Extensions/BaseExtensions.cs:30-34`.
+- The key is lowercased **only** when `EnableCaseSensitiveItemIds` is false; the default is **true** (`reference/server/MediaBrowser.Model/Configuration/ServerConfiguration.cs:89`), so by default the path keeps its case.
+- Byte order: .NET `new Guid(byte[16])` reads the first 4-2-2 bytes little-endian, so `ToString("N")` is not the MD5 hex. In Rust use `Uuid::from_bytes_le(md5)`. Test vector: key `MediaBrowser.Controller.Entities.Movies.Movie/media/movies/x.mkv` → MD5 `e3b04522a3f64af8b38468bde2350d2e` → item ID `2245b0e3f6a3f84ab38468bde2350d2e`.
 - GUIDs on the wire are 32 lowercase hex, no dashes (see table).
 - Ticks: `i64` in units of 100 ns (PLAN.md, P1.5).
 

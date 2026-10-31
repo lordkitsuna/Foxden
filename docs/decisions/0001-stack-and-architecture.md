@@ -11,11 +11,12 @@ reproduces behaviour, never C# structure.
 
 HTTP: axum 0.8 + tower-http on tokio, thin handlers. Database: PostgreSQL via
 sqlx (tokio, rustls) with our own clean schema under `sqlx migrate`; Jellyfin's
-SQLite is imported one-time in Phase 17. Web: Leptos 0.8, client-side rendered
+SQLite is imported one-time in Phase 18. Web: Leptos 0.8, client-side rendered
 (WASM, trunk), talking only through the public API. Media: a `MediaBackend`
-trait tried in order — native Rust, GPU pipeline (Phase 15), then a
+trait tried in order — native Rust, GPU pipeline (Phase 16), then a
 jellyfin-ffmpeg subprocess fallback (software-only args, never feature-gated
-off). License: GPL-2.0-only with a `deny.toml` whitelist (no Apache-2.0-only).
+off). Metadata: local sidecars written by Sonarr/Radarr/Lidarr are the source
+of truth; no remote matching by default. License: GPL-2.0-only with a `deny.toml` whitelist (no Apache-2.0-only).
 
 ## Consequences
 

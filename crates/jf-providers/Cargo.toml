@@ -1,6 +1,6 @@
 [package]
 name = "jf-providers"
-description = "Metadata providers: NFO, TMDB, MusicBrainz, AudioDb, OMDb (L3)."
+description = "Metadata refresh pipeline, MetadataProvider trait, editor overrides (L3)."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

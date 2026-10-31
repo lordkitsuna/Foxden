@@ -13,7 +13,7 @@ subprocess fallback. Full decisions: PLAN.md section 1.
 - Wire facts: `docs/wire-format.md`; naming inventory/split: `docs/naming-split.md`.
 
 ## Plan
-Phases 0–17 in PLAN.md. Current phase: 0 (Bootstrap).
+Phases 0–19 in PLAN.md. Current phase: 0 (Bootstrap).
 
 ## Done
 - Repo created with PLAN.md, PROGRESS.md, spec and reference sources (by the user).

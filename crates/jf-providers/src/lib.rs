@@ -1,1 +1,1 @@
-//! Metadata providers: NFO, TMDB, MusicBrainz, AudioDb, OMDb (L3).
+//! Metadata refresh pipeline, MetadataProvider trait, editor overrides (L3).

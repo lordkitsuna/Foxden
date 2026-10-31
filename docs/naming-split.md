@@ -104,3 +104,8 @@ rule. It also omitted the model/result classes.
 | P2.7 TV part 2 | SeasonPathParser+Result, SeriesPathParser+Result, SeriesResolver, SeriesInfo | 358 |
 | P2.8 Audio + AudioBook | AlbumParser, AudioFileParser, AudioBookFileInfo/Info, AudioBook{FilePath,Name}Parser+Results, AudioBookListResolver, AudioBookResolver | 608 |
 | P2.9 ExternalFiles | ExternalPathParser+Result | 192 |
+
+Revised after the P0.1 review: `NamingOptions` is built from `ExtraRule`,
+`StubTypeRule`, `Format3DRule`, `FileStackRule` and `EpisodeExpression`, so
+those types moved into P2.1 and `NamingOptions` follows in P2.2. PLAN.md
+Phase 2 is authoritative.

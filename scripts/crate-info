@@ -1,0 +1,71 @@
+#!/usr/bin/env python3
+"""crate-info <crate>[@<version>] [...] [--deps]
+
+For each crate prints: latest stable version (or the given one), newer
+prerelease if any, license, rust-version, ALL features with what they enable
+(cargo info hides deactivated ones), and with --deps the normal dependencies.
+Uses the crates.io API only (sends the User-Agent it requires).
+Helpers use this instead of fetching crates.io or docs.rs pages.
+"""
+import json, sys, urllib.request, urllib.error
+
+API = "https://crates.io/api/v1/crates"
+UA = {"User-Agent": "crate-info (local coding agent helper)"}
+
+def get(url):
+    req = urllib.request.Request(url, headers=UA)
+    with urllib.request.urlopen(req, timeout=30) as r:
+        return json.loads(r.read())
+
+def info(spec, deps):
+    name, _, ver = spec.partition("@")
+    try:
+        c = get(f"{API}/{name}")
+    except urllib.error.HTTPError as e:
+        print(f"{name}: NOT FOUND on crates.io (HTTP {e.code})\n"); return
+    except Exception as e:
+        print(f"{name}: could not reach crates.io ({e})\n"); return
+    crate = c["crate"]
+    stable = crate.get("max_stable_version")
+    newest = crate.get("max_version")
+    if ver:
+        listed = c.get("versions") or []
+        match = [v["num"] for v in listed if v["num"] == ver or v["num"].startswith(ver + ".")]
+        match = [m for m in match if "-" not in m] or match
+        if match:
+            ver = match[0]  # versions are listed newest first
+        elif listed:
+            print(f"{name}@{ver}: no such version (latest stable {stable})\n"); return
+        # no version list in the response: try the exact version as given
+    else:
+        ver = stable or newest
+    v = get(f"{API}/{name}/{ver}")["version"]
+    print(f"{name} {ver}")
+    print(f"  latest stable:  {stable}")
+    if newest and newest != stable:
+        print(f"  newest (pre):   {newest}")
+    print(f"  license:        {v.get('license')}")
+    print(f"  rust-version:   {v.get('rust_version') or '-'}")
+    print(f"  published:      {v.get('created_at', '')[:10]}")
+    feats = v.get("features") or {}
+    print(f"  features ({len(feats)}):")
+    for k in sorted(feats, key=lambda k: (k != "default", k)):
+        print(f"    {k} = {feats[k]}")
+    if deps:
+        d = get(f"{API}/{name}/{ver}/dependencies")["dependencies"]
+        normal = [x for x in d if x["kind"] == "normal"]
+        print(f"  dependencies ({len(normal)} normal):")
+        for x in sorted(normal, key=lambda x: x["crate_id"]):
+            opt = " (optional)" if x["optional"] else ""
+            print(f"    {x['crate_id']} {x['req']}{opt}")
+    print()
+
+def main():
+    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    if not args:
+        print(__doc__); sys.exit(1)
+    for a in args:
+        info(a, "--deps" in sys.argv)
+
+if __name__ == "__main__":
+    main()

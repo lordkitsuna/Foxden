@@ -261,16 +261,26 @@ are strings; `Option` fields skip when null only where Jellyfin does.
   comma/pipe-delimited query lists, bool-as-string query values.
 
 ### Phase 2: Naming (jf-naming), port of Emby.Naming (4.0K lines, 3.1K test lines)
-Pure logic, no IO; the calibration phase for sub-step size. Final split from
-the P0.1 inventory in `docs/naming-split.md`:
-- P2.1 Common I: `MediaType`, `EpisodeExpression` (0.1K).
-- P2.2 Common II: `NamingOptions` (0.9K; data tables — the one oversized
-  sub-step, mostly extension/flag/regex string tables plus `Compile`).
+Pure logic, no IO; the calibration phase for sub-step size. Split from the
+P0.1 inventory in `docs/naming-split.md`, reordered so every sub-step only
+uses types that already exist (`NamingOptions` is built from the rule types).
+Decisions for the whole phase:
+- Regexes: `fancy-regex` (MIT), because the .NET patterns use lookarounds
+  (`(?<=`, `(?!`; 15 in `NamingOptions.cs`). Port patterns verbatim;
+  `RegexOptions.IgnoreCase` → `(?i)`. Compile each table once with
+  `std::sync::LazyLock`, never per call.
+- `ExtraType` is a domain enum in `jf-core` mirroring
+  `MediaBrowser.Model.Entities.ExtraType`; `jf-naming` never uses `jf-model`.
+- P2.1 Shared types: `MediaType`, `EpisodeExpression`, and the rule/model
+  types `NamingOptions` needs: `ExtraRule`, `ExtraRuleType`, `StubTypeRule`,
+  `Format3DRule`, `FileStackRule`, plus `ExtraType` in jf-core (0.3K).
+- P2.2 `NamingOptions` (0.9K, mostly data tables plus `Compile`): one module
+  per table group (extensions, flags/delimiters, episode expressions,
+  extras/stub/3D/stacking rules, clean strings) so files stay ≤ ~400 lines.
 - P2.3 Video part 1: `CleanDateTimeParser`, `CleanStringParser`,
-  `Format3DParser`, `StubResolver`, `ExtraRuleResolver` + their rule/result
-  models (0.5K).
-- P2.4 Video part 2: `VideoResolver`, `VideoFileInfo`, `VideoInfo`,
-  `FileStackRule` (0.4K).
+  `Format3DParser`, `StubResolver`, `ExtraRuleResolver` + their result types
+  (0.4K).
+- P2.4 Video part 2: `VideoResolver`, `VideoFileInfo`, `VideoInfo` (0.35K).
 - P2.5 Video part 3: `StackResolver`, `VideoListResolver`, `FileStack` (0.4K).
 - P2.6 TV part 1: `EpisodePathParser`, `EpisodeResolver`, `EpisodeInfo`,
   `TvParserHelpers` + result types (0.5K).
