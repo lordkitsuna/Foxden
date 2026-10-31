@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+<tvshow>
+  <title>Spice and Wolf</title>
+  <rating>7.7</rating>
+  <plot>Lawrence, a traveling merchant, finds a nude girl with the ears and tail of a wolf asleep in his cart. She is Holo, a harvest goddess with an untamed beast lurking inside. Armed with his street smarts and her animal instincts, a simple peddler and a forgotten deity journey through the countryside while reaping the riches of happiness and exposing the bankruptcy which dwells in the human heart.</plot>
+  <mpaa>TV-14</mpaa>
+  <id>81178</id>
+  <uniqueid type="tvdb" default="true">81178</uniqueid>
+  <uniqueid type="imdb">tt1158671</uniqueid>
+  <uniqueid type="tmdb">26707</uniqueid>
+  <uniqueid type="tvmaze">6608</uniqueid>
+  <genre>Adventure</genre>
+  <genre>Anime</genre>
+  <genre>Drama</genre>
+  <genre>Fantasy</genre>
+  <genre>History</genre>
+  <genre>Romance</genre>
+  <genre>Travel</genre>
+  <status>Ended</status>
+  <premiered>2008-01-08</premiered>
+  <enddate>2009-09-24</enddate>
+  <studio>Tokyo MX</studio>
+  <actor>
+    <name>Jun Fukuyama</name>
+    <role>Kraft Lawrence</role>
+    <thumb>https://artworks.thetvdb.com/banners/person/302324/61c97a6e83c7f.jpg</thumb>
+  </actor>
+  <actor>
+    <name>Ami Koshimizu</name>
+    <role>Holo</role>
+    <thumb>https://artworks.thetvdb.com/banners/person/307435/68cd10efc8c37.jpg</thumb>
+  </actor>
+  <actor>
+    <name>Yuuya Uchida</name>
+    <role>Rigolo Deidre</role>
+    <thumb>https://artworks.thetvdb.com/banners/person/7882262/primary.jpg</thumb>
+  </actor>
+  <actor>
+    <name>Aki Toyosaki</name>
+    <role>Merta</role>
+    <thumb>https://artworks.thetvdb.com/banners/person/307442/5f17048a7df61.jpg</thumb>
+  </actor>
+  <actor>
+    <name>Romi Park</name>
+    <role>Fleur Bolan</role>
+    <thumb>https://artworks.thetvdb.com/banners/person/7899825/primary.jpg</thumb>
+  </actor>
+  <actor>
+    <name>Saeko Chiba</name>
+    <role>Fermi Amarti</role>
+    <thumb>https://artworks.thetvdb.com/banners/person/292119/primary.jpg</thumb>
+  </actor>
+  <actor>
+    <name>Akeno Watanabe</name>
+    <role>Deanna Rubens</role>
+    <thumb>https://artworks.thetvdb.com/banners/person/292473/6204caf40f297.jpg</thumb>
+  </actor>
+  <actor>
+    <name>Sara Nakayama</name>
+    <role>Helena</role>
+    <thumb>https://artworks.thetvdb.com/banners/person/7922990/primary.jpg</thumb>
+  </actor>
+  <actor>
+    <name>Rikiya Koyama</name>
+    <role>Mark Cole</role>
+    <thumb>https://artworks.thetvdb.com/banners/person/293454/primary.jpg</thumb>
+  </actor>
+  <actor>
+    <name>Mai Nakahara</name>
+    <role>Nora Arendt</role>
+    <thumb>https://artworks.thetvdb.com/banners/person/352973/61efba583abb6.jpg</thumb>
+  </actor>
+  <actor>
+    <name>Kaori Nazuka</name>
+    <role>Chloe</role>
+    <thumb>https://artworks.thetvdb.com/banners/person/400984/61e44963215e2.jpg</thumb>
+  </actor>
+  <actor>
+    <name>Susumu Akagi</name>
+    <role>Gi Batos</role>
+    <thumb>https://artworks.thetvdb.com/banners/person/8007257/primary.jpg</thumb>
+  </actor>
+</tvshow>

@@ -26,14 +26,14 @@ These decisions are final; do not re-open them.
   managed by `sqlx migrate` (files in `crates/jf-db/migrations`). Use the
   `query!`/`query_as!` macros with offline data (`.sqlx/` committed, refreshed by
   `cargo sqlx prepare --workspace`). A one-time importer from Jellyfin's
-  `jellyfin.db` (SQLite) comes late (Phase 17).
+  `jellyfin.db` (SQLite) comes late (Phase 18).
 - **Item IDs:** the same scheme as Jellyfin (MD5 over type name + path, see
   `LibraryManager.GetNewItemId`), so the importer and clients see stable IDs.
 - **Media:** everything behind a `MediaBackend` trait in `jf-media`. For each
   job the server tries backends in order and uses the first that can do it:
   1. **Native Rust:** probing, remux/HLS packaging (fMP4 and TS), subtitle
-     extraction/conversion, images, audio decode/encode (Phase 16 crates).
-  2. **GPU pipeline (Phase 15):** Vulkan Video decode → libplacebo (scale,
+     extraction/conversion, images, audio decode/encode (Phase 17 crates).
+  2. **GPU pipeline (Phase 16):** Vulkan Video decode → libplacebo (scale,
      colour, HDR tone mapping, subtitle overlay) → Vulkan Video encode, all on
      the GPU. One code path for AMD, Intel and NVIDIA. We never port the
      VAAPI/QSV/NVENC/AMF branches of `EncodingHelper`.
@@ -49,6 +49,35 @@ These decisions are final; do not re-open them.
     warning and shows it on the dashboard.
   - Each backend reports per job *why* it declined (logged at debug), so "why
     did this use ffmpeg?" is always answerable.
+- **Metadata: local sidecars are the source of truth.** The default assumes a
+  manager such as Sonarr/Radarr/Lidarr has already matched every file and
+  written Kodi-style metadata next to the media: `tvshow.nfo`, `season.nfo`,
+  per-episode `<name>.nfo`, `movie.nfo` / `<name>.nfo`, `artist.nfo`,
+  `album.nfo`, plus local artwork (`poster.jpg`, `fanart.jpg`, `banner.jpg`,
+  `clearlogo.png`, `seasonNN-poster.jpg`, `<name>-thumb.jpg`). For music,
+  embedded tags (incl. MusicBrainz IDs) are the source of truth.
+  - **No server-side matching by default.** No remote provider is enabled out
+    of the box. Remote providers (TMDB, MusicBrainz...) are optional
+    `MetadataProvider` implementations, off by default (Phase 19).
+  - **Identity comes from the NFO:** `<uniqueid>` (tvdb/tmdb/imdb...),
+    `<season>`, `<episode>`. Filename parsing (`jf-naming`) is only the
+    fallback when no NFO exists, and is still used to find videos, extras,
+    multi-part stacks and versions. NFO numbering always wins (this fixes
+    anime absolute-numbering mismatches).
+  - **Read-only:** the server never writes NFOs or artwork into media folders
+    (the manager owns them). User edits from the metadata editor are stored in
+    the database as field overrides with locks; re-reading an NFO never
+    overwrites a locked field.
+  - **Ignored NFO fields:** `<watched>`, `<playcount>`, `<lastplayed>`,
+    `<resume>` never touch user data (Sonarr writes `<watched>false</watched>`
+    into every file). `<fileinfo>/<streamdetails>` is ignored; the native probe
+    is the truth for streams.
+  - **Remote URLs inside NFOs** (`<thumb>`, actor thumbs): fetched on first
+    request into the image cache (setting `Metadata.FetchNfoImageUrls`, default
+    on). This only downloads what the NFO points at; it is not matching.
+  - **Unmatched items** (no NFO, no embedded tags) still appear, titled from the
+    filename, and are listed in a dashboard report so the user can fix them in
+    their manager.
 - **Web client:** Leptos 0.8, **client-side rendered** (WASM, built with
   `trunk`), in `crates/jf-web`. The server serves the built `dist/` with
   tower-http `ServeDir` (SPA fallback to `index.html`). SSR + hydration via
@@ -81,9 +110,11 @@ crates/
   jf-media/    MediaBackend trait, stream decisions (DLNA StreamBuilder port),
                HLS packager, subtitle conversion, ffmpeg fallback, job manager
   jf-images/   image processing and cache (replaces Jellyfin.Drawing.Skia)
-  jf-gpu/      Vulkan Video decode/encode + libplacebo stage (created in Phase 15)
-  jf-placebo-sys/ libplacebo FFI bindings (created in Phase 15)
-  jf-providers/ metadata: NFO, TMDB, MusicBrainz, AudioDb, OMDb
+  jf-gpu/      Vulkan Video decode/encode + libplacebo stage (created in Phase 16)
+  jf-placebo-sys/ libplacebo FFI bindings (created in Phase 16)
+  jf-providers/ metadata refresh pipeline, MetadataProvider trait, editor
+               overrides; optional remote providers later (NFO reading itself
+               lives in jf-library::metadata)
   jf-auth/     users, passwords, tokens, auth header, sessions
   jf-api/      axum routers (thin), extractors (auth), error mapping
   jf-server/   the binary: wiring, startup, scheduled tasks, WebSocket
@@ -143,7 +174,7 @@ clients see, what the tests check), never its C# *structure*.
 - **Codec crates are wrapped:** every third-party decoder/encoder sits behind our
   own `AudioDecoder` / `AudioEncoder` / `VideoDecoder` traits in one module each,
   so replacing a crate touches one file. A codec is enabled only after it passes
-  the conformance harness (Phase 16): official test vectors where they exist,
+  the conformance harness (Phase 17): official test vectors where they exist,
   otherwise comparison against jellyfin-ffmpeg output (PSNR/SNR floor), plus
   an encoder round-trip quality floor. Until then the job falls through to the
   next backend.
@@ -171,7 +202,7 @@ clients see, what the tests check), never its C# *structure*.
   cache (moka) only for hot read-mostly data (users, libraries, config) with
   explicit invalidation.
 - **Measure before optimising:** criterion benchmarks for naming, probing, the
-  query builder and a synthetic-library scan (Phase 6). No micro-optimisation
+  query builder and a synthetic-library scan (Phase 7). No micro-optimisation
   without a benchmark showing the need.
 
 ### 3.4 Compatibility guardrails
@@ -300,106 +331,143 @@ json` output stored next to each as the oracle.
 - P5.5 Map probe result → `MediaStream`/`MediaSourceInfo` exactly as
   `ProbeResultNormalizer` does (2.6K lines: split in a/b).
 
-### Phase 6: Library scanning (jf-library)
+### Phase 6: Local metadata (jf-library `metadata` module)
+Kodi NFO reading as Sonarr/Radarr/Lidarr write it (section 1, Metadata).
+Sources: `MediaBrowser.XbmcMetadata/Parsers` (read side only; the savers are
+not ported). Fixtures: real *arr NFOs in `testdata/nfo/` (start with
+`testdata/nfo/sonarr-episode.nfo`; ask the user for more as needed).
+- P6.1 Common NFO parser: tolerant XML reading (quick-xml), `uniqueid` with
+  `default`, ratings, genres, studios, tags, actors (name/role/thumb/order),
+  dates, `<thumb>`/`<fanart>` URLs; ignored fields per section 1; result is a
+  plain `NfoData` struct with no DB types.
+- P6.2 Series/season/episode NFOs: `tvshow.nfo` (legacy `<id>`, `uniqueid`
+  incl. tvmaze, `<status>`, `<enddate>`, actors in document order when there is
+  no `<order>`), `season.nfo`, episode NFO by basename. Multi-episode files
+  hold several `<episodedetails>` roots with no wrapper (not well-formed XML):
+  read them as a sequence of root elements, never with a strict single-root
+  parser. Result as in Jellyfin's `EpisodeNfoParser.cs:47-100`: one episode
+  item, `IndexNumber` = first, `IndexNumberEnd` = max episode, name /
+  original title / overview joined with `" / "`.
+  Fixtures: `testdata/nfo/sonarr-tvshow.nfo`,
+  `testdata/nfo/sonarr-multi-episode.nfo`.
+- P6.3 Movie NFOs: `movie.nfo`, `<name>.nfo`, `VIDEO_TS.nfo`; collections
+  (`<set>`).
+- P6.4 Music: `artist.nfo`, `album.nfo`, and embedded tags via lofty (titles,
+  track/disc numbers, album artist, MusicBrainz IDs); tags win over NFO for
+  tracks.
+- P6.5 Local artwork discovery for every item kind (the *arr/Kodi file names,
+  season posters, episode `-thumb`, embedded cover art) → image records.
+- P6.6 Merge rules: NFO + filename fallback + DB overrides/locks → item fields,
+  with a test table of precedence cases.
+
+### Phase 7: Library scanning (jf-library)
 Sources: `Emby.Server.Implementations/Library` (10.2K, resolvers 2.5K),
 `LibraryManager`, `MediaBrowser.Controller/Entities`.
-- P6.1 Virtual folders (libraries) config + `LibraryStructureController`.
-- P6.2 File system walker, ignore rules (`.ignore`, CoreResolutionIgnoreRule).
-- P6.3 Movie resolver (+ extras, multi-part stacks, multi-version).
-- P6.4 Series/Season/Episode resolvers.
-- P6.5 Music: artist/album/track resolvers, tags read via symphonia/lofty.
-- P6.6 Scanner: diffing, item ID generation, saving, removing missing items,
-  progress reporting, probe on new/changed files.
-- P6.7 Library monitor (notify crate) and the scan scheduled task.
+- P7.1 Virtual folders (libraries) config + `LibraryStructureController`.
+- P7.2 File system walker, ignore rules (`.ignore`, CoreResolutionIgnoreRule).
+- P7.3 Movie resolver (+ extras, multi-part stacks, multi-version); identity
+  from the movie NFO when present.
+- P7.4 Series/Season/Episode resolvers; season/episode numbers from NFOs first,
+  `jf-naming` only as fallback.
+- P7.5 Music: artist/album/track resolvers from embedded tags first.
+- P7.6 Scanner: diffing, item ID generation, saving, removing missing items,
+  progress reporting, probe on new/changed media files, unmatched-items report.
+- P7.7 Library monitor (notify crate) and the scan scheduled task. A changed
+  sidecar (`.nfo`, image) refreshes only that item's metadata/images without
+  re-probing the media file.
 
-### Phase 7: Browse API
-- P7.1 `ItemsController` (`/Items`, `/Users/{id}/Items`) on top of P3.5.
-- P7.2 `UserLibraryController`, `UserViewsController`, DTO builder
+### Phase 8: Browse API
+- P8.1 `ItemsController` (`/Items`, `/Users/{id}/Items`) on top of P3.5.
+- P8.2 `UserLibraryController`, `UserViewsController`, DTO builder
   (`DtoService`: fields, image tags, user data, child counts).
-- P7.3 `TvShowsController` (NextUp, Episodes, Seasons, Upcoming).
-- P7.4 Artists, Genres, MusicGenres, Studios, Persons, Years, Filters.
-- P7.5 Search, Suggestions, Movies (recommendations), InstantMix, Trailers.
-- P7.6 `PlaystateController`, user data endpoints, `DisplayPreferences`.
-- P7.7 Playlists and Collections.
+- P8.3 `TvShowsController` (NextUp, Episodes, Seasons, Upcoming).
+- P8.4 Artists, Genres, MusicGenres, Studios, Persons, Years, Filters.
+- P8.5 Search, Suggestions, Movies (recommendations), InstantMix, Trailers.
+- P8.6 `PlaystateController`, user data endpoints, `DisplayPreferences`.
+- P8.7 Playlists and Collections.
 - **Milestone M2:** browse movies/TV/music in an official client.
 
-### Phase 8: Images (jf-images)
-- P8.1 Local image discovery (folder.jpg, poster, fanart, embedded art).
-- P8.2 Processing: decode, resize/crop, JPEG/PNG/WebP output, blurhash, cache
+### Phase 9: Images (jf-images)
+- P9.1 Image store: serve the local artwork found in P6.5; fetch-on-first-use
+  of NFO image URLs into the cache (`Metadata.FetchNfoImageUrls`).
+- P9.2 Processing: decode, resize/crop, JPEG/PNG/WebP output, blurhash, cache
   keyed like Jellyfin's image tags.
-- P8.3 `ImageController` part 1 (item images, GET/HEAD with all size params).
-- P8.4 `ImageController` part 2 (user, person, genre... images; upload/delete).
+- P9.3 `ImageController` part 1 (item images, GET/HEAD with all size params).
+- P9.4 `ImageController` part 2 (user, person, genre... images; upload/delete).
 
-### Phase 9: Playback I: decisions and direct play (jf-media)
+### Phase 10: Playback I: decisions and direct play (jf-media)
 Sources: `MediaBrowser.Model/Dlna` (5.1K: StreamBuilder, profiles, conditions).
-- P9.1 Device profile model + condition evaluator.
-- P9.2 `StreamBuilder` port (a/b/c: video, audio, subtitles).
-- P9.3 `MediaInfoController` (PlaybackInfo, LiveStreams open/close).
-- P9.4 Static streaming: `/Videos/{id}/stream`, `/Audio/{id}/stream`, range
+- P10.1 Device profile model + condition evaluator.
+- P10.2 `StreamBuilder` port (a/b/c: video, audio, subtitles).
+- P10.3 `MediaInfoController` (PlaybackInfo, LiveStreams open/close).
+- P10.4 Static streaming: `/Videos/{id}/stream`, `/Audio/{id}/stream`, range
   requests, `UniversalAudio`, downloads.
 - **Milestone M3:** direct play works in official clients and Jellyfin web.
 
-### Phase 10: Playback II: native remux and subtitles
-- P10.1 Keyframe extraction (port `Jellyfin.MediaEncoding.Keyframes`) and
+### Phase 11: Playback II: native remux and subtitles
+- P11.1 Keyframe extraction (port `Jellyfin.MediaEncoding.Keyframes`) and
   segment planning (`Jellyfin.MediaEncoding.Hls`).
-- P10.2 fMP4 segment writer (init + media segments) from MKV/MP4 packets.
-- P10.3 MPEG-TS segment writer.
-- P10.4 `DynamicHlsController` remux path: master/main playlists, segment
+- P11.2 fMP4 segment writer (init + media segments) from MKV/MP4 packets.
+- P11.3 MPEG-TS segment writer.
+- P11.4 `DynamicHlsController` remux path: master/main playlists, segment
   endpoints, `HlsSegmentController`, job tracking.
-- P10.5 Subtitles: extraction (text and PGS), SRT/ASS/VTT conversion,
+- P11.5 Subtitles: extraction (text and PGS), SRT/ASS/VTT conversion,
   `SubtitleController`, external subtitle files.
-- P10.6 Audio-only transcode path for audio-codec mismatch (video copied;
-  audio through the backend chain, i.e. ffmpeg until Phase 16 makes it native).
+- P11.6 Audio-only transcode path for audio-codec mismatch (video copied;
+  audio through the backend chain, i.e. ffmpeg until Phase 17 makes it native).
 
-### Phase 11: Playback III: backend chain + ffmpeg fallback (software only)
+### Phase 12: Playback III: backend chain + ffmpeg fallback (software only)
 Sources: `TranscodeManager`, `EncodingJobInfo`, and from `EncodingHelper.cs`
 (8.1K lines) **only** the software paths listed. No hardware branches: those
-are replaced by the GPU pipeline (Phase 15).
-- P11.1 Backend chain in `jf-media`: `MediaBackend::can_handle(job) ->
+are replaced by the GPU pipeline (Phase 16).
+- P12.1 Backend chain in `jf-media`: `MediaBackend::can_handle(job) ->
   Accept | Decline(reason)`, ordered selection, `FallbackPolicy`
   (`Ffmpeg` default, `Fail` opt-in), PlaybackInfo error reporting, startup
   check for the ffmpeg binary + dashboard warning.
-- P11.2 ffmpeg process runner: spawn, progress parsing, kill on stop/timeout,
+- P12.2 ffmpeg process runner: spawn, progress parsing, kill on stop/timeout,
   throttling, segment cleanup, transcode dir.
-- P11.3 Software argument builder: H.264 (libx264) + AAC, HLS output, audio-only
+- P12.3 Software argument builder: H.264 (libx264) + AAC, HLS output, audio-only
   transcodes.
-- P11.4 Software tone mapping (jellyfin-ffmpeg `tonemapx`) and subtitle
+- P12.4 Software tone mapping (jellyfin-ffmpeg `tonemapx`) and subtitle
   burn-in arguments.
 - **Milestone M4 (MVP server):** every file in a movies/TV/music library plays
   in official clients (via ffmpeg where no native path exists yet).
 
-### Phase 12: Metadata providers (jf-providers)
-- P12.1 Provider framework: refresh pipeline, provider ordering, locked fields.
-- P12.2 NFO reader (XbmcMetadata, 4.2K: split by movie/series/episode/music).
-- P12.3 NFO writer.
-- P12.4 TMDB movies + TV + people + images (3.5K: a/b/c).
-- P12.5 MusicBrainz + AudioDb; OMDb optional.
-- P12.6 `ItemLookupController`, `RemoteImageController`, `ItemRefresh`,
-  `ItemUpdateController`.
+### Phase 13: Metadata management (jf-providers)
+- P13.1 Refresh pipeline: re-read sidecars for an item/library, the
+  `MetadataProvider` trait (local NFO provider is the only one enabled), provider
+  ordering, locked fields.
+- P13.2 `ItemUpdateController`: metadata editor writes DB overrides + locks
+  (never files); `ItemRefresh`.
+- P13.3 `ItemLookupController` / `RemoteImageController` / RemoteSearch:
+  wire-compatible responses that return empty results while no remote
+  provider is enabled.
+- P13.4 Unmatched / missing-metadata report endpoint for the dashboard.
+- Remote providers are post-MVP and off by default (Phase 19).
 
-### Phase 13: Sessions, realtime, tasks
-- P13.1 WebSocket `/socket`: keep-alive, message types, session binding.
-- P13.2 Session reporting (`/Sessions/Playing*`), remote control commands.
-- P13.3 Scheduled tasks framework + `ScheduledTasksController`, activity log.
-- P13.4 Remaining admin endpoints: Configuration, Environment, Devices,
+### Phase 14: Sessions, realtime, tasks
+- P14.1 WebSocket `/socket`: keep-alive, message types, session binding.
+- P14.2 Session reporting (`/Sessions/Playing*`), remote control commands.
+- P14.3 Scheduled tasks framework + `ScheduledTasksController`, activity log.
+- P14.4 Remaining admin endpoints: Configuration, Environment, Devices,
   Dashboard, Backup (our own format), ClientLog.
 
-### Phase 14: Web client (jf-web, Leptos CSR)
+### Phase 15: Web client (jf-web, Leptos CSR)
 Look and feel follow jellyfin-web; components are rewritten, not transliterated.
-- P14.1 App shell, routing, theme (SCSS → plain CSS), i18n loader for strings.
-- P14.2 API client layer over `jf-model` (gloo-net), auth/server selection.
-- P14.3 Home screen sections, cards, lazy images.
-- P14.4 Library views (movies, TV, music) with sort/filter.
-- P14.5 Item details pages (movie, series, season, episode, album, artist).
-- P14.6 Video player: `<video>` + native HLS or our MSE loader (Rust, web-sys;
+- P15.1 App shell, routing, theme (SCSS → plain CSS), i18n loader for strings.
+- P15.2 API client layer over `jf-model` (gloo-net), auth/server selection.
+- P15.3 Home screen sections, cards, lazy images.
+- P15.4 Library views (movies, TV, music) with sort/filter.
+- P15.5 Item details pages (movie, series, season, episode, album, artist).
+- P15.6 Video player: `<video>` + native HLS or our MSE loader (Rust, web-sys;
   no hls.js), OSD, subtitle tracks, audio tracks, progress reporting.
-- P14.7 Audio player, queue, now playing bar.
-- P14.8 Search, favourites, user settings.
-- P14.9 Startup wizard and admin dashboard (users, libraries, playback,
+- P15.7 Audio player, queue, now playing bar.
+- P15.8 Search, favourites, user settings.
+- P15.9 Startup wizard and admin dashboard (users, libraries, playback,
   scheduled tasks, logs, devices).
 - **Milestone M5 (MVP):** our server + our web client cover the MVP scope.
 
-### Phase 15: GPU pipeline (jf-gpu, jf-placebo-sys)
+### Phase 16: GPU pipeline (jf-gpu, jf-placebo-sys)
 Vulkan Video + libplacebo, zero-copy on the GPU. Bitstream parsers come from
 `cros-codecs` (BSD-3) or are written in `jf-gpu`; `vk-video` is reference
 material. Driver support (Mesa): H.264/HEVC decode+encode on AMD and Intel;
@@ -408,52 +476,58 @@ AMD RDNA3+ and NVIDIA only.
 Prerequisite (user apply bundle): `/dev/dri` passed into the agent container,
 Mesa Vulkan drivers, Vulkan validation layers and libplacebo dev files in the
 image. Tests use tiny clips only (the GPU also runs the main model).
-- P15.1 Device setup (ash): find a queue with video decode/encode, query
+- P16.1 Device setup (ash): find a queue with video decode/encode, query
   codec capabilities per profile, expose them to the backend chain.
-- P15.2 `jf-placebo-sys`: bindgen over the libplacebo headers we use (Vulkan
+- P16.2 `jf-placebo-sys`: bindgen over the libplacebo headers we use (Vulkan
   import, `pl_render_image`, tone mapping, overlays), minimal safe wrapper.
-- P15.3 H.264 decode: SPS/PPS/slice parsing, DPB management, decode to
+- P16.3 H.264 decode: SPS/PPS/slice parsing, DPB management, decode to
   Vulkan images (a/b).
-- P15.4 libplacebo stage: scale + colour conversion of decoded images.
-- P15.5 H.264 encode: session, rate control (CBR/VBR), bitstream output into
+- P16.4 libplacebo stage: scale + colour conversion of decoded images.
+- P16.5 H.264 encode: session, rate control (CBR/VBR), bitstream output into
   the HLS packager. **Milestone M6:** H.264 → H.264 GPU transcode end to end.
-- P15.6 HEVC decode (Main, Main10).
-- P15.7 HDR → SDR tone mapping (libplacebo, BT.2390 default) + Dolby Vision
+- P16.6 HEVC decode (Main, Main10).
+- P16.7 HDR → SDR tone mapping (libplacebo, BT.2390 default) + Dolby Vision
   profile 8 handling.
-- P15.8 AV1 and VP9 decode.
-- P15.9 HEVC encode; AV1 encode where the device supports it.
-- P15.10 Subtitle overlay: PGS/VobSub bitmaps and our text renderer (P16.6)
+- P16.8 AV1 and VP9 decode.
+- P16.9 HEVC encode; AV1 encode where the device supports it.
+- P16.10 Subtitle overlay: PGS/VobSub bitmaps and our text renderer (P17.6)
   through libplacebo overlays.
-- P15.11 Trickplay and chapter images from GPU-decoded frames.
+- P16.11 Trickplay and chapter images from GPU-decoded frames.
 
-### Phase 16: Native audio, subtitles and the conformance harness
+### Phase 17: Native audio, subtitles and the conformance harness
 Each codec sits behind our trait (section 3.2) and is enabled only after it
 passes the harness. Licences checked by cargo-deny (Apache-2.0-only crates such
 as `truehd` are not allowed).
-- P16.1 Conformance harness: test-vector runner, PSNR/SNR comparison against
+- P17.1 Conformance harness: test-vector runner, PSNR/SNR comparison against
   jellyfin-ffmpeg output, encoder round-trip floor; results in
   `docs/codec-status.md` (generated).
-- P16.2 Decoders: symphonia (MP3, AAC, FLAC, Vorbis, ALAC, PCM) +
+- P17.2 Decoders: symphonia (MP3, AAC, FLAC, Vorbis, ALAC, PCM) +
   `opus-decoder` (Opus, pure Rust).
-- P16.3 Decoders: `oxideav-ac3` (AC-3, E-AC-3) and `oxideav-dts` (DTS core;
+- P17.3 Decoders: `oxideav-ac3` (AC-3, E-AC-3) and `oxideav-dts` (DTS core;
   DTS-HD MA is transcoded from its embedded core).
-- P16.4 Encoders: Opus (`unsafe-libopus` now; switch to `opus-pure` if it passes
+- P17.4 Encoders: Opus (`unsafe-libopus` now; switch to `opus-pure` if it passes
   the harness), FLAC (`flacenc`).
-- P16.5 AAC-LC encoder (`oxideav-aac`), gated on the harness.
-- P16.6 Text subtitle renderer (SRT/VTT/simple ASS) with `cosmic-text` +
+- P17.5 AAC-LC encoder (`oxideav-aac`), gated on the harness.
+- P17.6 Text subtitle renderer (SRT/VTT/simple ASS) with `cosmic-text` +
   `tiny-skia` → bitmaps for burn-in; evaluate `rassa` for full ASS later.
-- P16.7 Native audio transcode path in the backend chain (decode → resample
+- P17.7 Native audio transcode path in the backend chain (decode → resample
   → encode → packager), replacing ffmpeg for audio-only jobs.
 - Still on ffmpeg after this phase: hosts without Vulkan Video, MPEG-2, VC-1,
   MPEG-4 ASP, VP8, TrueHD (unless a separate AC-3 track exists).
 
-### Phase 17: Importer
-- P17.1..n Read Jellyfin 10.11 `jellyfin.db` (rusqlite) and config XML; import
+### Phase 18: Importer
+- P18.1..n Read Jellyfin 10.11 `jellyfin.db` (rusqlite) and config XML; import
   users, libraries, items, user data, images into Postgres.
 
-### Phase 18: Post-MVP features
+### Phase 19: Post-MVP features
 SyncPlay, Live TV/DVR (40 endpoints), books and photos, lyrics, media segments,
 trickplay endpoints, backups. Plan each as its own phase when reached.
+- Optional remote metadata providers, off by default: TMDB (movies, TV,
+  people, images; 3.5K C#), MusicBrainz + AudioDb, OMDb, and the Identify
+  flow for unmatched items.
+- Plugin system for third-party providers and features: decide between
+  compile-time features and a sandboxed runtime (e.g. WASM components) with an
+  ADR before building it.
 
 ## 6. Estimates (for scheduling only)
 Server: about 258K lines of non-test C# in 10.11.11; the web client is about

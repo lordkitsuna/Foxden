@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<episodedetails>
+  <title>The Ed-Touchables</title>
+  <season>1</season>
+  <episode>1</episode>
+  <aired>1999-01-04</aired>
+  <plot>It seems that someone is stealing everyone's stuff. Double D's magnifying glass is missing and so is Sarah's doll. Eddy goes all around town making wrong accusations until they seem to find their culprit.</plot>
+  <uniqueid type="tvdb" default="true">245315</uniqueid>
+  <uniqueid type="sonarr">723</uniqueid>
+  <thumb>https://artworks.thetvdb.com/banners/v4/episode/245315/screencap/6a314e3207f25.jpg</thumb>
+  <watched>false</watched>
+  <fileinfo>
+    <streamdetails>
+      <video>
+        <aspect>1.3333334</aspect>
+        <bitrate>0</bitrate>
+        <codec>h264</codec>
+        <framerate>29.97002997002997002997002997</framerate>
+        <height>1080</height>
+        <scantype>Progressive</scantype>
+        <width>1440</width>
+        <duration>22.612266666666667</duration>
+        <durationinseconds>1357</durationinseconds>
+      </video>
+      <audio>
+        <bitrate>384000</bitrate>
+        <channels>2</channels>
+        <codec>AC3</codec>
+        <language>eng</language>
+      </audio>
+      <subtitle>
+        <language>eng</language>
+      </subtitle>
+    </streamdetails>
+  </fileinfo>
+</episodedetails>
+<episodedetails>
+  <title>Nagged to Ed</title>
+  <season>1</season>
+  <episode>2</episode>
+  <aired>1999-01-04</aired>
+  <plot>During a trip to the woods, The Eds are captured by 3 troublemaking girls named The Kanker Sisters (May, Lee, and Marie)!</plot>
+  <uniqueid type="tvdb" default="true">245316</uniqueid>
+  <uniqueid type="sonarr">724</uniqueid>
+  <thumb>https://artworks.thetvdb.com/banners/v4/episode/245316/screencap/6a314eab9d9de.jpg</thumb>
+  <watched>false</watched>
+  <fileinfo>
+    <streamdetails>
+      <video>
+        <aspect>1.3333334</aspect>
+        <bitrate>0</bitrate>
+        <codec>h264</codec>
+        <framerate>29.97002997002997002997002997</framerate>
+        <height>1080</height>
+        <scantype>Progressive</scantype>
+        <width>1440</width>
+        <duration>22.612266666666667</duration>
+        <durationinseconds>1357</durationinseconds>
+      </video>
+      <audio>
+        <bitrate>384000</bitrate>
+        <channels>2</channels>
+        <codec>AC3</codec>
+        <language>eng</language>
+      </audio>
+      <subtitle>
+        <language>eng</language>
+      </subtitle>
+    </streamdetails>
+  </fileinfo>
+</episodedetails>

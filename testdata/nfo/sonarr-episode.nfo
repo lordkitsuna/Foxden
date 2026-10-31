@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<episodedetails>
+  <title>Wolf and Best Clothes</title>
+  <season>1</season>
+  <episode>1</episode>
+  <aired>2008-01-08</aired>
+  <plot>The 25 year old peddler, Kraft Lawrence goes to the town of Pasroe, during the time of their festival, for some trade. On the moonlit night he is startled when he discovers a wolf-like girl in his wagon. She then tells him that she is the wolf god of that village and her name, Holo. The next day he leaves the town for more trade and Holo goes along with him.</plot>
+  <uniqueid type="tvdb" default="true">348910</uniqueid>
+  <uniqueid type="sonarr">12334</uniqueid>
+  <thumb>https://artworks.thetvdb.com/banners/episodes/81178/348910.jpg</thumb>
+  <watched>false</watched>
+  <fileinfo>
+    <streamdetails>
+      <video>
+        <aspect>1.7777778</aspect>
+        <bitrate>0</bitrate>
+        <codec>h264</codec>
+        <framerate>23.976023976023976023976023976</framerate>
+        <height>1080</height>
+        <scantype>Progressive</scantype>
+        <width>1920</width>
+        <duration>20.834</duration>
+        <durationinseconds>1250</durationinseconds>
+      </video>
+      <audio>
+        <bitrate>0</bitrate>
+        <channels>2</channels>
+        <codec>FLAC</codec>
+        <language>jpn</language>
+      </audio>
+      <subtitle>
+        <language>eng</language>
+      </subtitle>
+    </streamdetails>
+  </fileinfo>
+</episodedetails>
