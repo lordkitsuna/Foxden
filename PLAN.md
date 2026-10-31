@@ -26,17 +26,29 @@ These decisions are final; do not re-open them.
   managed by `sqlx migrate` (files in `crates/jf-db/migrations`). Use the
   `query!`/`query_as!` macros with offline data (`.sqlx/` committed, refreshed by
   `cargo sqlx prepare --workspace`). A one-time importer from Jellyfin's
-  `jellyfin.db` (SQLite) comes late (Phase 16).
+  `jellyfin.db` (SQLite) comes late (Phase 17).
 - **Item IDs:** the same scheme as Jellyfin (MD5 over type name + path, see
   `LibraryManager.GetNewItemId`), so the importer and clients see stable IDs.
-- **Media:** everything behind a `MediaBackend` trait in `jf-media`.
-  - Native Rust: probing, remux/HLS packaging (fMP4 and TS), subtitle
-    extraction/conversion, images, audio decode.
-  - **jellyfin-ffmpeg as a subprocess fallback** (never linked) only for video
-    transcodes that native Rust can't do: HEVC/VP9/MPEG-2/VC-1 decode, real-time
-    H.264/HEVC encode, HDR tone mapping, subtitle burn-in.
-  - Native transcode paths (rav1d, VAAPI via cros-codecs, oxideav) replace the
-    fallback one codec at a time, only after they pass the same tests (Phase 15).
+- **Media:** everything behind a `MediaBackend` trait in `jf-media`. For each
+  job the server tries backends in order and uses the first that can do it:
+  1. **Native Rust:** probing, remux/HLS packaging (fMP4 and TS), subtitle
+     extraction/conversion, images, audio decode/encode (Phase 16 crates).
+  2. **GPU pipeline (Phase 15):** Vulkan Video decode → libplacebo (scale,
+     colour, HDR tone mapping, subtitle overlay) → Vulkan Video encode, all on
+     the GPU. One code path for AMD, Intel and NVIDIA. We never port the
+     VAAPI/QSV/NVENC/AMF branches of `EncodingHelper`.
+  3. **jellyfin-ffmpeg subprocess** (never linked), software-only arguments.
+     It covers what 1 and 2 can't: no Vulkan Video device, legacy codecs
+     (MPEG-2, VC-1, MPEG-4 ASP, VP8), TrueHD, and any codec not yet native.
+  - **Fallback policy:** server setting `Transcoding.FallbackPolicy` =
+    `Ffmpeg` (default) or `Fail` (opt-in, admin only). The ffmpeg backend is
+    always compiled in; there is no build or config path that disables it by
+    accident. `Fail` refuses the job with a clear error, and PlaybackInfo
+    reports the source as not transcodable so clients can show why. With
+    `Ffmpeg` and no ffmpeg binary found, the server starts but logs a loud
+    warning and shows it on the dashboard.
+  - Each backend reports per job *why* it declined (logged at debug), so "why
+    did this use ffmpeg?" is always answerable.
 - **Web client:** Leptos 0.8, **client-side rendered** (WASM, built with
   `trunk`), in `crates/jf-web`. The server serves the built `dist/` with
   tower-http `ServeDir` (SPA fallback to `index.html`). SSR + hydration via
@@ -69,6 +81,8 @@ crates/
   jf-media/    MediaBackend trait, stream decisions (DLNA StreamBuilder port),
                HLS packager, subtitle conversion, ffmpeg fallback, job manager
   jf-images/   image processing and cache (replaces Jellyfin.Drawing.Skia)
+  jf-gpu/      Vulkan Video decode/encode + libplacebo stage (created in Phase 15)
+  jf-placebo-sys/ libplacebo FFI bindings (created in Phase 15)
   jf-providers/ metadata: NFO, TMDB, MusicBrainz, AudioDb, OMDb
   jf-auth/     users, passwords, tokens, auth header, sessions
   jf-api/      axum routers (thin), extractors (auth), error mapping
@@ -90,7 +104,7 @@ clients see, what the tests check), never its C# *structure*.
 | Layer | Crates | May depend on |
 |---|---|---|
 | L0 | `jf-model` (wire DTOs), `jf-core` (domain types, ids, errors, config, traits) | nothing internal; no axum, sqlx or tokio-runtime code in either |
-| L1 | `jf-naming`, `jf-probe`, `jf-images` (pure/leaf) | `jf-core` |
+| L1 | `jf-naming`, `jf-probe`, `jf-images` (pure/leaf); `jf-placebo-sys` (FFI, no internal deps); `jf-gpu` | `jf-core`; `jf-gpu` also `jf-placebo-sys` |
 | L2 | `jf-db` | `jf-core` |
 | L3 | `jf-auth`, `jf-library`, `jf-media`, `jf-providers` (services) | L0–L2, and earlier L3 crates in this order: auth → library → media → providers |
 | L4 | `jf-api` (axum) | everything above |
@@ -123,10 +137,19 @@ clients see, what the tests check), never its C# *structure*.
   through `spawn_blocking` or a rayon pool. Background tasks take a
   `CancellationToken` and are owned by a task supervisor for graceful shutdown;
   no unowned `tokio::spawn`.
-- **Optional backends are cargo features:** `ffmpeg-fallback` (default on),
-  later `hwaccel-vaapi`, `hwaccel-nvenc`...
-- **Unsafe:** `unsafe_code = "deny"` workspace-wide. A crate that needs FFI later
-  allows it locally, with an ADR.
+- **Backends:** the GPU pipeline is a cargo feature `vulkan` (default on) so
+  builds for machines without Vulkan headers still work; the ffmpeg backend is
+  never feature-gated (see the fallback policy in section 1).
+- **Codec crates are wrapped:** every third-party decoder/encoder sits behind our
+  own `AudioDecoder` / `AudioEncoder` / `VideoDecoder` traits in one module each,
+  so replacing a crate touches one file. A codec is enabled only after it passes
+  the conformance harness (Phase 16): official test vectors where they exist,
+  otherwise comparison against jellyfin-ffmpeg output (PSNR/SNR floor), plus
+  an encoder round-trip quality floor. Until then the job falls through to the
+  next backend.
+- **Unsafe:** `unsafe_code = "deny"` workspace-wide. Only FFI crates may allow
+  it locally, each with an ADR: `jf-placebo-sys` (libplacebo, LGPL-2.1+, linked
+  as a system library) and the Vulkan Video module in `jf-gpu`.
 - **Decisions are recorded:** every deliberate change from Jellyfin's design
   gets a short ADR in `docs/decisions/NNNN-title.md` (context, decision,
   consequence; ≤ 200 words) so later sessions don't re-argue it.
@@ -317,20 +340,25 @@ Sources: `MediaBrowser.Model/Dlna` (5.1K: StreamBuilder, profiles, conditions).
   endpoints, `HlsSegmentController`, job tracking.
 - P10.5 Subtitles: extraction (text and PGS), SRT/ASS/VTT conversion,
   `SubtitleController`, external subtitle files.
-- P10.6 Audio-only transcode path for audio-codec mismatch (decode via
-  symphonia, encode via the fallback until P15 makes it native).
+- P10.6 Audio-only transcode path for audio-codec mismatch (video copied;
+  audio through the backend chain, i.e. ffmpeg until Phase 16 makes it native).
 
-### Phase 11: Playback III: ffmpeg fallback
-Sources: `EncodingHelper.cs` (8.1K lines: port only what's listed),
-`TranscodeManager`, `EncodingJobInfo`.
-- P11.1 Backend process runner: spawn, progress parsing, kill on stop/timeout,
+### Phase 11: Playback III: backend chain + ffmpeg fallback (software only)
+Sources: `TranscodeManager`, `EncodingJobInfo`, and from `EncodingHelper.cs`
+(8.1K lines) **only** the software paths listed. No hardware branches: those
+are replaced by the GPU pipeline (Phase 15).
+- P11.1 Backend chain in `jf-media`: `MediaBackend::can_handle(job) ->
+  Accept | Decline(reason)`, ordered selection, `FallbackPolicy`
+  (`Ffmpeg` default, `Fail` opt-in), PlaybackInfo error reporting, startup
+  check for the ffmpeg binary + dashboard warning.
+- P11.2 ffmpeg process runner: spawn, progress parsing, kill on stop/timeout,
   throttling, segment cleanup, transcode dir.
-- P11.2 Argument builder: software H.264 (libx264) + AAC, HLS output.
-- P11.3 VAAPI path (AMD/Intel): decode, scale, encode H.264/HEVC.
-- P11.4 Tone mapping (VAAPI/OpenCL/software) and subtitle burn-in args.
-- P11.5 NVENC and QSV paths (split if large).
+- P11.3 Software argument builder: H.264 (libx264) + AAC, HLS output, audio-only
+  transcodes.
+- P11.4 Software tone mapping (jellyfin-ffmpeg `tonemapx`) and subtitle
+  burn-in arguments.
 - **Milestone M4 (MVP server):** every file in a movies/TV/music library plays
-  in official clients.
+  in official clients (via ffmpeg where no native path exists yet).
 
 ### Phase 12: Metadata providers (jf-providers)
 - P12.1 Provider framework: refresh pipeline, provider ordering, locked fields.
@@ -363,19 +391,59 @@ Look and feel follow jellyfin-web; components are rewritten, not transliterated.
   scheduled tasks, logs, devices).
 - **Milestone M5 (MVP):** our server + our web client cover the MVP scope.
 
-### Phase 15: Native media expansion
-- P15.1 Native audio transcode (symphonia decode → FLAC; AAC/Opus encoders
-  once a GPL-compatible Rust encoder passes tests).
-- P15.2 AV1 decode via rav1d; trickplay/chapter images from native decoders.
-- P15.3 VAAPI via cros-codecs (H.264/AV1 encode, HEVC/VP9 decode) as a
-  `MediaBackend`; enable per codec only when it passes P11 tests.
-- P15.4 Evaluate oxideav-h264 and a wgpu tone-mapping shader.
+### Phase 15: GPU pipeline (jf-gpu, jf-placebo-sys)
+Vulkan Video + libplacebo, zero-copy on the GPU. Bitstream parsers come from
+`cros-codecs` (BSD-3) or are written in `jf-gpu`; `vk-video` is reference
+material. Driver support (Mesa): H.264/HEVC decode+encode on AMD and Intel;
+AV1 decode (AMD, Intel Mesa 25+); VP9 decode (Mesa 25.2+); AV1 encode on
+AMD RDNA3+ and NVIDIA only.
+Prerequisite (user apply bundle): `/dev/dri` passed into the agent container,
+Mesa Vulkan drivers, Vulkan validation layers and libplacebo dev files in the
+image. Tests use tiny clips only (the GPU also runs the main model).
+- P15.1 Device setup (ash): find a queue with video decode/encode, query
+  codec capabilities per profile, expose them to the backend chain.
+- P15.2 `jf-placebo-sys`: bindgen over the libplacebo headers we use (Vulkan
+  import, `pl_render_image`, tone mapping, overlays), minimal safe wrapper.
+- P15.3 H.264 decode: SPS/PPS/slice parsing, DPB management, decode to
+  Vulkan images (a/b).
+- P15.4 libplacebo stage: scale + colour conversion of decoded images.
+- P15.5 H.264 encode: session, rate control (CBR/VBR), bitstream output into
+  the HLS packager. **Milestone M6:** H.264 → H.264 GPU transcode end to end.
+- P15.6 HEVC decode (Main, Main10).
+- P15.7 HDR → SDR tone mapping (libplacebo, BT.2390 default) + Dolby Vision
+  profile 8 handling.
+- P15.8 AV1 and VP9 decode.
+- P15.9 HEVC encode; AV1 encode where the device supports it.
+- P15.10 Subtitle overlay: PGS/VobSub bitmaps and our text renderer (P16.6)
+  through libplacebo overlays.
+- P15.11 Trickplay and chapter images from GPU-decoded frames.
 
-### Phase 16: Importer
-- P16.1..n Read Jellyfin 10.11 `jellyfin.db` (rusqlite) and config XML; import
+### Phase 16: Native audio, subtitles and the conformance harness
+Each codec sits behind our trait (section 3.2) and is enabled only after it
+passes the harness. Licences checked by cargo-deny (Apache-2.0-only crates such
+as `truehd` are not allowed).
+- P16.1 Conformance harness: test-vector runner, PSNR/SNR comparison against
+  jellyfin-ffmpeg output, encoder round-trip floor; results in
+  `docs/codec-status.md` (generated).
+- P16.2 Decoders: symphonia (MP3, AAC, FLAC, Vorbis, ALAC, PCM) +
+  `opus-decoder` (Opus, pure Rust).
+- P16.3 Decoders: `oxideav-ac3` (AC-3, E-AC-3) and `oxideav-dts` (DTS core;
+  DTS-HD MA is transcoded from its embedded core).
+- P16.4 Encoders: Opus (`unsafe-libopus` now; switch to `opus-pure` if it passes
+  the harness), FLAC (`flacenc`).
+- P16.5 AAC-LC encoder (`oxideav-aac`), gated on the harness.
+- P16.6 Text subtitle renderer (SRT/VTT/simple ASS) with `cosmic-text` +
+  `tiny-skia` → bitmaps for burn-in; evaluate `rassa` for full ASS later.
+- P16.7 Native audio transcode path in the backend chain (decode → resample
+  → encode → packager), replacing ffmpeg for audio-only jobs.
+- Still on ffmpeg after this phase: hosts without Vulkan Video, MPEG-2, VC-1,
+  MPEG-4 ASP, VP8, TrueHD (unless a separate AC-3 track exists).
+
+### Phase 17: Importer
+- P17.1..n Read Jellyfin 10.11 `jellyfin.db` (rusqlite) and config XML; import
   users, libraries, items, user data, images into Postgres.
 
-### Phase 17: Post-MVP features
+### Phase 18: Post-MVP features
 SyncPlay, Live TV/DVR (40 endpoints), books and photos, lyrics, media segments,
 trickplay endpoints, backups. Plan each as its own phase when reached.
 
