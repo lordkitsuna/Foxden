@@ -1,0 +1,6 @@
+/target/
+/reference/
+/.agent-tmp/
+/crates/jf-web/dist/
+/data/
+*.log

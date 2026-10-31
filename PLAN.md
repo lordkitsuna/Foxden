@@ -1,0 +1,385 @@
+# PLAN: Jellyfin rewrite in Rust
+
+Read only the section you need: `rg -n '^#' PLAN.md`, then `sed -n 'A,Bp' PLAN.md`.
+
+## 1. Goal and fixed decisions
+
+Rewrite the Jellyfin server (C#) and jellyfin-web (JS/TS) as one Rust project.
+These decisions are final; do not re-open them.
+
+- **Reference version:** Jellyfin **v10.11.11** (server and web). Sources are in
+  `reference/server` and `reference/web` (gitignored, read-only). Never edit them.
+- **API:** wire-compatible with Jellyfin 10.11 so the official clients (Android,
+  iOS, Android TV, Kodi, Infuse, Findroid...) work. The contract is
+  `spec/jellyfin-openapi-10.11.11.json`. Paths, query names, JSON field names
+  (PascalCase), enum strings and status codes must match it.
+- **HTTP server:** **axum 0.8** + **tower-http** (CORS, compression, tracing,
+  timeouts, `ServeDir`/`ServeFile` with range requests) on tokio. Route handlers
+  stay thin: extract → call a service in a framework-free crate → serialize. No
+  business logic in `jf-api`. Shared state is one `AppState` (Arc) holding the
+  `PgPool` and services. axum 0.8 path syntax is `/{id}` and `/{*rest}`, never
+  `/:id`. Jellyfin routes are case-insensitive (clients send
+  `/Users/...` and `/users/...`): match literal segments case-insensitively
+  without lowercasing parameter values such as genre or artist names (the
+  mechanism is decided in P4.1; never duplicate routes per casing).
+- **Database:** PostgreSQL via **sqlx** (tokio, rustls). Our own clean schema,
+  managed by `sqlx migrate` (files in `crates/jf-db/migrations`). Use the
+  `query!`/`query_as!` macros with offline data (`.sqlx/` committed, refreshed by
+  `cargo sqlx prepare --workspace`). A one-time importer from Jellyfin's
+  `jellyfin.db` (SQLite) comes late (Phase 16).
+- **Item IDs:** the same scheme as Jellyfin (MD5 over type name + path, see
+  `LibraryManager.GetNewItemId`), so the importer and clients see stable IDs.
+- **Media:** everything behind a `MediaBackend` trait in `jf-media`.
+  - Native Rust: probing, remux/HLS packaging (fMP4 and TS), subtitle
+    extraction/conversion, images, audio decode.
+  - **jellyfin-ffmpeg as a subprocess fallback** (never linked) only for video
+    transcodes that native Rust can't do: HEVC/VP9/MPEG-2/VC-1 decode, real-time
+    H.264/HEVC encode, HDR tone mapping, subtitle burn-in.
+  - Native transcode paths (rav1d, VAAPI via cros-codecs, oxideav) replace the
+    fallback one codec at a time, only after they pass the same tests (Phase 15).
+- **Web client:** Leptos 0.8, **client-side rendered** (WASM, built with
+  `trunk`), in `crates/jf-web`. The server serves the built `dist/` with
+  tower-http `ServeDir` (SPA fallback to `index.html`). SSR + hydration via
+  `leptos_axum` is a possible later upgrade, not part of the MVP. The client talks to the server only through the public
+  API (`jf-model` DTOs shared with the server). UI strings are reused from
+  `reference/web/src/strings/*.json`.
+- **First usable release (MVP) scope:** movies, TV and music libraries: scan,
+  metadata, browse, direct play, remux, transcode fallback, users, web client.
+  Later: SyncPlay, Live TV/DVR, books, photos, plugins API (none: .NET plugins
+  can't run), DLNA (dropped upstream too).
+- **License:** GPL-2.0-only (derived from Jellyfin). `deny.toml` allows only
+  GPL-2.0-compatible licenses: MIT, BSD-2/3, ISC, Zlib, Unicode-3.0, MPL-2.0,
+  CC0, and dual licenses where one option qualifies ("MIT OR Apache-2.0" is
+  fine). **Apache-2.0-only crates are not allowed** (incompatible with GPLv2).
+- **Rust:** stable, edition 2024, `cargo clippy -- -D warnings`, `cargo fmt`,
+  `cargo nextest run`. Errors: `thiserror` in libraries, `anyhow` only in
+  binaries/xtask. Logging: `tracing`.
+
+## 2. Workspace layout
+
+```
+Cargo.toml            workspace, shared [workspace.dependencies]
+crates/
+  jf-model/    API DTOs + enums (generated from the spec by xtask) + wire helpers
+  jf-core/     config, paths, errors, ids (GUID "N" format, ticks), shared traits
+  jf-naming/   port of Emby.Naming (pure filename parsing)
+  jf-db/       sqlx Postgres: migrations, repositories
+  jf-library/  library folders, resolvers, item tree, scanner, user data
+  jf-probe/    native media probing (replaces ffprobe)
+  jf-media/    MediaBackend trait, stream decisions (DLNA StreamBuilder port),
+               HLS packager, subtitle conversion, ffmpeg fallback, job manager
+  jf-images/   image processing and cache (replaces Jellyfin.Drawing.Skia)
+  jf-providers/ metadata: NFO, TMDB, MusicBrainz, AudioDb, OMDb
+  jf-auth/     users, passwords, tokens, auth header, sessions
+  jf-api/      axum routers (thin), extractors (auth), error mapping
+  jf-server/   the binary: wiring, startup, scheduled tasks, WebSocket
+  jf-web/      Leptos CSR client
+xtask/         codegen (spec → jf-model), helper commands
+spec/          OpenAPI spec (committed)
+docs/          porting notes: wire-format.md, decisions, per-phase notes
+reference/     C# and web sources (gitignored)
+```
+
+## 3. Architecture and quality rules
+
+These apply to every sub-step. A port reproduces Jellyfin's *behaviour* (what
+clients see, what the tests check), never its C# *structure*.
+
+### 3.1 Layers (dependencies only point down; no cycles)
+
+| Layer | Crates | May depend on |
+|---|---|---|
+| L0 | `jf-model` (wire DTOs), `jf-core` (domain types, ids, errors, config, traits) | nothing internal; no axum, sqlx or tokio-runtime code in either |
+| L1 | `jf-naming`, `jf-probe`, `jf-images` (pure/leaf) | `jf-core` |
+| L2 | `jf-db` | `jf-core` |
+| L3 | `jf-auth`, `jf-library`, `jf-media`, `jf-providers` (services) | L0–L2, and earlier L3 crates in this order: auth → library → media → providers |
+| L4 | `jf-api` (axum) | everything above |
+| L5 | `jf-server` (wiring only) | everything |
+| web | `jf-web` | `jf-model` only (+ wasm crates) |
+
+- `jf-model` is used only by `jf-api` and `jf-web`. Services and the DB use
+  domain types from `jf-core`; `jf-api/src/dto/` maps domain ↔ wire. This keeps
+  the domain clean while the wire stays Jellyfin-shaped.
+- `xtask check-layers` (P1.1) enforces this table with `cargo metadata`; run it
+  before every commit once it exists.
+
+### 3.2 Design rules
+- **No class hierarchies:** C# inheritance becomes enums + composition, e.g.
+  `BaseItem` (2.7K lines) → `Item { common: ItemCommon, kind: ItemKind }`.
+- **Split god classes by responsibility** into small modules:
+  `LibraryManager` (3.4K), `BaseItemRepository` (2.7K), `DtoService` (1.5K),
+  `EncodingHelper` (8.1K). The port spec lists behaviours; the main agent
+  decides the Rust shape.
+- **No DI container:** services are plain structs built explicitly in
+  `jf-server` and shared through one `Arc<AppState>`. Traits only where there
+  are two or more implementations or an IO test seam (`MediaBackend`,
+  `MetadataProvider`, `ImageProcessor`), not "one interface per class".
+- **Small units:** source files ≤ ~400 lines, functions ≤ ~60 lines. Split into
+  modules instead. This also keeps every read and edit cheap for the agent.
+- **Errors:** one `thiserror` enum per crate; HTTP status mapping happens in one
+  place in `jf-api`. No panics on request paths (clippy `unwrap_used` /
+  `expect_used` deny outside tests).
+- **Async:** tokio. CPU-heavy work (image resize, hashing, large parses) goes
+  through `spawn_blocking` or a rayon pool. Background tasks take a
+  `CancellationToken` and are owned by a task supervisor for graceful shutdown;
+  no unowned `tokio::spawn`.
+- **Optional backends are cargo features:** `ffmpeg-fallback` (default on),
+  later `hwaccel-vaapi`, `hwaccel-nvenc`...
+- **Unsafe:** `unsafe_code = "deny"` workspace-wide. A crate that needs FFI later
+  allows it locally, with an ADR.
+- **Decisions are recorded:** every deliberate change from Jellyfin's design
+  gets a short ADR in `docs/decisions/NNNN-title.md` (context, decision,
+  consequence; ≤ 200 words) so later sessions don't re-argue it.
+
+### 3.3 Performance rules (all invisible to clients)
+- **Database:** normalised schema with foreign keys and real indexes; ancestors
+  as a closure table; search with Postgres full-text (`tsvector`) + `pg_trgm`
+  instead of `LIKE`.
+- **No N+1 queries:** a list endpoint runs a bounded number of queries
+  regardless of page size. The DTO builder batch-loads user data, images,
+  people and child counts for the whole page. Tests for list endpoints assert
+  the query count.
+- **Streaming:** files and segments are streamed (range requests included),
+  never loaded fully into memory.
+- **Scanner:** bounded parallelism (semaphore) for walking and probing;
+  incremental by mtime/size; batched writes in transactions. Native in-process
+  probing removes Jellyfin's one-process-per-file ffprobe cost.
+- **Caches:** disk cache for processed images keyed by image tag; in-memory
+  cache (moka) only for hot read-mostly data (users, libraries, config) with
+  explicit invalidation.
+- **Measure before optimising:** criterion benchmarks for naming, probing, the
+  query builder and a synthetic-library scan (Phase 6). No micro-optimisation
+  without a benchmark showing the need.
+
+### 3.4 Compatibility guardrails
+- Each router declares its routes in one table. A test (P4.1) checks every
+  registered (method, path) exists in the spec, and `xtask api-coverage`
+  regenerates `docs/api-coverage.md` (implemented vs spec operations; never
+  hand-edited).
+- Internal changes are free. Anything a client could observe (JSON, status
+  codes, headers, IDs, image tags, playlist format) must match Jellyfin.
+
+## 4. How work is split (rules for writing sub-steps)
+
+- One sub-step = one session = one commit.
+- Size limits per sub-step: port **≤ ~600 lines of C#** (non-test), or
+  **≤ ~8 endpoints** whose models already exist, producing **≤ ~500 lines of
+  new Rust** plus tests. If a sub-step compacts more than twice, split the next one.
+- Porting pattern: helpers read the C# and return a *port spec* (public
+  signatures, behaviour, constants and regexes verbatim, edge cases, test cases
+  verbatim). The main agent writes Rust from the spec, never reading large C#
+  files itself.
+- Port the matching C# unit tests (in `reference/server/tests`) with the code.
+  The Rust test name keeps the C# test name in snake_case.
+- Endpoint sub-steps add an integration test per endpoint (build the router,
+  call it with `tower::ServiceExt::oneshot`) that checks status and JSON shape
+  against `jf-model`.
+- Order inside each phase is fixed below; IDs are `P<phase>.<n>`. A sub-step
+  may be split into `a`/`b` when it is too big; record that in PROGRESS.md.
+
+## 5. Phases
+
+### Phase 0: Bootstrap
+- P0.1 Toolchain check and workspace skeleton: all crates as empty libs/bins,
+  `[workspace.dependencies]`, `[workspace.lints]` + `clippy.toml`, `deny.toml`,
+  `rustfmt.toml`, `.gitignore` check, `docs/decisions/` with ADR 0001,
+  `docs/wire-format.md` (from scouting), `docs/naming-split.md`.
+- P0.2 Install tools user-locally if missing: `wasm32-unknown-unknown` target,
+  `trunk`, `cargo-nextest`, `sqlx-cli` (postgres, rustls), jellyfin-ffmpeg
+  portable linux64 (GitHub release matching 10.11.x) into `~/tools`. Record
+  versions in PROGRESS Notes. A `jf-web` hello-world built with trunk, served by
+  a hello-world axum `jf-server` (tower-http `ServeDir`).
+
+### Phase 1: Wire model (jf-model)
+Decisions: types come from `spec/` by an `xtask gen-model` command; generated
+files go to `crates/jf-model/src/generated/` and are committed; hand-written
+overrides live in `src/manual/`. serde `rename_all = "PascalCase"`; GUIDs use
+Jellyfin's format (32 hex, no dashes, on output; accept both on input); enums
+are strings; `Option` fields skip when null only where Jellyfin does.
+- P1.1 xtask skeleton: `xtask check-layers` (section 3.1 table, via
+  `cargo metadata`); `xtask spec-report`: load spec with serde_json, list
+  schemas by kind (object, string enum, int enum, allOf/oneOf). No codegen yet.
+- P1.2 Generate string enums (+ unknown-variant handling as in Jellyfin).
+- P1.3 Generate object schemas (fields, Option, Vec, maps, nested refs).
+- P1.4 allOf/oneOf/nullable edge cases and manual overrides; round-trip tests
+  with sample JSON taken from the spec's examples and from `docs/wire-format.md`.
+- P1.5 Wire helpers in jf-core: `JfGuid`, ticks (`i64`, 100 ns), date format,
+  comma/pipe-delimited query lists, bool-as-string query values.
+
+### Phase 2: Naming (jf-naming), port of Emby.Naming (4.0K lines, 3.1K test lines)
+Pure logic, no IO; the calibration phase for sub-step size.
+- P2.1 Common: `NamingOptions` (the big regex/extension tables), `MediaType`,
+  `EpisodeExpression` (`Emby.Naming/Common`, 1.0K).
+- P2.2 Video part 1: `CleanDateTimeParser`, `CleanStringParser`,
+  `Format3DParser`, `StubResolver`, `ExtraRuleResolver`.
+- P2.3 Video part 2: `VideoResolver`, `StackResolver`, `VideoListResolver`,
+  `FileStack`, `ExtraResult`.
+- P2.4 TV: `EpisodePathParser`, `EpisodeResolver`, `SeasonPathParser`,
+  `SeriesPathParser`, `SeriesResolver`, `TvParserHelpers` (0.9K).
+- P2.5 Audio, AudioBook, ExternalFiles (0.8K).
+
+### Phase 3: Database and domain model (jf-db, jf-core)
+Before P3.1 the user provides a dev Postgres (apply bundle) and `DATABASE_URL`
+inside the container. Never hard-code or change connection strings.
+Sources: `src/Jellyfin.Database/.../Entities` (4.5K),
+`MediaBrowser.Controller/Entities` (11.9K, the item class hierarchy).
+- P3.1 sqlx setup, migration runner, test harness (`#[sqlx::test]`), schema
+  for users, permissions, preferences, access schedules, API keys, devices.
+- P3.2 Item schema: an `items` table with the common, frequently filtered
+  columns (kind, parent, name, sort name, dates, ratings, path, runtime);
+  per-family side tables for typed data (video, audio, series/episode); a
+  `jsonb` column only for rarely queried provider fields. Not Jellyfin's single
+  wide `BaseItems` table (ADR). Ancestor closure table, item values (genres,
+  studios, artists, tags), people + item-people links, search `tsvector`.
+- P3.3 Media streams, chapters, attachments, images, trickplay info, media
+  segments, keyframes, user data (played/position/favourite/rating).
+- P3.4 Rust item model in jf-core: `ItemKind` enum and per-kind data, mapping to
+  rows. Repositories for get/save/delete and the ancestor relation.
+- P3.5 Item query builder: the `InternalItemsQuery` subset needed by the
+  Items/UserLibrary endpoints (filters, sort, paging, recursion, user data
+  joins), as dynamic SQL with `sqlx::QueryBuilder`.
+
+### Phase 4: Server skeleton, auth, startup (jf-server, jf-api, jf-auth)
+- P4.1 axum app + tower-http layers, config (server config XML replaced by TOML in data dir),
+  paths, logging, error → Jellyfin-style problem JSON, CORS, base URL,
+  case-insensitive route matching, route tables + the spec-membership test and
+  `xtask api-coverage` (section 3.4), task supervisor + graceful shutdown.
+- P4.2 Auth header parsing (`Authorization: MediaBrowser ...`, `X-Emby-*`,
+  `api_key` query), request guards for user/admin/elevated, policy checks
+  (`Jellyfin.Api/Auth`, 0.6K).
+- P4.3 System/Branding/Localization/public info endpoints, `/System/Ping`.
+- P4.4 Startup wizard endpoints (`StartupController`).
+- P4.5 Users: AuthenticateByName, Users CRUD, password hashing (PBKDF2 format
+  compatible with Jellyfin), policies, configuration.
+- P4.6 Sessions and devices basics, API keys, QuickConnect.
+- **Milestone M1:** an official client and Jellyfin's own web client log in.
+
+### Phase 5: Native probe (jf-probe)
+Fixtures: small clips generated with jellyfin-ffmpeg into `testdata/` (only
+tiny files, under 200 KB each), plus `ffprobe -show_streams -show_format -of
+json` output stored next to each as the oracle.
+- P5.1 Container sniffing + MP4 (mp4parse or mp4 crate): format, duration,
+  streams, chapters.
+- P5.2 Matroska/WebM: tracks, chapters, attachments, tags, cues.
+- P5.3 MPEG-TS and AVI/others via symphonia where possible; unknown → fallback
+  to ffprobe through `MediaBackend`.
+- P5.4 Bitstream headers: H.264/HEVC SPS (profile, level, bit depth, size, HDR:
+  colour primaries, transfer, PQ/HLG, Dolby Vision config), AV1 sequence
+  header, AAC/AC-3/E-AC-3/DTS/TrueHD/FLAC/Opus parameters.
+- P5.5 Map probe result → `MediaStream`/`MediaSourceInfo` exactly as
+  `ProbeResultNormalizer` does (2.6K lines: split in a/b).
+
+### Phase 6: Library scanning (jf-library)
+Sources: `Emby.Server.Implementations/Library` (10.2K, resolvers 2.5K),
+`LibraryManager`, `MediaBrowser.Controller/Entities`.
+- P6.1 Virtual folders (libraries) config + `LibraryStructureController`.
+- P6.2 File system walker, ignore rules (`.ignore`, CoreResolutionIgnoreRule).
+- P6.3 Movie resolver (+ extras, multi-part stacks, multi-version).
+- P6.4 Series/Season/Episode resolvers.
+- P6.5 Music: artist/album/track resolvers, tags read via symphonia/lofty.
+- P6.6 Scanner: diffing, item ID generation, saving, removing missing items,
+  progress reporting, probe on new/changed files.
+- P6.7 Library monitor (notify crate) and the scan scheduled task.
+
+### Phase 7: Browse API
+- P7.1 `ItemsController` (`/Items`, `/Users/{id}/Items`) on top of P3.5.
+- P7.2 `UserLibraryController`, `UserViewsController`, DTO builder
+  (`DtoService`: fields, image tags, user data, child counts).
+- P7.3 `TvShowsController` (NextUp, Episodes, Seasons, Upcoming).
+- P7.4 Artists, Genres, MusicGenres, Studios, Persons, Years, Filters.
+- P7.5 Search, Suggestions, Movies (recommendations), InstantMix, Trailers.
+- P7.6 `PlaystateController`, user data endpoints, `DisplayPreferences`.
+- P7.7 Playlists and Collections.
+- **Milestone M2:** browse movies/TV/music in an official client.
+
+### Phase 8: Images (jf-images)
+- P8.1 Local image discovery (folder.jpg, poster, fanart, embedded art).
+- P8.2 Processing: decode, resize/crop, JPEG/PNG/WebP output, blurhash, cache
+  keyed like Jellyfin's image tags.
+- P8.3 `ImageController` part 1 (item images, GET/HEAD with all size params).
+- P8.4 `ImageController` part 2 (user, person, genre... images; upload/delete).
+
+### Phase 9: Playback I: decisions and direct play (jf-media)
+Sources: `MediaBrowser.Model/Dlna` (5.1K: StreamBuilder, profiles, conditions).
+- P9.1 Device profile model + condition evaluator.
+- P9.2 `StreamBuilder` port (a/b/c: video, audio, subtitles).
+- P9.3 `MediaInfoController` (PlaybackInfo, LiveStreams open/close).
+- P9.4 Static streaming: `/Videos/{id}/stream`, `/Audio/{id}/stream`, range
+  requests, `UniversalAudio`, downloads.
+- **Milestone M3:** direct play works in official clients and Jellyfin web.
+
+### Phase 10: Playback II: native remux and subtitles
+- P10.1 Keyframe extraction (port `Jellyfin.MediaEncoding.Keyframes`) and
+  segment planning (`Jellyfin.MediaEncoding.Hls`).
+- P10.2 fMP4 segment writer (init + media segments) from MKV/MP4 packets.
+- P10.3 MPEG-TS segment writer.
+- P10.4 `DynamicHlsController` remux path: master/main playlists, segment
+  endpoints, `HlsSegmentController`, job tracking.
+- P10.5 Subtitles: extraction (text and PGS), SRT/ASS/VTT conversion,
+  `SubtitleController`, external subtitle files.
+- P10.6 Audio-only transcode path for audio-codec mismatch (decode via
+  symphonia, encode via the fallback until P15 makes it native).
+
+### Phase 11: Playback III: ffmpeg fallback
+Sources: `EncodingHelper.cs` (8.1K lines: port only what's listed),
+`TranscodeManager`, `EncodingJobInfo`.
+- P11.1 Backend process runner: spawn, progress parsing, kill on stop/timeout,
+  throttling, segment cleanup, transcode dir.
+- P11.2 Argument builder: software H.264 (libx264) + AAC, HLS output.
+- P11.3 VAAPI path (AMD/Intel): decode, scale, encode H.264/HEVC.
+- P11.4 Tone mapping (VAAPI/OpenCL/software) and subtitle burn-in args.
+- P11.5 NVENC and QSV paths (split if large).
+- **Milestone M4 (MVP server):** every file in a movies/TV/music library plays
+  in official clients.
+
+### Phase 12: Metadata providers (jf-providers)
+- P12.1 Provider framework: refresh pipeline, provider ordering, locked fields.
+- P12.2 NFO reader (XbmcMetadata, 4.2K: split by movie/series/episode/music).
+- P12.3 NFO writer.
+- P12.4 TMDB movies + TV + people + images (3.5K: a/b/c).
+- P12.5 MusicBrainz + AudioDb; OMDb optional.
+- P12.6 `ItemLookupController`, `RemoteImageController`, `ItemRefresh`,
+  `ItemUpdateController`.
+
+### Phase 13: Sessions, realtime, tasks
+- P13.1 WebSocket `/socket`: keep-alive, message types, session binding.
+- P13.2 Session reporting (`/Sessions/Playing*`), remote control commands.
+- P13.3 Scheduled tasks framework + `ScheduledTasksController`, activity log.
+- P13.4 Remaining admin endpoints: Configuration, Environment, Devices,
+  Dashboard, Backup (our own format), ClientLog.
+
+### Phase 14: Web client (jf-web, Leptos CSR)
+Look and feel follow jellyfin-web; components are rewritten, not transliterated.
+- P14.1 App shell, routing, theme (SCSS → plain CSS), i18n loader for strings.
+- P14.2 API client layer over `jf-model` (gloo-net), auth/server selection.
+- P14.3 Home screen sections, cards, lazy images.
+- P14.4 Library views (movies, TV, music) with sort/filter.
+- P14.5 Item details pages (movie, series, season, episode, album, artist).
+- P14.6 Video player: `<video>` + native HLS or our MSE loader (Rust, web-sys;
+  no hls.js), OSD, subtitle tracks, audio tracks, progress reporting.
+- P14.7 Audio player, queue, now playing bar.
+- P14.8 Search, favourites, user settings.
+- P14.9 Startup wizard and admin dashboard (users, libraries, playback,
+  scheduled tasks, logs, devices).
+- **Milestone M5 (MVP):** our server + our web client cover the MVP scope.
+
+### Phase 15: Native media expansion
+- P15.1 Native audio transcode (symphonia decode → FLAC; AAC/Opus encoders
+  once a GPL-compatible Rust encoder passes tests).
+- P15.2 AV1 decode via rav1d; trickplay/chapter images from native decoders.
+- P15.3 VAAPI via cros-codecs (H.264/AV1 encode, HEVC/VP9 decode) as a
+  `MediaBackend`; enable per codec only when it passes P11 tests.
+- P15.4 Evaluate oxideav-h264 and a wgpu tone-mapping shader.
+
+### Phase 16: Importer
+- P16.1..n Read Jellyfin 10.11 `jellyfin.db` (rusqlite) and config XML; import
+  users, libraries, items, user data, images into Postgres.
+
+### Phase 17: Post-MVP features
+SyncPlay, Live TV/DVR (40 endpoints), books and photos, lyrics, media segments,
+trickplay endpoints, backups. Plan each as its own phase when reached.
+
+## 6. Estimates (for scheduling only)
+Server: about 258K lines of non-test C# in 10.11.11; the web client is about
+120K lines of JS/TS. Expect around 100 sessions to M4 and around 300–500 for
+full parity. Re-estimate after Phase 2 from the measured lines per session.
