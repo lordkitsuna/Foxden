@@ -1,0 +1,4 @@
+# Trunk build configuration for jf-web.
+# Output goes to the default out-dir, dist/ (gitignored).
+# wasm-bindgen must be on PATH at the version locked in Cargo.lock;
+# trunk uses a PATH binary without downloading (see trunk "Tools" docs).
