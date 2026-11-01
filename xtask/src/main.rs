@@ -1,7 +1,8 @@
 //! Codegen and helper commands (outside the layer model).
 //!
-//! Usage: `cargo xtask <check-layers|spec-report> [spec.json]`
+//! Usage: `cargo xtask <check-layers|spec-report|gen-model> [args]`
 
+mod gen_model;
 mod layers;
 mod spec_report;
 
@@ -22,8 +23,15 @@ fn main() {
                 1
             }
         },
+        Some("gen-model") => match gen_model::run(args.get(1).is_some_and(|a| a == "--check")) {
+            Ok(code) => code,
+            Err(err) => {
+                eprintln!("error: {err:#}");
+                1
+            }
+        },
         _ => {
-            eprintln!("usage: xtask <check-layers|spec-report> [spec.json]");
+            eprintln!("usage: xtask <check-layers|spec-report|gen-model [--check]>");
             2
         }
     };

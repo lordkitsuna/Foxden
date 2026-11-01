@@ -143,7 +143,7 @@ clients see, what the tests check), never its C# *structure*.
 | L2 | `jf-db` | `jf-core` |
 | L3 | `jf-auth`, `jf-library`, `jf-media`, `jf-providers` (services) | L0–L2, and earlier L3 crates in this order: auth → library → media → providers |
 | L4 | `jf-api` (axum) | everything above |
-| L5 | `jf-server` (wiring only) | everything |
+| L5 | `jf-server` (wiring only) | everything except jf-model |
 | web | `jf-web` | `jf-model` only (+ wasm crates) |
 
 - `jf-model` is used only by `jf-api` and `jf-web`. Services and the DB use
@@ -165,6 +165,8 @@ clients see, what the tests check), never its C# *structure*.
   `MetadataProvider`, `ImageProcessor`), not "one interface per class".
 - **Small units:** source files ≤ ~400 lines, functions ≤ ~60 lines. Split into
   modules instead. This also keeps every read and edit cheap for the agent.
+  Files under `crates/jf-model/src/generated/` are machine-generated and exempt
+  from the file line limit.
 - **Errors:** one `thiserror` enum per crate; HTTP status mapping happens in one
   place in `jf-api`. No panics on request paths (clippy `unwrap_used` /
   `expect_used` deny outside tests).

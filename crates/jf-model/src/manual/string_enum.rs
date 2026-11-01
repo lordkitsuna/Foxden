@@ -1,0 +1,71 @@
+//! `string_enum!`: the macro behind every generated string enum.
+
+/// Declare a string enum exactly as it appears in the OpenAPI spec.
+///
+/// For each declaration, generates:
+/// - the enum itself (unit variants, `Debug Clone Copy PartialEq Eq Hash`);
+/// - `as_str(self) -> &'static str` returning the exact spec value;
+/// - `Display` writing the exact spec value;
+/// - `FromStr` (case-insensitive, `eq_ignore_ascii_case`), failing with
+///   `Error::UnknownVariant`;
+/// - `Serialize` (the exact spec value) and `Deserialize` (unknown values
+///   are `Error::UnknownVariant`); matching Jellyfin, which rejects unknown
+///   enum values.
+#[macro_export]
+macro_rules! string_enum {
+    (
+        $(#[$doc:meta])*
+        $name:ident {
+            $( $variant:ident = $value:literal, )*
+        }
+    ) => {
+        $(#[$doc])*
+        // Spec values keep their casing verbatim (e.g. `unknown`), which
+        // violates the camel-case style lint by design.
+        #[allow(non_camel_case_types)]
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+        pub enum $name {
+            $( $variant, )*
+        }
+
+        impl $name {
+            /// The exact value in the OpenAPI spec.
+            pub const fn as_str(self) -> &'static str {
+                match self {
+                    $( $name::$variant => $value, )*
+                }
+            }
+        }
+
+        impl core::fmt::Display for $name {
+            fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                f.write_str(self.as_str())
+            }
+        }
+
+        impl core::str::FromStr for $name {
+            type Err = $crate::Error;
+
+            fn from_str(s: &str) -> Result<Self, Self::Err> {
+                $( if s.eq_ignore_ascii_case($value) { return Ok(Self::$variant); } )*
+                Err(Self::Err::UnknownVariant {
+                    type_name: stringify!($name),
+                    value: s.to_owned(),
+                })
+            }
+        }
+
+        impl serde::Serialize for $name {
+            fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+                serializer.serialize_str(self.as_str())
+            }
+        }
+
+        impl<'de> serde::Deserialize<'de> for $name {
+            fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+                let s = String::deserialize(deserializer)?;
+                <Self as core::str::FromStr>::from_str(&s).map_err(serde::de::Error::custom)
+            }
+        }
+    };
+}
