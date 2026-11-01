@@ -88,10 +88,14 @@ These decisions are final; do not re-open them.
   metadata, browse, direct play, remux, transcode fallback, users, web client.
   Later: SyncPlay, Live TV/DVR, books, photos, plugins API (none: .NET plugins
   can't run), DLNA (dropped upstream too).
-- **License:** GPL-2.0-only (derived from Jellyfin). `deny.toml` allows only
-  GPL-2.0-compatible licenses: MIT, BSD-2/3, ISC, Zlib, Unicode-3.0, MPL-2.0,
-  CC0, and dual licenses where one option qualifies ("MIT OR Apache-2.0" is
-  fine). **Apache-2.0-only crates are not allowed** (incompatible with GPLv2).
+- **License:** GPL-3.0-only (derived from Jellyfin; matches the server's
+  declared `GPL-3.0-only` package licence and jellyfin-web's
+  `GPL-2.0-or-later`; ADR 0002). `deny.toml` allows only GPL-3.0-compatible
+  licences: MIT, BSD-2/3, ISC, Zlib, Unicode-3.0, Unicode-DFS-2016, MPL-2.0,
+  CC0, BSL-1.0, Apache-2.0 (incl. `WITH LLVM-exception`), GPL-3.0, LGPL-2.1+/
+  LGPL-3.0, and dual licences where one option qualifies. Not allowed:
+  GPL-2.0-only, AGPL, SSPL, BUSL and other non-free or GPLv3-incompatible
+  licences.
 - **Rust:** stable, edition 2024, `cargo clippy -- -D warnings`, `cargo fmt`,
   `cargo nextest run`. Errors: `thiserror` in libraries, `anyhow` only in
   binaries/xtask. Logging: `tracing`.
@@ -517,8 +521,9 @@ image. Tests use tiny clips only (the GPU also runs the main model).
 
 ### Phase 17: Native audio, subtitles and the conformance harness
 Each codec sits behind our trait (section 3.2) and is enabled only after it
-passes the harness. Licences checked by cargo-deny (Apache-2.0-only crates such
-as `truehd` are not allowed).
+passes the harness. Licences checked by cargo-deny. Apache-2.0 crates are
+allowed under GPL-3.0 (ADR 0002), so `truehd` (Apache-2.0) is a candidate
+TrueHD decoder, gated on the harness like every other codec.
 - P17.1 Conformance harness: test-vector runner, PSNR/SNR comparison against
   jellyfin-ffmpeg output, encoder round-trip floor; results in
   `docs/codec-status.md` (generated).

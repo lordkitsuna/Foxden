@@ -16,7 +16,8 @@ SQLite is imported one-time in Phase 18. Web: Leptos 0.8, client-side rendered
 trait tried in order — native Rust, GPU pipeline (Phase 16), then a
 jellyfin-ffmpeg subprocess fallback (software-only args, never feature-gated
 off). Metadata: local sidecars written by Sonarr/Radarr/Lidarr are the source
-of truth; no remote matching by default. License: GPL-2.0-only with a `deny.toml` whitelist (no Apache-2.0-only).
+of truth; no remote matching by default. License: GPL-3.0-only with a `deny.toml` whitelist (ADR 0002 supersedes the
+original GPL-2.0-only choice).
 
 ## Consequences
 
