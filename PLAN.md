@@ -264,15 +264,18 @@ files go to `crates/jf-model/src/generated/` and are committed; hand-written
 overrides live in `src/manual/`. serde `rename_all = "PascalCase"`; GUIDs use
 Jellyfin's format (32 hex, no dashes, on output; accept both on input); enums
 are strings; `Option` fields skip when null only where Jellyfin does.
-- P1.1 xtask skeleton: `xtask check-layers` (section 3.1 table, via
-  `cargo metadata`); `xtask spec-report`: load spec with serde_json, list
-  schemas by kind (object, string enum, int enum, allOf/oneOf). No codegen yet.
-- P1.2 Generate string enums (+ unknown-variant handling as in Jellyfin).
-- P1.3 Generate object schemas (fields, Option, Vec, maps, nested refs).
-- P1.4 allOf/oneOf/nullable edge cases and manual overrides; round-trip tests
-  with sample JSON taken from the spec's examples and from `docs/wire-format.md`.
-- P1.5 Wire helpers in jf-core: `JfGuid`, ticks (`i64`, 100 ns), date format,
-  comma/pipe-delimited query lists, bool-as-string query values.
+- P1.1 xtask skeleton: check-layers and spec-report. (done)
+- P1.2 Generate string enums. (done)
+- P1.3 Wire primitives in jf-model (`JfGuid`, `JfDateTime`) and PascalCase
+  enum variants. jf-model may not depend on jf-core, so wire helpers live in
+  jf-model.
+- P1.4 Generate object schemas (fields, Option, Vec, maps, nested refs;
+  inline property enums mapped to the matching component enum).
+- P1.5 oneOf (4 schemas), nullable/allOf wrappers, DefaultValue enums
+  (`MediaStreamProtocol` → `http` on null/empty), manual overrides; JSON
+  round-trip tests.
+- P1.6 Query-string helpers for jf-api: comma/pipe-delimited lists,
+  bool-as-string, case-insensitive enum lists.
 
 ### Phase 2: Naming (jf-naming), port of Emby.Naming (4.0K lines, 3.1K test lines)
 Pure logic, no IO; the calibration phase for sub-step size. Split from the

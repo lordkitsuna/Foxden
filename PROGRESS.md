@@ -18,6 +18,24 @@ Phases 0–19 in PLAN.md. Current phase: 1 (Wire model).
 ## Done
 - P0.1: workspace bootstrap (14 crates, lints, deny.toml, ADR 0001, docs).
 - P0.2: toolchain + Leptos hello-world jf-web served by jf-server (details: HISTORY.md).
+- P1.3: wire primitives in jf-model + PascalCase enum variants.
+  `JfGuid(uuid::Uuid)` (manual/guid.rs): serializes 32 lowercase hex, no
+  dashes (`Uuid::simple()`); parses N/D/B `{D}`/P `(D)` case-insensitive
+  (strip `()` then `Uuid::parse_str`); JSON null → `NIL` (non-Option),
+  Option → None; empty string → error; `parse`/`From<Uuid>`/`into_uuid`/
+  `is_nil`/`NIL`. `JfDateTime(chrono::DateTime<Utc>)` (manual/datetime.rs):
+  serializes `YYYY-MM-DDTHH:MM:SS.` + fraction of 100-ns ticks — full 7
+  digits when sub-second < 1 ms, else trailing zeros trimmed — always `Z`;
+  parses RFC 3339 (0–9 fraction digits) via `parse_from_rfc3339`, falling
+  back to `NaiveDateTime::from_str` for offset-less values → UTC.
+  `Error` gained `GuidParse{value,source:uuid::Error}` and
+  `DateTimeParse{value,source:chrono::ParseError}` (both PartialEq,
+  #[source]). `string_enum!` dropped `#[allow(non_camel_case_types)]`;
+  xtask `variant_ident` now uppercases the first char of plain identifiers
+  → 60 variants renamed in generated/enums.rs (e.g. `unknown` → `Unknown`);
+  `as_str()` keeps spec values verbatim; case-insensitive duplicate check
+  unchanged. jf-model deps: chrono, uuid (workspace). 26 tests passing
+  (was 20; +6: JfGuid/JfDateTime tests, CollectionType `Unknown`).
 - P1.1: xtask skeleton, two commands in xtask/src/{main,layers,spec_report}.rs:
   `cargo xtask check-layers` (PLAN 3.1 layer table as a const; pure
   `check(graph) -> Vec<Violation>`; graph from cargo_metadata `no_deps()`:
@@ -40,12 +58,17 @@ Phases 0–19 in PLAN.md. Current phase: 1 (Wire model).
   59 of 92 enums carry a description.
 
 ## Next
-P1.3 gen-model: object schemas (261; exactly one has no properties) →
+P1.4 gen-model: object schemas (261; exactly one has no properties) →
 `crates/jf-model/src/generated/objects.rs`. Field types from type/format/
 $ref/items/nullable; JSON names PascalCase verbatim; $refs to enums resolve
-to the P1.2 generated types. No inline enums or DefaultValue handling yet:
-148 inline-enum fields in the spec, handled in P1.4 along with
-DefaultValue (only MediaStreamProtocol, defaults to "http").
+to the P1.2 generated types; inline property enums map to the matching
+component enum (148 inline-enum fields). Type mapping: string→String,
+string date-time→JfDateTime, string uuid→JfGuid, int32→i32, int64→i64,
+double→f64, float→f32, boolean→bool, $ref/allOf-single-ref→that type,
+array→Vec, additionalProperties→HashMap<String,_>; nullable or not
+required → Option. Property counts (non-null/nullable): allOf 139/82,
+array 112/105, boolean 259/57, int32 104/140, int64 19/26, double 8/20,
+float 0/9, object 5/19, string 98/477, date-time 28/31, uuid 93/23.
 
 ## Notes / gotchas
 - No commit hashes in this file; P0.1/P0.2 history in HISTORY.md.
@@ -57,7 +80,10 @@ DefaultValue (only MediaStreamProtocol, defaults to "http").
 - clippy.toml: allow-unwrap-in-tests / allow-expect-in-tests = true (unit
   tests may unwrap); too-many-lines-threshold = 60.
 - Workspace deps: P1.1 added cargo_metadata 0.23.1 (+ xtask anyhow,
-  serde_json); P1.2 jf-model: serde, thiserror (dev: serde_json).
+  serde_json); P1.2 jf-model: serde, thiserror (dev: serde_json); P1.3
+  jf-model: chrono, uuid (workspace deps, no new versions).
+- `cargo deny check licenses` warns "unmatched license allowance
+  Unicode-DFS-2016" (pre-existing, check still exits ok).
 - NamingOptions.cs is 913 lines → P2.2 is the one oversized sub-step.
 - crates.io API needs a User-Agent header (`curl -A ...`).
 - P1.4 facts (from reference/): [DefaultValue] on enums only

@@ -41,13 +41,18 @@ fn pascal_part(part: &str, out: &mut String) {
     }
 }
 
-/// Sanitize a spec value into a Rust variant identifier: the value itself
-/// when it is already a plain identifier, otherwise the non-alphanumeric
-/// pieces joined in PascalCase, prefixed with `V` if that starts with a
-/// digit (e.g. `"1080p"` -> `V1080p`, `"home video"` -> `HomeVideo`).
+/// Sanitize a spec value into a PascalCase Rust variant identifier: a plain
+/// identifier gets its first letter uppercased, otherwise the
+/// non-alphanumeric pieces are joined in PascalCase, prefixed with `V` if
+/// that starts with a digit (e.g. `"unknown"` -> `Unknown`, `"1080p"` ->
+/// `V1080p`, `"home video"` -> `HomeVideo`).
 fn variant_ident(value: &str) -> String {
     if is_ident(value) {
-        return value.to_owned();
+        return value
+            .chars()
+            .enumerate()
+            .map(|(i, c)| if i == 0 { c.to_ascii_uppercase() } else { c })
+            .collect();
     }
     let mut out = String::new();
     for part in value.split(|c: char| !c.is_alphanumeric()) {
@@ -169,9 +174,10 @@ mod tests {
     }
 
     #[test]
-    fn ident_is_verbatim_when_plain() {
+    fn ident_is_pascal_case() {
         assert_eq!(variant_ident("DolbyAtmos"), "DolbyAtmos");
-        assert_eq!(variant_ident("default"), "default");
+        assert_eq!(variant_ident("default"), "Default");
+        assert_eq!(variant_ident("unknown"), "Unknown");
         assert!(!is_ident("1080p"));
         assert!(!is_ident("home video"));
         assert!(!is_ident(""));

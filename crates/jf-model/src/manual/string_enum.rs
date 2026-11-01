@@ -20,9 +20,6 @@ macro_rules! string_enum {
         }
     ) => {
         $(#[$doc])*
-        // Spec values keep their casing verbatim (e.g. `unknown`), which
-        // violates the camel-case style lint by design.
-        #[allow(non_camel_case_types)]
         #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
         pub enum $name {
             $( $variant, )*

@@ -111,33 +111,33 @@ string_enum! {
 string_enum! {
     /// Collection type.
     CollectionType {
-        unknown = "unknown",
-        movies = "movies",
-        tvshows = "tvshows",
-        music = "music",
-        musicvideos = "musicvideos",
-        trailers = "trailers",
-        homevideos = "homevideos",
-        boxsets = "boxsets",
-        books = "books",
-        photos = "photos",
-        livetv = "livetv",
-        playlists = "playlists",
-        folders = "folders",
+        Unknown = "unknown",
+        Movies = "movies",
+        Tvshows = "tvshows",
+        Music = "music",
+        Musicvideos = "musicvideos",
+        Trailers = "trailers",
+        Homevideos = "homevideos",
+        Boxsets = "boxsets",
+        Books = "books",
+        Photos = "photos",
+        Livetv = "livetv",
+        Playlists = "playlists",
+        Folders = "folders",
     }
 }
 
 string_enum! {
     /// The collection type options.
     CollectionTypeOptions {
-        movies = "movies",
-        tvshows = "tvshows",
-        music = "music",
-        musicvideos = "musicvideos",
-        homevideos = "homevideos",
-        boxsets = "boxsets",
-        books = "books",
-        mixed = "mixed",
+        Movies = "movies",
+        Tvshows = "tvshows",
+        Music = "music",
+        Musicvideos = "musicvideos",
+        Homevideos = "homevideos",
+        Boxsets = "boxsets",
+        Books = "books",
+        Mixed = "mixed",
     }
 }
 
@@ -175,8 +175,8 @@ string_enum! {
 string_enum! {
     /// Enum containing deinterlace methods.
     DeinterlaceMethod {
-        yadif = "yadif",
-        bwdif = "bwdif",
+        Yadif = "yadif",
+        Bwdif = "bwdif",
     }
 }
 
@@ -231,17 +231,17 @@ string_enum! {
 string_enum! {
     /// Enum containing encoder presets.
     EncoderPreset {
-        auto = "auto",
-        placebo = "placebo",
-        veryslow = "veryslow",
-        slower = "slower",
-        slow = "slow",
-        medium = "medium",
-        fast = "fast",
-        faster = "faster",
-        veryfast = "veryfast",
-        superfast = "superfast",
-        ultrafast = "ultrafast",
+        Auto = "auto",
+        Placebo = "placebo",
+        Veryslow = "veryslow",
+        Slower = "slower",
+        Slow = "slow",
+        Medium = "medium",
+        Fast = "fast",
+        Faster = "faster",
+        Veryfast = "veryfast",
+        Superfast = "superfast",
+        Ultrafast = "ultrafast",
     }
 }
 
@@ -412,14 +412,14 @@ string_enum! {
 string_enum! {
     /// Enum containing hardware acceleration types.
     HardwareAccelerationType {
-        none = "none",
-        amf = "amf",
-        qsv = "qsv",
-        nvenc = "nvenc",
-        v4l2m2m = "v4l2m2m",
-        vaapi = "vaapi",
-        videotoolbox = "videotoolbox",
-        rkmpp = "rkmpp",
+        None = "none",
+        Amf = "amf",
+        Qsv = "qsv",
+        Nvenc = "nvenc",
+        V4l2m2m = "v4l2m2m",
+        Vaapi = "vaapi",
+        Videotoolbox = "videotoolbox",
+        Rkmpp = "rkmpp",
     }
 }
 
@@ -684,8 +684,8 @@ string_enum! {
     /// Media streaming protocol.
     /// Lowercase for backwards compatibility.
     MediaStreamProtocol {
-        http = "http",
-        hls = "hls",
+        Http = "http",
+        Hls = "hls",
     }
 }
 
@@ -1127,34 +1127,34 @@ string_enum! {
 string_enum! {
     /// Enum containing tonemapping algorithms.
     TonemappingAlgorithm {
-        none = "none",
-        clip = "clip",
-        linear = "linear",
-        gamma = "gamma",
-        reinhard = "reinhard",
-        hable = "hable",
-        mobius = "mobius",
-        bt2390 = "bt2390",
+        None = "none",
+        Clip = "clip",
+        Linear = "linear",
+        Gamma = "gamma",
+        Reinhard = "reinhard",
+        Hable = "hable",
+        Mobius = "mobius",
+        Bt2390 = "bt2390",
     }
 }
 
 string_enum! {
     /// Enum containing tonemapping modes.
     TonemappingMode {
-        auto = "auto",
-        max = "max",
-        rgb = "rgb",
-        lum = "lum",
-        itp = "itp",
+        Auto = "auto",
+        Max = "max",
+        Rgb = "rgb",
+        Lum = "lum",
+        Itp = "itp",
     }
 }
 
 string_enum! {
     /// Enum containing tonemapping ranges.
     TonemappingRange {
-        auto = "auto",
-        tv = "tv",
-        pc = "pc",
+        Auto = "auto",
+        Tv = "tv",
+        Pc = "pc",
     }
 }
 
