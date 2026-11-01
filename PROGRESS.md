@@ -16,54 +16,40 @@ subprocess fallback. Full decisions: PLAN.md section 1.
 Phases 0–19 in PLAN.md. Current phase: 1 (Wire model).
 
 ## Done
-- Repo created with PLAN.md, PROGRESS.md, spec and reference sources (by the user).
-- P0.1: cargo workspace (14 crates, all doc-only stubs; jf-server/xtask print
-  their version), `[workspace.lints]` (unsafe deny; unwrap/expect/dbg deny),
-  `clippy.toml`, `rustfmt.toml`, `deny.toml` (GPL-2.0-compatible whitelist),
-  ADR 0001 + template, `docs/wire-format.md`, `docs/naming-split.md`.
-  Phase 2 of PLAN.md re-split into P2.1–P2.9 from the inventory.
-- P0.2: toolchain installed (trunk 0.22.1, sqlx-cli 0.9.0, wasm-bindgen-cli
-  0.2.130, wasm32-unknown-unknown target, jellyfin-ffmpeg 7.1.4-Jellyfin);
-  jf-web is a Leptos 0.8 CSR hello-world (`trunk build` → `dist/` with
-  index.html + .wasm); jf-server exposes `pub fn app(web_dir) -> Router`
-  serving statics via tower-http `ServeDir` with SPA fallback to
-  `index.html` (env: JF_WEB_DIR, JF_BIND) and a `static_files` test.
+- P0.1: workspace bootstrap (14 crates, lints, deny.toml, ADR 0001, docs).
+- P0.2: toolchain + Leptos hello-world jf-web served by jf-server (details: HISTORY.md).
+- P1.1: xtask skeleton, two commands in xtask/src/{main,layers,spec_report}.rs:
+  `cargo xtask check-layers` (PLAN 3.1 layer table as a const; pure
+  `check(graph) -> Vec<Violation>`; graph from cargo_metadata `no_deps()`:
+  workspace members, path deps only, normal+build, no dev; xtask exempt;
+  jf-server's "everything" excludes jf-model per the plan's jf-model note;
+  unknown crate is a violation; exit 1 on violation) and
+  `cargo xtask spec-report [spec.json]` (serde_json; pure `report(&Value)`:
+  schemas as object/string enum/integer enum/allOf/oneOf/anyOf/other-by-type,
+  operations per HTTP method). `.cargo/config.toml` alias `xtask`. 9 tests.
 
 ## Next
-P1.1 xtask skeleton (PLAN.md, Phase 1; no codegen): `xtask check-layers`
-(enforce the 3.1 layer table with `cargo metadata`, nonzero exit on
-violation, unit test on a fake metadata graph) and `xtask spec-report`
-(load `spec/jellyfin-openapi-10.11.11.json` with serde_json, list schemas by
-kind: object, string enum, int enum, allOf/oneOf).
+P1.2 `xtask gen-model` (PLAN.md Phase 1): generate string enums into
+`crates/jf-model/src/generated/`. Spec facts (spec-report): 357 schemas =
+261 object + 92 string enum + 4 oneOf; 0 integer enum, 0 allOf/anyOf; enums
+are plain `{"type":"string","enum":[...]}` (e.g. AudioSpatialFormat), no
+nullable-enum seen. Open: unknown-variant handling — check
+`reference/server/src/Jellyfin.Extensions/Json/Converters/
+JsonDefaultStringEnumConverter*.cs`.
 
 ## Notes / gotchas
-- No commit hashes in this file.
-- Toolchain (P0.2): rustc/cargo 1.99.1; targets x86_64-unknown-linux-gnu +
-  wasm32-unknown-unknown. Installed into ~/tools: trunk 0.22.1, sqlx-cli
-  0.9.0 (`cargo-sqlx`), wasm-bindgen-cli 0.2.130 (must match Cargo.lock;
-  trunk uses PATH binaries without downloading), jellyfin-ffmpeg 7.1.4-
-  Jellyfin (release tag v7.1.4-3, portable linux64-gpl tarball; no sha256
-  asset in the release, so checksum not verified) in ~/tools/jellyfin-ffmpeg.
-  `cargo install` binaries go to ~/.cargo/bin (not on PATH) → symlinked
-  into ~/tools/bin.
-- `cargo deny check licenses` FAILED (deny.toml left untouched per plan;
-  needs a decision): sync_wrapper 1.0.2 (Apache-2.0-only, via
-  axum/axum-core/tower), ryu 1.0.23 (Apache-2.0 OR BSL-1.0, via
-  axum→serde_urlencoded), xxhash-rust 0.8.19 (BSL-1.0, via
-  leptos→server_fn).
-- axum 0.8: `nest_service("")` at the root is rejected ("Nesting at the
-  root is no longer supported. Use fallback_service instead."). tower-http
-  0.7.1 `ServeDir`: no `append_index`; `append_index_html_on_directories`
-  defaults true; `.fallback(ServeFile)` keeps 200 for SPA routes.
-- Workspace lints deny unwrap/expect/dbg in tests too → `unwrap_or_else(
-  |e| panic!(...))`; `Router::oneshot` consumes the router (clone in loops).
-- Crate versions pinned in `[workspace.dependencies]`: axum 0.8.9,
-  tower-http 0.7.1, tower 0.5.3, tokio-util 0.7.20, sqlx 0.9.0 (default-features
-  off), leptos 0.8.23 (latest 0.9.0-rc1 is not stable; PLAN pins 0.8), tokio
-  1.54.1, serde 1.0.229, serde_json 1.0.154, thiserror 2.0.21, anyhow 1.0.104,
-  tracing 0.1.44, tracing-subscriber 0.3.23, uuid 1.29.0, chrono 0.4.45.
-- `cargo deny check licenses` passes (whitelist warnings only, no deps yet);
-  Cargo.lock committed (empty of external deps for now).
-- crates.io API needs a User-Agent header (`curl -A ...`); `cargo info` hides
-  deactivated features.
-- NamingOptions.cs is 913 lines → P2.2 is the one oversized sub-step (data tables).
+- No commit hashes in this file; P0.1/P0.2 history in HISTORY.md.
+- Toolchain: rustc/cargo 1.99.1; targets x86_64 + wasm32-unknown-unknown;
+  trunk/sqlx-cli/wasm-bindgen-cli/jellyfin-ffmpeg under ~/tools (HISTORY.md).
+- `cargo deny check licenses` FAILED (needs a decision): sync_wrapper 1.0.2
+  (Apache-2.0-only), ryu 1.0.23 (Apache-2.0 OR BSL-1.0), xxhash-rust 0.8.19
+  (BSL-1.0), all via axum/tower/leptos; deny.toml untouched per plan.
+- axum 0.8: `nest_service("")` at root rejected → use fallback_service.
+  tower-http 0.7.1 ServeDir: no append_index;
+  append_index_html_on_directories defaults true.
+- clippy.toml: allow-unwrap-in-tests / allow-expect-in-tests = true (unit
+  tests may unwrap); too-many-lines-threshold = 60.
+- Workspace deps added in P1.1: cargo_metadata 0.23.1; xtask deps anyhow,
+  serde_json, cargo_metadata (workspace = true).
+- NamingOptions.cs is 913 lines → P2.2 is the one oversized sub-step.
+- crates.io API needs a User-Agent header (`curl -A ...`).
