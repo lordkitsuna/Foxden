@@ -1,13 +1,19 @@
 #!/usr/bin/env python3
-"""crate-info <crate>[@<version>] [...] [--deps]
+"""crate-info <crate>[@<version>] [...] [--deps] [--src]
 
 For each crate prints: latest stable version (or the given one), newer
 prerelease if any, license, rust-version, ALL features with what they enable
 (cargo info hides deactivated ones), and with --deps the normal dependencies.
 Uses the crates.io API only (sends the User-Agent it requires).
+
+--src (no network): prints the crate's source directory in the local cargo
+registry (~/.cargo/registry/src/*/<crate>-<version>) for every version on
+disk, so exact API signatures can be read with `rg -n` instead of guessed.
+Use the version from Cargo.lock. If nothing is listed, the crate is not in
+the workspace yet: ask the main agent to add it and build first.
 Helpers use this instead of fetching crates.io or docs.rs pages.
 """
-import json, sys, urllib.request, urllib.error
+import glob, json, os, sys, urllib.request, urllib.error
 
 API = "https://crates.io/api/v1/crates"
 UA = {"User-Agent": "crate-info (local coding agent helper)"}
@@ -60,12 +66,32 @@ def info(spec, deps):
             print(f"    {x['crate_id']} {x['req']}{opt}")
     print()
 
+def src(spec):
+    name, _, ver = spec.partition("@")
+    root = os.path.expanduser("~/.cargo/registry/src")
+    dirs = sorted(glob.glob(os.path.join(root, "*", f"{name}-{ver or ''}*")))
+    # keep only exact crate-name matches (e.g. "tower" must not match "tower-http")
+    keep = []
+    for d in dirs:
+        rest = os.path.basename(d)[len(name) + 1:]
+        if rest[:1].isdigit() and (not ver or rest == ver or rest.startswith(ver + ".")):
+            keep.append(d)
+    if keep:
+        print(f"{spec}:")
+        for d in keep:
+            print(f"  {d}")
+    else:
+        print(f"{spec}: not in the local cargo registry (not a workspace dependency yet)")
+
 def main():
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     if not args:
         print(__doc__); sys.exit(1)
     for a in args:
-        info(a, "--deps" in sys.argv)
+        if "--src" in sys.argv:
+            src(a)
+        else:
+            info(a, "--deps" in sys.argv)
 
 if __name__ == "__main__":
     main()

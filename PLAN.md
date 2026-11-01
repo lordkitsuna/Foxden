@@ -228,6 +228,14 @@ clients see, what the tests check), never its C# *structure*.
 - Endpoint sub-steps add an integration test per endpoint (build the router,
   call it with `tower::ServiceExt::oneshot`) that checks status and JSON shape
   against `jf-model`.
+- Integration test files (`tests/*.rs`) start with
+  `#![allow(clippy::unwrap_used, clippy::expect_used)]` and use plain
+  `unwrap()`/`expect()`; unit tests in `#[cfg(test)]` modules are already
+  covered by `clippy.toml`.
+- Facts about third-party crate APIs come from the crate's source on disk:
+  `scripts/crate-info <crate>@<version> --src` prints the local registry path,
+  then `rg -n` in it. Never from memory, docs.rs or blog pages. Helpers never
+  run `cargo` (no build, doc, fetch, test); only the main agent does.
 - Order inside each phase is fixed below; IDs are `P<phase>.<n>`. A sub-step
   may be split into `a`/`b` when it is too big; record that in PROGRESS.md.
 
@@ -314,7 +322,10 @@ Sources: `src/Jellyfin.Database/.../Entities` (4.5K),
 ### Phase 4: Server skeleton, auth, startup (jf-server, jf-api, jf-auth)
 - P4.1 axum app + tower-http layers, config (server config XML replaced by TOML in data dir),
   paths, logging, error → Jellyfin-style problem JSON, CORS, base URL,
-  case-insensitive route matching, route tables + the spec-membership test and
+  case-insensitive route matching, web client under `/web/` as Jellyfin does
+  (`/` redirects to `web/`; SPA fallback to `index.html` only inside `/web/`;
+  any other unknown path is a 404, never the SPA page),
+  route tables + the spec-membership test and
   `xtask api-coverage` (section 3.4), task supervisor + graceful shutdown.
 - P4.2 Auth header parsing (`Authorization: MediaBrowser ...`, `X-Emby-*`,
   `api_key` query), request guards for user/admin/elevated, policy checks
