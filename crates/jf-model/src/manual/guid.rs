@@ -77,6 +77,12 @@ impl Serialize for JfGuid {
     }
 }
 
+impl Default for JfGuid {
+    fn default() -> Self {
+        Self::NIL
+    }
+}
+
 impl<'de> Deserialize<'de> for JfGuid {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let s = Option::<String>::deserialize(deserializer)?;

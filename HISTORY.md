@@ -38,3 +38,45 @@ No commit hashes here; `git log --oneline` has them.
   the router (clone in loops) still holds.
 - Relicense commit "chore: relicense as GPL-3.0-only (ADR 0002)" by the user
   after P0.2.
+
+## P1.1
+- xtask skeleton, two commands in xtask/src/{main,layers,spec_report}.rs:
+  `cargo xtask check-layers` (PLAN 3.1 layer table as a const; pure
+  `check(graph) -> Vec<Violation>`; graph from cargo_metadata `no_deps()`:
+  workspace members, path deps only, normal+build, no dev; xtask exempt;
+  jf-server's "everything" excludes jf-model per the plan's jf-model note;
+  unknown crate is a violation; exit 1 on violation) and
+  `cargo xtask spec-report [spec.json]` (serde_json; pure `report(&Value)`:
+  schemas as object/string enum/integer enum/allOf/oneOf/anyOf/other-by-type,
+  operations per HTTP method). `.cargo/config.toml` alias `xtask`. 9 tests.
+
+## P1.2
+- `cargo xtask gen-model [--check]` generates
+  `crates/jf-model/src/generated/enums.rs` (92 string enums, values verbatim)
+  from `components.schemas` `type:"string"` + non-empty `enum`, sorted by
+  name; `--check` exits 1 on diff, no writes. `string_enum!` macro
+  (crates/jf-model/src/manual/string_enum.rs): unit variants + `as_str` /
+  `Display` / `FromStr` (case-insensitive; unknown → `Error::UnknownVariant`)
+  / serde (exact spec values; unknown → `Error::UnknownVariant`). Generator
+  errors on same-variant and case-insensitive duplicate values. jf-model:
+  `Error` (thiserror, PartialEq) + tests on AudioSpatialFormat and MediaType.
+  All 92 values are plain identifiers (no sanitized variants in the spec);
+  59 of 92 enums carry a description.
+
+## P1.3
+- `JfGuid(uuid::Uuid)` (manual/guid.rs): serializes 32 lowercase hex, no
+  dashes (`Uuid::simple()`); parses N/D/B `{D}`/P `(D)` case-insensitive
+  (strip `()` then `Uuid::parse_str`); JSON null → `NIL` (non-Option),
+  Option → None; empty string → error; `parse`/`From<Uuid>`/`into_uuid`/
+  `is_nil`/`NIL`. `JfDateTime(chrono::DateTime<Utc>)` (manual/datetime.rs):
+  serializes `YYYY-MM-DDTHH:MM:SS.` + fraction of 100-ns ticks — full 7
+  digits when sub-second < 1 ms, else trailing zeros trimmed — always `Z`;
+  parses RFC 3339 (0–9 fraction digits) via `parse_from_rfc3339`, falling
+  back to `NaiveDateTime::from_str` for offset-less values → UTC.
+  `Error` gained `GuidParse{value,source:uuid::Error}` and
+  `DateTimeParse{value,source:chrono::ParseError}` (both PartialEq,
+  #[source]). `string_enum!` dropped `#[allow(non_camel_case_types)]`;
+  xtask `variant_ident` now uppercases the first char of plain identifiers
+  → 60 variants renamed in generated/enums.rs (e.g. `unknown` → `Unknown`);
+  `as_str()` keeps spec values verbatim; case-insensitive duplicate check
+  unchanged. jf-model deps: chrono, uuid (workspace).

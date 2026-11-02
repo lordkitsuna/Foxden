@@ -8,6 +8,7 @@
 /// - `Display` writing the exact spec value;
 /// - `FromStr` (case-insensitive, `eq_ignore_ascii_case`), failing with
 ///   `Error::UnknownVariant`;
+/// - `Default` (the first declared variant; .NET `default(T)`);
 /// - `Serialize` (the exact spec value) and `Deserialize` (unknown values
 ///   are `Error::UnknownVariant`); matching Jellyfin, which rejects unknown
 ///   enum values.
@@ -16,12 +17,14 @@ macro_rules! string_enum {
     (
         $(#[$doc:meta])*
         $name:ident {
+            $first:ident = $first_value:literal,
             $( $variant:ident = $value:literal, )*
         }
     ) => {
         $(#[$doc])*
         #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
         pub enum $name {
+            $first,
             $( $variant, )*
         }
 
@@ -29,6 +32,7 @@ macro_rules! string_enum {
             /// The exact value in the OpenAPI spec.
             pub const fn as_str(self) -> &'static str {
                 match self {
+                    $name::$first => $first_value,
                     $( $name::$variant => $value, )*
                 }
             }
@@ -40,10 +44,17 @@ macro_rules! string_enum {
             }
         }
 
+        impl core::default::Default for $name {
+            fn default() -> Self {
+                Self::$first
+            }
+        }
+
         impl core::str::FromStr for $name {
             type Err = $crate::Error;
 
             fn from_str(s: &str) -> Result<Self, Self::Err> {
+                if s.eq_ignore_ascii_case($first_value) { return Ok(Self::$first); }
                 $( if s.eq_ignore_ascii_case($value) { return Ok(Self::$variant); } )*
                 Err(Self::Err::UnknownVariant {
                     type_name: stringify!($name),

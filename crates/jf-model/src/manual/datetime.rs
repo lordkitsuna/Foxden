@@ -75,6 +75,13 @@ impl FromStr for JfDateTime {
     }
 }
 
+impl Default for JfDateTime {
+    fn default() -> Self {
+        // .NET `default(DateTime)`: 0001-01-01T00:00:00Z.
+        Self(DateTime::<Utc>::MIN_UTC)
+    }
+}
+
 impl Serialize for JfDateTime {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         serializer.collect_str(self)

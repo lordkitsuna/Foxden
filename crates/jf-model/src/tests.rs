@@ -5,6 +5,7 @@ use core::str::FromStr;
 
 use crate::Error;
 use crate::generated::enums::{AudioSpatialFormat, MediaType};
+use crate::generated::objects::ActivityLogEntry;
 use crate::{JfDateTime, JfGuid};
 
 #[test]
@@ -182,4 +183,45 @@ fn formerly_lowercase_enum_value_serializes_verbatim() {
         crate::generated::enums::CollectionType::from_str("UNKNOWN").unwrap(),
         e
     );
+}
+
+#[test]
+fn object_struct_names_default_and_unknown_fields() {
+    // `{}` deserializes to Default (struct-level `#[serde(default)]`).
+    assert_eq!(
+        serde_json::from_str::<ActivityLogEntry>("{}").unwrap(),
+        ActivityLogEntry::default()
+    );
+
+    // Setting a nullable field: serialize keeps the exact JSON names and
+    // omits `None` values.
+    let a = ActivityLogEntry {
+        item_id: Some("abc".into()),
+        name: "login".into(),
+        ..Default::default()
+    };
+    let s = serde_json::to_string(&a).unwrap();
+    assert!(s.contains("\"ItemId\":\"abc\""), "missing ItemId: {s}");
+    assert!(s.contains("\"Name\":\"login\""), "missing Name: {s}");
+    assert!(
+        s.contains("\"Type\":"),
+        "keyword field must rename to Type: {s}"
+    );
+    assert!(
+        !s.contains("Overview"),
+        "None overview must be omitted: {s}"
+    );
+    assert!(
+        !s.contains("ShortOverview"),
+        "None short_overview must be omitted: {s}"
+    );
+    assert!(
+        !s.contains("UserPrimaryImageTag"),
+        "None user_primary_image_tag must be omitted: {s}"
+    );
+
+    // Unknown fields are ignored (no `deny_unknown_fields`).
+    let parsed: ActivityLogEntry =
+        serde_json::from_str(r#"{"ItemId":"x","NotARealField":123}"#).unwrap();
+    assert_eq!(parsed.item_id.as_deref(), Some("x"));
 }

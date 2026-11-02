@@ -5,6 +5,8 @@
 //! file on disk differs (no writes).
 
 mod enums;
+mod naming;
+mod objects;
 
 use anyhow::{Context, Result};
 use serde_json::Value;
@@ -21,6 +23,12 @@ const GENERATED_DIR: &str = "crates/jf-model/src/generated";
 fn files(spec: &Value) -> Result<BTreeMap<String, String>> {
     let mut files = BTreeMap::new();
     files.insert("enums.rs".to_owned(), enums::render(spec)?);
+    let (objects, leaves, non_leaves, unresolved) = objects::render(spec)?;
+    files.insert("objects.rs".to_owned(), objects);
+    println!("gen-model: {leaves} leaf / {non_leaves} non-leaf object schemas");
+    for field in &unresolved {
+        println!("gen-model: deferred (inline enum field): {field}");
+    }
     Ok(files)
 }
 
