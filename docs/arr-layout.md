@@ -59,4 +59,17 @@ e.g. `Ant-Man and the Wasp (2018)/Ant-Man and the Wasp (2018).mkv`, with
 replaced (`Ant-Man and the Wasp - Quantumania (2023)`), so a file-name title
 is only an approximation of the NFO title.
 
+## No-NFO fallback (jf-naming)
+
+Used only when no NFO exists; an NFO always wins.
+- Episode file stem: `S<season>E<episode>` anywhere after a separator, with
+  any Sonarr multi-episode style after it (`-E03`, `E02`, `-03`; the last
+  number is the ending episode); the rest is the episode title. Else a
+  daily `YYYY-MM-DD` (also `.`/space separated) air date.
+- Season folder: `Season NN` (separators optional) or `Specials` → 0.
+- Series folder, movie folder and movie file: `Title (YYYY)`; the title is
+  only approximate (colon replacement).
+- Provider ID tags in any of these names: `{tvdb-…}`, `{tmdb-…}`,
+  `{imdb-…}`, `[tvdbid-…]`, `[tmdbid-…]`, `[imdbid-…]`.
+
 Fixtures: `testdata/nfo/sonarr-*.nfo`, `testdata/nfo/radarr-movie.nfo`.

@@ -15,7 +15,7 @@ subprocess fallback. Full decisions: PLAN.md section 1.
 - Code style: `STYLE.md`; agent workflow: `AGENTS.md`.
 
 ## Plan
-Phases 0–19 in PLAN.md. Current phase: 2 (Naming).
+Phases 0–19 in PLAN.md. Phase 2 (Naming) is done; next: Phase 3 (Database).
 
 ## Done
 - P0.1: workspace bootstrap (14 crates, lints, deny.toml, ADR 0001, docs).
@@ -72,11 +72,18 @@ Phases 0–19 in PLAN.md. Current phase: 2 (Naming).
 - P2.1: `jf_core::ExtraType`. Phase 2 re-planned by ADR 0003 (*arr layout
   instead of an Emby.Naming port); the Emby.Naming rule types and
   fancy-regex were removed again.
+- P2.2–P2.5 (jf-naming, docs/arr-layout.md): `extensions` (is_video/audio/
+  subtitle/image/nfo, stem), `FolderSidecar` (tvshow/season/movie.nfo,
+  folder and season artwork), `VideoSidecar` + `owner()` (<stem>.nfo,
+  <stem>-thumb, subtitles), `SubtitleSidecar` (title/copy/lang/tags),
+  `extras` (folders + trailer/sample/theme files → ExtraType), fallback
+  parsers `EpisodeFileName` (S01E01[-E03] / air date), `season_folder_number`,
+  `TitleYear` (movie/series names), `ProviderId` tags. regex crate (no
+  lookarounds needed). 87 tests. Phase 2 complete.
 
 ## Next
-P2.2 file kinds by extension, P2.3 sidecar pairing (verify names against
-Sonarr/Radarr source), P2.4 extras folders. P2.5 (no-NFO fallback parser)
-waits for the user's Sonarr/Radarr naming format strings.
+Phase 3 (jf-db): P3.1 sqlx setup, migrations, `#[sqlx::test]` harness, user
+schema. Needs a Postgres decision (see the Phase 2 check-in).
 
 ## Notes / gotchas
 - No commit hashes in this file; P0.1/P0.2 history in HISTORY.md.

@@ -311,8 +311,8 @@ user's real files, never from memory. Regexes, if any, use the `regex` crate
   `trailer.*`, `sample.*`, `theme.<audio>`. (done)
 - P2.5 No-NFO fallback parser for the user's Sonarr/Radarr naming formats
   (episode file incl. multi-episode style, season and series folders,
-  Specials = season 0, movie file and folder). Waits for the user's format
-  strings. Tests from real file names.
+  Specials = season 0, movie file and folder), plus `{tvdb-…}`-style ID
+  tags. Tests from real file names. (done)
 
 ### Phase 3: Database and domain model (jf-db, jf-core)
 Before P3.1 the user provides a dev Postgres (apply bundle) and `DATABASE_URL`

@@ -1101,7 +1101,9 @@ dependencies = [
 name = "jf-naming"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "jf-core",
+ "regex",
 ]
 
 [[package]]

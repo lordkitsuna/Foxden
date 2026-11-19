@@ -6,7 +6,9 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+chrono = { workspace = true }
 jf-core = { path = "../jf-core" }
+regex = { workspace = true }
 
 [lints]
 workspace = true
