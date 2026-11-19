@@ -1,4 +1,1 @@
 edition = "2024"
-# Generated code is produced by `cargo xtask gen-model`; its format is the
-# canonical one verified by `--check`, so rustfmt must leave it untouched.
-exclude = ["crates/jf-model/src/generated/**"]

@@ -1,14 +1,27 @@
-//! Object schemas → Rust structs (leaf structs only; see module docs).
+//! Object schemas → Rust structs.
 //!
-//! A schema is a *leaf* if none of its fields (direct `$ref`, `allOf` ref,
-//! array item ref or map value ref) reference another object schema, and it
-//! has no inline-enum field without an `allOf` ref. Non-leaf structs,
-//! recursive boxing and the oneOf schemas are generated in P1.4b.
+//! Every `type: object` schema becomes a struct, except the oneOf schemas,
+//! which are `serde_json::Value` placeholders until P1.5. A field whose
+//! direct reference (`$ref` or single `allOf` ref, not array items or map
+//! values) points back into its own strongly connected component is boxed.
 
+use crate::gen_model::graph::{self, Graph};
 use crate::gen_model::naming::snake_case;
 use anyhow::{Context, Result, bail};
 use serde_json::Value;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+
+/// The generated `objects.rs` plus what the generator decided.
+pub struct Rendered {
+    /// File content.
+    pub text: String,
+    /// Number of structs generated.
+    pub structs: usize,
+    /// oneOf schemas rendered as `serde_json::Value` placeholders.
+    pub placeholders: Vec<String>,
+    /// Boxed fields as `Schema.Field`.
+    pub boxed: Vec<String>,
+}
 
 /// Schemas that are object schemas (`type: object`).
 fn object_schemas(spec: &Value) -> Result<BTreeMap<&str, &Value>> {
@@ -31,27 +44,14 @@ fn ref_name(ref_value: &str) -> &str {
         .unwrap_or(ref_value)
 }
 
-/// Schema names referenced by one property (direct, allOf, items, map value).
-fn refs_in(prop: &Value) -> Vec<&str> {
-    let mut out = Vec::new();
-    push_ref(&mut out, prop);
-    if let Some(all) = prop.get("allOf").and_then(Value::as_array) {
-        for el in all {
-            push_ref(&mut out, el);
-        }
+/// The schema a property references directly (`$ref` or single `allOf`).
+fn direct_ref(prop: &Value) -> Option<&str> {
+    if let Some(r) = prop.get("$ref").and_then(Value::as_str) {
+        return Some(ref_name(r));
     }
-    if let Some(items) = prop.get("items") {
-        push_ref(&mut out, items);
-    }
-    if let Some(ap) = prop.get("additionalProperties") {
-        push_ref(&mut out, ap);
-    }
-    out
-}
-
-fn push_ref<'a>(out: &mut Vec<&'a str>, v: &'a Value) {
-    if let Some(r) = v.get("$ref").and_then(Value::as_str) {
-        out.push(ref_name(r));
+    match prop.get("allOf").and_then(Value::as_array) {
+        Some(all) if all.len() == 1 => all[0].get("$ref").and_then(Value::as_str).map(ref_name),
+        _ => None,
     }
 }
 
@@ -64,70 +64,109 @@ fn props_of(schema: &Value) -> Vec<(&String, &Value)> {
         .unwrap_or_default()
 }
 
-/// An inline-enum property without an `allOf` ref (unresolvable for now).
+/// An inline `enum` with nothing that says which type it is. (An `enum`
+/// list next to `type`, `$ref` or `allOf` is redundant and ignored.)
 fn is_unresolved_enum(prop: &Value) -> bool {
-    prop.get("enum").is_some() && prop.get("allOf").is_none()
+    prop.get("enum").is_some()
+        && prop.get("allOf").is_none()
+        && prop.get("$ref").is_none()
+        && prop.get("type").is_none()
 }
 
-/// Split object schemas into (leaves, non-leaves), each sorted by name.
-fn classify(spec: &Value) -> Result<(Vec<&str>, Vec<&str>, Vec<String>)> {
-    let schemas = object_schemas(spec)?;
-    let (mut leaves, mut non_leaves, mut unresolved) = (Vec::new(), Vec::new(), Vec::new());
-    for (name, schema) in &schemas {
-        let props = props_of(schema);
-        let mut refs = Vec::new();
-        let mut has_unresolved = false;
-        for (_json_name, prop) in &props {
-            refs.extend(refs_in(prop));
-            has_unresolved = has_unresolved || is_unresolved_enum(prop);
+fn is_one_of(schema: &Value) -> bool {
+    schema.get("oneOf").is_some()
+}
+
+/// Direct-reference graph between the object schemas that become structs.
+fn direct_graph<'a>(schemas: &BTreeMap<&'a str, &'a Value>) -> Graph<'a> {
+    let mut graph = Graph::new();
+    for (&name, schema) in schemas {
+        let edges = graph.entry(name).or_default();
+        if is_one_of(schema) {
+            continue;
         }
-        let references_object = refs
-            .iter()
-            .any(|r| schemas.get(*r).is_some_and(|s| is_object(s)));
-        if references_object || has_unresolved {
-            non_leaves.push(*name);
-            if has_unresolved {
-                let fields: Vec<String> = props
-                    .iter()
-                    .filter(|(_, p)| is_unresolved_enum(p))
-                    .map(|(k, _)| format!("{name}.{k}"))
-                    .collect();
-                unresolved.extend(fields);
+        for (_, prop) in props_of(schema) {
+            if let Some(target) = direct_ref(prop)
+                && let Some((&key, s)) = schemas.get_key_value(target)
+                && !is_one_of(s)
+            {
+                edges.insert(key);
             }
-        } else {
-            leaves.push(*name);
         }
     }
-    Ok((leaves, non_leaves, unresolved))
-}
-
-fn is_object(schema: &Value) -> bool {
-    schema.get("type").and_then(Value::as_str) == Some("object")
+    graph
 }
 
 /// Render the whole generated `objects.rs` file.
-pub fn render(spec: &Value) -> Result<(String, usize, usize, Vec<String>)> {
-    let (leaves, non_leaves, unresolved) = classify(spec)?;
+pub fn render(spec: &Value) -> Result<Rendered> {
     let schemas = object_schemas(spec)?;
-    let leaves: std::collections::BTreeSet<&str> = leaves.into_iter().collect();
-    let mut structs = Vec::new();
-    let mut uses_btree_map = false;
-    for (name, schema) in &schemas {
-        if !leaves.contains(name) {
+    check_inline_enums(&schemas)?;
+    let graph = direct_graph(&schemas);
+    let component = graph::components(&graph);
+    let mut out = Rendered {
+        text: String::new(),
+        structs: 0,
+        placeholders: Vec::new(),
+        boxed: Vec::new(),
+    };
+    let mut items = Vec::new();
+    for (&name, schema) in &schemas {
+        if is_one_of(schema) {
+            items.push(render_placeholder(name, schema));
+            out.placeholders.push(name.to_owned());
             continue;
         }
-        uses_btree_map = uses_btree_map || has_map_field(schema);
-        structs.push(render_struct(&schemas, name, schema)?);
+        let boxed: BTreeSet<&str> = props_of(schema)
+            .into_iter()
+            .filter(|(_, p)| {
+                direct_ref(p).is_some_and(|t| {
+                    graph.get(name).is_some_and(|e| e.contains(t))
+                        && component.get(t) == component.get(name)
+                })
+            })
+            .map(|(k, _)| k.as_str())
+            .collect();
+        out.boxed
+            .extend(boxed.iter().map(|field| format!("{name}.{field}")));
+        items.push(render_struct(&schemas, name, schema, &boxed)?);
+        out.structs += 1;
     }
+    let uses_btree_map = schemas.values().any(|s| !is_one_of(s) && has_map_field(s));
+    out.text = file_text(&items, uses_btree_map);
+    Ok(out)
+}
+
+/// Fail on inline `enum` properties that name no type.
+fn check_inline_enums(schemas: &BTreeMap<&str, &Value>) -> Result<()> {
+    let unresolved: Vec<String> = schemas
+        .iter()
+        .flat_map(|(name, s)| {
+            props_of(s)
+                .into_iter()
+                .filter(|(_, p)| is_unresolved_enum(p))
+                .map(move |(k, _)| format!("{name}.{k}"))
+        })
+        .collect();
+    if !unresolved.is_empty() {
+        bail!(
+            "inline enum fields without a type: {}",
+            unresolved.join(", ")
+        );
+    }
+    Ok(())
+}
+
+/// Header, imports and items of the generated file.
+fn file_text(items: &[String], uses_btree_map: bool) -> String {
     let mut text = String::new();
     text.push_str("// @generated by `cargo xtask gen-model`. Do not edit.\n");
-    text.push_str("//! Leaf object structs from the OpenAPI spec. Do not edit.\n\n");
+    text.push_str("//! Object structs from the OpenAPI spec. Do not edit.\n\n");
     text.push_str("use serde::{Deserialize, Serialize};\n");
     for (ty, use_line) in [
         ("JfDateTime", "use crate::JfDateTime;\n"),
         ("JfGuid", "use crate::JfGuid;\n"),
     ] {
-        if structs.iter().any(|s| s.contains(ty)) {
+        if items.iter().any(|s| s.contains(ty)) {
             text.push_str(use_line);
         }
     }
@@ -135,8 +174,27 @@ pub fn render(spec: &Value) -> Result<(String, usize, usize, Vec<String>)> {
         text.push_str("use std::collections::BTreeMap;\n");
     }
     text.push('\n');
-    text.push_str(&structs.join("\n"));
-    Ok((text, leaves.len(), non_leaves.len(), unresolved))
+    text.push_str(&items.join("\n"));
+    text
+}
+
+/// A oneOf schema: a `serde_json::Value` alias until P1.5 models it.
+fn render_placeholder(name: &str, schema: &Value) -> String {
+    let mut out = String::new();
+    push_doc(&mut out, schema);
+    out.push_str("///\n/// oneOf schema: untyped placeholder until P1.5.\n");
+    out.push_str(&format!("pub type {name} = serde_json::Value;\n"));
+    out
+}
+
+/// First line of the schema description as a doc comment.
+fn push_doc(out: &mut String, schema: &Value) {
+    if let Some(desc) = schema.get("description").and_then(Value::as_str) {
+        let first = desc.lines().next().unwrap_or("").trim();
+        if !first.is_empty() {
+            out.push_str(&format!("/// {first}\n"));
+        }
+    }
 }
 
 /// Whether a schema has a property with an object `additionalProperties`.
@@ -153,19 +211,19 @@ fn has_map_field(schema: &Value) -> bool {
         })
 }
 
-/// Render one struct for a leaf schema.
-fn render_struct(schemas: &BTreeMap<&str, &Value>, name: &str, schema: &Value) -> Result<String> {
+/// Render one struct.
+fn render_struct(
+    schemas: &BTreeMap<&str, &Value>,
+    name: &str,
+    schema: &Value,
+    boxed: &BTreeSet<&str>,
+) -> Result<String> {
     let mut out = String::new();
-    if let Some(desc) = schema.get("description").and_then(Value::as_str) {
-        let first = desc.lines().next().unwrap_or("").trim();
-        if !first.is_empty() {
-            out.push_str(&format!("/// {first}\n"));
-        }
-    }
+    push_doc(&mut out, schema);
     out.push_str("#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]\n");
     out.push_str("#[serde(default)]\n");
     out.push_str(&format!("pub struct {name} {{\n"));
-    let mut seen = std::collections::BTreeSet::new();
+    let mut seen = BTreeSet::new();
     if let Some(props) = schema.get("properties").and_then(Value::as_object) {
         for (json_name, prop) in props {
             let rust_name = snake_case(json_name);
@@ -173,6 +231,11 @@ fn render_struct(schemas: &BTreeMap<&str, &Value>, name: &str, schema: &Value) -
                 bail!("schema {name}: JSON names map to the same Rust field `{rust_name}`");
             }
             let ty = field_type(schemas, name, json_name, prop)?;
+            let ty = if boxed.contains(json_name.as_str()) {
+                format!("Box<{ty}>")
+            } else {
+                ty
+            };
             let opt = prop.get("nullable").and_then(Value::as_bool) == Some(true);
             match opt {
                 true => out.push_str(&format!(
@@ -285,13 +348,13 @@ mod tests {
                 "ToyKind": {"type": "string", "enum": ["A", "B"]}
             }}
         });
-        let (text, leaves, non_leaves, unresolved) = render(&spec).unwrap();
-        assert_eq!(leaves, 1);
-        assert_eq!(non_leaves, 0);
-        assert!(unresolved.is_empty());
+        let out = render(&spec).unwrap();
+        assert_eq!(out.structs, 1);
+        assert!(out.placeholders.is_empty() && out.boxed.is_empty());
+        let text = out.text;
         let expected = [
             "// @generated by `cargo xtask gen-model`. Do not edit.",
-            "//! Leaf object structs from the OpenAPI spec. Do not edit.",
+            "//! Object structs from the OpenAPI spec. Do not edit.",
             "",
             "use serde::{Deserialize, Serialize};",
             "use crate::JfDateTime;",
@@ -319,5 +382,51 @@ mod tests {
         .join("\n")
             + "\n";
         assert_eq!(text, expected);
+    }
+
+    #[test]
+    fn boxes_recursive_fields_and_renders_one_of_placeholders() {
+        let spec = json!({
+            "components": {"schemas": {
+                "Node": {
+                    "type": "object",
+                    "properties": {
+                        "Parent": {"allOf": [{"$ref": "#/components/schemas/Node"}], "nullable": true},
+                        "Children": {"type": "array", "items": {"$ref": "#/components/schemas/Node"}},
+                        "Other": {"$ref": "#/components/schemas/Leaf"},
+                        "Reasons": {"type": "array", "enum": ["X"], "items": {"$ref": "#/components/schemas/Kind"}}
+                    }
+                },
+                "Leaf": {"type": "object", "properties": {"Up": {"type": "array", "items": {"$ref": "#/components/schemas/Node"}}}},
+                "Either": {"type": "object", "description": "One of two.", "oneOf": [
+                    {"$ref": "#/components/schemas/Node"}, {"$ref": "#/components/schemas/Leaf"}
+                ]},
+                "Kind": {"type": "string", "enum": ["X"]}
+            }}
+        });
+        let out = render(&spec).unwrap();
+        assert_eq!(out.structs, 2);
+        assert_eq!(out.placeholders, vec!["Either".to_owned()]);
+        assert_eq!(out.boxed, vec!["Node.Parent".to_owned()]);
+        let text = out.text;
+        assert!(text.contains("    pub parent: Option<Box<crate::generated::objects::Node>>,\n"));
+        assert!(text.contains("    pub children: Vec<crate::generated::objects::Node>,\n"));
+        assert!(text.contains("    pub other: crate::generated::objects::Leaf,\n"));
+        assert!(text.contains("    pub reasons: Vec<crate::generated::enums::Kind>,\n"));
+        assert!(text.contains(
+            "/// One of two.\n///\n/// oneOf schema: untyped placeholder until P1.5.\npub type Either = serde_json::Value;\n"
+        ));
+    }
+
+    #[test]
+    fn untyped_inline_enum_is_an_error() {
+        let spec = json!({"components": {"schemas": {
+            "Bad": {"type": "object", "properties": {"E": {"enum": ["A"]}}}
+        }}});
+        let err = render(&spec)
+            .err()
+            .map(|e| e.to_string())
+            .unwrap_or_default();
+        assert!(err.contains("Bad.E"), "{err}");
     }
 }

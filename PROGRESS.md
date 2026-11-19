@@ -22,24 +22,30 @@ Phases 0–19 in PLAN.md. Current phase: 1 (Wire model).
 - P1.2: gen-model enums (92 string enums) + string_enum! macro.
 - P1.3: JfGuid/JfDateTime wire primitives + PascalCase enum variants.
   (Details for P0.1–P1.3: HISTORY.md.)
-- P1.4a: object-schema generator core (xtask/src/gen_model/{naming,objects}.rs;
-  leaf = object schema whose fields ref no other object schema; $ref to
-  enums ok). Generates `generated/objects.rs`: 161 leaf structs / 104
-  non-leaf deferred; 1 inline-enum-without-allOf field deferred:
-  TranscodingInfo.TranscodeReasons. Structs: derive Debug/Clone/Default/
-  PartialEq/Serialize/Deserialize + #[serde(default)], explicit
-  #[serde(rename)] per field, snake_case names (keyword → r#type),
-  nullable → Option + skip_serializing_if. `--check` covers both generated
-  files. jf-model: manual types gained Default; jf-model test
-  object_struct_names_default_and_unknown_fields; xtask tests for
-  snake_case + toy render. 31 tests total.
+- P1.4a: object-schema generator core (xtask/src/gen_model/{naming,objects}.rs);
+  structs derive Debug/Clone/Default/PartialEq/Serialize/Deserialize +
+  #[serde(default)], explicit #[serde(rename)] per field, snake_case names
+  (keyword → r#type), nullable → Option + skip_serializing_if.
+- P1.4b: all 261 object structs generated (objects.rs). The 4 oneOf schemas
+  (GroupUpdate, InboundWebSocketMessage, OutboundWebSocketMessage,
+  WebSocketMessage) are `pub type X = serde_json::Value` placeholders.
+  Fields whose direct ref ($ref / single allOf) closes a cycle are boxed
+  (Tarjan SCC in xtask/src/gen_model/graph.rs): BaseItemDto.CurrentProgram,
+  RemoteSearchResult.AlbumArtist. An `enum` list next to `type`/`$ref`/
+  `allOf` is ignored (TranscodingInfo.TranscodeReasons = Vec<TranscodeReason>);
+  an untyped inline enum is a generator error. gen-model pipes its output
+  through `rustfmt --edition 2024`, so generated files are fmt-clean (the
+  old rustfmt.toml `exclude` was a no-op on stable and is gone). Unused
+  workspace deps sqlx/tokio-util removed (re-add in Phases 3/4). 35 tests.
 
 ## Next
-P1.4b: generate the 104 non-leaf object schemas into objects.rs —
-recursive fields boxed (Box<T>), inline-enum fields resolved (incl.
-TranscodingInfo.TranscodeReasons), and the 4 oneOf object schemas
-(non-leaf: they ref object schemas). Keep `--check` green and all the
-P1.4a gates passing.
+P1.5: the 4 oneOf schemas as real types — tagged by `Type` (GroupUpdate,
+values = GroupUpdateType) and `MessageType` (websocket messages); the
+variant structs already carry that field, so use a manual Deserialize that
+reads the tag then the whole object as the variant struct, and Serialize
+the variant struct as-is. Empty string → None for nullable value types
+(Option<JfGuid/JfDateTime/i32/...>: JsonNullableStructConverter);
+MediaStreamProtocol DefaultValue `http` on null/empty. JSON round-trip tests.
 
 ## Notes / gotchas
 - No commit hashes in this file; P0.1/P0.2 history in HISTORY.md.
@@ -50,17 +56,13 @@ P1.4a gates passing.
   append_index_html_on_directories defaults true.
 - clippy.toml: allow-unwrap-in-tests / allow-expect-in-tests = true (unit
   tests may unwrap); too-many-lines-threshold = 60.
-- Workspace deps: P1.1 added cargo_metadata 0.23.1 (+ xtask anyhow,
-  serde_json); P1.2 jf-model: serde, thiserror (dev: serde_json); P1.3
-  jf-model: chrono, uuid; P1.4a jf-model: serde_json promoted to a normal
-  dep (bare object fields render serde_json::Value). All workspace deps,
-  no new versions.
+- Workspace deps in use: cargo_metadata (xtask), anyhow, serde, serde_json,
+  thiserror, chrono, uuid (jf-model); axum/tower-http/tokio/leptos (P0.2
+  hello world). sqlx and tokio-util come back when Phases 3/4 need them.
 - `cargo deny check licenses` warns "unmatched license allowance
   Unicode-DFS-2016" (pre-existing, check still exits ok).
 - NamingOptions.cs is 913 lines → P2.2 is the one oversized sub-step.
-- rustfmt.toml excludes `crates/jf-model/src/generated/**`: generator output
-  is not rustfmt-stable (import order / attr splitting / `BasePluginConfiguration {}`);
-  `cargo fmt --all --check` passes only with the exclude; do not remove it.
+- gen-model formats its own output with rustfmt (needs `rustfmt` on PATH).
 - crates.io API needs a User-Agent header (`curl -A ...`).
 - P1.4 facts (from reference/): [DefaultValue] on enums only
   MediaStreamProtocol = "http"; [Flags] enums (ItemUpdateType,
