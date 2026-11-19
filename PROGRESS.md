@@ -98,12 +98,19 @@ Phases 0–19 in PLAN.md. Phase 2 (Naming) is done; next: Phase 3 (Database).
   dimensions, bitrate); `item_ancestors` closure with depth; `item_values` +
   `item_value_links` (position); `people` + `item_people`; `item_provider_ids`.
   jf-db build.rs reruns on migrations/ (migrate! embeds them). 96 tests.
+- P3.3: migration 0003 — media_streams (all Jellyfin fields incl. Dolby
+  Vision/HDR10+), chapters, attachments, item_images (type + index, unique),
+  trickplay_infos, media_segments (end >= start), keyframes (bigint[]);
+  `items.user_data_key` (trigger defaults it to the id) and `user_data`
+  keyed by (user, data_key) with no FK to items, so watch state survives an
+  item being re-created (Jellyfin's CustomDataKey); retention_date for
+  pruning. 99 tests.
 
 ## Next
-P3.3: media streams, chapters, attachments, images, trickplay info, media
-segments, keyframes, user data (played/position/favourite/rating). Read the
-Jellyfin MediaStreamInfo/Chapter/AttachmentStreamInfo/BaseItemImageInfo/
-TrickplayInfo/MediaSegment/KeyframeData/UserData entities first.
+P3.4: Rust item model in jf-core (`ItemKind` and per-kind data mapping to
+the 0002/0003 rows) and jf-db repositories for get/save/delete and the
+ancestor relation, using `query!`/`query_as!` with offline data
+(`cargo sqlx prepare --workspace`, `.sqlx/` committed).
 
 ## Notes / gotchas
 - Postgres: target 19 (user decision 2026-11-18). Dev cluster built from

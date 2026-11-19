@@ -334,7 +334,7 @@ Sources: `src/Jellyfin.Database/.../Entities` (4.5K),
   studios, artists, tags), people + item-people links, search `tsvector`.
   (done; ADR 0004)
 - P3.3 Media streams, chapters, attachments, images, trickplay info, media
-  segments, keyframes, user data (played/position/favourite/rating).
+  segments, keyframes, user data (played/position/favourite/rating). (done)
 - P3.4 Rust item model in jf-core: `ItemKind` enum and per-kind data, mapping to
   rows. Repositories for get/save/delete and the ancestor relation.
 - P3.5 Item query builder: the `InternalItemsQuery` subset needed by the
