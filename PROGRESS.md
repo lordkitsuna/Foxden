@@ -80,10 +80,21 @@ Phases 0–19 in PLAN.md. Phase 2 (Naming) is done; next: Phase 3 (Database).
   parsers `EpisodeFileName` (S01E01[-E03] / air date), `season_folder_number`,
   `TitleYear` (movie/series names), `ProviderId` tags. regex crate (no
   lookarounds needed). 87 tests. Phase 2 complete.
+- P3.1 (jf-db): sqlx 0.9.1 (runtime-tokio, rustls with native roots —
+  webpki-roots is CDLA-Permissive-2.0, not on our allow list), embedded
+  `MIGRATOR`, `Database::connect`/`from_pool` (migrates), `Error`.
+  Migration 0001: users (Jellyfin defaults, case-insensitive unique
+  username, internal_id identity), user_permissions (row per kind, CHECK
+  list), user_preferences (text[] values), access_schedules, api_keys,
+  devices, device_options; enums stored as their names with CHECKs.
+  `tests/users_schema.rs` via `#[sqlx::test(migrator = "jf_db::MIGRATOR")]`.
+  sqlx-cli 0.9.1 installed in the agent workspace. 91 tests.
 
 ## Next
-Phase 3 (jf-db): P3.1 sqlx setup, migrations, `#[sqlx::test]` harness, user
-schema, against PostgreSQL 19.
+P3.2: item schema (items table with common filtered columns, per-family side
+tables, jsonb only for rare provider fields — needs an ADR; closure table,
+item values, people, search tsvector). Read PLAN.md P3.2 and the Jellyfin
+BaseItemEntity/ItemValue/People/AncestorId entities first.
 
 ## Notes / gotchas
 - Postgres: target 19 (user decision 2026-11-18). Dev cluster built from

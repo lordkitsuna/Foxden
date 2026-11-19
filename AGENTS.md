@@ -14,7 +14,9 @@ Instructions for any coding agent working in this repository.
 - Before every commit: `cargo fmt --check`,
   `cargo clippy --workspace --all-targets -- -D warnings`,
   `cargo test --workspace`, `cargo xtask gen-model --check`,
-  `cargo xtask check-layers`.
+  `cargo xtask check-layers`, `cargo deny check licenses`. jf-db tests need
+  `DATABASE_URL` pointing at a PostgreSQL 19 server whose role may create
+  databases (`#[sqlx::test]` makes one per test).
 
 ## Rust style (applications)
 

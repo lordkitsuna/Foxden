@@ -325,6 +325,7 @@ Sources: `src/Jellyfin.Database/.../Entities` (4.5K),
 `MediaBrowser.Controller/Entities` (11.9K, the item class hierarchy).
 - P3.1 sqlx setup, migration runner, test harness (`#[sqlx::test]`), schema
   for users, permissions, preferences, access schedules, API keys, devices.
+  (done)
 - P3.2 Item schema: an `items` table with the common, frequently filtered
   columns (kind, parent, name, sort name, dates, ratings, path, runtime);
   per-family side tables for typed data (video, audio, series/episode); a
