@@ -9,6 +9,7 @@ mod item;
 mod item_id;
 mod item_kind;
 mod local_network;
+pub mod localization;
 mod media_type;
 mod metadata_field;
 mod name_enum;

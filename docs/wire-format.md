@@ -246,6 +246,30 @@ naming policy.
   documented 204 needs a null result, which never happens.
 - `/Branding/Splashscreen` belongs to `ImageController` (images phase).
 
+## Localization (`FirstTimeSetupOrDefault`)
+
+Data copied from Jellyfin by `scripts/import-localization.py` into
+`crates/jf-core/data/localization`.
+
+- `GET /Localization/Cultures`: `iso6392.txt` lines with an English name
+  and an alpha-2 code; `Name` = the English name, or the alpha-2 code when
+  it contains `-` (e.g. `fr-ca`); `ThreeLetterISOLanguageNames` = 639-2/T
+  then /B; `ThreeLetterISOLanguageName` = the first. Distinct by display
+  name ignoring case (first wins), ordered by display name (ICU and ordinal
+  agree for this data; a test pins it). 192 entries.
+- `GET /Localization/Countries`: `countries.json` as `CountryInfo`.
+- `GET /Localization/ParentalRatings`: the rating system of
+  `MetadataCountryCode` (ignoring case; none → empty), each rating string
+  with its score in first-insertion order; then "Unrated" (null score)
+  always (Jellyfin's `ratings.Any(x => x is null)` tests the items, never
+  null); then, when no rating has that score, Approved 0, 10, 13, 14, 21
+  (only when no score ≥ 21), XXX 1000, Banned 1001; stable sort by score
+  then sub-score, nulls first. `Value` = score; `RatingScore` serializes
+  as lowercase `score`/`subScore` (explicit `JsonPropertyName`), nulls
+  omitted.
+- `GET /Localization/Options`: the 71 UI languages of
+  `GetLocalizationOptions`, in source order.
+
 ## Model validation (`[ApiController]`)
 
 - Invalid model state → 400 `application/problem+json; charset=utf-8`:

@@ -1,0 +1,286 @@
+[
+ {
+  "Name": "Afrikaans",
+  "Value": "af"
+ },
+ {
+  "Name": "العربية",
+  "Value": "ar"
+ },
+ {
+  "Name": "Беларуская",
+  "Value": "be"
+ },
+ {
+  "Name": "Български",
+  "Value": "bg-BG"
+ },
+ {
+  "Name": "বাংলা (বাংলাদেশ)",
+  "Value": "bn"
+ },
+ {
+  "Name": "Català",
+  "Value": "ca"
+ },
+ {
+  "Name": "Čeština",
+  "Value": "cs"
+ },
+ {
+  "Name": "Cymraeg",
+  "Value": "cy"
+ },
+ {
+  "Name": "Dansk",
+  "Value": "da"
+ },
+ {
+  "Name": "Deutsch",
+  "Value": "de"
+ },
+ {
+  "Name": "English (United Kingdom)",
+  "Value": "en-GB"
+ },
+ {
+  "Name": "English",
+  "Value": "en-US"
+ },
+ {
+  "Name": "Ελληνικά",
+  "Value": "el"
+ },
+ {
+  "Name": "Esperanto",
+  "Value": "eo"
+ },
+ {
+  "Name": "Español",
+  "Value": "es"
+ },
+ {
+  "Name": "Español americano",
+  "Value": "es_419"
+ },
+ {
+  "Name": "Español (Argentina)",
+  "Value": "es-AR"
+ },
+ {
+  "Name": "Español (Dominicana)",
+  "Value": "es_DO"
+ },
+ {
+  "Name": "Español (México)",
+  "Value": "es-MX"
+ },
+ {
+  "Name": "Eesti",
+  "Value": "et"
+ },
+ {
+  "Name": "Basque",
+  "Value": "eu"
+ },
+ {
+  "Name": "فارسی",
+  "Value": "fa"
+ },
+ {
+  "Name": "Suomi",
+  "Value": "fi"
+ },
+ {
+  "Name": "Filipino",
+  "Value": "fil"
+ },
+ {
+  "Name": "Français",
+  "Value": "fr"
+ },
+ {
+  "Name": "Français (Canada)",
+  "Value": "fr-CA"
+ },
+ {
+  "Name": "Galego",
+  "Value": "gl"
+ },
+ {
+  "Name": "Schwiizerdütsch",
+  "Value": "gsw"
+ },
+ {
+  "Name": "עִבְרִית",
+  "Value": "he"
+ },
+ {
+  "Name": "हिन्दी",
+  "Value": "hi"
+ },
+ {
+  "Name": "Hrvatski",
+  "Value": "hr"
+ },
+ {
+  "Name": "Magyar",
+  "Value": "hu"
+ },
+ {
+  "Name": "Bahasa Indonesia",
+  "Value": "id"
+ },
+ {
+  "Name": "Íslenska",
+  "Value": "is"
+ },
+ {
+  "Name": "Italiano",
+  "Value": "it"
+ },
+ {
+  "Name": "日本語",
+  "Value": "ja"
+ },
+ {
+  "Name": "Qazaqşa",
+  "Value": "kk"
+ },
+ {
+  "Name": "한국어",
+  "Value": "ko"
+ },
+ {
+  "Name": "Lietuvių",
+  "Value": "lt"
+ },
+ {
+  "Name": "Latviešu",
+  "Value": "lv"
+ },
+ {
+  "Name": "Македонски",
+  "Value": "mk"
+ },
+ {
+  "Name": "മലയാളം",
+  "Value": "ml"
+ },
+ {
+  "Name": "मराठी",
+  "Value": "mr"
+ },
+ {
+  "Name": "Bahasa Melayu",
+  "Value": "ms"
+ },
+ {
+  "Name": "Norsk bokmål",
+  "Value": "nb"
+ },
+ {
+  "Name": "नेपाली",
+  "Value": "ne"
+ },
+ {
+  "Name": "Nederlands",
+  "Value": "nl"
+ },
+ {
+  "Name": "Norsk nynorsk",
+  "Value": "nn"
+ },
+ {
+  "Name": "ਪੰਜਾਬੀ",
+  "Value": "pa"
+ },
+ {
+  "Name": "Polski",
+  "Value": "pl"
+ },
+ {
+  "Name": "Pirate",
+  "Value": "pr"
+ },
+ {
+  "Name": "Português",
+  "Value": "pt"
+ },
+ {
+  "Name": "Português (Brasil)",
+  "Value": "pt-BR"
+ },
+ {
+  "Name": "Português (Portugal)",
+  "Value": "pt-PT"
+ },
+ {
+  "Name": "Românește",
+  "Value": "ro"
+ },
+ {
+  "Name": "Русский",
+  "Value": "ru"
+ },
+ {
+  "Name": "Slovenčina",
+  "Value": "sk"
+ },
+ {
+  "Name": "Slovenščina",
+  "Value": "sl-SI"
+ },
+ {
+  "Name": "Shqip",
+  "Value": "sq"
+ },
+ {
+  "Name": "Српски",
+  "Value": "sr"
+ },
+ {
+  "Name": "Svenska",
+  "Value": "sv"
+ },
+ {
+  "Name": "தமிழ்",
+  "Value": "ta"
+ },
+ {
+  "Name": "తెలుగు",
+  "Value": "te"
+ },
+ {
+  "Name": "ภาษาไทย",
+  "Value": "th"
+ },
+ {
+  "Name": "Türkçe",
+  "Value": "tr"
+ },
+ {
+  "Name": "Українська",
+  "Value": "uk"
+ },
+ {
+  "Name": "اُردُو",
+  "Value": "ur_PK"
+ },
+ {
+  "Name": "Tiếng Việt",
+  "Value": "vi"
+ },
+ {
+  "Name": "汉语 (简体字)",
+  "Value": "zh-CN"
+ },
+ {
+  "Name": "漢語 (繁體字)",
+  "Value": "zh-TW"
+ },
+ {
+  "Name": "廣東話 (香港)",
+  "Value": "zh-HK"
+ }
+]

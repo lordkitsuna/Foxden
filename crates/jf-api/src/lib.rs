@@ -14,6 +14,7 @@ mod config_store;
 mod drive_type_table;
 mod folder_storage;
 mod json_body;
+mod localization_routes;
 mod log_files;
 mod negotiation;
 mod network_interface;

@@ -258,14 +258,22 @@ supervisor, graceful shutdown).
   `branding.toml` via `ConfigStore::branding/save_branding`;
   `css_response` for `[Produces("text/css")]`. Empty CSS is 200 (not the
   documented 204). api-coverage 13 / 388. 221 tests.
+- P4.3e: Localization (`localization_routes.rs`): Cultures, Countries,
+  ParentalRatings, Options over `jf_core::localization` (data copied by
+  `scripts/import-localization.py`: iso6392.txt, countries.json, the 45
+  rating systems merged into ratings.json, options.json extracted from
+  `LocalizationManager.cs`). P4.3 complete: api-coverage 17 / 388.
+  229 tests.
 
 ## Next
-P4.3e: `LocalizationController` (`/Localization/Cultures`, `Countries`,
-`ParentalRatings`, `Options`; `FirstTimeSetupOrDefault`): read
-`LocalizationManager` and its embedded data (`Emby.Server.Implementations/
-Localization/*.json`, `iso6392.txt`, `Ratings/`), embed the same data with a
-generator if needed. Then P4.4 startup wizard. Before any DTO with a
-dictionary is served (Phase 8 at the latest): serde-level CamelCase.
+P4.4: startup wizard (`StartupController`: `GET/POST /Startup/Configuration`,
+`GET/POST /Startup/User` (first user), `POST /Startup/RemoteAccess`,
+`POST /Startup/Complete`; `FirstTimeSetupOrElevated` /
+`FirstTimeSetupOrDefault`). Read the C# and `UserManager` first-user
+creation; creating the user needs the users repository insert and
+Jellyfin's PBKDF2 password format (shared with P4.5 — do the hash here).
+Before any DTO with a dictionary is served (Phase 8 at the latest):
+serde-level CamelCase.
 
 ## Notes / gotchas
 - Disk: the session has a fixed allowance; `target/` grows to ~30 GB. On
