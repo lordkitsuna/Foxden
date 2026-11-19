@@ -40,10 +40,29 @@ naming policy.
 - Plain HTTP only: HTTP/1.1 and cleartext HTTP/2 (prior knowledge), on TCP
   and the optional Unix socket (docs/deployment.md, ADR 0006). Jellyfin's
   `EnableHttps` and certificate settings round-trip but do nothing.
-- Jellyfin applies `X-Forwarded-For/Proto/Host` only when `KnownProxies`
-  is non-empty, and only from those addresses. A Unix socket connection has
-  no peer address; we always trust forwarded headers on it, since only
-  local processes allowed by the socket's mode can connect (P4.2).
+- Forwarded headers (`ConfigureForwardHeaders` + ASP.NET Core 9
+  `ForwardedHeadersMiddleware`, `RequireHeaderSymmetry` off, no prefix):
+  - Empty `KnownProxies`: `X-Forwarded-*` are ignored on TCP. Otherwise
+    For/Proto/Host apply with no forward limit.
+  - `KnownProxies` entries: IP (IPv4-mapped → IPv4), CIDR (.NET 8
+    `IPNetwork.TryParse`: no host bits set past the prefix), else a host
+    name resolved once (we re-resolve when the list changes). Families off
+    in `EnableIPv4`/`EnableIPv6` are dropped.
+  - Values: all header lines split on commas outside quotes, trimmed,
+    dequoted, empties dropped; hops are taken right to left. A hop is used
+    while its sender is known (the peer first; a missing peer address is
+    trusted). An unparsable `For` stops the walk, keeping earlier hops. A
+    `For` is `IPEndPoint.TryParse` (`a.b.c.d[:port]`, `::1`,
+    `[::1][:port]`). Proto must be `[A-Za-z0-9+.-]+`, Host a valid
+    `host[:port]`; invalid ones are skipped, not fatal.
+  - Unix socket (ADR 0006): always applied; with empty `KnownProxies` only
+    the last hop (ASP.NET's default limit 1).
+  - Not ported: `X-Original-*` headers and truncating consumed values
+    (nothing reads them); .NET's lenient IPv4 forms (`1` = `0.0.0.1`) and
+    IPv6 zone ids are rejected.
+- `ClientOrigin` (jf-api): the remote IP as `GetNormalizedRemoteIP`
+  (IPv4-mapped → IPv4, loopback when unknown), scheme (`http` unless
+  forwarded), host (`Host`, HTTP/2 authority, or forwarded).
 
 ## Request bodies (MVC)
 

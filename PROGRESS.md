@@ -185,13 +185,21 @@ supervisor, graceful shutdown).
   (startup warns on `EnableHttps`); docs/deployment.md has an nginx
   example. Checked live: socket mode 660, `curl --http2-prior-knowledge`,
   SIGTERM removes the socket. 146 tests.
+- P4.2a: forwarded headers → `jf_api::ClientOrigin` per request
+  (`client_origin_layer`, `Forwarded`, `KnownProxies` + `IpFamilies`,
+  `IpNetwork`, `ProxyCache`), ported from ASP.NET Core 9 source
+  (raw.githubusercontent.com is reachable from the shell) and Jellyfin's
+  `ConfigureForwardHeaders`; TCP served with `ConnectInfo<SocketAddr>`, the
+  socket marked by `UnixSocketPeer`. Note: Jellyfin on a socket without
+  KnownProxies sees every client as loopback; we use the proxy's last hop.
+  Facts in docs/wire-format.md. 162 tests.
 
 ## Next
-P4.2: forwarded headers first (Jellyfin `ConfigureForwardHeaders`: only
-with non-empty `KnownProxies`, X-Forwarded-For/Proto/Host; always trusted
-on the Unix socket per ADR 0006) giving each request a client address;
-then auth header parsing (`Authorization: MediaBrowser ...`, `X-Emby-*`,
-`api_key`), guards for user/admin/elevated (`Jellyfin.Api/Auth`).
+P4.2b: auth header parsing (`Authorization: MediaBrowser k="v", ...`,
+`X-Emby-Authorization`, `X-Emby-Token`, `X-MediaBrowser-Token`, `api_key`
+and `ApiKey` query; `Jellyfin.Server.Implementations/Security/
+AuthorizationContext.cs`) into an `AuthorizationInfo`, with tests from
+Jellyfin's AuthorizationContext tests. Then P4.2c guards and policies.
 
 ## Notes / gotchas
 - Generated names for acronym properties are awkward (`enable_i_pv4`,

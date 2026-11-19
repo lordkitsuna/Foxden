@@ -8,6 +8,7 @@ use axum::http::StatusCode;
 use axum::middleware;
 use jf_api::AppState;
 
+use crate::client_origin_layer;
 use crate::cors;
 use crate::request_rewrite;
 use crate::shell_state::ShellState;
@@ -19,6 +20,7 @@ pub fn app(state: AppState, web_dir: &Path) -> Router {
     let shell = ShellState {
         route_paths: Arc::new(jf_api::api_route_paths()),
         app: state.clone(),
+        proxies: Arc::default(),
     };
     let routes = Router::new()
         .merge(jf_api::api_router(state))
@@ -28,6 +30,10 @@ pub fn app(state: AppState, web_dir: &Path) -> Router {
     // router matches, so the path rewrites decide the route.
     Router::new()
         .fallback_service(routes)
+        .layer(middleware::from_fn_with_state(
+            shell.clone(),
+            client_origin_layer::resolve_client_origin,
+        ))
         .layer(middleware::from_fn_with_state(shell.clone(), cors::cors))
         .layer(middleware::from_fn_with_state(
             shell,

@@ -13,6 +13,8 @@ use anyhow::Context;
 use clap::Parser;
 use std::sync::Arc;
 
+#[cfg(unix)]
+use axum::Extension;
 use axum::Router;
 use jf_api::AppState;
 use jf_api::ConfigStore;
@@ -20,6 +22,8 @@ use jf_core::ServerPaths;
 use jf_db::Database;
 #[cfg(unix)]
 use jf_server::SocketFile;
+#[cfg(unix)]
+use jf_server::UnixSocketPeer;
 use tokio::net::TcpListener;
 #[cfg(unix)]
 use tokio::net::UnixListener;
@@ -126,7 +130,7 @@ async fn serve(
     #[cfg(unix)]
     let unix = async {
         match unix {
-            Some(listener) => axum::serve(listener, app)
+            Some(listener) => axum::serve(listener, app.layer(Extension(UnixSocketPeer)))
                 .with_graceful_shutdown(shutdown.clone().cancelled_owned())
                 .await
                 .context("serving the Unix socket"),
