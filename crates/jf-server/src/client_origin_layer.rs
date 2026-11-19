@@ -4,7 +4,6 @@
 
 use std::net::IpAddr;
 use std::net::Ipv4Addr;
-use std::net::SocketAddr;
 
 use axum::extract::ConnectInfo;
 use axum::extract::Request;
@@ -19,13 +18,15 @@ use jf_api::ClientOrigin;
 use crate::Forwarded;
 use crate::IpFamilies;
 use crate::KnownProxies;
+use crate::TcpConnection;
 use crate::UnixSocketPeer;
 use crate::shell_state::ShellState;
 
 /// How the request reached us.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Transport {
-    Tcp(Option<SocketAddr>),
+    /// The connection's ends, when known (tests may have none).
+    Tcp(Option<TcpConnection>),
     UnixSocket,
 }
 
@@ -37,11 +38,11 @@ pub async fn resolve_client_origin(
     let transport = if request.extensions().get::<UnixSocketPeer>().is_some() {
         Transport::UnixSocket
     } else {
-        let peer = request
+        let connection = request
             .extensions()
-            .get::<ConnectInfo<SocketAddr>>()
-            .map(|ConnectInfo(address)| *address);
-        Transport::Tcp(peer)
+            .get::<ConnectInfo<TcpConnection>>()
+            .map(|ConnectInfo(connection)| *connection);
+        Transport::Tcp(connection)
     };
     let network = shell.app.config.network();
     let families = IpFamilies {
@@ -64,9 +65,12 @@ pub fn client_origin(
     transport: Transport,
     proxies: &KnownProxies,
 ) -> ClientOrigin {
-    let peer = match transport {
-        Transport::Tcp(peer) => peer,
-        Transport::UnixSocket => None,
+    let (peer, local) = match transport {
+        Transport::Tcp(connection) => (
+            connection.map(|connection| connection.remote),
+            connection.and_then(|connection| connection.local),
+        ),
+        Transport::UnixSocket => (None, None),
     };
     let forwarded = if !proxies.is_empty() {
         Forwarded::from_headers(headers, peer, proxies, None)
@@ -75,12 +79,14 @@ pub fn client_origin(
     } else {
         Forwarded::default()
     };
-    let remote_ip = forwarded
-        .remote
-        .or(peer)
-        .map_or(IpAddr::V4(Ipv4Addr::LOCALHOST), |address| {
-            address.ip().to_canonical()
-        });
+    let remote = forwarded.remote.or(peer).map(|address| address.ip());
+    // Jellyfin `HttpContext.IsLocal`: both addresses unknown, or equal.
+    let local_ip = local.map(|address| address.ip());
+    let is_local_connection = match (local_ip, remote) {
+        (None, None) => true,
+        (local, remote) => local == remote,
+    };
+    let remote_ip = remote.map_or(IpAddr::V4(Ipv4Addr::LOCALHOST), |ip| ip.to_canonical());
     let host = forwarded.host.or_else(|| {
         headers
             .get(header::HOST)
@@ -92,6 +98,7 @@ pub fn client_origin(
         remote_ip,
         scheme: forwarded.scheme.unwrap_or_else(|| "http".to_owned()),
         host,
+        is_local_connection,
     }
 }
 
@@ -118,16 +125,35 @@ mod tests {
 
     #[test]
     fn tcp_without_known_proxies_ignores_forwarding() {
-        let peer = Some("[::ffff:192.168.1.20]:5000".parse().unwrap());
+        let connection = TcpConnection {
+            remote: "[::ffff:192.168.1.20]:5000".parse().unwrap(),
+            local: Some("[::ffff:192.168.1.2]:8096".parse().unwrap()),
+        };
         let origin = client_origin(
             &forwarded_headers(),
             &Uri::from_static("/"),
-            Transport::Tcp(peer),
+            Transport::Tcp(Some(connection)),
             &KnownProxies::default(),
         );
         assert_eq!(origin.remote_ip, ip("192.168.1.20"));
         assert_eq!(origin.scheme, "http");
         assert_eq!(origin.host.as_deref(), Some("server:8096"));
+        assert!(!origin.is_local_connection);
+    }
+
+    #[test]
+    fn same_addresses_are_a_local_connection() {
+        let connection = TcpConnection {
+            remote: "127.0.0.1:5000".parse().unwrap(),
+            local: Some("127.0.0.1:8096".parse().unwrap()),
+        };
+        let origin = client_origin(
+            &HeaderMap::new(),
+            &Uri::from_static("/"),
+            Transport::Tcp(Some(connection)),
+            &KnownProxies::default(),
+        );
+        assert!(origin.is_local_connection);
     }
 
     #[test]
@@ -140,6 +166,10 @@ mod tests {
         );
         assert_eq!(origin.remote_ip, ip("203.0.113.9"));
         assert_eq!(origin.scheme, "https");
+        assert!(
+            !origin.is_local_connection,
+            "a forwarded client is not local"
+        );
     }
 
     #[test]
@@ -156,6 +186,7 @@ mod tests {
                 remote_ip: ip("127.0.0.1"),
                 scheme: "http".to_owned(),
                 host: Some("media.example".to_owned()),
+                is_local_connection: true,
             }
         );
     }

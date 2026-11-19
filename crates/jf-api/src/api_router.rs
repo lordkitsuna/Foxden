@@ -8,10 +8,11 @@ use axum::routing::get;
 use crate::ApiRoute;
 use crate::AppState;
 use crate::RoutePaths;
+use crate::system_routes::SYSTEM_ROUTES;
 
 /// Every route table, one per controller module. Rows are added as the
 /// endpoints are implemented; tests check each against the OpenAPI spec.
-pub const ROUTE_TABLES: &[&[ApiRoute]] = &[];
+pub const ROUTE_TABLES: &[&[ApiRoute]] = &[SYSTEM_ROUTES];
 
 /// Paths served outside the API spec (ASP.NET infrastructure).
 const INFRASTRUCTURE_PATHS: &[&str] = &["/health"];

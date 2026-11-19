@@ -44,6 +44,24 @@ impl ServerPaths {
         }
     }
 
+    /// Jellyfin's `DataPath`: `<data_dir>/data` (holds `device.txt`).
+    #[must_use]
+    pub fn internal_data_dir(&self) -> PathBuf {
+        self.data_dir.join("data")
+    }
+
+    /// Jellyfin's default `InternalMetadataPath`: `<data_dir>/metadata`.
+    #[must_use]
+    pub fn metadata_dir(&self) -> PathBuf {
+        self.data_dir.join("metadata")
+    }
+
+    /// Jellyfin's default transcode folder: `<cache_dir>/transcodes`.
+    #[must_use]
+    pub fn transcode_dir(&self) -> PathBuf {
+        self.cache_dir.join("transcodes")
+    }
+
     /// Creates the data, config, cache and log directories if missing (the
     /// web directory is read-only input).
     ///

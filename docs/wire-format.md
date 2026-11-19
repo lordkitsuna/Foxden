@@ -163,6 +163,50 @@ naming policy.
   `/`), and the trailing `/` trimmed. Port = `InternalHttpPort` unless an
   override gave one. Never `https` (ADR 0006).
 
+## Response formatting (MVC output formatters)
+
+- Order (`ApiServiceCollectionExtensions`): PascalCase profile
+  (`application/json`, `application/json; profile="PascalCase"`), CamelCase
+  profile (`application/json; profile="CamelCase"`), MVC's defaults
+  (`text/plain` for strings, `application/json`/`text/json`), CSS
+  (`text/css`, strings), XML (`text/xml`, writes `ToString()`).
+  `RespectBrowserAcceptHeader = true`; never 406.
+- Selection (`DefaultOutputFormatterSelector`): `Accept` ranges sorted by
+  `q`; for each, the first formatter with a media type inside it (all of
+  the range's parameters before `q` must match, so a `charset` parameter
+  matches nothing); else the first formatter that can write the value.
+  Browsers' `text/html,...,*/*;q=0.8` therefore get JSON.
+- `Content-Type` is the chosen media type plus `; charset=utf-8`.
+- A `string` result is a JSON string, or the raw text for `text/plain`,
+  `text/css` and `text/xml` (empty string → empty body).
+- Not ported: `text/xml` for objects (.NET writes the type's name), and
+  `Accept-Charset` (always UTF-8). CamelCase renames property names with
+  `JsonNamingPolicy.CamelCase`; dictionary keys keep their case. The current
+  key transform is exact only for DTOs without dictionaries (P4.3 follow-up).
+
+## System endpoints
+
+- `GET /System/Info/Public` (anonymous) and `GET /System/Info`
+  (`FirstTimeSetupOrIgnoreParentalControl`): `Id`, `ProductName`
+  "Jellyfin Server", `Version` "10.11.11", `ServerName` (config
+  `ServerName`, else the host name before the first `.`), `LocalAddress`,
+  `StartupWizardCompleted`, `OperatingSystem` "" (obsolete, still
+  written). Info adds the full paths (`ProgramDataPath`, `WebPath`,
+  `LogPath`, `CachePath`, `InternalMetadataPath` = `ItemsByNamePath` =
+  config `MetadataPath` or `<data>/metadata`, `TranscodingTempPath` =
+  `<cache>/transcodes`), `WebSocketPortNumber` = `InternalHttpPort`,
+  `CompletedInstallations` [], `CastReceiverApplications` from config,
+  `IsShuttingDown`, `PackageName` (`--package-name`, omitted when unset), and
+  the obsolete constants `CanSelfRestart` true, `CanLaunchWebBrowser`
+  false, `HasUpdateAvailable` false, `EncoderLocation` "System",
+  `SystemArchitecture` "X64", `OperatingSystemDisplayName` "".
+- `GET`/`POST /System/Ping` (anonymous): the product name as a `string`
+  result.
+- `GET /System/Endpoint` (`[Authorize]`): `IsLocal` = the connection's local
+  and (forwarded) remote addresses are equal or both unknown;
+  `IsInNetwork` = `IsInLocalNetwork(remote)`.
+- `device.txt` lives in Jellyfin's `DataPath` = `<data>/data`.
+
 ## Request bodies (MVC)
 
 ASP.NET's MVC JSON options start from `JsonSerializerDefaults.Web`, and

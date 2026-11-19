@@ -16,6 +16,7 @@ use jf_api::DefaultPolicy;
 use jf_api::FirstTimeSetupOrElevated;
 use jf_api::LocalAccessOrRequiresElevation;
 use jf_api::RequiresElevation;
+use jf_api::ServerEnvironment;
 use jf_core::ServerIdentity;
 use jf_db::Database;
 use jf_db::NewDevice;
@@ -95,6 +96,7 @@ async fn fixture(pool: PgPool) -> Fixture {
         identity: Arc::new(ServerIdentity::with_id(
             "0123456789abcdef0123456789abcdef".to_owned(),
         )),
+        environment: Arc::new(ServerEnvironment::for_dir(dirs.path())),
     };
     let app = Router::new()
         .route(

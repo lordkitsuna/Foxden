@@ -13,18 +13,14 @@ use anyhow::Context;
 use clap::Parser;
 use std::sync::Arc;
 
-#[cfg(unix)]
-use axum::Extension;
-use axum::Router;
 use jf_api::AppState;
 use jf_api::ConfigStore;
+use jf_api::ServerEnvironment;
 use jf_core::ServerIdentity;
 use jf_core::ServerPaths;
 use jf_db::Database;
 #[cfg(unix)]
 use jf_server::SocketFile;
-#[cfg(unix)]
-use jf_server::UnixSocketPeer;
 use tokio::net::TcpListener;
 #[cfg(unix)]
 use tokio::net::UnixListener;
@@ -73,26 +69,21 @@ async fn main() -> anyhow::Result<()> {
     tracing::info!(%bind, "listening");
     #[cfg(unix)]
     let unix_socket = bind_unix_socket(&options, &paths)?;
-    let identity =
-        ServerIdentity::load_or_create(&paths.data_dir).context("loading the server id")?;
-    let state = AppState {
-        config: Arc::new(config),
-        database: database.clone(),
-        identity: Arc::new(identity),
-    };
     let mut supervisor = TaskSupervisor::new();
     let shutdown = supervisor.shutdown_token();
     spawn_signal_watch(&mut supervisor);
+    let state = app_state(&options, &paths, config, database.clone(), shutdown.clone())?;
 
     let app = jf_server::app(state, &paths.web_dir);
     #[cfg(unix)]
     let (unix_listener, _socket_file) = unix_socket.unzip();
-    serve(
+    jf_server::serve(
         app,
         listener,
         #[cfg(unix)]
         unix_listener,
         &shutdown,
+        SHUTDOWN_GRACE,
     )
     .await?;
 
@@ -118,43 +109,26 @@ fn bind_unix_socket(
     Ok(Some((listener, file)))
 }
 
-/// Serves `app` on every listener until `shutdown` is cancelled and the
-/// in-flight requests finish, or the grace period after it runs out.
-async fn serve(
-    app: Router,
-    tcp: TcpListener,
-    #[cfg(unix)] unix: Option<UnixListener>,
-    shutdown: &CancellationToken,
-) -> anyhow::Result<()> {
-    let tcp =
-        axum::serve(tcp, app.clone()).with_graceful_shutdown(shutdown.clone().cancelled_owned());
-    let tcp = async { tcp.await.context("serving HTTP") };
-    #[cfg(unix)]
-    let unix = async {
-        match unix {
-            Some(listener) => axum::serve(listener, app.layer(Extension(UnixSocketPeer)))
-                .with_graceful_shutdown(shutdown.clone().cancelled_owned())
-                .await
-                .context("serving the Unix socket"),
-            None => Ok(()),
-        }
-    };
-    #[cfg(not(unix))]
-    let unix = async {
-        drop(app);
-        anyhow::Ok(())
-    };
-    let deadline = async {
-        shutdown.cancelled().await;
-        tokio::time::sleep(SHUTDOWN_GRACE).await;
-    };
-    tokio::select! {
-        result = async { tokio::try_join!(tcp, unix) } => result.map(|_| ()),
-        () = deadline => {
-            tracing::warn!("requests still running after the grace period; stopping");
-            Ok(())
-        }
-    }
+/// The shared request state: configuration, database, server id (in
+/// Jellyfin's `DataPath`) and startup environment.
+fn app_state(
+    options: &StartupOptions,
+    paths: &ServerPaths,
+    config: ConfigStore,
+    database: Database,
+    shutdown: CancellationToken,
+) -> anyhow::Result<AppState> {
+    let identity = ServerIdentity::load_or_create(&paths.internal_data_dir())
+        .context("loading the server id")?;
+    let mut environment = ServerEnvironment::new(paths.clone(), shutdown);
+    environment.published_server_url = options.published_server_url();
+    environment.package_name.clone_from(&options.package_name);
+    Ok(AppState {
+        config: Arc::new(config),
+        database,
+        identity: Arc::new(identity),
+        environment: Arc::new(environment),
+    })
 }
 
 /// Starts the task that turns SIGINT/SIGTERM into a shutdown.

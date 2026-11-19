@@ -6,6 +6,7 @@ use jf_core::ServerIdentity;
 use jf_db::Database;
 
 use crate::ConfigStore;
+use crate::ServerEnvironment;
 
 /// Shared server state, cheap to clone.
 #[derive(Debug, Clone)]
@@ -16,4 +17,6 @@ pub struct AppState {
     pub database: Database,
     /// The server's id, name and version.
     pub identity: Arc<ServerIdentity>,
+    /// Paths and startup options.
+    pub environment: Arc<ServerEnvironment>,
 }

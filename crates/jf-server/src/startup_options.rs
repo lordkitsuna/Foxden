@@ -43,6 +43,13 @@ pub struct StartupOptions {
     /// PostgreSQL connection URL.
     #[arg(long = "database-url", env = "DATABASE_URL", hide_env_values = true)]
     pub database_url: String,
+    /// The address clients are told to use (`LocalAddress`), overriding
+    /// every other choice (or `JELLYFIN_PublishedServerUrl`).
+    #[arg(long = "published-server-url")]
+    pub published_server_url: Option<String>,
+    /// Name of the package this server was installed from.
+    #[arg(long = "package-name")]
+    pub package_name: Option<String>,
     /// Most PostgreSQL connections the server opens.
     #[arg(
         long = "database-max-connections",
@@ -75,6 +82,14 @@ pub struct StartupOptions {
 }
 
 impl StartupOptions {
+    /// `--published-server-url`, else Jellyfin's environment variable.
+    #[must_use]
+    pub fn published_server_url(&self) -> Option<String> {
+        self.published_server_url
+            .clone()
+            .or_else(|| jellyfin_setting("PublishedServerUrl"))
+    }
+
     /// The database pool limits.
     #[must_use]
     pub const fn pool_options(&self) -> PoolOptions {

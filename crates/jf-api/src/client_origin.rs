@@ -18,6 +18,9 @@ pub struct ClientOrigin {
     pub scheme: String,
     /// The `Host` (or HTTP/2 authority), or a trusted `X-Forwarded-Host`.
     pub host: Option<String>,
+    /// Jellyfin `HttpContext.IsLocal`: the connection's local and remote
+    /// addresses (remote after forwarding) are equal, or both unknown.
+    pub is_local_connection: bool,
 }
 
 impl ClientOrigin {
@@ -28,6 +31,7 @@ impl ClientOrigin {
             remote_ip: IpAddr::V4(Ipv4Addr::LOCALHOST),
             scheme: "http".to_owned(),
             host: None,
+            is_local_connection: true,
         }
     }
 }

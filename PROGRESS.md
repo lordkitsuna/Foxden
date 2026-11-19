@@ -232,16 +232,31 @@ supervisor, graceful shutdown).
   `PublishedOverride::parse`; `IpNetwork::prefix_length`,
   `LocalNetwork::lan_subnets`. Facts in docs/wire-format.md
   "LocalAddress". 201 tests.
+- P4.3b: first API routes (`system_routes.rs`): `/System/Info/Public`,
+  `/System/Info`, `/System/Ping` GET+POST, `/System/Endpoint`;
+  api-coverage 5 / 388. `Negotiation` (MVC output formatter selection,
+  Pascal/Camel profiles, text/plain strings). `ServerEnvironment` (paths,
+  `--published-server-url`/`JELLYFIN_PublishedServerUrl`,
+  `--package-name`, machine name, shutdown token) in `AppState`;
+  `ServerPaths::internal_data_dir/metadata_dir/transcode_dir`; the server
+  id moved to `<data>/data/device.txt` (Jellyfin's `DataPath`).
+  `TcpConnection` connect info (both ends) and
+  `ClientOrigin::is_local_connection`. Bug fixed: P4.2a never attached
+  connect info to the TCP server (an edit missed a rustfmt-wrapped line),
+  so every TCP client looked like loopback; `serve` moved into the lib and
+  `tests/system_routes.rs` checks the client address over real TCP
+  (mutation-checked: it fails without connect info). 214 tests.
 
 ## Next
-P4.3b: SystemController GET `/System/Info/Public` (anonymous),
-`/System/Info` (FirstTimeSetupOrIgnoreParentalControl), `/System/Ping`
-GET+POST (product name as JSON string), `/System/Endpoint` (Default:
-`IsLocal` = local and remote address equal or both missing,
-`IsInNetwork`); `--published-server-url` / `JELLYFIN_PublishedServerUrl`
-into AppState; `ServerName` = config `ServerName` or the host name. First
-ROUTE_TABLES rows; regenerate api-coverage. Then P4.3c storage, logs,
-restart/shutdown; P4.3d branding; P4.3e localization.
+P4.3c: `/System/Info/Storage` (RequiresElevation; free space per folder
+and library), `/System/Logs` + `/System/Logs/Log?name=` (RequiresElevation;
+log file list and download), `/System/Restart` (LocalAccessOrRequires-
+Elevation) and `/System/Shutdown` (RequiresElevation): 204, then stop via
+the shutdown token after 100 ms (restart = exit for a supervisor to
+restart, recorded in wire-format). Then P4.3d branding, P4.3e
+localization. Before any DTO with a dictionary is served (BaseItemDto,
+Phase 8 at the latest): serde-level CamelCase (struct fields renamed, map
+keys kept) replacing the `serde_json::Value` key transform.
 
 ## Notes / gotchas
 - Disk: the session has a fixed allowance; `target/` grows to ~30 GB. On

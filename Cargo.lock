@@ -1473,6 +1473,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
+ "tokio-util",
  "toml",
  "tower",
  "tracing",
@@ -1568,6 +1569,7 @@ dependencies = [
  "jf-api",
  "jf-core",
  "jf-db",
+ "serde_json",
  "sqlx",
  "tempfile",
  "tokio",
@@ -1577,6 +1579,7 @@ dependencies = [
  "tracing",
  "tracing-appender",
  "tracing-subscriber",
+ "uuid",
 ]
 
 [[package]]

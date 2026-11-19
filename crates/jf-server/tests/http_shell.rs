@@ -14,6 +14,7 @@ use axum::http::header;
 use axum::response::Response;
 use jf_api::AppState;
 use jf_api::ConfigStore;
+use jf_api::ServerEnvironment;
 use jf_core::ServerIdentity;
 use jf_db::Database;
 use sqlx::PgPool;
@@ -39,6 +40,7 @@ async fn shell(pool: PgPool) -> Shell {
         identity: Arc::new(ServerIdentity::with_id(
             "0123456789abcdef0123456789abcdef".to_owned(),
         )),
+        environment: Arc::new(ServerEnvironment::for_dir(dirs.path())),
     };
     Shell {
         app: jf_server::app(state, &web),
