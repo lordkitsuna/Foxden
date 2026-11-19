@@ -16,6 +16,7 @@ jf-api = { path = "../jf-api" }
 jf-core = { path = "../jf-core" }
 jf-db = { path = "../jf-db" }
 tokio = { workspace = true }
+tokio-util = { workspace = true }
 tower = { workspace = true }
 tower-http = { workspace = true }
 tracing = { workspace = true }

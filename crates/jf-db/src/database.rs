@@ -45,6 +45,11 @@ impl Database {
         &self.pool
     }
 
+    /// Closes the pool, waiting for checked-out connections to return.
+    pub async fn close(&self) {
+        self.pool.close().await;
+    }
+
     /// Item storage.
     #[must_use]
     pub const fn items(&self) -> ItemRepository<'_> {

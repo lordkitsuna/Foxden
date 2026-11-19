@@ -1,10 +1,13 @@
 //! Server binary: wiring, startup, scheduled tasks (L5).
 
 mod logging;
+mod shutdown_signal;
 mod startup_options;
+mod task_supervisor;
 
 use std::net::Ipv4Addr;
 use std::net::SocketAddr;
+use std::time::Duration;
 
 use anyhow::Context;
 use clap::Parser;
@@ -17,9 +20,12 @@ use jf_db::Database;
 use tokio::net::TcpListener;
 
 use crate::startup_options::StartupOptions;
+use crate::task_supervisor::TaskSupervisor;
 
 /// Database connections in the pool.
 const DATABASE_CONNECTIONS: u32 = 16;
+/// How long in-flight requests and tasks get to finish at shutdown.
+const SHUTDOWN_GRACE: Duration = Duration::from_secs(30);
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -53,8 +59,35 @@ async fn main() -> anyhow::Result<()> {
     tracing::info!(%bind, "listening");
     let state = AppState {
         config: Arc::new(config),
-        database,
+        database: database.clone(),
     };
-    axum::serve(listener, jf_server::app(state, &paths.web_dir)).await?;
+    let mut supervisor = TaskSupervisor::new();
+    let shutdown = supervisor.shutdown_token();
+    // Cancels the root token: a task's own token is a child, and cancelling
+    // a child does not reach its parent.
+    let root = shutdown.clone();
+    supervisor.spawn("shutdown-signal", |token| async move {
+        tokio::select! {
+            () = shutdown_signal::shutdown_signal() => root.cancel(),
+            () = token.cancelled() => {}
+        }
+        Ok(())
+    });
+
+    let server = axum::serve(listener, jf_server::app(state, &paths.web_dir))
+        .with_graceful_shutdown(shutdown.clone().cancelled_owned());
+    // After the signal, in-flight requests get SHUTDOWN_GRACE to finish.
+    let deadline = async {
+        shutdown.cancelled().await;
+        tokio::time::sleep(SHUTDOWN_GRACE).await;
+    };
+    tokio::select! {
+        result = server => result.context("serving HTTP")?,
+        () = deadline => tracing::warn!("requests still running after the grace period; stopping"),
+    }
+
+    supervisor.shutdown(SHUTDOWN_GRACE).await;
+    database.close().await;
+    tracing::info!("stopped");
     Ok(())
 }

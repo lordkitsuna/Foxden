@@ -165,13 +165,21 @@ supervisor, graceful shutdown).
   every row is a spec operation, no duplicates; the coverage document is
   generated there (`UPDATE_API_COVERAGE=1`) because xtask must not depend
   on jf-api. `cargo xtask api-coverage [--check]` runs that test.
-  docs/api-coverage.md: 0 / 388. 138 tests.
+  docs/api-coverage.md: 0 / 388. 137 tests.
+- P4.1d: `TaskSupervisor` (jf-server): named tasks on a `JoinSet`, each
+  with a child of one `CancellationToken`; exits, errors and panics logged,
+  no restarts (nothing needs them yet); `shutdown(timeout)` cancels, drains,
+  aborts stragglers. `shutdown_signal` waits for SIGINT/SIGTERM and cancels
+  the root token (cancelling a child token never reaches the parent: the
+  first wiring hung on SIGTERM because of that). main: graceful axum
+  shutdown, 30 s grace, then tasks, then `Database::close`. Checked live:
+  SIGTERM exits 0 within a millisecond. 139 tests.
 
 ## Next
-P4.1d: task supervisor (named background tasks, restart/logging policy,
-cancellation via a shutdown token) and graceful shutdown (SIGINT/SIGTERM →
-stop accepting, drain in-flight requests with a timeout, stop tasks, close
-the pool). Read Jellyfin's `ApplicationHost`/`Program` shutdown handling.
+P4.1e: opt-in Unix socket listener (Jellyfin parity: `kestrel:socket`,
+`kestrel:socketPath` defaulting to `$XDG_RUNTIME_DIR/jellyfin.sock` or the
+config dir, `kestrel:socketPermissions` octal), served alongside TCP with
+the same shutdown; stale socket file removed at bind and at exit. Then P4.2.
 
 ## Notes / gotchas
 - Generated names for acronym properties are awkward (`enable_i_pv4`,
@@ -191,7 +199,7 @@ the pool). Read Jellyfin's `ApplicationHost`/`Program` shutdown handling.
   tests may unwrap); too-many-lines-threshold = 60; catch_unwind disallowed.
 - Workspace deps in use: form_urlencoded (jf-api), cargo_metadata (xtask), anyhow, serde, serde_json,
   thiserror, chrono, uuid (jf-model); axum/tower-http/tokio/leptos (P0.2
-  hello world). sqlx and tokio-util come back when Phases 3/4 need them.
+  hello world); sqlx (jf-db), tokio-util (jf-server).
 - `cargo deny check licenses` warns "unmatched license allowance
   Unicode-DFS-2016" (pre-existing, check still exits ok).
 - NamingOptions.cs is 913 lines → P2.2 is the one oversized sub-step.
