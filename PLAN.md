@@ -203,8 +203,8 @@ clients see, what the tests check), never its C# *structure*.
 
 ### 3.3 Performance rules (all invisible to clients)
 - **Database:** normalised schema with foreign keys and real indexes; ancestors
-  as a closure table; search with Postgres full-text (`tsvector`) + `pg_trgm`
-  instead of `LIKE`.
+  as a closure table; search on a diacritic-free `clean_name` served by
+  `pg_trgm` indexes (ADR 0004 revision).
 - **No N+1 queries:** a list endpoint runs a bounded number of queries
   regardless of page size. The DTO builder batch-loads user data, images,
   people and child counts for the whole page. Tests for list endpoints assert
@@ -228,6 +228,8 @@ clients see, what the tests check), never its C# *structure*.
   hand-edited).
 - Internal changes are free. Anything a client could observe (JSON, status
   codes, headers, IDs, image tags, playlist format) must match Jellyfin.
+- Extensions follow ADR 0005: negotiated upgrades or new routes under
+  `/rs/`, never a changed shape on an existing route.
 
 ## 4. How work is split (rules for writing sub-steps)
 
@@ -351,7 +353,9 @@ Sources: `src/Jellyfin.Database/.../Entities` (4.5K),
   (`/` redirects to `web/`; SPA fallback to `index.html` only inside `/web/`;
   any other unknown path is a 404, never the SPA page),
   route tables + the spec-membership test and
-  `xtask api-coverage` (section 3.4), task supervisor + graceful shutdown.
+  `xtask api-coverage` (section 3.4), task supervisor + graceful shutdown,
+  opt-in Unix domain socket listener (Jellyfin's `kestrel:socket`
+  settings) beside TCP, for reverse proxies on the same host.
 - P4.2 Auth header parsing (`Authorization: MediaBrowser ...`, `X-Emby-*`,
   `api_key` query), request guards for user/admin/elevated, policy checks
   (`Jellyfin.Api/Auth`, 0.6K).
@@ -575,6 +579,26 @@ trickplay endpoints, backups. Plan each as its own phase when reached.
 - Plugin system for third-party providers and features: decide between
   compile-time features and a sandboxed runtime (e.g. WASM components) with an
   ADR before building it.
+
+### Phase 20: Extensions (ADR 0005)
+Each is opt-in, configurable, and tested to leave plain Jellyfin requests
+unchanged. Order by measured benefit; plan each as sub-steps when reached.
+- P20.1 HTTP/2 (h2c behind a proxy, ALPN with our own TLS) and TLS
+  termination in the server (rustls) with certificate reload.
+- P20.2 Caching: strong `ETag` + `Cache-Control` on images, static web files
+  and immutable segments; `If-None-Match` / `If-Modified-Since` → 304.
+- P20.3 Response compression: Brotli and zstd for JSON and text, negotiated
+  by `Accept-Encoding`; never on media bytes.
+- P20.4 Keyframe index per file (stored at probe time) so HLS segments cut
+  on real keyframes, seeks start instantly and segment lists are exact.
+- P20.5 Segment reuse: a finished transcode's segments are kept in the cache
+  (keyed by source + profile) and served again to the next viewer or seek.
+- P20.6 CMAF segments shared by HLS and a new DASH manifest
+  (`/rs/Videos/{id}/manifest.mpd`); HLS output stays as Jellyfin's.
+- P20.7 HTTP/3 (quinn/h3) advertised with `Alt-Svc`, only with our own TLS.
+- P20.8 `/rs/Sync`: changes since a cursor (items, user data) so our clients
+  stop polling full lists.
+- P20.9 `docs/rs-openapi.json` generated from the `/rs/` route tables.
 
 ## 6. Estimates (for scheduling only)
 Server: about 258K lines of non-test C# in 10.11.11; the web client is about
