@@ -307,7 +307,8 @@ user's real files, never from memory. Regexes, if any, use the `regex` crate
   `ExternalPathParser`). (done)
 - P2.4 Extras: extras folders (`trailers`, `featurettes`, `behind the scenes`,
   `deleted scenes`, `interviews`, `scenes`, `samples`, `shorts`, `extras`,
-  `other`, `theme-music`, `backdrops`) → `ExtraType`.
+  `other`, `clips`, `theme-music`, `backdrops`) → `ExtraType`; files
+  `trailer.*`, `sample.*`, `theme.<audio>`. (done)
 - P2.5 No-NFO fallback parser for the user's Sonarr/Radarr naming formats
   (episode file incl. multi-episode style, season and series folders,
   Specials = season 0, movie file and folder). Waits for the user's format

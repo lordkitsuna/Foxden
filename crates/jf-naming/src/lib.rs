@@ -3,6 +3,7 @@
 //! docs/arr-layout.md). Pure functions on names; no IO.
 
 pub mod extensions;
+pub mod extras;
 mod folder_sidecar;
 mod image_kind;
 mod season_ref;
