@@ -18,6 +18,7 @@ mod series_status;
 mod server_identity;
 mod server_paths;
 mod user_access;
+mod username;
 
 pub use access_schedule::AccessSchedule;
 pub use access_schedule::DynamicDayOfWeek;
@@ -46,3 +47,6 @@ pub use series_status::SeriesStatus;
 pub use server_identity::ServerIdentity;
 pub use server_paths::ServerPaths;
 pub use user_access::UserAccess;
+pub use username::default_username;
+pub use username::is_valid_username;
+pub use username::normalize_username;

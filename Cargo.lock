@@ -1486,10 +1486,17 @@ name = "jf-auth"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "getrandom 0.3.4",
+ "hex",
  "jf-core",
  "jf-db",
+ "pbkdf2",
+ "sha1 0.11.0",
+ "sha2 0.11.1",
  "sqlx",
+ "thiserror 2.0.21",
  "tokio",
+ "tracing",
  "uuid",
 ]
 
@@ -1499,6 +1506,7 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "md-5",
+ "regex",
  "serde_json",
  "tempfile",
  "thiserror 2.0.21",
@@ -2017,6 +2025,16 @@ name = "pathdiff"
 version = "0.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "df94ce210e5bc13cb6651479fa48d14f601d9858cfe0467f43ae157023b938d3"
+
+[[package]]
+name = "pbkdf2"
+version = "0.13.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "112d82ceb8c5bf524d9af484d4e4970c9fd5a0cc15ba14ad93dccd28873b0629"
+dependencies = [
+ "digest 0.11.3",
+ "hmac",
+]
 
 [[package]]
 name = "percent-encoding"

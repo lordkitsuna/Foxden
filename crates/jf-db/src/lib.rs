@@ -30,4 +30,6 @@ pub use item_query::SortDirection;
 pub use item_query::SortSpec;
 pub use item_query::TotalCount;
 pub use item_repository::ItemRepository;
+pub use user_repository::NewUser;
+pub use user_repository::UserName;
 pub use user_repository::UserRepository;

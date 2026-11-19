@@ -264,16 +264,24 @@ supervisor, graceful shutdown).
   rating systems merged into ratings.json, options.json extracted from
   `LocalizationManager.cs`). P4.3 complete: api-coverage 17 / 388.
   229 tests.
+- P4.4a: jf-auth `PasswordHash` (Jellyfin's PHC-like format, PBKDF2-SHA512
+  210 000 / legacy SHA-1 verify, `needs_rehash`; Jellyfin's parse tests
+  ported; hash crates at opt-level 3 in dev), `ensure_first_user` /
+  `update_first_user` (`StartupUserError`); jf-core `normalize_username`,
+  `is_valid_username` (exact .NET `\w` categories), `default_username`;
+  jf-db migration 0006 `normalized_username` (unique, trigger fallback),
+  `UserRepository::create_if_none/first/name_taken/rename/
+  set_password_hash/password_hash`. 242 tests.
 
 ## Next
-P4.4: startup wizard (`StartupController`: `GET/POST /Startup/Configuration`,
-`GET/POST /Startup/User` (first user), `POST /Startup/RemoteAccess`,
-`POST /Startup/Complete`; `FirstTimeSetupOrElevated` /
-`FirstTimeSetupOrDefault`). Read the C# and `UserManager` first-user
-creation; creating the user needs the users repository insert and
-Jellyfin's PBKDF2 password format (shared with P4.5 — do the hash here).
-Before any DTO with a dictionary is served (Phase 8 at the latest):
-serde-level CamelCase.
+P4.4b: `StartupController` endpoints (`FirstTimeSetupOrElevated` on all):
+`POST /Startup/Complete` (204), `GET/POST /Startup/Configuration`
+(ServerName, UICulture, MetadataCountryCode, PreferredMetadataLanguage;
+null → ""), `POST /Startup/RemoteAccess` (EnableRemoteAccess), `GET
+/Startup/User` + `/Startup/FirstUser` (`ensure_first_user`, account name
+from the process's uid in /etc/passwd, else `USER`), `POST /Startup/User`
+(404 no user, 400 negotiated "Password must not be empty", invalid/taken
+name → 400 exception). Required bodies via JsonBody. Then P4.5 users.
 
 ## Notes / gotchas
 - Web client is Leptos islands (ADR 0007, user decision 2026-11-19);

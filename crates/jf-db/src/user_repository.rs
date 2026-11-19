@@ -7,6 +7,27 @@ use uuid::Uuid;
 use crate::Error;
 use crate::user_access_row::UserAccessRow;
 
+/// A user's id and name.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UserName {
+    pub id: Uuid,
+    pub username: String,
+}
+
+/// A user to create.
+#[derive(Debug, Clone)]
+pub struct NewUser<'a> {
+    pub id: Uuid,
+    pub username: &'a str,
+    /// .NET `ToUpperInvariant` of the name (`jf_core::normalize_username`).
+    pub normalized_username: &'a str,
+    pub authentication_provider_id: &'a str,
+    pub password_reset_provider_id: &'a str,
+    /// Also grants content deletion and remote control of other users, as
+    /// the first user gets in Jellyfin's `InitializeAsync`.
+    pub administrator: bool,
+}
+
 #[derive(Debug, Clone, Copy)]
 pub struct UserRepository<'pool> {
     pool: &'pool PgPool,
@@ -16,6 +37,109 @@ impl<'pool> UserRepository<'pool> {
     #[must_use]
     pub const fn new(pool: &'pool PgPool) -> Self {
         Self { pool }
+    }
+
+    /// Creates `user` only when there is no user yet (one statement, so two
+    /// wizards racing cannot both create one). Returns whether it was created.
+    ///
+    /// # Errors
+    /// The query fails.
+    pub async fn create_if_none(&self, user: &NewUser<'_>) -> Result<bool, Error> {
+        let result = sqlx::query!(
+            "INSERT INTO users (id, username, normalized_username, authentication_provider_id,
+                                password_reset_provider_id, is_administrator,
+                                enable_content_deletion, enable_remote_control_of_other_users)
+             SELECT $1, $2, $3, $4, $5, $6, $6, $6
+             WHERE NOT EXISTS (SELECT 1 FROM users)
+             ON CONFLICT DO NOTHING",
+            user.id,
+            user.username,
+            user.normalized_username,
+            user.authentication_provider_id,
+            user.password_reset_provider_id,
+            user.administrator,
+        )
+        .execute(self.pool)
+        .await?;
+        Ok(result.rows_affected() > 0)
+    }
+
+    /// The first user created (Jellyfin `GetFirstUser`; its query has no
+    /// order, which is creation order in SQLite).
+    ///
+    /// # Errors
+    /// The query fails.
+    pub async fn first(&self) -> Result<Option<UserName>, Error> {
+        let user = sqlx::query_as!(
+            UserName,
+            "SELECT id, username FROM users ORDER BY internal_id LIMIT 1"
+        )
+        .fetch_optional(self.pool)
+        .await?;
+        Ok(user)
+    }
+
+    /// Whether another user already has this normalized name.
+    ///
+    /// # Errors
+    /// The query fails.
+    pub async fn name_taken(&self, normalized_username: &str, except: Uuid) -> Result<bool, Error> {
+        let taken = sqlx::query_scalar!(
+            r#"SELECT EXISTS (SELECT 1 FROM users WHERE normalized_username = $1 AND id <> $2) AS "taken!""#,
+            normalized_username,
+            except,
+        )
+        .fetch_one(self.pool)
+        .await?;
+        Ok(taken)
+    }
+
+    /// Renames a user. Returns whether the user exists.
+    ///
+    /// # Errors
+    /// The query fails (e.g. the name is taken).
+    pub async fn rename(
+        &self,
+        id: Uuid,
+        username: &str,
+        normalized_username: &str,
+    ) -> Result<bool, Error> {
+        let result = sqlx::query!(
+            "UPDATE users SET username = $2, normalized_username = $3 WHERE id = $1",
+            id,
+            username,
+            normalized_username,
+        )
+        .execute(self.pool)
+        .await?;
+        Ok(result.rows_affected() > 0)
+    }
+
+    /// Stores a password hash string (`None`: no password). Returns whether
+    /// the user exists.
+    ///
+    /// # Errors
+    /// The query fails.
+    pub async fn set_password_hash(&self, id: Uuid, hash: Option<&str>) -> Result<bool, Error> {
+        let result = sqlx::query!(
+            "UPDATE users SET password_hash = $2 WHERE id = $1",
+            id,
+            hash
+        )
+        .execute(self.pool)
+        .await?;
+        Ok(result.rows_affected() > 0)
+    }
+
+    /// The stored password hash string of a user.
+    ///
+    /// # Errors
+    /// The query fails.
+    pub async fn password_hash(&self, id: Uuid) -> Result<Option<String>, Error> {
+        let hash = sqlx::query_scalar!("SELECT password_hash FROM users WHERE id = $1", id)
+            .fetch_optional(self.pool)
+            .await?;
+        Ok(hash.flatten())
     }
 
     /// The user's permissions and schedules, in one query.

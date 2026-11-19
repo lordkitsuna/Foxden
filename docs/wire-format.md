@@ -367,4 +367,24 @@ sorting uses `CleanName`; `SeriesSortName` uses the series' name.
 
 ## Password hash
 
-PHC-like string `$<id>$<params>$<hex salt>$<hex hash>` — `reference/server/MediaBrowser.Model/Cryptography/PasswordHash.cs:11,190-210`. Default: `PBKDF2-SHA512`, iterations 210000, salt 16 bytes, hash 64 bytes — `Cryptography/Constants.cs:11-21`, `Emby.Server.Implementations/Cryptography/CryptographyProvider.cs:16-34`. Legacy `PBKDF2` (SHA-1) hashes must verify.
+PHC-like string `$<id>[$k=v,...][$<hex salt>[$<hex hash>]]` (upper-case hex
+written, any case read; a segment is parameters only if it contains `=`;
+Jellyfin's parse test cases are ported in `jf-auth`) — `reference/server/MediaBrowser.Model/Cryptography/PasswordHash.cs:11,190-210`. Default: `PBKDF2-SHA512`, iterations 210000, salt 16 bytes, hash 64 bytes — `Cryptography/Constants.cs:11-21`, `Emby.Server.Implementations/Cryptography/CryptographyProvider.cs:16-34`. Legacy `PBKDF2` (SHA-1) hashes must verify. Salt from `GetNonZeroBytes` (no
+zero bytes); PBKDF2 over the password's UTF-8 bytes. A hash with another id
+or iteration count is rewritten after a successful login.
+
+## Users (`UserManager`)
+
+- Names: `ValidUsernameRegex` `^(?!\s)[\w\ \-'._@+]+(?<!\s)$` (.NET `\w`
+  = `[\p{L}\p{Mn}\p{Nd}\p{Pc}]`); compared by `NormalizedUsername` =
+  `ToUpperInvariant` (one-to-one character mapping; `ß` stays). Stored in
+  `users.normalized_username` (unique).
+- First user (`InitializeAsync`, from `GET /Startup/User`): when no user
+  exists, one named after the account the server runs as (`Environment.
+  UserName`), or `MyJellyfinUser` if that is blank or invalid; with
+  IsAdministrator, EnableContentDeletion and EnableRemoteControlOfOtherUsers.
+  Created in one statement only if no user exists. `GetFirstUser` has no
+  order (creation order in SQLite); ours orders by `internal_id`.
+- Provider ids stored per user: the full type names of
+  `DefaultAuthenticationProvider` and `DefaultPasswordResetProvider`.
+
