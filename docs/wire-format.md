@@ -270,6 +270,24 @@ Data copied from Jellyfin by `scripts/import-localization.py` into
 - `GET /Localization/Options`: the 71 UI languages of
   `GetLocalizationOptions`, in source order.
 
+## Startup wizard (`FirstTimeSetupOrElevated`)
+
+- `GET /Startup/Configuration`: `ServerName`, `UICulture`,
+  `MetadataCountryCode`, `PreferredMetadataLanguage` from the server
+  configuration. `POST` sets them, null → "" (body parameter
+  `startupConfiguration`), 204.
+- `POST /Startup/RemoteAccess` (`startupRemoteAccessDto`): sets
+  `EnableRemoteAccess`; `EnableAutomaticPortMapping` is ignored. 204.
+- `GET /Startup/User` and `/Startup/FirstUser`: `{"Name": ...}` of the first
+  user, created when none exists (see Users).
+- `POST /Startup/User` (`startupUserDto`): no user → 404 `ProblemDetails`;
+  blank password → 400 with the negotiated string "Password must not be
+  empty"; a different name (ignoring case) renames (invalid or taken →
+  `ArgumentException` → 400 "Error processing request."); then the password
+  is hashed and stored. 204.
+- `POST /Startup/Complete`: `IsStartupWizardCompleted` = true, 204; the
+  wizard routes then need an administrator.
+
 ## Model validation (`[ApiController]`)
 
 - Invalid model state → 400 `application/problem+json; charset=utf-8`:
@@ -297,8 +315,13 @@ non-`Option` collections, structs and strings (the server stores null in
 those reference-type properties; Rust has no null there). Number strings
 must be plain JSON numbers: no spaces, `NaN` or `Infinity`. Nested values,
 nullable value types and oneOf variants are read leniently too. An empty
-body is a 400 (`[FromBody]` requires one). Not yet: Content-Type checks
-(415) and `ProblemDetails` error bodies (Phase 4).
+body is a 400 (`[FromBody]` requires one). Body errors follow MVC with
+`[ApiController]`: a Content-Type other than `application/json`,
+`text/json` or `application/*+json` (or none) → 415 `ProblemDetails`;
+empty → validation 400 with `""`: "A non-empty request body is required."
+and `<parameter>`: "The <parameter> field is required."; invalid JSON →
+the error under `$` (serde's text, not System.Text.Json's) plus the same
+required error.
 
 ## Query strings
 

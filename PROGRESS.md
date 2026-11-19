@@ -272,16 +272,25 @@ supervisor, graceful shutdown).
   jf-db migration 0006 `normalized_username` (unique, trigger fallback),
   `UserRepository::create_if_none/first/name_taken/rename/
   set_password_hash/password_hash`. 242 tests.
+- P4.4b: Startup wizard routes (`startup_routes.rs`, 7 operations):
+  Configuration GET/POST, RemoteAccess, User + FirstUser GET, User POST,
+  Complete; `JsonBody` now follows MVC (415 for non-JSON Content-Type,
+  validation 400s naming the parameter via `for_parameter`);
+  `ServerEnvironment::account_name` (uid → /etc/passwd, else `USER`).
+  `tests/startup_wizard.rs` walks the wizard; checked live (first user
+  named after the process account). JXL build options recorded in ADR 0008
+  (user decision). api-coverage 24 / 388. 244 tests.
 
 ## Next
-P4.4b: `StartupController` endpoints (`FirstTimeSetupOrElevated` on all):
-`POST /Startup/Complete` (204), `GET/POST /Startup/Configuration`
-(ServerName, UICulture, MetadataCountryCode, PreferredMetadataLanguage;
-null → ""), `POST /Startup/RemoteAccess` (EnableRemoteAccess), `GET
-/Startup/User` + `/Startup/FirstUser` (`ensure_first_user`, account name
-from the process's uid in /etc/passwd, else `USER`), `POST /Startup/User`
-(404 no user, 400 negotiated "Password must not be empty", invalid/taken
-name → 400 exception). Required bodies via JsonBody. Then P4.5 users.
+P4.5: users and login. `UserController`: `POST /Users/AuthenticateByName`
+(PBKDF2 verify, rehash when outdated, lockout counting, device session
+creation → `AuthenticationResult` with `UserDto` + `SessionInfoDto` +
+token), `GET /Users`, `/Users/Public`, `/Users/{userId}`, `/Users/Me`,
+`POST /Users/New`, `DELETE /Users/{userId}`, `POST /Users/{userId}/Policy`,
+`/Configuration`, `/Password`. Needs a `UserDto` builder (policy and
+configuration DTOs from the typed columns). Split into sub-steps. Before
+any DTO with a dictionary is served (Phase 8 at the latest): serde-level
+CamelCase.
 
 ## Notes / gotchas
 - Web client is Leptos islands (ADR 0007, user decision 2026-11-19);

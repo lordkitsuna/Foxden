@@ -25,6 +25,7 @@ mod request_auth;
 mod request_credentials;
 mod route_paths;
 mod server_environment;
+mod startup_routes;
 mod system_admin_routes;
 mod system_routes;
 
@@ -69,4 +70,5 @@ pub use request_auth::RequestAuth;
 pub use request_credentials::request_credentials;
 pub use route_paths::RoutePaths;
 pub use server_environment::ServerEnvironment;
+pub use server_environment::account_name;
 pub use server_environment::machine_name;

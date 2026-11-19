@@ -18,6 +18,8 @@ pub struct ServerEnvironment {
     pub package_name: Option<String>,
     /// .NET `Environment.MachineName`: the host name up to the first `.`.
     pub machine_name: String,
+    /// .NET `Environment.UserName`: the account the server runs as.
+    pub account_name: Option<String>,
     /// Cancelled when the server begins to shut down.
     pub shutdown: CancellationToken,
     /// Set by `/System/Restart`: start again after shutting down.
@@ -33,6 +35,7 @@ impl ServerEnvironment {
             published_server_url: None,
             package_name: None,
             machine_name: machine_name(),
+            account_name: account_name(),
             shutdown,
             restart: Arc::default(),
         }
@@ -78,4 +81,29 @@ pub fn machine_name() -> String {
         })
         .unwrap_or_else(|| "localhost".to_owned());
     name.split('.').next().unwrap_or(&name).to_owned()
+}
+
+/// The account the process runs as (.NET `Environment.UserName` on Unix):
+/// the `/etc/passwd` entry of the real uid from `/proc/self/status`, else
+/// `$USER`.
+#[must_use]
+pub fn account_name() -> Option<String> {
+    let uid = fs::read_to_string("/proc/self/status")
+        .ok()
+        .and_then(|status| {
+            status
+                .lines()
+                .find_map(|line| line.strip_prefix("Uid:"))
+                .and_then(|ids| ids.split_whitespace().next().map(str::to_owned))
+        });
+    let from_passwd = uid.and_then(|uid| {
+        let passwd = fs::read_to_string("/etc/passwd").ok()?;
+        passwd.lines().find_map(|line| {
+            let mut fields = line.split(':');
+            let name = fields.next()?;
+            let id = fields.nth(1)?;
+            (id == uid).then(|| name.to_owned())
+        })
+    });
+    from_passwd.or_else(|| std::env::var("USER").ok().filter(|name| !name.is_empty()))
 }

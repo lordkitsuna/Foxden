@@ -1576,6 +1576,7 @@ dependencies = [
  "hyper",
  "hyper-util",
  "jf-api",
+ "jf-auth",
  "jf-core",
  "jf-db",
  "serde_json",

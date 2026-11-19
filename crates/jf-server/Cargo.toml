@@ -24,6 +24,7 @@ tracing-appender = { workspace = true }
 tracing-subscriber = { workspace = true }
 
 [dev-dependencies]
+jf-auth = { path = "../jf-auth" }
 serde_json = { workspace = true }
 uuid = { workspace = true }
 hyper = { version = "1.12.0", features = ["client", "http1", "http2"] }
