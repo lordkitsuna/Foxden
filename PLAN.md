@@ -304,7 +304,7 @@ user's real files, never from memory. Regexes, if any, use the `regex` crate
   `movie.nfo`, `tvshow.nfo`, `season.nfo`; `poster`/`fanart`/`banner`/
   `clearlogo`, `seasonNN-*`, `season-specials-*`, `<file>-thumb`; external
   subtitles `<file>.<lang>[.forced|.sdh|.cc|.default].<ext>` (replaces
-  `ExternalPathParser`).
+  `ExternalPathParser`). (done)
 - P2.4 Extras: extras folders (`trailers`, `featurettes`, `behind the scenes`,
   `deleted scenes`, `interviews`, `scenes`, `samples`, `shorts`, `extras`,
   `other`, `theme-music`, `backdrops`) → `ExtraType`.
