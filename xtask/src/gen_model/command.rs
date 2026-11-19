@@ -62,9 +62,9 @@ fn files(spec: &Value) -> Result<BTreeMap<String, String>> {
     files.insert("enums.rs".to_owned(), rustfmt(&enums::render(spec)?)?);
     let objects = objects::render(spec)?;
     println!(
-        "gen-model: {} object structs; oneOf placeholders: {}; boxed fields: {}",
+        "gen-model: {} object structs; oneOf enums: {}; boxed fields: {}",
         objects.structs,
-        objects.placeholders.join(", "),
+        objects.one_of.join(", "),
         objects.boxed.join(", ")
     );
     files.insert("objects.rs".to_owned(), rustfmt(&objects.text)?);

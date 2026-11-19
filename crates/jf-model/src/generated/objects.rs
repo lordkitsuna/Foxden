@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use crate::JfDateTime;
 use crate::JfGuid;
@@ -27,6 +28,7 @@ use crate::generated::enums::{
     TranscodeReason, TranscodeSeekInfo, TransportStreamTimestamp, TrickplayScanBehavior,
     UnratedItem, Video3DFormat, VideoRange, VideoRangeType, VideoType,
 };
+use crate::manual::tagged::Tagged;
 
 /// An entity representing a user's access schedule.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -74,7 +76,7 @@ pub struct ActivityLogEntry {
 }
 
 /// Activity log created message.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ActivityLogEntryMessage {
     #[serde(rename = "Data", skip_serializing_if = "Option::is_none")]
@@ -83,6 +85,16 @@ pub struct ActivityLogEntryMessage {
     pub message_id: JfGuid,
     #[serde(rename = "MessageType")]
     pub message_type: SessionMessageType,
+}
+
+impl Default for ActivityLogEntryMessage {
+    fn default() -> Self {
+        Self {
+            data: Default::default(),
+            message_id: Default::default(),
+            message_type: SessionMessageType::ActivityLogEntry,
+        }
+    }
 }
 
 /// Query result container.
@@ -98,7 +110,7 @@ pub struct ActivityLogEntryQueryResult {
 }
 
 /// Activity log entry start message.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ActivityLogEntryStartMessage {
     #[serde(rename = "Data", skip_serializing_if = "Option::is_none")]
@@ -107,12 +119,29 @@ pub struct ActivityLogEntryStartMessage {
     pub message_type: SessionMessageType,
 }
 
+impl Default for ActivityLogEntryStartMessage {
+    fn default() -> Self {
+        Self {
+            data: Default::default(),
+            message_type: SessionMessageType::ActivityLogEntryStart,
+        }
+    }
+}
+
 /// Activity log entry stop message.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ActivityLogEntryStopMessage {
     #[serde(rename = "MessageType")]
     pub message_type: SessionMessageType,
+}
+
+impl Default for ActivityLogEntryStopMessage {
+    fn default() -> Self {
+        Self {
+            message_type: SessionMessageType::ActivityLogEntryStop,
+        }
+    }
 }
 
 /// Add virtual folder dto.
@@ -130,7 +159,11 @@ pub struct AlbumInfo {
     pub album_artists: Vec<String>,
     #[serde(rename = "ArtistProviderIds")]
     pub artist_provider_ids: BTreeMap<String, Option<String>>,
-    #[serde(rename = "IndexNumber", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "IndexNumber",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub index_number: Option<i32>,
     #[serde(rename = "IsAutomated")]
     pub is_automated: bool,
@@ -145,17 +178,29 @@ pub struct AlbumInfo {
     pub name: Option<String>,
     #[serde(rename = "OriginalTitle", skip_serializing_if = "Option::is_none")]
     pub original_title: Option<String>,
-    #[serde(rename = "ParentIndexNumber", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "ParentIndexNumber",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub parent_index_number: Option<i32>,
     #[serde(rename = "Path", skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
-    #[serde(rename = "PremiereDate", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "PremiereDate",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub premiere_date: Option<JfDateTime>,
     #[serde(rename = "ProviderIds", skip_serializing_if = "Option::is_none")]
     pub provider_ids: Option<BTreeMap<String, Option<String>>>,
     #[serde(rename = "SongInfos")]
     pub song_infos: Vec<SongInfo>,
-    #[serde(rename = "Year", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "Year",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub year: Option<i32>,
 }
 
@@ -189,7 +234,11 @@ pub struct AllThemeMediaResult {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ArtistInfo {
-    #[serde(rename = "IndexNumber", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "IndexNumber",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub index_number: Option<i32>,
     #[serde(rename = "IsAutomated")]
     pub is_automated: bool,
@@ -204,17 +253,29 @@ pub struct ArtistInfo {
     pub name: Option<String>,
     #[serde(rename = "OriginalTitle", skip_serializing_if = "Option::is_none")]
     pub original_title: Option<String>,
-    #[serde(rename = "ParentIndexNumber", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "ParentIndexNumber",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub parent_index_number: Option<i32>,
     #[serde(rename = "Path", skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
-    #[serde(rename = "PremiereDate", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "PremiereDate",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub premiere_date: Option<JfDateTime>,
     #[serde(rename = "ProviderIds", skip_serializing_if = "Option::is_none")]
     pub provider_ids: Option<BTreeMap<String, Option<String>>>,
     #[serde(rename = "SongInfos")]
     pub song_infos: Vec<SongInfo>,
-    #[serde(rename = "Year", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "Year",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub year: Option<i32>,
 }
 
@@ -254,7 +315,11 @@ pub struct AuthenticationInfo {
     pub date_created: JfDateTime,
     #[serde(rename = "DateLastActivity")]
     pub date_last_activity: JfDateTime,
-    #[serde(rename = "DateRevoked", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "DateRevoked",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub date_revoked: Option<JfDateTime>,
     #[serde(rename = "DeviceId", skip_serializing_if = "Option::is_none")]
     pub device_id: Option<String>,
@@ -344,17 +409,20 @@ pub struct BaseItemDto {
     pub air_time: Option<String>,
     #[serde(
         rename = "AirsAfterSeasonNumber",
-        skip_serializing_if = "Option::is_none"
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
     )]
     pub airs_after_season_number: Option<i32>,
     #[serde(
         rename = "AirsBeforeEpisodeNumber",
-        skip_serializing_if = "Option::is_none"
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
     )]
     pub airs_before_episode_number: Option<i32>,
     #[serde(
         rename = "AirsBeforeSeasonNumber",
-        skip_serializing_if = "Option::is_none"
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
     )]
     pub airs_before_season_number: Option<i32>,
     #[serde(rename = "Album", skip_serializing_if = "Option::is_none")]
@@ -363,20 +431,40 @@ pub struct BaseItemDto {
     pub album_artist: Option<String>,
     #[serde(rename = "AlbumArtists", skip_serializing_if = "Option::is_none")]
     pub album_artists: Option<Vec<NameGuidPair>>,
-    #[serde(rename = "AlbumCount", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "AlbumCount",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub album_count: Option<i32>,
-    #[serde(rename = "AlbumId", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "AlbumId",
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "crate::manual::nullable::nil_guid_as_null"
+    )]
     pub album_id: Option<JfGuid>,
     #[serde(
         rename = "AlbumPrimaryImageTag",
         skip_serializing_if = "Option::is_none"
     )]
     pub album_primary_image_tag: Option<String>,
-    #[serde(rename = "Altitude", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "Altitude",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub altitude: Option<f64>,
-    #[serde(rename = "Aperture", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "Aperture",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub aperture: Option<f64>,
-    #[serde(rename = "ArtistCount", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "ArtistCount",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub artist_count: Option<i32>,
     #[serde(rename = "ArtistItems", skip_serializing_if = "Option::is_none")]
     pub artist_items: Option<Vec<NameGuidPair>>,
@@ -384,7 +472,11 @@ pub struct BaseItemDto {
     pub artists: Option<Vec<String>>,
     #[serde(rename = "AspectRatio", skip_serializing_if = "Option::is_none")]
     pub aspect_ratio: Option<String>,
-    #[serde(rename = "Audio", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "Audio",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub audio: Option<ProgramAudio>,
     #[serde(rename = "BackdropImageTags", skip_serializing_if = "Option::is_none")]
     pub backdrop_image_tags: Option<Vec<String>>,
@@ -392,11 +484,23 @@ pub struct BaseItemDto {
     pub camera_make: Option<String>,
     #[serde(rename = "CameraModel", skip_serializing_if = "Option::is_none")]
     pub camera_model: Option<String>,
-    #[serde(rename = "CanDelete", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "CanDelete",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub can_delete: Option<bool>,
-    #[serde(rename = "CanDownload", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "CanDownload",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub can_download: Option<bool>,
-    #[serde(rename = "ChannelId", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "ChannelId",
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "crate::manual::nullable::nil_guid_as_null"
+    )]
     pub channel_id: Option<JfGuid>,
     #[serde(rename = "ChannelName", skip_serializing_if = "Option::is_none")]
     pub channel_name: Option<String>,
@@ -407,37 +511,67 @@ pub struct BaseItemDto {
         skip_serializing_if = "Option::is_none"
     )]
     pub channel_primary_image_tag: Option<String>,
-    #[serde(rename = "ChannelType", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "ChannelType",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub channel_type: Option<ChannelType>,
     #[serde(rename = "Chapters", skip_serializing_if = "Option::is_none")]
     pub chapters: Option<Vec<ChapterInfo>>,
-    #[serde(rename = "ChildCount", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "ChildCount",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub child_count: Option<i32>,
-    #[serde(rename = "CollectionType", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "CollectionType",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub collection_type: Option<CollectionType>,
-    #[serde(rename = "CommunityRating", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "CommunityRating",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub community_rating: Option<f32>,
     #[serde(
         rename = "CompletionPercentage",
-        skip_serializing_if = "Option::is_none"
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
     )]
     pub completion_percentage: Option<f64>,
     #[serde(rename = "Container", skip_serializing_if = "Option::is_none")]
     pub container: Option<String>,
-    #[serde(rename = "CriticRating", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "CriticRating",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub critic_rating: Option<f32>,
     #[serde(
         rename = "CumulativeRunTimeTicks",
-        skip_serializing_if = "Option::is_none"
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
     )]
     pub cumulative_run_time_ticks: Option<i64>,
     #[serde(rename = "CurrentProgram", skip_serializing_if = "Option::is_none")]
     pub current_program: Option<Box<BaseItemDto>>,
     #[serde(rename = "CustomRating", skip_serializing_if = "Option::is_none")]
     pub custom_rating: Option<String>,
-    #[serde(rename = "DateCreated", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "DateCreated",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub date_created: Option<JfDateTime>,
-    #[serde(rename = "DateLastMediaAdded", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "DateLastMediaAdded",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub date_last_media_added: Option<JfDateTime>,
     #[serde(rename = "DisplayOrder", skip_serializing_if = "Option::is_none")]
     pub display_order: Option<String>,
@@ -448,24 +582,45 @@ pub struct BaseItemDto {
     pub display_preferences_id: Option<String>,
     #[serde(
         rename = "EnableMediaSourceDisplay",
-        skip_serializing_if = "Option::is_none"
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
     )]
     pub enable_media_source_display: Option<bool>,
-    #[serde(rename = "EndDate", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "EndDate",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub end_date: Option<JfDateTime>,
-    #[serde(rename = "EpisodeCount", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "EpisodeCount",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub episode_count: Option<i32>,
     #[serde(rename = "EpisodeTitle", skip_serializing_if = "Option::is_none")]
     pub episode_title: Option<String>,
     #[serde(rename = "Etag", skip_serializing_if = "Option::is_none")]
     pub etag: Option<String>,
-    #[serde(rename = "ExposureTime", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "ExposureTime",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub exposure_time: Option<f64>,
     #[serde(rename = "ExternalUrls", skip_serializing_if = "Option::is_none")]
     pub external_urls: Option<Vec<ExternalUrl>>,
-    #[serde(rename = "ExtraType", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "ExtraType",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub extra_type: Option<ExtraType>,
-    #[serde(rename = "FocalLength", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "FocalLength",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub focal_length: Option<f64>,
     #[serde(rename = "ForcedSortName", skip_serializing_if = "Option::is_none")]
     pub forced_sort_name: Option<String>,
@@ -473,63 +628,163 @@ pub struct BaseItemDto {
     pub genre_items: Option<Vec<NameGuidPair>>,
     #[serde(rename = "Genres", skip_serializing_if = "Option::is_none")]
     pub genres: Option<Vec<String>>,
-    #[serde(rename = "HasLyrics", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "HasLyrics",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub has_lyrics: Option<bool>,
-    #[serde(rename = "HasSubtitles", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "HasSubtitles",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub has_subtitles: Option<bool>,
-    #[serde(rename = "Height", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "Height",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub height: Option<i32>,
     #[serde(rename = "Id")]
     pub id: JfGuid,
     #[serde(rename = "ImageBlurHashes", skip_serializing_if = "Option::is_none")]
-    pub image_blur_hashes: Option<serde_json::Value>,
-    #[serde(rename = "ImageOrientation", skip_serializing_if = "Option::is_none")]
+    pub image_blur_hashes: Option<Value>,
+    #[serde(
+        rename = "ImageOrientation",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub image_orientation: Option<ImageOrientation>,
     #[serde(rename = "ImageTags", skip_serializing_if = "Option::is_none")]
     pub image_tags: Option<BTreeMap<String, String>>,
-    #[serde(rename = "IndexNumber", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "IndexNumber",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub index_number: Option<i32>,
-    #[serde(rename = "IndexNumberEnd", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "IndexNumberEnd",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub index_number_end: Option<i32>,
-    #[serde(rename = "IsFolder", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "IsFolder",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub is_folder: Option<bool>,
-    #[serde(rename = "IsHD", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "IsHD",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub is_hd: Option<bool>,
-    #[serde(rename = "IsKids", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "IsKids",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub is_kids: Option<bool>,
-    #[serde(rename = "IsLive", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "IsLive",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub is_live: Option<bool>,
-    #[serde(rename = "IsMovie", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "IsMovie",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub is_movie: Option<bool>,
-    #[serde(rename = "IsNews", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "IsNews",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub is_news: Option<bool>,
-    #[serde(rename = "IsPlaceHolder", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "IsPlaceHolder",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub is_place_holder: Option<bool>,
-    #[serde(rename = "IsPremiere", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "IsPremiere",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub is_premiere: Option<bool>,
-    #[serde(rename = "IsRepeat", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "IsRepeat",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub is_repeat: Option<bool>,
-    #[serde(rename = "IsSeries", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "IsSeries",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub is_series: Option<bool>,
-    #[serde(rename = "IsSports", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "IsSports",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub is_sports: Option<bool>,
-    #[serde(rename = "IsoSpeedRating", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "IsoSpeedRating",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub iso_speed_rating: Option<i32>,
-    #[serde(rename = "IsoType", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "IsoType",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub iso_type: Option<IsoType>,
-    #[serde(rename = "Latitude", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "Latitude",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub latitude: Option<f64>,
-    #[serde(rename = "LocalTrailerCount", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "LocalTrailerCount",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub local_trailer_count: Option<i32>,
-    #[serde(rename = "LocationType", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "LocationType",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub location_type: Option<LocationType>,
-    #[serde(rename = "LockData", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "LockData",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub lock_data: Option<bool>,
     #[serde(rename = "LockedFields", skip_serializing_if = "Option::is_none")]
     pub locked_fields: Option<Vec<MetadataField>>,
-    #[serde(rename = "Longitude", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "Longitude",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub longitude: Option<f64>,
-    #[serde(rename = "MediaSourceCount", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "MediaSourceCount",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub media_source_count: Option<i32>,
     #[serde(rename = "MediaSources", skip_serializing_if = "Option::is_none")]
     pub media_sources: Option<Vec<MediaSourceInfo>>,
@@ -537,13 +792,25 @@ pub struct BaseItemDto {
     pub media_streams: Option<Vec<MediaStream>>,
     #[serde(rename = "MediaType")]
     pub media_type: MediaType,
-    #[serde(rename = "MovieCount", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "MovieCount",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub movie_count: Option<i32>,
-    #[serde(rename = "MusicVideoCount", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "MusicVideoCount",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub music_video_count: Option<i32>,
     #[serde(rename = "Name", skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
-    #[serde(rename = "NormalizationGain", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "NormalizationGain",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub normalization_gain: Option<f32>,
     #[serde(rename = "Number", skip_serializing_if = "Option::is_none")]
     pub number: Option<String>,
@@ -555,7 +822,11 @@ pub struct BaseItemDto {
     pub overview: Option<String>,
     #[serde(rename = "ParentArtImageTag", skip_serializing_if = "Option::is_none")]
     pub parent_art_image_tag: Option<String>,
-    #[serde(rename = "ParentArtItemId", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "ParentArtItemId",
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "crate::manual::nullable::nil_guid_as_null"
+    )]
     pub parent_art_item_id: Option<JfGuid>,
     #[serde(
         rename = "ParentBackdropImageTags",
@@ -564,20 +835,34 @@ pub struct BaseItemDto {
     pub parent_backdrop_image_tags: Option<Vec<String>>,
     #[serde(
         rename = "ParentBackdropItemId",
-        skip_serializing_if = "Option::is_none"
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "crate::manual::nullable::nil_guid_as_null"
     )]
     pub parent_backdrop_item_id: Option<JfGuid>,
-    #[serde(rename = "ParentId", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "ParentId",
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "crate::manual::nullable::nil_guid_as_null"
+    )]
     pub parent_id: Option<JfGuid>,
-    #[serde(rename = "ParentIndexNumber", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "ParentIndexNumber",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub parent_index_number: Option<i32>,
     #[serde(rename = "ParentLogoImageTag", skip_serializing_if = "Option::is_none")]
     pub parent_logo_image_tag: Option<String>,
-    #[serde(rename = "ParentLogoItemId", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "ParentLogoItemId",
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "crate::manual::nullable::nil_guid_as_null"
+    )]
     pub parent_logo_item_id: Option<JfGuid>,
     #[serde(
         rename = "ParentPrimaryImageItemId",
-        skip_serializing_if = "Option::is_none"
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "crate::manual::nullable::nil_guid_as_null"
     )]
     pub parent_primary_image_item_id: Option<JfGuid>,
     #[serde(
@@ -590,15 +875,27 @@ pub struct BaseItemDto {
         skip_serializing_if = "Option::is_none"
     )]
     pub parent_thumb_image_tag: Option<String>,
-    #[serde(rename = "ParentThumbItemId", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "ParentThumbItemId",
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "crate::manual::nullable::nil_guid_as_null"
+    )]
     pub parent_thumb_item_id: Option<JfGuid>,
-    #[serde(rename = "PartCount", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "PartCount",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub part_count: Option<i32>,
     #[serde(rename = "Path", skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
     #[serde(rename = "People", skip_serializing_if = "Option::is_none")]
     pub people: Option<Vec<BaseItemPerson>>,
-    #[serde(rename = "PlayAccess", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "PlayAccess",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub play_access: Option<PlayAccess>,
     #[serde(rename = "PlaylistItemId", skip_serializing_if = "Option::is_none")]
     pub playlist_item_id: Option<String>,
@@ -612,11 +909,16 @@ pub struct BaseItemDto {
         skip_serializing_if = "Option::is_none"
     )]
     pub preferred_metadata_language: Option<String>,
-    #[serde(rename = "PremiereDate", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "PremiereDate",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub premiere_date: Option<JfDateTime>,
     #[serde(
         rename = "PrimaryImageAspectRatio",
-        skip_serializing_if = "Option::is_none"
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
     )]
     pub primary_image_aspect_ratio: Option<f64>,
     #[serde(
@@ -624,32 +926,60 @@ pub struct BaseItemDto {
         skip_serializing_if = "Option::is_none"
     )]
     pub production_locations: Option<Vec<String>>,
-    #[serde(rename = "ProductionYear", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "ProductionYear",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub production_year: Option<i32>,
-    #[serde(rename = "ProgramCount", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "ProgramCount",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub program_count: Option<i32>,
     #[serde(rename = "ProgramId", skip_serializing_if = "Option::is_none")]
     pub program_id: Option<String>,
     #[serde(rename = "ProviderIds", skip_serializing_if = "Option::is_none")]
     pub provider_ids: Option<BTreeMap<String, Option<String>>>,
-    #[serde(rename = "RecursiveItemCount", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "RecursiveItemCount",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub recursive_item_count: Option<i32>,
     #[serde(rename = "RemoteTrailers", skip_serializing_if = "Option::is_none")]
     pub remote_trailers: Option<Vec<MediaUrl>>,
-    #[serde(rename = "RunTimeTicks", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "RunTimeTicks",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub run_time_ticks: Option<i64>,
     #[serde(
         rename = "ScreenshotImageTags",
         skip_serializing_if = "Option::is_none"
     )]
     pub screenshot_image_tags: Option<Vec<String>>,
-    #[serde(rename = "SeasonId", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "SeasonId",
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "crate::manual::nullable::nil_guid_as_null"
+    )]
     pub season_id: Option<JfGuid>,
     #[serde(rename = "SeasonName", skip_serializing_if = "Option::is_none")]
     pub season_name: Option<String>,
-    #[serde(rename = "SeriesCount", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "SeriesCount",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub series_count: Option<i32>,
-    #[serde(rename = "SeriesId", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "SeriesId",
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "crate::manual::nullable::nil_guid_as_null"
+    )]
     pub series_id: Option<JfGuid>,
     #[serde(rename = "SeriesName", skip_serializing_if = "Option::is_none")]
     pub series_name: Option<String>,
@@ -669,11 +999,19 @@ pub struct BaseItemDto {
     pub series_timer_id: Option<String>,
     #[serde(rename = "ServerId", skip_serializing_if = "Option::is_none")]
     pub server_id: Option<String>,
-    #[serde(rename = "ShutterSpeed", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "ShutterSpeed",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub shutter_speed: Option<f64>,
     #[serde(rename = "Software", skip_serializing_if = "Option::is_none")]
     pub software: Option<String>,
-    #[serde(rename = "SongCount", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "SongCount",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub song_count: Option<i32>,
     #[serde(rename = "SortName", skip_serializing_if = "Option::is_none")]
     pub sort_name: Option<String>,
@@ -681,10 +1019,15 @@ pub struct BaseItemDto {
     pub source_type: Option<String>,
     #[serde(
         rename = "SpecialFeatureCount",
-        skip_serializing_if = "Option::is_none"
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
     )]
     pub special_feature_count: Option<i32>,
-    #[serde(rename = "StartDate", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "StartDate",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub start_date: Option<JfDateTime>,
     #[serde(rename = "Status", skip_serializing_if = "Option::is_none")]
     pub status: Option<String>,
@@ -696,7 +1039,11 @@ pub struct BaseItemDto {
     pub tags: Option<Vec<String>>,
     #[serde(rename = "TimerId", skip_serializing_if = "Option::is_none")]
     pub timer_id: Option<String>,
-    #[serde(rename = "TrailerCount", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "TrailerCount",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub trailer_count: Option<i32>,
     #[serde(rename = "Trickplay", skip_serializing_if = "Option::is_none")]
     pub trickplay: Option<BTreeMap<String, BTreeMap<String, TrickplayInfoDto>>>,
@@ -704,11 +1051,23 @@ pub struct BaseItemDto {
     pub r#type: BaseItemKind,
     #[serde(rename = "UserData", skip_serializing_if = "Option::is_none")]
     pub user_data: Option<UserItemDataDto>,
-    #[serde(rename = "Video3DFormat", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "Video3DFormat",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub video_3_d_format: Option<Video3DFormat>,
-    #[serde(rename = "VideoType", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "VideoType",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub video_type: Option<VideoType>,
-    #[serde(rename = "Width", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "Width",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub width: Option<i32>,
 }
 
@@ -731,7 +1090,7 @@ pub struct BaseItemPerson {
     #[serde(rename = "Id")]
     pub id: JfGuid,
     #[serde(rename = "ImageBlurHashes", skip_serializing_if = "Option::is_none")]
-    pub image_blur_hashes: Option<serde_json::Value>,
+    pub image_blur_hashes: Option<Value>,
     #[serde(rename = "Name", skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
     #[serde(rename = "PrimaryImageTag", skip_serializing_if = "Option::is_none")]
@@ -750,7 +1109,11 @@ pub struct BasePluginConfiguration {}
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct BookInfo {
-    #[serde(rename = "IndexNumber", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "IndexNumber",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub index_number: Option<i32>,
     #[serde(rename = "IsAutomated")]
     pub is_automated: bool,
@@ -765,17 +1128,29 @@ pub struct BookInfo {
     pub name: Option<String>,
     #[serde(rename = "OriginalTitle", skip_serializing_if = "Option::is_none")]
     pub original_title: Option<String>,
-    #[serde(rename = "ParentIndexNumber", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "ParentIndexNumber",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub parent_index_number: Option<i32>,
     #[serde(rename = "Path", skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
-    #[serde(rename = "PremiereDate", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "PremiereDate",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub premiere_date: Option<JfDateTime>,
     #[serde(rename = "ProviderIds", skip_serializing_if = "Option::is_none")]
     pub provider_ids: Option<BTreeMap<String, Option<String>>>,
     #[serde(rename = "SeriesName", skip_serializing_if = "Option::is_none")]
     pub series_name: Option<String>,
-    #[serde(rename = "Year", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "Year",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub year: Option<i32>,
 }
 
@@ -795,7 +1170,11 @@ pub struct BookInfoRemoteSearchQuery {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct BoxSetInfo {
-    #[serde(rename = "IndexNumber", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "IndexNumber",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub index_number: Option<i32>,
     #[serde(rename = "IsAutomated")]
     pub is_automated: bool,
@@ -810,15 +1189,27 @@ pub struct BoxSetInfo {
     pub name: Option<String>,
     #[serde(rename = "OriginalTitle", skip_serializing_if = "Option::is_none")]
     pub original_title: Option<String>,
-    #[serde(rename = "ParentIndexNumber", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "ParentIndexNumber",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub parent_index_number: Option<i32>,
     #[serde(rename = "Path", skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
-    #[serde(rename = "PremiereDate", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "PremiereDate",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub premiere_date: Option<JfDateTime>,
     #[serde(rename = "ProviderIds", skip_serializing_if = "Option::is_none")]
     pub provider_ids: Option<BTreeMap<String, Option<String>>>,
-    #[serde(rename = "Year", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "Year",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub year: Option<i32>,
 }
 
@@ -874,7 +1265,11 @@ pub struct CastReceiverApplication {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ChannelFeatures {
-    #[serde(rename = "AutoRefreshLevels", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "AutoRefreshLevels",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub auto_refresh_levels: Option<i32>,
     #[serde(rename = "CanFilter")]
     pub can_filter: bool,
@@ -886,7 +1281,11 @@ pub struct ChannelFeatures {
     pub default_sort_fields: Vec<ChannelItemSortField>,
     #[serde(rename = "Id")]
     pub id: JfGuid,
-    #[serde(rename = "MaxPageSize", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "MaxPageSize",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub max_page_size: Option<i32>,
     #[serde(rename = "MediaTypes")]
     pub media_types: Vec<ChannelMediaType>,
@@ -1016,7 +1415,11 @@ pub struct ConfigurationPageInfo {
     pub menu_section: Option<String>,
     #[serde(rename = "Name")]
     pub name: String,
-    #[serde(rename = "PluginId", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "PluginId",
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "crate::manual::nullable::nil_guid_as_null"
+    )]
     pub plugin_id: Option<JfGuid>,
 }
 
@@ -1062,11 +1465,19 @@ pub struct CreatePlaylistDto {
     pub ids: Vec<JfGuid>,
     #[serde(rename = "IsPublic")]
     pub is_public: bool,
-    #[serde(rename = "MediaType", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "MediaType",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub media_type: Option<MediaType>,
     #[serde(rename = "Name")]
     pub name: String,
-    #[serde(rename = "UserId", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "UserId",
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "crate::manual::nullable::nil_guid_as_null"
+    )]
     pub user_id: Option<JfGuid>,
     #[serde(rename = "Users")]
     pub users: Vec<PlaylistUserPermissions>,
@@ -1162,13 +1573,21 @@ pub struct DeviceInfoDto {
     pub capabilities: ClientCapabilitiesDto,
     #[serde(rename = "CustomName", skip_serializing_if = "Option::is_none")]
     pub custom_name: Option<String>,
-    #[serde(rename = "DateLastActivity", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "DateLastActivity",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub date_last_activity: Option<JfDateTime>,
     #[serde(rename = "IconUrl", skip_serializing_if = "Option::is_none")]
     pub icon_url: Option<String>,
     #[serde(rename = "Id", skip_serializing_if = "Option::is_none")]
     pub id: Option<String>,
-    #[serde(rename = "LastUserId", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "LastUserId",
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "crate::manual::nullable::nil_guid_as_null"
+    )]
     pub last_user_id: Option<JfGuid>,
     #[serde(rename = "LastUserName", skip_serializing_if = "Option::is_none")]
     pub last_user_name: Option<String>,
@@ -1210,23 +1629,34 @@ pub struct DeviceProfile {
     pub container_profiles: Vec<ContainerProfile>,
     #[serde(rename = "DirectPlayProfiles")]
     pub direct_play_profiles: Vec<DirectPlayProfile>,
-    #[serde(rename = "Id", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "Id",
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "crate::manual::nullable::nil_guid_as_null"
+    )]
     pub id: Option<JfGuid>,
-    #[serde(rename = "MaxStaticBitrate", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "MaxStaticBitrate",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub max_static_bitrate: Option<i32>,
     #[serde(
         rename = "MaxStaticMusicBitrate",
-        skip_serializing_if = "Option::is_none"
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
     )]
     pub max_static_music_bitrate: Option<i32>,
     #[serde(
         rename = "MaxStreamingBitrate",
-        skip_serializing_if = "Option::is_none"
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
     )]
     pub max_streaming_bitrate: Option<i32>,
     #[serde(
         rename = "MusicStreamingTranscodingBitrate",
-        skip_serializing_if = "Option::is_none"
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
     )]
     pub music_streaming_transcoding_bitrate: Option<i32>,
     #[serde(rename = "Name", skip_serializing_if = "Option::is_none")]
@@ -1345,7 +1775,11 @@ pub struct EncodingOptions {
         skip_serializing_if = "Option::is_none"
     )]
     pub encoder_app_path_display: Option<String>,
-    #[serde(rename = "EncoderPreset", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "EncoderPreset",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub encoder_preset: Option<EncoderPreset>,
     #[serde(rename = "EncodingThreadCount")]
     pub encoding_thread_count: i32,
@@ -1414,7 +1848,11 @@ pub struct ExternalIdInfo {
     pub key: String,
     #[serde(rename = "Name")]
     pub name: String,
-    #[serde(rename = "Type", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "Type",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub r#type: Option<ExternalIdMediaType>,
 }
 
@@ -1502,7 +1940,11 @@ pub struct ForgotPasswordPinDto {
 pub struct ForgotPasswordResult {
     #[serde(rename = "Action")]
     pub action: ForgotPasswordAction,
-    #[serde(rename = "PinExpirationDate", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "PinExpirationDate",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub pin_expiration_date: Option<JfDateTime>,
     #[serde(rename = "PinFile", skip_serializing_if = "Option::is_none")]
     pub pin_file: Option<String>,
@@ -1520,7 +1962,7 @@ pub struct GeneralCommand {
 }
 
 /// General command websocket message.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct GeneralCommandMessage {
     #[serde(rename = "Data", skip_serializing_if = "Option::is_none")]
@@ -1531,19 +1973,37 @@ pub struct GeneralCommandMessage {
     pub message_type: SessionMessageType,
 }
 
+impl Default for GeneralCommandMessage {
+    fn default() -> Self {
+        Self {
+            data: Default::default(),
+            message_id: Default::default(),
+            message_type: SessionMessageType::GeneralCommand,
+        }
+    }
+}
+
 /// Get programs dto.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct GetProgramsDto {
     #[serde(rename = "ChannelIds", skip_serializing_if = "Option::is_none")]
     pub channel_ids: Option<Vec<JfGuid>>,
     #[serde(rename = "EnableImageTypes", skip_serializing_if = "Option::is_none")]
     pub enable_image_types: Option<Vec<ImageType>>,
-    #[serde(rename = "EnableImages", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "EnableImages",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub enable_images: Option<bool>,
     #[serde(rename = "EnableTotalRecordCount")]
     pub enable_total_record_count: bool,
-    #[serde(rename = "EnableUserData", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "EnableUserData",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub enable_user_data: Option<bool>,
     #[serde(rename = "Fields", skip_serializing_if = "Option::is_none")]
     pub fields: Option<Vec<ItemFields>>,
@@ -1551,33 +2011,89 @@ pub struct GetProgramsDto {
     pub genre_ids: Option<Vec<JfGuid>>,
     #[serde(rename = "Genres", skip_serializing_if = "Option::is_none")]
     pub genres: Option<Vec<String>>,
-    #[serde(rename = "HasAired", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "HasAired",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub has_aired: Option<bool>,
-    #[serde(rename = "ImageTypeLimit", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "ImageTypeLimit",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub image_type_limit: Option<i32>,
-    #[serde(rename = "IsAiring", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "IsAiring",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub is_airing: Option<bool>,
-    #[serde(rename = "IsKids", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "IsKids",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub is_kids: Option<bool>,
-    #[serde(rename = "IsMovie", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "IsMovie",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub is_movie: Option<bool>,
-    #[serde(rename = "IsNews", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "IsNews",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub is_news: Option<bool>,
-    #[serde(rename = "IsSeries", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "IsSeries",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub is_series: Option<bool>,
-    #[serde(rename = "IsSports", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "IsSports",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub is_sports: Option<bool>,
-    #[serde(rename = "LibrarySeriesId", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "LibrarySeriesId",
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "crate::manual::nullable::nil_guid_as_null"
+    )]
     pub library_series_id: Option<JfGuid>,
-    #[serde(rename = "Limit", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "Limit",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub limit: Option<i32>,
-    #[serde(rename = "MaxEndDate", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "MaxEndDate",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub max_end_date: Option<JfDateTime>,
-    #[serde(rename = "MaxStartDate", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "MaxStartDate",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub max_start_date: Option<JfDateTime>,
-    #[serde(rename = "MinEndDate", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "MinEndDate",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub min_end_date: Option<JfDateTime>,
-    #[serde(rename = "MinStartDate", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "MinStartDate",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub min_start_date: Option<JfDateTime>,
     #[serde(rename = "SeriesTimerId", skip_serializing_if = "Option::is_none")]
     pub series_timer_id: Option<String>,
@@ -1585,10 +2101,52 @@ pub struct GetProgramsDto {
     pub sort_by: Option<Vec<ItemSortBy>>,
     #[serde(rename = "SortOrder", skip_serializing_if = "Option::is_none")]
     pub sort_order: Option<Vec<SortOrder>>,
-    #[serde(rename = "StartIndex", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "StartIndex",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub start_index: Option<i32>,
-    #[serde(rename = "UserId", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "UserId",
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "crate::manual::nullable::nil_guid_as_null"
+    )]
     pub user_id: Option<JfGuid>,
+}
+
+impl Default for GetProgramsDto {
+    fn default() -> Self {
+        Self {
+            channel_ids: Default::default(),
+            enable_image_types: Default::default(),
+            enable_images: Default::default(),
+            enable_total_record_count: true,
+            enable_user_data: Default::default(),
+            fields: Default::default(),
+            genre_ids: Default::default(),
+            genres: Default::default(),
+            has_aired: Default::default(),
+            image_type_limit: Default::default(),
+            is_airing: Default::default(),
+            is_kids: Default::default(),
+            is_movie: Default::default(),
+            is_news: Default::default(),
+            is_series: Default::default(),
+            is_sports: Default::default(),
+            library_series_id: Default::default(),
+            limit: Default::default(),
+            max_end_date: Default::default(),
+            max_start_date: Default::default(),
+            min_end_date: Default::default(),
+            min_start_date: Default::default(),
+            series_timer_id: Default::default(),
+            sort_by: Default::default(),
+            sort_order: Default::default(),
+            start_index: Default::default(),
+            user_id: Default::default(),
+        }
+    }
 }
 
 /// Class GroupInfoDto.
@@ -1618,9 +2176,61 @@ pub struct GroupStateUpdate {
 }
 
 /// Represents the list of possible group update types
-///
-/// oneOf schema: untyped placeholder until P1.5.
-pub type GroupUpdate = serde_json::Value;
+#[derive(Debug, Clone, PartialEq)]
+pub enum GroupUpdate {
+    GroupDoesNotExist(SyncPlayGroupDoesNotExistUpdate),
+    GroupJoined(SyncPlayGroupJoinedUpdate),
+    GroupLeft(SyncPlayGroupLeftUpdate),
+    LibraryAccessDenied(SyncPlayLibraryAccessDeniedUpdate),
+    NotInGroup(SyncPlayNotInGroupUpdate),
+    PlayQueue(SyncPlayPlayQueueUpdate),
+    StateUpdate(SyncPlayStateUpdate),
+    UserJoined(SyncPlayUserJoinedUpdate),
+    UserLeft(SyncPlayUserLeftUpdate),
+}
+
+impl Default for GroupUpdate {
+    fn default() -> Self {
+        Self::GroupDoesNotExist(SyncPlayGroupDoesNotExistUpdate::default())
+    }
+}
+
+impl Serialize for GroupUpdate {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self {
+            Self::GroupDoesNotExist(variant) => variant.serialize(serializer),
+            Self::GroupJoined(variant) => variant.serialize(serializer),
+            Self::GroupLeft(variant) => variant.serialize(serializer),
+            Self::LibraryAccessDenied(variant) => variant.serialize(serializer),
+            Self::NotInGroup(variant) => variant.serialize(serializer),
+            Self::PlayQueue(variant) => variant.serialize(serializer),
+            Self::StateUpdate(variant) => variant.serialize(serializer),
+            Self::UserJoined(variant) => variant.serialize(serializer),
+            Self::UserLeft(variant) => variant.serialize(serializer),
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for GroupUpdate {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let tagged = Tagged::read(deserializer, "Type")?;
+        match tagged.kind::<GroupUpdateType, D::Error>()? {
+            GroupUpdateType::GroupDoesNotExist => {
+                tagged.into_variant().map(Self::GroupDoesNotExist)
+            }
+            GroupUpdateType::GroupJoined => tagged.into_variant().map(Self::GroupJoined),
+            GroupUpdateType::GroupLeft => tagged.into_variant().map(Self::GroupLeft),
+            GroupUpdateType::LibraryAccessDenied => {
+                tagged.into_variant().map(Self::LibraryAccessDenied)
+            }
+            GroupUpdateType::NotInGroup => tagged.into_variant().map(Self::NotInGroup),
+            GroupUpdateType::PlayQueue => tagged.into_variant().map(Self::PlayQueue),
+            GroupUpdateType::StateUpdate => tagged.into_variant().map(Self::StateUpdate),
+            GroupUpdateType::UserJoined => tagged.into_variant().map(Self::UserJoined),
+            GroupUpdateType::UserLeft => tagged.into_variant().map(Self::UserLeft),
+        }
+    }
+}
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -1665,9 +2275,17 @@ pub struct IgnoreWaitRequestDto {
 pub struct ImageInfo {
     #[serde(rename = "BlurHash", skip_serializing_if = "Option::is_none")]
     pub blur_hash: Option<String>,
-    #[serde(rename = "Height", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "Height",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub height: Option<i32>,
-    #[serde(rename = "ImageIndex", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "ImageIndex",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub image_index: Option<i32>,
     #[serde(rename = "ImageTag", skip_serializing_if = "Option::is_none")]
     pub image_tag: Option<String>,
@@ -1677,7 +2295,11 @@ pub struct ImageInfo {
     pub path: Option<String>,
     #[serde(rename = "Size")]
     pub size: i64,
-    #[serde(rename = "Width", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "Width",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub width: Option<i32>,
 }
 
@@ -1703,17 +2325,76 @@ pub struct ImageProviderInfo {
 }
 
 /// Keep alive websocket messages.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct InboundKeepAliveMessage {
     #[serde(rename = "MessageType")]
     pub message_type: SessionMessageType,
 }
 
+impl Default for InboundKeepAliveMessage {
+    fn default() -> Self {
+        Self {
+            message_type: SessionMessageType::KeepAlive,
+        }
+    }
+}
+
 /// Represents the list of possible inbound websocket types
-///
-/// oneOf schema: untyped placeholder until P1.5.
-pub type InboundWebSocketMessage = serde_json::Value;
+#[derive(Debug, Clone, PartialEq)]
+pub enum InboundWebSocketMessage {
+    ActivityLogEntryStart(ActivityLogEntryStartMessage),
+    ActivityLogEntryStop(ActivityLogEntryStopMessage),
+    KeepAlive(InboundKeepAliveMessage),
+    ScheduledTasksInfoStart(ScheduledTasksInfoStartMessage),
+    ScheduledTasksInfoStop(ScheduledTasksInfoStopMessage),
+    SessionsStart(SessionsStartMessage),
+    SessionsStop(SessionsStopMessage),
+}
+
+impl Default for InboundWebSocketMessage {
+    fn default() -> Self {
+        Self::ActivityLogEntryStart(ActivityLogEntryStartMessage::default())
+    }
+}
+
+impl Serialize for InboundWebSocketMessage {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self {
+            Self::ActivityLogEntryStart(variant) => variant.serialize(serializer),
+            Self::ActivityLogEntryStop(variant) => variant.serialize(serializer),
+            Self::KeepAlive(variant) => variant.serialize(serializer),
+            Self::ScheduledTasksInfoStart(variant) => variant.serialize(serializer),
+            Self::ScheduledTasksInfoStop(variant) => variant.serialize(serializer),
+            Self::SessionsStart(variant) => variant.serialize(serializer),
+            Self::SessionsStop(variant) => variant.serialize(serializer),
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for InboundWebSocketMessage {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let tagged = Tagged::read(deserializer, "MessageType")?;
+        match tagged.kind::<SessionMessageType, D::Error>()? {
+            SessionMessageType::ActivityLogEntryStart => {
+                tagged.into_variant().map(Self::ActivityLogEntryStart)
+            }
+            SessionMessageType::ActivityLogEntryStop => {
+                tagged.into_variant().map(Self::ActivityLogEntryStop)
+            }
+            SessionMessageType::KeepAlive => tagged.into_variant().map(Self::KeepAlive),
+            SessionMessageType::ScheduledTasksInfoStart => {
+                tagged.into_variant().map(Self::ScheduledTasksInfoStart)
+            }
+            SessionMessageType::ScheduledTasksInfoStop => {
+                tagged.into_variant().map(Self::ScheduledTasksInfoStop)
+            }
+            SessionMessageType::SessionsStart => tagged.into_variant().map(Self::SessionsStart),
+            SessionMessageType::SessionsStop => tagged.into_variant().map(Self::SessionsStop),
+            _ => Err(tagged.unexpected("InboundWebSocketMessage")),
+        }
+    }
+}
 
 /// Class InstallationInfo.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -1774,7 +2455,7 @@ pub struct JoinGroupRequestDto {
 }
 
 /// Library changed message.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct LibraryChangedMessage {
     #[serde(rename = "Data", skip_serializing_if = "Option::is_none")]
@@ -1783,6 +2464,16 @@ pub struct LibraryChangedMessage {
     pub message_id: JfGuid,
     #[serde(rename = "MessageType")]
     pub message_type: SessionMessageType,
+}
+
+impl Default for LibraryChangedMessage {
+    fn default() -> Self {
+        Self {
+            data: Default::default(),
+            message_id: Default::default(),
+            message_type: SessionMessageType::LibraryChanged,
+        }
+    }
 }
 
 /// Library option info dto.
@@ -2028,7 +2719,11 @@ pub struct LiveTvOptions {
     pub enable_original_audio_with_encoded_recordings: bool,
     #[serde(rename = "EnableRecordingSubfolders")]
     pub enable_recording_subfolders: bool,
-    #[serde(rename = "GuideDays", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "GuideDays",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub guide_days: Option<i32>,
     #[serde(rename = "ListingProviders", skip_serializing_if = "Option::is_none")]
     pub listing_providers: Option<Vec<ListingsProviderInfo>>,
@@ -2128,7 +2823,11 @@ pub struct LyricDto {
 pub struct LyricLine {
     #[serde(rename = "Cues", skip_serializing_if = "Option::is_none")]
     pub cues: Option<Vec<LyricLineCue>>,
-    #[serde(rename = "Start", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "Start",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub start: Option<i64>,
     #[serde(rename = "Text")]
     pub text: String,
@@ -2138,7 +2837,11 @@ pub struct LyricLine {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct LyricLineCue {
-    #[serde(rename = "End", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "End",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub end: Option<i64>,
     #[serde(rename = "EndPosition")]
     pub end_position: i32,
@@ -2162,11 +2865,23 @@ pub struct LyricMetadata {
     pub by: Option<String>,
     #[serde(rename = "Creator", skip_serializing_if = "Option::is_none")]
     pub creator: Option<String>,
-    #[serde(rename = "IsSynced", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "IsSynced",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub is_synced: Option<bool>,
-    #[serde(rename = "Length", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "Length",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub length: Option<i64>,
-    #[serde(rename = "Offset", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "Offset",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub offset: Option<i64>,
     #[serde(rename = "Title", skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
@@ -2244,33 +2959,52 @@ pub struct MediaSegmentDtoQueryResult {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct MediaSourceInfo {
-    #[serde(rename = "AnalyzeDurationMs", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "AnalyzeDurationMs",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub analyze_duration_ms: Option<i32>,
-    #[serde(rename = "Bitrate", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "Bitrate",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub bitrate: Option<i32>,
-    #[serde(rename = "BufferMs", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "BufferMs",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub buffer_ms: Option<i32>,
     #[serde(rename = "Container", skip_serializing_if = "Option::is_none")]
     pub container: Option<String>,
     #[serde(
         rename = "DefaultAudioStreamIndex",
-        skip_serializing_if = "Option::is_none"
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
     )]
     pub default_audio_stream_index: Option<i32>,
     #[serde(
         rename = "DefaultSubtitleStreamIndex",
-        skip_serializing_if = "Option::is_none"
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
     )]
     pub default_subtitle_stream_index: Option<i32>,
     #[serde(rename = "ETag", skip_serializing_if = "Option::is_none")]
     pub e_tag: Option<String>,
     #[serde(rename = "EncoderPath", skip_serializing_if = "Option::is_none")]
     pub encoder_path: Option<String>,
-    #[serde(rename = "EncoderProtocol", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "EncoderProtocol",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub encoder_protocol: Option<MediaProtocol>,
     #[serde(
         rename = "FallbackMaxStreamingBitrate",
-        skip_serializing_if = "Option::is_none"
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
     )]
     pub fallback_max_streaming_bitrate: Option<i32>,
     #[serde(rename = "Formats", skip_serializing_if = "Option::is_none")]
@@ -2289,7 +3023,11 @@ pub struct MediaSourceInfo {
     pub is_infinite_stream: bool,
     #[serde(rename = "IsRemote")]
     pub is_remote: bool,
-    #[serde(rename = "IsoType", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "IsoType",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub iso_type: Option<IsoType>,
     #[serde(rename = "LiveStreamId", skip_serializing_if = "Option::is_none")]
     pub live_stream_id: Option<String>,
@@ -2318,9 +3056,17 @@ pub struct MediaSourceInfo {
     pub requires_looping: bool,
     #[serde(rename = "RequiresOpening")]
     pub requires_opening: bool,
-    #[serde(rename = "RunTimeTicks", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "RunTimeTicks",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub run_time_ticks: Option<i64>,
-    #[serde(rename = "Size", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "Size",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub size: Option<i64>,
     #[serde(rename = "SupportsDirectPlay")]
     pub supports_direct_play: bool,
@@ -2330,7 +3076,11 @@ pub struct MediaSourceInfo {
     pub supports_probing: bool,
     #[serde(rename = "SupportsTranscoding")]
     pub supports_transcoding: bool,
-    #[serde(rename = "Timestamp", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "Timestamp",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub timestamp: Option<TransportStreamTimestamp>,
     #[serde(
         rename = "TranscodingContainer",
@@ -2345,9 +3095,17 @@ pub struct MediaSourceInfo {
     pub r#type: MediaSourceType,
     #[serde(rename = "UseMostCompatibleTranscodingProfile")]
     pub use_most_compatible_transcoding_profile: bool,
-    #[serde(rename = "Video3DFormat", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "Video3DFormat",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub video_3_d_format: Option<Video3DFormat>,
-    #[serde(rename = "VideoType", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "VideoType",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub video_type: Option<VideoType>,
 }
 
@@ -2359,17 +3117,37 @@ pub struct MediaStream {
     pub aspect_ratio: Option<String>,
     #[serde(rename = "AudioSpatialFormat")]
     pub audio_spatial_format: AudioSpatialFormat,
-    #[serde(rename = "AverageFrameRate", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "AverageFrameRate",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub average_frame_rate: Option<f32>,
-    #[serde(rename = "BitDepth", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "BitDepth",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub bit_depth: Option<i32>,
-    #[serde(rename = "BitRate", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "BitRate",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub bit_rate: Option<i32>,
-    #[serde(rename = "BlPresentFlag", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "BlPresentFlag",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub bl_present_flag: Option<i32>,
     #[serde(rename = "ChannelLayout", skip_serializing_if = "Option::is_none")]
     pub channel_layout: Option<String>,
-    #[serde(rename = "Channels", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "Channels",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub channels: Option<i32>,
     #[serde(rename = "Codec", skip_serializing_if = "Option::is_none")]
     pub codec: Option<String>,
@@ -2387,7 +3165,11 @@ pub struct MediaStream {
     pub color_transfer: Option<String>,
     #[serde(rename = "Comment", skip_serializing_if = "Option::is_none")]
     pub comment: Option<String>,
-    #[serde(rename = "DeliveryMethod", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "DeliveryMethod",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub delivery_method: Option<SubtitleDeliveryMethod>,
     #[serde(rename = "DeliveryUrl", skip_serializing_if = "Option::is_none")]
     pub delivery_url: Option<String>,
@@ -2395,37 +3177,75 @@ pub struct MediaStream {
     pub display_title: Option<String>,
     #[serde(
         rename = "DvBlSignalCompatibilityId",
-        skip_serializing_if = "Option::is_none"
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
     )]
     pub dv_bl_signal_compatibility_id: Option<i32>,
-    #[serde(rename = "DvLevel", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "DvLevel",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub dv_level: Option<i32>,
-    #[serde(rename = "DvProfile", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "DvProfile",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub dv_profile: Option<i32>,
-    #[serde(rename = "DvVersionMajor", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "DvVersionMajor",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub dv_version_major: Option<i32>,
-    #[serde(rename = "DvVersionMinor", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "DvVersionMinor",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub dv_version_minor: Option<i32>,
-    #[serde(rename = "ElPresentFlag", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "ElPresentFlag",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub el_present_flag: Option<i32>,
     #[serde(
         rename = "Hdr10PlusPresentFlag",
-        skip_serializing_if = "Option::is_none"
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
     )]
     pub hdr10_plus_present_flag: Option<bool>,
-    #[serde(rename = "Height", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "Height",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub height: Option<i32>,
     #[serde(rename = "Index")]
     pub index: i32,
-    #[serde(rename = "IsAVC", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "IsAVC",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub is_avc: Option<bool>,
-    #[serde(rename = "IsAnamorphic", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "IsAnamorphic",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub is_anamorphic: Option<bool>,
     #[serde(rename = "IsDefault")]
     pub is_default: bool,
     #[serde(rename = "IsExternal")]
     pub is_external: bool,
-    #[serde(rename = "IsExternalUrl", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "IsExternalUrl",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub is_external_url: Option<bool>,
     #[serde(rename = "IsForced")]
     pub is_forced: bool,
@@ -2437,7 +3257,11 @@ pub struct MediaStream {
     pub is_text_subtitle_stream: bool,
     #[serde(rename = "Language", skip_serializing_if = "Option::is_none")]
     pub language: Option<String>,
-    #[serde(rename = "Level", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "Level",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub level: Option<f64>,
     #[serde(rename = "LocalizedDefault", skip_serializing_if = "Option::is_none")]
     pub localized_default: Option<String>,
@@ -2454,7 +3278,11 @@ pub struct MediaStream {
     pub localized_undefined: Option<String>,
     #[serde(rename = "NalLengthSize", skip_serializing_if = "Option::is_none")]
     pub nal_length_size: Option<String>,
-    #[serde(rename = "PacketLength", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "PacketLength",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub packet_length: Option<i32>,
     #[serde(rename = "Path", skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
@@ -2462,19 +3290,47 @@ pub struct MediaStream {
     pub pixel_format: Option<String>,
     #[serde(rename = "Profile", skip_serializing_if = "Option::is_none")]
     pub profile: Option<String>,
-    #[serde(rename = "RealFrameRate", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "RealFrameRate",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub real_frame_rate: Option<f32>,
-    #[serde(rename = "RefFrames", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "RefFrames",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub ref_frames: Option<i32>,
-    #[serde(rename = "ReferenceFrameRate", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "ReferenceFrameRate",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub reference_frame_rate: Option<f32>,
-    #[serde(rename = "Rotation", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "Rotation",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub rotation: Option<i32>,
-    #[serde(rename = "RpuPresentFlag", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "RpuPresentFlag",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub rpu_present_flag: Option<i32>,
-    #[serde(rename = "SampleRate", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "SampleRate",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub sample_rate: Option<i32>,
-    #[serde(rename = "Score", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "Score",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub score: Option<i32>,
     #[serde(rename = "SupportsExternalStream")]
     pub supports_external_stream: bool,
@@ -2490,7 +3346,11 @@ pub struct MediaStream {
     pub video_range: VideoRange,
     #[serde(rename = "VideoRangeType")]
     pub video_range_type: VideoRangeType,
-    #[serde(rename = "Width", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "Width",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub width: Option<i32>,
 }
 
@@ -2528,7 +3388,11 @@ pub struct MessageCommand {
     pub header: Option<String>,
     #[serde(rename = "Text")]
     pub text: String,
-    #[serde(rename = "TimeoutMs", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "TimeoutMs",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub timeout_ms: Option<i64>,
 }
 
@@ -2543,7 +3407,11 @@ pub struct MetadataConfiguration {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct MetadataEditorInfo {
-    #[serde(rename = "ContentType", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "ContentType",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub content_type: Option<CollectionType>,
     #[serde(rename = "ContentTypeOptions")]
     pub content_type_options: Vec<NameValuePair>,
@@ -2605,7 +3473,11 @@ pub struct MovePlaylistItemRequestDto {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct MovieInfo {
-    #[serde(rename = "IndexNumber", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "IndexNumber",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub index_number: Option<i32>,
     #[serde(rename = "IsAutomated")]
     pub is_automated: bool,
@@ -2620,15 +3492,27 @@ pub struct MovieInfo {
     pub name: Option<String>,
     #[serde(rename = "OriginalTitle", skip_serializing_if = "Option::is_none")]
     pub original_title: Option<String>,
-    #[serde(rename = "ParentIndexNumber", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "ParentIndexNumber",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub parent_index_number: Option<i32>,
     #[serde(rename = "Path", skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
-    #[serde(rename = "PremiereDate", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "PremiereDate",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub premiere_date: Option<JfDateTime>,
     #[serde(rename = "ProviderIds", skip_serializing_if = "Option::is_none")]
     pub provider_ids: Option<BTreeMap<String, Option<String>>>,
-    #[serde(rename = "Year", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "Year",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub year: Option<i32>,
 }
 
@@ -2650,7 +3534,11 @@ pub struct MovieInfoRemoteSearchQuery {
 pub struct MusicVideoInfo {
     #[serde(rename = "Artists", skip_serializing_if = "Option::is_none")]
     pub artists: Option<Vec<String>>,
-    #[serde(rename = "IndexNumber", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "IndexNumber",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub index_number: Option<i32>,
     #[serde(rename = "IsAutomated")]
     pub is_automated: bool,
@@ -2665,15 +3553,27 @@ pub struct MusicVideoInfo {
     pub name: Option<String>,
     #[serde(rename = "OriginalTitle", skip_serializing_if = "Option::is_none")]
     pub original_title: Option<String>,
-    #[serde(rename = "ParentIndexNumber", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "ParentIndexNumber",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub parent_index_number: Option<i32>,
     #[serde(rename = "Path", skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
-    #[serde(rename = "PremiereDate", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "PremiereDate",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub premiere_date: Option<JfDateTime>,
     #[serde(rename = "ProviderIds", skip_serializing_if = "Option::is_none")]
     pub provider_ids: Option<BTreeMap<String, Option<String>>>,
-    #[serde(rename = "Year", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "Year",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub year: Option<i32>,
 }
 
@@ -2791,45 +3691,76 @@ pub struct NextItemRequestDto {
 pub struct OpenLiveStreamDto {
     #[serde(
         rename = "AlwaysBurnInSubtitleWhenTranscoding",
-        skip_serializing_if = "Option::is_none"
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
     )]
     pub always_burn_in_subtitle_when_transcoding: Option<bool>,
-    #[serde(rename = "AudioStreamIndex", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "AudioStreamIndex",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub audio_stream_index: Option<i32>,
     #[serde(rename = "DeviceProfile", skip_serializing_if = "Option::is_none")]
     pub device_profile: Option<DeviceProfile>,
     #[serde(rename = "DirectPlayProtocols")]
     pub direct_play_protocols: Vec<MediaProtocol>,
-    #[serde(rename = "EnableDirectPlay", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "EnableDirectPlay",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub enable_direct_play: Option<bool>,
-    #[serde(rename = "EnableDirectStream", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "EnableDirectStream",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub enable_direct_stream: Option<bool>,
-    #[serde(rename = "ItemId", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "ItemId",
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "crate::manual::nullable::nil_guid_as_null"
+    )]
     pub item_id: Option<JfGuid>,
-    #[serde(rename = "MaxAudioChannels", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "MaxAudioChannels",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub max_audio_channels: Option<i32>,
     #[serde(
         rename = "MaxStreamingBitrate",
-        skip_serializing_if = "Option::is_none"
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
     )]
     pub max_streaming_bitrate: Option<i32>,
     #[serde(rename = "OpenToken", skip_serializing_if = "Option::is_none")]
     pub open_token: Option<String>,
     #[serde(rename = "PlaySessionId", skip_serializing_if = "Option::is_none")]
     pub play_session_id: Option<String>,
-    #[serde(rename = "StartTimeTicks", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "StartTimeTicks",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub start_time_ticks: Option<i64>,
     #[serde(
         rename = "SubtitleStreamIndex",
-        skip_serializing_if = "Option::is_none"
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
     )]
     pub subtitle_stream_index: Option<i32>,
-    #[serde(rename = "UserId", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "UserId",
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "crate::manual::nullable::nil_guid_as_null"
+    )]
     pub user_id: Option<JfGuid>,
 }
 
 /// Keep alive websocket messages.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct OutboundKeepAliveMessage {
     #[serde(rename = "MessageId")]
@@ -2838,10 +3769,151 @@ pub struct OutboundKeepAliveMessage {
     pub message_type: SessionMessageType,
 }
 
+impl Default for OutboundKeepAliveMessage {
+    fn default() -> Self {
+        Self {
+            message_id: Default::default(),
+            message_type: SessionMessageType::KeepAlive,
+        }
+    }
+}
+
 /// Represents the list of possible outbound websocket types
-///
-/// oneOf schema: untyped placeholder until P1.5.
-pub type OutboundWebSocketMessage = serde_json::Value;
+#[derive(Debug, Clone, PartialEq)]
+pub enum OutboundWebSocketMessage {
+    ActivityLogEntry(ActivityLogEntryMessage),
+    ForceKeepAlive(ForceKeepAliveMessage),
+    GeneralCommand(GeneralCommandMessage),
+    KeepAlive(OutboundKeepAliveMessage),
+    LibraryChanged(LibraryChangedMessage),
+    PackageInstallationCancelled(PluginInstallationCancelledMessage),
+    PackageInstallationCompleted(PluginInstallationCompletedMessage),
+    PackageInstallationFailed(PluginInstallationFailedMessage),
+    PackageInstalling(PluginInstallingMessage),
+    PackageUninstalled(PluginUninstalledMessage),
+    Play(PlayMessage),
+    Playstate(PlaystateMessage),
+    RefreshProgress(RefreshProgressMessage),
+    RestartRequired(RestartRequiredMessage),
+    ScheduledTaskEnded(ScheduledTaskEndedMessage),
+    ScheduledTasksInfo(ScheduledTasksInfoMessage),
+    SeriesTimerCancelled(SeriesTimerCancelledMessage),
+    SeriesTimerCreated(SeriesTimerCreatedMessage),
+    ServerRestarting(ServerRestartingMessage),
+    ServerShuttingDown(ServerShuttingDownMessage),
+    Sessions(SessionsMessage),
+    SyncPlayCommand(SyncPlayCommandMessage),
+    SyncPlayGroupUpdate(SyncPlayGroupUpdateMessage),
+    TimerCancelled(TimerCancelledMessage),
+    TimerCreated(TimerCreatedMessage),
+    UserDataChanged(UserDataChangedMessage),
+    UserDeleted(UserDeletedMessage),
+    UserUpdated(UserUpdatedMessage),
+}
+
+impl Default for OutboundWebSocketMessage {
+    fn default() -> Self {
+        Self::ActivityLogEntry(ActivityLogEntryMessage::default())
+    }
+}
+
+impl Serialize for OutboundWebSocketMessage {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self {
+            Self::ActivityLogEntry(variant) => variant.serialize(serializer),
+            Self::ForceKeepAlive(variant) => variant.serialize(serializer),
+            Self::GeneralCommand(variant) => variant.serialize(serializer),
+            Self::KeepAlive(variant) => variant.serialize(serializer),
+            Self::LibraryChanged(variant) => variant.serialize(serializer),
+            Self::PackageInstallationCancelled(variant) => variant.serialize(serializer),
+            Self::PackageInstallationCompleted(variant) => variant.serialize(serializer),
+            Self::PackageInstallationFailed(variant) => variant.serialize(serializer),
+            Self::PackageInstalling(variant) => variant.serialize(serializer),
+            Self::PackageUninstalled(variant) => variant.serialize(serializer),
+            Self::Play(variant) => variant.serialize(serializer),
+            Self::Playstate(variant) => variant.serialize(serializer),
+            Self::RefreshProgress(variant) => variant.serialize(serializer),
+            Self::RestartRequired(variant) => variant.serialize(serializer),
+            Self::ScheduledTaskEnded(variant) => variant.serialize(serializer),
+            Self::ScheduledTasksInfo(variant) => variant.serialize(serializer),
+            Self::SeriesTimerCancelled(variant) => variant.serialize(serializer),
+            Self::SeriesTimerCreated(variant) => variant.serialize(serializer),
+            Self::ServerRestarting(variant) => variant.serialize(serializer),
+            Self::ServerShuttingDown(variant) => variant.serialize(serializer),
+            Self::Sessions(variant) => variant.serialize(serializer),
+            Self::SyncPlayCommand(variant) => variant.serialize(serializer),
+            Self::SyncPlayGroupUpdate(variant) => variant.serialize(serializer),
+            Self::TimerCancelled(variant) => variant.serialize(serializer),
+            Self::TimerCreated(variant) => variant.serialize(serializer),
+            Self::UserDataChanged(variant) => variant.serialize(serializer),
+            Self::UserDeleted(variant) => variant.serialize(serializer),
+            Self::UserUpdated(variant) => variant.serialize(serializer),
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for OutboundWebSocketMessage {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let tagged = Tagged::read(deserializer, "MessageType")?;
+        match tagged.kind::<SessionMessageType, D::Error>()? {
+            SessionMessageType::ActivityLogEntry => {
+                tagged.into_variant().map(Self::ActivityLogEntry)
+            }
+            SessionMessageType::ForceKeepAlive => tagged.into_variant().map(Self::ForceKeepAlive),
+            SessionMessageType::GeneralCommand => tagged.into_variant().map(Self::GeneralCommand),
+            SessionMessageType::KeepAlive => tagged.into_variant().map(Self::KeepAlive),
+            SessionMessageType::LibraryChanged => tagged.into_variant().map(Self::LibraryChanged),
+            SessionMessageType::PackageInstallationCancelled => tagged
+                .into_variant()
+                .map(Self::PackageInstallationCancelled),
+            SessionMessageType::PackageInstallationCompleted => tagged
+                .into_variant()
+                .map(Self::PackageInstallationCompleted),
+            SessionMessageType::PackageInstallationFailed => {
+                tagged.into_variant().map(Self::PackageInstallationFailed)
+            }
+            SessionMessageType::PackageInstalling => {
+                tagged.into_variant().map(Self::PackageInstalling)
+            }
+            SessionMessageType::PackageUninstalled => {
+                tagged.into_variant().map(Self::PackageUninstalled)
+            }
+            SessionMessageType::Play => tagged.into_variant().map(Self::Play),
+            SessionMessageType::Playstate => tagged.into_variant().map(Self::Playstate),
+            SessionMessageType::RefreshProgress => tagged.into_variant().map(Self::RefreshProgress),
+            SessionMessageType::RestartRequired => tagged.into_variant().map(Self::RestartRequired),
+            SessionMessageType::ScheduledTaskEnded => {
+                tagged.into_variant().map(Self::ScheduledTaskEnded)
+            }
+            SessionMessageType::ScheduledTasksInfo => {
+                tagged.into_variant().map(Self::ScheduledTasksInfo)
+            }
+            SessionMessageType::SeriesTimerCancelled => {
+                tagged.into_variant().map(Self::SeriesTimerCancelled)
+            }
+            SessionMessageType::SeriesTimerCreated => {
+                tagged.into_variant().map(Self::SeriesTimerCreated)
+            }
+            SessionMessageType::ServerRestarting => {
+                tagged.into_variant().map(Self::ServerRestarting)
+            }
+            SessionMessageType::ServerShuttingDown => {
+                tagged.into_variant().map(Self::ServerShuttingDown)
+            }
+            SessionMessageType::Sessions => tagged.into_variant().map(Self::Sessions),
+            SessionMessageType::SyncPlayCommand => tagged.into_variant().map(Self::SyncPlayCommand),
+            SessionMessageType::SyncPlayGroupUpdate => {
+                tagged.into_variant().map(Self::SyncPlayGroupUpdate)
+            }
+            SessionMessageType::TimerCancelled => tagged.into_variant().map(Self::TimerCancelled),
+            SessionMessageType::TimerCreated => tagged.into_variant().map(Self::TimerCreated),
+            SessionMessageType::UserDataChanged => tagged.into_variant().map(Self::UserDataChanged),
+            SessionMessageType::UserDeleted => tagged.into_variant().map(Self::UserDeleted),
+            SessionMessageType::UserUpdated => tagged.into_variant().map(Self::UserUpdated),
+            _ => Err(tagged.unexpected("OutboundWebSocketMessage")),
+        }
+    }
+}
 
 /// Class PackageInfo.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -2873,7 +3945,11 @@ pub struct ParentalRating {
     pub name: String,
     #[serde(rename = "RatingScore", skip_serializing_if = "Option::is_none")]
     pub rating_score: Option<ParentalRatingScore>,
-    #[serde(rename = "Value", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "Value",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub value: Option<i32>,
 }
 
@@ -2883,7 +3959,11 @@ pub struct ParentalRating {
 pub struct ParentalRatingScore {
     #[serde(rename = "score")]
     pub score: i32,
-    #[serde(rename = "subScore", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "subScore",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub sub_score: Option<i32>,
 }
 
@@ -2900,7 +3980,11 @@ pub struct PathSubstitution {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct PersonLookupInfo {
-    #[serde(rename = "IndexNumber", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "IndexNumber",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub index_number: Option<i32>,
     #[serde(rename = "IsAutomated")]
     pub is_automated: bool,
@@ -2915,15 +3999,27 @@ pub struct PersonLookupInfo {
     pub name: Option<String>,
     #[serde(rename = "OriginalTitle", skip_serializing_if = "Option::is_none")]
     pub original_title: Option<String>,
-    #[serde(rename = "ParentIndexNumber", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "ParentIndexNumber",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub parent_index_number: Option<i32>,
     #[serde(rename = "Path", skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
-    #[serde(rename = "PremiereDate", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "PremiereDate",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub premiere_date: Option<JfDateTime>,
     #[serde(rename = "ProviderIds", skip_serializing_if = "Option::is_none")]
     pub provider_ids: Option<BTreeMap<String, Option<String>>>,
-    #[serde(rename = "Year", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "Year",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub year: Option<i32>,
 }
 
@@ -2958,7 +4054,7 @@ pub struct PingRequestDto {
 }
 
 /// Play command websocket message.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct PlayMessage {
     #[serde(rename = "Data", skip_serializing_if = "Option::is_none")]
@@ -2967,6 +4063,16 @@ pub struct PlayMessage {
     pub message_id: JfGuid,
     #[serde(rename = "MessageType")]
     pub message_type: SessionMessageType,
+}
+
+impl Default for PlayMessage {
+    fn default() -> Self {
+        Self {
+            data: Default::default(),
+            message_id: Default::default(),
+            message_type: SessionMessageType::Play,
+        }
+    }
 }
 
 /// Class PlayQueueUpdate.
@@ -2995,7 +4101,11 @@ pub struct PlayQueueUpdate {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct PlayRequest {
-    #[serde(rename = "AudioStreamIndex", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "AudioStreamIndex",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub audio_stream_index: Option<i32>,
     #[serde(rename = "ControllingUserId")]
     pub controlling_user_id: JfGuid,
@@ -3005,13 +4115,22 @@ pub struct PlayRequest {
     pub media_source_id: Option<String>,
     #[serde(rename = "PlayCommand")]
     pub play_command: PlayCommand,
-    #[serde(rename = "StartIndex", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "StartIndex",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub start_index: Option<i32>,
-    #[serde(rename = "StartPositionTicks", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "StartPositionTicks",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub start_position_ticks: Option<i64>,
     #[serde(
         rename = "SubtitleStreamIndex",
-        skip_serializing_if = "Option::is_none"
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
     )]
     pub subtitle_stream_index: Option<i32>,
 }
@@ -3034,50 +4153,87 @@ pub struct PlayRequestDto {
 pub struct PlaybackInfoDto {
     #[serde(
         rename = "AllowAudioStreamCopy",
-        skip_serializing_if = "Option::is_none"
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
     )]
     pub allow_audio_stream_copy: Option<bool>,
     #[serde(
         rename = "AllowVideoStreamCopy",
-        skip_serializing_if = "Option::is_none"
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
     )]
     pub allow_video_stream_copy: Option<bool>,
     #[serde(
         rename = "AlwaysBurnInSubtitleWhenTranscoding",
-        skip_serializing_if = "Option::is_none"
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
     )]
     pub always_burn_in_subtitle_when_transcoding: Option<bool>,
-    #[serde(rename = "AudioStreamIndex", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "AudioStreamIndex",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub audio_stream_index: Option<i32>,
-    #[serde(rename = "AutoOpenLiveStream", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "AutoOpenLiveStream",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub auto_open_live_stream: Option<bool>,
     #[serde(rename = "DeviceProfile", skip_serializing_if = "Option::is_none")]
     pub device_profile: Option<DeviceProfile>,
-    #[serde(rename = "EnableDirectPlay", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "EnableDirectPlay",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub enable_direct_play: Option<bool>,
-    #[serde(rename = "EnableDirectStream", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "EnableDirectStream",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub enable_direct_stream: Option<bool>,
-    #[serde(rename = "EnableTranscoding", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "EnableTranscoding",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub enable_transcoding: Option<bool>,
     #[serde(rename = "LiveStreamId", skip_serializing_if = "Option::is_none")]
     pub live_stream_id: Option<String>,
-    #[serde(rename = "MaxAudioChannels", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "MaxAudioChannels",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub max_audio_channels: Option<i32>,
     #[serde(
         rename = "MaxStreamingBitrate",
-        skip_serializing_if = "Option::is_none"
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
     )]
     pub max_streaming_bitrate: Option<i32>,
     #[serde(rename = "MediaSourceId", skip_serializing_if = "Option::is_none")]
     pub media_source_id: Option<String>,
-    #[serde(rename = "StartTimeTicks", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "StartTimeTicks",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub start_time_ticks: Option<i64>,
     #[serde(
         rename = "SubtitleStreamIndex",
-        skip_serializing_if = "Option::is_none"
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
     )]
     pub subtitle_stream_index: Option<i32>,
-    #[serde(rename = "UserId", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "UserId",
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "crate::manual::nullable::nil_guid_as_null"
+    )]
     pub user_id: Option<JfGuid>,
 }
 
@@ -3085,7 +4241,11 @@ pub struct PlaybackInfoDto {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct PlaybackInfoResponse {
-    #[serde(rename = "ErrorCode", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "ErrorCode",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub error_code: Option<PlaybackErrorCode>,
     #[serde(rename = "MediaSources")]
     pub media_sources: Vec<MediaSourceInfo>,
@@ -3099,9 +4259,17 @@ pub struct PlaybackInfoResponse {
 pub struct PlaybackProgressInfo {
     #[serde(rename = "AspectRatio", skip_serializing_if = "Option::is_none")]
     pub aspect_ratio: Option<String>,
-    #[serde(rename = "AudioStreamIndex", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "AudioStreamIndex",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub audio_stream_index: Option<i32>,
-    #[serde(rename = "Brightness", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "Brightness",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub brightness: Option<i32>,
     #[serde(rename = "CanSeek")]
     pub can_seek: bool,
@@ -3127,12 +4295,17 @@ pub struct PlaybackProgressInfo {
     pub playback_order: PlaybackOrder,
     #[serde(
         rename = "PlaybackStartTimeTicks",
-        skip_serializing_if = "Option::is_none"
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
     )]
     pub playback_start_time_ticks: Option<i64>,
     #[serde(rename = "PlaylistItemId", skip_serializing_if = "Option::is_none")]
     pub playlist_item_id: Option<String>,
-    #[serde(rename = "PositionTicks", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "PositionTicks",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub position_ticks: Option<i64>,
     #[serde(rename = "RepeatMode")]
     pub repeat_mode: RepeatMode,
@@ -3140,10 +4313,15 @@ pub struct PlaybackProgressInfo {
     pub session_id: Option<String>,
     #[serde(
         rename = "SubtitleStreamIndex",
-        skip_serializing_if = "Option::is_none"
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
     )]
     pub subtitle_stream_index: Option<i32>,
-    #[serde(rename = "VolumeLevel", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "VolumeLevel",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub volume_level: Option<i32>,
 }
 
@@ -3153,9 +4331,17 @@ pub struct PlaybackProgressInfo {
 pub struct PlaybackStartInfo {
     #[serde(rename = "AspectRatio", skip_serializing_if = "Option::is_none")]
     pub aspect_ratio: Option<String>,
-    #[serde(rename = "AudioStreamIndex", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "AudioStreamIndex",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub audio_stream_index: Option<i32>,
-    #[serde(rename = "Brightness", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "Brightness",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub brightness: Option<i32>,
     #[serde(rename = "CanSeek")]
     pub can_seek: bool,
@@ -3181,12 +4367,17 @@ pub struct PlaybackStartInfo {
     pub playback_order: PlaybackOrder,
     #[serde(
         rename = "PlaybackStartTimeTicks",
-        skip_serializing_if = "Option::is_none"
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
     )]
     pub playback_start_time_ticks: Option<i64>,
     #[serde(rename = "PlaylistItemId", skip_serializing_if = "Option::is_none")]
     pub playlist_item_id: Option<String>,
-    #[serde(rename = "PositionTicks", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "PositionTicks",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub position_ticks: Option<i64>,
     #[serde(rename = "RepeatMode")]
     pub repeat_mode: RepeatMode,
@@ -3194,10 +4385,15 @@ pub struct PlaybackStartInfo {
     pub session_id: Option<String>,
     #[serde(
         rename = "SubtitleStreamIndex",
-        skip_serializing_if = "Option::is_none"
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
     )]
     pub subtitle_stream_index: Option<i32>,
-    #[serde(rename = "VolumeLevel", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "VolumeLevel",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub volume_level: Option<i32>,
 }
 
@@ -3223,7 +4419,11 @@ pub struct PlaybackStopInfo {
     pub play_session_id: Option<String>,
     #[serde(rename = "PlaylistItemId", skip_serializing_if = "Option::is_none")]
     pub playlist_item_id: Option<String>,
-    #[serde(rename = "PositionTicks", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "PositionTicks",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub position_ticks: Option<i64>,
     #[serde(rename = "SessionId", skip_serializing_if = "Option::is_none")]
     pub session_id: Option<String>,
@@ -3232,7 +4432,11 @@ pub struct PlaybackStopInfo {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct PlayerStateInfo {
-    #[serde(rename = "AudioStreamIndex", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "AudioStreamIndex",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub audio_stream_index: Option<i32>,
     #[serde(rename = "CanSeek")]
     pub can_seek: bool,
@@ -3244,20 +4448,33 @@ pub struct PlayerStateInfo {
     pub live_stream_id: Option<String>,
     #[serde(rename = "MediaSourceId", skip_serializing_if = "Option::is_none")]
     pub media_source_id: Option<String>,
-    #[serde(rename = "PlayMethod", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "PlayMethod",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub play_method: Option<PlayMethod>,
     #[serde(rename = "PlaybackOrder")]
     pub playback_order: PlaybackOrder,
-    #[serde(rename = "PositionTicks", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "PositionTicks",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub position_ticks: Option<i64>,
     #[serde(rename = "RepeatMode")]
     pub repeat_mode: RepeatMode,
     #[serde(
         rename = "SubtitleStreamIndex",
-        skip_serializing_if = "Option::is_none"
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
     )]
     pub subtitle_stream_index: Option<i32>,
-    #[serde(rename = "VolumeLevel", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "VolumeLevel",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub volume_level: Option<i32>,
 }
 
@@ -3291,7 +4508,7 @@ pub struct PlaylistUserPermissions {
 }
 
 /// Playstate message.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct PlaystateMessage {
     #[serde(rename = "Data", skip_serializing_if = "Option::is_none")]
@@ -3302,6 +4519,16 @@ pub struct PlaystateMessage {
     pub message_type: SessionMessageType,
 }
 
+impl Default for PlaystateMessage {
+    fn default() -> Self {
+        Self {
+            data: Default::default(),
+            message_id: Default::default(),
+            message_type: SessionMessageType::Playstate,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct PlaystateRequest {
@@ -3309,7 +4536,11 @@ pub struct PlaystateRequest {
     pub command: PlaystateCommand,
     #[serde(rename = "ControllingUserId", skip_serializing_if = "Option::is_none")]
     pub controlling_user_id: Option<String>,
-    #[serde(rename = "SeekPositionTicks", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "SeekPositionTicks",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub seek_position_ticks: Option<i64>,
 }
 
@@ -3339,7 +4570,7 @@ pub struct PluginInfo {
 }
 
 /// Plugin installation cancelled message.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct PluginInstallationCancelledMessage {
     #[serde(rename = "Data", skip_serializing_if = "Option::is_none")]
@@ -3350,8 +4581,18 @@ pub struct PluginInstallationCancelledMessage {
     pub message_type: SessionMessageType,
 }
 
+impl Default for PluginInstallationCancelledMessage {
+    fn default() -> Self {
+        Self {
+            data: Default::default(),
+            message_id: Default::default(),
+            message_type: SessionMessageType::PackageInstallationCancelled,
+        }
+    }
+}
+
 /// Plugin installation completed message.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct PluginInstallationCompletedMessage {
     #[serde(rename = "Data", skip_serializing_if = "Option::is_none")]
@@ -3362,8 +4603,18 @@ pub struct PluginInstallationCompletedMessage {
     pub message_type: SessionMessageType,
 }
 
+impl Default for PluginInstallationCompletedMessage {
+    fn default() -> Self {
+        Self {
+            data: Default::default(),
+            message_id: Default::default(),
+            message_type: SessionMessageType::PackageInstallationCompleted,
+        }
+    }
+}
+
 /// Plugin installation failed message.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct PluginInstallationFailedMessage {
     #[serde(rename = "Data", skip_serializing_if = "Option::is_none")]
@@ -3374,8 +4625,18 @@ pub struct PluginInstallationFailedMessage {
     pub message_type: SessionMessageType,
 }
 
+impl Default for PluginInstallationFailedMessage {
+    fn default() -> Self {
+        Self {
+            data: Default::default(),
+            message_id: Default::default(),
+            message_type: SessionMessageType::PackageInstallationFailed,
+        }
+    }
+}
+
 /// Package installing message.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct PluginInstallingMessage {
     #[serde(rename = "Data", skip_serializing_if = "Option::is_none")]
@@ -3386,8 +4647,18 @@ pub struct PluginInstallingMessage {
     pub message_type: SessionMessageType,
 }
 
+impl Default for PluginInstallingMessage {
+    fn default() -> Self {
+        Self {
+            data: Default::default(),
+            message_id: Default::default(),
+            message_type: SessionMessageType::PackageInstalling,
+        }
+    }
+}
+
 /// Plugin uninstalled message.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct PluginUninstalledMessage {
     #[serde(rename = "Data", skip_serializing_if = "Option::is_none")]
@@ -3396,6 +4667,16 @@ pub struct PluginUninstalledMessage {
     pub message_id: JfGuid,
     #[serde(rename = "MessageType")]
     pub message_type: SessionMessageType,
+}
+
+impl Default for PluginUninstalledMessage {
+    fn default() -> Self {
+        Self {
+            data: Default::default(),
+            message_id: Default::default(),
+            message_type: SessionMessageType::PackageUninstalled,
+        }
+    }
 }
 
 /// Class PreviousItemRequestDto.
@@ -3413,7 +4694,11 @@ pub struct ProblemDetails {
     pub detail: Option<String>,
     #[serde(rename = "instance", skip_serializing_if = "Option::is_none")]
     pub instance: Option<String>,
-    #[serde(rename = "status", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "status",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub status: Option<i32>,
     #[serde(rename = "title", skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
@@ -3449,7 +4734,8 @@ pub struct PublicSystemInfo {
     pub server_name: Option<String>,
     #[serde(
         rename = "StartupWizardCompleted",
-        skip_serializing_if = "Option::is_none"
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
     )]
     pub startup_wizard_completed: Option<bool>,
     #[serde(rename = "Version", skip_serializing_if = "Option::is_none")]
@@ -3555,7 +4841,7 @@ pub struct RecommendationDto {
 }
 
 /// Refresh progress message.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct RefreshProgressMessage {
     #[serde(rename = "Data", skip_serializing_if = "Option::is_none")]
@@ -3566,13 +4852,31 @@ pub struct RefreshProgressMessage {
     pub message_type: SessionMessageType,
 }
 
+impl Default for RefreshProgressMessage {
+    fn default() -> Self {
+        Self {
+            data: Default::default(),
+            message_id: Default::default(),
+            message_type: SessionMessageType::RefreshProgress,
+        }
+    }
+}
+
 /// Class RemoteImageInfo.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct RemoteImageInfo {
-    #[serde(rename = "CommunityRating", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "CommunityRating",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub community_rating: Option<f64>,
-    #[serde(rename = "Height", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "Height",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub height: Option<i32>,
     #[serde(rename = "Language", skip_serializing_if = "Option::is_none")]
     pub language: Option<String>,
@@ -3586,9 +4890,17 @@ pub struct RemoteImageInfo {
     pub r#type: ImageType,
     #[serde(rename = "Url", skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
-    #[serde(rename = "VoteCount", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "VoteCount",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub vote_count: Option<i32>,
-    #[serde(rename = "Width", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "Width",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub width: Option<i32>,
 }
 
@@ -3625,19 +4937,39 @@ pub struct RemoteSearchResult {
     pub artists: Option<Vec<RemoteSearchResult>>,
     #[serde(rename = "ImageUrl", skip_serializing_if = "Option::is_none")]
     pub image_url: Option<String>,
-    #[serde(rename = "IndexNumber", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "IndexNumber",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub index_number: Option<i32>,
-    #[serde(rename = "IndexNumberEnd", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "IndexNumberEnd",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub index_number_end: Option<i32>,
     #[serde(rename = "Name", skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
     #[serde(rename = "Overview", skip_serializing_if = "Option::is_none")]
     pub overview: Option<String>,
-    #[serde(rename = "ParentIndexNumber", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "ParentIndexNumber",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub parent_index_number: Option<i32>,
-    #[serde(rename = "PremiereDate", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "PremiereDate",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub premiere_date: Option<JfDateTime>,
-    #[serde(rename = "ProductionYear", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "ProductionYear",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub production_year: Option<i32>,
     #[serde(rename = "ProviderIds", skip_serializing_if = "Option::is_none")]
     pub provider_ids: Option<BTreeMap<String, Option<String>>>,
@@ -3648,31 +4980,67 @@ pub struct RemoteSearchResult {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct RemoteSubtitleInfo {
-    #[serde(rename = "AiTranslated", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "AiTranslated",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub ai_translated: Option<bool>,
     #[serde(rename = "Author", skip_serializing_if = "Option::is_none")]
     pub author: Option<String>,
     #[serde(rename = "Comment", skip_serializing_if = "Option::is_none")]
     pub comment: Option<String>,
-    #[serde(rename = "CommunityRating", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "CommunityRating",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub community_rating: Option<f32>,
-    #[serde(rename = "DateCreated", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "DateCreated",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub date_created: Option<JfDateTime>,
-    #[serde(rename = "DownloadCount", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "DownloadCount",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub download_count: Option<i32>,
-    #[serde(rename = "Forced", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "Forced",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub forced: Option<bool>,
     #[serde(rename = "Format", skip_serializing_if = "Option::is_none")]
     pub format: Option<String>,
-    #[serde(rename = "FrameRate", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "FrameRate",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub frame_rate: Option<f32>,
-    #[serde(rename = "HearingImpaired", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "HearingImpaired",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub hearing_impaired: Option<bool>,
     #[serde(rename = "Id", skip_serializing_if = "Option::is_none")]
     pub id: Option<String>,
-    #[serde(rename = "IsHashMatch", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "IsHashMatch",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub is_hash_match: Option<bool>,
-    #[serde(rename = "MachineTranslated", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "MachineTranslated",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub machine_translated: Option<bool>,
     #[serde(rename = "Name", skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
@@ -3710,7 +5078,7 @@ pub struct RepositoryInfo {
 }
 
 /// Restart required.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct RestartRequiredMessage {
     #[serde(rename = "MessageId")]
@@ -3719,8 +5087,17 @@ pub struct RestartRequiredMessage {
     pub message_type: SessionMessageType,
 }
 
+impl Default for RestartRequiredMessage {
+    fn default() -> Self {
+        Self {
+            message_id: Default::default(),
+            message_type: SessionMessageType::RestartRequired,
+        }
+    }
+}
+
 /// Scheduled task ended message.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ScheduledTaskEndedMessage {
     #[serde(rename = "Data", skip_serializing_if = "Option::is_none")]
@@ -3731,8 +5108,18 @@ pub struct ScheduledTaskEndedMessage {
     pub message_type: SessionMessageType,
 }
 
+impl Default for ScheduledTaskEndedMessage {
+    fn default() -> Self {
+        Self {
+            data: Default::default(),
+            message_id: Default::default(),
+            message_type: SessionMessageType::ScheduledTaskEnded,
+        }
+    }
+}
+
 /// Scheduled tasks info message.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ScheduledTasksInfoMessage {
     #[serde(rename = "Data", skip_serializing_if = "Option::is_none")]
@@ -3743,8 +5130,18 @@ pub struct ScheduledTasksInfoMessage {
     pub message_type: SessionMessageType,
 }
 
+impl Default for ScheduledTasksInfoMessage {
+    fn default() -> Self {
+        Self {
+            data: Default::default(),
+            message_id: Default::default(),
+            message_type: SessionMessageType::ScheduledTasksInfo,
+        }
+    }
+}
+
 /// Scheduled tasks info start message.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ScheduledTasksInfoStartMessage {
     #[serde(rename = "Data", skip_serializing_if = "Option::is_none")]
@@ -3753,12 +5150,29 @@ pub struct ScheduledTasksInfoStartMessage {
     pub message_type: SessionMessageType,
 }
 
+impl Default for ScheduledTasksInfoStartMessage {
+    fn default() -> Self {
+        Self {
+            data: Default::default(),
+            message_type: SessionMessageType::ScheduledTasksInfoStart,
+        }
+    }
+}
+
 /// Scheduled tasks info stop message.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ScheduledTasksInfoStopMessage {
     #[serde(rename = "MessageType")]
     pub message_type: SessionMessageType,
+}
+
+impl Default for ScheduledTasksInfoStopMessage {
+    fn default() -> Self {
+        Self {
+            message_type: SessionMessageType::ScheduledTasksInfoStop,
+        }
+    }
 }
 
 /// Class SearchHintResult.
@@ -3769,7 +5183,11 @@ pub struct SearchHint {
     pub album: Option<String>,
     #[serde(rename = "AlbumArtist", skip_serializing_if = "Option::is_none")]
     pub album_artist: Option<String>,
-    #[serde(rename = "AlbumId", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "AlbumId",
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "crate::manual::nullable::nil_guid_as_null"
+    )]
     pub album_id: Option<JfGuid>,
     #[serde(rename = "Artists")]
     pub artists: Vec<String>,
@@ -3780,19 +5198,39 @@ pub struct SearchHint {
     pub backdrop_image_item_id: Option<String>,
     #[serde(rename = "BackdropImageTag", skip_serializing_if = "Option::is_none")]
     pub backdrop_image_tag: Option<String>,
-    #[serde(rename = "ChannelId", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "ChannelId",
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "crate::manual::nullable::nil_guid_as_null"
+    )]
     pub channel_id: Option<JfGuid>,
     #[serde(rename = "ChannelName", skip_serializing_if = "Option::is_none")]
     pub channel_name: Option<String>,
-    #[serde(rename = "EndDate", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "EndDate",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub end_date: Option<JfDateTime>,
-    #[serde(rename = "EpisodeCount", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "EpisodeCount",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub episode_count: Option<i32>,
     #[serde(rename = "Id")]
     pub id: JfGuid,
-    #[serde(rename = "IndexNumber", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "IndexNumber",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub index_number: Option<i32>,
-    #[serde(rename = "IsFolder", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "IsFolder",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub is_folder: Option<bool>,
     #[serde(rename = "ItemId")]
     pub item_id: JfGuid,
@@ -3802,24 +5240,45 @@ pub struct SearchHint {
     pub media_type: MediaType,
     #[serde(rename = "Name")]
     pub name: String,
-    #[serde(rename = "ParentIndexNumber", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "ParentIndexNumber",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub parent_index_number: Option<i32>,
     #[serde(
         rename = "PrimaryImageAspectRatio",
-        skip_serializing_if = "Option::is_none"
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
     )]
     pub primary_image_aspect_ratio: Option<f64>,
     #[serde(rename = "PrimaryImageTag", skip_serializing_if = "Option::is_none")]
     pub primary_image_tag: Option<String>,
-    #[serde(rename = "ProductionYear", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "ProductionYear",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub production_year: Option<i32>,
-    #[serde(rename = "RunTimeTicks", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "RunTimeTicks",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub run_time_ticks: Option<i64>,
     #[serde(rename = "Series", skip_serializing_if = "Option::is_none")]
     pub series: Option<String>,
-    #[serde(rename = "SongCount", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "SongCount",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub song_count: Option<i32>,
-    #[serde(rename = "StartDate", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "StartDate",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub start_date: Option<JfDateTime>,
     #[serde(rename = "Status", skip_serializing_if = "Option::is_none")]
     pub status: Option<String>,
@@ -3861,7 +5320,11 @@ pub struct SendCommand {
     pub group_id: JfGuid,
     #[serde(rename = "PlaylistItemId")]
     pub playlist_item_id: JfGuid,
-    #[serde(rename = "PositionTicks", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "PositionTicks",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub position_ticks: Option<i64>,
     #[serde(rename = "When")]
     pub when: JfDateTime,
@@ -3870,7 +5333,11 @@ pub struct SendCommand {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct SeriesInfo {
-    #[serde(rename = "IndexNumber", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "IndexNumber",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub index_number: Option<i32>,
     #[serde(rename = "IsAutomated")]
     pub is_automated: bool,
@@ -3885,15 +5352,27 @@ pub struct SeriesInfo {
     pub name: Option<String>,
     #[serde(rename = "OriginalTitle", skip_serializing_if = "Option::is_none")]
     pub original_title: Option<String>,
-    #[serde(rename = "ParentIndexNumber", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "ParentIndexNumber",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub parent_index_number: Option<i32>,
     #[serde(rename = "Path", skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
-    #[serde(rename = "PremiereDate", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "PremiereDate",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub premiere_date: Option<JfDateTime>,
     #[serde(rename = "ProviderIds", skip_serializing_if = "Option::is_none")]
     pub provider_ids: Option<BTreeMap<String, Option<String>>>,
-    #[serde(rename = "Year", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "Year",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub year: Option<i32>,
 }
 
@@ -3911,7 +5390,7 @@ pub struct SeriesInfoRemoteSearchQuery {
 }
 
 /// Series timer cancelled message.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct SeriesTimerCancelledMessage {
     #[serde(rename = "Data", skip_serializing_if = "Option::is_none")]
@@ -3922,8 +5401,18 @@ pub struct SeriesTimerCancelledMessage {
     pub message_type: SessionMessageType,
 }
 
+impl Default for SeriesTimerCancelledMessage {
+    fn default() -> Self {
+        Self {
+            data: Default::default(),
+            message_id: Default::default(),
+            message_type: SessionMessageType::SeriesTimerCancelled,
+        }
+    }
+}
+
 /// Series timer created message.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct SeriesTimerCreatedMessage {
     #[serde(rename = "Data", skip_serializing_if = "Option::is_none")]
@@ -3932,6 +5421,16 @@ pub struct SeriesTimerCreatedMessage {
     pub message_id: JfGuid,
     #[serde(rename = "MessageType")]
     pub message_type: SessionMessageType,
+}
+
+impl Default for SeriesTimerCreatedMessage {
+    fn default() -> Self {
+        Self {
+            data: Default::default(),
+            message_id: Default::default(),
+            message_type: SessionMessageType::SeriesTimerCreated,
+        }
+    }
 }
 
 /// Class SeriesTimerInfoDto.
@@ -3947,7 +5446,11 @@ pub struct SeriesTimerInfoDto {
         skip_serializing_if = "Option::is_none"
     )]
     pub channel_primary_image_tag: Option<String>,
-    #[serde(rename = "DayPattern", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "DayPattern",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub day_pattern: Option<DayPattern>,
     #[serde(rename = "Days", skip_serializing_if = "Option::is_none")]
     pub days: Option<Vec<DayOfWeek>>,
@@ -3987,7 +5490,8 @@ pub struct SeriesTimerInfoDto {
     pub parent_backdrop_item_id: Option<String>,
     #[serde(
         rename = "ParentPrimaryImageItemId",
-        skip_serializing_if = "Option::is_none"
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "crate::manual::nullable::nil_guid_as_null"
     )]
     pub parent_primary_image_item_id: Option<JfGuid>,
     #[serde(
@@ -4046,7 +5550,8 @@ pub struct SeriesTimerInfoDtoQueryResult {
 pub struct ServerConfiguration {
     #[serde(
         rename = "ActivityLogRetentionDays",
-        skip_serializing_if = "Option::is_none"
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
     )]
     pub activity_log_retention_days: Option<i32>,
     #[serde(rename = "AllowClientLogUpload")]
@@ -4176,7 +5681,7 @@ pub struct ServerDiscoveryInfo {
 }
 
 /// Server restarting down message.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ServerRestartingMessage {
     #[serde(rename = "MessageId")]
@@ -4185,14 +5690,32 @@ pub struct ServerRestartingMessage {
     pub message_type: SessionMessageType,
 }
 
+impl Default for ServerRestartingMessage {
+    fn default() -> Self {
+        Self {
+            message_id: Default::default(),
+            message_type: SessionMessageType::ServerRestarting,
+        }
+    }
+}
+
 /// Server shutting down message.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ServerShuttingDownMessage {
     #[serde(rename = "MessageId")]
     pub message_id: JfGuid,
     #[serde(rename = "MessageType")]
     pub message_type: SessionMessageType,
+}
+
+impl Default for ServerShuttingDownMessage {
+    fn default() -> Self {
+        Self {
+            message_id: Default::default(),
+            message_type: SessionMessageType::ServerShuttingDown,
+        }
+    }
 }
 
 /// Session info DTO.
@@ -4221,7 +5744,11 @@ pub struct SessionInfoDto {
     pub is_active: bool,
     #[serde(rename = "LastActivityDate")]
     pub last_activity_date: JfDateTime,
-    #[serde(rename = "LastPausedDate", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "LastPausedDate",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub last_paused_date: Option<JfDateTime>,
     #[serde(rename = "LastPlaybackCheckIn")]
     pub last_playback_check_in: JfDateTime,
@@ -4276,7 +5803,7 @@ pub struct SessionUserInfo {
 }
 
 /// Sessions message.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct SessionsMessage {
     #[serde(rename = "Data", skip_serializing_if = "Option::is_none")]
@@ -4287,8 +5814,18 @@ pub struct SessionsMessage {
     pub message_type: SessionMessageType,
 }
 
+impl Default for SessionsMessage {
+    fn default() -> Self {
+        Self {
+            data: Default::default(),
+            message_id: Default::default(),
+            message_type: SessionMessageType::Sessions,
+        }
+    }
+}
+
 /// Sessions start message.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct SessionsStartMessage {
     #[serde(rename = "Data", skip_serializing_if = "Option::is_none")]
@@ -4297,12 +5834,29 @@ pub struct SessionsStartMessage {
     pub message_type: SessionMessageType,
 }
 
+impl Default for SessionsStartMessage {
+    fn default() -> Self {
+        Self {
+            data: Default::default(),
+            message_type: SessionMessageType::SessionsStart,
+        }
+    }
+}
+
 /// Sessions stop message.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct SessionsStopMessage {
     #[serde(rename = "MessageType")]
     pub message_type: SessionMessageType,
+}
+
+impl Default for SessionsStopMessage {
+    fn default() -> Self {
+        Self {
+            message_type: SessionMessageType::SessionsStop,
+        }
+    }
 }
 
 /// Set channel mapping dto.
@@ -4350,7 +5904,11 @@ pub struct SongInfo {
     pub album_artists: Option<Vec<String>>,
     #[serde(rename = "Artists", skip_serializing_if = "Option::is_none")]
     pub artists: Option<Vec<String>>,
-    #[serde(rename = "IndexNumber", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "IndexNumber",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub index_number: Option<i32>,
     #[serde(rename = "IsAutomated")]
     pub is_automated: bool,
@@ -4365,15 +5923,27 @@ pub struct SongInfo {
     pub name: Option<String>,
     #[serde(rename = "OriginalTitle", skip_serializing_if = "Option::is_none")]
     pub original_title: Option<String>,
-    #[serde(rename = "ParentIndexNumber", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "ParentIndexNumber",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub parent_index_number: Option<i32>,
     #[serde(rename = "Path", skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
-    #[serde(rename = "PremiereDate", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "PremiereDate",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub premiere_date: Option<JfDateTime>,
     #[serde(rename = "ProviderIds", skip_serializing_if = "Option::is_none")]
     pub provider_ids: Option<BTreeMap<String, Option<String>>>,
-    #[serde(rename = "Year", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "Year",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub year: Option<i32>,
 }
 
@@ -4473,7 +6043,7 @@ pub struct SubtitleProfile {
 }
 
 /// Sync play command.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct SyncPlayCommandMessage {
     #[serde(rename = "Data", skip_serializing_if = "Option::is_none")]
@@ -4484,7 +6054,17 @@ pub struct SyncPlayCommandMessage {
     pub message_type: SessionMessageType,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+impl Default for SyncPlayCommandMessage {
+    fn default() -> Self {
+        Self {
+            data: Default::default(),
+            message_id: Default::default(),
+            message_type: SessionMessageType::SyncPlayCommand,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct SyncPlayGroupDoesNotExistUpdate {
     #[serde(rename = "Data")]
@@ -4495,7 +6075,17 @@ pub struct SyncPlayGroupDoesNotExistUpdate {
     pub r#type: GroupUpdateType,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+impl Default for SyncPlayGroupDoesNotExistUpdate {
+    fn default() -> Self {
+        Self {
+            data: Default::default(),
+            group_id: Default::default(),
+            r#type: GroupUpdateType::GroupDoesNotExist,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct SyncPlayGroupJoinedUpdate {
     #[serde(rename = "Data")]
@@ -4506,7 +6096,17 @@ pub struct SyncPlayGroupJoinedUpdate {
     pub r#type: GroupUpdateType,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+impl Default for SyncPlayGroupJoinedUpdate {
+    fn default() -> Self {
+        Self {
+            data: Default::default(),
+            group_id: Default::default(),
+            r#type: GroupUpdateType::GroupJoined,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct SyncPlayGroupLeftUpdate {
     #[serde(rename = "Data")]
@@ -4517,8 +6117,18 @@ pub struct SyncPlayGroupLeftUpdate {
     pub r#type: GroupUpdateType,
 }
 
+impl Default for SyncPlayGroupLeftUpdate {
+    fn default() -> Self {
+        Self {
+            data: Default::default(),
+            group_id: Default::default(),
+            r#type: GroupUpdateType::GroupLeft,
+        }
+    }
+}
+
 /// Untyped sync play command.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct SyncPlayGroupUpdateMessage {
     #[serde(rename = "Data")]
@@ -4529,7 +6139,17 @@ pub struct SyncPlayGroupUpdateMessage {
     pub message_type: SessionMessageType,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+impl Default for SyncPlayGroupUpdateMessage {
+    fn default() -> Self {
+        Self {
+            data: Default::default(),
+            message_id: Default::default(),
+            message_type: SessionMessageType::SyncPlayGroupUpdate,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct SyncPlayLibraryAccessDeniedUpdate {
     #[serde(rename = "Data")]
@@ -4540,7 +6160,17 @@ pub struct SyncPlayLibraryAccessDeniedUpdate {
     pub r#type: GroupUpdateType,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+impl Default for SyncPlayLibraryAccessDeniedUpdate {
+    fn default() -> Self {
+        Self {
+            data: Default::default(),
+            group_id: Default::default(),
+            r#type: GroupUpdateType::LibraryAccessDenied,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct SyncPlayNotInGroupUpdate {
     #[serde(rename = "Data")]
@@ -4551,7 +6181,17 @@ pub struct SyncPlayNotInGroupUpdate {
     pub r#type: GroupUpdateType,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+impl Default for SyncPlayNotInGroupUpdate {
+    fn default() -> Self {
+        Self {
+            data: Default::default(),
+            group_id: Default::default(),
+            r#type: GroupUpdateType::NotInGroup,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct SyncPlayPlayQueueUpdate {
     #[serde(rename = "Data")]
@@ -4560,6 +6200,16 @@ pub struct SyncPlayPlayQueueUpdate {
     pub group_id: JfGuid,
     #[serde(rename = "Type")]
     pub r#type: GroupUpdateType,
+}
+
+impl Default for SyncPlayPlayQueueUpdate {
+    fn default() -> Self {
+        Self {
+            data: Default::default(),
+            group_id: Default::default(),
+            r#type: GroupUpdateType::PlayQueue,
+        }
+    }
 }
 
 /// Class QueueItem.
@@ -4572,7 +6222,7 @@ pub struct SyncPlayQueueItem {
     pub playlist_item_id: JfGuid,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct SyncPlayStateUpdate {
     #[serde(rename = "Data")]
@@ -4581,6 +6231,16 @@ pub struct SyncPlayStateUpdate {
     pub group_id: JfGuid,
     #[serde(rename = "Type")]
     pub r#type: GroupUpdateType,
+}
+
+impl Default for SyncPlayStateUpdate {
+    fn default() -> Self {
+        Self {
+            data: Default::default(),
+            group_id: Default::default(),
+            r#type: GroupUpdateType::StateUpdate,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -4594,7 +6254,7 @@ pub struct SyncPlayUserJoinedUpdate {
     pub r#type: GroupUpdateType,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct SyncPlayUserLeftUpdate {
     #[serde(rename = "Data")]
@@ -4605,8 +6265,18 @@ pub struct SyncPlayUserLeftUpdate {
     pub r#type: GroupUpdateType,
 }
 
+impl Default for SyncPlayUserLeftUpdate {
+    fn default() -> Self {
+        Self {
+            data: Default::default(),
+            group_id: Default::default(),
+            r#type: GroupUpdateType::UserLeft,
+        }
+    }
+}
+
 /// Class SystemInfo.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct SystemInfo {
     #[serde(rename = "CachePath", skip_serializing_if = "Option::is_none")]
@@ -4663,7 +6333,8 @@ pub struct SystemInfo {
     pub server_name: Option<String>,
     #[serde(
         rename = "StartupWizardCompleted",
-        skip_serializing_if = "Option::is_none"
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
     )]
     pub startup_wizard_completed: Option<bool>,
     #[serde(rename = "SupportsLibraryMonitor")]
@@ -4681,6 +6352,40 @@ pub struct SystemInfo {
     pub web_path: Option<String>,
     #[serde(rename = "WebSocketPortNumber")]
     pub web_socket_port_number: i32,
+}
+
+impl Default for SystemInfo {
+    fn default() -> Self {
+        Self {
+            cache_path: Default::default(),
+            can_launch_web_browser: Default::default(),
+            can_self_restart: true,
+            cast_receiver_applications: Default::default(),
+            completed_installations: Default::default(),
+            encoder_location: Some("System".to_owned()),
+            has_pending_restart: Default::default(),
+            has_update_available: Default::default(),
+            id: Default::default(),
+            internal_metadata_path: Default::default(),
+            is_shutting_down: Default::default(),
+            items_by_name_path: Default::default(),
+            local_address: Default::default(),
+            log_path: Default::default(),
+            operating_system: Default::default(),
+            operating_system_display_name: Default::default(),
+            package_name: Default::default(),
+            product_name: Default::default(),
+            program_data_path: Default::default(),
+            server_name: Default::default(),
+            startup_wizard_completed: Default::default(),
+            supports_library_monitor: Default::default(),
+            system_architecture: Some("X64".to_owned()),
+            transcoding_temp_path: Default::default(),
+            version: Default::default(),
+            web_path: Default::default(),
+            web_socket_port_number: Default::default(),
+        }
+    }
 }
 
 /// Contains informations about the systems storage.
@@ -4713,7 +6418,8 @@ pub struct TaskInfo {
     pub category: Option<String>,
     #[serde(
         rename = "CurrentProgressPercentage",
-        skip_serializing_if = "Option::is_none"
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
     )]
     pub current_progress_percentage: Option<f64>,
     #[serde(rename = "Description", skip_serializing_if = "Option::is_none")]
@@ -4763,13 +6469,29 @@ pub struct TaskResult {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct TaskTriggerInfo {
-    #[serde(rename = "DayOfWeek", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "DayOfWeek",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub day_of_week: Option<DayOfWeek>,
-    #[serde(rename = "IntervalTicks", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "IntervalTicks",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub interval_ticks: Option<i64>,
-    #[serde(rename = "MaxRuntimeTicks", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "MaxRuntimeTicks",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub max_runtime_ticks: Option<i64>,
-    #[serde(rename = "TimeOfDayTicks", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "TimeOfDayTicks",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub time_of_day_ticks: Option<i64>,
     #[serde(rename = "Type")]
     pub r#type: TaskTriggerInfoType,
@@ -4790,7 +6512,7 @@ pub struct ThemeMediaResult {
 }
 
 /// Timer cancelled message.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct TimerCancelledMessage {
     #[serde(rename = "Data", skip_serializing_if = "Option::is_none")]
@@ -4801,8 +6523,18 @@ pub struct TimerCancelledMessage {
     pub message_type: SessionMessageType,
 }
 
+impl Default for TimerCancelledMessage {
+    fn default() -> Self {
+        Self {
+            data: Default::default(),
+            message_id: Default::default(),
+            message_type: SessionMessageType::TimerCancelled,
+        }
+    }
+}
+
 /// Timer created message.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct TimerCreatedMessage {
     #[serde(rename = "Data", skip_serializing_if = "Option::is_none")]
@@ -4813,12 +6545,26 @@ pub struct TimerCreatedMessage {
     pub message_type: SessionMessageType,
 }
 
+impl Default for TimerCreatedMessage {
+    fn default() -> Self {
+        Self {
+            data: Default::default(),
+            message_id: Default::default(),
+            message_type: SessionMessageType::TimerCreated,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct TimerEventInfo {
     #[serde(rename = "Id")]
     pub id: String,
-    #[serde(rename = "ProgramId", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "ProgramId",
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "crate::manual::nullable::nil_guid_as_null"
+    )]
     pub program_id: Option<JfGuid>,
 }
 
@@ -4879,7 +6625,11 @@ pub struct TimerInfoDto {
     pub program_id: Option<String>,
     #[serde(rename = "ProgramInfo", skip_serializing_if = "Option::is_none")]
     pub program_info: Option<BaseItemDto>,
-    #[serde(rename = "RunTimeTicks", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "RunTimeTicks",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub run_time_ticks: Option<i64>,
     #[serde(rename = "SeriesTimerId", skip_serializing_if = "Option::is_none")]
     pub series_timer_id: Option<String>,
@@ -4910,7 +6660,11 @@ pub struct TimerInfoDtoQueryResult {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct TrailerInfo {
-    #[serde(rename = "IndexNumber", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "IndexNumber",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub index_number: Option<i32>,
     #[serde(rename = "IsAutomated")]
     pub is_automated: bool,
@@ -4925,15 +6679,27 @@ pub struct TrailerInfo {
     pub name: Option<String>,
     #[serde(rename = "OriginalTitle", skip_serializing_if = "Option::is_none")]
     pub original_title: Option<String>,
-    #[serde(rename = "ParentIndexNumber", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "ParentIndexNumber",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub parent_index_number: Option<i32>,
     #[serde(rename = "Path", skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
-    #[serde(rename = "PremiereDate", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "PremiereDate",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub premiere_date: Option<JfDateTime>,
     #[serde(rename = "ProviderIds", skip_serializing_if = "Option::is_none")]
     pub provider_ids: Option<BTreeMap<String, Option<String>>>,
-    #[serde(rename = "Year", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "Year",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub year: Option<i32>,
 }
 
@@ -4954,27 +6720,45 @@ pub struct TrailerInfoRemoteSearchQuery {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct TranscodingInfo {
-    #[serde(rename = "AudioChannels", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "AudioChannels",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub audio_channels: Option<i32>,
     #[serde(rename = "AudioCodec", skip_serializing_if = "Option::is_none")]
     pub audio_codec: Option<String>,
-    #[serde(rename = "Bitrate", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "Bitrate",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub bitrate: Option<i32>,
     #[serde(
         rename = "CompletionPercentage",
-        skip_serializing_if = "Option::is_none"
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
     )]
     pub completion_percentage: Option<f64>,
     #[serde(rename = "Container", skip_serializing_if = "Option::is_none")]
     pub container: Option<String>,
-    #[serde(rename = "Framerate", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "Framerate",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub framerate: Option<f32>,
     #[serde(
         rename = "HardwareAccelerationType",
-        skip_serializing_if = "Option::is_none"
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
     )]
     pub hardware_acceleration_type: Option<HardwareAccelerationType>,
-    #[serde(rename = "Height", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "Height",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub height: Option<i32>,
     #[serde(rename = "IsAudioDirect")]
     pub is_audio_direct: bool,
@@ -4984,12 +6768,16 @@ pub struct TranscodingInfo {
     pub transcode_reasons: Vec<TranscodeReason>,
     #[serde(rename = "VideoCodec", skip_serializing_if = "Option::is_none")]
     pub video_codec: Option<String>,
-    #[serde(rename = "Width", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "Width",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub width: Option<i32>,
 }
 
 /// A class for transcoding profile information.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct TranscodingProfile {
     #[serde(rename = "AudioCodec")]
@@ -5026,6 +6814,30 @@ pub struct TranscodingProfile {
     pub r#type: DlnaProfileType,
     #[serde(rename = "VideoCodec")]
     pub video_codec: String,
+}
+
+impl Default for TranscodingProfile {
+    fn default() -> Self {
+        Self {
+            audio_codec: Default::default(),
+            break_on_non_key_frames: Default::default(),
+            conditions: Default::default(),
+            container: Default::default(),
+            context: Default::default(),
+            copy_timestamps: Default::default(),
+            enable_audio_vbr_encoding: true,
+            enable_mpegts_m_2_ts_mode: Default::default(),
+            enable_subtitles_in_manifest: Default::default(),
+            estimate_content_length: Default::default(),
+            max_audio_channels: Default::default(),
+            min_segments: Default::default(),
+            protocol: Default::default(),
+            segment_length: Default::default(),
+            transcode_seek_info: Default::default(),
+            r#type: Default::default(),
+            video_codec: Default::default(),
+        }
+    }
 }
 
 /// The trickplay api model.
@@ -5177,7 +6989,11 @@ pub struct UpdateMediaPathRequestDto {
 pub struct UpdatePlaylistDto {
     #[serde(rename = "Ids", skip_serializing_if = "Option::is_none")]
     pub ids: Option<Vec<JfGuid>>,
-    #[serde(rename = "IsPublic", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "IsPublic",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub is_public: Option<bool>,
     #[serde(rename = "Name", skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
@@ -5189,7 +7005,11 @@ pub struct UpdatePlaylistDto {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct UpdatePlaylistUserDto {
-    #[serde(rename = "CanEdit", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "CanEdit",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub can_edit: Option<bool>,
 }
 
@@ -5197,30 +7017,63 @@ pub struct UpdatePlaylistUserDto {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct UpdateUserItemDataDto {
-    #[serde(rename = "IsFavorite", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "IsFavorite",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub is_favorite: Option<bool>,
     #[serde(rename = "ItemId", skip_serializing_if = "Option::is_none")]
     pub item_id: Option<String>,
     #[serde(rename = "Key", skip_serializing_if = "Option::is_none")]
     pub key: Option<String>,
-    #[serde(rename = "LastPlayedDate", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "LastPlayedDate",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub last_played_date: Option<JfDateTime>,
-    #[serde(rename = "Likes", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "Likes",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub likes: Option<bool>,
-    #[serde(rename = "PlayCount", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "PlayCount",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub play_count: Option<i32>,
     #[serde(
         rename = "PlaybackPositionTicks",
-        skip_serializing_if = "Option::is_none"
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
     )]
     pub playback_position_ticks: Option<i64>,
-    #[serde(rename = "Played", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "Played",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub played: Option<bool>,
-    #[serde(rename = "PlayedPercentage", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "PlayedPercentage",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub played_percentage: Option<f64>,
-    #[serde(rename = "Rating", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "Rating",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub rating: Option<f64>,
-    #[serde(rename = "UnplayedItemCount", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "UnplayedItemCount",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub unplayed_item_count: Option<i32>,
 }
 
@@ -5309,7 +7162,7 @@ pub struct UserDataChangeInfo {
 }
 
 /// User data changed message.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct UserDataChangedMessage {
     #[serde(rename = "Data", skip_serializing_if = "Option::is_none")]
@@ -5320,8 +7173,18 @@ pub struct UserDataChangedMessage {
     pub message_type: SessionMessageType,
 }
 
+impl Default for UserDataChangedMessage {
+    fn default() -> Self {
+        Self {
+            data: Default::default(),
+            message_id: Default::default(),
+            message_type: SessionMessageType::UserDataChanged,
+        }
+    }
+}
+
 /// User deleted message.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct UserDeletedMessage {
     #[serde(rename = "Data")]
@@ -5332,13 +7195,27 @@ pub struct UserDeletedMessage {
     pub message_type: SessionMessageType,
 }
 
+impl Default for UserDeletedMessage {
+    fn default() -> Self {
+        Self {
+            data: Default::default(),
+            message_id: Default::default(),
+            message_type: SessionMessageType::UserDeleted,
+        }
+    }
+}
+
 /// Class UserDto.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct UserDto {
     #[serde(rename = "Configuration", skip_serializing_if = "Option::is_none")]
     pub configuration: Option<UserConfiguration>,
-    #[serde(rename = "EnableAutoLogin", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "EnableAutoLogin",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub enable_auto_login: Option<bool>,
     #[serde(rename = "HasConfiguredEasyPassword")]
     pub has_configured_easy_password: bool,
@@ -5348,9 +7225,17 @@ pub struct UserDto {
     pub has_password: bool,
     #[serde(rename = "Id")]
     pub id: JfGuid,
-    #[serde(rename = "LastActivityDate", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "LastActivityDate",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub last_activity_date: Option<JfDateTime>,
-    #[serde(rename = "LastLoginDate", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "LastLoginDate",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub last_login_date: Option<JfDateTime>,
     #[serde(rename = "Name", skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
@@ -5358,7 +7243,8 @@ pub struct UserDto {
     pub policy: Option<UserPolicy>,
     #[serde(
         rename = "PrimaryImageAspectRatio",
-        skip_serializing_if = "Option::is_none"
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
     )]
     pub primary_image_aspect_ratio: Option<f64>,
     #[serde(rename = "PrimaryImageTag", skip_serializing_if = "Option::is_none")]
@@ -5379,9 +7265,17 @@ pub struct UserItemDataDto {
     pub item_id: JfGuid,
     #[serde(rename = "Key")]
     pub key: String,
-    #[serde(rename = "LastPlayedDate", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "LastPlayedDate",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub last_played_date: Option<JfDateTime>,
-    #[serde(rename = "Likes", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "Likes",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub likes: Option<bool>,
     #[serde(rename = "PlayCount")]
     pub play_count: i32,
@@ -5389,11 +7283,23 @@ pub struct UserItemDataDto {
     pub playback_position_ticks: i64,
     #[serde(rename = "Played")]
     pub played: bool,
-    #[serde(rename = "PlayedPercentage", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "PlayedPercentage",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub played_percentage: Option<f64>,
-    #[serde(rename = "Rating", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "Rating",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub rating: Option<f64>,
-    #[serde(rename = "UnplayedItemCount", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "UnplayedItemCount",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub unplayed_item_count: Option<i32>,
 }
 
@@ -5484,11 +7390,16 @@ pub struct UserPolicy {
     pub login_attempts_before_lockout: i32,
     #[serde(rename = "MaxActiveSessions")]
     pub max_active_sessions: i32,
-    #[serde(rename = "MaxParentalRating", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "MaxParentalRating",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub max_parental_rating: Option<i32>,
     #[serde(
         rename = "MaxParentalSubRating",
-        skip_serializing_if = "Option::is_none"
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
     )]
     pub max_parental_sub_rating: Option<i32>,
     #[serde(rename = "PasswordResetProviderId")]
@@ -5500,7 +7411,7 @@ pub struct UserPolicy {
 }
 
 /// User updated message.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct UserUpdatedMessage {
     #[serde(rename = "Data", skip_serializing_if = "Option::is_none")]
@@ -5509,6 +7420,16 @@ pub struct UserUpdatedMessage {
     pub message_id: JfGuid,
     #[serde(rename = "MessageType")]
     pub message_type: SessionMessageType,
+}
+
+impl Default for UserUpdatedMessage {
+    fn default() -> Self {
+        Self {
+            data: Default::default(),
+            message_id: Default::default(),
+            message_type: SessionMessageType::UserUpdated,
+        }
+    }
 }
 
 /// Class UtcTimeResponse.
@@ -5525,7 +7446,11 @@ pub struct UtcTimeResponse {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ValidatePathDto {
-    #[serde(rename = "IsFile", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "IsFile",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub is_file: Option<bool>,
     #[serde(rename = "Path", skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
@@ -5561,7 +7486,11 @@ pub struct VersionInfo {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct VirtualFolderInfo {
-    #[serde(rename = "CollectionType", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "CollectionType",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub collection_type: Option<CollectionTypeOptions>,
     #[serde(rename = "ItemId", skip_serializing_if = "Option::is_none")]
     pub item_id: Option<String>,
@@ -5573,16 +7502,54 @@ pub struct VirtualFolderInfo {
     pub name: Option<String>,
     #[serde(rename = "PrimaryImageItemId", skip_serializing_if = "Option::is_none")]
     pub primary_image_item_id: Option<String>,
-    #[serde(rename = "RefreshProgress", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "RefreshProgress",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::nullable::empty_as_none"
+    )]
     pub refresh_progress: Option<f64>,
     #[serde(rename = "RefreshStatus", skip_serializing_if = "Option::is_none")]
     pub refresh_status: Option<String>,
 }
 
 /// Represents the possible websocket types
-///
-/// oneOf schema: untyped placeholder until P1.5.
-pub type WebSocketMessage = serde_json::Value;
+#[derive(Debug, Clone, PartialEq)]
+pub enum WebSocketMessage {
+    Inbound(InboundWebSocketMessage),
+    Outbound(OutboundWebSocketMessage),
+}
+
+impl Default for WebSocketMessage {
+    fn default() -> Self {
+        Self::Inbound(InboundWebSocketMessage::default())
+    }
+}
+
+impl Serialize for WebSocketMessage {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self {
+            Self::Inbound(variant) => variant.serialize(serializer),
+            Self::Outbound(variant) => variant.serialize(serializer),
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for WebSocketMessage {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        use serde::de::Error as _;
+
+        let value = Value::deserialize(deserializer)?;
+        if let Ok(variant) = InboundWebSocketMessage::deserialize(&value) {
+            return Ok(Self::Inbound(variant));
+        }
+        if let Ok(variant) = OutboundWebSocketMessage::deserialize(&value) {
+            return Ok(Self::Outbound(variant));
+        }
+        Err(D::Error::custom(
+            "WebSocketMessage: no oneOf alternative matched",
+        ))
+    }
+}
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]

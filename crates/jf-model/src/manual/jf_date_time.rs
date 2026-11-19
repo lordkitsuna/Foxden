@@ -9,11 +9,17 @@
 use core::fmt;
 use core::str::FromStr;
 
-use chrono::{DateTime, NaiveDateTime, Utc};
+use chrono::{DateTime, NaiveDate, NaiveDateTime, NaiveTime, Utc};
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::Error;
+
+/// .NET `default(DateTime)`: 0001-01-01T00:00:00Z.
+const DOTNET_DEFAULT: NaiveDate = match NaiveDate::from_ymd_opt(1, 1, 1) {
+    Some(date) => date,
+    None => panic!("0001-01-01 is a valid date"),
+};
 
 /// A date-time as sent by Jellyfin: RFC 3339, always `Z`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -79,9 +85,9 @@ impl FromStr for JfDateTime {
 }
 
 impl Default for JfDateTime {
+    /// .NET `default(DateTime)`: 0001-01-01T00:00:00Z.
     fn default() -> Self {
-        // .NET `default(DateTime)`: 0001-01-01T00:00:00Z.
-        Self(DateTime::<Utc>::MIN_UTC)
+        Self(DOTNET_DEFAULT.and_time(NaiveTime::MIN).and_utc())
     }
 }
 

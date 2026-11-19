@@ -12,9 +12,47 @@
 /// - `Serialize` (the exact spec value) and `Deserialize` (unknown values
 ///   are `Error::UnknownVariant`); matching Jellyfin, which rejects unknown
 ///   enum values.
+///
+/// The form `Name (null_or_empty = Variant) { ... }` reads `null` and the
+/// empty string as `Variant`, for enums the server marks with
+/// `[DefaultValue]` (`JsonDefaultStringEnumConverter`).
 #[macro_export]
 macro_rules! string_enum {
     (
+        $(#[$doc:meta])*
+        $name:ident {
+            $( $variant:ident = $value:literal, )+
+        }
+    ) => {
+        $crate::string_enum!(@define $(#[$doc])* $name { $( $variant = $value, )+ });
+
+        impl<'de> serde::Deserialize<'de> for $name {
+            fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+                let text = String::deserialize(deserializer)?;
+                text.parse::<Self>().map_err(serde::de::Error::custom)
+            }
+        }
+    };
+    (
+        $(#[$doc:meta])*
+        $name:ident (null_or_empty = $default:ident) {
+            $( $variant:ident = $value:literal, )+
+        }
+    ) => {
+        $crate::string_enum!(@define $(#[$doc])* $name { $( $variant = $value, )+ });
+
+        impl<'de> serde::Deserialize<'de> for $name {
+            fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+                let text: Option<String> = Option::deserialize(deserializer)?;
+                match text.as_deref() {
+                    None | Some("") => Ok(Self::$default),
+                    Some(text) => text.parse::<Self>().map_err(serde::de::Error::custom),
+                }
+            }
+        }
+    };
+    (
+        @define
         $(#[$doc:meta])*
         $name:ident {
             $first:ident = $first_value:literal,
@@ -30,6 +68,7 @@ macro_rules! string_enum {
 
         impl $name {
             /// The exact value in the OpenAPI spec.
+            #[must_use]
             pub const fn as_str(self) -> &'static str {
                 match self {
                     $name::$first => $first_value,
@@ -53,12 +92,12 @@ macro_rules! string_enum {
         impl core::str::FromStr for $name {
             type Err = $crate::Error;
 
-            fn from_str(s: &str) -> Result<Self, Self::Err> {
-                if s.eq_ignore_ascii_case($first_value) { return Ok(Self::$first); }
-                $( if s.eq_ignore_ascii_case($value) { return Ok(Self::$variant); } )*
+            fn from_str(text: &str) -> Result<Self, Self::Err> {
+                if text.eq_ignore_ascii_case($first_value) { return Ok(Self::$first); }
+                $( if text.eq_ignore_ascii_case($value) { return Ok(Self::$variant); } )*
                 Err(Self::Err::UnknownVariant {
                     type_name: stringify!($name),
-                    value: s.to_owned(),
+                    value: text.to_owned(),
                 })
             }
         }
@@ -66,13 +105,6 @@ macro_rules! string_enum {
         impl serde::Serialize for $name {
             fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
                 serializer.serialize_str(self.as_str())
-            }
-        }
-
-        impl<'de> serde::Deserialize<'de> for $name {
-            fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-                let s = String::deserialize(deserializer)?;
-                <Self as core::str::FromStr>::from_str(&s).map_err(serde::de::Error::custom)
             }
         }
     };

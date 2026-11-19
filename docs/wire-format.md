@@ -14,17 +14,46 @@ naming policy.
 - Pascal: `PropertyNamingPolicy = null` — `JsonDefaults.cs:52`; Camel: `CamelCase` — `JsonDefaults.cs:57`
 - Converters on all three: Guid, NullableGuid, Version, FlagEnum (factory), DefaultStringEnum (factory), StringEnum, NullableStruct (factory), DateTime, String — `JsonDefaults.cs:37-46`
 
+## Request bodies (MVC)
+
+ASP.NET's MVC JSON options start from `JsonSerializerDefaults.Web`, and
+Jellyfin copies `JsonDefaults` over them without touching
+`PropertyNameCaseInsensitive` — `Jellyfin.Server/Extensions/ApiServiceCollectionExtensions.cs:140-159`.
+So request bodies:
+- match property names **case-insensitively** (`itemId`, `ITEMID` and
+  `ItemId` all bind);
+- read numbers from JSON strings (`AllowReadingFromString`);
+- read any JSON token into a `string` property as its raw text
+  (`Converters/JsonStringConverter.cs`).
+
+serde derives match names exactly, so request bodies go through a lenient
+reader (P1.7) rather than straight `serde_json::from_slice`.
+
+## Rust mapping (jf-model)
+
+- oneOf with a discriminator (`GroupUpdate` by `Type`; inbound/outbound
+  websocket messages by `MessageType`) → enum with one variant per mapping
+  key. The tag property name and value are matched case-insensitively. Each
+  variant struct's tag field has a spec `default` (`readOnly`), so its
+  `Default` already carries the right tag and `Serialize` writes the struct
+  as-is.
+- `WebSocketMessage` (Inbound | Outbound, no discriminator): first match
+  wins, so `KeepAlive` reads as inbound.
+- Spec property `default`s become a hand-listed `impl Default` (and apply to
+  missing fields through `#[serde(default)]`).
+- `JfDateTime::default()` is .NET `default(DateTime)`, 0001-01-01T00:00:00Z.
+
 ## Converters
 
 | Type | Written as | Read accepts | Source |
 |---|---|---|---|
 | `Guid` | string, 32 lowercase hex, no dashes (`ToString("N")`) | N, D, B `{D}`, P `(D)`, case-insensitive; null → `Guid.Empty` | `Converters/JsonGuidConverter.cs:16-28` |
-| `Guid?` | null or as `Guid` | same | `Converters/JsonNullableGuidConverter.cs:21-28` |
+| `Guid?` | null or as `Guid`; **`Guid.Empty` is written as `null`** | as `Guid`; **empty string is an error** (`Guid.Parse("")`), not null — this converter wins over the nullable-struct factory | `Converters/JsonNullableGuidConverter.cs:21-28`, `JsonGuidConverter.cs:22` |
 | `DateTime` | `yyyy-MM-dd'T'HH:mm:ss.fffffffZ`, always `Z`: 7-digit fraction of 100-ns ticks; full 7 digits if ms==0, else zeros trimmed | RFC 3339, 0–9 fraction digits; no offset → UTC | `Converters/JsonDateTimeConverter.cs:25-33` |
 | `Version` | `ToString()` ("1.2.3") | `new Version(string)` | `Converters/JsonVersionConverter.cs:21` |
-| string enums | enum name string | enum name; `[DefaultValue]` on null | `Converters/JsonStringEnumConverter.cs`, `JsonDefaultStringEnumConverter.cs:13-22` |
-| `[Flags]` enums | JSON array of name strings | not implemented (throws) | `Converters/JsonFlagEnumConverter.cs:25-34` |
-| nullable struct | inner value or null | value; empty string → null | `Converters/JsonNullableStructConverter.cs:12-28` |
+| string enums | enum name string | enum name, case-insensitive; enums with `[DefaultValue]` read null **and empty string** as that value — only `MediaStreamProtocol` (`http`) | `Converters/JsonStringEnumConverter.cs`, `JsonDefaultStringEnumConverter.cs:22-33`, `Jellyfin.Data/Enums/MediaStreamProtocol.cs:10` |
+| `[Flags]` enums | JSON array of name strings (a zero-valued member is always included, `HasFlag(0)`) | not implemented (throws) | `Converters/JsonFlagEnumConverter.cs:25-34`; only `TranscodeReason` reaches the wire |
+| nullable struct (`DateTime?`, numbers, `bool?`, enums?) | inner value or null | value; empty string → null | `Converters/JsonNullableStructConverter.cs:12-28` |
 | bool (string) | JSON bool | `"true"`/`"false"` (case-insens.) or JSON bool | `Converters/JsonBoolStringConverter.cs:13-32` |
 | bool (number) | JSON bool | int 0/1 or JSON bool | `Converters/JsonBoolNumberConverter.cs:11-27` |
 | comma/pipe lists | JSON array | comma- or pipe-delimited string, or array | `Converters/JsonCommaDelimitedCollectionConverter.cs:7-73`, `JsonPipeDelimitedCollectionConverter.cs:7-73` |

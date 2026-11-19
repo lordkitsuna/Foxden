@@ -7,8 +7,12 @@
 mod command;
 mod enums;
 mod graph;
+mod imports;
 mod naming;
 mod objects;
+mod one_of;
+mod schemas;
+mod struct_renderer;
 
 pub use command::Mode;
 pub use command::run;

@@ -46,15 +46,22 @@ Phases 0–19 in PLAN.md. Current phase: 1 (Wire model).
   (implementation in command.rs, `Mode` enum instead of a bool); named
   structs instead of tuples (layers, Tarjan frames, enum variants);
   generated objects.rs imports enums by bare name. 36 tests.
+- P1.5: the 4 oneOf schemas are enums (xtask gen_model/one_of.rs):
+  discriminated by `Type`/`MessageType` via `manual/tagged.rs` (tag name
+  and value case-insensitive), `WebSocketMessage` first-match (KeepAlive →
+  inbound). Spec property defaults → generated `impl Default` (45 structs;
+  variant structs carry their own tag). Nullable value types read "" as None
+  (`manual/nullable.rs::empty_as_none`); `Guid?` rejects "" and writes NIL as
+  null. `MediaStreamProtocol` reads null/"" as `http` (string_enum!
+  `null_or_empty` form). Fixed: JfDateTime default was chrono MIN, now
+  0001-01-01. Generator split into schemas/imports/struct_renderer/one_of.
+  jf-model tests split into src/tests/. 47 tests.
 
 ## Next
-P1.5: the 4 oneOf schemas as real types — tagged by `Type` (GroupUpdate,
-values = GroupUpdateType) and `MessageType` (websocket messages); the
-variant structs already carry that field, so use a manual Deserialize that
-reads the tag then the whole object as the variant struct, and Serialize
-the variant struct as-is. Empty string → None for nullable value types
-(Option<JfGuid/JfDateTime/i32/...>: JsonNullableStructConverter);
-MediaStreamProtocol DefaultValue `http` on null/empty. JSON round-trip tests.
+P1.6: query-string helpers for jf-api (comma/pipe-delimited lists,
+bool-as-string, case-insensitive enum lists). Then P1.7: the lenient
+request-body reader (case-insensitive property names, numbers from strings,
+raw tokens into strings); see docs/wire-format.md "Request bodies".
 
 ## Notes / gotchas
 - No commit hashes in this file; P0.1/P0.2 history in HISTORY.md.

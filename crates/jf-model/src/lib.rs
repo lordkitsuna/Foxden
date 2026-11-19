@@ -7,6 +7,10 @@
     clippy::struct_excessive_bools,
     reason = "wire DTOs mirror the Jellyfin API, whose settings objects carry many bools"
 )]
+#[allow(
+    clippy::large_enum_variant,
+    reason = "oneOf enums are short-lived message envelopes; boxing every variant costs more than it saves"
+)]
 pub mod generated;
 mod manual;
 

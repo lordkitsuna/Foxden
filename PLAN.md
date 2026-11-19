@@ -273,12 +273,17 @@ are strings; `Option` fields skip when null only where Jellyfin does.
   enum variants. jf-model may not depend on jf-core, so wire helpers live in
   jf-model.
 - P1.4 Generate object schemas (fields, Option, Vec, maps, nested refs;
-  inline property enums mapped to the matching component enum).
+  inline property enums mapped to the matching component enum). (done)
 - P1.5 oneOf (4 schemas), nullable/allOf wrappers, DefaultValue enums
   (`MediaStreamProtocol` → `http` on null/empty), manual overrides; JSON
-  round-trip tests.
+  round-trip tests. (done)
 - P1.6 Query-string helpers for jf-api: comma/pipe-delimited lists,
   bool-as-string, case-insensitive enum lists.
+- P1.7 Lenient request-body reader (docs/wire-format.md, "Request bodies"):
+  a serde `Deserializer` adapter over `serde_json::Value` that matches
+  struct field names case-insensitively (using the `fields` list serde
+  passes to `deserialize_struct`), reads numbers from strings and any token
+  into strings. jf-api's JSON extractor uses it.
 
 ### Phase 2: Naming (jf-naming), port of Emby.Naming (4.0K lines, 3.1K test lines)
 Pure logic, no IO; the calibration phase for sub-step size. Split from the

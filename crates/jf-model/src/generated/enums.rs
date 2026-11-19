@@ -683,7 +683,7 @@ string_enum! {
 string_enum! {
     /// Media streaming protocol.
     /// Lowercase for backwards compatibility.
-    MediaStreamProtocol {
+    MediaStreamProtocol (null_or_empty = Http) {
         Http = "http",
         Hls = "hls",
     }
