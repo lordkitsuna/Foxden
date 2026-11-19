@@ -298,7 +298,7 @@ Decisions for the whole phase:
   `MediaBrowser.Model.Entities.ExtraType`; `jf-naming` never uses `jf-model`.
 - P2.1 Shared types: `MediaType`, `EpisodeExpression`, and the rule/model
   types `NamingOptions` needs: `ExtraRule`, `ExtraRuleType`, `StubTypeRule`,
-  `Format3DRule`, `FileStackRule`, plus `ExtraType` in jf-core (0.3K).
+  `Format3DRule`, `FileStackRule`, plus `ExtraType` in jf-core (0.3K). (done)
 - P2.2 `NamingOptions` (0.9K, mostly data tables plus `Compile`): one module
   per table group (extensions, flags/delimiters, episode expressions,
   extras/stub/3D/stacking rules, clean strings) so files stay ≤ ~400 lines.

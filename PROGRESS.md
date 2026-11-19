@@ -14,8 +14,7 @@ subprocess fallback. Full decisions: PLAN.md section 1.
 - Code style: `STYLE.md`; agent workflow: `AGENTS.md`.
 
 ## Plan
-Phases 0–19 in PLAN.md. Phase 1 (Wire model) is done; next: Phase 2
-(Naming).
+Phases 0–19 in PLAN.md. Current phase: 2 (Naming).
 
 ## Done
 - P0.1: workspace bootstrap (14 crates, lints, deny.toml, ADR 0001, docs).
@@ -69,12 +68,21 @@ Phases 0–19 in PLAN.md. Phase 1 (Wire model) is done; next: Phase 2
   `empty_as_none`, `Tagged::into_variant`, the WebSocketMessage first-match,
   and `jf_api::JsonBody<T>` (empty body → 400; plain-text errors until
   Phase 4). 65 tests. Phase 1 complete.
+- P2.1: `jf_core::ExtraType`; jf-naming `common::{MediaType, EpisodeExpression,
+  CaptureStyle}` and `video::{ExtraRule, ExtraRuleType, StubTypeRule,
+  Format3DRule, FileStackRule, PartNumbering, StackMatch}`. Patterns compile
+  once with a `(?i)` prefix (fancy-regex 0.20.2); `EpisodeExpression` uses
+  builders (`named()`, `by_date(formats)`, `optimistic()`,
+  `without_absolute_episode_numbers()`); IsByDate = `date_formats.is_some()`
+  (formats in chrono syntax). Rule tokens are `&'static str` (tables are
+  static). A regex that hits fancy-regex's backtrack limit counts as no
+  match. 70 tests.
 
 ## Next
-Phase 2 (jf-naming, port of Emby.Naming), starting with P2.1: shared types
-(`MediaType`, `EpisodeExpression`, `ExtraRule`, `ExtraRuleType`,
-`StubTypeRule`, `Format3DRule`, `FileStackRule`, plus `ExtraType` in
-jf-core). Read PLAN.md Phase 2 decisions and docs/naming-split.md first.
+P2.2: `NamingOptions` (NamingOptions.cs, 913 lines): one module per table
+group (extensions, flags/delimiters, episode expressions, extras/stub/3D/
+stacking rules, clean strings), built once in a `LazyLock`; convert the
+.NET DateTimeFormats to chrono; port NamingOptionsTest.cs.
 
 ## Notes / gotchas
 - No commit hashes in this file; P0.1/P0.2 history in HISTORY.md.
