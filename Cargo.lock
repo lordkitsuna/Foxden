@@ -1100,9 +1100,6 @@ dependencies = [
 [[package]]
 name = "jf-naming"
 version = "0.1.0"
-dependencies = [
- "jf-core",
-]
 
 [[package]]
 name = "jf-probe"
