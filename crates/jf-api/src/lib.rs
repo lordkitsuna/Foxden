@@ -28,6 +28,7 @@ mod server_environment;
 mod startup_routes;
 mod system_admin_routes;
 mod system_routes;
+mod user_dto;
 
 pub use address_selector::AddressSelector;
 pub use api_error::ApiError;
@@ -72,3 +73,4 @@ pub use route_paths::RoutePaths;
 pub use server_environment::ServerEnvironment;
 pub use server_environment::account_name;
 pub use server_environment::machine_name;
+pub use user_dto::user_dto;

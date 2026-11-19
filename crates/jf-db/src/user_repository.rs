@@ -5,7 +5,9 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::Error;
+use crate::UserDetails;
 use crate::user_access_row::UserAccessRow;
+use crate::user_details::UserDetailsRow;
 
 /// A user's id and name.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -140,6 +142,29 @@ impl<'pool> UserRepository<'pool> {
             .fetch_optional(self.pool)
             .await?;
         Ok(hash.flatten())
+    }
+
+    /// Full details of these users (in creation order), in one query
+    /// whatever their number.
+    ///
+    /// # Errors
+    /// The query fails or a stored value is not valid.
+    pub async fn details(&self, ids: &[Uuid]) -> Result<Vec<UserDetails>, Error> {
+        let rows = sqlx::query_file_as!(UserDetailsRow, "queries/user_details.sql", ids)
+            .fetch_all(self.pool)
+            .await?;
+        rows.into_iter().map(UserDetails::try_from).collect()
+    }
+
+    /// All user ids, in creation order.
+    ///
+    /// # Errors
+    /// The query fails.
+    pub async fn all_ids(&self) -> Result<Vec<Uuid>, Error> {
+        let ids = sqlx::query_scalar!("SELECT id FROM users ORDER BY internal_id")
+            .fetch_all(self.pool)
+            .await?;
+        Ok(ids)
     }
 
     /// The user's permissions and schedules, in one query.

@@ -280,17 +280,35 @@ supervisor, graceful shutdown).
   `tests/startup_wizard.rs` walks the wizard; checked live (first user
   named after the process account). JXL build options recorded in ADR 0008
   (user decision). api-coverage 24 / 388. 244 tests.
+- P4.5a: `UserDto` builder (`jf_api::user_dto`, GetUserDto rules incl.
+  the never-copied `EnableLyricManagement`), jf-db `UserDetails` +
+  `UserRepository::details/all_ids` (`queries/user_details.sql`, one
+  query for any number of users). 245 tests.
 
 ## Next
-P4.5: users and login. `UserController`: `POST /Users/AuthenticateByName`
-(PBKDF2 verify, rehash when outdated, lockout counting, device session
-creation → `AuthenticationResult` with `UserDto` + `SessionInfoDto` +
-token), `GET /Users`, `/Users/Public`, `/Users/{userId}`, `/Users/Me`,
-`POST /Users/New`, `DELETE /Users/{userId}`, `POST /Users/{userId}/Policy`,
-`/Configuration`, `/Password`. Needs a `UserDto` builder (policy and
-configuration DTOs from the typed columns). Split into sub-steps. Before
-any DTO with a dictionary is served (Phase 8 at the latest): serde-level
-CamelCase.
+P4.5b: `POST /Users/AuthenticateByName` (anonymous; body `request`
+{Username, Pw}) with a basic in-memory session registry (P4.6 extends it).
+Facts from the C# (UserManager.AuthenticateUser, DefaultAuthentication-
+Provider, SessionManager.AuthenticateNewSessionInternal):
+- App/DeviceId/DeviceName/AppVersion from the auth header must be non-empty
+  (ArgumentException → 400); blank username → 400.
+- User by NormalizedUsername. Default provider: no user → fail; no hash and
+  empty password → success; hash missing → fail; verify; success with an
+  outdated hash (id or iterations) → rehash.
+- Unknown user → AuthenticationException → 401. For a found user, BEFORE
+  the success check: disabled → 403 "The {name} account is currently
+  disabled. ..."; no EnableRemoteAccess and not LAN → 403; parental schedule
+  → 403. Success: LastActivityDate = LastLoginDate = now,
+  InvalidLoginAttemptCount = 0. Failure: count + 1, IsDisabled when count ≥
+  LoginAttemptsBeforeLockout (if set); then 401.
+- CanAccessDevice (EnableAllDevices or EnabledDevices has it) else 403;
+  MaxActiveSessions ≥ 1 and the user's session count ≥ it → 403.
+- Token: log out (delete) this user's devices with the same DeviceId, create
+  a device (AccessToken = new GUID "N"), log session activity →
+  `AuthenticationResult {User: UserDto, SessionInfo: SessionInfoDto,
+  AccessToken, ServerId}`.
+Then P4.5c: GET /Users, /Users/Public, /Users/{id}, /Users/Me, POST
+/Users/New, DELETE, Policy/Configuration/Password updates.
 
 ## Notes / gotchas
 - Web client is Leptos islands (ADR 0007, user decision 2026-11-19);

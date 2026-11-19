@@ -270,6 +270,22 @@ Data copied from Jellyfin by `scripts/import-localization.py` into
 - `GET /Localization/Options`: the 71 UI languages of
   `GetLocalizationOptions`, in source order.
 
+## UserDto (`UserManager.GetUserDto`)
+
+- `HasPassword` = `HasConfiguredPassword` = a stored hash;
+  `HasConfiguredEasyPassword` false; `ServerName`, `PrimaryImageAspectRatio`
+  null; `PrimaryImageTag` only with a profile image (Phase 9).
+- Configuration: the user's columns; `SubtitleLanguagePreference` null →
+  ""; GUID preferences (`OrderedViews`, `GroupedFolders`, `MyMediaExcludes`,
+  `LatestItemExcludes`) skip unreadable values; `CastReceiverId` = the
+  user's id when the server lists it, else the server's first application.
+- Policy: permissions from the typed columns; preferences as arrays ([]
+  when unset); `LoginAttemptsBeforeLockout` null → -1,
+  `RemoteClientBitrateLimit` null → 0; `EnableLyricManagement` is always
+  false (`GetUserDto` never copies it; `UserPolicy`'s default stays).
+- Users load in one query whatever their number (`UserRepository::
+  details`: columns, permission names, schedules, preferences as JSON).
+
 ## Startup wizard (`FirstTimeSetupOrElevated`)
 
 - `GET /Startup/Configuration`: `ServerName`, `UICulture`,

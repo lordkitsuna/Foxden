@@ -11,6 +11,7 @@ mod item_query;
 mod item_repository;
 mod item_row;
 mod user_access_row;
+mod user_details;
 mod user_repository;
 
 pub use api_key_repository::ApiKeyRecord;
@@ -30,6 +31,8 @@ pub use item_query::SortDirection;
 pub use item_query::SortSpec;
 pub use item_query::TotalCount;
 pub use item_repository::ItemRepository;
+pub use user_details::StoredAccessSchedule;
+pub use user_details::UserDetails;
 pub use user_repository::NewUser;
 pub use user_repository::UserName;
 pub use user_repository::UserRepository;
