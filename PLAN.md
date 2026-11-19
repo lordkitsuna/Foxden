@@ -278,7 +278,7 @@ are strings; `Option` fields skip when null only where Jellyfin does.
   (`MediaStreamProtocol` → `http` on null/empty), manual overrides; JSON
   round-trip tests. (done)
 - P1.6 Query-string helpers for jf-api: comma/pipe-delimited lists,
-  bool-as-string, case-insensitive enum lists.
+  bool-as-string, case-insensitive enum lists. (done)
 - P1.7 Lenient request-body reader (docs/wire-format.md, "Request bodies"):
   a serde `Deserializer` adapter over `serde_json::Value` that matches
   struct field names case-insensitively (using the `fields` list serde

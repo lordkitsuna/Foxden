@@ -29,6 +29,23 @@ So request bodies:
 serde derives match names exactly, so request bodies go through a lenient
 reader (P1.7) rather than straight `serde_json::from_slice`.
 
+## Query strings
+
+MVC's query value provider matches keys case-insensitively and decodes
+`+` as a space. `jf_api::QueryParams` mirrors each binder:
+
+| Binder | Rule | Rust | Source |
+|---|---|---|---|
+| default (`SimpleTypeModelBinder`) | first value; blank → null; else trimmed parse, failure → 400 | `optional::<T>`, `optional_bool` (`true`/`false`, any case) | ASP.NET Core |
+| `NullableEnumModelBinder` | first value; invalid or empty → null, never 400 | `optional_enum::<T>` | `Jellyfin.Api/ModelBinders/NullableEnumModelBinder.cs:30-45` |
+| `CommaDelimitedCollectionModelBinder` | repeated key → each value whole; single value → split on `,` dropping empty pieces; each item trimmed; unparsable items skipped; absent → empty | `comma_list::<T>` | `CommaDelimitedCollectionModelBinder.cs:33-84` |
+| `PipeDelimitedCollectionModelBinder` | same with `\|` | `pipe_list::<T>` | `PipeDelimitedCollectionModelBinder.cs` |
+| `LegacyDateTimeModelBinder` | only when the key appears once; `yyyyMMddHHmmss` as UTC, else the normal date binder | `legacy_date_time` | `LegacyDateTimeModelBinder.cs:33-50` |
+
+Known differences: enum values given as numbers (`Enum.Parse("2")`) are not
+accepted; a date without an offset is read as UTC (the server's default
+binder reads it as server-local time).
+
 ## Rust mapping (jf-model)
 
 - oneOf with a discriminator (`GroupUpdate` by `Type`; inbound/outbound

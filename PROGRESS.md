@@ -56,12 +56,16 @@ Phases 0–19 in PLAN.md. Current phase: 1 (Wire model).
   `null_or_empty` form). Fixed: JfDateTime default was chrono MIN, now
   0001-01-01. Generator split into schemas/imports/struct_renderer/one_of.
   jf-model tests split into src/tests/. 47 tests.
+- P1.6: `jf_api::QueryParams` (axum extractor, infallible): case-insensitive
+  keys; `optional`/`optional_bool` (blank → None, bad → QueryError),
+  `optional_enum` (bad → None), `comma_list`/`pipe_list` (repeated key not
+  split, unparsable items dropped), `legacy_date_time`. Rules and known
+  differences in docs/wire-format.md "Query strings". 56 tests.
 
 ## Next
-P1.6: query-string helpers for jf-api (comma/pipe-delimited lists,
-bool-as-string, case-insensitive enum lists). Then P1.7: the lenient
-request-body reader (case-insensitive property names, numbers from strings,
-raw tokens into strings); see docs/wire-format.md "Request bodies".
+P1.7: the lenient request-body reader (case-insensitive property names,
+numbers from strings, raw tokens into strings); see docs/wire-format.md
+"Request bodies" and PLAN.md P1.7. Phase 1 ends there (milestone check-in).
 
 ## Notes / gotchas
 - No commit hashes in this file; P0.1/P0.2 history in HISTORY.md.
@@ -72,7 +76,7 @@ raw tokens into strings); see docs/wire-format.md "Request bodies".
   append_index_html_on_directories defaults true.
 - clippy.toml: allow-unwrap-in-tests / allow-expect-in-tests = true (unit
   tests may unwrap); too-many-lines-threshold = 60; catch_unwind disallowed.
-- Workspace deps in use: cargo_metadata (xtask), anyhow, serde, serde_json,
+- Workspace deps in use: form_urlencoded (jf-api), cargo_metadata (xtask), anyhow, serde, serde_json,
   thiserror, chrono, uuid (jf-model); axum/tower-http/tokio/leptos (P0.2
   hello world). sqlx and tokio-util come back when Phases 3/4 need them.
 - `cargo deny check licenses` warns "unmatched license allowance
