@@ -5,14 +5,7 @@ use jf_core::AudioData;
 use jf_core::EpisodeData;
 use jf_core::FileData;
 use jf_core::Item;
-use jf_core::ItemDates;
 use jf_core::ItemId;
-use jf_core::ItemKind;
-use jf_core::ItemLinks;
-use jf_core::ItemNames;
-use jf_core::ItemRatings;
-use jf_core::MetadataField;
-use jf_core::MetadataSettings;
 use jf_core::SeriesData;
 use sqlx::PgPool;
 use sqlx::Postgres;
@@ -20,6 +13,10 @@ use sqlx::Transaction;
 use uuid::Uuid;
 
 use crate::Error;
+use crate::ItemPage;
+use crate::ItemQuery;
+use crate::TotalCount;
+use crate::item_row::ItemRow;
 
 /// Item storage on top of a pool.
 #[derive(Debug, Clone, Copy)]
@@ -38,110 +35,59 @@ impl<'pool> ItemRepository<'pool> {
     ///
     /// # Errors
     /// The query fails or a stored value is not valid.
-    #[expect(
-        clippy::too_many_lines,
-        reason = "maps a 48-column row field by field; splitting it hides the mapping"
-    )]
     pub async fn get(&self, id: ItemId) -> Result<Option<Item>, Error> {
-        let row = sqlx::query_file!("queries/item_get.sql", id.as_uuid())
-            .fetch_optional(self.pool)
+        Ok(self.get_many(&[id]).await?.pop())
+    }
+
+    /// The items with these ids, in the order given; missing ids are
+    /// skipped. One query regardless of how many ids.
+    ///
+    /// # Errors
+    /// The query fails or a stored value is not valid.
+    pub async fn get_many(&self, ids: &[ItemId]) -> Result<Vec<Item>, Error> {
+        let ids: Vec<Uuid> = ids.iter().map(|id| id.as_uuid()).collect();
+        let rows = sqlx::query_file_as!(ItemRow, "queries/item_get.sql", &ids)
+            .fetch_all(self.pool)
             .await?;
-        let Some(row) = row else {
-            return Ok(None);
-        };
-        let mut locked_fields = Vec::with_capacity(row.locked_fields.len());
-        for field in &row.locked_fields {
-            locked_fields.push(field.parse::<MetadataField>()?);
+        let mut items = Vec::with_capacity(rows.len());
+        for row in rows {
+            items.push(Item::try_from(row)?);
         }
-        Ok(Some(Item {
-            id: ItemId::from_uuid(row.id),
-            kind: row.kind.parse::<ItemKind>()?,
-            links: ItemLinks {
-                parent_id: row.parent_id.map(ItemId::from_uuid),
-                top_parent_id: row.top_parent_id.map(ItemId::from_uuid),
-                owner_id: row.owner_id.map(ItemId::from_uuid),
-                series_id: row.series_id.map(ItemId::from_uuid),
-                season_id: row.season_id.map(ItemId::from_uuid),
-            },
-            names: ItemNames {
-                name: row.name,
-                original_title: row.original_title,
-                sort_name: row.sort_name,
-                forced_sort_name: row.forced_sort_name,
-                series_name: row.series_name,
-                season_name: row.season_name,
-            },
-            is_folder: row.is_folder,
-            is_virtual: row.is_virtual,
-            is_locked: row.is_locked,
-            media_type: row.media_type.as_deref().map(str::parse).transpose()?,
-            extra_type: row.extra_type.as_deref().map(str::parse).transpose()?,
-            path: row.path,
-            presentation_unique_key: row.presentation_unique_key,
-            series_presentation_unique_key: row.series_presentation_unique_key,
-            user_data_key: row.user_data_key,
-            overview: row.overview,
-            tagline: row.tagline,
-            ratings: ItemRatings {
-                official_rating: row.official_rating,
-                custom_rating: row.custom_rating,
-                community_rating: row.community_rating,
-                critic_rating: row.critic_rating,
-                inherited_parental_rating_value: row.inherited_parental_rating_value,
-                inherited_parental_rating_sub_value: row.inherited_parental_rating_sub_value,
-                unrated_type: row.unrated_type,
-            },
-            index_number: row.index_number,
-            parent_index_number: row.parent_index_number,
-            run_time_ticks: row.run_time_ticks,
-            dates: ItemDates {
-                premiere_date: row.premiere_date,
-                production_year: row.production_year,
-                start_date: row.start_date,
-                end_date: row.end_date,
-                date_created: row.date_created,
-                date_modified: row.date_modified,
-                date_last_refreshed: row.date_last_refreshed,
-                date_last_saved: row.date_last_saved,
-                date_last_media_added: row.date_last_media_added,
-            },
-            production_locations: row.production_locations,
-            metadata: MetadataSettings {
-                preferred_language: row.preferred_metadata_language,
-                preferred_country_code: row.preferred_metadata_country_code,
-                locked_fields,
-            },
-            data: row.data,
-            episode: row.has_episode.then_some(EpisodeData {
-                index_number_end: row.index_number_end,
-                airs_before_season: row.airs_before_season,
-                airs_after_season: row.airs_after_season,
-                airs_before_episode: row.airs_before_episode,
-            }),
-            series: if row.has_series {
-                Some(SeriesData {
-                    status: row.series_status.as_deref().map(str::parse).transpose()?,
-                    air_days: row.air_days.unwrap_or_default(),
-                    air_time: row.air_time,
-                    display_order: row.display_order,
-                })
-            } else {
-                None
-            },
-            audio: row.has_audio.then_some(AudioData {
-                album: row.album,
-                lufs: row.lufs,
-                normalization_gain: row.normalization_gain,
-            }),
-            file: row.has_file.then_some(FileData {
-                size: row.size,
-                file_modified: row.file_modified,
-                container: row.container,
-                width: row.width,
-                height: row.height,
-                total_bitrate: row.total_bitrate,
-            }),
-        }))
+        Ok(items)
+    }
+
+    /// One page of items matching `query`, with the total when asked for.
+    /// Two queries regardless of page size (ids, then the items), plus a
+    /// count only for a page past the end.
+    ///
+    /// # Errors
+    /// A query fails or a stored value is not valid.
+    pub async fn query(&self, query: &ItemQuery) -> Result<ItemPage, Error> {
+        use sqlx::Row;
+
+        let mut page_sql = query.page_sql();
+        let rows = page_sql.build().fetch_all(self.pool).await?;
+        let mut ids = Vec::with_capacity(rows.len());
+        let mut total = None;
+        for row in &rows {
+            ids.push(ItemId::from_uuid(row.try_get::<Uuid, _>("id")?));
+            total = Some(row.try_get::<i64, _>("total")?);
+        }
+        let total_record_count = match (query.total_count, total) {
+            (TotalCount::Skip, _) => None,
+            (TotalCount::Include, Some(total)) => Some(total),
+            (TotalCount::Include, None) if query.start_index == 0 => Some(0),
+            (TotalCount::Include, None) => {
+                let mut count_sql = query.count_sql();
+                let row = count_sql.build().fetch_one(self.pool).await?;
+                Some(row.try_get::<i64, _>(0)?)
+            }
+        };
+        let items = self.get_many(&ids).await?;
+        Ok(ItemPage {
+            items,
+            total_record_count,
+        })
     }
 
     /// Inserts or replaces `item` and its side-table rows (a side table

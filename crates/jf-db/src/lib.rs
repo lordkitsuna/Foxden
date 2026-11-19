@@ -5,9 +5,18 @@
 
 mod database;
 mod error;
+mod item_query;
 mod item_repository;
+mod item_row;
 
 pub use database::Database;
 pub use database::MIGRATOR;
 pub use error::Error;
+pub use item_query::ItemPage;
+pub use item_query::ItemQuery;
+pub use item_query::ItemSortField;
+pub use item_query::ParentFilter;
+pub use item_query::SortDirection;
+pub use item_query::SortSpec;
+pub use item_query::TotalCount;
 pub use item_repository::ItemRepository;

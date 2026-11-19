@@ -39,5 +39,6 @@ LEFT JOIN episodes e ON e.item_id = i.id
 LEFT JOIN series s ON s.item_id = i.id
 LEFT JOIN audio_items a ON a.item_id = i.id
 LEFT JOIN item_files f ON f.item_id = i.id
-WHERE i.id = $1
+WHERE i.id = ANY($1)
+ORDER BY array_position($1, i.id)
 

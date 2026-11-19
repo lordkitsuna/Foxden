@@ -15,7 +15,8 @@ subprocess fallback. Full decisions: PLAN.md section 1.
 - Code style: `STYLE.md`; agent workflow: `AGENTS.md`.
 
 ## Plan
-Phases 0–19 in PLAN.md. Phase 2 (Naming) is done; next: Phase 3 (Database).
+Phases 0–19 in PLAN.md. Phase 3 (Database) is done; next: Phase 4 (server
+skeleton, auth, startup).
 
 ## Done
 - P0.1: workspace bootstrap (14 crates, lints, deny.toml, ADR 0001, docs).
@@ -116,13 +117,23 @@ Phases 0–19 in PLAN.md. Phase 2 (Naming) is done; next: Phase 3 (Database).
   deletes side rows), delete, set_ancestors/ancestors. SQL in
   `crates/jf-db/queries/*.sql` via `query_file!`; `.sqlx/` committed. 108
   tests.
+- P3.5: `ItemQuery` (parent children/descendants via closure, ids/exclude,
+  kinds include/exclude, media types, series, folder/virtual, per-user
+  played/favourite/resumable via `user_data_key` join, index numbers,
+  years, genres/tags/studios ignoring case, people, search (tsvector OR
+  ILIKE, LIKE-escaped), name-starts-with, premiere range, sort keys incl.
+  per-user, NULLs first ascending like SQLite, id tiebreak, offset/limit,
+  `TotalCount`). `ItemRepository::query` → `ItemPage`: page of ids with
+  `count(*) OVER ()` + `get_many` (two statements; a count only past the
+  end). `ItemRow` + `TryFrom` shared by get/get_many. 114 tests. Phase 3
+  complete.
 
 ## Next
-P3.5: item query builder — the `InternalItemsQuery` subset needed by the
-Items/UserLibrary endpoints (filters, sort, paging, recursion, user data
-joins) as dynamic SQL with `sqlx::QueryBuilder`. Read Jellyfin's
-`InternalItemsQuery` and `BaseItemRepository` query translation first.
-Phase 3 ends there (milestone check-in).
+Phase 4 (jf-server, jf-api, jf-auth): server skeleton, config, startup,
+auth (users/devices/API keys on the P3.1 schema). Read PLAN.md Phase 4 first.
+Deferred from Phase 3: played state of folders (series/season played when
+all children are; Jellyfin computes it) and query-count assertions — both
+belong with the DTO builder and list endpoints (Phase 5).
 
 ## Notes / gotchas
 - `.NET ToLowerInvariant` vs Rust `to_lowercase` may differ for rare

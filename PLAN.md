@@ -339,7 +339,7 @@ Sources: `src/Jellyfin.Database/.../Entities` (4.5K),
   rows. Repositories for get/save/delete and the ancestor relation. (done)
 - P3.5 Item query builder: the `InternalItemsQuery` subset needed by the
   Items/UserLibrary endpoints (filters, sort, paging, recursion, user data
-  joins), as dynamic SQL with `sqlx::QueryBuilder`.
+  joins), as dynamic SQL with `sqlx::QueryBuilder`. (done)
 
 ### Phase 4: Server skeleton, auth, startup (jf-server, jf-api, jf-auth)
 - P4.1 axum app + tower-http layers, config (server config XML replaced by TOML in data dir),
