@@ -9,15 +9,42 @@ license = "GPL-3.0-only"
 
 [workspace.lints.rust]
 unsafe_code = "deny"
+unsafe_op_in_unsafe_fn = "warn"          # [Unsafe] every unsafe operation in its own block
 
+# Each style lint maps to a rule in STYLE.md (section in brackets).
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }
-unwrap_used = "deny"
-expect_used = "deny"
+# Project extras
 dbg_macro = "deny"
 todo = "warn"
 large_futures = "warn"
 too_many_lines = "warn"
+# Code organization
+wildcard_imports = "warn"                # [Imports] no glob imports (allows `use super::*` in tests)
+enum_glob_use = "warn"                   # [Imports] no `use Enum::*`
+# Ownership and function signatures
+ptr_arg = "warn"                         # [Signatures] &[T] / &str, not &Vec<T> / &String
+redundant_clone = "warn"                 # [Ownership] no clone that is never needed
+fn_params_excessive_bools = "warn"       # [Signatures] enum instead of several bool params
+struct_excessive_bools = "warn"          # [Types] enum or flags instead of many bool fields
+# Errors and panics
+unwrap_used = "deny"                     # [Errors] expect("why this cannot fail") instead of unwrap()
+unnecessary_unwrap = "warn"              # [Errors] if let / match instead of check-then-unwrap
+missing_panics_doc = "warn"              # [Docs] public fns that can panic document when
+missing_assert_message = "warn"          # [Errors] assert!(cond, "what was expected: {value}")
+# Traits and naming
+should_implement_trait = "warn"          # [Traits] implement FromStr, Add, ... instead of look-alikes
+derivable_impls = "warn"                 # [Traits] #[derive] instead of a hand-written impl
+expl_impl_clone_on_copy = "warn"         # [Traits] derive Clone on Copy types
+new_without_default = "warn"             # [Traits] new() with no args -> also impl Default
+len_without_is_empty = "warn"            # [API] len() comes with is_empty()
+wrong_self_convention = "warn"           # [Naming] as_ / to_ / into_ / is_ take the right self
+new_ret_no_self = "warn"                 # [Naming] new() returns Self
+return_self_not_must_use = "warn"        # [API] builder-style methods are #[must_use]
+# Unsafe
+undocumented_unsafe_blocks = "warn"      # [Unsafe] // SAFETY: comment on every unsafe block
+# Implementation
+needless_for_each = "warn"               # [Iteration] a for loop instead of .for_each()
 
 [workspace.dependencies]
 axum = { version = "0.8.9", features = ["ws", "macros"] }

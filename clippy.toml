@@ -1,3 +1,6 @@
 allow-unwrap-in-tests = true
 allow-expect-in-tests = true
 too-many-lines-threshold = 60
+disallowed-methods = [
+    { path = "std::panic::catch_unwind", reason = "STYLE.md [Errors]: don't catch panics in first-party code" },
+]

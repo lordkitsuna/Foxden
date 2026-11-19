@@ -168,8 +168,12 @@ clients see, what the tests check), never its C# *structure*.
   Files under `crates/jf-model/src/generated/` are machine-generated and exempt
   from the file line limit.
 - **Errors:** one `thiserror` enum per crate; HTTP status mapping happens in one
-  place in `jf-api`. No panics on request paths (clippy `unwrap_used` /
-  `expect_used` deny outside tests).
+  place in `jf-api`. No panics on request paths: clippy `unwrap_used` is denied
+  outside tests, and `expect("why this cannot fail")` is only for broken
+  invariants (STYLE.md [Errors]).
+- **Code style:** `STYLE.md` (application rules condensed from the Google Rust
+  style guide). Lint-enforced rules live in `[workspace.lints]`; the rest are
+  checked by a style review of the diff before each commit (`AGENTS.md`).
 - **Async:** tokio. CPU-heavy work (image resize, hashing, large parses) goes
   through `spawn_blocking` or a rayon pool. Background tasks take a
   `CancellationToken` and are owned by a task supervisor for graceful shutdown;
@@ -234,10 +238,9 @@ clients see, what the tests check), never its C# *structure*.
 - Endpoint sub-steps add an integration test per endpoint (build the router,
   call it with `tower::ServiceExt::oneshot`) that checks status and JSON shape
   against `jf-model`.
-- Integration test files (`tests/*.rs`) start with
-  `#![allow(clippy::unwrap_used, clippy::expect_used)]` and use plain
-  `unwrap()`/`expect()`; unit tests in `#[cfg(test)]` modules are already
-  covered by `clippy.toml`.
+- Tests (unit and `tests/*.rs`) may use `unwrap()`/`expect()`; `clippy.toml`
+  allows both in test code. Prefer `expect("what")` where the failure would
+  otherwise be unclear.
 - Facts about third-party crate APIs come from the crate's source on disk:
   `scripts/crate-info <crate>@<version> --src` prints the local registry path,
   then `rg -n` in it. Never from memory, docs.rs or blog pages. Helpers never
