@@ -13,11 +13,17 @@ use anyhow::Context;
 use clap::Parser;
 use std::sync::Arc;
 
+use axum::Router;
 use jf_api::AppState;
 use jf_api::ConfigStore;
 use jf_core::ServerPaths;
 use jf_db::Database;
+#[cfg(unix)]
+use jf_server::SocketFile;
 use tokio::net::TcpListener;
+#[cfg(unix)]
+use tokio::net::UnixListener;
+use tokio_util::sync::CancellationToken;
 
 use crate::startup_options::StartupOptions;
 use crate::task_supervisor::TaskSupervisor;
@@ -42,6 +48,11 @@ async fn main() -> anyhow::Result<()> {
     let retention_days = usize::try_from(config.server().log_file_retention_days).unwrap_or(1);
     let _log_guard = logging::init(&paths.log_dir, retention_days)?;
     tracing::info!(?paths, "starting");
+    if config.network().enable_https {
+        tracing::warn!(
+            "EnableHttps is set but this server does not do TLS; put a reverse proxy in front (docs/deployment.md)"
+        );
+    }
 
     let database = Database::connect(&options.database_url, DATABASE_CONNECTIONS)
         .await
@@ -57,15 +68,94 @@ async fn main() -> anyhow::Result<()> {
         .await
         .with_context(|| format!("binding {bind}"))?;
     tracing::info!(%bind, "listening");
+    #[cfg(unix)]
+    let unix_socket = bind_unix_socket(&options, &paths)?;
     let state = AppState {
         config: Arc::new(config),
         database: database.clone(),
     };
     let mut supervisor = TaskSupervisor::new();
     let shutdown = supervisor.shutdown_token();
+    spawn_signal_watch(&mut supervisor);
+
+    let app = jf_server::app(state, &paths.web_dir);
+    #[cfg(unix)]
+    let (unix_listener, _socket_file) = unix_socket.unzip();
+    serve(
+        app,
+        listener,
+        #[cfg(unix)]
+        unix_listener,
+        &shutdown,
+    )
+    .await?;
+
+    supervisor.shutdown(SHUTDOWN_GRACE).await;
+    database.close().await;
+    tracing::info!("stopped");
+    Ok(())
+}
+
+/// Binds the Unix socket when it is enabled.
+#[cfg(unix)]
+fn bind_unix_socket(
+    options: &StartupOptions,
+    paths: &ServerPaths,
+) -> anyhow::Result<Option<(UnixListener, SocketFile)>> {
+    let Some(settings) = options.unix_socket()? else {
+        return Ok(None);
+    };
+    let (listener, file) = settings
+        .bind(&paths.config_dir)
+        .context("binding the Unix socket")?;
+    tracing::info!(path = %file.path().display(), "listening on a Unix socket");
+    Ok(Some((listener, file)))
+}
+
+/// Serves `app` on every listener until `shutdown` is cancelled and the
+/// in-flight requests finish, or the grace period after it runs out.
+async fn serve(
+    app: Router,
+    tcp: TcpListener,
+    #[cfg(unix)] unix: Option<UnixListener>,
+    shutdown: &CancellationToken,
+) -> anyhow::Result<()> {
+    let tcp =
+        axum::serve(tcp, app.clone()).with_graceful_shutdown(shutdown.clone().cancelled_owned());
+    let tcp = async { tcp.await.context("serving HTTP") };
+    #[cfg(unix)]
+    let unix = async {
+        match unix {
+            Some(listener) => axum::serve(listener, app)
+                .with_graceful_shutdown(shutdown.clone().cancelled_owned())
+                .await
+                .context("serving the Unix socket"),
+            None => Ok(()),
+        }
+    };
+    #[cfg(not(unix))]
+    let unix = async {
+        drop(app);
+        anyhow::Ok(())
+    };
+    let deadline = async {
+        shutdown.cancelled().await;
+        tokio::time::sleep(SHUTDOWN_GRACE).await;
+    };
+    tokio::select! {
+        result = async { tokio::try_join!(tcp, unix) } => result.map(|_| ()),
+        () = deadline => {
+            tracing::warn!("requests still running after the grace period; stopping");
+            Ok(())
+        }
+    }
+}
+
+/// Starts the task that turns SIGINT/SIGTERM into a shutdown.
+fn spawn_signal_watch(supervisor: &mut TaskSupervisor) {
     // Cancels the root token: a task's own token is a child, and cancelling
     // a child does not reach its parent.
-    let root = shutdown.clone();
+    let root = supervisor.shutdown_token();
     supervisor.spawn("shutdown-signal", |token| async move {
         tokio::select! {
             () = shutdown_signal::shutdown_signal() => root.cancel(),
@@ -73,21 +163,4 @@ async fn main() -> anyhow::Result<()> {
         }
         Ok(())
     });
-
-    let server = axum::serve(listener, jf_server::app(state, &paths.web_dir))
-        .with_graceful_shutdown(shutdown.clone().cancelled_owned());
-    // After the signal, in-flight requests get SHUTDOWN_GRACE to finish.
-    let deadline = async {
-        shutdown.cancelled().await;
-        tokio::time::sleep(SHUTDOWN_GRACE).await;
-    };
-    tokio::select! {
-        result = server => result.context("serving HTTP")?,
-        () = deadline => tracing::warn!("requests still running after the grace period; stopping"),
-    }
-
-    supervisor.shutdown(SHUTDOWN_GRACE).await;
-    database.close().await;
-    tracing::info!("stopped");
-    Ok(())
 }

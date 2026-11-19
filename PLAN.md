@@ -230,6 +230,9 @@ clients see, what the tests check), never its C# *structure*.
   codes, headers, IDs, image tags, playlist format) must match Jellyfin.
 - Extensions follow ADR 0005: negotiated upgrades or new routes under
   `/rs/`, never a changed shape on an existing route.
+- Plain HTTP only (HTTP/1.1, cleartext HTTP/2); internet access goes through
+  a reverse proxy (ADR 0006). Jellyfin's HTTPS settings round-trip but do
+  nothing.
 
 ## 4. How work is split (rules for writing sub-steps)
 
@@ -355,8 +358,11 @@ Sources: `src/Jellyfin.Database/.../Entities` (4.5K),
   route tables + the spec-membership test and
   `xtask api-coverage` (section 3.4), task supervisor + graceful shutdown,
   opt-in Unix domain socket listener (Jellyfin's `kestrel:socket`
-  settings) beside TCP, for reverse proxies on the same host.
-- P4.2 Auth header parsing (`Authorization: MediaBrowser ...`, `X-Emby-*`,
+  settings) beside TCP, for reverse proxies on the same host; cleartext
+  HTTP/2 on both.
+- P4.2 Forwarded headers (`KnownProxies`, always trusted on the Unix
+  socket; ADR 0006) → the client address used by auth and network checks.
+  Auth header parsing (`Authorization: MediaBrowser ...`, `X-Emby-*`,
   `api_key` query), request guards for user/admin/elevated, policy checks
   (`Jellyfin.Api/Auth`, 0.6K).
 - P4.3 System/Branding/Localization/public info endpoints, `/System/Ping`.
@@ -580,11 +586,12 @@ trickplay endpoints, backups. Plan each as its own phase when reached.
   compile-time features and a sandboxed runtime (e.g. WASM components) with an
   ADR before building it.
 
-### Phase 20: Extensions (ADR 0005)
+### Phase 20: Extensions (ADR 0005, ADR 0006)
 Each is opt-in, configurable, and tested to leave plain Jellyfin requests
 unchanged. Order by measured benefit; plan each as sub-steps when reached.
-- P20.1 HTTP/2 (h2c behind a proxy, ALPN with our own TLS) and TLS
-  termination in the server (rustls) with certificate reload.
+- P20.1 Reverse-proxy guide (ADR 0006): nginx and Traefik examples (Unix
+  socket, keepalive, `proxy_buffering off` for streams, forwarded
+  headers, WebSocket upgrade), each checked against a real proxy.
 - P20.2 Caching: strong `ETag` + `Cache-Control` on images, static web files
   and immutable segments; `If-None-Match` / `If-Modified-Since` → 304.
 - P20.3 Response compression: Brotli and zstd for JSON and text, negotiated
@@ -595,10 +602,9 @@ unchanged. Order by measured benefit; plan each as sub-steps when reached.
   (keyed by source + profile) and served again to the next viewer or seek.
 - P20.6 CMAF segments shared by HLS and a new DASH manifest
   (`/rs/Videos/{id}/manifest.mpd`); HLS output stays as Jellyfin's.
-- P20.7 HTTP/3 (quinn/h3) advertised with `Alt-Svc`, only with our own TLS.
-- P20.8 `/rs/Sync`: changes since a cursor (items, user data) so our clients
+- P20.7 `/rs/Sync`: changes since a cursor (items, user data) so our clients
   stop polling full lists.
-- P20.9 `docs/rs-openapi.json` generated from the `/rs/` route tables.
+- P20.8 `docs/rs-openapi.json` generated from the `/rs/` route tables.
 
 ## 6. Estimates (for scheduling only)
 Server: about 258K lines of non-test C# in 10.11.11; the web client is about

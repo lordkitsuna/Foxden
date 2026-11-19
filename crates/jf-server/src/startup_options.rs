@@ -5,7 +5,10 @@ use std::env;
 use std::net::SocketAddr;
 use std::path::PathBuf;
 
+use anyhow::Context;
 use clap::Parser;
+#[cfg(unix)]
+use jf_server::UnixSocketSettings;
 
 /// How the server was started.
 #[derive(Debug, Clone, Parser)]
@@ -41,6 +44,17 @@ pub struct StartupOptions {
     /// Listen address; default: all interfaces on the configured HTTP port.
     #[arg(long = "bind", env = "JF_BIND")]
     pub bind: Option<SocketAddr>,
+    /// Also listen on a Unix socket (or `JELLYFIN_kestrel__socket=true`).
+    #[arg(long = "unix-socket")]
+    pub unix_socket: bool,
+    /// Socket path (or `JELLYFIN_kestrel__socketPath`); default:
+    /// `$XDG_RUNTIME_DIR/jellyfin.sock`, else `<configdir>/jellyfin.sock`.
+    #[arg(long = "unix-socket-path")]
+    pub unix_socket_path: Option<PathBuf>,
+    /// Octal socket file mode, e.g. 660 (or
+    /// `JELLYFIN_kestrel__socketPermissions`).
+    #[arg(long = "unix-socket-permissions")]
+    pub unix_socket_permissions: Option<String>,
 }
 
 impl StartupOptions {
@@ -55,5 +69,78 @@ impl StartupOptions {
             .map(PathBuf::from)
             .or_else(|| env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/share")));
         base.map_or_else(|| PathBuf::from("data"), |base| base.join("jellyfin-rs"))
+    }
+}
+
+/// A Jellyfin setting from the environment: `JELLYFIN_` + the key with `:`
+/// written as `__`, matched ignoring ASCII case as .NET's configuration does.
+fn jellyfin_setting(key: &str) -> Option<String> {
+    let name = format!("JELLYFIN_{}", key.replace(':', "__"));
+    env::vars_os().find_map(|(variable, value)| {
+        let matches = variable
+            .to_str()
+            .is_some_and(|variable| variable.eq_ignore_ascii_case(&name));
+        if matches {
+            value.into_string().ok()
+        } else {
+            None
+        }
+    })
+}
+
+/// .NET `bool.Parse`: `true`/`false` in any case, surrounding spaces ignored.
+fn parse_dotnet_bool(text: &str) -> Option<bool> {
+    let text = text.trim();
+    if text.eq_ignore_ascii_case("true") {
+        Some(true)
+    } else if text.eq_ignore_ascii_case("false") {
+        Some(false)
+    } else {
+        None
+    }
+}
+
+impl StartupOptions {
+    /// The Unix socket settings when the socket is enabled; flags win over
+    /// Jellyfin's environment variables.
+    ///
+    /// # Errors
+    /// `kestrel:socket` is not a boolean or the permissions are not octal.
+    #[cfg(unix)]
+    pub fn unix_socket(&self) -> anyhow::Result<Option<UnixSocketSettings>> {
+        let enabled = match jellyfin_setting("kestrel:socket") {
+            _ if self.unix_socket => true,
+            None => false,
+            Some(text) => parse_dotnet_bool(&text)
+                .with_context(|| format!("JELLYFIN_kestrel__socket is not a boolean: {text:?}"))?,
+        };
+        if !enabled {
+            return Ok(None);
+        }
+        let path = self
+            .unix_socket_path
+            .clone()
+            .or_else(|| jellyfin_setting("kestrel:socketPath").map(PathBuf::from));
+        let mode = self
+            .unix_socket_permissions
+            .clone()
+            .or_else(|| jellyfin_setting("kestrel:socketPermissions"))
+            .filter(|text| !text.is_empty())
+            .map(|text| UnixSocketSettings::parse_mode(&text))
+            .transpose()
+            .map_err(anyhow::Error::msg)?;
+        Ok(Some(UnixSocketSettings { path, mode }))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dotnet_booleans() {
+        assert_eq!(parse_dotnet_bool(" True "), Some(true));
+        assert_eq!(parse_dotnet_bool("FALSE"), Some(false));
+        assert_eq!(parse_dotnet_bool("1"), None);
     }
 }

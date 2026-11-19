@@ -47,7 +47,7 @@ undocumented_unsafe_blocks = "warn"      # [Unsafe] // SAFETY: comment on every 
 needless_for_each = "warn"               # [Iteration] a for loop instead of .for_each()
 
 [workspace.dependencies]
-axum = { version = "0.8.9", features = ["ws", "macros"] }
+axum = { version = "0.8.9", features = ["ws", "macros", "http2"] }
 anyhow = "1.0.104"
 cargo_metadata = "0.23.1"
 clap = { version = "4.6.8", features = ["derive", "env"] }

@@ -174,12 +174,24 @@ supervisor, graceful shutdown).
   first wiring hung on SIGTERM because of that). main: graceful axum
   shutdown, 30 s grace, then tasks, then `Database::close`. Checked live:
   SIGTERM exits 0 within a millisecond. 139 tests.
+- P4.1e: opt-in Unix socket (`UnixSocketSettings`, `SocketFile`; flags
+  `--unix-socket[-path|-permissions]` or Jellyfin's
+  `JELLYFIN_kestrel__socket*`, matched ignoring case like .NET), served
+  beside TCP under one shutdown; a stale socket is replaced, any other file
+  at the path stops startup (Jellyfin deletes it), the file is removed at
+  exit. axum `http2` feature: cleartext HTTP/2 on both listeners.
+  ADR 0006 (user decision 2026-11-19): plain HTTP only, internet access
+  through a reverse proxy; HTTPS settings round-trip but do nothing
+  (startup warns on `EnableHttps`); docs/deployment.md has an nginx
+  example. Checked live: socket mode 660, `curl --http2-prior-knowledge`,
+  SIGTERM removes the socket. 146 tests.
 
 ## Next
-P4.1e: opt-in Unix socket listener (Jellyfin parity: `kestrel:socket`,
-`kestrel:socketPath` defaulting to `$XDG_RUNTIME_DIR/jellyfin.sock` or the
-config dir, `kestrel:socketPermissions` octal), served alongside TCP with
-the same shutdown; stale socket file removed at bind and at exit. Then P4.2.
+P4.2: forwarded headers first (Jellyfin `ConfigureForwardHeaders`: only
+with non-empty `KnownProxies`, X-Forwarded-For/Proto/Host; always trusted
+on the Unix socket per ADR 0006) giving each request a client address;
+then auth header parsing (`Authorization: MediaBrowser ...`, `X-Emby-*`,
+`api_key`), guards for user/admin/elevated (`Jellyfin.Api/Auth`).
 
 ## Notes / gotchas
 - Generated names for acronym properties are awkward (`enable_i_pv4`,

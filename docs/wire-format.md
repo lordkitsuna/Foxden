@@ -35,6 +35,16 @@ naming policy.
 5. Controller status results (`NotFound()` ...) → RFC 9110 `ProblemDetails`
    (`application/problem+json`, `type`/`title`/`status`/`traceId`).
 
+## Listeners and client address
+
+- Plain HTTP only: HTTP/1.1 and cleartext HTTP/2 (prior knowledge), on TCP
+  and the optional Unix socket (docs/deployment.md, ADR 0006). Jellyfin's
+  `EnableHttps` and certificate settings round-trip but do nothing.
+- Jellyfin applies `X-Forwarded-For/Proto/Host` only when `KnownProxies`
+  is non-empty, and only from those addresses. A Unix socket connection has
+  no peer address; we always trust forwarded headers on it, since only
+  local processes allowed by the socket's mode can connect (P4.2).
+
 ## Request bodies (MVC)
 
 ASP.NET's MVC JSON options start from `JsonSerializerDefaults.Web`, and
