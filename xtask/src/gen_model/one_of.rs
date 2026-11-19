@@ -78,6 +78,7 @@ pub fn render<'spec>(
         }
         Selection::FirstMatch => {
             imports.add(Import::Value);
+            imports.add(Import::Lenient);
             out.push_str(&first_match_deserialize_impl(name, &variants));
         }
     }
@@ -210,9 +211,15 @@ fn first_match_deserialize_impl(name: &str, variants: &[Variant]) -> String {
     let mut out = format!(
         "\nimpl<'de> Deserialize<'de> for {name} {{\n    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {{\n        use serde::de::Error as _;\n\n        let value = Value::deserialize(deserializer)?;\n"
     );
-    for variant in variants {
+    for (index, variant) in variants.iter().enumerate() {
+        // Every attempt but the last needs its own copy of the value.
+        let value = if index + 1 == variants.len() {
+            "value"
+        } else {
+            "value.clone()"
+        };
         out.push_str(&format!(
-            "        if let Ok(variant) = {}::deserialize(&value) {{\n            return Ok(Self::{}(variant));\n        }}\n",
+            "        if let Ok(variant) = {}::deserialize(Lenient::new({value})) {{\n            return Ok(Self::{}(variant));\n        }}\n",
             variant.schema, variant.ident
         ));
     }

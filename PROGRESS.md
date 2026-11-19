@@ -14,7 +14,8 @@ subprocess fallback. Full decisions: PLAN.md section 1.
 - Code style: `STYLE.md`; agent workflow: `AGENTS.md`.
 
 ## Plan
-Phases 0–19 in PLAN.md. Current phase: 1 (Wire model).
+Phases 0–19 in PLAN.md. Phase 1 (Wire model) is done; next: Phase 2
+(Naming).
 
 ## Done
 - P0.1: workspace bootstrap (14 crates, lints, deny.toml, ADR 0001, docs).
@@ -61,11 +62,19 @@ Phases 0–19 in PLAN.md. Current phase: 1 (Wire model).
   `optional_enum` (bad → None), `comma_list`/`pipe_list` (repeated key not
   split, unparsable items dropped), `legacy_date_time`. Rules and known
   differences in docs/wire-format.md "Query strings". 56 tests.
+- P1.7: `jf_model::lenient` (`Lenient` serde Deserializer over
+  serde_json::Value: struct keys matched case-insensitively via serde's
+  `fields`, last duplicate wins; numbers from plain number strings; scalars
+  into strings; null → empty for non-Option Vec/map/struct/String). Used by
+  `empty_as_none`, `Tagged::into_variant`, the WebSocketMessage first-match,
+  and `jf_api::JsonBody<T>` (empty body → 400; plain-text errors until
+  Phase 4). 65 tests. Phase 1 complete.
 
 ## Next
-P1.7: the lenient request-body reader (case-insensitive property names,
-numbers from strings, raw tokens into strings); see docs/wire-format.md
-"Request bodies" and PLAN.md P1.7. Phase 1 ends there (milestone check-in).
+Phase 2 (jf-naming, port of Emby.Naming), starting with P2.1: shared types
+(`MediaType`, `EpisodeExpression`, `ExtraRule`, `ExtraRuleType`,
+`StubTypeRule`, `Format3DRule`, `FileStackRule`, plus `ExtraType` in
+jf-core). Read PLAN.md Phase 2 decisions and docs/naming-split.md first.
 
 ## Notes / gotchas
 - No commit hashes in this file; P0.1/P0.2 history in HISTORY.md.

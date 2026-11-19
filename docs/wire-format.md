@@ -26,8 +26,15 @@ So request bodies:
 - read any JSON token into a `string` property as its raw text
   (`Converters/JsonStringConverter.cs`).
 
-serde derives match names exactly, so request bodies go through a lenient
-reader (P1.7) rather than straight `serde_json::from_slice`.
+serde derives match names exactly, so request bodies go through
+`jf_model::lenient::from_slice` (the `jf_api::JsonBody<T>` extractor), not
+straight `serde_json::from_slice`. It also reads `null` as empty/default for
+non-`Option` collections, structs and strings (the server stores null in
+those reference-type properties; Rust has no null there). Number strings
+must be plain JSON numbers: no spaces, `NaN` or `Infinity`. Nested values,
+nullable value types and oneOf variants are read leniently too. An empty
+body is a 400 (`[FromBody]` requires one). Not yet: Content-Type checks
+(415) and `ProblemDetails` error bodies (Phase 4).
 
 ## Query strings
 

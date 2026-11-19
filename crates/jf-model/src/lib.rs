@@ -17,6 +17,7 @@ mod manual;
 pub use manual::error::Error;
 pub use manual::jf_date_time::JfDateTime;
 pub use manual::jf_guid::JfGuid;
+pub use manual::lenient;
 
 #[cfg(test)]
 mod tests;

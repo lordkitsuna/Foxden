@@ -283,7 +283,7 @@ are strings; `Option` fields skip when null only where Jellyfin does.
   a serde `Deserializer` adapter over `serde_json::Value` that matches
   struct field names case-insensitively (using the `fields` list serde
   passes to `deserialize_struct`), reads numbers from strings and any token
-  into strings. jf-api's JSON extractor uses it.
+  into strings. jf-api's JSON extractor uses it. (done)
 
 ### Phase 2: Naming (jf-naming), port of Emby.Naming (4.0K lines, 3.1K test lines)
 Pure logic, no IO; the calibration phase for sub-step size. Split from the

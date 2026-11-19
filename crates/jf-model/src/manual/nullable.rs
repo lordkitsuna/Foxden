@@ -10,6 +10,7 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 
 use crate::JfGuid;
+use crate::manual::lenient::Lenient;
 
 /// Reads a nullable value type (`DateTime?`, `int?`, `bool?`, enum? ...):
 /// `null` and the empty string are `None` (`JsonNullableStructConverter`).
@@ -27,7 +28,9 @@ where
     match &value {
         Value::Null => Ok(None),
         Value::String(text) if text.is_empty() => Ok(None),
-        _ => T::deserialize(value).map(Some).map_err(D::Error::custom),
+        _ => T::deserialize(Lenient::new(value))
+            .map(Some)
+            .map_err(D::Error::custom),
     }
 }
 

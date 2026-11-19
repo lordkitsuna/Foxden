@@ -240,7 +240,7 @@ mod tests {
             "use crate::generated::enums::{Kind};\n",
             "use serde_json::Value;\n",
             "/// One of two.\n#[derive(Debug, Clone, PartialEq)]\npub enum Either {\n    Node(NodeEither),\n    Leaf(Leaf),\n}\n",
-            "        if let Ok(variant) = NodeEither::deserialize(&value) {\n            return Ok(Self::Node(variant));\n",
+            "        if let Ok(variant) = NodeEither::deserialize(Lenient::new(value.clone())) {\n            return Ok(Self::Node(variant));\n",
         ] {
             assert!(text.contains(expected), "missing {expected:?} in:\n{text}");
         }

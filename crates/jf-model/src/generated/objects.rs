@@ -28,6 +28,7 @@ use crate::generated::enums::{
     TranscodeReason, TranscodeSeekInfo, TransportStreamTimestamp, TrickplayScanBehavior,
     UnratedItem, Video3DFormat, VideoRange, VideoRangeType, VideoType,
 };
+use crate::manual::lenient::Lenient;
 use crate::manual::tagged::Tagged;
 
 /// An entity representing a user's access schedule.
@@ -7539,10 +7540,10 @@ impl<'de> Deserialize<'de> for WebSocketMessage {
         use serde::de::Error as _;
 
         let value = Value::deserialize(deserializer)?;
-        if let Ok(variant) = InboundWebSocketMessage::deserialize(&value) {
+        if let Ok(variant) = InboundWebSocketMessage::deserialize(Lenient::new(value.clone())) {
             return Ok(Self::Inbound(variant));
         }
-        if let Ok(variant) = OutboundWebSocketMessage::deserialize(&value) {
+        if let Ok(variant) = OutboundWebSocketMessage::deserialize(Lenient::new(value)) {
             return Ok(Self::Outbound(variant));
         }
         Err(D::Error::custom(

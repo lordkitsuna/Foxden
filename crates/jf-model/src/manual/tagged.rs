@@ -10,6 +10,8 @@ use serde::de::DeserializeOwned;
 use serde::de::Error;
 use serde_json::Value;
 
+use crate::manual::lenient::Lenient;
+
 /// A oneOf object read whole, with the value of its discriminator property.
 pub struct Tagged {
     /// The discriminator value (e.g. `"KeepAlive"`).
@@ -63,12 +65,12 @@ impl Tagged {
         self.tag.parse::<T>().map_err(E::custom)
     }
 
-    /// The whole object as the variant struct.
+    /// The whole object as the variant struct, read leniently.
     ///
     /// # Errors
     /// Fails when the object does not deserialize as `T`.
     pub fn into_variant<T: DeserializeOwned, E: Error>(self) -> Result<T, E> {
-        T::deserialize(self.value).map_err(E::custom)
+        T::deserialize(Lenient::new(self.value)).map_err(E::custom)
     }
 
     /// The error for a discriminator this oneOf does not map.

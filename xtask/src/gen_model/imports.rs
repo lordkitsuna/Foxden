@@ -8,6 +8,7 @@ pub enum Import {
     BTreeMap,
     JfDateTime,
     JfGuid,
+    Lenient,
     Tagged,
     Value,
 }
@@ -56,6 +57,9 @@ impl<'spec> Imports<'spec> {
                 "use crate::generated::enums::{{{}}};\n",
                 names.join(", ")
             ));
+        }
+        if self.fixed.contains(&Import::Lenient) {
+            text.push_str("use crate::manual::lenient::Lenient;\n");
         }
         if self.fixed.contains(&Import::Tagged) {
             text.push_str("use crate::manual::tagged::Tagged;\n");
