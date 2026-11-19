@@ -84,11 +84,13 @@ These decisions are final; do not re-open them.
   - **Unmatched items** (no NFO, no embedded tags) still appear, titled from the
     filename, and are listed in a dashboard report so the user can fix them in
     their manager.
-- **Web client:** Leptos 0.8, **client-side rendered** (WASM, built with
-  `trunk`), in `crates/jf-web`. The server serves the built `dist/` with
-  tower-http `ServeDir` (SPA fallback to `index.html`). SSR + hydration via
-  `leptos_axum` is a possible later upgrade, not part of the MVP. The client talks to the server only through the public
-  API (`jf-model` DTOs shared with the server). UI strings are reused from
+- **Web client (ADR 0007):** Leptos 0.8 in **islands mode** with
+  `leptos_axum`, in `crates/jf-web`: pages are rendered on the server and
+  streamed as HTML; only interactive parts (player, queue, menus, forms) are
+  WASM islands; the islands router keeps them alive across navigation.
+  Server rendering uses the API's service functions directly; islands call
+  the public API (`jf-model` DTOs). The layout follows jellyfin-web's look
+  (not pixel for pixel). UI strings are reused from
   `reference/web/src/strings/*.json`.
 - **First usable release (MVP) scope:** movies, TV and music libraries: scan,
   metadata, browse, direct play, remux, transcode fallback, users, web client.
@@ -128,7 +130,7 @@ crates/
   jf-auth/     users, passwords, tokens, auth header, sessions
   jf-api/      axum routers (thin), extractors (auth), error mapping
   jf-server/   the binary: wiring, startup, scheduled tasks, WebSocket
-  jf-web/      Leptos CSR client
+  jf-web/      Leptos islands web client (SSR + WASM islands)
 xtask/         codegen (spec → jf-model), helper commands
 spec/          OpenAPI spec (committed)
 docs/          porting notes: wire-format.md, decisions, per-phase notes
@@ -460,7 +462,12 @@ Sources: `Emby.Server.Implementations/Library` (10.2K, resolvers 2.5K),
 - P9.1 Image store: serve the local artwork found in P6.5; fetch-on-first-use
   of NFO image URLs into the cache (`Metadata.FetchNfoImageUrls`).
 - P9.2 Processing: decode, resize/crop, JPEG/PNG/WebP output, blurhash, cache
-  keyed like Jellyfin's image tags.
+  keyed like Jellyfin's image tags (plus the output format).
+- P9.2b JPEG XL output (ADR 0008): libjxl via `jpegxl-rs` (vendored);
+  lossless recompression of JPEG artwork served at its own size (verify the
+  JPEG-transcode API), high-quality VarDCT/Modular from pixels otherwise;
+  sent only when asked (`Accept: image/jxl` without an explicit `format`,
+  or our web client's `<picture>`). Never rewrite users' files.
 - P9.3 `ImageController` part 1 (item images, GET/HEAD with all size params).
 - P9.4 `ImageController` part 2 (user, person, genre... images; upload/delete).
 
@@ -521,16 +528,28 @@ are replaced by the GPU pipeline (Phase 16).
 - P14.4 Remaining admin endpoints: Configuration, Environment, Devices,
   Dashboard, Backup (our own format), ClientLog.
 
-### Phase 15: Web client (jf-web, Leptos CSR)
-Look and feel follow jellyfin-web; components are rewritten, not transliterated.
-- P15.1 App shell, routing, theme (SCSS → plain CSS), i18n loader for strings.
-- P15.2 API client layer over `jf-model` (gloo-net), auth/server selection.
-- P15.3 Home screen sections, cards, lazy images.
-- P15.4 Library views (movies, TV, music) with sort/filter.
+### Phase 15: Web client (jf-web, Leptos islands, ADR 0007)
+The layout follows jellyfin-web's overall look; components are rewritten,
+not transliterated. Targets: fast first paint and small pages on weak mobile
+connections, modest memory, a modern feel.
+- P15.0 Prototype: poster grid, details page and a player island; measure
+  page weight and first paint on a throttled connection; settle the
+  `ssr`/`hydrate` crate layout and the layer table (ADR if it changes).
+- P15.1 App shell, routing (islands router), theme (SCSS → plain CSS), i18n
+  loader for strings, service worker (app shell, recent pages, images).
+- P15.2 Data layer: server-side reads through the API services; island API
+  client over `jf-model` (gloo-net), auth/server selection.
+- P15.3 Home screen sections, cards; images as `<picture>` with JXL, WebP
+  and JPEG sources sized per card (`srcset`), blurhash placeholders, lazy
+  loading; caching (ETag, `Cache-Control`) and Brotli from P20.2/P20.3
+  pulled forward here.
+- P15.4 Library views (movies, TV, music) with sort/filter; paged and
+  virtualized grids.
 - P15.5 Item details pages (movie, series, season, episode, album, artist).
-- P15.6 Video player: `<video>` + native HLS or our MSE loader (Rust, web-sys;
-  no hls.js), OSD, subtitle tracks, audio tracks, progress reporting.
-- P15.7 Audio player, queue, now playing bar.
+- P15.6 Video player island: `<video>` + native HLS or our MSE loader
+  (Rust, web-sys; no hls.js), OSD, subtitle tracks, audio tracks, progress
+  reporting, recovery from network drops.
+- P15.7 Audio player island, queue, now playing bar.
 - P15.8 Search, favourites, user settings.
 - P15.9 Startup wizard and admin dashboard (users, libraries, playback,
   scheduled tasks, logs, devices).

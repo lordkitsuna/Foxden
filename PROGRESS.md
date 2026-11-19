@@ -276,6 +276,9 @@ Before any DTO with a dictionary is served (Phase 8 at the latest):
 serde-level CamelCase.
 
 ## Notes / gotchas
+- Web client is Leptos islands (ADR 0007, user decision 2026-11-19);
+  images get JPEG XL output when asked (ADR 0008). Phase 15 starts with a
+  prototype (P15.0).
 - Disk: the session has a fixed allowance; `target/` grows to ~30 GB. On
   "No space left on device" delete `target/debug/incremental`.
 - Generated names for acronym properties are awkward (`enable_i_pv4`,
