@@ -64,6 +64,25 @@ naming policy.
   (IPv4-mapped → IPv4, loopback when unknown), scheme (`http` unless
   forwarded), host (`Host`, HTTP/2 authority, or forwarded).
 
+## Credentials (`AuthorizationContext`)
+
+- Header: `Authorization`; if it is missing or empty and
+  `EnableLegacyAuthorization` (default `true`) is on, `X-Emby-Authorization`.
+  Only the first value is read. Scheme `MediaBrowser` (any case), or `Emby`
+  with legacy on, then a space; anything else means no parameters.
+- Parameters (`GetParts`): split on commas outside `"`; key = text before
+  `=`, trimmed, **case-sensitive**, last duplicate wins; value = raw text
+  with leading/trailing `"` removed (spaces are not trimmed, so `a= "b"`
+  gives ` "b`), then `WebUtility.UrlDecode` (`+` → space, `%XX` bytes as
+  UTF-8 with U+FFFD for invalid, lone `%` kept). Bare empty values are
+  dropped; `""` gives an empty value.
+- Read keys: `DeviceId`, `Device`, `Client`, `Version`, `Token`.
+- Token fallbacks while the token is missing or empty: `X-Emby-Token`
+  (legacy), `X-MediaBrowser-Token` (legacy), query `ApiKey`, query `api_key`
+  (legacy). Query names match in any case; repeated values join with `,`.
+- Not yet ported (P4.2c): the device/API-key lookup that fills missing
+  client fields and sets `IsAuthenticated`/`IsApiKey`.
+
 ## Request bodies (MVC)
 
 ASP.NET's MVC JSON options start from `JsonSerializerDefaults.Web`, and

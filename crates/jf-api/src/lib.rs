@@ -9,6 +9,7 @@ pub mod config_defaults;
 mod config_store;
 mod json_body;
 mod query_params;
+mod request_credentials;
 mod route_paths;
 
 pub use api_error::ApiError;
@@ -25,4 +26,5 @@ pub use json_body::JsonBody;
 pub use json_body::JsonBodyRejection;
 pub use query_params::QueryError;
 pub use query_params::QueryParams;
+pub use request_credentials::request_credentials;
 pub use route_paths::RoutePaths;

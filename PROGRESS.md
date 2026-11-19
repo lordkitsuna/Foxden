@@ -193,13 +193,22 @@ supervisor, graceful shutdown).
   socket marked by `UnixSocketPeer`. Note: Jellyfin on a socket without
   KnownProxies sees every client as loopback; we use the proxy's last hop.
   Facts in docs/wire-format.md. 162 tests.
+- P4.2b: jf-auth `parse_parts`/`authorization_parameters`, `url_decode`
+  (.NET `WebUtility.UrlDecode`), `RequestCredentials::from_sources` with
+  Jellyfin's legacy switches and token order; jf-api
+  `request_credentials(headers, query, legacy)` and `QueryParams::joined`.
+  Jellyfin's GetParts test cases ported. Facts in docs/wire-format.md
+  "Credentials". 171 tests.
 
 ## Next
-P4.2b: auth header parsing (`Authorization: MediaBrowser k="v", ...`,
-`X-Emby-Authorization`, `X-Emby-Token`, `X-MediaBrowser-Token`, `api_key`
-and `ApiKey` query; `Jellyfin.Server.Implementations/Security/
-AuthorizationContext.cs`) into an `AuthorizationInfo`, with tests from
-Jellyfin's AuthorizationContext tests. Then P4.2c guards and policies.
+P4.2c: `AuthorizationInfo` (jf-auth + jf-db repositories for `devices` and
+`api_keys`): token → device (fill missing client/device/version, update
+device name/version unless the client contains "chromecast", bump
+`date_last_activity` after 3 minutes) or API key (server id/name/version);
+user loaded. Then the axum extractors/guards in jf-api: Jellyfin's
+`CustomAuthenticationHandler` + policies (`DefaultAuthorization`,
+`RequiresElevation`, `FirstTimeSetupOrElevated`, `LocalAccessOrRequiresElevation`,
+...; read `Jellyfin.Api/Auth`), with the 401/403 shapes recorded.
 
 ## Notes / gotchas
 - Generated names for acronym properties are awkward (`enable_i_pv4`,

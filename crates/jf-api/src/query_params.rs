@@ -69,6 +69,14 @@ impl QueryParams {
         self.values(name).next()
     }
 
+    /// Every value of `name` joined with `,` (.NET `StringValues.ToString`,
+    /// as `Request.Query[name]` read as a string); `None` when absent.
+    #[must_use]
+    pub fn joined(&self, name: &str) -> Option<String> {
+        let values: Vec<&str> = self.values(name).collect();
+        (!values.is_empty()).then(|| values.join(","))
+    }
+
     /// A scalar parameter (MVC `SimpleTypeModelBinder`): absent or blank is
     /// `None`; otherwise the trimmed first value must parse. Numbers, GUIDs
     /// and non-nullable enums bind this way. Use [`Self::optional_bool`]

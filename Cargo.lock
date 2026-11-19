@@ -1452,6 +1452,7 @@ dependencies = [
  "axum",
  "chrono",
  "form_urlencoded",
+ "jf-auth",
  "jf-db",
  "jf-model",
  "serde",
