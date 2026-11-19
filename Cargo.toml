@@ -52,7 +52,6 @@ anyhow = "1.0.104"
 cargo_metadata = "0.23.1"
 chrono = { version = "0.4.45", features = ["serde"] }
 console_error_panic_hook = "0.1.7"
-fancy-regex = "0.20.2"
 form_urlencoded = "1.2.2"
 leptos = { version = "0.8.23", features = ["csr"] }
 serde = { version = "1.0.229", features = ["derive"] }

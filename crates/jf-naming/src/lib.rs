@@ -1,8 +1,2 @@
-//! Pure filename parsing, port of Emby.Naming (L1).
-//!
-//! Modules follow the C# namespaces (`Emby.Naming.Common`,
-//! `Emby.Naming.Video`, ...). Regex patterns are ported verbatim and compiled
-//! case-insensitively, as the C# `RegexOptions.IgnoreCase` does.
-
-pub mod common;
-pub mod video;
+//! File layout as Sonarr/Radarr/Lidarr write it (L1): sidecar pairing,
+//! extras folders, and a small no-NFO fallback parser (ADR 0003).

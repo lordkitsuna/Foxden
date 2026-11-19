@@ -1,4 +1,7 @@
-# Naming port split (Phase 2)
+# Naming port split (Phase 2) — superseded
+
+> Superseded by ADR 0003 (*arr naming instead of an Emby.Naming port).
+> Kept as the inventory of Emby.Naming for reference.
 
 Inventory of `reference/server/Emby.Naming/` (39 source files, ~3950 lines) and
 `reference/server/tests/Jellyfin.Naming.Tests/` (28 test files, ~3100 lines),

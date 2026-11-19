@@ -10,7 +10,8 @@ subprocess fallback. Full decisions: PLAN.md section 1.
 - API contract: `spec/jellyfin-openapi-10.11.11.json`.
 - Architecture, design and performance rules: PLAN.md section 3 (apply always).
 - Plan and sub-step list: PLAN.md section 5 (read only the phase you need).
-- Wire facts: `docs/wire-format.md`; naming inventory/split: `docs/naming-split.md`.
+- Wire facts: `docs/wire-format.md`. Naming follows the *arr layout
+  (ADR 0003); `docs/naming-split.md` is the superseded Emby.Naming inventory.
 - Code style: `STYLE.md`; agent workflow: `AGENTS.md`.
 
 ## Plan
@@ -68,21 +69,14 @@ Phases 0–19 in PLAN.md. Current phase: 2 (Naming).
   `empty_as_none`, `Tagged::into_variant`, the WebSocketMessage first-match,
   and `jf_api::JsonBody<T>` (empty body → 400; plain-text errors until
   Phase 4). 65 tests. Phase 1 complete.
-- P2.1: `jf_core::ExtraType`; jf-naming `common::{MediaType, EpisodeExpression,
-  CaptureStyle}` and `video::{ExtraRule, ExtraRuleType, StubTypeRule,
-  Format3DRule, FileStackRule, PartNumbering, StackMatch}`. Patterns compile
-  once with a `(?i)` prefix (fancy-regex 0.20.2); `EpisodeExpression` uses
-  builders (`named()`, `by_date(formats)`, `optimistic()`,
-  `without_absolute_episode_numbers()`); IsByDate = `date_formats.is_some()`
-  (formats in chrono syntax). Rule tokens are `&'static str` (tables are
-  static). A regex that hits fancy-regex's backtrack limit counts as no
-  match. 70 tests.
+- P2.1: `jf_core::ExtraType`. Phase 2 re-planned by ADR 0003 (*arr layout
+  instead of an Emby.Naming port); the Emby.Naming rule types and
+  fancy-regex were removed again.
 
 ## Next
-P2.2: `NamingOptions` (NamingOptions.cs, 913 lines): one module per table
-group (extensions, flags/delimiters, episode expressions, extras/stub/3D/
-stacking rules, clean strings), built once in a `LazyLock`; convert the
-.NET DateTimeFormats to chrono; port NamingOptionsTest.cs.
+P2.2 file kinds by extension, P2.3 sidecar pairing (verify names against
+Sonarr/Radarr source), P2.4 extras folders. P2.5 (no-NFO fallback parser)
+waits for the user's Sonarr/Radarr naming format strings.
 
 ## Notes / gotchas
 - No commit hashes in this file; P0.1/P0.2 history in HISTORY.md.

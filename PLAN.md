@@ -60,10 +60,14 @@ These decisions are final; do not re-open them.
     of the box. Remote providers (TMDB, MusicBrainz...) are optional
     `MetadataProvider` implementations, off by default (Phase 19).
   - **Identity comes from the NFO:** `<uniqueid>` (tvdb/tmdb/imdb...),
-    `<season>`, `<episode>`. Filename parsing (`jf-naming`) is only the
-    fallback when no NFO exists, and is still used to find videos, extras,
-    multi-part stacks and versions. NFO numbering always wins (this fixes
-    anime absolute-numbering mismatches).
+    `<season>`, `<episode>`. NFO numbering always wins (this fixes anime
+    absolute-numbering mismatches).
+  - **File naming follows the *arr layout, not Emby.Naming** (ADR 0003):
+    `jf-naming` pairs sidecars with videos the way the *arr Kodi metadata
+    writes them, finds extras folders, and only without an NFO parses names
+    with a small parser for the user's Sonarr/Radarr formats. One video file
+    per item: no multiple versions, multi-part stacks, stub files or 3D
+    filename tags.
   - **Read-only:** the server never writes NFOs or artwork into media folders
     (the manager owns them). User edits from the metadata editor are stored in
     the database as field overrides with locks; re-reading an NFO never
@@ -107,7 +111,7 @@ Cargo.toml            workspace, shared [workspace.dependencies]
 crates/
   jf-model/    API DTOs + enums (generated from the spec by xtask) + wire helpers
   jf-core/     config, paths, errors, ids (GUID "N" format, ticks), shared traits
-  jf-naming/   port of Emby.Naming (pure filename parsing)
+  jf-naming/   *arr file layout: sidecar pairing, extras, no-NFO fallback parser
   jf-db/       sqlx Postgres: migrations, repositories
   jf-library/  library folders, resolvers, item tree, scanner, user data
   jf-probe/    native media probing (replaces ffprobe)
@@ -285,35 +289,28 @@ are strings; `Option` fields skip when null only where Jellyfin does.
   passes to `deserialize_struct`), reads numbers from strings and any token
   into strings. jf-api's JSON extractor uses it. (done)
 
-### Phase 2: Naming (jf-naming), port of Emby.Naming (4.0K lines, 3.1K test lines)
-Pure logic, no IO; the calibration phase for sub-step size. Split from the
-P0.1 inventory in `docs/naming-split.md`, reordered so every sub-step only
-uses types that already exist (`NamingOptions` is built from the rule types).
-Decisions for the whole phase:
-- Regexes: `fancy-regex` (MIT), because the .NET patterns use lookarounds
-  (`(?<=`, `(?!`; 15 in `NamingOptions.cs`). Port patterns verbatim;
-  `RegexOptions.IgnoreCase` → `(?i)`. Compile each table once with
-  `std::sync::LazyLock`, never per call.
-- `ExtraType` is a domain enum in `jf-core` mirroring
-  `MediaBrowser.Model.Entities.ExtraType`; `jf-naming` never uses `jf-model`.
-- P2.1 Shared types: `MediaType`, `EpisodeExpression`, and the rule/model
-  types `NamingOptions` needs: `ExtraRule`, `ExtraRuleType`, `StubTypeRule`,
-  `Format3DRule`, `FileStackRule`, plus `ExtraType` in jf-core (0.3K). (done)
-- P2.2 `NamingOptions` (0.9K, mostly data tables plus `Compile`): one module
-  per table group (extensions, flags/delimiters, episode expressions,
-  extras/stub/3D/stacking rules, clean strings) so files stay ≤ ~400 lines.
-- P2.3 Video part 1: `CleanDateTimeParser`, `CleanStringParser`,
-  `Format3DParser`, `StubResolver`, `ExtraRuleResolver` + their result types
-  (0.4K).
-- P2.4 Video part 2: `VideoResolver`, `VideoFileInfo`, `VideoInfo` (0.35K).
-- P2.5 Video part 3: `StackResolver`, `VideoListResolver`, `FileStack` (0.4K).
-- P2.6 TV part 1: `EpisodePathParser`, `EpisodeResolver`, `EpisodeInfo`,
-  `TvParserHelpers` + result types (0.5K).
-- P2.7 TV part 2: `SeasonPathParser`, `SeriesPathParser`, `SeriesResolver`,
-  `SeriesInfo` + result types (0.4K).
-- P2.8 Audio + AudioBook: `AlbumParser`, `AudioFileParser`, AudioBook parsers,
-  `AudioBookListResolver`, `AudioBookResolver` + models (0.6K).
-- P2.9 ExternalFiles: `ExternalPathParser` + result (0.2K).
+### Phase 2: Naming (jf-naming), *arr layout (ADR 0003)
+Pure logic, no IO. Replaces the Emby.Naming port (old split in
+`docs/naming-split.md`, superseded). Facts about what Sonarr/Radarr write come
+from their source (Kodi/Xbmc metadata consumers, extra-file handling) and the
+user's real files, never from memory. Regexes, if any, use the `regex` crate
+(the *arr formats need no lookarounds), compiled once in a `LazyLock`.
+- P2.1 `ExtraType` in jf-core (mirrors `MediaBrowser.Model.Entities.ExtraType`
+  for the API). (done; the other P2.1 Emby.Naming types were removed)
+- P2.2 File kinds: video/audio/subtitle/NFO/image by extension (extension
+  lists taken from Jellyfin's `NamingOptions.cs` as data).
+- P2.3 Sidecar pairing as the *arr Kodi metadata names them: `<file>.nfo`,
+  `movie.nfo`, `tvshow.nfo`, `season.nfo`; `poster`/`fanart`/`banner`/
+  `clearlogo`, `seasonNN-*`, `season-specials-*`, `<file>-thumb`; external
+  subtitles `<file>.<lang>[.forced|.sdh|.cc|.default].<ext>` (replaces
+  `ExternalPathParser`).
+- P2.4 Extras: extras folders (`trailers`, `featurettes`, `behind the scenes`,
+  `deleted scenes`, `interviews`, `scenes`, `samples`, `shorts`, `extras`,
+  `other`, `theme-music`, `backdrops`) → `ExtraType`.
+- P2.5 No-NFO fallback parser for the user's Sonarr/Radarr naming formats
+  (episode file incl. multi-episode style, season and series folders,
+  Specials = season 0, movie file and folder). Waits for the user's format
+  strings. Tests from real file names.
 
 ### Phase 3: Database and domain model (jf-db, jf-core)
 Before P3.1 the user provides a dev Postgres (apply bundle) and `DATABASE_URL`
@@ -403,8 +400,8 @@ Sources: `Emby.Server.Implementations/Library` (10.2K, resolvers 2.5K),
 `LibraryManager`, `MediaBrowser.Controller/Entities`.
 - P7.1 Virtual folders (libraries) config + `LibraryStructureController`.
 - P7.2 File system walker, ignore rules (`.ignore`, CoreResolutionIgnoreRule).
-- P7.3 Movie resolver (+ extras, multi-part stacks, multi-version); identity
-  from the movie NFO when present.
+- P7.3 Movie resolver (+ extras folders; one video file per movie, ADR 0003);
+  identity from the movie NFO when present.
 - P7.4 Series/Season/Episode resolvers; season/episode numbers from NFOs first,
   `jf-naming` only as fallback.
 - P7.5 Music: artist/album/track resolvers from embedded tags first.
