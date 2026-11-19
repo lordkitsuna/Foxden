@@ -1,0 +1,62 @@
+# *arr file layout (ADR 0003)
+
+What Sonarr/Radarr write next to the media, and the user's naming formats.
+Sources: Sonarr/Radarr `develop` (`src/NzbDrone.Core/Extras/...`), checked
+2026-11-18; the user's settings and file listings.
+
+## Metadata files (Kodi/XBMC consumer)
+
+| File | Writer | Source |
+|---|---|---|
+| `tvshow.nfo` (series folder) | Sonarr | `Extras/Metadata/Consumers/Xbmc/XbmcMetadata.cs:121,275` |
+| `<episode file stem>.nfo` | Sonarr | `XbmcMetadata.cs` `GetEpisodeMetadataFilename` (`Path.ChangeExtension(path, "nfo")`) |
+| `<movie file stem>.nfo`, or `movie.nfo` with "Use Movie Nfo" (default off) | Radarr | Radarr `XbmcMetadata.cs` `GetMovieMetadataFilename`; `XbmcMetadataSettings.cs:20` |
+| `season.nfo` | not written by Sonarr; Jellyfin/Kodi convention, read if present | — |
+
+## Images
+
+| File | Writer | Source |
+|---|---|---|
+| `<type>.<ext>` in the series/movie folder: Sonarr `poster`, `banner`, `fanart` (+ any other cover type lowercased, e.g. `clearlogo`); Radarr `poster`, `banner`, `fanart`, `clearart`, `discart`, `keyart`, `landscape`, `logo`, `backdrop`, `clearlogo` | both | Sonarr `XbmcMetadata.cs:45,483-491`; Radarr `XbmcMetadata.cs:52,463-471` |
+| `seasonNN-<type>.jpg`, `season-specials-<type>.jpg` (season 0), `season-all-<type>.jpg` (read only) | Sonarr | `XbmcMetadata.cs:46,494-506` |
+| `<episode file stem>-thumb.jpg` | Sonarr | `XbmcMetadata.cs:47,514-517` |
+| `<movie file stem>-<type>.<ext>` (`thumb`, `poster`, ... as above) | Radarr detects these | Radarr `XbmcMetadata.cs:53` |
+
+## Subtitles
+
+`<video stem>[.<title>[ - <copy>] | .<copy>][.<2-letter ISO 639-1>][.<tags>].<ext>`,
+tags from `forced`, `foreign`, `default`, `cc`, `psdh`, `sdh` joined with `.`
+(Sonarr `Extras/Subtitles/SubtitleService.cs:241-275`; the reader regexes in
+`Parser/LanguageParser.cs:34-38` also accept 3-letter codes and `-_ ` separators).
+
+## Extras (convention, not written by *arr)
+
+Folders (case-insensitive) → `ExtraType`, from Jellyfin `NamingOptions.cs`:
+`trailers` Trailer, `backdrops` ThemeVideo, `theme-music` ThemeSong,
+`behind the scenes` BehindTheScenes, `deleted scenes` DeletedScene,
+`interviews` Interview, `scenes` Scene, `samples` Sample, `shorts` Short,
+`featurettes` Featurette, `clips` Clip, `extras`/`extra`/`other` Unknown.
+Files: `trailer.<video>` Trailer, `sample.<video>` Sample, `theme.<audio>`
+ThemeSong.
+
+## The user's naming formats
+
+Sonarr (Settings → Media Management):
+- Standard episode: `S{season:00}E{episode:00} {Episode Title}` →
+  `S01E01 Episode Title.mkv`; multi-episode `S01E01-E03 Episode Title`
+  (prefixed range). The series title is not in the file name; it comes from
+  the series folder.
+- Daily episode: `{Series Title} {Air-Date} {Episode Title}` →
+  `The Series Title's! 2013-10-30 Episode Title.mkv`.
+- Anime episode: same as standard.
+- Season folder: `Season {season:00}` → `Season 01`.
+- Series and specials folder formats: not given; assumed Sonarr defaults
+  (`{Series Title}`, `Specials`).
+
+Radarr (from a real listing): folder and file `{Movie Title} ({Release Year})`,
+e.g. `Ant-Man and the Wasp (2018)/Ant-Man and the Wasp (2018).mkv`, with
+`<file stem>.nfo`, `poster.jpg`, `fanart.jpg` beside it. Colons in titles are
+replaced (`Ant-Man and the Wasp - Quantumania (2023)`), so a file-name title
+is only an approximation of the NFO title.
+
+Fixtures: `testdata/nfo/sonarr-*.nfo`, `testdata/nfo/radarr-movie.nfo`.

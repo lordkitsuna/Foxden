@@ -290,7 +290,8 @@ are strings; `Option` fields skip when null only where Jellyfin does.
   into strings. jf-api's JSON extractor uses it. (done)
 
 ### Phase 2: Naming (jf-naming), *arr layout (ADR 0003)
-Pure logic, no IO. Replaces the Emby.Naming port (old split in
+Pure logic, no IO. Facts and the user's formats: `docs/arr-layout.md`.
+Replaces the Emby.Naming port (old split in
 `docs/naming-split.md`, superseded). Facts about what Sonarr/Radarr write come
 from their source (Kodi/Xbmc metadata consumers, extra-file handling) and the
 user's real files, never from memory. Regexes, if any, use the `regex` crate
@@ -298,7 +299,7 @@ user's real files, never from memory. Regexes, if any, use the `regex` crate
 - P2.1 `ExtraType` in jf-core (mirrors `MediaBrowser.Model.Entities.ExtraType`
   for the API). (done; the other P2.1 Emby.Naming types were removed)
 - P2.2 File kinds: video/audio/subtitle/NFO/image by extension (extension
-  lists taken from Jellyfin's `NamingOptions.cs` as data).
+  lists taken from Jellyfin's `NamingOptions.cs` as data). (done)
 - P2.3 Sidecar pairing as the *arr Kodi metadata names them: `<file>.nfo`,
   `movie.nfo`, `tvshow.nfo`, `season.nfo`; `poster`/`fanart`/`banner`/
   `clearlogo`, `seasonNN-*`, `season-specials-*`, `<file>-thumb`; external

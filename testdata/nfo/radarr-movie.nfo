@@ -1,0 +1,384 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+<movie>
+  <title>Ant-Man and the Wasp: Quantumania</title>
+  <originaltitle>Ant-Man and the Wasp: Quantumania</originaltitle>
+  <sorttitle>antman and the wasp quantumania</sorttitle>
+  <ratings>
+    <rating name="imdb" max="10" default="true">
+      <value>6</value>
+      <votes>283306</votes>
+    </rating>
+    <rating name="themoviedb" max="10">
+      <value>6.194</value>
+      <votes>6268</votes>
+    </rating>
+    <rating name="tomatometerallcritics" max="100">
+      <value>46</value>
+    </rating>
+  </ratings>
+  <rating>6.194</rating>
+  <criticrating>46</criticrating>
+  <userrating />
+  <top250 />
+  <outline />
+  <plot>Super-Hero partners Scott Lang and Hope van Dyne, along with with Hope's parents Janet van Dyne and Hank Pym, and Scott's daughter Cassie Lang, find themselves exploring the Quantum Realm, interacting with strange new creatures and embarking on an adventure that will push them beyond the limits of what they thought possible.</plot>
+  <tagline />
+  <runtime>125</runtime>
+  <thumb aspect="poster" preview="https://image.tmdb.org/t/p/original/qnqGbB22YJ7dSs4o6M7exTpNxPz.jpg">https://image.tmdb.org/t/p/original/qnqGbB22YJ7dSs4o6M7exTpNxPz.jpg</thumb>
+  <fanart>
+    <thumb preview="https://image.tmdb.org/t/p/original/m8JTwHFwX7I7JY5fPe4SjqejWag.jpg">https://image.tmdb.org/t/p/original/m8JTwHFwX7I7JY5fPe4SjqejWag.jpg</thumb>
+  </fanart>
+  <mpaa>PG-13</mpaa>
+  <playcount />
+  <lastplayed />
+  <id>640146</id>
+  <uniqueid type="tmdb" default="true">640146</uniqueid>
+  <uniqueid type="imdb">tt10954600</uniqueid>
+  <genre>Action</genre>
+  <genre>Adventure</genre>
+  <genre>Science Fiction</genre>
+  <country />
+  <set tmdbcolid="422834">
+    <name>Ant-Man Collection</name>
+    <overview />
+  </set>
+  <status>Released</status>
+  <director>Peyton Reed</director>
+  <premiered>2023-02-15</premiered>
+  <year>2023</year>
+  <studio>Marvel Studios</studio>
+  <trailer>plugin://plugin.video.youtube/play/?video_id=5WfTEZJnv_8</trailer>
+  <watched>false</watched>
+  <fileinfo>
+    <streamdetails>
+      <video>
+        <aspect>1.8972332</aspect>
+        <bitrate>16349026</bitrate>
+        <codec>x264</codec>
+        <framerate>23.976023976023976023976023976</framerate>
+        <height>1012</height>
+        <scantype>Progressive</scantype>
+        <width>1920</width>
+        <duration>124.48853333333334</duration>
+        <durationinseconds>7469</durationinseconds>
+        <hdrtype></hdrtype>
+      </video>
+      <audio>
+        <bitrate>1536000</bitrate>
+        <channels>8</channels>
+        <codec>EAC3</codec>
+        <language>engeng</language>
+      </audio>
+      <subtitle>
+        <language>eng</language>
+      </subtitle>
+      <subtitle>
+        <language>eng</language>
+      </subtitle>
+      <subtitle>
+        <language>ara</language>
+      </subtitle>
+      <subtitle>
+        <language>bul</language>
+      </subtitle>
+      <subtitle>
+        <language>chi</language>
+      </subtitle>
+      <subtitle>
+        <language>chi</language>
+      </subtitle>
+      <subtitle>
+        <language>chi</language>
+      </subtitle>
+      <subtitle>
+        <language>hrv</language>
+      </subtitle>
+      <subtitle>
+        <language>cze</language>
+      </subtitle>
+      <subtitle>
+        <language>dan</language>
+      </subtitle>
+      <subtitle>
+        <language>dut</language>
+      </subtitle>
+      <subtitle>
+        <language>est</language>
+      </subtitle>
+      <subtitle>
+        <language>fin</language>
+      </subtitle>
+      <subtitle>
+        <language>fre</language>
+      </subtitle>
+      <subtitle>
+        <language>fre</language>
+      </subtitle>
+      <subtitle>
+        <language>ger</language>
+      </subtitle>
+      <subtitle>
+        <language>gre</language>
+      </subtitle>
+      <subtitle>
+        <language>heb</language>
+      </subtitle>
+      <subtitle>
+        <language>hun</language>
+      </subtitle>
+      <subtitle>
+        <language>ice</language>
+      </subtitle>
+      <subtitle>
+        <language>ind</language>
+      </subtitle>
+      <subtitle>
+        <language>ita</language>
+      </subtitle>
+      <subtitle>
+        <language>jpn</language>
+      </subtitle>
+      <subtitle>
+        <language>kor</language>
+      </subtitle>
+      <subtitle>
+        <language>lav</language>
+      </subtitle>
+      <subtitle>
+        <language>lit</language>
+      </subtitle>
+      <subtitle>
+        <language>may</language>
+      </subtitle>
+      <subtitle>
+        <language>nor</language>
+      </subtitle>
+      <subtitle>
+        <language>pol</language>
+      </subtitle>
+      <subtitle>
+        <language>por</language>
+      </subtitle>
+      <subtitle>
+        <language>por</language>
+      </subtitle>
+      <subtitle>
+        <language>rum</language>
+      </subtitle>
+      <subtitle>
+        <language>rus</language>
+      </subtitle>
+      <subtitle>
+        <language>slo</language>
+      </subtitle>
+      <subtitle>
+        <language>slv</language>
+      </subtitle>
+      <subtitle>
+        <language>spa</language>
+      </subtitle>
+      <subtitle>
+        <language>spa</language>
+      </subtitle>
+      <subtitle>
+        <language>swe</language>
+      </subtitle>
+      <subtitle>
+        <language>tha</language>
+      </subtitle>
+      <subtitle>
+        <language>tur</language>
+      </subtitle>
+      <subtitle>
+        <language>ukr</language>
+      </subtitle>
+      <subtitle>
+        <language>eng</language>
+      </subtitle>
+      <subtitle>
+        <language>eng</language>
+      </subtitle>
+      <subtitle>
+        <language>fre</language>
+      </subtitle>
+      <subtitle>
+        <language>spa</language>
+      </subtitle>
+    </streamdetails>
+  </fileinfo>
+  <actor>
+    <name>Paul Rudd</name>
+    <role>Scott Lang / Ant-Man</role>
+    <order>0</order>
+    <thumb>https://image.tmdb.org/t/p/original/6jtwNOLKy0LdsRAKwZqgYMAfd5n.jpg</thumb>
+  </actor>
+  <actor>
+    <name>Evangeline Lilly</name>
+    <role>Hope Van Dyne / The Wasp</role>
+    <order>1</order>
+    <thumb>https://image.tmdb.org/t/p/original/pJHX2jd7ytre3NQbF9nlyWUqxH3.jpg</thumb>
+  </actor>
+  <actor>
+    <name>Michael Douglas</name>
+    <role>Dr. Hank Pym</role>
+    <order>2</order>
+    <thumb>https://image.tmdb.org/t/p/original/kVYGPIZowzXLEQfAGUNOqKjAbBb.jpg</thumb>
+  </actor>
+  <actor>
+    <name>Michelle Pfeiffer</name>
+    <role>Janet Van Dyne</role>
+    <order>3</order>
+    <thumb>https://image.tmdb.org/t/p/original/8qwNMFzmM3BxGKIj1iIqiHHBpx3.jpg</thumb>
+  </actor>
+  <actor>
+    <name>Jonathan Majors</name>
+    <role>Kang the Conqueror</role>
+    <order>4</order>
+    <thumb>https://image.tmdb.org/t/p/original/nsxnMbkl9Lpc12AmYwKi9SmsJ7e.jpg</thumb>
+  </actor>
+  <actor>
+    <name>Kathryn Newton</name>
+    <role>Cassie Lang</role>
+    <order>5</order>
+    <thumb>https://image.tmdb.org/t/p/original/3mos4oK6bps0uhQzW1L7nj5O0Gd.jpg</thumb>
+  </actor>
+  <actor>
+    <name>Corey Stoll</name>
+    <role>M.O.D.O.K.</role>
+    <order>6</order>
+    <thumb>https://image.tmdb.org/t/p/original/2eMxKecTZBiS60gPUVWcimYgGDp.jpg</thumb>
+  </actor>
+  <actor>
+    <name>Bill Murray</name>
+    <role>Lord Krylar</role>
+    <order>7</order>
+    <thumb>https://image.tmdb.org/t/p/original/nnCsJc9x3ZiG3AFyiyc3FPehppy.jpg</thumb>
+  </actor>
+  <actor>
+    <name>Katy O'Brian</name>
+    <role>Jentorra</role>
+    <order>8</order>
+    <thumb>https://image.tmdb.org/t/p/original/b7i6dQrHhCYu4Z9bgaXO5U2hrgP.jpg</thumb>
+  </actor>
+  <actor>
+    <name>William Jackson Harper</name>
+    <role>Quaz</role>
+    <order>9</order>
+    <thumb>https://image.tmdb.org/t/p/original/5Oy037YttIweiqNGaErkalNmH0G.jpg</thumb>
+  </actor>
+  <actor>
+    <name>Jamie Andrew Cutler</name>
+    <role>Xolum</role>
+    <order>10</order>
+    <thumb>https://image.tmdb.org/t/p/original/xQnGZh5WGiD3LRAM47tMpU6eRZr.jpg</thumb>
+  </actor>
+  <actor>
+    <name>David Dastmalchian</name>
+    <role>Veb (voice)</role>
+    <order>11</order>
+    <thumb>https://image.tmdb.org/t/p/original/eLafwcpL64CqzwjjSgKpO7Rv4ae.jpg</thumb>
+  </actor>
+  <actor>
+    <name>Randall Park</name>
+    <role>Jimmy Woo</role>
+    <order>12</order>
+    <thumb>https://image.tmdb.org/t/p/original/u1QpbjVIKegk79DJG9HFmg9Ljv4.jpg</thumb>
+  </actor>
+  <actor>
+    <name>Mark Weinman</name>
+    <role>Patrol Police Officer / On-Set M.O.D.O.K.</role>
+    <order>13</order>
+    <thumb>https://image.tmdb.org/t/p/original/2ayDjV3HaYsovWqcDkBySm06Wrt.jpg</thumb>
+  </actor>
+  <actor>
+    <name>Ross Mullan</name>
+    <role>Axia Restaurant Maitre D'</role>
+    <order>14</order>
+    <thumb>https://image.tmdb.org/t/p/original/zGMN6r58cOZMef3vLk8onxlOHwj.jpg</thumb>
+  </actor>
+  <actor>
+    <name>Tom Clark</name>
+    <role>Axia Restaurant Bartender</role>
+    <order>15</order>
+    <thumb>https://image.tmdb.org/t/p/original/wYQkvbOeiFsNdSjaolyX6ovJPVa.jpg</thumb>
+  </actor>
+  <actor>
+    <name>Leon Cooke</name>
+    <role>Axia Restaurant Bartender</role>
+    <order>16</order>
+    <thumb>https://image.tmdb.org/t/p/original/2ltoe0Ue76EAO0u1D9KbNjj60Kg.jpg</thumb>
+  </actor>
+  <actor>
+    <name>Nathan Blees</name>
+    <role>Axia Restaurant Waiter</role>
+    <order>17</order>
+  </actor>
+  <actor>
+    <name>Durassie Kiangangu</name>
+    <role>Axia Restaurant Waiter</role>
+    <order>18</order>
+    <thumb>https://image.tmdb.org/t/p/original/aKGjaLj00IviD9Naj0axHh2V8tw.jpg</thumb>
+  </actor>
+  <actor>
+    <name>Liran Nathan</name>
+    <role>Axia Restaurant Waiter</role>
+    <order>19</order>
+    <thumb>https://image.tmdb.org/t/p/original/4pcKpaZkqObqhkOpkkv7qIOfmZh.jpg</thumb>
+  </actor>
+  <actor>
+    <name>Sam Symons</name>
+    <role>Krylar's Valet</role>
+    <order>20</order>
+    <thumb>https://image.tmdb.org/t/p/original/myp0afeuzxoiCKxUBgnhscEx105.jpg</thumb>
+  </actor>
+  <actor>
+    <name>Grahame Fox</name>
+    <role>Broccoli Man</role>
+    <order>21</order>
+    <thumb>https://image.tmdb.org/t/p/original/sGn6CPIpnVA9HKd6TvDbBM5ja5r.jpg</thumb>
+  </actor>
+  <actor>
+    <name>Nicola Peluso</name>
+    <role>Corrections Officer</role>
+    <order>22</order>
+  </actor>
+  <actor>
+    <name>Harrison Daniels</name>
+    <role>Booking Officer</role>
+    <order>23</order>
+    <thumb>https://image.tmdb.org/t/p/original/wlLi0CXdN9vroyQ1IgoBfAC9JHM.jpg</thumb>
+  </actor>
+  <actor>
+    <name>Brahmdeo Shannon Ramana</name>
+    <role>Hope's Assistant</role>
+    <order>24</order>
+    <thumb>https://image.tmdb.org/t/p/original/vFEMs0iKo9dMojINSBAuPJwsll2.jpg</thumb>
+  </actor>
+  <actor>
+    <name>Russell Balogh</name>
+    <role>Nomad Leader</role>
+    <order>25</order>
+    <thumb>https://image.tmdb.org/t/p/original/fMQ4y0ebqBfrOuKj3Y0RKEjEi63.jpg</thumb>
+  </actor>
+  <actor>
+    <name>Leonardo Taiwo</name>
+    <role>Quantumnaut Scientist</role>
+    <order>26</order>
+    <thumb>https://image.tmdb.org/t/p/original/hZ8PAD3gFRCJ3T1HDR5e9IcigZL.jpg</thumb>
+  </actor>
+  <actor>
+    <name>Osian Roberts</name>
+    <role>Quantumnaut Lieutenant</role>
+    <order>27</order>
+  </actor>
+  <actor>
+    <name>Lucas Gerstel</name>
+    <role>Book Signing Audience</role>
+    <order>28</order>
+  </actor>
+  <actor>
+    <name>Mia Gerstel</name>
+    <role>Book Signing Audience</role>
+    <order>29</order>
+  </actor>
+</movie>
