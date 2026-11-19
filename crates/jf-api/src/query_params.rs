@@ -69,6 +69,21 @@ impl QueryParams {
         self.values(name).next()
     }
 
+    /// A `[Required]` string parameter: the first value; missing, empty or
+    /// white space fails validation ("The {name} field is required.").
+    ///
+    /// # Errors
+    /// The value is missing or blank.
+    pub fn required(&self, name: &str) -> Result<&str, crate::ApiError> {
+        match self.get(name) {
+            Some(value) if !value.trim().is_empty() => Ok(value),
+            _ => Err(crate::ApiError::Validation(vec![(
+                name.to_owned(),
+                vec![format!("The {name} field is required.")],
+            )])),
+        }
+    }
+
     /// Every value of `name` joined with `,` (.NET `StringValues.ToString`,
     /// as `Request.Query[name]` read as a string); `None` when absent.
     #[must_use]

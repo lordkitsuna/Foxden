@@ -1,6 +1,9 @@
 //! `ServerEnvironment`: what the server knows about how it was started.
 
 use std::fs;
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
+use std::sync::atomic::Ordering;
 
 use jf_core::ServerPaths;
 use tokio_util::sync::CancellationToken;
@@ -17,6 +20,8 @@ pub struct ServerEnvironment {
     pub machine_name: String,
     /// Cancelled when the server begins to shut down.
     pub shutdown: CancellationToken,
+    /// Set by `/System/Restart`: start again after shutting down.
+    restart: Arc<AtomicBool>,
 }
 
 impl ServerEnvironment {
@@ -29,7 +34,27 @@ impl ServerEnvironment {
             package_name: None,
             machine_name: machine_name(),
             shutdown,
+            restart: Arc::default(),
         }
+    }
+
+    /// `SystemManager.Restart`/`Shutdown`: stop after 100 ms, restarting
+    /// afterwards when `restart`.
+    pub fn stop(&self, restart: bool) {
+        if restart {
+            self.restart.store(true, Ordering::SeqCst);
+        }
+        let shutdown = self.shutdown.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+            shutdown.cancel();
+        });
+    }
+
+    /// Whether a restart was requested.
+    #[must_use]
+    pub fn restart_requested(&self) -> bool {
+        self.restart.load(Ordering::SeqCst)
     }
 
     /// An environment with Jellyfin's layout below `dir` (tests and tools).

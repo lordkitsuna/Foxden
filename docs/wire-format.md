@@ -206,6 +206,38 @@ naming policy.
   and (forwarded) remote addresses are equal or both unknown;
   `IsInNetwork` = `IsInLocalNetwork(remote)`.
 - `device.txt` lives in Jellyfin's `DataPath` = `<data>/data`.
+- `GET /System/Info/Storage` (`RequiresElevation`): per folder
+  (`ProgramData`, `Web`, `ImageCache` = `<cache>/images`, `Cache`, `Log`,
+  `InternalMetadata`, `TranscodingTemp`, which is created first as
+  `GetTranscodePath` does) .NET `DriveInfo(path)` on Linux: `statfs`,
+  `FreeSpace` = `f_bsize × f_bavail`, `UsedSpace` = `f_bsize × f_blocks` −
+  free, `StorageType` = `DriveType` from the file system magic
+  (`scripts/gen-drive-types.py` from .NET's tables), `DeviceId` = the path.
+  Any failure (missing folder) → -1, -1, no type, no device. `Libraries`
+  [] until Phase 7.
+- `GET /System/Logs` (`RequiresElevation`): `.txt`/`.log` files directly in
+  the log folder (extension case-sensitive), `DateModified` desc,
+  `DateCreated` desc (birth time when the file system has one), `Name`.
+- `GET /System/Logs/Log?name=` (`RequiresElevation`): case-insensitive name
+  match on any file in the log folder; the file as
+  `text/plain; charset=utf-8` with `Content-Length`, no ranges; unknown →
+  404 with the negotiated string "Log file not found."; missing or blank
+  `name` → MVC validation 400.
+- `POST /System/Restart` (`LocalAccessOrRequiresElevation`, so any LAN
+  client, signed in or not) and `POST /System/Shutdown`
+  (`RequiresElevation`): 204, then stop after 100 ms. Jellyfin restarts its
+  host in-process; we shut down gracefully and re-exec the same binary with
+  the same arguments (same PID).
+- `LocalAddress` uses `InternalHttpPort`, as Jellyfin; the dev-only
+  `--bind` port is not reflected.
+
+## Model validation (`[ApiController]`)
+
+- Invalid model state → 400 `application/problem+json; charset=utf-8`:
+  `{"type":"https://tools.ietf.org/html/rfc9110#section-15.5.1","title":
+  "One or more validation errors occurred.","status":400,"errors":{field:
+  [messages]},"traceId":...}`. A `[Required]` string that is missing, empty
+  or white space: "The {name} field is required." (`QueryParams::required`).
 
 ## Request bodies (MVC)
 

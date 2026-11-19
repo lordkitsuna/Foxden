@@ -32,8 +32,17 @@ use crate::task_supervisor::TaskSupervisor;
 /// How long in-flight requests and tasks get to finish at shutdown.
 const SHUTDOWN_GRACE: Duration = Duration::from_secs(30);
 
-#[tokio::main]
-async fn main() -> anyhow::Result<()> {
+fn main() -> anyhow::Result<()> {
+    let restart = tokio::runtime::Runtime::new()
+        .context("starting the async runtime")?
+        .block_on(run())?;
+    if restart { restart_process() } else { Ok(()) }
+}
+
+/// Runs the server until it stops; returns whether a restart was asked for
+/// (`/System/Restart`). Logs, listeners and the database are closed when it
+/// returns.
+async fn run() -> anyhow::Result<bool> {
     let options = StartupOptions::parse();
     let paths = ServerPaths::new(
         &options.data_dir(),
@@ -74,6 +83,7 @@ async fn main() -> anyhow::Result<()> {
     spawn_signal_watch(&mut supervisor);
     let state = app_state(&options, &paths, config, database.clone(), shutdown.clone())?;
 
+    let environment = Arc::clone(&state.environment);
     let app = jf_server::app(state, &paths.web_dir);
     #[cfg(unix)]
     let (unix_listener, _socket_file) = unix_socket.unzip();
@@ -89,8 +99,29 @@ async fn main() -> anyhow::Result<()> {
 
     supervisor.shutdown(SHUTDOWN_GRACE).await;
     database.close().await;
-    tracing::info!("stopped");
-    Ok(())
+    let restart = environment.restart_requested();
+    tracing::info!(restart, "stopped");
+    Ok(restart)
+}
+
+/// Starts the server again in place: the same executable, arguments and
+/// environment (Jellyfin restarts its host in-process).
+fn restart_process() -> anyhow::Result<()> {
+    let executable = std::env::current_exe().context("finding the server executable")?;
+    let mut command = std::process::Command::new(executable);
+    command.args(std::env::args_os().skip(1));
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+
+        let error = command.exec();
+        Err(error).context("restarting the server")
+    }
+    #[cfg(not(unix))]
+    {
+        command.spawn().context("restarting the server")?;
+        Ok(())
+    }
 }
 
 /// Binds the Unix socket when it is enabled.

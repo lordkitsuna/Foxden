@@ -23,6 +23,9 @@ pub enum ApiError {
     Exception(StatusCode),
     /// A controller status result (`NotFound()`, `BadRequest()`, ...).
     Status(StatusCode),
+    /// MVC's automatic 400 for invalid model state (`[ApiController]`):
+    /// field name → messages, e.g. `name` → "The name field is required.".
+    Validation(Vec<(String, Vec<String>)>),
     /// An authentication challenge (401) or forbid (403): the status only,
     /// as ASP.NET's default `AuthenticationHandler` writes it.
     Bare(StatusCode),
@@ -115,6 +118,7 @@ impl IntoResponse for ApiError {
             }
             Self::Exception(status) => plain_error(status),
             Self::Bare(status) => status.into_response(),
+            Self::Validation(errors) => validation_problem(errors),
             Self::Status(status) => {
                 let Some((kind, title)) = problem_type(status) else {
                     return status.into_response();
@@ -134,6 +138,29 @@ impl IntoResponse for ApiError {
             }
         }
     }
+}
+
+/// `ValidationProblemDetails` as MVC writes it: type, title, status,
+/// errors, traceId; `application/problem+json; charset=utf-8`.
+fn validation_problem(errors: Vec<(String, Vec<String>)>) -> Response {
+    let (kind, _) = problem_type(StatusCode::BAD_REQUEST).unwrap_or(("", ""));
+    let errors: serde_json::Map<String, serde_json::Value> = errors
+        .into_iter()
+        .map(|(field, messages)| (field, serde_json::Value::from(messages)))
+        .collect();
+    let body = serde_json::json!({
+        "type": kind,
+        "title": "One or more validation errors occurred.",
+        "status": 400,
+        "errors": errors,
+        "traceId": trace_id(),
+    });
+    let mut response = (StatusCode::BAD_REQUEST, axum::Json(body)).into_response();
+    response.headers_mut().insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static("application/problem+json; charset=utf-8"),
+    );
+    response
 }
 
 /// `ExceptionMiddleware`'s production response.

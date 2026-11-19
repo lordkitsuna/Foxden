@@ -1,0 +1,145 @@
+//! `SystemController`: storage, logs, restart and shutdown
+//! (`Jellyfin.Api/Controllers/SystemController.cs`, `SystemManager`).
+
+use axum::body::Body;
+use axum::extract::State;
+use axum::http::HeaderValue;
+use axum::http::Method;
+use axum::http::StatusCode;
+use axum::http::header;
+use axum::response::IntoResponse;
+use axum::response::Response;
+use axum::routing::on;
+use jf_model::generated::objects::SystemStorageDto;
+use tokio_util::io::ReaderStream;
+
+use crate::ApiError;
+use crate::ApiRoute;
+use crate::AppState;
+use crate::Authorized;
+use crate::LocalAccessOrRequiresElevation;
+use crate::Negotiation;
+use crate::QueryParams;
+use crate::RequiresElevation;
+use crate::folder_storage;
+use crate::log_files::find_log_file;
+use crate::log_files::list_log_files;
+
+/// The System administration routes.
+pub const SYSTEM_ADMIN_ROUTES: &[ApiRoute] = &[
+    ApiRoute {
+        method: Method::GET,
+        path: "/System/Info/Storage",
+        endpoint: |filter| on(filter, storage),
+    },
+    ApiRoute {
+        method: Method::GET,
+        path: "/System/Logs",
+        endpoint: |filter| on(filter, logs),
+    },
+    ApiRoute {
+        method: Method::GET,
+        path: "/System/Logs/Log",
+        endpoint: |filter| on(filter, log_file),
+    },
+    ApiRoute {
+        method: Method::POST,
+        path: "/System/Restart",
+        endpoint: |filter| on(filter, restart),
+    },
+    ApiRoute {
+        method: Method::POST,
+        path: "/System/Shutdown",
+        endpoint: |filter| on(filter, shutdown),
+    },
+];
+
+/// `GET /System/Info/Storage` (`RequiresElevation`). The transcode folder
+/// is created first, as `GetTranscodePath` does; libraries come with
+/// Phase 7.
+async fn storage(
+    _: Authorized<RequiresElevation>,
+    State(state): State<AppState>,
+    negotiation: Negotiation,
+) -> Result<Response, ApiError> {
+    let paths = &state.environment.paths;
+    let server = state.config.server();
+    let transcodes = paths.transcode_dir();
+    if let Err(error) = std::fs::create_dir_all(&transcodes) {
+        tracing::warn!(%error, path = %transcodes.display(), "cannot create the transcode folder");
+    }
+    let metadata = if server.metadata_path.trim().is_empty() {
+        paths.metadata_dir()
+    } else {
+        server.metadata_path.clone().into()
+    };
+    let full =
+        |path: &std::path::Path| std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
+    negotiation.json(&SystemStorageDto {
+        cache_folder: folder_storage(&full(&paths.cache_dir)),
+        image_cache_folder: folder_storage(&full(&paths.cache_dir.join("images"))),
+        internal_metadata_folder: folder_storage(&full(&metadata)),
+        libraries: Vec::new(),
+        log_folder: folder_storage(&full(&paths.log_dir)),
+        program_data_folder: folder_storage(&full(&paths.data_dir)),
+        transcoding_temp_folder: folder_storage(&full(&transcodes)),
+        web_folder: folder_storage(&full(&paths.web_dir)),
+    })
+}
+
+/// `GET /System/Logs` (`RequiresElevation`).
+async fn logs(
+    _: Authorized<RequiresElevation>,
+    State(state): State<AppState>,
+    negotiation: Negotiation,
+) -> Result<Response, ApiError> {
+    negotiation.json(&list_log_files(&state.environment.paths.log_dir))
+}
+
+/// `GET /System/Logs/Log?name=` (`RequiresElevation`): the file as
+/// `text/plain; charset=utf-8` (no range support, as `File(stream, ...)`),
+/// or 404 with the negotiated string "Log file not found.".
+async fn log_file(
+    _: Authorized<RequiresElevation>,
+    State(state): State<AppState>,
+    query: QueryParams,
+    negotiation: Negotiation,
+) -> Result<Response, ApiError> {
+    let name = query.required("name")?;
+    let Some(path) = find_log_file(&state.environment.paths.log_dir, name) else {
+        let mut response = negotiation.string("Log file not found.")?;
+        *response.status_mut() = StatusCode::NOT_FOUND;
+        return Ok(response);
+    };
+    let file = tokio::fs::File::open(&path)
+        .await
+        .map_err(|error| ApiError::Internal(format!("opening {}: {error}", path.display())))?;
+    let length = file.metadata().await.map(|metadata| metadata.len()).ok();
+    let mut response = Body::from_stream(ReaderStream::new(file)).into_response();
+    let headers = response.headers_mut();
+    headers.insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static("text/plain; charset=utf-8"),
+    );
+    if let Some(length) = length {
+        headers.insert(header::CONTENT_LENGTH, HeaderValue::from(length));
+    }
+    Ok(response)
+}
+
+/// `POST /System/Restart` (`LocalAccessOrRequiresElevation`): 204, then the
+/// server stops after 100 ms and starts again.
+async fn restart(
+    _: Authorized<LocalAccessOrRequiresElevation>,
+    State(state): State<AppState>,
+) -> StatusCode {
+    state.environment.stop(true);
+    StatusCode::NO_CONTENT
+}
+
+/// `POST /System/Shutdown` (`RequiresElevation`): 204, then the server stops
+/// after 100 ms.
+async fn shutdown(_: Authorized<RequiresElevation>, State(state): State<AppState>) -> StatusCode {
+    state.environment.stop(false);
+    StatusCode::NO_CONTENT
+}
