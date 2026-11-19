@@ -231,6 +231,21 @@ naming policy.
 - `LocalAddress` uses `InternalHttpPort`, as Jellyfin; the dev-only
   `--bind` port is not reflected.
 
+## Branding
+
+- Stored as the `branding` named configuration (`branding.toml` here,
+  `branding.xml` in Jellyfin): `LoginDisclaimer`, `CustomCss`,
+  `SplashscreenEnabled` (default false), `SplashscreenLocation`.
+- `GET /Branding/Configuration` (anonymous): `BrandingOptionsDto` without
+  `SplashscreenLocation`; nulls omitted (defaults →
+  `{"SplashscreenEnabled":false}`).
+- `GET /Branding/Css` and `/Branding/Css.css` (anonymous,
+  `[Produces("text/css")]`): `CustomCss ?? ""` as
+  `text/css; charset=utf-8` whatever the `Accept` header (only the CSS
+  formatter can write it). Empty CSS is a 200 with an empty body: the
+  documented 204 needs a null result, which never happens.
+- `/Branding/Splashscreen` belongs to `ImageController` (images phase).
+
 ## Model validation (`[ApiController]`)
 
 - Invalid model state → 400 `application/problem+json; charset=utf-8`:

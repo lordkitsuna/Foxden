@@ -153,6 +153,14 @@ impl Negotiation {
     }
 }
 
+/// A `string` result of an action with `[Produces("text/css")]`: whatever
+/// the `Accept` header, only the CSS formatter can write it, so the text is
+/// sent as `text/css; charset=utf-8` (empty body for "").
+#[must_use]
+pub fn css_response(text: &str) -> Response {
+    with_type(StatusCode::OK, "text/css", text.as_bytes().to_vec())
+}
+
 impl<S: Send + Sync> FromRequestParts<S> for Negotiation {
     type Rejection = Infallible;
 

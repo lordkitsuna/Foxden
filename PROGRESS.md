@@ -253,13 +253,18 @@ supervisor, graceful shutdown).
   then re-exec, checked live: same PID, second start). `ApiError::
   Validation` + `QueryParams::required` (MVC validation 400).
   api-coverage 10 / 388. 219 tests.
+- P4.3d: Branding (`branding_routes.rs`): `/Branding/Configuration`,
+  `/Branding/Css`, `/Branding/Css.css`; `BrandingOptions` in
+  `branding.toml` via `ConfigStore::branding/save_branding`;
+  `css_response` for `[Produces("text/css")]`. Empty CSS is 200 (not the
+  documented 204). api-coverage 13 / 388. 221 tests.
 
 ## Next
-P4.3d: `BrandingController` (`/Branding/Configuration`, `/Branding/Css`,
-`/Branding/Css.css`: branding options from config, CSS via the
-`text/css` formatter, 204 when empty — check the C#). Then P4.3e
-localization (`/Localization/Cultures`, `Countries`, `ParentalRatings`,
-`Options`; Jellyfin's embedded JSON data files). Before any DTO with a
+P4.3e: `LocalizationController` (`/Localization/Cultures`, `Countries`,
+`ParentalRatings`, `Options`; `FirstTimeSetupOrDefault`): read
+`LocalizationManager` and its embedded data (`Emby.Server.Implementations/
+Localization/*.json`, `iso6392.txt`, `Ratings/`), embed the same data with a
+generator if needed. Then P4.4 startup wizard. Before any DTO with a
 dictionary is served (Phase 8 at the latest): serde-level CamelCase.
 
 ## Notes / gotchas

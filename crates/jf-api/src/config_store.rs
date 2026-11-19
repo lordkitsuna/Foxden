@@ -1,6 +1,7 @@
-//! `ConfigStore`: the server and network configuration, kept as TOML files
-//! in the config directory (`system.toml`, `network.toml`, replacing
-//! Jellyfin's `system.xml` and `network.xml`).
+//! `ConfigStore`: the server, network and branding configuration, kept as
+//! TOML files in the config directory (`system.toml`, `network.toml`,
+//! `branding.toml`, replacing Jellyfin's `system.xml`, `network.xml` and
+//! `branding.xml`).
 //!
 //! A file holds the API's `ServerConfiguration`/`NetworkConfiguration`; keys
 //! it lacks take Jellyfin's defaults, so a hand-edited file may list only
@@ -23,10 +24,12 @@ use thiserror::Error;
 use toml::Table;
 use toml::Value;
 
+use crate::BrandingOptions;
 use crate::config_defaults;
 
 const SERVER_FILE: &str = "system.toml";
 const NETWORK_FILE: &str = "network.toml";
+const BRANDING_FILE: &str = "branding.toml";
 
 /// A configuration file could not be read or written.
 #[derive(Debug, Error)]
@@ -57,6 +60,7 @@ pub struct ConfigStore {
     config_dir: PathBuf,
     server: RwLock<Arc<ServerConfiguration>>,
     network: RwLock<Arc<NetworkConfiguration>>,
+    branding: RwLock<Arc<BrandingOptions>>,
 }
 
 impl ConfigStore {
@@ -75,10 +79,12 @@ impl ConfigStore {
             &config_defaults::network_configuration(),
         )?;
         network.base_url = config_defaults::normalize_base_url(&network.base_url);
+        let branding = load(&config_dir.join(BRANDING_FILE), &BrandingOptions::default())?;
         Ok(Self {
             config_dir: config_dir.to_path_buf(),
             server: RwLock::new(Arc::new(server)),
             network: RwLock::new(Arc::new(network)),
+            branding: RwLock::new(Arc::new(branding)),
         })
     }
 
@@ -92,6 +98,25 @@ impl ConfigStore {
     #[must_use]
     pub fn network(&self) -> Arc<NetworkConfiguration> {
         Arc::clone(&self.network.read().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    /// The current branding options.
+    #[must_use]
+    pub fn branding(&self) -> Arc<BrandingOptions> {
+        Arc::clone(&self.branding.read().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    /// Saves and applies new branding options.
+    ///
+    /// # Errors
+    /// The file cannot be written; the live options are then unchanged.
+    pub fn save_branding(&self, options: BrandingOptions) -> Result<(), ConfigError> {
+        save(&self.config_dir.join(BRANDING_FILE), &options)?;
+        *self
+            .branding
+            .write()
+            .unwrap_or_else(PoisonError::into_inner) = Arc::new(options);
+        Ok(())
     }
 
     /// Saves and applies a new server configuration.
