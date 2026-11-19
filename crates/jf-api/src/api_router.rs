@@ -1,31 +1,104 @@
-//! `api_router`: the API's routes. P4.1c turns the path list into the
-//! route tables checked against the spec.
+//! `api_router`: the API's routes, built from the route tables.
 
 use axum::Router;
 use axum::http::header;
 use axum::response::IntoResponse;
 use axum::routing::get;
 
+use crate::ApiRoute;
 use crate::AppState;
 use crate::RoutePaths;
 
-/// Every API path template, for case-insensitive matching.
-const PATHS: &[&str] = &["/health"];
+/// Every route table, one per controller module. Rows are added as the
+/// endpoints are implemented; tests check each against the OpenAPI spec.
+pub const ROUTE_TABLES: &[&[ApiRoute]] = &[];
+
+/// Paths served outside the API spec (ASP.NET infrastructure).
+const INFRASTRUCTURE_PATHS: &[&str] = &["/health"];
+
+/// Every API route row.
+pub fn api_routes() -> impl Iterator<Item = &'static ApiRoute> {
+    ROUTE_TABLES.iter().flat_map(|table| table.iter())
+}
 
 /// The API routes with their state.
 pub fn api_router(state: AppState) -> Router {
-    Router::new()
-        .route("/health", get(health))
-        .with_state(state)
+    router_from(api_routes()).with_state(state)
 }
 
-/// The API path templates.
+/// `/health` plus `routes` (several methods on one path are merged).
+fn router_from<'a, S>(routes: impl Iterator<Item = &'a ApiRoute<S>>) -> Router<S>
+where
+    S: Clone + Send + Sync + 'static,
+{
+    let mut router = Router::new().route("/health", get(health));
+    for route in routes {
+        router = router.route(route.path, route.method_router());
+    }
+    router
+}
+
+/// The path templates of every route, for case-insensitive matching.
 #[must_use]
 pub fn api_route_paths() -> RoutePaths {
-    RoutePaths::new(PATHS.iter().copied())
+    let api = api_routes().map(|route| route.path);
+    RoutePaths::new(INFRASTRUCTURE_PATHS.iter().copied().chain(api))
 }
 
 /// ASP.NET's health check endpoint with no checks registered.
 async fn health() -> impl IntoResponse {
     ([(header::CONTENT_TYPE, "text/plain")], "Healthy")
+}
+
+#[cfg(test)]
+mod tests {
+    use axum::body::Body;
+    use axum::http::Method;
+    use axum::http::Request;
+    use axum::http::StatusCode;
+    use axum::routing::on;
+    use tower::ServiceExt;
+
+    use super::*;
+
+    async fn one() -> &'static str {
+        "one"
+    }
+
+    async fn two() -> &'static str {
+        "two"
+    }
+
+    const SAMPLE: &[ApiRoute<()>] = &[
+        ApiRoute {
+            method: Method::GET,
+            path: "/Sample/{id}",
+            endpoint: |filter| on(filter, one),
+        },
+        ApiRoute {
+            method: Method::POST,
+            path: "/Sample/{id}",
+            endpoint: |filter| on(filter, two),
+        },
+    ];
+
+    #[tokio::test]
+    async fn methods_on_one_path_are_merged() {
+        let router: Router = router_from(SAMPLE.iter()).with_state(());
+        for (method, expected) in [(Method::GET, "one"), (Method::POST, "two")] {
+            let request = Request::builder()
+                .method(method)
+                .uri("/Sample/7")
+                .body(Body::empty())
+                .unwrap();
+            let response = router.clone().oneshot(request).await.unwrap();
+            let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+                .await
+                .unwrap();
+            assert_eq!(bytes, expected);
+        }
+        let delete = Request::delete("/Sample/7").body(Body::empty()).unwrap();
+        let response = router.oneshot(delete).await.unwrap();
+        assert_eq!(response.status(), StatusCode::METHOD_NOT_ALLOWED);
+    }
 }

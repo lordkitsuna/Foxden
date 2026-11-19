@@ -1,0 +1,33 @@
+//! `api-coverage`: regenerate (or `--check`) `docs/api-coverage.md`.
+//!
+//! The document comes from jf-api's route tables, so it is produced by the
+//! `route_tables` test in jf-api (xtask must not depend on jf-api: a broken
+//! generated model would then break `gen-model` itself).
+
+use std::process::Command;
+
+use anyhow::Context;
+use anyhow::Result;
+
+use crate::gen_model::Mode;
+
+/// Runs the coverage test, writing the file in `Mode::Write`. Returns the
+/// process exit code.
+pub fn run(mode: Mode) -> Result<i32> {
+    let mut command = Command::new(env!("CARGO"));
+    command.args([
+        "test",
+        "--quiet",
+        "-p",
+        "jf-api",
+        "--test",
+        "route_tables",
+        "--",
+        "api_coverage_document_is_current",
+    ]);
+    if mode == Mode::Write {
+        command.env("UPDATE_API_COVERAGE", "1");
+    }
+    let status = command.status().context("running cargo test")?;
+    Ok(status.code().unwrap_or(1))
+}

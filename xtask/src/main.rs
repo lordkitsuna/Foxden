@@ -1,7 +1,8 @@
 //! Codegen and helper commands (outside the layer model).
 //!
-//! Usage: `cargo xtask <check-layers|spec-report|gen-model> [args]`
+//! Usage: `cargo xtask <check-layers|spec-report|gen-model|api-coverage> [args]`
 
+mod api_coverage;
 mod gen_model;
 mod layers;
 mod spec_report;
@@ -10,6 +11,15 @@ use std::env;
 use std::process;
 
 use gen_model::Mode;
+
+/// `--check` compares; anything else writes.
+fn mode(argument: Option<&str>) -> Mode {
+    if argument == Some("--check") {
+        Mode::Check
+    } else {
+        Mode::Write
+    }
+}
 
 /// The exit code for a command's result, printing any error.
 fn exit_code(result: anyhow::Result<i32>) -> i32 {
@@ -28,16 +38,12 @@ fn main() {
     let code = match args.first().map(String::as_str) {
         Some("check-layers") => exit_code(layers::run()),
         Some("spec-report") => exit_code(spec_report::run(argument)),
-        Some("gen-model") => {
-            let mode = if argument == Some("--check") {
-                Mode::Check
-            } else {
-                Mode::Write
-            };
-            exit_code(gen_model::run(mode))
-        }
+        Some("gen-model") => exit_code(gen_model::run(mode(argument))),
+        Some("api-coverage") => exit_code(api_coverage::run(mode(argument))),
         _ => {
-            eprintln!("usage: xtask <check-layers|spec-report|gen-model [--check]>");
+            eprintln!(
+                "usage: xtask <check-layers|spec-report|gen-model [--check]|api-coverage [--check]>"
+            );
             2
         }
     };

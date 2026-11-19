@@ -1,6 +1,7 @@
 //! Axum routers, extractors and error mapping (L4).
 
 mod api_error;
+mod api_route;
 mod api_router;
 mod app_state;
 pub mod config_defaults;
@@ -10,8 +11,11 @@ mod query_params;
 mod route_paths;
 
 pub use api_error::ApiError;
+pub use api_route::ApiRoute;
+pub use api_router::ROUTE_TABLES;
 pub use api_router::api_route_paths;
 pub use api_router::api_router;
+pub use api_router::api_routes;
 pub use app_state::AppState;
 pub use config_store::ConfigError;
 pub use config_store::ConfigStore;

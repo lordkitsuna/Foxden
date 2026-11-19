@@ -158,12 +158,20 @@ supervisor, graceful shutdown).
   `/web` → 301, robots, route casing) and per-request `cors`; `/web` via
   ServeDir with index.html fallback inside /web only, HTML no-cache; bare
   404 elsewhere. Facts in docs/wire-format.md "HTTP shell". 134 tests.
+- P4.1c: `ApiRoute { method, path, endpoint: fn(MethodFilter) ->
+  MethodRouter<S> }` (generic only for tests), `ROUTE_TABLES` (empty so far)
+  feeding `api_router` (methods on one path merged) and `api_route_paths`;
+  `/health` is infrastructure outside the tables. `tests/route_tables.rs`:
+  every row is a spec operation, no duplicates; the coverage document is
+  generated there (`UPDATE_API_COVERAGE=1`) because xtask must not depend
+  on jf-api. `cargo xtask api-coverage [--check]` runs that test.
+  docs/api-coverage.md: 0 / 388. 138 tests.
 
 ## Next
-P4.1c: route tables (one table per router: method, path, handler) feeding
-both axum and `RoutePaths`, the spec-membership test (every registered
-method+path exists in the OpenAPI spec), and `xtask api-coverage` writing
-docs/api-coverage.md (generated, never hand-edited).
+P4.1d: task supervisor (named background tasks, restart/logging policy,
+cancellation via a shutdown token) and graceful shutdown (SIGINT/SIGTERM →
+stop accepting, drain in-flight requests with a timeout, stop tasks, close
+the pool). Read Jellyfin's `ApplicationHost`/`Program` shutdown handling.
 
 ## Notes / gotchas
 - Generated names for acronym properties are awkward (`enable_i_pv4`,
