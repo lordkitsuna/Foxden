@@ -218,20 +218,23 @@ supervisor, graceful shutdown).
   `--database-acquire-timeout`/`JF_DATABASE_ACQUIRE_TIMEOUT` seconds,
   default 5). `ItemRepository::query` runs in one `REPEATABLE READ READ
   ONLY` transaction. Live start checked. 185 tests.
+- P4.2e: jf-api `RequestAuth::of` (authenticate once per request, cached
+  in extensions; disabled/unknown → anonymous), `Policy` + `PolicyContext`
+  (pure port of the six handlers), `Authorized<P>` extractor with policy
+  markers (`DefaultPolicy`, `RequiresElevation`, ...), `ApiError::Bare`
+  for the empty 401/403. LAN check builds `LocalNetwork` per request
+  (a few subnet strings; no cache needed). Facts in docs/wire-format.md
+  "Authentication and policies". P4.2 complete. 194 tests.
 
 ## Next
-P4.2e: jf-api authentication + policies. Authentication (`AuthService` +
-`CustomAuthenticationHandler`): no token → anonymous; token not found or
-user disabled → failed (= anonymous for policies); role Administrator for
-API keys and admins. Policies as extractors (Default with/without
-parental schedule, FirstTimeSetupOrDefault/OrElevated/
-OrIgnoreParentalControl, IgnoreParentalControl, RequiresElevation,
-LocalAccessOrRequiresElevation, AnonymousLanAccess, the UserPermission
-ones; SyncPlay later). Failure → 401 if not authenticated else 403, empty
-body (check ASP.NET's default challenge/forbid for headers). `LocalNetwork`
-cached from network config like `ProxyCache`. Tests with test-only routes.
+P4.3: System/Branding/Localization/public info endpoints and
+`/System/Ping` (`SystemController`, `BrandingController`,
+`LocalizationController`; read the C# and the spec; first real rows in the
+route tables, so api-coverage moves off 0).
 
 ## Notes / gotchas
+- Disk: the session has a fixed allowance; `target/` grows to ~30 GB. On
+  "No space left on device" delete `target/debug/incremental`.
 - Generated names for acronym properties are awkward (`enable_i_pv4`,
   `enable_u_pn_p`); fix in gen-model's snake_case when convenient.
 - `.NET ToLowerInvariant` vs Rust `to_lowercase` may differ for rare

@@ -94,6 +94,32 @@ naming policy.
   or not a GUID (`DeviceId.cs`); product name "Jellyfin Server" and
   version 10.11.11 are what clients see.
 
+## Authentication and policies
+
+- Authentication (`AuthService.Authenticate`): no token (blank) → no
+  result; unknown token ("Invalid token.") or disabled user → failed. Both
+  leave the request anonymous; only success gives a principal. Role
+  Administrator for API keys and users with `IsAdministrator`, else User.
+- Policies (`AddJellyfinApiAuthorization`): a requirement must be succeeded
+  by some handler and failed by none.
+  - `[Authorize]` (Default): API keys pass; users fail off the LAN without
+    `EnableRemoteAccess` (admins too), then admins pass, then the parental
+    schedule; anonymous never passes. `IgnoreParentalControl`: no schedule.
+  - `FirstTimeSetupOrDefault` (= `...OrIgnoreParentalControl`): open while
+    the wizard is incomplete, else any authenticated principal (plus the
+    Default remote-access check). `FirstTimeSetupOrElevated`: open during
+    the wizard, else admins only.
+  - `RequiresElevation`: Administrator role only (no remote-access check).
+  - `LocalAccessOrRequiresElevation`: LAN or admin. `AnonymousLanAccess`:
+    LAN only. Permission policies: API keys, or users with the permission.
+- Failure: 401 when authentication did not succeed, else 403; the status
+  only, no body or extra headers (ASP.NET `AuthenticationHandler` default
+  `HandleChallengeAsync`/`HandleForbiddenAsync`, via
+  `AuthorizationMiddlewareResultHandler`).
+- Difference: Jellyfin authenticates every request (default scheme), so
+  any request with a token refreshes the device's activity; we
+  authenticate only on endpoints with a policy or that read credentials.
+
 ## Local network and access schedules
 
 - `IsInLocalNetwork` (`NetworkManager`): IPv4-mapped → IPv4; loopback is

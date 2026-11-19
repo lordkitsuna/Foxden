@@ -23,6 +23,9 @@ pub enum ApiError {
     Exception(StatusCode),
     /// A controller status result (`NotFound()`, `BadRequest()`, ...).
     Status(StatusCode),
+    /// An authentication challenge (401) or forbid (403): the status only,
+    /// as ASP.NET's default `AuthenticationHandler` writes it.
+    Bare(StatusCode),
 }
 
 /// ASP.NET's `ProblemDetails` for a bare status result.
@@ -111,6 +114,7 @@ impl IntoResponse for ApiError {
                 plain_error(StatusCode::INTERNAL_SERVER_ERROR)
             }
             Self::Exception(status) => plain_error(status),
+            Self::Bare(status) => status.into_response(),
             Self::Status(status) => {
                 let Some((kind, title)) = problem_type(status) else {
                     return status.into_response();
