@@ -1,4 +1,5 @@
-//! The items schema (migration 0002): tree, closure, values, people, search.
+//! The items schema (migrations 0002, 0004): tree, closure, values, people,
+//! search.
 
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -155,27 +156,17 @@ async fn values_people_and_provider_ids(pool: PgPool) -> sqlx::Result<()> {
 }
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
-async fn full_text_and_trigram_search(pool: PgPool) -> sqlx::Result<()> {
-    let [_, _, _, episode] = tv_tree(&pool).await?;
-    sqlx::query("UPDATE items SET series_name = 'The Expanse' WHERE id = $1")
-        .bind(episode)
+async fn clean_names_support_substring_search(pool: PgPool) -> sqlx::Result<()> {
+    let [_, series, _, _] = tv_tree(&pool).await?;
+    sqlx::query("UPDATE items SET clean_name = 'the expanse' WHERE id = $1")
+        .bind(series)
         .execute(&pool)
         .await?;
-    let (by_series,): (i64,) = sqlx::query_as(
-        "SELECT count(*) FROM items WHERE search @@ plainto_tsquery('simple', 'expanse')",
-    )
-    .fetch_one(&pool)
-    .await?;
-    assert_eq!(
-        by_series, 2,
-        "the series by name and the episode by series name"
-    );
-    let (fuzzy,): (String,) = sqlx::query_as(
-        "SELECT name FROM items WHERE name % 'Expanze' ORDER BY similarity(name, 'Expanze') DESC LIMIT 1",
-    )
-    .fetch_one(&pool)
-    .await?;
-    assert_eq!(fuzzy, "The Expanse");
+    let (found,): (String,) =
+        sqlx::query_as("SELECT name FROM items WHERE clean_name LIKE '%xpan%'")
+            .fetch_one(&pool)
+            .await?;
+    assert_eq!(found, "The Expanse");
     Ok(())
 }
 

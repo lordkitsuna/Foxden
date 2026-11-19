@@ -35,10 +35,6 @@ pub struct ItemNames {
     pub sort_name: String,
     /// A sort name set by the user or the NFO.
     pub forced_sort_name: Option<String>,
-    /// For seasons and episodes, the series' name.
-    pub series_name: Option<String>,
-    /// For episodes, the season's name.
-    pub season_name: Option<String>,
 }
 
 /// Ratings and parental ratings.

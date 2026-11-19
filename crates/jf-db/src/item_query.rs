@@ -102,7 +102,7 @@ pub struct ItemQuery {
     /// Studio names, matched ignoring case.
     pub studios: Vec<String>,
     pub person_ids: Vec<Uuid>,
-    /// Full-text words, or a substring of the name.
+    /// A substring of the clean name or original title (Jellyfin's search).
     pub search_term: Option<String>,
     /// Sort name starts with (ignoring case).
     pub name_starts_with: Option<String>,
@@ -168,6 +168,9 @@ impl ItemQuery {
             sql.push(" LEFT JOIN user_data ud ON ud.user_id = ")
                 .push_bind(self.user_id)
                 .push(" AND ud.data_key = i.user_data_key");
+        }
+        if self.sorts_by_series() {
+            sql.push(" LEFT JOIN items series ON series.id = i.series_id");
         }
         sql.push(" WHERE TRUE");
         self.push_structure_filters(sql);
@@ -298,13 +301,25 @@ impl ItemQuery {
         }
     }
 
+    /// Jellyfin's search: a substring of the clean name or of the
+    /// lowercased original title. A term with `% _ [ ] ^` is used as a raw
+    /// `LIKE` pattern instead (SQLite has no escape character there).
     fn push_text_filters(&self, sql: &mut QueryBuilder<Postgres>) {
-        if let Some(term) = self.search_term.as_deref().filter(|term| !term.is_empty()) {
-            sql.push(" AND (i.search @@ plainto_tsquery('simple', ")
-                .push_bind(term)
-                .push(") OR i.name ILIKE ")
-                .push_bind(format!("%{}%", escape_like(term)))
-                .push(")");
+        if let Some(cleaned) = self.cleaned_search_term() {
+            let original = self.search_term.as_deref().unwrap_or("").to_lowercase();
+            if cleaned.contains(SEARCH_WILDCARDS) {
+                sql.push(" AND (i.clean_name LIKE ")
+                    .push_bind(format!("%{}%", cleaned.trim_matches('%')))
+                    .push(" ESCAPE '' OR lower(i.original_title) LIKE ")
+                    .push_bind(original)
+                    .push(" ESCAPE '')");
+            } else {
+                sql.push(" AND (i.clean_name LIKE ")
+                    .push_bind(format!("%{}%", escape_like(&cleaned)))
+                    .push(" OR lower(i.original_title) LIKE ")
+                    .push_bind(format!("%{}%", escape_like(&original)))
+                    .push(")");
+            }
         }
         if let Some(prefix) = self
             .name_starts_with
@@ -316,21 +331,50 @@ impl ItemQuery {
         }
     }
 
-    /// `ORDER BY`; NULLs first ascending and last descending (SQLite's
-    /// order, which Jellyfin clients see), then the id.
+    /// The search term as Jellyfin compares it (`GetCleanValue`).
+    fn cleaned_search_term(&self) -> Option<String> {
+        let term = self
+            .search_term
+            .as_deref()
+            .filter(|term| !term.is_empty())?;
+        Some(jf_core::clean_name(term))
+    }
+
+    /// Whether a sort key needs the series row joined.
+    fn sorts_by_series(&self) -> bool {
+        self.sort
+            .iter()
+            .any(|spec| spec.field == ItemSortField::SeriesSortName)
+    }
+
+    /// `ORDER BY` as Jellyfin's `ApplyOrder`: when searching, match quality
+    /// first (exact, prefix + space, prefix, contains) and sort name next;
+    /// a leading sort-name key is followed by the name; NULLs first
+    /// ascending and last descending (SQLite's order); the id last.
     fn push_order(&self, sql: &mut QueryBuilder<Postgres>) {
         sql.push(" ORDER BY ");
-        let default = [SortSpec {
+        let cleaned = self.cleaned_search_term();
+        if let Some(term) = &cleaned {
+            let escaped = escape_like(term);
+            sql.push("CASE WHEN i.clean_name = ")
+                .push_bind(term.clone())
+                .push(" THEN 0 WHEN i.clean_name LIKE ")
+                .push_bind(format!("{escaped} %"))
+                .push(" THEN 1 WHEN i.clean_name LIKE ")
+                .push_bind(format!("{escaped}%"))
+                .push(" THEN 2 ELSE 3 END, ");
+        }
+        let sort_name = SortSpec {
             field: ItemSortField::SortName,
             direction: SortDirection::Ascending,
-        }];
-        let sort = if self.sort.is_empty() {
-            &default[..]
-        } else {
-            &self.sort[..]
         };
+        let mut sort = Vec::with_capacity(self.sort.len() + 1);
+        if cleaned.is_some() || self.sort.is_empty() {
+            sort.push(sort_name);
+        }
+        sort.extend_from_slice(&self.sort);
         let user_data = self.uses_user_data();
-        for spec in sort {
+        for (index, spec) in sort.iter().enumerate() {
             let Some(expression) = sort_expression(spec.field, user_data) else {
                 continue;
             };
@@ -339,6 +383,9 @@ impl ItemQuery {
                 SortDirection::Descending => " DESC NULLS LAST, ",
             };
             sql.push(expression).push(direction);
+            if index == 0 && spec.field == ItemSortField::SortName {
+                sql.push("i.name").push(direction);
+            }
         }
         sql.push("i.id");
     }
@@ -348,8 +395,8 @@ impl ItemQuery {
 const fn sort_expression(field: ItemSortField, user_data: bool) -> Option<&'static str> {
     let expression = match field {
         ItemSortField::SortName => "i.sort_name",
-        ItemSortField::Name => "i.name",
-        ItemSortField::SeriesSortName => "i.series_name",
+        ItemSortField::Name => "i.clean_name",
+        ItemSortField::SeriesSortName => "series.name",
         ItemSortField::DateCreated => "i.date_created",
         ItemSortField::DateLastContentAdded => "i.date_last_media_added",
         ItemSortField::PremiereDate => "i.premiere_date",
@@ -384,6 +431,9 @@ const fn sort_expression(field: ItemSortField, user_data: bool) -> Option<&'stat
 fn uuids(ids: &[ItemId]) -> Vec<Uuid> {
     ids.iter().map(|id| id.as_uuid()).collect()
 }
+
+/// Characters that make Jellyfin treat a search term as a `LIKE` pattern.
+const SEARCH_WILDCARDS: [char; 5] = ['%', '_', '[', ']', '^'];
 
 /// Escapes `%`, `_` and `\` for a `LIKE` pattern (default escape `\`).
 fn escape_like(text: &str) -> String {

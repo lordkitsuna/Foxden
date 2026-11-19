@@ -1,5 +1,7 @@
 //! Shared domain types, item IDs, config and errors (L0).
 
+mod clean_name;
+mod diacritics_table;
 mod extra_type;
 mod item;
 mod item_id;
@@ -9,6 +11,7 @@ mod metadata_field;
 mod name_enum;
 mod series_status;
 
+pub use clean_name::clean_name;
 pub use extra_type::ExtraType;
 pub use item::AudioData;
 pub use item::EpisodeData;

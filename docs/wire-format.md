@@ -53,6 +53,18 @@ Known differences: enum values given as numbers (`Enum.Parse("2")`) are not
 accepted; a date without an offset is read as UTC (the server's default
 binder reads it as server-local time).
 
+## Search (`searchTerm`)
+
+`BaseItemRepository.TranslateQuery`/`ApplyOrder` and `OrderMapper`:
+the term is cleaned like names (`GetCleanValue`: Diacritics 4.0.17
+`RemoveDiacritics`, then lowercase) and matched as a substring of the item's
+`CleanName`, or the lowercased term as a substring of the lowercased
+`OriginalTitle`. If the cleaned term contains `% _ [ ] ^` it is used as a raw
+SQLite `LIKE` pattern (`%term%`, no escape). Results are ordered by match
+quality (exact 0, prefix + space 1, prefix 2, contains 3), then sort name and
+name, then the requested sort. Series names are not searched. `Name`
+sorting uses `CleanName`; `SeriesSortName` uses the series' name.
+
 ## Rust mapping (jf-model)
 
 - oneOf with a discriminator (`GroupUpdate` by `Type`; inbound/outbound

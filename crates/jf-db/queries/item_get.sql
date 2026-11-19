@@ -1,6 +1,6 @@
 -- One item with its side-table data (ItemRepository::get).
 SELECT i.id, i.kind, i.parent_id, i.top_parent_id, i.owner_id, i.extra_type,
-       i.series_id, i.season_id, i.series_name, i.season_name,
+       i.series_id, i.season_id,
        i.is_folder, i.is_virtual, i.is_locked, i.media_type,
        i.name, i.original_title, i.sort_name, i.forced_sort_name, i.path,
        i.presentation_unique_key, i.series_presentation_unique_key,

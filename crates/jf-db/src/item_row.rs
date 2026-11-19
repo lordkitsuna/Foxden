@@ -35,8 +35,6 @@ pub(crate) struct ItemRow {
     pub extra_type: Option<String>,
     pub series_id: Option<Uuid>,
     pub season_id: Option<Uuid>,
-    pub series_name: Option<String>,
-    pub season_name: Option<String>,
     pub is_folder: bool,
     pub is_virtual: bool,
     pub is_locked: bool,
@@ -103,7 +101,7 @@ impl TryFrom<ItemRow> for Item {
 
     #[expect(
         clippy::too_many_lines,
-        reason = "maps a 48-column row field by field; splitting it hides the mapping"
+        reason = "maps a 64-column row field by field; splitting it hides the mapping"
     )]
     fn try_from(row: ItemRow) -> Result<Self, Self::Error> {
         let mut locked_fields = Vec::with_capacity(row.locked_fields.len());
@@ -125,8 +123,6 @@ impl TryFrom<ItemRow> for Item {
                 original_title: row.original_title,
                 sort_name: row.sort_name,
                 forced_sort_name: row.forced_sort_name,
-                series_name: row.series_name,
-                season_name: row.season_name,
             },
             is_folder: row.is_folder,
             is_virtual: row.is_virtual,

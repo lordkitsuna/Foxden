@@ -1,7 +1,7 @@
 -- Insert or replace an items row (ItemRepository::save).
 INSERT INTO items (
     id, kind, parent_id, top_parent_id, owner_id, extra_type, series_id, season_id,
-    series_name, season_name, is_folder, is_virtual, is_locked, media_type,
+    clean_name, is_folder, is_virtual, is_locked, media_type,
     name, original_title, sort_name, forced_sort_name, path,
     presentation_unique_key, series_presentation_unique_key, user_data_key,
     overview, tagline, official_rating, custom_rating, community_rating, critic_rating,
@@ -15,14 +15,14 @@ INSERT INTO items (
 ) VALUES (
     $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18,
     $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34,
-    $35, $36, $37, $38, $39, $40, $41, $42, $43, $44, $45, $46, $47, $48
+    $35, $36, $37, $38, $39, $40, $41, $42, $43, $44, $45, $46, $47
 )
 ON CONFLICT (id) DO UPDATE SET
     kind = EXCLUDED.kind, parent_id = EXCLUDED.parent_id,
     top_parent_id = EXCLUDED.top_parent_id, owner_id = EXCLUDED.owner_id,
     extra_type = EXCLUDED.extra_type, series_id = EXCLUDED.series_id,
-    season_id = EXCLUDED.season_id, series_name = EXCLUDED.series_name,
-    season_name = EXCLUDED.season_name, is_folder = EXCLUDED.is_folder,
+    season_id = EXCLUDED.season_id, clean_name = EXCLUDED.clean_name,
+    is_folder = EXCLUDED.is_folder,
     is_virtual = EXCLUDED.is_virtual, is_locked = EXCLUDED.is_locked,
     media_type = EXCLUDED.media_type, name = EXCLUDED.name,
     original_title = EXCLUDED.original_title, sort_name = EXCLUDED.sort_name,

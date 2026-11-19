@@ -125,8 +125,16 @@ skeleton, auth, startup).
   per-user, NULLs first ascending like SQLite, id tiebreak, offset/limit,
   `TotalCount`). `ItemRepository::query` → `ItemPage`: page of ids with
   `count(*) OVER ()` + `get_many` (two statements; a count only past the
-  end). `ItemRow` + `TryFrom` shared by get/get_many. 114 tests. Phase 3
-  complete.
+  end). `ItemRow` + `TryFrom` shared by get/get_many. 114 tests.
+- P3.6 design review (user-approved): migration 0004 drops the tsvector and
+  copied series/season names, adds `clean_name` (+ trigram indexes on it and
+  lower(original_title)) and 24 permission columns with Jellyfin's defaults
+  (user_permissions dropped). `jf_core::clean_name` = Jellyfin
+  `GetCleanValue` with the Diacritics 4.0.17 table (generated, 277
+  replacements; e.g. `Æ` stays as `æ`, `ß` stays). ItemQuery search is
+  Jellyfin's (substring/LIKE-wildcards, relevance order, sort name + name),
+  `Name` sort = clean_name, `SeriesSortName` joins the series row. 116
+  tests. Phase 3 complete.
 
 ## Next
 Phase 4 (jf-server, jf-api, jf-auth): server skeleton, config, startup,

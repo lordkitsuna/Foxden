@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "-- One item with its side-table data (ItemRepository::get).\nSELECT i.id, i.kind, i.parent_id, i.top_parent_id, i.owner_id, i.extra_type,\n       i.series_id, i.season_id, i.series_name, i.season_name,\n       i.is_folder, i.is_virtual, i.is_locked, i.media_type,\n       i.name, i.original_title, i.sort_name, i.forced_sort_name, i.path,\n       i.presentation_unique_key, i.series_presentation_unique_key,\n       i.user_data_key, i.overview, i.tagline,\n       i.official_rating, i.custom_rating, i.community_rating, i.critic_rating,\n       i.inherited_parental_rating_value, i.inherited_parental_rating_sub_value,\n       i.unrated_type, i.premiere_date, i.production_year, i.start_date, i.end_date,\n       i.index_number, i.parent_index_number, i.run_time_ticks,\n       i.preferred_metadata_language, i.preferred_metadata_country_code,\n       i.production_locations, i.locked_fields,\n       i.date_created, i.date_modified, i.date_last_refreshed, i.date_last_saved,\n       i.date_last_media_added, i.data,\n       e.item_id IS NOT NULL AS \"has_episode!\",\n       e.index_number_end AS \"index_number_end?\",\n       e.airs_before_season AS \"airs_before_season?\",\n       e.airs_after_season AS \"airs_after_season?\",\n       e.airs_before_episode AS \"airs_before_episode?\",\n       s.item_id IS NOT NULL AS \"has_series!\",\n       s.status AS \"series_status?\",\n       s.air_days AS \"air_days?\",\n       s.air_time AS \"air_time?\",\n       s.display_order AS \"display_order?\",\n       a.item_id IS NOT NULL AS \"has_audio!\",\n       a.album AS \"album?\",\n       a.lufs AS \"lufs?\",\n       a.normalization_gain AS \"normalization_gain?\",\n       f.item_id IS NOT NULL AS \"has_file!\",\n       f.size AS \"size?\",\n       f.file_modified AS \"file_modified?\",\n       f.container AS \"container?\",\n       f.width AS \"width?\",\n       f.height AS \"height?\",\n       f.total_bitrate AS \"total_bitrate?\"\nFROM items i\nLEFT JOIN episodes e ON e.item_id = i.id\nLEFT JOIN series s ON s.item_id = i.id\nLEFT JOIN audio_items a ON a.item_id = i.id\nLEFT JOIN item_files f ON f.item_id = i.id\nWHERE i.id = ANY($1)\nORDER BY array_position($1, i.id)\n\n",
+  "query": "-- One item with its side-table data (ItemRepository::get).\nSELECT i.id, i.kind, i.parent_id, i.top_parent_id, i.owner_id, i.extra_type,\n       i.series_id, i.season_id,\n       i.is_folder, i.is_virtual, i.is_locked, i.media_type,\n       i.name, i.original_title, i.sort_name, i.forced_sort_name, i.path,\n       i.presentation_unique_key, i.series_presentation_unique_key,\n       i.user_data_key, i.overview, i.tagline,\n       i.official_rating, i.custom_rating, i.community_rating, i.critic_rating,\n       i.inherited_parental_rating_value, i.inherited_parental_rating_sub_value,\n       i.unrated_type, i.premiere_date, i.production_year, i.start_date, i.end_date,\n       i.index_number, i.parent_index_number, i.run_time_ticks,\n       i.preferred_metadata_language, i.preferred_metadata_country_code,\n       i.production_locations, i.locked_fields,\n       i.date_created, i.date_modified, i.date_last_refreshed, i.date_last_saved,\n       i.date_last_media_added, i.data,\n       e.item_id IS NOT NULL AS \"has_episode!\",\n       e.index_number_end AS \"index_number_end?\",\n       e.airs_before_season AS \"airs_before_season?\",\n       e.airs_after_season AS \"airs_after_season?\",\n       e.airs_before_episode AS \"airs_before_episode?\",\n       s.item_id IS NOT NULL AS \"has_series!\",\n       s.status AS \"series_status?\",\n       s.air_days AS \"air_days?\",\n       s.air_time AS \"air_time?\",\n       s.display_order AS \"display_order?\",\n       a.item_id IS NOT NULL AS \"has_audio!\",\n       a.album AS \"album?\",\n       a.lufs AS \"lufs?\",\n       a.normalization_gain AS \"normalization_gain?\",\n       f.item_id IS NOT NULL AS \"has_file!\",\n       f.size AS \"size?\",\n       f.file_modified AS \"file_modified?\",\n       f.container AS \"container?\",\n       f.width AS \"width?\",\n       f.height AS \"height?\",\n       f.total_bitrate AS \"total_bitrate?\"\nFROM items i\nLEFT JOIN episodes e ON e.item_id = i.id\nLEFT JOIN series s ON s.item_id = i.id\nLEFT JOIN audio_items a ON a.item_id = i.id\nLEFT JOIN item_files f ON f.item_id = i.id\nWHERE i.id = ANY($1)\nORDER BY array_position($1, i.id)\n\n",
   "describe": {
     "columns": [
       {
@@ -93,28 +93,6 @@
       },
       {
         "ordinal": 8,
-        "name": "series_name",
-        "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "items",
-            "name": "series_name"
-          }
-        }
-      },
-      {
-        "ordinal": 9,
-        "name": "season_name",
-        "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "items",
-            "name": "season_name"
-          }
-        }
-      },
-      {
-        "ordinal": 10,
         "name": "is_folder",
         "type_info": "Bool",
         "origin": {
@@ -125,7 +103,7 @@
         }
       },
       {
-        "ordinal": 11,
+        "ordinal": 9,
         "name": "is_virtual",
         "type_info": "Bool",
         "origin": {
@@ -136,7 +114,7 @@
         }
       },
       {
-        "ordinal": 12,
+        "ordinal": 10,
         "name": "is_locked",
         "type_info": "Bool",
         "origin": {
@@ -147,7 +125,7 @@
         }
       },
       {
-        "ordinal": 13,
+        "ordinal": 11,
         "name": "media_type",
         "type_info": "Text",
         "origin": {
@@ -158,7 +136,7 @@
         }
       },
       {
-        "ordinal": 14,
+        "ordinal": 12,
         "name": "name",
         "type_info": "Text",
         "origin": {
@@ -169,7 +147,7 @@
         }
       },
       {
-        "ordinal": 15,
+        "ordinal": 13,
         "name": "original_title",
         "type_info": "Text",
         "origin": {
@@ -180,7 +158,7 @@
         }
       },
       {
-        "ordinal": 16,
+        "ordinal": 14,
         "name": "sort_name",
         "type_info": "Text",
         "origin": {
@@ -191,7 +169,7 @@
         }
       },
       {
-        "ordinal": 17,
+        "ordinal": 15,
         "name": "forced_sort_name",
         "type_info": "Text",
         "origin": {
@@ -202,7 +180,7 @@
         }
       },
       {
-        "ordinal": 18,
+        "ordinal": 16,
         "name": "path",
         "type_info": "Text",
         "origin": {
@@ -213,7 +191,7 @@
         }
       },
       {
-        "ordinal": 19,
+        "ordinal": 17,
         "name": "presentation_unique_key",
         "type_info": "Text",
         "origin": {
@@ -224,7 +202,7 @@
         }
       },
       {
-        "ordinal": 20,
+        "ordinal": 18,
         "name": "series_presentation_unique_key",
         "type_info": "Text",
         "origin": {
@@ -235,7 +213,7 @@
         }
       },
       {
-        "ordinal": 21,
+        "ordinal": 19,
         "name": "user_data_key",
         "type_info": "Text",
         "origin": {
@@ -246,7 +224,7 @@
         }
       },
       {
-        "ordinal": 22,
+        "ordinal": 20,
         "name": "overview",
         "type_info": "Text",
         "origin": {
@@ -257,7 +235,7 @@
         }
       },
       {
-        "ordinal": 23,
+        "ordinal": 21,
         "name": "tagline",
         "type_info": "Text",
         "origin": {
@@ -268,7 +246,7 @@
         }
       },
       {
-        "ordinal": 24,
+        "ordinal": 22,
         "name": "official_rating",
         "type_info": "Text",
         "origin": {
@@ -279,7 +257,7 @@
         }
       },
       {
-        "ordinal": 25,
+        "ordinal": 23,
         "name": "custom_rating",
         "type_info": "Text",
         "origin": {
@@ -290,7 +268,7 @@
         }
       },
       {
-        "ordinal": 26,
+        "ordinal": 24,
         "name": "community_rating",
         "type_info": "Float4",
         "origin": {
@@ -301,7 +279,7 @@
         }
       },
       {
-        "ordinal": 27,
+        "ordinal": 25,
         "name": "critic_rating",
         "type_info": "Float4",
         "origin": {
@@ -312,7 +290,7 @@
         }
       },
       {
-        "ordinal": 28,
+        "ordinal": 26,
         "name": "inherited_parental_rating_value",
         "type_info": "Int4",
         "origin": {
@@ -323,7 +301,7 @@
         }
       },
       {
-        "ordinal": 29,
+        "ordinal": 27,
         "name": "inherited_parental_rating_sub_value",
         "type_info": "Int4",
         "origin": {
@@ -334,7 +312,7 @@
         }
       },
       {
-        "ordinal": 30,
+        "ordinal": 28,
         "name": "unrated_type",
         "type_info": "Text",
         "origin": {
@@ -345,7 +323,7 @@
         }
       },
       {
-        "ordinal": 31,
+        "ordinal": 29,
         "name": "premiere_date",
         "type_info": "Timestamptz",
         "origin": {
@@ -356,7 +334,7 @@
         }
       },
       {
-        "ordinal": 32,
+        "ordinal": 30,
         "name": "production_year",
         "type_info": "Int4",
         "origin": {
@@ -367,7 +345,7 @@
         }
       },
       {
-        "ordinal": 33,
+        "ordinal": 31,
         "name": "start_date",
         "type_info": "Timestamptz",
         "origin": {
@@ -378,7 +356,7 @@
         }
       },
       {
-        "ordinal": 34,
+        "ordinal": 32,
         "name": "end_date",
         "type_info": "Timestamptz",
         "origin": {
@@ -389,7 +367,7 @@
         }
       },
       {
-        "ordinal": 35,
+        "ordinal": 33,
         "name": "index_number",
         "type_info": "Int4",
         "origin": {
@@ -400,7 +378,7 @@
         }
       },
       {
-        "ordinal": 36,
+        "ordinal": 34,
         "name": "parent_index_number",
         "type_info": "Int4",
         "origin": {
@@ -411,7 +389,7 @@
         }
       },
       {
-        "ordinal": 37,
+        "ordinal": 35,
         "name": "run_time_ticks",
         "type_info": "Int8",
         "origin": {
@@ -422,7 +400,7 @@
         }
       },
       {
-        "ordinal": 38,
+        "ordinal": 36,
         "name": "preferred_metadata_language",
         "type_info": "Text",
         "origin": {
@@ -433,7 +411,7 @@
         }
       },
       {
-        "ordinal": 39,
+        "ordinal": 37,
         "name": "preferred_metadata_country_code",
         "type_info": "Text",
         "origin": {
@@ -444,7 +422,7 @@
         }
       },
       {
-        "ordinal": 40,
+        "ordinal": 38,
         "name": "production_locations",
         "type_info": "TextArray",
         "origin": {
@@ -455,7 +433,7 @@
         }
       },
       {
-        "ordinal": 41,
+        "ordinal": 39,
         "name": "locked_fields",
         "type_info": "TextArray",
         "origin": {
@@ -466,7 +444,7 @@
         }
       },
       {
-        "ordinal": 42,
+        "ordinal": 40,
         "name": "date_created",
         "type_info": "Timestamptz",
         "origin": {
@@ -477,7 +455,7 @@
         }
       },
       {
-        "ordinal": 43,
+        "ordinal": 41,
         "name": "date_modified",
         "type_info": "Timestamptz",
         "origin": {
@@ -488,7 +466,7 @@
         }
       },
       {
-        "ordinal": 44,
+        "ordinal": 42,
         "name": "date_last_refreshed",
         "type_info": "Timestamptz",
         "origin": {
@@ -499,7 +477,7 @@
         }
       },
       {
-        "ordinal": 45,
+        "ordinal": 43,
         "name": "date_last_saved",
         "type_info": "Timestamptz",
         "origin": {
@@ -510,7 +488,7 @@
         }
       },
       {
-        "ordinal": 46,
+        "ordinal": 44,
         "name": "date_last_media_added",
         "type_info": "Timestamptz",
         "origin": {
@@ -521,7 +499,7 @@
         }
       },
       {
-        "ordinal": 47,
+        "ordinal": 45,
         "name": "data",
         "type_info": "Jsonb",
         "origin": {
@@ -532,13 +510,13 @@
         }
       },
       {
-        "ordinal": 48,
+        "ordinal": 46,
         "name": "has_episode!",
         "type_info": "Bool",
         "origin": "Expression"
       },
       {
-        "ordinal": 49,
+        "ordinal": 47,
         "name": "index_number_end?",
         "type_info": "Int4",
         "origin": {
@@ -549,7 +527,7 @@
         }
       },
       {
-        "ordinal": 50,
+        "ordinal": 48,
         "name": "airs_before_season?",
         "type_info": "Int4",
         "origin": {
@@ -560,7 +538,7 @@
         }
       },
       {
-        "ordinal": 51,
+        "ordinal": 49,
         "name": "airs_after_season?",
         "type_info": "Int4",
         "origin": {
@@ -571,7 +549,7 @@
         }
       },
       {
-        "ordinal": 52,
+        "ordinal": 50,
         "name": "airs_before_episode?",
         "type_info": "Int4",
         "origin": {
@@ -582,13 +560,13 @@
         }
       },
       {
-        "ordinal": 53,
+        "ordinal": 51,
         "name": "has_series!",
         "type_info": "Bool",
         "origin": "Expression"
       },
       {
-        "ordinal": 54,
+        "ordinal": 52,
         "name": "series_status?",
         "type_info": "Text",
         "origin": {
@@ -599,7 +577,7 @@
         }
       },
       {
-        "ordinal": 55,
+        "ordinal": 53,
         "name": "air_days?",
         "type_info": "TextArray",
         "origin": {
@@ -610,7 +588,7 @@
         }
       },
       {
-        "ordinal": 56,
+        "ordinal": 54,
         "name": "air_time?",
         "type_info": "Text",
         "origin": {
@@ -621,7 +599,7 @@
         }
       },
       {
-        "ordinal": 57,
+        "ordinal": 55,
         "name": "display_order?",
         "type_info": "Text",
         "origin": {
@@ -632,13 +610,13 @@
         }
       },
       {
-        "ordinal": 58,
+        "ordinal": 56,
         "name": "has_audio!",
         "type_info": "Bool",
         "origin": "Expression"
       },
       {
-        "ordinal": 59,
+        "ordinal": 57,
         "name": "album?",
         "type_info": "Text",
         "origin": {
@@ -649,7 +627,7 @@
         }
       },
       {
-        "ordinal": 60,
+        "ordinal": 58,
         "name": "lufs?",
         "type_info": "Float4",
         "origin": {
@@ -660,7 +638,7 @@
         }
       },
       {
-        "ordinal": 61,
+        "ordinal": 59,
         "name": "normalization_gain?",
         "type_info": "Float4",
         "origin": {
@@ -671,13 +649,13 @@
         }
       },
       {
-        "ordinal": 62,
+        "ordinal": 60,
         "name": "has_file!",
         "type_info": "Bool",
         "origin": "Expression"
       },
       {
-        "ordinal": 63,
+        "ordinal": 61,
         "name": "size?",
         "type_info": "Int8",
         "origin": {
@@ -688,7 +666,7 @@
         }
       },
       {
-        "ordinal": 64,
+        "ordinal": 62,
         "name": "file_modified?",
         "type_info": "Timestamptz",
         "origin": {
@@ -699,7 +677,7 @@
         }
       },
       {
-        "ordinal": 65,
+        "ordinal": 63,
         "name": "container?",
         "type_info": "Text",
         "origin": {
@@ -710,7 +688,7 @@
         }
       },
       {
-        "ordinal": 66,
+        "ordinal": 64,
         "name": "width?",
         "type_info": "Int4",
         "origin": {
@@ -721,7 +699,7 @@
         }
       },
       {
-        "ordinal": 67,
+        "ordinal": 65,
         "name": "height?",
         "type_info": "Int4",
         "origin": {
@@ -732,7 +710,7 @@
         }
       },
       {
-        "ordinal": 68,
+        "ordinal": 66,
         "name": "total_bitrate?",
         "type_info": "Int4",
         "origin": {
@@ -751,8 +729,6 @@
     "nullable": [
       false,
       false,
-      true,
-      true,
       true,
       true,
       true,
@@ -820,5 +796,5 @@
       true
     ]
   },
-  "hash": "c66f95c79c255aba5dee28f81d93be91854788a311b6a16628d00969f6bb84fb"
+  "hash": "d33b2e51aacbee04471949855e01192b8f8f86a82518fef889500b030bea131f"
 }

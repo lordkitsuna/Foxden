@@ -42,21 +42,20 @@ async fn usernames_are_unique_ignoring_case(pool: PgPool) -> sqlx::Result<()> {
 }
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
-async fn permissions_and_preferences_are_checked_and_cascade(pool: PgPool) -> sqlx::Result<()> {
+async fn permission_defaults_and_preferences_cascade(pool: PgPool) -> sqlx::Result<()> {
     let id = insert_user(&pool, "bob").await?;
-    sqlx::query(
-        "INSERT INTO user_permissions (user_id, kind, value) VALUES ($1, 'IsAdministrator', true)",
+    // Permissions are columns with Jellyfin's defaults.
+    let (admin, hidden, playback, deletion): (bool, bool, bool, bool) = sqlx::query_as(
+        "SELECT is_administrator, is_hidden, enable_media_playback, enable_content_deletion
+         FROM users WHERE id = $1",
     )
     .bind(id)
-    .execute(&pool)
+    .fetch_one(&pool)
     .await?;
-    let bad_kind = sqlx::query(
-        "INSERT INTO user_permissions (user_id, kind, value) VALUES ($1, 'IsRoot', true)",
-    )
-    .bind(id)
-    .execute(&pool)
-    .await;
-    assert!(bad_kind.is_err(), "unknown permission kind accepted");
+    assert_eq!(
+        (admin, hidden, playback, deletion),
+        (false, true, true, false)
+    );
 
     sqlx::query(
         "INSERT INTO user_preferences (user_id, kind, values) VALUES ($1, 'OrderedViews', $2)",
@@ -84,7 +83,7 @@ async fn permissions_and_preferences_are_checked_and_cascade(pool: PgPool) -> sq
         .execute(&pool)
         .await?;
     let (left,): (i64,) = sqlx::query_as(
-        "SELECT (SELECT count(*) FROM user_permissions) + (SELECT count(*) FROM user_preferences)
+        "SELECT (SELECT count(*) FROM user_preferences)
               + (SELECT count(*) FROM devices)",
     )
     .fetch_one(&pool)

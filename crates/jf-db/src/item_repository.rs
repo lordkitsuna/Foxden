@@ -170,7 +170,7 @@ impl<'pool> ItemRepository<'pool> {
 /// Inserts or updates the `items` row.
 #[expect(
     clippy::too_many_lines,
-    reason = "binds the 48 columns of an items row, one per line"
+    reason = "binds the 47 columns of an items row, one per line"
 )]
 async fn upsert_item(
     transaction: &mut Transaction<'_, Postgres>,
@@ -196,8 +196,7 @@ async fn upsert_item(
         item.extra_type.map(|extra_type| extra_type.as_str()),
         links.series_id.map(ItemId::as_uuid),
         links.season_id.map(ItemId::as_uuid),
-        names.series_name.as_deref(),
-        names.season_name.as_deref(),
+        jf_core::clean_name(&names.name),
         item.is_folder,
         item.is_virtual,
         item.is_locked,

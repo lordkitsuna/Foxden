@@ -121,7 +121,6 @@ fn episodes(series: &Item, season: &Item) -> [Item; 2] {
             Some(season),
         );
         episode.links.series_id = Some(series.id);
-        episode.names.series_name = Some("The Expanse".to_owned());
         episode.index_number = Some(number);
         episode.parent_index_number = Some(1);
         episode
@@ -336,20 +335,26 @@ async fn genres_years_and_text(pool: PgPool) {
         ..ItemQuery::default()
     };
     assert_eq!(names(&lib, &nineties).await, ["Heat"]);
-    let search = ItemQuery {
-        search_term: Some("expanse".to_owned()),
+    let search = |term: &str| ItemQuery {
+        search_term: Some(term.to_owned()),
         ..ItemQuery::default()
     };
+    // Series names are not searched (Jellyfin matches the item's own name).
+    assert_eq!(names(&lib, &search("expanse")).await, ["The Expanse"]);
+    // Ranked: exact, prefix + space, prefix, contains; then sort name.
     assert_eq!(
-        names(&lib, &search).await,
-        ["Episode 1", "Episode 2", "The Expanse"],
-        "the series and its episodes through series_name"
+        names(&lib, &search("a")).await,
+        ["Alien", "Heat", "Season 1", "The Expanse"]
     );
-    let substring = ItemQuery {
-        search_term: Some("lie".to_owned()),
-        ..ItemQuery::default()
-    };
-    assert_eq!(names(&lib, &substring).await, ["Alien"]);
+    assert_eq!(names(&lib, &search("LIE")).await, ["Alien"]);
+    // `_` is a LIKE wildcard in Jellyfin's search.
+    assert_eq!(names(&lib, &search("h_at")).await, ["Heat"]);
+    // Diacritics are ignored on both sides.
+    let mut amelie = movie("Amélie", Some(2001), 1, &lib.library);
+    amelie.names.original_title = Some("Le Fabuleux Destin d'Amélie Poulain".to_owned());
+    lib.db.items().save(&amelie).await.unwrap();
+    assert_eq!(names(&lib, &search("amelie")).await, ["Amélie"]);
+    assert_eq!(names(&lib, &search("fabuleux")).await, ["Amélie"]);
     // `%` is literal, not a wildcard.
     let percent = ItemQuery {
         name_starts_with: Some("100%".to_owned()),
@@ -381,4 +386,19 @@ async fn ids_series_and_episode_numbers(pool: PgPool) {
     let page = lib.db.items().query(&second).await.unwrap();
     assert_eq!(page.items.len(), 1);
     assert_eq!(page.items[0].id, lib.episodes[1].id);
+    let by_series = ItemQuery {
+        include_kinds: vec![ItemKind::Episode],
+        sort: vec![
+            SortSpec {
+                field: ItemSortField::SeriesSortName,
+                direction: SortDirection::Ascending,
+            },
+            SortSpec {
+                field: ItemSortField::IndexNumber,
+                direction: SortDirection::Descending,
+            },
+        ],
+        ..ItemQuery::default()
+    };
+    assert_eq!(names(&lib, &by_series).await, ["Episode 2", "Episode 1"]);
 }

@@ -340,6 +340,9 @@ Sources: `src/Jellyfin.Database/.../Entities` (4.5K),
 - P3.5 Item query builder: the `InternalItemsQuery` subset needed by the
   Items/UserLibrary endpoints (filters, sort, paging, recursion, user data
   joins), as dynamic SQL with `sqlx::QueryBuilder`. (done)
+- P3.6 Design review (user-approved): Jellyfin-exact search on a
+  `clean_name` key with trigram indexes and relevance order; no copied
+  series/season names; permissions as typed columns. (done)
 
 ### Phase 4: Server skeleton, auth, startup (jf-server, jf-api, jf-auth)
 - P4.1 axum app + tower-http layers, config (server config XML replaced by TOML in data dir),

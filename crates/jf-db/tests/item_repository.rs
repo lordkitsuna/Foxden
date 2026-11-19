@@ -67,8 +67,6 @@ async fn every_field_round_trips(pool: PgPool) {
     episode.links.season_id = Some(season.id);
     episode.names.original_title = Some("Dulcinea".to_owned());
     episode.names.forced_sort_name = Some("001".to_owned());
-    episode.names.series_name = Some("The Expanse".to_owned());
-    episode.names.season_name = Some("Season 1".to_owned());
     episode.is_virtual = false;
     episode.is_locked = true;
     episode.media_type = Some(MediaType::Video);
