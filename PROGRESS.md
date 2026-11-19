@@ -199,16 +199,19 @@ supervisor, graceful shutdown).
   `request_credentials(headers, query, legacy)` and `QueryParams::joined`.
   Jellyfin's GetParts test cases ported. Facts in docs/wire-format.md
   "Credentials". 171 tests.
+- P4.2c: jf-db `DeviceRepository` (create, by_access_token, update_seen) and
+  `ApiKeyRepository` (create, by_access_token); jf-core `ServerIdentity`
+  (device.txt id, "Jellyfin Server", 10.11.11) in `AppState`; jf-auth
+  `AuthorizationInfo::resolve` with Jellyfin's device update rules;
+  `has_token` is now "not white space" as Jellyfin's. 178 tests.
 
 ## Next
-P4.2c: `AuthorizationInfo` (jf-auth + jf-db repositories for `devices` and
-`api_keys`): token → device (fill missing client/device/version, update
-device name/version unless the client contains "chromecast", bump
-`date_last_activity` after 3 minutes) or API key (server id/name/version);
-user loaded. Then the axum extractors/guards in jf-api: Jellyfin's
-`CustomAuthenticationHandler` + policies (`DefaultAuthorization`,
-`RequiresElevation`, `FirstTimeSetupOrElevated`, `LocalAccessOrRequiresElevation`,
-...; read `Jellyfin.Api/Auth`), with the 401/403 shapes recorded.
+P4.2d: user loading (jf-db `UserRepository` with permissions and policy
+fields) and the jf-api auth extractors + policies from `Jellyfin.Api/Auth`
+(`CustomAuthenticationHandler`, `DefaultAuthorizationHandler`,
+`FirstTimeSetupHandler`, `LocalAccessOrRequiresElevationHandler`, ...,
+disabled users, `IsInLocalNetwork` via `ClientOrigin`, parental schedule
+checks), with the exact 401/403 bodies and headers in docs/wire-format.md.
 
 ## Notes / gotchas
 - Generated names for acronym properties are awkward (`enable_i_pv4`,

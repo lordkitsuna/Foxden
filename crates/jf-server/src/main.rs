@@ -18,6 +18,7 @@ use axum::Extension;
 use axum::Router;
 use jf_api::AppState;
 use jf_api::ConfigStore;
+use jf_core::ServerIdentity;
 use jf_core::ServerPaths;
 use jf_db::Database;
 #[cfg(unix)]
@@ -74,9 +75,12 @@ async fn main() -> anyhow::Result<()> {
     tracing::info!(%bind, "listening");
     #[cfg(unix)]
     let unix_socket = bind_unix_socket(&options, &paths)?;
+    let identity =
+        ServerIdentity::load_or_create(&paths.data_dir).context("loading the server id")?;
     let state = AppState {
         config: Arc::new(config),
         database: database.clone(),
+        identity: Arc::new(identity),
     };
     let mut supervisor = TaskSupervisor::new();
     let shutdown = supervisor.shutdown_token();

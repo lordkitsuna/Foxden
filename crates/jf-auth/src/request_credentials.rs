@@ -71,10 +71,13 @@ impl RequestCredentials {
         credentials
     }
 
-    /// Jellyfin `AuthorizationInfo.HasToken`: a non-empty token.
+    /// Jellyfin `AuthorizationInfo.HasToken`: not null, empty or white
+    /// space.
     #[must_use]
     pub fn has_token(&self) -> bool {
-        self.token.as_deref().is_some_and(|token| !token.is_empty())
+        self.token
+            .as_deref()
+            .is_some_and(|token| !token.trim().is_empty())
     }
 }
 

@@ -80,8 +80,19 @@ naming policy.
 - Token fallbacks while the token is missing or empty: `X-Emby-Token`
   (legacy), `X-MediaBrowser-Token` (legacy), query `ApiKey`, query `api_key`
   (legacy). Query names match in any case; repeated values join with `,`.
-- Not yet ported (P4.2c): the device/API-key lookup that fills missing
-  client fields and sets `IsAuthenticated`/`IsApiKey`.
+- Token lookup (only when the token is not blank/white space): a device
+  session first. Blank Client/DeviceId/Device/Version take the device's
+  values. A different Device or Version (ignoring case) is saved to the
+  device unless Client contains "chromecast" (any case). Last activity is
+  saved when older than 3 minutes. Otherwise an API key: Client = key
+  name, IsApiKey, and blank DeviceId/Device/Version become the server id,
+  "Jellyfin Server" and "10.11.11". An unknown token stays
+  unauthenticated (no error here).
+- We cut a saved device name to 64 and an app version to 32 characters
+  (the columns' limits; Jellyfin's SQLite stores any length).
+- Server id: `<datadir>/device.txt`, 32 hex digits, created when missing
+  or not a GUID (`DeviceId.cs`); product name "Jellyfin Server" and
+  version 10.11.11 are what clients see.
 
 ## Request bodies (MVC)
 

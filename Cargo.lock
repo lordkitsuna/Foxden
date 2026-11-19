@@ -1453,6 +1453,7 @@ dependencies = [
  "chrono",
  "form_urlencoded",
  "jf-auth",
+ "jf-core",
  "jf-db",
  "jf-model",
  "serde",
@@ -1469,6 +1470,14 @@ dependencies = [
 [[package]]
 name = "jf-auth"
 version = "0.1.0"
+dependencies = [
+ "chrono",
+ "jf-core",
+ "jf-db",
+ "sqlx",
+ "tokio",
+ "uuid",
+]
 
 [[package]]
 name = "jf-core"
@@ -1477,6 +1486,7 @@ dependencies = [
  "chrono",
  "md-5",
  "serde_json",
+ "tempfile",
  "thiserror 2.0.21",
  "uuid",
 ]

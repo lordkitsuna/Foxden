@@ -10,6 +10,7 @@ axum = { workspace = true }
 chrono = { workspace = true }
 form_urlencoded = { workspace = true }
 jf-auth = { path = "../jf-auth" }
+jf-core = { path = "../jf-core" }
 jf-db = { path = "../jf-db" }
 jf-model = { path = "../jf-model" }
 serde = { workspace = true }

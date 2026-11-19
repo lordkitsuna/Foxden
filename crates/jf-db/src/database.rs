@@ -4,6 +4,8 @@ use sqlx::PgPool;
 use sqlx::migrate::Migrator;
 use sqlx::postgres::PgPoolOptions;
 
+use crate::ApiKeyRepository;
+use crate::DeviceRepository;
 use crate::Error;
 use crate::ItemRepository;
 
@@ -54,5 +56,17 @@ impl Database {
     #[must_use]
     pub const fn items(&self) -> ItemRepository<'_> {
         ItemRepository::new(&self.pool)
+    }
+
+    /// Device sessions.
+    #[must_use]
+    pub const fn devices(&self) -> DeviceRepository<'_> {
+        DeviceRepository::new(&self.pool)
+    }
+
+    /// API keys.
+    #[must_use]
+    pub const fn api_keys(&self) -> ApiKeyRepository<'_> {
+        ApiKeyRepository::new(&self.pool)
     }
 }

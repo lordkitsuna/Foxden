@@ -3,14 +3,21 @@
 //! Targets PostgreSQL 19. The schema lives in `migrations/` and is embedded
 //! into the binary; [`Database::connect`] applies pending migrations.
 
+mod api_key_repository;
 mod database;
+mod device_repository;
 mod error;
 mod item_query;
 mod item_repository;
 mod item_row;
 
+pub use api_key_repository::ApiKeyRecord;
+pub use api_key_repository::ApiKeyRepository;
 pub use database::Database;
 pub use database::MIGRATOR;
+pub use device_repository::DeviceRecord;
+pub use device_repository::DeviceRepository;
+pub use device_repository::NewDevice;
 pub use error::Error;
 pub use item_query::ItemPage;
 pub use item_query::ItemQuery;

@@ -15,6 +15,7 @@ use hyper_util::rt::TokioExecutor;
 use hyper_util::rt::TokioIo;
 use jf_api::AppState;
 use jf_api::ConfigStore;
+use jf_core::ServerIdentity;
 use jf_db::Database;
 use jf_server::UnixSocketSettings;
 use sqlx::PgPool;
@@ -28,6 +29,9 @@ async fn app(pool: PgPool, dir: &std::path::Path) -> Router {
     let state = AppState {
         config: Arc::new(ConfigStore::open(dir).expect("config")),
         database: Database::from_pool(pool).await.expect("database"),
+        identity: Arc::new(ServerIdentity::with_id(
+            "0123456789abcdef0123456789abcdef".to_owned(),
+        )),
     };
     jf_server::app(state, &dir.join("web"))
 }
