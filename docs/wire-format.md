@@ -134,6 +134,35 @@ naming policy.
   Mon–Fri, `Weekend`, or one day) contains today and
   `start <= hour <= end`, with fractional hours in the server's local time.
 
+## LocalAddress (`GetSmartApiUrl`)
+
+- `EnablePublishedServerUriByRequest`: the request's host and scheme
+  (after forwarded headers); the port is dropped when absent or default
+  for the scheme (80/http, 443/https).
+- Else `--published-server-url` (trimmed of `/`), else the bind address for
+  the client:
+  1. `PublishedServerUriBySubnet` (`id=uri`; `all` replaces the rest,
+     `external`, `internal` = each LAN subnet, a subnet, or an interface
+     name; any entry without exactly one `=` drops every override). Matching
+     overrides on the client's side (internal/external), most specific
+     subnet first, apply when an interface lies in the subnet or the
+     override is "any". `host:port` (second `:`-part numeric) sets the port.
+  2. A bind interface on the client's side: in its subnet first, then
+     longer prefix, then interface index. External side skips link-local.
+  3. For external clients: an external interface of the same family.
+  4. The first non-loopback interface (LAN first, by index), or one whose
+     subnet holds the client; none → `127.0.0.1` (IPv4 only) or `::1`.
+- Interfaces (`GetInterfacesCore` + `FilterBindSettings`): up, non-loopback
+  (.NET on Linux reports `lo` as Unknown), enabled families;
+  `LocalNetworkAddresses` (addresses or interface names) restrict them,
+  `IgnoreVirtualInterfaces` drops names starting with a
+  `VirtualInterfaceNames` prefix (`*` removed); one entry per address.
+- URL (`GetLocalApiUrl` + .NET `UriBuilder`): a host starting with `http`
+  is returned as is (trailing `/` trimmed); else `http://host:port` with
+  the port always written (even 80), IPv6 in brackets, then `BaseUrl` (or
+  `/`), and the trailing `/` trimmed. Port = `InternalHttpPort` unless an
+  override gave one. Never `https` (ADR 0006).
+
 ## Request bodies (MVC)
 
 ASP.NET's MVC JSON options start from `JsonSerializerDefaults.Web`, and

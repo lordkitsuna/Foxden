@@ -1,5 +1,6 @@
 //! Axum routers, extractors and error mapping (L4).
 
+mod address_selector;
 mod api_error;
 mod api_route;
 mod api_router;
@@ -9,12 +10,15 @@ mod client_origin;
 pub mod config_defaults;
 mod config_store;
 mod json_body;
+mod network_interface;
 mod policy;
+mod published_override;
 mod query_params;
 mod request_auth;
 mod request_credentials;
 mod route_paths;
 
+pub use address_selector::AddressSelector;
 pub use api_error::ApiError;
 pub use api_route::ApiRoute;
 pub use api_router::ROUTE_TABLES;
@@ -42,8 +46,10 @@ pub use config_store::ConfigError;
 pub use config_store::ConfigStore;
 pub use json_body::JsonBody;
 pub use json_body::JsonBodyRejection;
+pub use network_interface::NetworkInterface;
 pub use policy::Policy;
 pub use policy::PolicyContext;
+pub use published_override::PublishedOverride;
 pub use query_params::QueryError;
 pub use query_params::QueryParams;
 pub use request_auth::RequestAuth;

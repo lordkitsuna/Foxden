@@ -9,6 +9,7 @@ license.workspace = true
 axum = { workspace = true }
 chrono = { workspace = true }
 form_urlencoded = { workspace = true }
+if-addrs = { workspace = true }
 jf-auth = { path = "../jf-auth" }
 jf-core = { path = "../jf-core" }
 jf-db = { path = "../jf-db" }

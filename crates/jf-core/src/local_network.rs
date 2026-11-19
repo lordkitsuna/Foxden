@@ -39,6 +39,12 @@ impl LocalNetwork {
         Self { lan, excluded }
     }
 
+    /// The LAN subnets (Jellyfin `_lanSubnets`).
+    #[must_use]
+    pub fn lan_subnets(&self) -> &[IpNetwork] {
+        &self.lan
+    }
+
     /// Jellyfin `IsInLocalNetwork`: loopback always; otherwise inside a LAN
     /// subnet and no excluded one (IPv4-mapped addresses as IPv4).
     #[must_use]

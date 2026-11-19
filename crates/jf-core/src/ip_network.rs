@@ -57,6 +57,12 @@ impl IpNetwork {
         })
     }
 
+    /// The prefix length in bits.
+    #[must_use]
+    pub const fn prefix_length(&self) -> u8 {
+        self.prefix_length
+    }
+
     /// The network's address.
     #[must_use]
     pub const fn prefix(&self) -> IpAddr {

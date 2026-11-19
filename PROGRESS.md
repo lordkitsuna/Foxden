@@ -225,12 +225,23 @@ supervisor, graceful shutdown).
   for the empty 401/403. LAN check builds `LocalNetwork` per request
   (a few subnet strings; no cache needed). Facts in docs/wire-format.md
   "Authentication and policies". P4.2 complete. 194 tests.
+- P4.3a: jf-api `AddressSelector` (Jellyfin's `GetSmartApiUrl` →
+  `GetBindAddress` with published overrides, bind interfaces and
+  `FilterBindSettings`; `GetLocalApiUrl` with .NET `UriBuilder` port
+  rules), `NetworkInterface::host_interfaces` (if-addrs 0.15, MIT/BSD),
+  `PublishedOverride::parse`; `IpNetwork::prefix_length`,
+  `LocalNetwork::lan_subnets`. Facts in docs/wire-format.md
+  "LocalAddress". 201 tests.
 
 ## Next
-P4.3: System/Branding/Localization/public info endpoints and
-`/System/Ping` (`SystemController`, `BrandingController`,
-`LocalizationController`; read the C# and the spec; first real rows in the
-route tables, so api-coverage moves off 0).
+P4.3b: SystemController GET `/System/Info/Public` (anonymous),
+`/System/Info` (FirstTimeSetupOrIgnoreParentalControl), `/System/Ping`
+GET+POST (product name as JSON string), `/System/Endpoint` (Default:
+`IsLocal` = local and remote address equal or both missing,
+`IsInNetwork`); `--published-server-url` / `JELLYFIN_PublishedServerUrl`
+into AppState; `ServerName` = config `ServerName` or the host name. First
+ROUTE_TABLES rows; regenerate api-coverage. Then P4.3c storage, logs,
+restart/shutdown; P4.3d branding; P4.3e localization.
 
 ## Notes / gotchas
 - Disk: the session has a fixed allowance; `target/` grows to ~30 GB. On
