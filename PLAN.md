@@ -22,7 +22,9 @@ These decisions are final; do not re-open them.
   `/Users/...` and `/users/...`): match literal segments case-insensitively
   without lowercasing parameter values such as genre or artist names (the
   mechanism is decided in P4.1; never duplicate routes per casing).
-- **Database:** PostgreSQL via **sqlx** (tokio, rustls). Our own clean schema,
+- **Database:** PostgreSQL **19** (the current stable major; GA 2026-11-19)
+  via **sqlx** (tokio, rustls). Features may rely on 19; no ICU-specific
+  collations (dev builds may lack ICU). Our own clean schema,
   managed by `sqlx migrate` (files in `crates/jf-db/migrations`). Use the
   `query!`/`query_as!` macros with offline data (`.sqlx/` committed, refreshed by
   `cargo sqlx prepare --workspace`). A one-time importer from Jellyfin's
@@ -315,8 +317,10 @@ user's real files, never from memory. Regexes, if any, use the `regex` crate
   tags. Tests from real file names. (done)
 
 ### Phase 3: Database and domain model (jf-db, jf-core)
-Before P3.1 the user provides a dev Postgres (apply bundle) and `DATABASE_URL`
-inside the container. Never hard-code or change connection strings.
+Dev/test database: a throwaway local PostgreSQL 19 in the agent workspace
+(trust auth, localhost only), reached through `DATABASE_URL`. Never hard-code
+or change connection strings; tests get their own databases from
+`#[sqlx::test]`.
 Sources: `src/Jellyfin.Database/.../Entities` (4.5K),
 `MediaBrowser.Controller/Entities` (11.9K, the item class hierarchy).
 - P3.1 sqlx setup, migration runner, test harness (`#[sqlx::test]`), schema

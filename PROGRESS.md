@@ -83,9 +83,12 @@ Phases 0–19 in PLAN.md. Phase 2 (Naming) is done; next: Phase 3 (Database).
 
 ## Next
 Phase 3 (jf-db): P3.1 sqlx setup, migrations, `#[sqlx::test]` harness, user
-schema. Needs a Postgres decision (see the Phase 2 check-in).
+schema, against PostgreSQL 19.
 
 ## Notes / gotchas
+- Postgres: target 19 (user decision 2026-11-18). Dev cluster built from
+  source (19rc2; switch to 19.0 at GA) without ICU, in the agent workspace,
+  trust auth on 127.0.0.1; `DATABASE_URL` comes from the environment.
 - No commit hashes in this file; P0.1/P0.2 history in HISTORY.md.
 - Toolchain: rustc/cargo 1.99.1; targets x86_64 + wasm32-unknown-unknown;
   trunk/sqlx-cli/wasm-bindgen-cli/jellyfin-ffmpeg under ~/tools (HISTORY.md).
