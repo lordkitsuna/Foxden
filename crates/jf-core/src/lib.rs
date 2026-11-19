@@ -1,20 +1,28 @@
 //! Shared domain types, item IDs, config and errors (L0).
 
+mod access_schedule;
 mod clean_name;
 mod diacritics_table;
 mod extra_type;
+mod ip_network;
 mod item;
 mod item_id;
 mod item_kind;
+mod local_network;
 mod media_type;
 mod metadata_field;
 mod name_enum;
+mod permission_kind;
 mod series_status;
 mod server_identity;
 mod server_paths;
+mod user_access;
 
+pub use access_schedule::AccessSchedule;
+pub use access_schedule::DynamicDayOfWeek;
 pub use clean_name::clean_name;
 pub use extra_type::ExtraType;
+pub use ip_network::IpNetwork;
 pub use item::AudioData;
 pub use item::EpisodeData;
 pub use item::FileData;
@@ -28,9 +36,12 @@ pub use item::SeriesData;
 pub use item_id::ItemId;
 pub use item_id::PathCase;
 pub use item_kind::ItemKind;
+pub use local_network::LocalNetwork;
 pub use media_type::MediaType;
 pub use metadata_field::MetadataField;
 pub use name_enum::UnknownName;
+pub use permission_kind::PermissionKind;
 pub use series_status::SeriesStatus;
 pub use server_identity::ServerIdentity;
 pub use server_paths::ServerPaths;
+pub use user_access::UserAccess;

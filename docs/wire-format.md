@@ -94,6 +94,20 @@ naming policy.
   or not a GUID (`DeviceId.cs`); product name "Jellyfin Server" and
   version 10.11.11 are what clients see.
 
+## Local network and access schedules
+
+- `IsInLocalNetwork` (`NetworkManager`): IPv4-mapped → IPv4; loopback is
+  always local (`TrustAllIPv6Interfaces` is never set). Otherwise the
+  address must be in a LAN subnet and in no excluded one.
+  `LocalNetworkSubnets` entries (`TryParseToSubnet`: trimmed, `!` =
+  excluded, `a/len` strict or a single address) form the LAN. With no
+  valid plain entry the LAN is: IPv6 (if enabled) `::1/128`, `fe80::/10`,
+  `fc00::/7`; IPv4 (if enabled) `127.0.0.0/8` and RFC 1918.
+- Parental schedule (`IsParentalScheduleAllowed`): allowed with no
+  schedules, else when any schedule's day group (`Everyday`, `Weekday`
+  Mon–Fri, `Weekend`, or one day) contains today and
+  `start <= hour <= end`, with fractional hours in the server's local time.
+
 ## Request bodies (MVC)
 
 ASP.NET's MVC JSON options start from `JsonSerializerDefaults.Web`, and

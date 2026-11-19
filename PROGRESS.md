@@ -204,14 +204,24 @@ supervisor, graceful shutdown).
   (device.txt id, "Jellyfin Server", 10.11.11) in `AppState`; jf-auth
   `AuthorizationInfo::resolve` with Jellyfin's device update rules;
   `has_token` is now "not white space" as Jellyfin's. 178 tests.
+- P4.2d: jf-core `IpNetwork` (moved from jf-server, plus
+  `parse_subnet`), `LocalNetwork` (Jellyfin's LAN rules),
+  `PermissionKind`, `DynamicDayOfWeek` + `AccessSchedule::allows`,
+  `UserAccess`; jf-db `UserRepository::access` (permission columns and
+  schedules in one query, `queries/user_access.sql`); `AuthorizationInfo`
+  now carries the device's `user`. 185 tests.
 
 ## Next
-P4.2d: user loading (jf-db `UserRepository` with permissions and policy
-fields) and the jf-api auth extractors + policies from `Jellyfin.Api/Auth`
-(`CustomAuthenticationHandler`, `DefaultAuthorizationHandler`,
-`FirstTimeSetupHandler`, `LocalAccessOrRequiresElevationHandler`, ...,
-disabled users, `IsInLocalNetwork` via `ClientOrigin`, parental schedule
-checks), with the exact 401/403 bodies and headers in docs/wire-format.md.
+P4.2e: jf-api authentication + policies. Authentication (`AuthService` +
+`CustomAuthenticationHandler`): no token → anonymous; token not found or
+user disabled → failed (= anonymous for policies); role Administrator for
+API keys and admins. Policies as extractors (Default with/without
+parental schedule, FirstTimeSetupOrDefault/OrElevated/
+OrIgnoreParentalControl, IgnoreParentalControl, RequiresElevation,
+LocalAccessOrRequiresElevation, AnonymousLanAccess, the UserPermission
+ones; SyncPlay later). Failure → 401 if not authenticated else 403, empty
+body (check ASP.NET's default challenge/forbid for headers). `LocalNetwork`
+cached from network config like `ProxyCache`. Tests with test-only routes.
 
 ## Notes / gotchas
 - Generated names for acronym properties are awkward (`enable_i_pv4`,

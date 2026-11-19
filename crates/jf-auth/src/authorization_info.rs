@@ -5,6 +5,7 @@ use chrono::DateTime;
 use chrono::TimeDelta;
 use chrono::Utc;
 use jf_core::ServerIdentity;
+use jf_core::UserAccess;
 use jf_db::ApiKeyRecord;
 use jf_db::Database;
 use jf_db::DeviceRecord;
@@ -19,7 +20,7 @@ const APP_VERSION_MAX: usize = 32;
 const ACTIVITY_REFRESH: TimeDelta = TimeDelta::minutes(3);
 
 /// The request's identity after the token lookup.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct AuthorizationInfo {
     pub client: Option<String>,
     pub device: Option<String>,
@@ -28,6 +29,8 @@ pub struct AuthorizationInfo {
     pub token: Option<String>,
     /// The session's user; `None` for API keys and unknown tokens.
     pub user_id: Option<Uuid>,
+    /// That user's permissions and schedules (Jellyfin `User`).
+    pub user: Option<UserAccess>,
     pub is_api_key: bool,
     pub is_authenticated: bool,
 }
@@ -68,6 +71,7 @@ impl AuthorizationInfo {
             if info.apply_device(&mut device, now) {
                 database.devices().update_seen(&device).await?;
             }
+            info.user = database.users().access(device.user_id).await?;
         } else if let Some(key) = database.api_keys().by_access_token(&token).await? {
             info.apply_api_key(&key, server);
         }

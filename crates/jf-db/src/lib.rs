@@ -10,6 +10,7 @@ mod error;
 mod item_query;
 mod item_repository;
 mod item_row;
+mod user_repository;
 
 pub use api_key_repository::ApiKeyRecord;
 pub use api_key_repository::ApiKeyRepository;
@@ -27,3 +28,4 @@ pub use item_query::SortDirection;
 pub use item_query::SortSpec;
 pub use item_query::TotalCount;
 pub use item_repository::ItemRepository;
+pub use user_repository::UserRepository;

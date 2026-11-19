@@ -1,5 +1,6 @@
 //! `IpNetwork`: an address prefix such as `10.0.0.0/8`, parsed as .NET 8's
-//! `System.Net.IPNetwork.TryParse` does.
+//! `System.Net.IPNetwork.TryParse` does, plus Jellyfin's subnet lists
+//! (`NetworkUtils.TryParseToSubnet`).
 
 use std::net::IpAddr;
 
@@ -23,6 +24,24 @@ impl IpNetwork {
         let prefix_length: u8 = length.parse().ok()?;
         let network = Self::new(prefix, prefix_length)?;
         (network.masked(prefix) == bits(prefix)).then_some(network)
+    }
+
+    /// Jellyfin `TryParseToSubnet`: trimmed text, an optional leading `!`
+    /// (returned as `true`), then `address/length` or a single address
+    /// (`/32` or `/128`).
+    #[must_use]
+    pub fn parse_subnet(text: &str) -> Option<(Self, bool)> {
+        let text = text.trim();
+        let (text, negated) = text
+            .strip_prefix('!')
+            .map_or((text, false), |rest| (rest, true));
+        let network = if text.contains('/') {
+            Self::parse(text)?
+        } else {
+            let address: IpAddr = text.parse().ok()?;
+            Self::new(address, if address.is_ipv4() { 32 } else { 128 })?
+        };
+        Some((network, negated))
     }
 
     /// A network from parts; `None` when the length is too long.
@@ -90,6 +109,17 @@ mod tests {
         assert!(IpNetwork::parse("fd00::/8").is_some());
         assert!(IpNetwork::parse("0.0.0.0/0").is_some());
         assert!(IpNetwork::parse("10.0.0.0").is_none());
+    }
+
+    #[test]
+    fn subnets_like_jellyfin() {
+        let (network, negated) = IpNetwork::parse_subnet(" !192.168.1.0/24 ").unwrap();
+        assert!(negated);
+        assert!(network.contains(ip("192.168.1.9")));
+        let (single, negated) = IpNetwork::parse_subnet("10.1.2.3").unwrap();
+        assert!(!negated);
+        assert!(single.contains(ip("10.1.2.3")) && !single.contains(ip("10.1.2.4")));
+        assert!(IpNetwork::parse_subnet("host.lan").is_none());
     }
 
     #[test]

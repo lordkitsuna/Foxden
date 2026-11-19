@@ -8,6 +8,7 @@ use crate::ApiKeyRepository;
 use crate::DeviceRepository;
 use crate::Error;
 use crate::ItemRepository;
+use crate::UserRepository;
 
 /// The embedded schema migrations (`crates/jf-db/migrations`).
 pub static MIGRATOR: Migrator = sqlx::migrate!("./migrations");
@@ -62,6 +63,12 @@ impl Database {
     #[must_use]
     pub const fn devices(&self) -> DeviceRepository<'_> {
         DeviceRepository::new(&self.pool)
+    }
+
+    /// Users.
+    #[must_use]
+    pub const fn users(&self) -> UserRepository<'_> {
+        UserRepository::new(&self.pool)
     }
 
     /// API keys.

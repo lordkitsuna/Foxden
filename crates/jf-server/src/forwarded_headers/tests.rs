@@ -3,7 +3,7 @@ use std::net::IpAddr;
 use axum::http::HeaderValue;
 
 use super::*;
-use crate::IpNetwork;
+use jf_core::IpNetwork;
 
 fn headers(pairs: &[(&'static str, &'static str)]) -> HeaderMap {
     let mut map = HeaderMap::new();

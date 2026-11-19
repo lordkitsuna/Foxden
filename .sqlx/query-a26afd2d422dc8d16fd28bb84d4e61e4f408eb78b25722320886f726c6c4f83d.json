@@ -1,0 +1,349 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT\n    id, username,\n    is_administrator, is_hidden, is_disabled, enable_shared_device_control,\n    enable_remote_access, enable_live_tv_management, enable_live_tv_access,\n    enable_media_playback, enable_audio_playback_transcoding,\n    enable_video_playback_transcoding, enable_content_deletion,\n    enable_content_downloading, enable_sync_transcoding, enable_media_conversion,\n    enable_all_devices, enable_all_channels, enable_all_folders,\n    enable_public_sharing, enable_remote_control_of_other_users,\n    enable_playback_remuxing, force_remote_source_transcoding,\n    enable_collection_management, enable_subtitle_management,\n    enable_lyric_management,\n    ARRAY(SELECT day_of_week FROM access_schedules s WHERE s.user_id = users.id ORDER BY s.id)\n        AS \"schedule_days!\",\n    ARRAY(SELECT start_hour FROM access_schedules s WHERE s.user_id = users.id ORDER BY s.id)\n        AS \"schedule_starts!\",\n    ARRAY(SELECT end_hour FROM access_schedules s WHERE s.user_id = users.id ORDER BY s.id)\n        AS \"schedule_ends!\"\nFROM users\nWHERE id = $1\n",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "username",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "username"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "is_administrator",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "is_administrator"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "is_hidden",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "is_hidden"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "is_disabled",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "is_disabled"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "enable_shared_device_control",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "enable_shared_device_control"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "enable_remote_access",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "enable_remote_access"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "enable_live_tv_management",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "enable_live_tv_management"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "enable_live_tv_access",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "enable_live_tv_access"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "enable_media_playback",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "enable_media_playback"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "enable_audio_playback_transcoding",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "enable_audio_playback_transcoding"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "enable_video_playback_transcoding",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "enable_video_playback_transcoding"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "enable_content_deletion",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "enable_content_deletion"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "enable_content_downloading",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "enable_content_downloading"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "enable_sync_transcoding",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "enable_sync_transcoding"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "enable_media_conversion",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "enable_media_conversion"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "enable_all_devices",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "enable_all_devices"
+          }
+        }
+      },
+      {
+        "ordinal": 17,
+        "name": "enable_all_channels",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "enable_all_channels"
+          }
+        }
+      },
+      {
+        "ordinal": 18,
+        "name": "enable_all_folders",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "enable_all_folders"
+          }
+        }
+      },
+      {
+        "ordinal": 19,
+        "name": "enable_public_sharing",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "enable_public_sharing"
+          }
+        }
+      },
+      {
+        "ordinal": 20,
+        "name": "enable_remote_control_of_other_users",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "enable_remote_control_of_other_users"
+          }
+        }
+      },
+      {
+        "ordinal": 21,
+        "name": "enable_playback_remuxing",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "enable_playback_remuxing"
+          }
+        }
+      },
+      {
+        "ordinal": 22,
+        "name": "force_remote_source_transcoding",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "force_remote_source_transcoding"
+          }
+        }
+      },
+      {
+        "ordinal": 23,
+        "name": "enable_collection_management",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "enable_collection_management"
+          }
+        }
+      },
+      {
+        "ordinal": 24,
+        "name": "enable_subtitle_management",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "enable_subtitle_management"
+          }
+        }
+      },
+      {
+        "ordinal": 25,
+        "name": "enable_lyric_management",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "enable_lyric_management"
+          }
+        }
+      },
+      {
+        "ordinal": 26,
+        "name": "schedule_days!",
+        "type_info": "TextArray",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 27,
+        "name": "schedule_starts!",
+        "type_info": "Float8Array",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 28,
+        "name": "schedule_ends!",
+        "type_info": "Float8Array",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "a26afd2d422dc8d16fd28bb84d4e61e4f408eb78b25722320886f726c6c4f83d"
+}

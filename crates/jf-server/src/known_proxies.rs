@@ -6,7 +6,7 @@ use std::net::IpAddr;
 
 use tokio::net;
 
-use crate::ip_network::IpNetwork;
+use jf_core::IpNetwork;
 
 /// Which address families the server uses (`EnableIPv4`, `EnableIPv6`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

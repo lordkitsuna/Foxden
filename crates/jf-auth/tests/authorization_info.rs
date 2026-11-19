@@ -57,6 +57,10 @@ async fn device_and_api_key_tokens(pool: PgPool) {
         .expect("device lookup");
     assert!(info.is_authenticated && !info.is_api_key);
     assert_eq!(info.user_id, Some(user));
+    assert_eq!(
+        info.user.as_ref().map(|access| access.username.as_str()),
+        Some("erin")
+    );
     assert_eq!(info.client.as_deref(), Some("Jellyfin Web"));
     let stored = database
         .devices()
