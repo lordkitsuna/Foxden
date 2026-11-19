@@ -10,6 +10,7 @@ mod media_type;
 mod metadata_field;
 mod name_enum;
 mod series_status;
+mod server_paths;
 
 pub use clean_name::clean_name;
 pub use extra_type::ExtraType;
@@ -30,3 +31,4 @@ pub use media_type::MediaType;
 pub use metadata_field::MetadataField;
 pub use name_enum::UnknownName;
 pub use series_status::SeriesStatus;
+pub use server_paths::ServerPaths;

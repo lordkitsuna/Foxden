@@ -1,0 +1,244 @@
+//! `ConfigStore`: the server and network configuration, kept as TOML files
+//! in the config directory (`system.toml`, `network.toml`, replacing
+//! Jellyfin's `system.xml` and `network.xml`).
+//!
+//! A file holds the API's `ServerConfiguration`/`NetworkConfiguration`; keys
+//! it lacks take Jellyfin's defaults, so a hand-edited file may list only
+//! what it changes. Readers get cheap `Arc` snapshots; the locks only guard
+//! an `Arc` swap, so a poisoned lock still holds a whole value and is used.
+
+use std::fs;
+use std::io;
+use std::path::Path;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::PoisonError;
+use std::sync::RwLock;
+
+use jf_model::generated::objects::NetworkConfiguration;
+use jf_model::generated::objects::ServerConfiguration;
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+use thiserror::Error;
+use toml::Table;
+use toml::Value;
+
+use crate::config_defaults;
+
+const SERVER_FILE: &str = "system.toml";
+const NETWORK_FILE: &str = "network.toml";
+
+/// A configuration file could not be read or written.
+#[derive(Debug, Error)]
+pub enum ConfigError {
+    #[error("reading or writing {path}: {source}")]
+    Io {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
+    #[error("parsing {path}: {source}")]
+    Parse {
+        path: PathBuf,
+        #[source]
+        source: toml::de::Error,
+    },
+    #[error("serializing {path}: {source}")]
+    Serialize {
+        path: PathBuf,
+        #[source]
+        source: toml::ser::Error,
+    },
+}
+
+/// The live server and network configuration.
+#[derive(Debug)]
+pub struct ConfigStore {
+    config_dir: PathBuf,
+    server: RwLock<Arc<ServerConfiguration>>,
+    network: RwLock<Arc<NetworkConfiguration>>,
+}
+
+impl ConfigStore {
+    /// Loads both files from `config_dir`, writing defaults for a missing
+    /// file.
+    ///
+    /// # Errors
+    /// A file cannot be read, parsed or (when missing) written.
+    pub fn open(config_dir: &Path) -> Result<Self, ConfigError> {
+        let server = load(
+            &config_dir.join(SERVER_FILE),
+            &config_defaults::server_configuration(),
+        )?;
+        let mut network: NetworkConfiguration = load(
+            &config_dir.join(NETWORK_FILE),
+            &config_defaults::network_configuration(),
+        )?;
+        network.base_url = config_defaults::normalize_base_url(&network.base_url);
+        Ok(Self {
+            config_dir: config_dir.to_path_buf(),
+            server: RwLock::new(Arc::new(server)),
+            network: RwLock::new(Arc::new(network)),
+        })
+    }
+
+    /// The current server configuration.
+    #[must_use]
+    pub fn server(&self) -> Arc<ServerConfiguration> {
+        Arc::clone(&self.server.read().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    /// The current network configuration.
+    #[must_use]
+    pub fn network(&self) -> Arc<NetworkConfiguration> {
+        Arc::clone(&self.network.read().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    /// Saves and applies a new server configuration.
+    ///
+    /// # Errors
+    /// The file cannot be written; the live configuration is then unchanged.
+    pub fn save_server(&self, config: ServerConfiguration) -> Result<(), ConfigError> {
+        save(&self.config_dir.join(SERVER_FILE), &config)?;
+        *self.server.write().unwrap_or_else(PoisonError::into_inner) = Arc::new(config);
+        Ok(())
+    }
+
+    /// Saves and applies a new network configuration (base URL normalized).
+    ///
+    /// # Errors
+    /// The file cannot be written; the live configuration is then unchanged.
+    pub fn save_network(&self, mut config: NetworkConfiguration) -> Result<(), ConfigError> {
+        config.base_url = config_defaults::normalize_base_url(&config.base_url);
+        save(&self.config_dir.join(NETWORK_FILE), &config)?;
+        *self.network.write().unwrap_or_else(PoisonError::into_inner) = Arc::new(config);
+        Ok(())
+    }
+}
+
+/// Reads `path` over `defaults`, or writes `defaults` there if it is missing.
+fn load<T: Serialize + DeserializeOwned>(path: &Path, defaults: &T) -> Result<T, ConfigError> {
+    let text = match fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            save(path, defaults)?;
+            return to_owned_value(path, defaults);
+        }
+        Err(source) => {
+            return Err(ConfigError::Io {
+                path: path.to_path_buf(),
+                source,
+            });
+        }
+    };
+    let parse_error = |source| ConfigError::Parse {
+        path: path.to_path_buf(),
+        source,
+    };
+    let file: Table = text.parse::<Table>().map_err(parse_error)?;
+    let mut merged = to_table(path, defaults)?;
+    merge(&mut merged, file);
+    Value::Table(merged).try_into::<T>().map_err(parse_error)
+}
+
+/// `value` round-tripped through TOML (so a fresh store equals a reload).
+fn to_owned_value<T: Serialize + DeserializeOwned>(
+    path: &Path,
+    value: &T,
+) -> Result<T, ConfigError> {
+    Value::Table(to_table(path, value)?)
+        .try_into::<T>()
+        .map_err(|source| ConfigError::Parse {
+            path: path.to_path_buf(),
+            source,
+        })
+}
+
+fn to_table<T: Serialize>(path: &Path, value: &T) -> Result<Table, ConfigError> {
+    Table::try_from(value).map_err(|source| ConfigError::Serialize {
+        path: path.to_path_buf(),
+        source,
+    })
+}
+
+/// Overlays `file` onto `base`, merging nested tables key by key.
+fn merge(base: &mut Table, file: Table) {
+    for (key, value) in file {
+        match (base.get_mut(&key), value) {
+            (Some(Value::Table(existing)), Value::Table(overlay)) => merge(existing, overlay),
+            (_, value) => {
+                base.insert(key, value);
+            }
+        }
+    }
+}
+
+/// Writes `value` to `path` through a temporary file and a rename, so a
+/// crash never leaves a half-written file.
+fn save<T: Serialize>(path: &Path, value: &T) -> Result<(), ConfigError> {
+    let text = toml::to_string_pretty(value).map_err(|source| ConfigError::Serialize {
+        path: path.to_path_buf(),
+        source,
+    })?;
+    let io_error = |source| ConfigError::Io {
+        path: path.to_path_buf(),
+        source,
+    };
+    let temporary = path.with_extension("toml.tmp");
+    fs::write(&temporary, text).map_err(io_error)?;
+    fs::rename(&temporary, path).map_err(io_error)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn missing_files_are_created_with_defaults() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = ConfigStore::open(dir.path()).unwrap();
+        assert_eq!(store.server().cors_hosts, ["*"]);
+        assert_eq!(store.network().internal_http_port, 8096);
+        assert!(dir.path().join("system.toml").exists());
+        assert!(dir.path().join("network.toml").exists());
+        let reopened = ConfigStore::open(dir.path()).unwrap();
+        assert_eq!(*reopened.server(), *store.server());
+    }
+
+    #[test]
+    fn partial_files_keep_jellyfin_defaults_for_missing_keys() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("system.toml"), "ServerName = \"Den\"\n").unwrap();
+        fs::write(dir.path().join("network.toml"), "BaseUrl = \"jellyfin/\"\n").unwrap();
+        let store = ConfigStore::open(dir.path()).unwrap();
+        assert_eq!(store.server().server_name, "Den");
+        assert_eq!(store.server().cors_hosts, ["*"]);
+        assert_eq!(store.server().trickplay_options.interval, 10_000);
+        assert_eq!(store.network().base_url, "/jellyfin");
+        assert_eq!(store.network().internal_http_port, 8096);
+    }
+
+    #[test]
+    fn saves_persist_and_apply() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = ConfigStore::open(dir.path()).unwrap();
+        let mut config = (*store.server()).clone();
+        config.is_startup_wizard_completed = true;
+        store.save_server(config).unwrap();
+        assert!(store.server().is_startup_wizard_completed);
+        assert!(
+            ConfigStore::open(dir.path())
+                .unwrap()
+                .server()
+                .is_startup_wizard_completed
+        );
+    }
+
+    #[test]
+    fn broken_files_are_errors() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("system.toml"), "ServerName = ").unwrap();
+        let error = ConfigStore::open(dir.path()).unwrap_err();
+        assert!(error.to_string().contains("system.toml"), "{error}");
+    }
+}

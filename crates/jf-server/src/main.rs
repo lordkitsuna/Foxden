@@ -1,35 +1,53 @@
 //! Server binary: wiring, startup, scheduled tasks (L5).
 
-use std::env;
+mod logging;
+mod startup_options;
+
+use std::net::Ipv4Addr;
 use std::net::SocketAddr;
-use std::path::Path;
 
 use anyhow::Context;
+use clap::Parser;
+use jf_api::ConfigStore;
+use jf_core::ServerPaths;
+use jf_db::Database;
 use tokio::net::TcpListener;
-use tracing_subscriber::EnvFilter;
 
-/// The environment variable `name`, or `default` when unset.
-fn env_or(name: &str, default: &str) -> String {
-    env::var(name).unwrap_or_else(|_| default.to_owned())
-}
+use crate::startup_options::StartupOptions;
+
+/// Database connections in the pool.
+const DATABASE_CONNECTIONS: u32 = 16;
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-    tracing_subscriber::fmt()
-        .with_env_filter(
-            EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")),
-        )
-        .init();
+    let options = StartupOptions::parse();
+    let paths = ServerPaths::new(
+        &options.data_dir(),
+        options.config_dir.as_deref(),
+        options.cache_dir.as_deref(),
+        options.log_dir.as_deref(),
+        &options.web_dir,
+    );
+    paths.create_dirs().context("creating server folders")?;
+    let config = ConfigStore::open(&paths.config_dir).context("loading configuration")?;
+    let retention_days = usize::try_from(config.server().log_file_retention_days).unwrap_or(1);
+    let _log_guard = logging::init(&paths.log_dir, retention_days)?;
+    tracing::info!(?paths, "starting");
 
-    let web_dir = env_or("JF_WEB_DIR", "crates/jf-web/dist");
-    let bind: SocketAddr = env_or("JF_BIND", "127.0.0.1:8096")
-        .parse()
-        .context("JF_BIND must be a valid address:port")?;
+    let _database = Database::connect(&options.database_url, DATABASE_CONNECTIONS)
+        .await
+        .context("connecting to PostgreSQL and migrating")?;
+    tracing::info!("database ready");
 
+    let port =
+        u16::try_from(config.network().internal_http_port).context("HTTP port out of range")?;
+    let bind = options
+        .bind
+        .unwrap_or_else(|| SocketAddr::from((Ipv4Addr::UNSPECIFIED, port)));
     let listener = TcpListener::bind(bind)
         .await
-        .with_context(|| format!("bind {bind}"))?;
-    tracing::info!(%bind, web_dir, "listening");
-    axum::serve(listener, jf_server::app(Path::new(&web_dir))).await?;
+        .with_context(|| format!("binding {bind}"))?;
+    tracing::info!(%bind, "listening");
+    axum::serve(listener, jf_server::app(&paths.web_dir)).await?;
     Ok(())
 }

@@ -15,8 +15,11 @@ subprocess fallback. Full decisions: PLAN.md section 1.
 - Code style: `STYLE.md`; agent workflow: `AGENTS.md`.
 
 ## Plan
-Phases 0–19 in PLAN.md. Phase 3 (Database) is done; next: Phase 4 (server
-skeleton, auth, startup).
+Phases 0–19 in PLAN.md. Current phase: 4 (server skeleton, auth, startup).
+P4.1 is split: a (config, paths, logging, startup), b (router shell: /web,
+redirects, 404s, problem JSON, CORS, base URL, case-insensitive routes),
+c (route tables, spec-membership test, `xtask api-coverage`), d (task
+supervisor, graceful shutdown).
 
 ## Done
 - P0.1: workspace bootstrap (14 crates, lints, deny.toml, ADR 0001, docs).
@@ -135,15 +138,28 @@ skeleton, auth, startup).
   Jellyfin's (substring/LIKE-wildcards, relevance order, sort name + name),
   `Name` sort = clean_name, `SeriesSortName` joins the series row. 116
   tests. Phase 3 complete.
+- P4.1a: `jf_core::ServerPaths` (Jellyfin layout: config/cache/log below the
+  data dir unless given). jf-api `ConfigStore`: `system.toml`/`network.toml`
+  hold the API's ServerConfiguration/NetworkConfiguration; missing keys take
+  Jellyfin's defaults (`config_defaults`, ported from the C# initializers and
+  constructors; the spec has none), atomic saves, `Arc` snapshots, BaseUrl
+  normalized like the C# setter. jf-server: clap `StartupOptions` with
+  Jellyfin's flags/env (`-d/-w/-C/-c/-l`, `JELLYFIN_*_DIR`), `DATABASE_URL`
+  (value hidden in help), `--bind`/`JF_BIND` (default all interfaces on
+  InternalHttpPort); logging to stdout + daily `log.YYYY-MM-DD.log`
+  (LogFileRetentionDays files); connects + migrates the DB at startup.
 
 ## Next
-Phase 4 (jf-server, jf-api, jf-auth): server skeleton, config, startup,
-auth (users/devices/API keys on the P3.1 schema). Read PLAN.md Phase 4 first.
+P4.1b: router shell (see the split above). Read Jellyfin's
+`Jellyfin.Server/Startup.cs`, `ApiServiceCollectionExtensions`, the
+exception middleware and `BaseUrlRedirectionMiddleware` first.
 Deferred from Phase 3: played state of folders (series/season played when
 all children are; Jellyfin computes it) and query-count assertions — both
 belong with the DTO builder and list endpoints (Phase 5).
 
 ## Notes / gotchas
+- Generated names for acronym properties are awkward (`enable_i_pv4`,
+  `enable_u_pn_p`); fix in gen-model's snake_case when convenient.
 - `.NET ToLowerInvariant` vs Rust `to_lowercase` may differ for rare
   characters (final sigma, dotted I) in case-insensitive item ids.
 - Postgres: target 19 (user decision 2026-11-18). Dev cluster built from
