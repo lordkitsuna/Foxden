@@ -3,6 +3,7 @@
 
 use std::sync::Arc;
 
+use axum::extract::FromRequestParts;
 use axum::http::request::Parts;
 use chrono::Utc;
 use jf_auth::AuthorizationInfo;
@@ -58,5 +59,13 @@ impl RequestAuth {
     #[must_use]
     pub fn principal(&self) -> Option<&AuthorizationInfo> {
         self.succeeded.then_some(&*self.info)
+    }
+}
+
+impl FromRequestParts<AppState> for RequestAuth {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, ApiError> {
+        Self::of(parts, state).await
     }
 }

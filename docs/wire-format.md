@@ -286,6 +286,56 @@ Data copied from Jellyfin by `scripts/import-localization.py` into
 - Users load in one query whatever their number (`UserRepository::
   details`: columns, permission names, schedules, preferences as JSON).
 
+## Login (`POST /Users/AuthenticateByName`, anonymous)
+
+Sources: `UserController.AuthenticateUserByName`,
+`SessionManager.AuthenticateNewSessionInternal`/`GetAuthorizationToken`/
+`LogSessionActivity`, `UserManager.AuthenticateUser`,
+`DefaultAuthenticationProvider`, `DeviceManager.CanAccessDevice`.
+
+- Body `request` (`AuthenticateUserByName {Username, Pw}`); MVC body errors
+  first. Client, DeviceId, Device and Version come from the request's
+  authorization (filled from the device when it also carries a valid
+  token); each must be non-empty, else `ArgumentException` → 400.
+- Blank user name → 400. User by `NormalizedUsername`; unknown → 401.
+- Default provider only: a user assigned to another provider fails (the
+  `InvalidAuthProvider`); an empty provider id succeeds as default and is
+  then stored as the default's type name. No hash + empty `Pw` (null is
+  empty) succeeds. A correct password with a hash that is not
+  PBKDF2-SHA512 at the default iterations is rehashed — before the checks
+  below, so also for a user then refused.
+- For a found user, whatever the password result: disabled → 403
+  (`SecurityException` "The {name} account is currently disabled. Please
+  consult with your administrator."), not `EnableRemoteAccess` and not in
+  the LAN → 403, outside every access schedule → 403. All 401/403/400 here
+  are `ExceptionMiddleware`'s text/plain "Error processing request.".
+- Success: `LastActivityDate` = `LastLoginDate` = now, failed count 0.
+  Failure: count + 1 and, when `LoginAttemptsBeforeLockout` is set and the
+  count reaches it, `IsDisabled` — one atomic UPDATE here. **Deviation:**
+  Jellyfin's `LogSessionActivity` later saves its stale user entity and can
+  write the old `LastLoginDate`/count back, and its result's `User` shows
+  the old `LastLoginDate`; we keep and show the new values.
+- Then 403 unless `EnableAllDevices`, administrator, the device id in
+  `EnabledDevices` (ignoring case) or the device's capabilities lack a
+  persistent identifier (none reported before P4.6: they have one); 403
+  when `MaxActiveSessions` ≥ 1 and the user's active sessions reach it.
+- Token: the user's devices with this exact DeviceId are deleted (and every
+  session whose DeviceId matches ignoring case ends), then a device with a
+  new GUID "N" token. Device values longer than their columns (app name
+  64, version 32, device name 64, id 256) are clipped when stored (SQLite
+  never enforced Jellyfin's `MaxLength`).
+- Session: key Client + DeviceId ignoring case; `Id` = `GetMD5(key)` "N"
+  (MD5 of UTF-16LE, read as a .NET Guid). New sessions: DeviceName ""
+  → "Network Device" (custom names: P4.6), `IsActive` true,
+  `SupportsMediaControl`/`SupportsRemoteControl` false, default
+  `Capabilities` (`SupportsPersistentIdentifier` true, empty lists),
+  default `PlayState` (`RepeatNone`, `Default`), `AdditionalUsers`,
+  `NowPlayingQueue`, `NowPlayingQueueFullItems` [], `LastPlaybackCheckIn`
+  0001-01-01. Each activity sets user, `RemoteEndPoint` (normalized IP),
+  Client, DeviceName (unless custom), version and `LastActivityDate`.
+- Result: `AuthenticationResult {User, SessionInfo, AccessToken,
+  ServerId}`.
+
 ## Startup wizard (`FirstTimeSetupOrElevated`)
 
 - `GET /Startup/Configuration`: `ServerName`, `UICulture`,

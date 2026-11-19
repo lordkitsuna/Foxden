@@ -27,14 +27,14 @@ use tokio::net::TcpStream;
 use tokio::net::UnixStream;
 
 async fn app(pool: PgPool, dir: &std::path::Path) -> Router {
-    let state = AppState {
-        config: Arc::new(ConfigStore::open(dir).expect("config")),
-        database: Database::from_pool(pool).await.expect("database"),
-        identity: Arc::new(ServerIdentity::with_id(
+    let state = AppState::new(
+        Arc::new(ConfigStore::open(dir).expect("config")),
+        Database::from_pool(pool).await.expect("database"),
+        Arc::new(ServerIdentity::with_id(
             "0123456789abcdef0123456789abcdef".to_owned(),
         )),
-        environment: Arc::new(ServerEnvironment::for_dir(dir)),
-    };
+        Arc::new(ServerEnvironment::for_dir(dir)),
+    );
     jf_server::app(state, &dir.join("web"))
 }
 

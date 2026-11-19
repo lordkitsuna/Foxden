@@ -284,31 +284,27 @@ supervisor, graceful shutdown).
   the never-copied `EnableLyricManagement`), jf-db `UserDetails` +
   `UserRepository::details/all_ids` (`queries/user_details.sql`, one
   query for any number of users). 245 tests.
+- P4.5b: `POST /Users/AuthenticateByName` (`user_routes.rs`):
+  `jf_auth::authenticate_by_name` (Jellyfin's check order, rehash,
+  atomic lockout via `RETURNING old/new`), in-memory `SessionRegistry`
+  (`AppState.sessions`, `AppState::new`, `is_in_local_network`),
+  `jf_core::md5_guid` (.NET `GetMD5`, shared with `ItemId`), device token
+  replacement. Tests: `jf-auth/tests/login.rs`, `jf-server/tests/
+  user_login.rs` (login, token on `/System/Endpoint`, re-login revokes the
+  old token, 400/401/403 cases). api-coverage 25 / 388. 254 tests.
 
 ## Next
-P4.5b: `POST /Users/AuthenticateByName` (anonymous; body `request`
-{Username, Pw}) with a basic in-memory session registry (P4.6 extends it).
-Facts from the C# (UserManager.AuthenticateUser, DefaultAuthentication-
-Provider, SessionManager.AuthenticateNewSessionInternal):
-- App/DeviceId/DeviceName/AppVersion from the auth header must be non-empty
-  (ArgumentException → 400); blank username → 400.
-- User by NormalizedUsername. Default provider: no user → fail; no hash and
-  empty password → success; hash missing → fail; verify; success with an
-  outdated hash (id or iterations) → rehash.
-- Unknown user → AuthenticationException → 401. For a found user, BEFORE
-  the success check: disabled → 403 "The {name} account is currently
-  disabled. ..."; no EnableRemoteAccess and not LAN → 403; parental schedule
-  → 403. Success: LastActivityDate = LastLoginDate = now,
-  InvalidLoginAttemptCount = 0. Failure: count + 1, IsDisabled when count ≥
-  LoginAttemptsBeforeLockout (if set); then 401.
-- CanAccessDevice (EnableAllDevices or EnabledDevices has it) else 403;
-  MaxActiveSessions ≥ 1 and the user's session count ≥ it → 403.
-- Token: log out (delete) this user's devices with the same DeviceId, create
-  a device (AccessToken = new GUID "N"), log session activity →
-  `AuthenticationResult {User: UserDto, SessionInfo: SessionInfoDto,
-  AccessToken, ServerId}`.
-Then P4.5c: GET /Users, /Users/Public, /Users/{id}, /Users/Me, POST
-/Users/New, DELETE, Policy/Configuration/Password updates.
+P4.5c: `UserController` management routes — GET /Users (isHidden,
+isDisabled filters), /Users/Public (only when `IsStartupWizardCompleted`
+and LAN rules), /Users/{userId}, /Users/Me; POST /Users/New
+(`CreateUserByName`), DELETE /Users/{userId}, POST /Users/{userId}/Policy,
+/Users/Configuration, /Users/Password (and the `{userId}` variants),
+POST /Users/{userId}/Authenticate (deprecated, by id). Read
+`UserController.cs` and `UserManager` (CreateUserAsync, DeleteUserAsync,
+UpdatePolicyAsync incl. the "0 → 3" lockout mapping,
+UpdateConfigurationAsync, ChangePassword/ResetPassword) first. Deleting a
+user ends its sessions and devices. `ClientCapabilitiesDto` deserializing
+needs `SupportsPersistentIdentifier` default true (P4.6).
 
 ## Notes / gotchas
 - Web client is Leptos islands (ADR 0007, user decision 2026-11-19);

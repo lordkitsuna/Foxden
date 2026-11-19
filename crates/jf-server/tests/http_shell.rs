@@ -34,14 +34,14 @@ async fn shell(pool: PgPool) -> Shell {
     fs::write(web.join("index.html"), "<html>jellyfin-web</html>").expect("index");
     fs::write(web.join("main.js"), "console.log(1)").expect("script");
     let config = Arc::new(ConfigStore::open(dirs.path()).expect("config"));
-    let state = AppState {
-        config: Arc::clone(&config),
-        database: Database::from_pool(pool).await.expect("database"),
-        identity: Arc::new(ServerIdentity::with_id(
+    let state = AppState::new(
+        Arc::clone(&config),
+        Database::from_pool(pool).await.expect("database"),
+        Arc::new(ServerIdentity::with_id(
             "0123456789abcdef0123456789abcdef".to_owned(),
         )),
-        environment: Arc::new(ServerEnvironment::for_dir(dirs.path())),
-    };
+        Arc::new(ServerEnvironment::for_dir(dirs.path())),
+    );
     Shell {
         app: jf_server::app(state, &web),
         config,

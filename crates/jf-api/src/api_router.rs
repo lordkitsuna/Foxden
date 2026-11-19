@@ -13,6 +13,7 @@ use crate::localization_routes::LOCALIZATION_ROUTES;
 use crate::startup_routes::STARTUP_ROUTES;
 use crate::system_admin_routes::SYSTEM_ADMIN_ROUTES;
 use crate::system_routes::SYSTEM_ROUTES;
+use crate::user_routes::USER_ROUTES;
 
 /// Every route table, one per controller module. Rows are added as the
 /// endpoints are implemented; tests check each against the OpenAPI spec.
@@ -22,6 +23,7 @@ pub const ROUTE_TABLES: &[&[ApiRoute]] = &[
     STARTUP_ROUTES,
     SYSTEM_ROUTES,
     SYSTEM_ADMIN_ROUTES,
+    USER_ROUTES,
 ];
 
 /// Paths served outside the API spec (ASP.NET infrastructure).

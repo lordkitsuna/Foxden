@@ -154,12 +154,12 @@ fn app_state(
     let mut environment = ServerEnvironment::new(paths.clone(), shutdown);
     environment.published_server_url = options.published_server_url();
     environment.package_name.clone_from(&options.package_name);
-    Ok(AppState {
-        config: Arc::new(config),
+    Ok(AppState::new(
+        Arc::new(config),
         database,
-        identity: Arc::new(identity),
-        environment: Arc::new(environment),
-    })
+        Arc::new(identity),
+        Arc::new(environment),
+    ))
 }
 
 /// Starts the task that turns SIGINT/SIGTERM into a shutdown.

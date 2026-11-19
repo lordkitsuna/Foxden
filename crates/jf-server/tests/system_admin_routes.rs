@@ -66,14 +66,14 @@ async fn fixture(pool: PgPool) -> Fixture {
     add_user(&pool, &database, "user", false).await;
     let environment = Arc::new(ServerEnvironment::for_dir(dirs.path()));
     environment.paths.create_dirs().expect("folders");
-    let state = AppState {
+    let state = AppState::new(
         config,
         database,
-        identity: Arc::new(ServerIdentity::with_id(
+        Arc::new(ServerIdentity::with_id(
             "0123456789abcdef0123456789abcdef".to_owned(),
         )),
-        environment: Arc::clone(&environment),
-    };
+        Arc::clone(&environment),
+    );
     Fixture {
         app: jf_server::app(state, &dirs.path().join("web")),
         environment,

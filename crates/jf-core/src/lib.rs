@@ -37,6 +37,7 @@ pub use item::MetadataSettings;
 pub use item::SeriesData;
 pub use item_id::ItemId;
 pub use item_id::PathCase;
+pub use item_id::md5_guid;
 pub use item_kind::ItemKind;
 pub use local_network::LocalNetwork;
 pub use media_type::MediaType;

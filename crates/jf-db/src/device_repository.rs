@@ -118,6 +118,27 @@ impl<'pool> DeviceRepository<'pool> {
         Ok(record)
     }
 
+    /// Deletes the user's sessions on this device (Jellyfin's logout of
+    /// `DeviceQuery { UserId, DeviceId }`, device ids compared exactly).
+    /// Returns how many there were.
+    ///
+    /// # Errors
+    /// The query fails.
+    pub async fn delete_for_user_device(
+        &self,
+        user_id: Uuid,
+        device_id: &str,
+    ) -> Result<u64, Error> {
+        let result = sqlx::query!(
+            "DELETE FROM devices WHERE user_id = $1 AND device_id = $2",
+            user_id,
+            device_id,
+        )
+        .execute(self.pool)
+        .await?;
+        Ok(result.rows_affected())
+    }
+
     /// The session holding `token`.
     ///
     /// # Errors

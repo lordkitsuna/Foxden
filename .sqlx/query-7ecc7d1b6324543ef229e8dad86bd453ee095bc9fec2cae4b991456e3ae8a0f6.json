@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE users u\n               SET invalid_login_attempt_count = u.invalid_login_attempt_count + 1,\n                   is_disabled = u.is_disabled\n                       OR (u.login_attempts_before_lockout IS NOT NULL\n                           AND u.invalid_login_attempt_count + 1 >= u.login_attempts_before_lockout)\n               WHERE u.id = $1\n               RETURNING (new.is_disabled AND NOT old.is_disabled) AS \"locked!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "locked!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "7ecc7d1b6324543ef229e8dad86bd453ee095bc9fec2cae4b991456e3ae8a0f6"
+}

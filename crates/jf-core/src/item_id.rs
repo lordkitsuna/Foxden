@@ -62,13 +62,20 @@ impl ItemId {
         if case == PathCase::Insensitive {
             key = key.to_lowercase();
         }
-        let mut bytes = Vec::with_capacity((type_name.len() + key.len()) * 2);
-        for unit in type_name.encode_utf16().chain(key.encode_utf16()) {
-            bytes.extend_from_slice(&unit.to_le_bytes());
-        }
-        let digest: [u8; 16] = Md5::digest(&bytes).into();
-        Some(Self(Uuid::from_bytes_le(digest)))
+        Some(Self(md5_guid(&format!("{type_name}{key}"))))
     }
+}
+
+/// .NET `string.GetMD5()` (`BaseExtensions`): MD5 of the UTF-16LE bytes,
+/// read as a .NET `Guid` (little-endian fields).
+#[must_use]
+pub fn md5_guid(text: &str) -> Uuid {
+    let mut bytes = Vec::with_capacity(text.len() * 2);
+    for unit in text.encode_utf16() {
+        bytes.extend_from_slice(&unit.to_le_bytes());
+    }
+    let digest: [u8; 16] = Md5::digest(&bytes).into();
+    Uuid::from_bytes_le(digest)
 }
 
 impl From<Uuid> for ItemId {

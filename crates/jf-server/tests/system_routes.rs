@@ -63,12 +63,12 @@ async fn fixture(pool: PgPool) -> Fixture {
         })
         .await
         .expect("device");
-    let state = AppState {
-        config: Arc::clone(&config),
+    let state = AppState::new(
+        Arc::clone(&config),
         database,
-        identity: Arc::new(ServerIdentity::with_id(SERVER_ID.to_owned())),
-        environment: Arc::new(ServerEnvironment::for_dir(dirs.path())),
-    };
+        Arc::new(ServerIdentity::with_id(SERVER_ID.to_owned())),
+        Arc::new(ServerEnvironment::for_dir(dirs.path())),
+    );
     Fixture {
         app: jf_server::app(state, &dirs.path().join("web")),
         config,

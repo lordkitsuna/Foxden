@@ -8,7 +8,6 @@ use axum::extract::State;
 use axum::http::Method;
 use axum::response::Response;
 use axum::routing::on;
-use jf_core::LocalNetwork;
 use jf_model::generated::objects::EndPointInfo;
 use jf_model::generated::objects::PublicSystemInfo;
 use jf_model::generated::objects::SystemInfo;
@@ -87,15 +86,9 @@ async fn endpoint_info(
     origin: ClientOrigin,
     negotiation: Negotiation,
 ) -> Result<Response, ApiError> {
-    let network = state.config.network();
-    let lan = LocalNetwork::from_settings(
-        &network.local_network_subnets,
-        network.enable_i_pv4,
-        network.enable_i_pv6,
-    );
     negotiation.json(&EndPointInfo {
         is_local: origin.is_local_connection,
-        is_in_network: lan.contains(origin.remote_ip),
+        is_in_network: state.is_in_local_network(origin.remote_ip),
     })
 }
 

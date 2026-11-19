@@ -1,5 +1,7 @@
 //! `UserRepository`: users as authorization needs them.
 
+use chrono::DateTime;
+use chrono::Utc;
 use jf_core::UserAccess;
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -142,6 +144,79 @@ impl<'pool> UserRepository<'pool> {
             .fetch_optional(self.pool)
             .await?;
         Ok(hash.flatten())
+    }
+
+    /// The id of the user with this normalized name (Jellyfin
+    /// `GetUserByName`).
+    ///
+    /// # Errors
+    /// The query fails.
+    pub async fn id_by_normalized_name(
+        &self,
+        normalized_username: &str,
+    ) -> Result<Option<Uuid>, Error> {
+        let id = sqlx::query_scalar!(
+            "SELECT id FROM users WHERE normalized_username = $1",
+            normalized_username,
+        )
+        .fetch_optional(self.pool)
+        .await?;
+        Ok(id)
+    }
+
+    /// A successful login: last activity and last login become `now`, the
+    /// failed-attempt count 0.
+    ///
+    /// # Errors
+    /// The query fails.
+    pub async fn record_login(&self, id: Uuid, now: DateTime<Utc>) -> Result<(), Error> {
+        sqlx::query!(
+            "UPDATE users SET last_activity_date = $2, last_login_date = $2,
+                              invalid_login_attempt_count = 0
+             WHERE id = $1",
+            id,
+            now,
+        )
+        .execute(self.pool)
+        .await?;
+        Ok(())
+    }
+
+    /// A failed login, in one statement: the count goes up by one and the
+    /// user is disabled when it reaches `login_attempts_before_lockout`.
+    /// Returns whether this attempt locked the user out.
+    ///
+    /// # Errors
+    /// The query fails.
+    pub async fn record_failed_login(&self, id: Uuid) -> Result<bool, Error> {
+        let locked = sqlx::query_scalar!(
+            r#"UPDATE users u
+               SET invalid_login_attempt_count = u.invalid_login_attempt_count + 1,
+                   is_disabled = u.is_disabled
+                       OR (u.login_attempts_before_lockout IS NOT NULL
+                           AND u.invalid_login_attempt_count + 1 >= u.login_attempts_before_lockout)
+               WHERE u.id = $1
+               RETURNING (new.is_disabled AND NOT old.is_disabled) AS "locked!""#,
+            id,
+        )
+        .fetch_optional(self.pool)
+        .await?;
+        Ok(locked.unwrap_or(false))
+    }
+
+    /// Sets the user's authentication provider.
+    ///
+    /// # Errors
+    /// The query fails.
+    pub async fn set_authentication_provider(&self, id: Uuid, provider: &str) -> Result<(), Error> {
+        sqlx::query!(
+            "UPDATE users SET authentication_provider_id = $2 WHERE id = $1",
+            id,
+            provider,
+        )
+        .execute(self.pool)
+        .await?;
+        Ok(())
     }
 
     /// Full details of these users (in creation order), in one query

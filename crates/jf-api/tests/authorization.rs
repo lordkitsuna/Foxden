@@ -90,14 +90,14 @@ async fn fixture(pool: PgPool) -> Fixture {
         .create("Sonarr", "key-token")
         .await
         .expect("key");
-    let state = AppState {
-        config: Arc::clone(&config),
+    let state = AppState::new(
+        Arc::clone(&config),
         database,
-        identity: Arc::new(ServerIdentity::with_id(
+        Arc::new(ServerIdentity::with_id(
             "0123456789abcdef0123456789abcdef".to_owned(),
         )),
-        environment: Arc::new(ServerEnvironment::for_dir(dirs.path())),
-    };
+        Arc::new(ServerEnvironment::for_dir(dirs.path())),
+    );
     let app = Router::new()
         .route(
             "/default",

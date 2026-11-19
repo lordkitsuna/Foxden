@@ -8,7 +8,6 @@ use axum::extract::FromRequestParts;
 use axum::http::StatusCode;
 use axum::http::request::Parts;
 use chrono::Local;
-use jf_core::LocalNetwork;
 use jf_core::PermissionKind;
 
 use crate::ApiError;
@@ -72,15 +71,9 @@ impl<P: PolicyMarker + Send> FromRequestParts<AppState> for Authorized<P> {
             .get::<ClientOrigin>()
             .cloned()
             .unwrap_or_else(ClientOrigin::unknown);
-        let network = state.config.network();
-        let lan = LocalNetwork::from_settings(
-            &network.local_network_subnets,
-            network.enable_i_pv4,
-            network.enable_i_pv6,
-        );
         let context = PolicyContext {
             principal: auth.principal(),
-            is_local: lan.contains(origin.remote_ip),
+            is_local: state.is_in_local_network(origin.remote_ip),
             wizard_completed: state.config.server().is_startup_wizard_completed,
             local_now: Local::now().naive_local(),
         };

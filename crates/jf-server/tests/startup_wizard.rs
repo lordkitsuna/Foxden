@@ -33,14 +33,14 @@ async fn fixture(pool: PgPool) -> Fixture {
     let database = Database::from_pool(pool).await.expect("database");
     let mut environment = ServerEnvironment::for_dir(dirs.path());
     environment.account_name = Some("jellyfin".to_owned());
-    let state = AppState {
-        config: Arc::clone(&config),
-        database: database.clone(),
-        identity: Arc::new(ServerIdentity::with_id(
+    let state = AppState::new(
+        Arc::clone(&config),
+        database.clone(),
+        Arc::new(ServerIdentity::with_id(
             "0123456789abcdef0123456789abcdef".to_owned(),
         )),
-        environment: Arc::new(environment),
-    };
+        Arc::new(environment),
+    );
     Fixture {
         app: jf_server::app(state, &dirs.path().join("web")),
         config,

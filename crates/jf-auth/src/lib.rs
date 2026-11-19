@@ -3,6 +3,7 @@
 mod authorization_header;
 mod authorization_info;
 mod first_user;
+mod login;
 mod password_hash;
 mod request_credentials;
 mod url_decode;
@@ -15,6 +16,9 @@ pub use first_user::DEFAULT_PASSWORD_RESET_PROVIDER;
 pub use first_user::StartupUserError;
 pub use first_user::ensure_first_user;
 pub use first_user::update_first_user;
+pub use login::LoginContext;
+pub use login::LoginError;
+pub use login::authenticate_by_name;
 pub use password_hash::DEFAULT_ITERATIONS;
 pub use password_hash::PasswordHash;
 pub use password_hash::PasswordHashError;

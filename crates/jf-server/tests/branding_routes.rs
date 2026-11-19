@@ -29,14 +29,14 @@ struct Fixture {
 async fn fixture(pool: PgPool) -> Fixture {
     let dirs = tempfile::tempdir().expect("temp dir");
     let config = Arc::new(ConfigStore::open(dirs.path()).expect("config"));
-    let state = AppState {
-        config: Arc::clone(&config),
-        database: Database::from_pool(pool).await.expect("database"),
-        identity: Arc::new(ServerIdentity::with_id(
+    let state = AppState::new(
+        Arc::clone(&config),
+        Database::from_pool(pool).await.expect("database"),
+        Arc::new(ServerIdentity::with_id(
             "0123456789abcdef0123456789abcdef".to_owned(),
         )),
-        environment: Arc::new(ServerEnvironment::for_dir(dirs.path())),
-    };
+        Arc::new(ServerEnvironment::for_dir(dirs.path())),
+    );
     Fixture {
         app: jf_server::app(state, &dirs.path().join("web")),
         config,
