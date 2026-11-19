@@ -212,7 +212,10 @@ supervisor, graceful shutdown).
   now carries the device's `user`. 185 tests.
 
 ## Next
-P4.2e: jf-api authentication + policies. Authentication (`AuthService` +
+P4.2f first (database audit, user decision 2026-11-19; PLAN.md P4.2):
+token → device + user in one query; `Database::connect` pool size and
+acquire timeout from startup options; `ItemRepository::query` runs its
+queries in one read-only REPEATABLE READ transaction. Then P4.2e: jf-api authentication + policies. Authentication (`AuthService` +
 `CustomAuthenticationHandler`): no token → anonymous; token not found or
 user disabled → failed (= anonymous for policies); role Administrator for
 API keys and admins. Policies as extractors (Default with/without

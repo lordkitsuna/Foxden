@@ -364,7 +364,10 @@ Sources: `src/Jellyfin.Database/.../Entities` (4.5K),
   socket; ADR 0006) → the client address used by auth and network checks.
   Auth header parsing (`Authorization: MediaBrowser ...`, `X-Emby-*`,
   `api_key` query), request guards for user/admin/elevated, policy checks
-  (`Jellyfin.Api/Auth`, 0.6K).
+  (`Jellyfin.Api/Auth`, 0.6K). Sub-steps a–f; f (from the database audit,
+  2026-11-19): token → device + user in one query, configurable pool size
+  and acquire timeout, list pages (ids, items, count) in one read-only
+  snapshot.
 - P4.3 System/Branding/Localization/public info endpoints, `/System/Ping`.
 - P4.4 Startup wizard endpoints (`StartupController`).
 - P4.5 Users: AuthenticateByName, Users CRUD, password hashing (PBKDF2 format
@@ -419,6 +422,12 @@ not ported). Fixtures: real *arr NFOs in `testdata/nfo/` (start with
 ### Phase 7: Library scanning (jf-library)
 Sources: `Emby.Server.Implementations/Library` (10.2K, resolvers 2.5K),
 `LibraryManager`, `MediaBrowser.Controller/Entities`.
+- P7.0 Write path for scans (database audit, 2026-11-19), before the
+  scanner: saving an unchanged item writes nothing (upsert only when a
+  column differs; side tables and ancestors only when changed); batch save
+  of many items in one transaction with set-based statements (`unnest`);
+  ancestor rows updated incrementally, including a moved folder's whole
+  subtree in one statement. Tests assert unchanged rescans write no rows.
 - P7.1 Virtual folders (libraries) config + `LibraryStructureController`.
 - P7.2 File system walker, ignore rules (`.ignore`, CoreResolutionIgnoreRule).
 - P7.3 Movie resolver (+ extras folders; one video file per movie, ADR 0003);
@@ -441,6 +450,10 @@ Sources: `Emby.Server.Implementations/Library` (10.2K, resolvers 2.5K),
 - P8.5 Search, Suggestions, Movies (recommendations), InstantMix, Trailers.
 - P8.6 `PlaystateController`, user data endpoints, `DisplayPreferences`.
 - P8.7 Playlists and Collections.
+- P8.x Query-count tests for every list endpoint (a page of 1 and of 100 run
+  the same number of queries) and `EXPLAIN` review of the list, search and
+  descendant queries on a real scanned library; index changes only with
+  plan evidence (database audit, 2026-11-19).
 - **Milestone M2:** browse movies/TV/music in an official client.
 
 ### Phase 9: Images (jf-images)
@@ -591,7 +604,9 @@ Each is opt-in, configurable, and tested to leave plain Jellyfin requests
 unchanged. Order by measured benefit; plan each as sub-steps when reached.
 - P20.1 Reverse-proxy guide (ADR 0006): nginx and Traefik examples (Unix
   socket, keepalive, `proxy_buffering off` for streams, forwarded
-  headers, WebSocket upgrade), each checked against a real proxy.
+  headers, WebSocket upgrade), each checked against a real proxy. Also the
+  PostgreSQL side: a container setup, backups/restore and major-version
+  upgrades.
 - P20.2 Caching: strong `ETag` + `Cache-Control` on images, static web files
   and immutable segments; `If-None-Match` / `If-Modified-Since` → 304.
 - P20.3 Response compression: Brotli and zstd for JSON and text, negotiated
