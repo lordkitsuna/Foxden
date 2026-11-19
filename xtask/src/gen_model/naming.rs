@@ -1,5 +1,7 @@
 //! JSON-name → Rust-identifier mapping for generated object fields.
 
+use std::mem;
+
 /// Rust keywords (strict and weak/reserved) that may be prefixed with `r#`.
 const KEYWORDS: &[&str] = &[
     "abstract", "as", "async", "await", "become", "box", "break", "const", "continue", "crate",
@@ -59,7 +61,7 @@ fn split_words(name: &str) -> Vec<String> {
 
 fn push(words: &mut Vec<String>, current: &mut String) {
     if !current.is_empty() {
-        words.push(std::mem::take(current).to_ascii_lowercase());
+        words.push(mem::take(current).to_ascii_lowercase());
     }
 }
 

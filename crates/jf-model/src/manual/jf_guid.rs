@@ -12,48 +12,40 @@ use core::str::FromStr;
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
+use uuid::Uuid;
+
 use crate::Error;
 
 /// A GUID as sent by Jellyfin: 32 lowercase hex, no dashes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[must_use]
-pub struct JfGuid(uuid::Uuid);
+pub struct JfGuid(Uuid);
 
 impl JfGuid {
     /// The all-zero GUID.
-    pub const NIL: Self = Self(uuid::Uuid::nil());
+    pub const NIL: Self = Self(Uuid::nil());
 
-    /// Parses a GUID in any accepted format (N, D, B `{D}`, P `(D)`,
-    /// case-insensitive); the empty string is an error.
-    pub fn parse(value: &str) -> Result<Self, Error> {
-        // The uuid crate's `parse_str` already accepts N, D and B; only the
-        // parenthesized P format needs handling first.
-        let inner = value
-            .strip_prefix('(')
-            .and_then(|s| s.strip_suffix(')'))
-            .unwrap_or(value);
-        uuid::Uuid::parse_str(inner)
-            .map(Self)
-            .map_err(|source| Error::GuidParse {
-                value: value.to_owned(),
-                source,
-            })
+    /// Wraps a `Uuid`.
+    pub const fn from_uuid(value: Uuid) -> Self {
+        Self(value)
     }
 
-    /// The wrapped `uuid::Uuid`.
-    pub const fn into_uuid(self) -> uuid::Uuid {
+    /// The wrapped `Uuid`.
+    #[must_use]
+    pub const fn into_uuid(self) -> Uuid {
         self.0
     }
 
     /// True for the all-zero GUID.
+    #[must_use]
     pub const fn is_nil(self) -> bool {
         self.0.is_nil()
     }
 }
 
-impl From<uuid::Uuid> for JfGuid {
-    fn from(value: uuid::Uuid) -> Self {
-        Self(value)
+impl From<Uuid> for JfGuid {
+    fn from(value: Uuid) -> Self {
+        Self::from_uuid(value)
     }
 }
 
@@ -66,8 +58,21 @@ impl fmt::Display for JfGuid {
 impl FromStr for JfGuid {
     type Err = Error;
 
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
-        Self::parse(s)
+    /// Parses a GUID in any accepted format (N, D, B `{D}`, P `(D)`,
+    /// case-insensitive); the empty string is an error.
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        // The uuid crate's `parse_str` already accepts N, D and B; only the
+        // parenthesized P format needs handling first.
+        let inner = value
+            .strip_prefix('(')
+            .and_then(|rest| rest.strip_suffix(')'))
+            .unwrap_or(value);
+        Uuid::parse_str(inner)
+            .map(Self)
+            .map_err(|source| Error::GuidParse {
+                value: value.to_owned(),
+                source,
+            })
     }
 }
 
@@ -77,17 +82,11 @@ impl Serialize for JfGuid {
     }
 }
 
-impl Default for JfGuid {
-    fn default() -> Self {
-        Self::NIL
-    }
-}
-
 impl<'de> Deserialize<'de> for JfGuid {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let s = Option::<String>::deserialize(deserializer)?;
-        match s {
-            Some(s) => Self::parse(&s).map_err(D::Error::custom),
+        let value: Option<String> = Option::deserialize(deserializer)?;
+        match value {
+            Some(text) => text.parse::<Self>().map_err(D::Error::custom),
             None => Ok(Self::NIL),
         }
     }

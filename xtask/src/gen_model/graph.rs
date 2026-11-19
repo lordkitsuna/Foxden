@@ -1,7 +1,8 @@
 //! Reference graph between object schemas, used to find fields that must be
 //! boxed because they point back into their own strongly connected component.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
+use std::collections::BTreeSet;
 
 /// Directed graph: schema name → the object schemas it references.
 pub type Graph<'a> = BTreeMap<&'a str, BTreeSet<&'a str>>;
@@ -17,6 +18,12 @@ pub fn components<'a>(graph: &Graph<'a>) -> BTreeMap<&'a str, usize> {
     state.component
 }
 
+/// A node being visited, with the successors not yet explored.
+struct Frame<'a> {
+    node: &'a str,
+    pending: Vec<&'a str>,
+}
+
 #[derive(Default)]
 struct Tarjan<'a> {
     next: usize,
@@ -29,13 +36,13 @@ struct Tarjan<'a> {
 }
 
 impl<'a> Tarjan<'a> {
-    /// Visit `root` with an explicit stack of (node, remaining successors).
+    /// Visit `root` with an explicit stack of frames instead of recursion.
     fn visit(&mut self, graph: &Graph<'a>, root: &'a str) {
-        let mut work: Vec<(&'a str, Vec<&'a str>)> = Vec::new();
+        let mut work: Vec<Frame<'a>> = Vec::new();
         self.open(graph, root, &mut work);
-        while let Some((node, pending)) = work.last_mut() {
-            let node = *node;
-            if let Some(next) = pending.pop() {
+        while let Some(frame) = work.last_mut() {
+            let node = frame.node;
+            if let Some(next) = frame.pending.pop() {
                 if !self.index.contains_key(next) {
                     self.open(graph, next, &mut work);
                 } else if self.on_stack.contains(next) {
@@ -44,9 +51,9 @@ impl<'a> Tarjan<'a> {
                 continue;
             }
             work.pop();
-            if let Some((parent, _)) = work.last() {
+            if let Some(parent) = work.last() {
                 let low = self.low[node];
-                self.lower(parent, low);
+                self.lower(parent.node, low);
             }
             if self.low[node] == self.index[node] {
                 self.close(node);
@@ -54,17 +61,18 @@ impl<'a> Tarjan<'a> {
         }
     }
 
-    fn open(&mut self, graph: &Graph<'a>, node: &'a str, work: &mut Vec<(&'a str, Vec<&'a str>)>) {
+    fn open(&mut self, graph: &Graph<'a>, node: &'a str, work: &mut Vec<Frame<'a>>) {
         self.index.insert(node, self.next);
         self.low.insert(node, self.next);
         self.next += 1;
         self.stack.push(node);
         self.on_stack.insert(node);
-        let succ = graph
+        // Reversed so that `pop` explores successors in sorted order.
+        let pending = graph
             .get(node)
-            .map(|s| s.iter().rev().copied().collect())
+            .map(|successors| successors.iter().rev().copied().collect())
             .unwrap_or_default();
-        work.push((node, succ));
+        work.push(Frame { node, pending });
     }
 
     fn lower(&mut self, node: &'a str, value: usize) {
@@ -88,26 +96,27 @@ impl<'a> Tarjan<'a> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Graph, components};
+    use super::Graph;
+    use super::components;
 
     fn graph<'a>(edges: &[(&'a str, &'a str)], nodes: &[&'a str]) -> Graph<'a> {
-        let mut g = Graph::new();
-        for n in nodes {
-            g.entry(*n).or_default();
+        let mut graph = Graph::new();
+        for &node in nodes {
+            graph.entry(node).or_default();
         }
-        for (a, b) in edges {
-            g.entry(*a).or_default().insert(*b);
+        for &(from, to) in edges {
+            graph.entry(from).or_default().insert(to);
         }
-        g
+        graph
     }
 
     #[test]
     fn finds_cycles_and_singletons() {
-        let g = graph(
+        let graph = graph(
             &[("A", "B"), ("B", "C"), ("C", "A"), ("C", "D"), ("E", "E")],
             &["A", "B", "C", "D", "E"],
         );
-        let c = components(&g);
+        let c = components(&graph);
         assert_eq!(c["A"], c["B"]);
         assert_eq!(c["B"], c["C"]);
         assert_ne!(c["A"], c["D"]);

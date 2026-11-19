@@ -21,24 +21,13 @@ use crate::Error;
 pub struct JfDateTime(DateTime<Utc>);
 
 impl JfDateTime {
-    /// Parses an RFC 3339 date-time; a missing offset means UTC.
-    pub fn parse(value: &str) -> Result<Self, Error> {
-        let dt = match DateTime::parse_from_rfc3339(value) {
-            Ok(dt) => dt.with_timezone(&Utc),
-            // .NET's `GetDateTime` also reads offset-less values; chrono's
-            // `NaiveDateTime::from_str` accepts `T`-separated values with 0–9
-            // fraction digits.
-            Err(e) => NaiveDateTime::from_str(value)
-                .map(|n| n.and_utc())
-                .map_err(|_| Error::DateTimeParse {
-                    value: value.to_owned(),
-                    source: e,
-                })?,
-        };
-        Ok(Self(dt))
+    /// Wraps a `chrono` UTC date-time.
+    pub const fn from_datetime(value: DateTime<Utc>) -> Self {
+        Self(value)
     }
 
     /// The wrapped `chrono` value.
+    #[must_use]
     pub const fn into_datetime(self) -> DateTime<Utc> {
         self.0
     }
@@ -46,32 +35,46 @@ impl JfDateTime {
 
 impl From<DateTime<Utc>> for JfDateTime {
     fn from(value: DateTime<Utc>) -> Self {
-        Self(value)
+        Self::from_datetime(value)
     }
 }
 
 impl fmt::Display for JfDateTime {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let dt = self.0;
+        let datetime = self.0;
         // 100-ns ticks of the sub-second part (0..=9_999_999).
-        let ticks = dt.timestamp_subsec_nanos() / 100;
+        let ticks = datetime.timestamp_subsec_nanos() / 100;
         let fraction = if ticks < 10_000 {
             format!("{ticks:07}")
         } else {
             let mut digits = format!("{ticks:07}");
-            let end = digits.len() - digits.trim_end_matches('0').len();
-            digits.truncate(digits.len() - end);
+            let significant = digits.trim_end_matches('0').len();
+            digits.truncate(significant);
             digits
         };
-        write!(f, "{}.{}Z", dt.format("%Y-%m-%dT%H:%M:%S"), fraction)
+        write!(f, "{}.{fraction}Z", datetime.format("%Y-%m-%dT%H:%M:%S"))
     }
 }
 
 impl FromStr for JfDateTime {
     type Err = Error;
 
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
-        Self::parse(s)
+    /// Parses an RFC 3339 date-time; a missing offset means UTC.
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        let datetime = match DateTime::parse_from_rfc3339(value) {
+            Ok(datetime) => datetime.with_timezone(&Utc),
+            // .NET's `GetDateTime` also reads offset-less values; chrono's
+            // `NaiveDateTime::from_str` accepts `T`-separated values with 0–9
+            // fraction digits.
+            Err(source) => value
+                .parse::<NaiveDateTime>()
+                .map(|naive| naive.and_utc())
+                .map_err(|_| Error::DateTimeParse {
+                    value: value.to_owned(),
+                    source,
+                })?,
+        };
+        Ok(Self(datetime))
     }
 }
 
@@ -90,7 +93,7 @@ impl Serialize for JfDateTime {
 
 impl<'de> Deserialize<'de> for JfDateTime {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let s = String::deserialize(deserializer)?;
-        Self::parse(&s).map_err(D::Error::custom)
+        let text = String::deserialize(deserializer)?;
+        text.parse::<Self>().map_err(D::Error::custom)
     }
 }

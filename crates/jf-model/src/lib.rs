@@ -3,12 +3,16 @@
 //! `generated/` is emitted by `cargo xtask gen-model` and committed;
 //! `manual/` holds the hand-written parts (never generated).
 
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "wire DTOs mirror the Jellyfin API, whose settings objects carry many bools"
+)]
 pub mod generated;
-pub mod manual;
+mod manual;
 
-pub use manual::datetime::JfDateTime;
 pub use manual::error::Error;
-pub use manual::guid::JfGuid;
+pub use manual::jf_date_time::JfDateTime;
+pub use manual::jf_guid::JfGuid;
 
 #[cfg(test)]
 mod tests;

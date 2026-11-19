@@ -1,5 +1,6 @@
 //! Server binary: wiring, startup, scheduled tasks (L5).
 
+use std::env;
 use std::net::SocketAddr;
 use std::path::Path;
 
@@ -7,8 +8,9 @@ use anyhow::Context;
 use tokio::net::TcpListener;
 use tracing_subscriber::EnvFilter;
 
+/// The environment variable `name`, or `default` when unset.
 fn env_or(name: &str, default: &str) -> String {
-    std::env::var(name).unwrap_or_else(|_| default.to_string())
+    env::var(name).unwrap_or_else(|_| default.to_owned())
 }
 
 #[tokio::main]
@@ -22,7 +24,7 @@ async fn main() -> anyhow::Result<()> {
     let web_dir = env_or("JF_WEB_DIR", "crates/jf-web/dist");
     let bind: SocketAddr = env_or("JF_BIND", "127.0.0.1:8096")
         .parse()
-        .with_context(|| "JF_BIND must be a valid address:port")?;
+        .context("JF_BIND must be a valid address:port")?;
 
     let listener = TcpListener::bind(bind)
         .await

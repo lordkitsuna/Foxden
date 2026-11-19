@@ -1,12 +1,14 @@
 //! Unit tests on generated string enums (two real spec enums) and on the
 //! `JfGuid` / `JfDateTime` wire primitives.
 
-use core::str::FromStr;
+use chrono::{DateTime, Utc};
+use uuid::Uuid;
 
 use crate::Error;
-use crate::generated::enums::{AudioSpatialFormat, MediaType};
-use crate::generated::objects::ActivityLogEntry;
-use crate::{JfDateTime, JfGuid};
+use crate::JfDateTime;
+use crate::JfGuid;
+use crate::generated::enums::{AudioSpatialFormat, BaseItemKind, CollectionType, MediaType};
+use crate::generated::objects::{ActivityLogEntry, BaseItemDto};
 
 #[test]
 fn as_str_and_serialize_give_the_exact_spec_value() {
@@ -24,19 +26,19 @@ fn as_str_and_serialize_give_the_exact_spec_value() {
 #[test]
 fn from_str_accepts_other_casing() {
     assert_eq!(
-        AudioSpatialFormat::from_str("dolbyatmos").unwrap(),
+        "dolbyatmos".parse::<AudioSpatialFormat>().unwrap(),
         AudioSpatialFormat::DolbyAtmos
     );
-    assert_eq!(MediaType::from_str("PHOTO").unwrap(), MediaType::Photo);
+    assert_eq!("PHOTO".parse::<MediaType>().unwrap(), MediaType::Photo);
     assert_eq!(
-        AudioSpatialFormat::from_str("DtsX").unwrap(),
+        "DtsX".parse::<AudioSpatialFormat>().unwrap(),
         AudioSpatialFormat::DTSX
     );
 }
 
 #[test]
 fn unknown_value_is_an_error() {
-    let err = AudioSpatialFormat::from_str("DTS").unwrap_err();
+    let err = "DTS".parse::<AudioSpatialFormat>().unwrap_err();
     assert_eq!(
         err,
         Error::UnknownVariant {
@@ -61,32 +63,42 @@ fn serde_json_round_trip() {
 
 #[test]
 fn guids_parse_all_forms_to_one_value() {
-    let n = JfGuid::parse("d972f042618c452da60e8b0e04b4b4a2").unwrap();
+    let guid = "d972f042618c452da60e8b0e04b4b4a2"
+        .parse::<JfGuid>()
+        .unwrap();
     assert_eq!(
-        JfGuid::parse("d972f042-618c-452d-a60e-8b0e04b4b4a2").unwrap(),
-        n
+        "d972f042-618c-452d-a60e-8b0e04b4b4a2"
+            .parse::<JfGuid>()
+            .unwrap(),
+        guid
     );
     assert_eq!(
-        JfGuid::parse("{D972F042-618C-452D-A60E-8B0E04B4B4A2}").unwrap(),
-        n
+        "{D972F042-618C-452D-A60E-8B0E04B4B4A2}"
+            .parse::<JfGuid>()
+            .unwrap(),
+        guid
     );
     assert_eq!(
-        JfGuid::parse("(d972f042-618c-452d-a60e-8b0e04b4b4a2)").unwrap(),
-        n
+        "(d972f042-618c-452d-a60e-8b0e04b4b4a2)"
+            .parse::<JfGuid>()
+            .unwrap(),
+        guid
     );
-    assert_eq!(n.to_string(), "d972f042618c452da60e8b0e04b4b4a2");
-    assert!(!n.is_nil());
+    assert_eq!(guid.to_string(), "d972f042618c452da60e8b0e04b4b4a2");
+    assert!(!guid.is_nil());
     assert_eq!(
-        n.into_uuid(),
-        uuid::Uuid::parse_str("d972f042-618c-452d-a60e-8b0e04b4b4a2").unwrap()
+        guid.into_uuid(),
+        Uuid::parse_str("d972f042-618c-452d-a60e-8b0e04b4b4a2").unwrap()
     );
 }
 
 #[test]
 fn guid_serialize_and_null_and_empty() {
-    let g = JfGuid::parse("d972f042-618c-452d-a60e-8b0e04b4b4a2").unwrap();
+    let guid = "d972f042-618c-452d-a60e-8b0e04b4b4a2"
+        .parse::<JfGuid>()
+        .unwrap();
     assert_eq!(
-        serde_json::to_string(&g).unwrap(),
+        serde_json::to_string(&guid).unwrap(),
         "\"d972f042618c452da60e8b0e04b4b4a2\""
     );
     assert_eq!(serde_json::from_str::<JfGuid>("null").unwrap(), JfGuid::NIL);
@@ -109,36 +121,36 @@ fn guid_item_id_vector() {
         0xe3, 0xb0, 0x45, 0x22, 0xa3, 0xf6, 0x4a, 0xf8, 0xb3, 0x84, 0x68, 0xbd, 0xe2, 0x35, 0x0d,
         0x2e,
     ];
-    let g = JfGuid::from(uuid::Uuid::from_bytes_le(md5));
-    assert_eq!(g.to_string(), "2245b0e3f6a3f84ab38468bde2350d2e");
+    let item_id = JfGuid::from_uuid(Uuid::from_bytes_le(md5));
+    assert_eq!(item_id.to_string(), "2245b0e3f6a3f84ab38468bde2350d2e");
 }
 
-fn dt(s: &str) -> chrono::DateTime<chrono::Utc> {
-    chrono::DateTime::parse_from_rfc3339(s)
+fn utc(text: &str) -> DateTime<Utc> {
+    DateTime::parse_from_rfc3339(text)
         .unwrap()
-        .with_timezone(&chrono::Utc)
+        .with_timezone(&Utc)
 }
 
 #[test]
 fn datetime_serialize_ticks_format() {
     assert_eq!(
-        serde_json::to_string(&JfDateTime::from(dt("2008-01-08T00:00:00Z"))).unwrap(),
+        serde_json::to_string(&JfDateTime::from(utc("2008-01-08T00:00:00Z"))).unwrap(),
         "\"2008-01-08T00:00:00.0000000Z\""
     );
     assert_eq!(
-        serde_json::to_string(&JfDateTime::from(dt("2008-01-08T00:00:00.789Z"))).unwrap(),
+        serde_json::to_string(&JfDateTime::from(utc("2008-01-08T00:00:00.789Z"))).unwrap(),
         "\"2008-01-08T00:00:00.789Z\""
     );
     assert_eq!(
-        serde_json::to_string(&JfDateTime::from(dt("2008-01-08T00:00:00.0004567Z"))).unwrap(),
+        serde_json::to_string(&JfDateTime::from(utc("2008-01-08T00:00:00.0004567Z"))).unwrap(),
         "\"2008-01-08T00:00:00.0004567Z\""
     );
     assert_eq!(
-        serde_json::to_string(&JfDateTime::from(dt("2008-01-08T00:00:00.1234567Z"))).unwrap(),
+        serde_json::to_string(&JfDateTime::from(utc("2008-01-08T00:00:00.1234567Z"))).unwrap(),
         "\"2008-01-08T00:00:00.1234567Z\""
     );
     assert_eq!(
-        serde_json::to_string(&JfDateTime::from(dt("2008-01-08T00:00:00.12Z"))).unwrap(),
+        serde_json::to_string(&JfDateTime::from(utc("2008-01-08T00:00:00.12Z"))).unwrap(),
         "\"2008-01-08T00:00:00.12Z\""
     );
 }
@@ -146,24 +158,26 @@ fn datetime_serialize_ticks_format() {
 #[test]
 fn datetime_parse_variants() {
     assert_eq!(
-        JfDateTime::parse("2026-01-01T10:00:00").unwrap(),
-        JfDateTime::from(dt("2026-01-01T10:00:00Z"))
+        "2026-01-01T10:00:00".parse::<JfDateTime>().unwrap(),
+        JfDateTime::from(utc("2026-01-01T10:00:00Z"))
     );
     assert_eq!(
-        JfDateTime::parse("2026-01-01T10:00:00.12Z").unwrap(),
-        JfDateTime::from(dt("2026-01-01T10:00:00.12Z"))
+        "2026-01-01T10:00:00.12Z".parse::<JfDateTime>().unwrap(),
+        JfDateTime::from(utc("2026-01-01T10:00:00.12Z"))
     );
     assert_eq!(
-        JfDateTime::parse("2026-01-01T10:00:00.123456789Z").unwrap(),
-        JfDateTime::from(dt("2026-01-01T10:00:00.123456789Z"))
+        "2026-01-01T10:00:00.123456789Z"
+            .parse::<JfDateTime>()
+            .unwrap(),
+        JfDateTime::from(utc("2026-01-01T10:00:00.123456789Z"))
     );
     assert_eq!(
-        JfDateTime::parse("2026-01-01T12:00:00+02:00").unwrap(),
-        JfDateTime::from(dt("2026-01-01T10:00:00Z"))
+        "2026-01-01T12:00:00+02:00".parse::<JfDateTime>().unwrap(),
+        JfDateTime::from(utc("2026-01-01T10:00:00Z"))
     );
     assert_eq!(
         serde_json::from_str::<JfDateTime>("\"2026-01-01T10:00:00\"").unwrap(),
-        JfDateTime::from(dt("2026-01-01T10:00:00Z"))
+        JfDateTime::from(utc("2026-01-01T10:00:00Z"))
     );
     assert_eq!(
         serde_json::from_str::<JfDateTime>("\"2026-13-01T10:00:00Z\"")
@@ -176,13 +190,10 @@ fn datetime_parse_variants() {
 #[test]
 fn formerly_lowercase_enum_value_serializes_verbatim() {
     // Spec value "unknown" is now variant `Unknown` (PascalCase).
-    let e = crate::generated::enums::CollectionType::Unknown;
-    assert_eq!(e.as_str(), "unknown");
-    assert_eq!(serde_json::to_string(&e).unwrap(), "\"unknown\"");
-    assert_eq!(
-        crate::generated::enums::CollectionType::from_str("UNKNOWN").unwrap(),
-        e
-    );
+    let collection = CollectionType::Unknown;
+    assert_eq!(collection.as_str(), "unknown");
+    assert_eq!(serde_json::to_string(&collection).unwrap(), "\"unknown\"");
+    assert_eq!("UNKNOWN".parse::<CollectionType>().unwrap(), collection);
 }
 
 #[test]
@@ -195,29 +206,32 @@ fn object_struct_names_default_and_unknown_fields() {
 
     // Setting a nullable field: serialize keeps the exact JSON names and
     // omits `None` values.
-    let a = ActivityLogEntry {
+    let entry = ActivityLogEntry {
         item_id: Some("abc".into()),
         name: "login".into(),
         ..Default::default()
     };
-    let s = serde_json::to_string(&a).unwrap();
-    assert!(s.contains("\"ItemId\":\"abc\""), "missing ItemId: {s}");
-    assert!(s.contains("\"Name\":\"login\""), "missing Name: {s}");
+    let text = serde_json::to_string(&entry).unwrap();
     assert!(
-        s.contains("\"Type\":"),
-        "keyword field must rename to Type: {s}"
+        text.contains("\"ItemId\":\"abc\""),
+        "missing ItemId: {text}"
+    );
+    assert!(text.contains("\"Name\":\"login\""), "missing Name: {text}");
+    assert!(
+        text.contains("\"Type\":"),
+        "keyword field must rename to Type: {text}"
     );
     assert!(
-        !s.contains("Overview"),
-        "None overview must be omitted: {s}"
+        !text.contains("Overview"),
+        "None overview must be omitted: {text}"
     );
     assert!(
-        !s.contains("ShortOverview"),
-        "None short_overview must be omitted: {s}"
+        !text.contains("ShortOverview"),
+        "None short_overview must be omitted: {text}"
     );
     assert!(
-        !s.contains("UserPrimaryImageTag"),
-        "None user_primary_image_tag must be omitted: {s}"
+        !text.contains("UserPrimaryImageTag"),
+        "None user_primary_image_tag must be omitted: {text}"
     );
 
     // Unknown fields are ignored (no `deny_unknown_fields`).
@@ -228,9 +242,6 @@ fn object_struct_names_default_and_unknown_fields() {
 
 #[test]
 fn nested_and_recursive_object_structs_round_trip() {
-    use crate::generated::enums::BaseItemKind;
-    use crate::generated::objects::BaseItemDto;
-
     let json = r#"{
         "Name": "Wolf and Best Clothes",
         "Id": "2245b0e3f6a3f84ab38468bde2350d2e",

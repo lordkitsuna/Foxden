@@ -5,20 +5,42 @@
 //! the plan says `jf-model` is used only by `jf-api` and `jf-web`, so
 //! `jf-server`'s "everything" excludes `jf-model`.
 
-use cargo_metadata::{DependencyKind, Metadata, MetadataCommand};
 use std::collections::BTreeSet;
 
-/// (crate, layer, allowed internal deps). `xtask` is exempt and not listed.
-const LAYERS: &[(&str, &str, &[&str])] = &[
-    ("jf-model", "L0", &[]),
-    ("jf-core", "L0", &[]),
-    ("jf-naming", "L1", &["jf-core"]),
-    ("jf-probe", "L1", &["jf-core"]),
-    ("jf-images", "L1", &["jf-core"]),
-    ("jf-placebo-sys", "L1", &[]),
-    ("jf-gpu", "L1", &["jf-core", "jf-placebo-sys"]),
-    ("jf-db", "L2", &["jf-core"]),
-    (
+use cargo_metadata::DependencyKind;
+use cargo_metadata::Metadata;
+use cargo_metadata::MetadataCommand;
+
+/// One row of the layer table.
+struct Layer {
+    /// Crate name.
+    name: &'static str,
+    /// Layer label (`L0`..`L5`, `web`).
+    layer: &'static str,
+    /// Internal crates it may depend on.
+    allowed: &'static [&'static str],
+}
+
+/// Shorthand for a `LAYERS` row.
+const fn row(name: &'static str, layer: &'static str, allowed: &'static [&'static str]) -> Layer {
+    Layer {
+        name,
+        layer,
+        allowed,
+    }
+}
+
+/// The layer table. `xtask` is exempt and not listed.
+const LAYERS: &[Layer] = &[
+    row("jf-model", "L0", &[]),
+    row("jf-core", "L0", &[]),
+    row("jf-naming", "L1", &["jf-core"]),
+    row("jf-probe", "L1", &["jf-core"]),
+    row("jf-images", "L1", &["jf-core"]),
+    row("jf-placebo-sys", "L1", &[]),
+    row("jf-gpu", "L1", &["jf-core", "jf-placebo-sys"]),
+    row("jf-db", "L2", &["jf-core"]),
+    row(
         "jf-auth",
         "L3",
         &[
@@ -31,7 +53,7 @@ const LAYERS: &[(&str, &str, &[&str])] = &[
             "jf-db",
         ],
     ),
-    (
+    row(
         "jf-library",
         "L3",
         &[
@@ -45,7 +67,7 @@ const LAYERS: &[(&str, &str, &[&str])] = &[
             "jf-auth",
         ],
     ),
-    (
+    row(
         "jf-media",
         "L3",
         &[
@@ -60,7 +82,7 @@ const LAYERS: &[(&str, &str, &[&str])] = &[
             "jf-library",
         ],
     ),
-    (
+    row(
         "jf-providers",
         "L3",
         &[
@@ -76,7 +98,7 @@ const LAYERS: &[(&str, &str, &[&str])] = &[
             "jf-media",
         ],
     ),
-    (
+    row(
         "jf-api",
         "L4",
         &[
@@ -94,7 +116,7 @@ const LAYERS: &[(&str, &str, &[&str])] = &[
             "jf-providers",
         ],
     ),
-    (
+    row(
         "jf-server",
         "L5",
         &[
@@ -115,53 +137,54 @@ const LAYERS: &[(&str, &str, &[&str])] = &[
             "jf-web",
         ],
     ),
-    ("jf-web", "web", &["jf-model"]),
+    row("jf-web", "web", &["jf-model"]),
 ];
 
+/// A workspace crate and its internal (path) dependencies.
+#[derive(Debug)]
+pub struct CrateDeps {
+    /// Crate name.
+    pub name: String,
+    /// Names of the workspace crates it depends on.
+    pub deps: Vec<String>,
+}
+
+/// A crate that breaks the layer table.
 #[derive(Debug)]
 pub struct Violation {
+    /// The offending crate.
     pub crate_name: String,
-    pub dep: String,
+    /// The disallowed dependency; `None` when the crate itself is unknown.
+    pub dep: Option<String>,
+    /// What is wrong.
     pub message: String,
 }
 
-/// Allowed internal deps for a crate, or None if it is not in the table.
-fn allowed(crate_name: &str) -> Option<&'static [&'static str]> {
-    LAYERS
-        .iter()
-        .find(|(name, _, _)| *name == crate_name)
-        .map(|(_, _, deps)| *deps)
+/// The table row for a crate, or `None` if it is not in the table.
+fn layer_of(crate_name: &str) -> Option<&'static Layer> {
+    LAYERS.iter().find(|layer| layer.name == crate_name)
 }
 
-fn layer_of(crate_name: &str) -> Option<&'static str> {
-    LAYERS
-        .iter()
-        .find(|(name, _, _)| *name == crate_name)
-        .map(|(_, layer, _)| *layer)
-}
-
-/// Pure layer check. `graph` is (crate, internal deps). Returns all
-/// violations: unknown crates and deps not allowed by the table.
-pub fn check(graph: &[(String, Vec<String>)]) -> Vec<Violation> {
+/// Pure layer check. Returns all violations: unknown crates and deps not
+/// allowed by the table.
+pub fn check(graph: &[CrateDeps]) -> Vec<Violation> {
     let mut violations = Vec::new();
-    for (name, deps) in graph {
-        match allowed(name) {
-            None => violations.push(Violation {
-                crate_name: name.clone(),
-                dep: String::new(),
-                message: "not in layer table".to_string(),
-            }),
-            Some(allowed) => {
-                let layer = layer_of(name).unwrap_or("-");
-                for dep in deps {
-                    if !allowed.contains(&dep.as_str()) {
-                        violations.push(Violation {
-                            crate_name: name.clone(),
-                            dep: dep.clone(),
-                            message: format!("not allowed (layer {layer})"),
-                        });
-                    }
-                }
+    for member in graph {
+        let Some(layer) = layer_of(&member.name) else {
+            violations.push(Violation {
+                crate_name: member.name.clone(),
+                dep: None,
+                message: "not in layer table".to_owned(),
+            });
+            continue;
+        };
+        for dep in &member.deps {
+            if !layer.allowed.contains(&dep.as_str()) {
+                violations.push(Violation {
+                    crate_name: member.name.clone(),
+                    dep: Some(dep.clone()),
+                    message: format!("not allowed (layer {})", layer.layer),
+                });
             }
         }
     }
@@ -170,10 +193,10 @@ pub fn check(graph: &[(String, Vec<String>)]) -> Vec<Violation> {
 
 /// Workspace members with their internal (path) deps; normal and build deps
 /// count, dev deps are ignored.
-fn build_graph(meta: &Metadata) -> Result<Vec<(String, Vec<String>)>, anyhow::Error> {
-    let members: BTreeSet<_> = meta.workspace_members.iter().collect();
+fn build_graph(metadata: &Metadata) -> Vec<CrateDeps> {
+    let members: BTreeSet<_> = metadata.workspace_members.iter().collect();
     let mut graph = Vec::new();
-    for package in &meta.packages {
+    for package in &metadata.packages {
         if !members.contains(&package.id) {
             continue;
         }
@@ -182,32 +205,37 @@ fn build_graph(meta: &Metadata) -> Result<Vec<(String, Vec<String>)>, anyhow::Er
         if package.name == "xtask" {
             continue;
         }
-        let deps = package
-            .dependencies
-            .iter()
-            .filter(|d| matches!(d.kind, DependencyKind::Normal | DependencyKind::Build))
-            .filter(|d| d.path.is_some())
-            .map(|d| d.name.clone())
-            .collect();
-        graph.push((package.name.to_string(), deps));
+        let mut deps = Vec::new();
+        for dependency in &package.dependencies {
+            let counts = matches!(
+                dependency.kind,
+                DependencyKind::Normal | DependencyKind::Build
+            );
+            if counts && dependency.path.is_some() {
+                deps.push(dependency.name.clone());
+            }
+        }
+        graph.push(CrateDeps {
+            name: package.name.to_string(),
+            deps,
+        });
     }
-    Ok(graph)
+    graph
 }
 
 /// `xtask check-layers` entry point. Returns the process exit code.
-pub fn run() -> Result<i32, anyhow::Error> {
-    let meta = MetadataCommand::new().no_deps().exec()?;
-    let graph = build_graph(&meta)?;
+pub fn run() -> anyhow::Result<i32> {
+    let metadata = MetadataCommand::new().no_deps().exec()?;
+    let graph = build_graph(&metadata);
     let violations = check(&graph);
     if violations.is_empty() {
         println!("layers OK ({} crates)", graph.len());
         return Ok(0);
     }
-    for v in &violations {
-        if v.dep.is_empty() {
-            println!("{}: {}", v.crate_name, v.message);
-        } else {
-            println!("{} -> {}: {}", v.crate_name, v.dep, v.message);
+    for violation in &violations {
+        match &violation.dep {
+            None => println!("{}: {}", violation.crate_name, violation.message),
+            Some(dep) => println!("{} -> {dep}: {}", violation.crate_name, violation.message),
         }
     }
     Ok(1)
@@ -215,25 +243,29 @@ pub fn run() -> Result<i32, anyhow::Error> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use std::collections::BTreeSet;
 
-    fn crate_of(name: &str, deps: &[&str]) -> (String, Vec<String>) {
-        (
-            name.to_string(),
-            deps.iter().map(|&d| d.to_string()).collect(),
-        )
+    use super::*;
+
+    fn crate_of(name: &str, deps: &[&str]) -> CrateDeps {
+        CrateDeps {
+            name: name.to_owned(),
+            deps: deps.iter().map(|&dep| dep.to_owned()).collect(),
+        }
     }
 
     fn names(violations: &[Violation]) -> BTreeSet<String> {
         violations
             .iter()
-            .map(|v| format!("{} -> {}", v.crate_name, v.dep))
+            .map(|violation| {
+                let dep = violation.dep.as_deref().unwrap_or("");
+                format!("{} -> {dep}", violation.crate_name)
+            })
             .collect()
     }
 
     fn set(items: &[&str]) -> BTreeSet<String> {
-        items.iter().map(|&s| s.to_string()).collect()
+        items.iter().map(|&item| item.to_owned()).collect()
     }
 
     #[test]
@@ -289,8 +321,8 @@ mod tests {
 
     #[test]
     fn jf_api_to_everything_it_may_use_passes() {
-        let deps = allowed("jf-api").expect("jf-api in table");
-        let graph = vec![crate_of("jf-api", deps)];
+        let layer = layer_of("jf-api").expect("jf-api in table");
+        let graph = vec![crate_of("jf-api", layer.allowed)];
         assert!(check(&graph).is_empty());
     }
 }

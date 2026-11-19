@@ -11,6 +11,7 @@ subprocess fallback. Full decisions: PLAN.md section 1.
 - Architecture, design and performance rules: PLAN.md section 3 (apply always).
 - Plan and sub-step list: PLAN.md section 5 (read only the phase you need).
 - Wire facts: `docs/wire-format.md`; naming inventory/split: `docs/naming-split.md`.
+- Code style: `STYLE.md`; agent workflow: `AGENTS.md`.
 
 ## Plan
 Phases 0–19 in PLAN.md. Current phase: 1 (Wire model).
@@ -37,6 +38,14 @@ Phases 0–19 in PLAN.md. Current phase: 1 (Wire model).
   through `rustfmt --edition 2024`, so generated files are fmt-clean (the
   old rustfmt.toml `exclude` was a no-op on stable and is gone). Unused
   workspace deps sqlx/tokio-util removed (re-add in Phases 3/4). 35 tests.
+- Style kit: STYLE.md + AGENTS.md added, its lints merged into
+  `[workspace.lints]` (expect_used no longer denied; `expect("why")` is the
+  rule), catch_unwind disallowed in clippy.toml. Existing code conformed:
+  JfGuid/JfDateTime parse only via FromStr (+ from_uuid/from_datetime),
+  files manual/jf_guid.rs + jf_date_time.rs; gen_model/mod.rs only declares
+  (implementation in command.rs, `Mode` enum instead of a bool); named
+  structs instead of tuples (layers, Tarjan frames, enum variants);
+  generated objects.rs imports enums by bare name. 36 tests.
 
 ## Next
 P1.5: the 4 oneOf schemas as real types — tagged by `Type` (GroupUpdate,
@@ -55,7 +64,7 @@ MediaStreamProtocol DefaultValue `http` on null/empty. JSON round-trip tests.
   tower-http 0.7.1 ServeDir: no append_index;
   append_index_html_on_directories defaults true.
 - clippy.toml: allow-unwrap-in-tests / allow-expect-in-tests = true (unit
-  tests may unwrap); too-many-lines-threshold = 60.
+  tests may unwrap); too-many-lines-threshold = 60; catch_unwind disallowed.
 - Workspace deps in use: cargo_metadata (xtask), anyhow, serde, serde_json,
   thiserror, chrono, uuid (jf-model); axum/tower-http/tokio/leptos (P0.2
   hello world). sqlx and tokio-util come back when Phases 3/4 need them.

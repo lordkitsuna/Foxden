@@ -1,7 +1,11 @@
 //! Generate `src/generated/enums.rs`: one `string_enum!` per string enum in
 //! the spec's `components.schemas`.
 
-use anyhow::{Result, bail};
+use std::collections::BTreeMap;
+
+use anyhow::Context;
+use anyhow::Result;
+use anyhow::bail;
 use serde_json::Value;
 
 /// First line of every generated file.
@@ -12,6 +16,12 @@ struct EnumSpec {
     name: String,
     doc: String,
     values: Vec<String>,
+}
+
+/// One enum variant: its Rust identifier and its exact spec value.
+struct Variant {
+    ident: String,
+    value: String,
 }
 
 /// True if `value` is a plain Rust identifier usable as a variant name.
@@ -48,11 +58,13 @@ fn pascal_part(part: &str, out: &mut String) {
 /// `V1080p`, `"home video"` -> `HomeVideo`).
 fn variant_ident(value: &str) -> String {
     if is_ident(value) {
-        return value
-            .chars()
-            .enumerate()
-            .map(|(i, c)| if i == 0 { c.to_ascii_uppercase() } else { c })
-            .collect();
+        let mut chars = value.chars();
+        let mut ident = String::with_capacity(value.len());
+        if let Some(first) = chars.next() {
+            ident.push(first.to_ascii_uppercase());
+        }
+        ident.extend(chars);
+        return ident;
     }
     let mut out = String::new();
     for part in value.split(|c: char| !c.is_alphanumeric()) {
@@ -63,14 +75,13 @@ fn variant_ident(value: &str) -> String {
     out
 }
 
-/// Collect the `(ident, spec value)` pairs of one enum, erroring when two
+/// Collect the variants of one enum, erroring when two
 /// values would produce the same variant, or are duplicates ignoring case
 /// (values keep their spelling verbatim, so `"None"` and `"none"` are
 /// distinct idents but still ambiguous for case-insensitive matching).
-fn variants_of(name: &str, values: &[String]) -> Result<Vec<(String, String)>> {
-    let mut seen_ident: std::collections::BTreeMap<String, String> =
-        std::collections::BTreeMap::new();
-    let mut seen_ci: std::collections::BTreeMap<String, String> = std::collections::BTreeMap::new();
+fn variants_of(name: &str, values: &[String]) -> Result<Vec<Variant>> {
+    let mut seen_ident: BTreeMap<String, String> = BTreeMap::new();
+    let mut seen_lowercase: BTreeMap<String, String> = BTreeMap::new();
     let mut variants = Vec::with_capacity(values.len());
     for value in values {
         let ident = variant_ident(value);
@@ -78,10 +89,13 @@ fn variants_of(name: &str, values: &[String]) -> Result<Vec<(String, String)>> {
             bail!("enum {name}: values {previous:?} and {value:?} both map to variant {ident:?}");
         }
         let lower = value.to_ascii_lowercase();
-        if let Some(previous) = seen_ci.insert(lower, value.clone()) {
+        if let Some(previous) = seen_lowercase.insert(lower, value.clone()) {
             bail!("enum {name}: values {previous:?} and {value:?} are case-insensitive duplicates");
         }
-        variants.push((ident, value.clone()));
+        variants.push(Variant {
+            ident,
+            value: value.clone(),
+        });
     }
     Ok(variants)
 }
@@ -90,9 +104,9 @@ fn variants_of(name: &str, values: &[String]) -> Result<Vec<(String, String)>> {
 fn string_enums(spec: &Value) -> Result<Vec<EnumSpec>> {
     let schemas = spec
         .get("components")
-        .and_then(|c| c.get("schemas"))
-        .and_then(|s| s.as_object())
-        .ok_or_else(|| anyhow::anyhow!("spec has no components.schemas"))?;
+        .and_then(|components| components.get("schemas"))
+        .and_then(Value::as_object)
+        .context("spec has no components.schemas")?;
     let mut enums = Vec::new();
     for (name, schema) in schemas {
         let is_string = schema.get("type").and_then(Value::as_str) == Some("string");
@@ -125,23 +139,15 @@ fn string_enums(spec: &Value) -> Result<Vec<EnumSpec>> {
 }
 
 /// Render the `string_enum!` invocation for one enum.
-fn render_enum(name: &str, doc: &str, variants: &[(String, String)]) -> String {
+fn render_enum(name: &str, doc: &str, variants: &[Variant]) -> String {
     let mut out = String::new();
     out.push_str("string_enum! {\n");
     for line in doc.lines() {
-        out.push_str("    /// ");
-        out.push_str(line);
-        out.push('\n');
+        out.push_str(&format!("    /// {line}\n"));
     }
-    out.push_str("    ");
-    out.push_str(name);
-    out.push_str(" {\n");
-    for (ident, value) in variants {
-        out.push_str("        ");
-        out.push_str(ident);
-        out.push_str(" = \"");
-        out.push_str(value);
-        out.push_str("\",\n");
+    out.push_str(&format!("    {name} {{\n"));
+    for Variant { ident, value } in variants {
+        out.push_str(&format!("        {ident} = \"{value}\",\n"));
     }
     out.push_str("    }\n}\n\n");
     out
@@ -155,9 +161,9 @@ pub fn render(spec: &Value) -> Result<String> {
     out.push('\n');
     out.push_str("//! String enums from the OpenAPI spec. Do not edit.\n\n");
     out.push_str("use crate::string_enum;\n\n");
-    for e in &enums {
-        let variants = variants_of(&e.name, &e.values)?;
-        out.push_str(&render_enum(&e.name, &e.doc, &variants));
+    for spec_enum in &enums {
+        let variants = variants_of(&spec_enum.name, &spec_enum.values)?;
+        out.push_str(&render_enum(&spec_enum.name, &spec_enum.doc, &variants));
     }
     // Each block ends with a blank line; the file ends with a single newline.
     out.pop();
@@ -166,8 +172,9 @@ pub fn render(spec: &Value) -> Result<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use serde_json::json;
+
+    use super::*;
 
     fn spec_with(schemas: serde_json::Map<String, Value>) -> Value {
         json!({ "components": { "schemas": schemas } })
@@ -199,8 +206,8 @@ mod tests {
             "E".to_owned(),
             json!({ "type": "string", "enum": ["a-b", "a b"] }),
         )]);
-        let err = render(&spec_with(schemas)).unwrap_err();
-        assert!(err.to_string().contains("enum E"), "{err}");
+        let error = render(&spec_with(schemas)).expect_err("must fail");
+        assert!(error.to_string().contains("enum E"), "{error}");
     }
 
     #[test]
@@ -209,8 +216,8 @@ mod tests {
             "E".to_owned(),
             json!({ "type": "string", "enum": ["None", "none"] }),
         )]);
-        let err = render(&spec_with(schemas)).unwrap_err();
-        assert!(err.to_string().contains("enum E"), "{err}");
+        let error = render(&spec_with(schemas)).expect_err("must fail");
+        assert!(error.to_string().contains("enum E"), "{error}");
     }
 
     #[test]
@@ -224,7 +231,7 @@ mod tests {
             "apple".to_owned(),
             json!({ "type": "string", "enum": ["1080p"], "description": "Rates." }),
         );
-        let text = render(&spec_with(schemas)).unwrap();
+        let text = render(&spec_with(schemas)).expect("toy spec renders");
         let expected = format!(
             "{HEADER}\n{rest}",
             rest = concat!(
@@ -258,6 +265,9 @@ mod tests {
             ("B".to_owned(), json!({ "type": "string", "enum": [] })),
             ("C".to_owned(), json!({ "type": "object" })),
         ]);
-        assert_eq!(string_enums(&spec_with(schemas)).unwrap().len(), 0);
+        assert_eq!(
+            string_enums(&spec_with(schemas)).expect("valid spec").len(),
+            0
+        );
     }
 }
