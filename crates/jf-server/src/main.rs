@@ -8,6 +8,9 @@ use std::net::SocketAddr;
 
 use anyhow::Context;
 use clap::Parser;
+use std::sync::Arc;
+
+use jf_api::AppState;
 use jf_api::ConfigStore;
 use jf_core::ServerPaths;
 use jf_db::Database;
@@ -34,7 +37,7 @@ async fn main() -> anyhow::Result<()> {
     let _log_guard = logging::init(&paths.log_dir, retention_days)?;
     tracing::info!(?paths, "starting");
 
-    let _database = Database::connect(&options.database_url, DATABASE_CONNECTIONS)
+    let database = Database::connect(&options.database_url, DATABASE_CONNECTIONS)
         .await
         .context("connecting to PostgreSQL and migrating")?;
     tracing::info!("database ready");
@@ -48,6 +51,10 @@ async fn main() -> anyhow::Result<()> {
         .await
         .with_context(|| format!("binding {bind}"))?;
     tracing::info!(%bind, "listening");
-    axum::serve(listener, jf_server::app(&paths.web_dir)).await?;
+    let state = AppState {
+        config: Arc::new(config),
+        database,
+    };
+    axum::serve(listener, jf_server::app(state, &paths.web_dir)).await?;
     Ok(())
 }

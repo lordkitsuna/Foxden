@@ -14,6 +14,27 @@ naming policy.
 - Pascal: `PropertyNamingPolicy = null` — `JsonDefaults.cs:52`; Camel: `CamelCase` — `JsonDefaults.cs:57`
 - Converters on all three: Guid, NullableGuid, Version, FlagEnum (factory), DefaultStringEnum (factory), StringEnum, NullableStruct (factory), DateTime, String — `JsonDefaults.cs:37-46`
 
+## HTTP shell (Startup.cs order)
+
+1. `BaseUrlRedirectionMiddleware`: the empty path, the base URL itself (with
+   or without `/`) and any path outside it get `302` to the relative URI of
+   `<base>/web/` (`Uri.MakeRelativeUri`: `/` → `web/`, `/Users/x` with base
+   `/jf` → `../jf/web/`); `/health` → `<base>/health`.
+2. Inside `Map(BaseUrl)`: unhandled exceptions → status by exception type,
+   `text/plain` body `Error processing request.`; CORS per request from
+   `CorsHosts` (`*` or empty: any origin, no credentials; else the listed
+   origins with credentials; any method/header); `/emby` and
+   `/mediabrowser` prefixes are stripped (`UsePathTrim` =
+   `LegacyEmbyRouteRewriteMiddleware`).
+3. `/web` static files (`/web` → `301 /web/`; `index.html` with
+   `Cache-Control: no-cache`; Jellyfin itself has no SPA fallback — we serve
+   `index.html` for unknown paths inside `/web/` only, for our client's
+   routes); `/robots.txt` → `302 web/robots.txt`.
+4. Routing ignores case; literal segments beat parameters. `/health` →
+   `200 Healthy` (text/plain). Unmatched paths → bare `404`.
+5. Controller status results (`NotFound()` ...) → RFC 9110 `ProblemDetails`
+   (`application/problem+json`, `type`/`title`/`status`/`traceId`).
+
 ## Request bodies (MVC)
 
 ASP.NET's MVC JSON options start from `JsonSerializerDefaults.Web`, and

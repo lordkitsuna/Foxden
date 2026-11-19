@@ -1,13 +1,22 @@
 //! Axum routers, extractors and error mapping (L4).
 
+mod api_error;
+mod api_router;
+mod app_state;
 pub mod config_defaults;
 mod config_store;
 mod json_body;
 mod query_params;
+mod route_paths;
 
+pub use api_error::ApiError;
+pub use api_router::api_route_paths;
+pub use api_router::api_router;
+pub use app_state::AppState;
 pub use config_store::ConfigError;
 pub use config_store::ConfigStore;
 pub use json_body::JsonBody;
 pub use json_body::JsonBodyRejection;
 pub use query_params::QueryError;
 pub use query_params::QueryParams;
+pub use route_paths::RoutePaths;

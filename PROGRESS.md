@@ -148,14 +148,22 @@ supervisor, graceful shutdown).
   (value hidden in help), `--bind`/`JF_BIND` (default all interfaces on
   InternalHttpPort); logging to stdout + daily `log.YYYY-MM-DD.log`
   (LogFileRetentionDays files); connects + migrates the DB at startup.
+- P4.1b: jf-api `AppState` (ConfigStore + Database), `ApiError` (Internal/
+  Exception → text/plain "Error processing request."; Status → RFC 9110
+  ProblemDetails), `RoutePaths` (case-insensitive canonicalization, literal
+  segments beat parameters), `api_router` (`/health` only so far). jf-server
+  `app(state, web_dir) -> Router`: outer router with only a fallback so its
+  layers run before routing — `request_rewrite` (base-URL redirects via a
+  port of `MakeRelativeUri`, base prefix strip, `/emby`/`/mediabrowser`,
+  `/web` → 301, robots, route casing) and per-request `cors`; `/web` via
+  ServeDir with index.html fallback inside /web only, HTML no-cache; bare
+  404 elsewhere. Facts in docs/wire-format.md "HTTP shell". 134 tests.
 
 ## Next
-P4.1b: router shell (see the split above). Read Jellyfin's
-`Jellyfin.Server/Startup.cs`, `ApiServiceCollectionExtensions`, the
-exception middleware and `BaseUrlRedirectionMiddleware` first.
-Deferred from Phase 3: played state of folders (series/season played when
-all children are; Jellyfin computes it) and query-count assertions — both
-belong with the DTO builder and list endpoints (Phase 5).
+P4.1c: route tables (one table per router: method, path, handler) feeding
+both axum and `RoutePaths`, the spec-membership test (every registered
+method+path exists in the OpenAPI spec), and `xtask api-coverage` writing
+docs/api-coverage.md (generated, never hand-edited).
 
 ## Notes / gotchas
 - Generated names for acronym properties are awkward (`enable_i_pv4`,

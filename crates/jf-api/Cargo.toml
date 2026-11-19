@@ -9,11 +9,14 @@ license.workspace = true
 axum = { workspace = true }
 chrono = { workspace = true }
 form_urlencoded = { workspace = true }
+jf-db = { path = "../jf-db" }
 jf-model = { path = "../jf-model" }
 serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
 toml = { workspace = true }
+tracing = { workspace = true }
+uuid = { workspace = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }

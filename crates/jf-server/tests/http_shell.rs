@@ -1,0 +1,212 @@
+//! The HTTP shell: redirects, base URL, web client, 404s, routing case,
+//! legacy prefixes and CORS.
+
+use std::fs;
+use std::sync::Arc;
+
+use axum::Router;
+use axum::body;
+use axum::body::Body;
+use axum::http::Method;
+use axum::http::Request;
+use axum::http::StatusCode;
+use axum::http::header;
+use axum::response::Response;
+use jf_api::AppState;
+use jf_api::ConfigStore;
+use jf_db::Database;
+use sqlx::PgPool;
+use tempfile::TempDir;
+use tower::ServiceExt;
+
+struct Shell {
+    app: Router,
+    config: Arc<ConfigStore>,
+    _dirs: TempDir,
+}
+
+async fn shell(pool: PgPool) -> Shell {
+    let dirs = tempfile::tempdir().expect("temp dir");
+    let web = dirs.path().join("web");
+    fs::create_dir_all(&web).expect("web dir");
+    fs::write(web.join("index.html"), "<html>jellyfin-web</html>").expect("index");
+    fs::write(web.join("main.js"), "console.log(1)").expect("script");
+    let config = Arc::new(ConfigStore::open(dirs.path()).expect("config"));
+    let state = AppState {
+        config: Arc::clone(&config),
+        database: Database::from_pool(pool).await.expect("database"),
+    };
+    Shell {
+        app: jf_server::app(state, &web),
+        config,
+        _dirs: dirs,
+    }
+}
+
+async fn send(shell: &Shell, request: Request<Body>) -> Response {
+    shell
+        .app
+        .clone()
+        .oneshot(request)
+        .await
+        .expect("the router is infallible")
+}
+
+async fn get(shell: &Shell, uri: &str) -> Response {
+    send(
+        shell,
+        Request::get(uri).body(Body::empty()).expect("request"),
+    )
+    .await
+}
+
+fn location(response: &Response) -> &str {
+    response.headers()[header::LOCATION]
+        .to_str()
+        .expect("ASCII location")
+}
+
+async fn text(response: Response) -> String {
+    let bytes = body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .expect("body");
+    String::from_utf8(bytes.to_vec()).expect("UTF-8 body")
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn root_and_web_redirects(pool: PgPool) {
+    let shell = shell(pool).await;
+    let root = get(&shell, "/").await;
+    assert_eq!(root.status(), StatusCode::FOUND);
+    assert_eq!(location(&root), "web/");
+    let web = get(&shell, "/web?x=1").await;
+    assert_eq!(web.status(), StatusCode::MOVED_PERMANENTLY);
+    assert_eq!(location(&web), "/web/?x=1");
+    let robots = get(&shell, "/robots.txt").await;
+    assert_eq!(robots.status(), StatusCode::FOUND);
+    assert_eq!(location(&robots), "web/robots.txt");
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn web_client_files_and_client_routes(pool: PgPool) {
+    let shell = shell(pool).await;
+    let index = get(&shell, "/web/").await;
+    assert_eq!(index.status(), StatusCode::OK);
+    assert_eq!(index.headers()[header::CACHE_CONTROL], "no-cache");
+    assert_eq!(text(index).await, "<html>jellyfin-web</html>");
+    let script = get(&shell, "/web/main.js").await;
+    assert_eq!(script.status(), StatusCode::OK);
+    assert!(!script.headers().contains_key(header::CACHE_CONTROL));
+    let client_route = get(&shell, "/web/some/client/route").await;
+    assert_eq!(text(client_route).await, "<html>jellyfin-web</html>");
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn unknown_paths_are_bare_404s(pool: PgPool) {
+    let shell = shell(pool).await;
+    for uri in ["/nope", "/Users/x/Nope", "/webx"] {
+        let response = get(&shell, uri).await;
+        assert_eq!(response.status(), StatusCode::NOT_FOUND, "{uri}");
+        assert_eq!(text(response).await, "", "{uri}");
+    }
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn routes_ignore_case_and_legacy_prefixes(pool: PgPool) {
+    let shell = shell(pool).await;
+    for uri in ["/health", "/HEALTH", "/emby/health", "/MediaBrowser/Health"] {
+        let response = get(&shell, uri).await;
+        assert_eq!(response.status(), StatusCode::OK, "{uri}");
+        assert_eq!(text(response).await, "Healthy", "{uri}");
+    }
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn base_url_prefixes_everything(pool: PgPool) {
+    let shell = shell(pool).await;
+    let mut network = (*shell.config.network()).clone();
+    network.base_url = "jf/".to_owned();
+    shell.config.save_network(network).expect("save");
+
+    for (uri, target) in [
+        ("/", "jf/web/"),
+        ("/jf", "jf/web/"),
+        ("/jf/", "web/"),
+        ("/Users/x", "../jf/web/"),
+        ("/health", "/jf/health"),
+    ] {
+        let response = get(&shell, uri).await;
+        assert_eq!(response.status(), StatusCode::FOUND, "{uri}");
+        assert_eq!(location(&response), target, "{uri}");
+    }
+    assert_eq!(text(get(&shell, "/JF/health").await).await, "Healthy");
+    assert_eq!(get(&shell, "/jf/web/").await.status(), StatusCode::OK);
+    let web = get(&shell, "/jf/web").await;
+    assert_eq!(location(&web), "/jf/web/");
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn cors_allows_any_origin_by_default(pool: PgPool) {
+    let shell = shell(pool).await;
+    let simple = Request::get("/health")
+        .header(header::ORIGIN, "https://app.example")
+        .body(Body::empty())
+        .unwrap();
+    let response = send(&shell, simple).await;
+    assert_eq!(response.headers()[header::ACCESS_CONTROL_ALLOW_ORIGIN], "*");
+    assert!(
+        !response
+            .headers()
+            .contains_key(header::ACCESS_CONTROL_ALLOW_CREDENTIALS)
+    );
+
+    let preflight = Request::builder()
+        .method(Method::OPTIONS)
+        .uri("/Users/AuthenticateByName")
+        .header(header::ORIGIN, "https://app.example")
+        .header(header::ACCESS_CONTROL_REQUEST_METHOD, "POST")
+        .header(
+            header::ACCESS_CONTROL_REQUEST_HEADERS,
+            "authorization,content-type",
+        )
+        .body(Body::empty())
+        .unwrap();
+    let response = send(&shell, preflight).await;
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+    let headers = response.headers();
+    assert_eq!(headers[header::ACCESS_CONTROL_ALLOW_ORIGIN], "*");
+    assert_eq!(headers[header::ACCESS_CONTROL_ALLOW_METHODS], "POST");
+    assert_eq!(
+        headers[header::ACCESS_CONTROL_ALLOW_HEADERS],
+        "authorization,content-type"
+    );
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn cors_host_list_echoes_allowed_origins_with_credentials(pool: PgPool) {
+    let shell = shell(pool).await;
+    let mut server = (*shell.config.server()).clone();
+    server.cors_hosts = vec!["https://app.example".to_owned()];
+    shell.config.save_server(server).expect("save");
+    let request = |origin: &str| {
+        Request::get("/health")
+            .header(header::ORIGIN, origin)
+            .body(Body::empty())
+            .unwrap()
+    };
+    let allowed = send(&shell, request("https://APP.example")).await;
+    assert_eq!(
+        allowed.headers()[header::ACCESS_CONTROL_ALLOW_ORIGIN],
+        "https://APP.example"
+    );
+    assert_eq!(
+        allowed.headers()[header::ACCESS_CONTROL_ALLOW_CREDENTIALS],
+        "true"
+    );
+    let other = send(&shell, request("https://evil.example")).await;
+    assert!(
+        !other
+            .headers()
+            .contains_key(header::ACCESS_CONTROL_ALLOW_ORIGIN)
+    );
+}
