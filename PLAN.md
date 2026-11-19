@@ -463,11 +463,17 @@ Sources: `Emby.Server.Implementations/Library` (10.2K, resolvers 2.5K),
   of NFO image URLs into the cache (`Metadata.FetchNfoImageUrls`).
 - P9.2 Processing: decode, resize/crop, JPEG/PNG/WebP output, blurhash, cache
   keyed like Jellyfin's image tags (plus the output format).
-- P9.2b JPEG XL output (ADR 0008): libjxl via `jpegxl-rs` (vendored);
-  lossless recompression of JPEG artwork served at its own size (verify the
-  JPEG-transcode API), high-quality VarDCT/Modular from pixels otherwise;
-  sent only when asked (`Accept: image/jxl` without an explicit `format`,
-  or our web client's `<picture>`). Never rewrite users' files.
+- P9.2b JPEG XL output (ADR 0008), optional at build time: features
+  `jxl-libjxl` (default; libjxl via `jpegxl-rs`, vendored) or `jxl-rust`
+  (pure-Rust `jxl-encoder`, AGPL-3.0; About page shows licence + source
+  link), or neither; both = compile error; one `JxlEncoder` trait in
+  jf-images with an implementation per feature. Lossless recompression of
+  JPEG artwork served at its own size (verify each backend's JPEG-transcode
+  support and that it is reversible; a backend without it encodes from
+  pixels), high-quality VarDCT/Modular otherwise; sent only when asked
+  (`Accept: image/jxl` without an explicit `format`, or our web client's
+  `<picture>`). Never rewrite users' files. CI builds all three variants;
+  `deny.toml` allows AGPL-3.0 for `jxl-encoder` only.
 - P9.3 `ImageController` part 1 (item images, GET/HEAD with all size params).
 - P9.4 `ImageController` part 2 (user, person, genre... images; upload/delete).
 

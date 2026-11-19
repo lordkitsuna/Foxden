@@ -19,11 +19,17 @@ apps never ask for it.
   clients get exactly Jellyfin's formats.
 - Users' media files and sidecar artwork are never rewritten; JXL lives in
   the image cache only.
-- Encoder: libjxl through `jpegxl-rs` (GPL-3.0-or-later, libjxl
-  BSD-3-Clause, vendored build). The pure-Rust `jxl-encoder` is AGPL-3.0
-  and is not used unless that licence is accepted.
+- JXL support is a build-time choice (user decision 2026-11-19), Cargo
+  features of the server: `jxl-libjxl` (libjxl via `jpegxl-rs`,
+  GPL-3.0-or-later bindings, BSD-3-Clause library, vendored C++ build;
+  default), `jxl-rust` (pure-Rust `jxl-encoder`, AGPL-3.0), or neither
+  (`--no-default-features`: no JXL at all, images as in Jellyfin). Enabling
+  both is a compile error. A `jxl-rust` build is covered by the AGPL's
+  network clause: it shows a source link and states its licence on the
+  About page; `deny.toml` allows AGPL-3.0 for that crate only.
 
 ## Consequences
 
-Smaller artwork for most browsers; a C++ build dependency (libjxl); cache
-entries per format; Safari, Edge and Samsung users get WebP or JPEG.
+Smaller artwork for most browsers; cache entries per format; Safari, Edge
+and Samsung users get WebP or JPEG. Three build variants to test (CI
+builds each); the C++ toolchain is needed only for `jxl-libjxl`.
