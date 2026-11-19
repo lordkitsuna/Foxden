@@ -10,12 +10,14 @@ mod error;
 mod item_query;
 mod item_repository;
 mod item_row;
+mod user_access_row;
 mod user_repository;
 
 pub use api_key_repository::ApiKeyRecord;
 pub use api_key_repository::ApiKeyRepository;
 pub use database::Database;
 pub use database::MIGRATOR;
+pub use database::PoolOptions;
 pub use device_repository::DeviceRecord;
 pub use device_repository::DeviceRepository;
 pub use device_repository::NewDevice;

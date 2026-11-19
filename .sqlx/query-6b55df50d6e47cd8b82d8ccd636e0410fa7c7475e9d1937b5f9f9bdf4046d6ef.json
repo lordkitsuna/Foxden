@@ -1,0 +1,88 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT\n    id AS \"id!\", username AS \"username!\", permissions AS \"permissions!\",\n    schedule_days AS \"schedule_days!\", schedule_starts AS \"schedule_starts!\",\n    schedule_ends AS \"schedule_ends!\"\nFROM user_access\nWHERE id = $1\n",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "user_access",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "username!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "user_access",
+            "name": "username"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "permissions!",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "user_access",
+            "name": "permissions"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "schedule_days!",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "user_access",
+            "name": "schedule_days"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "schedule_starts!",
+        "type_info": "Float8Array",
+        "origin": {
+          "Table": {
+            "table": "user_access",
+            "name": "schedule_starts"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "schedule_ends!",
+        "type_info": "Float8Array",
+        "origin": {
+          "Table": {
+            "table": "user_access",
+            "name": "schedule_ends"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true,
+      true,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "6b55df50d6e47cd8b82d8ccd636e0410fa7c7475e9d1937b5f9f9bdf4046d6ef"
+}

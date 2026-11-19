@@ -7,6 +7,7 @@ use jf_core::FileData;
 use jf_core::Item;
 use jf_core::ItemId;
 use jf_core::SeriesData;
+use sqlx::PgExecutor;
 use sqlx::PgPool;
 use sqlx::Postgres;
 use sqlx::Transaction;
@@ -45,28 +46,25 @@ impl<'pool> ItemRepository<'pool> {
     /// # Errors
     /// The query fails or a stored value is not valid.
     pub async fn get_many(&self, ids: &[ItemId]) -> Result<Vec<Item>, Error> {
-        let ids: Vec<Uuid> = ids.iter().map(|id| id.as_uuid()).collect();
-        let rows = sqlx::query_file_as!(ItemRow, "queries/item_get.sql", &ids)
-            .fetch_all(self.pool)
-            .await?;
-        let mut items = Vec::with_capacity(rows.len());
-        for row in rows {
-            items.push(Item::try_from(row)?);
-        }
-        Ok(items)
+        fetch_items(self.pool, ids).await
     }
 
     /// One page of items matching `query`, with the total when asked for.
     /// Two queries regardless of page size (ids, then the items), plus a
-    /// count only for a page past the end.
+    /// count only for a page past the end, all in one read-only snapshot so
+    /// a concurrent scan cannot make the page and the total disagree.
     ///
     /// # Errors
     /// A query fails or a stored value is not valid.
     pub async fn query(&self, query: &ItemQuery) -> Result<ItemPage, Error> {
         use sqlx::Row;
 
+        let mut snapshot = self
+            .pool
+            .begin_with("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY")
+            .await?;
         let mut page_sql = query.page_sql();
-        let rows = page_sql.build().fetch_all(self.pool).await?;
+        let rows = page_sql.build().fetch_all(&mut *snapshot).await?;
         let mut ids = Vec::with_capacity(rows.len());
         let mut total = None;
         for row in &rows {
@@ -79,11 +77,12 @@ impl<'pool> ItemRepository<'pool> {
             (TotalCount::Include, None) if query.start_index == 0 => Some(0),
             (TotalCount::Include, None) => {
                 let mut count_sql = query.count_sql();
-                let row = count_sql.build().fetch_one(self.pool).await?;
+                let row = count_sql.build().fetch_one(&mut *snapshot).await?;
                 Some(row.try_get::<i64, _>(0)?)
             }
         };
-        let items = self.get_many(&ids).await?;
+        let items = fetch_items(&mut *snapshot, &ids).await?;
+        snapshot.commit().await?;
         Ok(ItemPage {
             items,
             total_record_count,
@@ -165,6 +164,22 @@ impl<'pool> ItemRepository<'pool> {
             .map(|row| ItemId::from_uuid(row.ancestor_id))
             .collect())
     }
+}
+
+/// The items with these ids, in the order given (`queries/item_get.sql`).
+async fn fetch_items<'e, E: PgExecutor<'e>>(
+    executor: E,
+    ids: &[ItemId],
+) -> Result<Vec<Item>, Error> {
+    let ids: Vec<Uuid> = ids.iter().map(|id| id.as_uuid()).collect();
+    let rows = sqlx::query_file_as!(ItemRow, "queries/item_get.sql", &ids)
+        .fetch_all(executor)
+        .await?;
+    let mut items = Vec::with_capacity(rows.len());
+    for row in rows {
+        items.push(Item::try_from(row)?);
+    }
+    Ok(items)
 }
 
 /// Inserts or updates the `items` row.

@@ -3,10 +3,12 @@
 
 use chrono::DateTime;
 use chrono::Utc;
+use jf_core::UserAccess;
 use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::Error;
+use crate::user_access_row::UserAccessRow;
 
 /// A stored device session.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -32,6 +34,53 @@ pub struct NewDevice<'a> {
     pub app_version: &'a str,
     pub device_name: &'a str,
     pub device_id: &'a str,
+}
+
+/// One row of `queries/device_session.sql`.
+struct DeviceSessionRow {
+    id: i64,
+    user_id: Uuid,
+    access_token: String,
+    app_name: String,
+    app_version: String,
+    device_name: String,
+    device_id: String,
+    is_active: bool,
+    date_created: DateTime<Utc>,
+    date_last_activity: DateTime<Utc>,
+    username: String,
+    permissions: Vec<String>,
+    schedule_days: Vec<String>,
+    schedule_starts: Vec<f64>,
+    schedule_ends: Vec<f64>,
+}
+
+impl TryFrom<DeviceSessionRow> for (DeviceRecord, UserAccess) {
+    type Error = Error;
+
+    fn try_from(row: DeviceSessionRow) -> Result<Self, Error> {
+        let user = UserAccess::try_from(UserAccessRow {
+            id: row.user_id,
+            username: row.username,
+            permissions: row.permissions,
+            schedule_days: row.schedule_days,
+            schedule_starts: row.schedule_starts,
+            schedule_ends: row.schedule_ends,
+        })?;
+        let device = DeviceRecord {
+            id: row.id,
+            user_id: row.user_id,
+            access_token: row.access_token,
+            app_name: row.app_name,
+            app_version: row.app_version,
+            device_name: row.device_name,
+            device_id: row.device_id,
+            is_active: row.is_active,
+            date_created: row.date_created,
+            date_last_activity: row.date_last_activity,
+        };
+        Ok((device, user))
+    }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -84,6 +133,21 @@ impl<'pool> DeviceRepository<'pool> {
         .fetch_optional(self.pool)
         .await?;
         Ok(record)
+    }
+
+    /// The session holding `token` with its user's access, in one query
+    /// (the per-request authentication lookup).
+    ///
+    /// # Errors
+    /// The query fails or a stored value is not valid.
+    pub async fn session_by_access_token(
+        &self,
+        token: &str,
+    ) -> Result<Option<(DeviceRecord, UserAccess)>, Error> {
+        let row = sqlx::query_file_as!(DeviceSessionRow, "queries/device_session.sql", token)
+            .fetch_optional(self.pool)
+            .await?;
+        row.map(<(DeviceRecord, UserAccess)>::try_from).transpose()
     }
 
     /// Saves what a request taught us about the session: its name, app

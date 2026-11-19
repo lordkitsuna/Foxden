@@ -1,5 +1,7 @@
 //! `Database`: the connection pool, with the schema migrated.
 
+use std::time::Duration;
+
 use sqlx::PgPool;
 use sqlx::migrate::Migrator;
 use sqlx::postgres::PgPoolOptions;
@@ -13,6 +15,13 @@ use crate::UserRepository;
 /// The embedded schema migrations (`crates/jf-db/migrations`).
 pub static MIGRATOR: Migrator = sqlx::migrate!("./migrations");
 
+/// Connection pool limits.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PoolOptions {
+    pub max_connections: u32,
+    pub acquire_timeout: Duration,
+}
+
 /// A migrated Postgres connection pool.
 #[derive(Debug, Clone)]
 pub struct Database {
@@ -20,14 +29,15 @@ pub struct Database {
 }
 
 impl Database {
-    /// Connects to `database_url` with up to `max_connections` connections
-    /// and applies pending migrations.
+    /// Connects to `database_url` and applies pending migrations. Requests
+    /// wait at most `options.acquire_timeout` for a free connection.
     ///
     /// # Errors
-    /// The database is unreachable or a migration fails.
-    pub async fn connect(database_url: &str, max_connections: u32) -> Result<Self, Error> {
+    /// The connection or a migration fails.
+    pub async fn connect(database_url: &str, options: PoolOptions) -> Result<Self, Error> {
         let pool = PgPoolOptions::new()
-            .max_connections(max_connections)
+            .max_connections(options.max_connections)
+            .acquire_timeout(options.acquire_timeout)
             .connect(database_url)
             .await?;
         Self::from_pool(pool).await

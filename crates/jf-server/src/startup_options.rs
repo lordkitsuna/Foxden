@@ -4,9 +4,11 @@
 use std::env;
 use std::net::SocketAddr;
 use std::path::PathBuf;
+use std::time::Duration;
 
 use anyhow::Context;
 use clap::Parser;
+use jf_db::PoolOptions;
 #[cfg(unix)]
 use jf_server::UnixSocketSettings;
 
@@ -41,6 +43,21 @@ pub struct StartupOptions {
     /// PostgreSQL connection URL.
     #[arg(long = "database-url", env = "DATABASE_URL", hide_env_values = true)]
     pub database_url: String,
+    /// Most PostgreSQL connections the server opens.
+    #[arg(
+        long = "database-max-connections",
+        env = "JF_DATABASE_MAX_CONNECTIONS",
+        default_value_t = 16
+    )]
+    pub database_max_connections: u32,
+    /// Seconds a request waits for a free database connection before it
+    /// fails.
+    #[arg(
+        long = "database-acquire-timeout",
+        env = "JF_DATABASE_ACQUIRE_TIMEOUT",
+        default_value_t = 5
+    )]
+    pub database_acquire_timeout: u64,
     /// Listen address; default: all interfaces on the configured HTTP port.
     #[arg(long = "bind", env = "JF_BIND")]
     pub bind: Option<SocketAddr>,
@@ -58,6 +75,15 @@ pub struct StartupOptions {
 }
 
 impl StartupOptions {
+    /// The database pool limits.
+    #[must_use]
+    pub const fn pool_options(&self) -> PoolOptions {
+        PoolOptions {
+            max_connections: self.database_max_connections,
+            acquire_timeout: Duration::from_secs(self.database_acquire_timeout),
+        }
+    }
+
     /// The data folder: `--datadir`, else `$XDG_DATA_HOME/jellyfin-rs`, else
     /// `$HOME/.local/share/jellyfin-rs`, else `./data`.
     #[must_use]

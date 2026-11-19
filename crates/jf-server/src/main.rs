@@ -33,8 +33,6 @@ use tokio_util::sync::CancellationToken;
 use crate::startup_options::StartupOptions;
 use crate::task_supervisor::TaskSupervisor;
 
-/// Database connections in the pool.
-const DATABASE_CONNECTIONS: u32 = 16;
 /// How long in-flight requests and tasks get to finish at shutdown.
 const SHUTDOWN_GRACE: Duration = Duration::from_secs(30);
 
@@ -59,7 +57,7 @@ async fn main() -> anyhow::Result<()> {
         );
     }
 
-    let database = Database::connect(&options.database_url, DATABASE_CONNECTIONS)
+    let database = Database::connect(&options.database_url, options.pool_options())
         .await
         .context("connecting to PostgreSQL and migrating")?;
     tracing::info!("database ready");

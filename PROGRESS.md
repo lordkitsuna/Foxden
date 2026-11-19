@@ -210,12 +210,17 @@ supervisor, graceful shutdown).
   `UserAccess`; jf-db `UserRepository::access` (permission columns and
   schedules in one query, `queries/user_access.sql`); `AuthorizationInfo`
   now carries the device's `user`. 185 tests.
+- P4.2f (database audit): migration 0005 `user_access` view (enabled
+  permission names + schedule arrays) shared by `UserRepository::access`
+  and `DeviceRepository::session_by_access_token` (token → device + user
+  in one query; `AuthorizationInfo::resolve` uses it). `PoolOptions`
+  (`--database-max-connections`/`JF_DATABASE_MAX_CONNECTIONS`, default 16;
+  `--database-acquire-timeout`/`JF_DATABASE_ACQUIRE_TIMEOUT` seconds,
+  default 5). `ItemRepository::query` runs in one `REPEATABLE READ READ
+  ONLY` transaction. Live start checked. 185 tests.
 
 ## Next
-P4.2f first (database audit, user decision 2026-11-19; PLAN.md P4.2):
-token → device + user in one query; `Database::connect` pool size and
-acquire timeout from startup options; `ItemRepository::query` runs its
-queries in one read-only REPEATABLE READ transaction. Then P4.2e: jf-api authentication + policies. Authentication (`AuthService` +
+P4.2e: jf-api authentication + policies. Authentication (`AuthService` +
 `CustomAuthenticationHandler`): no token → anonymous; token not found or
 user disabled → failed (= anonymous for policies); role Administrator for
 API keys and admins. Policies as extractors (Default with/without

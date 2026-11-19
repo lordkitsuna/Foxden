@@ -67,11 +67,12 @@ impl AuthorizationInfo {
         let Some(token) = info.token.clone().filter(|_| info.has_token()) else {
             return Ok(info);
         };
-        if let Some(mut device) = database.devices().by_access_token(&token).await? {
+        if let Some((mut device, user)) = database.devices().session_by_access_token(&token).await?
+        {
             if info.apply_device(&mut device, now) {
                 database.devices().update_seen(&device).await?;
             }
-            info.user = database.users().access(device.user_id).await?;
+            info.user = Some(user);
         } else if let Some(key) = database.api_keys().by_access_token(&token).await? {
             info.apply_api_key(&key, server);
         }
