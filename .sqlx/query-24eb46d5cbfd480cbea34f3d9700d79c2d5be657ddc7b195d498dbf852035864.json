@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO audio_items (item_id, album, lufs, normalization_gain)\n         VALUES ($1, $2, $3, $4)\n         ON CONFLICT (item_id) DO UPDATE SET\n             album = EXCLUDED.album, lufs = EXCLUDED.lufs,\n             normalization_gain = EXCLUDED.normalization_gain",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Float4",
+        "Float4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "24eb46d5cbfd480cbea34f3d9700d79c2d5be657ddc7b195d498dbf852035864"
+}

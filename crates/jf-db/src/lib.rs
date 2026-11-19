@@ -5,7 +5,9 @@
 
 mod database;
 mod error;
+mod item_repository;
 
 pub use database::Database;
 pub use database::MIGRATOR;
 pub use error::Error;
+pub use item_repository::ItemRepository;

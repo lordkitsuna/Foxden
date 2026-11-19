@@ -20,7 +20,9 @@ Instructions for any coding agent working in this repository.
   `cargo test --workspace`, `cargo xtask gen-model --check`,
   `cargo xtask check-layers`, `cargo deny check licenses`. jf-db tests need
   `DATABASE_URL` pointing at a PostgreSQL 19 server whose role may create
-  databases (`#[sqlx::test]` makes one per test).
+  databases (`#[sqlx::test]` makes one per test). After changing a
+  `query!`/`query_file!` or a migration, run `cargo sqlx prepare --workspace`
+  and commit `.sqlx/` (builds without a database use it).
 
 ## Rust style (applications)
 

@@ -5,6 +5,7 @@ use sqlx::migrate::Migrator;
 use sqlx::postgres::PgPoolOptions;
 
 use crate::Error;
+use crate::ItemRepository;
 
 /// The embedded schema migrations (`crates/jf-db/migrations`).
 pub static MIGRATOR: Migrator = sqlx::migrate!("./migrations");
@@ -42,5 +43,11 @@ impl Database {
     #[must_use]
     pub const fn pool(&self) -> &PgPool {
         &self.pool
+    }
+
+    /// Item storage.
+    #[must_use]
+    pub const fn items(&self) -> ItemRepository<'_> {
+        ItemRepository::new(&self.pool)
     }
 }

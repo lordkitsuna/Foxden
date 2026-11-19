@@ -11,4 +11,7 @@ pub enum Error {
     /// Applying the schema migrations failed.
     #[error("database migration failed: {0}")]
     Migrate(#[from] sqlx::migrate::MigrateError),
+    /// A stored enum name is not a known variant (schema and code disagree).
+    #[error("invalid stored value: {0}")]
+    InvalidValue(#[from] jf_core::UnknownName),
 }

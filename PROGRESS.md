@@ -105,14 +105,28 @@ Phases 0–19 in PLAN.md. Phase 2 (Naming) is done; next: Phase 3 (Database).
   keyed by (user, data_key) with no FK to items, so watch state survives an
   item being re-created (Jellyfin's CustomDataKey); retention_date for
   pruning. 99 tests.
+- P3.4: jf-core `name_enum!` (exact-name enums: ALL, as_str, Display,
+  FromStr → `UnknownName`) for `ItemKind` (+ `dotnet_type_name`),
+  `ExtraType`, `MediaType`, `MetadataField`, `SeriesStatus`; `ItemId` with
+  Jellyfin's `GetNewItemId` (`PathCase`, program-data-relative keys; vectors
+  from Python hashlib); `Item` grouped as ItemLinks/ItemNames/ItemRatings/
+  ItemDates/MetadataSettings + Option side data (EpisodeData, SeriesData,
+  AudioData, FileData). jf-db `ItemRepository` (`Database::items()`): get
+  (one query, LEFT JOIN side tables), save (transactional upsert, None
+  deletes side rows), delete, set_ancestors/ancestors. SQL in
+  `crates/jf-db/queries/*.sql` via `query_file!`; `.sqlx/` committed. 108
+  tests.
 
 ## Next
-P3.4: Rust item model in jf-core (`ItemKind` and per-kind data mapping to
-the 0002/0003 rows) and jf-db repositories for get/save/delete and the
-ancestor relation, using `query!`/`query_as!` with offline data
-(`cargo sqlx prepare --workspace`, `.sqlx/` committed).
+P3.5: item query builder — the `InternalItemsQuery` subset needed by the
+Items/UserLibrary endpoints (filters, sort, paging, recursion, user data
+joins) as dynamic SQL with `sqlx::QueryBuilder`. Read Jellyfin's
+`InternalItemsQuery` and `BaseItemRepository` query translation first.
+Phase 3 ends there (milestone check-in).
 
 ## Notes / gotchas
+- `.NET ToLowerInvariant` vs Rust `to_lowercase` may differ for rare
+  characters (final sigma, dotted I) in case-insensitive item ids.
 - Postgres: target 19 (user decision 2026-11-18). Dev cluster built from
   source (19rc2; switch to 19.0 at GA) without ICU, in the agent workspace,
   trust auth on 127.0.0.1; `DATABASE_URL` comes from the environment.

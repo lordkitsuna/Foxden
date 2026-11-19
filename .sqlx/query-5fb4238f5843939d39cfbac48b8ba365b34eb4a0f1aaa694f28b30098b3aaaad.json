@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO episodes (item_id, index_number_end, airs_before_season, airs_after_season, airs_before_episode)\n         VALUES ($1, $2, $3, $4, $5)\n         ON CONFLICT (item_id) DO UPDATE SET\n             index_number_end = EXCLUDED.index_number_end,\n             airs_before_season = EXCLUDED.airs_before_season,\n             airs_after_season = EXCLUDED.airs_after_season,\n             airs_before_episode = EXCLUDED.airs_before_episode",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4",
+        "Int4",
+        "Int4",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5fb4238f5843939d39cfbac48b8ba365b34eb4a0f1aaa694f28b30098b3aaaad"
+}

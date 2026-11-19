@@ -1,0 +1,209 @@
+//! `Item`: a library item as stored (migration 0002/0003 and ADR 0004).
+
+use chrono::DateTime;
+use chrono::Utc;
+use serde_json::Value;
+
+use crate::ExtraType;
+use crate::ItemId;
+use crate::ItemKind;
+use crate::MediaType;
+use crate::MetadataField;
+use crate::SeriesStatus;
+
+/// Links from an item to other items.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ItemLinks {
+    /// The folder the item is in.
+    pub parent_id: Option<ItemId>,
+    /// The library (`CollectionFolder`) the item belongs to.
+    pub top_parent_id: Option<ItemId>,
+    /// For extras, the item they belong to.
+    pub owner_id: Option<ItemId>,
+    /// For seasons and episodes, their series.
+    pub series_id: Option<ItemId>,
+    /// For episodes, their season.
+    pub season_id: Option<ItemId>,
+}
+
+/// Names and titles.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ItemNames {
+    pub name: String,
+    pub original_title: Option<String>,
+    /// The name used for sorting (derived unless `forced_sort_name` is set).
+    pub sort_name: String,
+    /// A sort name set by the user or the NFO.
+    pub forced_sort_name: Option<String>,
+    /// For seasons and episodes, the series' name.
+    pub series_name: Option<String>,
+    /// For episodes, the season's name.
+    pub season_name: Option<String>,
+}
+
+/// Ratings and parental ratings.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ItemRatings {
+    pub official_rating: Option<String>,
+    pub custom_rating: Option<String>,
+    pub community_rating: Option<f32>,
+    pub critic_rating: Option<f32>,
+    pub inherited_parental_rating_value: Option<i32>,
+    pub inherited_parental_rating_sub_value: Option<i32>,
+    pub unrated_type: Option<String>,
+}
+
+/// Release and bookkeeping dates.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ItemDates {
+    pub premiere_date: Option<DateTime<Utc>>,
+    pub production_year: Option<i32>,
+    /// Live TV programs: start; series: first aired.
+    pub start_date: Option<DateTime<Utc>>,
+    /// Live TV programs: end; series: last aired.
+    pub end_date: Option<DateTime<Utc>>,
+    pub date_created: DateTime<Utc>,
+    pub date_modified: DateTime<Utc>,
+    pub date_last_refreshed: Option<DateTime<Utc>>,
+    pub date_last_saved: Option<DateTime<Utc>>,
+    /// Folders: when media was last added below them.
+    pub date_last_media_added: Option<DateTime<Utc>>,
+}
+
+/// Metadata settings of an item.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct MetadataSettings {
+    pub preferred_language: Option<String>,
+    pub preferred_country_code: Option<String>,
+    /// Fields a refresh must not overwrite.
+    pub locked_fields: Vec<MetadataField>,
+}
+
+/// Episode data (`episodes` table).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct EpisodeData {
+    /// Last episode of a multi-episode file.
+    pub index_number_end: Option<i32>,
+    pub airs_before_season: Option<i32>,
+    pub airs_after_season: Option<i32>,
+    pub airs_before_episode: Option<i32>,
+}
+
+/// Series data (`series` table).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SeriesData {
+    pub status: Option<SeriesStatus>,
+    /// Day names (`Monday`, ...).
+    pub air_days: Vec<String>,
+    pub air_time: Option<String>,
+    pub display_order: Option<String>,
+}
+
+/// Audio track and album data (`audio_items` table).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct AudioData {
+    pub album: Option<String>,
+    pub lufs: Option<f32>,
+    pub normalization_gain: Option<f32>,
+}
+
+/// Facts about the file behind an item (`item_files` table).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct FileData {
+    pub size: Option<i64>,
+    pub file_modified: Option<DateTime<Utc>>,
+    pub container: Option<String>,
+    pub width: Option<i32>,
+    pub height: Option<i32>,
+    pub total_bitrate: Option<i32>,
+}
+
+/// A library item.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Item {
+    pub id: ItemId,
+    pub kind: ItemKind,
+    pub links: ItemLinks,
+    pub names: ItemNames,
+    pub is_folder: bool,
+    /// A placeholder with no file (e.g. a missing episode).
+    pub is_virtual: bool,
+    /// Metadata refreshes leave the item alone.
+    pub is_locked: bool,
+    pub media_type: Option<MediaType>,
+    pub extra_type: Option<ExtraType>,
+    pub path: Option<String>,
+    /// Groups items that are one title (series key for seasons/episodes).
+    pub presentation_unique_key: Option<String>,
+    pub series_presentation_unique_key: Option<String>,
+    /// Key of the item's user data (provider-based when known, else the id).
+    pub user_data_key: String,
+    pub overview: Option<String>,
+    pub tagline: Option<String>,
+    pub ratings: ItemRatings,
+    pub index_number: Option<i32>,
+    pub parent_index_number: Option<i32>,
+    pub run_time_ticks: Option<i64>,
+    pub dates: ItemDates,
+    pub production_locations: Vec<String>,
+    pub metadata: MetadataSettings,
+    /// Rarely used provider fields.
+    pub data: Option<Value>,
+    pub episode: Option<EpisodeData>,
+    pub series: Option<SeriesData>,
+    pub audio: Option<AudioData>,
+    pub file: Option<FileData>,
+}
+
+impl Item {
+    /// A new item with the given id, kind and name, created now, and every
+    /// other field empty. The sort name starts as the name; the user data
+    /// key as the id.
+    #[must_use]
+    pub fn new(id: ItemId, kind: ItemKind, name: &str) -> Self {
+        let now = Utc::now();
+        Self {
+            id,
+            kind,
+            links: ItemLinks::default(),
+            names: ItemNames {
+                name: name.to_owned(),
+                sort_name: name.to_owned(),
+                ..ItemNames::default()
+            },
+            is_folder: false,
+            is_virtual: false,
+            is_locked: false,
+            media_type: None,
+            extra_type: None,
+            path: None,
+            presentation_unique_key: None,
+            series_presentation_unique_key: None,
+            user_data_key: id.to_string(),
+            overview: None,
+            tagline: None,
+            ratings: ItemRatings::default(),
+            index_number: None,
+            parent_index_number: None,
+            run_time_ticks: None,
+            dates: ItemDates {
+                premiere_date: None,
+                production_year: None,
+                start_date: None,
+                end_date: None,
+                date_created: now,
+                date_modified: now,
+                date_last_refreshed: None,
+                date_last_saved: None,
+                date_last_media_added: None,
+            },
+            production_locations: Vec::new(),
+            metadata: MetadataSettings::default(),
+            data: None,
+            episode: None,
+            series: None,
+            audio: None,
+            file: None,
+        }
+    }
+}

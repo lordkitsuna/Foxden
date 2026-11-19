@@ -336,7 +336,7 @@ Sources: `src/Jellyfin.Database/.../Entities` (4.5K),
 - P3.3 Media streams, chapters, attachments, images, trickplay info, media
   segments, keyframes, user data (played/position/favourite/rating). (done)
 - P3.4 Rust item model in jf-core: `ItemKind` enum and per-kind data, mapping to
-  rows. Repositories for get/save/delete and the ancestor relation.
+  rows. Repositories for get/save/delete and the ancestor relation. (done)
 - P3.5 Item query builder: the `InternalItemsQuery` subset needed by the
   Items/UserLibrary endpoints (filters, sort, paging, recursion, user data
   joins), as dynamic SQL with `sqlx::QueryBuilder`.

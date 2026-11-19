@@ -1,0 +1,824 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "-- One item with its side-table data (ItemRepository::get).\nSELECT i.id, i.kind, i.parent_id, i.top_parent_id, i.owner_id, i.extra_type,\n       i.series_id, i.season_id, i.series_name, i.season_name,\n       i.is_folder, i.is_virtual, i.is_locked, i.media_type,\n       i.name, i.original_title, i.sort_name, i.forced_sort_name, i.path,\n       i.presentation_unique_key, i.series_presentation_unique_key,\n       i.user_data_key, i.overview, i.tagline,\n       i.official_rating, i.custom_rating, i.community_rating, i.critic_rating,\n       i.inherited_parental_rating_value, i.inherited_parental_rating_sub_value,\n       i.unrated_type, i.premiere_date, i.production_year, i.start_date, i.end_date,\n       i.index_number, i.parent_index_number, i.run_time_ticks,\n       i.preferred_metadata_language, i.preferred_metadata_country_code,\n       i.production_locations, i.locked_fields,\n       i.date_created, i.date_modified, i.date_last_refreshed, i.date_last_saved,\n       i.date_last_media_added, i.data,\n       e.item_id IS NOT NULL AS \"has_episode!\",\n       e.index_number_end AS \"index_number_end?\",\n       e.airs_before_season AS \"airs_before_season?\",\n       e.airs_after_season AS \"airs_after_season?\",\n       e.airs_before_episode AS \"airs_before_episode?\",\n       s.item_id IS NOT NULL AS \"has_series!\",\n       s.status AS \"series_status?\",\n       s.air_days AS \"air_days?\",\n       s.air_time AS \"air_time?\",\n       s.display_order AS \"display_order?\",\n       a.item_id IS NOT NULL AS \"has_audio!\",\n       a.album AS \"album?\",\n       a.lufs AS \"lufs?\",\n       a.normalization_gain AS \"normalization_gain?\",\n       f.item_id IS NOT NULL AS \"has_file!\",\n       f.size AS \"size?\",\n       f.file_modified AS \"file_modified?\",\n       f.container AS \"container?\",\n       f.width AS \"width?\",\n       f.height AS \"height?\",\n       f.total_bitrate AS \"total_bitrate?\"\nFROM items i\nLEFT JOIN episodes e ON e.item_id = i.id\nLEFT JOIN series s ON s.item_id = i.id\nLEFT JOIN audio_items a ON a.item_id = i.id\nLEFT JOIN item_files f ON f.item_id = i.id\nWHERE i.id = $1\n\n",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "parent_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "parent_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "top_parent_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "top_parent_id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "owner_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "owner_id"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "extra_type",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "extra_type"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "series_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "series_id"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "season_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "season_id"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "series_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "series_name"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "season_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "season_name"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "is_folder",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "is_folder"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "is_virtual",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "is_virtual"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "is_locked",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "is_locked"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "media_type",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "media_type"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "original_title",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "original_title"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "sort_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "sort_name"
+          }
+        }
+      },
+      {
+        "ordinal": 17,
+        "name": "forced_sort_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "forced_sort_name"
+          }
+        }
+      },
+      {
+        "ordinal": 18,
+        "name": "path",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "path"
+          }
+        }
+      },
+      {
+        "ordinal": 19,
+        "name": "presentation_unique_key",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "presentation_unique_key"
+          }
+        }
+      },
+      {
+        "ordinal": 20,
+        "name": "series_presentation_unique_key",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "series_presentation_unique_key"
+          }
+        }
+      },
+      {
+        "ordinal": 21,
+        "name": "user_data_key",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "user_data_key"
+          }
+        }
+      },
+      {
+        "ordinal": 22,
+        "name": "overview",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "overview"
+          }
+        }
+      },
+      {
+        "ordinal": 23,
+        "name": "tagline",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "tagline"
+          }
+        }
+      },
+      {
+        "ordinal": 24,
+        "name": "official_rating",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "official_rating"
+          }
+        }
+      },
+      {
+        "ordinal": 25,
+        "name": "custom_rating",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "custom_rating"
+          }
+        }
+      },
+      {
+        "ordinal": 26,
+        "name": "community_rating",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "community_rating"
+          }
+        }
+      },
+      {
+        "ordinal": 27,
+        "name": "critic_rating",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "critic_rating"
+          }
+        }
+      },
+      {
+        "ordinal": 28,
+        "name": "inherited_parental_rating_value",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "inherited_parental_rating_value"
+          }
+        }
+      },
+      {
+        "ordinal": 29,
+        "name": "inherited_parental_rating_sub_value",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "inherited_parental_rating_sub_value"
+          }
+        }
+      },
+      {
+        "ordinal": 30,
+        "name": "unrated_type",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "unrated_type"
+          }
+        }
+      },
+      {
+        "ordinal": 31,
+        "name": "premiere_date",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "premiere_date"
+          }
+        }
+      },
+      {
+        "ordinal": 32,
+        "name": "production_year",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "production_year"
+          }
+        }
+      },
+      {
+        "ordinal": 33,
+        "name": "start_date",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "start_date"
+          }
+        }
+      },
+      {
+        "ordinal": 34,
+        "name": "end_date",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "end_date"
+          }
+        }
+      },
+      {
+        "ordinal": 35,
+        "name": "index_number",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "index_number"
+          }
+        }
+      },
+      {
+        "ordinal": 36,
+        "name": "parent_index_number",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "parent_index_number"
+          }
+        }
+      },
+      {
+        "ordinal": 37,
+        "name": "run_time_ticks",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "run_time_ticks"
+          }
+        }
+      },
+      {
+        "ordinal": 38,
+        "name": "preferred_metadata_language",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "preferred_metadata_language"
+          }
+        }
+      },
+      {
+        "ordinal": 39,
+        "name": "preferred_metadata_country_code",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "preferred_metadata_country_code"
+          }
+        }
+      },
+      {
+        "ordinal": 40,
+        "name": "production_locations",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "production_locations"
+          }
+        }
+      },
+      {
+        "ordinal": 41,
+        "name": "locked_fields",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "locked_fields"
+          }
+        }
+      },
+      {
+        "ordinal": 42,
+        "name": "date_created",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "date_created"
+          }
+        }
+      },
+      {
+        "ordinal": 43,
+        "name": "date_modified",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "date_modified"
+          }
+        }
+      },
+      {
+        "ordinal": 44,
+        "name": "date_last_refreshed",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "date_last_refreshed"
+          }
+        }
+      },
+      {
+        "ordinal": 45,
+        "name": "date_last_saved",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "date_last_saved"
+          }
+        }
+      },
+      {
+        "ordinal": 46,
+        "name": "date_last_media_added",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "date_last_media_added"
+          }
+        }
+      },
+      {
+        "ordinal": 47,
+        "name": "data",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "data"
+          }
+        }
+      },
+      {
+        "ordinal": 48,
+        "name": "has_episode!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 49,
+        "name": "index_number_end?",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "episodes",
+            "name": "index_number_end"
+          }
+        }
+      },
+      {
+        "ordinal": 50,
+        "name": "airs_before_season?",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "episodes",
+            "name": "airs_before_season"
+          }
+        }
+      },
+      {
+        "ordinal": 51,
+        "name": "airs_after_season?",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "episodes",
+            "name": "airs_after_season"
+          }
+        }
+      },
+      {
+        "ordinal": 52,
+        "name": "airs_before_episode?",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "episodes",
+            "name": "airs_before_episode"
+          }
+        }
+      },
+      {
+        "ordinal": 53,
+        "name": "has_series!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 54,
+        "name": "series_status?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "series",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 55,
+        "name": "air_days?",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "series",
+            "name": "air_days"
+          }
+        }
+      },
+      {
+        "ordinal": 56,
+        "name": "air_time?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "series",
+            "name": "air_time"
+          }
+        }
+      },
+      {
+        "ordinal": 57,
+        "name": "display_order?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "series",
+            "name": "display_order"
+          }
+        }
+      },
+      {
+        "ordinal": 58,
+        "name": "has_audio!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 59,
+        "name": "album?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "audio_items",
+            "name": "album"
+          }
+        }
+      },
+      {
+        "ordinal": 60,
+        "name": "lufs?",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "audio_items",
+            "name": "lufs"
+          }
+        }
+      },
+      {
+        "ordinal": 61,
+        "name": "normalization_gain?",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "audio_items",
+            "name": "normalization_gain"
+          }
+        }
+      },
+      {
+        "ordinal": 62,
+        "name": "has_file!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 63,
+        "name": "size?",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "item_files",
+            "name": "size"
+          }
+        }
+      },
+      {
+        "ordinal": 64,
+        "name": "file_modified?",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "item_files",
+            "name": "file_modified"
+          }
+        }
+      },
+      {
+        "ordinal": 65,
+        "name": "container?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "item_files",
+            "name": "container"
+          }
+        }
+      },
+      {
+        "ordinal": 66,
+        "name": "width?",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "item_files",
+            "name": "width"
+          }
+        }
+      },
+      {
+        "ordinal": 67,
+        "name": "height?",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "item_files",
+            "name": "height"
+          }
+        }
+      },
+      {
+        "ordinal": 68,
+        "name": "total_bitrate?",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "item_files",
+            "name": "total_bitrate"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
+      true,
+      false,
+      true,
+      false,
+      true,
+      true,
+      true,
+      true,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      null,
+      true,
+      true,
+      true,
+      true,
+      null,
+      true,
+      true,
+      true,
+      true,
+      null,
+      true,
+      true,
+      true,
+      null,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "2937d7834bc81b99571e504f5364ffd316d8e28ad970a2e1cdf8afc33bcb952e"
+}

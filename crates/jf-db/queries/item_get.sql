@@ -1,0 +1,43 @@
+-- One item with its side-table data (ItemRepository::get).
+SELECT i.id, i.kind, i.parent_id, i.top_parent_id, i.owner_id, i.extra_type,
+       i.series_id, i.season_id, i.series_name, i.season_name,
+       i.is_folder, i.is_virtual, i.is_locked, i.media_type,
+       i.name, i.original_title, i.sort_name, i.forced_sort_name, i.path,
+       i.presentation_unique_key, i.series_presentation_unique_key,
+       i.user_data_key, i.overview, i.tagline,
+       i.official_rating, i.custom_rating, i.community_rating, i.critic_rating,
+       i.inherited_parental_rating_value, i.inherited_parental_rating_sub_value,
+       i.unrated_type, i.premiere_date, i.production_year, i.start_date, i.end_date,
+       i.index_number, i.parent_index_number, i.run_time_ticks,
+       i.preferred_metadata_language, i.preferred_metadata_country_code,
+       i.production_locations, i.locked_fields,
+       i.date_created, i.date_modified, i.date_last_refreshed, i.date_last_saved,
+       i.date_last_media_added, i.data,
+       e.item_id IS NOT NULL AS "has_episode!",
+       e.index_number_end AS "index_number_end?",
+       e.airs_before_season AS "airs_before_season?",
+       e.airs_after_season AS "airs_after_season?",
+       e.airs_before_episode AS "airs_before_episode?",
+       s.item_id IS NOT NULL AS "has_series!",
+       s.status AS "series_status?",
+       s.air_days AS "air_days?",
+       s.air_time AS "air_time?",
+       s.display_order AS "display_order?",
+       a.item_id IS NOT NULL AS "has_audio!",
+       a.album AS "album?",
+       a.lufs AS "lufs?",
+       a.normalization_gain AS "normalization_gain?",
+       f.item_id IS NOT NULL AS "has_file!",
+       f.size AS "size?",
+       f.file_modified AS "file_modified?",
+       f.container AS "container?",
+       f.width AS "width?",
+       f.height AS "height?",
+       f.total_bitrate AS "total_bitrate?"
+FROM items i
+LEFT JOIN episodes e ON e.item_id = i.id
+LEFT JOIN series s ON s.item_id = i.id
+LEFT JOIN audio_items a ON a.item_id = i.id
+LEFT JOIN item_files f ON f.item_id = i.id
+WHERE i.id = $1
+
