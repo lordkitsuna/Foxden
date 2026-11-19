@@ -332,6 +332,7 @@ Sources: `src/Jellyfin.Database/.../Entities` (4.5K),
   `jsonb` column only for rarely queried provider fields. Not Jellyfin's single
   wide `BaseItems` table (ADR). Ancestor closure table, item values (genres,
   studios, artists, tags), people + item-people links, search `tsvector`.
+  (done; ADR 0004)
 - P3.3 Media streams, chapters, attachments, images, trickplay info, media
   segments, keyframes, user data (played/position/favourite/rating).
 - P3.4 Rust item model in jf-core: `ItemKind` enum and per-kind data, mapping to

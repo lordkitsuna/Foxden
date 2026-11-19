@@ -89,12 +89,21 @@ Phases 0–19 in PLAN.md. Phase 2 (Naming) is done; next: Phase 3 (Database).
   devices, device_options; enums stored as their names with CHECKs.
   `tests/users_schema.rs` via `#[sqlx::test(migrator = "jf_db::MIGRATOR")]`.
   sqlx-cli 0.9.1 installed in the agent workspace. 91 tests.
+- P3.2 (ADR 0004): migration 0002 — `items` core (kind CHECK = BaseItemKind,
+  parent/top_parent/owner/series/season links, presentation keys, ratings,
+  dates, numbers, locked_fields text[], data jsonb, generated `search`
+  tsvector + pg_trgm name index); side tables `episodes`
+  (index_number_end, airs_*), `series` (status, air days/time), `audio_items`
+  (album, lufs, normalization gain), `item_files` (size, mtime, container,
+  dimensions, bitrate); `item_ancestors` closure with depth; `item_values` +
+  `item_value_links` (position); `people` + `item_people`; `item_provider_ids`.
+  jf-db build.rs reruns on migrations/ (migrate! embeds them). 96 tests.
 
 ## Next
-P3.2: item schema (items table with common filtered columns, per-family side
-tables, jsonb only for rare provider fields — needs an ADR; closure table,
-item values, people, search tsvector). Read PLAN.md P3.2 and the Jellyfin
-BaseItemEntity/ItemValue/People/AncestorId entities first.
+P3.3: media streams, chapters, attachments, images, trickplay info, media
+segments, keyframes, user data (played/position/favourite/rating). Read the
+Jellyfin MediaStreamInfo/Chapter/AttachmentStreamInfo/BaseItemImageInfo/
+TrickplayInfo/MediaSegment/KeyframeData/UserData entities first.
 
 ## Notes / gotchas
 - Postgres: target 19 (user decision 2026-11-18). Dev cluster built from

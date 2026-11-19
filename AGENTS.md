@@ -9,6 +9,10 @@ Instructions for any coding agent working in this repository.
   third-party API facts from the crate source on disk
   (`scripts/crate-info <crate>@<version> --src`, then search it), never from
   memory.
+- Work through the plan sub-step by sub-step without waiting: when a step
+  is done and nothing needs the user's answer, go on to the next (schedule a
+  continuation if the session would otherwise stop). Check in at phase ends
+  (milestones) and when a decision is genuinely the user's.
 - Commit directly to `main` (no feature branches or PRs), one commit per
   finished sub-step, and push.
 - Before every commit: `cargo fmt --check`,
