@@ -149,6 +149,10 @@ fn every_fixture_matches_ffprobe() {
         "id3_edge.mp3",
         "id3v1_only.mp3",
         "id3_prefixed.flac",
+        "vorbis.ogg",
+        "vorbis_cut.ogg",
+        "opus.opus",
+        "flac.oga",
     ];
     let mut stems: Vec<&str> = names
         .iter()

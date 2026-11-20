@@ -167,6 +167,29 @@ edge_audio id3_edge.mp3 id3v24 noxing.mp3 id3_edge.mp3
 edge_audio id3v1_only.mp3 id3v1 noxing.mp3 id3v1_only.mp3
 edge_audio id3_prefixed.flac id3flac cover.flac id3_prefixed.flac
 
+# Ogg: Vorbis with tags and OGM chapters; Opus with a cover
+# (METADATA_BLOCK_PICTURE); FLAC in Ogg.
+make vorbis.ogg -f lavfi -i "sine=frequency=440:sample_rate=44100:duration=2" -ac 2 \
+    -c:a libvorbis -q:a 2 -metadata title="Vorbis Title" -metadata artist="Vorbis Artist" \
+    -metadata CHAPTER001=00:00:00.000 -metadata CHAPTER001NAME=Start \
+    -metadata CHAPTER002=00:00:01.250 -metadata CHAPTER002NAME=Later
+picture_block=$(python3 -c "
+import base64, struct
+jpeg = b'\\xff\\xd8\\xff\\xe0' + bytes(16)
+mime, text = b'image/jpeg', b'Front'
+block = struct.pack('>II', 3, len(mime)) + mime + struct.pack('>I', len(text)) + text
+block += struct.pack('>IIIII', 32, 24, 24, 0, len(jpeg)) + jpeg
+print(base64.b64encode(block).decode())")
+make opus.opus -f lavfi -i "sine=frequency=440:sample_rate=48000:duration=2" -c:a libopus -b:a 32k \
+    -metadata title="Opus Title" -metadata METADATA_BLOCK_PICTURE="$picture_block"
+long_vorbis=$(mktemp --suffix=.ogg)
+"$ffmpeg" "${common[@]}" -f lavfi -i "sine=frequency=440:sample_rate=22050:duration=10" \
+    -c:a libvorbis -q:a 0 "$long_vorbis"
+edge_audio vorbis_cut.ogg oggcut "$long_vorbis" vorbis_cut.ogg
+rm -f "$long_vorbis"
+make flac.oga -f lavfi -i "sine=frequency=440:sample_rate=44100:duration=2" -c:a flac \
+    -metadata title="Flac In Ogg"
+
 # Hand-built Matroska edge cases (no ffmpeg muxer writes these).
 if [[ ! -e edge_cases.mkv ]]; then
     python3 "$(dirname "$out")/../scripts/make-edge-mkv.py" edge_cases.mkv

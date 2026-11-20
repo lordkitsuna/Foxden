@@ -13,6 +13,8 @@ muxers never write. Text and silence only.
       <in.mp3>'s frames with only an ID3v1 tag.
   make-edge-audio.py id3flac <in.flac> <out.flac>
       An ID3v2.3 tag in front of <in.flac>'s STREAMINFO and frames.
+  make-edge-audio.py oggcut <in.ogg> <out.ogg>
+      <in.ogg> without its first two audio pages (a stream cut mid-way).
   make-edge-audio.py flac <in.flac> <out.flac>
       Keeps <in.flac>'s STREAMINFO and audio frames, replaces the other
       metadata: a cue sheet, Vorbis comments with repeated keys, OGM
@@ -168,10 +170,39 @@ def make_id3_flac(source, out):
         handle.write(tag + flac)
 
 
+def ogg_pages(data):
+    position = 0
+    while position < len(data):
+        assert data[position:position + 4] == b"OggS"
+        count = data[position + 26]
+        size = sum(data[position + 27:position + 27 + count])
+        end = position + 27 + count + size
+        yield data[position:end]
+        position = end
+
+
+def make_ogg_cut(source, out):
+    """Drops the first two audio pages, so the stream starts mid-way (and
+    mid-packet): the start comes from the Vorbis packet durations."""
+    with open(source, "rb") as handle:
+        pages = list(ogg_pages(handle.read()))
+    kept, dropped = [], 0
+    for page in pages:
+        granule = struct.unpack("<q", page[6:14])[0]
+        if granule > 0 and dropped < 2:
+            dropped += 1
+            continue
+        kept.append(page)
+    with open(out, "wb") as handle:
+        handle.write(b"".join(kept))
+
+
 if sys.argv[1] == "wav":
     make_wav(sys.argv[2])
 elif sys.argv[1] == "flac":
     make_flac(sys.argv[2], sys.argv[3])
+elif sys.argv[1] == "oggcut":
+    make_ogg_cut(sys.argv[2], sys.argv[3])
 elif sys.argv[1] == "id3flac":
     make_id3_flac(sys.argv[2], sys.argv[3])
 else:

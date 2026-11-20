@@ -377,8 +377,19 @@ supervisor, graceful shutdown).
   Six fixtures (three hand-built); all 22 match ffprobe except the ID3
   picture size, which comes from decoding (P5.4). Mutation-checked.
 
+- P5.3c: native Ogg probing:
+  - pages with CRC checks and resync; packets across pages, with an
+    orphaned tail dropped;
+  - Vorbis, Opus and FLAC headers; stream-level Vorbis comments, OGM
+    chapters and base64 pictures;
+  - start from the first data page (Vorbis setup-header mode scan, Opus
+    TOC), duration from the last granule (`ogg_get_length`).
+  Four fixtures, including a hand-cut Vorbis stream with a positive start;
+  all 26 match ffprobe. Mutation-checked, except Vorbis short/long block
+  switching, which no fixture exercises.
+
 ## Next
-P5.3c Ogg (Vorbis, Opus, FLAC).
+P5.3d AVI.
 
 ## Notes / gotchas
 - Web client is Leptos islands (ADR 0007, user decision 2026-11-19);

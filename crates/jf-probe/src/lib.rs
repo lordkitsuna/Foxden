@@ -21,10 +21,12 @@ mod metadata;
 mod mp3_probe;
 mod mp4;
 mod mpeg_audio_header;
+mod ogg_probe;
 mod probe_error;
 mod probe_result;
 mod rational;
 mod vorbis_comment;
+mod vorbis_parser;
 mod wav_probe;
 mod wave_format;
 
@@ -75,7 +77,7 @@ pub fn probe_reader<R: Read + Seek>(reader: &mut R, size: u64) -> Result<ProbeRe
         Container::Avi => Err(ProbeError::Unsupported("AVI")),
         Container::Wav => wav_probe::probe(reader, size),
         Container::Flac => flac_probe::probe(reader, size),
-        Container::Ogg => Err(ProbeError::Unsupported("Ogg")),
+        Container::Ogg => ogg_probe::probe(reader, size),
         Container::Asf => Err(ProbeError::Unsupported("ASF")),
         Container::Mp3 => {
             if after_id3_tags(reader, size)? == *b"fLaC" {
