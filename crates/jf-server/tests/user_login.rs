@@ -252,3 +252,42 @@ async fn failures_map_to_jellyfin_statuses(pool: PgPool) {
         "at the session limit"
     );
 }
+
+/// M1 review, C: three free failures per address, then a wait that refuses
+/// even the right password with 429 and `Retry-After`.
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn repeated_failures_are_throttled(pool: PgPool) {
+    let fixture = fixture(pool).await;
+    for _ in 0..3 {
+        let wrong = send(
+            &fixture,
+            login(CLIENT, r#"{"Username":"erin","Pw":"nope"}"#),
+        )
+        .await;
+        assert_eq!(wrong.status(), StatusCode::UNAUTHORIZED);
+    }
+    let throttled = send(
+        &fixture,
+        login(CLIENT, r#"{"Username":"erin","Pw":"secret"}"#),
+    )
+    .await;
+    assert_eq!(throttled.status(), StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(throttled.headers()[header::RETRY_AFTER], "1");
+    tokio::time::sleep(std::time::Duration::from_millis(1100)).await;
+    let allowed = send(
+        &fixture,
+        login(CLIENT, r#"{"Username":"erin","Pw":"secret"}"#),
+    )
+    .await;
+    assert_eq!(allowed.status(), StatusCode::OK, "after the wait");
+    let wrong = send(
+        &fixture,
+        login(CLIENT, r#"{"Username":"erin","Pw":"nope"}"#),
+    )
+    .await;
+    assert_eq!(
+        wrong.status(),
+        StatusCode::UNAUTHORIZED,
+        "the success cleared the address"
+    );
+}

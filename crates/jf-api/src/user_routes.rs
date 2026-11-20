@@ -101,10 +101,12 @@ async fn open_session(
         local_now: Local::now().naive_local(),
         new_session: true,
     };
-    let user =
+    user_checks::check_login_throttle(state, remote_ip)?;
+    let result =
         jf_auth::authenticate_by_name(&state.database, login.username, login.password, context)
-            .await
-            .map_err(user_checks::login_error)?;
+            .await;
+    user_checks::record_login_result(state, remote_ip, &result);
+    let user = result.map_err(user_checks::login_error)?;
     let result = client_fields::start_session(state, &user, &client, Some(remote_ip)).await?;
     negotiation.json(&result)
 }

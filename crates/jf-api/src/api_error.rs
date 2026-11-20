@@ -29,6 +29,9 @@ pub enum ApiError {
     /// An authentication challenge (401) or forbid (403): the status only,
     /// as ASP.NET's default `AuthenticationHandler` writes it.
     Bare(StatusCode),
+    /// Too many failed logins from this address (ours; Jellyfin has no
+    /// rate limit): 429 with `Retry-After` in seconds.
+    TooManyRequests { retry_after_seconds: i64 },
 }
 
 /// ASP.NET's `ProblemDetails` for a bare status result.
@@ -118,6 +121,17 @@ impl IntoResponse for ApiError {
             }
             Self::Exception(status) => plain_error(status),
             Self::Bare(status) => status.into_response(),
+            Self::TooManyRequests {
+                retry_after_seconds,
+            } => (
+                StatusCode::TOO_MANY_REQUESTS,
+                [
+                    (header::CONTENT_TYPE, "text/plain".to_owned()),
+                    (header::RETRY_AFTER, retry_after_seconds.max(1).to_string()),
+                ],
+                "Too many failed login attempts. Try again later.",
+            )
+                .into_response(),
             Self::Validation(errors) => validation_problem(errors),
             Self::Status(status) => {
                 let Some((kind, title)) = problem_type(status) else {

@@ -1,6 +1,8 @@
 //! Logging in by name and password (`UserManager.AuthenticateUser` with the
 //! `DefaultAuthenticationProvider`).
 
+use std::sync::LazyLock;
+
 use chrono::DateTime;
 use chrono::NaiveDateTime;
 use chrono::Utc;
@@ -63,7 +65,8 @@ pub struct LoginContext {
 /// The checks run in Jellyfin's order: the password first (rehashing an
 /// outdated hash on success), then disabled, remote access and schedule,
 /// whatever the password's result; only then does a wrong password count
-/// as a failed attempt (disabling the user at its lockout limit).
+/// as a failed attempt (disabling the user at its lockout limit, except an
+/// administrator). An unknown name costs a password check too.
 ///
 /// # Errors
 /// See [`LoginError`].
@@ -81,6 +84,7 @@ pub async fn authenticate_by_name(
         .id_by_normalized_name(&normalize_username(username))
         .await?
     else {
+        spend_a_password_check(password).await?;
         return Err(LoginError::InvalidCredentials);
     };
     let Some(mut user) = users.details(&[id]).await?.pop() else {
@@ -91,6 +95,11 @@ pub async fn authenticate_by_name(
     if !success {
         if users.record_failed_login(user.id).await? {
             tracing::warn!(user = %user.username, "disabling user after unsuccessful login attempts");
+        } else if reached_lockout(&user) {
+            tracing::warn!(
+                user = %user.username,
+                "administrator reached the lockout limit; not disabled (login attempts are throttled instead)"
+            );
         }
         return Err(LoginError::InvalidCredentials);
     }
@@ -111,6 +120,27 @@ pub async fn authenticate_by_name(
     }
     user.invalid_login_attempt_count = 0;
     Ok(user)
+}
+
+/// Whether this failure reaches an administrator's lockout limit (which,
+/// unlike Jellyfin, never disables an administrator: M1 review, C).
+fn reached_lockout(user: &UserDetails) -> bool {
+    user.has_permission(PermissionKind::IsAdministrator)
+        && user
+            .login_attempts_before_lockout
+            .is_some_and(|limit| user.invalid_login_attempt_count + 1 >= limit)
+}
+
+/// For an unknown user name, a password check against a fixed hash, so the
+/// answer takes as long as for a real user (M1 review, H).
+async fn spend_a_password_check(password: &str) -> Result<(), LoginError> {
+    static DUMMY: LazyLock<PasswordHash> =
+        LazyLock::new(|| PasswordHash::create("no user has this password"));
+    let password = password.to_owned();
+    tokio::task::spawn_blocking(move || DUMMY.verify(&password))
+        .await
+        .map_err(|error| LoginError::Task(error.to_string()))??;
+    Ok(())
 }
 
 /// The checks Jellyfin makes for a found user before the password result.

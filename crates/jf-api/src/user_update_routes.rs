@@ -97,8 +97,6 @@ fn no_content() -> Response {
 /// (`userId ?? User.GetUserId()`), loaded with the caller's principal.
 struct Target {
     principal: AuthorizationInfo,
-    /// The `userId` the request named, if any.
-    named: Option<Uuid>,
     /// `None` when that user does not exist (`NotFound()`).
     user: Option<UserDetails>,
 }
@@ -115,11 +113,7 @@ impl Target {
             .ok_or(ApiError::Bare(StatusCode::UNAUTHORIZED))?;
         let id = named.unwrap_or_else(|| user_checks::principal_user_id(&principal));
         let user = user_checks::find_user(state, id).await?;
-        Ok(Self {
-            principal,
-            named,
-            user,
-        })
+        Ok(Self { principal, user })
     }
 
     /// The user, when it exists and the caller may update it; else the
@@ -176,8 +170,8 @@ async fn update_password_legacy(
 }
 
 /// `UpdateUserPassword`: a reset removes the password; a change needs the
-/// current password unless an administrator changes it without naming
-/// themselves as `userId`, and then logs out the user's other devices.
+/// current password unless an administrator changes another user's, and
+/// then logs out the user's other devices.
 async fn change_password(
     state: &AppState,
     origin: &ClientOrigin,
@@ -195,17 +189,24 @@ async fn change_password(
             .map_err(user_admin_routes::password_error)?;
         return Ok(no_content());
     }
+    // Jellyfin skips the current password for an administrator who leaves
+    // out `userId`, even for their own account; we always ask for it when
+    // the target is the caller (M1 review, F).
     let caller = user_checks::principal_user_id(&target.principal);
-    if !user_checks::is_admin(&target.principal) || target.named == Some(caller) {
+    if !user_checks::is_admin(&target.principal) || user.id == caller {
+        let address = origin.remote_ip.to_canonical();
+        user_checks::check_login_throttle(state, address)?;
         let context = LoginContext {
-            is_local: state.is_in_local_network(origin.remote_ip.to_canonical()),
+            is_local: state.is_in_local_network(address),
             now: Utc::now(),
             local_now: Local::now().naive_local(),
             new_session: false,
         };
         let current = request.current_pw.as_deref().unwrap_or_default();
-        match jf_auth::authenticate_by_name(&state.database, &user.username, current, context).await
-        {
+        let result =
+            jf_auth::authenticate_by_name(&state.database, &user.username, current, context).await;
+        user_checks::record_login_result(state, address, &result);
+        match result {
             Ok(_) => {}
             Err(LoginError::InvalidCredentials) => {
                 return user_checks::status_text(

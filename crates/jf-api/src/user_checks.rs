@@ -1,9 +1,11 @@
 //! Checks and lookups shared by the `UserController` routes.
 
 use std::cmp::Ordering;
+use std::net::IpAddr;
 
 use axum::http::StatusCode;
 use axum::response::Response;
+use chrono::Utc;
 use jf_auth::AuthorizationInfo;
 use jf_auth::LoginError;
 use jf_core::PermissionKind;
@@ -129,6 +131,31 @@ pub fn can_access_device(state: &AppState, user: &UserDetails, device_id: &str) 
 pub fn end_sessions(state: &AppState, device_ids: &[String]) {
     for device_id in device_ids {
         state.sessions.end_device_sessions(device_id);
+    }
+}
+
+/// Refuses a login attempt from an address that must wait (M1 review, C).
+///
+/// # Errors
+/// 429 with the wait.
+pub fn check_login_throttle(state: &AppState, address: IpAddr) -> Result<(), ApiError> {
+    state
+        .login_throttle
+        .check(address, Utc::now())
+        .map_err(|retry| ApiError::TooManyRequests {
+            retry_after_seconds: retry.seconds,
+        })
+}
+
+/// Counts a login's result for its address: a wrong name or password is a
+/// failure, a success clears the address.
+pub fn record_login_result<T>(state: &AppState, address: IpAddr, result: &Result<T, LoginError>) {
+    match result {
+        Ok(_) => state.login_throttle.record_success(address),
+        Err(LoginError::InvalidCredentials) => {
+            state.login_throttle.record_failure(address, Utc::now())
+        }
+        Err(_) => {}
     }
 }
 

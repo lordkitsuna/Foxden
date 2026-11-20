@@ -8,6 +8,7 @@ use axum::http::StatusCode;
 use axum::response::Response;
 use axum::routing::on;
 use chrono::Utc;
+use jf_core::PermissionKind;
 use jf_db::UserDetails;
 use jf_model::JfGuid;
 use jf_model::generated::objects::QuickConnectDto;
@@ -128,8 +129,9 @@ async fn connect(
 
 /// `POST /QuickConnect/Authorize?code=&userId=` (`[Authorize]`): logs the
 /// requesting device in as the user (another user than the caller needs an
-/// administrator) through `AuthenticateDirect` — no password, disabled or
-/// remote-access check, but device access and the session limit apply.
+/// administrator) through `AuthenticateDirect` — no password, remote-access
+/// or schedule check, but a disabled user is refused (403) and device
+/// access and the session limit apply.
 async fn authorize(
     _: Authorized<DefaultPolicy>,
     State(state): State<AppState>,
@@ -159,6 +161,11 @@ async fn authorize(
         .begin_authorize(&code, now)
         .map_err(|error| quick_connect_error(&error))?;
     let user = direct_user(&state, user_id).await?;
+    // Jellyfin's `AuthenticateDirect` skips this; the token would be refused
+    // anyway, so say so now (M1 review, G).
+    if user.has_permission(PermissionKind::IsDisabled) {
+        return Err(ApiError::Exception(StatusCode::FORBIDDEN));
+    }
     let client = ClientFields {
         app: request.app_name.clone(),
         app_version: request.app_version.clone(),

@@ -495,6 +495,44 @@ async fn passwords(pool: PgPool) {
         StatusCode::BAD_REQUEST,
         "administrator passwords must not be empty"
     );
+    // M1 review, F: an administrator changing their own password must give
+    // the current one, with or without `userId`.
+    assert_eq!(
+        status(
+            &fixture,
+            "POST",
+            "/Users/Password",
+            Some("Admin-a"),
+            Some(json!({"NewPw": "first"}))
+        )
+        .await,
+        StatusCode::NO_CONTENT,
+        "no password yet: the empty current password is right"
+    );
+    let unchecked = send(
+        &fixture,
+        "POST",
+        "/Users/Password",
+        Some("Admin-a"),
+        Some(json!({"NewPw": "second"})),
+    )
+    .await;
+    assert_eq!(unchecked.status(), StatusCode::FORBIDDEN);
+    assert_eq!(
+        text(unchecked).await,
+        "\"Invalid user or password entered.\""
+    );
+    assert_eq!(
+        status(
+            &fixture,
+            "POST",
+            "/Users/Password",
+            Some("Admin-a"),
+            Some(json!({"CurrentPw": "first", "NewPw": "second"}))
+        )
+        .await,
+        StatusCode::NO_CONTENT
+    );
     assert_eq!(
         status(
             &fixture,

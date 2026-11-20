@@ -341,6 +341,16 @@ Sources: `UserController.AuthenticateUserByName`,
   Client, DeviceName (unless custom), version and `LastActivityDate`.
 - Result: `AuthenticationResult {User, SessionInfo, AccessToken,
   ServerId}`.
+- **Ours (M1 review):** failed logins are throttled per client address:
+  three free failures, then 1, 2, 4 … (at most 60) seconds after the last
+  failure; an attempt inside the wait is refused before any password check
+  with `429`, `Retry-After: <seconds>` and a text/plain message. Failures
+  are wrong names or passwords (also the current-password check of a
+  password change); a success clears the address, 15 quiet minutes forget
+  it. Lockout (`LoginAttemptsBeforeLockout`) never disables an
+  administrator; the count still rises and a warning is logged. An unknown
+  name costs a password check against a fixed hash, so timing does not
+  reveal which names exist.
 
 ## User management (`UserController`)
 
@@ -377,8 +387,9 @@ processing request.". A `{userId}` that is not a GUID is a validation 400
   Else the current password is checked (`AuthenticateUser`, not a new
   session: failed-attempt counting and lockout apply, dates do not change;
   disabled/remote/schedule → 403 text/plain; wrong → 403 "Invalid user or
-  password entered.") unless the caller is an administrator who did not
-  name themselves as `userId`; then `ChangePassword` (empty → none; an
+  password entered.") unless an administrator changes another user's
+  password (**deviation, M1 review F:** Jellyfin also skips it for an
+  administrator's own password when `userId` is left out); then `ChangePassword` (empty → none; an
   administrator's blank → 400) and every other device of the user is logged
   out (tokens compared ignoring case). 204.
 - `POST /Users/Configuration`: 403 "User configuration update not
@@ -510,8 +521,9 @@ In memory; `QuickConnectAvailable` (server configuration) switches it.
   user than the caller needs an administrator (403); disabled → 401 string;
   unknown code → 404 (text/plain); already authorized → 500. Moves the
   request's `DateAdded` to now + 1 minute, then `AuthenticateDirect`: no
-  password, disabled, remote or schedule check, but `CanAccessDevice` and
-  `MaxActiveSessions` (403); a new token for the requesting device, its
+  password, remote or schedule check, but `CanAccessDevice` and
+  `MaxActiveSessions` (403); a disabled user → 403 (**deviation, M1 review
+  G:** Jellyfin authorizes it and the token is then refused); a new token for the requesting device, its
   session without `RemoteEndPoint`. Returns `true`.
 - `POST /Users/AuthenticateWithQuickConnect` (anonymous, body `request`
   `{Secret}`): disabled → `AuthenticationException` 401 (text/plain);

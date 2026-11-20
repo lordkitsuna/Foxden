@@ -3,6 +3,7 @@
 use std::net::IpAddr;
 use std::sync::Arc;
 
+use jf_auth::LoginThrottle;
 use jf_core::LocalNetwork;
 use jf_core::ServerIdentity;
 use jf_db::Database;
@@ -27,6 +28,8 @@ pub struct AppState {
     pub sessions: Arc<SessionRegistry>,
     /// Pending and authorized QuickConnect requests.
     pub quick_connect: Arc<QuickConnect>,
+    /// Failed logins per client address.
+    pub login_throttle: Arc<LoginThrottle>,
 }
 
 impl AppState {
@@ -45,6 +48,7 @@ impl AppState {
             environment,
             sessions: Arc::new(SessionRegistry::new()),
             quick_connect: Arc::new(QuickConnect::new()),
+            login_throttle: Arc::new(LoginThrottle::new()),
         }
     }
 

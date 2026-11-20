@@ -212,3 +212,35 @@ async fn other_providers_fail_and_empty_ones_become_default(pool: PgPool) {
     .await;
     assert_eq!(stored, PROVIDER);
 }
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn administrators_are_never_locked_out(pool: PgPool) {
+    let database = Database::from_pool(pool.clone()).await.expect("database");
+    let hash = PasswordHash::create("secret").to_string();
+    let id = add_user(&pool, "boss", Some(&hash)).await;
+    sqlx::query(
+        "UPDATE users SET is_administrator = true, login_attempts_before_lockout = 2 WHERE id = $1",
+    )
+    .bind(id)
+    .execute(&pool)
+    .await
+    .expect("admin");
+    for _ in 0..3 {
+        assert!(matches!(
+            authenticate_by_name(&database, "boss", "wrong", context(true)).await,
+            Err(LoginError::InvalidCredentials)
+        ));
+    }
+    let disabled: bool = column(&pool, "SELECT is_disabled FROM users WHERE id = $1", id).await;
+    assert!(!disabled, "an administrator stays enabled (M1 review, C)");
+    let count: i32 = column(
+        &pool,
+        "SELECT invalid_login_attempt_count FROM users WHERE id = $1",
+        id,
+    )
+    .await;
+    assert_eq!(count, 3, "failures are still counted");
+    authenticate_by_name(&database, "boss", "secret", context(true))
+        .await
+        .expect("the right password still works");
+}

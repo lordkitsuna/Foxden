@@ -295,3 +295,20 @@ async fn disabled_quick_connect(pool: PgPool) {
     assert_eq!(login.status(), StatusCode::UNAUTHORIZED);
     assert_eq!(text(login).await, "Error processing request.");
 }
+
+/// M1 review, G: a disabled user cannot be authorized.
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn disabled_users_are_refused(pool: PgPool) {
+    let fixture = fixture(pool.clone()).await;
+    let request = json(send(&fixture, "POST", "/QuickConnect/Initiate", TV, None).await).await;
+    let code = request["Code"].as_str().expect("code");
+    let erin: Uuid = sqlx::query_scalar(
+        "UPDATE users SET is_disabled = true WHERE username = 'erin' RETURNING id",
+    )
+    .fetch_one(&pool)
+    .await
+    .expect("disable");
+    let authorize = format!("/QuickConnect/Authorize?code={code}&userId={erin}");
+    let response = send(&fixture, "POST", &authorize, &token("admin"), None).await;
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+}

@@ -202,7 +202,8 @@ impl<'pool> UserRepository<'pool> {
     }
 
     /// A failed login, in one statement: the count goes up by one and the
-    /// user is disabled when it reaches `login_attempts_before_lockout`.
+    /// user is disabled when it reaches `login_attempts_before_lockout` —
+    /// never an administrator (M1 review, C).
     /// Returns whether this attempt locked the user out.
     ///
     /// # Errors
@@ -212,7 +213,8 @@ impl<'pool> UserRepository<'pool> {
             r#"UPDATE users u
                SET invalid_login_attempt_count = u.invalid_login_attempt_count + 1,
                    is_disabled = u.is_disabled
-                       OR (u.login_attempts_before_lockout IS NOT NULL
+                       OR (NOT u.is_administrator
+                           AND u.login_attempts_before_lockout IS NOT NULL
                            AND u.invalid_login_attempt_count + 1 >= u.login_attempts_before_lockout)
                WHERE u.id = $1
                RETURNING (new.is_disabled AND NOT old.is_disabled) AS "locked!""#,
