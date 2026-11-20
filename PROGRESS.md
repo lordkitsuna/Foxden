@@ -338,8 +338,9 @@ supervisor, graceful shutdown).
   and Nero chapters. Fixtures + generator (`scripts/gen-probe-fixtures.sh`,
   `testdata/media`); `tests/mp4_fixtures.rs` compares every container field
   with ffprobe (mutation-checked); AC-3/E-AC-3 bit rate left to P5.4.
-  Oracle is ffmpeg 6.1.1, not jellyfin-ffmpeg 7.1 (download not permitted
-  here; regenerate later).
+  Fixtures regenerated with jellyfin-ffmpeg 7.1.4 after P5.2 (user
+  allowed the download); all match its ffprobe (7.1 adds the `multilayer`
+  disposition and `nb_stream_groups`).
 
 - P5.2: native Matroska/WebM probing (EBML reader: top-level walk plus
   seek heads, clusters scanned for first block times only, attachment data

@@ -30,6 +30,9 @@ pub struct FormatInfo {
     pub nb_streams: usize,
     #[serde(default)]
     pub nb_programs: usize,
+    /// ffmpeg 7.1 and later.
+    #[serde(default)]
+    pub nb_stream_groups: usize,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub format_name: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -100,7 +103,7 @@ pub struct StreamInfo {
     pub tags: BTreeMap<String, String>,
 }
 
-/// ffprobe's `disposition` flags (0 or 1), all that ffmpeg 6.1 prints.
+/// ffprobe's `disposition` flags (0 or 1), all that ffmpeg 7.1 prints.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Disposition {
     #[serde(default)]
@@ -139,6 +142,8 @@ pub struct Disposition {
     pub dependent: u8,
     #[serde(default)]
     pub still_image: u8,
+    #[serde(default)]
+    pub multilayer: u8,
 }
 
 /// ffprobe's chapter object.

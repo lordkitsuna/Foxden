@@ -23,6 +23,8 @@
             "chroma_location": "left",
             "field_order": "progressive",
             "refs": 1,
+            "view_ids_available": "",
+            "view_pos_available": "",
             "id": "0x1",
             "r_frame_rate": "24/1",
             "avg_frame_rate": "24/1",
@@ -33,7 +35,7 @@
             "duration": "2.000000",
             "bit_rate": "22148",
             "nb_frames": "48",
-            "extradata_size": 2415,
+            "extradata_size": 2449,
             "disposition": {
                 "default": 1,
                 "dub": 0,
@@ -52,13 +54,14 @@
                 "descriptions": 0,
                 "metadata": 0,
                 "dependent": 0,
-                "still_image": 0
+                "still_image": 0,
+                "multilayer": 0
             },
             "tags": {
                 "language": "und",
                 "handler_name": "VideoHandler",
                 "vendor_id": "[0][0][0][0]",
-                "encoder": "Lavc60.31.102 libx265"
+                "encoder": "Lavc61.19.101 libx265"
             }
         },
         {
@@ -102,7 +105,8 @@
                 "descriptions": 0,
                 "metadata": 0,
                 "dependent": 0,
-                "still_image": 0
+                "still_image": 0,
+                "multilayer": 0
             },
             "tags": {
                 "language": "eng",
@@ -157,7 +161,8 @@
                 "descriptions": 0,
                 "metadata": 0,
                 "dependent": 0,
-                "still_image": 0
+                "still_image": 0,
+                "multilayer": 0
             },
             "tags": {
                 "language": "ger",
@@ -207,7 +212,8 @@
                 "descriptions": 0,
                 "metadata": 0,
                 "dependent": 0,
-                "still_image": 0
+                "still_image": 0,
+                "multilayer": 0
             },
             "tags": {
                 "language": "fre",
@@ -222,18 +228,19 @@
         "filename": "hevc_ac3_eac3_subs.mp4",
         "nb_streams": 4,
         "nb_programs": 0,
+        "nb_stream_groups": 0,
         "format_name": "mov,mp4,m4a,3gp,3g2,mj2",
         "format_long_name": "QuickTime / MOV",
         "start_time": "0.000000",
         "duration": "2.000000",
-        "size": "59974",
-        "bit_rate": "239896",
+        "size": "60006",
+        "bit_rate": "240024",
         "probe_score": 100,
         "tags": {
             "major_brand": "isom",
             "minor_version": "512",
             "compatible_brands": "isomdby1iso2mp41",
-            "encoder": "Lavf60.16.100"
+            "encoder": "Lavf61.7.103"
         }
     }
 }

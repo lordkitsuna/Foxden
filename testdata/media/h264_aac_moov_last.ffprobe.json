@@ -32,7 +32,7 @@
             "start_time": "0.000000",
             "duration_ts": 24576,
             "duration": "2.000000",
-            "bit_rate": "64816",
+            "bit_rate": "64760",
             "bits_per_raw_sample": "8",
             "nb_frames": "48",
             "extradata_size": 45,
@@ -54,13 +54,14 @@
                 "descriptions": 0,
                 "metadata": 0,
                 "dependent": 0,
-                "still_image": 0
+                "still_image": 0,
+                "multilayer": 0
             },
             "tags": {
                 "language": "und",
                 "handler_name": "VideoHandler",
                 "vendor_id": "[0][0][0][0]",
-                "encoder": "Lavc60.31.102 libx264"
+                "encoder": "Lavc61.19.101 libx264"
             }
         },
         {
@@ -106,7 +107,8 @@
                 "descriptions": 0,
                 "metadata": 0,
                 "dependent": 0,
-                "still_image": 0
+                "still_image": 0,
+                "multilayer": 0
             },
             "tags": {
                 "language": "und",
@@ -122,18 +124,19 @@
         "filename": "h264_aac_moov_last.mp4",
         "nb_streams": 2,
         "nb_programs": 0,
+        "nb_stream_groups": 0,
         "format_name": "mov,mp4,m4a,3gp,3g2,mj2",
         "format_long_name": "QuickTime / MOV",
         "start_time": "0.000000",
         "duration": "2.000000",
-        "size": "35407",
-        "bit_rate": "141628",
+        "size": "35392",
+        "bit_rate": "141568",
         "probe_score": 100,
         "tags": {
             "major_brand": "isom",
             "minor_version": "512",
             "compatible_brands": "isomiso2avc1mp41",
-            "encoder": "Lavf60.16.100"
+            "encoder": "Lavf61.7.103"
         }
     }
 }

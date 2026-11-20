@@ -4,7 +4,7 @@
 # (`-show_streams -show_chapters -show_format`) next to it as
 # <name>.ffprobe.json. The probe tests compare our output with it.
 #
-# Usage: scripts/gen-probe-fixtures.sh [ffmpeg-dir]
+# Usage: scripts/gen-probe-fixtures.sh [ffmpeg-dir] (jellyfin-ffmpeg's, as PLAN asks)
 # Clips are regenerated only when missing; delete one to remake it.
 set -euo pipefail
 
@@ -72,8 +72,15 @@ make hevc_ac3_eac3_subs.mp4 "${video[@]}" "${tone[@]}" "${tone2[@]}" -i "$srt" \
 rm -f "$srt"
 
 # AV1 + Opus.
+# jellyfin-ffmpeg has SVT-AV1, distribution builds usually libaom.
+encoders=$("$ffmpeg" -hide_banner -encoders 2>/dev/null)
+if [[ $encoders == *libsvtav1* ]]; then
+    av1=(-c:v libsvtav1 -preset 12 -crf 50 -svtav1-params log-level=0)
+else
+    av1=(-c:v libaom-av1 -cpu-used 8 -crf 50 -b:v 0)
+fi
 make av1_opus.mp4 "${video[@]}" "${tone[@]}" -map 0:v -map 1:a \
-    -c:v libaom-av1 -cpu-used 8 -crf 50 -b:v 0 -c:a libopus -b:a 32k
+    "${av1[@]}" -c:a libopus -b:a 32k
 
 # AAC audio only, with iTunes tags.
 make aac_tags.m4a "${tone[@]}" -c:a aac -b:a 64k \

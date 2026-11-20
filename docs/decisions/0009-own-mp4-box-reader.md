@@ -33,7 +33,7 @@ normalizer has one input.
 
 Two seeks and one `moov` read per file; no new dependencies. We own the
 parser's correctness: every fixture in `testdata/media` is compared field
-by field with ffprobe's output, and malformed sizes fail as `Invalid`
+by field with the output of jellyfin-ffmpeg 7.1's ffprobe, and malformed sizes fail as `Invalid`
 rather than panicking. Fields that need codec bitstreams (profile, level,
 pixel format, channel layout, AC-3 bit rate) come in P5.4.
 

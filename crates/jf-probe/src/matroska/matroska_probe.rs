@@ -9,6 +9,7 @@ use crate::ChapterInfo;
 use crate::FormatInfo;
 use crate::ProbeError;
 use crate::ProbeResult;
+use crate::StreamInfo;
 use crate::format_timing;
 use crate::format_timing::FormatTiming;
 use crate::format_timing::MICROS;
@@ -70,15 +71,7 @@ pub fn probe<R: Read + Seek>(reader: &mut R, file_size: u64) -> Result<ProbeResu
         .collect();
     let timing = FormatTiming::estimate(&mut timings, info.duration, file_size);
     for (stream, timing) in streams.iter_mut().zip(&timings) {
-        let scale = (timing.time_base.num, timing.time_base.den);
-        stream.info.start_pts = timing.start;
-        stream.info.start_time = timing
-            .start
-            .map(|start| probe_result::seconds_text(start, scale.0, scale.1));
-        stream.info.duration_ts = timing.duration;
-        stream.info.duration = timing
-            .duration
-            .map(|duration| probe_result::seconds_text(duration, scale.0, scale.1));
+        set_timing(&mut stream.info, timing);
     }
     let mut chapter_infos = chapter_infos(&chapters, &timing);
     let mut format_tags = format_tags(&info);
@@ -92,6 +85,7 @@ pub fn probe<R: Read + Seek>(reader: &mut R, file_size: u64) -> Result<ProbeResu
     let format = FormatInfo {
         nb_streams: streams.len(),
         nb_programs: 0,
+        nb_stream_groups: 0,
         format_name: Some("matroska,webm".to_owned()),
         format_long_name: Some("Matroska / WebM".to_owned()),
         start_time: timing
@@ -168,6 +162,19 @@ fn read_header<R: Read + Seek>(
         chapters,
         tags,
     })
+}
+
+/// A stream's start and duration as ffprobe prints them.
+fn set_timing(info: &mut StreamInfo, timing: &StreamTiming) {
+    let (num, den) = (timing.time_base.num, timing.time_base.den);
+    info.start_pts = timing.start;
+    info.start_time = timing
+        .start
+        .map(|start| probe_result::seconds_text(start, num, den));
+    info.duration_ts = timing.duration;
+    info.duration = timing
+        .duration
+        .map(|duration| probe_result::seconds_text(duration, num, den));
 }
 
 fn segment_info(data: &[u8]) -> Result<SegmentInfo, ProbeError> {

@@ -164,6 +164,7 @@ fn format_info(
     FormatInfo {
         nb_streams: streams.len(),
         nb_programs: 0,
+        nb_stream_groups: 0,
         format_name: Some("mov,mp4,m4a,3gp,3g2,mj2".to_owned()),
         format_long_name: Some("QuickTime / MOV".to_owned()),
         start_time: timing

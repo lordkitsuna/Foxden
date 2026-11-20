@@ -19,6 +19,7 @@
             "display_aspect_ratio": "16:9",
             "pix_fmt": "yuv420p",
             "level": 10,
+            "color_range": "tv",
             "chroma_location": "left",
             "field_order": "progressive",
             "refs": 1,
@@ -49,10 +50,11 @@
                 "descriptions": 0,
                 "metadata": 0,
                 "dependent": 0,
-                "still_image": 0
+                "still_image": 0,
+                "multilayer": 0
             },
             "tags": {
-                "ENCODER": "Lavc60.31.102 libx264",
+                "ENCODER": "Lavc61.19.101 libx264",
                 "DURATION": "00:00:02.000000000"
             }
         },
@@ -94,12 +96,13 @@
                 "descriptions": 0,
                 "metadata": 0,
                 "dependent": 0,
-                "still_image": 0
+                "still_image": 0,
+                "multilayer": 0
             },
             "tags": {
                 "language": "jpn",
                 "title": "Main audio",
-                "ENCODER": "Lavc60.31.102 aac",
+                "ENCODER": "Lavc61.19.101 aac",
                 "DURATION": "00:00:02.021000000"
             }
         },
@@ -133,12 +136,13 @@
                 "descriptions": 0,
                 "metadata": 0,
                 "dependent": 0,
-                "still_image": 0
+                "still_image": 0,
+                "multilayer": 0
             },
             "tags": {
                 "language": "eng",
                 "title": "Signs",
-                "ENCODER": "Lavc60.31.102 srt",
+                "ENCODER": "Lavc61.19.101 srt",
                 "DURATION": "00:00:01.500000000"
             }
         },
@@ -172,11 +176,12 @@
                 "descriptions": 0,
                 "metadata": 0,
                 "dependent": 0,
-                "still_image": 0
+                "still_image": 0,
+                "multilayer": 0
             },
             "tags": {
                 "language": "spa",
-                "ENCODER": "Lavc60.31.102 srt",
+                "ENCODER": "Lavc61.19.101 srt",
                 "DURATION": "00:00:01.500000000"
             }
         },
@@ -211,7 +216,8 @@
                 "descriptions": 0,
                 "metadata": 0,
                 "dependent": 0,
-                "still_image": 0
+                "still_image": 0,
+                "multilayer": 0
             },
             "tags": {
                 "filename": "note.txt",
@@ -247,16 +253,17 @@
         "filename": "h264_aac_subs.mkv",
         "nb_streams": 5,
         "nb_programs": 0,
+        "nb_stream_groups": 0,
         "format_name": "matroska,webm",
         "format_long_name": "Matroska / WebM",
         "start_time": "-0.021000",
         "duration": "2.021000",
-        "size": "34969",
-        "bit_rate": "138422",
+        "size": "34959",
+        "bit_rate": "138382",
         "probe_score": 100,
         "tags": {
             "title": "Probe fixture",
-            "ENCODER": "Lavf60.16.100"
+            "ENCODER": "Lavf61.7.103"
         }
     }
 }

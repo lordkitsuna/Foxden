@@ -45,10 +45,11 @@
                 "descriptions": 0,
                 "metadata": 0,
                 "dependent": 0,
-                "still_image": 0
+                "still_image": 0,
+                "multilayer": 0
             },
             "tags": {
-                "ENCODER": "Lavc60.31.102 libvpx-vp9",
+                "ENCODER": "Lavc61.19.101 libvpx-vp9",
                 "DURATION": "00:00:02.000000000"
             }
         },
@@ -89,10 +90,11 @@
                 "descriptions": 0,
                 "metadata": 0,
                 "dependent": 0,
-                "still_image": 0
+                "still_image": 0,
+                "multilayer": 0
             },
             "tags": {
-                "ENCODER": "Lavc60.31.102 libopus",
+                "ENCODER": "Lavc61.19.101 libopus",
                 "DURATION": "00:00:02.008000000"
             }
         }
@@ -104,15 +106,16 @@
         "filename": "vp9_opus.webm",
         "nb_streams": 2,
         "nb_programs": 0,
+        "nb_stream_groups": 0,
         "format_name": "matroska,webm",
         "format_long_name": "Matroska / WebM",
         "start_time": "-0.007000",
         "duration": "2.008000",
-        "size": "30903",
-        "bit_rate": "123119",
+        "size": "31478",
+        "bit_rate": "125410",
         "probe_score": 100,
         "tags": {
-            "ENCODER": "Lavf60.16.100"
+            "ENCODER": "Lavf61.7.103"
         }
     }
 }

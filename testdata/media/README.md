@@ -7,8 +7,8 @@ the oracle `crates/jf-probe/tests/*_fixtures.rs` compares with.
 Made by `scripts/gen-probe-fixtures.sh [ffmpeg-dir]`; `edge_cases.mkv` is
 hand-built by `scripts/make-edge-mkv.py` (cases ffmpeg's muxer never
 writes), and its oracle still comes from ffprobe (bit-exact flags, so
-regenerating gives the same bytes with the same ffmpeg). The current files
-were made with ffmpeg 6.1.1 (Ubuntu build). PLAN asks for jellyfin-ffmpeg
-7.1; the oracle JSON should be regenerated with its ffprobe once it is
-available here (delete the `.ffprobe.json` files and the clips, then run
-the script with jellyfin-ffmpeg's directory).
+regenerating gives the same bytes with the same ffmpeg). The current files were made with jellyfin-ffmpeg 7.1.4-Jellyfin (portable
+linux64 build, release v7.1.4-3), the ffmpeg Jellyfin 10.11 ships; it has
+SVT-AV1 rather than libaom, which the script picks automatically. To
+regenerate, delete the clips and their `.ffprobe.json` files and run the
+script with jellyfin-ffmpeg's directory.

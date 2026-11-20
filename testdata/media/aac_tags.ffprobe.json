@@ -43,7 +43,8 @@
                 "descriptions": 0,
                 "metadata": 0,
                 "dependent": 0,
-                "still_image": 0
+                "still_image": 0,
+                "multilayer": 0
             },
             "tags": {
                 "language": "und",
@@ -59,12 +60,13 @@
         "filename": "aac_tags.m4a",
         "nb_streams": 1,
         "nb_programs": 0,
+        "nb_stream_groups": 0,
         "format_name": "mov,mp4,m4a,3gp,3g2,mj2",
         "format_long_name": "QuickTime / MOV",
         "start_time": "0.000000",
         "duration": "2.000000",
-        "size": "17730",
-        "bit_rate": "70920",
+        "size": "17729",
+        "bit_rate": "70916",
         "probe_score": 100,
         "tags": {
             "major_brand": "M4A ",
@@ -74,7 +76,7 @@
             "artist": "Fixture Artist",
             "album": "Fixture Album",
             "date": "2026",
-            "encoder": "Lavf60.16.100",
+            "encoder": "Lavf61.7.103",
             "track": "3"
         }
     }
