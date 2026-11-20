@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+# Generates the jf-probe fixtures: tiny clips (each under 200 KB) in
+# testdata/media/, each with the ffprobe output Jellyfin would read
+# (`-show_streams -show_chapters -show_format`) next to it as
+# <name>.ffprobe.json. The probe tests compare our output with it.
+#
+# Usage: scripts/gen-probe-fixtures.sh [ffmpeg-dir]
+# Clips are regenerated only when missing; delete one to remake it.
+set -euo pipefail
+
+bin=${1:-}
+ffmpeg=${bin:+$bin/}ffmpeg
+ffprobe=${bin:+$bin/}ffprobe
+out=$(cd "$(dirname "$0")/.." && pwd)/testdata/media
+mkdir -p "$out"
+cd "$out"
+
+common=(-hide_banner -loglevel error -y -fflags +bitexact -flags:v +bitexact -flags:a +bitexact)
+video=(-f lavfi -i "testsrc2=size=160x90:rate=24:duration=2")
+tone=(-f lavfi -i "sine=frequency=440:sample_rate=48000:duration=2")
+tone2=(-f lavfi -i "sine=frequency=660:sample_rate=48000:duration=2")
+
+# Two chapters, for -map_metadata / -map_chapters.
+chapters=$(mktemp)
+trap 'rm -f "$chapters"' EXIT
+cat > "$chapters" <<'EOF'
+;FFMETADATA1
+title=Probe fixture
+[CHAPTER]
+TIMEBASE=1/1000
+START=0
+END=1000
+title=Opening
+[CHAPTER]
+TIMEBASE=1/1000
+START=1000
+END=2000
+title=Ending
+EOF
+
+make() {
+    local name=$1
+    shift
+    if [[ -e $name ]]; then
+        return
+    fi
+    "$ffmpeg" "${common[@]}" "$@" "$name"
+    "$ffprobe" -v quiet -print_format json -show_streams -show_chapters -show_format \
+        "$name" > "${name%.*}.ffprobe.json"
+    echo "made $name ($(stat -c %s "$name") bytes)"
+}
+
+# H.264 + AAC, moov first, with title, languages and chapters.
+make h264_aac.mp4 "${video[@]}" "${tone[@]}" -i "$chapters" \
+    -map 0:v -map 1:a -map_metadata 2 -map_chapters 2 \
+    -c:v libx264 -preset veryfast -crf 35 -g 24 -c:a aac -b:a 64k -ac 2 \
+    -metadata:s:a:0 language=eng -movflags +faststart
+
+# The same with moov after mdat (the probe must seek).
+make h264_aac_moov_last.mp4 "${video[@]}" "${tone[@]}" \
+    -map 0:v -map 1:a -c:v libx264 -preset veryfast -crf 35 -g 24 -c:a aac -b:a 64k
+
+# HEVC (hvc1) + AC-3 + E-AC-3 + mov_text subtitles in three languages.
+srt=$(mktemp --suffix=.srt)
+printf '1\n00:00:00,000 --> 00:00:01,000\nHello\n\n2\n00:00:01,000 --> 00:00:02,000\nWorld\n' > "$srt"
+make hevc_ac3_eac3_subs.mp4 "${video[@]}" "${tone[@]}" "${tone2[@]}" -i "$srt" \
+    -map 0:v -map 1:a -map 2:a -map 3:s \
+    -c:v libx265 -preset ultrafast -crf 40 -x265-params log-level=error -tag:v hvc1 \
+    -c:a:0 ac3 -b:a:0 96k -c:a:1 eac3 -b:a:1 96k -c:s mov_text \
+    -metadata:s:a:0 language=eng -metadata:s:a:1 language=ger -metadata:s:s:0 language=fre \
+    -disposition:a:1 0
+rm -f "$srt"
+
+# AV1 + Opus.
+make av1_opus.mp4 "${video[@]}" "${tone[@]}" -map 0:v -map 1:a \
+    -c:v libaom-av1 -cpu-used 8 -crf 50 -b:v 0 -c:a libopus -b:a 32k
+
+# AAC audio only, with iTunes tags.
+make aac_tags.m4a "${tone[@]}" -c:a aac -b:a 64k \
+    -metadata title="Fixture Song" -metadata artist="Fixture Artist" \
+    -metadata album="Fixture Album" -metadata track=3 -metadata date=2026
+
+# QuickTime: H.264 + ALAC.
+make h264_alac.mov "${video[@]}" "${tone[@]}" -map 0:v -map 1:a \
+    -c:v libx264 -preset veryfast -crf 35 -c:a alac
+
+echo "fixtures in $out (ffmpeg: $("$ffmpeg" -hide_banner -version | head -1))"

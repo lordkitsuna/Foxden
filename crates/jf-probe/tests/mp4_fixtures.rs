@@ -1,0 +1,152 @@
+//! The MP4 probe against ffprobe's own output for each fixture in
+//! `testdata/media` (made by `scripts/gen-probe-fixtures.sh`).
+//!
+//! Fields that come from codec bitstreams (profile, level, pixel format,
+//! channel layout, ...) are P5.4 and not compared yet; neither are the few
+//! values ffmpeg takes from them listed in `BITSTREAM_GAPS`.
+
+use std::path::Path;
+use std::path::PathBuf;
+
+use serde_json::Value;
+
+/// Stream fields the container alone decides.
+const STREAM_FIELDS: &[&str] = &[
+    "index",
+    "codec_name",
+    "codec_long_name",
+    "codec_type",
+    "codec_tag_string",
+    "codec_tag",
+    "width",
+    "height",
+    "sample_rate",
+    "channels",
+    "id",
+    "r_frame_rate",
+    "avg_frame_rate",
+    "time_base",
+    "start_pts",
+    "start_time",
+    "duration_ts",
+    "duration",
+    "bit_rate",
+    "nb_frames",
+    "disposition",
+    "tags",
+];
+
+/// (fixture, stream index, field): values ffmpeg reads from the codec
+/// bitstream rather than the container (P5.4).
+const BITSTREAM_GAPS: &[(&str, usize, &str)] = &[
+    // The AC-3 / E-AC-3 frame header's rate, not the sample sizes.
+    ("hevc_ac3_eac3_subs.mp4", 1, "bit_rate"),
+    ("hevc_ac3_eac3_subs.mp4", 2, "bit_rate"),
+];
+
+fn media_dir() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/media")
+}
+
+fn compare(name: &str) -> Vec<String> {
+    let path = media_dir().join(name);
+    let ours = serde_json::to_value(jf_probe::probe_file(&path).expect("probe")).expect("json");
+    let oracle_path = path.with_file_name(format!(
+        "{}.ffprobe.json",
+        path.file_stem()
+            .and_then(|stem| stem.to_str())
+            .expect("stem")
+    ));
+    let oracle: Value =
+        serde_json::from_str(&std::fs::read_to_string(oracle_path).expect("oracle"))
+            .expect("oracle json");
+    let mut differences = Vec::new();
+    let empty = Vec::new();
+    let oracle_streams = oracle["streams"].as_array().unwrap_or(&empty);
+    let our_streams = ours["streams"].as_array().unwrap_or(&empty);
+    if oracle_streams.len() != our_streams.len() {
+        differences.push(format!(
+            "{name}: {} streams, expected {}",
+            our_streams.len(),
+            oracle_streams.len()
+        ));
+    }
+    for (index, (expected, actual)) in oracle_streams.iter().zip(our_streams).enumerate() {
+        for field in STREAM_FIELDS {
+            if BITSTREAM_GAPS.contains(&(name, index, field)) {
+                continue;
+            }
+            if expected.get(*field) != actual.get(*field) {
+                differences.push(format!(
+                    "{name} stream {index} {field}: {:?}, expected {:?}",
+                    actual.get(*field),
+                    expected.get(*field)
+                ));
+            }
+        }
+    }
+    differences.extend(compare_format(name, &ours, &oracle));
+    let no_chapters = Value::Array(Vec::new());
+    let our_chapters = ours.get("chapters").unwrap_or(&no_chapters);
+    if oracle["chapters"] != *our_chapters {
+        differences.push(format!(
+            "{name} chapters: {our_chapters}, expected {}",
+            oracle["chapters"]
+        ));
+    }
+    differences
+}
+
+fn compare_format(name: &str, ours: &Value, oracle: &Value) -> Vec<String> {
+    let mut differences = Vec::new();
+    let format_fields = oracle["format"]
+        .as_object()
+        .map(|format| format.keys().cloned().collect::<Vec<_>>())
+        .unwrap_or_default();
+    for field in format_fields {
+        if field == "filename" || field == "probe_score" {
+            continue;
+        }
+        if oracle["format"].get(&field) != ours["format"].get(&field) {
+            differences.push(format!(
+                "{name} format {field}: {:?}, expected {:?}",
+                ours["format"].get(&field),
+                oracle["format"].get(&field)
+            ));
+        }
+    }
+    differences
+}
+
+#[test]
+fn every_fixture_matches_ffprobe() {
+    let mut differences = Vec::new();
+    for name in [
+        "h264_aac.mp4",
+        "h264_aac_moov_last.mp4",
+        "hevc_ac3_eac3_subs.mp4",
+        "av1_opus.mp4",
+        "aac_tags.m4a",
+        "h264_alac.mov",
+    ] {
+        differences.extend(compare(name));
+    }
+    assert!(differences.is_empty(), "{}", differences.join("\n"));
+}
+
+#[test]
+fn other_containers_are_unsupported_and_broken_files_invalid() {
+    let mut matroska = std::io::Cursor::new(vec![0x1A, 0x45, 0xDF, 0xA3, 0, 0, 0, 0]);
+    assert!(matches!(
+        jf_probe::probe_reader(&mut matroska, 8),
+        Err(jf_probe::ProbeError::Unsupported("Matroska"))
+    ));
+    // An `ftyp` and nothing else: no movie box.
+    let mut bytes = 16_u32.to_be_bytes().to_vec();
+    bytes.extend_from_slice(b"ftypisom\0\0\0\0");
+    let size = bytes.len() as u64;
+    assert!(matches!(
+        jf_probe::probe_reader(&mut std::io::Cursor::new(bytes), size),
+        Err(jf_probe::ProbeError::Invalid { .. })
+    ));
+}

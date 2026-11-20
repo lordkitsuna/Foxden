@@ -1,0 +1,163 @@
+//! `ProbeResult`: what a probe found, in the shape of ffprobe's JSON
+//! (`-show_streams -show_chapters -show_format`), which is what Jellyfin's
+//! `ProbeResultNormalizer` reads (`InternalMediaInfoResult`). Native probes
+//! fill it; the ffprobe fallback deserializes into it; the normalizer
+//! (P5.5) reads only this type.
+//!
+//! Values ffprobe prints as strings stay strings here (durations with six
+//! decimals, bit rates, sample rates), so both sources compare exactly.
+
+use std::collections::BTreeMap;
+
+use serde::Deserialize;
+use serde::Serialize;
+
+/// The whole probe.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ProbeResult {
+    #[serde(default)]
+    pub streams: Vec<StreamInfo>,
+    #[serde(default)]
+    pub chapters: Vec<ChapterInfo>,
+    #[serde(default)]
+    pub format: FormatInfo,
+}
+
+/// ffprobe's `format` object.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct FormatInfo {
+    #[serde(default)]
+    pub nb_streams: usize,
+    #[serde(default)]
+    pub nb_programs: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub format_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub format_long_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start_time: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duration: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bit_rate: Option<String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub tags: BTreeMap<String, String>,
+}
+
+/// ffprobe's per-stream object (the fields Jellyfin reads, and the ones
+/// that identify a stream).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct StreamInfo {
+    pub index: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub codec_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub codec_long_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile: Option<String>,
+    /// `video`, `audio`, `subtitle`, `data` or `attachment`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub codec_type: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub codec_tag_string: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub codec_tag: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub width: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub height: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sample_rate: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub channels: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub channel_layout: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub r_frame_rate: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub avg_frame_rate: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub time_base: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start_pts: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start_time: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duration_ts: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duration: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bit_rate: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nb_frames: Option<String>,
+    #[serde(default)]
+    pub disposition: Disposition,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub tags: BTreeMap<String, String>,
+}
+
+/// ffprobe's `disposition` flags (0 or 1), all that ffmpeg 6.1 prints.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Disposition {
+    #[serde(default)]
+    pub default: u8,
+    #[serde(default)]
+    pub dub: u8,
+    #[serde(default)]
+    pub original: u8,
+    #[serde(default)]
+    pub comment: u8,
+    #[serde(default)]
+    pub lyrics: u8,
+    #[serde(default)]
+    pub karaoke: u8,
+    #[serde(default)]
+    pub forced: u8,
+    #[serde(default)]
+    pub hearing_impaired: u8,
+    #[serde(default)]
+    pub visual_impaired: u8,
+    #[serde(default)]
+    pub clean_effects: u8,
+    #[serde(default)]
+    pub attached_pic: u8,
+    #[serde(default)]
+    pub timed_thumbnails: u8,
+    #[serde(default)]
+    pub non_diegetic: u8,
+    #[serde(default)]
+    pub captions: u8,
+    #[serde(default)]
+    pub descriptions: u8,
+    #[serde(default)]
+    pub metadata: u8,
+    #[serde(default)]
+    pub dependent: u8,
+    #[serde(default)]
+    pub still_image: u8,
+}
+
+/// ffprobe's chapter object.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ChapterInfo {
+    pub id: i64,
+    pub time_base: String,
+    pub start: i64,
+    pub start_time: String,
+    pub end: i64,
+    pub end_time: String,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub tags: BTreeMap<String, String>,
+}
+
+/// ffprobe's `%f` for a time: six decimals.
+#[must_use]
+pub fn seconds_text(ticks: i64, numerator: i64, denominator: i64) -> String {
+    #[expect(clippy::cast_precision_loss, reason = "ffprobe prints a double too")]
+    let seconds = ticks as f64 * numerator as f64 / denominator as f64;
+    format!("{seconds:.6}")
+}

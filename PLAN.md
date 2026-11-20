@@ -388,7 +388,7 @@ Sources: `src/Jellyfin.Database/.../Entities` (4.5K),
 Fixtures: small clips generated with jellyfin-ffmpeg into `testdata/` (only
 tiny files, under 200 KB each), plus `ffprobe -show_streams -show_format -of
 json` output stored next to each as the oracle.
-- P5.1 Container sniffing + MP4 (mp4parse or mp4 crate): format, duration,
+- P5.1 Container sniffing + MP4 (own box reader, ADR 0009): format, duration,
   streams, chapters.
 - P5.2 Matroska/WebM: tracks, chapters, attachments, tags, cues.
 - P5.3 MPEG-TS and AVI/others via symphonia where possible; unknown → fallback

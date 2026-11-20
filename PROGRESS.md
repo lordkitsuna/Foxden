@@ -331,8 +331,18 @@ supervisor, graceful shutdown).
   Argon2id password hashes (PBKDF2 verifies, rehashed on login); clearer
   error statuses. Dev Postgres re-initialised on 19.0. 284 tests.
 
+- P5.1: jf-probe container sniffing and native MP4/MOV/M4A probing
+  (ADR 0009: own seeking box reader, `mdat` never read). `ProbeResult`
+  mirrors ffprobe JSON; ffmpeg 6.1 `mov.c` rules for edit lists, stream
+  and format bit rates, frame rates, languages, metadata keys, QuickTime
+  and Nero chapters. Fixtures + generator (`scripts/gen-probe-fixtures.sh`,
+  `testdata/media`); `tests/mp4_fixtures.rs` compares every container field
+  with ffprobe (mutation-checked); AC-3/E-AC-3 bit rate left to P5.4.
+  Oracle is ffmpeg 6.1.1, not jellyfin-ffmpeg 7.1 (download not permitted
+  here; regenerate later).
+
 ## Next
-Phase 5 (native probe): user to confirm starting it after the P4.7 report.
+P5.2 Matroska/WebM.
 
 ## Notes / gotchas
 - Web client is Leptos islands (ADR 0007, user decision 2026-11-19);
