@@ -388,8 +388,13 @@ supervisor, graceful shutdown).
   all 26 match ffprobe. Mutation-checked, except Vorbis short/long block
   switching, which no fixture exercises.
 
+- P5.3d: AVI stays on the ffprobe fallback (ADR 0009). ffprobe's AVI
+  bit rates, frame counts and durations come from the whole index, which
+  would mean porting about 1,000 lines for a legacy format. Phase 5.3
+  complete.
+
 ## Next
-P5.3d AVI.
+P5.4 bitstream headers: waiting for the user's go-ahead (milestone).
 
 ## Notes / gotchas
 - Web client is Leptos islands (ADR 0007, user decision 2026-11-19);

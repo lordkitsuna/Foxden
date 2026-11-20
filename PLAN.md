@@ -398,7 +398,8 @@ json` output stored next to each as the oracle.
     helpers).
   - P5.3b MP3 (ID3v1/v2, Xing/VBRI/LAME), and ID3v2 in front of FLAC.
   - P5.3c Ogg (Vorbis, Opus, FLAC).
-  - P5.3d AVI.
+  - P5.3d AVI: decided against a native reader; AVI uses the ffprobe
+    fallback (ADR 0009).
 - P5.4 Bitstream headers: H.264/HEVC SPS (profile, level, bit depth, size, HDR:
   colour primaries, transfer, PQ/HLG, Dolby Vision config), AV1 sequence
   header, AAC/AC-3/E-AC-3/DTS/TrueHD/FLAC/Opus parameters.

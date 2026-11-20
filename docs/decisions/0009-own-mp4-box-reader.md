@@ -72,7 +72,7 @@ ffmpeg's rules on top anyway, and the formats are simple, so:
 | FLAC | native (P5.3a) | Metadata blocks: STREAMINFO, Vorbis comments, cue sheet, pictures. |
 | MP3 | native (P5.3b) | ID3v1/v2 and Xing/VBRI/LAME headers decide tags and duration. A variable bit rate without a VBR header goes to ffprobe: there the stream bit rate is the average of however many frames ffmpeg happened to parse. Compressed ID3 frames also go to ffprobe. |
 | Ogg | native (P5.3c) | Codec headers (Vorbis, Opus, FLAC) plus the last granule position. The start time needs packet durations, so the Vorbis setup-header mode scan and the Opus TOC are ported. Theora, Speex, skeleton, OGM, the old FLAC mapping and chained files go to ffprobe. |
-| AVI | native (P5.3d) | `hdrl` holds sizes, rates and formats. |
+| AVI | ffprobe (decided in P5.3d) | Sizes and rates are in `hdrl`, but ffprobe's bit rates, frame counts and durations come from walking the whole `idx1`/OpenDML index (`calculate_bitrate`, `clean_index`, `guess_ni_flag`). Matching it means porting about 1,000 lines of avidec.c for a legacy format; revisit if AVI turns out common in real libraries. |
 | MPEG-TS / M2TS | ffprobe | No codec parameters at container level: every field comes from PES and bitstream parsing (P5.4), and durations from PTS at both ends. Revisit after P5.4. |
 | ASF / WMA / WMV | ffprobe | Rare in current libraries. |
 
