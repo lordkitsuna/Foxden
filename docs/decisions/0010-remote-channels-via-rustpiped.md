@@ -60,3 +60,37 @@ only as fresh as rustpiped's refresher (15 min–6 h per channel). Twitch
 items arrive once rustpiped's Twitch phase ships; YouTube can start first.
 The feature is an extension (ADR 0005): plain Jellyfin clients see
 ordinary folders and videos.
+
+## rustpiped's reply (2026-11-20)
+
+All seven requests are accepted, under `/x/`. Their proposed order:
+`/x/hls` with `maxHeight`, then the Twitch follows and `/x/feed` plus
+`/x/subscriptions`, then API keys, then Twitch live playback, then Twitch
+VODs. They estimate the YouTube side in about 2 days and Twitch playback
+and VODs in 3–4. Facts that shape our side:
+
+- **Feed:** ordered by discovery time (when rustpiped first stored the
+  item), with an opaque cursor of (discoveredAt, service, id).
+  - We store the cursor as our high-water mark. No overlap window is
+    needed.
+  - `uploaded` is the publish time, for display.
+  - `channels=service:id,…` can filter.
+- **Item fields:** `service`, `id`, `channelId`, `kind`, `scheduledStartMs`,
+  `membersOnly` and `ageRestricted`, the last two `null` until rustpiped
+  has checked them.
+  - We treat `null` as unknown: shown, and filled in later from
+    `GET /x/streams/{service}/{id}`.
+- **HLS:** the master points at rustpiped's own variant playlists, which
+  have `BANDWIDTH`, `RESOLUTION`, `CODECS` and `FRAME-RATE`, with AAC as a
+  separate `EXT-X-MEDIA` group.
+  - A freshly fetched master is good for at least 2 h. We fetch it again
+    for longer sessions.
+  - Live items use the same URL.
+- **Auth:** `Authorization: Key <key>`. Keys are created in rustpiped's
+  web UI and each gets its own rate-limit bucket.
+- **`/x/subscriptions`:** `service`, `id`, `name`, `avatar`, `available`,
+  plus `banner` and `description` when stored.
+- **Twitch images:** `thumbnailTemplate` with `{width}x{height}`
+  placeholders, proxied, plus a ready 640x360 `thumbnail`.
+- **Twitch VODs:** `expiresAt` comes from the creation date plus the
+  channel's retention; muted segments only if cheap to get.
