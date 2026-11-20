@@ -657,6 +657,15 @@ unchanged. Order by measured benefit; plan each as sub-steps when reached.
 - P20.7 `/rs/Sync`: changes since a cursor (items, user data) so our clients
   stop polling full lists.
 - P20.8 `docs/rs-openapi.json` generated from the `/rs/` route tables.
+- P20.9 Remote channels (ADR 0010): a library of the user's YouTube and
+  Twitch subscriptions through rustpiped. The steps, each planned in
+  detail when reached:
+  - per-user account linking (API key);
+  - channel folders and video items, synced from `/x/feed`;
+  - playback through rustpiped HLS, resolved at play time;
+  - live status;
+  - optional history sync.
+  It depends on the rustpiped extensions listed in the ADR.
 
 ## 6. Estimates (for scheduling only)
 Server: about 258K lines of non-test C# in 10.11.11; the web client is about
