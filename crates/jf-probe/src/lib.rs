@@ -13,9 +13,14 @@ mod codec_tag;
 mod container;
 mod flac_probe;
 mod format_timing;
+mod id3v1;
+mod id3v1_genres;
+mod id3v2;
 mod matroska;
 mod metadata;
+mod mp3_probe;
 mod mp4;
+mod mpeg_audio_header;
 mod probe_error;
 mod probe_result;
 mod rational;
@@ -72,7 +77,27 @@ pub fn probe_reader<R: Read + Seek>(reader: &mut R, size: u64) -> Result<ProbeRe
         Container::Flac => flac_probe::probe(reader, size),
         Container::Ogg => Err(ProbeError::Unsupported("Ogg")),
         Container::Asf => Err(ProbeError::Unsupported("ASF")),
-        Container::Mp3 => Err(ProbeError::Unsupported("MP3")),
+        Container::Mp3 => {
+            if after_id3_tags(reader, size)? == *b"fLaC" {
+                flac_probe::probe(reader, size)
+            } else {
+                mp3_probe::probe(reader, size)
+            }
+        }
         Container::Unknown => Err(ProbeError::Unsupported("unknown")),
     }
+}
+
+/// The four bytes after any ID3v2 tags at the start of the file.
+fn after_id3_tags<R: Read + Seek>(reader: &mut R, size: u64) -> Result<[u8; 4], ProbeError> {
+    let mut position = 0;
+    loop {
+        let head = byte_cursor::read_at(reader, position, 10)?;
+        match id3v2::tag_length(&head) {
+            Some(length) if position + length < size => position += length,
+            _ => break,
+        }
+    }
+    let bytes = byte_cursor::read_at(reader, position, 4)?;
+    Ok(<[u8; 4]>::try_from(bytes.as_slice()).unwrap_or_default())
 }

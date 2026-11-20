@@ -125,6 +125,23 @@ impl<'a> ByteCursor<'a> {
     }
 }
 
+/// Up to `length` bytes at `position` of a seekable reader (fewer at the
+/// end of the file).
+///
+/// # Errors
+/// Seeking or reading fails.
+pub fn read_at<R: std::io::Read + std::io::Seek>(
+    reader: &mut R,
+    position: u64,
+    length: u64,
+) -> Result<Vec<u8>, crate::ProbeError> {
+    use std::io::Read;
+    reader.seek(std::io::SeekFrom::Start(position))?;
+    let mut buffer = Vec::new();
+    reader.take(length).read_to_end(&mut buffer)?;
+    Ok(buffer)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

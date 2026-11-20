@@ -5,13 +5,13 @@
 
 use std::io::Read;
 use std::io::Seek;
-use std::io::SeekFrom;
 
 use crate::CodecName;
 use crate::FormatInfo;
 use crate::ProbeError;
 use crate::ProbeResult;
 use crate::StreamInfo;
+use crate::byte_cursor;
 use crate::chapter_list::ChapterList;
 use crate::codec_names;
 use crate::format_timing::FormatTiming;
@@ -147,7 +147,7 @@ fn audio_stream(
 
 /// The RIFF chunks up to the data (and after it, when its size is known).
 fn read_chunks<R: Read + Seek>(reader: &mut R, file_size: u64) -> Result<WavHeader, ProbeError> {
-    let head = read_at(reader, 0, 12)?;
+    let head = byte_cursor::read_at(reader, 0, 12)?;
     let wide = match head.get(..4) {
         Some(b"RIFF") => false,
         Some(b"RF64" | b"BW64") => true,
@@ -161,7 +161,7 @@ fn read_chunks<R: Read + Seek>(reader: &mut R, file_size: u64) -> Result<WavHead
     let mut position = 12_u64;
     let mut ds64_data_size = 0;
     if wide {
-        let ds64 = read_at(reader, 12, 36)?;
+        let ds64 = byte_cursor::read_at(reader, 12, 36)?;
         if ds64.get(..4) != Some(b"ds64".as_slice()) || le32(&ds64, 4) < 24 {
             return Err(ProbeError::invalid(WAV, "bad ds64 chunk"));
         }
@@ -170,7 +170,7 @@ fn read_chunks<R: Read + Seek>(reader: &mut R, file_size: u64) -> Result<WavHead
         position = 20 + u64::from(le32(&ds64, 4));
     }
     while position + 8 <= file_size {
-        let chunk = read_at(reader, position, 8)?;
+        let chunk = byte_cursor::read_at(reader, position, 8)?;
         let (tag, size) = (&chunk[..4], u64::from(le32(&chunk, 4)));
         let start = position + 8;
         let Some(next) = header.chunk(reader, tag, start, size, wide.then_some(ds64_data_size))?
@@ -202,7 +202,7 @@ impl WavHeader {
         match tag {
             b"fmt " => {
                 if self.format.is_none() {
-                    let data = read_at(reader, start, size.min(CHUNK_LIMIT))?;
+                    let data = byte_cursor::read_at(reader, start, size.min(CHUNK_LIMIT))?;
                     self.format = Some(
                         WaveFormat::parse(&data)
                             .ok_or(ProbeError::Unsupported("WAV format chunk"))?,
@@ -229,18 +229,22 @@ impl WavHeader {
             }
             b"fact" => {
                 if self.sample_count == 0 {
-                    self.sample_count = u64::from(le32(&read_at(reader, start, 4)?, 0));
+                    self.sample_count =
+                        u64::from(le32(&byte_cursor::read_at(reader, start, 4)?, 0));
                 }
             }
             b"bext" => bext(
-                &read_at(reader, start, size.min(CHUNK_LIMIT))?,
+                &byte_cursor::read_at(reader, start, size.min(CHUNK_LIMIT))?,
                 &mut self.tags,
             ),
             b"LIST" | b"list" => {
-                let data = read_at(reader, start, size.min(CHUNK_LIMIT))?;
+                let data = byte_cursor::read_at(reader, start, size.min(CHUNK_LIMIT))?;
                 list_chunk(&data, self);
             }
-            b"cue " => cue_points(&read_at(reader, start, size.min(CHUNK_LIMIT))?, self),
+            b"cue " => cue_points(
+                &byte_cursor::read_at(reader, start, size.min(CHUNK_LIMIT))?,
+                self,
+            ),
             _ => {}
         }
         Ok(Some(next))
@@ -425,7 +429,7 @@ fn carries_compressed_audio<R: Read + Seek>(
     data_offset: u64,
     file_size: u64,
 ) -> Result<bool, ProbeError> {
-    let head = read_at(
+    let head = byte_cursor::read_at(
         reader,
         data_offset,
         SNIFF_LIMIT.min(file_size.saturating_sub(data_offset)),
@@ -438,17 +442,6 @@ fn carries_compressed_audio<R: Read + Seek>(
         &[0xFF, 0x1F, 0x00, 0xE8],
     ];
     Ok(head.windows(4).any(|window| syncs.contains(&window)))
-}
-
-fn read_at<R: Read + Seek>(
-    reader: &mut R,
-    position: u64,
-    length: u64,
-) -> Result<Vec<u8>, ProbeError> {
-    reader.seek(SeekFrom::Start(position))?;
-    let mut buffer = Vec::new();
-    reader.take(length).read_to_end(&mut buffer)?;
-    Ok(buffer)
 }
 
 fn le32(data: &[u8], at: usize) -> u32 {

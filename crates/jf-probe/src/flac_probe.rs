@@ -16,6 +16,7 @@ use crate::codec_tag::CodecTag;
 use crate::format_timing::FormatTiming;
 use crate::format_timing::MICROS;
 use crate::format_timing::StreamTiming;
+use crate::id3v2::Id3v2;
 use crate::metadata::Metadata;
 use crate::probe_result;
 use crate::rational::Rational;
@@ -133,15 +134,18 @@ fn audio_stream(header: &FlacHeader, time_base: Rational) -> StreamInfo {
 
 /// The metadata blocks, as `flac_read_header` reads them.
 fn read_header<R: Read + Seek>(reader: &mut R, file_size: u64) -> Result<FlacHeader, ProbeError> {
+    // ID3v2 tags in front are skipped; their tags are used only when the
+    // FLAC metadata has none (`avformat_open_input`).
+    let id3 = Id3v2::read(reader, file_size)?;
     let mut marker = [0_u8; 4];
-    reader.seek(SeekFrom::Start(0))?;
+    reader.seek(SeekFrom::Start(id3.end))?;
     reader.read_exact(&mut marker)?;
     if &marker != b"fLaC" {
         // Raw frames without a header: rare, left to ffprobe.
         return Err(ProbeError::Unsupported("FLAC without metadata"));
     }
     let mut header = FlacHeader::default();
-    let mut position = 4_u64;
+    let mut position = id3.end + 4;
     loop {
         let mut block_header = [0_u8; 4];
         if position + 4 > file_size {
@@ -179,6 +183,9 @@ fn read_header<R: Read + Seek>(reader: &mut R, file_size: u64) -> Result<FlacHea
         }
     }
     header.data_offset = position;
+    if header.tags.is_empty() {
+        header.tags = id3.metadata;
+    }
     Ok(header)
 }
 

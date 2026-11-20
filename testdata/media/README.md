@@ -5,7 +5,8 @@ Tiny clips (under 200 KB each) and, next to each, `<name>.ffprobe.json`:
 the oracle `crates/jf-probe/tests/*_fixtures.rs` compares with.
 
 Made by `scripts/gen-probe-fixtures.sh [ffmpeg-dir]`; `edge_cases.mkv`,
-`cue_points.wav` and `edge_cues.flac` are hand-built by
+`cue_points.wav`, `edge_cues.flac`, `id3_edge.mp3`, `id3v1_only.mp3` and
+`id3_prefixed.flac` are hand-built by
 `scripts/make-edge-mkv.py` and `scripts/make-edge-audio.py` (cases
 ffmpeg's muxers never write), and its oracle still comes from ffprobe (bit-exact flags, so
 regenerating gives the same bytes with the same ffmpeg). The current files were made with jellyfin-ffmpeg 7.1.4-Jellyfin (portable

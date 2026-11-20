@@ -5,6 +5,14 @@ muxers never write. Text and silence only.
   make-edge-audio.py wav <out.wav>
       8-bit mono PCM with a wrong `fact` count, INFO tags (two that both
       mean "track"), cue points and `adtl` labels after the data.
+  make-edge-audio.py id3v24 <in.mp3> <out.mp3>
+      An ID3v2.4 tag (chapters, TXXX, TYER/TDAT, an unsynchronised frame,
+      a non-syncsafe size, COMM, PRIV, a PNG named as JPEG) in front of
+      <in.mp3>'s frames, and an ID3v1 tag that must be ignored.
+  make-edge-audio.py id3v1 <in.mp3> <out.mp3>
+      <in.mp3>'s frames with only an ID3v1 tag.
+  make-edge-audio.py id3flac <in.flac> <out.flac>
+      An ID3v2.3 tag in front of <in.flac>'s STREAMINFO and frames.
   make-edge-audio.py flac <in.flac> <out.flac>
       Keeps <in.flac>'s STREAMINFO and audio frames, replaces the other
       metadata: a cue sheet, Vorbis comments with repeated keys, OGM
@@ -87,7 +95,84 @@ def make_flac(source, out):
         handle.write(b"fLaC" + blocks + frames)
 
 
+
+
+def id3_frame(frame_id, body, flags=0, syncsafe=True):
+    size = len(body)
+    if syncsafe:
+        size = (size & 0x7F) | ((size & 0x3F80) << 1) | ((size & 0x1FC000) << 2) | ((size & 0xFE00000) << 3)
+    return frame_id + struct.pack(">IH", size, flags) + body
+
+
+def id3_tag(frames, version=4):
+    body = b"".join(frames)
+    size = len(body)
+    synced = bytes([(size >> 21) & 0x7F, (size >> 14) & 0x7F, (size >> 7) & 0x7F, size & 0x7F])
+    return b"ID3" + bytes([version, 0, 0]) + synced + body
+
+
+def id3v1(title, artist, track, genre):
+    return b"TAG" + title.ljust(30, b"\0") + artist.ljust(30, b"\0") + b"Old album".ljust(30, b"\0") \
+        + b"1999" + b"Old comment".ljust(28, b"\0") + bytes([0, track, genre])
+
+
+def make_mp3(kind, source, out):
+    with open(source, "rb") as handle:
+        frames = handle.read()
+    if kind == "id3v1":
+        data = frames + id3v1(b"V1 title  ", b"V1 artist", 7, 17)
+    else:
+        png = b"\x89PNG\r\n\x1a\n" + b"\0" * 24
+        chapter_title = id3_frame(b"TIT2", b"\3Part one")
+        tag = id3_tag([
+            id3_frame(b"TIT2", b"\3Edge title"),
+            id3_frame(b"TIT2", b"\3Ignored second title"),
+            id3_frame(b"TPE1", b"\1\xff\xfeA\0r\0t\0\0\0"),
+            id3_frame(b"TCON", b"\0(17)"),
+            id3_frame(b"TYER", b"\0" + b"2026"),
+            id3_frame(b"TDAT", b"\0" + b"2011"),
+            id3_frame(b"TXXX", b"\3MusicBrainz Album Id\0abc-123"),
+            id3_frame(b"COMM", b"\0eng" + b"Notes\0" + b"A described comment"),
+            id3_frame(b"COMM", b"\0eng" + b"\0" + b"Plain comment"),
+            # Unsynchronised frame: 0xFF 0x00 becomes 0xFF.
+            id3_frame(b"TPUB", b"\0Pub\xff\0lisher", flags=0x0002),
+            id3_frame(b"PRIV", b"owner@example\0\x01\x02AB\\"),
+            id3_frame(b"APIC", b"\0image/JPEG\0" + bytes([3]) + b"Cover   \0" + png),
+            id3_frame(b"CHAP", b"ch0\0" + struct.pack(">IIII", 0, 1000, 0xFFFFFFFF, 0xFFFFFFFF) + chapter_title),
+            id3_frame(b"CHAP", b"ch1\0" + struct.pack(">IIII", 1000, 2000, 0xFFFFFFFF, 0xFFFFFFFF)),
+            # A plain (not syncsafe) size larger than 0x7F, as some writers use.
+            id3_frame(b"TCOM", b"\0" + b"C" * 200, syncsafe=False),
+        ])
+        data = tag + frames + id3v1(b"Never used", b"Nobody", 1, 0)
+    with open(out, "wb") as handle:
+        handle.write(data)
+
+
+def make_id3_flac(source, out):
+    """STREAMINFO and frames only (no Vorbis comments), behind an ID3 tag:
+    ffmpeg then takes the ID3 tags."""
+    with open(source, "rb") as handle:
+        data = handle.read()
+    position, streaminfo = 4, None
+    while True:
+        header = data[position]
+        size = int.from_bytes(data[position + 1:position + 4], "big")
+        if header & 0x7F == 0:
+            streaminfo = data[position + 4:position + 4 + size]
+        position += 4 + size
+        if header & 0x80:
+            break
+    flac = b"fLaC" + flac_block(0, streaminfo, last=True) + data[position:]
+    tag = id3_tag([id3_frame(b"TIT2", b"\3ID3 title"), id3_frame(b"TPE1", b"\3ID3 artist")], version=3)
+    with open(out, "wb") as handle:
+        handle.write(tag + flac)
+
+
 if sys.argv[1] == "wav":
     make_wav(sys.argv[2])
-else:
+elif sys.argv[1] == "flac":
     make_flac(sys.argv[2], sys.argv[3])
+elif sys.argv[1] == "id3flac":
+    make_id3_flac(sys.argv[2], sys.argv[3])
+else:
+    make_mp3(sys.argv[1], sys.argv[2], sys.argv[3])

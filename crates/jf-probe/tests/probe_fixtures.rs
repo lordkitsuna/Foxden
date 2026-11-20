@@ -43,6 +43,11 @@ const BITSTREAM_GAPS: &[(&str, usize, &str)] = &[
     ("hevc_ac3_eac3_subs.mp4", 1, "bit_rate"),
     ("hevc_ac3_eac3_subs.mp4", 2, "bit_rate"),
     ("hevc_ac3_flac.mkv", 1, "bit_rate"),
+    // ID3 pictures carry no size: it comes from decoding the image.
+    ("cbr_cover.mp3", 1, "width"),
+    ("cbr_cover.mp3", 1, "height"),
+    ("id3_edge.mp3", 1, "width"),
+    ("id3_edge.mp3", 1, "height"),
 ];
 
 fn media_dir() -> PathBuf {
@@ -138,6 +143,12 @@ fn every_fixture_matches_ffprobe() {
         "cue_points.wav",
         "cover.flac",
         "edge_cues.flac",
+        "cbr_cover.mp3",
+        "vbr.mp3",
+        "noxing.mp3",
+        "id3_edge.mp3",
+        "id3v1_only.mp3",
+        "id3_prefixed.flac",
     ];
     let mut stems: Vec<&str> = names
         .iter()

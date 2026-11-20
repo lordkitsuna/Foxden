@@ -70,9 +70,9 @@ ffmpeg's rules on top anyway, and the formats are simple, so:
 |---|---|---|
 | WAV / RF64 / BW64 | native (P5.3a) | Chunked header; PCM, A-law, µ-law only. Other codecs, ID3 chunks and compressed audio carried as PCM (S/PDIF, DTS) go to ffprobe. |
 | FLAC | native (P5.3a) | Metadata blocks: STREAMINFO, Vorbis comments, cue sheet, pictures. |
-| MP3 | native (P5.3b) | ID3v1/v2 and Xing/VBRI/LAME headers decide tags and duration. |
-| Ogg | native (P5.3b) | Codec headers (Vorbis, Opus, FLAC) plus the last granule position. |
-| AVI | native (P5.3c) | `hdrl` holds sizes, rates and formats. |
+| MP3 | native (P5.3b) | ID3v1/v2 and Xing/VBRI/LAME headers decide tags and duration. A variable bit rate without a VBR header goes to ffprobe: there the stream bit rate is the average of however many frames ffmpeg happened to parse. Compressed ID3 frames also go to ffprobe. |
+| Ogg | native (P5.3c) | Codec headers (Vorbis, Opus, FLAC) plus the last granule position. |
+| AVI | native (P5.3d) | `hdrl` holds sizes, rates and formats. |
 | MPEG-TS / M2TS | ffprobe | No codec parameters at container level: every field comes from PES and bitstream parsing (P5.4), and durations from PTS at both ends. Revisit after P5.4. |
 | ASF / WMA / WMV | ffprobe | Rare in current libraries. |
 

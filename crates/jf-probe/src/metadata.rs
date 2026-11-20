@@ -40,6 +40,21 @@ impl Metadata {
             .map(|index| self.entries[index].1.as_str())
     }
 
+    /// The value for exactly `key` (`AV_DICT_MATCH_CASE`).
+    #[must_use]
+    pub fn get_exact(&self, key: &str) -> Option<&str> {
+        self.entries
+            .iter()
+            .find(|(existing, _)| existing == key)
+            .map(|(_, value)| value.as_str())
+    }
+
+    /// Whether there are no tags.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
     /// `ff_metadata_conv`: native key names (ignoring case) become generic
     /// ones, rebuilding the dictionary in order.
     pub fn convert(&mut self, table: &[(&str, &str)]) {

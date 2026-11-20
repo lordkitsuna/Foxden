@@ -1,0 +1,143 @@
+{
+    "streams": [
+        {
+            "index": 0,
+            "codec_name": "mp3",
+            "codec_long_name": "MP3 (MPEG audio layer 3)",
+            "codec_type": "audio",
+            "codec_tag_string": "[0][0][0][0]",
+            "codec_tag": "0x0000",
+            "sample_fmt": "fltp",
+            "sample_rate": "22050",
+            "channels": 1,
+            "channel_layout": "mono",
+            "bits_per_sample": 0,
+            "initial_padding": 0,
+            "r_frame_rate": "0/0",
+            "avg_frame_rate": "0/0",
+            "time_base": "1/14112000",
+            "start_pts": 0,
+            "start_time": "0.000000",
+            "duration_ts": 29575224,
+            "duration": "2.095750",
+            "bit_rate": "32000",
+            "disposition": {
+                "default": 0,
+                "dub": 0,
+                "original": 0,
+                "comment": 0,
+                "lyrics": 0,
+                "karaoke": 0,
+                "forced": 0,
+                "hearing_impaired": 0,
+                "visual_impaired": 0,
+                "clean_effects": 0,
+                "attached_pic": 0,
+                "timed_thumbnails": 0,
+                "non_diegetic": 0,
+                "captions": 0,
+                "descriptions": 0,
+                "metadata": 0,
+                "dependent": 0,
+                "still_image": 0,
+                "multilayer": 0
+            }
+        },
+        {
+            "index": 1,
+            "codec_name": "png",
+            "codec_long_name": "PNG (Portable Network Graphics) image",
+            "codec_type": "video",
+            "codec_tag_string": "[0][0][0][0]",
+            "codec_tag": "0x0000",
+            "width": 0,
+            "height": 0,
+            "coded_width": 0,
+            "coded_height": 0,
+            "closed_captions": 0,
+            "film_grain": 0,
+            "has_b_frames": 0,
+            "level": -99,
+            "refs": 1,
+            "r_frame_rate": "90000/1",
+            "avg_frame_rate": "0/0",
+            "time_base": "1/90000",
+            "duration_ts": 188618,
+            "duration": "2.095756",
+            "disposition": {
+                "default": 0,
+                "dub": 0,
+                "original": 0,
+                "comment": 0,
+                "lyrics": 0,
+                "karaoke": 0,
+                "forced": 0,
+                "hearing_impaired": 0,
+                "visual_impaired": 0,
+                "clean_effects": 0,
+                "attached_pic": 1,
+                "timed_thumbnails": 0,
+                "non_diegetic": 0,
+                "captions": 0,
+                "descriptions": 0,
+                "metadata": 0,
+                "dependent": 0,
+                "still_image": 0,
+                "multilayer": 0
+            },
+            "tags": {
+                "title": "Cover",
+                "comment": "Cover (front)"
+            }
+        }
+    ],
+    "chapters": [
+        {
+            "id": 0,
+            "time_base": "1/1000",
+            "start": 0,
+            "start_time": "0.000000",
+            "end": 1000,
+            "end_time": "1.000000",
+            "tags": {
+                "title": "Part one"
+            }
+        },
+        {
+            "id": 1,
+            "time_base": "1/1000",
+            "start": 1000,
+            "start_time": "1.000000",
+            "end": 2000,
+            "end_time": "2.000000",
+            "tags": {
+                "title": "ch1"
+            }
+        }
+    ],
+    "format": {
+        "filename": "id3_edge.mp3",
+        "nb_streams": 2,
+        "nb_programs": 0,
+        "nb_stream_groups": 0,
+        "format_name": "mp3",
+        "format_long_name": "MP2/3 (MPEG audio layer 2/3)",
+        "start_time": "0.000000",
+        "duration": "2.095756",
+        "size": "9022",
+        "bit_rate": "34439",
+        "probe_score": 51,
+        "tags": {
+            "title": "Edge title",
+            "artist": "Art",
+            "genre": "Rock",
+            "composer": "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+            "publisher": "Pubÿlisher",
+            "MusicBrainz Album Id": "abc-123",
+            "Notes": "A described comment",
+            "comment": "Plain comment",
+            "date": "2026-11-20",
+            "id3v2_priv.owner@example": "\\x01\\x02AB\\x5c"
+        }
+    }
+}

@@ -150,6 +150,23 @@ edge_audio() {
 edge_audio cue_points.wav wav cue_points.wav
 edge_audio edge_cues.flac flac cover.flac edge_cues.flac
 
+# MP3: CBR with ID3v2.3 tags, a cover and ID3v1; VBR (Xing); CBR without
+# a Xing header or tags (the duration comes from the bit rate).
+cover_jpeg=$(mktemp --suffix=.jpg)
+"$ffmpeg" "${common[@]}" -f lavfi -i "testsrc2=size=64x64:duration=1" -frames:v 1 -c:v mjpeg "$cover_jpeg"
+make cbr_cover.mp3 -f lavfi -i "sine=frequency=440:sample_rate=44100:duration=2" -i "$cover_jpeg" \
+    -map 0 -map 1 -c:a libmp3lame -b:a 64k -c:v copy -id3v2_version 3 -write_id3v1 1 \
+    -metadata:s:v title=Front -metadata:s:v comment="Cover (front)" -metadata title="Mp3 Title" \
+    -metadata artist="Mp3 Artist" -metadata album="Mp3 Album" -metadata track=4/12 \
+    -metadata date=2026 -metadata genre=Rock
+rm -f "$cover_jpeg"
+make vbr.mp3 -f lavfi -i "sine=frequency=440:sample_rate=48000:duration=2" -c:a libmp3lame -q:a 6
+make noxing.mp3 -f lavfi -i "sine=frequency=440:sample_rate=22050:duration=2" -c:a libmp3lame \
+    -b:a 32k -write_xing 0 -id3v2_version 0
+edge_audio id3_edge.mp3 id3v24 noxing.mp3 id3_edge.mp3
+edge_audio id3v1_only.mp3 id3v1 noxing.mp3 id3v1_only.mp3
+edge_audio id3_prefixed.flac id3flac cover.flac id3_prefixed.flac
+
 # Hand-built Matroska edge cases (no ffmpeg muxer writes these).
 if [[ ! -e edge_cases.mkv ]]; then
     python3 "$(dirname "$out")/../scripts/make-edge-mkv.py" edge_cases.mkv

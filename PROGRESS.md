@@ -365,8 +365,20 @@ supervisor, graceful shutdown).
   `scripts/make-edge-audio.py`); all sixteen match ffprobe
   (mutation-checked).
 
+- P5.3b: native MP3/MP2 probing:
+  - ID3v2.2/2.3/2.4: encodings, first-frame-wins text frames, TXXX, COMM,
+    USLT, genres, unsynchronisation, extended headers, the v2.4
+    size heuristic, merge_date, APIC pictures, CHAP chapters, PRIV tags;
+  - ID3v1 when there is no ID3v2;
+  - Xing/Info/VBRI frames and VBR bit rate, LAME encoder delay as the
+    start, the encoder tag when the CRC matches, the junk scan,
+    bit-rate durations without a VBR header;
+  - ID3v2 in front of FLAC (its tags used when FLAC has none).
+  Six fixtures (three hand-built); all 22 match ffprobe except the ID3
+  picture size, which comes from decoding (P5.4). Mutation-checked.
+
 ## Next
-P5.3b MP3 and Ogg.
+P5.3c Ogg (Vorbis, Opus, FLAC).
 
 ## Notes / gotchas
 - Web client is Leptos islands (ADR 0007, user decision 2026-11-19);
