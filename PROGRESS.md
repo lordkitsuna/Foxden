@@ -325,11 +325,10 @@ supervisor, graceful shutdown).
   Phase 4 complete.
 
 ## Next
-**Milestone M1 check-in with the user** (Phase 4 done): official clients
-and jellyfin-web logging in against the server is the milestone's test;
-ask the user before starting Phase 5. Open items to raise: the Postgres
-dev cluster was upgraded in place to 19.0 (a fresh re-init needs their OK),
-remote-control/session-command endpoints wait for WebSockets.
+M1 review done (`docs/reviews/m1-jellyfin-way-review.md`): waiting for the
+user to choose which proposed changes (A–J) to make before Phase 5. Client
+testing against a real Jellyfin client is tabled (the workspace is not
+reachable from outside). Dev cluster re-initialised on 19.0 (user OK).
 
 ## Notes / gotchas
 - Web client is Leptos islands (ADR 0007, user decision 2026-11-19);
