@@ -25,7 +25,7 @@ pub enum QuickConnectError {
     /// `ResourceNotFoundException` (404).
     #[error("Unable to find request")]
     NotFound,
-    /// `InvalidOperationException` (500).
+    /// 409 (Jellyfin: `InvalidOperationException`, 500).
     #[error("Request is already authorized")]
     AlreadyAuthorized,
 }

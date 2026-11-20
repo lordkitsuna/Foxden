@@ -377,8 +377,9 @@ async fn update_user_legacy(
 
 /// `UpdateUser`: renames when `Name` differs (ordinal; `RenameUser` then
 /// needs a valid name, different ignoring case and not taken, else 400),
-/// then stores `Configuration` (missing: Jellyfin's null dereference, 500,
-/// after the rename).
+/// then stores `Configuration`. A missing `Configuration` is a 400 before
+/// anything changes (Jellyfin: a null dereference, 500, after the rename;
+/// M1 review, J).
 async fn rename_and_configure(
     state: &AppState,
     negotiation: &Negotiation,
@@ -389,13 +390,13 @@ async fn rename_and_configure(
         Ok(user) => user,
         Err(response) => return Ok(response),
     };
+    let Some(config) = &dto.configuration else {
+        return Err(ApiError::Exception(StatusCode::BAD_REQUEST));
+    };
     let name = dto.name.as_deref().unwrap_or_default();
     if name != user.username {
         rename(state, user, name).await?;
     }
-    let Some(config) = &dto.configuration else {
-        return Err(ApiError::Exception(StatusCode::INTERNAL_SERVER_ERROR));
-    };
     save_configuration(state, user.id, config).await?;
     Ok(no_content())
 }

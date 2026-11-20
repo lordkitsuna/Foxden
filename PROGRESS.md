@@ -323,12 +323,16 @@ supervisor, graceful shutdown).
   `client_fields.rs` (`ClientFields`, `start_session`) and shared with
   `AuthenticateDirect`. `tests/quick_connect.rs` (mutation-checked). api-coverage 56 / 388. 274 tests.
   Phase 4 complete.
+- P4.7 hardening (M1 review A–H, J; user-approved): loopback proxy trust
+  and a warning for ignored forwarding; admin-only restart; per-address
+  login throttling (429) and no admin auto-lockout; dummy hash for
+  unknown names; current password for self-change; QuickConnect refuses
+  disabled users; device tokens stored as SHA-256 (migration 0008);
+  Argon2id password hashes (PBKDF2 verifies, rehashed on login); clearer
+  error statuses. Dev Postgres re-initialised on 19.0. 284 tests.
 
 ## Next
-M1 review done (`docs/reviews/m1-jellyfin-way-review.md`): waiting for the
-user to choose which proposed changes (A–J) to make before Phase 5. Client
-testing against a real Jellyfin client is tabled (the workspace is not
-reachable from outside). Dev cluster re-initialised on 19.0 (user OK).
+Phase 5 (native probe): user to confirm starting it after the P4.7 report.
 
 ## Notes / gotchas
 - Web client is Leptos islands (ADR 0007, user decision 2026-11-19);

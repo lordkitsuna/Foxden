@@ -140,3 +140,10 @@ as generic errors either way.
   wizard depends on it).
 - Device activity is written at most every 3 minutes, user activity every
   60 seconds: fine as Jellyfin has them.
+
+## Outcome (2026-11-19)
+
+The user approved A–H and J; I stays as it is. Done in P4.7a–d:
+A and B (P4.7a), C, F, G, H (P4.7b), D and E (P4.7c), J (P4.7d: last
+user 400, QuickConnect double authorize 409, unknown session user 404,
+`POST /Users` without `Configuration` 400 before the rename).

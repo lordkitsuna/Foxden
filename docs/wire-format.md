@@ -373,7 +373,8 @@ processing request.". A `{userId}` that is not a GUID is a validation 400
 - `POST /Users/New` (`RequiresElevation`): invalid or taken name (ignoring
   case) → 400; Jellyfin's defaults (the column defaults; hidden, not
   administrator); `Password` non-null → `ChangePassword`. 200 `UserDto`.
-- `DELETE /Users/{userId}` (`RequiresElevation`): 404; the last user → 500;
+- `DELETE /Users/{userId}` (`RequiresElevation`): 404; the last user → 400
+  (Jellyfin: 500, an `InvalidOperationException`; M1 review J);
   the last administrator → 400; then devices and sessions end, the user
   (with preferences, schedules, devices) is deleted, 204. **Deviation:**
   Jellyfin revokes the tokens before those checks, so a refused delete
@@ -399,9 +400,9 @@ processing request.". A `{userId}` that is not a GUID is a validation 400
   and listed by the server (ordinal), else the stored one stays. 204.
 - `POST /Users`: 403 "User update not allowed."; a `Name` different
   (ordinal) from the stored one renames (`RenameUser`: invalid, equal
-  ignoring case, or taken → 400), then the configuration is stored (a
-  missing `Configuration` is Jellyfin's null dereference: 500, after the
-  rename). 204.
+  ignoring case, or taken → 400), then the configuration is stored. 204.
+  A missing `Configuration` is a 400 before anything changes (Jellyfin: a
+  null dereference, 500, after the rename; M1 review J).
 - `POST /Users/{userId}/Policy` (`RequiresElevation`): 404; removing the
   last administrator → 403 "There must be at least one user in the system
   with administrative access."; disabling an administrator → 403
@@ -464,7 +465,8 @@ processing request.". A `{userId}` that is not a GUID is a validation 400
   (exact) and ends every session with that device id (ignoring case). 204.
 - `POST`/`DELETE /Sessions/{sessionId}/User/{userId}`: session by id
   (ordinal; unknown 404); the primary user → 400; adding an unknown user
-  is Jellyfin's null dereference (500) unless already listed. 204.
+  → 404 unless already listed (Jellyfin: a null dereference, 500; M1
+  review J). 204.
 - `GET /Auth/Providers`, `/Auth/PasswordResetProviders`
   (`RequiresElevation`): `[{Id: <type full name>, Name}]` — "Default" and
   "Default Password Reset Provider".
@@ -519,7 +521,8 @@ In memory; `QuickConnectAvailable` (server configuration) switches it.
   404 "Unknown secret" (string); else the request.
 - `POST /QuickConnect/Authorize?code=&userId=` (`[Authorize]`): another
   user than the caller needs an administrator (403); disabled → 401 string;
-  unknown code → 404 (text/plain); already authorized → 500. Moves the
+  unknown code → 404 (text/plain); already authorized → 409 (Jellyfin:
+  500; M1 review J). Moves the
   request's `DateAdded` to now + 1 minute, then `AuthenticateDirect`: no
   password, remote or schedule check, but `CanAccessDevice` and
   `MaxActiveSessions` (403); a disabled user → 403 (**deviation, M1 review

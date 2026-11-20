@@ -99,7 +99,8 @@ fn session_error(error: &SessionError) -> ApiError {
     match error {
         SessionError::NotFound(_) => ApiError::Exception(StatusCode::NOT_FOUND),
         SessionError::PrimaryUser => ApiError::Exception(StatusCode::BAD_REQUEST),
-        SessionError::UnknownUser => ApiError::Exception(StatusCode::INTERNAL_SERVER_ERROR),
+        // Jellyfin dereferences the missing user: a 500 (M1 review, J).
+        SessionError::UnknownUser => ApiError::Exception(StatusCode::NOT_FOUND),
     }
 }
 
@@ -276,7 +277,7 @@ async fn logout(
 }
 
 /// `POST /Sessions/{sessionId}/User/{userId}`: adds a user to a session
-/// (unknown session 404, its primary user 400, unknown user 500).
+/// (unknown session 404, its primary user 400, unknown user 404).
 async fn add_user(
     _: Authorized<DefaultPolicy>,
     State(state): State<AppState>,

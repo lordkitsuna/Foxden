@@ -198,11 +198,7 @@ async fn a_device_logs_in_with_an_authorized_code(pool: PgPool) {
         true
     );
     let again = send(&fixture, "POST", &authorize, &token("erin"), None).await;
-    assert_eq!(
-        again.status(),
-        StatusCode::INTERNAL_SERVER_ERROR,
-        "already authorized"
-    );
+    assert_eq!(again.status(), StatusCode::CONFLICT, "already authorized");
 
     let status = json(
         send(

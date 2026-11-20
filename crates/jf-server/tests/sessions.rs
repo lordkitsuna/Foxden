@@ -223,6 +223,12 @@ async fn listing_sessions(pool: PgPool) {
         send(&fixture, "POST", &missing, &erin, None).await.status(),
         StatusCode::NOT_FOUND
     );
+    let nobody = format!("/Sessions/{erin_id}/User/{}", Uuid::new_v4());
+    assert_eq!(
+        send(&fixture, "POST", &nobody, &erin, None).await.status(),
+        StatusCode::NOT_FOUND,
+        "an unknown user is a 404 (Jellyfin: 500; M1 review, J)"
+    );
 }
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]

@@ -294,6 +294,20 @@ async fn creating_and_deleting_users(pool: PgPool) {
         status(&fixture, "DELETE", &erin, Some("Admin-a"), None).await,
         StatusCode::NOT_FOUND
     );
+    // The only user left cannot be deleted: 400 (Jellyfin: 500; M1 review, J).
+    let users = json(send(&fixture, "GET", "/Users", Some("Admin-a"), None).await).await;
+    for user in users.as_array().expect("users") {
+        if user["Name"] != "Admin" {
+            let path = format!("/Users/{}", user["Id"].as_str().expect("id"));
+            assert_eq!(
+                status(&fixture, "DELETE", &path, Some("Admin-a"), None).await,
+                StatusCode::NO_CONTENT
+            );
+        }
+    }
+    let only = send(&fixture, "DELETE", &last_admin, Some("Admin-a"), None).await;
+    assert_eq!(only.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(text(only).await, "Error processing request.");
 }
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
@@ -609,10 +623,23 @@ async fn configuration_and_rename(pool: PgPool) {
     );
     me["Name"] = json!("admin");
     assert_eq!(
-        status(&fixture, "POST", "/Users", Some("erin-a"), Some(me)).await,
+        status(&fixture, "POST", "/Users", Some("erin-a"), Some(me.clone())).await,
         StatusCode::BAD_REQUEST,
         "taken"
     );
+    // M1 review, J: no Configuration is a 400 before anything changes.
+    let mut no_config = me;
+    no_config["Name"] = json!("Erin3");
+    no_config
+        .as_object_mut()
+        .expect("object")
+        .remove("Configuration");
+    assert_eq!(
+        status(&fixture, "POST", "/Users", Some("erin-a"), Some(no_config)).await,
+        StatusCode::BAD_REQUEST
+    );
+    let unchanged = json(send(&fixture, "GET", "/Users/Me", Some("erin-a"), None).await).await;
+    assert_eq!(unchanged["Name"], "Erin2", "not renamed");
 
     sqlx::query("UPDATE users SET enable_user_preference_access = false WHERE id = $1")
         .bind(fixture.erin)

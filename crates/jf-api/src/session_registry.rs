@@ -54,7 +54,7 @@ pub enum SessionError {
     /// `ArgumentException` (400).
     #[error("The requested user is already the primary user of the session.")]
     PrimaryUser,
-    /// The user to add does not exist (Jellyfin dereferences null: 500).
+    /// The user to add does not exist (404; Jellyfin dereferences null: 500).
     #[error("User not found")]
     UnknownUser,
 }

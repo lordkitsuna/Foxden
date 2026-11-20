@@ -81,9 +81,8 @@ fn disabled(negotiation: &Negotiation) -> Result<Response, ApiError> {
 fn quick_connect_error(error: &QuickConnectError) -> ApiError {
     match error {
         QuickConnectError::NotFound => ApiError::Exception(StatusCode::NOT_FOUND),
-        QuickConnectError::AlreadyAuthorized => {
-            ApiError::Exception(StatusCode::INTERNAL_SERVER_ERROR)
-        }
+        // Jellyfin: `InvalidOperationException`, a 500 (M1 review, J).
+        QuickConnectError::AlreadyAuthorized => ApiError::Exception(StatusCode::CONFLICT),
     }
 }
 

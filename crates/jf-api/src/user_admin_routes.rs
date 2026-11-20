@@ -198,7 +198,7 @@ async fn create_user(
 }
 
 /// `DELETE /Users/{userId}` (`RequiresElevation`): never the last user
-/// (`InvalidOperationException`, 500) or the last administrator
+/// (400; Jellyfin's `InvalidOperationException` is a 500) or the last administrator
 /// (`ArgumentException`, 400); the user's devices and sessions end with it.
 ///
 /// Jellyfin revokes the tokens before those checks, so a refused delete
@@ -214,8 +214,9 @@ async fn delete_user(
     };
     let users = state.database.users();
     let counts = users.counts().await?;
+    // Jellyfin: `InvalidOperationException`, a 500 (M1 review, J).
     if counts.total == 1 {
-        return Err(ApiError::Exception(StatusCode::INTERNAL_SERVER_ERROR));
+        return Err(ApiError::Exception(StatusCode::BAD_REQUEST));
     }
     if user.has_permission(PermissionKind::IsAdministrator) && counts.administrators == 1 {
         return Err(ApiError::Exception(StatusCode::BAD_REQUEST));
