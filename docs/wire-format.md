@@ -57,6 +57,11 @@ naming policy.
     `host[:port]`; invalid ones are skipped, not fatal.
   - Unix socket (ADR 0006): always applied; with empty `KnownProxies` only
     the last hop (ASP.NET's default limit 1).
+  - **Deviation (M1 review, A):** with empty `KnownProxies`, a loopback TCP
+    peer is trusted the same way (last hop only). Jellyfin ignores the
+    headers there, so a same-host proxy makes every client look local.
+    An ignored `X-Forwarded-For` (untrusted peer) logs one warning per
+    process naming the peer.
   - Not ported: `X-Original-*` headers and truncating consumed values
     (nothing reads them); .NET's lenient IPv4 forms (`1` = `0.0.0.1`) and
     IPv6 zone ids are rejected.
@@ -223,9 +228,10 @@ naming policy.
   `text/plain; charset=utf-8` with `Content-Length`, no ranges; unknown →
   404 with the negotiated string "Log file not found."; missing or blank
   `name` → MVC validation 400.
-- `POST /System/Restart` (`LocalAccessOrRequiresElevation`, so any LAN
-  client, signed in or not) and `POST /System/Shutdown`
-  (`RequiresElevation`): 204, then stop after 100 ms. Jellyfin restarts its
+- `POST /System/Restart` and `POST /System/Shutdown` (`RequiresElevation`):
+  204, then stop after 100 ms. **Deviation (M1 review, B):** Jellyfin's
+  Restart is `LocalAccessOrRequiresElevation`, open to anonymous LAN
+  clients. Jellyfin restarts its
   host in-process; we shut down gracefully and re-exec the same binary with
   the same arguments (same PID).
 - `LocalAddress` uses `InternalHttpPort`, as Jellyfin; the dev-only

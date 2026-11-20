@@ -180,8 +180,13 @@ async fn shutdown_and_restart(pool: PgPool) {
     let fixture = fixture(pool).await;
     let denied = send(&fixture, "POST", "/System/Shutdown", Some("user")).await;
     assert_eq!(denied.status(), StatusCode::FORBIDDEN);
-    // Restart is open to LAN clients (here: loopback, no token).
-    let response = send(&fixture, "POST", "/System/Restart", None).await;
+    // Restart needs an administrator, even from the LAN (M1 review, B).
+    let anonymous = send(&fixture, "POST", "/System/Restart", None).await;
+    assert_eq!(anonymous.status(), StatusCode::UNAUTHORIZED);
+    let denied = send(&fixture, "POST", "/System/Restart", Some("user")).await;
+    assert_eq!(denied.status(), StatusCode::FORBIDDEN);
+    assert!(!fixture.environment.restart_requested());
+    let response = send(&fixture, "POST", "/System/Restart", Some("admin")).await;
     assert_eq!(response.status(), StatusCode::NO_CONTENT);
     assert!(fixture.environment.restart_requested());
     assert!(

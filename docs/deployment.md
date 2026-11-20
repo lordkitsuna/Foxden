@@ -21,6 +21,18 @@ are kept for API compatibility but do nothing.
   group can connect). A leftover socket is replaced at start and removed
   at exit; any other file at that path stops startup.
 
+## Client addresses behind the proxy
+
+The server must see each client's real address (remote access rules, LAN
+checks). It reads `X-Forwarded-For/Proto/Host`:
+- always on the Unix socket and from a proxy on the same host over TCP
+  (127.0.0.1 or ::1), the last hop only, when `KnownProxies` is empty;
+- from the addresses in `KnownProxies` (network.toml) otherwise. A proxy
+  on another host or in a Docker network must be listed there.
+
+When a request carries `X-Forwarded-For` from a peer that is not trusted,
+the server logs a warning once: add that proxy to `KnownProxies`.
+
 ## nginx (minimal)
 
 ```nginx

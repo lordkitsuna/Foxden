@@ -17,7 +17,6 @@ use crate::ApiError;
 use crate::ApiRoute;
 use crate::AppState;
 use crate::Authorized;
-use crate::LocalAccessOrRequiresElevation;
 use crate::Negotiation;
 use crate::QueryParams;
 use crate::RequiresElevation;
@@ -127,12 +126,11 @@ async fn log_file(
     Ok(response)
 }
 
-/// `POST /System/Restart` (`LocalAccessOrRequiresElevation`): 204, then the
-/// server stops after 100 ms and starts again.
-async fn restart(
-    _: Authorized<LocalAccessOrRequiresElevation>,
-    State(state): State<AppState>,
-) -> StatusCode {
+/// `POST /System/Restart`: 204, then the server stops after 100 ms and
+/// starts again. Administrators only; Jellyfin's
+/// `LocalAccessOrRequiresElevation` also lets anonymous LAN clients restart
+/// it, which no client needs (M1 review, B).
+async fn restart(_: Authorized<RequiresElevation>, State(state): State<AppState>) -> StatusCode {
     state.environment.stop(true);
     StatusCode::NO_CONTENT
 }

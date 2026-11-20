@@ -4,6 +4,9 @@
 
 use std::net::IpAddr;
 use std::net::Ipv4Addr;
+use std::net::SocketAddr;
+use std::sync::atomic::AtomicBool;
+use std::sync::atomic::Ordering;
 
 use axum::extract::ConnectInfo;
 use axum::extract::Request;
@@ -55,9 +58,30 @@ pub async fn resolve_client_origin(
     next.run(request).await
 }
 
-/// The origin of a request: forwarded headers apply only with known
-/// proxies (Jellyfin: `ForwardedHeaders.None` otherwise, then no forward
-/// limit), or on a Unix socket (ADR 0006: the last hop only).
+/// `X-Forwarded-For`, which the warning below looks for.
+const FORWARDED_FOR: &str = "x-forwarded-for";
+
+/// Logged once per process: a request carried `X-Forwarded-For` that was
+/// not applied, so a proxy in front is probably not in `KnownProxies` and
+/// every client it forwards looks like the proxy (often a LAN address).
+fn warn_untrusted_forwarding(peer: Option<SocketAddr>) {
+    static WARNED: AtomicBool = AtomicBool::new(false);
+    if !WARNED.swap(true, Ordering::Relaxed) {
+        let peer = peer.map_or_else(|| "unknown".to_owned(), |peer| peer.ip().to_string());
+        tracing::warn!(
+            %peer,
+            "ignored X-Forwarded-For from an untrusted peer; add your reverse proxy to KnownProxies \
+             (network.toml) or clients behind it are treated as the proxy's address"
+        );
+    }
+}
+
+/// The origin of a request. Forwarded headers apply with known proxies
+/// (Jellyfin: `ForwardedHeaders.None` otherwise, then no forward limit).
+/// With none configured they still apply, last hop only, on the Unix socket
+/// and from a loopback TCP peer (ADR 0006: a proxy is required, and on the
+/// same host it is the only loopback client; Jellyfin ignores them there,
+/// which makes every proxied client look local).
 #[must_use]
 pub fn client_origin(
     headers: &HeaderMap,
@@ -72,13 +96,17 @@ pub fn client_origin(
         ),
         Transport::UnixSocket => (None, None),
     };
+    let peer_is_loopback = peer.is_some_and(|peer| peer.ip().to_canonical().is_loopback());
     let forwarded = if !proxies.is_empty() {
         Forwarded::from_headers(headers, peer, proxies, None)
-    } else if transport == Transport::UnixSocket {
-        Forwarded::from_headers(headers, None, proxies, Some(1))
+    } else if transport == Transport::UnixSocket || peer_is_loopback {
+        Forwarded::from_headers(headers, peer, proxies, Some(1))
     } else {
         Forwarded::default()
     };
+    if forwarded.remote.is_none() && headers.contains_key(FORWARDED_FOR) {
+        warn_untrusted_forwarding(peer);
+    }
     let remote = forwarded.remote.or(peer).map(|address| address.ip());
     // Jellyfin `HttpContext.IsLocal`: both addresses unknown, or equal.
     let local_ip = local.map(|address| address.ip());
@@ -139,6 +167,25 @@ mod tests {
         assert_eq!(origin.scheme, "http");
         assert_eq!(origin.host.as_deref(), Some("server:8096"));
         assert!(!origin.is_local_connection);
+    }
+
+    #[test]
+    fn a_loopback_proxy_is_trusted_for_the_last_hop() {
+        for remote in ["127.0.0.1:5000", "[::1]:5000", "[::ffff:127.0.0.1]:5000"] {
+            let connection = TcpConnection {
+                remote: remote.parse().unwrap(),
+                local: Some("127.0.0.1:8096".parse().unwrap()),
+            };
+            let origin = client_origin(
+                &forwarded_headers(),
+                &Uri::from_static("/"),
+                Transport::Tcp(Some(connection)),
+                &KnownProxies::default(),
+            );
+            assert_eq!(origin.remote_ip, ip("203.0.113.9"), "from {remote}");
+            assert_eq!(origin.scheme, "https");
+            assert!(!origin.is_local_connection, "the client is not the proxy");
+        }
     }
 
     #[test]

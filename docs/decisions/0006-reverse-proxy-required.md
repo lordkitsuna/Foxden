@@ -17,7 +17,9 @@ would. Owning TLS means certificates, reloads and a larger attack surface.
 - Jellyfin's HTTPS settings stay in the API and round-trip unchanged, but
   do nothing; startup warns when `EnableHttps` is set.
 - Forwarded headers (`X-Forwarded-For/Proto/Host`) are trusted from
-  `KnownProxies` as in Jellyfin, and always from the Unix socket.
+  `KnownProxies` as in Jellyfin, and always from the Unix socket. With
+  `KnownProxies` empty they are also trusted (last hop) from a loopback
+  TCP peer, since a same-host proxy is the expected setup (M1 review).
 
 Supersedes the HTTP/3 and TLS parts of ADR 0005.
 
