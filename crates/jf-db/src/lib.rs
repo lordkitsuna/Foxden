@@ -5,6 +5,7 @@
 
 mod api_key_repository;
 mod database;
+mod device_listing;
 mod device_repository;
 mod error;
 mod item_query;
@@ -20,6 +21,8 @@ pub use api_key_repository::ApiKeyRepository;
 pub use database::Database;
 pub use database::MIGRATOR;
 pub use database::PoolOptions;
+pub use device_listing::DeviceListing;
+pub use device_listing::DeviceOptionsRecord;
 pub use device_repository::DeviceRecord;
 pub use device_repository::DeviceRepository;
 pub use device_repository::NewDevice;

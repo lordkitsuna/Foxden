@@ -85,7 +85,7 @@ impl TryFrom<DeviceSessionRow> for (DeviceRecord, UserAccess) {
 
 #[derive(Debug, Clone, Copy)]
 pub struct DeviceRepository<'pool> {
-    pool: &'pool PgPool,
+    pub(crate) pool: &'pool PgPool,
 }
 
 impl<'pool> DeviceRepository<'pool> {

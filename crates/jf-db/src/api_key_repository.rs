@@ -59,4 +59,30 @@ impl<'pool> ApiKeyRepository<'pool> {
         .await?;
         Ok(record)
     }
+
+    /// Every key, oldest first.
+    ///
+    /// # Errors
+    /// The query fails.
+    pub async fn list(&self) -> Result<Vec<ApiKeyRecord>, Error> {
+        let records = sqlx::query_as!(
+            ApiKeyRecord,
+            "SELECT id, name, access_token, date_created, date_last_activity
+             FROM api_keys ORDER BY id"
+        )
+        .fetch_all(self.pool)
+        .await?;
+        Ok(records)
+    }
+
+    /// Deletes the key with `token` (exact); none is fine.
+    ///
+    /// # Errors
+    /// The query fails.
+    pub async fn delete(&self, token: &str) -> Result<(), Error> {
+        sqlx::query!("DELETE FROM api_keys WHERE access_token = $1", token)
+            .execute(self.pool)
+            .await?;
+        Ok(())
+    }
 }

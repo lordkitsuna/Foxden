@@ -164,6 +164,15 @@ impl SessionRegistry {
             .is_none_or(|capabilities| capabilities.supports_persistent_identifier)
     }
 
+    /// The icon URL the device reported with its capabilities.
+    #[must_use]
+    pub fn icon_url(&self, device_id: &str) -> Option<String> {
+        self.lock()
+            .capabilities
+            .get(device_id)
+            .and_then(|capabilities| capabilities.icon_url.clone())
+    }
+
     /// `ReportCapabilities`: the session's capabilities, also kept for its
     /// device's future sessions.
     ///
@@ -230,6 +239,22 @@ impl SessionRegistry {
             users.retain(|user| user.user_id != user_id);
         }
         Ok(())
+    }
+
+    /// A device's custom name changed (`OnDeviceManagerDeviceOptionsUpdated`,
+    /// device id ordinal): a name applies at once; clearing it only clears
+    /// `HasCustomDeviceName`, so the next activity restores the client's name.
+    pub fn apply_custom_name(&self, device_id: &str, custom_name: Option<&str>) {
+        let custom_name = custom_name.filter(|name| !name.trim().is_empty());
+        for session in self.lock().sessions.values_mut() {
+            if session.device_id.as_deref() != Some(device_id) {
+                continue;
+            }
+            session.has_custom_device_name = custom_name.is_some();
+            if let Some(name) = custom_name {
+                session.device_name = Some(name.to_owned());
+            }
+        }
     }
 
     /// Ends every session on this device, whatever its client or user

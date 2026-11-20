@@ -2,6 +2,7 @@
 
 mod address_selector;
 mod api_error;
+mod api_key_routes;
 mod api_route;
 mod api_router;
 mod app_state;
@@ -11,6 +12,7 @@ mod branding_routes;
 mod client_origin;
 pub mod config_defaults;
 mod config_store;
+mod device_routes;
 mod drive_type_table;
 mod folder_storage;
 mod json_body;

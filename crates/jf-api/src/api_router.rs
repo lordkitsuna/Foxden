@@ -8,7 +8,9 @@ use axum::routing::get;
 use crate::ApiRoute;
 use crate::AppState;
 use crate::RoutePaths;
+use crate::api_key_routes::API_KEY_ROUTES;
 use crate::branding_routes::BRANDING_ROUTES;
+use crate::device_routes::DEVICE_ROUTES;
 use crate::localization_routes::LOCALIZATION_ROUTES;
 use crate::session_routes::SESSION_ROUTES;
 use crate::startup_routes::STARTUP_ROUTES;
@@ -23,7 +25,9 @@ use crate::user_update_routes::USER_UPDATE_ROUTES;
 /// Every route table, one per controller module. Rows are added as the
 /// endpoints are implemented; tests check each against the OpenAPI spec.
 pub const ROUTE_TABLES: &[&[ApiRoute]] = &[
+    API_KEY_ROUTES,
     BRANDING_ROUTES,
+    DEVICE_ROUTES,
     LOCALIZATION_ROUTES,
     SESSION_ROUTES,
     STARTUP_ROUTES,

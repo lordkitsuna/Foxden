@@ -312,14 +312,19 @@ supervisor, graceful shutdown).
   Correction to the earlier note: `ClientCapabilitiesDto` defaults
   `SupportsPersistentIdentifier` to false; only the query form and
   `ClientCapabilities` default to true.
+- P4.6b: `device_routes.rs` (GET/DELETE /Devices, /Devices/Info,
+  GET/POST /Devices/Options with live session renames) and
+  `api_key_routes.rs` (GET/POST/DELETE /Auth/Keys); jf-db
+  `device_listing.rs`, migration 0007 (device options id), API key list and
+  delete. `tests/devices_and_keys.rs` (mutation-checked). api-coverage 51 / 388. 269 tests.
 
 ## Next
-P4.6b: `DevicesController` (GET/DELETE /Devices, GET /Devices/Info, GET/POST
-/Devices/Options — custom names, also updating live sessions) and
-`ApiKeyController` (GET/POST/DELETE /Auth/Keys). Read both controllers and
-`DeviceManager` (GetDevicesForUser, ToDeviceInfo, UpdateDeviceOptions,
-DeleteDevice) at v10.11.11 first. Then P4.6c QuickConnect, then the M1
-check-in.
+P4.6c: QuickConnect (`QuickConnectController`, `QuickConnectManager`):
+GET /QuickConnect/Enabled, POST /QuickConnect/Initiate, GET
+/QuickConnect/Connect, POST /QuickConnect/Authorize, POST
+/Users/AuthenticateWithQuickConnect; the `QuickConnectAvailable`
+server option; in-memory requests with expiry. Then the Milestone M1
+check-in with the user (Phase 4 complete).
 
 ## Notes / gotchas
 - Web client is Leptos islands (ADR 0007, user decision 2026-11-19);

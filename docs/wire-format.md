@@ -454,6 +454,38 @@ processing request.". A `{userId}` that is not a GUID is a validation 400
 - Not yet (need WebSocket controllers or items): `/Sessions/{id}/Viewing`,
   `/Playing*`, `/System/*`, `/Command*`, `/Message`, `/Sessions/Viewing`.
 
+## Devices and API keys (`DevicesController`, `ApiKeyController`)
+
+Both `RequiresElevation`. `id`/`app` query values are `[Required]`
+(validation 400 when missing or blank).
+
+- `GET /Devices?userId=`: `QueryResult<DeviceInfoDto>` of every device
+  session (one per token, so a device can appear more than once), most
+  recently active first, then device id. `userId` (or the caller; an API
+  key: no filter) keeps devices the user may use (`CanAccessDevice`); an
+  unknown user → `ResourceNotFoundException` 404.
+- `DeviceInfoDto`: `Name` (device name), `CustomName` (device options),
+  `Id` (device id), `AppName`, `AppVersion`, `LastUserId`,
+  `LastUserName`, `DateLastActivity`; `Capabilities` is always a default
+  `ClientCapabilities` (Jellyfin never copies the reported ones) while
+  `IconUrl` comes from the reported ones; `AccessToken` is never set.
+- `GET /Devices/Info?id=`: the device id's (exact) most recently active
+  session; none → `NotFound()`.
+- `GET /Devices/Options?id=`: `{Id, DeviceId, CustomName}` from stored
+  options; none → `NotFound()`. `POST /Devices/Options?id=` (body
+  `deviceOptions`): stores `CustomName` (null clears), creating the
+  options; live sessions of that device id (ordinal) get the name and
+  `HasCustomDeviceName` when it is not blank, else only lose the flag. 204.
+- `DELETE /Devices?id=`: no session for the id → `NotFound()`; else every
+  session of it is logged out (deleted, its sessions end). 204.
+- `GET /Auth/Keys`: `QueryResult<AuthenticationInfo>` with only `AppName`,
+  `AccessToken`, `DateCreated` and empty `DeviceId`/`DeviceName`/
+  `AppVersion` set (`Id` 0, `IsActive` false, `DateLastActivity`
+  0001-01-01, the empty `UserId`). `POST /Auth/Keys?app=`: a new key with a
+  GUID "N" token (names over 64 characters are cut; Jellyfin's SQLite kept
+  them). `DELETE /Auth/Keys/{key}`: deletes the key with that token (exact),
+  if any. 204.
+
 ## Delimited list properties
 
 `JsonCommaDelimitedCollectionConverterFactory` / `...Pipe...` on
