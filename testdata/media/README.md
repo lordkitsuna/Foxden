@@ -4,9 +4,10 @@ Tiny clips (under 200 KB each) and, next to each, `<name>.ffprobe.json`:
 `ffprobe -show_streams -show_chapters -show_format -print_format json`,
 the oracle `crates/jf-probe/tests/*_fixtures.rs` compares with.
 
-Made by `scripts/gen-probe-fixtures.sh [ffmpeg-dir]`; `edge_cases.mkv` is
-hand-built by `scripts/make-edge-mkv.py` (cases ffmpeg's muxer never
-writes), and its oracle still comes from ffprobe (bit-exact flags, so
+Made by `scripts/gen-probe-fixtures.sh [ffmpeg-dir]`; `edge_cases.mkv`,
+`cue_points.wav` and `edge_cues.flac` are hand-built by
+`scripts/make-edge-mkv.py` and `scripts/make-edge-audio.py` (cases
+ffmpeg's muxers never write), and its oracle still comes from ffprobe (bit-exact flags, so
 regenerating gives the same bytes with the same ffmpeg). The current files were made with jellyfin-ffmpeg 7.1.4-Jellyfin (portable
 linux64 build, release v7.1.4-3), the ffmpeg Jellyfin 10.11 ships; it has
 SVT-AV1 rather than libaom, which the script picks automatically. To

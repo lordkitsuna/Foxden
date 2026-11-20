@@ -158,9 +158,10 @@ fn format_info(
             start: stream.start_pts,
             duration: stream.duration_ts,
             is_text: matches!(stream.codec_type.as_deref(), Some("subtitle" | "data")),
+            bit_rate: None,
         })
         .collect();
-    let timing = FormatTiming::estimate(&mut timings, None, file_size);
+    let timing = FormatTiming::estimate(&mut timings, None, file_size, 0);
     FormatInfo {
         nb_streams: streams.len(),
         nb_programs: 0,

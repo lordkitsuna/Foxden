@@ -121,8 +121,7 @@ fn compare_format(name: &str, ours: &Value, oracle: &Value) -> Vec<String> {
 
 #[test]
 fn every_fixture_matches_ffprobe() {
-    let mut differences = Vec::new();
-    for name in [
+    let names = [
         "h264_aac.mp4",
         "h264_aac_moov_last.mp4",
         "hevc_ac3_eac3_subs.mp4",
@@ -133,7 +132,26 @@ fn every_fixture_matches_ffprobe() {
         "vp9_opus.webm",
         "hevc_ac3_flac.mkv",
         "edge_cases.mkv",
-    ] {
+        "tags.wav",
+        "surround.wav",
+        "broadcast_rf64.wav",
+        "cue_points.wav",
+        "cover.flac",
+        "edge_cues.flac",
+    ];
+    let mut stems: Vec<&str> = names
+        .iter()
+        .filter_map(|name| name.rsplit_once('.').map(|(stem, _)| stem))
+        .collect();
+    stems.sort_unstable();
+    stems.dedup();
+    assert_eq!(
+        stems.len(),
+        names.len(),
+        "each fixture needs its own oracle file name"
+    );
+    let mut differences = Vec::new();
+    for name in names {
         differences.extend(compare(name));
     }
     assert!(differences.is_empty(), "{}", differences.join("\n"));

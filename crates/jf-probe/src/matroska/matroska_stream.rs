@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 use crate::CodecName;
 use crate::Disposition;
 use crate::StreamInfo;
+use crate::attached_picture;
 use crate::codec_names;
 use crate::codec_tag::CodecTag;
 use crate::matroska::attachment::Attachment;
@@ -149,22 +150,23 @@ impl MatroskaStream {
         if let Some(description) = &attachment.description {
             tags.insert("title".to_owned(), description.clone());
         }
-        let info = StreamInfo {
-            index,
-            codec_name: codec.map(|codec| codec.name.to_owned()),
-            codec_long_name: codec.map(|codec| codec.long_name.to_owned()),
-            codec_type: Some(if is_image { "video" } else { "attachment" }.to_owned()),
-            codec_tag_string: Some(CodecTag::default().text()),
-            codec_tag: Some(CodecTag::default().hex()),
-            r_frame_rate: Some(Rational::UNKNOWN.to_string()),
-            avg_frame_rate: Some(Rational::UNKNOWN.to_string()),
-            time_base: Some(time_base.to_string()),
-            disposition: Disposition {
-                attached_pic: u8::from(is_image),
-                ..Disposition::default()
-            },
-            tags,
-            ..StreamInfo::default()
+        // Images are attached pictures; their size comes from decoding (P5.4).
+        let info = if is_image {
+            attached_picture::attached_picture_stream(index, codec, None, tags)
+        } else {
+            StreamInfo {
+                index,
+                codec_name: codec.map(|codec| codec.name.to_owned()),
+                codec_long_name: codec.map(|codec| codec.long_name.to_owned()),
+                codec_type: Some("attachment".to_owned()),
+                codec_tag_string: Some(CodecTag::default().text()),
+                codec_tag: Some(CodecTag::default().hex()),
+                r_frame_rate: Some(Rational::UNKNOWN.to_string()),
+                avg_frame_rate: Some(Rational::UNKNOWN.to_string()),
+                time_base: Some(time_base.to_string()),
+                tags,
+                ..StreamInfo::default()
+            }
         };
         Some(Self {
             info,

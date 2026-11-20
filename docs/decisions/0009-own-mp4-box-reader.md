@@ -1,4 +1,4 @@
-# 0009. Own container readers in jf-probe (MP4, Matroska)
+# 0009. Own container readers in jf-probe
 
 ## Context
 
@@ -57,3 +57,28 @@ ffprobe. With no audio or video track, ffmpeg reads no packets at all, and
 neither do we. A sparse track whose first block falls just inside or
 outside ffmpeg's real stopping point can differ from ffprobe in
 `start_pts`/`duration_ts`; Jellyfin does not use these per-stream values.
+
+## Other containers (P5.3)
+
+PLAN suggested symphonia for the remaining containers. It is
+licence-compatible (MPL-2.0), but it reports its own view of a file: tags
+renamed to its standard keys, its own duration rules, no chapters or
+attached pictures in ffprobe's form. Matching ffprobe would mean porting
+ffmpeg's rules on top anyway, and the formats are simple, so:
+
+| Container | Choice | Why |
+|---|---|---|
+| WAV / RF64 / BW64 | native (P5.3a) | Chunked header; PCM, A-law, µ-law only. Other codecs, ID3 chunks and compressed audio carried as PCM (S/PDIF, DTS) go to ffprobe. |
+| FLAC | native (P5.3a) | Metadata blocks: STREAMINFO, Vorbis comments, cue sheet, pictures. |
+| MP3 | native (P5.3b) | ID3v1/v2 and Xing/VBRI/LAME headers decide tags and duration. |
+| Ogg | native (P5.3b) | Codec headers (Vorbis, Opus, FLAC) plus the last granule position. |
+| AVI | native (P5.3c) | `hdrl` holds sizes, rates and formats. |
+| MPEG-TS / M2TS | ffprobe | No codec parameters at container level: every field comes from PES and bitstream parsing (P5.4), and durations from PTS at both ends. Revisit after P5.4. |
+| ASF / WMA / WMV | ffprobe | Rare in current libraries. |
+
+Shared with these readers: `Metadata` (AVDictionary order and case rules),
+`ChapterList` (`avpriv_new_chapter`, `compute_chapters_end`),
+`AttachedPicture` and `FormatTiming`'s bit-rate fallback
+(`estimate_timings_from_bit_rate`). When a reader meets something it does
+not handle, it returns `Unsupported` rather than guess, so the caller uses
+ffprobe for that file.

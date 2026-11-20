@@ -354,8 +354,19 @@ supervisor, graceful shutdown).
   ten (mutation-checked). First-block analysis window is an approximation
   (ADR 0009).
 
+- P5.3a: decision per container (ADR 0009: native readers; TS and ASF go
+  to ffprobe for now). Native WAV/RF64/BW64 (PCM/A-law/µ-law; INFO, bext,
+  cue/adtl chapters, ffmpeg's sample-count rules) and FLAC (STREAMINFO,
+  Vorbis comments with repeated keys and OGM chapters, cue sheets,
+  pictures incl. base64 and oversized blocks). Shared `Metadata`,
+  `ChapterList`, `AttachedPicture`, `WaveFormat` (now also Matroska ACM),
+  and `FormatTiming`'s bit-rate estimate. Matroska image attachments get
+  ffmpeg's 90000/1 frame rate. Six fixtures (two hand-built by
+  `scripts/make-edge-audio.py`); all sixteen match ffprobe
+  (mutation-checked).
+
 ## Next
-P5.3 MPEG-TS, AVI and others (symphonia where possible, else ffprobe).
+P5.3b MP3 and Ogg.
 
 ## Notes / gotchas
 - Web client is Leptos islands (ADR 0007, user decision 2026-11-19);

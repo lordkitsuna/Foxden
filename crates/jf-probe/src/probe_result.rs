@@ -197,3 +197,14 @@ pub fn timestamp_text(unix_micros: i64) -> String {
         time % 60
     )
 }
+
+/// Sets a stream's start and duration as ffprobe prints them.
+pub fn set_timing(info: &mut StreamInfo, timing: &crate::format_timing::StreamTiming) {
+    let (num, den) = (timing.time_base.num, timing.time_base.den);
+    info.start_pts = timing.start;
+    info.start_time = timing.start.map(|start| seconds_text(start, num, den));
+    info.duration_ts = timing.duration;
+    info.duration = timing
+        .duration
+        .map(|duration| seconds_text(duration, num, den));
+}

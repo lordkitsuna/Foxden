@@ -9,8 +9,7 @@ use crate::ChapterInfo;
 use crate::FormatInfo;
 use crate::ProbeError;
 use crate::ProbeResult;
-use crate::StreamInfo;
-use crate::format_timing;
+use crate::chapter_list::ChapterList;
 use crate::format_timing::FormatTiming;
 use crate::format_timing::MICROS;
 use crate::format_timing::StreamTiming;
@@ -27,6 +26,7 @@ use crate::matroska::matroska_tag::MatroskaTag;
 use crate::matroska::matroska_track::MatroskaTrack;
 use crate::matroska::segment_layout::SegmentLayout;
 use crate::probe_result;
+use crate::rational::Rational;
 
 /// The largest top-level element (other than clusters and attachments)
 /// read into memory.
@@ -67,11 +67,12 @@ pub fn probe<R: Read + Seek>(reader: &mut R, file_size: u64) -> Result<ProbeResu
             start: *start,
             duration: None,
             is_text: matches!(stream.info.codec_type.as_deref(), Some("subtitle" | "data")),
+            bit_rate: None,
         })
         .collect();
-    let timing = FormatTiming::estimate(&mut timings, info.duration, file_size);
+    let timing = FormatTiming::estimate(&mut timings, info.duration, file_size, 0);
     for (stream, timing) in streams.iter_mut().zip(&timings) {
-        set_timing(&mut stream.info, timing);
+        probe_result::set_timing(&mut stream.info, timing);
     }
     let mut chapter_infos = chapter_infos(&chapters, &timing);
     let mut format_tags = format_tags(&info);
@@ -162,19 +163,6 @@ fn read_header<R: Read + Seek>(
         chapters,
         tags,
     })
-}
-
-/// A stream's start and duration as ffprobe prints them.
-fn set_timing(info: &mut StreamInfo, timing: &StreamTiming) {
-    let (num, den) = (timing.time_base.num, timing.time_base.den);
-    info.start_pts = timing.start;
-    info.start_time = timing
-        .start
-        .map(|start| probe_result::seconds_text(start, num, den));
-    info.duration_ts = timing.duration;
-    info.duration = timing
-        .duration
-        .map(|duration| probe_result::seconds_text(duration, num, den));
 }
 
 fn segment_info(data: &[u8]) -> Result<SegmentInfo, ProbeError> {
@@ -270,51 +258,28 @@ fn first_starts<R: Read + Seek>(
 /// Chapters with a start and a UID, each starting after the previous
 /// one kept; open ends filled as ffmpeg does.
 fn chapter_infos(chapters: &[MatroskaChapter], timing: &FormatTiming) -> Vec<ChapterInfo> {
-    let mut kept = Vec::new();
+    let nanos = Rational {
+        num: 1,
+        den: 1_000_000_000,
+    };
+    let mut list = ChapterList::default();
     let mut max_start = 0;
     for chapter in chapters {
         let Some(start) = chapter.start else { continue };
         if chapter.uid == 0 || (max_start != 0 && start <= max_start) {
             continue;
         }
-        kept.push(chapter);
         max_start = start;
+        #[expect(
+            clippy::cast_possible_wrap,
+            reason = "ffmpeg stores the UID in an int64"
+        )]
+        let id = chapter.uid as i64;
+        let start = i64::try_from(start).unwrap_or(i64::MAX);
+        let end = chapter.end.and_then(|end| i64::try_from(end).ok());
+        list.add(id, nanos, start, end, chapter.title.as_deref());
     }
-    let nanos = 1_000_000_000;
-    let mut spans: Vec<(i64, Option<i64>)> = kept
-        .iter()
-        .map(|chapter| {
-            let start = chapter
-                .start
-                .map_or(0, |start| i64::try_from(start).unwrap_or(i64::MAX));
-            (start, chapter.end.and_then(|end| i64::try_from(end).ok()))
-        })
-        .collect();
-    format_timing::chapter_ends(&mut spans, nanos, timing);
-    kept.iter()
-        .zip(spans)
-        .map(|(chapter, (start, end))| {
-            let end = end.unwrap_or(start);
-            let mut tags = BTreeMap::new();
-            if let Some(title) = &chapter.title {
-                tags.insert("title".to_owned(), title.clone());
-            }
-            #[expect(
-                clippy::cast_possible_wrap,
-                reason = "ffmpeg stores the UID in an int64"
-            )]
-            let id = chapter.uid as i64;
-            ChapterInfo {
-                id,
-                time_base: format!("1/{nanos}"),
-                start,
-                start_time: probe_result::seconds_text(start, 1, nanos),
-                end,
-                end_time: probe_result::seconds_text(end, 1, nanos),
-                tags,
-            }
-        })
-        .collect()
+    list.finish(timing)
 }
 
 fn format_tags(info: &SegmentInfo) -> BTreeMap<String, String> {

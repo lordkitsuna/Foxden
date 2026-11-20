@@ -34,6 +34,9 @@ pub fn sniff(head: &[u8]) -> Container {
     if starts(&[0x1A, 0x45, 0xDF, 0xA3]) {
         return Container::Matroska;
     }
+    if head.len() >= 12 && (starts(b"RF64") || starts(b"BW64")) && &head[8..12] == b"WAVE" {
+        return Container::Wav;
+    }
     if head.len() >= 12 && starts(b"RIFF") {
         match &head[8..12] {
             b"AVI " => return Container::Avi,
@@ -87,6 +90,7 @@ mod tests {
         assert_eq!(sniff(&[0x1A, 0x45, 0xDF, 0xA3, 0x01]), Container::Matroska);
         assert_eq!(sniff(b"RIFF\0\0\0\0AVI LIST"), Container::Avi);
         assert_eq!(sniff(b"RIFF\0\0\0\0WAVEfmt "), Container::Wav);
+        assert_eq!(sniff(b"RF64\xFF\xFF\xFF\xFFWAVEds64"), Container::Wav);
         assert_eq!(sniff(b"fLaC\0\0\0\x22"), Container::Flac);
         assert_eq!(sniff(b"ID3\x04\0"), Container::Mp3);
         let mut ts = vec![0_u8; 188 * 3];

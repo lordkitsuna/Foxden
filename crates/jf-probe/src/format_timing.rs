@@ -1,6 +1,6 @@
 //! `FormatTiming`: the format's start, duration and bit rate, worked out
 //! from the streams as ffmpeg's `estimate_timings` does for every
-//! container except MPEG-PS/TS (libavformat `demux.c`), and chapter ends.
+//! container except MPEG-PS/TS (libavformat `demux.c`).
 
 use crate::rational;
 use crate::rational::Rational;
@@ -17,6 +17,9 @@ pub struct StreamTiming {
     /// Subtitle and data streams only decide the start or end when nothing
     /// else does, or when within a second of the others.
     pub is_text: bool,
+    /// The stream's bit rate from the container, for estimating durations
+    /// when nothing has one.
+    pub bit_rate: Option<i64>,
 }
 
 impl StreamTiming {
@@ -42,12 +45,15 @@ impl FormatTiming {
     /// streams without a start take the format's start and duration
     /// (`fill_all_stream_timings`); then the format is worked out again.
     /// `container_duration` is what the demuxer set itself (Matroska's
-    /// segment duration), in microseconds.
+    /// segment duration), in microseconds. Otherwise durations are estimated
+    /// from the streams' bit rates over the bytes after `data_offset`
+    /// (where the demuxer's header ended).
     #[must_use]
     pub fn estimate(
         streams: &mut [StreamTiming],
         container_duration: Option<i64>,
         file_size: u64,
+        data_offset: u64,
     ) -> Self {
         let mut format = Self {
             duration: container_duration,
@@ -63,6 +69,8 @@ impl FormatTiming {
                     stream.duration = Some(stream.ticks_of(duration));
                 }
             }
+        } else {
+            estimate_from_bit_rate(streams, file_size.saturating_sub(data_offset));
         }
         format.update(streams, file_size);
         format
@@ -101,6 +109,34 @@ impl FormatTiming {
         }
         if let Some(duration) = self.duration.filter(|duration| *duration > 0) {
             self.bit_rate = Some(bit_rate(file_size, duration));
+        }
+    }
+}
+
+/// `estimate_timings_from_bit_rate`: every stream lasts as long as the
+/// data takes at the summed bit rate.
+fn estimate_from_bit_rate(streams: &mut [StreamTiming], data_size: u64) {
+    let total = streams
+        .iter()
+        .filter_map(|stream| stream.bit_rate.filter(|rate| *rate > 0))
+        .try_fold(0_i64, i64::checked_add)
+        .unwrap_or(0);
+    if total == 0 || data_size == 0 {
+        return;
+    }
+    let bits = i64::try_from(data_size)
+        .unwrap_or(i64::MAX)
+        .saturating_mul(8);
+    for stream in streams
+        .iter_mut()
+        .filter(|stream| stream.duration.is_none())
+    {
+        if stream.time_base.num <= i64::MAX / total {
+            stream.duration = Some(rational::rescale(
+                bits,
+                stream.time_base.den,
+                total * stream.time_base.num,
+            ));
         }
     }
 }
@@ -165,32 +201,6 @@ impl Extent {
     }
 }
 
-/// `compute_chapters_end`: chapters without an end (`None`) end where the
-/// next one (by start) begins, else at the end of the file. `chapters` are
-/// (start, end) in `1/scale` units.
-pub fn chapter_ends(chapters: &mut [(i64, Option<i64>)], scale: i64, format: &FormatTiming) {
-    let file_end = format
-        .duration
-        .filter(|duration| *duration > 0)
-        .map(|duration| duration + format.start.unwrap_or(0));
-    let mut order: Vec<usize> = (0..chapters.len()).collect();
-    order.sort_by_key(|index| chapters[*index].0);
-    for (position, index) in order.iter().enumerate() {
-        let (start, end) = chapters[*index];
-        if end.is_some() {
-            continue;
-        }
-        let mut limit = file_end.map(|end| rational::rescale(end, scale, MICROS));
-        if let Some(next) = order.get(position + 1).map(|next| chapters[*next].0)
-            && next > start
-            && limit.is_none_or(|limit| next < limit)
-        {
-            limit = Some(next);
-        }
-        chapters[*index].1 = Some(limit.filter(|limit| *limit >= start).unwrap_or(start));
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -201,6 +211,7 @@ mod tests {
             start,
             duration,
             is_text,
+            bit_rate: None,
         }
     }
 
@@ -211,7 +222,7 @@ mod tests {
             stream(1000, Some(-21), None, false),
             stream(90_000, None, None, false),
         ];
-        let format = FormatTiming::estimate(&mut streams, Some(2_021_000), 34_969);
+        let format = FormatTiming::estimate(&mut streams, Some(2_021_000), 34_969, 0);
         assert_eq!(format.start, Some(-21_000));
         assert_eq!(format.duration, Some(2_021_000));
         assert_eq!(format.bit_rate, Some(138_422), "truncated, not rounded");
@@ -225,13 +236,13 @@ mod tests {
             stream(1000, Some(5000), Some(1000), false),
             stream(1000, Some(4500), Some(10), true),
         ];
-        let format = FormatTiming::estimate(&mut streams, None, 1000);
+        let format = FormatTiming::estimate(&mut streams, None, 1000, 0);
         assert_eq!(format.start, Some(4_500_000), "half a second earlier wins");
         let mut streams = [
             stream(1000, Some(5000), Some(1000), false),
             stream(1000, Some(0), Some(10), true),
         ];
-        let format = FormatTiming::estimate(&mut streams, None, 1000);
+        let format = FormatTiming::estimate(&mut streams, None, 1000, 0);
         assert_eq!(
             format.start,
             Some(5_000_000),
@@ -241,20 +252,18 @@ mod tests {
     }
 
     #[test]
-    fn open_chapters_end_at_the_next_or_the_file() {
-        let format = FormatTiming {
-            start: Some(0),
-            duration: Some(3_000_000),
-            bit_rate: None,
-        };
-        let mut chapters = [(1000, None), (0, None), (2000, Some(2500))];
-        chapter_ends(&mut chapters, 1000, &format);
+    fn durations_from_bit_rates_when_nothing_has_one() {
+        let mut streams = [StreamTiming {
+            bit_rate: Some(128_000),
+            ..stream(44_100, None, None, false)
+        }];
+        let format = FormatTiming::estimate(&mut streams, None, 160_100, 100);
         assert_eq!(
-            chapters,
-            [(1000, Some(2000)), (0, Some(1000)), (2000, Some(2500))]
+            streams[0].duration,
+            Some(441_000),
+            "160 000 bytes at 128 kb/s: 10 s"
         );
-        let mut last = [(2000, None)];
-        chapter_ends(&mut last, 1000, &format);
-        assert_eq!(last, [(2000, Some(3000))]);
+        assert_eq!(format.duration, Some(10_000_000));
+        assert_eq!(format.bit_rate, Some(128_080), "then from the whole file");
     }
 }

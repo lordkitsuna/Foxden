@@ -5,16 +5,23 @@
 //! [`ProbeError::Unsupported`]: the caller falls back to ffprobe, whose JSON
 //! deserializes into the same type.
 
+mod attached_picture;
 mod byte_cursor;
+mod chapter_list;
 mod codec_names;
 mod codec_tag;
 mod container;
+mod flac_probe;
 mod format_timing;
 mod matroska;
+mod metadata;
 mod mp4;
 mod probe_error;
 mod probe_result;
 mod rational;
+mod vorbis_comment;
+mod wav_probe;
+mod wave_format;
 
 use std::fs::File;
 use std::io::BufReader;
@@ -61,8 +68,8 @@ pub fn probe_reader<R: Read + Seek>(reader: &mut R, size: u64) -> Result<ProbeRe
         Container::Matroska => matroska::probe(reader, size),
         Container::MpegTs | Container::M2Ts => Err(ProbeError::Unsupported("MPEG-TS")),
         Container::Avi => Err(ProbeError::Unsupported("AVI")),
-        Container::Wav => Err(ProbeError::Unsupported("WAV")),
-        Container::Flac => Err(ProbeError::Unsupported("FLAC")),
+        Container::Wav => wav_probe::probe(reader, size),
+        Container::Flac => flac_probe::probe(reader, size),
         Container::Ogg => Err(ProbeError::Unsupported("Ogg")),
         Container::Asf => Err(ProbeError::Unsupported("ASF")),
         Container::Mp3 => Err(ProbeError::Unsupported("MP3")),

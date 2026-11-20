@@ -7,6 +7,7 @@ use crate::codec_names;
 use crate::codec_tag::CodecTag;
 use crate::matroska::matroska_track::MatroskaTrack;
 use crate::matroska::matroska_track::TYPE_VIDEO;
+use crate::wave_format::WaveFormat;
 
 /// `ff_mkv_codec_tags`: the first entry whose id is a prefix of the
 /// track's `CodecID` wins, so the order matters.
@@ -177,39 +178,13 @@ fn bitmap_codec(fourcc: [u8; 4]) -> Option<CodecName> {
         .map(|(_, codec)| *codec)
 }
 
-/// A `WAVEFORMATEX` (and `WAVEFORMATEXTENSIBLE`) header: format tag,
-/// channels and bits per sample (`ff_get_wav_header`).
+/// An ACM track's `WAVEFORMATEX`: codec, tag and channels.
 fn wave_format(private: &[u8]) -> MatroskaCodec {
-    let format = u16::from_le_bytes([private[0], private[1]]);
-    let channels = u16::from_le_bytes([private[2], private[3]]);
-    let bits = u16::from_le_bytes([private[14], private[15]]);
-    let tag = match private.get(24..28) {
-        Some(sub_format) if format == 0xFFFE => {
-            u32::from_le_bytes([sub_format[0], sub_format[1], sub_format[2], sub_format[3]])
-        }
-        _ => u32::from(format),
-    };
-    let codec = match (tag, bits) {
-        (0x0001, 8) => Some(codec_names::PCM_U8),
-        (0x0001, 24) => Some(codec_names::PCM_S24LE),
-        (0x0001, 32) => Some(codec_names::PCM_S32LE),
-        (0x0001, _) => Some(codec_names::PCM_S16LE),
-        (0x0003, 64) => Some(codec_names::PCM_F64LE),
-        (0x0003, _) => Some(codec_names::PCM_F32LE),
-        (0x0050, _) => Some(codec_names::MP2),
-        (0x0055, _) => Some(codec_names::MP3),
-        (0x00FF, _) => Some(codec_names::AAC),
-        (0x0161, _) => Some(codec_names::WMAV2),
-        (0x2000, _) => Some(codec_names::AC3),
-        (0x2001, _) => Some(codec_names::DTS),
-        (0xF1AC, _) => Some(codec_names::FLAC),
-        _ => None,
-    };
-    MatroskaCodec {
-        codec,
-        tag: CodecTag(tag),
-        channels: Some(channels),
-    }
+    WaveFormat::parse(private).map_or_else(MatroskaCodec::default, |format| MatroskaCodec {
+        codec: format.codec,
+        tag: format.tag,
+        channels: Some(format.channels),
+    })
 }
 
 #[cfg(test)]
@@ -247,6 +222,7 @@ mod tests {
         let mut wave = vec![0_u8; 18];
         wave[0] = 0x55;
         wave[2] = 2;
+        wave[4..8].copy_from_slice(&44_100_u32.to_le_bytes());
         let acm = MatroskaCodec::of(&track("A_MS/ACM", &wave, 0));
         assert_eq!(
             (acm.codec, acm.tag.hex(), acm.channels),

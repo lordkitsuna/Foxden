@@ -115,6 +115,41 @@ make hevc_ac3_flac.mkv "${video[@]}" "${tone[@]}" "${tone2[@]}" -map 0:v -map 1:
     -c:v libx265 -preset ultrafast -crf 40 -x265-params log-level=error \
     -c:a:0 ac3 -b:a:0 96k -c:a:1 flac -disposition:a:0 default -disposition:a:1 0
 
+# WAV: plain PCM with INFO tags; 24-bit 5.1 (WAVE_FORMAT_EXTENSIBLE);
+# RF64 with broadcast (bext) fields.
+make tags.wav -f lavfi -i "sine=frequency=440:sample_rate=22050:duration=1" -ac 2 \
+    -c:a pcm_s16le -metadata title="Wave Title" -metadata artist="Wave Artist"
+make surround.wav -f lavfi -i "sine=frequency=440:sample_rate=8000:duration=1" \
+    -af "pan=5.1|c0=c0|c1=c0|c2=c0|c3=c0|c4=c0|c5=c0" -c:a pcm_s24le
+make broadcast_rf64.wav -f lavfi -i "sine=frequency=440:sample_rate=48000:duration=1" \
+    -c:a pcm_s16le -rf64 always -write_bext 1 -metadata description="Bext description" \
+    -metadata originator=Fixture -metadata origination_date=2026-11-20 \
+    -metadata origination_time=12:34:56 -metadata time_reference=480000 \
+    -metadata coding_history="A=PCM,F=48000"
+
+# FLAC with tags and a front cover.
+cover=$(mktemp --suffix=.png)
+"$ffmpeg" "${common[@]}" -f lavfi -i "testsrc2=size=64x64:duration=1" -frames:v 1 "$cover"
+make cover.flac "${tone[@]}" -i "$cover" -map 0 -map 1 -c:a flac -c:v png \
+    -disposition:v attached_pic -metadata:s:v title="Album cover" -metadata:s:v comment="Cover (front)" \
+    -metadata title="Flac Title" -metadata artist="Flac Artist" -metadata album="Flac Album" \
+    -metadata track=2/9 -metadata date=2026
+rm -f "$cover"
+
+# Hand-built audio edge cases (scripts/make-edge-audio.py).
+edge_audio() {
+    local name=$1
+    shift
+    if [[ ! -e $name ]]; then
+        python3 "$(dirname "$out")/../scripts/make-edge-audio.py" "$@"
+        "$ffprobe" -v quiet -print_format json -show_streams -show_chapters -show_format \
+            "$name" > "${name%.*}.ffprobe.json"
+        echo "made $name ($(stat -c %s "$name") bytes)"
+    fi
+}
+edge_audio cue_points.wav wav cue_points.wav
+edge_audio edge_cues.flac flac cover.flac edge_cues.flac
+
 # Hand-built Matroska edge cases (no ffmpeg muxer writes these).
 if [[ ! -e edge_cases.mkv ]]; then
     python3 "$(dirname "$out")/../scripts/make-edge-mkv.py" edge_cases.mkv
