@@ -162,6 +162,35 @@ impl<'pool> DeviceRepository<'pool> {
         Ok(device_ids)
     }
 
+    /// Deletes the device holding `token` (exact match; Jellyfin's
+    /// `Logout(accessToken)`). Returns its device id when there was one.
+    ///
+    /// # Errors
+    /// The query fails.
+    pub async fn delete_by_access_token(&self, token: &str) -> Result<Option<String>, Error> {
+        let device_id = sqlx::query_scalar!(
+            "DELETE FROM devices WHERE access_token = $1 RETURNING device_id",
+            token,
+        )
+        .fetch_optional(self.pool)
+        .await?;
+        Ok(device_id)
+    }
+
+    /// The device's custom name (`DeviceOptions.CustomName`), if set.
+    ///
+    /// # Errors
+    /// The query fails.
+    pub async fn custom_name(&self, device_id: &str) -> Result<Option<String>, Error> {
+        let name = sqlx::query_scalar!(
+            "SELECT custom_name FROM device_options WHERE device_id = $1",
+            device_id,
+        )
+        .fetch_optional(self.pool)
+        .await?;
+        Ok(name.flatten())
+    }
+
     /// The session holding `token`.
     ///
     /// # Errors

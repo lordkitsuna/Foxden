@@ -24,7 +24,9 @@ use crate::JsonBodyRejection;
 use crate::Negotiation;
 use crate::QueryParams;
 use crate::RequestAuth;
-use crate::SessionActivity;
+use crate::SessionUser;
+use crate::session_activity;
+use crate::session_activity::SessionClient;
 use crate::user_checks;
 use crate::user_dto;
 
@@ -138,17 +140,21 @@ async fn open_session(
             .map_err(user_checks::login_error)?;
     check_session_limits(state, &user, &client.device_id)?;
     let token = new_token(state, user.id, &client).await?;
-    let session = state.sessions.log_activity(&SessionActivity {
-        app_name: &client.app,
-        app_version: &client.app_version,
-        device_id: &client.device_id,
-        device_name: &client.device_name,
-        remote_end_point: &remote_ip.to_string(),
-        user_id: user.id,
-        user_name: &user.username,
-        server_id: &state.identity.id,
-        now,
-    });
+    let session = session_activity::log_activity(
+        state,
+        SessionClient {
+            app_name: &client.app,
+            app_version: &client.app_version,
+            device_id: &client.device_id,
+            device_name: &client.device_name,
+        },
+        remote_ip,
+        Some(SessionUser {
+            id: user.id,
+            name: &user.username,
+        }),
+    )
+    .await?;
     negotiation.json(&AuthenticationResult {
         access_token: Some(token),
         server_id: Some(state.identity.id.clone()),
@@ -164,7 +170,7 @@ fn check_session_limits(
     device_id: &str,
 ) -> Result<(), ApiError> {
     let forbidden = ApiError::Exception(StatusCode::FORBIDDEN);
-    if !user_checks::can_access_device(user, device_id) {
+    if !user_checks::can_access_device(state, user, device_id) {
         return Err(forbidden);
     }
     let limit = user.max_active_sessions;

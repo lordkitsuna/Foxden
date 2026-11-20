@@ -1,19 +1,31 @@
-//! `SessionRegistry`: the active sessions, in memory (Jellyfin
-//! `SessionManager._activeConnections`). P4.6 adds capabilities, playback
-//! state and the session endpoints.
+//! `SessionRegistry`: the active sessions and the capabilities devices
+//! reported, in memory (Jellyfin `SessionManager._activeConnections` and
+//! `DeviceManager._capabilitiesMap`). Nothing survives a restart, as in
+//! Jellyfin.
 
 use std::collections::HashMap;
 use std::sync::Mutex;
+use std::sync::MutexGuard;
 use std::sync::PoisonError;
 
 use chrono::DateTime;
+use chrono::Duration;
 use chrono::Utc;
 use jf_core::md5_guid;
 use jf_model::JfGuid;
 use jf_model::generated::objects::ClientCapabilitiesDto;
 use jf_model::generated::objects::PlayerStateInfo;
 use jf_model::generated::objects::SessionInfoDto;
+use jf_model::generated::objects::SessionUserInfo;
+use thiserror::Error;
 use uuid::Uuid;
+
+/// The user a session belongs to.
+#[derive(Debug, Clone, Copy)]
+pub struct SessionUser<'a> {
+    pub id: Uuid,
+    pub name: &'a str,
+}
 
 /// A request's activity on a session (`LogSessionActivity`'s arguments).
 #[derive(Debug, Clone, Copy)]
@@ -22,22 +34,67 @@ pub struct SessionActivity<'a> {
     pub app_version: &'a str,
     pub device_id: &'a str,
     pub device_name: &'a str,
+    /// The device's custom name (`DeviceOptions.CustomName`), used when a
+    /// session starts.
+    pub custom_device_name: Option<&'a str>,
     pub remote_end_point: &'a str,
-    pub user_id: Uuid,
-    pub user_name: &'a str,
+    /// `None` for an API key's session.
+    pub user: Option<SessionUser<'a>>,
     pub server_id: &'a str,
     pub now: DateTime<Utc>,
 }
 
-/// The active sessions, keyed by client name + device id (ignoring case).
+/// Why a session operation failed.
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+pub enum SessionError {
+    /// `ResourceNotFoundException` (404).
+    #[error("Session {0} not found.")]
+    NotFound(String),
+    /// `ArgumentException` (400).
+    #[error("The requested user is already the primary user of the session.")]
+    PrimaryUser,
+    /// The user to add does not exist (Jellyfin dereferences null: 500).
+    #[error("User not found")]
+    UnknownUser,
+}
+
+#[derive(Debug, Default)]
+struct State {
+    /// Keyed by client name + device id (`OrdinalIgnoreCase`).
+    sessions: HashMap<String, SessionInfoDto>,
+    /// Keyed by device id (ordinal).
+    capabilities: HashMap<String, ClientCapabilitiesDto>,
+}
+
+/// The active sessions.
 #[derive(Debug, Default)]
 pub struct SessionRegistry {
-    sessions: Mutex<HashMap<String, SessionInfoDto>>,
+    state: Mutex<State>,
 }
 
 /// .NET `StringComparer.OrdinalIgnoreCase` key.
 fn session_key(app_name: &str, device_id: &str) -> String {
     format!("{app_name}{device_id}").to_uppercase()
+}
+
+/// `new ClientCapabilities()`: unlike `ClientCapabilitiesDto`, it supports
+/// a persistent identifier by default.
+#[must_use]
+pub fn default_capabilities() -> ClientCapabilitiesDto {
+    ClientCapabilitiesDto {
+        supports_persistent_identifier: true,
+        ..ClientCapabilitiesDto::default()
+    }
+}
+
+/// `SessionInfo.ContainsUser`: the primary or an additional user.
+fn contains_user(session: &SessionInfoDto, user_id: JfGuid) -> bool {
+    session.user_id == user_id
+        || session
+            .additional_users
+            .iter()
+            .flatten()
+            .any(|user| user.user_id == user_id)
 }
 
 impl SessionRegistry {
@@ -46,19 +103,25 @@ impl SessionRegistry {
         Self::default()
     }
 
-    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<String, SessionInfoDto>> {
-        self.sessions.lock().unwrap_or_else(PoisonError::into_inner)
+    fn lock(&self) -> MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// `LogSessionActivity`: finds or starts the session and records the
     /// request on it; returns the session as `ToSessionInfoDto` shows it.
     pub fn log_activity(&self, activity: &SessionActivity<'_>) -> SessionInfoDto {
-        let mut sessions = self.lock();
-        let session = sessions
+        let mut state = self.lock();
+        let capabilities = state
+            .capabilities
+            .get(activity.device_id)
+            .cloned()
+            .unwrap_or_else(default_capabilities);
+        let session = state
+            .sessions
             .entry(session_key(activity.app_name, activity.device_id))
-            .or_insert_with(|| new_session(activity));
-        session.user_id = JfGuid::from(activity.user_id);
-        session.user_name = Some(activity.user_name.to_owned());
+            .or_insert_with(|| new_session(activity, capabilities));
+        session.user_id = JfGuid::from(activity.user.map_or_else(Uuid::nil, |user| user.id));
+        session.user_name = activity.user.map(|user| user.name.to_owned());
         session.remote_end_point = Some(activity.remote_end_point.to_owned());
         session.client = Some(activity.app_name.to_owned());
         if !session.has_custom_device_name
@@ -67,8 +130,17 @@ impl SessionRegistry {
             session.device_name = Some(activity.device_name.to_owned());
         }
         session.application_version = Some(activity.app_version.to_owned());
+        if activity.user.is_none() {
+            session.additional_users = Some(Vec::new());
+        }
         session.last_activity_date = activity.now.into();
         session.clone()
+    }
+
+    /// Every session, in no particular order.
+    #[must_use]
+    pub fn all(&self) -> Vec<SessionInfoDto> {
+        self.lock().sessions.values().cloned().collect()
     }
 
     /// How many sessions belong to the user.
@@ -76,16 +148,95 @@ impl SessionRegistry {
     pub fn count_for_user(&self, user_id: Uuid) -> usize {
         let user_id = JfGuid::from(user_id);
         self.lock()
+            .sessions
             .values()
             .filter(|session| session.user_id == user_id)
             .count()
+    }
+
+    /// Whether the device's reported capabilities (default: yes) allow
+    /// a persistent identifier.
+    #[must_use]
+    pub fn supports_persistent_identifier(&self, device_id: &str) -> bool {
+        self.lock()
+            .capabilities
+            .get(device_id)
+            .is_none_or(|capabilities| capabilities.supports_persistent_identifier)
+    }
+
+    /// `ReportCapabilities`: the session's capabilities, also kept for its
+    /// device's future sessions.
+    ///
+    /// # Errors
+    /// No session has this id.
+    pub fn report_capabilities(
+        &self,
+        session_id: &str,
+        capabilities: ClientCapabilitiesDto,
+    ) -> Result<(), SessionError> {
+        let mut state = self.lock();
+        let session = find(&mut state, session_id)?;
+        session.capabilities = Some(capabilities.clone());
+        session.playable_media_types = capabilities.playable_media_types.clone();
+        session.supported_commands = capabilities.supported_commands.clone();
+        // No session controller (WebSocket) yet: media and remote control
+        // stay unsupported whatever the client reports.
+        let device_id = session.device_id.clone().unwrap_or_default();
+        state.capabilities.insert(device_id, capabilities);
+        Ok(())
+    }
+
+    /// `AddAdditionalUser`: `name` is `None` for a user that does not exist,
+    /// which fails only once the session checks pass and the user is not
+    /// already there.
+    ///
+    /// # Errors
+    /// No such session, the user is its primary user, or it does not exist.
+    pub fn add_user(
+        &self,
+        session_id: &str,
+        user_id: Uuid,
+        name: Option<&str>,
+    ) -> Result<(), SessionError> {
+        let mut state = self.lock();
+        let session = find(&mut state, session_id)?;
+        let user_id = JfGuid::from(user_id);
+        if session.user_id == user_id {
+            return Err(SessionError::PrimaryUser);
+        }
+        let users = session.additional_users.get_or_insert_with(Vec::new);
+        if users.iter().all(|existing| existing.user_id != user_id) {
+            let name = name.ok_or(SessionError::UnknownUser)?;
+            users.push(SessionUserInfo {
+                user_id,
+                user_name: Some(name.to_owned()),
+            });
+        }
+        Ok(())
+    }
+
+    /// `RemoveAdditionalUser`.
+    ///
+    /// # Errors
+    /// No such session, or the user is its primary user.
+    pub fn remove_user(&self, session_id: &str, user_id: Uuid) -> Result<(), SessionError> {
+        let mut state = self.lock();
+        let session = find(&mut state, session_id)?;
+        let user_id = JfGuid::from(user_id);
+        if session.user_id == user_id {
+            return Err(SessionError::PrimaryUser);
+        }
+        if let Some(users) = &mut session.additional_users {
+            users.retain(|user| user.user_id != user_id);
+        }
+        Ok(())
     }
 
     /// Ends every session on this device, whatever its client or user
     /// (`Logout(Device)`: device ids compared ignoring case).
     pub fn end_device_sessions(&self, device_id: &str) {
         let device_id = device_id.to_uppercase();
-        self.lock().retain(|_, session| {
+        self.lock().sessions.retain(|_, session| {
             session
                 .device_id
                 .as_deref()
@@ -94,25 +245,134 @@ impl SessionRegistry {
     }
 }
 
+/// `GetSession(sessionId)`: by id, ordinal.
+fn find<'state>(
+    state: &'state mut State,
+    session_id: &str,
+) -> Result<&'state mut SessionInfoDto, SessionError> {
+    state
+        .sessions
+        .values_mut()
+        .find(|session| session.id.as_deref() == Some(session_id))
+        .ok_or_else(|| SessionError::NotFound(session_id.to_owned()))
+}
+
+/// `SessionManager.GetSessions`' filters.
+#[derive(Debug, Clone, Copy)]
+pub struct SessionFilter<'a> {
+    /// `deviceId`, ignoring case.
+    pub device_id: Option<&'a str>,
+    /// The caller: `None` for an API key (an administrator who may control
+    /// others).
+    pub caller: Option<SessionCaller>,
+    /// `controllableByUserId`, already checked against the caller.
+    pub controllable_by: Option<ControlledUser<'a>>,
+    /// `activeWithinSeconds` (> 0), against `now`.
+    pub active_within_seconds: Option<i32>,
+    pub now: DateTime<Utc>,
+}
+
+/// The calling user's relevant permissions.
+#[derive(Debug, Clone, Copy)]
+pub struct SessionCaller {
+    pub id: Uuid,
+    pub is_admin: bool,
+    pub can_control_others: bool,
+}
+
+/// The user a `controllableByUserId` query names.
+#[derive(Clone, Copy)]
+pub struct ControlledUser<'a> {
+    pub enable_shared_device_control: bool,
+    /// Whether the caller may use a device (`CanAccessDevice`); `None` for
+    /// an API key.
+    pub can_access_device: Option<&'a dyn Fn(&str) -> bool>,
+}
+
+impl std::fmt::Debug for ControlledUser<'_> {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("ControlledUser")
+            .field(
+                "enable_shared_device_control",
+                &self.enable_shared_device_control,
+            )
+            .field("checks_devices", &self.can_access_device.is_some())
+            .finish()
+    }
+}
+
+/// `GetSessions` after the caller and the controlled user were found.
+#[must_use]
+pub fn filter_sessions(
+    sessions: Vec<SessionInfoDto>,
+    filter: &SessionFilter<'_>,
+) -> Vec<SessionInfoDto> {
+    let caller_id = JfGuid::from(filter.caller.map_or_else(Uuid::nil, |caller| caller.id));
+    let is_admin = filter.caller.is_none_or(|caller| caller.is_admin);
+    let can_control_others = filter.caller.is_none_or(|caller| caller.can_control_others);
+    let own =
+        |session: &SessionInfoDto| session.user_id.is_nil() || contains_user(session, caller_id);
+    let minimum_activity = filter
+        .active_within_seconds
+        .filter(|seconds| *seconds > 0)
+        .map(|seconds| filter.now - Duration::seconds(i64::from(seconds)));
+    let mut kept = Vec::new();
+    for session in sessions {
+        if let Some(device_id) = filter.device_id.filter(|id| !id.is_empty())
+            && session
+                .device_id
+                .as_deref()
+                .is_none_or(|id| id.to_uppercase() != device_id.to_uppercase())
+        {
+            continue;
+        }
+        let visible = match &filter.controllable_by {
+            Some(controlled) => {
+                session.supports_remote_control
+                    && (controlled.enable_shared_device_control || !session.user_id.is_nil())
+                    && (can_control_others || own(&session))
+                    && controlled.can_access_device.is_none_or(|can_access| {
+                        session
+                            .device_id
+                            .as_deref()
+                            .is_none_or(|id| id.trim().is_empty() || can_access(id))
+                    })
+            }
+            None => is_admin || own(&session),
+        };
+        let recent = minimum_activity
+            .is_none_or(|minimum| session.last_activity_date.into_datetime() >= minimum);
+        if visible && recent {
+            kept.push(session);
+        }
+    }
+    kept
+}
+
 /// `CreateSessionInfo` + `OnSessionStarted`: id = MD5 of the key, the
-/// device's capabilities (none reported yet: the defaults), and the
-/// `SessionInfo` constructor's empty lists and play state.
-fn new_session(activity: &SessionActivity<'_>) -> SessionInfoDto {
-    let device_name = if activity.device_name.is_empty() {
-        "Network Device"
-    } else {
-        activity.device_name
+/// device's reported (or default) capabilities, the custom device name if
+/// any, and the `SessionInfo` constructor's empty lists and play state.
+fn new_session(
+    activity: &SessionActivity<'_>,
+    capabilities: ClientCapabilitiesDto,
+) -> SessionInfoDto {
+    let custom_name = activity.custom_device_name.filter(|name| !name.is_empty());
+    let device_name = match custom_name {
+        Some(name) => name,
+        None if activity.device_name.is_empty() => "Network Device",
+        None => activity.device_name,
     };
     let key = format!("{}{}", activity.app_name, activity.device_id);
     SessionInfoDto {
         additional_users: Some(Vec::new()),
-        capabilities: Some(ClientCapabilitiesDto {
-            supports_persistent_identifier: true,
-            ..ClientCapabilitiesDto::default()
-        }),
+        playable_media_types: capabilities.playable_media_types.clone(),
+        supported_commands: capabilities.supported_commands.clone(),
+        capabilities: Some(capabilities),
         client: Some(activity.app_name.to_owned()),
         device_id: Some(activity.device_id.to_owned()),
         device_name: Some(device_name.to_owned()),
+        has_custom_device_name: custom_name.is_some(),
         id: Some(md5_guid(&key).simple().to_string()),
         is_active: true,
         now_playing_queue: Some(Vec::new()),
@@ -133,9 +393,12 @@ mod tests {
             app_version: "1.0",
             device_id: device,
             device_name: "Phone",
+            custom_device_name: None,
             remote_end_point: "192.168.1.5",
-            user_id: user,
-            user_name: "erin",
+            user: Some(SessionUser {
+                id: user,
+                name: "erin",
+            }),
             server_id: "s",
             now: Utc::now(),
         }
@@ -160,8 +423,70 @@ mod tests {
         let registry = SessionRegistry::new();
         let session = registry.log_activity(&activity("Web", "dev", Uuid::nil()));
         assert_eq!(session.id, Some(md5_guid("Webdev").simple().to_string()));
-        let capabilities = session.capabilities.unwrap();
-        assert!(capabilities.supports_persistent_identifier);
-        assert!(session.is_active);
+        let capabilities = session.capabilities.expect("capabilities");
+        assert!(
+            capabilities.supports_persistent_identifier,
+            "ClientCapabilities default"
+        );
+        assert!(session.is_active, "no controllers: active");
+    }
+
+    #[test]
+    fn capabilities_outlive_the_session() {
+        let registry = SessionRegistry::new();
+        let session = registry.log_activity(&activity("Web", "dev", Uuid::nil()));
+        let id = session.id.expect("id");
+        registry
+            .report_capabilities(&id, ClientCapabilitiesDto::default())
+            .expect("reported");
+        assert!(!registry.supports_persistent_identifier("dev"));
+        assert!(
+            registry.supports_persistent_identifier("DEV"),
+            "device ids are ordinal here"
+        );
+        registry.end_device_sessions("dev");
+        let next = registry.log_activity(&activity("Web", "dev", Uuid::nil()));
+        assert!(
+            !next
+                .capabilities
+                .expect("capabilities")
+                .supports_persistent_identifier
+        );
+        assert_eq!(
+            registry.report_capabilities("nope", default_capabilities()),
+            Err(SessionError::NotFound("nope".to_owned()))
+        );
+    }
+
+    #[test]
+    fn additional_users() {
+        let registry = SessionRegistry::new();
+        let owner = Uuid::new_v4();
+        let id = registry
+            .log_activity(&activity("Web", "dev", owner))
+            .id
+            .expect("id");
+        let guest = Uuid::new_v4();
+        registry.add_user(&id, guest, Some("guest")).expect("added");
+        registry
+            .add_user(&id, guest, None)
+            .expect("added once; not looked up again");
+        assert_eq!(
+            registry.all()[0].additional_users.as_ref().map(Vec::len),
+            Some(1)
+        );
+        assert_eq!(
+            registry.add_user(&id, owner, Some("erin")),
+            Err(SessionError::PrimaryUser)
+        );
+        assert_eq!(
+            registry.add_user(&id, Uuid::new_v4(), None),
+            Err(SessionError::UnknownUser)
+        );
+        registry.remove_user(&id, guest).expect("removed");
+        assert_eq!(
+            registry.all()[0].additional_users.as_ref().map(Vec::len),
+            Some(0)
+        );
     }
 }

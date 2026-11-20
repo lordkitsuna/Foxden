@@ -110,18 +110,19 @@ pub fn can_update_user(principal: &AuthorizationInfo, target: &UserDetails) -> b
     admin || target.enable_user_preference_access
 }
 
-/// `DeviceManager.CanAccessDevice`. No client has reported capabilities
-/// yet, so every device supports a persistent identifier (capabilities
-/// arrive in P4.6).
+/// `DeviceManager.CanAccessDevice`: administrators, `EnableAllDevices`, a
+/// device in `EnabledDevices` (ignoring case), or a device whose reported
+/// capabilities lack a persistent identifier.
 #[must_use]
-pub fn can_access_device(user: &UserDetails, device_id: &str) -> bool {
-    let device_id = device_id.to_uppercase();
+pub fn can_access_device(state: &AppState, user: &UserDetails, device_id: &str) -> bool {
+    let upper = device_id.to_uppercase();
     user.has_permission(PermissionKind::EnableAllDevices)
         || user.has_permission(PermissionKind::IsAdministrator)
         || user
             .preference("EnabledDevices")
             .iter()
-            .any(|enabled| enabled.to_uppercase() == device_id)
+            .any(|enabled| enabled.to_uppercase() == upper)
+        || !state.sessions.supports_persistent_identifier(device_id)
 }
 
 /// Ends the sessions of devices whose tokens were revoked.

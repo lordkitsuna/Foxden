@@ -183,6 +183,24 @@ impl<'pool> UserRepository<'pool> {
         Ok(())
     }
 
+    /// `LogSessionActivity`'s user update: last activity becomes `now` when
+    /// it is unset or more than 60 seconds older.
+    ///
+    /// # Errors
+    /// The query fails.
+    pub async fn touch_activity(&self, id: Uuid, now: DateTime<Utc>) -> Result<(), Error> {
+        sqlx::query!(
+            "UPDATE users SET last_activity_date = $2
+             WHERE id = $1
+               AND (last_activity_date IS NULL OR last_activity_date < $2::timestamptz - interval '60 seconds')",
+            id,
+            now,
+        )
+        .execute(self.pool)
+        .await?;
+        Ok(())
+    }
+
     /// A failed login, in one statement: the count goes up by one and the
     /// user is disabled when it reaches `login_attempts_before_lockout`.
     /// Returns whether this attempt locked the user out.

@@ -10,6 +10,7 @@ use crate::AppState;
 use crate::RoutePaths;
 use crate::branding_routes::BRANDING_ROUTES;
 use crate::localization_routes::LOCALIZATION_ROUTES;
+use crate::session_routes::SESSION_ROUTES;
 use crate::startup_routes::STARTUP_ROUTES;
 use crate::system_admin_routes::SYSTEM_ADMIN_ROUTES;
 use crate::system_routes::SYSTEM_ROUTES;
@@ -24,6 +25,7 @@ use crate::user_update_routes::USER_UPDATE_ROUTES;
 pub const ROUTE_TABLES: &[&[ApiRoute]] = &[
     BRANDING_ROUTES,
     LOCALIZATION_ROUTES,
+    SESSION_ROUTES,
     STARTUP_ROUTES,
     SYSTEM_ROUTES,
     SYSTEM_ADMIN_ROUTES,

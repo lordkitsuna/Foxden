@@ -302,21 +302,24 @@ supervisor, graceful shutdown).
   new_session`. `tests/user_management.rs` (mutation-checked). api-coverage 35 / 388. 260 tests.
   Dev Postgres now 19.0 (binaries swapped in place; the RC cluster's data
   stayed compatible).
+- P4.6a: Sessions (`session_routes.rs`, `session_activity.rs`,
+  `SessionRegistry` with device capabilities, additional users, filters):
+  GET /Sessions, POST /Sessions/Capabilities (+ /Full), /Sessions/Logout,
+  /Sessions/{id}/User/{userId} (POST, DELETE), GET /Auth/Providers,
+  /Auth/PasswordResetProviders. Custom device names, user activity touch,
+  `CanAccessDevice` with the capabilities clause. gen-model: delimited
+  list codecs (`manual::delimited`). `tests/sessions.rs` (mutation-checked). api-coverage 43 / 388. 266 tests.
+  Correction to the earlier note: `ClientCapabilitiesDto` defaults
+  `SupportsPersistentIdentifier` to false; only the query form and
+  `ClientCapabilities` default to true.
 
 ## Next
-P4.6: sessions and devices basics, API keys, QuickConnect. Read
-`SessionController`, `DevicesController`, `ApiKeyController`,
-`QuickConnectController` and `QuickConnectManager` at v10.11.11 first.
-Sessions: GET /Sessions (filters, `activeWithinSeconds`, controllable
-by), POST /Sessions/Capabilities (+ /Full; `SupportsPersistentIdentifier`
-must default to true when deserializing `ClientCapabilitiesDto`),
-POST /Sessions/Logout (revokes the caller's token, ends the session),
-custom device names (`device_options`, `HasCustomDeviceName`); Devices:
-GET/DELETE /Devices, /Devices/Info, /Devices/Options; Auth keys: GET/POST/
-DELETE /Auth/Keys; QuickConnect: Enabled, Initiate, Connect, Authorize,
-AuthenticateWithQuickConnect. Requests with a session token should record
-activity on the session (`LogSessionActivity` via
-`GetSessionByAuthenticationToken`). Then Milestone M1 check-in.
+P4.6b: `DevicesController` (GET/DELETE /Devices, GET /Devices/Info, GET/POST
+/Devices/Options — custom names, also updating live sessions) and
+`ApiKeyController` (GET/POST/DELETE /Auth/Keys). Read both controllers and
+`DeviceManager` (GetDevicesForUser, ToDeviceInfo, UpdateDeviceOptions,
+DeleteDevice) at v10.11.11 first. Then P4.6c QuickConnect, then the M1
+check-in.
 
 ## Notes / gotchas
 - Web client is Leptos islands (ADR 0007, user decision 2026-11-19);

@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT custom_name FROM device_options WHERE device_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "custom_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "device_options",
+            "name": "custom_name"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "a0750ea1bfcf6ba98ea6948b4c54f48fca5f1ac0d17fb0d34ce483216f2efa94"
+}

@@ -1340,9 +1340,15 @@ pub struct ClientCapabilitiesDto {
     pub device_profile: Option<DeviceProfile>,
     #[serde(rename = "IconUrl", skip_serializing_if = "Option::is_none")]
     pub icon_url: Option<String>,
-    #[serde(rename = "PlayableMediaTypes")]
+    #[serde(
+        rename = "PlayableMediaTypes",
+        deserialize_with = "crate::manual::delimited::comma"
+    )]
     pub playable_media_types: Vec<MediaType>,
-    #[serde(rename = "SupportedCommands")]
+    #[serde(
+        rename = "SupportedCommands",
+        deserialize_with = "crate::manual::delimited::comma"
+    )]
     pub supported_commands: Vec<GeneralCommandType>,
     #[serde(rename = "SupportsMediaControl")]
     pub supports_media_control: bool,
@@ -1462,7 +1468,7 @@ pub struct CountryInfo {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct CreatePlaylistDto {
-    #[serde(rename = "Ids")]
+    #[serde(rename = "Ids", deserialize_with = "crate::manual::delimited::comma")]
     pub ids: Vec<JfGuid>,
     #[serde(rename = "IsPublic")]
     pub is_public: bool,
@@ -1988,9 +1994,17 @@ impl Default for GeneralCommandMessage {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct GetProgramsDto {
-    #[serde(rename = "ChannelIds", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "ChannelIds",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::delimited::comma_optional"
+    )]
     pub channel_ids: Option<Vec<JfGuid>>,
-    #[serde(rename = "EnableImageTypes", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "EnableImageTypes",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::delimited::comma_optional"
+    )]
     pub enable_image_types: Option<Vec<ImageType>>,
     #[serde(
         rename = "EnableImages",
@@ -2006,11 +2020,23 @@ pub struct GetProgramsDto {
         deserialize_with = "crate::manual::nullable::empty_as_none"
     )]
     pub enable_user_data: Option<bool>,
-    #[serde(rename = "Fields", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "Fields",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::delimited::comma_optional"
+    )]
     pub fields: Option<Vec<ItemFields>>,
-    #[serde(rename = "GenreIds", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "GenreIds",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::delimited::comma_optional"
+    )]
     pub genre_ids: Option<Vec<JfGuid>>,
-    #[serde(rename = "Genres", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "Genres",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::delimited::pipe_optional"
+    )]
     pub genres: Option<Vec<String>>,
     #[serde(
         rename = "HasAired",
@@ -2098,9 +2124,17 @@ pub struct GetProgramsDto {
     pub min_start_date: Option<JfDateTime>,
     #[serde(rename = "SeriesTimerId", skip_serializing_if = "Option::is_none")]
     pub series_timer_id: Option<String>,
-    #[serde(rename = "SortBy", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "SortBy",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::delimited::comma_optional"
+    )]
     pub sort_by: Option<Vec<ItemSortBy>>,
-    #[serde(rename = "SortOrder", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "SortOrder",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::delimited::comma_optional"
+    )]
     pub sort_order: Option<Vec<SortOrder>>,
     #[serde(
         rename = "StartIndex",
@@ -6988,7 +7022,11 @@ pub struct UpdateMediaPathRequestDto {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct UpdatePlaylistDto {
-    #[serde(rename = "Ids", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "Ids",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::manual::delimited::comma_optional"
+    )]
     pub ids: Option<Vec<JfGuid>>,
     #[serde(
         rename = "IsPublic",

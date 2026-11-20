@@ -113,7 +113,7 @@ async fn public_users(
             .and_then(|principal| principal.device_id.as_deref())
             .filter(|id| !id.trim().is_empty());
         if let Some(device_id) = device_id {
-            users.retain(|user| user_checks::can_access_device(user, device_id));
+            users.retain(|user| user_checks::can_access_device(&state, user, device_id));
         }
         if !state.is_in_local_network(origin.remote_ip.to_canonical()) {
             users.retain(|user| user.has_permission(PermissionKind::EnableRemoteAccess));

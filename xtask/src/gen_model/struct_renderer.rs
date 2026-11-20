@@ -14,6 +14,31 @@ use crate::gen_model::naming;
 use crate::gen_model::schemas;
 use crate::gen_model::schemas::Schemas;
 
+/// List properties the server reads with `JsonCommaDelimitedCollection`/
+/// `JsonPipeDelimitedCollectionConverterFactory`: a JSON array or one
+/// delimited string (schema, property, codec module function).
+const DELIMITED: &[(&str, &str, &str)] = &[
+    ("ClientCapabilitiesDto", "PlayableMediaTypes", "comma"),
+    ("ClientCapabilitiesDto", "SupportedCommands", "comma"),
+    ("CreatePlaylistDto", "Ids", "comma"),
+    ("GetProgramsDto", "ChannelIds", "comma"),
+    ("GetProgramsDto", "SortBy", "comma"),
+    ("GetProgramsDto", "SortOrder", "comma"),
+    ("GetProgramsDto", "Genres", "pipe"),
+    ("GetProgramsDto", "GenreIds", "comma"),
+    ("GetProgramsDto", "EnableImageTypes", "comma"),
+    ("GetProgramsDto", "Fields", "comma"),
+    ("UpdatePlaylistDto", "Ids", "comma"),
+];
+
+/// The delimited-list codec of `schema.property`, if it has one.
+fn delimited_codec(schema: &str, property: &str) -> Option<&'static str> {
+    DELIMITED
+        .iter()
+        .find(|(owner, name, _)| *owner == schema && *name == property)
+        .map(|(_, _, codec)| *codec)
+}
+
 /// How the server reads and writes a field's type when it is nullable.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum FieldKind {
@@ -74,7 +99,19 @@ impl<'spec> StructRenderer<'_, 'spec> {
             if nullable {
                 rust_type = format!("Option<{rust_type}>");
             }
-            body.push_str(&field_attribute(json_name, nullable, field_type.kind));
+            let mut attribute = field_attribute(json_name, nullable, field_type.kind);
+            if let Some(codec) = delimited_codec(name, json_name) {
+                let function = if nullable {
+                    format!("{codec}_optional")
+                } else {
+                    codec.to_owned()
+                };
+                attribute = attribute.replace(
+                    ")]\n",
+                    &format!(", deserialize_with = \"crate::manual::delimited::{function}\")]\n"),
+                );
+            }
+            body.push_str(&attribute);
             body.push_str(&format!("    pub {rust_name}: {rust_type},\n"));
             if let Some(expression) = self.default_expression(&context, property)? {
                 defaults.push(FieldDefault {

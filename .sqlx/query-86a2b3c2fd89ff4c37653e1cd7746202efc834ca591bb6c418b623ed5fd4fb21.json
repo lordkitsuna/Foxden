@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE users SET last_activity_date = $2\n             WHERE id = $1\n               AND (last_activity_date IS NULL OR last_activity_date < $2::timestamptz - interval '60 seconds')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "86a2b3c2fd89ff4c37653e1cd7746202efc834ca591bb6c418b623ed5fd4fb21"
+}

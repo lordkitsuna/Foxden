@@ -406,6 +406,64 @@ processing request.". A `{userId}` that is not a GUID is a validation 400
   `/Users/{userId}/Configuration` (the `userId` variants), and
   `POST /Users/{userId}/EasyPassword` (`[Authorize]`, always an empty 403).
 
+## Sessions (`SessionController`, `SessionManager`)
+
+- Sessions live in memory only and start when a client logs in or reports
+  capabilities (`RequestHelpers.GetSession` → `LogSessionActivity`); an
+  ordinary authenticated request does not start one. `LogSessionActivity`
+  needs non-empty client, version and device id (`ArgumentException`,
+  400), uses the request's authorization fields (header values win over
+  the token's device), and moves the user's `LastActivityDate` when it is
+  more than 60 seconds old. An API key's session has the empty user id
+  and no additional users.
+- A new session takes the device's `CustomName` (`device_options`) with
+  `HasCustomDeviceName` true, else the client's name ("Network Device"
+  when empty), and the capabilities last reported for that device id
+  (ordinal), else `new ClientCapabilities()` (`SupportsPersistentIdentifier`
+  true). Without a WebSocket controller, `SupportsMediaControl` and
+  `SupportsRemoteControl` are false and `IsActive` is true.
+- `GET /Sessions` (`[Authorize]`): `deviceId` (ignoring case);
+  `controllableByUserId` (another user than the caller needs an
+  administrator: `SecurityException` 403; the empty GUID means the caller)
+  keeps sessions that support remote control, have a user unless the
+  controlled user has `EnableSharedDeviceControl`, belong to the caller (or
+  are anonymous) unless the caller has `EnableRemoteControlOfOtherUsers`,
+  and whose device the caller may use (`CanAccessDevice`; API keys skip
+  this); without it, non-administrators see only their own (primary or
+  additional user) and anonymous sessions. A caller user that no longer
+  exists, or an unknown controlled user, gets `[]`.
+  `activeWithinSeconds` > 0 keeps sessions active since then.
+- `POST /Sessions/Capabilities?id=` (query `playableMediaTypes`,
+  `supportedCommands` comma lists, unknown values skipped;
+  `supportsMediaControl` default false, `supportsPersistentIdentifier`
+  default true) and `/Sessions/Capabilities/Full?id=` (body
+  `capabilities`; `ClientCapabilitiesDto` has no initializer, so a missing
+  `SupportsPersistentIdentifier` is false): blank `id` → the caller's
+  session; unknown → `ResourceNotFoundException` 404. Stored on the session
+  (also its `PlayableMediaTypes`/`SupportedCommands`) and for its device.
+  `CanAccessDevice` admits a device whose capabilities lack a persistent
+  identifier.
+- `POST /Sessions/Logout`: deletes the device holding the caller's token
+  (exact) and ends every session with that device id (ignoring case). 204.
+- `POST`/`DELETE /Sessions/{sessionId}/User/{userId}`: session by id
+  (ordinal; unknown 404); the primary user → 400; adding an unknown user
+  is Jellyfin's null dereference (500) unless already listed. 204.
+- `GET /Auth/Providers`, `/Auth/PasswordResetProviders`
+  (`RequiresElevation`): `[{Id: <type full name>, Name}]` — "Default" and
+  "Default Password Reset Provider".
+- Not yet (need WebSocket controllers or items): `/Sessions/{id}/Viewing`,
+  `/Playing*`, `/System/*`, `/Command*`, `/Message`, `/Sessions/Viewing`.
+
+## Delimited list properties
+
+`JsonCommaDelimitedCollectionConverterFactory` / `...Pipe...` on
+`ClientCapabilitiesDto.PlayableMediaTypes`/`SupportedCommands`,
+`CreatePlaylistDto.Ids`, `UpdatePlaylistDto.Ids` and `GetProgramsDto`
+(`ChannelIds`, `SortBy`, `SortOrder`, `GenreIds`, `EnableImageTypes`,
+`Fields`; `Genres` with `|`): a JSON array reads as usual (strictly); a
+string is split, empty entries dropped, each entry trimmed, entries that do
+not convert skipped. gen-model attaches `manual::delimited` to these.
+
 ## Startup wizard (`FirstTimeSetupOrElevated`)
 
 - `GET /Startup/Configuration`: `ServerName`, `UICulture`,

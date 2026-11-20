@@ -1,5 +1,6 @@
 //! Hand-written parts of jf-model (never generated).
 
+pub mod delimited;
 pub mod error;
 pub mod jf_date_time;
 pub mod jf_guid;
