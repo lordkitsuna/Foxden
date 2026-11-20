@@ -8,6 +8,7 @@ use jf_core::ServerIdentity;
 use jf_db::Database;
 
 use crate::ConfigStore;
+use crate::QuickConnect;
 use crate::ServerEnvironment;
 use crate::SessionRegistry;
 
@@ -24,10 +25,12 @@ pub struct AppState {
     pub environment: Arc<ServerEnvironment>,
     /// The active sessions.
     pub sessions: Arc<SessionRegistry>,
+    /// Pending and authorized QuickConnect requests.
+    pub quick_connect: Arc<QuickConnect>,
 }
 
 impl AppState {
-    /// State with no active sessions.
+    /// State with no active sessions or QuickConnect requests.
     #[must_use]
     pub fn new(
         config: Arc<ConfigStore>,
@@ -41,6 +44,7 @@ impl AppState {
             identity,
             environment,
             sessions: Arc::new(SessionRegistry::new()),
+            quick_connect: Arc::new(QuickConnect::new()),
         }
     }
 

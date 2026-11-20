@@ -12,6 +12,8 @@ use crate::api_key_routes::API_KEY_ROUTES;
 use crate::branding_routes::BRANDING_ROUTES;
 use crate::device_routes::DEVICE_ROUTES;
 use crate::localization_routes::LOCALIZATION_ROUTES;
+use crate::quick_connect_routes::HIDDEN_QUICK_CONNECT_ROUTES;
+use crate::quick_connect_routes::QUICK_CONNECT_ROUTES;
 use crate::session_routes::SESSION_ROUTES;
 use crate::startup_routes::STARTUP_ROUTES;
 use crate::system_admin_routes::SYSTEM_ADMIN_ROUTES;
@@ -29,6 +31,7 @@ pub const ROUTE_TABLES: &[&[ApiRoute]] = &[
     BRANDING_ROUTES,
     DEVICE_ROUTES,
     LOCALIZATION_ROUTES,
+    QUICK_CONNECT_ROUTES,
     SESSION_ROUTES,
     STARTUP_ROUTES,
     SYSTEM_ROUTES,
@@ -41,7 +44,11 @@ pub const ROUTE_TABLES: &[&[ApiRoute]] = &[
 /// Routes Jellyfin serves but leaves out of its spec
 /// (`ApiExplorerSettings(IgnoreApi = true)`, mostly obsolete variants).
 /// Mounted like the others; not counted as spec coverage.
-pub const HIDDEN_ROUTE_TABLES: &[&[ApiRoute]] = &[HIDDEN_USER_ROUTES, HIDDEN_USER_UPDATE_ROUTES];
+pub const HIDDEN_ROUTE_TABLES: &[&[ApiRoute]] = &[
+    HIDDEN_QUICK_CONNECT_ROUTES,
+    HIDDEN_USER_ROUTES,
+    HIDDEN_USER_UPDATE_ROUTES,
+];
 
 /// Paths served outside the API spec (ASP.NET infrastructure).
 const INFRASTRUCTURE_PATHS: &[&str] = &["/health"];

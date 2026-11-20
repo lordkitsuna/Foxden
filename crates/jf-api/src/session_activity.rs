@@ -32,7 +32,7 @@ pub struct SessionClient<'a> {
 pub async fn log_activity(
     state: &AppState,
     client: SessionClient<'_>,
-    remote_ip: IpAddr,
+    remote_ip: Option<IpAddr>,
     user: Option<SessionUser<'_>>,
 ) -> Result<SessionInfoDto, ApiError> {
     if client.app_name.is_empty() || client.app_version.is_empty() || client.device_id.is_empty() {
@@ -47,7 +47,7 @@ pub async fn log_activity(
         device_id: client.device_id,
         device_name: client.device_name,
         custom_device_name: custom_name.as_deref(),
-        remote_end_point: &remote_ip.to_canonical().to_string(),
+        remote_end_point: remote_ip.map(|ip| ip.to_canonical().to_string()).as_deref(),
         user,
         server_id: &state.identity.id,
         now,
@@ -83,5 +83,5 @@ pub async fn current_session(
         id: user.id,
         name: &user.username,
     });
-    log_activity(state, client, remote_ip, session_user).await
+    log_activity(state, client, Some(remote_ip), session_user).await
 }

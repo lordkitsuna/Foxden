@@ -317,14 +317,19 @@ supervisor, graceful shutdown).
   `api_key_routes.rs` (GET/POST/DELETE /Auth/Keys); jf-db
   `device_listing.rs`, migration 0007 (device options id), API key list and
   delete. `tests/devices_and_keys.rs` (mutation-checked). api-coverage 51 / 388. 269 tests.
+- P4.6c: QuickConnect (`quick_connect.rs` store, `quick_connect_routes.rs`:
+  Enabled, Initiate (+ hidden GET), Connect, Authorize,
+  /Users/AuthenticateWithQuickConnect); login's session start moved to
+  `client_fields.rs` (`ClientFields`, `start_session`) and shared with
+  `AuthenticateDirect`. `tests/quick_connect.rs` (mutation-checked). api-coverage 56 / 388. 274 tests.
+  Phase 4 complete.
 
 ## Next
-P4.6c: QuickConnect (`QuickConnectController`, `QuickConnectManager`):
-GET /QuickConnect/Enabled, POST /QuickConnect/Initiate, GET
-/QuickConnect/Connect, POST /QuickConnect/Authorize, POST
-/Users/AuthenticateWithQuickConnect; the `QuickConnectAvailable`
-server option; in-memory requests with expiry. Then the Milestone M1
-check-in with the user (Phase 4 complete).
+**Milestone M1 check-in with the user** (Phase 4 done): official clients
+and jellyfin-web logging in against the server is the milestone's test;
+ask the user before starting Phase 5. Open items to raise: the Postgres
+dev cluster was upgraded in place to 19.0 (a fresh re-init needs their OK),
+remote-control/session-command endpoints wait for WebSockets.
 
 ## Notes / gotchas
 - Web client is Leptos islands (ADR 0007, user decision 2026-11-19);

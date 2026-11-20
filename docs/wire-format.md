@@ -486,6 +486,34 @@ Both `RequiresElevation`. `id`/`app` query values are `[Required]`
   them). `DELETE /Auth/Keys/{key}`: deletes the key with that token (exact),
   if any. 204.
 
+## QuickConnect (`QuickConnectController`, `QuickConnectManager`)
+
+In memory; `QuickConnectAvailable` (server configuration) switches it.
+
+- `GET /QuickConnect/Enabled` (anonymous): the flag as JSON `true`/`false`.
+- `POST /QuickConnect/Initiate` (anonymous; obsolete `GET` too, outside
+  the spec): the request's DeviceId, Device, Client and Version must be
+  non-empty (`ArgumentException` 400, checked first); disabled → 401 with
+  the negotiated string "Quick connect is disabled". Returns
+  `QuickConnectResult {Authenticated false, Secret (32 random bytes,
+  upper-case hex), Code (6 digits, 100000–999999), DeviceId, DeviceName,
+  AppName, AppVersion, DateAdded}`.
+- `GET /QuickConnect/Connect?secret=`: disabled → 401 string; unknown →
+  404 "Unknown secret" (string); else the request.
+- `POST /QuickConnect/Authorize?code=&userId=` (`[Authorize]`): another
+  user than the caller needs an administrator (403); disabled → 401 string;
+  unknown code → 404 (text/plain); already authorized → 500. Moves the
+  request's `DateAdded` to now + 1 minute, then `AuthenticateDirect`: no
+  password, disabled, remote or schedule check, but `CanAccessDevice` and
+  `MaxActiveSessions` (403); a new token for the requesting device, its
+  session without `RemoteEndPoint`. Returns `true`.
+- `POST /Users/AuthenticateWithQuickConnect` (anonymous, body `request`
+  `{Secret}`): disabled → `AuthenticationException` 401 (text/plain);
+  unknown or expired → 404; else the stored `AuthenticationResult` (the
+  same token on every call).
+- Requests expire ten minutes after `DateAdded`, authorized logins ten
+  minutes after authorization (checked on every call).
+
 ## Delimited list properties
 
 `JsonCommaDelimitedCollectionConverterFactory` / `...Pipe...` on

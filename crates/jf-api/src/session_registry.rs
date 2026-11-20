@@ -37,7 +37,8 @@ pub struct SessionActivity<'a> {
     /// The device's custom name (`DeviceOptions.CustomName`), used when a
     /// session starts.
     pub custom_device_name: Option<&'a str>,
-    pub remote_end_point: &'a str,
+    /// `None` when the caller passes no address (QuickConnect).
+    pub remote_end_point: Option<&'a str>,
     /// `None` for an API key's session.
     pub user: Option<SessionUser<'a>>,
     pub server_id: &'a str,
@@ -122,7 +123,7 @@ impl SessionRegistry {
             .or_insert_with(|| new_session(activity, capabilities));
         session.user_id = JfGuid::from(activity.user.map_or_else(Uuid::nil, |user| user.id));
         session.user_name = activity.user.map(|user| user.name.to_owned());
-        session.remote_end_point = Some(activity.remote_end_point.to_owned());
+        session.remote_end_point = activity.remote_end_point.map(str::to_owned);
         session.client = Some(activity.app_name.to_owned());
         if !session.has_custom_device_name
             || session.device_name.as_deref().is_none_or(str::is_empty)
@@ -419,7 +420,7 @@ mod tests {
             device_id: device,
             device_name: "Phone",
             custom_device_name: None,
-            remote_end_point: "192.168.1.5",
+            remote_end_point: Some("192.168.1.5"),
             user: Some(SessionUser {
                 id: user,
                 name: "erin",
