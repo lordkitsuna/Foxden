@@ -34,7 +34,7 @@ pub struct NewUser<'a> {
 
 #[derive(Debug, Clone, Copy)]
 pub struct UserRepository<'pool> {
-    pool: &'pool PgPool,
+    pub(crate) pool: &'pool PgPool,
 }
 
 impl<'pool> UserRepository<'pool> {
@@ -164,14 +164,15 @@ impl<'pool> UserRepository<'pool> {
         Ok(id)
     }
 
-    /// A successful login: last activity and last login become `now`, the
-    /// failed-attempt count 0.
+    /// A successful login: the failed-attempt count becomes 0 and, for a
+    /// new session (`now` given), last activity and last login become `now`.
     ///
     /// # Errors
     /// The query fails.
-    pub async fn record_login(&self, id: Uuid, now: DateTime<Utc>) -> Result<(), Error> {
+    pub async fn record_login(&self, id: Uuid, now: Option<DateTime<Utc>>) -> Result<(), Error> {
         sqlx::query!(
-            "UPDATE users SET last_activity_date = $2, last_login_date = $2,
+            "UPDATE users SET last_activity_date = COALESCE($2, last_activity_date),
+                              last_login_date = COALESCE($2, last_login_date),
                               invalid_login_attempt_count = 0
              WHERE id = $1",
             id,

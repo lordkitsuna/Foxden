@@ -1,0 +1,38 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE users SET is_administrator = $2, is_hidden = $3, is_disabled = $4,\n                          enable_shared_device_control = $5, enable_remote_access = $6,\n                          enable_live_tv_management = $7, enable_live_tv_access = $8,\n                          enable_media_playback = $9, enable_audio_playback_transcoding = $10,\n                          enable_video_playback_transcoding = $11, enable_content_deletion = $12,\n                          enable_content_downloading = $13, enable_sync_transcoding = $14,\n                          enable_media_conversion = $15, enable_all_devices = $16,\n                          enable_all_channels = $17, enable_all_folders = $18,\n                          enable_public_sharing = $19, enable_remote_control_of_other_users = $20,\n                          enable_playback_remuxing = $21, force_remote_source_transcoding = $22,\n                          enable_collection_management = $23, enable_subtitle_management = $24,\n                          enable_lyric_management = $25\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bool",
+        "Bool",
+        "Bool",
+        "Bool",
+        "Bool",
+        "Bool",
+        "Bool",
+        "Bool",
+        "Bool",
+        "Bool",
+        "Bool",
+        "Bool",
+        "Bool",
+        "Bool",
+        "Bool",
+        "Bool",
+        "Bool",
+        "Bool",
+        "Bool",
+        "Bool",
+        "Bool",
+        "Bool",
+        "Bool",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c45431a72d9149e41f48d02d051172c940f19e12153c9f8043070f39d303067c"
+}

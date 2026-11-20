@@ -1,6 +1,7 @@
 //! `UserController` (`Jellyfin.Api/Controllers/UserController.cs`): logging
-//! in. P4.5c adds the user management routes.
+//! in. Managing users: `user_admin_routes`, `user_update_routes`.
 
+use axum::extract::Path;
 use axum::extract::State;
 use axum::http::Method;
 use axum::http::StatusCode;
@@ -9,8 +10,6 @@ use axum::routing::on;
 use chrono::Local;
 use chrono::Utc;
 use jf_auth::LoginContext;
-use jf_auth::LoginError;
-use jf_core::PermissionKind;
 use jf_db::UserDetails;
 use jf_model::generated::objects::AuthenticateUserByName;
 use jf_model::generated::objects::AuthenticationResult;
@@ -23,15 +22,25 @@ use crate::ClientOrigin;
 use crate::JsonBody;
 use crate::JsonBodyRejection;
 use crate::Negotiation;
+use crate::QueryParams;
 use crate::RequestAuth;
 use crate::SessionActivity;
+use crate::user_checks;
 use crate::user_dto;
 
-/// The User routes.
+/// The login route.
 pub const USER_ROUTES: &[ApiRoute] = &[ApiRoute {
     method: Method::POST,
     path: "/Users/AuthenticateByName",
     endpoint: |filter| on(filter, authenticate_by_name),
+}];
+
+/// `POST /Users/{userId}/Authenticate`: obsolete and left out of the spec
+/// (`ApiExplorerSettings(IgnoreApi = true)`), still served.
+pub const HIDDEN_USER_ROUTES: &[ApiRoute] = &[ApiRoute {
+    method: Method::POST,
+    path: "/Users/{userId}/Authenticate",
+    endpoint: |filter| on(filter, authenticate_by_id),
 }];
 
 /// The client fields of the request's authorization (`AuthenticationRequest`
@@ -61,8 +70,7 @@ impl ClientFields {
     }
 }
 
-/// `POST /Users/AuthenticateByName` (anonymous): checks the password, then
-/// opens a session as `SessionManager.AuthenticateNewSession` does.
+/// `POST /Users/AuthenticateByName` (anonymous).
 async fn authenticate_by_name(
     State(state): State<AppState>,
     auth: RequestAuth,
@@ -71,24 +79,65 @@ async fn authenticate_by_name(
     body: Result<JsonBody<AuthenticateUserByName>, JsonBodyRejection>,
 ) -> Result<Response, ApiError> {
     let JsonBody(request) = body.map_err(|rejection| rejection.for_parameter("request"))?;
-    let client = ClientFields::of(&auth)?;
+    let login = Login {
+        username: request.username.as_deref().unwrap_or_default(),
+        password: request.pw.as_deref().unwrap_or_default(),
+    };
+    open_session(&state, &auth, &origin, &negotiation, login).await
+}
+
+/// `POST /Users/{userId}/Authenticate?pw=` (anonymous, obsolete): the
+/// user's name with `pw`; an unknown user is 404 "User not found".
+async fn authenticate_by_id(
+    State(state): State<AppState>,
+    Path(user_id): Path<String>,
+    auth: RequestAuth,
+    origin: ClientOrigin,
+    negotiation: Negotiation,
+    query: QueryParams,
+) -> Result<Response, ApiError> {
+    let user_id = user_checks::route_guid("userId", &user_id)?;
+    let password = query.required("pw")?.to_owned();
+    let Some(user) = user_checks::find_user(&state, user_id).await? else {
+        return user_checks::status_text(&negotiation, StatusCode::NOT_FOUND, "User not found");
+    };
+    let login = Login {
+        username: &user.username,
+        password: &password,
+    };
+    open_session(&state, &auth, &origin, &negotiation, login).await
+}
+
+/// A name and password to log in with.
+struct Login<'a> {
+    username: &'a str,
+    password: &'a str,
+}
+
+/// Checks the password, then opens a session as
+/// `SessionManager.AuthenticateNewSession` does.
+async fn open_session(
+    state: &AppState,
+    auth: &RequestAuth,
+    origin: &ClientOrigin,
+    negotiation: &Negotiation,
+    login: Login<'_>,
+) -> Result<Response, ApiError> {
+    let client = ClientFields::of(auth)?;
     let remote_ip = origin.remote_ip.to_canonical();
     let now = Utc::now();
     let context = LoginContext {
         is_local: state.is_in_local_network(remote_ip),
         now,
         local_now: Local::now().naive_local(),
+        new_session: true,
     };
-    let user = jf_auth::authenticate_by_name(
-        &state.database,
-        request.username.as_deref().unwrap_or_default(),
-        request.pw.as_deref().unwrap_or_default(),
-        context,
-    )
-    .await
-    .map_err(login_error)?;
-    check_session_limits(&state, &user, &client.device_id)?;
-    let token = new_token(&state, user.id, &client).await?;
+    let user =
+        jf_auth::authenticate_by_name(&state.database, login.username, login.password, context)
+            .await
+            .map_err(user_checks::login_error)?;
+    check_session_limits(state, &user, &client.device_id)?;
+    let token = new_token(state, user.id, &client).await?;
     let session = state.sessions.log_activity(&SessionActivity {
         app_name: &client.app,
         app_version: &client.app_version,
@@ -108,37 +157,14 @@ async fn authenticate_by_name(
     })
 }
 
-/// Jellyfin's exception for each failure: `ArgumentException` 400,
-/// `AuthenticationException` 401, `SecurityException` 403.
-fn login_error(error: LoginError) -> ApiError {
-    match error {
-        LoginError::BlankUsername => ApiError::Exception(StatusCode::BAD_REQUEST),
-        LoginError::InvalidCredentials => ApiError::Exception(StatusCode::UNAUTHORIZED),
-        LoginError::Disabled(_) | LoginError::RemoteAccessDenied | LoginError::OutsideSchedule => {
-            ApiError::Exception(StatusCode::FORBIDDEN)
-        }
-        LoginError::StoredHash(_) | LoginError::Task(_) | LoginError::Database(_) => {
-            ApiError::Internal(format!("login: {error}"))
-        }
-    }
-}
-
-/// `DeviceManager.CanAccessDevice` and `MaxActiveSessions` (403 each). No
-/// client has reported capabilities yet, so every device supports a
-/// persistent identifier (capabilities arrive in P4.6).
+/// `DeviceManager.CanAccessDevice` and `MaxActiveSessions` (403 each).
 fn check_session_limits(
     state: &AppState,
     user: &UserDetails,
     device_id: &str,
 ) -> Result<(), ApiError> {
     let forbidden = ApiError::Exception(StatusCode::FORBIDDEN);
-    let device_allowed = user.has_permission(PermissionKind::EnableAllDevices)
-        || user.has_permission(PermissionKind::IsAdministrator)
-        || user
-            .preference("EnabledDevices")
-            .iter()
-            .any(|enabled| enabled.to_uppercase() == device_id.to_uppercase());
-    if !device_allowed {
+    if !user_checks::can_access_device(user, device_id) {
         return Err(forbidden);
     }
     let limit = user.max_active_sessions;

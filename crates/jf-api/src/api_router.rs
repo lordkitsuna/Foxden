@@ -13,7 +13,11 @@ use crate::localization_routes::LOCALIZATION_ROUTES;
 use crate::startup_routes::STARTUP_ROUTES;
 use crate::system_admin_routes::SYSTEM_ADMIN_ROUTES;
 use crate::system_routes::SYSTEM_ROUTES;
+use crate::user_admin_routes::USER_ADMIN_ROUTES;
+use crate::user_routes::HIDDEN_USER_ROUTES;
 use crate::user_routes::USER_ROUTES;
+use crate::user_update_routes::HIDDEN_USER_UPDATE_ROUTES;
+use crate::user_update_routes::USER_UPDATE_ROUTES;
 
 /// Every route table, one per controller module. Rows are added as the
 /// endpoints are implemented; tests check each against the OpenAPI spec.
@@ -24,7 +28,14 @@ pub const ROUTE_TABLES: &[&[ApiRoute]] = &[
     SYSTEM_ROUTES,
     SYSTEM_ADMIN_ROUTES,
     USER_ROUTES,
+    USER_ADMIN_ROUTES,
+    USER_UPDATE_ROUTES,
 ];
+
+/// Routes Jellyfin serves but leaves out of its spec
+/// (`ApiExplorerSettings(IgnoreApi = true)`, mostly obsolete variants).
+/// Mounted like the others; not counted as spec coverage.
+pub const HIDDEN_ROUTE_TABLES: &[&[ApiRoute]] = &[HIDDEN_USER_ROUTES, HIDDEN_USER_UPDATE_ROUTES];
 
 /// Paths served outside the API spec (ASP.NET infrastructure).
 const INFRASTRUCTURE_PATHS: &[&str] = &["/health"];
@@ -34,9 +45,14 @@ pub fn api_routes() -> impl Iterator<Item = &'static ApiRoute> {
     ROUTE_TABLES.iter().flat_map(|table| table.iter())
 }
 
+/// Every hidden route row.
+pub fn hidden_routes() -> impl Iterator<Item = &'static ApiRoute> {
+    HIDDEN_ROUTE_TABLES.iter().flat_map(|table| table.iter())
+}
+
 /// The API routes with their state.
 pub fn api_router(state: AppState) -> Router {
-    router_from(api_routes()).with_state(state)
+    router_from(api_routes().chain(hidden_routes())).with_state(state)
 }
 
 /// `/health` plus `routes` (several methods on one path are merged).
@@ -54,7 +70,7 @@ where
 /// The path templates of every route, for case-insensitive matching.
 #[must_use]
 pub fn api_route_paths() -> RoutePaths {
-    let api = api_routes().map(|route| route.path);
+    let api = api_routes().chain(hidden_routes()).map(|route| route.path);
     RoutePaths::new(INFRASTRUCTURE_PATHS.iter().copied().chain(api))
 }
 

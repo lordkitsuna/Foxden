@@ -51,10 +51,14 @@ pub struct LoginContext {
     pub now: DateTime<Utc>,
     /// The server's local time, for access schedules.
     pub local_now: NaiveDateTime,
+    /// A login that opens a session (`isUserSession`): records last login
+    /// and activity. Checking a password for a change does not.
+    pub new_session: bool,
 }
 
 /// Authenticates `username` with `password` and returns the user as stored
-/// after the login (last login and activity `now`, no failed attempts).
+/// after the login (no failed attempts; for a new session, last login and
+/// activity `now`).
 ///
 /// The checks run in Jellyfin's order: the password first (rehashing an
 /// outdated hash on success), then disabled, remote access and schedule,
@@ -99,9 +103,12 @@ pub async fn authenticate_by_name(
             .await?;
         DEFAULT_AUTHENTICATION_PROVIDER.clone_into(&mut user.authentication_provider_id);
     }
-    users.record_login(user.id, context.now).await?;
-    user.last_login_date = Some(context.now);
-    user.last_activity_date = Some(context.now);
+    let session_start = context.new_session.then_some(context.now);
+    users.record_login(user.id, session_start).await?;
+    if session_start.is_some() {
+        user.last_login_date = session_start;
+        user.last_activity_date = session_start;
+    }
     user.invalid_login_attempt_count = 0;
     Ok(user)
 }

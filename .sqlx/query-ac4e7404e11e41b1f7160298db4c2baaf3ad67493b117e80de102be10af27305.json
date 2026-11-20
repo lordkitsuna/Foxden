@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO user_preferences (user_id, kind, values) VALUES ($1, $2, $3)\n             ON CONFLICT (user_id, kind) DO UPDATE SET values = EXCLUDED.values",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ac4e7404e11e41b1f7160298db4c2baaf3ad67493b117e80de102be10af27305"
+}

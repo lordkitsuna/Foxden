@@ -292,19 +292,31 @@ supervisor, graceful shutdown).
   replacement. Tests: `jf-auth/tests/login.rs`, `jf-server/tests/
   user_login.rs` (login, token on `/System/Endpoint`, re-login revokes the
   old token, 400/401/403 cases). api-coverage 25 / 388. 254 tests.
+- P4.5c: `UserController` management (`user_admin_routes.rs`,
+  `user_update_routes.rs`, `user_policy_update.rs`, `user_checks.rs`): list,
+  public, by id, Me, New, Delete, Password, Configuration, Update, Policy;
+  hidden (`IgnoreApi`) routes in `HIDDEN_ROUTE_TABLES` (mounted, not counted
+  as coverage): `{userId}` variants, Authenticate by id, EasyPassword.
+  jf-db: create/delete/counts/update_configuration/update_policy,
+  `revoke_user_tokens`; jf-auth: `change_password`, `LoginContext::
+  new_session`. `tests/user_management.rs` (mutation-checked). api-coverage 35 / 388. 260 tests.
+  Dev Postgres now 19.0 (binaries swapped in place; the RC cluster's data
+  stayed compatible).
 
 ## Next
-P4.5c: `UserController` management routes — GET /Users (isHidden,
-isDisabled filters), /Users/Public (only when `IsStartupWizardCompleted`
-and LAN rules), /Users/{userId}, /Users/Me; POST /Users/New
-(`CreateUserByName`), DELETE /Users/{userId}, POST /Users/{userId}/Policy,
-/Users/Configuration, /Users/Password (and the `{userId}` variants),
-POST /Users/{userId}/Authenticate (deprecated, by id). Read
-`UserController.cs` and `UserManager` (CreateUserAsync, DeleteUserAsync,
-UpdatePolicyAsync incl. the "0 → 3" lockout mapping,
-UpdateConfigurationAsync, ChangePassword/ResetPassword) first. Deleting a
-user ends its sessions and devices. `ClientCapabilitiesDto` deserializing
-needs `SupportsPersistentIdentifier` default true (P4.6).
+P4.6: sessions and devices basics, API keys, QuickConnect. Read
+`SessionController`, `DevicesController`, `ApiKeyController`,
+`QuickConnectController` and `QuickConnectManager` at v10.11.11 first.
+Sessions: GET /Sessions (filters, `activeWithinSeconds`, controllable
+by), POST /Sessions/Capabilities (+ /Full; `SupportsPersistentIdentifier`
+must default to true when deserializing `ClientCapabilitiesDto`),
+POST /Sessions/Logout (revokes the caller's token, ends the session),
+custom device names (`device_options`, `HasCustomDeviceName`); Devices:
+GET/DELETE /Devices, /Devices/Info, /Devices/Options; Auth keys: GET/POST/
+DELETE /Auth/Keys; QuickConnect: Enabled, Initiate, Connect, Authorize,
+AuthenticateWithQuickConnect. Requests with a session token should record
+activity on the session (`LogSessionActivity` via
+`GetSessionByAuthenticationToken`). Then Milestone M1 check-in.
 
 ## Notes / gotchas
 - Web client is Leptos islands (ADR 0007, user decision 2026-11-19);
@@ -317,7 +329,7 @@ needs `SupportsPersistentIdentifier` default true (P4.6).
 - `.NET ToLowerInvariant` vs Rust `to_lowercase` may differ for rare
   characters (final sigma, dotted I) in case-insensitive item ids.
 - Postgres: target 19 (user decision 2026-11-18). Dev cluster built from
-  source (19rc2; switch to 19.0 at GA) without ICU, in the agent workspace,
+  source (19.0) without ICU, in the agent workspace,
   trust auth on 127.0.0.1; `DATABASE_URL` comes from the environment.
 - No commit hashes in this file; P0.1/P0.2 history in HISTORY.md.
 - Toolchain: rustc/cargo 1.99.1; targets x86_64 + wasm32-unknown-unknown;

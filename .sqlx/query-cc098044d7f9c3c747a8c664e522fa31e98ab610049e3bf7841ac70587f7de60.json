@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO access_schedules (user_id, day_of_week, start_hour, end_hour)\n             SELECT $1, day, start_hour, end_hour\n             FROM unnest($2::text[], $3::float8[], $4::float8[]) AS s (day, start_hour, end_hour)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "TextArray",
+        "Float8Array",
+        "Float8Array"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "cc098044d7f9c3c747a8c664e522fa31e98ab610049e3bf7841ac70587f7de60"
+}

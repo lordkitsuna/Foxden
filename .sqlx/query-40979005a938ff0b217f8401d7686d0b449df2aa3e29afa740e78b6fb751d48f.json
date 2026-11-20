@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE users SET subtitle_mode = $2, hide_played_in_latest = $3,\n                              enable_local_password = $4, play_default_audio_track = $5,\n                              display_collections_view = $6, display_missing_episodes = $7,\n                              audio_language_preference = $8, remember_audio_selections = $9,\n                              enable_next_episode_auto_play = $10,\n                              remember_subtitle_selections = $11,\n                              subtitle_language_preference = $12,\n                              cast_receiver_id = COALESCE($13, cast_receiver_id)\n             WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Bool",
+        "Bool",
+        "Bool",
+        "Bool",
+        "Bool",
+        "Text",
+        "Bool",
+        "Bool",
+        "Bool",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "40979005a938ff0b217f8401d7686d0b449df2aa3e29afa740e78b6fb751d48f"
+}

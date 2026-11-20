@@ -38,6 +38,7 @@ fn context(is_local: bool) -> LoginContext {
         local_now: NaiveDate::from_ymd_opt(2026, 11, 16)
             .and_then(|date| date.and_hms_opt(10, 0, 0))
             .expect("date"),
+        new_session: true,
     }
 }
 

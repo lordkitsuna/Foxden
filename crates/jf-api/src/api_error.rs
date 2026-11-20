@@ -173,6 +173,14 @@ fn plain_error(status: StatusCode) -> Response {
         .into_response()
 }
 
+/// MVC's binding error for a value that does not parse: a validation 400.
+impl From<crate::QueryError> for ApiError {
+    fn from(error: crate::QueryError) -> Self {
+        let message = error.to_string();
+        Self::Validation(vec![(error.name, vec![message])])
+    }
+}
+
 impl From<jf_db::Error> for ApiError {
     fn from(error: jf_db::Error) -> Self {
         Self::Internal(error.to_string())

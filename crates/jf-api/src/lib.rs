@@ -29,8 +29,12 @@ mod session_registry;
 mod startup_routes;
 mod system_admin_routes;
 mod system_routes;
+mod user_admin_routes;
+mod user_checks;
 mod user_dto;
+mod user_policy_update;
 mod user_routes;
+mod user_update_routes;
 
 pub use address_selector::AddressSelector;
 pub use api_error::ApiError;

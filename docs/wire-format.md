@@ -336,6 +336,76 @@ Sources: `UserController.AuthenticateUserByName`,
 - Result: `AuthenticationResult {User, SessionInfo, AccessToken,
   ServerId}`.
 
+## User management (`UserController`)
+
+Responses: `NotFound()`/`BadRequest()` are `ProblemDetails`;
+`NotFound("User not found")` and `StatusCode(403, "text")` are the text as a
+negotiated JSON string; `ArgumentException` 400, `ResourceNotFoundException`
+404 and `InvalidOperationException` 500 are the text/plain "Error
+processing request.". A `{userId}` that is not a GUID is a validation 400
+("The value 'x' is not valid for userId."). Body parameter names:
+`request` (New, Password), `userConfig`, `updateUser`, `newPolicy`.
+
+- `GET /Users` (`[Authorize]`): `isHidden`/`isDisabled` filters; ordered
+  by name (culture order: ignoring case first, lower case first on ties).
+- `GET /Users/Public` (anonymous): neither hidden nor disabled; after the
+  wizard also only users the signed-in device may use (`CanAccessDevice`;
+  only with a valid token) and, outside the LAN, with remote access.
+- `GET /Users/{userId}` (`IgnoreParentalControl`): 404 "User not found".
+  `GET /Users/Me` (`[Authorize]`): `BadRequest()` for an API key (empty
+  user id) or a missing user.
+- `POST /Users/New` (`RequiresElevation`): invalid or taken name (ignoring
+  case) → 400; Jellyfin's defaults (the column defaults; hidden, not
+  administrator); `Password` non-null → `ChangePassword`. 200 `UserDto`.
+- `DELETE /Users/{userId}` (`RequiresElevation`): 404; the last user → 500;
+  the last administrator → 400; then devices and sessions end, the user
+  (with preferences, schedules, devices) is deleted, 204. **Deviation:**
+  Jellyfin revokes the tokens before those checks, so a refused delete
+  still logs the user out; here it changes nothing.
+- `AssertCanUpdateUser` (password, configuration, update): administrators
+  (and API keys) may update anyone; users only themselves and only with
+  `EnableUserPreferenceAccess`. Target: `userId` query (or route in the
+  obsolete variants), else the caller; missing → `NotFound()`.
+- `POST /Users/Password`: 403 "User is not allowed to update the
+  password."; `ResetPassword` → no password (an administrator's: 400).
+  Else the current password is checked (`AuthenticateUser`, not a new
+  session: failed-attempt counting and lockout apply, dates do not change;
+  disabled/remote/schedule → 403 text/plain; wrong → 403 "Invalid user or
+  password entered.") unless the caller is an administrator who did not
+  name themselves as `userId`; then `ChangePassword` (empty → none; an
+  administrator's blank → 400) and every other device of the user is logged
+  out (tokens compared ignoring case). 204.
+- `POST /Users/Configuration`: 403 "User configuration update not
+  allowed"; stores the configuration columns and the `OrderedViews`,
+  `GroupedFolders`, `MyMediaExcludes`, `LatestItemExcludes` preferences
+  (GUIDs as .NET `ToString()`, "D"); `CastReceiverId` only when non-empty
+  and listed by the server (ordinal), else the stored one stays. 204.
+- `POST /Users`: 403 "User update not allowed."; a `Name` different
+  (ordinal) from the stored one renames (`RenameUser`: invalid, equal
+  ignoring case, or taken → 400), then the configuration is stored (a
+  missing `Configuration` is Jellyfin's null dereference: 500, after the
+  rename). 204.
+- `POST /Users/{userId}/Policy` (`RequiresElevation`): 404; removing the
+  last administrator → 403 "There must be at least one user in the system
+  with administrative access."; disabling an administrator → 403
+  "Administrators cannot be disabled."; disabling the last enabled user →
+  403 "There must be at least one enabled user in the system."; disabling
+  logs the user out (except the caller's token). Stores every policy value
+  and permission (`EnableLyricManagement` too, though `UserDto` never shows
+  it), `LoginAttemptsBeforeLockout` -1 → none and 0 → 3, the schedules
+  (replacing; their `Id`/`UserId` ignored) and the `BlockUnratedItems`,
+  `BlockedTags`, `AllowedTags`, `EnabledChannels`, `EnabledDevices`,
+  `EnabledFolders`, `EnableContentDeletionFromFolders` preferences. 204.
+  **Deviations:** schedule hours outside 0–24 are a 400 (Jellyfin stored
+  them); a missing preference list is stored empty (Jellyfin: 400 from
+  `string.Join` on null).
+- Hidden routes (`IgnoreApi`, served, not in the spec):
+  `POST /Users/{userId}/Authenticate?pw=` (anonymous; `pw` required; 404
+  "User not found"; then as `AuthenticateByName` with the stored name),
+  `POST /Users/{userId}`, `/Users/{userId}/Password`,
+  `/Users/{userId}/Configuration` (the `userId` variants), and
+  `POST /Users/{userId}/EasyPassword` (`[Authorize]`, always an empty 403).
+
 ## Startup wizard (`FirstTimeSetupOrElevated`)
 
 - `GET /Startup/Configuration`: `ServerName`, `UICulture`,

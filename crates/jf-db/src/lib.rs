@@ -13,6 +13,7 @@ mod item_row;
 mod user_access_row;
 mod user_details;
 mod user_repository;
+mod user_updates;
 
 pub use api_key_repository::ApiKeyRecord;
 pub use api_key_repository::ApiKeyRepository;
@@ -36,3 +37,7 @@ pub use user_details::UserDetails;
 pub use user_repository::NewUser;
 pub use user_repository::UserName;
 pub use user_repository::UserRepository;
+pub use user_updates::ConfigurationUpdate;
+pub use user_updates::PolicyUpdate;
+pub use user_updates::PreferenceValues;
+pub use user_updates::UserCounts;

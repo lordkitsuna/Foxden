@@ -139,6 +139,29 @@ impl<'pool> DeviceRepository<'pool> {
         Ok(result.rows_affected())
     }
 
+    /// Deletes the user's devices except the one holding `keep` (compared
+    /// ignoring case, as `RevokeUserTokens`). Returns the deleted devices'
+    /// ids, whose sessions end too.
+    ///
+    /// # Errors
+    /// The query fails.
+    pub async fn revoke_user_tokens(
+        &self,
+        user_id: Uuid,
+        keep: Option<&str>,
+    ) -> Result<Vec<String>, Error> {
+        let device_ids = sqlx::query_scalar!(
+            "DELETE FROM devices
+             WHERE user_id = $1 AND ($2::text IS NULL OR lower(access_token) <> lower($2))
+             RETURNING device_id",
+            user_id,
+            keep,
+        )
+        .fetch_all(self.pool)
+        .await?;
+        Ok(device_ids)
+    }
+
     /// The session holding `token`.
     ///
     /// # Errors
