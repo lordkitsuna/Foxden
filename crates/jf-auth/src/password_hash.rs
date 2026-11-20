@@ -1,18 +1,32 @@
 //! `PasswordHash`: Jellyfin's stored password format
 //! (`MediaBrowser.Model/Cryptography/PasswordHash.cs`): PHC-like
-//! `$<id>[$<key>=<value>,...][$<salt>[$<hash>]]` with hex instead of base64,
-//! and `CryptographyProvider`'s PBKDF2 hashing.
+//! `$<id>[$<key>=<value>,...][$<salt>[$<hash>]]` with hex instead of base64.
+//! New hashes are Argon2id (M1 review, E: clients never see hashes);
+//! Jellyfin's PBKDF2 hashes (imported users) still verify and are rewritten
+//! as Argon2id on the next login.
 
 use std::fmt;
 
+use argon2::Algorithm;
+use argon2::Argon2;
+use argon2::Params;
+use argon2::Version;
 use pbkdf2::pbkdf2_hmac;
 use sha1::Sha1;
 use sha2::Sha512;
 use thiserror::Error;
 
+/// The hash method we write.
+pub const DEFAULT_METHOD: &str = "ARGON2ID";
+/// Argon2id memory in KiB, passes and lanes (the OWASP minimum, also the
+/// `argon2` crate's defaults).
+const ARGON2_MEMORY_KIB: u32 = 19 * 1024;
+const ARGON2_PASSES: u32 = 2;
+const ARGON2_LANES: u32 = 1;
+const ARGON2_LENGTH: usize = 32;
 /// The hash method Jellyfin writes.
-pub const DEFAULT_METHOD: &str = "PBKDF2-SHA512";
-/// `Constants.DefaultIterations`.
+pub const PBKDF2_SHA512_METHOD: &str = "PBKDF2-SHA512";
+/// `Constants.DefaultIterations` (Jellyfin's PBKDF2-SHA512).
 pub const DEFAULT_ITERATIONS: u32 = 210_000;
 const SALT_LENGTH: usize = 16;
 const SHA512_LENGTH: usize = 64;
@@ -41,55 +55,85 @@ pub struct PasswordHash {
 }
 
 impl PasswordHash {
-    /// `CryptographyProvider.CreatePasswordHash`: PBKDF2-HMAC-SHA512 of the
-    /// password's UTF-8 bytes, 210 000 iterations, a 16-byte salt without
-    /// zero bytes (`GetNonZeroBytes`), 64 bytes out.
+    /// A new Argon2id hash of the password's UTF-8 bytes with a random
+    /// 16-byte salt.
     ///
     /// # Panics
     /// The operating system's random source fails.
     #[must_use]
     pub fn create(password: &str) -> Self {
         let mut salt = [0_u8; SALT_LENGTH];
-        for byte in &mut salt {
-            loop {
-                let mut one = [0_u8; 1];
-                getrandom::fill(&mut one).expect("the OS random source works");
-                if one[0] != 0 {
-                    *byte = one[0];
-                    break;
-                }
-            }
+        getrandom::fill(&mut salt).expect("the OS random source works");
+        let hash = argon2id(
+            password,
+            &salt,
+            ARGON2_MEMORY_KIB,
+            ARGON2_PASSES,
+            ARGON2_LANES,
+            ARGON2_LENGTH,
+        )
+        .expect("the fixed Argon2id parameters are valid");
+        Self {
+            id: DEFAULT_METHOD.to_owned(),
+            parameters: vec![
+                ("m".to_owned(), ARGON2_MEMORY_KIB.to_string()),
+                ("t".to_owned(), ARGON2_PASSES.to_string()),
+                ("p".to_owned(), ARGON2_LANES.to_string()),
+            ],
+            salt: salt.to_vec(),
+            hash,
         }
-        Self::create_with(password, &salt, DEFAULT_ITERATIONS)
     }
 
-    /// A PBKDF2-SHA512 hash with a given salt and iteration count.
+    /// A PBKDF2-SHA512 hash as Jellyfin writes it, with a given salt and
+    /// iteration count (tests, and checking imported hashes).
     #[must_use]
-    pub fn create_with(password: &str, salt: &[u8], iterations: u32) -> Self {
+    pub fn create_pbkdf2_sha512(password: &str, salt: &[u8], iterations: u32) -> Self {
         let mut hash = vec![0_u8; SHA512_LENGTH];
         pbkdf2_hmac::<Sha512>(password.as_bytes(), salt, iterations, &mut hash);
         Self {
-            id: DEFAULT_METHOD.to_owned(),
+            id: PBKDF2_SHA512_METHOD.to_owned(),
             parameters: vec![("iterations".to_owned(), iterations.to_string())],
             salt: salt.to_vec(),
             hash,
         }
     }
 
+    /// Checks a password: `ARGON2ID` (our hashes), or Jellyfin's
     /// `CryptographyProvider.Verify`: `PBKDF2` (SHA-1, 32 bytes) or
     /// `PBKDF2-SHA512` (64 bytes) with the stored salt and iterations.
     ///
     /// # Errors
-    /// Another method, or no numeric `iterations` parameter.
+    /// Another method, or missing or invalid parameters.
     pub fn verify(&self, password: &str) -> Result<bool, PasswordHashError> {
-        let iterations = self.iterations().ok_or(PasswordHashError::Iterations)?;
         let computed = match self.id.as_str() {
+            DEFAULT_METHOD => {
+                let number = |key| {
+                    self.parameter(key)
+                        .ok_or(PasswordHashError::Format("Argon2id parameters"))
+                };
+                argon2id(
+                    password,
+                    &self.salt,
+                    number("m")?,
+                    number("t")?,
+                    number("p")?,
+                    self.hash.len(),
+                )
+                .ok_or(PasswordHashError::Format("Argon2id parameters"))?
+            }
             "PBKDF2" => {
+                let iterations = self
+                    .parameter("iterations")
+                    .ok_or(PasswordHashError::Iterations)?;
                 let mut out = vec![0_u8; SHA1_LENGTH];
                 pbkdf2_hmac::<Sha1>(password.as_bytes(), &self.salt, iterations, &mut out);
                 out
             }
-            DEFAULT_METHOD => {
+            PBKDF2_SHA512_METHOD => {
+                let iterations = self
+                    .parameter("iterations")
+                    .ok_or(PasswordHashError::Iterations)?;
                 let mut out = vec![0_u8; SHA512_LENGTH];
                 pbkdf2_hmac::<Sha512>(password.as_bytes(), &self.salt, iterations, &mut out);
                 out
@@ -99,18 +143,22 @@ impl PasswordHash {
         Ok(constant_time_eq(&computed, &self.hash))
     }
 
-    /// Whether this hash should be rewritten with the current method
-    /// (`DefaultAuthenticationProvider`: other id or iteration count).
+    /// Whether this hash should be rewritten with the current method and
+    /// parameters (any PBKDF2 hash, or Argon2id with other costs).
     #[must_use]
     pub fn needs_rehash(&self) -> bool {
-        self.id != DEFAULT_METHOD || self.iterations() != Some(DEFAULT_ITERATIONS)
+        self.id != DEFAULT_METHOD
+            || self.parameter("m") != Some(ARGON2_MEMORY_KIB)
+            || self.parameter("t") != Some(ARGON2_PASSES)
+            || self.parameter("p") != Some(ARGON2_LANES)
     }
 
-    /// The `iterations` parameter (.NET `int.Parse`, invariant culture).
-    fn iterations(&self) -> Option<u32> {
+    /// A numeric parameter (.NET `int.Parse`, invariant culture: a
+    /// non-negative `i32`).
+    fn parameter(&self, name: &str) -> Option<u32> {
         self.parameters
             .iter()
-            .find(|(key, _)| key == "iterations")
+            .find(|(key, _)| key == name)
             .and_then(|(_, value)| value.trim().parse::<i32>().ok())
             .and_then(|value| u32::try_from(value).ok())
     }
@@ -213,6 +261,24 @@ impl fmt::Display for PasswordHash {
 /// .NET `Convert.FromHexString`: even length, hex digits in any case.
 fn from_hex(text: &str) -> Result<Vec<u8>, PasswordHashError> {
     hex::decode(text).map_err(|_| PasswordHashError::Format("invalid hex"))
+}
+
+/// Argon2id (version 0x13) of the password's UTF-8 bytes; `None` for
+/// parameters the algorithm refuses.
+fn argon2id(
+    password: &str,
+    salt: &[u8],
+    memory_kib: u32,
+    passes: u32,
+    lanes: u32,
+    length: usize,
+) -> Option<Vec<u8>> {
+    let params = Params::new(memory_kib, passes, lanes, Some(length)).ok()?;
+    let mut out = vec![0_u8; length];
+    Argon2::new(Algorithm::Argon2id, Version::V0x13, params)
+        .hash_password_into(password.as_bytes(), salt, &mut out)
+        .ok()?;
+    Some(out)
 }
 
 fn constant_time_eq(left: &[u8], right: &[u8]) -> bool {

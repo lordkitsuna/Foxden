@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "INSERT INTO devices (user_id, access_token, app_name, app_version, device_name, device_id)\n             VALUES ($1, $2, $3, $4, $5, $6)\n             RETURNING id, user_id, access_token, app_name, app_version, device_name, device_id,\n                       is_active, date_created, date_last_activity",
+  "query": "SELECT\n    d.id, d.user_id, d.app_name, d.app_version, d.device_name,\n    d.device_id, d.is_active, d.date_created, d.date_last_activity,\n    a.username AS \"username!\", a.permissions AS \"permissions!\",\n    a.schedule_days AS \"schedule_days!\", a.schedule_starts AS \"schedule_starts!\",\n    a.schedule_ends AS \"schedule_ends!\"\nFROM devices d\nJOIN user_access a ON a.id = d.user_id\nWHERE d.token_hash = $1\n",
   "describe": {
     "columns": [
       {
@@ -27,17 +27,6 @@
       },
       {
         "ordinal": 2,
-        "name": "access_token",
-        "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "devices",
-            "name": "access_token"
-          }
-        }
-      },
-      {
-        "ordinal": 3,
         "name": "app_name",
         "type_info": "Text",
         "origin": {
@@ -48,7 +37,7 @@
         }
       },
       {
-        "ordinal": 4,
+        "ordinal": 3,
         "name": "app_version",
         "type_info": "Text",
         "origin": {
@@ -59,7 +48,7 @@
         }
       },
       {
-        "ordinal": 5,
+        "ordinal": 4,
         "name": "device_name",
         "type_info": "Text",
         "origin": {
@@ -70,7 +59,7 @@
         }
       },
       {
-        "ordinal": 6,
+        "ordinal": 5,
         "name": "device_id",
         "type_info": "Text",
         "origin": {
@@ -81,7 +70,7 @@
         }
       },
       {
-        "ordinal": 7,
+        "ordinal": 6,
         "name": "is_active",
         "type_info": "Bool",
         "origin": {
@@ -92,7 +81,7 @@
         }
       },
       {
-        "ordinal": 8,
+        "ordinal": 7,
         "name": "date_created",
         "type_info": "Timestamptz",
         "origin": {
@@ -103,7 +92,7 @@
         }
       },
       {
-        "ordinal": 9,
+        "ordinal": 8,
         "name": "date_last_activity",
         "type_info": "Timestamptz",
         "origin": {
@@ -112,16 +101,66 @@
             "name": "date_last_activity"
           }
         }
+      },
+      {
+        "ordinal": 9,
+        "name": "username!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "user_access",
+            "name": "username"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "permissions!",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "user_access",
+            "name": "permissions"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "schedule_days!",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "user_access",
+            "name": "schedule_days"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "schedule_starts!",
+        "type_info": "Float8Array",
+        "origin": {
+          "Table": {
+            "table": "user_access",
+            "name": "schedule_starts"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "schedule_ends!",
+        "type_info": "Float8Array",
+        "origin": {
+          "Table": {
+            "table": "user_access",
+            "name": "schedule_ends"
+          }
+        }
       }
     ],
     "parameters": {
       "Left": [
-        "Uuid",
-        "Text",
-        "Text",
-        "Text",
-        "Text",
-        "Text"
+        "Bytea"
       ]
     },
     "nullable": [
@@ -134,8 +173,12 @@
       false,
       false,
       false,
-      false
+      true,
+      true,
+      true,
+      true,
+      true
     ]
   },
-  "hash": "c5c0b425acb3dc9388a508679cc76fa0c600dc9225313fb3260f535178e72436"
+  "hash": "f7f462aa41926189a5a17e8c6484c6b1666f0351affe158724c6f3a9a01be95d"
 }

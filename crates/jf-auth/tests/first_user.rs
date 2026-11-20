@@ -100,7 +100,10 @@ async fn update_renames_and_sets_the_password(pool: PgPool) {
         .expect("query")
         .expect("hash");
     let hash = PasswordHash::parse(&stored).expect("parse");
-    assert_eq!(hash.id, "PBKDF2-SHA512");
+    assert_eq!(
+        hash.id, "ARGON2ID",
+        "new passwords use Argon2id (M1 review, E)"
+    );
     assert!(hash.verify("hunter2").expect("verify"));
     // Same name in another case: no rename, password still set.
     update_first_user(&database, Some("ERIN"), Some("other"))

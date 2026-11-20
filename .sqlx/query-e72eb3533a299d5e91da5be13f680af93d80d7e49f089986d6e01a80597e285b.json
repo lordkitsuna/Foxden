@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "DELETE FROM devices WHERE access_token = $1 RETURNING device_id",
+  "query": "DELETE FROM devices\n             WHERE user_id = $1 AND ($2::bytea IS NULL OR token_hash <> $2)\n             RETURNING device_id",
   "describe": {
     "columns": [
       {
@@ -17,12 +17,13 @@
     ],
     "parameters": {
       "Left": [
-        "Text"
+        "Uuid",
+        "Bytea"
       ]
     },
     "nullable": [
       false
     ]
   },
-  "hash": "04efdca2bb5a41681580139ef4fbbab51bacb0f211f2d642029fca0fef5e093b"
+  "hash": "e72eb3533a299d5e91da5be13f680af93d80d7e49f089986d6e01a80597e285b"
 }

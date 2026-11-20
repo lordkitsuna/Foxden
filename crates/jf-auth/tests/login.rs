@@ -2,7 +2,7 @@
 
 use chrono::NaiveDate;
 use chrono::Utc;
-use jf_auth::DEFAULT_ITERATIONS;
+use jf_auth::DEFAULT_METHOD;
 use jf_auth::LoginContext;
 use jf_auth::LoginError;
 use jf_auth::PasswordHash;
@@ -56,7 +56,7 @@ where
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn password_login_rehashes_and_records_the_login(pool: PgPool) {
     let database = Database::from_pool(pool.clone()).await.expect("database");
-    let old = PasswordHash::create_with("secret", b"0123456789abcdef", 1000).to_string();
+    let old = PasswordHash::create_pbkdf2_sha512("secret", b"0123456789abcdef", 1000).to_string();
     let id = add_user(&pool, "Erin", Some(&old)).await;
     sqlx::query("UPDATE users SET invalid_login_attempt_count = 2 WHERE id = $1")
         .bind(id)
@@ -76,11 +76,7 @@ async fn password_login_rehashes_and_records_the_login(pool: PgPool) {
     let rehashed = PasswordHash::parse(&stored).expect("hash");
     assert!(!rehashed.needs_rehash());
     assert!(rehashed.verify("secret").expect("verify"));
-    assert!(
-        rehashed
-            .parameters
-            .contains(&("iterations".to_owned(), DEFAULT_ITERATIONS.to_string()))
-    );
+    assert_eq!(rehashed.id, DEFAULT_METHOD, "Argon2id after login");
     let count: i32 = column(
         &pool,
         "SELECT invalid_login_attempt_count FROM users WHERE id = $1",

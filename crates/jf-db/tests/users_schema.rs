@@ -72,8 +72,8 @@ async fn permission_defaults_and_preferences_cascade(pool: PgPool) -> sqlx::Resu
     assert_eq!(values, ["a", "b"]);
 
     sqlx::query(
-        "INSERT INTO devices (user_id, access_token, app_name, app_version, device_name, device_id)
-         VALUES ($1, 'token', 'Jellyfin Web', '10.11.11', 'Firefox', 'dev-1')",
+        "INSERT INTO devices (user_id, token_hash, app_name, app_version, device_name, device_id)
+         VALUES ($1, sha256('token'), 'Jellyfin Web', '10.11.11', 'Firefox', 'dev-1')",
     )
     .bind(id)
     .execute(&pool)
@@ -106,5 +106,49 @@ async fn access_schedule_hours_are_bounded(pool: PgPool) -> sqlx::Result<()> {
     };
     insert(23.5).await?;
     assert!(insert(25.0).await.is_err(), "hour 25 accepted");
+    Ok(())
+}
+
+/// M1 review, D: only a hash of each device token is stored, and lookups
+/// work by token.
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn device_tokens_are_stored_hashed(pool: PgPool) -> Result<(), jf_db::Error> {
+    let database = jf_db::Database::from_pool(pool.clone()).await?;
+    let id = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO users (id, username, authentication_provider_id, password_reset_provider_id)
+         VALUES ($1, 'erin', 'Default', 'Default')",
+    )
+    .bind(id)
+    .execute(&pool)
+    .await?;
+    database
+        .devices()
+        .create(&jf_db::NewDevice {
+            user_id: id,
+            access_token: "0123456789abcdef0123456789abcdef",
+            app_name: "Web",
+            app_version: "1",
+            device_name: "Firefox",
+            device_id: "dev-1",
+        })
+        .await?;
+    let (stored,): (Vec<u8>,) = sqlx::query_as("SELECT token_hash FROM devices")
+        .fetch_one(&pool)
+        .await?;
+    assert_eq!(
+        stored,
+        jf_db::token_hash("0123456789abcdef0123456789abcdef")
+    );
+    assert_eq!(stored.len(), 32, "a SHA-256, not the token");
+    let found = database
+        .devices()
+        .by_access_token("0123456789abcdef0123456789abcdef")
+        .await?;
+    assert!(
+        found.is_some_and(|device| device.device_id == "dev-1"),
+        "found by token"
+    );
+    assert!(database.devices().by_access_token("0123").await?.is_none());
     Ok(())
 }

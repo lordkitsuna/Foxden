@@ -664,9 +664,22 @@ sorting uses `CleanName`; `SeriesSortName` uses the series' name.
 
 PHC-like string `$<id>[$k=v,...][$<hex salt>[$<hex hash>]]` (upper-case hex
 written, any case read; a segment is parameters only if it contains `=`;
-Jellyfin's parse test cases are ported in `jf-auth`) — `reference/server/MediaBrowser.Model/Cryptography/PasswordHash.cs:11,190-210`. Default: `PBKDF2-SHA512`, iterations 210000, salt 16 bytes, hash 64 bytes — `Cryptography/Constants.cs:11-21`, `Emby.Server.Implementations/Cryptography/CryptographyProvider.cs:16-34`. Legacy `PBKDF2` (SHA-1) hashes must verify. Salt from `GetNonZeroBytes` (no
-zero bytes); PBKDF2 over the password's UTF-8 bytes. A hash with another id
-or iteration count is rewritten after a successful login.
+Jellyfin's parse test cases are ported in `jf-auth`) — `reference/server/MediaBrowser.Model/Cryptography/PasswordHash.cs:11,190-210`.
+Clients never see hashes, so we choose the algorithm (M1 review, E):
+- New and changed passwords: `ARGON2ID` with `m=19456,t=2,p=1` (KiB,
+  passes, lanes; version 0x13), 16-byte random salt, 32-byte hash.
+- Jellyfin's hashes still verify (for the Phase 18 importer):
+  `PBKDF2-SHA512` (210000 iterations by default, 64 bytes) and legacy
+  `PBKDF2` (SHA-1, 32 bytes), over the password's UTF-8 bytes. Any hash
+  that is not Argon2id with today's costs is rewritten after a successful
+  login.
+
+## Device tokens at rest
+
+Device (session) tokens are stored only as SHA-256 (`devices.token_hash`,
+migration 0008; M1 review, D) and looked up by hash: no endpoint ever
+returns a device token after login. API keys stay readable (`GET
+/Auth/Keys` lists them).
 
 ## Users (`UserManager`)
 

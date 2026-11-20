@@ -169,7 +169,6 @@ mod tests {
         DeviceRecord {
             id: 1,
             user_id: Uuid::nil(),
-            access_token: "t".to_owned(),
             app_name: "Jellyfin Android".to_owned(),
             app_version: "2.6.0".to_owned(),
             device_name: "Pixel".to_owned(),

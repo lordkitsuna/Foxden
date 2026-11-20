@@ -26,6 +26,8 @@ pub use login_throttle::RetryAfter;
 pub use password_change::PasswordChangeError;
 pub use password_change::change_password;
 pub use password_hash::DEFAULT_ITERATIONS;
+pub use password_hash::DEFAULT_METHOD;
+pub use password_hash::PBKDF2_SHA512_METHOD;
 pub use password_hash::PasswordHash;
 pub use password_hash::PasswordHashError;
 pub use request_credentials::CredentialSources;

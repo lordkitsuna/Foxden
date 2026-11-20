@@ -372,10 +372,17 @@ Sources: `src/Jellyfin.Database/.../Entities` (4.5K),
   snapshot.
 - P4.3 System/Branding/Localization/public info endpoints, `/System/Ping`.
 - P4.4 Startup wizard endpoints (`StartupController`).
-- P4.5 Users: AuthenticateByName, Users CRUD, password hashing (PBKDF2 format
-  compatible with Jellyfin), policies, configuration.
+- P4.5 Users: AuthenticateByName, Users CRUD, password hashing (Jellyfin's
+  PBKDF2 hashes verify; new ones are Argon2id since P4.7), policies,
+  configuration.
 - P4.6 Sessions and devices basics, API keys, QuickConnect.
 - **Milestone M1:** an official client and Jellyfin's own web client log in.
+  (Client test tabled: the workspace is not reachable from outside.)
+- P4.7 Hardening from the M1 review (`docs/reviews/m1-jellyfin-way-review.md`,
+  user-approved A–H and J): loopback proxy trust, admin-only restart, login
+  throttling and no admin auto-lockout, hashed device tokens, Argon2id,
+  current password for self-change, QuickConnect disabled check, login
+  timing, clearer error statuses.
 
 ### Phase 5: Native probe (jf-probe)
 Fixtures: small clips generated with jellyfin-ffmpeg into `testdata/` (only

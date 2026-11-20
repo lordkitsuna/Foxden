@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, user_id, access_token, app_name, app_version, device_name, device_id,\n                    is_active, date_created, date_last_activity\n             FROM devices WHERE access_token = $1",
+  "query": "INSERT INTO devices (user_id, token_hash, app_name, app_version, device_name, device_id)\n             VALUES ($1, $2, $3, $4, $5, $6)\n             RETURNING id, user_id, app_name, app_version, device_name, device_id,\n                       is_active, date_created, date_last_activity",
   "describe": {
     "columns": [
       {
@@ -27,17 +27,6 @@
       },
       {
         "ordinal": 2,
-        "name": "access_token",
-        "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "devices",
-            "name": "access_token"
-          }
-        }
-      },
-      {
-        "ordinal": 3,
         "name": "app_name",
         "type_info": "Text",
         "origin": {
@@ -48,7 +37,7 @@
         }
       },
       {
-        "ordinal": 4,
+        "ordinal": 3,
         "name": "app_version",
         "type_info": "Text",
         "origin": {
@@ -59,7 +48,7 @@
         }
       },
       {
-        "ordinal": 5,
+        "ordinal": 4,
         "name": "device_name",
         "type_info": "Text",
         "origin": {
@@ -70,7 +59,7 @@
         }
       },
       {
-        "ordinal": 6,
+        "ordinal": 5,
         "name": "device_id",
         "type_info": "Text",
         "origin": {
@@ -81,7 +70,7 @@
         }
       },
       {
-        "ordinal": 7,
+        "ordinal": 6,
         "name": "is_active",
         "type_info": "Bool",
         "origin": {
@@ -92,7 +81,7 @@
         }
       },
       {
-        "ordinal": 8,
+        "ordinal": 7,
         "name": "date_created",
         "type_info": "Timestamptz",
         "origin": {
@@ -103,7 +92,7 @@
         }
       },
       {
-        "ordinal": 9,
+        "ordinal": 8,
         "name": "date_last_activity",
         "type_info": "Timestamptz",
         "origin": {
@@ -116,6 +105,11 @@
     ],
     "parameters": {
       "Left": [
+        "Uuid",
+        "Bytea",
+        "Text",
+        "Text",
+        "Text",
         "Text"
       ]
     },
@@ -128,9 +122,8 @@
       false,
       false,
       false,
-      false,
       false
     ]
   },
-  "hash": "d7423f6d3dc0984e435f3fa9b20618d3dee9ca060cdcef6e884d3aa355d51585"
+  "hash": "7d3d3bbf292a0db9f5ce6fd88929a9aac8b5fa3e2a3298ce6048e4cdff1b056f"
 }

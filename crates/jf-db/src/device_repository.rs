@@ -8,6 +8,7 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::Error;
+use crate::token_hash::token_hash;
 use crate::user_access_row::UserAccessRow;
 
 /// A stored device session.
@@ -15,7 +16,6 @@ use crate::user_access_row::UserAccessRow;
 pub struct DeviceRecord {
     pub id: i64,
     pub user_id: Uuid,
-    pub access_token: String,
     pub app_name: String,
     pub app_version: String,
     pub device_name: String,
@@ -40,7 +40,6 @@ pub struct NewDevice<'a> {
 struct DeviceSessionRow {
     id: i64,
     user_id: Uuid,
-    access_token: String,
     app_name: String,
     app_version: String,
     device_name: String,
@@ -70,7 +69,6 @@ impl TryFrom<DeviceSessionRow> for (DeviceRecord, UserAccess) {
         let device = DeviceRecord {
             id: row.id,
             user_id: row.user_id,
-            access_token: row.access_token,
             app_name: row.app_name,
             app_version: row.app_version,
             device_name: row.device_name,
@@ -102,12 +100,12 @@ impl<'pool> DeviceRepository<'pool> {
     pub async fn create(&self, device: &NewDevice<'_>) -> Result<DeviceRecord, Error> {
         let record = sqlx::query_as!(
             DeviceRecord,
-            "INSERT INTO devices (user_id, access_token, app_name, app_version, device_name, device_id)
+            "INSERT INTO devices (user_id, token_hash, app_name, app_version, device_name, device_id)
              VALUES ($1, $2, $3, $4, $5, $6)
-             RETURNING id, user_id, access_token, app_name, app_version, device_name, device_id,
+             RETURNING id, user_id, app_name, app_version, device_name, device_id,
                        is_active, date_created, date_last_activity",
             device.user_id,
-            device.access_token,
+            token_hash(device.access_token),
             device.app_name,
             device.app_version,
             device.device_name,
@@ -139,8 +137,9 @@ impl<'pool> DeviceRepository<'pool> {
         Ok(result.rows_affected())
     }
 
-    /// Deletes the user's devices except the one holding `keep` (compared
-    /// ignoring case, as `RevokeUserTokens`). Returns the deleted devices'
+    /// Deletes the user's devices except the one holding `keep` (by hash:
+    /// exact; Jellyfin's `RevokeUserTokens` ignores case, but `keep` is the
+    /// caller's own token, which matched exactly). Returns the deleted devices'
     /// ids, whose sessions end too.
     ///
     /// # Errors
@@ -152,25 +151,25 @@ impl<'pool> DeviceRepository<'pool> {
     ) -> Result<Vec<String>, Error> {
         let device_ids = sqlx::query_scalar!(
             "DELETE FROM devices
-             WHERE user_id = $1 AND ($2::text IS NULL OR lower(access_token) <> lower($2))
+             WHERE user_id = $1 AND ($2::bytea IS NULL OR token_hash <> $2)
              RETURNING device_id",
             user_id,
-            keep,
+            keep.map(token_hash),
         )
         .fetch_all(self.pool)
         .await?;
         Ok(device_ids)
     }
 
-    /// Deletes the device holding `token` (exact match; Jellyfin's
+    /// Deletes the device holding `token` (matched by its hash; Jellyfin's
     /// `Logout(accessToken)`). Returns its device id when there was one.
     ///
     /// # Errors
     /// The query fails.
     pub async fn delete_by_access_token(&self, token: &str) -> Result<Option<String>, Error> {
         let device_id = sqlx::query_scalar!(
-            "DELETE FROM devices WHERE access_token = $1 RETURNING device_id",
-            token,
+            "DELETE FROM devices WHERE token_hash = $1 RETURNING device_id",
+            token_hash(token),
         )
         .fetch_optional(self.pool)
         .await?;
@@ -198,10 +197,10 @@ impl<'pool> DeviceRepository<'pool> {
     pub async fn by_access_token(&self, token: &str) -> Result<Option<DeviceRecord>, Error> {
         let record = sqlx::query_as!(
             DeviceRecord,
-            "SELECT id, user_id, access_token, app_name, app_version, device_name, device_id,
+            "SELECT id, user_id, app_name, app_version, device_name, device_id,
                     is_active, date_created, date_last_activity
-             FROM devices WHERE access_token = $1",
-            token,
+             FROM devices WHERE token_hash = $1",
+            token_hash(token),
         )
         .fetch_optional(self.pool)
         .await?;
@@ -217,9 +216,13 @@ impl<'pool> DeviceRepository<'pool> {
         &self,
         token: &str,
     ) -> Result<Option<(DeviceRecord, UserAccess)>, Error> {
-        let row = sqlx::query_file_as!(DeviceSessionRow, "queries/device_session.sql", token)
-            .fetch_optional(self.pool)
-            .await?;
+        let row = sqlx::query_file_as!(
+            DeviceSessionRow,
+            "queries/device_session.sql",
+            token_hash(token)
+        )
+        .fetch_optional(self.pool)
+        .await?;
         row.map(<(DeviceRecord, UserAccess)>::try_from).transpose()
     }
 

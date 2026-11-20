@@ -57,7 +57,7 @@ fn parses_parts() {
 
 #[test]
 fn created_hashes_verify() {
-    let hash = PasswordHash::create_with("hunter2", b"0123456789abcdef", 1000);
+    let hash = PasswordHash::create_pbkdf2_sha512("hunter2", b"0123456789abcdef", 1000);
     assert!(hash.verify("hunter2").unwrap());
     assert!(!hash.verify("hunter3").unwrap());
     let text = hash.to_string();
@@ -72,13 +72,60 @@ fn created_hashes_verify() {
 }
 
 #[test]
-fn default_hash_has_jellyfin_parameters() {
+fn new_hashes_are_argon2id() {
     let hash = PasswordHash::create("correct horse");
+    assert_eq!(hash.id, "ARGON2ID");
     assert_eq!(hash.salt.len(), 16);
-    assert!(hash.salt.iter().all(|byte| *byte != 0));
-    assert_eq!(hash.hash.len(), 64);
+    assert_eq!(hash.hash.len(), 32);
     assert!(!hash.needs_rehash());
     assert!(hash.verify("correct horse").unwrap());
+    assert!(!hash.verify("correct horsf").unwrap());
+    let text = hash.to_string();
+    assert!(text.starts_with("$ARGON2ID$m=19456,t=2,p=1$"), "{text}");
+    let parsed = PasswordHash::parse(&text).unwrap();
+    assert!(parsed.verify("correct horse").unwrap(), "round trip");
+}
+
+#[test]
+fn jellyfin_default_hashes_are_rehashed() {
+    let jellyfin = PasswordHash::create_pbkdf2_sha512("pw", b"0123456789abcdef", 210_000);
+    assert!(
+        jellyfin.verify("pw").unwrap(),
+        "imported hashes still verify"
+    );
+    assert!(jellyfin.needs_rehash(), "and move to Argon2id on login");
+    let weaker = PasswordHash {
+        parameters: vec![
+            ("m".to_owned(), "8192".to_owned()),
+            ("t".to_owned(), "2".to_owned()),
+            ("p".to_owned(), "1".to_owned()),
+        ],
+        ..PasswordHash::create("pw")
+    };
+    assert!(weaker.needs_rehash(), "other Argon2id costs");
+}
+
+/// The costs come from the stored string: a hash computed directly with
+/// them verifies; missing costs are an error.
+#[test]
+fn argon2id_parameters_are_read_from_the_string() {
+    let text = "$ARGON2ID$m=8,t=1,p=1$73616c7473616c74$00";
+    let mut parsed = PasswordHash::parse(text).unwrap();
+    let mut out = vec![0_u8; 32];
+    argon2::Argon2::new(
+        argon2::Algorithm::Argon2id,
+        argon2::Version::V0x13,
+        argon2::Params::new(8, 1, 1, Some(32)).unwrap(),
+    )
+    .hash_password_into(b"pw", b"saltsalt", &mut out)
+    .unwrap();
+    parsed.hash = out;
+    assert!(parsed.verify("pw").unwrap());
+    let broken = PasswordHash {
+        parameters: vec![("m".to_owned(), "8".to_owned())],
+        ..parsed
+    };
+    assert!(broken.verify("pw").is_err(), "missing t and p");
 }
 
 #[test]
@@ -107,7 +154,7 @@ fn legacy_sha1_hashes_verify() {
 /// as commonly published): "password"/"salt", 1 iteration.
 #[test]
 fn matches_a_known_vector() {
-    let hash = PasswordHash::create_with("password", b"salt", 1);
+    let hash = PasswordHash::create_pbkdf2_sha512("password", b"salt", 1);
     assert_eq!(
         hex::encode(&hash.hash[..16]),
         "867f70cf1ade02cff3752599a3a53dc4"
