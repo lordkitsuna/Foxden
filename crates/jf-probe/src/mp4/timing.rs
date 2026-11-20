@@ -4,30 +4,13 @@
 
 use crate::mp4::track::Edit;
 use crate::mp4::track::Track;
+use crate::rational;
 
 /// A track's timing in its own time units.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Timing {
     pub start_pts: i64,
     pub duration_ts: i64,
-}
-
-/// `av_rescale(value, multiplier, divisor)`: rounded to nearest, halves
-/// away from zero.
-#[must_use]
-pub fn rescale(value: i64, multiplier: i64, divisor: i64) -> i64 {
-    if divisor == 0 {
-        return 0;
-    }
-    let product = i128::from(value) * i128::from(multiplier);
-    let divisor = i128::from(divisor);
-    let half = divisor / 2;
-    let rounded = if product >= 0 {
-        (product + half) / divisor
-    } else {
-        (product - half) / divisor
-    };
-    i64::try_from(rounded).unwrap_or(if rounded > 0 { i64::MAX } else { i64::MIN })
 }
 
 /// The earliest presentation time and the end of the last sample's
@@ -64,7 +47,7 @@ pub fn timing(track: &Track, movie_timescale: u32) -> Timing {
         };
     };
     let to_track = |edit: &Edit| {
-        rescale(
+        rational::rescale(
             i64::try_from(edit.segment_duration).unwrap_or(i64::MAX),
             i64::from(track.timescale),
             i64::from(movie_timescale),
@@ -96,21 +79,6 @@ pub fn decode_duration(track: &Track) -> i64 {
         .iter()
         .map(|run| i64::from(run.count) * i64::from(run.delta))
         .sum()
-}
-
-/// A reduced fraction as ffprobe prints it (`num/den`).
-#[must_use]
-pub fn fraction(numerator: i64, denominator: i64) -> String {
-    let divisor = gcd(numerator.unsigned_abs(), denominator.unsigned_abs()).max(1);
-    let divisor = i64::try_from(divisor).unwrap_or(1);
-    format!("{}/{}", numerator / divisor, denominator / divisor)
-}
-
-fn gcd(mut left: u64, mut right: u64) -> u64 {
-    while right != 0 {
-        (left, right) = (right, left % right);
-    }
-    left
 }
 
 #[cfg(test)]
@@ -212,13 +180,5 @@ mod tests {
                 duration_ts: 24_576
             }
         );
-    }
-
-    #[test]
-    fn fractions_and_rounding() {
-        assert_eq!(fraction(12_288 * 48, 24_576), "24/1");
-        assert_eq!(fraction(30_000, 1001), "30000/1001");
-        assert_eq!(rescale(5, 1, 2), 3);
-        assert_eq!(rescale(-5, 1, 2), -3);
     }
 }

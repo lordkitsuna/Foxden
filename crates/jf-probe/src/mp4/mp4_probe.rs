@@ -12,6 +12,9 @@ use crate::FormatInfo;
 use crate::ProbeError;
 use crate::ProbeResult;
 use crate::StreamInfo;
+use crate::format_timing::FormatTiming;
+use crate::format_timing::MICROS;
+use crate::format_timing::StreamTiming;
 use crate::mp4::boxes;
 use crate::mp4::boxes::MP4;
 use crate::mp4::metadata;
@@ -21,17 +24,17 @@ use crate::mp4::timing;
 use crate::mp4::track;
 use crate::mp4::track::Track;
 use crate::probe_result;
+use crate::rational::Rational;
 
 /// The largest `moov` read into memory.
 const MOOV_LIMIT: u64 = 256 * 1024 * 1024;
 /// Chapter titles read per track.
 const CHAPTER_LIMIT: usize = 4096;
 
-/// `mvhd`: timescale, duration and creation time.
+/// `mvhd`: timescale and creation time (its duration is not used).
 #[derive(Debug, Clone, Copy, Default)]
 struct MovieHeader {
     timescale: u32,
-    duration: u64,
     creation_time: Option<u64>,
 }
 
@@ -84,7 +87,7 @@ pub fn probe<R: Read + Seek>(reader: &mut R, file_size: u64) -> Result<ProbeResu
             )
         })
         .collect();
-    let format = format_info(&streams, header, file_size, format_tags);
+    let format = format_info(&streams, file_size, format_tags);
     let chapter_track = tracks
         .iter()
         .find(|track| chapter_ids.contains(&track.track_id) && track.locations.is_some());
@@ -104,26 +107,17 @@ fn read_mvhd(mvhd: &[u8]) -> Result<MovieHeader, ProbeError> {
     let mut cursor = ByteCursor::new(mvhd);
     let version = cursor.u8().map_err(&error)?;
     cursor.skip(3).map_err(&error)?;
-    let (creation, timescale, duration) = if version == 1 {
+    let (creation, timescale) = if version == 1 {
         let creation = cursor.u64().map_err(&error)?;
         cursor.skip(8).map_err(&error)?;
-        (
-            creation,
-            cursor.u32().map_err(&error)?,
-            cursor.u64().map_err(&error)?,
-        )
+        (creation, cursor.u32().map_err(&error)?)
     } else {
         let creation = u64::from(cursor.u32().map_err(&error)?);
         cursor.skip(4).map_err(&error)?;
-        (
-            creation,
-            cursor.u32().map_err(&error)?,
-            u64::from(cursor.u32().map_err(&error)?),
-        )
+        (creation, cursor.u32().map_err(&error)?)
     };
     Ok(MovieHeader {
         timescale,
-        duration,
         creation_time: (creation != 0).then_some(creation),
     })
 }
@@ -147,52 +141,39 @@ fn brand_tags(ftyp: &[u8], tags: &mut BTreeMap<String, String>) {
     );
 }
 
-/// Microseconds of `ticks` in `1/timescale` units (`AV_TIME_BASE`).
-fn micros(ticks: i64, timescale: i64) -> i64 {
-    timing::rescale(ticks, 1_000_000, timescale)
-}
-
-/// The format: start and duration over all streams (at least `mvhd`'s
-/// duration), bit rate from the file size.
+/// The format: start and duration from the streams (ffmpeg ignores the
+/// `mvhd` duration), bit rate from the file size.
 fn format_info(
     streams: &[StreamInfo],
-    header: MovieHeader,
     file_size: u64,
     tags: BTreeMap<String, String>,
 ) -> FormatInfo {
-    let mut start = i64::MAX;
-    let mut end = i64::MIN;
-    for stream in streams {
-        let (Some(start_pts), Some(duration), Some(timescale)) = (
-            stream.start_pts,
-            stream.duration_ts,
-            stream_timescale(stream),
-        ) else {
-            continue;
-        };
-        start = start.min(micros(start_pts, timescale));
-        end = end.max(micros(start_pts + duration, timescale));
-    }
-    let movie = micros(
-        i64::try_from(header.duration).unwrap_or(0),
-        i64::from(header.timescale.max(1)),
-    );
-    let (start, duration) = if start == i64::MAX {
-        (0, movie)
-    } else {
-        (start, (end - start).max(movie))
-    };
-    let size = i64::try_from(file_size).unwrap_or(i64::MAX);
+    let mut timings: Vec<StreamTiming> = streams
+        .iter()
+        .map(|stream| StreamTiming {
+            time_base: Rational {
+                num: 1,
+                den: stream_timescale(stream).unwrap_or(0),
+            },
+            start: stream.start_pts,
+            duration: stream.duration_ts,
+            is_text: matches!(stream.codec_type.as_deref(), Some("subtitle" | "data")),
+        })
+        .collect();
+    let timing = FormatTiming::estimate(&mut timings, None, file_size);
     FormatInfo {
         nb_streams: streams.len(),
         nb_programs: 0,
         format_name: Some("mov,mp4,m4a,3gp,3g2,mj2".to_owned()),
         format_long_name: Some("QuickTime / MOV".to_owned()),
-        start_time: Some(probe_result::seconds_text(start, 1, 1_000_000)),
-        duration: (duration > 0).then(|| probe_result::seconds_text(duration, 1, 1_000_000)),
+        start_time: timing
+            .start
+            .map(|start| probe_result::seconds_text(start, 1, MICROS)),
+        duration: timing
+            .duration
+            .map(|duration| probe_result::seconds_text(duration, 1, MICROS)),
         size: Some(file_size.to_string()),
-        bit_rate: (duration > 0)
-            .then(|| timing::rescale(size.saturating_mul(8), 1_000_000, duration).to_string()),
+        bit_rate: timing.bit_rate.map(|rate| rate.to_string()),
         tags,
     }
 }

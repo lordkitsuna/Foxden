@@ -42,6 +42,52 @@ pub const TTML: CodecName = codec("ttml", "Timed Text Markup Language");
 pub const EIA_608: CodecName = codec("eia_608", "EIA-608 closed captions");
 pub const DVD_SUBTITLE: CodecName = codec("dvd_subtitle", "DVD subtitles");
 pub const BIN_DATA: CodecName = codec("bin_data", "binary data");
+pub const MP1: CodecName = codec("mp1", "MP1 (MPEG audio layer 1)");
+pub const MP2: CodecName = codec("mp2", "MP2 (MPEG audio layer 2)");
+pub const PCM_F32LE: CodecName = codec("pcm_f32le", "PCM 32-bit floating point little-endian");
+pub const PCM_F64LE: CodecName = codec("pcm_f64le", "PCM 64-bit floating point little-endian");
+pub const PCM_S24LE: CodecName = codec("pcm_s24le", "PCM signed 24-bit little-endian");
+pub const PCM_S32LE: CodecName = codec("pcm_s32le", "PCM signed 32-bit little-endian");
+pub const PCM_S32BE: CodecName = codec("pcm_s32be", "PCM signed 32-bit big-endian");
+pub const PCM_U8: CodecName = codec("pcm_u8", "PCM unsigned 8-bit");
+pub const MLP: CodecName = codec("mlp", "MLP (Meridian Lossless Packing)");
+pub const TTA: CodecName = codec("tta", "TTA (True Audio)");
+pub const WAVPACK: CodecName = codec("wavpack", "WavPack");
+pub const QDMC: CodecName = codec("qdmc", "QDesign Music");
+pub const QDM2: CodecName = codec("qdm2", "QDesign Music Codec 2");
+pub const RA_144: CodecName = codec("ra_144", "RealAudio 1.0 (14.4K)");
+pub const RA_288: CodecName = codec("ra_288", "RealAudio 2.0 (28.8K)");
+pub const COOK: CodecName = codec("cook", "Cook / Cooker / Gecko (RealAudio G2)");
+pub const ATRAC3: CodecName = codec("atrac3", "ATRAC3 (Adaptive TRansform Acoustic Coding 3)");
+pub const SIPR: CodecName = codec("sipr", "RealAudio SIPR / ACELP.NET");
+pub const WMAV2: CodecName = codec("wmav2", "Windows Media Audio 2");
+pub const SUBRIP: CodecName = codec("subrip", "SubRip subtitle");
+pub const TEXT: CodecName = codec("text", "raw UTF-8 text");
+pub const ASS: CodecName = codec("ass", "ASS (Advanced SSA) subtitle");
+pub const DVB_SUBTITLE: CodecName = codec("dvb_subtitle", "DVB subtitles");
+pub const HDMV_PGS_SUBTITLE: CodecName = codec(
+    "hdmv_pgs_subtitle",
+    "HDMV Presentation Graphic Stream subtitles",
+);
+pub const HDMV_TEXT_SUBTITLE: CodecName = codec("hdmv_text_subtitle", "HDMV Text subtitle");
+pub const ARIB_CAPTION: CodecName = codec("arib_caption", "ARIB STD-B24 caption");
+pub const AVS2: CodecName = codec("avs2", "AVS2-P2/IEEE1857.4");
+pub const AVS3: CodecName = codec("avs3", "AVS3-P2/IEEE1857.10");
+pub const DIRAC: CodecName = codec("dirac", "Dirac");
+pub const FFV1: CodecName = codec("ffv1", "FFmpeg video codec #1");
+pub const MSMPEG4V3: CodecName = codec("msmpeg4v3", "MPEG-4 part 2 Microsoft variant version 3");
+pub const RV10: CodecName = codec("rv10", "RealVideo 1.0");
+pub const RV20: CodecName = codec("rv20", "RealVideo 2.0");
+pub const RV30: CodecName = codec("rv30", "RealVideo 3.0");
+pub const RV40: CodecName = codec("rv40", "RealVideo 4.0");
+pub const SNOW: CodecName = codec("snow", "Snow");
+pub const THEORA: CodecName = codec("theora", "Theora");
+pub const RAWVIDEO: CodecName = codec("rawvideo", "raw video");
+pub const WMV3: CodecName = codec("wmv3", "Windows Media Video 9");
+pub const GIF: CodecName = codec("gif", "CompuServe GIF (Graphics Interchange Format)");
+pub const TIFF: CodecName = codec("tiff", "TIFF image");
+pub const TTF: CodecName = codec("ttf", "TrueType font");
+pub const OTF: CodecName = codec("otf", "OpenType font");
 
 /// The codec of an MP4 sample entry type, if the type alone decides it
 /// (`mp4a`/`mp4v` need the ES descriptor: [`mp4_object_type`]).

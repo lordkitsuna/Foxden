@@ -341,8 +341,20 @@ supervisor, graceful shutdown).
   Oracle is ffmpeg 6.1.1, not jellyfin-ffmpeg 7.1 (download not permitted
   here; regenerate later).
 
+- P5.2: native Matroska/WebM probing (EBML reader: top-level walk plus
+  seek heads, clusters scanned for first block times only, attachment data
+  skipped). ffmpeg 6.1 rules for codec ids (incl. VfW/ACM), track flags,
+  frame rates from DefaultDuration, tag naming (case-insensitive keys,
+  language suffixes, target-type prefixes), chapter filtering and open
+  ends, attachments and attached pictures. Shared `FormatTiming` (ffmpeg
+  `estimate_timings`, now used by MP4 too, which also fixed the bit rate to
+  truncate), `Rational` (`av_reduce`), `CodecTag`. Four new fixtures incl.
+  the hand-built `edge_cases.mkv`; `tests/probe_fixtures.rs` covers all
+  ten (mutation-checked). First-block analysis window is an approximation
+  (ADR 0009).
+
 ## Next
-P5.2 Matroska/WebM.
+P5.3 MPEG-TS, AVI and others (symphonia where possible, else ffprobe).
 
 ## Notes / gotchas
 - Web client is Leptos islands (ADR 0007, user decision 2026-11-19);

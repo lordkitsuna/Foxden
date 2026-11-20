@@ -1,0 +1,159 @@
+{
+    "streams": [
+        {
+            "index": 0,
+            "codec_name": "subrip",
+            "codec_long_name": "SubRip subtitle",
+            "codec_type": "subtitle",
+            "codec_tag_string": "[0][0][0][0]",
+            "codec_tag": "0x0000",
+            "r_frame_rate": "0/0",
+            "avg_frame_rate": "0/0",
+            "time_base": "1/1000",
+            "duration_ts": 3000,
+            "duration": "3.000000",
+            "disposition": {
+                "default": 0,
+                "dub": 1,
+                "original": 0,
+                "comment": 0,
+                "lyrics": 0,
+                "karaoke": 0,
+                "forced": 0,
+                "hearing_impaired": 1,
+                "visual_impaired": 0,
+                "clean_effects": 0,
+                "attached_pic": 0,
+                "timed_thumbnails": 0,
+                "non_diegetic": 0,
+                "captions": 0,
+                "descriptions": 0,
+                "metadata": 0,
+                "dependent": 0,
+                "still_image": 0
+            },
+            "tags": {
+                "language": "ger",
+                "title": "Deutsch",
+                "TITLE-ger": "Deutsch (SDH)",
+                "performer": "Actor"
+            }
+        },
+        {
+            "index": 1,
+            "codec_name": "text",
+            "codec_long_name": "raw UTF-8 text",
+            "codec_type": "subtitle",
+            "codec_tag_string": "[0][0][0][0]",
+            "codec_tag": "0x0000",
+            "r_frame_rate": "0/0",
+            "avg_frame_rate": "0/0",
+            "time_base": "1/1000",
+            "duration_ts": 3000,
+            "duration": "3.000000",
+            "disposition": {
+                "default": 1,
+                "dub": 0,
+                "original": 1,
+                "comment": 0,
+                "lyrics": 0,
+                "karaoke": 0,
+                "forced": 1,
+                "hearing_impaired": 0,
+                "visual_impaired": 0,
+                "clean_effects": 0,
+                "attached_pic": 0,
+                "timed_thumbnails": 0,
+                "non_diegetic": 0,
+                "captions": 0,
+                "descriptions": 0,
+                "metadata": 0,
+                "dependent": 0,
+                "still_image": 0
+            },
+            "tags": {
+                "language": "eng"
+            }
+        },
+        {
+            "index": 2,
+            "codec_name": "ttf",
+            "codec_long_name": "TrueType font",
+            "codec_type": "attachment",
+            "codec_tag_string": "[0][0][0][0]",
+            "codec_tag": "0x0000",
+            "r_frame_rate": "0/0",
+            "avg_frame_rate": "0/0",
+            "time_base": "1/90000",
+            "duration_ts": 270000,
+            "duration": "3.000000",
+            "extradata_size": 21,
+            "disposition": {
+                "default": 0,
+                "dub": 0,
+                "original": 0,
+                "comment": 0,
+                "lyrics": 0,
+                "karaoke": 0,
+                "forced": 0,
+                "hearing_impaired": 0,
+                "visual_impaired": 0,
+                "clean_effects": 0,
+                "attached_pic": 0,
+                "timed_thumbnails": 0,
+                "non_diegetic": 0,
+                "captions": 0,
+                "descriptions": 0,
+                "metadata": 0,
+                "dependent": 0,
+                "still_image": 0
+            },
+            "tags": {
+                "filename": "font.ttf",
+                "mimetype": "application/x-truetype-font",
+                "title": "A font"
+            }
+        }
+    ],
+    "chapters": [
+        {
+            "id": 1,
+            "time_base": "1/1000000000",
+            "start": 0,
+            "start_time": "0.000000",
+            "end": 1000000000,
+            "end_time": "1.000000",
+            "tags": {
+                "title": "Uno"
+            }
+        },
+        {
+            "id": 2,
+            "time_base": "1/1000000000",
+            "start": 1000000000,
+            "start_time": "1.000000",
+            "end": 3000000000,
+            "end_time": "3.000000",
+            "tags": {
+                "TITLE": "Second"
+            }
+        }
+    ],
+    "format": {
+        "filename": "edge_cases.mkv",
+        "nb_streams": 3,
+        "nb_programs": 0,
+        "format_name": "matroska,webm",
+        "format_long_name": "Matroska / WebM",
+        "duration": "3.000000",
+        "size": "645",
+        "bit_rate": "1720",
+        "probe_score": 100,
+        "tags": {
+            "title": "Edge cases",
+            "encoder": "edgegen",
+            "creation_time": "2026-10-29T20:53:20.123456Z",
+            "MOVIE/DIRECTOR": "Someone"
+        }
+    }
+}

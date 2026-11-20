@@ -1,4 +1,4 @@
-# 0009. Own MP4 box reader in jf-probe
+# 0009. Own container readers in jf-probe (MP4, Matroska)
 
 ## Context
 
@@ -36,3 +36,24 @@ parser's correctness: every fixture in `testdata/media` is compared field
 by field with ffprobe's output, and malformed sizes fail as `Invalid`
 rather than panicking. Fields that need codec bitstreams (profile, level,
 pixel format, channel layout, AC-3 bit rate) come in P5.4.
+
+## Matroska (P5.2)
+
+The same approach for Matroska/WebM: an EBML reader that walks the
+segment's top-level elements up to the first cluster and follows the seek
+heads for the rest (Tags, Chapters, Attachments stored after the media);
+attachment data and block payloads are skipped. Rules come from ffmpeg 6.1
+`matroskadec.c` and `demux.c` (track defaults, codec id prefixes, tag key
+naming, chapter filtering, `estimate_timings`). Existing Rust crates
+(`matroska`, `mkv`) either read whole files or drop tags and attachments.
+
+One part is an approximation. ffprobe's per-stream start comes from the
+first packet ffmpeg reads while analysing streams, and where that analysis
+stops depends on decoder delays. We read block headers from the first
+clusters until every track has a block, or until 1 s of stream time or
+5 MB have been read. Tracks not reached take the file's start and duration
+(`fill_all_stream_timings`), as subtitle tracks that start later do in
+ffprobe. With no audio or video track, ffmpeg reads no packets at all, and
+neither do we. A sparse track whose first block falls just inside or
+outside ffmpeg's real stopping point can differ from ffprobe in
+`start_pts`/`duration_ts`; Jellyfin does not use these per-stream values.

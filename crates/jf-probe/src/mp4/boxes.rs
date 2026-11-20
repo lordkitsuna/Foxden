@@ -172,19 +172,10 @@ pub fn truncated(kind: &str) -> impl Fn(crate::Truncated) -> ProbeError + '_ {
     move |error| ProbeError::invalid(MP4, format!("{kind}: {error}"))
 }
 
-/// A four-character code as text, non-printable bytes as `[n]`
-/// (`av_fourcc2str`: letters, digits, `.`, ` `, `-`, `_` stay).
+/// A four-character code as text (`av_fourcc2str`).
 #[must_use]
 pub fn fourcc_text(kind: FourCc) -> String {
-    let mut text = String::new();
-    for byte in kind {
-        if byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b' ' | b'-' | b'_') {
-            text.push(char::from(byte));
-        } else {
-            text.push_str(&format!("[{byte}]"));
-        }
-    }
-    text
+    crate::codec_tag::fourcc_text(kind)
 }
 
 #[cfg(test)]
@@ -214,12 +205,5 @@ mod tests {
         assert!(children(&[0, 0, 0, 4, b'b', b'a', b'd', b'!']).is_err());
         let cut = children(&[0, 0, 0, 99, b'm', b'd', b'a', b't', 7]).unwrap();
         assert_eq!(cut[0].payload, &[7]);
-    }
-
-    #[test]
-    fn fourcc_text_escapes_like_ffmpeg() {
-        assert_eq!(fourcc_text([0, 0, 0, 0]), "[0][0][0][0]");
-        assert_eq!(fourcc_text(*b"FFMP"), "FFMP");
-        assert_eq!(fourcc_text(*b"ac-3"), "ac-3");
     }
 }

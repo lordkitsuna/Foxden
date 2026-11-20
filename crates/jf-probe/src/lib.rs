@@ -7,10 +7,14 @@
 
 mod byte_cursor;
 mod codec_names;
+mod codec_tag;
 mod container;
+mod format_timing;
+mod matroska;
 mod mp4;
 mod probe_error;
 mod probe_result;
+mod rational;
 
 use std::fs::File;
 use std::io::BufReader;
@@ -54,7 +58,7 @@ pub fn probe_reader<R: Read + Seek>(reader: &mut R, size: u64) -> Result<ProbeRe
     reader.read_exact(&mut head)?;
     match sniff(&head) {
         Container::Mp4 => mp4::probe(reader, size),
-        Container::Matroska => Err(ProbeError::Unsupported("Matroska")),
+        Container::Matroska => matroska::probe(reader, size),
         Container::MpegTs | Container::M2Ts => Err(ProbeError::Unsupported("MPEG-TS")),
         Container::Avi => Err(ProbeError::Unsupported("AVI")),
         Container::Wav => Err(ProbeError::Unsupported("WAV")),

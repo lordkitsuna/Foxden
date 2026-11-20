@@ -6,12 +6,14 @@ use crate::CodecName;
 use crate::Disposition;
 use crate::StreamInfo;
 use crate::codec_names;
+use crate::codec_tag::CodecTag;
 use crate::mp4::boxes;
 use crate::mp4::metadata;
 use crate::mp4::sample_entry::EntryFields;
 use crate::mp4::timing;
 use crate::mp4::track::Track;
 use crate::probe_result;
+use crate::rational::Rational;
 
 /// The stream type ffmpeg gives a handler; chapter tracks become data.
 fn codec_type(track: &Track, is_chapter_track: bool) -> &'static str {
@@ -92,7 +94,7 @@ pub fn stream_info(
 fn entry_fields(stream: &mut StreamInfo, track: &Track, tags: &mut BTreeMap<String, String>) {
     if let Some(entry) = &track.entry {
         stream.codec_tag_string = Some(boxes::fourcc_text(entry.fourcc));
-        stream.codec_tag = Some(format!("0x{:08x}", u32::from_le_bytes(entry.fourcc)));
+        stream.codec_tag = Some(CodecTag::from_fourcc(entry.fourcc).hex());
         match &entry.fields {
             EntryFields::Visual {
                 width,
@@ -131,7 +133,7 @@ fn frame_rates(track: &Track, is_video: bool) -> (Option<String>, Option<String>
         return (unknown(), unknown());
     }
     let samples = i64::try_from(track.sample_count).unwrap_or(i64::MAX);
-    let average = timing::fraction(i64::from(track.timescale) * samples, total);
+    let average = Rational::exact(i64::from(track.timescale) * samples, total).to_string();
     let constant = match track.deltas.as_slice() {
         [only] => Some(only.delta),
         [first, last] if last.count == 1 => Some(first.delta),
@@ -139,7 +141,7 @@ fn frame_rates(track: &Track, is_video: bool) -> (Option<String>, Option<String>
     };
     let real = constant.filter(|delta| *delta > 0).map_or_else(
         || average.clone(),
-        |delta| timing::fraction(i64::from(track.timescale), i64::from(delta)),
+        |delta| Rational::exact(i64::from(track.timescale), i64::from(delta)).to_string(),
     );
     (Some(real), Some(average))
 }

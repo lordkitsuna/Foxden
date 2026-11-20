@@ -390,7 +390,8 @@ tiny files, under 200 KB each), plus `ffprobe -show_streams -show_format -of
 json` output stored next to each as the oracle.
 - P5.1 Container sniffing + MP4 (own box reader, ADR 0009): format, duration,
   streams, chapters.
-- P5.2 Matroska/WebM: tracks, chapters, attachments, tags, cues.
+- P5.2 Matroska/WebM (own EBML reader, ADR 0009): tracks, chapters,
+  attachments, tags (cues not needed: no seeking).
 - P5.3 MPEG-TS and AVI/others via symphonia where possible; unknown → fallback
   to ffprobe through `MediaBackend`.
 - P5.4 Bitstream headers: H.264/HEVC SPS (profile, level, bit depth, size, HDR:

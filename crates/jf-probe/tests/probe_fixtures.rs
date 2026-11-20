@@ -1,4 +1,4 @@
-//! The MP4 probe against ffprobe's own output for each fixture in
+//! The native probe against ffprobe's own output for each fixture in
 //! `testdata/media` (made by `scripts/gen-probe-fixtures.sh`).
 //!
 //! Fields that come from codec bitstreams (profile, level, pixel format,
@@ -42,6 +42,7 @@ const BITSTREAM_GAPS: &[(&str, usize, &str)] = &[
     // The AC-3 / E-AC-3 frame header's rate, not the sample sizes.
     ("hevc_ac3_eac3_subs.mp4", 1, "bit_rate"),
     ("hevc_ac3_eac3_subs.mp4", 2, "bit_rate"),
+    ("hevc_ac3_flac.mkv", 1, "bit_rate"),
 ];
 
 fn media_dir() -> PathBuf {
@@ -128,6 +129,10 @@ fn every_fixture_matches_ffprobe() {
         "av1_opus.mp4",
         "aac_tags.m4a",
         "h264_alac.mov",
+        "h264_aac_subs.mkv",
+        "vp9_opus.webm",
+        "hevc_ac3_flac.mkv",
+        "edge_cases.mkv",
     ] {
         differences.extend(compare(name));
     }
@@ -136,11 +141,20 @@ fn every_fixture_matches_ffprobe() {
 
 #[test]
 fn other_containers_are_unsupported_and_broken_files_invalid() {
-    let mut matroska = std::io::Cursor::new(vec![0x1A, 0x45, 0xDF, 0xA3, 0, 0, 0, 0]);
+    let mut avi = b"RIFF\0\0\0\0AVI LIST".to_vec();
+    avi.resize(64, 0);
     assert!(matches!(
-        jf_probe::probe_reader(&mut matroska, 8),
-        Err(jf_probe::ProbeError::Unsupported("Matroska"))
+        jf_probe::probe_reader(&mut std::io::Cursor::new(avi), 64),
+        Err(jf_probe::ProbeError::Unsupported("AVI"))
     ));
+    let mut matroska = std::io::Cursor::new(vec![0x1A, 0x45, 0xDF, 0xA3, 0x80, 0x18, 0x53]);
+    assert!(
+        matches!(
+            jf_probe::probe_reader(&mut matroska, 7),
+            Err(jf_probe::ProbeError::Invalid { .. })
+        ),
+        "an EBML header without a segment"
+    );
     // An `ftyp` and nothing else: no movie box.
     let mut bytes = 16_u32.to_be_bytes().to_vec();
     bytes.extend_from_slice(b"ftypisom\0\0\0\0");

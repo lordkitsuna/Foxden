@@ -84,4 +84,36 @@ make aac_tags.m4a "${tone[@]}" -c:a aac -b:a 64k \
 make h264_alac.mov "${video[@]}" "${tone[@]}" -map 0:v -map 1:a \
     -c:v libx264 -preset veryfast -crf 35 -c:a alac
 
+# Matroska: H.264 + AAC + two SRT tracks (forced, default), chapters, tags,
+# and a small attachment.
+srt=$(mktemp --suffix=.srt)
+printf '1\n00:00:00,500 --> 00:00:01,500\nHello\n\n' > "$srt"
+note=$(mktemp --suffix=.txt)
+printf 'probe fixture attachment\n' > "$note"
+make h264_aac_subs.mkv "${video[@]}" "${tone[@]}" -i "$srt" -i "$srt" -i "$chapters" \
+    -map 0:v -map 1:a -map 2:s -map 3:s -map_metadata 4 -map_chapters 4 \
+    -c:v libx264 -preset veryfast -crf 35 -g 24 -c:a aac -b:a 64k -c:s srt \
+    -metadata:s:a:0 language=jpn -metadata:s:a:0 title="Main audio" \
+    -metadata:s:s:0 language=eng -metadata:s:s:0 title=Signs -disposition:s:0 forced \
+    -metadata:s:s:1 language=spa -disposition:s:1 default \
+    -attach "$note" -metadata:s:t mimetype=text/plain -metadata:s:t filename=note.txt
+rm -f "$srt" "$note"
+
+# WebM: VP9 + Opus.
+make vp9_opus.webm "${video[@]}" "${tone[@]}" -map 0:v -map 1:a \
+    -c:v libvpx-vp9 -deadline realtime -cpu-used 8 -crf 50 -b:v 0 -c:a libopus -b:a 32k
+
+# Matroska: HEVC + AC-3 + FLAC, no chapters.
+make hevc_ac3_flac.mkv "${video[@]}" "${tone[@]}" "${tone2[@]}" -map 0:v -map 1:a -map 2:a \
+    -c:v libx265 -preset ultrafast -crf 40 -x265-params log-level=error \
+    -c:a:0 ac3 -b:a:0 96k -c:a:1 flac -disposition:a:0 default -disposition:a:1 0
+
+# Hand-built Matroska edge cases (no ffmpeg muxer writes these).
+if [[ ! -e edge_cases.mkv ]]; then
+    python3 "$(dirname "$out")/../scripts/make-edge-mkv.py" edge_cases.mkv
+    "$ffprobe" -v quiet -print_format json -show_streams -show_chapters -show_format \
+        edge_cases.mkv > edge_cases.ffprobe.json
+    echo "made edge_cases.mkv ($(stat -c %s edge_cases.mkv) bytes)"
+fi
+
 echo "fixtures in $out (ffmpeg: $("$ffmpeg" -hide_banner -version | head -1))"

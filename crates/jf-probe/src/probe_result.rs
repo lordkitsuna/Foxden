@@ -161,3 +161,34 @@ pub fn seconds_text(ticks: i64, numerator: i64, denominator: i64) -> String {
     let seconds = ticks as f64 * numerator as f64 / denominator as f64;
     format!("{seconds:.6}")
 }
+
+/// A UTC time from microseconds since 1970 as ffmpeg's
+/// `avpriv_dict_set_timestamp` writes it (`2026-11-20T13:57:00.000000Z`).
+#[must_use]
+pub fn timestamp_text(unix_micros: i64) -> String {
+    let seconds = unix_micros.div_euclid(1_000_000);
+    let micros = unix_micros.rem_euclid(1_000_000);
+    let days = seconds.div_euclid(86_400);
+    let time = seconds.rem_euclid(86_400);
+    // Howard Hinnant's civil_from_days.
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let day_of_era = z - era * 146_097;
+    let year_of_era =
+        (day_of_era - day_of_era / 1460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
+    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let month_index = (5 * day_of_year + 2) / 153;
+    let day = day_of_year - (153 * month_index + 2) / 5 + 1;
+    let month = if month_index < 10 {
+        month_index + 3
+    } else {
+        month_index - 9
+    };
+    let year = year_of_era + era * 400 + i64::from(month <= 2);
+    format!(
+        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}.{micros:06}Z",
+        time / 3600,
+        time / 60 % 60,
+        time % 60
+    )
+}
