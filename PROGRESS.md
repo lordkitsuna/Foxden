@@ -454,8 +454,31 @@ supervisor, graceful shutdown).
   durations (a WebM-to-MP4 copy: ours 48000/1999, ffprobe 24/1), from
   ffmpeg's frame-rate guess (`ff_rfps_calculate`).
 
+- P5.4d: MPEG-1/2 and MPEG-4 part 2 headers, MP4 and Matroska, as the
+  decoder sets them on the first picture (after the extradata):
+  - MPEG-1/2: profile and level from the sequence extension, size,
+    4:2:0/4:2:2/4:4:4, limited range, display-extension colour over the
+    container's, the decoder's aspect ratio (MPEG-1 table, MPEG-2 DAR
+    rules, `av_image_check_sar`), the parser's first-packet field order
+    (Matroska and MPEG-1 in MP4; MPEG-2 in MP4 has no parser), the
+    stream bit rate the decoder (MPEG-1) or parser sets, and the "CPB
+    properties" side data `avformat_find_stream_info` adds from the VBV
+    size and constant rate;
+  - MPEG-4: profile and level from the visual object sequence (simple
+    level 8 is 0), the VOL's aspect ratio and size, the visual object's
+    signal type over the container's colour; VfW tracks' extradata after
+    the bitmap header;
+  - seven new fixtures (DVD-style interlaced MPEG-2, 4:2:2, MPEG-2 in
+    MP4, MPEG-1, XviD-style ASP, simple profile in MP4, interlaced
+    MPEG-4), unit tests for the buffer extension, parser field order and
+    simple level 0. Mutation-checked.
+  Not covered by a fixture: the parser's field order when the container
+  has none (ffmpeg's muxers always write one), Matroska VfW MPEG-4, and
+  MPEG-4 studio profiles.
+
 ## Next
-P5.4d: MPEG-2 and MPEG-4 part 2 sequence headers.
+P5.4e: audio (AAC AudioSpecificConfig, AC-3/E-AC-3/DTS/TrueHD headers,
+channel layouts). Paused at the user's request after P5.4d.
 
 ## Notes / gotchas
 - Web client is Leptos islands (ADR 0007, user decision 2026-11-19);

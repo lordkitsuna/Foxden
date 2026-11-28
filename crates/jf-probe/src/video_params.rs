@@ -185,6 +185,10 @@ pub struct VideoParams {
     pub nal_length_size: Option<u32>,
     /// The picture size, when the decoder sets it over the container's.
     pub size: Option<(u32, u32)>,
+    /// Side data from decoding, after the container's.
+    pub side_data: Vec<SideData>,
+    /// A bit rate the codec's headers set over the container's.
+    pub bit_rate: Option<u64>,
 }
 
 impl VideoParams {
@@ -236,6 +240,10 @@ impl VideoParams {
             stream.display_aspect_ratio = Some(format!("{}:{}", dar.num, dar.den));
         }
         stream.side_data_list.clone_from(&container.side_data);
+        stream.side_data_list.extend(self.side_data.iter().cloned());
+        if let Some(bit_rate) = self.bit_rate {
+            stream.bit_rate = Some(bit_rate.to_string());
+        }
     }
 }
 

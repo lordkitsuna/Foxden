@@ -57,6 +57,13 @@ impl SampleEntry {
     pub fn object_type(&self) -> Option<u8> {
         esds_object_type(self.config_box(b"esds")?)
     }
+
+    /// The `esds` decoder-specific info: MPEG-4 visual headers, an AAC
+    /// configuration.
+    #[must_use]
+    pub fn specific_info(&self) -> Option<&[u8]> {
+        esds_specific_info(self.config_box(b"esds")?)
+    }
 }
 
 /// Parses the first entry of an `stsd` payload; `handler` (`vide`, `soun`,
@@ -155,6 +162,22 @@ fn audio(cursor: &mut ByteCursor<'_>) -> Result<EntryFields, ProbeError> {
 /// `objectTypeIndication` of an `esds` payload (ES_Descriptor tag 3 →
 /// DecoderConfigDescriptor tag 4).
 fn esds_object_type(esds: &[u8]) -> Option<u8> {
+    decoder_config(esds)?.u8().ok()
+}
+
+/// The `DecoderSpecificInfo` of an `esds` (the codec's extradata).
+fn esds_specific_info(esds: &[u8]) -> Option<&[u8]> {
+    let mut cursor = decoder_config(esds)?;
+    cursor.skip(13).ok()?; // object type, stream type, buffer size, bit rates
+    if cursor.u8().ok()? != 5 {
+        return None;
+    }
+    let length = usize::try_from(descriptor_length(&mut cursor)?).ok()?;
+    cursor.take(length).ok()
+}
+
+/// A cursor at the `DecoderConfigDescriptor`'s fields.
+fn decoder_config(esds: &[u8]) -> Option<ByteCursor<'_>> {
     let mut cursor = ByteCursor::new(esds);
     cursor.skip(4).ok()?; // version, flags
     if cursor.u8().ok()? != 3 {
@@ -177,7 +200,7 @@ fn esds_object_type(esds: &[u8]) -> Option<u8> {
         return None;
     }
     descriptor_length(&mut cursor)?;
-    cursor.u8().ok()
+    Some(cursor)
 }
 
 /// An MPEG-4 descriptor's expandable length (up to four bytes of 7 bits).

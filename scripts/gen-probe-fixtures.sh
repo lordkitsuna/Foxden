@@ -289,6 +289,22 @@ make image_attachments.mka "${tone[@]}" -c:a libopus -b:a 32k -t 1 \
     -attach "$cover_png" -metadata:s:t:1 mimetype=image/png -metadata:s:t:1 filename=back.png
 rm -f "$cover_jpeg" "$cover_png"
 
+# MPEG-2 and MPEG-4 part 2 headers (P5.4d): DVD- and XviD-style
+# remuxes. Half a second each.
+half=(-f lavfi -i "testsrc2=size=176x144:rate=25:duration=0.5")
+mpeg2=(-c:v mpeg2video -q:v 20 -g 6 -bf 2)
+make mpeg2_dvd.mkv -f lavfi -i "testsrc2=size=352x288:rate=25:duration=0.5" "${mpeg2[@]}" \
+    -flags +ildct+ilme -top 1 -aspect 4:3
+make mpeg2_422.mkv "${half[@]}" "${mpeg2[@]}" -pix_fmt yuv422p -aspect 16:9
+make mpeg2_progressive.mp4 "${half[@]}" "${mpeg2[@]}" -color_primaries bt709 -color_trc bt709 \
+    -colorspace bt709
+make mpeg1.mkv "${half[@]}" -c:v mpeg1video -q:v 20
+mpeg4=(-c:v mpeg4 -q:v 20 -g 12)
+make mpeg4_asp.mkv "${half[@]}" "${mpeg4[@]}" -bf 2 -vtag XVID -aspect 16:9
+make mpeg4_simple.mp4 "${half[@]}" "${mpeg4[@]}"
+make mpeg4_interlaced.mkv -f lavfi -i "testsrc2=size=176x144:rate=25:duration=0.5" "${mpeg4[@]}" \
+    -flags +ildct+ilme -top 0 -bf 1
+
 # Hand-built Matroska edge cases (no ffmpeg muxer writes these).
 if [[ ! -e edge_cases.mkv ]]; then
     python3 "$(dirname "$out")/../scripts/make-edge-mkv.py" edge_cases.mkv

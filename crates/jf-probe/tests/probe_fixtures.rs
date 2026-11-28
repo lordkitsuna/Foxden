@@ -43,6 +43,9 @@ const CODEC_FIELDS: &[(&str, &[&str])] = &[
     ("hevc", VIDEO_FIELDS),
     ("av1", VIDEO_FIELDS),
     ("vp9", VIDEO_FIELDS),
+    ("mpeg1video", VIDEO_FIELDS),
+    ("mpeg2video", VIDEO_FIELDS),
+    ("mpeg4", VIDEO_FIELDS),
 ];
 
 /// What the video codecs' headers give (fields a codec doesn't set must
@@ -221,6 +224,13 @@ const FIXTURES: &[&str] = &[
     "vp9_vpcc_colour.mp4",
     "covr.m4a",
     "image_attachments.mka",
+    "mpeg2_dvd.mkv",
+    "mpeg2_422.mkv",
+    "mpeg2_progressive.mp4",
+    "mpeg1.mkv",
+    "mpeg4_asp.mkv",
+    "mpeg4_simple.mp4",
+    "mpeg4_interlaced.mkv",
 ];
 
 #[test]

@@ -71,6 +71,20 @@ pub struct SideData {
     /// "DOVI configuration record".
     #[serde(flatten, skip_serializing_if = "Option::is_none")]
     pub dovi: Option<DoviRecord>,
+    /// "CPB properties".
+    #[serde(flatten, skip_serializing_if = "Option::is_none")]
+    pub cpb: Option<CpbProperties>,
+}
+
+/// Coded picture buffer properties (`AVCPBProperties`) as ffprobe prints
+/// them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CpbProperties {
+    pub max_bitrate: i64,
+    pub min_bitrate: i64,
+    pub avg_bitrate: i64,
+    pub buffer_size: i64,
+    pub vbv_delay: i64,
 }
 
 /// A Dolby Vision decoder configuration record (`dvcC`/`dvvC`/`dvwC`) as

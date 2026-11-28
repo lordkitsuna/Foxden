@@ -53,6 +53,8 @@ pub fn video_params(
         is_avc: Some(config.is_avc),
         nal_length_size: Some(u32::try_from(config.nal_length_size).unwrap_or(0)),
         size: None,
+        side_data: Vec::new(),
+        bit_rate: None,
     })
 }
 

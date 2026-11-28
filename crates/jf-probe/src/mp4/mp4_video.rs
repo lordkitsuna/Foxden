@@ -15,6 +15,7 @@ use crate::hevc;
 use crate::mp4::mp4_probe::IDENTITY;
 use crate::mp4::sample_entry::SampleEntry;
 use crate::mp4::track::Track;
+use crate::mpeg_video;
 use crate::rational::Rational;
 use crate::video_params;
 use crate::video_params::Colour;
@@ -42,7 +43,7 @@ pub fn apply<R: Read + Seek>(
     let container = container_video(stream, track, entry, movie_matrix);
     let parsed = matches!(
         &entry.fourcc,
-        b"avc1" | b"avc3" | b"hvc1" | b"hev1" | b"dvh1" | b"dvhe" | b"av01" | b"vp09"
+        b"avc1" | b"avc3" | b"hvc1" | b"hev1" | b"dvh1" | b"dvhe" | b"av01" | b"vp09" | b"mp4v"
     );
     let first = match track.first_sample.filter(|_| parsed) {
         Some((offset, size)) => Some(byte_cursor::read_at(
@@ -67,6 +68,21 @@ pub fn apply<R: Read + Seek>(
         b"vp09" => first
             .as_deref()
             .and_then(|first| vp9::video_params(first, container.colour)),
+        b"mp4v" => {
+            let extradata = entry.specific_info().unwrap_or_default();
+            let first = first.as_deref().unwrap_or_default();
+            match stream.codec_name.as_deref() {
+                Some("mpeg4") => mpeg_video::mpeg4_params(extradata, first, container.colour),
+                // ffmpeg's MP4 reader parses MPEG-1 video, not MPEG-2.
+                Some("mpeg1video") => {
+                    mpeg_video::mpeg12_params(extradata, first, container.colour, true)
+                }
+                Some("mpeg2video") => {
+                    mpeg_video::mpeg12_params(extradata, first, container.colour, false)
+                }
+                _ => None,
+            }
+        }
         _ => None,
     };
     let params = params.unwrap_or_else(|| VideoParams {

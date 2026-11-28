@@ -12,6 +12,7 @@ use crate::hevc;
 use crate::matroska::matroska_track::ColourFields;
 use crate::matroska::matroska_track::MatroskaTrack;
 use crate::matroska::matroska_track::VideoFields;
+use crate::mpeg_video;
 use crate::rational::Rational;
 use crate::video_params::Colour;
 use crate::video_params::ContainerVideo;
@@ -53,7 +54,20 @@ pub fn apply(
     } else if codec_id.starts_with("V_VP9") {
         first_frame.and_then(|frame| vp9::video_params(frame, container.colour))
     } else {
-        None
+        let first = first_frame.unwrap_or_default();
+        // VfW tracks keep the codec's extradata after the bitmap header.
+        let extradata = if codec_id == "V_MS/VFW/FOURCC" {
+            track.codec_private.get(40..).unwrap_or_default()
+        } else {
+            &track.codec_private
+        };
+        match stream.codec_name.as_deref() {
+            Some("mpeg4") => mpeg_video::mpeg4_params(extradata, first, container.colour),
+            Some("mpeg1video" | "mpeg2video") => {
+                mpeg_video::mpeg12_params(extradata, first, container.colour, true)
+            }
+            _ => None,
+        }
     };
     let params = params.unwrap_or_else(|| VideoParams {
         colour: container.colour,
