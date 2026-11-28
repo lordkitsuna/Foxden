@@ -400,9 +400,22 @@ json` output stored next to each as the oracle.
   - P5.3c Ogg (Vorbis, Opus, FLAC).
   - P5.3d AVI: decided against a native reader; AVI uses the ffprobe
     fallback (ADR 0009).
-- P5.4 Bitstream headers: H.264/HEVC SPS (profile, level, bit depth, size, HDR:
-  colour primaries, transfer, PQ/HLG, Dolby Vision config), AV1 sequence
-  header, AAC/AC-3/E-AC-3/DTS/TrueHD/FLAC/Opus parameters.
+- P5.4 Bitstream headers: only the fields `ProbeResultNormalizer` reads
+  (profile, level, pix_fmt, bit depths, refs, sample/display aspect ratio,
+  field order, colour range/space/transfer/primaries, is_avc,
+  nal_length_size, Dolby Vision and display-matrix side data,
+  channel_layout, bits_per_sample). Decoder heuristics that Jellyfin
+  ignores (has_b_frames, chroma_location, coded size, sample_fmt) are not
+  reproduced.
+  - P5.4a H.264: SPS/VUI from avcC, container colour and aspect boxes
+    (MP4 `colr`/`pasp`, Matroska `Colour`/display size), field order from
+    the first access unit.
+  - P5.4b HEVC (VPS/SPS/VUI from hvcC) and Dolby Vision configuration
+    records (MP4 `dvcC`/`dvvC`, Matroska block addition mappings).
+  - P5.4c AV1 sequence header (av1C), VP9, MPEG-2/MPEG-4 part 2, and
+    picture sizes (JPEG/PNG) for attached pictures.
+  - P5.4d Audio: AAC AudioSpecificConfig, AC-3/E-AC-3/DTS/TrueHD headers
+    (bit rate, channel layout, profiles), channel layouts for the rest.
 - P5.5 Map probe result → `MediaStream`/`MediaSourceInfo` exactly as
   `ProbeResultNormalizer` does (2.6K lines: split in a/b).
 
