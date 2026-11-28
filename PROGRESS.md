@@ -411,8 +411,28 @@ supervisor, graceful shutdown).
   mono; no fixture has stereo), and blocks with `ContentEncodings`, whose
   first frame isn't parsed.
 
+- P5.4b: HEVC headers and Dolby Vision records, MP4 and Matroska:
+  - values as the decoder exports them when it opens (no parser runs
+    for HEVC in either container): the lowest-id SPS in `hvcC` (or Annex
+    B, or the first frame without one), its profile (the first compatible
+    one for profile 0), level, output size, pixel format (yuvj420p only
+    at 8-bit 4:2:0, gbrp for RGB 4:4:4, gray for 4:0:0), SAR, and colour
+    that replaces the container's (limited range without a signal type;
+    an alternative-transfer SEI in the extradata over the VUI transfer);
+  - "DOVI configuration record" side data from MP4 `dvcC`/`dvvC`/`dvwC`
+    and Matroska `BlockAdditionMapping`s;
+  - the H.264 VUI start and NAL splitting are now shared (`CommonVui`,
+    `nal_units`);
+  - thirteen new fixtures (Main 10 PQ, HLG, full range, 4:4:4, 4:2:2
+    10-bit, gray, GBR, SAR, container-only colour, profiles 8.1 and 5 in
+    both containers; `scripts/add-dovi-record.py` adds the records, since
+    ffmpeg's Matroska muxer drops them on a copy). Mutation-checked.
+  Not covered: Matroska mastering/content-light side data, HEVC parser
+  field order (only with an MP4 `stss` that lists no key frames), and
+  layer-1 SPSs (MV-HEVC).
+
 ## Next
-P5.4b: HEVC headers and Dolby Vision configuration records.
+P5.4c: AV1, VP9, MPEG-2/MPEG-4 part 2, and JPEG/PNG picture sizes.
 
 ## Notes / gotchas
 - Web client is Leptos islands (ADR 0007, user decision 2026-11-19);

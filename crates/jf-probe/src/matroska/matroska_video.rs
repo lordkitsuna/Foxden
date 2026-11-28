@@ -3,9 +3,11 @@
 //! follows `mkv_parse_video` and `mkv_parse_video_color`; codec headers
 //! come from the codec's parser, fed `CodecPrivate` and the first frame.
 
+use crate::DoviRecord;
 use crate::SideData;
 use crate::StreamInfo;
 use crate::h264;
+use crate::hevc;
 use crate::matroska::matroska_track::ColourFields;
 use crate::matroska::matroska_track::MatroskaTrack;
 use crate::matroska::matroska_track::VideoFields;
@@ -15,6 +17,9 @@ use crate::video_params::ContainerVideo;
 use crate::video_params::FieldOrder;
 use crate::video_params::VideoParams;
 
+/// `BlockAddIDType`s of Dolby Vision configuration records.
+const DOVI_CONFIG: u64 = u64::from_be_bytes(*b"\0\0\0\0dvcC");
+const DOVI_VIDEO_CONFIG: u64 = u64::from_be_bytes(*b"\0\0\0\0dvvC");
 /// `DisplayUnit` 4 ("unknown") and above set no aspect ratio.
 const DISPLAY_UNIT_UNKNOWN: u64 = 4;
 
@@ -26,12 +31,21 @@ pub fn apply(
     first_frame: Option<&[u8]>,
     muxing_app: Option<&str>,
 ) {
-    let container = container_video(&track.video, muxing_app);
+    let mut container = container_video(&track.video, muxing_app);
+    container.side_data.extend(
+        track
+            .block_additions
+            .iter()
+            .filter(|(kind, _)| matches!(*kind, DOVI_CONFIG | DOVI_VIDEO_CONFIG))
+            .filter_map(|(_, record)| DoviRecord::side_data(record)),
+    );
     let codec_id = track.codec_id.as_deref().unwrap_or_default();
     // Compressed or encrypted frames can't be parsed as they are.
     let first_frame = first_frame.filter(|_| !track.has_encodings);
     let params = if codec_id.starts_with("V_MPEG4/ISO/AVC") {
         h264::video_params(&track.codec_private, first_frame, container.colour)
+    } else if codec_id.starts_with("V_MPEGH/ISO/HEVC") {
+        hevc::video_params(&track.codec_private, first_frame)
     } else {
         None
     };

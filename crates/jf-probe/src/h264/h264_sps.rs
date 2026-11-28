@@ -3,20 +3,15 @@
 
 use crate::bit_reader::BitReader;
 use crate::bit_reader::unescape_nal;
+use crate::common_vui::CommonVui;
 
 /// The profiles whose SPS carries chroma format and bit depth.
 const HIGH_PROFILES: [u32; 11] = [100, 110, 122, 244, 44, 83, 86, 118, 128, 138, 144];
 
 /// VUI fields ffprobe's values come from.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-#[expect(clippy::struct_excessive_bools, reason = "one per VUI flag")]
 pub struct Vui {
-    /// The sample aspect ratio (0/1 when absent, 0/0 for an unknown index).
-    pub sar: (u32, u32),
-    pub video_signal_type: bool,
-    pub full_range: bool,
-    /// Primaries, transfer, matrix, when described.
-    pub colour_description: Option<(u32, u32, u32)>,
+    pub common: CommonVui,
     pub pic_struct_present: bool,
     /// `CpbDpbDelaysPresentFlag`: HRD parameters are present.
     pub cpb_dpb_delays: bool,
@@ -174,31 +169,9 @@ fn skip_scaling_matrices(bits: &mut BitReader<'_>, chroma_format_idc: u32) -> Op
 /// `decode_vui_parameters`.
 fn read_vui(bits: &mut BitReader<'_>) -> Option<Vui> {
     let mut vui = Vui {
-        sar: (0, 1),
+        common: CommonVui::read(bits)?,
         ..Vui::default()
     };
-    if bits.flag()? {
-        let index = bits.read(8)?;
-        vui.sar = match index {
-            255 => (bits.read(16)?, bits.read(16)?),
-            _ => pixel_aspect(index).unwrap_or((0, 0)),
-        };
-    }
-    if bits.flag()? {
-        bits.skip(1)?; // overscan appropriate
-    }
-    vui.video_signal_type = bits.flag()?;
-    if vui.video_signal_type {
-        bits.skip(3)?; // video format
-        vui.full_range = bits.flag()?;
-        if bits.flag()? {
-            vui.colour_description = Some((bits.read(8)?, bits.read(8)?, bits.read(8)?));
-        }
-    }
-    if bits.flag()? {
-        bits.ue()?;
-        bits.ue()?; // chroma sample locations
-    }
     // ffmpeg stops at a truncated VUI here and keeps what it has.
     let mut peek = bits.clone();
     if peek.flag() == Some(true) && bits.left() < 10 {
@@ -249,28 +222,4 @@ fn read_hrd(bits: &mut BitReader<'_>, vui: &mut Vui) -> Option<()> {
     vui.dpb_output_delay_length = usize::try_from(bits.read(5)?).ok()? + 1;
     bits.skip(5)?; // time offset length
     Some(())
-}
-
-/// `ff_h2645_pixel_aspect`.
-fn pixel_aspect(index: u32) -> Option<(u32, u32)> {
-    const TABLE: [(u32, u32); 17] = [
-        (0, 1),
-        (1, 1),
-        (12, 11),
-        (10, 11),
-        (16, 11),
-        (40, 33),
-        (24, 11),
-        (20, 11),
-        (32, 11),
-        (80, 33),
-        (18, 11),
-        (15, 11),
-        (64, 33),
-        (160, 99),
-        (4, 3),
-        (3, 2),
-        (2, 1),
-    ];
-    TABLE.get(usize::try_from(index).ok()?).copied()
 }

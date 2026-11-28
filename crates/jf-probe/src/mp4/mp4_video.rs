@@ -5,10 +5,12 @@
 use std::io::Read;
 use std::io::Seek;
 
+use crate::DoviRecord;
 use crate::ProbeError;
 use crate::StreamInfo;
 use crate::byte_cursor;
 use crate::h264;
+use crate::hevc;
 use crate::mp4::mp4_probe::IDENTITY;
 use crate::mp4::sample_entry::SampleEntry;
 use crate::mp4::track::Track;
@@ -36,20 +38,26 @@ pub fn apply<R: Read + Seek>(
         return Ok(());
     };
     let container = container_video(stream, track, entry, movie_matrix);
+    let parsed = matches!(
+        &entry.fourcc,
+        b"avc1" | b"avc3" | b"hvc1" | b"hev1" | b"dvh1" | b"dvhe"
+    );
+    let first = match track.first_sample.filter(|_| parsed) {
+        Some((offset, size)) => Some(byte_cursor::read_at(
+            reader,
+            offset,
+            u64::from(size.min(FIRST_SAMPLE_LIMIT)),
+        )?),
+        None => None,
+    };
     let params = match &entry.fourcc {
-        b"avc1" | b"avc3" => {
-            let first = match track.first_sample {
-                Some((offset, size)) => Some(byte_cursor::read_at(
-                    reader,
-                    offset,
-                    u64::from(size.min(FIRST_SAMPLE_LIMIT)),
-                )?),
-                None => None,
-            };
-            entry
-                .config_box(b"avcC")
-                .and_then(|avcc| h264::video_params(avcc, first.as_deref(), container.colour))
-        }
+        b"avc1" | b"avc3" => entry
+            .config_box(b"avcC")
+            .and_then(|avcc| h264::video_params(avcc, first.as_deref(), container.colour)),
+        b"hvc1" | b"hev1" | b"dvh1" | b"dvhe" => hevc::video_params(
+            entry.config_box(b"hvcC").unwrap_or_default(),
+            first.as_deref(),
+        ),
         _ => None,
     };
     let params = params.unwrap_or_else(|| VideoParams {
@@ -72,6 +80,15 @@ fn container_video(
         field_order: entry.config_box(b"fiel").and_then(field_order),
         ..ContainerVideo::default()
     };
+    // Dolby Vision records come with the sample entry, before the
+    // matrix (added when the header is done).
+    container.side_data.extend(
+        entry
+            .config
+            .iter()
+            .filter(|(kind, _)| matches!(kind, b"dvcC" | b"dvvC" | b"dvwC"))
+            .filter_map(|(_, record)| DoviRecord::side_data(record)),
+    );
     if matrix != IDENTITY {
         container
             .side_data

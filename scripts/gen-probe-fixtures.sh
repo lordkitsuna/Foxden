@@ -217,6 +217,46 @@ make h264_rotated.mp4 -display_rotation 90 -i h264_baseline.mp4 -c copy -aspect 
 make h264_container_colour.mkv -i h264_baseline.mp4 -c copy \
     -color_primaries bt709 -color_trc bt709 -colorspace bt709 -color_range tv
 
+# HEVC headers (P5.4b): profiles, depths, chroma formats, colour (the
+# decoder's replaces the container's), aspect ratio, and Dolby Vision
+# configuration records in both containers.
+x265=(-c:v libx265 -preset ultrafast -crf 40)
+x265_params() { echo "log-level=error${1:+:$1}"; }
+make hevc_main10_pq.mkv "${short[@]}" "${x265[@]}" -pix_fmt yuv420p10le \
+    -x265-params "$(x265_params colorprim=bt2020:transfer=smpte2084:colormatrix=bt2020nc)"
+make hevc_hlg.mp4 "${short[@]}" "${x265[@]}" -pix_fmt yuv420p10le -tag:v hvc1 \
+    -x265-params "$(x265_params colorprim=bt2020:transfer=bt2020-10:colormatrix=bt2020nc:atc-sei=18)"
+make hevc_full_range.mkv "${short[@]}" "${x265[@]}" -pix_fmt yuvj420p -x265-params "$(x265_params)"
+make hevc_444.mkv "${short[@]}" "${x265[@]}" -pix_fmt yuv444p -x265-params "$(x265_params)"
+make hevc_422_10.mp4 "${short[@]}" "${x265[@]}" -pix_fmt yuv422p10le -x265-params "$(x265_params)"
+make hevc_gray.mkv "${short[@]}" "${x265[@]}" -pix_fmt gray -x265-params "$(x265_params)"
+make hevc_gbr.mkv "${short[@]}" "${x265[@]}" -pix_fmt gbrp -x265-params "$(x265_params)"
+make hevc_sar.mp4 "${short[@]}" -vf setsar=4/3 "${x265[@]}" -tag:v hvc1 -x265-params "$(x265_params)"
+make hevc_container_colour.mkv -i hevc_ac3_flac.mkv -map 0:v -c copy \
+    -color_primaries bt709 -color_trc bt709 -colorspace bt709
+dovi() {
+    local name=$1 kind=$2 record=$3
+    if [[ ! -e $name ]]; then
+        local plain
+        plain=$(mktemp --suffix=."${name##*.}")
+        "$ffmpeg" "${common[@]}" "${short[@]}" "${x265[@]}" -pix_fmt yuv420p10le -tag:v hvc1 \
+            -x265-params "$(x265_params)" "$plain"
+        python3 "$(dirname "$out")/../scripts/add-dovi-record.py" "$plain" "$name" "$kind" "$record"
+        rm -f "$plain"
+        "$ffprobe" -v quiet -print_format json -show_streams -show_chapters -show_format \
+            "$name" > "${name%.*}.ffprobe.json"
+        echo "made $name ($(stat -c %s "$name") bytes)"
+    fi
+}
+# Profile 8.1 (dvvC) and profile 5 (dvcC), as an MP4 box and as Matroska
+# block addition mappings.
+p8="0100102510$(printf '0%.0s' {1..38})"
+p5="01000a2500$(printf '0%.0s' {1..38})"
+dovi hevc_dovi_p8.mp4 dvvC "$p8"
+dovi hevc_dovi_p5.mp4 dvcC "$p5"
+dovi hevc_dovi_p8_blocks.mkv dvvC "$p8"
+dovi hevc_dovi_p5_blocks.mkv dvcC "$p5"
+
 # Hand-built Matroska edge cases (no ffmpeg muxer writes these).
 if [[ ! -e edge_cases.mkv ]]; then
     python3 "$(dirname "$out")/../scripts/make-edge-mkv.py" edge_cases.mkv

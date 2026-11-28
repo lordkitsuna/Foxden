@@ -101,6 +101,9 @@ pub struct MatroskaTrack {
     /// `ContentEncodings` present: block data may be compressed or
     /// encrypted.
     pub has_encodings: bool,
+    /// `BlockAdditionMapping`s: `BlockAddIDType` (0 when absent) and
+    /// `BlockAddIDExtraData`.
+    pub block_additions: Vec<(u64, Vec<u8>)>,
 }
 
 impl MatroskaTrack {
@@ -147,8 +150,26 @@ impl MatroskaTrack {
             video,
             audio,
             has_encodings: element::last(&children, ids::CONTENT_ENCODINGS).is_some(),
+            block_additions: block_additions(&children)?,
         })
     }
+}
+
+fn block_additions(children: &[Element<'_>]) -> Result<Vec<(u64, Vec<u8>)>, ProbeError> {
+    let mut mappings = Vec::new();
+    for mapping in children
+        .iter()
+        .filter(|child| child.id == ids::BLOCK_ADDITION_MAPPING)
+    {
+        let fields = element::elements(mapping.data)?;
+        mappings.push((
+            element::last(&fields, ids::BLOCK_ADD_ID_TYPE).map_or(0, element::unsigned),
+            element::last(&fields, ids::BLOCK_ADD_ID_EXTRA_DATA)
+                .unwrap_or_default()
+                .to_vec(),
+        ));
+    }
+    Ok(mappings)
 }
 
 fn video_fields(children: &[Element<'_>]) -> VideoFields {

@@ -38,26 +38,27 @@ const STREAM_FIELDS: &[&str] = &[
 
 /// Codec-level fields compared per codec once P5.4 covers it: the ones
 /// Jellyfin's normalizer reads.
-const CODEC_FIELDS: &[(&str, &[&str])] = &[(
-    "h264",
-    &[
-        "profile",
-        "level",
-        "pix_fmt",
-        "bits_per_raw_sample",
-        "refs",
-        "sample_aspect_ratio",
-        "display_aspect_ratio",
-        "field_order",
-        "color_range",
-        "color_space",
-        "color_transfer",
-        "color_primaries",
-        "is_avc",
-        "nal_length_size",
-        "side_data_list",
-    ],
-)];
+const CODEC_FIELDS: &[(&str, &[&str])] = &[("h264", VIDEO_FIELDS), ("hevc", VIDEO_FIELDS)];
+
+/// What the video codecs' headers give (fields a codec doesn't set must
+/// be absent on both sides).
+const VIDEO_FIELDS: &[&str] = &[
+    "profile",
+    "level",
+    "pix_fmt",
+    "bits_per_raw_sample",
+    "refs",
+    "sample_aspect_ratio",
+    "display_aspect_ratio",
+    "field_order",
+    "color_range",
+    "color_space",
+    "color_transfer",
+    "color_primaries",
+    "is_avc",
+    "nal_length_size",
+    "side_data_list",
+];
 
 /// (fixture, stream index, field): values ffmpeg reads from the codec
 /// bitstream rather than the container (P5.4).
@@ -195,6 +196,19 @@ const FIXTURES: &[&str] = &[
     "h264_pixel_aspect.mp4",
     "h264_rotated.mp4",
     "h264_container_colour.mkv",
+    "hevc_main10_pq.mkv",
+    "hevc_hlg.mp4",
+    "hevc_full_range.mkv",
+    "hevc_444.mkv",
+    "hevc_422_10.mp4",
+    "hevc_gray.mkv",
+    "hevc_gbr.mkv",
+    "hevc_sar.mp4",
+    "hevc_container_colour.mkv",
+    "hevc_dovi_p8.mp4",
+    "hevc_dovi_p5.mp4",
+    "hevc_dovi_p8_blocks.mkv",
+    "hevc_dovi_p5_blocks.mkv",
 ];
 
 #[test]

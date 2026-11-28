@@ -8,8 +8,10 @@ Made by `scripts/gen-probe-fixtures.sh [ffmpeg-dir]`; `edge_cases.mkv`,
 `cue_points.wav`, `edge_cues.flac`, `id3_edge.mp3`, `id3v1_only.mp3`,
 `id3_prefixed.flac` and `vorbis_cut.ogg` are hand-built by
 `scripts/make-edge-mkv.py` and `scripts/make-edge-audio.py` (cases
-ffmpeg's muxers never write), and its oracle still comes from ffprobe (bit-exact flags, so
-regenerating gives the same bytes with the same ffmpeg). The current files were made with jellyfin-ffmpeg 7.1.4-Jellyfin (portable
+ffmpeg's muxers never write), and the `hevc_dovi_*` files get their Dolby
+Vision records from `scripts/add-dovi-record.py`, and its oracle still comes from ffprobe (bit-exact flags, so
+regenerating gives the same bytes with the same ffmpeg, except libx265's
+threaded output, which varies between runs). The current files were made with jellyfin-ffmpeg 7.1.4-Jellyfin (portable
 linux64 build, release v7.1.4-3), the ffmpeg Jellyfin 10.11 ships; it has
 SVT-AV1 rather than libaom, which the script picks automatically. To
 regenerate, delete the clips and their `.ffprobe.json` files and run the

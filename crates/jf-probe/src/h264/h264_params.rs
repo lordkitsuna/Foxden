@@ -5,7 +5,6 @@ use crate::h264::avc_config::AvcConfig;
 use crate::h264::first_access_unit;
 use crate::h264::h264_pps::Pps;
 use crate::h264::h264_sps::Sps;
-use crate::rational::Rational;
 use crate::video_params::Colour;
 use crate::video_params::VideoParams;
 
@@ -37,17 +36,8 @@ pub fn video_params(
         .unwrap_or_default();
     let field_order = first_access_unit::field_order(&units, &mut sps_list, &mut pps_list);
     let sps = active_sps(&units, &sps_list, &pps_list).or_else(|| sps_list.first())?;
-    let vui = sps.vui;
-    let mut bitstream = Colour::default();
-    if vui.video_signal_type {
-        bitstream.range = Some(if vui.full_range { 2 } else { 1 });
-        if let Some((primaries, transfer, matrix)) = vui.colour_description {
-            bitstream = Colour {
-                range: bitstream.range,
-                ..Colour::named(primaries, transfer, matrix)
-            };
-        }
-    }
+    let vui = sps.vui.common;
+    let bitstream = vui.colour();
     let colour = container.overridden_by(bitstream);
     Some(VideoParams {
         profile: Some(profile_name(sps)),
@@ -57,14 +47,12 @@ pub fn video_params(
         // ffprobe prints its own decoder context's `refs`, which nothing
         // sets before decoding: the default.
         refs: Some(1),
-        sample_aspect_ratio: Some(Rational {
-            num: i64::from(vui.sar.0),
-            den: i64::from(vui.sar.1),
-        }),
+        sample_aspect_ratio: vui.sar,
         colour,
         field_order,
         is_avc: Some(config.is_avc),
         nal_length_size: Some(u32::try_from(config.nal_length_size).unwrap_or(0)),
+        size: None,
     })
 }
 

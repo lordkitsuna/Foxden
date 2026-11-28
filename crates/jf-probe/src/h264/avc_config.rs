@@ -1,6 +1,8 @@
 //! `AvcConfig`: the codec's extradata, either an `avcC` record or Annex B
 //! parameter sets (`ff_h264_decode_extradata`).
 
+use crate::nal_units;
+
 /// Parameter-set NAL units and how samples frame their NAL units.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct AvcConfig {
@@ -19,7 +21,7 @@ impl AvcConfig {
         if extradata.first() == Some(&1) {
             return Self::avcc(extradata);
         }
-        let nal_units = annex_b_units(extradata);
+        let nal_units = nal_units::annex_b(extradata);
         (!nal_units.is_empty()).then_some(Self {
             is_avc: false,
             nal_length_size: 0,
@@ -53,51 +55,12 @@ impl AvcConfig {
     /// The NAL units of a sample framed as this configuration says.
     #[must_use]
     pub fn sample_units<'data>(&self, sample: &'data [u8]) -> Vec<&'data [u8]> {
-        if !self.is_avc {
-            return annex_b_units(sample);
-        }
-        let mut units = Vec::new();
-        let mut at = 0;
-        while at + self.nal_length_size <= sample.len() {
-            let length = sample[at..at + self.nal_length_size]
-                .iter()
-                .fold(0_usize, |length, byte| (length << 8) | usize::from(*byte));
-            at += self.nal_length_size;
-            let Some(unit) = sample.get(at..at + length) else {
-                break;
-            };
-            units.push(unit);
-            at += length;
-        }
-        units
-    }
-}
-
-/// NAL units between Annex B start codes (`00 00 01`).
-fn annex_b_units(data: &[u8]) -> Vec<&[u8]> {
-    let mut starts = Vec::new();
-    let mut index = 0;
-    while index + 3 <= data.len() {
-        if data[index] == 0 && data[index + 1] == 0 && data[index + 2] == 1 {
-            starts.push(index + 3);
-            index += 3;
+        if self.is_avc {
+            nal_units::length_prefixed(sample, self.nal_length_size)
         } else {
-            index += 1;
+            nal_units::annex_b(sample)
         }
     }
-    starts
-        .iter()
-        .enumerate()
-        .map(|(position, &start)| {
-            let mut end = starts.get(position + 1).map_or(data.len(), |next| next - 3);
-            // A four-byte start code's leading zero, and trailing zeros.
-            while end > start && data[end - 1] == 0 {
-                end -= 1;
-            }
-            &data[start..end]
-        })
-        .filter(|unit| !unit.is_empty())
-        .collect()
 }
 
 #[cfg(test)]

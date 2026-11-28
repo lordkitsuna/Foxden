@@ -68,6 +68,66 @@ pub struct SideData {
     pub crop_left: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub crop_right: Option<u32>,
+    /// "DOVI configuration record".
+    #[serde(flatten, skip_serializing_if = "Option::is_none")]
+    pub dovi: Option<DoviRecord>,
+}
+
+/// A Dolby Vision decoder configuration record (`dvcC`/`dvvC`/`dvwC`) as
+/// ffprobe prints it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DoviRecord {
+    pub dv_version_major: u8,
+    pub dv_version_minor: u8,
+    pub dv_profile: u8,
+    pub dv_level: u8,
+    pub rpu_present_flag: u8,
+    pub el_present_flag: u8,
+    pub bl_present_flag: u8,
+    pub dv_bl_signal_compatibility_id: u8,
+    /// "none", "limited", "reserved" or "extended".
+    pub dv_md_compression: String,
+}
+
+impl DoviRecord {
+    /// `ff_isom_parse_dvcc_dvvc`: at least four bytes; the compatibility
+    /// id and compression need a fifth.
+    #[must_use]
+    pub fn parse(record: &[u8]) -> Option<Self> {
+        let &[major, minor, high, low, ..] = record else {
+            return None;
+        };
+        let bits = u16::from_be_bytes([high, low]);
+        let flag = |shift: u16| u8::from((bits >> shift) & 1 == 1);
+        let extra = record.get(4).copied().unwrap_or(0);
+        let compression = match (extra >> 2) & 3 {
+            0 => "none",
+            1 => "limited",
+            2 => "reserved",
+            _ => "extended",
+        };
+        Some(Self {
+            dv_version_major: major,
+            dv_version_minor: minor,
+            dv_profile: u8::try_from((bits >> 9) & 0x7F).ok()?,
+            dv_level: u8::try_from((bits >> 3) & 0x3F).ok()?,
+            rpu_present_flag: flag(2),
+            el_present_flag: flag(1),
+            bl_present_flag: flag(0),
+            dv_bl_signal_compatibility_id: extra >> 4,
+            dv_md_compression: compression.to_owned(),
+        })
+    }
+
+    /// The record as stream side data.
+    #[must_use]
+    pub fn side_data(record: &[u8]) -> Option<SideData> {
+        Some(SideData {
+            side_data_type: "DOVI configuration record".to_owned(),
+            dovi: Some(Self::parse(record)?),
+            ..SideData::default()
+        })
+    }
 }
 
 /// ffprobe's per-stream object (the fields Jellyfin reads, and the ones
@@ -257,4 +317,25 @@ pub fn set_timing(info: &mut StreamInfo, timing: &crate::format_timing::StreamTi
     info.duration = timing
         .duration
         .map(|duration| seconds_text(duration, num, den));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dovi_records() {
+        // Version 1.0, profile 8, level 4, RPU and BL, compatibility 1.
+        let record = DoviRecord::parse(&[1, 0, 0x10, 0x25, 0x10]).expect("record");
+        assert_eq!(
+            (record.dv_profile, record.dv_level, record.rpu_present_flag),
+            (8, 4, 1)
+        );
+        assert_eq!((record.el_present_flag, record.bl_present_flag), (0, 1));
+        assert_eq!(record.dv_bl_signal_compatibility_id, 1);
+        assert_eq!(record.dv_md_compression, "none");
+        let short = DoviRecord::parse(&[1, 0, 0x10, 0x25]).expect("four bytes");
+        assert_eq!(short.dv_bl_signal_compatibility_id, 0);
+        assert!(DoviRecord::parse(&[1, 0, 0x10]).is_none(), "too short");
+    }
 }

@@ -183,11 +183,17 @@ pub struct VideoParams {
     pub field_order: Option<FieldOrder>,
     pub is_avc: Option<bool>,
     pub nal_length_size: Option<u32>,
+    /// The picture size, when the decoder sets it over the container's.
+    pub size: Option<(u32, u32)>,
 }
 
 impl VideoParams {
     /// Fills a video stream's codec-level fields as ffprobe prints them.
     pub fn apply(&self, stream: &mut StreamInfo, container: &ContainerVideo) {
+        if let Some((width, height)) = self.size {
+            stream.width = Some(width);
+            stream.height = Some(height);
+        }
         stream.profile.clone_from(&self.profile);
         stream.level = self.level;
         stream.pix_fmt.clone_from(&self.pix_fmt);
