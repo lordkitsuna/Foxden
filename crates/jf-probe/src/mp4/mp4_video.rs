@@ -8,6 +8,7 @@ use std::io::Seek;
 use crate::DoviRecord;
 use crate::ProbeError;
 use crate::StreamInfo;
+use crate::av1;
 use crate::byte_cursor;
 use crate::h264;
 use crate::hevc;
@@ -20,6 +21,7 @@ use crate::video_params::Colour;
 use crate::video_params::ContainerVideo;
 use crate::video_params::FieldOrder;
 use crate::video_params::VideoParams;
+use crate::vp9;
 
 /// The most of a first sample read for its headers.
 const FIRST_SAMPLE_LIMIT: u32 = 4 * 1024 * 1024;
@@ -40,7 +42,7 @@ pub fn apply<R: Read + Seek>(
     let container = container_video(stream, track, entry, movie_matrix);
     let parsed = matches!(
         &entry.fourcc,
-        b"avc1" | b"avc3" | b"hvc1" | b"hev1" | b"dvh1" | b"dvhe"
+        b"avc1" | b"avc3" | b"hvc1" | b"hev1" | b"dvh1" | b"dvhe" | b"av01" | b"vp09"
     );
     let first = match track.first_sample.filter(|_| parsed) {
         Some((offset, size)) => Some(byte_cursor::read_at(
@@ -58,6 +60,13 @@ pub fn apply<R: Read + Seek>(
             entry.config_box(b"hvcC").unwrap_or_default(),
             first.as_deref(),
         ),
+        b"av01" => av1::video_params(
+            entry.config_box(b"av1C").unwrap_or_default(),
+            first.as_deref(),
+        ),
+        b"vp09" => first
+            .as_deref()
+            .and_then(|first| vp9::video_params(first, container.colour)),
         _ => None,
     };
     let params = params.unwrap_or_else(|| VideoParams {
@@ -76,7 +85,7 @@ fn container_video(
 ) -> ContainerVideo {
     let matrix = combined_matrix(track.matrix, movie_matrix);
     let mut container = ContainerVideo {
-        colour: entry.config_box(b"colr").map(colour).unwrap_or_default(),
+        colour: container_colour(entry),
         field_order: entry.config_box(b"fiel").and_then(field_order),
         ..ContainerVideo::default()
     };
@@ -182,6 +191,45 @@ fn sample_aspect_ratio(
     ratio
 }
 
+/// `colr` and `vpcC`, in box order: each sets the fields it has.
+fn container_colour(entry: &SampleEntry) -> Colour {
+    entry
+        .config
+        .iter()
+        .fold(Colour::default(), |found, (kind, payload)| match kind {
+            b"colr" => found.overridden_by(colour(payload)),
+            b"vpcC" => found.overridden_by(vp_codec_colour(payload)),
+            _ => found,
+        })
+}
+
+/// `vpcC` version 1: range, primaries, transfer and matrix
+/// (`mov_read_vpcc`); unnamed values are unspecified.
+fn vp_codec_colour(vpcc: &[u8]) -> Colour {
+    let &[
+        1,
+        _,
+        _,
+        _,
+        _,
+        _,
+        depth_and_range,
+        primaries,
+        transfer,
+        matrix,
+        0,
+        0,
+        ..,
+    ] = vpcc
+    else {
+        return Colour::default();
+    };
+    Colour {
+        range: Some(if depth_and_range & 1 == 1 { 2 } else { 1 }),
+        ..Colour::named(primaries.into(), transfer.into(), matrix.into())
+    }
+}
+
 /// `colr`: `nclx` (with range) or `nclc`; ICC profiles are not colour
 /// fields.
 fn colour(colr: &[u8]) -> Colour {
@@ -215,5 +263,27 @@ fn field_order(fiel: &[u8]) -> Option<FieldOrder> {
         (2, 0x09) => Some(FieldOrder::TopBottom),
         (2, 0x0E) => Some(FieldOrder::BottomTop),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn vp_codec_configuration_colour() {
+        // Version 1, flags, profile, level, 10-bit 4:2:0 full range,
+        // BT.2020, PQ, BT.2020 non-constant, no initialisation data.
+        let vpcc = [1, 0, 0, 0, 2, 31, 0b1010_0011, 9, 16, 9, 0, 0];
+        assert_eq!(
+            vp_codec_colour(&vpcc),
+            Colour {
+                range: Some(2),
+                primaries: Some(9),
+                transfer: Some(16),
+                matrix: Some(9),
+            }
+        );
+        assert_eq!(vp_codec_colour(&[0; 12]), Colour::default(), "version 0");
     }
 }

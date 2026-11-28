@@ -6,6 +6,7 @@
 //! deserializes into the same type.
 
 mod attached_picture;
+mod av1;
 mod bit_reader;
 mod byte_cursor;
 mod chapter_list;
@@ -27,12 +28,14 @@ mod mp4;
 mod mpeg_audio_header;
 mod nal_units;
 mod ogg_probe;
+mod picture_size;
 mod probe_error;
 mod probe_result;
 mod rational;
 mod video_params;
 mod vorbis_comment;
 mod vorbis_parser;
+mod vp9;
 mod wav_probe;
 mod wave_format;
 

@@ -5,7 +5,10 @@
 use std::collections::BTreeMap;
 
 use crate::ByteCursor;
+use crate::CodecName;
 use crate::ProbeError;
+use crate::attached_picture::PNG_SIGNATURE;
+use crate::codec_names;
 use crate::mp4::boxes;
 use crate::mp4::boxes::FourCc;
 use crate::probe_result;
@@ -22,6 +25,15 @@ pub struct NeroChapter {
 pub struct MovieMetadata {
     pub tags: BTreeMap<String, String>,
     pub chapters: Vec<NeroChapter>,
+    /// `covr` pictures, each an attached-picture stream after the tracks.
+    pub covers: Vec<Cover>,
+}
+
+/// One `covr` picture (`mov_read_covr`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Cover {
+    pub codec: CodecName,
+    pub data: Vec<u8>,
 }
 
 /// The ffmpeg key of an `ilst`/`udta` item type.
@@ -93,7 +105,7 @@ pub fn read(moov: &[u8]) -> Result<MovieMetadata, ProbeError> {
     for found in boxes::children(moov)? {
         match &found.kind {
             b"udta" => read_udta(found.payload, &mut metadata)?,
-            b"meta" => read_meta(found.payload, &mut metadata.tags)?,
+            b"meta" => read_meta(found.payload, &mut metadata)?,
             _ => {}
         }
     }
@@ -103,7 +115,7 @@ pub fn read(moov: &[u8]) -> Result<MovieMetadata, ProbeError> {
 fn read_udta(udta: &[u8], metadata: &mut MovieMetadata) -> Result<(), ProbeError> {
     for item in boxes::children(udta)? {
         match &item.kind {
-            b"meta" => read_meta(item.payload, &mut metadata.tags)?,
+            b"meta" => read_meta(item.payload, metadata)?,
             b"chpl" => metadata.chapters = read_chpl(item.payload),
             kind => {
                 // QuickTime user data text: 16-bit length, 16-bit language.
@@ -125,7 +137,7 @@ fn read_udta(udta: &[u8], metadata: &mut MovieMetadata) -> Result<(), ProbeError
 
 /// A `meta` full box: `hdlr` (`mdir` iTunes or `mdta` keyed), `keys`,
 /// `ilst`. Apple writes it without the version/flags word in QuickTime.
-fn read_meta(meta: &[u8], tags: &mut BTreeMap<String, String>) -> Result<(), ProbeError> {
+fn read_meta(meta: &[u8], metadata: &mut MovieMetadata) -> Result<(), ProbeError> {
     let body = if meta.get(4..8) == Some(b"hdlr") {
         meta
     } else {
@@ -155,11 +167,46 @@ fn read_meta(meta: &[u8], tags: &mut BTreeMap<String, String>) -> Result<(), Pro
             Some(key_of(&item.kind).map_or_else(|| boxes::fourcc_text(item.kind), str::to_owned))
         };
         let Some(key) = key else { continue };
+        if item.kind == *b"covr" || key == "com.apple.quicktime.artwork" {
+            metadata.covers.extend(covers(item.payload)?);
+            continue;
+        }
         if let Some(value) = item_value(&item.kind, item.payload)? {
-            tags.insert(key, value);
+            metadata.tags.insert(key, value);
         }
     }
     Ok(())
+}
+
+/// A `covr` item's pictures: each `data` box in turn, typed JPEG, PNG
+/// or BMP (a JPEG or PNG is told apart by its signature).
+fn covers(payload: &[u8]) -> Result<Vec<Cover>, ProbeError> {
+    let mut found = Vec::new();
+    for data in boxes::children(payload)? {
+        if data.kind != *b"data" || data.payload.len() < 8 {
+            break;
+        }
+        let data_type = u32::from_be_bytes([
+            data.payload[0],
+            data.payload[1],
+            data.payload[2],
+            data.payload[3],
+        ]);
+        let picture = &data.payload[8..];
+        let codec = match data_type {
+            0x1B => codec_names::BMP,
+            0x0D | 0x0E if picture.starts_with(&PNG_SIGNATURE) => codec_names::PNG,
+            0x0D | 0x0E if picture.len() >= 8 => codec_names::MJPEG,
+            0x0D => codec_names::MJPEG,
+            0x0E => codec_names::PNG,
+            _ => continue,
+        };
+        found.push(Cover {
+            codec,
+            data: picture.to_vec(),
+        });
+    }
+    Ok(found)
 }
 
 /// The `name` of a `----` item (`mean` is ignored, as ffmpeg does).

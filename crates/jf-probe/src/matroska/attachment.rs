@@ -20,10 +20,15 @@ pub struct Attachment {
     pub mime_type: Option<String>,
     pub description: Option<String>,
     pub data_size: u64,
+    /// The start of an image's data, for its size.
+    pub image_head: Vec<u8>,
 }
 
+/// Image bytes read for the size (past EXIF and ICC segments).
+const IMAGE_HEAD_LIMIT: u64 = 1024 * 1024;
+
 impl Attachment {
-    /// The files in an `Attachments` element; their data is skipped.
+    /// The files in an `Attachments` element; only images' data is read.
     ///
     /// # Errors
     /// Reading fails or an element is invalid.
@@ -37,9 +42,13 @@ impl Attachment {
                 continue;
             }
             let mut attachment = Self::default();
+            let mut data_start = 0;
             for child in reader.children(&file)? {
                 match child.id {
-                    ids::FILE_DATA => attachment.data_size = child.size.unwrap_or(0),
+                    ids::FILE_DATA => {
+                        attachment.data_size = child.size.unwrap_or(0);
+                        data_start = child.data_start;
+                    }
                     ids::FILE_UID => attachment.uid = element::unsigned(&reader.data(&child, 8)?),
                     ids::FILE_NAME => {
                         attachment.file_name =
@@ -55,6 +64,14 @@ impl Attachment {
                     }
                     _ => {}
                 }
+            }
+            if attachment
+                .mime_type
+                .as_deref()
+                .is_some_and(|mime| mime.starts_with("image/"))
+            {
+                attachment.image_head =
+                    reader.read_at(data_start, attachment.data_size.min(IMAGE_HEAD_LIMIT))?;
             }
             found.push(attachment);
         }

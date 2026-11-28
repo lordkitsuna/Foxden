@@ -12,6 +12,7 @@ use crate::FormatInfo;
 use crate::ProbeError;
 use crate::ProbeResult;
 use crate::StreamInfo;
+use crate::attached_picture;
 use crate::format_timing::FormatTiming;
 use crate::format_timing::MICROS;
 use crate::format_timing::StreamTiming;
@@ -24,6 +25,7 @@ use crate::mp4::mp4_video;
 use crate::mp4::timing;
 use crate::mp4::track;
 use crate::mp4::track::Track;
+use crate::picture_size;
 use crate::probe_result;
 use crate::rational::Rational;
 
@@ -83,6 +85,7 @@ pub fn probe<R: Read + Seek>(reader: &mut R, file_size: u64) -> Result<ProbeResu
     let MovieMetadata {
         tags,
         chapters: nero,
+        covers,
     } = metadata::read(&moov)?;
     if let Some(created) = header.creation_time.and_then(metadata::creation_time) {
         format_tags.insert("creation_time".to_owned(), created);
@@ -101,7 +104,10 @@ pub fn probe<R: Read + Seek>(reader: &mut R, file_size: u64) -> Result<ProbeResu
         }
         streams.push(stream);
     }
-    let format = format_info(&streams, file_size, format_tags);
+    for cover in &covers {
+        streams.push(cover_stream(streams.len(), cover));
+    }
+    let format = format_info(&mut streams, file_size, format_tags);
     let chapter_track = tracks
         .iter()
         .find(|track| chapter_ids.contains(&track.track_id) && track.locations.is_some());
@@ -169,7 +175,7 @@ fn brand_tags(ftyp: &[u8], tags: &mut BTreeMap<String, String>) {
 /// The format: start and duration from the streams (ffmpeg ignores the
 /// `mvhd` duration), bit rate from the file size.
 fn format_info(
-    streams: &[StreamInfo],
+    streams: &mut [StreamInfo],
     file_size: u64,
     tags: BTreeMap<String, String>,
 ) -> FormatInfo {
@@ -187,6 +193,12 @@ fn format_info(
         })
         .collect();
     let timing = FormatTiming::estimate(&mut timings, None, file_size, 0);
+    // Streams without packets (cover pictures) take the format's timing.
+    for (stream, timing) in streams.iter_mut().zip(&timings) {
+        if stream.start_pts.is_none() {
+            probe_result::set_timing(stream, timing);
+        }
+    }
     FormatInfo {
         nb_streams: streams.len(),
         nb_programs: 0,
@@ -202,6 +214,15 @@ fn format_info(
         size: Some(file_size.to_string()),
         bit_rate: timing.bit_rate.map(|rate| rate.to_string()),
         tags,
+    }
+}
+
+/// A `covr` picture's stream (`ff_add_attached_pic`), sized by decoding.
+fn cover_stream(index: usize, cover: &metadata::Cover) -> StreamInfo {
+    let size = picture_size::picture_size(cover.codec, &cover.data).unwrap_or((0, 0));
+    StreamInfo {
+        id: Some("0x0".to_owned()),
+        ..attached_picture::attached_picture_stream(index, Some(cover.codec), size, BTreeMap::new())
     }
 }
 

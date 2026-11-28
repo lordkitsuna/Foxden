@@ -9,6 +9,7 @@ use crate::Disposition;
 use crate::StreamInfo;
 use crate::codec_names;
 use crate::codec_tag::CodecTag;
+use crate::picture_size;
 use crate::rational::Rational;
 
 /// `ff_id3v2_picture_types`, by picture type.
@@ -48,7 +49,7 @@ const MIME_TYPES: [(&str, CodecName); 8] = [
     ("PNG", codec_names::PNG),
 ];
 
-const PNG_SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', b'\r', b'\n', 0x1A, b'\n'];
+pub const PNG_SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', b'\r', b'\n', 0x1A, b'\n'];
 /// ffmpeg's limit for a picture longer than its block.
 const MAX_TRUNCATED: u32 = 500 * 1024 * 1024;
 
@@ -100,14 +101,8 @@ impl AttachedPicture {
         if description_length > (block.len() - at).saturating_sub(20) {
             return None;
         }
-        let description = (description_length > 0).then(|| {
-            let text = &block[at..at + description_length];
-            let end = text
-                .iter()
-                .position(|byte| *byte == 0)
-                .unwrap_or(text.len());
-            String::from_utf8_lossy(&text[..end]).into_owned()
-        });
+        let description =
+            (description_length > 0).then(|| text_to_nul(&block[at..at + description_length]));
         at += description_length;
         let (width, height) = (long(at)?, long(at + 4)?);
         at += 16;
@@ -124,6 +119,9 @@ impl AttachedPicture {
         if block[at..].starts_with(&PNG_SIGNATURE) {
             codec = codec_names::PNG;
         }
+        // The decoder's size replaces the block's.
+        let (width, height) =
+            picture_size::picture_size(codec, &block[at..]).unwrap_or((width, height));
         Some(Self {
             codec,
             width,
@@ -138,9 +136,12 @@ impl AttachedPicture {
     /// for video without one (the inverse time base).
     #[must_use]
     pub fn stream_info(&self, index: usize) -> StreamInfo {
-        // A size of 0 is left to the decoder (P5.4).
-        let size = (self.width > 0 && self.height > 0).then_some((self.width, self.height));
-        attached_picture_stream(index, Some(self.codec), size, self.tags())
+        attached_picture_stream(
+            index,
+            Some(self.codec),
+            (self.width, self.height),
+            self.tags(),
+        )
     }
 
     fn tags(&self) -> BTreeMap<String, String> {
@@ -152,13 +153,22 @@ impl AttachedPicture {
     }
 }
 
+/// Text up to its first NUL.
+fn text_to_nul(text: &[u8]) -> String {
+    let end = text
+        .iter()
+        .position(|byte| *byte == 0)
+        .unwrap_or(text.len());
+    String::from_utf8_lossy(&text[..end]).into_owned()
+}
+
 /// A video stream holding one picture (`ff_add_attached_pic`): time base
 /// 1/90000, `r_frame_rate` 90000/1 (`avformat_find_stream_info`'s fallback).
 #[must_use]
 pub fn attached_picture_stream(
     index: usize,
     codec: Option<CodecName>,
-    size: Option<(u32, u32)>,
+    (width, height): (u32, u32),
     tags: BTreeMap<String, String>,
 ) -> StreamInfo {
     let time_base = Rational {
@@ -172,8 +182,9 @@ pub fn attached_picture_stream(
         codec_type: Some("video".to_owned()),
         codec_tag_string: Some(CodecTag::default().text()),
         codec_tag: Some(CodecTag::default().hex()),
-        width: size.map(|(width, _)| width),
-        height: size.map(|(_, height)| height),
+        // ffprobe prints a picture's size even when no decoder set one.
+        width: Some(width),
+        height: Some(height),
         r_frame_rate: Some(
             Rational {
                 num: time_base.den,

@@ -195,7 +195,8 @@ impl VideoParams {
             stream.height = Some(height);
         }
         stream.profile.clone_from(&self.profile);
-        stream.level = self.level;
+        // ffprobe prints AV_LEVEL_UNKNOWN for video it knows no level of.
+        stream.level = Some(self.level.unwrap_or(-99));
         stream.pix_fmt.clone_from(&self.pix_fmt);
         stream.bits_per_raw_sample = self.bits_per_raw_sample.map(|bits| bits.to_string());
         stream.refs = self.refs;

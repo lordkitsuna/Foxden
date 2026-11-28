@@ -17,6 +17,7 @@ use crate::matroska::matroska_track::TYPE_AUDIO;
 use crate::matroska::matroska_track::TYPE_METADATA;
 use crate::matroska::matroska_track::TYPE_SUBTITLE;
 use crate::matroska::matroska_track::TYPE_VIDEO;
+use crate::picture_size;
 use crate::rational;
 use crate::rational::Rational;
 
@@ -150,9 +151,12 @@ impl MatroskaStream {
         if let Some(description) = &attachment.description {
             tags.insert("title".to_owned(), description.clone());
         }
-        // Images are attached pictures; their size comes from decoding (P5.4).
+        // Images are attached pictures, sized by decoding.
         let info = if is_image {
-            attached_picture::attached_picture_stream(index, codec, None, tags)
+            let size = codec
+                .and_then(|codec| picture_size::picture_size(codec, &attachment.image_head))
+                .unwrap_or((0, 0));
+            attached_picture::attached_picture_stream(index, codec, size, tags)
         } else {
             StreamInfo {
                 index,

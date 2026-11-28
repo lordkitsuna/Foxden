@@ -412,9 +412,11 @@ json` output stored next to each as the oracle.
     the first access unit.
   - P5.4b HEVC (VPS/SPS/VUI from hvcC) and Dolby Vision configuration
     records (MP4 `dvcC`/`dvvC`, Matroska block addition mappings).
-  - P5.4c AV1 sequence header (av1C), VP9, MPEG-2/MPEG-4 part 2, and
-    picture sizes (JPEG/PNG) for attached pictures.
-  - P5.4d Audio: AAC AudioSpecificConfig, AC-3/E-AC-3/DTS/TrueHD headers
+  - P5.4c AV1 sequence header (av1C), VP9 first-frame header, and
+    picture sizes (JPEG/PNG) for attached pictures (with MP4 `covr`).
+  - P5.4d MPEG-2 and MPEG-4 part 2 sequence headers (DVD and XviD
+    remuxes in Matroska).
+  - P5.4e Audio: AAC AudioSpecificConfig, AC-3/E-AC-3/DTS/TrueHD headers
     (bit rate, channel layout, profiles), channel layouts for the rest.
 - P5.5 Map probe result → `MediaStream`/`MediaSourceInfo` exactly as
   `ProbeResultNormalizer` does (2.6K lines: split in a/b).

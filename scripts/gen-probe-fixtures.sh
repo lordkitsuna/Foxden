@@ -257,6 +257,38 @@ dovi hevc_dovi_p5.mp4 dvcC "$p5"
 dovi hevc_dovi_p8_blocks.mkv dvvC "$p8"
 dovi hevc_dovi_p5_blocks.mkv dvcC "$p5"
 
+# AV1 and VP9 headers (P5.4c). SVT-AV1 writes 4:2:0 only.
+make av1_10bit_pq.mkv "${short[@]}" "${av1[@]}" -pix_fmt yuv420p10le \
+    -color_primaries bt2020 -color_trc smpte2084 -colorspace bt2020nc
+make av1_full_range.mp4 "${short[@]}" "${av1[@]}" -color_range pc
+vpx=(-c:v libvpx-vp9 -deadline realtime -cpu-used 8 -crf 50 -b:v 0)
+make vp9_444.webm "${short[@]}" "${vpx[@]}" -pix_fmt yuv444p
+make vp9_440.mkv "${short[@]}" "${vpx[@]}" -pix_fmt yuv440p
+make vp9_10bit_hdr.mkv "${short[@]}" "${vpx[@]}" -pix_fmt yuv420p10le \
+    -color_primaries bt2020 -color_trc smpte2084 -colorspace bt2020nc
+make vp9_444_12bit.webm "${short[@]}" "${vpx[@]}" -pix_fmt yuv444p12le
+make vp9_gbr.mkv "${short[@]}" "${vpx[@]}" -pix_fmt gbrp
+make vp9_full_range.mp4 "${short[@]}" "${vpx[@]}" -color_range pc -colorspace bt709 \
+    -color_primaries bt709 -color_trc bt709
+# Container primaries and transfer stay; the frame's matrix and range win.
+make vp9_container_colour.mkv -i vp9_opus.webm -map 0:v -c copy \
+    -color_primaries bt2020 -color_trc smpte2084 -colorspace bt709 -color_range pc
+make vp9_vpcc_colour.mp4 -i vp9_full_range.mp4 -c copy \
+    -color_primaries bt2020 -color_trc smpte2084 -colorspace bt2020nc -color_range tv
+
+# Cover pictures sized by decoding (P5.4c): an MP4 covr atom, and
+# Matroska image attachments.
+cover_jpeg=$(mktemp --suffix=.jpg)
+cover_png=$(mktemp --suffix=.png)
+"$ffmpeg" "${common[@]}" -f lavfi -i "testsrc2=size=48x40:duration=1" -frames:v 1 -c:v mjpeg "$cover_jpeg"
+"$ffmpeg" "${common[@]}" -f lavfi -i "testsrc2=size=36x20:duration=1" -frames:v 1 "$cover_png"
+make covr.m4a "${tone[@]}" -i "$cover_jpeg" -map 0 -map 1 -c:a aac -b:a 32k -c:v copy \
+    -disposition:v attached_pic -t 1
+make image_attachments.mka "${tone[@]}" -c:a libopus -b:a 32k -t 1 \
+    -attach "$cover_jpeg" -metadata:s:t:0 mimetype=image/jpeg -metadata:s:t:0 filename=cover.jpg \
+    -attach "$cover_png" -metadata:s:t:1 mimetype=image/png -metadata:s:t:1 filename=back.png
+rm -f "$cover_jpeg" "$cover_png"
+
 # Hand-built Matroska edge cases (no ffmpeg muxer writes these).
 if [[ ! -e edge_cases.mkv ]]; then
     python3 "$(dirname "$out")/../scripts/make-edge-mkv.py" edge_cases.mkv

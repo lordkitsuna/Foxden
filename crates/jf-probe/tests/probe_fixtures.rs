@@ -38,7 +38,12 @@ const STREAM_FIELDS: &[&str] = &[
 
 /// Codec-level fields compared per codec once P5.4 covers it: the ones
 /// Jellyfin's normalizer reads.
-const CODEC_FIELDS: &[(&str, &[&str])] = &[("h264", VIDEO_FIELDS), ("hevc", VIDEO_FIELDS)];
+const CODEC_FIELDS: &[(&str, &[&str])] = &[
+    ("h264", VIDEO_FIELDS),
+    ("hevc", VIDEO_FIELDS),
+    ("av1", VIDEO_FIELDS),
+    ("vp9", VIDEO_FIELDS),
+];
 
 /// What the video codecs' headers give (fields a codec doesn't set must
 /// be absent on both sides).
@@ -67,11 +72,6 @@ const BITSTREAM_GAPS: &[(&str, usize, &str)] = &[
     ("hevc_ac3_eac3_subs.mp4", 1, "bit_rate"),
     ("hevc_ac3_eac3_subs.mp4", 2, "bit_rate"),
     ("hevc_ac3_flac.mkv", 1, "bit_rate"),
-    // ID3 pictures carry no size: it comes from decoding the image.
-    ("cbr_cover.mp3", 1, "width"),
-    ("cbr_cover.mp3", 1, "height"),
-    ("id3_edge.mp3", 1, "width"),
-    ("id3_edge.mp3", 1, "height"),
 ];
 
 fn media_dir() -> PathBuf {
@@ -209,6 +209,18 @@ const FIXTURES: &[&str] = &[
     "hevc_dovi_p5.mp4",
     "hevc_dovi_p8_blocks.mkv",
     "hevc_dovi_p5_blocks.mkv",
+    "av1_10bit_pq.mkv",
+    "av1_full_range.mp4",
+    "vp9_444.webm",
+    "vp9_440.mkv",
+    "vp9_10bit_hdr.mkv",
+    "vp9_444_12bit.webm",
+    "vp9_gbr.mkv",
+    "vp9_full_range.mp4",
+    "vp9_container_colour.mkv",
+    "vp9_vpcc_colour.mp4",
+    "covr.m4a",
+    "image_attachments.mka",
 ];
 
 #[test]

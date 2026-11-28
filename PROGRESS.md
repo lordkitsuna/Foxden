@@ -431,8 +431,31 @@ supervisor, graceful shutdown).
   field order (only with an MP4 `stss` that lists no key frames), and
   layer-1 SPSs (MV-HEVC).
 
+- P5.4c: AV1, VP9 and picture sizes (PLAN split: MPEG-2/MPEG-4 move to
+  P5.4d, audio to P5.4e):
+  - AV1 from the `av1C` sequence header (or the first sample's), as
+    libdav1d exports it when it opens and the parser repeats it: profile,
+    `seq_level_idx[0]`, maximum frame size, pixel format (gray, RGB for
+    sRGB 4:4:4), colour replacing the container's;
+  - VP9 from the first frame's header (a superframe's first frame):
+    profile, size, pixel format (4:4:0 and RGB too), range and matrix;
+    primaries and transfer stay the container's (Matroska `Colour`, MP4
+    `vpcC` or `colr`);
+  - attached pictures sized as the decoder sizes them (JPEG start of
+    frame, PNG `IHDR` before image data) over the container's: ID3 and
+    FLAC pictures, Matroska image attachments, and MP4 `covr` items, which
+    now become attached-picture streams (they were missing);
+  - every video stream prints `level` (-99 when unknown);
+  - twelve new fixtures (AV1 10-bit and full range; VP9 4:4:4, 4:4:0,
+    10-bit, 12-bit 4:4:4, GBR, full range, container colour in both
+    containers; an `covr` cover; JPEG and PNG attachments); the ID3
+    picture-size gap is gone. Mutation-checked.
+  Found on the way, not fixed: MP4 `r_frame_rate` for irregular sample
+  durations (a WebM-to-MP4 copy: ours 48000/1999, ffprobe 24/1), from
+  ffmpeg's frame-rate guess (`ff_rfps_calculate`).
+
 ## Next
-P5.4c: AV1, VP9, MPEG-2/MPEG-4 part 2, and JPEG/PNG picture sizes.
+P5.4d: MPEG-2 and MPEG-4 part 2 sequence headers.
 
 ## Notes / gotchas
 - Web client is Leptos islands (ADR 0007, user decision 2026-11-19);

@@ -6,6 +6,7 @@
 use crate::DoviRecord;
 use crate::SideData;
 use crate::StreamInfo;
+use crate::av1;
 use crate::h264;
 use crate::hevc;
 use crate::matroska::matroska_track::ColourFields;
@@ -16,6 +17,7 @@ use crate::video_params::Colour;
 use crate::video_params::ContainerVideo;
 use crate::video_params::FieldOrder;
 use crate::video_params::VideoParams;
+use crate::vp9;
 
 /// `BlockAddIDType`s of Dolby Vision configuration records.
 const DOVI_CONFIG: u64 = u64::from_be_bytes(*b"\0\0\0\0dvcC");
@@ -46,6 +48,10 @@ pub fn apply(
         h264::video_params(&track.codec_private, first_frame, container.colour)
     } else if codec_id.starts_with("V_MPEGH/ISO/HEVC") {
         hevc::video_params(&track.codec_private, first_frame)
+    } else if codec_id.starts_with("V_AV1") {
+        av1::video_params(&track.codec_private, first_frame)
+    } else if codec_id.starts_with("V_VP9") {
+        first_frame.and_then(|frame| vp9::video_params(frame, container.colour))
     } else {
         None
     };

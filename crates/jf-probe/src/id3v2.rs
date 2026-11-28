@@ -12,6 +12,7 @@ use crate::byte_cursor;
 use crate::codec_names;
 use crate::id3v1_genres::GENRES;
 use crate::metadata::Metadata;
+use crate::picture_size;
 
 /// The largest tag read into memory.
 const TAG_LIMIT: u64 = 64 * 1024 * 1024;
@@ -583,10 +584,12 @@ fn read_picture(frame: &[u8], is_v34: bool) -> Option<AttachedPicture> {
         codec = codec_names::PNG;
     }
     let description = description.trim_end_matches(' ').to_owned();
+    // ID3 gives no size: only decoding the picture does.
+    let (width, height) = picture_size::picture_size(codec, image).unwrap_or((0, 0));
     Some(AttachedPicture {
         codec,
-        width: 0,
-        height: 0,
+        width,
+        height,
         kind,
         description: (!description.is_empty()).then_some(description),
         overflow: 0,
