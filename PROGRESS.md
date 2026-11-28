@@ -393,8 +393,26 @@ supervisor, graceful shutdown).
   would mean porting about 1,000 lines for a legacy format. Phase 5.3
   complete.
 
+- P5.4a: H.264 headers, MP4 and Matroska:
+  - SPS/PPS from `avcC` (or Annex B) and the first frame: profile names
+    (constraint flags numbered from set0 in bit 0), level, pixel format
+    (yuvj for full range, gbrp for RGB 4:4:4), bit depth, colour from the
+    VUI over the container's, SAR, field order (SEI `pic_struct`, else
+    field POCs); `refs` is always 1, as ffprobe prints it;
+  - MP4 `colr`, `fiel`, `pasp`, track size and the tkhd×mvhd display
+    matrix ("Display Matrix" side data); Matroska display size, crop
+    ("Frame Cropping" side data), stereo multipliers, `FlagInterlaced`/
+    `FieldOrder` (with the Lavf 57.36–51 swap) and `Colour`;
+  - twelve new one-second fixtures (profiles, 10-bit, 4:2:2, 4:4:4, full
+    range, BT.2020, MBAFF tt and bb, SAR in both containers, rotation,
+    container-only colour). The test now fails on any fixture it doesn't
+    list. Mutation-checked.
+  Not covered: Matroska "Stereo 3D" side data (ffprobe prints none for
+  mono; no fixture has stereo), and blocks with `ContentEncodings`, whose
+  first frame isn't parsed.
+
 ## Next
-P5.4 bitstream headers: waiting for the user's go-ahead (milestone).
+P5.4b: HEVC headers and Dolby Vision configuration records.
 
 ## Notes / gotchas
 - Web client is Leptos islands (ADR 0007, user decision 2026-11-19);

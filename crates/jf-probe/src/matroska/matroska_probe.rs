@@ -24,6 +24,7 @@ use crate::matroska::matroska_stream::StreamSource;
 use crate::matroska::matroska_tag;
 use crate::matroska::matroska_tag::MatroskaTag;
 use crate::matroska::matroska_track::MatroskaTrack;
+use crate::matroska::matroska_video;
 use crate::matroska::segment_layout::SegmentLayout;
 use crate::probe_result;
 use crate::rational::Rational;
@@ -57,23 +58,20 @@ pub fn probe<R: Read + Seek>(reader: &mut R, file_size: u64) -> Result<ProbeResu
         mut streams,
         chapters,
         tags,
+        tracks,
     } = read_header(&mut reader, &layout)?;
-    let starts = first_starts(&mut reader, &layout, &streams, info.time_scale)?;
-    let mut timings: Vec<StreamTiming> = streams
-        .iter()
-        .zip(&starts)
-        .map(|(stream, start)| StreamTiming {
-            time_base: stream.time_base,
-            start: *start,
-            duration: None,
-            is_text: matches!(stream.info.codec_type.as_deref(), Some("subtitle" | "data")),
-            bit_rate: None,
-        })
-        .collect();
-    let timing = FormatTiming::estimate(&mut timings, info.duration, file_size, 0);
-    for (stream, timing) in streams.iter_mut().zip(&timings) {
-        probe_result::set_timing(&mut stream.info, timing);
+    let blocks = first_blocks(&mut reader, &layout, &streams, info.time_scale)?;
+    let starts = first_starts(&blocks, &streams);
+    for stream in &mut streams {
+        apply_video(
+            &mut reader,
+            stream,
+            &tracks,
+            &blocks,
+            info.muxing_app.as_deref(),
+        )?;
     }
+    let timing = stream_timing(&mut streams, &starts, info.duration, file_size);
     let mut chapter_infos = chapter_infos(&chapters, &timing);
     let mut format_tags = format_tags(&info);
     apply_tags(
@@ -106,12 +104,38 @@ pub fn probe<R: Read + Seek>(reader: &mut R, file_size: u64) -> Result<ProbeResu
     })
 }
 
+/// Each stream's start and duration, and the format's timing.
+fn stream_timing(
+    streams: &mut [MatroskaStream],
+    starts: &[Option<i64>],
+    container_duration: Option<i64>,
+    file_size: u64,
+) -> FormatTiming {
+    let mut timings: Vec<StreamTiming> = streams
+        .iter()
+        .zip(starts)
+        .map(|(stream, start)| StreamTiming {
+            time_base: stream.time_base,
+            start: *start,
+            duration: None,
+            is_text: matches!(stream.info.codec_type.as_deref(), Some("subtitle" | "data")),
+            bit_rate: None,
+        })
+        .collect();
+    let timing = FormatTiming::estimate(&mut timings, container_duration, file_size, 0);
+    for (stream, timing) in streams.iter_mut().zip(&timings) {
+        probe_result::set_timing(&mut stream.info, timing);
+    }
+    timing
+}
+
 /// The header elements, and the streams made from tracks and attachments.
 struct Header {
     info: SegmentInfo,
     streams: Vec<MatroskaStream>,
     chapters: Vec<MatroskaChapter>,
     tags: Vec<MatroskaTag>,
+    tracks: Vec<MatroskaTrack>,
 }
 
 fn read_header<R: Read + Seek>(
@@ -162,6 +186,7 @@ fn read_header<R: Read + Seek>(
         streams,
         chapters,
         tags,
+        tracks,
     })
 }
 
@@ -199,15 +224,18 @@ fn segment_info(data: &[u8]) -> Result<SegmentInfo, ProbeError> {
     })
 }
 
-/// Each stream's first packet time in its time base: the first block,
-/// less the codec delay (`matroska_parse_block`). Attachments, tracks
-/// not reached and files without audio or video have none.
-fn first_starts<R: Read + Seek>(
+/// The most of a first frame read for its headers.
+const FIRST_FRAME_LIMIT: u64 = 4 * 1024 * 1024;
+
+/// The first block of each audio and video track. ffmpeg reads packets
+/// only to analyse audio and video; with neither (subtitles alone) no
+/// packet is read.
+fn first_blocks<R: Read + Seek>(
     reader: &mut EbmlReader<'_, R>,
     layout: &SegmentLayout,
     streams: &[MatroskaStream],
     time_scale: u64,
-) -> Result<Vec<Option<i64>>, ProbeError> {
+) -> Result<FirstBlocks, ProbeError> {
     let numbers: Vec<u64> = streams
         .iter()
         .filter_map(|stream| match stream.source {
@@ -215,17 +243,46 @@ fn first_starts<R: Read + Seek>(
             StreamSource::Attachment { .. } => None,
         })
         .collect();
-    // ffmpeg reads packets only to analyse audio and video; with neither
-    // (subtitles alone) no packet is read and no stream has a start.
     let has_media = streams.iter().any(|stream| {
         matches!(stream.source, StreamSource::Track { .. })
             && matches!(stream.info.codec_type.as_deref(), Some("audio" | "video"))
     });
-    let blocks = match layout.first_cluster.filter(|_| has_media) {
-        Some(first) => FirstBlocks::scan(reader, first, layout.segment_end, time_scale, &numbers)?,
-        None => FirstBlocks::default(),
+    match layout.first_cluster.filter(|_| has_media) {
+        Some(first) => FirstBlocks::scan(reader, first, layout.segment_end, time_scale, &numbers),
+        None => Ok(FirstBlocks::default()),
+    }
+}
+
+/// A video track's codec-level fields, from its header and first frame.
+fn apply_video<R: Read + Seek>(
+    reader: &mut EbmlReader<'_, R>,
+    stream: &mut MatroskaStream,
+    tracks: &[MatroskaTrack],
+    blocks: &FirstBlocks,
+    muxing_app: Option<&str>,
+) -> Result<(), ProbeError> {
+    let StreamSource::Track { number, .. } = stream.source else {
+        return Ok(());
     };
-    Ok(streams
+    if stream.info.codec_type.as_deref() != Some("video") {
+        return Ok(());
+    }
+    let Some(track) = tracks.iter().find(|track| track.number == number) else {
+        return Ok(());
+    };
+    let frame = match blocks.by_track.get(&number).and_then(|block| block.frame) {
+        Some((position, size)) => Some(reader.read_at(position, size.min(FIRST_FRAME_LIMIT))?),
+        None => None,
+    };
+    matroska_video::apply(&mut stream.info, track, frame.as_deref(), muxing_app);
+    Ok(())
+}
+
+/// Each stream's first packet time in its time base: the first block,
+/// less the codec delay (`matroska_parse_block`). Attachments, tracks
+/// not reached and files without audio or video have none.
+fn first_starts(blocks: &FirstBlocks, streams: &[MatroskaStream]) -> Vec<Option<i64>> {
+    streams
         .iter()
         .map(|stream| {
             let StreamSource::Track {
@@ -252,7 +309,7 @@ fn first_starts<R: Read + Seek>(
             let cluster = cluster as u64;
             Some(i64::try_from(cluster).unwrap_or(i64::MAX) + relative - codec_delay)
         })
-        .collect())
+        .collect()
 }
 
 /// Chapters with a start and a UID, each starting after the previous

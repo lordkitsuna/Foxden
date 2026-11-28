@@ -12,6 +12,7 @@ mod matroska_probe;
 mod matroska_stream;
 mod matroska_tag;
 mod matroska_track;
+mod matroska_video;
 mod segment_layout;
 
 pub use matroska_probe::probe;

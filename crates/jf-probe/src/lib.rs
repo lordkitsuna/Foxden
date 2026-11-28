@@ -6,6 +6,7 @@
 //! deserializes into the same type.
 
 mod attached_picture;
+mod bit_reader;
 mod byte_cursor;
 mod chapter_list;
 mod codec_names;
@@ -13,6 +14,7 @@ mod codec_tag;
 mod container;
 mod flac_probe;
 mod format_timing;
+mod h264;
 mod id3v1;
 mod id3v1_genres;
 mod id3v2;
@@ -25,6 +27,7 @@ mod ogg_probe;
 mod probe_error;
 mod probe_result;
 mod rational;
+mod video_params;
 mod vorbis_comment;
 mod vorbis_parser;
 mod wav_probe;
@@ -48,6 +51,7 @@ pub use probe_result::ChapterInfo;
 pub use probe_result::Disposition;
 pub use probe_result::FormatInfo;
 pub use probe_result::ProbeResult;
+pub use probe_result::SideData;
 pub use probe_result::StreamInfo;
 pub use probe_result::seconds_text;
 

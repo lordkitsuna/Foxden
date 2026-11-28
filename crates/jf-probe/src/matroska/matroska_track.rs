@@ -21,6 +21,28 @@ pub struct VideoFields {
     pub colour_space: Option<[u8; 4]>,
     pub stereo_mode: Option<u64>,
     pub alpha_mode: u64,
+    /// `None` when absent (ffmpeg's -1), then the cropped size in pixels.
+    pub display_width: Option<u64>,
+    pub display_height: Option<u64>,
+    pub display_unit: u64,
+    /// Top, bottom, left, right.
+    pub crop: [u64; 4],
+    /// 0 undetermined, 1 interlaced, 2 progressive.
+    pub flag_interlaced: u64,
+    /// `FieldOrder`, 2 (undetermined) when absent.
+    pub field_order: u64,
+    /// The last `Colour` element's fields, when there is one.
+    pub colour: Option<ColourFields>,
+}
+
+/// A `Colour` element's fields, with ffmpeg's defaults (2, unspecified;
+/// range 0).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ColourFields {
+    pub matrix: u64,
+    pub range: u64,
+    pub transfer: u64,
+    pub primaries: u64,
 }
 
 /// The `Audio` element's fields.
@@ -76,6 +98,9 @@ pub struct MatroskaTrack {
     pub flags: TrackFlags,
     pub video: VideoFields,
     pub audio: AudioFields,
+    /// `ContentEncodings` present: block data may be compressed or
+    /// encrypted.
+    pub has_encodings: bool,
 }
 
 impl MatroskaTrack {
@@ -121,6 +146,7 @@ impl MatroskaTrack {
             },
             video,
             audio,
+            has_encodings: element::last(&children, ids::CONTENT_ENCODINGS).is_some(),
         })
     }
 }
@@ -135,6 +161,30 @@ fn video_fields(children: &[Element<'_>]) -> VideoFields {
             .and_then(|data| <[u8; 4]>::try_from(data).ok()),
         stereo_mode: number(ids::STEREO_MODE),
         alpha_mode: number(ids::ALPHA_MODE).unwrap_or(0),
+        display_width: number(ids::DISPLAY_WIDTH),
+        display_height: number(ids::DISPLAY_HEIGHT),
+        display_unit: number(ids::DISPLAY_UNIT).unwrap_or(0),
+        crop: [
+            ids::PIXEL_CROP_TOP,
+            ids::PIXEL_CROP_BOTTOM,
+            ids::PIXEL_CROP_LEFT,
+            ids::PIXEL_CROP_RIGHT,
+        ]
+        .map(|id| number(id).unwrap_or(0)),
+        flag_interlaced: number(ids::FLAG_INTERLACED).unwrap_or(0),
+        field_order: number(ids::FIELD_ORDER).unwrap_or(2),
+        colour: element::last(children, ids::COLOUR)
+            .and_then(|data| element::elements(data).ok())
+            .map(|colour| {
+                let number =
+                    |id, default| element::last(&colour, id).map_or(default, element::unsigned);
+                ColourFields {
+                    matrix: number(ids::MATRIX_COEFFICIENTS, 2),
+                    range: number(ids::RANGE, 0),
+                    transfer: number(ids::TRANSFER_CHARACTERISTICS, 2),
+                    primaries: number(ids::PRIMARIES, 2),
+                }
+            }),
     }
 }
 

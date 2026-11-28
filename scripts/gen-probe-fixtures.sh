@@ -190,6 +190,33 @@ rm -f "$long_vorbis"
 make flac.oga -f lavfi -i "sine=frequency=440:sample_rate=44100:duration=2" -c:a flac \
     -metadata title="Flac In Ogg"
 
+# H.264 headers (P5.4a): profiles, depths, chroma formats, colour, aspect
+# ratios, field order and display matrices, one second of video each.
+short=(-f lavfi -i "testsrc2=size=160x90:rate=24:duration=1")
+x264=(-c:v libx264 -preset veryfast -crf 40)
+# Interlaced coding needs a height divisible by four.
+tall=(-f lavfi -i "testsrc2=size=160x96:rate=24:duration=1")
+make h264_baseline.mp4 "${short[@]}" "${x264[@]}" -profile:v baseline
+make h264_high10.mp4 "${short[@]}" "${x264[@]}" -pix_fmt yuv420p10le
+make h264_422.mkv "${short[@]}" "${x264[@]}" -pix_fmt yuv422p10le
+make h264_444.mkv "${short[@]}" "${x264[@]}" -pix_fmt yuv444p
+make h264_full_range.mkv "${short[@]}" "${x264[@]}" -pix_fmt yuvj420p
+make h264_bt2020_pq.mp4 "${short[@]}" "${x264[@]}" -pix_fmt yuv420p10le \
+    -color_primaries bt2020 -color_trc smpte2084 -colorspace bt2020nc -color_range tv
+# Interlaced (MBAFF, top field first): the parser's field order in MP4,
+# the container's in Matroska.
+make h264_interlaced.mp4 "${tall[@]}" "${x264[@]}" -flags +ildct+ilme -x264-params tff=1:pic-struct=1
+make h264_interlaced_bb.mkv "${tall[@]}" "${x264[@]}" -flags +ildct+ilme -x264-params bff=1 \
+    -field_order bb
+# Non-square pixels: the VUI ratio, and Matroska's display size.
+make h264_sar.mkv "${short[@]}" -vf setsar=4/3 "${x264[@]}"
+make h264_pixel_aspect.mp4 "${short[@]}" -vf setsar=4/3 "${x264[@]}"
+# Stream copies: a rotation matrix with a pasp ratio; container colour
+# where the bitstream has none.
+make h264_rotated.mp4 -display_rotation 90 -i h264_baseline.mp4 -c copy -aspect 16:9
+make h264_container_colour.mkv -i h264_baseline.mp4 -c copy \
+    -color_primaries bt709 -color_trc bt709 -colorspace bt709 -color_range tv
+
 # Hand-built Matroska edge cases (no ffmpeg muxer writes these).
 if [[ ! -e edge_cases.mkv ]]; then
     python3 "$(dirname "$out")/../scripts/make-edge-mkv.py" edge_cases.mkv

@@ -20,6 +20,7 @@ use crate::mp4::boxes::MP4;
 use crate::mp4::metadata;
 use crate::mp4::metadata::MovieMetadata;
 use crate::mp4::mp4_stream;
+use crate::mp4::mp4_video;
 use crate::mp4::timing;
 use crate::mp4::track;
 use crate::mp4::track::Track;
@@ -32,11 +33,27 @@ const MOOV_LIMIT: u64 = 256 * 1024 * 1024;
 const CHAPTER_LIMIT: usize = 4096;
 
 /// `mvhd`: timescale and creation time (its duration is not used).
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Copy)]
 struct MovieHeader {
     timescale: u32,
     creation_time: Option<u64>,
+    /// The movie display matrix, applied after each track's.
+    matrix: [i32; 9],
 }
+
+impl MovieHeader {
+    /// No `mvhd`: an identity matrix, so track matrices apply unchanged.
+    fn identity() -> Self {
+        Self {
+            timescale: 0,
+            creation_time: None,
+            matrix: IDENTITY,
+        }
+    }
+}
+
+/// The identity display matrix.
+pub const IDENTITY: [i32; 9] = [1 << 16, 0, 0, 0, 1 << 16, 0, 0, 0, 1 << 30];
 
 /// Probes an MP4/MOV file of `file_size` bytes.
 ///
@@ -56,7 +73,7 @@ pub fn probe<R: Read + Seek>(reader: &mut R, file_size: u64) -> Result<ProbeResu
     let header = boxes::child(&moov, b"mvhd")?
         .map(read_mvhd)
         .transpose()?
-        .unwrap_or_default();
+        .unwrap_or_else(MovieHeader::identity);
     let mut tracks = Vec::new();
     for found in boxes::children(&moov)? {
         if &found.kind == b"trak" {
@@ -75,18 +92,15 @@ pub fn probe<R: Read + Seek>(reader: &mut R, file_size: u64) -> Result<ProbeResu
         .iter()
         .flat_map(|track| track.chapter_tracks.clone())
         .collect();
-    let streams: Vec<StreamInfo> = tracks
-        .iter()
-        .enumerate()
-        .map(|(index, track)| {
-            mp4_stream::stream_info(
-                index,
-                track,
-                header.timescale,
-                chapter_ids.contains(&track.track_id),
-            )
-        })
-        .collect();
+    let mut streams = Vec::with_capacity(tracks.len());
+    for (index, track) in tracks.iter().enumerate() {
+        let is_chapters = chapter_ids.contains(&track.track_id);
+        let mut stream = mp4_stream::stream_info(index, track, header.timescale, is_chapters);
+        if stream.codec_type.as_deref() == Some("video") {
+            mp4_video::apply(reader, &mut stream, track, header.matrix)?;
+        }
+        streams.push(stream);
+    }
     let format = format_info(&streams, file_size, format_tags);
     let chapter_track = tracks
         .iter()
@@ -110,15 +124,26 @@ fn read_mvhd(mvhd: &[u8]) -> Result<MovieHeader, ProbeError> {
     let (creation, timescale) = if version == 1 {
         let creation = cursor.u64().map_err(&error)?;
         cursor.skip(8).map_err(&error)?;
-        (creation, cursor.u32().map_err(&error)?)
+        let timescale = cursor.u32().map_err(&error)?;
+        cursor.skip(8).map_err(&error)?;
+        (creation, timescale)
     } else {
         let creation = u64::from(cursor.u32().map_err(&error)?);
         cursor.skip(4).map_err(&error)?;
-        (creation, cursor.u32().map_err(&error)?)
+        let timescale = cursor.u32().map_err(&error)?;
+        cursor.skip(4).map_err(&error)?;
+        (creation, timescale)
     };
+    // Rate, volume, reserved, then the matrix.
+    cursor.skip(4 + 2 + 10).map_err(&error)?;
+    let mut matrix = [0; 9];
+    for value in &mut matrix {
+        *value = cursor.i32().map_err(&error)?;
+    }
     Ok(MovieHeader {
         timescale,
         creation_time: (creation != 0).then_some(creation),
+        matrix,
     })
 }
 

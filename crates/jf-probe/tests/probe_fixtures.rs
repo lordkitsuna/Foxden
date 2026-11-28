@@ -36,6 +36,29 @@ const STREAM_FIELDS: &[&str] = &[
     "tags",
 ];
 
+/// Codec-level fields compared per codec once P5.4 covers it: the ones
+/// Jellyfin's normalizer reads.
+const CODEC_FIELDS: &[(&str, &[&str])] = &[(
+    "h264",
+    &[
+        "profile",
+        "level",
+        "pix_fmt",
+        "bits_per_raw_sample",
+        "refs",
+        "sample_aspect_ratio",
+        "display_aspect_ratio",
+        "field_order",
+        "color_range",
+        "color_space",
+        "color_transfer",
+        "color_primaries",
+        "is_avc",
+        "nal_length_size",
+        "side_data_list",
+    ],
+)];
+
 /// (fixture, stream index, field): values ffmpeg reads from the codec
 /// bitstream rather than the container (P5.4).
 const BITSTREAM_GAPS: &[(&str, usize, &str)] = &[
@@ -78,7 +101,15 @@ fn compare(name: &str) -> Vec<String> {
         ));
     }
     for (index, (expected, actual)) in oracle_streams.iter().zip(our_streams).enumerate() {
-        for field in STREAM_FIELDS {
+        let codec = expected
+            .get("codec_name")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        let codec_fields = CODEC_FIELDS
+            .iter()
+            .find(|(name, _)| *name == codec)
+            .map_or(&[][..], |(_, fields)| *fields);
+        for field in STREAM_FIELDS.iter().chain(codec_fields) {
             if BITSTREAM_GAPS.contains(&(name, index, field)) {
                 continue;
             }
@@ -124,36 +155,64 @@ fn compare_format(name: &str, ours: &Value, oracle: &Value) -> Vec<String> {
     differences
 }
 
+/// Every clip in `testdata/media`, each compared with its oracle.
+const FIXTURES: &[&str] = &[
+    "h264_aac.mp4",
+    "h264_aac_moov_last.mp4",
+    "hevc_ac3_eac3_subs.mp4",
+    "av1_opus.mp4",
+    "aac_tags.m4a",
+    "h264_alac.mov",
+    "h264_aac_subs.mkv",
+    "vp9_opus.webm",
+    "hevc_ac3_flac.mkv",
+    "edge_cases.mkv",
+    "tags.wav",
+    "surround.wav",
+    "broadcast_rf64.wav",
+    "cue_points.wav",
+    "cover.flac",
+    "edge_cues.flac",
+    "cbr_cover.mp3",
+    "vbr.mp3",
+    "noxing.mp3",
+    "id3_edge.mp3",
+    "id3v1_only.mp3",
+    "id3_prefixed.flac",
+    "vorbis.ogg",
+    "vorbis_cut.ogg",
+    "opus.opus",
+    "flac.oga",
+    "h264_baseline.mp4",
+    "h264_high10.mp4",
+    "h264_422.mkv",
+    "h264_444.mkv",
+    "h264_full_range.mkv",
+    "h264_bt2020_pq.mp4",
+    "h264_interlaced.mp4",
+    "h264_interlaced_bb.mkv",
+    "h264_sar.mkv",
+    "h264_pixel_aspect.mp4",
+    "h264_rotated.mp4",
+    "h264_container_colour.mkv",
+];
+
+#[test]
+fn every_clip_is_a_listed_fixture() {
+    let names = FIXTURES;
+    let mut unlisted: Vec<String> = std::fs::read_dir(media_dir())
+        .expect("media dir")
+        .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
+        .filter(|file| !file.ends_with(".ffprobe.json") && file != "README.md")
+        .filter(|file| !names.contains(&file.as_str()))
+        .collect();
+    unlisted.sort_unstable();
+    assert!(unlisted.is_empty(), "fixtures not compared: {unlisted:?}");
+}
+
 #[test]
 fn every_fixture_matches_ffprobe() {
-    let names = [
-        "h264_aac.mp4",
-        "h264_aac_moov_last.mp4",
-        "hevc_ac3_eac3_subs.mp4",
-        "av1_opus.mp4",
-        "aac_tags.m4a",
-        "h264_alac.mov",
-        "h264_aac_subs.mkv",
-        "vp9_opus.webm",
-        "hevc_ac3_flac.mkv",
-        "edge_cases.mkv",
-        "tags.wav",
-        "surround.wav",
-        "broadcast_rf64.wav",
-        "cue_points.wav",
-        "cover.flac",
-        "edge_cues.flac",
-        "cbr_cover.mp3",
-        "vbr.mp3",
-        "noxing.mp3",
-        "id3_edge.mp3",
-        "id3v1_only.mp3",
-        "id3_prefixed.flac",
-        "vorbis.ogg",
-        "vorbis_cut.ogg",
-        "opus.opus",
-        "flac.oga",
-    ];
+    let names = FIXTURES;
     let mut stems: Vec<&str> = names
         .iter()
         .filter_map(|name| name.rsplit_once('.').map(|(stem, _)| stem))

@@ -49,6 +49,27 @@ pub struct FormatInfo {
     pub tags: BTreeMap<String, String>,
 }
 
+/// One entry of ffprobe's stream `side_data_list`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SideData {
+    pub side_data_type: String,
+    /// "Display Matrix": the matrix as ffprobe prints it, and the rotation
+    /// in degrees.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub displaymatrix: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rotation: Option<i64>,
+    /// "Frame Cropping": pixels cropped from each edge.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub crop_top: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub crop_bottom: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub crop_left: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub crop_right: Option<u32>,
+}
+
 /// ffprobe's per-stream object (the fields Jellyfin reads, and the ones
 /// that identify a stream).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -71,6 +92,31 @@ pub struct StreamInfo {
     pub width: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub height: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sample_aspect_ratio: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display_aspect_ratio: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pix_fmt: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub level: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color_range: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color_space: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color_transfer: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color_primaries: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub field_order: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refs: Option<u32>,
+    /// H.264 decoder options (strings in ffprobe's output).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub is_avc: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nal_length_size: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sample_rate: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -96,11 +142,15 @@ pub struct StreamInfo {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bit_rate: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bits_per_raw_sample: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub nb_frames: Option<String>,
     #[serde(default)]
     pub disposition: Disposition,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub tags: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub side_data_list: Vec<SideData>,
 }
 
 /// ffprobe's `disposition` flags (0 or 1), all that ffmpeg 7.1 prints.

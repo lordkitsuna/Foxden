@@ -25,6 +25,9 @@ pub struct BlockTime {
     pub cluster: u64,
     /// Signed offset from the cluster timestamp.
     pub relative: i16,
+    /// Where the frame data starts and its size; `None` for laced blocks
+    /// (several frames) or an unknown size.
+    pub frame: Option<(u64, u64)>,
 }
 
 /// The first block seen for each track number.
@@ -106,9 +109,14 @@ impl FirstBlocks {
                 _ => None,
             };
             if let (Some(block), Some(cluster_time)) = (block, timestamp)
-                && let Some((track, relative)) =
-                    block_header(&reader.read_at(block.data_start, 11)?)
+                && let Some(header) = block_header(&reader.read_at(block.data_start, 11)?)
             {
+                let BlockHeader {
+                    track,
+                    relative,
+                    length,
+                    laced,
+                } = header;
                 #[expect(clippy::cast_precision_loss, reason = "a time window, not a timestamp")]
                 let time = (cluster_time as f64 + f64::from(relative)) * time_scale as f64;
                 let first = *first_time.get_or_insert(time);
@@ -116,9 +124,14 @@ impl FirstBlocks {
                     return Ok((None, false));
                 }
                 if tracks.contains(&track) {
+                    let frame = block
+                        .size
+                        .filter(|size| !laced && *size > length)
+                        .map(|size| (block.data_start + length, size - length));
                     self.by_track.entry(track).or_insert(BlockTime {
                         cluster: cluster_time,
                         relative,
+                        frame,
                     });
                     if self.by_track.len() == tracks.len() {
                         return Ok((None, true));
@@ -134,9 +147,22 @@ impl FirstBlocks {
     }
 }
 
-/// A block's track number and relative timestamp.
-fn block_header(head: &[u8]) -> Option<(u64, i16)> {
+/// The start of a block: track number, relative timestamp and flags.
+struct BlockHeader {
+    track: u64,
+    relative: i16,
+    /// Bytes before the frame data.
+    length: u64,
+    laced: bool,
+}
+
+fn block_header(head: &[u8]) -> Option<BlockHeader> {
     let (track, length) = element::vint(head)?;
-    let bytes = head.get(length..length + 2)?;
-    Some((track, i16::from_be_bytes([bytes[0], bytes[1]])))
+    let bytes = head.get(length..length + 3)?;
+    Some(BlockHeader {
+        track,
+        relative: i16::from_be_bytes([bytes[0], bytes[1]]),
+        length: u64::try_from(length + 3).ok()?,
+        laced: (bytes[2] >> 1) & 3 != 0,
+    })
 }

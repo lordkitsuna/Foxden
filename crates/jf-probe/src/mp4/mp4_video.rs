@@ -1,0 +1,202 @@
+//! `apply`: an MP4 video track's codec-level fields. The container part
+//! (`colr`, `pasp`, `fiel`, the display matrix and track size) follows
+//! `mov.c`; codec headers come from the codec's parser.
+
+use std::io::Read;
+use std::io::Seek;
+
+use crate::ProbeError;
+use crate::StreamInfo;
+use crate::byte_cursor;
+use crate::h264;
+use crate::mp4::mp4_probe::IDENTITY;
+use crate::mp4::sample_entry::SampleEntry;
+use crate::mp4::track::Track;
+use crate::rational::Rational;
+use crate::video_params;
+use crate::video_params::Colour;
+use crate::video_params::ContainerVideo;
+use crate::video_params::FieldOrder;
+use crate::video_params::VideoParams;
+
+/// The most of a first sample read for its headers.
+const FIRST_SAMPLE_LIMIT: u32 = 4 * 1024 * 1024;
+
+/// Fills the codec-level fields of `stream` (a video track).
+///
+/// # Errors
+/// Reading the first sample fails.
+pub fn apply<R: Read + Seek>(
+    reader: &mut R,
+    stream: &mut StreamInfo,
+    track: &Track,
+    movie_matrix: [i32; 9],
+) -> Result<(), ProbeError> {
+    let Some(entry) = &track.entry else {
+        return Ok(());
+    };
+    let container = container_video(stream, track, entry, movie_matrix);
+    let params = match &entry.fourcc {
+        b"avc1" | b"avc3" => {
+            let first = match track.first_sample {
+                Some((offset, size)) => Some(byte_cursor::read_at(
+                    reader,
+                    offset,
+                    u64::from(size.min(FIRST_SAMPLE_LIMIT)),
+                )?),
+                None => None,
+            };
+            entry
+                .config_box(b"avcC")
+                .and_then(|avcc| h264::video_params(avcc, first.as_deref(), container.colour))
+        }
+        _ => None,
+    };
+    let params = params.unwrap_or_else(|| VideoParams {
+        colour: container.colour,
+        ..VideoParams::default()
+    });
+    params.apply(stream, &container);
+    Ok(())
+}
+
+fn container_video(
+    stream: &StreamInfo,
+    track: &Track,
+    entry: &SampleEntry,
+    movie_matrix: [i32; 9],
+) -> ContainerVideo {
+    let matrix = combined_matrix(track.matrix, movie_matrix);
+    let mut container = ContainerVideo {
+        colour: entry.config_box(b"colr").map(colour).unwrap_or_default(),
+        field_order: entry.config_box(b"fiel").and_then(field_order),
+        ..ContainerVideo::default()
+    };
+    if matrix != IDENTITY {
+        container
+            .side_data
+            .push(video_params::display_matrix(matrix));
+    }
+    container.sample_aspect_ratio =
+        sample_aspect_ratio(stream, track, entry, (matrix != IDENTITY).then_some(matrix));
+    container
+}
+
+/// The track matrix times the movie matrix, as `mov_read_tkhd` does.
+fn combined_matrix(track: [i32; 9], movie: [i32; 9]) -> [i32; 9] {
+    let shifts = [16, 16, 30];
+    let mut result = [0_i32; 9];
+    for row in 0..3 {
+        for column in 0..3 {
+            let sum: i64 = (0..3)
+                .map(|inner| {
+                    (i64::from(track[row * 3 + inner]) * i64::from(movie[inner * 3 + column]))
+                        >> shifts[inner]
+                })
+                .sum();
+            #[expect(
+                clippy::cast_possible_truncation,
+                reason = "ffmpeg stores the result in an int"
+            )]
+            let sum = sum as i32;
+            result[row * 3 + column] = sum;
+        }
+    }
+    result
+}
+
+/// The stream's sample aspect ratio: from a scaling display matrix, then
+/// `pasp`, else from a track size that differs from the coded size.
+fn sample_aspect_ratio(
+    stream: &StreamInfo,
+    track: &Track,
+    entry: &SampleEntry,
+    matrix: Option<[i32; 9]>,
+) -> Option<Rational> {
+    let (track_width, track_height) = track.track_size;
+    let mut ratio = None;
+    if let Some(matrix) = matrix.filter(|_| track_width != 0 && track_height != 0) {
+        let scale = |column: usize| f64::from(matrix[column]).hypot(f64::from(matrix[3 + column]));
+        let (horizontal, vertical) = (scale(0), scale(1));
+        let limit = f64::from(1_u32 << 24);
+        if horizontal > 1.0
+            && vertical > 1.0
+            && horizontal < limit
+            && vertical < limit
+            && (horizontal / vertical - 1.0).abs() > 0.01
+        {
+            ratio = Some(video_params::double_to_rational(
+                horizontal / vertical,
+                i64::from(i32::MAX),
+            ));
+        }
+    }
+    if let Some(pasp) = entry.config_box(b"pasp") {
+        let mut cursor = crate::ByteCursor::new(pasp);
+        if let (Ok(horizontal), Ok(vertical)) = (cursor.i32(), cursor.i32())
+            && horizontal != 0
+            && vertical != 0
+        {
+            ratio = Some(Rational::reduced(
+                i64::from(horizontal),
+                i64::from(vertical),
+                i64::from(i32::MAX),
+            ));
+        }
+    }
+    let (width, height) = (
+        i64::from(stream.width.unwrap_or(0)),
+        i64::from(stream.height.unwrap_or(0)),
+    );
+    let (shown_width, shown_height) = (i64::from(track_width >> 16), i64::from(track_height >> 16));
+    if ratio.is_none_or(|ratio| ratio.num == 0)
+        && width != 0
+        && height != 0
+        && shown_width != 0
+        && shown_height != 0
+        && (width != shown_width || height != shown_height)
+    {
+        ratio = Some(Rational::reduced(
+            height * shown_width,
+            width * shown_height,
+            i64::from(i32::MAX),
+        ));
+    }
+    ratio
+}
+
+/// `colr`: `nclx` (with range) or `nclc`; ICC profiles are not colour
+/// fields.
+fn colour(colr: &[u8]) -> Colour {
+    let kind = colr.get(..4).unwrap_or_default();
+    if kind != b"nclx" && kind != b"nclc" {
+        return Colour::default();
+    }
+    let word = |at: usize| {
+        colr.get(at..at + 2).map_or(2, |bytes| {
+            u32::from(u16::from_be_bytes([bytes[0], bytes[1]]))
+        })
+    };
+    let mut colour = Colour::named(word(4), word(6), word(8));
+    if kind == b"nclx" {
+        colour.range = Some(if colr.get(10).is_some_and(|byte| byte >> 7 == 1) {
+            2
+        } else {
+            1
+        });
+    }
+    colour
+}
+
+/// `fiel`: progressive, or the field order of interlaced video.
+fn field_order(fiel: &[u8]) -> Option<FieldOrder> {
+    let value = u16::from_be_bytes([*fiel.first()?, *fiel.get(1)?]);
+    match (value >> 8, value & 0xFF) {
+        (1, _) => Some(FieldOrder::Progressive),
+        (2, 0x01) => Some(FieldOrder::TopFirst),
+        (2, 0x06) => Some(FieldOrder::BottomFirst),
+        (2, 0x09) => Some(FieldOrder::TopBottom),
+        (2, 0x0E) => Some(FieldOrder::BottomTop),
+        _ => None,
+    }
+}

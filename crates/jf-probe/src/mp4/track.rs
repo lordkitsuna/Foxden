@@ -63,6 +63,12 @@ pub struct Track {
     /// Track ids named by this track's `tref`/`chap`.
     pub chapter_tracks: Vec<u32>,
     pub locations: Option<SampleLocations>,
+    /// The first sample's offset and size (video tracks).
+    pub first_sample: Option<(u64, u32)>,
+    /// `tkhd` display matrix (16.16, last column 2.30), row by row.
+    pub matrix: [i32; 9],
+    /// `tkhd` width and height (16.16 fixed point).
+    pub track_size: (u32, u32),
 }
 
 /// Parses a `trak` payload.
@@ -110,6 +116,14 @@ fn read_tkhd(tkhd: &[u8], track: &mut Track) -> Result<(), ProbeError> {
         .map_err(&error)?;
     track.track_id = cursor.u32().map_err(&error)?;
     track.enabled = flags & 1 != 0;
+    // Reserved, duration, reserved, layer, group, volume, reserved.
+    cursor
+        .skip(if version == 1 { 4 + 8 } else { 4 + 4 } + 8 + 8)
+        .map_err(&error)?;
+    for value in &mut track.matrix {
+        *value = cursor.i32().map_err(&error)?;
+    }
+    track.track_size = (cursor.u32().map_err(&error)?, cursor.u32().map_err(&error)?);
     Ok(())
 }
 
@@ -237,7 +251,40 @@ fn read_stbl(stbl: &[u8], track: &mut Track) -> Result<(), ProbeError> {
     if text {
         track.locations = Some(read_locations(stbl, sizes)?);
     }
+    if &track.handler == b"vide" {
+        track.first_sample = first_sample(stbl)?;
+    }
     Ok(())
+}
+
+/// The first sample's offset (first chunk) and size.
+fn first_sample(stbl: &[u8]) -> Result<Option<(u64, u32)>, ProbeError> {
+    let Some(stsz) = boxes::child(stbl, b"stsz")? else {
+        return Ok(None);
+    };
+    let mut cursor = ByteCursor::new(stsz);
+    let (Ok(_), Ok(fixed), Ok(count)) = (cursor.u32(), cursor.u32(), cursor.u32()) else {
+        return Ok(None);
+    };
+    let size = if fixed != 0 {
+        fixed
+    } else {
+        cursor.u32().unwrap_or(0)
+    };
+    if count == 0 || size == 0 {
+        return Ok(None);
+    }
+    let offset = if let Some(stco) = boxes::child(stbl, b"stco")? {
+        stco.get(8..12)
+            .map(|bytes| u64::from(u32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]])))
+    } else if let Some(co64) = boxes::child(stbl, b"co64")? {
+        co64.get(8..16)
+            .and_then(|bytes| bytes.try_into().ok())
+            .map(u64::from_be_bytes)
+    } else {
+        None
+    };
+    Ok(offset.map(|offset| (offset, size)))
 }
 
 /// Reads a full box of `count` runs after version/flags and the count.

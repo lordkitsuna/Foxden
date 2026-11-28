@@ -6,6 +6,7 @@ mod language;
 mod metadata;
 mod mp4_probe;
 mod mp4_stream;
+mod mp4_video;
 mod sample_entry;
 mod timing;
 mod track;
