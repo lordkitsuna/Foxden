@@ -229,3 +229,53 @@ async fn removed_libraries_lose_their_items(pool: PgPool) {
     );
     let _ = ItemKind::Movie;
 }
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn the_coordinator_scans_on_request(pool: PgPool) {
+    use std::sync::Arc;
+
+    use jf_library::scan::RefreshState;
+    use jf_library::scan::ScanConfig;
+    use jf_library::scan::ScanCoordinator;
+
+    let fixture = Fixture::new(pool).await;
+    let config = || ScanConfig {
+        data_dir: PathBuf::from(DATA_DIR),
+        item_path_case: PathCase::Sensitive,
+        person_path_case: PathCase::Insensitive,
+        sort: SortSettings::default(),
+        parallelism: 2,
+    };
+    let coordinator = Arc::new(ScanCoordinator::new(
+        fixture.database.clone(),
+        Arc::new(config),
+    ));
+    let shutdown = tokio_util::sync::CancellationToken::new();
+    let runner = {
+        let coordinator = Arc::clone(&coordinator);
+        let shutdown = shutdown.clone();
+        tokio::spawn(async move {
+            coordinator
+                .run(std::time::Duration::from_secs(3600), shutdown)
+                .await;
+        })
+    };
+    assert_eq!(
+        coordinator.refresh_state(fixture.library.id),
+        RefreshState::Idle,
+        "idle first"
+    );
+    coordinator.scan_and_wait().await;
+    assert!(
+        fixture.kinds().await.contains(&"Movie Heat".to_owned()),
+        "scanned: {:?}",
+        fixture.kinds().await
+    );
+    assert_eq!(
+        coordinator.refresh_state(fixture.library.id),
+        RefreshState::Idle,
+        "idle after"
+    );
+    shutdown.cancel();
+    runner.await.expect("the loop ends on shutdown");
+}

@@ -1,8 +1,7 @@
 //! `LibraryStructureController`
 //! (`Jellyfin.Api/Controllers/LibraryStructureController.cs`,
 //! `FirstTimeSetupOrElevated`): libraries (virtual folders) and their media
-//! folders. `refreshLibrary` is accepted; scans start with the scanner
-//! (P7.6).
+//! folders. `refreshLibrary` starts a background scan after a change.
 
 use axum::extract::State;
 use axum::http::Method;
@@ -17,6 +16,7 @@ use jf_core::MediaPathInfo;
 use jf_core::PathCase;
 use jf_db::RenameOutcome;
 use jf_library::VirtualFolders;
+use jf_library::scan::RefreshState;
 use jf_model::JfGuid;
 use jf_model::generated::objects::VirtualFolderInfo;
 use serde::Deserialize;
@@ -138,8 +138,16 @@ fn no_content() -> Response {
     StatusCode::NO_CONTENT.into_response()
 }
 
-/// `GET /Library/VirtualFolders`: every library with its refresh state
-/// (`Idle` until the scanner exists).
+/// 204 after a change; with `refreshLibrary` a scan starts in the
+/// background (Jellyfin's `StartScanInBackground`).
+fn changed(state: &AppState, refresh: bool) -> Response {
+    if refresh {
+        state.scans.request_scan();
+    }
+    no_content()
+}
+
+/// `GET /Library/VirtualFolders`: every library with its refresh state.
 async fn list(
     _: Wizard,
     State(state): State<AppState>,
@@ -148,14 +156,20 @@ async fn list(
     let libraries = folders(&state).list().await?;
     let mut infos = Vec::with_capacity(libraries.len());
     for library in &libraries {
-        infos.push(virtual_folder_info(library)?);
+        infos.push(virtual_folder_info(
+            library,
+            state.scans.refresh_state(library.id),
+        )?);
     }
     negotiation.json(&infos)
 }
 
 /// `VirtualFolderInfo` for a library: the options go through their JSON
 /// form (both types use Jellyfin's property names).
-fn virtual_folder_info(library: &Library) -> Result<VirtualFolderInfo, ApiError> {
+fn virtual_folder_info(
+    library: &Library,
+    refresh: RefreshState,
+) -> Result<VirtualFolderInfo, ApiError> {
     let options = serde_json::to_value(&library.options)
         .and_then(serde_json::from_value)
         .map_err(|error| ApiError::Internal(format!("library options: {error}")))?;
@@ -167,7 +181,18 @@ fn virtual_folder_info(library: &Library) -> Result<VirtualFolderInfo, ApiError>
             .and_then(|library_type| library_type.as_str().parse().ok()),
         item_id: Some(library.id.to_string()),
         library_options: Some(options),
-        refresh_status: Some("Idle".to_owned()),
+        refresh_status: Some(
+            match refresh {
+                RefreshState::Idle => "Idle",
+                RefreshState::Queued => "Queued",
+                RefreshState::Active(_) => "Active",
+            }
+            .to_owned(),
+        ),
+        refresh_progress: match refresh {
+            RefreshState::Active(share) => Some(share),
+            _ => None,
+        },
         ..VirtualFolderInfo::default()
     })
 }
@@ -192,7 +217,7 @@ async fn add(
 ) -> Result<Response, ApiError> {
     let body = body.map_err(|rejection| rejection.for_parameter("libraryOptionsDto"))?;
     let name = query.required("name")?;
-    refresh_library(&query)?;
+    let refresh = refresh_library(&query)?;
     let mut options = body
         .and_then(|JsonBody(body)| body.library_options)
         .unwrap_or_default();
@@ -203,7 +228,7 @@ async fn add(
     folders(&state)
         .add(name, library_type(&query), options)
         .await?;
-    Ok(no_content())
+    Ok(changed(&state, refresh))
 }
 
 /// `DELETE /Library/VirtualFolders?name=`: 204, 404 for an unknown name.
@@ -213,9 +238,9 @@ async fn remove(
     query: QueryParams,
 ) -> Result<Response, ApiError> {
     let name = query.required("name")?;
-    refresh_library(&query)?;
+    let refresh = refresh_library(&query)?;
     folders(&state).remove(name).await?;
-    Ok(no_content())
+    Ok(changed(&state, refresh))
 }
 
 /// `POST /Library/VirtualFolders/Name?name=&newName=`: 204; 404 and 409
@@ -226,11 +251,11 @@ async fn rename(
     query: QueryParams,
     negotiation: Negotiation,
 ) -> Result<Response, ApiError> {
-    refresh_library(&query)?;
+    let refresh = refresh_library(&query)?;
     let name = query.get("name").unwrap_or_default();
     let new_name = query.get("newName").unwrap_or_default();
     let (status, message) = match folders(&state).rename(name, new_name).await? {
-        RenameOutcome::Renamed => return Ok(no_content()),
+        RenameOutcome::Renamed => return Ok(changed(&state, refresh)),
         RenameOutcome::NotFound => (
             StatusCode::NOT_FOUND,
             "The media collection does not exist.".to_owned(),
@@ -262,14 +287,14 @@ async fn add_path(
     body: Result<JsonBody<MediaPathBody>, JsonBodyRejection>,
 ) -> Result<Response, ApiError> {
     let JsonBody(body) = body.map_err(|rejection| rejection.for_parameter("mediaPathDto"))?;
-    refresh_library(&query)?;
+    let refresh = refresh_library(&query)?;
     let info = match (body.path_info, body.path) {
         (Some(info), _) => info,
         (None, Some(path)) => MediaPathInfo::new(&path),
         (None, None) => return Err(ApiError::Exception(StatusCode::BAD_REQUEST)),
     };
     folders(&state).add_path(&body.name, info).await?;
-    Ok(no_content())
+    Ok(changed(&state, refresh))
 }
 
 /// `POST /Library/VirtualFolders/Paths/Update`: Jellyfin ignores the new
@@ -293,9 +318,9 @@ async fn remove_path(
 ) -> Result<Response, ApiError> {
     let name = query.required("name")?;
     let path = query.required("path")?;
-    refresh_library(&query)?;
+    let refresh = refresh_library(&query)?;
     folders(&state).remove_path(name, path).await?;
-    Ok(no_content())
+    Ok(changed(&state, refresh))
 }
 
 /// `POST /Library/VirtualFolders/LibraryOptions`: 204, 404 for an unknown

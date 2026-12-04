@@ -30,6 +30,9 @@ use crate::startup_options::StartupOptions;
 use crate::task_supervisor::TaskSupervisor;
 
 /// How long in-flight requests and tasks get to finish at shutdown.
+/// Jellyfin's "Scan media library" task trigger: every 12 hours.
+const LIBRARY_SCAN_INTERVAL: Duration = Duration::from_secs(12 * 60 * 60);
+
 const SHUTDOWN_GRACE: Duration = Duration::from_secs(30);
 
 fn main() -> anyhow::Result<()> {
@@ -82,6 +85,7 @@ async fn run() -> anyhow::Result<bool> {
     let shutdown = supervisor.shutdown_token();
     spawn_signal_watch(&mut supervisor);
     let state = app_state(&options, &paths, config, database.clone(), shutdown.clone())?;
+    spawn_library_scans(&mut supervisor, &state);
 
     let environment = Arc::clone(&state.environment);
     let app = jf_server::app(state, &paths.web_dir);
@@ -163,6 +167,15 @@ fn app_state(
 }
 
 /// Starts the task that turns SIGINT/SIGTERM into a shutdown.
+/// Runs library scans on request and on the scan interval.
+fn spawn_library_scans(supervisor: &mut TaskSupervisor, state: &AppState) {
+    let scans = Arc::clone(&state.scans);
+    supervisor.spawn("library-scans", |token| async move {
+        scans.run(LIBRARY_SCAN_INTERVAL, token).await;
+        Ok(())
+    });
+}
+
 fn spawn_signal_watch(supervisor: &mut TaskSupervisor) {
     // Cancels the root token: a task's own token is a child, and cancelling
     // a child does not reach its parent.

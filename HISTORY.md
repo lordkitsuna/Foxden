@@ -1019,3 +1019,23 @@ commit hashes here; `git log --oneline` has them.
   `docs/performance.md`.
 - Installed: criterion 0.8.2 (dev-dependency, default features off,
   `async_tokio` + `cargo_bench_support`).
+
+## P7.7a: scan coordinator
+- PLAN: P7.7 split into a (scans on schedule and request) and b (file
+  system monitor).
+- jf-library `scan::ScanCoordinator`: one full scan at a time (removed
+  libraries cleared, then every library scanned); requests are counted, a
+  request made during a scan (or before the loop subscribed) is served by
+  the next one; `scan_and_wait` waits for a scan that began after the
+  request; `refresh_state` gives `Idle`/`Queued`/`Active(percent)`. Settings
+  come from a `ScanConfigSource` read afresh per scan.
+- jf-api: `AppState.scans` built from the live server configuration
+  (sort settings, case options, `LibraryScanFanoutConcurrency` or the CPU
+  count); `refreshLibrary` on add/remove/rename/add path/remove path starts
+  a background scan; `VirtualFolderInfo` carries `RefreshStatus` and
+  `RefreshProgress`; `POST /Library/Refresh` (`RequiresElevation`) scans
+  and answers 204 when done, as Jellyfin awaits `ValidateMediaLibrary`.
+- jf-server runs the loop under the task supervisor every 12 hours
+  (Jellyfin's default trigger) and on request.
+- Tests: coordinator end to end, refresh through HTTP; the request race
+  was found by the test hanging and is fixed.

@@ -5,8 +5,13 @@ use std::sync::Arc;
 
 use jf_auth::LoginThrottle;
 use jf_core::LocalNetwork;
+use jf_core::PathCase;
 use jf_core::ServerIdentity;
 use jf_db::Database;
+use jf_library::build::SortSettings;
+use jf_library::scan::ScanConfig;
+use jf_library::scan::ScanConfigSource;
+use jf_library::scan::ScanCoordinator;
 
 use crate::ConfigStore;
 use crate::QuickConnect;
@@ -30,6 +35,8 @@ pub struct AppState {
     pub quick_connect: Arc<QuickConnect>,
     /// Failed logins per client address.
     pub login_throttle: Arc<LoginThrottle>,
+    /// Library scans (the server runs its loop).
+    pub scans: Arc<ScanCoordinator>,
 }
 
 impl AppState {
@@ -41,6 +48,10 @@ impl AppState {
         identity: Arc<ServerIdentity>,
         environment: Arc<ServerEnvironment>,
     ) -> Self {
+        let scans = Arc::new(ScanCoordinator::new(
+            database.clone(),
+            scan_config_source(Arc::clone(&config), Arc::clone(&environment)),
+        ));
         Self {
             config,
             database,
@@ -49,6 +60,7 @@ impl AppState {
             sessions: Arc::new(SessionRegistry::new()),
             quick_connect: Arc::new(QuickConnect::new()),
             login_throttle: Arc::new(LoginThrottle::new()),
+            scans,
         }
     }
 
@@ -64,4 +76,39 @@ impl AppState {
         )
         .contains(address)
     }
+}
+
+/// Scan settings read from the live server configuration.
+fn scan_config_source(
+    config: Arc<ConfigStore>,
+    environment: Arc<ServerEnvironment>,
+) -> ScanConfigSource {
+    Arc::new(move || {
+        let server = config.server();
+        let case = |sensitive: bool| {
+            if sensitive {
+                PathCase::Sensitive
+            } else {
+                PathCase::Insensitive
+            }
+        };
+        let fanout = usize::try_from(server.library_scan_fanout_concurrency).unwrap_or(0);
+        let parallelism = if fanout > 0 {
+            fanout
+        } else {
+            std::thread::available_parallelism().map_or(4, std::num::NonZeroUsize::get)
+        };
+        ScanConfig {
+            data_dir: environment.paths.data_dir.clone(),
+            item_path_case: case(server.enable_case_sensitive_item_ids),
+            // Normalized by-name ids ignore case.
+            person_path_case: case(!server.enable_normalized_item_by_name_ids),
+            sort: SortSettings {
+                remove_words: server.sort_remove_words.clone(),
+                remove_characters: server.sort_remove_characters.clone(),
+                replace_characters: server.sort_replace_characters.clone(),
+            },
+            parallelism,
+        }
+    })
 }

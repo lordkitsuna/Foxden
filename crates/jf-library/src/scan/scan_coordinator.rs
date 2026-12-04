@@ -1,0 +1,198 @@
+//! `ScanCoordinator`: runs full library scans one at a time, on an
+//! interval (Jellyfin's "Scan media library" task, every 12 hours by
+//! default) and on request, and tracks each library's refresh state.
+//!
+//! A request made while a scan runs is served by the next scan, so a
+//! change seen mid-scan is never lost.
+
+use std::collections::HashMap;
+use std::collections::HashSet;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::Mutex;
+use std::sync::PoisonError;
+use std::time::Duration;
+
+use chrono::Utc;
+use jf_core::ItemId;
+use jf_core::PathCase;
+use jf_db::Database;
+use tokio::sync::watch;
+use tokio_util::sync::CancellationToken;
+
+use crate::LibraryError;
+use crate::build::SortSettings;
+use crate::scan;
+use crate::scan::ScanSettings;
+use crate::walk::WalkOptions;
+
+/// The server settings a scan reads, fetched afresh for every scan.
+#[derive(Debug, Clone)]
+pub struct ScanConfig {
+    pub data_dir: PathBuf,
+    /// `EnableCaseSensitiveItemIds`.
+    pub item_path_case: PathCase,
+    /// `EnableNormalizedItemByNameIds`.
+    pub person_path_case: PathCase,
+    pub sort: SortSettings,
+    /// Folders read, NFOs read and files probed at once.
+    pub parallelism: usize,
+}
+
+/// Where the coordinator gets its settings.
+pub type ScanConfigSource = Arc<dyn Fn() -> ScanConfig + Send + Sync>;
+
+/// A library's refresh state (`VirtualFolderInfo.RefreshStatus`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum RefreshState {
+    Idle,
+    /// Waiting for its turn in the running scan.
+    Queued,
+    /// Being scanned; percent done.
+    Active(f64),
+}
+
+/// Which libraries the running scan has left, and the active one's share.
+#[derive(Debug, Default)]
+struct Progress {
+    queued: HashSet<ItemId>,
+    active: HashMap<ItemId, f64>,
+}
+
+/// Serialises library scans.
+pub struct ScanCoordinator {
+    database: Database,
+    config: ScanConfigSource,
+    /// Requests made so far (a counter).
+    requested: watch::Sender<u64>,
+    /// The highest request a finished scan served.
+    completed: watch::Sender<u64>,
+    progress: Mutex<Progress>,
+}
+
+impl std::fmt::Debug for ScanCoordinator {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("ScanCoordinator")
+            .finish_non_exhaustive()
+    }
+}
+
+impl ScanCoordinator {
+    /// A coordinator scanning `database` with settings from `config`.
+    #[must_use]
+    pub fn new(database: Database, config: ScanConfigSource) -> Self {
+        Self {
+            database,
+            config,
+            requested: watch::Sender::new(0),
+            completed: watch::Sender::new(0),
+            progress: Mutex::new(Progress::default()),
+        }
+    }
+
+    /// Asks for a full scan soon; returns the request's number.
+    pub fn request_scan(&self) -> u64 {
+        let mut ticket = 0;
+        self.requested.send_modify(|count| {
+            *count += 1;
+            ticket = *count;
+        });
+        ticket
+    }
+
+    /// Asks for a full scan and waits until one that started after the
+    /// request has finished (`POST /Library/Refresh`).
+    pub async fn scan_and_wait(&self) {
+        let ticket = self.request_scan();
+        let mut completed = self.completed.subscribe();
+        // The sender lives as long as `self`, so waiting cannot fail.
+        let _ = completed.wait_for(|done| *done >= ticket).await;
+    }
+
+    /// The refresh state of a library.
+    #[must_use]
+    pub fn refresh_state(&self, library: ItemId) -> RefreshState {
+        let progress = self.progress.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(share) = progress.active.get(&library) {
+            RefreshState::Active(*share)
+        } else if progress.queued.contains(&library) {
+            RefreshState::Queued
+        } else {
+            RefreshState::Idle
+        }
+    }
+
+    /// Scans on requests and every `interval` until `shutdown`.
+    pub async fn run(&self, interval: Duration, shutdown: CancellationToken) {
+        let mut requests = self.requested.subscribe();
+        loop {
+            // A request made before this loop subscribed (or during the
+            // last scan) is still pending: serve it at once.
+            let pending = *requests.borrow() > *self.completed.borrow();
+            if !pending {
+                tokio::select! {
+                () = shutdown.cancelled() => return,
+                () = tokio::time::sleep(interval) => {}
+                changed = requests.changed() => {
+                    if changed.is_err() {
+                        return;
+                    }
+                }
+                }
+            }
+            if shutdown.is_cancelled() {
+                return;
+            }
+            let ticket = *requests.borrow_and_update();
+            if let Err(error) = self.scan_all().await {
+                tracing::error!(%error, "library scan failed");
+            }
+            self.completed
+                .send_modify(|done| *done = (*done).max(ticket));
+        }
+    }
+
+    /// Removes deleted libraries' items, then scans every library.
+    async fn scan_all(&self) -> Result<(), LibraryError> {
+        let config = (self.config)();
+        let libraries = self.database.libraries().all().await?;
+        scan::remove_deleted_libraries(&self.database).await?;
+        self.lock().queued = libraries.iter().map(|library| library.id).collect();
+        for library in &libraries {
+            {
+                let mut progress = self.lock();
+                progress.queued.remove(&library.id);
+                progress.active.insert(library.id, 0.0);
+            }
+            let settings = ScanSettings {
+                data_dir: &config.data_dir,
+                item_path_case: config.item_path_case,
+                person_path_case: config.person_path_case,
+                sort: &config.sort,
+                walk: WalkOptions {
+                    parallelism: config.parallelism,
+                },
+                parallelism: config.parallelism,
+                now: Utc::now(),
+            };
+            let report = |share: f64| {
+                self.lock().active.insert(library.id, share);
+            };
+            let result = scan::scan_library(&self.database, library, &settings, &report).await;
+            self.lock().active.remove(&library.id);
+            match result {
+                Ok(done) => tracing::info!(library = %library.name, ?done, "library scanned"),
+                Err(error) => {
+                    tracing::error!(library = %library.name, %error, "library scan failed")
+                }
+            }
+        }
+        self.lock().queued.clear();
+        Ok(())
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, Progress> {
+        self.progress.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}

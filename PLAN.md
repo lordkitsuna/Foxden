@@ -529,6 +529,11 @@ Sources: `Emby.Server.Implementations/Library` (10.2K, resolvers 2.5K),
 - P7.7 Library monitor (notify crate) and the scan scheduled task. A changed
   sidecar (`.nfo`, image) refreshes only that item's metadata/images without
   re-probing the media file.
+  - P7.7a Scan coordinator: one full scan at a time, every 12 hours and on
+    request (`POST /Library/Refresh`, `refreshLibrary`), refresh state in
+    `VirtualFolderInfo` (the task framework itself is P14.3).
+  - P7.7b File-system monitor (notify) for libraries with the real-time
+    monitor on: debounced rescans of the changed library.
 
 ### Phase 8: Browse API
 - P8.1 `ItemsController` (`/Items`, `/Users/{id}/Items`) on top of P3.5.

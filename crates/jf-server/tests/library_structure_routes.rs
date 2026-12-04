@@ -1,5 +1,6 @@
 //! `/Library/VirtualFolders` through the full HTTP shell.
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use axum::Router;
@@ -83,6 +84,16 @@ async fn fixture(pool: PgPool) -> Fixture {
         )),
         Arc::new(ServerEnvironment::for_dir(dirs.path())),
     );
+    // The scan loop, as the server runs it (ends with the test runtime).
+    let scans = Arc::clone(&state.scans);
+    tokio::spawn(async move {
+        scans
+            .run(
+                std::time::Duration::from_secs(3600),
+                tokio_util::sync::CancellationToken::new(),
+            )
+            .await;
+    });
     Fixture {
         app: jf_server::app(state, &dirs.path().join("web")),
         dirs,
@@ -387,4 +398,33 @@ async fn media_paths_and_options(pool: PgPool) {
     )
     .await;
     assert_eq!(unknown.status(), StatusCode::NOT_FOUND, "unknown id");
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn refresh_scans_the_libraries(pool: PgPool) {
+    let fixture = fixture(pool.clone()).await;
+    let folder = fixture.media("films");
+    let movie = PathBuf::from(&folder).join("Heat (1995)/Heat (1995).mkv");
+    std::fs::create_dir_all(movie.parent().expect("parent")).expect("movie folder");
+    std::fs::write(&movie, "x").expect("movie file");
+    let uri = format!(
+        "/Library/VirtualFolders?name=Movies&collectionType=movies&paths={}",
+        encode(&folder)
+    );
+    let added = send(&fixture, "POST", &uri, None).await;
+    assert_eq!(added.status(), StatusCode::NO_CONTENT, "added");
+    let user = send_as(&fixture, "erin-token", "POST", "/Library/Refresh", None).await;
+    assert_eq!(user.status(), StatusCode::FORBIDDEN, "admins only");
+    let refreshed = send(&fixture, "POST", "/Library/Refresh", None).await;
+    assert_eq!(refreshed.status(), StatusCode::NO_CONTENT, "refreshed");
+    let names: Vec<String> = sqlx::query_scalar("SELECT name FROM items WHERE kind = 'Movie'")
+        .fetch_all(&pool)
+        .await
+        .expect("movies");
+    assert_eq!(names, ["Heat"], "the scan ran before the answer");
+    assert_eq!(
+        folders(&fixture).await[0]["RefreshStatus"],
+        "Idle",
+        "idle again"
+    );
 }

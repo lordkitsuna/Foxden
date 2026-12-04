@@ -31,6 +31,9 @@ P7.6c3 probes new or changed media files and applies embedded track tags
 P7.6d runs a whole library scan (`scan::scan_library`, `ScanReport`,
 `remove_deleted_libraries`); an unchanged rescan writes no rows.
 P7.6e benchmarks a 5000-item scan (`docs/performance.md`).
+P7.7a runs scans through `ScanCoordinator` (every 12 hours, on request,
+`POST /Library/Refresh`, `refreshLibrary`, refresh state in
+`VirtualFolderInfo`).
 Phase 6 (local metadata, jf-library `metadata`) is done: NFO readers for
 every item kind (P6.1–P6.4a), embedded audio tags read the way ATL does
 on jf-probe's own tag readers (P6.4b, ADR 0013) and mapped like
@@ -52,10 +55,11 @@ for P20.9. ADR 0012: wire shape stays exact, values parsed from user data
 may be corrected.
 
 ## Next
-P7.7 (PLAN.md, Phase 7): scheduled library scan task and file-system
-watching (`LibraryMonitor`, real-time monitor option): read PLAN's P7.7
-text, Jellyfin's `RefreshMediaLibraryTask`, `LibraryMonitor` and
-`ScheduledTasksController` parts that apply; wire `scan_library` and
-`remove_deleted_libraries` into the server (state, `refreshLibrary` on the
-LibraryStructure endpoints, `POST /Library/Refresh`). Phase 7 ends after
-P7.7: then check in with the user with a summary of the phase.
+P7.7b (PLAN.md, Phase 7): file-system monitor. Watch the media folders of
+libraries whose `EnableRealtimeMonitor` is on (notify crate; check its
+API from source; licence), debounce events (Jellyfin's
+`LibraryMonitorDelay`, default 60 s), ignore paths the ignore rules skip,
+and request a rescan (the incremental scan re-reads only changed NFOs and
+re-probes only changed media). Re-read the watch list when libraries or
+options change. Then Phase 7 ends: check in with the user with a summary
+of the phase.

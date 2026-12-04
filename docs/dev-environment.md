@@ -57,3 +57,11 @@ pg_isready -h 127.0.0.1 -p 5419 || pg_dev_start
   on device" delete `target/debug/incremental` (also after test runs).
 - crates.io's web API refuses requests without a User-Agent;
   `scripts/crate-info` sends one.
+
+## Disk space
+
+`target/debug` grows past 50 GB over many builds (every test binary per
+change). When the disk runs low, `cargo clean` (a full rebuild then takes
+about ten minutes); `rm -rf target/debug/incremental` after test runs
+slows the growth.
+
