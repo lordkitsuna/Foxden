@@ -63,3 +63,10 @@ details belong in `docs/wire-format.md`, decisions in `docs/decisions/`.
   does.
 - HDR10+ (`Hdr10PlusPresentFlag`) comes from the first frame's side data
   (`-show_frames`), which the probe result does not carry yet.
+- .NET `OrdinalIgnoreCase` uppercases one character at a time (simple
+  mapping): `ß` never equals `SS`. Use `jf_core::ordinal_ignore_case`, not
+  Unicode case folding, wherever Jellyfin compares ignoring case.
+- `TimeSpan.FromSeconds(double)` truncates to ticks (.NET Core 3.0+), and
+  `Math.Round` rounds half to even.
+- Tag dates follow `DateTime.TryParse` only for ISO 8601 and invariant
+  `MM/dd/yyyy` forms; .NET also takes month names and other layouts.

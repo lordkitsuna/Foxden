@@ -604,3 +604,23 @@ commit hashes here; `git log --oneline` has them.
   mutation-checked. jf-probe now depends on jf-core.
 - The C# sources come from raw.githubusercontent.com at the v10.11.11 tag
   into `.agent-tmp/jfsrc/` while `reference/` is missing.
+
+## P5.5b: MediaInfo normalizer
+- jf-core: `MediaInfo` (container, size, bit rate, runtime, streams,
+  attachments, chapters, TS timestamp, 3D format, `EmbeddedMetadata`),
+  `MediaAttachment`, `Chapter`, `VideoType`, `Video3DFormat`,
+  `TransportStreamTimestamp`, `remove_diacritics`, and
+  `ordinal_ignore_case` (.NET's simple-uppercase comparisons and
+  case-insensitive `Replace`).
+- jf-probe `normalizer::media_info(probe, ProbedFile)`: container names
+  (`NormalizeFormat` with the WebM codec check), streams with the
+  unknown-subtitle filter, attachments and attached pictures, merged
+  case-insensitive tags (tag stream, then format), titles, numbers,
+  dates (`TryParse` for ISO 8601 and invariant forms, then `yyyy`),
+  album, artists (whitelist, featuring, `DistinctNames`), genres,
+  copyright studios, iTunes EXTC rating, WTV tags (with Jellyfin's
+  year-for-broadcast-date quirk), runtime (audio: first audio stream),
+  chapters rounded to milliseconds, TS timestamps from the first 197
+  bytes, `stereo_mode`, estimated audio bit rates and the inferred total.
+- chrono added to jf-probe. Tests on oracles and hand-made probe
+  results; mutation-checked.

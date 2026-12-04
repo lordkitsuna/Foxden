@@ -1592,6 +1592,7 @@ dependencies = [
 name = "jf-probe"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "jf-core",
  "serde",
  "serde_json",

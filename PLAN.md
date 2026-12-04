@@ -426,9 +426,16 @@ json` output stored next to each as the oracle.
   - P5.5a Domain `MediaStream` (jf-core) and the per-stream mapping
     (`GetMediaStream`: types, aspect ratio, anamorphic, frame rates, bit
     depth, bit rates incl. Matroska statistics tags, titles, flags).
-  - P5.5b `MediaInfo`: container name, size, bit rates, runtime, tags
-    (titles, dates, artists, genres, studios, iTunes, music tags),
-    chapters, attachments, the subtitle filter, estimated audio bit rates.
+  - P5.5b `MediaInfo`: container name, size, bit rates, runtime, common
+    tags (titles, numbers, dates, album, artists, genres, copyright
+    studios, iTunes EXTC rating), WTV tags, chapters, attachments, the
+    subtitle filter, estimated audio bit rates, TS timestamp, 3D mode.
+  - P5.5c People and audio tags: domain people (`PersonKind`) and
+    provider ids; `SetAudioInfoFromTags` (composer ... remixer, performer
+    regex with title-cased instruments, album artists, track/disc,
+    organization/ensemble/publisher/label studios, MusicBrainz ids), WTV
+    `WM/MediaCredits`, the iTunes `iTunMOVI` plist (with Jellyfin's
+    last-key and people-overwrite quirks).
 
 ### Phase 6: Local metadata (jf-library `metadata` module)
 Kodi NFO reading as Sonarr/Radarr/Lidarr write it (section 1, Metadata).

@@ -3,15 +3,15 @@
 
 use std::collections::BTreeMap;
 
-/// The value of `key` in `tags`, ignoring ASCII case (Jellyfin copies tags
-/// into `OrdinalIgnoreCase` dictionaries).
+/// The value of `key` in `tags`, ignoring case (Jellyfin copies tags into
+/// `OrdinalIgnoreCase` dictionaries).
 #[must_use]
 pub fn tag<'a>(tags: &'a BTreeMap<String, String>, key: &str) -> Option<&'a str> {
     if let Some(value) = tags.get(key) {
         return Some(value);
     }
     for (name, value) in tags {
-        if name.eq_ignore_ascii_case(key) {
+        if jf_core::ordinal_ignore_case::eq(name, key) {
             return Some(value);
         }
     }

@@ -1,4 +1,5 @@
-//! `clean_name`: the search key Jellyfin stores as `CleanName`.
+//! `clean_name`: the search key Jellyfin stores as `CleanName`, and the
+//! `RemoveDiacritics` it is built on.
 
 use crate::diacritics_table::REPLACEMENTS;
 
@@ -7,6 +8,13 @@ use crate::diacritics_table::REPLACEMENTS;
 /// Used for item clean names and for search terms.
 #[must_use]
 pub fn clean_name(text: &str) -> String {
+    remove_diacritics(text).to_lowercase()
+}
+
+/// Jellyfin's `RemoveDiacritics`: the Diacritics 4.0.17 replacements, and
+/// U+FFFD dropped.
+#[must_use]
+pub fn remove_diacritics(text: &str) -> String {
     let mut replaced = String::with_capacity(text.len());
     for character in text.chars() {
         if character == '\u{fffd}' {
@@ -17,7 +25,7 @@ pub fn clean_name(text: &str) -> String {
             Err(_) => replaced.push(character),
         }
     }
-    replaced.to_lowercase()
+    replaced
 }
 
 #[cfg(test)]
