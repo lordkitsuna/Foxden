@@ -279,3 +279,111 @@ async fn the_coordinator_scans_on_request(pool: PgPool) {
     shutdown.cancel();
     runner.await.expect("the loop ends on shutdown");
 }
+
+/// A running scan loop and library monitor, stopped by `shutdown`.
+struct Background {
+    scans: std::sync::Arc<jf_library::scan::ScanCoordinator>,
+    shutdown: tokio_util::sync::CancellationToken,
+    tasks: tokio::task::JoinSet<()>,
+}
+
+impl Background {
+    fn start(database: &Database) -> Self {
+        use std::sync::Arc;
+        use std::time::Duration;
+
+        use jf_library::scan::MonitorSettings;
+        use jf_library::scan::ScanConfig;
+        use jf_library::scan::ScanCoordinator;
+
+        let config = || ScanConfig {
+            data_dir: PathBuf::from(DATA_DIR),
+            item_path_case: PathCase::Sensitive,
+            person_path_case: PathCase::Insensitive,
+            sort: SortSettings::default(),
+            parallelism: 2,
+        };
+        let scans = Arc::new(ScanCoordinator::new(database.clone(), Arc::new(config)));
+        let shutdown = tokio_util::sync::CancellationToken::new();
+        let mut tasks = tokio::task::JoinSet::new();
+        let runner = Arc::clone(&scans);
+        let token = shutdown.clone();
+        tasks.spawn(async move { runner.run(Duration::from_secs(3600), token).await });
+        let settings = MonitorSettings {
+            delay: Arc::new(|| Duration::from_millis(200)),
+            refresh: Duration::from_millis(50),
+        };
+        tasks.spawn(jf_library::scan::run_library_monitor(
+            database.clone(),
+            Arc::clone(&scans),
+            settings,
+            shutdown.clone(),
+        ));
+        Self {
+            scans,
+            shutdown,
+            tasks,
+        }
+    }
+
+    async fn stop(mut self) {
+        self.shutdown.cancel();
+        while let Some(joined) = self.tasks.join_next().await {
+            joined.expect("tasks end on shutdown");
+        }
+    }
+}
+
+/// Adds a movie while the monitor runs; whether it got scanned.
+async fn monitored_change_scanned(pool: PgPool, monitored: bool) -> bool {
+    use std::time::Duration;
+
+    let mut fixture = Fixture::new(pool).await;
+    fixture.library.options.enable_realtime_monitor = monitored;
+    fixture
+        .database
+        .libraries()
+        .update_options(fixture.library.id, &fixture.library.options)
+        .await
+        .expect("monitor setting");
+    let background = Background::start(&fixture.database);
+    background.scans.scan_and_wait().await;
+    // Let the monitor pick up the folder, then add a movie.
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let path = fixture
+        .media()
+        .join("Collateral (2004)/Collateral (2004).mkv");
+    fs::create_dir_all(path.parent().expect("parent")).expect("folder");
+    fs::write(&path, "x").expect("file");
+    let mut found = false;
+    let attempts = if monitored { 100 } else { 10 };
+    for _ in 0..attempts {
+        if fixture
+            .kinds()
+            .await
+            .contains(&"Movie Collateral".to_owned())
+        {
+            found = true;
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    background.stop().await;
+    found
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn the_monitor_rescans_after_changes(pool: PgPool) {
+    assert!(
+        monitored_change_scanned(pool, true).await,
+        "the change was scanned"
+    );
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn unmonitored_libraries_wait_for_a_scan(pool: PgPool) {
+    assert!(
+        !monitored_change_scanned(pool, false).await,
+        "no scan without the monitor"
+    );
+}

@@ -19,6 +19,7 @@ use jf_api::ServerEnvironment;
 use jf_core::ServerIdentity;
 use jf_core::ServerPaths;
 use jf_db::Database;
+use jf_library::scan::MonitorSettings;
 #[cfg(unix)]
 use jf_server::SocketFile;
 use tokio::net::TcpListener;
@@ -167,11 +168,26 @@ fn app_state(
 }
 
 /// Starts the task that turns SIGINT/SIGTERM into a shutdown.
-/// Runs library scans on request and on the scan interval.
+/// Runs library scans on request and on the scan interval, and the
+/// real-time monitor that requests them.
 fn spawn_library_scans(supervisor: &mut TaskSupervisor, state: &AppState) {
     let scans = Arc::clone(&state.scans);
     supervisor.spawn("library-scans", |token| async move {
         scans.run(LIBRARY_SCAN_INTERVAL, token).await;
+        Ok(())
+    });
+    let config = Arc::clone(&state.config);
+    let settings = MonitorSettings {
+        delay: Arc::new(move || {
+            let seconds = config.server().library_monitor_delay;
+            Duration::from_secs(u64::try_from(seconds).unwrap_or(0))
+        }),
+        refresh: Duration::from_secs(60),
+    };
+    let database = state.database.clone();
+    let scans = Arc::clone(&state.scans);
+    supervisor.spawn("library-monitor", |token| async move {
+        jf_library::scan::run_library_monitor(database, scans, settings, token).await;
         Ok(())
     });
 }

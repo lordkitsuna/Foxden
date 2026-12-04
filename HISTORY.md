@@ -1039,3 +1039,20 @@ commit hashes here; `git log --oneline` has them.
   (Jellyfin's default trigger) and on request.
 - Tests: coordinator end to end, refresh through HTTP; the request race
   was found by the test hanging and is fixed.
+
+## P7.7b: library monitor
+- jf-library `scan::run_library_monitor(database, scans, MonitorSettings,
+  shutdown)` (Jellyfin's `LibraryMonitor`): notify 9 (inotify on Linux,
+  `tokio` feature) watches the media folders of libraries with
+  `EnableRealtimeMonitor`, recursively; the list follows library changes
+  (re-read every minute in the server). Events other than reads, on paths
+  the built-in ignore patterns do not skip, start or extend a quiet period
+  of `LibraryMonitorDelay` (60 s default, read live); when it ends a
+  rescan is requested from the `ScanCoordinator`. The incremental scan
+  re-reads only changed NFOs and re-probes only changed media, which is
+  what a sidecar change needs (PLAN P7.7).
+- jf-server runs the monitor beside the scan loop (jf-server now depends
+  on jf-library).
+- Tests: a monitored library scans a new movie without a request; an
+  unmonitored one does not; mutation-checked.
+- Installed: notify 9.0.0 (CC0-1.0).

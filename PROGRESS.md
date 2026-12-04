@@ -34,6 +34,8 @@ P7.6e benchmarks a 5000-item scan (`docs/performance.md`).
 P7.7a runs scans through `ScanCoordinator` (every 12 hours, on request,
 `POST /Library/Refresh`, `refreshLibrary`, refresh state in
 `VirtualFolderInfo`).
+P7.7b watches monitored libraries' media folders and requests rescans
+(`scan::run_library_monitor`). Phase 7 is done.
 Phase 6 (local metadata, jf-library `metadata`) is done: NFO readers for
 every item kind (P6.1–P6.4a), embedded audio tags read the way ATL does
 on jf-probe's own tag readers (P6.4b, ADR 0013) and mapped like
@@ -55,11 +57,6 @@ for P20.9. ADR 0012: wire shape stays exact, values parsed from user data
 may be corrected.
 
 ## Next
-P7.7b (PLAN.md, Phase 7): file-system monitor. Watch the media folders of
-libraries whose `EnableRealtimeMonitor` is on (notify crate; check its
-API from source; licence), debounce events (Jellyfin's
-`LibraryMonitorDelay`, default 60 s), ignore paths the ignore rules skip,
-and request a rescan (the incremental scan re-reads only changed NFOs and
-re-probes only changed media). Re-read the watch list when libraries or
-options change. Then Phase 7 ends: check in with the user with a summary
-of the phase.
+Waiting for the user's go-ahead after the Phase 7 check-in. Then Phase 8
+(Browse API), starting with P8.1 `ItemsController` (`/Items`,
+`/Users/{id}/Items`) on top of P3.5's item query.
