@@ -849,3 +849,21 @@ commit hashes here; `git log --oneline` has them.
   unreadable subfolders are logged and empty.
 - Tests on temporary trees (ignore marking, `.ignore` precedence, loops,
   parallelism); mutation-checked.
+
+## P7.3: movie resolver
+- jf-library `resolve::resolve_movies(&FolderTree)` -> `ResolvedMovie`s
+  (video path, own folder or mixed, name and year from `TitleYear`,
+  Tmdb/Imdb from ID tags with the own folder first, NFO `movie.nfo` then
+  `<stem>.nfo` with exact names as `GetMovieSavePaths`, extras). A folder
+  below the media folder with one movie video and no other subfolders is
+  the movie's own folder; otherwise each video is a mixed-folder movie and
+  subfolders are searched (Jellyfin `FindMovie`/`ResolveVideos`, ADR 0003
+  subset: no disc rips, stacks, versions; `\bsample\b` files skipped).
+  Extras of own-folder movies: extras folders' media files, and
+  `trailer.`/`sample.<video>`, `theme.<audio>` files not skipped by the
+  ignore patterns. Without an NFO the name drops the year and tags
+  (Jellyfin keeps the raw folder name), per ADR 0003's fallback.
+- The walker now lists extras folders below the top level (ignored as
+  items, read for their owner's extras).
+- Tests on Radarr-style trees, Jellyfin's `MovieResolverTests` case
+  ported; mutation-checked.

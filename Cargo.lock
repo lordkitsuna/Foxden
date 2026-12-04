@@ -1572,6 +1572,7 @@ dependencies = [
  "jf-naming",
  "jf-probe",
  "quick-xml",
+ "regex",
  "sqlx",
  "tempfile",
  "thiserror 2.0.21",

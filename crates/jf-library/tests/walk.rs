@@ -91,6 +91,11 @@ async fn entries_are_listed_and_marked() {
         !tree.contains(&movie.join("extrafanart")),
         "ignored folders not listed"
     );
+    assert_eq!(
+        names(&tree, &movie.join("Trailers")),
+        pairs(&[("trailer.mkv", false)]),
+        "extras folders are listed for their owner"
+    );
     let video = &tree.entries(&movie)[0];
     assert_eq!(video.length, 5, "length");
     assert!(video.modified.is_some(), "modified");
@@ -178,7 +183,11 @@ async fn symlink_loops_end() {
         !tree.contains(&root.join("Heat (1995)/loop")),
         "loop not entered"
     );
-    assert_eq!(tree.folder_count(), 4, "root, Extras, the movie, Linked");
+    assert_eq!(
+        tree.folder_count(),
+        5,
+        "root, Extras, the movie, its Trailers, Linked"
+    );
 }
 
 #[tokio::test]

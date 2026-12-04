@@ -6,7 +6,8 @@
 //! judged by the rules found from the folder itself, so a folder holding an
 //! empty `.ignore` is skipped whole. Folders are read in parallel, at most
 //! `parallelism` at once; a symbolic link back to a folder already listed
-//! is not followed again.
+//! is not followed again. Extras folders below the top level are ignored
+//! as items but still listed, since their files are the owner's extras.
 
 use std::collections::HashMap;
 use std::collections::HashSet;
@@ -55,6 +56,8 @@ struct FolderListing {
     /// The folder's own `.ignore` rules skip it.
     skipped: bool,
     effective: Option<Arc<DotIgnoreRules>>,
+    /// Folders ignored only as extras folders (still listed).
+    extras_folders: HashSet<PathBuf>,
 }
 
 /// Lists `root` and every folder below it that is not ignored.
@@ -109,7 +112,8 @@ pub async fn walk(root: &Path, options: WalkOptions) -> io::Result<FolderTree> {
 async fn child_jobs(listing: &FolderListing, visited: &mut HashSet<PathBuf>) -> Vec<FolderJob> {
     let mut jobs = Vec::new();
     for entry in &listing.entries {
-        if !entry.is_directory || entry.ignored {
+        let listed = !entry.ignored || listing.extras_folders.contains(&entry.path);
+        if !entry.is_directory || !listed {
             continue;
         }
         let Ok(canonical) = tokio::fs::canonicalize(&entry.path).await else {
@@ -139,6 +143,7 @@ async fn read_or_empty(job: FolderJob) -> FolderListing {
                 entries: Vec::new(),
                 skipped: false,
                 effective,
+                extras_folders: HashSet::new(),
             }
         }
     }
@@ -169,12 +174,25 @@ async fn list_folder(job: FolderJob) -> io::Result<FolderListing> {
                     .is_some_and(|rules| rules.is_ignored(&path, false)));
     }
     entries.sort_by(|left, right| left.path.cmp(&right.path));
+    let extras_folders = entries
+        .iter()
+        .filter(|entry| entry.ignored && is_extras_folder(entry))
+        .map(|entry| entry.path.clone())
+        .collect();
     Ok(FolderListing {
         path: job.path,
         entries,
         skipped,
         effective,
+        extras_folders,
     })
+}
+
+/// A folder named like an extras folder that no ignore pattern skips.
+fn is_extras_folder(entry: &ScannedEntry) -> bool {
+    entry.is_directory
+        && jf_naming::extras::folder_extra_type(&entry.name()).is_some()
+        && !crate::ignore::is_ignored_path(&entry.path.to_string_lossy())
 }
 
 /// The entry at `path`, following symbolic links (a broken link is a
