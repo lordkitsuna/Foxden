@@ -133,3 +133,11 @@ details belong in `docs/wire-format.md`, decisions in `docs/decisions/`.
   dropped and items outside every library pass (ADR 0015).
 - Name ranges (`nameStartsWithOrGreater`, `nameLessThan`) compare the
   lowercased sort name byte-wise (`COLLATE "C"`), as SQLite does.
+- Parental rating scores come from the *server's* `MetadataCountryCode`
+  (`GetRatingScore(rating)` without a country), not the library's. The
+  rating is the first custom rating up the display-parent chain (episode
+  → season → series, else the parent folder), and only then the first
+  official one. Extras have no parent, so they inherit nothing.
+- `ratings.json` holds two `gb` systems (identical); Jellyfin's dictionary
+  keeps the last one at the first one's position
+  (`localization::rating_system` uses the last).

@@ -7,6 +7,8 @@ use std::sync::LazyLock;
 
 use serde_json::Value;
 
+use crate::ordinal_ignore_case;
+
 /// `countries.json` (a `CountryInfo` list).
 pub const COUNTRIES_JSON: &str = include_str!("../data/localization/countries.json");
 /// `GetLocalizationOptions` as a `LocalizationOption` list.
@@ -97,12 +99,31 @@ pub fn rating_systems() -> &'static [RatingSystem] {
 }
 
 /// The rating system of `country_code` (ignoring case, as Jellyfin's
-/// dictionary of systems).
+/// dictionary of systems); of two files for one country (`gb`), the last
+/// one loaded, which replaces the first in that dictionary.
 #[must_use]
 pub fn rating_system(country_code: &str) -> Option<&'static RatingSystem> {
     rating_systems()
         .iter()
-        .find(|system| system.country_code.eq_ignore_ascii_case(country_code))
+        .rfind(|system| system.country_code.eq_ignore_ascii_case(country_code))
+}
+
+/// Jellyfin's `FindLanguageInfo`: the first culture whose display name,
+/// name, ISO 639-2 code or two-letter code is `language`, ignoring case.
+#[must_use]
+pub fn find_language(language: &str) -> Option<&'static Culture> {
+    if language.is_empty() {
+        return None;
+    }
+    cultures().iter().find(|culture| {
+        ordinal_ignore_case::eq(language, &culture.display_name)
+            || ordinal_ignore_case::eq(language, &culture.name)
+            || culture
+                .three_letter_names
+                .iter()
+                .any(|name| ordinal_ignore_case::eq(language, name))
+            || ordinal_ignore_case::eq(language, &culture.two_letter_name)
+    })
 }
 
 /// One system from JSON; systems without a `ratings` list are skipped, as
@@ -184,6 +205,16 @@ mod tests {
             })
         );
         assert!(us.ratings.iter().any(|(name, _)| name == "PG-13"));
+    }
+
+    #[test]
+    fn find_language_matches_any_name() {
+        for name in ["de", "deu", "ger", "german", "GERMAN"] {
+            let culture = find_language(name).expect("German");
+            assert_eq!(culture.two_letter_name, "de", "{name}");
+        }
+        assert!(find_language("").is_none(), "empty");
+        assert!(find_language("klingon").is_none(), "unknown");
     }
 
     #[test]

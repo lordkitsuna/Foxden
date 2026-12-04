@@ -1082,3 +1082,23 @@ commit hashes here; `git log --oneline` has them.
 - `item_query.rs` split into `sort_spec.rs`, `name_filters.rs` and the
   filter modules.
 - Tests: `tests/item_query_filters.rs` (11), mutation-checked.
+
+## P8.1b: parental ratings
+- jf-core `parental_rating::score` (Jellyfin `GetRatingScore`): unrated
+  words, plain ages, "Rated" prefixes, the given or server country's
+  system, then the US system, then every system in Jellyfin's dictionary
+  order, then "Country: rating" and "DE-18" splits;
+  `parental_rating::unrated_kind` (`GetBlockUnratedType` for library
+  items); `localization::find_language` (`FindLanguageInfo`).
+  `localization::rating_system` takes the last of duplicate systems.
+- jf-library `build::assign_parental_ratings`, run in every scan after
+  probing: inherited parental score from the first custom, else official,
+  rating up the display-parent chain, scored in the server's
+  `MetadataCountryCode` system; `unrated_type` for every item. The scan no
+  longer carries these over from the stored item. `ScanSettings` and
+  `ScanConfig` gain `metadata_country_code`.
+- Tests: the C# `GetRatingLevel_*` and `GetRatingScore_*` cases, lookup
+  order, inheritance, a scan storing and rescoring an NFO rating.
+  Mutation-checked; equivalent mutants: the "Rated :" prefix (the ":" rule
+  gives the same score), the empty right part after ":" (the "-" rule then
+  also fails), first vs last `gb` system (identical).

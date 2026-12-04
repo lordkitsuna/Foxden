@@ -37,6 +37,8 @@ pub struct ScanConfig {
     pub sort: SortSettings,
     /// Folders read, NFOs read and files probed at once.
     pub parallelism: usize,
+    /// The server's `MetadataCountryCode`.
+    pub metadata_country_code: String,
 }
 
 /// Where the coordinator gets its settings.
@@ -175,6 +177,7 @@ impl ScanCoordinator {
                 },
                 parallelism: config.parallelism,
                 now: Utc::now(),
+                metadata_country_code: &config.metadata_country_code,
             };
             let report = |share: f64| {
                 self.lock().active.insert(library.id, share);

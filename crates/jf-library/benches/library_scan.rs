@@ -91,6 +91,7 @@ impl BenchLibrary {
             walk: WalkOptions::default(),
             parallelism: 8,
             now: Utc::now(),
+            metadata_country_code: "US",
         };
         let mut written = 0;
         for library in &self.libraries {

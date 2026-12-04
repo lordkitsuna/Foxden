@@ -51,6 +51,9 @@ pub struct ScanSettings<'a> {
     /// NFO reads and probes at once.
     pub parallelism: usize,
     pub now: DateTime<Utc>,
+    /// The server's `MetadataCountryCode`, whose rating system scores
+    /// parental ratings.
+    pub metadata_country_code: &'a str,
 }
 
 /// What a scan did.
@@ -113,6 +116,7 @@ pub async fn scan_library(
         person_ids,
     };
     build::probe_media(&mut items, &stored, &probe).await;
+    build::assign_parental_ratings(&mut items, settings.metadata_country_code);
     build::assign_keys(&mut items, &context);
     progress(80.0);
     report.items = items.len();
@@ -178,12 +182,6 @@ fn carry_over(item: &mut Item, previous: &Item) {
         item.dates.date_modified = previous.dates.date_modified;
     }
     item.data.clone_from(&previous.data);
-    item.ratings.inherited_parental_rating_value = previous.ratings.inherited_parental_rating_value;
-    item.ratings.inherited_parental_rating_sub_value =
-        previous.ratings.inherited_parental_rating_sub_value;
-    item.ratings
-        .unrated_type
-        .clone_from(&previous.ratings.unrated_type);
     item.dates.date_last_saved = previous.dates.date_last_saved;
     item.dates.date_last_media_added = previous.dates.date_last_media_added;
 }

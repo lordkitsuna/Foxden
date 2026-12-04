@@ -48,7 +48,7 @@ impl Fixture {
                 None if relative.ends_with(".nfo") => {
                     fs::write(
                         &path,
-                        "<movie><title>Heat</title><uniqueid type=\"tmdb\">949</uniqueid></movie>",
+                        "<movie><title>Heat</title><mpaa>R</mpaa><uniqueid type=\"tmdb\">949</uniqueid></movie>",
                     )
                     .expect("nfo");
                 }
@@ -94,6 +94,7 @@ impl Fixture {
             parallelism: 4,
             // After the files were written, as in a real scan.
             now: Utc::now() + chrono::Duration::seconds(seconds),
+            metadata_country_code: "US",
         };
         let seen = Mutex::new(Vec::new());
         let progress = |share: f64| seen.lock().expect("lock").push(share);
@@ -161,6 +162,42 @@ async fn a_scan_saves_and_an_unchanged_rescan_writes_nothing(pool: PgPool) {
     );
     assert_eq!(second.removed, 0, "nothing removed");
     assert_eq!(after, before, "no row rewritten");
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn parental_ratings_are_scored_and_follow_the_nfo(pool: PgPool) {
+    let fixture = Fixture::new(pool).await;
+    fixture.scan(0).await;
+    let ratings = || async {
+        sqlx::query_as::<_, (String, Option<i32>, Option<i32>, Option<String>)>(
+            "SELECT name, inherited_parental_rating_value, inherited_parental_rating_sub_value,
+                    unrated_type
+             FROM items WHERE kind IN ('Movie', 'Video') ORDER BY name",
+        )
+        .fetch_all(&fixture.pool)
+        .await
+        .expect("ratings")
+    };
+    let movie = Some("Movie".to_owned());
+    assert_eq!(
+        ratings().await,
+        [
+            ("Heat".to_owned(), Some(17), Some(0), movie.clone()),
+            ("Ronin".to_owned(), None, None, movie.clone()),
+            ("trailer".to_owned(), None, None, Some("Other".to_owned())),
+        ]
+    );
+    fs::write(
+        fixture.media().join("Heat (1995)/movie.nfo"),
+        "<movie><title>Heat</title><mpaa>PG-13</mpaa></movie>",
+    )
+    .expect("nfo");
+    fixture.scan(100).await;
+    assert_eq!(
+        ratings().await[0],
+        ("Heat".to_owned(), Some(13), Some(0), movie),
+        "rescored"
+    );
 }
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
@@ -245,6 +282,7 @@ async fn the_coordinator_scans_on_request(pool: PgPool) {
         person_path_case: PathCase::Insensitive,
         sort: SortSettings::default(),
         parallelism: 2,
+        metadata_country_code: "US".to_owned(),
     };
     let coordinator = Arc::new(ScanCoordinator::new(
         fixture.database.clone(),
@@ -302,6 +340,7 @@ impl Background {
             person_path_case: PathCase::Insensitive,
             sort: SortSettings::default(),
             parallelism: 2,
+            metadata_country_code: "US".to_owned(),
         };
         let scans = Arc::new(ScanCoordinator::new(database.clone(), Arc::new(config)));
         let shutdown = tokio_util::sync::CancellationToken::new();

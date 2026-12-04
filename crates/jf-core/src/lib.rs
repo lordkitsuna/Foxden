@@ -26,6 +26,7 @@ mod metadata_field;
 mod metadata_provider;
 mod name_enum;
 pub mod ordinal_ignore_case;
+pub mod parental_rating;
 mod permission_kind;
 mod person;
 mod person_kind;

@@ -109,6 +109,7 @@ fn scan_config_source(
                 replace_characters: server.sort_replace_characters.clone(),
             },
             parallelism,
+            metadata_country_code: server.metadata_country_code.clone(),
         }
     })
 }

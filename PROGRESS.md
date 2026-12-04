@@ -8,7 +8,9 @@ Phase 8 (Browse API) has started. P8.1 is split into a-d in PLAN.md.
 P8.1a gives jf-db `ItemQuery` the user's content restrictions
 (`ContentRestrictions::for_user`) and the plain `/Items` filters
 (`ValueFilters`, `RatingFilters`, `PresenceFilters`, likes, name ranges,
-series status, ...), ADR 0015.
+series status, ...), ADR 0015. P8.1b scores parental ratings
+(`jf_core::parental_rating`) and the scanner sets each item's inherited
+rating and unrated kind (`build::assign_parental_ratings`).
 Phase 7 (library scanning) is in progress: P7.0 gives jf-db a scan
 write path: batch saves (`ItemRepository::save_many`) and ancestor writes
 (`save_ancestors`, subtree moves in `set_ancestors`) that rewrite only
@@ -40,8 +42,7 @@ P7.7a runs scans through `ScanCoordinator` (every 12 hours, on request,
 `POST /Library/Refresh`, `refreshLibrary`, refresh state in
 `VirtualFolderInfo`).
 P7.7b watches monitored libraries' media folders and requests rescans
-(`scan::run_library_monitor`). Phase 7 is done. Known gap: the scanner
-does not yet set inherited parental ratings or unrated kinds (P8.1b).
+(`scan::run_library_monitor`). Phase 7 is done.
 Phase 6 (local metadata, jf-library `metadata`) is done: NFO readers for
 every item kind (P6.1–P6.4a), embedded audio tags read the way ATL does
 on jf-probe's own tag readers (P6.4b, ADR 0013) and mapped like
@@ -63,7 +64,6 @@ for P20.9. ADR 0012: wire shape stays exact, values parsed from user data
 may be corrected.
 
 ## Next
-P8.1b: parental ratings. Port `LocalizationManager.GetRatingScore` and set
-each scanned item's inherited parental rating and unrated kind as
-Jellyfin's refresh does, so the P8.1a restrictions have data. Then P8.1c
-(`/Items` endpoints).
+P8.1c: `GET /Items` and `GET /Users/{userId}/Items` (ItemsController
+`GetItems`): query string parsing, parent resolution and visibility, user
+restrictions via `ContentRestrictions::for_user`, a base `BaseItemDto`.
