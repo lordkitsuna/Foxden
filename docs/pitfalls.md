@@ -55,3 +55,11 @@ details belong in `docs/wire-format.md`, decisions in `docs/decisions/`.
   the major sync.
 - The dca encoder rejects some bit rates for stereo (256k fails, 384k
   works).
+- Jellyfin deserializes ffprobe ints into non-nullable `int`s, so streams
+  carry defaults: audio level 0, `IsAVC` false, subtitle width/height 0,
+  audio channels 0. The normalizer keeps those as `Some`.
+- .NET `TimeSpan.TryParse` rejects more than seven fraction digits, so
+  mkvmerge's `DURATION` tags (nine) never give a bit rate; only `BPS`
+  does.
+- HDR10+ (`Hdr10PlusPresentFlag`) comes from the first frame's side data
+  (`-show_frames`), which the probe result does not carry yet.

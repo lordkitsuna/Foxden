@@ -423,6 +423,12 @@ json` output stored next to each as the oracle.
     (major sync: layout, depth, Atmos profile).
 - P5.5 Map probe result → `MediaStream`/`MediaSourceInfo` exactly as
   `ProbeResultNormalizer` does (2.6K lines: split in a/b).
+  - P5.5a Domain `MediaStream` (jf-core) and the per-stream mapping
+    (`GetMediaStream`: types, aspect ratio, anamorphic, frame rates, bit
+    depth, bit rates incl. Matroska statistics tags, titles, flags).
+  - P5.5b `MediaInfo`: container name, size, bit rates, runtime, tags
+    (titles, dates, artists, genres, studios, iTunes, music tags),
+    chapters, attachments, the subtitle filter, estimated audio bit rates.
 
 ### Phase 6: Local metadata (jf-library `metadata` module)
 Kodi NFO reading as Sonarr/Radarr/Lidarr write it (section 1, Metadata).

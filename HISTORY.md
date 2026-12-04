@@ -584,3 +584,23 @@ commit hashes here; `git log --oneline` has them.
 - Fixtures: DTS stereo, TrueHD stereo in MP4, MLP 5.1; `dts`, `truehd`
   and `mlp` are compared field by field. Unit tests for Atmos, layouts,
   LFE and the DTS fallbacks. Mutation-checked.
+
+## P5.5a: per-stream normalizer
+- jf-core: `MediaStream` (with `StreamFlags`, `AudioFields`,
+  `VideoFields`, `DolbyVisionConfig`) and `MediaStreamType`. Localized
+  labels, display titles and video range are not stored: the DTO layer
+  computes them, as Jellyfin does after reading streams back.
+- jf-probe `normalizer`: `media_stream(stream, format, ProbedItem)` ports
+  `GetMediaStream`: stream types (pictures in audio items and still-image
+  codecs are embedded images, MJPEG is video only with a codec tag),
+  aspect ratio names and the anamorphic rules, `float` frame rates, bit
+  depth (with the YUV pixel-format table), bit rates (stream, container
+  for video and audio items, then mkvmerge `BPS`/`NUMBER_OF_BYTES` over
+  `DURATION`), subtitle codec names, handler-name titles, disposition
+  flags. Int fields Jellyfin fills from defaults (level 0, `is_avc`
+  false, width 0) are `Some`. Tags are looked up ignoring case; numbers
+  and `TimeSpan`s parse like .NET.
+- Tests on the fixtures' ffprobe oracles and hand-made streams;
+  mutation-checked. jf-probe now depends on jf-core.
+- The C# sources come from raw.githubusercontent.com at the v10.11.11 tag
+  into `.agent-tmp/jfsrc/` while `reference/` is missing.
