@@ -102,3 +102,16 @@ details belong in `docs/wire-format.md`, decisions in `docs/decisions/`.
 - When checking a mutation, confirm the sed (or Python replace) matched:
   `cargo fmt` rewraps lines, and a replace that silently misses makes a
   test look weaker or stronger than it is.
+- Item writes (`ItemRepository::save_many`, `save_ancestors`,
+  `set_ancestors`) skip rows that are already right
+  (`ON CONFLICT ... WHERE ROW(t.*) IS DISTINCT FROM ROW(EXCLUDED.*)`), so
+  an unchanged rescan writes nothing. A caller that stamps
+  `date_last_saved`/`date_last_refreshed` (or any value) on every save
+  defeats this: change them only when something else changed. Tests check
+  rows were not rewritten by comparing `xmin`.
+- Batches bind one array per column through `unnest`; Postgres arrays
+  cannot be ragged, so `text[]` columns travel as `jsonb[]` and come back
+  with `ARRAY(SELECT jsonb_array_elements_text(...))`.
+- Cargo does not rebuild when only a `query_file!` `.sql` file changes:
+  touch the Rust file that includes it (mutation checks included).
+

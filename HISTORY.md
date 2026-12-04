@@ -773,3 +773,18 @@ commit hashes here; `git log --oneline` has them.
   rules (replace-all versus scan, Cast/Name/Genres locks, fill when empty);
   the year-only premiere date moved here from the reader.
 - Precedence test table (`tests/metadata_merge.rs`); mutation-checked.
+
+## P7.0: write path for scans
+- `ItemRepository::save_many(&[Item])`: one transaction, one set-based
+  statement per table (`queries/item_save.sql` and the four side tables,
+  `unnest` of per-column arrays, `text[]` columns as `jsonb[]`); rows equal
+  to the stored ones are not rewritten, deletes only hit rows that exist.
+  Returns the rows written; `save` is a one-item batch. Items in a batch
+  may link to each other in any order (links are checked at statement end).
+- Ancestors: `save_ancestors(&[ItemAncestors])` makes each item's rows
+  match its list (delete unwanted, insert new, update changed depths) in
+  one statement; `set_ancestors` now moves the item's whole subtree in one
+  statement (descendants keep their rows below the item and take its new
+  ones above).
+- Tests compare every row's `xmin` to prove an unchanged rescan writes
+  nothing, plus write counts for changes and moves; mutation-checked.

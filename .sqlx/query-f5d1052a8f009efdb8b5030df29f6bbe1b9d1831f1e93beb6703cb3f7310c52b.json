@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO series (item_id, status, air_days, air_time, display_order)\n         SELECT batch.item_id, batch.status,\n             ARRAY(SELECT jsonb_array_elements_text(batch.air_days)),\n             batch.air_time, batch.display_order\n         FROM unnest($1::uuid[], $2::text[], $3::jsonb[], $4::text[], $5::text[])\n             AS batch (item_id, status, air_days, air_time, display_order)\n         ON CONFLICT (item_id) DO UPDATE SET\n             status = EXCLUDED.status, air_days = EXCLUDED.air_days,\n             air_time = EXCLUDED.air_time, display_order = EXCLUDED.display_order\n         WHERE ROW(series.*) IS DISTINCT FROM ROW(EXCLUDED.*)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "TextArray",
+        "JsonbArray",
+        "TextArray",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f5d1052a8f009efdb8b5030df29f6bbe1b9d1831f1e93beb6703cb3f7310c52b"
+}

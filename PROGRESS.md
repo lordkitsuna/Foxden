@@ -4,6 +4,10 @@ Two sections only: where the project stands and what comes next. Finished
 work goes to `HISTORY.md`, lasting facts to `docs/` (see AGENTS.md).
 
 ## State
+Phase 7 (library scanning) is in progress: P7.0 gives jf-db a scan
+write path: batch saves (`ItemRepository::save_many`) and ancestor writes
+(`save_ancestors`, subtree moves in `set_ancestors`) that rewrite only
+changed rows, so an unchanged rescan writes nothing.
 Phase 6 (local metadata, jf-library `metadata`) is done: NFO readers for
 every item kind (P6.1–P6.4a), embedded audio tags read the way ATL does
 on jf-probe's own tag readers (P6.4b, ADR 0013) and mapped like
@@ -25,7 +29,7 @@ for P20.9. ADR 0012: wire shape stays exact, values parsed from user data
 may be corrected.
 
 ## Next
-Waiting for the user's go-ahead after the Phase 6 check-in. Then P7.0
-(PLAN.md, Phase 7): the write path for scans: unchanged items write
-nothing, batch saves with set-based statements, incremental ancestor
-updates, with tests that an unchanged rescan writes no rows.
+P7.1 (PLAN.md, Phase 7): virtual folders (libraries) configuration and
+`LibraryStructureController`. Read the controller and
+`LibraryManager`'s virtual-folder code before designing; endpoints go into
+a route table (`ApiRoute`), then `cargo xtask api-coverage`.

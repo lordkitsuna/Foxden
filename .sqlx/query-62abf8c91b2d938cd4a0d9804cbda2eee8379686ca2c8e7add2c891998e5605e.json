@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH subtree AS (\n               SELECT $1::uuid AS item_id, 0 AS depth\n               UNION ALL\n               SELECT item_id, depth FROM item_ancestors WHERE ancestor_id = $1\n           ), above AS (\n               SELECT ancestor_id, depth::int4 AS depth\n               FROM unnest($2::uuid[]) WITH ORDINALITY AS above (ancestor_id, depth)\n           ), wanted AS (\n               SELECT subtree.item_id, above.ancestor_id, subtree.depth + above.depth AS depth\n               FROM subtree CROSS JOIN above\n           ), removed AS (\n               DELETE FROM item_ancestors old\n               USING subtree\n               WHERE old.item_id = subtree.item_id AND old.depth > subtree.depth\n                   AND NOT EXISTS (SELECT 1 FROM wanted\n                       WHERE wanted.item_id = old.item_id\n                           AND wanted.ancestor_id = old.ancestor_id)\n               RETURNING 1\n           ), saved AS (\n               INSERT INTO item_ancestors (item_id, ancestor_id, depth)\n               SELECT item_id, ancestor_id, depth FROM wanted\n               ON CONFLICT (item_id, ancestor_id) DO UPDATE SET depth = EXCLUDED.depth\n               WHERE item_ancestors.depth <> EXCLUDED.depth\n               RETURNING 1\n           )\n           SELECT (SELECT count(*) FROM removed) + (SELECT count(*) FROM saved) AS \"written!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "written!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "62abf8c91b2d938cd4a0d9804cbda2eee8379686ca2c8e7add2c891998e5605e"
+}

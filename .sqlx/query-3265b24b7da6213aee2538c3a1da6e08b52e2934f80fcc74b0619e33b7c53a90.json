@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO episodes (item_id, index_number_end, airs_before_season,\n             airs_after_season, airs_before_episode)\n         SELECT * FROM unnest($1::uuid[], $2::int4[], $3::int4[], $4::int4[], $5::int4[])\n         ON CONFLICT (item_id) DO UPDATE SET\n             index_number_end = EXCLUDED.index_number_end,\n             airs_before_season = EXCLUDED.airs_before_season,\n             airs_after_season = EXCLUDED.airs_after_season,\n             airs_before_episode = EXCLUDED.airs_before_episode\n         WHERE ROW(episodes.*) IS DISTINCT FROM ROW(EXCLUDED.*)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Int4Array",
+        "Int4Array",
+        "Int4Array",
+        "Int4Array"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3265b24b7da6213aee2538c3a1da6e08b52e2934f80fcc74b0619e33b7c53a90"
+}
