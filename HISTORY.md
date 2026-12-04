@@ -900,3 +900,20 @@ commit hashes here; `git log --oneline` has them.
   matches, so it is not ported. `AudioResolverTests` cover audiobooks
   (books libraries) and are not ported.
 - Tests on Lidarr-style trees; mutation-checked.
+
+## P7.6a: item keys
+- PLAN: P7.6 split into a-e (keys, item building, metadata on scan, scan
+  run, benchmark).
+- jf-core `sort_name` (`SortInput`, `SortOptions` from the server's sort
+  settings): forced names chunked and lowercased; `CreateSortName`
+  (remove words at start/middle/end, remove and replace characters,
+  `ModifySortChunks`: digit runs (Unicode Nd, as `char.IsDigit`) padded to
+  ten, diacritics removed); Season `0000`, Episode `000 - 0000 - Name`,
+  Audio `0000 - 0000 - Name`, Person trimmed name. ICU transliteration of
+  names still not ASCII is not done (as Jellyfin without ICU).
+- jf-core `item_keys`: user data keys for videos (and extras), series,
+  seasons, episodes, tracks, albums and artists, and presentation keys
+  (series grouping with language and library ids, seasons, artists), as
+  Jellyfin's overrides build them; the stored key is the first.
+- `BaseItemTests.BaseItem_ModifySortChunks_Valid` ported; tests for every
+  kind; mutation-checked (one equivalent mutant: padding a 10-digit run).

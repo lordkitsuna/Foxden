@@ -18,6 +18,8 @@ P7.2b walks media folders into a `FolderTree` (`jf_library::walk`).
 P7.3 resolves movies in a walked movies library (`resolve::resolve_movies`).
 P7.4 resolves series, seasons and episodes (`resolve::resolve_series`).
 P7.5 resolves artist and album folders and tracks (`resolve::resolve_music`).
+P7.6 (scanner) is split into a-e in PLAN.md; P7.6a adds sort names and
+user data / presentation keys (jf-core `sort_name`, `item_keys`).
 Phase 6 (local metadata, jf-library `metadata`) is done: NFO readers for
 every item kind (P6.1–P6.4a), embedded audio tags read the way ATL does
 on jf-probe's own tag readers (P6.4b, ADR 0013) and mapped like
@@ -39,14 +41,12 @@ for P20.9. ADR 0012: wire shape stays exact, values parsed from user data
 may be corrected.
 
 ## Next
-P7.6 (PLAN.md, Phase 7): the scanner. Per library: walk each media
-folder, resolve by library type (movies, tvshows, music; others later),
-build `Item`s (Jellyfin ids via `ItemId::from_key`, links, presentation
-keys, sort names), read NFOs/tags and merge (`metadata::apply_local_metadata`,
-`apply_audio_tags`), probe new or changed files (size/mtime against
-`item_files`), save with `save_many`/`save_ancestors` (unchanged rescans
-write nothing), remove items whose files vanished (and items of removed
-libraries), progress reporting, an unmatched-items report, and a
-synthetic-library scan benchmark (PLAN 3.3). Too big for one step: plan
-it as P7.6a-e in PLAN.md first (read `LibraryManager.ValidateMediaLibrary`,
-`Folder.ValidateChildren`, `BaseItem` id/presentation-key code).
+P7.6b (PLAN.md, Phase 7): item building. Turn `ResolvedMovie`s,
+`ResolvedSeries` and `ResolvedMusic` into `Item`s: ids with
+`ItemId::from_key` (kind, path; `PathCase` from the server setting), the
+library's `CollectionFolder` item and its parents (check Jellyfin's
+`AggregateFolder`/`UserRootFolder` ids and paths), links (parent, top
+parent, series, season, owner for extras), `is_folder`, media types,
+extras as owned items, `FileData` from the walk (size, mtime), sort names
+and keys from P7.6a, and the ancestor lists for `save_ancestors`. Pure
+functions; the port spec is in `.agent-tmp/FINDINGS.md` (extend it).

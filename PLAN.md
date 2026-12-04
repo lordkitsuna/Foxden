@@ -511,6 +511,16 @@ Sources: `Emby.Server.Implementations/Library` (10.2K, resolvers 2.5K),
 - P7.5 Music: artist/album/track resolvers from embedded tags first.
 - P7.6 Scanner: diffing, item ID generation, saving, removing missing items,
   progress reporting, probe on new/changed media files, unmatched-items report.
+  - P7.6a jf-core item keys: sort names (`CreateSortName`, `ModifySortChunks`,
+    kind overrides), user data keys and presentation keys per kind.
+  - P7.6b Item building: resolved movies/series/music -> `Item`s with ids,
+    links, library folder items, extras as owned items, file data, ancestors.
+  - P7.6c Metadata on scan: NFOs merged (`apply_local_metadata`), probing of
+    new or changed files only, embedded audio tags (`apply_audio_tags`).
+  - P7.6d Scan run: per library diff against stored items, batch saves,
+    removals (skipping unreadable media folders), removed libraries,
+    progress, unmatched-items report.
+  - P7.6e Synthetic-library scan benchmark (criterion, PLAN 3.3).
 - P7.7 Library monitor (notify crate) and the scan scheduled task. A changed
   sidecar (`.nfo`, image) refreshes only that item's metadata/images without
   re-probing the media file.
