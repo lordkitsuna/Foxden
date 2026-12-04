@@ -83,3 +83,9 @@ details belong in `docs/wire-format.md`, decisions in `docs/decisions/`.
   `DURATION` tags.
 - The dev PostgreSQL can stop between turns (stale pid file): run
   `pg_dev_start` when sqlx macros report "Connection refused".
+- NFO readers: a failed `Enum.TryParse` (e.g. `<actor><type>`) leaves
+  the default value, so an unknown person type is `Unknown`, not Actor.
+  Empty elements (`<tagline />`) still set the field to "".
+- NFO provider-id elements (`<tvdbid>`, `<imdb_id>`...): Jellyfin accepts
+  those of the providers registered for the item kind; we accept every
+  built-in provider for every kind (values only, ADR 0012).

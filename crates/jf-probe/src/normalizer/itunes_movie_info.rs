@@ -10,6 +10,7 @@
 use jf_core::EmbeddedMetadata;
 use jf_core::Person;
 use jf_core::PersonKind;
+use jf_core::dotnet_text;
 use jf_core::ordinal_ignore_case;
 use quick_xml::Reader;
 use quick_xml::escape;
@@ -17,7 +18,6 @@ use quick_xml::events::BytesStart;
 use quick_xml::events::Event;
 
 use crate::normalizer::name_split;
-use crate::normalizer::tag_values;
 
 /// The XML ended or broke where the walk needed more.
 struct Malformed;
@@ -73,7 +73,7 @@ fn read_dict(reader: &mut Reader<&[u8]>, metadata: &mut EmbeddedMetadata) -> Res
             Event::Start(element) => (element, false),
             Event::Empty(element) => (element, true),
             Event::End(_) => {
-                if let Some(last) = key.as_deref().filter(|key| !tag_values::is_blank(key)) {
+                if let Some(last) = key.as_deref().filter(|key| !dotnet_text::is_blank(key)) {
                     process_key(last, &values, metadata, &mut credited);
                 }
                 return Ok(());
@@ -81,7 +81,9 @@ fn read_dict(reader: &mut Reader<&[u8]>, metadata: &mut EmbeddedMetadata) -> Res
             Event::Eof => return Err(Malformed),
             _ => continue,
         };
-        let has_key = key.as_deref().is_some_and(|key| !tag_values::is_blank(key));
+        let has_key = key
+            .as_deref()
+            .is_some_and(|key| !dotnet_text::is_blank(key));
         match element.name().as_ref() {
             "key" => {
                 if let Some(previous) = key.as_deref().filter(|_| has_key) {
@@ -96,7 +98,7 @@ fn read_dict(reader: &mut Reader<&[u8]>, metadata: &mut EmbeddedMetadata) -> Res
             }
             "string" if !empty => {
                 let value = element_text(reader)?;
-                if !tag_values::is_blank(&value) {
+                if !dotnet_text::is_blank(&value) {
                     values.push(value);
                 }
             }

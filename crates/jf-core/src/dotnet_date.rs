@@ -1,6 +1,6 @@
-//! `GetDictionaryDateTime`: dates in tags, read like .NET's
-//! `DateTime.TryParse` (invariant culture, assumed UTC) for the forms
-//! taggers write, else `TryParseExact("yyyy")`.
+//! Dates read like .NET's `DateTime.TryParse` (invariant culture, assumed
+//! UTC) for the forms taggers and NFO writers use, and
+//! `TryParseExact("yyyy")`.
 
 use chrono::DateTime;
 use chrono::FixedOffset;
@@ -75,6 +75,29 @@ fn naive(text: &str) -> Option<NaiveDateTime> {
     None
 }
 
+/// `DateTime.TryParseExact(text, "yyyy-MM-dd")`, assumed UTC: exactly
+/// four, two and two digits, nothing around them.
+#[must_use]
+pub fn parse_iso_date(text: &str) -> Option<DateTime<Utc>> {
+    let bytes = text.as_bytes();
+    let digits_at = |range: std::ops::Range<usize>| bytes[range].iter().all(u8::is_ascii_digit);
+    if bytes.len() != 10
+        || bytes[4] != b'-'
+        || bytes[7] != b'-'
+        || !digits_at(0..4)
+        || !digits_at(5..7)
+        || !digits_at(8..10)
+    {
+        return None;
+    }
+    let date = NaiveDate::from_ymd_opt(
+        text[..4].parse().ok()?,
+        text[5..7].parse().ok()?,
+        text[8..].parse().ok()?,
+    )?;
+    Some(date.and_time(NaiveTime::MIN).and_utc())
+}
+
 /// `yyyy-MM`, the first of the month.
 fn year_month(text: &str) -> Option<NaiveDate> {
     let (year, month) = text.split_once('-')?;
@@ -119,6 +142,9 @@ mod tests {
         );
         assert_eq!(iso("not a date"), None);
         assert_eq!(iso("20040512"), None);
+        assert!(parse_iso_date("2008-01-08").is_some(), "exact form");
+        assert_eq!(parse_iso_date("2008-1-08"), None, "two-digit month");
+        assert_eq!(parse_iso_date(" 2008-01-08"), None, "no white space");
         assert_eq!(
             parse_date_time("2004"),
             None,

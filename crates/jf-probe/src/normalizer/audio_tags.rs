@@ -7,6 +7,7 @@ use jf_core::EmbeddedMetadata;
 use jf_core::MetadataProvider;
 use jf_core::Person;
 use jf_core::PersonKind;
+use jf_core::dotnet_text;
 use regex::Regex;
 
 use crate::normalizer::media_info_normalizer;
@@ -14,7 +15,6 @@ use crate::normalizer::merged_tags::MergedTags;
 use crate::normalizer::name_split;
 use crate::normalizer::name_split::Commas;
 use crate::normalizer::name_split::Featuring;
-use crate::normalizer::tag_values;
 use crate::normalizer::title_case;
 
 /// Credit tags and the kind each gives, in Jellyfin's order (performers
@@ -110,7 +110,7 @@ pub fn apply(tags: &MergedTags, metadata: &mut EmbeddedMetadata) {
 }
 
 fn non_blank<'a>(tags: &'a MergedTags, key: &str) -> Option<&'a str> {
-    tags.get(key).filter(|value| !tag_values::is_blank(value))
+    tags.get(key).filter(|value| !dotnet_text::is_blank(value))
 }
 
 /// People of each kind from their tag, names split without commas.
@@ -127,12 +127,12 @@ fn credits(tags: &MergedTags, kinds: &[(&str, PersonKind)], people: &mut Vec<Per
 /// `GetDictionaryTrackOrDiscNumber`: "3" or "3/12".
 fn track_or_disc(tags: &MergedTags, key: &str) -> Option<i32> {
     let value = tags.get(key)?;
-    tag_values::parse_int(value.split('/').next().unwrap_or_default())
+    dotnet_text::parse_int(value.split('/').next().unwrap_or_default())
 }
 
 /// `GetMultipleMusicBrainzId`: the first of `/`-separated ids.
 fn first_musicbrainz_id(value: Option<&str>) -> Option<String> {
-    let value = value.filter(|value| !tag_values::is_blank(value))?;
+    let value = value.filter(|value| !dotnet_text::is_blank(value))?;
     name_split::split_trimmed(value, &['/']).into_iter().next()
 }
 

@@ -1,14 +1,14 @@
 //! `GetFrameRate`: ffprobe's `num/den` frame rates as `float`.
 
-use crate::normalizer::tag_values;
+use jf_core::dotnet_text;
 
 /// `num/den` as a single-precision rate; `None` without a slash, with a
 /// part that is not an integer, or with a zero denominator.
 #[must_use]
 pub fn frame_rate(text: &str) -> Option<f32> {
     let (dividend, divisor) = text.split_once('/')?;
-    let dividend: f32 = tag_values::integer_text(dividend)?.parse().ok()?;
-    let divisor: f32 = tag_values::integer_text(divisor)?.parse().ok()?;
+    let dividend: f32 = dotnet_text::integer_text(dividend)?.parse().ok()?;
+    let divisor: f32 = dotnet_text::integer_text(divisor)?.parse().ok()?;
     (divisor != 0.0).then(|| dividend / divisor)
 }
 

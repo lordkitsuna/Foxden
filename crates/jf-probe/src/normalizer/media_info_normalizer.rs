@@ -10,6 +10,8 @@ use jf_core::MediaInfo;
 use jf_core::MediaStreamType;
 use jf_core::Video3DFormat;
 use jf_core::VideoType;
+use jf_core::dotnet_date;
+use jf_core::dotnet_text;
 use jf_core::ordinal_ignore_case;
 
 use crate::ChapterInfo;
@@ -25,7 +27,6 @@ use crate::normalizer::name_split::Commas;
 use crate::normalizer::name_split::Featuring;
 use crate::normalizer::stream_normalizer;
 use crate::normalizer::stream_normalizer::ProbedItem;
-use crate::normalizer::tag_date;
 use crate::normalizer::tag_values;
 use crate::normalizer::wtv_metadata;
 
@@ -43,7 +44,7 @@ pub struct ProbedFile<'a> {
 pub fn media_info(probe: &ProbeResult, file: &ProbedFile<'_>) -> MediaInfo {
     let format = &probe.format;
     let mut info = MediaInfo {
-        size: format.size.as_deref().and_then(tag_values::parse_long),
+        size: format.size.as_deref().and_then(dotnet_text::parse_long),
         ..MediaInfo::default()
     };
     for stream in &probe.streams {
@@ -55,7 +56,7 @@ pub fn media_info(probe: &ProbeResult, file: &ProbedFile<'_>) -> MediaInfo {
             && media_stream
                 .codec
                 .as_deref()
-                .is_none_or(tag_values::is_blank);
+                .is_none_or(dotnet_text::is_blank);
         if !unknown_subtitle {
             info.streams.push(media_stream);
         }
@@ -69,7 +70,7 @@ pub fn media_info(probe: &ProbeResult, file: &ProbedFile<'_>) -> MediaInfo {
         .format_name
         .as_deref()
         .and_then(|name| container_name::container_name(name, &info.streams));
-    info.bitrate = format.bit_rate.as_deref().and_then(tag_values::parse_int);
+    info.bitrate = format.bit_rate.as_deref().and_then(dotnet_text::parse_int);
     let tag_type = match file.item {
         ProbedItem::Audio => "audio",
         ProbedItem::Video => "video",
@@ -105,7 +106,7 @@ fn attachment(stream: &StreamInfo) -> Option<MediaAttachment> {
         codec_tag: stream
             .codec_tag_string
             .clone()
-            .filter(|tag| !tag_values::is_blank(tag)),
+            .filter(|tag| !dotnet_text::is_blank(tag)),
         comment: tag("comment"),
         file_name: tag("filename"),
         mime_type: tag("mimetype"),
@@ -137,7 +138,7 @@ fn common_metadata(tags: &MergedTags, metadata: &mut EmbeddedMetadata) {
         "creation_time",
     ];
     for key in date_keys {
-        if let Some(date) = tags.get(key).and_then(tag_date::parse_date) {
+        if let Some(date) = tags.get(key).and_then(dotnet_date::parse_date) {
             metadata.premiere_date = Some(date);
             break;
         }
@@ -145,7 +146,7 @@ fn common_metadata(tags: &MergedTags, metadata: &mut EmbeddedMetadata) {
     metadata.album = owned(tags.get("album"));
     metadata.artists = match tags
         .get("artists")
-        .filter(|artists| !tag_values::is_blank(artists))
+        .filter(|artists| !dotnet_text::is_blank(artists))
     {
         Some(artists) => name_split::split_distinct_artists(
             artists,
@@ -181,7 +182,7 @@ pub fn fetch_studios(tags: &MergedTags, key: &str, metadata: &mut EmbeddedMetada
             .iter()
             .chain(&metadata.album_artists)
             .any(|artist| ordinal_ignore_case::eq(artist, &studio));
-        if !tag_values::is_blank(&studio) && !is_artist {
+        if !dotnet_text::is_blank(&studio) && !is_artist {
             studios.push(studio);
         }
     }

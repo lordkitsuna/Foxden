@@ -1,5 +1,5 @@
-//! Reading ffprobe's text values the way Jellyfin's C# does: tags looked
-//! up ignoring case, numbers parsed like `int.TryParse`.
+//! Reading ffprobe's tag values the way Jellyfin's C# does: tags looked
+//! up ignoring case, durations parsed like `TimeSpan.TryParse`.
 
 use std::collections::BTreeMap;
 
@@ -16,34 +16,6 @@ pub fn tag<'a>(tags: &'a BTreeMap<String, String>, key: &str) -> Option<&'a str>
         }
     }
     None
-}
-
-/// C#'s `string.IsNullOrWhiteSpace` for a present string.
-#[must_use]
-pub fn is_blank(text: &str) -> bool {
-    text.chars().all(char::is_whitespace)
-}
-
-/// `int.TryParse` with `NumberStyles.Integer`: surrounding white space and
-/// a sign allowed.
-#[must_use]
-pub fn parse_int(text: &str) -> Option<i32> {
-    integer_text(text)?.parse().ok()
-}
-
-/// `long.TryParse` with `NumberStyles.Integer`.
-#[must_use]
-pub fn parse_long(text: &str) -> Option<i64> {
-    integer_text(text)?.parse().ok()
-}
-
-/// `text` without the white space `NumberStyles.Integer` allows around a
-/// number, when what is left is an optionally signed run of digits.
-#[must_use]
-pub fn integer_text(text: &str) -> Option<&str> {
-    let trimmed = text.trim_matches(|c: char| matches!(c, '\t'..='\r' | ' '));
-    let digits = trimmed.strip_prefix(['+', '-']).unwrap_or(trimmed);
-    (!digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit())).then_some(trimmed)
 }
 
 /// `TimeSpan.TryParse` in the invariant format
@@ -118,15 +90,6 @@ fn fraction_seconds(text: &str) -> Option<f64> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn integers_like_int_try_parse() {
-        assert_eq!(parse_int(" +42 "), Some(42));
-        assert_eq!(parse_int("-7"), Some(-7));
-        assert_eq!(parse_int("4.0"), None);
-        assert_eq!(parse_int("3000000000"), None, "beyond i32");
-        assert_eq!(parse_long("3000000000"), Some(3_000_000_000));
-    }
 
     #[test]
     fn time_spans() {

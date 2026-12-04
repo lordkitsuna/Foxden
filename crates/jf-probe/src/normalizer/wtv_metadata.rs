@@ -3,11 +3,11 @@
 use jf_core::EmbeddedMetadata;
 use jf_core::Person;
 use jf_core::PersonKind;
+use jf_core::dotnet_date;
+use jf_core::dotnet_text;
 
 use crate::normalizer::merged_tags::MergedTags;
 use crate::normalizer::name_split;
-use crate::normalizer::tag_date;
-use crate::normalizer::tag_values;
 
 /// How much of a description may hold the episode subtitle.
 const SUBTITLE_SEARCH_LENGTH: usize = 100;
@@ -17,7 +17,7 @@ const SUBTITLE_SEARCH_LENGTH: usize = 100;
 pub fn apply(tags: &MergedTags, metadata: &mut EmbeddedMetadata) {
     if let Some(genres) = tags
         .get("WM/Genre")
-        .filter(|genres| !tag_values::is_blank(genres))
+        .filter(|genres| !dotnet_text::is_blank(genres))
     {
         let list = name_split::split_trimmed(genres, name_split::GENRE_DELIMITERS);
         if !list.is_empty() {
@@ -26,7 +26,7 @@ pub fn apply(tags: &MergedTags, metadata: &mut EmbeddedMetadata) {
     }
     if let Some(rating) = tags
         .get("WM/ParentalRating")
-        .filter(|rating| !tag_values::is_blank(rating))
+        .filter(|rating| !dotnet_text::is_blank(rating))
     {
         metadata.official_rating = Some(rating.to_owned());
     }
@@ -41,22 +41,22 @@ pub fn apply(tags: &MergedTags, metadata: &mut EmbeddedMetadata) {
         metadata.people = people;
     }
     let year = tags.get("WM/OriginalReleaseTime");
-    if let Some(year) = year.and_then(tag_values::parse_int) {
+    if let Some(year) = year.and_then(dotnet_text::parse_int) {
         metadata.production_year = Some(year);
     }
     // Jellyfin parses the release year here, so this never set a date;
     // we parse the broadcast time itself (ADR 0012).
     if let Some(date) = tags
         .get("WM/MediaOriginalBroadcastDateTime")
-        .and_then(tag_date::parse_date_time)
+        .and_then(dotnet_date::parse_date_time)
     {
         metadata.premiere_date = Some(date);
     }
     let mut description = tags.get("WM/SubTitleDescription").map(str::to_owned);
-    let subtitle_blank = tags.get("WM/SubTitle").is_none_or(tag_values::is_blank);
+    let subtitle_blank = tags.get("WM/SubTitle").is_none_or(dotnet_text::is_blank);
     if let Some(text) = description
         .as_deref()
-        .filter(|text| subtitle_blank && !tag_values::is_blank(text))
+        .filter(|text| subtitle_blank && !dotnet_text::is_blank(text))
         && text
             .chars()
             .take(SUBTITLE_SEARCH_LENGTH)
@@ -64,7 +64,7 @@ pub fn apply(tags: &MergedTags, metadata: &mut EmbeddedMetadata) {
     {
         description = Some(episode_subtitle(text, metadata));
     }
-    if let Some(overview) = description.filter(|text| !tag_values::is_blank(text)) {
+    if let Some(overview) = description.filter(|text| !dotnet_text::is_blank(text)) {
         metadata.overview = Some(overview);
     }
 }
@@ -77,7 +77,7 @@ fn episode_subtitle(description: &str, metadata: &mut EmbeddedMetadata) -> Strin
     if subtitle.contains('/') {
         let mut words = subtitle.split(' ');
         let numbers = words.next().unwrap_or_default().replace('.', "");
-        if let Some(number) = numbers.split('/').next().and_then(tag_values::parse_int) {
+        if let Some(number) = numbers.split('/').next().and_then(dotnet_text::parse_int) {
             metadata.index_number = Some(number);
             return words.collect::<Vec<&str>>().join(" ").trim().to_owned();
         }

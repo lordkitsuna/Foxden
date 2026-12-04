@@ -1563,6 +1563,11 @@ version = "0.1.0"
 [[package]]
 name = "jf-library"
 version = "0.1.0"
+dependencies = [
+ "chrono",
+ "jf-core",
+ "quick-xml",
+]
 
 [[package]]
 name = "jf-media"

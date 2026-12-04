@@ -645,3 +645,20 @@ commit hashes here; `git log --oneline` has them.
 - Fixed: iTunMOVI (every key counts, credits add up), WTV premiere date
   from the broadcast time, no stray "|" artist, nine-digit Matroska
   `DURATION` tags give bit rates.
+
+## P6.1: common NFO parser
+- jf-core: `dotnet_text` and `dotnet_date` (moved from jf-probe's
+  normalizer: `int`/`long`/`float` parsing like .NET, `DateTime.TryParse`
+  forms, `TryParseExact("yyyy-MM-dd")`), `ImageType`, `ProviderIds`
+  (Jellyfin's `TrySetProviderId`: built-in names canonicalized, keys
+  unique ignoring case; ids trimmed, ADR 0012).
+- jf-library `metadata`: a tolerant quick-xml element tree (several
+  roots, stray or mismatched end tags, truncated files keep what was
+  read), `NfoData` (names, overview, ratings, dates, runtime, locks,
+  countries, studios, genres, tags, trailers, people, provider ids,
+  images) and `apply_common`, the port of `BaseNfoParser`'s shared
+  elements with `GetPersonFromXmlNode`, `GetStringArray`,
+  `PeopleHelper.AddPerson` merging and `FetchThumbNode`. Play state and
+  `<fileinfo>` are ignored (PLAN section 1).
+- Tests on the Radarr and Sonarr fixtures and hand-written elements;
+  mutation-checked.

@@ -5,6 +5,7 @@ use jf_core::DolbyVisionConfig;
 use jf_core::MediaStream;
 use jf_core::MediaStreamType;
 use jf_core::StreamFlags;
+use jf_core::dotnet_text;
 
 use crate::FormatInfo;
 use crate::StreamInfo;
@@ -102,7 +103,7 @@ fn stream_type(stream: &StreamInfo, item: ProbedItem) -> Option<MediaStreamType>
 
 /// The codec tag unless it is blank or ffprobe's `[0]` filler.
 fn codec_tag(tag: Option<&str>) -> Option<String> {
-    tag.filter(|tag| !tag_values::is_blank(tag) && !tag.contains("[0]"))
+    tag.filter(|tag| !dotnet_text::is_blank(tag) && !tag.contains("[0]"))
         .map(str::to_owned)
 }
 
@@ -111,7 +112,7 @@ fn audio_fields(stream: &StreamInfo, result: &mut MediaStream) {
     result.audio.sample_rate = stream
         .sample_rate
         .as_deref()
-        .and_then(tag_values::parse_int);
+        .and_then(dotnet_text::parse_int);
     // ffprobe's name up to the first parenthesis: "5.1(side)" is "5.1".
     result.audio.channel_layout = stream
         .channel_layout
@@ -175,7 +176,7 @@ fn video_fields(stream: &StreamInfo, result: &mut MediaStream) {
         .as_deref()
         .and_then(frame_rate::frame_rate);
     video.is_interlaced = stream.field_order.as_deref().is_some_and(|order| {
-        !tag_values::is_blank(order) && !order.eq_ignore_ascii_case("progressive")
+        !dotnet_text::is_blank(order) && !order.eq_ignore_ascii_case("progressive")
     });
     video.width = Some(width);
     video.height = Some(height);
@@ -223,7 +224,7 @@ fn bit_depth(stream: &StreamInfo) -> Option<i32> {
             stream
                 .bits_per_raw_sample
                 .as_deref()
-                .and_then(tag_values::parse_int)
+                .and_then(dotnet_text::parse_int)
                 .filter(|bits| *bits > 0)
         })
 }
@@ -251,8 +252,11 @@ fn bit_rate(
     kind: MediaStreamType,
     item: ProbedItem,
 ) -> Option<i32> {
-    let parse =
-        |text: &Option<String>| text.as_deref().and_then(tag_values::parse_int).unwrap_or(0);
+    let parse = |text: &Option<String>| {
+        text.as_deref()
+            .and_then(dotnet_text::parse_int)
+            .unwrap_or(0)
+    };
     let mut bit_rate = parse(&stream.bit_rate);
     let uses_format = kind == MediaStreamType::Video
         || (item == ProbedItem::Audio && kind == MediaStreamType::Audio);
@@ -275,12 +279,12 @@ fn statistics_bit_rate(stream: &StreamInfo) -> Option<i32> {
         tag_values::tag(&stream.tags, &format!("{key}-eng"))
             .or_else(|| tag_values::tag(&stream.tags, key))
     };
-    let bps = tag("BPS").and_then(tag_values::parse_int);
+    let bps = tag("BPS").and_then(dotnet_text::parse_int);
     if let Some(bps) = bps.filter(|bps| *bps > 0) {
         return Some(bps);
     }
     let seconds = tag("DURATION").and_then(tag_values::parse_time_span)?;
-    let bytes = tag("NUMBER_OF_BYTES").and_then(tag_values::parse_long)?;
+    let bytes = tag("NUMBER_OF_BYTES").and_then(dotnet_text::parse_long)?;
     if seconds < 1.0 {
         return None;
     }

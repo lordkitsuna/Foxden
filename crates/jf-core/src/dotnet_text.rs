@@ -1,0 +1,95 @@
+//! Parsing text the way .NET's invariant culture does (`string.IsNullOrWhiteSpace`,
+//! `int.TryParse`, `float.TryParse`), for values Jellyfin reads with C#.
+
+/// `string.IsNullOrWhiteSpace` for a present string.
+#[must_use]
+pub fn is_blank(text: &str) -> bool {
+    text.chars().all(char::is_whitespace)
+}
+
+/// `int.TryParse` with `NumberStyles.Integer`: surrounding white space and
+/// a sign allowed.
+#[must_use]
+pub fn parse_int(text: &str) -> Option<i32> {
+    integer_text(text)?.parse().ok()
+}
+
+/// `long.TryParse` with `NumberStyles.Integer`.
+#[must_use]
+pub fn parse_long(text: &str) -> Option<i64> {
+    integer_text(text)?.parse().ok()
+}
+
+/// `text` without the white space `NumberStyles.Integer` allows around a
+/// number, when what is left is an optionally signed run of digits.
+#[must_use]
+pub fn integer_text(text: &str) -> Option<&str> {
+    let trimmed = text.trim_matches(|c: char| matches!(c, '\t'..='\r' | ' '));
+    let digits = trimmed.strip_prefix(['+', '-']).unwrap_or(trimmed);
+    (!digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit())).then_some(trimmed)
+}
+
+/// `float.TryParse` with the default `NumberStyles.Float |
+/// NumberStyles.AllowThousands`: white space, a sign, a decimal point, an
+/// exponent and `,` group separators.
+#[must_use]
+pub fn parse_float(text: &str) -> Option<f32> {
+    let trimmed = text.trim_matches(|c: char| matches!(c, '\t'..='\r' | ' '));
+    let unsigned = trimmed.strip_prefix(['+', '-']).unwrap_or(trimmed);
+    let (mantissa, exponent) = match unsigned.find(['e', 'E']) {
+        Some(at) => (&unsigned[..at], Some(&unsigned[at + 1..])),
+        None => (unsigned, None),
+    };
+    let (whole, fraction) = mantissa.split_once('.').unwrap_or((mantissa, ""));
+    let whole_ok = whole
+        .bytes()
+        .all(|byte| byte.is_ascii_digit() || byte == b',')
+        && !whole.starts_with(',');
+    let fraction_ok = fraction.bytes().all(|byte| byte.is_ascii_digit());
+    let has_digits = whole.bytes().any(|byte| byte.is_ascii_digit()) || !fraction.is_empty();
+    let exponent_ok = exponent.is_none_or(|exponent| {
+        let digits = exponent.strip_prefix(['+', '-']).unwrap_or(exponent);
+        !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit())
+    });
+    if !(whole_ok && fraction_ok && has_digits && exponent_ok) {
+        return None;
+    }
+    trimmed.replace(',', "").parse().ok()
+}
+
+/// `float.TryParse` with only `NumberStyles.AllowDecimalPoint`: digits and
+/// one decimal point, nothing else.
+#[must_use]
+pub fn parse_decimal(text: &str) -> Option<f32> {
+    let (whole, fraction) = text.split_once('.').unwrap_or((text, ""));
+    let digits = |part: &str| part.bytes().all(|byte| byte.is_ascii_digit());
+    if !digits(whole) || !digits(fraction) || (whole.is_empty() && fraction.is_empty()) {
+        return None;
+    }
+    text.parse().ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn integers_like_int_try_parse() {
+        assert_eq!(parse_int(" +42 "), Some(42));
+        assert_eq!(parse_int("-7"), Some(-7));
+        assert_eq!(parse_int("4.0"), None);
+        assert_eq!(parse_int("3000000000"), None, "beyond i32");
+        assert_eq!(parse_long("3000000000"), Some(3_000_000_000));
+    }
+
+    #[test]
+    fn floats() {
+        assert_eq!(parse_float(" -1,234.5 "), Some(-1234.5));
+        assert_eq!(parse_float("1e3"), Some(1000.0));
+        assert_eq!(parse_float("abc"), None);
+        assert_eq!(parse_float("."), None);
+        assert_eq!(parse_decimal("6.194"), Some(6.194));
+        assert_eq!(parse_decimal("-6"), None, "no sign");
+        assert_eq!(parse_decimal(" 6"), None, "no white space");
+    }
+}

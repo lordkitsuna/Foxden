@@ -10,7 +10,6 @@ mod merged_tags;
 mod mpeg_timestamp;
 mod name_split;
 mod stream_normalizer;
-mod tag_date;
 mod tag_values;
 mod title_case;
 mod wtv_metadata;

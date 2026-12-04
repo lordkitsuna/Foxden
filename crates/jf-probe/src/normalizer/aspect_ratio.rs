@@ -2,7 +2,7 @@
 //! (`GetAspectRatio` and the `IsAnamorphic` rules in
 //! `ProbeResultNormalizer`).
 
-use crate::normalizer::tag_values;
+use jf_core::dotnet_text;
 
 /// Named ratios and how far a ratio may be from each, in Jellyfin's order.
 const NAMED: [NamedRatio; 9] = [
@@ -75,8 +75,8 @@ pub fn is_anamorphic(sample: Option<&str>, display: Option<&str>, width: i32, he
 /// `w:h` as two `int.TryParse` values.
 fn ratio_parts(text: &str) -> Option<(i32, i32)> {
     let mut parts = text.split(':');
-    let width = tag_values::parse_int(parts.next()?)?;
-    let height = tag_values::parse_int(parts.next()?)?;
+    let width = dotnet_text::parse_int(parts.next()?)?;
+    let height = dotnet_text::parse_int(parts.next()?)?;
     parts.next().is_none().then_some((width, height))
 }
 

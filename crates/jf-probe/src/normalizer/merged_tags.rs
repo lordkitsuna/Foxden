@@ -3,9 +3,8 @@
 
 use std::collections::BTreeMap;
 
+use jf_core::dotnet_text;
 use jf_core::ordinal_ignore_case;
-
-use crate::normalizer::tag_values;
 
 /// Tags looked up ignoring case.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -40,7 +39,7 @@ impl MergedTags {
     #[must_use]
     pub fn first_non_blank(&self, keys: &[&str]) -> Option<&str> {
         for key in keys {
-            if let Some(value) = self.get(key).filter(|value| !tag_values::is_blank(value)) {
+            if let Some(value) = self.get(key).filter(|value| !dotnet_text::is_blank(value)) {
                 return Some(value);
             }
         }
@@ -50,6 +49,6 @@ impl MergedTags {
     /// `GetDictionaryNumericValue`.
     #[must_use]
     pub fn number(&self, key: &str) -> Option<i32> {
-        self.get(key).and_then(tag_values::parse_int)
+        self.get(key).and_then(dotnet_text::parse_int)
     }
 }
