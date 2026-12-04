@@ -1,0 +1,205 @@
+//! `walk`: listings, ignore marking, `.ignore` lookup, symlink loops.
+
+use std::fs;
+use std::path::Path;
+use std::path::PathBuf;
+
+use jf_library::walk::FolderTree;
+use jf_library::walk::WalkOptions;
+use jf_library::walk::walk;
+use tempfile::TempDir;
+
+/// Creates `files` (paths relative to `base`; a trailing `/` makes a
+/// folder) with `content` as each file's text.
+fn create(base: &Path, files: &[(&str, &str)]) {
+    for (relative, content) in files {
+        let path = base.join(relative);
+        if relative.ends_with('/') {
+            fs::create_dir_all(&path).expect("folder");
+        } else {
+            fs::create_dir_all(path.parent().expect("parent")).expect("parent folder");
+            fs::write(&path, content).expect("file");
+        }
+    }
+}
+
+/// `(name, ignored)` of a folder's entries.
+fn names(tree: &FolderTree, folder: &Path) -> Vec<(String, bool)> {
+    tree.entries(folder)
+        .iter()
+        .map(|entry| (entry.name(), entry.ignored))
+        .collect()
+}
+
+fn pairs(expected: &[(&str, bool)]) -> Vec<(String, bool)> {
+    expected
+        .iter()
+        .map(|(name, ignored)| ((*name).to_owned(), *ignored))
+        .collect()
+}
+
+async fn walked(root: &Path) -> FolderTree {
+    walk(root, WalkOptions::default()).await.expect("walk")
+}
+
+fn library() -> (TempDir, PathBuf) {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let root = dir.path().join("movies");
+    create(
+        &root,
+        &[
+            ("Heat (1995)/Heat (1995).mkv", "video"),
+            ("Heat (1995)/movie.nfo", "<movie/>"),
+            ("Heat (1995)/extrafanart/fanart1.jpg", "jpg"),
+            ("Heat (1995)/Trailers/trailer.mkv", "video"),
+            ("Heat (1995)/theme.mp3", "audio"),
+            ("Heat (1995)/movie.sample.mkv", "video"),
+            ("Extras/", ""),
+            (".hidden", ""),
+        ],
+    );
+    (dir, root)
+}
+
+#[tokio::test]
+async fn entries_are_listed_and_marked() {
+    let (_dir, root) = library();
+    let tree = walked(&root).await;
+    assert_eq!(
+        names(&tree, &root),
+        pairs(&[(".hidden", true), ("Extras", false), ("Heat (1995)", false)]),
+        "top level: extras folders are kept there"
+    );
+    let movie = root.join("Heat (1995)");
+    assert_eq!(
+        names(&tree, &movie),
+        pairs(&[
+            ("Heat (1995).mkv", false),
+            ("Trailers", true),
+            ("extrafanart", true),
+            ("movie.nfo", false),
+            ("movie.sample.mkv", true),
+            ("theme.mp3", true),
+        ]),
+        "below it: extras, samples, artwork folders, theme songs"
+    );
+    assert!(
+        tree.contains(&root.join("Extras")),
+        "top-level folder listed"
+    );
+    assert!(
+        !tree.contains(&movie.join("extrafanart")),
+        "ignored folders not listed"
+    );
+    let video = &tree.entries(&movie)[0];
+    assert_eq!(video.length, 5, "length");
+    assert!(video.modified.is_some(), "modified");
+    let resolvable: Vec<String> = tree.resolvable(&movie).map(|entry| entry.name()).collect();
+    assert_eq!(resolvable, ["Heat (1995).mkv", "movie.nfo"], "resolvable");
+}
+
+#[tokio::test]
+async fn nearest_ignore_file_wins() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let root = dir.path().join("lib");
+    create(
+        dir.path(),
+        &[
+            (".ignore", "*.txt"),
+            ("lib/notes.txt", ""),
+            ("lib/a.mkv", ""),
+            ("lib/Skipped/.ignore", ""),
+            ("lib/Skipped/a.mkv", ""),
+            ("lib/Nfo/.ignore", "*.nfo\n"),
+            ("lib/Nfo/x.nfo", ""),
+            ("lib/Nfo/x.mkv", ""),
+            ("lib/Nfo/x.txt", ""),
+            ("lib/Nfo/Sub/y.nfo", ""),
+            ("lib/Nfo/Own/.ignore", "# nothing"),
+            ("lib/Nfo/Own/z.nfo", ""),
+        ],
+    );
+    let tree = walked(&root).await;
+    assert_eq!(
+        names(&tree, &root),
+        pairs(&[
+            ("Nfo", false),
+            ("Skipped", true),
+            ("a.mkv", false),
+            ("notes.txt", true)
+        ]),
+        "rules above the root apply; an empty .ignore skips its folder"
+    );
+    assert!(
+        !tree.contains(&root.join("Skipped")),
+        "skipped folder not listed"
+    );
+    let nfo = root.join("Nfo");
+    assert_eq!(
+        names(&tree, &nfo),
+        pairs(&[
+            (".ignore", true),
+            ("Own", false),
+            ("Sub", false),
+            ("x.mkv", false),
+            ("x.nfo", true),
+            ("x.txt", false),
+        ]),
+        "the folder's own file replaces the one above"
+    );
+    assert_eq!(
+        names(&tree, &nfo.join("Sub")),
+        pairs(&[("y.nfo", true)]),
+        "inherited"
+    );
+    assert_eq!(
+        names(&tree, &nfo.join("Own")),
+        pairs(&[(".ignore", true), ("z.nfo", false)]),
+        "nearest file only"
+    );
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn symlink_loops_end() {
+    let (dir, root) = library();
+    let outside = dir.path().join("outside");
+    create(&outside, &[("Linked/video.mkv", "")]);
+    std::os::unix::fs::symlink(&root, root.join("Heat (1995)/loop")).expect("loop link");
+    std::os::unix::fs::symlink(outside.join("Linked"), root.join("Linked")).expect("link");
+    let tree = walked(&root).await;
+    let linked = root.join("Linked");
+    assert_eq!(
+        names(&tree, &linked),
+        pairs(&[("video.mkv", false)]),
+        "followed"
+    );
+    assert!(
+        !tree.contains(&root.join("Heat (1995)/loop")),
+        "loop not entered"
+    );
+    assert_eq!(tree.folder_count(), 4, "root, Extras, the movie, Linked");
+}
+
+#[tokio::test]
+async fn parallelism_does_not_change_the_result() {
+    let (_dir, root) = library();
+    let serial = walk(&root, WalkOptions { parallelism: 1 })
+        .await
+        .expect("walk");
+    let parallel = walk(&root, WalkOptions { parallelism: 16 })
+        .await
+        .expect("walk");
+    assert_eq!(serial, parallel, "same tree");
+}
+
+#[tokio::test]
+async fn a_missing_root_is_an_error() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    assert!(
+        walk(&dir.path().join("nope"), WalkOptions::default())
+            .await
+            .is_err(),
+        "error"
+    );
+}

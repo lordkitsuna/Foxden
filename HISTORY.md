@@ -835,3 +835,17 @@ commit hashes here; `git log --oneline` has them.
 - Ported `IgnorePatternsTests`, `CoreResolutionIgnoreRuleTest` (without
   the application folder case) and `DotIgnoreIgnoreRuleTest`;
   mutation-checked.
+
+## P7.2b: folder walker
+- jf-library `walk`: `walk(root, WalkOptions)` lists a media folder's tree
+  into a `FolderTree` (folder -> `ScannedEntry`s sorted by path: length,
+  mtime, directory flag following symlinks, `ignored`). Ignored entries
+  stay listed (artwork reads `extrafanart`) but are not descended.
+  Entries are judged by `is_core_ignored` (root entries as top level) and
+  the nearest `.ignore` (the folder's own, else inherited; the root's
+  ancestors searched once); a folder is judged by the rules found from
+  itself, so an empty `.ignore` skips its folder. Folders are read by a
+  `JoinSet` bounded by a semaphore; canonical paths stop symlink loops;
+  unreadable subfolders are logged and empty.
+- Tests on temporary trees (ignore marking, `.ignore` precedence, loops,
+  parallelism); mutation-checked.

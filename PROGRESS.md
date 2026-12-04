@@ -14,6 +14,7 @@ P7.1b adds the jf-library `VirtualFolders` service and the 8
 `/Library/VirtualFolders` endpoints (`refreshLibrary` waits for P7.6;
 removing a library does not yet remove its items).
 P7.2a ports the resolver ignore rules (`jf_library::ignore`).
+P7.2b walks media folders into a `FolderTree` (`jf_library::walk`).
 Phase 6 (local metadata, jf-library `metadata`) is done: NFO readers for
 every item kind (P6.1–P6.4a), embedded audio tags read the way ATL does
 on jf-probe's own tag readers (P6.4b, ADR 0013) and mapped like
@@ -35,10 +36,9 @@ for P20.9. ADR 0012: wire shape stays exact, values parsed from user data
 may be corrected.
 
 ## Next
-P7.2b (PLAN.md, Phase 7): the walker. List a library media folder's tree
-with file metadata (size, mtime), applying `is_core_ignored` (top-level
-entries are `ParentKind::Library`) and the nearest `.ignore` file above
-each entry (searched up to the filesystem root, cached per walk; an empty
-non-symlink file ignores the folder holding it), with bounded parallelism
-(PLAN 3.3) and protection against symlink loops. Output feeds the
-resolvers (P7.3-P7.5) and `metadata::local_images` (`FolderEntry`).
+P7.3 (PLAN.md, Phase 7): the movie resolver on a `FolderTree`: one video
+file per movie (ADR 0003, `jf-naming` sidecars and extras folders),
+identity from the movie NFO when present (`metadata::read_movie`),
+extras as owned items. Read Jellyfin's `MovieResolver` (and its
+`MovieResolverTests`) for the folder rules that still apply to an *arr
+layout; write the port spec into `.agent-tmp/FINDINGS.md` first.

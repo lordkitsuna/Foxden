@@ -2,6 +2,7 @@
 
 pub mod ignore;
 pub mod metadata;
+pub mod walk;
 
 mod library_error;
 mod virtual_folders;
