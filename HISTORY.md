@@ -867,3 +867,20 @@ commit hashes here; `git log --oneline` has them.
   items, read for their owner's extras).
 - Tests on Radarr-style trees, Jellyfin's `MovieResolverTests` case
   ported; mutation-checked.
+
+## P7.4: TV resolvers
+- jf-library `resolve::resolve_series(&FolderTree, season_zero_name)` ->
+  `ResolvedSeries` (folder, `TitleYear` name/year, Tvdb/Tmdb/Imdb tags,
+  `tvshow.nfo`, series extras) with `ResolvedSeason`s (`season_folder_number`,
+  "Season N" or the library's season-zero name, `season.nfo`) and
+  `ResolvedEpisode`s (any non-extra video below the series, nested folders
+  included; numbers and title from `EpisodeFileName`, the season folder's
+  number when the name has none, season 1 when numbered or dated without a
+  season folder; `<stem>.nfo`). NFO numbers still win (scanner, P6.6).
+- Differences from Jellyfin: other folders under a series are plain
+  folders (Jellyfin makes nameless seasons); files at the library top are
+  skipped (Jellyfin makes series-less episodes); season names are English
+  until localization strings exist.
+- Shared resolver lookups moved to `resolve/folder_files.rs`.
+- Tests on Sonarr-style trees with both `EpisodeResolverTest` cases
+  ported; mutation-checked.

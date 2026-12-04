@@ -16,6 +16,7 @@ removing a library does not yet remove its items).
 P7.2a ports the resolver ignore rules (`jf_library::ignore`).
 P7.2b walks media folders into a `FolderTree` (`jf_library::walk`).
 P7.3 resolves movies in a walked movies library (`resolve::resolve_movies`).
+P7.4 resolves series, seasons and episodes (`resolve::resolve_series`).
 Phase 6 (local metadata, jf-library `metadata`) is done: NFO readers for
 every item kind (P6.1–P6.4a), embedded audio tags read the way ATL does
 on jf-probe's own tag readers (P6.4b, ADR 0013) and mapped like
@@ -37,11 +38,9 @@ for P20.9. ADR 0012: wire shape stays exact, values parsed from user data
 may be corrected.
 
 ## Next
-P7.4 (PLAN.md, Phase 7): series, season and episode resolvers on a
-`FolderTree` for tvshows libraries: series folders (`tvshow.nfo`, ID tags),
-season folders (`jf_naming::season_folder_number`, `season.nfo`), episode
-files with `<stem>.nfo`; numbering from NFOs first (`metadata::read_episode`,
-applied by the scanner), `jf-naming` `EpisodeFileName` only as fallback.
-Read Jellyfin's `SeriesResolver`, `SeasonResolver`, `EpisodeResolver` and
-`EpisodeResolverTest`; write the port spec into `.agent-tmp/FINDINGS.md`
-first. Split into a/b if needed.
+P7.5 (PLAN.md, Phase 7): music resolvers from embedded tags first:
+artists, albums and tracks in a music library (Lidarr layout: `artist.nfo`,
+`album.nfo`, audio files; `metadata::read_audio_tags` for tags). Read
+Jellyfin's `MusicArtistResolver`, `MusicAlbumResolver`, `AudioResolver`
+(and `AudioResolverTests`); write the port spec into
+`.agent-tmp/FINDINGS.md` first. Split into a/b if needed.

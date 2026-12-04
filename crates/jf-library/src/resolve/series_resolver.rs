@@ -1,0 +1,173 @@
+//! `resolve_series`: the series, seasons and episodes of a TV library's
+//! media folder, as Jellyfin's `SeriesResolver`, `SeasonResolver` and
+//! `EpisodeResolver` find them, for the *arr layout (ADR 0003).
+//!
+//! Every folder at the top is a series. A folder in a series folder is a
+//! season when its name is a season name (`Season 01`, `Specials`); other
+//! folders there (Jellyfin makes them nameless seasons, or nothing when
+//! named like an episode) are searched as plain folders. Every video below
+//! a series that is not an extra is an episode, nested folders included.
+//! Files at the top of the media folder belong to no series and are
+//! skipped (Sonarr never puts files there).
+
+use std::path::Path;
+
+use jf_naming::EpisodeFileName;
+use jf_naming::EpisodeNumbering;
+use jf_naming::Provider;
+use jf_naming::TitleYear;
+use jf_naming::extensions;
+use jf_naming::extras;
+
+use crate::resolve::ResolvedEpisode;
+use crate::resolve::ResolvedSeason;
+use crate::resolve::ResolvedSeries;
+use crate::resolve::folder_files;
+use crate::walk::FolderTree;
+use crate::walk::ScannedEntry;
+
+const SERIES_NFO: &str = "tvshow.nfo";
+const SEASON_NFO: &str = "season.nfo";
+
+/// The ID tags series take (`SeriesResolver.SetProviderIdFromPath`).
+const SERIES_PROVIDERS: &[Provider] = &[Provider::Imdb, Provider::Tvdb, Provider::Tmdb];
+
+/// Every series in the walked media folder, by path. `season_zero_name`
+/// is the library's `SeasonZeroDisplayName`.
+#[must_use]
+pub fn resolve_series(tree: &FolderTree, season_zero_name: &str) -> Vec<ResolvedSeries> {
+    let mut found = Vec::new();
+    for entry in tree.resolvable(tree.root()) {
+        if entry.is_directory {
+            found.push(series(tree, &entry.path, season_zero_name));
+        }
+    }
+    found
+}
+
+fn series(tree: &FolderTree, folder: &Path, season_zero_name: &str) -> ResolvedSeries {
+    let parsed = TitleYear::from_name(&folder_files::file_name(folder));
+    let mut resolved = ResolvedSeries {
+        path: folder.to_path_buf(),
+        name: parsed.title.clone(),
+        production_year: parsed.year,
+        provider_ids: folder_files::provider_ids(&[&parsed], SERIES_PROVIDERS),
+        nfo: folder_files::existing_file(tree, folder, &folder.join(SERIES_NFO)),
+        seasons: Vec::new(),
+        episodes: Vec::new(),
+        extras: folder_files::folder_extras(tree, folder),
+    };
+    for entry in tree.resolvable(folder) {
+        if !entry.is_directory {
+            push_episode(tree, folder, entry, None, &mut resolved);
+            continue;
+        }
+        let name = entry.name();
+        match jf_naming::season_folder_number(&name).and_then(|number| i32::try_from(number).ok()) {
+            Some(number) => {
+                resolved.seasons.push(ResolvedSeason {
+                    path: entry.path.clone(),
+                    index_number: Some(number),
+                    name: season_name(number, season_zero_name),
+                    nfo: folder_files::existing_file(
+                        tree,
+                        &entry.path,
+                        &entry.path.join(SEASON_NFO),
+                    ),
+                });
+                let season = SeasonFolder {
+                    path: &entry.path,
+                    number,
+                };
+                collect_episodes(tree, &entry.path, Some(season), &mut resolved);
+            }
+            None => collect_episodes(tree, &entry.path, None, &mut resolved),
+        }
+    }
+    resolved
+        .episodes
+        .sort_by(|left, right| left.path.cmp(&right.path));
+    resolved
+}
+
+/// The season folder an episode is in.
+#[derive(Debug, Clone, Copy)]
+struct SeasonFolder<'a> {
+    path: &'a Path,
+    number: i32,
+}
+
+/// `NameSeasonNumber` (en-US) or the season-zero name.
+fn season_name(number: i32, season_zero_name: &str) -> String {
+    if number == 0 {
+        season_zero_name.to_owned()
+    } else {
+        format!("Season {number}")
+    }
+}
+
+/// The episodes in `folder` and below.
+fn collect_episodes(
+    tree: &FolderTree,
+    folder: &Path,
+    season: Option<SeasonFolder<'_>>,
+    series: &mut ResolvedSeries,
+) {
+    for entry in tree.resolvable(folder) {
+        if entry.is_directory {
+            collect_episodes(tree, &entry.path, season, series);
+        } else {
+            push_episode(tree, folder, entry, season, series);
+        }
+    }
+}
+
+fn push_episode(
+    tree: &FolderTree,
+    folder: &Path,
+    entry: &ScannedEntry,
+    season: Option<SeasonFolder<'_>>,
+    series: &mut ResolvedSeries,
+) {
+    let name = entry.name();
+    if !extensions::is_video(&name) || extras::file_extra_type(&name).is_some() {
+        return;
+    }
+    let stem = extensions::stem(&name);
+    let parsed = EpisodeFileName::from_stem(stem);
+    let mut episode = ResolvedEpisode {
+        path: entry.path.clone(),
+        season: season.map(|season| season.path.to_path_buf()),
+        name: parsed
+            .as_ref()
+            .and_then(|parsed| parsed.title.clone())
+            .unwrap_or_else(|| stem.to_owned()),
+        parent_index_number: None,
+        index_number: None,
+        index_number_end: None,
+        premiere_date: None,
+        nfo: folder_files::existing_file(tree, folder, &entry.path.with_extension("nfo")),
+    };
+    match parsed.map(|parsed| parsed.numbering) {
+        Some(EpisodeNumbering::Numbered {
+            season: number,
+            episode: index,
+            ending_episode,
+        }) => {
+            episode.parent_index_number = i32::try_from(number).ok();
+            episode.index_number = i32::try_from(index).ok();
+            episode.index_number_end = ending_episode.and_then(|end| i32::try_from(end).ok());
+        }
+        Some(EpisodeNumbering::AirDate(date)) => episode.premiere_date = Some(date),
+        None => {}
+    }
+    if episode.parent_index_number.is_none() {
+        episode.parent_index_number = match season {
+            Some(season) => Some(season.number),
+            // EpisodeResolver: no season folder but numbered → season 1.
+            None if episode.index_number.is_some() || episode.premiere_date.is_some() => Some(1),
+            None => None,
+        };
+    }
+    series.episodes.push(episode);
+}
