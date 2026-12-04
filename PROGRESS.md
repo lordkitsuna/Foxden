@@ -17,6 +17,7 @@ P7.2a ports the resolver ignore rules (`jf_library::ignore`).
 P7.2b walks media folders into a `FolderTree` (`jf_library::walk`).
 P7.3 resolves movies in a walked movies library (`resolve::resolve_movies`).
 P7.4 resolves series, seasons and episodes (`resolve::resolve_series`).
+P7.5 resolves artist and album folders and tracks (`resolve::resolve_music`).
 Phase 6 (local metadata, jf-library `metadata`) is done: NFO readers for
 every item kind (P6.1–P6.4a), embedded audio tags read the way ATL does
 on jf-probe's own tag readers (P6.4b, ADR 0013) and mapped like
@@ -38,9 +39,14 @@ for P20.9. ADR 0012: wire shape stays exact, values parsed from user data
 may be corrected.
 
 ## Next
-P7.5 (PLAN.md, Phase 7): music resolvers from embedded tags first:
-artists, albums and tracks in a music library (Lidarr layout: `artist.nfo`,
-`album.nfo`, audio files; `metadata::read_audio_tags` for tags). Read
-Jellyfin's `MusicArtistResolver`, `MusicAlbumResolver`, `AudioResolver`
-(and `AudioResolverTests`); write the port spec into
-`.agent-tmp/FINDINGS.md` first. Split into a/b if needed.
+P7.6 (PLAN.md, Phase 7): the scanner. Per library: walk each media
+folder, resolve by library type (movies, tvshows, music; others later),
+build `Item`s (Jellyfin ids via `ItemId::from_key`, links, presentation
+keys, sort names), read NFOs/tags and merge (`metadata::apply_local_metadata`,
+`apply_audio_tags`), probe new or changed files (size/mtime against
+`item_files`), save with `save_many`/`save_ancestors` (unchanged rescans
+write nothing), remove items whose files vanished (and items of removed
+libraries), progress reporting, an unmatched-items report, and a
+synthetic-library scan benchmark (PLAN 3.3). Too big for one step: plan
+it as P7.6a-e in PLAN.md first (read `LibraryManager.ValidateMediaLibrary`,
+`Folder.ValidateChildren`, `BaseItem` id/presentation-key code).

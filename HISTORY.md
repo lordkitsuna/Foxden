@@ -884,3 +884,19 @@ commit hashes here; `git log --oneline` has them.
 - Shared resolver lookups moved to `resolve/folder_files.rs`.
 - Tests on Sonarr-style trees with both `EpisodeResolverTest` cases
   ported; mutation-checked.
+
+## P7.5: music resolvers
+- jf-naming `is_disc_folder` (Jellyfin `AlbumParser.IsMultiPart`, with
+  `MultiDiscAlbumTests` ported).
+- jf-library `resolve::resolve_music(&FolderTree)` -> `ResolvedMusic`:
+  artist folders (`artist.nfo`, a release-type subfolder such as
+  `Albums`/`Singles`, or a non-disc album subfolder; not inside another
+  artist or album), album folders (audio files directly, or only disc
+  folders with music; `TitleYear` name/year, `album.nfo`, artist folder),
+  tracks (every audio file but `.cue`, with album and artist folders).
+  Names, numbers and album artists come from embedded tags at scan time
+  (P7.6); folder names are the fallback. Jellyfin's `ArtistSubfolders`
+  check in `MusicAlbumResolver` compares a full path with a name and never
+  matches, so it is not ported. `AudioResolverTests` cover audiobooks
+  (books libraries) and are not ported.
+- Tests on Lidarr-style trees; mutation-checked.

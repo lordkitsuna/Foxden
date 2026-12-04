@@ -2,6 +2,7 @@
 //! pairing, extras, and a small no-NFO fallback parser (ADR 0003,
 //! docs/arr-layout.md). Pure functions on names; no IO.
 
+mod disc_folder;
 mod episode_file_name;
 pub mod extensions;
 pub mod extras;
@@ -14,6 +15,7 @@ mod subtitle_sidecar;
 mod title_year;
 mod video_sidecar;
 
+pub use disc_folder::is_disc_folder;
 pub use episode_file_name::EpisodeFileName;
 pub use episode_file_name::EpisodeNumbering;
 pub use folder_sidecar::FolderSidecar;
