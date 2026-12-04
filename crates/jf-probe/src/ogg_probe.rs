@@ -10,6 +10,8 @@ use crate::ProbeError;
 use crate::ProbeResult;
 use crate::StreamInfo;
 use crate::attached_picture::AttachedPicture;
+use crate::audio::AudioParams;
+use crate::audio::ChannelLayout;
 use crate::byte_cursor;
 use crate::chapter_list::ChapterList;
 use crate::codec_names;
@@ -66,6 +68,8 @@ struct OggStream {
     sample_rate: u32,
     bit_rate: Option<i64>,
     pre_skip: u32,
+    /// Codec-level fields from the identification header.
+    params: AudioParams,
     tags: Metadata,
     /// First data page: its granule and the packets that end on it, from
     /// the first data packet on, and whether it is still being read.
@@ -220,6 +224,7 @@ fn new_stream(page: &Page) -> Result<OggStream, ProbeError> {
         sample_rate: 0,
         bit_rate: None,
         pre_skip: 0,
+        params: AudioParams::default(),
         tags: Metadata::default(),
         first_page: None,
         first_page_is_last: false,
@@ -297,6 +302,7 @@ fn header(
             stream.channels = u32::from(packet[11]);
             stream.sample_rate = le32(12).ok_or_else(invalid)?;
             stream.bit_rate = le32(20).map(i64::from).filter(|rate| *rate > 0);
+            stream.params = AudioParams::vorbis(stream.channels);
             None
         }
         (Codec::Vorbis, 1) => packet.get(7..),
@@ -307,6 +313,7 @@ fn header(
             stream.channels = u32::from(packet[9]);
             stream.pre_skip = u32::from(u16::from_le_bytes([packet[10], packet[11]]));
             stream.sample_rate = 48_000;
+            stream.params = AudioParams::opus(packet).unwrap_or_default();
             None
         }
         (Codec::Opus, 1) => Some(packet.strip_prefix(b"OpusTags").ok_or_else(invalid)?),
@@ -322,6 +329,8 @@ fn header(
             let info = &packet[17..51];
             stream.sample_rate = u32::from_be_bytes([0, info[10], info[11], info[12]]) >> 4;
             stream.channels = u32::from((info[12] >> 1) & 7) + 1;
+            let bits = ((u32::from(info[12] & 1) << 4) | u32::from(info[13] >> 4)) + 1;
+            stream.params = AudioParams::flac(stream.channels, bits, ChannelLayout::Unspecified);
             None
         }
         (Codec::Flac, _) => (packet.first().map(|byte| byte & 0x7F) == Some(4))
@@ -435,7 +444,7 @@ fn stream_info(index: usize, stream: &OggStream) -> StreamInfo {
         Codec::Flac => codec_names::FLAC,
     };
     let tags = stream.tags.clone();
-    StreamInfo {
+    let mut info = StreamInfo {
         index,
         codec_name: Some(codec.name.to_owned()),
         codec_long_name: Some(codec.long_name.to_owned()),
@@ -450,7 +459,9 @@ fn stream_info(index: usize, stream: &OggStream) -> StreamInfo {
         bit_rate: stream.bit_rate.map(|rate| rate.to_string()),
         tags: tags.into_map(),
         ..StreamInfo::default()
-    }
+    };
+    stream.params.apply(&mut info);
+    info
 }
 
 fn time_base(stream: &OggStream) -> Rational {

@@ -8,25 +8,25 @@ the steps below when something is missing. Record version changes here.
 ## Check
 
 ```sh
-source ~/cargo-env.sh; source ~/pg-env.sh
+source /home/claude/cargo-env.sh; source /home/claude/pg-env.sh
 rustc --version            # 1.99.1
 cargo sqlx --version       # 0.9.0
 cargo deny --version
 pg_isready -h 127.0.0.1 -p 5419 || pg_dev_start
-~/tools/jellyfin-ffmpeg/ffprobe -version | head -1   # 7.1.4-Jellyfin
+/home/claude/tools/jellyfin-ffmpeg/ffprobe -version | head -1   # 7.1.4-Jellyfin
 ```
 
 ## Rebuild
 
 - Rust: `rustup toolchain install 1.99.1 --profile minimal -c clippy,rustfmt
   -t wasm32-unknown-unknown`, then `rustup default 1.99.1`.
-  `~/cargo-env.sh` contains `source /root/.cargo/env`.
+  `/home/claude/cargo-env.sh` contains `source /root/.cargo/env`.
 - PostgreSQL 19: the PGDG apt repository (`noble-pgdg`, key
   `ACCC4CF8.asc`), package `postgresql-19`; cluster
   `pg_createcluster 19 dev -p 5419 -- --auth=trust`, `listen_addresses =
   '127.0.0.1'`, role `jf LOGIN CREATEDB`, database `jf` owned by `jf`
   (PostgreSQL 15+ gives no create rights on `postgres`'s public schema).
-  `~/pg-env.sh` exports `DATABASE_URL=postgres://jf@127.0.0.1:5419/jf` and
+  `/home/claude/pg-env.sh` exports `DATABASE_URL=postgres://jf@127.0.0.1:5419/jf` and
   defines
   `pg_dev_start` (`pg_ctlcluster 19 dev start`). (Until 2026-12 the cluster
   was built from source without ICU; the PGDG build has ICU.)
@@ -37,8 +37,8 @@ pg_isready -h 127.0.0.1 -p 5419 || pg_dev_start
   --features postgres,rustls` and `cargo install --locked cargo-deny`.
 - jellyfin-ffmpeg 7.1.4 (fixture oracle): the portable linux64-gpl tarball
   of release `v7.1.4-3` from github.com/jellyfin/jellyfin-ffmpeg, unpacked
-  into `~/tools/jellyfin-ffmpeg`. `scripts/gen-probe-fixtures.sh
-  ~/tools/jellyfin-ffmpeg` regenerates the probe fixtures.
+  into `/home/claude/tools/jellyfin-ffmpeg`. `scripts/gen-probe-fixtures.sh
+  /home/claude/tools/jellyfin-ffmpeg` regenerates the probe fixtures.
 - ffmpeg 7.1 sources for reading (not building): fetch single files from
   `raw.githubusercontent.com/FFmpeg/FFmpeg/n7.1/<path>` into
   `.agent-tmp/ffsrc/`.

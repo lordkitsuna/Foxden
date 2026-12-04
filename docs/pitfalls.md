@@ -33,3 +33,16 @@ details belong in `docs/wire-format.md`, decisions in `docs/decisions/`.
   MediaType 10, ItemFilter 7, LocationType 4, SeriesStatus 2, VideoType 2,
   GeneralCommandType 1, CollectionType 1, MediaSegmentType 1; all
   style/explode = "-").
+- ffprobe prints `bits_per_raw_sample` and `refs` from its own decoder
+  context (`avcodec_open2` after copying the stream parameters), not from
+  the stream; everything else comes from the stream after
+  `avformat_find_stream_info`.
+- Audio decoders with `AV_CODEC_CAP_CHANNEL_CONF` (AAC, AC-3, MP3 ...)
+  decode the first packet during `find_stream_info`, so their layout,
+  profile and bit rate are the first frame's. HE-AAC signalled only inside
+  the frames (implicit SBR/PS) cannot be seen from headers.
+- `avcodec_open2` fills a missing bit rate for fixed-width codecs (PCM)
+  with sample rate × channels × bits.
+- jellyfin-ffmpeg's libfdk_aac is built without SBR: no HE-AAC encodes.
+- Fixture stems must be unique: each clip's oracle is `<stem>.ffprobe.json`
+  (the test fails on a collision and on any clip it does not list).

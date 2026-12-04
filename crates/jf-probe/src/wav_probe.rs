@@ -11,6 +11,8 @@ use crate::FormatInfo;
 use crate::ProbeError;
 use crate::ProbeResult;
 use crate::StreamInfo;
+use crate::audio::AudioParams;
+use crate::audio::ChannelLayout;
 use crate::byte_cursor;
 use crate::chapter_list::ChapterList;
 use crate::codec_names;
@@ -128,7 +130,7 @@ fn audio_stream(
     time_base: Rational,
     bit_rate: Option<i64>,
 ) -> StreamInfo {
-    StreamInfo {
+    let mut stream = StreamInfo {
         index: 0,
         codec_name: Some(codec.name.to_owned()),
         codec_long_name: Some(codec.long_name.to_owned()),
@@ -142,7 +144,14 @@ fn audio_stream(
         time_base: Some(time_base.to_string()),
         bit_rate: bit_rate.map(|rate| rate.to_string()),
         ..StreamInfo::default()
+    };
+    // An extensible header's mask, when it matches the channel count.
+    let mut layout = ChannelLayout::from_mask(u64::from(format.channel_mask));
+    if layout.channels() != Some(u32::from(format.channels)) {
+        layout = ChannelLayout::Unspecified;
     }
+    AudioParams::pcm(codec.name, layout).apply(&mut stream);
+    stream
 }
 
 /// The RIFF chunks up to the data (and after it, when its size is known).

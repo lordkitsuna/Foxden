@@ -6,5 +6,6 @@ mod mpeg4_headers;
 mod mpeg_video_params;
 mod start_codes;
 
+pub use mpeg_video_params::Parser;
 pub use mpeg_video_params::mpeg4_params;
 pub use mpeg_video_params::mpeg12_params;

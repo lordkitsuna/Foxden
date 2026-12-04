@@ -10,6 +10,8 @@ use crate::ProbeError;
 use crate::ProbeResult;
 use crate::StreamInfo;
 use crate::attached_picture::AttachedPicture;
+use crate::audio::AudioParams;
+use crate::audio::ChannelLayout;
 use crate::chapter_list::ChapterList;
 use crate::codec_names;
 use crate::codec_tag::CodecTag;
@@ -37,6 +39,9 @@ const PICTURE: u8 = 6;
 struct FlacHeader {
     sample_rate: u32,
     channels: u32,
+    bits_per_sample: u32,
+    /// A valid `WAVEFORMATEXTENSIBLE_CHANNEL_MASK` comment's layout.
+    channel_mask: u64,
     samples: u64,
     found_streaminfo: bool,
     tags: Metadata,
@@ -116,7 +121,7 @@ pub fn probe<R: Read + Seek>(reader: &mut R, file_size: u64) -> Result<ProbeResu
 
 /// The FLAC stream before timing.
 fn audio_stream(header: &FlacHeader, time_base: Rational) -> StreamInfo {
-    StreamInfo {
+    let mut stream = StreamInfo {
         index: 0,
         codec_name: Some(codec_names::FLAC.name.to_owned()),
         codec_long_name: Some(codec_names::FLAC.long_name.to_owned()),
@@ -129,7 +134,10 @@ fn audio_stream(header: &FlacHeader, time_base: Rational) -> StreamInfo {
         avg_frame_rate: Some(Rational::UNKNOWN.to_string()),
         time_base: Some(time_base.to_string()),
         ..StreamInfo::default()
-    }
+    };
+    let container_layout = ChannelLayout::from_mask(header.channel_mask);
+    AudioParams::flac(header.channels, header.bits_per_sample, container_layout).apply(&mut stream);
+    stream
 }
 
 /// The metadata blocks, as `flac_read_header` reads them.
@@ -200,6 +208,8 @@ impl FlacHeader {
                 self.found_streaminfo = true;
                 self.sample_rate = u32::from_be_bytes([0, block[10], block[11], block[12]]) >> 4;
                 self.channels = u32::from((block[12] >> 1) & 0x07) + 1;
+                self.bits_per_sample =
+                    ((u32::from(block[12] & 1) << 4) | u32::from(block[13] >> 4)) + 1;
                 let packed = u64::from_be_bytes([
                     block[13], block[14], block[15], block[16], block[17], block[18], block[19],
                     block[20],
@@ -285,6 +295,7 @@ impl FlacHeader {
         let mask = parse_c_long(value);
         if mask != 0 && mask & !0x3_FFFF == 0 {
             self.tags.set(key, None);
+            self.channel_mask = u64::try_from(mask).unwrap_or(0);
         }
     }
 }

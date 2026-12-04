@@ -46,6 +46,28 @@ const CODEC_FIELDS: &[(&str, &[&str])] = &[
     ("mpeg1video", VIDEO_FIELDS),
     ("mpeg2video", VIDEO_FIELDS),
     ("mpeg4", VIDEO_FIELDS),
+    ("aac", AUDIO_FIELDS),
+    ("ac3", AUDIO_FIELDS),
+    ("eac3", AUDIO_FIELDS),
+    ("mp3", AUDIO_FIELDS),
+    ("mp2", AUDIO_FIELDS),
+    ("flac", AUDIO_FIELDS),
+    ("alac", AUDIO_FIELDS),
+    ("opus", AUDIO_FIELDS),
+    ("vorbis", AUDIO_FIELDS),
+    ("pcm_s16le", AUDIO_FIELDS),
+    ("pcm_s24le", AUDIO_FIELDS),
+    ("pcm_u8", AUDIO_FIELDS),
+    ("pcm_s16be", AUDIO_FIELDS),
+    ("pcm_s32le", AUDIO_FIELDS),
+];
+
+/// What the audio codecs' headers give.
+const AUDIO_FIELDS: &[&str] = &[
+    "profile",
+    "channel_layout",
+    "bits_per_sample",
+    "bits_per_raw_sample",
 ];
 
 /// What the video codecs' headers give (fields a codec doesn't set must
@@ -70,12 +92,7 @@ const VIDEO_FIELDS: &[&str] = &[
 
 /// (fixture, stream index, field): values ffmpeg reads from the codec
 /// bitstream rather than the container (P5.4).
-const BITSTREAM_GAPS: &[(&str, usize, &str)] = &[
-    // The AC-3 / E-AC-3 frame header's rate, not the sample sizes.
-    ("hevc_ac3_eac3_subs.mp4", 1, "bit_rate"),
-    ("hevc_ac3_eac3_subs.mp4", 2, "bit_rate"),
-    ("hevc_ac3_flac.mkv", 1, "bit_rate"),
-];
+const BITSTREAM_GAPS: &[(&str, usize, &str)] = &[];
 
 fn media_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/media")
@@ -231,6 +248,22 @@ const FIXTURES: &[&str] = &[
     "mpeg4_asp.mkv",
     "mpeg4_simple.mp4",
     "mpeg4_interlaced.mkv",
+    "aac_51.m4a",
+    "aac_stereo.mka",
+    "ac3_51.mkv",
+    "eac3_51.mp4",
+    "mp2_stereo.mka",
+    "flac_51_24bit.flac",
+    "flac_71.mka",
+    "alac_24bit.m4a",
+    "opus_51.mka",
+    "opus_stereo.mp4",
+    "vorbis_51.ogg",
+    "pcm_s24le.mka",
+    "pcm_s32le_51.wav",
+    "pcm_twos.mov",
+    "dts_51.mka",
+    "truehd_51.mka",
 ];
 
 #[test]

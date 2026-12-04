@@ -416,8 +416,11 @@ json` output stored next to each as the oracle.
     picture sizes (JPEG/PNG) for attached pictures (with MP4 `covr`).
   - P5.4d MPEG-2 and MPEG-4 part 2 sequence headers (DVD and XviD
     remuxes in Matroska).
-  - P5.4e Audio: AAC AudioSpecificConfig, AC-3/E-AC-3/DTS/TrueHD headers
-    (bit rate, channel layout, profiles), channel layouts for the rest.
+  - P5.4e Audio: AAC AudioSpecificConfig, AC-3/E-AC-3 headers (bit rate,
+    channel layout, Atmos profile), channel layouts and depths for the rest.
+  - P5.4f DTS (core extensions and the extension substream: DTS-ES,
+    96/24, DTS-HD HRA/MA, Express, DTS:X profiles; layouts) and TrueHD/MLP
+    (major sync: layout, depth, Atmos profile).
 - P5.5 Map probe result → `MediaStream`/`MediaSourceInfo` exactly as
   `ProbeResultNormalizer` does (2.6K lines: split in a/b).
 

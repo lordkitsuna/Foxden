@@ -16,6 +16,7 @@ use crate::mp4::mp4_probe::IDENTITY;
 use crate::mp4::sample_entry::SampleEntry;
 use crate::mp4::track::Track;
 use crate::mpeg_video;
+use crate::mpeg_video::Parser;
 use crate::rational::Rational;
 use crate::video_params;
 use crate::video_params::Colour;
@@ -75,10 +76,10 @@ pub fn apply<R: Read + Seek>(
                 Some("mpeg4") => mpeg_video::mpeg4_params(extradata, first, container.colour),
                 // ffmpeg's MP4 reader parses MPEG-1 video, not MPEG-2.
                 Some("mpeg1video") => {
-                    mpeg_video::mpeg12_params(extradata, first, container.colour, true)
+                    mpeg_video::mpeg12_params(extradata, first, container.colour, Parser::Runs)
                 }
                 Some("mpeg2video") => {
-                    mpeg_video::mpeg12_params(extradata, first, container.colour, false)
+                    mpeg_video::mpeg12_params(extradata, first, container.colour, Parser::Absent)
                 }
                 _ => None,
             }

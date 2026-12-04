@@ -18,6 +18,7 @@ use crate::matroska::ebml_reader::EbmlReader;
 use crate::matroska::element;
 use crate::matroska::first_blocks::FirstBlocks;
 use crate::matroska::ids;
+use crate::matroska::matroska_audio;
 use crate::matroska::matroska_chapter::MatroskaChapter;
 use crate::matroska::matroska_stream::MatroskaStream;
 use crate::matroska::matroska_stream::StreamSource;
@@ -63,7 +64,7 @@ pub fn probe<R: Read + Seek>(reader: &mut R, file_size: u64) -> Result<ProbeResu
     let blocks = first_blocks(&mut reader, &layout, &streams, info.time_scale)?;
     let starts = first_starts(&blocks, &streams);
     for stream in &mut streams {
-        apply_video(
+        apply_codec(
             &mut reader,
             stream,
             &tracks,
@@ -253,8 +254,9 @@ fn first_blocks<R: Read + Seek>(
     }
 }
 
-/// A video track's codec-level fields, from its header and first frame.
-fn apply_video<R: Read + Seek>(
+/// An audio or video track's codec-level fields, from its header and
+/// first frame.
+fn apply_codec<R: Read + Seek>(
     reader: &mut EbmlReader<'_, R>,
     stream: &mut MatroskaStream,
     tracks: &[MatroskaTrack],
@@ -264,9 +266,11 @@ fn apply_video<R: Read + Seek>(
     let StreamSource::Track { number, .. } = stream.source else {
         return Ok(());
     };
-    if stream.info.codec_type.as_deref() != Some("video") {
-        return Ok(());
-    }
+    let is_video = match stream.info.codec_type.as_deref() {
+        Some("video") => true,
+        Some("audio") => false,
+        _ => return Ok(()),
+    };
     let Some(track) = tracks.iter().find(|track| track.number == number) else {
         return Ok(());
     };
@@ -274,7 +278,11 @@ fn apply_video<R: Read + Seek>(
         Some((position, size)) => Some(reader.read_at(position, size.min(FIRST_FRAME_LIMIT))?),
         None => None,
     };
-    matroska_video::apply(&mut stream.info, track, frame.as_deref(), muxing_app);
+    if is_video {
+        matroska_video::apply(&mut stream.info, track, frame.as_deref(), muxing_app);
+    } else {
+        matroska_audio::apply(&mut stream.info, track, frame.as_deref());
+    }
     Ok(())
 }
 

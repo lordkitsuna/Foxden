@@ -305,6 +305,40 @@ make mpeg4_simple.mp4 "${half[@]}" "${mpeg4[@]}"
 make mpeg4_interlaced.mkv -f lavfi -i "testsrc2=size=176x144:rate=25:duration=0.5" "${mpeg4[@]}" \
     -flags +ildct+ilme -top 0 -bf 1
 
+# Audio headers (P5.4e): profiles, channel layouts and sample depths,
+# half a second each.
+eval_src() { # <layout> <channels> [sample rate]
+    local expressions=()
+    for ((channel = 1; channel <= $2; channel++)); do
+        expressions+=("0.2*sin($((300 + 50 * channel))*2*PI*t)")
+    done
+    local IFS='|'
+    echo "aevalsrc=${expressions[*]}:c=$1:d=0.5:s=${3:-48000}"
+}
+six=(-f lavfi -i "$(eval_src 5.1 6)")
+# Uncompressed and lossless multichannel clips at 8 kHz stay under 200 KB.
+eight=(-f lavfi -i "$(eval_src 7.1 8 8000)")
+six_small=(-f lavfi -i "$(eval_src 5.1 6 8000)")
+two=(-f lavfi -i "$(eval_src stereo 2)")
+make aac_51.m4a "${six[@]}" -c:a aac -b:a 96k
+make aac_stereo.mka "${two[@]}" -c:a aac -b:a 48k
+make ac3_51.mkv "${six[@]}" -c:a ac3 -b:a 192k
+make eac3_51.mp4 "${six[@]}" -c:a eac3 -b:a 192k
+make mp2_stereo.mka "${two[@]}" -c:a mp2 -b:a 64k
+make flac_51_24bit.flac "${six[@]}" -c:a flac -sample_fmt s32 -bits_per_raw_sample 24
+make flac_71.mka "${eight[@]}" -c:a flac
+make alac_24bit.m4a "${two[@]}" -c:a alac -sample_fmt s32p
+make opus_51.mka "${six[@]}" -c:a libopus -b:a 96k
+make opus_stereo.mp4 "${two[@]}" -c:a libopus -b:a 48k
+make vorbis_51.ogg "${six[@]}" -c:a libvorbis -q:a 0
+make pcm_s24le.mka "${two[@]}" -c:a pcm_s24le
+make pcm_s32le_51.wav "${six_small[@]}" -c:a pcm_s32le
+make pcm_twos.mov "${two[@]}" -c:a pcm_s16be
+# jellyfin-ffmpeg's libfdk_aac has no SBR ("Unable to set the AOT 5"), so
+# there are no HE-AAC fixtures.
+make dts_51.mka "${six[@]}" -strict experimental -c:a dca -b:a 768k
+make truehd_51.mka "${six[@]}" -strict experimental -c:a truehd
+
 # Hand-built Matroska edge cases (no ffmpeg muxer writes these).
 if [[ ! -e edge_cases.mkv ]]; then
     python3 "$(dirname "$out")/../scripts/make-edge-mkv.py" edge_cases.mkv

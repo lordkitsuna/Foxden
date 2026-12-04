@@ -17,16 +17,24 @@ const MPEG1_ASPECT: [f64; 16] = [
     1.0950, 1.1575, 1.2015, 0.0,
 ];
 
-/// The fields for an MPEG-1/2 stream. `parsed` says whether ffmpeg runs
-/// its parser (Matroska, not MP4), whose first-packet field order fills
-/// one the container left unknown.
+/// Whether ffmpeg runs its MPEG video parser on the stream (Matroska and
+/// MPEG-1 in MP4 do, MPEG-2 in MP4 does not).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Parser {
+    Runs,
+    Absent,
+}
+
+/// The fields for an MPEG-1/2 stream. With the parser running, its
+/// first-packet field order fills one the container left unknown.
 #[must_use]
 pub fn mpeg12_params(
     extradata: &[u8],
     first_packet: &[u8],
     container: Colour,
-    parsed: bool,
+    parser: Parser,
 ) -> Option<VideoParams> {
+    let parsed = parser == Parser::Runs;
     let headers = Mpeg12Headers::read(extradata, first_packet)?;
     let profile = headers
         .profile_level

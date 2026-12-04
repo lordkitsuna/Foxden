@@ -62,6 +62,8 @@ pub struct WaveFormat {
     pub extra_size: usize,
     /// The first two extra bytes, when present.
     pub extra_word: Option<u16>,
+    /// `dwChannelMask` of an extensible header (0 otherwise or unset).
+    pub channel_mask: u32,
 }
 
 impl WaveFormat {
@@ -89,6 +91,7 @@ impl WaveFormat {
             bits_per_sample: if data.len() == 14 { 8 } else { word(14) },
             extra_size: 0,
             extra_word: None,
+            channel_mask: 0,
         };
         if id != 0xFFFE {
             format.codec = codec_of_tag(u32::from(id), format.bits_per_sample);
@@ -113,6 +116,7 @@ impl WaveFormat {
         if valid_bits != 0 {
             self.bits_per_sample = valid_bits;
         }
+        self.channel_mask = u32::from_le_bytes([data[2], data[3], data[4], data[5]]);
         let guid: [u8; 16] = data[6..22].try_into().unwrap_or_default();
         if TAG_GUID_BASES.iter().any(|base| guid[4..] == *base) {
             let tag = u32::from_le_bytes([guid[0], guid[1], guid[2], guid[3]]);

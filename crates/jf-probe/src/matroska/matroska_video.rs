@@ -13,6 +13,7 @@ use crate::matroska::matroska_track::ColourFields;
 use crate::matroska::matroska_track::MatroskaTrack;
 use crate::matroska::matroska_track::VideoFields;
 use crate::mpeg_video;
+use crate::mpeg_video::Parser;
 use crate::rational::Rational;
 use crate::video_params::Colour;
 use crate::video_params::ContainerVideo;
@@ -64,7 +65,7 @@ pub fn apply(
         match stream.codec_name.as_deref() {
             Some("mpeg4") => mpeg_video::mpeg4_params(extradata, first, container.colour),
             Some("mpeg1video" | "mpeg2video") => {
-                mpeg_video::mpeg12_params(extradata, first, container.colour, true)
+                mpeg_video::mpeg12_params(extradata, first, container.colour, Parser::Runs)
             }
             _ => None,
         }

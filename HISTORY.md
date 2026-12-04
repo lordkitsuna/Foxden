@@ -530,3 +530,39 @@ commit hashes here; `git log --oneline` has them.
   Not covered by a fixture: the parser's field order when the container
   has none (ffmpeg's muxers always write one), Matroska VfW MPEG-4, and
   MPEG-4 studio profiles.
+
+## P5.4e
+- Audio codec fields in every native reader (MP4, Matroska, WAV, FLAC,
+  MP3, Ogg) through `audio::AudioParams`: `channel_layout`
+  (`ChannelLayout`, named as `av_channel_layout_describe` names it, or
+  spelled out), `bits_per_sample` (`av_get_bits_per_sample`, printed for
+  every audio stream), `bits_per_raw_sample`, `profile`, and bit rates the
+  decoder sets.
+- Per codec: AAC from the AudioSpecificConfig (profile = object type, or
+  HE-AAC when SBR is signalled explicitly or by a sync extension at
+  another rate; layout by channel configuration; Matroska without
+  CodecPrivate builds it from the codec id); AC-3/E-AC-3 from the first
+  packet (acmod + LFE, E-AC-3 dependent frames' channel map, summed bit
+  rates, "Dolby Digital Plus + Dolby Atmos" from the additional-info
+  flag); MPEG audio mono/stereo and the first frame's bit rate; FLAC
+  depth and layout (a `WAVEFORMATEXTENSIBLE_CHANNEL_MASK` comment wins);
+  ALAC depth and layout; Opus mapping families 0/1/255; Vorbis layouts;
+  PCM keeps the container's layout (WAV extensible mask, QuickTime `chan`
+  bitmap/mono/stereo), 24/32-bit integer PCM reports its depth, and
+  fixed-width codecs without a bit rate get rate × channels × bits;
+  DTS core bit rate unless an extension substream follows.
+- The AC-3/E-AC-3 bit-rate gap is closed (`BITSTREAM_GAPS` is empty).
+- 16 new fixtures (AAC 5.1 and stereo, AC-3 and E-AC-3 5.1, MP2, FLAC
+  24-bit 5.1 and 7.1, ALAC 24-bit, Opus 5.1 and stereo-in-MP4, Vorbis
+  5.1, PCM s24 in Matroska, s32 5.1 WAV, big-endian PCM in MOV, DTS and
+  TrueHD 5.1). Unit tests for E-AC-3 dependent frames with Atmos, DTS-HD
+  detection, `chan`, and the AAC sync extension. Mutation-checked.
+- Not covered: HE-AAC fixtures (jellyfin-ffmpeg's libfdk_aac has no SBR),
+  implicit SBR/PS (found only by decoding frames), QuickTime `chan`
+  layout tags other than mono/stereo, DTS/TrueHD profiles and layouts
+  (P5.4f).
+- Style: `mpeg12_params` takes a `Parser` enum instead of a bool.
+- Session tooling rebuilt after a container replacement:
+  docs/dev-environment.md (Rust 1.99.1, PostgreSQL 19 from PGDG with a
+  `jf` database, sqlx-cli 0.9.0, cargo-deny 0.22.3, jellyfin-ffmpeg 7.1.4
+  in /home/claude/tools).

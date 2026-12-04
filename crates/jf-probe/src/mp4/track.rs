@@ -63,7 +63,7 @@ pub struct Track {
     /// Track ids named by this track's `tref`/`chap`.
     pub chapter_tracks: Vec<u32>,
     pub locations: Option<SampleLocations>,
-    /// The first sample's offset and size (video tracks).
+    /// The first sample's offset and size (video and audio tracks).
     pub first_sample: Option<(u64, u32)>,
     /// `tkhd` display matrix (16.16, last column 2.30), row by row.
     pub matrix: [i32; 9],
@@ -251,7 +251,7 @@ fn read_stbl(stbl: &[u8], track: &mut Track) -> Result<(), ProbeError> {
     if text {
         track.locations = Some(read_locations(stbl, sizes)?);
     }
-    if &track.handler == b"vide" {
+    if matches!(&track.handler, b"vide" | b"soun") {
         track.first_sample = first_sample(stbl)?;
     }
     Ok(())

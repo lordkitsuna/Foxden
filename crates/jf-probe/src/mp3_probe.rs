@@ -9,6 +9,7 @@ use crate::FormatInfo;
 use crate::ProbeError;
 use crate::ProbeResult;
 use crate::StreamInfo;
+use crate::audio::AudioParams;
 use crate::byte_cursor;
 use crate::chapter_list::ChapterList;
 use crate::codec_tag::CodecTag;
@@ -127,6 +128,9 @@ fn audio_stream(header: &MpegAudioHeader, bit_rate: i64, encoder: Option<&str>) 
         bit_rate: (bit_rate > 0).then(|| bit_rate.to_string()),
         ..StreamInfo::default()
     };
+    // The stream's own bit rate (above) already is the first frame's or the
+    // VBR header's, as ffmpeg's mp3 demuxer sets it.
+    AudioParams::mpeg_audio(header.channels, &[]).apply(&mut stream);
     if let Some(encoder) = encoder {
         stream.tags.insert("encoder".to_owned(), encoder.to_owned());
     }

@@ -20,6 +20,7 @@ use crate::mp4::boxes;
 use crate::mp4::boxes::MP4;
 use crate::mp4::metadata;
 use crate::mp4::metadata::MovieMetadata;
+use crate::mp4::mp4_audio;
 use crate::mp4::mp4_stream;
 use crate::mp4::mp4_video;
 use crate::mp4::timing;
@@ -99,8 +100,10 @@ pub fn probe<R: Read + Seek>(reader: &mut R, file_size: u64) -> Result<ProbeResu
     for (index, track) in tracks.iter().enumerate() {
         let is_chapters = chapter_ids.contains(&track.track_id);
         let mut stream = mp4_stream::stream_info(index, track, header.timescale, is_chapters);
-        if stream.codec_type.as_deref() == Some("video") {
-            mp4_video::apply(reader, &mut stream, track, header.matrix)?;
+        match stream.codec_type.as_deref() {
+            Some("video") => mp4_video::apply(reader, &mut stream, track, header.matrix)?,
+            Some("audio") => mp4_audio::apply(reader, &mut stream, track)?,
+            _ => {}
         }
         streams.push(stream);
     }

@@ -6,6 +6,7 @@ mod ebml_reader;
 mod element;
 mod first_blocks;
 mod ids;
+mod matroska_audio;
 mod matroska_chapter;
 mod matroska_codec;
 mod matroska_probe;

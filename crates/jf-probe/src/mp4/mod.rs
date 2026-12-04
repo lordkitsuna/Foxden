@@ -4,6 +4,7 @@
 mod boxes;
 mod language;
 mod metadata;
+mod mp4_audio;
 mod mp4_probe;
 mod mp4_stream;
 mod mp4_video;

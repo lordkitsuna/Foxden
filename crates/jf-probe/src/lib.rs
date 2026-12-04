@@ -6,6 +6,7 @@
 //! deserializes into the same type.
 
 mod attached_picture;
+mod audio;
 mod av1;
 mod bit_reader;
 mod byte_cursor;
