@@ -12,6 +12,8 @@ use crate::matroska::ids;
 pub struct TagTarget {
     /// `TargetType` ("MOVIE", "ALBUM", ...), a key prefix for file tags.
     pub kind: Option<String>,
+    /// `TargetTypeValue` (30 track, 50 album...).
+    pub type_value: Option<u64>,
     pub track_uid: u64,
     pub chapter_uid: u64,
     pub attachment_uid: u64,
@@ -53,6 +55,8 @@ impl MatroskaTag {
                 let uid = |id| element::last(&targets, id).map_or(0, element::unsigned);
                 target = TagTarget {
                     kind: element::last(&targets, ids::TARGET_TYPE).map(element::text),
+                    type_value: element::last(&targets, ids::TARGET_TYPE_VALUE)
+                        .map(element::unsigned),
                     track_uid: uid(ids::TAG_TRACK_UID),
                     chapter_uid: uid(ids::TAG_CHAPTER_UID),
                     attachment_uid: uid(ids::TAG_ATTACHMENT_UID),

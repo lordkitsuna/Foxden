@@ -22,6 +22,8 @@ use crate::format_timing::StreamTiming;
 use crate::metadata::Metadata;
 use crate::probe_result;
 use crate::rational::Rational;
+use crate::raw_tags::RawTags;
+use crate::raw_tags::VorbisField;
 use crate::vorbis_comment::VorbisComment;
 use crate::vorbis_parser;
 use crate::vorbis_parser::VorbisParser;
@@ -71,6 +73,8 @@ struct OggStream {
     /// Codec-level fields from the identification header.
     params: AudioParams,
     tags: Metadata,
+    /// The comment header's fields as stored.
+    vorbis_fields: Vec<VorbisField>,
     /// First data page: its granule and the packets that end on it, from
     /// the first data packet on, and whether it is still being read.
     first_page: Option<(u64, Vec<Vec<u8>>, bool)>,
@@ -128,7 +132,14 @@ pub fn probe<R: Read + Seek>(reader: &mut R, file_size: u64) -> Result<ProbeResu
         bit_rate: timing.bit_rate.map(|rate| rate.to_string()),
         ..FormatInfo::default()
     };
+    // ATL reads the comment packets of every logical stream, in the
+    // order the streams start, into one tag.
+    let mut raw_tags = RawTags::default();
+    for stream in &streams {
+        raw_tags.vorbis.extend(stream.vorbis_fields.iter().cloned());
+    }
     Ok(ProbeResult {
+        raw_tags,
         streams: infos,
         chapters: chapters.finish(&timing),
         format,
@@ -226,6 +237,7 @@ fn new_stream(page: &Page) -> Result<OggStream, ProbeError> {
         pre_skip: 0,
         params: AudioParams::default(),
         tags: Metadata::default(),
+        vorbis_fields: Vec::new(),
         first_page: None,
         first_page_is_last: false,
         last_granule: None,
@@ -342,6 +354,7 @@ fn header(
         && let Some(found) = VorbisComment::read(comments, &mut stream.tags, chapters)
     {
         pictures.extend(found.pictures);
+        stream.vorbis_fields.extend(found.fields);
     }
     stream.packets.push(packet.to_vec());
     Ok(())

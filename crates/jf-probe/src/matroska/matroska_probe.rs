@@ -29,6 +29,8 @@ use crate::matroska::matroska_video;
 use crate::matroska::segment_layout::SegmentLayout;
 use crate::probe_result;
 use crate::rational::Rational;
+use crate::raw_tags::MatroskaSimpleTag;
+use crate::raw_tags::RawTags;
 
 /// The largest top-level element (other than clusters and attachments)
 /// read into memory.
@@ -99,10 +101,27 @@ pub fn probe<R: Read + Seek>(reader: &mut R, file_size: u64) -> Result<ProbeResu
         tags: format_tags,
     };
     Ok(ProbeResult {
+        raw_tags: raw_tags(&tags),
         streams: streams.into_iter().map(|stream| stream.info).collect(),
         chapters: chapter_infos,
         format,
     })
+}
+
+/// Every tag's top-level `SimpleTag`s with the tag's target type, as ATL
+/// reads them.
+fn raw_tags(tags: &[MatroskaTag]) -> RawTags {
+    let mut raw = RawTags::default();
+    for tag in tags {
+        for simple in &tag.simple {
+            raw.matroska.push(MatroskaSimpleTag {
+                target_type: tag.target.type_value.unwrap_or(30),
+                name: simple.name.clone().unwrap_or_default(),
+                value: simple.string.clone().unwrap_or_default(),
+            });
+        }
+    }
+    raw
 }
 
 /// Each stream's start and duration, and the format's timing.

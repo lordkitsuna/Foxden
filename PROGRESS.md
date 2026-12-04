@@ -8,7 +8,8 @@ Phase 6 (local metadata, jf-library `metadata`) is in progress: P6.1
 reads the NFO fields common to every item kind into `NfoData`; P6.2 reads
 `tvshow.nfo`, `season.nfo` and episode NFOs (multi-episode included);
 P6.3 reads movie and music video NFOs with collections; P6.4a reads
-`artist.nfo` and `album.nfo`.
+`artist.nfo` and `album.nfo`; P6.4b1 keeps raw tag fields (`ProbeResult::raw_tags`)
+for ATL-style music tag reading (ADR 0013).
 Phase 5 (native probe, `jf-probe`) is done. MP4, Matroska/WebM, WAV,
 FLAC, MP3/MP2 and Ogg are read natively; AVI, MPEG-TS and ASF fall back to
 ffprobe (ADR 0009). P5.4a–f read codec headers: video (H.264, HEVC with
@@ -27,11 +28,13 @@ Phase 4 is done; ADR 0010 (remote channels via rustpiped)
 is accepted for P20.9.
 
 ## Next
-P6.4b1 (PLAN.md, Phase 6; ADR 0013): keep raw tag fields in jf-probe's
-readers (ID3v1, ID3v2 frames with separate values, Vorbis comments, MP4
-`ilst` with `----` name/mean, Matroska SimpleTags with target type) and
-add an APEv2 reader, as the input for an ATL-compatible view (P6.4b2)
-and the `AudioFileProber` port (P6.4b3). ATL 7.09 is cloned in
-`.agent-tmp/atl` (github.com/Zeugma440/atldotnet tag 7.09); research
-notes in `.agent-tmp/FINDINGS.md` (move lasting facts to docs/ when the
-step commits).
+P6.4b2 (PLAN.md, Phase 6; ADR 0013): the ATL view built from
+`ProbeResult::raw_tags`: tag priority (ID3v2, APE, native, ID3v1; MP4
+native first), ATL's field maps per format, text decoding (ID3v2
+encodings, v2.4 null-separated multi-values, v2.3 kept whole), values
+joined with U+001F, `MetadataHolder.Date` rules, track/disc via
+`ParseFirstIntegerPart`, additional-field keys (TXXX description,
+uppercased Vorbis/APE names, MP4 `----` name, Matroska
+`<target>.<lowercase name>`), lyrics. Notes: docs/research/atl-tag-reading.md;
+ATL source: clone tag 7.09 into `.agent-tmp/atl` if missing. Not covered
+natively: WAV tags (WAV with ID3 goes to ffprobe), APE outside MP3.

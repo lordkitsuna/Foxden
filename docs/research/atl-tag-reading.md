@@ -136,3 +136,7 @@ Tag priority per format: MP4 [NATIVE, APE, ID3V1]; FLAC [NATIVE, ID3V2];
 AAC(ADTS) [ID3V2, APE, NATIVE, ID3V1]; default factory order ID3V2, APE,
 NATIVE, ID3V1 (the cross reader uses the factory order filtered by what
 exists).
+
+Raw input (P6.4b1): `jf_probe::RawTags`. ffmpeg-written fixtures use
+ID3v2.3 plus an ID3v1 tag, and lowercase Vorbis names; ATL uppercases
+Vorbis/APE names itself.

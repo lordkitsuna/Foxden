@@ -12,6 +12,8 @@ use crate::codec_names;
 use crate::mp4::boxes;
 use crate::mp4::boxes::FourCc;
 use crate::probe_result;
+use crate::raw_tags::Mp4Data;
+use crate::raw_tags::Mp4Item;
 
 /// A Nero chapter (`chpl`): start in 100 ns units and title.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -27,6 +29,9 @@ pub struct MovieMetadata {
     pub chapters: Vec<NeroChapter>,
     /// `covr` pictures, each an attached-picture stream after the tracks.
     pub covers: Vec<Cover>,
+    /// The `ilst` items as stored (pictures left out), for ATL-style tag
+    /// reading.
+    pub raw_items: Vec<Mp4Item>,
 }
 
 /// One `covr` picture (`mov_read_covr`).
@@ -158,6 +163,9 @@ fn read_meta(meta: &[u8], metadata: &mut MovieMetadata) -> Result<(), ProbeError
         return Ok(());
     };
     for item in boxes::children(ilst)? {
+        if item.kind != *b"covr" {
+            metadata.raw_items.push(raw_item(item.kind, item.payload)?);
+        }
         let index = usize::try_from(u32::from_be_bytes(item.kind)).unwrap_or(0);
         let key = if item.kind == *b"----" {
             freeform_name(item.payload)?
@@ -207,6 +215,37 @@ fn covers(payload: &[u8]) -> Result<Vec<Cover>, ProbeError> {
         });
     }
     Ok(found)
+}
+
+/// An item's atom type, `----` strings and `data` boxes.
+fn raw_item(kind: FourCc, payload: &[u8]) -> Result<Mp4Item, ProbeError> {
+    let text = |name: &[u8; 4]| -> Result<Option<String>, ProbeError> {
+        Ok(boxes::child(payload, name)?
+            .and_then(|found| found.get(4..))
+            .map(|found| found.iter().map(|byte| char::from(*byte)).collect()))
+    };
+    let freeform = kind == *b"----";
+    let mut item = Mp4Item {
+        // Latin-1, as ATL reads it: `©nam`.
+        atom: kind.iter().map(|byte| char::from(*byte)).collect(),
+        mean: if freeform { text(b"mean")? } else { None },
+        name: if freeform { text(b"name")? } else { None },
+        data: Vec::new(),
+    };
+    for data in boxes::children(payload)? {
+        if data.kind == *b"data" && data.payload.len() >= 8 {
+            item.data.push(Mp4Data {
+                kind: u32::from_be_bytes([
+                    data.payload[0],
+                    data.payload[1],
+                    data.payload[2],
+                    data.payload[3],
+                ]),
+                value: data.payload[8..].to_vec(),
+            });
+        }
+    }
+    Ok(item)
 }
 
 /// The `name` of a `----` item (`mean` is ignored, as ffmpeg does).

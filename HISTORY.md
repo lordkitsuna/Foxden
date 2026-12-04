@@ -699,3 +699,14 @@ commit hashes here; `git log --oneline` has them.
 - Music tags follow ATL 7.9's reading rules on jf-probe's own tag
   readers instead of lofty; P6.4b split into b1 (raw fields), b2 (ATL
   view), b3 (`AudioFileProber` port).
+
+## P6.4b1: raw tag fields
+- jf-probe `RawTags` on `ProbeResult` (not serialized): ID3v2 frames
+  (version, id, bytes after unsynchronisation; encrypted/compressed
+  skipped), the ID3v1 block, APEv2 items from MP3 tails (new
+  `ape_tag::read_tail`, located like ATL: before an ID3v1 tag), Vorbis
+  comments from FLAC and every Ogg stream (names Latin-1 as written,
+  values UTF-8), MP4 `ilst` items (Latin-1 atom names, `mean`/`name`,
+  data atoms with type), Matroska top-level SimpleTags with
+  `TargetTypeValue` (parsed now; 30 when absent, as ATL).
+- Fixture and unit tests; mutation-checked.

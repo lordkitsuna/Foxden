@@ -22,6 +22,7 @@ use crate::id3v2::Id3v2;
 use crate::metadata::Metadata;
 use crate::probe_result;
 use crate::rational::Rational;
+use crate::raw_tags::RawTags;
 use crate::vorbis_comment::VorbisComment;
 
 const FLAC: &str = "FLAC";
@@ -47,6 +48,7 @@ struct FlacHeader {
     tags: Metadata,
     chapters: ChapterList,
     pictures: Vec<AttachedPicture>,
+    raw_tags: RawTags,
     /// Where the audio frames begin.
     data_offset: u64,
 }
@@ -70,23 +72,7 @@ pub fn probe<R: Read + Seek>(reader: &mut R, file_size: u64) -> Result<ProbeResu
     for picture in &header.pictures {
         streams.push(picture.stream_info(streams.len()));
     }
-    let mut timings: Vec<StreamTiming> = streams
-        .iter()
-        .map(|stream| StreamTiming {
-            time_base: if stream.index == 0 {
-                time_base
-            } else {
-                Rational {
-                    num: 1,
-                    den: 90_000,
-                }
-            },
-            start: None,
-            duration: None,
-            is_text: false,
-            bit_rate: None,
-        })
-        .collect();
+    let mut timings = stream_timings(&streams, time_base);
     // The first frame's time is 0; there is a frame when data follows.
     if header.data_offset < file_size {
         timings[0].start = Some(0);
@@ -113,10 +99,33 @@ pub fn probe<R: Read + Seek>(reader: &mut R, file_size: u64) -> Result<ProbeResu
         ..FormatInfo::default()
     };
     Ok(ProbeResult {
+        raw_tags: header.raw_tags,
         streams,
         chapters: header.chapters.finish(&timing),
         format,
     })
+}
+
+/// Untimed entries: the audio in `time_base`, pictures in 1/90000.
+fn stream_timings(streams: &[StreamInfo], time_base: Rational) -> Vec<StreamTiming> {
+    let mut timings = Vec::new();
+    for stream in streams {
+        timings.push(StreamTiming {
+            time_base: if stream.index == 0 {
+                time_base
+            } else {
+                Rational {
+                    num: 1,
+                    den: 90_000,
+                }
+            },
+            start: None,
+            duration: None,
+            is_text: false,
+            bit_rate: None,
+        });
+    }
+    timings
 }
 
 /// The FLAC stream before timing.
@@ -191,6 +200,7 @@ fn read_header<R: Read + Seek>(reader: &mut R, file_size: u64) -> Result<FlacHea
         }
     }
     header.data_offset = position;
+    header.raw_tags.id3v2.clone_from(&id3.frames);
     if header.tags.is_empty() {
         header.tags = id3.metadata;
     }
@@ -233,6 +243,7 @@ impl FlacHeader {
                     VorbisComment::read(block, &mut self.tags, &mut self.chapters)
                 {
                     self.pictures.extend(comments.pictures);
+                    self.raw_tags.vorbis.extend(comments.fields);
                 }
                 self.channel_mask_tag();
             }

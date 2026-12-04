@@ -12,6 +12,8 @@ use std::collections::BTreeMap;
 use serde::Deserialize;
 use serde::Serialize;
 
+use crate::raw_tags::RawTags;
+
 /// The whole probe.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct ProbeResult {
@@ -21,6 +23,9 @@ pub struct ProbeResult {
     pub chapters: Vec<ChapterInfo>,
     #[serde(default)]
     pub format: FormatInfo,
+    /// The tags as stored (native readers only; empty after ffprobe).
+    #[serde(skip)]
+    pub raw_tags: RawTags,
 }
 
 /// ffprobe's `format` object.

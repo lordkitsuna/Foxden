@@ -5,6 +5,7 @@
 //! [`ProbeError::Unsupported`]: the caller falls back to ffprobe, whose JSON
 //! deserializes into the same type.
 
+mod ape_tag;
 mod attached_picture;
 mod audio;
 mod av1;
@@ -35,6 +36,7 @@ mod picture_size;
 mod probe_error;
 mod probe_result;
 mod rational;
+mod raw_tags;
 mod video_params;
 mod vorbis_comment;
 mod vorbis_parser;
@@ -69,6 +71,13 @@ pub use probe_result::ProbeResult;
 pub use probe_result::SideData;
 pub use probe_result::StreamInfo;
 pub use probe_result::seconds_text;
+pub use raw_tags::ApeItem;
+pub use raw_tags::Id3v2Frame;
+pub use raw_tags::MatroskaSimpleTag;
+pub use raw_tags::Mp4Data;
+pub use raw_tags::Mp4Item;
+pub use raw_tags::RawTags;
+pub use raw_tags::VorbisField;
 
 /// Probes the media file at `path`.
 ///

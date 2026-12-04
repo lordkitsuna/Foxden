@@ -29,6 +29,7 @@ use crate::mp4::track::Track;
 use crate::picture_size;
 use crate::probe_result;
 use crate::rational::Rational;
+use crate::raw_tags::RawTags;
 
 /// The largest `moov` read into memory.
 const MOOV_LIMIT: u64 = 256 * 1024 * 1024;
@@ -77,16 +78,12 @@ pub fn probe<R: Read + Seek>(reader: &mut R, file_size: u64) -> Result<ProbeResu
         .map(read_mvhd)
         .transpose()?
         .unwrap_or_else(MovieHeader::identity);
-    let mut tracks = Vec::new();
-    for found in boxes::children(&moov)? {
-        if &found.kind == b"trak" {
-            tracks.push(track::parse(found.payload)?);
-        }
-    }
+    let tracks = read_tracks(&moov)?;
     let MovieMetadata {
         tags,
         chapters: nero,
         covers,
+        raw_items,
     } = metadata::read(&moov)?;
     if let Some(created) = header.creation_time.and_then(metadata::creation_time) {
         format_tags.insert("creation_time".to_owned(), created);
@@ -119,10 +116,22 @@ pub fn probe<R: Read + Seek>(reader: &mut R, file_size: u64) -> Result<ProbeResu
         None => nero_chapters(&nero, &format),
     };
     Ok(ProbeResult {
+        raw_tags: RawTags::from_mp4(raw_items),
         streams,
         chapters,
         format,
     })
+}
+
+/// Every `trak` of the `moov`.
+fn read_tracks(moov: &[u8]) -> Result<Vec<Track>, ProbeError> {
+    let mut tracks = Vec::new();
+    for found in boxes::children(moov)? {
+        if &found.kind == b"trak" {
+            tracks.push(track::parse(found.payload)?);
+        }
+    }
+    Ok(tracks)
 }
 
 fn read_mvhd(mvhd: &[u8]) -> Result<MovieHeader, ProbeError> {

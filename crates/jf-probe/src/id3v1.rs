@@ -6,7 +6,7 @@ use crate::metadata::Metadata;
 /// Adds the tag's fields to `metadata` when `tail` (the file's last 128
 /// bytes) is one.
 pub fn read(tail: &[u8], metadata: &mut Metadata) {
-    if tail.len() != 128 || !tail.starts_with(b"TAG") {
+    if !is_tag(tail) {
         return;
     }
     for (key, at, length) in [
@@ -27,6 +27,12 @@ pub fn read(tail: &[u8], metadata: &mut Metadata) {
     if let Some(genre) = GENRES.get(usize::from(tail[127])) {
         metadata.set("genre", Some(genre));
     }
+}
+
+/// Whether `tail` (the file's last 128 bytes) is an ID3v1 tag.
+#[must_use]
+pub fn is_tag(tail: &[u8]) -> bool {
+    tail.len() == 128 && tail.starts_with(b"TAG")
 }
 
 /// Up to the first NUL, with trailing spaces removed.

@@ -9,6 +9,7 @@ use crate::FormatInfo;
 use crate::ProbeError;
 use crate::ProbeResult;
 use crate::StreamInfo;
+use crate::ape_tag;
 use crate::audio::AudioParams;
 use crate::byte_cursor;
 use crate::chapter_list::ChapterList;
@@ -24,6 +25,7 @@ use crate::mpeg_audio_header::SAME_HEADER_MASK;
 use crate::probe_result;
 use crate::rational;
 use crate::rational::Rational;
+use crate::raw_tags::RawTags;
 
 const MP3: &str = "MP3";
 /// The least common multiple of all MPEG audio sample rates.
@@ -50,6 +52,21 @@ struct VbrInfo {
     encoder: Option<String>,
 }
 
+/// The tags as stored: ID3v2 frames, an APEv2 tag and an ID3v1 tag.
+fn raw_tags<R: Read + Seek>(
+    reader: &mut R,
+    id3: &Id3v2,
+    tail: &[u8],
+    file_size: u64,
+) -> Result<RawTags, ProbeError> {
+    Ok(RawTags {
+        id3v2: id3.frames.clone(),
+        id3v1: id3v1::is_tag(tail).then(|| tail.to_vec()),
+        ape: ape_tag::read_tail(reader, file_size)?,
+        ..RawTags::default()
+    })
+}
+
 /// Probes an MPEG audio file of `file_size` bytes.
 ///
 /// # Errors
@@ -58,12 +75,15 @@ struct VbrInfo {
 pub fn probe<R: Read + Seek>(reader: &mut R, file_size: u64) -> Result<ProbeResult, ProbeError> {
     let id3 = Id3v2::read(reader, file_size)?;
     let mut tags = id3.metadata.clone();
-    if tags.is_empty() && file_size > 128 {
-        id3v1::read(
-            &byte_cursor::read_at(reader, file_size - 128, 128)?,
-            &mut tags,
-        );
+    let tail = if file_size > 128 {
+        byte_cursor::read_at(reader, file_size - 128, 128)?
+    } else {
+        Vec::new()
+    };
+    if tags.is_empty() {
+        id3v1::read(&tail, &mut tags);
     }
+    let raw_tags = raw_tags(reader, &id3, &tail, file_size)?;
     let mut offset = id3.end;
     let first = header_at(reader, offset)?;
     let mut vbr = VbrInfo::default();
@@ -105,6 +125,7 @@ pub fn probe<R: Read + Seek>(reader: &mut R, file_size: u64) -> Result<ProbeResu
     }
     id3.private_tags(&mut tags);
     Ok(ProbeResult {
+        raw_tags,
         format: format_info(&streams, &timing, file_size, tags),
         chapters: chapters(&id3).finish(&timing),
         streams,

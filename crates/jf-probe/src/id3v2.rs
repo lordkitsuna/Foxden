@@ -13,6 +13,7 @@ use crate::codec_names;
 use crate::id3v1_genres::GENRES;
 use crate::metadata::Metadata;
 use crate::picture_size;
+use crate::raw_tags::Id3v2Frame;
 
 /// The largest tag read into memory.
 const TAG_LIMIT: u64 = 64 * 1024 * 1024;
@@ -80,6 +81,9 @@ pub struct Id3v2 {
     pub chapters: Vec<Id3Chapter>,
     /// `PRIV` frames: owner and data.
     pub private: Vec<(String, Vec<u8>)>,
+    /// Every readable frame as stored (encrypted and compressed ones
+    /// left out), for ATL-style tag reading.
+    pub frames: Vec<Id3v2Frame>,
     /// Where the tags end.
     pub end: u64,
 }
@@ -188,6 +192,13 @@ impl Id3v2 {
             let Some(raw) = frame_body(data, position, size, frame_flags) else {
                 break;
             };
+            self.keep_frame(
+                version,
+                id,
+                raw,
+                unsync || frame_flags & FLAG_UNSYNC != 0,
+                frame_flags,
+            );
             if frame_flags & FLAG_ENCRYPTION != 0 {
                 // Skipped, as ffmpeg does.
             } else if is_handled(id, is_v34) {
@@ -206,6 +217,22 @@ impl Id3v2 {
             position = next;
         }
         Ok(())
+    }
+
+    /// Keeps a readable frame (not encrypted or compressed) as stored.
+    fn keep_frame(&mut self, version: u8, id: &[u8], raw: &[u8], unsync: bool, flags: u16) {
+        if flags & (FLAG_ENCRYPTION | FLAG_COMPRESSION) != 0 || id[0] == 0 {
+            return;
+        }
+        self.frames.push(Id3v2Frame {
+            version,
+            id: String::from_utf8_lossy(id).into_owned(),
+            data: if unsync {
+                remove_unsync(raw)
+            } else {
+                raw.to_vec()
+            },
+        });
     }
 
     fn frame(&mut self, id: &[u8], frame: &[u8], is_v34: bool) {

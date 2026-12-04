@@ -78,6 +78,7 @@ pub const TAGS: u32 = 0x1254_C367;
 pub const TAG: u32 = 0x7373;
 pub const TARGETS: u32 = 0x63C0;
 pub const TARGET_TYPE: u32 = 0x63CA;
+pub const TARGET_TYPE_VALUE: u32 = 0x68CA;
 pub const TAG_TRACK_UID: u32 = 0x63C5;
 pub const TAG_CHAPTER_UID: u32 = 0x63C4;
 pub const TAG_ATTACHMENT_UID: u32 = 0x63C6;

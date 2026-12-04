@@ -22,6 +22,7 @@ use crate::format_timing::StreamTiming;
 use crate::metadata::Metadata;
 use crate::probe_result;
 use crate::rational::Rational;
+use crate::raw_tags::RawTags;
 use crate::wave_format;
 use crate::wave_format::WaveFormat;
 
@@ -117,6 +118,7 @@ pub fn probe<R: Read + Seek>(reader: &mut R, file_size: u64) -> Result<ProbeResu
         ..FormatInfo::default()
     };
     Ok(ProbeResult {
+        raw_tags: RawTags::default(),
         streams: vec![stream],
         chapters: header.chapters.finish(&timing),
         format: format_info,

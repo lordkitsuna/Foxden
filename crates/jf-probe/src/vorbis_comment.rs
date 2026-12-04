@@ -5,6 +5,7 @@ use crate::attached_picture::AttachedPicture;
 use crate::chapter_list::ChapterList;
 use crate::metadata::Metadata;
 use crate::rational::Rational;
+use crate::raw_tags::VorbisField;
 
 /// `ff_vorbiscomment_metadata_conv`.
 pub const CONVERSIONS: [(&str, &str); 4] = [
@@ -18,6 +19,9 @@ pub const CONVERSIONS: [(&str, &str); 4] = [
 #[derive(Debug, Default)]
 pub struct VorbisComment {
     pub pictures: Vec<AttachedPicture>,
+    /// Every `name=value` comment as stored (name as Latin-1, value as
+    /// UTF-8), for ATL-style tag reading.
+    pub fields: Vec<VorbisField>,
 }
 
 impl VorbisComment {
@@ -63,6 +67,10 @@ impl VorbisComment {
             return;
         };
         let (key, value) = (&comment[..equals], &comment[equals + 1..]);
+        self.fields.push(VorbisField {
+            name: key.iter().map(|byte| char::from(*byte)).collect(),
+            value: String::from_utf8_lossy(value).into_owned(),
+        });
         if key.is_empty() || value.is_empty() {
             return;
         }
