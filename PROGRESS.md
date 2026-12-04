@@ -30,6 +30,7 @@ P7.6c3 probes new or changed media files and applies embedded track tags
 (`build::probe_media`).
 P7.6d runs a whole library scan (`scan::scan_library`, `ScanReport`,
 `remove_deleted_libraries`); an unchanged rescan writes no rows.
+P7.6e benchmarks a 5000-item scan (`docs/performance.md`).
 Phase 6 (local metadata, jf-library `metadata`) is done: NFO readers for
 every item kind (P6.1–P6.4a), embedded audio tags read the way ATL does
 on jf-probe's own tag readers (P6.4b, ADR 0013) and mapped like
@@ -51,9 +52,10 @@ for P20.9. ADR 0012: wire shape stays exact, values parsed from user data
 may be corrected.
 
 ## Next
-P7.6e (PLAN.md, Phase 7): a synthetic-library scan benchmark (criterion,
-PLAN 3.3): generate a library of a few thousand movies/episodes/tracks
-(empty or tiny files, NFOs), measure the first scan and an unchanged
-rescan against the dev database, record the numbers in HISTORY and
-`docs/` (performance notes). Check how other benchmarks in the workspace
-are set up (and whether criterion is already a dependency) first.
+P7.7 (PLAN.md, Phase 7): scheduled library scan task and file-system
+watching (`LibraryMonitor`, real-time monitor option): read PLAN's P7.7
+text, Jellyfin's `RefreshMediaLibraryTask`, `LibraryMonitor` and
+`ScheduledTasksController` parts that apply; wire `scan_library` and
+`remove_deleted_libraries` into the server (state, `refreshLibrary` on the
+LibraryStructure endpoints, `POST /Library/Refresh`). Phase 7 ends after
+P7.7: then check in with the user with a summary of the phase.

@@ -18,9 +18,14 @@ tokio = { workspace = true }
 tracing = { workspace = true }
 
 [dev-dependencies]
+criterion = { workspace = true }
 sqlx = { workspace = true }
 tempfile = { workspace = true }
 uuid = { workspace = true }
+
+[[bench]]
+name = "library_scan"
+harness = false
 
 [lints]
 workspace = true

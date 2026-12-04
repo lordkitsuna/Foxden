@@ -1008,3 +1008,14 @@ commit hashes here; `git log --oneline` has them.
   rows (xmin over items, files, ancestors, provider ids), vanished files
   removed, no removals with an offline folder, removed libraries;
   mutation-checked.
+
+## P7.6e: scan benchmark
+- jf-library `benches/library_scan.rs` (criterion 0.8.2, async tokio):
+  creates its own database from `DATABASE_URL` (skipped without it), a
+  synthetic movies/TV/music tree of 5000 items, and measures a first scan
+  (database emptied before each, untimed) and an unchanged rescan
+  (asserted to write no rows). On the 2-CPU dev container: first scan
+  1.35 s, unchanged rescan 1.17 s. Numbers and notes in
+  `docs/performance.md`.
+- Installed: criterion 0.8.2 (dev-dependency, default features off,
+  `async_tokio` + `cargo_bench_support`).
