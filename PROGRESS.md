@@ -6,7 +6,8 @@ work goes to `HISTORY.md`, lasting facts to `docs/` (see AGENTS.md).
 ## State
 Phase 6 (local metadata, jf-library `metadata`) is in progress: P6.1
 reads the NFO fields common to every item kind into `NfoData`; P6.2 reads
-`tvshow.nfo`, `season.nfo` and episode NFOs (multi-episode included).
+`tvshow.nfo`, `season.nfo` and episode NFOs (multi-episode included);
+P6.3 reads movie and music video NFOs with collections.
 Phase 5 (native probe, `jf-probe`) is done. MP4, Matroska/WebM, WAV,
 FLAC, MP3/MP2 and Ogg are read natively; AVI, MPEG-TS and ASF fall back to
 ffprobe (ADR 0009). P5.4a–f read codec headers: video (H.264, HEVC with
@@ -25,9 +26,11 @@ Phase 4 is done; ADR 0010 (remote channels via rustpiped)
 is accepted for P20.9.
 
 ## Next
-P6.3 (PLAN.md, Phase 6): movie NFOs (`movie.nfo`, `<name>.nfo`,
-`VIDEO_TS.nfo`) and collections (`<set>`), from
-`.agent-tmp/jfsrc/xbmc/MovieNfoParser.cs`: `<id>` (IMDb or TMDB),
-`<set>` with `tmdbcolid`, `<artist>`/`<album>` for music videos, links
-after the XML (`LinkKind::Movie` is ready). Fixture
-`testdata/nfo/radarr-movie.nfo`.
+P6.4 (PLAN.md, Phase 6): music. `artist.nfo` and `album.nfo`
+(`ArtistNfoParser`, `AlbumNfoParser` in `MediaBrowser.XbmcMetadata/Parsers`
+or the `MediaBrowser.LocalMetadata` equivalents: fetch from GitHub at
+v10.11.11 into `.agent-tmp/jfsrc/`), and embedded tags via lofty (titles,
+track/disc numbers, album artist, MusicBrainz ids; tags win over NFO for
+tracks). Check lofty's API in its source (`scripts/crate-info lofty
+--src` after adding it) and its license with cargo deny. No Lidarr NFO
+fixtures yet: the user may add `artist.nfo`/`album.nfo`.

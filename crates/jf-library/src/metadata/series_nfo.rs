@@ -67,20 +67,7 @@ pub fn read_series(document: &str) -> SeriesNfo {
 
 fn apply_series_field(element: &XmlElement, series: &mut SeriesNfo) {
     match element.name.as_str() {
-        "id" => {
-            let ids = &mut series.common.provider_ids;
-            ids.set("Tmdb", element.attribute("TMDB").unwrap_or_default());
-            ids.set("Tvdb", element.attribute("TVDB").unwrap_or_default());
-            let content = element.text();
-            // The content may be anything (Kodi), so only an IMDb-looking id
-            // is taken.
-            let imdb = match element.attribute("IMDB").filter(|imdb| !imdb.is_empty()) {
-                Some(imdb) => imdb.to_owned(),
-                None if content.starts_with("tt") => content,
-                None => String::new(),
-            };
-            ids.set("Imdb", &imdb);
-        }
+        "id" => provider_links::read_kodi_id(element, &mut series.common.provider_ids),
         "airs_dayofweek" => {
             let day = element.text();
             if !day.is_empty() {

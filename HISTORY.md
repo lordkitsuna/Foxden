@@ -678,3 +678,11 @@ commit hashes here; `git log --oneline` has them.
   ADR 0012).
 - Tests on the Sonarr fixtures and hand-written documents;
   mutation-checked.
+
+## P6.3: movie NFOs
+- `read_movie`: `<id>` (shared with series as `read_kodi_id`), `<set>`
+  as a collection (old text form or `<name>`, first text wins, trimmed,
+  ADR 0012; `tmdbcolid`), `<artist>`/`<album>` for music videos, IMDb
+  and TMDB links after the XML. `VIDEO_TS.nfo` is out of scope (DVD
+  folders are not items, ADR 0003); file pairing is jf-naming's.
+- Radarr fixture test; mutation-checked.

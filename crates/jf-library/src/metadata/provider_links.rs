@@ -3,6 +3,8 @@
 
 use jf_core::ProviderIds;
 
+use crate::metadata::xml_tree::XmlElement;
+
 /// Digits an IMDb id has after "tt".
 const IMDB_MIN_DIGITS: usize = 7;
 const IMDB_MAX_DIGITS: usize = 8;
@@ -10,7 +12,6 @@ const IMDB_MAX_DIGITS: usize = 8;
 /// Which links an item kind takes besides IMDb.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LinkKind {
-    #[expect(dead_code, reason = "movie NFOs arrive in P6.3")]
     Movie,
     Series,
 }
@@ -63,6 +64,20 @@ fn find_id_after<'a>(text: &'a str, marker: &str) -> Option<&'a str> {
     let after = &text[text.find(marker)? + marker.len()..];
     let digits = after.bytes().take_while(u8::is_ascii_digit).count();
     (digits > 0).then(|| &after[..digits])
+}
+
+/// `<id>` in movie and series NFOs: TMDB, TVDB and IMDB attributes, and
+/// content only when it looks like an IMDb id (Kodi allows anything).
+pub fn read_kodi_id(element: &XmlElement, ids: &mut ProviderIds) {
+    ids.set("Tmdb", element.attribute("TMDB").unwrap_or_default());
+    ids.set("Tvdb", element.attribute("TVDB").unwrap_or_default());
+    let content = element.text();
+    let imdb = match element.attribute("IMDB").filter(|imdb| !imdb.is_empty()) {
+        Some(imdb) => imdb.to_owned(),
+        None if content.starts_with("tt") => content,
+        None => String::new(),
+    };
+    ids.set("Imdb", &imdb);
 }
 
 /// The XML part of an NFO that may end in links, and the text after its
