@@ -1,5 +1,6 @@
 //! Local metadata: Kodi NFO files as media managers write them.
 
+mod audio_tags;
 mod common_fields;
 mod episode_nfo;
 mod item_nfo;
@@ -12,6 +13,12 @@ mod season_nfo;
 mod series_nfo;
 mod xml_tree;
 
+pub use audio_tags::AdditionalField;
+pub use audio_tags::AtlTrack;
+pub use audio_tags::LyricsSource;
+pub use audio_tags::SEPARATOR;
+pub use audio_tags::SyncedLine;
+pub use audio_tags::atl_track;
 pub use common_fields::apply_common;
 pub use episode_nfo::EpisodeNfo;
 pub use episode_nfo::EpisodeNumbers;

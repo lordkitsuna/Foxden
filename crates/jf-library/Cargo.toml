@@ -8,6 +8,7 @@ license.workspace = true
 [dependencies]
 chrono = { workspace = true }
 jf-core = { path = "../jf-core" }
+jf-probe = { path = "../jf-probe" }
 quick-xml = { workspace = true }
 
 [lints]

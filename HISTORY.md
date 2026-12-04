@@ -710,3 +710,17 @@ commit hashes here; `git log --oneline` has them.
   data atoms with type), Matroska top-level SimpleTags with
   `TargetTypeValue` (parsed now; 30 when absent, as ATL).
 - Fixture and unit tests; mutation-checked.
+
+## P6.4b2: the ATL view of audio tags
+- jf-library `metadata::audio_tags`: per-format decoders into ATL's
+  `TagData` (ID3v2 encodings and BOMs, v2.4 NUL-separated values, v2.3
+  kept whole, TXXX keys, genre numbers with ATL's own genre names, USLT
+  and SYLT lyrics; ID3v1; APEv2; Vorbis with repeats joined; MP4 classes,
+  `trkn`/`disk`, one-based `gnre`, `----` keys; Matroska
+  `<target>.<name>`), ATL's field maps, `MetadataHolder.Date` (longest
+  recording date first, year + ddMM, digit-only forms), track/disc via
+  `ParseFirstIntegerPart`, and `atl_track` merging ID3v2, APE, native and
+  ID3v1 in that order. Fixes (ADR 0012): no 0001-01-01 date; BOMs in
+  later ID3v2.4 values dropped.
+- jf-library depends on jf-probe. Unit and fixture tests;
+  mutation-checked.
