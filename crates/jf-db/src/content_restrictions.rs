@@ -11,8 +11,8 @@ use uuid::Uuid;
 
 use crate::UserDetails;
 
-/// A user's limits on browsable content. The default restricts nothing
-/// (API keys, the server itself).
+/// A user's limits on browsable content. The default is a user with
+/// access to everything.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ContentRestrictions {
     /// The libraries (CollectionFolder ids) the user may browse; `None`
@@ -33,7 +33,10 @@ pub struct ContentRestrictions {
 /// How the library restriction applies to a query.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum LibraryScope {
-    /// Only items inside the allowed libraries (a query over everything).
+    /// Only items inside the allowed libraries (a query over everything):
+    /// Jellyfin keeps items whose `TopParent` is one of the user's views,
+    /// which leaves out root folders, the libraries themselves, by-name
+    /// items (people, genres) and extras (no parent, so no top parent).
     Inside,
     /// Items outside every library (roots, people, genres) pass too: the
     /// query names its parent or its items.
@@ -78,20 +81,26 @@ impl ContentRestrictions {
 
     /// Appends ` AND ...` conditions for these restrictions on `items i`.
     pub(crate) fn push_conditions(&self, scope: LibraryScope, sql: &mut QueryBuilder<Postgres>) {
-        if let Some(libraries) = &self.libraries {
-            let ids: Vec<Uuid> = libraries.iter().map(|id| id.as_uuid()).collect();
-            match scope {
-                LibraryScope::Inside => {
+        let ids: Option<Vec<Uuid>> = self
+            .libraries
+            .as_ref()
+            .map(|libraries| libraries.iter().map(|id| id.as_uuid()).collect());
+        match (scope, ids) {
+            (LibraryScope::Inside, ids) => {
+                // `<>` also drops items without a top parent.
+                sql.push(" AND i.owner_id IS NULL AND i.top_parent_id <> i.id");
+                if let Some(ids) = ids {
                     sql.push(" AND i.top_parent_id = ANY(")
                         .push_bind(ids)
                         .push(")");
                 }
-                LibraryScope::NotInOthers => {
-                    sql.push(" AND (i.top_parent_id IS NULL OR i.top_parent_id = ANY(")
-                        .push_bind(ids)
-                        .push("))");
-                }
             }
+            (LibraryScope::NotInOthers, Some(ids)) => {
+                sql.push(" AND (i.top_parent_id IS NULL OR i.top_parent_id = ANY(")
+                    .push_bind(ids)
+                    .push("))");
+            }
+            (LibraryScope::NotInOthers, None) => {}
         }
         if let Some(max) = self.max_parental_rating {
             push_rating_at_most(max, sql);

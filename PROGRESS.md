@@ -11,6 +11,10 @@ P8.1a gives jf-db `ItemQuery` the user's content restrictions
 series status, ...), ADR 0015. P8.1b scores parental ratings
 (`jf_core::parental_rating`) and the scanner sets each item's inherited
 rating and unrated kind (`build::assign_parental_ratings`).
+P8.1c serves `GET /Items` and `GET /Users/{userId}/Items`
+(`jf_api::items_routes`, `ItemsRequest`, `DtoOptions`, a base
+`BaseItemDto`); filters without stored data are accepted and ignored
+(docs/wire-format.md, "Item lists").
 Phase 7 (library scanning) is in progress: P7.0 gives jf-db a scan
 write path: batch saves (`ItemRepository::save_many`) and ancestor writes
 (`save_ancestors`, subtree moves in `set_ancestors`) that rewrite only
@@ -64,6 +68,6 @@ for P20.9. ADR 0012: wire shape stays exact, values parsed from user data
 may be corrected.
 
 ## Next
-P8.1c: `GET /Items` and `GET /Users/{userId}/Items` (ItemsController
-`GetItems`): query string parsing, parent resolution and visibility, user
-restrictions via `ContentRestrictions::for_user`, a base `BaseItemDto`.
+P8.1d: `GET /UserItems/Resume` and `GET /Users/{userId}/Items/Resume`,
+and the item user data endpoints (`GET`/`POST /UserItems/{itemId}/UserData`
+and their `/Users/{userId}/...` forms), with `UserItemDataDto`.

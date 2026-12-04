@@ -1102,3 +1102,26 @@ commit hashes here; `git log --oneline` has them.
   Mutation-checked; equivalent mutants: the "Rated :" prefix (the ":" rule
   gives the same score), the empty right part after ":" (the "-" rule then
   also fails), first vs last `gb` system (identical).
+
+## P8.1c: GET /Items and GET /Users/{userId}/Items
+- jf-api `items_routes` (`ITEMS_ROUTES`; the obsolete `/Users/{userId}/Items` in `HIDDEN_ITEMS_ROUTES`, outside the spec): `GetItems` — user resolution
+  (`GetUserId`, 403/404/400), parent resolution (BoxSet-only drops the
+  parent, unknown parent 400, user root or root by default), library
+  visibility (401 text), the unfiltered library listing of the user root,
+  descendants/children queries, request order for `ids`; `QueryResult`
+  start index and total as Jellyfin.
+- `ItemsRequest` reads every `GetItems` parameter into an `ItemQuery`
+  (filters list, `GetOrderBy`, location types, rating scores, the albums
+  by artist default sort); `DtoOptions` (fields, images, user data,
+  `AddClientFields`); `item_dto::base_item_dto` the always-present DTO
+  fields; `item_list` lookups and DTO lists (collection types from the
+  library rows).
+- jf-db: `ItemQuery::restrictions` is optional (`None` for API keys); a
+  user query over everything keeps only items inside the user's
+  libraries (no libraries themselves, roots, by-name items or extras, as
+  Jellyfin's top parents). `ValueFilters` gains artist and album names.
+  New sort keys per `OrderMapper` (album, artist, album artist, studio,
+  video bitrate, unplayed; official rating by score; premiere date with
+  the production year fallback; others by sort name).
+- Tests: `jf-api/tests/items_routes.rs` (5, through `api_router`),
+  request parsing and DTO unit tests, sort keys; mutation-checked.

@@ -1,6 +1,7 @@
 //! `ItemQuery` content restrictions and the `/Items` filters (P8.1a).
 
 use chrono::Duration;
+use chrono::TimeZone;
 use chrono::Utc;
 use jf_core::AudioData;
 use jf_core::ExtraType;
@@ -16,9 +17,12 @@ use jf_core::localization::RatingScore;
 use jf_db::ContentRestrictions;
 use jf_db::Database;
 use jf_db::ItemQuery;
+use jf_db::ItemSortField;
 use jf_db::ParentFilter;
 use jf_db::PresenceFilters;
 use jf_db::RatingFilters;
+use jf_db::SortDirection;
+use jf_db::SortSpec;
 use jf_db::ValueFilters;
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -79,6 +83,7 @@ fn heat(movies: &Item) -> Item {
         person("Michael Mann", PersonKind::Director),
     ];
     heat.is_locked = true;
+    heat.dates.production_year = Some(1995);
     heat.dates.date_last_saved = Some(Utc::now() - Duration::days(3));
     heat
 }
@@ -155,14 +160,18 @@ fn music() -> [Item; 4] {
 
 async fn fixture(pool: PgPool) -> Fixture {
     let db = Database::from_pool(pool.clone()).await.expect("migrates");
-    let movies = new_item(ItemKind::CollectionFolder, "/movies", "Movies", None);
-    let kids = new_item(ItemKind::CollectionFolder, "/kids", "Kids", None);
+    let mut movies = new_item(ItemKind::CollectionFolder, "/movies", "Movies", None);
+    let mut kids = new_item(ItemKind::CollectionFolder, "/kids", "Kids", None);
+    // A library is its own top parent, as the scanner stores it.
+    movies.links.top_parent_id = Some(movies.id);
+    kids.links.top_parent_id = Some(kids.id);
     let heat = heat(&movies);
     let amelie = amelie(&movies);
     let [expanse, episode] = series(&movies);
     let mut bluey = new_item(ItemKind::Movie, "/kids/Bluey.mkv", "Bluey", Some(&kids));
     bluey.ratings.official_rating = Some("TV-Y".to_owned());
     bluey.ratings.inherited_parental_rating_value = Some(0);
+    bluey.dates.premiere_date = Utc.with_ymd_and_hms(2018, 10, 1, 0, 0, 0).single();
     let extras = [
         extra(&heat, "Heat trailer", ExtraType::Trailer, &movies),
         extra(&heat, "Making Heat", ExtraType::Featurette, &movies),
@@ -255,30 +264,42 @@ async fn libraries_limit_queries_over_everything(pool: PgPool) {
         ..ContentRestrictions::default()
     };
     let everything = ItemQuery {
-        restrictions: restrictions.clone(),
+        restrictions: Some(restrictions.clone()),
         ..ItemQuery::default()
     };
     assert_eq!(names(&f, everything).await, ["Bluey"]);
     // Listed items outside the user's libraries are dropped; items outside
     // every library (genres, artists) are not.
     let listed = ItemQuery {
-        restrictions,
+        restrictions: Some(restrictions),
         ids: vec![f.heat.id, f.bluey.id, f.crime.id],
         ..ItemQuery::default()
     };
     assert_eq!(names(&f, listed).await, ["Bluey", "CRIME"]);
     let all = ItemQuery {
-        restrictions: ContentRestrictions::default(),
+        restrictions: Some(ContentRestrictions::default()),
         ..movies_query()
     };
     assert_eq!(names(&f, all).await, ["Amélie", "Bluey", "Heat"]);
+    // A user query over everything leaves out the libraries themselves,
+    // extras and items outside every library, as Jellyfin's top parents.
+    let everything = ItemQuery {
+        restrictions: Some(ContentRestrictions::default()),
+        ..ItemQuery::default()
+    };
+    assert_eq!(
+        names(&f, everything).await,
+        ["Amélie", "Bluey", "Expanse", "Heat", "Pilot"]
+    );
+    let without_user = ItemQuery::default();
+    assert_eq!(names(&f, without_user).await.len(), 15, "everything");
 }
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn parental_rating_and_unrated_restrictions(pool: PgPool) {
     let f = fixture(pool).await;
     let limited = |restrictions: ContentRestrictions| ItemQuery {
-        restrictions,
+        restrictions: Some(restrictions),
         ..movies_query()
     };
     let max_pg13 = ContentRestrictions {
@@ -319,10 +340,10 @@ async fn parental_rating_and_unrated_restrictions(pool: PgPool) {
     assert_eq!(names(&f, limited(max_17)).await.len(), 3, "17 <= 17");
     // Items without an unrated kind are never blocked as unrated.
     let series = ItemQuery {
-        restrictions: ContentRestrictions {
+        restrictions: Some(ContentRestrictions {
             blocked_unrated: vec!["Movie".to_owned(), "Series".to_owned()],
             ..ContentRestrictions::default()
-        },
+        }),
         include_kinds: vec![ItemKind::Series],
         ..ItemQuery::default()
     };
@@ -333,7 +354,7 @@ async fn parental_rating_and_unrated_restrictions(pool: PgPool) {
 async fn tags_restrict_items_and_their_series(pool: PgPool) {
     let f = fixture(pool).await;
     let in_movies = |restrictions: ContentRestrictions| ItemQuery {
-        restrictions,
+        restrictions: Some(restrictions),
         parent: Some(ParentFilter::Children(f.movies.id)),
         ..ItemQuery::default()
     };
@@ -343,7 +364,7 @@ async fn tags_restrict_items_and_their_series(pool: PgPool) {
     };
     assert_eq!(names(&f, in_movies(blocked.clone())).await, ["Heat"]);
     let episodes = ItemQuery {
-        restrictions: blocked,
+        restrictions: Some(blocked),
         include_kinds: vec![ItemKind::Episode],
         ..ItemQuery::default()
     };
@@ -353,7 +374,7 @@ async fn tags_restrict_items_and_their_series(pool: PgPool) {
         ..ContentRestrictions::default()
     };
     let everything = ItemQuery {
-        restrictions: allowed,
+        restrictions: Some(allowed),
         ..ItemQuery::default()
     };
     assert_eq!(names(&f, everything).await, ["Expanse", "Pilot"]);
@@ -676,7 +697,7 @@ async fn status_lock_dates_and_airing(pool: PgPool) {
         is_unaired: Some(false),
         ..ItemQuery::default()
     };
-    assert!(names(&f, aired).await.is_empty(), "no premiere dates");
+    assert_eq!(names(&f, aired).await, ["Bluey"], "premiered in 2018");
     // Unused fixture items keep their place in the scenario.
     assert_ne!(f.expanse.id, f.amelie.id, "distinct items");
 }
@@ -732,4 +753,32 @@ async fn restrictions_come_from_the_user(pool: PgPool) {
         None,
         "all folders"
     );
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn jellyfins_sort_keys(pool: PgPool) {
+    let f = fixture(pool).await;
+    let sorted = |field: ItemSortField, direction: SortDirection| ItemQuery {
+        user_id: Some(f.user),
+        sort: vec![SortSpec { field, direction }],
+        ..movies_query()
+    };
+    // The inherited score, unrated first.
+    let by_rating = sorted(ItemSortField::OfficialRating, SortDirection::Ascending);
+    assert_eq!(names(&f, by_rating).await, ["Amélie", "Bluey", "Heat"]);
+    // Without a premiere date, January 1 of the production year.
+    let by_date = sorted(ItemSortField::PremiereDate, SortDirection::Ascending);
+    assert_eq!(names(&f, by_date).await, ["Amélie", "Heat", "Bluey"]);
+    let by_studio = sorted(ItemSortField::Studio, SortDirection::Descending);
+    assert_eq!(names(&f, by_studio).await[0], "Heat");
+    for field in [
+        ItemSortField::Album,
+        ItemSortField::Artist,
+        ItemSortField::AlbumArtist,
+        ItemSortField::VideoBitRate,
+        ItemSortField::IsUnplayed,
+    ] {
+        let query = sorted(field, SortDirection::Ascending);
+        assert_eq!(names(&f, query).await.len(), 3, "{field:?} sorts");
+    }
 }

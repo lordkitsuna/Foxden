@@ -1,0 +1,403 @@
+//! `ItemsRequest`: the query string of `GET /Items` (ItemsController
+//! `GetItems`) read into an `ItemQuery`'s filters, sort and paging.
+
+use jf_core::ItemId;
+use jf_core::ItemKind;
+use jf_core::MediaType;
+use jf_core::PersonKind;
+use jf_core::SeriesStatus;
+use jf_core::parental_rating;
+use jf_db::ItemQuery;
+use jf_db::ItemSortField;
+use jf_db::PresenceFilters;
+use jf_db::RatingFilters;
+use jf_db::SortDirection;
+use jf_db::SortSpec;
+use jf_db::TotalCount;
+use jf_db::ValueFilters;
+use jf_model::JfDateTime;
+use jf_model::JfGuid;
+use jf_model::generated::enums::BaseItemKind;
+use jf_model::generated::enums::ItemFilter;
+use jf_model::generated::enums::ItemSortBy;
+use jf_model::generated::enums::LocationType;
+use jf_model::generated::enums::SortOrder;
+use uuid::Uuid;
+
+use crate::ApiError;
+use crate::QueryParams;
+
+/// The parts of a `GET /Items` request the controller decides on, and
+/// the query its filters make.
+#[derive(Debug, Clone)]
+pub struct ItemsRequest {
+    pub user_id: Option<Uuid>,
+    pub parent_id: Option<Uuid>,
+    pub recursive: bool,
+    /// `startIndex` as sent (echoed in the result).
+    pub start_index: Option<i32>,
+    /// Filters, sort and paging; no parent, user or restrictions yet.
+    pub query: ItemQuery,
+}
+
+impl ItemsRequest {
+    /// Reads the request; `server_country` scores `minOfficialRating` and
+    /// `maxOfficialRating`.
+    ///
+    /// # Errors
+    /// A scalar parameter does not parse (400).
+    pub fn from_query(params: &QueryParams, server_country: &str) -> Result<Self, ApiError> {
+        let include: Vec<BaseItemKind> = params.comma_list("includeItemTypes");
+        // Jellyfin lists collections wherever they are.
+        let boxsets_only = include == [BaseItemKind::BoxSet];
+        let start_index = params.optional::<i32>("startIndex")?;
+        let mut query = ItemQuery {
+            include_kinds: kinds(&include),
+            exclude_kinds: kinds(&params.comma_list("excludeItemTypes")),
+            ids: guids(params, "ids"),
+            exclude_ids: guids(params, "excludeItemIds"),
+            start_index: start_index.map_or(0, |index| u32::try_from(index).unwrap_or(0)),
+            limit: params
+                .optional::<i32>("limit")?
+                .map(|limit| u32::try_from(limit).unwrap_or(0)),
+            total_count: match params.optional_bool("enableTotalRecordCount")? {
+                Some(false) => TotalCount::Skip,
+                _ => TotalCount::Include,
+            },
+            sort: sort_specs(params),
+            ..ItemQuery::default()
+        };
+        read_flags(params, &mut query)?;
+        read_dates_and_names(params, &mut query)?;
+        query.values = value_filters(params);
+        query.ratings = rating_filters(params, server_country)?;
+        query.presence = presence_filters(params)?;
+        apply_item_filters(&params.comma_list("filters"), &mut query);
+        apply_default_sort(&mut query);
+        Ok(Self {
+            // `GetUserId` treats the empty GUID as absent.
+            user_id: optional_guid(params, "userId")?.filter(|id| !id.is_nil()),
+            parent_id: if boxsets_only {
+                None
+            } else {
+                optional_guid(params, "parentId")?
+            },
+            recursive: params.optional_bool("recursive")?.unwrap_or(false),
+            start_index,
+            query,
+        })
+    }
+}
+
+/// Yes/no filters and numbers.
+fn read_flags(params: &QueryParams, query: &mut ItemQuery) -> Result<(), ApiError> {
+    query.is_played = params.optional_bool("isPlayed")?;
+    query.is_favorite = params.optional_bool("isFavorite")?;
+    query.is_locked = params.optional_bool("isLocked")?;
+    query.is_unaired = params.optional_bool("isUnaired")?;
+    query.index_number = params.optional("indexNumber")?;
+    query.parent_index_number = params.optional("parentIndexNumber")?;
+    query.years = params.comma_list("years");
+    query.media_types = params
+        .comma_list::<String>("mediaTypes")
+        .iter()
+        .filter_map(|name| named(MediaType::ALL, name, |kind| kind.as_str()))
+        .collect();
+    query.series_statuses = params
+        .comma_list::<String>("seriesStatus")
+        .iter()
+        .filter_map(|name| named(SeriesStatus::ALL, name, |status| status.as_str()))
+        .collect();
+    // `IsVirtualItem ?? IsMissing`; a location list of 1-3 types decides
+    // whether virtual items are wanted.
+    let is_missing = params.optional_bool("isMissing")?;
+    let exclude: Vec<LocationType> = params.comma_list("excludeLocationTypes");
+    let include: Vec<LocationType> = params.comma_list("locationTypes");
+    let mut is_virtual = None;
+    if exclude.contains(&LocationType::Virtual) {
+        is_virtual = Some(false);
+    }
+    if (1..4).contains(&include.len()) {
+        is_virtual = Some(include.contains(&LocationType::Virtual));
+    }
+    query.is_virtual = is_virtual.or(is_missing);
+    Ok(())
+}
+
+/// Dates, search and name ranges.
+fn read_dates_and_names(params: &QueryParams, query: &mut ItemQuery) -> Result<(), ApiError> {
+    let date = |name: &str| -> Result<_, ApiError> {
+        Ok(params
+            .optional::<JfDateTime>(name)?
+            .map(JfDateTime::into_datetime))
+    };
+    query.min_premiere_date = date("minPremiereDate")?;
+    query.max_premiere_date = date("maxPremiereDate")?;
+    // Jellyfin compares both with the item's save date.
+    query.min_date_last_saved = date("minDateLastSaved")?.max(date("minDateLastSavedForUser")?);
+    query.search_term = params.get("searchTerm").map(str::to_owned);
+    query.name_starts_with = params.get("nameStartsWith").map(str::to_owned);
+    query.name_starts_with_or_greater = params.get("nameStartsWithOrGreater").map(str::to_owned);
+    query.name_less_than = params.get("nameLessThan").map(str::to_owned);
+    Ok(())
+}
+
+fn value_filters(params: &QueryParams) -> ValueFilters {
+    ValueFilters {
+        genres: params.pipe_list("genres"),
+        genre_ids: guids(params, "genreIds"),
+        tags: params.pipe_list("tags"),
+        studios: params.pipe_list("studios"),
+        studio_ids: guids(params, "studioIds"),
+        artists: params.pipe_list("artists"),
+        artist_ids: guids(params, "artistIds"),
+        album_artist_ids: guids(params, "albumArtistIds"),
+        contributing_artist_ids: guids(params, "contributingArtistIds"),
+        exclude_artist_ids: guids(params, "excludeArtistIds"),
+        albums: params.pipe_list("albums"),
+        album_ids: guids(params, "albumIds"),
+        person_ids: guids(params, "personIds")
+            .into_iter()
+            .map(|id| id.as_uuid())
+            .collect(),
+        person: params.get("person").map(str::to_owned),
+        person_kinds: params
+            .comma_list::<String>("personTypes")
+            .iter()
+            .filter_map(|name| named(PersonKind::ALL, name, |kind| kind.as_str()))
+            .collect(),
+    }
+}
+
+fn rating_filters(params: &QueryParams, server_country: &str) -> Result<RatingFilters, ApiError> {
+    let score = |name: &str| {
+        params
+            .get(name)
+            .filter(|rating| !rating.trim().is_empty())
+            .and_then(|rating| parental_rating::score(rating, None, server_country))
+    };
+    Ok(RatingFilters {
+        min_community_rating: params.optional("minCommunityRating")?,
+        min_critic_rating: params.optional("minCriticRating")?,
+        official_ratings: params.pipe_list("officialRatings"),
+        has_official_rating: params.optional_bool("hasOfficialRating")?,
+        has_parental_rating: params.optional_bool("hasParentalRating")?,
+        min_parental_rating: score("minOfficialRating"),
+        max_parental_rating: score("maxOfficialRating"),
+    })
+}
+
+fn presence_filters(params: &QueryParams) -> Result<PresenceFilters, ApiError> {
+    Ok(PresenceFilters {
+        has_overview: params.optional_bool("hasOverview")?,
+        has_imdb_id: params.optional_bool("hasImdbId")?,
+        has_tmdb_id: params.optional_bool("hasTmdbId")?,
+        has_tvdb_id: params.optional_bool("hasTvdbId")?,
+        has_trailer: params.optional_bool("hasTrailer")?,
+        has_special_feature: params.optional_bool("hasSpecialFeature")?,
+        has_theme_song: params.optional_bool("hasThemeSong")?,
+        has_theme_video: params.optional_bool("hasThemeVideo")?,
+    })
+}
+
+/// The `filters` list, applied in order as the controller does.
+fn apply_item_filters(filters: &[ItemFilter], query: &mut ItemQuery) {
+    for filter in filters {
+        match filter {
+            ItemFilter::Dislikes => query.is_liked = Some(false),
+            ItemFilter::Likes => query.is_liked = Some(true),
+            ItemFilter::IsFavorite => query.is_favorite = Some(true),
+            ItemFilter::IsFavoriteOrLikes => query.is_favorite_or_liked = Some(true),
+            ItemFilter::IsFolder => query.is_folder = Some(true),
+            ItemFilter::IsNotFolder => query.is_folder = Some(false),
+            ItemFilter::IsPlayed => query.is_played = Some(true),
+            ItemFilter::IsUnplayed => query.is_played = Some(false),
+            ItemFilter::IsResumable => query.is_resumable = Some(true),
+        }
+    }
+}
+
+/// With no sort asked for, an artist's albums come newest first.
+fn apply_default_sort(query: &mut ItemQuery) {
+    let by_artist = !query.values.artist_ids.is_empty() || !query.values.artists.is_empty();
+    if query.sort.is_empty() && by_artist && query.include_kinds == [ItemKind::MusicAlbum] {
+        query.sort = vec![
+            SortSpec {
+                field: ItemSortField::ProductionYear,
+                direction: SortDirection::Descending,
+            },
+            SortSpec {
+                field: ItemSortField::SortName,
+                direction: SortDirection::Ascending,
+            },
+        ];
+    }
+}
+
+/// `RequestHelpers.GetOrderBy`: each key with its order, or the first
+/// order (ascending when none) for keys without one.
+fn sort_specs(params: &QueryParams) -> Vec<SortSpec> {
+    let keys: Vec<ItemSortBy> = params.comma_list("sortBy");
+    let orders: Vec<SortOrder> = params.comma_list("sortOrder");
+    let direction = |order: SortOrder| match order {
+        SortOrder::Ascending => SortDirection::Ascending,
+        SortOrder::Descending => SortDirection::Descending,
+    };
+    let fallback = orders
+        .first()
+        .copied()
+        .map_or(SortDirection::Ascending, direction);
+    let mut specs = Vec::with_capacity(keys.len());
+    for (index, key) in keys.iter().enumerate() {
+        specs.push(SortSpec {
+            field: sort_field(*key),
+            direction: orders.get(index).copied().map_or(fallback, direction),
+        });
+    }
+    specs
+}
+
+/// Jellyfin's `OrderMapper`: keys it has no column for sort by sort name.
+fn sort_field(key: ItemSortBy) -> ItemSortField {
+    match key {
+        ItemSortBy::Album => ItemSortField::Album,
+        ItemSortBy::AlbumArtist => ItemSortField::AlbumArtist,
+        ItemSortBy::Artist => ItemSortField::Artist,
+        ItemSortBy::Studio => ItemSortField::Studio,
+        ItemSortBy::DateCreated => ItemSortField::DateCreated,
+        ItemSortBy::OfficialRating => ItemSortField::OfficialRating,
+        ItemSortBy::DatePlayed => ItemSortField::DatePlayed,
+        ItemSortBy::PremiereDate => ItemSortField::PremiereDate,
+        ItemSortBy::StartDate => ItemSortField::StartDate,
+        ItemSortBy::Name => ItemSortField::Name,
+        ItemSortBy::Random => ItemSortField::Random,
+        ItemSortBy::Runtime => ItemSortField::Runtime,
+        ItemSortBy::CommunityRating => ItemSortField::CommunityRating,
+        ItemSortBy::ProductionYear => ItemSortField::ProductionYear,
+        ItemSortBy::PlayCount => ItemSortField::PlayCount,
+        ItemSortBy::CriticRating => ItemSortField::CriticRating,
+        ItemSortBy::IsFolder => ItemSortField::IsFolder,
+        ItemSortBy::IsUnplayed => ItemSortField::IsUnplayed,
+        ItemSortBy::IsPlayed => ItemSortField::IsPlayed,
+        ItemSortBy::SeriesSortName => ItemSortField::SeriesSortName,
+        ItemSortBy::VideoBitRate => ItemSortField::VideoBitRate,
+        ItemSortBy::IsFavoriteOrLiked => ItemSortField::IsFavoriteOrLiked,
+        ItemSortBy::DateLastContentAdded => ItemSortField::DateLastContentAdded,
+        ItemSortBy::ParentIndexNumber => ItemSortField::ParentIndexNumber,
+        ItemSortBy::IndexNumber => ItemSortField::IndexNumber,
+        _ => ItemSortField::SortName,
+    }
+}
+
+fn kinds(kinds: &[BaseItemKind]) -> Vec<ItemKind> {
+    kinds
+        .iter()
+        .filter_map(|kind| kind.as_str().parse::<ItemKind>().ok())
+        .collect()
+}
+
+/// The value of `values` named `name`, ignoring case (MVC enum binding).
+fn named<T: Copy>(values: &[T], name: &str, as_str: fn(T) -> &'static str) -> Option<T> {
+    values
+        .iter()
+        .copied()
+        .find(|value| as_str(*value).eq_ignore_ascii_case(name))
+}
+
+fn guids(params: &QueryParams, name: &str) -> Vec<ItemId> {
+    params
+        .comma_list::<JfGuid>(name)
+        .into_iter()
+        .map(|id| ItemId::from_uuid(id.into_uuid()))
+        .collect()
+}
+
+/// A `Guid?` parameter.
+fn optional_guid(params: &QueryParams, name: &str) -> Result<Option<Uuid>, ApiError> {
+    Ok(params.optional::<JfGuid>(name)?.map(JfGuid::into_uuid))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn request(query: &str) -> ItemsRequest {
+        ItemsRequest::from_query(&QueryParams::from_query(query), "US").expect("valid")
+    }
+
+    #[test]
+    fn filters_apply_in_order() {
+        let query = request("filters=IsPlayed,IsUnplayed,Likes,IsFavoriteOrLikes,IsNotFolder,IsResumable,IsFavorite").query;
+        assert_eq!(query.is_played, Some(false), "the last one wins");
+        assert_eq!(query.is_liked, Some(true));
+        assert_eq!(query.is_favorite_or_liked, Some(true));
+        assert_eq!(query.is_folder, Some(false));
+        assert_eq!(query.is_resumable, Some(true));
+        assert_eq!(query.is_favorite, Some(true));
+        let dislikes = request("filters=Dislikes,IsFolder,IsPlayed").query;
+        assert_eq!(dislikes.is_liked, Some(false));
+        assert_eq!(dislikes.is_folder, Some(true));
+        assert_eq!(dislikes.is_played, Some(true));
+    }
+
+    #[test]
+    fn sort_orders_pair_with_keys() {
+        let sort = request("sortBy=PremiereDate,SortName,AiredEpisodeOrder&sortOrder=Descending")
+            .query
+            .sort;
+        let fields: Vec<ItemSortField> = sort.iter().map(|spec| spec.field).collect();
+        assert_eq!(
+            fields,
+            [
+                ItemSortField::PremiereDate,
+                ItemSortField::SortName,
+                ItemSortField::SortName
+            ]
+        );
+        assert!(
+            sort.iter()
+                .all(|spec| spec.direction == SortDirection::Descending),
+            "the first order for keys without one"
+        );
+        let mixed = request("sortBy=Name,Runtime&sortOrder=Descending,Ascending")
+            .query
+            .sort;
+        assert_eq!(mixed[1].direction, SortDirection::Ascending);
+        let albums = request("includeItemTypes=MusicAlbum&artists=Daft Punk")
+            .query
+            .sort;
+        assert_eq!(
+            albums[0].field,
+            ItemSortField::ProductionYear,
+            "newest albums first"
+        );
+    }
+
+    #[test]
+    fn locations_parents_users_and_ratings() {
+        let virtual_only = request("locationTypes=Virtual&isMissing=false").query;
+        assert_eq!(
+            virtual_only.is_virtual,
+            Some(true),
+            "the location list wins"
+        );
+        let no_virtual = request("excludeLocationTypes=Virtual").query;
+        assert_eq!(no_virtual.is_virtual, Some(false));
+        let all = request("locationTypes=FileSystem,Remote,Virtual,Offline&isMissing=false").query;
+        assert_eq!(all.is_virtual, Some(false), "all four: isMissing decides");
+        let boxsets = request("includeItemTypes=BoxSet&parentId=0123456789abcdef0123456789abcdef");
+        assert_eq!(boxsets.parent_id, None, "collections are listed anywhere");
+        let nil = request("userId=00000000-0000-0000-0000-000000000000");
+        assert_eq!(nil.user_id, None, "the empty GUID is no user");
+        let rated = request("maxOfficialRating=PG-13&minOfficialRating=bogus")
+            .query
+            .ratings;
+        assert_eq!(rated.max_parental_rating.map(|score| score.score), Some(13));
+        assert_eq!(
+            rated.min_parental_rating, None,
+            "unknown ratings do not filter"
+        );
+        let paged = request("startIndex=-5&limit=-1").query;
+        assert_eq!((paged.start_index, paged.limit), (0, Some(0)));
+    }
+}

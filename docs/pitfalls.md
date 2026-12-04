@@ -141,3 +141,6 @@ details belong in `docs/wire-format.md`, decisions in `docs/decisions/`.
 - `ratings.json` holds two `gb` systems (identical); Jellyfin's dictionary
   keeps the last one at the first one's position
   (`localization::rating_system` uses the last).
+- Item list endpoint tests live in `jf-api/tests` and use
+  `jf_api::api_router` (jf-server may not depend on jf-model, which the
+  shape checks need).

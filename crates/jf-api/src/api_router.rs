@@ -11,6 +11,8 @@ use crate::RoutePaths;
 use crate::api_key_routes::API_KEY_ROUTES;
 use crate::branding_routes::BRANDING_ROUTES;
 use crate::device_routes::DEVICE_ROUTES;
+use crate::items_routes::HIDDEN_ITEMS_ROUTES;
+use crate::items_routes::ITEMS_ROUTES;
 use crate::library_routes::LIBRARY_ROUTES;
 use crate::library_structure_routes::LIBRARY_STRUCTURE_ROUTES;
 use crate::localization_routes::LOCALIZATION_ROUTES;
@@ -32,6 +34,7 @@ pub const ROUTE_TABLES: &[&[ApiRoute]] = &[
     API_KEY_ROUTES,
     BRANDING_ROUTES,
     DEVICE_ROUTES,
+    ITEMS_ROUTES,
     LIBRARY_ROUTES,
     LIBRARY_STRUCTURE_ROUTES,
     LOCALIZATION_ROUTES,
@@ -49,6 +52,7 @@ pub const ROUTE_TABLES: &[&[ApiRoute]] = &[
 /// (`ApiExplorerSettings(IgnoreApi = true)`, mostly obsolete variants).
 /// Mounted like the others; not counted as spec coverage.
 pub const HIDDEN_ROUTE_TABLES: &[&[ApiRoute]] = &[
+    HIDDEN_ITEMS_ROUTES,
     HIDDEN_QUICK_CONNECT_ROUTES,
     HIDDEN_USER_ROUTES,
     HIDDEN_USER_UPDATE_ROUTES,

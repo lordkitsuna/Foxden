@@ -19,6 +19,9 @@ pub struct ValueFilters {
     pub tags: Vec<String>,
     pub studios: Vec<String>,
     pub studio_ids: Vec<ItemId>,
+    /// Artist or album artist, by name (Jellyfin looks up the artist
+    /// items, matched here by clean value).
+    pub artists: Vec<String>,
     /// Artist or album artist.
     pub artist_ids: Vec<ItemId>,
     pub album_artist_ids: Vec<ItemId>,
@@ -26,6 +29,8 @@ pub struct ValueFilters {
     pub contributing_artist_ids: Vec<ItemId>,
     /// Neither artist nor album artist.
     pub exclude_artist_ids: Vec<ItemId>,
+    /// Tracks of albums with these names (exact).
+    pub albums: Vec<String>,
     /// Tracks of these albums (by album name).
     pub album_ids: Vec<ItemId>,
     pub person_ids: Vec<Uuid>,
@@ -52,6 +57,21 @@ impl ValueFilters {
                 .push_bind(kind)
                 .push(" AND v.clean_value = ANY(")
                 .push_bind(clean)
+                .push("))");
+        }
+        if !self.artists.is_empty() {
+            let clean: Vec<String> = self
+                .artists
+                .iter()
+                .map(|name| jf_core::clean_name(name))
+                .collect();
+            sql.push(" AND EXISTS (SELECT 1 FROM item_value_links l JOIN item_values v ON v.id = l.value_id WHERE l.item_id = i.id AND v.kind IN ('Artist', 'AlbumArtist') AND v.clean_value = ANY(")
+                .push_bind(clean)
+                .push("))");
+        }
+        if !self.albums.is_empty() {
+            sql.push(" AND EXISTS (SELECT 1 FROM audio_items a WHERE a.item_id = i.id AND a.album = ANY(")
+                .push_bind(&self.albums)
                 .push("))");
         }
         let referenced: [(&[&str], &[ItemId], bool); 5] = [

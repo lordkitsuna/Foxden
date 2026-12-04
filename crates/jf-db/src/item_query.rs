@@ -47,8 +47,9 @@ pub enum TotalCount {
 pub struct ItemQuery {
     /// The user whose played/favourite data filters and sorts use.
     pub user_id: Option<Uuid>,
-    /// What the user may see; always applied.
-    pub restrictions: ContentRestrictions,
+    /// What the user may see, always applied; `None` for requests without
+    /// a user (API keys), which see everything.
+    pub restrictions: Option<ContentRestrictions>,
     pub parent: Option<ParentFilter>,
     pub ids: Vec<ItemId>,
     pub exclude_ids: Vec<ItemId>,
@@ -157,7 +158,9 @@ impl ItemQuery {
         } else {
             LibraryScope::NotInOthers
         };
-        self.restrictions.push_conditions(scope, sql);
+        if let Some(restrictions) = &self.restrictions {
+            restrictions.push_conditions(scope, sql);
+        }
         self.push_structure_filters(sql);
         self.push_value_filters(sql);
         self.values.push_conditions(sql);

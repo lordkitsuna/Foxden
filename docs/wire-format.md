@@ -627,6 +627,43 @@ quality (exact 0, prefix + space 1, prefix 2, contains 3), then sort name and
 name, then the requested sort. Series names are not searched. `Name`
 sorting uses `CleanName`; `SeriesSortName` uses the series' name.
 
+## Item lists (`GET /Items`, `GET /Users/{userId}/Items`)
+
+`ItemsController.GetItems`, ported in `jf_api::items_routes` (P8.1c):
+- User: `userId` (or the route's), else the caller; another user needs
+  an administrator or API key (`SecurityException` 403); an unknown user
+  404; no user and no API key → 400 `"userId is required"`. An API key
+  without `userId` has no user and no restrictions.
+- `includeItemTypes=BoxSet` alone drops `parentId`. An unknown `parentId`
+  is 400 (`ArgumentException`). No `parentId`: the user root folder
+  (user) or the root folder (API key).
+- A parent other than the user root that the user may not see → 401 with
+  the negotiated string `"{user} is not permitted to access Library
+  {name}."`.
+- Not recursive, no `ids`, parent the user root: the user's libraries,
+  unfiltered and unpaged (`StartIndex` still echoes `startIndex`).
+  Otherwise one query: recursive → descendants of `parentId` (or
+  everything the user may see); not recursive → children of the parent
+  (a non-folder parent lists the user root's children); `ids` without a
+  sort keep the request's order.
+- `QueryResult`: `StartIndex` = `startIndex` or 0; `TotalRecordCount` =
+  the total, or the page's length with `enableTotalRecordCount=false`.
+- DTO (until P8.2): `Id`, `ServerId`, `Name`, `Type`, `IsFolder` (true
+  for folders, false for playable kinds, else absent), `MediaType`,
+  `LocationType`, dates, numbers, ratings (`CommunityRating` only when
+  > 0), `CollectionType` (libraries; none for mixed), `Container`,
+  `ImageBlurHashes` `{}`, `ImageTags` `{}` when images are on,
+  `BackdropImageTags` `[]` when backdrops are allowed.
+- Sort keys follow `OrderMapper`: `OfficialRating` sorts by the
+  inherited score, `PremiereDate` falls back to January 1 of the
+  production year, keys without a column (`Default`, `AirTime`,
+  `AiredEpisodeOrder`, `SeriesDatePlayed`, ...) sort by sort name.
+- Accepted but not applied yet (no data): `adjacentTo`,
+  `collapseBoxSetItems`, `imageTypes`, `hasSubtitles`, `isHd`, `is4K`,
+  `is3D`, `videoTypes`, `isPlaceHolder`, `minWidth`/`maxWidth`/
+  `minHeight`/`maxHeight`, the live TV flags. ADR 0015 lists the filters
+  that behave correctly where Jellyfin does not.
+
 ## Rust mapping (jf-model)
 
 - oneOf with a discriminator (`GroupUpdate` by `Type`; inbound/outbound

@@ -25,12 +25,24 @@ pub enum ItemSortField {
     ParentIndexNumber,
     IsFolder,
     Random,
+    /// A track's album name.
+    Album,
+    /// The first artist (clean value).
+    Artist,
+    /// The first album artist (clean value).
+    AlbumArtist,
+    /// The first studio (clean value).
+    Studio,
+    /// The file's total bitrate.
+    VideoBitRate,
     /// Per user (needs `ItemQuery::user_id`).
     DatePlayed,
     /// Per user.
     PlayCount,
     /// Per user.
     IsPlayed,
+    /// Per user.
+    IsUnplayed,
     /// Per user.
     IsFavoriteOrLiked,
 }
@@ -41,7 +53,11 @@ impl ItemSortField {
     pub const fn is_per_user(self) -> bool {
         matches!(
             self,
-            Self::DatePlayed | Self::PlayCount | Self::IsPlayed | Self::IsFavoriteOrLiked
+            Self::DatePlayed
+                | Self::PlayCount
+                | Self::IsPlayed
+                | Self::IsUnplayed
+                | Self::IsFavoriteOrLiked
         )
     }
 }
@@ -103,7 +119,24 @@ pub(crate) fn push_order(query: &ItemQuery, user_data: bool, sql: &mut QueryBuil
     sql.push("i.id");
 }
 
-/// The SQL for a sort key; `None` for a per-user key without user data.
+/// The first linked value of a kind, by list position.
+macro_rules! first_value {
+    ($kind:literal) => {
+        concat!(
+            "(SELECT v.clean_value FROM item_value_links l JOIN item_values v ON v.id = l.value_id \
+             WHERE l.item_id = i.id AND v.kind = '",
+            $kind,
+            "' ORDER BY l.position LIMIT 1)"
+        )
+    };
+}
+
+const FIRST_ARTIST: &str = first_value!("Artist");
+const FIRST_ALBUM_ARTIST: &str = first_value!("AlbumArtist");
+const FIRST_STUDIO: &str = first_value!("Studio");
+
+/// The SQL for a sort key (Jellyfin's `OrderMapper`); `None` for a
+/// per-user key without user data.
 const fn sort_expression(field: ItemSortField, user_data: bool) -> Option<&'static str> {
     if field.is_per_user() && !user_data {
         return None;
@@ -114,20 +147,32 @@ const fn sort_expression(field: ItemSortField, user_data: bool) -> Option<&'stat
         ItemSortField::SeriesSortName => "series.name",
         ItemSortField::DateCreated => "i.date_created",
         ItemSortField::DateLastContentAdded => "i.date_last_media_added",
-        ItemSortField::PremiereDate => "i.premiere_date",
+        // Without a date, January 1 of the production year.
+        ItemSortField::PremiereDate => {
+            "coalesce(i.premiere_date, CASE WHEN i.production_year BETWEEN 1 AND 9999 \
+             THEN make_timestamptz(i.production_year, 1, 1, 0, 0, 0, 'UTC') END)"
+        }
         ItemSortField::StartDate => "i.start_date",
         ItemSortField::ProductionYear => "i.production_year",
         ItemSortField::CommunityRating => "i.community_rating",
         ItemSortField::CriticRating => "i.critic_rating",
-        ItemSortField::OfficialRating => "i.official_rating",
+        ItemSortField::OfficialRating => "i.inherited_parental_rating_value",
         ItemSortField::Runtime => "i.run_time_ticks",
         ItemSortField::IndexNumber => "i.index_number",
         ItemSortField::ParentIndexNumber => "i.parent_index_number",
         ItemSortField::IsFolder => "i.is_folder",
         ItemSortField::Random => "random()",
+        ItemSortField::Album => "(SELECT a.album FROM audio_items a WHERE a.item_id = i.id)",
+        ItemSortField::Artist => FIRST_ARTIST,
+        ItemSortField::AlbumArtist => FIRST_ALBUM_ARTIST,
+        ItemSortField::Studio => FIRST_STUDIO,
+        ItemSortField::VideoBitRate => {
+            "(SELECT f.total_bitrate FROM item_files f WHERE f.item_id = i.id)"
+        }
         ItemSortField::DatePlayed => "ud.last_played_date",
         ItemSortField::PlayCount => "coalesce(ud.play_count, 0)",
         ItemSortField::IsPlayed => "coalesce(ud.played, false)",
+        ItemSortField::IsUnplayed => "NOT coalesce(ud.played, false)",
         ItemSortField::IsFavoriteOrLiked => {
             "(coalesce(ud.is_favorite, false) OR coalesce(ud.rating >= 6.5, false))"
         }
