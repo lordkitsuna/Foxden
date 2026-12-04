@@ -16,12 +16,17 @@ pub struct AudioParams {
     pub bits_per_raw_sample: Option<u32>,
     /// A bit rate the decoder sets from the frame header.
     pub bit_rate: Option<u64>,
+    /// The decoder's sample rate, where it differs from the container's.
+    pub sample_rate: Option<u32>,
 }
 
 impl AudioParams {
     /// Writes the fields into `stream`, with `bits_per_sample` from its
     /// codec (`av_get_bits_per_sample`, printed for every audio stream).
     pub fn apply(&self, stream: &mut StreamInfo) {
+        if let Some(rate) = self.sample_rate.filter(|rate| *rate > 0) {
+            stream.sample_rate = Some(rate.to_string());
+        }
         let bits = bits_per_sample(stream.codec_name.as_deref().unwrap_or_default());
         stream.bits_per_sample = Some(bits);
         // `avcodec_open2` (`get_bit_rate`): fixed-width codecs without a

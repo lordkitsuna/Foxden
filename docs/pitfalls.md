@@ -46,3 +46,12 @@ details belong in `docs/wire-format.md`, decisions in `docs/decisions/`.
 - jellyfin-ffmpeg's libfdk_aac is built without SBR: no HE-AAC encodes.
 - Fixture stems must be unique: each clip's oracle is `<stem>.ffprobe.json`
   (the test fails on a collision and on any clip it does not list).
+- DTS beyond the core (DTS-ES, 96/24, DTS-HD HRA/MA, DTS:X, Express) is
+  left to ffprobe: its profile and layout come from deep inside XLL/LBR
+  data, and jellyfin-ffmpeg cannot encode it for fixtures. ffmpeg looks
+  for the extension substream at the core frame size rounded up to 4.
+- MP4 `mlpa` (TrueHD) sample entries hold the sample rate as a plain
+  32-bit integer, so the 16.16 read gives 0; the decoder's rate comes from
+  the major sync.
+- The dca encoder rejects some bit rates for stereo (256k fails, 384k
+  works).

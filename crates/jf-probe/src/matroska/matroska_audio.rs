@@ -1,6 +1,7 @@
 //! `apply`: a Matroska audio track's codec-level fields, from its
 //! `CodecPrivate` or, for AC-3/E-AC-3, its first frame.
 
+use crate::ProbeError;
 use crate::StreamInfo;
 use crate::audio;
 use crate::audio::AacConfig;
@@ -14,7 +15,15 @@ const FLAC_STREAM_INFO_OFFSET: usize = 8;
 
 /// Fills the codec-level fields of `stream` from `track` and its first
 /// frame (`None` when not read).
-pub fn apply(stream: &mut StreamInfo, track: &MatroskaTrack, first_frame: Option<&[u8]>) {
+///
+/// # Errors
+/// [`ProbeError::Unsupported`] for streams left to ffprobe (DTS
+/// extensions).
+pub fn apply(
+    stream: &mut StreamInfo,
+    track: &MatroskaTrack,
+    first_frame: Option<&[u8]>,
+) -> Result<(), ProbeError> {
     let channels = stream.channels.unwrap_or(0);
     let codec = stream.codec_name.clone().unwrap_or_default();
     let codec_id = track.codec_id.as_deref().unwrap_or_default();
@@ -29,7 +38,11 @@ pub fn apply(stream: &mut StreamInfo, track: &MatroskaTrack, first_frame: Option
             first_frame.unwrap_or_default(),
         )),
         "ac3" | "eac3" => first_frame.and_then(audio::ac3_params),
-        "dts" => first_frame.and_then(audio::dts_params),
+        "dts" => match first_frame {
+            Some(frame) => audio::dts_params(frame)?,
+            None => None,
+        },
+        "truehd" | "mlp" => first_frame.and_then(|frame| audio::mlp_params(frame, channels)),
         "alac" => AudioParams::alac(private),
         "flac" => private.get(FLAC_STREAM_INFO_OFFSET..).and_then(|info| {
             let channels = u32::from((info.get(12)? >> 1) & 7) + 1;
@@ -48,6 +61,7 @@ pub fn apply(stream: &mut StreamInfo, track: &MatroskaTrack, first_frame: Option
         _ => None,
     };
     params.unwrap_or_default().apply(stream);
+    Ok(())
 }
 
 /// AAC without `CodecPrivate`: ffmpeg builds the config from the codec

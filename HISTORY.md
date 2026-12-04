@@ -566,3 +566,21 @@ commit hashes here; `git log --oneline` has them.
   docs/dev-environment.md (Rust 1.99.1, PostgreSQL 19 from PGDG with a
   `jf` database, sqlx-cli 0.9.0, cargo-deny 0.22.3, jellyfin-ffmpeg 7.1.4
   in /home/claude/tools).
+
+## P5.4f: DTS and TrueHD/MLP
+- `audio/dts_core.rs`: core-only DTS reports profile "DTS", the core
+  layout (audio mode + LFE, surrounds as side channels) and its bit rate.
+  Core extensions (the header's extension flag) or an extension substream
+  (after the core, at its size rounded up to 4, or alone) return
+  `ProbeError::Unsupported`, so the file goes to ffprobe: their profiles
+  and layouts need XLL/LBR parsing, and no encoder exists for fixtures.
+  `matroska_audio::apply` now returns a `Result` to carry that.
+- `audio/mlp_major_sync.rs`: the TrueHD/MLP major sync gives depth,
+  sample rate (MP4 `mlpa` entries store it so 16.16 reads 0), the layout
+  of the substream the decoder outputs (mlpdec's substream mask rules,
+  including the mono/stereo special cases) and "Dolby TrueHD + Dolby
+  Atmos" for a fourth substream flagged as spatial.
+- `AudioParams` gained `sample_rate`.
+- Fixtures: DTS stereo, TrueHD stereo in MP4, MLP 5.1; `dts`, `truehd`
+  and `mlp` are compared field by field. Unit tests for Atmos, layouts,
+  LFE and the DTS fallbacks. Mutation-checked.

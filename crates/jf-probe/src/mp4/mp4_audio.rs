@@ -22,7 +22,8 @@ const STREAM_INFO_OFFSET: usize = 4 + 4;
 /// Fills the codec-level fields of `stream` (an audio track).
 ///
 /// # Errors
-/// Reading the first sample fails.
+/// Reading the first sample fails, or [`ProbeError::Unsupported`] for
+/// streams left to ffprobe (DTS extensions).
 pub fn apply<R: Read + Seek>(
     reader: &mut R,
     stream: &mut StreamInfo,
@@ -39,12 +40,15 @@ pub fn apply<R: Read + Seek>(
             .specific_info()
             .and_then(AacConfig::parse)
             .map(|config| config.params()),
-        "mp3" | "mp2" | "mp1" | "ac3" | "eac3" | "dts" => match track.first_sample {
+        "mp3" | "mp2" | "mp1" | "ac3" | "eac3" | "dts" | "truehd" | "mlp" => match track
+            .first_sample
+        {
             Some((offset, size)) => {
                 let sample =
                     byte_cursor::read_at(reader, offset, u64::from(size.min(FIRST_SAMPLE_LIMIT)))?;
                 match codec.as_str() {
-                    "dts" => audio::dts_params(&sample),
+                    "dts" => audio::dts_params(&sample)?,
+                    "truehd" | "mlp" => audio::mlp_params(&sample, channels),
                     "ac3" | "eac3" => audio::ac3_params(&sample),
                     _ => Some(AudioParams::mpeg_audio(channels, &sample)),
                 }

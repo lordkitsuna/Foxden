@@ -281,7 +281,7 @@ fn apply_codec<R: Read + Seek>(
     if is_video {
         matroska_video::apply(&mut stream.info, track, frame.as_deref(), muxing_app);
     } else {
-        matroska_audio::apply(&mut stream.info, track, frame.as_deref());
+        matroska_audio::apply(&mut stream.info, track, frame.as_deref())?;
     }
     Ok(())
 }

@@ -60,6 +60,9 @@ const CODEC_FIELDS: &[(&str, &[&str])] = &[
     ("pcm_u8", AUDIO_FIELDS),
     ("pcm_s16be", AUDIO_FIELDS),
     ("pcm_s32le", AUDIO_FIELDS),
+    ("dts", AUDIO_FIELDS),
+    ("truehd", AUDIO_FIELDS),
+    ("mlp", AUDIO_FIELDS),
 ];
 
 /// What the audio codecs' headers give.
@@ -264,6 +267,9 @@ const FIXTURES: &[&str] = &[
     "pcm_twos.mov",
     "dts_51.mka",
     "truehd_51.mka",
+    "dts_stereo.mka",
+    "truehd_stereo.mp4",
+    "mlp_51.mka",
 ];
 
 #[test]

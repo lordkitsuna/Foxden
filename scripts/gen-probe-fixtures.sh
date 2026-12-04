@@ -338,6 +338,9 @@ make pcm_twos.mov "${two[@]}" -c:a pcm_s16be
 # there are no HE-AAC fixtures.
 make dts_51.mka "${six[@]}" -strict experimental -c:a dca -b:a 768k
 make truehd_51.mka "${six[@]}" -strict experimental -c:a truehd
+make dts_stereo.mka "${two[@]}" -strict experimental -c:a dca -b:a 384k
+make truehd_stereo.mp4 "${two[@]}" -strict experimental -c:a truehd
+make mlp_51.mka "${six_small[@]}" -strict experimental -c:a mlp
 
 # Hand-built Matroska edge cases (no ffmpeg muxer writes these).
 if [[ ! -e edge_cases.mkv ]]; then
