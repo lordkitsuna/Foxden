@@ -1,0 +1,146 @@
+//! `apply_local_metadata`: NFO files on a scan.
+//!
+//! Each built item starts from the stored item's metadata when there is
+//! one (so earlier NFO values and the user's edits and locks survive a
+//! rescan), else from what the build found. The item's NFO is read when
+//! the item is new or the NFO changed after the item's last refresh, and
+//! merged the way Jellyfin's scan merges local metadata; the refresh time
+//! is then set. Reads run in parallel, `parallelism` at once.
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use chrono::DateTime;
+use chrono::Utc;
+use jf_core::Item;
+use jf_core::ItemId;
+use jf_core::ItemKind;
+use tokio::sync::Semaphore;
+use tokio::task::JoinSet;
+
+use crate::build::ScannedItem;
+use crate::metadata;
+use crate::metadata::ItemMetadata;
+use crate::metadata::MediaKind;
+use crate::metadata::PersonIds;
+
+/// How local metadata is applied.
+#[derive(Debug, Clone, Copy)]
+pub struct LocalMetadataOptions<'a> {
+    pub person_ids: PersonIds<'a>,
+    /// NFO files read at once (at least 1).
+    pub parallelism: usize,
+    /// The refresh time to record.
+    pub now: DateTime<Utc>,
+}
+
+/// An NFO to read: the item's position, the file, and the stored refresh
+/// time it must be newer than.
+struct NfoJob {
+    index: usize,
+    path: PathBuf,
+    newer_than: Option<DateTime<Utc>>,
+}
+
+/// Applies stored and NFO metadata to `items`; `stored` holds the items
+/// already in the database, by id.
+pub async fn apply_local_metadata(
+    items: &mut [ScannedItem],
+    stored: &HashMap<ItemId, Item>,
+    options: &LocalMetadataOptions<'_>,
+) {
+    let mut jobs = Vec::new();
+    for (index, scanned) in items.iter().enumerate() {
+        let Some(path) = &scanned.nfo else {
+            continue;
+        };
+        let previous = stored.get(&scanned.item.id);
+        jobs.push(NfoJob {
+            index,
+            path: path.clone(),
+            newer_than: previous.map(|item| {
+                item.dates
+                    .date_last_refreshed
+                    .unwrap_or(DateTime::<Utc>::MIN_UTC)
+            }),
+        });
+    }
+    let documents = read_documents(jobs, options.parallelism).await;
+    for (index, scanned) in items.iter_mut().enumerate() {
+        let previous = stored.get(&scanned.item.id);
+        let mut merged = metadata::item_metadata(previous.unwrap_or(&scanned.item));
+        let mut refreshed = previous.and_then(|item| item.dates.date_last_refreshed);
+        if let Some(document) = documents.get(&index) {
+            let local = parse(scanned.item.kind, document);
+            metadata::apply_local_metadata(
+                &mut merged,
+                Some(&local),
+                media_kind(scanned.item.kind),
+            );
+            refreshed = Some(options.now);
+        }
+        metadata::set_item_metadata(&mut scanned.item, &merged, &options.person_ids);
+        scanned.item.dates.date_last_refreshed = refreshed;
+    }
+}
+
+/// The NFO documents that need reading, by item position.
+async fn read_documents(jobs: Vec<NfoJob>, parallelism: usize) -> HashMap<usize, String> {
+    let semaphore = Arc::new(Semaphore::new(parallelism.max(1)));
+    let mut tasks = JoinSet::new();
+    for job in jobs {
+        let semaphore = Arc::clone(&semaphore);
+        tasks.spawn(async move {
+            let _permit = semaphore.acquire_owned().await;
+            read_if_newer(job).await
+        });
+    }
+    let mut documents = HashMap::new();
+    while let Some(joined) = tasks.join_next().await {
+        if let Ok(Some((index, document))) = joined {
+            documents.insert(index, document);
+        }
+    }
+    documents
+}
+
+async fn read_if_newer(job: NfoJob) -> Option<(usize, String)> {
+    if let Some(threshold) = job.newer_than {
+        let modified = tokio::fs::metadata(&job.path).await.ok()?.modified().ok()?;
+        if DateTime::<Utc>::from(modified) <= threshold {
+            return None;
+        }
+    }
+    match tokio::fs::read_to_string(&job.path).await {
+        Ok(document) => Some((job.index, document)),
+        Err(error) => {
+            tracing::warn!(nfo = %job.path.display(), %error, "cannot read NFO");
+            None
+        }
+    }
+}
+
+/// The NFO reader for the item's kind.
+fn parse(kind: ItemKind, document: &str) -> ItemMetadata {
+    match kind {
+        ItemKind::Movie | ItemKind::Video | ItemKind::MusicVideo => {
+            ItemMetadata::from_movie(&metadata::read_movie(document))
+        }
+        ItemKind::Series => ItemMetadata::from_series(&metadata::read_series(document)),
+        ItemKind::Season => ItemMetadata::from_season(&metadata::read_season(document)),
+        ItemKind::Episode => ItemMetadata::from_episode(&metadata::read_episode(document)),
+        _ => ItemMetadata::from_nfo(&metadata::read_item_nfo(document)),
+    }
+}
+
+fn media_kind(kind: ItemKind) -> MediaKind {
+    match kind {
+        ItemKind::Movie
+        | ItemKind::Video
+        | ItemKind::MusicVideo
+        | ItemKind::Episode
+        | ItemKind::Audio => MediaKind::AudioOrVideo,
+        _ => MediaKind::Other,
+    }
+}

@@ -953,3 +953,21 @@ commit hashes here; `git log --oneline` has them.
 - `ScannedItem` keeps only the item and its ancestors.
 - Tests: round trips, an unchanged resave writes no rows (xmin), targeted
   changes rewrite only their rows, person ids; mutation-checked.
+
+## P7.6c2: NFOs on scan
+- jf-library `metadata::item_metadata`/`set_item_metadata` map an `Item`
+  to `ItemMetadata` and back (episode fields only on episodes, series
+  fields only on series, album only on audio; people get `person_id`s).
+  Not kept yet: trailer URLs, collection name, 3D format, people's image
+  URLs (no item field).
+- Builders record each item's NFO (`ScannedItem.nfo`: movie, series,
+  season, episode, artist, album). `build::apply_local_metadata(items,
+  stored, options)`: each item starts from the stored item's metadata when
+  there is one, else from the build; its NFO is read (in parallel,
+  bounded) only when the item is new or the NFO is newer than the stored
+  refresh time, parsed by kind and merged with `metadata::apply_local_metadata`
+  (locks and locked fields hold; NFO season numbers win), then
+  `date_last_refreshed` is set; otherwise the stored refresh time is kept,
+  so an unchanged rescan changes nothing. `assign_keys` runs after it.
+- Tests (new movie, unchanged NFO not re-read, newer NFO around a lock,
+  episode NFO numbers); mutation-checked.

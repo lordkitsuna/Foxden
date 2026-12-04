@@ -38,6 +38,7 @@ pub fn series_items(
         item.dates.production_year = series.production_year;
         let mut scanned = ScannedItem::new(item, library.child_ancestors());
         scanned.item.provider_ids = series.provider_ids.clone();
+        scanned.nfo.clone_from(&series.nfo);
         let series_id = scanned.item.id;
         let mut seasons: HashMap<PathBuf, ScannedItem> = HashMap::new();
         for season in &series.seasons {
@@ -50,10 +51,9 @@ pub fn series_items(
             item.links.parent_id = Some(series_id);
             item.links.series_id = Some(series_id);
             item.index_number = season.index_number;
-            seasons.insert(
-                season.path.clone(),
-                ScannedItem::new(item, scanned.child_ancestors()),
-            );
+            let mut season_item = ScannedItem::new(item, scanned.child_ancestors());
+            season_item.nfo.clone_from(&season.nfo);
+            seasons.insert(season.path.clone(), season_item);
         }
         let mut episodes = Vec::new();
         for episode in &series.episodes {
@@ -105,5 +105,7 @@ fn episode_item(
         ..EpisodeData::default()
     });
     item.file = Some(tree.file_data(&episode.path));
-    ScannedItem::new(item, parent.child_ancestors())
+    let mut scanned = ScannedItem::new(item, parent.child_ancestors());
+    scanned.nfo.clone_from(&episode.nfo);
+    scanned
 }

@@ -35,7 +35,9 @@ pub fn music_items(
         );
         item.links.parent_id = Some(library.item.id);
         artists.insert(&artist.path, items.len());
-        items.push(ScannedItem::new(item, library.child_ancestors()));
+        let mut scanned = ScannedItem::new(item, library.child_ancestors());
+        scanned.nfo.clone_from(&artist.nfo);
+        items.push(scanned);
     }
     let mut albums: HashMap<&PathBuf, usize> = HashMap::new();
     for album in &music.albums {
@@ -56,6 +58,7 @@ pub fn music_items(
         item.dates.production_year = album.production_year;
         let mut scanned = ScannedItem::new(item, parent.child_ancestors());
         scanned.item.values.album_artists.extend(artist_name);
+        scanned.nfo.clone_from(&album.nfo);
         albums.insert(&album.path, items.len());
         items.push(scanned);
     }

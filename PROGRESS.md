@@ -24,6 +24,8 @@ P7.6b builds a library's items from its walked folders
 (`build::library_items`, `ScannedItem`, `assign_keys`).
 P7.6c1 stores provider ids, genres/studios/tags/artists and people with
 items (jf-core `ItemValues`, `ItemPerson`, `person_id`; jf-db `item_lists`).
+P7.6c2 reads and merges NFOs on a scan (`build::apply_local_metadata`,
+`metadata::item_metadata`/`set_item_metadata`).
 Phase 6 (local metadata, jf-library `metadata`) is done: NFO readers for
 every item kind (P6.1–P6.4a), embedded audio tags read the way ATL does
 on jf-probe's own tag readers (P6.4b, ADR 0013) and mapped like
@@ -45,12 +47,14 @@ for P20.9. ADR 0012: wire shape stays exact, values parsed from user data
 may be corrected.
 
 ## Next
-P7.6c2 (PLAN.md, Phase 7): NFOs on scan. Map `metadata::ItemMetadata` <->
-`Item` (names, overview, tagline, ratings, dates, numbers, run time,
-lists, people with `person_id`, provider ids, kind fields, settings);
-for each built item read its NFO (`ResolvedMovie.nfo` and friends: keep
-the NFO path on the scanned item) with `read_movie`/`read_series`/
-`read_season`/`read_episode`/`read_item_nfo`, merge with
-`apply_local_metadata` (the stored item as the target, so locks and user
-edits hold), then `assign_keys` again. Reading NFOs is file IO: do it
-async with bounded parallelism.
+P7.6c3 (PLAN.md, Phase 7): probing on scan. For audio and video items
+whose file is new or changed (size or mtime differ from the stored
+`FileData`), probe with jf-probe (native, ffprobe fallback per ADR 0009;
+check how jf-probe is called and what `ProbeResult`/`MediaInfo` give), set
+run time, container, width/height, bit rate; for unchanged files keep the
+stored values. For tracks, read the embedded tags (`atl_track`,
+`read_audio_tags` with the library's tag options) and apply them with
+`apply_audio_tags` (replace on new files); then `assign_keys`. Storing
+media streams can wait for Phase 10 unless the schema write path is cheap;
+note what is left out. Probing is CPU/IO heavy: bounded parallelism,
+`spawn_blocking` if jf-probe is synchronous.
