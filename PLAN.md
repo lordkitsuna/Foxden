@@ -463,6 +463,12 @@ not ported). Fixtures: real *arr NFOs in `testdata/nfo/` (start with
 - P6.4 Music: `artist.nfo`, `album.nfo`, and embedded tags via lofty (titles,
   track/disc numbers, album artist, MusicBrainz IDs); tags win over NFO for
   tracks.
+  - P6.4a `artist.nfo`/`album.nfo` (Jellyfin reads them with the plain
+    `BaseNfoParser`: common elements only).
+  - P6.4b Embedded audio tags: port `AudioFileProber.FetchDataFromTags`
+    (Jellyfin reads tags with ATL) onto lofty, with the library options
+    it honours (non-standard ARTISTS tag, custom delimiters, MusicBrainz
+    ids, lyrics, ReplayGain); ffprobe tags as the fallback.
 - P6.5 Local artwork discovery for every item kind (the *arr/Kodi file names,
   season posters, episode `-thumb`, embedded cover art) → image records.
 - P6.6 Merge rules: NFO + filename fallback + DB overrides/locks → item fields,

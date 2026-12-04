@@ -686,3 +686,11 @@ commit hashes here; `git log --oneline` has them.
   and TMDB links after the XML. `VIDEO_TS.nfo` is out of scope (DVD
   folders are not items, ADR 0003); file pairing is jf-naming's.
 - Radarr fixture test; mutation-checked.
+
+## P6.4a: artist and album NFOs
+- `read_item_nfo`: NFOs Jellyfin reads with the plain `BaseNfoParser`
+  (`artist.nfo`, `album.nfo`), MusicBrainz ids from their
+  `<musicbrainz...id>` elements.
+- `reference/server` restored by cloning jellyfin at v10.11.11 (public;
+  the command is in docs/dev-environment.md). P6.4 split into a/b in
+  PLAN.

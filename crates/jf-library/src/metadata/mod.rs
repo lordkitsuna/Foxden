@@ -2,6 +2,7 @@
 
 mod common_fields;
 mod episode_nfo;
+mod item_nfo;
 mod movie_nfo;
 mod nfo_data;
 mod nfo_images;
@@ -15,6 +16,7 @@ pub use common_fields::apply_common;
 pub use episode_nfo::EpisodeNfo;
 pub use episode_nfo::EpisodeNumbers;
 pub use episode_nfo::read_episode;
+pub use item_nfo::read_item_nfo;
 pub use movie_nfo::Collection;
 pub use movie_nfo::MovieNfo;
 pub use movie_nfo::read_movie;

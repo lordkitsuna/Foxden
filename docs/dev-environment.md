@@ -44,8 +44,12 @@ pg_isready -h 127.0.0.1 -p 5419 || pg_dev_start
   `.agent-tmp/ffsrc/`.
 - trunk 0.22.1 and wasm-bindgen-cli 0.2.130 (must match Cargo.lock) are
   only needed for `jf-web` builds.
-- `reference/` (the C# server and web sources, gitignored) is placed by
-  the user; ask for it when a step needs it.
+- `reference/` (the C# sources, gitignored): the server can be cloned
+  from the public repository at the target tag:
+  `GIT_LFS_SKIP_SMUDGE=1 git clone --depth 1 --branch v10.11.11
+  https://github.com/jellyfin/jellyfin reference/server` (run
+  `find reference -maxdepth 1 -name '*:*'` first; it must print nothing).
+  `reference/web` (jellyfin-web 10.11.x) the same way when a step needs it.
 
 ## Limits
 
