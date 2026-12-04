@@ -1494,6 +1494,7 @@ dependencies = [
  "jf-auth",
  "jf-core",
  "jf-db",
+ "jf-library",
  "jf-model",
  "rustix",
  "serde",
@@ -1567,8 +1568,14 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "jf-core",
+ "jf-db",
  "jf-probe",
  "quick-xml",
+ "sqlx",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "uuid",
 ]
 
 [[package]]

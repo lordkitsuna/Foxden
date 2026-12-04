@@ -803,3 +803,21 @@ commit hashes here; `git log --oneline` has them.
 - jf-db: migration 0009, `LibraryRepository` (all, get, by_name, insert
   refusing taken ids/names, rename with `RenameOutcome`, update_options,
   delete), `Error::Json`.
+
+## P7.1b: library service and LibraryStructureController
+- jf-library `VirtualFolders` (Jellyfin's virtual-folder rules on the
+  `libraries` table): names trimmed and cleaned like `GetValidFilename`,
+  taken names numbered (`Movies2`), media folders must exist, rename
+  keeps the id, `UpdateMediaPath` changes nothing (as in Jellyfin),
+  `UpdateLibraryOptions` keeps media folders the new options leave out
+  (Jellyfin keeps their shortcuts, so they stay scanned). `LibraryError`
+  maps to Jellyfin's exceptions (400/404).
+- jf-api `/Library/VirtualFolders` (8 endpoints, `FirstTimeSetupOrElevated`):
+  bodies read into jf-core `LibraryOptions` so missing properties take
+  Jellyfin's defaults; `collectionType` binds case-insensitively and by
+  number; `paths` replaces `PathInfos`; rename 404/409 send Jellyfin's
+  messages as string results; `RefreshStatus` is `Idle`. `JsonBody` now
+  also works as an optional body (an empty body is `None`).
+  `refreshLibrary` is parsed but starts nothing until the scanner (P7.6).
+- Tests: service (DB), endpoints through the HTTP shell, the options'
+  JSON matching the wire DTO; mutation-checked.

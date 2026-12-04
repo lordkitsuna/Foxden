@@ -1,0 +1,390 @@
+//! `/Library/VirtualFolders` through the full HTTP shell.
+
+use std::sync::Arc;
+
+use axum::Router;
+use axum::body;
+use axum::body::Body;
+use axum::http::Request;
+use axum::http::StatusCode;
+use axum::http::header;
+use axum::response::Response;
+use jf_api::AppState;
+use jf_api::ConfigStore;
+use jf_api::ServerEnvironment;
+use jf_core::ServerIdentity;
+use jf_db::Database;
+use jf_db::NewDevice;
+use serde_json::Value;
+use serde_json::json;
+use sqlx::PgPool;
+use tempfile::TempDir;
+use tower::ServiceExt;
+use uuid::Uuid;
+
+struct Fixture {
+    app: Router,
+    dirs: TempDir,
+}
+
+impl Fixture {
+    /// A media folder that exists, as a string.
+    fn media(&self, name: &str) -> String {
+        let path = self.dirs.path().join("media").join(name);
+        std::fs::create_dir_all(&path).expect("media folder");
+        path.to_string_lossy().into_owned()
+    }
+}
+
+async fn add_user(pool: &PgPool, database: &Database, name: &str, admin: bool) {
+    let id = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO users (id, username, authentication_provider_id, password_reset_provider_id,
+                            is_administrator)
+         VALUES ($1, $2, 'Jellyfin.Server.Implementations.Users.DefaultAuthenticationProvider',
+                 'Default', $3)",
+    )
+    .bind(id)
+    .bind(name)
+    .bind(admin)
+    .execute(pool)
+    .await
+    .expect("user");
+    let token = format!("{name}-token");
+    let device_id = format!("{name}-dev");
+    database
+        .devices()
+        .create(&NewDevice {
+            user_id: id,
+            access_token: &token,
+            app_name: "Test",
+            app_version: "1",
+            device_name: "Bench",
+            device_id: &device_id,
+        })
+        .await
+        .expect("device");
+}
+
+async fn fixture(pool: PgPool) -> Fixture {
+    let dirs = tempfile::tempdir().expect("temp dir");
+    let config = Arc::new(ConfigStore::open(dirs.path()).expect("config"));
+    let mut server = (*config.server()).clone();
+    server.is_startup_wizard_completed = true;
+    config.save_server(server).expect("save");
+    let database = Database::from_pool(pool.clone()).await.expect("database");
+    add_user(&pool, &database, "admin", true).await;
+    add_user(&pool, &database, "erin", false).await;
+    let state = AppState::new(
+        config,
+        database,
+        Arc::new(ServerIdentity::with_id(
+            "0123456789abcdef0123456789abcdef".to_owned(),
+        )),
+        Arc::new(ServerEnvironment::for_dir(dirs.path())),
+    );
+    Fixture {
+        app: jf_server::app(state, &dirs.path().join("web")),
+        dirs,
+    }
+}
+
+async fn send(fixture: &Fixture, method: &str, uri: &str, body: Option<Value>) -> Response {
+    send_as(fixture, "admin-token", method, uri, body).await
+}
+
+async fn send_as(
+    fixture: &Fixture,
+    token: &str,
+    method: &str,
+    uri: &str,
+    body: Option<Value>,
+) -> Response {
+    let mut request = Request::builder().method(method).uri(uri).header(
+        header::AUTHORIZATION,
+        format!("MediaBrowser Token=\"{token}\""),
+    );
+    let body = match body {
+        Some(json) => {
+            request = request.header(header::CONTENT_TYPE, "application/json");
+            Body::from(json.to_string())
+        }
+        None => Body::empty(),
+    };
+    fixture
+        .app
+        .clone()
+        .oneshot(request.body(body).expect("request"))
+        .await
+        .expect("infallible")
+}
+
+async fn text(response: Response) -> String {
+    let bytes = body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .expect("body");
+    String::from_utf8(bytes.to_vec()).expect("UTF-8")
+}
+
+async fn folders(fixture: &Fixture) -> Value {
+    let response = send(fixture, "GET", "/Library/VirtualFolders", None).await;
+    assert_eq!(response.status(), StatusCode::OK, "listed");
+    serde_json::from_str(&text(response).await).expect("JSON")
+}
+
+/// Temporary paths need no escaping in a query (`/tmp/.tmpXXXX/...`).
+fn encode(value: &str) -> &str {
+    assert!(
+        value
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"/._,-".contains(&byte)),
+        "plain path: {value}"
+    );
+    value
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn add_and_list(pool: PgPool) {
+    let fixture = fixture(pool).await;
+    let (first, second) = (fixture.media("b"), fixture.media("a"));
+    let uri = format!(
+        "/Library/VirtualFolders?name=Movies&collectionType=Movies&paths={}",
+        encode(&format!("{first},{second}"))
+    );
+    let body = json!({"LibraryOptions": {"EnableRealtimeMonitor": true, "PathInfos": []}});
+    let response = send(&fixture, "POST", &uri, Some(body)).await;
+    assert_eq!(response.status(), StatusCode::NO_CONTENT, "added");
+    let response = send(
+        &fixture,
+        "POST",
+        "/Library/VirtualFolders?name=Shows&collectionType=1",
+        None,
+    )
+    .await;
+    assert_eq!(
+        response.status(),
+        StatusCode::NO_CONTENT,
+        "added without a body"
+    );
+
+    let list = folders(&fixture).await;
+    let movies = &list[0];
+    assert_eq!(movies["Name"], "Movies", "name");
+    assert_eq!(movies["CollectionType"], "movies", "type, case ignored");
+    assert_eq!(
+        movies["Locations"],
+        json!([second, first]),
+        "sorted locations"
+    );
+    assert_eq!(movies["RefreshStatus"], "Idle", "refresh state");
+    assert_eq!(
+        movies["ItemId"].as_str().map(str::len),
+        Some(32),
+        "id in N format"
+    );
+    assert!(
+        movies.get("RefreshProgress").is_none(),
+        "nulls are left out"
+    );
+    let options = &movies["LibraryOptions"];
+    assert_eq!(options["EnableRealtimeMonitor"], true, "body option");
+    assert_eq!(
+        options["SeasonZeroDisplayName"], "Specials",
+        "default option"
+    );
+    assert_eq!(
+        options["PathInfos"],
+        json!([{"Path": first}, {"Path": second}]),
+        "paths from the query"
+    );
+    assert_eq!(list[1]["CollectionType"], "tvshows", "numeric type");
+
+    let missing = send(
+        &fixture,
+        "POST",
+        "/Library/VirtualFolders?name=X&paths=/nope",
+        None,
+    )
+    .await;
+    assert_eq!(
+        missing.status(),
+        StatusCode::BAD_REQUEST,
+        "missing media folder"
+    );
+    let no_name = send(&fixture, "POST", "/Library/VirtualFolders", None).await;
+    assert_eq!(no_name.status(), StatusCode::BAD_REQUEST, "name required");
+    let user = send_as(
+        &fixture,
+        "erin-token",
+        "GET",
+        "/Library/VirtualFolders",
+        None,
+    )
+    .await;
+    assert_eq!(user.status(), StatusCode::FORBIDDEN, "admins only");
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn rename_and_remove(pool: PgPool) {
+    let fixture = fixture(pool).await;
+    for name in ["Movies", "Shows"] {
+        let uri = format!("/Library/VirtualFolders?name={name}");
+        send(&fixture, "POST", &uri, None).await;
+    }
+    let id = folders(&fixture).await[0]["ItemId"].clone();
+    let renamed = send(
+        &fixture,
+        "POST",
+        "/Library/VirtualFolders/Name?name=Movies&newName=Films",
+        None,
+    )
+    .await;
+    assert_eq!(renamed.status(), StatusCode::NO_CONTENT, "renamed");
+    assert_eq!(folders(&fixture).await[0]["ItemId"], id, "same id");
+
+    let taken = send(
+        &fixture,
+        "POST",
+        "/Library/VirtualFolders/Name?name=Films&newName=Shows",
+        None,
+    )
+    .await;
+    assert_eq!(taken.status(), StatusCode::CONFLICT, "taken");
+    let expected = format!(
+        "\"The media library already exists at {}.\"",
+        fixture.dirs.path().join("root/default/Shows").display()
+    );
+    assert_eq!(text(taken).await, expected, "conflict message");
+    let missing = send(
+        &fixture,
+        "POST",
+        "/Library/VirtualFolders/Name?name=Nope&newName=X",
+        None,
+    )
+    .await;
+    assert_eq!(missing.status(), StatusCode::NOT_FOUND, "unknown");
+    assert_eq!(
+        text(missing).await,
+        "\"The media collection does not exist.\"",
+        "message"
+    );
+    let blank = send(
+        &fixture,
+        "POST",
+        "/Library/VirtualFolders/Name?name=Films",
+        None,
+    )
+    .await;
+    assert_eq!(blank.status(), StatusCode::BAD_REQUEST, "new name required");
+
+    let removed = send(
+        &fixture,
+        "DELETE",
+        "/Library/VirtualFolders?name=Films",
+        None,
+    )
+    .await;
+    assert_eq!(removed.status(), StatusCode::NO_CONTENT, "removed");
+    let again = send(
+        &fixture,
+        "DELETE",
+        "/Library/VirtualFolders?name=Films",
+        None,
+    )
+    .await;
+    assert_eq!(again.status(), StatusCode::NOT_FOUND, "already gone");
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn media_paths_and_options(pool: PgPool) {
+    let fixture = fixture(pool).await;
+    send(&fixture, "POST", "/Library/VirtualFolders?name=Music", None).await;
+    let (first, second) = (fixture.media("one"), fixture.media("two"));
+    let added = send(
+        &fixture,
+        "POST",
+        "/Library/VirtualFolders/Paths",
+        Some(json!({"Name": "Music", "PathInfo": {"Path": first}})),
+    )
+    .await;
+    assert_eq!(added.status(), StatusCode::NO_CONTENT, "added by PathInfo");
+    let added = send(
+        &fixture,
+        "POST",
+        "/Library/VirtualFolders/Paths",
+        Some(json!({"name": "Music", "path": second})),
+    )
+    .await;
+    assert_eq!(
+        added.status(),
+        StatusCode::NO_CONTENT,
+        "added by Path, names in any case"
+    );
+    let missing = send(
+        &fixture,
+        "POST",
+        "/Library/VirtualFolders/Paths",
+        Some(json!({"Name": "Music", "Path": "/nope"})),
+    )
+    .await;
+    assert_eq!(missing.status(), StatusCode::NOT_FOUND, "missing folder");
+    let neither = send(
+        &fixture,
+        "POST",
+        "/Library/VirtualFolders/Paths",
+        Some(json!({"Name": "Music"})),
+    )
+    .await;
+    assert_eq!(neither.status(), StatusCode::BAD_REQUEST, "no path");
+    let uri = format!(
+        "/Library/VirtualFolders/Paths?name=Music&path={}",
+        encode(&first)
+    );
+    let removed = send(&fixture, "DELETE", &uri, None).await;
+    assert_eq!(removed.status(), StatusCode::NO_CONTENT, "removed");
+    let update = send(
+        &fixture,
+        "POST",
+        "/Library/VirtualFolders/Paths/Update",
+        Some(json!({"Name": "Music", "PathInfo": {"Path": second}})),
+    )
+    .await;
+    assert_eq!(update.status(), StatusCode::NO_CONTENT, "update accepted");
+    let update = send(
+        &fixture,
+        "POST",
+        "/Library/VirtualFolders/Paths/Update",
+        Some(json!({"Name": "Nope", "PathInfo": {"Path": second}})),
+    )
+    .await;
+    assert_eq!(update.status(), StatusCode::NOT_FOUND, "unknown library");
+
+    let music = folders(&fixture).await[0].clone();
+    assert_eq!(music["Locations"], json!([second]), "one folder left");
+    let body =
+        json!({"Id": music["ItemId"], "LibraryOptions": {"PreferNonstandardArtistsTag": true}});
+    let updated = send(
+        &fixture,
+        "POST",
+        "/Library/VirtualFolders/LibraryOptions",
+        Some(body),
+    )
+    .await;
+    assert_eq!(updated.status(), StatusCode::NO_CONTENT, "options updated");
+    let options = folders(&fixture).await[0]["LibraryOptions"].clone();
+    assert_eq!(options["PreferNonstandardArtistsTag"], true, "stored");
+    assert_eq!(
+        options["PathInfos"],
+        json!([{"Path": second}]),
+        "folders kept"
+    );
+    let body = json!({"Id": Uuid::nil(), "LibraryOptions": {}});
+    let unknown = send(
+        &fixture,
+        "POST",
+        "/Library/VirtualFolders/LibraryOptions",
+        Some(body),
+    )
+    .await;
+    assert_eq!(unknown.status(), StatusCode::NOT_FOUND, "unknown id");
+}

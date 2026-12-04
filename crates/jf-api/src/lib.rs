@@ -17,6 +17,7 @@ mod device_routes;
 mod drive_type_table;
 mod folder_storage;
 mod json_body;
+mod library_structure_routes;
 mod localization_routes;
 mod log_files;
 mod negotiation;

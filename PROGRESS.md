@@ -10,6 +10,9 @@ write path: batch saves (`ItemRepository::save_many`) and ancestor writes
 changed rows, so an unchanged rescan writes nothing.
 P7.1a stores libraries as rows (ADR 0014): jf-core `Library`,
 `LibraryType`, `LibraryOptions` (Jellyfin's defaults), `LibraryRepository`.
+P7.1b adds the jf-library `VirtualFolders` service and the 8
+`/Library/VirtualFolders` endpoints (`refreshLibrary` waits for P7.6;
+removing a library does not yet remove its items).
 Phase 6 (local metadata, jf-library `metadata`) is done: NFO readers for
 every item kind (P6.1–P6.4a), embedded audio tags read the way ATL does
 on jf-probe's own tag readers (P6.4b, ADR 0013) and mapped like
@@ -31,12 +34,8 @@ for P20.9. ADR 0012: wire shape stays exact, values parsed from user data
 may be corrected.
 
 ## Next
-P7.1b (PLAN.md, Phase 7): the jf-library library service and the 8
-`/Library/VirtualFolders` endpoints (`LibraryStructureController`):
-name rules (`GetValidFilename`, trimmed, `Name2`... numbering), media
-paths must exist, `paths` query overriding `PathInfos`, rename 404/409,
-`UpdateLibraryOptions` by id, `VirtualFolderInfo` mapping (ItemId,
-Locations, CollectionType, LibraryOptions; refresh state Idle for now).
-The wire `LibraryOptions` body needs Jellyfin's defaults for missing
-properties: deserialize it as jf-core `LibraryOptions` JSON, not the
-generated DTO's zero defaults.
+P7.2 (PLAN.md, Phase 7): file system walker and ignore rules (`.ignore`
+files, `CoreResolutionIgnoreRule`). Read
+`Emby.Server.Implementations/Library/CoreResolutionIgnoreRule.cs`,
+`IgnorePatterns.cs` and `DotIgnoreIgnoreRule.cs` (port their unit tests
+from `reference/server/tests`). Walking is bounded-parallel (PLAN 3.3).

@@ -201,6 +201,20 @@ impl From<jf_db::Error> for ApiError {
     }
 }
 
+/// The exception each library failure is in Jellyfin: `ArgumentException`
+/// (400), `FileNotFoundException` (404).
+impl From<jf_library::LibraryError> for ApiError {
+    fn from(error: jf_library::LibraryError) -> Self {
+        match error {
+            jf_library::LibraryError::InvalidArgument(_) => {
+                Self::Exception(StatusCode::BAD_REQUEST)
+            }
+            jf_library::LibraryError::NotFound(_) => Self::Exception(StatusCode::NOT_FOUND),
+            jf_library::LibraryError::Database(error) => Self::from(error),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use axum::body;

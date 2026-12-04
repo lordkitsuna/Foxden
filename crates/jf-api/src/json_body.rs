@@ -2,6 +2,7 @@
 
 use axum::body::Bytes;
 use axum::extract::FromRequest;
+use axum::extract::OptionalFromRequest;
 use axum::extract::Request;
 use axum::extract::rejection::BytesRejection;
 use axum::http::HeaderMap;
@@ -108,6 +109,30 @@ where
         }
         jf_model::lenient::from_slice(&bytes)
             .map(Self)
+            .map_err(JsonBodyRejection::Invalid)
+    }
+}
+
+/// A nullable `[FromBody]` parameter (MVC allows an empty body then): no
+/// body is `None`; a body is read as [`JsonBody`] reads it.
+impl<T, S> OptionalFromRequest<S> for JsonBody<T>
+where
+    T: DeserializeOwned,
+    S: Send + Sync,
+{
+    type Rejection = JsonBodyRejection;
+
+    async fn from_request(request: Request, state: &S) -> Result<Option<Self>, Self::Rejection> {
+        let json = is_json(request.headers());
+        let bytes = Bytes::from_request(request, state).await?;
+        if bytes.is_empty() {
+            return Ok(None);
+        }
+        if !json {
+            return Err(JsonBodyRejection::UnsupportedMediaType);
+        }
+        jf_model::lenient::from_slice(&bytes)
+            .map(|value| Some(Self(value)))
             .map_err(JsonBodyRejection::Invalid)
     }
 }

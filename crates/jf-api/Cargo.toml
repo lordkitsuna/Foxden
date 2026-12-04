@@ -14,6 +14,7 @@ if-addrs = { workspace = true }
 jf-auth = { path = "../jf-auth" }
 jf-core = { path = "../jf-core" }
 jf-db = { path = "../jf-db" }
+jf-library = { path = "../jf-library" }
 jf-model = { path = "../jf-model" }
 rustix = { workspace = true }
 serde = { workspace = true }
