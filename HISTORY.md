@@ -637,3 +637,11 @@ commit hashes here; `git log --oneline` has them.
   replaces the people, a malformed document keeps what came before).
 - quick-xml 0.42.0 added to the workspace (MIT) and, with regex, to
   jf-probe. Unit and oracle tests; mutation-checked.
+
+## ADR 0012: data fixes in the normalizer
+- Policy from the user: wire shape must match Jellyfin; values from
+  parsing user data may be corrected where Jellyfin is plainly wrong.
+  PLAN 3.4 updated.
+- Fixed: iTunMOVI (every key counts, credits add up), WTV premiere date
+  from the broadcast time, no stray "|" artist, nine-digit Matroska
+  `DURATION` tags give bit rates.

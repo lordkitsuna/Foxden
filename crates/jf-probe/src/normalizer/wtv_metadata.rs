@@ -44,9 +44,11 @@ pub fn apply(tags: &MergedTags, metadata: &mut EmbeddedMetadata) {
     if let Some(year) = year.and_then(tag_values::parse_int) {
         metadata.production_year = Some(year);
     }
-    // Jellyfin parses the release year here, not the broadcast time.
-    if tags.get("WM/MediaOriginalBroadcastDateTime").is_some()
-        && let Some(date) = year.and_then(tag_date::parse_date_time)
+    // Jellyfin parses the release year here, so this never set a date;
+    // we parse the broadcast time itself (ADR 0012).
+    if let Some(date) = tags
+        .get("WM/MediaOriginalBroadcastDateTime")
+        .and_then(tag_date::parse_date_time)
     {
         metadata.premiere_date = Some(date);
     }
@@ -142,8 +144,12 @@ mod tests {
         assert_eq!(actors, ["Matt Smith", "Karen Gillan"]);
         assert_eq!(metadata.production_year, Some(2011));
         assert_eq!(
-            metadata.premiere_date, None,
-            "Jellyfin parses the year (not a date) instead of the broadcast time"
+            metadata
+                .premiere_date
+                .map(|date| date.to_rfc3339())
+                .as_deref(),
+            Some("2011-05-14T18:00:00+00:00"),
+            "the broadcast time (ADR 0012)"
         );
     }
 }

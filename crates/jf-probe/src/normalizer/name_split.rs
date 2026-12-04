@@ -81,9 +81,10 @@ pub enum Featuring {
     Keep,
 }
 
-/// `SplitDistinctArtists`: whitelisted names first (replaced by `|` in the
-/// text, which only separates names when `|` is a delimiter), then the
-/// split names, distinct by [`distinct_names`].
+/// `SplitDistinctArtists`: whitelisted names first, then the split names,
+/// distinct by [`distinct_names`]. A whitelisted name is replaced by the
+/// first delimiter (Jellyfin uses `|`, which leaves a "|" artist behind
+/// when `|` is not a delimiter; ADR 0012).
 #[must_use]
 pub fn split_distinct_artists(
     text: &str,
@@ -95,9 +96,10 @@ pub fn split_distinct_artists(
         value = ordinal_ignore_case::replace(&value, " featuring ", " | ");
         value = ordinal_ignore_case::replace(&value, " feat. ", " | ");
     }
+    let separator = delimiters.first().map_or_else(String::new, char::to_string);
     let mut artists = Vec::new();
     for name in SPLIT_WHITELIST {
-        let replaced = ordinal_ignore_case::replace(&value, name, "|");
+        let replaced = ordinal_ignore_case::replace(&value, name, &separator);
         if !ordinal_ignore_case::eq(&replaced, &value) {
             artists.push(name.to_owned());
         }
@@ -162,11 +164,10 @@ mod tests {
             ["Beyoncé"],
             "diacritics ignored"
         );
-        // With the basic delimiters the `|` left by a whitelisted name is
-        // kept as a name, as in Jellyfin.
         assert_eq!(
-            split_distinct_artists("AC/DC", BASIC_DELIMITERS, Featuring::Keep),
-            ["AC/DC", "|"]
+            split_distinct_artists("AC/DC; Muse", BASIC_DELIMITERS, Featuring::Keep),
+            ["AC/DC", "Muse"],
+            "no stray \"|\" artist (ADR 0012)"
         );
     }
 }

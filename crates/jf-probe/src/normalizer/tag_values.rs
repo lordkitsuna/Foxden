@@ -47,8 +47,9 @@ pub fn integer_text(text: &str) -> Option<&str> {
 }
 
 /// `TimeSpan.TryParse` in the invariant format
-/// (`[-]d` or `[-][d.]hh:mm[:ss[.fffffff]]`) as seconds. Like .NET, more
-/// than seven fraction digits fail.
+/// (`[-]d` or `[-][d.]hh:mm[:ss[.fffffff]]`) as seconds. Unlike .NET,
+/// fractions past seven digits (mkvmerge writes nine) are cut to 100 ns
+/// ticks instead of failing (ADR 0012).
 #[must_use]
 pub fn parse_time_span(text: &str) -> Option<f64> {
     let trimmed = text.trim();
@@ -103,11 +104,12 @@ fn digits(text: &str, max: u32) -> Option<u32> {
     text.parse().ok().filter(|value| *value <= max)
 }
 
-/// Up to seven fraction digits (100 ns ticks) as seconds.
+/// Fraction digits as seconds, to whole 100 ns ticks.
 fn fraction_seconds(text: &str) -> Option<f64> {
-    if text.len() > 7 {
+    if text.is_empty() || !text.bytes().all(|byte| byte.is_ascii_digit()) {
         return None;
     }
+    let text = text.get(..7).unwrap_or(text);
     let ticks = digits(text, u32::MAX)?;
     let scale = 10_u32.pow(u32::try_from(text.len()).ok()?);
     Some(f64::from(ticks) / f64::from(scale))
@@ -133,8 +135,8 @@ mod tests {
         assert_eq!(parse_time_span("3"), Some(259_200.0), "days only");
         assert_eq!(
             parse_time_span("00:00:01.123456789"),
-            None,
-            "mkvmerge's nine fraction digits overflow TimeSpan"
+            Some(1.123_456_7),
+            "mkvmerge's nine digits, cut to ticks (ADR 0012)"
         );
         assert_eq!(parse_time_span("24:00:00"), None);
     }

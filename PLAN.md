@@ -229,7 +229,9 @@ clients see, what the tests check), never its C# *structure*.
   regenerates `docs/api-coverage.md` (implemented vs spec operations; never
   hand-edited).
 - Internal changes are free. Anything a client could observe (JSON, status
-  codes, headers, IDs, image tags, playlist format) must match Jellyfin.
+  codes, headers, IDs, image tags, playlist format) must match Jellyfin in
+  shape; values Jellyfin gets plainly wrong when parsing user data may be
+  corrected (ADR 0012).
 - Extensions follow ADR 0005: negotiated upgrades or new routes under
   `/rs/`, never a changed shape on an existing route.
 - Plain HTTP only (HTTP/1.1, cleartext HTTP/2); internet access goes through

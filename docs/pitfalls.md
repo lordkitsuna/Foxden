@@ -59,8 +59,8 @@ details belong in `docs/wire-format.md`, decisions in `docs/decisions/`.
   carry defaults: audio level 0, `IsAVC` false, subtitle width/height 0,
   audio channels 0. The normalizer keeps those as `Some`.
 - .NET `TimeSpan.TryParse` rejects more than seven fraction digits, so
-  mkvmerge's `DURATION` tags (nine) never give a bit rate; only `BPS`
-  does.
+  in Jellyfin mkvmerge's `DURATION` tags (nine) never give a bit rate. We
+  cut the fraction to ticks instead (ADR 0012).
 - HDR10+ (`Hdr10PlusPresentFlag`) comes from the first frame's side data
   (`-show_frames`), which the probe result does not carry yet.
 - .NET `OrdinalIgnoreCase` uppercases one character at a time (simple
@@ -74,4 +74,12 @@ details belong in `docs/wire-format.md`, decisions in `docs/decisions/`.
   `b"dict"`), and entity references arrive as separate `GeneralRef`
   events (resolve with `resolve_char_ref` / `escape::resolve_xml_entity`).
 - Jellyfin's `iTunMOVI` reader processes a key's values only when the
-  next `<key>` starts, and every processed key replaces `People`.
+  next `<key>` starts, and every processed key replaces `People`. We
+  process every key and add the credits up (ADR 0012).
+- Data fixes against Jellyfin (ADR 0012), all in jf-probe's normalizer:
+  iTunMOVI keys, WTV premiere date from `WM/MediaOriginalBroadcastDateTime`
+  (Jellyfin parsed the release year), whitelisted artists replaced by the
+  first delimiter (Jellyfin's `|` left a "|" artist), nine-digit
+  `DURATION` tags.
+- The dev PostgreSQL can stop between turns (stale pid file): run
+  `pg_dev_start` when sqlx macros report "Connection refused".

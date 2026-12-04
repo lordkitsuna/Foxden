@@ -145,8 +145,8 @@ fn statistics_tags_give_bit_rates() {
     );
     assert_eq!(
         normalize(&nine_digits).bit_rate,
-        None,
-        "TimeSpan rejects nine fraction digits"
+        Some(4_000),
+        "mkvmerge's nine-digit DURATION counts (ADR 0012)"
     );
     let short = stream(
         "audio",

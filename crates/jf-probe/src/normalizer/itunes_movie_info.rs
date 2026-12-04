@@ -1,10 +1,11 @@
 //! `FetchFromItunesInfo`: the `iTunMOVI` plist of iTunes-tagged videos
 //! (studio, screenwriters, producers, directors).
 //!
-//! Jellyfin walks the plist with an `XmlReader` and acts on a key's values
-//! only when it meets the next key, so the last key never counts, and each
-//! key it acts on replaces the people. A malformed document stops the walk
-//! and keeps what was set before.
+//! Jellyfin acts on a key's values only when it meets the next key (so
+//! the last key never counts) and lets each key replace the people found
+//! so far. Here every key counts and the credits add up (ADR 0012); the
+//! plist's people still replace any found before it. A malformed document
+//! stops the walk and keeps what was read up to there.
 
 use jf_core::EmbeddedMetadata;
 use jf_core::Person;
@@ -66,11 +67,17 @@ fn walk_document(
 fn read_dict(reader: &mut Reader<&[u8]>, metadata: &mut EmbeddedMetadata) -> Result<(), Malformed> {
     let mut key: Option<String> = None;
     let mut values = Vec::new();
+    let mut credited = Credited::No;
     loop {
         let (element, empty) = match next(reader)? {
             Event::Start(element) => (element, false),
             Event::Empty(element) => (element, true),
-            Event::End(_) => return Ok(()),
+            Event::End(_) => {
+                if let Some(last) = key.as_deref().filter(|key| !tag_values::is_blank(key)) {
+                    process_key(last, &values, metadata, &mut credited);
+                }
+                return Ok(());
+            }
             Event::Eof => return Err(Malformed),
             _ => continue,
         };
@@ -78,7 +85,7 @@ fn read_dict(reader: &mut Reader<&[u8]>, metadata: &mut EmbeddedMetadata) -> Res
         match element.name().as_ref() {
             "key" => {
                 if let Some(previous) = key.as_deref().filter(|_| has_key) {
-                    process_key(previous, &values, metadata);
+                    process_key(previous, &values, metadata, &mut credited);
                 }
                 key = Some(if empty {
                     String::new()
@@ -139,9 +146,21 @@ fn name_value(reader: &mut Reader<&[u8]>) -> Result<Option<String>, Malformed> {
     Ok((!name.is_empty() && !value.is_empty()).then_some(value))
 }
 
+/// Whether this plist has credited anyone yet.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Credited {
+    No,
+    Yes,
+}
+
 /// `ProcessPairs`: distinct trimmed values; studios for "studio", people
-/// for the credit keys; any key replaces the people.
-fn process_key(key: &str, values: &[String], metadata: &mut EmbeddedMetadata) {
+/// for the credit keys, added to those of earlier keys.
+fn process_key(
+    key: &str,
+    values: &[String],
+    metadata: &mut EmbeddedMetadata,
+    credited: &mut Credited,
+) {
     let mut trimmed = Vec::new();
     for value in values {
         trimmed.push(value.trim().to_owned());
@@ -159,13 +178,16 @@ fn process_key(key: &str, values: &[String], metadata: &mut EmbeddedMetadata) {
     } else {
         None
     };
-    let mut people = Vec::new();
-    if let Some(kind) = kind {
-        for name in distinct {
-            people.push(Person::new(name, kind));
-        }
+    let Some(kind) = kind else {
+        return;
+    };
+    if *credited == Credited::No {
+        metadata.people.clear();
+        *credited = Credited::Yes;
     }
-    metadata.people = people;
+    for name in distinct {
+        metadata.people.push(Person::new(name, kind));
+    }
 }
 
 /// `ReadElementContentAsString` after a start tag: the text up to the end
@@ -229,23 +251,27 @@ mod tests {
     }
 
     #[test]
-    fn the_last_key_never_counts() {
+    fn every_key_counts() {
         let mut metadata = EmbeddedMetadata::default();
         apply(PLIST, &mut metadata);
         assert_eq!(
             people(&metadata),
             [("Sacha Goedegebure", PersonKind::Director)]
         );
-        assert!(metadata.studios.is_empty(), "studio is the last key");
+        assert_eq!(metadata.studios, ["Blender Foundation"], "the last key too");
     }
 
     #[test]
-    fn each_key_replaces_the_people() {
+    fn credits_add_up() {
         let xml = "<plist><dict><key>directors</key><array><dict><key>name</key><string>D</string></dict></array>\
                    <key>studio</key><string>S &amp; Co</string><key>end</key></dict></plist>";
         let mut metadata = EmbeddedMetadata::default();
         apply(xml, &mut metadata);
-        assert_eq!(people(&metadata), [], "studio replaced the directors");
+        assert_eq!(
+            people(&metadata),
+            [("D", PersonKind::Director)],
+            "kept after studio"
+        );
         assert_eq!(metadata.studios, ["S & Co"]);
     }
 
