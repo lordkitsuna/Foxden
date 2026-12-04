@@ -936,3 +936,20 @@ commit hashes here; `git log --oneline` has them.
   and no parent. Root folders and folders without a file time take the
   build time; the scan run (P7.6d) keeps stored dates.
 - `FolderTree::entry`/`file_data`; tests per library type; mutation-checked.
+
+## P7.6c1: provider ids, values and people on items
+- PLAN: P7.6c split into c1 (storage), c2 (NFOs on scan), c3 (probing and
+  audio tags).
+- jf-core `Item` gains `provider_ids`, `values` (`ItemValues`: genres,
+  studios, tags, artists, album artists) and `people` (`ItemPerson`: id,
+  name, kind, role, sort order); `person_id` is Jellyfin's by-name id of
+  `<data>/metadata/People/<first letter or digit>/<name>`
+  (`EnableNormalizedItemByNameIds`); `valid_file_name` moved to jf-core.
+- jf-db `item_lists`: loaded with one query per table for any batch;
+  saved in the `save_many` transaction with set-based statements: new
+  `item_values` and `people` inserted once, links, credits and provider
+  ids deleted/inserted/updated only where they differ (positions count
+  within each list; duplicate and empty values dropped).
+- `ScannedItem` keeps only the item and its ancestors.
+- Tests: round trips, an unchanged resave writes no rows (xmin), targeted
+  changes rewrite only their rows, person ids; mutation-checked.

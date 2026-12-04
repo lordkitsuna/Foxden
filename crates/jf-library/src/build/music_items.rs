@@ -55,7 +55,7 @@ pub fn music_items(
         item.links.parent_id = Some(parent.item.id);
         item.dates.production_year = album.production_year;
         let mut scanned = ScannedItem::new(item, parent.child_ancestors());
-        scanned.album_artists.extend(artist_name);
+        scanned.item.values.album_artists.extend(artist_name);
         albums.insert(&album.path, items.len());
         items.push(scanned);
     }
@@ -98,9 +98,17 @@ fn track_item(
     });
     item.file = Some(tree.file_data(path));
     let mut scanned = ScannedItem::new(item, parent.child_ancestors());
-    scanned.album_artists.clone_from(&parent.album_artists);
+    scanned
+        .item
+        .values
+        .album_artists
+        .clone_from(&parent.item.values.album_artists);
     if parent.item.kind == ItemKind::MusicArtist {
-        scanned.album_artists.push(parent.item.names.name.clone());
+        scanned
+            .item
+            .values
+            .album_artists
+            .push(parent.item.names.name.clone());
     }
     scanned
 }

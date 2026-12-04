@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH wanted AS (\n               SELECT * FROM unnest($2::uuid[], $3::text[], $4::text[]) AS wanted (item_id, provider, value)\n           ), removed AS (\n               DELETE FROM item_provider_ids old WHERE old.item_id = ANY($1)\n                   AND NOT EXISTS (SELECT 1 FROM wanted\n                       WHERE wanted.item_id = old.item_id AND wanted.provider = old.provider)\n               RETURNING 1\n           ), saved AS (\n               INSERT INTO item_provider_ids (item_id, provider, value) SELECT * FROM wanted\n               ON CONFLICT (item_id, provider) DO UPDATE SET value = EXCLUDED.value\n               WHERE item_provider_ids.value <> EXCLUDED.value\n               RETURNING 1\n           )\n           SELECT (SELECT count(*) FROM removed) + (SELECT count(*) FROM saved) AS \"written!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "written!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "UuidArray",
+        "TextArray",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "944f1dbfd7842c40e98b5207984769f305903b515311f73c7b0a7d21297191e6"
+}

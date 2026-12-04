@@ -3,7 +3,7 @@
 
 use jf_core::Item;
 use jf_core::ItemId;
-use sqlx::PgExecutor;
+use sqlx::PgConnection;
 use sqlx::PgPool;
 use uuid::Uuid;
 
@@ -14,6 +14,7 @@ use crate::TotalCount;
 use crate::item_ancestors;
 use crate::item_ancestors::ItemAncestors;
 use crate::item_columns;
+use crate::item_lists;
 use crate::item_row::ItemRow;
 use crate::item_side_rows;
 
@@ -44,7 +45,8 @@ impl<'pool> ItemRepository<'pool> {
     /// # Errors
     /// The query fails or a stored value is not valid.
     pub async fn get_many(&self, ids: &[ItemId]) -> Result<Vec<Item>, Error> {
-        fetch_items(self.pool, ids).await
+        let mut connection = self.pool.acquire().await?;
+        fetch_items(&mut connection, ids).await
     }
 
     /// One page of items matching `query`, with the total when asked for.
@@ -79,7 +81,7 @@ impl<'pool> ItemRepository<'pool> {
                 Some(row.try_get::<i64, _>(0)?)
             }
         };
-        let items = fetch_items(&mut *snapshot, &ids).await?;
+        let items = fetch_items(&mut snapshot, &ids).await?;
         snapshot.commit().await?;
         Ok(ItemPage {
             items,
@@ -97,7 +99,8 @@ impl<'pool> ItemRepository<'pool> {
         self.save_many(std::slice::from_ref(item)).await
     }
 
-    /// Saves a batch of items with their side-table rows in one
+    /// Saves a batch of items with their side-table rows, provider ids,
+    /// values and people in one
     /// transaction, one statement per table regardless of the batch size.
     /// Rows equal to the stored ones are not rewritten, so saving unchanged
     /// items writes nothing; returns how many rows were written. Ids must
@@ -110,6 +113,7 @@ impl<'pool> ItemRepository<'pool> {
         let mut transaction = self.pool.begin().await?;
         let mut written = item_columns::save_item_rows(&mut transaction, items).await?;
         written += item_side_rows::save_side_rows(&mut transaction, items).await?;
+        written += item_lists::save_item_lists(&mut transaction, items).await?;
         transaction.commit().await?;
         Ok(written)
     }
@@ -167,18 +171,17 @@ impl<'pool> ItemRepository<'pool> {
     }
 }
 
-/// The items with these ids, in the order given (`queries/item_get.sql`).
-async fn fetch_items<'e, E: PgExecutor<'e>>(
-    executor: E,
-    ids: &[ItemId],
-) -> Result<Vec<Item>, Error> {
+/// The items with these ids, in the order given (`queries/item_get.sql`),
+/// with their provider ids, values and people.
+async fn fetch_items(connection: &mut PgConnection, ids: &[ItemId]) -> Result<Vec<Item>, Error> {
     let ids: Vec<Uuid> = ids.iter().map(|id| id.as_uuid()).collect();
     let rows = sqlx::query_file_as!(ItemRow, "queries/item_get.sql", &ids)
-        .fetch_all(executor)
+        .fetch_all(&mut *connection)
         .await?;
     let mut items = Vec::with_capacity(rows.len());
     for row in rows {
         items.push(Item::try_from(row)?);
     }
+    item_lists::load_item_lists(connection, &mut items).await?;
     Ok(items)
 }

@@ -16,9 +16,6 @@ use jf_db::RenameOutcome;
 
 use crate::LibraryError;
 
-/// `ManagedFileSystem._invalidPathCharacters`.
-const INVALID_NAME_CHARACTERS: &[char] = &['"', '<', '>', '|', ':', '*', '?', '\\', '/'];
-
 /// The library service.
 #[derive(Debug, Clone, Copy)]
 pub struct VirtualFolders<'a> {
@@ -73,7 +70,7 @@ impl<'a> VirtualFolders<'a> {
                 )));
             }
         }
-        let base = valid_file_name(name.trim());
+        let base = jf_core::valid_file_name(name.trim());
         let mut library = Library {
             id: self.library_id(&base),
             name: base.clone(),
@@ -230,21 +227,6 @@ impl<'a> VirtualFolders<'a> {
         )
         .expect("a collection folder has a .NET type and a path")
     }
-}
-
-/// `ManagedFileSystem.GetValidFilename`: characters a file name cannot
-/// hold (and control characters) become spaces.
-#[must_use]
-pub fn valid_file_name(name: &str) -> String {
-    name.chars()
-        .map(|character| {
-            if u32::from(character) < 0x20 || INVALID_NAME_CHARACTERS.contains(&character) {
-                ' '
-            } else {
-                character
-            }
-        })
-        .collect()
 }
 
 async fn is_directory(path: &str) -> bool {

@@ -37,7 +37,7 @@ pub fn series_items(
         item.links.parent_id = Some(library.item.id);
         item.dates.production_year = series.production_year;
         let mut scanned = ScannedItem::new(item, library.child_ancestors());
-        scanned.provider_ids = series.provider_ids.clone();
+        scanned.item.provider_ids = series.provider_ids.clone();
         let series_id = scanned.item.id;
         let mut seasons: HashMap<PathBuf, ScannedItem> = HashMap::new();
         for season in &series.seasons {

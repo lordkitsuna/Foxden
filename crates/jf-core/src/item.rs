@@ -7,8 +7,10 @@ use serde_json::Value;
 use crate::ExtraType;
 use crate::ItemId;
 use crate::ItemKind;
+use crate::ItemPerson;
 use crate::MediaType;
 use crate::MetadataField;
+use crate::ProviderIds;
 use crate::SeriesStatus;
 
 /// Links from an item to other items.
@@ -114,6 +116,16 @@ pub struct FileData {
     pub total_bitrate: Option<i32>,
 }
 
+/// Names linked to an item (Jellyfin `ItemValues`), in list order.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ItemValues {
+    pub genres: Vec<String>,
+    pub studios: Vec<String>,
+    pub tags: Vec<String>,
+    pub artists: Vec<String>,
+    pub album_artists: Vec<String>,
+}
+
 /// A library item.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Item {
@@ -149,6 +161,10 @@ pub struct Item {
     pub series: Option<SeriesData>,
     pub audio: Option<AudioData>,
     pub file: Option<FileData>,
+    /// `Tmdb`, `Imdb`, `Tvdb`, ... (`item_provider_ids`).
+    pub provider_ids: ProviderIds,
+    pub values: ItemValues,
+    pub people: Vec<ItemPerson>,
 }
 
 impl Item {
@@ -200,6 +216,9 @@ impl Item {
             series: None,
             audio: None,
             file: None,
+            provider_ids: ProviderIds::default(),
+            values: ItemValues::default(),
+            people: Vec::new(),
         }
     }
 }

@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH wanted AS (\n               SELECT * FROM unnest($2::uuid[], $3::uuid[], $4::text[], $5::text[], $6::int4[], $7::int4[])\n                   AS wanted (item_id, person_id, kind, role, list_order, sort_order)\n           ), removed AS (\n               DELETE FROM item_people old WHERE old.item_id = ANY($1)\n                   AND NOT EXISTS (SELECT 1 FROM wanted\n                       WHERE wanted.item_id = old.item_id AND wanted.list_order = old.list_order)\n               RETURNING 1\n           ), saved AS (\n               INSERT INTO item_people (item_id, person_id, kind, role, list_order, sort_order)\n               SELECT * FROM wanted\n               ON CONFLICT (item_id, list_order) DO UPDATE SET\n                   person_id = EXCLUDED.person_id, kind = EXCLUDED.kind,\n                   role = EXCLUDED.role, sort_order = EXCLUDED.sort_order\n               WHERE ROW(item_people.*) IS DISTINCT FROM ROW(EXCLUDED.*)\n               RETURNING 1\n           )\n           SELECT (SELECT count(*) FROM removed) + (SELECT count(*) FROM saved) AS \"written!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "written!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "UuidArray",
+        "UuidArray",
+        "TextArray",
+        "TextArray",
+        "Int4Array",
+        "Int4Array"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "0de594d7df4c8890f17eb20261a4320679584cdc726d040f0626b87a085155a8"
+}

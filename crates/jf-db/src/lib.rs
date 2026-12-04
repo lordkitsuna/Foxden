@@ -10,6 +10,7 @@ mod device_repository;
 mod error;
 mod item_ancestors;
 mod item_columns;
+mod item_lists;
 mod item_query;
 mod item_repository;
 mod item_row;

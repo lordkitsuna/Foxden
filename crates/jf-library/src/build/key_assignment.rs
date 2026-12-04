@@ -37,7 +37,7 @@ pub fn assign_keys(items: &mut [ScannedItem], context: &BuildContext<'_>) {
         .filter(|scanned| scanned.item.kind == ItemKind::Series)
     {
         let id = scanned.item.id;
-        let user_data = jf_core::series_user_data_keys(id, &scanned.provider_ids);
+        let user_data = jf_core::series_user_data_keys(id, &scanned.item.provider_ids);
         let presentation = jf_core::series_presentation_key(id, &user_data, &grouping);
         series.insert(
             id,
@@ -91,13 +91,13 @@ fn keys(scanned: &ScannedItem, series: Option<&SeriesKeys>) -> (Vec<String>, Str
                 run_time_ticks: item.run_time_ticks,
             });
             (
-                jf_core::video_user_data_keys(id, &scanned.provider_ids, extra),
+                jf_core::video_user_data_keys(id, &scanned.item.provider_ids, extra),
                 base,
             )
         }
         ItemKind::Series => {
             let keys = series.map_or_else(
-                || jf_core::series_user_data_keys(id, &scanned.provider_ids),
+                || jf_core::series_user_data_keys(id, &scanned.item.provider_ids),
                 |keys| keys.user_data.clone(),
             );
             (keys, series.map_or(base, |keys| keys.presentation.clone()))
@@ -136,7 +136,12 @@ fn music_keys(scanned: &ScannedItem) -> (Vec<String>, String) {
     match item.kind {
         ItemKind::Audio => {
             let song = SongKey {
-                album_artist: scanned.album_artists.first().map(String::as_str),
+                album_artist: scanned
+                    .item
+                    .values
+                    .album_artists
+                    .first()
+                    .map(String::as_str),
                 album: item.audio.as_ref().and_then(|audio| audio.album.as_deref()),
                 parent_index_number: item.parent_index_number,
                 index_number: item.index_number,
@@ -147,14 +152,19 @@ fn music_keys(scanned: &ScannedItem) -> (Vec<String>, String) {
         ItemKind::MusicAlbum => (
             jf_core::album_user_data_keys(
                 id,
-                scanned.album_artists.first().map(String::as_str),
+                scanned
+                    .item
+                    .values
+                    .album_artists
+                    .first()
+                    .map(String::as_str),
                 &item.names.name,
-                &scanned.provider_ids,
+                &scanned.item.provider_ids,
             ),
             base,
         ),
         ItemKind::MusicArtist => (
-            jf_core::artist_user_data_keys(id, &item.names.name, &scanned.provider_ids),
+            jf_core::artist_user_data_keys(id, &item.names.name, &scanned.item.provider_ids),
             jf_core::artist_presentation_key(&item.names.name),
         ),
         _ => (jf_core::base_user_data_keys(id), base),

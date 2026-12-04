@@ -31,7 +31,7 @@ pub fn movie_items(
         item.file = Some(tree.file_data(&movie.path));
         let owner = item.id;
         let mut scanned = ScannedItem::new(item, library.child_ancestors());
-        scanned.provider_ids = movie.provider_ids.clone();
+        scanned.item.provider_ids = movie.provider_ids.clone();
         items.push(scanned);
         items.extend(extra_items::extra_items(
             context,

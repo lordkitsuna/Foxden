@@ -22,6 +22,8 @@ P7.6 (scanner) is split into a-e in PLAN.md; P7.6a adds sort names and
 user data / presentation keys (jf-core `sort_name`, `item_keys`).
 P7.6b builds a library's items from its walked folders
 (`build::library_items`, `ScannedItem`, `assign_keys`).
+P7.6c1 stores provider ids, genres/studios/tags/artists and people with
+items (jf-core `ItemValues`, `ItemPerson`, `person_id`; jf-db `item_lists`).
 Phase 6 (local metadata, jf-library `metadata`) is done: NFO readers for
 every item kind (P6.1–P6.4a), embedded audio tags read the way ATL does
 on jf-probe's own tag readers (P6.4b, ADR 0013) and mapped like
@@ -43,13 +45,12 @@ for P20.9. ADR 0012: wire shape stays exact, values parsed from user data
 may be corrected.
 
 ## Next
-P7.6c (PLAN.md, Phase 7): metadata on scan. Add provider ids (and the
-lists the merge fills: genres, studios, tags, people, artists) to `Item`
-with their jf-db write path (`item_provider_ids`, `item_values` +
-`item_value_links`, `people` + `item_people`; set-based, unchanged rows
-untouched like P7.0), map `ItemMetadata` <-> `Item`, read NFOs
-(`read_movie`/`read_series`/`read_season`/`read_episode`/`read_item_nfo`)
-and merge them (`apply_local_metadata`), probe new or changed files only
-(jf-probe; size/mtime against stored `item_files`) and apply embedded audio
-tags (`apply_audio_tags`), then `assign_keys` again. Split into c1/c2 if it
-grows past the size limits.
+P7.6c2 (PLAN.md, Phase 7): NFOs on scan. Map `metadata::ItemMetadata` <->
+`Item` (names, overview, tagline, ratings, dates, numbers, run time,
+lists, people with `person_id`, provider ids, kind fields, settings);
+for each built item read its NFO (`ResolvedMovie.nfo` and friends: keep
+the NFO path on the scanned item) with `read_movie`/`read_series`/
+`read_season`/`read_episode`/`read_item_nfo`, merge with
+`apply_local_metadata` (the stored item as the target, so locks and user
+edits hold), then `assign_keys` again. Reading NFOs is file IO: do it
+async with bounded parallelism.

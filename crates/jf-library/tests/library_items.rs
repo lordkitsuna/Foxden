@@ -282,7 +282,7 @@ async fn artists_and_albums() {
         "album under artist"
     );
     assert_eq!(
-        album.album_artists,
+        album.item.values.album_artists,
         ["Daft Punk"],
         "album artist from the folder"
     );
@@ -321,7 +321,7 @@ async fn tracks() {
         "track under the artist"
     );
     assert_eq!(
-        single.album_artists,
+        single.item.values.album_artists,
         ["Daft Punk"],
         "the artist folder as album artist"
     );
@@ -331,5 +331,5 @@ async fn tracks() {
         Some(built.library.id),
         "loose track under the library"
     );
-    assert!(loose.album_artists.is_empty(), "no artist");
+    assert!(loose.item.values.album_artists.is_empty(), "no artist");
 }

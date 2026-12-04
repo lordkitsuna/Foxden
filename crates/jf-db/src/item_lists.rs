@@ -1,0 +1,284 @@
+//! An item's provider ids, values (genres, studios, tags, artists, album
+//! artists) and people: loaded for a batch of items with one query per
+//! table, saved for a batch with set-based statements that leave rows
+//! already right untouched.
+
+use std::collections::HashMap;
+
+use jf_core::Item;
+use jf_core::ItemId;
+use jf_core::ItemPerson;
+use jf_core::PersonKind;
+use sqlx::PgConnection;
+use uuid::Uuid;
+
+use crate::Error;
+
+/// The `item_values.kind` of each list, in `ItemValues` field order.
+const VALUE_KINDS: [&str; 5] = ["Genre", "Studio", "Tag", "Artist", "AlbumArtist"];
+
+/// Fills the provider ids, values and people of `items` from the database.
+pub(crate) async fn load_item_lists(
+    connection: &mut PgConnection,
+    items: &mut [Item],
+) -> Result<(), Error> {
+    let ids: Vec<Uuid> = items.iter().map(|item| item.id.as_uuid()).collect();
+    let index: HashMap<Uuid, usize> = ids
+        .iter()
+        .enumerate()
+        .map(|(position, id)| (*id, position))
+        .collect();
+    let provider_rows = sqlx::query!(
+        "SELECT item_id, provider, value FROM item_provider_ids
+         WHERE item_id = ANY($1) ORDER BY item_id, provider",
+        &ids,
+    )
+    .fetch_all(&mut *connection)
+    .await?;
+    for row in provider_rows {
+        items[index[&row.item_id]]
+            .provider_ids
+            .set(&row.provider, &row.value);
+    }
+    let value_rows = sqlx::query!(
+        "SELECT l.item_id, v.kind, v.value FROM item_value_links l
+         JOIN item_values v ON v.id = l.value_id
+         WHERE l.item_id = ANY($1) ORDER BY l.item_id, l.position",
+        &ids,
+    )
+    .fetch_all(&mut *connection)
+    .await?;
+    for row in value_rows {
+        let values = &mut items[index[&row.item_id]].values;
+        let list = match row.kind.as_str() {
+            "Genre" => &mut values.genres,
+            "Studio" => &mut values.studios,
+            "Tag" => &mut values.tags,
+            "Artist" => &mut values.artists,
+            "AlbumArtist" => &mut values.album_artists,
+            _ => continue,
+        };
+        list.push(row.value);
+    }
+    let people_rows = sqlx::query!(
+        "SELECT ip.item_id, ip.person_id, p.name, ip.kind, ip.role, ip.sort_order
+         FROM item_people ip JOIN people p ON p.id = ip.person_id
+         WHERE ip.item_id = ANY($1) ORDER BY ip.item_id, ip.list_order",
+        &ids,
+    )
+    .fetch_all(&mut *connection)
+    .await?;
+    for row in people_rows {
+        items[index[&row.item_id]].people.push(ItemPerson {
+            id: ItemId::from_uuid(row.person_id),
+            name: row.name,
+            kind: row.kind.parse::<PersonKind>()?,
+            role: row.role,
+            sort_order: row.sort_order,
+        });
+    }
+    Ok(())
+}
+
+/// Saves the provider ids, values and people of a batch. Returns how many
+/// rows were written.
+pub(crate) async fn save_item_lists(
+    connection: &mut PgConnection,
+    items: &[Item],
+) -> Result<u64, Error> {
+    let ids: Vec<Uuid> = items.iter().map(|item| item.id.as_uuid()).collect();
+    let mut written = save_provider_ids(connection, &ids, items).await?;
+    written += save_values(connection, &ids, items).await?;
+    written += save_people(connection, &ids, items).await?;
+    Ok(written)
+}
+
+async fn save_provider_ids(
+    connection: &mut PgConnection,
+    ids: &[Uuid],
+    items: &[Item],
+) -> Result<u64, Error> {
+    let mut item_ids = Vec::new();
+    let mut providers = Vec::new();
+    let mut values = Vec::new();
+    for item in items {
+        for entry in item.provider_ids.iter() {
+            item_ids.push(item.id.as_uuid());
+            providers.push(entry.provider.as_str());
+            values.push(entry.id.as_str());
+        }
+    }
+    let written = sqlx::query_scalar!(
+        r#"WITH wanted AS (
+               SELECT * FROM unnest($2::uuid[], $3::text[], $4::text[]) AS wanted (item_id, provider, value)
+           ), removed AS (
+               DELETE FROM item_provider_ids old WHERE old.item_id = ANY($1)
+                   AND NOT EXISTS (SELECT 1 FROM wanted
+                       WHERE wanted.item_id = old.item_id AND wanted.provider = old.provider)
+               RETURNING 1
+           ), saved AS (
+               INSERT INTO item_provider_ids (item_id, provider, value) SELECT * FROM wanted
+               ON CONFLICT (item_id, provider) DO UPDATE SET value = EXCLUDED.value
+               WHERE item_provider_ids.value <> EXCLUDED.value
+               RETURNING 1
+           )
+           SELECT (SELECT count(*) FROM removed) + (SELECT count(*) FROM saved) AS "written!""#,
+        ids,
+        &item_ids,
+        &providers as &[&str],
+        &values as &[&str],
+    )
+    .fetch_one(&mut *connection)
+    .await?;
+    Ok(written.unsigned_abs())
+}
+
+/// One wanted `item_value_links` row.
+struct ValueLink<'a> {
+    item_id: Uuid,
+    kind: &'static str,
+    value: &'a str,
+    position: i32,
+}
+
+fn value_links(items: &[Item]) -> Vec<ValueLink<'_>> {
+    let mut links = Vec::new();
+    for item in items {
+        let lists = [
+            &item.values.genres,
+            &item.values.studios,
+            &item.values.tags,
+            &item.values.artists,
+            &item.values.album_artists,
+        ];
+        for (kind, list) in VALUE_KINDS.into_iter().zip(lists) {
+            let mut seen: Vec<&str> = Vec::new();
+            for value in list {
+                // A value linked twice would break the link's key.
+                if value.is_empty() || seen.contains(&value.as_str()) {
+                    continue;
+                }
+                links.push(ValueLink {
+                    item_id: item.id.as_uuid(),
+                    kind,
+                    value,
+                    position: i32::try_from(seen.len()).unwrap_or(i32::MAX),
+                });
+                seen.push(value);
+            }
+        }
+    }
+    links
+}
+
+async fn save_values(
+    connection: &mut PgConnection,
+    ids: &[Uuid],
+    items: &[Item],
+) -> Result<u64, Error> {
+    let links = value_links(items);
+    let item_ids: Vec<Uuid> = links.iter().map(|link| link.item_id).collect();
+    let kinds: Vec<&str> = links.iter().map(|link| link.kind).collect();
+    let values: Vec<&str> = links.iter().map(|link| link.value).collect();
+    let positions: Vec<i32> = links.iter().map(|link| link.position).collect();
+    let inserted = sqlx::query!(
+        "INSERT INTO item_values (kind, value)
+         SELECT DISTINCT kind, value FROM unnest($1::text[], $2::text[]) AS new (kind, value)
+         ON CONFLICT (kind, value) DO NOTHING",
+        &kinds as &[&str],
+        &values as &[&str],
+    )
+    .execute(&mut *connection)
+    .await?;
+    let written = sqlx::query_scalar!(
+        r#"WITH wanted AS (
+               SELECT new.item_id, v.id AS value_id, new.position
+               FROM unnest($2::uuid[], $3::text[], $4::text[], $5::int4[])
+                   AS new (item_id, kind, value, position)
+               JOIN item_values v ON v.kind = new.kind AND v.value = new.value
+           ), removed AS (
+               DELETE FROM item_value_links old WHERE old.item_id = ANY($1)
+                   AND NOT EXISTS (SELECT 1 FROM wanted
+                       WHERE wanted.item_id = old.item_id AND wanted.value_id = old.value_id)
+               RETURNING 1
+           ), saved AS (
+               INSERT INTO item_value_links (item_id, value_id, position) SELECT * FROM wanted
+               ON CONFLICT (item_id, value_id) DO UPDATE SET position = EXCLUDED.position
+               WHERE item_value_links.position <> EXCLUDED.position
+               RETURNING 1
+           )
+           SELECT (SELECT count(*) FROM removed) + (SELECT count(*) FROM saved) AS "written!""#,
+        ids,
+        &item_ids,
+        &kinds as &[&str],
+        &values as &[&str],
+        &positions,
+    )
+    .fetch_one(&mut *connection)
+    .await?;
+    Ok(inserted.rows_affected() + written.unsigned_abs())
+}
+
+async fn save_people(
+    connection: &mut PgConnection,
+    ids: &[Uuid],
+    items: &[Item],
+) -> Result<u64, Error> {
+    let mut item_ids = Vec::new();
+    let mut person_ids = Vec::new();
+    let mut names = Vec::new();
+    let mut kinds = Vec::new();
+    let mut roles = Vec::new();
+    let mut orders = Vec::new();
+    let mut sort_orders = Vec::new();
+    for item in items {
+        for (order, person) in (0..).zip(&item.people) {
+            item_ids.push(item.id.as_uuid());
+            person_ids.push(person.id.as_uuid());
+            names.push(person.name.as_str());
+            kinds.push(person.kind.as_str());
+            roles.push(person.role.as_deref());
+            orders.push(order);
+            sort_orders.push(person.sort_order);
+        }
+    }
+    let inserted = sqlx::query!(
+        "INSERT INTO people (id, name)
+         SELECT DISTINCT ON (id) id, name FROM unnest($1::uuid[], $2::text[]) AS new (id, name)
+         ON CONFLICT DO NOTHING",
+        &person_ids,
+        &names as &[&str],
+    )
+    .execute(&mut *connection)
+    .await?;
+    let written = sqlx::query_scalar!(
+        r#"WITH wanted AS (
+               SELECT * FROM unnest($2::uuid[], $3::uuid[], $4::text[], $5::text[], $6::int4[], $7::int4[])
+                   AS wanted (item_id, person_id, kind, role, list_order, sort_order)
+           ), removed AS (
+               DELETE FROM item_people old WHERE old.item_id = ANY($1)
+                   AND NOT EXISTS (SELECT 1 FROM wanted
+                       WHERE wanted.item_id = old.item_id AND wanted.list_order = old.list_order)
+               RETURNING 1
+           ), saved AS (
+               INSERT INTO item_people (item_id, person_id, kind, role, list_order, sort_order)
+               SELECT * FROM wanted
+               ON CONFLICT (item_id, list_order) DO UPDATE SET
+                   person_id = EXCLUDED.person_id, kind = EXCLUDED.kind,
+                   role = EXCLUDED.role, sort_order = EXCLUDED.sort_order
+               WHERE ROW(item_people.*) IS DISTINCT FROM ROW(EXCLUDED.*)
+               RETURNING 1
+           )
+           SELECT (SELECT count(*) FROM removed) + (SELECT count(*) FROM saved) AS "written!""#,
+        ids,
+        &item_ids,
+        &person_ids,
+        &kinds as &[&str],
+        &roles as &[Option<&str>],
+        &orders,
+        &sort_orders as &[Option<i32>],
+    )
+    .fetch_one(&mut *connection)
+    .await?;
+    Ok(inserted.rows_affected() + written.unsigned_abs())
+}

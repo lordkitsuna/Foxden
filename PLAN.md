@@ -517,6 +517,11 @@ Sources: `Emby.Server.Implementations/Library` (10.2K, resolvers 2.5K),
     links, library folder items, extras as owned items, file data, ancestors.
   - P7.6c Metadata on scan: NFOs merged (`apply_local_metadata`), probing of
     new or changed files only, embedded audio tags (`apply_audio_tags`).
+    - P7.6c1 `Item` gains provider ids, genres, studios, tags, artists,
+      album artists and people, with their jf-db read and change-aware
+      set-based write paths (person ids as Jellyfin's by-name ids).
+    - P7.6c2 NFOs on scan: `ItemMetadata` <-> `Item`, read and merge, keys.
+    - P7.6c3 Probing new or changed files only, embedded audio tags.
   - P7.6d Scan run: per library diff against stored items, batch saves,
     removals (skipping unreadable media folders), removed libraries,
     progress, unmatched-items report.

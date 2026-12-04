@@ -9,6 +9,6 @@ pub mod walk;
 mod library_error;
 mod virtual_folders;
 
+pub use jf_core::valid_file_name;
 pub use library_error::LibraryError;
 pub use virtual_folders::VirtualFolders;
-pub use virtual_folders::valid_file_name;

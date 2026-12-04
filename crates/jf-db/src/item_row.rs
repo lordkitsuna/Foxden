@@ -12,8 +12,10 @@ use jf_core::ItemKind;
 use jf_core::ItemLinks;
 use jf_core::ItemNames;
 use jf_core::ItemRatings;
+use jf_core::ItemValues;
 use jf_core::MetadataField;
 use jf_core::MetadataSettings;
+use jf_core::ProviderIds;
 use jf_core::SeriesData;
 use serde_json::Value;
 use uuid::Uuid;
@@ -194,6 +196,10 @@ impl TryFrom<ItemRow> for Item {
                 height: row.height,
                 total_bitrate: row.total_bitrate,
             }),
+            // Filled by `item_lists::load_item_lists`.
+            provider_ids: ProviderIds::default(),
+            values: ItemValues::default(),
+            people: Vec::new(),
         })
     }
 }
