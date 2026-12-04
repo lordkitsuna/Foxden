@@ -2,9 +2,61 @@
 
 Instructions for any coding agent working in this repository.
 
-- Plan and status: `PLAN.md` (phases, sub-steps, architecture rules) and
-  `PROGRESS.md` (where work stands, what is next). Read both before starting.
-- Wire facts: `docs/wire-format.md`; decisions: `docs/decisions/`.
+jellyfin-rs rewrites Jellyfin 10.11.11 (server and web) in Rust, wire
+compatible with existing clients: axum 0.8, PostgreSQL 19 via sqlx, Leptos
+islands. Fixed decisions: PLAN.md section 1.
+
+## Files and when to read them
+
+- `PROGRESS.md`: State and Next. Read at the start of every session.
+- `PLAN.md`: find headings with `grep -n '^#' PLAN.md` and read only the
+  section for the current step; section 3 (architecture, layers, design
+  and performance rules) applies always.
+- `STYLE.md`: before the first code edit of a session, and for the review
+  before each commit.
+- `docs/pitfalls.md`: search it for your area before starting there.
+- `docs/wire-format.md` (wire facts), `docs/decisions/` (ADRs),
+  `docs/api-coverage.md`, `docs/arr-layout.md`: search when the step
+  touches them.
+- `docs/dev-environment.md`: when a tool, the database or ffmpeg is
+  missing (the container can be replaced).
+- `HISTORY.md`: append-only record of finished steps; search, don't read.
+- `spec/jellyfin-openapi-10.11.11.json`: the API contract.
+  `reference/server`, `reference/web`: the C# sources (gitignored, placed
+  by the user).
+
+Crates (layer in brackets; dependencies only point down, `cargo xtask
+check-layers`): `jf-core` (L0 domain types), `jf-model` (L0 wire DTOs
+generated from the spec), `jf-naming` (L1 *arr file layout), `jf-probe` (L1
+native probing, replaces ffprobe), `jf-images` (L1), `jf-db` (L2 sqlx),
+`jf-auth`, `jf-library`, `jf-media`, `jf-providers` (L3), `jf-api` (L4 axum
+routers), `jf-server` (L5 wiring), `jf-web` (Leptos client), `xtask`
+(codegen and checks).
+
+## Session memory
+
+Conversations get compacted and lose detail; these files don't. All live
+in `.agent-tmp/` (gitignored), so they survive restarts but never reach a
+commit.
+- `TASK.md`: at the start of a session, copy the instructions that started
+  it (the user's message or the scheduled prompt) word for word. Never
+  edit it afterwards.
+- `WORK.md`: working memory for the current step: goal, checklist with
+  status, facts the step depends on, files touched, background jobs, things
+  not to touch, next action. Update it at each milestone by editing only the
+  lines that changed. After the step's commit, replace the whole file with
+  one line naming the step and its commit hash.
+- `FINDINGS.md`: research notes (source code read, what was confirmed and
+  what only inferred). Move lasting conclusions into `docs/` in the step's
+  commit; discard the rest when the step is done.
+- After a compaction, read `WORK.md`, then `TASK.md`, before anything else.
+  If they and the summary disagree, write a resume note in `WORK.md` and ask
+  the user instead of guessing.
+- At the start of a session with uncommitted changes, compare them with
+  `WORK.md` to see where the work stopped.
+
+## Workflow
+
 - Your memory of Rust crates and language features is out of date. Get
   third-party API facts from the crate source on disk
   (`scripts/crate-info <crate>@<version> --src`, then search it), never from
@@ -14,16 +66,24 @@ Instructions for any coding agent working in this repository.
   continuation if the session would otherwise stop). Check in at phase ends
   (milestones) and when a decision is genuinely the user's.
 - Commit directly to `main` (no feature branches or PRs), one commit per
-  finished sub-step, and push.
+  finished sub-step, and push. The same commit appends the step's entry to
+  `HISTORY.md` (what was built, notable choices, anything installed),
+  rewrites `PROGRESS.md` (State and Next only, no history, no commit
+  hashes), and adds anything learned that will still matter to `docs/`.
 - Before every commit: `cargo fmt --check`,
   `cargo clippy --workspace --all-targets -- -D warnings`,
   `cargo test --workspace`, `cargo xtask gen-model --check`,
   `cargo xtask api-coverage --check`, `cargo xtask check-layers`,
-  `cargo deny check licenses`. jf-db tests need
+  `cargo deny check licenses`, `cargo sqlx prepare --workspace --check`.
+  jf-db tests need
   `DATABASE_URL` pointing at a PostgreSQL 19 server whose role may create
   databases (`#[sqlx::test]` makes one per test). After changing a
   `query!`/`query_file!` or a migration, run `cargo sqlx prepare --workspace`
   and commit `.sqlx/` (builds without a database use it).
+
+Never: force-push, rewrite pushed history, print API keys or tokens,
+change connection strings, secrets or `.env` files, or work around a
+blocked download or permission (report it instead).
 
 ## Rust style (applications)
 
@@ -48,9 +108,9 @@ writing code:
 - Explicit types on `.into()`, `.parse()` and non-obvious `collect()`;
   plain `for` loops over long iterator chains; `format!` to join more than
   two strings.
-- After editing, run a style review of `git diff` against `STYLE.md` (job
-  text in STYLE.md, last section): hand it to a helper or subagent when one
-  is available, otherwise do it yourself. Fix what it reports.
+- Before each commit, review the staged diff against `STYLE.md` yourself,
+  a few files at a time (the job text is STYLE.md's last section); clippy
+  cannot check everything the guide asks for. Fix what it finds.
 
 Project notes on the style rules:
 - Generated code (`crates/jf-model/src/generated/`) follows the rules where

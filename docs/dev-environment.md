@@ -1,0 +1,55 @@
+# Development environment
+
+The agent works in a cloud container that can be replaced between sessions:
+everything outside the repository (toolchains, the database, ffmpeg, scratch
+files) may be gone. Check with the commands under "Check", and rebuild with
+the steps below when something is missing. Record version changes here.
+
+## Check
+
+```sh
+source ~/cargo-env.sh; source ~/pg-env.sh
+rustc --version            # 1.99.1
+cargo sqlx --version       # 0.9.0
+cargo deny --version
+pg_isready -h 127.0.0.1 -p 5419 || pg_dev_start
+~/tools/jellyfin-ffmpeg/ffprobe -version | head -1   # 7.1.4-Jellyfin
+```
+
+## Rebuild
+
+- Rust: `rustup toolchain install 1.99.1 --profile minimal -c clippy,rustfmt
+  -t wasm32-unknown-unknown`, then `rustup default 1.99.1`.
+  `~/cargo-env.sh` contains `source /root/.cargo/env`.
+- PostgreSQL 19: the PGDG apt repository (`noble-pgdg`, key
+  `ACCC4CF8.asc`), package `postgresql-19`; cluster
+  `pg_createcluster 19 dev -p 5419 -- --auth=trust`, `listen_addresses =
+  '127.0.0.1'`, role `jf LOGIN CREATEDB`, database `jf` owned by `jf`
+  (PostgreSQL 15+ gives no create rights on `postgres`'s public schema).
+  `~/pg-env.sh` exports `DATABASE_URL=postgres://jf@127.0.0.1:5419/jf` and
+  defines
+  `pg_dev_start` (`pg_ctlcluster 19 dev start`). (Until 2026-12 the cluster
+  was built from source without ICU; the PGDG build has ICU.)
+- Apply the migrations before building (the `query!` macros check
+  against the live database): `cargo sqlx migrate run --source
+  crates/jf-db/migrations`.
+- `cargo install --locked sqlx-cli@0.9.0 --no-default-features
+  --features postgres,rustls` and `cargo install --locked cargo-deny`.
+- jellyfin-ffmpeg 7.1.4 (fixture oracle): the portable linux64-gpl tarball
+  of release `v7.1.4-3` from github.com/jellyfin/jellyfin-ffmpeg, unpacked
+  into `~/tools/jellyfin-ffmpeg`. `scripts/gen-probe-fixtures.sh
+  ~/tools/jellyfin-ffmpeg` regenerates the probe fixtures.
+- ffmpeg 7.1 sources for reading (not building): fetch single files from
+  `raw.githubusercontent.com/FFmpeg/FFmpeg/n7.1/<path>` into
+  `.agent-tmp/ffsrc/`.
+- trunk 0.22.1 and wasm-bindgen-cli 0.2.130 (must match Cargo.lock) are
+  only needed for `jf-web` builds.
+- `reference/` (the C# server and web sources, gitignored) is placed by
+  the user; ask for it when a step needs it.
+
+## Limits
+
+- Disk is a fixed allowance; `target/` grows to ~30 GB. On "No space left
+  on device" delete `target/debug/incremental` (also after test runs).
+- crates.io's web API refuses requests without a User-Agent;
+  `scripts/crate-info` sends one.

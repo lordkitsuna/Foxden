@@ -1,7 +1,8 @@
 # HISTORY
 
-Sub-step detail moved out of PROGRESS.md (that file stays under ~500 words).
-No commit hashes here; `git log --oneline` has them.
+One "as built" entry per finished sub-step, added in the same commit as the
+work. Append only; search it (`grep -n`) rather than reading it whole. No
+commit hashes here; `git log --oneline` has them.
 
 ## P0.1
 - Repo created with PLAN.md, PROGRESS.md, spec and reference sources (by the user).
@@ -80,3 +81,452 @@ No commit hashes here; `git log --oneline` has them.
   → 60 variants renamed in generated/enums.rs (e.g. `unknown` → `Unknown`);
   `as_str()` keeps spec values verbatim; case-insensitive duplicate check
   unchanged. jf-model deps: chrono, uuid (workspace).
+
+## P1.4a onwards (moved from PROGRESS.md's Done list)
+- P1.4a: object-schema generator core (xtask/src/gen_model/{naming,objects}.rs);
+  structs derive Debug/Clone/Default/PartialEq/Serialize/Deserialize +
+  #[serde(default)], explicit #[serde(rename)] per field, snake_case names
+  (keyword → r#type), nullable → Option + skip_serializing_if.
+- P1.4b: all 261 object structs generated (objects.rs). The 4 oneOf schemas
+  (GroupUpdate, InboundWebSocketMessage, OutboundWebSocketMessage,
+  WebSocketMessage) are `pub type X = serde_json::Value` placeholders.
+  Fields whose direct ref ($ref / single allOf) closes a cycle are boxed
+  (Tarjan SCC in xtask/src/gen_model/graph.rs): BaseItemDto.CurrentProgram,
+  RemoteSearchResult.AlbumArtist. An `enum` list next to `type`/`$ref`/
+  `allOf` is ignored (TranscodingInfo.TranscodeReasons = Vec<TranscodeReason>);
+  an untyped inline enum is a generator error. gen-model pipes its output
+  through `rustfmt --edition 2024`, so generated files are fmt-clean (the
+  old rustfmt.toml `exclude` was a no-op on stable and is gone). Unused
+  workspace deps sqlx/tokio-util removed (re-add in Phases 3/4). 35 tests.
+- Style kit: STYLE.md + AGENTS.md added, its lints merged into
+  `[workspace.lints]` (expect_used no longer denied; `expect("why")` is the
+  rule), catch_unwind disallowed in clippy.toml. Existing code conformed:
+  JfGuid/JfDateTime parse only via FromStr (+ from_uuid/from_datetime),
+  files manual/jf_guid.rs + jf_date_time.rs; gen_model/mod.rs only declares
+  (implementation in command.rs, `Mode` enum instead of a bool); named
+  structs instead of tuples (layers, Tarjan frames, enum variants);
+  generated objects.rs imports enums by bare name. 36 tests.
+- P1.5: the 4 oneOf schemas are enums (xtask gen_model/one_of.rs):
+  discriminated by `Type`/`MessageType` via `manual/tagged.rs` (tag name
+  and value case-insensitive), `WebSocketMessage` first-match (KeepAlive →
+  inbound). Spec property defaults → generated `impl Default` (45 structs;
+  variant structs carry their own tag). Nullable value types read "" as None
+  (`manual/nullable.rs::empty_as_none`); `Guid?` rejects "" and writes NIL as
+  null. `MediaStreamProtocol` reads null/"" as `http` (string_enum!
+  `null_or_empty` form). Fixed: JfDateTime default was chrono MIN, now
+  0001-01-01. Generator split into schemas/imports/struct_renderer/one_of.
+  jf-model tests split into src/tests/. 47 tests.
+- P1.6: `jf_api::QueryParams` (axum extractor, infallible): case-insensitive
+  keys; `optional`/`optional_bool` (blank → None, bad → QueryError),
+  `optional_enum` (bad → None), `comma_list`/`pipe_list` (repeated key not
+  split, unparsable items dropped), `legacy_date_time`. Rules and known
+  differences in docs/wire-format.md "Query strings". 56 tests.
+- P1.7: `jf_model::lenient` (`Lenient` serde Deserializer over
+  serde_json::Value: struct keys matched case-insensitively via serde's
+  `fields`, last duplicate wins; numbers from plain number strings; scalars
+  into strings; null → empty for non-Option Vec/map/struct/String). Used by
+  `empty_as_none`, `Tagged::into_variant`, the WebSocketMessage first-match,
+  and `jf_api::JsonBody<T>` (empty body → 400; plain-text errors until
+  Phase 4). 65 tests. Phase 1 complete.
+- P2.1: `jf_core::ExtraType`. Phase 2 re-planned by ADR 0003 (*arr layout
+  instead of an Emby.Naming port); the Emby.Naming rule types and
+  fancy-regex were removed again.
+- P2.2–P2.5 (jf-naming, docs/arr-layout.md): `extensions` (is_video/audio/
+  subtitle/image/nfo, stem), `FolderSidecar` (tvshow/season/movie.nfo,
+  folder and season artwork), `VideoSidecar` + `owner()` (<stem>.nfo,
+  <stem>-thumb, subtitles), `SubtitleSidecar` (title/copy/lang/tags),
+  `extras` (folders + trailer/sample/theme files → ExtraType), fallback
+  parsers `EpisodeFileName` (S01E01[-E03] / air date), `season_folder_number`,
+  `TitleYear` (movie/series names), `ProviderId` tags. regex crate (no
+  lookarounds needed). 87 tests. Phase 2 complete.
+- P3.1 (jf-db): sqlx 0.9.1 (runtime-tokio, rustls with native roots —
+  webpki-roots is CDLA-Permissive-2.0, not on our allow list), embedded
+  `MIGRATOR`, `Database::connect`/`from_pool` (migrates), `Error`.
+  Migration 0001: users (Jellyfin defaults, case-insensitive unique
+  username, internal_id identity), user_permissions (row per kind, CHECK
+  list), user_preferences (text[] values), access_schedules, api_keys,
+  devices, device_options; enums stored as their names with CHECKs.
+  `tests/users_schema.rs` via `#[sqlx::test(migrator = "jf_db::MIGRATOR")]`.
+  sqlx-cli 0.9.1 installed in the agent workspace. 91 tests.
+- P3.2 (ADR 0004): migration 0002 — `items` core (kind CHECK = BaseItemKind,
+  parent/top_parent/owner/series/season links, presentation keys, ratings,
+  dates, numbers, locked_fields text[], data jsonb, generated `search`
+  tsvector + pg_trgm name index); side tables `episodes`
+  (index_number_end, airs_*), `series` (status, air days/time), `audio_items`
+  (album, lufs, normalization gain), `item_files` (size, mtime, container,
+  dimensions, bitrate); `item_ancestors` closure with depth; `item_values` +
+  `item_value_links` (position); `people` + `item_people`; `item_provider_ids`.
+  jf-db build.rs reruns on migrations/ (migrate! embeds them). 96 tests.
+- P3.3: migration 0003 — media_streams (all Jellyfin fields incl. Dolby
+  Vision/HDR10+), chapters, attachments, item_images (type + index, unique),
+  trickplay_infos, media_segments (end >= start), keyframes (bigint[]);
+  `items.user_data_key` (trigger defaults it to the id) and `user_data`
+  keyed by (user, data_key) with no FK to items, so watch state survives an
+  item being re-created (Jellyfin's CustomDataKey); retention_date for
+  pruning. 99 tests.
+- P3.4: jf-core `name_enum!` (exact-name enums: ALL, as_str, Display,
+  FromStr → `UnknownName`) for `ItemKind` (+ `dotnet_type_name`),
+  `ExtraType`, `MediaType`, `MetadataField`, `SeriesStatus`; `ItemId` with
+  Jellyfin's `GetNewItemId` (`PathCase`, program-data-relative keys; vectors
+  from Python hashlib); `Item` grouped as ItemLinks/ItemNames/ItemRatings/
+  ItemDates/MetadataSettings + Option side data (EpisodeData, SeriesData,
+  AudioData, FileData). jf-db `ItemRepository` (`Database::items()`): get
+  (one query, LEFT JOIN side tables), save (transactional upsert, None
+  deletes side rows), delete, set_ancestors/ancestors. SQL in
+  `crates/jf-db/queries/*.sql` via `query_file!`; `.sqlx/` committed. 108
+  tests.
+- P3.5: `ItemQuery` (parent children/descendants via closure, ids/exclude,
+  kinds include/exclude, media types, series, folder/virtual, per-user
+  played/favourite/resumable via `user_data_key` join, index numbers,
+  years, genres/tags/studios ignoring case, people, search (tsvector OR
+  ILIKE, LIKE-escaped), name-starts-with, premiere range, sort keys incl.
+  per-user, NULLs first ascending like SQLite, id tiebreak, offset/limit,
+  `TotalCount`). `ItemRepository::query` → `ItemPage`: page of ids with
+  `count(*) OVER ()` + `get_many` (two statements; a count only past the
+  end). `ItemRow` + `TryFrom` shared by get/get_many. 114 tests.
+- P3.6 design review (user-approved): migration 0004 drops the tsvector and
+  copied series/season names, adds `clean_name` (+ trigram indexes on it and
+  lower(original_title)) and 24 permission columns with Jellyfin's defaults
+  (user_permissions dropped). `jf_core::clean_name` = Jellyfin
+  `GetCleanValue` with the Diacritics 4.0.17 table (generated, 277
+  replacements; e.g. `Æ` stays as `æ`, `ß` stays). ItemQuery search is
+  Jellyfin's (substring/LIKE-wildcards, relevance order, sort name + name),
+  `Name` sort = clean_name, `SeriesSortName` joins the series row. 116
+  tests. Phase 3 complete.
+- P4.1a: `jf_core::ServerPaths` (Jellyfin layout: config/cache/log below the
+  data dir unless given). jf-api `ConfigStore`: `system.toml`/`network.toml`
+  hold the API's ServerConfiguration/NetworkConfiguration; missing keys take
+  Jellyfin's defaults (`config_defaults`, ported from the C# initializers and
+  constructors; the spec has none), atomic saves, `Arc` snapshots, BaseUrl
+  normalized like the C# setter. jf-server: clap `StartupOptions` with
+  Jellyfin's flags/env (`-d/-w/-C/-c/-l`, `JELLYFIN_*_DIR`), `DATABASE_URL`
+  (value hidden in help), `--bind`/`JF_BIND` (default all interfaces on
+  InternalHttpPort); logging to stdout + daily `log.YYYY-MM-DD.log`
+  (LogFileRetentionDays files); connects + migrates the DB at startup.
+- P4.1b: jf-api `AppState` (ConfigStore + Database), `ApiError` (Internal/
+  Exception → text/plain "Error processing request."; Status → RFC 9110
+  ProblemDetails), `RoutePaths` (case-insensitive canonicalization, literal
+  segments beat parameters), `api_router` (`/health` only so far). jf-server
+  `app(state, web_dir) -> Router`: outer router with only a fallback so its
+  layers run before routing — `request_rewrite` (base-URL redirects via a
+  port of `MakeRelativeUri`, base prefix strip, `/emby`/`/mediabrowser`,
+  `/web` → 301, robots, route casing) and per-request `cors`; `/web` via
+  ServeDir with index.html fallback inside /web only, HTML no-cache; bare
+  404 elsewhere. Facts in docs/wire-format.md "HTTP shell". 134 tests.
+- P4.1c: `ApiRoute { method, path, endpoint: fn(MethodFilter) ->
+  MethodRouter<S> }` (generic only for tests), `ROUTE_TABLES` (empty so far)
+  feeding `api_router` (methods on one path merged) and `api_route_paths`;
+  `/health` is infrastructure outside the tables. `tests/route_tables.rs`:
+  every row is a spec operation, no duplicates; the coverage document is
+  generated there (`UPDATE_API_COVERAGE=1`) because xtask must not depend
+  on jf-api. `cargo xtask api-coverage [--check]` runs that test.
+  docs/api-coverage.md: 0 / 388. 137 tests.
+- P4.1d: `TaskSupervisor` (jf-server): named tasks on a `JoinSet`, each
+  with a child of one `CancellationToken`; exits, errors and panics logged,
+  no restarts (nothing needs them yet); `shutdown(timeout)` cancels, drains,
+  aborts stragglers. `shutdown_signal` waits for SIGINT/SIGTERM and cancels
+  the root token (cancelling a child token never reaches the parent: the
+  first wiring hung on SIGTERM because of that). main: graceful axum
+  shutdown, 30 s grace, then tasks, then `Database::close`. Checked live:
+  SIGTERM exits 0 within a millisecond. 139 tests.
+- P4.1e: opt-in Unix socket (`UnixSocketSettings`, `SocketFile`; flags
+  `--unix-socket[-path|-permissions]` or Jellyfin's
+  `JELLYFIN_kestrel__socket*`, matched ignoring case like .NET), served
+  beside TCP under one shutdown; a stale socket is replaced, any other file
+  at the path stops startup (Jellyfin deletes it), the file is removed at
+  exit. axum `http2` feature: cleartext HTTP/2 on both listeners.
+  ADR 0006 (user decision 2026-11-19): plain HTTP only, internet access
+  through a reverse proxy; HTTPS settings round-trip but do nothing
+  (startup warns on `EnableHttps`); docs/deployment.md has an nginx
+  example. Checked live: socket mode 660, `curl --http2-prior-knowledge`,
+  SIGTERM removes the socket. 146 tests.
+- P4.2a: forwarded headers → `jf_api::ClientOrigin` per request
+  (`client_origin_layer`, `Forwarded`, `KnownProxies` + `IpFamilies`,
+  `IpNetwork`, `ProxyCache`), ported from ASP.NET Core 9 source
+  (raw.githubusercontent.com is reachable from the shell) and Jellyfin's
+  `ConfigureForwardHeaders`; TCP served with `ConnectInfo<SocketAddr>`, the
+  socket marked by `UnixSocketPeer`. Note: Jellyfin on a socket without
+  KnownProxies sees every client as loopback; we use the proxy's last hop.
+  Facts in docs/wire-format.md. 162 tests.
+- P4.2b: jf-auth `parse_parts`/`authorization_parameters`, `url_decode`
+  (.NET `WebUtility.UrlDecode`), `RequestCredentials::from_sources` with
+  Jellyfin's legacy switches and token order; jf-api
+  `request_credentials(headers, query, legacy)` and `QueryParams::joined`.
+  Jellyfin's GetParts test cases ported. Facts in docs/wire-format.md
+  "Credentials". 171 tests.
+- P4.2c: jf-db `DeviceRepository` (create, by_access_token, update_seen) and
+  `ApiKeyRepository` (create, by_access_token); jf-core `ServerIdentity`
+  (device.txt id, "Jellyfin Server", 10.11.11) in `AppState`; jf-auth
+  `AuthorizationInfo::resolve` with Jellyfin's device update rules;
+  `has_token` is now "not white space" as Jellyfin's. 178 tests.
+- P4.2d: jf-core `IpNetwork` (moved from jf-server, plus
+  `parse_subnet`), `LocalNetwork` (Jellyfin's LAN rules),
+  `PermissionKind`, `DynamicDayOfWeek` + `AccessSchedule::allows`,
+  `UserAccess`; jf-db `UserRepository::access` (permission columns and
+  schedules in one query, `queries/user_access.sql`); `AuthorizationInfo`
+  now carries the device's `user`. 185 tests.
+- P4.2f (database audit): migration 0005 `user_access` view (enabled
+  permission names + schedule arrays) shared by `UserRepository::access`
+  and `DeviceRepository::session_by_access_token` (token → device + user
+  in one query; `AuthorizationInfo::resolve` uses it). `PoolOptions`
+  (`--database-max-connections`/`JF_DATABASE_MAX_CONNECTIONS`, default 16;
+  `--database-acquire-timeout`/`JF_DATABASE_ACQUIRE_TIMEOUT` seconds,
+  default 5). `ItemRepository::query` runs in one `REPEATABLE READ READ
+  ONLY` transaction. Live start checked. 185 tests.
+- P4.2e: jf-api `RequestAuth::of` (authenticate once per request, cached
+  in extensions; disabled/unknown → anonymous), `Policy` + `PolicyContext`
+  (pure port of the six handlers), `Authorized<P>` extractor with policy
+  markers (`DefaultPolicy`, `RequiresElevation`, ...), `ApiError::Bare`
+  for the empty 401/403. LAN check builds `LocalNetwork` per request
+  (a few subnet strings; no cache needed). Facts in docs/wire-format.md
+  "Authentication and policies". P4.2 complete. 194 tests.
+- P4.3a: jf-api `AddressSelector` (Jellyfin's `GetSmartApiUrl` →
+  `GetBindAddress` with published overrides, bind interfaces and
+  `FilterBindSettings`; `GetLocalApiUrl` with .NET `UriBuilder` port
+  rules), `NetworkInterface::host_interfaces` (if-addrs 0.15, MIT/BSD),
+  `PublishedOverride::parse`; `IpNetwork::prefix_length`,
+  `LocalNetwork::lan_subnets`. Facts in docs/wire-format.md
+  "LocalAddress". 201 tests.
+- P4.3b: first API routes (`system_routes.rs`): `/System/Info/Public`,
+  `/System/Info`, `/System/Ping` GET+POST, `/System/Endpoint`;
+  api-coverage 5 / 388. `Negotiation` (MVC output formatter selection,
+  Pascal/Camel profiles, text/plain strings). `ServerEnvironment` (paths,
+  `--published-server-url`/`JELLYFIN_PublishedServerUrl`,
+  `--package-name`, machine name, shutdown token) in `AppState`;
+  `ServerPaths::internal_data_dir/metadata_dir/transcode_dir`; the server
+  id moved to `<data>/data/device.txt` (Jellyfin's `DataPath`).
+  `TcpConnection` connect info (both ends) and
+  `ClientOrigin::is_local_connection`. Bug fixed: P4.2a never attached
+  connect info to the TCP server (an edit missed a rustfmt-wrapped line),
+  so every TCP client looked like loopback; `serve` moved into the lib and
+  `tests/system_routes.rs` checks the client address over real TCP
+  (mutation-checked: it fails without connect info). 214 tests.
+- P4.3c: `/System/Info/Storage` (`folder_storage` via rustix `statfs`,
+  DriveType table generated by `scripts/gen-drive-types.py` from .NET 9),
+  `/System/Logs`, `/System/Logs/Log` (`log_files.rs`), `/System/Restart`,
+  `/System/Shutdown` (`ServerEnvironment::stop`; restart = graceful stop
+  then re-exec, checked live: same PID, second start). `ApiError::
+  Validation` + `QueryParams::required` (MVC validation 400).
+  api-coverage 10 / 388. 219 tests.
+- P4.3d: Branding (`branding_routes.rs`): `/Branding/Configuration`,
+  `/Branding/Css`, `/Branding/Css.css`; `BrandingOptions` in
+  `branding.toml` via `ConfigStore::branding/save_branding`;
+  `css_response` for `[Produces("text/css")]`. Empty CSS is 200 (not the
+  documented 204). api-coverage 13 / 388. 221 tests.
+- P4.3e: Localization (`localization_routes.rs`): Cultures, Countries,
+  ParentalRatings, Options over `jf_core::localization` (data copied by
+  `scripts/import-localization.py`: iso6392.txt, countries.json, the 45
+  rating systems merged into ratings.json, options.json extracted from
+  `LocalizationManager.cs`). P4.3 complete: api-coverage 17 / 388.
+  229 tests.
+- P4.4a: jf-auth `PasswordHash` (Jellyfin's PHC-like format, PBKDF2-SHA512
+  210 000 / legacy SHA-1 verify, `needs_rehash`; Jellyfin's parse tests
+  ported; hash crates at opt-level 3 in dev), `ensure_first_user` /
+  `update_first_user` (`StartupUserError`); jf-core `normalize_username`,
+  `is_valid_username` (exact .NET `\w` categories), `default_username`;
+  jf-db migration 0006 `normalized_username` (unique, trigger fallback),
+  `UserRepository::create_if_none/first/name_taken/rename/
+  set_password_hash/password_hash`. 242 tests.
+- P4.4b: Startup wizard routes (`startup_routes.rs`, 7 operations):
+  Configuration GET/POST, RemoteAccess, User + FirstUser GET, User POST,
+  Complete; `JsonBody` now follows MVC (415 for non-JSON Content-Type,
+  validation 400s naming the parameter via `for_parameter`);
+  `ServerEnvironment::account_name` (uid → /etc/passwd, else `USER`).
+  `tests/startup_wizard.rs` walks the wizard; checked live (first user
+  named after the process account). JXL build options recorded in ADR 0008
+  (user decision). api-coverage 24 / 388. 244 tests.
+- P4.5a: `UserDto` builder (`jf_api::user_dto`, GetUserDto rules incl.
+  the never-copied `EnableLyricManagement`), jf-db `UserDetails` +
+  `UserRepository::details/all_ids` (`queries/user_details.sql`, one
+  query for any number of users). 245 tests.
+- P4.5b: `POST /Users/AuthenticateByName` (`user_routes.rs`):
+  `jf_auth::authenticate_by_name` (Jellyfin's check order, rehash,
+  atomic lockout via `RETURNING old/new`), in-memory `SessionRegistry`
+  (`AppState.sessions`, `AppState::new`, `is_in_local_network`),
+  `jf_core::md5_guid` (.NET `GetMD5`, shared with `ItemId`), device token
+  replacement. Tests: `jf-auth/tests/login.rs`, `jf-server/tests/
+  user_login.rs` (login, token on `/System/Endpoint`, re-login revokes the
+  old token, 400/401/403 cases). api-coverage 25 / 388. 254 tests.
+- P4.5c: `UserController` management (`user_admin_routes.rs`,
+  `user_update_routes.rs`, `user_policy_update.rs`, `user_checks.rs`): list,
+  public, by id, Me, New, Delete, Password, Configuration, Update, Policy;
+  hidden (`IgnoreApi`) routes in `HIDDEN_ROUTE_TABLES` (mounted, not counted
+  as coverage): `{userId}` variants, Authenticate by id, EasyPassword.
+  jf-db: create/delete/counts/update_configuration/update_policy,
+  `revoke_user_tokens`; jf-auth: `change_password`, `LoginContext::
+  new_session`. `tests/user_management.rs` (mutation-checked). api-coverage 35 / 388. 260 tests.
+  Dev Postgres now 19.0 (binaries swapped in place; the RC cluster's data
+  stayed compatible).
+- P4.6a: Sessions (`session_routes.rs`, `session_activity.rs`,
+  `SessionRegistry` with device capabilities, additional users, filters):
+  GET /Sessions, POST /Sessions/Capabilities (+ /Full), /Sessions/Logout,
+  /Sessions/{id}/User/{userId} (POST, DELETE), GET /Auth/Providers,
+  /Auth/PasswordResetProviders. Custom device names, user activity touch,
+  `CanAccessDevice` with the capabilities clause. gen-model: delimited
+  list codecs (`manual::delimited`). `tests/sessions.rs` (mutation-checked). api-coverage 43 / 388. 266 tests.
+  Correction to the earlier note: `ClientCapabilitiesDto` defaults
+  `SupportsPersistentIdentifier` to false; only the query form and
+  `ClientCapabilities` default to true.
+- P4.6b: `device_routes.rs` (GET/DELETE /Devices, /Devices/Info,
+  GET/POST /Devices/Options with live session renames) and
+  `api_key_routes.rs` (GET/POST/DELETE /Auth/Keys); jf-db
+  `device_listing.rs`, migration 0007 (device options id), API key list and
+  delete. `tests/devices_and_keys.rs` (mutation-checked). api-coverage 51 / 388. 269 tests.
+- P4.6c: QuickConnect (`quick_connect.rs` store, `quick_connect_routes.rs`:
+  Enabled, Initiate (+ hidden GET), Connect, Authorize,
+  /Users/AuthenticateWithQuickConnect); login's session start moved to
+  `client_fields.rs` (`ClientFields`, `start_session`) and shared with
+  `AuthenticateDirect`. `tests/quick_connect.rs` (mutation-checked). api-coverage 56 / 388. 274 tests.
+  Phase 4 complete.
+- P4.7 hardening (M1 review A–H, J; user-approved): loopback proxy trust
+  and a warning for ignored forwarding; admin-only restart; per-address
+  login throttling (429) and no admin auto-lockout; dummy hash for
+  unknown names; current password for self-change; QuickConnect refuses
+  disabled users; device tokens stored as SHA-256 (migration 0008);
+  Argon2id password hashes (PBKDF2 verifies, rehashed on login); clearer
+  error statuses. Dev Postgres re-initialised on 19.0. 284 tests.
+
+- P5.1: jf-probe container sniffing and native MP4/MOV/M4A probing
+  (ADR 0009: own seeking box reader, `mdat` never read). `ProbeResult`
+  mirrors ffprobe JSON; ffmpeg 6.1 `mov.c` rules for edit lists, stream
+  and format bit rates, frame rates, languages, metadata keys, QuickTime
+  and Nero chapters. Fixtures + generator (`scripts/gen-probe-fixtures.sh`,
+  `testdata/media`); `tests/mp4_fixtures.rs` compares every container field
+  with ffprobe (mutation-checked); AC-3/E-AC-3 bit rate left to P5.4.
+  Fixtures regenerated with jellyfin-ffmpeg 7.1.4 after P5.2 (user
+  allowed the download); all match its ffprobe (7.1 adds the `multilayer`
+  disposition and `nb_stream_groups`).
+
+- P5.2: native Matroska/WebM probing (EBML reader: top-level walk plus
+  seek heads, clusters scanned for first block times only, attachment data
+  skipped). ffmpeg 6.1 rules for codec ids (incl. VfW/ACM), track flags,
+  frame rates from DefaultDuration, tag naming (case-insensitive keys,
+  language suffixes, target-type prefixes), chapter filtering and open
+  ends, attachments and attached pictures. Shared `FormatTiming` (ffmpeg
+  `estimate_timings`, now used by MP4 too, which also fixed the bit rate to
+  truncate), `Rational` (`av_reduce`), `CodecTag`. Four new fixtures incl.
+  the hand-built `edge_cases.mkv`; `tests/probe_fixtures.rs` covers all
+  ten (mutation-checked). First-block analysis window is an approximation
+  (ADR 0009).
+
+- P5.3a: decision per container (ADR 0009: native readers; TS and ASF go
+  to ffprobe for now). Native WAV/RF64/BW64 (PCM/A-law/µ-law; INFO, bext,
+  cue/adtl chapters, ffmpeg's sample-count rules) and FLAC (STREAMINFO,
+  Vorbis comments with repeated keys and OGM chapters, cue sheets,
+  pictures incl. base64 and oversized blocks). Shared `Metadata`,
+  `ChapterList`, `AttachedPicture`, `WaveFormat` (now also Matroska ACM),
+  and `FormatTiming`'s bit-rate estimate. Matroska image attachments get
+  ffmpeg's 90000/1 frame rate. Six fixtures (two hand-built by
+  `scripts/make-edge-audio.py`); all sixteen match ffprobe
+  (mutation-checked).
+
+- P5.3b: native MP3/MP2 probing:
+  - ID3v2.2/2.3/2.4: encodings, first-frame-wins text frames, TXXX, COMM,
+    USLT, genres, unsynchronisation, extended headers, the v2.4
+    size heuristic, merge_date, APIC pictures, CHAP chapters, PRIV tags;
+  - ID3v1 when there is no ID3v2;
+  - Xing/Info/VBRI frames and VBR bit rate, LAME encoder delay as the
+    start, the encoder tag when the CRC matches, the junk scan,
+    bit-rate durations without a VBR header;
+  - ID3v2 in front of FLAC (its tags used when FLAC has none).
+  Six fixtures (three hand-built); all 22 match ffprobe except the ID3
+  picture size, which comes from decoding (P5.4). Mutation-checked.
+
+- P5.3c: native Ogg probing:
+  - pages with CRC checks and resync; packets across pages, with an
+    orphaned tail dropped;
+  - Vorbis, Opus and FLAC headers; stream-level Vorbis comments, OGM
+    chapters and base64 pictures;
+  - start from the first data page (Vorbis setup-header mode scan, Opus
+    TOC), duration from the last granule (`ogg_get_length`).
+  Four fixtures, including a hand-cut Vorbis stream with a positive start;
+  all 26 match ffprobe. Mutation-checked, except Vorbis short/long block
+  switching, which no fixture exercises.
+
+- P5.3d: AVI stays on the ffprobe fallback (ADR 0009). ffprobe's AVI
+  bit rates, frame counts and durations come from the whole index, which
+  would mean porting about 1,000 lines for a legacy format. Phase 5.3
+  complete.
+
+- P5.4a: H.264 headers, MP4 and Matroska:
+  - SPS/PPS from `avcC` (or Annex B) and the first frame: profile names
+    (constraint flags numbered from set0 in bit 0), level, pixel format
+    (yuvj for full range, gbrp for RGB 4:4:4), bit depth, colour from the
+    VUI over the container's, SAR, field order (SEI `pic_struct`, else
+    field POCs); `refs` is always 1, as ffprobe prints it;
+  - MP4 `colr`, `fiel`, `pasp`, track size and the tkhd×mvhd display
+    matrix ("Display Matrix" side data); Matroska display size, crop
+    ("Frame Cropping" side data), stereo multipliers, `FlagInterlaced`/
+    `FieldOrder` (with the Lavf 57.36–51 swap) and `Colour`;
+  - twelve new one-second fixtures (profiles, 10-bit, 4:2:2, 4:4:4, full
+    range, BT.2020, MBAFF tt and bb, SAR in both containers, rotation,
+    container-only colour). The test now fails on any fixture it doesn't
+    list. Mutation-checked.
+  Not covered: Matroska "Stereo 3D" side data (ffprobe prints none for
+  mono; no fixture has stereo), and blocks with `ContentEncodings`, whose
+  first frame isn't parsed.
+
+- P5.4b: HEVC headers and Dolby Vision records, MP4 and Matroska:
+  - values as the decoder exports them when it opens (no parser runs
+    for HEVC in either container): the lowest-id SPS in `hvcC` (or Annex
+    B, or the first frame without one), its profile (the first compatible
+    one for profile 0), level, output size, pixel format (yuvj420p only
+    at 8-bit 4:2:0, gbrp for RGB 4:4:4, gray for 4:0:0), SAR, and colour
+    that replaces the container's (limited range without a signal type;
+    an alternative-transfer SEI in the extradata over the VUI transfer);
+  - "DOVI configuration record" side data from MP4 `dvcC`/`dvvC`/`dvwC`
+    and Matroska `BlockAdditionMapping`s;
+  - the H.264 VUI start and NAL splitting are now shared (`CommonVui`,
+    `nal_units`);
+  - thirteen new fixtures (Main 10 PQ, HLG, full range, 4:4:4, 4:2:2
+    10-bit, gray, GBR, SAR, container-only colour, profiles 8.1 and 5 in
+    both containers; `scripts/add-dovi-record.py` adds the records, since
+    ffmpeg's Matroska muxer drops them on a copy). Mutation-checked.
+  Not covered: Matroska mastering/content-light side data, HEVC parser
+  field order (only with an MP4 `stss` that lists no key frames), and
+  layer-1 SPSs (MV-HEVC).
+
+- P5.4c: AV1, VP9 and picture sizes (PLAN split: MPEG-2/MPEG-4 move to
+  P5.4d, audio to P5.4e):
+  - AV1 from the `av1C` sequence header (or the first sample's), as
+    libdav1d exports it when it opens and the parser repeats it: profile,
+    `seq_level_idx[0]`, maximum frame size, pixel format (gray, RGB for
+    sRGB 4:4:4), colour replacing the container's;
+  - VP9 from the first frame's header (a superframe's first frame):
+    profile, size, pixel format (4:4:0 and RGB too), range and matrix;
+    primaries and transfer stay the container's (Matroska `Colour`, MP4
+    `vpcC` or `colr`);
+  - attached pictures sized as the decoder sizes them (JPEG start of
+    frame, PNG `IHDR` before image data) over the container's: ID3 and
+    FLAC pictures, Matroska image attachments, and MP4 `covr` items, which
+    now become attached-picture streams (they were missing);
+  - every video stream prints `level` (-99 when unknown);
+  - twelve new fixtures (AV1 10-bit and full range; VP9 4:4:4, 4:4:0,
+    10-bit, 12-bit 4:4:4, GBR, full range, container colour in both
+    containers; an `covr` cover; JPEG and PNG attachments); the ID3
+    picture-size gap is gone. Mutation-checked.
+  Found on the way, not fixed: MP4 `r_frame_rate` for irregular sample
+  durations (a WebM-to-MP4 copy: ours 48000/1999, ffprobe 24/1), from
+  ffmpeg's frame-rate guess (`ff_rfps_calculate`).
+
+- P5.4d: MPEG-1/2 and MPEG-4 part 2 headers, MP4 and Matroska, as the
+  decoder sets them on the first picture (after the extradata):
+  - MPEG-1/2: profile and level from the sequence extension, size,
+    4:2:0/4:2:2/4:4:4, limited range, display-extension colour over the
+    container's, the decoder's aspect ratio (MPEG-1 table, MPEG-2 DAR
+    rules, `av_image_check_sar`), the parser's first-packet field order
+    (Matroska and MPEG-1 in MP4; MPEG-2 in MP4 has no parser), the
+    stream bit rate the decoder (MPEG-1) or parser sets, and the "CPB
+    properties" side data `avformat_find_stream_info` adds from the VBV
+    size and constant rate;
+  - MPEG-4: profile and level from the visual object sequence (simple
+    level 8 is 0), the VOL's aspect ratio and size, the visual object's
+    signal type over the container's colour; VfW tracks' extradata after
+    the bitmap header;
+  - seven new fixtures (DVD-style interlaced MPEG-2, 4:2:2, MPEG-2 in
+    MP4, MPEG-1, XviD-style ASP, simple profile in MP4, interlaced
+    MPEG-4), unit tests for the buffer extension, parser field order and
+    simple level 0. Mutation-checked.
+  Not covered by a fixture: the parser's field order when the container
+  has none (ffmpeg's muxers always write one), Matroska VfW MPEG-4, and
+  MPEG-4 studio profiles.

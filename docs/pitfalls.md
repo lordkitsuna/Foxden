@@ -1,0 +1,35 @@
+# Pitfalls and codebase rules
+
+Facts learned while building that still matter. Search this file for your
+area (`grep -n -i <word> docs/pitfalls.md`) before starting work in it, and
+add to it in the same commit when a step teaches something new. Wire
+details belong in `docs/wire-format.md`, decisions in `docs/decisions/`.
+
+- Web client is Leptos islands (ADR 0007, user decision 2026-11-19);
+  images get JPEG XL output when asked (ADR 0008). Phase 15 starts with a
+  prototype (P15.0).
+- Generated names for acronym properties are awkward (`enable_i_pv4`,
+  `enable_u_pn_p`); fix in gen-model's snake_case when convenient.
+- `.NET ToLowerInvariant` vs Rust `to_lowercase` may differ for rare
+  characters (final sigma, dotted I) in case-insensitive item ids.
+- axum 0.8: `nest_service("")` at root rejected → use fallback_service.
+  tower-http 0.7.1 ServeDir: no append_index;
+  append_index_html_on_directories defaults true.
+- clippy.toml: allow-unwrap-in-tests / allow-expect-in-tests = true (unit
+  tests may unwrap); too-many-lines-threshold = 60; catch_unwind disallowed.
+- Workspace deps in use: form_urlencoded (jf-api), cargo_metadata (xtask), anyhow, serde, serde_json,
+  thiserror, chrono, uuid (jf-model); axum/tower-http/tokio/leptos (P0.2
+  hello world); sqlx (jf-db), tokio-util (jf-server).
+- `cargo deny check licenses` warns "unmatched license allowance
+  Unicode-DFS-2016" (pre-existing, check still exits ok).
+- NamingOptions.cs is 913 lines → P2.2 is the one oversized sub-step.
+- gen-model formats its own output with rustfmt (needs `rustfmt` on PATH).
+- crates.io API needs a User-Agent header (`curl -A ...`).
+- P1.4 facts (from reference/): [DefaultValue] on enums only
+  MediaStreamProtocol = "http"; [Flags] enums (ItemUpdateType,
+  TranscodeReason, AudioIndexSource) absent from the OpenAPI spec; inline
+  enum fields: 148 in schemas, 113 in parameters (query enum arrays:
+  ItemFields 38, ImageType 31, BaseItemKind 23, ItemSortBy 13, SortOrder 12,
+  MediaType 10, ItemFilter 7, LocationType 4, SeriesStatus 2, VideoType 2,
+  GeneralCommandType 1, CollectionType 1, MediaSegmentType 1; all
+  style/explode = "-").
