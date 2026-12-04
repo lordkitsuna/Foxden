@@ -740,3 +740,18 @@ commit hashes here; `git log --oneline` has them.
   fields, existing values) belongs to the merge step (P6.6). Blank
   artist names are dropped (ADR 0012).
 - Unit and synthetic tests; mutation-checked.
+
+## P6.5: local artwork
+- `metadata::local_images(ImageOwner, folder entries, extrafanart entries)`
+  ports `LocalImageProvider`: primary names per kind (poster/folder/
+  cover/default plus show, movie or the music names), the file named like
+  the item, `<stem>-` prefixes (required in mixed folders), logo/clearlogo,
+  clearart, disc/cdart/discart, banner, landscape/thumb, backdrops
+  (`<stem>-fanart`, fanart/background/art with -1..-20 numbering that
+  stops after three misses, `extrafanart/`, backdrop1..), season images
+  from the series folder (`season01-poster`, `season-specials-poster`,
+  name-based), persons primary only; extension order png, jpg, jpeg,
+  webp, tbn, gif, svg. `episode_images` ports the episode provider
+  (`<name>`/`<name>-thumb`, also in `metadata/`). Pure: callers list the
+  folders. Embedded cover extraction noted under P9.1.
+- Tests on *arr/Kodi layouts; mutation-checked.

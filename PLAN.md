@@ -524,6 +524,8 @@ Sources: `Emby.Server.Implementations/Library` (10.2K, resolvers 2.5K),
 ### Phase 9: Images (jf-images)
 - P9.1 Image store: serve the local artwork found in P6.5; fetch-on-first-use
   of NFO image URLs into the cache (`Metadata.FetchNfoImageUrls`).
+  Embedded cover art (attached-picture streams the probe reports, as
+  Jellyfin's `EmbeddedImageProvider` picks them) is extracted here too.
 - P9.2 Processing: decode, resize/crop, JPEG/PNG/WebP output, blurhash, cache
   keyed like Jellyfin's image tags (plus the output format).
 - P9.2b JPEG XL output (ADR 0008), optional at build time: features
