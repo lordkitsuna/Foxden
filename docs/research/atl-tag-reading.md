@@ -147,3 +147,6 @@ Approximations: `DateTime.TryParse` uses `jf_core::dotnet_date`
 and time zone); `LyricsInfo.Parse` (LRC/SRT detection in text lyrics) is
 left to P6.4b3; COMM, PRIV, WXXX, GEOB, POPM and chapter frames are
 skipped (Jellyfin reads none of them).
+
+P6.4b3 (`audio_tag_reader.rs`, `embedded_lyrics.rs`) ports
+`FetchDataFromTags`; the replace-or-fill rules are left to P6.6.

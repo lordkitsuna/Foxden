@@ -724,3 +724,19 @@ commit hashes here; `git log --oneline` has them.
   later ID3v2.4 values dropped.
 - jf-library depends on jf-probe. Unit and fixture tests;
   mutation-checked.
+
+## P6.4b3: AudioFileProber port
+- `metadata::read_audio_tags(AtlTrack, probe metadata, AudioTagOptions)`
+  -> `AudioTags`: title/album/numbers/year with the probe as fallback
+  (cut at NUL), premiere date (ATL date, else January 1 of the year),
+  album artists/performers/composers merged with `PeopleHelper` rules,
+  `PreferNonstandardArtistsTag` (ARTISTS/ALBUMARTISTS), custom delimiters
+  with the whitelist and `DistinctNames`, genres, ReplayGain gain (dB
+  suffix), MusicBrainz ids (Vorbis name, Picard name, Matroska `track.`
+  fallback, first value; recording id from a MusicBrainz UFID), and the
+  lyrics to extract (first synchronized as LRC, else text; SRT skipped;
+  text classified like `LyricsInfo.Parse`, LRC A2 beats kept as text).
+- Values only: the replace-or-fill decision (`ReplaceAllMetadata`, locked
+  fields, existing values) belongs to the merge step (P6.6). Blank
+  artist names are dropped (ADR 0012).
+- Unit and synthetic tests; mutation-checked.

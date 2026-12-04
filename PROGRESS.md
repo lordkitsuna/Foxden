@@ -9,7 +9,8 @@ reads the NFO fields common to every item kind into `NfoData`; P6.2 reads
 `tvshow.nfo`, `season.nfo` and episode NFOs (multi-episode included);
 P6.3 reads movie and music video NFOs with collections; P6.4a reads
 `artist.nfo` and `album.nfo`; P6.4b1 keeps raw tag fields (`ProbeResult::raw_tags`)
-and P6.4b2 reads them the way ATL does (`metadata::atl_track`, ADR 0013).
+P6.4b2 reads them the way ATL does (`metadata::atl_track`, ADR 0013);
+P6.4b3 ports `AudioFileProber.FetchDataFromTags` (`metadata::read_audio_tags`).
 Phase 5 (native probe, `jf-probe`) is done. MP4, Matroska/WebM, WAV,
 FLAC, MP3/MP2 and Ogg are read natively; AVI, MPEG-TS and ASF fall back to
 ffprobe (ADR 0009). P5.4a–f read codec headers: video (H.264, HEVC with
@@ -28,17 +29,11 @@ Phase 4 is done; ADR 0010 (remote channels via rustpiped)
 is accepted for P20.9.
 
 ## Next
-P6.4b3 (PLAN.md, Phase 6): port
-`reference/server/MediaBrowser.Providers/MediaInfo/AudioFileProber.cs`
-`FetchDataFromTags` (lines 160-460) onto `metadata::AtlTrack`, with the
-ffprobe-normalized `MediaInfo` as fallback: people (album artists,
-performers, composers via U+001F and custom delimiters with the artist
-whitelist, `DistinctNames`), artists and album artists, name, album,
-index numbers, premiere date/year (no 0001-01-01, ADR 0012), genres,
-ReplayGain (`REPLAYGAIN_TRACK_GAIN`), MusicBrainz ids (additional fields,
-`track.` fallback, UFID), lyrics (first synchronized non-SRT as LRC,
-else text; `LyricsInfo.Parse` detects LRC/SRT in text). Library options:
-`PreferNonstandardArtistsTag`, `UseCustomTagDelimiters`,
-`CustomTagDelimiters`, `DelimiterWhitelist`, replace-all vs fill. Output a
-plain struct (like `NfoData`); merging into items is P6.6. Notes:
-docs/research/atl-tag-reading.md.
+P6.5 (PLAN.md, Phase 6): local artwork discovery for every item kind (the
+*arr/Kodi file names, `folder.jpg`, `<name>-poster.jpg`, season posters,
+`extrafanart/`...) as Jellyfin's local image provider finds them
+(`reference/server/MediaBrowser.LocalMetadata/Images/LocalImageProvider.cs`),
+building on jf-naming's sidecar pairing and the `NfoImage` locations.
+Then P6.6, the merge rules (where `ReplaceAllMetadata`, locked fields and
+the `AudioTags`/`NfoData` values meet the item). Not covered natively by
+the music tag reader: WAV tags, APE outside MP3, LRC A2 beats.

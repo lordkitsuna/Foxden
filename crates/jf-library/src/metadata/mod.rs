@@ -15,10 +15,14 @@ mod xml_tree;
 
 pub use audio_tags::AdditionalField;
 pub use audio_tags::AtlTrack;
+pub use audio_tags::AudioTagOptions;
+pub use audio_tags::AudioTags;
+pub use audio_tags::CustomDelimiters;
 pub use audio_tags::LyricsSource;
 pub use audio_tags::SEPARATOR;
 pub use audio_tags::SyncedLine;
 pub use audio_tags::atl_track;
+pub use audio_tags::read_audio_tags;
 pub use common_fields::apply_common;
 pub use episode_nfo::EpisodeNfo;
 pub use episode_nfo::EpisodeNumbers;
