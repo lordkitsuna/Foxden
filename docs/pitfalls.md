@@ -92,6 +92,13 @@ details belong in `docs/wire-format.md`, decisions in `docs/decisions/`.
 - Seasons read `tvshow.nfo` too in Jellyfin (`SeriesNfoSeasonParser`):
   only `<namedseason number="N">` matters for them; it is kept in
   `SeriesNfo::named_seasons` for the merge step.
+- Local metadata merge (`metadata::apply_local_metadata`): Jellyfin
+  seeds the scan's temporary item with the path's season number, so the
+  path beats `<season>` in an episode NFO. We let the NFO win (PLAN
+  section 1: identity comes from the NFO); without an NFO season the
+  path's stays. Runtime from metadata never reaches audio or video items
+  (the probe owns it). Audio tags merge with `metadata::apply_audio_tags`,
+  whose premiere-date year fallback lives there, not in the reader.
 - When checking a mutation, confirm the sed (or Python replace) matched:
   `cargo fmt` rewraps lines, and a replace that silently misses makes a
   test look weaker or stronger than it is.

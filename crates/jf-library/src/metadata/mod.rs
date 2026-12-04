@@ -1,10 +1,13 @@
 //! Local metadata: Kodi NFO files as media managers write them.
 
+mod audio_tag_merge;
 mod audio_tags;
 mod common_fields;
 mod episode_nfo;
+mod item_metadata;
 mod item_nfo;
 mod local_images;
+mod metadata_merge;
 mod movie_nfo;
 mod nfo_data;
 mod nfo_images;
@@ -14,6 +17,8 @@ mod season_nfo;
 mod series_nfo;
 mod xml_tree;
 
+pub use audio_tag_merge::Refresh;
+pub use audio_tag_merge::apply_audio_tags;
 pub use audio_tags::AdditionalField;
 pub use audio_tags::AtlTrack;
 pub use audio_tags::AudioTagOptions;
@@ -28,6 +33,11 @@ pub use common_fields::apply_common;
 pub use episode_nfo::EpisodeNfo;
 pub use episode_nfo::EpisodeNumbers;
 pub use episode_nfo::read_episode;
+pub use item_metadata::ItemLists;
+pub use item_metadata::ItemMetadata;
+pub use item_metadata::ItemNumbers;
+pub use item_metadata::ItemSettings;
+pub use item_metadata::KindFields;
 pub use item_nfo::read_item_nfo;
 pub use local_images::FolderEntry;
 pub use local_images::ImageOwner;
@@ -36,6 +46,12 @@ pub use local_images::LocalImage;
 pub use local_images::SeasonContext;
 pub use local_images::episode_images;
 pub use local_images::local_images;
+pub use metadata_merge::MediaKind;
+pub use metadata_merge::MergeMode;
+pub use metadata_merge::MergeOptions;
+pub use metadata_merge::Settings;
+pub use metadata_merge::apply_local_metadata;
+pub use metadata_merge::merge;
 pub use movie_nfo::Collection;
 pub use movie_nfo::MovieNfo;
 pub use movie_nfo::read_movie;

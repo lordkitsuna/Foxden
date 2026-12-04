@@ -5,7 +5,6 @@
 //! when merging (P6.6).
 
 use chrono::DateTime;
-use chrono::NaiveDate;
 use chrono::Utc;
 use jf_core::EmbeddedMetadata;
 use jf_core::MetadataProvider;
@@ -120,6 +119,8 @@ pub struct AudioTags {
     pub album: Option<String>,
     pub index_number: Option<i32>,
     pub parent_index_number: Option<i32>,
+    /// ATL's date; January 1 of the year is only a fallback when the item
+    /// has no premiere date (see `apply_audio_tags`).
     pub premiere_date: Option<DateTime<Utc>>,
     pub production_year: Option<i32>,
     /// Album artists, artists and composers, merged as Jellyfin does.
@@ -173,12 +174,6 @@ pub fn read_audio_tags(
         production_year: year,
         ..AudioTags::default()
     };
-    if tags.premiere_date.is_none() {
-        tags.premiere_date = year
-            .and_then(|year| NaiveDate::from_ymd_opt(year, 1, 1))
-            .and_then(|date| date.and_hms_opt(0, 0, 0))
-            .map(|date| date.and_utc());
-    }
     read_people(track, options, &mut tags);
     tags.genres = genres(sanitized(track.genre.as_deref()).as_deref(), options);
     tags.normalization_gain =

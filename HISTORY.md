@@ -755,3 +755,21 @@ commit hashes here; `git log --oneline` has them.
   (`<name>`/`<name>-thumb`, also in `metadata/`). Pure: callers list the
   folders. Embedded cover extraction noted under P9.1.
 - Tests on *arr/Kodi layouts; mutation-checked.
+
+## P6.6: local metadata merge rules
+- `metadata::ItemMetadata`: the item fields local metadata can set
+  (names, overview, ratings, dates, numbers, lists, people, provider ids,
+  kind fields, locks and preferences), with adapters from `NfoData` and
+  the series, season, episode and movie NFOs.
+- `metadata::merge` ports `MetadataService.MergeBaseItemData` plus the
+  kind overrides (replace or fill; locked fields Name, Genres,
+  OfficialRating, Overview, Cast, Runtime, Studios, Tags,
+  ProductionLocations; `MergePeople`; settings and date added).
+  `apply_local_metadata` follows the scan order (NFO into a temporary
+  item, the item's values fill its gaps, the result replaces the item
+  except locked fields; a locked item is untouched). Deviation: the NFO's
+  season number beats the path's (PLAN section 1), Jellyfin keeps the path's.
+- `metadata::apply_audio_tags` ports `AudioFileProber`'s assignment
+  rules (replace-all versus scan, Cast/Name/Genres locks, fill when empty);
+  the year-only premiere date moved here from the reader.
+- Precedence test table (`tests/metadata_merge.rs`); mutation-checked.

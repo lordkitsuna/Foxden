@@ -48,8 +48,8 @@ fn tags_with_probe_fallback() {
     );
     assert_eq!(tags.production_year, Some(1999));
     assert_eq!(
-        tags.premiere_date.map(|date| date.to_rfc3339()).as_deref(),
-        Some("1999-01-01T00:00:00+00:00")
+        tags.premiere_date, None,
+        "the year fallback is applied when merging"
     );
     assert_eq!(
         people(&tags),
