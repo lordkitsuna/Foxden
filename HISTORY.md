@@ -694,3 +694,8 @@ commit hashes here; `git log --oneline` has them.
 - `reference/server` restored by cloning jellyfin at v10.11.11 (public;
   the command is in docs/dev-environment.md). P6.4 split into a/b in
   PLAN.
+
+## ADR 0013: audio tags read like ATL
+- Music tags follow ATL 7.9's reading rules on jf-probe's own tag
+  readers instead of lofty; P6.4b split into b1 (raw fields), b2 (ATL
+  view), b3 (`AudioFileProber` port).

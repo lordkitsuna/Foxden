@@ -27,14 +27,11 @@ Phase 4 is done; ADR 0010 (remote channels via rustpiped)
 is accepted for P20.9.
 
 ## Next
-P6.4b (PLAN.md, Phase 6): embedded audio tags. Port
-`reference/server/MediaBrowser.Providers/MediaInfo/AudioFileProber.cs`
-(`FetchDataFromTags`, 592 lines; Jellyfin reads tags with the ATL
-library) onto lofty: titles, album, artists and album artists (with
-`PreferNonstandardArtistsTag` and custom delimiters), track/disc, year
-and date, genres, composers, MusicBrainz ids, lyrics, ReplayGain/LUFS.
-Learn ATL's per-format field mapping from its documentation or source
-(github.com/Zeugma440/atldotnet) before mapping lofty's `ItemKey`s.
-Add lofty after checking its API (`scripts/crate-info lofty --src`)
-and license (`cargo deny`). The C# sources are now in
-`reference/server` (cloned at v10.11.11, see docs/dev-environment.md).
+P6.4b1 (PLAN.md, Phase 6; ADR 0013): keep raw tag fields in jf-probe's
+readers (ID3v1, ID3v2 frames with separate values, Vorbis comments, MP4
+`ilst` with `----` name/mean, Matroska SimpleTags with target type) and
+add an APEv2 reader, as the input for an ATL-compatible view (P6.4b2)
+and the `AudioFileProber` port (P6.4b3). ATL 7.09 is cloned in
+`.agent-tmp/atl` (github.com/Zeugma440/atldotnet tag 7.09); research
+notes in `.agent-tmp/FINDINGS.md` (move lasting facts to docs/ when the
+step commits).

@@ -460,15 +460,25 @@ not ported). Fixtures: real *arr NFOs in `testdata/nfo/` (start with
   `testdata/nfo/sonarr-multi-episode.nfo`.
 - P6.3 Movie NFOs: `movie.nfo`, `<name>.nfo`, `VIDEO_TS.nfo`; collections
   (`<set>`).
-- P6.4 Music: `artist.nfo`, `album.nfo`, and embedded tags via lofty (titles,
+- P6.4 Music: `artist.nfo`, `album.nfo`, and embedded tags (ADR 0013; titles,
   track/disc numbers, album artist, MusicBrainz IDs); tags win over NFO for
   tracks.
   - P6.4a `artist.nfo`/`album.nfo` (Jellyfin reads them with the plain
     `BaseNfoParser`: common elements only).
-  - P6.4b Embedded audio tags: port `AudioFileProber.FetchDataFromTags`
-    (Jellyfin reads tags with ATL) onto lofty, with the library options
-    it honours (non-standard ARTISTS tag, custom delimiters, MusicBrainz
-    ids, lyrics, ReplayGain); ffprobe tags as the fallback.
+  - P6.4b Embedded audio tags read like ATL 7.9 (ADR 0013), in three
+    parts:
+    - P6.4b1 Raw tag fields from jf-probe's readers (ID3v1, ID3v2 frames
+      with their separate values, Vorbis comments, MP4 `ilst` incl.
+      `----` atoms, Matroska SimpleTags with target types) and a small
+      APEv2 reader.
+    - P6.4b2 The ATL view: tag priority per format, field maps,
+      multi-values joined with U+001F, dates (`MetadataHolder.Date`),
+      track/disc numbers, additional-field keys, lyrics.
+    - P6.4b3 `AudioFileProber.FetchDataFromTags`: people (album artists,
+      artists, composers), artists, album artists, name, album, numbers,
+      dates, genres, ReplayGain, MusicBrainz ids, lyrics, with the
+      library options (non-standard ARTISTS tags, custom delimiters and
+      whitelist) and ffprobe values as the fallback.
 - P6.5 Local artwork discovery for every item kind (the *arr/Kodi file names,
   season posters, episode `-thumb`, embedded cover art) → image records.
 - P6.6 Merge rules: NFO + filename fallback + DB overrides/locks → item fields,
