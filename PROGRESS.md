@@ -28,6 +28,8 @@ P7.6c2 reads and merges NFOs on a scan (`build::apply_local_metadata`,
 `metadata::item_metadata`/`set_item_metadata`).
 P7.6c3 probes new or changed media files and applies embedded track tags
 (`build::probe_media`).
+P7.6d runs a whole library scan (`scan::scan_library`, `ScanReport`,
+`remove_deleted_libraries`); an unchanged rescan writes no rows.
 Phase 6 (local metadata, jf-library `metadata`) is done: NFO readers for
 every item kind (P6.1–P6.4a), embedded audio tags read the way ATL does
 on jf-probe's own tag readers (P6.4b, ADR 0013) and mapped like
@@ -49,14 +51,9 @@ for P20.9. ADR 0012: wire shape stays exact, values parsed from user data
 may be corrected.
 
 ## Next
-P7.6d (PLAN.md, Phase 7): the scan run (jf-library `scanner`): for a
-library, walk each media folder (an unreadable one skips the library's
-removals), build items, load the stored items of the library (by top
-parent, roots included) into the `stored` map, keep stored dates for items
-without a file time, apply local metadata, probe, assign keys, save with
-`save_many` and `save_ancestors` (parents first), delete stored items no
-longer found (`ItemRepository::delete`; not the shared roots), and remove
-items of libraries that no longer exist. Report progress (callback) and
-an unmatched-items count (no provider ids). An unchanged rescan must write
-no rows (test with xmin, as P7.0). Hook `refreshLibrary` on the
-LibraryStructure endpoints only if cheap; the scheduled task is P7.7.
+P7.6e (PLAN.md, Phase 7): a synthetic-library scan benchmark (criterion,
+PLAN 3.3): generate a library of a few thousand movies/episodes/tracks
+(empty or tiny files, NFOs), measure the first scan and an unchanged
+rescan against the dev database, record the numbers in HISTORY and
+`docs/` (performance notes). Check how other benchmarks in the workspace
+are set up (and whether criterion is already a dependency) first.

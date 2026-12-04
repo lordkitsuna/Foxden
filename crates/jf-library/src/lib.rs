@@ -4,6 +4,7 @@ pub mod build;
 pub mod ignore;
 pub mod metadata;
 pub mod resolve;
+pub mod scan;
 pub mod walk;
 
 mod library_error;

@@ -988,3 +988,23 @@ commit hashes here; `git log --oneline` has them.
   (Jellyfin's album/artist metadata from children).
 - Tests with real fixtures (tags, video facts, unchanged and touched
   files, changed tracks, unreadable files); mutation-checked.
+
+## P7.6d: scan run
+- jf-library `scan::scan_library(database, library, ScanSettings, progress)`
+  -> `ScanReport` (items, rows written, removed, unmatched movies/series
+  without provider ids, unreadable media folders): walk every media
+  folder, build, load the stored items (library's items plus any built
+  ids), carry over what a scan does not decide (root folder dates, `data`,
+  inherited ratings, unrated type, last-saved and media-added dates),
+  local metadata, probes, keys, save parent first in batches of 2000
+  (`save_many`, then `save_ancestors`), delete stored items no longer found
+  (cascade takes children and extras) unless a media folder was
+  unreadable. Progress 0-100 via callback.
+- `scan::remove_deleted_libraries`: collection folders of libraries that
+  no longer exist go, with everything below them.
+- jf-db: `ItemRepository::delete_many`, `library_item_ids`,
+  `collection_folder_ids`.
+- Tests against a database: a full scan, an unchanged rescan writes no
+  rows (xmin over items, files, ancestors, provider ids), vanished files
+  removed, no removals with an offline folder, removed libraries;
+  mutation-checked.

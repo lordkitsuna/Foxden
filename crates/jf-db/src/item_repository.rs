@@ -130,6 +130,45 @@ impl<'pool> ItemRepository<'pool> {
         Ok(result.rows_affected() > 0)
     }
 
+    /// Deletes these items (and, by cascade, their children, extras, side
+    /// rows and links). Returns how many of them existed.
+    ///
+    /// # Errors
+    /// The query fails.
+    pub async fn delete_many(&self, ids: &[ItemId]) -> Result<u64, Error> {
+        let ids: Vec<Uuid> = ids.iter().map(|id| id.as_uuid()).collect();
+        let result = sqlx::query!("DELETE FROM items WHERE id = ANY($1)", &ids)
+            .execute(self.pool)
+            .await?;
+        Ok(result.rows_affected())
+    }
+
+    /// The ids of a library's items: its collection folder and every item
+    /// with it as top parent.
+    ///
+    /// # Errors
+    /// The query fails.
+    pub async fn library_item_ids(&self, library: ItemId) -> Result<Vec<ItemId>, Error> {
+        let ids = sqlx::query_scalar!(
+            "SELECT id FROM items WHERE id = $1 OR top_parent_id = $1",
+            library.as_uuid(),
+        )
+        .fetch_all(self.pool)
+        .await?;
+        Ok(ids.into_iter().map(ItemId::from_uuid).collect())
+    }
+
+    /// The ids of every stored `CollectionFolder` (library folder item).
+    ///
+    /// # Errors
+    /// The query fails.
+    pub async fn collection_folder_ids(&self) -> Result<Vec<ItemId>, Error> {
+        let ids = sqlx::query_scalar!("SELECT id FROM items WHERE kind = 'CollectionFolder'")
+            .fetch_all(self.pool)
+            .await?;
+        Ok(ids.into_iter().map(ItemId::from_uuid).collect())
+    }
+
     /// Sets the item's ancestors (`ancestors[0]` is the direct parent,
     /// then upwards) and moves its whole subtree along, in one statement.
     /// Rows already right are not rewritten; returns how many were written.

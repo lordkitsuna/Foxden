@@ -1,0 +1,231 @@
+//! `scan_library`: one library scan: walk, build, local metadata, probes,
+//! keys, batch saves and removals (Jellyfin's `ValidateMediaLibrary` for
+//! one library, with `Folder.ValidateChildren`'s child diff).
+//!
+//! Items found are saved parent first in batches; rows that did not
+//! change are not rewritten, so an unchanged rescan writes nothing. Stored
+//! items no longer found are deleted, but only when every media folder
+//! could be read: an offline drive must not empty the library.
+
+use std::collections::HashMap;
+use std::collections::HashSet;
+use std::path::PathBuf;
+
+use chrono::DateTime;
+use chrono::Utc;
+use jf_core::Item;
+use jf_core::ItemId;
+use jf_core::ItemKind;
+use jf_core::Library;
+use jf_core::PathCase;
+use jf_db::Database;
+use jf_db::ItemAncestors;
+
+use crate::LibraryError;
+use crate::build;
+use crate::build::BuildContext;
+use crate::build::LocalMetadataOptions;
+use crate::build::ProbeOptions;
+use crate::build::ScannedItem;
+use crate::build::SortSettings;
+use crate::metadata::AudioTagOptions;
+use crate::metadata::CustomDelimiters;
+use crate::metadata::PersonIds;
+use crate::walk;
+use crate::walk::WalkOptions;
+
+/// Items saved per transaction.
+const SAVE_BATCH: usize = 2000;
+
+/// Server settings a scan uses.
+#[derive(Debug, Clone, Copy)]
+pub struct ScanSettings<'a> {
+    /// Jellyfin's program data path.
+    pub data_dir: &'a std::path::Path,
+    /// `EnableCaseSensitiveItemIds`.
+    pub item_path_case: PathCase,
+    /// `EnableNormalizedItemByNameIds` (people).
+    pub person_path_case: PathCase,
+    pub sort: &'a SortSettings,
+    pub walk: WalkOptions,
+    /// NFO reads and probes at once.
+    pub parallelism: usize,
+    pub now: DateTime<Utc>,
+}
+
+/// What a scan did.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ScanReport {
+    /// Items found (root folders included).
+    pub items: usize,
+    /// Rows written (0 for an unchanged rescan).
+    pub rows_written: u64,
+    /// Stored items deleted because they are gone.
+    pub removed: u64,
+    /// Movies and series without any provider id.
+    pub unmatched: usize,
+    /// Media folders that could not be read (removals were skipped).
+    pub unreadable_folders: Vec<PathBuf>,
+}
+
+/// Scans `library`; `progress` gets the share done, 0 to 100.
+///
+/// # Errors
+/// The database fails.
+pub async fn scan_library(
+    database: &Database,
+    library: &Library,
+    settings: &ScanSettings<'_>,
+    progress: &(dyn Fn(f64) + Sync),
+) -> Result<ScanReport, LibraryError> {
+    let mut report = ScanReport::default();
+    let trees = walk_media_folders(library, settings.walk, &mut report).await;
+    progress(10.0);
+    let context = BuildContext {
+        data_dir: settings.data_dir,
+        path_case: settings.item_path_case,
+        sort: settings.sort,
+        library,
+        now: settings.now,
+    };
+    let mut items = build::library_items(&context, &trees);
+    let stored = stored_items(database, library.id, &items).await?;
+    for scanned in &mut items {
+        if let Some(previous) = stored.get(&scanned.item.id) {
+            carry_over(&mut scanned.item, previous);
+        }
+    }
+    progress(20.0);
+    let person_ids = PersonIds {
+        data_dir: settings.data_dir,
+        path_case: settings.person_path_case,
+    };
+    let local = LocalMetadataOptions {
+        person_ids,
+        parallelism: settings.parallelism,
+        now: settings.now,
+    };
+    build::apply_local_metadata(&mut items, &stored, &local).await;
+    progress(40.0);
+    let probe = ProbeOptions {
+        parallelism: settings.parallelism,
+        tag_options: tag_options(library),
+        person_ids,
+    };
+    build::probe_media(&mut items, &stored, &probe).await;
+    build::assign_keys(&mut items, &context);
+    progress(80.0);
+    report.items = items.len();
+    report.unmatched = unmatched(&items);
+    report.rows_written = save(database, &items).await?;
+    if report.unreadable_folders.is_empty() {
+        let found: HashSet<ItemId> = items.iter().map(|scanned| scanned.item.id).collect();
+        let gone: Vec<ItemId> = stored
+            .keys()
+            .filter(|id| !found.contains(id))
+            .copied()
+            .collect();
+        report.removed = database.items().delete_many(&gone).await?;
+    }
+    progress(100.0);
+    Ok(report)
+}
+
+/// Walks every media folder; unreadable ones go into the report.
+async fn walk_media_folders(
+    library: &Library,
+    options: WalkOptions,
+    report: &mut ScanReport,
+) -> Vec<walk::FolderTree> {
+    let mut trees = Vec::new();
+    for info in &library.options.path_infos {
+        match walk::walk(std::path::Path::new(&info.path), options).await {
+            Ok(tree) => trees.push(tree),
+            Err(error) => {
+                tracing::warn!(folder = %info.path, %error, "cannot read media folder");
+                report.unreadable_folders.push(PathBuf::from(&info.path));
+            }
+        }
+    }
+    trees
+}
+
+/// The stored items of the library and those with the ids just built.
+async fn stored_items(
+    database: &Database,
+    library: ItemId,
+    items: &[ScannedItem],
+) -> Result<HashMap<ItemId, Item>, LibraryError> {
+    let mut ids = database.items().library_item_ids(library).await?;
+    let known: HashSet<ItemId> = ids.iter().copied().collect();
+    for scanned in items {
+        if !known.contains(&scanned.item.id) {
+            ids.push(scanned.item.id);
+        }
+    }
+    let stored = database.items().get_many(&ids).await?;
+    Ok(stored.into_iter().map(|item| (item.id, item)).collect())
+}
+
+/// Keeps what the scan does not decide: root folder dates (no file time)
+/// and fields other parts of the server set.
+fn carry_over(item: &mut Item, previous: &Item) {
+    if matches!(
+        item.kind,
+        ItemKind::AggregateFolder | ItemKind::UserRootFolder | ItemKind::CollectionFolder
+    ) {
+        item.dates.date_created = previous.dates.date_created;
+        item.dates.date_modified = previous.dates.date_modified;
+    }
+    item.data.clone_from(&previous.data);
+    item.ratings.inherited_parental_rating_value = previous.ratings.inherited_parental_rating_value;
+    item.ratings.inherited_parental_rating_sub_value =
+        previous.ratings.inherited_parental_rating_sub_value;
+    item.ratings
+        .unrated_type
+        .clone_from(&previous.ratings.unrated_type);
+    item.dates.date_last_saved = previous.dates.date_last_saved;
+    item.dates.date_last_media_added = previous.dates.date_last_media_added;
+}
+
+fn tag_options(library: &Library) -> AudioTagOptions {
+    let options = &library.options;
+    AudioTagOptions {
+        prefer_nonstandard_artists: options.prefer_nonstandard_artists_tag,
+        custom_delimiters: options.use_custom_tag_delimiters.then(|| {
+            CustomDelimiters::new(
+                &options.custom_tag_delimiters,
+                options.delimiter_whitelist.clone(),
+            )
+        }),
+    }
+}
+
+/// Movies and series with no provider id.
+fn unmatched(items: &[ScannedItem]) -> usize {
+    items
+        .iter()
+        .filter(|scanned| matches!(scanned.item.kind, ItemKind::Movie | ItemKind::Series))
+        .filter(|scanned| scanned.item.provider_ids.iter().next().is_none())
+        .count()
+}
+
+/// Saves items and their ancestors parent first, in batches.
+async fn save(database: &Database, items: &[ScannedItem]) -> Result<u64, LibraryError> {
+    let mut written = 0;
+    for batch in items.chunks(SAVE_BATCH) {
+        let built: Vec<Item> = batch.iter().map(|scanned| scanned.item.clone()).collect();
+        written += database.items().save_many(&built).await?;
+    }
+    for batch in items.chunks(SAVE_BATCH) {
+        let ancestors: Vec<ItemAncestors> = batch
+            .iter()
+            .map(|scanned| ItemAncestors {
+                item: scanned.item.id,
+                ancestors: scanned.ancestors.clone(),
+            })
+            .collect();
+        written += database.items().save_ancestors(&ancestors).await?;
+    }
+    Ok(written)
+}

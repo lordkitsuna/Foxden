@@ -1,0 +1,231 @@
+//! `scan_library` end to end against a database.
+
+use std::fs;
+use std::path::Path;
+use std::path::PathBuf;
+use std::sync::Mutex;
+
+use chrono::Utc;
+use jf_core::ItemId;
+use jf_core::ItemKind;
+use jf_core::Library;
+use jf_core::LibraryOptions;
+use jf_core::LibraryType;
+use jf_core::MediaPathInfo;
+use jf_core::PathCase;
+use jf_db::Database;
+use jf_library::build::SortSettings;
+use jf_library::scan::ScanReport;
+use jf_library::scan::ScanSettings;
+use jf_library::walk::WalkOptions;
+use sqlx::PgPool;
+use tempfile::TempDir;
+
+const DATA_DIR: &str = "/var/lib/jellyfin";
+
+struct Fixture {
+    database: Database,
+    pool: PgPool,
+    dir: TempDir,
+    library: Library,
+}
+
+impl Fixture {
+    async fn new(pool: PgPool) -> Self {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let media = dir.path().join("movies");
+        let video = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/media/h264_aac.mp4");
+        for (relative, source) in [
+            ("Heat (1995)/Heat (1995).mp4", Some(&video)),
+            ("Heat (1995)/trailer.mp4", Some(&video)),
+            ("Heat (1995)/movie.nfo", None),
+            ("Ronin (1998)/Ronin (1998).mkv", None),
+        ] {
+            let path = media.join(relative);
+            fs::create_dir_all(path.parent().expect("parent")).expect("folder");
+            match source {
+                Some(source) => fs::copy(source, &path).map(|_| ()).expect("copy"),
+                None if relative.ends_with(".nfo") => {
+                    fs::write(
+                        &path,
+                        "<movie><title>Heat</title><uniqueid type=\"tmdb\">949</uniqueid></movie>",
+                    )
+                    .expect("nfo");
+                }
+                None => fs::write(&path, "not media").expect("file"),
+            }
+        }
+        let mut options = LibraryOptions::default();
+        options
+            .path_infos
+            .push(MediaPathInfo::new(&media.to_string_lossy()));
+        let library = Library {
+            id: ItemId::from_uuid(uuid::Uuid::from_u128(7)),
+            name: "Movies".to_owned(),
+            library_type: Some(LibraryType::Movies),
+            options,
+        };
+        let database = Database::from_pool(pool.clone()).await.expect("database");
+        database
+            .libraries()
+            .insert(&library)
+            .await
+            .expect("library row");
+        Self {
+            database,
+            pool,
+            dir,
+            library,
+        }
+    }
+
+    fn media(&self) -> PathBuf {
+        self.dir.path().join("movies")
+    }
+
+    async fn scan(&self, seconds: i64) -> ScanReport {
+        let sort = SortSettings::default();
+        let settings = ScanSettings {
+            data_dir: Path::new(DATA_DIR),
+            item_path_case: PathCase::Sensitive,
+            person_path_case: PathCase::Insensitive,
+            sort: &sort,
+            walk: WalkOptions::default(),
+            parallelism: 4,
+            // After the files were written, as in a real scan.
+            now: Utc::now() + chrono::Duration::seconds(seconds),
+        };
+        let seen = Mutex::new(Vec::new());
+        let progress = |share: f64| seen.lock().expect("lock").push(share);
+        let report =
+            jf_library::scan::scan_library(&self.database, &self.library, &settings, &progress)
+                .await
+                .expect("scan");
+        assert_eq!(
+            seen.lock().expect("lock").last(),
+            Some(&100.0),
+            "progress ends at 100"
+        );
+        report
+    }
+
+    async fn kinds(&self) -> Vec<String> {
+        sqlx::query_scalar("SELECT kind || ' ' || name FROM items ORDER BY kind, name")
+            .fetch_all(&self.pool)
+            .await
+            .expect("items")
+    }
+
+    /// Every row's version in the tables a scan writes.
+    async fn row_versions(&self) -> Vec<String> {
+        sqlx::query_scalar(
+            "SELECT name || ' ' || version FROM (
+                 SELECT 'item ' || id AS name, xmin::text AS version FROM items
+                 UNION ALL SELECT 'file ' || item_id, xmin::text FROM item_files
+                 UNION ALL SELECT 'ancestor ' || item_id || ancestor_id, xmin::text FROM item_ancestors
+                 UNION ALL SELECT 'provider ' || item_id || provider, xmin::text FROM item_provider_ids
+             ) AS versions ORDER BY 1",
+        )
+        .fetch_all(&self.pool)
+        .await
+        .expect("row versions")
+    }
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn a_scan_saves_and_an_unchanged_rescan_writes_nothing(pool: PgPool) {
+    let fixture = Fixture::new(pool).await;
+    let first = fixture.scan(0).await;
+    assert_eq!(first.items, 3 + 2 + 1, "roots, two movies, a trailer");
+    assert_eq!(first.unmatched, 1, "Ronin has no ids");
+    assert!(first.rows_written > 0, "saved");
+    assert_eq!(
+        fixture.kinds().await,
+        [
+            "AggregateFolder root",
+            "CollectionFolder Movies",
+            "Movie Heat",
+            "Movie Ronin",
+            "UserRootFolder Media Folders",
+            "Video trailer",
+        ],
+        "stored items"
+    );
+    let before = fixture.row_versions().await;
+    let second = fixture.scan(100).await;
+    let after = fixture.row_versions().await;
+    let changed: Vec<&String> = after.iter().filter(|row| !before.contains(row)).collect();
+    assert_eq!(
+        second.rows_written, 0,
+        "unchanged rescan: {second:?}, rows {changed:?}"
+    );
+    assert_eq!(second.removed, 0, "nothing removed");
+    assert_eq!(after, before, "no row rewritten");
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn vanished_files_are_removed_but_not_from_unreadable_folders(pool: PgPool) {
+    let mut fixture = Fixture::new(pool).await;
+    fixture.scan(0).await;
+    fs::remove_dir_all(fixture.media().join("Heat (1995)")).expect("remove movie");
+    let report = fixture.scan(100).await;
+    assert_eq!(report.removed, 2, "the movie and its trailer");
+    assert!(
+        !fixture
+            .kinds()
+            .await
+            .iter()
+            .any(|name| name.contains("Heat") || name.contains("trailer")),
+        "gone"
+    );
+
+    fixture
+        .library
+        .options
+        .path_infos
+        .push(MediaPathInfo::new("/does/not/exist"));
+    fs::remove_dir_all(fixture.media().join("Ronin (1998)")).expect("remove movie");
+    let report = fixture.scan(200).await;
+    assert_eq!(
+        report.unreadable_folders,
+        [PathBuf::from("/does/not/exist")],
+        "reported"
+    );
+    assert_eq!(report.removed, 0, "no removals while a folder is offline");
+    assert!(
+        fixture.kinds().await.contains(&"Movie Ronin".to_owned()),
+        "kept"
+    );
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn removed_libraries_lose_their_items(pool: PgPool) {
+    let fixture = Fixture::new(pool).await;
+    fixture.scan(0).await;
+    assert_eq!(
+        jf_library::scan::remove_deleted_libraries(&fixture.database)
+            .await
+            .unwrap(),
+        0,
+        "still there"
+    );
+    fixture
+        .database
+        .libraries()
+        .delete(fixture.library.id)
+        .await
+        .unwrap();
+    assert_eq!(
+        jf_library::scan::remove_deleted_libraries(&fixture.database)
+            .await
+            .unwrap(),
+        1,
+        "folder removed"
+    );
+    assert_eq!(
+        fixture.kinds().await,
+        ["AggregateFolder root", "UserRootFolder Media Folders"],
+        "everything below went with it"
+    );
+    let _ = ItemKind::Movie;
+}

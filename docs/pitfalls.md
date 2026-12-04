@@ -114,4 +114,8 @@ details belong in `docs/wire-format.md`, decisions in `docs/decisions/`.
   with `ARRAY(SELECT jsonb_array_elements_text(...))`.
 - Cargo does not rebuild when only a `query_file!` `.sql` file changes:
   touch the Rust file that includes it (mutation checks included).
+- Scans re-read an NFO whose write time is newer than the item's last
+  refresh. Tests must scan with a clock later than the files they wrote
+  (`Utc::now()`), or every rescan re-reads and rewrites; an NFO with a
+  future write time (clock skew) is re-read on every scan.
 
