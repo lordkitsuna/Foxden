@@ -89,3 +89,9 @@ details belong in `docs/wire-format.md`, decisions in `docs/decisions/`.
 - NFO provider-id elements (`<tvdbid>`, `<imdb_id>`...): Jellyfin accepts
   those of the providers registered for the item kind; we accept every
   built-in provider for every kind (values only, ADR 0012).
+- Seasons read `tvshow.nfo` too in Jellyfin (`SeriesNfoSeasonParser`):
+  only `<namedseason number="N">` matters for them; it is kept in
+  `SeriesNfo::named_seasons` for the merge step.
+- When checking a mutation, confirm the sed (or Python replace) matched:
+  `cargo fmt` rewraps lines, and a replace that silently misses makes a
+  test look weaker or stronger than it is.

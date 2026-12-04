@@ -662,3 +662,19 @@ commit hashes here; `git log --oneline` has them.
   `<fileinfo>` are ignored (PLAN section 1).
 - Tests on the Radarr and Sonarr fixtures and hand-written elements;
   mutation-checked.
+
+## P6.2: series, season and episode NFOs
+- `read_series` (`tvshow.nfo`): `<id>` with TMDB/TVDB/IMDB attributes and
+  IMDb-looking content, `<status>` (enum names, Pilot/Returning,
+  Cancelled), `<airs_dayofweek>` (Daily or a day), `<airs_time>`,
+  `<namedseason>` kept as season names for the seasons; IMDb, TMDB and
+  TheTVDB links after the XML (`ProviderIdParsers`, including its
+  first-eight-digits quirk).
+- `read_season` (`season.nfo`): `<seasonnumber>`, `<seasonname>`.
+- `read_episode`: numbers, airs-before/after, `<showtitle>`; Kodi
+  multi-episode files as several `<episodedetails>` roots: highest
+  episode number as the end, names, original titles and overviews joined
+  with " / " (without Jellyfin's leading " / " when the first has none,
+  ADR 0012).
+- Tests on the Sonarr fixtures and hand-written documents;
+  mutation-checked.

@@ -4,8 +4,9 @@ Two sections only: where the project stands and what comes next. Finished
 work goes to `HISTORY.md`, lasting facts to `docs/` (see AGENTS.md).
 
 ## State
-Phase 6 (local metadata, jf-library `metadata`) has started: P6.1 reads
-the NFO fields common to every item kind into `NfoData`.
+Phase 6 (local metadata, jf-library `metadata`) is in progress: P6.1
+reads the NFO fields common to every item kind into `NfoData`; P6.2 reads
+`tvshow.nfo`, `season.nfo` and episode NFOs (multi-episode included).
 Phase 5 (native probe, `jf-probe`) is done. MP4, Matroska/WebM, WAV,
 FLAC, MP3/MP2 and Ogg are read natively; AVI, MPEG-TS and ASF fall back to
 ffprobe (ADR 0009). P5.4a–f read codec headers: video (H.264, HEVC with
@@ -24,13 +25,9 @@ Phase 4 is done; ADR 0010 (remote channels via rustpiped)
 is accepted for P20.9.
 
 ## Next
-P6.2 (PLAN.md, Phase 6): series, season and episode NFOs on top of
-`metadata::apply_common` and `parse_roots`. Sources
-`.agent-tmp/jfsrc/xbmc/{SeriesNfoParser,SeasonNfoParser,EpisodeNfoParser}.cs`
-(fetched from GitHub at v10.11.11). `tvshow.nfo`: legacy `<id>`, `<status>`,
-`<enddate>`; `season.nfo`: `<seasonnumber>`; episodes: `<season>`,
-`<episode>`, `<episodenumberend>`, airs-before/after, and multi-episode
-files as several `<episodedetails>` roots (first index, max end, names
-joined with " / "). Fixtures `sonarr-tvshow.nfo`, `sonarr-episode.nfo`,
-`sonarr-multi-episode.nfo`; no `season.nfo` fixture (the user may add
-one).
+P6.3 (PLAN.md, Phase 6): movie NFOs (`movie.nfo`, `<name>.nfo`,
+`VIDEO_TS.nfo`) and collections (`<set>`), from
+`.agent-tmp/jfsrc/xbmc/MovieNfoParser.cs`: `<id>` (IMDb or TMDB),
+`<set>` with `tmdbcolid`, `<artist>`/`<album>` for music videos, links
+after the XML (`LinkKind::Movie` is ready). Fixture
+`testdata/nfo/radarr-movie.nfo`.
