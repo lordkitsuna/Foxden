@@ -1,5 +1,6 @@
 //! Library folders, resolvers, item tree, scanner, user data (L3).
 
+pub mod build;
 pub mod ignore;
 pub mod metadata;
 pub mod resolve;

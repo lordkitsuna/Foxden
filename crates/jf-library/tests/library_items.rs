@@ -1,0 +1,335 @@
+//! `library_items`: items, links, ancestors and keys from walked folders.
+
+use std::fs;
+use std::path::Path;
+use std::path::PathBuf;
+
+use chrono::TimeZone;
+use chrono::Utc;
+use jf_core::ExtraType;
+use jf_core::Item;
+use jf_core::ItemId;
+use jf_core::ItemKind;
+use jf_core::Library;
+use jf_core::LibraryOptions;
+use jf_core::LibraryType;
+use jf_core::MediaType;
+use jf_core::PathCase;
+use jf_library::build::BuildContext;
+use jf_library::build::ScannedItem;
+use jf_library::build::SortSettings;
+use jf_library::build::library_items;
+use jf_library::walk::WalkOptions;
+use jf_library::walk::walk;
+use tempfile::TempDir;
+
+const DATA_DIR: &str = "/var/lib/jellyfin";
+
+struct Built {
+    _dir: TempDir,
+    root: PathBuf,
+    library: Library,
+    items: Vec<ScannedItem>,
+}
+
+impl Built {
+    fn find(&self, kind: ItemKind, name: &str) -> &ScannedItem {
+        self.items
+            .iter()
+            .find(|scanned| scanned.item.kind == kind && scanned.item.names.name == name)
+            .unwrap_or_else(|| panic!("{kind:?} {name} in {:?}", self.names()))
+    }
+
+    fn names(&self) -> Vec<String> {
+        self.items
+            .iter()
+            .map(|scanned| format!("{:?} {}", scanned.item.kind, scanned.item.names.name))
+            .collect()
+    }
+
+    fn id(&self, kind: ItemKind, relative: &str) -> ItemId {
+        let path = self.root.join(relative);
+        ItemId::from_key(kind, &path.to_string_lossy(), DATA_DIR, PathCase::Sensitive).expect("id")
+    }
+}
+
+async fn build(library_type: LibraryType, files: &[&str]) -> Built {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let root = dir.path().join("media");
+    fs::create_dir_all(&root).expect("root");
+    for relative in files {
+        let path = root.join(relative);
+        fs::create_dir_all(path.parent().expect("parent")).expect("folder");
+        fs::write(&path, "12345").expect("file");
+    }
+    let tree = walk(&root, WalkOptions::default()).await.expect("walk");
+    let library = Library {
+        id: ItemId::from_uuid(uuid::Uuid::from_u128(7)),
+        name: "Library".to_owned(),
+        library_type: Some(library_type),
+        options: LibraryOptions::default(),
+    };
+    let sort = SortSettings {
+        remove_words: vec!["the".to_owned(), "a".to_owned(), "an".to_owned()],
+        ..SortSettings::default()
+    };
+    let context = BuildContext {
+        data_dir: Path::new(DATA_DIR),
+        path_case: PathCase::Sensitive,
+        sort: &sort,
+        library: &library,
+        now: Utc.timestamp_opt(1_700_000_000, 0).single().expect("time"),
+    };
+    let items = library_items(&context, &[tree]);
+    Built {
+        _dir: dir,
+        root,
+        library,
+        items,
+    }
+}
+
+fn parent(item: &Item) -> Option<ItemId> {
+    item.links.parent_id
+}
+
+async fn movies() -> Built {
+    build(
+        LibraryType::Movies,
+        &[
+            "The Heat (1995) {tmdb-949}/The Heat (1995).mkv",
+            "The Heat (1995) {tmdb-949}/trailer.mp4",
+        ],
+    )
+    .await
+}
+
+#[tokio::test]
+async fn root_folders() {
+    let built = movies().await;
+    let [root, user_root, collection] = [&built.items[0], &built.items[1], &built.items[2]];
+    assert_eq!(root.item.kind, ItemKind::AggregateFolder, "root first");
+    assert_eq!(user_root.item.names.name, "Media Folders", "user root");
+    assert_eq!(
+        parent(&user_root.item),
+        Some(root.item.id),
+        "under the root"
+    );
+    assert_eq!(collection.item.id, built.library.id, "the library's id");
+    assert_eq!(
+        collection.ancestors,
+        [user_root.item.id, root.item.id],
+        "collection ancestors"
+    );
+}
+
+#[tokio::test]
+async fn movies_and_extras() {
+    let built = movies().await;
+    let movie = built.find(ItemKind::Movie, "The Heat");
+    let movie_id = built.id(
+        ItemKind::Movie,
+        "The Heat (1995) {tmdb-949}/The Heat (1995).mkv",
+    );
+    assert_eq!(movie.item.id, movie_id, "Jellyfin's id");
+    assert_eq!(
+        parent(&movie.item),
+        Some(built.library.id),
+        "child of the library"
+    );
+    assert_eq!(
+        movie.item.links.top_parent_id,
+        Some(built.library.id),
+        "top parent"
+    );
+    let roots = [built.items[1].item.id, built.items[0].item.id];
+    assert_eq!(
+        movie.ancestors,
+        [built.library.id, roots[0], roots[1]],
+        "ancestors"
+    );
+    assert_eq!(movie.item.media_type, Some(MediaType::Video), "video");
+    assert_eq!(movie.item.dates.production_year, Some(1995), "year");
+    assert_eq!(movie.item.names.sort_name, "heat", "sort name");
+    assert_eq!(movie.item.user_data_key, "949", "TMDb first");
+    assert_eq!(
+        movie.item.presentation_unique_key,
+        Some(movie_id.to_string()),
+        "id key"
+    );
+    assert_eq!(
+        movie.item.file.as_ref().and_then(|file| file.size),
+        Some(5),
+        "size"
+    );
+    let trailer = built.find(ItemKind::Video, "trailer");
+    assert_eq!(
+        trailer.item.extra_type,
+        Some(ExtraType::Trailer),
+        "extra type"
+    );
+    assert_eq!(trailer.item.links.owner_id, Some(movie_id), "owner");
+    assert_eq!(parent(&trailer.item), None, "extras have no parent");
+}
+
+async fn shows() -> Built {
+    build(
+        LibraryType::TvShows,
+        &[
+            "The Expanse {tvdb-280619}/Season 01/S01E01 Dulcinea.mkv",
+            "The Expanse {tvdb-280619}/Bonus.mkv",
+        ],
+    )
+    .await
+}
+
+#[tokio::test]
+async fn series_and_seasons() {
+    let built = shows().await;
+    let series = built.find(ItemKind::Series, "The Expanse");
+    let season = built.find(ItemKind::Season, "Season 1");
+    let series_key = format!("280619-{}", built.library.id);
+    assert_eq!(
+        series.item.presentation_unique_key.as_deref(),
+        Some(series_key.as_str()),
+        "grouped series key"
+    );
+    assert_eq!(series.item.user_data_key, "280619", "TVDb first");
+    assert_eq!(
+        parent(&season.item),
+        Some(series.item.id),
+        "season under series"
+    );
+    assert_eq!(
+        season.item.presentation_unique_key,
+        Some(format!("{series_key}-001")),
+        "season key"
+    );
+    assert_eq!(
+        season.item.series_presentation_unique_key.as_deref(),
+        Some(series_key.as_str()),
+        "season's series key"
+    );
+    assert_eq!(season.item.names.sort_name, "0001", "season sort");
+}
+
+#[tokio::test]
+async fn episodes() {
+    let built = shows().await;
+    let series = built.find(ItemKind::Series, "The Expanse");
+    let season = built.find(ItemKind::Season, "Season 1");
+    let episode = built.find(ItemKind::Episode, "Dulcinea");
+    assert_eq!(
+        parent(&episode.item),
+        Some(season.item.id),
+        "episode under season"
+    );
+    assert_eq!(
+        (episode.item.links.series_id, episode.item.links.season_id),
+        (Some(series.item.id), Some(season.item.id)),
+        "episode links"
+    );
+    assert_eq!(episode.item.user_data_key, "280619001001", "episode key");
+    assert_eq!(
+        episode.item.names.sort_name, "001 - 0001 - Dulcinea",
+        "episode sort"
+    );
+    let roots = [built.items[1].item.id, built.items[0].item.id];
+    assert_eq!(
+        episode.ancestors,
+        [
+            season.item.id,
+            series.item.id,
+            built.library.id,
+            roots[0],
+            roots[1]
+        ],
+        "ancestors"
+    );
+    let bonus = built.find(ItemKind::Episode, "Bonus");
+    assert_eq!(
+        (parent(&bonus.item), bonus.item.links.season_id),
+        (Some(series.item.id), None),
+        "seasonless"
+    );
+}
+
+async fn songs() -> Built {
+    build(
+        LibraryType::Music,
+        &[
+            "Daft Punk/Discovery (2001)/01 - One More Time.flac",
+            "Daft Punk/Single.mp3",
+            "Loose.mp3",
+        ],
+    )
+    .await
+}
+
+#[tokio::test]
+async fn artists_and_albums() {
+    let built = songs().await;
+    let artist = built.find(ItemKind::MusicArtist, "Daft Punk");
+    let album = built.find(ItemKind::MusicAlbum, "Discovery");
+    assert_eq!(
+        artist.item.presentation_unique_key.as_deref(),
+        Some("Artist-Daft Punk"),
+        "artist key"
+    );
+    assert_eq!(
+        parent(&album.item),
+        Some(artist.item.id),
+        "album under artist"
+    );
+    assert_eq!(
+        album.album_artists,
+        ["Daft Punk"],
+        "album artist from the folder"
+    );
+    assert_eq!(album.item.user_data_key, "Daft Punk-Discovery", "album key");
+}
+
+#[tokio::test]
+async fn tracks() {
+    let built = songs().await;
+    let artist = built.find(ItemKind::MusicArtist, "Daft Punk");
+    let album = built.find(ItemKind::MusicAlbum, "Discovery");
+    let track = built.find(ItemKind::Audio, "01 - One More Time");
+    assert_eq!(
+        parent(&track.item),
+        Some(album.item.id),
+        "track under album"
+    );
+    assert_eq!(
+        track
+            .item
+            .audio
+            .as_ref()
+            .and_then(|audio| audio.album.as_deref()),
+        Some("Discovery"),
+        "album name"
+    );
+    assert_eq!(
+        track.item.user_data_key, "Daft Punk-Discovery-01 - One More Time",
+        "song key"
+    );
+    assert_eq!(track.item.media_type, Some(MediaType::Audio), "audio");
+    let single = built.find(ItemKind::Audio, "Single");
+    assert_eq!(
+        parent(&single.item),
+        Some(artist.item.id),
+        "track under the artist"
+    );
+    assert_eq!(
+        single.album_artists,
+        ["Daft Punk"],
+        "the artist folder as album artist"
+    );
+    let loose = built.find(ItemKind::Audio, "Loose");
+    assert_eq!(
+        parent(&loose.item),
+        Some(built.library.id),
+        "loose track under the library"
+    );
+    assert!(loose.album_artists.is_empty(), "no artist");
+}

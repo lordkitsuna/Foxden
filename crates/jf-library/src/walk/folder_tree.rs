@@ -4,6 +4,8 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::path::PathBuf;
 
+use jf_core::FileData;
+
 use crate::walk::ScannedEntry;
 
 /// Every folder a walk listed (the root and every folder below it that is
@@ -35,6 +37,24 @@ impl FolderTree {
     /// The entries of `folder` the resolvers see (not ignored).
     pub fn resolvable(&self, folder: &Path) -> impl Iterator<Item = &ScannedEntry> {
         self.entries(folder).iter().filter(|entry| !entry.ignored)
+    }
+
+    /// The entry for `path`, as listed in its parent folder.
+    #[must_use]
+    pub fn entry(&self, path: &Path) -> Option<&ScannedEntry> {
+        let parent = path.parent()?;
+        self.entries(parent).iter().find(|entry| entry.path == path)
+    }
+
+    /// Size and write time of the file at `path`, as the walk saw it.
+    #[must_use]
+    pub fn file_data(&self, path: &Path) -> FileData {
+        let entry = self.entry(path);
+        FileData {
+            size: entry.and_then(|entry| i64::try_from(entry.length).ok()),
+            file_modified: entry.and_then(|entry| entry.modified),
+            ..FileData::default()
+        }
     }
 
     /// Whether the walk listed `folder`.

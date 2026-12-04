@@ -917,3 +917,22 @@ commit hashes here; `git log --oneline` has them.
   Jellyfin's overrides build them; the stored key is the first.
 - `BaseItemTests.BaseItem_ModifySortChunks_Valid` ported; tests for every
   kind; mutation-checked (one equivalent mutant: padding a 10-digit run).
+
+## P7.6b: item building
+- jf-library `build::library_items(&BuildContext, media folder trees)` ->
+  `ScannedItem`s (`Item` plus provider ids, album artists and ancestors,
+  which `Item` does not hold yet): Jellyfin's `AggregateFolder`
+  (`<data>/root`), `UserRootFolder` ("Media Folders", `root/default`) and
+  the library's `CollectionFolder` (its row id, ADR 0014), then by library
+  type movies with extras, series/seasons/episodes with series extras, or
+  artist/album folders and tracks. Ids with `ItemId::from_key`, parent,
+  top parent, series/season and owner links, media types, folder flags,
+  file size/mtime, episode end numbers and air dates, track album and
+  album artists from the folders; `assign_keys` sets sort names, user data
+  keys and presentation keys over the whole set (series first).
+- Differences: intermediate plain folders (collection folders such as
+  `Marvel/`, non-season folders, disc folders) are not items, their
+  contents hang off the nearest resolved container; extras have an owner
+  and no parent. Root folders and folders without a file time take the
+  build time; the scan run (P7.6d) keeps stored dates.
+- `FolderTree::entry`/`file_data`; tests per library type; mutation-checked.
