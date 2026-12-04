@@ -422,7 +422,7 @@ json` output stored next to each as the oracle.
     96/24, DTS-HD HRA/MA, Express, DTS:X profiles; layouts) and TrueHD/MLP
     (major sync: layout, depth, Atmos profile).
 - P5.5 Map probe result → `MediaStream`/`MediaSourceInfo` exactly as
-  `ProbeResultNormalizer` does (2.6K lines: split in a/b).
+  `ProbeResultNormalizer` does (2.6K lines: split in a/b/c).
   - P5.5a Domain `MediaStream` (jf-core) and the per-stream mapping
     (`GetMediaStream`: types, aspect ratio, anamorphic, frame rates, bit
     depth, bit rates incl. Matroska statistics tags, titles, flags).

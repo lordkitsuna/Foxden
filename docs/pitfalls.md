@@ -70,3 +70,8 @@ details belong in `docs/wire-format.md`, decisions in `docs/decisions/`.
   `Math.Round` rounds half to even.
 - Tag dates follow `DateTime.TryParse` only for ISO 8601 and invariant
   `MM/dd/yyyy` forms; .NET also takes month names and other layouts.
+- quick-xml 0.42: `QName::as_ref()` is `&str` (compare with `"dict"`, not
+  `b"dict"`), and entity references arrive as separate `GeneralRef`
+  events (resolve with `resolve_char_ref` / `escape::resolve_xml_entity`).
+- Jellyfin's `iTunMOVI` reader processes a key's values only when the
+  next `<key>` starts, and every processed key replaces `People`.

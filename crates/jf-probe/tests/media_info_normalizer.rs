@@ -73,6 +73,12 @@ fn audio_item_tags_and_cover() {
     assert_eq!(info.metadata.name.as_deref(), Some("Flac Title"));
     assert_eq!(info.metadata.album.as_deref(), Some("Flac Album"));
     assert_eq!(info.metadata.artists, ["Flac Artist"]);
+    assert_eq!(
+        info.metadata.album_artists,
+        ["Flac Artist"],
+        "from the artists"
+    );
+    assert_eq!(info.metadata.index_number, Some(2), "track 2/9");
     assert_eq!(info.metadata.production_year, Some(2026));
     assert_eq!(
         info.metadata
@@ -149,6 +155,10 @@ fn ratings_studios_and_3d() {
             ("copyright", "Studio A, Studio B, studio a"),
             ("STEREO_MODE", "Left_Right"),
             ("artist", "Studio B"),
+            (
+                "iTunMOVI",
+                "<plist><dict><key>directors</key><array><dict><key>name</key><string>Dir</string></dict></array><key>end</key></dict></plist>",
+            ),
         ],
     );
     let mut probe = probe;
@@ -177,6 +187,7 @@ fn ratings_studios_and_3d() {
         "distinct, artists excluded"
     );
     assert_eq!(info.video_3d_format, Some(Video3DFormat::FullSideBySide));
+    assert_eq!(info.metadata.people.len(), 1, "the iTunes director");
     assert_eq!(
         info.streams[1].bit_rate,
         Some(640_000),

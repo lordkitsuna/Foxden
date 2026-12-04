@@ -2,10 +2,14 @@
 //! container facts, and the metadata embedded in its tags (Jellyfin
 //! `MediaInfo`).
 
+use std::collections::BTreeMap;
+
 use chrono::DateTime;
 use chrono::Utc;
 
 use crate::media_stream::MediaStream;
+use crate::metadata_provider::MetadataProvider;
+use crate::person::Person;
 use crate::transport_stream_timestamp::TransportStreamTimestamp;
 use crate::video_3d_format::Video3DFormat;
 
@@ -63,4 +67,6 @@ pub struct EmbeddedMetadata {
     pub album_artists: Vec<String>,
     pub genres: Vec<String>,
     pub studios: Vec<String>,
+    pub people: Vec<Person>,
+    pub provider_ids: BTreeMap<MetadataProvider, String>,
 }

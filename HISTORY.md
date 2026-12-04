@@ -624,3 +624,16 @@ commit hashes here; `git log --oneline` has them.
   bytes, `stereo_mode`, estimated audio bit rates and the inferred total.
 - chrono added to jf-probe. Tests on oracles and hand-made probe
   results; mutation-checked.
+
+## P5.5c: people and audio tags (Phase 5 done)
+- jf-core: `Person`, `PersonKind`, `MetadataProvider`;
+  `EmbeddedMetadata` gained people and provider ids.
+- jf-probe normalizer: `SetAudioInfoFromTags` (credits in Jellyfin's
+  order, performers by `Name (instrument)` with invariant `ToTitleCase`,
+  album artists falling back to artists, track/disc numbers replacing
+  episode numbers, label studios, first MusicBrainz id), WTV
+  `WM/MediaCredits` actors, and the `iTunMOVI` plist read event by event
+  with Jellyfin's quirks (the last key is never processed, each key
+  replaces the people, a malformed document keeps what came before).
+- quick-xml 0.42.0 added to the workspace (MIT) and, with regex, to
+  jf-probe. Unit and oracle tests; mutation-checked.

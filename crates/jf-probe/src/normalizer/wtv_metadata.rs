@@ -1,6 +1,8 @@
 //! `FetchWtvInfo`: Windows Media Center recording tags (`WM/...`).
 
 use jf_core::EmbeddedMetadata;
+use jf_core::Person;
+use jf_core::PersonKind;
 
 use crate::normalizer::merged_tags::MergedTags;
 use crate::normalizer::name_split;
@@ -10,8 +12,8 @@ use crate::normalizer::tag_values;
 /// How much of a description may hold the episode subtitle.
 const SUBTITLE_SEARCH_LENGTH: usize = 100;
 
-/// Genres, rating, year and overview from the container's WTV tags.
-/// (`WM/MediaCredits` people are read with the other people.)
+/// Genres, rating, actors, year and overview from the container's WTV
+/// tags.
 pub fn apply(tags: &MergedTags, metadata: &mut EmbeddedMetadata) {
     if let Some(genres) = tags
         .get("WM/Genre")
@@ -27,6 +29,16 @@ pub fn apply(tags: &MergedTags, metadata: &mut EmbeddedMetadata) {
         .filter(|rating| !tag_values::is_blank(rating))
     {
         metadata.official_rating = Some(rating.to_owned());
+    }
+    if let Some(credits) = tags
+        .get("WM/MediaCredits")
+        .filter(|credits| !credits.is_empty())
+    {
+        let mut people = Vec::new();
+        for name in name_split::split_trimmed(credits, name_split::BASIC_DELIMITERS) {
+            people.push(Person::new(name, PersonKind::Actor));
+        }
+        metadata.people = people;
     }
     let year = tags.get("WM/OriginalReleaseTime");
     if let Some(year) = year.and_then(tag_values::parse_int) {
@@ -116,11 +128,18 @@ mod tests {
         let metadata = apply_tags(&[
             ("WM/Genre", "Drama; Sci-Fi,Kids"),
             ("WM/ParentalRating", "TV-PG"),
+            ("WM/MediaCredits", "Matt Smith;Karen Gillan"),
             ("WM/OriginalReleaseTime", "2011"),
             ("WM/MediaOriginalBroadcastDateTime", "2011-05-14T18:00:00Z"),
         ]);
         assert_eq!(metadata.genres, ["Drama", "Sci-Fi", "Kids"]);
         assert_eq!(metadata.official_rating.as_deref(), Some("TV-PG"));
+        let actors: Vec<&str> = metadata
+            .people
+            .iter()
+            .map(|person| person.name.as_str())
+            .collect();
+        assert_eq!(actors, ["Matt Smith", "Karen Gillan"]);
         assert_eq!(metadata.production_year, Some(2011));
         assert_eq!(
             metadata.premiere_date, None,

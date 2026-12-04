@@ -15,7 +15,9 @@ use jf_core::ordinal_ignore_case;
 use crate::ChapterInfo;
 use crate::ProbeResult;
 use crate::StreamInfo;
+use crate::normalizer::audio_tags;
 use crate::normalizer::container_name;
+use crate::normalizer::itunes_movie_info;
 use crate::normalizer::merged_tags::MergedTags;
 use crate::normalizer::mpeg_timestamp;
 use crate::normalizer::name_split;
@@ -82,7 +84,10 @@ pub fn media_info(probe: &ProbeResult, file: &ProbedFile<'_>) -> MediaInfo {
     };
     common_metadata(&tags, &mut info.metadata);
     match file.item {
-        ProbedItem::Audio => info.run_time_ticks = audio_run_time(probe),
+        ProbedItem::Audio => {
+            info.run_time_ticks = audio_run_time(probe);
+            audio_tags::apply(&tags, &mut info.metadata);
+        }
         ProbedItem::Video => video_details(probe, &tags, file, &mut info),
     }
     info
@@ -165,7 +170,7 @@ fn common_metadata(tags: &MergedTags, metadata: &mut EmbeddedMetadata) {
 
 /// `FetchStudios`: the names in `key`, except the item's artists,
 /// replacing earlier studios.
-fn fetch_studios(tags: &MergedTags, key: &str, metadata: &mut EmbeddedMetadata) {
+pub fn fetch_studios(tags: &MergedTags, key: &str, metadata: &mut EmbeddedMetadata) {
     let Some(value) = tags.get(key).filter(|value| !value.is_empty()) else {
         return;
     };
@@ -216,6 +221,9 @@ fn video_details(
                 info.metadata.official_rating_description = Some(parts[3].to_owned());
             }
         }
+    }
+    if let Some(xml) = tags.first_non_blank(&["iTunMOVI"]) {
+        itunes_movie_info::apply(xml, &mut info.metadata);
     }
     if let Some(duration) = probe
         .format

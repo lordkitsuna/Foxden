@@ -8,6 +8,8 @@ license.workspace = true
 [dependencies]
 chrono = { workspace = true }
 jf-core = { path = "../jf-core" }
+quick-xml = { workspace = true }
+regex = { workspace = true }
 serde = { workspace = true }
 thiserror = { workspace = true }
 
