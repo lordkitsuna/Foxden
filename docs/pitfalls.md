@@ -119,3 +119,17 @@ details belong in `docs/wire-format.md`, decisions in `docs/decisions/`.
   (`Utc::now()`), or every rescan re-reads and rewrites; an NFO with a
   future write time (clock skew) is re-read on every scan.
 
+
+## Browse queries (jf-db `ItemQuery`)
+- Jellyfin derives "likes" from the user's rating (`Rating >= 6.5`);
+  `user_data.likes` is not read by queries. Unrated items are neither
+  liked nor disliked.
+- Genres, studios, tags and artists match on `item_values.clean_value`
+  (`jf_core::clean_name`), and ids of by-name items (Genre, Studio,
+  MusicArtist) through the item's `clean_name`. Test fixtures that insert
+  `item_values` by hand must set `clean_value`.
+- Library access applies strictly only to queries with no parent and no
+  ids (Jellyfin `AddUserToQuery`); otherwise items in other libraries are
+  dropped and items outside every library pass (ADR 0015).
+- Name ranges (`nameStartsWithOrGreater`, `nameLessThan`) compare the
+  lowercased sort name byte-wise (`COLLATE "C"`), as SQLite does.

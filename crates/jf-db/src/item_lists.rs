@@ -180,13 +180,22 @@ async fn save_values(
     let item_ids: Vec<Uuid> = links.iter().map(|link| link.item_id).collect();
     let kinds: Vec<&str> = links.iter().map(|link| link.kind).collect();
     let values: Vec<&str> = links.iter().map(|link| link.value).collect();
+    let clean_values: Vec<String> = links
+        .iter()
+        .map(|link| jf_core::clean_name(link.value))
+        .collect();
     let positions: Vec<i32> = links.iter().map(|link| link.position).collect();
+    // A row from before migration 0010 holds lower(value) until it is fixed
+    // here.
     let inserted = sqlx::query!(
-        "INSERT INTO item_values (kind, value)
-         SELECT DISTINCT kind, value FROM unnest($1::text[], $2::text[]) AS new (kind, value)
-         ON CONFLICT (kind, value) DO NOTHING",
+        "INSERT INTO item_values (kind, value, clean_value)
+         SELECT DISTINCT kind, value, clean_value
+         FROM unnest($1::text[], $2::text[], $3::text[]) AS new (kind, value, clean_value)
+         ON CONFLICT (kind, value) DO UPDATE SET clean_value = EXCLUDED.clean_value
+         WHERE item_values.clean_value <> EXCLUDED.clean_value",
         &kinds as &[&str],
         &values as &[&str],
+        &clean_values,
     )
     .execute(&mut *connection)
     .await?;

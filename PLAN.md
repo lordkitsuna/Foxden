@@ -536,7 +536,21 @@ Sources: `Emby.Server.Implementations/Library` (10.2K, resolvers 2.5K),
     monitor on: debounced rescans of the changed library.
 
 ### Phase 8: Browse API
-- P8.1 `ItemsController` (`/Items`, `/Users/{id}/Items`) on top of P3.5.
+- P8.1 `ItemsController` (`/Items`, `/Users/{id}/Items`) on top of P3.5,
+  split:
+  - P8.1a `ItemQuery`: the user's content restrictions (libraries,
+    parental rating, blocked unrated kinds, blocked/allowed tags with the
+    series' tags) and the plain `/Items` filters (likes, name ranges,
+    minimum ratings, official ratings, overview/rating/provider presence,
+    locked, genre/studio/artist/album ids, person name and kinds, date
+    last saved, extras, series status, missing/unaired); tag and genre
+    matching on a stored clean value.
+  - P8.1b Parental ratings: `GetRatingScore` and the scanner's inherited
+    rating and unrated kind, so the restrictions have data.
+  - P8.1c `GET /Items`, `GET /Users/{userId}/Items`: query string, parent
+    and visibility, a base `BaseItemDto`; filters on data not stored yet
+    (images, streams, video type, 3D, HD/4K) are accepted and ignored.
+  - P8.1d Resume items and the item user data endpoints (6).
 - P8.2 `UserLibraryController`, `UserViewsController`, DTO builder
   (`DtoService`: fields, image tags, user data, child counts).
 - P8.3 `TvShowsController` (NextUp, Episodes, Seasons, Upcoming).

@@ -99,7 +99,7 @@ async fn kinds_and_locked_fields_are_checked(pool: PgPool) -> sqlx::Result<()> {
 async fn values_people_and_provider_ids(pool: PgPool) -> sqlx::Result<()> {
     let movie = insert_item(&pool, "Movie", "Heat", None).await?;
     let (genre,): (i64,) = sqlx::query_as(
-        "INSERT INTO item_values (kind, value) VALUES ('Genre', 'Crime') RETURNING id",
+        "INSERT INTO item_values (kind, value, clean_value) VALUES ('Genre', 'Crime', 'crime') RETURNING id",
     )
     .fetch_one(&pool)
     .await?;
@@ -108,9 +108,11 @@ async fn values_people_and_provider_ids(pool: PgPool) -> sqlx::Result<()> {
         .bind(genre)
         .execute(&pool)
         .await?;
-    let duplicate = sqlx::query("INSERT INTO item_values (kind, value) VALUES ('Genre', 'Crime')")
-        .execute(&pool)
-        .await;
+    let duplicate = sqlx::query(
+        "INSERT INTO item_values (kind, value, clean_value) VALUES ('Genre', 'Crime', 'crime')",
+    )
+    .execute(&pool)
+    .await;
     assert!(duplicate.is_err(), "duplicate genre value accepted");
 
     let person = Uuid::new_v4();

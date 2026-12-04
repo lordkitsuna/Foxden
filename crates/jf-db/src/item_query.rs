@@ -8,9 +8,21 @@ use jf_core::Item;
 use jf_core::ItemId;
 use jf_core::ItemKind;
 use jf_core::MediaType;
+use jf_core::SeriesStatus;
 use sqlx::Postgres;
 use sqlx::QueryBuilder;
 use uuid::Uuid;
+
+use crate::ContentRestrictions;
+use crate::ItemSortField;
+use crate::PresenceFilters;
+use crate::RatingFilters;
+use crate::SortSpec;
+use crate::ValueFilters;
+use crate::content_restrictions::LibraryScope;
+use crate::name_filters;
+use crate::sort_spec;
+use crate::value_filters;
 
 /// Which items under a parent.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -19,50 +31,6 @@ pub enum ParentFilter {
     Children(ItemId),
     /// Every descendant (`parentId`, `recursive=true`), via the closure table.
     Descendants(ItemId),
-}
-
-/// A sort key (Jellyfin `ItemSortBy`, the supported subset).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ItemSortField {
-    SortName,
-    Name,
-    SeriesSortName,
-    DateCreated,
-    DateLastContentAdded,
-    PremiereDate,
-    StartDate,
-    ProductionYear,
-    CommunityRating,
-    CriticRating,
-    OfficialRating,
-    Runtime,
-    IndexNumber,
-    ParentIndexNumber,
-    IsFolder,
-    Random,
-    /// Per user (needs `ItemQuery::user_id`).
-    DatePlayed,
-    /// Per user.
-    PlayCount,
-    /// Per user.
-    IsPlayed,
-    /// Per user.
-    IsFavoriteOrLiked,
-}
-
-/// Sort direction.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub enum SortDirection {
-    #[default]
-    Ascending,
-    Descending,
-}
-
-/// One sort key and its direction.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct SortSpec {
-    pub field: ItemSortField,
-    pub direction: SortDirection,
 }
 
 /// Whether to compute the total number of matches (`enableTotalRecordCount`).
@@ -79,6 +47,8 @@ pub enum TotalCount {
 pub struct ItemQuery {
     /// The user whose played/favourite data filters and sorts use.
     pub user_id: Option<Uuid>,
+    /// What the user may see; always applied.
+    pub restrictions: ContentRestrictions,
     pub parent: Option<ParentFilter>,
     pub ids: Vec<ItemId>,
     pub exclude_ids: Vec<ItemId>,
@@ -86,28 +56,39 @@ pub struct ItemQuery {
     pub exclude_kinds: Vec<ItemKind>,
     pub media_types: Vec<MediaType>,
     pub series_id: Option<ItemId>,
+    pub series_statuses: Vec<SeriesStatus>,
     pub is_folder: Option<bool>,
     pub is_virtual: Option<bool>,
+    pub is_locked: Option<bool>,
+    /// Premiere date in the future (`Some(false)`: in the past; items
+    /// without a date match neither, as in Jellyfin).
+    pub is_unaired: Option<bool>,
     pub is_played: Option<bool>,
     pub is_favorite: Option<bool>,
+    /// Rated at least 6.5 (`Some(false)`: rated below; ADR 0015).
+    pub is_liked: Option<bool>,
+    /// Favourite or liked (ADR 0015: Jellyfin checks only favourites).
+    pub is_favorite_or_liked: Option<bool>,
     /// Started but not finished (resume position > 0).
     pub is_resumable: Option<bool>,
     pub index_number: Option<i32>,
     pub parent_index_number: Option<i32>,
     pub years: Vec<i32>,
-    /// Genre names, matched ignoring case.
-    pub genres: Vec<String>,
-    /// Tag names, matched ignoring case.
-    pub tags: Vec<String>,
-    /// Studio names, matched ignoring case.
-    pub studios: Vec<String>,
-    pub person_ids: Vec<Uuid>,
+    pub values: ValueFilters,
+    pub ratings: RatingFilters,
+    pub presence: PresenceFilters,
     /// A substring of the clean name or original title (Jellyfin's search).
     pub search_term: Option<String>,
     /// Sort name starts with (ignoring case).
     pub name_starts_with: Option<String>,
+    /// Sort name at or after (ignoring case).
+    pub name_starts_with_or_greater: Option<String>,
+    /// Sort name before (ignoring case).
+    pub name_less_than: Option<String>,
     pub min_premiere_date: Option<DateTime<Utc>>,
     pub max_premiere_date: Option<DateTime<Utc>>,
+    /// Saved at or after (items never saved don't match).
+    pub min_date_last_saved: Option<DateTime<Utc>>,
     /// Sort keys in order; empty sorts by sort name. The item id always
     /// breaks ties so pages are stable.
     pub sort: Vec<SortSpec>,
@@ -128,19 +109,13 @@ pub struct ItemPage {
 impl ItemQuery {
     /// Whether the query reads the user's data (filter or sort).
     fn uses_user_data(&self) -> bool {
-        let user_sort = self.sort.iter().any(|spec| {
-            matches!(
-                spec.field,
-                ItemSortField::DatePlayed
-                    | ItemSortField::PlayCount
-                    | ItemSortField::IsPlayed
-                    | ItemSortField::IsFavoriteOrLiked
-            )
-        });
+        let user_sort = self.sort.iter().any(|spec| spec.field.is_per_user());
         self.user_id.is_some()
             && (user_sort
                 || self.is_played.is_some()
                 || self.is_favorite.is_some()
+                || self.is_liked.is_some()
+                || self.is_favorite_or_liked.is_some()
                 || self.is_resumable.is_some())
     }
 
@@ -148,7 +123,7 @@ impl ItemQuery {
     pub(crate) fn page_sql(&self) -> QueryBuilder<Postgres> {
         let mut sql = QueryBuilder::new("SELECT i.id, count(*) OVER () AS total FROM items i");
         self.push_from_and_filters(&mut sql);
-        self.push_order(&mut sql);
+        sort_spec::push_order(self, self.uses_user_data(), &mut sql);
         sql.push(" OFFSET ").push_bind(i64::from(self.start_index));
         if let Some(limit) = self.limit {
             sql.push(" LIMIT ").push_bind(i64::from(limit));
@@ -173,10 +148,23 @@ impl ItemQuery {
             sql.push(" LEFT JOIN items series ON series.id = i.series_id");
         }
         sql.push(" WHERE TRUE");
+        // Jellyfin limits a query to the user's libraries only when it
+        // names no parent and no items (`AddUserToQuery`); then a parent
+        // must be visible, and listed items outside the user's libraries
+        // are dropped here (ADR 0015).
+        let scope = if self.parent.is_none() && self.ids.is_empty() {
+            LibraryScope::Inside
+        } else {
+            LibraryScope::NotInOthers
+        };
+        self.restrictions.push_conditions(scope, sql);
         self.push_structure_filters(sql);
         self.push_value_filters(sql);
+        self.values.push_conditions(sql);
+        self.ratings.push_conditions(sql);
+        self.presence.push_conditions(sql);
         self.push_user_filters(sql);
-        self.push_text_filters(sql);
+        name_filters::push_conditions(self, sql);
     }
 
     fn push_structure_filters(&self, sql: &mut QueryBuilder<Postgres>) {
@@ -193,14 +181,28 @@ impl ItemQuery {
         }
         if !self.ids.is_empty() {
             sql.push(" AND i.id = ANY(")
-                .push_bind(uuids(&self.ids))
+                .push_bind(value_filters::uuids(&self.ids))
                 .push(")");
         }
         if !self.exclude_ids.is_empty() {
             sql.push(" AND NOT (i.id = ANY(")
-                .push_bind(uuids(&self.exclude_ids))
+                .push_bind(value_filters::uuids(&self.exclude_ids))
                 .push("))");
         }
+        for (column, value) in [
+            ("i.is_folder", self.is_folder),
+            ("i.is_virtual", self.is_virtual),
+            ("i.is_locked", self.is_locked),
+        ] {
+            if let Some(value) = value {
+                sql.push(" AND ").push(column).push(" = ").push_bind(value);
+            }
+        }
+        self.push_kind_filters(sql);
+    }
+
+    /// Item kinds, media types and series.
+    fn push_kind_filters(&self, sql: &mut QueryBuilder<Postgres>) {
         if !self.include_kinds.is_empty() {
             let kinds: Vec<&str> = self
                 .include_kinds
@@ -232,11 +234,17 @@ impl ItemQuery {
         if let Some(series) = self.series_id {
             sql.push(" AND i.series_id = ").push_bind(series.as_uuid());
         }
-        if let Some(is_folder) = self.is_folder {
-            sql.push(" AND i.is_folder = ").push_bind(is_folder);
-        }
-        if let Some(is_virtual) = self.is_virtual {
-            sql.push(" AND i.is_virtual = ").push_bind(is_virtual);
+        if !self.series_statuses.is_empty() {
+            let statuses: Vec<&str> = self
+                .series_statuses
+                .iter()
+                .map(|status| status.as_str())
+                .collect();
+            sql.push(
+                " AND EXISTS (SELECT 1 FROM series s WHERE s.item_id = i.id AND s.status = ANY(",
+            )
+            .push_bind(statuses)
+            .push("))");
         }
     }
 
@@ -258,28 +266,17 @@ impl ItemQuery {
         if let Some(max) = self.max_premiere_date {
             sql.push(" AND i.premiere_date <= ").push_bind(max);
         }
-        for (kind, names) in [
-            ("Genre", &self.genres),
-            ("Tag", &self.tags),
-            ("Studio", &self.studios),
-        ] {
-            if names.is_empty() {
-                continue;
-            }
-            let lowered: Vec<String> = names.iter().map(|name| name.to_lowercase()).collect();
-            sql.push(
-                " AND EXISTS (SELECT 1 FROM item_value_links l JOIN item_values v ON v.id = l.value_id \
-                 WHERE l.item_id = i.id AND v.kind = ",
-            )
-            .push_bind(kind)
-            .push(" AND lower(v.value) = ANY(")
-            .push_bind(lowered)
-            .push("))");
+        if let Some(min) = self.min_date_last_saved {
+            sql.push(" AND i.date_last_saved >= ").push_bind(min);
         }
-        if !self.person_ids.is_empty() {
-            sql.push(" AND EXISTS (SELECT 1 FROM item_people ip WHERE ip.item_id = i.id AND ip.person_id = ANY(")
-                .push_bind(&self.person_ids)
-                .push("))");
+        match self.is_unaired {
+            Some(true) => {
+                sql.push(" AND i.premiere_date >= now()");
+            }
+            Some(false) => {
+                sql.push(" AND i.premiere_date < now()");
+            }
+            None => {}
         }
     }
 
@@ -287,57 +284,30 @@ impl ItemQuery {
         if !self.uses_user_data() {
             return;
         }
-        if let Some(played) = self.is_played {
-            sql.push(" AND coalesce(ud.played, false) = ")
-                .push_bind(played);
-        }
-        if let Some(favorite) = self.is_favorite {
-            sql.push(" AND coalesce(ud.is_favorite, false) = ")
-                .push_bind(favorite);
-        }
-        if let Some(resumable) = self.is_resumable {
-            sql.push(" AND (coalesce(ud.playback_position_ticks, 0) > 0) = ")
-                .push_bind(resumable);
-        }
-    }
-
-    /// Jellyfin's search: a substring of the clean name or of the
-    /// lowercased original title. A term with `% _ [ ] ^` is used as a raw
-    /// `LIKE` pattern instead (SQLite has no escape character there).
-    fn push_text_filters(&self, sql: &mut QueryBuilder<Postgres>) {
-        if let Some(cleaned) = self.cleaned_search_term() {
-            let original = self.search_term.as_deref().unwrap_or("").to_lowercase();
-            if cleaned.contains(SEARCH_WILDCARDS) {
-                sql.push(" AND (i.clean_name LIKE ")
-                    .push_bind(format!("%{}%", cleaned.trim_matches('%')))
-                    .push(" ESCAPE '' OR lower(i.original_title) LIKE ")
-                    .push_bind(original)
-                    .push(" ESCAPE '')");
-            } else {
-                sql.push(" AND (i.clean_name LIKE ")
-                    .push_bind(format!("%{}%", escape_like(&cleaned)))
-                    .push(" OR lower(i.original_title) LIKE ")
-                    .push_bind(format!("%{}%", escape_like(&original)))
-                    .push(")");
+        let filters = [
+            ("coalesce(ud.played, false)", self.is_played),
+            ("coalesce(ud.is_favorite, false)", self.is_favorite),
+            (
+                "(coalesce(ud.is_favorite, false) OR coalesce(ud.rating >= 6.5, false))",
+                self.is_favorite_or_liked,
+            ),
+            (
+                "(coalesce(ud.playback_position_ticks, 0) > 0)",
+                self.is_resumable,
+            ),
+        ];
+        for (expression, wanted) in filters {
+            if let Some(wanted) = wanted {
+                sql.push(" AND ")
+                    .push(expression)
+                    .push(" = ")
+                    .push_bind(wanted);
             }
         }
-        if let Some(prefix) = self
-            .name_starts_with
-            .as_deref()
-            .filter(|prefix| !prefix.is_empty())
-        {
-            sql.push(" AND lower(i.sort_name) LIKE ")
-                .push_bind(format!("{}%", escape_like(&prefix.to_lowercase())));
+        // Unrated items are neither liked nor disliked.
+        if let Some(liked) = self.is_liked {
+            sql.push(" AND (ud.rating >= 6.5) = ").push_bind(liked);
         }
-    }
-
-    /// The search term as Jellyfin compares it (`GetCleanValue`).
-    fn cleaned_search_term(&self) -> Option<String> {
-        let term = self
-            .search_term
-            .as_deref()
-            .filter(|term| !term.is_empty())?;
-        Some(jf_core::clean_name(term))
     }
 
     /// Whether a sort key needs the series row joined.
@@ -346,103 +316,4 @@ impl ItemQuery {
             .iter()
             .any(|spec| spec.field == ItemSortField::SeriesSortName)
     }
-
-    /// `ORDER BY` as Jellyfin's `ApplyOrder`: when searching, match quality
-    /// first (exact, prefix + space, prefix, contains) and sort name next;
-    /// a leading sort-name key is followed by the name; NULLs first
-    /// ascending and last descending (SQLite's order); the id last.
-    fn push_order(&self, sql: &mut QueryBuilder<Postgres>) {
-        sql.push(" ORDER BY ");
-        let cleaned = self.cleaned_search_term();
-        if let Some(term) = &cleaned {
-            let escaped = escape_like(term);
-            sql.push("CASE WHEN i.clean_name = ")
-                .push_bind(term.clone())
-                .push(" THEN 0 WHEN i.clean_name LIKE ")
-                .push_bind(format!("{escaped} %"))
-                .push(" THEN 1 WHEN i.clean_name LIKE ")
-                .push_bind(format!("{escaped}%"))
-                .push(" THEN 2 ELSE 3 END, ");
-        }
-        let sort_name = SortSpec {
-            field: ItemSortField::SortName,
-            direction: SortDirection::Ascending,
-        };
-        let mut sort = Vec::with_capacity(self.sort.len() + 1);
-        if cleaned.is_some() || self.sort.is_empty() {
-            sort.push(sort_name);
-        }
-        sort.extend_from_slice(&self.sort);
-        let user_data = self.uses_user_data();
-        for (index, spec) in sort.iter().enumerate() {
-            let Some(expression) = sort_expression(spec.field, user_data) else {
-                continue;
-            };
-            let direction = match spec.direction {
-                SortDirection::Ascending => " ASC NULLS FIRST, ",
-                SortDirection::Descending => " DESC NULLS LAST, ",
-            };
-            sql.push(expression).push(direction);
-            if index == 0 && spec.field == ItemSortField::SortName {
-                sql.push("i.name").push(direction);
-            }
-        }
-        sql.push("i.id");
-    }
-}
-
-/// The SQL for a sort key; `None` for a per-user key without user data.
-const fn sort_expression(field: ItemSortField, user_data: bool) -> Option<&'static str> {
-    let expression = match field {
-        ItemSortField::SortName => "i.sort_name",
-        ItemSortField::Name => "i.clean_name",
-        ItemSortField::SeriesSortName => "series.name",
-        ItemSortField::DateCreated => "i.date_created",
-        ItemSortField::DateLastContentAdded => "i.date_last_media_added",
-        ItemSortField::PremiereDate => "i.premiere_date",
-        ItemSortField::StartDate => "i.start_date",
-        ItemSortField::ProductionYear => "i.production_year",
-        ItemSortField::CommunityRating => "i.community_rating",
-        ItemSortField::CriticRating => "i.critic_rating",
-        ItemSortField::OfficialRating => "i.official_rating",
-        ItemSortField::Runtime => "i.run_time_ticks",
-        ItemSortField::IndexNumber => "i.index_number",
-        ItemSortField::ParentIndexNumber => "i.parent_index_number",
-        ItemSortField::IsFolder => "i.is_folder",
-        ItemSortField::Random => "random()",
-        ItemSortField::DatePlayed
-        | ItemSortField::PlayCount
-        | ItemSortField::IsPlayed
-        | ItemSortField::IsFavoriteOrLiked
-            if !user_data =>
-        {
-            return None;
-        }
-        ItemSortField::DatePlayed => "ud.last_played_date",
-        ItemSortField::PlayCount => "coalesce(ud.play_count, 0)",
-        ItemSortField::IsPlayed => "coalesce(ud.played, false)",
-        ItemSortField::IsFavoriteOrLiked => {
-            "(coalesce(ud.is_favorite, false) OR coalesce(ud.likes, false))"
-        }
-    };
-    Some(expression)
-}
-
-fn uuids(ids: &[ItemId]) -> Vec<Uuid> {
-    ids.iter().map(|id| id.as_uuid()).collect()
-}
-
-/// Characters that make Jellyfin treat a search term as a `LIKE` pattern.
-const SEARCH_WILDCARDS: [char; 5] = ['%', '_', '[', ']', '^'];
-
-/// Escapes `%`, `_` and `\` for a `LIKE` pattern (default escape `\`).
-fn escape_like(text: &str) -> String {
-    let mut escaped = String::with_capacity(text.len());
-    for character in text.chars() {
-        if matches!(character, '%' | '_' | '\\') {
-            escaped.push('\\');
-        }
-        escaped.push(character);
-    }
-    escaped
 }

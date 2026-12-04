@@ -1056,3 +1056,29 @@ commit hashes here; `git log --oneline` has them.
 - Tests: a monitored library scans a new movie without a request; an
   unmonitored one does not; mutation-checked.
 - Installed: notify 9.0.0 (CC0-1.0).
+
+## P8.1a: item query restrictions and /Items filters
+- PLAN P8.1 split into a–d (query, parental ratings, endpoints, resume and
+  user data).
+- jf-db `ContentRestrictions` (`ItemQuery::restrictions`, built by
+  `for_user` from `UserDetails`): enabled libraries unless
+  `EnableAllFolders`, maximum parental rating with sub-score, blocked
+  unrated kinds (never `Other`), blocked and allowed tags matched on the
+  item or its series. Libraries limit queries strictly only when no
+  parent and no ids are given, as Jellyfin's `AddUserToQuery`; otherwise
+  items of other libraries are dropped (ADR 0015).
+- New filters: `ValueFilters` (genre/studio/tag names as clean values,
+  genre/studio/artist/album-artist/contributing/excluded artist ids via
+  the referenced item's clean name, album ids, person ids, name and
+  kinds), `RatingFilters` (community, critic, official, has official or
+  parental rating, min/max parental score), `PresenceFilters` (overview,
+  Imdb/Tmdb/Tvdb ids, trailers incl. remote, special features, theme
+  song/video), likes and favourite-or-liked (rating ≥ 6.5), locked,
+  series status, unaired, date last saved, sort-name ranges.
+- ADR 0015: restrictions always apply; Jellyfin's filter bugs (likes,
+  extras, `personTypes`, `maxOfficialRating` overriding the user's limit)
+  fixed without changing the wire shape.
+- Migration 0010: `item_values.clean_value` (filled on save).
+- `item_query.rs` split into `sort_spec.rs`, `name_filters.rs` and the
+  filter modules.
+- Tests: `tests/item_query_filters.rs` (11), mutation-checked.

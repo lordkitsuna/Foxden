@@ -14,6 +14,7 @@ use jf_db::ParentFilter;
 use jf_db::SortDirection;
 use jf_db::SortSpec;
 use jf_db::TotalCount;
+use jf_db::ValueFilters;
 use sqlx::PgPool;
 use uuid::Uuid;
 
@@ -157,7 +158,7 @@ async fn save_tree(db: &Database, tree: [&Item; 8]) {
 async fn add_genres(pool: &PgPool, genres: &[(&Item, &str)]) {
     for (item, genre) in genres {
         sqlx::query(
-            "WITH v AS (INSERT INTO item_values (kind, value) VALUES ('Genre', $2)
+            "WITH v AS (INSERT INTO item_values (kind, value, clean_value) VALUES ('Genre', $2, lower($2))
                         ON CONFLICT (kind, value) DO UPDATE SET value = EXCLUDED.value RETURNING id)
              INSERT INTO item_value_links (item_id, value_id) SELECT $1, id FROM v",
         )
@@ -326,7 +327,10 @@ async fn user_data_filters_and_sorts(pool: PgPool) {
 async fn genres_years_and_text(pool: PgPool) {
     let lib = library(pool).await;
     let horror = ItemQuery {
-        genres: vec!["horror".to_owned()],
+        values: ValueFilters {
+            genres: vec!["horror".to_owned()],
+            ..ValueFilters::default()
+        },
         ..ItemQuery::default()
     };
     assert_eq!(names(&lib, &horror).await, ["Alien"]);
