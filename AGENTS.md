@@ -82,8 +82,10 @@ commit.
   and commit `.sqlx/` (builds without a database use it).
 
 Never: force-push, rewrite pushed history, print API keys or tokens,
-change connection strings, secrets or `.env` files, or work around a
-blocked download or permission (report it instead).
+use the user's email address anywhere, change connection strings, secrets
+or `.env` files, or work around a blocked download or permission (report
+it instead). End commit messages with the attribution lines the session
+supplies.
 
 ## Rust style (applications)
 
