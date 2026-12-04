@@ -971,3 +971,20 @@ commit hashes here; `git log --oneline` has them.
   so an unchanged rescan changes nothing. `assign_keys` runs after it.
 - Tests (new movie, unchanged NFO not re-read, newer NFO around a lock,
   episode NFO numbers); mutation-checked.
+
+## P7.6c3: probing on scan
+- jf-library `build::probe_media(items, stored, ProbeOptions)`: audio and
+  video items whose size and write time match the stored `FileData` keep
+  the stored facts (no read); new and changed files are probed with
+  jf-probe on blocking threads (bounded): run time, container, bit rate,
+  first video stream's width and height. Tracks (not extras) get their
+  embedded tags (`atl_track`, `read_audio_tags` with the library's tag
+  options, `apply_audio_tags`): replace-all for new files, so tags beat
+  folder names; scan rules for changed files.
+- Left for later: media streams, chapters and attachments are not stored
+  (Phase 10); files jf-probe cannot read natively (AVI, MPEG-TS, ASF, DTS
+  extensions) get no facts until the ffprobe fallback exists; album and
+  artist folders do not yet take names/artists from their tracks
+  (Jellyfin's album/artist metadata from children).
+- Tests with real fixtures (tags, video facts, unchanged and touched
+  files, changed tracks, unreadable files); mutation-checked.

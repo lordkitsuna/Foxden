@@ -1,0 +1,220 @@
+//! `probe_media`: new and changed files probed, tags applied, unchanged
+//! files left alone.
+
+use std::collections::HashMap;
+use std::fs;
+use std::path::Path;
+use std::path::PathBuf;
+
+use chrono::TimeZone;
+use chrono::Utc;
+use jf_core::Item;
+use jf_core::ItemId;
+use jf_core::ItemKind;
+use jf_core::Library;
+use jf_core::LibraryOptions;
+use jf_core::LibraryType;
+use jf_core::PathCase;
+use jf_library::build::BuildContext;
+use jf_library::build::ProbeOptions;
+use jf_library::build::ScannedItem;
+use jf_library::build::SortSettings;
+use jf_library::metadata::AudioTagOptions;
+use jf_library::metadata::PersonIds;
+use jf_library::walk::WalkOptions;
+use tempfile::TempDir;
+
+const DATA_DIR: &str = "/var/lib/jellyfin";
+
+fn fixture(name: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../testdata/media")
+        .join(name)
+}
+
+/// A library holding `files`: (path in the library, fixture or `None`
+/// for a file that is no media).
+async fn scan(
+    library_type: LibraryType,
+    files: &[(&str, Option<&str>)],
+    stored: &HashMap<ItemId, Item>,
+) -> (TempDir, Vec<ScannedItem>) {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let root = dir.path().join("media");
+    for (relative, source) in files {
+        let path = root.join(relative);
+        fs::create_dir_all(path.parent().expect("parent")).expect("folder");
+        match source {
+            Some(source) => fs::copy(fixture(source), &path).map(|_| ()).expect("copy"),
+            None => fs::write(&path, "not media").expect("write"),
+        }
+    }
+    let items = probe_library(&root, library_type, stored).await;
+    (dir, items)
+}
+
+/// Walks, builds and probes the library at `root`.
+async fn probe_library(
+    root: &Path,
+    library_type: LibraryType,
+    stored: &HashMap<ItemId, Item>,
+) -> Vec<ScannedItem> {
+    let library = Library {
+        id: ItemId::from_uuid(uuid::Uuid::from_u128(7)),
+        name: "Library".to_owned(),
+        library_type: Some(library_type),
+        options: LibraryOptions::default(),
+    };
+    let tree = jf_library::walk::walk(root, WalkOptions::default())
+        .await
+        .expect("walk");
+    let sort = SortSettings::default();
+    let context = BuildContext {
+        data_dir: Path::new(DATA_DIR),
+        path_case: PathCase::Sensitive,
+        sort: &sort,
+        library: &library,
+        now: Utc.timestamp_opt(1_700_000_000, 0).single().expect("time"),
+    };
+    let mut items = jf_library::build::library_items(&context, &[tree]);
+    let options = ProbeOptions {
+        parallelism: 2,
+        tag_options: AudioTagOptions::default(),
+        person_ids: PersonIds {
+            data_dir: Path::new(DATA_DIR),
+            path_case: PathCase::Insensitive,
+        },
+    };
+    jf_library::build::probe_media(&mut items, stored, &options).await;
+    items
+}
+
+fn find(items: &[ScannedItem], kind: ItemKind) -> Item {
+    items
+        .iter()
+        .find(|scanned| scanned.item.kind == kind)
+        .expect("item")
+        .item
+        .clone()
+}
+
+#[tokio::test]
+async fn new_tracks_take_their_tags() {
+    let (_dir, items) = scan(
+        LibraryType::Music,
+        &[("Folder Artist/Folder Album/01.mp3", Some("cbr_cover.mp3"))],
+        &HashMap::new(),
+    )
+    .await;
+    let track = find(&items, ItemKind::Audio);
+    assert_eq!(track.names.name, "Mp3 Title", "title tag");
+    assert_eq!(
+        track
+            .audio
+            .as_ref()
+            .and_then(|audio| audio.album.as_deref()),
+        Some("Mp3 Album"),
+        "album tag replaces the folder"
+    );
+    assert!(
+        track.run_time_ticks.is_some_and(|ticks| ticks > 0),
+        "run time"
+    );
+    assert_eq!(
+        track
+            .file
+            .as_ref()
+            .and_then(|file| file.container.as_deref()),
+        Some("mp3"),
+        "container"
+    );
+    assert!(
+        track.values.artists.contains(&"Mp3 Artist".to_owned()),
+        "artists: {:?}",
+        track.values.artists
+    );
+}
+
+#[tokio::test]
+async fn new_videos_get_media_facts() {
+    let (_dir, items) = scan(
+        LibraryType::Movies,
+        &[("Clip (2020)/Clip (2020).mp4", Some("h264_aac.mp4"))],
+        &HashMap::new(),
+    )
+    .await;
+    let movie = find(&items, ItemKind::Movie);
+    let file = movie.file.expect("file data");
+    assert!(file.width.is_some_and(|width| width > 0), "width: {file:?}");
+    assert!(file.height.is_some_and(|height| height > 0), "height");
+    assert!(file.total_bitrate.is_some(), "bit rate");
+    assert!(
+        movie.run_time_ticks.is_some_and(|ticks| ticks > 0),
+        "run time"
+    );
+    assert_eq!(movie.names.name, "Clip", "videos keep their names");
+}
+
+#[tokio::test]
+async fn unchanged_files_are_not_probed() {
+    let files = [("Clip (2020)/Clip (2020).mp4", Some("h264_aac.mp4"))];
+    let (dir, first) = scan(LibraryType::Movies, &files, &HashMap::new()).await;
+    let mut stored = find(&first, ItemKind::Movie);
+    let file = stored.file.as_mut().expect("file");
+    file.container = Some("stored".to_owned());
+    file.width = Some(1);
+    // Same files, so the walk gives the same sizes and times.
+    let previous: HashMap<ItemId, Item> = [(stored.id, stored.clone())].into();
+    let items = probe_library(&dir.path().join("media"), LibraryType::Movies, &previous).await;
+    let movie = find(&items, ItemKind::Movie);
+    let file = movie.file.expect("file");
+    assert_eq!(
+        (file.container.as_deref(), file.width),
+        (Some("stored"), Some(1)),
+        "stored facts kept"
+    );
+    let mut touched = stored;
+    let file = touched.file.as_mut().expect("file");
+    file.file_modified = file
+        .file_modified
+        .map(|time| time - chrono::Duration::seconds(1));
+    let previous: HashMap<ItemId, Item> = [(touched.id, touched)].into();
+    let items = probe_library(&dir.path().join("media"), LibraryType::Movies, &previous).await;
+    let file = find(&items, ItemKind::Movie).file.expect("file");
+    assert_ne!(
+        file.container.as_deref(),
+        Some("stored"),
+        "a new write time is probed again"
+    );
+}
+
+#[tokio::test]
+async fn changed_tracks_merge_like_a_scan() {
+    let files = [("Folder Artist/Folder Album/01.mp3", Some("cbr_cover.mp3"))];
+    let (dir, first) = scan(LibraryType::Music, &files, &HashMap::new()).await;
+    let mut stored = find(&first, ItemKind::Audio);
+    stored.file.as_mut().expect("file").size = Some(1);
+    if let Some(audio) = &mut stored.audio {
+        audio.album = Some("Kept Album".to_owned());
+    }
+    let previous: HashMap<ItemId, Item> = [(stored.id, stored)].into();
+    let second = probe_library(&dir.path().join("media"), LibraryType::Music, &previous).await;
+    let track = find(&second, ItemKind::Audio);
+    assert_eq!(track.names.name, "Mp3 Title", "the name is always taken");
+    assert_eq!(
+        track
+            .audio
+            .as_ref()
+            .and_then(|audio| audio.album.as_deref()),
+        Some("Folder Album"),
+        "the album is only filled (the built folder album is not empty)"
+    );
+}
+
+#[tokio::test]
+async fn unreadable_files_get_no_facts() {
+    let (_dir, items) = scan(LibraryType::Music, &[("A/B/01.mp3", None)], &HashMap::new()).await;
+    let track = find(&items, ItemKind::Audio);
+    assert_eq!(track.run_time_ticks, None, "no run time");
+    assert_eq!(track.names.name, "01", "file name kept");
+}
