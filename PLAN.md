@@ -516,6 +516,11 @@ Sources: `MediaBrowser.Model/Dlna` (5.1K: StreamBuilder, profiles, conditions).
 - P10.3 `MediaInfoController` (PlaybackInfo, LiveStreams open/close).
 - P10.4 Static streaming: `/Videos/{id}/stream`, `/Audio/{id}/stream`, range
   requests, `UniversalAudio`, downloads.
+- P10.5 Server-side stereo downmix preference (ADR 0011): per-user and
+  per-device setting (off by default) stored in the database, read and
+  written through `/rs/`; when on, the playback decision caps the device's
+  audio channels at 2 so multichannel audio is mixed by the server, while
+  video keeps its direct-play or remux decision.
 - **Milestone M3:** direct play works in official clients and Jellyfin web.
 
 ### Phase 11: Playback II: native remux and subtitles
@@ -541,7 +546,9 @@ are replaced by the GPU pipeline (Phase 16).
 - P12.2 ffmpeg process runner: spawn, progress parsing, kill on stop/timeout,
   throttling, segment cleanup, transcode dir.
 - P12.3 Software argument builder: H.264 (libx264) + AAC, HLS output, audio-only
-  transcodes.
+  transcodes. Stereo downmix filters for all five `DownMixStereoAlgorithm`
+  values plus `DownMixAudioBoost`, as `EncodingHelper` builds them, with
+  Dave750 as our default (ADR 0011).
 - P12.4 Software tone mapping (jellyfin-ffmpeg `tonemapx`) and subtitle
   burn-in arguments.
 - **Milestone M4 (MVP server):** every file in a movies/TV/music library plays
@@ -638,7 +645,9 @@ TrueHD decoder, gated on the harness like every other codec.
 - P17.6 Text subtitle renderer (SRT/VTT/simple ASS) with `cosmic-text` +
   `tiny-skia` → bitmaps for burn-in; evaluate `rassa` for full ASS later.
 - P17.7 Native audio transcode path in the backend chain (decode → resample
-  → encode → packager), replacing ffmpeg for audio-only jobs.
+  → encode → packager), replacing ffmpeg for audio-only jobs. Includes the
+  stereo downmix matrices of ADR 0011, checked by the harness against
+  jellyfin-ffmpeg's output for each algorithm.
 - Still on ffmpeg after this phase: hosts without Vulkan Video, MPEG-2, VC-1,
   MPEG-4 ASP, VP8, TrueHD (unless a separate AC-3 track exists).
 
