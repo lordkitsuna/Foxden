@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH renamed AS (\n                   UPDATE libraries SET name = $2\n                   WHERE id = $1\n                       AND NOT EXISTS (SELECT 1 FROM libraries WHERE name = $2 AND id <> $1)\n                   RETURNING 1\n               )\n               SELECT EXISTS (SELECT 1 FROM renamed) AS \"renamed!\",\n                   EXISTS (SELECT 1 FROM libraries WHERE id = $1) AS \"found!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "renamed!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "found!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "87c1f0a388b180b86c05be4b5e9a9e80ce25952c67ff2e353e209add4f011502"
+}

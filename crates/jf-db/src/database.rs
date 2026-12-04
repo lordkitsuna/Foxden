@@ -10,6 +10,7 @@ use crate::ApiKeyRepository;
 use crate::DeviceRepository;
 use crate::Error;
 use crate::ItemRepository;
+use crate::LibraryRepository;
 use crate::UserRepository;
 
 /// The embedded schema migrations (`crates/jf-db/migrations`).
@@ -79,6 +80,12 @@ impl Database {
     #[must_use]
     pub const fn users(&self) -> UserRepository<'_> {
         UserRepository::new(&self.pool)
+    }
+
+    /// Libraries (virtual folders).
+    #[must_use]
+    pub const fn libraries(&self) -> LibraryRepository<'_> {
+        LibraryRepository::new(&self.pool)
     }
 
     /// API keys.

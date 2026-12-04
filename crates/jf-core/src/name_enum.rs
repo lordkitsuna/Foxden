@@ -14,8 +14,8 @@ pub struct UnknownName {
 
 /// Declares an enum whose variants are written as their own names (the
 /// Jellyfin API names, also used in database `text` columns): `ALL`,
-/// `as_str`, `Display` and exact-match `FromStr` failing with
-/// [`UnknownName`].
+/// `as_str`, `Display`, exact-match `FromStr` failing with
+/// [`UnknownName`], and serde as the name.
 macro_rules! name_enum {
     (
         $(#[$meta:meta])*
@@ -61,6 +61,19 @@ macro_rules! name_enum {
                     type_name: stringify!($name),
                     value: text.to_owned(),
                 })
+            }
+        }
+
+        impl serde::Serialize for $name {
+            fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+                serializer.serialize_str(self.as_str())
+            }
+        }
+
+        impl<'de> serde::Deserialize<'de> for $name {
+            fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+                let text = <std::borrow::Cow<'de, str> as serde::Deserialize>::deserialize(deserializer)?;
+                text.parse().map_err(serde::de::Error::custom)
             }
         }
     };

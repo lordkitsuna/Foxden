@@ -494,6 +494,11 @@ Sources: `Emby.Server.Implementations/Library` (10.2K, resolvers 2.5K),
   ancestor rows updated incrementally, including a moved folder's whole
   subtree in one statement. Tests assert unchanged rescans write no rows.
 - P7.1 Virtual folders (libraries) config + `LibraryStructureController`.
+  - P7.1a Storage (ADR 0014): jf-core `Library`, `CollectionType`,
+    `LibraryOptions` (C# constructor defaults), migration and
+    `LibraryRepository`.
+  - P7.1b jf-library service (name rules, numbering, path checks,
+    PathInfos) and the 8 `/Library/VirtualFolders` endpoints.
 - P7.2 File system walker, ignore rules (`.ignore`, CoreResolutionIgnoreRule).
 - P7.3 Movie resolver (+ extras folders; one video file per movie, ADR 0003);
   identity from the movie NFO when present.

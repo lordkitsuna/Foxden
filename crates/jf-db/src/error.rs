@@ -14,4 +14,7 @@ pub enum Error {
     /// A stored enum name is not a known variant (schema and code disagree).
     #[error("invalid stored value: {0}")]
     InvalidValue(#[from] jf_core::UnknownName),
+    /// A stored JSON document does not have the expected shape.
+    #[error("invalid stored JSON: {0}")]
+    Json(#[from] serde_json::Error),
 }

@@ -788,3 +788,18 @@ commit hashes here; `git log --oneline` has them.
   ones above).
 - Tests compare every row's `xmin` to prove an unchanged rescan writes
   nothing, plus write counts for changes and moves; mutation-checked.
+
+## P7.1a: library storage
+- ADR 0014: libraries are rows (`libraries`: id, name, type, options as
+  JSON with Jellyfin's property names) instead of `root/default/<Name>`
+  directories; `PathInfos` is the only list of media folders; the id is
+  the `CollectionFolder` id at creation and survives renames.
+- jf-core: `Library` (`locations()` sorted ordinally; Jellyfin sorts the
+  shortcut targets with the culture comparer), `LibraryType`
+  (`CollectionTypeOptions`, lowercase names), `LibraryOptions` with the C#
+  constructor defaults (`MediaPathInfo`, `TypeOptions`, `ImageOption`,
+  `EmbeddedSubtitleOptions`); serde added to jf-core, and `name_enum!`
+  enums (de)serialize as their names. A missing property takes its default.
+- jf-db: migration 0009, `LibraryRepository` (all, get, by_name, insert
+  refusing taken ids/names, rename with `RenameOutcome`, update_options,
+  delete), `Error::Json`.
