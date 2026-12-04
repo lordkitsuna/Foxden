@@ -9,6 +9,7 @@ license.workspace = true
 chrono = { workspace = true }
 jf-core = { path = "../jf-core" }
 jf-db = { path = "../jf-db" }
+jf-naming = { path = "../jf-naming" }
 jf-probe = { path = "../jf-probe" }
 quick-xml = { workspace = true }
 thiserror = { workspace = true }

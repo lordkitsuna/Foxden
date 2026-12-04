@@ -1569,6 +1569,7 @@ dependencies = [
  "chrono",
  "jf-core",
  "jf-db",
+ "jf-naming",
  "jf-probe",
  "quick-xml",
  "sqlx",

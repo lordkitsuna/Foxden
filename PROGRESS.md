@@ -13,6 +13,7 @@ P7.1a stores libraries as rows (ADR 0014): jf-core `Library`,
 P7.1b adds the jf-library `VirtualFolders` service and the 8
 `/Library/VirtualFolders` endpoints (`refreshLibrary` waits for P7.6;
 removing a library does not yet remove its items).
+P7.2a ports the resolver ignore rules (`jf_library::ignore`).
 Phase 6 (local metadata, jf-library `metadata`) is done: NFO readers for
 every item kind (P6.1–P6.4a), embedded audio tags read the way ATL does
 on jf-probe's own tag readers (P6.4b, ADR 0013) and mapped like
@@ -34,8 +35,10 @@ for P20.9. ADR 0012: wire shape stays exact, values parsed from user data
 may be corrected.
 
 ## Next
-P7.2 (PLAN.md, Phase 7): file system walker and ignore rules (`.ignore`
-files, `CoreResolutionIgnoreRule`). Read
-`Emby.Server.Implementations/Library/CoreResolutionIgnoreRule.cs`,
-`IgnorePatterns.cs` and `DotIgnoreIgnoreRule.cs` (port their unit tests
-from `reference/server/tests`). Walking is bounded-parallel (PLAN 3.3).
+P7.2b (PLAN.md, Phase 7): the walker. List a library media folder's tree
+with file metadata (size, mtime), applying `is_core_ignored` (top-level
+entries are `ParentKind::Library`) and the nearest `.ignore` file above
+each entry (searched up to the filesystem root, cached per walk; an empty
+non-symlink file ignores the folder holding it), with bounded parallelism
+(PLAN 3.3) and protection against symlink loops. Output feeds the
+resolvers (P7.3-P7.5) and `metadata::local_images` (`FolderEntry`).

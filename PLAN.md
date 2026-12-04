@@ -500,6 +500,10 @@ Sources: `Emby.Server.Implementations/Library` (10.2K, resolvers 2.5K),
   - P7.1b jf-library service (name rules, numbering, path checks,
     PathInfos) and the 8 `/Library/VirtualFolders` endpoints.
 - P7.2 File system walker, ignore rules (`.ignore`, CoreResolutionIgnoreRule).
+  - P7.2a Ignore rules, pure: `IgnorePatterns` globs, `CoreResolutionIgnoreRule`,
+    `.ignore` rule matching (`DotIgnoreIgnoreRule.CheckIgnoreRules`), C# tests.
+  - P7.2b Walker: folder listings with metadata, nearest-`.ignore` lookup,
+    bounded parallelism, symlink loops.
 - P7.3 Movie resolver (+ extras folders; one video file per movie, ADR 0003);
   identity from the movie NFO when present.
 - P7.4 Series/Season/Episode resolvers; season/episode numbers from NFOs first,

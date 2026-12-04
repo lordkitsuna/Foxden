@@ -821,3 +821,17 @@ commit hashes here; `git log --oneline` has them.
   `refreshLibrary` is parsed but starts nothing until the scanner (P7.6).
 - Tests: service (DB), endpoints through the HTTP shell, the options'
   JSON matching the wire DTO; mutation-checked.
+
+## P7.2a: ignore rules
+- jf-library `ignore`: `is_ignored_path` (Jellyfin's `IgnorePatterns`
+  glob list with a small matcher for its `**/` shapes, case ignored),
+  `is_core_ignored` (`CoreResolutionIgnoreRule`: patterns, extras folders
+  below a library's top level via jf-naming, `theme.<audio>`; the program
+  data root exception is dropped, ADR 0014), `DotIgnoreRules` (`.ignore`
+  files as the .NET `Ignore` library matches them: whole path, case
+  ignored, last match wins, unanchored names match any segment, invalid
+  rules skipped by an approximation of .NET regex escape errors, no
+  usable rule ignores everything).
+- Ported `IgnorePatternsTests`, `CoreResolutionIgnoreRuleTest` (without
+  the application folder case) and `DotIgnoreIgnoreRuleTest`;
+  mutation-checked.
