@@ -52,7 +52,7 @@ pub async fn all_users(state: &AppState) -> Result<Vec<UserDetails>, ApiError> {
 
 /// .NET's culture-aware string order, as far as names need it: letters
 /// compare ignoring case first, then lower case before upper case.
-fn name_order(left: &str, right: &str) -> Ordering {
+pub(crate) fn name_order(left: &str, right: &str) -> Ordering {
     let swap_case = |name: &str| -> String {
         name.chars()
             .map(|letter| {

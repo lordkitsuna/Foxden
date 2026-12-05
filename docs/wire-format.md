@@ -829,3 +829,20 @@ the user may not see is 404.
   episode shows as itself. Jellyfin groups by the stored series name or
   album name; we group by the linked series or the parent folder. Other
   libraries take `limit` × 5 items.
+
+## User views (`UserViewsController`)
+
+Ported in `jf_api::user_views_routes` (P8.2d), with the obsolete
+`/Users/{userId}/Views` and `/Users/{userId}/GroupingOptions`.
+- `GET /UserViews`: the user's libraries as a `BaseItemDtoQueryResult`
+  (`StartIndex` 0) with every field; minus `MyMediaExcludes` unless
+  `includeHidden=true`; ordered by `OrderedViews`, then sort name
+  (ordinal, ignoring case). No user: 404 with the exception body.
+- `GET /UserViews/GroupingOptions`: `[{Name, Id}]` of the movie, TV and
+  mixed libraries, by name. No user: 404 problem details.
+- Not yet: views grouped by `GroupedFolders` (Jellyfin merges those
+  libraries into one "Movies"/"TV Shows" view; we list them as they
+  are), `presetViews` (Jellyfin wraps the library in a view), the
+  "Folders" view (`EnableFolderView`), channels and Live TV
+  (`includeExternalContent`), playlists libraries. All need `UserView`
+  items, which come with collections, playlists and Live TV.

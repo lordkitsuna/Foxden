@@ -1232,3 +1232,14 @@ commit hashes here; `git log --oneline` has them.
   series, a busy series, songs by album); mutation-checked (one
   equivalent survivor: the cutoff query's group order only changes how
   many extra items are fetched).
+
+## P8.2d: user views
+- jf-api `user_views_routes`: `GET /UserViews`, `/UserViews/
+  GroupingOptions` and their `/Users/{userId}/...` forms (libraries,
+  `MyMediaExcludes`, `OrderedViews`, eligible libraries by name).
+  `user_checks::name_order` shared.
+- Not yet (documented in wire-format.md): grouped folders, preset views,
+  the folder view, channels and Live TV, which need `UserView` items.
+- Tests: `tests/user_views_routes.rs`; `add_library`/`save_under` moved
+  to `tests/common`. Mutation-checked (the final sort-name ordering is
+  equivalent to the query's order for ASCII names).

@@ -319,3 +319,41 @@ pub async fn add_show(f: &Fixture) -> (Item, Vec<Item>) {
     }
     (series, episodes)
 }
+
+/// Saves `child` under `parent` with its ancestors.
+pub async fn save_under(f: &Fixture, child: &Item, parent: &Item) {
+    let items = f.database.items();
+    let mut ancestors = items.ancestors(parent.id).await.expect("ancestors");
+    ancestors.insert(0, parent.id);
+    items.save(child).await.expect("saves");
+    items
+        .set_ancestors(child.id, &ancestors)
+        .await
+        .expect("ancestors");
+}
+
+/// A library of `library_type` under the user root.
+pub async fn add_library(f: &Fixture, name: &str, library_type: LibraryType) -> Item {
+    let items = f.database.items();
+    let user_root_id = items.ancestors(f.movies.id).await.expect("ancestors")[0];
+    let user_root = items
+        .get(user_root_id)
+        .await
+        .expect("reads")
+        .expect("the user root");
+    let path = format!("/data/root/default/{name}");
+    let mut folder = item(ItemKind::CollectionFolder, &path, name, Some(&user_root));
+    folder.links.top_parent_id = Some(folder.id);
+    f.database
+        .libraries()
+        .insert(&Library {
+            id: folder.id,
+            name: name.to_owned(),
+            library_type: Some(library_type),
+            options: LibraryOptions::default(),
+        })
+        .await
+        .expect("library");
+    save_under(f, &folder, &user_root).await;
+    folder
+}

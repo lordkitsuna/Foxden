@@ -8,8 +8,6 @@ use chrono::Duration;
 use chrono::Utc;
 use jf_core::Item;
 use jf_core::ItemKind;
-use jf_core::Library;
-use jf_core::LibraryOptions;
 use jf_core::LibraryType;
 use jf_core::MediaType;
 use jf_model::generated::objects::BaseItemDto;
@@ -18,10 +16,12 @@ use serde_json::json;
 use sqlx::PgPool;
 
 use common::Fixture;
+use common::add_library;
 use common::fixture;
 use common::get;
 use common::item;
 use common::post;
+use common::save_under;
 
 /// A 200 list of DTOs, checked against the wire model.
 async fn latest(f: &Fixture, token: &str, uri: &str) -> Value {
@@ -43,44 +43,6 @@ fn entries(list: &Value) -> Vec<(String, i64)> {
             )
         })
         .collect()
-}
-
-/// Saves `child` under `parent` with its ancestors.
-async fn save_under(f: &Fixture, child: &Item, parent: &Item) {
-    let items = f.database.items();
-    let mut ancestors = items.ancestors(parent.id).await.expect("ancestors");
-    ancestors.insert(0, parent.id);
-    items.save(child).await.expect("saves");
-    items
-        .set_ancestors(child.id, &ancestors)
-        .await
-        .expect("ancestors");
-}
-
-/// A library of `library_type` under the user root.
-async fn add_library(f: &Fixture, name: &str, library_type: LibraryType) -> Item {
-    let items = f.database.items();
-    let user_root_id = items.ancestors(f.movies.id).await.expect("ancestors")[0];
-    let user_root = items
-        .get(user_root_id)
-        .await
-        .expect("reads")
-        .expect("the user root");
-    let path = format!("/data/root/default/{name}");
-    let mut folder = item(ItemKind::CollectionFolder, &path, name, Some(&user_root));
-    folder.links.top_parent_id = Some(folder.id);
-    f.database
-        .libraries()
-        .insert(&Library {
-            id: folder.id,
-            name: name.to_owned(),
-            library_type: Some(library_type),
-            options: LibraryOptions::default(),
-        })
-        .await
-        .expect("library");
-    save_under(f, &folder, &user_root).await;
-    folder
 }
 
 /// A playable item under `parent`, added `days_ago`.

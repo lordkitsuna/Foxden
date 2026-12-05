@@ -35,6 +35,8 @@ use crate::user_routes::HIDDEN_USER_ROUTES;
 use crate::user_routes::USER_ROUTES;
 use crate::user_update_routes::HIDDEN_USER_UPDATE_ROUTES;
 use crate::user_update_routes::USER_UPDATE_ROUTES;
+use crate::user_views_routes::HIDDEN_USER_VIEWS_ROUTES;
+use crate::user_views_routes::USER_VIEWS_ROUTES;
 
 /// Every route table, one per controller module. Rows are added as the
 /// endpoints are implemented; tests check each against the OpenAPI spec.
@@ -58,6 +60,7 @@ pub const ROUTE_TABLES: &[&[ApiRoute]] = &[
     USER_ADMIN_ROUTES,
     USER_LIBRARY_ROUTES,
     USER_UPDATE_ROUTES,
+    USER_VIEWS_ROUTES,
 ];
 
 /// Routes Jellyfin serves but leaves out of its spec
@@ -72,6 +75,7 @@ pub const HIDDEN_ROUTE_TABLES: &[&[ApiRoute]] = &[
     HIDDEN_USER_LIBRARY_ROUTES,
     HIDDEN_USER_ROUTES,
     HIDDEN_USER_UPDATE_ROUTES,
+    HIDDEN_USER_VIEWS_ROUTES,
 ];
 
 /// Paths served outside the API spec (ASP.NET infrastructure).

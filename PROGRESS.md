@@ -35,7 +35,9 @@ P8.2b serves one item, the root folder, intros (always none), local
 trailers, special features, favourites and likes
 (`jf_api::user_library_routes`, both URL forms via `UserItemTarget`).
 P8.2c serves `GET /Items/Latest` (`jf_api::latest_routes`: Jellyfin's
-grouping and TV/music cutoff).
+grouping and TV/music cutoff). P8.2d serves `/UserViews` and grouping
+options (`jf_api::user_views_routes`; grouped and preset views need
+`UserView` items, not yet). P8.2 is done.
 Phase 7 (library scanning) is in progress: P7.0 gives jf-db a scan
 write path: batch saves (`ItemRepository::save_many`) and ancestor writes
 (`save_ancestors`, subtree moves in `set_ancestors`) that rewrite only
@@ -89,5 +91,5 @@ for P20.9. ADR 0012: wire shape stays exact, values parsed from user data
 may be corrected.
 
 ## Next
-P8.2d (last of P8.2): `UserViewsController` (`/UserViews`,
-`/UserViews/GroupingOptions` and their `/Users/{userId}/...` forms).
+P8.3 `TvShowsController` (NextUp, Episodes, Seasons, Upcoming); split it
+in PLAN.md first if it is large.
