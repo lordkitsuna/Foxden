@@ -4,6 +4,7 @@
 
 use jf_core::ItemId;
 use jf_core::ItemKind;
+use uuid::Uuid;
 
 use crate::Error;
 use crate::ItemRepository;
@@ -19,6 +20,23 @@ pub struct ByNameNames {
     /// Artists and album artists.
     pub artists: Vec<String>,
     pub people: Vec<String>,
+}
+
+/// Which people to list (`InternalPeopleQuery`).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PeopleQuery {
+    /// Credited as one of these (empty: any).
+    pub kinds: Vec<String>,
+    /// Never credited only as these.
+    pub exclude_kinds: Vec<String>,
+    /// Credited on this item.
+    pub appears_in: Option<ItemId>,
+    /// A substring of the name, ignoring case.
+    pub name_contains: Option<String>,
+    /// Whose `Person` item this user has (or has not) made a favourite.
+    pub favorite: Option<(Uuid, bool)>,
+    /// At most this many (0: all).
+    pub limit: u32,
 }
 
 /// A stored item of a by-name kind.
@@ -78,6 +96,40 @@ impl ItemRepository<'_> {
                AND EXISTS (SELECT 1 FROM item_value_links l WHERE l.value_id = v.id)
              ORDER BY v.value",
             &kinds,
+        )
+        .fetch_all(self.pool)
+        .await?)
+    }
+
+    /// The names of the people matching `query`, by name.
+    ///
+    /// # Errors
+    /// The query fails.
+    pub async fn people_names(&self, query: &PeopleQuery) -> Result<Vec<String>, Error> {
+        let (favorite_user, favorite) = query.favorite.unzip();
+        let limit = (query.limit > 0).then_some(i64::from(query.limit));
+        Ok(sqlx::query_scalar!(
+            r#"SELECT p.name FROM people p
+               WHERE EXISTS (
+                   SELECT 1 FROM item_people ip
+                   WHERE ip.person_id = p.id
+                     AND (cardinality($1::text[]) = 0 OR ip.kind = ANY($1))
+                     AND NOT (ip.kind = ANY($2))
+                     AND ($3::uuid IS NULL OR ip.item_id = $3))
+                 AND ($4::text IS NULL OR strpos(upper(p.name), upper($4)) > 0)
+                 AND ($5::uuid IS NULL OR EXISTS (
+                     SELECT 1 FROM items pi
+                     JOIN user_data ud ON ud.user_id = $5 AND ud.data_key = pi.user_data_key
+                     WHERE pi.kind = 'Person' AND pi.name = p.name AND ud.is_favorite = $6))
+               ORDER BY p.name
+               LIMIT $7"#,
+            &query.kinds,
+            &query.exclude_kinds,
+            query.appears_in.map(|id| id.as_uuid()),
+            query.name_contains.as_deref(),
+            favorite_user,
+            favorite,
+            limit,
         )
         .fetch_all(self.pool)
         .await?)

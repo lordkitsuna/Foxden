@@ -1282,3 +1282,12 @@ commit hashes here; `git log --oneline` has them.
 - Tests: unit test of the wanted set, `tests/by_name_refresh.rs`
   (creation, no writes on a second run via `xmin`, removal, locks);
   mutation-checked.
+
+## P8.4b: genres, music genres, studios, people
+- jf-db: `ItemQuery::used_by` (`UsedBy`: by-name items whose clean name
+  matching items use as given value kinds), `ItemRepository::
+  value_counts` (`ValueCount`), `people_names` (`PeopleQuery`).
+- jf-api `by_name_routes`: `/Genres`, `/MusicGenres`, `/Studios`,
+  `/Persons` and their `/{name}` items (8 endpoints); slug lookups; per
+  entry counts and real totals (ADR 0012 corrections, documented).
+- Tests: `tests/by_name_routes.rs` (4); mutation-checked.

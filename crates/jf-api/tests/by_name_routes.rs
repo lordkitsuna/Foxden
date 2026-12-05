@@ -1,0 +1,220 @@
+//! `/Genres`, `/MusicGenres`, `/Studios`, `/Persons` and their items
+//! through the API router.
+
+mod common;
+
+use std::path::Path;
+
+use axum::http::StatusCode;
+use chrono::Utc;
+use jf_core::ItemKind;
+use jf_core::ItemPerson;
+use jf_core::LibraryType;
+use jf_core::MediaType;
+use jf_core::PathCase;
+use jf_core::PersonKind;
+use jf_library::build::SortSettings;
+use jf_library::scan;
+use jf_library::scan::ByNameSettings;
+use serde_json::Value;
+use sqlx::PgPool;
+
+use common::Fixture;
+use common::add_library;
+use common::fixture;
+use common::get;
+use common::item;
+use common::list;
+use common::names;
+use common::post;
+use common::save_under;
+
+/// Genres, studios and people on the movies, a song with a genre in a
+/// music library, and the by-name items for them.
+async fn with_names(f: &Fixture) {
+    let mut heat = f.heat.clone();
+    heat.values.studios = vec!["Warner Bros.".to_owned()];
+    heat.people = vec![
+        person("Al Pacino", PersonKind::Actor),
+        person("Michael Mann", PersonKind::Director),
+    ];
+    let mut alien = f.alien.clone();
+    alien.values.genres = vec!["Horror".to_owned(), "Crime".to_owned()];
+    alien.people = vec![person("Sigourney Weaver", PersonKind::Actor)];
+    let mut bluey = f.bluey.clone();
+    bluey.values.genres = vec!["Family".to_owned()];
+    for movie in [heat, alien, bluey] {
+        f.database.items().save(&movie).await.expect("saves");
+    }
+    let music = add_library(f, "Music", LibraryType::Music).await;
+    let mut song = item(ItemKind::Audio, "/music/a.flac", "Song", Some(&music));
+    song.is_folder = false;
+    song.media_type = Some(MediaType::Audio);
+    song.values.genres = vec!["Rock".to_owned(), "Rock/Pop".to_owned()];
+    save_under(f, &song, &music).await;
+    let sort = SortSettings::default();
+    let settings = ByNameSettings {
+        data_dir: Path::new("/data"),
+        path_case: PathCase::Insensitive,
+        sort: &sort,
+        now: Utc::now(),
+    };
+    scan::refresh_by_name_items(&f.database, &settings)
+        .await
+        .expect("refreshes");
+}
+
+fn person(name: &str, kind: PersonKind) -> ItemPerson {
+    ItemPerson {
+        id: jf_core::person_id(name, Path::new("/data"), PathCase::Insensitive),
+        name: name.to_owned(),
+        kind,
+        role: None,
+        sort_order: None,
+    }
+}
+
+async fn music_library(f: &Fixture) -> String {
+    let all = list(f, "admin-token", "/Items").await;
+    all["Items"]
+        .as_array()
+        .expect("libraries")
+        .iter()
+        .find(|library| library["Name"] == "Music")
+        .and_then(|library| library["Id"].as_str())
+        .expect("the music library")
+        .to_owned()
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn genres_and_studios_of_visible_items(pool: PgPool) {
+    let f = fixture(pool).await;
+    with_names(&f).await;
+    let genres = list(&f, "admin-token", "/Genres").await;
+    assert_eq!(
+        names(&genres),
+        ["Crime", "Family", "Horror"],
+        "no music genres"
+    );
+    assert_eq!(genres["TotalRecordCount"], 3);
+    assert_eq!(genres["Items"][0]["Type"], "Genre");
+    assert!(
+        genres["Items"][0].get("UserData").is_none(),
+        "user data off"
+    );
+    assert_eq!(names(&list(&f, "erin-token", "/Genres").await), ["Family"]);
+    let in_movies = format!("/Genres?parentId={}", f.movies.id);
+    assert_eq!(
+        names(&list(&f, "admin-token", &in_movies).await),
+        ["Crime", "Horror"]
+    );
+    let of_heat = format!("/Genres?parentId={}", f.heat.id);
+    assert_eq!(
+        names(&list(&f, "admin-token", &of_heat).await),
+        ["Crime"],
+        "one item"
+    );
+    let music = format!("/Genres?parentId={}", music_library(&f).await);
+    let rock = list(&f, "admin-token", &music).await;
+    assert_eq!(names(&rock), ["Rock", "Rock/Pop"]);
+    assert_eq!(rock["Items"][0]["Type"], "MusicGenre", "music library");
+    assert_eq!(
+        names(&list(&f, "admin-token", "/MusicGenres").await),
+        ["Rock", "Rock/Pop"]
+    );
+    let paged = list(
+        &f,
+        "admin-token",
+        "/Genres?startIndex=1&limit=1&sortOrder=Descending",
+    )
+    .await;
+    assert_eq!(names(&paged), ["Family"]);
+    assert_eq!(paged["TotalRecordCount"], 3, "the real total");
+    let starts = list(&f, "admin-token", "/Genres?nameStartsWith=h").await;
+    assert_eq!(names(&starts), ["Horror"]);
+    let counted = list(&f, "admin-token", "/Genres?includeItemTypes=Movie").await;
+    let crime = &counted["Items"][0];
+    assert_eq!(
+        (crime["MovieCount"].clone(), crime["SeriesCount"].clone()),
+        (Value::from(2), Value::from(0))
+    );
+    assert_eq!(crime["ChildCount"], 2);
+    assert_eq!(
+        names(&list(&f, "admin-token", "/Studios").await),
+        ["Warner Bros."]
+    );
+    assert!(names(&list(&f, "erin-token", "/Studios").await).is_empty());
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn favourite_genres(pool: PgPool) {
+    let f = fixture(pool).await;
+    with_names(&f).await;
+    let horror = jf_core::genre_id("Horror", Path::new("/data"), PathCase::Insensitive);
+    let (status, body) = post(
+        &f,
+        "admin-token",
+        &format!("/UserFavoriteItems/{horror}"),
+        &Value::Null,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let favorites = list(&f, "admin-token", "/Genres?isFavorite=true").await;
+    assert_eq!(names(&favorites), ["Horror"]);
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn people_by_credit(pool: PgPool) {
+    let f = fixture(pool).await;
+    with_names(&f).await;
+    let everyone = list(&f, "admin-token", "/Persons").await;
+    assert_eq!(
+        names(&everyone),
+        ["Al Pacino", "Michael Mann", "Sigourney Weaver"]
+    );
+    assert_eq!(everyone["Items"][0]["Type"], "Person");
+    let directors = list(&f, "admin-token", "/Persons?personTypes=Director").await;
+    assert_eq!(names(&directors), ["Michael Mann"]);
+    let actors = list(&f, "admin-token", "/Persons?excludePersonTypes=Director").await;
+    assert_eq!(names(&actors), ["Al Pacino", "Sigourney Weaver"]);
+    let in_alien = format!("/Persons?appearsInItemId={}", f.alien.id);
+    assert_eq!(
+        names(&list(&f, "admin-token", &in_alien).await),
+        ["Sigourney Weaver"]
+    );
+    let search = list(&f, "admin-token", "/Persons?searchTerm=PACINO&limit=5").await;
+    assert_eq!(names(&search), ["Al Pacino"]);
+    let one = list(&f, "admin-token", "/Persons?limit=1").await;
+    assert_eq!(names(&one), ["Al Pacino"]);
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn one_by_name_item(pool: PgPool) {
+    let f = fixture(pool).await;
+    with_names(&f).await;
+    let get_json = |uri: String| {
+        let f = &f;
+        async move {
+            let (status, body) = get(f, "admin-token", &uri).await;
+            assert_eq!(status, StatusCode::OK, "{uri}: {body}");
+            serde_json::from_str::<Value>(&body).expect("JSON")
+        }
+    };
+    let crime = get_json("/Genres/Crime".to_owned()).await;
+    let id = jf_core::genre_id("Crime", Path::new("/data"), PathCase::Insensitive);
+    assert_eq!(crime["Id"], id.as_uuid().simple().to_string());
+    assert_eq!(crime["Type"], "Genre");
+    let lower = get_json("/Genres/crime".to_owned()).await;
+    assert_eq!(lower["Id"], crime["Id"], "names ignore case");
+    let new = get_json("/Genres/Sci-Fi".to_owned()).await;
+    assert_eq!(new["Name"], "Sci-Fi", "a slug falls back to the name");
+    let pacino = get_json("/Persons/Al%20Pacino".to_owned()).await;
+    assert_eq!(pacino["Type"], "Person");
+    assert_eq!(pacino["Name"], "Al Pacino");
+    let studio = get_json("/Studios/Warner%20Bros.".to_owned()).await;
+    assert_eq!(studio["Type"], "Studio");
+    let rock = get_json("/MusicGenres/Rock".to_owned()).await;
+    assert_eq!(rock["Type"], "MusicGenre");
+    let slug = get_json("/MusicGenres/Rock-Pop".to_owned()).await;
+    assert_eq!(slug["Name"], "Rock/Pop", "a slug's - read as /");
+}

@@ -98,12 +98,24 @@ pub struct ItemQuery {
     pub min_date_last_saved: Option<DateTime<Utc>>,
     /// Added at or after.
     pub min_date_created: Option<DateTime<Utc>>,
+    /// By-name items whose name (clean) an item matching this query uses
+    /// as one of these values (`GetItemValues`).
+    pub used_by: Option<UsedBy>,
     /// Sort keys in order; empty sorts by sort name. The item id always
     /// breaks ties so pages are stable.
     pub sort: Vec<SortSpec>,
     pub start_index: u32,
     pub limit: Option<u32>,
     pub total_count: TotalCount,
+}
+
+/// Items whose values name by-name items: the genres, studios or artists
+/// (by value kind: `Genre`, `Studio`, `Artist`, `AlbumArtist`) of the
+/// items matching `items`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct UsedBy {
+    pub items: Box<ItemQuery>,
+    pub value_kinds: Vec<String>,
 }
 
 /// A season and episode number.
@@ -120,6 +132,20 @@ pub struct ItemPage {
     pub items: Vec<Item>,
     /// All matches across pages, when asked for.
     pub total_record_count: Option<i64>,
+}
+
+impl UsedBy {
+    /// `SELECT v.clean_value ...` of the matching items' values.
+    fn push_values(&self, sql: &mut QueryBuilder<Postgres>) {
+        sql.push(
+            "SELECT v.clean_value FROM items i \
+             JOIN item_value_links l ON l.item_id = i.id JOIN item_values v ON v.id = l.value_id",
+        );
+        self.items.push_from_and_filters(sql);
+        sql.push(" AND v.kind = ANY(")
+            .push_bind(self.value_kinds.clone())
+            .push(")");
+    }
 }
 
 impl ItemQuery {
@@ -233,6 +259,31 @@ impl ItemQuery {
         self.presence.push_conditions(sql);
         self.push_user_filters(sql);
         name_filters::push_conditions(self, sql);
+        if let Some(used_by) = &self.used_by {
+            sql.push(" AND i.clean_name IN (");
+            used_by.push_values(sql);
+            sql.push(")");
+        }
+    }
+
+    /// Per clean value and item kind: how many items matching the query
+    /// use one of `value_kinds` with that value, for `clean_values`.
+    pub(crate) fn value_counts_sql(
+        &self,
+        value_kinds: &[String],
+        clean_values: &[String],
+    ) -> QueryBuilder<Postgres> {
+        let mut sql = QueryBuilder::new(
+            "SELECT v.clean_value, i.kind, count(DISTINCT i.id) AS items FROM items i \
+             JOIN item_value_links l ON l.item_id = i.id JOIN item_values v ON v.id = l.value_id",
+        );
+        self.push_from_and_filters(&mut sql);
+        sql.push(" AND v.kind = ANY(")
+            .push_bind(value_kinds.to_vec())
+            .push(") AND v.clean_value = ANY(")
+            .push_bind(clean_values.to_vec())
+            .push(") GROUP BY v.clean_value, i.kind");
+        sql
     }
 
     fn push_structure_filters(&self, sql: &mut QueryBuilder<Postgres>) {

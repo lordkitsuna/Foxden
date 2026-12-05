@@ -7,6 +7,7 @@ use chrono::Utc;
 use jf_core::ExtraType;
 use jf_core::Item;
 use jf_core::ItemId;
+use jf_core::ItemKind;
 use sqlx::Postgres;
 use sqlx::QueryBuilder;
 use uuid::Uuid;
@@ -47,6 +48,14 @@ impl LatestGroup {
             Self::Album => "i.parent_id",
         }
     }
+}
+
+/// How many items of one kind use one value.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ValueCount {
+    pub clean_value: String,
+    pub kind: ItemKind,
+    pub items: i64,
 }
 
 /// Items under one folder that match a query.
@@ -198,6 +207,33 @@ impl ItemRepository<'_> {
         .fetch_all(self.pool)
         .await?;
         Ok(rows.into_iter().map(ItemId::from_uuid).collect())
+    }
+
+    /// For each of `clean_values`: how many items matching `query` of each
+    /// kind use it as one of `value_kinds` (the `ItemCounts` of the
+    /// by-name lists).
+    ///
+    /// # Errors
+    /// The query fails or a stored kind is unknown.
+    pub async fn value_counts(
+        &self,
+        query: &ItemQuery,
+        value_kinds: &[String],
+        clean_values: &[String],
+    ) -> Result<Vec<ValueCount>, Error> {
+        use sqlx::Row;
+
+        let mut sql = query.value_counts_sql(value_kinds, clean_values);
+        let rows = sql.build().fetch_all(self.pool).await?;
+        let mut counts = Vec::with_capacity(rows.len());
+        for row in rows {
+            counts.push(ValueCount {
+                clean_value: row.try_get("clean_value")?,
+                kind: row.try_get::<String, _>("kind")?.parse()?,
+                items: row.try_get("items")?,
+            });
+        }
+        Ok(counts)
     }
 
     /// The `MusicArtist` items named exactly one of `names`

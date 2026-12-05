@@ -10,6 +10,7 @@ use crate::AppState;
 use crate::RoutePaths;
 use crate::api_key_routes::API_KEY_ROUTES;
 use crate::branding_routes::BRANDING_ROUTES;
+use crate::by_name_routes::BY_NAME_ROUTES;
 use crate::device_routes::DEVICE_ROUTES;
 use crate::item_user_data_routes::HIDDEN_ITEM_USER_DATA_ROUTES;
 use crate::item_user_data_routes::ITEM_USER_DATA_ROUTES;
@@ -45,6 +46,7 @@ use crate::user_views_routes::USER_VIEWS_ROUTES;
 pub const ROUTE_TABLES: &[&[ApiRoute]] = &[
     API_KEY_ROUTES,
     BRANDING_ROUTES,
+    BY_NAME_ROUTES,
     DEVICE_ROUTES,
     ITEMS_ROUTES,
     ITEM_USER_DATA_ROUTES,

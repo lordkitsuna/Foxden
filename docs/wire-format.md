@@ -899,3 +899,33 @@ is `userId` or the caller; an API key or an unknown user means no user
   libraries; no user needed; `TotalRecordCount` is the page's length.
 - Performance: NextUp runs two or three queries per series (as Jellyfin
   does); P8.x's query-count work will batch it.
+
+## Genres, music genres, studios, people (`/Genres`, ...)
+
+`GenresController`, `MusicGenresController`, `StudiosController`,
+`PersonsController`, ported in `jf_api::by_name_routes` (P8.4b) on the
+by-name items of P8.4a. The user is `userId` or the caller; an API key
+or unknown user means no restrictions.
+- Lists (`GetItemValues`): the by-name items whose clean name a visible
+  item uses as a genre (or studio): items in the user's libraries,
+  `includeItemTypes`/`excludeItemTypes`, under `parentId` when it is a
+  folder (else that one item). `/Genres` under a music or music video
+  library lists music genres. Then `isFavorite`, name filters,
+  `searchTerm`, `sortBy`/`sortOrder` (default sort name), paging. Never
+  user data.
+- Corrections (ADR 0012): `TotalRecordCount` is the real total (Jellyfin
+  sends 0 without `limit`); with `includeItemTypes` the counts
+  (`MovieCount`, `SeriesCount`, `EpisodeCount`, `AlbumCount`,
+  `SongCount`, `ArtistCount`, `TrailerCount`, `ProgramCount`, and their
+  sum as `ChildCount`) are per entry (Jellyfin's are the same for every
+  entry, and `ChildCount` 0).
+- `/Persons`: people credited on any item, by name (Jellyfin: database
+  order), with `personTypes`, `excludePersonTypes` (people credited only
+  as those are left out; Jellyfin's check is broken and excludes
+  nothing), `appearsInItemId`, `searchTerm` (contains, ignoring case),
+  favourites (`isFavorite` or `filters=IsFavorite`), `limit`; user data
+  as asked. `TotalRecordCount` is the list's length.
+- `/{name}`: the item with every field; a name not stored yet answers
+  with the item it would be (Jellyfin creates it). Genre names with `-`
+  are first looked up with `-` as `&`, `/`, `?`; Jellyfin stops there (an
+  empty genre, a 404 music genre), we then use the name as written.

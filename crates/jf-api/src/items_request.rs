@@ -236,7 +236,7 @@ fn apply_default_sort(query: &mut ItemQuery) {
 
 /// `RequestHelpers.GetOrderBy`: each key with its order, or the first
 /// order (ascending when none) for keys without one.
-fn sort_specs(params: &QueryParams) -> Vec<SortSpec> {
+pub(crate) fn sort_specs(params: &QueryParams) -> Vec<SortSpec> {
     let keys: Vec<ItemSortBy> = params.comma_list("sortBy");
     let orders: Vec<SortOrder> = params.comma_list("sortOrder");
     let direction = |order: SortOrder| match order {
