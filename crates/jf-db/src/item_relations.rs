@@ -120,6 +120,44 @@ impl ItemRepository<'_> {
         Ok(years)
     }
 
+    /// The distinct values of `value_kind` the items matching `query` use
+    /// (unordered).
+    ///
+    /// # Errors
+    /// The query fails.
+    pub async fn distinct_values(
+        &self,
+        query: &ItemQuery,
+        value_kind: &str,
+    ) -> Result<Vec<String>, Error> {
+        use sqlx::Row;
+
+        let mut sql = query.distinct_values_sql(value_kind);
+        let rows = sql.build().fetch_all(self.pool).await?;
+        let mut values = Vec::with_capacity(rows.len());
+        for row in rows {
+            values.push(row.try_get::<String, _>(0)?);
+        }
+        Ok(values)
+    }
+
+    /// The distinct official ratings of the items matching `query`
+    /// (unordered).
+    ///
+    /// # Errors
+    /// The query fails.
+    pub async fn official_ratings(&self, query: &ItemQuery) -> Result<Vec<String>, Error> {
+        use sqlx::Row;
+
+        let mut sql = query.official_ratings_sql();
+        let rows = sql.build().fetch_all(self.pool).await?;
+        let mut ratings = Vec::with_capacity(rows.len());
+        for row in rows {
+            ratings.push(row.try_get::<String, _>(0)?);
+        }
+        Ok(ratings)
+    }
+
     /// For each of `folders`, its direct children matching `query`.
     ///
     /// # Errors

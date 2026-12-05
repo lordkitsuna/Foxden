@@ -19,6 +19,7 @@ mod drive_type_table;
 mod dto_fields;
 mod dto_options;
 mod episode_order;
+mod filters_routes;
 mod folder_storage;
 mod item_access;
 mod item_dto;

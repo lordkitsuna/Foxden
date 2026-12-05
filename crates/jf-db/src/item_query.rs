@@ -222,6 +222,26 @@ impl ItemQuery {
         sql
     }
 
+    /// The distinct values of `value_kind` (`Genre`, `Tag`, ...) the
+    /// matches use.
+    pub(crate) fn distinct_values_sql(&self, value_kind: &str) -> QueryBuilder<Postgres> {
+        let mut sql = QueryBuilder::new(
+            "SELECT DISTINCT v.value FROM items i \
+             JOIN item_value_links l ON l.item_id = i.id JOIN item_values v ON v.id = l.value_id",
+        );
+        self.push_from_and_filters(&mut sql);
+        sql.push(" AND v.kind = ").push_bind(value_kind.to_owned());
+        sql
+    }
+
+    /// The distinct non-blank official ratings of the matches.
+    pub(crate) fn official_ratings_sql(&self) -> QueryBuilder<Postgres> {
+        let mut sql = QueryBuilder::new("SELECT DISTINCT i.official_rating FROM items i");
+        self.push_from_and_filters(&mut sql);
+        sql.push(" AND btrim(i.official_rating) <> ''");
+        sql
+    }
+
     /// Per parent: its direct children matching the query.
     pub(crate) fn child_counts_sql(&self, parents: &[ItemId]) -> QueryBuilder<Postgres> {
         let mut sql = QueryBuilder::new(

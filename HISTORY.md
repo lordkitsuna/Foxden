@@ -1306,3 +1306,13 @@ commit hashes here; `git log --oneline` has them.
   unsaved; year totals, documented correction).
 - Tests: `tests/years_routes.rs`; mutation-checked (the user-root vs
   root default is equivalent under library restrictions).
+
+## P8.4e: filters
+- jf-db: `ItemRepository::distinct_values` (values of one kind used by
+  matching items) and `official_ratings`.
+- jf-api `filters_routes`: `/Items/Filters` (years, genres, tags, ratings
+  of the items below a folder) and `/Items/Filters2` (genre items via
+  `ItemQuery::used_by`). P8.4 is done.
+- Tests: `tests/filters_routes.rs`, a unit test of the distinct-name
+  rule; mutation-checked (a non-folder parent is equivalent to an empty
+  folder: a movie has no descendants).

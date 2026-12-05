@@ -959,3 +959,22 @@ by-name artist (unsaved if new).
   counts the items when there is a user; ADR 0012).
 - `/Years/{year}`: that year with every field; 0 or below is 400 with the
   exception body, a non-number a binding 400.
+
+## Filters (`/Items/Filters`, `/Items/Filters2`)
+
+`FilterController`, ported in `jf_api::filters_routes` (P8.4e).
+- `/Items/Filters` (`QueryFiltersLegacy`): the years (ascending),
+  genres, tags and official ratings (each once ignoring case, genres
+  also ignoring diacritics; sorted) of the items below the parent
+  (default the user root, or the root for an API key) that the user may
+  see, of `includeItemTypes`/`mediaTypes`. All four empty arrays when the
+  parent is not a folder or the only kind asked for is BoxSet, Playlist,
+  Trailer or Program. Of names equal ignoring case Jellyfin keeps the
+  first item's spelling; we keep the first in sort order (lower case
+  first).
+- `/Items/Filters2` (`QueryFilters`): `Genres` as `{Name, Id}` of the
+  genre items (music genre items when the only kind asked for is a music
+  kind) that the items under `parentId` use (recursive unless
+  `recursive=false` under a plain folder; no parent: everything the user
+  may see), by sort name; `Tags` always `[]`. The Live TV flags are
+  accepted and unused (no Live TV yet).
