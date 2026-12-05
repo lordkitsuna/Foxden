@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO user_data (user_id, data_key, played, play_count,\n                 playback_position_ticks, last_played_date, is_favorite, rating, likes,\n                 audio_stream_index, subtitle_stream_index, retention_date)\n             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NULL)\n             ON CONFLICT (user_id, data_key) DO UPDATE SET\n                 played = EXCLUDED.played,\n                 play_count = EXCLUDED.play_count,\n                 playback_position_ticks = EXCLUDED.playback_position_ticks,\n                 last_played_date = EXCLUDED.last_played_date,\n                 is_favorite = EXCLUDED.is_favorite,\n                 rating = EXCLUDED.rating,\n                 likes = EXCLUDED.likes,\n                 audio_stream_index = EXCLUDED.audio_stream_index,\n                 subtitle_stream_index = EXCLUDED.subtitle_stream_index,\n                 retention_date = NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Bool",
+        "Int4",
+        "Int8",
+        "Timestamptz",
+        "Bool",
+        "Float8",
+        "Bool",
+        "Int4",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9e72769ad4445dae7491acda5836cab5380410fe1f492db124c3d6f647f05e34"
+}

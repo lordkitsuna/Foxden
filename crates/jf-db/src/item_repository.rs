@@ -74,7 +74,11 @@ impl<'pool> ItemRepository<'pool> {
         let total_record_count = match (query.total_count, total) {
             (TotalCount::Skip, _) => None,
             (TotalCount::Include, Some(total)) => Some(total),
-            (TotalCount::Include, None) if query.start_index == 0 => Some(0),
+            // An empty first page means no matches, unless the page had
+            // no room (`limit=0` asks for the count alone).
+            (TotalCount::Include, None) if query.start_index == 0 && query.limit != Some(0) => {
+                Some(0)
+            }
             (TotalCount::Include, None) => {
                 let mut count_sql = query.count_sql();
                 let row = count_sql.build().fetch_one(&mut *snapshot).await?;

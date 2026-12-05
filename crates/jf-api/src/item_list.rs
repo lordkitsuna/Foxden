@@ -5,8 +5,10 @@ use std::collections::HashMap;
 use jf_core::Item;
 use jf_core::ItemId;
 use jf_core::ItemKind;
+use jf_db::ContentRestrictions;
 use jf_db::ItemQuery;
 use jf_db::TotalCount;
+use jf_db::UserDetails;
 use jf_model::generated::enums::CollectionType;
 use jf_model::generated::objects::BaseItemDto;
 
@@ -37,6 +39,43 @@ pub async fn root(state: &AppState, kind: ItemKind) -> Result<Option<Item>, ApiE
         ..ItemQuery::default()
     };
     Ok(state.database.items().query(&query).await?.items.pop())
+}
+
+/// `BaseItem.IsVisible(user)`: the item passes the user's restrictions.
+///
+/// # Errors
+/// The query fails.
+pub async fn visible(state: &AppState, user: &UserDetails, item: &Item) -> Result<bool, ApiError> {
+    let query = ItemQuery {
+        ids: vec![item.id],
+        restrictions: Some(ContentRestrictions::for_user(user)),
+        total_count: TotalCount::Skip,
+        ..ItemQuery::default()
+    };
+    Ok(!state.database.items().query(&query).await?.items.is_empty())
+}
+
+/// `LibraryManager.GetItemById(id, user)`: the item, if it exists and the
+/// user may see it; the user root folder always.
+///
+/// # Errors
+/// A query fails.
+pub async fn visible_item(
+    state: &AppState,
+    user: &UserDetails,
+    id: ItemId,
+) -> Result<Option<Item>, ApiError> {
+    let query = ItemQuery {
+        ids: vec![id],
+        restrictions: Some(ContentRestrictions::for_user(user)),
+        total_count: TotalCount::Skip,
+        ..ItemQuery::default()
+    };
+    if let Some(found) = state.database.items().query(&query).await?.items.pop() {
+        return Ok(Some(found));
+    }
+    let hidden = item(state, id).await?;
+    Ok(hidden.filter(|found| found.kind == ItemKind::UserRootFolder))
 }
 
 /// Orders `items` as `ids` lists them (`SortItemsByRequest`).

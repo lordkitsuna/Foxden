@@ -1125,3 +1125,29 @@ commit hashes here; `git log --oneline` has them.
   the production year fallback; others by sort name).
 - Tests: `jf-api/tests/items_routes.rs` (5, through `api_router`),
   request parsing and DTO unit tests, sort keys; mutation-checked.
+
+## P8.1d: resume items and item user data
+- jf-core `UserItemData` (Jellyfin's per-key play state) with
+  `UserRating` (0-10, `RatingOutOfRange`); `likes()` is derived from the
+  rating (>= 6.5) and `set_likes` sets 10 or 1, as Jellyfin does.
+- jf-db `UserDataRepository` (`Database::user_data()`): `get` and `save`
+  of one `(user, data_key)` row; saving stores the derived `likes` and
+  clears `retention_date`. `ItemQuery::ancestor_ids` (`AncestorIds`).
+  Fix: `limit=0` now returns the total count (it reported 0).
+- jf-api `resume_routes` (`GET /UserItems/Resume`, hidden
+  `/Users/{userId}/Items/Resume`): started, non-virtual items, latest
+  played first, under the parent or the user's libraries minus
+  `LatestItemExcludes`; `excludeActiveSessions` skips what the user's
+  sessions are playing. `item_user_data_routes` (GET/POST
+  `/UserItems/{itemId}/UserData` and the hidden `/Users/...` forms):
+  `GetUserId`, `AssertCanUpdateUser` with preference access (403 text),
+  `GetItemById(id, user)` (404); updates apply each sent value, a rating
+  beats a like, an out-of-range rating is 400.
+  `user_data_dto::user_data_dto` builds `UserItemDataDto`: the played
+  share for non-folders with a runtime; series, seasons and plain folders
+  count their unplayed, visible, non-virtual items and are played when
+  none are left. `user_checks::request_user_id`,
+  `item_list::visible`/`visible_item` are shared.
+- Tests: 4 API tests (updates, resume order and paging, excluded
+  libraries, errors, series counts), repository and unit tests;
+  mutation-checked (10 mutants, all caught).

@@ -289,7 +289,7 @@ fn sort_field(key: ItemSortBy) -> ItemSortField {
     }
 }
 
-fn kinds(kinds: &[BaseItemKind]) -> Vec<ItemKind> {
+pub(crate) fn kinds(kinds: &[BaseItemKind]) -> Vec<ItemKind> {
     kinds
         .iter()
         .filter_map(|kind| kind.as_str().parse::<ItemKind>().ok())
@@ -297,14 +297,14 @@ fn kinds(kinds: &[BaseItemKind]) -> Vec<ItemKind> {
 }
 
 /// The value of `values` named `name`, ignoring case (MVC enum binding).
-fn named<T: Copy>(values: &[T], name: &str, as_str: fn(T) -> &'static str) -> Option<T> {
+pub(crate) fn named<T: Copy>(values: &[T], name: &str, as_str: fn(T) -> &'static str) -> Option<T> {
     values
         .iter()
         .copied()
         .find(|value| as_str(*value).eq_ignore_ascii_case(name))
 }
 
-fn guids(params: &QueryParams, name: &str) -> Vec<ItemId> {
+pub(crate) fn guids(params: &QueryParams, name: &str) -> Vec<ItemId> {
     params
         .comma_list::<JfGuid>(name)
         .into_iter()
@@ -313,7 +313,7 @@ fn guids(params: &QueryParams, name: &str) -> Vec<ItemId> {
 }
 
 /// A `Guid?` parameter.
-fn optional_guid(params: &QueryParams, name: &str) -> Result<Option<Uuid>, ApiError> {
+pub(crate) fn optional_guid(params: &QueryParams, name: &str) -> Result<Option<Uuid>, ApiError> {
     Ok(params.optional::<JfGuid>(name)?.map(JfGuid::into_uuid))
 }
 

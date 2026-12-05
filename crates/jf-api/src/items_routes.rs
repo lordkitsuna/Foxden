@@ -7,14 +7,12 @@ use axum::http::Method;
 use axum::http::StatusCode;
 use axum::response::Response;
 use axum::routing::on;
-use jf_core::Item;
 use jf_core::ItemId;
 use jf_core::ItemKind;
 use jf_db::ContentRestrictions;
 use jf_db::ItemPage;
 use jf_db::ItemQuery;
 use jf_db::ParentFilter;
-use jf_db::TotalCount;
 use jf_db::UserDetails;
 use jf_model::generated::enums::ItemFields;
 use jf_model::generated::objects::BaseItemDtoQueryResult;
@@ -127,13 +125,7 @@ async fn request_user(
     authorized: &Authorized<DefaultPolicy>,
     requested: Option<uuid::Uuid>,
 ) -> Result<Option<UserDetails>, ApiError> {
-    let info = &authorized.auth.info;
-    let own = user_checks::principal_user_id(info);
-    let id = match requested {
-        None => own,
-        Some(id) if id == own || user_checks::is_admin(info) => id,
-        Some(_) => return Err(ApiError::Exception(StatusCode::FORBIDDEN)),
-    };
+    let id = user_checks::request_user_id(&authorized.auth.info, requested)?;
     if id.is_nil() {
         return Ok(None);
     }
@@ -173,7 +165,7 @@ async fn find_items(
     let is_user_root = parent.kind == ItemKind::UserRootFolder;
     if let Some(user) = user
         && !is_user_root
-        && !visible(state, user, &parent).await?
+        && !item_list::visible(state, user, &parent).await?
     {
         return Ok(Listing::NotPermitted {
             user: user.username.clone(),
@@ -218,15 +210,4 @@ const fn empty_page() -> ItemPage {
         items: Vec::new(),
         total_record_count: Some(0),
     }
-}
-
-/// `BaseItem.IsVisible(user)`: the item passes the user's restrictions.
-async fn visible(state: &AppState, user: &UserDetails, item: &Item) -> Result<bool, ApiError> {
-    let query = ItemQuery {
-        ids: vec![item.id],
-        restrictions: Some(ContentRestrictions::for_user(user)),
-        total_count: TotalCount::Skip,
-        ..ItemQuery::default()
-    };
-    Ok(!state.database.items().query(&query).await?.items.is_empty())
 }

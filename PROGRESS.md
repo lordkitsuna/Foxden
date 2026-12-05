@@ -15,6 +15,13 @@ P8.1c serves `GET /Items` and `GET /Users/{userId}/Items`
 (`jf_api::items_routes`, `ItemsRequest`, `DtoOptions`, a base
 `BaseItemDto`); filters without stored data are accepted and ignored
 (docs/wire-format.md, "Item lists").
+P8.1d serves the resume list (`GET /UserItems/Resume`) and item user
+data (`GET`/`POST /UserItems/{itemId}/UserData`, with the hidden
+`/Users/{userId}/...` forms): jf-core `UserItemData`, jf-db
+`UserDataRepository`, jf-api `user_data_dto` (folder unplayed counts for
+series, seasons and folders). Not yet: the `UserDataChanged` WebSocket
+message after an update (sessions phase), counts for collections and
+playlists (P8.7), series grouped across libraries.
 Phase 7 (library scanning) is in progress: P7.0 gives jf-db a scan
 write path: batch saves (`ItemRepository::save_many`) and ancestor writes
 (`save_ancestors`, subtree moves in `set_ancestors`) that rewrite only
@@ -68,6 +75,7 @@ for P20.9. ADR 0012: wire shape stays exact, values parsed from user data
 may be corrected.
 
 ## Next
-P8.1d: `GET /UserItems/Resume` and `GET /Users/{userId}/Items/Resume`,
-and the item user data endpoints (`GET`/`POST /UserItems/{itemId}/UserData`
-and their `/Users/{userId}/...` forms), with `UserItemDataDto`.
+P8.2: `UserLibraryController` (`/Items/{itemId}`, `/UserItems/...` item,
+intros, local trailers, special features, latest), `UserViewsController`,
+and the DTO builder (`DtoService`: requested fields, image tags, user data
+via `user_data_dto`, child counts), batched per page (PLAN section 3).

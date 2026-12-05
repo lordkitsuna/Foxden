@@ -11,6 +11,8 @@ use crate::RoutePaths;
 use crate::api_key_routes::API_KEY_ROUTES;
 use crate::branding_routes::BRANDING_ROUTES;
 use crate::device_routes::DEVICE_ROUTES;
+use crate::item_user_data_routes::HIDDEN_ITEM_USER_DATA_ROUTES;
+use crate::item_user_data_routes::ITEM_USER_DATA_ROUTES;
 use crate::items_routes::HIDDEN_ITEMS_ROUTES;
 use crate::items_routes::ITEMS_ROUTES;
 use crate::library_routes::LIBRARY_ROUTES;
@@ -18,6 +20,8 @@ use crate::library_structure_routes::LIBRARY_STRUCTURE_ROUTES;
 use crate::localization_routes::LOCALIZATION_ROUTES;
 use crate::quick_connect_routes::HIDDEN_QUICK_CONNECT_ROUTES;
 use crate::quick_connect_routes::QUICK_CONNECT_ROUTES;
+use crate::resume_routes::HIDDEN_RESUME_ROUTES;
+use crate::resume_routes::RESUME_ROUTES;
 use crate::session_routes::SESSION_ROUTES;
 use crate::startup_routes::STARTUP_ROUTES;
 use crate::system_admin_routes::SYSTEM_ADMIN_ROUTES;
@@ -35,10 +39,12 @@ pub const ROUTE_TABLES: &[&[ApiRoute]] = &[
     BRANDING_ROUTES,
     DEVICE_ROUTES,
     ITEMS_ROUTES,
+    ITEM_USER_DATA_ROUTES,
     LIBRARY_ROUTES,
     LIBRARY_STRUCTURE_ROUTES,
     LOCALIZATION_ROUTES,
     QUICK_CONNECT_ROUTES,
+    RESUME_ROUTES,
     SESSION_ROUTES,
     STARTUP_ROUTES,
     SYSTEM_ROUTES,
@@ -53,7 +59,9 @@ pub const ROUTE_TABLES: &[&[ApiRoute]] = &[
 /// Mounted like the others; not counted as spec coverage.
 pub const HIDDEN_ROUTE_TABLES: &[&[ApiRoute]] = &[
     HIDDEN_ITEMS_ROUTES,
+    HIDDEN_ITEM_USER_DATA_ROUTES,
     HIDDEN_QUICK_CONNECT_ROUTES,
+    HIDDEN_RESUME_ROUTES,
     HIDDEN_USER_ROUTES,
     HIDDEN_USER_UPDATE_ROUTES,
 ];

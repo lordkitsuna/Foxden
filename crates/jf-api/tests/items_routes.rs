@@ -1,10 +1,12 @@
-//! `GET /Items` and `GET /Users/{userId}/Items` through the API router.
+//! `ItemsController` through the API router: `GET /Items`, the resume
+//! list and item user data, with their `/Users/{userId}/...` forms.
 
 use std::sync::Arc;
 
 use axum::Router;
 use axum::body;
 use axum::body::Body;
+use axum::http::Method;
 use axum::http::Request;
 use axum::http::StatusCode;
 use axum::http::header;
@@ -24,6 +26,7 @@ use jf_core::ServerIdentity;
 use jf_db::Database;
 use jf_db::NewDevice;
 use jf_model::generated::objects::BaseItemDtoQueryResult;
+use jf_model::generated::objects::UserItemDataDto;
 use serde_json::Value;
 use serde_json::json;
 use sqlx::PgPool;
@@ -35,6 +38,7 @@ const SERVER_ID: &str = "0123456789abcdef0123456789abcdef";
 
 struct Fixture {
     app: Router,
+    database: Database,
     _dirs: TempDir,
     movies: Item,
     kids: Item,
@@ -92,6 +96,7 @@ async fn save_tree(database: &Database) -> [Item; 5] {
     let [movies, kids] = <[Item; 2]>::try_from(libraries).expect("two libraries");
     let mut heat = item(ItemKind::Movie, "/movies/Heat.mkv", "Heat", Some(&movies));
     heat.dates.production_year = Some(1995);
+    heat.run_time_ticks = Some(1000);
     let mut alien = item(ItemKind::Movie, "/movies/Alien.mkv", "Alien", Some(&movies));
     alien.dates.production_year = Some(1979);
     let bluey = item(ItemKind::Movie, "/kids/Bluey.mkv", "Bluey", Some(&kids));
@@ -180,12 +185,13 @@ async fn fixture(pool: PgPool) -> Fixture {
         .expect("key");
     let state = AppState::new(
         config,
-        database,
+        database.clone(),
         Arc::new(ServerIdentity::with_id(SERVER_ID.to_owned())),
         Arc::new(ServerEnvironment::for_dir(dirs.path())),
     );
     Fixture {
         app: jf_api::api_router(state),
+        database,
         _dirs: dirs,
         movies,
         kids,
@@ -197,14 +203,32 @@ async fn fixture(pool: PgPool) -> Fixture {
 }
 
 async fn get(fixture: &Fixture, token: &str, uri: &str) -> (StatusCode, String) {
-    let request = Request::builder()
-        .uri(uri)
-        .header(
-            header::AUTHORIZATION,
-            format!("MediaBrowser Token=\"{token}\""),
-        )
-        .body(Body::empty())
-        .expect("request");
+    send(fixture, Method::GET, token, uri, None).await
+}
+
+async fn post(fixture: &Fixture, token: &str, uri: &str, body: &Value) -> (StatusCode, String) {
+    send(fixture, Method::POST, token, uri, Some(body)).await
+}
+
+async fn send(
+    fixture: &Fixture,
+    method: Method,
+    token: &str,
+    uri: &str,
+    json: Option<&Value>,
+) -> (StatusCode, String) {
+    let mut builder = Request::builder().method(method).uri(uri).header(
+        header::AUTHORIZATION,
+        format!("MediaBrowser Token=\"{token}\""),
+    );
+    let body = match json {
+        Some(json) => {
+            builder = builder.header(header::CONTENT_TYPE, "application/json");
+            Body::from(json.to_string())
+        }
+        None => Body::empty(),
+    };
+    let request = builder.body(body).expect("request");
     let response: Response = fixture
         .app
         .clone()
@@ -371,4 +395,224 @@ async fn an_api_key_sees_everything(pool: PgPool) {
     let as_erin = format!("/Items?userId={erin}&recursive=true&includeItemTypes=Movie");
     assert_eq!(names(&list(&f, "key-token", &as_erin).await), ["Bluey"]);
     assert_ne!(f.kids.id, f.movies.id, "two libraries");
+}
+
+/// A 200 user data response, checked against the wire model.
+async fn user_data(fixture: &Fixture, token: &str, uri: &str, update: Option<&Value>) -> Value {
+    let (status, body) = match update {
+        Some(update) => post(fixture, token, uri, update).await,
+        None => get(fixture, token, uri).await,
+    };
+    assert_eq!(status, StatusCode::OK, "{uri}: {body}");
+    serde_json::from_str::<UserItemDataDto>(&body).expect("a UserItemDataDto");
+    serde_json::from_str(&body).expect("JSON")
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn user_data_reads_updates_and_resumes(pool: PgPool) {
+    let f = fixture(pool).await;
+    let admin = f.users[0];
+    let uri = format!("/UserItems/{}/UserData", f.heat.id);
+    let blank = user_data(&f, "admin-token", &uri, None).await;
+    assert_eq!(blank["Key"], f.heat.user_data_key.as_str());
+    assert_eq!(blank["ItemId"], f.heat.id.to_string().replace('-', ""));
+    assert_eq!(blank["Played"], false);
+    assert_eq!(blank["PlayCount"], 0);
+    assert!(blank.get("Rating").is_none(), "not rated");
+    let resume = list(&f, "admin-token", "/UserItems/Resume").await;
+    assert!(names(&resume).is_empty(), "nothing started");
+
+    let update = json!({"PlaybackPositionTicks": 250, "Likes": true, "IsFavorite": true,
+                        "LastPlayedDate": "2024-05-06T07:08:09.0000000Z"});
+    let updated = user_data(&f, "admin-token", &uri, Some(&update)).await;
+    assert_eq!(updated["PlaybackPositionTicks"], 250);
+    assert_eq!(updated["PlayedPercentage"], 25.0);
+    assert_eq!(updated["Rating"], 10.0);
+    assert_eq!(updated["Likes"], true);
+    assert_eq!(updated["IsFavorite"], true);
+    assert_eq!(updated["LastPlayedDate"], "2024-05-06T07:08:09.0000000Z");
+    let legacy = format!("/Users/{admin}/Items/{}/UserData", f.heat.id);
+    assert_eq!(user_data(&f, "admin-token", &legacy, None).await, updated);
+    let as_key = format!("{uri}?userId={admin}");
+    assert_eq!(user_data(&f, "key-token", &as_key, None).await, updated);
+
+    let rated = user_data(&f, "admin-token", &legacy, Some(&json!({"Rating": 3}))).await;
+    assert_eq!(rated["Likes"], false, "derived from the new rating");
+    assert_eq!(rated["IsFavorite"], true, "not sent, kept");
+
+    let resume = list(&f, "admin-token", "/UserItems/Resume").await;
+    assert_eq!(names(&resume), ["Heat"]);
+    assert_eq!(resume["TotalRecordCount"], 1);
+    let by_user = list(&f, "admin-token", &format!("/Users/{admin}/Items/Resume")).await;
+    assert_eq!(names(&by_user), ["Heat"]);
+    let kids = list(
+        &f,
+        "admin-token",
+        &format!("/UserItems/Resume?parentId={}", f.kids.id),
+    )
+    .await;
+    assert!(names(&kids).is_empty(), "under another parent");
+    let erin = list(&f, "erin-token", "/UserItems/Resume").await;
+    assert!(names(&erin).is_empty(), "her own data");
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn resume_order_and_excluded_libraries(pool: PgPool) {
+    let f = fixture(pool).await;
+    let admin = f.users[0];
+    for (movie, played) in [
+        (&f.heat, "2024-01-01T00:00:00Z"),
+        (&f.alien, "2024-02-01T00:00:00Z"),
+        (&f.bluey, "2024-03-01T00:00:00Z"),
+    ] {
+        let uri = format!("/UserItems/{}/UserData", movie.id);
+        let update = json!({"PlaybackPositionTicks": 10, "LastPlayedDate": played});
+        user_data(&f, "admin-token", &uri, Some(&update)).await;
+    }
+    let resume = list(&f, "admin-token", "/UserItems/Resume").await;
+    assert_eq!(names(&resume), ["Bluey", "Alien", "Heat"], "latest first");
+    let paged = list(&f, "admin-token", "/UserItems/Resume?startIndex=1&limit=1").await;
+    assert_eq!(names(&paged), ["Alien"]);
+    assert_eq!(
+        (
+            paged["StartIndex"].clone(),
+            paged["TotalRecordCount"].clone()
+        ),
+        (json!(1), json!(3))
+    );
+    sqlx::query("INSERT INTO user_preferences (user_id, kind, values) VALUES ($1, 'LatestItemExcludes', $2)")
+        .bind(admin)
+        .bind(vec![f.movies.id.to_string()])
+        .execute(f.database.pool())
+        .await
+        .expect("preference");
+    let resume = list(&f, "admin-token", "/UserItems/Resume").await;
+    assert_eq!(names(&resume), ["Bluey"], "Movies is excluded from latest");
+    let in_movies = list(
+        &f,
+        "admin-token",
+        &format!("/UserItems/Resume?parentId={}", f.movies.id),
+    )
+    .await;
+    assert_eq!(
+        names(&in_movies),
+        ["Alien", "Heat"],
+        "a parent overrides it"
+    );
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn user_data_errors(pool: PgPool) {
+    let f = fixture(pool).await;
+    let [admin, erin] = f.users;
+    let heat = format!("/UserItems/{}/UserData", f.heat.id);
+    let (status, _) = get(&f, "erin-token", &heat).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "not in her libraries");
+    let (status, body) = get(&f, "erin-token", &format!("{heat}?userId={admin}")).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    let (status, _) = get(&f, "key-token", &heat).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "an API key names no user");
+    let (status, _) = get(&f, "key-token", "/UserItems/Resume").await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "no user for the resume list");
+    let (status, _) = get(
+        &f,
+        "admin-token",
+        &format!("/UserItems/{}/UserData", Uuid::new_v4()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "unknown item");
+    let (status, _) = post(&f, "admin-token", &heat, &json!({"Rating": 11})).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "rating out of range");
+    let (status, _) = send(&f, Method::POST, "admin-token", &heat, None).await;
+    assert_eq!(
+        status,
+        StatusCode::UNSUPPORTED_MEDIA_TYPE,
+        "no JSON body, as in ASP.NET"
+    );
+    sqlx::query("UPDATE users SET enable_user_preference_access = false WHERE id = $1")
+        .bind(erin)
+        .execute(f.database.pool())
+        .await
+        .expect("policy");
+    let bluey = format!("/UserItems/{}/UserData", f.bluey.id);
+    let (status, body) = post(&f, "erin-token", &bluey, &json!({"Played": true})).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    assert_eq!(
+        body,
+        "\"User is not allowed to update this item user data.\""
+    );
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn a_series_counts_its_unplayed_episodes(pool: PgPool) {
+    let f = fixture(pool).await;
+    let series = item(
+        ItemKind::Series,
+        "/kids/Bluey Show",
+        "Bluey Show",
+        Some(&f.kids),
+    );
+    let mut episodes = Vec::new();
+    for number in 1..=2 {
+        let path = format!("/kids/Bluey Show/E{number}.mkv");
+        let mut episode = item(
+            ItemKind::Episode,
+            &path,
+            &format!("E{number}"),
+            Some(&series),
+        );
+        episode.is_folder = false;
+        episode.links.series_id = Some(series.id);
+        episodes.push(episode);
+    }
+    let items = f.database.items();
+    let root_ancestors = items.ancestors(f.kids.id).await.expect("ancestors");
+    items.save(&series).await.expect("series");
+    let mut series_ancestors = vec![f.kids.id];
+    series_ancestors.extend(root_ancestors);
+    items
+        .set_ancestors(series.id, &series_ancestors)
+        .await
+        .expect("ancestors");
+    let mut episode_ancestors = vec![series.id];
+    episode_ancestors.extend(series_ancestors);
+    for episode in &episodes {
+        items.save(episode).await.expect("episode");
+        items
+            .set_ancestors(episode.id, &episode_ancestors)
+            .await
+            .expect("ancestors");
+    }
+    let uri = format!("/UserItems/{}/UserData", series.id);
+    let data = user_data(&f, "erin-token", &uri, None).await;
+    assert_eq!(
+        (data["UnplayedItemCount"].clone(), data["Played"].clone()),
+        (json!(2), json!(false))
+    );
+    assert!(
+        data.get("PlayedPercentage").is_none(),
+        "folders have no share"
+    );
+    let first = format!("/UserItems/{}/UserData", episodes[0].id);
+    user_data(&f, "erin-token", &first, Some(&json!({"Played": true}))).await;
+    let data = user_data(&f, "erin-token", &uri, None).await;
+    assert_eq!(data["UnplayedItemCount"], 1);
+    let second = format!("/UserItems/{}/UserData", episodes[1].id);
+    user_data(&f, "erin-token", &second, Some(&json!({"Played": true}))).await;
+    let data = user_data(&f, "erin-token", &uri, None).await;
+    assert_eq!(
+        (data["UnplayedItemCount"].clone(), data["Played"].clone()),
+        (json!(0), json!(true))
+    );
+    let marked = user_data(&f, "erin-token", &uri, Some(&json!({"Played": false}))).await;
+    assert_eq!(
+        marked["Played"], true,
+        "a series' played state comes from its episodes"
+    );
+    let library = format!("/UserItems/{}/UserData", f.kids.id);
+    let data = user_data(&f, "erin-token", &library, None).await;
+    assert!(
+        data.get("UnplayedItemCount").is_none(),
+        "libraries are not counted"
+    );
 }

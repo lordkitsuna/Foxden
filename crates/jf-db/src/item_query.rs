@@ -51,6 +51,8 @@ pub struct ItemQuery {
     /// a user (API keys), which see everything.
     pub restrictions: Option<ContentRestrictions>,
     pub parent: Option<ParentFilter>,
+    /// Descendants of any of these (`AncestorIds`).
+    pub ancestor_ids: Vec<ItemId>,
     pub ids: Vec<ItemId>,
     pub exclude_ids: Vec<ItemId>,
     pub include_kinds: Vec<ItemKind>,
@@ -181,6 +183,11 @@ impl ItemQuery {
                     .push(")");
             }
             None => {}
+        }
+        if !self.ancestor_ids.is_empty() {
+            sql.push(" AND EXISTS (SELECT 1 FROM item_ancestors a WHERE a.item_id = i.id AND a.ancestor_id = ANY(")
+                .push_bind(value_filters::uuids(&self.ancestor_ids))
+                .push("))");
         }
         if !self.ids.is_empty() {
             sql.push(" AND i.id = ANY(")

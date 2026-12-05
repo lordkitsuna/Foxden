@@ -144,3 +144,21 @@ details belong in `docs/wire-format.md`, decisions in `docs/decisions/`.
 - Item list endpoint tests live in `jf-api/tests` and use
   `jf_api::api_router` (jf-server may not depend on jf-model, which the
   shape checks need).
+
+## User data (`UserDataManager`)
+- `Likes` is not stored on its own in Jellyfin: it reads `Rating >= 6.5`
+  and writing it sets the rating to 10 or 1. An update with both applies
+  the like first, so the rating sent wins.
+- `GET`/`POST /UserItems/{id}/UserData` use `AssertCanUpdateUser(...,
+  restrictUserPreferences: true)`: a non-administrator without
+  `EnableUserPreferenceAccess` gets 403 even for their own data.
+- A folder's `Played` comes from its items (unplayed, visible,
+  non-virtual, not folders) only for series, seasons and plain folders;
+  libraries and roots are skipped ("too slow"), albums and artists have
+  no played state, and folders never get `PlayedPercentage`. Collections
+  and playlists count linked items (P8.7).
+- The resume list skips libraries in the user's `LatestItemExcludes`
+  unless a parent is given; excluding every library means no limit
+  (Jellyfin's empty `AncestorIds`).
+- `limit=0` is a count request: the total must come from a count query,
+  not from the (empty) page.

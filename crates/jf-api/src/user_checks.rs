@@ -94,6 +94,23 @@ pub fn is_admin(principal: &AuthorizationInfo) -> bool {
             .is_some_and(|user| user.has_permission(PermissionKind::IsAdministrator))
 }
 
+/// `RequestHelpers.GetUserId`: the requested user, or the caller when none
+/// (or the empty GUID) is named; `Uuid::nil()` for an API key naming none.
+///
+/// # Errors
+/// Another user named by a caller who is not an administrator (403).
+pub fn request_user_id(
+    principal: &AuthorizationInfo,
+    requested: Option<Uuid>,
+) -> Result<Uuid, ApiError> {
+    let own = principal_user_id(principal);
+    match requested.filter(|id| !id.is_nil()) {
+        None => Ok(own),
+        Some(id) if id == own || is_admin(principal) => Ok(id),
+        Some(_) => Err(ApiError::Exception(StatusCode::FORBIDDEN)),
+    }
+}
+
 /// `ClaimsPrincipal.GetUserId()`: the user, or `Guid.Empty` for API keys.
 #[must_use]
 pub fn principal_user_id(principal: &AuthorizationInfo) -> Uuid {

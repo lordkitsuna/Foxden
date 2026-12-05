@@ -233,6 +233,12 @@ async fn children_versus_descendants(pool: PgPool) {
         names(&lib, &not_folders).await,
         ["100% Wolf", "Alien", "Heat"]
     );
+    let under_series = ItemQuery {
+        ancestor_ids: vec![lib.heat.id, lib.series.id],
+        is_folder: Some(false),
+        ..ItemQuery::default()
+    };
+    assert_eq!(names(&lib, &under_series).await, ["Episode 1", "Episode 2"]);
 }
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
@@ -252,6 +258,15 @@ async fn paging_reports_the_total(pool: PgPool) {
     let page = lib.db.items().query(&query).await.unwrap();
     assert!(page.items.is_empty());
     assert_eq!(page.total_record_count, Some(3), "total past the last page");
+    query.start_index = 0;
+    query.limit = Some(0);
+    let page = lib.db.items().query(&query).await.unwrap();
+    assert!(page.items.is_empty());
+    assert_eq!(
+        page.total_record_count,
+        Some(3),
+        "limit 0 asks for the count"
+    );
     query.total_count = TotalCount::Skip;
     assert_eq!(
         lib.db
