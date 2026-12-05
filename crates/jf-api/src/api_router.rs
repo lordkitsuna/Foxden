@@ -27,6 +27,7 @@ use crate::quick_connect_routes::HIDDEN_QUICK_CONNECT_ROUTES;
 use crate::quick_connect_routes::QUICK_CONNECT_ROUTES;
 use crate::resume_routes::HIDDEN_RESUME_ROUTES;
 use crate::resume_routes::RESUME_ROUTES;
+use crate::search_routes::SEARCH_ROUTES;
 use crate::session_routes::SESSION_ROUTES;
 use crate::startup_routes::STARTUP_ROUTES;
 use crate::system_admin_routes::SYSTEM_ADMIN_ROUTES;
@@ -60,6 +61,7 @@ pub const ROUTE_TABLES: &[&[ApiRoute]] = &[
     NEXT_UP_ROUTES,
     QUICK_CONNECT_ROUTES,
     RESUME_ROUTES,
+    SEARCH_ROUTES,
     SESSION_ROUTES,
     STARTUP_ROUTES,
     SYSTEM_ROUTES,

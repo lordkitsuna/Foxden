@@ -77,6 +77,12 @@ impl RelatedItems {
         Ok(related)
     }
 
+    /// A loaded related item (series, season or song parent).
+    #[must_use]
+    pub fn item(&self, id: ItemId) -> Option<&Item> {
+        self.items.get(&id)
+    }
+
     /// Fills `dto`'s fields that come from other items.
     pub fn add_fields(&self, dto: &mut BaseItemDto, item: &Item, options: &DtoOptions) {
         self.add_tv_fields(dto, item, options);

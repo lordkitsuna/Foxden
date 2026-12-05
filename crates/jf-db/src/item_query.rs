@@ -98,6 +98,9 @@ pub struct ItemQuery {
     pub min_date_last_saved: Option<DateTime<Utc>>,
     /// Added at or after.
     pub min_date_created: Option<DateTime<Utc>>,
+    /// With no parent and no ids, by-name items (genres, people, ...) pass
+    /// the user's library limit too (`IncludeItemsByName`).
+    pub include_by_name: bool,
     /// By-name items whose name (clean) an item matching this query uses
     /// as one of these values (`GetItemValues`).
     pub used_by: Option<UsedBy>,
@@ -260,7 +263,11 @@ impl ItemQuery {
         // must be visible, and listed items outside the user's libraries
         // are dropped here (ADR 0015).
         let scope = if self.parent.is_none() && self.ids.is_empty() {
-            LibraryScope::Inside
+            if self.include_by_name {
+                LibraryScope::InsideOrByName
+            } else {
+                LibraryScope::Inside
+            }
         } else {
             LibraryScope::NotInOthers
         };

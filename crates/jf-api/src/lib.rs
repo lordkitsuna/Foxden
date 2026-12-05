@@ -47,6 +47,7 @@ mod request_auth;
 mod request_credentials;
 mod resume_routes;
 mod route_paths;
+mod search_routes;
 mod server_environment;
 mod session_activity;
 mod session_registry;

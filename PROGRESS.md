@@ -50,6 +50,8 @@ items (`jf_api::by_name_routes`, `ItemQuery::used_by`). P8.4c adds
 `/Artists`, `/Artists/AlbumArtists` and `/Artists/{name}`. P8.4d serves
 `/Years` and `/Years/{year}`. P8.4e serves `/Items/Filters` and
 `/Items/Filters2`. P8.4 is done.
+P8.5a serves `/Search/Hints` (`jf_api::search_routes`; by-name items in
+search via `ItemQuery::include_by_name`).
 Phase 7 (library scanning) is in progress: P7.0 gives jf-db a scan
 write path: batch saves (`ItemRepository::save_many`) and ancestor writes
 (`save_ancestors`, subtree moves in `set_ancestors`) that rewrite only
@@ -103,5 +105,5 @@ for P20.9. ADR 0012: wire shape stays exact, values parsed from user data
 may be corrected.
 
 ## Next
-P8.5: Search (`/Search/Hints`), Suggestions, Movies recommendations,
-InstantMix and Trailers; split it in PLAN.md first.
+P8.5b (PLAN.md splits P8.5 into a-c): `/Items/Suggestions`, `/Trailers`,
+`/Movies/Recommendations`.

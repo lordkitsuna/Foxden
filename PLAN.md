@@ -586,7 +586,11 @@ Sources: `Emby.Server.Implementations/Library` (10.2K, resolvers 2.5K),
   - P8.4c `/Artists`, `/Artists/AlbumArtists`, `/Artists/{name}`.
   - P8.4d `/Years`, `/Years/{year}`.
   - P8.4e `/Items/Filters`, `/Items/Filters2`.
-- P8.5 Search, Suggestions, Movies (recommendations), InstantMix, Trailers.
+- P8.5 Search, Suggestions, Movies (recommendations), InstantMix, Trailers,
+  split:
+  - P8.5a `/Search/Hints` (`SearchEngine`, `SearchHintResult`).
+  - P8.5b `/Items/Suggestions`, `/Trailers`, `/Movies/Recommendations`.
+  - P8.5c InstantMix (8 endpoints, `MusicManager`).
 - P8.6 `PlaystateController`, user data endpoints, `DisplayPreferences`.
 - P8.7 Playlists and Collections.
 - P8.x Query-count tests for every list endpoint (a page of 1 and of 100 run

@@ -38,6 +38,10 @@ pub(crate) enum LibraryScope {
     /// which leaves out root folders, the libraries themselves, by-name
     /// items (people, genres) and extras (no parent, so no top parent).
     Inside,
+    /// `Inside`, plus by-name items (genres, music genres, studios,
+    /// people, years, artists without a library folder): Jellyfin's
+    /// `IncludeItemsByName`, used by search.
+    InsideOrByName,
     /// Items outside every library (roots, people, genres) pass too: the
     /// query names its parent or its items.
     NotInOthers,
@@ -94,6 +98,19 @@ impl ContentRestrictions {
                         .push_bind(ids)
                         .push(")");
                 }
+            }
+            (LibraryScope::InsideOrByName, ids) => {
+                sql.push(
+                    " AND ((i.kind IN ('Genre', 'MusicGenre', 'Studio', 'Person', 'Year') \
+                     OR (i.kind = 'MusicArtist' AND i.parent_id IS NULL)) \
+                     OR (i.owner_id IS NULL AND i.top_parent_id <> i.id",
+                );
+                if let Some(ids) = ids {
+                    sql.push(" AND i.top_parent_id = ANY(")
+                        .push_bind(ids)
+                        .push(")");
+                }
+                sql.push("))");
             }
             (LibraryScope::NotInOthers, Some(ids)) => {
                 sql.push(" AND (i.top_parent_id IS NULL OR i.top_parent_id = ANY(")

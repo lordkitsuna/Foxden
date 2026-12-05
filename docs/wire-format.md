@@ -978,3 +978,29 @@ by-name artist (unsaved if new).
   `recursive=false` under a plain folder; no parent: everything the user
   may see), by sort name; `Tags` always `[]`. The Live TV flags are
   accepted and unused (no Live TV yet).
+
+## Search hints (`/Search/Hints`)
+
+`SearchController` with `SearchEngine`, ported in `jf_api::search_routes`
+(P8.5a).
+- `searchTerm` is required (missing: binding 400; blank: 400), trimmed and
+  without diacritics; matches rank as `/Items?searchTerm=` (exact, word
+  start, prefix, contains), then sort name.
+- Kinds: everything but years, folders and libraries, including by-name
+  items (people, genres, music genres, studios, artists without a library
+  folder) unless `includePeople`/`includeGenres`/`includeStudios`/
+  `includeArtists` is false or other kinds are asked for;
+  `includeMedia=false` searches only the by-name kinds still wanted
+  (Jellyfin's loop then keeps only genres, as each added kind makes the
+  next look unasked; we keep all of them, ADR 0012). Asking for kinds
+  drops `excludeItemTypes` and `mediaTypes`. By-name items are searched
+  only without `parentId`. `includeItemTypes=MusicArtist` alone searches
+  the artists credited by visible items.
+- Paging: `startIndex`, `limit`; `TotalRecordCount` counts all matches
+  (Jellyfin pages after its `limit`, so its total is at most `limit`, and
+  a `startIndex` past it is a 500).
+- Each hint: `Id` and `ItemId` (same), `Name`, `Type`, `MediaType`,
+  numbers, `RunTimeTicks`, `ProductionYear`, `EndDate`, `IsFolder` (true
+  only); `Series` for episodes and seasons, `Status` for series, artists
+  and album artist for albums and songs, `Album`/`AlbumId` for songs in an
+  album folder (else the tagged album name). Image tags come with Phase 9.

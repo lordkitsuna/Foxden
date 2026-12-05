@@ -1316,3 +1316,13 @@ commit hashes here; `git log --oneline` has them.
 - Tests: `tests/filters_routes.rs`, a unit test of the distinct-name
   rule; mutation-checked (a non-folder parent is equivalent to an empty
   folder: a movie has no descendants).
+
+## P8.5a: search hints
+- PLAN: P8.5 split into a (search), b (suggestions, trailers,
+  recommendations), c (instant mix).
+- jf-db: `ItemQuery::include_by_name` (`LibraryScope::InsideOrByName`,
+  Jellyfin's `IncludeItemsByName`).
+- jf-api `search_routes` (`GET /Search/Hints`: `SearchEngine` kinds,
+  artist search via `used_by`, hints with series/album/artist data);
+  `RelatedItems::item`.
+- Tests: `tests/search_routes.rs`; mutation-checked.
