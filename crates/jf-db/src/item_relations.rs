@@ -104,6 +104,22 @@ impl ItemRepository<'_> {
         Ok(row.try_get(0)?)
     }
 
+    /// The production years of the items matching `query`, ascending.
+    ///
+    /// # Errors
+    /// The query fails.
+    pub async fn production_years(&self, query: &ItemQuery) -> Result<Vec<i32>, Error> {
+        use sqlx::Row;
+
+        let mut sql = query.years_sql();
+        let rows = sql.build().fetch_all(self.pool).await?;
+        let mut years = Vec::with_capacity(rows.len());
+        for row in rows {
+            years.push(row.try_get::<i32, _>(0)?);
+        }
+        Ok(years)
+    }
+
     /// For each of `folders`, its direct children matching `query`.
     ///
     /// # Errors

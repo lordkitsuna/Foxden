@@ -944,3 +944,18 @@ artists themselves, as in Jellyfin; `person*` and `minCommunityRating`
 are accepted and unused there too. `/Artists/{name}`: the artist with
 exactly that name, a library folder before a by-name one, else the
 by-name artist (unsaved if new).
+
+## Years (`/Years`, `/Years/{year}`)
+
+`YearsController`, ported in `jf_api::years_routes` (P8.4d).
+- `/Years`: the distinct production years (> 0) of the items under
+  `parentId` (a non-folder: that item; default the user root, or the
+  root for an API key), recursively unless `recursive=false`, filtered
+  by `includeItemTypes`, `excludeItemTypes`, `mediaTypes` and the user's
+  restrictions; as `Year` items (stored ones, else unsaved ones with the
+  id `GetYear` would give: `<data>/metadata/Year/<year>`), ascending
+  (descending with `sortOrder=Descending`; Jellyfin keeps them in item
+  order unless sorted), paged. `TotalRecordCount` counts years (Jellyfin
+  counts the items when there is a user; ADR 0012).
+- `/Years/{year}`: that year with every field; 0 or below is 400 with the
+  exception body, a non-number a binding 400.

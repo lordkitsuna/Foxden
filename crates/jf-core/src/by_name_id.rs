@@ -47,6 +47,15 @@ pub fn artist_id(name: &str, data_dir: &Path, path_case: PathCase) -> ItemId {
     by_name_id(ItemKind::MusicArtist, name, data_dir, path_case)
 }
 
+/// The id of the `Year` item for `year`.
+///
+/// # Panics
+/// Never, as for [`genre_id`].
+#[must_use]
+pub fn year_id(year: i32, data_dir: &Path, path_case: PathCase) -> ItemId {
+    by_name_id(ItemKind::Year, &year.to_string(), data_dir, path_case)
+}
+
 /// The metadata path of a by-name item of `kind` named `name` (people
 /// under their first letter or digit).
 #[must_use]
@@ -57,6 +66,7 @@ pub fn by_name_path(kind: ItemKind, name: &str, data_dir: &Path) -> Option<std::
         ItemKind::Studio => "Studio",
         ItemKind::MusicArtist => "artists",
         ItemKind::Person => "People",
+        ItemKind::Year => "Year",
         _ => return None,
     };
     let file_name = valid_file_name(name);

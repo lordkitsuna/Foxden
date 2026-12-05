@@ -1298,3 +1298,11 @@ commit hashes here; `git log --oneline` has them.
   user data and the outer artist filters; folder artists first by name).
   `items_request::value_filters`/`rating_filters` shared.
 - Tests: `artists_and_album_artists`; mutation-checked.
+
+## P8.4d: years
+- jf-core `year_id`, `by_name_path` knows `Year`. jf-db
+  `ItemRepository::production_years`.
+- jf-api `years_routes`: `/Years`, `/Years/{year}` (Year items stored or
+  unsaved; year totals, documented correction).
+- Tests: `tests/years_routes.rs`; mutation-checked (the user-root vs
+  root default is equivalent under library restrictions).

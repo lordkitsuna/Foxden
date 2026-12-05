@@ -47,7 +47,8 @@ P8.4a keeps by-name items (genres, music genres, studios, people,
 by-name artists) after each full scan (`scan::refresh_by_name_items`).
 P8.4b serves `/Genres`, `/MusicGenres`, `/Studios`, `/Persons` and their
 items (`jf_api::by_name_routes`, `ItemQuery::used_by`). P8.4c adds
-`/Artists`, `/Artists/AlbumArtists` and `/Artists/{name}`.
+`/Artists`, `/Artists/AlbumArtists` and `/Artists/{name}`. P8.4d serves
+`/Years` and `/Years/{year}`.
 Phase 7 (library scanning) is in progress: P7.0 gives jf-db a scan
 write path: batch saves (`ItemRepository::save_many`) and ancestor writes
 (`save_ancestors`, subtree moves in `set_ancestors`) that rewrite only
@@ -101,4 +102,4 @@ for P20.9. ADR 0012: wire shape stays exact, values parsed from user data
 may be corrected.
 
 ## Next
-P8.4d (PLAN.md splits P8.4 into a-e): `/Years`, `/Years/{year}`.
+P8.4e (last of P8.4): `/Items/Filters` and `/Items/Filters2`.

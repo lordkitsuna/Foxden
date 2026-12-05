@@ -214,6 +214,14 @@ impl ItemQuery {
         sql
     }
 
+    /// The distinct production years (above 0) of the matches, ascending.
+    pub(crate) fn years_sql(&self) -> QueryBuilder<Postgres> {
+        let mut sql = QueryBuilder::new("SELECT DISTINCT i.production_year FROM items i");
+        self.push_from_and_filters(&mut sql);
+        sql.push(" AND i.production_year > 0 ORDER BY i.production_year");
+        sql
+    }
+
     /// Per parent: its direct children matching the query.
     pub(crate) fn child_counts_sql(&self, parents: &[ItemId]) -> QueryBuilder<Postgres> {
         let mut sql = QueryBuilder::new(

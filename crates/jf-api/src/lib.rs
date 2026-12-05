@@ -64,6 +64,7 @@ mod user_policy_update;
 mod user_routes;
 mod user_update_routes;
 mod user_views_routes;
+mod years_routes;
 
 pub use address_selector::AddressSelector;
 pub use api_error::ApiError;

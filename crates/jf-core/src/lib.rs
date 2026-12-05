@@ -51,6 +51,7 @@ pub use by_name_id::by_name_path;
 pub use by_name_id::genre_id;
 pub use by_name_id::music_genre_id;
 pub use by_name_id::studio_id;
+pub use by_name_id::year_id;
 pub use clean_name::clean_name;
 pub use clean_name::remove_diacritics;
 pub use extra_type::ExtraType;
