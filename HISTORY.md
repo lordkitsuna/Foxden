@@ -1169,3 +1169,19 @@ commit hashes here; `git log --oneline` has them.
 - Tests: unit tests per field group, `requested_fields_come_through`
   through `/Items`; mutation-checked (13 mutants, all caught after
   strengthening the episode and tagline tests).
+
+## P8.2a2: DTO fields from related items
+- jf-db `item_relations`: `ItemRepository::extra_counts` (extras per
+  owner and kind) and `artists_named` (exact-name `MusicArtist` lookup,
+  `FindArtists`).
+- jf-api `RelatedItems::load` (one `get_many` for the page's series,
+  seasons and song parents, one artist lookup, one extras count; each
+  only when needed) and `add_fields`: series and season names (from the
+  linked items; the unused `items.series_name`/`season_name` columns stay
+  empty), `SeriesStudio`, `AlbumId`, `ArtistItems`, `AlbumArtists`,
+  `SpecialFeatureCount`, `LocalTrailerCount`. `DtoContext` carries the
+  page's `RelatedItems`.
+- Tests: repository tests, a unit test for songs, an API test with a
+  series, seasons, a loose episode and extras; mutation-checked (one
+  survivor: which artist item wins when two share a name, arbitrary in
+  Jellyfin too).

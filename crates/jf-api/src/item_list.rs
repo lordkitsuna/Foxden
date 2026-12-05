@@ -16,6 +16,7 @@ use jf_model::generated::objects::BaseItemDto;
 use crate::ApiError;
 use crate::AppState;
 use crate::DtoOptions;
+use crate::RelatedItems;
 use crate::dto_fields::FieldSettings;
 use crate::item_dto;
 use crate::item_dto::DtoContext;
@@ -108,6 +109,7 @@ pub async fn item_dtos(
             }
         }
     }
+    let related = RelatedItems::load(&state.database, items, options).await?;
     let server = state.config.server();
     let by_name_case = if server.enable_normalized_item_by_name_ids {
         PathCase::Insensitive
@@ -123,6 +125,7 @@ pub async fn item_dtos(
             by_name_case,
             path_substitutions: &server.path_substitutions,
         },
+        related: &related,
     };
     Ok(items
         .iter()

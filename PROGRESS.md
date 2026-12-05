@@ -24,7 +24,9 @@ message after an update (sessions phase), counts for collections and
 playlists (P8.7), series grouped across libraries.
 P8.2a1 fills the requested DTO fields that come from the item alone
 (`jf_api::dto_fields`; by-name genre/studio ids and path substitution in
-jf-core).
+jf-core). P8.2a2 adds the fields that come from related items
+(`jf_api::RelatedItems`: series/season names, album ids, artist items,
+extras counts), loaded once per page.
 Phase 7 (library scanning) is in progress: P7.0 gives jf-db a scan
 write path: batch saves (`ItemRepository::save_many`) and ancestor writes
 (`save_ancestors`, subtree moves in `set_ancestors`) that rewrite only
@@ -78,6 +80,7 @@ for P20.9. ADR 0012: wire shape stays exact, values parsed from user data
 may be corrected.
 
 ## Next
-P8.2a2 (PLAN.md splits P8.2 into a-d, P8.2a into a1-a3): DTO fields from
-related items: series and season names, album ids, artist items, special
-feature and local trailer counts, batched per page.
+P8.2a3 (PLAN.md splits P8.2 into a-d, P8.2a into a1-a3): per-user DTO
+parts: user data batched per page (`UserData` with folder counts),
+`RecursiveItemCount`/`ChildCount`, `PlayAccess`, `CanDelete`,
+`CanDownload`, `CumulativeRunTimeTicks`, `DateLastMediaAdded`.

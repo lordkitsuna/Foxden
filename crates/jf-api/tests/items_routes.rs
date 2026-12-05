@@ -639,3 +639,82 @@ async fn requested_fields_come_through(pool: PgPool) {
     let plain = list(&f, "admin-token", &format!("/Items?ids={}", f.heat.id)).await;
     assert!(plain["Items"][0].get("Overview").is_none(), "not asked for");
 }
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn related_items_fill_names_and_counts(pool: PgPool) {
+    let f = fixture(pool).await;
+    let mut series = item(ItemKind::Series, "/kids/Show", "Show", Some(&f.kids));
+    series.values.studios = vec!["Ludo".to_owned()];
+    let mut season = item(
+        ItemKind::Season,
+        "/kids/Show/Season 1",
+        "Season 1",
+        Some(&series),
+    );
+    season.links.series_id = Some(series.id);
+    let mut episode = item(
+        ItemKind::Episode,
+        "/kids/Show/Season 1/E1.mkv",
+        "E1",
+        Some(&season),
+    );
+    episode.is_folder = false;
+    episode.links.series_id = Some(series.id);
+    episode.links.season_id = Some(season.id);
+    let mut loose = item(ItemKind::Episode, "/kids/Show/E9.mkv", "E9", Some(&series));
+    loose.is_folder = false;
+    loose.links.series_id = Some(series.id);
+    loose.parent_index_number = Some(3);
+    let mut trailer = item(
+        ItemKind::Video,
+        "/movies/trailers/Heat.mkv",
+        "Heat trailer",
+        None,
+    );
+    trailer.is_folder = false;
+    trailer.extra_type = Some(jf_core::ExtraType::Trailer);
+    trailer.links.owner_id = Some(f.heat.id);
+    let mut featurette = trailer.clone();
+    featurette.id = ItemId::from_key(
+        ItemKind::Video,
+        "/movies/featurettes/Making.mkv",
+        "/data",
+        PathCase::Sensitive,
+    )
+    .expect("video");
+    featurette.extra_type = Some(jf_core::ExtraType::Featurette);
+    let mut teaser = trailer.clone();
+    teaser.id = ItemId::from_key(
+        ItemKind::Video,
+        "/movies/trailers/Teaser.mkv",
+        "/data",
+        PathCase::Sensitive,
+    )
+    .expect("video");
+    for saved in [
+        &series,
+        &season,
+        &episode,
+        &loose,
+        &trailer,
+        &teaser,
+        &featurette,
+    ] {
+        f.database.items().save(saved).await.expect("saves");
+    }
+    let uri = format!(
+        "/Items?ids={},{},{},{}&fields=SeriesStudio,SpecialFeatureCount,LocalTrailerCount",
+        episode.id, loose.id, season.id, f.heat.id
+    );
+    let result = list(&f, "admin-token", &uri).await;
+    let items = &result["Items"];
+    assert_eq!(items[0]["SeriesName"], "Show");
+    assert_eq!(items[0]["SeasonName"], "Season 1");
+    assert_eq!(items[0]["SeriesStudio"], "Ludo");
+    assert_eq!(items[1]["SeasonName"], "Season 3", "no season item");
+    assert_eq!(items[2]["SeriesName"], "Show");
+    assert!(items[2].get("SeasonName").is_none(), "seasons have none");
+    assert_eq!(items[3]["LocalTrailerCount"], 2);
+    assert_eq!(items[3]["SpecialFeatureCount"], 1, "the featurette");
+    assert_eq!(items[0]["LocalTrailerCount"], 0);
+}

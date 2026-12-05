@@ -668,6 +668,18 @@ sorting uses `CleanName`; `SeriesSortName` uses the series' name.
   MD5 of the .NET type name. Width/Height only when > 0, `IsHD` only
   `true` (height >= 720). Videos always have `VideoType` `VideoFile`
   (DVD/Blu-ray folders not detected yet).
+- From related items (P8.2a2, `jf_api::RelatedItems`, at most three
+  queries per page): `SeriesName` for episodes and seasons and
+  `SeasonName` for episodes (the season item's name, else "Season N"
+  from the episode's season number, else "Season Unknown"), computed
+  from the linked items rather than stored copies; `SeriesStudio` (field)
+  is the series' first studio; songs' `AlbumId` is the parent album;
+  `ArtistItems` (songs, albums, music videos) and `AlbumArtists` (songs,
+  albums) list each distinct name (exact case) that has a `MusicArtist`
+  item, always present, possibly `[]`; `SpecialFeatureCount` counts
+  extras of the display types (Unknown, BehindTheScenes, Clip,
+  DeletedScene, Interview, Sample, Scene, Featurette, Short),
+  `LocalTrailerCount` trailers.
 - Jellyfin writes `"ParentId": null`, `"SeasonId": null`, ... for an
   empty GUID (`JsonNullableGuidConverter`); we leave the property out.
   Clients treat both as absent.

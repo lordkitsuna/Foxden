@@ -21,6 +21,7 @@ use jf_model::generated::objects::BaseItemDto;
 use serde_json::Value;
 
 use crate::DtoOptions;
+use crate::RelatedItems;
 use crate::dto_fields;
 use crate::dto_fields::FieldSettings;
 
@@ -34,6 +35,8 @@ pub struct DtoContext<'a> {
     pub collection_types: &'a HashMap<ItemId, CollectionType>,
     /// Server settings some fields depend on.
     pub fields: FieldSettings<'a>,
+    /// The page's related items.
+    pub related: &'a RelatedItems,
 }
 
 /// The always-present parts of `item`'s DTO.
@@ -81,6 +84,7 @@ pub fn base_item_dto(item: &Item, context: &DtoContext<'_>) -> BaseItemDto {
             .and_then(|extra| extra.as_str().parse::<ExtraType>().ok());
     }
     dto_fields::add_item_fields(&mut dto, item, options, &context.fields);
+    context.related.add_fields(&mut dto, item, options);
     dto
 }
 
@@ -163,6 +167,7 @@ mod tests {
                 by_name_case: PathCase::Insensitive,
                 path_substitutions: &[],
             },
+            related: &RelatedItems::default(),
         };
         let json = serde_json::to_value(base_item_dto(&movie, &context)).expect("json");
         assert_eq!(json["Type"], "Movie");

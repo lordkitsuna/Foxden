@@ -21,7 +21,7 @@ use crate::item_side_rows;
 /// Item storage on top of a pool.
 #[derive(Debug, Clone, Copy)]
 pub struct ItemRepository<'pool> {
-    pool: &'pool PgPool,
+    pub(crate) pool: &'pool PgPool,
 }
 
 impl<'pool> ItemRepository<'pool> {
