@@ -846,3 +846,28 @@ Ported in `jf_api::user_views_routes` (P8.2d), with the obsolete
   "Folders" view (`EnableFolderView`), channels and Live TV
   (`includeExternalContent`), playlists libraries. All need `UserView`
   items, which come with collections, playlists and Live TV.
+
+## Seasons and episodes (`/Shows/{seriesId}/...`)
+
+`TvShowsController.GetSeasons`/`GetEpisodes`, ported in
+`jf_api::tv_shows_routes` and `jf_api::episode_order` (P8.3a). The user
+is `userId` or the caller; an API key or an unknown user means no user
+(no restrictions, no user data), not 404.
+- Seasons: by sort name (seasons sort as `0000`, `0001`, ...: specials
+  first); a user without `DisplayMissingEpisodes` never gets missing
+  (virtual) seasons, whatever `isMissing` says; `isSpecialSeason` keeps
+  or drops season 0; `adjacentTo` has no effect (as in Jellyfin). A
+  series the user may not see: 404 problem details.
+- Episodes: `seasonId` (any season; 404 `"No season exists with Id
+  {id}"`), else `season` number (no such season: empty), else the whole
+  series (404 `"Series not found"`). Missing episodes only for API keys
+  and users with `DisplayMissingEpisodes`. With
+  `DisplaySpecialsWithinSeasons` (default on) a season shows the
+  specials airing in it (`AirsBefore/AfterSeasonNumber`), placed by
+  `AiredEpisodeOrderComparer`; the specials season sorts by sort name. The
+  whole-series list keeps each special once, in its aired season. Then
+  `isMissing`, `startItemId`, `adjacentTo` (the item and its neighbours;
+  an unknown id gives the first item), `sortBy=Random`, paging;
+  `TotalRecordCount` counts before paging.
+- Not yet: episodes outside any season folder are not reachable through
+  seasons (Jellyfin creates virtual seasons for them).

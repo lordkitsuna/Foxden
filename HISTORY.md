@@ -1243,3 +1243,15 @@ commit hashes here; `git log --oneline` has them.
 - Tests: `tests/user_views_routes.rs`; `add_library`/`save_under` moved
   to `tests/common`. Mutation-checked (the final sort-name ordering is
   equivalent to the query's order for ASCII names).
+
+## P8.3a: seasons and episodes
+- PLAN: P8.3 split into a (seasons, episodes) and b (next up, upcoming).
+- jf-api `tv_shows_routes`: `GET /Shows/{seriesId}/Seasons` and
+  `/Episodes` (season by id or number, whole series with specials kept
+  in their aired season, filters, adjacency, random order, paging).
+  `episode_order`: `FilterEpisodesBySeason`, `AiredEpisodeOrderComparer`
+  (a stable insertion sort, since the comparer is not a total order and
+  Rust's sorts may panic on those), specials by sort name.
+- Tests: `tests/tv_shows_routes.rs` (seasons incl. a missing one,
+  episodes in aired order, errors), ordering unit tests;
+  mutation-checked.

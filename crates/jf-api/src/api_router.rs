@@ -28,6 +28,7 @@ use crate::session_routes::SESSION_ROUTES;
 use crate::startup_routes::STARTUP_ROUTES;
 use crate::system_admin_routes::SYSTEM_ADMIN_ROUTES;
 use crate::system_routes::SYSTEM_ROUTES;
+use crate::tv_shows_routes::TV_SHOWS_ROUTES;
 use crate::user_admin_routes::USER_ADMIN_ROUTES;
 use crate::user_library_routes::HIDDEN_USER_LIBRARY_ROUTES;
 use crate::user_library_routes::USER_LIBRARY_ROUTES;
@@ -56,6 +57,7 @@ pub const ROUTE_TABLES: &[&[ApiRoute]] = &[
     STARTUP_ROUTES,
     SYSTEM_ROUTES,
     SYSTEM_ADMIN_ROUTES,
+    TV_SHOWS_ROUTES,
     USER_ROUTES,
     USER_ADMIN_ROUTES,
     USER_LIBRARY_ROUTES,

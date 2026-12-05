@@ -102,6 +102,9 @@ details belong in `docs/wire-format.md`, decisions in `docs/decisions/`.
 - When checking a mutation, confirm the sed (or Python replace) matched:
   `cargo fmt` rewraps lines, and a replace that silently misses makes a
   test look weaker or stronger than it is.
+- Before a mutation run, make sure the unmutated tests compile and
+  pass: a script that counts a build error as a kill reports false
+  kills when a new test does not compile.
 - Item writes (`ItemRepository::save_many`, `save_ancestors`,
   `set_ancestors`) skip rows that are already right
   (`ON CONFLICT ... WHERE ROW(t.*) IS DISTINCT FROM ROW(EXCLUDED.*)`), so

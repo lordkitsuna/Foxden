@@ -569,7 +569,11 @@ Sources: `Emby.Server.Implementations/Library` (10.2K, resolvers 2.5K),
     without Latest).
   - P8.2c `GET /Items/Latest` (grouping by parent, `GroupItems`).
   - P8.2d `UserViewsController` (`/UserViews`, grouping options).
-- P8.3 `TvShowsController` (NextUp, Episodes, Seasons, Upcoming).
+- P8.3 `TvShowsController` (NextUp, Episodes, Seasons, Upcoming), split:
+  - P8.3a `/Shows/{seriesId}/Seasons` and `/Shows/{seriesId}/Episodes`
+    (`Series.GetSeasons`/`GetEpisodes`: season order, specials placed by
+    airs-before/after, missing episodes, `startItemId`, adjacent items).
+  - P8.3b `/Shows/NextUp` and `/Shows/Upcoming` (`TVSeriesManager`).
 - P8.4 Artists, Genres, MusicGenres, Studios, Persons, Years, Filters.
 - P8.5 Search, Suggestions, Movies (recommendations), InstantMix, Trailers.
 - P8.6 `PlaystateController`, user data endpoints, `DisplayPreferences`.
