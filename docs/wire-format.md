@@ -1029,3 +1029,19 @@ Ported in P8.5b.
   by sort name. Person rows list the person's movies (directed, for
   directors), once per IMDb id. `CategoryId`: the baseline's id, or the
   MD5 of the person's name.
+
+## Instant mix (`/Songs/{itemId}/InstantMix`, ...)
+
+Ported in P8.5c (`jf_api::instant_mix_routes`, `MusicManager`).
+- All eight routes follow the item's kind, not the path: a music genre
+  gives its songs; a playlist, album or artist the songs sharing one of
+  its genres; a song itself first, then the songs sharing its genres; any
+  other folder the genres of its songs and its own; anything else an
+  empty list. `/MusicGenres/{name}/InstantMix` uses the name as given (no
+  slug reading); `/Artists/InstantMix` (obsolete) and
+  `/MusicGenres/InstantMix` take the item from `id`.
+- Up to 200 random songs the user may see. An item with no genre gets no
+  genre filter in Jellyfin (empty `GenreIds`), so its mix is any 200
+  songs; we keep that.
+- `QueryResult(0, mix length, first limit)`: the total counts the whole
+  mix, not the page. No user (API key): the item and songs unrestricted.

@@ -1336,3 +1336,9 @@ commit hashes here; `git log --oneline` has them.
 - Tests: `tests/discovery_routes.rs` (4); mutation-checked (a director
   source that also lists actors is equivalent: their rows need
   directing credits).
+
+## P8.5c: instant mix
+- jf-api `instant_mix_routes`: the 8 `InstantMixController` routes, one
+  mix by item kind (`MusicManager.GetInstantMixFromItem`); genre-less
+  items keep Jellyfin's unfiltered random mix.
+- Tests: `tests/instant_mix_routes.rs` (3); mutation-checked. P8.5 is done.

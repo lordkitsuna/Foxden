@@ -21,6 +21,7 @@ mod dto_options;
 mod episode_order;
 mod filters_routes;
 mod folder_storage;
+mod instant_mix_routes;
 mod item_access;
 mod item_dto;
 mod item_list;
