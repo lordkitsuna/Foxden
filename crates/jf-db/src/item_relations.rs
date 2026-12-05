@@ -3,6 +3,7 @@
 //! the items under folders, counted per folder.
 
 use jf_core::ExtraType;
+use jf_core::Item;
 use jf_core::ItemId;
 use sqlx::Postgres;
 use sqlx::QueryBuilder;
@@ -107,6 +108,22 @@ impl ItemRepository<'_> {
             });
         }
         Ok(counts)
+    }
+
+    /// The extras `owner` owns, by sort name (`GetExtras`).
+    ///
+    /// # Errors
+    /// A query fails or a stored value is not valid.
+    pub async fn extras(&self, owner: ItemId) -> Result<Vec<Item>, Error> {
+        let ids = sqlx::query_scalar!(
+            r#"SELECT id FROM items WHERE owner_id = $1 AND extra_type IS NOT NULL
+               ORDER BY sort_name, id"#,
+            owner.as_uuid(),
+        )
+        .fetch_all(self.pool)
+        .await?;
+        let ids: Vec<ItemId> = ids.into_iter().map(ItemId::from_uuid).collect();
+        self.get_many(&ids).await
     }
 
     /// The `MusicArtist` items named exactly one of `names`

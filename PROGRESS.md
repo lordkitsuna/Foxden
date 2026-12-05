@@ -31,6 +31,9 @@ extras counts), loaded once per page. P8.2a3 adds the per-user parts
 access, delete/download rights). The DTO builder lacks only images
 (Phase 9), media sources/streams/chapters (Phase 10) and by-name counts
 (P8.4).
+P8.2b serves one item, the root folder, intros (always none), local
+trailers, special features, favourites and likes
+(`jf_api::user_library_routes`, both URL forms via `UserItemTarget`).
 Phase 7 (library scanning) is in progress: P7.0 gives jf-db a scan
 write path: batch saves (`ItemRepository::save_many`) and ancestor writes
 (`save_ancestors`, subtree moves in `set_ancestors`) that rewrite only
@@ -84,6 +87,5 @@ for P20.9. ADR 0012: wire shape stays exact, values parsed from user data
 may be corrected.
 
 ## Next
-P8.2b (PLAN.md splits P8.2 into a-d): `GET /Items/{itemId}`,
-`/Items/Root`, intros, local trailers, special features, favourites and
-ratings (`UserLibraryController` without Latest).
+P8.2c (PLAN.md splits P8.2 into a-d): `GET /Items/Latest` (grouping by
+parent, `GroupItems`), with its `/Users/{userId}/Items/Latest` form.

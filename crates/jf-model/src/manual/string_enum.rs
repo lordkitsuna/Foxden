@@ -4,6 +4,7 @@
 ///
 /// For each declaration, generates:
 /// - the enum itself (unit variants, `Debug Clone Copy PartialEq Eq Hash`);
+/// - `ALL`, every variant in spec order;
 /// - `as_str(self) -> &'static str` returning the exact spec value;
 /// - `Display` writing the exact spec value;
 /// - `FromStr` (case-insensitive, `eq_ignore_ascii_case`), failing with
@@ -67,6 +68,9 @@ macro_rules! string_enum {
         }
 
         impl $name {
+            /// Every variant, in spec order.
+            pub const ALL: &'static [Self] = &[$name::$first, $( $name::$variant, )*];
+
             /// The exact value in the OpenAPI spec.
             #[must_use]
             pub const fn as_str(self) -> &'static str {

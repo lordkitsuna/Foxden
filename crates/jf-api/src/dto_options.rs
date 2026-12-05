@@ -50,6 +50,24 @@ impl Default for DtoOptions {
 }
 
 impl DtoOptions {
+    /// `new DtoOptions()`: every field but `SeasonUserData` and
+    /// `RefreshState`, plus the client's fields (`AddClientFields`).
+    #[must_use]
+    pub fn all_fields(client: Option<&str>) -> Self {
+        let mut options = Self {
+            fields: ItemFields::ALL
+                .iter()
+                .copied()
+                .filter(|field| {
+                    !matches!(field, ItemFields::SeasonUserData | ItemFields::RefreshState)
+                })
+                .collect(),
+            ..Self::default()
+        };
+        options.add_client_fields(client);
+        options
+    }
+
     /// The options of a list request: `fields`, plus the counts some
     /// clients always get (`AddClientFields`), and `enableImages`,
     /// `enableUserData`, `imageTypeLimit`, `enableImageTypes`.
@@ -123,6 +141,19 @@ mod tests {
 
     fn options(query: &str, client: Option<&str>) -> DtoOptions {
         DtoOptions::from_query(&QueryParams::from_query(query), client).expect("valid")
+    }
+
+    #[test]
+    fn all_fields_leaves_out_two() {
+        let all = DtoOptions::all_fields(None);
+        assert_eq!(all.fields.len(), ItemFields::ALL.len() - 2);
+        assert!(
+            all.contains_field(ItemFields::Overview),
+            "an ordinary field"
+        );
+        assert!(!all.contains_field(ItemFields::SeasonUserData), "excluded");
+        assert!(!all.contains_field(ItemFields::RefreshState), "excluded");
+        assert!(all.enable_user_data && all.enable_images, "both on");
     }
 
     #[test]

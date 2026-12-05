@@ -27,6 +27,8 @@ use crate::startup_routes::STARTUP_ROUTES;
 use crate::system_admin_routes::SYSTEM_ADMIN_ROUTES;
 use crate::system_routes::SYSTEM_ROUTES;
 use crate::user_admin_routes::USER_ADMIN_ROUTES;
+use crate::user_library_routes::HIDDEN_USER_LIBRARY_ROUTES;
+use crate::user_library_routes::USER_LIBRARY_ROUTES;
 use crate::user_routes::HIDDEN_USER_ROUTES;
 use crate::user_routes::USER_ROUTES;
 use crate::user_update_routes::HIDDEN_USER_UPDATE_ROUTES;
@@ -51,6 +53,7 @@ pub const ROUTE_TABLES: &[&[ApiRoute]] = &[
     SYSTEM_ADMIN_ROUTES,
     USER_ROUTES,
     USER_ADMIN_ROUTES,
+    USER_LIBRARY_ROUTES,
     USER_UPDATE_ROUTES,
 ];
 
@@ -62,6 +65,7 @@ pub const HIDDEN_ROUTE_TABLES: &[&[ApiRoute]] = &[
     HIDDEN_ITEM_USER_DATA_ROUTES,
     HIDDEN_QUICK_CONNECT_ROUTES,
     HIDDEN_RESUME_ROUTES,
+    HIDDEN_USER_LIBRARY_ROUTES,
     HIDDEN_USER_ROUTES,
     HIDDEN_USER_UPDATE_ROUTES,
 ];

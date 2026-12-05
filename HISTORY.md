@@ -1204,3 +1204,16 @@ commit hashes here; `git log --oneline` has them.
 - Tests: `list_dtos_carry_the_users_data_and_counts` (series, season,
   library, user root, movie; user data off; API key), access unit tests;
   mutation-checked (20 mutants, all caught after strengthening).
+
+## P8.2b: UserLibraryController without Latest
+- jf-api `user_library_routes`: 9 spec endpoints and their 9 obsolete
+  `/Users/{userId}/...` forms, one handler per action; `UserItemTarget`
+  extractor reads `userId`/`itemId` from the route or the query.
+  `DtoOptions::all_fields` (`new DtoOptions()`); jf-model string enums
+  gain `ALL`.
+- jf-db `ItemRepository::extras(owner)` (by sort name); jf-core
+  `ExtraType::is_special_feature` (`DisplayExtraTypes`), shared with the
+  DTO counts.
+- jf-api tests share `tests/common` (the fixture moved out of
+  `items_routes.rs`); `tests/user_library_routes.rs` (4 tests);
+  mutation-checked.

@@ -783,3 +783,26 @@ returns a device token after login. API keys stay readable (`GET
 - Provider ids stored per user: the full type names of
   `DefaultAuthenticationProvider` and `DefaultPasswordResetProvider`.
 
+
+## One item and its extras (`UserLibraryController`)
+
+Ported in `jf_api::user_library_routes` (P8.2b). Every action takes the
+user from `userId` (query, or the route in the obsolete
+`/Users/{userId}/...` forms; `UserItemTarget` reads both): another user
+needs an administrator (403), no user (an API key without `userId`) or an
+unknown one is 404, the empty item id means the user root folder, an item
+the user may not see is 404.
+- `GET /Items/{itemId}`, `/Items/Root`: one `BaseItemDto` with every
+  field (`new DtoOptions()`: all but `SeasonUserData` and
+  `RefreshState`) plus the client's fields.
+- `GET /Items/{itemId}/Intros`: Jellyfin itself has no intro providers
+  (plugins add them): always `{"Items":[],"TotalRecordCount":0,
+  "StartIndex":0}`.
+- `GET /Items/{itemId}/LocalTrailers`: a JSON array of the trailer
+  extras by sort name (for movies, series, episodes and collections only
+  those the user may see); `/SpecialFeatures`: extras of the display
+  kinds (not trailers, theme songs, theme videos), by sort name.
+- `POST`/`DELETE /UserFavoriteItems/{itemId}`, `POST /UserItems/{itemId}/
+  Rating?likes=` (no `likes` clears the rating), `DELETE .../Rating`: the
+  updated `UserItemDataDto`. Unlike `/UserData` these skip
+  `AssertCanUpdateUser`.

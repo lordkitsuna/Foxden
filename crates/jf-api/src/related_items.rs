@@ -18,19 +18,6 @@ use jf_model::generated::objects::NameGuidPair;
 use crate::ApiError;
 use crate::DtoOptions;
 
-/// Extras shown as special features (`BaseItem.DisplayExtraTypes`).
-const DISPLAY_EXTRA_TYPES: [ExtraType; 9] = [
-    ExtraType::Unknown,
-    ExtraType::BehindTheScenes,
-    ExtraType::Clip,
-    ExtraType::DeletedScene,
-    ExtraType::Interview,
-    ExtraType::Sample,
-    ExtraType::Scene,
-    ExtraType::Featurette,
-    ExtraType::Short,
-];
-
 /// An item's extras, counted for the DTO.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 struct ExtraTotals {
@@ -82,7 +69,7 @@ impl RelatedItems {
                 if count.extra_type == ExtraType::Trailer {
                     totals.trailers += count.count;
                 }
-                if DISPLAY_EXTRA_TYPES.contains(&count.extra_type) {
+                if count.extra_type.is_special_feature() {
                     totals.special_features += count.count;
                 }
             }
