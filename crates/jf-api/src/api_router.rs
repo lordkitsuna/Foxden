@@ -20,6 +20,7 @@ use crate::latest_routes::LATEST_ROUTES;
 use crate::library_routes::LIBRARY_ROUTES;
 use crate::library_structure_routes::LIBRARY_STRUCTURE_ROUTES;
 use crate::localization_routes::LOCALIZATION_ROUTES;
+use crate::next_up_routes::NEXT_UP_ROUTES;
 use crate::quick_connect_routes::HIDDEN_QUICK_CONNECT_ROUTES;
 use crate::quick_connect_routes::QUICK_CONNECT_ROUTES;
 use crate::resume_routes::HIDDEN_RESUME_ROUTES;
@@ -51,6 +52,7 @@ pub const ROUTE_TABLES: &[&[ApiRoute]] = &[
     LIBRARY_ROUTES,
     LIBRARY_STRUCTURE_ROUTES,
     LOCALIZATION_ROUTES,
+    NEXT_UP_ROUTES,
     QUICK_CONNECT_ROUTES,
     RESUME_ROUTES,
     SESSION_ROUTES,

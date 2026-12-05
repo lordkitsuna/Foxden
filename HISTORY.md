@@ -1255,3 +1255,16 @@ commit hashes here; `git log --oneline` has them.
 - Tests: `tests/tv_shows_routes.rs` (seasons incl. a missing one,
   episodes in aired order, errors), ordering unit tests;
   mutation-checked.
+
+## P8.3b: next up and upcoming
+- jf-api `next_up_routes` (`GET /Shows/NextUp`, `/Shows/Upcoming`) and
+  `next_up` (`TVSeriesManager.GetNextUp`: last watched, next by
+  season/number, specials in aired order, resumable and rewatching
+  variants). `episode_order::sort_aired`.
+- jf-db: `ItemQuery::parent_index_number_not`, `min_season_episode`
+  (`SeasonEpisode`); `ItemRepository::recently_played_series`.
+- Choice (ADR 0012): next up under a non-library parent works (Jellyfin
+  finds nothing there).
+- Tests: `tests/next_up_routes.rs` (4); mutation-checked (the specials
+  season exclusion in the last/next queries is equivalent while the
+  season/episode floor applies).

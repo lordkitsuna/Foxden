@@ -871,3 +871,31 @@ is `userId` or the caller; an API key or an unknown user means no user
   `TotalRecordCount` counts before paging.
 - Not yet: episodes outside any season folder are not reachable through
   seasons (Jellyfin creates virtual seasons for them).
+
+## Next up and upcoming (`/Shows/NextUp`, `/Shows/Upcoming`)
+
+`TvShowsController.GetNextUp` with `TVSeriesManager`, and
+`GetUpcomingEpisodes`, ported in `jf_api::next_up_routes`/`next_up`
+(P8.3b).
+- NextUp needs a user (404 otherwise). With `seriesId` naming a series:
+  that series, watched or not (its first episode). Otherwise the series
+  with an episode the user has a play date for under `parentId` (or the
+  user's libraries minus `LatestItemExcludes`), at or after
+  `nextUpDateCutoff`, most recently played first. Jellyfin only finds
+  those under libraries (a series or folder as `parentId` finds nothing);
+  we look under any folder (ADR 0012).
+- Per series: the last watched episode is the played one with the
+  highest season and number (specials season excluded); the next one is
+  the first unplayed, non-missing episode after it (after `IndexNumberEnd`
+  for multi-episode files). With `DisplaySpecialsWithinSeasons`, specials
+  placed by airs-before/after compete in aired order. A started next
+  episode is dropped when `enableResumable=false`. `enableRewatching`
+  adds, per series, the played episode after the most recently played
+  one, and orders everything by when each series was last watched.
+- `TotalRecordCount`: all candidates, or 0 with
+  `enableTotalRecordCount=false` (Jellyfin's `GetResult`).
+- Upcoming: episodes premiering from yesterday (UTC midnight) on, by
+  premiere date then sort name, under `parentId` or the user's
+  libraries; no user needed; `TotalRecordCount` is the page's length.
+- Performance: NextUp runs two or three queries per series (as Jellyfin
+  does); P8.x's query-count work will batch it.

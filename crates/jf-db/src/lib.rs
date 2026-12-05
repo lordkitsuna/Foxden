@@ -46,6 +46,7 @@ pub use item_ancestors::ItemAncestors;
 pub use item_query::ItemPage;
 pub use item_query::ItemQuery;
 pub use item_query::ParentFilter;
+pub use item_query::SeasonEpisode;
 pub use item_query::TotalCount;
 pub use item_relations::ExtraCount;
 pub use item_relations::FolderCount;

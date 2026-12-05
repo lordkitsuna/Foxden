@@ -167,6 +167,39 @@ impl ItemRepository<'_> {
         self.get_many(&ids).await
     }
 
+    /// The series with episodes under `ancestors` that `user` played (at
+    /// or after `cutoff`, if any), most recently played first
+    /// (`GetNextUpSeriesKeys`).
+    ///
+    /// # Errors
+    /// The query fails.
+    pub async fn recently_played_series(
+        &self,
+        user: Uuid,
+        ancestors: &[ItemId],
+        cutoff: Option<DateTime<Utc>>,
+    ) -> Result<Vec<ItemId>, Error> {
+        let ancestors: Vec<Uuid> = ancestors.iter().map(|id| id.as_uuid()).collect();
+        let rows = sqlx::query_scalar!(
+            r#"SELECT i.series_id AS "series_id!"
+               FROM items i
+               JOIN user_data ud ON ud.user_id = $1 AND ud.data_key = i.user_data_key
+               WHERE i.kind = 'Episode' AND i.series_id IS NOT NULL
+                 AND EXISTS (SELECT 1 FROM item_ancestors a
+                             WHERE a.item_id = i.id AND a.ancestor_id = ANY($2))
+               GROUP BY i.series_id
+               HAVING max(ud.last_played_date) IS NOT NULL
+                  AND ($3::timestamptz IS NULL OR max(ud.last_played_date) >= $3)
+               ORDER BY max(ud.last_played_date) DESC, i.series_id"#,
+            user,
+            &ancestors,
+            cutoff,
+        )
+        .fetch_all(self.pool)
+        .await?;
+        Ok(rows.into_iter().map(ItemId::from_uuid).collect())
+    }
+
     /// The `MusicArtist` items named exactly one of `names`
     /// (`FindArtists`), ordered by name and id.
     ///

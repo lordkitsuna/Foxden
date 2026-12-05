@@ -76,6 +76,10 @@ pub struct ItemQuery {
     pub is_resumable: Option<bool>,
     pub index_number: Option<i32>,
     pub parent_index_number: Option<i32>,
+    /// Season number other than this (items without one pass).
+    pub parent_index_number_not: Option<i32>,
+    /// At or after this season and episode (`MinParentAndIndexNumber`).
+    pub min_season_episode: Option<SeasonEpisode>,
     pub years: Vec<i32>,
     pub values: ValueFilters,
     pub ratings: RatingFilters,
@@ -100,6 +104,13 @@ pub struct ItemQuery {
     pub start_index: u32,
     pub limit: Option<u32>,
     pub total_count: TotalCount,
+}
+
+/// A season and episode number.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SeasonEpisode {
+    pub season: i32,
+    pub episode: i32,
 }
 
 /// One page of results.
@@ -316,6 +327,19 @@ impl ItemQuery {
         }
         if let Some(index) = self.parent_index_number {
             sql.push(" AND i.parent_index_number = ").push_bind(index);
+        }
+        if let Some(index) = self.parent_index_number_not {
+            sql.push(" AND i.parent_index_number IS DISTINCT FROM ")
+                .push_bind(index);
+        }
+        if let Some(min) = self.min_season_episode {
+            sql.push(" AND (i.parent_index_number > ")
+                .push_bind(min.season)
+                .push(" OR (i.parent_index_number = ")
+                .push_bind(min.season)
+                .push(" AND i.index_number >= ")
+                .push_bind(min.episode)
+                .push("))");
         }
         if !self.years.is_empty() {
             sql.push(" AND i.production_year = ANY(")

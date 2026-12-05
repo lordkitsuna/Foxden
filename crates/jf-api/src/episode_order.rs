@@ -60,6 +60,11 @@ pub fn sort_season_episodes(episodes: &mut [&Item], season: &Item) {
     }
 }
 
+/// Sorts episodes in aired order (`ItemSortBy.AiredEpisodeOrder`).
+pub fn sort_aired(episodes: &mut [&Item]) {
+    insertion_sort(episodes, aired_order);
+}
+
 fn insertion_sort(items: &mut [&Item], compare: impl Fn(&Item, &Item) -> Ordering) {
     for index in 1..items.len() {
         let mut position = index;

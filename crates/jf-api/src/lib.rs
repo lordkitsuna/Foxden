@@ -33,6 +33,8 @@ mod localization_routes;
 mod log_files;
 mod negotiation;
 mod network_interface;
+mod next_up;
+mod next_up_routes;
 mod policy;
 mod published_override;
 mod query_params;

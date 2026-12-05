@@ -41,7 +41,8 @@ options (`jf_api::user_views_routes`; grouped and preset views need
 P8.3a serves a series' seasons and episodes (`jf_api::tv_shows_routes`,
 `episode_order`: specials within seasons, aired order); episodes outside
 season folders are not yet reachable through seasons (no virtual
-seasons).
+seasons). P8.3b serves next up and upcoming (`jf_api::next_up_routes`;
+next up runs per-series queries, to batch in P8.x). P8.3 is done.
 Phase 7 (library scanning) is in progress: P7.0 gives jf-db a scan
 write path: batch saves (`ItemRepository::save_many`) and ancestor writes
 (`save_ancestors`, subtree moves in `set_ancestors`) that rewrite only
@@ -95,5 +96,5 @@ for P20.9. ADR 0012: wire shape stays exact, values parsed from user data
 may be corrected.
 
 ## Next
-P8.3b (PLAN.md splits P8.3 into a-b): `GET /Shows/NextUp` and
-`/Shows/Upcoming` (`TVSeriesManager`).
+P8.4: Artists, Genres, MusicGenres, Studios, Persons, Years and Filters
+controllers (by-name items); split it in PLAN.md first.
