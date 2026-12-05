@@ -27,6 +27,7 @@ use crate::ItemsRequest;
 use crate::Negotiation;
 use crate::QueryParams;
 use crate::item_list;
+use crate::items_request;
 use crate::user_checks;
 
 /// The item list routes.
@@ -34,6 +35,13 @@ pub const ITEMS_ROUTES: &[ApiRoute] = &[ApiRoute {
     method: Method::GET,
     path: "/Items",
     endpoint: |filter| on(filter, get_items),
+}];
+
+/// `GET /Trailers` (`TrailersController`): `GET /Items` for trailers.
+pub const TRAILERS_ROUTES: &[ApiRoute] = &[ApiRoute {
+    method: Method::GET,
+    path: "/Trailers",
+    endpoint: |filter| on(filter, get_trailers),
 }];
 
 /// `GET /Users/{userId}/Items`: obsolete and left out of the spec
@@ -54,6 +62,23 @@ async fn get_items(
 ) -> Result<Response, ApiError> {
     let country = state.config.server().metadata_country_code.clone();
     let request = ItemsRequest::from_query(&params, &country)?;
+    list_items(&state, &authorized, &negotiation, &params, request).await
+}
+
+/// `GET /Trailers`: `GetItems` with the kinds set to `Trailer` (the
+/// request's `includeItemTypes` and `indexNumber` are not passed on).
+async fn get_trailers(
+    authorized: Authorized<DefaultPolicy>,
+    State(state): State<AppState>,
+    negotiation: Negotiation,
+    params: QueryParams,
+) -> Result<Response, ApiError> {
+    let country = state.config.server().metadata_country_code.clone();
+    let mut request = ItemsRequest::from_query(&params, &country)?;
+    request.query.include_kinds = vec![ItemKind::Trailer];
+    request.query.index_number = None;
+    // The BoxSet rule of `GetItems` looks at the kinds it is given.
+    request.parent_id = items_request::optional_guid(&params, "parentId")?;
     list_items(&state, &authorized, &negotiation, &params, request).await
 }
 

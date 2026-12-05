@@ -1326,3 +1326,13 @@ commit hashes here; `git log --oneline` has them.
   artist search via `used_by`, hints with series/album/artist data);
   `RelatedItems::item`.
 - Tests: `tests/search_routes.rs`; mutation-checked.
+
+## P8.5b: trailers, suggestions, movie recommendations
+- jf-api: `GET /Trailers` (`items_routes::TRAILERS_ROUTES`),
+  `suggestions_routes` (`/Items/Suggestions`, hidden
+  `/Users/{userId}/Suggestions`; the caller's restrictions apply without
+  `userId`, ADR 0012), `movies_routes` (`/Movies/Recommendations`: four
+  lazy sources taken in Jellyfin's turns, rows sorted by kind).
+- Tests: `tests/discovery_routes.rs` (4); mutation-checked (a director
+  source that also lists actors is equivalent: their rows need
+  directing credits).

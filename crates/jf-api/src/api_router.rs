@@ -17,11 +17,13 @@ use crate::item_user_data_routes::HIDDEN_ITEM_USER_DATA_ROUTES;
 use crate::item_user_data_routes::ITEM_USER_DATA_ROUTES;
 use crate::items_routes::HIDDEN_ITEMS_ROUTES;
 use crate::items_routes::ITEMS_ROUTES;
+use crate::items_routes::TRAILERS_ROUTES;
 use crate::latest_routes::HIDDEN_LATEST_ROUTES;
 use crate::latest_routes::LATEST_ROUTES;
 use crate::library_routes::LIBRARY_ROUTES;
 use crate::library_structure_routes::LIBRARY_STRUCTURE_ROUTES;
 use crate::localization_routes::LOCALIZATION_ROUTES;
+use crate::movies_routes::MOVIES_ROUTES;
 use crate::next_up_routes::NEXT_UP_ROUTES;
 use crate::quick_connect_routes::HIDDEN_QUICK_CONNECT_ROUTES;
 use crate::quick_connect_routes::QUICK_CONNECT_ROUTES;
@@ -30,6 +32,8 @@ use crate::resume_routes::RESUME_ROUTES;
 use crate::search_routes::SEARCH_ROUTES;
 use crate::session_routes::SESSION_ROUTES;
 use crate::startup_routes::STARTUP_ROUTES;
+use crate::suggestions_routes::HIDDEN_SUGGESTIONS_ROUTES;
+use crate::suggestions_routes::SUGGESTIONS_ROUTES;
 use crate::system_admin_routes::SYSTEM_ADMIN_ROUTES;
 use crate::system_routes::SYSTEM_ROUTES;
 use crate::tv_shows_routes::TV_SHOWS_ROUTES;
@@ -58,14 +62,17 @@ pub const ROUTE_TABLES: &[&[ApiRoute]] = &[
     LIBRARY_ROUTES,
     LIBRARY_STRUCTURE_ROUTES,
     LOCALIZATION_ROUTES,
+    MOVIES_ROUTES,
     NEXT_UP_ROUTES,
     QUICK_CONNECT_ROUTES,
     RESUME_ROUTES,
     SEARCH_ROUTES,
     SESSION_ROUTES,
     STARTUP_ROUTES,
+    SUGGESTIONS_ROUTES,
     SYSTEM_ROUTES,
     SYSTEM_ADMIN_ROUTES,
+    TRAILERS_ROUTES,
     TV_SHOWS_ROUTES,
     USER_ROUTES,
     USER_ADMIN_ROUTES,
@@ -84,6 +91,7 @@ pub const HIDDEN_ROUTE_TABLES: &[&[ApiRoute]] = &[
     HIDDEN_LATEST_ROUTES,
     HIDDEN_QUICK_CONNECT_ROUTES,
     HIDDEN_RESUME_ROUTES,
+    HIDDEN_SUGGESTIONS_ROUTES,
     HIDDEN_USER_LIBRARY_ROUTES,
     HIDDEN_USER_ROUTES,
     HIDDEN_USER_UPDATE_ROUTES,

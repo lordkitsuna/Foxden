@@ -1004,3 +1004,28 @@ by-name artist (unsaved if new).
   only); `Series` for episodes and seasons, `Status` for series, artists
   and album artist for albums and songs, `Album`/`AlbumId` for songs in an
   album folder (else the tagged album name). Image tags come with Phase 9.
+
+## Trailers, suggestions, movie recommendations
+
+Ported in P8.5b.
+- `GET /Trailers` (`jf_api::items_routes`): `GET /Items` with the kinds
+  set to `Trailer` (the request's `includeItemTypes` and `indexNumber` are
+  not passed on, as in Jellyfin).
+- `GET /Items/Suggestions` and the obsolete `/Users/{userId}/Suggestions`
+  (`jf_api::suggestions_routes`): random non-virtual items of `type` and
+  `mediaType`, every field. Jellyfin ignores the caller when no `userId`
+  is sent, so a restricted user would see everything; we apply the
+  caller's restrictions (ADR 0012). `TotalRecordCount` is the page's
+  length unless `enableTotalRecordCount=true`.
+- `GET /Movies/Recommendations` (`jf_api::movies_routes`): sources are
+  the 7 most recently played movies, up to 10 random liked or favourite
+  movies (and trailers, with `EnableExternalContentInSuggestions`) not
+  among them, the directors of the 6 most recent, and all their people
+  (Jellyfin's exclusion of directors never applies). Rows are taken in
+  turns (recent, recent, liked, liked, director, actor) until
+  `categoryLimit` (5) rows, each with up to `itemLimit` (8) items, then
+  sorted by `RecommendationType`. "Similar" rows ignore their baseline in
+  Jellyfin (the same first movies every time); ours are the first movies
+  by sort name. Person rows list the person's movies (directed, for
+  directors), once per IMDb id. `CategoryId`: the baseline's id, or the
+  MD5 of the person's name.
