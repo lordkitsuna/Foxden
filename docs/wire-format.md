@@ -929,3 +929,18 @@ or unknown user means no restrictions.
   with the item it would be (Jellyfin creates it). Genre names with `-`
   are first looked up with `-` as `&`, `/`, `?`; Jellyfin stops there (an
   empty genre, a 404 music genre), we then use the name as written.
+
+## Artists (`/Artists`, `/Artists/AlbumArtists`, `/Artists/{name}`)
+
+`ArtistsController`, in `jf_api::by_name_routes` (P8.4c), on the same
+list machinery as genres: `MusicArtist` items (library folders and
+by-name ones) whose clean name the visible items use as `Artist`
+(`/Artists`) or `AlbumArtist` (`/Artists/AlbumArtists`) values;
+`mediaTypes`, item kinds and `parentId` limit those items. Unlike the
+genre lists, user data follows `enableUserData`, and `genres`,
+`genreIds`, `studios`, `studioIds`, `tags`, `officialRatings`, `years`
+and the user-data `filters` (likes, favourites, played) apply to the
+artists themselves, as in Jellyfin; `person*` and `minCommunityRating`
+are accepted and unused there too. `/Artists/{name}`: the artist with
+exactly that name, a library folder before a by-name one, else the
+by-name artist (unsaved if new).

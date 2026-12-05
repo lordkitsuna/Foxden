@@ -47,11 +47,16 @@ async fn with_names(f: &Fixture) {
         f.database.items().save(&movie).await.expect("saves");
     }
     let music = add_library(f, "Music", LibraryType::Music).await;
-    let mut song = item(ItemKind::Audio, "/music/a.flac", "Song", Some(&music));
+    let mut can = item(ItemKind::MusicArtist, "/music/Can", "Can", Some(&music));
+    can.dates.production_year = Some(1968);
+    save_under(f, &can, &music).await;
+    let mut song = item(ItemKind::Audio, "/music/Can/a.flac", "Song", Some(&can));
     song.is_folder = false;
     song.media_type = Some(MediaType::Audio);
     song.values.genres = vec!["Rock".to_owned(), "Rock/Pop".to_owned()];
-    save_under(f, &song, &music).await;
+    song.values.artists = vec!["Can".to_owned(), "Damo Suzuki".to_owned()];
+    song.values.album_artists = vec!["Can".to_owned()];
+    save_under(f, &song, &can).await;
     let sort = SortSettings::default();
     let settings = ByNameSettings {
         data_dir: Path::new("/data"),
@@ -217,4 +222,44 @@ async fn one_by_name_item(pool: PgPool) {
     assert_eq!(rock["Type"], "MusicGenre");
     let slug = get_json("/MusicGenres/Rock-Pop".to_owned()).await;
     assert_eq!(slug["Name"], "Rock/Pop", "a slug's - read as /");
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn artists_and_album_artists(pool: PgPool) {
+    let f = fixture(pool).await;
+    with_names(&f).await;
+    let artists = list(&f, "admin-token", "/Artists").await;
+    assert_eq!(names(&artists), ["Can", "Damo Suzuki"]);
+    assert_eq!(artists["Items"][0]["Type"], "MusicArtist");
+    assert!(artists["Items"][0]["UserData"].is_object(), "user data on");
+    let album_artists = list(&f, "admin-token", "/Artists/AlbumArtists").await;
+    assert_eq!(names(&album_artists), ["Can"]);
+    let by_year = list(&f, "admin-token", "/Artists?years=1968").await;
+    assert_eq!(names(&by_year), ["Can"], "filters apply to the artists");
+    assert!(names(&list(&f, "erin-token", "/Artists").await).is_empty());
+    let videos = list(&f, "admin-token", "/Artists?mediaTypes=Video").await;
+    assert!(names(&videos).is_empty(), "no artist credited on a video");
+    // A by-name Can as well (e.g. locked): the folder still wins.
+    let by_name_can = jf_core::artist_id("Can", Path::new("/data"), PathCase::Insensitive);
+    let mut stray = jf_core::Item::new(by_name_can, ItemKind::MusicArtist, "Can");
+    stray.is_folder = true;
+    f.database.items().save(&stray).await.expect("saves");
+    let (_, body) = get(&f, "admin-token", "/Artists/Can").await;
+    let can: Value = serde_json::from_str(&body).expect("JSON");
+    assert_eq!(can["Id"], artists["Items"][0]["Id"], "the library folder");
+    assert_eq!(can["IsFolder"], true);
+    let (_, body) = get(&f, "admin-token", "/Artists/Damo%20Suzuki").await;
+    let damo: Value = serde_json::from_str(&body).expect("JSON");
+    let id = jf_core::artist_id("Damo Suzuki", Path::new("/data"), PathCase::Insensitive);
+    assert_eq!(damo["Id"], id.as_uuid().simple().to_string(), "by name");
+    let (status, _) = post(
+        &f,
+        "admin-token",
+        &format!("/UserFavoriteItems/{id}"),
+        &Value::Null,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let favorites = list(&f, "admin-token", "/Artists?filters=IsFavorite").await;
+    assert_eq!(names(&favorites), ["Damo Suzuki"]);
 }

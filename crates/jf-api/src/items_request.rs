@@ -142,7 +142,7 @@ fn read_dates_and_names(params: &QueryParams, query: &mut ItemQuery) -> Result<(
     Ok(())
 }
 
-fn value_filters(params: &QueryParams) -> ValueFilters {
+pub(crate) fn value_filters(params: &QueryParams) -> ValueFilters {
     ValueFilters {
         genres: params.pipe_list("genres"),
         genre_ids: guids(params, "genreIds"),
@@ -169,7 +169,10 @@ fn value_filters(params: &QueryParams) -> ValueFilters {
     }
 }
 
-fn rating_filters(params: &QueryParams, server_country: &str) -> Result<RatingFilters, ApiError> {
+pub(crate) fn rating_filters(
+    params: &QueryParams,
+    server_country: &str,
+) -> Result<RatingFilters, ApiError> {
     let score = |name: &str| {
         params
             .get(name)

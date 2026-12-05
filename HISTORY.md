@@ -1291,3 +1291,10 @@ commit hashes here; `git log --oneline` has them.
   `/Persons` and their `/{name}` items (8 endpoints); slug lookups; per
   entry counts and real totals (ADR 0012 corrections, documented).
 - Tests: `tests/by_name_routes.rs` (4); mutation-checked.
+
+## P8.4c: artists
+- jf-api `by_name_routes`: `/Artists`, `/Artists/AlbumArtists`,
+  `/Artists/{name}` (`ListKind::Artists`/`AlbumArtists` with media types,
+  user data and the outer artist filters; folder artists first by name).
+  `items_request::value_filters`/`rating_filters` shared.
+- Tests: `artists_and_album_artists`; mutation-checked.

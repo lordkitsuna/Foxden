@@ -12,6 +12,7 @@ use axum::routing::on;
 use jf_core::Item;
 use jf_core::ItemId;
 use jf_core::ItemKind;
+use jf_core::MediaType;
 use jf_core::PathCase;
 use jf_db::ContentRestrictions;
 use jf_db::ItemQuery;
@@ -19,6 +20,7 @@ use jf_db::PeopleQuery;
 use jf_db::TotalCount;
 use jf_db::UsedBy;
 use jf_db::UserDetails;
+use jf_db::ValueFilters;
 use jf_model::generated::enums::BaseItemKind;
 use jf_model::generated::enums::CollectionType;
 use jf_model::generated::enums::ItemFilter;
@@ -76,6 +78,21 @@ pub const BY_NAME_ROUTES: &[ApiRoute] = &[
     },
     ApiRoute {
         method: Method::GET,
+        path: "/Artists",
+        endpoint: |filter| on(filter, get_artists),
+    },
+    ApiRoute {
+        method: Method::GET,
+        path: "/Artists/AlbumArtists",
+        endpoint: |filter| on(filter, get_album_artists),
+    },
+    ApiRoute {
+        method: Method::GET,
+        path: "/Artists/{name}",
+        endpoint: |filter| on(filter, get_artist_by_name),
+    },
+    ApiRoute {
+        method: Method::GET,
         path: "/Persons/{name}",
         endpoint: |filter| on(filter, get_person),
     },
@@ -114,12 +131,88 @@ async fn get_studios(
     negotiation.json(&result)
 }
 
+/// `GET /Artists`: artists the matching items credit (`Artist` values).
+async fn get_artists(
+    authorized: Authorized<DefaultPolicy>,
+    State(state): State<AppState>,
+    negotiation: Negotiation,
+    params: QueryParams,
+) -> Result<Response, ApiError> {
+    let result = by_name_list(&state, &authorized, &params, ListKind::Artists).await?;
+    negotiation.json(&result)
+}
+
+/// `GET /Artists/AlbumArtists`: album artists (`AlbumArtist` values).
+async fn get_album_artists(
+    authorized: Authorized<DefaultPolicy>,
+    State(state): State<AppState>,
+    negotiation: Negotiation,
+    params: QueryParams,
+) -> Result<Response, ApiError> {
+    let result = by_name_list(&state, &authorized, &params, ListKind::AlbumArtists).await?;
+    negotiation.json(&result)
+}
+
+/// `GET /Artists/{name}` (`GetArtistByName`): the library artist with
+/// exactly that name (a folder one first), else the by-name artist.
+async fn get_artist_by_name(
+    authorized: Authorized<DefaultPolicy>,
+    State(state): State<AppState>,
+    Path(name): Path<String>,
+    negotiation: Negotiation,
+    params: QueryParams,
+) -> Result<Response, ApiError> {
+    let user = request_user(&state, &authorized, &params).await?;
+    let named = state
+        .database
+        .items()
+        .artists_named(std::slice::from_ref(&name))
+        .await?;
+    let ids: Vec<ItemId> = named.iter().map(|artist| artist.id).collect();
+    let mut artists = state.database.items().get_many(&ids).await?;
+    // `OrderBy(i => i.IsAccessedByName ? 1 : 0)`: folders first.
+    artists.sort_by_key(|artist| artist.links.parent_id.is_none());
+    let artist = match artists.into_iter().next() {
+        Some(artist) => artist,
+        None => {
+            let settings = by_name_settings(&state);
+            match item_list::item(&state, settings.id(ItemKind::MusicArtist, &name)).await? {
+                Some(artist) => artist,
+                None => settings.unsaved(ItemKind::MusicArtist, &name),
+            }
+        }
+    };
+    let options = DtoOptions::all_fields(authorized.auth.info.client.as_deref());
+    let mut dtos = item_list::item_dtos(&state, &[artist], &options, user.as_ref()).await?;
+    negotiation.json(&dtos.pop())
+}
+
 /// Which list.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ListKind {
     Genres,
     MusicGenres,
     Studios,
+    /// Artists (`Artist` values).
+    Artists,
+    /// Album artists (`AlbumArtist` values).
+    AlbumArtists,
+}
+
+impl ListKind {
+    /// The value kinds the list's names come from.
+    const fn value_kind(self) -> &'static str {
+        match self {
+            Self::Genres | Self::MusicGenres => "Genre",
+            Self::Studios => "Studio",
+            Self::Artists => "Artist",
+            Self::AlbumArtists => "AlbumArtist",
+        }
+    }
+
+    const fn is_artists(self) -> bool {
+        matches!(self, Self::Artists | Self::AlbumArtists)
+    }
 }
 
 /// `GetItemValues` through the controllers: the by-name items used by
@@ -133,19 +226,17 @@ async fn by_name_list(
 ) -> Result<BaseItemDtoQueryResult, ApiError> {
     let user = request_user(state, authorized, params).await?;
     let mut options = DtoOptions::from_query(params, authorized.auth.info.client.as_deref())?;
-    options.enable_user_data = false;
+    // Only the artist lists honour `enableUserData`.
+    if !list.is_artists() {
+        options.enable_user_data = false;
+    }
     let include: Vec<BaseItemKind> = params.comma_list("includeItemTypes");
-    let mut items = ItemQuery {
-        user_id: user.as_ref().map(|user| user.id),
-        restrictions: user.as_ref().map(ContentRestrictions::for_user),
-        include_kinds: items_request::kinds(&include),
-        exclude_kinds: items_request::kinds(&params.comma_list("excludeItemTypes")),
-        ..ItemQuery::default()
-    };
+    let mut items = matching_items(params, user.as_ref(), &include, list);
     let mut kind = match list {
         ListKind::Genres => ItemKind::Genre,
         ListKind::MusicGenres => ItemKind::MusicGenre,
         ListKind::Studios => ItemKind::Studio,
+        ListKind::Artists | ListKind::AlbumArtists => ItemKind::MusicArtist,
     };
     if let Some(parent_id) = items_request::optional_guid(params, "parentId")? {
         let parent_id = ItemId::from_uuid(parent_id);
@@ -159,20 +250,16 @@ async fn by_name_list(
             _ => items.ids = vec![parent_id],
         }
     }
-    let value_kinds = vec![
-        if list == ListKind::Studios {
-            "Studio"
-        } else {
-            "Genre"
-        }
-        .to_owned(),
-    ];
+    let value_kinds = vec![list.value_kind().to_owned()];
     let start_index = params.optional::<i32>("startIndex")?;
     let used_by = UsedBy {
         items: Box::new(items.clone()),
         value_kinds: value_kinds.clone(),
     };
-    let query = list_query(params, user.as_ref(), kind, used_by)?;
+    let mut query = list_query(params, user.as_ref(), kind, used_by)?;
+    if list.is_artists() {
+        add_artist_filters(state, params, &mut query)?;
+    }
     let page = state.database.items().query(&query).await?;
     let mut dtos = item_list::item_dtos(state, &page.items, &options, user.as_ref()).await?;
     if !include.is_empty() {
@@ -186,6 +273,31 @@ async fn by_name_list(
             .unwrap_or_else(|| i32::try_from(dtos.len()).unwrap_or(i32::MAX)),
         items: dtos,
     })
+}
+
+/// The items whose values count: what the user may see, of the kinds
+/// and (artist lists) media types asked for.
+fn matching_items(
+    params: &QueryParams,
+    user: Option<&UserDetails>,
+    include: &[BaseItemKind],
+    list: ListKind,
+) -> ItemQuery {
+    let mut items = ItemQuery {
+        user_id: user.map(|user| user.id),
+        restrictions: user.map(ContentRestrictions::for_user),
+        include_kinds: items_request::kinds(include),
+        exclude_kinds: items_request::kinds(&params.comma_list("excludeItemTypes")),
+        ..ItemQuery::default()
+    };
+    if list.is_artists() {
+        items.media_types = params
+            .comma_list::<String>("mediaTypes")
+            .iter()
+            .filter_map(|name| items_request::named(MediaType::ALL, name, |kind| kind.as_str()))
+            .collect();
+    }
+    items
 }
 
 /// The by-name items of `kind` used as `used_by` says, with the
@@ -217,6 +329,42 @@ fn list_query(
         used_by: Some(used_by),
         ..ItemQuery::default()
     })
+}
+
+/// The artist lists' filters on the artists themselves (Jellyfin's outer
+/// query): genres, studios, tags, official ratings, years and the
+/// `filters` that concern user data. Person filters and
+/// `minCommunityRating` are accepted and, as in Jellyfin, unused.
+fn add_artist_filters(
+    state: &AppState,
+    params: &QueryParams,
+    query: &mut ItemQuery,
+) -> Result<(), ApiError> {
+    let values = items_request::value_filters(params);
+    query.values = ValueFilters {
+        genres: values.genres,
+        genre_ids: values.genre_ids,
+        tags: values.tags,
+        studios: values.studios,
+        studio_ids: values.studio_ids,
+        ..ValueFilters::default()
+    };
+    let country = state.config.server().metadata_country_code.clone();
+    let ratings = items_request::rating_filters(params, &country)?;
+    query.ratings.official_ratings = ratings.official_ratings;
+    query.years = params.comma_list("years");
+    for filter in params.comma_list::<ItemFilter>("filters") {
+        match filter {
+            ItemFilter::Dislikes => query.is_liked = Some(false),
+            ItemFilter::Likes => query.is_liked = Some(true),
+            ItemFilter::IsFavorite => query.is_favorite = Some(true),
+            ItemFilter::IsFavoriteOrLikes => query.is_favorite_or_liked = Some(true),
+            ItemFilter::IsPlayed => query.is_played = Some(true),
+            ItemFilter::IsUnplayed => query.is_played = Some(false),
+            _ => {}
+        }
+    }
+    Ok(())
 }
 
 /// Whether `parent` is a music or music video library.
