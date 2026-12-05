@@ -103,7 +103,7 @@ async fn resume_items(
     }
     let page = state.database.items().query(&query).await?;
     let total = page.total_record_count;
-    let items = item_list::item_dtos(state, &page.items, &options).await?;
+    let items = item_list::item_dtos(state, &page.items, &options, Some(&user)).await?;
     let result = BaseItemDtoQueryResult {
         start_index: start_index.unwrap_or(0),
         total_record_count: total

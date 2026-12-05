@@ -17,6 +17,7 @@ use crate::ApiError;
 use crate::AppState;
 use crate::DtoOptions;
 use crate::RelatedItems;
+use crate::UserDataBatch;
 use crate::dto_fields::FieldSettings;
 use crate::item_dto;
 use crate::item_dto::DtoContext;
@@ -94,6 +95,7 @@ pub async fn item_dtos(
     state: &AppState,
     items: &[Item],
     options: &DtoOptions,
+    user: Option<&UserDetails>,
 ) -> Result<Vec<BaseItemDto>, ApiError> {
     let mut collection_types = HashMap::new();
     if items
@@ -110,6 +112,10 @@ pub async fn item_dtos(
         }
     }
     let related = RelatedItems::load(&state.database, items, options).await?;
+    let batch = match user {
+        Some(user) => Some(UserDataBatch::load(state, user, items, options).await?),
+        None => None,
+    };
     let server = state.config.server();
     let by_name_case = if server.enable_normalized_item_by_name_ids {
         PathCase::Insensitive
@@ -126,6 +132,7 @@ pub async fn item_dtos(
             path_substitutions: &server.path_substitutions,
         },
         related: &related,
+        user: batch.as_ref(),
     };
     Ok(items
         .iter()

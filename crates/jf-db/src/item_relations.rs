@@ -1,11 +1,15 @@
 //! Lookups the DTO builder makes for a page of items: how many extras of
-//! each kind the items own, and which artist items carry given names.
+//! each kind the items own, which artist items carry given names, and
+//! the items under folders, counted per folder.
 
 use jf_core::ExtraType;
 use jf_core::ItemId;
+use sqlx::Postgres;
+use sqlx::QueryBuilder;
 use uuid::Uuid;
 
 use crate::Error;
+use crate::ItemQuery;
 use crate::ItemRepository;
 
 /// How many extras of one kind an item owns.
@@ -23,7 +27,62 @@ pub struct NamedItem {
     pub name: String,
 }
 
+/// Items under one folder that match a query.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FolderCount {
+    pub folder: ItemId,
+    pub total: i64,
+    /// Of those, the ones the query's user has not played (0 for child
+    /// counts).
+    pub unplayed: i64,
+}
+
 impl ItemRepository<'_> {
+    /// For each of `folders`, its descendants matching `query` (whose
+    /// parent is ignored), and how many of them the query's user has not
+    /// played. Folders without matches are left out.
+    ///
+    /// # Errors
+    /// The query fails.
+    pub async fn descendant_counts(
+        &self,
+        query: &ItemQuery,
+        folders: &[ItemId],
+    ) -> Result<Vec<FolderCount>, Error> {
+        self.folder_counts(query.descendant_counts_sql(folders))
+            .await
+    }
+
+    /// For each of `folders`, its direct children matching `query`.
+    ///
+    /// # Errors
+    /// The query fails.
+    pub async fn child_counts(
+        &self,
+        query: &ItemQuery,
+        folders: &[ItemId],
+    ) -> Result<Vec<FolderCount>, Error> {
+        self.folder_counts(query.child_counts_sql(folders)).await
+    }
+
+    async fn folder_counts(
+        &self,
+        mut sql: QueryBuilder<Postgres>,
+    ) -> Result<Vec<FolderCount>, Error> {
+        use sqlx::Row;
+
+        let rows = sql.build().fetch_all(self.pool).await?;
+        let mut counts = Vec::with_capacity(rows.len());
+        for row in rows {
+            counts.push(FolderCount {
+                folder: ItemId::from_uuid(row.try_get::<Uuid, _>("group_id")?),
+                total: row.try_get("total")?,
+                unplayed: row.try_get("unplayed")?,
+            });
+        }
+        Ok(counts)
+    }
+
     /// The extras owned by `owners`, counted by kind (`GetExtras`).
     ///
     /// # Errors

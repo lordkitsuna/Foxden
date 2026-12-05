@@ -48,6 +48,7 @@ pub use item_query::ItemQuery;
 pub use item_query::ParentFilter;
 pub use item_query::TotalCount;
 pub use item_relations::ExtraCount;
+pub use item_relations::FolderCount;
 pub use item_relations::NamedItem;
 pub use item_repository::ItemRepository;
 pub use library_repository::LibraryRepository;

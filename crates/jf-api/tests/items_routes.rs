@@ -548,43 +548,7 @@ async fn user_data_errors(pool: PgPool) {
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn a_series_counts_its_unplayed_episodes(pool: PgPool) {
     let f = fixture(pool).await;
-    let series = item(
-        ItemKind::Series,
-        "/kids/Bluey Show",
-        "Bluey Show",
-        Some(&f.kids),
-    );
-    let mut episodes = Vec::new();
-    for number in 1..=2 {
-        let path = format!("/kids/Bluey Show/E{number}.mkv");
-        let mut episode = item(
-            ItemKind::Episode,
-            &path,
-            &format!("E{number}"),
-            Some(&series),
-        );
-        episode.is_folder = false;
-        episode.links.series_id = Some(series.id);
-        episodes.push(episode);
-    }
-    let items = f.database.items();
-    let root_ancestors = items.ancestors(f.kids.id).await.expect("ancestors");
-    items.save(&series).await.expect("series");
-    let mut series_ancestors = vec![f.kids.id];
-    series_ancestors.extend(root_ancestors);
-    items
-        .set_ancestors(series.id, &series_ancestors)
-        .await
-        .expect("ancestors");
-    let mut episode_ancestors = vec![series.id];
-    episode_ancestors.extend(series_ancestors);
-    for episode in &episodes {
-        items.save(episode).await.expect("episode");
-        items
-            .set_ancestors(episode.id, &episode_ancestors)
-            .await
-            .expect("ancestors");
-    }
+    let (series, episodes) = add_show(&f).await;
     let uri = format!("/UserItems/{}/UserData", series.id);
     let data = user_data(&f, "erin-token", &uri, None).await;
     assert_eq!(
@@ -717,4 +681,161 @@ async fn related_items_fill_names_and_counts(pool: PgPool) {
     assert_eq!(items[3]["LocalTrailerCount"], 2);
     assert_eq!(items[3]["SpecialFeatureCount"], 1, "the featurette");
     assert_eq!(items[0]["LocalTrailerCount"], 0);
+}
+
+/// "Bluey Show" in Kids: a series with two episodes in its folder, saved
+/// with their ancestors.
+async fn add_show(f: &Fixture) -> (Item, Vec<Item>) {
+    let mut series = item(
+        ItemKind::Series,
+        "/kids/Bluey Show",
+        "Bluey Show",
+        Some(&f.kids),
+    );
+    series.run_time_ticks = Some(200);
+    let mut episodes = Vec::new();
+    for number in 1..=2 {
+        let path = format!("/kids/Bluey Show/E{number}.mkv");
+        let mut episode = item(
+            ItemKind::Episode,
+            &path,
+            &format!("E{number}"),
+            Some(&series),
+        );
+        episode.is_folder = false;
+        episode.links.series_id = Some(series.id);
+        episode.run_time_ticks = Some(100);
+        episodes.push(episode);
+    }
+    let items = f.database.items();
+    let root_ancestors = items.ancestors(f.kids.id).await.expect("ancestors");
+    items.save(&series).await.expect("series");
+    let mut series_ancestors = vec![f.kids.id];
+    series_ancestors.extend(root_ancestors);
+    items
+        .set_ancestors(series.id, &series_ancestors)
+        .await
+        .expect("ancestors");
+    let mut episode_ancestors = vec![series.id];
+    episode_ancestors.extend(series_ancestors);
+    for episode in &episodes {
+        items.save(episode).await.expect("episode");
+        items
+            .set_ancestors(episode.id, &episode_ancestors)
+            .await
+            .expect("ancestors");
+    }
+    (series, episodes)
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn list_dtos_carry_the_users_data_and_counts(pool: PgPool) {
+    let f = fixture(pool).await;
+    let (series, episodes) = add_show(&f).await;
+    // A season folder with a third episode; the first and third played.
+    let mut season = item(
+        ItemKind::Season,
+        "/kids/Bluey Show/Season 2",
+        "Season 2",
+        Some(&series),
+    );
+    season.links.series_id = Some(series.id);
+    let mut third = item(
+        ItemKind::Episode,
+        "/kids/Bluey Show/Season 2/E3.mkv",
+        "E3",
+        Some(&season),
+    );
+    third.is_folder = false;
+    third.links.series_id = Some(series.id);
+    third.links.season_id = Some(season.id);
+    let items = f.database.items();
+    let mut ancestors = items.ancestors(series.id).await.expect("ancestors");
+    ancestors.insert(0, series.id);
+    items.save(&season).await.expect("season");
+    items
+        .set_ancestors(season.id, &ancestors)
+        .await
+        .expect("ancestors");
+    ancestors.insert(0, season.id);
+    items.save(&third).await.expect("episode");
+    items
+        .set_ancestors(third.id, &ancestors)
+        .await
+        .expect("ancestors");
+    for played in [&episodes[0], &third] {
+        let uri = format!("/UserItems/{}/UserData", played.id);
+        user_data(&f, "erin-token", &uri, Some(&json!({"Played": true}))).await;
+    }
+    let second = format!("/UserItems/{}/UserData", episodes[1].id);
+    let update = json!({"PlaybackPositionTicks": 50, "IsFavorite": true});
+    user_data(&f, "erin-token", &second, Some(&update)).await;
+    let root = list(&f, "key-token", "/Items").await["Items"][0]["Id"]
+        .as_str()
+        .expect("the user root's id")
+        .to_owned();
+    let uri = format!(
+        "/Items?ids={},{},{},{},{},{root}&fields=RecursiveItemCount,ChildCount,PlayAccess,CanDelete,CanDownload,CumulativeRunTimeTicks",
+        series.id, episodes[1].id, f.kids.id, f.bluey.id, season.id
+    );
+    let result = list(&f, "erin-token", &uri).await;
+    let [show, episode, library, movie, season_dto, user_root] =
+        [0, 1, 2, 3, 4, 5].map(|index| &result["Items"][index]);
+    assert_eq!(show["RecursiveItemCount"], 3, "episodes, not the season");
+    assert_eq!(show["ChildCount"], 1, "a series counts seasons");
+    assert_eq!(show["UserData"]["UnplayedItemCount"], 1);
+    let percentage = show["UserData"]["PlayedPercentage"]
+        .as_f64()
+        .expect("a share");
+    assert!(
+        (percentage - 200.0 / 3.0).abs() < 1e-9,
+        "two of three played: {percentage}"
+    );
+    assert_eq!(show["UserData"]["Played"], false);
+    assert_eq!(show["CanDownload"], false, "a folder");
+    assert_eq!(show["CumulativeRunTimeTicks"], 200);
+    assert_eq!(season_dto["ChildCount"], 1, "a season counts its episodes");
+    assert_eq!(season_dto["UserData"]["Played"], true);
+    assert_eq!(user_root["ChildCount"], 1, "only her library");
+    assert_eq!(episode["UserData"]["PlaybackPositionTicks"], 50);
+    assert_eq!(episode["UserData"]["PlayedPercentage"], 50.0);
+    assert_eq!(episode["UserData"]["IsFavorite"], true);
+    assert!(episode.get("RecursiveItemCount").is_none(), "not a folder");
+    assert_eq!(library["ChildCount"], 2, "Bluey and the show");
+    assert!(
+        library["UserData"].get("UnplayedItemCount").is_none(),
+        "libraries are not counted"
+    );
+    assert_eq!(movie["PlayAccess"], "Full");
+    assert_eq!(movie["CanDelete"], false, "erin may not delete");
+    assert_eq!(movie["CanDownload"], true);
+    assert_eq!(movie["UserData"]["Played"], false, "nothing stored");
+    sqlx::query(
+        "INSERT INTO user_preferences (user_id, kind, values)
+         VALUES ($1, 'EnableContentDeletionFromFolders', $2)",
+    )
+    .bind(f.users[1])
+    .bind(vec![f.kids.id.to_string()])
+    .execute(f.database.pool())
+    .await
+    .expect("preference");
+    let allowed = list(&f, "erin-token", &uri).await;
+    assert_eq!(allowed["Items"][3]["CanDelete"], true, "in her library");
+    let without = list(&f, "erin-token", &format!("{uri}&enableUserData=false")).await;
+    let show = &without["Items"][0];
+    assert!(show.get("UserData").is_none(), "user data off");
+    assert!(
+        show.get("RecursiveItemCount").is_none(),
+        "only computed with user data"
+    );
+    assert_eq!(
+        without["Items"][2]["ChildCount"], 2,
+        "child counts without user data"
+    );
+    let key = list(&f, "key-token", &uri).await;
+    assert!(
+        key["Items"][1].get("UserData").is_none(),
+        "an API key has no user"
+    );
+    assert_eq!(key["Items"][3]["CanDelete"], true);
 }

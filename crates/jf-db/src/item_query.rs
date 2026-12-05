@@ -141,16 +141,37 @@ impl ItemQuery {
         sql
     }
 
+    /// Per ancestor: its visible descendants matching the query, and how
+    /// many of those `self.user_id` has not played. Grouped queries act
+    /// like queries under a parent for the user's library access.
+    pub(crate) fn descendant_counts_sql(&self, ancestors: &[ItemId]) -> QueryBuilder<Postgres> {
+        let mut sql = QueryBuilder::new(
+            "SELECT anc.ancestor_id AS group_id, count(*) AS total, \
+             count(*) FILTER (WHERE NOT coalesce(played.played, false)) AS unplayed \
+             FROM items i JOIN item_ancestors anc ON anc.item_id = i.id AND anc.ancestor_id = ANY(",
+        );
+        sql.push_bind(value_filters::uuids(ancestors))
+            .push(") LEFT JOIN user_data played ON played.user_id = ")
+            .push_bind(self.user_id)
+            .push(" AND played.data_key = i.user_data_key");
+        self.push_joins_and_filters(LibraryScope::NotInOthers, &mut sql);
+        sql.push(" GROUP BY anc.ancestor_id");
+        sql
+    }
+
+    /// Per parent: its direct children matching the query.
+    pub(crate) fn child_counts_sql(&self, parents: &[ItemId]) -> QueryBuilder<Postgres> {
+        let mut sql = QueryBuilder::new(
+            "SELECT i.parent_id AS group_id, count(*) AS total, 0::bigint AS unplayed FROM items i",
+        );
+        self.push_joins_and_filters(LibraryScope::NotInOthers, &mut sql);
+        sql.push(" AND i.parent_id = ANY(")
+            .push_bind(value_filters::uuids(parents))
+            .push(") GROUP BY i.parent_id");
+        sql
+    }
+
     fn push_from_and_filters(&self, sql: &mut QueryBuilder<Postgres>) {
-        if self.uses_user_data() {
-            sql.push(" LEFT JOIN user_data ud ON ud.user_id = ")
-                .push_bind(self.user_id)
-                .push(" AND ud.data_key = i.user_data_key");
-        }
-        if self.sorts_by_series() {
-            sql.push(" LEFT JOIN items series ON series.id = i.series_id");
-        }
-        sql.push(" WHERE TRUE");
         // Jellyfin limits a query to the user's libraries only when it
         // names no parent and no items (`AddUserToQuery`); then a parent
         // must be visible, and listed items outside the user's libraries
@@ -160,6 +181,19 @@ impl ItemQuery {
         } else {
             LibraryScope::NotInOthers
         };
+        self.push_joins_and_filters(scope, sql);
+    }
+
+    fn push_joins_and_filters(&self, scope: LibraryScope, sql: &mut QueryBuilder<Postgres>) {
+        if self.uses_user_data() {
+            sql.push(" LEFT JOIN user_data ud ON ud.user_id = ")
+                .push_bind(self.user_id)
+                .push(" AND ud.data_key = i.user_data_key");
+        }
+        if self.sorts_by_series() {
+            sql.push(" LEFT JOIN items series ON series.id = i.series_id");
+        }
+        sql.push(" WHERE TRUE");
         if let Some(restrictions) = &self.restrictions {
             restrictions.push_conditions(scope, sql);
         }

@@ -17,8 +17,9 @@ pub struct StoredAccessSchedule {
     pub schedule: AccessSchedule,
 }
 
-/// A user's settings, permissions, schedules and preferences.
-#[derive(Debug, Clone, PartialEq)]
+/// A user's settings, permissions, schedules and preferences. The default
+/// is a user with no name, permissions or preferences (for tests).
+#[derive(Debug, Clone, Default, PartialEq)]
 #[expect(
     clippy::struct_excessive_bools,
     reason = "one field per user setting column"

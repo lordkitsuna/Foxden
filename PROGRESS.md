@@ -26,7 +26,11 @@ P8.2a1 fills the requested DTO fields that come from the item alone
 (`jf_api::dto_fields`; by-name genre/studio ids and path substitution in
 jf-core). P8.2a2 adds the fields that come from related items
 (`jf_api::RelatedItems`: series/season names, album ids, artist items,
-extras counts), loaded once per page.
+extras counts), loaded once per page. P8.2a3 adds the per-user parts
+(`jf_api::UserDataBatch`: user data, recursive and child counts, play
+access, delete/download rights). The DTO builder lacks only images
+(Phase 9), media sources/streams/chapters (Phase 10) and by-name counts
+(P8.4).
 Phase 7 (library scanning) is in progress: P7.0 gives jf-db a scan
 write path: batch saves (`ItemRepository::save_many`) and ancestor writes
 (`save_ancestors`, subtree moves in `set_ancestors`) that rewrite only
@@ -80,7 +84,6 @@ for P20.9. ADR 0012: wire shape stays exact, values parsed from user data
 may be corrected.
 
 ## Next
-P8.2a3 (PLAN.md splits P8.2 into a-d, P8.2a into a1-a3): per-user DTO
-parts: user data batched per page (`UserData` with folder counts),
-`RecursiveItemCount`/`ChildCount`, `PlayAccess`, `CanDelete`,
-`CanDownload`, `CumulativeRunTimeTicks`, `DateLastMediaAdded`.
+P8.2b (PLAN.md splits P8.2 into a-d): `GET /Items/{itemId}`,
+`/Items/Root`, intros, local trailers, special features, favourites and
+ratings (`UserLibraryController` without Latest).

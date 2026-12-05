@@ -1185,3 +1185,22 @@ commit hashes here; `git log --oneline` has them.
   series, seasons, a loose episode and extras; mutation-checked (one
   survivor: which artist item wins when two share a name, arbitrary in
   Jellyfin too).
+
+## P8.2a3: per-user DTO parts
+- jf-db: `UserDataRepository::get_many`; `ItemRepository::
+  descendant_counts` (per folder: matching descendants and the user's
+  unplayed ones, one grouped query reusing `ItemQuery`'s filters) and
+  `child_counts` (per parent); grouped queries use the "under a parent"
+  library scope. `UserDetails` derives `Default` (tests).
+- jf-api `UserDataBatch` (replaces `user_data_dto`): loads a page's user
+  data and folder counts once, and fills `UserData`,
+  `RecursiveItemCount`, `ChildCount`, `PlayAccess`,
+  `CumulativeRunTimeTicks`, `DateLastMediaAdded`; the user data
+  endpoints use it too. `item_access`: `play_access`, `can_delete`,
+  `can_download`. `item_dtos` takes the user; `DtoOptions` has a
+  `Default`.
+- Choice (ADR 0012): `ChildCount` of libraries and views is the real
+  count, not Jellyfin's random 1-9.
+- Tests: `list_dtos_carry_the_users_data_and_counts` (series, season,
+  library, user root, movie; user data off; API key), access unit tests;
+  mutation-checked (20 mutants, all caught after strengthening).

@@ -36,6 +36,19 @@ pub struct DtoOptions {
     pub enable_user_data: bool,
 }
 
+impl Default for DtoOptions {
+    /// No extra fields; every image type; user data on.
+    fn default() -> Self {
+        Self {
+            fields: Vec::new(),
+            image_types: ALL_IMAGE_TYPES.to_vec(),
+            image_type_limit: i32::MAX,
+            enable_images: true,
+            enable_user_data: true,
+        }
+    }
+}
+
 impl DtoOptions {
     /// The options of a list request: `fields`, plus the counts some
     /// clients always get (`AddClientFields`), and `enableImages`,
@@ -46,10 +59,8 @@ impl DtoOptions {
     pub fn from_query(query: &QueryParams, client: Option<&str>) -> Result<Self, ApiError> {
         let mut options = Self {
             fields: query.comma_list("fields"),
-            image_types: ALL_IMAGE_TYPES.to_vec(),
-            image_type_limit: i32::MAX,
             enable_images: query.optional_bool("enableImages")?.unwrap_or(true),
-            enable_user_data: true,
+            ..Self::default()
         };
         options.add_client_fields(client);
         if let Some(limit) = query.optional::<i32>("imageTypeLimit")? {

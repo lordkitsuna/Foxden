@@ -74,6 +74,24 @@ impl<'pool> UserDataRepository<'pool> {
         Ok(row.map(UserItemData::from))
     }
 
+    /// `user`'s data under each of `keys` that has any.
+    ///
+    /// # Errors
+    /// The query fails.
+    pub async fn get_many(&self, user: Uuid, keys: &[String]) -> Result<Vec<UserItemData>, Error> {
+        let rows = sqlx::query_as!(
+            UserDataRow,
+            "SELECT data_key, played, play_count, playback_position_ticks, last_played_date,
+                    is_favorite, rating, audio_stream_index, subtitle_stream_index
+             FROM user_data WHERE user_id = $1 AND data_key = ANY($2)",
+            user,
+            keys,
+        )
+        .fetch_all(self.pool)
+        .await?;
+        Ok(rows.into_iter().map(UserItemData::from).collect())
+    }
+
     /// Stores `data` for `user` under `data.key`, replacing what was there
     /// and clearing any retention date (an item uses the key again).
     ///

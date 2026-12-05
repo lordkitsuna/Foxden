@@ -20,14 +20,16 @@ use crate::ApiRoute;
 use crate::AppState;
 use crate::Authorized;
 use crate::DefaultPolicy;
+use crate::DtoOptions;
 use crate::JsonBody;
 use crate::JsonBodyRejection;
 use crate::Negotiation;
 use crate::QueryParams;
+use crate::UserDataBatch;
 use crate::item_list;
 use crate::items_request;
 use crate::user_checks;
-use crate::user_data_dto;
+use crate::user_data_batch;
 
 /// The item user data routes.
 pub const ITEM_USER_DATA_ROUTES: &[ApiRoute] = &[
@@ -169,11 +171,14 @@ async fn respond(
         return Err(ApiError::Status(StatusCode::NOT_FOUND));
     };
     if let Some(update) = update {
-        let mut data = user_data_dto::stored_user_data(state, &user, &item).await?;
+        let mut data = user_data_batch::stored_user_data(state, &user, &item).await?;
         apply_update(&mut data, update)?;
         state.database.user_data().save(user.id, &data).await?;
     }
-    let dto = user_data_dto::user_data_dto(state, &user, &item).await?;
+    // `GetUserDataDto(item, user)`: no item DTO, so no recursive count.
+    let items = std::slice::from_ref(&item);
+    let batch = UserDataBatch::load(state, &user, items, &DtoOptions::default()).await?;
+    let (dto, _) = batch.user_data(&item, false);
     target.negotiation.json(&dto)
 }
 

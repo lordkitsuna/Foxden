@@ -107,7 +107,7 @@ async fn list_items(
         }
     };
     let total = page.total_record_count;
-    let items = item_list::item_dtos(state, &page.items, &options).await?;
+    let items = item_list::item_dtos(state, &page.items, &options, user.as_ref()).await?;
     let result = BaseItemDtoQueryResult {
         start_index: request.start_index.unwrap_or(0),
         total_record_count: total

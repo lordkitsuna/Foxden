@@ -680,6 +680,24 @@ sorting uses `CleanName`; `SeriesSortName` uses the series' name.
   extras of the display types (Unknown, BehindTheScenes, Clip,
   DeletedScene, Interview, Sample, Scene, Featurette, Short),
   `LocalTrailerCount` trailers.
+- Per user (P8.2a3, `jf_api::UserDataBatch`, at most three queries per
+  page; none for API keys, which get no `UserData`): `UserData` unless
+  `enableUserData=false`; for series, seasons and plain folders
+  `UnplayedItemCount` and `Played` from their visible, non-virtual,
+  non-folder descendants, and with `RecursiveItemCount` requested also
+  `PlayedPercentage` (100 - unplayed share); albums, artists and photo
+  albums get `RecursiveItemCount` only; libraries, views and roots
+  neither. `RecursiveItemCount` exists only with user data on (as in
+  Jellyfin). `ChildCount` (field): seasons and albums count their
+  descendants (as their recursive count), series count seasons, other
+  folders their visible direct children. Jellyfin sends a random 1-9 for
+  libraries and views ("too slow"); we send the real count (ADR 0012).
+  `PlayAccess` Full with `EnableMediaPlayback`; `CanDelete` for files and
+  folders on disk (never roots, libraries, views, by-name items) with
+  `EnableContentDeletion` or the item's library in
+  `EnableContentDeletionFromFolders`; `CanDownload` for media files with
+  `EnableContentDownloading`; an API key passes the user checks.
+  `CumulativeRunTimeTicks`, `DateLastMediaAdded` on folders.
 - Jellyfin writes `"ParentId": null`, `"SeasonId": null`, ... for an
   empty GUID (`JsonNullableGuidConverter`); we leave the property out.
   Clients treat both as absent.

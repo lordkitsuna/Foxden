@@ -9,12 +9,14 @@ use std::collections::HashMap;
 use jf_core::Item;
 use jf_core::ItemId;
 use jf_core::ItemKind;
+use jf_db::UserDetails;
 use jf_model::JfDateTime;
 use jf_model::JfGuid;
 use jf_model::generated::enums::BaseItemKind;
 use jf_model::generated::enums::CollectionType;
 use jf_model::generated::enums::ExtraType;
 use jf_model::generated::enums::ImageType;
+use jf_model::generated::enums::ItemFields;
 use jf_model::generated::enums::LocationType;
 use jf_model::generated::enums::MediaType;
 use jf_model::generated::objects::BaseItemDto;
@@ -22,8 +24,10 @@ use serde_json::Value;
 
 use crate::DtoOptions;
 use crate::RelatedItems;
+use crate::UserDataBatch;
 use crate::dto_fields;
 use crate::dto_fields::FieldSettings;
+use crate::item_access;
 
 /// What every DTO of one response shares.
 #[derive(Debug, Clone)]
@@ -37,6 +41,8 @@ pub struct DtoContext<'a> {
     pub fields: FieldSettings<'a>,
     /// The page's related items.
     pub related: &'a RelatedItems,
+    /// The user the DTOs are for, and their data for the page.
+    pub user: Option<&'a UserDataBatch<'a>>,
 }
 
 /// The always-present parts of `item`'s DTO.
@@ -85,6 +91,16 @@ pub fn base_item_dto(item: &Item, context: &DtoContext<'_>) -> BaseItemDto {
     }
     dto_fields::add_item_fields(&mut dto, item, options, &context.fields);
     context.related.add_fields(&mut dto, item, options);
+    let user: Option<&UserDetails> = context.user.map(UserDataBatch::user);
+    if let Some(batch) = context.user {
+        batch.add_fields(&mut dto, item, options);
+    }
+    if options.contains_field(ItemFields::CanDelete) {
+        dto.can_delete = Some(item_access::can_delete(item, user));
+    }
+    if options.contains_field(ItemFields::CanDownload) {
+        dto.can_download = Some(item_access::can_download(item, user));
+    }
     dto
 }
 
@@ -168,6 +184,7 @@ mod tests {
                 path_substitutions: &[],
             },
             related: &RelatedItems::default(),
+            user: None,
         };
         let json = serde_json::to_value(base_item_dto(&movie, &context)).expect("json");
         assert_eq!(json["Type"], "Movie");
