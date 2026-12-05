@@ -574,7 +574,18 @@ Sources: `Emby.Server.Implementations/Library` (10.2K, resolvers 2.5K),
     (`Series.GetSeasons`/`GetEpisodes`: season order, specials placed by
     airs-before/after, missing episodes, `startItemId`, adjacent items).
   - P8.3b `/Shows/NextUp` and `/Shows/Upcoming` (`TVSeriesManager`).
-- P8.4 Artists, Genres, MusicGenres, Studios, Persons, Years, Filters.
+- P8.4 Artists, Genres, MusicGenres, Studios, Persons, Years, Filters,
+  split:
+  - P8.4a By-name items: after each scan, an item for every genre, music
+    genre, studio, person and artist name in use (Jellyfin's
+    `GenresValidator`, `MusicGenresValidator`, `StudiosValidator`,
+    `PeopleValidator`, `ArtistsValidator`), dead ones removed; an
+    unchanged rescan still writes nothing.
+  - P8.4b `/Genres`, `/MusicGenres`, `/Studios`, `/Persons` and their
+    `/{name}` items (`GetItemValues`: by-name items used by visible items).
+  - P8.4c `/Artists`, `/Artists/AlbumArtists`, `/Artists/{name}`.
+  - P8.4d `/Years`, `/Years/{year}`.
+  - P8.4e `/Items/Filters`, `/Items/Filters2`.
 - P8.5 Search, Suggestions, Movies (recommendations), InstantMix, Trailers.
 - P8.6 `PlaystateController`, user data endpoints, `DisplayPreferences`.
 - P8.7 Playlists and Collections.

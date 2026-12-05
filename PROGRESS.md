@@ -43,6 +43,8 @@ P8.3a serves a series' seasons and episodes (`jf_api::tv_shows_routes`,
 season folders are not yet reachable through seasons (no virtual
 seasons). P8.3b serves next up and upcoming (`jf_api::next_up_routes`;
 next up runs per-series queries, to batch in P8.x). P8.3 is done.
+P8.4a keeps by-name items (genres, music genres, studios, people,
+by-name artists) after each full scan (`scan::refresh_by_name_items`).
 Phase 7 (library scanning) is in progress: P7.0 gives jf-db a scan
 write path: batch saves (`ItemRepository::save_many`) and ancestor writes
 (`save_ancestors`, subtree moves in `set_ancestors`) that rewrite only
@@ -96,5 +98,5 @@ for P20.9. ADR 0012: wire shape stays exact, values parsed from user data
 may be corrected.
 
 ## Next
-P8.4: Artists, Genres, MusicGenres, Studios, Persons, Years and Filters
-controllers (by-name items); split it in PLAN.md first.
+P8.4b (PLAN.md splits P8.4 into a-e): `/Genres`, `/MusicGenres`,
+`/Studios`, `/Persons` and their `/{name}` items.

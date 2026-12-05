@@ -165,3 +165,20 @@ details belong in `docs/wire-format.md`, decisions in `docs/decisions/`.
   (Jellyfin's empty `AncestorIds`).
 - `limit=0` is a count request: the total must come from a count query,
   not from the (empty) page.
+
+## By-name items
+- Genres, music genres, studios, people and artists without a library
+  folder are real items (as in Jellyfin), created after each full scan
+  by `scan::refresh_by_name_items` from the names in use and deleted
+  when unused and unlocked. Ids come from `<data>/metadata/<Genre|
+  MusicGenre|Studio|artists|People/<letter>>/<name>`
+  (`jf_core::by_name_path`), ignoring case with
+  `EnableNormalizedItemByNameIds`. Existing ones are never rewritten, so
+  an unchanged rescan still writes nothing.
+- Music genres are the genres of songs, albums, artists and music
+  videos; a name used by both kinds gets both items. An artist name that
+  a library artist folder carries (exact name) gets no by-name item.
+- `item_values` rows outlive their last link; names "in use" must join
+  `item_value_links`.
+- By-name items have no ancestors, so library-scoped queries never list
+  them; they are reached by kind and by the value filters.

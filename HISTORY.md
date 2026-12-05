@@ -1268,3 +1268,17 @@ commit hashes here; `git log --oneline` has them.
 - Tests: `tests/next_up_routes.rs` (4); mutation-checked (the specials
   season exclusion in the last/next queries is equivalent while the
   season/episode floor applies).
+
+## P8.4a: by-name items
+- PLAN: P8.4 split into a-e.
+- jf-core `artist_id`, `by_name_path` (by-name ids now derive from it).
+- jf-db `by_name_rows`: `ItemRepository::by_name_names` (genres split
+  music/other, studios, artists, people in use) and `by_name_items`.
+- jf-library `scan::refresh_by_name_items` (`ByNameSettings`,
+  `ByNameReport`), run by `ScanCoordinator` after every full scan:
+  creates missing Genre, MusicGenre, Studio, Person and by-name
+  MusicArtist items (sort names, keys, metadata paths), deletes unused
+  unlocked ones, never rewrites existing ones.
+- Tests: unit test of the wanted set, `tests/by_name_refresh.rs`
+  (creation, no writes on a second run via `xmin`, removal, locks);
+  mutation-checked.

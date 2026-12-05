@@ -23,6 +23,7 @@ use tokio_util::sync::CancellationToken;
 use crate::LibraryError;
 use crate::build::SortSettings;
 use crate::scan;
+use crate::scan::ByNameSettings;
 use crate::scan::ScanSettings;
 use crate::walk::WalkOptions;
 
@@ -155,7 +156,8 @@ impl ScanCoordinator {
         }
     }
 
-    /// Removes deleted libraries' items, then scans every library.
+    /// Removes deleted libraries' items, scans every library, then brings
+    /// the by-name items (genres, studios, people, artists) up to date.
     async fn scan_all(&self) -> Result<(), LibraryError> {
         let config = (self.config)();
         let libraries = self.database.libraries().all().await?;
@@ -192,6 +194,16 @@ impl ScanCoordinator {
             }
         }
         self.lock().queued.clear();
+        let by_name = ByNameSettings {
+            data_dir: &config.data_dir,
+            path_case: config.person_path_case,
+            sort: &config.sort,
+            now: Utc::now(),
+        };
+        match scan::refresh_by_name_items(&self.database, &by_name).await {
+            Ok(done) => tracing::info!(?done, "by-name items refreshed"),
+            Err(error) => tracing::error!(%error, "by-name item refresh failed"),
+        }
         Ok(())
     }
 

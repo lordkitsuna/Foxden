@@ -1,10 +1,14 @@
 //! Library scans: walking, resolving, building, metadata and saving.
 
+mod by_name_refresh;
 mod library_cleanup;
 mod library_monitor;
 mod library_scan;
 mod scan_coordinator;
 
+pub use by_name_refresh::ByNameReport;
+pub use by_name_refresh::ByNameSettings;
+pub use by_name_refresh::refresh_by_name_items;
 pub use library_cleanup::remove_deleted_libraries;
 pub use library_monitor::MonitorSettings;
 pub use library_monitor::run_library_monitor;

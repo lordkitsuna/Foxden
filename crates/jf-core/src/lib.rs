@@ -46,6 +46,8 @@ mod video_type;
 
 pub use access_schedule::AccessSchedule;
 pub use access_schedule::DynamicDayOfWeek;
+pub use by_name_id::artist_id;
+pub use by_name_id::by_name_path;
 pub use by_name_id::genre_id;
 pub use by_name_id::music_genre_id;
 pub use by_name_id::studio_id;

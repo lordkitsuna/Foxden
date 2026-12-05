@@ -4,6 +4,7 @@
 //! into the binary; [`Database::connect`] applies pending migrations.
 
 mod api_key_repository;
+mod by_name_rows;
 mod content_restrictions;
 mod database;
 mod device_listing;
@@ -32,6 +33,8 @@ mod value_filters;
 
 pub use api_key_repository::ApiKeyRecord;
 pub use api_key_repository::ApiKeyRepository;
+pub use by_name_rows::ByNameItem;
+pub use by_name_rows::ByNameNames;
 pub use content_restrictions::ContentRestrictions;
 pub use database::Database;
 pub use database::MIGRATOR;
