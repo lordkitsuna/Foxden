@@ -1342,3 +1342,13 @@ commit hashes here; `git log --oneline` has them.
   mix by item kind (`MusicManager.GetInstantMixFromItem`); genre-less
   items keep Jellyfin's unfiltered random mix.
 - Tests: `tests/instant_mix_routes.rs` (3); mutation-checked. P8.5 is done.
+
+## P8.6a: played and unplayed marks
+- PLAN: P8.6 split into a (played marks), b (display preferences),
+  c (playback reports' user data; sessions stay in P14.2).
+- jf-db `UserDataRepository::mark_played`/`mark_unplayed` (one statement
+  for any number of keys).
+- jf-api `played_items_routes` (`/UserPlayedItems/{itemId}`, hidden
+  `/Users/{userId}/PlayedItems/{itemId}`); folders mark the items below.
+- Tests: `tests/played_items_routes.rs` (3), a unit test of the unaired
+  rule; mutation-checked.

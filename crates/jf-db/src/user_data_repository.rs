@@ -130,4 +130,59 @@ impl<'pool> UserDataRepository<'pool> {
         .await?;
         Ok(())
     }
+
+    /// `BaseItem.MarkPlayed` with the position reset, for each of `keys`:
+    /// played, the position at 0, the play count one up when `date_played`
+    /// is given and at least 1, the last played date `date_played`, else
+    /// the stored one, else `now`.
+    ///
+    /// # Errors
+    /// The query fails (e.g. the user does not exist).
+    pub async fn mark_played(
+        &self,
+        user: Uuid,
+        keys: &[String],
+        date_played: Option<DateTime<Utc>>,
+        now: DateTime<Utc>,
+    ) -> Result<(), Error> {
+        sqlx::query!(
+            "INSERT INTO user_data (user_id, data_key, played, play_count,
+                 playback_position_ticks, last_played_date)
+             SELECT DISTINCT $1::uuid, key, true, 1, 0::bigint, COALESCE($3::timestamptz, $4::timestamptz)
+             FROM UNNEST($2::text[]) AS key
+             ON CONFLICT (user_id, data_key) DO UPDATE SET
+                 played = true,
+                 play_count = GREATEST(
+                     user_data.play_count + CASE WHEN $3 IS NULL THEN 0 ELSE 1 END, 1),
+                 playback_position_ticks = 0,
+                 last_played_date = COALESCE($3, user_data.last_played_date, $4),
+                 retention_date = NULL",
+            user,
+            keys,
+            date_played,
+            now,
+        )
+        .execute(self.pool)
+        .await?;
+        Ok(())
+    }
+
+    /// `BaseItem.MarkUnplayed` for each of `keys`: not played, no plays, no
+    /// position, no last played date. A key without a row already reads
+    /// that way and gets none.
+    ///
+    /// # Errors
+    /// The query fails.
+    pub async fn mark_unplayed(&self, user: Uuid, keys: &[String]) -> Result<(), Error> {
+        sqlx::query!(
+            "UPDATE user_data SET played = false, play_count = 0,
+                 playback_position_ticks = 0, last_played_date = NULL, retention_date = NULL
+             WHERE user_id = $1 AND data_key = ANY($2)",
+            user,
+            keys,
+        )
+        .execute(self.pool)
+        .await?;
+        Ok(())
+    }
 }

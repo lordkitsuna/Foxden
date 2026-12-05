@@ -26,6 +26,8 @@ use crate::library_structure_routes::LIBRARY_STRUCTURE_ROUTES;
 use crate::localization_routes::LOCALIZATION_ROUTES;
 use crate::movies_routes::MOVIES_ROUTES;
 use crate::next_up_routes::NEXT_UP_ROUTES;
+use crate::played_items_routes::HIDDEN_PLAYED_ITEMS_ROUTES;
+use crate::played_items_routes::PLAYED_ITEMS_ROUTES;
 use crate::quick_connect_routes::HIDDEN_QUICK_CONNECT_ROUTES;
 use crate::quick_connect_routes::QUICK_CONNECT_ROUTES;
 use crate::resume_routes::HIDDEN_RESUME_ROUTES;
@@ -60,6 +62,7 @@ pub const ROUTE_TABLES: &[&[ApiRoute]] = &[
     INSTANT_MIX_ROUTES,
     ITEMS_ROUTES,
     ITEM_USER_DATA_ROUTES,
+    PLAYED_ITEMS_ROUTES,
     LATEST_ROUTES,
     LIBRARY_ROUTES,
     LIBRARY_STRUCTURE_ROUTES,
@@ -90,6 +93,7 @@ pub const ROUTE_TABLES: &[&[ApiRoute]] = &[
 pub const HIDDEN_ROUTE_TABLES: &[&[ApiRoute]] = &[
     HIDDEN_ITEMS_ROUTES,
     HIDDEN_ITEM_USER_DATA_ROUTES,
+    HIDDEN_PLAYED_ITEMS_ROUTES,
     HIDDEN_LATEST_ROUTES,
     HIDDEN_QUICK_CONNECT_ROUTES,
     HIDDEN_RESUME_ROUTES,

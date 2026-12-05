@@ -54,6 +54,9 @@ P8.5a serves `/Search/Hints` (`jf_api::search_routes`; by-name items in
 search via `ItemQuery::include_by_name`). P8.5b serves `/Trailers`,
 `/Items/Suggestions` and `/Movies/Recommendations`. P8.5c serves the
 instant mix routes (`jf_api::instant_mix_routes`). P8.5 is done.
+P8.6 is split into a-c in PLAN.md. P8.6a serves the played and unplayed
+marks (`jf_api::played_items_routes`, batch writes in
+`UserDataRepository::mark_played`/`mark_unplayed`).
 Phase 7 (library scanning) is in progress: P7.0 gives jf-db a scan
 write path: batch saves (`ItemRepository::save_many`) and ancestor writes
 (`save_ancestors`, subtree moves in `set_ancestors`) that rewrite only
@@ -107,5 +110,4 @@ for P20.9. ADR 0012: wire shape stays exact, values parsed from user data
 may be corrected.
 
 ## Next
-P8.6: `PlaystateController`, remaining user data endpoints,
-`DisplayPreferences` (split in PLAN.md first if large).
+P8.6b: `DisplayPreferences` (`GET`/`POST /DisplayPreferences/{id}`).

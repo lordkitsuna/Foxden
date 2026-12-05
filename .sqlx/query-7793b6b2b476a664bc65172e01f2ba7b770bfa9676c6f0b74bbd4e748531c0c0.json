@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO user_data (user_id, data_key, played, play_count,\n                 playback_position_ticks, last_played_date)\n             SELECT DISTINCT $1::uuid, key, true, 1, 0::bigint, COALESCE($3::timestamptz, $4::timestamptz)\n             FROM UNNEST($2::text[]) AS key\n             ON CONFLICT (user_id, data_key) DO UPDATE SET\n                 played = true,\n                 play_count = GREATEST(\n                     user_data.play_count + CASE WHEN $3 IS NULL THEN 0 ELSE 1 END, 1),\n                 playback_position_ticks = 0,\n                 last_played_date = COALESCE($3, user_data.last_played_date, $4),\n                 retention_date = NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "TextArray",
+        "Timestamptz",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7793b6b2b476a664bc65172e01f2ba7b770bfa9676c6f0b74bbd4e748531c0c0"
+}

@@ -1,0 +1,206 @@
+//! `PlaystateController`'s played and unplayed marks: one item, or every
+//! item below a folder.
+
+use axum::extract::State;
+use axum::http::Method;
+use axum::http::StatusCode;
+use axum::response::Response;
+use axum::routing::on;
+use chrono::DateTime;
+use chrono::Utc;
+use jf_core::Item;
+use jf_core::ItemId;
+use jf_core::ItemKind;
+use jf_db::ContentRestrictions;
+use jf_db::ItemQuery;
+use jf_db::ParentFilter;
+use jf_db::TotalCount;
+use jf_db::UserDetails;
+use jf_model::generated::objects::UserItemDataDto;
+
+use crate::ApiError;
+use crate::ApiRoute;
+use crate::AppState;
+use crate::Authorized;
+use crate::DefaultPolicy;
+use crate::DtoOptions;
+use crate::Negotiation;
+use crate::QueryParams;
+use crate::UserDataBatch;
+use crate::UserItemTarget;
+use crate::item_list;
+use crate::user_library_routes;
+
+/// The played item routes.
+pub const PLAYED_ITEMS_ROUTES: &[ApiRoute] = &[
+    ApiRoute {
+        method: Method::POST,
+        path: "/UserPlayedItems/{itemId}",
+        endpoint: |filter| on(filter, mark_played),
+    },
+    ApiRoute {
+        method: Method::DELETE,
+        path: "/UserPlayedItems/{itemId}",
+        endpoint: |filter| on(filter, mark_unplayed),
+    },
+];
+
+/// The obsolete `/Users/{userId}/PlayedItems/{itemId}` forms, left out of
+/// the spec and still served.
+pub const HIDDEN_PLAYED_ITEMS_ROUTES: &[ApiRoute] = &[
+    ApiRoute {
+        method: Method::POST,
+        path: "/Users/{userId}/PlayedItems/{itemId}",
+        endpoint: |filter| on(filter, mark_played),
+    },
+    ApiRoute {
+        method: Method::DELETE,
+        path: "/Users/{userId}/PlayedItems/{itemId}",
+        endpoint: |filter| on(filter, mark_unplayed),
+    },
+];
+
+/// `POST /UserPlayedItems/{itemId}?datePlayed=` (`MarkPlayedItem`).
+async fn mark_played(
+    authorized: Authorized<DefaultPolicy>,
+    State(state): State<AppState>,
+    target: UserItemTarget,
+    negotiation: Negotiation,
+    params: QueryParams,
+) -> Result<Response, ApiError> {
+    let date_played = params
+        .legacy_date_time("datePlayed")?
+        .map(|date| date.into_datetime());
+    let (user, item) = user_and_item(&state, &authorized, target).await?;
+    let keys = played_keys(&state, &user, &item, true).await?;
+    state
+        .database
+        .user_data()
+        .mark_played(user.id, &keys, date_played, Utc::now())
+        .await?;
+    negotiation.json(&user_data_dto(&state, &user, &item).await?)
+}
+
+/// `DELETE /UserPlayedItems/{itemId}` (`MarkUnplayedItem`).
+async fn mark_unplayed(
+    authorized: Authorized<DefaultPolicy>,
+    State(state): State<AppState>,
+    target: UserItemTarget,
+    negotiation: Negotiation,
+) -> Result<Response, ApiError> {
+    let (user, item) = user_and_item(&state, &authorized, target).await?;
+    let keys = played_keys(&state, &user, &item, false).await?;
+    state
+        .database
+        .user_data()
+        .mark_unplayed(user.id, &keys)
+        .await?;
+    negotiation.json(&user_data_dto(&state, &user, &item).await?)
+}
+
+/// The user (404 for none) and the item the user may see (404 otherwise,
+/// the empty id included).
+async fn user_and_item(
+    state: &AppState,
+    authorized: &Authorized<DefaultPolicy>,
+    target: UserItemTarget,
+) -> Result<(UserDetails, Item), ApiError> {
+    let user = user_library_routes::target_user(state, authorized, target).await?;
+    let id = target.item_id.filter(|id| !id.is_nil());
+    let item = match id {
+        Some(id) => item_list::visible_item(state, &user, ItemId::from_uuid(id)).await?,
+        None => None,
+    };
+    let item = item.ok_or(ApiError::Status(StatusCode::NOT_FOUND))?;
+    Ok((user, item))
+}
+
+/// The user data keys to mark: the item's own, or for a folder those of
+/// every non-folder item below it the user may see (`Folder.MarkPlayed`:
+/// missing episodes only for users who display them, never unaired ones;
+/// `MarkUnplayed` takes all).
+async fn played_keys(
+    state: &AppState,
+    user: &UserDetails,
+    item: &Item,
+    played: bool,
+) -> Result<Vec<String>, ApiError> {
+    if !item.is_folder {
+        return Ok(vec![item.user_data_key.clone()]);
+    }
+    let query = ItemQuery {
+        user_id: Some(user.id),
+        restrictions: Some(ContentRestrictions::for_user(user)),
+        parent: Some(ParentFilter::Descendants(item.id)),
+        is_folder: Some(false),
+        is_virtual: (played && !user.display_missing_episodes).then_some(false),
+        total_count: TotalCount::Skip,
+        ..ItemQuery::default()
+    };
+    let today = Utc::now();
+    let items = state.database.items().query(&query).await?.items;
+    let mut keys = Vec::with_capacity(items.len());
+    for child in items {
+        if played && is_virtual_unaired(&child, today) {
+            continue;
+        }
+        keys.push(child.user_data_key);
+    }
+    Ok(keys)
+}
+
+/// A missing episode that has not aired (`IsUnaired`: premiering today or
+/// later).
+fn is_virtual_unaired(item: &Item, now: DateTime<Utc>) -> bool {
+    item.is_virtual
+        && item.kind == ItemKind::Episode
+        && item
+            .dates
+            .premiere_date
+            .is_some_and(|premiere| premiere.date_naive() >= now.date_naive())
+}
+
+/// `GetUserDataDto(item, user)` after the change.
+async fn user_data_dto(
+    state: &AppState,
+    user: &UserDetails,
+    item: &Item,
+) -> Result<UserItemDataDto, ApiError> {
+    let items = std::slice::from_ref(item);
+    let batch = UserDataBatch::load(state, user, items, &DtoOptions::default()).await?;
+    Ok(batch.user_data(item, false).0)
+}
+
+#[cfg(test)]
+mod tests {
+    use chrono::Duration;
+    use chrono::TimeZone;
+
+    use super::*;
+
+    #[test]
+    fn unaired_means_a_missing_episode_premiering_today_or_later() {
+        let now = Utc
+            .with_ymd_and_hms(2026, 3, 4, 20, 0, 0)
+            .single()
+            .expect("a valid time");
+        let mut episode = Item::new(
+            ItemId::from_uuid(uuid::Uuid::nil()),
+            ItemKind::Episode,
+            "E1",
+        );
+        episode.is_virtual = true;
+        episode.dates.premiere_date = Some(now - Duration::hours(19));
+        assert!(is_virtual_unaired(&episode, now), "earlier today");
+        episode.dates.premiere_date = Some(now - Duration::hours(21));
+        assert!(!is_virtual_unaired(&episode, now), "yesterday");
+        episode.dates.premiere_date = None;
+        assert!(!is_virtual_unaired(&episode, now), "no date");
+        episode.dates.premiere_date = Some(now + Duration::days(1));
+        episode.is_virtual = false;
+        assert!(!is_virtual_unaired(&episode, now), "on disk");
+        episode.kind = ItemKind::Movie;
+        episode.is_virtual = true;
+        assert!(!is_virtual_unaired(&episode, now), "not an episode");
+    }
+}

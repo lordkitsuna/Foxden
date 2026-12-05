@@ -1045,3 +1045,22 @@ Ported in P8.5c (`jf_api::instant_mix_routes`, `MusicManager`).
   songs; we keep that.
 - `QueryResult(0, mix length, first limit)`: the total counts the whole
   mix, not the page. No user (API key): the item and songs unrestricted.
+
+## Played marks (`/UserPlayedItems/{itemId}`)
+
+Ported in P8.6a (`jf_api::played_items_routes`); the obsolete
+`/Users/{userId}/PlayedItems/{itemId}` forms are served too.
+- `POST` (`BaseItem.MarkPlayed`, position reset): played, position 0,
+  play count +1 when `datePlayed` is sent (legacy `yyyyMMddHHmmss` or
+  ISO) and at least 1, last played date `datePlayed`, else the stored
+  one, else now. `DELETE` (`MarkUnplayed`): count, position and date
+  cleared; keys without stored data get no row (they read the same).
+- A folder marks every non-folder item below it that the user may see,
+  not itself: for `POST`, missing (virtual) episodes only for users with
+  `DisplayMissingEpisodes`, and never an unaired one (premiere today or
+  later, UTC; Jellyfin uses server local time). Collections and
+  playlists follow their linked items in Jellyfin (P8.7).
+- The response is `GetUserDataDto(item, user)` (no recursive count).
+  404 for no user (an API key without `userId`), an item the user cannot
+  see, or the empty id. The session's additional users are not marked
+  yet (sessions, P14).

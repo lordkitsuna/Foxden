@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE user_data SET played = false, play_count = 0,\n                 playback_position_ticks = 0, last_played_date = NULL, retention_date = NULL\n             WHERE user_id = $1 AND data_key = ANY($2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4ba4e3f848ae8dd5f0b414a4c77fef902588950929eb68b59b27727ea293701c"
+}
