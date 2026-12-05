@@ -654,6 +654,23 @@ sorting uses `CleanName`; `SeriesSortName` uses the series' name.
   > 0), `CollectionType` (libraries; none for mixed), `Container`,
   `ImageBlurHashes` `{}`, `ImageTags` `{}` when images are on,
   `BackdropImageTags` `[]` when backdrops are allowed.
+- Requested fields (P8.2a1, `jf_api::dto_fields`): list fields come as
+  `[]` when empty (`People`, `Genres`/`GenreItems`, `Studios`, `Tags`,
+  `Taglines`, `LockedFields`; `ProductionLocations` only for movies or
+  when set; `AirDays` always on series). `GenreItems`/`Studios` ids are
+  the by-name ids (`<data>/metadata/Genre|MusicGenre|Studio/<name>`,
+  music genres for audio, albums, artists and music videos); empty names
+  are skipped. `People` order: sort order (unset last), then Actor,
+  GuestStar, Director, Writer, Producer = Composer, the rest; ties keep
+  list order. `ParentId` is the display parent (episode → season,
+  season → series). `Path` after the first matching `PathSubstitutions`
+  entry. `DisplayPreferencesId`: the id for folders and libraries, else
+  MD5 of the .NET type name. Width/Height only when > 0, `IsHD` only
+  `true` (height >= 720). Videos always have `VideoType` `VideoFile`
+  (DVD/Blu-ray folders not detected yet).
+- Jellyfin writes `"ParentId": null`, `"SeasonId": null`, ... for an
+  empty GUID (`JsonNullableGuidConverter`); we leave the property out.
+  Clients treat both as absent.
 - Sort keys follow `OrderMapper`: `OfficialRating` sorts by the
   inherited score, `PremiereDate` falls back to January 1 of the
   production year, keys without a column (`Default`, `AirTime`,

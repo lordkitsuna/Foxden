@@ -1,6 +1,7 @@
 //! Shared domain types, item IDs, config and errors (L0).
 
 mod access_schedule;
+mod by_name_id;
 mod clean_name;
 mod diacritics_table;
 pub mod dotnet_date;
@@ -27,6 +28,7 @@ mod metadata_provider;
 mod name_enum;
 pub mod ordinal_ignore_case;
 pub mod parental_rating;
+mod path_substitution;
 mod permission_kind;
 mod person;
 mod person_kind;
@@ -44,6 +46,9 @@ mod video_type;
 
 pub use access_schedule::AccessSchedule;
 pub use access_schedule::DynamicDayOfWeek;
+pub use by_name_id::genre_id;
+pub use by_name_id::music_genre_id;
+pub use by_name_id::studio_id;
 pub use clean_name::clean_name;
 pub use clean_name::remove_diacritics;
 pub use extra_type::ExtraType;
@@ -104,6 +109,7 @@ pub use media_type::MediaType;
 pub use metadata_field::MetadataField;
 pub use metadata_provider::MetadataProvider;
 pub use name_enum::UnknownName;
+pub use path_substitution::replace_sub_path;
 pub use permission_kind::PermissionKind;
 pub use person::Person;
 pub use person_kind::PersonKind;

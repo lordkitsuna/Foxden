@@ -1,7 +1,7 @@
-//! `BaseItemDto` for a stored item: the parts `DtoService` always fills
-//! (`GetBaseItemDtoInternal`, `AttachBasicFields`) from the item alone.
-//! Requested fields, images, user data and counts come with the full DTO
-//! builder (P8.2).
+//! `BaseItemDto` for a stored item (`GetBaseItemDtoInternal`,
+//! `AttachBasicFields`): what every DTO shows, then the requested fields
+//! ([`dto_fields`](crate::dto_fields)). Images, user data and counts come
+//! with the rest of the DTO builder (P8.2a2-a3, Phase 9).
 
 use std::collections::BTreeMap;
 use std::collections::HashMap;
@@ -21,6 +21,8 @@ use jf_model::generated::objects::BaseItemDto;
 use serde_json::Value;
 
 use crate::DtoOptions;
+use crate::dto_fields;
+use crate::dto_fields::FieldSettings;
 
 /// What every DTO of one response shares.
 #[derive(Debug, Clone)]
@@ -30,6 +32,8 @@ pub struct DtoContext<'a> {
     pub server_id: &'a str,
     /// Libraries' collection types, by CollectionFolder id.
     pub collection_types: &'a HashMap<ItemId, CollectionType>,
+    /// Server settings some fields depend on.
+    pub fields: FieldSettings<'a>,
 }
 
 /// The always-present parts of `item`'s DTO.
@@ -76,6 +80,7 @@ pub fn base_item_dto(item: &Item, context: &DtoContext<'_>) -> BaseItemDto {
             .extra_type
             .and_then(|extra| extra.as_str().parse::<ExtraType>().ok());
     }
+    dto_fields::add_item_fields(&mut dto, item, options, &context.fields);
     dto
 }
 
@@ -153,6 +158,11 @@ mod tests {
             options: &options,
             server_id: "abc",
             collection_types: &HashMap::new(),
+            fields: FieldSettings {
+                data_dir: std::path::Path::new("/data"),
+                by_name_case: PathCase::Insensitive,
+                path_substitutions: &[],
+            },
         };
         let json = serde_json::to_value(base_item_dto(&movie, &context)).expect("json");
         assert_eq!(json["Type"], "Movie");

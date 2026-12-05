@@ -552,7 +552,23 @@ Sources: `Emby.Server.Implementations/Library` (10.2K, resolvers 2.5K),
     (images, streams, video type, 3D, HD/4K) are accepted and ignored.
   - P8.1d Resume items and the item user data endpoints (6).
 - P8.2 `UserLibraryController`, `UserViewsController`, DTO builder
-  (`DtoService`: fields, image tags, user data, child counts).
+  (`DtoService`: fields, image tags, user data, child counts), split:
+  - P8.2a DTO builder (`DtoService`), each lookup batched per page (a
+    fixed number of queries per page); image tags once images are stored
+    (Phase 9), media sources and streams with Phase 10. Split:
+    - P8.2a1 Fields from the item alone: settings, overview, taglines,
+      tags, genres and studios with their by-name ids, people, provider
+      ids, path, sort name, parent id, dates, episode/series/audio/video
+      properties, size and HD.
+    - P8.2a2 Fields from related items: series and season names and ids,
+      album ids, artist items, special feature and local trailer counts.
+    - P8.2a3 Per user: user data (batched), recursive and child counts,
+      play access, can delete/download.
+  - P8.2b `GET /Items/{itemId}`, `/Items/Root`, intros, local trailers,
+    special features, favourites and ratings (`UserLibraryController`
+    without Latest).
+  - P8.2c `GET /Items/Latest` (grouping by parent, `GroupItems`).
+  - P8.2d `UserViewsController` (`/UserViews`, grouping options).
 - P8.3 `TvShowsController` (NextUp, Episodes, Seasons, Upcoming).
 - P8.4 Artists, Genres, MusicGenres, Studios, Persons, Years, Filters.
 - P8.5 Search, Suggestions, Movies (recommendations), InstantMix, Trailers.

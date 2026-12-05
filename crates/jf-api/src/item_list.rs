@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use jf_core::Item;
 use jf_core::ItemId;
 use jf_core::ItemKind;
+use jf_core::PathCase;
 use jf_db::ContentRestrictions;
 use jf_db::ItemQuery;
 use jf_db::TotalCount;
@@ -15,6 +16,7 @@ use jf_model::generated::objects::BaseItemDto;
 use crate::ApiError;
 use crate::AppState;
 use crate::DtoOptions;
+use crate::dto_fields::FieldSettings;
 use crate::item_dto;
 use crate::item_dto::DtoContext;
 
@@ -106,10 +108,21 @@ pub async fn item_dtos(
             }
         }
     }
+    let server = state.config.server();
+    let by_name_case = if server.enable_normalized_item_by_name_ids {
+        PathCase::Insensitive
+    } else {
+        PathCase::Sensitive
+    };
     let context = DtoContext {
         options,
         server_id: &state.identity.id,
         collection_types: &collection_types,
+        fields: FieldSettings {
+            data_dir: &state.environment.paths.data_dir,
+            by_name_case,
+            path_substitutions: &server.path_substitutions,
+        },
     };
     Ok(items
         .iter()

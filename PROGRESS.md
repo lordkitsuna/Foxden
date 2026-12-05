@@ -22,6 +22,9 @@ data (`GET`/`POST /UserItems/{itemId}/UserData`, with the hidden
 series, seasons and folders). Not yet: the `UserDataChanged` WebSocket
 message after an update (sessions phase), counts for collections and
 playlists (P8.7), series grouped across libraries.
+P8.2a1 fills the requested DTO fields that come from the item alone
+(`jf_api::dto_fields`; by-name genre/studio ids and path substitution in
+jf-core).
 Phase 7 (library scanning) is in progress: P7.0 gives jf-db a scan
 write path: batch saves (`ItemRepository::save_many`) and ancestor writes
 (`save_ancestors`, subtree moves in `set_ancestors`) that rewrite only
@@ -75,7 +78,6 @@ for P20.9. ADR 0012: wire shape stays exact, values parsed from user data
 may be corrected.
 
 ## Next
-P8.2: `UserLibraryController` (`/Items/{itemId}`, `/UserItems/...` item,
-intros, local trailers, special features, latest), `UserViewsController`,
-and the DTO builder (`DtoService`: requested fields, image tags, user data
-via `user_data_dto`, child counts), batched per page (PLAN section 3).
+P8.2a2 (PLAN.md splits P8.2 into a-d, P8.2a into a1-a3): DTO fields from
+related items: series and season names, album ids, artist items, special
+feature and local trailer counts, batched per page.

@@ -15,6 +15,7 @@ pub mod config_defaults;
 mod config_store;
 mod device_routes;
 mod drive_type_table;
+mod dto_fields;
 mod dto_options;
 mod folder_storage;
 mod item_dto;

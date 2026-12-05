@@ -97,6 +97,8 @@ async fn save_tree(database: &Database) -> [Item; 5] {
     let mut heat = item(ItemKind::Movie, "/movies/Heat.mkv", "Heat", Some(&movies));
     heat.dates.production_year = Some(1995);
     heat.run_time_ticks = Some(1000);
+    heat.overview = Some("A heist goes wrong.".to_owned());
+    heat.values.genres = vec!["Crime".to_owned()];
     let mut alien = item(ItemKind::Movie, "/movies/Alien.mkv", "Alien", Some(&movies));
     alien.dates.production_year = Some(1979);
     let bluey = item(ItemKind::Movie, "/kids/Bluey.mkv", "Bluey", Some(&kids));
@@ -615,4 +617,25 @@ async fn a_series_counts_its_unplayed_episodes(pool: PgPool) {
         data.get("UnplayedItemCount").is_none(),
         "libraries are not counted"
     );
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn requested_fields_come_through(pool: PgPool) {
+    let f = fixture(pool).await;
+    let uri = format!(
+        "/Items?ids={}&fields=Overview,Genres,ParentId,Path,People,DateCreated",
+        f.heat.id
+    );
+    let result = list(&f, "admin-token", &uri).await;
+    let heat = &result["Items"][0];
+    assert_eq!(heat["Overview"], "A heist goes wrong.");
+    assert_eq!(heat["Genres"], json!(["Crime"]));
+    assert_eq!(heat["GenreItems"][0]["Name"], "Crime");
+    assert_eq!(heat["ParentId"], f.movies.id.to_string().replace('-', ""));
+    assert_eq!(heat["Path"], "/movies/Heat.mkv");
+    assert_eq!(heat["People"], json!([]));
+    assert_eq!(heat["VideoType"], "VideoFile");
+    assert!(heat["DateCreated"].is_string(), "a date");
+    let plain = list(&f, "admin-token", &format!("/Items?ids={}", f.heat.id)).await;
+    assert!(plain["Items"][0].get("Overview").is_none(), "not asked for");
 }

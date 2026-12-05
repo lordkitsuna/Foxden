@@ -1151,3 +1151,21 @@ commit hashes here; `git log --oneline` has them.
 - Tests: 4 API tests (updates, resume order and paging, excluded
   libraries, errors, series counts), repository and unit tests;
   mutation-checked (10 mutants, all caught).
+
+## P8.2a1: DTO fields from the item
+- PLAN: P8.2 split into a-d, P8.2a into a1-a3.
+- jf-core: `genre_id`, `music_genre_id`, `studio_id` (by-name ids under
+  `<data>/metadata/<folder>/<name>`), `replace_sub_path`
+  (`TryReplaceSubPath`, separators taken from the substituted folder).
+- jf-api `dto_fields::add_item_fields` (called by `base_item_dto`; the
+  context's `FieldSettings` carries the data folder, by-name id case and
+  `PathSubstitutions`): Settings, DateCreated, DisplayPreferencesId,
+  Overview, OriginalTitle, ParentId (display parent), Path, SortName,
+  CustomRating, Taglines, People (Jellyfin's order), Studios, Tags,
+  Genres/GenreItems, ProviderIds, ProductionLocations, Width, Height,
+  IsHD, EnableMediaSourceDisplay; episode index end and special episode
+  numbers, series and season ids, series air days/time/status/display
+  order, artists and album artist, video type and extra type.
+- Tests: unit tests per field group, `requested_fields_come_through`
+  through `/Items`; mutation-checked (13 mutants, all caught after
+  strengthening the episode and tagline tests).
