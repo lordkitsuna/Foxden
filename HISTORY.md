@@ -1217,3 +1217,18 @@ commit hashes here; `git log --oneline` has them.
 - jf-api tests share `tests/common` (the fixture moved out of
   `items_routes.rs`); `tests/user_library_routes.rs` (4 tests);
   mutation-checked.
+
+## P8.2c: latest items
+- jf-api `latest_routes` (`GET /Items/Latest`, hidden
+  `/Users/{userId}/Items/Latest`): parents, played filter, media types
+  and kinds as `GetItemsForLatestItems`; the TV/music cutoff
+  (`GetLatestItemList`); grouping into series/album containers
+  (`LatestItemsIndexContainer`, containers loaded before grouping so
+  songs outside albums stand alone); `ChildCount` per entry.
+  `item_list::collection_types` shared.
+- jf-db: `ItemQuery::min_date_created`; `ItemRepository::
+  latest_groups_cutoff` with `LatestGroup` (series id / parent folder).
+- Tests: `tests/latest_routes.rs` (movies and exclusions, episodes by
+  series, a busy series, songs by album); mutation-checked (one
+  equivalent survivor: the cutoff query's group order only changes how
+  many extra items are fetched).

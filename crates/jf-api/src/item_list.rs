@@ -87,6 +87,25 @@ pub fn sort_by_request(items: &mut [Item], ids: &[ItemId]) {
     items.sort_by_key(|item| ids.iter().position(|id| *id == item.id));
 }
 
+/// Each library's collection type (mixed libraries have none).
+///
+/// # Errors
+/// The query fails.
+pub async fn collection_types(
+    state: &AppState,
+) -> Result<HashMap<ItemId, CollectionType>, ApiError> {
+    let mut types = HashMap::new();
+    for library in state.database.libraries().all().await? {
+        let collection_type = library
+            .library_type
+            .and_then(|library_type| library_type.as_str().parse::<CollectionType>().ok());
+        if let Some(collection_type) = collection_type {
+            types.insert(library.id, collection_type);
+        }
+    }
+    Ok(types)
+}
+
 /// The DTOs of `items`, in order.
 ///
 /// # Errors
@@ -97,20 +116,14 @@ pub async fn item_dtos(
     options: &DtoOptions,
     user: Option<&UserDetails>,
 ) -> Result<Vec<BaseItemDto>, ApiError> {
-    let mut collection_types = HashMap::new();
-    if items
+    let collection_types = if items
         .iter()
         .any(|item| item.kind == ItemKind::CollectionFolder)
     {
-        for library in state.database.libraries().all().await? {
-            let collection_type = library
-                .library_type
-                .and_then(|library_type| library_type.as_str().parse::<CollectionType>().ok());
-            if let Some(collection_type) = collection_type {
-                collection_types.insert(library.id, collection_type);
-            }
-        }
-    }
+        collection_types(state).await?
+    } else {
+        HashMap::new()
+    };
     let related = RelatedItems::load(&state.database, items, options).await?;
     let batch = match user {
         Some(user) => Some(UserDataBatch::load(state, user, items, options).await?),

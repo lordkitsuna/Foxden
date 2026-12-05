@@ -92,6 +92,8 @@ pub struct ItemQuery {
     pub max_premiere_date: Option<DateTime<Utc>>,
     /// Saved at or after (items never saved don't match).
     pub min_date_last_saved: Option<DateTime<Utc>>,
+    /// Added at or after.
+    pub min_date_created: Option<DateTime<Utc>>,
     /// Sort keys in order; empty sorts by sort name. The item id always
     /// breaks ties so pages are stable.
     pub sort: Vec<SortSpec>,
@@ -156,6 +158,22 @@ impl ItemQuery {
             .push(" AND played.data_key = i.user_data_key");
         self.push_joins_and_filters(LibraryScope::NotInOthers, &mut sql);
         sql.push(" GROUP BY anc.ancestor_id");
+        sql
+    }
+
+    /// The newest `date_created` of each group of matches (grouped by
+    /// `group_key`, an expression over `i`), newest groups first, `limit`
+    /// of them; then the oldest of those dates.
+    pub(crate) fn latest_groups_sql(&self, group_key: &str, limit: u32) -> QueryBuilder<Postgres> {
+        let mut sql = QueryBuilder::new(
+            "SELECT min(newest) FROM (SELECT max(i.date_created) AS newest FROM items i",
+        );
+        self.push_from_and_filters(&mut sql);
+        sql.push(" GROUP BY ")
+            .push(group_key)
+            .push(" ORDER BY newest DESC LIMIT ")
+            .push_bind(i64::from(limit))
+            .push(") groups");
         sql
     }
 
@@ -312,6 +330,9 @@ impl ItemQuery {
         }
         if let Some(min) = self.min_date_last_saved {
             sql.push(" AND i.date_last_saved >= ").push_bind(min);
+        }
+        if let Some(min) = self.min_date_created {
+            sql.push(" AND i.date_created >= ").push_bind(min);
         }
         match self.is_unaired {
             Some(true) => {

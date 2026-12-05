@@ -15,6 +15,8 @@ use crate::item_user_data_routes::HIDDEN_ITEM_USER_DATA_ROUTES;
 use crate::item_user_data_routes::ITEM_USER_DATA_ROUTES;
 use crate::items_routes::HIDDEN_ITEMS_ROUTES;
 use crate::items_routes::ITEMS_ROUTES;
+use crate::latest_routes::HIDDEN_LATEST_ROUTES;
+use crate::latest_routes::LATEST_ROUTES;
 use crate::library_routes::LIBRARY_ROUTES;
 use crate::library_structure_routes::LIBRARY_STRUCTURE_ROUTES;
 use crate::localization_routes::LOCALIZATION_ROUTES;
@@ -42,6 +44,7 @@ pub const ROUTE_TABLES: &[&[ApiRoute]] = &[
     DEVICE_ROUTES,
     ITEMS_ROUTES,
     ITEM_USER_DATA_ROUTES,
+    LATEST_ROUTES,
     LIBRARY_ROUTES,
     LIBRARY_STRUCTURE_ROUTES,
     LOCALIZATION_ROUTES,
@@ -63,6 +66,7 @@ pub const ROUTE_TABLES: &[&[ApiRoute]] = &[
 pub const HIDDEN_ROUTE_TABLES: &[&[ApiRoute]] = &[
     HIDDEN_ITEMS_ROUTES,
     HIDDEN_ITEM_USER_DATA_ROUTES,
+    HIDDEN_LATEST_ROUTES,
     HIDDEN_QUICK_CONNECT_ROUTES,
     HIDDEN_RESUME_ROUTES,
     HIDDEN_USER_LIBRARY_ROUTES,

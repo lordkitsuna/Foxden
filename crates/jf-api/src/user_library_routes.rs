@@ -301,7 +301,11 @@ async fn user_and_item(
 }
 
 /// The requested user, or 404 (an API key naming none has no user).
-async fn target_user(
+///
+/// # Errors
+/// Another user without administrator rights (403), no or an unknown
+/// user (404), or the query fails.
+pub(crate) async fn target_user(
     state: &AppState,
     authorized: &Authorized<DefaultPolicy>,
     target: UserItemTarget,

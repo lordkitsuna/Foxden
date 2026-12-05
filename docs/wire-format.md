@@ -806,3 +806,26 @@ the user may not see is 404.
   Rating?likes=` (no `likes` clears the rating), `DELETE .../Rating`: the
   updated `UserItemDataDto`. Unlike `/UserData` these skip
   `AssertCanUpdateUser`.
+
+## Latest items (`GET /Items/Latest`)
+
+`GetLatestMedia` with `UserViewManager.GetLatestItems`, ported in
+`jf_api::latest_routes` (P8.2c); also `/Users/{userId}/Items/Latest`.
+- A JSON array. Each entry is an item with `ChildCount` 0, or the
+  container of several new items (a series for episodes, an album for
+  songs even when one song, a photo album) with `ChildCount` = how many.
+  `limit` (default 20) caps the entries, not the items.
+- Parents: `parentId` if it is a folder, else the user's libraries minus
+  `LatestItemExcludes`. Played items are hidden unless `isPlayed` is
+  sent (`HidePlayedInLatest`), except under a music library.
+- Without `includeItemTypes`: no folders, and the libraries' media types
+  (books: Book+Audio, music: Audio, photos/home videos: Photo+Video, else
+  Video). Newest added first (then sort name, then year, descending).
+- TV and music libraries (with `groupItems`, by the first parent's
+  collection type): the newest `limit` groups (by series, by album)
+  decide a cutoff, the oldest of their newest dates, and every item added
+  since counts. So a series' `ChildCount` is its episodes added since the
+  cutoff, a group older than the cutoff vanishes, and a lone recent
+  episode shows as itself. Jellyfin groups by the stored series name or
+  album name; we group by the linked series or the parent folder. Other
+  libraries take `limit` × 5 items.

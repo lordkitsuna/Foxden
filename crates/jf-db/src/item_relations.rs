@@ -2,6 +2,8 @@
 //! each kind the items own, which artist items carry given names, and
 //! the items under folders, counted per folder.
 
+use chrono::DateTime;
+use chrono::Utc;
 use jf_core::ExtraType;
 use jf_core::Item;
 use jf_core::ItemId;
@@ -28,6 +30,25 @@ pub struct NamedItem {
     pub name: String,
 }
 
+/// How latest items group (Jellyfin groups by the stored series name or
+/// album; we group by the linked series or the parent folder).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LatestGroup {
+    /// Episodes by series.
+    Series,
+    /// Songs by album.
+    Album,
+}
+
+impl LatestGroup {
+    const fn key(self) -> &'static str {
+        match self {
+            Self::Series => "i.series_id",
+            Self::Album => "i.parent_id",
+        }
+    }
+}
+
 /// Items under one folder that match a query.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FolderCount {
@@ -52,6 +73,26 @@ impl ItemRepository<'_> {
     ) -> Result<Vec<FolderCount>, Error> {
         self.folder_counts(query.descendant_counts_sql(folders))
             .await
+    }
+
+    /// Jellyfin's latest-items cut-off (`GetLatestItemList`): grouping the
+    /// matches of `query` by `group`, the newest date added of each of the
+    /// `limit` most recently added groups; returns the oldest of those
+    /// dates, or `None` without matches.
+    ///
+    /// # Errors
+    /// The query fails.
+    pub async fn latest_groups_cutoff(
+        &self,
+        query: &ItemQuery,
+        group: LatestGroup,
+        limit: u32,
+    ) -> Result<Option<DateTime<Utc>>, Error> {
+        use sqlx::Row;
+
+        let mut sql = query.latest_groups_sql(group.key(), limit);
+        let row = sql.build().fetch_one(self.pool).await?;
+        Ok(row.try_get(0)?)
     }
 
     /// For each of `folders`, its direct children matching `query`.

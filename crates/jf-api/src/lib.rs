@@ -25,6 +25,7 @@ mod item_user_data_routes;
 mod items_request;
 mod items_routes;
 mod json_body;
+mod latest_routes;
 mod library_routes;
 mod library_structure_routes;
 mod localization_routes;
