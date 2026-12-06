@@ -1650,3 +1650,16 @@ commit hashes here; `git log --oneline` has them.
   find_by_name` (shared with the by-name item routes), `image_routes::
   serve_item` (shared serving from a found item).
 - Tests: `jf-api/tests/image_routes.rs` (`by_name_images`).
+
+## P9.4b2: people's photos
+- Migration 0014 `item_people.image_url`; jf-core `ItemPerson::image_url`
+  (NFO actor `<thumb>`, kept through merges); jf-db saves/loads it
+  (`people_columns` split out) and `set_missing_person_photos` (one
+  statement: the first credit URL becomes the primary image, source Nfo,
+  of person items without one); the by-name refresh runs it
+  (`ByNameReport::person_photos`).
+- jf-api: `RelatedItems` loads the credited people's items with
+  `fields=People`; `image_tags::add_people_images` (`AttachPeople`'s tags
+  and blurhash copies).
+- Tests: `by_name_refresh.rs`, `library_scan.rs` (actor thumb reaches the
+  credit), `image_fields.rs` (`people_photos`); mutation-checked.

@@ -44,6 +44,7 @@ fn person(name: &str, kind: PersonKind) -> ItemPerson {
         kind,
         role: None,
         sort_order: None,
+        image_url: None,
     }
 }
 

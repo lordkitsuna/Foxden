@@ -2,6 +2,8 @@
 //! should exist, and which do: the names library items use, and the
 //! stored by-name items.
 
+use chrono::DateTime;
+use chrono::Utc;
 use jf_core::ItemId;
 use jf_core::ItemKind;
 use uuid::Uuid;
@@ -157,5 +159,29 @@ impl ItemRepository<'_> {
             });
         }
         Ok(items)
+    }
+
+    /// `UpdatePeople`: every person item without a primary image takes
+    /// the first photo URL its credits give (an NFO image fetched on first
+    /// request), dated `now`. Returns how many were set.
+    ///
+    /// # Errors
+    /// The query fails.
+    pub async fn set_missing_person_photos(&self, now: DateTime<Utc>) -> Result<u64, Error> {
+        let result = sqlx::query!(
+            "INSERT INTO item_images (item_id, image_type, image_index, path, date_modified, source)
+             SELECT DISTINCT ON (ip.person_id) ip.person_id, 'Primary', 0, btrim(ip.image_url), $1, 'Nfo'
+             FROM item_people ip
+             JOIN items i ON i.id = ip.person_id AND i.kind = 'Person'
+             WHERE btrim(coalesce(ip.image_url, '')) <> ''
+               AND NOT EXISTS (SELECT 1 FROM item_images im
+                   WHERE im.item_id = ip.person_id AND im.image_type = 'Primary')
+             ORDER BY ip.person_id, ip.item_id, ip.list_order
+             ON CONFLICT DO NOTHING",
+            now,
+        )
+        .execute(self.pool)
+        .await?;
+        Ok(result.rows_affected())
     }
 }

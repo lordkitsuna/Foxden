@@ -22,6 +22,8 @@ pub struct ItemPerson {
     /// The character played, or an instrument.
     pub role: Option<String>,
     pub sort_order: Option<i32>,
+    /// A photo URL from the NFO (`<thumb>`).
+    pub image_url: Option<String>,
 }
 
 /// `ManagedFileSystem.GetValidFilename`: characters a file name cannot

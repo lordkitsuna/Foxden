@@ -40,6 +40,8 @@ pub struct ByNameSettings<'a> {
 pub struct ByNameReport {
     pub created: usize,
     pub removed: u64,
+    /// People given a photo from their credits.
+    pub person_photos: u64,
 }
 
 /// Creates the missing by-name items and removes unlocked ones no item
@@ -47,6 +49,8 @@ pub struct ByNameReport {
 /// nothing new writes nothing. An artist name that a library artist
 /// folder carries gets no by-name item (`CreateItemByName` prefers the
 /// folder).
+/// People without a primary image then take the first photo URL their
+/// credits carry (`UpdatePeople`).
 ///
 /// # Errors
 /// The database fails.
@@ -71,9 +75,11 @@ pub async fn refresh_by_name_items(
         .map(|item| item.id)
         .collect();
     let removed = repository.delete_many(&dead).await?;
+    let person_photos = repository.set_missing_person_photos(settings.now).await?;
     Ok(ByNameReport {
         created: missing.len(),
         removed,
+        person_photos,
     })
 }
 

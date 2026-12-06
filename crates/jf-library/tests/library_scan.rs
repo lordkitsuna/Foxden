@@ -642,7 +642,8 @@ async fn nfo_artwork_fills_kinds_without_folder_artwork(pool: PgPool) {
              <thumb aspect=\"banner\">file://{}</thumb>\
              <thumb aspect=\"clearlogo\">/nowhere/logo.png</thumb>\
              <thumb aspect=\"clearart\">{}</thumb>\
-             <fanart><thumb>https://images.example/fanart.jpg</thumb></fanart></movie>",
+             <fanart><thumb>https://images.example/fanart.jpg</thumb></fanart>\
+             <actor><name>Al Pacino</name><thumb>https://images.example/pacino.jpg</thumb></actor></movie>",
             banner.display(),
             f.dir.path().join("elsewhere").display()
         ),
@@ -707,6 +708,11 @@ async fn nfo_artwork_fills_kinds_without_folder_artwork(pool: PgPool) {
         .find(|image| image.path.starts_with("https:"))
         .expect("the URL");
     assert_eq!(remote.blurhash, None, "a URL is not read on scans");
+    assert_eq!(
+        stored.people[0].image_url.as_deref(),
+        Some("https://images.example/pacino.jpg"),
+        "an actor's photo URL"
+    );
     let report = f.scan(6).await;
     assert_eq!(report.rows_written, 0, "kept while the NFO is unchanged");
     assert_eq!(images().await, first);

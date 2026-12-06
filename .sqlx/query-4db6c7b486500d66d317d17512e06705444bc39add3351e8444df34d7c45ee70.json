@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT ip.item_id, ip.person_id, p.name, ip.kind, ip.role, ip.sort_order\n         FROM item_people ip JOIN people p ON p.id = ip.person_id\n         WHERE ip.item_id = ANY($1) ORDER BY ip.item_id, ip.list_order",
+  "query": "SELECT ip.item_id, ip.person_id, p.name, ip.kind, ip.role, ip.sort_order, ip.image_url\n         FROM item_people ip JOIN people p ON p.id = ip.person_id\n         WHERE ip.item_id = ANY($1) ORDER BY ip.item_id, ip.list_order",
   "describe": {
     "columns": [
       {
@@ -68,6 +68,17 @@
             "name": "sort_order"
           }
         }
+      },
+      {
+        "ordinal": 6,
+        "name": "image_url",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "item_people",
+            "name": "image_url"
+          }
+        }
       }
     ],
     "parameters": {
@@ -81,8 +92,9 @@
       false,
       false,
       true,
+      true,
       true
     ]
   },
-  "hash": "9c1bff9033bce1710cec997469681e9bfe5c9a2a38d49c2c4ac430ebc7edaab9"
+  "hash": "4db6c7b486500d66d317d17512e06705444bc39add3351e8444df34d7c45ee70"
 }

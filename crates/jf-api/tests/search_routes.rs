@@ -35,6 +35,7 @@ async fn with_names(f: &Fixture) {
         kind: PersonKind::Actor,
         role: None,
         sort_order: None,
+        image_url: None,
     }];
     f.database.items().save(&heat).await.expect("saves");
     let music = add_library(f, "Music", LibraryType::Music).await;

@@ -93,6 +93,7 @@ async fn recommendations_follow_plays_and_likes(pool: PgPool) {
             kind,
             role: None,
             sort_order: None,
+            image_url: None,
         })
         .collect();
     f.database.items().save(&heat).await.expect("saves");
@@ -172,6 +173,7 @@ async fn recently_played_rows_come_first_and_twice(pool: PgPool) {
         kind: PersonKind::Actor,
         role: None,
         sort_order: None,
+        image_url: None,
     }];
     f.database.items().save(&heat).await.expect("saves");
     for (movie, day) in [(&f.bluey, "01"), (&f.alien, "02"), (&f.heat, "03")] {

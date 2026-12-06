@@ -1342,3 +1342,10 @@ P9.1b (`jf_api::image_tags`).
 - No token; the item is found by name as `Get<Kind>(name)` (slugs as for
   the by-name item routes); a name never stored is the unsaved item, so
   the answer is the "does not have an image" 404. Then as item images.
+- People in item DTOs (`fields=People`) carry their person item's
+  `PrimaryImageTag`; as `AttachPeople` does, that photo's blurhash joins
+  the item's `ImageBlurHashes`, and each person gets `ImageBlurHashes` as
+  soon as the item has any: every kind so far, keeping only the person's
+  own entry (others: empty objects). Photos come from NFO actor
+  `<thumb>` URLs (first credit with one, when the person has no primary
+  image) and are fetched on first request.

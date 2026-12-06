@@ -20,6 +20,7 @@ fn person(name: &str, kind: PersonKind, role: Option<&str>) -> ItemPerson {
         kind,
         role: role.map(str::to_owned),
         sort_order: None,
+        image_url: None,
     }
 }
 

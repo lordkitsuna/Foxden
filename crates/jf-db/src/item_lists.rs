@@ -62,7 +62,7 @@ pub(crate) async fn load_item_lists(
         list.push(row.value);
     }
     let people_rows = sqlx::query!(
-        "SELECT ip.item_id, ip.person_id, p.name, ip.kind, ip.role, ip.sort_order
+        "SELECT ip.item_id, ip.person_id, p.name, ip.kind, ip.role, ip.sort_order, ip.image_url
          FROM item_people ip JOIN people p ON p.id = ip.person_id
          WHERE ip.item_id = ANY($1) ORDER BY ip.item_id, ip.list_order",
         &ids,
@@ -76,6 +76,7 @@ pub(crate) async fn load_item_lists(
             kind: row.kind.parse::<PersonKind>()?,
             role: row.role,
             sort_order: row.sort_order,
+            image_url: row.image_url,
         });
     }
     item_images::load_images(connection, items, &index).await
@@ -230,29 +231,51 @@ async fn save_values(
     Ok(inserted.rows_affected() + written.unsigned_abs())
 }
 
+/// The wanted credit rows, as columns.
+#[derive(Default)]
+struct PeopleColumns<'a> {
+    item_ids: Vec<Uuid>,
+    person_ids: Vec<Uuid>,
+    names: Vec<&'a str>,
+    kinds: Vec<&'static str>,
+    roles: Vec<Option<&'a str>>,
+    orders: Vec<i32>,
+    sort_orders: Vec<Option<i32>>,
+    image_urls: Vec<Option<&'a str>>,
+}
+
+fn people_columns(items: &[Item]) -> PeopleColumns<'_> {
+    let mut columns = PeopleColumns::default();
+    for item in items {
+        for (order, person) in (0..).zip(&item.people) {
+            columns.item_ids.push(item.id.as_uuid());
+            columns.person_ids.push(person.id.as_uuid());
+            columns.names.push(person.name.as_str());
+            columns.kinds.push(person.kind.as_str());
+            columns.roles.push(person.role.as_deref());
+            columns.orders.push(order);
+            columns.sort_orders.push(person.sort_order);
+            columns.image_urls.push(person.image_url.as_deref());
+        }
+    }
+    columns
+}
+
 async fn save_people(
     connection: &mut PgConnection,
     ids: &[Uuid],
     items: &[Item],
 ) -> Result<u64, Error> {
-    let mut item_ids = Vec::new();
-    let mut person_ids = Vec::new();
-    let mut names = Vec::new();
-    let mut kinds = Vec::new();
-    let mut roles = Vec::new();
-    let mut orders = Vec::new();
-    let mut sort_orders = Vec::new();
-    for item in items {
-        for (order, person) in (0..).zip(&item.people) {
-            item_ids.push(item.id.as_uuid());
-            person_ids.push(person.id.as_uuid());
-            names.push(person.name.as_str());
-            kinds.push(person.kind.as_str());
-            roles.push(person.role.as_deref());
-            orders.push(order);
-            sort_orders.push(person.sort_order);
-        }
-    }
+    let PeopleColumns {
+        item_ids,
+        person_ids,
+        names,
+        kinds,
+        roles,
+        orders,
+        sort_orders,
+        image_urls,
+    } = people_columns(items);
     let inserted = sqlx::query!(
         "INSERT INTO people (id, name)
          SELECT DISTINCT ON (id) id, name FROM unnest($1::uuid[], $2::text[]) AS new (id, name)
@@ -264,19 +287,22 @@ async fn save_people(
     .await?;
     let written = sqlx::query_scalar!(
         r#"WITH wanted AS (
-               SELECT * FROM unnest($2::uuid[], $3::uuid[], $4::text[], $5::text[], $6::int4[], $7::int4[])
-                   AS wanted (item_id, person_id, kind, role, list_order, sort_order)
+               SELECT * FROM unnest($2::uuid[], $3::uuid[], $4::text[], $5::text[], $6::int4[], $7::int4[],
+                   $8::text[])
+                   AS wanted (item_id, person_id, kind, role, list_order, sort_order, image_url)
            ), removed AS (
                DELETE FROM item_people old WHERE old.item_id = ANY($1)
                    AND NOT EXISTS (SELECT 1 FROM wanted
                        WHERE wanted.item_id = old.item_id AND wanted.list_order = old.list_order)
                RETURNING 1
            ), saved AS (
-               INSERT INTO item_people (item_id, person_id, kind, role, list_order, sort_order)
+               INSERT INTO item_people (item_id, person_id, kind, role, list_order, sort_order,
+                   image_url)
                SELECT * FROM wanted
                ON CONFLICT (item_id, list_order) DO UPDATE SET
                    person_id = EXCLUDED.person_id, kind = EXCLUDED.kind,
-                   role = EXCLUDED.role, sort_order = EXCLUDED.sort_order
+                   role = EXCLUDED.role, sort_order = EXCLUDED.sort_order,
+                   image_url = EXCLUDED.image_url
                WHERE ROW(item_people.*) IS DISTINCT FROM ROW(EXCLUDED.*)
                RETURNING 1
            )
@@ -288,6 +314,7 @@ async fn save_people(
         &roles as &[Option<&str>],
         &orders,
         &sort_orders as &[Option<i32>],
+        &image_urls as &[Option<&str>],
     )
     .fetch_one(&mut *connection)
     .await?;

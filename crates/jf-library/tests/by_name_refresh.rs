@@ -65,6 +65,7 @@ async fn by_name_items_follow_the_names_in_use(pool: PgPool) {
         kind: PersonKind::Actor,
         role: None,
         sort_order: None,
+        image_url: None,
     }];
     let can = item(ItemKind::MusicArtist, "/music/Can", "Can");
     let mut song = item(ItemKind::Audio, "/music/Can/a.flac", "Mushroom");
@@ -136,4 +137,58 @@ async fn by_name_items_follow_the_names_in_use(pool: PgPool) {
         names.contains(&("Studio".to_owned(), "Warner Bros.".to_owned())),
         "locked items stay"
     );
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn people_take_photos_from_their_credits(pool: PgPool) {
+    let db = Database::from_pool(pool.clone()).await.expect("migrates");
+    let credit = |name: &str, url: Option<&str>| ItemPerson {
+        id: jf_core::person_id(name, Path::new(DATA), PathCase::Insensitive),
+        name: name.to_owned(),
+        kind: PersonKind::Actor,
+        role: None,
+        sort_order: None,
+        image_url: url.map(str::to_owned),
+    };
+    let mut heat = item(ItemKind::Movie, "/m/Heat.mkv", "Heat");
+    heat.people = vec![
+        credit("Al Pacino", Some(" https://img/pacino.jpg ")),
+        credit("Val Kilmer", None),
+        credit("Amy Brenneman", Some("  ")),
+    ];
+    let mut ronin = item(ItemKind::Movie, "/m/Ronin.mkv", "Ronin");
+    ronin.people = vec![credit("Val Kilmer", Some("https://img/kilmer.jpg"))];
+    db.items().save_many(&[heat, ronin]).await.expect("saves");
+    let report = refresh(&db).await;
+    assert_eq!(report.person_photos, 2);
+    let photo = |name: &str| {
+        let db = db.clone();
+        let id = jf_core::person_id(name, Path::new(DATA), PathCase::Insensitive);
+        async move {
+            let person = db.items().get(id).await.expect("reads").expect("a person");
+            person
+                .images
+                .iter()
+                .map(|image| (image.kind, image.source, image.path.clone()))
+                .collect::<Vec<_>>()
+        }
+    };
+    assert_eq!(
+        photo("Al Pacino").await,
+        [(
+            jf_core::ImageType::Primary,
+            jf_core::ImageSource::Nfo,
+            "https://img/pacino.jpg".to_owned()
+        )]
+    );
+    assert_eq!(
+        photo("Val Kilmer").await[0].2,
+        "https://img/kilmer.jpg",
+        "any credit's"
+    );
+    assert!(
+        photo("Amy Brenneman").await.is_empty(),
+        "blank URLs count as none"
+    );
+    assert_eq!(refresh(&db).await.person_photos, 0, "set once");
 }

@@ -389,6 +389,7 @@ mod tests {
             kind,
             role: None,
             sort_order,
+            image_url: None,
         }
     }
 

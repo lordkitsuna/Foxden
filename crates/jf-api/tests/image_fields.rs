@@ -312,3 +312,60 @@ async fn primary_image_aspect_ratio(pool: PgPool) {
         "without image tags the series' shape is used"
     );
 }
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn people_photos(pool: PgPool) {
+    let f = fixture(pool).await;
+    let credit = |name: &str| jf_core::ItemPerson {
+        id: jf_core::person_id(
+            name,
+            std::path::Path::new("/data"),
+            jf_core::PathCase::Sensitive,
+        ),
+        name: name.to_owned(),
+        kind: jf_core::PersonKind::Actor,
+        role: None,
+        sort_order: None,
+        image_url: None,
+    };
+    let mut heat = f.heat.clone();
+    heat.people = vec![
+        credit("Val Kilmer"),
+        credit("Al Pacino"),
+        credit("Val Kilmer"),
+    ];
+    f.database.items().save(&heat).await.expect("saves");
+    let mut pacino = Item::new(heat.people[1].id, ItemKind::Person, "Al Pacino");
+    pacino.path = Some("/data/metadata/People/A/Al Pacino".to_owned());
+    let mut photo = image(ImageType::Primary, "/data/pacino.jpg", 5);
+    photo.blurhash = Some("LEHV6n".to_owned());
+    pacino.images = vec![photo];
+    f.database.items().save(&pacino).await.expect("saves");
+    let kilmer = Item::new(heat.people[0].id, ItemKind::Person, "Val Kilmer");
+    f.database.items().save(&kilmer).await.expect("saves");
+    let tag = tag(&pacino, &pacino.images[0]);
+    let found = dto(&f, &heat, "fields=People").await;
+    let people = &found["People"];
+    assert!(
+        people[0].get("ImageBlurHashes").is_none(),
+        "no blurhash yet: {people}"
+    );
+    assert_eq!(people[1]["PrimaryImageTag"], tag.as_str());
+    assert_eq!(
+        people[1]["ImageBlurHashes"],
+        json!({"Primary": {tag.clone(): "LEHV6n"}})
+    );
+    assert!(people[2].get("PrimaryImageTag").is_none(), "{people}");
+    assert_eq!(
+        people[2]["ImageBlurHashes"],
+        json!({"Primary": {}}),
+        "Jellyfin's copy"
+    );
+    assert_eq!(
+        found["ImageBlurHashes"],
+        json!({"Primary": {tag: "LEHV6n"}}),
+        "the person's hash joins the item's"
+    );
+    let without = dto(&f, &heat, "").await;
+    assert!(without.get("People").is_none());
+}

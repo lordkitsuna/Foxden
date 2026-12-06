@@ -96,7 +96,7 @@ fn nfo_person(person: &ItemPerson) -> NfoPerson {
             role: person.role.clone(),
         },
         sort_order: person.sort_order,
-        image_url: None,
+        image_url: person.image_url.clone(),
     }
 }
 
@@ -175,6 +175,7 @@ fn set_lists(item: &mut Item, metadata: &ItemMetadata, ids: &PersonIds<'_>) {
             kind: credit.person.kind,
             role: credit.person.role.clone(),
             sort_order: credit.sort_order,
+            image_url: credit.image_url.clone(),
         })
         .collect();
 }

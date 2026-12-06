@@ -58,6 +58,16 @@ impl RelatedItems {
             more.extend(ids);
             ids = more.into_iter().collect();
         }
+        if options.contains_field(ItemFields::People) {
+            // The people's own items, for their photos.
+            let mut with_people: BTreeSet<ItemId> = ids.into_iter().collect();
+            with_people.extend(
+                items
+                    .iter()
+                    .flat_map(|item| item.people.iter().map(|person| person.id)),
+            );
+            ids = with_people.into_iter().collect();
+        }
         if !ids.is_empty() {
             for item in repository.get_many(&ids).await? {
                 related.items.insert(item.id, item);

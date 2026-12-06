@@ -5,6 +5,7 @@
 use std::collections::BTreeMap;
 
 use jf_core::Item;
+use jf_core::ItemId;
 use jf_core::ItemImage;
 use jf_core::ItemKind;
 use jf_model::JfGuid;
@@ -103,6 +104,7 @@ pub fn add_image_fields(
     related: &RelatedItems,
 ) {
     let mut fields = ImageFields::default();
+    add_people_images(dto, related, &mut fields);
     let backdrop_limit = limit(options, jf_core::ImageType::Backdrop);
     if backdrop_limit > 0 {
         let mut backdrops = of_kind(item, jf_core::ImageType::Backdrop);
@@ -129,6 +131,35 @@ pub fn add_image_fields(
     add_inherited(dto, item, options, related, &mut fields);
     let blurhashes = serde_json::to_value(&fields.blurhashes).expect("strings serialize");
     dto.image_blur_hashes = Some(blurhashes);
+}
+
+/// `AttachPeople`'s images: each credited person's primary image tag
+/// (its blurhash joins the item's, as `GetTagAndFillBlurhash` does), and,
+/// once the item has any blurhash, the person's own view of them: every
+/// kind so far, with only the person's image kept.
+fn add_people_images(dto: &mut BaseItemDto, related: &RelatedItems, fields: &mut ImageFields) {
+    let Some(people) = dto.people.as_mut() else {
+        return;
+    };
+    for person in people {
+        let Some(entity) = related.item(ItemId::from_uuid(person.id.into_uuid())) else {
+            continue;
+        };
+        person.primary_image_tag = fields.primary_tag(entity);
+        if fields.blurhashes.is_empty() {
+            continue;
+        }
+        let mut own: BTreeMap<String, BTreeMap<String, String>> = BTreeMap::new();
+        for (kind, hashes) in &fields.blurhashes {
+            let kept = hashes
+                .iter()
+                .filter(|(tag, _)| person.primary_image_tag.as_deref() == Some(tag.as_str()))
+                .map(|(tag, hash)| (tag.clone(), hash.clone()))
+                .collect();
+            own.insert(kind.clone(), kept);
+        }
+        person.image_blur_hashes = Some(serde_json::to_value(own).expect("strings serialize"));
+    }
 }
 
 /// `AlbumPrimaryImageTag` of songs, `SeriesPrimaryImageTag` of episodes
