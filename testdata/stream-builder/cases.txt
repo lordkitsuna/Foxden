@@ -1,0 +1,284 @@
+# Jellyfin 10.11.11 StreamBuilderTests cases (InlineData rows):
+# device | media source | play method | reasons | mode | protocol
+# Empty fields take the test's defaults (no reasons, DirectStream, HLS.ts).
+[BuildVideoItemSimple]
+Chrome | mp4-h264-aac-vtt-2600k | DirectPlay
+Chrome | mp4-h264-ac3-aac-srt-2600k | Transcode | AudioCodecNotSupported | DirectStream | HLS.mp4
+Chrome | mp4-h264-ac3-aacDef-srt-2600k | Transcode | SecondaryAudioNotSupported | Remux | HLS.mp4
+Chrome | mp4-h264-ac3-aacExt-srt-2600k | Transcode | AudioIsExternal | DirectStream | HLS.mp4
+Chrome | mp4-h264-ac3-srt-2600k | Transcode | AudioCodecNotSupported | DirectStream | HLS.mp4
+Chrome | mkv-h264-ac3-srt-2600k | Transcode | ContainerNotSupported,AudioCodecNotSupported | DirectStream | HLS.mp4
+Chrome | mp4-hevc-aac-srt-15200k | DirectPlay
+Chrome | mp4-hevc-ac3-aac-srt-15200k | Transcode | AudioCodecNotSupported | DirectStream | HLS.mp4
+Chrome | mp4-hevc-ac3-aacDef-srt-15200k | Transcode | SecondaryAudioNotSupported | Remux | HLS.mp4
+Chrome | mkv-vp9-aac-srt-2600k | Transcode | ContainerNotSupported | Remux | HLS.mp4
+Chrome | mkv-vp9-ac3-srt-2600k | Transcode | ContainerNotSupported,AudioCodecNotSupported | DirectStream | HLS.mp4
+Chrome | mkv-vp9-vorbis-vtt-2600k | DirectPlay
+Chrome | mp4-h264-hi10p-aac-5000k | DirectPlay
+Chrome | mkv-h264-hi10p-aac-5000k-brokenfps | Transcode | ContainerNotSupported | Remux | HLS.mp4
+Chrome | mp4-dvh1.05-eac3-15200k | Transcode | VideoRangeTypeNotSupported,AudioCodecNotSupported | Transcode | HLS.mp4
+Chrome | mkv-dvhe.05-eac3-28000k | Transcode | ContainerNotSupported,VideoRangeTypeNotSupported,AudioCodecNotSupported | Transcode | HLS.mp4
+Chrome | mkv-dvhe.08-eac3-15200k | Transcode | ContainerNotSupported,VideoRangeTypeNotSupported,AudioCodecNotSupported | Transcode | HLS.mp4
+Chrome | mp4-dvhe.08-eac3-15200k | Transcode | VideoRangeTypeNotSupported,AudioCodecNotSupported | Transcode | HLS.mp4
+Chrome | numstreams-32 | DirectPlay
+Chrome | numstreams-33 | DirectPlay
+Firefox | mp4-h264-aac-vtt-2600k | DirectPlay
+Firefox | mp4-h264-ac3-aac-srt-2600k | Transcode | AudioCodecNotSupported | DirectStream | HLS.mp4
+Firefox | mp4-h264-ac3-aacDef-srt-2600k | Transcode | SecondaryAudioNotSupported | Remux | HLS.mp4
+Firefox | mp4-h264-ac3-aacExt-srt-2600k | Transcode | AudioIsExternal | DirectStream | HLS.mp4
+Firefox | mp4-h264-ac3-srt-2600k | Transcode | AudioCodecNotSupported | DirectStream | HLS.mp4
+Firefox | mkv-h264-ac3-srt-2600k | Transcode | ContainerNotSupported,AudioCodecNotSupported | DirectStream | HLS.mp4
+Firefox | mp4-hevc-aac-srt-15200k | Transcode | VideoCodecNotSupported | Transcode | HLS.mp4
+Firefox | mp4-hevc-ac3-aac-srt-15200k | Transcode | VideoCodecNotSupported,AudioCodecNotSupported | Transcode | HLS.mp4
+Firefox | mp4-hevc-ac3-aacDef-srt-15200k | Transcode | VideoCodecNotSupported,SecondaryAudioNotSupported | Transcode | HLS.mp4
+Firefox | mkv-vp9-aac-srt-2600k | Transcode | ContainerNotSupported | Remux | HLS.mp4
+Firefox | mkv-vp9-ac3-srt-2600k | Transcode | ContainerNotSupported,AudioCodecNotSupported | DirectStream | HLS.mp4
+Firefox | mkv-vp9-vorbis-vtt-2600k | DirectPlay
+Firefox | mp4-h264-hi10p-aac-5000k | Transcode | ContainerNotSupported,VideoProfileNotSupported | Transcode | HLS.mp4
+Firefox | mkv-h264-hi10p-aac-5000k-brokenfps | Transcode | ContainerNotSupported,VideoProfileNotSupported | Transcode | HLS.mp4
+Firefox | mp4-dvh1.05-eac3-15200k | Transcode | VideoCodecNotSupported,AudioCodecNotSupported | Transcode | HLS.mp4
+Firefox | mkv-dvhe.05-eac3-28000k | Transcode | ContainerNotSupported,VideoCodecNotSupported,AudioCodecNotSupported | Transcode | HLS.mp4
+Firefox | mkv-dvhe.08-eac3-15200k | Transcode | ContainerNotSupported,VideoCodecNotSupported,AudioCodecNotSupported | Transcode | HLS.mp4
+Firefox | mp4-dvhe.08-eac3-15200k | Transcode | VideoCodecNotSupported,AudioCodecNotSupported | Transcode | HLS.mp4
+SafariNext | mp4-h264-aac-vtt-2600k | DirectPlay
+SafariNext | mp4-h264-ac3-aac-srt-2600k | DirectPlay
+SafariNext | mp4-h264-ac3-aacDef-srt-2600k | DirectPlay
+SafariNext | mp4-h264-ac3-aacExt-srt-2600k | DirectPlay
+SafariNext | mp4-h264-ac3-srt-2600k | DirectPlay
+SafariNext | mkv-h264-ac3-srt-2600k | Transcode | ContainerNotSupported,AudioChannelsNotSupported | DirectStream | HLS.mp4
+SafariNext | mp4-hevc-aac-srt-15200k | Transcode | VideoCodecTagNotSupported | Remux | HLS.mp4
+SafariNext | mp4-hevc-ac3-aac-srt-15200k | Transcode | VideoCodecTagNotSupported,AudioChannelsNotSupported | DirectStream | HLS.mp4
+SafariNext | mp4-hevc-ac3-aacExt-srt-15200k | Transcode | VideoCodecTagNotSupported,AudioChannelsNotSupported | DirectStream | HLS.mp4
+SafariNext | mp4-h264-hi10p-aac-5000k | Transcode | VideoProfileNotSupported | Remux | HLS.mp4
+SafariNext | mkv-h264-hi10p-aac-5000k-brokenfps | Transcode | ContainerNotSupported,VideoProfileNotSupported | Remux | HLS.mp4
+SafariNext | mp4-dvh1.05-eac3-15200k | DirectPlay
+SafariNext | mkv-dvhe.05-eac3-28000k | Transcode | ContainerNotSupported,VideoCodecTagNotSupported,AudioChannelsNotSupported | DirectStream | HLS.mp4
+SafariNext | mkv-dvhe.08-eac3-15200k | Transcode | ContainerNotSupported,VideoCodecTagNotSupported,AudioChannelsNotSupported | DirectStream | HLS.mp4
+SafariNext | mp4-dvhe.08-eac3-15200k | Transcode | VideoCodecTagNotSupported,AudioChannelsNotSupported | DirectStream | HLS.mp4
+AndroidPixel | mp4-h264-aac-srt-2600k | DirectPlay
+AndroidPixel | mp4-h264-ac3-aac-srt-2600k | DirectPlay
+AndroidPixel | mp4-h264-ac3-aacDef-srt-2600k | DirectPlay
+AndroidPixel | mp4-h264-ac3-srt-2600k | DirectPlay
+AndroidPixel | mp4-hevc-aac-srt-15200k | Transcode | ContainerBitrateExceedsLimit | Transcode
+AndroidPixel | mp4-hevc-ac3-aac-srt-15200k | Transcode | ContainerBitrateExceedsLimit | Transcode
+Yatse | mp4-h264-aac-srt-2600k | DirectPlay |  | Remux
+Yatse | mp4-h264-ac3-aac-srt-2600k | Transcode | AudioCodecNotSupported
+Yatse | mp4-h264-ac3-aacDef-srt-2600k | Transcode | SecondaryAudioNotSupported | Remux
+Yatse | mp4-h264-ac3-srt-2600k | Transcode | AudioCodecNotSupported
+Yatse | mp4-hevc-aac-srt-15200k | DirectPlay |  | Remux
+Yatse | mp4-hevc-ac3-aac-srt-15200k | Transcode | AudioCodecNotSupported | Transcode
+Yatse | mp4-hevc-ac3-aacDef-srt-15200k | Transcode | SecondaryAudioNotSupported | Transcode
+RokuSSPlus | mp4-h264-aac-srt-2600k | DirectPlay |  | Remux
+RokuSSPlus | mp4-h264-ac3-aac-srt-2600k | Transcode | AudioCodecNotSupported
+RokuSSPlus | mp4-h264-ac3-aacDef-srt-2600k | DirectPlay |  | Remux
+RokuSSPlus | mp4-h264-ac3-srt-2600k | Transcode | AudioCodecNotSupported
+RokuSSPlus | mp4-hevc-aac-srt-15200k | DirectPlay |  | Remux
+RokuSSPlus | mp4-hevc-ac3-aac-srt-15200k | Transcode | AudioCodecNotSupported | Transcode
+RokuSSPlus | mp4-hevc-ac3-aacDef-srt-15200k | DirectPlay |  | Remux
+RokuSSPlus | mp4-hevc-ac3-srt-15200k | Transcode | AudioCodecNotSupported | Transcode
+JellyfinMediaPlayer | mp4-h264-aac-vtt-2600k | DirectPlay |  | Remux
+JellyfinMediaPlayer | mp4-h264-ac3-aac-srt-2600k | DirectPlay |  | Remux
+JellyfinMediaPlayer | mp4-h264-ac3-srt-2600k | DirectPlay |  | Remux
+JellyfinMediaPlayer | mp4-hevc-aac-srt-15200k | Transcode | ContainerBitrateExceedsLimit | Transcode
+JellyfinMediaPlayer | mp4-hevc-ac3-aac-srt-15200k | Transcode | ContainerBitrateExceedsLimit | Transcode
+JellyfinMediaPlayer | mkv-vp9-aac-srt-2600k | DirectPlay
+JellyfinMediaPlayer | mkv-vp9-ac3-srt-2600k | DirectPlay
+JellyfinMediaPlayer | mkv-vp9-vorbis-vtt-2600k | DirectPlay
+Chrome-NoHLS | mp4-h264-aac-vtt-2600k | DirectPlay
+Chrome-NoHLS | mp4-h264-ac3-aac-srt-2600k | Transcode | AudioCodecNotSupported | DirectStream | http
+Chrome-NoHLS | mp4-h264-ac3-aacDef-srt-2600k | Transcode | SecondaryAudioNotSupported | Remux | http
+Chrome-NoHLS | mp4-h264-ac3-aacExt-srt-2600k | Transcode | AudioIsExternal | Remux | http
+Chrome-NoHLS | mp4-h264-ac3-srt-2600k | Transcode | AudioCodecNotSupported | DirectStream | http
+Chrome-NoHLS | mp4-hevc-aac-srt-15200k | Transcode | VideoCodecNotSupported | Transcode | http
+Chrome-NoHLS | mp4-hevc-ac3-aac-srt-15200k | Transcode | VideoCodecNotSupported,AudioCodecNotSupported | Transcode | http
+Chrome-NoHLS | mp4-hevc-ac3-aacDef-srt-15200k | Transcode | VideoCodecNotSupported,SecondaryAudioNotSupported | Transcode | http
+Chrome-NoHLS | mkv-vp9-aac-srt-2600k | Transcode | ContainerNotSupported | DirectStream | http
+Chrome-NoHLS | mkv-vp9-ac3-srt-2600k | Transcode | ContainerNotSupported,AudioCodecNotSupported | DirectStream | http
+Chrome-NoHLS | mkv-vp9-vorbis-vtt-2600k | DirectPlay |  | Remux | http
+TranscodeMedia | mp4-h264-aac-vtt-2600k | Transcode | DirectPlayError | Remux | HLS.mp4
+TranscodeMedia | mp4-h264-ac3-aac-srt-2600k | Transcode | DirectPlayError | DirectStream | HLS.mp4
+TranscodeMedia | mp4-h264-ac3-aacDef-srt-2600k | Transcode | DirectPlayError | Remux | HLS.mp4
+TranscodeMedia | mp4-h264-ac3-srt-2600k | Transcode | DirectPlayError | DirectStream | HLS.mp4
+TranscodeMedia | mp4-hevc-aac-srt-15200k | Transcode | DirectPlayError | Remux | HLS.mp4
+TranscodeMedia | mp4-hevc-ac3-aac-srt-15200k | Transcode | DirectPlayError | DirectStream | HLS.mp4
+TranscodeMedia | mp4-hevc-ac3-aacDef-srt-15200k | Transcode | DirectPlayError | Remux | HLS.mp4
+TranscodeMedia | mkv-av1-aac-srt-2600k | Transcode | DirectPlayError | DirectStream | http
+TranscodeMedia | mkv-av1-vorbis-srt-2600k | Transcode | DirectPlayError | Remux | http
+TranscodeMedia | mkv-vp9-aac-srt-2600k | Transcode | DirectPlayError | DirectStream | http
+TranscodeMedia | mkv-vp9-ac3-srt-2600k | Transcode | DirectPlayError | DirectStream | http
+TranscodeMedia | mkv-vp9-vorbis-vtt-2600k | Transcode | DirectPlayError | Remux | http
+DirectMedia | mp4-h264-aac-vtt-2600k | DirectPlay |  | Remux
+DirectMedia | mp4-h264-ac3-aac-srt-2600k | DirectPlay |  | Remux
+DirectMedia | mp4-h264-ac3-aacDef-srt-2600k | DirectPlay |  | Remux
+DirectMedia | mp4-h264-ac3-srt-2600k | DirectPlay |  | Remux
+DirectMedia | mp4-hevc-aac-srt-15200k | DirectPlay |  | Remux
+DirectMedia | mp4-hevc-ac3-aac-srt-15200k | DirectPlay |  | Remux
+DirectMedia | mkv-vp9-aac-srt-2600k | DirectPlay
+DirectMedia | mkv-vp9-ac3-srt-2600k | DirectPlay
+DirectMedia | mkv-vp9-vorbis-vtt-2600k | DirectPlay
+LowBandwidth | mp4-h264-aac-vtt-2600k | Transcode | ContainerBitrateExceedsLimit | Transcode
+LowBandwidth | mp4-h264-ac3-aac-srt-2600k | Transcode | ContainerBitrateExceedsLimit | Transcode
+LowBandwidth | mp4-h264-ac3-srt-2600k | Transcode | ContainerBitrateExceedsLimit | Transcode
+LowBandwidth | mp4-hevc-aac-srt-15200k | Transcode | ContainerBitrateExceedsLimit | Transcode
+LowBandwidth | mp4-hevc-ac3-aac-srt-15200k | Transcode | ContainerBitrateExceedsLimit | Transcode
+LowBandwidth | mkv-vp9-aac-srt-2600k | Transcode | ContainerBitrateExceedsLimit | Transcode
+LowBandwidth | mkv-vp9-ac3-srt-2600k | Transcode | ContainerBitrateExceedsLimit | Transcode
+LowBandwidth | mkv-vp9-vorbis-vtt-2600k | Transcode | ContainerBitrateExceedsLimit | Transcode
+Null | mp4-h264-aac-vtt-2600k | null | ContainerBitrateExceedsLimit
+Null | mp4-h264-ac3-aac-srt-2600k | null | ContainerBitrateExceedsLimit
+Null | mp4-h264-ac3-srt-2600k | null | ContainerBitrateExceedsLimit
+Null | mp4-hevc-aac-srt-15200k | null | ContainerBitrateExceedsLimit
+Null | mp4-hevc-ac3-aac-srt-15200k | null | ContainerBitrateExceedsLimit
+Null | mkv-vp9-aac-srt-2600k | null | ContainerBitrateExceedsLimit
+Null | mkv-vp9-ac3-srt-2600k | null | ContainerBitrateExceedsLimit
+Null | mkv-vp9-vorbis-vtt-2600k | null | ContainerBitrateExceedsLimit
+AndroidTVExoPlayer | mp4-h264-aac-vtt-2600k | DirectPlay
+AndroidTVExoPlayer | mp4-h264-ac3-aac-srt-2600k | DirectPlay
+AndroidTVExoPlayer | mp4-h264-ac3-srt-2600k | DirectPlay
+AndroidTVExoPlayer | mp4-hevc-aac-srt-15200k | DirectPlay
+AndroidTVExoPlayer | mp4-hevc-ac3-aac-srt-15200k | DirectPlay
+AndroidTVExoPlayer | mkv-vp9-aac-srt-2600k | DirectPlay
+AndroidTVExoPlayer | mkv-vp9-ac3-srt-2600k | DirectPlay
+AndroidTVExoPlayer | mkv-vp9-vorbis-vtt-2600k | Transcode | AudioCodecNotSupported | Transcode
+Tizen3-stereo | mp4-h264-aac-vtt-2600k | DirectPlay
+Tizen3-stereo | mp4-h264-ac3-aac-srt-2600k | DirectPlay
+Tizen3-stereo | mp4-h264-ac3-srt-2600k | DirectPlay
+Tizen3-stereo | mp4-h264-dts-srt-2600k | DirectPlay
+Tizen3-stereo | mp4-hevc-aac-srt-15200k | DirectPlay
+Tizen3-stereo | mp4-hevc-ac3-aac-srt-15200k | DirectPlay
+Tizen3-stereo | mp4-hevc-truehd-srt-15200k | Transcode | AudioCodecNotSupported
+Tizen3-stereo | mkv-vp9-aac-srt-2600k | DirectPlay
+Tizen3-stereo | mkv-vp9-ac3-srt-2600k | DirectPlay
+Tizen3-stereo | mkv-vp9-vorbis-vtt-2600k | DirectPlay
+Tizen3-stereo | mkv-dvhe.08-eac3-15200k | DirectPlay
+Tizen3-stereo | mp4-dvh1.05-eac3-15200k | Transcode | VideoRangeTypeNotSupported,AudioChannelsNotSupported | Transcode
+Tizen3-stereo | mp4-dvhe.08-eac3-15200k | DirectPlay
+Tizen3-stereo | mkv-dvhe.05-eac3-28000k | Transcode | VideoBitrateNotSupported,VideoRangeTypeNotSupported,AudioChannelsNotSupported | Transcode
+Tizen3-stereo | numstreams-32 | DirectPlay
+Tizen3-stereo | numstreams-33 | Transcode | StreamCountExceedsLimit | Remux
+Tizen4-4K-5.1 | mp4-h264-aac-vtt-2600k | DirectPlay
+Tizen4-4K-5.1 | mp4-h264-ac3-aac-srt-2600k | DirectPlay
+Tizen4-4K-5.1 | mp4-h264-ac3-srt-2600k | DirectPlay
+Tizen4-4K-5.1 | mp4-h264-dts-srt-2600k | Transcode | AudioCodecNotSupported
+Tizen4-4K-5.1 | mp4-hevc-aac-srt-15200k | DirectPlay
+Tizen4-4K-5.1 | mp4-hevc-ac3-aac-srt-15200k | DirectPlay
+Tizen4-4K-5.1 | mp4-hevc-truehd-srt-15200k | Transcode | AudioCodecNotSupported
+Tizen4-4K-5.1 | mkv-vp9-aac-srt-2600k | DirectPlay
+Tizen4-4K-5.1 | mkv-vp9-ac3-srt-2600k | DirectPlay
+Tizen4-4K-5.1 | mkv-vp9-vorbis-vtt-2600k | DirectPlay
+Tizen4-4K-5.1 | mkv-dvhe.08-eac3-15200k | DirectPlay
+Tizen4-4K-5.1 | mp4-dvh1.05-eac3-15200k | Transcode | VideoRangeTypeNotSupported | Transcode
+Tizen4-4K-5.1 | mp4-dvhe.08-eac3-15200k | DirectPlay
+Tizen4-4K-5.1 | mkv-dvhe.05-eac3-28000k | Transcode | VideoRangeTypeNotSupported | Transcode
+Tizen4-4K-5.1 | numstreams-32 | DirectPlay
+Tizen4-4K-5.1 | numstreams-33 | Transcode | StreamCountExceedsLimit | Remux
+WebOS-23 | mkv-dvhe.08-eac3-15200k | Transcode | VideoRangeTypeNotSupported | Remux
+WebOS-23 | mp4-dvh1.05-eac3-15200k | DirectPlay
+WebOS-23 | mp4-dvhe.08-eac3-15200k | DirectPlay
+WebOS-23 | mkv-dvhe.05-eac3-28000k | Transcode | VideoRangeTypeNotSupported | Remux
+[BuildVideoItemWithFirstExplicitStream]
+Chrome | mp4-h264-aac-vtt-2600k | DirectPlay
+Chrome | mp4-h264-ac3-aac-srt-2600k | Transcode | AudioCodecNotSupported | DirectStream | HLS.mp4
+Chrome | mp4-h264-ac3-aacDef-srt-2600k | Transcode | AudioCodecNotSupported | DirectStream | HLS.mp4
+Chrome | mp4-h264-ac3-aacExt-srt-2600k | Transcode | AudioCodecNotSupported | DirectStream | HLS.mp4
+Chrome | mp4-h264-ac3-srt-2600k | Transcode | AudioCodecNotSupported | DirectStream | HLS.mp4
+Chrome | mp4-hevc-aac-srt-15200k | DirectPlay
+Chrome | mp4-hevc-ac3-aac-srt-15200k | Transcode | AudioCodecNotSupported | DirectStream | HLS.mp4
+Chrome | mkv-vp9-aac-srt-2600k | Transcode | ContainerNotSupported | Remux | HLS.mp4
+Chrome | mkv-vp9-ac3-srt-2600k | Transcode | ContainerNotSupported,AudioCodecNotSupported | DirectStream | HLS.mp4
+Chrome | mkv-vp9-vorbis-vtt-2600k | DirectPlay |  | Remux | HLS.mp4
+Firefox | mp4-h264-aac-vtt-2600k | DirectPlay
+Firefox | mp4-h264-ac3-aac-srt-2600k | Transcode | AudioCodecNotSupported | DirectStream | HLS.mp4
+Firefox | mp4-h264-ac3-aacDef-srt-2600k | Transcode | AudioCodecNotSupported | DirectStream | HLS.mp4
+Firefox | mp4-h264-ac3-srt-2600k | Transcode | AudioCodecNotSupported | DirectStream | HLS.mp4
+Firefox | mp4-hevc-aac-srt-15200k | Transcode | VideoCodecNotSupported | Transcode | HLS.mp4
+Firefox | mp4-hevc-ac3-aac-srt-15200k | Transcode | VideoCodecNotSupported,AudioCodecNotSupported | Transcode | HLS.mp4
+Firefox | mkv-vp9-aac-srt-2600k | Transcode | ContainerNotSupported | Remux | HLS.mp4
+Firefox | mkv-vp9-ac3-srt-2600k | Transcode | ContainerNotSupported,AudioCodecNotSupported | DirectStream | HLS.mp4
+Firefox | mkv-vp9-vorbis-vtt-2600k | DirectPlay |  | Remux
+SafariNext | mp4-h264-aac-vtt-2600k | DirectPlay
+SafariNext | mp4-h264-ac3-aac-srt-2600k | DirectPlay
+SafariNext | mp4-h264-ac3-aacDef-srt-2600k | DirectPlay
+SafariNext | mp4-h264-ac3-aacExt-srt-2600k | DirectPlay
+SafariNext | mp4-h264-ac3-srt-2600k | DirectPlay
+SafariNext | mp4-hevc-aac-srt-15200k | Transcode | VideoCodecTagNotSupported | Remux | HLS.mp4
+SafariNext | mp4-hevc-ac3-aac-srt-15200k | Transcode | VideoCodecTagNotSupported,AudioChannelsNotSupported | DirectStream | HLS.mp4
+SafariNext | mp4-hevc-ac3-aacExt-srt-15200k | Transcode | VideoCodecTagNotSupported,AudioChannelsNotSupported | DirectStream | HLS.mp4
+AndroidPixel | mp4-h264-aac-srt-2600k | DirectPlay
+AndroidPixel | mp4-h264-ac3-aacDef-srt-2600k | DirectPlay
+AndroidPixel | mp4-h264-ac3-srt-2600k | DirectPlay
+AndroidPixel | mp4-hevc-aac-srt-15200k | Transcode | ContainerBitrateExceedsLimit | Transcode
+AndroidPixel | mp4-hevc-ac3-aac-srt-15200k | Transcode | ContainerBitrateExceedsLimit | Transcode
+Yatse | mp4-h264-aac-srt-2600k | DirectPlay |  | Remux
+Yatse | mp4-h264-ac3-aac-srt-2600k | Transcode | AudioCodecNotSupported
+Yatse | mp4-h264-ac3-aacDef-srt-2600k | Transcode | AudioCodecNotSupported
+Yatse | mp4-h264-ac3-srt-2600k | Transcode | AudioCodecNotSupported
+Yatse | mp4-hevc-aac-srt-15200k | DirectPlay |  | Remux
+Yatse | mp4-hevc-ac3-aac-srt-15200k | Transcode | AudioCodecNotSupported | Transcode
+RokuSSPlus | mp4-h264-aac-srt-2600k | DirectPlay |  | Remux
+RokuSSPlus | mp4-h264-ac3-aac-srt-2600k | Transcode | AudioCodecNotSupported
+RokuSSPlus | mp4-h264-ac3-aacDef-srt-2600k | Transcode | AudioCodecNotSupported
+RokuSSPlus | mp4-h264-ac3-srt-2600k | Transcode | AudioCodecNotSupported
+RokuSSPlus | mp4-hevc-aac-srt-15200k | DirectPlay |  | Remux
+RokuSSPlus | mp4-hevc-ac3-aac-srt-15200k | Transcode | AudioCodecNotSupported | Transcode
+RokuSSPlus | mp4-hevc-ac3-srt-15200k | Transcode | AudioCodecNotSupported | Transcode
+JellyfinMediaPlayer | mp4-h264-aac-vtt-2600k | DirectPlay |  | Remux
+JellyfinMediaPlayer | mp4-h264-ac3-aac-srt-2600k | DirectPlay |  | Remux
+JellyfinMediaPlayer | mp4-h264-ac3-srt-2600k | DirectPlay |  | Remux
+JellyfinMediaPlayer | mp4-hevc-aac-srt-15200k | Transcode | ContainerBitrateExceedsLimit | Transcode
+JellyfinMediaPlayer | mp4-hevc-ac3-aac-srt-15200k | Transcode | ContainerBitrateExceedsLimit | Transcode
+JellyfinMediaPlayer | mkv-vp9-aac-srt-2600k | DirectPlay
+JellyfinMediaPlayer | mkv-vp9-ac3-srt-2600k | DirectPlay
+JellyfinMediaPlayer | mkv-vp9-vorbis-vtt-2600k | DirectPlay
+AndroidTVExoPlayer | mp4-h264-aac-vtt-2600k | DirectPlay
+AndroidTVExoPlayer | mp4-h264-ac3-aac-srt-2600k | DirectPlay
+AndroidTVExoPlayer | mp4-h264-ac3-srt-2600k | DirectPlay
+AndroidTVExoPlayer | mp4-hevc-aac-srt-15200k | DirectPlay
+AndroidTVExoPlayer | mp4-hevc-ac3-aac-srt-15200k | DirectPlay
+AndroidTVExoPlayer | mkv-vp9-aac-srt-2600k | DirectPlay
+AndroidTVExoPlayer | mkv-vp9-ac3-srt-2600k | DirectPlay
+AndroidTVExoPlayer | mkv-vp9-vorbis-vtt-2600k | Transcode | AudioCodecNotSupported | Transcode
+Tizen3-stereo | mp4-h264-aac-vtt-2600k | DirectPlay
+Tizen3-stereo | mp4-h264-ac3-aac-srt-2600k | DirectPlay
+Tizen3-stereo | mp4-h264-ac3-srt-2600k | DirectPlay
+Tizen3-stereo | mp4-h264-dts-srt-2600k | DirectPlay
+Tizen3-stereo | mp4-hevc-aac-srt-15200k | DirectPlay
+Tizen3-stereo | mp4-hevc-ac3-aac-srt-15200k | DirectPlay
+Tizen3-stereo | mp4-hevc-truehd-srt-15200k | Transcode | AudioCodecNotSupported
+Tizen3-stereo | mkv-vp9-aac-srt-2600k | DirectPlay
+Tizen3-stereo | mkv-vp9-ac3-srt-2600k | DirectPlay
+Tizen3-stereo | mkv-vp9-vorbis-vtt-2600k | DirectPlay
+Tizen4-4K-5.1 | mp4-h264-aac-vtt-2600k | DirectPlay
+Tizen4-4K-5.1 | mp4-h264-ac3-aac-srt-2600k | DirectPlay
+Tizen4-4K-5.1 | mp4-h264-ac3-srt-2600k | DirectPlay
+Tizen4-4K-5.1 | mp4-h264-dts-srt-2600k | Transcode | AudioCodecNotSupported
+Tizen4-4K-5.1 | mp4-hevc-aac-srt-15200k | DirectPlay
+Tizen4-4K-5.1 | mp4-hevc-ac3-aac-srt-15200k | DirectPlay
+Tizen4-4K-5.1 | mp4-hevc-truehd-srt-15200k | Transcode | AudioCodecNotSupported
+Tizen4-4K-5.1 | mkv-vp9-aac-srt-2600k | DirectPlay
+Tizen4-4K-5.1 | mkv-vp9-ac3-srt-2600k | DirectPlay
+Tizen4-4K-5.1 | mkv-vp9-vorbis-vtt-2600k | DirectPlay
+[BuildVideoItemWithDirectPlayExplicitStreams]
+Chrome | mp4-h264-ac3-aac-srt-2600k | Transcode | SecondaryAudioNotSupported | Remux | HLS.mp4
+Chrome | mp4-h264-ac3-aac-aac-srt-2600k | Transcode | SecondaryAudioNotSupported | Remux | HLS.mp4
+Chrome | mp4-h264-ac3-aacExt-srt-2600k | Transcode | AudioIsExternal | DirectStream | HLS.mp4
+Chrome | mp4-hevc-ac3-aac-srt-15200k | Transcode | SecondaryAudioNotSupported | Remux | HLS.mp4
+Firefox | mp4-h264-ac3-aac-srt-2600k | Transcode | SecondaryAudioNotSupported | Remux | HLS.mp4
+Firefox | mp4-h264-ac3-aac-aac-srt-2600k | Transcode | SecondaryAudioNotSupported | Remux | HLS.mp4
+Firefox | mp4-hevc-ac3-aac-srt-15200k | Transcode | VideoCodecNotSupported,SecondaryAudioNotSupported | Transcode | HLS.mp4
+Yatse | mp4-h264-ac3-aac-srt-2600k | Transcode | SecondaryAudioNotSupported | Remux
+Yatse | mp4-h264-ac3-aac-aac-srt-2600k | Transcode | SecondaryAudioNotSupported | Remux
+Yatse | mp4-hevc-ac3-aac-srt-15200k | Transcode | SecondaryAudioNotSupported | Transcode
+RokuSSPlus | mp4-h264-ac3-aac-srt-2600k | DirectPlay |  | Remux
+RokuSSPlus | mp4-hevc-ac3-aac-srt-15200k | DirectPlay |  | Remux
+Chrome | no-streams | Transcode | VideoCodecNotSupported | Transcode | HLS.mp4
+AndroidTVExoPlayer | mp4-h264-ac3-aac-srt-2600k | DirectPlay |  | Remux
+AndroidTVExoPlayer | mp4-hevc-ac3-aac-srt-15200k | DirectPlay |  | Remux
+Tizen3-stereo | mp4-h264-ac3-aac-srt-2600k | Transcode | SecondaryAudioNotSupported | Remux
+Tizen3-stereo | mp4-h264-ac3-aac-aac-srt-2600k | Transcode | SecondaryAudioNotSupported | Remux
+Tizen3-stereo | mp4-hevc-ac3-aac-srt-15200k | Transcode | SecondaryAudioNotSupported | Remux
+Tizen4-4K-5.1 | mp4-h264-ac3-aac-srt-2600k | Transcode | SecondaryAudioNotSupported | Remux
+Tizen4-4K-5.1 | mp4-h264-ac3-aac-aac-srt-2600k | Transcode | SecondaryAudioNotSupported | Remux
+Tizen4-4K-5.1 | mp4-hevc-ac3-aac-srt-15200k | Transcode | SecondaryAudioNotSupported | Remux
+TranscodeMedia | mp4-h264-ac3-aac-srt-2600k | Transcode | DirectPlayError | Remux | HLS.mp4
+TranscodeMedia | mp4-h264-ac3-aac-mp3-srt-2600k | Transcode | DirectPlayError | Remux | HLS.ts

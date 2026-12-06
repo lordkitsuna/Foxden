@@ -107,14 +107,11 @@ pub(crate) fn direct_play_profile<'p>(
 /// that include an unsupported container when another profile supports
 /// it.
 fn best(mut analyses: Vec<Analysis<'_>>, container_supported: bool) -> DirectVideo<'_> {
-    analyses.sort_by_key(|analysis| {
-        let method_rank = match analysis.result.method {
-            Some(PlayMethod::DirectPlay) => 0,
-            Some(PlayMethod::DirectStream) => 1,
-            _ => 2,
-        };
-        (method_rank, Reverse(analysis.rank))
-    });
+    // Jellyfin sorts direct play before direct stream; the rank already
+    // does: a direct play has no ranked failure (6), a direct stream
+    // always has one unless its only failure, the codec tag, is shared and
+    // rules direct play out everywhere.
+    analyses.sort_by_key(|analysis| (analysis.result.method.is_none(), Reverse(analysis.rank)));
     if let Some(found) = analyses
         .iter()
         .find(|analysis| analysis.result.method.is_some())
@@ -170,11 +167,11 @@ fn shared_reasons(
             let profiles = &options.profile.subtitle_profiles;
             let method =
                 subtitle_decision::subtitle_profile(source, subtitle, profiles, target).method;
+            // Jellyfin also lets `Drop` through; no subtitle profile choice
+            // returns it.
             if matches!(
                 method,
-                SubtitleDeliveryMethod::Drop
-                    | SubtitleDeliveryMethod::External
-                    | SubtitleDeliveryMethod::Embed
+                SubtitleDeliveryMethod::External | SubtitleDeliveryMethod::Embed
             ) {
                 TranscodeReasons::NONE
             } else {

@@ -582,6 +582,11 @@ So request bodies:
 - read numbers from JSON strings (`AllowReadingFromString`);
 - read any JSON token into a `string` property as its raw text
   (`Converters/JsonStringConverter.cs`).
+- read enum values given as JSON numbers (System.Text.Json's
+  `JsonStringEnumConverter` allows integers) — **not** done here: the
+  numbers are .NET's, which the OpenAPI spec does not carry, and no client
+  we know sends them. Numbers in strings are common (jellyfin-web sends a
+  transcoding profile's `MinSegments` as `"2"`) and are read.
 
 serde derives match names exactly, so request bodies go through
 `jf_model::lenient::from_slice` (the `jf_api::JsonBody<T>` extractor), not

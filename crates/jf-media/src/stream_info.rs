@@ -157,6 +157,21 @@ impl<'source> StreamInfo<'source> {
             .default_audio_stream(self.audio_stream_index)
     }
 
+    /// `TargetVideoStream`: the source's video stream.
+    #[must_use]
+    pub fn target_video_stream(&self) -> Option<&'source MediaStream> {
+        self.media_source.video_stream()
+    }
+
+    /// `TargetVideoCodec`: as [`Self::target_audio_codec`] for video.
+    #[must_use]
+    pub fn target_video_codec(&self) -> Vec<String> {
+        let input = self
+            .target_video_stream()
+            .and_then(|stream| stream.codec.as_deref());
+        self.target_codec(input, &self.video_codecs)
+    }
+
     /// `TargetAudioCodec`: the input codec when it is copied (or among
     /// the allowed codecs), else the allowed codecs.
     #[must_use]
@@ -164,6 +179,10 @@ impl<'source> StreamInfo<'source> {
         let input = self
             .target_audio_stream()
             .and_then(|stream| stream.codec.as_deref());
+        self.target_codec(input, &self.audio_codecs)
+    }
+
+    fn target_codec(&self, input: Option<&str>, allowed: &[String]) -> Vec<String> {
         let single = |codec: &str| {
             if codec.is_empty() {
                 Vec::new()
@@ -174,13 +193,12 @@ impl<'source> StreamInfo<'source> {
         if self.is_direct_stream() {
             return single(input.unwrap_or_default());
         }
-        let listed = self
-            .audio_codecs
+        let listed = allowed
             .iter()
             .find(|codec| input.is_some_and(|input| codec.eq_ignore_ascii_case(input)));
         match listed {
             Some(codec) => single(codec),
-            None => self.audio_codecs.clone(),
+            None => allowed.to_vec(),
         }
     }
 

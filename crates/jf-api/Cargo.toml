@@ -17,6 +17,7 @@ jf-core = { path = "../jf-core" }
 jf-db = { path = "../jf-db" }
 jf-images = { path = "../jf-images" }
 jf-library = { path = "../jf-library" }
+jf-media = { path = "../jf-media" }
 jf-providers = { path = "../jf-providers" }
 jf-model = { path = "../jf-model" }
 rustix = { workspace = true }

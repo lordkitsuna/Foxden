@@ -711,13 +711,23 @@ Sources: `MediaBrowser.Model/Dlna` (5.1K: StreamBuilder, profiles, conditions).
   Jellyfin's `StreamBuilderTests` fixtures run through jf-api's DTO
   conversion (`DeviceProfile` and `MediaSourceInfo` into jf-media).
   `StreamInfo.ToUrl` comes with P10.3.
-- P10.3 `MediaInfoController` (PlaybackInfo, LiveStreams open/close); the
-  scanner first stores probed streams, chapters and attachments
-  (`media_streams` and friends; not stored yet) so items have media
-  sources and `MediaStreams` in their DTOs; one
-  media source per item (ADR 0017), and the version endpoints of
-  `VideosController` as ADR 0017 answers them (`MergeVersions` refused,
-  `AlternateSources` delete a no-op, `AdditionalParts` empty).
+- P10.3 `MediaInfoController` and media sources; one media source per
+  item (ADR 0017):
+  - a) the scanner stores probed streams, chapters and attachments
+    (`media_streams`, `chapters`, `attachments`; not stored yet), read
+    back by jf-db.
+  - b) media sources: jf-media `MediaSource` from an item and its streams
+    (`GetVersionInfo`, `MediaSourceManager`'s default audio and subtitle
+    streams, `MediaStreamSelector` with the user's preferences), and the
+    `MediaSources`, `MediaStreams` and `Chapters` DTO fields (display
+    titles, localized labels, video range).
+  - c) `StreamInfo.ToUrl` and `GetSubtitleProfiles` (stream and subtitle
+    URLs), with the StreamBuilder fixtures' URL checks.
+  - d) `PlaybackInfo` (GET and POST, `MediaInfoHelper`), `LiveStreams`
+    open/close (files only), `Playback/BitrateTest`.
+  - e) the version endpoints of `VideosController` as ADR 0017 answers
+    them (`MergeVersions` refused, `AlternateSources` delete a no-op,
+    `AdditionalParts` empty).
 - P10.4 Static streaming: `/Videos/{id}/stream`, `/Audio/{id}/stream`, range
   requests, `UniversalAudio`, downloads.
 - P10.5 Server-side stereo downmix preference (ADR 0011): per-user and

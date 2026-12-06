@@ -1767,3 +1767,21 @@ commit hashes here; `git log --oneline` has them.
   fixtures follow in P10.2d, and the mutation check of these modules
   runs with them.
 
+## P10.2d: StreamBuilder fixtures
+- `testdata/stream-builder`: Jellyfin's `StreamBuilderTests` fixtures
+  (device profiles, media sources), copied unchanged, and `cases.txt`
+  with the theories' `InlineData` rows.
+- jf-api `device_profile_dto::to_media_profile` converts a client's
+  `DeviceProfile` DTO into jf-media's model (enums by name); jf-api now
+  depends on jf-media.
+- `crates/jf-api/tests/stream_builder.rs` runs all 278 cases of
+  `BuildVideoItemSimple`, `BuildVideoItemWithFirstExplicitStream` and
+  `BuildVideoItemWithDirectPlayExplicitStreams` (decision checks; the URL
+  checks come with `ToUrl` in P10.3). All pass.
+- jf-media: `StreamInfo::target_video_stream`, `target_video_codec`;
+  three equivalent branches dropped (direct play's sub protocol, the
+  direct play/stream sort, `Drop` subtitles), documented in the code.
+- Mutation check of the video modules with the fixtures and new unit
+  tests: no survivors.
+- docs/wire-format.md: JSON enum numbers are a known difference.
+

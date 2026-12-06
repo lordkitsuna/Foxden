@@ -16,6 +16,7 @@ mod client_origin;
 mod collection_routes;
 pub mod config_defaults;
 mod config_store;
+pub mod device_profile_dto;
 mod device_routes;
 mod display_preferences_routes;
 mod drive_type_table;

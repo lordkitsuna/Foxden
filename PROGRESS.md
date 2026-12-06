@@ -128,7 +128,9 @@ decision model (`MediaSource`, `MediaOptions`, `StreamInfo`,
 P10.2b adds subtitle delivery (`subtitle_decision::subtitle_profile`,
 the default subtitle stream). P10.2c adds
 `StreamBuilder::optimal_video_stream` (direct play ranking, direct
-stream, transcoding profile choice, stream limits).
+stream, transcoding profile choice, stream limits). P10.2d runs Jellyfin's
+278 `StreamBuilderTests` cases (`crates/jf-api/tests/stream_builder.rs`)
+through `jf_api::device_profile_dto`; all pass. P10.2 is done.
 Probed streams are not stored yet (P10.3 adds that before PlaybackInfo).
 Phase 7 (library scanning) is in progress: P7.0 gives jf-db a scan
 write path: batch saves (`ItemRepository::save_many`) and ancestor writes
@@ -183,7 +185,5 @@ for P20.9. ADR 0012: wire shape stays exact, values parsed from user data
 may be corrected.
 
 ## Next
-P10.2d: run Jellyfin's `StreamBuilderTests` fixtures (DeviceProfile and
-MediaSourceInfo JSON) through jf-api DTO conversion into jf-media, then
-mutation-check the video decision modules (survivors listed in
-`.agent-tmp/WORK.md`).
+P10.3a: store probed streams, chapters and attachments at scan time and
+read them back (jf-db).

@@ -164,7 +164,7 @@ fn apply_direct(
         stream_builder::single_container(container, &options.profile, ProfileType::Video, profile);
     info.video_codecs = video_codecs(streams.video);
     if method == PlayMethod::DirectPlay {
-        info.sub_protocol = StreamProtocol::Http;
+        // Jellyfin sets the sub protocol to http here, which it still is.
         if let Some(index) = direct
             .audio_stream_index
             .or(streams.audio.map(|audio| audio.index))
@@ -495,6 +495,7 @@ mod tests {
                 value: "1280".to_owned(),
                 is_required: false,
             }];
+        options.profile.transcoding_profiles[0].max_audio_channels = Some("6".to_owned());
         let info = decide(&options);
         assert_eq!(info.play_method, PlayMethod::Transcode);
         assert!(
@@ -502,6 +503,13 @@ mod tests {
                 .intersects(TranscodeReasons::ContainerBitrateExceedsLimit)
         );
         assert_eq!(info.max_width, Some(1280), "the profile's conditions apply");
+        assert_eq!(info.audio_codecs, ["aac"]);
+        assert_eq!(
+            info.option(Some("h264"), "audiochannels"),
+            None,
+            "not copied over the limit"
+        );
+        assert_eq!(info.audio_stream_index, Some(1));
         assert_eq!(info.audio_bitrate, Some(448_000));
         assert_eq!(info.video_bitrate, Some(3_000_000 - 448_000));
     }
@@ -604,15 +612,141 @@ mod tests {
         assert_eq!(indexes(&source, Some(2), &options), [1, 3]);
         source.default_audio_index_source.user = true;
         assert_eq!(indexes(&source, Some(2), &options), [2], "the user's pick");
-        source.default_audio_index_source = AudioIndexSource::default();
+    }
+
+    #[test]
+    fn requested_tracks() {
+        let mut source = source("aac");
+        source
+            .streams
+            .push(stream(2, MediaStreamType::Audio, "ac3"));
+        let options = options(source.clone());
+        let indexes = |source: &MediaSource, options: &MediaOptions| -> Vec<i32> {
+            let audio = Some(&source.streams[2]);
+            audio_candidates(source, audio, options)
+                .iter()
+                .map(|stream| stream.index)
+                .collect()
+        };
         let mut picked = options;
         picked.audio_stream_index = Some(2);
-        assert_eq!(
-            indexes(&source, Some(2), &picked),
-            [2],
-            "the request's pick"
-        );
+        assert_eq!(indexes(&source, &picked), [2], "the request's pick");
+        picked.audio_stream_index = Some(0);
+        assert_eq!(indexes(&source, &picked), [2], "index 0 is a pick too");
         picked.audio_stream_index = Some(-1);
-        assert_eq!(indexes(&source, Some(2), &picked), [1, 2, 3]);
+        assert_eq!(indexes(&source, &picked), [1, 2]);
+    }
+
+    fn width_limit() -> crate::device_profile::ProfileCondition {
+        crate::device_profile::ProfileCondition {
+            condition: crate::device_profile::ConditionType::LessThanEqual,
+            property: crate::device_profile::ConditionProperty::Width,
+            value: "1280".to_owned(),
+            is_required: false,
+        }
+    }
+
+    #[test]
+    fn transcoding_conditions_need_a_video_reason() {
+        let mut options = options(source("dts"));
+        options.enable_direct_play = false;
+        options.enable_direct_stream = false;
+        options.profile.transcoding_profiles[0].conditions = vec![width_limit()];
+        let info = decide(&options);
+        assert_eq!(info.play_method, PlayMethod::Transcode);
+        assert_eq!(info.max_width, None, "no video or bitrate reason");
+        assert_eq!(info.transcode_reasons, TranscodeReasons::NONE);
+    }
+
+    #[test]
+    fn source_switches() {
+        let mut options = options(source("aac"));
+        options.media_sources[0].supports_direct_play = false;
+        assert_eq!(decide(&options).play_method, PlayMethod::DirectStream);
+        options.media_sources[0].supports_direct_stream = false;
+        let info = decide(&options);
+        assert_eq!(info.play_method, PlayMethod::Transcode);
+        assert_eq!(
+            info.transcode_reasons,
+            TranscodeReasons::DirectPlayError | TranscodeReasons::AudioChannelsNotSupported,
+            "nothing failed but the source's switches"
+        );
+    }
+
+    #[test]
+    fn transcoding_profile_choice() {
+        let mut source = source("aac");
+        source.streams[0].codec = Some("vc1".to_owned());
+        let mut options = options(source);
+        options.profile.transcoding_profiles =
+            vec![hls("mp4", "h264", "aac"), hls("ts", "vc1", "aac")];
+        options.allow_video_stream_copy = true;
+        assert_eq!(
+            decide(&options).container.as_deref(),
+            Some("ts"),
+            "copies the video"
+        );
+        options.allow_video_stream_copy = false;
+        assert_eq!(
+            decide(&options).container.as_deref(),
+            Some("mp4"),
+            "copying not allowed"
+        );
+        options.allow_video_stream_copy = true;
+        options.media_sources[0].use_most_compatible_transcoding_profile = true;
+        options.profile.transcoding_profiles =
+            vec![hls("ts", "h264", "aac"), hls("mp4", "vc1", "aac")];
+        assert_eq!(
+            decide(&options).container.as_deref(),
+            Some("ts"),
+            "MPEG-TS only"
+        );
+        options.media_sources[0].use_most_compatible_transcoding_profile = false;
+        options.profile.codec_profiles = vec![crate::device_profile::CodecProfile {
+            kind: crate::device_profile::CodecType::Video,
+            conditions: vec![width_limit()],
+            apply_conditions: Vec::new(),
+            codec: Some("vc1".to_owned()),
+            container: None,
+            sub_container: None,
+        }];
+        options.media_sources[0].streams[0].video.width = Some(1920);
+        options.profile.transcoding_profiles =
+            vec![hls("mkv", "h264", "aac"), hls("mp4", "vc1", "aac")];
+        assert_eq!(
+            decide(&options).container.as_deref(),
+            Some("mp4"),
+            "the codec at least matches"
+        );
+    }
+
+    #[test]
+    fn hls_codecs_and_bitrate_floor() {
+        let mut source = source("aac");
+        source.streams[0].codec = Some("vc1".to_owned());
+        let mut options = options(source);
+        options.profile.transcoding_profiles = vec![hls("ts", "mpeg4,h264", "aac")];
+        options.max_bitrate = Some(100_000);
+        let info = decide(&options);
+        assert_eq!(info.video_codecs, ["h264"], "HLS carries no MPEG-4 part 2");
+        assert_eq!(info.audio_bitrate, Some(128_000));
+        assert_eq!(info.video_bitrate, Some(64_000), "never below 64 kbit/s");
+    }
+
+    #[test]
+    fn low_bitrate_mono() {
+        let mut source = source("aac");
+        source.streams[0].codec = Some("vc1".to_owned());
+        source.streams[1].audio.channels = Some(1);
+        source.streams[1].bit_rate = Some(32_000);
+        let mut options = options(source);
+        options.profile.transcoding_profiles = vec![hls("ts", "h264", "mp3")];
+        let info = decide(&options);
+        assert_eq!(info.audio_codecs, ["mp3"]);
+        assert_eq!(
+            info.audio_bitrate,
+            Some(64_000),
+            "mp3's 128 kbit/s capped for mono"
+        );
     }
 }
