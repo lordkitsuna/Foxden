@@ -63,6 +63,101 @@ fn srt_parse_empty_newline_between_text() {
     );
 }
 
+/// `TimeSpan.Parse("hh:mm:ss.ff").Ticks` (hundredths).
+fn ticks_cs(hours: i64, minutes: i64, seconds: i64, hundredths: i64) -> i64 {
+    ticks(hours, minutes, seconds, hundredths * 10)
+}
+
+#[test]
+fn ass_parse_valid() {
+    let track = subtitle_parser::parse(&file("example.ass"), "ass").expect("parses");
+    assert_eq!(track.events.len(), 1, "{track:?}");
+    let event = &track.events[0];
+    assert_eq!(event.id, "1");
+    assert_eq!(
+        (event.start_ticks, event.end_ticks),
+        (ticks_cs(0, 0, 1, 18), ticks_cs(0, 0, 6, 85))
+    );
+    assert_eq!(
+        event.text,
+        "{\\pos(400,570)}Like an Angel with pity on nobody\nThe second line in subtitle"
+    );
+}
+
+#[test]
+fn ssa_parse_valid() {
+    let track = subtitle_parser::parse(&file("example.ssa"), "ssa").expect("parses");
+    assert_eq!(track.events.len(), 1, "{track:?}");
+    let event = &track.events[0];
+    assert_eq!(event.id, "1");
+    assert_eq!(
+        (event.start_ticks, event.end_ticks),
+        (ticks_cs(0, 0, 1, 18), ticks_cs(0, 0, 6, 85))
+    );
+    assert_eq!(
+        event.text,
+        "{\\pos(400,570)}Like an angel with pity on nobody"
+    );
+}
+
+#[test]
+fn ssa_parse_multiple_dialogues() {
+    // Jellyfin's test text is a verbatim C# string: every line indented.
+    let ssa = "[Events]
+                Format: Layer, Start, End, Text
+                Dialogue: ,0:00:01.18,0:00:01.85,dialogue1
+                Dialogue: ,0:00:02.18,0:00:02.85,dialogue2
+                Dialogue: ,0:00:03.18,0:00:03.85,dialogue3
+                ";
+    let track = subtitle_parser::parse(ssa.as_bytes(), "ssa").expect("parses");
+    let events: Vec<(&str, &str, i64, i64)> = track
+        .events
+        .iter()
+        .map(|event| {
+            (
+                event.id.as_str(),
+                event.text.as_str(),
+                event.start_ticks,
+                event.end_ticks,
+            )
+        })
+        .collect();
+    assert_eq!(
+        events,
+        [
+            ("1", "dialogue1", 11_800_000, 18_500_000),
+            ("2", "dialogue2", 21_800_000, 28_500_000),
+            ("3", "dialogue3", 31_800_000, 38_500_000),
+        ]
+    );
+}
+
+#[test]
+fn vtt_parse() {
+    let vtt = "WEBVTT\n\n00:00:01.000 --> 00:00:02.000 align:start position:10%\n<i>One</i> &amp; two\n\nchapter-2\n00:03.500 --> 00:04.000\nThree\n";
+    let track = subtitle_parser::parse(vtt.as_bytes(), "VTT").expect("parses");
+    let events: Vec<(&str, &str, i64, i64)> = track
+        .events
+        .iter()
+        .map(|event| {
+            (
+                event.id.as_str(),
+                event.text.as_str(),
+                event.start_ticks,
+                event.end_ticks,
+            )
+        })
+        .collect();
+    assert_eq!(
+        events,
+        [
+            ("1", "{\\an1}<i>One</i> & two", 10_000_000, 20_000_000),
+            ("2", "Three", 35_000_000, 40_000_000),
+        ],
+        "a cue identifier after an empty line is skipped"
+    );
+}
+
 #[test]
 fn unsupported_and_empty() {
     assert_eq!(

@@ -1713,6 +1713,16 @@ limits), then the first source:
   end position.
 - A file whose times all have two-digit milliseconds up to 30 is read as
   frames at 23.976 fps (libse's guess), capped at 999 ms.
+- ASS keeps override tags and turns `\N`/`\n` into line breaks; every
+  non-empty line of `[Events]` is an event, `Comment:` lines included
+  (a `;` line there is an error, not a comment). SSA converts `{\i1}`,
+  `{\b1}`, `{\u1}` to `<i>`, `<b>`, `<u>` and, unless a tag such as
+  `\pos` or `\k` is present, font, size and colour tags to `<font>`.
+  WebVTT puts an ASS `{\anN}` tag for `position:`/`line:` in front of
+  the cue text, decodes `&gt; &lt; &amp;`, applies `X-TIMESTAMP-MAP`
+  (90 kHz) and squeezes repeated spaces; "WEBVTT FILE" files with
+  numbered cues go to libse's numbered loader, which adds to what the
+  first read (`SubtitleEditParser` keeps one subtitle across loaders).
 
 ## Extensions (`/rs/`, ADR 0005)
 

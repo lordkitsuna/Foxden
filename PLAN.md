@@ -847,15 +847,23 @@ Sources: `MediaBrowser.Model/Dlna` (5.1K: StreamBuilder, profiles, conditions).
     writers (SRT, WebVTT, ASS, SSA, TTML, JSON), `FilterEvents`, the
     parser dispatch by extension and the SubRip loader of libse 4.0.12
     (the SubtitleEdit library Jellyfin parses with), in jf-media.
-  - P11.5a2 The libse loaders for ASS, SSA and WebVTT; character set
-    detection for external files.
+  - P11.5a2 The libse loaders for ASS, SSA and WebVTT (character set
+    detection moved to P11.5c).
   - P11.5b Native extraction into the subtitle cache, byte for byte as
     ffmpeg's `-c:s copy`/`-c:s srt` would write it (Matroska SubRip,
     ASS/SSA and WebVTT tracks, MP4 `tx3g`), during the scan's probe, with
     the file's size and time recorded so stale entries are redone.
   - P11.5c `SubtitleController` stream routes (`Stream.{format}`, with a
     start position, `subtitles.m3u8`), sidecar files and `.mks`, PGS as a
-    raw stream.
+    raw stream. Character sets of sidecar files: Jellyfin runs
+    `CharsetDetector.DetectFromStreamAsync` (UTF.Unknown 2.6, a port of
+    Mozilla's universalchardet) on every external text subtitle and
+    re-encodes it to UTF-8 when an encoding is detected (else the bytes
+    are read as UTF-8); `GetSubtitleFileCharacterSet` passes the name to
+    ffmpeg as `-sub_charenc`. Decide there between porting UTF.Unknown's
+    probers (byte for byte the same guesses) and `chardetng` with
+    `encoding_rs` (smaller, may guess differently on short files); P11.5a
+    decodes byte order marks and UTF-8 only.
   - P11.5d Background extraction when `PlaybackInfo` answers (image
     tracks: PGS natively), subtitle requests waiting for it.
   - P11.5e The other `SubtitleController` routes: delete, upload, fallback

@@ -3,25 +3,9 @@
 
 use jf_core::dotnet_text;
 
+use crate::subtitles::libse_subtitle::LibseSubtitle;
+use crate::subtitles::libse_subtitle::Paragraph;
 use crate::subtitles::time_code::TimeCode;
-
-/// A libse paragraph.
-#[derive(Debug, Clone, Default, PartialEq)]
-pub struct Paragraph {
-    pub number: i32,
-    pub text: String,
-    pub start: TimeCode,
-    pub end: TimeCode,
-}
-
-impl Paragraph {
-    /// `Paragraph.IsDefault`.
-    fn is_default(&self) -> bool {
-        self.start.total_milliseconds.abs() < 0.01
-            && self.end.total_milliseconds.abs() < 0.01
-            && self.text.is_empty()
-    }
-}
 
 /// What the next line should be.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -52,6 +36,15 @@ struct Ahead<'lines> {
 }
 
 impl SubRip {
+    /// `LoadSubtitle` into `subtitle` (cleared first); returns the error
+    /// count.
+    pub fn load_into(subtitle: &mut LibseSubtitle, lines: &[String]) -> usize {
+        let loader = Self::load(lines);
+        let errors = loader.error_count;
+        subtitle.paragraphs = loader.into_paragraphs();
+        errors
+    }
+
     /// `LoadSubtitle`: the paragraphs of `lines`.
     #[must_use]
     pub fn load(lines: &[String]) -> Self {
@@ -121,9 +114,12 @@ impl SubRip {
             self.paragraphs.push(last);
         }
         if renumber {
-            for (position, paragraph) in self.paragraphs.iter_mut().enumerate() {
-                paragraph.number = i32::try_from(position + 1).unwrap_or(i32::MAX);
-            }
+            let mut numbered = LibseSubtitle {
+                paragraphs: std::mem::take(&mut self.paragraphs),
+                header: None,
+            };
+            numbered.renumber();
+            self.paragraphs = numbered.paragraphs;
         }
         for paragraph in &mut self.paragraphs {
             if self.is_ms_frames {

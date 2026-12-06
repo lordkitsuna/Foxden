@@ -2203,3 +2203,15 @@ commit hashes here; `git log --oneline` has them.
   SRT, WebVTT, ASS, SSA, TTML and JSON writers).
 - `testdata/subtitles`: Jellyfin's subtitle test files; its
   `SrtParserTests` pass.
+
+## P11.5a2: ASS, SSA and WebVTT loaders
+- jf-media `subtitles`: `LibseSubtitle` shared across loaders as
+  `SubtitleEditParser` does, `substation_alpha` (libse's ASS and SSA
+  loaders), `ass_formatting` (`GetFormattedText`), `web_vtt` (with
+  `X-TIMESTAMP-MAP`, cue position tags, `FixExtraSpaces`),
+  `web_vtt_numbered` (`WebVTTFileWithLineNumber`, `ColorWebVttToHtml`),
+  `html_decode` with the HTML 4 entity table (`html_entities_table`,
+  generated from Python's list plus `apos`); jf-media uses `regex`.
+- Jellyfin's `AssParserTests` and `SsaParserTests` pass; VTT cases added.
+- Character set detection of sidecar files moved to P11.5c (PLAN notes
+  the two ways to do it).

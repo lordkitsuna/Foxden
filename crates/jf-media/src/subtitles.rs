@@ -2,13 +2,20 @@
 //! loaders Jellyfin uses), Jellyfin's writers and event filtering
 //! (`SubtitleEncoder.ConvertSubtitles`).
 
+pub mod ass_formatting;
+pub mod html_decode;
+pub mod html_entities_table;
+pub mod libse_subtitle;
 pub mod sub_rip;
+pub mod substation_alpha;
 pub mod subtitle_error;
 pub mod subtitle_parser;
 pub mod subtitle_track;
 pub mod subtitle_writer;
 pub mod text_lines;
 pub mod time_code;
+pub mod web_vtt;
+pub mod web_vtt_numbered;
 
 pub use subtitle_error::SubtitleError;
 pub use subtitle_track::SubtitleEvent;

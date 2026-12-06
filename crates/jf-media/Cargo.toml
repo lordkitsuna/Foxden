@@ -11,6 +11,7 @@ workspace = true
 [dependencies]
 jf-core = { path = "../jf-core" }
 jf-probe = { path = "../jf-probe" }
+regex = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

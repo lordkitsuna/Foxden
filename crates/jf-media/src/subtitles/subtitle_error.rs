@@ -11,6 +11,9 @@ pub enum SubtitleError {
     /// The loaders found no paragraph.
     #[error("Unsupported format: {0}")]
     NoParagraphs(String),
+    /// A loader threw while reading.
+    #[error("Unreadable subtitle: {0}")]
+    Unreadable(String),
     /// No writer for this output format.
     #[error("Unsupported format: {0}")]
     UnsupportedOutput(String),
