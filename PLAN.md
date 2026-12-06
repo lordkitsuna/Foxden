@@ -687,8 +687,11 @@ Sources: `Emby.Server.Implementations/Library` (10.2K, resolvers 2.5K),
   - P9.4a User images: `GET`/`HEAD`/`POST`/`DELETE /UserImage` and the
     hidden `/Users/{userId}/Images/...` forms; base64 uploads stored as
     `<config>/users/<name>/profile.<ext>`; `UserDto.PrimaryImageTag`.
-  - P9.4b By-name images (`/Artists`, `/Genres`, `/MusicGenres`,
-    `/Persons`, `/Studios` `{name}/Images/...`).
+  - P9.4b By-name images: b1 the routes (`/Artists`, `/Genres`,
+    `/MusicGenres`, `/Persons`, `/Studios` `{name}/Images/...`); b2
+    people's photos from NFO actor `<thumb>` URLs (stored with the
+    credits, set as the person's primary image when it has none, as
+    `UpdatePeople` does; fetched on first request).
   - P9.4c Item image upload, delete and reindex (`POST`/`DELETE
     /Items/{itemId}/Images/...`): uploads stored outside media folders
     (PLAN section 1, read-only), folder artwork never deleted.

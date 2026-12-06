@@ -1643,3 +1643,10 @@ commit hashes here; `git log --oneline` has them.
   Images/...` forms), `image_routes::send_image` shared with item images,
   `user_dto::profile_image_tag`.
 - Tests: `jf-api/tests/user_image_routes.rs`; mutation-checked.
+
+## P9.4b1: by-name image routes
+- PLAN: P9.4b split into b1 (routes) and b2 (people's photos from NFOs).
+- jf-api `by_name_image_routes` (18 GET/HEAD rows), `by_name_routes::
+  find_by_name` (shared with the by-name item routes), `image_routes::
+  serve_item` (shared serving from a found item).
+- Tests: `jf-api/tests/image_routes.rs` (`by_name_images`).

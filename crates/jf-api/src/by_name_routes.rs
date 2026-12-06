@@ -534,6 +534,18 @@ async fn by_name_item(
     name: &str,
 ) -> Result<BaseItemDto, ApiError> {
     let user = request_user(state, authorized, params).await?;
+    let item = find_by_name(state, kind, name).await?;
+    let options = DtoOptions::all_fields(authorized.auth.info.client.as_deref());
+    let mut dtos = item_list::item_dtos(state, &[item], &options, user.as_ref()).await?;
+    Ok(dtos.pop().unwrap_or_default())
+}
+
+/// `Get<Kind>(name)`: the stored by-name item, or the one it would be
+/// (unsaved); see [`by_name_item`] for slugs.
+///
+/// # Errors
+/// A query fails.
+pub async fn find_by_name(state: &AppState, kind: ItemKind, name: &str) -> Result<Item, ApiError> {
     let settings = by_name_settings(state);
     let mut found = None;
     if matches!(kind, ItemKind::Genre | ItemKind::MusicGenre) && name.contains('-') {
@@ -552,9 +564,7 @@ async fn by_name_item(
             None => settings.unsaved(kind, name),
         },
     };
-    let options = DtoOptions::all_fields(authorized.auth.info.client.as_deref());
-    let mut dtos = item_list::item_dtos(state, &[item], &options, user.as_ref()).await?;
-    Ok(dtos.pop().unwrap_or_default())
+    Ok(item)
 }
 
 /// Where by-name ids come from.

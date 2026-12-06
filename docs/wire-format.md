@@ -1337,3 +1337,8 @@ P9.1b (`jf_api::image_tags`).
   type, index and size parameters.
 - `UserDto.PrimaryImageTag`: MD5 of the image path and its upload time in
   ticks.
+
+## By-name images (`/Artists|Genres|MusicGenres|Persons|Studios/{name}/Images/...`)
+- No token; the item is found by name as `Get<Kind>(name)` (slugs as for
+  the by-name item routes); a name never stored is the unsaved item, so
+  the answer is the "does not have an image" 404. Then as item images.

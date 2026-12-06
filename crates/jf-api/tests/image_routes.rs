@@ -434,3 +434,52 @@ async fn nfo_urls_are_fetched_on_first_request(pool: PgPool) {
         "served from the cached copy"
     );
 }
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn by_name_images(pool: PgPool) {
+    let f = fixture(pool).await;
+    let (_, person) = get(&f, "admin-token", "/Persons/Al%20Pacino").await;
+    let person: Value = serde_json::from_str(&person).expect("JSON");
+    let id: jf_model::JfGuid = person["Id"]
+        .as_str()
+        .expect("an id")
+        .parse()
+        .expect("a GUID");
+    let dir = tempfile::tempdir().expect("temp dir");
+    let photo = dir.path().join("pacino.png");
+    RgbImage::new(20, 30).save(&photo).expect("photo");
+    let mut item = Item::new(
+        jf_core::ItemId::from_uuid(id.into_uuid()),
+        jf_core::ItemKind::Person,
+        "Al Pacino",
+    );
+    item.images = vec![ItemImage::new(
+        ImageType::Primary,
+        photo.to_string_lossy().into_owned(),
+        None,
+    )];
+    f.database.items().save(&item).await.expect("saves");
+    let found = request(&f, Method::GET, "/Persons/Al%20Pacino/Images/Primary", &[]).await;
+    assert_eq!(found.status, StatusCode::OK);
+    assert_eq!(found.body, std::fs::read(&photo).expect("file"));
+    let indexed = request(
+        &f,
+        Method::HEAD,
+        "/Persons/Al%20Pacino/Images/Primary/0",
+        &[],
+    )
+    .await;
+    assert_eq!(indexed.status, StatusCode::OK);
+    let genre = request(&f, Method::GET, "/Genres/Drama/Images/Primary", &[]).await;
+    assert_eq!(
+        genre.status,
+        StatusCode::NOT_FOUND,
+        "an unsaved genre has no image"
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&genre.body),
+        "\"Drama does not have an image of type Primary\""
+    );
+    let artist = request(&f, Method::GET, "/Artists/Nobody/Images/Primary/0", &[]).await;
+    assert_eq!(artist.status, StatusCode::NOT_FOUND);
+}

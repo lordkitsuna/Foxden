@@ -268,7 +268,7 @@ async fn item_image_legacy(
     serve(&state, &auth, &negotiation, call).await
 }
 
-fn route_kind(raw: &str) -> Result<jf_core::ImageType, ApiError> {
+pub fn route_kind(raw: &str) -> Result<jf_core::ImageType, ApiError> {
     let kind: ImageType = raw.parse().map_err(|_| invalid_route("imageType", raw))?;
     Ok(kind
         .as_str()
@@ -276,7 +276,7 @@ fn route_kind(raw: &str) -> Result<jf_core::ImageType, ApiError> {
         .expect("image type names match"))
 }
 
-fn route_number<T: std::str::FromStr>(name: &str, raw: &str) -> Result<T, ApiError> {
+pub fn route_number<T: std::str::FromStr>(name: &str, raw: &str) -> Result<T, ApiError> {
     raw.trim().parse().map_err(|_| invalid_route(name, raw))
 }
 
@@ -314,26 +314,41 @@ async fn serve(
     let Some(item) = visible_item(state, auth, call.item_id).await? else {
         return Err(ApiError::Status(StatusCode::NOT_FOUND));
     };
+    serve_item(state, negotiation, &call.as_request(), call.kind, &item).await
+}
+
+/// `GetImageInternal` for `item`'s image of `kind` (at the request's
+/// index).
+///
+/// # Errors
+/// A query or the file fails.
+pub async fn serve_item(
+    state: &AppState,
+    negotiation: &Negotiation,
+    call: &ImageCallRef<'_>,
+    kind: jf_core::ImageType,
+    item: &Item,
+) -> Result<Response, ApiError> {
     let index = usize::try_from(call.request.index.unwrap_or(0)).ok();
     let image = index.and_then(|index| {
         item.images
             .iter()
-            .filter(|image| image.kind == call.kind)
+            .filter(|image| image.kind == kind)
             .nth(index)
     });
     let copy = match image {
-        Some(image) => local_copy(state, &item, image).await?,
+        Some(image) => local_copy(state, item, image).await?,
         None => None,
     };
     let (Some(image), Some(copy)) = (image, copy) else {
         let text = format!(
             "{} does not have an image of type {}",
             item.names.name,
-            call.kind.as_str()
+            kind.as_str()
         );
         return user_checks::status_text(negotiation, StatusCode::NOT_FOUND, &text);
     };
-    send_image(state, &call.as_request(), copy, image.date_modified).await
+    send_image(state, call, copy, image.date_modified).await
 }
 
 /// What an image response depends on beyond the file.
