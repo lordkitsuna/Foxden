@@ -15,6 +15,7 @@ use crate::collection_routes::COLLECTION_ROUTES;
 use crate::device_routes::DEVICE_ROUTES;
 use crate::display_preferences_routes::DISPLAY_PREFERENCES_ROUTES;
 use crate::filters_routes::FILTERS_ROUTES;
+use crate::image_routes::IMAGE_ROUTES;
 use crate::instant_mix_routes::INSTANT_MIX_ROUTES;
 use crate::item_user_data_routes::HIDDEN_ITEM_USER_DATA_ROUTES;
 use crate::item_user_data_routes::ITEM_USER_DATA_ROUTES;
@@ -65,6 +66,7 @@ pub const ROUTE_TABLES: &[&[ApiRoute]] = &[
     BY_NAME_ROUTES,
     DEVICE_ROUTES,
     FILTERS_ROUTES,
+    IMAGE_ROUTES,
     INSTANT_MIX_ROUTES,
     DISPLAY_PREFERENCES_ROUTES,
     ITEMS_ROUTES,

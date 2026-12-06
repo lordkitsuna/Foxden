@@ -14,6 +14,7 @@ use jf_library::scan::ScanConfigSource;
 use jf_library::scan::ScanCoordinator;
 
 use crate::ConfigStore;
+use crate::ImageService;
 use crate::QuickConnect;
 use crate::ServerEnvironment;
 use crate::SessionRegistry;
@@ -37,6 +38,8 @@ pub struct AppState {
     pub login_throttle: Arc<LoginThrottle>,
     /// Library scans (the server runs its loop).
     pub scans: Arc<ScanCoordinator>,
+    /// Item image processing.
+    pub images: Arc<ImageService>,
 }
 
 impl AppState {
@@ -48,6 +51,10 @@ impl AppState {
         identity: Arc<ServerIdentity>,
         environment: Arc<ServerEnvironment>,
     ) -> Self {
+        let images = Arc::new(ImageService::new(
+            &environment.paths.cache_dir.join("images"),
+            config.server().parallel_image_encoding_limit,
+        ));
         let scans = Arc::new(ScanCoordinator::new(
             database.clone(),
             scan_config_source(Arc::clone(&config), Arc::clone(&environment)),
@@ -61,6 +68,7 @@ impl AppState {
             quick_connect: Arc::new(QuickConnect::new()),
             login_throttle: Arc::new(LoginThrottle::new()),
             scans,
+            images,
         }
     }
 

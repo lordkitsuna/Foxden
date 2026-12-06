@@ -1602,3 +1602,16 @@ commit hashes here; `git log --oneline` has them.
 - `scripts/check-jxl-variants`; tests per variant in
   `tests/image_processor.rs` (libjxl: bit-exact reconstruction);
   mutation-checked. P9.2 is done.
+
+## P9.3a: item image routes
+- PLAN: P9.3 split into a (routes for local files) and b (NFO URLs).
+- jf-api `image_routes` (`GET /Items/{itemId}/Images`, and `GET`/`HEAD`
+  of `/Items/{itemId}/Images/{imageType}`, `.../{imageIndex}` and the
+  legacy path form), `image_request` (`GetImageInternal`'s parameter
+  rules, `GetOutputFormats` with JPEG XL by `Accept`), `ImageService` in
+  `AppState` (jf-images on blocking threads behind a semaphore), and
+  Jellyfin's response headers and 304 case (docs/wire-format.md, "Item
+  images").
+- Tests: `jf-api/tests/image_routes.rs`, unit tests in `image_request`;
+  mutation-checked (axum already drops `HEAD` bodies: the own check was
+  removed; image list facts no longer limited to files).

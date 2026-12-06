@@ -1286,3 +1286,32 @@ P9.1b (`jf_api::image_tags`).
 - Image sizes ignore nothing: the EXIF orientation is applied (Jellyfin's
   Skia size check reads the raw size, so rotated photos got the wrong
   ratio; ADR 0012).
+
+## Item images (`/Items/{itemId}/Images...`)
+- The `GET`/`HEAD` image routes need no token. With a valid token the
+  item must be visible to that user (404 otherwise, as
+  `GetItemById(itemId, User.GetUserId())`); the list
+  (`GET /Items/{itemId}/Images`) needs a token.
+- No image of the type or index: 404 with the string
+  `{name} does not have an image of type {type}` (JSON string unless the
+  client accepts text). Unknown item: 404 problem details. An unknown
+  image type in the path: 400.
+- Parameters as `GetImageInternal`: quality defaults to 100; a played
+  percentage outside (0, 100) is ignored and hides the unplayed count; a
+  count of 0 or less is ignored. The legacy path form takes the tag,
+  format, maximum sizes, percentage and count from the path.
+- Formats: `format` alone when given; else WebP if `Accept` lists
+  `image/webp` (or `?Accept=webp`, or Crosswalk on Android), then JPEG and
+  PNG. GIF originals are always sent as they are. `format=Gif`, `Bmp` or
+  `Svg` give a processed image in JPEG (Jellyfin would send a BMP or SVG
+  original as it is when nothing else changes). JPEG XL only when no
+  `format` is given and `Accept` lists `image/jxl` (ADR 0008).
+- Headers as `GetImageResult`: `transferMode.dlna.org: Interactive`,
+  `realTimeInfo.dlna.org: DLNA.ORG_TLAG=*`, `Age`, `Vary: Accept`,
+  `Content-Disposition: attachment`, `Cache-Control: public` (a year with
+  a `tag`) and `Last-Modified`, or the no-cache pair when the request says
+  `Cache-Control: no-cache`. 304 only in Jellyfin's odd case: a tag, the
+  image not newer than `If-Modified-Since`, and that date over a year old.
+- The list (`ImageInfo`): singular kinds first without an index, then
+  backdrops/screenshots/chapters with indexes; `Size` is the file length,
+  `Width`/`Height` null while unknown.

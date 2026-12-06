@@ -672,10 +672,16 @@ Sources: `Emby.Server.Implementations/Library` (10.2K, resolvers 2.5K),
   `jxl-encoder` and its two AGPL dependencies only.
 - P9.3 `ImageController` part 1 (item images, GET/HEAD with all size params).
   A stored image whose file is gone (a cleared cache) answers as Jellyfin
-  does; extracted covers come back on the track's next probe. NFO image
-  URLs are fetched into the cache on first request (`ConvertImageToLocal`:
-  each `|`-separated URL in turn; on 404/403 for all, the image row is
-  removed so it is not retried until the NFO changes).
+  does; extracted covers come back on the track's next probe. Split:
+  - P9.3a `GET /Items/{itemId}/Images` and the three GET/HEAD item image
+    routes for local files: parameters, format from `format` or `Accept`
+    (JPEG XL per ADR 0008), processing off the async threads with a limit,
+    Jellyfin's response headers.
+  - P9.3b NFO image URLs fetched into the cache on first request
+    (`ConvertImageToLocal`: each `|`-separated URL in turn; when all
+    answer 404/403 the image row is removed so it is not retried until the
+    NFO changes), sizes and blurhash stored; outbound HTTPS with reqwest on
+    rustls (ring, as sqlx).
 - P9.4 `ImageController` part 2 (user, person, genre... images; upload/delete).
 
 ### Phase 10: Playback I: decisions and direct play (jf-media)
