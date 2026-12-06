@@ -1396,3 +1396,11 @@ commit hashes here; `git log --oneline` has them.
   is 400.
 - Tests: `tests/playlist_routes.rs` (4); mutation-checked (the item
   kind check was redundant: only playlists have access rows).
+
+## P8.7c: playlist items
+- jf-api `playlist_item_routes` (list with `PlaylistItemId`, add,
+  remove, move with Jellyfin's index rules); another user's view needs
+  an administrator (ADR 0012).
+- Tests: `tests/playlist_item_routes.rs` (2), unit tests of moves;
+  mutation-checked (appending for indexes at the end is equivalent to
+  inserting there).

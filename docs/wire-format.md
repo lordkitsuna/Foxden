@@ -1162,3 +1162,27 @@ ADR 0016).
   up for the target user and fails (500) unless they can already see
   it; we share with any existing user and answer 400 for unknown ones.
   Shares in create and update bodies naming unknown users are dropped.
+
+## Playlist items (`/Playlists/{playlistId}/Items`)
+
+Ported in P8.7c (`jf_api::playlist_item_routes`).
+- `GET`: the children that exist and the user may see, in order, as
+  `QueryResult(startIndex, all such children, page)`, each DTO with
+  `PlaylistItemId` = the item id (10.11 entry ids are item ids). Jellyfin
+  takes any `userId` without checks; another user's view needs an
+  administrator here (403), as elsewhere.
+- `POST ?ids=&userId=` (owner or editor, 204): each id expands (music
+  genre → its songs, music artist → their songs, both by album artist,
+  album, sort name; a folder → its songs and videos by sort name;
+  otherwise the item), keeping items the user may see that can be in a
+  playlist (audio, audio books, videos) and not already in it; appended
+  in order; `DateLastMediaAdded` set when any was added.
+- `DELETE ?entryIds=` (owner or editor, or an API key without checks;
+  204): removes those entries (any GUID form here; Jellyfin compares the
+  `N` strings). An API key naming no playlist: bare 404.
+- `POST .../Items/{itemId}/Move/{newIndex}` (owner or editor, 204):
+  `newIndex` counts the items the caller may see; the entry goes after
+  the visible item before that position (index 0: before the first
+  visible item, `DetermineAdjustedIndex`), nothing happens when it is
+  already there, and an index past the end appends (Jellyfin: 500; a
+  negative index counts as 0). A bad `newIndex` is a validation 400.
