@@ -166,7 +166,14 @@ impl ItemQuery {
 
     /// `SELECT i.id, count(*) OVER () ...` for one page.
     pub(crate) fn page_sql(&self) -> QueryBuilder<Postgres> {
-        let mut sql = QueryBuilder::new("SELECT i.id, count(*) OVER () AS total FROM items i");
+        self.page_sql_after("")
+    }
+
+    /// [`Self::page_sql`] after `prefix` (`EXPLAIN ...`).
+    pub(crate) fn page_sql_after(&self, prefix: &str) -> QueryBuilder<Postgres> {
+        let mut sql = QueryBuilder::new(format!(
+            "{prefix}SELECT i.id, count(*) OVER () AS total FROM items i"
+        ));
         self.push_from_and_filters(&mut sql);
         sort_spec::push_order(self, self.uses_user_data(), &mut sql);
         sql.push(" OFFSET ").push_bind(i64::from(self.start_index));
@@ -187,8 +194,18 @@ impl ItemQuery {
     /// many of those `self.user_id` has not played. Grouped queries act
     /// like queries under a parent for the user's library access.
     pub(crate) fn descendant_counts_sql(&self, ancestors: &[ItemId]) -> QueryBuilder<Postgres> {
+        self.descendant_counts_sql_after("", ancestors)
+    }
+
+    /// [`Self::descendant_counts_sql`] after `prefix` (`EXPLAIN ...`).
+    pub(crate) fn descendant_counts_sql_after(
+        &self,
+        prefix: &str,
+        ancestors: &[ItemId],
+    ) -> QueryBuilder<Postgres> {
         let mut sql = QueryBuilder::new(
-            "SELECT anc.ancestor_id AS group_id, count(*) AS total, \
+            prefix.to_owned()
+                + "SELECT anc.ancestor_id AS group_id, count(*) AS total, \
              count(*) FILTER (WHERE NOT coalesce(played.played, false)) AS unplayed \
              FROM items i JOIN item_ancestors anc ON anc.item_id = i.id AND anc.ancestor_id = ANY(",
         );

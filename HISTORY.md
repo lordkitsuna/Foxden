@@ -1453,3 +1453,11 @@ commit hashes here; `git log --oneline` has them.
 - jf-api `next_up`: two statements for any number of series (was about
   19 per series), selection in memory with the old SQL orders; unit
   tests; mutation-checked.
+
+## P8.x2: query plan review
+- jf-db `ItemRepository::explain`, `explain_descendant_counts` (the real
+  SQL under `EXPLAIN (ANALYZE, BUFFERS)`); `tests/explain_review.rs`
+  (ignored) builds a 5000-item library and prints the plans.
+- Findings in `docs/performance.md`: all reviewed queries run in a few
+  milliseconds with the expected indexes; no index changes. Phase 8 is
+  done.

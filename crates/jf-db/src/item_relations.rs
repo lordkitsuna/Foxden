@@ -68,6 +68,9 @@ pub struct FolderCount {
     pub unplayed: i64,
 }
 
+/// The `EXPLAIN` options of the plan methods.
+const EXPLAIN: &str = "EXPLAIN (ANALYZE, BUFFERS) ";
+
 impl ItemRepository<'_> {
     /// For each of `folders`, its descendants matching `query` (whose
     /// parent is ignored), and how many of them the query's user has not
@@ -96,6 +99,39 @@ impl ItemRepository<'_> {
         parents: &[ItemId],
     ) -> Result<Vec<FolderCount>, Error> {
         self.folder_counts(query.linked_counts_sql(parents)).await
+    }
+
+    /// PostgreSQL's plan for the page of `query`, run (`EXPLAIN (ANALYZE,
+    /// BUFFERS)`), for performance reviews (`docs/performance.md`).
+    ///
+    /// # Errors
+    /// The query fails.
+    pub async fn explain(&self, query: &ItemQuery) -> Result<String, Error> {
+        self.plan(query.page_sql_after(EXPLAIN)).await
+    }
+
+    /// PostgreSQL's plan for [`Self::descendant_counts`], run.
+    ///
+    /// # Errors
+    /// The query fails.
+    pub async fn explain_descendant_counts(
+        &self,
+        query: &ItemQuery,
+        folders: &[ItemId],
+    ) -> Result<String, Error> {
+        self.plan(query.descendant_counts_sql_after(EXPLAIN, folders))
+            .await
+    }
+
+    async fn plan(&self, mut sql: QueryBuilder<Postgres>) -> Result<String, Error> {
+        use sqlx::Row;
+
+        let rows = sql.build().fetch_all(self.pool).await?;
+        let mut lines = Vec::with_capacity(rows.len());
+        for row in rows {
+            lines.push(row.try_get::<String, _>(0)?);
+        }
+        Ok(lines.join("\n"))
     }
 
     /// Jellyfin's latest-items cut-off (`GetLatestItemList`): grouping the

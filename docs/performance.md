@@ -38,3 +38,36 @@ now loads all the series' episodes and the user's data for them in two
 statements and picks each series' next episode in memory, with the
 ordering the per-series SQL had (nulls first ascending, last descending,
 then the id).
+
+## Query plans (P8.x2)
+
+`crates/jf-db/tests/explain_review.rs` (ignored; run with
+`cargo test -p jf-db --test explain_review -- --ignored --nocapture`)
+builds a library the size of the scan benchmark (2000 movies, 50 series
+of 4 seasons of 10 episodes, 50 artists of 2 albums of 10 tracks, user
+data on every tenth movie), runs `ANALYZE`, and prints
+`EXPLAIN (ANALYZE, BUFFERS)` of the list, search and descendant queries
+through `ItemRepository::explain` and `explain_descendant_counts` (the
+real SQL and binds).
+
+| Query (2026-12-05, dev container, PG 19) | Execution | Access path |
+|---|---:|---|
+| movies by name, first page of 100 | 1.7 ms | ancestors index, top-N sort |
+| movies by name, page 15 | 1.8 ms | same, full sort of 2000 |
+| movies, restricted user (one library, max rating) | 1.4 ms | `items_library_kind` |
+| movies of a genre | 0.7 ms | value links index, then items by key |
+| latest movies | 1.2 ms | ancestors index, top-N sort |
+| resume (movies and episodes) | 1.3 ms | seq scan of items, hash join user data |
+| search "film 12" | 0.9 ms | seq scan of items |
+| a series' episodes | 0.1 ms | `items_series_order` |
+| next up: episodes of all 50 series | 2.6 ms | ancestors index |
+| a library's children | 0.9 ms | `items_parent` |
+| descendant counts of 50 series | < 2 ms | ancestors index, hash join items |
+
+No index changed: every query is a few milliseconds at this size and
+uses the expected index or a cheap scan. The playlist and collection
+visibility subqueries are never executed for other kinds. Candidates if
+a much larger library shows the need, with a plan as evidence: a
+`pg_trgm` index for search (today a scan of the item names), and
+resume driven from the user's resumable `user_data` rows instead of a
+scan of items.
