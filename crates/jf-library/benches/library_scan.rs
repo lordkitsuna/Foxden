@@ -85,6 +85,7 @@ impl BenchLibrary {
         };
         let settings = ScanSettings {
             data_dir: Path::new("/var/lib/jellyfin"),
+            cache_dir: Path::new("/var/lib/jellyfin/cache"),
             item_path_case: PathCase::Sensitive,
             person_path_case: PathCase::Insensitive,
             sort: &sort,

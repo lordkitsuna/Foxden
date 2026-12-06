@@ -620,6 +620,7 @@ fn read_picture(frame: &[u8], is_v34: bool) -> Option<AttachedPicture> {
         kind,
         description: (!description.is_empty()).then_some(description),
         overflow: 0,
+        data: image.to_vec(),
     })
 }
 

@@ -80,7 +80,9 @@ Phase 8 is done; M2 checked in with the user (2026-12-05), who also
 dropped multiple versions (ADR 0017).
 Phase 9 (images) has started; P9.1 is split into a-d. P9.1a stores each
 item's local artwork on scans (`Item::images`, `item_images`). P9.1b sends
-image tags in item DTOs (`jf_api::image_tags`).
+image tags in item DTOs (`jf_api::image_tags`). P9.1c saves the cover art
+embedded in tracks to `<cache>/extracted-audio-images` as their primary
+image (`build::audio_cover`, jf-probe `ProbeResult::pictures`).
 Phase 7 (library scanning) is in progress: P7.0 gives jf-db a scan
 write path: batch saves (`ItemRepository::save_many`) and ancestor writes
 (`save_ancestors`, subtree moves in `set_ancestors`) that rewrite only
@@ -134,5 +136,4 @@ for P20.9. ADR 0012: wire shape stays exact, values parsed from user data
 may be corrected.
 
 ## Next
-P9.1c: embedded cover art (audio attached pictures) extracted to the cache
-as the item's primary image.
+P9.1d: NFO image URLs fetched into the cache on first use.

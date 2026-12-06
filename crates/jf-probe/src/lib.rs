@@ -66,6 +66,7 @@ pub use probe_result::ChapterInfo;
 pub use probe_result::CpbProperties;
 pub use probe_result::Disposition;
 pub use probe_result::DoviRecord;
+pub use probe_result::EmbeddedPicture;
 pub use probe_result::FormatInfo;
 pub use probe_result::ProbeResult;
 pub use probe_result::SideData;

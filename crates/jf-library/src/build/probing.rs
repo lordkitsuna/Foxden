@@ -8,14 +8,18 @@
 //! folder-based values (Jellyfin's refresh of a new item); a changed
 //! track's tags merge as a scan does. Files jf-probe cannot read natively
 //! keep no media facts until the ffprobe fallback exists (ADR 0009).
+//! A probed track's embedded cover art becomes its primary image
+//! (`AudioCover`).
 
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use jf_core::FileData;
+use jf_core::ImageType;
 use jf_core::Item;
 use jf_core::ItemId;
+use jf_core::ItemImage;
 use jf_core::MediaInfo;
 use jf_core::MediaStreamType;
 use jf_core::MediaType;
@@ -26,6 +30,8 @@ use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
 
 use crate::build::ScannedItem;
+use crate::build::audio_cover;
+use crate::build::audio_cover::AudioCover;
 use crate::metadata;
 use crate::metadata::AudioTagOptions;
 use crate::metadata::PersonIds;
@@ -34,6 +40,8 @@ use crate::metadata::Refresh;
 /// How probing runs.
 #[derive(Debug, Clone)]
 pub struct ProbeOptions<'a> {
+    /// Extracted cover art goes below it (`extracted-audio-images`).
+    pub cache_dir: &'a std::path::Path,
     /// Files probed at once (at least 1).
     pub parallelism: usize,
     /// From the library options.
@@ -71,11 +79,39 @@ pub async fn probe_media(
         }
     }
     let probed = run_probes(jobs, options.parallelism).await;
-    for (index, found) in probed {
-        let scanned = &mut items[index];
-        let is_new = !stored.contains_key(&scanned.item.id);
-        apply_probe(&mut scanned.item, &found, is_new, options);
+    let mut covers = Vec::new();
+    for (index, mut found) in probed {
+        let item = &mut items[index].item;
+        let is_new = !stored.contains_key(&item.id);
+        apply_probe(item, &found, is_new, options);
+        if audio_cover::has_covers(item) {
+            // A reprobed track's cover replaces the one carried over.
+            item.images.retain(|image| image.kind != ImageType::Primary);
+        }
+        let pictures = std::mem::take(&mut found.result.pictures);
+        if let Some(cover) = AudioCover::from_probe(item, &found.info, pictures, options.cache_dir)
+        {
+            covers.push((index, cover));
+        }
     }
+    for (index, image) in save_covers(covers).await {
+        items[index].item.images.push(image);
+    }
+}
+
+/// Writes the covers on a blocking thread.
+async fn save_covers(covers: Vec<(usize, AudioCover)>) -> Vec<(usize, ItemImage)> {
+    let saved = tokio::task::spawn_blocking(move || {
+        let mut saved = Vec::new();
+        for (index, cover) in covers {
+            if let Some(image) = cover.save() {
+                saved.push((index, image));
+            }
+        }
+        saved
+    })
+    .await;
+    saved.unwrap_or_default()
 }
 
 fn probed_item(item: &Item) -> Option<ProbedItem> {

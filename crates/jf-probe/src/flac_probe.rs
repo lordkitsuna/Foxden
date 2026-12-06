@@ -69,7 +69,9 @@ pub fn probe<R: Read + Seek>(reader: &mut R, file_size: u64) -> Result<ProbeResu
     };
     let audio = audio_stream(&header, time_base);
     let mut streams = vec![audio];
+    let mut pictures = Vec::new();
     for picture in &header.pictures {
+        pictures.extend(picture.embedded(streams.len()));
         streams.push(picture.stream_info(streams.len()));
     }
     let mut timings = stream_timings(&streams, time_base);
@@ -100,6 +102,7 @@ pub fn probe<R: Read + Seek>(reader: &mut R, file_size: u64) -> Result<ProbeResu
     };
     Ok(ProbeResult {
         raw_tags: header.raw_tags,
+        pictures,
         streams,
         chapters: header.chapters.finish(&timing),
         format,

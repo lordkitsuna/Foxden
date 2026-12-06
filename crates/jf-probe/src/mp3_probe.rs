@@ -112,7 +112,9 @@ pub fn probe<R: Read + Seek>(reader: &mut R, file_size: u64) -> Result<ProbeResu
     let to_ticks = |samples: i64| rational::rescale(samples, TIME_BASE.den, sample_rate);
     let stream = audio_stream(&header, bit_rate, vbr.encoder.as_deref());
     let mut streams = vec![stream];
+    let mut pictures = Vec::new();
     for picture in &id3.pictures {
+        pictures.extend(picture.embedded(streams.len()));
         streams.push(picture.stream_info(streams.len()));
     }
     let start = vbr.skip_samples.map_or(0, |skip| to_ticks(i64::from(skip)));
@@ -126,6 +128,7 @@ pub fn probe<R: Read + Seek>(reader: &mut R, file_size: u64) -> Result<ProbeResu
     id3.private_tags(&mut tags);
     Ok(ProbeResult {
         raw_tags,
+        pictures,
         format: format_info(&streams, &timing, file_size, tags),
         chapters: chapters(&id3).finish(&timing),
         streams,

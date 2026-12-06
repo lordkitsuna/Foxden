@@ -13,6 +13,7 @@ use std::path::PathBuf;
 
 use chrono::DateTime;
 use chrono::Utc;
+use jf_core::ImageType;
 use jf_core::Item;
 use jf_core::ItemId;
 use jf_core::ItemKind;
@@ -43,6 +44,8 @@ const SAVE_BATCH: usize = 2000;
 pub struct ScanSettings<'a> {
     /// Jellyfin's program data path.
     pub data_dir: &'a std::path::Path,
+    /// The cache folder (extracted cover art).
+    pub cache_dir: &'a std::path::Path,
     /// `EnableCaseSensitiveItemIds`.
     pub item_path_case: PathCase,
     /// `EnableNormalizedItemByNameIds` (people).
@@ -112,6 +115,7 @@ pub async fn scan_library(
     build::apply_local_metadata(&mut items, &stored, &local).await;
     progress(40.0);
     let probe = ProbeOptions {
+        cache_dir: settings.cache_dir,
         parallelism: settings.parallelism,
         tag_options: tag_options(library),
         person_ids,
@@ -199,6 +203,15 @@ fn carry_over(item: &mut Item, previous: &Item) {
             image.height = known.height;
             image.blurhash.clone_from(&known.blurhash);
         }
+    }
+    // Extracted cover art (tracks have no local images): kept until the
+    // file is probed again.
+    if build::has_covers(item) {
+        let covers = previous
+            .images
+            .iter()
+            .filter(|image| image.kind == ImageType::Primary);
+        item.images.extend(covers.cloned());
     }
     item.dates.date_last_saved = previous.dates.date_last_saved;
     item.dates.date_last_media_added = previous.dates.date_last_media_added;

@@ -26,6 +26,18 @@ pub struct ProbeResult {
     /// The tags as stored (native readers only; empty after ffprobe).
     #[serde(skip)]
     pub raw_tags: RawTags,
+    /// The bytes of the attached pictures the native readers found
+    /// (FLAC and Vorbis comment pictures, ID3v2 `APIC`, MP4 `covr`).
+    #[serde(skip)]
+    pub pictures: Vec<EmbeddedPicture>,
+}
+
+/// An attached picture's file content.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct EmbeddedPicture {
+    /// Its stream's index.
+    pub stream_index: usize,
+    pub data: Vec<u8>,
 }
 
 /// ffprobe's `format` object.

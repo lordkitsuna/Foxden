@@ -31,6 +31,8 @@ use crate::walk::WalkOptions;
 #[derive(Debug, Clone)]
 pub struct ScanConfig {
     pub data_dir: PathBuf,
+    /// The cache folder.
+    pub cache_dir: PathBuf,
     /// `EnableCaseSensitiveItemIds`.
     pub item_path_case: PathCase,
     /// `EnableNormalizedItemByNameIds`.
@@ -171,6 +173,7 @@ impl ScanCoordinator {
             }
             let settings = ScanSettings {
                 data_dir: &config.data_dir,
+                cache_dir: &config.cache_dir,
                 item_path_case: config.item_path_case,
                 person_path_case: config.person_path_case,
                 sort: &config.sort,

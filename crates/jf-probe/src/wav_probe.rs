@@ -119,6 +119,7 @@ pub fn probe<R: Read + Seek>(reader: &mut R, file_size: u64) -> Result<ProbeResu
     };
     Ok(ProbeResult {
         raw_tags: RawTags::default(),
+        pictures: Vec::new(),
         streams: vec![stream],
         chapters: header.chapters.finish(&timing),
         format: format_info,

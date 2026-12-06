@@ -55,6 +55,7 @@ async fn made_once_and_box_sets_survive_scans(pool: PgPool) {
     database.items().save(&collection).await.expect("saves");
     let scan = ScanSettings {
         data_dir: Path::new(DATA_DIR),
+        cache_dir: Path::new("/nonexistent/cache"),
         item_path_case: PathCase::Sensitive,
         person_path_case: PathCase::Insensitive,
         sort: &sort,

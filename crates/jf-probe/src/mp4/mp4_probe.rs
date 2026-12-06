@@ -8,6 +8,7 @@ use std::io::SeekFrom;
 
 use crate::ByteCursor;
 use crate::ChapterInfo;
+use crate::EmbeddedPicture;
 use crate::FormatInfo;
 use crate::ProbeError;
 use crate::ProbeResult;
@@ -104,9 +105,7 @@ pub fn probe<R: Read + Seek>(reader: &mut R, file_size: u64) -> Result<ProbeResu
         }
         streams.push(stream);
     }
-    for cover in &covers {
-        streams.push(cover_stream(streams.len(), cover));
-    }
+    let pictures = add_covers(&mut streams, covers);
     let format = format_info(&mut streams, file_size, format_tags);
     let chapter_track = tracks
         .iter()
@@ -117,6 +116,7 @@ pub fn probe<R: Read + Seek>(reader: &mut R, file_size: u64) -> Result<ProbeResu
     };
     Ok(ProbeResult {
         raw_tags: RawTags::from_mp4(raw_items),
+        pictures,
         streams,
         chapters,
         format,
@@ -230,6 +230,20 @@ fn format_info(
 }
 
 /// A `covr` picture's stream (`ff_add_attached_pic`), sized by decoding.
+/// Appends a stream per cover; their pictures.
+fn add_covers(streams: &mut Vec<StreamInfo>, covers: Vec<metadata::Cover>) -> Vec<EmbeddedPicture> {
+    let mut pictures = Vec::with_capacity(covers.len());
+    for cover in covers {
+        let stream_index = streams.len();
+        streams.push(cover_stream(stream_index, &cover));
+        pictures.push(EmbeddedPicture {
+            stream_index,
+            data: cover.data,
+        });
+    }
+    pictures
+}
+
 fn cover_stream(index: usize, cover: &metadata::Cover) -> StreamInfo {
     let size = picture_size::picture_size(cover.codec, &cover.data).unwrap_or((0, 0));
     StreamInfo {

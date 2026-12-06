@@ -1491,3 +1491,18 @@ commit hashes here; `git log --oneline` has them.
 - Tests: `tests/image_fields.rs` (4); mutation-checked (Jellyfin's
   "continue past a series" never takes effect: simplified to an early
   return).
+
+## P9.1c: embedded cover art of tracks
+- jf-probe `ProbeResult::pictures` (`EmbeddedPicture`, not serialized):
+  the bytes of attached pictures in FLAC, MP3, Ogg and MP4, identical to
+  ffmpeg `-c copy` on the fixtures; Matroska and WAV report none yet.
+- jf-library `build::audio_cover::AudioCover` (Jellyfin's
+  `AudioImageProvider`): front, then cover, then the first picture;
+  `<cache>/extracted-audio-images/<c>/<md5(album-album artist) or id>.jpg`,
+  written once on a blocking thread; scans pass `cache_dir`
+  (`ScanSettings`, `ScanConfig`, `ProbeOptions`). Unchanged tracks keep
+  their cover; a reprobed track's replaces it.
+- PLAN: P9.1e added (video embedded images); P9.3 notes missing files.
+- Tests: unit tests in `audio_cover`, `jf-probe/tests/embedded_pictures.rs`,
+  `jf-library/tests/library_scan.rs`; mutation-checked (the "no own
+  primary" condition was always true: removed).

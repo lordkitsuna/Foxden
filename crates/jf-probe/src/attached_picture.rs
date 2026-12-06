@@ -65,6 +65,20 @@ pub struct AttachedPicture {
     /// Picture bytes past the end of the block (old muxers wrote a 24-bit
     /// block size for larger pictures).
     pub overflow: u32,
+    /// The picture file; empty when it overflows the block.
+    pub data: Vec<u8>,
+}
+
+/// How far a picture of `length` bytes runs past the `left` bytes of its
+/// block; `None` when the length is invalid.
+const fn overflow(length: u32, left: u32, allow_overflow: bool) -> Option<u32> {
+    if length != 0 && length <= left {
+        return Some(0);
+    }
+    if length > MAX_TRUNCATED || !allow_overflow || length & 0x00FF_FFFF != left {
+        return None;
+    }
+    Some(length - left)
 }
 
 impl AttachedPicture {
@@ -109,19 +123,19 @@ impl AttachedPicture {
         let length = long(at)?;
         at += 4;
         let left = u32::try_from(block.len() - at).unwrap_or(u32::MAX);
-        let mut overflow = 0;
-        if length == 0 || length > left {
-            if length > MAX_TRUNCATED || !allow_overflow || length & 0x00FF_FFFF != left {
-                return None;
-            }
-            overflow = length - left;
-        }
+        let overflow = overflow(length, left, allow_overflow)?;
         if block[at..].starts_with(&PNG_SIGNATURE) {
             codec = codec_names::PNG;
         }
         // The decoder's size replaces the block's.
         let (width, height) =
             picture_size::picture_size(codec, &block[at..]).unwrap_or((width, height));
+        let data = if overflow == 0 {
+            let end = at + usize::try_from(length).unwrap_or(usize::MAX);
+            block.get(at..end).map(<[u8]>::to_vec).unwrap_or_default()
+        } else {
+            Vec::new()
+        };
         Some(Self {
             codec,
             width,
@@ -129,6 +143,16 @@ impl AttachedPicture {
             kind,
             description,
             overflow,
+            data,
+        })
+    }
+
+    /// The picture's bytes for the stream at `index`, when complete.
+    #[must_use]
+    pub fn embedded(&self, index: usize) -> Option<crate::EmbeddedPicture> {
+        (!self.data.is_empty()).then(|| crate::EmbeddedPicture {
+            stream_index: index,
+            data: self.data.clone(),
         })
     }
 

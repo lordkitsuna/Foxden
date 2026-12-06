@@ -88,6 +88,7 @@ impl Fixture {
         let sort = SortSettings::default();
         let settings = ScanSettings {
             data_dir: Path::new(DATA_DIR),
+            cache_dir: &self.dir.path().join("cache"),
             item_path_case: PathCase::Sensitive,
             person_path_case: PathCase::Insensitive,
             sort: &sort,
@@ -279,6 +280,7 @@ async fn the_coordinator_scans_on_request(pool: PgPool) {
     let fixture = Fixture::new(pool).await;
     let config = || ScanConfig {
         data_dir: PathBuf::from(DATA_DIR),
+        cache_dir: PathBuf::from("/nonexistent/cache"),
         item_path_case: PathCase::Sensitive,
         person_path_case: PathCase::Insensitive,
         sort: SortSettings::default(),
@@ -337,6 +339,7 @@ impl Background {
 
         let config = || ScanConfig {
             data_dir: PathBuf::from(DATA_DIR),
+            cache_dir: PathBuf::from("/nonexistent/cache"),
             item_path_case: PathCase::Sensitive,
             person_path_case: PathCase::Insensitive,
             sort: SortSettings::default(),
@@ -543,4 +546,80 @@ async fn local_artwork_is_stored_and_kept(pool: PgPool) {
         Some(1000),
         "unchanged ones keep theirs"
     );
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn embedded_cover_art_is_extracted_and_kept(pool: PgPool) {
+    let mut f = Fixture::new(pool).await;
+    let music = f.dir.path().join("music");
+    let album = music.join("Flac Artist/Flac Album");
+    fs::create_dir_all(&album).expect("folder");
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/media/cover.flac");
+    let track_path = album.join("02 - Flac Title.flac");
+    fs::copy(&source, &track_path).expect("copy");
+    let mut options = LibraryOptions::default();
+    options
+        .path_infos
+        .push(MediaPathInfo::new(&music.to_string_lossy()));
+    f.library = Library {
+        id: ItemId::from_uuid(uuid::Uuid::from_u128(8)),
+        name: "Music".to_owned(),
+        library_type: Some(LibraryType::Music),
+        options,
+    };
+    f.database
+        .libraries()
+        .insert(&f.library)
+        .await
+        .expect("library row");
+    f.scan(5).await;
+    let track_id = ItemId::from_key(
+        ItemKind::Audio,
+        &track_path.to_string_lossy(),
+        DATA_DIR,
+        PathCase::Sensitive,
+    )
+    .expect("id");
+    let images = async || {
+        f.database
+            .items()
+            .get(track_id)
+            .await
+            .expect("reads")
+            .expect("stored")
+            .images
+    };
+    let extracted = images().await;
+    assert_eq!(extracted.len(), 1, "{extracted:?}");
+    let cover = &extracted[0];
+    assert_eq!(cover.kind, ImageType::Primary);
+    assert!(
+        cover.path.starts_with(
+            &f.dir
+                .path()
+                .join("cache/extracted-audio-images")
+                .to_string_lossy()
+                .into_owned()
+        ),
+        "{}",
+        cover.path
+    );
+    let embedded = jf_probe::probe_file(&source).expect("probes").pictures;
+    assert_eq!(
+        fs::read(&cover.path).expect("written"),
+        embedded[0].data,
+        "the picture's bytes"
+    );
+    let report = f.scan(6).await;
+    assert_eq!(report.rows_written, 0, "an unchanged track keeps its cover");
+    assert_eq!(images().await, extracted);
+    let later = std::time::SystemTime::now() + std::time::Duration::from_secs(60);
+    fs::File::options()
+        .write(true)
+        .open(&track_path)
+        .expect("opens")
+        .set_modified(later)
+        .expect("touch");
+    f.scan(70).await;
+    assert_eq!(images().await, extracted, "reprobed: the same cached file");
 }

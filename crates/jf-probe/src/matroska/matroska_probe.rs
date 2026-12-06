@@ -102,6 +102,8 @@ pub fn probe<R: Read + Seek>(reader: &mut R, file_size: u64) -> Result<ProbeResu
     };
     Ok(ProbeResult {
         raw_tags: raw_tags(&tags),
+        // Attachment data is not read (P9.1 later step for video covers).
+        pictures: Vec::new(),
         streams: streams.into_iter().map(|stream| stream.info).collect(),
         chapters: chapter_infos,
         format,

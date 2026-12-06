@@ -78,6 +78,7 @@ async fn probe_library(
     };
     let mut items = jf_library::build::library_items(&context, &[tree]);
     let options = ProbeOptions {
+        cache_dir: Path::new("/nonexistent/cache"),
         parallelism: 2,
         tag_options: AudioTagOptions::default(),
         person_ids: PersonIds {

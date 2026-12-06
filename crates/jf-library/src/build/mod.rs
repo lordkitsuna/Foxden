@@ -1,6 +1,7 @@
 //! Building items from resolved files and folders.
 
 mod artwork;
+mod audio_cover;
 mod build_context;
 mod extra_items;
 mod key_assignment;
@@ -14,6 +15,7 @@ mod root_items;
 mod scanned_item;
 mod series_items;
 
+pub use audio_cover::has_covers;
 pub use build_context::BuildContext;
 pub use build_context::SortSettings;
 pub use key_assignment::assign_keys;

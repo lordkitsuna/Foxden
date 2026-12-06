@@ -643,6 +643,9 @@ Sources: `Emby.Server.Implementations/Library` (10.2K, resolvers 2.5K),
   - P9.1c Embedded cover art (audio attached pictures) extracted to the
     cache as the item's primary image.
   - P9.1d NFO image URLs fetched into the cache on first use.
+  - P9.1e Video embedded images (`EmbeddedImageProvider`): Matroska
+    cover attachments and attached-picture streams of video files
+    (jf-probe keeps only audio picture bytes so far).
 - P9.2 Processing: decode, resize/crop, JPEG/PNG/WebP output, blurhash, cache
   keyed like Jellyfin's image tags (plus the output format).
 - P9.2b JPEG XL output (ADR 0008), optional at build time: features
@@ -657,6 +660,8 @@ Sources: `Emby.Server.Implementations/Library` (10.2K, resolvers 2.5K),
   `<picture>`). Never rewrite users' files. CI builds all three variants;
   `deny.toml` allows AGPL-3.0 for `jxl-encoder` only.
 - P9.3 `ImageController` part 1 (item images, GET/HEAD with all size params).
+  A stored image whose file is gone (a cleared cache) answers as Jellyfin
+  does; extracted covers come back on the track's next probe.
 - P9.4 `ImageController` part 2 (user, person, genre... images; upload/delete).
 
 ### Phase 10: Playback I: decisions and direct play (jf-media)

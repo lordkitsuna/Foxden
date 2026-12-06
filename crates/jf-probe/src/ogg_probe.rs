@@ -101,7 +101,9 @@ pub fn probe<R: Read + Seek>(reader: &mut R, file_size: u64) -> Result<ProbeResu
         .map(|(index, stream)| stream_info(index, stream))
         .collect();
     let mut timings: Vec<StreamTiming> = streams.iter().map(stream_timing).collect();
+    let mut embedded = Vec::new();
     for picture in &pictures {
+        embedded.extend(picture.embedded(infos.len()));
         infos.push(picture.stream_info(infos.len()));
         timings.push(StreamTiming {
             time_base: Rational {
@@ -140,6 +142,7 @@ pub fn probe<R: Read + Seek>(reader: &mut R, file_size: u64) -> Result<ProbeResu
     }
     Ok(ProbeResult {
         raw_tags,
+        pictures: embedded,
         streams: infos,
         chapters: chapters.finish(&timing),
         format,
