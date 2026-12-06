@@ -1611,6 +1611,17 @@ put first in `VideoCodec` (`hevc,h264`) if the output container carries
 it (MPEG-TS: h264, hevc; fMP4: h264, hevc, vp9, av1). Recorded as layer
 `VideoCopy`, bolder `VideoCopy:<container>:<codec>`.
 
+### Peak bitrate (ADR 0019 layer 4)
+
+Switch `PeakBitrate`. Bitrate limits in PlaybackInfo and universal audio
+decisions (`IsBitrateLimitExceeded`) compare against the higher of the
+file's average and its peak over 5 seconds (`item_files.peak_bitrate`,
+measured by the probe for MP4 and Matroska; docs/pitfalls.md). The peak
+is never used below the average, so the layer is only ever stricter: no
+bolder decision, no safe retry. When it changes the outcome (the average
+fits, the peak does not) the decision records layer `PeakBitrate`. The
+DTO's `Bitrate` stays the average.
+
 ### Safe retry (`/rs/Playback/LearnedLimits`, ADR 0019)
 
 `jf_api::safe_retry`, switch `SafeRetry`. A bolder layer records what it

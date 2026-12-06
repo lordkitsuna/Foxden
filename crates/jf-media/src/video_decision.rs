@@ -56,7 +56,7 @@ pub(crate) fn video_item<'s>(
             .subtitle_stream_index
             .and_then(|index| source.stream(MediaStreamType::Subtitle, index)),
     };
-    let over_limit = stream_builder::is_bitrate_limit_exceeded(source, options.max_bitrate(false));
+    let over_limit = stream_builder::over_limit(source, options, false);
     let is_disc = matches!(source.video_type, Some(VideoType::Dvd | VideoType::BluRay));
     let eligibility = Eligibility {
         direct_play: options.enable_direct_play

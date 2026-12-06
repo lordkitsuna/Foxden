@@ -21,6 +21,9 @@ pub struct MediaOptions {
     pub allow_audio_stream_copy: bool,
     pub allow_video_stream_copy: bool,
     pub always_burn_in_subtitle_when_transcoding: bool,
+    /// ADR 0019: bitrate limits are checked against the peak bitrate
+    /// when it is known and higher than the average.
+    pub use_peak_bitrate: bool,
     /// Empty when the request names no item.
     pub item_id: Option<ItemId>,
     pub media_sources: Vec<MediaSource>,
@@ -48,6 +51,7 @@ impl MediaOptions {
             allow_audio_stream_copy: false,
             allow_video_stream_copy: false,
             always_burn_in_subtitle_when_transcoding: false,
+            use_peak_bitrate: false,
             item_id: None,
             media_sources: Vec::new(),
             profile,

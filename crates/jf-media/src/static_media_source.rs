@@ -26,6 +26,8 @@ pub struct SourceItem<'a> {
     pub size: Option<i64>,
     pub run_time_ticks: Option<i64>,
     pub total_bitrate: Option<i32>,
+    /// The peak bitrate measured at scan time.
+    pub peak_bitrate: Option<i32>,
     /// Whether the item is a video (video items are files here).
     pub is_video: bool,
     pub timestamp: Option<TransportStreamTimestamp>,
@@ -88,6 +90,7 @@ pub fn media_source(item: &SourceItem<'_>) -> MediaSource {
     source.bitrate = item
         .total_bitrate
         .or_else(|| inferred_bitrate(&source.streams));
+    source.peak_bitrate = item.peak_bitrate;
     source
 }
 
@@ -287,6 +290,7 @@ mod tests {
             size: Some(9),
             run_time_ticks: Some(10),
             total_bitrate: None,
+            peak_bitrate: None,
             is_video: true,
             timestamp: Some(TransportStreamTimestamp::Valid),
             streams,

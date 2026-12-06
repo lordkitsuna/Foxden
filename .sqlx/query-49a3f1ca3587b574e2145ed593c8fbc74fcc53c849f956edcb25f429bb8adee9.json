@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "-- One item with its side-table data (ItemRepository::get).\nSELECT i.id, i.kind, i.parent_id, i.top_parent_id, i.owner_id, i.extra_type,\n       i.series_id, i.season_id,\n       i.is_folder, i.is_virtual, i.is_locked, i.media_type,\n       i.name, i.original_title, i.sort_name, i.forced_sort_name, i.path,\n       i.presentation_unique_key, i.series_presentation_unique_key,\n       i.user_data_key, i.overview, i.tagline,\n       i.official_rating, i.custom_rating, i.community_rating, i.critic_rating,\n       i.inherited_parental_rating_value, i.inherited_parental_rating_sub_value,\n       i.unrated_type, i.premiere_date, i.production_year, i.start_date, i.end_date,\n       i.index_number, i.parent_index_number, i.run_time_ticks,\n       i.preferred_metadata_language, i.preferred_metadata_country_code,\n       i.production_locations, i.locked_fields,\n       i.date_created, i.date_modified, i.date_last_refreshed, i.date_last_saved,\n       i.date_last_media_added, i.data,\n       e.item_id IS NOT NULL AS \"has_episode!\",\n       e.index_number_end AS \"index_number_end?\",\n       e.airs_before_season AS \"airs_before_season?\",\n       e.airs_after_season AS \"airs_after_season?\",\n       e.airs_before_episode AS \"airs_before_episode?\",\n       s.item_id IS NOT NULL AS \"has_series!\",\n       s.status AS \"series_status?\",\n       s.air_days AS \"air_days?\",\n       s.air_time AS \"air_time?\",\n       s.display_order AS \"display_order?\",\n       a.item_id IS NOT NULL AS \"has_audio!\",\n       a.album AS \"album?\",\n       a.lufs AS \"lufs?\",\n       a.normalization_gain AS \"normalization_gain?\",\n       f.item_id IS NOT NULL AS \"has_file!\",\n       f.size AS \"size?\",\n       f.file_modified AS \"file_modified?\",\n       f.container AS \"container?\",\n       f.width AS \"width?\",\n       f.height AS \"height?\",\n       f.total_bitrate AS \"total_bitrate?\",\n       f.has_subtitles AS \"has_subtitles?\",\n       f.transport_timestamp AS \"transport_timestamp?\"\nFROM items i\nLEFT JOIN episodes e ON e.item_id = i.id\nLEFT JOIN series s ON s.item_id = i.id\nLEFT JOIN audio_items a ON a.item_id = i.id\nLEFT JOIN item_files f ON f.item_id = i.id\nWHERE i.id = ANY($1)\nORDER BY array_position($1, i.id)\n\n",
+  "query": "-- One item with its side-table data (ItemRepository::get).\nSELECT i.id, i.kind, i.parent_id, i.top_parent_id, i.owner_id, i.extra_type,\n       i.series_id, i.season_id,\n       i.is_folder, i.is_virtual, i.is_locked, i.media_type,\n       i.name, i.original_title, i.sort_name, i.forced_sort_name, i.path,\n       i.presentation_unique_key, i.series_presentation_unique_key,\n       i.user_data_key, i.overview, i.tagline,\n       i.official_rating, i.custom_rating, i.community_rating, i.critic_rating,\n       i.inherited_parental_rating_value, i.inherited_parental_rating_sub_value,\n       i.unrated_type, i.premiere_date, i.production_year, i.start_date, i.end_date,\n       i.index_number, i.parent_index_number, i.run_time_ticks,\n       i.preferred_metadata_language, i.preferred_metadata_country_code,\n       i.production_locations, i.locked_fields,\n       i.date_created, i.date_modified, i.date_last_refreshed, i.date_last_saved,\n       i.date_last_media_added, i.data,\n       e.item_id IS NOT NULL AS \"has_episode!\",\n       e.index_number_end AS \"index_number_end?\",\n       e.airs_before_season AS \"airs_before_season?\",\n       e.airs_after_season AS \"airs_after_season?\",\n       e.airs_before_episode AS \"airs_before_episode?\",\n       s.item_id IS NOT NULL AS \"has_series!\",\n       s.status AS \"series_status?\",\n       s.air_days AS \"air_days?\",\n       s.air_time AS \"air_time?\",\n       s.display_order AS \"display_order?\",\n       a.item_id IS NOT NULL AS \"has_audio!\",\n       a.album AS \"album?\",\n       a.lufs AS \"lufs?\",\n       a.normalization_gain AS \"normalization_gain?\",\n       f.item_id IS NOT NULL AS \"has_file!\",\n       f.size AS \"size?\",\n       f.file_modified AS \"file_modified?\",\n       f.container AS \"container?\",\n       f.width AS \"width?\",\n       f.height AS \"height?\",\n       f.total_bitrate AS \"total_bitrate?\",\n       f.has_subtitles AS \"has_subtitles?\",\n       f.transport_timestamp AS \"transport_timestamp?\",\n       f.peak_bitrate AS \"peak_bitrate?\"\nFROM items i\nLEFT JOIN episodes e ON e.item_id = i.id\nLEFT JOIN series s ON s.item_id = i.id\nLEFT JOIN audio_items a ON a.item_id = i.id\nLEFT JOIN item_files f ON f.item_id = i.id\nWHERE i.id = ANY($1)\nORDER BY array_position($1, i.id)\n\n",
   "describe": {
     "columns": [
       {
@@ -741,6 +741,17 @@
             "name": "transport_timestamp"
           }
         }
+      },
+      {
+        "ordinal": 69,
+        "name": "peak_bitrate?",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "item_files",
+            "name": "peak_bitrate"
+          }
+        }
       }
     ],
     "parameters": {
@@ -817,8 +828,9 @@
       true,
       true,
       false,
+      true,
       true
     ]
   },
-  "hash": "1c151837b2bb42052a1e1e1d8124d9424fcdb24962669670f3a3f5067c7caa25"
+  "hash": "49a3f1ca3587b574e2145ed593c8fbc74fcc53c849f956edcb25f429bb8adee9"
 }

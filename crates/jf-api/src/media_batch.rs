@@ -111,6 +111,7 @@ impl MediaBatch {
             size: file.and_then(|file| file.size),
             run_time_ticks: item.run_time_ticks,
             total_bitrate: file.and_then(|file| file.total_bitrate),
+            peak_bitrate: file.and_then(|file| file.peak_bitrate),
             is_video: item.media_type == Some(MediaType::Video),
             timestamp: file.and_then(|file| file.timestamp),
             streams: media.map_or(&[], |media| media.streams.as_slice()),

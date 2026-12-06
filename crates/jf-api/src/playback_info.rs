@@ -262,6 +262,7 @@ fn decision_options(
     options.max_bitrate = max_bitrate(state, requested, user, caller.is_local);
     // "direct-stream http streaming is currently broken" (Jellyfin).
     options.enable_direct_stream = false;
+    options.use_peak_bitrate = state.config.extensions().peak_bitrate;
     if caller.stereo_downmix {
         stereo_downmix::apply(&mut options);
     }
@@ -291,6 +292,11 @@ fn apply_layers(
     let mut applied = AppliedLayers::default();
     if caller.stereo_downmix {
         applied.names.push(STEREO_DOWNMIX_LAYER.to_owned());
+    }
+    // Only ever stricter than the average: recorded, never bolder.
+    let tightens = |source| jf_media::stream_builder::peak_tightens(source, options, is_audio);
+    if options.use_peak_bitrate && options.media_sources.first().is_some_and(tightens) {
+        applied.names.push(PEAK_BITRATE_LAYER.to_owned());
     }
     let extensions = state.config.extensions();
     if !is_audio && extensions.compatible_audio_track {
@@ -335,6 +341,9 @@ fn keep_video_copy(
             .push(safe_retry::bolder_key(layer, &copy.characteristic));
     }
 }
+
+/// The peak bitrate layer's name in decision records (ADR 0019).
+pub const PEAK_BITRATE_LAYER: &str = "PeakBitrate";
 
 /// The stereo-only layer's name in decision records.
 pub const STEREO_DOWNMIX_LAYER: &str = "StereoDownmix";

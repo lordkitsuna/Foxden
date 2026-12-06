@@ -149,6 +149,10 @@ async fn new_videos_get_media_facts() {
     assert!(file.width.is_some_and(|width| width > 0), "width: {file:?}");
     assert!(file.height.is_some_and(|height| height > 0), "height");
     assert!(file.total_bitrate.is_some(), "bit rate");
+    assert_eq!(
+        file.peak_bitrate, None,
+        "two seconds: shorter than the peak window"
+    );
     assert!(
         movie.run_time_ticks.is_some_and(|ticks| ticks > 0),
         "run time"
@@ -186,6 +190,7 @@ async fn unchanged_files_are_not_probed() {
     file.width = Some(1);
     file.has_subtitles = true;
     file.timestamp = Some(jf_core::TransportStreamTimestamp::Zero);
+    file.peak_bitrate = Some(7);
     // Same files, so the walk gives the same sizes and times.
     let previous: HashMap<ItemId, Item> = [(stored.id, stored.clone())].into();
     let items = probe_library(&dir.path().join("media"), LibraryType::Movies, &previous).await;
@@ -197,6 +202,7 @@ async fn unchanged_files_are_not_probed() {
         "stored facts kept"
     );
     assert!(file.has_subtitles);
+    assert_eq!(file.peak_bitrate, Some(7), "the stored peak kept");
     assert_eq!(
         file.timestamp,
         Some(jf_core::TransportStreamTimestamp::Zero)

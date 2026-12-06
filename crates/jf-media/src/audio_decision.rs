@@ -211,7 +211,7 @@ fn direct_play_profile<'p>(
             }
         },
     };
-    let over_limit = stream_builder::is_bitrate_limit_exceeded(source, options.max_bitrate(true));
+    let over_limit = stream_builder::over_limit(source, options, true);
     let mut method = None;
     if source.supports_direct_play && reasons.is_empty() {
         if over_limit {

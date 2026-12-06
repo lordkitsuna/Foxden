@@ -171,6 +171,7 @@ fn keep_facts(item: &mut Item, previous: &FileData) {
         file.width = previous.width;
         file.height = previous.height;
         file.total_bitrate = previous.total_bitrate;
+        file.peak_bitrate = previous.peak_bitrate;
         file.has_subtitles = previous.has_subtitles;
         file.timestamp = previous.timestamp;
     }
@@ -223,6 +224,10 @@ fn apply_probe(item: &mut Item, probed: &Probed, is_new: bool, options: &ProbeOp
     if let Some(file) = &mut item.file {
         file.container.clone_from(&info.container);
         file.total_bitrate = info.bitrate;
+        file.peak_bitrate = probed
+            .result
+            .peak_bitrate
+            .map(|peak| i32::try_from(peak).unwrap_or(i32::MAX));
         let video = info
             .streams
             .iter()

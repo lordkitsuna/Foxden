@@ -64,6 +64,9 @@ pub struct MediaSource {
     pub size: Option<i64>,
     /// Total bit rate in bit/s.
     pub bitrate: Option<i32>,
+    /// The highest bitrate over a few seconds, measured at scan time
+    /// (ADR 0019).
+    pub peak_bitrate: Option<i32>,
     pub run_time_ticks: Option<i64>,
     pub is_remote: bool,
     /// A live stream without an end.
@@ -100,6 +103,7 @@ impl MediaSource {
             container: None,
             size: None,
             bitrate: None,
+            peak_bitrate: None,
             run_time_ticks: None,
             is_remote: false,
             is_infinite_stream: false,

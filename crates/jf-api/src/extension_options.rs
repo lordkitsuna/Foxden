@@ -27,6 +27,9 @@ pub struct ExtensionOptions {
     /// ADR 0019 layer 3: a transcode only for the audio keeps the video
     /// for copying.
     pub video_copy: bool,
+    /// ADR 0019 layer 4: bitrate limits are checked against the peak
+    /// bitrate measured at scan time when it is above the average.
+    pub peak_bitrate: bool,
 }
 
 impl Default for ExtensionOptions {
@@ -37,6 +40,7 @@ impl Default for ExtensionOptions {
             compatible_audio_track: true,
             safe_retry: true,
             video_copy: true,
+            peak_bitrate: true,
         }
     }
 }

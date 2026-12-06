@@ -117,6 +117,9 @@ pub struct FileData {
     pub width: Option<i32>,
     pub height: Option<i32>,
     pub total_bitrate: Option<i32>,
+    /// The highest bitrate over a few seconds, as probing measured it
+    /// (ADR 0019).
+    pub peak_bitrate: Option<i32>,
     /// Whether probing found a subtitle stream.
     pub has_subtitles: bool,
     /// The MPEG-TS timestamp kind probing found.

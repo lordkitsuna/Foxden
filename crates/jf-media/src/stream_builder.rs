@@ -306,7 +306,11 @@ pub(crate) fn failure_reasons<'c>(
 
 /// `IsBitrateLimitExceeded`: remote sources never exceed it; an unknown
 /// bitrate counts as 40 Mbit/s; no limit means `i32::MAX`.
-pub(crate) fn is_bitrate_limit_exceeded(source: &MediaSource, max_bitrate: i32) -> bool {
+pub(crate) fn is_bitrate_limit_exceeded(
+    source: &MediaSource,
+    max_bitrate: i32,
+    use_peak: bool,
+) -> bool {
     if source.is_remote {
         return false;
     }
@@ -315,7 +319,36 @@ pub(crate) fn is_bitrate_limit_exceeded(source: &MediaSource, max_bitrate: i32) 
     } else {
         i32::MAX
     };
-    source.bitrate.unwrap_or(40_000_000) > limit
+    checked_bitrate(source, use_peak) > limit
+}
+
+/// Whether `source` is over the options' limit for audio or video.
+pub(crate) fn over_limit(source: &MediaSource, options: &MediaOptions, is_audio: bool) -> bool {
+    is_bitrate_limit_exceeded(
+        source,
+        options.max_bitrate(is_audio),
+        options.use_peak_bitrate,
+    )
+}
+
+/// Whether the measured peak puts `source` over a limit its average fits
+/// (the peak layer changed the decision, ADR 0019).
+#[must_use]
+pub fn peak_tightens(source: &MediaSource, options: &MediaOptions, is_audio: bool) -> bool {
+    let max = options.max_bitrate(is_audio);
+    !is_bitrate_limit_exceeded(source, max, false) && is_bitrate_limit_exceeded(source, max, true)
+}
+
+/// The bitrate a limit is checked against: the average (40 Mbps when
+/// unknown, as Jellyfin assumes), or with `use_peak` the higher of it and
+/// the measured peak (ADR 0019: only ever stricter).
+#[must_use]
+pub fn checked_bitrate(source: &MediaSource, use_peak: bool) -> i32 {
+    let average = source.bitrate.unwrap_or(40_000_000);
+    match source.peak_bitrate.filter(|_| use_peak) {
+        Some(peak) => average.max(peak),
+        None => average,
+    }
 }
 
 #[cfg(test)]
@@ -383,15 +416,57 @@ mod tests {
     fn bitrate_limit() {
         let mut source = MediaSource::new("a".to_owned());
         assert!(
-            is_bitrate_limit_exceeded(&source, 8_000_000),
+            is_bitrate_limit_exceeded(&source, 8_000_000, false),
             "unknown is 40 Mbit/s"
         );
-        assert!(!is_bitrate_limit_exceeded(&source, 40_000_000));
-        assert!(!is_bitrate_limit_exceeded(&source, 0));
+        assert!(!is_bitrate_limit_exceeded(&source, 40_000_000, false));
+        assert!(!is_bitrate_limit_exceeded(&source, 0, false));
         source.bitrate = Some(9_000_000);
-        assert!(is_bitrate_limit_exceeded(&source, 8_000_000));
+        assert!(is_bitrate_limit_exceeded(&source, 8_000_000, false));
         source.is_remote = true;
-        assert!(!is_bitrate_limit_exceeded(&source, 8_000_000));
+        assert!(!is_bitrate_limit_exceeded(&source, 8_000_000, false));
+    }
+
+    #[test]
+    fn peak_bitrate() {
+        let mut source = MediaSource::new("a".to_owned());
+        source.bitrate = Some(6_000_000);
+        source.peak_bitrate = Some(12_000_000);
+        assert!(
+            !is_bitrate_limit_exceeded(&source, 8_000_000, false),
+            "the average fits"
+        );
+        assert!(
+            is_bitrate_limit_exceeded(&source, 8_000_000, true),
+            "the peak does not"
+        );
+        assert_eq!(super::checked_bitrate(&source, true), 12_000_000);
+        source.peak_bitrate = Some(5_000_000);
+        assert_eq!(
+            super::checked_bitrate(&source, true),
+            6_000_000,
+            "never below the average"
+        );
+        source.bitrate = None;
+        assert_eq!(
+            super::checked_bitrate(&source, true),
+            40_000_000,
+            "Jellyfin's assumption"
+        );
+        assert_eq!(super::checked_bitrate(&source, false), 40_000_000);
+        let mut options = MediaOptions::new(crate::DeviceProfile::default());
+        options.max_bitrate = Some(8_000_000);
+        options.use_peak_bitrate = true;
+        source.bitrate = Some(6_000_000);
+        source.peak_bitrate = Some(12_000_000);
+        assert!(super::peak_tightens(&source, &options, false));
+        assert!(super::over_limit(&source, &options, false));
+        options.use_peak_bitrate = false;
+        assert!(!super::over_limit(&source, &options, false), "switched off");
+        options.max_bitrate = Some(20_000_000);
+        assert!(!super::peak_tightens(&source, &options, false), "both fit");
+        options.max_bitrate = Some(4_000_000);
+        assert!(!super::peak_tightens(&source, &options, false), "both over");
     }
 
     #[test]

@@ -167,6 +167,7 @@ async fn save_files(
     let mut width = Vec::new();
     let mut height = Vec::new();
     let mut bitrate = Vec::new();
+    let mut peak = Vec::new();
     let mut subtitles = Vec::new();
     let mut timestamps = Vec::new();
     for item in items {
@@ -181,6 +182,7 @@ async fn save_files(
         width.push(file.width);
         height.push(file.height);
         bitrate.push(file.total_bitrate);
+        peak.push(file.peak_bitrate);
         subtitles.push(file.has_subtitles);
         timestamps.push(file.timestamp.map(|timestamp| timestamp.as_str()));
     }
@@ -189,15 +191,16 @@ async fn save_files(
         .await?;
     let saved = sqlx::query!(
         "INSERT INTO item_files (item_id, size, file_modified, container, width, height,
-             total_bitrate, has_subtitles, transport_timestamp)
+             total_bitrate, has_subtitles, transport_timestamp, peak_bitrate)
          SELECT * FROM unnest($1::uuid[], $2::int8[], $3::timestamptz[], $4::text[],
-             $5::int4[], $6::int4[], $7::int4[], $8::bool[], $9::text[])
+             $5::int4[], $6::int4[], $7::int4[], $8::bool[], $9::text[], $10::int4[])
          ON CONFLICT (item_id) DO UPDATE SET
              size = EXCLUDED.size, file_modified = EXCLUDED.file_modified,
              container = EXCLUDED.container, width = EXCLUDED.width,
              height = EXCLUDED.height, total_bitrate = EXCLUDED.total_bitrate,
              has_subtitles = EXCLUDED.has_subtitles,
-             transport_timestamp = EXCLUDED.transport_timestamp
+             transport_timestamp = EXCLUDED.transport_timestamp,
+             peak_bitrate = EXCLUDED.peak_bitrate
          WHERE ROW(item_files.*) IS DISTINCT FROM ROW(EXCLUDED.*)",
         &ids,
         &size as &[Option<i64>],
@@ -208,6 +211,7 @@ async fn save_files(
         &bitrate as &[Option<i32>],
         &subtitles,
         &timestamps as &[Option<&str>],
+        &peak as &[Option<i32>],
     )
     .execute(&mut **transaction)
     .await?;

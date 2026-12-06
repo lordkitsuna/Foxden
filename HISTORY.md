@@ -1989,3 +1989,16 @@ commit hashes here; `git log --oneline` has them.
   `ProbeResult::peak_bitrate`.
 - Checked against ffprobe packet sizes on generated constant and bursty
   files (docs/pitfalls.md, "Peak bitrate").
+
+## P10.6e2: peak bitrate stored and used
+- jf-db migration 0022 (`item_files.peak_bitrate`; clears
+  `file_modified` so every file probes again), saved and loaded with the
+  other file facts; jf-core `FileData::peak_bitrate`; jf-library keeps it
+  for unchanged files.
+- jf-media `MediaSource::peak_bitrate`, `MediaOptions::use_peak_bitrate`,
+  `stream_builder::checked_bitrate`/`over_limit`/`peak_tightens` (the
+  higher of average and peak, so only ever stricter).
+- jf-api: switch `PeakBitrate`, layer `PeakBitrate` recorded when it
+  changes a decision.
+- Tests: jf-media unit tests, jf-library probing, jf-db round trip,
+  `crates/jf-api/tests/peak_bitrate.rs`.
