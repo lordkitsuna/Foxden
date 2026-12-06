@@ -102,6 +102,9 @@ losslessly. P9.2 is done.
 P9.3 is split into a and b. P9.3a serves the item image routes and the
 image list (`jf_api::image_routes`, `image_request`, `ImageService`:
 processing on blocking threads, `ParallelImageEncodingLimit` at once).
+P9.3b fetches NFO image URLs on first request (jf-providers
+`RemoteImageFetcher`, reqwest on rustls with ring), storing their sizes
+and blurhashes and removing images gone from every URL. P9.3 is done.
 Phase 7 (library scanning) is in progress: P7.0 gives jf-db a scan
 write path: batch saves (`ItemRepository::save_many`) and ancestor writes
 (`save_ancestors`, subtree moves in `set_ancestors`) that rewrite only
@@ -155,4 +158,5 @@ for P20.9. ADR 0012: wire shape stays exact, values parsed from user data
 may be corrected.
 
 ## Next
-P9.3b: NFO image URLs fetched into the cache on first request.
+P9.4: `ImageController` part 2 (user, person, genre... images;
+upload/delete).

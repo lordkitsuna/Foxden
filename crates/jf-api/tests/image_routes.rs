@@ -294,3 +294,143 @@ async fn missing_and_hidden_images(pool: PgPool) {
     .await;
     assert_eq!(unknown.status, StatusCode::NOT_FOUND);
 }
+
+/// How often the test server sent its PNG.
+static PNG_REQUESTS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// Serves a PNG, a 404 and a 500 on a local port; its base URL.
+async fn image_server() -> String {
+    use axum::routing::get as route_get;
+    let png = || async {
+        PNG_REQUESTS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let mut bytes = std::io::Cursor::new(Vec::new());
+        RgbImage::from_pixel(30, 45, image::Rgb([1, 2, 3]))
+            .write_to(&mut bytes, image::ImageFormat::Png)
+            .expect("png");
+        bytes.into_inner()
+    };
+    let app = axum::Router::new()
+        .route("/poster.png", route_get(png))
+        .route("/gone", route_get(|| async { StatusCode::NOT_FOUND }))
+        .route(
+            "/broken",
+            route_get(|| async { StatusCode::INTERNAL_SERVER_ERROR }),
+        );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("binds");
+    let address = listener.local_addr().expect("address");
+    tokio::spawn(async move { axum::serve(listener, app).await });
+    format!("http://{address}")
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn nfo_urls_are_fetched_on_first_request(pool: PgPool) {
+    let f = fixture(pool).await;
+    let base = image_server().await;
+    let time = Utc.with_ymd_and_hms(2024, 1, 1, 0, 0, 0).single();
+    let nfo = |kind, url: String| ItemImage {
+        source: jf_core::ImageSource::Nfo,
+        ..ItemImage::new(kind, url, time)
+    };
+    let mut heat = f.heat.clone();
+    heat.images = vec![
+        nfo(ImageType::Primary, format!("{base}/gone|{base}/poster.png")),
+        nfo(ImageType::Backdrop, format!("{base}/gone")),
+        nfo(ImageType::Logo, format!("{base}/broken")),
+    ];
+    f.database.items().save(&heat).await.expect("saves");
+    let (_, list) = get(&f, "admin-token", &format!("/Items/{}/Images", id(&heat))).await;
+    let list: Value = serde_json::from_str(&list).expect("JSON");
+    let primary_info = |list: &Value| {
+        list.as_array()
+            .expect("a list")
+            .iter()
+            .find(|info| info["ImageType"] == "Primary")
+            .cloned()
+            .expect("the poster")
+    };
+    assert_eq!(primary_info(&list)["Size"], 0, "not fetched yet");
+    let poster = request(
+        &f,
+        Method::GET,
+        &format!("/Items/{}/Images/Primary", id(&heat)),
+        &[],
+    )
+    .await;
+    assert_eq!(poster.status, StatusCode::OK);
+    assert_eq!(header_text(&poster, "content-type"), "image/png");
+    let decoded = image::load_from_memory(&poster.body).expect("decodes");
+    assert_eq!((decoded.width(), decoded.height()), (30, 45));
+    let stored = f
+        .database
+        .items()
+        .get(heat.id)
+        .await
+        .expect("reads")
+        .expect("stored");
+    let primary = stored
+        .images
+        .iter()
+        .find(|image| image.kind == ImageType::Primary)
+        .expect("kept");
+    assert_eq!((primary.width, primary.height), (30, 45), "facts stored");
+    assert!(
+        primary
+            .blurhash
+            .as_deref()
+            .is_some_and(|hash| !hash.is_empty())
+    );
+    assert!(primary.path.starts_with("http://"), "the URL stays");
+    let (_, list) = get(&f, "admin-token", &format!("/Items/{}/Images", id(&heat))).await;
+    let list: Value = serde_json::from_str(&list).expect("JSON");
+    assert!(
+        primary_info(&list)["Size"]
+            .as_i64()
+            .is_some_and(|size| size > 0),
+        "{list}"
+    );
+    let gone = request(
+        &f,
+        Method::GET,
+        &format!("/Items/{}/Images/Backdrop", id(&heat)),
+        &[],
+    )
+    .await;
+    assert_eq!(gone.status, StatusCode::NOT_FOUND);
+    let stored = f
+        .database
+        .items()
+        .get(heat.id)
+        .await
+        .expect("reads")
+        .expect("stored");
+    assert!(
+        stored
+            .images
+            .iter()
+            .all(|image| image.kind != ImageType::Backdrop),
+        "a gone image is removed"
+    );
+    let broken = request(
+        &f,
+        Method::GET,
+        &format!("/Items/{}/Images/Logo", id(&heat)),
+        &[],
+    )
+    .await;
+    assert_eq!(broken.status, StatusCode::INTERNAL_SERVER_ERROR);
+    let again = request(
+        &f,
+        Method::GET,
+        &format!("/Items/{}/Images/Primary?maxWidth=10", id(&heat)),
+        &[],
+    )
+    .await;
+    assert_eq!(again.status, StatusCode::OK);
+    assert_eq!(
+        PNG_REQUESTS.load(std::sync::atomic::Ordering::SeqCst),
+        1,
+        "served from the cached copy"
+    );
+}

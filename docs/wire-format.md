@@ -1315,3 +1315,10 @@ P9.1b (`jf_api::image_tags`).
 - The list (`ImageInfo`): singular kinds first without an index, then
   backdrops/screenshots/chapters with indexes; `Size` is the file length,
   `Width`/`Height` null while unknown.
+- NFO images stored as URLs (`|` may join several) are downloaded on
+  their first request into `<cache>/remote-images` (each URL in turn,
+  past 404 and 403); their size and blurhash are then stored and sent.
+  When every URL answers 404 or 403 the image is removed from the item
+  and the request gets the "does not have an image" 404 (Jellyfin throws,
+  500); other failures are 500. The image list shows such an image with
+  `Size` 0 until it was fetched.

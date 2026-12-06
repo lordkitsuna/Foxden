@@ -26,6 +26,8 @@ use jf_images::ProcessedImage;
 use jf_model::generated::enums::ImageFormat;
 use jf_model::generated::enums::ImageType;
 use jf_model::generated::objects::ImageInfo;
+use jf_providers::FetchError;
+use jf_providers::RemoteImageFetcher;
 
 use crate::ApiError;
 use crate::ApiRoute;
@@ -104,18 +106,18 @@ async fn image_infos(
     let Some(item) = visible_item(&state, &authorized.auth, id).await? else {
         return Err(ApiError::Status(StatusCode::NOT_FOUND));
     };
-    negotiation.json(&image_info_list(&item))
+    negotiation.json(&image_info_list(&item, &state.remote_images))
 }
 
 /// Singular kinds first, then the indexed ones (backdrops...) in order.
-fn image_info_list(item: &Item) -> Vec<ImageInfo> {
+fn image_info_list(item: &Item, remote: &RemoteImageFetcher) -> Vec<ImageInfo> {
     let mut infos = Vec::new();
     for image in item
         .images
         .iter()
         .filter(|image| !allows_multiple(image.kind))
     {
-        infos.push(image_info(item, image, None));
+        infos.push(image_info(item, image, None, remote));
     }
     let mut multiple_kinds: Vec<jf_core::ImageType> = Vec::new();
     for image in item
@@ -130,23 +132,30 @@ fn image_info_list(item: &Item) -> Vec<ImageInfo> {
     for kind in multiple_kinds {
         let of_kind = item.images.iter().filter(|image| image.kind == kind);
         for (index, image) in (0_i32..).zip(of_kind) {
-            infos.push(image_info(item, image, Some(index)));
+            infos.push(image_info(item, image, Some(index), remote));
         }
     }
     infos
 }
 
-/// `GetImageInfo`: the file's length, and the size and blurhash once
-/// read (an NFO URL has none until fetched).
-fn image_info(item: &Item, image: &ItemImage, index: Option<i32>) -> ImageInfo {
-    let is_file = Path::new(&image.path).is_absolute();
-    let size = if is_file {
-        std::fs::metadata(&image.path).map_or(0, |metadata| {
-            i64::try_from(metadata.len()).unwrap_or(i64::MAX)
-        })
+/// `GetImageInfo`: the file's length (an NFO URL's cached copy, 0 until
+/// fetched), and the size and blurhash once read.
+fn image_info(
+    item: &Item,
+    image: &ItemImage,
+    index: Option<i32>,
+    remote: &RemoteImageFetcher,
+) -> ImageInfo {
+    let file = if Path::new(&image.path).is_absolute() {
+        Some(PathBuf::from(&image.path))
     } else {
-        0
+        remote.cached(&image.path)
     };
+    let size = file
+        .and_then(|file| std::fs::metadata(file).ok())
+        .map_or(0, |metadata| {
+            i64::try_from(metadata.len()).unwrap_or(i64::MAX)
+        });
     let known = image.width > 0 && image.height > 0;
     ImageInfo {
         path: Some(image.path.clone()),
@@ -312,8 +321,11 @@ async fn serve(
             .filter(|image| image.kind == call.kind)
             .nth(index)
     });
-    // URLs from NFOs are fetched in P9.3b.
-    let Some(image) = image.filter(|image| Path::new(&image.path).is_absolute()) else {
+    let copy = match image {
+        Some(image) => local_copy(state, &item, image).await?,
+        None => None,
+    };
+    let (Some(image), Some(copy)) = (image, copy) else {
         let text = format!(
             "{} does not have an image of type {}",
             item.names.name,
@@ -324,19 +336,16 @@ async fn serve(
     let formats = image_request::output_formats(call.request.format, &call.headers, &call.params);
     let options = call.request.processing_options(formats);
     let source = ImageSource {
-        path: PathBuf::from(&image.path),
+        path: copy.path.clone(),
         date_ticks: image.date_modified.map_or(0, jf_core::dotnet_date::ticks),
-        size: (image.width > 0 && image.height > 0).then(|| ImageSize {
-            width: u32::try_from(image.width).unwrap_or(0),
-            height: u32::try_from(image.height).unwrap_or(0),
-        }),
+        size: copy.size,
     };
     let processed = state.images.process(source, options).await;
     let file = match processed {
         ProcessedImage::Original => ServedFile {
-            content_type: mime_type(Path::new(&image.path)),
+            content_type: mime_type(&copy.path),
             modified: image.date_modified.unwrap_or(DateTime::<Utc>::MIN_UTC),
-            path: PathBuf::from(&image.path),
+            path: copy.path,
         },
         ProcessedImage::Encoded { path, format } => ServedFile {
             content_type: format.mime_type(),
@@ -345,6 +354,68 @@ async fn serve(
         },
     };
     respond(&call, &file).await
+}
+
+/// The image's file on this machine.
+struct LocalCopy {
+    path: PathBuf,
+    size: Option<ImageSize>,
+}
+
+/// The image's file: its own path, or for an NFO URL the cached copy,
+/// fetched now when missing (`ConvertImageToLocal`). A fetched image's
+/// size and blurhash are stored; an image gone from every URL is removed
+/// from the item (`None`).
+async fn local_copy(
+    state: &AppState,
+    item: &Item,
+    image: &ItemImage,
+) -> Result<Option<LocalCopy>, ApiError> {
+    let known_size = (image.width > 0 && image.height > 0).then(|| ImageSize {
+        width: u32::try_from(image.width).unwrap_or(0),
+        height: u32::try_from(image.height).unwrap_or(0),
+    });
+    if Path::new(&image.path).is_absolute() {
+        return Ok(Some(LocalCopy {
+            path: PathBuf::from(&image.path),
+            size: known_size,
+        }));
+    }
+    if let Some(path) = state.remote_images.cached(&image.path) {
+        return Ok(Some(LocalCopy {
+            path,
+            size: known_size,
+        }));
+    }
+    let mut updated = item.clone();
+    let position = updated.images.iter().position(|known| known == image);
+    let found = match state.remote_images.fetch(&image.path).await {
+        Ok(fetched) => fetched,
+        Err(FetchError::Gone) => {
+            tracing::info!(url = %image.path, "NFO image gone; removed from the item");
+            if let Some(position) = position {
+                updated.images.remove(position);
+                state.database.items().save_images(&updated).await?;
+            }
+            return Ok(None);
+        }
+        Err(FetchError::Failed(error)) => return Err(ApiError::Internal(error)),
+    };
+    let size = found.facts.as_ref().map(|facts| ImageSize {
+        width: facts.width,
+        height: facts.height,
+    });
+    if let (Some(position), Some(facts)) = (position, found.facts) {
+        let stored = &mut updated.images[position];
+        stored.width = i32::try_from(facts.width).unwrap_or(0);
+        stored.height = i32::try_from(facts.height).unwrap_or(0);
+        stored.blurhash = Some(facts.blurhash);
+        state.database.items().save_images(&updated).await?;
+    }
+    Ok(Some(LocalCopy {
+        path: found.path,
+        size,
+    }))
 }
 
 /// The file sent for a request.

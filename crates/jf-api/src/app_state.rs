@@ -14,6 +14,8 @@ use jf_library::scan::ScanConfigSource;
 use jf_library::scan::ScanCoordinator;
 
 use crate::ConfigStore;
+use jf_providers::RemoteImageFetcher;
+
 use crate::ImageService;
 use crate::QuickConnect;
 use crate::ServerEnvironment;
@@ -40,10 +42,16 @@ pub struct AppState {
     pub scans: Arc<ScanCoordinator>,
     /// Item image processing.
     pub images: Arc<ImageService>,
+    /// NFO image URLs, fetched on first request.
+    pub remote_images: Arc<RemoteImageFetcher>,
 }
 
 impl AppState {
     /// State with no active sessions or QuickConnect requests.
+    ///
+    /// # Panics
+    /// The HTTP client for remote images cannot be built (TLS set-up is
+    /// broken).
     #[must_use]
     pub fn new(
         config: Arc<ConfigStore>,
@@ -55,6 +63,11 @@ impl AppState {
             &environment.paths.cache_dir.join("images"),
             config.server().parallel_image_encoding_limit,
         ));
+        let user_agent = format!("Jellyfin-Server/{}", identity.version);
+        let remote_images = Arc::new(
+            RemoteImageFetcher::new(&environment.paths.cache_dir, &user_agent)
+                .expect("the HTTP client builds with the ring provider"),
+        );
         let scans = Arc::new(ScanCoordinator::new(
             database.clone(),
             scan_config_source(Arc::clone(&config), Arc::clone(&environment)),
@@ -69,6 +82,7 @@ impl AppState {
             login_throttle: Arc::new(LoginThrottle::new()),
             scans,
             images,
+            remote_images,
         }
     }
 

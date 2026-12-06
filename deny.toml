@@ -39,3 +39,10 @@ allow = ["AGPL-3.0-only"]
 [[licenses.exceptions]]
 crate = "zenjpeg"
 allow = ["AGPL-3.0-only"]
+
+# Mozilla's root certificate list as data (CDLA-Permissive-2.0), pulled in
+# by reqwest's rustls-platform-verifier on platforms without a system
+# certificate store; not built for Linux. Allowed for this crate only.
+[[licenses.exceptions]]
+crate = "webpki-root-certs"
+allow = ["CDLA-Permissive-2.0"]

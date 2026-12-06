@@ -1615,3 +1615,20 @@ commit hashes here; `git log --oneline` has them.
 - Tests: `jf-api/tests/image_routes.rs`, unit tests in `image_request`;
   mutation-checked (axum already drops `HEAD` bodies: the own check was
   removed; image list facts no longer limited to files).
+
+## P9.3b: NFO image URLs fetched on first request
+- Added `reqwest` 0.13.5 (rustls without a bundled provider; http2) and
+  `rustls` 0.23 (ring, as sqlx) to jf-providers; the ring provider is
+  installed process-wide when the fetcher is built.
+- `deny.toml`: CDLA-Permissive-2.0 allowed for `webpki-root-certs` only
+  (Mozilla root certificates as data, a rustls-platform-verifier
+  dependency not built for Linux).
+- jf-providers `RemoteImageFetcher` (`ConvertImageToLocal`: `|`-separated
+  URLs in turn, 404/403 move on, all gone is `FetchError::Gone`; the
+  content must decode as an image; `<cache>/remote-images/<c>/<md5>.<ext>`
+  by content), jf-db `ItemRepository::save_images`, jf-api `AppState`
+  `remote_images` and `image_routes::local_copy` (cached copy, else fetch;
+  facts stored, gone images removed); the image list sizes cached copies.
+- Tests: `jf-providers/tests/remote_image_fetcher.rs` and
+  `jf-api/tests/image_routes.rs` against local HTTP servers;
+  mutation-checked. P9.3 is done.

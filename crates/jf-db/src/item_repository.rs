@@ -14,6 +14,7 @@ use crate::TotalCount;
 use crate::item_ancestors;
 use crate::item_ancestors::ItemAncestors;
 use crate::item_columns;
+use crate::item_images;
 use crate::item_lists;
 use crate::item_row::ItemRow;
 use crate::item_side_rows;
@@ -120,6 +121,17 @@ impl<'pool> ItemRepository<'pool> {
         written += item_lists::save_item_lists(&mut transaction, items).await?;
         transaction.commit().await?;
         Ok(written)
+    }
+
+    /// Makes the item's stored images match `item.images` (and nothing
+    /// else of the item); returns how many rows were written.
+    ///
+    /// # Errors
+    /// The query fails.
+    pub async fn save_images(&self, item: &Item) -> Result<u64, Error> {
+        let mut connection = self.pool.acquire().await?;
+        let ids = [item.id.as_uuid()];
+        item_images::save_images(&mut connection, &ids, std::slice::from_ref(item)).await
     }
 
     /// Deletes the item (and, by cascade, its children, side rows and
