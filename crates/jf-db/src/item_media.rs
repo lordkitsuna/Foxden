@@ -10,6 +10,7 @@ use jf_core::ItemId;
 use jf_core::MediaAttachment;
 use jf_core::MediaStream;
 use jf_core::MediaStreamType;
+use jf_core::localization;
 use serde_json::Value;
 use serde_json::json;
 use sqlx::PgConnection;
@@ -318,7 +319,14 @@ fn stream_from_row(row: StreamRow) -> Option<MediaStream> {
     stream.codec_tag = row.codec_tag;
     stream.profile = row.profile;
     stream.level = row.level;
-    stream.language = row.language;
+    // Jellyfin hands out ISO 639-2/T codes (`ger` is read as `deu`).
+    stream.language =
+        row.language.map(
+            |language| match localization::iso_639_2_t_from_b(&language) {
+                Some(code) => code.to_owned(),
+                None => language,
+            },
+        );
     stream.title = row.title;
     stream.comment = row.comment;
     stream.path = row.path;

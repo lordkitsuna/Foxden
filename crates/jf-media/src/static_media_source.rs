@@ -462,4 +462,22 @@ mod tests {
         assert_eq!(other.default_audio_stream_index, None);
         assert!(other.supports_transcoding, "untouched");
     }
+
+    #[test]
+    fn regional_language_preferences() {
+        let mut portuguese = MediaStream::new(1, MediaStreamType::Audio);
+        portuguese.language = Some("por".to_owned());
+        let mut brazilian = MediaStream::new(2, MediaStreamType::Audio);
+        brazilian.language = Some("pt-br".to_owned());
+        let streams = [portuguese, brazilian];
+        let mut source = media_source(&item(Some("/a.mkv"), &streams));
+        let mut preferences = preferences();
+        preferences.audio_language = Some("pt-br");
+        apply_user(&mut source, true, false, &preferences, ALLOWED);
+        assert_eq!(
+            source.default_audio_stream_index,
+            Some(2),
+            "the regional code itself"
+        );
+    }
 }

@@ -16,6 +16,7 @@ use jf_model::generated::objects::BaseItemDto;
 use crate::ApiError;
 use crate::AppState;
 use crate::DtoOptions;
+use crate::MediaBatch;
 use crate::RelatedItems;
 use crate::UserDataBatch;
 use crate::dto_fields::FieldSettings;
@@ -131,6 +132,11 @@ pub async fn item_dtos(
         Some(user) => Some(UserDataBatch::load(state, user, items, options).await?),
         None => None,
     };
+    let media = if MediaBatch::wanted(options) {
+        Some(MediaBatch::load(state, items, user).await?)
+    } else {
+        None
+    };
     let server = state.config.server();
     let by_name_case = if server.enable_normalized_item_by_name_ids {
         PathCase::Insensitive
@@ -148,6 +154,7 @@ pub async fn item_dtos(
         },
         related: &related,
         user: batch.as_ref(),
+        media: media.as_ref(),
     };
     Ok(items
         .iter()

@@ -4,7 +4,9 @@
 - iso6392.txt and countries.json verbatim;
 - Ratings/*.json combined into ratings.json (a list, file-name order);
 - the LocalizationOption list of LocalizationManager.GetLocalizationOptions
-  extracted into options.json.
+  extracted into options.json;
+- the server strings (Core/*.json) combined into strings.json, keyed by
+  file name without `.json`.
 
 Usage: import-localization.py <jellyfin server checkout> <output dir>
 """
@@ -37,4 +39,12 @@ options = [
 with open(os.path.join(out, "options.json"), "w", encoding="utf-8") as f:
     json.dump(options, f, ensure_ascii=False, indent=1)
     f.write("\n")
-print(f"{len(ratings)} rating systems, {len(options)} options")
+strings = {}
+for name in sorted(os.listdir(os.path.join(src, "Core"))):
+    if name.endswith(".json"):
+        with open(os.path.join(src, "Core", name), encoding="utf-8-sig") as f:
+            strings[name[: -len(".json")]] = json.load(f)
+with open(os.path.join(out, "strings.json"), "w", encoding="utf-8") as f:
+    json.dump(strings, f, ensure_ascii=False, indent=0, sort_keys=True)
+    f.write("\n")
+print(f"{len(ratings)} rating systems, {len(options)} options, {len(strings)} string tables")

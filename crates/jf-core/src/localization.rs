@@ -1,8 +1,9 @@
 //! Jellyfin's localization data (`Emby.Server.Implementations/Localization`,
 //! copied into `data/localization` by `scripts/import-localization.py`):
-//! cultures, countries, rating systems and UI languages, parsed as
-//! `LocalizationManager` does.
+//! cultures, countries, rating systems, UI languages and the server's
+//! strings, parsed as `LocalizationManager` does.
 
+use std::collections::HashMap;
 use std::sync::LazyLock;
 
 use serde_json::Value;
@@ -15,6 +16,9 @@ pub const COUNTRIES_JSON: &str = include_str!("../data/localization/countries.js
 pub const LOCALIZATION_OPTIONS_JSON: &str = include_str!("../data/localization/options.json");
 const ISO_639_2: &str = include_str!("../data/localization/iso6392.txt");
 const RATINGS_JSON: &str = include_str!("../data/localization/ratings.json");
+const STRINGS_JSON: &str = include_str!("../data/localization/strings.json");
+/// `LocalizationManager.DefaultCulture`.
+const DEFAULT_CULTURE: &str = "en-US";
 
 /// A language (`CultureDto`).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -126,6 +130,62 @@ pub fn find_language(language: &str) -> Option<&'static Culture> {
     })
 }
 
+/// `TryGetISO6392TFromB`: the ISO 639-2/T code of a 639-2/B code (`ger`
+/// → `deu`), ignoring case.
+#[must_use]
+pub fn iso_639_2_t_from_b(code: &str) -> Option<&'static str> {
+    cultures()
+        .iter()
+        .find(|culture| {
+            culture
+                .three_letter_names
+                .get(1)
+                .is_some_and(|b| ordinal_ignore_case::eq(b, code))
+        })
+        .map(|culture| culture.three_letter_names[0].as_str())
+}
+
+/// The server's string tables (`Core/*.json`), by resource name.
+fn string_tables() -> &'static HashMap<String, HashMap<String, String>> {
+    static TABLES: LazyLock<HashMap<String, HashMap<String, String>>> =
+        LazyLock::new(|| serde_json::from_str(STRINGS_JSON).unwrap_or_default());
+    &TABLES
+}
+
+/// `GetLocalizedString(phrase, culture)`: the culture's text, else
+/// en-US's, else the phrase itself. Phrases match ignoring case; an empty
+/// culture is en-US.
+#[must_use]
+pub fn localized_string(phrase: &str, culture: &str) -> String {
+    let culture = if culture.is_empty() {
+        DEFAULT_CULTURE
+    } else {
+        culture
+    };
+    let lookup = |table: &str| {
+        let table = string_tables().get(table)?;
+        table.get(phrase).or_else(|| {
+            table
+                .iter()
+                .find(|(key, _)| ordinal_ignore_case::eq(key, phrase))
+                .map(|(_, value)| value)
+        })
+    };
+    lookup(&resource_name(culture))
+        .or_else(|| lookup(DEFAULT_CULTURE))
+        .map_or_else(|| phrase.to_owned(), Clone::clone)
+}
+
+/// `GetResourceFilename` without `.json`: `pt-br` → `pt-BR`, `FR` → `fr`.
+fn resource_name(culture: &str) -> String {
+    match culture.split_once('-') {
+        Some((language, region)) if !region.contains('-') => {
+            format!("{}-{}", language.to_lowercase(), region.to_uppercase())
+        }
+        _ => culture.to_lowercase(),
+    }
+}
+
 /// One system from JSON; systems without a `ratings` list are skipped, as
 /// `LoadAll` does.
 fn parse_rating_system(value: &Value) -> Option<RatingSystem> {
@@ -163,6 +223,30 @@ fn parse_rating_system(value: &Value) -> Option<RatingSystem> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn strings() {
+        assert_eq!(localized_string("HearingImpaired", ""), "Hearing Impaired");
+        assert_eq!(
+            localized_string("hearingimpaired", "en-US"),
+            "Hearing Impaired"
+        );
+        assert_eq!(localized_string("Forced", "DE"), "Erzwungen");
+        assert_eq!(
+            localized_string("Default", "pt-br"),
+            localized_string("Default", "pt-BR")
+        );
+        assert_eq!(
+            localized_string("Forced", "xx-YY"),
+            "Forced",
+            "en-US for unknown cultures"
+        );
+        assert_eq!(localized_string("NoSuchPhrase", "de"), "NoSuchPhrase");
+        assert_eq!(resource_name("zh-hant-tw"), "zh-hant-tw");
+        assert_eq!(iso_639_2_t_from_b("GER"), Some("deu"));
+        assert_eq!(iso_639_2_t_from_b("deu"), None, "already T");
+        assert_eq!(iso_639_2_t_from_b("eng"), None, "one code");
+    }
 
     #[test]
     fn cultures_parse_like_jellyfin() {

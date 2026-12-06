@@ -136,7 +136,9 @@ P10.3a stores probed streams, chapters and attachments
 file probe once more). P10.3b1 builds media sources from items and
 their streams with the user's track preferences
 (`jf_media::static_media_source`, `media_stream_selector`) and stores
-`HasSubtitles` and the MPEG-TS timestamp per file.
+`HasSubtitles` and the MPEG-TS timestamp per file. P10.3b2 fills the
+`MediaSources`, `MediaStreams` and `Chapters` DTO fields
+(`jf_api::media_source_dto`, `MediaBatch`).
 Probed streams are not stored yet (P10.3 adds that before PlaybackInfo).
 Phase 7 (library scanning) is in progress: P7.0 gives jf-db a scan
 write path: batch saves (`ItemRepository::save_many`) and ancestor writes
@@ -191,5 +193,5 @@ for P20.9. ADR 0012: wire shape stays exact, values parsed from user data
 may be corrected.
 
 ## Next
-P10.3b2: `MediaSourceInfo`, `MediaStream` and `ChapterInfo` DTOs and the
-`MediaSources`, `MediaStreams`, `Chapters` item DTO fields.
+P10.3c: `StreamInfo.ToUrl` and `GetSubtitleProfiles` (stream and subtitle
+URLs), with the StreamBuilder fixtures' URL checks.

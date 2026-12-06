@@ -20,6 +20,7 @@ use jf_model::generated::enums::MediaType;
 use jf_model::generated::objects::BaseItemDto;
 
 use crate::DtoOptions;
+use crate::MediaBatch;
 use crate::RelatedItems;
 use crate::UserDataBatch;
 use crate::dto_fields;
@@ -41,6 +42,8 @@ pub struct DtoContext<'a> {
     pub related: &'a RelatedItems,
     /// The user the DTOs are for, and their data for the page.
     pub user: Option<&'a UserDataBatch<'a>>,
+    /// The page's stored media, when a media field is asked for.
+    pub media: Option<&'a MediaBatch>,
 }
 
 /// The always-present parts of `item`'s DTO.
@@ -86,6 +89,9 @@ pub fn base_item_dto(item: &Item, context: &DtoContext<'_>) -> BaseItemDto {
     let user: Option<&UserDetails> = context.user.map(UserDataBatch::user);
     if let Some(batch) = context.user {
         batch.add_fields(&mut dto, item, options);
+    }
+    if let Some(media) = context.media {
+        media.add_fields(&mut dto, item, options, user);
     }
     if options.contains_field(ItemFields::CanDelete) {
         dto.can_delete = Some(item_access::can_delete(item, user));
@@ -188,6 +194,7 @@ mod tests {
             },
             related: &RelatedItems::default(),
             user: None,
+            media: None,
         };
         let json = serde_json::to_value(base_item_dto(&movie, &context)).expect("json");
         assert_eq!(json["Type"], "Movie");

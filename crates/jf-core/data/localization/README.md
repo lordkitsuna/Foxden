@@ -8,3 +8,4 @@ packages are GPL-3.0-only, like this project (ADR 0002).
 - `countries.json`: countries as `CountryInfo`.
 - `ratings.json`: the `Ratings/*.json` rating systems, in file-name order.
 - `options.json`: the UI languages of `GetLocalizationOptions`.
+- `strings.json`: the server strings (`Core/*.json`), by resource name.

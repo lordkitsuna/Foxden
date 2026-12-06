@@ -1,0 +1,245 @@
+//! The media parts of a page of DTOs (`MediaSources`, `MediaStreams`,
+//! `Chapters`), loaded with one query for the page's playable items (and
+//! one for the user's remembered tracks).
+
+use std::collections::HashMap;
+
+use jf_core::Item;
+use jf_core::ItemId;
+use jf_core::MediaType;
+use jf_core::PermissionKind;
+use jf_core::UserItemData;
+use jf_db::ItemMedia;
+use jf_db::UserDetails;
+use jf_media::MediaSource;
+use jf_media::media_stream_selector::SubtitleMode;
+use jf_media::static_media_source;
+use jf_media::static_media_source::PlaybackPermissions;
+use jf_media::static_media_source::SourceItem;
+use jf_media::static_media_source::TrackPreferences;
+use jf_model::generated::enums::ItemFields;
+use jf_model::generated::objects::BaseItemDto;
+use jf_model::generated::objects::MediaSourceInfo;
+
+use crate::ApiError;
+use crate::AppState;
+use crate::DtoOptions;
+use crate::media_source_dto;
+
+/// The stored media of a page's playable items.
+#[derive(Debug, Default)]
+pub struct MediaBatch {
+    media: HashMap<ItemId, ItemMedia>,
+    /// The user's data for those items, by user data key.
+    user_data: HashMap<String, UserItemData>,
+    ui_culture: String,
+}
+
+/// Items with media sources (`IHasMediaSources`): playable files.
+#[must_use]
+pub fn has_media_sources(item: &Item) -> bool {
+    !item.is_folder && matches!(item.media_type, Some(MediaType::Video | MediaType::Audio))
+}
+
+impl MediaBatch {
+    /// Whether `options` ask for anything this batch fills.
+    #[must_use]
+    pub fn wanted(options: &DtoOptions) -> bool {
+        [
+            ItemFields::MediaSources,
+            ItemFields::MediaStreams,
+            ItemFields::Chapters,
+        ]
+        .into_iter()
+        .any(|field| options.contains_field(field))
+    }
+
+    /// Loads the media of `items` with media sources, and `user`'s data
+    /// for them.
+    ///
+    /// # Errors
+    /// A query fails.
+    pub async fn load(
+        state: &AppState,
+        items: &[Item],
+        user: Option<&UserDetails>,
+    ) -> Result<Self, ApiError> {
+        let playable: Vec<&Item> = items
+            .iter()
+            .filter(|item| has_media_sources(item))
+            .collect();
+        let ui_culture = state.config.server().ui_culture.clone();
+        if playable.is_empty() {
+            return Ok(Self {
+                ui_culture,
+                ..Self::default()
+            });
+        }
+        let ids: Vec<ItemId> = playable.iter().map(|item| item.id).collect();
+        let media = state.database.items().media_of(&ids).await?;
+        let mut user_data = HashMap::new();
+        if let Some(user) = user {
+            let keys: Vec<String> = playable
+                .iter()
+                .map(|item| item.user_data_key.clone())
+                .collect();
+            for data in state.database.user_data().get_many(user.id, &keys).await? {
+                user_data.insert(data.key.clone(), data);
+            }
+        }
+        Ok(Self {
+            media,
+            user_data,
+            ui_culture,
+        })
+    }
+
+    /// `item`'s media source, with `user`'s preferences and permissions.
+    #[must_use]
+    pub fn media_source(&self, item: &Item, user: Option<&UserDetails>) -> Option<MediaSource> {
+        if !has_media_sources(item) {
+            return None;
+        }
+        let media = self.media.get(&item.id);
+        let file = item.file.as_ref();
+        let source_item = SourceItem {
+            id: item.id,
+            path: item.path.as_deref(),
+            container: file.and_then(|file| file.container.as_deref()),
+            size: file.and_then(|file| file.size),
+            run_time_ticks: item.run_time_ticks,
+            total_bitrate: file.and_then(|file| file.total_bitrate),
+            is_video: item.media_type == Some(MediaType::Video),
+            timestamp: file.and_then(|file| file.timestamp),
+            streams: media.map_or(&[], |media| media.streams.as_slice()),
+        };
+        let mut source = static_media_source::media_source(&source_item);
+        if let Some(user) = user {
+            let saved = self.user_data.get(&item.user_data_key);
+            let preferences = track_preferences(user, saved);
+            let permissions = PlaybackPermissions {
+                audio_transcoding: user
+                    .has_permission(PermissionKind::EnableAudioPlaybackTranscoding),
+                video_transcoding: user
+                    .has_permission(PermissionKind::EnableVideoPlaybackTranscoding),
+                remuxing: user.has_permission(PermissionKind::EnablePlaybackRemuxing),
+            };
+            static_media_source::apply_user(
+                &mut source,
+                item.media_type == Some(MediaType::Video),
+                item.media_type == Some(MediaType::Audio),
+                &preferences,
+                permissions,
+            );
+        }
+        Some(source)
+    }
+
+    /// Fills the requested `MediaSources`, `MediaStreams` and `Chapters`.
+    pub fn add_fields(
+        &self,
+        dto: &mut BaseItemDto,
+        item: &Item,
+        options: &DtoOptions,
+        user: Option<&UserDetails>,
+    ) {
+        let Some(source) = self.media_source(item, user) else {
+            return;
+        };
+        let media = self.media.get(&item.id);
+        let attachments = media.map_or(&[][..], |media| media.attachments.as_slice());
+        if options.contains_field(ItemFields::MediaSources) {
+            let mut info =
+                media_source_dto::media_source_info(&source, item, attachments, &self.ui_culture);
+            normalize_container(&mut info);
+            dto.media_sources = Some(vec![info]);
+        }
+        if options.contains_field(ItemFields::MediaStreams) {
+            dto.media_streams = Some(media_source_dto::media_streams(&source, &self.ui_culture));
+        }
+        if options.contains_field(ItemFields::Chapters) && item.media_type == Some(MediaType::Video)
+        {
+            let chapters = media.map_or(&[][..], |media| media.chapters.as_slice());
+            dto.chapters = Some(
+                chapters
+                    .iter()
+                    .map(media_source_dto::chapter_info)
+                    .collect(),
+            );
+        }
+    }
+}
+
+/// The user's track preferences, and their remembered tracks for the
+/// item.
+fn track_preferences<'a>(
+    user: &'a UserDetails,
+    saved: Option<&UserItemData>,
+) -> TrackPreferences<'a> {
+    TrackPreferences {
+        audio_language: user.audio_language_preference.as_deref(),
+        play_default_audio_track: user.play_default_audio_track,
+        remember_audio_selections: user.remember_audio_selections,
+        subtitle_language: user.subtitle_language_preference.as_deref(),
+        subtitle_mode: SubtitleMode::from_name(&user.subtitle_mode)
+            .unwrap_or(SubtitleMode::Default),
+        remember_subtitle_selections: user.remember_subtitle_selections,
+        saved_audio_index: saved.and_then(|data| data.audio_stream_index),
+        saved_subtitle_index: saved.and_then(|data| data.subtitle_stream_index),
+    }
+}
+
+/// `NormalizeMediaSourceContainers`: a list of containers ("mov,mp4")
+/// becomes the file's extension when listed, else the first.
+fn normalize_container(info: &mut MediaSourceInfo) {
+    let Some(container) = info
+        .container
+        .as_deref()
+        .filter(|container| container.contains(','))
+    else {
+        return;
+    };
+    let containers: Vec<&str> = container.split(',').collect();
+    let extension = info
+        .path
+        .as_deref()
+        .and_then(|path| path.rsplit(['/', '\\']).next())
+        .and_then(|name| name.rsplit_once('.'))
+        .map(|(_, extension)| extension)
+        .filter(|extension| {
+            containers
+                .iter()
+                .any(|listed| listed.eq_ignore_ascii_case(extension))
+        });
+    info.container = Some(extension.unwrap_or(containers[0]).to_owned());
+}
+
+#[cfg(test)]
+mod tests {
+    use jf_model::generated::objects::MediaSourceInfo;
+
+    use super::normalize_container;
+
+    #[test]
+    fn container_lists() {
+        let normalized = |container: &str, path: Option<&str>| {
+            let mut info = MediaSourceInfo {
+                container: Some(container.to_owned()),
+                path: path.map(str::to_owned),
+                ..MediaSourceInfo::default()
+            };
+            normalize_container(&mut info);
+            info.container
+        };
+        assert_eq!(
+            normalized("mov,mp4,m4a", Some("/a/b.MP4")).as_deref(),
+            Some("MP4")
+        );
+        assert_eq!(
+            normalized("mov,mp4,m4a", Some("/a/b.avi")).as_deref(),
+            Some("mov")
+        );
+        assert_eq!(normalized("mov,mp4", None).as_deref(), Some("mov"));
+        assert_eq!(normalized("mkv", Some("/a/b.avi")).as_deref(), Some("mkv"));
+    }
+}

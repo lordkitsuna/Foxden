@@ -1814,3 +1814,19 @@ commit hashes here; `git log --oneline` has them.
 - Tests: unit tests for the selector and sources; probing and repository
   tests for the new file facts.
 
+## P10.3b2: media source DTOs
+- jf-api `media_source_dto` (`MediaSourceInfo`, `MediaStream`,
+  `ChapterInfo` DTOs: name, ETag, placeholder type, video range, Dolby
+  Vision title, spatial audio, text/external flags, scores),
+  `stream_display_title` (`DisplayTitle`, `Localized*` labels,
+  resolution text, codec friendly names), `media_batch` (`MediaBatch`:
+  one query per page for the stored media, one for the user's track
+  memory; `NormalizeMediaSourceContainers`), wired into `DtoContext`.
+- jf-core localization: `localized_string` (Jellyfin's `Core/*.json`
+  strings, imported as `strings.json` by `scripts/import-localization.py`)
+  and `iso_639_2_t_from_b`; jf-db reads stream languages as ISO 639-2/T.
+- docs/wire-format.md: "Media sources in item DTOs".
+- Tests: unit tests (titles, DTOs, containers, selector and source
+  cases), `crates/jf-api/tests/media_sources.rs`; mutation-checked (one
+  equivalent survivor: `FirstToUpper` on a non-lowercase first letter).
+

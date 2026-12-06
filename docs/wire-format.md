@@ -1378,3 +1378,34 @@ P9.1b (`jf_api::image_tags`).
   cached copy; ADR 0012).
 - `POST` (administrators): base64 image as for other uploads, stored as
   `<data>/splashscreen-upload.<ext>`; `DELETE` removes it and the setting.
+
+## Media sources in item DTOs (`MediaSources`, `MediaStreams`, `Chapters`)
+
+`DtoService` with `MediaSourceManager.GetStaticMediaSources`,
+`BaseItem.GetVersionInfo`, `MediaStreamRepository.Map` and
+`MediaStream`'s computed properties (`jf_api::media_source_dto`,
+`media_batch`, `stream_display_title`; `jf_media::static_media_source`).
+
+- Playable files (media type Video or Audio) have one source (ADR 0017):
+  `Id` = the item id in `N` form; `Name` = the file name without its
+  extension; `ETag` (files only) = `md5_guid` of the modification ticks
+  in `N` form; `Type` `Placeholder` without a path; `SupportsProbing`
+  true; `Formats` `[]`; `RequiredHttpHeaders` `{}`; `Bitrate` the stored
+  total or the embedded streams' sum. A container list becomes the
+  file's extension when listed, else the first entry.
+- With a user, the default audio and subtitle streams follow their
+  preferences and remembered tracks (`MediaStreamSelector`); subtitle
+  streams the mode considers get a `Score`. Transcoding and remuxing
+  follow the user's playback permissions. Without a user neither index
+  is set.
+- Stream languages are ISO 639-2/T (`ger` reads as `deu`). Audio and
+  subtitle streams carry the `Localized*` labels in the server's UI
+  culture. `DisplayTitle` names languages from Jellyfin's ISO 639-2
+  table (the part before `;`) instead of .NET's ICU cultures: the same
+  English names for common languages, possibly different for rare ones.
+  `ColorRange` is returned (Jellyfin's stored streams lose it).
+- `Chapters` (videos): `StartPositionTicks`, `Name`, `ImageDateModified`
+  .NET's minimum date until chapter images exist.
+- `GET /Items/{id}` gives every field (`GetItem` ignores `fields`); lists
+  load the page's media with one query, and the user's track memory with
+  one more.

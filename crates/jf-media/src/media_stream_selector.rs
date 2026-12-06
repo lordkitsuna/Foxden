@@ -385,4 +385,33 @@ mod tests {
         );
         assert_eq!(SubtitleMode::from_name("x"), None);
     }
+
+    #[test]
+    fn undefined_and_wildcard_languages() {
+        let mut german = stream(3, MediaStreamType::Subtitle, Some("ger"));
+        german.flags.is_forced = true;
+        let mut multiple = stream(4, MediaStreamType::Subtitle, Some("mul"));
+        multiple.flags.is_forced = true;
+        let full = stream(5, MediaStreamType::Subtitle, Some("ger"));
+        let streams = [german, multiple, full];
+        let english = languages(&["eng"]);
+        let pick = |languages: &[String], mode| {
+            default_subtitle_stream_index(&streams, languages, mode, None)
+        };
+        assert_eq!(
+            pick(&english, SubtitleMode::Default),
+            Some(4),
+            "undefined before other forced"
+        );
+        assert_eq!(
+            pick(&english, SubtitleMode::OnlyForced),
+            Some(4),
+            "mul is undefined"
+        );
+        assert_eq!(
+            pick(&[], SubtitleMode::Always),
+            Some(5),
+            "no preference takes any language"
+        );
+    }
 }
