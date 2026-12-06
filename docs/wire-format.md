@@ -1598,6 +1598,19 @@ play a file directly must switch to that track themselves; one that
 cannot (a browser playing the file's own default) fails, which the safe
 retry (P10.6c) takes back.
 
+### Video copy (ADR 0019 layer 3)
+
+`jf_media::video_copy`, switch `VideoCopy`. Jellyfin's transcode asks
+only for the transcoding profile's video codecs, and its transcoder
+copies the video only when the source codec is among them
+(`EncodingHelper.CanStreamCopyVideo`). So a device that direct-plays
+HEVC but transcodes to H.264 gets its HEVC re-encoded because of a TrueHD
+track. When a PlaybackInfo transcode names no video reason (nor
+`ContainerBitrateExceedsLimit`) and the source codec is not listed, it is
+put first in `VideoCodec` (`hevc,h264`) if the output container carries
+it (MPEG-TS: h264, hevc; fMP4: h264, hevc, vp9, av1). Recorded as layer
+`VideoCopy`, bolder `VideoCopy:<container>:<codec>`.
+
 ### Safe retry (`/rs/Playback/LearnedLimits`, ADR 0019)
 
 `jf_api::safe_retry`, switch `SafeRetry`. A bolder layer records what it

@@ -24,6 +24,7 @@ use jf_media::device_profile::SubtitleDeliveryMethod;
 use jf_media::stereo_downmix;
 use jf_media::stream_url;
 use jf_media::stream_url::SubtitleRequest;
+use jf_media::video_copy;
 use jf_model::generated::enums::PlaybackErrorCode;
 use jf_model::generated::objects::MediaSourceInfo;
 use jf_model::generated::objects::PlaybackInfoResponse;
@@ -198,7 +199,7 @@ pub fn set_device_specific_data(
     let source_id = source.id.clone();
     let mut options = decision_options(state, item, source, profile, user, request, caller);
     let builder = StreamBuilder::new(&AssumedEncoders);
-    let applied = apply_layers(state, &builder, &mut options, caller, is_audio)?;
+    let mut applied = apply_layers(state, &builder, &mut options, caller, is_audio)?;
     let decision = if is_audio {
         builder.optimal_audio_stream(&options)
     } else {
@@ -210,6 +211,9 @@ pub fn set_device_specific_data(
     if let Some(mut info) = decision {
         info.play_session_id = Some(play_session_id.to_owned());
         info.start_position_ticks = request.start_time_ticks;
+        if !is_audio {
+            keep_video_copy(state, &mut info, caller, &mut applied);
+        }
         apply_decision(dto, &mut info, profile, user, is_audio, request, caller);
         outcome = Some(DecisionOutcome {
             media_source_id: source_id,
@@ -307,6 +311,29 @@ fn apply_layers(
         }
     }
     Ok(applied)
+}
+
+/// ADR 0019 layer 3: a transcode only for the audio keeps the video for
+/// copying, unless the switch is off or the device failed with it.
+fn keep_video_copy(
+    state: &AppState,
+    info: &mut StreamInfo<'_>,
+    caller: &Caller<'_>,
+    applied: &mut AppliedLayers,
+) {
+    if !state.config.extensions().video_copy {
+        return;
+    }
+    let layer = video_copy::LAYER;
+    let candidate = video_copy::candidate(info)
+        .filter(|copy| !caller.learned.contains(layer, &copy.characteristic));
+    if let Some(copy) = candidate {
+        video_copy::apply(info, &copy);
+        applied.names.push(layer.to_owned());
+        applied
+            .bolder
+            .push(safe_retry::bolder_key(layer, &copy.characteristic));
+    }
 }
 
 /// The stereo-only layer's name in decision records.

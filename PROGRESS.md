@@ -170,6 +170,8 @@ P10.6c adds the safe retry (`jf_api::safe_retry`, table
 `learned_device_limits`, `/rs/Playback/LearnedLimits`): failed bolder
 decisions teach the device, which then gets the faithful decision for
 media like it.
+P10.6d keeps the video for copying in transcodes needed only for the
+audio (`jf_media::video_copy`, switch `VideoCopy`).
 Phase 7 (library scanning) is in progress: P7.0 gives jf-db a scan
 write path: batch saves (`ItemRepository::save_many`) and ancestor writes
 (`save_ancestors`, subtree moves in `set_ancestors`) that rewrite only
@@ -223,5 +225,6 @@ for P20.9. ADR 0012: wire shape stays exact, values parsed from user data
 may be corrected.
 
 ## Next
-P10.6d: audio-only work when the video fits (ADR 0019 item 3). The user
-has not answered the stream-authentication question; ADR 0020 stands.
+P10.6e: peak bitrate measured at scan time for bitrate limits (ADR 0019
+item 4). The user has not answered the stream-authentication question;
+ADR 0020 stands.

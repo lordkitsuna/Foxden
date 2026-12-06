@@ -24,6 +24,9 @@ pub struct ExtensionOptions {
     /// faithful one for media like it from then on
     /// (`/rs/Playback/LearnedLimits`).
     pub safe_retry: bool,
+    /// ADR 0019 layer 3: a transcode only for the audio keeps the video
+    /// for copying.
+    pub video_copy: bool,
 }
 
 impl Default for ExtensionOptions {
@@ -33,6 +36,7 @@ impl Default for ExtensionOptions {
             decision_records: true,
             compatible_audio_track: true,
             safe_retry: true,
+            video_copy: true,
         }
     }
 }

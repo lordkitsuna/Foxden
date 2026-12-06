@@ -1968,3 +1968,15 @@ commit hashes here; `git log --oneline` has them.
   `Bolder`.
 - Tests: jf-db `learned_limits`, `crates/jf-api/tests/safe_retry.rs`;
   mutation-checked.
+
+## P10.6d: video copy for audio-only transcodes
+- Finding: the faithful transcode lists only the transcoding profile's
+  video codecs, and Jellyfin's transcoder copies only a listed codec, so
+  a video the device plays directly is re-encoded when only the audio
+  fails and the transcoding profile names another codec.
+- jf-media `video_copy` (`candidate`, `apply`: the source codec first
+  when no video reason applies and the output container carries it);
+  jf-api `playback_info::keep_video_copy` (switch `VideoCopy`, learned
+  limits honoured, recorded as bolder `VideoCopy:<container>:<codec>`).
+- Tests: jf-media unit tests, `crates/jf-api/tests/video_copy.rs`;
+  mutation-checked.

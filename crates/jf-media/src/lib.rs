@@ -21,6 +21,7 @@ pub mod subtitle_format;
 pub mod transcode_reasons;
 pub mod transcoding_conditions;
 mod video_compatibility;
+pub mod video_copy;
 mod video_decision;
 mod video_direct_play;
 pub mod video_range;
