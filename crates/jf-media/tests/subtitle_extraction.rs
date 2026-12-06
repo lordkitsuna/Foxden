@@ -13,8 +13,8 @@ fn media(name: &str) -> PathBuf {
         .join(name)
 }
 
-/// Extracts every copied subtitle track of `name` and compares each with
-/// its oracle file; returns how many were compared.
+/// Extracts every subtitle track of `name` and compares each with its
+/// oracle file; returns how many were compared.
 fn check(name: &str) -> usize {
     let path = media(name);
     let probe = jf_probe::probe_file(&path).expect("probe");
@@ -63,7 +63,7 @@ fn check(name: &str) -> usize {
 }
 
 #[test]
-fn copies_match_ffmpeg() {
+fn tracks_match_ffmpeg() {
     assert_eq!(check("h264_aac_subs.mkv"), 2, "two SubRip tracks");
     assert_eq!(
         check("edge_blocks.mkv"),
@@ -72,12 +72,23 @@ fn copies_match_ffmpeg() {
     );
     assert_eq!(
         check("edge_cases.mkv"),
-        1,
-        "the SubRip track; the text one is converted"
+        2,
+        "a SubRip track and a converted text track"
     );
+    assert_eq!(check("hevc_ac3_eac3_subs.mp4"), 1, "mov_text converted");
     assert_eq!(
         check("ass_vtt_subs.mkv"),
+        2,
+        "the ASS track (read order, SetAssFont) and the WebVTT one converted"
+    );
+    assert_eq!(
+        check("styled_subs.mp4"),
         1,
-        "the ASS track, in read order, with SetAssFont"
+        "styled mov_text, styled header"
+    );
+    assert_eq!(
+        check("styled_vtt.mkv"),
+        1,
+        "WebVTT tags, entities and braces"
     );
 }

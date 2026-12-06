@@ -14,7 +14,8 @@ ffmpeg=${bin:+$bin/}ffmpeg
 ffprobe=${bin:+$bin/}ffprobe
 cd "$(dirname "$0")/../testdata/media"
 
-for file in edge_blocks.mkv edge_cases.mkv h264_aac_subs.mkv hevc_ac3_eac3_subs.mp4 ass_vtt_subs.mkv; do
+for file in edge_blocks.mkv edge_cases.mkv h264_aac_subs.mkv hevc_ac3_eac3_subs.mp4 ass_vtt_subs.mkv \
+    styled_subs.mp4 styled_vtt.mkv; do
     args=()
     while IFS=, read -r index codec; do
         case $codec in

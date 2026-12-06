@@ -3,8 +3,8 @@
 //! written as its muxers write them. ffmpeg runs without `-copyts`, so
 //! every time moves back by the file's start time (the earliest stream
 //! start, which may be negative), and a stream is copied from its first
-//! key packet on. Text codecs ffmpeg converts (`-c:s srt`) come with
-//! P11.5b2.
+//! key packet on. The text codecs ffmpeg converts (`-c:s srt`: `text`,
+//! `webvtt`, `mov_text`) go through `SrtConversion`.
 
 use std::path::Path;
 
@@ -15,6 +15,8 @@ use crate::remux_error::RemuxError;
 use crate::source_demuxer::SourceDemuxer;
 use crate::subtitles::ass_muxer::AssMuxer;
 use crate::subtitles::extracted_format::ExtractedFormat;
+use crate::subtitles::srt_conversion::EventTiming;
+use crate::subtitles::srt_conversion::SrtConversion;
 use crate::subtitles::srt_muxer::SrtMuxer;
 use crate::subtitles::text_lines;
 
@@ -48,6 +50,7 @@ pub struct ExtractedTrack {
 enum Output {
     Srt(SrtMuxer),
     Ass(AssMuxer),
+    Converted(SrtConversion),
 }
 
 #[derive(Debug)]
@@ -61,11 +64,14 @@ struct Track {
     output: Output,
 }
 
-/// Whether this extraction writes tracks of `codec` (the copies so far).
+/// Whether this extraction writes tracks of `codec` natively.
 #[must_use]
 pub fn supports(codec: &str) -> bool {
     let lower = codec.to_ascii_lowercase();
-    matches!(lower.as_str(), "subrip" | "srt" | "ass" | "ssa")
+    matches!(
+        lower.as_str(),
+        "subrip" | "srt" | "ass" | "ssa" | "text" | "webvtt" | "mov_text"
+    )
 }
 
 /// Extracts the `requests` this module writes from the file at `path`;
@@ -96,6 +102,7 @@ pub fn extract(
         let bytes = match track.output {
             Output::Srt(muxer) => muxer.into_bytes(),
             Output::Ass(muxer) => with_ass_font(muxer.into_bytes()),
+            Output::Converted(conversion) => conversion.into_bytes(),
         };
         extracted.push(ExtractedTrack {
             stream_index: track.stream_index,
@@ -122,11 +129,18 @@ fn open_tracks(
             continue;
         };
         let format = ExtractedFormat::for_codec(&request.codec);
-        let output = match format {
-            ExtractedFormat::Ass | ExtractedFormat::Ssa => {
-                Output::Ass(AssMuxer::new(&stream.codec_private))
+        let output = if ExtractedFormat::copies(&request.codec) {
+            match format {
+                ExtractedFormat::Ass | ExtractedFormat::Ssa => {
+                    Output::Ass(AssMuxer::new(&stream.codec_private))
+                }
+                ExtractedFormat::Srt | ExtractedFormat::PgsSub => Output::Srt(SrtMuxer::new()),
             }
-            ExtractedFormat::Srt | ExtractedFormat::PgsSub => Output::Srt(SrtMuxer::new()),
+        } else {
+            match SrtConversion::new(&request.codec, &stream.codec_private, demuxer.is_matroska()) {
+                Some(conversion) => Output::Converted(conversion),
+                None => continue,
+            }
         };
         tracks.push(Track {
             stream_index: request.stream_index,
@@ -148,6 +162,21 @@ impl Track {
     /// One packet of the track: from the first key packet on, moved by
     /// the start time and handed to the muxer in its time base.
     fn write(&mut self, packet: &Packet) {
+        if let Output::Converted(conversion) = &mut self.output {
+            // Decoded, not copied: every packet counts.
+            let pts = packet.pts.map(|pts| pts + self.offset);
+            let duration = packet.duration.unwrap_or(0);
+            let timing = EventTiming {
+                pts_micros: pts.map(|pts| rescale(pts, self.time_base, MICROSECONDS)),
+                duration_millis: if duration == 0 {
+                    0
+                } else {
+                    rescale(duration, self.time_base, MILLISECONDS)
+                },
+            };
+            conversion.write(timing, &packet.data);
+            return;
+        }
         if !self.started && !packet.keyframe {
             return;
         }
@@ -160,6 +189,7 @@ impl Track {
                 rescale(duration, self.time_base, MILLISECONDS),
                 &packet.data,
             ),
+            Output::Converted(_) => {}
             Output::Ass(muxer) => {
                 if let Some(pts) = pts {
                     muxer.write_packet(

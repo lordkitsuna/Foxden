@@ -152,6 +152,52 @@ make ass_vtt_subs.mkv -f lavfi -i "testsrc2=size=64x36:rate=12:duration=2" -i "$
     -map 0:v -map 1:s -map 2:s -c:v libx264 -preset veryfast -crf 40 -g 12 -c:s copy
 rm -f "$ass" "$vtt"
 
+# Styled mov_text in MP4 and tagged WebVTT in Matroska (subtitle
+# conversion to SRT): the ASS source's style is not ffmpeg's default (so
+# the tx3g header carries it) and its events use override codes the
+# mov_text encoder keeps as style records; the WebVTT cues use tags,
+# entities and braces.
+ass=$(mktemp --suffix=.ass)
+vtt=$(mktemp --suffix=.vtt)
+cat > "$ass" <<'EOF'
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 384
+PlayResY: 288
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,Verdana,20,&H0000FFFF,&H000000FF,&H00000000,&H80000000,0,0,0,0,100,100,0,0,1,1,0,8,10,10,10,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.00,0:00:00.50,Default,,0,0,0,,Plain {\b1}bold{\b0} and {\i1}italic{\i0}
+Dialogue: 0,0:00:00.50,0:00:01.00,Default,,0,0,0,,{\u1}under{\u0} {\c&H0000FF&}red{\c} {\fs30}big{\fs} {\1a&H80&}half{\1a}
+Dialogue: 0,0:00:01.00,0:00:01.50,Default,,0,0,0,,Two\Nlines {\b1\i1}both{\b0} é ü
+Dialogue: 0,0:00:01.50,0:00:02.00,Default,,0,0,0,,{\b1}open to the end
+EOF
+cat > "$vtt" <<'EOF'
+WEBVTT
+
+00:00:00.000 --> 00:00:00.500
+<b>Bold</b> <u>under</u> <c.yellow>class</c> <v Bob>voice</v>
+
+00:00:00.500 --> 00:00:01.000
+a &lt;b&gt; &amp;nbsp;&nbsp;x&lrm;y &quot;q&quot;
+
+00:00:01.000 --> 00:00:01.500 align:start
+{braces} back\slash <i>multi
+line</i> é
+
+00:00:01.500 --> 00:00:02.000
+<b><i>nested</b></i> <00:00:01.750>timed
+EOF
+make styled_subs.mp4 -f lavfi -i "testsrc2=size=64x36:rate=12:duration=2" -i "$ass" \
+    -map 0:v -map 1:s -c:v libx264 -preset veryfast -crf 40 -g 12 -c:s mov_text
+make styled_vtt.mkv -f lavfi -i "testsrc2=size=64x36:rate=12:duration=2" -i "$vtt" \
+    -map 0:v -map 1:s -c:v libx264 -preset veryfast -crf 40 -g 12 -c:s copy
+rm -f "$ass" "$vtt"
+
 make tags.wav -f lavfi -i "sine=frequency=440:sample_rate=22050:duration=1" -ac 2 \
     -c:a pcm_s16le -metadata title="Wave Title" -metadata artist="Wave Artist"
 make surround.wav -f lavfi -i "sine=frequency=440:sample_rate=8000:duration=1" \

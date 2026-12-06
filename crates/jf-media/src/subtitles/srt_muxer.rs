@@ -9,6 +9,9 @@ use std::fmt::Write;
 pub struct SrtMuxer {
     index: i32,
     out: Vec<u8>,
+    /// The last start written (`last_mux_dts`; subtitle packets have
+    /// `dts == pts`).
+    last_start: Option<i64>,
 }
 
 impl SrtMuxer {
@@ -17,13 +20,20 @@ impl SrtMuxer {
         Self {
             index: 1,
             out: Vec::new(),
+            last_start: None,
         }
     }
 
-    /// One packet at `start_ms` lasting `duration_ms`; packets without a
-    /// start or with a negative duration are skipped ("Insufficient
-    /// timestamps").
+    /// One packet at `start_ms` lasting `duration_ms`. A start before the
+    /// previous one is moved up to it (ffmpeg's "Non-monotonic DTS" fix);
+    /// packets without a start or with a negative duration are skipped
+    /// ("Insufficient timestamps").
     pub fn write_packet(&mut self, start_ms: Option<i64>, duration_ms: i64, data: &[u8]) {
+        let start_ms = match (start_ms, self.last_start) {
+            (Some(start), Some(last)) => Some(start.max(last)),
+            (start, _) => start,
+        };
+        self.last_start = start_ms;
         let Some(start) = start_ms.filter(|_| duration_ms >= 0) else {
             return;
         };
@@ -66,9 +76,11 @@ mod tests {
         muxer.write_packet(Some(521), 1000, b"Hello");
         muxer.write_packet(None, 1000, b"lost");
         muxer.write_packet(Some(3_725_004), 0, b"A\r\nB");
+        muxer.write_packet(Some(5), 10, b"early");
         assert_eq!(
             muxer.into_bytes(),
-            b"1\n00:00:00,521 --> 00:00:01,521\nHello\n\n2\n01:02:05,004 --> 01:02:05,004\nA\r\nB\n\n"
+            b"1\n00:00:00,521 --> 00:00:01,521\nHello\n\n2\n01:02:05,004 --> 01:02:05,004\nA\r\nB\n\n\
+              3\n01:02:05,004 --> 01:02:05,014\nearly\n\n"
         );
     }
 }

@@ -510,3 +510,26 @@ SQL were never affected.
   uses the format start time, which matches.
 - The ASS oracle files are ffmpeg's output before `SetAssFont`; the test
   applies it to them.
+- The `-c:s srt` conversions (`text`, `webvtt`, `mov_text`;
+  `SrtConversion`) go decoder → ASS dialogue line → `ass_split` → `srt`
+  encoder, and each stage changes the text: the dialogue's `Text` field is
+  read back without leading spaces and only up to the first `\r`/`\n`;
+  events that are not valid UTF-8 (or hold U+FFFE) are dropped; an
+  unclosed `{` block ends the event with its tags left open; a style that
+  is not ffmpeg's default (font Arial, size 16, white, bottom centre)
+  wraps every run between override blocks in its own `<font>`/`<b>`/...
+  tags. Packet times are the decoder's: `pts` in microseconds, the
+  duration in whole milliseconds (zero when the packet has none), both
+  rounded to the muxer's milliseconds; converted tracks are not gated on
+  key packets.
+- The `srt` muxer clamps a start earlier than the previous one up to it
+  (ffmpeg's non-monotonic DTS fix-up; the end moves with it).
+- Matroska WebVTT blocks hold `identifier\nsettings\ntext`
+  (`matroska_parse_webvtt`): the decoder sees only the text, with
+  trailing line breaks cut; a block without both lines or without text is
+  dropped. WebVTT from other containers reaches the decoder as is.
+- `mov_text` extradata is the `tx3g` sample entry without its first 16
+  bytes; its default style (font, size, colours, bold/italic/underline,
+  alignment) becomes the encoder's Default style, so a non-default
+  header puts `<font face=... size=... color=...>` around every run
+  (`styled_subs.mp4`).

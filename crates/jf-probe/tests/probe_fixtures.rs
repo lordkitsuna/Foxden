@@ -304,6 +304,8 @@ const FIXTURES: &[&str] = &[
     "mp3_stereo.mka",
     "alac_stereo.mka",
     "ass_vtt_subs.mkv",
+    "styled_subs.mp4",
+    "styled_vtt.mkv",
 ];
 
 /// A subtitle extraction oracle (`<name>.<index>.<ext>`, jf-media's

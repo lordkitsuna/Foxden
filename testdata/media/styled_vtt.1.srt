@@ -1,0 +1,17 @@
+1
+00:00:00,000 --> 00:00:00,500
+<b>Bold</b> <u>under</u> class voice
+
+2
+00:00:00,500 --> 00:00:01,000
+a <b> &nbsp;\hx‎y &quot;q&quot;
+
+3
+00:00:01,000 --> 00:00:01,500
+\{{}braces} back\⁠slash <i>multi
+line</i> é
+
+4
+00:00:01,500 --> 00:00:02,000
+<b><i>nested</i></b> timed
+

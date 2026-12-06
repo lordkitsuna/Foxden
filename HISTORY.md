@@ -2227,3 +2227,16 @@ commit hashes here; `git log --oneline` has them.
 - Fixture `ass_vtt_subs.mkv` (ASS out of time order, WebVTT) and
   `scripts/gen-subtitle-oracles.sh` with the oracle files; every copied
   track matches jellyfin-ffmpeg byte for byte. jf-media depends on uuid.
+
+## P11.5b2: subtitle conversions to SRT
+- jf-media `subtitles`: ffmpeg 7.1's `text`, `webvtt` and `mov_text`
+  decoders to ASS events (`text_decoders`, `MovTextDecoder`: tx3g header,
+  `styl`/`hlit`/`hclr`/`twrp` boxes, font table), its `srt` encoder
+  (`SrtEncoder`, `HeaderStyle`/`AssStyle` as `ass_split` reads them back:
+  the tag stack, override codes, `\r`, legacy alignment) and the ffmpeg
+  CLI's packet times (`SrtConversion`); Matroska WebVTT blocks are split
+  as `matroska_parse_webvtt` does. `SrtMuxer` clamps starts that go back.
+- `subtitle_extraction` converts these tracks (`Output::Converted`).
+- Fixtures `styled_subs.mp4` (mov_text from styled ASS with a
+  non-default style) and `styled_vtt.mkv` (WebVTT tags, entities,
+  braces); every converted track matches jellyfin-ffmpeg byte for byte.

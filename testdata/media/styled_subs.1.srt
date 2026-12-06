@@ -1,0 +1,17 @@
+1
+00:00:00,000 --> 00:00:00,500
+<font face="Verdana" size="20" color="#ffff00">Plain <b>bold</b></font><font face="Verdana" size="20" color="#ffff00"> and <i>italic</i></font>
+
+2
+00:00:00,500 --> 00:00:01,000
+<font face="Verdana" size="20" color="#ffff00"><u>under</u></font><font face="Verdana" size="20" color="#ffff00"> red <font size="30">big</font></font><font face="Verdana" size="20" color="#ffff00"><font size="0"> </font></font><font face="Verdana" size="20" color="#ffff00">half</font>
+
+3
+00:00:01,000 --> 00:00:01,500
+<font face="Verdana" size="20" color="#ffff00">Two
+lines <b><i>both</i></b></font><font face="Verdana" size="20" color="#ffff00"> é ü</font>
+
+4
+00:00:01,500 --> 00:00:02,000
+<font face="Verdana" size="20" color="#ffff00"><b>open to the end</b></font>
+
