@@ -5,6 +5,7 @@ mod image_facts;
 mod image_processor;
 mod image_size;
 mod output_format;
+mod overlay;
 mod processing_options;
 mod webp_encoder;
 
@@ -18,4 +19,6 @@ pub use image_size::ImageSize;
 pub use image_size::SizeRequest;
 pub use output_format::OutputFormat;
 pub use output_format::may_be_transparent;
+pub use overlay::ColorError;
+pub use overlay::Overlays;
 pub use processing_options::ProcessingOptions;

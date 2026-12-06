@@ -6,19 +6,21 @@ use std::path::Path;
 
 use crate::ImageSize;
 use crate::OutputFormat;
+use crate::Overlays;
 use crate::SizeRequest;
 
 /// Bumped when processing changes, so cached files are made again.
 const CACHE_VERSION: &str = "rs1";
 
 /// A request's processing parameters.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ProcessingOptions {
     pub size: SizeRequest,
     /// 0 to 100.
     pub quality: u8,
     /// The formats the client takes, in its order of preference.
     pub formats: Vec<OutputFormat>,
+    pub overlays: Overlays,
 }
 
 impl ProcessingOptions {
@@ -31,7 +33,7 @@ impl ProcessingOptions {
     pub fn keeps_original(&self, original: &Path, size: Option<ImageSize>) -> bool {
         let format_taken =
             OutputFormat::of_path(original).is_some_and(|format| self.formats.contains(&format));
-        if self.quality < 90 || !format_taken {
+        if self.quality < 90 || !format_taken || !self.overlays.is_empty() {
             return false;
         }
         let Some(size) = size else {
@@ -71,6 +73,7 @@ impl ProcessingOptions {
                 let _ = write!(name, ",{label}={value}");
             }
         }
+        self.overlays.add_to_cache_name(&mut name);
         let _ = write!(name, ",v={CACHE_VERSION}");
         name
     }
@@ -83,6 +86,7 @@ mod tests {
     use super::ProcessingOptions;
     use crate::ImageSize;
     use crate::OutputFormat;
+    use crate::Overlays;
     use crate::SizeRequest;
 
     fn options(size: SizeRequest) -> ProcessingOptions {
@@ -90,6 +94,7 @@ mod tests {
             size,
             quality: 90,
             formats: vec![OutputFormat::Jpeg, OutputFormat::Png],
+            overlays: Overlays::default(),
         }
     }
 
@@ -142,11 +147,19 @@ mod tests {
             fill.keeps_original(jpg, None),
             "fill ignored without a size"
         );
+        let overlaid = ProcessingOptions {
+            overlays: Overlays {
+                unplayed_count: Some(3),
+                ..Overlays::default()
+            },
+            ..options(SizeRequest::default())
+        };
+        assert!(!overlaid.keeps_original(jpg, Some(POSTER)), "overlays");
     }
 
     #[test]
     fn cache_names_list_the_parameters() {
-        let request = options(SizeRequest {
+        let mut request = options(SizeRequest {
             max_width: Some(300),
             fill_height: Some(200),
             ..SizeRequest::default()
@@ -154,6 +167,18 @@ mod tests {
         assert_eq!(
             request.cache_name(Path::new("/m/a.jpg"), 42, OutputFormat::Webp),
             "/m/a.jpg,quality=90,datemodified=42,f=Webp,maxwidth=300,fillheight=200,v=rs1"
+        );
+        request.overlays = Overlays {
+            blur: Some(5),
+            background_color: Some("#000".to_owned()),
+            foreground_layer: Some("0.5".to_owned()),
+            percent_played: 12.5,
+            unplayed_count: Some(3),
+        };
+        assert!(
+            request
+                .cache_name(Path::new("/m/a.jpg"), 42, OutputFormat::Webp)
+                .ends_with(",fillheight=200,p=12.5,u=3,blur=5,b=#000,fl=0.5,v=rs1")
         );
     }
 }

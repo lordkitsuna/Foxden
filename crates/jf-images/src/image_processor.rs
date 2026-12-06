@@ -4,7 +4,8 @@
 //! The original file is sent when nothing needs changing, for GIFs
 //! (animation would be lost), and when processing fails. Otherwise the
 //! image is decoded (EXIF orientation applied for every image, where
-//! Jellyfin does it for photos only), resized with Lanczos3 and encoded;
+//! Jellyfin does it for photos only), resized with Lanczos3, overlaid
+//! (`Overlays`) and encoded;
 //! the file goes to `<images>/resized-images/<c>/<md5>.<ext>`, named by
 //! the request (`ProcessingOptions::cache_name`), and is reused until the
 //! original's date changes. Callers run it on a blocking thread and limit
@@ -21,6 +22,8 @@ use image::ExtendedColorType;
 use image::ImageDecoder;
 use image::ImageEncoder;
 use image::ImageReader;
+use image::RgbImage;
+use image::RgbaImage;
 use image::codecs::jpeg::JpegEncoder;
 use image::codecs::png::PngEncoder;
 use thiserror::Error;
@@ -28,7 +31,9 @@ use thiserror::Error;
 use crate::ImageReadError;
 use crate::ImageSize;
 use crate::OutputFormat;
+use crate::Overlays;
 use crate::ProcessingOptions;
+use crate::overlay::ColorError;
 use crate::webp_encoder;
 use crate::webp_encoder::WebpPixels;
 
@@ -60,6 +65,8 @@ pub enum ProcessError {
     Resize,
     #[error("cannot encode the image")]
     Encode,
+    #[error(transparent)]
+    Color(#[from] ColorError),
     #[error("cannot write the cached image")]
     Write(#[source] std::io::Error),
 }
@@ -142,7 +149,10 @@ pub fn encode(
         return Ok(None);
     }
     let target = options.size.target(size);
-    let resized = resize(&image, target)?;
+    let mut resized = resize(&image, target)?;
+    if !options.overlays.is_empty() {
+        resized = draw_overlays(resized, &options.overlays)?;
+    }
     encode_pixels(&resized, format, options.quality).map(Some)
 }
 
@@ -227,6 +237,31 @@ pub fn encode_pixels(
         }
     }
     Ok(bytes)
+}
+
+/// The resized pixels with the overlays drawn (RGBA, alpha kept only
+/// where something stays transparent).
+fn draw_overlays(pixels: Pixels, overlays: &Overlays) -> Result<Pixels, ProcessError> {
+    let ImageSize { width, height } = pixels.size;
+    let rgba = if pixels.has_alpha {
+        RgbaImage::from_raw(width, height, pixels.data)
+    } else {
+        RgbImage::from_raw(width, height, pixels.data)
+            .map(|rgb| DynamicImage::ImageRgb8(rgb).to_rgba8())
+    }
+    .ok_or(ProcessError::Resize)?;
+    let drawn = overlays.draw(&rgba)?;
+    let has_alpha = drawn.pixels().any(|pixel| pixel[3] < 255);
+    let data = if has_alpha {
+        drawn.into_raw()
+    } else {
+        drop_alpha(drawn.as_raw())
+    };
+    Ok(Pixels {
+        size: pixels.size,
+        has_alpha,
+        data,
+    })
 }
 
 fn drop_alpha(rgba: &[u8]) -> Vec<u8> {

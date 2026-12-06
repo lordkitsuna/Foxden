@@ -9,6 +9,7 @@ use jf_images::ImageProcessor;
 use jf_images::ImageSize;
 use jf_images::OriginalImage;
 use jf_images::OutputFormat;
+use jf_images::Overlays;
 use jf_images::ProcessedImage;
 use jf_images::ProcessingOptions;
 use jf_images::SizeRequest;
@@ -62,6 +63,7 @@ fn options(max_width: Option<u32>, quality: u8, formats: &[OutputFormat]) -> Pro
         },
         quality,
         formats: formats.to_vec(),
+        overlays: Overlays::default(),
     }
 }
 
@@ -182,4 +184,43 @@ fn gifs_and_broken_files_stay_original() {
     let broken = setup.file("broken.jpg");
     std::fs::write(&broken, b"not an image").expect("writes");
     assert_eq!(setup.process(&broken, &small), ProcessedImage::Original);
+}
+
+#[test]
+fn overlays_are_drawn_even_at_full_size() {
+    let setup = Setup::new();
+    let jpg = setup.file("poster.jpg");
+    poster(&jpg);
+    let request = ProcessingOptions {
+        overlays: Overlays {
+            percent_played: 50.0,
+            ..Overlays::default()
+        },
+        ..options(None, 90, &[OutputFormat::Png])
+    };
+    let (path, format) = encoded(setup.process(&jpg, &request));
+    assert_eq!(format, OutputFormat::Png);
+    let drawn = image::open(&path).expect("decodes").to_rgba8();
+    assert_eq!(drawn.dimensions(), (1000, 1500));
+    assert_eq!(
+        drawn.get_pixel(10, 1495).0,
+        [0x00, 0xA4, 0xDC, 0xFF],
+        "the bar"
+    );
+    assert!(
+        !image::open(&path).expect("decodes").color().has_alpha(),
+        "opaque"
+    );
+    let bad = ProcessingOptions {
+        overlays: Overlays {
+            background_color: Some("nope".to_owned()),
+            ..Overlays::default()
+        },
+        ..options(None, 90, &[OutputFormat::Png])
+    };
+    assert_eq!(
+        setup.process(&jpg, &bad),
+        ProcessedImage::Original,
+        "as Jellyfin on errors"
+    );
 }

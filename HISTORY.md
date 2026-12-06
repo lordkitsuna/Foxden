@@ -1571,3 +1571,15 @@ commit hashes here; `git log --oneline` has them.
   needs none).
 - Tests: unit tests in each module, `jf-images/tests/image_processor.rs`;
   mutation-checked.
+
+## P9.2b2: image overlays
+- jf-images `Overlays` (Jellyfin's `EncodeImage` canvas): background
+  colour (`SKColor.Parse` forms; an invalid one sends the original),
+  blur (`image::imageops::fast_blur`), foreground layer (black at
+  1 - opacity, 0.4 when unparsable), the played bar and the unplayed
+  badge, drawn with own anti-aliased shapes; the count's digits are
+  seven-segment strokes (no font needed). Overlays disable
+  keep-the-original and join the cache name (`,u=` for the count where
+  Jellyfin reuses `,p=`).
+- Tests: `overlay` unit tests, `image_processor.rs`; mutation-checked
+  (the percent clamp was redundant with clipping: removed).
