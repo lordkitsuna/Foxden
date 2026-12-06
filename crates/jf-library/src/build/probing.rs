@@ -24,6 +24,7 @@ use jf_core::ItemImage;
 use jf_core::MediaInfo;
 use jf_core::MediaStreamType;
 use jf_core::MediaType;
+use jf_db::ItemMedia;
 use jf_probe::ProbeResult;
 use jf_probe::ProbedFile;
 use jf_probe::ProbedItem;
@@ -83,7 +84,8 @@ pub async fn probe_media(
     let probed = run_probes(jobs, options.parallelism).await;
     let mut extracted = Vec::new();
     for (index, found) in probed {
-        let item = &mut items[index].item;
+        let scanned = &mut items[index];
+        let item = &mut scanned.item;
         let is_new = !stored.contains_key(&item.id);
         apply_probe(item, &found, is_new, options);
         // A reprobed file's pictures replace those carried over.
@@ -92,6 +94,13 @@ pub async fn probe_media(
         for image in embedded_images(item, &found, options.cache_dir) {
             extracted.push(Extracted { index, image });
         }
+        let info = found.info;
+        scanned.media = Some(ItemMedia {
+            item: item.id,
+            streams: info.streams,
+            chapters: info.chapters,
+            attachments: info.attachments,
+        });
     }
     for saved in save_images(extracted).await {
         // An uploaded image of the kind wins (ADR 0018).

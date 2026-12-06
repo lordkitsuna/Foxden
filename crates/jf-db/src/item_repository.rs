@@ -1,6 +1,8 @@
 //! `ItemRepository`: load, save and delete items with their side-table data
 //! and ancestor rows.
 
+use std::collections::HashMap;
+
 use jf_core::Item;
 use jf_core::ItemId;
 use sqlx::PgConnection;
@@ -16,6 +18,8 @@ use crate::item_ancestors::ItemAncestors;
 use crate::item_columns;
 use crate::item_images;
 use crate::item_lists;
+use crate::item_media;
+use crate::item_media::ItemMedia;
 use crate::item_row::ItemRow;
 use crate::item_side_rows;
 
@@ -132,6 +136,29 @@ impl<'pool> ItemRepository<'pool> {
         let mut connection = self.pool.acquire().await?;
         let ids = [item.id.as_uuid()];
         item_images::save_images(&mut connection, &ids, std::slice::from_ref(item)).await
+    }
+
+    /// Replaces the stored streams, chapters and attachments of each item
+    /// in `batch` (what a probe found), in one transaction; returns how
+    /// many rows were deleted and written.
+    ///
+    /// # Errors
+    /// A query fails (e.g. an item is missing).
+    pub async fn save_media(&self, batch: &[&ItemMedia]) -> Result<u64, Error> {
+        let mut transaction = self.pool.begin().await?;
+        let written = item_media::save_media(&mut transaction, batch).await?;
+        transaction.commit().await?;
+        Ok(written)
+    }
+
+    /// The stored streams, chapters and attachments of `ids` (empty for an
+    /// item without any), by id.
+    ///
+    /// # Errors
+    /// A query fails.
+    pub async fn media_of(&self, ids: &[ItemId]) -> Result<HashMap<ItemId, ItemMedia>, Error> {
+        let mut connection = self.pool.acquire().await?;
+        item_media::load_media(&mut connection, ids).await
     }
 
     /// Deletes the item (and, by cascade, its children, side rows and

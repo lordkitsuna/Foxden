@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO media_streams SELECT * FROM jsonb_populate_recordset(NULL::media_streams, $1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2bffb1b4018271621cd27132a78781cd96abf6055cef08ad67bd41ea005530b8"
+}

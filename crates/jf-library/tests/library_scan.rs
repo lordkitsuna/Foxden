@@ -128,6 +128,7 @@ impl Fixture {
                  UNION ALL SELECT 'file ' || item_id, xmin::text FROM item_files
                  UNION ALL SELECT 'ancestor ' || item_id || ancestor_id, xmin::text FROM item_ancestors
                  UNION ALL SELECT 'provider ' || item_id || provider, xmin::text FROM item_provider_ids
+                 UNION ALL SELECT 'stream ' || item_id || stream_index, xmin::text FROM media_streams
              ) AS versions ORDER BY 1",
         )
         .fetch_all(&self.pool)
@@ -154,6 +155,25 @@ async fn a_scan_saves_and_an_unchanged_rescan_writes_nothing(pool: PgPool) {
             "Video trailer",
         ],
         "stored items"
+    );
+    let streams: Vec<String> = sqlx::query_scalar(
+        "SELECT items.name || ' ' || stream_type || ' ' || codec FROM media_streams
+         JOIN items ON items.id = item_id ORDER BY items.name, stream_index",
+    )
+    .fetch_all(&fixture.pool)
+    .await
+    .expect("streams");
+    assert_eq!(
+        streams,
+        [
+            "Heat Video h264",
+            "Heat Audio aac",
+            "Heat Data bin_data",
+            "trailer Video h264",
+            "trailer Audio aac",
+            "trailer Data bin_data",
+        ],
+        "probed streams are stored; Ronin is no media"
     );
     let before = fixture.row_versions().await;
     let second = fixture.scan(100).await;

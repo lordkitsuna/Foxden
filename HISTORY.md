@@ -1785,3 +1785,17 @@ commit hashes here; `git log --oneline` has them.
   tests: no survivors.
 - docs/wire-format.md: JSON enum numbers are a known difference.
 
+## P10.3a: stored streams, chapters and attachments
+- jf-db `ItemMedia` and `ItemRepository::save_media` (replaces an item's
+  `media_streams`, `chapters` and `attachments` rows; rows go in through
+  `jsonb_populate_recordset`) and `media_of` (batch load by id).
+- Migration 0017: `media_streams.color_range`, `level` as double
+  precision, and the stored file dates cleared so every file is probed
+  once more and gets its streams.
+- jf-library: `ScannedItem::media` carries what a probe found; the scan
+  saves it after the items. Unchanged files are not probed, so an
+  unchanged rescan still writes nothing.
+- jf-core `MediaStream.is_external`/`path` (P10.2a) are stored.
+- Tests: jf-db round trip of every stream field, replacement and cascade;
+  the scan test checks stored streams and the unchanged rescan.
+

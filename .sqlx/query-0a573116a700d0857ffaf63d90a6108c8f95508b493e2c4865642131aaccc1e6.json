@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO chapters SELECT * FROM jsonb_populate_recordset(NULL::chapters, $1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0a573116a700d0857ffaf63d90a6108c8f95508b493e2c4865642131aaccc1e6"
+}

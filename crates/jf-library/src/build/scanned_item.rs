@@ -1,11 +1,14 @@
-//! `ScannedItem`: an item built by a scan, with its ancestors.
+//! `ScannedItem`: an item built by a scan, with its ancestors and probed
+//! media.
 
 use std::path::PathBuf;
 
 use jf_core::Item;
 use jf_core::ItemId;
+use jf_db::ItemMedia;
 
-/// A built item, its NFO and the ancestor list to save for it.
+/// A built item, its NFO, and the ancestor list and probed media to save
+/// for it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ScannedItem {
     pub item: Item,
@@ -13,6 +16,9 @@ pub struct ScannedItem {
     pub nfo: Option<PathBuf>,
     /// Parent first, up to the root folder.
     pub ancestors: Vec<ItemId>,
+    /// The streams, chapters and attachments of a file probed in this
+    /// scan, to replace the stored ones.
+    pub media: Option<ItemMedia>,
 }
 
 impl ScannedItem {
@@ -23,6 +29,7 @@ impl ScannedItem {
             item,
             nfo: None,
             ancestors,
+            media: None,
         }
     }
 

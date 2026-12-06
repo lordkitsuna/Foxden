@@ -23,6 +23,7 @@ use jf_core::LibraryType;
 use jf_core::PathCase;
 use jf_db::Database;
 use jf_db::ItemAncestors;
+use jf_db::ItemMedia;
 
 use crate::LibraryError;
 use crate::build;
@@ -281,6 +282,13 @@ async fn save(database: &Database, items: &[ScannedItem]) -> Result<u64, Library
     for batch in items.chunks(SAVE_BATCH) {
         let built: Vec<Item> = batch.iter().map(|scanned| scanned.item.clone()).collect();
         written += database.items().save_many(&built).await?;
+        let probed: Vec<&ItemMedia> = batch
+            .iter()
+            .filter_map(|scanned| scanned.media.as_ref())
+            .collect();
+        if !probed.is_empty() {
+            written += database.items().save_media(&probed).await?;
+        }
     }
     for batch in items.chunks(SAVE_BATCH) {
         let ancestors: Vec<ItemAncestors> = batch

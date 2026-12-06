@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO attachments SELECT * FROM jsonb_populate_recordset(NULL::attachments, $1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4ea03a9b593836553b3bab59f6f261f8315fd4ea81d394668be8d212d99ff724"
+}

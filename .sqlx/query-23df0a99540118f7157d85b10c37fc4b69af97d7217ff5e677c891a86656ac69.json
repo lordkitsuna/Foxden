@@ -1,0 +1,580 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT item_id, stream_index, stream_type, codec, codec_tag, profile, level, language,\n             title, comment, path, is_external, is_default, is_forced, is_hearing_impaired,\n             bit_rate, channels, channel_layout, sample_rate, width, height, aspect_ratio,\n             is_interlaced, is_anamorphic, average_frame_rate, real_frame_rate, pixel_format,\n             bit_depth, ref_frames, rotation, time_base, codec_time_base, nal_length_size, is_avc,\n             color_primaries, color_space, color_transfer, color_range, dv_version_major,\n             dv_version_minor, dv_profile, dv_level, rpu_present_flag, el_present_flag,\n             bl_present_flag, dv_bl_signal_compatibility_id, hdr10_plus_present_flag\n         FROM media_streams WHERE item_id = ANY($1) ORDER BY item_id, stream_index",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "item_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "media_streams",
+            "name": "item_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "stream_index",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "media_streams",
+            "name": "stream_index"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "stream_type",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "media_streams",
+            "name": "stream_type"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "codec",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "media_streams",
+            "name": "codec"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "codec_tag",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "media_streams",
+            "name": "codec_tag"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "profile",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "media_streams",
+            "name": "profile"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "level",
+        "type_info": "Float8",
+        "origin": {
+          "Table": {
+            "table": "media_streams",
+            "name": "level"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "language",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "media_streams",
+            "name": "language"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "title",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "media_streams",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "comment",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "media_streams",
+            "name": "comment"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "path",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "media_streams",
+            "name": "path"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "is_external",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "media_streams",
+            "name": "is_external"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "is_default",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "media_streams",
+            "name": "is_default"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "is_forced",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "media_streams",
+            "name": "is_forced"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "is_hearing_impaired",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "media_streams",
+            "name": "is_hearing_impaired"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "bit_rate",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "media_streams",
+            "name": "bit_rate"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "channels",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "media_streams",
+            "name": "channels"
+          }
+        }
+      },
+      {
+        "ordinal": 17,
+        "name": "channel_layout",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "media_streams",
+            "name": "channel_layout"
+          }
+        }
+      },
+      {
+        "ordinal": 18,
+        "name": "sample_rate",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "media_streams",
+            "name": "sample_rate"
+          }
+        }
+      },
+      {
+        "ordinal": 19,
+        "name": "width",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "media_streams",
+            "name": "width"
+          }
+        }
+      },
+      {
+        "ordinal": 20,
+        "name": "height",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "media_streams",
+            "name": "height"
+          }
+        }
+      },
+      {
+        "ordinal": 21,
+        "name": "aspect_ratio",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "media_streams",
+            "name": "aspect_ratio"
+          }
+        }
+      },
+      {
+        "ordinal": 22,
+        "name": "is_interlaced",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "media_streams",
+            "name": "is_interlaced"
+          }
+        }
+      },
+      {
+        "ordinal": 23,
+        "name": "is_anamorphic",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "media_streams",
+            "name": "is_anamorphic"
+          }
+        }
+      },
+      {
+        "ordinal": 24,
+        "name": "average_frame_rate",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "media_streams",
+            "name": "average_frame_rate"
+          }
+        }
+      },
+      {
+        "ordinal": 25,
+        "name": "real_frame_rate",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "media_streams",
+            "name": "real_frame_rate"
+          }
+        }
+      },
+      {
+        "ordinal": 26,
+        "name": "pixel_format",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "media_streams",
+            "name": "pixel_format"
+          }
+        }
+      },
+      {
+        "ordinal": 27,
+        "name": "bit_depth",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "media_streams",
+            "name": "bit_depth"
+          }
+        }
+      },
+      {
+        "ordinal": 28,
+        "name": "ref_frames",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "media_streams",
+            "name": "ref_frames"
+          }
+        }
+      },
+      {
+        "ordinal": 29,
+        "name": "rotation",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "media_streams",
+            "name": "rotation"
+          }
+        }
+      },
+      {
+        "ordinal": 30,
+        "name": "time_base",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "media_streams",
+            "name": "time_base"
+          }
+        }
+      },
+      {
+        "ordinal": 31,
+        "name": "codec_time_base",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "media_streams",
+            "name": "codec_time_base"
+          }
+        }
+      },
+      {
+        "ordinal": 32,
+        "name": "nal_length_size",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "media_streams",
+            "name": "nal_length_size"
+          }
+        }
+      },
+      {
+        "ordinal": 33,
+        "name": "is_avc",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "media_streams",
+            "name": "is_avc"
+          }
+        }
+      },
+      {
+        "ordinal": 34,
+        "name": "color_primaries",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "media_streams",
+            "name": "color_primaries"
+          }
+        }
+      },
+      {
+        "ordinal": 35,
+        "name": "color_space",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "media_streams",
+            "name": "color_space"
+          }
+        }
+      },
+      {
+        "ordinal": 36,
+        "name": "color_transfer",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "media_streams",
+            "name": "color_transfer"
+          }
+        }
+      },
+      {
+        "ordinal": 37,
+        "name": "color_range",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "media_streams",
+            "name": "color_range"
+          }
+        }
+      },
+      {
+        "ordinal": 38,
+        "name": "dv_version_major",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "media_streams",
+            "name": "dv_version_major"
+          }
+        }
+      },
+      {
+        "ordinal": 39,
+        "name": "dv_version_minor",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "media_streams",
+            "name": "dv_version_minor"
+          }
+        }
+      },
+      {
+        "ordinal": 40,
+        "name": "dv_profile",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "media_streams",
+            "name": "dv_profile"
+          }
+        }
+      },
+      {
+        "ordinal": 41,
+        "name": "dv_level",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "media_streams",
+            "name": "dv_level"
+          }
+        }
+      },
+      {
+        "ordinal": 42,
+        "name": "rpu_present_flag",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "media_streams",
+            "name": "rpu_present_flag"
+          }
+        }
+      },
+      {
+        "ordinal": 43,
+        "name": "el_present_flag",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "media_streams",
+            "name": "el_present_flag"
+          }
+        }
+      },
+      {
+        "ordinal": 44,
+        "name": "bl_present_flag",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "media_streams",
+            "name": "bl_present_flag"
+          }
+        }
+      },
+      {
+        "ordinal": 45,
+        "name": "dv_bl_signal_compatibility_id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "media_streams",
+            "name": "dv_bl_signal_compatibility_id"
+          }
+        }
+      },
+      {
+        "ordinal": 46,
+        "name": "hdr10_plus_present_flag",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "media_streams",
+            "name": "hdr10_plus_present_flag"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "23df0a99540118f7157d85b10c37fc4b69af97d7217ff5e677c891a86656ac69"
+}
