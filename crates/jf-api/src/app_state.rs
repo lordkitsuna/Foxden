@@ -1,6 +1,7 @@
 //! `AppState`: what every handler can reach.
 
 use std::net::IpAddr;
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use jf_auth::LoginThrottle;
@@ -16,6 +17,8 @@ use jf_library::scan::ScanCoordinator;
 use jf_media::backend_chain::BackendChain;
 use jf_media::backend_chain::FallbackPolicy;
 use jf_media::ffmpeg_binary::FfmpegBinary;
+use jf_media::transcode_manager;
+use jf_media::transcode_manager::TranscodeManager;
 
 use crate::ConfigStore;
 use crate::HlsJobs;
@@ -55,6 +58,8 @@ pub struct AppState {
     pub hls_jobs: Arc<HlsJobs>,
     /// The subtitle cache and its extractions (ADR 0021).
     pub subtitle_extractions: Arc<SubtitleExtractions>,
+    /// The running ffmpeg jobs.
+    pub transcodes: Arc<TranscodeManager>,
     /// The jellyfin-ffmpeg binary found at startup, if any.
     pub ffmpeg: Option<FfmpegBinary>,
     /// Problems found at startup, for the dashboard.
@@ -107,9 +112,28 @@ impl AppState {
             remote_images,
             hls_jobs: Arc::new(HlsJobs::new()),
             subtitle_extractions,
+            transcodes: Arc::new(TranscodeManager::new()),
             ffmpeg: None,
             warnings: Arc::new(ServerWarnings::new()),
         }
+    }
+
+    /// `GetTranscodePath`: `TranscodingTempPath`, else
+    /// `<cache>/transcodes`.
+    #[must_use]
+    pub fn transcode_folder(&self) -> PathBuf {
+        self.config
+            .encoding()
+            .ok()
+            .and_then(|options| options.transcoding_temp_path)
+            .filter(|path| !path.is_empty())
+            .map_or_else(|| self.environment.paths.transcode_dir(), PathBuf::from)
+    }
+
+    /// `DeleteEncodedMediaCache` at startup (blocking): no ffmpeg job
+    /// survives a restart, so neither do their files.
+    pub fn empty_transcode_folder(&self) {
+        transcode_manager::empty_transcode_folder(&self.transcode_folder());
     }
 
     /// The media backends in order, under the current fallback policy.

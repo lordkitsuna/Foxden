@@ -1,0 +1,451 @@
+//! `TranscodeManager`: the running ffmpeg jobs (Jellyfin's
+//! `TranscodeManager`): starting one and waiting for its output, finding
+//! one by play session or output path, the active requests and pings that
+//! keep it alive, the kill timer, and killing it with its files.
+
+use std::fs;
+use std::io;
+use std::path::Path;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::Mutex;
+use std::sync::MutexGuard;
+use std::time::Duration;
+use std::time::Instant;
+
+use chrono::Local;
+use tokio::task::JoinSet;
+use uuid::Uuid;
+
+use crate::ffmpeg_command;
+use crate::ffmpeg_command::FfmpegCommand;
+use crate::transcoding_job::JobIdentity;
+use crate::transcoding_job::TranscodingJob;
+use crate::transcoding_job::TranscodingJobKind;
+
+/// How often `start` looks for the output file.
+const OUTPUT_POLL: Duration = Duration::from_millis(100);
+/// Attempts at deleting a killed job's files.
+const DELETE_ATTEMPTS: u32 = 10;
+/// The wait between attempts.
+const DELETE_RETRY: Duration = Duration::from_millis(500);
+
+/// The manager's waits; Jellyfin's values by default, shorter in tests.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TranscodeTimings {
+    /// A progressive job's ping timeout (10 s).
+    pub progressive_ping: Duration,
+    /// An HLS job's ping timeout (60 s).
+    pub hls_ping: Duration,
+    /// Before a killed job's files are deleted (1.5 s).
+    pub delete_delay: Duration,
+}
+
+impl Default for TranscodeTimings {
+    fn default() -> Self {
+        Self {
+            progressive_ping: Duration::from_secs(10),
+            hls_ping: Duration::from_secs(60),
+            delete_delay: Duration::from_millis(1500),
+        }
+    }
+}
+
+/// A job to start.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct JobStart {
+    pub identity: JobIdentity,
+    pub command: FfmpegCommand,
+    /// The file whose appearance means the output is ready (`WaitForPath`,
+    /// else the output path).
+    pub wait_for: Option<PathBuf>,
+    /// A further wait once it has appeared (progressive video: 1 s, or
+    /// 2.5 s when reading at the native frame rate).
+    pub settle: Duration,
+}
+
+/// Why a job did not start.
+#[derive(Debug, thiserror::Error)]
+pub enum TranscodeError {
+    #[error("cannot start FFmpeg: {0}")]
+    Spawn(#[from] io::Error),
+    #[error("FFmpeg exited with code {code:?}")]
+    Exited { code: Option<i32> },
+}
+
+/// What a kill does with the job's output (`deleteFiles`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum JobFiles {
+    Delete,
+    Keep,
+}
+
+/// Why a job's kill timer is (re)started (`isProgressCheckIn`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum PingCause {
+    /// A playback report or ping.
+    CheckIn,
+    /// The job's last request finished.
+    RequestsEnded,
+}
+
+/// The running jobs.
+#[derive(Debug, Default)]
+pub struct TranscodeManager {
+    timings: TranscodeTimings,
+    jobs: Mutex<Vec<Arc<TranscodingJob>>>,
+}
+
+impl TranscodeManager {
+    /// A manager with Jellyfin's timeouts.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// A manager with other waits (tests).
+    #[must_use]
+    pub fn with_timings(timings: TranscodeTimings) -> Self {
+        Self {
+            timings,
+            jobs: Mutex::default(),
+        }
+    }
+
+    fn jobs(&self) -> MutexGuard<'_, Vec<Arc<TranscodingJob>>> {
+        self.jobs
+            .lock()
+            .expect("no code panics while holding the job list")
+    }
+
+    /// `StartFfMpeg`: creates the output folder, starts `ffmpeg`, registers
+    /// the job (with one active request, the caller's) and waits until
+    /// its output exists or it has exited.
+    ///
+    /// # Errors
+    /// ffmpeg cannot start, or it exited with an error before its output
+    /// was ready (the job is then killed and its files deleted).
+    pub async fn start(
+        self: &Arc<Self>,
+        ffmpeg: &Path,
+        start: JobStart,
+    ) -> Result<Arc<TranscodingJob>, TranscodeError> {
+        if let Some(directory) = start.identity.path.parent() {
+            tokio::fs::create_dir_all(directory).await?;
+        }
+        let target = start
+            .wait_for
+            .clone()
+            .unwrap_or_else(|| start.identity.path.clone());
+        let job = ffmpeg_command::spawn(ffmpeg, start.identity, start.command).await?;
+        self.jobs().push(Arc::clone(&job));
+        while !job.has_exited() && !tokio::fs::try_exists(&target).await.unwrap_or(false) {
+            tokio::select! {
+                () = tokio::time::sleep(OUTPUT_POLL) => {}
+                () = job.wait_exit() => {}
+            }
+        }
+        if !job.has_exited() && !start.settle.is_zero() {
+            let _ = tokio::time::timeout(start.settle, job.wait_exit()).await;
+        }
+        if job.has_exited() && job.exit_code() != Some(0) {
+            let code = job.exit_code();
+            self.kill(&job, JobFiles::Delete).await;
+            return Err(TranscodeError::Exited { code });
+        }
+        Ok(job)
+    }
+
+    /// `GetTranscodingJob(playSessionId)`.
+    #[must_use]
+    pub fn job_for_session(&self, play_session_id: &str) -> Option<Arc<TranscodingJob>> {
+        self.jobs()
+            .iter()
+            .find(|job| same_text(job.identity.play_session_id.as_deref(), play_session_id))
+            .cloned()
+    }
+
+    /// `GetTranscodingJob(path, type)`.
+    #[must_use]
+    pub fn job_for_path(
+        &self,
+        path: &Path,
+        kind: TranscodingJobKind,
+    ) -> Option<Arc<TranscodingJob>> {
+        self.jobs()
+            .iter()
+            .find(|job| job.identity.kind == kind && same_path(&job.identity.path, path))
+            .cloned()
+    }
+
+    /// `OnTranscodeBeginRequest`: a request reads from the job writing
+    /// `path`; a job without a play session (or a progressive one) stops
+    /// its kill timer while requests run.
+    pub fn begin_request(
+        &self,
+        path: &Path,
+        kind: TranscodingJobKind,
+    ) -> Option<Arc<TranscodingJob>> {
+        let jobs = self.jobs();
+        let job = jobs
+            .iter()
+            .find(|job| job.identity.kind == kind && same_path(&job.identity.path, path))?;
+        let mut state = job.lock();
+        state.active_requests += 1;
+        if job
+            .identity
+            .play_session_id
+            .as_deref()
+            .is_none_or(|id| id.trim().is_empty())
+            || kind == TranscodingJobKind::Progressive
+        {
+            state.timer.generation += 1;
+        }
+        drop(state);
+        Some(Arc::clone(job))
+    }
+
+    /// `OnTranscodeEndRequest`: the last request done arms the kill timer.
+    pub fn end_request(self: &Arc<Self>, job: &Arc<TranscodingJob>) {
+        let idle = {
+            let mut state = job.lock();
+            state.active_requests -= 1;
+            state.active_requests <= 0
+        };
+        if idle {
+            self.ping_timer(job, PingCause::RequestsEnded);
+        }
+    }
+
+    /// `PingTranscodingJob`: playback of `play_session_id` is still
+    /// running (and paused or not).
+    pub fn ping(self: &Arc<Self>, play_session_id: &str, user_paused: Option<bool>) {
+        let jobs: Vec<Arc<TranscodingJob>> = self
+            .jobs()
+            .iter()
+            .filter(|job| same_text(job.identity.play_session_id.as_deref(), play_session_id))
+            .cloned()
+            .collect();
+        for job in jobs {
+            if let Some(paused) = user_paused {
+                job.lock().user_paused = paused;
+            }
+            self.ping_timer(&job, PingCause::CheckIn);
+        }
+    }
+
+    /// `PingTimer`.
+    fn ping_timer(self: &Arc<Self>, job: &Arc<TranscodingJob>, cause: PingCause) {
+        if job.has_exited() {
+            job.lock().timer.generation += 1;
+            return;
+        }
+        let progressive = job.identity.kind == TranscodingJobKind::Progressive;
+        let timeout = if progressive {
+            self.timings.progressive_ping
+        } else {
+            self.timings.hls_ping
+        };
+        let mut state = job.lock();
+        state.ping_timeout = timeout;
+        state.last_ping = Instant::now();
+        // Progressive playback check-ins only move a started timer.
+        if !progressive || cause == PingCause::RequestsEnded || state.timer.created {
+            state.timer.created = true;
+            state.timer.generation += 1;
+            let generation = state.timer.generation;
+            drop(state);
+            self.arm_kill_timer(job, timeout, generation);
+        }
+    }
+
+    fn arm_kill_timer(
+        self: &Arc<Self>,
+        job: &Arc<TranscodingJob>,
+        delay: Duration,
+        generation: u64,
+    ) {
+        let manager = Arc::clone(self);
+        let job = Arc::clone(job);
+        tokio::spawn(async move {
+            tokio::time::sleep(delay).await;
+            manager.kill_timer_fired(&job, generation).await;
+        });
+    }
+
+    /// `OnTranscodeKillTimerStopped`: an HLS job pinged within its timeout
+    /// gets another full timeout; otherwise it is killed.
+    async fn kill_timer_fired(self: &Arc<Self>, job: &Arc<TranscodingJob>, generation: u64) {
+        {
+            let mut state = job.lock();
+            if !state.timer.created || state.timer.generation != generation {
+                return;
+            }
+            if !job.has_exited()
+                && job.identity.kind != TranscodingJobKind::Progressive
+                && state.last_ping.elapsed() < state.ping_timeout
+            {
+                state.timer.generation += 1;
+                let (timeout, generation) = (state.ping_timeout, state.timer.generation);
+                drop(state);
+                self.arm_kill_timer(job, timeout, generation);
+                return;
+            }
+        }
+        tracing::info!(
+            job = %job.id,
+            play_session = ?job.identity.play_session_id,
+            "transcoding kill timer stopped; killing transcoding"
+        );
+        self.kill(job, JobFiles::Delete).await;
+    }
+
+    /// `KillTranscodingJobs`: stops the jobs of `play_session_id` (when
+    /// given) or else of `device_id`.
+    pub async fn kill_jobs(&self, device_id: &str, play_session_id: Option<&str>, files: JobFiles) {
+        let session = play_session_id.filter(|id| !id.trim().is_empty());
+        let jobs: Vec<Arc<TranscodingJob>> = self
+            .jobs()
+            .iter()
+            .filter(|job| match session {
+                Some(session) => same_text(job.identity.play_session_id.as_deref(), session),
+                None => same_text(job.identity.device_id.as_deref(), device_id),
+            })
+            .cloned()
+            .collect();
+        let mut kills = JoinSet::new();
+        for job in jobs {
+            let delay = self.timings.delete_delay;
+            let removed = self.remove(&job);
+            kills.spawn(async move {
+                if removed {
+                    stop_and_delete(&job, files, delay).await;
+                }
+            });
+        }
+        while kills.join_next().await.is_some() {}
+    }
+
+    /// `KillTranscodingJob`.
+    async fn kill(&self, job: &Arc<TranscodingJob>, files: JobFiles) {
+        if self.remove(job) {
+            stop_and_delete(job, files, self.timings.delete_delay).await;
+        }
+    }
+
+    /// Takes `job` out of the list and disposes its timer; false when
+    /// another kill took it first.
+    fn remove(&self, job: &Arc<TranscodingJob>) -> bool {
+        {
+            let mut state = job.lock();
+            state.timer.created = false;
+            state.timer.generation += 1;
+        }
+        let mut jobs = self.jobs();
+        let before = jobs.len();
+        jobs.retain(|listed| !Arc::ptr_eq(listed, job));
+        jobs.len() != before
+    }
+
+    /// The jobs (for tests and the dashboard).
+    #[must_use]
+    pub fn active_jobs(&self) -> Vec<Arc<TranscodingJob>> {
+        self.jobs().clone()
+    }
+}
+
+async fn stop_and_delete(job: &TranscodingJob, files: JobFiles, delay: Duration) {
+    job.stop().await;
+    if files == JobFiles::Delete {
+        delete_partial_stream_files(&job.identity.path, job.identity.kind, delay).await;
+    }
+}
+
+/// `DeletePartialStreamFiles`: after `delay`, the output file
+/// (progressive) or every file beside the playlist whose path contains
+/// its name (HLS), retried on errors.
+async fn delete_partial_stream_files(path: &Path, kind: TranscodingJobKind, delay: Duration) {
+    tracing::info!(path = %path.display(), "deleting partial stream file(s)");
+    let mut wait = delay;
+    for _ in 0..DELETE_ATTEMPTS {
+        tokio::time::sleep(wait).await;
+        let path = path.to_path_buf();
+        let deleted = tokio::task::spawn_blocking(move || match kind {
+            TranscodingJobKind::Progressive => delete_progressive(&path),
+            TranscodingJobKind::Hls => delete_hls(&path),
+        })
+        .await;
+        match deleted {
+            Ok(Ok(())) => return,
+            Ok(Err(error)) => tracing::error!(%error, "error deleting partial stream file(s)"),
+            Err(error) => tracing::error!(%error, "deleting partial stream file(s) panicked"),
+        }
+        wait = DELETE_RETRY;
+    }
+}
+
+fn delete_progressive(path: &Path) -> io::Result<()> {
+    match fs::remove_file(path) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        other => other,
+    }
+}
+
+fn delete_hls(playlist: &Path) -> io::Result<()> {
+    let (Some(directory), Some(name)) = (playlist.parent(), playlist.file_stem()) else {
+        return Ok(());
+    };
+    let name = name.to_string_lossy().to_lowercase();
+    let mut failure = None;
+    for entry in fs::read_dir(directory)? {
+        let path = entry?.path();
+        if path.is_file() && path.to_string_lossy().to_lowercase().contains(&name) {
+            tracing::debug!(path = %path.display(), "deleting HLS file");
+            if let Err(error) = delete_progressive(&path) {
+                failure = Some(error);
+            }
+        }
+    }
+    failure.map_or(Ok(()), Err)
+}
+
+/// `DeleteEncodedMediaCache`: empties the transcode folder at startup
+/// (files only, at any depth, as Jellyfin deletes them).
+pub fn empty_transcode_folder(folder: &Path) {
+    let Ok(entries) = fs::read_dir(folder) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let removed = if path.is_dir() {
+            empty_transcode_folder(&path);
+            Ok(())
+        } else {
+            fs::remove_file(&path)
+        };
+        if let Err(error) = removed {
+            tracing::error!(%error, path = %path.display(), "error deleting encoded media cache file");
+        }
+    }
+}
+
+/// The ffmpeg log file for a job: `<log folder>/<prefix><local time>_<media
+/// source id>_<8 hex>.log`, `prefix` being `FFmpeg.Transcode-`,
+/// `FFmpeg.Remux-` or `FFmpeg.DirectStream-`.
+#[must_use]
+pub fn ffmpeg_log_file(log_folder: &Path, prefix: &str, media_source_id: &str) -> PathBuf {
+    let time = Local::now().format("%Y-%m-%d_%H-%M-%S");
+    let random = Uuid::new_v4().simple().to_string();
+    log_folder.join(format!(
+        "{prefix}{time}_{media_source_id}_{}.log",
+        &random[..8]
+    ))
+}
+
+fn same_text(value: Option<&str>, wanted: &str) -> bool {
+    value.is_some_and(|value| value.eq_ignore_ascii_case(wanted))
+}
+
+fn same_path(left: &Path, right: &Path) -> bool {
+    left.to_string_lossy().to_lowercase() == right.to_string_lossy().to_lowercase()
+}

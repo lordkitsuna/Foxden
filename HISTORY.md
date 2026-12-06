@@ -2379,3 +2379,27 @@ commit hashes here; `git log --oneline` has them.
   `SupportsTranscoding` and the URL of sources no backend serves.
 - Test fixtures start with a pretend ffmpeg; `docs/deployment.md`
   describes the lookup.
+
+## P12.2a: ffmpeg jobs (TranscodeManager core)
+- PLAN.md splits P12.2 into a (manager core) and b (throttler, segment
+  cleaner).
+- jf-media `ffmpeg_progress` (`FfmpegProgress::parse`, Jellyfin's
+  `JobLogger` reading, `TimeSpan` parsing), `ffmpeg_command` (spawn with
+  piped stdin/stderr, the log file with the command line and every stderr
+  line, the exit waiter), `transcoding_job` (`TranscodingJob`,
+  `JobIdentity`, `stop`: `q`, 5 s, kill), `transcode_manager`
+  (`TranscodeManager`: start and wait for the output, lookups by play
+  session and by path ignoring case, active requests, ping and kill
+  timers as generation-counted tokio tasks, kills with HLS/progressive
+  file deletion and retries; `empty_transcode_folder`, `ffmpeg_log_file`;
+  `TranscodeTimings` shorten the waits in tests).
+- jf-media now depends on tokio, tracing, thiserror and chrono.
+- jf-api `AppState::transcodes`, `transcode_folder`,
+  `empty_transcode_folder` (called by jf-server at startup); playback
+  start/progress (and the legacy forms) ping jobs, stops kill them,
+  `/Sessions/Playing/Ping` pings, `DELETE /Videos/ActiveEncodings` kills
+  them with their files.
+- A failed start kills the job and deletes its files (Jellyfin leaves the
+  exited job registered).
+- Tests run real jellyfin-ffmpeg (`-re` lavfi test pattern into HLS and
+  MPEG-TS) in temp folders; skipped without it.

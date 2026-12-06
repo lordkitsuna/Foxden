@@ -1,7 +1,8 @@
 //! `PlaystateController`'s playback reports, as far as they change the
 //! user's data (`SessionManager.OnPlaybackStart`, `OnPlaybackProgress`,
-//! `OnPlaybackStopped`). Now playing, automatic progress and transcoding
-//! jobs belong to sessions (P14.2) and streaming.
+//! `OnPlaybackStopped`), and as they keep ffmpeg jobs alive or stop them
+//! (`TranscodeManager.OnPlaybackProgress`, `KillTranscodingJobs`). Now
+//! playing and automatic progress belong to sessions (P14.2).
 
 use axum::extract::State;
 use axum::http::Method;
@@ -15,6 +16,7 @@ use jf_core::ItemId;
 use jf_core::ResumeSettings;
 use jf_core::UserItemData;
 use jf_db::UserDetails;
+use jf_media::transcode_manager::JobFiles;
 use jf_model::generated::objects::PlaybackProgressInfo;
 use jf_model::generated::objects::PlaybackStartInfo;
 use jf_model::generated::objects::PlaybackStopInfo;
@@ -116,6 +118,7 @@ async fn report_start(
     body: Result<JsonBody<PlaybackStartInfo>, JsonBodyRejection>,
 ) -> Result<Response, ApiError> {
     let JsonBody(info) = body.map_err(|rejection| rejection.for_parameter("playbackStartInfo"))?;
+    ping_transcodes(&state, info.play_session_id.as_deref(), Some(false));
     apply(&state, &authorized, info.item_id.into_uuid(), Report::Start).await
 }
 
@@ -127,6 +130,11 @@ async fn report_progress(
 ) -> Result<Response, ApiError> {
     let JsonBody(info) =
         body.map_err(|rejection| rejection.for_parameter("playbackProgressInfo"))?;
+    ping_transcodes(
+        &state,
+        info.play_session_id.as_deref(),
+        Some(info.is_paused),
+    );
     let report = Report::Progress {
         position: info.position_ticks,
         audio_stream_index: info.audio_stream_index,
@@ -150,6 +158,7 @@ async fn report_stopped(
         failed: info.failed,
     };
     safe_retry::learn_from_stop(&state, &stop).await?;
+    kill_transcodes(&state, &authorized, info.play_session_id.as_deref()).await;
     let report = Report::Stopped {
         position: info.position_ticks,
         failed: info.failed,
@@ -158,13 +167,42 @@ async fn report_stopped(
 }
 
 /// `POST /Sessions/Playing/Ping?playSessionId=` (`PingPlaybackSession`):
-/// keeps a transcoding job alive; there are none yet.
+/// keeps the play session's ffmpeg jobs alive.
 async fn ping(
     _authorized: Authorized<DefaultPolicy>,
+    State(state): State<AppState>,
     params: QueryParams,
 ) -> Result<Response, ApiError> {
-    params.required("playSessionId")?;
+    let play_session_id = params.required("playSessionId")?;
+    state.transcodes.ping(play_session_id, None);
     Ok(StatusCode::NO_CONTENT.into_response())
+}
+
+/// `TranscodeManager.OnPlaybackProgress` (raised by starts too).
+fn ping_transcodes(state: &AppState, play_session_id: Option<&str>, paused: Option<bool>) {
+    if let Some(play_session_id) = play_session_id.filter(|id| !id.trim().is_empty()) {
+        state.transcodes.ping(play_session_id, paused);
+    }
+}
+
+/// A stopped playback kills its play session's ffmpeg jobs.
+async fn kill_transcodes(
+    state: &AppState,
+    authorized: &Authorized<DefaultPolicy>,
+    play_session_id: Option<&str>,
+) {
+    if let Some(play_session_id) = play_session_id.filter(|id| !id.trim().is_empty()) {
+        let device_id = authorized
+            .auth
+            .info
+            .device_id
+            .as_deref()
+            .unwrap_or_default();
+        state
+            .transcodes
+            .kill_jobs(device_id, Some(play_session_id), JobFiles::Delete)
+            .await;
+    }
 }
 
 /// `POST /PlayingItems/{itemId}` (obsolete `OnPlaybackStart`).
@@ -177,6 +215,7 @@ async fn legacy_start(
     params.optional::<i32>("audioStreamIndex")?;
     params.optional::<i32>("subtitleStreamIndex")?;
     params.optional_bool("canSeek")?;
+    ping_transcodes(&state, params.get("playSessionId"), Some(false));
     apply(&state, &authorized, legacy_item(target), Report::Start).await
 }
 
@@ -193,8 +232,9 @@ async fn legacy_progress(
         subtitle_stream_index: params.optional("subtitleStreamIndex")?,
     };
     params.optional::<i32>("volumeLevel")?;
-    params.optional_bool("isPaused")?;
+    let paused = params.optional_bool("isPaused")?.unwrap_or(false);
     params.optional_bool("isMuted")?;
+    ping_transcodes(&state, params.get("playSessionId"), Some(paused));
     apply(&state, &authorized, legacy_item(target), report).await
 }
 
@@ -209,6 +249,7 @@ async fn legacy_stopped(
         position: params.optional("positionTicks")?,
         failed: false,
     };
+    kill_transcodes(&state, &authorized, params.get("playSessionId")).await;
     apply(&state, &authorized, legacy_item(target), report).await
 }
 

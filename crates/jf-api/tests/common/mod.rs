@@ -48,6 +48,8 @@ pub struct Fixture {
     _dirs: TempDir,
     /// Jellyfin's `DataPath` (the subtitle cache is below it).
     pub data_path: std::path::PathBuf,
+    /// The app's ffmpeg jobs.
+    pub transcodes: Arc<jf_media::transcode_manager::TranscodeManager>,
     pub movies: Item,
     pub kids: Item,
     pub heat: Item,
@@ -215,12 +217,14 @@ async fn build_fixture(pool: PgPool, with_ffmpeg: bool) -> Fixture {
     if with_ffmpeg {
         with_ffmpeg_found(&mut state);
     }
+    let transcodes = Arc::clone(&state.transcodes);
     Fixture {
         app: jf_api::api_router(state),
         config,
         database,
         _dirs: dirs,
         data_path,
+        transcodes,
         movies,
         kids,
         heat,

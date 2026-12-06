@@ -167,6 +167,7 @@ fn app_state(
     );
     // Runs `ffmpeg -version` once, before the server takes requests.
     state.find_ffmpeg(options.ffmpeg.as_deref());
+    state.empty_transcode_folder();
     Ok(state)
 }
 

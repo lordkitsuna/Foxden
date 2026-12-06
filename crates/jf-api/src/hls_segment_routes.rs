@@ -10,6 +10,7 @@ use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Response;
 use axum::routing::on;
+use jf_media::transcode_manager::JobFiles;
 
 use crate::ApiError;
 use crate::ApiRoute;
@@ -78,7 +79,7 @@ async fn legacy_video_segment(
 }
 
 /// `StopEncodingProcess`: closes the play session's (or the device's)
-/// open playbacks.
+/// open remuxes and kills its ffmpeg jobs, deleting their files.
 async fn stop_encoding(
     _authorized: Authorized<DefaultPolicy>,
     State(state): State<AppState>,
@@ -93,8 +94,16 @@ async fn stop_encoding(
     if !errors.is_empty() {
         return Err(ApiError::Validation(errors));
     }
+    let device_id = params.get("deviceId");
+    let play_session_id = params.get("playSessionId");
+    state.hls_jobs.stop(device_id, play_session_id);
     state
-        .hls_jobs
-        .stop(params.get("deviceId"), params.get("playSessionId"));
+        .transcodes
+        .kill_jobs(
+            device_id.unwrap_or_default(),
+            play_session_id,
+            JobFiles::Delete,
+        )
+        .await;
     Ok(StatusCode::NO_CONTENT.into_response())
 }

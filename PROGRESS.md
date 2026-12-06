@@ -264,7 +264,13 @@ which the HLS routes choose through.
 P12.1b finds and checks jellyfin-ffmpeg at startup (jf-media
 `FfmpegBinary`, a warning in `ServerWarnings` when missing) and has
 PlaybackInfo mark sources no backend serves as not transcodable. P12.1 is
-done.
+done. P12.2 is split into a and b. P12.2a runs ffmpeg jobs as Jellyfin's
+`TranscodeManager` does (jf-media `TranscodeManager`, `TranscodingJob`,
+`ffmpeg_command`, `FfmpegProgress`: per-job logs, progress from stderr,
+ping and kill timers, kills with file deletion; `AppState::transcodes`,
+reached by playback reports and `DELETE /Videos/ActiveEncodings`; the
+transcode folder emptied at startup). Not yet: progress in session
+`TranscodingInfo` and `ValidatePlayMethod` (P14.2).
 Phase 7 (library scanning) is in progress: P7.0 gives jf-db a scan
 write path: batch saves (`ItemRepository::save_many`) and ancestor writes
 (`save_ancestors`, subtree moves in `set_ancestors`) that rewrite only
@@ -318,8 +324,6 @@ for P20.9. ADR 0012: wire shape stays exact, values parsed from user data
 may be corrected.
 
 ## Next
-M3 is checked in (2026-12-06): the user keeps ADR 0020 and will test with
-real clients later, without blocking Phase 11; ADR 0021 (subtitles ready
-before playback) is added to P11.5 and P15.6. Next: P12.2 (the ffmpeg
-process runner: spawn, progress parsing, kill on stop or timeout,
-throttling, segment cleanup, the transcode folder).
+P12.2b: `TranscodingThrottler` (pause and resume on ffmpeg's stdin under
+`EnableThrottling`) and `TranscodingSegmentCleaner`, with download
+positions recorded by the segment routes. Then P12.3 (argument building).

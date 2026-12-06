@@ -2109,12 +2109,15 @@ name = "jf-media"
 version = "0.1.0"
 dependencies = [
  "chardetng",
+ "chrono",
  "encoding_rs",
  "jf-core",
  "jf-probe",
  "regex",
  "tempfile",
  "thiserror 2.0.21",
+ "tokio",
+ "tracing",
  "uuid",
 ]
 

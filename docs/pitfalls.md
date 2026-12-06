@@ -633,3 +633,31 @@ SQL were never affected.
   a user without transcoding rights; no `ErrorCode` is set (Jellyfin sets
   none there either).
 
+
+## ffmpeg jobs (jf-media `TranscodeManager`, P12.2)
+
+- `AppState::transcodes` holds every ffmpeg job; `start` returns once the
+  output (or `wait_for`) exists, with one active request counted for the
+  caller, who must call `end_request` when its response is done, or the
+  kill timer never starts for that job.
+- A job with a play session is kept alive only by pings (playback start
+  and progress reports, `/Sessions/Playing/Ping`): an HLS job dies 60 s
+  after the last one even while segment requests run, as in Jellyfin.
+  Progressive check-ins only move a timer that `end_request` started.
+- Stopping writes `q` and waits up to 5 s; ffmpeg takes a noticeable
+  while (about half a second for a live x264 test pattern) to quit. Tests
+  of timer behaviour assert on the registry (`job_for_session`), which
+  changes at once, not on `has_exited`.
+- `DELETE /Videos/ActiveEncodings` and `/Sessions/Playing/Stopped` wait
+  for the kill and the file deletion (1.5 s delay) before answering, as
+  Jellyfin does. HLS deletion removes every file in the playlist's folder
+  whose path contains the playlist's name, so job output names must not
+  be prefixes of each other's (Jellyfin uses GUIDs).
+- The progress parser is `JobLogger`'s: tokens split on single spaces, so
+  ffmpeg's padded `size=     256KiB` and `bitrate=   0.0kbits/s` are never
+  read (Jellyfin reads them only when unpadded), and the bit rate is
+  `ceil(kbits × 1024)` in single precision.
+- The transcode folder (`TranscodingTempPath`, else `<cache>/transcodes`)
+  is emptied of files at startup (`AppState::empty_transcode_folder`).
+- `tokio::sync::watch::Ref` is not `Send`: in a `select!` branch whose
+  body awaits, wrap `wait_for` in an `async` block that drops it.

@@ -934,7 +934,14 @@ are replaced by the GPU pipeline (Phase 16).
     PlaybackInfo marking sources no backend can serve as not
     transcodable.
 - P12.2 ffmpeg process runner: spawn, progress parsing, kill on stop/timeout,
-  throttling, segment cleanup, transcode dir.
+  throttling, segment cleanup, transcode dir. Split:
+  - P12.2a `TranscodeManager` core: spawn with a per-job log, progress
+    from stderr (`JobLogger`), the job registry (play session, device,
+    path; active requests), ping and kill timers, kill with file
+    deletion, the transcode folder (`TranscodingTempPath`, emptied at
+    startup).
+  - P12.2b `TranscodingThrottler` (pause/resume on stdin) and
+    `TranscodingSegmentCleaner`, with their `EncodingOptions` settings.
 - P12.3 Software argument builder: H.264 (libx264) + AAC, HLS output, audio-only
   transcodes. Stereo downmix filters for all five `DownMixStereoAlgorithm`
   values plus `DownMixAudioBoost`, as `EncodingHelper` builds them, with
