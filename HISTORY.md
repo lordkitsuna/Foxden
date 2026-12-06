@@ -1583,3 +1583,22 @@ commit hashes here; `git log --oneline` has them.
   Jellyfin reuses `,p=`).
 - Tests: `overlay` unit tests, `image_processor.rs`; mutation-checked
   (the percent clamp was redundant with clipping: removed).
+
+## P9.2c: JPEG XL output
+- Added `jpegxl-rs` 0.17.0 (GPL-3.0-or-later bindings, libjxl 0.13
+  vendored, needs cmake and a C++ compiler) and `jxl-encoder` 0.3.4
+  (AGPL-3.0, features std + jpeg-reencoding), both optional in jf-images;
+  jf-server features `jxl-libjxl` (default) and `jxl-rust`. `deny.toml`
+  allows AGPL-3.0 for jxl-encoder, jxl-encoder-simd and zenjpeg only.
+- Checked once with a scratch crate: both backends' JPEG recompression
+  rebuilds the original JPEG bit for bit through libjxl's decoder (333x217
+  test JPEG: 23683 bytes to 7488 with libjxl, 8858 with jxl-encoder).
+- jf-images `JxlEncoder` (pixels at libjxl's quality-to-distance mapping,
+  lossless at quality 100; JPEG recompression), `jxl_encoder()` for the
+  compiled backend, `OutputFormat::Jxl` (chosen first when the client
+  lists it and the build has a backend; disables keep-the-original), and
+  lossless recompression of JPEGs served at their own size without
+  overlays (pixels otherwise, also when recompression fails).
+- `scripts/check-jxl-variants`; tests per variant in
+  `tests/image_processor.rs` (libjxl: bit-exact reconstruction);
+  mutation-checked. P9.2 is done.

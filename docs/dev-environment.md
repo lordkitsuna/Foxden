@@ -32,6 +32,11 @@ pg_isready -h 127.0.0.1 -p 5419 || pg_dev_start
   was built from source without ICU; the PGDG build has ICU.)
 - A C compiler (`cc`, the image's gcc) builds libwebp for `libwebp-sys`
   (jf-images' WebP output).
+- cmake and a C++ compiler build the vendored libjxl (`jpegxl-rs`, the
+  server's default `jxl-libjxl` feature; about 2 minutes from clean).
+- `target/` grows past 50 GB with tests and the JPEG XL variants; when the
+  disk runs low, `cargo clean` (a full rebuild then takes about 10
+  minutes).
 - Apply the migrations before building (the `query!` macros check
   against the live database): `cargo sqlx migrate run --source
   crates/jf-db/migrations`.

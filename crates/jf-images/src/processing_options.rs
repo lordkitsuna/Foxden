@@ -31,9 +31,12 @@ impl ProcessingOptions {
     /// count only once the size is known.
     #[must_use]
     pub fn keeps_original(&self, original: &Path, size: Option<ImageSize>) -> bool {
-        let format_taken =
-            OutputFormat::of_path(original).is_some_and(|format| self.formats.contains(&format));
-        if self.quality < 90 || !format_taken || !self.overlays.is_empty() {
+        let original_format = OutputFormat::of_path(original);
+        let format_taken = original_format.is_some_and(|format| self.formats.contains(&format));
+        // A client taking JPEG XL gets it (ADR 0008).
+        let wants_jxl = original_format != Some(OutputFormat::Jxl)
+            && OutputFormat::choose(&self.formats, original) == OutputFormat::Jxl;
+        if self.quality < 90 || !format_taken || wants_jxl || !self.overlays.is_empty() {
             return false;
         }
         let Some(size) = size else {

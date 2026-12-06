@@ -9,6 +9,9 @@ pub enum OutputFormat {
     Jpeg,
     Png,
     Webp,
+    /// JPEG XL: only when this build has a backend (`jxl_encoder`) and
+    /// the client asked for it (ADR 0008).
+    Jxl,
 }
 
 /// File extensions whose images may be transparent (Jellyfin's
@@ -16,9 +19,6 @@ pub enum OutputFormat {
 const TRANSPARENT_EXTENSIONS: &[&str] = &["png", "webp", "gif", "svg"];
 
 impl OutputFormat {
-    /// Every format, in the order Jellyfin's encoder lists them.
-    pub const ALL: [Self; 3] = [Self::Webp, Self::Jpeg, Self::Png];
-
     /// The file extension (Jellyfin's `GetExtension`, without the dot).
     #[must_use]
     pub const fn extension(self) -> &'static str {
@@ -26,6 +26,7 @@ impl OutputFormat {
             Self::Jpeg => "jpg",
             Self::Png => "png",
             Self::Webp => "webp",
+            Self::Jxl => "jxl",
         }
     }
 
@@ -36,6 +37,7 @@ impl OutputFormat {
             Self::Jpeg => "image/jpeg",
             Self::Png => "image/png",
             Self::Webp => "image/webp",
+            Self::Jxl => "image/jxl",
         }
     }
 
@@ -46,6 +48,7 @@ impl OutputFormat {
             Self::Jpeg => "Jpg",
             Self::Png => "Png",
             Self::Webp => "Webp",
+            Self::Jxl => "Jxl",
         }
     }
 
@@ -57,22 +60,36 @@ impl OutputFormat {
             "jpg" | "jpeg" => Some(Self::Jpeg),
             "png" => Some(Self::Png),
             "webp" => Some(Self::Webp),
+            "jxl" => Some(Self::Jxl),
             _ => None,
         }
     }
 
-    /// `GetOutputFormat`: WebP when the client takes it, PNG for an image
-    /// that may be transparent, else the client's first format we write,
-    /// else JPEG.
+    /// `GetOutputFormat`: JPEG XL when the client takes it and this build
+    /// writes it, WebP when the client takes it, PNG for an image that may
+    /// be transparent, else the client's first format we write, else JPEG.
     #[must_use]
     pub fn choose(client: &[Self], original: &Path) -> Self {
+        if Self::Jxl.is_available() && client.contains(&Self::Jxl) {
+            return Self::Jxl;
+        }
         if client.contains(&Self::Webp) {
             return Self::Webp;
         }
         if may_be_transparent(original) && client.contains(&Self::Png) {
             return Self::Png;
         }
-        client.first().copied().unwrap_or(Self::Jpeg)
+        client
+            .iter()
+            .copied()
+            .find(|format| format.is_available())
+            .unwrap_or(Self::Jpeg)
+    }
+
+    /// Whether this build writes the format.
+    #[must_use]
+    pub fn is_available(self) -> bool {
+        self != Self::Jxl || crate::jxl_encoder().is_some()
     }
 }
 
@@ -108,6 +125,22 @@ mod tests {
             OutputFormat::Jpeg
         );
         assert_eq!(OutputFormat::choose(&[], png), OutputFormat::Jpeg);
+        let with_jxl = [OutputFormat::Jxl, OutputFormat::Webp];
+        let expected = if crate::jxl_encoder().is_some() {
+            OutputFormat::Jxl
+        } else {
+            OutputFormat::Webp
+        };
+        assert_eq!(OutputFormat::choose(&with_jxl, jpg), expected);
+        assert_eq!(
+            OutputFormat::choose(&[OutputFormat::Jxl], jpg),
+            if crate::jxl_encoder().is_some() {
+                OutputFormat::Jxl
+            } else {
+                OutputFormat::Jpeg
+            },
+            "never a format the build cannot write"
+        );
     }
 
     #[test]

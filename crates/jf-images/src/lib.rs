@@ -4,9 +4,14 @@ pub mod blurhash;
 mod image_facts;
 mod image_processor;
 mod image_size;
+mod jxl_encoder;
+#[cfg(feature = "jxl-libjxl")]
+mod libjxl_encoder;
 mod output_format;
 mod overlay;
 mod processing_options;
+#[cfg(feature = "jxl-rust")]
+mod rust_jxl_encoder;
 mod webp_encoder;
 
 pub use image_facts::ImageFacts;
@@ -17,6 +22,11 @@ pub use image_processor::ProcessError;
 pub use image_processor::ProcessedImage;
 pub use image_size::ImageSize;
 pub use image_size::SizeRequest;
+pub use jxl_encoder::JxlEncoder;
+pub use jxl_encoder::JxlError;
+pub use jxl_encoder::JxlPixels;
+pub use jxl_encoder::distance_from_quality;
+pub use jxl_encoder::jxl_encoder;
 pub use output_format::OutputFormat;
 pub use output_format::may_be_transparent;
 pub use overlay::ColorError;

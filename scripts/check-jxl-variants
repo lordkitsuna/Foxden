@@ -1,0 +1,19 @@
+#!/usr/bin/env sh
+# The three JPEG XL builds (ADR 0008): libjxl (default), pure Rust, none.
+# Run after changing jf-images' JPEG XL code; CI will run it too.
+set -eu
+for features in "--features jxl-libjxl" "--features jxl-rust" ""; do
+    echo "== jf-images $features"
+    # shellcheck disable=SC2086
+    cargo clippy -p jf-images --all-targets $features -- -D warnings
+    # shellcheck disable=SC2086
+    cargo test -q -p jf-images $features
+done
+echo "== jf-server without default features, with jxl-rust"
+cargo clippy -p jf-server --no-default-features --features jxl-rust -- -D warnings
+cargo deny --no-default-features --features jxl-rust check licenses
+if cargo check -q -p jf-server --features jxl-rust 2>/dev/null; then
+    echo "both backends must not build" >&2
+    exit 1
+fi
+echo "JPEG XL variants OK"

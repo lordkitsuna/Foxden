@@ -94,7 +94,11 @@ split into b1 and b2. P9.2b1 processes images (jf-images
 `ImageProcessor`: Jellyfin's sizes, output format choice, JPEG/PNG and
 lossy WebP via libwebp, the resized-image cache, keep-the-original
 rules). P9.2b2 draws the overlays (`jf_images::Overlays`: blur,
-background colour, foreground layer, played bar, unplayed badge).
+background colour, foreground layer, played bar, unplayed badge). P9.2c
+adds JPEG XL output (ADR 0008): `jf_images::JxlEncoder` with a libjxl
+backend (`jxl-libjxl`, the server's default feature) and a pure-Rust one
+(`jxl-rust`), or none; JPEGs at their own size are recompressed
+losslessly. P9.2 is done.
 Phase 7 (library scanning) is in progress: P7.0 gives jf-db a scan
 write path: batch saves (`ItemRepository::save_many`) and ancestor writes
 (`save_ancestors`, subtree moves in `set_ancestors`) that rewrite only
@@ -148,4 +152,6 @@ for P20.9. ADR 0012: wire shape stays exact, values parsed from user data
 may be corrected.
 
 ## Next
-P9.2c: JPEG XL output (ADR 0008).
+P9.3: `ImageController` part 1 (item images, GET/HEAD with all size
+parameters; format from `format` or `Accept`; NFO image URLs fetched on
+first request).

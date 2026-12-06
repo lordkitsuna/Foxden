@@ -24,3 +24,18 @@ allow = [
     "LGPL-3.0-only",
     "LGPL-3.0-or-later",
 ]
+
+# The optional pure-Rust JPEG XL backend (`jxl-rust`, ADR 0008) is
+# AGPL-3.0; a build with it shows its licence and a source link. Allowed
+# for these crates only.
+[[licenses.exceptions]]
+crate = "jxl-encoder"
+allow = ["AGPL-3.0-only"]
+
+[[licenses.exceptions]]
+crate = "jxl-encoder-simd"
+allow = ["AGPL-3.0-only"]
+
+[[licenses.exceptions]]
+crate = "zenjpeg"
+allow = ["AGPL-3.0-only"]

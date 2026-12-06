@@ -201,6 +201,15 @@ times to microseconds, so a time read back from the database compares
 equal to a fresh one in Rust (image carry-over needs it). Comparisons in
 SQL were never affected.
 
+## JPEG XL builds (ADR 0008)
+- jf-images has three builds: `jxl-libjxl` (the server's default),
+  `jxl-rust`, and neither; both features together are a compile error, so
+  never use `--all-features`. After changing JPEG XL code run
+  `scripts/check-jxl-variants` (clippy and tests of each, the AGPL licence
+  check of the Rust build).
+- `OutputFormat::Jxl` always exists; `OutputFormat::is_available` says
+  whether this build writes it, and `choose` never picks it otherwise.
+
 ## Item images (`item_images`)
 - Each image has a `source` (`ImageSource`). Scans rebuild only `Folder`
   images; `Embedded` (extracted covers) and `Nfo` images are carried over

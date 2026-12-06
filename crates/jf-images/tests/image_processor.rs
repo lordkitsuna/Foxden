@@ -224,3 +224,62 @@ fn overlays_are_drawn_even_at_full_size() {
         "as Jellyfin on errors"
     );
 }
+
+/// JPEG XL's codestream or container signature.
+fn is_jxl(bytes: &[u8]) -> bool {
+    bytes.starts_with(&[0xFF, 0x0A]) || bytes.starts_with(b"\0\0\0\x0cJXL \r\n\x87\n")
+}
+
+#[cfg(any(feature = "jxl-libjxl", feature = "jxl-rust"))]
+#[test]
+fn jpeg_xl_for_clients_that_take_it() {
+    let setup = Setup::new();
+    let jpg = setup.file("poster.jpg");
+    poster(&jpg);
+    let takes_jxl = [OutputFormat::Jxl, OutputFormat::Webp, OutputFormat::Jpeg];
+    let (path, format) = encoded(setup.process(&jpg, &options(None, 90, &takes_jxl)));
+    assert_eq!(format, OutputFormat::Jxl, "even at its own size");
+    let jxl = std::fs::read(&path).expect("reads");
+    assert!(is_jxl(&jxl));
+    let has_reconstruction = jxl.windows(4).any(|window| window == b"jbrd");
+    assert!(has_reconstruction, "a JPEG is recompressed losslessly");
+    #[cfg(feature = "jxl-libjxl")]
+    {
+        let decoder = jpegxl_rs::decoder_builder().build().expect("decoder");
+        let (_, rebuilt) = decoder.reconstruct(&jxl).expect("reconstructs");
+        let jpegxl_rs::decode::Data::Jpeg(rebuilt) = rebuilt else {
+            panic!("no JPEG inside");
+        };
+        assert_eq!(rebuilt, std::fs::read(&jpg).expect("reads"), "bit for bit");
+    }
+    let (resized, _) = encoded(setup.process(&jpg, &options(Some(300), 90, &takes_jxl)));
+    let resized = std::fs::read(resized).expect("reads");
+    assert!(is_jxl(&resized));
+    assert!(
+        !resized.windows(4).any(|window| window == b"jbrd"),
+        "resized from pixels"
+    );
+    let png = setup.file("logo.png");
+    RgbaImage::from_pixel(64, 32, image::Rgba([10, 20, 30, 128]))
+        .save(&png)
+        .expect("png");
+    let (logo, format) = encoded(setup.process(&png, &options(None, 90, &takes_jxl)));
+    assert_eq!(format, OutputFormat::Jxl);
+    assert!(is_jxl(&std::fs::read(logo).expect("reads")));
+}
+
+#[cfg(not(any(feature = "jxl-libjxl", feature = "jxl-rust")))]
+#[test]
+fn without_a_backend_jpeg_xl_is_never_sent() {
+    let setup = Setup::new();
+    let jpg = setup.file("poster.jpg");
+    poster(&jpg);
+    let takes_jxl = [OutputFormat::Jxl, OutputFormat::Jpeg];
+    assert_eq!(
+        setup.process(&jpg, &options(None, 90, &takes_jxl)),
+        ProcessedImage::Original
+    );
+    let (path, format) = encoded(setup.process(&jpg, &options(Some(300), 90, &takes_jxl)));
+    assert_eq!(format, OutputFormat::Jpeg);
+    assert!(!is_jxl(&std::fs::read(path).expect("reads")));
+}

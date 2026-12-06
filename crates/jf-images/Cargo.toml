@@ -8,10 +8,17 @@ license.workspace = true
 [lints]
 workspace = true
 
+[features]
+# JPEG XL output (ADR 0008): one backend or none; the server picks.
+jxl-libjxl = ["dep:jpegxl-rs"]
+jxl-rust = ["dep:jxl-encoder"]
+
 [dependencies]
 jf-core = { path = "../jf-core" }
 fast_image_resize = { workspace = true }
 image = { workspace = true }
+jpegxl-rs = { workspace = true, optional = true }
+jxl-encoder = { workspace = true, optional = true }
 libwebp-sys = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }

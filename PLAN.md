@@ -667,8 +667,9 @@ Sources: `Emby.Server.Implementations/Library` (10.2K, resolvers 2.5K),
   support and that it is reversible; a backend without it encodes from
   pixels), high-quality VarDCT/Modular otherwise; sent only when asked
   (`Accept: image/jxl` without an explicit `format`, or our web client's
-  `<picture>`). Never rewrite users' files. CI builds all three variants;
-  `deny.toml` allows AGPL-3.0 for `jxl-encoder` only.
+  `<picture>`). Never rewrite users' files. CI builds all three variants
+  (`scripts/check-jxl-variants`); `deny.toml` allows AGPL-3.0 for
+  `jxl-encoder` and its two AGPL dependencies only.
 - P9.3 `ImageController` part 1 (item images, GET/HEAD with all size params).
   A stored image whose file is gone (a cleared cache) answers as Jellyfin
   does; extracted covers come back on the track's next probe. NFO image
@@ -769,7 +770,9 @@ connections, modest memory, a modern feel.
 - P15.7 Audio player island, queue, now playing bar.
 - P15.8 Search, favourites, user settings.
 - P15.9 Startup wizard and admin dashboard (users, libraries, playback,
-  scheduled tasks, logs, devices).
+  scheduled tasks, logs, devices). The About page names the JPEG XL
+  backend; a `jxl-rust` build shows its AGPL-3.0 licence and a source link
+  (ADR 0008).
 - **Milestone M5 (MVP):** our server + our web client cover the MVP scope.
 
 ### Phase 16: GPU pipeline (jf-gpu, jf-placebo-sys)

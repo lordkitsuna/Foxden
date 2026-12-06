@@ -5,7 +5,8 @@
 //! (animation would be lost), and when processing fails. Otherwise the
 //! image is decoded (EXIF orientation applied for every image, where
 //! Jellyfin does it for photos only), resized with Lanczos3, overlaid
-//! (`Overlays`) and encoded;
+//! (`Overlays`) and encoded (a JPEG at its own size becomes JPEG XL
+//! losslessly, ADR 0008);
 //! the file goes to `<images>/resized-images/<c>/<md5>.<ext>`, named by
 //! the request (`ProcessingOptions::cache_name`), and is reused until the
 //! original's date changes. Callers run it on a blocking thread and limit
@@ -30,6 +31,7 @@ use thiserror::Error;
 
 use crate::ImageReadError;
 use crate::ImageSize;
+use crate::JxlPixels;
 use crate::OutputFormat;
 use crate::Overlays;
 use crate::ProcessingOptions;
@@ -149,11 +151,30 @@ pub fn encode(
         return Ok(None);
     }
     let target = options.size.target(size);
+    if format == OutputFormat::Jxl
+        && target == size
+        && options.overlays.is_empty()
+        && let Some(jxl) = recompress_jpeg(path)
+    {
+        return Ok(Some(jxl));
+    }
     let mut resized = resize(&image, target)?;
     if !options.overlays.is_empty() {
         resized = draw_overlays(resized, &options.overlays)?;
     }
     encode_pixels(&resized, format, options.quality).map(Some)
+}
+
+/// A JPEG served at its own size, recompressed losslessly into JPEG XL;
+/// `None` for other files and JPEGs the backend cannot carry over (those
+/// are encoded from pixels).
+fn recompress_jpeg(path: &Path) -> Option<Vec<u8>> {
+    let encoder = crate::jxl_encoder()?;
+    let bytes = std::fs::read(path).ok()?;
+    if !bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        return None;
+    }
+    encoder.recompress_jpeg(&bytes).ok()
 }
 
 fn decode(path: &Path) -> Result<DynamicImage, ImageReadError> {
@@ -233,6 +254,18 @@ pub fn encode_pixels(
                 WebpPixels::Rgb(&pixels.data)
             };
             bytes = webp_encoder::encode_webp(data, width, height, quality)
+                .map_err(|_| ProcessError::Encode)?;
+        }
+        OutputFormat::Jxl => {
+            let encoder = crate::jxl_encoder().ok_or(ProcessError::Encode)?;
+            let pixels = JxlPixels {
+                data: &pixels.data,
+                width,
+                height,
+                has_alpha: pixels.has_alpha,
+            };
+            bytes = encoder
+                .encode_pixels(pixels, quality)
                 .map_err(|_| ProcessError::Encode)?;
         }
     }
