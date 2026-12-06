@@ -42,6 +42,8 @@ mod next_up;
 mod next_up_routes;
 mod playback_report_routes;
 mod played_items_routes;
+mod playlist_items;
+mod playlist_routes;
 mod policy;
 mod published_override;
 mod query_params;

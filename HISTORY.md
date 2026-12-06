@@ -1385,3 +1385,14 @@ commit hashes here; `git log --oneline` has them.
   jf-core `PlaylistAccess`, `PlaylistShare`.
 - Tests: `jf-db/tests/linked_children.rs` (2), a unit test of playlist
   visibility; mutation-checked.
+
+## P8.7b: playlists
+- jf-api `playlist_routes` (create, get, update, share list, share
+  get/set/remove; the playlists folder item made on first use) and
+  `playlist_items` (expanding artists, genres and folders, media type
+  inference, appending without repeats).
+- Corrections (ADR 0012): sharing with a user who can't see the
+  playlist yet works; unknown share users are dropped or 400; no name
+  is 400.
+- Tests: `tests/playlist_routes.rs` (4); mutation-checked (the item
+  kind check was redundant: only playlists have access rows).

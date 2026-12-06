@@ -31,6 +31,7 @@ use crate::playback_report_routes::HIDDEN_PLAYBACK_REPORT_ROUTES;
 use crate::playback_report_routes::PLAYBACK_REPORT_ROUTES;
 use crate::played_items_routes::HIDDEN_PLAYED_ITEMS_ROUTES;
 use crate::played_items_routes::PLAYED_ITEMS_ROUTES;
+use crate::playlist_routes::PLAYLIST_ROUTES;
 use crate::quick_connect_routes::HIDDEN_QUICK_CONNECT_ROUTES;
 use crate::quick_connect_routes::QUICK_CONNECT_ROUTES;
 use crate::resume_routes::HIDDEN_RESUME_ROUTES;
@@ -68,6 +69,7 @@ pub const ROUTE_TABLES: &[&[ApiRoute]] = &[
     ITEM_USER_DATA_ROUTES,
     PLAYED_ITEMS_ROUTES,
     PLAYBACK_REPORT_ROUTES,
+    PLAYLIST_ROUTES,
     LATEST_ROUTES,
     LIBRARY_ROUTES,
     LIBRARY_STRUCTURE_ROUTES,

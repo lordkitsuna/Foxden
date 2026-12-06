@@ -1,0 +1,335 @@
+//! `PlaylistsController` without item lists, through the API router.
+
+mod common;
+
+use axum::http::Method;
+use axum::http::StatusCode;
+use jf_core::Item;
+use jf_core::ItemId;
+use jf_core::ItemKind;
+use jf_core::LibraryType;
+use jf_core::MediaType;
+use serde_json::Value;
+use serde_json::json;
+use sqlx::PgPool;
+
+use common::Fixture;
+use common::add_library;
+use common::fixture;
+use common::get;
+use common::item;
+use common::post;
+use common::save_under;
+use common::send;
+
+/// An album with two songs in a music library.
+struct Music {
+    album: Item,
+    songs: [Item; 2],
+}
+
+async fn with_music(f: &Fixture) -> Music {
+    let library = add_library(f, "Music", LibraryType::Music).await;
+    let album = item(
+        ItemKind::MusicAlbum,
+        "/music/Album",
+        "Album",
+        Some(&library),
+    );
+    save_under(f, &album, &library).await;
+    let mut songs = Vec::new();
+    for number in 1..=2 {
+        let path = format!("/music/Album/{number}.flac");
+        let mut song = item(
+            ItemKind::Audio,
+            &path,
+            &format!("Song {number}"),
+            Some(&album),
+        );
+        song.is_folder = false;
+        song.media_type = Some(MediaType::Audio);
+        save_under(f, &song, &album).await;
+        songs.push(song);
+    }
+    Music {
+        album,
+        songs: songs.try_into().expect("two songs"),
+    }
+}
+
+fn id(item: &Item) -> String {
+    item.id.as_uuid().simple().to_string()
+}
+
+fn user(f: &Fixture, index: usize) -> String {
+    f.users[index].simple().to_string()
+}
+
+/// A JSON 200 response.
+async fn json_ok(f: &Fixture, token: &str, uri: &str) -> Value {
+    let (status, body) = get(f, token, uri).await;
+    assert_eq!(status, StatusCode::OK, "{uri}: {body}");
+    serde_json::from_str(&body).expect("JSON")
+}
+
+/// Creates a playlist; its id.
+async fn create(f: &Fixture, token: &str, body: &Value) -> String {
+    let (status, text) = post(f, token, "/Playlists", body).await;
+    assert_eq!(status, StatusCode::OK, "{text}");
+    let result: Value = serde_json::from_str(&text).expect("JSON");
+    result["Id"].as_str().expect("an id").to_owned()
+}
+
+async fn stored(f: &Fixture, id: &str) -> Item {
+    let uuid = id.parse().expect("a GUID");
+    f.database
+        .items()
+        .get(ItemId::from_uuid(uuid))
+        .await
+        .expect("reads")
+        .expect("stored")
+}
+
+fn status(result: &(StatusCode, String)) -> StatusCode {
+    result.0
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn create_and_read(pool: PgPool) {
+    let f = fixture(pool).await;
+    let music = with_music(&f).await;
+    let body = json!({"Name": "Mix", "Ids": [id(&music.songs[1]), id(&music.album)]});
+    let mix = create(&f, "admin-token", &body).await;
+    let playlist = stored(&f, &mix).await;
+    assert_eq!(playlist.kind, ItemKind::Playlist);
+    assert_eq!(
+        playlist.media_type,
+        Some(MediaType::Audio),
+        "from the first song"
+    );
+    assert!(
+        playlist
+            .path
+            .as_deref()
+            .is_some_and(|path| path.ends_with("data/playlists/Mix"))
+    );
+    assert!(playlist.dates.date_last_media_added.is_some());
+    let folder = stored(
+        &f,
+        &playlist
+            .links
+            .parent_id
+            .expect("a parent")
+            .as_uuid()
+            .simple()
+            .to_string(),
+    )
+    .await;
+    assert_eq!(
+        (folder.kind, folder.names.name.as_str()),
+        (ItemKind::PlaylistsFolder, "Playlists")
+    );
+    let dto = json_ok(&f, "admin-token", &format!("/Playlists/{mix}")).await;
+    let expected = json!({
+        "OpenAccess": false,
+        "Shares": [],
+        "ItemIds": [id(&music.songs[1]), id(&music.songs[0])]
+    });
+    assert_eq!(dto, expected, "the album's songs, without the repeat");
+    let mut photo = item(
+        ItemKind::Photo,
+        "/movies/still.jpg",
+        "Still",
+        Some(&f.movies),
+    );
+    photo.is_folder = false;
+    save_under(&f, &photo, &f.movies).await;
+    let body = json!({"Name": "Odd", "Ids": [id(&photo), id(&music.songs[0])]});
+    let odd = create(&f, "admin-token", &body).await;
+    let dto = json_ok(&f, "admin-token", &format!("/Playlists/{odd}")).await;
+    assert_eq!(
+        dto["ItemIds"],
+        json!([id(&music.songs[0])]),
+        "photos can't be in playlists"
+    );
+    f.database
+        .items()
+        .delete(music.songs[0].id)
+        .await
+        .expect("deletes");
+    let dto = json_ok(&f, "admin-token", &format!("/Playlists/{odd}")).await;
+    assert_eq!(dto["ItemIds"], json!([]), "only items that exist");
+    let again = create(&f, "admin-token", &json!({"Name": "Mix"})).await;
+    assert_ne!(again, mix, "a second Mix");
+    assert!(
+        stored(&f, &again)
+            .await
+            .path
+            .is_some_and(|path| path.ends_with("Mix1"))
+    );
+    let uri = format!("/Playlists?name=Films&ids={}&mediaType=Video", id(&f.heat));
+    let (status, text) = send(&f, Method::POST, "admin-token", &uri, None).await;
+    assert_eq!(status, StatusCode::OK, "{text}");
+    let films: Value = serde_json::from_str(&text).expect("JSON");
+    let films = films["Id"].as_str().expect("an id");
+    assert_eq!(stored(&f, films).await.media_type, Some(MediaType::Video));
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn creation_checks(pool: PgPool) {
+    let f = fixture(pool).await;
+    let music = with_music(&f).await;
+    let empty = create(&f, "admin-token", &json!({"Name": "Empty"})).await;
+    assert_eq!(
+        stored(&f, &empty).await.media_type,
+        Some(MediaType::Audio),
+        "the default"
+    );
+    let album = create(
+        &f,
+        "admin-token",
+        &json!({"Name": "A", "Ids": [id(&music.album)]}),
+    )
+    .await;
+    assert_eq!(stored(&f, &album).await.media_type, Some(MediaType::Audio));
+    let unknown = json!({"Name": "X", "Ids": ["00000000000000000000000000000001"]});
+    assert_eq!(
+        status(&post(&f, "admin-token", "/Playlists", &unknown).await),
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        status(&post(&f, "admin-token", "/Playlists", &json!({})).await),
+        StatusCode::BAD_REQUEST
+    );
+    let for_admin = json!({"Name": "Y", "UserId": user(&f, 0)});
+    assert_eq!(
+        status(&post(&f, "erin-token", "/Playlists", &for_admin).await),
+        StatusCode::FORBIDDEN
+    );
+    let kids = create(
+        &f,
+        "erin-token",
+        &json!({"Name": "Kids", "Ids": [id(&f.heat), id(&f.bluey)]}),
+    )
+    .await;
+    let dto = json_ok(&f, "erin-token", &format!("/Playlists/{kids}")).await;
+    assert_eq!(
+        dto["ItemIds"],
+        json!([id(&f.bluey)]),
+        "only items erin may see"
+    );
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn sharing(pool: PgPool) {
+    let f = fixture(pool).await;
+    let mix = create(&f, "admin-token", &json!({"Name": "Mix"})).await;
+    let erin = user(&f, 1);
+    let (code, body) = get(&f, "erin-token", &format!("/Playlists/{mix}")).await;
+    assert_eq!(
+        (code, body.as_str()),
+        (StatusCode::NOT_FOUND, "\"Playlist not found\"")
+    );
+    let share = format!("/Playlists/{mix}/Users/{erin}");
+    let (code, text) = post(&f, "admin-token", &share, &json!({"CanEdit": false})).await;
+    assert_eq!(
+        code,
+        StatusCode::NO_CONTENT,
+        "sharing with a user who can't see it yet: {text}"
+    );
+    json_ok(&f, "erin-token", &format!("/Playlists/{mix}")).await;
+    let (code, _) = post(&f, "admin-token", &share, &json!({"CanEdit": true})).await;
+    assert_eq!(code, StatusCode::NO_CONTENT, "shared again");
+    let users = json_ok(&f, "admin-token", &format!("/Playlists/{mix}/Users")).await;
+    assert_eq!(
+        users,
+        json!([{"UserId": erin, "CanEdit": true}]),
+        "replaced"
+    );
+    let (code, _) = post(&f, "admin-token", &share, &json!({})).await;
+    assert_eq!(code, StatusCode::NO_CONTENT, "no CanEdit: false");
+    let users = json_ok(&f, "admin-token", &format!("/Playlists/{mix}/Users")).await;
+    assert_eq!(users, json!([{"UserId": erin, "CanEdit": false}]));
+    let forbidden = get(&f, "erin-token", &format!("/Playlists/{mix}/Users")).await;
+    assert_eq!(forbidden.0, StatusCode::FORBIDDEN, "the owner only");
+    let own = json_ok(&f, "erin-token", &share).await;
+    assert_eq!(own, json!({"UserId": erin, "CanEdit": false}));
+    let about_admin = format!("/Playlists/{mix}/Users/{}", user(&f, 0));
+    assert_eq!(
+        get(&f, "erin-token", &about_admin).await.0,
+        StatusCode::FORBIDDEN
+    );
+    let owner_view = json_ok(&f, "admin-token", &share).await;
+    assert_eq!(
+        owner_view,
+        json!({"UserId": user(&f, 0), "CanEdit": true}),
+        "Jellyfin's owner answer"
+    );
+    let rename = json!({"Name": "Renamed"});
+    assert_eq!(
+        status(&post(&f, "erin-token", &format!("/Playlists/{mix}"), &rename).await),
+        StatusCode::FORBIDDEN
+    );
+    let (code, _) = send(&f, Method::DELETE, "erin-token", &share, None).await;
+    assert_eq!(code, StatusCode::FORBIDDEN, "erin may not edit");
+    let (code, _) = send(&f, Method::DELETE, "admin-token", &share, None).await;
+    assert_eq!(code, StatusCode::NO_CONTENT);
+    assert_eq!(
+        get(&f, "erin-token", &format!("/Playlists/{mix}")).await.0,
+        StatusCode::NOT_FOUND
+    );
+    let (code, body) = send(&f, Method::DELETE, "admin-token", &share, None).await;
+    assert_eq!(
+        (code, body.as_str()),
+        (StatusCode::NOT_FOUND, "\"User permissions not found\"")
+    );
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn updates(pool: PgPool) {
+    let f = fixture(pool).await;
+    let music = with_music(&f).await;
+    let mix = create(
+        &f,
+        "admin-token",
+        &json!({"Name": "Mix", "Ids": [id(&music.album)]}),
+    )
+    .await;
+    let erin = user(&f, 1);
+    let update = json!({
+        "Name": "Renamed",
+        "Ids": [id(&music.songs[1])],
+        "IsPublic": true,
+        "Users": [{"UserId": erin, "CanEdit": true}, {"UserId": "00000000000000000000000000000009", "CanEdit": true}]
+    });
+    let (code, text) = post(&f, "admin-token", &format!("/Playlists/{mix}"), &update).await;
+    assert_eq!(code, StatusCode::NO_CONTENT, "{text}");
+    assert_eq!(stored(&f, &mix).await.names.name, "Renamed");
+    let dto = json_ok(&f, "erin-token", &format!("/Playlists/{mix}")).await;
+    let expected = json!({
+        "OpenAccess": true,
+        "Shares": [{"UserId": erin, "CanEdit": true}],
+        "ItemIds": [id(&music.songs[1])]
+    });
+    assert_eq!(dto, expected, "items replaced; unknown users dropped");
+    let keep = json!({"IsPublic": false});
+    let (code, _) = post(&f, "erin-token", &format!("/Playlists/{mix}"), &keep).await;
+    assert_eq!(code, StatusCode::NO_CONTENT, "an editor may update");
+    let dto = json_ok(&f, "erin-token", &format!("/Playlists/{mix}")).await;
+    assert_eq!(
+        (&dto["OpenAccess"], &dto["ItemIds"]),
+        (&json!(false), &json!([id(&music.songs[1])]))
+    );
+    let missing = "/Playlists/00000000000000000000000000000001";
+    assert_eq!(
+        get(&f, "admin-token", missing).await.0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        get(&f, "admin-token", &format!("/Playlists/{}", id(&f.heat)))
+            .await
+            .0,
+        StatusCode::NOT_FOUND,
+        "not a playlist"
+    );
+}

@@ -1127,3 +1127,38 @@ transcoding jobs wait for P14.2 and streaming.
   the user may see (others are ignored, still 204).
 - `/Sessions/Playing/Ping` needs `playSessionId` (validation 400) and
   otherwise does nothing yet.
+
+## Playlists (`/Playlists`, `/Playlists/{playlistId}`, `/Users`)
+
+Ported in P8.7b (`jf_api::playlist_routes`, `playlist_items`; storage
+ADR 0016).
+- A playlist is an item under the playlists folder (Jellyfin's
+  `DataPath/playlists`, `<program data>/data/playlists`, made on first
+  use, kind `PlaylistsFolder`, named "Playlists"); its path is
+  `<folder>/<valid file name>` with `1` appended while taken, so ids
+  match Jellyfin's.
+- Create (`POST /Playlists`): the query's `name`, `ids`, `userId`,
+  `mediaType` win over the body (`CreatePlaylistDto`, may be empty);
+  `userId` for another user needs an administrator (403). No name: 400
+  (Jellyfin: `GetValidFilename(null)`). Without a media type: the first
+  item's, audio for artists, albums and music genres, video for genres,
+  a folder's first playable item's; audio otherwise; an unknown id is
+  400. Items are added as described under playlist items. Answers
+  `{"Id": "<N>"}`.
+- Visibility (`GetPlaylistForUser`): open access, the owner or a share;
+  else 404 with the JSON string "Playlist not found". Editing (update,
+  removing shares) needs the owner or a share with `CanEdit`, listing
+  and adding shares the owner; else a bare 403.
+- `GET /Playlists/{id}`: `OpenAccess`, `Shares` (in the order added) and
+  `ItemIds` of the children that still exist.
+- `POST /Playlists/{id}` (204): `Ids` replace the items (added as on
+  create), `Name`, `Users`, `IsPublic` replace when sent.
+- `GET .../Users/{userId}`: the owner always gets
+  `{"UserId": <owner>, "CanEdit": true}` whoever was asked about
+  (Jellyfin); others see a share if they may edit or ask about
+  themselves, else 403; no share: 404 "User permissions not found".
+- `POST .../Users/{userId}` (owner, 204) moves the user's share to the
+  end with `CanEdit` (false when not sent). Jellyfin looks the playlist
+  up for the target user and fails (500) unless they can already see
+  it; we share with any existing user and answer 400 for unknown ones.
+  Shares in create and update bodies naming unknown users are dropped.

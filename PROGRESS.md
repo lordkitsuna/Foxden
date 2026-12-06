@@ -63,7 +63,8 @@ preferences (`jf_api::display_preferences_routes`, table
 side waits for P14.2. P8.6 is done.
 P8.7 is split into a-e in PLAN.md. P8.7a stores playlist and collection
 children and playlist sharing in rows (ADR 0016: `linked_children`,
-`playlist_access`, `playlist_shares`).
+`playlist_access`, `playlist_shares`). P8.7b serves playlists and their
+sharing (`jf_api::playlist_routes`, `playlist_items`).
 Phase 7 (library scanning) is in progress: P7.0 gives jf-db a scan
 write path: batch saves (`ItemRepository::save_many`) and ancestor writes
 (`save_ancestors`, subtree moves in `set_ancestors`) that rewrite only
@@ -117,4 +118,4 @@ for P20.9. ADR 0012: wire shape stays exact, values parsed from user data
 may be corrected.
 
 ## Next
-P8.7b: playlists (create, get, update, users), the playlists folder item.
+P8.7c: playlist items (`GET`/`POST`/`DELETE /Playlists/{id}/Items`, move).
