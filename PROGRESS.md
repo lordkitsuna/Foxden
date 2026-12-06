@@ -89,7 +89,11 @@ embedded in videos (Matroska image attachments, MP4 cover art) as their
 primary, backdrop and logo images (`build::video_images`). P9.1 is done.
 P9.2 is split into a-c in PLAN.md. P9.2a reads image sizes and blurhashes
 on scans (jf-images `ImageFacts`, own BlurHash encoder;
-`build::read_image_facts`) and sends `PrimaryImageAspectRatio`.
+`build::read_image_facts`) and sends `PrimaryImageAspectRatio`. P9.2b is
+split into b1 and b2. P9.2b1 processes images (jf-images
+`ImageProcessor`: Jellyfin's sizes, output format choice, JPEG/PNG and
+lossy WebP via libwebp, the resized-image cache, keep-the-original
+rules).
 Phase 7 (library scanning) is in progress: P7.0 gives jf-db a scan
 write path: batch saves (`ItemRepository::save_many`) and ancestor writes
 (`save_ancestors`, subtree moves in `set_ancestors`) that rewrite only
@@ -143,5 +147,5 @@ for P20.9. ADR 0012: wire shape stays exact, values parsed from user data
 may be corrected.
 
 ## Next
-P9.2b: image processing (decode, resize/crop, JPEG/PNG/WebP output) and
-the processed-image cache.
+P9.2b2: overlays on processed images (blur, background colour, foreground
+layer, played percentage and unplayed count indicators).

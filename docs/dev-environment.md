@@ -30,6 +30,8 @@ pg_isready -h 127.0.0.1 -p 5419 || pg_dev_start
   defines
   `pg_dev_start` (`pg_ctlcluster 19 dev start`). (Until 2026-12 the cluster
   was built from source without ICU; the PGDG build has ICU.)
+- A C compiler (`cc`, the image's gcc) builds libwebp for `libwebp-sys`
+  (jf-images' WebP output).
 - Apply the migrations before building (the `query!` macros check
   against the live database): `cargo sqlx migrate run --source
   crates/jf-db/migrations`.

@@ -1553,3 +1553,21 @@ commit hashes here; `git log --oneline` has them.
   ratio for episodes and seasons without a primary).
 - Tests: `jf-images/tests/{blurhash,image_facts}.rs`, `library_scan.rs`,
   `jf-api/tests/image_fields.rs`; mutation-checked.
+
+## P9.2b1: image processing and cache
+- PLAN: P9.2b split into b1 (sizes, formats, encoding, cache) and b2
+  (overlays).
+- Added `fast_image_resize` 6.2.0 (MIT/Apache, Lanczos3 with alpha
+  handling) and `libwebp-sys` 0.14.5 (MIT; builds libwebp with the C
+  compiler) for lossy WebP; the FFI sits in `jf_images::webp_encoder`, the
+  one module allowed `unsafe`.
+- jf-images `SizeRequest::target` (`DrawingUtils.Resize`/`ResizeFill`,
+  .NET rounding), `OutputFormat::choose` (`GetOutputFormat`),
+  `ProcessingOptions` (`HasDefaultOptions`, cache names),
+  `ImageProcessor::process` (original for GIFs, plain requests and
+  failures; otherwise decoded with EXIF orientation, resized, encoded and
+  cached under `<cache>/images/resized-images/<c>/<md5>.<ext>`).
+  Jellyfin's slight sharpening after downscaling is not copied (Lanczos3
+  needs none).
+- Tests: unit tests in each module, `jf-images/tests/image_processor.rs`;
+  mutation-checked.

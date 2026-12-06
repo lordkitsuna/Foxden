@@ -653,7 +653,11 @@ Sources: `Emby.Server.Implementations/Library` (10.2K, resolvers 2.5K),
     (Jellyfin's component counts, 128 px sample), scans fill them for
     local images lacking them (failures stored as an empty blurhash, not
     retried while the file is unchanged); `PrimaryImageAspectRatio`.
-  - P9.2b Processing and the processed-image cache.
+  - P9.2b Processing and the processed-image cache (`ProcessImage`,
+    `EncodeImage`): b1 sizes (`DrawingUtils`), output format choice,
+    JPEG/PNG/WebP encoding, the cache and the keep-the-original rules;
+    b2 overlays (blur, background colour, foreground layer, played
+    percentage and unplayed count indicators).
 - P9.2c JPEG XL output (ADR 0008), optional at build time: features
   `jxl-libjxl` (default; libjxl via `jpegxl-rs`, vendored) or `jxl-rust`
   (pure-Rust `jxl-encoder`, AGPL-3.0; About page shows licence + source

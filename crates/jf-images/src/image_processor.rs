@@ -1,0 +1,247 @@
+//! `ImageProcessor`: resized and re-encoded item images, cached on disk
+//! (Jellyfin's `ImageProcessor.ProcessImage` and `SkiaEncoder.EncodeImage`).
+//!
+//! The original file is sent when nothing needs changing, for GIFs
+//! (animation would be lost), and when processing fails. Otherwise the
+//! image is decoded (EXIF orientation applied for every image, where
+//! Jellyfin does it for photos only), resized with Lanczos3 and encoded;
+//! the file goes to `<images>/resized-images/<c>/<md5>.<ext>`, named by
+//! the request (`ProcessingOptions::cache_name`), and is reused until the
+//! original's date changes. Callers run it on a blocking thread and limit
+//! how many run at once.
+
+use std::path::Path;
+use std::path::PathBuf;
+
+use fast_image_resize::PixelType;
+use fast_image_resize::Resizer;
+use fast_image_resize::images::Image;
+use image::DynamicImage;
+use image::ExtendedColorType;
+use image::ImageDecoder;
+use image::ImageEncoder;
+use image::ImageReader;
+use image::codecs::jpeg::JpegEncoder;
+use image::codecs::png::PngEncoder;
+use thiserror::Error;
+
+use crate::ImageReadError;
+use crate::ImageSize;
+use crate::OutputFormat;
+use crate::ProcessingOptions;
+use crate::webp_encoder;
+use crate::webp_encoder::WebpPixels;
+
+/// What to send for a request.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ProcessedImage {
+    /// The original file, as it is.
+    Original,
+    /// A processed file in the cache.
+    Encoded { path: PathBuf, format: OutputFormat },
+}
+
+/// The original image of a request.
+#[derive(Debug, Clone, Copy)]
+pub struct OriginalImage<'a> {
+    pub path: &'a Path,
+    /// Its write time in .NET ticks (part of the cache name).
+    pub date_ticks: i64,
+    /// Its size, when known.
+    pub size: Option<ImageSize>,
+}
+
+/// Why an image could not be processed.
+#[derive(Debug, Error)]
+pub enum ProcessError {
+    #[error(transparent)]
+    Read(#[from] ImageReadError),
+    #[error("cannot resize the image")]
+    Resize,
+    #[error("cannot encode the image")]
+    Encode,
+    #[error("cannot write the cached image")]
+    Write(#[source] std::io::Error),
+}
+
+/// Processes images into a cache folder.
+#[derive(Debug, Clone)]
+pub struct ImageProcessor {
+    folder: PathBuf,
+}
+
+impl ImageProcessor {
+    /// Caches under `images_folder` (Jellyfin's image cache path,
+    /// `<cache>/images`).
+    #[must_use]
+    pub fn new(images_folder: &Path) -> Self {
+        Self {
+            folder: images_folder.join("resized-images"),
+        }
+    }
+
+    /// The file to send for `original` with `options`.
+    #[must_use]
+    pub fn process(
+        &self,
+        original: OriginalImage<'_>,
+        options: &ProcessingOptions,
+    ) -> ProcessedImage {
+        let is_gif = original
+            .path
+            .extension()
+            .is_some_and(|extension| extension.eq_ignore_ascii_case("gif"));
+        if is_gif || options.keeps_original(original.path, original.size) {
+            return ProcessedImage::Original;
+        }
+        let format = OutputFormat::choose(&options.formats, original.path);
+        let name = options.cache_name(original.path, original.date_ticks, format);
+        let path = self.cache_path(&name, format);
+        if path.exists() {
+            return ProcessedImage::Encoded { path, format };
+        }
+        match encode(original.path, options, format) {
+            Ok(None) => ProcessedImage::Original,
+            Ok(Some(bytes)) => match write(&path, &bytes) {
+                Ok(()) => ProcessedImage::Encoded { path, format },
+                Err(error) => {
+                    tracing::warn!(file = %path.display(), %error, "cannot cache an image");
+                    ProcessedImage::Original
+                }
+            },
+            Err(error) => {
+                tracing::warn!(file = %original.path.display(), %error, "cannot process an image");
+                ProcessedImage::Original
+            }
+        }
+    }
+
+    /// `GetCachePath`: the MD5 of the name, below its first character.
+    fn cache_path(&self, name: &str, format: OutputFormat) -> PathBuf {
+        let hash = jf_core::md5_guid(name).simple().to_string();
+        let file = format!("{hash}.{}", format.extension());
+        self.folder.join(&hash[..1]).join(file)
+    }
+}
+
+/// The encoded image, or `None` when the decoded image needs no change.
+///
+/// # Errors
+/// Decoding, resizing or encoding fails.
+pub fn encode(
+    path: &Path,
+    options: &ProcessingOptions,
+    format: OutputFormat,
+) -> Result<Option<Vec<u8>>, ProcessError> {
+    let image = decode(path)?;
+    let size = ImageSize {
+        width: image.width(),
+        height: image.height(),
+    };
+    if options.keeps_original(path, Some(size)) {
+        return Ok(None);
+    }
+    let target = options.size.target(size);
+    let resized = resize(&image, target)?;
+    encode_pixels(&resized, format, options.quality).map(Some)
+}
+
+fn decode(path: &Path) -> Result<DynamicImage, ImageReadError> {
+    let mut decoder = ImageReader::open(path)?
+        .with_guessed_format()?
+        .into_decoder()?;
+    let orientation = decoder.orientation()?;
+    let mut image = DynamicImage::from_decoder(decoder)?;
+    image.apply_orientation(orientation);
+    Ok(image)
+}
+
+/// Pixels after resizing: RGB, or RGBA when the image has alpha.
+#[derive(Debug)]
+pub struct Pixels {
+    pub size: ImageSize,
+    pub has_alpha: bool,
+    pub data: Vec<u8>,
+}
+
+fn resize(image: &DynamicImage, target: ImageSize) -> Result<Pixels, ProcessError> {
+    let has_alpha = image.color().has_alpha();
+    let (data, pixel_type) = if has_alpha {
+        (image.to_rgba8().into_raw(), PixelType::U8x4)
+    } else {
+        (image.to_rgb8().into_raw(), PixelType::U8x3)
+    };
+    let source = Image::from_vec_u8(image.width(), image.height(), data, pixel_type)
+        .map_err(|_| ProcessError::Resize)?;
+    let mut resized = Image::new(target.width, target.height, pixel_type);
+    Resizer::new()
+        .resize(&source, &mut resized, None)
+        .map_err(|_| ProcessError::Resize)?;
+    Ok(Pixels {
+        size: target,
+        has_alpha,
+        data: resized.into_vec(),
+    })
+}
+
+/// Encodes `pixels` (JPEG drops the alpha channel).
+///
+/// # Errors
+/// The encoder fails.
+pub fn encode_pixels(
+    pixels: &Pixels,
+    format: OutputFormat,
+    quality: u8,
+) -> Result<Vec<u8>, ProcessError> {
+    let ImageSize { width, height } = pixels.size;
+    let color = if pixels.has_alpha {
+        ExtendedColorType::Rgba8
+    } else {
+        ExtendedColorType::Rgb8
+    };
+    let mut bytes = Vec::new();
+    match format {
+        OutputFormat::Jpeg => {
+            let rgb;
+            let data = if pixels.has_alpha {
+                rgb = drop_alpha(&pixels.data);
+                &rgb
+            } else {
+                &pixels.data
+            };
+            JpegEncoder::new_with_quality(&mut bytes, quality.clamp(1, 100))
+                .write_image(data, width, height, ExtendedColorType::Rgb8)
+                .map_err(|_| ProcessError::Encode)?;
+        }
+        OutputFormat::Png => PngEncoder::new(&mut bytes)
+            .write_image(&pixels.data, width, height, color)
+            .map_err(|_| ProcessError::Encode)?,
+        OutputFormat::Webp => {
+            let data = if pixels.has_alpha {
+                WebpPixels::Rgba(&pixels.data)
+            } else {
+                WebpPixels::Rgb(&pixels.data)
+            };
+            bytes = webp_encoder::encode_webp(data, width, height, quality)
+                .map_err(|_| ProcessError::Encode)?;
+        }
+    }
+    Ok(bytes)
+}
+
+fn drop_alpha(rgba: &[u8]) -> Vec<u8> {
+    let mut rgb = Vec::with_capacity(rgba.len() / 4 * 3);
+    for [red, green, blue, _] in rgba.as_chunks::<4>().0 {
+        rgb.extend_from_slice(&[*red, *green, *blue]);
+    }
+    rgb
+}
+
+/// Writes through a temporary file, so readers never see half an image.
+fn write(path: &Path, bytes: &[u8]) -> Result<(), ProcessError> {
+    let folder = path.parent().expect("cache files are in a folder");
+    std::fs::create_dir_all(folder).map_err(ProcessError::Write)?;
+    let temporary = path.with_extension(format!("{}.tmp", std::process::id()));
+    std::fs::write(&temporary, bytes).map_err(ProcessError::Write)?;
+    std::fs::rename(&temporary, path).map_err(ProcessError::Write)
+}

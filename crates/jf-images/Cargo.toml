@@ -9,8 +9,12 @@ license.workspace = true
 workspace = true
 
 [dependencies]
+jf-core = { path = "../jf-core" }
+fast_image_resize = { workspace = true }
 image = { workspace = true }
+libwebp-sys = { workspace = true }
 thiserror = { workspace = true }
+tracing = { workspace = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }
