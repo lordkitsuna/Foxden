@@ -15,30 +15,25 @@ use crate::ApiError;
 use crate::AppState;
 use crate::MediaBatch;
 use crate::StreamRequest;
-use crate::item_list;
 use crate::playback_info;
 
-/// The item a stream request names and the source it streams.
+/// The source a stream request streams of `item`.
 ///
 /// # Errors
-/// The item is unknown, a live stream is named (none can be open) or the
-/// source is unknown (404); the item has no source (400).
-pub async fn resolve(
+/// A live stream is named (none can be open) or the source is unknown
+/// (404); the item has no source (400).
+pub async fn source_of(
     state: &AppState,
+    item: &Item,
     request: &StreamRequest,
-) -> Result<(Item, MediaSource), ApiError> {
-    // Jellyfin looks the item up without a user.
-    let item = item_list::item(state, request.item_id)
-        .await?
-        .ok_or(ApiError::Exception(StatusCode::NOT_FOUND))?;
+) -> Result<MediaSource, ApiError> {
     let live = request.live_stream_id.as_deref();
     if live.is_some_and(|id| !id.trim().is_empty()) {
         return Err(ApiError::Exception(StatusCode::NOT_FOUND));
     }
-    let batch = MediaBatch::load(state, std::slice::from_ref(&item), None).await?;
-    let sources = playback_info::playback_media_sources(&batch, &item, None);
-    let source = choose_source(sources, request.media_source_id.as_deref(), item.id)?;
-    Ok((item, source))
+    let batch = MediaBatch::load(state, std::slice::from_ref(item), None).await?;
+    let sources = playback_info::playback_media_sources(&batch, item, None);
+    choose_source(sources, request.media_source_id.as_deref(), item.id)
 }
 
 /// The requested source: the first without an id, the one with that id

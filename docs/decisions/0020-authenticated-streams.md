@@ -1,0 +1,28 @@
+# 0020. Stream routes require a token
+
+## Context
+
+Jellyfin 10.11 serves `/Videos/{itemId}/stream[.{container}]` and
+`/Audio/{itemId}/stream[.{container}]` without `[Authorize]`, and looks
+the item up without a user. Item ids are an MD5 of the item's type and
+path, so a guessed path gives a working URL to the file for anyone who
+can reach the server. The URLs the server and the official clients build
+(`TranscodingUrl`, the web client's direct-play URLs, cast receivers)
+carry `ApiKey` or `api_key`.
+
+## Decision
+
+The four stream routes (GET and HEAD) take the default policy: a valid
+token from any of the usual places (authorization headers, `ApiKey` or
+`api_key` in the query). The item must be one the token's user may see;
+an API key sees every item. The user was asked on 2026-12-06 and this
+was the recommended default; it can be reverted by giving these routes
+an anonymous policy.
+
+## Consequences
+
+A client that builds a stream URL with no token gets a 401; none of the
+official clients do. Users restricted to some libraries can no longer
+stream items outside them by id. Later progressive routes that work the
+same way (`/Audio/{itemId}/universal`, Phase 12's transcodes) follow
+this decision.

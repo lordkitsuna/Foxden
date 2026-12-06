@@ -46,6 +46,7 @@ use crate::search_routes::SEARCH_ROUTES;
 use crate::session_routes::SESSION_ROUTES;
 use crate::splashscreen_routes::SPLASHSCREEN_ROUTES;
 use crate::startup_routes::STARTUP_ROUTES;
+use crate::stream_routes::STREAM_ROUTES;
 use crate::suggestions_routes::HIDDEN_SUGGESTIONS_ROUTES;
 use crate::suggestions_routes::SUGGESTIONS_ROUTES;
 use crate::system_admin_routes::SYSTEM_ADMIN_ROUTES;
@@ -98,6 +99,7 @@ pub const ROUTE_TABLES: &[&[ApiRoute]] = &[
     SESSION_ROUTES,
     SPLASHSCREEN_ROUTES,
     STARTUP_ROUTES,
+    STREAM_ROUTES,
     SUGGESTIONS_ROUTES,
     SYSTEM_ROUTES,
     SYSTEM_ADMIN_ROUTES,

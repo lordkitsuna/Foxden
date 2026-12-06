@@ -1888,3 +1888,15 @@ commit hashes here; `git log --oneline` has them.
   without a user check, source choice with Jellyfin's quirks, output
   container, content type); `playback_info::playback_media_sources`.
 - Tests: unit tests; mutation-checked.
+
+## P10.4b: static streams
+- jf-api `file_response` (ASP.NET 9 `FileResultHelper`/`RangeHelper`,
+  read from the aspnetcore release/9.0 sources: preconditions, single
+  ranges, 416, `If-Range`, HEAD; streamed with `ReaderStream`) and
+  `stream_routes` (`STREAM_ROUTES`: the eight GET/HEAD stream routes,
+  static only). `static_stream::source_of` takes the visible item.
+- ADR 0020 (stream routes require a token; the user was asked, this was
+  the recommended default).
+- matchit 0.8 takes `stream.{container}` beside `stream` (checked).
+- Tests: `file_response` unit tests, `crates/jf-api/tests/stream_routes.rs`
+  on real files; mutation-checked.

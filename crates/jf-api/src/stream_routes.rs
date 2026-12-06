@@ -1,0 +1,187 @@
+//! The progressive stream routes of `VideosController` and
+//! `AudioController` (`GetVideoStream`, `GetAudioStream` and their
+//! `stream.{container}` forms, GET and HEAD), static only until Phase 12
+//! transcodes. ADR 0020: they require a token.
+
+use std::path::Path;
+
+use axum::extract::RawPathParams;
+use axum::extract::State;
+use axum::http::HeaderMap;
+use axum::http::Method;
+use axum::http::StatusCode;
+use axum::response::Response;
+use axum::routing::on;
+use jf_core::ItemId;
+use jf_media::MediaProtocol;
+
+use crate::ApiError;
+use crate::ApiRoute;
+use crate::AppState;
+use crate::Authorized;
+use crate::DefaultPolicy;
+use crate::Negotiation;
+use crate::QueryParams;
+use crate::StreamRequest;
+use crate::UserItemTarget;
+use crate::file_response;
+use crate::media_info_routes;
+use crate::static_stream;
+use crate::user_checks;
+
+/// The stream routes.
+pub const STREAM_ROUTES: &[ApiRoute] = &[
+    ApiRoute {
+        method: Method::GET,
+        path: "/Videos/{itemId}/stream",
+        endpoint: |filter| on(filter, video_stream),
+    },
+    ApiRoute {
+        method: Method::HEAD,
+        path: "/Videos/{itemId}/stream",
+        endpoint: |filter| on(filter, video_stream),
+    },
+    ApiRoute {
+        method: Method::GET,
+        path: "/Videos/{itemId}/stream.{container}",
+        endpoint: |filter| on(filter, video_stream),
+    },
+    ApiRoute {
+        method: Method::HEAD,
+        path: "/Videos/{itemId}/stream.{container}",
+        endpoint: |filter| on(filter, video_stream),
+    },
+    ApiRoute {
+        method: Method::GET,
+        path: "/Audio/{itemId}/stream",
+        endpoint: |filter| on(filter, audio_stream),
+    },
+    ApiRoute {
+        method: Method::HEAD,
+        path: "/Audio/{itemId}/stream",
+        endpoint: |filter| on(filter, audio_stream),
+    },
+    ApiRoute {
+        method: Method::GET,
+        path: "/Audio/{itemId}/stream.{container}",
+        endpoint: |filter| on(filter, audio_stream),
+    },
+    ApiRoute {
+        method: Method::HEAD,
+        path: "/Audio/{itemId}/stream.{container}",
+        endpoint: |filter| on(filter, audio_stream),
+    },
+];
+
+/// Which controller answers: video streams statically only on the
+/// `static` query flag, audio also on `Params`' static value.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum StreamKind {
+    Video,
+    Audio,
+}
+
+/// The request's parts every stream route reads.
+struct StreamCall {
+    authorized: Authorized<DefaultPolicy>,
+    state: AppState,
+    target: UserItemTarget,
+    route: RawPathParams,
+    params: QueryParams,
+    method: Method,
+    headers: HeaderMap,
+    negotiation: Negotiation,
+}
+
+#[expect(clippy::too_many_arguments, reason = "axum extractors")]
+async fn video_stream(
+    authorized: Authorized<DefaultPolicy>,
+    State(state): State<AppState>,
+    target: UserItemTarget,
+    route: RawPathParams,
+    params: QueryParams,
+    negotiation: Negotiation,
+    method: Method,
+    headers: HeaderMap,
+) -> Result<Response, ApiError> {
+    let call = StreamCall {
+        authorized,
+        state,
+        target,
+        route,
+        params,
+        method,
+        headers,
+        negotiation,
+    };
+    stream(call, StreamKind::Video).await
+}
+
+#[expect(clippy::too_many_arguments, reason = "axum extractors")]
+async fn audio_stream(
+    authorized: Authorized<DefaultPolicy>,
+    State(state): State<AppState>,
+    target: UserItemTarget,
+    route: RawPathParams,
+    params: QueryParams,
+    negotiation: Negotiation,
+    method: Method,
+    headers: HeaderMap,
+) -> Result<Response, ApiError> {
+    let call = StreamCall {
+        authorized,
+        state,
+        target,
+        route,
+        params,
+        method,
+        headers,
+        negotiation,
+    };
+    stream(call, StreamKind::Audio).await
+}
+
+/// `GetVideoStream`/`AudioHelper.GetAudioStream` for static requests.
+async fn stream(call: StreamCall, kind: StreamKind) -> Result<Response, ApiError> {
+    let item_id = call.target.item_id.unwrap_or_default();
+    let mut route_container = None;
+    for (name, value) in &call.route {
+        if name == "container" {
+            route_container = Some(value);
+        }
+    }
+    let request = StreamRequest::read(ItemId::from_uuid(item_id), route_container, &call.params)?;
+    let info = &call.authorized.auth.info;
+    let (_, item) =
+        media_info_routes::user_and_item(&call.state, info, None, Some(item_id)).await?;
+    let source = static_stream::source_of(&call.state, &item, &request).await?;
+    let wants_static = match kind {
+        StreamKind::Video => request.static_flag,
+        StreamKind::Audio => request.is_static,
+    };
+    if !wants_static {
+        return Err(no_transcoder());
+    }
+    if source.protocol != MediaProtocol::File {
+        // Jellyfin proxies static HTTP sources; remote sources are not
+        // proxied yet.
+        let text = format!(
+            "Input protocol {} cannot be streamed statically",
+            source.protocol.as_str()
+        );
+        return user_checks::status_text(&call.negotiation, StatusCode::BAD_REQUEST, &text);
+    }
+    // Jellyfin transcodes DVD and Blu-ray folders even when asked for
+    // the file; library sources are always plain video files.
+    let path = source.path.as_deref().unwrap_or_default();
+    let container = static_stream::output_container(&request, &source);
+    let content_type = static_stream::content_type(&container, path);
+    file_response::physical_file(&call.method, &call.headers, Path::new(path), &content_type).await
+}
+
+/// A request Jellyfin would transcode: no transcoder before Phase 12,
+/// answered as Jellyfin answers an ffmpeg that cannot start.
+fn no_transcoder() -> ApiError {
+    tracing::warn!("a stream asked for transcoding, which is not available yet");
+    ApiError::Exception(StatusCode::INTERNAL_SERVER_ERROR)
+}

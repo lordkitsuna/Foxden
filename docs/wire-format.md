@@ -1478,3 +1478,34 @@ one file.
 - `POST /Videos/MergeVersions?ids=` (elevated): `ids` required (the
   validation problem); otherwise 400 with the text "Merging versions is
   not supported: every video is a separate item." Nothing is merged.
+
+## Static streams (`/Videos|Audio/{itemId}/stream[.{container}]`, GET and HEAD)
+
+`GetVideoStream`, `AudioHelper.GetAudioStream`, `StreamingHelpers.
+GetStreamingState` and ASP.NET's `PhysicalFileResult`
+(`jf_api::stream_routes`, `static_stream`, `file_response`,
+`StreamRequest`; `jf_core::mime_types`).
+- ADR 0020: a token is required (Jellyfin needs none), from any usual
+  place (`api_key`/`ApiKey` in the URL included), and the item must be
+  visible to its user (404 otherwise; API keys see all).
+- Video streams the file only with `static=true`; audio also with the
+  legacy `Params`' fourth value. Anything else asks for a transcode: 500
+  through the exception path until Phase 12 (what Jellyfin answers when
+  ffmpeg cannot start).
+- The source: the first, the one whose id equals `mediaSourceId` (case
+  counts), or the first when that id is the item's own in any GUID form;
+  another id or a non-blank `liveStreamId`: 404 (Jellyfin fails with a
+  500); no source (a folder): 400 (Jellyfin's `ArgumentOutOfRange`).
+  A source that is not a local file: 400 text "Input protocol Http
+  cannot be streamed statically" (Jellyfin proxies HTTP sources; not
+  yet).
+- `Content-Type`: the type of the route's or `container` query's
+  container, else the source container's, else the file's
+  (`MimeTypes`: e.g. `video/x-matroska`, `audio/mpeg` for mp3,
+  `video/m2ts`, `model/vnd.mts` for `.mts`).
+- The file as `PhysicalFileResult` sends it: `Last-Modified` (whole
+  seconds), no `ETag`, `Accept-Ranges: bytes`, `If-Modified-Since` (304)
+  and `If-Unmodified-Since` (412; future dates ignored), one byte range
+  (`bytes=a-b`, `a-`, `-n`; any unit token; several ranges or an invalid
+  one send the whole file; unsatisfiable: 416 with `Content-Range:
+  bytes */<length>`), `If-Range` dates. A missing file: 404.

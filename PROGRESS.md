@@ -149,6 +149,9 @@ P10.4 is split into a-c in PLAN.md. P10.4a adds Jellyfin's MIME types
 `scripts/gen-mime-types.py`), the progressive stream request
 (`jf_api::StreamRequest`) and the static part of `GetStreamingState`
 (`jf_api::static_stream`: item, source, output container, content type).
+P10.4b serves static streams (`jf_api::stream_routes`, `file_response`:
+ASP.NET's range and conditional handling); ADR 0020 makes them require a
+token. Non-static streams answer 500 until Phase 12.
 Phase 7 (library scanning) is in progress: P7.0 gives jf-db a scan
 write path: batch saves (`ItemRepository::save_many`) and ancestor writes
 (`save_ancestors`, subtree moves in `set_ancestors`) that rewrite only
@@ -202,7 +205,5 @@ for P20.9. ADR 0012: wire shape stays exact, values parsed from user data
 may be corrected.
 
 ## Next
-P10.4b: the file responder (ASP.NET `PhysicalFileResult` with ranges)
-and the four stream routes, static only. Waiting on the user: whether the
-stream routes require a token (asked 2026-12-06; recommended yes, the
-default if no answer; record as an ADR).
+P10.4c: `/Audio/{itemId}/universal` and `/Items/{itemId}/Download`,
+`/Items/{itemId}/File`.

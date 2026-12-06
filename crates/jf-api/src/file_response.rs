@@ -1,0 +1,516 @@
+//! ASP.NET's `PhysicalFileResult` with range processing (Jellyfin
+//! `FileStreamResponseHelpers.GetStaticFileResult`), after .NET 9's
+//! `FileResultHelper` and `RangeHelper`: `Last-Modified` (no `ETag`),
+//! conditional requests, single byte ranges, `HEAD`.
+
+use std::io::SeekFrom;
+use std::path::Path;
+
+use axum::body::Body;
+use axum::http::HeaderMap;
+use axum::http::HeaderValue;
+use axum::http::Method;
+use axum::http::StatusCode;
+use axum::http::header;
+use axum::http::header::HeaderName;
+use axum::response::Response;
+use chrono::DateTime;
+use chrono::SubsecRound;
+use chrono::Utc;
+
+use crate::ApiError;
+
+/// `PreconditionState`, in ASP.NET's order: the greatest state wins.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Precondition {
+    Unspecified,
+    NotModified,
+    ShouldProcess,
+    Failed,
+}
+
+/// A byte range of the file, both ends included.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ByteRange {
+    pub first: u64,
+    pub last: u64,
+}
+
+impl ByteRange {
+    #[must_use]
+    pub const fn byte_count(self) -> u64 {
+        self.last - self.first + 1
+    }
+}
+
+/// What to answer: status, headers and the part of the file to send.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FilePlan {
+    pub status: StatusCode,
+    pub headers: Vec<(HeaderName, String)>,
+    /// `None`: no body.
+    pub body: Option<ByteRange>,
+}
+
+/// The file's facts the answer depends on.
+#[derive(Debug, Clone, Copy)]
+pub struct FileFacts<'a> {
+    pub length: u64,
+    pub modified: DateTime<Utc>,
+    pub content_type: &'a str,
+}
+
+/// `FileResultHelper.SetHeadersAndLog` with range processing on.
+#[must_use]
+pub fn plan(
+    method: &Method,
+    request: &HeaderMap,
+    file: FileFacts<'_>,
+    now: DateTime<Utc>,
+) -> FilePlan {
+    let modified = file.modified.trunc_subsecs(0);
+    let state = precondition(request, modified, now.trunc_subsecs(0));
+    let mut headers = vec![(header::LAST_MODIFIED, http_date(modified))];
+    let status = match state {
+        Precondition::NotModified => Some(StatusCode::NOT_MODIFIED),
+        Precondition::Failed => Some(StatusCode::PRECONDITION_FAILED),
+        Precondition::Unspecified | Precondition::ShouldProcess => None,
+    };
+    if let Some(status) = status {
+        return FilePlan {
+            status,
+            headers,
+            body: None,
+        };
+    }
+    headers.push((header::CONTENT_TYPE, file.content_type.to_owned()));
+    headers.push((header::ACCEPT_RANGES, "bytes".to_owned()));
+    let is_head = method == Method::HEAD;
+    let whole = (file.length > 0).then(|| ByteRange {
+        first: 0,
+        last: file.length - 1,
+    });
+    let full = |mut headers: Vec<(HeaderName, String)>| {
+        headers.push((header::CONTENT_LENGTH, file.length.to_string()));
+        let body = if is_head { None } else { whole };
+        FilePlan {
+            status: StatusCode::OK,
+            headers,
+            body,
+        }
+    };
+    let may_range = (is_head || method == Method::GET) && if_range_valid(request, modified);
+    if !may_range {
+        return full(headers);
+    }
+    match requested_range(request, file.length) {
+        RangeRequest::None => full(headers),
+        RangeRequest::Unsatisfiable => {
+            headers.push((header::CONTENT_RANGE, format!("bytes */{}", file.length)));
+            headers.push((header::CONTENT_LENGTH, "0".to_owned()));
+            FilePlan {
+                status: StatusCode::RANGE_NOT_SATISFIABLE,
+                headers,
+                body: None,
+            }
+        }
+        RangeRequest::Range(range) => {
+            let content_range = format!("bytes {}-{}/{}", range.first, range.last, file.length);
+            headers.push((header::CONTENT_RANGE, content_range));
+            headers.push((header::CONTENT_LENGTH, range.byte_count().to_string()));
+            let body = (!is_head).then_some(range);
+            FilePlan {
+                status: StatusCode::PARTIAL_CONTENT,
+                headers,
+                body,
+            }
+        }
+    }
+}
+
+/// `GetPreconditionState` without an entity tag: only the date headers
+/// count, and dates in the future are ignored.
+fn precondition(request: &HeaderMap, modified: DateTime<Utc>, now: DateTime<Utc>) -> Precondition {
+    let past = |name: HeaderName| header_date(request, &name).filter(|date| *date <= now);
+    let modified_since = match past(header::IF_MODIFIED_SINCE) {
+        Some(since) if since < modified => Precondition::ShouldProcess,
+        Some(_) => Precondition::NotModified,
+        None => Precondition::Unspecified,
+    };
+    let unmodified_since = match past(header::IF_UNMODIFIED_SINCE) {
+        Some(since) if since >= modified => Precondition::ShouldProcess,
+        Some(_) => Precondition::Failed,
+        None => Precondition::Unspecified,
+    };
+    modified_since.max(unmodified_since)
+}
+
+/// `IfRangeValid`: a date older than the file drops the range; an entity
+/// tag cannot mismatch, as the file has none.
+fn if_range_valid(request: &HeaderMap, modified: DateTime<Utc>) -> bool {
+    header_date(request, &header::IF_RANGE).is_none_or(|date| modified <= date)
+}
+
+/// `RangeHelper.ParseRange` and `NormalizeRange`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum RangeRequest {
+    /// No range, an invalid one or several: the whole file.
+    None,
+    Unsatisfiable,
+    Range(ByteRange),
+}
+
+fn requested_range(request: &HeaderMap, length: u64) -> RangeRequest {
+    let mut values = request.get_all(header::RANGE).iter();
+    let (Some(value), None) = (values.next(), values.next()) else {
+        return RangeRequest::None;
+    };
+    let Ok(text) = value.to_str() else {
+        return RangeRequest::None;
+    };
+    if text.is_empty() || text.contains(',') {
+        return RangeRequest::None;
+    }
+    let Some((first, last)) = parse_range(text) else {
+        return RangeRequest::None;
+    };
+    if length == 0 {
+        return RangeRequest::Unsatisfiable;
+    }
+    match (first, last) {
+        (Some(first), _) if first >= length => RangeRequest::Unsatisfiable,
+        (Some(first), last) => {
+            let last = last.filter(|last| *last < length).unwrap_or(length - 1);
+            RangeRequest::Range(ByteRange { first, last })
+        }
+        (None, Some(0) | None) => RangeRequest::Unsatisfiable,
+        (None, Some(suffix)) => {
+            let bytes = suffix.min(length);
+            RangeRequest::Range(ByteRange {
+                first: length - bytes,
+                last: length - 1,
+            })
+        }
+    }
+}
+
+/// `RangeHeaderValue` with one item: `<unit>=<from>-[<to>]` or
+/// `<unit>=-<suffix>`; any token as the unit, as ASP.NET does not check
+/// it; `from` past `to` is invalid.
+fn parse_range(text: &str) -> Option<(Option<u64>, Option<u64>)> {
+    let (unit, spec) = text.split_once('=')?;
+    let unit = unit.trim();
+    let is_token = |c: char| c.is_ascii_alphanumeric() || "!#$%&'*+-.^_`|~".contains(c);
+    if unit.is_empty() || !unit.chars().all(is_token) {
+        return None;
+    }
+    let (from, to) = spec.trim().split_once('-')?;
+    let number = |part: &str| -> Option<Option<u64>> {
+        let part = part.trim();
+        if part.is_empty() {
+            return Some(None);
+        }
+        if !part.bytes().all(|byte| byte.is_ascii_digit()) {
+            return None;
+        }
+        part.parse::<u64>().ok().map(Some)
+    };
+    let (from, to) = (number(from)?, number(to)?);
+    match (from, to) {
+        (None, None) => None,
+        (Some(from), Some(to)) if from > to => None,
+        range => Some(range),
+    }
+}
+
+fn header_date(request: &HeaderMap, name: &HeaderName) -> Option<DateTime<Utc>> {
+    let value = request.get(name)?.to_str().ok()?;
+    DateTime::parse_from_rfc2822(value.trim())
+        .ok()
+        .map(|date| date.with_timezone(&Utc))
+}
+
+fn http_date(date: DateTime<Utc>) -> String {
+    date.format("%a, %d %b %Y %H:%M:%S GMT").to_string()
+}
+
+/// Sends `path` as `PhysicalFileResult` does.
+///
+/// # Errors
+/// The file is missing (Jellyfin's `FileNotFoundException`: 404) or
+/// cannot be read.
+pub async fn physical_file(
+    method: &Method,
+    request: &HeaderMap,
+    path: &Path,
+    content_type: &str,
+) -> Result<Response, ApiError> {
+    use tokio::io::AsyncReadExt;
+    use tokio::io::AsyncSeekExt;
+
+    let not_found = |_| ApiError::Exception(StatusCode::NOT_FOUND);
+    let metadata = tokio::fs::metadata(path).await.map_err(not_found)?;
+    if !metadata.is_file() {
+        return Err(ApiError::Exception(StatusCode::NOT_FOUND));
+    }
+    let modified = metadata
+        .modified()
+        .map_or_else(|_| Utc::now(), DateTime::<Utc>::from);
+    let facts = FileFacts {
+        length: metadata.len(),
+        modified,
+        content_type,
+    };
+    let plan = plan(method, request, facts, Utc::now());
+    let body = match plan.body {
+        Some(range) => {
+            let mut file = tokio::fs::File::open(path).await.map_err(not_found)?;
+            file.seek(SeekFrom::Start(range.first))
+                .await
+                .map_err(|error| ApiError::Internal(error.to_string()))?;
+            let stream = tokio_util::io::ReaderStream::new(file.take(range.byte_count()));
+            Body::from_stream(stream)
+        }
+        None => Body::empty(),
+    };
+    let mut response = Response::new(body);
+    *response.status_mut() = plan.status;
+    for (name, value) in plan.headers {
+        let value =
+            HeaderValue::from_str(&value).map_err(|error| ApiError::Internal(error.to_string()))?;
+        response.headers_mut().insert(name, value);
+    }
+    Ok(response)
+}
+
+#[cfg(test)]
+mod tests {
+    use axum::http::HeaderMap;
+    use axum::http::HeaderValue;
+    use axum::http::Method;
+    use axum::http::StatusCode;
+    use axum::http::header;
+    use axum::http::header::HeaderName;
+    use chrono::DateTime;
+    use chrono::TimeZone;
+    use chrono::Utc;
+
+    use super::ByteRange;
+    use super::FileFacts;
+    use super::FilePlan;
+    use super::plan;
+
+    fn modified() -> DateTime<Utc> {
+        Utc.with_ymd_and_hms(2026, 1, 2, 3, 4, 5)
+            .single()
+            .expect("date")
+            + chrono::Duration::milliseconds(700)
+    }
+
+    fn answer(method: &Method, headers: &[(HeaderName, &str)], length: u64) -> FilePlan {
+        let mut request = HeaderMap::new();
+        for (name, value) in headers {
+            request.append(name, HeaderValue::from_str(value).expect("value"));
+        }
+        let now = Utc
+            .with_ymd_and_hms(2026, 6, 1, 0, 0, 0)
+            .single()
+            .expect("now");
+        plan(
+            method,
+            &request,
+            FileFacts {
+                length,
+                modified: modified(),
+                content_type: "video/mp4",
+            },
+            now,
+        )
+    }
+
+    fn header<'a>(plan: &'a FilePlan, name: &HeaderName) -> Option<&'a str> {
+        plan.headers
+            .iter()
+            .find(|(known, _)| known == name)
+            .map(|(_, value)| value.as_str())
+    }
+
+    fn range(first: u64, last: u64) -> Option<ByteRange> {
+        Some(ByteRange { first, last })
+    }
+
+    #[test]
+    fn whole_file() {
+        let full = answer(&Method::GET, &[], 1000);
+        assert_eq!((full.status, full.body), (StatusCode::OK, range(0, 999)));
+        assert_eq!(
+            header(&full, &header::LAST_MODIFIED),
+            Some("Fri, 02 Jan 2026 03:04:05 GMT")
+        );
+        assert_eq!(header(&full, &header::CONTENT_TYPE), Some("video/mp4"));
+        assert_eq!(header(&full, &header::CONTENT_LENGTH), Some("1000"));
+        assert_eq!(header(&full, &header::ACCEPT_RANGES), Some("bytes"));
+        assert_eq!(header(&full, &header::ETAG), None);
+        let head = answer(&Method::HEAD, &[], 1000);
+        assert_eq!((head.status, head.body), (StatusCode::OK, None));
+        assert_eq!(header(&head, &header::CONTENT_LENGTH), Some("1000"));
+        assert_eq!(answer(&Method::GET, &[], 0).body, None, "empty file");
+    }
+
+    #[test]
+    fn ranges() {
+        // The requested range, and the bytes sent (`None`: 416).
+        let cases = [
+            ("bytes=0-99", Some((0, 99))),
+            ("bytes=900-", Some((900, 999))),
+            ("bytes=900-5000", Some((900, 999))),
+            ("bytes=-100", Some((900, 999))),
+            ("bytes=-5000", Some((0, 999))),
+            (" Bytes = 5 - 5 ", Some((5, 5))),
+            ("items=0-1", Some((0, 1))),
+            ("bytes=1000-", None),
+            ("bytes=-0", None),
+        ];
+        for (value, sent) in cases {
+            let plan = answer(&Method::GET, &[(header::RANGE, value)], 1000);
+            let content_range = header(&plan, &header::CONTENT_RANGE);
+            match sent {
+                Some((first, last)) => {
+                    assert_eq!(
+                        (plan.status, plan.body),
+                        (StatusCode::PARTIAL_CONTENT, range(first, last)),
+                        "{value}"
+                    );
+                    assert_eq!(
+                        content_range,
+                        Some(format!("bytes {first}-{last}/1000").as_str()),
+                        "{value}"
+                    );
+                }
+                None => {
+                    assert_eq!(
+                        (plan.status, plan.body),
+                        (StatusCode::RANGE_NOT_SATISFIABLE, None),
+                        "{value}"
+                    );
+                    assert_eq!(content_range, Some("bytes */1000"), "{value}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn range_edges() {
+        for ignored in [
+            "bytes=0-1,5-6",
+            "bytes=5-1",
+            "bytes=a-b",
+            "bytes=-",
+            "by tes=0-1",
+            "=0-1",
+            "bytes=+5-6",
+            "bytes 0-1",
+        ] {
+            let plan = answer(&Method::GET, &[(header::RANGE, ignored)], 1000);
+            assert_eq!(
+                (plan.status, plan.body),
+                (StatusCode::OK, range(0, 999)),
+                "{ignored}"
+            );
+            assert_eq!(header(&plan, &header::CONTENT_RANGE), None, "{ignored}");
+        }
+        let partial = answer(&Method::GET, &[(header::RANGE, "bytes=0-99")], 1000);
+        assert_eq!(header(&partial, &header::CONTENT_LENGTH), Some("100"));
+        let refused = answer(&Method::GET, &[(header::RANGE, "bytes=2000-")], 1000);
+        assert_eq!(header(&refused, &header::CONTENT_LENGTH), Some("0"));
+        let head = answer(&Method::HEAD, &[(header::RANGE, "bytes=0-9")], 1000);
+        assert_eq!(
+            (head.status, head.body),
+            (StatusCode::PARTIAL_CONTENT, None)
+        );
+        let post = answer(&Method::POST, &[(header::RANGE, "bytes=0-9")], 1000);
+        assert_eq!(post.status, StatusCode::OK, "ranges only for GET and HEAD");
+        let twice = answer(
+            &Method::GET,
+            &[(header::RANGE, "bytes=0-1"), (header::RANGE, "bytes=2-3")],
+            1000,
+        );
+        assert_eq!(twice.status, StatusCode::OK, "two Range headers");
+        for range in ["bytes=0-1", "bytes=-5"] {
+            let empty = answer(&Method::GET, &[(header::RANGE, range)], 0);
+            assert_eq!(empty.status, StatusCode::RANGE_NOT_SATISFIABLE, "{range}");
+        }
+    }
+
+    #[test]
+    fn conditions() {
+        let same = "Fri, 02 Jan 2026 03:04:05 GMT";
+        let before = "Fri, 02 Jan 2026 03:04:04 GMT";
+        let future = "Fri, 01 Jan 2027 00:00:00 GMT";
+        let not_modified = answer(&Method::GET, &[(header::IF_MODIFIED_SINCE, same)], 1000);
+        assert_eq!(
+            (not_modified.status, not_modified.body),
+            (StatusCode::NOT_MODIFIED, None)
+        );
+        assert_eq!(header(&not_modified, &header::CONTENT_TYPE), None);
+        assert!(header(&not_modified, &header::LAST_MODIFIED).is_some());
+        for (name, value, status) in [
+            (header::IF_MODIFIED_SINCE, before, StatusCode::OK),
+            (header::IF_MODIFIED_SINCE, future, StatusCode::OK),
+            (header::IF_MODIFIED_SINCE, "garbage", StatusCode::OK),
+            (header::IF_UNMODIFIED_SINCE, same, StatusCode::OK),
+            (
+                header::IF_UNMODIFIED_SINCE,
+                before,
+                StatusCode::PRECONDITION_FAILED,
+            ),
+            (header::IF_UNMODIFIED_SINCE, future, StatusCode::OK),
+            (header::IF_NONE_MATCH, "\"x\"", StatusCode::OK),
+            (header::IF_MATCH, "\"x\"", StatusCode::OK),
+        ] {
+            assert_eq!(
+                answer(&Method::GET, &[(name.clone(), value)], 1000).status,
+                status,
+                "{name}: {value}"
+            );
+        }
+        let both = [
+            (header::IF_MODIFIED_SINCE, same),
+            (header::IF_UNMODIFIED_SINCE, before),
+        ];
+        assert_eq!(
+            answer(&Method::GET, &both, 1000).status,
+            StatusCode::PRECONDITION_FAILED,
+            "412 wins"
+        );
+    }
+
+    #[test]
+    fn if_range() {
+        let same = "Fri, 02 Jan 2026 03:04:05 GMT";
+        let before = "Fri, 02 Jan 2026 03:04:04 GMT";
+        let ranged = |if_range: &str| {
+            answer(
+                &Method::GET,
+                &[(header::RANGE, "bytes=0-9"), (header::IF_RANGE, if_range)],
+                1000,
+            )
+            .status
+        };
+        assert_eq!(ranged(same), StatusCode::PARTIAL_CONTENT);
+        assert_eq!(ranged(before), StatusCode::OK, "changed since");
+        assert_eq!(
+            ranged("\"etag\""),
+            StatusCode::PARTIAL_CONTENT,
+            "no entity tag to differ"
+        );
+        let checked = [
+            (header::RANGE, "bytes=0-9"),
+            (header::IF_MODIFIED_SINCE, before),
+        ];
+        assert_eq!(
+            answer(&Method::GET, &checked, 1000).status,
+            StatusCode::PARTIAL_CONTENT
+        );
+    }
+}
