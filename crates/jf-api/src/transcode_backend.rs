@@ -20,6 +20,7 @@ use crate::QueryParams;
 use crate::encoding_query;
 use crate::encoding_query::HlsAction;
 use crate::legacy_params::RequestKind;
+use jf_media::transcoding_job::TranscodingJobKind;
 
 /// Clears the source's transcoding when no backend serves the request its
 /// `TranscodingUrl` would make.
@@ -77,6 +78,7 @@ fn hls_declines(
         request,
         info.media_source.clone(),
         !is_audio,
+        TranscodingJobKind::Hls,
         "m3u8",
         permissions,
         EncoderOptions::default(),

@@ -946,6 +946,25 @@ are replaced by the GPU pipeline (Phase 16).
   transcodes. Stereo downmix filters for all five `DownMixStereoAlgorithm`
   values plus `DownMixAudioBoost`, as `EncodingHelper` builds them, with
   Dave750 as our default (ADR 0011).
+  - P12.3a1 Audio arguments: encoder choice, bit rate and VBR, channels,
+    sample rate, the downmix filters and boost (`GetAudioFilterParam`,
+    `DownMixAlgorithmsHelper`), the HLS audio arguments
+    (`DynamicHlsController.GetAudioArguments`) and the progressive ones
+    (`GetProgressiveVideoAudioArguments`, the audio part of
+    `GetProgressiveAudioFullCommandLine`).
+  - P12.3a2 Video arguments: libx264 (`GetVideoEncoder`,
+    `GetVideoQualityParam`: preset, CRF or bit rate, profile, level), HLS
+    keyframe arguments, the software filter chain (scale, pixel format,
+    deinterlace, frame rate).
+  - P12.3a3 Inputs and whole command lines: `GetInputArgument`, input
+    modifiers and seeking, `-map`, threads; HLS fMP4 and MPEG-TS
+    (`DynamicHlsController.GetCommandLineArguments`) and progressive video
+    and audio command lines, run through jellyfin-ffmpeg on the fixtures.
+  - P12.3a4 HLS through ffmpeg: the master, variant and segment routes
+    start, seek and restart jobs, wait for segments, count requests and
+    record download positions.
+  - P12.3a5 Progressive streams through ffmpeg (a growing output file read
+    as it is written, bytes downloaded recorded).
 - P12.3b (was P11.6) Audio-only transcode path for audio-codec mismatch
   (video copied; audio through the backend chain, i.e. ffmpeg until Phase
   17 makes it native).

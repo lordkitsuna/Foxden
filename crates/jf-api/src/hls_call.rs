@@ -27,6 +27,7 @@ use crate::legacy_params::RequestKind;
 use crate::media_info_routes;
 use crate::static_stream;
 use crate::static_stream::SourceChoice;
+use jf_media::transcoding_job::TranscodingJobKind;
 
 /// An authorized HLS request.
 pub struct HlsCall {
@@ -126,6 +127,7 @@ impl HlsCall {
             request,
             source,
             kind == RequestKind::Video,
+            TranscodingJobKind::Hls,
             "m3u8",
             permissions(info),
             EncoderOptions::default(),

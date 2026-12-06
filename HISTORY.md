@@ -2418,3 +2418,19 @@ commit hashes here; `git log --oneline` has them.
   `start` takes the `FfmpegBinary`. jf-api reads the settings from
   `encoding.toml`.
 - Tests throttle and clean a full-speed jellyfin-ffmpeg HLS encode.
+
+## P12.3a1: audio arguments
+- PLAN.md splits P12.3 into a1 (audio arguments), a2 (video arguments),
+  a3 (inputs and command lines), a4 (HLS through ffmpeg), a5 (progressive
+  through ffmpeg); P12.3b stays.
+- jf-media `down_mix_algorithm` (`DownMixAlgorithm`, Jellyfin's 15
+  filters, `channel_layout`), `audio_arguments` (`AudioArguments`:
+  `hls`, `progressive_video`, `progressive_audio`, `filters`;
+  `audio_encoder`, `encoder_channel_limit`, `vbr_parameters`,
+  `AudioEncodingSettings` with Dave750 and boost 2 by default).
+- `EncodingJob` gains `transcoding` (HLS or progressive), the encoder and
+  HLS channel rules of `GetNumAudioChannelsParam`,
+  `output_audio_sample_rate` and `breaks_on_non_key_frames`.
+- Tests: Jellyfin's argument strings for HLS, audio-only HLS and
+  progressive output, channel rules, VBR steps, and every downmix filter
+  run through jellyfin-ffmpeg with its mixed levels checked.

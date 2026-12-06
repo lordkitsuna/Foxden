@@ -6,11 +6,13 @@
 use jf_core::MediaStream;
 use jf_core::MediaStreamType;
 
+use crate::audio_arguments;
 use crate::encoding_request::EncodingRequest;
 use crate::encoding_request::split_list;
 use crate::media_source::MediaSource;
 use crate::stream_copy;
 use crate::stream_copy::VideoCopyContext;
+use crate::transcoding_job::TranscodingJobKind;
 use crate::video_range;
 
 /// The codec name that means "copy the stream".
@@ -45,6 +47,8 @@ pub struct EncodingJob {
     pub request: EncodingRequest,
     pub media_source: MediaSource,
     pub is_video_request: bool,
+    /// `TranscodingType`.
+    pub transcoding: TranscodingJobKind,
     pub video_stream: Option<MediaStream>,
     pub audio_stream: Option<MediaStream>,
     pub subtitle_stream: Option<MediaStream>,
@@ -66,6 +70,7 @@ impl EncodingJob {
         mut request: EncodingRequest,
         media_source: MediaSource,
         is_video_request: bool,
+        transcoding: TranscodingJobKind,
         url_extension: &str,
         permissions: TranscodePermissions,
         encoders: EncoderOptions,
@@ -105,6 +110,7 @@ impl EncodingJob {
             request,
             media_source,
             is_video_request,
+            transcoding,
             video_stream,
             audio_stream,
             subtitle_stream,
@@ -177,15 +183,59 @@ impl EncodingJob {
         }
     }
 
-    /// `GetNumAudioChannelsParam` for a copy (the transcode limits come
-    /// with Phase 12's encoders).
+    /// `GetNumAudioChannelsParam`: the request's channels within the
+    /// source's; for an encode (judged by the requested codec, before any
+    /// copy is decided) also within the encoder's limit and
+    /// `TranscodingMaxAudioChannels`, and for HLS only 1, 2, 6 or 8.
     fn audio_channels(&self, codec: &str) -> Option<i32> {
         let stream = self.audio_stream.as_ref()?;
         let requested = self.request.requested_audio_channels(codec);
-        match stream.audio.channels.filter(|channels| *channels > 0) {
+        let mut channels = match stream.audio.channels.filter(|channels| *channels > 0) {
             Some(input) => Some(requested.map_or(input, |requested| input.min(requested))),
             None => requested,
+        };
+        if codec.eq_ignore_ascii_case(COPY) {
+            return channels;
         }
+        let limit = audio_arguments::encoder_channel_limit(&audio_arguments::audio_encoder(codec));
+        channels = Some(channels.map_or(limit, |channels| channels.min(limit)));
+        if let (Some(maximum), Some(current)) =
+            (self.request.transcoding_max_audio_channels, channels)
+            && maximum < current
+        {
+            channels = Some(maximum);
+        }
+        if self.transcoding != TranscodingJobKind::Progressive
+            && let Some(current) = channels
+            && ((current > 2 && current < 6) || current == 7)
+        {
+            // Apple's HLS rules: ffmpeg adds an LFE to 5 and 7 channels.
+            channels = Some(match current {
+                5 => 6,
+                7 => 8,
+                _ => 2,
+            });
+        }
+        channels
+    }
+
+    /// `OutputAudioSampleRate`: the source's for static streams and
+    /// copies, else the requested one.
+    #[must_use]
+    pub fn output_audio_sample_rate(&self) -> Option<i32> {
+        if self.request.is_static || self.copies_audio() {
+            return self
+                .audio_stream
+                .as_ref()
+                .and_then(|stream| stream.audio.sample_rate);
+        }
+        self.request.audio_sample_rate
+    }
+
+    /// `EnableBreakOnNonKeyFrames` for a copied video (no live streams).
+    #[must_use]
+    pub fn breaks_on_non_key_frames(&self) -> bool {
+        self.transcoding != TranscodingJobKind::Progressive && self.request.break_on_non_key_frames
     }
 
     /// Whether the video is copied.
@@ -572,6 +622,7 @@ mod tests {
     use super::scale_bitrate;
     use crate::encoding_request::EncodingRequest;
     use crate::media_source::MediaSource;
+    use crate::transcoding_job::TranscodingJobKind;
 
     const ALLOWED: TranscodePermissions = TranscodePermissions {
         video: true,
@@ -613,6 +664,7 @@ mod tests {
             request,
             source(),
             true,
+            TranscodingJobKind::Hls,
             ".m3u8",
             ALLOWED,
             EncoderOptions::default(),
@@ -635,6 +687,7 @@ mod tests {
             request.clone(),
             source(),
             true,
+            TranscodingJobKind::Hls,
             ".m3u8",
             ALLOWED,
             EncoderOptions::default(),
@@ -651,6 +704,7 @@ mod tests {
             request,
             source(),
             true,
+            TranscodingJobKind::Hls,
             ".m3u8",
             forbidden,
             EncoderOptions::default(),
@@ -664,6 +718,7 @@ mod tests {
             request("hevc,h264", "aac"),
             source(),
             true,
+            TranscodingJobKind::Hls,
             ".m3u8",
             ALLOWED,
             EncoderOptions::default(),

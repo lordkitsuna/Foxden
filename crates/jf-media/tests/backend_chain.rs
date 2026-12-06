@@ -12,6 +12,7 @@ use jf_media::backend_chain::FallbackPolicy;
 use jf_media::encoding_job::EncoderOptions;
 use jf_media::encoding_job::TranscodePermissions;
 use jf_media::media_backend::BackendKind;
+use jf_media::transcoding_job::TranscodingJobKind;
 
 fn stream(index: i32, kind: MediaStreamType, codec: &str) -> MediaStream {
     let mut stream = MediaStream::new(index, kind);
@@ -45,6 +46,7 @@ fn job(audio: &str, audio_codecs: &str) -> EncodingJob {
         request,
         source,
         true,
+        TranscodingJobKind::Hls,
         "m3u8",
         permissions,
         EncoderOptions::default(),

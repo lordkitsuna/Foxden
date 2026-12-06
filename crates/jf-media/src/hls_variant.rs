@@ -94,6 +94,7 @@ impl<'job> HlsVariant<'job> {
 
 #[cfg(test)]
 mod tests {
+    use crate::transcoding_job::TranscodingJobKind;
     use jf_core::ItemId;
     use jf_core::MediaStream;
     use jf_core::MediaStreamType;
@@ -124,6 +125,7 @@ mod tests {
             request,
             source,
             true,
+            TranscodingJobKind::Hls,
             "m3u8",
             permissions,
             EncoderOptions::default(),

@@ -275,6 +275,12 @@ throttler and the segment cleaner (jf-media `TranscodingThrottler`,
 `SegmentCleaner`, `JobPacing`, `PacingSettings` from `encoding.toml`;
 `FfmpegBinary::pause_key_supported`); the segment routes record download
 positions from P12.3. P12.2 is done.
+P12.3 is split into a1-a5 and b in PLAN.md. P12.3a1 builds the audio
+arguments (jf-media `AudioArguments`: encoder, bit rate or VBR, channels,
+sample rate, the downmix filters of all five algorithms and the boost,
+`DownMixAlgorithm` with Dave750 by default; HLS and progressive forms);
+`EncodingJob` now knows HLS from progressive and applies Jellyfin's
+channel limits.
 Phase 7 (library scanning) is in progress: P7.0 gives jf-db a scan
 write path: batch saves (`ItemRepository::save_many`) and ancestor writes
 (`save_ancestors`, subtree moves in `set_ancestors`) that rewrite only
@@ -328,6 +334,6 @@ for P20.9. ADR 0012: wire shape stays exact, values parsed from user data
 may be corrected.
 
 ## Next
-P12.3: building ffmpeg arguments (`EncodingHelper`) and serving transcodes
-through the ffmpeg backend: progressive streams and HLS, recording
-download positions for the throttler and cleaner.
+P12.3a2: video arguments (libx264 quality, profile and level, HLS
+keyframes, the software filter chain). Then a3 (inputs and whole command
+lines), a4 (HLS through ffmpeg), a5 (progressive through ffmpeg).

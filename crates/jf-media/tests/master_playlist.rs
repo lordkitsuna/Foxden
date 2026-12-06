@@ -14,6 +14,7 @@ use jf_media::RemuxSource;
 use jf_media::device_profile::SubtitleDeliveryMethod;
 use jf_media::encoding_job::EncoderOptions;
 use jf_media::encoding_job::TranscodePermissions;
+use jf_media::transcoding_job::TranscodingJobKind;
 
 const URL: &str = "main.m3u8?MediaSourceId=abc";
 
@@ -50,6 +51,7 @@ fn job(streams: Vec<MediaStream>, request: EncodingRequest) -> EncodingJob {
         request,
         source,
         true,
+        TranscodingJobKind::Hls,
         "m3u8",
         permissions,
         EncoderOptions::default(),

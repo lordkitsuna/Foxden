@@ -679,3 +679,27 @@ SQL were never affected.
   pause lands. Throttle tests use a long source and count segment files.
 - The runtime key check writes `?q` (Jellyfin writes `?` and lets a null
   encode run out, several seconds at startup).
+
+## ffmpeg arguments (jf-media `audio_arguments`, P12.3)
+
+- Arguments are lists of words (`Vec<String>`), never one string to
+  split: Jellyfin's `-af "…"` quotes become one word without quotes.
+- `EncodingJob::transcoding` (HLS or progressive) changes the output
+  channels: HLS allows only 1, 2, 6 or 8 (5 → 6, 7 → 8, 3 and 4 → 2), and
+  every encode is held to its encoder's limit (lame 2, AC-3 and DTS 6,
+  others 8), judged by the requested codec before copies are decided.
+- The downmix filter is looked up by the stored channel layout, which
+  already lacks ffprobe's `(side)` suffix (as Jellyfin stores it), so
+  `5.1(side)` tracks find the 5.1 filter. With a filter, `-ac` is left
+  out (the filter mixes); without one, `-ac 2` lets ffmpeg mix.
+- Audio-only HLS gets `-ac 2` and no downmix filter, as in Jellyfin.
+- `EncodingOptions` read from `encoding.toml` with missing keys default
+  to 0/false (generated `Default`): a missing `DownMixAudioBoost` would
+  be `volume=0`, silence. The settings that reach `AudioEncodingSettings`
+  must take Jellyfin's defaults (boost 2, VBR off) and Dave750 (ADR 0011)
+  for missing keys.
+- ffmpeg's `pan` accepts input channels that do not exist and still
+  writes stereo; `tests/audio_arguments.rs` checks the mixed levels
+  against the formulas, not just the channel count.
+- Not yet: the subtitle `asetpts` shift (burn-in, P12.4), the progressive
+  audio `-movflags` (whole command lines, P12.3a3).
