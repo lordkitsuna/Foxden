@@ -1364,3 +1364,13 @@ commit hashes here; `git log --oneline` has them.
   for API keys or unknown users.
 - Tests: `tests/display_preferences_routes.rs` (3), unit tests of the
   update and DTO rules; mutation-checked.
+
+## P8.6c: playback reports (user data)
+- jf-core `ResumeSettings::update_play_state` (`UpdatePlayState`),
+  `Item::supports_played_status`/`supports_position_resume`.
+- jf-api `playback_report_routes`: `/Sessions/Playing`,
+  `/Progress`, `/Stopped`, `/Ping`, `/PlayingItems/{itemId}`
+  (start, progress, stop) and the hidden `/Users/{userId}/...` forms;
+  only the user data side (sessions in P14.2). P8.6 is done.
+- Tests: `tests/playback_report_routes.rs` (3), unit tests of the
+  report and resume rules; mutation-checked.

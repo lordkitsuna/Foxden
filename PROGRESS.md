@@ -58,7 +58,9 @@ P8.6 is split into a-c in PLAN.md. P8.6a serves the played and unplayed
 marks (`jf_api::played_items_routes`, batch writes in
 `UserDataRepository::mark_played`/`mark_unplayed`). P8.6b serves display
 preferences (`jf_api::display_preferences_routes`, table
-`display_preferences`).
+`display_preferences`). P8.6c applies playback reports to user data
+(`jf_api::playback_report_routes`, `jf_core::ResumeSettings`); the session
+side waits for P14.2. P8.6 is done.
 Phase 7 (library scanning) is in progress: P7.0 gives jf-db a scan
 write path: batch saves (`ItemRepository::save_many`) and ancestor writes
 (`save_ancestors`, subtree moves in `set_ancestors`) that rewrite only
@@ -112,5 +114,4 @@ for P20.9. ADR 0012: wire shape stays exact, values parsed from user data
 may be corrected.
 
 ## Next
-P8.6c: playback reports (`/Sessions/Playing*`, `/PlayingItems/*`) as far as
-they change user data; the session side stays with P14.2.
+P8.7: Playlists and Collections (split in PLAN.md first).

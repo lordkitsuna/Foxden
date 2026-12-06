@@ -1095,3 +1095,35 @@ Ported in P8.6b (`jf_api::display_preferences_routes`, jf-core
   update adds the new ones beside the old.
 - No user (an API key without `userId`) or an unknown user: `GET` gives
   the defaults and `POST` stores nothing (Jellyfin keeps rows for them).
+
+## Playback reports (`/Sessions/Playing*`, `/PlayingItems/*`)
+
+Ported in P8.6c as far as they change user data
+(`jf_api::playback_report_routes`, `jf_core::ResumeSettings`); all
+answer 204. The obsolete `/Users/{userId}/PlayingItems/...` forms are
+served and, as in Jellyfin, ignore the route's user: reports always
+apply to the caller (none for an API key). The session's additional
+users, now playing, automatic progress, `UserDataChanged` messages and
+transcoding jobs wait for P14.2 and streaming.
+- Start: play count +1, last played now, played only for items with a
+  played state and no resume (songs; a video starts unplayed).
+- Progress with a position: `UpdatePlayState` (below). Audio and
+  subtitle indexes are kept only when the user remembers them, else
+  cleared. Reports without a position still save.
+- Stopped: `Failed` changes nothing; no position counts a full play
+  (play count +1, played, position 0); a negative position is 400
+  (`ArgumentOutOfRangeException`).
+- `UpdatePlayState` with the server's `MinResumePct` (5),
+  `MaxResumePct` (90), `MinResumeDurationSeconds` (300),
+  `MinAudiobookResume`/`MaxAudiobookResume` (5 minutes): no runtime →
+  played; under the minimum share → position 0; over the maximum share,
+  within a second of the end, or shorter than the minimum duration →
+  played, position 0; audio books by minutes in and left; books keep
+  any position. Items without a played state never become played;
+  items without resume (songs, samples, theme videos, trailer extras)
+  keep no position. A negative progress position is stored as 0
+  (Jellyfin stores it).
+- Jellyfin applies reports to any item id; we apply them only to items
+  the user may see (others are ignored, still 204).
+- `/Sessions/Playing/Ping` needs `playSessionId` (validation 400) and
+  otherwise does nothing yet.

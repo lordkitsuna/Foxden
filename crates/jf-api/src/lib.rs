@@ -40,6 +40,7 @@ mod negotiation;
 mod network_interface;
 mod next_up;
 mod next_up_routes;
+mod playback_report_routes;
 mod played_items_routes;
 mod policy;
 mod published_override;

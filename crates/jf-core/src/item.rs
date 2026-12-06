@@ -168,6 +168,51 @@ pub struct Item {
 }
 
 impl Item {
+    /// Whether the item can be played to completion
+    /// (`SupportsPlayedStatus`): videos, audio, books and most folders;
+    /// playlists only of videos.
+    #[must_use]
+    pub fn supports_played_status(&self) -> bool {
+        match self.kind {
+            ItemKind::Movie
+            | ItemKind::Episode
+            | ItemKind::Video
+            | ItemKind::MusicVideo
+            | ItemKind::Trailer
+            | ItemKind::Audio
+            | ItemKind::AudioBook
+            | ItemKind::Book => true,
+            ItemKind::Playlist => self.media_type == Some(MediaType::Video),
+            ItemKind::AggregateFolder
+            | ItemKind::CollectionFolder
+            | ItemKind::UserRootFolder
+            | ItemKind::MusicAlbum
+            | ItemKind::MusicArtist
+            | ItemKind::PhotoAlbum
+            | ItemKind::UserView => false,
+            _ => self.is_folder,
+        }
+    }
+
+    /// Whether a playback position is kept (`SupportsPositionTicksResume`):
+    /// videos other than samples, theme videos and trailer extras; audio
+    /// books and books.
+    #[must_use]
+    pub fn supports_position_resume(&self) -> bool {
+        match self.kind {
+            ItemKind::Movie
+            | ItemKind::Episode
+            | ItemKind::Video
+            | ItemKind::MusicVideo
+            | ItemKind::Trailer => !matches!(
+                self.extra_type,
+                Some(ExtraType::Sample | ExtraType::ThemeVideo | ExtraType::Trailer)
+            ),
+            ItemKind::AudioBook | ItemKind::Book => true,
+            _ => false,
+        }
+    }
+
     /// A new item with the given id, kind and name, created now, and every
     /// other field empty. The sort name starts as the name; the user data
     /// key as the id.

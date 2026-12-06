@@ -1,0 +1,170 @@
+//! Playback reports (`/Sessions/Playing*`, `/PlayingItems/*`) through the
+//! API router: their effect on user data.
+
+mod common;
+
+use axum::http::Method;
+use axum::http::StatusCode;
+use jf_core::Item;
+use jf_core::ItemKind;
+use serde_json::Value;
+use serde_json::json;
+use sqlx::PgPool;
+
+use common::Fixture;
+use common::fixture;
+use common::item;
+use common::post;
+use common::save_under;
+use common::send;
+use common::user_data;
+
+const MINUTE: i64 = 600_000_000;
+
+fn id(item: &Item) -> String {
+    item.id.as_uuid().simple().to_string()
+}
+
+/// A 100-minute movie in Movies.
+async fn long_movie(f: &Fixture) -> Item {
+    let mut movie = item(ItemKind::Movie, "/movies/Ran.mkv", "Ran", Some(&f.movies));
+    movie.is_folder = false;
+    movie.run_time_ticks = Some(100 * MINUTE);
+    save_under(f, &movie, &f.movies).await;
+    movie
+}
+
+async fn stored(f: &Fixture, token: &str, item: &Item) -> Value {
+    let uri = format!("/UserItems/{}/UserData", id(item));
+    user_data(f, token, &uri, None).await
+}
+
+async fn report(f: &Fixture, token: &str, uri: &str, body: &Value) {
+    let (status, text) = post(f, token, uri, body).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{uri}: {text}");
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn start_progress_stop(pool: PgPool) {
+    let f = fixture(pool).await;
+    let movie = long_movie(&f).await;
+    let item_id = json!(id(&movie));
+    report(
+        &f,
+        "admin-token",
+        "/Sessions/Playing",
+        &json!({"ItemId": item_id}),
+    )
+    .await;
+    let data = stored(&f, "admin-token", &movie).await;
+    assert_eq!(
+        (&data["PlayCount"], &data["Played"]),
+        (&json!(1), &json!(false))
+    );
+    assert!(data["LastPlayedDate"].is_string(), "{data}");
+    let progress = json!({"ItemId": item_id, "PositionTicks": 30 * MINUTE, "IsPaused": true});
+    report(&f, "admin-token", "/Sessions/Playing/Progress", &progress).await;
+    let data = stored(&f, "admin-token", &movie).await;
+    assert_eq!(data["PlaybackPositionTicks"], 30 * MINUTE);
+    assert_eq!(data["PlayedPercentage"], 30.0);
+    let early = json!({"ItemId": item_id, "PositionTicks": 2 * MINUTE});
+    report(&f, "admin-token", "/Sessions/Playing/Progress", &early).await;
+    let data = stored(&f, "admin-token", &movie).await;
+    assert_eq!(data["PlaybackPositionTicks"], 0, "under the 5% minimum");
+    let stopped = json!({"ItemId": item_id, "PositionTicks": 95 * MINUTE});
+    report(&f, "admin-token", "/Sessions/Playing/Stopped", &stopped).await;
+    let data = stored(&f, "admin-token", &movie).await;
+    assert_eq!(
+        (
+            &data["Played"],
+            &data["PlaybackPositionTicks"],
+            &data["PlayCount"]
+        ),
+        (&json!(true), &json!(0), &json!(1)),
+        "played to the end"
+    );
+    let failed = json!({"ItemId": item_id, "PositionTicks": 10 * MINUTE, "Failed": true});
+    report(&f, "admin-token", "/Sessions/Playing/Stopped", &failed).await;
+    assert_eq!(
+        stored(&f, "admin-token", &movie).await["PlaybackPositionTicks"],
+        0,
+        "ignored"
+    );
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn obsolete_query_forms(pool: PgPool) {
+    let f = fixture(pool).await;
+    let movie = long_movie(&f).await;
+    let start = format!(
+        "/Users/{}/PlayingItems/{}?canSeek=true",
+        f.users[1].simple(),
+        id(&movie)
+    );
+    let (status, _) = send(&f, Method::POST, "admin-token", &start, None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(
+        stored(&f, "admin-token", &movie).await["PlayCount"],
+        1,
+        "the caller's data"
+    );
+    let progress = format!(
+        "/PlayingItems/{}/Progress?positionTicks={}",
+        id(&movie),
+        40 * MINUTE
+    );
+    let (status, _) = send(&f, Method::POST, "admin-token", &progress, None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(
+        stored(&f, "admin-token", &movie).await["PlaybackPositionTicks"],
+        40 * MINUTE
+    );
+    let stop = format!("/PlayingItems/{}", id(&movie));
+    let (status, _) = send(&f, Method::DELETE, "admin-token", &stop, None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let data = stored(&f, "admin-token", &movie).await;
+    assert_eq!(
+        (&data["Played"], &data["PlayCount"]),
+        (&json!(true), &json!(2)),
+        "no position: a full play"
+    );
+    let bad = format!("/PlayingItems/{}/Progress?positionTicks=abc", id(&movie));
+    let (status, _) = send(&f, Method::POST, "admin-token", &bad, None).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn reports_checked(pool: PgPool) {
+    let f = fixture(pool).await;
+    let heat = json!({"ItemId": id(&f.heat)});
+    report(&f, "erin-token", "/Sessions/Playing", &heat).await;
+    let stored_for_erin = f
+        .database
+        .user_data()
+        .get(f.users[1], &f.heat.user_data_key)
+        .await
+        .expect("reads");
+    assert!(
+        stored_for_erin.is_none(),
+        "an item erin cannot see is not touched"
+    );
+    report(&f, "key-token", "/Sessions/Playing", &heat).await;
+    report(&f, "admin-token", "/Sessions/Playing", &json!({})).await;
+    let negative = json!({"ItemId": id(&f.heat), "PositionTicks": -1});
+    let (status, _) = post(&f, "admin-token", "/Sessions/Playing/Stopped", &negative).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, _) = send(&f, Method::POST, "admin-token", "/Sessions/Playing", None).await;
+    assert_eq!(status, StatusCode::UNSUPPORTED_MEDIA_TYPE, "no body");
+    let (status, _) = send(
+        &f,
+        Method::POST,
+        "admin-token",
+        "/Sessions/Playing/Ping",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let ping = "/Sessions/Playing/Ping?playSessionId=abc";
+    let (status, _) = send(&f, Method::POST, "admin-token", ping, None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+}
