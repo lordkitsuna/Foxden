@@ -74,6 +74,7 @@ mod user_admin_routes;
 mod user_checks;
 mod user_data_batch;
 mod user_dto;
+mod user_image_routes;
 mod user_item_target;
 mod user_library_routes;
 mod user_policy_update;

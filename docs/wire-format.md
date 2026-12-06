@@ -1322,3 +1322,18 @@ P9.1b (`jf_api::image_tags`).
   and the request gets the "does not have an image" 404 (Jellyfin throws,
   500); other failures are 500. The image list shows such an image with
   `Size` 0 until it was fetched.
+
+## User images (`/UserImage`, hidden `/Users/{userId}/Images/...`)
+- Uploads (`POST`): the body is the image in base64 (white space
+  ignored); `Content-Type` must be an image type (`Incorrect
+  ContentType.` 400 otherwise); stored as
+  `<config>/users/<name>/profile.<ext>`, replacing the previous file.
+  Other users need administrator rights (403 from `GetUserId`); users
+  without `EnableUserPreferenceAccess` get 403 `User is not allowed to
+  update the image.` (`... delete the image.` for `DELETE`).
+- `GET`/`HEAD`: `userId` or the caller (400 `UserId is required if
+  unauthenticated` without either), 404 without an image; only `tag` and
+  `format` count (quality 90), as Jellyfin; the hidden forms ignore the
+  type, index and size parameters.
+- `UserDto.PrimaryImageTag`: MD5 of the image path and its upload time in
+  ticks.

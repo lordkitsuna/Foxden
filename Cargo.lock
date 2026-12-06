@@ -1956,6 +1956,7 @@ name = "jf-api"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "base64 0.22.1",
  "chrono",
  "form_urlencoded",
  "getrandom 0.3.4",

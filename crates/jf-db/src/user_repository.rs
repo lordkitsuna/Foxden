@@ -240,6 +240,30 @@ impl<'pool> UserRepository<'pool> {
         Ok(())
     }
 
+    /// Sets (or with `None` clears) the user's profile image; returns
+    /// whether the user exists.
+    ///
+    /// # Errors
+    /// The query fails.
+    pub async fn set_profile_image(
+        &self,
+        id: Uuid,
+        image: Option<(&str, DateTime<Utc>)>,
+    ) -> Result<bool, Error> {
+        let (path, modified) = image.map_or((None, None), |(path, modified)| {
+            (Some(path), Some(modified))
+        });
+        let result = sqlx::query!(
+            "UPDATE users SET profile_image_path = $2, profile_image_modified = $3 WHERE id = $1",
+            id,
+            path,
+            modified,
+        )
+        .execute(self.pool)
+        .await?;
+        Ok(result.rows_affected() > 0)
+    }
+
     /// Full details of these users (in creation order), in one query
     /// whatever their number.
     ///

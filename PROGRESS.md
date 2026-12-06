@@ -105,6 +105,8 @@ processing on blocking threads, `ParallelImageEncodingLimit` at once).
 P9.3b fetches NFO image URLs on first request (jf-providers
 `RemoteImageFetcher`, reqwest on rustls with ring), storing their sizes
 and blurhashes and removing images gone from every URL. P9.3 is done.
+P9.4 is split into a-d. P9.4a serves user profile images
+(`jf_api::user_image_routes`, `UserDto.PrimaryImageTag`).
 Phase 7 (library scanning) is in progress: P7.0 gives jf-db a scan
 write path: batch saves (`ItemRepository::save_many`) and ancestor writes
 (`save_ancestors`, subtree moves in `set_ancestors`) that rewrite only
@@ -158,5 +160,5 @@ for P20.9. ADR 0012: wire shape stays exact, values parsed from user data
 may be corrected.
 
 ## Next
-P9.4: `ImageController` part 2 (user, person, genre... images;
-upload/delete).
+P9.4b: by-name images (`/Artists`, `/Genres`, `/MusicGenres`, `/Persons`,
+`/Studios` `{name}/Images/...`).

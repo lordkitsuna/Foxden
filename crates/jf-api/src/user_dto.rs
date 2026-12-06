@@ -14,7 +14,7 @@ use jf_model::generated::objects::UserDto;
 use jf_model::generated::objects::UserPolicy;
 
 /// `GetUserDto(user)`. `HasPassword` is the default provider's: a stored
-/// hash. `PrimaryImageTag` needs profile images (Phase 9) and is null.
+/// hash.
 #[must_use]
 pub fn user_dto(user: &UserDetails, server: &ServerConfiguration, server_id: &str) -> UserDto {
     let has_password = user
@@ -33,10 +33,25 @@ pub fn user_dto(user: &UserDetails, server: &ServerConfiguration, server_id: &st
         name: Some(user.username.clone()),
         policy: Some(user_policy(user)),
         primary_image_aspect_ratio: None,
-        primary_image_tag: None,
+        primary_image_tag: profile_image_tag(user),
         server_id: Some(server_id.to_owned()),
         server_name: None,
     }
+}
+
+/// `GetImageCacheTag(user)`: the MD5 of the profile image's path and
+/// date in ticks.
+#[must_use]
+pub fn profile_image_tag(user: &UserDetails) -> Option<String> {
+    let path = user.profile_image_path.as_deref()?;
+    let ticks = user
+        .profile_image_modified
+        .map_or(0, jf_core::dotnet_date::ticks);
+    Some(
+        jf_core::md5_guid(&format!("{path}{ticks}"))
+            .simple()
+            .to_string(),
+    )
 }
 
 /// Values of a preference read as GUIDs (`GetPreferenceValues<Guid>`);

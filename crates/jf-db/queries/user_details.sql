@@ -1,6 +1,6 @@
 SELECT
     u.id, u.username, u.password_hash, u.enable_auto_login,
-    u.last_login_date, u.last_activity_date, u.profile_image_path,
+    u.last_login_date, u.last_activity_date, u.profile_image_path, u.profile_image_modified,
     u.subtitle_mode, u.hide_played_in_latest, u.enable_local_password,
     u.play_default_audio_track, u.display_collections_view,
     u.display_missing_episodes, u.audio_language_preference,

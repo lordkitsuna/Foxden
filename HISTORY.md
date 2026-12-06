@@ -1632,3 +1632,14 @@ commit hashes here; `git log --oneline` has them.
 - Tests: `jf-providers/tests/remote_image_fetcher.rs` and
   `jf-api/tests/image_routes.rs` against local HTTP servers;
   mutation-checked. P9.3 is done.
+
+## P9.4a: user images
+- PLAN: P9.4 split into a (user images), b (by-name images), c (item
+  image upload/delete/reindex), d (splashscreen).
+- Added `base64` 0.22.1 (MIT/Apache) to jf-api.
+- jf-db `UserDetails::profile_image_modified`,
+  `UserRepository::set_profile_image`; jf-api `user_image_routes`
+  (`/UserImage` GET/HEAD/POST/DELETE and the hidden `/Users/{userId}/
+  Images/...` forms), `image_routes::send_image` shared with item images,
+  `user_dto::profile_image_tag`.
+- Tests: `jf-api/tests/user_image_routes.rs`; mutation-checked.

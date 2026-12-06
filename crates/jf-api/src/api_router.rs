@@ -48,6 +48,8 @@ use crate::system_admin_routes::SYSTEM_ADMIN_ROUTES;
 use crate::system_routes::SYSTEM_ROUTES;
 use crate::tv_shows_routes::TV_SHOWS_ROUTES;
 use crate::user_admin_routes::USER_ADMIN_ROUTES;
+use crate::user_image_routes::HIDDEN_USER_IMAGE_ROUTES;
+use crate::user_image_routes::USER_IMAGE_ROUTES;
 use crate::user_library_routes::HIDDEN_USER_LIBRARY_ROUTES;
 use crate::user_library_routes::USER_LIBRARY_ROUTES;
 use crate::user_routes::HIDDEN_USER_ROUTES;
@@ -94,6 +96,7 @@ pub const ROUTE_TABLES: &[&[ApiRoute]] = &[
     TV_SHOWS_ROUTES,
     USER_ROUTES,
     USER_ADMIN_ROUTES,
+    USER_IMAGE_ROUTES,
     USER_LIBRARY_ROUTES,
     USER_UPDATE_ROUTES,
     USER_VIEWS_ROUTES,
@@ -116,6 +119,7 @@ pub const HIDDEN_ROUTE_TABLES: &[&[ApiRoute]] = &[
     HIDDEN_USER_ROUTES,
     HIDDEN_USER_UPDATE_ROUTES,
     HIDDEN_USER_VIEWS_ROUTES,
+    HIDDEN_USER_IMAGE_ROUTES,
 ];
 
 /// Paths served outside the API spec (ASP.NET infrastructure).

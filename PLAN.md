@@ -683,6 +683,16 @@ Sources: `Emby.Server.Implementations/Library` (10.2K, resolvers 2.5K),
     NFO changes), sizes and blurhash stored; outbound HTTPS with reqwest on
     rustls (ring, as sqlx).
 - P9.4 `ImageController` part 2 (user, person, genre... images; upload/delete).
+  Split:
+  - P9.4a User images: `GET`/`HEAD`/`POST`/`DELETE /UserImage` and the
+    hidden `/Users/{userId}/Images/...` forms; base64 uploads stored as
+    `<config>/users/<name>/profile.<ext>`; `UserDto.PrimaryImageTag`.
+  - P9.4b By-name images (`/Artists`, `/Genres`, `/MusicGenres`,
+    `/Persons`, `/Studios` `{name}/Images/...`).
+  - P9.4c Item image upload, delete and reindex (`POST`/`DELETE
+    /Items/{itemId}/Images/...`): uploads stored outside media folders
+    (PLAN section 1, read-only), folder artwork never deleted.
+  - P9.4d Splashscreen (`/Branding/Splashscreen`).
 
 ### Phase 10: Playback I: decisions and direct play (jf-media)
 Sources: `MediaBrowser.Model/Dlna` (5.1K: StreamBuilder, profiles, conditions).

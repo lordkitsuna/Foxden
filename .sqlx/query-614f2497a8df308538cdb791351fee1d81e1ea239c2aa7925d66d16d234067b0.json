@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT\n    u.id, u.username, u.password_hash, u.enable_auto_login,\n    u.last_login_date, u.last_activity_date, u.profile_image_path,\n    u.subtitle_mode, u.hide_played_in_latest, u.enable_local_password,\n    u.play_default_audio_track, u.display_collections_view,\n    u.display_missing_episodes, u.audio_language_preference,\n    u.remember_audio_selections, u.enable_next_episode_auto_play,\n    u.remember_subtitle_selections, u.subtitle_language_preference,\n    u.cast_receiver_id, u.max_parental_rating_score,\n    u.max_parental_rating_sub_score, u.enable_user_preference_access,\n    u.remote_client_bitrate_limit, u.authentication_provider_id,\n    u.password_reset_provider_id, u.invalid_login_attempt_count,\n    u.login_attempts_before_lockout, u.max_active_sessions, u.sync_play_access,\n    a.permissions AS \"permissions!\",\n    ARRAY(SELECT s.id FROM access_schedules s WHERE s.user_id = u.id ORDER BY s.id)\n        AS \"schedule_ids!\",\n    a.schedule_days AS \"schedule_days!\",\n    a.schedule_starts AS \"schedule_starts!\",\n    a.schedule_ends AS \"schedule_ends!\",\n    coalesce(\n        (SELECT jsonb_object_agg(p.kind, to_jsonb(p.values)) FROM user_preferences p WHERE p.user_id = u.id),\n        '{}'::jsonb\n    ) AS \"preferences!\"\nFROM users u\nJOIN user_access a ON a.id = u.id\nWHERE u.id = ANY($1)\nORDER BY u.internal_id\n",
+  "query": "SELECT\n    u.id, u.username, u.password_hash, u.enable_auto_login,\n    u.last_login_date, u.last_activity_date, u.profile_image_path, u.profile_image_modified,\n    u.subtitle_mode, u.hide_played_in_latest, u.enable_local_password,\n    u.play_default_audio_track, u.display_collections_view,\n    u.display_missing_episodes, u.audio_language_preference,\n    u.remember_audio_selections, u.enable_next_episode_auto_play,\n    u.remember_subtitle_selections, u.subtitle_language_preference,\n    u.cast_receiver_id, u.max_parental_rating_score,\n    u.max_parental_rating_sub_score, u.enable_user_preference_access,\n    u.remote_client_bitrate_limit, u.authentication_provider_id,\n    u.password_reset_provider_id, u.invalid_login_attempt_count,\n    u.login_attempts_before_lockout, u.max_active_sessions, u.sync_play_access,\n    a.permissions AS \"permissions!\",\n    ARRAY(SELECT s.id FROM access_schedules s WHERE s.user_id = u.id ORDER BY s.id)\n        AS \"schedule_ids!\",\n    a.schedule_days AS \"schedule_days!\",\n    a.schedule_starts AS \"schedule_starts!\",\n    a.schedule_ends AS \"schedule_ends!\",\n    coalesce(\n        (SELECT jsonb_object_agg(p.kind, to_jsonb(p.values)) FROM user_preferences p WHERE p.user_id = u.id),\n        '{}'::jsonb\n    ) AS \"preferences!\"\nFROM users u\nJOIN user_access a ON a.id = u.id\nWHERE u.id = ANY($1)\nORDER BY u.internal_id\n",
   "describe": {
     "columns": [
       {
@@ -82,6 +82,17 @@
       },
       {
         "ordinal": 7,
+        "name": "profile_image_modified",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "profile_image_modified"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
         "name": "subtitle_mode",
         "type_info": "Text",
         "origin": {
@@ -92,7 +103,7 @@
         }
       },
       {
-        "ordinal": 8,
+        "ordinal": 9,
         "name": "hide_played_in_latest",
         "type_info": "Bool",
         "origin": {
@@ -103,7 +114,7 @@
         }
       },
       {
-        "ordinal": 9,
+        "ordinal": 10,
         "name": "enable_local_password",
         "type_info": "Bool",
         "origin": {
@@ -114,7 +125,7 @@
         }
       },
       {
-        "ordinal": 10,
+        "ordinal": 11,
         "name": "play_default_audio_track",
         "type_info": "Bool",
         "origin": {
@@ -125,7 +136,7 @@
         }
       },
       {
-        "ordinal": 11,
+        "ordinal": 12,
         "name": "display_collections_view",
         "type_info": "Bool",
         "origin": {
@@ -136,7 +147,7 @@
         }
       },
       {
-        "ordinal": 12,
+        "ordinal": 13,
         "name": "display_missing_episodes",
         "type_info": "Bool",
         "origin": {
@@ -147,7 +158,7 @@
         }
       },
       {
-        "ordinal": 13,
+        "ordinal": 14,
         "name": "audio_language_preference",
         "type_info": "Text",
         "origin": {
@@ -158,7 +169,7 @@
         }
       },
       {
-        "ordinal": 14,
+        "ordinal": 15,
         "name": "remember_audio_selections",
         "type_info": "Bool",
         "origin": {
@@ -169,7 +180,7 @@
         }
       },
       {
-        "ordinal": 15,
+        "ordinal": 16,
         "name": "enable_next_episode_auto_play",
         "type_info": "Bool",
         "origin": {
@@ -180,7 +191,7 @@
         }
       },
       {
-        "ordinal": 16,
+        "ordinal": 17,
         "name": "remember_subtitle_selections",
         "type_info": "Bool",
         "origin": {
@@ -191,7 +202,7 @@
         }
       },
       {
-        "ordinal": 17,
+        "ordinal": 18,
         "name": "subtitle_language_preference",
         "type_info": "Text",
         "origin": {
@@ -202,7 +213,7 @@
         }
       },
       {
-        "ordinal": 18,
+        "ordinal": 19,
         "name": "cast_receiver_id",
         "type_info": "Text",
         "origin": {
@@ -213,7 +224,7 @@
         }
       },
       {
-        "ordinal": 19,
+        "ordinal": 20,
         "name": "max_parental_rating_score",
         "type_info": "Int4",
         "origin": {
@@ -224,7 +235,7 @@
         }
       },
       {
-        "ordinal": 20,
+        "ordinal": 21,
         "name": "max_parental_rating_sub_score",
         "type_info": "Int4",
         "origin": {
@@ -235,7 +246,7 @@
         }
       },
       {
-        "ordinal": 21,
+        "ordinal": 22,
         "name": "enable_user_preference_access",
         "type_info": "Bool",
         "origin": {
@@ -246,7 +257,7 @@
         }
       },
       {
-        "ordinal": 22,
+        "ordinal": 23,
         "name": "remote_client_bitrate_limit",
         "type_info": "Int4",
         "origin": {
@@ -257,7 +268,7 @@
         }
       },
       {
-        "ordinal": 23,
+        "ordinal": 24,
         "name": "authentication_provider_id",
         "type_info": "Text",
         "origin": {
@@ -268,7 +279,7 @@
         }
       },
       {
-        "ordinal": 24,
+        "ordinal": 25,
         "name": "password_reset_provider_id",
         "type_info": "Text",
         "origin": {
@@ -279,7 +290,7 @@
         }
       },
       {
-        "ordinal": 25,
+        "ordinal": 26,
         "name": "invalid_login_attempt_count",
         "type_info": "Int4",
         "origin": {
@@ -290,7 +301,7 @@
         }
       },
       {
-        "ordinal": 26,
+        "ordinal": 27,
         "name": "login_attempts_before_lockout",
         "type_info": "Int4",
         "origin": {
@@ -301,7 +312,7 @@
         }
       },
       {
-        "ordinal": 27,
+        "ordinal": 28,
         "name": "max_active_sessions",
         "type_info": "Int4",
         "origin": {
@@ -312,7 +323,7 @@
         }
       },
       {
-        "ordinal": 28,
+        "ordinal": 29,
         "name": "sync_play_access",
         "type_info": "Text",
         "origin": {
@@ -323,7 +334,7 @@
         }
       },
       {
-        "ordinal": 29,
+        "ordinal": 30,
         "name": "permissions!",
         "type_info": "TextArray",
         "origin": {
@@ -334,13 +345,13 @@
         }
       },
       {
-        "ordinal": 30,
+        "ordinal": 31,
         "name": "schedule_ids!",
         "type_info": "Int8Array",
         "origin": "Expression"
       },
       {
-        "ordinal": 31,
+        "ordinal": 32,
         "name": "schedule_days!",
         "type_info": "TextArray",
         "origin": {
@@ -351,7 +362,7 @@
         }
       },
       {
-        "ordinal": 32,
+        "ordinal": 33,
         "name": "schedule_starts!",
         "type_info": "Float8Array",
         "origin": {
@@ -362,7 +373,7 @@
         }
       },
       {
-        "ordinal": 33,
+        "ordinal": 34,
         "name": "schedule_ends!",
         "type_info": "Float8Array",
         "origin": {
@@ -373,7 +384,7 @@
         }
       },
       {
-        "ordinal": 34,
+        "ordinal": 35,
         "name": "preferences!",
         "type_info": "Jsonb",
         "origin": "Expression"
@@ -389,6 +400,7 @@
       false,
       true,
       false,
+      true,
       true,
       true,
       true,
@@ -422,5 +434,5 @@
       null
     ]
   },
-  "hash": "deb066b01a0efc0c84365bdb6024f64ff28c1f18cc8cff08cd0ce46735d899de"
+  "hash": "614f2497a8df308538cdb791351fee1d81e1ea239c2aa7925d66d16d234067b0"
 }

@@ -333,18 +333,49 @@ async fn serve(
         );
         return user_checks::status_text(negotiation, StatusCode::NOT_FOUND, &text);
     };
-    let formats = image_request::output_formats(call.request.format, &call.headers, &call.params);
+    send_image(state, &call.as_request(), copy, image.date_modified).await
+}
+
+/// What an image response depends on beyond the file.
+pub struct ImageCallRef<'a> {
+    pub headers: &'a HeaderMap,
+    pub params: &'a QueryParams,
+    pub request: &'a ImageRequest,
+}
+
+impl ImageCall {
+    fn as_request(&self) -> ImageCallRef<'_> {
+        ImageCallRef {
+            headers: &self.headers,
+            params: &self.params,
+            request: &self.request,
+        }
+    }
+}
+
+/// Processes `copy` (written at `modified`) as `call` asks and sends it
+/// (`GetImageResult`).
+///
+/// # Errors
+/// The file to send cannot be read (404).
+pub async fn send_image(
+    state: &AppState,
+    call: &ImageCallRef<'_>,
+    copy: LocalCopy,
+    modified: Option<DateTime<Utc>>,
+) -> Result<Response, ApiError> {
+    let formats = image_request::output_formats(call.request.format, call.headers, call.params);
     let options = call.request.processing_options(formats);
     let source = ImageSource {
         path: copy.path.clone(),
-        date_ticks: image.date_modified.map_or(0, jf_core::dotnet_date::ticks),
+        date_ticks: modified.map_or(0, jf_core::dotnet_date::ticks),
         size: copy.size,
     };
     let processed = state.images.process(source, options).await;
     let file = match processed {
         ProcessedImage::Original => ServedFile {
             content_type: mime_type(&copy.path),
-            modified: image.date_modified.unwrap_or(DateTime::<Utc>::MIN_UTC),
+            modified: modified.unwrap_or(DateTime::<Utc>::MIN_UTC),
             path: copy.path,
         },
         ProcessedImage::Encoded { path, format } => ServedFile {
@@ -353,13 +384,13 @@ async fn serve(
             path,
         },
     };
-    respond(&call, &file).await
+    respond(call, &file).await
 }
 
 /// The image's file on this machine.
-struct LocalCopy {
-    path: PathBuf,
-    size: Option<ImageSize>,
+pub struct LocalCopy {
+    pub path: PathBuf,
+    pub size: Option<ImageSize>,
 }
 
 /// The image's file: its own path, or for an NFO URL the cached copy,
@@ -457,7 +488,7 @@ const TAGGED_CACHE_SECONDS: i64 = 365 * 24 * 60 * 60;
 
 /// `GetImageResult`: Jellyfin's headers, a 304 in its narrow case, then
 /// the file.
-async fn respond(call: &ImageCall, file: &ServedFile) -> Result<Response, ApiError> {
+async fn respond(call: &ImageCallRef<'_>, file: &ServedFile) -> Result<Response, ApiError> {
     let now = Utc::now();
     let mut builder = Response::builder()
         .header("transferMode.dlna.org", "Interactive")
@@ -495,7 +526,7 @@ struct Caching {
 /// `no-cache` asked: nothing cached; else public (a year with a tag),
 /// `Last-Modified`, and 304 only when Jellyfin's condition holds: not
 /// modified since, and the client's date more than a year old.
-fn caching(call: &ImageCall, file: &ServedFile, now: DateTime<Utc>) -> Caching {
+fn caching(call: &ImageCallRef<'_>, file: &ServedFile, now: DateTime<Utc>) -> Caching {
     let no_cache = call
         .headers
         .get_all(header::CACHE_CONTROL)
