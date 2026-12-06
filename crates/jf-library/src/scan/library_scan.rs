@@ -206,17 +206,35 @@ fn carry_over(item: &mut Item, previous: &Item) {
             image.blurhash.clone_from(&known.blurhash);
         }
     }
-    // Images from other sources stay until their source is read again
-    // (NFO, probe), unless folder artwork now covers their kind.
-    // The build found only folder artwork.
-    let folder_kinds: Vec<ImageType> = item.images.iter().map(|image| image.kind).collect();
+    keep_images(item, previous);
+    item.dates.date_last_saved = previous.dates.date_last_saved;
+    item.dates.date_last_media_added = previous.dates.date_last_media_added;
+}
+
+/// Uploaded images stay, and a singular upload wins over the folder's
+/// image of its kind (ADR 0018). Images from other sources stay until
+/// their source is read again (NFO, probe), unless folder artwork or an
+/// upload now covers their kind. The build found only folder artwork.
+fn keep_images(item: &mut Item, previous: &Item) {
+    let uploaded: Vec<ImageType> = previous
+        .images
+        .iter()
+        .filter(|image| image.source == ImageSource::Uploaded && !image.kind.allows_multiple())
+        .map(|image| image.kind)
+        .collect();
+    item.images.retain(|image| !uploaded.contains(&image.kind));
+    let mut covered: Vec<ImageType> = item.images.iter().map(|image| image.kind).collect();
+    covered.extend(uploaded);
     for image in &previous.images {
-        if image.source != ImageSource::Folder && !folder_kinds.contains(&image.kind) {
+        let keep = match image.source {
+            ImageSource::Uploaded => true,
+            ImageSource::Folder => false,
+            ImageSource::Embedded | ImageSource::Nfo => !covered.contains(&image.kind),
+        };
+        if keep {
             item.images.push(image.clone());
         }
     }
-    item.dates.date_last_saved = previous.dates.date_last_saved;
-    item.dates.date_last_media_added = previous.dates.date_last_media_added;
 }
 
 fn tag_options(library: &Library) -> AudioTagOptions {

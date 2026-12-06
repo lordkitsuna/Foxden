@@ -1663,3 +1663,17 @@ commit hashes here; `git log --oneline` has them.
   and blurhash copies).
 - Tests: `by_name_refresh.rs`, `library_scan.rs` (actor thumb reaches the
   credit), `image_fields.rs` (`people_photos`); mutation-checked.
+
+## P9.4c1: item image uploads
+- ADR 0018 (image edits never touch media folders); PLAN P9.4c split into
+  c1 (uploads) and c2 (hidden images, reindex).
+- Migration 0015 adds the `Uploaded` image source; jf-core
+  `ImageType::allows_multiple`; scans keep uploads and let a singular
+  upload win over folder, NFO and embedded images of its kind
+  (`library_scan::keep_images`; probing adds no extracted picture of a
+  kind already present).
+- jf-api `item_image_edit_routes` (`POST`/`DELETE /Items/{itemId}/
+  Images/{imageType}[/{imageIndex}]`), `image_upload` (base64 and content
+  type helpers shared with user images).
+- Tests: `image_routes.rs` (`uploads_and_deletes`), `library_scan.rs`
+  (`uploads_outlive_scans_and_win_over_folder_artwork`); mutation-checked.

@@ -12,5 +12,8 @@ name_enum! {
         Embedded,
         /// An NFO `<thumb>`: a local path or a URL fetched on first use.
         Nfo,
+        /// Uploaded through the API, stored under the data folder; wins
+        /// over the other sources of its kind (ADR 0018).
+        Uploaded,
     }
 }

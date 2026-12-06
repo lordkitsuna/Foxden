@@ -110,7 +110,10 @@ P9.4 is split into a-d. P9.4a serves user profile images
 by-name images (`jf_api::by_name_image_routes`, `by_name_routes::find_by_name`,
 `image_routes::serve_item`). P9.4b2 gives people photos from NFO actor
 thumbs (`item_people.image_url`, `set_missing_person_photos` after by-name
-refreshes) and sends them with people in item DTOs.
+refreshes) and sends them with people in item DTOs. P9.4c is split into
+c1 and c2 (ADR 0018: image edits never touch media folders). P9.4c1 takes
+item image uploads and deletes uploads (`jf_api::item_image_edit_routes`,
+`image_upload`; source `Uploaded`, kept by scans and winning its kind).
 Phase 7 (library scanning) is in progress: P7.0 gives jf-db a scan
 write path: batch saves (`ItemRepository::save_many`) and ancestor writes
 (`save_ancestors`, subtree moves in `set_ancestors`) that rewrite only
@@ -164,5 +167,5 @@ for P20.9. ADR 0012: wire shape stays exact, values parsed from user data
 may be corrected.
 
 ## Next
-P9.4c: item image upload, delete and reindex (uploads outside media
-folders; folder artwork never deleted).
+P9.4c2: hidden images (deleting folder, NFO or embedded images hides them
+from scans, files untouched) and reindexing.

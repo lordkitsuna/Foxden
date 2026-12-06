@@ -483,3 +483,165 @@ async fn by_name_images(pool: PgPool) {
     let artist = request(&f, Method::GET, "/Artists/Nobody/Images/Primary/0", &[]).await;
     assert_eq!(artist.status, StatusCode::NOT_FOUND);
 }
+
+fn base64_png(width: u32, height: u32) -> String {
+    use base64::Engine;
+    let mut bytes = std::io::Cursor::new(Vec::new());
+    RgbImage::from_pixel(width, height, image::Rgb([4, 5, 6]))
+        .write_to(&mut bytes, image::ImageFormat::Png)
+        .expect("png");
+    base64::engine::general_purpose::STANDARD.encode(bytes.into_inner())
+}
+
+async fn upload(f: &Fixture, uri: &str, token: &str, body: String) -> StatusCode {
+    let authorization = format!("MediaBrowser Token=\"{token}\"");
+    let request = Request::builder()
+        .method(Method::POST)
+        .uri(uri)
+        .header("Authorization", authorization)
+        .header("Content-Type", "image/png")
+        .body(Body::from(body))
+        .expect("request");
+    f.app
+        .clone()
+        .oneshot(request)
+        .await
+        .expect("response")
+        .status()
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn uploads_and_deletes(pool: PgPool) {
+    let f = fixture(pool).await;
+    let (heat, _dir) = with_artwork(&f).await;
+    let base = format!("/Items/{}/Images", id(&heat));
+    assert_eq!(
+        upload(
+            &f,
+            &format!("{base}/Primary"),
+            "admin-token",
+            base64_png(10, 20)
+        )
+        .await,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        upload(
+            &f,
+            &format!("{base}/Primary"),
+            "erin-token",
+            base64_png(10, 20)
+        )
+        .await,
+        StatusCode::FORBIDDEN,
+        "administrators only"
+    );
+    let stored = f
+        .database
+        .items()
+        .get(heat.id)
+        .await
+        .expect("reads")
+        .expect("stored");
+    let primary: Vec<&ItemImage> = stored
+        .images
+        .iter()
+        .filter(|image| image.kind == ImageType::Primary)
+        .collect();
+    assert_eq!(primary.len(), 1, "the upload replaces the poster");
+    assert_eq!(primary[0].source, jf_core::ImageSource::Uploaded);
+    assert_eq!((primary[0].width, primary[0].height), (10, 20));
+    let served = request(&f, Method::GET, &format!("{base}/Primary"), &[]).await;
+    assert_eq!(
+        image::load_from_memory(&served.body)
+            .expect("decodes")
+            .width(),
+        10
+    );
+    for _ in 0..2 {
+        let status = upload(
+            &f,
+            &format!("{base}/Backdrop/0"),
+            "admin-token",
+            base64_png(8, 8),
+        )
+        .await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+    }
+    let stored = f
+        .database
+        .items()
+        .get(heat.id)
+        .await
+        .expect("reads")
+        .expect("stored");
+    let uploaded: Vec<String> = stored
+        .images
+        .iter()
+        .filter(|image| {
+            image.source == jf_core::ImageSource::Uploaded && image.kind == ImageType::Backdrop
+        })
+        .map(|image| {
+            std::path::Path::new(&image.path)
+                .file_name()
+                .expect("name")
+                .to_string_lossy()
+                .into_owned()
+        })
+        .collect();
+    assert_eq!(uploaded, ["backdrop.png", "backdrop1.png"], "appended");
+    assert_eq!(
+        stored
+            .images
+            .iter()
+            .filter(|image| image.kind == ImageType::Backdrop)
+            .count(),
+        4
+    );
+    let backdrop = stored
+        .images
+        .iter()
+        .find(|image| image.path.ends_with("backdrop.png"))
+        .expect("uploaded")
+        .path
+        .clone();
+    let delete = |uri: String| {
+        let request = Request::builder()
+            .method(Method::DELETE)
+            .uri(uri)
+            .header("Authorization", "MediaBrowser Token=\"admin-token\"")
+            .body(Body::empty())
+            .expect("request");
+        f.app.clone().oneshot(request)
+    };
+    let deleted = delete(format!("{base}/Backdrop/2"))
+        .await
+        .expect("response");
+    assert_eq!(deleted.status(), StatusCode::NO_CONTENT);
+    assert!(
+        !std::path::Path::new(&backdrop).exists(),
+        "the file is gone"
+    );
+    let missing = delete(format!("{base}/Logo")).await.expect("response");
+    assert_eq!(
+        missing.status(),
+        StatusCode::NO_CONTENT,
+        "nothing to delete"
+    );
+    let wrong = delete(format!(
+        "/Items/{}/Images/Primary",
+        "00000000000000000000000000000abc"
+    ))
+    .await
+    .expect("response");
+    assert_eq!(wrong.status(), StatusCode::NOT_FOUND);
+    let bad_type = Request::builder()
+        .method(Method::POST)
+        .uri(format!("{base}/Primary"))
+        .header("Authorization", "MediaBrowser Token=\"admin-token\"")
+        .header("Content-Type", "text/plain")
+        .body(Body::from(base64_png(2, 2)))
+        .expect("request");
+    let answer = f.app.clone().oneshot(bad_type).await.expect("response");
+    assert_eq!(answer.status(), StatusCode::BAD_REQUEST);
+}

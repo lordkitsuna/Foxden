@@ -94,7 +94,11 @@ pub async fn probe_media(
         }
     }
     for saved in save_images(extracted).await {
-        items[saved.index].item.images.push(saved.image);
+        // An uploaded image of the kind wins (ADR 0018).
+        let images = &mut items[saved.index].item.images;
+        if !images.iter().any(|image| image.kind == saved.image.kind) {
+            images.push(saved.image);
+        }
     }
 }
 

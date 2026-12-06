@@ -1349,3 +1349,13 @@ P9.1b (`jf_api::image_tags`).
   own entry (others: empty objects). Photos come from NFO actor
   `<thumb>` URLs (first credit with one, when the person has no primary
   image) and are fetched on first request.
+
+## Item image edits (`POST`/`DELETE /Items/{itemId}/Images/...`, ADR 0018)
+- Administrators only. Uploads: base64 body with an image
+  `Content-Type` (else `Incorrect ContentType.` 400); a singular kind
+  replaces the item's image of that kind, a backdrop is appended (the
+  route's index is ignored, as in Jellyfin). Stored under
+  `<data>/metadata/library/<2 hex>/<id>/`, never in media folders.
+- `DELETE` of a missing image: 204 and nothing changes. Deleting an
+  upload deletes its file; deleting library artwork hides it (P9.4c2),
+  never deleting the file.

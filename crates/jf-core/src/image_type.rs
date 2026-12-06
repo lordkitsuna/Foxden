@@ -20,3 +20,12 @@ name_enum! {
         Profile,
     }
 }
+
+impl ImageType {
+    /// `BaseItem.AllowsMultipleImages`: backdrops, screenshots and chapter
+    /// images come in numbered lists; the others one per item.
+    #[must_use]
+    pub const fn allows_multiple(self) -> bool {
+        matches!(self, Self::Backdrop | Self::Screenshot | Self::Chapter)
+    }
+}

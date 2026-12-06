@@ -693,8 +693,11 @@ Sources: `Emby.Server.Implementations/Library` (10.2K, resolvers 2.5K),
     credits, set as the person's primary image when it has none, as
     `UpdatePeople` does; fetched on first request).
   - P9.4c Item image upload, delete and reindex (`POST`/`DELETE
-    /Items/{itemId}/Images/...`): uploads stored outside media folders
-    (PLAN section 1, read-only), folder artwork never deleted.
+    /Items/{itemId}/Images/...`), ADR 0018: c1 uploads (source
+    `Uploaded`, kept by scans and winning over other sources of their
+    kind) and deleting uploads; c2 hidden images (deleting folder, NFO or
+    embedded images hides them from scans, files untouched) and
+    reindexing.
   - P9.4d Splashscreen (`/Branding/Splashscreen`).
 
 ### Phase 10: Playback I: decisions and direct play (jf-media)

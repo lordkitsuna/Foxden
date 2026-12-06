@@ -13,7 +13,6 @@ use axum::http::header;
 use axum::response::IntoResponse;
 use axum::response::Response;
 use axum::routing::on;
-use base64::Engine;
 use chrono::SubsecRound;
 use chrono::Utc;
 use jf_db::UserDetails;
@@ -31,6 +30,7 @@ use crate::image_request::ImageRequest;
 use crate::image_routes;
 use crate::image_routes::ImageCallRef;
 use crate::image_routes::LocalCopy;
+use crate::image_upload;
 use crate::user_checks;
 
 /// The user image routes.
@@ -271,11 +271,11 @@ async fn upload(
         .get(header::CONTENT_TYPE)
         .and_then(|value| value.to_str().ok())
         .unwrap_or_default();
-    let Some(extension) = image_extension(content_type) else {
+    let Some(extension) = image_upload::image_extension(content_type) else {
         let text = "Incorrect ContentType.";
         return user_checks::status_text(negotiation, StatusCode::BAD_REQUEST, text);
     };
-    let bytes = decode_base64(body)?;
+    let bytes = image_upload::decode_base64(body)?;
     let folder = state
         .environment
         .paths
@@ -283,7 +283,7 @@ async fn upload(
         .join("users")
         .join(&user.username);
     let path = folder.join(format!("profile{extension}"));
-    write_image(&folder, &path, bytes).await?;
+    image_upload::write_image(&folder, &path, bytes).await?;
     if let Some(old) = user
         .profile_image_path
         .as_deref()
@@ -299,49 +299,6 @@ async fn upload(
         .set_profile_image(user.id, Some((&path_text, modified)))
         .await?;
     Ok(StatusCode::NO_CONTENT.into_response())
-}
-
-/// `FromBase64Transform`: base64 with white space ignored.
-fn decode_base64(body: &[u8]) -> Result<Vec<u8>, ApiError> {
-    let text: Vec<u8> = body
-        .iter()
-        .copied()
-        .filter(|byte| !byte.is_ascii_whitespace())
-        .collect();
-    base64::engine::general_purpose::STANDARD
-        .decode(text)
-        .map_err(|_| ApiError::Exception(StatusCode::BAD_REQUEST))
-}
-
-async fn write_image(
-    folder: &std::path::Path,
-    path: &std::path::Path,
-    bytes: Vec<u8>,
-) -> Result<(), ApiError> {
-    let failed = |error: std::io::Error| ApiError::Internal(error.to_string());
-    tokio::fs::create_dir_all(folder).await.map_err(failed)?;
-    let temporary = path.with_extension(format!("{}.tmp", std::process::id()));
-    tokio::fs::write(&temporary, bytes).await.map_err(failed)?;
-    tokio::fs::rename(&temporary, path).await.map_err(failed)
-}
-
-/// `TryGetImageExtensionFromContentType`: an image media type's
-/// extension (`image/png; charset=utf-8` counts as `image/png`).
-fn image_extension(content_type: &str) -> Option<&'static str> {
-    let media_type = content_type.split(';').next()?.trim().to_ascii_lowercase();
-    match media_type.as_str() {
-        "image/jpeg" | "image/jpg" | "image/pjpeg" => Some(".jpg"),
-        "image/png" => Some(".png"),
-        "image/gif" => Some(".gif"),
-        "image/webp" => Some(".webp"),
-        "image/bmp" | "image/x-ms-bmp" => Some(".bmp"),
-        "image/svg+xml" => Some(".svg"),
-        "image/tiff" => Some(".tiff"),
-        "image/x-icon" | "image/vnd.microsoft.icon" => Some(".ico"),
-        "image/avif" => Some(".avif"),
-        "image/jxl" => Some(".jxl"),
-        _ => None,
-    }
 }
 
 /// `DELETE /UserImage?userId=` (`DeleteUserImage`).
@@ -398,19 +355,4 @@ async fn remove(
             .await?;
     }
     Ok(StatusCode::NO_CONTENT.into_response())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::decode_base64;
-    use super::image_extension;
-
-    #[test]
-    fn content_types_and_base64() {
-        assert_eq!(image_extension("image/png; charset=utf-8"), Some(".png"));
-        assert_eq!(image_extension("IMAGE/JPEG"), Some(".jpg"));
-        assert_eq!(image_extension("application/octet-stream"), None);
-        assert_eq!(decode_base64(b"aGVs\r\nbG8=").expect("decodes"), b"hello");
-        assert!(decode_base64(b"***").is_err());
-    }
 }

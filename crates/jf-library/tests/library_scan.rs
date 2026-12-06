@@ -862,3 +862,59 @@ async fn image_sizes_and_blurhashes_are_read_once(pool: PgPool) {
     assert_eq!(f.scan(6).await.rows_written, 0, "nothing read again");
     assert_eq!(facts().await, first);
 }
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn uploads_outlive_scans_and_win_over_folder_artwork(pool: PgPool) {
+    let f = Fixture::new(pool).await;
+    let heat = f.media().join("Heat (1995)");
+    fs::write(heat.join("poster.jpg"), "image").expect("poster");
+    fs::write(heat.join("fanart.jpg"), "image").expect("fanart");
+    f.scan(5).await;
+    let heat_id = ItemId::from_key(
+        ItemKind::Movie,
+        &heat.join("Heat (1995).mp4").to_string_lossy(),
+        DATA_DIR,
+        PathCase::Sensitive,
+    )
+    .expect("id");
+    let mut item = f
+        .database
+        .items()
+        .get(heat_id)
+        .await
+        .expect("reads")
+        .expect("stored");
+    let uploaded = |kind, path: &str| jf_core::ItemImage {
+        source: ImageSource::Uploaded,
+        ..jf_core::ItemImage::new(kind, path.to_owned(), None)
+    };
+    item.images.retain(|image| image.kind != ImageType::Primary);
+    item.images
+        .push(uploaded(ImageType::Primary, "/data/metadata/primary.png"));
+    item.images
+        .push(uploaded(ImageType::Backdrop, "/data/metadata/backdrop.png"));
+    f.database.items().save_images(&item).await.expect("saves");
+    f.scan(6).await;
+    let stored = f
+        .database
+        .items()
+        .get(heat_id)
+        .await
+        .expect("reads")
+        .expect("stored");
+    let mut found: Vec<(ImageType, ImageSource)> = stored
+        .images
+        .iter()
+        .map(|image| (image.kind, image.source))
+        .collect();
+    found.sort();
+    assert_eq!(
+        found,
+        [
+            (ImageType::Primary, ImageSource::Uploaded),
+            (ImageType::Backdrop, ImageSource::Folder),
+            (ImageType::Backdrop, ImageSource::Uploaded),
+        ],
+        "the upload wins its kind; backdrops add up"
+    );
+}
