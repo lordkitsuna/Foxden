@@ -11,6 +11,7 @@ use jf_core::PermissionKind;
 use jf_core::UserItemData;
 use jf_db::ItemMedia;
 use jf_db::UserDetails;
+use jf_media::MediaProtocol;
 use jf_media::MediaSource;
 use jf_media::media_stream_selector::SubtitleMode;
 use jf_media::static_media_source;
@@ -114,6 +115,9 @@ impl MediaBatch {
             streams: media.map_or(&[], |media| media.streams.as_slice()),
         };
         let mut source = static_media_source::media_source(&source_item);
+        if source.protocol == MediaProtocol::File {
+            source.etag = Some(media_source_dto::etag(item));
+        }
         if let Some(user) = user {
             let saved = self.user_data.get(&item.user_data_key);
             let preferences = track_preferences(user, saved);

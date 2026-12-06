@@ -39,7 +39,6 @@ pub fn media_source_info(
     ui_culture: &str,
 ) -> objects::MediaSourceInfo {
     let has_path = source.path.as_deref().is_some_and(|path| !path.is_empty());
-    let is_file = source.protocol == MediaProtocol::File;
     objects::MediaSourceInfo {
         protocol: by_name(source.protocol.as_str()),
         id: Some(source.id.clone()),
@@ -53,7 +52,7 @@ pub fn media_source_info(
         size: source.size,
         name: Some(source_name(item)),
         is_remote: source.is_remote,
-        e_tag: is_file.then(|| etag(item)),
+        e_tag: source.etag.clone(),
         run_time_ticks: source.run_time_ticks,
         supports_transcoding: source.supports_transcoding,
         supports_direct_stream: source.supports_direct_stream,
@@ -97,7 +96,8 @@ fn source_name(item: &Item) -> String {
 
 /// The ETag of a file source: the MD5 of the item's modification ticks,
 /// as a GUID in `N` form.
-fn etag(item: &Item) -> String {
+#[must_use]
+pub fn etag(item: &Item) -> String {
     let ticks = dotnet_date::ticks(item.dates.date_modified);
     md5_guid(&ticks.to_string()).simple().to_string()
 }
@@ -264,7 +264,7 @@ mod tests {
         source.path.clone_from(&item.path);
         source.protocol = jf_media::MediaProtocol::Http;
         let info = media_source_info(&source, &item, &[], "en-US");
-        assert_eq!(info.e_tag, None, "files only");
+        assert_eq!(info.e_tag, None, "the source's");
         assert_eq!(
             info.name.as_deref(),
             Some("Heat"),
@@ -275,7 +275,6 @@ mod tests {
         source.protocol = jf_media::MediaProtocol::File;
         let info = media_source_info(&source, &item, &[], "en-US");
         assert_eq!(info.r#type, MediaSourceType::Placeholder);
-        assert!(info.e_tag.is_some());
         item.path = Some("/movies/Heat (1995).mkv".to_owned());
         let info = media_source_info(&source, &item, &[], "en-US");
         assert_eq!(info.name.as_deref(), Some("Heat (1995)"));

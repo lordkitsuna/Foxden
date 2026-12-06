@@ -75,6 +75,10 @@ pub struct MediaSource {
     pub use_most_compatible_transcoding_profile: bool,
     pub video_type: Option<VideoType>,
     pub timestamp: Option<TransportStreamTimestamp>,
+    /// The source's version tag (`ETag`), for stream URLs.
+    pub etag: Option<String>,
+    /// The open live stream the source belongs to.
+    pub live_stream_id: Option<String>,
     pub streams: Vec<MediaStream>,
     pub default_audio_stream_index: Option<i32>,
     pub default_audio_index_source: AudioIndexSource,
@@ -105,6 +109,8 @@ impl MediaSource {
             use_most_compatible_transcoding_profile: false,
             video_type: None,
             timestamp: None,
+            etag: None,
+            live_stream_id: None,
             streams: Vec::new(),
             default_audio_stream_index: None,
             default_audio_index_source: AudioIndexSource::default(),

@@ -12,6 +12,7 @@ pub mod profile_matching;
 pub mod static_media_source;
 pub mod stream_builder;
 pub mod stream_info;
+pub mod stream_url;
 pub mod subtitle_decision;
 pub mod subtitle_format;
 pub mod transcode_reasons;

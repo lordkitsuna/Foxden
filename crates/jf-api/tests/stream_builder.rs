@@ -2,8 +2,7 @@
 //! (`testdata/stream-builder`): device profiles through the API's DTO
 //! conversion, read as the API reads request bodies; media sources read
 //! the way Jellyfin's tests read them.
-//! The cases are Jellyfin's `InlineData` rows (`cases.txt`); the URL
-//! checks wait for `StreamInfo.ToUrl` (P10.3).
+//! The cases are Jellyfin's `InlineData` rows (`cases.txt`).
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -22,6 +21,7 @@ use jf_media::TranscodeReasons;
 use jf_media::TranscoderSupport;
 use jf_media::device_profile::StreamProtocol;
 use jf_media::device_profile::TranscodeSeekInfo;
+use jf_media::stream_url;
 use jf_model::generated::objects;
 use serde_json::Value;
 
@@ -295,6 +295,7 @@ fn check(case: &Case, options: &MediaOptions) -> Failures {
             "subtitle index",
         );
     }
+    check_url(case, &info, &mut failures);
     let video = info.target_video_stream();
     let audio = info.target_audio_stream();
     match case.method {
@@ -321,6 +322,42 @@ fn check(case: &Case, options: &MediaOptions) -> Failures {
         }
     }
     failures
+}
+
+/// `ParseUri`'s checks: the URL's file name and extension.
+fn check_url(case: &Case, info: &StreamInfo<'_>, failures: &mut Failures) {
+    let url = stream_url::to_url(info, Some("media:"), Some("ACCESSTOKEN"), None);
+    let path = url.split('?').next().unwrap_or_default();
+    let file = path.rsplit('/').next().unwrap_or_default();
+    let (filename, extension) = file.rsplit_once('.').unwrap_or((file, ""));
+    match case.method {
+        Some(PlayMethod::DirectPlay) => {
+            // Jellyfin has written the single container onto the source.
+            let container = info
+                .source_container
+                .as_deref()
+                .or(info.media_source.container.as_deref());
+            let listed = container
+                .unwrap_or_default()
+                .split(',')
+                .any(|entry| entry == extension);
+            failures.ensure(listed, || {
+                format!("{url}: extension not among {container:?}")
+            });
+            if case.mode == "DirectStream" {
+                failures.equal(info.container.as_deref(), Some(extension), "URL container");
+            }
+        }
+        Some(PlayMethod::Transcode) if case.protocol == "http" => {
+            failures.equal(info.container.as_deref(), Some(extension), "URL container");
+            failures.equal(filename, "stream", "URL file");
+        }
+        Some(PlayMethod::Transcode) => {
+            failures.equal(extension, "m3u8", "URL extension");
+            failures.equal(filename, "master", "URL file");
+        }
+        _ => failures.equal(filename, "stream", "URL file"),
+    }
 }
 
 fn check_transcode(

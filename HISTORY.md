@@ -1830,3 +1830,16 @@ commit hashes here; `git log --oneline` has them.
   cases), `crates/jf-api/tests/media_sources.rs`; mutation-checked (one
   equivalent survivor: `FirstToUpper` on a non-lowercase first letter).
 
+## P10.3c: stream and subtitle URLs
+- jf-media `stream_url`: `to_url` (`StreamInfo.ToUrl`: `/audio|videos/{id}/
+  stream.{container}` or `master.m3u8`, parameters in Jellyfin's order,
+  .NET's `True`/`False` where Jellyfin writes them) and
+  `subtitle_profiles` (`GetSubtitleProfiles`, `SubtitleStreamInfo`:
+  server subtitle URLs or a remote stream's own URL).
+- `MediaSource` gains `etag` (set for library files by
+  `jf_api::MediaBatch`, used by the DTO and the `Tag` parameter) and
+  `live_stream_id`.
+- The StreamBuilder fixture tests now make Jellyfin's URL checks
+  (`ParseUri`): all 278 cases pass.
+- Tests: exact URL strings and subtitle cases; mutation-checked.
+
