@@ -2093,3 +2093,13 @@ commit hashes here; `git log --oneline` has them.
   for byte apart from `btrt` and the measured `esds` bit rates.
 - Fixtures: `eac3_stereo.mka`, `mp3_stereo.mka`, `alac_stereo.mka` and
   entry oracles for eight audio clips. P11.2c is done.
+
+## P11.2d: fMP4 writer
+- jf-media `InitSegment` (`Fmp4Track`, `TrackKind`; `ftyp`, `moov` with
+  `tkhd`/`elst`/`mdhd`/`hdlr`/`minf`/empty `stbl`, `mvex`) and
+  `MediaSegment` (`TrackFragment`, `Fmp4Sample`; `moof` and `mdat`),
+  after ffmpeg's HLS fMP4 muxer.
+- `tests/fmp4_round_trip.rs`: nine Matroska clips (H.264, HEVC, AV1, VP9;
+  AAC, AC-3, E-AC-3, FLAC, Opus, ALAC, MP3) and an MP4 clip written as an
+  init and two media segments and read back by jellyfin-ffmpeg: same pts,
+  sizes and CRC-32 per packet, every frame decodes.

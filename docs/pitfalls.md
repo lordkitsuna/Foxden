@@ -371,3 +371,23 @@ SQL were never affected.
   presentation times delayed by the reorder depth, which is what ffprobe
   gives (it leaves the first `depth` frames unknown; ours step back by a
   frame duration).
+
+## fMP4 writer (jf-media `InitSegment`, `MediaSegment`)
+
+- Shaped as ffmpeg's HLS fMP4 muxer: `ftyp` iso5 (512; iso5, iso6, mp41),
+  `moov` with empty sample tables and `mvex`/`trex`; media segments are
+  `moof` (`mfhd`, per track `tfhd` with default-base-is-moof, `tfdt`
+  version 1, `trun` version 1 with data offset, duration, size, flags and
+  signed composition offsets) then one `mdat` with the tracks' data in
+  order. No `styp`/`sidx`.
+- Sample times add up from `tfdt`, so a sample's duration must be the
+  difference to the next decode time (Matroska's rounded default
+  durations drift: 41 ms frames at 23.976 fps put frames 3 ms early after
+  a second); only the last sample takes the container's.
+- `tfdt` cannot be negative: B-frame decode times and AAC priming start
+  before 0, so every time of a track is shifted up and the track gets an
+  edit (`elst` media time = the shift) that takes presentation back to the
+  source's times. ffprobe then reads back the source's pts.
+- `tests/fmp4_round_trip.rs` reads output back with jellyfin-ffmpeg (pts,
+  sizes, CRC-32, and decoding every frame); it is skipped when
+  jellyfin-ffmpeg is missing (`JELLYFIN_FFMPEG_DIR`).
