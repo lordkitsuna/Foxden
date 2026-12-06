@@ -14,7 +14,11 @@ pub mod subtitle_decision;
 pub mod subtitle_format;
 pub mod transcode_reasons;
 pub mod transcoding_conditions;
+mod video_compatibility;
+mod video_decision;
+mod video_direct_play;
 pub mod video_range;
+mod video_transcode;
 
 pub use condition_processor::AudioFacts;
 pub use condition_processor::ConditionError;

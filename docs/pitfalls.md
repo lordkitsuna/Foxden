@@ -250,6 +250,14 @@ SQL were never affected.
   ffprobe's `dvd_subtitle`/`dvb_subtitle` names count as text in
   `IsTextFormat`; jf-probe's normaliser renames them `DVDSUB`/`DVBSUB`
   (and `PGSSUB`) as Jellyfin's does, so decisions never see them.
+- `BuildVideoItem` assigns `TranscodeReasons` only after the direct play
+  block, so the reasons `BuildStreamVideoItem` adds during a direct stream
+  are dropped, and its bitrate-limit check there sees none. `BuildStream
+  VideoItem` also writes the transcoding channel limit onto the target
+  audio stream (later reads in the same build see the capped count; it
+  shows in PlaybackInfo), and qualifies the copied track's `audiochannels`
+  option with the video codec. jf-media keeps all three
+  (`StreamInfo::capped_source_channels`).
 - Condition values parse as .NET does: `int`/`double` with white space,
   signs and (doubles) group separators; enum values by name ignoring case
   or by number. An unparsable value fails the condition; a comparison the

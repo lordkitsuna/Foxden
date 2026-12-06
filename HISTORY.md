@@ -1751,3 +1751,19 @@ commit hashes here; `git log --oneline` has them.
 - PLAN: subtitles (b) before the video decision (c), which uses them.
 - Tests: unit tests; mutation-checked.
 
+## P10.2c: video decisions
+- jf-media `StreamBuilder::optimal_video_stream`: `video_decision`
+  (`BuildVideoItem`, audio track candidates by `AudioIndexSource`),
+  `video_direct_play` (`GetVideoDirectPlayProfile` with Jellyfin's
+  ranking), `video_transcode` (`GetVideoTranscodeProfile`,
+  `BuildStreamVideoItem`, `GetAudioBitrate`), `video_compatibility`
+  (`CheckVideoConditions`, container, video codec and audio track
+  checks).
+- `MediaSource` gains `default_audio_index_source` and
+  `use_most_compatible_transcoding_profile`; `StreamInfo` gains
+  `source_container`, `capped_source_channels`, `is_direct_stream`,
+  `target_audio_stream`, `target_audio_codec`.
+- Tests: unit tests for the main paths; Jellyfin's `StreamBuilderTests`
+  fixtures follow in P10.2d, and the mutation check of these modules
+  runs with them.
+

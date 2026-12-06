@@ -1,7 +1,7 @@
 //! `StreamBuilder`: picks how each media source reaches a device (direct
 //! play, direct stream or transcode) and the best source, from the
 //! device's profile. The decisions themselves are in
-//! [`crate::audio_decision`] (and the video and subtitle modules).
+//! the audio, video and subtitle decision modules.
 
 use jf_core::MediaStream;
 use jf_core::dotnet_text;
@@ -24,6 +24,7 @@ use crate::profile_matching;
 use crate::stream_info::SourceTranscoding;
 use crate::stream_info::StreamInfo;
 use crate::transcode_reasons::TranscodeReasons;
+use crate::video_decision;
 
 /// What the transcoder can produce (`ITranscoderSupport`; Jellyfin's
 /// subtitle checks always answer yes, so only audio is asked).
@@ -79,6 +80,28 @@ impl<'a> StreamBuilder<'a> {
             }
         }
         Ok(optimal_stream(streams, options.max_bitrate(true)))
+    }
+
+    /// `GetOptimalVideoStream`: the decision for the best video source.
+    ///
+    /// # Errors
+    /// The request lacks a device id, picks streams without a source id,
+    /// or a profile condition cannot be evaluated.
+    pub fn optimal_video_stream<'s>(
+        &self,
+        options: &'s MediaOptions,
+    ) -> Result<Option<StreamInfo<'s>>, DecisionError> {
+        validate(options, true)?;
+        let mut streams = Vec::new();
+        for source in &options.media_sources {
+            if is_wanted(options, source) {
+                let mut info = video_decision::video_item(source, options)?;
+                info.device_id.clone_from(&options.device_id);
+                info.device_profile_id.clone_from(&options.profile.id);
+                streams.push(info);
+            }
+        }
+        Ok(optimal_stream(streams, options.max_bitrate(false)))
     }
 }
 
@@ -164,10 +187,10 @@ pub(crate) fn apply_transcoding_profile(info: &mut StreamInfo<'_>, profile: &Tra
         container: Some(profile.container.clone()),
         sub_protocol: profile.protocol,
     });
-    if info.play_method == PlayMethod::Transcode {
-        info.container = Some(profile.container.clone());
-        info.sub_protocol = profile.protocol;
-    }
+    // Jellyfin sets these only for a transcode, the only decision that
+    // gets here.
+    info.container = Some(profile.container.clone());
+    info.sub_protocol = profile.protocol;
     info.transcode_seek_info = profile.transcode_seek_info;
     if let Some(channels) = profile
         .max_audio_channels

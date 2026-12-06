@@ -36,6 +36,18 @@ impl MediaProtocol {
     }
 }
 
+/// `AudioIndexSource`: where the source's default audio stream came
+/// from (flags; none set means no preference).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct AudioIndexSource {
+    /// The user picked the track.
+    pub user: bool,
+    /// The user's audio language.
+    pub language: bool,
+    /// The file's default track.
+    pub default: bool,
+}
+
 /// A playable source. The `supports_*` switches are on unless the source
 /// rules a method out (Jellyfin's defaults).
 #[derive(Debug, Clone, PartialEq)]
@@ -59,10 +71,13 @@ pub struct MediaSource {
     pub supports_direct_play: bool,
     pub supports_direct_stream: bool,
     pub supports_transcoding: bool,
+    /// Transcode only to MPEG-TS profiles.
+    pub use_most_compatible_transcoding_profile: bool,
     pub video_type: Option<VideoType>,
     pub timestamp: Option<TransportStreamTimestamp>,
     pub streams: Vec<MediaStream>,
     pub default_audio_stream_index: Option<i32>,
+    pub default_audio_index_source: AudioIndexSource,
     pub default_subtitle_stream_index: Option<i32>,
     /// Subtitle streams' scores from the user's subtitle preferences
     /// (`MediaStream.Score`), by stream index.
@@ -87,10 +102,12 @@ impl MediaSource {
             supports_direct_play: true,
             supports_direct_stream: true,
             supports_transcoding: true,
+            use_most_compatible_transcoding_profile: false,
             video_type: None,
             timestamp: None,
             streams: Vec::new(),
             default_audio_stream_index: None,
+            default_audio_index_source: AudioIndexSource::default(),
             default_subtitle_stream_index: None,
             subtitle_scores: BTreeMap::new(),
         }

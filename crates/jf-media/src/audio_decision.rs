@@ -310,7 +310,7 @@ pub(crate) fn audio_conditions<'p>(
 /// The conditions of `kind` codec profiles for `codec` in `container`
 /// whose apply conditions hold (checked in order, stopping at the first
 /// that does not).
-fn codec_conditions<'p>(
+pub(crate) fn codec_conditions<'p>(
     codec_profiles: &'p [CodecProfile],
     kind: CodecType,
     container: Option<&str>,

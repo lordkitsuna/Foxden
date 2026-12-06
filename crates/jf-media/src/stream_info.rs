@@ -2,6 +2,8 @@
 //! returns (Jellyfin's `StreamInfo` without its URL building).
 
 use jf_core::ItemId;
+use jf_core::MediaStream;
+use jf_core::VideoType;
 use jf_core::dotnet_text;
 
 use crate::device_profile::EncodingContext;
@@ -65,6 +67,12 @@ pub struct StreamInfo<'source> {
     /// What Jellyfin would have written onto the source; `None` when the
     /// decision left it alone.
     pub source_transcoding: Option<SourceTranscoding>,
+    /// The source's container as one name, which Jellyfin writes back
+    /// onto video sources.
+    pub source_container: Option<String>,
+    /// The channel count Jellyfin writes onto the target audio stream
+    /// when it is above the transcoding limit.
+    pub capped_source_channels: Option<i32>,
     pub subtitle_codecs: Vec<String>,
     pub subtitle_delivery_method: SubtitleDeliveryMethod,
     pub subtitle_format: Option<String>,
@@ -116,6 +124,8 @@ impl<'source> StreamInfo<'source> {
             estimate_content_length: false,
             media_source,
             source_transcoding: None,
+            source_container: None,
+            capped_source_channels: None,
             subtitle_codecs: Vec::new(),
             subtitle_delivery_method: SubtitleDeliveryMethod::Encode,
             subtitle_format: None,
@@ -124,6 +134,53 @@ impl<'source> StreamInfo<'source> {
             enable_audio_vbr_encoding: false,
             always_burn_in_subtitle_when_transcoding: false,
             stream_options: Vec::new(),
+        }
+    }
+
+    /// `IsDirectStream`: played or streamed as it is (never for DVD and
+    /// Blu-ray folders).
+    #[must_use]
+    pub fn is_direct_stream(&self) -> bool {
+        !matches!(
+            self.media_source.video_type,
+            Some(VideoType::Dvd | VideoType::BluRay)
+        ) && matches!(
+            self.play_method,
+            PlayMethod::DirectStream | PlayMethod::DirectPlay
+        )
+    }
+
+    /// `TargetAudioStream`: the selected (or default) audio stream.
+    #[must_use]
+    pub fn target_audio_stream(&self) -> Option<&'source MediaStream> {
+        self.media_source
+            .default_audio_stream(self.audio_stream_index)
+    }
+
+    /// `TargetAudioCodec`: the input codec when it is copied (or among
+    /// the allowed codecs), else the allowed codecs.
+    #[must_use]
+    pub fn target_audio_codec(&self) -> Vec<String> {
+        let input = self
+            .target_audio_stream()
+            .and_then(|stream| stream.codec.as_deref());
+        let single = |codec: &str| {
+            if codec.is_empty() {
+                Vec::new()
+            } else {
+                vec![codec.to_owned()]
+            }
+        };
+        if self.is_direct_stream() {
+            return single(input.unwrap_or_default());
+        }
+        let listed = self
+            .audio_codecs
+            .iter()
+            .find(|codec| input.is_some_and(|input| codec.eq_ignore_ascii_case(input)));
+        match listed {
+            Some(codec) => single(codec),
+            None => self.audio_codecs.clone(),
         }
     }
 
