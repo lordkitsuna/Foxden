@@ -715,11 +715,20 @@ Sources: `MediaBrowser.Model/Dlna` (5.1K: StreamBuilder, profiles, conditions).
   written through `/rs/`; when on, the playback decision caps the device's
   audio channels at 2 so multichannel audio is mixed by the server, while
   video keeps its direct-play or remux decision.
+- P10.6 Smarter decisions (ADR 0019), layered on the faithful port: a
+  compatible same-language audio track as the default, audio-only work
+  when the video fits, peak bitrate (measured at scan time) for bitrate
+  limits, decision reasons recorded, per-device overrides, and the safe
+  retry (failed bolder decisions remembered per device, the retry gets
+  the conservative decision). DTS core copy, Dolby Vision 7 to 8.1 and
+  scan-time keyframes land with the remuxer in Phase 11 (P11.1, P11.2).
 - **Milestone M3:** direct play works in official clients and Jellyfin web.
 
 ### Phase 11: Playback II: native remux and subtitles
 - P11.1 Keyframe extraction (port `Jellyfin.MediaEncoding.Keyframes`) and
-  segment planning (`Jellyfin.MediaEncoding.Hls`).
+  segment planning (`Jellyfin.MediaEncoding.Hls`). Keyframes recorded at
+  scan time (ADR 0019); DTS core copy and Dolby Vision 7 to 8.1 in the
+  remux path.
 - P11.2 fMP4 segment writer (init + media segments) from MKV/MP4 packets.
 - P11.3 MPEG-TS segment writer.
 - P11.4 `DynamicHlsController` remux path: master/main playlists, segment

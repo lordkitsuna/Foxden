@@ -1,0 +1,53 @@
+# 0019. Smarter playback decisions, with a safe retry
+
+## Context
+
+Jellyfin's `StreamBuilder` decides direct play, remux or transcode from
+the device profile the client sends. Clients only see the outcome
+(`PlaybackInfo`'s media source: URLs, container, `TranscodingUrl`,
+`TranscodeReasons`), so the server may decide better without changing the
+wire shape (ADR 0012). Device profiles are often wrong, which is why
+Jellyfin is cautious; a bolder decision can pick direct play for a device
+that then fails.
+
+## Decision (user, 2026-12-05)
+
+`StreamBuilder` is first ported faithfully (P10.2, tested against
+Jellyfin's decisions); these improvements are layers on top, each with
+tests showing where it departs from the port:
+
+1. A compatible audio track instead of a transcode: when the client did
+   not choose a track, the default becomes a track of the same language
+   the device plays directly (e.g. AC3 next to TrueHD).
+2. DTS core copy: a device that plays DTS but not DTS-HD gets the DTS core
+   split off losslessly instead of a re-encode.
+3. Audio-only work when the video fits: never a video transcode because
+   of audio alone.
+4. Bitrate limits checked against peak bitrate over a few seconds
+   (measured at scan time by our probe), not the container average.
+5. Dolby Vision profile 7 to 8.1 while remuxing (Phase 11), so most HDR
+   devices play UHD remuxes without a video transcode.
+6. Keyframe positions recorded at scan time: exact HLS playlists at once,
+   fast start and seeking for remuxes (Phase 11).
+7. Every decision records its reasons; the dashboard shows why a play was
+   not direct.
+8. Per-device overrides set by an administrator, relaxing or tightening
+   what a device's profile claims (opt-in).
+
+Safe retry: a decision that went further than the ported `StreamBuilder`
+would (1, 4, 8 and any other relaxation) is remembered per device and
+media characteristics. When the client then reports the failure (it asks
+`PlaybackInfo` again for the same item with direct play or direct stream
+turned off, or stops with `Failed` set, or stops near the start within
+seconds), the retry gets the conservative decision, and that device is
+not offered the bolder decision for files like it again (learned per
+device, visible and resettable in the dashboard). The server cannot make
+a client switch by itself; this covers clients that retry, which is how
+Jellyfin's own fallback already works.
+
+## Consequences
+
+More direct play and fewer lossy transcodes; a small table of learned
+device limits; each improvement must be tested both against the faithful
+port and in its failure-and-retry path. Which clients report failures,
+and how, is checked per client at M3.
