@@ -808,9 +808,14 @@ Sources: `MediaBrowser.Model/Dlna` (5.1K: StreamBuilder, profiles, conditions).
     timestamps; checked against ffprobe's packets.
   - P11.2b MP4 packet reader (`Mp4Demuxer`): sample tables to packets with
     decode and presentation times, seeking to a sync sample.
-  - P11.2c fMP4 sample entries from codec private data (avcC, hvcC, av1C,
-    vpcC, esds, dac3, dec3, dOps, dfLa, Dolby Vision boxes) and decode
-    times for Matroska video (PTS only in the file).
+  - P11.2c fMP4 sample entries from codec private data and decode times
+    for Matroska video (PTS only in the file), checked against ffmpeg's
+    mov muxer. Split:
+    - P11.2c1 Video: avc1, hvc1 (array completeness), av01, vp09 (vpcC
+      as ffmpeg derives it), `fiel`, `colr`, `pasp`, Dolby Vision
+      `dvcC`/`dvvC`; decode times from presentation times.
+    - P11.2c2 Audio: mp4a/esds (AAC, MP3), ac-3/dac3 and ec-3/dec3 from
+      frame headers, Opus/dOps, fLaC/dfLa, alac.
   - P11.2d fMP4 writer: init segment and media segments (`moof`/`mdat`),
     checked by reading the output back with ffprobe.
   - P11.2e Segment cutting by `SegmentPlan`: segment n from its keyframe,

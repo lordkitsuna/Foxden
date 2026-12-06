@@ -304,6 +304,7 @@ fn every_clip_is_a_listed_fixture() {
             !file.ends_with(".ffprobe.json")
                 && !file.ends_with(".keyframes.txt")
                 && !file.ends_with(".packets.txt")
+                && !file.ends_with(".entries.txt")
                 && file != "README.md"
         })
         .filter(|file| !names.contains(&file.as_str()))

@@ -398,6 +398,18 @@ for clip in edge_blocks.mkv h264_aac_subs.mkv hevc_ac3_flac.mkv keyframes_cues.m
     fi
 done
 
+# Sample entry oracles for the fMP4 writer (P11.2c): each stream's MP4
+# sample entry as ffmpeg's mov muxer writes it when remuxing.
+for clip in h264_aac_subs.mkv h264_sar.mkv h264_interlaced_bb.mkv hevc_ac3_flac.mkv \
+    hevc_main10_pq.mkv hevc_full_range.mkv hevc_dovi_p8_blocks.mkv hevc_dovi_p5_blocks.mkv \
+    av1_10bit_pq.mkv vp9_10bit_hdr.mkv vp9_opus.webm vp9_full_range.mp4 vp9_444.webm; do
+    oracle="${clip%.*}.entries.txt"
+    if [[ ! -e $oracle ]]; then
+        python3 "$(dirname "$out")/../scripts/dump-mp4-entries.py" "$(dirname "$ffmpeg")" "$clip" "$oracle" \
+            || echo "no entries for $clip"
+    fi
+done
+
 # Keyframe oracles: the first video stream's keyframe packet times, as
 # ffprobe reports them (what Jellyfin's ffprobe keyframe extractor reads).
 for clip in *.mkv *.mp4 *.mov *.webm; do

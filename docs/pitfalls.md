@@ -336,3 +336,27 @@ SQL were never affected.
   keep the container's (trimmed) duration.
 - Only the first `stsd` entry and single edit lists are handled;
   fragmented files (`moof`) have no samples here.
+
+## fMP4 sample entries (jf-media `VideoSampleEntry`)
+
+- Built from Matroska streams as ffmpeg's mov muxer writes them
+  (`mov_write_video_tag`), checked byte for byte against ffmpeg remuxes
+  (`<name>.entries.txt`) except `btrt`, whose rates need the whole
+  stream. The compressor name is the stream's `ENCODER` tag (31 bytes).
+- `hvc1`: ffmpeg rewrites `hvcC` with the VPS/SPS/PPS arrays marked
+  complete (bit 7); `dvh1` (Dolby Vision profile 5) keeps the record as
+  stored.
+- `fiel` for everything but H.264 (and MPEG-4), when the field order is
+  known; `colr` (`nclx`) only when primaries, transfer and matrix are all
+  known; `pasp` when the sample aspect ratio is.
+- `vpcC` is derived: level from the picture size alone (ffmpeg passes no
+  frame rate when writing), 4:2:0 counted as collocated (no chroma
+  location in the probe), unknown colour codes as 2.
+- Dolby Vision: ffmpeg writes `dvcC`/`dvvC` only with `-strict unofficial`
+  (Jellyfin passes `-strict -2`) and, in 7.1, not at all for profile 8
+  behind `hvc1`; ours keeps it unless the entry is built with
+  `DolbyVisionSignal::Drop`.
+- Decode times for Matroska video (`decode_times`): the sorted
+  presentation times delayed by the reorder depth, which is what ffprobe
+  gives (it leaves the first `depth` frames unknown; ours step back by a
+  frame duration).

@@ -2072,3 +2072,16 @@ commit hashes here; `git log --oneline` has them.
 - Packet oracles for eight MP4/MOV clips; the demuxer test compares
   stream by stream and allows AC-3/E-AC-3 last-frame durations
   (docs/pitfalls.md, "MP4 demuxer").
+
+## P11.2c1: video sample entries and decode times
+- jf-media (now depending on jf-probe): `BoxWriter`, `ColourCodes`
+  (ffprobe names to H.273 codes), `Vp9Config` (`vpcC` as ffmpeg derives
+  it), `VideoSampleEntry::from_matroska` (avc1, hvc1/dvh1, av01, vp09;
+  `fiel`, `colr`, Dolby Vision record, `pasp`, compressor name;
+  `DolbyVisionSignal`), `RemuxError`, `decode_times` (reorder depth and
+  ffmpeg's guess).
+- Fixtures: `<name>.entries.txt` from ffmpeg remuxes
+  (`scripts/dump-mp4-entries.py`, run by the fixture generator); tests
+  `sample_entries.rs` and `decode_times.rs`. One known difference: ffmpeg
+  drops the profile 8 Dolby Vision record behind hvc1; ours keeps it.
+- PLAN: P11.2c split into c1 (video) and c2 (audio).

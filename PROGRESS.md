@@ -195,7 +195,10 @@ header stripping and zlib, block groups, seeking by Cues or cluster
 timestamps), matching ffprobe's packets. P11.2b reads MP4 samples
 (jf-probe `Mp4Demuxer`, `Mp4Sample`: decode and presentation times through
 the first edit, chunk-read PCM, ffmpeg's interleaving, seeking to a sync
-sample).
+sample). P11.2c is split into c1 and c2. P11.2c1 builds video sample
+entries for Matroska streams (jf-media `VideoSampleEntry`, `Vp9Config`,
+`ColourCodes`, `BoxWriter`, `RemuxError`; matching ffmpeg's mov muxer)
+and guesses decode times (`decode_times`).
 Phase 7 (library scanning) is in progress: P7.0 gives jf-db a scan
 write path: batch saves (`ItemRepository::save_many`) and ancestor writes
 (`save_ancestors`, subtree moves in `set_ancestors`) that rewrite only
@@ -251,5 +254,5 @@ may be corrected.
 ## Next
 M3 is checked in (2026-12-06): the user keeps ADR 0020 and will test with
 real clients later, without blocking Phase 11; ADR 0021 (subtitles ready
-before playback) is added to P11.5 and P15.6. Next: P11.2c (fMP4 sample
-entries and Matroska decode times).
+before playback) is added to P11.5 and P15.6. Next: P11.2c2 (audio sample
+entries).

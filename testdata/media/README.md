@@ -7,6 +7,9 @@ clips also have `<name>.keyframes.txt`: the first video stream's keyframe
 packet times as ffprobe prints them (`keyframe_fixtures.rs`). A few
 Matroska and MP4 clips have `<name>.packets.txt`: every packet's stream, pts,
 duration, size, flags and CRC-32 from ffprobe (`demuxer_fixtures.rs`).
+Some have `<name>.entries.txt`: each video and audio stream's MP4 sample
+entry as ffmpeg's mov muxer writes it when remuxing
+(`scripts/dump-mp4-entries.py`; jf-media `sample_entries.rs`).
 
 Made by `scripts/gen-probe-fixtures.sh [ffmpeg-dir]`; `edge_cases.mkv`, `edge_blocks.mkv` (lacing, header
 stripping, zlib, block groups, an unknown-size cluster; by

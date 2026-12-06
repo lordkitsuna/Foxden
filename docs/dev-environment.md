@@ -68,7 +68,11 @@ pg_isready -h 127.0.0.1 -p 5419 || pg_dev_start
 ## Disk space
 
 `target/debug` grows past 50 GB over many builds (every test binary per
-change). When the disk runs low, `cargo clean` (a full rebuild then takes
-about ten minutes); `rm -rf target/debug/incremental` after test runs
-slows the growth.
+change), and only about 70 GB are usable: a full check can then fail at
+linking ("No space left on device", or the linker dying with a bus
+error). Run the checks with `CARGO_PROFILE_DEV_DEBUG=line-tables-only`
+in the environment (much smaller test binaries; the repository's profile
+is unchanged), `rm -rf target/debug/incremental` after test runs, and
+`cargo clean` when less than 10 GB are free (a full rebuild then takes
+about ten minutes).
 
