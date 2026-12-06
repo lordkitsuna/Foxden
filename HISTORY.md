@@ -2298,3 +2298,14 @@ commit hashes here; `git log --oneline` has them.
   `RemuxSource::open_job` (external streams are refused,
   `RemuxError::ExternalStream`) and the subtitle routes' cache lookup;
   HLS and subtitle tests with a sidecar numbered first.
+
+## P11.5c2b2: sidecars on scans
+- jf-library `build::sidecar_streams`: `Sidecars` (matched over the
+  video's folder and internal metadata folder, listed once per scan,
+  sorted ignoring case), their streams (`probe_sidecar`, `MergeMetadata`,
+  flags for single-stream files), `numbered` (external streams from 0,
+  the file's own after). `probe_media` plans probes in `plan_probes`: a
+  changed file or sidecar set probes again.
+- jf-core `FileData::sidecar_files`; migration 0025
+  `item_files.sidecar_files` (videos with sidecars probe once more);
+  jf-db writes it as a JSON array per row (`FileColumns`).

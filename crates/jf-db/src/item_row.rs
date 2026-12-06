@@ -99,6 +99,7 @@ pub(crate) struct ItemRow {
     pub has_subtitles: Option<bool>,
     pub transport_timestamp: Option<String>,
     pub peak_bitrate: Option<i32>,
+    pub sidecar_files: Option<Vec<String>>,
 }
 
 impl TryFrom<ItemRow> for Item {
@@ -200,6 +201,7 @@ impl TryFrom<ItemRow> for Item {
                 total_bitrate: row.total_bitrate,
                 peak_bitrate: row.peak_bitrate,
                 has_subtitles: row.has_subtitles.unwrap_or_default(),
+                sidecar_files: row.sidecar_files.unwrap_or_default(),
                 // The column's check only admits `TransportStreamTimestamp` names.
                 timestamp: row
                     .transport_timestamp

@@ -124,6 +124,10 @@ pub struct FileData {
     pub has_subtitles: bool,
     /// The MPEG-TS timestamp kind probing found.
     pub timestamp: Option<TransportStreamTimestamp>,
+    /// The sidecar files matched to a video when it was probed (external
+    /// subtitles, then external audio; Jellyfin's `SubtitleFiles` and
+    /// `AudioFiles`): another set on a scan probes it again.
+    pub sidecar_files: Vec<String>,
 }
 
 /// Names linked to an item (Jellyfin `ItemValues`), in list order.

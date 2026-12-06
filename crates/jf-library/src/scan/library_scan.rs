@@ -120,8 +120,10 @@ pub async fn scan_library(
     };
     build::apply_local_metadata(&mut items, &stored, &local).await;
     progress(40.0);
+    let metadata_dir = settings.data_dir.join("metadata");
     let probe = ProbeOptions {
         cache_dir: settings.cache_dir,
+        metadata_dir: &metadata_dir,
         parallelism: settings.parallelism,
         tag_options: tag_options(library),
         person_ids,

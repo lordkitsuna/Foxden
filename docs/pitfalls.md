@@ -520,6 +520,17 @@ SQL were never affected.
   among streams with the same `path`): the remux does, and the subtitle
   cache names tracks by file position (the scan's probe index), not by
   `Index` as Jellyfin's cache does.
+- Scans find sidecars in the video's folder and its internal metadata
+  folder (`<data>/metadata/library/<id[..2]>/<id>`), subtitles then
+  external audio, and probe them with the video. The matched paths are
+  kept in `item_files.sidecar_files`: another set probes an unchanged
+  video again (`ProbeProvider.HasChanged`). We store the matched set, not
+  the probed one as Jellyfin's `SubtitleFiles` does, so a sidecar that
+  fails to probe does not make every scan probe the video. An edited
+  sidecar with the same name is not noticed (Jellyfin neither).
+- Only a single-stream sidecar takes the flags from its name; every one
+  takes the name's title and language when its probe has none
+  (`MergeMetadata`).
 - ffprobe reads sidecars by content, not extension: an `.ssa` is `ass`,
   WebVTT in an `.srt` is `webvtt`, MicroDVD needs three `{a}{b}` lines
   (fewer fail to probe and Jellyfin skips the file). `probe_sidecar`

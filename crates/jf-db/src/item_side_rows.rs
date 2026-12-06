@@ -9,6 +9,7 @@ use jf_core::Item;
 use serde_json::Value;
 use sqlx::Postgres;
 use sqlx::Transaction;
+use uuid::Uuid;
 
 use crate::Error;
 
@@ -155,52 +156,93 @@ async fn save_audio(
     Ok(deleted.rows_affected() + saved.rows_affected())
 }
 
+/// The `item_files` columns of a batch, one entry per item with a file.
+#[derive(Default)]
+struct FileColumns<'a> {
+    /// Items without a file (their rows go).
+    without: Vec<Uuid>,
+    ids: Vec<Uuid>,
+    size: Vec<Option<i64>>,
+    modified: Vec<Option<DateTime<Utc>>>,
+    container: Vec<Option<&'a str>>,
+    width: Vec<Option<i32>>,
+    height: Vec<Option<i32>>,
+    bitrate: Vec<Option<i32>>,
+    peak: Vec<Option<i32>>,
+    subtitles: Vec<bool>,
+    timestamps: Vec<Option<&'a str>>,
+    /// One JSON array per row: arrays of arrays must be rectangular.
+    sidecars: Vec<String>,
+}
+
+impl<'a> FileColumns<'a> {
+    fn of(items: &'a [Item]) -> Self {
+        let mut columns = Self::default();
+        for item in items {
+            let Some(file) = &item.file else {
+                columns.without.push(item.id.as_uuid());
+                continue;
+            };
+            columns.ids.push(item.id.as_uuid());
+            columns.size.push(file.size);
+            columns.modified.push(file.file_modified);
+            columns.container.push(file.container.as_deref());
+            columns.width.push(file.width);
+            columns.height.push(file.height);
+            columns.bitrate.push(file.total_bitrate);
+            columns.peak.push(file.peak_bitrate);
+            columns.subtitles.push(file.has_subtitles);
+            columns
+                .timestamps
+                .push(file.timestamp.map(|timestamp| timestamp.as_str()));
+            columns.sidecars.push(
+                serde_json::to_string(&file.sidecar_files).unwrap_or_else(|_| "[]".to_owned()),
+            );
+        }
+        columns
+    }
+}
+
 async fn save_files(
     transaction: &mut Transaction<'_, Postgres>,
     items: &[Item],
 ) -> Result<u64, Error> {
-    let mut without = Vec::new();
-    let mut ids = Vec::new();
-    let mut size = Vec::new();
-    let mut modified: Vec<Option<DateTime<Utc>>> = Vec::new();
-    let mut container = Vec::new();
-    let mut width = Vec::new();
-    let mut height = Vec::new();
-    let mut bitrate = Vec::new();
-    let mut peak = Vec::new();
-    let mut subtitles = Vec::new();
-    let mut timestamps = Vec::new();
-    for item in items {
-        let Some(file) = &item.file else {
-            without.push(item.id.as_uuid());
-            continue;
-        };
-        ids.push(item.id.as_uuid());
-        size.push(file.size);
-        modified.push(file.file_modified);
-        container.push(file.container.as_deref());
-        width.push(file.width);
-        height.push(file.height);
-        bitrate.push(file.total_bitrate);
-        peak.push(file.peak_bitrate);
-        subtitles.push(file.has_subtitles);
-        timestamps.push(file.timestamp.map(|timestamp| timestamp.as_str()));
-    }
+    let FileColumns {
+        without,
+        ids,
+        size,
+        modified,
+        container,
+        width,
+        height,
+        bitrate,
+        peak,
+        subtitles,
+        timestamps,
+        sidecars,
+    } = FileColumns::of(items);
     let deleted = sqlx::query!("DELETE FROM item_files WHERE item_id = ANY($1)", &without)
         .execute(&mut **transaction)
         .await?;
     let saved = sqlx::query!(
         "INSERT INTO item_files (item_id, size, file_modified, container, width, height,
-             total_bitrate, has_subtitles, transport_timestamp, peak_bitrate)
-         SELECT * FROM unnest($1::uuid[], $2::int8[], $3::timestamptz[], $4::text[],
-             $5::int4[], $6::int4[], $7::int4[], $8::bool[], $9::text[], $10::int4[])
+             total_bitrate, has_subtitles, transport_timestamp, peak_bitrate, sidecar_files)
+         SELECT id, size, modified, container, width, height, bitrate, subtitles,
+             stamp, peak,
+             ARRAY(SELECT jsonb_array_elements_text(sidecars::jsonb))
+         FROM unnest($1::uuid[], $2::int8[], $3::timestamptz[], $4::text[],
+             $5::int4[], $6::int4[], $7::int4[], $8::bool[], $9::text[], $10::int4[],
+             $11::text[])
+             AS u(id, size, modified, container, width, height, bitrate, subtitles,
+                 stamp, peak, sidecars)
          ON CONFLICT (item_id) DO UPDATE SET
              size = EXCLUDED.size, file_modified = EXCLUDED.file_modified,
              container = EXCLUDED.container, width = EXCLUDED.width,
              height = EXCLUDED.height, total_bitrate = EXCLUDED.total_bitrate,
              has_subtitles = EXCLUDED.has_subtitles,
              transport_timestamp = EXCLUDED.transport_timestamp,
-             peak_bitrate = EXCLUDED.peak_bitrate
+             peak_bitrate = EXCLUDED.peak_bitrate,
+             sidecar_files = EXCLUDED.sidecar_files
          WHERE ROW(item_files.*) IS DISTINCT FROM ROW(EXCLUDED.*)",
         &ids,
         &size as &[Option<i64>],
@@ -212,6 +254,7 @@ async fn save_files(
         &subtitles,
         &timestamps as &[Option<&str>],
         &peak as &[Option<i32>],
+        &sidecars,
     )
     .execute(&mut **transaction)
     .await?;

@@ -97,6 +97,7 @@ async fn probe_library_with(
             path_case: PathCase::Insensitive,
         },
         hook,
+        metadata_dir: Path::new("/nonexistent/metadata"),
     };
     jf_library::build::probe_media(&mut items, stored, &options).await;
     items
@@ -254,6 +255,110 @@ async fn the_hook_sees_each_probed_file() {
         calls.lock().expect("calls").is_empty(),
         "an unchanged file is not probed, so the hook does not run"
     );
+}
+
+/// A movie with two sidecars and a sidecar of another video.
+const SIDECAR_FILES: [(&str, Option<&str>); 4] = [
+    ("Clip (2020)/Clip (2020).mkv", Some("h264_aac_subs.mkv")),
+    (
+        "Clip (2020)/Clip (2020).en.srt",
+        Some("../subtitles/sidecars/movie.srt"),
+    ),
+    (
+        "Clip (2020)/Clip (2020).Commentary.forced.ass",
+        Some("../subtitles/sidecars/movie.ass"),
+    ),
+    (
+        "Clip (2020)/Other.en.srt",
+        Some("../subtitles/sidecars/movie.srt"),
+    ),
+];
+
+/// What a sidecar test checks of a stream.
+#[derive(Debug, PartialEq, Eq)]
+struct StreamSummary<'a> {
+    index: i32,
+    codec: Option<&'a str>,
+    is_external: bool,
+    language: Option<&'a str>,
+    title: Option<&'a str>,
+    is_forced: bool,
+}
+
+fn summary(stream: &jf_core::MediaStream) -> StreamSummary<'_> {
+    StreamSummary {
+        index: stream.index,
+        codec: stream.codec.as_deref(),
+        is_external: stream.is_external,
+        language: stream.language.as_deref(),
+        title: stream.title.as_deref(),
+        is_forced: stream.flags.is_forced,
+    }
+}
+
+fn probed_streams(items: &[ScannedItem]) -> &[jf_core::MediaStream] {
+    &items
+        .iter()
+        .find_map(|scanned| scanned.media.as_ref())
+        .expect("probed")
+        .streams
+}
+
+#[tokio::test]
+async fn sidecars_become_external_streams_numbered_first() {
+    let (dir, items) = scan(LibraryType::Movies, &SIDECAR_FILES, &HashMap::new()).await;
+    let folder = dir.path().join("media/Clip (2020)");
+    let path = |name: &str| folder.join(name).to_string_lossy().into_owned();
+    let file = find(&items, ItemKind::Movie).file.expect("file");
+    let commentary = path("Clip (2020).Commentary.forced.ass");
+    assert_eq!(
+        file.sidecar_files,
+        [commentary.clone(), path("Clip (2020).en.srt")],
+        "matched sidecars, in listing order"
+    );
+    assert!(file.has_subtitles);
+    let streams = probed_streams(&items);
+    let first: Vec<StreamSummary<'_>> = streams.iter().take(3).map(summary).collect();
+    let expected = |index, codec, is_external, language, title, is_forced| StreamSummary {
+        index,
+        codec: Some(codec),
+        is_external,
+        language,
+        title,
+        is_forced,
+    };
+    assert_eq!(
+        first,
+        [
+            expected(0, "ass", true, None, Some("Commentary"), true),
+            expected(1, "subrip", true, Some("eng"), None, false),
+            expected(2, "h264", false, None, None, false),
+        ],
+        "sidecars from 0, the file's own streams after them"
+    );
+    assert_eq!(streams[0].path.as_deref(), Some(commentary.as_str()));
+    assert_eq!(streams[2].path, None, "the file's own streams have no path");
+}
+
+#[tokio::test]
+async fn sidecar_changes_probe_again() {
+    let (dir, items) = scan(LibraryType::Movies, &SIDECAR_FILES, &HashMap::new()).await;
+    let movie = find(&items, ItemKind::Movie);
+    let previous: HashMap<ItemId, Item> = [(movie.id, movie)].into();
+    let root = dir.path().join("media");
+    let again = probe_library(&root, LibraryType::Movies, &previous).await;
+    assert!(
+        again.iter().all(|scanned| scanned.media.is_none()),
+        "unchanged file and sidecars: nothing probed"
+    );
+    let new_sidecar = root.join("Clip (2020)/Clip (2020).de.vtt");
+    fs::copy(fixture("../subtitles/sidecars/movie.en.vtt"), new_sidecar).expect("copy");
+    let changed = probe_library(&root, LibraryType::Movies, &previous).await;
+    let external = probed_streams(&changed)
+        .iter()
+        .filter(|stream| stream.is_external)
+        .count();
+    assert_eq!(external, 3, "the new sidecar probes the video again");
 }
 
 #[tokio::test]

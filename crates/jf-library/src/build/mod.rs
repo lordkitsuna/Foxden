@@ -18,6 +18,7 @@ mod probing;
 mod root_items;
 mod scanned_item;
 mod series_items;
+mod sidecar_streams;
 mod video_images;
 
 pub use build_context::BuildContext;

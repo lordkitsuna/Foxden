@@ -8,7 +8,10 @@
 //! folder-based values (Jellyfin's refresh of a new item); a changed
 //! track's tags merge as a scan does. Files jf-probe cannot read natively
 //! keep no media facts until the ffprobe fallback exists (ADR 0009).
-//! Pictures embedded in a probed file become its images
+//! A video's sidecar subtitle and audio files are found and probed with it
+//! (`Sidecars`, numbered before the file's own streams); another sidecar
+//! set probes an unchanged video again. Pictures embedded in a probed
+//! file become its images
 //! (`audio_cover`, `video_images`), and the probe hook runs on each probed
 //! file (`ProbeHook`: the server's subtitle extraction, ADR 0021).
 
@@ -38,6 +41,8 @@ use crate::build::audio_cover;
 use crate::build::extracted_image::ExtractedImage;
 use crate::build::probe_hook::ProbeHook;
 use crate::build::probe_hook::ProbedMedia;
+use crate::build::sidecar_streams;
+use crate::build::sidecar_streams::Sidecars;
 use crate::build::video_images;
 use crate::metadata;
 use crate::metadata::AudioTagOptions;
@@ -61,6 +66,9 @@ pub struct ProbeOptions<'a> {
     pub person_ids: PersonIds<'a>,
     /// Run on each probed file.
     pub hook: Option<&'a ProbeHook>,
+    /// Jellyfin's `InternalMetadataPath`, where an item's downloaded and
+    /// uploaded subtitles are looked for too.
+    pub metadata_dir: &'a Path,
 }
 
 /// A file to probe.
@@ -70,6 +78,8 @@ struct ProbeJob {
     item: ItemId,
     path: PathBuf,
     media: ProbedItem,
+    /// A video's sidecar files, probed with it.
+    sidecars: Sidecars,
 }
 
 /// What a probe found.
@@ -85,27 +95,8 @@ pub async fn probe_media(
     stored: &HashMap<ItemId, Item>,
     options: &ProbeOptions<'_>,
 ) {
-    let mut jobs = Vec::new();
-    for (index, scanned) in items.iter_mut().enumerate() {
-        let item = &mut scanned.item;
-        let Some(media) = probed_item(item) else {
-            continue;
-        };
-        let previous = stored.get(&item.id).and_then(|stored| stored.file.as_ref());
-        match previous {
-            Some(previous) if unchanged(previous, item.file.as_ref()) => keep_facts(item, previous),
-            _ => {
-                if let Some(path) = &item.path {
-                    jobs.push(ProbeJob {
-                        index,
-                        item: item.id,
-                        path: PathBuf::from(path),
-                        media,
-                    });
-                }
-            }
-        }
-    }
+    let sidecars = find_sidecars(items, options.metadata_dir).await;
+    let jobs = plan_probes(items, stored, sidecars);
     let probed = run_probes(jobs, options.parallelism, options.hook).await;
     let mut extracted = Vec::new();
     for (index, found) in probed {
@@ -141,6 +132,50 @@ pub async fn probe_media(
             images.push(saved.image);
         }
     }
+}
+
+/// The files to probe: new and changed ones (`ProbeProvider.HasChanged`);
+/// unchanged ones keep their stored facts.
+fn plan_probes(
+    items: &mut [ScannedItem],
+    stored: &HashMap<ItemId, Item>,
+    mut sidecars: HashMap<usize, Sidecars>,
+) -> Vec<ProbeJob> {
+    let mut jobs = Vec::new();
+    for (index, scanned) in items.iter_mut().enumerate() {
+        let item = &mut scanned.item;
+        let Some(media) = probed_item(item) else {
+            continue;
+        };
+        let found = sidecars.remove(&index).unwrap_or_default();
+        let paths = found.paths();
+        let previous = stored.get(&item.id).and_then(|stored| stored.file.as_ref());
+        match previous {
+            // `ProbeProvider.HasChanged`: the file, or its sidecar set.
+            Some(previous)
+                if unchanged(previous, item.file.as_ref()) && previous.sidecar_files == paths =>
+            {
+                keep_facts(item, previous);
+            }
+            _ => {
+                if let Some(file) = &mut item.file {
+                    // Recorded as matched, so a sidecar that does not probe
+                    // does not make every scan probe again.
+                    file.sidecar_files = paths;
+                }
+                if let Some(path) = &item.path {
+                    jobs.push(ProbeJob {
+                        index,
+                        item: item.id,
+                        path: PathBuf::from(path),
+                        media,
+                        sidecars: found,
+                    });
+                }
+            }
+        }
+    }
+    jobs
 }
 
 /// A picture of the item at `index` in the scan.
@@ -206,7 +241,49 @@ fn keep_facts(item: &mut Item, previous: &FileData) {
         file.peak_bitrate = previous.peak_bitrate;
         file.has_subtitles = previous.has_subtitles;
         file.timestamp = previous.timestamp;
+        file.sidecar_files.clone_from(&previous.sidecar_files);
     }
+}
+
+/// The sidecars of the scan's videos, by position in `items`: their
+/// folders and internal metadata folders listed once each, on a blocking
+/// thread.
+async fn find_sidecars(items: &[ScannedItem], metadata_dir: &Path) -> HashMap<usize, Sidecars> {
+    let mut videos = Vec::new();
+    for (index, scanned) in items.iter().enumerate() {
+        let item = &scanned.item;
+        if item.media_type != Some(MediaType::Video) {
+            continue;
+        }
+        let Some(path) = item.path.clone() else {
+            continue;
+        };
+        let Some(folder) = Path::new(&path).parent().map(Path::to_path_buf) else {
+            continue;
+        };
+        let metadata = sidecar_streams::internal_metadata_folder(metadata_dir, item.id);
+        videos.push((index, path, folder, metadata));
+    }
+    let found = tokio::task::spawn_blocking(move || {
+        let mut folders = Vec::new();
+        for (_, _, folder, metadata) in &videos {
+            folders.push(folder.clone());
+            folders.push(metadata.clone());
+        }
+        let listings = sidecar_streams::list_folders(folders);
+        let mut found = HashMap::new();
+        for (index, path, folder, metadata) in videos {
+            let mut candidates = listings.get(&folder).cloned().unwrap_or_default();
+            candidates.extend(listings.get(&metadata).cloned().unwrap_or_default());
+            let sidecars = Sidecars::find(&path, &candidates);
+            if sidecars != Sidecars::default() {
+                found.insert(index, sidecars);
+            }
+        }
+        found
+    })
+    .await;
+    found.unwrap_or_default()
 }
 
 async fn run_probes(
@@ -251,7 +328,11 @@ fn probe(job: &ProbeJob, hook: Option<&ProbeHook>) -> Option<Probed> {
                 video_type: None,
                 path,
             };
-            let info = jf_probe::media_info(&result, &file);
+            let mut info = jf_probe::media_info(&result, &file);
+            if job.sidecars != Sidecars::default() {
+                let own = std::mem::take(&mut info.streams);
+                info.streams = sidecar_streams::numbered(job.sidecars.streams(), own);
+            }
             Some(Probed { info, result })
         }
         Err(error) => {
