@@ -175,6 +175,18 @@ async fn a_scan_saves_and_an_unchanged_rescan_writes_nothing(pool: PgPool) {
         ],
         "probed streams are stored; Ronin is no media"
     );
+    let keyframes: Vec<String> = sqlx::query_scalar(
+        "SELECT items.name || ' ' || array_to_string(keyframe_ticks, ',') FROM item_keyframes
+         JOIN items ON items.id = item_id ORDER BY items.name",
+    )
+    .fetch_all(&fixture.pool)
+    .await
+    .expect("keyframes");
+    assert_eq!(
+        keyframes,
+        ["Heat 0,10000000", "trailer 0,10000000"],
+        "probed keyframes are stored"
+    );
     let before = fixture.row_versions().await;
     let second = fixture.scan(100).await;
     let after = fixture.row_versions().await;

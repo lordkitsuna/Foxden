@@ -5,6 +5,7 @@ use std::collections::HashMap;
 
 use jf_core::Item;
 use jf_core::ItemId;
+use jf_core::KeyframeData;
 use sqlx::PgConnection;
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -17,6 +18,8 @@ use crate::item_ancestors;
 use crate::item_ancestors::ItemAncestors;
 use crate::item_columns;
 use crate::item_images;
+use crate::item_keyframes;
+use crate::item_keyframes::ItemKeyframes;
 use crate::item_lists;
 use crate::item_media;
 use crate::item_media::ItemMedia;
@@ -149,6 +152,27 @@ impl<'pool> ItemRepository<'pool> {
         let written = item_media::save_media(&mut transaction, batch).await?;
         transaction.commit().await?;
         Ok(written)
+    }
+
+    /// Replaces the stored keyframes of the probed items in `batch`;
+    /// returns how many rows were deleted and written.
+    ///
+    /// # Errors
+    /// A query fails.
+    pub async fn save_keyframes(&self, batch: &[&ItemKeyframes]) -> Result<u64, Error> {
+        let mut transaction = self.pool.begin().await?;
+        let written = item_keyframes::save(&mut transaction, batch).await?;
+        transaction.commit().await?;
+        Ok(written)
+    }
+
+    /// The stored keyframes of `item`, if its file has an index of them.
+    ///
+    /// # Errors
+    /// The query fails.
+    pub async fn keyframes_of(&self, item: ItemId) -> Result<Option<KeyframeData>, Error> {
+        let mut connection = self.pool.acquire().await?;
+        item_keyframes::load(&mut connection, item).await
     }
 
     /// The stored streams, chapters and attachments of `ids` (empty for an

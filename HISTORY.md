@@ -2029,3 +2029,13 @@ commit hashes here; `git log --oneline` has them.
   video clip; `tests/keyframe_fixtures.rs` matches all 53.
 - PLAN: P11.1 split into a-c; DTS core copy and Dolby Vision 7 to 8.1
   moved to P11.7 and P11.8.
+
+## P11.1b: keyframes stored per item
+- jf-db migration 0024 (`item_keyframes`: duration and a `bigint[]` of
+  ticks; clears `file_modified` so every file probes again),
+  `ItemKeyframes`, `ItemRepository::save_keyframes` and `keyframes_of`
+  (loaded alone, not with the DTO media).
+- jf-library: `ScannedItem::keyframes` set with the probed media and
+  saved in the same batches; files with more than 100 000 keyframes store
+  none (equal HLS segments cut all-intra video exactly).
+- Tests: jf-db round trip, jf-library probing and a scan storing them.

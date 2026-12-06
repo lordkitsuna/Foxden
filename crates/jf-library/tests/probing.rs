@@ -166,6 +166,11 @@ async fn new_videos_get_media_facts() {
     let media = scanned.media.as_ref().expect("probed media");
     assert_eq!(media.item, movie.id);
     assert!(media.streams.len() >= 2, "{:?}", media.streams);
+    let keyframes = scanned.keyframes.as_ref().expect("probed keyframes");
+    assert_eq!(keyframes.item, movie.id);
+    let data = keyframes.keyframes.as_ref().expect("an MP4 has keyframes");
+    assert_eq!(data.keyframe_ticks, [0, 10_000_000], "one a second");
+    assert_eq!(data.total_duration_ticks, 20_000_000);
 }
 
 #[tokio::test]

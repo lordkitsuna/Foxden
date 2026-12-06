@@ -5,6 +5,7 @@ use std::path::PathBuf;
 
 use jf_core::Item;
 use jf_core::ItemId;
+use jf_db::ItemKeyframes;
 use jf_db::ItemMedia;
 
 /// A built item, its NFO, and the ancestor list and probed media to save
@@ -19,6 +20,9 @@ pub struct ScannedItem {
     /// The streams, chapters and attachments of a file probed in this
     /// scan, to replace the stored ones.
     pub media: Option<ItemMedia>,
+    /// The keyframes of a file probed in this scan, to replace the stored
+    /// ones (set together with `media`).
+    pub keyframes: Option<ItemKeyframes>,
 }
 
 impl ScannedItem {
@@ -30,6 +34,7 @@ impl ScannedItem {
             nfo: None,
             ancestors,
             media: None,
+            keyframes: None,
         }
     }
 

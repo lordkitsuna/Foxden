@@ -23,6 +23,7 @@ use jf_core::LibraryType;
 use jf_core::PathCase;
 use jf_db::Database;
 use jf_db::ItemAncestors;
+use jf_db::ItemKeyframes;
 use jf_db::ItemMedia;
 
 use crate::LibraryError;
@@ -288,6 +289,13 @@ async fn save(database: &Database, items: &[ScannedItem]) -> Result<u64, Library
             .collect();
         if !probed.is_empty() {
             written += database.items().save_media(&probed).await?;
+        }
+        let keyframes: Vec<&ItemKeyframes> = batch
+            .iter()
+            .filter_map(|scanned| scanned.keyframes.as_ref())
+            .collect();
+        if !keyframes.is_empty() {
+            written += database.items().save_keyframes(&keyframes).await?;
         }
     }
     for batch in items.chunks(SAVE_BATCH) {

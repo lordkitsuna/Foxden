@@ -24,6 +24,7 @@ use jf_core::ItemImage;
 use jf_core::MediaInfo;
 use jf_core::MediaStreamType;
 use jf_core::MediaType;
+use jf_db::ItemKeyframes;
 use jf_db::ItemMedia;
 use jf_probe::ProbeResult;
 use jf_probe::ProbedFile;
@@ -39,6 +40,11 @@ use crate::metadata;
 use crate::metadata::AudioTagOptions;
 use crate::metadata::PersonIds;
 use crate::metadata::Refresh;
+
+/// The most keyframes stored for a file (about an hour of all-intra
+/// video at 24 frames a second); more give none, and HLS falls back to
+/// equal segments, which a stream of keyframes cuts exactly anyway.
+const KEYFRAME_LIMIT: usize = 100_000;
 
 /// How probing runs.
 #[derive(Debug, Clone)]
@@ -94,6 +100,13 @@ pub async fn probe_media(
         for image in embedded_images(item, &found, options.cache_dir) {
             extracted.push(Extracted { index, image });
         }
+        scanned.keyframes = Some(ItemKeyframes {
+            item: item.id,
+            keyframes: found
+                .result
+                .keyframes
+                .filter(|data| data.keyframe_ticks.len() <= KEYFRAME_LIMIT),
+        });
         let info = found.info;
         scanned.media = Some(ItemMedia {
             item: item.id,
