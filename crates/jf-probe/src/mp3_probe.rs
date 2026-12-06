@@ -75,11 +75,7 @@ fn raw_tags<R: Read + Seek>(
 pub fn probe<R: Read + Seek>(reader: &mut R, file_size: u64) -> Result<ProbeResult, ProbeError> {
     let id3 = Id3v2::read(reader, file_size)?;
     let mut tags = id3.metadata.clone();
-    let tail = if file_size > 128 {
-        byte_cursor::read_at(reader, file_size - 128, 128)?
-    } else {
-        Vec::new()
-    };
+    let tail = id3v1_tail(reader, file_size)?;
     if tags.is_empty() {
         id3v1::read(&tail, &mut tags);
     }
@@ -132,7 +128,16 @@ pub fn probe<R: Read + Seek>(reader: &mut R, file_size: u64) -> Result<ProbeResu
         format: format_info(&streams, &timing, file_size, tags),
         chapters: chapters(&id3).finish(&timing),
         streams,
+        peak_bitrate: None,
     })
+}
+
+/// The last 128 bytes, where an ID3v1 tag sits (empty in a shorter file).
+fn id3v1_tail<R: Read + Seek>(reader: &mut R, file_size: u64) -> Result<Vec<u8>, ProbeError> {
+    if file_size <= 128 {
+        return Ok(Vec::new());
+    }
+    byte_cursor::read_at(reader, file_size - 128, 128)
 }
 
 /// The audio stream before timing.

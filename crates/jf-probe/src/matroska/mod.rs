@@ -2,6 +2,7 @@
 //! them.
 
 mod attachment;
+mod cluster_sizes;
 mod ebml_reader;
 mod element;
 mod first_blocks;

@@ -123,6 +123,7 @@ pub fn probe<R: Read + Seek>(reader: &mut R, file_size: u64) -> Result<ProbeResu
         streams: vec![stream],
         chapters: header.chapters.finish(&timing),
         format: format_info,
+        peak_bitrate: None,
     })
 }
 

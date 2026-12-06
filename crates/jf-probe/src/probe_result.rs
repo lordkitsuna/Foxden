@@ -30,6 +30,10 @@ pub struct ProbeResult {
     /// (FLAC and Vorbis comment pictures, ID3v2 `APIC`, MP4 `covr`).
     #[serde(skip)]
     pub pictures: Vec<EmbeddedPicture>,
+    /// The highest bitrate over any few seconds, in bits per second
+    /// (native MP4 and Matroska readers; ADR 0019).
+    #[serde(skip)]
+    pub peak_bitrate: Option<i64>,
 }
 
 /// An attached picture's file content.

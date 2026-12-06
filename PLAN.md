@@ -775,7 +775,12 @@ Sources: `MediaBrowser.Model/Dlna` (5.1K: StreamBuilder, profiles, conditions).
   - e) peak bitrate: the probe measures the highest bitrate over a few
     seconds at scan time (stored per file); bitrate limits use it
     instead of the container average (a bolder or stricter layer by
-    case).
+    case):
+    - e1) jf-probe: the peak bitrate over a sliding window, from MP4
+      sample tables (sizes and decode times) and Matroska cluster sizes
+      and timestamps (cluster bodies skipped), in `ProbeResult`;
+    - e2) stored per file (migration, a re-probe of files lacking it)
+      and the decision layer.
   - f) per-device overrides set by an administrator (relax or tighten
     what a device's profile claims), with `/rs/` routes.
 - **Milestone M3:** direct play works in official clients and Jellyfin web.

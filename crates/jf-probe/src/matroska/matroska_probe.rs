@@ -15,6 +15,7 @@ use crate::format_timing::FormatTiming;
 use crate::format_timing::MICROS;
 use crate::format_timing::StreamTiming;
 use crate::matroska::attachment::Attachment;
+use crate::matroska::cluster_sizes;
 use crate::matroska::ebml_reader::EbmlReader;
 use crate::matroska::element;
 use crate::matroska::first_blocks::FirstBlocks;
@@ -108,7 +109,24 @@ pub fn probe<R: Read + Seek>(reader: &mut R, file_size: u64) -> Result<ProbeResu
         streams: streams.into_iter().map(|stream| stream.info).collect(),
         chapters: chapter_infos,
         format,
+        peak_bitrate: peak_bitrate(&mut reader, &layout, &info)?,
     })
+}
+
+/// The peak bitrate from the clusters (ADR 0019).
+fn peak_bitrate<R: Read + Seek>(
+    reader: &mut EbmlReader<'_, R>,
+    layout: &SegmentLayout,
+    info: &SegmentInfo,
+) -> Result<Option<i64>, ProbeError> {
+    let Some(first) = layout.first_cluster else {
+        return Ok(None);
+    };
+    #[expect(clippy::cast_precision_loss, reason = "a whole second is enough")]
+    let duration = info.duration.map(|micros| micros as f64 / 1e6);
+    let end = layout.segment_end;
+    let buckets = cluster_sizes::cluster_buckets(reader, first, end, info.time_scale, duration)?;
+    Ok(buckets.and_then(|buckets| buckets.peak()))
 }
 
 /// Every tag's top-level `SimpleTag`s with the tag's target type, as ATL

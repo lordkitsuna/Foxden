@@ -172,6 +172,9 @@ decisions teach the device, which then gets the faithful decision for
 media like it.
 P10.6d keeps the video for copying in transcodes needed only for the
 audio (`jf_media::video_copy`, switch `VideoCopy`).
+P10.6e is split into e1 and e2. P10.6e1 measures the peak bitrate in
+jf-probe (`ProbeResult::peak_bitrate`, `BitrateBuckets`; MP4 sample
+tables, Matroska clusters).
 Phase 7 (library scanning) is in progress: P7.0 gives jf-db a scan
 write path: batch saves (`ItemRepository::save_many`) and ancestor writes
 (`save_ancestors`, subtree moves in `set_ancestors`) that rewrite only
@@ -225,6 +228,6 @@ for P20.9. ADR 0012: wire shape stays exact, values parsed from user data
 may be corrected.
 
 ## Next
-P10.6e: peak bitrate measured at scan time for bitrate limits (ADR 0019
-item 4). The user has not answered the stream-authentication question;
-ADR 0020 stands.
+P10.6e2: store the peak bitrate per file (migration and re-probe) and the
+decision layer that uses it. The user has not answered the
+stream-authentication question; ADR 0020 stands.

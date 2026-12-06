@@ -1980,3 +1980,12 @@ commit hashes here; `git log --oneline` has them.
   limits honoured, recorded as bolder `VideoCopy:<container>:<codec>`).
 - Tests: jf-media unit tests, `crates/jf-api/tests/video_copy.rs`;
   mutation-checked.
+
+## P10.6e1: peak bitrate in the probe
+- PLAN splits P10.6e into e1 (probe) and e2 (storage, decision layer).
+- jf-probe `BitrateBuckets` (bytes per second, 5-second sliding peak),
+  MP4 per-track buckets from `stts`/`stsz` (`read_sizes`), Matroska
+  `cluster_sizes` (cluster headers and timestamps only),
+  `ProbeResult::peak_bitrate`.
+- Checked against ffprobe packet sizes on generated constant and bursty
+  files (docs/pitfalls.md, "Peak bitrate").

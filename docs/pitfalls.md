@@ -262,3 +262,19 @@ SQL were never affected.
   signs and (doubles) group separators; enum values by name ignoring case
   or by number. An unparsable value fails the condition; a comparison the
   type has no meaning for is an error (Jellyfin throws).
+
+## Peak bitrate (jf-probe, ADR 0019)
+
+- `ProbeResult::peak_bitrate`: the highest bitrate over any 5 whole
+  seconds (`PEAK_WINDOW_SECONDS`) of the timeline, all video and audio
+  bytes counted; `None` for shorter files, other containers and ffprobe
+  fallbacks.
+- MP4: each sample's size at its decode time (`stts` and `stsz`; edit
+  lists ignored, fragmented files give none). Matroska: each cluster's
+  bytes spread from its timestamp to the next cluster's; the last runs to
+  the segment's duration (else over the previous cluster's span; without
+  that a final cluster lands in one second and inflates the peak by half
+  on a 30 s file). Clusters of unknown size or without a timestamp among
+  their first four children (ffmpeg writes a CRC-32 first) give none.
+- Checked against ffprobe's packet sizes per second on generated files
+  (constant and bursty x264 + AAC, MP4 and Matroska): within 1.3%.

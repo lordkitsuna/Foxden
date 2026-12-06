@@ -2,6 +2,7 @@
 
 use crate::ByteCursor;
 use crate::ProbeError;
+use crate::bitrate_buckets::BitrateBuckets;
 use crate::mp4::boxes;
 use crate::mp4::boxes::FourCc;
 use crate::mp4::language;
@@ -69,6 +70,8 @@ pub struct Track {
     pub matrix: [i32; 9],
     /// `tkhd` width and height (16.16 fixed point).
     pub track_size: (u32, u32),
+    /// Bytes per second of decode time (video and audio tracks).
+    pub buckets: BitrateBuckets,
 }
 
 /// Parses a `trak` payload.
@@ -225,36 +228,98 @@ fn read_stbl(stbl: &[u8], track: &mut Track) -> Result<(), ProbeError> {
         })?;
     }
     let text = matches!(&track.handler, b"text" | b"sbtl" | b"subt");
-    let mut sizes = Vec::new();
-    if let Some(stsz) = boxes::child(stbl, b"stsz")? {
-        let error = boxes::truncated("stsz");
-        let mut cursor = ByteCursor::new(stsz);
-        cursor.skip(4).map_err(&error)?;
-        let fixed = cursor.u32().map_err(&error)?;
-        let count = cursor.u32().map_err(&error)?;
-        track.sample_count = u64::from(count);
-        if fixed == 0 {
-            for _ in 0..count {
-                let size = cursor.u32().map_err(&error)?;
-                track.sample_bytes += u64::from(size);
-                if text {
-                    sizes.push(size);
-                }
-            }
-        } else {
-            track.sample_bytes = u64::from(fixed) * u64::from(count);
-            if text {
-                sizes = vec![fixed; usize::try_from(count.min(65_536)).unwrap_or(0)];
-            }
-        }
+    let media = matches!(&track.handler, b"vide" | b"soun");
+    let (fixed, mut sizes) = match boxes::child(stbl, b"stsz")? {
+        Some(stsz) => read_sizes(stsz, track, text || media)?,
+        None => (None, Vec::new()),
+    };
+    if media {
+        let fixed = fixed.map(u64::from);
+        track.buckets = buckets(
+            &track.deltas,
+            &sizes,
+            fixed,
+            track.sample_count,
+            track.timescale,
+        );
     }
     if text {
+        if let Some(fixed) = fixed {
+            let count = usize::try_from(track.sample_count.min(65_536)).unwrap_or(0);
+            sizes = vec![fixed; count];
+        }
         track.locations = Some(read_locations(stbl, sizes)?);
     }
     if matches!(&track.handler, b"vide" | b"soun") {
         track.first_sample = first_sample(stbl)?;
     }
     Ok(())
+}
+
+/// `stsz`: the sample count and bytes, the fixed size if every sample
+/// has it, and otherwise each sample's size when `keep`.
+fn read_sizes(
+    stsz: &[u8],
+    track: &mut Track,
+    keep: bool,
+) -> Result<(Option<u32>, Vec<u32>), ProbeError> {
+    let error = boxes::truncated("stsz");
+    let mut cursor = ByteCursor::new(stsz);
+    cursor.skip(4).map_err(&error)?;
+    let fixed = cursor.u32().map_err(&error)?;
+    let count = cursor.u32().map_err(&error)?;
+    track.sample_count = u64::from(count);
+    if fixed != 0 {
+        track.sample_bytes = u64::from(fixed) * u64::from(count);
+        return Ok((Some(fixed), Vec::new()));
+    }
+    let mut sizes = Vec::new();
+    for _ in 0..count {
+        let size = cursor.u32().map_err(&error)?;
+        track.sample_bytes += u64::from(size);
+        if keep {
+            sizes.push(size);
+        }
+    }
+    Ok((None, sizes))
+}
+
+/// Each sample's bytes at its decode time: `sizes` per sample, or every
+/// sample `fixed` bytes.
+fn buckets(
+    deltas: &[DeltaRun],
+    sizes: &[u32],
+    fixed: Option<u64>,
+    count: u64,
+    timescale: u32,
+) -> BitrateBuckets {
+    let mut buckets = BitrateBuckets::default();
+    if timescale == 0 {
+        return buckets;
+    }
+    let scale = f64::from(timescale);
+    let mut time = 0_u64;
+    let mut sample = 0_u64;
+    let size_of = |sample: u64| match fixed {
+        Some(fixed) => fixed,
+        None => usize::try_from(sample)
+            .ok()
+            .and_then(|index| sizes.get(index))
+            .map_or(0, |size| u64::from(*size)),
+    };
+    for run in deltas {
+        for _ in 0..run.count {
+            if sample >= count {
+                return buckets;
+            }
+            #[expect(clippy::cast_precision_loss, reason = "a whole second is enough")]
+            let seconds = time as f64 / scale;
+            buckets.add(seconds, size_of(sample));
+            time += u64::from(run.delta);
+            sample += 1;
+        }
+    }
+    buckets
 }
 
 /// The first sample's offset (first chunk) and size.
@@ -350,5 +415,42 @@ impl SampleLocations {
             }
         }
         samples
+    }
+}
+
+#[cfg(test)]
+mod bucket_tests {
+    use super::DeltaRun;
+    use super::buckets;
+
+    #[test]
+    fn samples_by_decode_time() {
+        // Ten one-second samples of 100 bytes, then ten of 300.
+        let deltas = [DeltaRun {
+            count: 20,
+            delta: 1000,
+        }];
+        let mut sizes = vec![100_u32; 10];
+        sizes.extend([300_u32; 10]);
+        let peak = buckets(&deltas, &sizes, None, 20, 1000).peak();
+        assert_eq!(peak, Some(300 * 8));
+        let fixed = buckets(&deltas, &[], Some(50), 20, 1000).peak();
+        assert_eq!(fixed, Some(50 * 8), "every sample the same size");
+        let counted = buckets(&deltas, &sizes, None, 10, 1000).peak();
+        assert_eq!(counted, Some(100 * 8), "only the counted samples");
+        assert_eq!(
+            buckets(&deltas, &sizes, None, 20, 0).peak(),
+            None,
+            "no timescale"
+        );
+        let short = [DeltaRun {
+            count: 4,
+            delta: 1000,
+        }];
+        assert_eq!(
+            buckets(&short, &sizes, None, 4, 1000).peak(),
+            None,
+            "shorter than the window"
+        );
     }
 }

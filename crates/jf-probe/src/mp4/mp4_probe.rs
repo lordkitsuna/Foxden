@@ -14,6 +14,7 @@ use crate::ProbeError;
 use crate::ProbeResult;
 use crate::StreamInfo;
 use crate::attached_picture;
+use crate::bitrate_buckets::BitrateBuckets;
 use crate::format_timing::FormatTiming;
 use crate::format_timing::MICROS;
 use crate::format_timing::StreamTiming;
@@ -120,7 +121,17 @@ pub fn probe<R: Read + Seek>(reader: &mut R, file_size: u64) -> Result<ProbeResu
         streams,
         chapters,
         format,
+        peak_bitrate: peak_bitrate(&tracks),
     })
+}
+
+/// The peak bitrate over the video and audio tracks' samples (ADR 0019).
+fn peak_bitrate(tracks: &[Track]) -> Option<i64> {
+    let mut buckets = BitrateBuckets::default();
+    for track in tracks {
+        buckets.merge(&track.buckets);
+    }
+    buckets.peak()
 }
 
 /// Every `trak` of the `moov`.
