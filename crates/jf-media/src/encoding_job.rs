@@ -1,0 +1,671 @@
+//! `EncodingJob`: the state of a streaming request against a media source
+//! (`StreamingHelpers.GetStreamingState` with `EncodingHelper`'s
+//! `AttachMediaSourceInfo`, `TryStreamCopy` and output parameters) as far
+//! as deciding copies and describing the output needs.
+
+use jf_core::MediaStream;
+use jf_core::MediaStreamType;
+
+use crate::encoding_request::EncodingRequest;
+use crate::encoding_request::split_list;
+use crate::media_source::MediaSource;
+use crate::stream_copy;
+use crate::stream_copy::VideoCopyContext;
+use crate::video_range;
+
+/// The codec name that means "copy the stream".
+pub const COPY: &str = "copy";
+/// Audio codecs whose bit rate is the source's (`LosslessAudioCodecs`).
+const LOSSLESS_AUDIO: [&str; 5] = ["alac", "ape", "flac", "mlp", "truehd"];
+/// Audio codecs moved last when the source has six channels or more.
+const MULTICHANNEL_SHIFTED: [&str; 2] = ["dts", "truehd"];
+/// Audio codecs moved last for fewer channels.
+const STEREO_SHIFTED: [&str; 2] = ["ac3", "eac3"];
+
+/// Which transcodes the user may cause (`EnableVideoPlaybackTranscoding`,
+/// `EnableAudioPlaybackTranscoding`); without them streams are copied
+/// whatever the client supports.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TranscodePermissions {
+    pub video: bool,
+    pub audio: bool,
+}
+
+/// Which video codecs the server may encode to (`EncodingOptions`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct EncoderOptions {
+    pub allow_hevc_encoding: bool,
+    pub allow_av1_encoding: bool,
+}
+
+/// A streaming request's job state.
+#[derive(Debug, Clone)]
+pub struct EncodingJob {
+    /// The request after normalisation (first codecs, ceilings).
+    pub request: EncodingRequest,
+    pub media_source: MediaSource,
+    pub is_video_request: bool,
+    pub video_stream: Option<MediaStream>,
+    pub audio_stream: Option<MediaStream>,
+    pub subtitle_stream: Option<MediaStream>,
+    pub supported_video_codecs: Vec<String>,
+    pub supported_audio_codecs: Vec<String>,
+    /// "copy" or the codec to encode to.
+    pub output_video_codec: Option<String>,
+    pub output_audio_codec: Option<String>,
+    pub output_video_bitrate: Option<i32>,
+    pub output_audio_bitrate: Option<i32>,
+    pub output_audio_channels: Option<i32>,
+}
+
+impl EncodingJob {
+    /// The job for `request` on `media_source`; `url_extension` is the
+    /// requested URL's extension (".m3u8"), which infers missing codecs.
+    #[must_use]
+    pub fn new(
+        mut request: EncodingRequest,
+        media_source: MediaSource,
+        is_video_request: bool,
+        url_extension: &str,
+        permissions: TranscodePermissions,
+        encoders: EncoderOptions,
+    ) -> Self {
+        if request.audio_codec.as_deref().is_none_or(str::is_empty) {
+            request.audio_codec = Some(infer_audio_codec(url_extension).to_owned());
+        }
+        let mut supported_video_codecs = if is_video_request {
+            request
+                .video_codec
+                .as_deref()
+                .map(split_list)
+                .unwrap_or_default()
+        } else {
+            Vec::new()
+        };
+        let mut supported_audio_codecs = request
+            .audio_codec
+            .as_deref()
+            .map(split_list)
+            .unwrap_or_default();
+        let (video_stream, audio_stream, subtitle_stream) = select_streams(
+            &mut request,
+            &media_source.streams,
+            is_video_request,
+            url_extension,
+        );
+        shift_audio_codecs(&mut supported_audio_codecs, audio_stream.as_ref());
+        shift_video_codecs(&mut supported_video_codecs, encoders);
+        if let Some(first) = supported_audio_codecs.first() {
+            request.audio_codec = Some(first.clone());
+        }
+        if let Some(first) = supported_video_codecs.first() {
+            request.video_codec = Some(first.clone());
+        }
+        let mut job = Self {
+            request,
+            media_source,
+            is_video_request,
+            video_stream,
+            audio_stream,
+            subtitle_stream,
+            supported_video_codecs,
+            supported_audio_codecs,
+            output_video_codec: None,
+            output_audio_codec: None,
+            output_video_bitrate: None,
+            output_audio_bitrate: None,
+            output_audio_channels: None,
+        };
+        job.decide(permissions);
+        job
+    }
+
+    /// Output codecs, copies and bit rates (`GetStreamingState`).
+    fn decide(&mut self, permissions: TranscodePermissions) {
+        self.output_audio_codec = self.request.audio_codec.clone();
+        let audio_codec = self.output_audio_codec.clone().unwrap_or_default();
+        self.output_audio_channels = self.audio_channels(&audio_codec);
+        self.output_audio_bitrate = Some(match &self.audio_stream {
+            Some(stream) if LOSSLESS_AUDIO.contains(&audio_codec.as_str()) => {
+                stream.bit_rate.unwrap_or(0)
+            }
+            Some(stream) => audio_bitrate(
+                self.request.audio_bit_rate,
+                &audio_codec,
+                stream,
+                self.output_audio_channels,
+            ),
+            None => 0,
+        });
+        if !self.is_video_request {
+            return;
+        }
+        self.output_video_codec = self.request.video_codec.clone();
+        self.output_video_bitrate = Some(video_bitrate(
+            &self.request,
+            self.video_stream.as_ref(),
+            self.output_video_codec.as_deref().unwrap_or_default(),
+        ));
+        let context = VideoCopyContext {
+            supported_codecs: &self.supported_video_codecs,
+            subtitle_method: self.request.subtitle_method,
+            input_container: self.media_source.container.as_deref(),
+        };
+        let copy_video = self
+            .video_stream
+            .as_ref()
+            .is_some_and(|stream| stream_copy::can_copy_video(&self.request, stream, context));
+        if copy_video || !permissions.video {
+            self.output_video_codec = Some(COPY.to_owned());
+        }
+        let copy_audio = self.audio_stream.as_ref().is_some_and(|stream| {
+            stream_copy::can_copy_audio(&self.request, stream, &self.supported_audio_codecs)
+        });
+        if copy_audio || !permissions.audio {
+            self.output_audio_codec = Some(COPY.to_owned());
+        }
+    }
+
+    /// `GetNumAudioChannelsParam` for a copy (the transcode limits come
+    /// with Phase 12's encoders).
+    fn audio_channels(&self, codec: &str) -> Option<i32> {
+        let stream = self.audio_stream.as_ref()?;
+        let requested = self.request.requested_audio_channels(codec);
+        match stream.audio.channels.filter(|channels| *channels > 0) {
+            Some(input) => Some(requested.map_or(input, |requested| input.min(requested))),
+            None => requested,
+        }
+    }
+
+    /// Whether the video is copied.
+    #[must_use]
+    pub fn copies_video(&self) -> bool {
+        self.output_video_codec
+            .as_deref()
+            .is_some_and(|codec| codec.eq_ignore_ascii_case(COPY))
+    }
+
+    /// Whether the audio is copied.
+    #[must_use]
+    pub fn copies_audio(&self) -> bool {
+        self.output_audio_codec
+            .as_deref()
+            .is_some_and(|codec| codec.eq_ignore_ascii_case(COPY))
+    }
+
+    /// `ActualOutputVideoCodec`: the source's when copied.
+    #[must_use]
+    pub fn actual_video_codec(&self) -> Option<&str> {
+        let stream = self.video_stream.as_ref()?;
+        if self.copies_video() {
+            stream.codec.as_deref()
+        } else {
+            self.output_video_codec.as_deref()
+        }
+    }
+
+    /// `ActualOutputAudioCodec`: the source's when copied.
+    #[must_use]
+    pub fn actual_audio_codec(&self) -> Option<&str> {
+        let stream = self.audio_stream.as_ref()?;
+        if self.copies_audio() {
+            stream.codec.as_deref()
+        } else {
+            self.output_audio_codec.as_deref()
+        }
+    }
+
+    /// `OutputWidth` and `OutputHeight`: the source resized within the
+    /// request's ceilings (`DrawingUtils.Resize`).
+    #[must_use]
+    pub fn output_size(&self) -> Option<(i32, i32)> {
+        let video = &self.video_stream.as_ref()?.video;
+        let (Some(width), Some(height)) = (video.width, video.height) else {
+            return self
+                .request
+                .max_width
+                .or(self.request.width)
+                .zip(self.request.max_height.or(self.request.height));
+        };
+        Some(resize(
+            (width, height),
+            (self.request.width, self.request.height),
+            (self.request.max_width, self.request.max_height),
+        ))
+    }
+
+    /// `TargetFramerate`: the source's for copies.
+    #[must_use]
+    pub fn target_framerate(&self) -> Option<f32> {
+        if self.request.is_static || self.copies_video() {
+            return self
+                .video_stream
+                .as_ref()
+                .and_then(video_range::reference_frame_rate);
+        }
+        self.request.max_framerate.or(self.request.framerate)
+    }
+
+    /// `TotalOutputBitrate`.
+    #[must_use]
+    pub fn total_output_bitrate(&self) -> i32 {
+        self.output_audio_bitrate
+            .unwrap_or(0)
+            .saturating_add(self.output_video_bitrate.unwrap_or(0))
+    }
+}
+
+/// `AttachMediaSourceInfo`'s stream choice; for video requests the
+/// missing video codec is inferred and sizes become ceilings
+/// (`EnforceResolutionLimit`).
+fn select_streams(
+    request: &mut EncodingRequest,
+    streams: &[MediaStream],
+    is_video_request: bool,
+    url_extension: &str,
+) -> (
+    Option<MediaStream>,
+    Option<MediaStream>,
+    Option<MediaStream>,
+) {
+    if !is_video_request {
+        return (
+            None,
+            media_stream(streams, None, MediaStreamType::Audio, true),
+            None,
+        );
+    }
+    if request.video_codec.as_deref().is_none_or(str::is_empty) {
+        request.video_codec = Some(infer_video_codec(url_extension).to_owned());
+    }
+    request.max_width = request.max_width.or(request.width);
+    request.max_height = request.max_height.or(request.height);
+    request.width = None;
+    request.height = None;
+    (
+        media_stream(
+            streams,
+            request.video_stream_index,
+            MediaStreamType::Video,
+            true,
+        ),
+        media_stream(
+            streams,
+            request.audio_stream_index,
+            MediaStreamType::Audio,
+            true,
+        ),
+        media_stream(
+            streams,
+            request.subtitle_stream_index,
+            MediaStreamType::Subtitle,
+            false,
+        ),
+    )
+}
+
+/// `InferAudioCodec` from the URL's extension.
+fn infer_audio_codec(extension: &str) -> &str {
+    match extension
+        .trim_start_matches('.')
+        .to_ascii_lowercase()
+        .as_str()
+    {
+        "" => "aac",
+        "ogg" | "oga" | "ogv" | "webm" | "webma" => "opus",
+        "m4a" | "m4b" | "mp4" | "mov" | "mkv" | "mka" => "aac",
+        "ts" | "avi" | "flv" | "f4v" | "swf" => "mp3",
+        _ => extension.trim_start_matches('.'),
+    }
+}
+
+/// `InferVideoCodec` from the URL's extension.
+fn infer_video_codec(extension: &str) -> &'static str {
+    match extension
+        .trim_start_matches('.')
+        .to_ascii_lowercase()
+        .as_str()
+    {
+        "asf" => "wmv",
+        "webm" => "vp8",
+        "ogg" | "ogv" => "theora",
+        "m3u8" | "ts" => "h264",
+        _ => COPY,
+    }
+}
+
+/// `GetMediaStream`: the stream at `index`, else (when allowed) the first
+/// of its type; for audio the first with channels.
+fn media_stream(
+    streams: &[MediaStream],
+    index: Option<i32>,
+    kind: MediaStreamType,
+    first_if_none: bool,
+) -> Option<MediaStream> {
+    let mut of_kind: Vec<&MediaStream> = streams
+        .iter()
+        .filter(|stream| stream.kind == kind)
+        .collect();
+    of_kind.sort_by_key(|stream| stream.index);
+    if let Some(found) = index.and_then(|index| of_kind.iter().find(|stream| stream.index == index))
+    {
+        return Some((*found).clone());
+    }
+    if !first_if_none {
+        return None;
+    }
+    if kind == MediaStreamType::Audio
+        && let Some(found) = of_kind
+            .iter()
+            .find(|stream| stream.audio.channels.is_some_and(|channels| channels > 0))
+    {
+        return Some((*found).clone());
+    }
+    of_kind.first().map(|stream| (*stream).clone())
+}
+
+/// `ShiftAudioCodecsIfNeeded`: codecs HLS cannot use for this channel
+/// count go last (unless every codec is one).
+fn shift_audio_codecs(codecs: &mut Vec<String>, stream: Option<&MediaStream>) {
+    let channels = stream.and_then(|stream| stream.audio.channels).unwrap_or(6);
+    let shifted: &[&str] = if channels >= 6 {
+        &MULTICHANNEL_SHIFTED
+    } else {
+        &STEREO_SHIFTED
+    };
+    shift_codecs(codecs, shifted);
+}
+
+/// `ShiftVideoCodecsIfNeeded`: codecs the server may not encode go last.
+fn shift_video_codecs(codecs: &mut Vec<String>, encoders: EncoderOptions) {
+    let mut shifted = Vec::new();
+    if !encoders.allow_hevc_encoding {
+        shifted.extend(["hevc", "h265"]);
+    }
+    if !encoders.allow_av1_encoding {
+        shifted.push("av1");
+    }
+    shift_codecs(codecs, &shifted);
+}
+
+fn shift_codecs(codecs: &mut Vec<String>, shifted: &[&str]) {
+    let is_shifted = |codec: &String| {
+        shifted
+            .iter()
+            .any(|known| known.eq_ignore_ascii_case(codec))
+    };
+    if codecs.len() < 2 || codecs.iter().all(is_shifted) {
+        return;
+    }
+    while codecs.first().is_some_and(is_shifted) {
+        let first = codecs.remove(0);
+        codecs.push(first);
+    }
+}
+
+/// `GetAudioBitrateParam`.
+fn audio_bitrate(
+    requested: Option<i32>,
+    codec: &str,
+    stream: &MediaStream,
+    output_channels: Option<i32>,
+) -> i32 {
+    let input = stream.audio.channels.unwrap_or(0);
+    let output = output_channels.unwrap_or(0);
+    let bitrate = requested.unwrap_or(i32::MAX);
+    let per_channel = |high: i32, per: i32, fallback: i32| {
+        let chosen = if input >= 6 && (output >= 6 || output == 0) {
+            high
+        } else if input > 0 && output > 0 {
+            output.saturating_mul(per)
+        } else if input > 0 {
+            input.saturating_mul(per)
+        } else {
+            fallback
+        };
+        chosen.min(bitrate)
+    };
+    match codec.to_ascii_lowercase().as_str() {
+        "" | "aac" | "mp3" | "opus" | "vorbis" | "ac3" | "eac3" => {
+            per_channel(640_000, 128_000, 384_000)
+        }
+        "dts" | "dca" => per_channel(768_000, 136_000, 672_000),
+        _ => 128_000_i32.saturating_mul(output_channels.or(stream.audio.channels).unwrap_or(2)),
+    }
+}
+
+/// `GetVideoBitrateParamValue`.
+fn video_bitrate(
+    request: &EncodingRequest,
+    stream: Option<&MediaStream>,
+    output_codec: &str,
+) -> i32 {
+    let mut bitrate = request.video_bit_rate;
+    if let Some(stream) = stream {
+        let video = &stream.video;
+        let upscaling = matches!((request.height, video.height), (Some(asked), Some(source)) if asked > source)
+            && matches!((request.width, video.width), (Some(asked), Some(source)) if asked > source);
+        if !upscaling && let (Some(asked), Some(source)) = (bitrate, stream.bit_rate) {
+            bitrate = Some(min_bitrate(source, asked));
+        }
+        if let Some(value) = bitrate {
+            let scaled = scale_bitrate(
+                value,
+                stream.codec.as_deref().unwrap_or_default(),
+                output_codec,
+            );
+            bitrate = Some(
+                request
+                    .video_bit_rate
+                    .map_or(scaled, |limit| scaled.min(limit)),
+            );
+        }
+    }
+    bitrate.unwrap_or(0).min(i32::MAX / 2)
+}
+
+/// `GetMinBitrate`: low source bit rates are raised before the minimum.
+fn min_bitrate(source: i32, requested: i32) -> i32 {
+    let source = if source <= 2_000_000 {
+        round_half_even(f64::from(source) * 2.5)
+    } else if source <= 3_000_000 {
+        source.saturating_mul(2)
+    } else {
+        source
+    };
+    source.min(requested)
+}
+
+/// `GetVideoBitrateScaleFactor`.
+fn scale_factor(codec: &str) -> f64 {
+    match codec.to_ascii_lowercase().as_str() {
+        "h265" | "hevc" | "vp9" => 0.6,
+        "av1" => 0.5,
+        _ => 1.0,
+    }
+}
+
+/// `ScaleBitrate`.
+#[must_use]
+pub fn scale_bitrate(bitrate: i32, input_codec: &str, output_codec: &str) -> i32 {
+    let mut factor = (scale_factor(output_codec) / scale_factor(input_codec)).max(1.0);
+    if bitrate <= 500_000 {
+        factor = factor.max(4.0);
+    } else if bitrate <= 1_000_000 {
+        factor = factor.max(3.0);
+    } else if bitrate <= 2_000_000 {
+        factor = factor.max(2.5);
+    } else if bitrate <= 3_000_000 {
+        factor = factor.max(2.0);
+    } else if bitrate >= 30_000_000 {
+        factor = 1.0;
+    }
+    round_half_even(factor * f64::from(bitrate))
+}
+
+/// `Convert.ToInt32(double)`.
+fn round_half_even(value: f64) -> i32 {
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "Convert.ToInt32 on values that fit"
+    )]
+    let rounded = value
+        .round_ties_even()
+        .clamp(f64::from(i32::MIN), f64::from(i32::MAX)) as i32;
+    rounded
+}
+
+/// `DrawingUtils.Resize` on (width, height).
+fn resize(
+    size: (i32, i32),
+    fixed: (Option<i32>, Option<i32>),
+    max: (Option<i32>, Option<i32>),
+) -> (i32, i32) {
+    let given = |value: Option<i32>| value.filter(|value| *value > 0);
+    let with_height = |(width, height): (i32, i32), new: i32| {
+        (
+            round_half_even(f64::from(new) / f64::from(height.max(1)) * f64::from(width)),
+            new,
+        )
+    };
+    let with_width = |(width, height): (i32, i32), new: i32| {
+        (
+            new,
+            round_half_even(f64::from(new) / f64::from(width.max(1)) * f64::from(height)),
+        )
+    };
+    let mut size = match (given(fixed.0), given(fixed.1)) {
+        (Some(width), Some(height)) => (width, height),
+        (None, Some(height)) => with_height(size, height),
+        (Some(width), None) => with_width(size, width),
+        (None, None) => size,
+    };
+    if let Some(max_height) = given(max.1).filter(|max| *max < size.1) {
+        size = with_height(size, max_height);
+    }
+    if let Some(max_width) = given(max.0).filter(|max| *max < size.0) {
+        size = with_width(size, max_width);
+    }
+    size
+}
+
+#[cfg(test)]
+mod tests {
+    use jf_core::ItemId;
+    use jf_core::MediaStream;
+    use jf_core::MediaStreamType;
+
+    use super::EncoderOptions;
+    use super::EncodingJob;
+    use super::TranscodePermissions;
+    use super::scale_bitrate;
+    use crate::encoding_request::EncodingRequest;
+    use crate::media_source::MediaSource;
+
+    const ALLOWED: TranscodePermissions = TranscodePermissions {
+        video: true,
+        audio: true,
+    };
+
+    fn source() -> MediaSource {
+        let mut source = MediaSource::new("abc".to_owned());
+        source.container = Some("mkv".to_owned());
+        let mut video = MediaStream::new(0, MediaStreamType::Video);
+        video.codec = Some("hevc".to_owned());
+        video.bit_rate = Some(10_000_000);
+        video.video.width = Some(3840);
+        video.video.height = Some(2160);
+        video.video.average_frame_rate = Some(23.976);
+        let mut truehd = MediaStream::new(1, MediaStreamType::Audio);
+        truehd.codec = Some("truehd".to_owned());
+        truehd.audio.channels = Some(8);
+        let mut ac3 = MediaStream::new(2, MediaStreamType::Audio);
+        ac3.codec = Some("ac3".to_owned());
+        ac3.audio.channels = Some(6);
+        ac3.bit_rate = Some(640_000);
+        source.streams = vec![video, truehd, ac3];
+        source
+    }
+
+    fn request(video: &str, audio: &str) -> EncodingRequest {
+        let mut request = EncodingRequest::new(ItemId::from_uuid(uuid::Uuid::from_u128(1)));
+        request.video_codec = Some(video.to_owned());
+        request.audio_codec = Some(audio.to_owned());
+        request
+    }
+
+    #[test]
+    fn a_remux_copies_both() {
+        let mut request = request("hevc,h264", "aac,ac3");
+        request.audio_stream_index = Some(2);
+        let job = EncodingJob::new(
+            request,
+            source(),
+            true,
+            ".m3u8",
+            ALLOWED,
+            EncoderOptions::default(),
+        );
+        assert!(job.copies_video() && job.copies_audio(), "{job:?}");
+        assert_eq!(job.actual_video_codec(), Some("hevc"));
+        assert_eq!(job.actual_audio_codec(), Some("ac3"));
+        assert_eq!(job.output_size(), Some((3840, 2160)));
+        assert_eq!(
+            job.output_audio_bitrate,
+            Some(640_000),
+            "six channels of AAC, the first codec"
+        );
+    }
+
+    #[test]
+    fn unsupported_audio_is_transcoded_unless_forbidden() {
+        let request = request("hevc", "aac,ac3");
+        let job = EncodingJob::new(
+            request.clone(),
+            source(),
+            true,
+            ".m3u8",
+            ALLOWED,
+            EncoderOptions::default(),
+        );
+        assert!(
+            job.copies_video() && !job.copies_audio(),
+            "TrueHD is not asked for"
+        );
+        let forbidden = TranscodePermissions {
+            video: true,
+            audio: false,
+        };
+        let job = EncodingJob::new(
+            request,
+            source(),
+            true,
+            ".m3u8",
+            forbidden,
+            EncoderOptions::default(),
+        );
+        assert!(job.copies_audio(), "the user may not transcode audio");
+    }
+
+    #[test]
+    fn hevc_moves_behind_codecs_the_server_may_encode() {
+        let job = EncodingJob::new(
+            request("hevc,h264", "aac"),
+            source(),
+            true,
+            ".m3u8",
+            ALLOWED,
+            EncoderOptions::default(),
+        );
+        assert_eq!(job.supported_video_codecs, ["h264", "hevc"]);
+        assert_eq!(job.request.video_codec.as_deref(), Some("h264"));
+        assert!(job.copies_video(), "HEVC is still in the list");
+    }
+
+    #[test]
+    fn bitrate_scaling() {
+        assert_eq!(scale_bitrate(400_000, "h264", "h264"), 1_600_000);
+        assert_eq!(scale_bitrate(8_000_000, "hevc", "h264"), 13_333_333);
+        assert_eq!(scale_bitrate(40_000_000, "hevc", "h264"), 40_000_000);
+    }
+}

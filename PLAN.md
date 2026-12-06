@@ -822,7 +822,21 @@ Sources: `MediaBrowser.Model/Dlna` (5.1K: StreamBuilder, profiles, conditions).
     source timestamps kept (Jellyfin's `-copyts`).
 - P11.3 MPEG-TS segment writer.
 - P11.4 `DynamicHlsController` remux path: master/main playlists, segment
-  endpoints, `HlsSegmentController`, job tracking.
+  endpoints, `HlsSegmentController`, job tracking. Split:
+  - P11.4a The encoding request (`BaseEncodingJobOptions`,
+    `StreamingRequestDto`, `VideoRequestDto`, stream options, legacy
+    `Params`) and the encoding job state the remux path needs
+    (`AttachMediaSourceInfo` stream choice, requested profiles, levels,
+    range types and limits, `CanStreamCopyVideo`/`CanStreamCopyAudio`,
+    `TryStreamCopy`, output bitrates and channels) in jf-media.
+  - P11.4b HLS codec strings (`HlsCodecStringHelpers`) and the master
+    playlist (`DynamicHlsHelper`) for remuxes; `/Videos/{itemId}/master.m3u8`
+    GET and HEAD.
+  - P11.4c `main.m3u8` (stored keyframes) and the segment endpoints with
+    the init segment, served by `RemuxSource` through a per-session job
+    registry (probe and plan kept between segment requests).
+  - P11.4d `HlsSegmentController` routes, `live.m3u8`, and the audio HLS
+    routes for audio remuxes.
 - P11.5 Subtitles: extraction (text and PGS), SRT/ASS/VTT conversion,
   `SubtitleController`, external subtitle files. ADR 0021: text tracks
   extracted natively during the scan's probe (Matroska blocks on the

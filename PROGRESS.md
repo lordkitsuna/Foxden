@@ -207,7 +207,10 @@ Matroska and MP4 clips. P11.2e cuts segment n of a `SegmentPlan`
 made segments read back as the source and start at their playlist
 times. P11.2 is done. P11.3 writes MPEG-TS segments (jf-media
 `TsPackager`, `TsWriter`, `AnnexB`, `Adts`; `RemuxSource::ts_segment`),
-read back by ffprobe at their times.
+read back by ffprobe at their times. P11.4 is split into a-d in PLAN.md.
+P11.4a adds the encoding request and job state (jf-media
+`EncodingRequest`, `EncodingJob`, `stream_copy`): stream choice, copy
+decisions, output bit rates, sizes and frame rates.
 Phase 7 (library scanning) is in progress: P7.0 gives jf-db a scan
 write path: batch saves (`ItemRepository::save_many`) and ancestor writes
 (`save_ancestors`, subtree moves in `set_ancestors`) that rewrite only
@@ -263,5 +266,5 @@ may be corrected.
 ## Next
 M3 is checked in (2026-12-06): the user keeps ADR 0020 and will test with
 real clients later, without blocking Phase 11; ADR 0021 (subtitles ready
-before playback) is added to P11.5 and P15.6. Next: P11.4 (`DynamicHlsController`
-remux path: playlists and segment endpoints).
+before playback) is added to P11.5 and P15.6. Next: P11.4b (HLS codec strings
+and the master playlist).

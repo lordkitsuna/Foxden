@@ -2127,3 +2127,14 @@ commit hashes here; `git log --oneline` has them.
 - Tests: independently made TS segments of seven clips read back by
   jellyfin-ffmpeg at the source's times plus 1.4 s and decoded; keyframe
   segments start at their `runtimeTicks`; VP9, AV1 and FLAC are refused.
+
+## P11.4a: encoding request and job state
+- jf-media `EncodingRequest` (every streaming request field with
+  Jellyfin's defaults, stream options, the `GetRequested*` getters),
+  `stream_copy` (`CanStreamCopyVideo`/`CanStreamCopyAudio`, profile
+  scores, range types, metadata removal refused), `EncodingJob`
+  (`AttachMediaSourceInfo` stream choice and codec reordering,
+  `TryStreamCopy` with the user's transcoding permissions, output bit
+  rates, channels, size and frame rate, actual output codecs,
+  `ScaleBitrate`).
+- PLAN: P11.4 split into a-d.

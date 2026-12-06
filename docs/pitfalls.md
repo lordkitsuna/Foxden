@@ -433,3 +433,24 @@ SQL were never affected.
 - `ffmpeg -f null` warns about non-monotonic dts for these clips; it does
   the same for the sources and ffmpeg's own segments (a frame rate
   artefact of the null muxer), so the tests decode with ffprobe.
+
+## Encoding job state (jf-media `EncodingJob`, `stream_copy`)
+
+- `EncodingRequest` holds every `BaseEncodingJobOptions`,
+  `StreamingRequestDto`, `VideoRequestDto` and HLS field with the
+  controllers' defaults; stream options (`h264-profile`, `level`,
+  `audiochannels`, ...) are looked up ignoring case, the codec-qualified
+  name first. Request values win over options except for audio channels,
+  where the codec option comes first (`GetRequestedAudioChannels`).
+- `CanStreamCopyVideo` cases that need dynamic HDR metadata removed
+  (Dolby Vision with an enhancement layer for HDR10 clients, HDR10+ for
+  Dolby Vision clients, broken Dolby Vision configurations) are refused:
+  the native remuxer does not strip RPUs or HDR10+ SEI. Jellyfin copies
+  them with ffmpeg bitstream filters.
+- Every supported audio codec counts as encodable
+  (`CanEncodeToAudioCodec`), and the transcode-only channel limits of
+  `GetNumAudioChannelsParam` (encoder limits, 5 and 7 channels) wait for
+  Phase 12's encoders.
+- The requested codec lists are reordered as Jellyfin does before the
+  first is taken: DTS and TrueHD last for six channels or more, AC-3 and
+  E-AC-3 last below; HEVC and AV1 last unless their encoding is allowed.
