@@ -21,6 +21,20 @@ are kept for API compatibility but do nothing.
   group can connect). A leftover socket is replaced at start and removed
   at exit; any other file at that path stops startup.
 
+## Transcoding (jellyfin-ffmpeg)
+
+Media that needs transcoding runs through jellyfin-ffmpeg (PLAN section
+1). The server looks for it once at startup, as Jellyfin does: the
+`--ffmpeg` option (or `JELLYFIN_FFMPEG`), else the `encoding`
+configuration's `EncoderAppPath` (`encoding.toml` in the configuration
+folder), else `ffmpeg` on `$PATH`; the first one set is the only one
+tried, and it must report version 4.4 or later. ffprobe is taken from
+beside it. Without one the server still starts and remuxes, logs a
+warning (kept for the dashboard), and PlaybackInfo reports sources that
+need a transcode as not transcodable. `transcoding.toml` holds
+`FallbackPolicy = "Ffmpeg"` (default) or `"Fail"` to refuse such jobs
+even with ffmpeg installed.
+
 ## Client addresses behind the proxy
 
 The server must see each client's real address (remote access rules, LAN

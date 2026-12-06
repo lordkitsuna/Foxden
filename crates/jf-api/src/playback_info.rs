@@ -38,6 +38,7 @@ use crate::device_override::DeviceOverride;
 use crate::media_source_dto;
 use crate::safe_retry;
 use crate::safe_retry::LearnedLimits;
+use crate::transcode_backend;
 
 /// What the client asks of a playback decision.
 #[derive(Debug, Clone, Copy)]
@@ -223,6 +224,7 @@ pub fn set_device_specific_data(
         }
         effect.record(&info, &mut applied);
         apply_decision(dto, &mut info, profile, user, is_audio, request, caller);
+        transcode_backend::refuse_unservable(state, dto, &info, user, item.id, is_audio);
         outcome = Some(DecisionOutcome {
             media_source_id: source_id,
             play_method: info.play_method,

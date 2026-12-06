@@ -622,4 +622,14 @@ SQL were never affected.
   fallback off (PLAN section 1).
 - Progressive stream requests (`/Videos/{id}/stream` without `static`)
   never remux natively; they wait for the ffmpeg runner (P12.2).
+- ffmpeg is found once at startup (`AppState::find_ffmpeg`, jf-media
+  `FfmpegBinary::find`): the first configured source is the only one
+  tried, as in Jellyfin. jf-api tests start with a pretend ffmpeg
+  (`common::with_ffmpeg_found`); `common::fixture_without_ffmpeg` is the
+  server that found none.
+- PlaybackInfo reads its own `TranscodingUrl` back into an encoding job
+  and asks the chain (`transcode_backend::refuse_unservable`); a source
+  no backend serves gets `SupportsTranscoding = false` and no URL, as for
+  a user without transcoding rights; no `ErrorCode` is set (Jellyfin sets
+  none there either).
 

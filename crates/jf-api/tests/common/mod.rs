@@ -181,10 +181,15 @@ pub async fn add_user(
 
 pub async fn fixture(pool: PgPool) -> Fixture {
     // Boxed: the setup future is large (clippy `large_futures`).
-    Box::pin(build_fixture(pool)).await
+    Box::pin(build_fixture(pool, true)).await
 }
 
-async fn build_fixture(pool: PgPool) -> Fixture {
+/// The fixture of a server that found no ffmpeg at startup.
+pub async fn fixture_without_ffmpeg(pool: PgPool) -> Fixture {
+    Box::pin(build_fixture(pool, false)).await
+}
+
+async fn build_fixture(pool: PgPool, with_ffmpeg: bool) -> Fixture {
     let dirs = tempfile::tempdir().expect("temp dir");
     let config = Arc::new(ConfigStore::open(dirs.path()).expect("config"));
     let mut server = (*config.server()).clone();
@@ -201,12 +206,15 @@ async fn build_fixture(pool: PgPool) -> Fixture {
         .expect("key");
     let environment = Arc::new(ServerEnvironment::for_dir(dirs.path()));
     let data_path = environment.paths.internal_data_dir();
-    let state = AppState::new(
+    let mut state = AppState::new(
         Arc::clone(&config),
         database.clone(),
         Arc::new(ServerIdentity::with_id(SERVER_ID.to_owned())),
         environment,
     );
+    if with_ffmpeg {
+        with_ffmpeg_found(&mut state);
+    }
     Fixture {
         app: jf_api::api_router(state),
         config,
@@ -220,6 +228,15 @@ async fn build_fixture(pool: PgPool) -> Fixture {
         bluey,
         users: [admin, erin],
     }
+}
+
+/// As if startup had found an ffmpeg: transcodes are offered.
+pub fn with_ffmpeg_found(state: &mut AppState) {
+    state.ffmpeg = Some(jf_media::ffmpeg_binary::FfmpegBinary {
+        ffmpeg: "ffmpeg".into(),
+        ffprobe: "ffprobe".into(),
+        version: vec![7, 1, 4],
+    });
 }
 
 pub async fn get(fixture: &Fixture, token: &str, uri: &str) -> (StatusCode, String) {

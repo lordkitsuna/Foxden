@@ -16,6 +16,7 @@ pub mod decode_times;
 pub mod device_profile;
 pub mod encoding_job;
 pub mod encoding_request;
+pub mod ffmpeg_binary;
 pub mod file_position;
 pub mod hls_codec_string;
 pub mod hls_variant;

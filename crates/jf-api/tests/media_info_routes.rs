@@ -202,6 +202,30 @@ async fn direct_play(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn no_backend_no_transcoding(pool: PgPool) {
+    // PLAN section 1: with no ffmpeg, a transcode only ffmpeg could do is
+    // reported as one the source does not support.
+    let f = common::fixture_without_ffmpeg(pool).await;
+    probed_heat(&f).await;
+    let uri = format!("/Items/{}/PlaybackInfo", f.heat.id);
+    let (status, body) = post(&f, "admin-token", &uri, &with_profile("mp4")).await;
+    let info = response(status, &body);
+    let source = &info["MediaSources"][0];
+    assert_eq!(source["SupportsDirectPlay"], false);
+    assert_eq!(source["SupportsTranscoding"], false, "{source}");
+    assert!(
+        source
+            .get("TranscodingUrl")
+            .is_none_or(serde_json::Value::is_null),
+        "{source}"
+    );
+    assert!(
+        info.get("ErrorCode").is_none_or(serde_json::Value::is_null),
+        "as Jellyfin: no error code"
+    );
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn transcoding(pool: PgPool) {
     let f = fixture(pool).await;
     probed_heat(&f).await;

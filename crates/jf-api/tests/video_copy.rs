@@ -120,12 +120,13 @@ async fn switched_off(pool: PgPool) {
     let mut server = (*config.server()).clone();
     server.is_startup_wizard_completed = true;
     config.save_server(server).expect("saved");
-    let state = AppState::new(
+    let mut state = AppState::new(
         config,
         f.database.clone(),
         Arc::new(ServerIdentity::with_id(common::SERVER_ID.to_owned())),
         Arc::new(ServerEnvironment::for_dir(dirs.path())),
     );
+    common::with_ffmpeg_found(&mut state);
     f.app = jf_api::api_router(state);
     let (url, _) = decide(&f, "").await;
     assert!(

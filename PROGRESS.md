@@ -261,6 +261,10 @@ Phase 12 (playback III) has started; P12.1 is split into a and b. P12.1a
 adds the media backend chain (jf-media `BackendChain`, `MediaBackend`:
 native remux first, ffmpeg last; `FallbackPolicy` in `transcoding.toml`),
 which the HLS routes choose through.
+P12.1b finds and checks jellyfin-ffmpeg at startup (jf-media
+`FfmpegBinary`, a warning in `ServerWarnings` when missing) and has
+PlaybackInfo mark sources no backend serves as not transcodable. P12.1 is
+done.
 Phase 7 (library scanning) is in progress: P7.0 gives jf-db a scan
 write path: batch saves (`ItemRepository::save_many`) and ancestor writes
 (`save_ancestors`, subtree moves in `set_ancestors`) that rewrite only
@@ -316,6 +320,6 @@ may be corrected.
 ## Next
 M3 is checked in (2026-12-06): the user keeps ADR 0020 and will test with
 real clients later, without blocking Phase 11; ADR 0021 (subtitles ready
-before playback) is added to P11.5 and P15.6. Next: P12.1b (the ffmpeg
-binary found and validated at startup, the warning when it is missing,
-PlaybackInfo marking sources no backend can serve).
+before playback) is added to P11.5 and P15.6. Next: P12.2 (the ffmpeg
+process runner: spawn, progress parsing, kill on stop or timeout,
+throttling, segment cleanup, the transcode folder).

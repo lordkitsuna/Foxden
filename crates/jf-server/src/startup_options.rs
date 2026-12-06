@@ -50,6 +50,10 @@ pub struct StartupOptions {
     /// Name of the package this server was installed from.
     #[arg(long = "package-name")]
     pub package_name: Option<String>,
+    /// The jellyfin-ffmpeg executable (else the `encoding` configuration's
+    /// `EncoderAppPath`, else `ffmpeg` on `$PATH`).
+    #[arg(long = "ffmpeg", env = "JELLYFIN_FFMPEG")]
+    pub ffmpeg: Option<String>,
     /// Most PostgreSQL connections the server opens.
     #[arg(
         long = "database-max-connections",

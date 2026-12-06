@@ -1,7 +1,6 @@
 //! `AppState`: what every handler can reach.
 
 use std::net::IpAddr;
-use std::path::PathBuf;
 use std::sync::Arc;
 
 use jf_auth::LoginThrottle;
@@ -15,6 +14,8 @@ use jf_library::scan::ScanConfig;
 use jf_library::scan::ScanConfigSource;
 use jf_library::scan::ScanCoordinator;
 use jf_media::backend_chain::BackendChain;
+use jf_media::backend_chain::FallbackPolicy;
+use jf_media::ffmpeg_binary::FfmpegBinary;
 
 use crate::ConfigStore;
 use crate::HlsJobs;
@@ -23,6 +24,7 @@ use jf_providers::RemoteImageFetcher;
 use crate::ImageService;
 use crate::QuickConnect;
 use crate::ServerEnvironment;
+use crate::ServerWarnings;
 use crate::SessionRegistry;
 use crate::SubtitleExtractions;
 
@@ -53,8 +55,10 @@ pub struct AppState {
     pub hls_jobs: Arc<HlsJobs>,
     /// The subtitle cache and its extractions (ADR 0021).
     pub subtitle_extractions: Arc<SubtitleExtractions>,
-    /// The jellyfin-ffmpeg binary found at startup (P12.1b), if any.
-    pub ffmpeg: Option<PathBuf>,
+    /// The jellyfin-ffmpeg binary found at startup, if any.
+    pub ffmpeg: Option<FfmpegBinary>,
+    /// Problems found at startup, for the dashboard.
+    pub warnings: Arc<ServerWarnings>,
 }
 
 impl AppState {
@@ -104,6 +108,7 @@ impl AppState {
             hls_jobs: Arc::new(HlsJobs::new()),
             subtitle_extractions,
             ffmpeg: None,
+            warnings: Arc::new(ServerWarnings::new()),
         }
     }
 
@@ -112,8 +117,35 @@ impl AppState {
     pub fn backends(&self) -> BackendChain {
         BackendChain::new(
             self.config.transcoding().fallback_policy(),
-            self.ffmpeg.clone(),
+            self.ffmpeg.as_ref().map(|found| found.ffmpeg.clone()),
         )
+    }
+
+    /// `MediaEncoder.SetFFmpegPath` at startup (blocking: runs
+    /// `ffmpeg -version`): the binary from `startup_option`, the `encoding`
+    /// configuration or `$PATH`; without one, and with the `Ffmpeg`
+    /// fallback policy, a warning for the logs and the dashboard.
+    pub fn find_ffmpeg(&mut self, startup_option: Option<&str>) {
+        let configured = self
+            .config
+            .encoding()
+            .ok()
+            .and_then(|options| options.encoder_app_path);
+        match FfmpegBinary::find(startup_option, configured.as_deref()) {
+            Ok(found) => {
+                tracing::info!(ffmpeg = %found.ffmpeg.display(), version = ?found.version, "FFmpeg found");
+                self.ffmpeg = Some(found);
+            }
+            Err(missing) => {
+                tracing::error!("{missing}");
+                if self.config.transcoding().fallback_policy() == FallbackPolicy::Ffmpeg {
+                    self.warnings.add(format!(
+                        "No usable jellyfin-ffmpeg was found ({missing}); media that needs transcoding \
+                         will not play until one is installed (--ffmpeg, JELLYFIN_FFMPEG or $PATH)."
+                    ));
+                }
+            }
+        }
     }
 
     /// Jellyfin `NetworkManager.IsInLocalNetwork` with the current network

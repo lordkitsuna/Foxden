@@ -2367,3 +2367,15 @@ commit hashes here; `git log --oneline` has them.
 - jf-api `TranscodingOptions` (`transcoding.toml`), `AppState::backends`,
   `stream_routes::choose_backend` in the master, variant and segment
   routes (an ffmpeg choice answers 500 until P12.2).
+
+## P12.1b: ffmpeg at startup, PlaybackInfo refusals
+- jf-media `ffmpeg_binary` (`FfmpegBinary::find`: `--ffmpeg`/
+  `JELLYFIN_FFMPEG`, `EncoderAppPath`, `$PATH`; version 4.4 or later, or
+  Jellyfin's library minimums; ffprobe beside it).
+- jf-server `--ffmpeg`; jf-api `AppState::find_ffmpeg` at startup,
+  `ServerWarnings` (logged and kept for the dashboard), `AppState::ffmpeg`
+  now an `FfmpegBinary`.
+- jf-api `transcode_backend::refuse_unservable`: PlaybackInfo clears
+  `SupportsTranscoding` and the URL of sources no backend serves.
+- Test fixtures start with a pretend ffmpeg; `docs/deployment.md`
+  describes the lookup.

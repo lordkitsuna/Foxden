@@ -159,12 +159,15 @@ fn app_state(
     let mut environment = ServerEnvironment::new(paths.clone(), shutdown);
     environment.published_server_url = options.published_server_url();
     environment.package_name.clone_from(&options.package_name);
-    Ok(AppState::new(
+    let mut state = AppState::new(
         Arc::new(config),
         database,
         Arc::new(identity),
         Arc::new(environment),
-    ))
+    );
+    // Runs `ffmpeg -version` once, before the server takes requests.
+    state.find_ffmpeg(options.ffmpeg.as_deref());
+    Ok(state)
 }
 
 /// Starts the task that turns SIGINT/SIGTERM into a shutdown.
