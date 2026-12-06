@@ -91,11 +91,8 @@ pub async fn playback_info(
 ) -> Result<(PlaybackInfoResponse, Vec<MediaSource>), ApiError> {
     let batch = MediaBatch::load(state, std::slice::from_ref(item), user).await?;
     let wanted = media_source_id.filter(|id| !id.trim().is_empty());
-    let sources: Vec<MediaSource> = batch
-        .media_source(item, user)
+    let sources: Vec<MediaSource> = playback_media_sources(&batch, item, user)
         .into_iter()
-        // `SortMediaSources` drops placeholders (sources without a path).
-        .filter(|source| source.path.as_deref().is_some_and(|path| !path.is_empty()))
         .filter(|source| wanted.is_none_or(|wanted| source.id.eq_ignore_ascii_case(wanted)))
         .collect();
     if sources.is_empty() {
@@ -118,6 +115,20 @@ pub async fn playback_info(
         play_session_id: Some(Uuid::new_v4().simple().to_string()),
     };
     Ok((response, sources))
+}
+
+/// `MediaSourceManager.GetPlaybackMediaSources` for a library item: its
+/// sources without placeholders (sources without a path).
+#[must_use]
+pub fn playback_media_sources(
+    batch: &MediaBatch,
+    item: &Item,
+    user: Option<&UserDetails>,
+) -> Vec<MediaSource> {
+    let source = batch.media_source(item, user);
+    let playable =
+        source.filter(|source| source.path.as_deref().is_some_and(|path| !path.is_empty()));
+    playable.into_iter().collect()
 }
 
 /// `SetDeviceSpecificData` for one source: the decision for `profile`,

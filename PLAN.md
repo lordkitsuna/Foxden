@@ -731,7 +731,18 @@ Sources: `MediaBrowser.Model/Dlna` (5.1K: StreamBuilder, profiles, conditions).
     them (`MergeVersions` refused, `AlternateSources` delete a no-op,
     `AdditionalParts` empty).
 - P10.4 Static streaming: `/Videos/{id}/stream`, `/Audio/{id}/stream`, range
-  requests, `UniversalAudio`, downloads.
+  requests, `UniversalAudio`, downloads:
+  - a) `MimeTypes` (MediaBrowser.Model/Net) in jf-core, and the
+    progressive stream request: `StreamingRequestDto`/`VideoRequestDto`
+    parameters (with the legacy `Params`), the static part of
+    `StreamingHelpers.GetStreamingState` (item, media source by id,
+    output container, content type).
+  - b) ASP.NET's `PhysicalFileResult` with range processing as a jf-api
+    file responder (single ranges, 416, `If-Range`, conditional
+    requests, `Last-Modified`, HEAD) and the four stream routes, static
+    only (a non-static request fails until Phase 12 transcodes).
+  - c) `/Audio/{itemId}/universal` and `/Items/{itemId}/Download`,
+    `/Items/{itemId}/File`.
 - P10.5 Server-side stereo downmix preference (ADR 0011): per-user and
   per-device setting (off by default) stored in the database, read and
   written through `/rs/`; when on, the playback decision caps the device's

@@ -29,6 +29,8 @@ mod media_stream_type;
 mod media_type;
 mod metadata_field;
 mod metadata_provider;
+pub mod mime_types;
+mod mime_types_table;
 mod name_enum;
 pub mod ordinal_ignore_case;
 pub mod parental_rating;
