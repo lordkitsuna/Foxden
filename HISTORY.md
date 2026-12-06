@@ -2240,3 +2240,20 @@ commit hashes here; `git log --oneline` has them.
 - Fixtures `styled_subs.mp4` (mov_text from styled ASS with a
   non-default style) and `styled_vtt.mkv` (WebVTT tags, entities,
   braces); every converted track matches jellyfin-ffmpeg byte for byte.
+
+## P11.5b3: subtitle extraction during the scan's probe
+- jf-probe: `MatroskaDemuxer::select_streams` and
+  `Mp4Demuxer::select_streams` read only the chosen streams (Matroska
+  peeks each block's track number and skips the rest).
+- jf-media: `SubtitleCache` (Jellyfin's subtitle cache folder, track
+  paths, `store_extracted`, `is_current` over a `source.txt` record of
+  the file's size and modification time; atomic writes);
+  `subtitle_extraction::requests` and `probe_start_time`; extraction
+  reads only the requested streams. `cache_path` moved into
+  `SubtitleCache::track_path`. jf-media uses tempfile in tests.
+- jf-library: `ProbeHook`/`ProbedMedia`, run on the probing thread for
+  each new or changed file (`ScanConfig`, `ScanSettings`, `ProbeOptions`
+  gain the hook); jf-api installs the subtitle extraction hook writing
+  below `ServerPaths::internal_data_dir()`.
+- ADR 0021 notes: a second, filtered pass rather than the bitrate walk;
+  no reprobe of already probed files (P11.5d covers them).

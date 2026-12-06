@@ -231,6 +231,10 @@ copies (`subtitle_extraction`, `SrtMuxer`, `AssMuxer`, cache paths).
 P11.5b2 converts `text`, `webvtt` and `mov_text` tracks to SRT as
 jellyfin-ffmpeg's `-c:s srt` does (`SrtConversion`, `SrtEncoder`,
 `MovTextDecoder`, `text_decoders`).
+P11.5b3 extracts those tracks into the subtitle cache when a scan probes
+a new or changed file (jf-library `ProbeHook`, jf-media `SubtitleCache`
+with a record of the file's size and time; demuxers read only selected
+streams). P11.5b is done.
 Phase 7 (library scanning) is in progress: P7.0 gives jf-db a scan
 write path: batch saves (`ItemRepository::save_many`) and ancestor writes
 (`save_ancestors`, subtree moves in `set_ancestors`) that rewrite only
@@ -286,5 +290,6 @@ may be corrected.
 ## Next
 M3 is checked in (2026-12-06): the user keeps ADR 0020 and will test with
 real clients later, without blocking Phase 11; ADR 0021 (subtitles ready
-before playback) is added to P11.5 and P15.6. Next: P11.5b3 (extraction
-during the scan's probe and the cache records that mark stale entries).
+before playback) is added to P11.5 and P15.6. Next: P11.5c
+(`SubtitleController` stream routes, sidecar files and `.mks`, PGS as a
+raw stream; decide on character set detection).

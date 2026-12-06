@@ -7,6 +7,7 @@ use std::io::Read;
 use std::io::Seek;
 
 use crate::ProbeError;
+use crate::matroska::block_header;
 use crate::matroska::block_header::BlockHeader;
 use crate::matroska::cluster_sizes;
 use crate::matroska::content_encoding::ContentEncoding;
@@ -64,6 +65,9 @@ pub struct MatroskaDemuxer<R> {
     position: u64,
     cluster: Option<OpenCluster>,
     queue: VecDeque<Packet>,
+    /// Whether `tracks` holds only the selected streams' tracks, so other
+    /// blocks are skipped before their data is read.
+    selective: bool,
 }
 
 impl<R: Read + Seek> MatroskaDemuxer<R> {
@@ -113,7 +117,17 @@ impl<R: Read + Seek> MatroskaDemuxer<R> {
             position,
             cluster: None,
             queue: VecDeque::new(),
+            selective: false,
         })
+    }
+
+    /// Reads only the packets of `streams` (ffprobe indexes) from here on:
+    /// other blocks are skipped after reading their track number.
+    pub fn select_streams(&mut self, streams: &[usize]) {
+        self.tracks.retain(|track| streams.contains(&track.stream));
+        self.queue
+            .retain(|packet| streams.contains(&packet.stream_index));
+        self.selective = true;
     }
 
     /// The streams made from tracks, by ffprobe index.
@@ -225,12 +239,16 @@ impl<R: Read + Seek> MatroskaDemuxer<R> {
                 self.cluster = Some(cluster);
             }
             ids::SIMPLE_BLOCK => {
-                let data = ebml.data(&child, BLOCK_LIMIT)?;
-                let block = Block::simple(data);
-                block.packets(&self.tracks, cluster.timestamp, &mut self.queue)?;
+                if !self.selective || is_selected(&mut ebml, &self.tracks, &child)? {
+                    let data = ebml.data(&child, BLOCK_LIMIT)?;
+                    let block = Block::simple(data);
+                    block.packets(&self.tracks, cluster.timestamp, &mut self.queue)?;
+                }
             }
             ids::BLOCK_GROUP => {
-                if let Some(block) = Block::of_group(&mut ebml, &child)? {
+                if (!self.selective || group_is_selected(&mut ebml, &self.tracks, &child)?)
+                    && let Some(block) = Block::of_group(&mut ebml, &child)?
+                {
                     block.packets(&self.tracks, cluster.timestamp, &mut self.queue)?;
                 }
             }
@@ -259,6 +277,37 @@ fn track_state(track: &MatroskaTrack, stream: &MatroskaStream, time_scale: u64) 
         time_scale: track_scale,
         codec_delay,
     }
+}
+
+/// Whether the block `block` (a `SimpleBlock` or `Block`) belongs to one
+/// of `tracks`, from its track number; a header that does not parse
+/// counts as selected, so reading it reports the error.
+fn is_selected<R: Read + Seek>(
+    ebml: &mut EbmlReader<'_, R>,
+    tracks: &[TrackState],
+    block: &ElementHeader,
+) -> Result<bool, ProbeError> {
+    let length = block.size.unwrap_or(0).min(block_header::MAX_LENGTH);
+    let head = ebml.read_at(block.data_start, length)?;
+    Ok(match element::vint(&head) {
+        Some((number, _)) => tracks.iter().any(|track| track.number == number),
+        None => true,
+    })
+}
+
+/// Whether the `Block` of the block group `group` is selected (a group
+/// without one is skipped).
+fn group_is_selected<R: Read + Seek>(
+    ebml: &mut EbmlReader<'_, R>,
+    tracks: &[TrackState],
+    group: &ElementHeader,
+) -> Result<bool, ProbeError> {
+    for child in ebml.children(group)? {
+        if child.id == ids::BLOCK {
+            return is_selected(ebml, tracks, &child);
+        }
+    }
+    Ok(false)
 }
 
 /// The position of the last cluster whose timestamp is at or before

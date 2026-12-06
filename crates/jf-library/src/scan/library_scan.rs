@@ -30,6 +30,7 @@ use crate::LibraryError;
 use crate::build;
 use crate::build::BuildContext;
 use crate::build::LocalMetadataOptions;
+use crate::build::ProbeHook;
 use crate::build::ProbeOptions;
 use crate::build::ScannedItem;
 use crate::build::SortSettings;
@@ -61,6 +62,8 @@ pub struct ScanSettings<'a> {
     /// The server's `MetadataCountryCode`, whose rating system scores
     /// parental ratings.
     pub metadata_country_code: &'a str,
+    /// Run on each probed media file.
+    pub probe_hook: Option<&'a ProbeHook>,
 }
 
 /// What a scan did.
@@ -122,6 +125,7 @@ pub async fn scan_library(
         parallelism: settings.parallelism,
         tag_options: tag_options(library),
         person_ids,
+        hook: settings.probe_hook,
     };
     build::probe_media(&mut items, &stored, &probe).await;
     drop_hidden_images(&mut items);

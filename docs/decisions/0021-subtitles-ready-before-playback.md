@@ -40,3 +40,21 @@ the responses keep Jellyfin's shape. Scans read a little more of each
 Matroska file and the cache grows by the text tracks (usually tens of
 KB each). Clients that read subtitles from the stream themselves (Kodi,
 mpv-based players) were never affected and see no change.
+
+## Notes
+
+- P11.5b3: the scan's probe runs the server's probe hook
+  (`jf_library::build::ProbeHook`, since jf-library cannot depend on
+  jf-media) on each new or changed file, which fills
+  `jf_media::subtitles::SubtitleCache`. Extraction is a second pass over
+  the file rather than part of the peak-bitrate walk: the demuxers skip
+  unselected streams after reading each block's track number (Matroska)
+  or leave their samples out (MP4), so the pass reads the block headers
+  the walk would have to read anyway, while the bitrate walk (jf-probe)
+  stays free of subtitle writers (jf-media).
+- The record is `source.txt` in the item's cache folder: the source's
+  size and modification time (nanoseconds) as the file system gives them
+  at extraction, written after the tracks; tracks are written through a
+  temporary file and renamed. A missing or different record means stale.
+- Files probed before P11.5b3 are not reprobed for this; P11.5d's
+  extraction when `PlaybackInfo` answers fills their caches.

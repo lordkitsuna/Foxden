@@ -93,6 +93,7 @@ impl BenchLibrary {
             parallelism: 8,
             now: Utc::now(),
             metadata_country_code: "US",
+            probe_hook: None,
         };
         let mut written = 0;
         for library in &self.libraries {

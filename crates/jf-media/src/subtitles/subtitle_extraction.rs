@@ -9,6 +9,7 @@
 use std::path::Path;
 
 use jf_probe::Packet;
+use jf_probe::ProbeResult;
 use jf_probe::Rational;
 
 use crate::remux_error::RemuxError;
@@ -89,6 +90,8 @@ pub fn extract(
     if tracks.is_empty() {
         return Ok(Vec::new());
     }
+    let selected: Vec<usize> = tracks.iter().map(|track| track.stream_index).collect();
+    demuxer.select_streams(&selected);
     while let Some(packet) = demuxer.next_packet()? {
         if let Some(track) = tracks
             .iter_mut()
@@ -201,6 +204,34 @@ impl Track {
             }
         }
     }
+}
+
+/// The probed file's subtitle tracks this module writes.
+#[must_use]
+pub fn requests(probe: &ProbeResult) -> Vec<ExtractionRequest> {
+    let mut requests = Vec::new();
+    for stream in &probe.streams {
+        if stream.codec_type.as_deref() != Some("subtitle") {
+            continue;
+        }
+        if let Some(codec) = stream.codec_name.as_deref().filter(|codec| supports(codec)) {
+            requests.push(ExtractionRequest {
+                stream_index: stream.index,
+                codec: codec.to_owned(),
+            });
+        }
+    }
+    requests
+}
+
+/// The probed file's start time in microseconds (`format.start_time`).
+#[must_use]
+pub fn probe_start_time(probe: &ProbeResult) -> Option<i64> {
+    probe
+        .format
+        .start_time
+        .as_deref()
+        .and_then(start_time_micros)
 }
 
 /// A probed `format.start_time` (seconds with six decimals, as ffprobe

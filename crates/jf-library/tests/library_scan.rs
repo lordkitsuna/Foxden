@@ -98,6 +98,7 @@ impl Fixture {
             // After the files were written, as in a real scan.
             now: Utc::now() + chrono::Duration::seconds(seconds),
             metadata_country_code: "US",
+            probe_hook: None,
         };
         let seen = Mutex::new(Vec::new());
         let progress = |share: f64| seen.lock().expect("lock").push(share);
@@ -319,6 +320,7 @@ async fn the_coordinator_scans_on_request(pool: PgPool) {
         sort: SortSettings::default(),
         parallelism: 2,
         metadata_country_code: "US".to_owned(),
+        probe_hook: None,
     };
     let coordinator = Arc::new(ScanCoordinator::new(
         fixture.database.clone(),
@@ -378,6 +380,7 @@ impl Background {
             sort: SortSettings::default(),
             parallelism: 2,
             metadata_country_code: "US".to_owned(),
+            probe_hook: None,
         };
         let scans = Arc::new(ScanCoordinator::new(database.clone(), Arc::new(config)));
         let shutdown = tokio_util::sync::CancellationToken::new();

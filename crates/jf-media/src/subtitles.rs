@@ -14,6 +14,7 @@ pub mod srt_encoder;
 pub mod srt_muxer;
 pub mod sub_rip;
 pub mod substation_alpha;
+pub mod subtitle_cache;
 pub mod subtitle_error;
 pub mod subtitle_extraction;
 pub mod subtitle_parser;
@@ -25,6 +26,7 @@ pub mod time_code;
 pub mod web_vtt;
 pub mod web_vtt_numbered;
 
+pub use subtitle_cache::SubtitleCache;
 pub use subtitle_error::SubtitleError;
 pub use subtitle_track::SubtitleEvent;
 pub use subtitle_track::SubtitleTrack;

@@ -21,6 +21,7 @@ use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
 use crate::LibraryError;
+use crate::build::ProbeHook;
 use crate::build::SortSettings;
 use crate::scan;
 use crate::scan::ByNameSettings;
@@ -42,6 +43,8 @@ pub struct ScanConfig {
     pub parallelism: usize,
     /// The server's `MetadataCountryCode`.
     pub metadata_country_code: String,
+    /// Run on each probed media file (the server's subtitle extraction).
+    pub probe_hook: Option<ProbeHook>,
 }
 
 /// Where the coordinator gets its settings.
@@ -183,6 +186,7 @@ impl ScanCoordinator {
                 parallelism: config.parallelism,
                 now: Utc::now(),
                 metadata_country_code: &config.metadata_country_code,
+                probe_hook: config.probe_hook.as_ref(),
             };
             let report = |share: f64| {
                 self.lock().active.insert(library.id, share);

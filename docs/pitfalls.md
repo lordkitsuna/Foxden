@@ -533,3 +533,12 @@ SQL were never affected.
   alignment) becomes the encoder's Default style, so a non-default
   header puts `<font face=... size=... color=...>` around every run
   (`styled_subs.mp4`).
+- The subtitle cache lives under Jellyfin's `DataPath`
+  (`ServerPaths::internal_data_dir()`, `<data_dir>/data`), not
+  `data_dir`: `<DataPath>/subtitles/<id[..2]>/<id>/<index>.<ext>`.
+  Jellyfin treats an empty cached file as missing and extracts again;
+  ours trusts the `source.txt` record instead (`SubtitleCache`).
+- `select_streams` on the demuxers drops the other streams' queued
+  packets too; Matroska still reads each skipped block's header (its
+  track number is inside the block), so a filtered pass costs a small
+  read per block, not none.

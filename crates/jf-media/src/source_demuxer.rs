@@ -60,6 +60,15 @@ impl SourceDemuxer {
         }
     }
 
+    /// Reads only the packets of `streams` (ffprobe indexes) from here on,
+    /// skipping the others' data.
+    pub fn select_streams(&mut self, streams: &[usize]) {
+        match self {
+            Self::Matroska(demuxer) => demuxer.select_streams(streams),
+            Self::Mp4(demuxer) => demuxer.select_streams(streams),
+        }
+    }
+
     /// Moves before `time` (in `stream`'s time base): to the cluster or
     /// sync sample at or before it.
     ///

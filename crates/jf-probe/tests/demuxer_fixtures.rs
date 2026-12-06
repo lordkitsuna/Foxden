@@ -77,22 +77,55 @@ fn oracle_line(line: &str, is_video: &[bool], ours: Option<&String>) -> String {
 
 /// Every packet of `clip`, by the demuxer its extension calls for.
 fn demux_all(clip: &Path) -> Vec<Packet> {
+    demux(clip, None)
+}
+
+/// The packets of `clip`, of the `selected` streams only when given.
+fn demux(clip: &Path, selected: Option<&[usize]>) -> Vec<Packet> {
     let file = File::open(clip).expect("clip");
     let size = file.metadata().expect("metadata").len();
     let mut packets = Vec::new();
     let extension = clip.extension().and_then(|extension| extension.to_str());
     if matches!(extension, Some("mp4" | "mov" | "m4a")) {
         let mut demuxer = Mp4Demuxer::open(file, size).expect("open");
+        if let Some(streams) = selected {
+            demuxer.select_streams(streams);
+        }
         while let Some(packet) = demuxer.next_packet().expect("packet") {
             packets.push(packet);
         }
     } else {
         let mut demuxer = MatroskaDemuxer::open(file, size).expect("open");
+        if let Some(streams) = selected {
+            demuxer.select_streams(streams);
+        }
         while let Some(packet) = demuxer.next_packet().expect("packet") {
             packets.push(packet);
         }
     }
     packets
+}
+
+#[test]
+fn selected_streams_read_alone() {
+    let cases: [(&str, &[usize]); 5] = [
+        ("edge_blocks.mkv", &[1, 2]),
+        ("ass_vtt_subs.mkv", &[2]),
+        ("h264_aac_subs.mkv", &[0, 3]),
+        ("hevc_ac3_eac3_subs.mp4", &[3]),
+        ("styled_subs.mp4", &[1]),
+    ];
+    for (name, streams) in cases {
+        let clip = media_dir().join(name);
+        let mut expected = demux_all(&clip);
+        expected.retain(|packet| streams.contains(&packet.stream_index));
+        assert!(!expected.is_empty(), "{name} has packets in {streams:?}");
+        assert_eq!(
+            demux(&clip, Some(streams)),
+            expected,
+            "{name}: the selected streams' packets, in the same order"
+        );
+    }
 }
 
 /// A packet line without its duration column.

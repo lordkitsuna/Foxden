@@ -5,7 +5,6 @@
 use std::path::PathBuf;
 
 use jf_media::subtitles::subtitle_extraction;
-use jf_media::subtitles::subtitle_extraction::ExtractionRequest;
 
 fn media(name: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -18,22 +17,8 @@ fn media(name: &str) -> PathBuf {
 fn check(name: &str) -> usize {
     let path = media(name);
     let probe = jf_probe::probe_file(&path).expect("probe");
-    let start = probe
-        .format
-        .start_time
-        .as_deref()
-        .and_then(subtitle_extraction::start_time_micros);
-    let mut requests = Vec::new();
-    for (index, stream) in probe.streams.iter().enumerate() {
-        if let Some(codec) = stream.codec_name.as_deref()
-            && stream.codec_type.as_deref() == Some("subtitle")
-        {
-            requests.push(ExtractionRequest {
-                stream_index: index,
-                codec: codec.to_owned(),
-            });
-        }
-    }
+    let start = subtitle_extraction::probe_start_time(&probe);
+    let requests = subtitle_extraction::requests(&probe);
     let extracted = subtitle_extraction::extract(&path, start, &requests).expect("extract");
     let stem = name.rsplit_once('.').map_or(name, |(stem, _)| stem);
     for track in &extracted {

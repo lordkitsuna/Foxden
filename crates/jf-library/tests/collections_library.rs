@@ -63,6 +63,7 @@ async fn made_once_and_box_sets_survive_scans(pool: PgPool) {
         parallelism: 1,
         now: Utc::now(),
         metadata_country_code: "US",
+        probe_hook: None,
     };
     let report = jf_library::scan::scan_library(&database, &library, &scan, &|_| {})
         .await

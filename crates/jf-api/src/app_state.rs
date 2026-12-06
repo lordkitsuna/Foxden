@@ -1,6 +1,7 @@
 //! `AppState`: what every handler can reach.
 
 use std::net::IpAddr;
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use jf_auth::LoginThrottle;
@@ -8,10 +9,12 @@ use jf_core::LocalNetwork;
 use jf_core::PathCase;
 use jf_core::ServerIdentity;
 use jf_db::Database;
+use jf_library::build::ProbeHook;
 use jf_library::build::SortSettings;
 use jf_library::scan::ScanConfig;
 use jf_library::scan::ScanConfigSource;
 use jf_library::scan::ScanCoordinator;
+use jf_media::subtitles::SubtitleCache;
 
 use crate::ConfigStore;
 use crate::HlsJobs;
@@ -109,6 +112,7 @@ fn scan_config_source(
     config: Arc<ConfigStore>,
     environment: Arc<ServerEnvironment>,
 ) -> ScanConfigSource {
+    let probe_hook = subtitle_extraction_hook(environment.paths.internal_data_dir());
     Arc::new(move || {
         let server = config.server();
         let case = |sensitive: bool| {
@@ -137,6 +141,18 @@ fn scan_config_source(
             },
             parallelism,
             metadata_country_code: server.metadata_country_code.clone(),
+            probe_hook: Some(probe_hook.clone()),
+        }
+    })
+}
+
+/// Extracts each probed file's embedded text subtitles into the subtitle
+/// cache below `data_path` (Jellyfin's `DataPath`), ADR 0021.
+fn subtitle_extraction_hook(data_path: PathBuf) -> ProbeHook {
+    ProbeHook::new(move |probed| {
+        let cache = SubtitleCache::new(&data_path, probed.item.as_uuid());
+        if let Err(error) = cache.store_extracted(probed.path, probed.result) {
+            tracing::warn!(file = %probed.path.display(), %error, "cannot extract subtitles");
         }
     })
 }

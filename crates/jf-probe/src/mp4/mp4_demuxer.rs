@@ -88,6 +88,12 @@ impl<R: Read + Seek> Mp4Demuxer<R> {
         &self.streams
     }
 
+    /// Reads only the samples of `streams` (ffprobe indexes) from here on.
+    pub fn select_streams(&mut self, streams: &[usize]) {
+        self.cursors
+            .retain(|cursor| streams.contains(&cursor.stream));
+    }
+
     /// Moves `stream` to its last sync sample presenting at or before
     /// `time` (its time base), and every other stream to its last sample
     /// decoding at or before that sample's decode time.

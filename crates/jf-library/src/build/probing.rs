@@ -9,7 +9,8 @@
 //! track's tags merge as a scan does. Files jf-probe cannot read natively
 //! keep no media facts until the ffprobe fallback exists (ADR 0009).
 //! Pictures embedded in a probed file become its images
-//! (`audio_cover`, `video_images`).
+//! (`audio_cover`, `video_images`), and the probe hook runs on each probed
+//! file (`ProbeHook`: the server's subtitle extraction, ADR 0021).
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -35,6 +36,8 @@ use tokio::task::JoinSet;
 use crate::build::ScannedItem;
 use crate::build::audio_cover;
 use crate::build::extracted_image::ExtractedImage;
+use crate::build::probe_hook::ProbeHook;
+use crate::build::probe_hook::ProbedMedia;
 use crate::build::video_images;
 use crate::metadata;
 use crate::metadata::AudioTagOptions;
@@ -56,6 +59,17 @@ pub struct ProbeOptions<'a> {
     /// From the library options.
     pub tag_options: AudioTagOptions,
     pub person_ids: PersonIds<'a>,
+    /// Run on each probed file.
+    pub hook: Option<&'a ProbeHook>,
+}
+
+/// A file to probe.
+struct ProbeJob {
+    /// Its item's position in the scan.
+    index: usize,
+    item: ItemId,
+    path: PathBuf,
+    media: ProbedItem,
 }
 
 /// What a probe found.
@@ -82,12 +96,17 @@ pub async fn probe_media(
             Some(previous) if unchanged(previous, item.file.as_ref()) => keep_facts(item, previous),
             _ => {
                 if let Some(path) = &item.path {
-                    jobs.push((index, PathBuf::from(path), media));
+                    jobs.push(ProbeJob {
+                        index,
+                        item: item.id,
+                        path: PathBuf::from(path),
+                        media,
+                    });
                 }
             }
         }
     }
-    let probed = run_probes(jobs, options.parallelism).await;
+    let probed = run_probes(jobs, options.parallelism, options.hook).await;
     let mut extracted = Vec::new();
     for (index, found) in probed {
         let scanned = &mut items[index];
@@ -191,16 +210,19 @@ fn keep_facts(item: &mut Item, previous: &FileData) {
 }
 
 async fn run_probes(
-    jobs: Vec<(usize, PathBuf, ProbedItem)>,
+    jobs: Vec<ProbeJob>,
     parallelism: usize,
+    hook: Option<&ProbeHook>,
 ) -> Vec<(usize, Probed)> {
     let semaphore = Arc::new(Semaphore::new(parallelism.max(1)));
     let mut tasks = JoinSet::new();
-    for (index, path, media) in jobs {
+    for job in jobs {
         let semaphore = Arc::clone(&semaphore);
+        let hook = hook.cloned();
         tasks.spawn(async move {
             let _permit = semaphore.acquire_owned().await;
-            let probed = tokio::task::spawn_blocking(move || probe(&path, media)).await;
+            let index = job.index;
+            let probed = tokio::task::spawn_blocking(move || probe(&job, hook.as_ref())).await;
             probed.ok().flatten().map(|probed| (index, probed))
         });
     }
@@ -213,11 +235,19 @@ async fn run_probes(
     found
 }
 
-fn probe(path: &std::path::Path, media: ProbedItem) -> Option<Probed> {
+fn probe(job: &ProbeJob, hook: Option<&ProbeHook>) -> Option<Probed> {
+    let path = job.path.as_path();
     match jf_probe::probe_file(path) {
         Ok(result) => {
+            if let Some(hook) = hook {
+                hook.run(&ProbedMedia {
+                    item: job.item,
+                    path,
+                    result: &result,
+                });
+            }
             let file = ProbedFile {
-                item: media,
+                item: job.media,
                 video_type: None,
                 path,
             };
