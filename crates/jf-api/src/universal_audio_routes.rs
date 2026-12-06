@@ -34,6 +34,7 @@ use crate::Negotiation;
 use crate::QueryParams;
 use crate::StreamRequest;
 use crate::UserItemTarget;
+use crate::device_override::DeviceOverride;
 use crate::device_profile_dto;
 use crate::media_info_routes;
 use crate::playback_info;
@@ -270,12 +271,14 @@ async fn universal_audio(
         None => false,
     };
     let learned = LearnedLimits::for_device(&state, device_id).await?;
+    let overrides = DeviceOverride::for_device(&state, device_id).await?;
     let caller = Caller {
         device_id,
         token: info.token.as_deref(),
         is_local: state.is_in_local_network(origin.remote_ip),
         stereo_downmix,
         learned: &learned,
+        overrides: overrides.as_ref(),
     };
     let response = decide(&state, &item, user.as_ref(), &query, &caller).await?;
     let session = response.play_session_id.clone().unwrap_or_default();

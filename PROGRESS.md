@@ -178,6 +178,9 @@ tables, Matroska clusters).
 P10.6e2 stores it per file (migration 0022, files probe again) and checks
 bitrate limits against it (`MediaOptions::use_peak_bitrate`, switch
 `PeakBitrate`, recorded as layer `PeakBitrate`).
+P10.6f adds administrators' per-device overrides
+(`jf_api::device_override`, `/rs/Playback/DeviceOverrides`, switch
+`DeviceOverrides`). P10.6 is done; Phase 10 is done.
 Phase 7 (library scanning) is in progress: P7.0 gives jf-db a scan
 write path: batch saves (`ItemRepository::save_many`) and ancestor writes
 (`save_ancestors`, subtree moves in `set_ancestors`) that rewrite only
@@ -231,6 +234,7 @@ for P20.9. ADR 0012: wire shape stays exact, values parsed from user data
 may be corrected.
 
 ## Next
-P10.6f: per-device overrides set by an administrator (ADR 0019 item 8).
-Then the M3 check-in with the user. The user has not answered the
-stream-authentication question; ADR 0020 stands.
+Milestone M3: check in with the user (direct play in official clients and
+Jellyfin web; which clients send which failure signal for the safe retry;
+the open stream-authentication question, ADR 0020 standing meanwhile).
+Then Phase 11 (P11.1).

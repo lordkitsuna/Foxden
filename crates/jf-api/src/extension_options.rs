@@ -30,6 +30,9 @@ pub struct ExtensionOptions {
     /// ADR 0019 layer 4: bitrate limits are checked against the peak
     /// bitrate measured at scan time when it is above the average.
     pub peak_bitrate: bool,
+    /// ADR 0019 item 8: administrators' per-device settings over the
+    /// profile (`/rs/Playback/DeviceOverrides`).
+    pub device_overrides: bool,
 }
 
 impl Default for ExtensionOptions {
@@ -41,6 +44,7 @@ impl Default for ExtensionOptions {
             safe_retry: true,
             video_copy: true,
             peak_bitrate: true,
+            device_overrides: true,
         }
     }
 }

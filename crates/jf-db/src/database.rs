@@ -7,6 +7,7 @@ use sqlx::migrate::Migrator;
 use sqlx::postgres::PgPoolOptions;
 
 use crate::ApiKeyRepository;
+use crate::DeviceOverrideRepository;
 use crate::DeviceRepository;
 use crate::DisplayPreferencesRepository;
 use crate::Error;
@@ -123,6 +124,13 @@ impl Database {
     #[must_use]
     pub const fn api_keys(&self) -> ApiKeyRepository<'_> {
         ApiKeyRepository::new(&self.pool)
+    }
+
+    /// Administrators' settings for devices over their profiles (ADR
+    /// 0019).
+    #[must_use]
+    pub const fn device_overrides(&self) -> DeviceOverrideRepository<'_> {
+        DeviceOverrideRepository::new(&self.pool)
     }
 
     /// The bolder decisions devices failed with (ADR 0019).

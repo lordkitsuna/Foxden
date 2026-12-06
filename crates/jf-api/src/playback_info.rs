@@ -33,6 +33,8 @@ use uuid::Uuid;
 use crate::ApiError;
 use crate::AppState;
 use crate::MediaBatch;
+use crate::device_override;
+use crate::device_override::DeviceOverride;
 use crate::media_source_dto;
 use crate::safe_retry;
 use crate::safe_retry::LearnedLimits;
@@ -86,6 +88,8 @@ pub struct Caller<'a> {
     pub stereo_downmix: bool,
     /// ADR 0019: the bolder layers this device failed with.
     pub learned: &'a LearnedLimits,
+    /// ADR 0019: an administrator's settings for this device.
+    pub overrides: Option<&'a DeviceOverride>,
 }
 
 /// Whether `user_id` asked for server-side stereo on `device_id` (ADR
@@ -198,6 +202,7 @@ pub fn set_device_specific_data(
     let is_audio = item.media_type == Some(MediaType::Audio);
     let source_id = source.id.clone();
     let mut options = decision_options(state, item, source, profile, user, request, caller);
+    let effect = apply_override(state, user, caller, &mut options);
     let builder = StreamBuilder::new(&AssumedEncoders);
     let mut applied = apply_layers(state, &builder, &mut options, caller, is_audio)?;
     let decision = if is_audio {
@@ -214,6 +219,7 @@ pub fn set_device_specific_data(
         if !is_audio {
             keep_video_copy(state, &mut info, caller, &mut applied);
         }
+        effect.record(&info, &mut applied);
         apply_decision(dto, &mut info, profile, user, is_audio, request, caller);
         outcome = Some(DecisionOutcome {
             media_source_id: source_id,
@@ -269,6 +275,70 @@ fn decision_options(
     options
 }
 
+/// What an administrator's settings did to a decision's options.
+#[derive(Debug, Clone, Default)]
+struct OverrideEffect {
+    applied: bool,
+    /// The relaxations were applied, for media with this characteristic.
+    relaxing: Option<String>,
+}
+
+impl OverrideEffect {
+    /// Records the layer, and as bolder when its relaxations ended in a
+    /// direct play.
+    fn record(self, info: &StreamInfo<'_>, applied: &mut AppliedLayers) {
+        if !self.applied {
+            return;
+        }
+        applied.names.push(device_override::LAYER.to_owned());
+        if let Some(characteristic) = self
+            .relaxing
+            .filter(|_| info.play_method == PlayMethod::DirectPlay)
+        {
+            applied.bolder.push(safe_retry::bolder_key(
+                device_override::LAYER,
+                &characteristic,
+            ));
+        }
+    }
+}
+
+/// Applies the device's settings: tightenings always, relaxations unless
+/// the device failed with them for media like this (safe retry).
+fn apply_override(
+    state: &AppState,
+    user: &UserDetails,
+    caller: &Caller<'_>,
+    options: &mut MediaOptions,
+) -> OverrideEffect {
+    let Some(settings) = caller.overrides else {
+        return OverrideEffect::default();
+    };
+    settings.tighten(options);
+    let mut effect = OverrideEffect {
+        applied: true,
+        relaxing: None,
+    };
+    if settings.relaxes() {
+        let characteristic = options
+            .media_sources
+            .first()
+            .map(device_override::characteristic)
+            .unwrap_or_default();
+        if !caller
+            .learned
+            .contains(device_override::LAYER, &characteristic)
+        {
+            settings.add_direct_play(options);
+            if let Some(bitrate) = settings.max_streaming_bitrate {
+                options.max_bitrate = max_bitrate(state, Some(bitrate), user, caller.is_local);
+            }
+            effect.relaxing = Some(characteristic);
+        }
+    }
+    effect
+}
+
 /// The layers applied to a decision.
 #[derive(Debug, Clone, Default)]
 struct AppliedLayers {
@@ -299,7 +369,12 @@ fn apply_layers(
         applied.names.push(PEAK_BITRATE_LAYER.to_owned());
     }
     let extensions = state.config.extensions();
-    if !is_audio && extensions.compatible_audio_track {
+    let disabled = |layer: &str| {
+        caller
+            .overrides
+            .is_some_and(|settings| settings.disables(layer))
+    };
+    if !is_audio && extensions.compatible_audio_track && !disabled(compatible_audio::LAYER) {
         let better = compatible_audio::better_track(builder, options)
             .map_err(|_| ApiError::Exception(StatusCode::BAD_REQUEST))?;
         let layer = compatible_audio::LAYER;
@@ -327,7 +402,10 @@ fn keep_video_copy(
     caller: &Caller<'_>,
     applied: &mut AppliedLayers,
 ) {
-    if !state.config.extensions().video_copy {
+    let disabled = caller
+        .overrides
+        .is_some_and(|settings| settings.disables(video_copy::LAYER));
+    if !state.config.extensions().video_copy || disabled {
         return;
     }
     let layer = video_copy::LAYER;

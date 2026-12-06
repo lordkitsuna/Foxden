@@ -34,6 +34,7 @@ use crate::JsonBodyRejection;
 use crate::Negotiation;
 use crate::QueryParams;
 use crate::UserItemTarget;
+use crate::device_override::DeviceOverride;
 use crate::device_profile_dto;
 use crate::item_list;
 use crate::playback_info;
@@ -162,12 +163,14 @@ async fn post_playback_info(
         safe_retry::learn_from_retry(&state, device_id, item.id.as_uuid()).await?;
     }
     let learned = LearnedLimits::for_device(&state, device_id).await?;
+    let overrides = DeviceOverride::for_device(&state, device_id).await?;
     let caller = Caller {
         device_id,
         token: info.token.as_deref(),
         is_local: state.is_in_local_network(origin.remote_ip),
         stereo_downmix: playback_info::wants_stereo_downmix(&state, user.id, device_id).await?,
         learned: &learned,
+        overrides: overrides.as_ref(),
     };
     let profile = device_profile_dto::to_media_profile(&profile);
     playback_info::decide_sources(

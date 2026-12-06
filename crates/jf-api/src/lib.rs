@@ -16,6 +16,8 @@ mod client_origin;
 mod collection_routes;
 pub mod config_defaults;
 mod config_store;
+mod device_override;
+mod device_override_routes;
 pub mod device_profile_dto;
 mod device_routes;
 mod display_preferences_routes;

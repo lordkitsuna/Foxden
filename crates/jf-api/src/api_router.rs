@@ -13,6 +13,7 @@ use crate::branding_routes::BRANDING_ROUTES;
 use crate::by_name_image_routes::BY_NAME_IMAGE_ROUTES;
 use crate::by_name_routes::BY_NAME_ROUTES;
 use crate::collection_routes::COLLECTION_ROUTES;
+use crate::device_override_routes::DEVICE_OVERRIDE_ROUTES;
 use crate::device_routes::DEVICE_ROUTES;
 use crate::display_preferences_routes::DISPLAY_PREFERENCES_ROUTES;
 use crate::filters_routes::FILTERS_ROUTES;
@@ -144,6 +145,7 @@ pub const HIDDEN_ROUTE_TABLES: &[&[ApiRoute]] = &[
 /// Our extensions (ADR 0005): routes under `/rs/`, outside Jellyfin's spec
 /// and its coverage.
 pub const RS_ROUTE_TABLES: &[&[ApiRoute]] = &[
+    DEVICE_OVERRIDE_ROUTES,
     LEARNED_LIMIT_ROUTES,
     PLAYBACK_DECISION_ROUTES,
     STEREO_DOWNMIX_ROUTES,

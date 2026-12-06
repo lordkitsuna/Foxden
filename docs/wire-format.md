@@ -1622,6 +1622,25 @@ bolder decision, no safe retry. When it changes the outcome (the average
 fits, the peak does not) the decision records layer `PeakBitrate`. The
 DTO's `Bitrate` stays the average.
 
+### Device overrides (`/rs/Playback/DeviceOverrides`, ADR 0019 item 8)
+
+`jf_api::device_override`, switch `DeviceOverrides`, table
+`device_overrides` (one JSON document per device id). Settings:
+`DirectPlay` (extra entries: `Container`, `Type` `Video` or `Audio`,
+`VideoCodec`, `AudioCodec`), `MaxStreamingBitrate` (replaces the
+requested and profile limit; the remote limit still applies),
+`MaxAudioChannels` (the stereo downmix's condition with that limit), and
+`DisabledLayers` (`CompatibleAudioTrack`, `VideoCopy`, `PeakBitrate` for
+this device). Tightenings always apply; the relaxations (`DirectPlay`,
+`MaxStreamingBitrate`) are skipped when the device learned
+`DeviceOverride:<container>:<video>:<audio>` for the file, and recorded
+as that bolder key when the decision plays directly. Layer
+`DeviceOverride` is recorded whenever the device has settings.
+Administrators: `GET ?deviceId=` lists `{"Items": [settings with
+DeviceId], "TotalRecordCount"}`; `POST` the settings with `DeviceId`
+(required; invalid settings: 400 validation problem), 204; `DELETE
+?deviceId=` 204, or 404 without settings.
+
 ### Safe retry (`/rs/Playback/LearnedLimits`, ADR 0019)
 
 `jf_api::safe_retry`, switch `SafeRetry`. A bolder layer records what it

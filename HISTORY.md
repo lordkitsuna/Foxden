@@ -2002,3 +2002,16 @@ commit hashes here; `git log --oneline` has them.
   changes a decision.
 - Tests: jf-media unit tests, jf-library probing, jf-db round trip,
   `crates/jf-api/tests/peak_bitrate.rs`.
+
+## P10.6f: per-device overrides
+- jf-db migration 0023 (`device_overrides`) and
+  `DeviceOverrideRepository`.
+- jf-media `stereo_downmix::cap_channels` (any channel limit).
+- jf-api `device_override` (`DeviceOverride`: extra direct play, bitrate,
+  channel limit, layers turned off; validation; `characteristic`),
+  `playback_info::apply_override` and `OverrideEffect` (relaxations
+  safe-retry aware, recorded as bolder when they end in direct play),
+  `device_override_routes` (`GET`/`POST`/`DELETE
+  /rs/Playback/DeviceOverrides`), switch `DeviceOverrides`.
+- Tests: unit tests, `crates/jf-api/tests/device_overrides.rs`;
+  mutation-checked. P10.6 and Phase 10 are done.

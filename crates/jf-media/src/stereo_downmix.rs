@@ -20,14 +20,19 @@ pub const STEREO_CHANNELS: i32 = 2;
 /// required, so unknown channel counts pass), the request's and the
 /// transcoding profiles' channel limits capped at two.
 pub fn apply(options: &mut MediaOptions) {
-    let capped = |channels: Option<i32>| {
-        channels.map_or(STEREO_CHANNELS, |channels| channels.min(STEREO_CHANNELS))
-    };
+    cap_channels(options, STEREO_CHANNELS);
+}
+
+/// Decides for a device that takes at most `limit` audio channels (also
+/// an administrator's per-device limit, ADR 0019): the same condition and
+/// caps as [`apply`], with `limit` for two.
+pub fn cap_channels(options: &mut MediaOptions, limit: i32) {
+    let capped = |channels: Option<i32>| channels.map_or(limit, |channels| channels.min(limit));
     options.max_audio_channels = Some(capped(options.max_audio_channels));
     let stereo = ProfileCondition {
         condition: ConditionType::LessThanEqual,
         property: ConditionProperty::AudioChannels,
-        value: STEREO_CHANNELS.to_string(),
+        value: limit.to_string(),
         is_required: false,
     };
     for kind in [CodecType::VideoAudio, CodecType::Audio] {
@@ -83,5 +88,9 @@ mod tests {
         options.max_audio_channels = Some(1);
         apply(&mut options);
         assert_eq!(options.max_audio_channels, Some(1), "a lower limit stays");
+        let mut six = MediaOptions::new(DeviceProfile::default());
+        super::cap_channels(&mut six, 6);
+        assert_eq!(six.max_audio_channels, Some(6));
+        assert_eq!(six.profile.codec_profiles[0].conditions[0].value, "6");
     }
 }
