@@ -16,6 +16,7 @@ use std::sync::Arc;
 use std::sync::PoisonError;
 use std::sync::RwLock;
 
+use jf_model::generated::objects::EncodingOptions;
 use jf_model::generated::objects::NetworkConfiguration;
 use jf_model::generated::objects::ServerConfiguration;
 use serde::Serialize;
@@ -32,6 +33,9 @@ const SERVER_FILE: &str = "system.toml";
 const NETWORK_FILE: &str = "network.toml";
 const BRANDING_FILE: &str = "branding.toml";
 const EXTENSIONS_FILE: &str = "extensions.toml";
+/// The `encoding` named configuration; read when present, never written
+/// here (Phase 12 sets Jellyfin's defaults and writes it).
+const ENCODING_FILE: &str = "encoding.toml";
 
 /// A configuration file could not be read or written.
 #[derive(Debug, Error)]
@@ -94,6 +98,23 @@ impl ConfigStore {
             branding: RwLock::new(Arc::new(branding)),
             extensions: Arc::new(extensions),
         })
+    }
+
+    /// The `encoding` named configuration as `encoding.toml` holds it, or
+    /// the DTO's defaults (no fallback font folder) without the file.
+    ///
+    /// # Errors
+    /// The file cannot be read or parsed.
+    pub fn encoding(&self) -> Result<EncodingOptions, ConfigError> {
+        let path = self.config_dir.join(ENCODING_FILE);
+        let text = match fs::read_to_string(&path) {
+            Ok(text) => text,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                return Ok(EncodingOptions::default());
+            }
+            Err(source) => return Err(ConfigError::Io { path, source }),
+        };
+        toml::from_str(&text).map_err(|source| ConfigError::Parse { path, source })
     }
 
     /// The current server configuration.

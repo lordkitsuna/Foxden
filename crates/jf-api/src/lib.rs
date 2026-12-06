@@ -95,6 +95,7 @@ mod stereo_downmix_routes;
 mod stream_display_title;
 mod stream_request;
 mod stream_routes;
+mod subtitle_admin_routes;
 mod subtitle_extractions;
 mod subtitle_routes;
 mod suggestions_routes;

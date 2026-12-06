@@ -1,5 +1,7 @@
 //! `api_router`: the API's routes, built from the route tables.
 
+use std::collections::HashMap;
+
 use axum::Router;
 use axum::http::header;
 use axum::response::IntoResponse;
@@ -54,6 +56,7 @@ use crate::splashscreen_routes::SPLASHSCREEN_ROUTES;
 use crate::startup_routes::STARTUP_ROUTES;
 use crate::stereo_downmix_routes::STEREO_DOWNMIX_ROUTES;
 use crate::stream_routes::STREAM_ROUTES;
+use crate::subtitle_admin_routes::SUBTITLE_ADMIN_ROUTES;
 use crate::subtitle_routes::SUBTITLE_ROUTES;
 use crate::suggestions_routes::HIDDEN_SUGGESTIONS_ROUTES;
 use crate::suggestions_routes::SUGGESTIONS_ROUTES;
@@ -87,6 +90,7 @@ pub const ROUTE_TABLES: &[&[ApiRoute]] = &[
     FILTERS_ROUTES,
     HLS_SEGMENT_ROUTES,
     SUBTITLE_ROUTES,
+    SUBTITLE_ADMIN_ROUTES,
     IMAGE_ROUTES,
     ITEM_IMAGE_EDIT_ROUTES,
     INSTANT_MIX_ROUTES,
@@ -180,16 +184,44 @@ pub fn api_router(state: AppState) -> Router {
     router_from(api_routes().chain(hidden_routes()).chain(rs_routes())).with_state(state)
 }
 
-/// `/health` plus `routes` (several methods on one path are merged).
+/// `/health` plus `routes` (several methods on one path are merged). Rows
+/// whose paths differ only in parameter names (Jellyfin's
+/// `.../RemoteSearch/Subtitles/{language}` for GET and `{subtitleId}` for
+/// POST) are mounted under the first row's names, as the router allows
+/// one name per position; their handlers read parameters by position.
 fn router_from<'a, S>(routes: impl Iterator<Item = &'a ApiRoute<S>>) -> Router<S>
 where
     S: Clone + Send + Sync + 'static,
 {
     let mut router = Router::new().route("/health", get(health));
+    let mut mounted: HashMap<String, String> = HashMap::new();
     for route in routes {
-        router = router.route(&route.mount_path(), route.method_router());
+        let path = route.mount_path();
+        let path = mounted.entry(path_shape(&path)).or_insert(path).clone();
+        router = router.route(&path, route.method_router());
     }
     router
+}
+
+/// `path` with every parameter name left out (`/Items/{}`).
+fn path_shape(path: &str) -> String {
+    let mut shape = String::with_capacity(path.len());
+    let mut in_parameter = false;
+    for character in path.chars() {
+        match character {
+            '{' => {
+                in_parameter = true;
+                shape.push('{');
+            }
+            '}' => {
+                in_parameter = false;
+                shape.push('}');
+            }
+            _ if in_parameter => {}
+            _ => shape.push(character),
+        }
+    }
+    shape
 }
 
 /// The path templates of every route, for case-insensitive matching.

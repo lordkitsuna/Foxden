@@ -2331,3 +2331,13 @@ commit hashes here; `git log --oneline` has them.
 - Fixture `pgs_subs.mkv` from a hand-built PGS stream
   (`scripts/make-pgs-sup.py`) with its `.sup` oracle; matches
   jellyfin-ffmpeg byte for byte.
+
+## P11.5e1: fallback fonts and remote subtitles
+- PLAN: P11.5e split into e1 and e2 (upload and delete, media folders
+  read-only).
+- jf-api `subtitle_admin_routes`: `/FallbackFont/Fonts[/{name}]` over
+  `ConfigStore::encoding()` (read-only `encoding.toml`), and the remote
+  subtitle search, download and fetch routes as Jellyfin answers them
+  without providers.
+- `api_router::router_from` mounts rows that differ only in parameter
+  names under the first row's names.

@@ -589,6 +589,14 @@ SQL were never affected.
 - Subtitle requests and the scan's hook share `SubtitleExtractions`, one
   extraction per media source at a time; the cache's temporary files are
   named per write, so even two processes never mix their output.
+- matchit allows one parameter name per position: rows whose paths differ
+  only in names (`.../RemoteSearch/Subtitles/{language}` GET and
+  `{subtitleId}` POST) are mounted under the first row's names
+  (`api_router::router_from`), so their handlers must read parameters by
+  position, never by name.
+- `ConfigStore::encoding()` reads `encoding.toml` when present and never
+  writes it: the DTO's defaults are not Jellyfin's `EncodingOptions`
+  defaults, which Phase 12 sets.
 - Case-insensitive routing (`RoutePaths`, applied in jf-server's request
   rewrite, not in jf-api's router or its tests) handles segments with a
   literal start and a parameter (`Stream.{routeFormat}`,

@@ -1791,6 +1791,24 @@ limits), then the first source:
   `stream.vtt?CopyTimestamps=true&AddVttTimeMap=true&StartPositionTicks=<start>&EndPositionTicks=<end>&ApiKey=<token>`,
   then `#EXT-X-ENDLIST`; `application/vnd.apple.mpegurl`.
 
+## Fallback fonts and remote subtitles (`SubtitleController`, P11.5e1)
+
+- `GET /FallbackFont/Fonts` (`[Authorize]`): the files of
+  `EncodingOptions.FallbackFontPath` (not subfolders) ending in `.woff`,
+  `.woff2`, `.ttf` or `.otf` (any case) as `FontFile` (`Name`, `Size`,
+  `DateCreated`, `DateModified`), by size, then name, then newest
+  modified and created first; the list stops before the running total
+  reaches 20 MiB. No folder set: `[]`.
+- `GET /FallbackFont/Fonts/{name}`: the folder's file of that name
+  (ignoring case, any extension) as a physical file; no folder or an
+  empty file: 200 with no body (a 204 breaks the web client); a name not
+  in the folder: 500 (`First`).
+- With no subtitle provider: `GET /Items/{itemId}/RemoteSearch/Subtitles/{language}`
+  (`SubtitleManagement`) `[]`, 404 unless the user sees a video of that
+  id; `POST .../RemoteSearch/Subtitles/{subtitleId}` 204 (the provider
+  lookup fails and is logged), same 404; `GET
+  /Providers/Subtitles/Subtitles/{subtitleId}` 500.
+
 ## Extensions (`/rs/`, ADR 0005)
 
 Our own routes, outside Jellyfin's spec and `api-coverage`

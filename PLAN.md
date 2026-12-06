@@ -904,7 +904,15 @@ Sources: `MediaBrowser.Model/Dlna` (5.1K: StreamBuilder, profiles, conditions).
   - P11.5d Background extraction when `PlaybackInfo` answers (image
     tracks: PGS natively), subtitle requests waiting for it.
   - P11.5e The other `SubtitleController` routes: delete, upload, fallback
-    fonts, remote search with no providers.
+    fonts, remote search with no providers. Split:
+    - P11.5e1 Fallback fonts (`EncodingOptions.FallbackFontPath`) and the
+      remote subtitle routes with no provider installed.
+    - P11.5e2 Upload and delete. Media folders stay read-only (PLAN
+      section 1, as ADR 0018 does for images): uploads go to the item's
+      internal metadata folder whatever `SaveSubtitlesWithMedia` says,
+      deleting an upload deletes its file, deleting a media-folder sidecar
+      hides it from later scans; the item's streams are refreshed at once
+      (the scan's probe for one item).
 - P11.6 Audio-only transcode path for audio-codec mismatch (video copied;
   audio through the backend chain, i.e. ffmpeg until Phase 17 makes it native).
 
