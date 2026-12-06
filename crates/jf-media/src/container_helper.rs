@@ -33,6 +33,14 @@ pub fn contains_listed(profile: Option<&str>, input: &str) -> bool {
     matches(profile, false, input)
 }
 
+/// `Split`: the list's entries, empty ones dropped.
+#[must_use]
+pub fn split(list: Option<&str>) -> Vec<&str> {
+    list.map_or_else(Vec::new, |list| {
+        list.split(',').filter(|entry| !entry.is_empty()).collect()
+    })
+}
+
 /// A leading `-` marks an exclusion list.
 fn split_negative(profile: Option<&str>) -> (Option<&str>, bool) {
     match profile.and_then(|list| list.strip_prefix('-')) {
@@ -64,6 +72,13 @@ mod tests {
     use super::contains_container;
     use super::contains_container_or_empty;
     use super::contains_listed;
+    use super::split;
+
+    #[test]
+    fn splits() {
+        assert_eq!(split(Some("mp4,,m4v,")), ["mp4", "m4v"]);
+        assert!(split(None).is_empty());
+    }
 
     /// Jellyfin's `ContainerHelperTests`.
     #[test]

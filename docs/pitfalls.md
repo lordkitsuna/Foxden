@@ -231,7 +231,18 @@ SQL were never affected.
   empty profile list match everything. Port each call site with the
   overload it uses (`contains_container` / `contains_container_or_empty`),
   and `CodecProfile` codec lists never read `-` as an exclusion
-  (`contains_listed`).
+  (`contains_listed`). C# picks the overload by the argument's static
+  type: `CodecProfile.ContainsAnyCodec` passes the container as `string?`
+  (string overload), `ContainerProfile.ContainsContainer` as a span.
+- `StreamBuilder` mutates the `MediaSourceInfo` it is given
+  (`TranscodingContainer`, `TranscodingSubProtocol`) and reads those
+  fields back; a source fresh from the library has them empty (`http`),
+  which makes some branches dead (the HLS codec lists on the audio direct
+  stream path). jf-media returns them as `StreamInfo::source_transcoding`
+  instead of mutating.
+- `GetTranscodeReasonsFromDirectPlayProfile` reports
+  `VideoCodecNotSupported` for an audio file when no profile takes its
+  container; jf-media counts a stream the item lacks as supported.
 - Condition values parse as .NET does: `int`/`double` with white space,
   signs and (doubles) group separators; enum values by name ignoring case
   or by number. An unparsable value fails the condition; a comparison the

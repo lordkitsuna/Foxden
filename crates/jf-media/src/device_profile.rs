@@ -242,6 +242,8 @@ pub struct TranscodingProfile {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct DeviceProfile {
     pub name: Option<String>,
+    /// The id as 32 hex digits (.NET's `N` form).
+    pub id: Option<String>,
     pub max_streaming_bitrate: Option<i32>,
     pub max_static_bitrate: Option<i32>,
     pub music_streaming_transcoding_bitrate: Option<i32>,

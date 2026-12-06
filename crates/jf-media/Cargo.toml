@@ -11,3 +11,6 @@ workspace = true
 [dependencies]
 jf-core = { path = "../jf-core" }
 thiserror = { workspace = true }
+
+[dev-dependencies]
+uuid = { workspace = true }

@@ -1714,3 +1714,28 @@ commit hashes here; `git log --oneline` has them.
 - jf-core `dotnet_text::parse_double`.
 - Tests: unit tests in each module (Jellyfin's `ContainerHelperTests`
   cases included).
+
+## P10.2a: decision model and audio decisions
+- jf-media `media_source` (`MediaSource`, `MediaProtocol`: the parts of
+  `MediaSourceInfo` decisions read, with `GetDefaultAudioStream`,
+  `GetStreamCount`, `IsSecondaryAudio`), `media_options`
+  (`MediaOptions`, `GetMaxBitrate` with the profile's default bitrates),
+  `stream_info` (`StreamInfo` state and codec options, the `GetTarget*`
+  option readers; the source's transcoding container and sub protocol
+  come back as `source_transcoding` instead of mutating the source),
+  `transcode_reasons` (`TranscodeReasons` flags with .NET names and
+  `StreamBuilder`'s reason groups), `play_method`, `video_range`
+  (`GetVideoColorRange`, `ReferenceFrameRate`).
+- `stream_builder`: `StreamBuilder::optimal_audio_stream` over a
+  `TranscoderSupport`, source ordering (`GetOptimalStream`), validation,
+  container normalisation, transcoding profile options, failure reasons;
+  `transcoding_conditions` (`ApplyTranscodingConditions`);
+  `audio_decision` (direct play, direct stream, transcoding).
+- Corrections: an audio file is never reported with
+  `VideoCodecNotSupported`; checks with no effect in practice (HLS codec
+  lists on a fresh source) are left out (docs/pitfalls.md).
+- Fixed in P10.1's code: codec profiles match the source container with
+  `ContainerHelper`'s string overload, as Jellyfin does.
+- jf-core `MediaStream` gains `is_external` and `path`.
+- Tests: unit tests per module; mutation-checked.
+

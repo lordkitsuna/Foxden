@@ -24,6 +24,10 @@ pub struct MediaStream {
     pub codec_time_base: Option<String>,
     pub bit_rate: Option<i32>,
     pub bit_depth: Option<i32>,
+    /// A stream from a file of its own (a sidecar subtitle or audio file).
+    pub is_external: bool,
+    /// The external file.
+    pub path: Option<String>,
     pub flags: StreamFlags,
     pub audio: AudioFields,
     pub video: VideoFields,
@@ -101,6 +105,8 @@ impl MediaStream {
             codec_time_base: None,
             bit_rate: None,
             bit_depth: None,
+            is_external: false,
+            path: None,
             flags: StreamFlags::default(),
             audio: AudioFields::default(),
             video: VideoFields::default(),

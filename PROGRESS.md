@@ -121,8 +121,11 @@ P9.4 is done; Phase 9 is done.
 Phase 10 (playback I) has started; the user approved smarter playback
 decisions with a safe retry on failure (ADR 0019, PLAN P10.6). P10.1
 ports the device profile checks to jf-media (`container_helper`,
-`condition_processor`, `profile_matching`), working on the API's profile
-DTOs.
+`condition_processor`, `profile_matching`) over jf-media's own
+`DeviceProfile` model (jf-api will convert the DTOs). P10.2a adds the
+decision model (`MediaSource`, `MediaOptions`, `StreamInfo`,
+`TranscodeReasons`, video range) and `StreamBuilder::optimal_audio_stream`.
+Probed streams are not stored yet (P10.3 adds that before PlaybackInfo).
 Phase 7 (library scanning) is in progress: P7.0 gives jf-db a scan
 write path: batch saves (`ItemRepository::save_many`) and ancestor writes
 (`save_ancestors`, subtree moves in `set_ancestors`) that rewrite only
@@ -176,4 +179,5 @@ for P20.9. ADR 0012: wire shape stays exact, values parsed from user data
 may be corrected.
 
 ## Next
-P10.2: `StreamBuilder` port (split into video, audio and subtitles).
+P10.2b: the video decision (`BuildVideoItem`, `GetVideoDirectPlayProfile`,
+`BuildStreamVideoItem`, `GetVideoTranscodeProfile`, audio bitrates).

@@ -75,12 +75,14 @@ fn profile_container<'a>(
 }
 
 /// `CodecProfile.ContainsAnyCodec(codec, container)`: the container
-/// matches and the codec is listed (`-` not read as an exclusion).
+/// matches and the codec is listed (`-` not read as an exclusion). The
+/// container goes through the `string` overload, so a source without one
+/// matches only an exclusion list.
 #[must_use]
 pub fn codec_profile_applies(
     profile: &CodecProfile,
     codec: &str,
-    container: &str,
+    container: Option<&str>,
     use_sub_container: bool,
 ) -> bool {
     let checked = profile_container(
@@ -88,7 +90,7 @@ pub fn codec_profile_applies(
         profile.sub_container.as_deref(),
         use_sub_container,
     );
-    container_helper::contains_container_or_empty(checked, container)
+    container_helper::contains_container(checked, container)
         && container_helper::contains_listed(profile.codec.as_deref(), codec)
 }
 
@@ -98,7 +100,7 @@ pub fn codec_profile_applies(
 pub fn codec_profile_applies_to_any(
     profile: &CodecProfile,
     codecs: &[&str],
-    container: &str,
+    container: Option<&str>,
     use_sub_container: bool,
 ) -> bool {
     let checked = profile_container(
@@ -106,7 +108,7 @@ pub fn codec_profile_applies_to_any(
         profile.sub_container.as_deref(),
         use_sub_container,
     );
-    container_helper::contains_container_or_empty(checked, container)
+    container_helper::contains_container(checked, container)
         && codecs
             .iter()
             .any(|codec| container_helper::contains_listed(profile.codec.as_deref(), codec))
@@ -214,13 +216,13 @@ mod tests {
             conditions: Vec::new(),
             apply_conditions: Vec::new(),
         };
-        assert!(codec_profile_applies(&hls, "h264", "hls", false));
+        assert!(codec_profile_applies(&hls, "h264", Some("hls"), false));
         assert!(
-            codec_profile_applies(&hls, "h264", "ts", true),
+            codec_profile_applies(&hls, "h264", Some("ts"), true),
             "the sub-container"
         );
-        assert!(!codec_profile_applies(&hls, "h264", "mp4", true));
-        assert!(!codec_profile_applies(&hls, "hevc", "hls", false));
+        assert!(!codec_profile_applies(&hls, "h264", Some("mp4"), true));
+        assert!(!codec_profile_applies(&hls, "hevc", Some("hls"), false));
         let any = CodecProfile {
             kind: CodecType::VideoAudio,
             codec: Some("-aac".to_owned()),
@@ -230,14 +232,23 @@ mod tests {
             apply_conditions: Vec::new(),
         };
         assert!(
-            codec_profile_applies(&any, "-aac", "mkv", false),
+            codec_profile_applies(&any, "-aac", Some("mkv"), false),
             "`-` is part of the name"
         );
-        assert!(!codec_profile_applies(&any, "aac", "mkv", false));
+        assert!(!codec_profile_applies(&any, "aac", Some("mkv"), false));
+        assert!(
+            !codec_profile_applies(&any, "-aac", None, false),
+            "no container matches only an exclusion list"
+        );
+        let excluding = CodecProfile {
+            container: Some("-mp4".to_owned()),
+            ..any
+        };
+        assert!(codec_profile_applies(&excluding, "-aac", Some(""), false));
         assert!(codec_profile_applies_to_any(
             &hls,
             &["hevc", "h264"],
-            "hls",
+            Some("hls"),
             false
         ));
     }

@@ -703,8 +703,17 @@ Sources: `Emby.Server.Implementations/Library` (10.2K, resolvers 2.5K),
 ### Phase 10: Playback I: decisions and direct play (jf-media)
 Sources: `MediaBrowser.Model/Dlna` (5.1K: StreamBuilder, profiles, conditions).
 - P10.1 Device profile model + condition evaluator.
-- P10.2 `StreamBuilder` port (a/b/c: video, audio, subtitles).
-- P10.3 `MediaInfoController` (PlaybackInfo, LiveStreams open/close); one
+- P10.2 `StreamBuilder` port: a) the decision model (`MediaSource`,
+  `MediaOptions`, `StreamInfo` state, `TranscodeReasons`, video range),
+  shared helpers and the audio decision; b) the video decision; c)
+  subtitles (subtitle profile choice, default subtitle stream); d)
+  Jellyfin's `StreamBuilderTests` fixtures run through jf-api's DTO
+  conversion (`DeviceProfile` and `MediaSourceInfo` into jf-media).
+  `StreamInfo.ToUrl` comes with P10.3.
+- P10.3 `MediaInfoController` (PlaybackInfo, LiveStreams open/close); the
+  scanner first stores probed streams, chapters and attachments
+  (`media_streams` and friends; not stored yet) so items have media
+  sources and `MediaStreams` in their DTOs; one
   media source per item (ADR 0017), and the version endpoints of
   `VideosController` as ADR 0017 answers them (`MergeVersions` refused,
   `AlternateSources` delete a no-op, `AdditionalParts` empty).
