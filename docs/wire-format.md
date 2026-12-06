@@ -1584,6 +1584,20 @@ stored choices are ignored.
   newest first; ids in `N` form; `limit` 1 to 1000 (default 100, else
   400).
 
+### Compatible audio track (ADR 0019 layer 1)
+
+`jf_media::compatible_audio`, switch `CompatibleAudioTrack`. In
+PlaybackInfo (and universal audio, which has no video) for a video, when
+neither the client (`audioStreamIndex`) nor the user's remembered choice
+picked a track, and the faithful decision would not play directly only
+because of the audio (no reason outside `AUDIO`), the first other track
+in the same language (both unknown counts as the same) with which the
+file plays directly becomes `DefaultAudioStreamIndex`, and the source
+plays directly. Recorded as layer `CompatibleAudioTrack`. Clients that
+play a file directly must switch to that track themselves; one that
+cannot (a browser playing the file's own default) fails, which the safe
+retry (P10.6c) takes back.
+
 ## Playback decision corrections
 
 - Audio candidates (`BuildVideoItem`): when the user's "play default

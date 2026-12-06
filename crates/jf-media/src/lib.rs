@@ -2,6 +2,7 @@
 
 pub mod assumed_encoders;
 mod audio_decision;
+pub mod compatible_audio;
 pub mod condition_processor;
 pub mod container_helper;
 pub mod device_profile;

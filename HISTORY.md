@@ -1944,3 +1944,14 @@ commit hashes here; `git log --oneline` has them.
   administrators).
 - Tests: jf-db `playback_decisions`,
   `crates/jf-api/tests/playback_decision_routes.rs`.
+
+## P10.6b: compatible audio track layer
+- jf-media `compatible_audio::better_track` (ADR 0019 item 1: a
+  same-language track that plays directly when only the audio holds the
+  faithful decision back; trial decisions with the track set).
+- jf-api `playback_info::apply_layers` (stereo downmix and this layer,
+  recorded in `DecisionOutcome.layers`), `ExtensionOptions::
+  compatible_audio_track`.
+- Tests: jf-media unit tests, `crates/jf-api/tests/compatible_audio_track.rs`;
+  mutation-checked (three equivalent survivors: guards that only skip
+  trials a failing decision would reject anyway).

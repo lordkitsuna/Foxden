@@ -16,6 +16,9 @@ pub struct ExtensionOptions {
     /// ADR 0019: playback decisions are stored for the dashboard
     /// (`/rs/Playback/Decisions`).
     pub decision_records: bool,
+    /// ADR 0019 layer 1: a same-language audio track that plays directly
+    /// instead of transcoding the default one.
+    pub compatible_audio_track: bool,
 }
 
 impl Default for ExtensionOptions {
@@ -23,6 +26,7 @@ impl Default for ExtensionOptions {
         Self {
             stereo_downmix: true,
             decision_records: true,
+            compatible_audio_track: true,
         }
     }
 }

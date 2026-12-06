@@ -17,6 +17,7 @@ use jf_media::PlayMethod;
 use jf_media::StreamBuilder;
 use jf_media::StreamInfo;
 use jf_media::assumed_encoders::AssumedEncoders;
+use jf_media::compatible_audio;
 use jf_media::device_profile;
 use jf_media::device_profile::EncodingContext;
 use jf_media::device_profile::SubtitleDeliveryMethod;
@@ -191,8 +192,9 @@ pub fn set_device_specific_data(
     dto.supports_transcoding = source.supports_transcoding;
     let is_audio = item.media_type == Some(MediaType::Audio);
     let source_id = source.id.clone();
-    let options = decision_options(state, item, source, profile, user, request, caller);
+    let mut options = decision_options(state, item, source, profile, user, request, caller);
     let builder = StreamBuilder::new(&AssumedEncoders);
+    let layers = apply_layers(state, &builder, &mut options, caller, is_audio)?;
     let decision = if is_audio {
         builder.optimal_audio_stream(&options)
     } else {
@@ -205,10 +207,6 @@ pub fn set_device_specific_data(
         info.play_session_id = Some(play_session_id.to_owned());
         info.start_position_ticks = request.start_time_ticks;
         apply_decision(dto, &mut info, profile, user, is_audio, request, caller);
-        let mut layers = Vec::new();
-        if caller.stereo_downmix {
-            layers.push(STEREO_DOWNMIX_LAYER.to_owned());
-        }
         outcome = Some(DecisionOutcome {
             media_source_id: source_id,
             play_method: info.play_method,
@@ -259,6 +257,38 @@ fn decision_options(
         stereo_downmix::apply(&mut options);
     }
     options
+}
+
+/// Our layers over the faithful decision (ADR 0011, ADR 0019), as their
+/// switches and the caller allow; the names of those that changed it.
+///
+/// # Errors
+/// A trial decision fails (400, as the decision itself would).
+fn apply_layers(
+    state: &AppState,
+    builder: &StreamBuilder<'_>,
+    options: &mut MediaOptions,
+    caller: &Caller<'_>,
+    is_audio: bool,
+) -> Result<Vec<String>, ApiError> {
+    let mut layers = Vec::new();
+    if caller.stereo_downmix {
+        layers.push(STEREO_DOWNMIX_LAYER.to_owned());
+    }
+    let extensions = state.config.extensions();
+    if !is_audio && extensions.compatible_audio_track {
+        let better = compatible_audio::better_track(builder, options)
+            .map_err(|_| ApiError::Exception(StatusCode::BAD_REQUEST))?;
+        if let Some(index) = better {
+            options.media_source_id = options
+                .media_sources
+                .first()
+                .map(|source| source.id.clone());
+            options.audio_stream_index = Some(index);
+            layers.push(compatible_audio::LAYER.to_owned());
+        }
+    }
+    Ok(layers)
 }
 
 /// The stereo-only layer's name in decision records.
