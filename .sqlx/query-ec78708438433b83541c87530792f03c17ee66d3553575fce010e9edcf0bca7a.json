@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO linked_children (parent_id, position, child_id)\n             SELECT $1, (row_number() OVER (ORDER BY first_position))::integer - 1, child_id\n             FROM (SELECT child_id, min(position) AS first_position\n                   FROM UNNEST($2::uuid[]) WITH ORDINALITY AS given (child_id, position)\n                   GROUP BY child_id) AS distinct_children",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ec78708438433b83541c87530792f03c17ee66d3553575fce010e9edcf0bca7a"
+}

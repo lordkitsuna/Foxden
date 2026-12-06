@@ -599,7 +599,19 @@ Sources: `Emby.Server.Implementations/Library` (10.2K, resolvers 2.5K),
   - P8.6c Playback reports (`/Sessions/Playing*`, `/PlayingItems/*`) as
     far as they change user data (position, played, play count); the
     session side (now playing, WebSocket) stays with P14.2.
-- P8.7 Playlists and Collections.
+- P8.7 Playlists and Collections, split:
+  - P8.7a Storage (ADR 0016): linked children (ordered item ids per
+    playlist or collection), playlist owner, shares, open access and
+    media type; the playlists folder item. Ids as Jellyfin's paths give.
+  - P8.7b Playlists: create, get, update, users (`PlaylistsController`
+    minus items); visibility (owner, shares, open access).
+  - P8.7c Playlist items: get (`PlaylistItemId`), add (folders, artists
+    and genres expanded), remove, move.
+  - P8.7d Collections: create (the Collections library made on first
+    use), add, remove; browsing a collection; collection visibility.
+  - P8.7e Linked children elsewhere: `/Items?parentId=` a playlist or
+    collection, child counts, played marks, instant mix,
+    `collapseBoxSetItems`.
 - P8.x Query-count tests for every list endpoint (a page of 1 and of 100 run
   the same number of queries) and `EXPLAIN` review of the list, search and
   descendant queries on a real scanned library; index changes only with

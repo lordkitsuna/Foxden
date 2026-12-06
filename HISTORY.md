@@ -1374,3 +1374,14 @@ commit hashes here; `git log --oneline` has them.
   only the user data side (sessions in P14.2). P8.6 is done.
 - Tests: `tests/playback_report_routes.rs` (3), unit tests of the
   report and resume rules; mutation-checked.
+
+## P8.7a: playlist and collection storage
+- PLAN: P8.7 split into a (storage), b (playlists), c (playlist items),
+  d (collections), e (linked children elsewhere).
+- ADR 0016: playlists and collections live in rows, not XML files; ids
+  from Jellyfin's paths.
+- jf-db migration 0012 (`linked_children`, `playlist_access`,
+  `playlist_shares`), `LinkedChildRepository`, `PlaylistAccessRepository`;
+  jf-core `PlaylistAccess`, `PlaylistShare`.
+- Tests: `jf-db/tests/linked_children.rs` (2), a unit test of playlist
+  visibility; mutation-checked.

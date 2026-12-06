@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT child_id FROM linked_children WHERE parent_id = $1 ORDER BY position",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "child_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "linked_children",
+            "name": "child_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "02eaa7c9d000e968d3a7deb0e1c05c61e740140012dc9de5fa0b750ebd33f3ba"
+}

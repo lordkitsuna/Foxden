@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT user_id, can_edit FROM playlist_shares\n             WHERE playlist_id = $1 ORDER BY position",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "user_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "playlist_shares",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "can_edit",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "playlist_shares",
+            "name": "can_edit"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "d246c61fc1427111c8e1ea7eb76e26389733333706a124505fd21a6104eba98b"
+}

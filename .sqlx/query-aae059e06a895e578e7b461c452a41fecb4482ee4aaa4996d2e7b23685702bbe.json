@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO playlist_access (playlist_id, owner_user_id, open_access)\n             VALUES ($1, $2, $3)\n             ON CONFLICT (playlist_id) DO UPDATE SET\n                 owner_user_id = EXCLUDED.owner_user_id,\n                 open_access = EXCLUDED.open_access",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "aae059e06a895e578e7b461c452a41fecb4482ee4aaa4996d2e7b23685702bbe"
+}

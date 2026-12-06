@@ -12,6 +12,8 @@ use crate::DisplayPreferencesRepository;
 use crate::Error;
 use crate::ItemRepository;
 use crate::LibraryRepository;
+use crate::LinkedChildRepository;
+use crate::PlaylistAccessRepository;
 use crate::UserDataRepository;
 use crate::UserRepository;
 
@@ -94,6 +96,18 @@ impl Database {
     #[must_use]
     pub const fn display_preferences(&self) -> DisplayPreferencesRepository<'_> {
         DisplayPreferencesRepository::new(&self.pool)
+    }
+
+    /// The ordered children of playlists and collections.
+    #[must_use]
+    pub const fn linked_children(&self) -> LinkedChildRepository<'_> {
+        LinkedChildRepository::new(&self.pool)
+    }
+
+    /// Playlist owners and shares.
+    #[must_use]
+    pub const fn playlist_access(&self) -> PlaylistAccessRepository<'_> {
+        PlaylistAccessRepository::new(&self.pool)
     }
 
     /// Users' play state, favourites and ratings.
