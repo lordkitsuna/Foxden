@@ -1,0 +1,163 @@
+//! Playlists and collections in item lists: who sees them, and their
+//! items under `/Items?parentId=`.
+
+mod common;
+
+use axum::http::StatusCode;
+use chrono::TimeZone;
+use chrono::Utc;
+use jf_core::Item;
+use serde_json::Value;
+use serde_json::json;
+use sqlx::PgPool;
+
+use common::Fixture;
+use common::fixture;
+use common::get;
+use common::list;
+use common::names;
+use common::post;
+use common::send;
+
+fn id(item: &Item) -> String {
+    item.id.as_uuid().simple().to_string()
+}
+
+async fn playlist(f: &Fixture, ids: &[&Item]) -> String {
+    let ids: Vec<String> = ids.iter().map(|item| id(item)).collect();
+    let (status, text) = post(
+        f,
+        "admin-token",
+        "/Playlists",
+        &json!({"Name": "Mix", "Ids": ids}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{text}");
+    let result: Value = serde_json::from_str(&text).expect("JSON");
+    result["Id"].as_str().expect("an id").to_owned()
+}
+
+/// A collection of `ids` made by the administrator (granted the
+/// permission here).
+async fn collection(f: &Fixture, ids: &[&Item]) -> String {
+    collection_named(f, "Set", ids).await
+}
+
+async fn collection_named(f: &Fixture, name: &str, ids: &[&Item]) -> String {
+    sqlx::query("UPDATE users SET enable_collection_management = true WHERE id = $1")
+        .bind(f.users[0])
+        .execute(f.database.pool())
+        .await
+        .expect("grants");
+    let ids: Vec<String> = ids.iter().map(|item| id(item)).collect();
+    let uri = format!("/Collections?name={name}&ids={}", ids.join(","));
+    let (status, text) = send(f, axum::http::Method::POST, "admin-token", &uri, None).await;
+    assert_eq!(status, StatusCode::OK, "{text}");
+    let result: Value = serde_json::from_str(&text).expect("JSON");
+    result["Id"].as_str().expect("an id").to_owned()
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn playlists_show_to_whom_they_are_shared(pool: PgPool) {
+    let f = fixture(pool).await;
+    let mix = playlist(&f, &[&f.heat, &f.bluey]).await;
+    let erin = f.users[1].simple();
+    let item_uri = format!("/Users/{erin}/Items/{mix}");
+    assert_eq!(
+        get(&f, "erin-token", &item_uri).await.0,
+        StatusCode::NOT_FOUND,
+        "private"
+    );
+    let share = format!("/Playlists/{mix}/Users/{erin}");
+    post(&f, "admin-token", &share, &json!({})).await;
+    let (status, body) = get(&f, "erin-token", &item_uri).await;
+    assert_eq!(status, StatusCode::OK, "shared: {body}");
+    let items = list(
+        &f,
+        "erin-token",
+        &format!("/Items?userId={erin}&parentId={mix}"),
+    )
+    .await;
+    assert_eq!(names(&items), ["Bluey"], "only what erin may see");
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn playlist_items_in_order(pool: PgPool) {
+    let f = fixture(pool).await;
+    let mix = playlist(&f, &[&f.heat, &f.alien]).await;
+    let admin = f.users[0].simple();
+    let base = format!("/Items?userId={admin}&parentId={mix}");
+    let items = list(&f, "admin-token", &base).await;
+    assert_eq!(names(&items), ["Heat", "Alien"], "playlist order");
+    let page = list(&f, "admin-token", &format!("{base}&startIndex=1&limit=1")).await;
+    assert_eq!(
+        (names(&page), &page["TotalRecordCount"]),
+        (vec!["Alien"], &json!(2))
+    );
+    let sorted = list(&f, "admin-token", &format!("{base}&sortBy=SortName")).await;
+    assert_eq!(names(&sorted), ["Alien", "Heat"], "a requested sort wins");
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn collections_by_premiere_date_and_visibility(pool: PgPool) {
+    let f = fixture(pool).await;
+    // Premiere order differs from name order.
+    for (movie, year) in [(&f.heat, 1970), (&f.alien, 1979)] {
+        let mut dated = movie.clone();
+        dated.dates.premiere_date = Utc.with_ymd_and_hms(year, 1, 1, 0, 0, 0).single();
+        f.database.items().save(&dated).await.expect("saves");
+    }
+    let set = collection(&f, &[&f.heat, &f.alien]).await;
+    let admin = f.users[0].simple();
+    let items = list(
+        &f,
+        "admin-token",
+        &format!("/Items?userId={admin}&parentId={set}"),
+    )
+    .await;
+    assert_eq!(names(&items), ["Heat", "Alien"], "by premiere date");
+    let libraries = f.database.libraries().all().await.expect("reads");
+    let collections = libraries
+        .iter()
+        .find(|library| library.name == "Collections")
+        .expect("made");
+    let folders = vec![f.kids.id.to_string(), collections.id.to_string()];
+    sqlx::query(
+        "UPDATE user_preferences SET values = $2 WHERE user_id = $1 AND kind = 'EnabledFolders'",
+    )
+    .bind(f.users[1])
+    .bind(folders)
+    .execute(f.database.pool())
+    .await
+    .expect("enables");
+    let erin = f.users[1].simple();
+    let item_uri = format!("/Users/{erin}/Items/{set}");
+    assert_eq!(
+        get(&f, "erin-token", &item_uri).await.0,
+        StatusCode::NOT_FOUND,
+        "only movies erin can't see"
+    );
+    let add = format!("/Collections/{set}/Items?ids={}", id(&f.bluey));
+    send(&f, axum::http::Method::POST, "admin-token", &add, None).await;
+    assert_eq!(
+        get(&f, "erin-token", &item_uri).await.0,
+        StatusCode::OK,
+        "Bluey is in Kids"
+    );
+    let items = list(
+        &f,
+        "erin-token",
+        &format!("/Items?userId={erin}&parentId={set}"),
+    )
+    .await;
+    assert_eq!(names(&items), ["Bluey"]);
+    let person = common::item(jf_core::ItemKind::Person, "/data/People/A/Al", "Al", None);
+    f.database.items().save(&person).await.expect("saves");
+    let people = collection_named(&f, "People", &[&person]).await;
+    let uri = format!("/Users/{erin}/Items/{people}");
+    assert_eq!(
+        get(&f, "erin-token", &uri).await.0,
+        StatusCode::OK,
+        "no items in libraries"
+    );
+}

@@ -7,12 +7,16 @@ use axum::http::Method;
 use axum::http::StatusCode;
 use axum::response::Response;
 use axum::routing::on;
+use jf_core::Item;
 use jf_core::ItemId;
 use jf_core::ItemKind;
 use jf_db::ContentRestrictions;
 use jf_db::ItemPage;
 use jf_db::ItemQuery;
+use jf_db::ItemSortField;
 use jf_db::ParentFilter;
+use jf_db::SortDirection;
+use jf_db::SortSpec;
 use jf_db::UserDetails;
 use jf_model::generated::enums::ItemFields;
 use jf_model::generated::objects::BaseItemDtoQueryResult;
@@ -204,6 +208,9 @@ async fn find_items(
         user_root.map(|root| root.id)
     };
     let query = &mut request.query;
+    if query.ids.is_empty() && matches!(parent.kind, ItemKind::Playlist | ItemKind::BoxSet) {
+        return Ok(Listing::Items(linked_items(state, &parent, query).await?));
+    }
     if !request.recursive && query.ids.is_empty() && is_user_root {
         // The user's libraries, unfiltered and unpaged (`GetChildren`).
         let libraries = ItemQuery {
@@ -227,6 +234,52 @@ async fn find_items(
         item_list::sort_by_request(&mut page.items, &query.ids);
     }
     Ok(Listing::Items(page))
+}
+
+/// A playlist's or collection's items (`Playlist.GetChildren`: only
+/// playable ones, in playlist order unless sorted; `BoxSet.GetChildren`:
+/// by premiere date unless sorted). Jellyfin re-sorts a collection by its
+/// `DisplayOrder` even when the request sorts; we keep the request's.
+async fn linked_items(
+    state: &AppState,
+    parent: &Item,
+    query: &mut ItemQuery,
+) -> Result<ItemPage, ApiError> {
+    let children = state.database.linked_children().children(parent.id).await?;
+    if children.is_empty() {
+        return Ok(empty_page());
+    }
+    query.ids.clone_from(&children);
+    query.parent = None;
+    let repository = state.database.items();
+    if parent.kind == ItemKind::BoxSet {
+        if query.sort.is_empty() {
+            query.sort = vec![SortSpec {
+                field: ItemSortField::PremiereDate,
+                direction: SortDirection::Ascending,
+            }];
+        }
+        return Ok(repository.query(query).await?);
+    }
+    query.is_folder = Some(false);
+    if !query.sort.is_empty() {
+        return Ok(repository.query(query).await?);
+    }
+    // Playlist order: page after ordering.
+    let start = usize::try_from(std::mem::take(&mut query.start_index)).unwrap_or(usize::MAX);
+    let limit = query.limit.take();
+    let mut page = repository.query(query).await?;
+    item_list::sort_by_request(&mut page.items, &children);
+    let total = page.items.len();
+    page.items.drain(..start.min(total));
+    if let Some(limit) = limit {
+        page.items
+            .truncate(usize::try_from(limit).unwrap_or(usize::MAX));
+    }
+    if page.total_record_count.is_some() {
+        page.total_record_count = Some(i64::try_from(total).unwrap_or(i64::MAX));
+    }
+    Ok(page)
 }
 
 /// No items (nothing scanned yet).

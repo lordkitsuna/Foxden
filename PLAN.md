@@ -609,11 +609,15 @@ Sources: `Emby.Server.Implementations/Library` (10.2K, resolvers 2.5K),
     and genres expanded), remove, move.
   - P8.7d Collections: create (the Collections library made on first
     use), add, remove; scans keep collections.
-  - P8.7e Linked children elsewhere: `/Items?parentId=` a playlist or
-    collection (collections sorted by `DisplayOrder`), collection and
-    playlist visibility in item lists, child counts, played marks,
-    instant mix, `collapseBoxSetItems`, the playlists and collections
-    views.
+  - P8.7e Linked children elsewhere, split:
+    - P8.7e1 Visibility of playlists (sharing) and collections (a child
+      in the user's libraries) in every item query; `/Items?parentId=` a
+      playlist (in order) or collection (by premiere date).
+    - P8.7e2 The playlists view in `/UserViews`, child counts and played
+      state of playlists and collections, played marks over linked
+      children.
+    - P8.7e3 `collapseBoxSetItems` (`CollapseItemsWithinBoxSets`),
+      collection ratings from their items.
 - P8.x Query-count tests for every list endpoint (a page of 1 and of 100 run
   the same number of queries) and `EXPLAIN` review of the list, search and
   descendant queries on a real scanned library; index changes only with

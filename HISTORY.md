@@ -1416,3 +1416,14 @@ commit hashes here; `git log --oneline` has them.
 - Tests: `jf-api/tests/collection_routes.rs` (2),
   `jf-library/tests/collections_library.rs`; mutation-checked (skipping
   repeats before `set_children` is equivalent: it keeps the first).
+
+## P8.7e1: playlists and collections in item lists
+- PLAN: P8.7e split into e1 (visibility, listing), e2 (playlists view,
+  counts, played state and marks), e3 (`collapseBoxSetItems`, ratings).
+- jf-db `ContentRestrictions::user_id` and the playlist (sharing) and
+  collection (an item in the user's libraries) conditions on every user
+  query; before this a private playlist was readable by id by anyone.
+- jf-api `/Items?parentId=` a playlist or collection lists its linked
+  items (playlist order, premiere date).
+- Tests: `tests/linked_items.rs` (3); mutation-checked (the playable-only
+  filter is equivalent today: adding never stores folders).

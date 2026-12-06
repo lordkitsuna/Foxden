@@ -733,6 +733,7 @@ async fn restrictions_come_from_the_user(pool: PgPool) {
     assert_eq!(
         restrictions,
         ContentRestrictions {
+            user_id: Some(user),
             libraries: Some(vec![ItemId::from_uuid(library)]),
             max_parental_rating: Some(RatingScore {
                 score: 10,

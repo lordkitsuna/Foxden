@@ -1211,3 +1211,18 @@ permission (administrators too) or an API key.
   already in it; removing ignores ids not in it. Jellyfin also raises
   the collection's rating to its items' (`UpdateRatingToItems`): not
   yet.
+
+## Playlists and collections in item lists
+
+P8.7e1 (`jf_db::ContentRestrictions`, `jf_api::items_routes`).
+- Every query made for a user shows a playlist only when it is open,
+  theirs or shared with them, and a collection only when none of its
+  items is in a library or one is in a library the user may see
+  (`Playlist.IsVisible`, `BoxSet.IsVisible`; users with all libraries
+  see every collection). Collections also need the Collections library
+  among the user's libraries, as any library item.
+- `/Items?parentId=<playlist>` lists the playable items the user may
+  see in playlist order (a requested sort wins; paging applies after
+  ordering); `parentId=<collection>` lists its items by premiere date
+  unless the request sorts. Jellyfin re-sorts a collection by its
+  `DisplayOrder` even when the request sorts; we keep the request's.

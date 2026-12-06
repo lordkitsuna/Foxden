@@ -15,6 +15,10 @@ use crate::UserDetails;
 /// access to everything.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ContentRestrictions {
+    /// The user they are for: playlists show only when open to everyone,
+    /// theirs or shared with them (`Playlist.IsVisible`). `None` leaves
+    /// playlists unfiltered.
+    pub user_id: Option<Uuid>,
     /// The libraries (CollectionFolder ids) the user may browse; `None`
     /// for all of them.
     pub libraries: Option<Vec<ItemId>>,
@@ -75,6 +79,7 @@ impl ContentRestrictions {
             .cloned()
             .collect();
         Self {
+            user_id: Some(user.id),
             libraries,
             max_parental_rating,
             blocked_unrated,
@@ -119,6 +124,7 @@ impl ContentRestrictions {
             }
             (LibraryScope::NotInOthers, None) => {}
         }
+        self.push_linked_visibility(sql);
         if let Some(max) = self.max_parental_rating {
             push_rating_at_most(max, sql);
         }
@@ -134,6 +140,38 @@ impl ContentRestrictions {
         if !self.allowed_tags.is_empty() {
             sql.push(" AND ");
             push_has_tag_or_series_tag(&self.allowed_tags, sql);
+        }
+    }
+}
+
+impl ContentRestrictions {
+    /// ` AND` playlists the user may see (ADR 0016) and collections with
+    /// no items in libraries or one in the user's (`BoxSet.IsVisible`).
+    fn push_linked_visibility(&self, sql: &mut QueryBuilder<Postgres>) {
+        if let Some(user) = self.user_id {
+            sql.push(
+                " AND (i.kind <> 'Playlist' OR EXISTS (SELECT 1 FROM playlist_access pa \
+                 WHERE pa.playlist_id = i.id AND (pa.open_access OR pa.owner_user_id = ",
+            )
+            .push_bind(user)
+            .push(
+                " OR EXISTS (SELECT 1 FROM playlist_shares ps \
+                 WHERE ps.playlist_id = i.id AND ps.user_id = ",
+            )
+            .push_bind(user)
+            .push("))))");
+        }
+        if let Some(libraries) = &self.libraries {
+            let ids: Vec<Uuid> = libraries.iter().map(|id| id.as_uuid()).collect();
+            sql.push(
+                " AND (i.kind <> 'BoxSet' OR NOT EXISTS (SELECT 1 FROM linked_children lc \
+                 JOIN items c ON c.id = lc.child_id \
+                 WHERE lc.parent_id = i.id AND c.top_parent_id IS NOT NULL) \
+                 OR EXISTS (SELECT 1 FROM linked_children lc JOIN items c ON c.id = lc.child_id \
+                 WHERE lc.parent_id = i.id AND c.top_parent_id = ANY(",
+            )
+            .push_bind(ids)
+            .push(")))");
         }
     }
 }
