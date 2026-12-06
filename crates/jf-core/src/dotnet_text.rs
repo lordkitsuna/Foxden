@@ -34,6 +34,19 @@ pub fn integer_text(text: &str) -> Option<&str> {
 /// exponent and `,` group separators.
 #[must_use]
 pub fn parse_float(text: &str) -> Option<f32> {
+    float_text(text)?.parse().ok()
+}
+
+/// `double.TryParse` with `NumberStyles.Float | NumberStyles.AllowThousands`
+/// (as [`parse_float`]).
+#[must_use]
+pub fn parse_double(text: &str) -> Option<f64> {
+    float_text(text)?.parse().ok()
+}
+
+/// The number in `text` without white space and group separators, when
+/// it is one `NumberStyles.Float | NumberStyles.AllowThousands` accepts.
+fn float_text(text: &str) -> Option<String> {
     let trimmed = text.trim_matches(|c: char| matches!(c, '\t'..='\r' | ' '));
     let unsigned = trimmed.strip_prefix(['+', '-']).unwrap_or(trimmed);
     let (mantissa, exponent) = match unsigned.find(['e', 'E']) {
@@ -54,7 +67,7 @@ pub fn parse_float(text: &str) -> Option<f32> {
     if !(whole_ok && fraction_ok && has_digits && exponent_ok) {
         return None;
     }
-    trimmed.replace(',', "").parse().ok()
+    Some(trimmed.replace(',', ""))
 }
 
 /// `float.TryParse` with only `NumberStyles.AllowDecimalPoint`: digits and

@@ -1695,3 +1695,22 @@ commit hashes here; `git log --oneline` has them.
 - PLAN: drawing the splashscreen joins P14.3 (scheduled tasks).
 - Tests: `image_routes.rs` (`the_splashscreen`). P9.4 and Phase 9 are
   done.
+
+## ADR 0019: smarter playback decisions
+- The user approved all eight proposed improvements over `StreamBuilder`
+  and a safe retry: bolder decisions remembered per device; a client's
+  retry (direct play off, `Failed`, or a stop near the start) gets the
+  conservative decision. PLAN P10.6, notes in P11.1.
+
+## P10.1: device profile checks
+- jf-media `container_helper` (both `ContainerHelper` overloads and the
+  codec-list form), `condition_processor` (`ConditionProcessor`: video,
+  video audio, audio and image conditions with .NET parsing; Jellyfin's
+  exceptions as `ConditionError`), `profile_matching` (direct play, codec,
+  container and subtitle profile matching; `ProfileBitrates` defaults).
+- jf-media `device_profile`: its own `DeviceProfile` model (profiles,
+  conditions, wire-named enums parsed ignoring case), because the layer
+  rules keep jf-model out of L3; jf-api converts the DTOs into it.
+- jf-core `dotnet_text::parse_double`.
+- Tests: unit tests in each module (Jellyfin's `ContainerHelperTests`
+  cases included).

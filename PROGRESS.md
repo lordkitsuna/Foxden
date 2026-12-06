@@ -118,6 +118,11 @@ P9.4c2 hides deleted library artwork (`HiddenImage`, table
 `hidden_images`, scans leave it out) and reorders backdrops. P9.4d
 serves, takes and deletes the splashscreen (`jf_api::splashscreen_routes`).
 P9.4 is done; Phase 9 is done.
+Phase 10 (playback I) has started; the user approved smarter playback
+decisions with a safe retry on failure (ADR 0019, PLAN P10.6). P10.1
+ports the device profile checks to jf-media (`container_helper`,
+`condition_processor`, `profile_matching`), working on the API's profile
+DTOs.
 Phase 7 (library scanning) is in progress: P7.0 gives jf-db a scan
 write path: batch saves (`ItemRepository::save_many`) and ancestor writes
 (`save_ancestors`, subtree moves in `set_ancestors`) that rewrite only
@@ -171,5 +176,4 @@ for P20.9. ADR 0012: wire shape stays exact, values parsed from user data
 may be corrected.
 
 ## Next
-Phase 10 (playback I, jf-media): P10.1 device profile model and
-condition evaluator.
+P10.2: `StreamBuilder` port (split into video, audio and subtitles).

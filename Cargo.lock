@@ -2074,6 +2074,10 @@ dependencies = [
 [[package]]
 name = "jf-media"
 version = "0.1.0"
+dependencies = [
+ "jf-core",
+ "thiserror 2.0.21",
+]
 
 [[package]]
 name = "jf-model"

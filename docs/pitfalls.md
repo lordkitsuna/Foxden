@@ -223,3 +223,16 @@ SQL were never affected.
   metadata refresh (P13.1) should reprobe for it.
 - An `Nfo` image's path may be a URL (fetched into the cache on first
   request, P9.3), not a file: check before opening it.
+
+## Device profiles (jf-media)
+- Jellyfin's `ContainerHelper` overloads differ on empty values: the
+  `string` input one answers an empty input with "only if it is an
+  exclusion list" even for an empty profile list; the span one lets an
+  empty profile list match everything. Port each call site with the
+  overload it uses (`contains_container` / `contains_container_or_empty`),
+  and `CodecProfile` codec lists never read `-` as an exclusion
+  (`contains_listed`).
+- Condition values parse as .NET does: `int`/`double` with white space,
+  signs and (doubles) group separators; enum values by name ignoring case
+  or by number. An unparsable value fails the condition; a comparison the
+  type has no meaning for is an error (Jellyfin throws).
