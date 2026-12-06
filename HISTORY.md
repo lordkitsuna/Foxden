@@ -1434,3 +1434,12 @@ commit hashes here; `git log --oneline` has them.
   (`ManualPlaylistsFolder`), the playlists view in `/UserViews`, played
   marks over linked items.
 - Tests: `tests/linked_items.rs` (now 5); mutation-checked.
+
+## P8.7e3: collapsing into collections, collection ratings
+- jf-api `/Items` `collapseBoxSetItems` post-filter (`collapsed_kinds`,
+  `allows_collapsing`, `collapsed_page`), jf-db
+  `LinkedChildRepository::links`; collections take their items' least
+  restrictive rating when items are added. The test fixture exposes the
+  config store. P8.7 is done.
+- Tests: `tests/linked_items.rs` (6), `tests/collection_routes.rs` (3);
+  mutation-checked.

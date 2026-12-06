@@ -178,18 +178,9 @@ async fn find_items(
     request: &mut ItemsRequest,
 ) -> Result<Listing, ApiError> {
     let user_root = item_list::root(state, ItemKind::UserRootFolder).await?;
-    let parent = match request.parent_id {
-        Some(id) => item_list::item(state, ItemId::from_uuid(id))
-            .await?
-            .ok_or(ApiError::Exception(StatusCode::BAD_REQUEST))?,
-        None if user.is_some() => match user_root.clone() {
-            Some(root) => root,
-            None => return Ok(Listing::Items(empty_page())),
-        },
-        None => match item_list::root(state, ItemKind::AggregateFolder).await? {
-            Some(root) => root,
-            None => return Ok(Listing::Items(empty_page())),
-        },
+    let Some(parent) = parent_item(state, request.parent_id, user.is_some(), &user_root).await?
+    else {
+        return Ok(Listing::Items(empty_page()));
     };
     let is_user_root = parent.kind == ItemKind::UserRootFolder;
     if let Some(user) = user
@@ -207,6 +198,7 @@ async fn find_items(
     } else {
         user_root.map(|root| root.id)
     };
+    let collapse = collapsed_kinds(state, request, &parent, user.is_some());
     let query = &mut request.query;
     if query.ids.is_empty() && matches!(parent.kind, ItemKind::Playlist | ItemKind::BoxSet) {
         return Ok(Listing::Items(linked_items(state, &parent, query).await?));
@@ -229,11 +221,34 @@ async fn find_items(
         (false, false) => parent_id.map(ParentFilter::Children),
         (false, true) => folder.map(ParentFilter::Children),
     };
+    if let Some(kinds) = collapse {
+        return Ok(Listing::Items(
+            collapsed_page(state, query, user, &kinds).await?,
+        ));
+    }
     let mut page = state.database.items().query(query).await?;
     if query.sort.is_empty() && query.ids.len() > 1 {
         item_list::sort_by_request(&mut page.items, &query.ids);
     }
     Ok(Listing::Items(page))
+}
+
+/// `GetParentItem`: the named parent (400 when unknown), else the user
+/// root for a user or the root folder; `None` before anything is scanned.
+async fn parent_item(
+    state: &AppState,
+    parent_id: Option<uuid::Uuid>,
+    has_user: bool,
+    user_root: &Option<Item>,
+) -> Result<Option<Item>, ApiError> {
+    match parent_id {
+        Some(id) => item_list::item(state, ItemId::from_uuid(id))
+            .await?
+            .ok_or(ApiError::Exception(StatusCode::BAD_REQUEST))
+            .map(Some),
+        None if has_user => Ok(user_root.clone()),
+        None => item_list::root(state, ItemKind::AggregateFolder).await,
+    }
 }
 
 /// A playlist's or collection's items (`Playlist.GetChildren`: only
@@ -280,6 +295,163 @@ async fn linked_items(
         page.total_record_count = Some(i64::try_from(total).unwrap_or(i64::MAX));
     }
     Ok(page)
+}
+
+/// The kinds to hide behind their collections (`CollapseBoxSetItems`,
+/// `CollapseBoxSetItemsIfNeeded`, `PostFilterAndSort`), or `None`: only
+/// for a user, only the kinds the server groups
+/// (`EnableGroupingMoviesIntoCollections`,
+/// `EnableGroupingShowsIntoCollections`); never inside collections,
+/// seasons, albums and artists, nor for id lists and searches; as
+/// `collapseBoxSetItems` asks or, without it, for queries that may list a
+/// grouped kind; and only without the filters `AllowBoxSetCollapsing`
+/// refuses.
+fn collapsed_kinds(
+    state: &AppState,
+    request: &ItemsRequest,
+    parent: &Item,
+    has_user: bool,
+) -> Option<Vec<ItemKind>> {
+    let inside = [
+        ItemKind::BoxSet,
+        ItemKind::Season,
+        ItemKind::MusicAlbum,
+        ItemKind::MusicArtist,
+    ];
+    if !has_user || inside.contains(&parent.kind) {
+        return None;
+    }
+    let query = &request.query;
+    let mut asked = request.collapse_box_set_items;
+    if !query.ids.is_empty() || query.search_term.is_some() {
+        asked = Some(false);
+    }
+    let config = state.config.server();
+    let movies = config.enable_grouping_movies_into_collections;
+    let series = config.enable_grouping_shows_into_collections;
+    let lists = |kind| query.include_kinds.is_empty() || query.include_kinds.contains(&kind);
+    let wanted = asked.unwrap_or_else(|| {
+        (lists(ItemKind::Movie) && movies) || (lists(ItemKind::Series) && series)
+    });
+    if !wanted || !allows_collapsing(query) {
+        return None;
+    }
+    let mut kinds = Vec::new();
+    if movies {
+        kinds.push(ItemKind::Movie);
+    }
+    if series {
+        kinds.push(ItemKind::Series);
+    }
+    (!kinds.is_empty()).then_some(kinds)
+}
+
+/// `AllowBoxSetCollapsing`: none of the filters that would make
+/// collections misleading. (Filters accepted but not stored, such as
+/// `isHd` or `videoTypes`, can't refuse it here.)
+fn allows_collapsing(query: &ItemQuery) -> bool {
+    let flags = [
+        query.is_favorite,
+        query.is_favorite_or_liked,
+        query.is_liked,
+        query.is_played,
+        query.is_resumable,
+        query.is_folder,
+        query.is_locked,
+        query.presence.has_imdb_id,
+        query.presence.has_tmdb_id,
+        query.presence.has_overview,
+        query.presence.has_trailer,
+        query.presence.has_special_feature,
+        query.presence.has_theme_song,
+        query.presence.has_theme_video,
+        query.ratings.has_official_rating,
+        query.ratings.has_parental_rating,
+    ];
+    let values = &query.values;
+    flags.iter().all(Option::is_none)
+        && query.years.is_empty()
+        && query.ratings.official_ratings.is_empty()
+        && values.genres.is_empty()
+        && values.genre_ids.is_empty()
+        && values.tags.is_empty()
+        && values.studio_ids.is_empty()
+        && values.person_ids.is_empty()
+        && values.person.is_none()
+}
+
+/// The page with movies and series in the user's collections replaced by
+/// the collections (`CollapseItemsWithinBoxSets`): each collection once,
+/// where its first item was; paged after collapsing.
+async fn collapsed_page(
+    state: &AppState,
+    query: &mut ItemQuery,
+    user: Option<&UserDetails>,
+    kinds: &[ItemKind],
+) -> Result<ItemPage, ApiError> {
+    let start = usize::try_from(std::mem::take(&mut query.start_index)).unwrap_or(usize::MAX);
+    let limit = query.limit.take();
+    let repository = state.database.items();
+    let page = repository.query(query).await?;
+    let collections = ItemQuery {
+        user_id: user.map(|user| user.id),
+        restrictions: user.map(ContentRestrictions::for_user),
+        include_kinds: vec![ItemKind::BoxSet],
+        total_count: jf_db::TotalCount::Skip,
+        ..ItemQuery::default()
+    };
+    let collections = repository.query(&collections).await?.items;
+    let ids: Vec<ItemId> = collections.iter().map(|collection| collection.id).collect();
+    let links = state.database.linked_children().links(&ids).await?;
+    let mut seen = std::collections::HashSet::new();
+    let mut items = Vec::with_capacity(page.items.len());
+    for item in page.items {
+        let mut in_collection = false;
+        if kinds.contains(&item.kind) {
+            for link in links.iter().filter(|link| link.child == item.id) {
+                in_collection = true;
+                let collection = collections.iter().find(|found| found.id == link.parent);
+                if let Some(collection) = collection.filter(|found| seen.insert(found.id)) {
+                    items.push(collection.clone());
+                }
+            }
+        }
+        if !in_collection && seen.insert(item.id) {
+            items.push(item);
+        }
+    }
+    // `SortAndPage` after collapsing: by sort name when that is the sort
+    // (or none was asked); other sorts keep the query's order.
+    if let Some(direction) = sort_name_direction(&query.sort) {
+        items.sort_by(|left, right| {
+            let order = left.names.sort_name.cmp(&right.names.sort_name);
+            if direction == SortDirection::Descending {
+                order.reverse()
+            } else {
+                order
+            }
+        });
+    }
+    let total = items.len();
+    items.drain(..start.min(total));
+    if let Some(limit) = limit {
+        items.truncate(usize::try_from(limit).unwrap_or(usize::MAX));
+    }
+    Ok(ItemPage {
+        items,
+        total_record_count: page
+            .total_record_count
+            .map(|_| i64::try_from(total).unwrap_or(i64::MAX)),
+    })
+}
+
+/// The direction of a sort by sort name first (no sort counts as one).
+fn sort_name_direction(sort: &[SortSpec]) -> Option<SortDirection> {
+    match sort.first() {
+        None => Some(SortDirection::Ascending),
+        Some(spec) if spec.field == ItemSortField::SortName => Some(spec.direction),
+        Some(_) => None,
+    }
 }
 
 /// No items (nothing scanned yet).

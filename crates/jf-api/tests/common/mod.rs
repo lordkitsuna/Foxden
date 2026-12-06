@@ -40,6 +40,8 @@ pub const SERVER_ID: &str = "0123456789abcdef0123456789abcdef";
 
 pub struct Fixture {
     pub app: Router,
+    /// The server configuration the app reads.
+    pub config: Arc<ConfigStore>,
     pub database: Database,
     _dirs: TempDir,
     pub movies: Item,
@@ -189,13 +191,14 @@ pub async fn fixture(pool: PgPool) -> Fixture {
         .await
         .expect("key");
     let state = AppState::new(
-        config,
+        Arc::clone(&config),
         database.clone(),
         Arc::new(ServerIdentity::with_id(SERVER_ID.to_owned())),
         Arc::new(ServerEnvironment::for_dir(dirs.path())),
     );
     Fixture {
         app: jf_api::api_router(state),
+        config,
         database,
         _dirs: dirs,
         movies,

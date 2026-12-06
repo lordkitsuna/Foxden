@@ -252,3 +252,54 @@ async fn counts_and_played_state(pool: PgPool) {
     assert_eq!(dto["ChildCount"], 3);
     assert_eq!(dto["UserData"]["UnplayedItemCount"], 1, "Bluey");
 }
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn collapsing_movies_into_collections(pool: PgPool) {
+    let f = fixture(pool).await;
+    let set = collection(&f, &[&f.alien]).await;
+    let admin = f.users[0].simple();
+    let movies = format!(
+        "/Items?userId={admin}&recursive=true&includeItemTypes=Movie,BoxSet&parentId={}",
+        id(&f.movies)
+    );
+    let asked = format!("{movies}&collapseBoxSetItems=true&sortBy=SortName");
+    let ungrouped = list(&f, "admin-token", &asked).await;
+    assert!(
+        names(&ungrouped).contains(&"Alien"),
+        "the server groups nothing: {ungrouped}"
+    );
+    let mut server = (*f.config.server()).clone();
+    server.enable_grouping_movies_into_collections = true;
+    f.config.save_server(server).expect("saves");
+    let collapsed = list(&f, "admin-token", &asked).await;
+    assert_eq!(
+        names(&collapsed),
+        ["Heat", "Set"],
+        "Alien behind its collection, sorted after"
+    );
+    assert_eq!(collapsed["TotalRecordCount"], 2);
+    assert_eq!(collapsed["Items"][1]["Id"], json!(set));
+    let paged = list(&f, "admin-token", &format!("{asked}&startIndex=1")).await;
+    assert_eq!(names(&paged), ["Set"], "paged after collapsing");
+    let by_default = list(&f, "admin-token", &format!("{movies}&sortBy=SortName")).await;
+    assert_eq!(names(&by_default), ["Heat", "Set"], "grouped by the server");
+    let refused = list(&f, "admin-token", &format!("{asked}&isFavorite=false")).await;
+    assert!(
+        names(&refused).contains(&"Alien"),
+        "filters refuse collapsing"
+    );
+    let declined = list(
+        &f,
+        "admin-token",
+        &format!("{movies}&collapseBoxSetItems=false"),
+    )
+    .await;
+    assert!(names(&declined).contains(&"Alien"), "declined");
+    let key = list(
+        &f,
+        "key-token",
+        &asked.replace(&format!("userId={admin}&"), ""),
+    )
+    .await;
+    assert!(names(&key).contains(&"Alien"), "no user, no collapsing");
+}

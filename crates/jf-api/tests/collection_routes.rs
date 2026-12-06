@@ -185,3 +185,31 @@ async fn requests_checked(pool: PgPool) {
         StatusCode::BAD_REQUEST
     );
 }
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn collections_take_the_least_restrictive_rating(pool: PgPool) {
+    let f = Box::pin(managed(pool)).await;
+    for (movie, rating) in [(&f.heat, "R"), (&f.alien, "PG")] {
+        let mut rated = movie.clone();
+        rated.ratings.official_rating = Some(rating.to_owned());
+        f.database.items().save(&rated).await.expect("saves");
+    }
+    let uri = format!(
+        "/Collections?name=Rated&ids={},{}",
+        id(&f.heat),
+        id(&f.alien)
+    );
+    let rated = create(&f, &uri).await;
+    let stored = f
+        .database
+        .items()
+        .get(rated)
+        .await
+        .expect("reads")
+        .expect("stored");
+    assert_eq!(stored.ratings.official_rating.as_deref(), Some("PG"));
+    assert!(
+        stored.ratings.inherited_parental_rating_value.is_some(),
+        "scored"
+    );
+}

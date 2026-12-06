@@ -66,6 +66,7 @@ pub use item_relations::ValueCount;
 pub use item_repository::ItemRepository;
 pub use library_repository::LibraryRepository;
 pub use library_repository::RenameOutcome;
+pub use linked_child_repository::ItemLink;
 pub use linked_child_repository::LinkedChildRepository;
 pub use playlist_access_repository::PlaylistAccessRepository;
 pub use presence_filters::PresenceFilters;

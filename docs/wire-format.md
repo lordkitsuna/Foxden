@@ -1237,3 +1237,17 @@ P8.7e1 (`jf_db::ContentRestrictions`, `jf_api::items_routes`).
   counts items the user can't see or that are gone). Played marks on a
   playlist or collection mark its linked items; a series inside a
   collection is marked itself, not its episodes (Jellyfin flattens).
+- P8.7e3: `collapseBoxSetItems` (`CollapseItemsWithinBoxSets`): only
+  with a user (`PostFilterAndSort`), only for the kinds the server
+  groups (`EnableGroupingMoviesIntoCollections`,
+  `EnableGroupingShowsIntoCollections`, both off by default, so the
+  parameter alone changes nothing); never inside collections, seasons,
+  albums or artists, for id lists or searches, or with the filters
+  `AllowBoxSetCollapsing` refuses (favourite, played, resumable, folder,
+  locked, genre, tag, studio, person, year, official rating and the
+  has-... filters; filters we accept without storing, such as `isHd`,
+  can't refuse it). Movies and series in the user's collections are
+  replaced by the collections, each once; then the list is re-sorted by
+  sort name when that is the sort (other sorts keep the query's order)
+  and paged. Adding items to a collection gives it their least
+  restrictive official rating (`UpdateRatingToItems`) and its score.

@@ -7,6 +7,13 @@ use uuid::Uuid;
 
 use crate::Error;
 
+/// A parent and one of its linked children.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ItemLink {
+    pub parent: ItemId,
+    pub child: ItemId,
+}
+
 /// Linked children storage on top of a pool.
 #[derive(Debug, Clone, Copy)]
 pub struct LinkedChildRepository<'pool> {
@@ -32,6 +39,28 @@ impl<'pool> LinkedChildRepository<'pool> {
         .fetch_all(self.pool)
         .await?;
         Ok(ids.into_iter().map(ItemId::from_uuid).collect())
+    }
+
+    /// The links of all `parents`, each parent's in order.
+    ///
+    /// # Errors
+    /// The query fails.
+    pub async fn links(&self, parents: &[ItemId]) -> Result<Vec<ItemLink>, Error> {
+        let ids: Vec<Uuid> = parents.iter().map(|id| id.as_uuid()).collect();
+        let rows = sqlx::query!(
+            "SELECT parent_id, child_id FROM linked_children
+             WHERE parent_id = ANY($1) ORDER BY parent_id, position",
+            &ids,
+        )
+        .fetch_all(self.pool)
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|row| ItemLink {
+                parent: ItemId::from_uuid(row.parent_id),
+                child: ItemId::from_uuid(row.child_id),
+            })
+            .collect())
     }
 
     /// Makes `children` the children of `parent`, in this order (the first

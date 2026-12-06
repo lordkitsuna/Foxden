@@ -38,6 +38,9 @@ pub struct ItemsRequest {
     pub start_index: Option<i32>,
     /// Filters, sort and paging; no parent, user or restrictions yet.
     pub query: ItemQuery,
+    /// `collapseBoxSetItems`: hide movies and series behind their
+    /// collections (`None`: as the server's grouping settings say).
+    pub collapse_box_set_items: Option<bool>,
 }
 
 impl ItemsRequest {
@@ -84,6 +87,7 @@ impl ItemsRequest {
             },
             recursive: params.optional_bool("recursive")?.unwrap_or(false),
             start_index,
+            collapse_box_set_items: params.optional_bool("collapseBoxSetItems")?,
             query,
         })
     }
