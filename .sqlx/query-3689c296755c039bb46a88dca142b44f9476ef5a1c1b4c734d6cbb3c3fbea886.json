@@ -1,0 +1,34 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "-- DisplayPreferencesRepository::save: insert or replace one row.\nINSERT INTO display_preferences (user_id, item_id, client, show_sidebar,\n    show_backdrop, scroll_direction, index_by, skip_forward_length,\n    skip_backward_length, chromecast_version, enable_next_video_info_overlay,\n    dashboard_theme, tv_home, home_section_orders, home_section_kinds, sort_by,\n    sort_order, remember_indexing, remember_sorting, custom_keys, custom_values)\nVALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16,\n    $17, $18, $19, $20, $21)\nON CONFLICT (user_id, item_id, client) DO UPDATE SET\n    show_sidebar = EXCLUDED.show_sidebar,\n    show_backdrop = EXCLUDED.show_backdrop,\n    scroll_direction = EXCLUDED.scroll_direction,\n    index_by = EXCLUDED.index_by,\n    skip_forward_length = EXCLUDED.skip_forward_length,\n    skip_backward_length = EXCLUDED.skip_backward_length,\n    chromecast_version = EXCLUDED.chromecast_version,\n    enable_next_video_info_overlay = EXCLUDED.enable_next_video_info_overlay,\n    dashboard_theme = EXCLUDED.dashboard_theme,\n    tv_home = EXCLUDED.tv_home,\n    home_section_orders = EXCLUDED.home_section_orders,\n    home_section_kinds = EXCLUDED.home_section_kinds,\n    sort_by = EXCLUDED.sort_by,\n    sort_order = EXCLUDED.sort_order,\n    remember_indexing = EXCLUDED.remember_indexing,\n    remember_sorting = EXCLUDED.remember_sorting,\n    custom_keys = EXCLUDED.custom_keys,\n    custom_values = EXCLUDED.custom_values\n",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Bool",
+        "Bool",
+        "Text",
+        "Text",
+        "Int4",
+        "Int4",
+        "Text",
+        "Bool",
+        "Text",
+        "Text",
+        "Int4Array",
+        "TextArray",
+        "Text",
+        "Text",
+        "Bool",
+        "Bool",
+        "TextArray",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3689c296755c039bb46a88dca142b44f9476ef5a1c1b4c734d6cbb3c3fbea886"
+}

@@ -1064,3 +1064,34 @@ Ported in P8.6a (`jf_api::played_items_routes`); the obsolete
   404 for no user (an API key without `userId`), an item the user cannot
   see, or the empty id. The session's additional users are not marked
   yet (sessions, P14).
+
+## Display preferences (`/DisplayPreferences/{displayPreferencesId}`)
+
+Ported in P8.6b (`jf_api::display_preferences_routes`, jf-core
+`DisplayPreferences`, table `display_preferences`).
+- The id is a GUID in any .NET format, else the MD5 GUID of the text
+  (`usersettings`); `Id` is sent hyphenated (`Guid.ToString()`).
+  `client` is required (validation 400). Preferences are per user, id
+  and client.
+- `GET`: the stored values or the entity defaults (no sidebar, backdrop,
+  horizontal, `SortName` ascending). `CustomPrefs` holds
+  `homesection<n>` (lowercase type), `chromecastVersion` (lowercase),
+  `skipForwardLength`, `skipBackLength`, `enableNextVideoInfoOverlay`
+  (`True`/`False`, `False` before any update), `tvhome` and
+  `dashboardTheme` (null before any update), then the stored custom
+  preferences that do not clash. Jellyfin writes empty rows on every
+  `GET` (and a new item row each time, as it stores them under the empty
+  id); we write nothing.
+- `POST` (204): every value comes from the body. Missing named
+  preferences take the update defaults (Chromecast stable, overlay on,
+  10 s back, 30 s forward, theme and TV home `""`); `homesection<n>`
+  keys (any case) whose value names no section take the default for
+  position `n`; `landing-*` values naming no view are dropped; the rest
+  replace the stored custom preferences. Enum values parse like
+  `Enum.TryParse` (any case or a defined number). Malformed numbers,
+  booleans, Chromecast versions or section keys are 400 (Jellyfin: 400
+  for the Chromecast version, 500 otherwise); a negative section number
+  is `None` (Jellyfin: 500). Home sections are replaced; Jellyfin's EF
+  update adds the new ones beside the old.
+- No user (an API key without `userId`) or an unknown user: `GET` gives
+  the defaults and `POST` stores nothing (Jellyfin keeps rows for them).

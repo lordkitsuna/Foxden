@@ -8,6 +8,7 @@ use sqlx::postgres::PgPoolOptions;
 
 use crate::ApiKeyRepository;
 use crate::DeviceRepository;
+use crate::DisplayPreferencesRepository;
 use crate::Error;
 use crate::ItemRepository;
 use crate::LibraryRepository;
@@ -87,6 +88,12 @@ impl Database {
     #[must_use]
     pub const fn libraries(&self) -> LibraryRepository<'_> {
         LibraryRepository::new(&self.pool)
+    }
+
+    /// How clients show views to users.
+    #[must_use]
+    pub const fn display_preferences(&self) -> DisplayPreferencesRepository<'_> {
+        DisplayPreferencesRepository::new(&self.pool)
     }
 
     /// Users' play state, favourites and ratings.

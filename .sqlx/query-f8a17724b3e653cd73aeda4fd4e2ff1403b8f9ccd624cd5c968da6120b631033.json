@@ -1,0 +1,234 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT show_sidebar, show_backdrop, scroll_direction, index_by,\n                    skip_forward_length, skip_backward_length, chromecast_version,\n                    enable_next_video_info_overlay, dashboard_theme, tv_home,\n                    home_section_orders, home_section_kinds, sort_by, sort_order,\n                    remember_indexing, remember_sorting, custom_keys,\n                    custom_values AS \"custom_values: Vec<Option<String>>\"\n             FROM display_preferences\n             WHERE user_id = $1 AND item_id = $2 AND client = $3",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "show_sidebar",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "display_preferences",
+            "name": "show_sidebar"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "show_backdrop",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "display_preferences",
+            "name": "show_backdrop"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "scroll_direction",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "display_preferences",
+            "name": "scroll_direction"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "index_by",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "display_preferences",
+            "name": "index_by"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "skip_forward_length",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "display_preferences",
+            "name": "skip_forward_length"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "skip_backward_length",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "display_preferences",
+            "name": "skip_backward_length"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "chromecast_version",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "display_preferences",
+            "name": "chromecast_version"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "enable_next_video_info_overlay",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "display_preferences",
+            "name": "enable_next_video_info_overlay"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "dashboard_theme",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "display_preferences",
+            "name": "dashboard_theme"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "tv_home",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "display_preferences",
+            "name": "tv_home"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "home_section_orders",
+        "type_info": "Int4Array",
+        "origin": {
+          "Table": {
+            "table": "display_preferences",
+            "name": "home_section_orders"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "home_section_kinds",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "display_preferences",
+            "name": "home_section_kinds"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "sort_by",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "display_preferences",
+            "name": "sort_by"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "sort_order",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "display_preferences",
+            "name": "sort_order"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "remember_indexing",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "display_preferences",
+            "name": "remember_indexing"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "remember_sorting",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "display_preferences",
+            "name": "remember_sorting"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "custom_keys",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "display_preferences",
+            "name": "custom_keys"
+          }
+        }
+      },
+      {
+        "ordinal": 17,
+        "name": "custom_values: Vec<Option<String>>",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "display_preferences",
+            "name": "custom_values"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "f8a17724b3e653cd73aeda4fd4e2ff1403b8f9ccd624cd5c968da6120b631033"
+}

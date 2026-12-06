@@ -1352,3 +1352,15 @@ commit hashes here; `git log --oneline` has them.
   `/Users/{userId}/PlayedItems/{itemId}`); folders mark the items below.
 - Tests: `tests/played_items_routes.rs` (3), a unit test of the unaired
   rule; mutation-checked.
+
+## P8.6b: display preferences
+- jf-core `DisplayPreferences` (with `IndexingKind`, `ChromecastVersion`,
+  `HomeSectionType`, `ViewType`, `ScrollDirection`, `SortOrder`,
+  `parse_enum` for `Enum.TryParse`), `dotnet_text::parse_bool`.
+- jf-db migration 0011 (`display_preferences`, one row per user, id and
+  client), `DisplayPreferencesRepository`.
+- jf-api `display_preferences_routes` (`GET`/`POST
+  /DisplayPreferences/{id}`); nothing written on `GET`, nothing stored
+  for API keys or unknown users.
+- Tests: `tests/display_preferences_routes.rs` (3), unit tests of the
+  update and DTO rules; mutation-checked.

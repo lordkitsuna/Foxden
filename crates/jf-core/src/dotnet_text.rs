@@ -69,6 +69,23 @@ pub fn parse_decimal(text: &str) -> Option<f32> {
     text.parse().ok()
 }
 
+/// `bool.Parse`/`bool.TryParse`: `True` or `False` in any case, with
+/// white space (and NUL characters after it) around.
+#[must_use]
+pub fn parse_bool(text: &str) -> Option<bool> {
+    let trimmed = text
+        .trim_matches(char::is_whitespace)
+        .trim_end_matches('\0')
+        .trim_end_matches(char::is_whitespace);
+    if trimmed.eq_ignore_ascii_case("true") {
+        Some(true)
+    } else if trimmed.eq_ignore_ascii_case("false") {
+        Some(false)
+    } else {
+        None
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -91,5 +108,14 @@ mod tests {
         assert_eq!(parse_decimal("6.194"), Some(6.194));
         assert_eq!(parse_decimal("-6"), None, "no sign");
         assert_eq!(parse_decimal(" 6"), None, "no white space");
+    }
+
+    #[test]
+    fn booleans_in_any_case_with_white_space() {
+        assert_eq!(parse_bool(" TRUE "), Some(true));
+        assert_eq!(parse_bool("false\0"), Some(false));
+        assert_eq!(parse_bool("False"), Some(false));
+        assert_eq!(parse_bool("1"), None, "no numbers");
+        assert_eq!(parse_bool("yes"), None);
     }
 }
