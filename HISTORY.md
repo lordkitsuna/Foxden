@@ -2039,3 +2039,12 @@ commit hashes here; `git log --oneline` has them.
   saved in the same batches; files with more than 100 000 keyframes store
   none (equal HLS segments cut all-intra video exactly).
 - Tests: jf-db round trip, jf-library probing and a scan storing them.
+
+## P11.1c: segment planning and the main playlist
+- jf-media `SegmentPlan` (`from_keyframes`, `equal_lengths`, lengths in
+  ticks; Jellyfin's `ComputeSegments`/`ComputeEqualLengthSegments` test
+  cases), `segment_plan::segment_length_ms` (fractional frame rate
+  stretch), `MainPlaylistRequest::to_playlist` and `segment_extension`.
+- Keyframe cuts whenever the video is copied and keyframes are stored,
+  not only for `.mkv` (docs/wire-format.md, "HLS main playlist").
+  P11.1 is done.

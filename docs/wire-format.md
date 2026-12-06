@@ -1543,6 +1543,32 @@ limits), then the first source:
   without a user (an API key naming none) the decision fails: 404, as in
   Jellyfin. No source at all: 500 (Jellyfin indexes the first source).
 
+## HLS main playlist (`.../hls1/main/...`, P11.1c)
+
+- The text of `DynamicHlsPlaylistGenerator.CreateMainPlaylist`
+  (`jf_media::MainPlaylistRequest::to_playlist`): `#EXTM3U`,
+  `#EXT-X-PLAYLIST-TYPE:VOD`, version 7 for fMP4 segments (the segment
+  container "mp4", any case) else 3, `#EXT-X-TARGETDURATION` the longest
+  segment rounded up, `#EXT-X-MEDIA-SEQUENCE:0`, an fMP4 init segment
+  `-1.mp4` as `#EXT-X-MAP`, then per segment `#EXTINF:<seconds, six
+  decimals>, nodesc` and `<prefix><n>.<container><query>&runtimeTicks=<start
+  ticks>&actualSegmentLengthTicks=<length ticks>`, then `#EXT-X-ENDLIST`.
+  Lines end in `\n` (Jellyfin on Linux).
+- The query string is the request's, with its `?`, so segment URLs
+  repeat every parameter. Without one Jellyfin writes `0.ts&runtimeTicks=`
+  (no `?`); kept, as no client asks without parameters.
+- Segments: with copied video and keyframes, cut at the first keyframe at
+  or after each multiple of the segment length (the grid does not follow
+  the cuts), the last to the end of the file; otherwise equal lengths, the
+  last shorter. An encoded video at a fractional frame rate stretches the
+  segment length by `ceil(fps) / fps` (6 s at 23.976 becomes 6007 ms).
+- Jellyfin cuts at keyframes only for files whose extension is in
+  `AllowOnDemandMetadataBasedKeyframeExtractionForExtensions` (default
+  `mkv`), reading Matroska Cues on demand. Keyframes are read at scan time
+  here (ADR 0019) for MP4 and Matroska, so any such file with copied video
+  is cut at keyframes; the option is kept in the configuration and not
+  read.
+
 ## Extensions (`/rs/`, ADR 0005)
 
 Our own routes, outside Jellyfin's spec and `api-coverage`

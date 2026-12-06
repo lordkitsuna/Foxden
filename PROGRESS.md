@@ -187,7 +187,9 @@ P11.1a reads the first video track's keyframes in jf-probe
 keyframe blocks, MP4 sync samples at presentation times). P11.1b stores
 them per item on scans (migration 0024 `item_keyframes`, files probe
 again; `ItemRepository::save_keyframes`/`keyframes_of`, at most 100 000
-per file).
+per file). P11.1c plans HLS segments and writes the main playlist
+(jf-media `SegmentPlan`, `MainPlaylistRequest`; Jellyfin's generator
+tests pass). P11.1 is done.
 Phase 7 (library scanning) is in progress: P7.0 gives jf-db a scan
 write path: batch saves (`ItemRepository::save_many`) and ancestor writes
 (`save_ancestors`, subtree moves in `set_ancestors`) that rewrite only
@@ -243,5 +245,5 @@ may be corrected.
 ## Next
 M3 is checked in (2026-12-06): the user keeps ADR 0020 and will test with
 real clients later, without blocking Phase 11; ADR 0021 (subtitles ready
-before playback) is added to P11.5 and P15.6. Next: P11.1c (segment
-planning and the main playlist).
+before playback) is added to P11.5 and P15.6. Next: P11.2 (fMP4 segment
+writer).
