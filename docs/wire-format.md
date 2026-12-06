@@ -1409,3 +1409,54 @@ P9.1b (`jf_api::image_tags`).
 - `GET /Items/{id}` gives every field (`GetItem` ignores `fields`); lists
   load the page's media with one query, and the user's track memory with
   one more.
+
+## Playback info (`/Items/{itemId}/PlaybackInfo`)
+
+`MediaInfoController.GetPlaybackInfo`/`GetPostedPlaybackInfo` and
+`MediaInfoHelper` (`jf_api::media_info_routes`, `playback_info`).
+
+- `GET`: the item's sources as in item DTOs (placeholders left out) and
+  a new `PlaySessionId` (`N` form). No source, or none with the asked
+  `mediaSourceId` (case ignored): `ErrorCode` `NoCompatibleStream`,
+  `MediaSources` `[]`, no session id. An item the user cannot see: 404.
+- `POST`: the obsolete query parameters win over the body's
+  (`PlaybackInfoDto`). The profile is the body's `DeviceProfile`, else
+  the one the device reported with its capabilities. Without a profile
+  the answer is the `GET` one. With one, each source carries the
+  decision (`SetDeviceSpecificData`): `SupportsDirectPlay`,
+  `SupportsDirectStream` (true only for direct play: Jellyfin turns
+  direct streaming off), `SupportsTranscoding` (also off without the
+  user's transcoding or remuxing rights), `TranscodingUrl` (plus
+  `&allowVideoStreamCopy=false`, `&allowAudioStreamCopy=false`,
+  `&alwaysBurnInSubtitleWhenTranscoding=true` as asked),
+  `TranscodingContainer`, `TranscodingSubProtocol`, the target audio
+  stream's `Channels` capped to the profile's limit, subtitle
+  `DeliveryMethod`/`DeliveryUrl`/`IsExternalUrl`,
+  `DefaultAudioStreamIndex`/`DefaultSubtitleStreamIndex`, and attachment
+  `DeliveryUrl`s. `enableDirectPlay`/`enableDirectStream`/
+  `enableTranscoding` = false show on the source even when no decision
+  follows. Stream indexes count only with a `mediaSourceId` naming the
+  source. Sources are sorted as `SortMediaSources` does.
+- Bitrates: the asked limit, else the profile's; a client outside the
+  LAN is held to the user's (else the server's) remote limit. A source
+  without a bitrate counts as 40 Mbps, as in Jellyfin, so it transcodes
+  under the 8 Mbps profile default. HLS URLs carry no `StartTimeTicks`.
+- Transcoding targets assume jellyfin-ffmpeg's audio encoders
+  (`jf_media::assumed_encoders`) until Phase 12 reports the installed
+  ones.
+- A profile with no user (an API key naming none): 404, as Jellyfin's
+  `ResourceNotFoundException`. A condition Jellyfin cannot evaluate:
+  400. A non-blank `liveStreamId`: 404 (no live streams open);
+  `autoOpenLiveStream` is read and ignored (library files never need
+  opening).
+
+## Live streams and the bitrate test
+
+- `POST /LiveStreams/Open`: no `openToken` (query or body) is a 400;
+  any token is unknown (404), since library files never need opening.
+  `POST /LiveStreams/Close?liveStreamId=`: required (400 without),
+  then 204.
+- `GET /Playback/BitrateTest?size=`: 1 to 100,000,000 (default 102,400;
+  outside the range a validation problem, 400), `application/octet-stream`.
+  Exactly `size` random bytes (correction: Jellyfin sends its whole pooled
+  buffer, often larger than asked, which skews the client's measurement).

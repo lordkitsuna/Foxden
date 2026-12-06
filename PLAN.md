@@ -714,8 +714,7 @@ Sources: `MediaBrowser.Model/Dlna` (5.1K: StreamBuilder, profiles, conditions).
 - P10.3 `MediaInfoController` and media sources; one media source per
   item (ADR 0017):
   - a) the scanner stores probed streams, chapters and attachments
-    (`media_streams`, `chapters`, `attachments`; not stored yet), read
-    back by jf-db.
+    (`media_streams`, `chapters`, `attachments`), read back by jf-db.
   - b1) media sources in jf-media: `MediaSource` from an item and its
     streams (`GetVersionInfo`), `MediaStreamSelector` and
     `MediaSourceManager`'s default tracks from the user's preferences and

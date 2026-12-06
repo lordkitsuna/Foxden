@@ -1843,3 +1843,22 @@ commit hashes here; `git log --oneline` has them.
   (`ParseUri`): all 278 cases pass.
 - Tests: exact URL strings and subtitle cases; mutation-checked.
 
+
+## P10.3d: PlaybackInfo, live streams and the bitrate test
+- jf-api `media_info_routes` (`MEDIA_INFO_ROUTES`): `GET`/`POST
+  /Items/{itemId}/PlaybackInfo`, `POST /LiveStreams/Open|Close`,
+  `GET /Playback/BitrateTest`.
+- jf-api `playback_info` (`MediaInfoHelper`): `playback_info`
+  (`GetPlaybackInfo`), `set_device_specific_data` (the request's
+  switches, remote bitrate limit, the StreamBuilder decision written onto
+  the source DTO: methods, transcoding URL, container, capped channels,
+  subtitle delivery, default streams, attachment URLs) and
+  `sort_media_sources`. The profile falls back to the one the device
+  reported (`SessionRegistry::device_profile`).
+- jf-media `assumed_encoders::AssumedEncoders`: jellyfin-ffmpeg's audio
+  encoders until Phase 12 reports the installed ones.
+- Corrections (docs/wire-format.md): the bitrate test sends exactly the
+  asked size; live stream ids are unknown (404) as none can be open.
+- Tests: `crates/jf-api/tests/media_info_routes.rs` (direct play,
+  transcoding, switches, remote limits, rights, audio, live streams,
+  bitrate test), sort unit test; mutation-checked.

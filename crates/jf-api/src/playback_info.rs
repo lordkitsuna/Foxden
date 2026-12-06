@@ -1,0 +1,437 @@
+//! `MediaInfoHelper`: an item's playback info (`GetPlaybackInfo`) and the
+//! device-specific decision for each source (`SetDeviceSpecificData`,
+//! `SetDeviceSpecificSubtitleInfo`, `SortMediaSources`).
+
+use axum::http::StatusCode;
+use jf_core::Item;
+use jf_core::MediaStream;
+use jf_core::MediaStreamType;
+use jf_core::MediaType;
+use jf_core::PermissionKind;
+use jf_db::UserDetails;
+use jf_media::MediaOptions;
+use jf_media::MediaProtocol;
+use jf_media::MediaSource;
+use jf_media::PlayMethod;
+use jf_media::StreamBuilder;
+use jf_media::StreamInfo;
+use jf_media::assumed_encoders::AssumedEncoders;
+use jf_media::device_profile;
+use jf_media::device_profile::EncodingContext;
+use jf_media::device_profile::SubtitleDeliveryMethod;
+use jf_media::stream_url;
+use jf_media::stream_url::SubtitleRequest;
+use jf_model::generated::enums::PlaybackErrorCode;
+use jf_model::generated::objects::MediaSourceInfo;
+use jf_model::generated::objects::PlaybackInfoResponse;
+use uuid::Uuid;
+
+use crate::ApiError;
+use crate::AppState;
+use crate::MediaBatch;
+use crate::media_source_dto;
+
+/// What the client asks of a playback decision.
+#[derive(Debug, Clone, Copy)]
+#[expect(clippy::struct_excessive_bools, reason = "PlaybackInfo's switches")]
+pub struct PlaybackRequest<'a> {
+    pub media_source_id: Option<&'a str>,
+    pub max_streaming_bitrate: Option<i32>,
+    pub start_time_ticks: i64,
+    pub audio_stream_index: Option<i32>,
+    pub subtitle_stream_index: Option<i32>,
+    pub max_audio_channels: Option<i32>,
+    pub enable_direct_play: bool,
+    pub enable_direct_stream: bool,
+    pub enable_transcoding: bool,
+    pub allow_video_stream_copy: bool,
+    pub allow_audio_stream_copy: bool,
+    pub always_burn_in_subtitle_when_transcoding: bool,
+}
+
+impl Default for PlaybackRequest<'_> {
+    /// `GetPostedPlaybackInfo`'s defaults: everything allowed.
+    fn default() -> Self {
+        Self {
+            media_source_id: None,
+            max_streaming_bitrate: None,
+            start_time_ticks: 0,
+            audio_stream_index: None,
+            subtitle_stream_index: None,
+            max_audio_channels: None,
+            enable_direct_play: true,
+            enable_direct_stream: true,
+            enable_transcoding: true,
+            allow_video_stream_copy: true,
+            allow_audio_stream_copy: true,
+            always_burn_in_subtitle_when_transcoding: false,
+        }
+    }
+}
+
+/// Who asks: the device and token stream URLs carry, and whether the
+/// client is on the local network (remote bitrate limits).
+#[derive(Debug, Clone, Copy)]
+pub struct Caller<'a> {
+    pub device_id: Option<&'a str>,
+    pub token: Option<&'a str>,
+    pub is_local: bool,
+}
+
+/// `GetPlaybackInfo`: the item's playable sources (only `media_source_id`
+/// when given) with a new play session, or `NoCompatibleStream`.
+///
+/// # Errors
+/// A query fails.
+pub async fn playback_info(
+    state: &AppState,
+    item: &Item,
+    user: Option<&UserDetails>,
+    media_source_id: Option<&str>,
+) -> Result<(PlaybackInfoResponse, Vec<MediaSource>), ApiError> {
+    let batch = MediaBatch::load(state, std::slice::from_ref(item), user).await?;
+    let wanted = media_source_id.filter(|id| !id.trim().is_empty());
+    let sources: Vec<MediaSource> = batch
+        .media_source(item, user)
+        .into_iter()
+        // `SortMediaSources` drops placeholders (sources without a path).
+        .filter(|source| source.path.as_deref().is_some_and(|path| !path.is_empty()))
+        .filter(|source| wanted.is_none_or(|wanted| source.id.eq_ignore_ascii_case(wanted)))
+        .collect();
+    if sources.is_empty() {
+        let response = PlaybackInfoResponse {
+            error_code: Some(PlaybackErrorCode::NoCompatibleStream),
+            ..PlaybackInfoResponse::default()
+        };
+        return Ok((response, sources));
+    }
+    let attachments = batch.attachments(item);
+    let dtos = sources
+        .iter()
+        .map(|source| {
+            media_source_dto::media_source_info(source, item, attachments, batch.ui_culture())
+        })
+        .collect();
+    let response = PlaybackInfoResponse {
+        error_code: None,
+        media_sources: dtos,
+        play_session_id: Some(Uuid::new_v4().simple().to_string()),
+    };
+    Ok((response, sources))
+}
+
+/// `SetDeviceSpecificData` for one source: the decision for `profile`,
+/// written onto the source's DTO (methods, transcoding URL, container,
+/// subtitle delivery, default streams, attachment URLs).
+///
+/// # Errors
+/// A profile condition Jellyfin cannot evaluate (400).
+#[expect(clippy::too_many_arguments, reason = "SetDeviceSpecificData's inputs")]
+pub fn set_device_specific_data(
+    state: &AppState,
+    item: &Item,
+    dto: &mut MediaSourceInfo,
+    mut source: MediaSource,
+    profile: &device_profile::DeviceProfile,
+    user: &UserDetails,
+    request: &PlaybackRequest<'_>,
+    caller: &Caller<'_>,
+    play_session_id: &str,
+) -> Result<(), ApiError> {
+    if !request.enable_direct_play {
+        source.supports_direct_play = false;
+    }
+    if !request.enable_direct_stream || !request.allow_video_stream_copy {
+        source.supports_direct_stream = false;
+    }
+    if !request.enable_transcoding {
+        source.supports_transcoding = false;
+    }
+    // Jellyfin sets these on the returned source itself, so they show even
+    // when no decision follows.
+    dto.supports_direct_play = source.supports_direct_play;
+    dto.supports_direct_stream = source.supports_direct_stream;
+    dto.supports_transcoding = source.supports_transcoding;
+    let is_audio = item.media_type == Some(MediaType::Audio);
+    let source_id = source.id.clone();
+    let mut options = MediaOptions::new(profile.clone());
+    options.media_sources = vec![source];
+    options.device_id = caller.device_id.map(str::to_owned);
+    options.item_id = Some(item.id);
+    options.max_audio_channels = request.max_audio_channels;
+    options.allow_audio_stream_copy = request.allow_audio_stream_copy;
+    options.allow_video_stream_copy = request.allow_video_stream_copy;
+    options.always_burn_in_subtitle_when_transcoding =
+        request.always_burn_in_subtitle_when_transcoding;
+    if request
+        .media_source_id
+        .is_some_and(|id| id.eq_ignore_ascii_case(&source_id))
+    {
+        options.media_source_id = Some(source_id);
+        options.audio_stream_index = request.audio_stream_index;
+        options.subtitle_stream_index = request.subtitle_stream_index;
+    }
+    let requested = request
+        .max_streaming_bitrate
+        .or(profile.max_streaming_bitrate);
+    options.max_bitrate = max_bitrate(state, requested, user, caller.is_local);
+    // "direct-stream http streaming is currently broken" (Jellyfin).
+    options.enable_direct_stream = false;
+    let builder = StreamBuilder::new(&AssumedEncoders);
+    let decision = if is_audio {
+        builder.optimal_audio_stream(&options)
+    } else {
+        builder.optimal_video_stream(&options)
+    }
+    // Jellyfin throws an `ArgumentException`: a 400.
+    .map_err(|_| ApiError::Exception(StatusCode::BAD_REQUEST))?;
+    if let Some(mut info) = decision {
+        info.play_session_id = Some(play_session_id.to_owned());
+        info.start_position_ticks = request.start_time_ticks;
+        apply_decision(dto, &mut info, profile, user, is_audio, request, caller);
+    }
+    if let Some(attachments) = &mut dto.media_attachments {
+        let item_id = item.id.as_uuid().hyphenated();
+        let source_id = dto.id.clone().unwrap_or_default();
+        for attachment in attachments {
+            attachment.delivery_url = Some(format!(
+                "/Videos/{item_id}/{source_id}/Attachments/{}",
+                attachment.index
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// The decision's effects on the source DTO.
+fn apply_decision(
+    dto: &mut MediaSourceInfo,
+    info: &mut StreamInfo<'_>,
+    profile: &device_profile::DeviceProfile,
+    user: &UserDetails,
+    is_audio: bool,
+    request: &PlaybackRequest<'_>,
+    caller: &Caller<'_>,
+) {
+    // What the stream builder wrote onto Jellyfin's source.
+    if let Some(transcoding) = &info.source_transcoding {
+        dto.transcoding_container.clone_from(&transcoding.container);
+        dto.transcoding_sub_protocol = by_name(transcoding.sub_protocol.as_str());
+    }
+    if let Some(container) = &info.source_container {
+        dto.container = Some(container.clone());
+    }
+    cap_channels(dto, info);
+    dto.supports_direct_play = info.play_method == PlayMethod::DirectPlay;
+    // Players do not handle this set by the play method; direct streaming
+    // is off, so only a direct play counts.
+    dto.supports_direct_stream = info.play_method == PlayMethod::DirectPlay;
+    let media_type = info.media_type;
+    dto.supports_transcoding = info.play_method == PlayMethod::DirectStream
+        || dto.transcoding_container.is_some()
+        || profile.transcoding_profiles.iter().any(|candidate| {
+            candidate.kind == media_type && candidate.context == EncodingContext::Streaming
+        });
+    let can = |permission| user.has_permission(permission);
+    if is_audio && !can(PermissionKind::EnableAudioPlaybackTranscoding) {
+        dto.supports_transcoding = false;
+    }
+    let video_rights = [
+        PermissionKind::EnableAudioPlaybackTranscoding,
+        PermissionKind::EnableVideoPlaybackTranscoding,
+        PermissionKind::EnablePlaybackRemuxing,
+    ];
+    if !is_audio && !video_rights.into_iter().any(can) {
+        dto.supports_transcoding = false;
+    }
+    // Library sources are never remote, so `ForceRemoteSourceTranscoding`
+    // has nothing to act on.
+    if !dto.supports_direct_play && (dto.supports_transcoding || dto.supports_direct_stream) {
+        info.play_method = PlayMethod::Transcode;
+        let mut url = stream_url::to_url(info, None, caller.token, None);
+        if !request.allow_video_stream_copy {
+            url.push_str("&allowVideoStreamCopy=false");
+        }
+        if !request.allow_audio_stream_copy {
+            url.push_str("&allowAudioStreamCopy=false");
+        }
+        if info.always_burn_in_subtitle_when_transcoding {
+            url.push_str("&alwaysBurnInSubtitleWhenTranscoding=true");
+        }
+        dto.transcoding_url = Some(url);
+    }
+    set_subtitle_info(dto, info, profile, caller);
+    dto.default_audio_stream_index = info.audio_stream_index;
+}
+
+/// The channel count Jellyfin writes onto the target audio stream.
+fn cap_channels(dto: &mut MediaSourceInfo, info: &StreamInfo<'_>) {
+    let (Some(channels), Some(target)) = (info.capped_source_channels, info.target_audio_stream())
+    else {
+        return;
+    };
+    let streams = dto.media_streams.iter_mut().flatten();
+    for stream in streams.filter(|stream| {
+        stream.index == target.index && stream.r#type.as_str() == MediaStreamType::Audio.as_str()
+    }) {
+        stream.channels = Some(channels);
+    }
+}
+
+/// `SetDeviceSpecificSubtitleInfo`: each subtitle stream's delivery, and
+/// the URL of external ones.
+fn set_subtitle_info(
+    dto: &mut MediaSourceInfo,
+    info: &StreamInfo<'_>,
+    profile: &device_profile::DeviceProfile,
+    caller: &Caller<'_>,
+) {
+    // Only the delivery and URL are used here.
+    let no_title = |_: &MediaStream| None;
+    let request = SubtitleRequest {
+        profiles: &profile.subtitle_profiles,
+        selected_only: false,
+        all_profiles: false,
+        base_url: "-",
+        access_token: caller.token,
+        display_title: &no_title,
+    };
+    let subtitles = stream_url::subtitle_profiles(info, &request);
+    dto.default_subtitle_stream_index = info.subtitle_stream_index;
+    let streams = dto.media_streams.iter_mut().flatten();
+    for stream in
+        streams.filter(|stream| stream.r#type.as_str() == MediaStreamType::Subtitle.as_str())
+    {
+        for subtitle in subtitles
+            .iter()
+            .filter(|subtitle| subtitle.index == stream.index)
+        {
+            stream.delivery_method = Some(by_name(subtitle.delivery_method.as_str()));
+            if subtitle.delivery_method == SubtitleDeliveryMethod::External {
+                stream.delivery_url = subtitle
+                    .url
+                    .as_deref()
+                    .map(|url| url.trim_start_matches('-').to_owned());
+                stream.is_external_url = Some(subtitle.is_external_url);
+            }
+        }
+    }
+}
+
+/// `GetMaxBitrate`: a remote client is held to the user's (else the
+/// server's) remote bitrate limit.
+fn max_bitrate(
+    state: &AppState,
+    requested: Option<i32>,
+    user: &UserDetails,
+    is_local: bool,
+) -> Option<i32> {
+    let mut limit = user.remote_client_bitrate_limit.unwrap_or(0);
+    if limit <= 0 {
+        limit = state.config.server().remote_client_bitrate_limit;
+    }
+    if limit > 0 && !is_local {
+        return Some(requested.unwrap_or(limit).min(limit));
+    }
+    requested
+}
+
+/// `SortMediaSources`: direct play of files first, then direct methods,
+/// files, and sources within the bitrate; otherwise as listed.
+pub fn sort_media_sources(response: &mut PlaybackInfoResponse, max_bitrate: Option<i32>) {
+    response.media_sources.sort_by_key(|source| {
+        let is_file = source.protocol.as_str() == MediaProtocol::File.as_str();
+        let within = match (max_bitrate, source.bitrate) {
+            (Some(limit), Some(bitrate)) => {
+                if bitrate <= limit {
+                    0
+                } else {
+                    2
+                }
+            }
+            _ => 1,
+        };
+        (
+            !(source.supports_direct_play && is_file),
+            !(source.supports_direct_play || source.supports_direct_stream),
+            !is_file,
+            within,
+        )
+    });
+}
+
+/// The DTO value with the same Jellyfin name.
+fn by_name<T: std::str::FromStr>(name: &str) -> T {
+    name.parse().ok().expect("jf-media mirrors the wire enums")
+}
+
+#[cfg(test)]
+mod tests {
+    use jf_model::generated::enums;
+    use jf_model::generated::objects::MediaSourceInfo;
+    use jf_model::generated::objects::PlaybackInfoResponse;
+
+    use super::sort_media_sources;
+
+    fn source(
+        id: &str,
+        protocol: enums::MediaProtocol,
+        direct: (bool, bool),
+        bitrate: Option<i32>,
+    ) -> MediaSourceInfo {
+        MediaSourceInfo {
+            id: Some(id.to_owned()),
+            protocol,
+            supports_direct_play: direct.0,
+            supports_direct_stream: direct.1,
+            bitrate,
+            ..MediaSourceInfo::default()
+        }
+    }
+
+    fn sorted(sources: Vec<MediaSourceInfo>, max_bitrate: Option<i32>) -> Vec<String> {
+        let mut response = PlaybackInfoResponse {
+            media_sources: sources,
+            ..PlaybackInfoResponse::default()
+        };
+        sort_media_sources(&mut response, max_bitrate);
+        let ids = response
+            .media_sources
+            .into_iter()
+            .filter_map(|source| source.id);
+        ids.collect()
+    }
+
+    #[test]
+    fn direct_files_then_direct_methods_then_files_then_bitrate() {
+        use enums::MediaProtocol::File;
+        use enums::MediaProtocol::Http;
+        let sources = vec![
+            source("transcoded-big", File, (false, false), Some(9_000)),
+            source("transcoded-unknown", File, (false, false), None),
+            source("transcoded-small", File, (false, false), Some(1_000)),
+            source("remote-direct", Http, (true, false), None),
+            source("remote", Http, (false, false), None),
+            source("streamed-file", File, (false, true), None),
+            source("direct-file", File, (true, false), None),
+        ];
+        assert_eq!(
+            sorted(sources.clone(), Some(5_000)),
+            [
+                "direct-file",
+                "streamed-file",
+                "remote-direct",
+                "transcoded-small",
+                "transcoded-unknown",
+                "transcoded-big",
+                "remote",
+            ]
+        );
+        let unlimited = sorted(sources, None);
+        assert_eq!(
+            unlimited[3..6],
+            ["transcoded-big", "transcoded-unknown", "transcoded-small"],
+            "as listed"
+        );
+    }
+}

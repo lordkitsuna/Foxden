@@ -1,5 +1,6 @@
 //! MediaBackend trait, stream decisions, HLS, ffmpeg fallback (L3).
 
+pub mod assumed_encoders;
 mod audio_decision;
 pub mod condition_processor;
 pub mod container_helper;

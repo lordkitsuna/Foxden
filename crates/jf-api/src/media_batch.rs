@@ -6,6 +6,7 @@ use std::collections::HashMap;
 
 use jf_core::Item;
 use jf_core::ItemId;
+use jf_core::MediaAttachment;
 use jf_core::MediaType;
 use jf_core::PermissionKind;
 use jf_core::UserItemData;
@@ -137,6 +138,20 @@ impl MediaBatch {
             );
         }
         Some(source)
+    }
+
+    /// The attachments stored for `item`.
+    #[must_use]
+    pub fn attachments(&self, item: &Item) -> &[MediaAttachment] {
+        self.media
+            .get(&item.id)
+            .map_or(&[][..], |media| media.attachments.as_slice())
+    }
+
+    /// The server's UI culture (for stream labels).
+    #[must_use]
+    pub fn ui_culture(&self) -> &str {
+        &self.ui_culture
     }
 
     /// Fills the requested `MediaSources`, `MediaStreams` and `Chapters`.

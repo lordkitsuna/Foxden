@@ -139,8 +139,10 @@ their streams with the user's track preferences
 `HasSubtitles` and the MPEG-TS timestamp per file. P10.3b2 fills the
 `MediaSources`, `MediaStreams` and `Chapters` DTO fields
 (`jf_api::media_source_dto`, `MediaBatch`). P10.3c builds stream and
-subtitle URLs (`jf_media::stream_url`).
-Probed streams are not stored yet (P10.3 adds that before PlaybackInfo).
+subtitle URLs (`jf_media::stream_url`). P10.3d serves `PlaybackInfo`
+(`jf_api::media_info_routes`, `playback_info`: the device decision on
+each source), live stream open/close (no live streams yet) and the
+bitrate test.
 Phase 7 (library scanning) is in progress: P7.0 gives jf-db a scan
 write path: batch saves (`ItemRepository::save_many`) and ancestor writes
 (`save_ancestors`, subtree moves in `set_ancestors`) that rewrite only
@@ -194,5 +196,6 @@ for P20.9. ADR 0012: wire shape stays exact, values parsed from user data
 may be corrected.
 
 ## Next
-P10.3d: `PlaybackInfo` (GET and POST, `MediaInfoHelper`), `LiveStreams`
-open/close for files, `Playback/BitrateTest`.
+P10.3e: the version endpoints of `VideosController` as ADR 0017 answers
+them (`MergeVersions` refused, `AlternateSources` delete a no-op,
+`AdditionalParts` empty).

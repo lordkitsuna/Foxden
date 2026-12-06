@@ -14,6 +14,7 @@ use chrono::Utc;
 use jf_core::md5_guid;
 use jf_model::JfGuid;
 use jf_model::generated::objects::ClientCapabilitiesDto;
+use jf_model::generated::objects::DeviceProfile;
 use jf_model::generated::objects::PlayerStateInfo;
 use jf_model::generated::objects::SessionInfoDto;
 use jf_model::generated::objects::SessionUserInfo;
@@ -163,6 +164,15 @@ impl SessionRegistry {
             .capabilities
             .get(device_id)
             .is_none_or(|capabilities| capabilities.supports_persistent_identifier)
+    }
+
+    /// The device profile the device reported with its capabilities.
+    #[must_use]
+    pub fn device_profile(&self, device_id: &str) -> Option<DeviceProfile> {
+        self.lock()
+            .capabilities
+            .get(device_id)
+            .and_then(|capabilities| capabilities.device_profile.clone())
     }
 
     /// The icon URL the device reported with its capabilities.

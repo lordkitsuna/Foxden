@@ -29,6 +29,7 @@ use crate::latest_routes::LATEST_ROUTES;
 use crate::library_routes::LIBRARY_ROUTES;
 use crate::library_structure_routes::LIBRARY_STRUCTURE_ROUTES;
 use crate::localization_routes::LOCALIZATION_ROUTES;
+use crate::media_info_routes::MEDIA_INFO_ROUTES;
 use crate::movies_routes::MOVIES_ROUTES;
 use crate::next_up_routes::NEXT_UP_ROUTES;
 use crate::playback_report_routes::HIDDEN_PLAYBACK_REPORT_ROUTES;
@@ -87,6 +88,7 @@ pub const ROUTE_TABLES: &[&[ApiRoute]] = &[
     LIBRARY_ROUTES,
     LIBRARY_STRUCTURE_ROUTES,
     LOCALIZATION_ROUTES,
+    MEDIA_INFO_ROUTES,
     MOVIES_ROUTES,
     NEXT_UP_ROUTES,
     QUICK_CONNECT_ROUTES,
