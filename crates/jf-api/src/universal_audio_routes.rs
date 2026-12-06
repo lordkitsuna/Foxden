@@ -252,10 +252,16 @@ async fn universal_audio(
     let info = &authorized.auth.info;
     let (user, item) =
         media_info_routes::user_and_item(&state, info, target.user_id, target.item_id).await?;
+    let device_id = info.device_id.as_deref();
+    let stereo_downmix = match &user {
+        Some(user) => playback_info::wants_stereo_downmix(&state, user.id, device_id).await?,
+        None => false,
+    };
     let caller = Caller {
-        device_id: info.device_id.as_deref(),
+        device_id,
         token: info.token.as_deref(),
         is_local: state.is_in_local_network(origin.remote_ip),
+        stereo_downmix,
     };
     let response = decide(&state, &item, user.as_ref(), &query, &caller).await?;
     let session = response.play_session_id.clone().unwrap_or_default();

@@ -166,10 +166,12 @@ async fn post_playback_info(
     // `SetDeviceSpecificData` needs the user (404 without one).
     let user = user.ok_or(ApiError::Exception(StatusCode::NOT_FOUND))?;
     let request = query.merge(&body, media_source_id.as_deref());
+    let device_id = info.device_id.as_deref();
     let caller = Caller {
-        device_id: info.device_id.as_deref(),
+        device_id,
         token: info.token.as_deref(),
         is_local: state.is_in_local_network(origin.remote_ip),
+        stereo_downmix: playback_info::wants_stereo_downmix(&state, user.id, device_id).await?,
     };
     let profile = device_profile_dto::to_media_profile(&profile);
     let session = response.play_session_id.clone().unwrap_or_default();

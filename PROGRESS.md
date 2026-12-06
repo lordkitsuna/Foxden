@@ -155,6 +155,12 @@ token. Non-static streams answer 500 until Phase 12.
 P10.4c serves `/Audio/{itemId}/universal` (static only;
 `jf_api::universal_audio_routes`), `/Items/{itemId}/File` and
 `/Items/{itemId}/Download` (`jf_api::item_file_routes`). P10.4 is done.
+P10.5 adds the first `/rs/` routes (`RS_ROUTE_TABLES`, extension switches
+in `extensions.toml`): `/rs/Playback/StereoDownmix`, a per-user,
+per-device preference (table `stereo_downmix_devices`) that makes
+playback decisions treat the device as stereo-only
+(`jf_media::stereo_downmix`); the mixing itself comes with Phase 12. It
+also corrects Jellyfin's empty audio candidate list (docs/wire-format.md).
 Phase 7 (library scanning) is in progress: P7.0 gives jf-db a scan
 write path: batch saves (`ItemRepository::save_many`) and ancestor writes
 (`save_ancestors`, subtree moves in `set_ancestors`) that rewrite only
@@ -208,5 +214,5 @@ for P20.9. ADR 0012: wire shape stays exact, values parsed from user data
 may be corrected.
 
 ## Next
-P10.5: the server-side stereo downmix preference (ADR 0011); split it in
-PLAN.md first if it needs more than one commit.
+P10.6: the ADR 0019 improvements and the safe retry; split it in PLAN.md
+first. Then milestone M3 (check in with the user).

@@ -47,6 +47,7 @@ use crate::search_routes::SEARCH_ROUTES;
 use crate::session_routes::SESSION_ROUTES;
 use crate::splashscreen_routes::SPLASHSCREEN_ROUTES;
 use crate::startup_routes::STARTUP_ROUTES;
+use crate::stereo_downmix_routes::STEREO_DOWNMIX_ROUTES;
 use crate::stream_routes::STREAM_ROUTES;
 use crate::suggestions_routes::HIDDEN_SUGGESTIONS_ROUTES;
 use crate::suggestions_routes::SUGGESTIONS_ROUTES;
@@ -138,6 +139,10 @@ pub const HIDDEN_ROUTE_TABLES: &[&[ApiRoute]] = &[
     HIDDEN_USER_IMAGE_ROUTES,
 ];
 
+/// Our extensions (ADR 0005): routes under `/rs/`, outside Jellyfin's spec
+/// and its coverage.
+pub const RS_ROUTE_TABLES: &[&[ApiRoute]] = &[STEREO_DOWNMIX_ROUTES];
+
 /// Paths served outside the API spec (ASP.NET infrastructure).
 const INFRASTRUCTURE_PATHS: &[&str] = &["/health"];
 
@@ -151,9 +156,14 @@ pub fn hidden_routes() -> impl Iterator<Item = &'static ApiRoute> {
     HIDDEN_ROUTE_TABLES.iter().flat_map(|table| table.iter())
 }
 
+/// Every `/rs/` route row.
+pub fn rs_routes() -> impl Iterator<Item = &'static ApiRoute> {
+    RS_ROUTE_TABLES.iter().flat_map(|table| table.iter())
+}
+
 /// The API routes with their state.
 pub fn api_router(state: AppState) -> Router {
-    router_from(api_routes().chain(hidden_routes())).with_state(state)
+    router_from(api_routes().chain(hidden_routes()).chain(rs_routes())).with_state(state)
 }
 
 /// `/health` plus `routes` (several methods on one path are merged).
@@ -171,7 +181,10 @@ where
 /// The path templates of every route, for case-insensitive matching.
 #[must_use]
 pub fn api_route_paths() -> RoutePaths {
-    let api = api_routes().chain(hidden_routes()).map(|route| route.path);
+    let api = api_routes()
+        .chain(hidden_routes())
+        .chain(rs_routes())
+        .map(|route| route.path);
     RoutePaths::new(INFRASTRUCTURE_PATHS.iter().copied().chain(api))
 }
 

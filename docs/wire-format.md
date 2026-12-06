@@ -1542,3 +1542,37 @@ limits), then the first source:
 - The requested user (`userId` or the caller) must see the item (404);
   without a user (an API key naming none) the decision fails: 404, as in
   Jellyfin. No source at all: 500 (Jellyfin indexes the first source).
+
+## Extensions (`/rs/`, ADR 0005)
+
+Our own routes, outside Jellyfin's spec and `api-coverage`
+(`jf_api::RS_ROUTE_TABLES`). Each extension has a switch in
+`extensions.toml` (`jf_api::ExtensionOptions`, every switch on by
+default, read at start); a switched-off extension's routes answer 404 and
+stored choices are ignored.
+
+### Stereo downmix (`/rs/Playback/StereoDownmix`, ADR 0011)
+
+- `GET ?deviceId=`: `{"DeviceId": "<id>", "Enabled": false}` for the
+  caller's user on the named device, else the calling device.
+- `POST` with `{"DeviceId": "<id>", "Enabled": true}` (`DeviceId`
+  optional, as above): 204. No body: 415, as ASP.NET answers.
+- API keys (no user): 403. No device known: 400 (validation problem).
+- When on for the calling device, `PlaybackInfo` and universal audio
+  decide for a stereo-only device (`jf_media::stereo_downmix`): an
+  `AudioChannels <= 2` codec condition for audio in videos and audio
+  files (not required, so unknown channel counts pass), and the request's
+  and transcoding profiles' channel limits capped at 2. A 5.1 track then
+  does not play directly; the video stays copyable
+  (`TranscodeReasons=AudioChannelsNotSupported` alone) and the target
+  stream's `Channels` reads 2. Devices without the preference see
+  Jellyfin's decisions.
+
+## Playback decision corrections
+
+- Audio candidates (`BuildVideoItem`): when the user's "play default
+  track" preference narrows the candidates to default-flagged tracks and
+  no track is flagged, Jellyfin's list is empty and direct play never
+  checks the audio (codec, channels, profile). The selected track is
+  checked instead (`video_decision::audio_candidates`). All of
+  Jellyfin's StreamBuilder fixtures still pass.

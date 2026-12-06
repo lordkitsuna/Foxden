@@ -14,6 +14,7 @@ use crate::ItemRepository;
 use crate::LibraryRepository;
 use crate::LinkedChildRepository;
 use crate::PlaylistAccessRepository;
+use crate::StereoDownmixRepository;
 use crate::UserDataRepository;
 use crate::UserRepository;
 
@@ -120,5 +121,11 @@ impl Database {
     #[must_use]
     pub const fn api_keys(&self) -> ApiKeyRepository<'_> {
         ApiKeyRepository::new(&self.pool)
+    }
+
+    /// Where users want audio mixed to stereo on the server (ADR 0011).
+    #[must_use]
+    pub const fn stereo_downmix(&self) -> StereoDownmixRepository<'_> {
+        StereoDownmixRepository::new(&self.pool)
     }
 }

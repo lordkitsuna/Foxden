@@ -1,7 +1,7 @@
 //! `ConfigStore`: the server, network and branding configuration, kept as
 //! TOML files in the config directory (`system.toml`, `network.toml`,
 //! `branding.toml`, replacing Jellyfin's `system.xml`, `network.xml` and
-//! `branding.xml`).
+//! `branding.xml`), and our extension switches (`extensions.toml`).
 //!
 //! A file holds the API's `ServerConfiguration`/`NetworkConfiguration`; keys
 //! it lacks take Jellyfin's defaults, so a hand-edited file may list only
@@ -25,11 +25,13 @@ use toml::Table;
 use toml::Value;
 
 use crate::BrandingOptions;
+use crate::ExtensionOptions;
 use crate::config_defaults;
 
 const SERVER_FILE: &str = "system.toml";
 const NETWORK_FILE: &str = "network.toml";
 const BRANDING_FILE: &str = "branding.toml";
+const EXTENSIONS_FILE: &str = "extensions.toml";
 
 /// A configuration file could not be read or written.
 #[derive(Debug, Error)]
@@ -61,6 +63,7 @@ pub struct ConfigStore {
     server: RwLock<Arc<ServerConfiguration>>,
     network: RwLock<Arc<NetworkConfiguration>>,
     branding: RwLock<Arc<BrandingOptions>>,
+    extensions: Arc<ExtensionOptions>,
 }
 
 impl ConfigStore {
@@ -80,11 +83,16 @@ impl ConfigStore {
         )?;
         network.base_url = config_defaults::normalize_base_url(&network.base_url);
         let branding = load(&config_dir.join(BRANDING_FILE), &BrandingOptions::default())?;
+        let extensions = load(
+            &config_dir.join(EXTENSIONS_FILE),
+            &ExtensionOptions::default(),
+        )?;
         Ok(Self {
             config_dir: config_dir.to_path_buf(),
             server: RwLock::new(Arc::new(server)),
             network: RwLock::new(Arc::new(network)),
             branding: RwLock::new(Arc::new(branding)),
+            extensions: Arc::new(extensions),
         })
     }
 
@@ -104,6 +112,12 @@ impl ConfigStore {
     #[must_use]
     pub fn branding(&self) -> Arc<BrandingOptions> {
         Arc::clone(&self.branding.read().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    /// The extension switches, read at start (no API changes them).
+    #[must_use]
+    pub fn extensions(&self) -> Arc<ExtensionOptions> {
+        Arc::clone(&self.extensions)
     }
 
     /// Saves and applies new branding options.

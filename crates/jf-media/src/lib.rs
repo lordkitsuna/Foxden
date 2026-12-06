@@ -11,6 +11,7 @@ pub mod media_stream_selector;
 pub mod play_method;
 pub mod profile_matching;
 pub mod static_media_source;
+pub mod stereo_downmix;
 pub mod stream_builder;
 pub mod stream_info;
 pub mod stream_url;

@@ -19,6 +19,7 @@ use jf_media::assumed_encoders::AssumedEncoders;
 use jf_media::device_profile;
 use jf_media::device_profile::EncodingContext;
 use jf_media::device_profile::SubtitleDeliveryMethod;
+use jf_media::stereo_downmix;
 use jf_media::stream_url;
 use jf_media::stream_url::SubtitleRequest;
 use jf_model::generated::enums::PlaybackErrorCode;
@@ -76,6 +77,28 @@ pub struct Caller<'a> {
     pub device_id: Option<&'a str>,
     pub token: Option<&'a str>,
     pub is_local: bool,
+    /// ADR 0011: the user wants stereo from the server on this device.
+    pub stereo_downmix: bool,
+}
+
+/// Whether `user_id` asked for server-side stereo on `device_id` (ADR
+/// 0011); never when the extension is off or the device is unknown.
+///
+/// # Errors
+/// The query fails.
+pub async fn wants_stereo_downmix(
+    state: &AppState,
+    user_id: Uuid,
+    device_id: Option<&str>,
+) -> Result<bool, ApiError> {
+    let Some(device_id) = device_id.filter(|_| state.config.extensions().stereo_downmix) else {
+        return Ok(false);
+    };
+    Ok(state
+        .database
+        .stereo_downmix()
+        .is_enabled(user_id, device_id)
+        .await?)
 }
 
 /// `GetPlaybackInfo`: the item's playable sources (only `media_source_id`
@@ -188,6 +211,9 @@ pub fn set_device_specific_data(
     options.max_bitrate = max_bitrate(state, requested, user, caller.is_local);
     // "direct-stream http streaming is currently broken" (Jellyfin).
     options.enable_direct_stream = false;
+    if caller.stereo_downmix {
+        stereo_downmix::apply(&mut options);
+    }
     let builder = StreamBuilder::new(&AssumedEncoders);
     let decision = if is_audio {
         builder.optimal_audio_stream(&options)
@@ -201,6 +227,12 @@ pub fn set_device_specific_data(
         info.start_position_ticks = request.start_time_ticks;
         apply_decision(dto, &mut info, profile, user, is_audio, request, caller);
     }
+    set_attachment_urls(dto, item);
+    Ok(())
+}
+
+/// Each attachment's `DeliveryUrl`.
+fn set_attachment_urls(dto: &mut MediaSourceInfo, item: &Item) {
     if let Some(attachments) = &mut dto.media_attachments {
         let item_id = item.id.as_uuid().hyphenated();
         let source_id = dto.id.clone().unwrap_or_default();
@@ -211,7 +243,6 @@ pub fn set_device_specific_data(
             ));
         }
     }
-    Ok(())
 }
 
 /// The decision's effects on the source DTO.

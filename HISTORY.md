@@ -1915,3 +1915,19 @@ commit hashes here; `git log --oneline` has them.
 - Tests: `crates/jf-api/tests/media_file_routes.rs`; mutation-checked
   (two equivalent survivors: canonicalizing a path that is not a link,
   an audio codec profile without conditions).
+
+## P10.5: stereo downmix preference
+- jf-db migration 0019 (`stereo_downmix_devices`) and
+  `StereoDownmixRepository`.
+- jf-api: `ExtensionOptions` (`extensions.toml`, ADR 0005's switches),
+  `RS_ROUTE_TABLES`/`rs_routes` (mounted with the API, outside the spec
+  checks), `stereo_downmix_routes` (`GET`/`POST
+  /rs/Playback/StereoDownmix`), `playback_info::wants_stereo_downmix` and
+  `Caller::stereo_downmix` for PlaybackInfo and universal audio.
+- jf-media `stereo_downmix::apply` (stereo-only profile conditions and
+  channel caps).
+- Correction: an empty audio candidate list falls back to the selected
+  track (Jellyfin skips the audio checks); the fixtures still pass.
+- Tests: jf-db `stereo_downmix`, jf-media unit tests,
+  `crates/jf-api/tests/stereo_downmix_routes.rs` (routes, decisions,
+  universal audio, the switch off).

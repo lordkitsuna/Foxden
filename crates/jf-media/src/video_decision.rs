@@ -145,6 +145,13 @@ fn audio_candidates<'s>(
     } else if preference.default {
         candidates = defaults().collect();
     }
+    // Correction (ADR 0012): Jellyfin leaves the list empty when the
+    // preference narrows it to default tracks and none is flagged, and
+    // direct play then never checks the audio at all (its codec
+    // included). The selected track is checked instead.
+    if candidates.is_empty() {
+        candidates = audio.into_iter().collect();
+    }
     candidates
 }
 
@@ -465,6 +472,33 @@ mod tests {
     }
 
     #[test]
+    fn stereo_downmix_keeps_the_video() {
+        let mut surround = options(source("aac"));
+        crate::stereo_downmix::apply(&mut surround);
+        let info = decide(&surround);
+        assert_ne!(info.play_method, PlayMethod::DirectPlay, "six channels");
+        assert_eq!(
+            info.transcode_reasons,
+            TranscodeReasons::AudioChannelsNotSupported
+        );
+        assert_eq!(info.video_codecs, ["h264"]);
+        assert!(
+            !info.transcode_reasons.intersects(TranscodeReasons::VIDEO),
+            "the video can be copied"
+        );
+        assert_eq!(info.global_max_audio_channels, Some(2));
+        let mut stereo = source("aac");
+        stereo.streams[1].audio.channels = Some(2);
+        let mut two_channels = options(stereo);
+        crate::stereo_downmix::apply(&mut two_channels);
+        assert_eq!(
+            decide(&two_channels).play_method,
+            PlayMethod::DirectPlay,
+            "already stereo"
+        );
+    }
+
+    #[test]
     fn transcode_caps_the_channels() {
         let mut source = source("aac");
         source.streams[0].codec = Some("vc1".to_owned());
@@ -612,6 +646,15 @@ mod tests {
         assert_eq!(indexes(&source, Some(2), &options), [1, 3]);
         source.default_audio_index_source.user = true;
         assert_eq!(indexes(&source, Some(2), &options), [2], "the user's pick");
+        source.default_audio_index_source.user = false;
+        for stream in &mut source.streams {
+            stream.flags.is_default = false;
+        }
+        assert_eq!(
+            indexes(&source, Some(2), &options),
+            [2],
+            "no default track: the selected one (Jellyfin: none)"
+        );
     }
 
     #[test]
