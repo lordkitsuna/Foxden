@@ -1461,3 +1461,9 @@ commit hashes here; `git log --oneline` has them.
 - Findings in `docs/performance.md`: all reviewed queries run in a few
   milliseconds with the expected indexes; no index changes. Phase 8 is
   done.
+
+## Decision: no multiple versions (ADR 0017)
+- The user dropped multiple versions and multi-part videos altogether
+  (*arr keeps one file per item; transcoding covers lower qualities).
+  ADR 0017 fixes how the version endpoints and DTO fields answer; PLAN
+  P10.3 implements them.

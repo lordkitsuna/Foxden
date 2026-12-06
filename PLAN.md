@@ -69,7 +69,7 @@ These decisions are final; do not re-open them.
     writes them, finds extras folders, and only without an NFO parses names
     with a small parser for the user's Sonarr/Radarr formats. One video file
     per item: no multiple versions, multi-part stacks, stub files or 3D
-    filename tags.
+    filename tags; versions are dropped from the API too (ADR 0017).
   - **Read-only:** the server never writes NFOs or artwork into media folders
     (the manager owns them). User edits from the metadata editor are stored in
     the database as field overrides with locks; re-reading an NFO never
@@ -655,7 +655,10 @@ Sources: `Emby.Server.Implementations/Library` (10.2K, resolvers 2.5K),
 Sources: `MediaBrowser.Model/Dlna` (5.1K: StreamBuilder, profiles, conditions).
 - P10.1 Device profile model + condition evaluator.
 - P10.2 `StreamBuilder` port (a/b/c: video, audio, subtitles).
-- P10.3 `MediaInfoController` (PlaybackInfo, LiveStreams open/close).
+- P10.3 `MediaInfoController` (PlaybackInfo, LiveStreams open/close); one
+  media source per item (ADR 0017), and the version endpoints of
+  `VideosController` as ADR 0017 answers them (`MergeVersions` refused,
+  `AlternateSources` delete a no-op, `AdditionalParts` empty).
 - P10.4 Static streaming: `/Videos/{id}/stream`, `/Audio/{id}/stream`, range
   requests, `UniversalAudio`, downloads.
 - P10.5 Server-side stereo downmix preference (ADR 0011): per-user and
