@@ -201,6 +201,23 @@ impl ItemQuery {
         sql
     }
 
+    /// Like [`Self::descendant_counts_sql`], over the linked children of
+    /// `parents` (playlists, collections).
+    pub(crate) fn linked_counts_sql(&self, parents: &[ItemId]) -> QueryBuilder<Postgres> {
+        let mut sql = QueryBuilder::new(
+            "SELECT lc.parent_id AS group_id, count(*) AS total, \
+             count(*) FILTER (WHERE NOT coalesce(played.played, false)) AS unplayed \
+             FROM items i JOIN linked_children lc ON lc.child_id = i.id AND lc.parent_id = ANY(",
+        );
+        sql.push_bind(value_filters::uuids(parents))
+            .push(") LEFT JOIN user_data played ON played.user_id = ")
+            .push_bind(self.user_id)
+            .push(" AND played.data_key = i.user_data_key");
+        self.push_joins_and_filters(LibraryScope::NotInOthers, &mut sql);
+        sql.push(" GROUP BY lc.parent_id");
+        sql
+    }
+
     /// The newest `date_created` of each group of matches (grouped by
     /// `group_key`, an expression over `i`), newest groups first, `limit`
     /// of them; then the oldest of those dates.

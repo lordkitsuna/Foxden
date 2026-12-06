@@ -1427,3 +1427,10 @@ commit hashes here; `git log --oneline` has them.
   items (playlist order, premiere date).
 - Tests: `tests/linked_items.rs` (3); mutation-checked (the playable-only
   filter is equivalent today: adding never stores folders).
+
+## P8.7e2: playlists view, counts, played state
+- jf-db `ItemRepository::linked_counts`; jf-api `UserDataBatch` counts
+  playlists' and collections' linked items, `item_dto::client_type`
+  (`ManualPlaylistsFolder`), the playlists view in `/UserViews`, played
+  marks over linked items.
+- Tests: `tests/linked_items.rs` (now 5); mutation-checked.

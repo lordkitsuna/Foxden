@@ -69,7 +69,8 @@ items (`jf_api::playlist_item_routes`). P8.7d serves collections
 (`jf_api::collection_routes`; the Collections library is a row,
 `jf_library::collections_library`). P8.7e1 shows playlists and collections
 only to users who may see them and lists their items under
-`/Items?parentId=`.
+`/Items?parentId=`. P8.7e2 adds the playlists view, linked item counts and
+played state, and played marks over linked items.
 Phase 7 (library scanning) is in progress: P7.0 gives jf-db a scan
 write path: batch saves (`ItemRepository::save_many`) and ancestor writes
 (`save_ancestors`, subtree moves in `set_ancestors`) that rewrite only
@@ -123,5 +124,5 @@ for P20.9. ADR 0012: wire shape stays exact, values parsed from user data
 may be corrected.
 
 ## Next
-P8.7e2: the playlists view in `/UserViews`, child counts and played state
-of playlists and collections, played marks over linked children.
+P8.7e3: `collapseBoxSetItems` (`CollapseItemsWithinBoxSets`), collection
+ratings from their items; then P8.x and the M2 check-in.

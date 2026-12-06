@@ -103,6 +103,8 @@ pub async fn collection_types(
             types.insert(library.id, collection_type);
         }
     }
+    let playlists = crate::playlist_routes::playlists_folder_id(state);
+    types.insert(playlists, CollectionType::Playlists);
     Ok(types)
 }
 

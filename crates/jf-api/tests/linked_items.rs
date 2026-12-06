@@ -161,3 +161,94 @@ async fn collections_by_premiere_date_and_visibility(pool: PgPool) {
         "no items in libraries"
     );
 }
+
+async fn json_ok(f: &Fixture, token: &str, uri: &str) -> Value {
+    let (status, body) = get(f, token, uri).await;
+    assert_eq!(status, StatusCode::OK, "{uri}: {body}");
+    serde_json::from_str(&body).expect("JSON")
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn the_playlists_view(pool: PgPool) {
+    let f = fixture(pool).await;
+    let admin = f.users[0].simple();
+    let erin = f.users[1].simple();
+    let views = json_ok(&f, "admin-token", &format!("/UserViews?userId={admin}")).await;
+    assert!(!names(&views).contains(&"Playlists"), "no playlists yet");
+    let mix = playlist(&f, &[&f.heat]).await;
+    let views = json_ok(&f, "admin-token", &format!("/UserViews?userId={admin}")).await;
+    let view = views["Items"]
+        .as_array()
+        .expect("views")
+        .iter()
+        .find(|view| view["Name"] == "Playlists")
+        .expect("the playlists view")
+        .clone();
+    assert_eq!(
+        (&view["Type"], &view["CollectionType"]),
+        (&json!("ManualPlaylistsFolder"), &json!("playlists"))
+    );
+    let erin_views = json_ok(&f, "erin-token", &format!("/UserViews?userId={erin}")).await;
+    assert!(
+        !names(&erin_views).contains(&"Playlists"),
+        "erin sees no playlist"
+    );
+    let folder = view["Id"].as_str().expect("an id");
+    let listed = list(
+        &f,
+        "admin-token",
+        &format!("/Items?userId={admin}&parentId={folder}"),
+    )
+    .await;
+    assert_eq!(names(&listed), ["Mix"]);
+    assert_eq!(listed["Items"][0]["Id"], json!(mix));
+    assert_eq!(listed["Items"][0]["ChildCount"], 1, "without the field");
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn counts_and_played_state(pool: PgPool) {
+    let f = fixture(pool).await;
+    let ids = vec![id(&f.heat), id(&f.alien)];
+    let body = json!({"Name": "Films", "Ids": ids, "MediaType": "Video"});
+    let (status, text) = post(&f, "admin-token", "/Playlists", &body).await;
+    assert_eq!(status, StatusCode::OK, "{text}");
+    let films: Value = serde_json::from_str(&text).expect("JSON");
+    let films = films["Id"].as_str().expect("an id").to_owned();
+    let admin = f.users[0].simple();
+    let uri = format!("/Users/{admin}/Items/{films}");
+    let dto = json_ok(&f, "admin-token", &uri).await;
+    assert_eq!(dto["ChildCount"], 2, "{dto}");
+    assert_eq!(
+        (
+            &dto["UserData"]["UnplayedItemCount"],
+            &dto["UserData"]["Played"]
+        ),
+        (&json!(2), &json!(false))
+    );
+    let heat = format!("/UserPlayedItems/{}", id(&f.heat));
+    send(&f, axum::http::Method::POST, "admin-token", &heat, None).await;
+    assert_eq!(
+        json_ok(&f, "admin-token", &uri).await["UserData"]["UnplayedItemCount"],
+        1
+    );
+    let (status, body) = send(
+        &f,
+        axum::http::Method::POST,
+        "admin-token",
+        &format!("/UserPlayedItems/{films}"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let marked: Value = serde_json::from_str(&body).expect("JSON");
+    assert_eq!(
+        (&marked["Played"], &marked["UnplayedItemCount"]),
+        (&json!(true), &json!(0)),
+        "its items marked"
+    );
+    let set = collection(&f, &[&f.heat, &f.alien, &f.bluey]).await;
+    let set_uri = format!("/Users/{admin}/Items/{set}?fields=ChildCount");
+    let dto = json_ok(&f, "admin-token", &set_uri).await;
+    assert_eq!(dto["ChildCount"], 3);
+    assert_eq!(dto["UserData"]["UnplayedItemCount"], 1, "Bluey");
+}

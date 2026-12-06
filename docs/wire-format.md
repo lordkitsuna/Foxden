@@ -1226,3 +1226,14 @@ P8.7e1 (`jf_db::ContentRestrictions`, `jf_api::items_routes`).
   ordering); `parentId=<collection>` lists its items by premiere date
   unless the request sorts. Jellyfin re-sorts a collection by its
   `DisplayOrder` even when the request sorts; we keep the request's.
+- P8.7e2: the playlists folder is among a user's views (`/UserViews`,
+  as the user root's virtual child) when the user may see a playlist in
+  it; it is sent as `ManualPlaylistsFolder` with collection type
+  `playlists`, and `/Items?parentId=` it lists the playlists. Playlist
+  and collection DTOs count their linked items the user may see:
+  `RecursiveItemCount`, `UnplayedItemCount` and played state (playlists
+  only of videos have one; collections always), and `ChildCount` (a
+  playlist's always, `LinkedChildren.Length` in Jellyfin, which also
+  counts items the user can't see or that are gone). Played marks on a
+  playlist or collection mark its linked items; a series inside a
+  collection is marked itself, not its episodes (Jellyfin flattens).

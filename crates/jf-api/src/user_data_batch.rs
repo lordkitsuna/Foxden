@@ -60,7 +60,6 @@ impl<'a> UserDataBatch<'a> {
         if !options.enable_user_data && !wants_children {
             return Ok(batch);
         }
-        let repository = state.database.items();
         if options.enable_user_data {
             let keys: Vec<String> = items
                 .iter()
@@ -70,24 +69,69 @@ impl<'a> UserDataBatch<'a> {
                 batch.data.insert(data.key.clone(), data);
             }
         }
+        batch.load_descendant_counts(state, items).await?;
+        if wants_children {
+            batch.load_child_counts(state, items).await?;
+        }
+        Ok(batch)
+    }
+
+    /// The linked and descendant item counts of the folders that count
+    /// their items.
+    async fn load_descendant_counts(
+        &mut self,
+        state: &AppState,
+        items: &[Item],
+    ) -> Result<(), ApiError> {
+        let repository = state.database.items();
+        let linked: Vec<ItemId> = items
+            .iter()
+            .filter(|item| has_linked_children(item.kind))
+            .map(|item| item.id)
+            .collect();
+        if !linked.is_empty() {
+            let query = ItemQuery {
+                is_virtual: Some(false),
+                ..visible_to(self.user)
+            };
+            for count in repository.linked_counts(&query, &linked).await? {
+                self.descendants.insert(count.folder, count);
+            }
+        }
         let counted: Vec<ItemId> = items
             .iter()
-            .filter(|item| item.is_folder && counts_descendants(item.kind))
+            .filter(|item| {
+                item.is_folder && counts_descendants(item.kind) && !has_linked_children(item.kind)
+            })
             .map(|item| item.id)
             .collect();
         if !counted.is_empty() {
             let query = ItemQuery {
                 is_folder: Some(false),
                 is_virtual: Some(false),
-                ..visible_to(user)
+                ..visible_to(self.user)
             };
             for count in repository.descendant_counts(&query, &counted).await? {
-                batch.descendants.insert(count.folder, count);
+                self.descendants.insert(count.folder, count);
             }
         }
+        Ok(())
+    }
+
+    /// The direct child counts of the folders that count children.
+    async fn load_child_counts(
+        &mut self,
+        state: &AppState,
+        items: &[Item],
+    ) -> Result<(), ApiError> {
+        let repository = state.database.items();
         let parents: Vec<ItemId> = items
             .iter()
-            .filter(|item| item.is_folder && wants_children && !child_count_is_recursive(item.kind))
+            .filter(|item| {
+                item.is_folder
+                    && !child_count_is_recursive(item.kind)
+                    && !has_linked_children(item.kind)
+            })
             .map(|item| item.id)
             .collect();
         if !parents.is_empty() {
@@ -95,13 +139,13 @@ impl<'a> UserDataBatch<'a> {
             let query = ItemQuery {
                 is_virtual: Some(false),
                 exclude_kinds: vec![ItemKind::Episode],
-                ..visible_to(user)
+                ..visible_to(self.user)
             };
             for count in repository.child_counts(&query, &parents).await? {
-                batch.children.insert(count.folder, count.total);
+                self.children.insert(count.folder, count.total);
             }
         }
-        Ok(batch)
+        Ok(())
     }
 
     /// The user the batch is for.
@@ -150,7 +194,7 @@ impl<'a> UserDataBatch<'a> {
         let counts = self.descendants.get(&item.id);
         let total = counts.map_or(0, |count| count.total);
         let recursive = with_recursive.then(|| to_i32(total));
-        if has_played_status(item.kind) {
+        if has_played_status(item) {
             let unplayed = counts.map_or(0, |count| count.unplayed);
             dto.unplayed_item_count = Some(to_i32(unplayed));
             match recursive.filter(|count| *count > 0) {
@@ -168,11 +212,21 @@ impl<'a> UserDataBatch<'a> {
 
     /// Child counts, cumulative runtime and last media added.
     fn add_folder_fields(&self, dto: &mut BaseItemDto, item: &Item, options: &DtoOptions) {
+        let linked_total = || {
+            self.descendants
+                .get(&item.id)
+                .map_or(0, |count| count.total)
+        };
         if child_count_is_recursive(item.kind) {
             dto.child_count = dto.recursive_item_count;
         }
+        if item.kind == ItemKind::Playlist && dto.child_count.is_none() {
+            // `LinkedChildren.Length` when not empty (here: those the
+            // user may see).
+            dto.child_count = Some(linked_total()).filter(|count| *count > 0).map(to_i32);
+        }
         if options.contains_field(ItemFields::ChildCount) && dto.child_count.is_none() {
-            let count = if child_count_is_recursive(item.kind) {
+            let count = if child_count_is_recursive(item.kind) || has_linked_children(item.kind) {
                 self.descendants
                     .get(&item.id)
                     .map_or(0, |count| count.total)
@@ -252,7 +306,7 @@ fn to_i32(count: i64) -> i32 {
 /// Folders whose user data comes from their items
 /// (`SupportsUserDataFromChildren`): not libraries, views and roots ("too
 /// slow" in Jellyfin) or artists accessed by name. Collections and
-/// playlists hold linked items, which come with P8.7.
+/// playlists count their linked items.
 const fn counts_descendants(kind: ItemKind) -> bool {
     matches!(
         kind,
@@ -262,18 +316,33 @@ const fn counts_descendants(kind: ItemKind) -> bool {
             | ItemKind::MusicAlbum
             | ItemKind::MusicArtist
             | ItemKind::PhotoAlbum
+            | ItemKind::Playlist
+            | ItemKind::BoxSet
     )
 }
 
-/// Folders with a played state (`SupportsPlayedStatus`).
-const fn has_played_status(kind: ItemKind) -> bool {
-    matches!(kind, ItemKind::Folder | ItemKind::Series | ItemKind::Season)
+/// Folders whose items are linked, not below them (ADR 0016).
+const fn has_linked_children(kind: ItemKind) -> bool {
+    matches!(kind, ItemKind::Playlist | ItemKind::BoxSet)
+}
+
+/// Folders with a played state (`SupportsPlayedStatus`): playlists only
+/// of videos.
+fn has_played_status(item: &Item) -> bool {
+    match item.kind {
+        ItemKind::Folder | ItemKind::Series | ItemKind::Season | ItemKind::BoxSet => true,
+        ItemKind::Playlist => item.media_type == Some(jf_core::MediaType::Video),
+        _ => false,
+    }
 }
 
 /// Folders whose child count is their recursive item count (`DtoService`
 /// assumes so for albums, seasons and playlists).
 const fn child_count_is_recursive(kind: ItemKind) -> bool {
-    matches!(kind, ItemKind::MusicAlbum | ItemKind::Season)
+    matches!(
+        kind,
+        ItemKind::MusicAlbum | ItemKind::Season | ItemKind::Playlist
+    )
 }
 
 #[cfg(test)]

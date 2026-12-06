@@ -172,7 +172,7 @@ fn search_hint(item: &Item, related: &RelatedItems) -> SearchHint {
         name: item.names.name.clone(),
         index_number: item.index_number,
         parent_index_number: item.parent_index_number,
-        r#type: item_dto::base_item_kind(item.kind),
+        r#type: item_dto::client_type(item.kind),
         media_type: item
             .media_type
             .and_then(|media_type| media_type.as_str().parse().ok())

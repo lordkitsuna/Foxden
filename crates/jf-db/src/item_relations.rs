@@ -84,6 +84,20 @@ impl ItemRepository<'_> {
             .await
     }
 
+    /// For each of `parents` (playlists, collections), its linked
+    /// children matching `query`, and how many of them the query's user
+    /// has not played. Parents without matches are left out.
+    ///
+    /// # Errors
+    /// The query fails.
+    pub async fn linked_counts(
+        &self,
+        query: &ItemQuery,
+        parents: &[ItemId],
+    ) -> Result<Vec<FolderCount>, Error> {
+        self.folder_counts(query.linked_counts_sql(parents)).await
+    }
+
     /// Jellyfin's latest-items cut-off (`GetLatestItemList`): grouping the
     /// matches of `query` by `group`, the newest date added of each of the
     /// `limit` most recently added groups; returns the oldest of those

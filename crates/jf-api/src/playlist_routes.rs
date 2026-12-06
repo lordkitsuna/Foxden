@@ -278,6 +278,28 @@ async fn new_playlist(
     Ok(playlist)
 }
 
+/// The playlists folder's id, whether or not it is stored yet.
+#[must_use]
+pub fn playlists_folder_id(state: &AppState) -> ItemId {
+    new_id(
+        state,
+        ItemKind::PlaylistsFolder,
+        &playlists_folder_path(state),
+        path_case(state),
+    )
+}
+
+fn playlists_folder_path(state: &AppState) -> String {
+    state
+        .environment
+        .paths
+        .data_dir
+        .join("data")
+        .join("playlists")
+        .to_string_lossy()
+        .into_owned()
+}
+
 /// The playlists folder (Jellyfin's `DataPath/playlists`, that is
 /// `<program data>/data/playlists`, under the root folder), stored on
 /// first use.
@@ -287,12 +309,8 @@ async fn new_playlist(
 pub async fn playlists_folder(state: &AppState) -> Result<Item, ApiError> {
     let data_dir = &state.environment.paths.data_dir;
     let case = path_case(state);
-    let path = data_dir
-        .join("data")
-        .join("playlists")
-        .to_string_lossy()
-        .into_owned();
-    let id = new_id(state, ItemKind::PlaylistsFolder, &path, case);
+    let path = playlists_folder_path(state);
+    let id = playlists_folder_id(state);
     if let Some(folder) = item_list::item(state, id).await? {
         return Ok(folder);
     }

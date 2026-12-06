@@ -128,10 +128,21 @@ async fn played_keys(
     if !item.is_folder {
         return Ok(vec![item.user_data_key.clone()]);
     }
+    // Playlists and collections mark their linked items (ADR 0016).
+    let (parent, ids) = if matches!(item.kind, ItemKind::Playlist | ItemKind::BoxSet) {
+        let children = state.database.linked_children().children(item.id).await?;
+        if children.is_empty() {
+            return Ok(Vec::new());
+        }
+        (None, children)
+    } else {
+        (Some(ParentFilter::Descendants(item.id)), Vec::new())
+    };
     let query = ItemQuery {
         user_id: Some(user.id),
         restrictions: Some(ContentRestrictions::for_user(user)),
-        parent: Some(ParentFilter::Descendants(item.id)),
+        parent,
+        ids,
         is_folder: Some(false),
         is_virtual: (played && !user.display_missing_episodes).then_some(false),
         total_count: TotalCount::Skip,

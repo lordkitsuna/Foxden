@@ -53,7 +53,7 @@ pub fn base_item_dto(item: &Item, context: &DtoContext<'_>) -> BaseItemDto {
         id: JfGuid::from(item.id.as_uuid()),
         server_id: Some(context.server_id.to_owned()),
         name: Some(item.names.name.clone()),
-        r#type: base_item_kind(item.kind),
+        r#type: client_type(item.kind),
         is_folder: is_folder(item),
         media_type: media_type(item),
         location_type: Some(location_type(item)),
@@ -113,6 +113,17 @@ pub fn base_item_kind(kind: ItemKind) -> BaseItemKind {
     kind.as_str()
         .parse()
         .expect("ItemKind names are BaseItemKind names")
+}
+
+/// The type sent for an item (`GetClientTypeName`): the playlists folder
+/// is a `ManualPlaylistsFolder`, every other kind its own name.
+#[must_use]
+pub fn client_type(kind: ItemKind) -> BaseItemKind {
+    if kind == ItemKind::PlaylistsFolder {
+        BaseItemKind::ManualPlaylistsFolder
+    } else {
+        base_item_kind(kind)
+    }
 }
 
 /// True for folders, false for playable items (`IHasMediaSources`),

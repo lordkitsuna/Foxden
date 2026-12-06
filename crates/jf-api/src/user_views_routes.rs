@@ -35,6 +35,7 @@ use crate::Negotiation;
 use crate::QueryParams;
 use crate::UserItemTarget;
 use crate::item_list;
+use crate::playlist_routes;
 use crate::user_checks;
 use crate::user_library_routes;
 
@@ -154,7 +155,31 @@ async fn user_libraries(state: &AppState, user: &UserDetails) -> Result<Vec<Item
         total_count: TotalCount::Skip,
         ..ItemQuery::default()
     };
-    Ok(state.database.items().query(&query).await?.items)
+    let mut views = state.database.items().query(&query).await?.items;
+    if let Some(folder) = playlists_view(state, user).await? {
+        views.push(folder);
+    }
+    Ok(views)
+}
+
+/// The playlists folder, a virtual child of the root the user root lists
+/// too, when the user may see a playlist in it (`GetUserViews`).
+async fn playlists_view(state: &AppState, user: &UserDetails) -> Result<Option<Item>, ApiError> {
+    let id = playlist_routes::playlists_folder_id(state);
+    let Some(folder) = item_list::item(state, id).await? else {
+        return Ok(None);
+    };
+    let query = ItemQuery {
+        user_id: Some(user.id),
+        restrictions: Some(ContentRestrictions::for_user(user)),
+        parent: Some(ParentFilter::Children(folder.id)),
+        include_kinds: vec![ItemKind::Playlist],
+        limit: Some(1),
+        total_count: TotalCount::Skip,
+        ..ItemQuery::default()
+    };
+    let any = !state.database.items().query(&query).await?.items.is_empty();
+    Ok(any.then_some(folder))
 }
 
 /// `UserView.IsEligibleForGrouping`: movie, TV and mixed libraries.
