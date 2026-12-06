@@ -245,6 +245,17 @@ fn keep_facts(item: &mut Item, previous: &FileData) {
     }
 }
 
+/// Where to look for one video's sidecars.
+struct VideoFolders {
+    /// The video's position in the scan.
+    index: usize,
+    path: String,
+    folder: PathBuf,
+    metadata: PathBuf,
+    /// Sidecars left out (ADR 0023).
+    hidden: Vec<String>,
+}
+
 /// The sidecars of the scan's videos, by position in `items`: their
 /// folders and internal metadata folders listed once each, on a blocking
 /// thread.
@@ -262,19 +273,33 @@ async fn find_sidecars(items: &[ScannedItem], metadata_dir: &Path) -> HashMap<us
             continue;
         };
         let metadata = sidecar_streams::internal_metadata_folder(metadata_dir, item.id);
-        videos.push((index, path, folder, metadata));
+        let hidden = item
+            .file
+            .as_ref()
+            .map(|file| file.hidden_sidecars.clone())
+            .unwrap_or_default();
+        videos.push(VideoFolders {
+            index,
+            path,
+            folder,
+            metadata,
+            hidden,
+        });
     }
     let found = tokio::task::spawn_blocking(move || {
         let mut folders = Vec::new();
-        for (_, _, folder, metadata) in &videos {
-            folders.push(folder.clone());
-            folders.push(metadata.clone());
+        for video in &videos {
+            folders.push(video.folder.clone());
+            folders.push(video.metadata.clone());
         }
         let listings = sidecar_streams::list_folders(folders);
         let mut found = HashMap::new();
-        for (index, path, folder, metadata) in videos {
-            let mut candidates = listings.get(&folder).cloned().unwrap_or_default();
-            candidates.extend(listings.get(&metadata).cloned().unwrap_or_default());
+        for video in videos {
+            let mut candidates = listings.get(&video.folder).cloned().unwrap_or_default();
+            candidates.extend(listings.get(&video.metadata).cloned().unwrap_or_default());
+            // Sidecars an administrator deleted stay out (ADR 0023).
+            candidates.retain(|candidate| !video.hidden.contains(candidate));
+            let (index, path) = (video.index, video.path);
             let sidecars = Sidecars::find(&path, &candidates);
             if sidecars != Sidecars::default() {
                 found.insert(index, sidecars);

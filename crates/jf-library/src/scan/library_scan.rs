@@ -121,14 +121,7 @@ pub async fn scan_library(
     build::apply_local_metadata(&mut items, &stored, &local).await;
     progress(40.0);
     let metadata_dir = settings.data_dir.join("metadata");
-    let probe = ProbeOptions {
-        cache_dir: settings.cache_dir,
-        metadata_dir: &metadata_dir,
-        parallelism: settings.parallelism,
-        tag_options: tag_options(library),
-        person_ids,
-        hook: settings.probe_hook,
-    };
+    let probe = probe_options(settings, &metadata_dir, tag_options(library));
     build::probe_media(&mut items, &stored, &probe).await;
     drop_hidden_images(&mut items);
     build::read_image_facts(&mut items, settings.parallelism).await;
@@ -217,6 +210,9 @@ fn carry_over(item: &mut Item, previous: &Item) {
     }
     keep_images(item, previous);
     item.hidden_images.clone_from(&previous.hidden_images);
+    if let (Some(file), Some(known)) = (&mut item.file, &previous.file) {
+        file.hidden_sidecars.clone_from(&known.hidden_sidecars);
+    }
     item.dates.date_last_saved = previous.dates.date_last_saved;
     item.dates.date_last_media_added = previous.dates.date_last_media_added;
 }
@@ -258,6 +254,26 @@ fn drop_hidden_images(items: &mut [ScannedItem]) {
                 .iter()
                 .any(|hidden| hidden.hides(image.kind, &image.path))
         });
+    }
+}
+
+/// How a scan (or a one-item refresh) probes, `metadata_dir` being
+/// `<data>/metadata`.
+pub(crate) fn probe_options<'a>(
+    settings: &ScanSettings<'a>,
+    metadata_dir: &'a std::path::Path,
+    tag_options: AudioTagOptions,
+) -> ProbeOptions<'a> {
+    ProbeOptions {
+        cache_dir: settings.cache_dir,
+        metadata_dir,
+        parallelism: settings.parallelism,
+        tag_options,
+        person_ids: PersonIds {
+            data_dir: settings.data_dir,
+            path_case: settings.person_path_case,
+        },
+        hook: settings.probe_hook,
     }
 }
 

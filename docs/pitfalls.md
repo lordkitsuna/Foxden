@@ -531,6 +531,10 @@ SQL were never affected.
 - `.mks` sidecar tracks are cached in a folder of their own
   (`md5_guid(source id + .mks path)`): their file positions would clash
   with the video's own tracks in the source's folder.
+- Hidden sidecars (ADR 0023) live in `item_files.hidden_sidecars`;
+  scans carry them over (`carry_over`) and drop them from the sidecar
+  candidates before matching, so an unchanged video with a hidden sidecar
+  stays unchanged.
 - Only a single-stream sidecar takes the flags from its name; every one
   takes the name's title and language when its probe has none
   (`MergeMetadata`).

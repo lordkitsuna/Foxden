@@ -128,6 +128,9 @@ pub struct FileData {
     /// subtitles, then external audio; Jellyfin's `SubtitleFiles` and
     /// `AudioFiles`): another set on a scan probes it again.
     pub sidecar_files: Vec<String>,
+    /// Sidecar files in the media folder an administrator deleted through
+    /// the API (ADR 0023): the files stay, scans leave them out.
+    pub hidden_sidecars: Vec<String>,
 }
 
 /// Names linked to an item (Jellyfin `ItemValues`), in list order.

@@ -1809,6 +1809,18 @@ limits), then the first source:
   lookup fails and is logged), same 404; `GET
   /Providers/Subtitles/Subtitles/{subtitleId}` 500.
 
+## Subtitle upload and delete (P11.5e2, ADR 0023)
+
+- `POST /Videos/{itemId}/Subtitles` (`SubtitleManagement`, body
+  `UploadSubtitleDto`): 404 unless the user sees a video of that id; 400
+  for a format that is not a subtitle extension (`ass`, `mks`, `sami`,
+  `smi`, `srt`, `ssa`, `sub`, `sup`, `vtt`, any case) or a language with
+  a `/` or `\`; the base64 `Data` (whitespace ignored) saved as
+  `<video stem>.<language lowercased>[.forced][.sdh].<format lowercased>`
+  in the item's metadata folder; 204.
+- `DELETE /Videos/{itemId}/Subtitles/{index}` (`RequiresElevation`): 404
+  unless the user sees the item; 400 for no subtitle stream at that index
+  or one without a file (embedded); 204.
 ## Extensions (`/rs/`, ADR 0005)
 
 Our own routes, outside Jellyfin's spec and `api-coverage`

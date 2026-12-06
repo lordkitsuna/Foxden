@@ -47,6 +47,26 @@ pub struct ScanConfig {
     pub probe_hook: Option<ProbeHook>,
 }
 
+impl ScanConfig {
+    /// The settings of a scan starting now.
+    fn settings(&self) -> ScanSettings<'_> {
+        ScanSettings {
+            data_dir: &self.data_dir,
+            cache_dir: &self.cache_dir,
+            item_path_case: self.item_path_case,
+            person_path_case: self.person_path_case,
+            sort: &self.sort,
+            walk: WalkOptions {
+                parallelism: self.parallelism,
+            },
+            parallelism: self.parallelism,
+            now: Utc::now(),
+            metadata_country_code: &self.metadata_country_code,
+            probe_hook: self.probe_hook.as_ref(),
+        }
+    }
+}
+
 /// Where the coordinator gets its settings.
 pub type ScanConfigSource = Arc<dyn Fn() -> ScanConfig + Send + Sync>;
 
@@ -161,6 +181,16 @@ impl ScanCoordinator {
         }
     }
 
+    /// Probes one item's file and sidecars again and saves its rows (after
+    /// a subtitle upload or delete); `false` when it has no file.
+    ///
+    /// # Errors
+    /// A query fails.
+    pub async fn refresh_item_media(&self, id: ItemId) -> Result<bool, LibraryError> {
+        let config = (self.config)();
+        scan::refresh_item_media(&self.database, id, &config.settings()).await
+    }
+
     /// Removes deleted libraries' items, scans every library, then brings
     /// the by-name items (genres, studios, people, artists) up to date.
     async fn scan_all(&self) -> Result<(), LibraryError> {
@@ -174,20 +204,7 @@ impl ScanCoordinator {
                 progress.queued.remove(&library.id);
                 progress.active.insert(library.id, 0.0);
             }
-            let settings = ScanSettings {
-                data_dir: &config.data_dir,
-                cache_dir: &config.cache_dir,
-                item_path_case: config.item_path_case,
-                person_path_case: config.person_path_case,
-                sort: &config.sort,
-                walk: WalkOptions {
-                    parallelism: config.parallelism,
-                },
-                parallelism: config.parallelism,
-                now: Utc::now(),
-                metadata_country_code: &config.metadata_country_code,
-                probe_hook: config.probe_hook.as_ref(),
-            };
+            let settings = config.settings();
             let report = |share: f64| {
                 self.lock().active.insert(library.id, share);
             };

@@ -2341,3 +2341,13 @@ commit hashes here; `git log --oneline` has them.
   without providers.
 - `api_router::router_from` mounts rows that differ only in parameter
   names under the first row's names.
+
+## P11.5e2: subtitle upload and delete
+- ADR 0023: subtitle edits never touch media folders (uploads in the
+  metadata folder, media-folder sidecars hidden instead of deleted).
+- jf-api `subtitle_edit_routes`; jf-library `scan::refresh_item_media` and
+  `ScanCoordinator::refresh_item_media` (the scan's probe for one item;
+  `ScanConfig::settings`, `library_scan::probe_options`); scans carry and
+  skip hidden sidecars.
+- jf-core `FileData::hidden_sidecars`, migration 0026
+  `item_files.hidden_sidecars`.

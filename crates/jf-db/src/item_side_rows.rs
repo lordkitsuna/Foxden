@@ -173,6 +173,7 @@ struct FileColumns<'a> {
     timestamps: Vec<Option<&'a str>>,
     /// One JSON array per row: arrays of arrays must be rectangular.
     sidecars: Vec<String>,
+    hidden: Vec<String>,
 }
 
 impl<'a> FileColumns<'a> {
@@ -195,12 +196,16 @@ impl<'a> FileColumns<'a> {
             columns
                 .timestamps
                 .push(file.timestamp.map(|timestamp| timestamp.as_str()));
-            columns.sidecars.push(
-                serde_json::to_string(&file.sidecar_files).unwrap_or_else(|_| "[]".to_owned()),
-            );
+            columns.sidecars.push(json_list(&file.sidecar_files));
+            columns.hidden.push(json_list(&file.hidden_sidecars));
         }
         columns
     }
+}
+
+/// `list` as a JSON array of strings.
+fn json_list(list: &[String]) -> String {
+    serde_json::to_string(list).unwrap_or_else(|_| "[]".to_owned())
 }
 
 async fn save_files(
@@ -220,21 +225,24 @@ async fn save_files(
         subtitles,
         timestamps,
         sidecars,
+        hidden,
     } = FileColumns::of(items);
     let deleted = sqlx::query!("DELETE FROM item_files WHERE item_id = ANY($1)", &without)
         .execute(&mut **transaction)
         .await?;
     let saved = sqlx::query!(
         "INSERT INTO item_files (item_id, size, file_modified, container, width, height,
-             total_bitrate, has_subtitles, transport_timestamp, peak_bitrate, sidecar_files)
+             total_bitrate, has_subtitles, transport_timestamp, peak_bitrate, sidecar_files,
+             hidden_sidecars)
          SELECT id, size, modified, container, width, height, bitrate, subtitles,
              stamp, peak,
-             ARRAY(SELECT jsonb_array_elements_text(sidecars::jsonb))
+             ARRAY(SELECT jsonb_array_elements_text(sidecars::jsonb)),
+             ARRAY(SELECT jsonb_array_elements_text(hidden::jsonb))
          FROM unnest($1::uuid[], $2::int8[], $3::timestamptz[], $4::text[],
              $5::int4[], $6::int4[], $7::int4[], $8::bool[], $9::text[], $10::int4[],
-             $11::text[])
+             $11::text[], $12::text[])
              AS u(id, size, modified, container, width, height, bitrate, subtitles,
-                 stamp, peak, sidecars)
+                 stamp, peak, sidecars, hidden)
          ON CONFLICT (item_id) DO UPDATE SET
              size = EXCLUDED.size, file_modified = EXCLUDED.file_modified,
              container = EXCLUDED.container, width = EXCLUDED.width,
@@ -242,7 +250,8 @@ async fn save_files(
              has_subtitles = EXCLUDED.has_subtitles,
              transport_timestamp = EXCLUDED.transport_timestamp,
              peak_bitrate = EXCLUDED.peak_bitrate,
-             sidecar_files = EXCLUDED.sidecar_files
+             sidecar_files = EXCLUDED.sidecar_files,
+             hidden_sidecars = EXCLUDED.hidden_sidecars
          WHERE ROW(item_files.*) IS DISTINCT FROM ROW(EXCLUDED.*)",
         &ids,
         &size as &[Option<i64>],
@@ -255,6 +264,7 @@ async fn save_files(
         &timestamps as &[Option<&str>],
         &peak as &[Option<i32>],
         &sidecars,
+        &hidden,
     )
     .execute(&mut **transaction)
     .await?;

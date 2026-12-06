@@ -107,6 +107,7 @@ async fn every_field_round_trips(pool: PgPool) {
             "/tv/E01.en.srt".to_owned(),
             "/tv/E01.odd\nname.ass".to_owned(),
         ],
+        hidden_sidecars: vec!["/tv/E01.fr.srt".to_owned()],
     });
     items.save(&episode).await.unwrap();
     assert_eq!(items.get(episode.id).await.unwrap(), Some(episode.clone()));

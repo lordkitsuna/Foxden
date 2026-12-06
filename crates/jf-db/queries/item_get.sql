@@ -37,7 +37,8 @@ SELECT i.id, i.kind, i.parent_id, i.top_parent_id, i.owner_id, i.extra_type,
        f.has_subtitles AS "has_subtitles?",
        f.transport_timestamp AS "transport_timestamp?",
        f.peak_bitrate AS "peak_bitrate?",
-       f.sidecar_files AS "sidecar_files?"
+       f.sidecar_files AS "sidecar_files?",
+       f.hidden_sidecars AS "hidden_sidecars?"
 FROM items i
 LEFT JOIN episodes e ON e.item_id = i.id
 LEFT JOIN series s ON s.item_id = i.id
