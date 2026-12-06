@@ -18,6 +18,7 @@ use crate::display_preferences_routes::DISPLAY_PREFERENCES_ROUTES;
 use crate::filters_routes::FILTERS_ROUTES;
 use crate::image_routes::IMAGE_ROUTES;
 use crate::instant_mix_routes::INSTANT_MIX_ROUTES;
+use crate::item_file_routes::ITEM_FILE_ROUTES;
 use crate::item_image_edit_routes::ITEM_IMAGE_EDIT_ROUTES;
 use crate::item_user_data_routes::HIDDEN_ITEM_USER_DATA_ROUTES;
 use crate::item_user_data_routes::ITEM_USER_DATA_ROUTES;
@@ -52,6 +53,7 @@ use crate::suggestions_routes::SUGGESTIONS_ROUTES;
 use crate::system_admin_routes::SYSTEM_ADMIN_ROUTES;
 use crate::system_routes::SYSTEM_ROUTES;
 use crate::tv_shows_routes::TV_SHOWS_ROUTES;
+use crate::universal_audio_routes::UNIVERSAL_AUDIO_ROUTES;
 use crate::user_admin_routes::USER_ADMIN_ROUTES;
 use crate::user_image_routes::HIDDEN_USER_IMAGE_ROUTES;
 use crate::user_image_routes::USER_IMAGE_ROUTES;
@@ -100,6 +102,8 @@ pub const ROUTE_TABLES: &[&[ApiRoute]] = &[
     SPLASHSCREEN_ROUTES,
     STARTUP_ROUTES,
     STREAM_ROUTES,
+    UNIVERSAL_AUDIO_ROUTES,
+    ITEM_FILE_ROUTES,
     SUGGESTIONS_ROUTES,
     SYSTEM_ROUTES,
     SYSTEM_ADMIN_ROUTES,

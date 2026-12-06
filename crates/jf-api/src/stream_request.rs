@@ -39,9 +39,7 @@ impl StreamRequest {
             Some(container) => Some(container),
             None => params.get("container"),
         };
-        if container.is_some_and(|value| !is_valid_container(value)) {
-            return Err(invalid_container());
-        }
+        check_container("container", container)?;
         let static_flag = params.optional_bool("static")?.unwrap_or(false);
         let mut request = Self {
             item_id,
@@ -77,20 +75,25 @@ impl StreamRequest {
     }
 }
 
-/// `EncodingHelper.ContainerValidationRegexStr`:
-/// `^[a-zA-Z0-9\-\._,|]{0,40}$`.
-fn is_valid_container(value: &str) -> bool {
-    value.chars().count() <= 40
-        && value
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '.' | '_' | ',' | '|'))
-}
-
-/// ASP.NET's `RegularExpressionAttribute` failure for `container`.
-fn invalid_container() -> ApiError {
-    let message =
-        r"The field container must match the regular expression '^[a-zA-Z0-9\-\._,|]{0,40}$'.";
-    ApiError::Validation(vec![("container".to_owned(), vec![message.to_owned()])])
+/// `[RegularExpression(EncodingHelper.ContainerValidationRegexStr)]` on
+/// parameter `name`: `^[a-zA-Z0-9\-\._,|]{0,40}$`.
+///
+/// # Errors
+/// The value does not match (ASP.NET's validation problem, 400).
+pub(crate) fn check_container(name: &str, value: Option<&str>) -> Result<(), ApiError> {
+    let is_valid = |value: &str| {
+        value.chars().count() <= 40
+            && value
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '.' | '_' | ',' | '|'))
+    };
+    if value.is_none_or(is_valid) {
+        return Ok(());
+    }
+    let message = format!(
+        r"The field {name} must match the regular expression '^[a-zA-Z0-9\-\._,|]{{0,40}}$'."
+    );
+    Err(ApiError::Validation(vec![(name.to_owned(), vec![message])]))
 }
 
 #[cfg(test)]

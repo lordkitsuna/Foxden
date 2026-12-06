@@ -58,6 +58,8 @@ pub struct FileFacts<'a> {
     pub length: u64,
     pub modified: DateTime<Utc>,
     pub content_type: &'a str,
+    /// `FileDownloadName`: sent as an attachment with this name.
+    pub download_name: Option<&'a str>,
 }
 
 /// `FileResultHelper.SetHeadersAndLog` with range processing on.
@@ -84,47 +86,57 @@ pub fn plan(
         };
     }
     headers.push((header::CONTENT_TYPE, file.content_type.to_owned()));
+    if let Some(name) = file.download_name.filter(|name| !name.is_empty()) {
+        headers.push((header::CONTENT_DISPOSITION, attachment(name)));
+    }
     headers.push((header::ACCEPT_RANGES, "bytes".to_owned()));
     let is_head = method == Method::HEAD;
-    let whole = (file.length > 0).then(|| ByteRange {
-        first: 0,
-        last: file.length - 1,
-    });
-    let full = |mut headers: Vec<(HeaderName, String)>| {
-        headers.push((header::CONTENT_LENGTH, file.length.to_string()));
-        let body = if is_head { None } else { whole };
-        FilePlan {
-            status: StatusCode::OK,
-            headers,
-            body,
-        }
-    };
     let may_range = (is_head || method == Method::GET) && if_range_valid(request, modified);
-    if !may_range {
-        return full(headers);
-    }
-    match requested_range(request, file.length) {
-        RangeRequest::None => full(headers),
+    let range = if may_range {
+        requested_range(request, file.length)
+    } else {
+        RangeRequest::None
+    };
+    ranged(headers, range, file.length, is_head)
+}
+
+/// The answer once the range request is known.
+fn ranged(
+    mut headers: Vec<(HeaderName, String)>,
+    range: RangeRequest,
+    length: u64,
+    is_head: bool,
+) -> FilePlan {
+    let (status, body) = match range {
+        RangeRequest::None => {
+            headers.push((header::CONTENT_LENGTH, length.to_string()));
+            let whole = (length > 0).then(|| ByteRange {
+                first: 0,
+                last: length - 1,
+            });
+            (StatusCode::OK, whole)
+        }
         RangeRequest::Unsatisfiable => {
-            headers.push((header::CONTENT_RANGE, format!("bytes */{}", file.length)));
+            headers.push((header::CONTENT_RANGE, format!("bytes */{length}")));
             headers.push((header::CONTENT_LENGTH, "0".to_owned()));
-            FilePlan {
+            return FilePlan {
                 status: StatusCode::RANGE_NOT_SATISFIABLE,
                 headers,
                 body: None,
-            }
+            };
         }
         RangeRequest::Range(range) => {
-            let content_range = format!("bytes {}-{}/{}", range.first, range.last, file.length);
+            let content_range = format!("bytes {}-{}/{length}", range.first, range.last);
             headers.push((header::CONTENT_RANGE, content_range));
             headers.push((header::CONTENT_LENGTH, range.byte_count().to_string()));
-            let body = (!is_head).then_some(range);
-            FilePlan {
-                status: StatusCode::PARTIAL_CONTENT,
-                headers,
-                body,
-            }
+            (StatusCode::PARTIAL_CONTENT, Some(range))
         }
+    };
+    let body = body.filter(|_| !is_head);
+    FilePlan {
+        status,
+        headers,
+        body,
     }
 }
 
@@ -223,6 +235,44 @@ fn parse_range(text: &str) -> Option<(Option<u64>, Option<u64>)> {
     }
 }
 
+/// `ContentDispositionHeaderValue("attachment")` with `SetHttpFileName`:
+/// `filename` with characters outside printable ASCII replaced by `_`
+/// (per UTF-16 unit) and quoted unless a token, and `filename*` in RFC
+/// 5987 form.
+#[must_use]
+pub fn attachment(name: &str) -> String {
+    let mut plain = String::with_capacity(name.len());
+    for c in name.chars() {
+        match c {
+            ' '..='~' => plain.push(c),
+            _ => plain.push_str(if c.len_utf16() == 2 { "__" } else { "_" }),
+        }
+    }
+    let is_token = !plain.is_empty() && plain.chars().all(is_token_char);
+    let quoted_name = if is_token {
+        plain
+    } else {
+        format!("\"{}\"", plain.replace('\\', "\\\\").replace('"', "\\\""))
+    };
+    let mut encoded = String::from("UTF-8''");
+    for c in name.chars() {
+        if c.is_ascii_alphanumeric() || "!#$&+-.^_`|~".contains(c) {
+            encoded.push(c);
+        } else {
+            let mut bytes = [0_u8; 4];
+            for byte in c.encode_utf8(&mut bytes).bytes() {
+                encoded.push_str(&format!("%{byte:02X}"));
+            }
+        }
+    }
+    format!("attachment; filename={quoted_name}; filename*={encoded}")
+}
+
+/// An RFC 7230 `tchar`.
+fn is_token_char(c: char) -> bool {
+    c.is_ascii_alphanumeric() || "!#$%&'*+-.^_`|~".contains(c)
+}
+
 fn header_date(request: &HeaderMap, name: &HeaderName) -> Option<DateTime<Utc>> {
     let value = request.get(name)?.to_str().ok()?;
     DateTime::parse_from_rfc2822(value.trim())
@@ -244,6 +294,7 @@ pub async fn physical_file(
     request: &HeaderMap,
     path: &Path,
     content_type: &str,
+    download_name: Option<&str>,
 ) -> Result<Response, ApiError> {
     use tokio::io::AsyncReadExt;
     use tokio::io::AsyncSeekExt;
@@ -260,6 +311,7 @@ pub async fn physical_file(
         length: metadata.len(),
         modified,
         content_type,
+        download_name,
     };
     let plan = plan(method, request, facts, Utc::now());
     let body = match plan.body {
@@ -323,6 +375,7 @@ mod tests {
                 length,
                 modified: modified(),
                 content_type: "video/mp4",
+                download_name: None,
             },
             now,
         )
@@ -337,6 +390,49 @@ mod tests {
 
     fn range(first: u64, last: u64) -> Option<ByteRange> {
         Some(ByteRange { first, last })
+    }
+
+    #[test]
+    fn attachments() {
+        for (name, expected) in [
+            (
+                "Heat.mkv",
+                "attachment; filename=Heat.mkv; filename*=UTF-8''Heat.mkv",
+            ),
+            (
+                "Heat (1995).mkv",
+                "attachment; filename=\"Heat (1995).mkv\"; filename*=UTF-8''Heat%20%281995%29.mkv",
+            ),
+            (
+                "Amélie.mkv",
+                "attachment; filename=Am_lie.mkv; filename*=UTF-8''Am%C3%A9lie.mkv",
+            ),
+            (
+                "a🎬b",
+                "attachment; filename=a__b; filename*=UTF-8''a%F0%9F%8E%ACb",
+            ),
+            (
+                r"a\b'c",
+                "attachment; filename=\"a\\\\b'c\"; filename*=UTF-8''a%5Cb%27c",
+            ),
+        ] {
+            assert_eq!(super::attachment(name), expected, "{name}");
+        }
+        let now = modified();
+        for (name, expected) in [(Some("a.mkv"), true), (Some(""), false), (None, false)] {
+            let facts = FileFacts {
+                length: 1,
+                modified: now,
+                content_type: "video/mp4",
+                download_name: name,
+            };
+            let plan = plan(&Method::GET, &HeaderMap::new(), facts, now);
+            assert_eq!(
+                header(&plan, &header::CONTENT_DISPOSITION).is_some(),
+                expected,
+                "{name:?}"
+            );
+        }
     }
 
     #[test]

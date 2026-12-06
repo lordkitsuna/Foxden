@@ -1900,3 +1900,18 @@ commit hashes here; `git log --oneline` has them.
 - matchit 0.8 takes `stream.{container}` beside `stream` (checked).
 - Tests: `file_response` unit tests, `crates/jf-api/tests/stream_routes.rs`
   on real files; mutation-checked.
+
+## P10.4c: universal audio, file and download
+- jf-api `universal_audio_routes` (`GetUniversalAudioStream`: the query's
+  device profile, the PlaybackInfo decision per source, static audio for
+  direct play; transcodes wait for Phases 11 and 12) and
+  `item_file_routes` (`GetFile`, `GetDownload` with the attachment name
+  and symbolic links followed).
+- `file_response::attachment` (ASP.NET `SetHttpFileName`, read from the
+  release/9.0 `ContentDispositionHeaderValue`); `stream_routes::send_stream`
+  shared with universal audio; `stream_request::check_container` for any
+  parameter with Jellyfin's container regex.
+- Not yet: the download activity entry (no activity log).
+- Tests: `crates/jf-api/tests/media_file_routes.rs`; mutation-checked
+  (two equivalent survivors: canonicalizing a path that is not a link,
+  an audio codec profile without conditions).

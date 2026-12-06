@@ -1509,3 +1509,36 @@ GetStreamingState` and ASP.NET's `PhysicalFileResult`
   (`bytes=a-b`, `a-`, `-n`; any unit token; several ranges or an invalid
   one send the whole file; unsatisfiable: 416 with `Content-Range:
   bytes */<length>`), `If-Range` dates. A missing file: 404.
+
+## Item files (`/Items/{itemId}/File`, `/Items/{itemId}/Download`)
+
+`LibraryController.GetFile`/`GetDownload` (`jf_api::item_file_routes`),
+answered like static streams (ranges, conditional requests).
+- `File`: any item the caller can see (404 otherwise); the type by the
+  path's extension (`application/octet-stream` when unknown); no path:
+  400; a folder or a missing file: 404.
+- `Download` (policy `Download`): the item must be downloadable
+  (`CanDownload`: a video, audio, book or photo file, and the user's
+  download right), else 400. `Content-Disposition` as ASP.NET's
+  `SetHttpFileName`: `attachment; filename=<name>; filename*=UTF-8''<name>`,
+  with the file's name minus `"`, non-ASCII as `_` in `filename` (quoted
+  unless a token) and percent-encoded UTF-8 in `filename*`. A symbolic
+  link is followed: the target's extension gives the type, the link's
+  name the file name. Jellyfin's "UserDownloadingContent" activity entry
+  is not written yet (no activity log).
+
+## Universal audio (`/Audio/{itemId}/universal`, GET and HEAD)
+
+`UniversalAudioController` (`jf_api::universal_audio_routes`): the
+playback decision for a profile built from the query (`container` list
+with `container|codec|codec` entries, `transcodingContainer`/`audioCodec`
+default mp3, `transcodingProtocol`, sample rate, bit depth and channel
+limits as one audio codec profile, `new DeviceProfile()`'s 8 Mbps
+limits), then the first source:
+- direct play (`SupportsDirectStream`, which Jellyfin sets for direct
+  play only): the file as a static audio stream (type by the source's
+  container);
+- otherwise HLS or a progressive transcode: 500 until Phases 11 and 12.
+- The requested user (`userId` or the caller) must see the item (404);
+  without a user (an API key naming none) the decision fails: 404, as in
+  Jellyfin. No source at all: 500 (Jellyfin indexes the first source).

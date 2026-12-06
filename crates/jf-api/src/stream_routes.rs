@@ -12,6 +12,7 @@ use axum::http::Method;
 use axum::http::StatusCode;
 use axum::response::Response;
 use axum::routing::on;
+use jf_core::Item;
 use jf_core::ItemId;
 use jf_media::MediaProtocol;
 
@@ -154,34 +155,61 @@ async fn stream(call: StreamCall, kind: StreamKind) -> Result<Response, ApiError
     let info = &call.authorized.auth.info;
     let (_, item) =
         media_info_routes::user_and_item(&call.state, info, None, Some(item_id)).await?;
-    let source = static_stream::source_of(&call.state, &item, &request).await?;
     let wants_static = match kind {
         StreamKind::Video => request.static_flag,
         StreamKind::Audio => request.is_static,
     };
+    let http = HttpCall {
+        method: &call.method,
+        headers: &call.headers,
+        negotiation: &call.negotiation,
+    };
+    send_stream(&call.state, &http, &item, &request, wants_static).await
+}
+
+/// The parts of an HTTP request a file answer reads.
+pub(crate) struct HttpCall<'a> {
+    pub method: &'a Method,
+    pub headers: &'a HeaderMap,
+    pub negotiation: &'a Negotiation,
+}
+
+/// What `GetVideoStream` and `AudioHelper.GetAudioStream` do after
+/// `GetStreamingState`: the file as it is when `wants_static`, else a
+/// transcode (not before Phase 12).
+///
+/// # Errors
+/// The source is unknown or not a local file, or a transcode is asked.
+pub(crate) async fn send_stream(
+    state: &AppState,
+    http: &HttpCall<'_>,
+    item: &Item,
+    request: &StreamRequest,
+    wants_static: bool,
+) -> Result<Response, ApiError> {
+    let source = static_stream::source_of(state, item, request).await?;
     if !wants_static {
         return Err(no_transcoder());
     }
     if source.protocol != MediaProtocol::File {
         // Jellyfin proxies static HTTP sources; remote sources are not
         // proxied yet.
-        let text = format!(
-            "Input protocol {} cannot be streamed statically",
-            source.protocol.as_str()
-        );
-        return user_checks::status_text(&call.negotiation, StatusCode::BAD_REQUEST, &text);
+        let protocol = source.protocol.as_str();
+        let text = format!("Input protocol {protocol} cannot be streamed statically");
+        return user_checks::status_text(http.negotiation, StatusCode::BAD_REQUEST, &text);
     }
     // Jellyfin transcodes DVD and Blu-ray folders even when asked for
     // the file; library sources are always plain video files.
     let path = source.path.as_deref().unwrap_or_default();
-    let container = static_stream::output_container(&request, &source);
+    let container = static_stream::output_container(request, &source);
     let content_type = static_stream::content_type(&container, path);
-    file_response::physical_file(&call.method, &call.headers, Path::new(path), &content_type).await
+    let path = Path::new(path);
+    file_response::physical_file(http.method, http.headers, path, &content_type, None).await
 }
 
 /// A request Jellyfin would transcode: no transcoder before Phase 12,
 /// answered as Jellyfin answers an ffmpeg that cannot start.
-fn no_transcoder() -> ApiError {
+pub(crate) fn no_transcoder() -> ApiError {
     tracing::warn!("a stream asked for transcoding, which is not available yet");
     ApiError::Exception(StatusCode::INTERNAL_SERVER_ERROR)
 }
