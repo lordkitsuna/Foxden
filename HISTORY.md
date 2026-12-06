@@ -2351,3 +2351,7 @@ commit hashes here; `git log --oneline` has them.
   skip hidden sidecars.
 - jf-core `FileData::hidden_sidecars`, migration 0026
   `item_files.hidden_sidecars`.
+
+## PLAN: P11.6 moved to P12.3b
+- The audio-only transcode path needs the ffmpeg runner (P12.2) and the
+  software argument builder (P12.3); Phase 11 ends with P11.5.

@@ -913,8 +913,8 @@ Sources: `MediaBrowser.Model/Dlna` (5.1K: StreamBuilder, profiles, conditions).
       deleting an upload deletes its file, deleting a media-folder sidecar
       hides it from later scans; the item's streams are refreshed at once
       (the scan's probe for one item).
-- P11.6 Audio-only transcode path for audio-codec mismatch (video copied;
-  audio through the backend chain, i.e. ffmpeg until Phase 17 makes it native).
+- P11.6 Moved to Phase 12 as P12.3b (it needs the ffmpeg runner and the
+  argument builder of P12.2 and P12.3).
 
 ### Phase 12: Playback III: backend chain + ffmpeg fallback (software only)
 Sources: `TranscodeManager`, `EncodingJobInfo`, and from `EncodingHelper.cs`
@@ -930,6 +930,9 @@ are replaced by the GPU pipeline (Phase 16).
   transcodes. Stereo downmix filters for all five `DownMixStereoAlgorithm`
   values plus `DownMixAudioBoost`, as `EncodingHelper` builds them, with
   Dave750 as our default (ADR 0011).
+- P12.3b (was P11.6) Audio-only transcode path for audio-codec mismatch
+  (video copied; audio through the backend chain, i.e. ffmpeg until Phase
+  17 makes it native).
 - P12.4 Software tone mapping (jellyfin-ffmpeg `tonemapx`) and subtitle
   burn-in arguments.
 - **Milestone M4 (MVP server):** every file in a movies/TV/music library plays

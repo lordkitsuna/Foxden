@@ -312,6 +312,7 @@ may be corrected.
 ## Next
 M3 is checked in (2026-12-06): the user keeps ADR 0020 and will test with
 real clients later, without blocking Phase 11; ADR 0021 (subtitles ready
-before playback) is added to P11.5 and P15.6. Next: P11.6 (audio-only
-transcode for an audio codec mismatch: video copied, audio through the
-backend chain, i.e. ffmpeg until Phase 17).
+before playback) is added to P11.5 and P15.6. P11.6 moved to Phase 12 as
+P12.3b (it needs ffmpeg), so Phase 11 is done. Next: P12.1 (the backend
+chain: `MediaBackend`, ordered selection, `FallbackPolicy`, PlaybackInfo
+error reporting, the ffmpeg startup check).
