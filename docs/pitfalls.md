@@ -192,3 +192,11 @@ runtime would miss statements run on other workers. Compare a request
 before and after doubling the data, not a page of 1 against a page of
 100: batch queries for kinds absent from a small page are skipped, which
 is not a per-item query.
+
+## File times and PostgreSQL precision
+
+File systems report nanoseconds; PostgreSQL `timestamptz` keeps
+microseconds (sqlx truncates when encoding). The walk truncates entry
+times to microseconds, so a time read back from the database compares
+equal to a fresh one in Rust (image carry-over needs it). Comparisons in
+SQL were never affected.

@@ -12,8 +12,14 @@ use jf_core::MediaType;
 
 use crate::build::BuildContext;
 use crate::build::ScannedItem;
+use crate::build::artwork;
 use crate::build::extra_items;
+use crate::metadata::FolderEntry;
+use crate::metadata::ImageOwner;
+use crate::metadata::ImageOwnerKind;
+use crate::metadata::SeasonContext;
 use crate::resolve::ResolvedEpisode;
+use crate::resolve::ResolvedSeason;
 use crate::resolve::ResolvedSeries;
 use crate::walk::FolderTree;
 
@@ -36,23 +42,19 @@ pub fn series_items(
         );
         item.links.parent_id = Some(library.item.id);
         item.dates.production_year = series.production_year;
+        item.images = artwork::artwork(
+            tree,
+            &folder_owner(ImageOwnerKind::Series, &series.path),
+            &series.path,
+        );
+        let series_entries = artwork::folder_entries(tree, &series.path);
         let mut scanned = ScannedItem::new(item, library.child_ancestors());
         scanned.item.provider_ids = series.provider_ids.clone();
         scanned.nfo.clone_from(&series.nfo);
         let series_id = scanned.item.id;
         let mut seasons: HashMap<PathBuf, ScannedItem> = HashMap::new();
         for season in &series.seasons {
-            let mut item = context.new_item(
-                ItemKind::Season,
-                tree.entry(&season.path),
-                &season.path,
-                &season.name,
-            );
-            item.links.parent_id = Some(series_id);
-            item.links.series_id = Some(series_id);
-            item.index_number = season.index_number;
-            let mut season_item = ScannedItem::new(item, scanned.child_ancestors());
-            season_item.nfo.clone_from(&season.nfo);
+            let season_item = season_item(context, tree, series, season, &scanned, &series_entries);
             seasons.insert(season.path.clone(), season_item);
         }
         let mut episodes = Vec::new();
@@ -73,6 +75,46 @@ pub fn series_items(
         items.extend(extras);
     }
     items
+}
+
+/// A season of `series` (its item `parent`), with its artwork.
+fn season_item(
+    context: &BuildContext<'_>,
+    tree: &FolderTree,
+    series: &ResolvedSeries,
+    season: &ResolvedSeason,
+    parent: &ScannedItem,
+    series_entries: &[FolderEntry],
+) -> ScannedItem {
+    let mut item = context.new_item(
+        ItemKind::Season,
+        tree.entry(&season.path),
+        &season.path,
+        &season.name,
+    );
+    item.links.parent_id = Some(parent.item.id);
+    item.links.series_id = Some(parent.item.id);
+    item.index_number = season.index_number;
+    let owner = ImageOwner {
+        kind: ImageOwnerKind::Season,
+        path: &season.path,
+        in_mixed_folder: false,
+        season: season.index_number.map(|number| SeasonContext {
+            number,
+            name: &season.name,
+            series_entries,
+        }),
+    };
+    // A season folder that is the series folder has no images of
+    // its own there.
+    item.images = if season.path == series.path {
+        Vec::new()
+    } else {
+        artwork::artwork(tree, &owner, &season.path)
+    };
+    let mut season_item = ScannedItem::new(item, parent.child_ancestors());
+    season_item.nfo.clone_from(&season.nfo);
+    season_item
 }
 
 fn episode_item(
@@ -105,7 +147,18 @@ fn episode_item(
         ..EpisodeData::default()
     });
     item.file = Some(tree.file_data(&episode.path));
+    item.images = artwork::episode_artwork(tree, &episode.path);
     let mut scanned = ScannedItem::new(item, parent.child_ancestors());
     scanned.nfo.clone_from(&episode.nfo);
     scanned
+}
+
+/// An owner whose image files are in its own folder.
+pub(crate) const fn folder_owner(kind: ImageOwnerKind, path: &std::path::Path) -> ImageOwner<'_> {
+    ImageOwner {
+        kind,
+        path,
+        in_mixed_folder: false,
+        season: None,
+    }
 }

@@ -112,7 +112,9 @@ pub async fn walk(root: &Path, options: WalkOptions) -> io::Result<FolderTree> {
 async fn child_jobs(listing: &FolderListing, visited: &mut HashSet<PathBuf>) -> Vec<FolderJob> {
     let mut jobs = Vec::new();
     for entry in &listing.entries {
-        let listed = !entry.ignored || listing.extras_folders.contains(&entry.path);
+        let listed = !entry.ignored
+            || listing.extras_folders.contains(&entry.path)
+            || is_artwork_folder(entry);
         if !entry.is_directory || !listed {
             continue;
         }
@@ -188,6 +190,15 @@ async fn list_folder(job: FolderJob) -> io::Result<FolderListing> {
     })
 }
 
+/// `extrafanart` (backdrops) and `metadata` (episode thumbnails): ignored
+/// by the resolvers, listed for artwork discovery.
+fn is_artwork_folder(entry: &ScannedEntry) -> bool {
+    entry.is_directory
+        && ["extrafanart", "metadata"]
+            .iter()
+            .any(|name| entry.name().eq_ignore_ascii_case(name))
+}
+
 /// A folder named like an extras folder that no ignore pattern skips.
 fn is_extras_folder(entry: &ScannedEntry) -> bool {
     entry.is_directory
@@ -208,9 +219,15 @@ async fn scanned_entry(path: PathBuf) -> ScannedEntry {
     } else {
         metadata.as_ref().map_or(0, std::fs::Metadata::len)
     };
+    // Microseconds, as PostgreSQL stores them (sqlx truncates), so times
+    // read back compare equal to fresh ones.
     let modified = metadata
         .and_then(|metadata| metadata.modified().ok())
-        .map(DateTime::<Utc>::from);
+        .map(|time| {
+            use chrono::SubsecRound;
+
+            DateTime::<Utc>::from(time).trunc_subsecs(6)
+        });
     ScannedEntry {
         path,
         is_directory,

@@ -634,7 +634,15 @@ Sources: `Emby.Server.Implementations/Library` (10.2K, resolvers 2.5K),
 - P9.1 Image store: serve the local artwork found in P6.5; fetch-on-first-use
   of NFO image URLs into the cache (`Metadata.FetchNfoImageUrls`).
   Embedded cover art (attached-picture streams the probe reports, as
-  Jellyfin's `EmbeddedImageProvider` picks them) is extracted here too.
+  Jellyfin's `EmbeddedImageProvider` picks them) is extracted here too. Split:
+  - P9.1a Scans store each item's local artwork (`Item::images`, the
+    `item_images` table, rewritten only when changed; sizes and blurhashes
+    kept while the file is unchanged).
+  - P9.1b DTO image fields: `ImageTags`, `BackdropImageTags`, blurhashes,
+    and the series/album/parent image tags and ids.
+  - P9.1c Embedded cover art (audio attached pictures) extracted to the
+    cache as the item's primary image.
+  - P9.1d NFO image URLs fetched into the cache on first use.
 - P9.2 Processing: decode, resize/crop, JPEG/PNG/WebP output, blurhash, cache
   keyed like Jellyfin's image tags (plus the output format).
 - P9.2b JPEG XL output (ADR 0008), optional at build time: features

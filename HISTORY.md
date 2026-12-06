@@ -1467,3 +1467,17 @@ commit hashes here; `git log --oneline` has them.
   (*arr keeps one file per item; transcoding covers lower qualities).
   ADR 0017 fixes how the version endpoints and DTO fields answer; PLAN
   P10.3 implements them.
+
+## P9.1a: scans store local artwork
+- PLAN: P9.1 split into a (store local artwork), b (DTO image fields),
+  c (embedded cover art), d (NFO image URLs).
+- jf-core `ItemImage`, `Item::images`; jf-db `item_images` load and save
+  with the other item lists (only changed rows written).
+- jf-library `build::artwork` (P6.5's finders on the walked folders)
+  for movies (own or mixed folder), series, seasons (series folder
+  names first), episodes (beside them and `metadata/`), artists and
+  albums; the walk lists `extrafanart/` and `metadata/` (still ignored
+  by the resolvers) and keeps file times to microseconds; scans keep an
+  unchanged file's size and blurhash.
+- Tests: `jf-db/tests/item_writes.rs`, `jf-library/tests/library_items.rs`,
+  `library_scan.rs` (unchanged artwork writes nothing); mutation-checked.

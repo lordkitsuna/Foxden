@@ -11,6 +11,9 @@ use jf_naming::extensions;
 
 use crate::build::BuildContext;
 use crate::build::ScannedItem;
+use crate::build::artwork;
+use crate::build::series_items;
+use crate::metadata::ImageOwnerKind;
 use crate::resolve::ResolvedMusic;
 use crate::walk::FolderTree;
 
@@ -34,6 +37,8 @@ pub fn music_items(
             &artist.name,
         );
         item.links.parent_id = Some(library.item.id);
+        let owner = series_items::folder_owner(ImageOwnerKind::MusicArtist, &artist.path);
+        item.images = artwork::artwork(tree, &owner, &artist.path);
         artists.insert(&artist.path, items.len());
         let mut scanned = ScannedItem::new(item, library.child_ancestors());
         scanned.nfo.clone_from(&artist.nfo);
@@ -56,6 +61,8 @@ pub fn music_items(
         );
         item.links.parent_id = Some(parent.item.id);
         item.dates.production_year = album.production_year;
+        let owner = series_items::folder_owner(ImageOwnerKind::MusicAlbum, &album.path);
+        item.images = artwork::artwork(tree, &owner, &album.path);
         let mut scanned = ScannedItem::new(item, parent.child_ancestors());
         scanned.item.values.album_artists.extend(artist_name);
         scanned.nfo.clone_from(&album.nfo);

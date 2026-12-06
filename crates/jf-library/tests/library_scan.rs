@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 
 use chrono::Utc;
+use jf_core::ImageType;
 use jf_core::ItemId;
 use jf_core::ItemKind;
 use jf_core::Library;
@@ -424,5 +425,122 @@ async fn unmonitored_libraries_wait_for_a_scan(pool: PgPool) {
     assert!(
         !monitored_change_scanned(pool, false).await,
         "no scan without the monitor"
+    );
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn local_artwork_is_stored_and_kept(pool: PgPool) {
+    let f = Fixture::new(pool).await;
+    let heat = f.media().join("Heat (1995)");
+    for name in [
+        "poster.jpg",
+        "clearlogo.png",
+        "fanart.jpg",
+        "extrafanart/fanart2.jpg",
+    ] {
+        let path = heat.join(name);
+        fs::create_dir_all(path.parent().expect("parent")).expect("folder");
+        fs::write(&path, "image").expect("image");
+    }
+    f.scan(5).await;
+    let heat_id = ItemId::from_key(
+        ItemKind::Movie,
+        &heat.join("Heat (1995).mp4").to_string_lossy(),
+        DATA_DIR,
+        PathCase::Sensitive,
+    )
+    .expect("id");
+    let stored = f
+        .database
+        .items()
+        .get(heat_id)
+        .await
+        .expect("reads")
+        .expect("stored");
+    let kinds: Vec<(ImageType, String)> = stored
+        .images
+        .iter()
+        .map(|image| {
+            let name = Path::new(&image.path)
+                .file_name()
+                .expect("name")
+                .to_string_lossy();
+            (image.kind, name.into_owned())
+        })
+        .collect();
+    assert_eq!(
+        kinds,
+        [
+            (ImageType::Backdrop, "fanart.jpg".to_owned()),
+            (ImageType::Backdrop, "fanart2.jpg".to_owned()),
+            (ImageType::Logo, "clearlogo.png".to_owned()),
+            (ImageType::Primary, "poster.jpg".to_owned()),
+        ],
+        "found, in order within each kind (loaded by kind name)"
+    );
+    assert!(
+        stored
+            .images
+            .iter()
+            .all(|image| image.date_modified.is_some())
+    );
+    sqlx::query("UPDATE item_images SET width = 1000, height = 1500, blurhash = 'x'")
+        .execute(&f.pool)
+        .await
+        .expect("reads images");
+    let before = f.row_versions().await;
+    let report = f.scan(6).await;
+    assert_eq!(report.rows_written, 0, "unchanged artwork writes nothing");
+    assert_eq!(f.row_versions().await, before);
+    let poster = |item: &jf_core::Item| {
+        item.images
+            .iter()
+            .find(|image| image.kind == ImageType::Primary)
+            .cloned()
+            .expect("a poster")
+    };
+    let kept = f
+        .database
+        .items()
+        .get(heat_id)
+        .await
+        .expect("reads")
+        .expect("stored");
+    assert_eq!(
+        (poster(&kept).width, poster(&kept).blurhash.as_deref()),
+        (1000, Some("x"))
+    );
+    let later = std::time::SystemTime::now() + std::time::Duration::from_secs(60);
+    fs::File::options()
+        .write(true)
+        .open(heat.join("poster.jpg"))
+        .expect("opens")
+        .set_modified(later)
+        .expect("touches");
+    fs::remove_file(heat.join("clearlogo.png")).expect("removes");
+    f.scan(120).await;
+    let changed = f
+        .database
+        .items()
+        .get(heat_id)
+        .await
+        .expect("reads")
+        .expect("stored");
+    assert_eq!(poster(&changed).width, 0, "a changed file is read again");
+    assert!(
+        changed
+            .images
+            .iter()
+            .all(|image| image.kind != ImageType::Logo),
+        "removed"
+    );
+    let backdrop = changed
+        .images
+        .iter()
+        .find(|image| image.kind == ImageType::Backdrop);
+    assert_eq!(
+        backdrop.map(|image| image.width),
+        Some(1000),
+        "unchanged ones keep theirs"
     );
 }

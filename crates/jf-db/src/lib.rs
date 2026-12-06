@@ -13,6 +13,7 @@ mod display_preferences_repository;
 mod error;
 mod item_ancestors;
 mod item_columns;
+mod item_images;
 mod item_lists;
 mod item_query;
 mod item_relations;

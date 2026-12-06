@@ -6,6 +6,7 @@ use serde_json::Value;
 
 use crate::ExtraType;
 use crate::ItemId;
+use crate::ItemImage;
 use crate::ItemKind;
 use crate::ItemPerson;
 use crate::MediaType;
@@ -165,6 +166,8 @@ pub struct Item {
     pub provider_ids: ProviderIds,
     pub values: ItemValues,
     pub people: Vec<ItemPerson>,
+    /// Image files, in order within each kind (`item_images`).
+    pub images: Vec<ItemImage>,
 }
 
 impl Item {
@@ -264,6 +267,7 @@ impl Item {
             provider_ids: ProviderIds::default(),
             values: ItemValues::default(),
             people: Vec::new(),
+            images: Vec::new(),
         }
     }
 }

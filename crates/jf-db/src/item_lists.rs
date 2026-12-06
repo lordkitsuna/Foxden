@@ -1,5 +1,5 @@
 //! An item's provider ids, values (genres, studios, tags, artists, album
-//! artists) and people: loaded for a batch of items with one query per
+//! artists), people and images: loaded for a batch of items with one query per
 //! table, saved for a batch with set-based statements that leave rows
 //! already right untouched.
 
@@ -13,6 +13,7 @@ use sqlx::PgConnection;
 use uuid::Uuid;
 
 use crate::Error;
+use crate::item_images;
 
 /// The `item_values.kind` of each list, in `ItemValues` field order.
 const VALUE_KINDS: [&str; 5] = ["Genre", "Studio", "Tag", "Artist", "AlbumArtist"];
@@ -77,7 +78,7 @@ pub(crate) async fn load_item_lists(
             sort_order: row.sort_order,
         });
     }
-    Ok(())
+    item_images::load_images(connection, items, &index).await
 }
 
 /// Saves the provider ids, values and people of a batch. Returns how many
@@ -90,6 +91,7 @@ pub(crate) async fn save_item_lists(
     let mut written = save_provider_ids(connection, &ids, items).await?;
     written += save_values(connection, &ids, items).await?;
     written += save_people(connection, &ids, items).await?;
+    written += item_images::save_images(connection, &ids, items).await?;
     Ok(written)
 }
 

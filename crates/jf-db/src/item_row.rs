@@ -200,6 +200,7 @@ impl TryFrom<ItemRow> for Item {
             provider_ids: ProviderIds::default(),
             values: ItemValues::default(),
             people: Vec::new(),
+            images: Vec::new(),
         })
     }
 }

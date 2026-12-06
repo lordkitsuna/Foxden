@@ -178,6 +178,11 @@ pub async fn add_user(
 }
 
 pub async fn fixture(pool: PgPool) -> Fixture {
+    // Boxed: the setup future is large (clippy `large_futures`).
+    Box::pin(build_fixture(pool)).await
+}
+
+async fn build_fixture(pool: PgPool) -> Fixture {
     let dirs = tempfile::tempdir().expect("temp dir");
     let config = Arc::new(ConfigStore::open(dirs.path()).expect("config"));
     let mut server = (*config.server()).clone();

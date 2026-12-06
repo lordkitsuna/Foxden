@@ -333,3 +333,127 @@ async fn tracks() {
     );
     assert!(loose.item.values.album_artists.is_empty(), "no artist");
 }
+
+/// The image files of an item, as (kind, file name).
+fn images(scanned: &ScannedItem) -> Vec<(jf_core::ImageType, String)> {
+    scanned
+        .item
+        .images
+        .iter()
+        .map(|image| {
+            let name = Path::new(&image.path).file_name().expect("name");
+            (image.kind, name.to_string_lossy().into_owned())
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn artwork_of_shows() {
+    use jf_core::ImageType::Backdrop;
+    use jf_core::ImageType::Primary;
+
+    let shows = build(
+        LibraryType::TvShows,
+        &[
+            "Show/poster.jpg",
+            "Show/season01-poster.jpg",
+            "Show/Season 01/Show - S01E01.mkv",
+            "Show/Season 01/Show - S01E01-thumb.jpg",
+            "Show/Season 01/fanart.jpg",
+            "Show/Season 02/Show - S02E01.mkv",
+            "Show/Season 02/metadata/Show - S02E01.jpg",
+        ],
+    )
+    .await;
+    assert_eq!(
+        images(shows.find(ItemKind::Series, "Show")),
+        [(Primary, "poster.jpg".to_owned())]
+    );
+    assert_eq!(
+        images(shows.find(ItemKind::Season, "Season 1")),
+        [
+            (Primary, "season01-poster.jpg".to_owned()),
+            (Backdrop, "fanart.jpg".to_owned())
+        ],
+        "from the series folder, then its own"
+    );
+    let first = shows
+        .items
+        .iter()
+        .find(|item| item.item.index_number == Some(1) && item.item.kind == ItemKind::Episode);
+    assert_eq!(
+        images(first.expect("S01E01")),
+        [(Primary, "Show - S01E01-thumb.jpg".to_owned())]
+    );
+    let second = shows
+        .items
+        .iter()
+        .find(|item| item.item.parent_index_number == Some(2));
+    assert_eq!(
+        images(second.expect("S02E01")),
+        [(Primary, "Show - S02E01.jpg".to_owned())],
+        "metadata folder"
+    );
+}
+
+#[tokio::test]
+async fn artwork_of_music() {
+    use jf_core::ImageType::Primary;
+    use jf_core::ImageType::Thumb;
+
+    let music = build(
+        LibraryType::Music,
+        &[
+            "Band/folder.jpg",
+            "Band/Album/01 Song.flac",
+            "Band/Album/cover.jpg",
+            "Band/Album/landscape.jpg",
+        ],
+    )
+    .await;
+    assert_eq!(
+        images(music.find(ItemKind::MusicArtist, "Band")),
+        [(Primary, "folder.jpg".to_owned())]
+    );
+    assert_eq!(
+        images(music.find(ItemKind::MusicAlbum, "Album")),
+        [
+            (Primary, "cover.jpg".to_owned()),
+            (Thumb, "landscape.jpg".to_owned())
+        ]
+    );
+}
+
+#[tokio::test]
+async fn artwork_of_movies_in_shared_folders() {
+    use jf_core::ImageType::Primary;
+
+    let movies = build(
+        LibraryType::Movies,
+        &[
+            "A (2001).mkv",
+            "A (2001)-poster.jpg",
+            "poster.jpg",
+            "B (2002).mkv",
+        ],
+    )
+    .await;
+    let mixed = movies
+        .items
+        .iter()
+        .find(|item| item.item.kind == ItemKind::Movie && item.item.names.name.starts_with('A'));
+    assert_eq!(
+        images(mixed.expect("A")),
+        [(Primary, "A (2001)-poster.jpg".to_owned())],
+        "mixed folder: named only"
+    );
+    let other = movies
+        .items
+        .iter()
+        .find(|item| item.item.kind == ItemKind::Movie && item.item.names.name.starts_with('B'));
+    assert_eq!(
+        images(other.expect("B")),
+        [],
+        "a shared poster.jpg is no one's"
+    );
+}

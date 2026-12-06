@@ -76,7 +76,10 @@ collections from their items. P8.7 is done.
 P8.x1 checks that list endpoints run a constant number of statements
 (`tests/query_counts.rs`); next up is batched. P8.x2 reviewed the query
 plans on a 5000-item library (`docs/performance.md`): no index changes.
-Phase 8 is done.
+Phase 8 is done; M2 checked in with the user (2026-12-05), who also
+dropped multiple versions (ADR 0017).
+Phase 9 (images) has started; P9.1 is split into a-d. P9.1a stores each
+item's local artwork on scans (`Item::images`, `item_images`).
 Phase 7 (library scanning) is in progress: P7.0 gives jf-db a scan
 write path: batch saves (`ItemRepository::save_many`) and ancestor writes
 (`save_ancestors`, subtree moves in `set_ancestors`) that rewrite only
@@ -130,6 +133,5 @@ for P20.9. ADR 0012: wire shape stays exact, values parsed from user data
 may be corrected.
 
 ## Next
-Milestone M2 check-in with the user (browsing movies, TV and music in an
-official client; images come in Phase 9, playback in Phase 10). Then
-Phase 9 (images, `jf-images`).
+P9.1b: DTO image fields (`ImageTags`, `BackdropImageTags`, blurhashes,
+series/album/parent image tags).

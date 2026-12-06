@@ -1,5 +1,6 @@
 //! Building items from resolved files and folders.
 
+mod artwork;
 mod build_context;
 mod extra_items;
 mod key_assignment;

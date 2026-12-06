@@ -188,6 +188,18 @@ fn carry_over(item: &mut Item, previous: &Item) {
         item.dates.date_modified = previous.dates.date_modified;
     }
     item.data.clone_from(&previous.data);
+    // What was read from an image file holds while it is unchanged.
+    for image in &mut item.images {
+        if let Some(known) = previous
+            .images
+            .iter()
+            .find(|known| known.is_same_file(image))
+        {
+            image.width = known.width;
+            image.height = known.height;
+            image.blurhash.clone_from(&known.blurhash);
+        }
+    }
     item.dates.date_last_saved = previous.dates.date_last_saved;
     item.dates.date_last_media_added = previous.dates.date_last_media_added;
 }

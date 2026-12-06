@@ -88,8 +88,8 @@ async fn entries_are_listed_and_marked() {
         "top-level folder listed"
     );
     assert!(
-        !tree.contains(&movie.join("extrafanart")),
-        "ignored folders not listed"
+        tree.contains(&movie.join("extrafanart")),
+        "artwork folders listed, though ignored"
     );
     assert_eq!(
         names(&tree, &movie.join("Trailers")),
@@ -185,8 +185,8 @@ async fn symlink_loops_end() {
     );
     assert_eq!(
         tree.folder_count(),
-        5,
-        "root, Extras, the movie, its Trailers, Linked"
+        6,
+        "root, Extras, the movie, its Trailers and extrafanart, Linked"
     );
 }
 

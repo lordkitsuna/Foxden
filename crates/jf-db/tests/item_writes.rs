@@ -292,3 +292,81 @@ async fn moving_a_folder_moves_its_subtree(pool: PgPool) {
         "a repeated move writes nothing"
     );
 }
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn images_save_in_order_and_rewrite_only_changes(pool: PgPool) {
+    use jf_core::ImageType;
+    use jf_core::ItemImage;
+
+    let database = Database::from_pool(pool.clone()).await.expect("migrates");
+    let mut movie = item(ItemKind::Movie, "/movies/Heat.mkv");
+    movie.images = vec![
+        ItemImage::new(
+            ImageType::Primary,
+            "/movies/Heat-poster.jpg".to_owned(),
+            Some(at(1)),
+        ),
+        ItemImage::new(
+            ImageType::Backdrop,
+            "/movies/Heat-fanart.jpg".to_owned(),
+            Some(at(2)),
+        ),
+        ItemImage::new(
+            ImageType::Backdrop,
+            "/movies/Heat-fanart1.jpg".to_owned(),
+            None,
+        ),
+    ];
+    movie.images[0].width = 1000;
+    movie.images[0].blurhash = Some("LEHV6n".to_owned());
+    let items = database.items();
+    items
+        .save_many(std::slice::from_ref(&movie))
+        .await
+        .expect("saves");
+    let stored = items.get(movie.id).await.expect("reads").expect("stored");
+    let order: Vec<&str> = stored
+        .images
+        .iter()
+        .map(|image| image.path.as_str())
+        .collect();
+    assert_eq!(
+        order,
+        [
+            "/movies/Heat-fanart.jpg",
+            "/movies/Heat-fanart1.jpg",
+            "/movies/Heat-poster.jpg"
+        ],
+        "backdrops in order"
+    );
+    let poster = stored
+        .images
+        .iter()
+        .find(|image| image.kind == ImageType::Primary);
+    assert_eq!(poster, Some(&movie.images[0]), "every field");
+    assert_eq!(
+        items
+            .save_many(std::slice::from_ref(&movie))
+            .await
+            .expect("saves"),
+        0
+    );
+    movie.images.truncate(2);
+    movie.images[1].path = "/movies/Heat-background.jpg".to_owned();
+    assert_eq!(
+        items
+            .save_many(std::slice::from_ref(&movie))
+            .await
+            .expect("saves"),
+        2,
+        "one changed, one removed"
+    );
+    let stored = items.get(movie.id).await.expect("reads").expect("stored");
+    assert_eq!(stored.images.len(), 2);
+    assert!(
+        stored
+            .images
+            .iter()
+            .any(|image| image.path == "/movies/Heat-background.jpg")
+    );
+}
