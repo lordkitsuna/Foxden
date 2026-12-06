@@ -1446,17 +1446,35 @@ P9.1b (`jf_api::image_tags`).
   ones.
 - A profile with no user (an API key naming none): 404, as Jellyfin's
   `ResourceNotFoundException`. A condition Jellyfin cannot evaluate:
-  400. A non-blank `liveStreamId`: 404 (no live streams open);
+  400. A non-blank `liveStreamId`: 404 through the exception path (no
+  live streams open; Jellyfin fails with a 500);
   `autoOpenLiveStream` is read and ignored (library files never need
   opening).
 
 ## Live streams and the bitrate test
 
 - `POST /LiveStreams/Open`: no `openToken` (query or body) is a 400;
-  any token is unknown (404), since library files never need opening.
+  any token is unknown (404 through the exception path; Jellyfin fails
+  with a 500), since library files never need opening.
   `POST /LiveStreams/Close?liveStreamId=`: required (400 without),
   then 204.
 - `GET /Playback/BitrateTest?size=`: 1 to 100,000,000 (default 102,400;
   outside the range a validation problem, 400), `application/octet-stream`.
   Exactly `size` random bytes (correction: Jellyfin sends its whole pooled
   buffer, often larger than asked, which skews the client's measurement).
+
+## Video versions (`/Videos/{itemId}/AdditionalParts`, `AlternateSources`, `MergeVersions`)
+
+ADR 0017 (`jf_api::video_version_routes`): every video is one item with
+one file.
+- `GET /Videos/{itemId}/AdditionalParts`: `{"Items":[],
+  "TotalRecordCount":0,"StartIndex":0}` for any item the user can see
+  (the empty id: the root folder, also empty); otherwise 404
+  (ProblemDetails).
+- `DELETE /Videos/{itemId}/AlternateSources` (elevated): 204 for a
+  video the caller can see, nothing changes; anything else 404
+  (correction: Jellyfin fails with a 500 on a video that was never
+  merged).
+- `POST /Videos/MergeVersions?ids=` (elevated): `ids` required (the
+  validation problem); otherwise 400 with the text "Merging versions is
+  not supported: every video is a separate item." Nothing is merged.

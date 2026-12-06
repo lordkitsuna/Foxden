@@ -91,6 +91,15 @@ impl ItemKind {
         };
         Some(name)
     }
+
+    /// Kinds whose server class is a .NET `Video`.
+    #[must_use]
+    pub const fn is_video(self) -> bool {
+        matches!(
+            self,
+            Self::Video | Self::Movie | Self::Episode | Self::MusicVideo | Self::Trailer
+        )
+    }
 }
 
 #[cfg(test)]
@@ -114,5 +123,24 @@ mod tests {
             }
         }
         assert_eq!(ItemKind::TvProgram.dotnet_type_name(), None);
+    }
+
+    #[test]
+    fn videos() {
+        let videos: Vec<ItemKind> = ItemKind::ALL
+            .iter()
+            .copied()
+            .filter(|kind| kind.is_video())
+            .collect();
+        assert_eq!(
+            videos,
+            [
+                ItemKind::Episode,
+                ItemKind::Movie,
+                ItemKind::MusicVideo,
+                ItemKind::Trailer,
+                ItemKind::Video
+            ]
+        );
     }
 }

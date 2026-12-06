@@ -13,6 +13,7 @@ use axum::http::header;
 use axum::response::IntoResponse;
 use axum::response::Response;
 use axum::routing::on;
+use jf_auth::AuthorizationInfo;
 use jf_core::Item;
 use jf_core::ItemId;
 use jf_db::UserDetails;
@@ -70,13 +71,12 @@ pub const MEDIA_INFO_ROUTES: &[ApiRoute] = &[
 
 /// The requested user (`RequestHelpers.GetUserId`; none for an API key
 /// naming none) and the item they may see.
-async fn user_and_item(
+pub(crate) async fn user_and_item(
     state: &AppState,
-    authorized: &Authorized<DefaultPolicy>,
+    principal: &AuthorizationInfo,
     requested_user: Option<Uuid>,
     item_id: Option<Uuid>,
 ) -> Result<(Option<UserDetails>, Item), ApiError> {
-    let principal = &*authorized.auth.info;
     let user_id = user_checks::request_user_id(principal, requested_user)?;
     let user = if user_id.is_nil() {
         None
@@ -88,7 +88,7 @@ async fn user_and_item(
         Some(user) => item_list::visible_item(state, user, id).await?,
         None => item_list::item(state, id).await?,
     };
-    let item = item.ok_or(ApiError::Bare(StatusCode::NOT_FOUND))?;
+    let item = item.ok_or(ApiError::Status(StatusCode::NOT_FOUND))?;
     Ok((user, item))
 }
 
@@ -100,7 +100,13 @@ async fn get_playback_info(
     target: UserItemTarget,
     negotiation: Negotiation,
 ) -> Result<Response, ApiError> {
-    let (user, item) = user_and_item(&state, &authorized, target.user_id, target.item_id).await?;
+    let (user, item) = user_and_item(
+        &state,
+        &authorized.auth.info,
+        target.user_id,
+        target.item_id,
+    )
+    .await?;
     let (response, _) = playback_info::playback_info(&state, &item, user.as_ref(), None).await?;
     negotiation.json(&response)
 }
@@ -131,7 +137,13 @@ async fn post_playback_info(
             .and_then(|device| state.sessions.device_profile(device)),
     };
     let requested_user = target.user_id.or(body.user_id.map(JfGuid::into_uuid));
-    let (user, item) = user_and_item(&state, &authorized, requested_user, target.item_id).await?;
+    let (user, item) = user_and_item(
+        &state,
+        &authorized.auth.info,
+        requested_user,
+        target.item_id,
+    )
+    .await?;
     let media_source_id = query
         .media_source_id
         .clone()
@@ -141,8 +153,9 @@ async fn post_playback_info(
         .as_deref()
         .or(body.live_stream_id.as_deref());
     if live_stream_id.is_some_and(|id| !id.trim().is_empty()) {
-        // No live stream is ever open.
-        return Err(ApiError::Bare(StatusCode::NOT_FOUND));
+        // No live stream is ever open (Jellyfin fails on the unknown id
+        // with a 500).
+        return Err(ApiError::Exception(StatusCode::NOT_FOUND));
     }
     let (mut response, sources) =
         playback_info::playback_info(&state, &item, user.as_ref(), media_source_id.as_deref())
@@ -151,7 +164,7 @@ async fn post_playback_info(
         return negotiation.json(&response);
     };
     // `SetDeviceSpecificData` needs the user (404 without one).
-    let user = user.ok_or(ApiError::Bare(StatusCode::NOT_FOUND))?;
+    let user = user.ok_or(ApiError::Exception(StatusCode::NOT_FOUND))?;
     let request = query.merge(&body, media_source_id.as_deref());
     let caller = Caller {
         device_id: info.device_id.as_deref(),
@@ -272,7 +285,7 @@ async fn open_live_stream(
     if token.is_none_or(|token| token.is_empty()) {
         return Err(ApiError::Exception(StatusCode::BAD_REQUEST));
     }
-    Err(ApiError::Bare(StatusCode::NOT_FOUND))
+    Err(ApiError::Exception(StatusCode::NOT_FOUND))
 }
 
 /// `POST /LiveStreams/Close?liveStreamId=` (`CloseLiveStream`): nothing to

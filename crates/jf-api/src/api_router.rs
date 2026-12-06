@@ -62,6 +62,7 @@ use crate::user_update_routes::HIDDEN_USER_UPDATE_ROUTES;
 use crate::user_update_routes::USER_UPDATE_ROUTES;
 use crate::user_views_routes::HIDDEN_USER_VIEWS_ROUTES;
 use crate::user_views_routes::USER_VIEWS_ROUTES;
+use crate::video_version_routes::VIDEO_VERSION_ROUTES;
 use crate::years_routes::YEARS_ROUTES;
 
 /// Every route table, one per controller module. Rows are added as the
@@ -108,6 +109,7 @@ pub const ROUTE_TABLES: &[&[ApiRoute]] = &[
     USER_LIBRARY_ROUTES,
     USER_UPDATE_ROUTES,
     USER_VIEWS_ROUTES,
+    VIDEO_VERSION_ROUTES,
     YEARS_ROUTES,
 ];
 

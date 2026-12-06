@@ -197,7 +197,7 @@ fn add_kind_fields(dto: &mut BaseItemDto, item: &Item, options: &DtoOptions) {
     if has_album_artists(item.kind) {
         dto.album_artist = item.values.album_artists.first().cloned();
     }
-    if is_video(item.kind) {
+    if item.kind.is_video() {
         dto.video_type = Some(VideoType::VideoFile);
         if item.file.as_ref().is_some_and(|file| file.has_subtitles) {
             dto.has_subtitles = Some(true);
@@ -337,18 +337,6 @@ const fn has_artists(kind: ItemKind) -> bool {
 /// `IHasAlbumArtist`.
 const fn has_album_artists(kind: ItemKind) -> bool {
     matches!(kind, ItemKind::Audio | ItemKind::MusicAlbum)
-}
-
-/// Kinds that are .NET `Video`s.
-const fn is_video(kind: ItemKind) -> bool {
-    matches!(
-        kind,
-        ItemKind::Video
-            | ItemKind::Movie
-            | ItemKind::Episode
-            | ItemKind::MusicVideo
-            | ItemKind::Trailer
-    )
 }
 
 #[cfg(test)]

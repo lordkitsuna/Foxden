@@ -91,6 +91,7 @@ mod user_policy_update;
 mod user_routes;
 mod user_update_routes;
 mod user_views_routes;
+mod video_version_routes;
 mod years_routes;
 
 pub use address_selector::AddressSelector;

@@ -1862,3 +1862,14 @@ commit hashes here; `git log --oneline` has them.
 - Tests: `crates/jf-api/tests/media_info_routes.rs` (direct play,
   transcoding, switches, remote limits, rights, audio, live streams,
   bitrate test), sort unit test; mutation-checked.
+
+## P10.3e: video version endpoints
+- jf-api `video_version_routes` (ADR 0017): `GET /Videos/{itemId}/
+  AdditionalParts` always empty, `DELETE /Videos/{itemId}/
+  AlternateSources` a 204 no-op for videos, `POST /Videos/MergeVersions`
+  refused with a 400 message.
+- jf-core `ItemKind::is_video` (moved from `dto_fields`).
+- `media_info_routes`: an unseen item is Jellyfin's `NotFound()`
+  (ProblemDetails); missing users and unknown live streams go through the
+  exception path (404 with its plain text).
+- Tests: `crates/jf-api/tests/video_version_routes.rs`.
