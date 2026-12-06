@@ -795,7 +795,11 @@ Sources: `MediaBrowser.Model/Dlna` (5.1K: StreamBuilder, profiles, conditions).
 - P11.4 `DynamicHlsController` remux path: master/main playlists, segment
   endpoints, `HlsSegmentController`, job tracking.
 - P11.5 Subtitles: extraction (text and PGS), SRT/ASS/VTT conversion,
-  `SubtitleController`, external subtitle files.
+  `SubtitleController`, external subtitle files. ADR 0021: text tracks
+  extracted natively during the scan's probe (Matroska blocks on the
+  peak-bitrate cluster walk, MP4 text samples), image tracks and stale
+  caches extracted in the background as soon as `PlaybackInfo` answers,
+  so subtitle requests answer from the cache.
 - P11.6 Audio-only transcode path for audio-codec mismatch (video copied;
   audio through the backend chain, i.e. ffmpeg until Phase 17 makes it native).
 
@@ -860,7 +864,9 @@ connections, modest memory, a modern feel.
 - P15.5 Item details pages (movie, series, season, episode, album, artist).
 - P15.6 Video player island: `<video>` + native HLS or our MSE loader
   (Rust, web-sys; no hls.js), OSD, subtitle tracks, audio tracks, progress
-  reporting, recovery from network drops.
+  reporting, recovery from network drops. The first frame waits for the
+  selected external subtitle track (and the ASS renderer and fonts), with
+  a timeout (ADR 0021).
 - P15.7 Audio player island, queue, now playing bar.
 - P15.8 Search, favourites, user settings.
 - P15.9 Startup wizard and admin dashboard (users, libraries, playback,

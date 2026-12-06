@@ -234,7 +234,6 @@ for P20.9. ADR 0012: wire shape stays exact, values parsed from user data
 may be corrected.
 
 ## Next
-Milestone M3: check in with the user (direct play in official clients and
-Jellyfin web; which clients send which failure signal for the safe retry;
-the open stream-authentication question, ADR 0020 standing meanwhile).
-Then Phase 11 (P11.1).
+M3 is checked in (2026-12-06): the user keeps ADR 0020 and will test with
+real clients later, without blocking Phase 11; ADR 0021 (subtitles ready
+before playback) is added to P11.5 and P15.6. Next: Phase 11 (P11.1).

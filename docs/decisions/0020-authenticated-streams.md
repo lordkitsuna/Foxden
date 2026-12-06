@@ -16,8 +16,8 @@ The four stream routes (GET and HEAD) take the default policy: a valid
 token from any of the usual places (authorization headers, `ApiKey` or
 `api_key` in the query). The item must be one the token's user may see;
 an API key sees every item. The user was asked on 2026-12-06 and this
-was the recommended default; it can be reverted by giving these routes
-an anonymous policy.
+was the recommended default; the user confirmed it the same day. It
+can be reverted by giving these routes an anonymous policy.
 
 ## Consequences
 
