@@ -6,6 +6,8 @@ use std::io::Read;
 use std::io::Seek;
 use std::io::SeekFrom;
 
+use jf_core::KeyframeData;
+
 use crate::ByteCursor;
 use crate::ChapterInfo;
 use crate::EmbeddedPicture;
@@ -23,6 +25,7 @@ use crate::mp4::boxes::MP4;
 use crate::mp4::metadata;
 use crate::mp4::metadata::MovieMetadata;
 use crate::mp4::mp4_audio;
+use crate::mp4::mp4_keyframes;
 use crate::mp4::mp4_stream;
 use crate::mp4::mp4_video;
 use crate::mp4::timing;
@@ -115,6 +118,7 @@ pub fn probe<R: Read + Seek>(reader: &mut R, file_size: u64) -> Result<ProbeResu
         Some(track) => track_chapters(reader, track, header.timescale)?,
         None => nero_chapters(&nero, &format),
     };
+    let keyframes = keyframes(&tracks, header.timescale, &format);
     Ok(ProbeResult {
         raw_tags: RawTags::from_mp4(raw_items),
         pictures,
@@ -122,7 +126,21 @@ pub fn probe<R: Read + Seek>(reader: &mut R, file_size: u64) -> Result<ProbeResu
         chapters,
         format,
         peak_bitrate: peak_bitrate(&tracks),
+        keyframes,
     })
+}
+
+/// The first video track's keyframes (ADR 0019), in a file lasting the
+/// format's duration.
+fn keyframes(tracks: &[Track], movie_timescale: u32, format: &FormatInfo) -> Option<KeyframeData> {
+    let track = tracks.iter().find(|track| &track.handler == b"vide")?;
+    let seconds: f64 = format.duration.as_deref()?.parse().ok()?;
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a file's duration in ticks fits"
+    )]
+    let duration_ticks = (seconds * 1e7).round() as i64;
+    mp4_keyframes::keyframes(track, movie_timescale, duration_ticks)
 }
 
 /// The peak bitrate over the video and audio tracks' samples (ADR 0019).

@@ -5,6 +5,8 @@ use std::collections::BTreeMap;
 use std::io::Read;
 use std::io::Seek;
 
+use jf_core::KeyframeData;
+
 use crate::ChapterInfo;
 use crate::EmbeddedPicture;
 use crate::FormatInfo;
@@ -15,7 +17,9 @@ use crate::format_timing::FormatTiming;
 use crate::format_timing::MICROS;
 use crate::format_timing::StreamTiming;
 use crate::matroska::attachment::Attachment;
+use crate::matroska::block_keyframes;
 use crate::matroska::cluster_sizes;
+use crate::matroska::cue_points;
 use crate::matroska::ebml_reader::EbmlReader;
 use crate::matroska::element;
 use crate::matroska::first_blocks::FirstBlocks;
@@ -27,6 +31,7 @@ use crate::matroska::matroska_stream::StreamSource;
 use crate::matroska::matroska_tag;
 use crate::matroska::matroska_tag::MatroskaTag;
 use crate::matroska::matroska_track::MatroskaTrack;
+use crate::matroska::matroska_track::TYPE_VIDEO;
 use crate::matroska::matroska_video;
 use crate::matroska::segment_layout::SegmentLayout;
 use crate::probe_result;
@@ -87,8 +92,33 @@ pub fn probe<R: Read + Seek>(reader: &mut R, file_size: u64) -> Result<ProbeResu
         &mut chapter_infos,
         &mut format_tags,
     );
-    let format = FormatInfo {
-        nb_streams: streams.len(),
+    let format = format_info(streams.len(), &timing, file_size, format_tags);
+    Ok(ProbeResult {
+        raw_tags: raw_tags(&tags),
+        pictures,
+        streams: streams.into_iter().map(|stream| stream.info).collect(),
+        chapters: chapter_infos,
+        format,
+        peak_bitrate: peak_bitrate(&mut reader, &layout, &info)?,
+        keyframes: keyframes(
+            &mut reader,
+            &layout,
+            &tracks,
+            info.time_scale,
+            timing.duration,
+        ),
+    })
+}
+
+/// The `format` section ffprobe prints.
+fn format_info(
+    stream_count: usize,
+    timing: &FormatTiming,
+    file_size: u64,
+    tags: BTreeMap<String, String>,
+) -> FormatInfo {
+    FormatInfo {
+        nb_streams: stream_count,
         nb_programs: 0,
         nb_stream_groups: 0,
         format_name: Some("matroska,webm".to_owned()),
@@ -101,16 +131,37 @@ pub fn probe<R: Read + Seek>(reader: &mut R, file_size: u64) -> Result<ProbeResu
             .map(|duration| probe_result::seconds_text(duration, 1, MICROS)),
         size: Some(file_size.to_string()),
         bit_rate: timing.bit_rate.map(|rate| rate.to_string()),
-        tags: format_tags,
-    };
-    Ok(ProbeResult {
-        raw_tags: raw_tags(&tags),
-        pictures,
-        streams: streams.into_iter().map(|stream| stream.info).collect(),
-        chapters: chapter_infos,
-        format,
-        peak_bitrate: peak_bitrate(&mut reader, &layout, &info)?,
-    })
+        tags,
+    }
+}
+
+/// The first video track's keyframes (ADR 0019): the times the `Cues`
+/// index for it, else its keyframe blocks. Unreadable data gives none
+/// rather than failing the probe.
+fn keyframes<R: Read + Seek>(
+    reader: &mut EbmlReader<'_, R>,
+    layout: &SegmentLayout,
+    tracks: &[MatroskaTrack],
+    time_scale: u64,
+    duration_micros: Option<i64>,
+) -> Option<KeyframeData> {
+    let track = tracks.iter().find(|track| track.kind == TYPE_VIDEO)?;
+    let mut times: Vec<i64> = Vec::new();
+    for time in cue_points::cue_times(reader, layout, track.number).unwrap_or_default() {
+        times.push(i64::try_from(time).ok()?);
+    }
+    if times.is_empty() {
+        let first = layout.first_cluster?;
+        let end = layout.segment_end;
+        times = block_keyframes::keyframe_times(reader, first, end, track.number).ok()?;
+    }
+    let mut ticks = Vec::with_capacity(times.len());
+    for time in times {
+        // Jellyfin's ScaleToTicks: TimestampScale is in nanoseconds.
+        let scaled = i128::from(time) * i128::from(time_scale) / 100;
+        ticks.push(i64::try_from(scaled).ok()?);
+    }
+    KeyframeData::new(duration_micros?.checked_mul(10)?, ticks)
 }
 
 /// The peak bitrate from the clusters (ADR 0019).

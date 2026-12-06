@@ -99,11 +99,16 @@ pub const FILE_DATA: u32 = 0x465C;
 pub const FILE_UID: u32 = 0x46AE;
 
 pub const CUES: u32 = 0x1C53_BB6B;
+pub const CUE_POINT: u32 = 0xBB;
+pub const CUE_TIME: u32 = 0xB3;
+pub const CUE_TRACK_POSITIONS: u32 = 0xB7;
+pub const CUE_TRACK: u32 = 0xF7;
 pub const CLUSTER: u32 = 0x1F43_B675;
 pub const CLUSTER_TIMESTAMP: u32 = 0xE7;
 pub const SIMPLE_BLOCK: u32 = 0xA3;
 pub const BLOCK_GROUP: u32 = 0xA0;
 pub const BLOCK: u32 = 0xA1;
+pub const REFERENCE_BLOCK: u32 = 0xFB;
 
 /// Elements that sit directly in the segment: one of these ends a cluster
 /// of unknown size.

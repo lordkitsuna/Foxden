@@ -2015,3 +2015,17 @@ commit hashes here; `git log --oneline` has them.
   /rs/Playback/DeviceOverrides`), switch `DeviceOverrides`.
 - Tests: unit tests, `crates/jf-api/tests/device_overrides.rs`;
   mutation-checked. P10.6 and Phase 10 are done.
+
+## P11.1a: keyframe times in jf-probe
+- jf-core `KeyframeData` (Jellyfin's, in ticks; sorted, distinct, inside
+  the file). jf-probe `ProbeResult::keyframes` for the first video track:
+  Matroska `cue_points` (every `CueTrackPositions`, Jellyfin's scaling)
+  with `block_keyframes` as the fallback (shared `BlockHeader`, now with
+  the keyframe flag); MP4 `stss` (`Track::sync_samples`) through
+  `mp4_keyframes` (presentation times moved by the first edit).
+- Fixtures: `keyframes_bframes.mp4`, `keyframes_cues.mkv` and
+  `keyframes_no_cues.mkv` (Cues voided by the generator), and
+  `<name>.keyframes.txt` oracles from ffprobe's keyframe packets for every
+  video clip; `tests/keyframe_fixtures.rs` matches all 53.
+- PLAN: P11.1 split into a-c; DTS core copy and Dolby Vision 7 to 8.1
+  moved to P11.7 and P11.8.

@@ -72,6 +72,9 @@ pub struct Track {
     pub track_size: (u32, u32),
     /// Bytes per second of decode time (video and audio tracks).
     pub buckets: BitrateBuckets,
+    /// `stss`: the 1-based numbers of the sync samples (video tracks);
+    /// `None` when every sample is one.
+    pub sync_samples: Option<Vec<u32>>,
 }
 
 /// Parses a `trak` payload.
@@ -252,6 +255,11 @@ fn read_stbl(stbl: &[u8], track: &mut Track) -> Result<(), ProbeError> {
     }
     if matches!(&track.handler, b"vide" | b"soun") {
         track.first_sample = first_sample(stbl)?;
+    }
+    if &track.handler == b"vide"
+        && let Some(stss) = boxes::child(stbl, b"stss")?
+    {
+        track.sync_samples = Some(runs(stss, "stss", |cursor| cursor.u32())?);
     }
     Ok(())
 }

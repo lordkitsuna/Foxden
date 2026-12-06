@@ -9,6 +9,7 @@
 
 use std::collections::BTreeMap;
 
+use jf_core::KeyframeData;
 use serde::Deserialize;
 use serde::Serialize;
 
@@ -34,6 +35,10 @@ pub struct ProbeResult {
     /// (native MP4 and Matroska readers; ADR 0019).
     #[serde(skip)]
     pub peak_bitrate: Option<i64>,
+    /// The first video track's keyframes (native MP4 and Matroska
+    /// readers; ADR 0019).
+    #[serde(skip)]
+    pub keyframes: Option<KeyframeData>,
 }
 
 /// An attached picture's file content.

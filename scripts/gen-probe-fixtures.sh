@@ -350,4 +350,43 @@ if [[ ! -e edge_cases.mkv ]]; then
     echo "made edge_cases.mkv ($(stat -c %s edge_cases.mkv) bytes)"
 fi
 
+# Keyframe clips (P11.1a): irregular keyframes with B-frames (an MP4 edit
+# list, Matroska Cues), and the Matroska clip with its Cues turned into a
+# Void element of the same size, so keyframes must come from the blocks.
+keyframe_video=(-f lavfi -i "testsrc2=size=64x36:rate=24:duration=12")
+keyframe_x264=(-c:v libx264 -preset veryfast -crf 40 -bf 3 -g 1000 -sc_threshold 0
+    -force_key_frames 0,1.5,4,4.5,8.25,11)
+make keyframes_bframes.mp4 "${keyframe_video[@]}" "${keyframe_x264[@]}"
+make keyframes_cues.mkv "${keyframe_video[@]}" "${keyframe_x264[@]}"
+if [[ ! -e keyframes_no_cues.mkv ]]; then
+    python3 - keyframes_cues.mkv keyframes_no_cues.mkv <<'PY'
+import sys
+data = bytearray(open(sys.argv[1], "rb").read())
+cues = bytes.fromhex("1C53BB6B")
+at = data.rfind(cues)  # the element itself, after the SeekHead's reference
+assert at > 0, "no Cues element"
+# A 4-byte id becomes the 1-byte Void id; the size field takes the 3
+# spare bytes, so the header and payload keep their lengths.
+size_length = 8 - (data[at + 4]).bit_length() + 1
+size = int.from_bytes(data[at + 4:at + 4 + size_length], "big") & ((1 << (7 * size_length)) - 1)
+data[at:at + 4 + size_length] = bytes([0xEC]) + ((1 << 7 * (size_length + 3)) | size).to_bytes(size_length + 3, "big")
+open(sys.argv[2], "wb").write(data)
+PY
+    "$ffprobe" -v quiet -print_format json -show_streams -show_chapters -show_format \
+        keyframes_no_cues.mkv > keyframes_no_cues.ffprobe.json
+    echo "made keyframes_no_cues.mkv ($(stat -c %s keyframes_no_cues.mkv) bytes)"
+fi
+
+# Keyframe oracles: the first video stream's keyframe packet times, as
+# ffprobe reports them (what Jellyfin's ffprobe keyframe extractor reads).
+for clip in *.mkv *.mp4 *.mov *.webm; do
+    oracle="${clip%.*}.keyframes.txt"
+    if [[ -e $oracle ]] || [[ -z $("$ffprobe" -v error -select_streams v:0 \
+        -show_entries stream=index -of csv=p=0 "$clip") ]]; then
+        continue
+    fi
+    "$ffprobe" -v error -select_streams v:0 -show_entries packet=pts_time,flags \
+        -of csv=p=0 "$clip" | awk -F, '$2 ~ /^K/ { print $1 }' > "$oracle"
+done
+
 echo "fixtures in $out (ffmpeg: $("$ffmpeg" -hide_banner -version | head -1))"

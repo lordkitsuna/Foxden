@@ -2,7 +2,10 @@
 //! them.
 
 mod attachment;
+mod block_header;
+mod block_keyframes;
 mod cluster_sizes;
+mod cue_points;
 mod ebml_reader;
 mod element;
 mod first_blocks;

@@ -788,8 +788,18 @@ Sources: `MediaBrowser.Model/Dlna` (5.1K: StreamBuilder, profiles, conditions).
 ### Phase 11: Playback II: native remux and subtitles
 - P11.1 Keyframe extraction (port `Jellyfin.MediaEncoding.Keyframes`) and
   segment planning (`Jellyfin.MediaEncoding.Hls`). Keyframes recorded at
-  scan time (ADR 0019); DTS core copy and Dolby Vision 7 to 8.1 in the
-  remux path.
+  scan time (ADR 0019). Split:
+  - P11.1a jf-probe reads each video file's keyframe times: Matroska Cues
+    of the first video track (Jellyfin's extractor), else the keyframe
+    flags of that track's blocks; MP4 `stss` with presentation times
+    through `ctts` and the edit list (what ffprobe's packet flags give).
+  - P11.1b Stored per item at scan time (table `item_keyframes`, files
+    probe again), loaded for playlists.
+  - P11.1c Segment planning and the main playlist text (jf-media
+    `hls_playlist`, Jellyfin's `DynamicHlsPlaylistGenerator` and its tests):
+    keyframe segments whenever stored keyframes exist and video is copied.
+- P11.7 DTS core copy in the remux path (ADR 0019, 2).
+- P11.8 Dolby Vision profile 7 to 8.1 while remuxing (ADR 0019, 5).
 - P11.2 fMP4 segment writer (init + media segments) from MKV/MP4 packets.
 - P11.3 MPEG-TS segment writer.
 - P11.4 `DynamicHlsController` remux path: master/main playlists, segment

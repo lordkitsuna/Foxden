@@ -107,6 +107,7 @@ pub fn probe<R: Read + Seek>(reader: &mut R, file_size: u64) -> Result<ProbeResu
         chapters: header.chapters.finish(&timing),
         format,
         peak_bitrate: None,
+        keyframes: None,
     })
 }
 

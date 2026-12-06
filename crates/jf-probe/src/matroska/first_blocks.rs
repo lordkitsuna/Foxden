@@ -8,6 +8,8 @@ use std::io::Read;
 use std::io::Seek;
 
 use crate::ProbeError;
+use crate::matroska::block_header;
+use crate::matroska::block_header::BlockHeader;
 use crate::matroska::ebml_reader::EbmlReader;
 use crate::matroska::ebml_reader::ElementHeader;
 use crate::matroska::element;
@@ -109,13 +111,15 @@ impl FirstBlocks {
                 _ => None,
             };
             if let (Some(block), Some(cluster_time)) = (block, timestamp)
-                && let Some(header) = block_header(&reader.read_at(block.data_start, 11)?)
+                && let Some(header) =
+                    BlockHeader::parse(&reader.read_at(block.data_start, block_header::MAX_LENGTH)?)
             {
                 let BlockHeader {
                     track,
                     relative,
                     length,
                     laced,
+                    ..
                 } = header;
                 #[expect(clippy::cast_precision_loss, reason = "a time window, not a timestamp")]
                 let time = (cluster_time as f64 + f64::from(relative)) * time_scale as f64;
@@ -145,24 +149,4 @@ impl FirstBlocks {
         }
         Ok((cluster.size.map(|_| end), true))
     }
-}
-
-/// The start of a block: track number, relative timestamp and flags.
-struct BlockHeader {
-    track: u64,
-    relative: i16,
-    /// Bytes before the frame data.
-    length: u64,
-    laced: bool,
-}
-
-fn block_header(head: &[u8]) -> Option<BlockHeader> {
-    let (track, length) = element::vint(head)?;
-    let bytes = head.get(length..length + 3)?;
-    Some(BlockHeader {
-        track,
-        relative: i16::from_be_bytes([bytes[0], bytes[1]]),
-        length: u64::try_from(length + 3).ok()?,
-        laced: (bytes[2] >> 1) & 3 != 0,
-    })
 }

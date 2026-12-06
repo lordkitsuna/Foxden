@@ -270,6 +270,9 @@ const FIXTURES: &[&str] = &[
     "dts_stereo.mka",
     "truehd_stereo.mp4",
     "mlp_51.mka",
+    "keyframes_bframes.mp4",
+    "keyframes_cues.mkv",
+    "keyframes_no_cues.mkv",
 ];
 
 #[test]
@@ -278,7 +281,11 @@ fn every_clip_is_a_listed_fixture() {
     let mut unlisted: Vec<String> = std::fs::read_dir(media_dir())
         .expect("media dir")
         .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
-        .filter(|file| !file.ends_with(".ffprobe.json") && file != "README.md")
+        .filter(|file| {
+            !file.ends_with(".ffprobe.json")
+                && !file.ends_with(".keyframes.txt")
+                && file != "README.md"
+        })
         .filter(|file| !names.contains(&file.as_str()))
         .collect();
     unlisted.sort_unstable();

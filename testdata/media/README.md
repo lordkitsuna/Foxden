@@ -2,7 +2,9 @@
 
 Tiny clips (under 200 KB each) and, next to each, `<name>.ffprobe.json`:
 `ffprobe -show_streams -show_chapters -show_format -print_format json`,
-the oracle `crates/jf-probe/tests/*_fixtures.rs` compares with.
+the oracle `crates/jf-probe/tests/*_fixtures.rs` compares with. Video
+clips also have `<name>.keyframes.txt`: the first video stream's keyframe
+packet times as ffprobe prints them (`keyframe_fixtures.rs`).
 
 Made by `scripts/gen-probe-fixtures.sh [ffmpeg-dir]`; `edge_cases.mkv`,
 `cue_points.wav`, `edge_cues.flac`, `id3_edge.mp3`, `id3v1_only.mp3`,

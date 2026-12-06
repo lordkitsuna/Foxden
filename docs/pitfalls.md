@@ -278,3 +278,23 @@ SQL were never affected.
   their first four children (ffmpeg writes a CRC-32 first) give none.
 - Checked against ffprobe's packet sizes per second on generated files
   (constant and bursty x264 + AAC, MP4 and Matroska): within 1.3%.
+
+## Keyframes (jf-probe, ADR 0019)
+
+- `ProbeResult::keyframes`: the first video track's keyframe times in
+  ticks and the file's duration (`jf_core::KeyframeData`, sorted, no
+  duplicates, none outside the file); `None` without a duration (a
+  Matroska file written to a pipe has none), for other containers and
+  for ffprobe fallbacks.
+- Matroska: the `Cues` times for that track (Jellyfin's extractor reads
+  only each cue point's first `CueTrackPositions`; every one is read
+  here), scaled as Jellyfin does (`time * TimestampScale / 100`). Without
+  any, the track's blocks are walked: a `SimpleBlock` with flag 0x80 or a
+  `BlockGroup` without `ReferenceBlock` (headers only).
+- MP4: `stss` sync samples (every sample without the box) at decode time
+  plus the `ctts` offset, moved by the first edit (empty edits before it
+  less its `media_time`), as ffmpeg moves packet timestamps. A B-frame
+  stream's first keyframe then lands at 0.
+- Checked against ffprobe's keyframe packets (`<name>.keyframes.txt`) for
+  every video fixture, including irregular keyframes with B-frames and a
+  Matroska file whose `Cues` were voided.
