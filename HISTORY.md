@@ -2192,3 +2192,14 @@ commit hashes here; `git log --oneline` has them.
 - Tests: audio HLS of `aac_stereo.mka` in fMP4 and MPEG-TS read back by
   jellyfin-ffmpeg; the legacy, live and ActiveEncodings answers. P11.4 is
   done.
+
+## P11.5a1: subtitle model, writers and the SubRip loader
+- PLAN: P11.5 split into a1, a2, b, c, d, e.
+- jf-media `subtitles`: `SubtitleTrack`/`SubtitleEvent` with
+  `FilterEvents`, `text_lines` (`StreamReader` decoding and `ReadLine`
+  splitting), libse's `TimeCode` and `SubRip` loader (4.0.12, fetched
+  from the SubtitleEdit repository for reading), `subtitle_parser`
+  (extension dispatch; `srt` only so far), `SubtitleWriter` (Jellyfin's
+  SRT, WebVTT, ASS, SSA, TTML and JSON writers).
+- `testdata/subtitles`: Jellyfin's subtitle test files; its
+  `SrtParserTests` pass.

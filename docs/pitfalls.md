@@ -486,3 +486,16 @@ SQL were never affected.
   has the same dependency through ffmpeg's arguments).
 - Segment work runs on a blocking thread under the playback's slot lock;
   never hold that lock on an async thread.
+
+## Subtitle parsing (jf-media `subtitles`)
+
+- The libse loaders are ported line by line from SubtitleEdit 4.0.12
+  (`git clone --branch 4.0.12 https://github.com/SubtitleEdit/subtitleedit`,
+  `src/libse`); keep their quirks (the frames guess, repairs of time code
+  lines, numbers in text that look like the next cue) and check changes
+  against that source, not against what SRT "should" be.
+- Floating point decides some values: 12 frames at 23.976 fps is
+  500.49999… ms, so `Math.Round(..., AwayFromZero)` gives 500, not 501.
+- Indexes into time code lines (`line[29]`) count UTF-16 units in C#; the
+  port counts chars, which differs only for astral characters, and such
+  lines never pass the time code check.

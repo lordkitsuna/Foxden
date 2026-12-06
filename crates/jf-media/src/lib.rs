@@ -40,6 +40,7 @@ pub mod stream_info;
 pub mod stream_url;
 pub mod subtitle_decision;
 pub mod subtitle_format;
+pub mod subtitles;
 pub mod track_timing;
 pub mod transcode_reasons;
 pub mod transcoding_conditions;

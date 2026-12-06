@@ -1690,6 +1690,30 @@ limits), then the first source:
   `playSessionId` required, 400) closes the open playbacks of the play
   session, or of the device when the session is blank, and answers 204.
 
+## Subtitle conversion (`SubtitleEncoder.ConvertSubtitles`, P11.5a)
+
+- Jellyfin parses with libse 4.0.12 (SubtitleEdit) and writes with its
+  own writers; `jf_media::subtitles` ports both (the libse loaders are
+  LGPL-3.0, ported into this GPL-3.0 project). Text is read as
+  `StreamReader` reads it (UTF-8 unless a byte order mark says UTF-16 or
+  UTF-32; invalid bytes become U+FFFD), events keep the paragraph number
+  as their id and lines joined by `\n`.
+- The SRT, WebVTT, ASS, SSA and TTML writers start with a UTF-8 byte
+  order mark and end lines in `\n`; JSON has no mark and escapes as
+  `JavaScriptEncoder.Default` (`'`, `"`, `&`, `+`, `<`, `>`, `` ` `` and
+  non-ASCII as `\uXXXX`). Times print as `TimeSpan` custom formats do:
+  absolute values, hours within a day (a 25 hour time prints `01`),
+  milliseconds and hundredths truncated. SRT and WebVTT replace a written
+  `\n`/`\N` with a space, TTML with `<br/>`, and ASS/SSA write line
+  breaks as `\n`; WebVTT moves an end that is not after its start to one
+  millisecond after it. TTML times are raw ticks.
+- `FilterEvents` drops only the leading events that start or end before
+  the start position (an earlier event further on stays, with a negative
+  time after the shift) and stops at the first event starting after the
+  end position.
+- A file whose times all have two-digit milliseconds up to 30 is read as
+  frames at 23.976 fps (libse's guess), capped at 999 ms.
+
 ## Extensions (`/rs/`, ADR 0005)
 
 Our own routes, outside Jellyfin's spec and `api-coverage`

@@ -842,7 +842,24 @@ Sources: `MediaBrowser.Model/Dlna` (5.1K: StreamBuilder, profiles, conditions).
   extracted natively during the scan's probe (Matroska blocks on the
   peak-bitrate cluster walk, MP4 text samples), image tracks and stale
   caches extracted in the background as soon as `PlaybackInfo` answers,
-  so subtitle requests answer from the cache.
+  so subtitle requests answer from the cache. Split:
+  - P11.5a1 The subtitle track model (`SubtitleTrackInfo`), Jellyfin's
+    writers (SRT, WebVTT, ASS, SSA, TTML, JSON), `FilterEvents`, the
+    parser dispatch by extension and the SubRip loader of libse 4.0.12
+    (the SubtitleEdit library Jellyfin parses with), in jf-media.
+  - P11.5a2 The libse loaders for ASS, SSA and WebVTT; character set
+    detection for external files.
+  - P11.5b Native extraction into the subtitle cache, byte for byte as
+    ffmpeg's `-c:s copy`/`-c:s srt` would write it (Matroska SubRip,
+    ASS/SSA and WebVTT tracks, MP4 `tx3g`), during the scan's probe, with
+    the file's size and time recorded so stale entries are redone.
+  - P11.5c `SubtitleController` stream routes (`Stream.{format}`, with a
+    start position, `subtitles.m3u8`), sidecar files and `.mks`, PGS as a
+    raw stream.
+  - P11.5d Background extraction when `PlaybackInfo` answers (image
+    tracks: PGS natively), subtitle requests waiting for it.
+  - P11.5e The other `SubtitleController` routes: delete, upload, fallback
+    fonts, remote search with no providers.
 - P11.6 Audio-only transcode path for audio-codec mismatch (video copied;
   audio through the backend chain, i.e. ffmpeg until Phase 17 makes it native).
 

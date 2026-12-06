@@ -1,0 +1,16 @@
+//! Subtitle tracks: parsing (`SubtitleEditParser` over the libse 4.0.12
+//! loaders Jellyfin uses), Jellyfin's writers and event filtering
+//! (`SubtitleEncoder.ConvertSubtitles`).
+
+pub mod sub_rip;
+pub mod subtitle_error;
+pub mod subtitle_parser;
+pub mod subtitle_track;
+pub mod subtitle_writer;
+pub mod text_lines;
+pub mod time_code;
+
+pub use subtitle_error::SubtitleError;
+pub use subtitle_track::SubtitleEvent;
+pub use subtitle_track::SubtitleTrack;
+pub use subtitle_writer::SubtitleWriter;
