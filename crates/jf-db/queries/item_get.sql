@@ -33,7 +33,9 @@ SELECT i.id, i.kind, i.parent_id, i.top_parent_id, i.owner_id, i.extra_type,
        f.container AS "container?",
        f.width AS "width?",
        f.height AS "height?",
-       f.total_bitrate AS "total_bitrate?"
+       f.total_bitrate AS "total_bitrate?",
+       f.has_subtitles AS "has_subtitles?",
+       f.transport_timestamp AS "transport_timestamp?"
 FROM items i
 LEFT JOIN episodes e ON e.item_id = i.id
 LEFT JOIN series s ON s.item_id = i.id

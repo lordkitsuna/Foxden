@@ -154,6 +154,26 @@ async fn new_videos_get_media_facts() {
         "run time"
     );
     assert_eq!(movie.names.name, "Clip", "videos keep their names");
+    assert!(!file.has_subtitles);
+    let scanned = items
+        .iter()
+        .find(|scanned| scanned.item.kind == ItemKind::Movie)
+        .expect("movie");
+    let media = scanned.media.as_ref().expect("probed media");
+    assert_eq!(media.item, movie.id);
+    assert!(media.streams.len() >= 2, "{:?}", media.streams);
+}
+
+#[tokio::test]
+async fn subtitles_are_noted() {
+    let (_dir, items) = scan(
+        LibraryType::Movies,
+        &[("Clip (2020)/Clip (2020).mkv", Some("h264_aac_subs.mkv"))],
+        &HashMap::new(),
+    )
+    .await;
+    let file = find(&items, ItemKind::Movie).file.expect("file data");
+    assert!(file.has_subtitles);
 }
 
 #[tokio::test]
@@ -164,6 +184,8 @@ async fn unchanged_files_are_not_probed() {
     let file = stored.file.as_mut().expect("file");
     file.container = Some("stored".to_owned());
     file.width = Some(1);
+    file.has_subtitles = true;
+    file.timestamp = Some(jf_core::TransportStreamTimestamp::Zero);
     // Same files, so the walk gives the same sizes and times.
     let previous: HashMap<ItemId, Item> = [(stored.id, stored.clone())].into();
     let items = probe_library(&dir.path().join("media"), LibraryType::Movies, &previous).await;
@@ -173,6 +195,15 @@ async fn unchanged_files_are_not_probed() {
         (file.container.as_deref(), file.width),
         (Some("stored"), Some(1)),
         "stored facts kept"
+    );
+    assert!(file.has_subtitles);
+    assert_eq!(
+        file.timestamp,
+        Some(jf_core::TransportStreamTimestamp::Zero)
+    );
+    assert!(
+        items.iter().all(|scanned| scanned.media.is_none()),
+        "nothing to store"
     );
     let mut touched = stored;
     let file = touched.file.as_mut().expect("file");

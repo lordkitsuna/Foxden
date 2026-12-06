@@ -171,6 +171,8 @@ fn keep_facts(item: &mut Item, previous: &FileData) {
         file.width = previous.width;
         file.height = previous.height;
         file.total_bitrate = previous.total_bitrate;
+        file.has_subtitles = previous.has_subtitles;
+        file.timestamp = previous.timestamp;
     }
 }
 
@@ -227,6 +229,11 @@ fn apply_probe(item: &mut Item, probed: &Probed, is_new: bool, options: &ProbeOp
             .find(|stream| stream.kind == MediaStreamType::Video);
         file.width = video.and_then(|stream| stream.video.width);
         file.height = video.and_then(|stream| stream.video.height);
+        file.has_subtitles = info
+            .streams
+            .iter()
+            .any(|stream| stream.kind == MediaStreamType::Subtitle);
+        file.timestamp = info.timestamp;
     }
     if item.media_type == Some(MediaType::Audio) && item.extra_type.is_none() {
         let track = metadata::atl_track(&probed.result.raw_tags);

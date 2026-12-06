@@ -716,11 +716,14 @@ Sources: `MediaBrowser.Model/Dlna` (5.1K: StreamBuilder, profiles, conditions).
   - a) the scanner stores probed streams, chapters and attachments
     (`media_streams`, `chapters`, `attachments`; not stored yet), read
     back by jf-db.
-  - b) media sources: jf-media `MediaSource` from an item and its streams
-    (`GetVersionInfo`, `MediaSourceManager`'s default audio and subtitle
-    streams, `MediaStreamSelector` with the user's preferences), and the
-    `MediaSources`, `MediaStreams` and `Chapters` DTO fields (display
-    titles, localized labels, video range).
+  - b1) media sources in jf-media: `MediaSource` from an item and its
+    streams (`GetVersionInfo`), `MediaStreamSelector` and
+    `MediaSourceManager`'s default tracks from the user's preferences and
+    remembered choices, playback permissions; `HasSubtitles` and the
+    MPEG-TS timestamp stored per file.
+  - b2) the `MediaSourceInfo`, `MediaStream` (display titles, localized
+    labels, video range) and `ChapterInfo` DTOs, and the `MediaSources`,
+    `MediaStreams` and `Chapters` item DTO fields, loaded per page.
   - c) `StreamInfo.ToUrl` and `GetSubtitleProfiles` (stream and subtitle
     URLs), with the StreamBuilder fixtures' URL checks.
   - d) `PlaybackInfo` (GET and POST, `MediaInfoHelper`), `LiveStreams`

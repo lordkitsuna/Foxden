@@ -14,6 +14,7 @@ use crate::MediaType;
 use crate::MetadataField;
 use crate::ProviderIds;
 use crate::SeriesStatus;
+use crate::TransportStreamTimestamp;
 
 /// Links from an item to other items.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -116,6 +117,10 @@ pub struct FileData {
     pub width: Option<i32>,
     pub height: Option<i32>,
     pub total_bitrate: Option<i32>,
+    /// Whether probing found a subtitle stream.
+    pub has_subtitles: bool,
+    /// The MPEG-TS timestamp kind probing found.
+    pub timestamp: Option<TransportStreamTimestamp>,
 }
 
 /// Names linked to an item (Jellyfin `ItemValues`), in list order.

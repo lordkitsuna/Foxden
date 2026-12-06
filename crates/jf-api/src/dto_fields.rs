@@ -199,6 +199,9 @@ fn add_kind_fields(dto: &mut BaseItemDto, item: &Item, options: &DtoOptions) {
     }
     if is_video(item.kind) {
         dto.video_type = Some(VideoType::VideoFile);
+        if item.file.as_ref().is_some_and(|file| file.has_subtitles) {
+            dto.has_subtitles = Some(true);
+        }
         dto.extra_type = item
             .extra_type
             .and_then(|extra| extra.as_str().parse::<ExtraType>().ok());
@@ -570,6 +573,14 @@ mod tests {
             ..FileData::default()
         });
         let json = fields_json(&movie, "Width,Height,IsHD", &[]);
+        assert!(json.get("HasSubtitles").is_none(), "only when true");
+        movie.file = Some(FileData {
+            height: Some(480),
+            has_subtitles: true,
+            ..FileData::default()
+        });
+        let json = fields_json(&movie, "Width,Height,IsHD", &[]);
+        assert_eq!(json["HasSubtitles"], true);
         for absent in ["Width", "IsHD"] {
             assert!(
                 json.get(absent).is_none(),

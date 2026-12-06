@@ -133,7 +133,10 @@ stream, transcoding profile choice, stream limits). P10.2d runs Jellyfin's
 through `jf_api::device_profile_dto`; all pass. P10.2 is done.
 P10.3a stores probed streams, chapters and attachments
 (`ItemRepository::save_media`, `media_of`; migration 0017 makes every
-file probe once more).
+file probe once more). P10.3b1 builds media sources from items and
+their streams with the user's track preferences
+(`jf_media::static_media_source`, `media_stream_selector`) and stores
+`HasSubtitles` and the MPEG-TS timestamp per file.
 Probed streams are not stored yet (P10.3 adds that before PlaybackInfo).
 Phase 7 (library scanning) is in progress: P7.0 gives jf-db a scan
 write path: batch saves (`ItemRepository::save_many`) and ancestor writes
@@ -188,6 +191,5 @@ for P20.9. ADR 0012: wire shape stays exact, values parsed from user data
 may be corrected.
 
 ## Next
-P10.3b: media sources (`MediaSource` from an item and its streams, user
-audio/subtitle preferences) and the `MediaSources`, `MediaStreams`,
-`Chapters` DTO fields.
+P10.3b2: `MediaSourceInfo`, `MediaStream` and `ChapterInfo` DTOs and the
+`MediaSources`, `MediaStreams`, `Chapters` item DTO fields.

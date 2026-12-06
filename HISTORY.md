@@ -1799,3 +1799,18 @@ commit hashes here; `git log --oneline` has them.
 - Tests: jf-db round trip of every stream field, replacement and cascade;
   the scan test checks stored streams and the unchanged rescan.
 
+## P10.3b1: media sources from the library
+- jf-media `media_stream_selector` (`MediaStreamSelector`: default audio
+  and subtitle streams for every `SubtitleMode`, stream scores; Jellyfin's
+  `Always` mode scores only full subtitles, kept) and
+  `static_media_source` (`GetVersionInfo` as `media_source` from a
+  `SourceItem`, `GetPathProtocol`, `InferTotalBitrate`; `apply_user`:
+  remembered tracks, language preferences through `FindLanguageInfo`,
+  playback permissions).
+- jf-core `FileData.has_subtitles` and `timestamp`, stored in
+  `item_files` (migration 0018 also makes files probe once more); the
+  DTO's `HasSubtitles` for videos.
+- PLAN: P10.3b split into b1 and b2.
+- Tests: unit tests for the selector and sources; probing and repository
+  tests for the new file facts.
+

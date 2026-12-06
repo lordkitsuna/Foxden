@@ -100,6 +100,8 @@ async fn every_field_round_trips(pool: PgPool) {
         width: Some(1920),
         height: Some(1080),
         total_bitrate: Some(8_000_000),
+        has_subtitles: true,
+        timestamp: Some(jf_core::TransportStreamTimestamp::Valid),
     });
     items.save(&episode).await.unwrap();
     assert_eq!(items.get(episode.id).await.unwrap(), Some(episode.clone()));
