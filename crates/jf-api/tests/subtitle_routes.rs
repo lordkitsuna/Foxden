@@ -77,7 +77,12 @@ fn media(name: &str) -> PathBuf {
 
 /// Heat as the clip, probed and stored as a scan stores it.
 async fn clip_heat(f: &Fixture) {
-    let path = media(CLIP);
+    heat_as(f, CLIP).await;
+}
+
+/// Heat as the fixture `name`.
+async fn heat_as(f: &Fixture, name: &str) {
+    let path = media(name);
     let probe = jf_probe::probe_file(&path).expect("probe");
     let file = ProbedFile {
         item: ProbedItem::Video,
@@ -308,6 +313,47 @@ async fn sidecar_files(pool: PgPool) {
         embedded.text(),
         mks.text(),
         "the video's own WebVTT track, cached apart"
+    );
+}
+
+#[sqlx::test]
+async fn embedded_pgs_as_it_is(pool: PgPool) {
+    let f = fixture(pool).await;
+    heat_as(&f, "pgs_subs.mkv").await;
+    let pgs = get(&f, &subtitles(&f, "1/Stream.pgssub"), None).await;
+    assert_eq!(pgs.status, StatusCode::OK);
+    let oracle = std::fs::read(media("pgs_subs.1.sup")).expect("oracle");
+    assert_eq!(pgs.body, oracle, "ffmpeg's .sup copy");
+    let text = get(&f, &subtitles(&f, "1/Stream.srt"), None).await;
+    assert_eq!(text.status, StatusCode::BAD_REQUEST, "no parser for PGS");
+}
+
+#[sqlx::test]
+async fn playback_info_extracts_ahead(pool: PgPool) {
+    let f = fixture(pool).await;
+    heat_as(&f, "pgs_subs.mkv").await;
+    let id = f.heat.id.as_uuid();
+    let info = get(
+        &f,
+        &format!("/Items/{id}/PlaybackInfo"),
+        Some("admin-token"),
+    )
+    .await;
+    assert_eq!(info.status, StatusCode::OK);
+    let track = jf_media::subtitles::SubtitleCache::new(&f.data_path, id).track_path(
+        1,
+        jf_media::subtitles::extracted_format::ExtractedFormat::PgsSub,
+    );
+    let mut waited = 0;
+    while !track.exists() && waited < 100 {
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        waited += 1;
+    }
+    let oracle = std::fs::read(media("pgs_subs.1.sup")).expect("oracle");
+    assert_eq!(
+        std::fs::read(&track).expect("extracted without a subtitle request"),
+        oracle,
+        "the image track, extracted when PlaybackInfo answered"
     );
 }
 

@@ -32,11 +32,13 @@ fn probe_fills_the_cache() {
     let source = copy("ass_vtt_subs.mkv", folder.path());
     let data_path = folder.path().join("data");
     let cache = SubtitleCache::new(&data_path, Uuid::from_u128(0xab12));
-    assert!(!cache.is_current(&source), "nothing cached yet");
+    assert!(!cache.is_current(&source, false), "nothing cached yet");
 
     let probe = jf_probe::probe_file(&source).expect("probe");
     assert_eq!(
-        cache.store_extracted(&source, &probe).expect("store"),
+        cache
+            .store_extracted(&source, &probe, false)
+            .expect("store"),
         2,
         "ASS and WebVTT"
     );
@@ -49,7 +51,10 @@ fn probe_fills_the_cache() {
         fs::read(media("ass_vtt_subs.2.srt")).expect("oracle"),
         "WebVTT converted"
     );
-    assert!(cache.is_current(&source), "recorded after the tracks");
+    assert!(
+        cache.is_current(&source, false),
+        "recorded after the tracks"
+    );
     let names: Vec<String> = fs::read_dir(cache.folder())
         .expect("folder")
         .map(|entry| {
@@ -68,9 +73,14 @@ fn probe_fills_the_cache() {
     file.set_modified(SystemTime::now() + Duration::from_secs(60))
         .expect("touch");
     drop(file);
-    assert!(!cache.is_current(&source), "stale after the file changed");
-    cache.store_extracted(&source, &probe).expect("store again");
-    assert!(cache.is_current(&source), "current again");
+    assert!(
+        !cache.is_current(&source, false),
+        "stale after the file changed"
+    );
+    cache
+        .store_extracted(&source, &probe, false)
+        .expect("store again");
+    assert!(cache.is_current(&source, false), "current again");
 }
 
 #[test]
@@ -80,7 +90,9 @@ fn files_without_text_tracks_are_left_alone() {
     let cache = SubtitleCache::new(folder.path(), Uuid::from_u128(0xcd34));
     let probe = jf_probe::probe_file(&source).expect("probe");
     assert_eq!(
-        cache.store_extracted(&source, &probe).expect("store"),
+        cache
+            .store_extracted(&source, &probe, false)
+            .expect("store"),
         0,
         "no tracks"
     );
@@ -94,7 +106,9 @@ fn mp4_text_tracks() {
     let cache = SubtitleCache::new(folder.path(), Uuid::from_u128(0xef56));
     let probe = jf_probe::probe_file(&source).expect("probe");
     assert_eq!(
-        cache.store_extracted(&source, &probe).expect("store"),
+        cache
+            .store_extracted(&source, &probe, false)
+            .expect("store"),
         1,
         "mov_text"
     );

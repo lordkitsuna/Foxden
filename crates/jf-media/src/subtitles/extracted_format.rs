@@ -21,7 +21,7 @@ impl ExtractedFormat {
         match lower.as_str() {
             "ass" => Self::Ass,
             "ssa" => Self::Ssa,
-            "pgssub" => Self::PgsSub,
+            "pgssub" | "hdmv_pgs_subtitle" => Self::PgsSub,
             _ => Self::Srt,
         }
     }
@@ -31,7 +31,10 @@ impl ExtractedFormat {
     #[must_use]
     pub fn copies(codec: &str) -> bool {
         let lower = codec.to_ascii_lowercase();
-        matches!(lower.as_str(), "ass" | "ssa" | "srt" | "subrip" | "pgssub")
+        matches!(
+            lower.as_str(),
+            "ass" | "ssa" | "srt" | "subrip" | "pgssub" | "hdmv_pgs_subtitle"
+        )
     }
 
     /// The format name `SubtitleInfo.Format` carries.

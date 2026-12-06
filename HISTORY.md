@@ -2317,3 +2317,17 @@ commit hashes here; `git log --oneline` has them.
 - jf-api `subtitle_routes`: sidecars read as `GetReadableFile` does (PGS
   raw as `pgssub`; parser formats re-encoded to UTF-8; `.mks` through a
   cache folder of its own; ffmpeg-only formats 500 until Phase 12).
+
+## P11.5d: extraction when PlaybackInfo answers, PGS
+- jf-media `SupMuxer` (ffmpeg's `sup` muxer behind the CLI); extraction
+  copies PGS (`supports_image`, `requests(probe, images)`); the cache
+  record notes image tracks (`is_current`/`ensure_current`/
+  `store_extracted` take `images`).
+- jf-probe: PGS width and height from the first presentation segment
+  (Matroska).
+- jf-api `SubtitleExtractions::prepare` (started by `playback_info`) and
+  `CacheTarget` (the source's cache or an `.mks` one); `Stream.pgssub` of
+  embedded PGS answers; the test fixture exposes `data_path`.
+- Fixture `pgs_subs.mkv` from a hand-built PGS stream
+  (`scripts/make-pgs-sup.py`) with its `.sup` oracle; matches
+  jellyfin-ffmpeg byte for byte.

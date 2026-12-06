@@ -43,6 +43,7 @@ use crate::item_list;
 use crate::media_info_routes;
 use crate::static_stream;
 use crate::static_stream::SourceChoice;
+use crate::subtitle_extractions::CacheTarget;
 use crate::user_checks;
 
 pub const SUBTITLE_ROUTES: &[ApiRoute] = &[
@@ -208,30 +209,25 @@ async fn readable_track(
         .find(|stream| stream.kind == MediaStreamType::Subtitle && stream.index == index)
         .ok_or(ApiError::Exception(StatusCode::NOT_FOUND))?;
     let codec = stream.codec.as_deref().unwrap_or_default();
-    let source_id = Uuid::parse_str(&source.id)
-        .map_err(|_| ApiError::Internal(format!("source id {} is no GUID", source.id)))?;
-    let sidecar = stream.path.as_deref().filter(|_| stream.is_external);
-    let (file, cache_id) = match sidecar {
-        Some(path) if !has_extension(path, "mks") => return sidecar_file(path).await,
-        // Each `.mks` has a cache folder of its own: its tracks' positions
-        // would clash with the video's.
-        Some(path) => (path, jf_core::md5_guid(&format!("{source_id}{path}"))),
-        None => {
-            let path = source
-                .path
-                .as_deref()
-                .ok_or_else(|| ApiError::Internal("the source has no path".to_owned()))?;
-            (path, source_id)
-        }
+    let target = match CacheTarget::of(source, stream) {
+        Some(target) => target,
+        None => match stream.path.as_deref().filter(|_| stream.is_external) {
+            Some(path) => return sidecar_file(path).await,
+            None => return Err(ApiError::Internal("the source has no path".to_owned())),
+        },
     };
-    if !subtitle_extraction::supports(codec) {
+    let is_image = subtitle_extraction::supports_image(codec);
+    if !is_image && !subtitle_extraction::supports(codec) {
+        // DVD and DVB subtitles: Jellyfin extracts nothing for them either
+        // (only text and PGS tracks are extractable), and this request
+        // fails there too.
         return Err(ApiError::Internal(format!(
             "{codec} subtitles are not extracted natively"
         )));
     }
     let cache = state
         .subtitle_extractions
-        .current_cache(cache_id, Path::new(file))
+        .current_cache(target.id, &target.file, is_image)
         .await?;
     let format = ExtractedFormat::for_codec(codec);
     // The cache names tracks by their position in their file (the probe's
@@ -275,14 +271,6 @@ async fn sidecar_file(path: &str) -> Result<(Vec<u8>, String), ApiError> {
         .await
         .map_err(|error| ApiError::Internal(error.to_string()))?;
     Ok((bytes, format))
-}
-
-/// Whether `path` ends in `.{extension}`, ignoring case.
-fn has_extension(path: &str, extension: &str) -> bool {
-    Path::new(path)
-        .extension()
-        .and_then(|found| found.to_str())
-        .is_some_and(|found| found.eq_ignore_ascii_case(extension))
 }
 
 /// `GET /Videos/{itemId}/{mediaSourceId}/Subtitles/{index}/subtitles.m3u8`

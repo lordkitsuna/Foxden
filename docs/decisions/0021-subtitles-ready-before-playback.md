@@ -58,3 +58,11 @@ mpv-based players) were never affected and see no change.
   temporary file and renamed. A missing or different record means stale.
 - Files probed before P11.5b3 are not reprobed for this; P11.5d's
   extraction when `PlaybackInfo` answers fills their caches.
+- P11.5d: `PlaybackInfo` starts `SubtitleExtractions::prepare` for the
+  sources it returns: every embedded or `.mks` cache that is missing,
+  stale or lacks the image tracks the source has is extracted in the
+  background, one extraction per cache, which a subtitle request waits
+  for. PGS is copied natively to `.sup`; DVD and DVB subtitles are not
+  extracted (Jellyfin's `IsExtractableSubtitleStream` is text or PGS
+  only). The cache record notes whether image tracks were included, so a
+  scan's text-only extraction does not count as one with them.

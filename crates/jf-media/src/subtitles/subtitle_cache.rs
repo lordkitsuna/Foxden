@@ -3,9 +3,11 @@
 //! the id hyphenated), where extracted tracks are kept as
 //! `<stream index>.<extension>` (`GetSubtitlePath`).
 //!
-//! ADR 0021: the scan's probe fills it (`store_extracted`), and a record of
-//! the source file's size and modification time, written after the tracks,
-//! tells whether they still belong to the file (`is_current`). Jellyfin
+//! ADR 0021: the scan's probe fills it with the text tracks
+//! (`store_extracted`), the first playback request with the image tracks
+//! too, and a record of the source file's size and modification time (and
+//! whether image tracks were included), written after the tracks, tells
+//! whether they still belong to the file (`is_current`). Jellyfin
 //! keeps no such record; a cache whose record is missing or differs is
 //! stale and extracted again.
 
@@ -26,6 +28,8 @@ use crate::subtitles::subtitle_extraction;
 
 /// The record's file name (not a track: tracks are named by stream index).
 const RECORD_NAME: &str = "source.txt";
+/// The record's last line when the image tracks were extracted too.
+const IMAGES_LINE: &str = "images\n";
 
 /// Why a cache could not be filled.
 #[derive(Debug, thiserror::Error)]
@@ -84,13 +88,18 @@ impl SubtitleCache {
     }
 
     /// Whether the cached tracks were extracted from `source` as it is now
-    /// (same size and modification time).
+    /// (same size and modification time), with its image tracks too when
+    /// `images`.
     #[must_use]
-    pub fn is_current(&self, source: &Path) -> bool {
-        let Ok(expected) = source_record(source) else {
+    pub fn is_current(&self, source: &Path, images: bool) -> bool {
+        let Ok(stamp) = source_record(source) else {
             return false;
         };
-        fs::read_to_string(self.folder.join(RECORD_NAME)).is_ok_and(|record| record == expected)
+        let Ok(record) = fs::read_to_string(self.folder.join(RECORD_NAME)) else {
+            return false;
+        };
+        let with_images = format!("{stamp}{IMAGES_LINE}");
+        record == with_images || !images && record == stamp
     }
 
     /// Extracts the tracks of `source` again (probing it first) unless the
@@ -99,20 +108,21 @@ impl SubtitleCache {
     /// # Errors
     /// The file cannot be probed, read or demuxed, or the cache cannot be
     /// written.
-    pub fn ensure_current(&self, source: &Path) -> Result<bool, SubtitleCacheError> {
-        if self.is_current(source) {
+    pub fn ensure_current(&self, source: &Path, images: bool) -> Result<bool, SubtitleCacheError> {
+        if self.is_current(source, images) {
             return Ok(false);
         }
         let probe = jf_probe::probe_file(source)
             .map_err(|error| SubtitleCacheError::Probe(error.to_string()))?;
-        self.store_extracted(source, &probe)?;
+        self.store_extracted(source, &probe, images)?;
         Ok(true)
     }
 
-    /// Extracts the text tracks of the probed file at `source` this crate
-    /// writes natively, replacing what the folder held for them, and then
-    /// records the file; returns how many tracks were written (none for a
-    /// file without such tracks, whose folder is left alone).
+    /// Extracts the text tracks (and with `images` the image tracks) of
+    /// the probed file at `source` this crate writes natively, replacing
+    /// what the folder held for them, and then records the file; returns
+    /// how many tracks were written (none for a file without such tracks,
+    /// whose folder is left alone).
     ///
     /// # Errors
     /// The file cannot be read or demuxed, or the cache cannot be written.
@@ -120,12 +130,17 @@ impl SubtitleCache {
         &self,
         source: &Path,
         probe: &ProbeResult,
+        images: bool,
     ) -> Result<usize, SubtitleCacheError> {
-        let requests = subtitle_extraction::requests(probe);
+        let requests = subtitle_extraction::requests(probe, images);
         if requests.is_empty() {
             return Ok(0);
         }
-        let record = source_record(source).map_err(SubtitleCacheError::file("reading", source))?;
+        let mut record =
+            source_record(source).map_err(SubtitleCacheError::file("reading", source))?;
+        if images {
+            record.push_str(IMAGES_LINE);
+        }
         let record_path = self.folder.join(RECORD_NAME);
         match fs::remove_file(&record_path) {
             Err(error) if error.kind() != io::ErrorKind::NotFound => {

@@ -18,7 +18,7 @@ fn check(name: &str) -> usize {
     let path = media(name);
     let probe = jf_probe::probe_file(&path).expect("probe");
     let start = subtitle_extraction::probe_start_time(&probe);
-    let requests = subtitle_extraction::requests(&probe);
+    let requests = subtitle_extraction::requests(&probe, true);
     let extracted = subtitle_extraction::extract(&path, start, &requests).expect("extract");
     let stem = name.rsplit_once('.').map_or(name, |(stem, _)| stem);
     for track in &extracted {

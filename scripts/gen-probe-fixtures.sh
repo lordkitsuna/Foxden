@@ -198,6 +198,15 @@ make styled_vtt.mkv -f lavfi -i "testsrc2=size=64x36:rate=12:duration=2" -i "$vt
     -map 0:v -map 1:s -c:v libx264 -preset veryfast -crf 40 -g 12 -c:s copy
 rm -f "$ass" "$vtt"
 
+# PGS subtitles in Matroska (image subtitle extraction), from a stream
+# built by hand (scripts/make-pgs-sup.py); the muxer merges each display
+# set's segments into one block.
+pgs=$(mktemp --suffix=.sup)
+python3 "$(dirname "$out")/../scripts/make-pgs-sup.py" "$pgs"
+make pgs_subs.mkv -f lavfi -i "testsrc2=size=64x36:rate=12:duration=2" -i "$pgs" \
+    -map 0:v -map 1:s -c:v libx264 -preset veryfast -crf 40 -g 12 -c:s copy
+rm -f "$pgs"
+
 make tags.wav -f lavfi -i "sine=frequency=440:sample_rate=22050:duration=1" -ac 2 \
     -c:a pcm_s16le -metadata title="Wave Title" -metadata artist="Wave Artist"
 make surround.wav -f lavfi -i "sine=frequency=440:sample_rate=8000:duration=1" \

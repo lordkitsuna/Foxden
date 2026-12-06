@@ -4,7 +4,8 @@
 //! every time moves back by the file's start time (the earliest stream
 //! start, which may be negative), and a stream is copied from its first
 //! key packet on. The text codecs ffmpeg converts (`-c:s srt`: `text`,
-//! `webvtt`, `mov_text`) go through `SrtConversion`.
+//! `webvtt`, `mov_text`) go through `SrtConversion`; PGS is copied to
+//! `.sup` (`SupMuxer`).
 
 use std::path::Path;
 
@@ -19,6 +20,8 @@ use crate::subtitles::extracted_format::ExtractedFormat;
 use crate::subtitles::srt_conversion::EventTiming;
 use crate::subtitles::srt_conversion::SrtConversion;
 use crate::subtitles::srt_muxer::SrtMuxer;
+use crate::subtitles::sup_muxer;
+use crate::subtitles::sup_muxer::SupMuxer;
 use crate::subtitles::text_lines;
 
 /// Microseconds, ffmpeg's `AV_TIME_BASE`.
@@ -28,6 +31,10 @@ const MICROSECONDS: Rational = Rational {
 };
 const MILLISECONDS: Rational = Rational { num: 1, den: 1000 };
 const CENTISECONDS: Rational = Rational { num: 1, den: 100 };
+const SUP_TIME_BASE: Rational = Rational {
+    num: 1,
+    den: sup_muxer::TIME_BASE_DENOMINATOR,
+};
 
 /// A track to extract.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -51,6 +58,7 @@ pub struct ExtractedTrack {
 enum Output {
     Srt(SrtMuxer),
     Ass(AssMuxer),
+    Sup(SupMuxer),
     Converted(SrtConversion),
 }
 
@@ -65,7 +73,16 @@ struct Track {
     output: Output,
 }
 
-/// Whether this extraction writes tracks of `codec` natively.
+/// Whether this extraction writes image tracks of `codec` natively (PGS,
+/// copied to `.sup`). These are extracted only on request, not by scans
+/// (ADR 0021).
+#[must_use]
+pub fn supports_image(codec: &str) -> bool {
+    let lower = codec.to_ascii_lowercase();
+    matches!(lower.as_str(), "pgssub" | "hdmv_pgs_subtitle")
+}
+
+/// Whether this extraction writes text tracks of `codec` natively.
 #[must_use]
 pub fn supports(codec: &str) -> bool {
     let lower = codec.to_ascii_lowercase();
@@ -105,6 +122,7 @@ pub fn extract(
         let bytes = match track.output {
             Output::Srt(muxer) => muxer.into_bytes(),
             Output::Ass(muxer) => with_ass_font(muxer.into_bytes()),
+            Output::Sup(muxer) => muxer.into_bytes(),
             Output::Converted(conversion) => conversion.into_bytes(),
         };
         extracted.push(ExtractedTrack {
@@ -123,7 +141,10 @@ fn open_tracks(
     requests: &[ExtractionRequest],
 ) -> Vec<Track> {
     let mut tracks = Vec::new();
-    for request in requests.iter().filter(|request| supports(&request.codec)) {
+    for request in requests
+        .iter()
+        .filter(|request| supports(&request.codec) || supports_image(&request.codec))
+    {
         let Some(stream) = demuxer
             .streams()
             .iter()
@@ -137,7 +158,8 @@ fn open_tracks(
                 ExtractedFormat::Ass | ExtractedFormat::Ssa => {
                     Output::Ass(AssMuxer::new(&stream.codec_private))
                 }
-                ExtractedFormat::Srt | ExtractedFormat::PgsSub => Output::Srt(SrtMuxer::new()),
+                ExtractedFormat::PgsSub => Output::Sup(SupMuxer::new()),
+                ExtractedFormat::Srt => Output::Srt(SrtMuxer::new()),
             }
         } else {
             match SrtConversion::new(&request.codec, &stream.codec_private, demuxer.is_matroska()) {
@@ -193,6 +215,10 @@ impl Track {
                 &packet.data,
             ),
             Output::Converted(_) => {}
+            Output::Sup(muxer) => muxer.write_packet(
+                pts.map(|pts| rescale(pts, self.time_base, SUP_TIME_BASE)),
+                &packet.data,
+            ),
             Output::Ass(muxer) => {
                 if let Some(pts) = pts {
                     muxer.write_packet(
@@ -206,15 +232,17 @@ impl Track {
     }
 }
 
-/// The probed file's subtitle tracks this module writes.
+/// The probed file's subtitle tracks this module writes: the text ones,
+/// and with `images` the image ones too.
 #[must_use]
-pub fn requests(probe: &ProbeResult) -> Vec<ExtractionRequest> {
+pub fn requests(probe: &ProbeResult, images: bool) -> Vec<ExtractionRequest> {
     let mut requests = Vec::new();
     for stream in &probe.streams {
         if stream.codec_type.as_deref() != Some("subtitle") {
             continue;
         }
-        if let Some(codec) = stream.codec_name.as_deref().filter(|codec| supports(codec)) {
+        let wanted = |codec: &&str| supports(codec) || images && supports_image(codec);
+        if let Some(codec) = stream.codec_name.as_deref().filter(wanted) {
             requests.push(ExtractionRequest {
                 stream_index: stream.index,
                 codec: codec.to_owned(),

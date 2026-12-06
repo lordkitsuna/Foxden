@@ -21,6 +21,7 @@ pub mod subtitle_extraction;
 pub mod subtitle_parser;
 pub mod subtitle_track;
 pub mod subtitle_writer;
+pub mod sup_muxer;
 pub mod text_decoders;
 pub mod text_encoding;
 pub mod text_lines;

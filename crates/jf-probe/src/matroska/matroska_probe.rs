@@ -35,6 +35,7 @@ use crate::matroska::matroska_track::TYPE_VIDEO;
 use crate::matroska::matroska_video;
 use crate::matroska::segment_layout::SegmentLayout;
 use crate::probe_result;
+use crate::probe_result::StreamInfo;
 use crate::rational::Rational;
 use crate::raw_tags::MatroskaSimpleTag;
 use crate::raw_tags::RawTags;
@@ -368,17 +369,21 @@ fn apply_codec<R: Read + Seek>(
     let StreamSource::Track { number, .. } = stream.source else {
         return Ok(());
     };
+    let frame = match blocks.by_track.get(&number).and_then(|block| block.frame) {
+        Some((position, size)) => Some(reader.read_at(position, size.min(FIRST_FRAME_LIMIT))?),
+        None => None,
+    };
     let is_video = match stream.info.codec_type.as_deref() {
         Some("video") => true,
         Some("audio") => false,
+        Some("subtitle") => {
+            pgs_size(&mut stream.info, frame.as_deref());
+            return Ok(());
+        }
         _ => return Ok(()),
     };
     let Some(track) = tracks.iter().find(|track| track.number == number) else {
         return Ok(());
-    };
-    let frame = match blocks.by_track.get(&number).and_then(|block| block.frame) {
-        Some((position, size)) => Some(reader.read_at(position, size.min(FIRST_FRAME_LIMIT))?),
-        None => None,
     };
     if is_video {
         matroska_video::apply(&mut stream.info, track, frame.as_deref(), muxing_app);
@@ -386,6 +391,34 @@ fn apply_codec<R: Read + Seek>(
         matroska_audio::apply(&mut stream.info, track, frame.as_deref())?;
     }
     Ok(())
+}
+
+/// A PGS track's picture size, which ffprobe takes from the first
+/// presentation composition segment it decodes (a PGS stream without a
+/// width counts as not analysed yet): from the track's first block when
+/// the scan reached it.
+fn pgs_size(info: &mut StreamInfo, frame: Option<&[u8]>) {
+    if info.codec_name.as_deref() != Some("hdmv_pgs_subtitle") {
+        return;
+    }
+    // A segment: type, 16-bit length, then a composition's width and
+    // height first.
+    if let Some(
+        [
+            0x16,
+            _,
+            _,
+            width_high,
+            width_low,
+            height_high,
+            height_low,
+            ..,
+        ],
+    ) = frame
+    {
+        info.width = Some(u32::from(u16::from_be_bytes([*width_high, *width_low])));
+        info.height = Some(u32::from(u16::from_be_bytes([*height_high, *height_low])));
+    }
 }
 
 /// Each stream's first packet time in its time base: the first block,

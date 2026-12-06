@@ -250,6 +250,8 @@ migration 0025); a changed sidecar set probes the video again. P11.5c2
 is done. P11.5c3 serves sidecar subtitles (character sets by chardetng,
 ADR 0022; `.mks` through the cache; PGS raw); formats only ffmpeg reads
 wait for Phase 12. P11.5c is done.
+P11.5d extracts subtitles in the background when `PlaybackInfo` answers
+(`SubtitleExtractions::prepare`) and copies PGS natively (`SupMuxer`).
 Phase 7 (library scanning) is in progress: P7.0 gives jf-db a scan
 write path: batch saves (`ItemRepository::save_many`) and ancestor writes
 (`save_ancestors`, subtree moves in `set_ancestors`) that rewrite only
@@ -305,6 +307,6 @@ may be corrected.
 ## Next
 M3 is checked in (2026-12-06): the user keeps ADR 0020 and will test with
 real clients later, without blocking Phase 11; ADR 0021 (subtitles ready
-before playback) is added to P11.5 and P15.6. Next: P11.5d (extraction
-when `PlaybackInfo` answers, image tracks such as PGS natively,
-subtitle requests waiting for a running extraction).
+before playback) is added to P11.5 and P15.6. Next: P11.5e (the other
+`SubtitleController` routes: delete, upload, fallback fonts, remote
+search with no providers).

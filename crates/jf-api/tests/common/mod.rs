@@ -46,6 +46,8 @@ pub struct Fixture {
     pub config: Arc<ConfigStore>,
     pub database: Database,
     _dirs: TempDir,
+    /// Jellyfin's `DataPath` (the subtitle cache is below it).
+    pub data_path: std::path::PathBuf,
     pub movies: Item,
     pub kids: Item,
     pub heat: Item,
@@ -197,17 +199,20 @@ async fn build_fixture(pool: PgPool) -> Fixture {
         .create("Script", "key-token")
         .await
         .expect("key");
+    let environment = Arc::new(ServerEnvironment::for_dir(dirs.path()));
+    let data_path = environment.paths.internal_data_dir();
     let state = AppState::new(
         Arc::clone(&config),
         database.clone(),
         Arc::new(ServerIdentity::with_id(SERVER_ID.to_owned())),
-        Arc::new(ServerEnvironment::for_dir(dirs.path())),
+        environment,
     );
     Fixture {
         app: jf_api::api_router(state),
         config,
         database,
         _dirs: dirs,
+        data_path,
         movies,
         kids,
         heat,

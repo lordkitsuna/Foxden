@@ -580,6 +580,12 @@ SQL were never affected.
   `data_dir`: `<DataPath>/subtitles/<id[..2]>/<id>/<index>.<ext>`.
   Jellyfin treats an empty cached file as missing and extracts again;
   ours trusts the `source.txt` record instead (`SubtitleCache`).
+- ffprobe reports a PGS track's width and height from its first
+  presentation segment (it keeps reading until a PGS stream has a size);
+  the Matroska probe takes them from the track's first block when the
+  first-block scan reaches it (`pgs_size`).
+- Scans never extract image tracks; `PlaybackInfo` does, and the cache
+  record's `images` line says so (`is_current(source, images)`).
 - Subtitle requests and the scan's hook share `SubtitleExtractions`, one
   extraction per media source at a time; the cache's temporary files are
   named per write, so even two processes never mix their output.

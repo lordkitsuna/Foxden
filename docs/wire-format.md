@@ -1726,6 +1726,12 @@ limits), then the first source:
 
 ## Subtitle extraction (`SubtitleEncoder.ExtractAllExtractableSubtitles`, P11.5b)
 
+- PGS tracks are copied to `.sup` as ffmpeg's `sup` muxer writes them:
+  each segment of a packet (Matroska blocks hold a whole display set)
+  with a `PG` header and the packet's time twice (pts and dts) in 90 kHz
+  units, the low 32 bits; times move back by the file's start and never
+  go back (the CLI's non-monotonic DTS fix). `Stream.pgssub` sends the
+  file as it is.
 - Cache files: `<data>/subtitles/<id[0..2]>/<id>/<index>.<ext>`, the media
   source id hyphenated; `ass` and `ssa` tracks keep their codec, PGS is
   `.sup`, every other text codec becomes `.srt` (`-c:s srt`).

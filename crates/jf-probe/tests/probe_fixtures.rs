@@ -306,6 +306,7 @@ const FIXTURES: &[&str] = &[
     "ass_vtt_subs.mkv",
     "styled_subs.mp4",
     "styled_vtt.mkv",
+    "pgs_subs.mkv",
 ];
 
 /// A subtitle extraction oracle (`<name>.<index>.<ext>`, jf-media's
@@ -314,7 +315,7 @@ fn is_subtitle_oracle(file: &str) -> bool {
     let mut parts = file.rsplit('.');
     let extension = parts.next().unwrap_or_default();
     let index = parts.next().unwrap_or_default();
-    matches!(extension, "srt" | "ass" | "ssa")
+    matches!(extension, "srt" | "ass" | "ssa" | "sup")
         && !index.is_empty()
         && index.bytes().all(|byte| byte.is_ascii_digit())
 }
