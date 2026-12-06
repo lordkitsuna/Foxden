@@ -2085,3 +2085,11 @@ commit hashes here; `git log --oneline` has them.
   `sample_entries.rs` and `decode_times.rs`. One known difference: ffmpeg
   drops the profile 8 Dolby Vision record behind hvc1; ours keeps it.
 - PLAN: P11.2c split into c1 (video) and c2 (audio).
+
+## P11.2c2: audio sample entries
+- jf-media `AudioSampleEntry::from_matroska` (mp4a/esds for AAC, MP2 and
+  MP3; ac-3/dac3 and ec-3/dec3 through `Ac3Config` from the first
+  packet; Opus/dOps; fLaC/dfLa; alac), matching ffmpeg's mov muxer byte
+  for byte apart from `btrt` and the measured `esds` bit rates.
+- Fixtures: `eac3_stereo.mka`, `mp3_stereo.mka`, `alac_stereo.mka` and
+  entry oracles for eight audio clips. P11.2c is done.

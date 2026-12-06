@@ -292,6 +292,9 @@ const FIXTURES: &[&str] = &[
     "keyframes_cues.mkv",
     "keyframes_no_cues.mkv",
     "edge_blocks.mkv",
+    "eac3_stereo.mka",
+    "mp3_stereo.mka",
+    "alac_stereo.mka",
 ];
 
 #[test]

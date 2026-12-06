@@ -1,7 +1,9 @@
 //! MediaBackend trait, stream decisions, HLS, ffmpeg fallback (L3).
 
+pub mod ac3_config;
 pub mod assumed_encoders;
 mod audio_decision;
+pub mod audio_sample_entry;
 pub mod box_writer;
 pub mod colour_codes;
 pub mod compatible_audio;
@@ -35,6 +37,7 @@ pub mod video_sample_entry;
 mod video_transcode;
 pub mod vp9_config;
 
+pub use audio_sample_entry::AudioSampleEntry;
 pub use condition_processor::AudioFacts;
 pub use condition_processor::ConditionError;
 pub use condition_processor::VideoFacts;

@@ -356,6 +356,17 @@ SQL were never affected.
   (Jellyfin passes `-strict -2`) and, in 7.1, not at all for profile 8
   behind `hvc1`; ours keeps it unless the entry is built with
   `DolbyVisionSignal::Drop`.
+- Audio (`AudioSampleEntry`): version 0 entries; sample size 16 but for
+  FLAC and ALAC (their bit depth); Opus always says 48 kHz; rates above
+  65535 Hz are written as 0. `esds` uses ffmpeg's four-byte descriptor
+  sizes, the track id as ES id, and the probe's bit rate as average and
+  maximum (ffmpeg measures the whole stream, or falls back to the same
+  in fragmented files); MP2/MP3 are object type 0x6B above 24 kHz, else
+  0x69. `dac3`/`dec3` come from the first packet's frame headers
+  (`Ac3Config`; E-AC-3's `bsmod` is 0, and `dec3` has three reserved bits
+  before `num_dep_sub`, as jellyfin-ffmpeg writes). `dOps` is the
+  `OpusHead` turned big-endian; `dfLa` holds STREAMINFO only; the `alac`
+  box wraps the 24-byte config. AAC without `CodecPrivate` is refused.
 - Decode times for Matroska video (`decode_times`): the sorted
   presentation times delayed by the reorder depth, which is what ffprobe
   gives (it leaves the first `depth` frames unknown; ours step back by a

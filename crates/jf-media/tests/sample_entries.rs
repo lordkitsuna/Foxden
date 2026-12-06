@@ -6,12 +6,15 @@ use std::fs::File;
 use std::path::Path;
 use std::path::PathBuf;
 
+use jf_media::AudioSampleEntry;
 use jf_media::VideoSampleEntry;
 use jf_media::video_sample_entry::DolbyVisionSignal;
 use jf_probe::MatroskaDemuxer;
 
 /// Bytes before a visual sample entry's child boxes.
 const VISUAL_FIELDS: usize = 8 + 78;
+/// Bytes before an audio sample entry's child boxes.
+const AUDIO_FIELDS: usize = 8 + 28;
 
 /// (fixture, stream, why): entries that differ from ffmpeg's on purpose.
 const KNOWN_DIFFERENCES: &[(&str, usize, &str)] = &[(
@@ -167,5 +170,101 @@ fn profile_8_keeps_its_record() {
         kept.to_bytes().len(),
         dropped.to_bytes().len() + 32,
         "one 32-byte box"
+    );
+}
+
+/// The entry with the bit rates in its `esds` zeroed (ffmpeg measures them
+/// over the whole stream; ours come from the probe).
+fn without_esds_rates(mut entry: Vec<u8>) -> Vec<u8> {
+    if let Some(at) = entry.windows(4).position(|window| window == b"esds") {
+        // Version (4), ES descriptor header (5) and fields (3), decoder
+        // config header (5), object type, stream type, buffer size (3).
+        let rates = at + 4 + 4 + 5 + 3 + 5 + 1 + 1 + 3;
+        entry[rates..rates + 8].fill(0);
+    }
+    entry
+}
+
+/// The first packet of each stream.
+fn first_packets(clip: &Path) -> Vec<Option<Vec<u8>>> {
+    let file = File::open(clip).expect("clip");
+    let size = file.metadata().expect("metadata").len();
+    let mut demuxer = MatroskaDemuxer::open(file, size).expect("open");
+    let mut firsts = vec![None; demuxer.streams().len()];
+    while let Some(packet) = demuxer.next_packet().expect("packet") {
+        if firsts[packet.stream_index].is_none() {
+            firsts[packet.stream_index] = Some(packet.data);
+        }
+        if firsts.iter().all(Option::is_some) {
+            break;
+        }
+    }
+    firsts
+}
+
+/// Our entries for the Matroska clip's audio streams that the oracle
+/// lists, with the differences found.
+fn compare_audio(clip: &Path, oracle: &str) -> (usize, Vec<String>) {
+    let probed = jf_probe::probe_file(clip).expect("probe");
+    let file = File::open(clip).expect("clip");
+    let size = file.metadata().expect("metadata").len();
+    let demuxer = MatroskaDemuxer::open(file, size).expect("open");
+    let firsts = first_packets(clip);
+    let mut checked = 0;
+    let mut problems = Vec::new();
+    for (position, line) in oracle.lines().enumerate() {
+        let fields: Vec<&str> = line.split(' ').collect();
+        let index: usize = fields[0].parse().expect("index");
+        let stream = &probed.streams[index];
+        if stream.codec_type.as_deref() != Some("audio") {
+            continue;
+        }
+        let private = &demuxer.streams()[index].codec_private;
+        let track_id = u32::try_from(position + 1).expect("few tracks");
+        let expected = without_esds_rates(without_btrt(&from_hex(fields[2]), AUDIO_FIELDS));
+        match AudioSampleEntry::from_matroska(stream, private, firsts[index].as_deref(), track_id) {
+            Ok(entry) if without_esds_rates(entry.to_bytes()) == expected => {}
+            Ok(entry) => problems.push(format!(
+                "stream {index}: ours {}\n  ffmpeg {}",
+                hex(&without_esds_rates(entry.to_bytes())),
+                hex(&expected)
+            )),
+            Err(error) => problems.push(format!("stream {index}: {error}")),
+        }
+        checked += 1;
+    }
+    (checked, problems)
+}
+
+#[test]
+fn audio_entries_match_ffmpeg() {
+    let mut checked = 0;
+    let mut problems = Vec::new();
+    for entry in std::fs::read_dir(media_dir()).expect("media dir") {
+        let path = entry.expect("entry").path();
+        let Some(stem) = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .and_then(|name| name.strip_suffix(".entries.txt"))
+        else {
+            continue;
+        };
+        for extension in ["mkv", "mka", "webm"] {
+            let clip = media_dir().join(format!("{stem}.{extension}"));
+            if clip.exists() {
+                let oracle = std::fs::read_to_string(&path).expect("oracle");
+                let (count, found) = compare_audio(&clip, &oracle);
+                checked += count;
+                for problem in found {
+                    problems.push(format!("{stem}: {problem}"));
+                }
+            }
+        }
+    }
+    assert!(checked >= 11, "only {checked} audio entries compared");
+    assert!(
+        problems.is_empty(),
+        "entry mismatches:\n{}",
+        problems.join("\n")
     );
 }

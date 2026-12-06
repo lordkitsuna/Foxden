@@ -341,6 +341,10 @@ make truehd_51.mka "${six[@]}" -strict experimental -c:a truehd
 make dts_stereo.mka "${two[@]}" -strict experimental -c:a dca -b:a 384k
 make truehd_stereo.mp4 "${two[@]}" -strict experimental -c:a truehd
 make mlp_51.mka "${six_small[@]}" -strict experimental -c:a mlp
+# Audio sample entry sources (P11.2c2).
+make eac3_stereo.mka "${two[@]}" -c:a eac3 -b:a 96k
+make mp3_stereo.mka "${two[@]}" -c:a libmp3lame -b:a 64k
+make alac_stereo.mka "${two[@]}" -c:a alac
 
 # Hand-built Matroska edge cases (no ffmpeg muxer writes these).
 if [[ ! -e edge_cases.mkv ]]; then
@@ -402,7 +406,9 @@ done
 # sample entry as ffmpeg's mov muxer writes it when remuxing.
 for clip in h264_aac_subs.mkv h264_sar.mkv h264_interlaced_bb.mkv hevc_ac3_flac.mkv \
     hevc_main10_pq.mkv hevc_full_range.mkv hevc_dovi_p8_blocks.mkv hevc_dovi_p5_blocks.mkv \
-    av1_10bit_pq.mkv vp9_10bit_hdr.mkv vp9_opus.webm vp9_full_range.mp4 vp9_444.webm; do
+    av1_10bit_pq.mkv vp9_10bit_hdr.mkv vp9_opus.webm vp9_full_range.mp4 vp9_444.webm \
+    aac_stereo.mka ac3_51.mkv eac3_stereo.mka opus_51.mka flac_71.mka mp2_stereo.mka \
+    mp3_stereo.mka alac_stereo.mka; do
     oracle="${clip%.*}.entries.txt"
     if [[ ! -e $oracle ]]; then
         python3 "$(dirname "$out")/../scripts/dump-mp4-entries.py" "$(dirname "$ffmpeg")" "$clip" "$oracle" \
