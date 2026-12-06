@@ -1,0 +1,260 @@
+//! Image tags in item DTOs: own images, series and album tags, images
+//! inherited from display parents.
+
+mod common;
+
+use chrono::TimeZone;
+use chrono::Utc;
+use jf_core::ImageType;
+use jf_core::Item;
+use jf_core::ItemImage;
+use jf_core::ItemKind;
+use jf_core::LibraryType;
+use serde_json::Value;
+use serde_json::json;
+use sqlx::PgPool;
+
+use common::Fixture;
+use common::add_library;
+use common::add_show;
+use common::fixture;
+use common::get;
+use common::item;
+use common::save_under;
+
+fn id(item: &Item) -> String {
+    item.id.as_uuid().simple().to_string()
+}
+
+fn image(kind: ImageType, path: &str, second: u32) -> ItemImage {
+    let time = Utc.with_ymd_and_hms(2024, 1, 1, 0, 0, second).single();
+    ItemImage::new(kind, path.to_owned(), time)
+}
+
+/// The tag Jellyfin gives `image` of `owner`.
+fn tag(owner: &Item, image: &ItemImage) -> String {
+    let ticks = image.date_modified.map_or(0, jf_core::dotnet_date::ticks);
+    let path = owner.path.as_deref().unwrap_or_default();
+    jf_core::md5_guid(&format!("{path}{ticks}"))
+        .simple()
+        .to_string()
+}
+
+async fn with_images(f: &Fixture, item: &Item, images: Vec<ItemImage>) -> Item {
+    let mut item = item.clone();
+    item.images = images;
+    f.database.items().save(&item).await.expect("saves");
+    item
+}
+
+async fn dto(f: &Fixture, item: &Item, query: &str) -> Value {
+    let admin = f.users[0].simple();
+    let uri = format!("/Items?userId={admin}&ids={}&{query}", id(item));
+    let (status, body) = get(f, "admin-token", &uri).await;
+    assert_eq!(status, axum::http::StatusCode::OK, "{body}");
+    let result: Value = serde_json::from_str(&body).expect("JSON");
+    result["Items"][0].clone()
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn own_images(pool: PgPool) {
+    let f = fixture(pool).await;
+    let mut poster = image(ImageType::Primary, "/movies/poster.jpg", 1);
+    poster.blurhash = Some("LKO2?U%2Tw=w".to_owned());
+    let images = vec![
+        poster,
+        image(ImageType::Logo, "/movies/logo.png", 2),
+        image(ImageType::Backdrop, "/movies/fanart.jpg", 3),
+        image(ImageType::Backdrop, "/movies/fanart1.jpg", 4),
+    ];
+    let heat = with_images(&f, &f.heat, images).await;
+    let primary = tag(&heat, &heat.images[0]);
+    let found = dto(&f, &heat, "").await;
+    assert_eq!(
+        found["ImageTags"],
+        json!({"Primary": primary, "Logo": tag(&heat, &heat.images[1])})
+    );
+    assert_eq!(
+        found["BackdropImageTags"],
+        json!([tag(&heat, &heat.images[2]), tag(&heat, &heat.images[3])])
+    );
+    assert_eq!(
+        found["ImageBlurHashes"],
+        json!({"Primary": {primary: "LKO2?U%2Tw=w"}})
+    );
+    let one = dto(&f, &heat, "imageTypeLimit=1&enableImageTypes=Backdrop").await;
+    assert_eq!(one["BackdropImageTags"].as_array().map(Vec::len), Some(1));
+    assert_eq!(one["ImageTags"], json!({}), "only the types asked for");
+    let none = dto(&f, &heat, "enableImages=false").await;
+    assert!(
+        none.get("ImageTags").is_none() && none.get("BackdropImageTags").is_none(),
+        "{none}"
+    );
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn episodes_inherit_from_season_and_series(pool: PgPool) {
+    let f = fixture(pool).await;
+    let (series, episodes) = add_show(&f).await;
+    let series = with_images(
+        &f,
+        &series,
+        vec![
+            image(ImageType::Primary, "/kids/show/poster.jpg", 1),
+            image(ImageType::Thumb, "/kids/show/landscape.jpg", 2),
+            image(ImageType::Backdrop, "/kids/show/fanart.jpg", 3),
+        ],
+    )
+    .await;
+    let mut season = item(
+        ItemKind::Season,
+        "/kids/Bluey Show/Season 1",
+        "Season 1",
+        Some(&series),
+    );
+    season.links.series_id = Some(series.id);
+    season.images = vec![
+        image(ImageType::Logo, "/kids/show/season-logo.png", 4),
+        image(ImageType::Thumb, "/kids/show/season-thumb.jpg", 5),
+    ];
+    save_under(&f, &season, &series).await;
+    let mut episode = episodes[0].clone();
+    episode.links.season_id = Some(season.id);
+    f.database.items().save(&episode).await.expect("saves");
+    let found = dto(&f, &episode, "").await;
+    assert_eq!(
+        found["SeriesPrimaryImageTag"],
+        json!(tag(&series, &series.images[0]))
+    );
+    assert_eq!(
+        found["ParentLogoItemId"],
+        json!(id(&season)),
+        "the season's logo"
+    );
+    assert_eq!(
+        found["ParentLogoImageTag"],
+        json!(tag(&season, &season.images[0]))
+    );
+    assert_eq!(
+        found["ParentThumbItemId"],
+        json!(id(&series)),
+        "a series' thumb wins"
+    );
+    assert_eq!(found["ParentBackdropItemId"], json!(id(&series)));
+    assert_eq!(
+        found["ParentBackdropImageTags"],
+        json!([tag(&series, &series.images[2])])
+    );
+    let complete = with_images(
+        &f,
+        &episodes[1],
+        vec![
+            image(ImageType::Logo, "/kids/show/e2-logo.png", 6),
+            image(ImageType::Thumb, "/kids/show/e2-thumb.jpg", 7),
+        ],
+    )
+    .await;
+    let own = dto(&f, &complete, "").await;
+    assert!(
+        own.get("ParentBackdropItemId").is_none(),
+        "with its own logo and thumb, nothing is inherited, backdrops neither"
+    );
+    let without_images = dto(&f, &episode, "enableImages=false").await;
+    assert!(
+        without_images["SeriesPrimaryImageTag"].is_string(),
+        "not gated by images"
+    );
+    assert!(without_images.get("ParentLogoItemId").is_none());
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn songs_use_album_and_artist(pool: PgPool) {
+    let f = fixture(pool).await;
+    let music = add_library(&f, "Music", LibraryType::Music).await;
+    let mut artist = item(ItemKind::MusicArtist, "/music/Band", "Band", Some(&music));
+    artist.images = vec![image(ImageType::Backdrop, "/music/Band/fanart.jpg", 1)];
+    save_under(&f, &artist, &music).await;
+    let mut album = item(
+        ItemKind::MusicAlbum,
+        "/music/Band/Album",
+        "Album",
+        Some(&artist),
+    );
+    album.images = vec![image(ImageType::Primary, "/music/Band/Album/cover.jpg", 2)];
+    save_under(&f, &album, &artist).await;
+    let mut song = item(
+        ItemKind::Audio,
+        "/music/Band/Album/1.flac",
+        "Song",
+        Some(&album),
+    );
+    song.is_folder = false;
+    save_under(&f, &song, &album).await;
+    let found = dto(&f, &song, "").await;
+    assert_eq!(
+        found["AlbumPrimaryImageTag"],
+        json!(tag(&album, &album.images[0]))
+    );
+    assert_eq!(
+        found["ParentBackdropItemId"],
+        json!(id(&artist)),
+        "up through the album"
+    );
+    let artist_dto = dto(&f, &artist, "").await;
+    assert!(
+        artist_dto.get("ParentBackdropItemId").is_none(),
+        "artists inherit nothing"
+    );
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn libraries_owners_and_where_inheriting_stops(pool: PgPool) {
+    let f = fixture(pool).await;
+    let kids = with_images(
+        &f,
+        &f.kids,
+        vec![
+            image(ImageType::Logo, "/data/root/default/Kids/logo.png", 1),
+            image(ImageType::Thumb, "/data/root/default/Kids/thumb.jpg", 2),
+        ],
+    )
+    .await;
+    let bluey = dto(&f, &f.bluey, "").await;
+    assert_eq!(
+        bluey["ParentLogoItemId"],
+        json!(id(&kids)),
+        "a library's logo"
+    );
+    assert!(
+        bluey.get("ParentThumbItemId").is_none(),
+        "never a library's thumb"
+    );
+    let (_, episodes) = add_show(&f).await;
+    let episode = dto(&f, &episodes[1], "").await;
+    assert!(
+        episode.get("ParentLogoItemId").is_none(),
+        "series inherit nothing, so the walk stops there: {episode}"
+    );
+    let heat = with_images(
+        &f,
+        &f.heat,
+        vec![image(ImageType::Backdrop, "/movies/fanart.jpg", 3)],
+    )
+    .await;
+    let mut trailer = item(
+        ItemKind::Trailer,
+        "/movies/Heat-trailer.mkv",
+        "Trailer",
+        None,
+    );
+    trailer.is_folder = false;
+    trailer.extra_type = Some(jf_core::ExtraType::Trailer);
+    trailer.links.owner_id = Some(heat.id);
+    f.database.items().save(&trailer).await.expect("saves");
+    let extra = dto(&f, &trailer, "").await;
+    assert_eq!(
+        extra["ParentBackdropItemId"],
+        json!(id(&heat)),
+        "an extra's owner"
+    );
+}

@@ -108,6 +108,17 @@ fn year_month(text: &str) -> Option<NaiveDate> {
     NaiveDate::from_ymd_opt(year.parse().ok()?, month.parse().ok()?, 1)
 }
 
+/// The ticks of the Unix epoch.
+const UNIX_EPOCH_TICKS: i64 = 621_355_968_000_000_000;
+
+/// `DateTime.Ticks`: 100-nanosecond intervals since 0001-01-01.
+#[must_use]
+pub fn ticks(time: DateTime<Utc>) -> i64 {
+    let seconds = time.timestamp();
+    let hundreds = i64::from(time.timestamp_subsec_nanos() / 100);
+    UNIX_EPOCH_TICKS + seconds * 10_000_000 + hundreds
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -149,6 +160,18 @@ mod tests {
             parse_date_time("2004"),
             None,
             "TryParse alone takes no bare year"
+        );
+    }
+
+    #[test]
+    fn ticks_count_from_year_one() {
+        let epoch = DateTime::<Utc>::from_timestamp(0, 0).expect("epoch");
+        assert_eq!(ticks(epoch), 621_355_968_000_000_000);
+        let later = DateTime::<Utc>::from_timestamp(1, 250).expect("time");
+        assert_eq!(
+            ticks(later),
+            621_355_968_010_000_002,
+            "100 ns steps, truncated"
         );
     }
 }

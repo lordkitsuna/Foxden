@@ -3,7 +3,6 @@
 //! ([`dto_fields`](crate::dto_fields)). Images, user data and counts come
 //! with the rest of the DTO builder (P8.2a2-a3, Phase 9).
 
-use std::collections::BTreeMap;
 use std::collections::HashMap;
 
 use jf_core::Item;
@@ -15,18 +14,17 @@ use jf_model::JfGuid;
 use jf_model::generated::enums::BaseItemKind;
 use jf_model::generated::enums::CollectionType;
 use jf_model::generated::enums::ExtraType;
-use jf_model::generated::enums::ImageType;
 use jf_model::generated::enums::ItemFields;
 use jf_model::generated::enums::LocationType;
 use jf_model::generated::enums::MediaType;
 use jf_model::generated::objects::BaseItemDto;
-use serde_json::Value;
 
 use crate::DtoOptions;
 use crate::RelatedItems;
 use crate::UserDataBatch;
 use crate::dto_fields;
 use crate::dto_fields::FieldSettings;
+use crate::image_tags;
 use crate::item_access;
 
 /// What every DTO of one response shares.
@@ -68,15 +66,8 @@ pub fn base_item_dto(item: &Item, context: &DtoContext<'_>) -> BaseItemDto {
         critic_rating: item.ratings.critic_rating,
         community_rating: item.ratings.community_rating.filter(|rating| *rating > 0.0),
         collection_type: context.collection_types.get(&item.id).copied(),
-        image_blur_hashes: Some(Value::Object(serde_json::Map::new())),
         ..BaseItemDto::default()
     };
-    if options.image_limit(ImageType::Backdrop) > 0 {
-        dto.backdrop_image_tags = Some(Vec::new());
-    }
-    if options.enable_images {
-        dto.image_tags = Some(BTreeMap::new());
-    }
     if let Some(audio) = &item.audio {
         dto.normalization_gain = audio
             .lufs
@@ -91,6 +82,7 @@ pub fn base_item_dto(item: &Item, context: &DtoContext<'_>) -> BaseItemDto {
     }
     dto_fields::add_item_fields(&mut dto, item, options, &context.fields);
     context.related.add_fields(&mut dto, item, options);
+    image_tags::add_image_fields(&mut dto, item, options, context.related);
     let user: Option<&UserDetails> = context.user.map(UserDataBatch::user);
     if let Some(batch) = context.user {
         batch.add_fields(&mut dto, item, options);

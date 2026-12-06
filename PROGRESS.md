@@ -79,7 +79,8 @@ plans on a 5000-item library (`docs/performance.md`): no index changes.
 Phase 8 is done; M2 checked in with the user (2026-12-05), who also
 dropped multiple versions (ADR 0017).
 Phase 9 (images) has started; P9.1 is split into a-d. P9.1a stores each
-item's local artwork on scans (`Item::images`, `item_images`).
+item's local artwork on scans (`Item::images`, `item_images`). P9.1b sends
+image tags in item DTOs (`jf_api::image_tags`).
 Phase 7 (library scanning) is in progress: P7.0 gives jf-db a scan
 write path: batch saves (`ItemRepository::save_many`) and ancestor writes
 (`save_ancestors`, subtree moves in `set_ancestors`) that rewrite only
@@ -133,5 +134,5 @@ for P20.9. ADR 0012: wire shape stays exact, values parsed from user data
 may be corrected.
 
 ## Next
-P9.1b: DTO image fields (`ImageTags`, `BackdropImageTags`, blurhashes,
-series/album/parent image tags).
+P9.1c: embedded cover art (audio attached pictures) extracted to the cache
+as the item's primary image.

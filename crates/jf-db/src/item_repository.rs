@@ -196,6 +196,21 @@ impl<'pool> ItemRepository<'pool> {
         item_ancestors::save_ancestor_rows(self.pool, batch).await
     }
 
+    /// Every ancestor of any of `ids`, once each.
+    ///
+    /// # Errors
+    /// The query fails.
+    pub async fn ancestors_of(&self, ids: &[ItemId]) -> Result<Vec<ItemId>, Error> {
+        let ids: Vec<Uuid> = ids.iter().map(|id| id.as_uuid()).collect();
+        let rows = sqlx::query_scalar!(
+            "SELECT DISTINCT ancestor_id FROM item_ancestors WHERE item_id = ANY($1)",
+            &ids,
+        )
+        .fetch_all(self.pool)
+        .await?;
+        Ok(rows.into_iter().map(ItemId::from_uuid).collect())
+    }
+
     /// The item's ancestors, direct parent first.
     ///
     /// # Errors

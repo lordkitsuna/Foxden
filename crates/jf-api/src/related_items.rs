@@ -36,7 +36,7 @@ pub struct RelatedItems {
 }
 
 impl RelatedItems {
-    /// Loads what `items`' DTOs will need: at most three queries,
+    /// Loads what `items`' DTOs will need: at most four queries,
     /// whatever the page size.
     ///
     /// # Errors
@@ -48,7 +48,16 @@ impl RelatedItems {
     ) -> Result<Self, ApiError> {
         let repository = database.items();
         let mut related = Self::default();
-        let ids = related_ids(items);
+        let mut ids = related_ids(items);
+        if options.enable_images {
+            // Display parents at any depth, for inherited images.
+            let page: Vec<ItemId> = items.iter().map(|item| item.id).collect();
+            let mut more: BTreeSet<ItemId> =
+                repository.ancestors_of(&page).await?.into_iter().collect();
+            more.extend(items.iter().filter_map(|item| item.links.owner_id));
+            more.extend(ids);
+            ids = more.into_iter().collect();
+        }
         if !ids.is_empty() {
             for item in repository.get_many(&ids).await? {
                 related.items.insert(item.id, item);
@@ -75,6 +84,19 @@ impl RelatedItems {
             }
         }
         Ok(related)
+    }
+
+    /// `GetImageDisplayParent`: an episode's season, a season's series, an
+    /// album's artist (its parent), otherwise the parent or the owner,
+    /// when loaded.
+    #[must_use]
+    pub fn display_parent(&self, item: &Item) -> Option<&Item> {
+        let id = match item.kind {
+            ItemKind::Episode => item.links.season_id.or(item.links.parent_id),
+            ItemKind::Season => item.links.series_id.or(item.links.parent_id),
+            _ => item.links.parent_id.or(item.links.owner_id),
+        };
+        id.and_then(|id| self.items.get(&id))
     }
 
     /// A loaded related item (series, season or song parent).

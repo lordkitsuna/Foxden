@@ -1481,3 +1481,13 @@ commit hashes here; `git log --oneline` has them.
   unchanged file's size and blurhash.
 - Tests: `jf-db/tests/item_writes.rs`, `jf-library/tests/library_items.rs`,
   `library_scan.rs` (unchanged artwork writes nothing); mutation-checked.
+
+## P9.1b: image fields in item DTOs
+- jf-core `dotnet_date::ticks`; jf-db `ItemRepository::ancestors_of`.
+- jf-api `image_tags` (`image_tag`, own, series/album and inherited
+  image fields); `RelatedItems` loads the page's ancestors and owners
+  when images are on (one more query, still constant) and gives each
+  item's display parent.
+- Tests: `tests/image_fields.rs` (4); mutation-checked (Jellyfin's
+  "continue past a series" never takes effect: simplified to an early
+  return).

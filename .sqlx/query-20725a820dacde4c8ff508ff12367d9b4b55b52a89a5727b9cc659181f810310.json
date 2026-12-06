@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT DISTINCT ancestor_id FROM item_ancestors WHERE item_id = ANY($1)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "ancestor_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "item_ancestors",
+            "name": "ancestor_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "20725a820dacde4c8ff508ff12367d9b4b55b52a89a5727b9cc659181f810310"
+}

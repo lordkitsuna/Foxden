@@ -1251,3 +1251,27 @@ P8.7e1 (`jf_db::ContentRestrictions`, `jf_api::items_routes`).
   sort name when that is the sort (other sorts keep the query's order)
   and paged. Adding items to a collection gives it their least
   restrictive official rating (`UpdateRatingToItems`) and its score.
+
+## Image fields in item DTOs
+
+P9.1b (`jf_api::image_tags`).
+- A tag is the MD5 (UTF-16, as .NET `GetMD5`) of the item's path
+  followed by the image file's write time in .NET ticks, `N` format
+  (`ImageProcessor.GetImageCacheTag`). File times are kept to
+  microseconds (PostgreSQL), so a tag differs from Jellyfin's for the
+  same file; tags only need to change when the file does.
+- `BackdropImageTags` when backdrops are enabled (up to the type limit),
+  `ImageTags` (one per single-image type, those enabled) when images
+  are; `ImageBlurHashes` by type then tag. `SeriesPrimaryImageTag`
+  (episodes, seasons) and `AlbumPrimaryImageTag` (songs) are sent even
+  with images off, as in Jellyfin.
+- Inherited (`AddInheritedImages`): when the item may inherit (folders,
+  seasons, albums, songs, videos) and lacks a logo or thumb, the display
+  parents are walked (an episode's season, a season's series, else the
+  parent or an extra's owner) until one may not inherit (series,
+  artists, libraries, collections, playlists): the first logo, a thumb
+  (never a library's; a series' replaces a nearer one) and backdrops
+  when the item has none fill `ParentLogo*`, `ParentThumb*` and
+  `ParentBackdrop*`. Art is never inherited (Jellyfin's "Emby apps are
+  not using this").
+- `PrimaryImageAspectRatio` needs image sizes: P9.2.
