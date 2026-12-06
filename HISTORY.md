@@ -2355,3 +2355,15 @@ commit hashes here; `git log --oneline` has them.
 ## PLAN: P11.6 moved to P12.3b
 - The audio-only transcode path needs the ffmpeg runner (P12.2) and the
   software argument builder (P12.3); Phase 11 ends with P11.5.
+
+## P12.1a: the media backend chain
+- PLAN: P12.1 split into a (chain, policy, routes) and b (ffmpeg
+  discovery, warning, PlaybackInfo).
+- jf-media `media_backend` (`MediaBackend`, `BackendVerdict`,
+  `BackendKind`, `NativeRemux`, `FfmpegBackend`) and `backend_chain`
+  (`BackendChain`, `FallbackPolicy`, `Selection` with the declines);
+  `RemuxSource::check` gives the reason a job is not a remux (an external
+  audio file is one).
+- jf-api `TranscodingOptions` (`transcoding.toml`), `AppState::backends`,
+  `stream_routes::choose_backend` in the master, variant and segment
+  routes (an ffmpeg choice answers 500 until P12.2).

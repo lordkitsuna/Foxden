@@ -59,30 +59,63 @@ impl RemuxSource {
     /// the transcoder.
     #[must_use]
     pub fn serves(job: &EncodingJob) -> bool {
+        Self::check(job).is_ok()
+    }
+
+    /// `serves`, with the reason when it does not.
+    ///
+    /// # Errors
+    /// Why the job is not a remux this packager serves.
+    pub fn check(job: &EncodingJob) -> Result<(), String> {
         let fmp4 = job
             .request
             .segment_container
             .as_deref()
             .is_some_and(|container| container.eq_ignore_ascii_case("mp4"));
-        let (video_codecs, audio_codecs) = if fmp4 {
-            (FMP4_VIDEO, FMP4_AUDIO)
+        let (video_codecs, audio_codecs, segments) = if fmp4 {
+            (FMP4_VIDEO, FMP4_AUDIO, "fMP4")
         } else {
-            (TS_VIDEO, TS_AUDIO)
+            (TS_VIDEO, TS_AUDIO, "MPEG-TS")
         };
         let known = |list: &[&str], codec: Option<&str>| {
             codec.is_some_and(|codec| list.iter().any(|known| known.eq_ignore_ascii_case(codec)))
         };
         let container = job.media_source.container.as_deref().unwrap_or_default();
-        let demuxed = container
+        if !container
             .split(',')
-            .any(|name| known(&DEMUXED_CONTAINERS, Some(name.trim())));
-        let video = job.video_stream.as_ref().is_none_or(|stream| {
-            job.copies_video() && known(video_codecs, stream.codec.as_deref())
-        });
-        let audio = job.audio_stream.as_ref().is_none_or(|stream| {
-            job.copies_audio() && known(audio_codecs, stream.codec.as_deref())
-        });
-        demuxed && video && audio && (job.video_stream.is_some() || job.audio_stream.is_some())
+            .any(|name| known(&DEMUXED_CONTAINERS, Some(name.trim())))
+        {
+            return Err(format!("the {container} container is not demuxed natively"));
+        }
+        if job.video_stream.is_none() && job.audio_stream.is_none() {
+            return Err("there is no stream to send".to_owned());
+        }
+        if let Some(stream) = &job.video_stream {
+            let codec = stream.codec.as_deref().unwrap_or_default();
+            if !job.copies_video() {
+                return Err(format!("the {codec} video is transcoded"));
+            }
+            if !known(video_codecs, Some(codec)) {
+                return Err(format!(
+                    "{codec} video does not go into {segments} segments"
+                ));
+            }
+        }
+        if let Some(stream) = &job.audio_stream {
+            let codec = stream.codec.as_deref().unwrap_or_default();
+            if stream.is_external {
+                return Err("the audio is in a file of its own".to_owned());
+            }
+            if !job.copies_audio() {
+                return Err(format!("the {codec} audio is transcoded"));
+            }
+            if !known(audio_codecs, Some(codec)) {
+                return Err(format!(
+                    "{codec} audio does not go into {segments} segments"
+                ));
+            }
+        }
+        Ok(())
     }
 
     /// Opens `path` to package `streams` (ffprobe indexes, video first)

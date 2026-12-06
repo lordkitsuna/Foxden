@@ -611,3 +611,15 @@ SQL were never affected.
   packets too; Matroska still reads each skipped block's header (its
   track number is inside the block), so a filtered pass costs a small
   read per block, not none.
+
+## Media backends (jf-media `backend_chain`, P12.1)
+
+- Every HLS job goes through `AppState::backends().select(job)` (jf-api
+  `stream_routes::choose_backend`): the native remux first, ffmpeg last
+  unless `transcoding.toml` says `FallbackPolicy = "Fail"`. Each decline
+  is logged at debug with its reason, so "why ffmpeg?" is answerable.
+- An unknown `FallbackPolicy` counts as `Ffmpeg`: no typo turns the
+  fallback off (PLAN section 1).
+- Progressive stream requests (`/Videos/{id}/stream` without `static`)
+  never remux natively; they wait for the ffmpeg runner (P12.2).
+

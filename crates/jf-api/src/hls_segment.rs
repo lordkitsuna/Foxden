@@ -16,6 +16,7 @@ use jf_media::HlsVariant;
 use jf_media::RemuxError;
 use jf_media::RemuxSource;
 use jf_media::SegmentPlan;
+use jf_media::media_backend::BackendKind;
 
 use crate::ApiError;
 use crate::HlsCall;
@@ -56,7 +57,8 @@ async fn segment(call: &HlsCall, kind: RequestKind) -> Result<Response, ApiError
         // "StartTimeTicks is not allowed.": an ArgumentException.
         return Err(ApiError::Exception(StatusCode::BAD_REQUEST));
     }
-    if !RemuxSource::serves(&job) {
+    if stream_routes::choose_backend(&call.state, &job)? != BackendKind::NativeRemux {
+        // The ffmpeg backend runs jobs from P12.2 on.
         return Err(stream_routes::no_transcoder());
     }
     let state = &call.state;

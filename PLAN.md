@@ -923,7 +923,16 @@ are replaced by the GPU pipeline (Phase 16).
 - P12.1 Backend chain in `jf-media`: `MediaBackend::can_handle(job) ->
   Accept | Decline(reason)`, ordered selection, `FallbackPolicy`
   (`Ffmpeg` default, `Fail` opt-in), PlaybackInfo error reporting, startup
-  check for the ffmpeg binary + dashboard warning.
+  check for the ffmpeg binary + dashboard warning. Split:
+  - P12.1a The chain: `MediaBackend` (native remux, ffmpeg), ordered
+    selection with each decline's reason logged, `FallbackPolicy` in
+    `transcoding.toml`, and the stream and HLS routes choosing through it
+    (an ffmpeg choice still answers 500 until P12.2 runs it).
+  - P12.1b The ffmpeg binary found and validated at startup as Jellyfin
+    does (`--ffmpeg`/`JELLYFIN_FFMPEG`, `EncoderAppPath`, `$PATH`), the
+    warning when missing (logged and kept for the dashboard), and
+    PlaybackInfo marking sources no backend can serve as not
+    transcodable.
 - P12.2 ffmpeg process runner: spawn, progress parsing, kill on stop/timeout,
   throttling, segment cleanup, transcode dir.
 - P12.3 Software argument builder: H.264 (libx264) + AAC, HLS output, audio-only

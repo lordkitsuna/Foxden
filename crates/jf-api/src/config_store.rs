@@ -1,7 +1,8 @@
 //! `ConfigStore`: the server, network and branding configuration, kept as
 //! TOML files in the config directory (`system.toml`, `network.toml`,
 //! `branding.toml`, replacing Jellyfin's `system.xml`, `network.xml` and
-//! `branding.xml`), and our extension switches (`extensions.toml`).
+//! `branding.xml`), our extension switches (`extensions.toml`) and our
+//! transcoding settings (`transcoding.toml`).
 //!
 //! A file holds the API's `ServerConfiguration`/`NetworkConfiguration`; keys
 //! it lacks take Jellyfin's defaults, so a hand-edited file may list only
@@ -27,12 +28,14 @@ use toml::Value;
 
 use crate::BrandingOptions;
 use crate::ExtensionOptions;
+use crate::TranscodingOptions;
 use crate::config_defaults;
 
 const SERVER_FILE: &str = "system.toml";
 const NETWORK_FILE: &str = "network.toml";
 const BRANDING_FILE: &str = "branding.toml";
 const EXTENSIONS_FILE: &str = "extensions.toml";
+const TRANSCODING_FILE: &str = "transcoding.toml";
 /// The `encoding` named configuration; read when present, never written
 /// here (Phase 12 sets Jellyfin's defaults and writes it).
 const ENCODING_FILE: &str = "encoding.toml";
@@ -68,6 +71,7 @@ pub struct ConfigStore {
     network: RwLock<Arc<NetworkConfiguration>>,
     branding: RwLock<Arc<BrandingOptions>>,
     extensions: Arc<ExtensionOptions>,
+    transcoding: Arc<TranscodingOptions>,
 }
 
 impl ConfigStore {
@@ -91,12 +95,17 @@ impl ConfigStore {
             &config_dir.join(EXTENSIONS_FILE),
             &ExtensionOptions::default(),
         )?;
+        let transcoding = load(
+            &config_dir.join(TRANSCODING_FILE),
+            &TranscodingOptions::default(),
+        )?;
         Ok(Self {
             config_dir: config_dir.to_path_buf(),
             server: RwLock::new(Arc::new(server)),
             network: RwLock::new(Arc::new(network)),
             branding: RwLock::new(Arc::new(branding)),
             extensions: Arc::new(extensions),
+            transcoding: Arc::new(transcoding),
         })
     }
 
@@ -139,6 +148,12 @@ impl ConfigStore {
     #[must_use]
     pub fn extensions(&self) -> Arc<ExtensionOptions> {
         Arc::clone(&self.extensions)
+    }
+
+    /// Our transcoding settings (`transcoding.toml`).
+    #[must_use]
+    pub fn transcoding(&self) -> Arc<TranscodingOptions> {
+        Arc::clone(&self.transcoding)
     }
 
     /// Saves and applies new branding options.

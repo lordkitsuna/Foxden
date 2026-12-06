@@ -1,6 +1,7 @@
 //! `AppState`: what every handler can reach.
 
 use std::net::IpAddr;
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use jf_auth::LoginThrottle;
@@ -13,6 +14,7 @@ use jf_library::build::SortSettings;
 use jf_library::scan::ScanConfig;
 use jf_library::scan::ScanConfigSource;
 use jf_library::scan::ScanCoordinator;
+use jf_media::backend_chain::BackendChain;
 
 use crate::ConfigStore;
 use crate::HlsJobs;
@@ -51,6 +53,8 @@ pub struct AppState {
     pub hls_jobs: Arc<HlsJobs>,
     /// The subtitle cache and its extractions (ADR 0021).
     pub subtitle_extractions: Arc<SubtitleExtractions>,
+    /// The jellyfin-ffmpeg binary found at startup (P12.1b), if any.
+    pub ffmpeg: Option<PathBuf>,
 }
 
 impl AppState {
@@ -99,7 +103,17 @@ impl AppState {
             remote_images,
             hls_jobs: Arc::new(HlsJobs::new()),
             subtitle_extractions,
+            ffmpeg: None,
         }
+    }
+
+    /// The media backends in order, under the current fallback policy.
+    #[must_use]
+    pub fn backends(&self) -> BackendChain {
+        BackendChain::new(
+            self.config.transcoding().fallback_policy(),
+            self.ffmpeg.clone(),
+        )
     }
 
     /// Jellyfin `NetworkManager.IsInLocalNetwork` with the current network

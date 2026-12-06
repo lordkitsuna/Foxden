@@ -16,7 +16,7 @@ use jf_core::mime_types;
 use jf_media::EncodingJob;
 use jf_media::HlsVariant;
 use jf_media::MasterPlaylist;
-use jf_media::RemuxSource;
+use jf_media::media_backend::BackendKind;
 
 use crate::ApiError;
 use crate::ApiRoute;
@@ -110,7 +110,8 @@ async fn live_playlist(call: HlsCall) -> Result<Response, ApiError> {
 /// `DynamicHlsHelper.GetMasterHlsPlaylist` for a remux.
 async fn master_playlist(call: &HlsCall, kind: RequestKind) -> Result<Response, ApiError> {
     let job = call.job(kind, HlsAction::Master).await?;
-    if !RemuxSource::serves(&job) {
+    if stream_routes::choose_backend(&call.state, &job)? != BackendKind::NativeRemux {
+        // The ffmpeg backend runs jobs from P12.2 on.
         return Err(stream_routes::no_transcoder());
     }
     let body = if call.method == Method::HEAD {
@@ -137,7 +138,8 @@ async fn master_playlist(call: &HlsCall, kind: RequestKind) -> Result<Response, 
 /// stored keyframes when the video is copied.
 async fn variant_playlist(call: &HlsCall, kind: RequestKind) -> Result<Response, ApiError> {
     let job = call.job(kind, HlsAction::Variant).await?;
-    if !RemuxSource::serves(&job) {
+    if stream_routes::choose_backend(&call.state, &job)? != BackendKind::NativeRemux {
+        // The ffmpeg backend runs jobs from P12.2 on.
         return Err(stream_routes::no_transcoder());
     }
     let keyframes = call

@@ -16,6 +16,9 @@ use jf_core::Item;
 use jf_core::ItemId;
 use jf_media::MediaProtocol;
 
+use jf_media::EncodingJob;
+use jf_media::media_backend::BackendKind;
+
 use crate::ApiError;
 use crate::ApiRoute;
 use crate::AppState;
@@ -210,6 +213,31 @@ pub(crate) async fn send_stream(
     let content_type = static_stream::content_type(&container, path);
     let path = Path::new(path);
     file_response::physical_file(http.method, http.headers, path, &content_type, None).await
+}
+
+/// The backend that serves `job` (PLAN section 1): each decline is logged
+/// at debug; with none (the `Fail` policy, or no ffmpeg binary) the job is
+/// refused as Jellyfin answers an ffmpeg that cannot start.
+///
+/// # Errors
+/// No backend takes the job (500).
+pub(crate) fn choose_backend(state: &AppState, job: &EncodingJob) -> Result<BackendKind, ApiError> {
+    let selection = state.backends().select(job);
+    for decline in &selection.declines {
+        tracing::debug!(backend = %decline.backend, reason = %decline.reason, "backend declined");
+    }
+    match selection.chosen {
+        Some(backend) => Ok(backend),
+        None => {
+            let reasons: Vec<String> = selection
+                .declines
+                .iter()
+                .map(|decline| format!("{}: {}", decline.backend, decline.reason))
+                .collect();
+            tracing::warn!(reasons = %reasons.join("; "), "no media backend can serve the job");
+            Err(ApiError::Exception(StatusCode::INTERNAL_SERVER_ERROR))
+        }
+    }
 }
 
 /// A request Jellyfin would transcode: no transcoder before Phase 12,
