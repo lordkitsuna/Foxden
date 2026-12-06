@@ -410,3 +410,26 @@ SQL were never affected.
   last sample's duration, and for Matroska video its pts joins the guess
   so the next segment's first decode times continue exactly (closed
   GOPs, constant frame rate).
+
+## MPEG-TS segments (jf-media `TsPackager`, `TsWriter`)
+
+- Laid out as ffmpeg's HLS mpegts output: PAT, PMT on PID 0x1000 (with
+  ISO 639 language descriptors), streams from PID 0x100, one PES per
+  frame (video PES without a length), PCR on the video PID (else the
+  first track) with each PES, random access flag on keyframes; no SDT.
+- Times are the source's at 90 kHz plus 1.4 s (126000), which is what
+  ffmpeg's segments carry with Jellyfin's `-copyts`; B-frame decode times
+  and AAC priming before 0 stay positive.
+- Segments are made on their own, so continuity counters cannot follow
+  the previous segment's packets: PAT and PMT counters are `segment % 16`
+  (one of each per segment, so they do continue), and each stream's first
+  packet in a segment sets the discontinuity indicator. ffmpeg reads the
+  concatenated segments without continuity warnings.
+- H.264/HEVC samples become Annex B with an access unit delimiter first
+  and the parameter sets from `avcC`/`hvcC` before each keyframe; AAC
+  gets ADTS headers (HE-AAC written as its LC core); AC-3 (0x81),
+  E-AC-3 (0x87) and MP2/MP3 (0x03) go as they are. Opus, FLAC, ALAC, AV1
+  and VP9 are refused (`RemuxError::UnsupportedCodec`).
+- `ffmpeg -f null` warns about non-monotonic dts for these clips; it does
+  the same for the sources and ffmpeg's own segments (a frame rate
+  artefact of the null muxer), so the tests decode with ffprobe.

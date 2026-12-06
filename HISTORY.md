@@ -2115,3 +2115,15 @@ commit hashes here; `git log --oneline` has them.
   the source (pts, sizes, CRC-32, decoding), each keyframe segment
   starting at its `runtimeTicks`; equal-length plans and audio-only
   sources lose nothing. P11.2 is done.
+
+## P11.3: MPEG-TS segments
+- jf-media `TsWriter` (PAT/PMT with CRC-32/MPEG-2, PES with PTS/DTS,
+  PCR, stuffing, continuity counters and discontinuity flags),
+  `TsPackager` (stream types and payload forms per codec), `AnnexB`
+  (avcC/hvcC to start codes, AUD and parameter sets), `Adts`;
+  `RemuxSource::ts_segment`. The remux source was split into
+  `remux_track`, `segment_window` (`SegmentWindow`, `TimedSample`) and
+  `remux_source`.
+- Tests: independently made TS segments of seven clips read back by
+  jellyfin-ffmpeg at the source's times plus 1.4 s and decoded; keyframe
+  segments start at their `runtimeTicks`; VP9, AV1 and FLAC are refused.

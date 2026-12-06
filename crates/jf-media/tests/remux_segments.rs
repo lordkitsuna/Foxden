@@ -218,3 +218,120 @@ fn audio_only_sources_package() {
         check(name, &[0], 700, Planning::Equal);
     }
 }
+
+/// A source time at 90 kHz plus the TS segments' 1.4 s.
+fn ts_time(time: i64, time_base: &str) -> i64 {
+    let (numerator, denominator) = time_base.split_once('/').expect("fraction");
+    let numerator: i128 = numerator.parse().expect("num");
+    let denominator: i128 = denominator.parse().expect("den");
+    i64::try_from(i128::from(time) * numerator * 90_000 / denominator).expect("fits") + 126_000
+}
+
+/// The selected streams' packets as "track,pts" in TS time, sorted.
+fn source_ts_times(clip: &Path, probe: &ProbeResult, streams: &[usize]) -> Vec<String> {
+    let mut demuxer = SourceDemuxer::open(clip).expect("open");
+    let mut lines = Vec::new();
+    while let Some(packet) = demuxer.next_packet().expect("packet") {
+        if let Some(track) = streams
+            .iter()
+            .position(|stream| *stream == packet.stream_index)
+        {
+            let time_base = probe.streams[packet.stream_index]
+                .time_base
+                .clone()
+                .expect("time base");
+            lines.push(format!(
+                "{track},{}",
+                ts_time(packet.pts.expect("pts"), &time_base)
+            ));
+        }
+    }
+    lines.sort();
+    lines
+}
+
+/// MPEG-TS segments, each made on its own, read back: every frame at its
+/// time, decodable, each keyframe segment starting at its runtimeTicks.
+fn check_ts(name: &str, streams: &[usize], desired_ms: i32) {
+    let Some(tools) = ffmpeg_dir() else {
+        eprintln!("jellyfin-ffmpeg not found; {name} not read back");
+        return;
+    };
+    let clip = media_dir().join(name);
+    let probe = jf_probe::probe_file(&clip).expect("probe");
+    let plan = plan(&probe, desired_ms, Planning::Keyframes);
+    let mut whole = Vec::new();
+    let mut start_ticks = 0;
+    for (index, length) in plan.lengths().iter().enumerate() {
+        let mut source = RemuxSource::open(&clip, &probe, streams, DolbyVisionSignal::Keep)
+            .expect("remux source");
+        let segment = source.ts_segment(&plan, index).expect("segment");
+        assert_eq!(segment.len() % 188, 0, "{name}: whole TS packets");
+        if probe.keyframes.is_some() && index > 0 {
+            let path =
+                PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("{name}.{index}.ts"));
+            std::fs::write(&path, &segment).expect("write");
+            let (lines, errors) = ffprobe(&tools, &path, "packet=stream_index,pts");
+            assert!(errors.is_empty(), "{name} segment {index}: {errors}");
+            let first = lines
+                .iter()
+                .find(|line| line.starts_with("0,"))
+                .expect("video in the segment");
+            let pts: i64 = first
+                .split(',')
+                .nth(1)
+                .expect("pts")
+                .parse()
+                .expect("number");
+            assert_eq!(
+                (pts - 126_000) * 1000 / 9,
+                start_ticks,
+                "{name}: segment {index} starts at its runtimeTicks"
+            );
+        }
+        whole.extend_from_slice(&segment);
+        start_ticks += length;
+    }
+    let path = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("{name}.segments.ts"));
+    std::fs::write(&path, &whole).expect("write");
+    let (mut lines, errors) = ffprobe(&tools, &path, "packet=stream_index,pts");
+    assert!(errors.is_empty(), "{name}: ffprobe reported\n{errors}");
+    lines.sort();
+    assert_eq!(
+        lines,
+        source_ts_times(&clip, &probe, streams),
+        "{name}: frames read back"
+    );
+    let (_, decoding) = ffprobe(&tools, &path, "frame=pts");
+    assert!(decoding.is_empty(), "{name}: decoding reported\n{decoding}");
+}
+
+#[test]
+fn ts_segments_line_up() {
+    check_ts("keyframes_cues.mkv", &[0], 2000);
+    check_ts("keyframes_bframes.mp4", &[0], 2000);
+    check_ts("h264_aac_subs.mkv", &[0, 1], 1000);
+    check_ts("h264_aac.mp4", &[0, 1], 1000);
+    check_ts("hevc_ac3_flac.mkv", &[0, 1], 1000);
+    check_ts("eac3_stereo.mka", &[0], 700);
+    check_ts("mp3_stereo.mka", &[0], 700);
+}
+
+#[test]
+fn ts_refuses_codecs_it_cannot_carry() {
+    for (name, streams) in [
+        ("vp9_opus.webm", [0]),
+        ("av1_10bit_pq.mkv", [0]),
+        ("hevc_ac3_flac.mkv", [2]),
+    ] {
+        let clip = media_dir().join(name);
+        let probe = jf_probe::probe_file(&clip).expect("probe");
+        let plan = plan(&probe, 1000, Planning::Keyframes);
+        let mut source = RemuxSource::open(&clip, &probe, &streams, DolbyVisionSignal::Keep)
+            .expect("remux source");
+        assert!(
+            source.ts_segment(&plan, 0).is_err(),
+            "{name} stream {streams:?}"
+        );
+    }
+}

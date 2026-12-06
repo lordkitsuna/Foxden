@@ -205,7 +205,9 @@ fLaC, alac). P11.2c is done. P11.2d writes fMP4 (jf-media `InitSegment`,
 Matroska and MP4 clips. P11.2e cuts segment n of a `SegmentPlan`
 (jf-media `RemuxSource`, `SourceDemuxer`, `TrackTiming`): independently
 made segments read back as the source and start at their playlist
-times. P11.2 is done.
+times. P11.2 is done. P11.3 writes MPEG-TS segments (jf-media
+`TsPackager`, `TsWriter`, `AnnexB`, `Adts`; `RemuxSource::ts_segment`),
+read back by ffprobe at their times.
 Phase 7 (library scanning) is in progress: P7.0 gives jf-db a scan
 write path: batch saves (`ItemRepository::save_many`) and ancestor writes
 (`save_ancestors`, subtree moves in `set_ancestors`) that rewrite only
@@ -261,5 +263,5 @@ may be corrected.
 ## Next
 M3 is checked in (2026-12-06): the user keeps ADR 0020 and will test with
 real clients later, without blocking Phase 11; ADR 0021 (subtitles ready
-before playback) is added to P11.5 and P15.6. Next: P11.3 (MPEG-TS segment
-writer).
+before playback) is added to P11.5 and P15.6. Next: P11.4 (`DynamicHlsController`
+remux path: playlists and segment endpoints).

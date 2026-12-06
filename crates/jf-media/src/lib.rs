@@ -1,6 +1,8 @@
 //! MediaBackend trait, stream decisions, HLS, ffmpeg fallback (L3).
 
 pub mod ac3_config;
+pub mod adts;
+pub mod annex_b;
 pub mod assumed_encoders;
 mod audio_decision;
 pub mod audio_sample_entry;
@@ -21,7 +23,9 @@ pub mod play_method;
 pub mod profile_matching;
 pub mod remux_error;
 pub mod remux_source;
+pub mod remux_track;
 pub mod segment_plan;
+pub mod segment_window;
 pub mod source_demuxer;
 pub mod static_media_source;
 pub mod stereo_downmix;
@@ -33,6 +37,8 @@ pub mod subtitle_format;
 pub mod track_timing;
 pub mod transcode_reasons;
 pub mod transcoding_conditions;
+pub mod ts_packager;
+pub mod ts_writer;
 mod video_compatibility;
 pub mod video_copy;
 mod video_decision;
