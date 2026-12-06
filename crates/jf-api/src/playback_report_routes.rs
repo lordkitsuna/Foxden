@@ -30,6 +30,8 @@ use crate::JsonBodyRejection;
 use crate::QueryParams;
 use crate::UserItemTarget;
 use crate::item_list;
+use crate::safe_retry;
+use crate::safe_retry::StopReport;
 use crate::user_checks;
 use crate::user_data_batch;
 
@@ -140,6 +142,14 @@ async fn report_stopped(
     body: Result<JsonBody<PlaybackStopInfo>, JsonBodyRejection>,
 ) -> Result<Response, ApiError> {
     let JsonBody(info) = body.map_err(|rejection| rejection.for_parameter("playbackStopInfo"))?;
+    let stop = StopReport {
+        device_id: authorized.auth.info.device_id.as_deref(),
+        item_id: info.item_id.into_uuid(),
+        play_session_id: info.play_session_id.as_deref(),
+        position_ticks: info.position_ticks,
+        failed: info.failed,
+    };
+    safe_retry::learn_from_stop(&state, &stop).await?;
     let report = Report::Stopped {
         position: info.position_ticks,
         failed: info.failed,

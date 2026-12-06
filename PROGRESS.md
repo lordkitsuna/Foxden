@@ -166,6 +166,10 @@ decision (table `playback_decisions`, `playback_info::record_decisions`,
 `DecisionOutcome`) and lists them at `/rs/Playback/Decisions`.
 P10.6b adds the compatible audio track layer (`jf_media::compatible_audio`,
 `playback_info::apply_layers`, switch `CompatibleAudioTrack`).
+P10.6c adds the safe retry (`jf_api::safe_retry`, table
+`learned_device_limits`, `/rs/Playback/LearnedLimits`): failed bolder
+decisions teach the device, which then gets the faithful decision for
+media like it.
 Phase 7 (library scanning) is in progress: P7.0 gives jf-db a scan
 write path: batch saves (`ItemRepository::save_many`) and ancestor writes
 (`save_ancestors`, subtree moves in `set_ancestors`) that rewrite only
@@ -219,6 +223,5 @@ for P20.9. ADR 0012: wire shape stays exact, values parsed from user data
 may be corrected.
 
 ## Next
-P10.6c: the safe retry (bolder decisions remembered per device and media
-characteristics; failures take them back). The user has not answered the
-stream-authentication question; ADR 0020 stands.
+P10.6d: audio-only work when the video fits (ADR 0019 item 3). The user
+has not answered the stream-authentication question; ADR 0020 stands.

@@ -27,6 +27,7 @@ use crate::items_routes::ITEMS_ROUTES;
 use crate::items_routes::TRAILERS_ROUTES;
 use crate::latest_routes::HIDDEN_LATEST_ROUTES;
 use crate::latest_routes::LATEST_ROUTES;
+use crate::learned_limit_routes::LEARNED_LIMIT_ROUTES;
 use crate::library_routes::LIBRARY_ROUTES;
 use crate::library_structure_routes::LIBRARY_STRUCTURE_ROUTES;
 use crate::localization_routes::LOCALIZATION_ROUTES;
@@ -142,7 +143,11 @@ pub const HIDDEN_ROUTE_TABLES: &[&[ApiRoute]] = &[
 
 /// Our extensions (ADR 0005): routes under `/rs/`, outside Jellyfin's spec
 /// and its coverage.
-pub const RS_ROUTE_TABLES: &[&[ApiRoute]] = &[PLAYBACK_DECISION_ROUTES, STEREO_DOWNMIX_ROUTES];
+pub const RS_ROUTE_TABLES: &[&[ApiRoute]] = &[
+    LEARNED_LIMIT_ROUTES,
+    PLAYBACK_DECISION_ROUTES,
+    STEREO_DOWNMIX_ROUTES,
+];
 
 /// Paths served outside the API spec (ASP.NET infrastructure).
 const INFRASTRUCTURE_PATHS: &[&str] = &["/health"];

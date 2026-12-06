@@ -39,6 +39,7 @@ use crate::media_info_routes;
 use crate::playback_info;
 use crate::playback_info::Caller;
 use crate::playback_info::PlaybackRequest;
+use crate::safe_retry::LearnedLimits;
 use crate::stream_request;
 use crate::stream_routes;
 use crate::stream_routes::HttpCall;
@@ -268,11 +269,13 @@ async fn universal_audio(
         Some(user) => playback_info::wants_stereo_downmix(&state, user.id, device_id).await?,
         None => false,
     };
+    let learned = LearnedLimits::for_device(&state, device_id).await?;
     let caller = Caller {
         device_id,
         token: info.token.as_deref(),
         is_local: state.is_in_local_network(origin.remote_ip),
         stereo_downmix,
+        learned: &learned,
     };
     let response = decide(&state, &item, user.as_ref(), &query, &caller).await?;
     let session = response.play_session_id.clone().unwrap_or_default();

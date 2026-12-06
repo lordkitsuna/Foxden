@@ -1955,3 +1955,16 @@ commit hashes here; `git log --oneline` has them.
 - Tests: jf-media unit tests, `crates/jf-api/tests/compatible_audio_track.rs`;
   mutation-checked (three equivalent survivors: guards that only skip
   trials a failing decision would reject anyway).
+
+## P10.6c: safe retry
+- jf-db migration 0021 (`playback_decisions.bolder`,
+  `learned_device_limits`) and `LearnedLimitRepository`.
+- jf-media `compatible_audio::BetterTrack` carries the characteristic.
+- jf-api `safe_retry` (`LearnedLimits`, `learn_from_retry` from
+  PlaybackInfo with direct play or stream off, `learn_from_stop` from
+  stop reports), `Caller::learned`, `apply_layers` skipping learned
+  limits, `learned_limit_routes` (`GET`/`DELETE
+  /rs/Playback/LearnedLimits`), switch `SafeRetry`; decision records list
+  `Bolder`.
+- Tests: jf-db `learned_limits`, `crates/jf-api/tests/safe_retry.rs`;
+  mutation-checked.

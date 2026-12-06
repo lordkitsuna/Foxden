@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO learned_device_limits (device_id, layer, characteristic, play_session_id)\n             SELECT $1, layer, characteristic, $4\n             FROM unnest($2::text[], $3::text[]) AS limits(layer, characteristic)\n             ON CONFLICT (device_id, layer, characteristic)\n             DO UPDATE SET play_session_id = EXCLUDED.play_session_id, learned_at = now()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "TextArray",
+        "TextArray",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ebf67b6f29505e197ee7f6b0ea18b521641eff80cdcd9def194475e46009aefd"
+}

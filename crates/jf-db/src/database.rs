@@ -11,6 +11,7 @@ use crate::DeviceRepository;
 use crate::DisplayPreferencesRepository;
 use crate::Error;
 use crate::ItemRepository;
+use crate::LearnedLimitRepository;
 use crate::LibraryRepository;
 use crate::LinkedChildRepository;
 use crate::PlaybackDecisionRepository;
@@ -122,6 +123,12 @@ impl Database {
     #[must_use]
     pub const fn api_keys(&self) -> ApiKeyRepository<'_> {
         ApiKeyRepository::new(&self.pool)
+    }
+
+    /// The bolder decisions devices failed with (ADR 0019).
+    #[must_use]
+    pub const fn learned_limits(&self) -> LearnedLimitRepository<'_> {
+        LearnedLimitRepository::new(&self.pool)
     }
 
     /// What playback decisions came to (ADR 0019).

@@ -39,6 +39,8 @@ use crate::item_list;
 use crate::playback_info;
 use crate::playback_info::Caller;
 use crate::playback_info::PlaybackRequest;
+use crate::safe_retry;
+use crate::safe_retry::LearnedLimits;
 use crate::user_checks;
 
 /// The media info routes.
@@ -155,11 +157,17 @@ async fn post_playback_info(
     let user = user.ok_or(ApiError::Exception(StatusCode::NOT_FOUND))?;
     let request = query.merge(&body, media_source_id.as_deref());
     let device_id = info.device_id.as_deref();
+    if !request.enable_direct_play || !request.enable_direct_stream {
+        // A client's fallback after a failure (ADR 0019 safe retry).
+        safe_retry::learn_from_retry(&state, device_id, item.id.as_uuid()).await?;
+    }
+    let learned = LearnedLimits::for_device(&state, device_id).await?;
     let caller = Caller {
         device_id,
         token: info.token.as_deref(),
         is_local: state.is_in_local_network(origin.remote_ip),
         stereo_downmix: playback_info::wants_stereo_downmix(&state, user.id, device_id).await?,
+        learned: &learned,
     };
     let profile = device_profile_dto::to_media_profile(&profile);
     playback_info::decide_sources(

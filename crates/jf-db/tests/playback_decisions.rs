@@ -33,6 +33,7 @@ fn decision(session: &str, user_id: Uuid, device: Option<&str>, item: u128) -> N
             "AudioChannelsNotSupported".to_owned(),
         ],
         layers: vec!["StereoDownmix".to_owned()],
+        bolder: vec!["CompatibleAudioTrack:mkv:truehd>ac3".to_owned()],
     }
 }
 

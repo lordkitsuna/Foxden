@@ -9,6 +9,7 @@ use serde::Serialize;
 /// Which extensions are on.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "PascalCase")]
+#[expect(clippy::struct_excessive_bools, reason = "one switch per extension")]
 pub struct ExtensionOptions {
     /// ADR 0011: users may have audio mixed to stereo on the server, per
     /// device (`/rs/Playback/StereoDownmix`).
@@ -19,6 +20,10 @@ pub struct ExtensionOptions {
     /// ADR 0019 layer 1: a same-language audio track that plays directly
     /// instead of transcoding the default one.
     pub compatible_audio_track: bool,
+    /// ADR 0019: a device that fails with a bolder decision gets the
+    /// faithful one for media like it from then on
+    /// (`/rs/Playback/LearnedLimits`).
+    pub safe_retry: bool,
 }
 
 impl Default for ExtensionOptions {
@@ -27,6 +32,7 @@ impl Default for ExtensionOptions {
             stereo_downmix: true,
             decision_records: true,
             compatible_audio_track: true,
+            safe_retry: true,
         }
     }
 }

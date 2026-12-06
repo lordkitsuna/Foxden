@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM learned_device_limits\n             WHERE device_id = $1\n               AND ($2::text IS NULL OR layer = $2)\n               AND ($3::text IS NULL OR characteristic = $3)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "64cae6f2986230377f29669970138a6f5636f8fe13c1d8c3181da2925a84f5b8"
+}

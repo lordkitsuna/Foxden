@@ -1,0 +1,76 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT device_id, layer, characteristic, play_session_id, learned_at\n             FROM learned_device_limits\n             WHERE $1::text IS NULL OR device_id = $1\n             ORDER BY learned_at DESC, device_id, layer, characteristic",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "device_id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "learned_device_limits",
+            "name": "device_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "layer",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "learned_device_limits",
+            "name": "layer"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "characteristic",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "learned_device_limits",
+            "name": "characteristic"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "play_session_id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "learned_device_limits",
+            "name": "play_session_id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "learned_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "learned_device_limits",
+            "name": "learned_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "d4342ec2fbbdaec0df6da8be1aac0f286e0ec13c36c7dc7dc70efb483ed42a56"
+}

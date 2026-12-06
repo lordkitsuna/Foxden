@@ -45,6 +45,7 @@ struct DecisionDto {
     play_method: String,
     transcode_reasons: Vec<String>,
     layers: Vec<String>,
+    bolder: Vec<String>,
     decided_at: JfDateTime,
 }
 
@@ -61,6 +62,7 @@ impl DecisionDto {
             play_method: decision.play_method,
             transcode_reasons: decision.transcode_reasons,
             layers: decision.layers,
+            bolder: decision.bolder,
             decided_at: JfDateTime::from(stored.decided_at),
         }
     }

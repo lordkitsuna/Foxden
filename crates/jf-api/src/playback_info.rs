@@ -33,6 +33,8 @@ use crate::ApiError;
 use crate::AppState;
 use crate::MediaBatch;
 use crate::media_source_dto;
+use crate::safe_retry;
+use crate::safe_retry::LearnedLimits;
 
 /// What the client asks of a playback decision.
 #[derive(Debug, Clone, Copy)]
@@ -81,6 +83,8 @@ pub struct Caller<'a> {
     pub is_local: bool,
     /// ADR 0011: the user wants stereo from the server on this device.
     pub stereo_downmix: bool,
+    /// ADR 0019: the bolder layers this device failed with.
+    pub learned: &'a LearnedLimits,
 }
 
 /// Whether `user_id` asked for server-side stereo on `device_id` (ADR
@@ -194,7 +198,7 @@ pub fn set_device_specific_data(
     let source_id = source.id.clone();
     let mut options = decision_options(state, item, source, profile, user, request, caller);
     let builder = StreamBuilder::new(&AssumedEncoders);
-    let layers = apply_layers(state, &builder, &mut options, caller, is_audio)?;
+    let applied = apply_layers(state, &builder, &mut options, caller, is_audio)?;
     let decision = if is_audio {
         builder.optimal_audio_stream(&options)
     } else {
@@ -211,7 +215,8 @@ pub fn set_device_specific_data(
             media_source_id: source_id,
             play_method: info.play_method,
             transcode_reasons: info.transcode_reasons.names().map(str::to_owned).collect(),
-            layers,
+            layers: applied.names,
+            bolder: applied.bolder,
         });
     }
     set_attachment_urls(dto, item);
@@ -259,8 +264,16 @@ fn decision_options(
     options
 }
 
+/// The layers applied to a decision.
+#[derive(Debug, Clone, Default)]
+struct AppliedLayers {
+    names: Vec<String>,
+    /// The bolder ones, as `Layer:characteristic` (safe retry).
+    bolder: Vec<String>,
+}
+
 /// Our layers over the faithful decision (ADR 0011, ADR 0019), as their
-/// switches and the caller allow; the names of those that changed it.
+/// switches, the caller and what the device learned allow.
 ///
 /// # Errors
 /// A trial decision fails (400, as the decision itself would).
@@ -270,25 +283,30 @@ fn apply_layers(
     options: &mut MediaOptions,
     caller: &Caller<'_>,
     is_audio: bool,
-) -> Result<Vec<String>, ApiError> {
-    let mut layers = Vec::new();
+) -> Result<AppliedLayers, ApiError> {
+    let mut applied = AppliedLayers::default();
     if caller.stereo_downmix {
-        layers.push(STEREO_DOWNMIX_LAYER.to_owned());
+        applied.names.push(STEREO_DOWNMIX_LAYER.to_owned());
     }
     let extensions = state.config.extensions();
     if !is_audio && extensions.compatible_audio_track {
         let better = compatible_audio::better_track(builder, options)
             .map_err(|_| ApiError::Exception(StatusCode::BAD_REQUEST))?;
-        if let Some(index) = better {
+        let layer = compatible_audio::LAYER;
+        let allowed = better.filter(|track| !caller.learned.contains(layer, &track.characteristic));
+        if let Some(track) = allowed {
             options.media_source_id = options
                 .media_sources
                 .first()
                 .map(|source| source.id.clone());
-            options.audio_stream_index = Some(index);
-            layers.push(compatible_audio::LAYER.to_owned());
+            options.audio_stream_index = Some(track.index);
+            applied.names.push(layer.to_owned());
+            applied
+                .bolder
+                .push(safe_retry::bolder_key(layer, &track.characteristic));
         }
     }
-    Ok(layers)
+    Ok(applied)
 }
 
 /// The stereo-only layer's name in decision records.
@@ -302,6 +320,8 @@ pub struct DecisionOutcome {
     pub transcode_reasons: Vec<String>,
     /// Our layers applied to the decision.
     pub layers: Vec<String>,
+    /// The bolder ones, as `Layer:characteristic`.
+    pub bolder: Vec<String>,
 }
 
 /// Where a play session's decisions come from.
@@ -372,6 +392,7 @@ pub async fn record_decisions(
             play_method: outcome.play_method.as_str().to_owned(),
             transcode_reasons: outcome.transcode_reasons,
             layers: outcome.layers,
+            bolder: outcome.bolder,
         });
     }
     state

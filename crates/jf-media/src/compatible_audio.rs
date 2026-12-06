@@ -17,6 +17,14 @@ use jf_core::MediaStreamType;
 /// The layer's name in decision records.
 pub const LAYER: &str = "CompatibleAudioTrack";
 
+/// The track to play instead, and what the switch depends on for the
+/// safe retry: `container:default codec>track codec` (lowercase).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BetterTrack {
+    pub index: i32,
+    pub characteristic: String,
+}
+
 /// The track to play instead of the faithful default, if any.
 ///
 /// # Errors
@@ -24,7 +32,7 @@ pub const LAYER: &str = "CompatibleAudioTrack";
 pub fn better_track(
     builder: &StreamBuilder<'_>,
     options: &MediaOptions,
-) -> Result<Option<i32>, DecisionError> {
+) -> Result<Option<BetterTrack>, DecisionError> {
     let [source] = options.media_sources.as_slice() else {
         return Ok(None);
     };
@@ -57,7 +65,22 @@ pub fn better_track(
         // External tracks never play directly (`AudioIsExternal`).
         let decision = builder.optimal_video_stream(&trial)?;
         if decision.is_some_and(|info| info.play_method == PlayMethod::DirectPlay) {
-            return Ok(Some(track.index));
+            let codec = |stream: &MediaStream| {
+                stream
+                    .codec
+                    .as_deref()
+                    .unwrap_or_default()
+                    .to_ascii_lowercase()
+            };
+            let container = source
+                .container
+                .as_deref()
+                .unwrap_or_default()
+                .to_ascii_lowercase();
+            return Ok(Some(BetterTrack {
+                index: track.index,
+                characteristic: format!("{container}:{}>{}", codec(default), codec(track)),
+            }));
         }
     }
     Ok(None)
@@ -141,12 +164,19 @@ mod tests {
     }
 
     fn better(options: &MediaOptions) -> Option<i32> {
-        better_track(&StreamBuilder::new(&AssumedEncoders), options).expect("decides")
+        let found = better_track(&StreamBuilder::new(&AssumedEncoders), options).expect("decides");
+        found.map(|track| track.index)
     }
 
     #[test]
     fn same_language_track_that_plays() {
-        assert_eq!(better(&options()), Some(2));
+        let found =
+            better_track(&StreamBuilder::new(&AssumedEncoders), &options()).expect("decides");
+        let found = found.expect("a track");
+        assert_eq!(
+            (found.index, found.characteristic.as_str()),
+            (2, "mkv:truehd>ac3")
+        );
     }
 
     #[test]

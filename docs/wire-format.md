@@ -1598,6 +1598,30 @@ play a file directly must switch to that track themselves; one that
 cannot (a browser playing the file's own default) fails, which the safe
 retry (P10.6c) takes back.
 
+### Safe retry (`/rs/Playback/LearnedLimits`, ADR 0019)
+
+`jf_api::safe_retry`, switch `SafeRetry`. A bolder layer records what it
+acted on in the decision's `Bolder` (`Layer:characteristic`, e.g.
+`CompatibleAudioTrack:mkv:truehd>ac3`: container, default codec, chosen
+codec). A device learns the limit (table `learned_device_limits`, per
+device, layer and characteristic) when:
+- it asks PlaybackInfo again for the item with `enableDirectPlay` or
+  `enableDirectStream` false within 30 minutes of the bolder decision
+  (its latest decision for the item);
+- a stop report says `Failed` (the session named by `PlaySessionId`,
+  else the device's latest decision for the item);
+- a stop report comes before 10 s of playback within 60 s of the
+  decision.
+Later decisions on that device skip the layer for that characteristic
+(the faithful decision); other media still get it. Admin routes: `GET
+?deviceId=` lists `{"Items": [{"DeviceId", "Layer", "Characteristic",
+"PlaySessionId", "LearnedAt"}], "TotalRecordCount"}`; `DELETE
+?deviceId=&layer=&characteristic=` forgets (all, a layer, or one
+characteristic; `deviceId` required), 204. Switched off: nothing is
+learned, learned limits are ignored, the routes answer 404. Which clients
+send which signal is checked per client at M3; a client that turns direct
+stream off on every request would teach its device too early.
+
 ## Playback decision corrections
 
 - Audio candidates (`BuildVideoItem`): when the user's "play default
