@@ -1,17 +1,17 @@
 //! `TVSeriesManager.GetNextUp`: for each series a user is watching, the
 //! episode to play next.
 
+use std::cmp::Ordering;
+use std::collections::HashMap;
+
 use chrono::DateTime;
 use chrono::Utc;
 use jf_core::Item;
 use jf_core::ItemId;
 use jf_core::ItemKind;
+use jf_core::UserItemData;
 use jf_db::ContentRestrictions;
 use jf_db::ItemQuery;
-use jf_db::ItemSortField;
-use jf_db::SeasonEpisode;
-use jf_db::SortDirection;
-use jf_db::SortSpec;
 use jf_db::TotalCount;
 use jf_db::UserDetails;
 
@@ -32,14 +32,16 @@ pub struct NextUpSettings {
 }
 
 /// One series' candidate, with when it was last watched.
-struct Candidate {
+struct Candidate<'a> {
     last_watched: Option<DateTime<Utc>>,
-    episode: Option<Item>,
+    episode: Option<&'a Item>,
 }
 
 /// The next episode of each of `series` (in the given order); with
 /// rewatching, the played variants too, everything ordered by when the
-/// series was last watched.
+/// series was last watched. Two queries for any number of series: their
+/// episodes and the user's data for them; the rest is decided here, as
+/// the per-series queries of `GetNextUp` would.
 ///
 /// # Errors
 /// A query fails.
@@ -49,20 +51,51 @@ pub async fn next_up_episodes(
     series: &[ItemId],
     settings: NextUpSettings,
 ) -> Result<Vec<Item>, ApiError> {
+    if series.is_empty() {
+        return Ok(Vec::new());
+    }
+    let query = ItemQuery {
+        user_id: Some(user.id),
+        restrictions: Some(ContentRestrictions::for_user(user)),
+        include_kinds: vec![ItemKind::Episode],
+        ancestor_ids: series.to_vec(),
+        total_count: TotalCount::Skip,
+        ..ItemQuery::default()
+    };
+    let episodes = state.database.items().query(&query).await?.items;
+    let keys: Vec<String> = episodes
+        .iter()
+        .map(|episode| episode.user_data_key.clone())
+        .collect();
+    let mut data = HashMap::new();
+    for stored in state.database.user_data().get_many(user.id, &keys).await? {
+        data.insert(stored.key.clone(), stored);
+    }
+    let mut by_series: HashMap<ItemId, Vec<&Item>> = HashMap::new();
+    for episode in &episodes {
+        if let Some(id) = episode.links.series_id {
+            by_series.entry(id).or_default().push(episode);
+        }
+    }
+    let watched = UserData { data: &data };
     let mut candidates = Vec::with_capacity(series.len());
-    for id in series {
-        candidates.push(next_up(state, user, *id, settings, Watched::Unplayed).await?);
+    let mut variants = vec![Watched::Unplayed];
+    if settings.include_rewatching {
+        variants.push(Watched::Played);
+    }
+    for variant in variants {
+        for id in series {
+            let episodes = by_series.get(id).map_or(&[][..], Vec::as_slice);
+            candidates.push(next_up(episodes, watched, settings, variant));
+        }
     }
     if settings.include_rewatching {
-        for id in series {
-            candidates.push(next_up(state, user, *id, settings, Watched::Played).await?);
-        }
         // `OrderByDescending` is stable; no date sorts last.
         candidates.sort_by_key(|candidate| std::cmp::Reverse(candidate.last_watched));
     }
     Ok(candidates
         .into_iter()
-        .filter_map(|candidate| candidate.episode)
+        .filter_map(|candidate| candidate.episode.cloned())
         .collect())
 }
 
@@ -74,158 +107,214 @@ enum Watched {
     Played,
 }
 
-/// `GetNextUp(seriesKey, ...)`: after the last watched episode (highest
-/// season and number among the played, or most recently played when
-/// rewatching), the next one by season and number; specials that air in
-/// between come first.
-async fn next_up(
-    state: &AppState,
-    user: &UserDetails,
-    series: ItemId,
+/// The user's data for the episodes, by user data key.
+#[derive(Clone, Copy)]
+struct UserData<'a> {
+    data: &'a HashMap<String, UserItemData>,
+}
+
+impl<'a> UserData<'a> {
+    fn of(self, episode: &Item) -> Option<&'a UserItemData> {
+        self.data.get(&episode.user_data_key)
+    }
+
+    fn played(self, episode: &Item) -> bool {
+        self.of(episode).is_some_and(|data| data.played)
+    }
+
+    fn date_played(self, episode: &Item) -> Option<DateTime<Utc>> {
+        self.of(episode).and_then(|data| data.last_played_date)
+    }
+}
+
+/// `GetNextUp(seriesKey, ...)` over one series' `episodes`: after the
+/// last watched episode (highest season and number among the played, or
+/// most recently played when rewatching), the next one by season and
+/// number; specials that air in between come first. Orders follow the
+/// SQL the queries used: nulls first ascending and last descending, then
+/// the id.
+fn next_up<'a>(
+    episodes: &[&'a Item],
+    data: UserData<'_>,
     settings: NextUpSettings,
     watched: Watched,
-) -> Result<Candidate, ApiError> {
-    let repository = state.database.items();
-    let numbers = [ItemSortField::ParentIndexNumber, ItemSortField::IndexNumber];
-    let mut last_sort = Vec::new();
-    if watched == Watched::Played {
-        last_sort.push(descending(ItemSortField::DatePlayed));
-    }
-    last_sort.extend(numbers.map(descending));
-    let last_query = ItemQuery {
-        is_played: Some(true),
-        limit: Some(1),
-        sort: last_sort,
-        ..episodes_of(user, series)
+) -> Candidate<'a> {
+    let wanted_played = watched == Watched::Played;
+    let regular = || {
+        episodes
+            .iter()
+            .copied()
+            .filter(|episode| episode.parent_index_number != Some(0))
     };
-    let last = repository.query(&last_query).await?.items.pop();
-    let mut next_query = ItemQuery {
-        is_played: Some(watched == Watched::Played),
-        is_virtual: Some(false),
-        limit: Some(1),
-        sort: numbers.map(ascending).to_vec(),
-        ..episodes_of(user, series)
-    };
-    if let Some(last) = &last
-        && let Some(season) = last.parent_index_number
-        && let Some(episode) = last
+    let last = regular()
+        .filter(|episode| data.played(episode))
+        .min_by(|left, right| {
+            let by_date = if watched == Watched::Played {
+                data.date_played(right).cmp(&data.date_played(left))
+            } else {
+                Ordering::Equal
+            };
+            by_date
+                .then_with(|| right.parent_index_number.cmp(&left.parent_index_number))
+                .then_with(|| right.index_number.cmp(&left.index_number))
+                .then_with(|| left.id.as_uuid().cmp(&right.id.as_uuid()))
+        });
+    let after = last.and_then(|last| {
+        let season = last.parent_index_number?;
+        let episode = last
             .episode
             .as_ref()
             .and_then(|data| data.index_number_end)
-            .or(last.index_number)
-    {
-        next_query.min_season_episode = Some(SeasonEpisode {
-            season,
-            episode: episode + 1,
+            .or(last.index_number)?;
+        Some((season, episode + 1))
+    });
+    let mut next = regular()
+        .filter(|episode| data.played(episode) == wanted_played && !episode.is_virtual)
+        .filter(|episode| {
+            after.is_none_or(|(season, number)| is_at_or_after(episode, season, number))
+        })
+        .min_by(|left, right| {
+            left.parent_index_number
+                .cmp(&right.parent_index_number)
+                .then_with(|| left.index_number.cmp(&right.index_number))
+                .then_with(|| left.id.as_uuid().cmp(&right.id.as_uuid()))
         });
-    }
-    let mut next = repository.query(&next_query).await?.items.pop();
     if settings.specials_in_seasons {
-        next = with_specials(state, user, series, watched, last.as_ref(), next).await?;
+        next = with_specials(episodes, data, wanted_played, last, next);
     }
-    if let Some(episode) = &next
+    if let Some(episode) = next
         && !settings.include_resumable
-        && started(state, user, episode).await?
+        && data
+            .of(episode)
+            .is_some_and(|data| data.playback_position_ticks > 0)
     {
         next = None;
     }
-    let last_watched = match &last {
-        Some(last) => Some(last_played(state, user, last).await?),
-        None => None,
-    };
-    Ok(Candidate {
+    // A day after the minimum when played without a date (Jellyfin's
+    // `MinValue.AddDays(1)`).
+    let last_watched = last.map(|last| {
+        data.date_played(last)
+            .unwrap_or(DateTime::<Utc>::MIN_UTC + chrono::Duration::days(1))
+    });
+    Candidate {
         last_watched,
         episode: next,
-    })
+    }
+}
+
+/// `MinSeasonEpisode`: in a later season, or this one from `number` on
+/// (unnumbered episodes never are).
+fn is_at_or_after(episode: &Item, season: i32, number: i32) -> bool {
+    match episode.parent_index_number {
+        Some(found) if found > season => true,
+        Some(found) if found == season => episode.index_number.is_some_and(|index| index >= number),
+        _ => false,
+    }
 }
 
 /// Among the specials that air within seasons, the last watched episode
 /// and the next one: the first after the last watched in aired order.
-async fn with_specials(
-    state: &AppState,
-    user: &UserDetails,
-    series: ItemId,
-    watched: Watched,
-    last: Option<&Item>,
-    next: Option<Item>,
-) -> Result<Option<Item>, ApiError> {
-    let query = ItemQuery {
-        parent_index_number: Some(0),
-        parent_index_number_not: None,
-        is_played: Some(watched == Watched::Played),
-        is_virtual: Some(false),
-        ..episodes_of(user, series)
-    };
-    let mut considered: Vec<Item> = state.database.items().query(&query).await?.items;
-    considered.retain(|special| {
-        special.episode.as_ref().is_some_and(|data| {
-            data.airs_before_season.is_some() || data.airs_after_season.is_some()
+fn with_specials<'a>(
+    episodes: &[&'a Item],
+    data: UserData<'_>,
+    wanted_played: bool,
+    last: Option<&'a Item>,
+    next: Option<&'a Item>,
+) -> Option<&'a Item> {
+    let mut considered: Vec<&Item> = episodes
+        .iter()
+        .copied()
+        .filter(|episode| {
+            episode.parent_index_number == Some(0)
+                && data.played(episode) == wanted_played
+                && !episode.is_virtual
+                && episode.episode.as_ref().is_some_and(|data| {
+                    data.airs_before_season.is_some() || data.airs_after_season.is_some()
+                })
         })
+        .collect();
+    // The query's default order: sort name, name, id.
+    considered.sort_by(|left, right| {
+        left.names
+            .sort_name
+            .cmp(&right.names.sort_name)
+            .then_with(|| left.names.name.cmp(&right.names.name))
+            .then_with(|| left.id.as_uuid().cmp(&right.id.as_uuid()))
     });
-    considered.extend(last.cloned());
+    considered.extend(last);
     considered.extend(next);
-    let mut ordered: Vec<&Item> = considered.iter().collect();
-    episode_order::sort_aired(&mut ordered);
+    episode_order::sort_aired(&mut considered);
     let start = match last {
-        Some(last) => ordered
+        Some(last) => considered
             .iter()
             .position(|episode| episode.id == last.id)
-            .map_or(ordered.len(), |index| index + 1),
+            .map_or(considered.len(), |index| index + 1),
         None => 0,
     };
-    Ok(ordered.get(start).map(|episode| (*episode).clone()))
+    considered.get(start).copied()
 }
 
-/// Whether the user has a resume position in `episode`.
-async fn started(state: &AppState, user: &UserDetails, episode: &Item) -> Result<bool, ApiError> {
-    let data = state
-        .database
-        .user_data()
-        .get(user.id, &episode.user_data_key)
-        .await?;
-    Ok(data.is_some_and(|data| data.playback_position_ticks > 0))
-}
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-/// When the user last played `episode`; a day after the minimum when it
-/// was played without a date (Jellyfin's `MinValue.AddDays(1)`).
-async fn last_played(
-    state: &AppState,
-    user: &UserDetails,
-    episode: &Item,
-) -> Result<DateTime<Utc>, ApiError> {
-    let data = state
-        .database
-        .user_data()
-        .get(user.id, &episode.user_data_key)
-        .await?;
-    Ok(data
-        .and_then(|data| data.last_played_date)
-        .unwrap_or(DateTime::<Utc>::MIN_UTC + chrono::Duration::days(1)))
-}
+    const SETTINGS: NextUpSettings = NextUpSettings {
+        include_resumable: false,
+        include_rewatching: false,
+        specials_in_seasons: false,
+    };
 
-/// The series' episodes the user may see, outside the specials season.
-fn episodes_of(user: &UserDetails, series: ItemId) -> ItemQuery {
-    ItemQuery {
-        user_id: Some(user.id),
-        restrictions: Some(ContentRestrictions::for_user(user)),
-        include_kinds: vec![ItemKind::Episode],
-        series_id: Some(series),
-        parent_index_number_not: Some(0),
-        total_count: TotalCount::Skip,
-        ..ItemQuery::default()
+    fn episode(season: i32, number: i32) -> Item {
+        let id = ItemId::from_uuid(uuid::Uuid::from_u128(
+            u128::try_from(season * 100 + number).expect("positive"),
+        ));
+        let mut episode = Item::new(id, ItemKind::Episode, &format!("S{season}E{number}"));
+        episode.parent_index_number = Some(season);
+        episode.index_number = Some(number);
+        episode
     }
-}
 
-const fn ascending(field: ItemSortField) -> SortSpec {
-    SortSpec {
-        field,
-        direction: SortDirection::Ascending,
+    /// The next episode's name given the played ones (and positions).
+    fn next_name(episodes: &[Item], played: &[&str], started: &[&str]) -> Option<String> {
+        let mut data = HashMap::new();
+        for episode in episodes {
+            let mut stored = UserItemData::new(episode.user_data_key.clone());
+            stored.played = played.contains(&episode.names.name.as_str());
+            if started.contains(&episode.names.name.as_str()) {
+                stored.playback_position_ticks = 1;
+            }
+            data.insert(stored.key.clone(), stored);
+        }
+        let refs: Vec<&Item> = episodes.iter().collect();
+        let candidate = next_up(&refs, UserData { data: &data }, SETTINGS, Watched::Unplayed);
+        candidate.episode.map(|episode| episode.names.name.clone())
     }
-}
 
-const fn descending(field: ItemSortField) -> SortSpec {
-    SortSpec {
-        field,
-        direction: SortDirection::Descending,
+    #[test]
+    fn after_the_highest_played_episode() {
+        let episodes = [episode(1, 1), episode(1, 2), episode(2, 1), episode(2, 2)];
+        assert_eq!(
+            next_name(&episodes, &["S1E1", "S2E1"], &[]).as_deref(),
+            Some("S2E2"),
+            "the last watched is the highest, not the first"
+        );
+        assert_eq!(next_name(&episodes, &[], &[]).as_deref(), Some("S1E1"));
+    }
+
+    #[test]
+    fn missing_and_started_episodes() {
+        let mut missing = episode(1, 2);
+        missing.is_virtual = true;
+        let episodes = [episode(1, 1), missing, episode(1, 3)];
+        assert_eq!(
+            next_name(&episodes, &["S1E1"], &[]).as_deref(),
+            Some("S1E3"),
+            "missing episodes are skipped"
+        );
+        assert_eq!(
+            next_name(&episodes, &["S1E1"], &["S1E3"]),
+            None,
+            "a started next episode is left to resume"
+        );
     }
 }

@@ -73,6 +73,8 @@ only to users who may see them and lists their items under
 played state, and played marks over linked items. P8.7e3 collapses movies
 and series into collections when the server groups them and rates
 collections from their items. P8.7 is done.
+P8.x1 checks that list endpoints run a constant number of statements
+(`tests/query_counts.rs`); next up is batched.
 Phase 7 (library scanning) is in progress: P7.0 gives jf-db a scan
 write path: batch saves (`ItemRepository::save_many`) and ancestor writes
 (`save_ancestors`, subtree moves in `set_ancestors`) that rewrite only
@@ -126,7 +128,6 @@ for P20.9. ADR 0012: wire shape stays exact, values parsed from user data
 may be corrected.
 
 ## Next
-P8.x: query-count tests for every list endpoint (a page of 1 and of 100
-run the same number of queries) and an `EXPLAIN` review of the list,
-search and descendant queries; then the Milestone M2 check-in with the
-user (end of Phase 8).
+P8.x2: `EXPLAIN ANALYZE` review of the list, search and descendant queries
+on the 5000-item benchmark library; then the Milestone M2 check-in with
+the user (end of Phase 8).

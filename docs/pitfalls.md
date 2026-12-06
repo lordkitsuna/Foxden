@@ -182,3 +182,13 @@ details belong in `docs/wire-format.md`, decisions in `docs/decisions/`.
   `item_value_links`.
 - By-name items have no ancestors, so library-scoped queries never list
   them; they are reached by kind and by the value filters.
+
+## Counting SQL statements in tests
+
+`tests/common/query_counter.rs::count_queries` counts sqlx's
+`sqlx::query` tracing events. It relies on `#[sqlx::test]`'s
+current-thread runtime (a thread-local subscriber); a multi-thread
+runtime would miss statements run on other workers. Compare a request
+before and after doubling the data, not a page of 1 against a page of
+100: batch queries for kinds absent from a small page are skipped, which
+is not a per-item query.

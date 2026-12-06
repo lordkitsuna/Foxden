@@ -621,7 +621,13 @@ Sources: `Emby.Server.Implementations/Library` (10.2K, resolvers 2.5K),
 - P8.x Query-count tests for every list endpoint (a page of 1 and of 100 run
   the same number of queries) and `EXPLAIN` review of the list, search and
   descendant queries on a real scanned library; index changes only with
-  plan evidence (database audit, 2026-11-19).
+  plan evidence (database audit, 2026-11-19). Split:
+  - P8.x1 A query-counting test harness (`sqlx::query` tracing events) and
+    count tests for the list endpoints; per-item queries found are batched
+    (next up runs one query per series).
+  - P8.x2 `EXPLAIN ANALYZE` of the list, search and descendant queries on
+    the 5000-item benchmark library (`docs/performance.md`); indexes only
+    where a plan shows the need.
 - **Milestone M2:** browse movies/TV/music in an official client.
 
 ### Phase 9: Images (jf-images)

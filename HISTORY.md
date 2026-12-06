@@ -1443,3 +1443,13 @@ commit hashes here; `git log --oneline` has them.
   config store. P8.7 is done.
 - Tests: `tests/linked_items.rs` (6), `tests/collection_routes.rs` (3);
   mutation-checked.
+
+## P8.x1: statement counts for list endpoints
+- PLAN: P8.x split into x1 (query counts) and x2 (EXPLAIN review).
+- jf-api tests: `common/query_counter.rs` (counting `sqlx::query`
+  events; `tracing-subscriber` as a dev-dependency) and
+  `query_counts.rs` (16 list requests run the same statements after the
+  library doubles).
+- jf-api `next_up`: two statements for any number of series (was about
+  19 per series), selection in memory with the old SQL orders; unit
+  tests; mutation-checked.

@@ -4,6 +4,8 @@
 
 #![allow(dead_code, reason = "each test binary uses a subset")]
 
+pub mod query_counter;
+
 use std::sync::Arc;
 
 use axum::Router;
