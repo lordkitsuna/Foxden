@@ -19,6 +19,7 @@ use jf_core::ItemId;
 use jf_core::MediaStreamType;
 use jf_core::mime_types;
 use jf_media::MediaSource;
+use jf_media::file_position;
 use jf_media::subtitles::SubtitleConversion;
 use jf_media::subtitles::extracted_format::ExtractedFormat;
 use jf_media::subtitles::subtitle_extraction;
@@ -223,8 +224,12 @@ async fn readable_track(
         .current_cache(source_id, Path::new(path))
         .await?;
     let format = ExtractedFormat::for_codec(codec);
-    let stream_index = usize::try_from(index).unwrap_or_default();
-    let bytes = tokio::fs::read(cache.track_path(stream_index, format))
+    // The cache names tracks by their position in the file (the scan's
+    // probe index), not by the source's numbering, which counts sidecars
+    // first.
+    let position = file_position::file_position(&source.streams, index)
+        .ok_or_else(|| ApiError::Internal(format!("stream {index} has no file position")))?;
+    let bytes = tokio::fs::read(cache.track_path(position, format))
         .await
         .map_err(|error| ApiError::Internal(error.to_string()))?;
     Ok((bytes, format.format().to_owned()))

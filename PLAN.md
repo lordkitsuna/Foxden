@@ -879,7 +879,14 @@ Sources: `MediaBrowser.Model/Dlna` (5.1K: StreamBuilder, profiles, conditions).
         in the video's folder and its internal metadata folder whose name
         starts with the video's plus a flag delimiter), with Jellyfin's
         tests.
-      - P11.5c2b Listing the two folders per scan (each sorted), sidecars
+      - P11.5c2b Split:
+        - P11.5c2b1 Sidecars probed natively as ffprobe reads them
+          (jf-probe), and `FindIndex` where a stream index was taken as a
+          file position (remux, subtitle cache).
+        - P11.5c2b2 The scan: the folders listed, sidecars probed and
+          numbered, the sidecar set recorded on the item so rescans
+          notice changes (and an unchanged one writes nothing).
+        The whole: listing the two folders per scan (each sorted), sidecars
         probed natively into external streams (codec
         from the extension as ffprobe names it, `.mks` through the
         Matroska probe), Jellyfin's numbering, `FindIndex` wherever a

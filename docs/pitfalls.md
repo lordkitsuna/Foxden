@@ -513,9 +513,17 @@ SQL were never affected.
 - A language is a culture's name when it has a `-`, else its first
   three-letter code: 639-2/T, so French is `fra` (Jellyfin's test mocks
   `fre` first).
-- Jellyfin 10.11 numbers external streams before the file's own
-  (P11.5c2b): an embedded stream's `Index` is its ffprobe index only
-  when there are no sidecars.
+- Jellyfin 10.11 numbers external streams before the file's own: an
+  embedded stream's `Index` is its ffprobe index only when there are no
+  sidecars. Anything that opens a file by stream must go through
+  `jf_media::file_position::file_position` (`FindIndex`: the position
+  among streams with the same `path`): the remux does, and the subtitle
+  cache names tracks by file position (the scan's probe index), not by
+  `Index` as Jellyfin's cache does.
+- ffprobe reads sidecars by content, not extension: an `.ssa` is `ass`,
+  WebVTT in an `.srt` is `webvtt`, MicroDVD needs three `{a}{b}` lines
+  (fewer fail to probe and Jellyfin skips the file). `probe_sidecar`
+  follows that; its samples are in `testdata/subtitles/sidecars`.
 - Jellyfin sorts each folder's listing with the current culture
   (`List<string>.Sort()`); P11.5c2b sorts ordinally ignoring case,
   which can only number sidecars differently.

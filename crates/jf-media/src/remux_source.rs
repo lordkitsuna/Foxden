@@ -9,6 +9,7 @@ use jf_probe::Packet;
 use jf_probe::ProbeResult;
 
 use crate::encoding_job::EncodingJob;
+use crate::file_position;
 use crate::init_segment::InitSegment;
 use crate::media_segment::Fmp4Sample;
 use crate::media_segment::MediaSegment;
@@ -134,9 +135,14 @@ impl RemuxSource {
         let probe = jf_probe::probe_file(path).map_err(RemuxError::read)?;
         let mut streams = Vec::with_capacity(2);
         for stream in [&job.video_stream, &job.audio_stream].into_iter().flatten() {
-            let index = usize::try_from(stream.index)
-                .map_err(|_| RemuxError::read(format!("stream index {}", stream.index)))?;
-            streams.push(index);
+            // Streams are numbered after any sidecars; the file's own
+            // count from 0 among themselves (`FindIndex`).
+            if stream.is_external {
+                return Err(RemuxError::ExternalStream(stream.index));
+            }
+            let position = file_position::file_position(&job.media_source.streams, stream.index)
+                .ok_or_else(|| RemuxError::read(format!("stream index {}", stream.index)))?;
+            streams.push(position);
         }
         Self::open(path, &probe, &streams, DolbyVisionSignal::Keep)
     }

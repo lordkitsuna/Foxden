@@ -2284,3 +2284,17 @@ commit hashes here; `git log --oneline` has them.
   `external_files` (`GetExternalFiles` matching against the video's
   name), `ExternalKind`, `ExternalFile`, `ExternalFlags`; Jellyfin's
   parser and name-matching tests pass with the real culture list.
+
+## P11.5c2b1: sidecar probing and file positions
+- PLAN: P11.5c2b split into b1 (probing, positions) and b2 (the scan).
+- jf-probe `probe_sidecar`: text subtitle files recognised by content as
+  ffmpeg's demuxers do (SubRip, WebVTT, ASS/SSA, SAMI, MicroDVD with its
+  frame-rate time base, UTF-16 with a mark), PGS and VobSub by their
+  start, other files through `probe_reader` (`.mks`, audio). Samples and
+  jellyfin-ffprobe oracles in `testdata/subtitles/sidecars`
+  (`scripts/gen-sidecar-fixtures.sh`); the streams `media_info` makes
+  from both are equal.
+- jf-media `file_position` (`EncodingHelper.FindIndex`), used by
+  `RemuxSource::open_job` (external streams are refused,
+  `RemuxError::ExternalStream`) and the subtitle routes' cache lookup;
+  HLS and subtitle tests with a sidecar numbered first.

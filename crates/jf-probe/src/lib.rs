@@ -39,6 +39,7 @@ mod probe_error;
 mod probe_result;
 mod rational;
 mod raw_tags;
+mod sidecar_probe;
 mod video_params;
 mod vorbis_comment;
 mod vorbis_parser;
@@ -86,6 +87,7 @@ pub use raw_tags::Mp4Data;
 pub use raw_tags::Mp4Item;
 pub use raw_tags::RawTags;
 pub use raw_tags::VorbisField;
+pub use sidecar_probe::probe_sidecar;
 
 /// Probes the media file at `path`.
 ///

@@ -119,6 +119,37 @@ async fn store_as_heat(f: &Fixture, path: &Path, media_type: MediaType) {
         .expect("keyframes");
 }
 
+/// Heat's streams as a scan stores them with a sidecar subtitle: the
+/// sidecar numbered 0, the file's own streams after it (Jellyfin 10.11).
+async fn add_sidecar(f: &Fixture) {
+    let probe = jf_probe::probe_file(&clip()).expect("probe");
+    let file = ProbedFile {
+        item: ProbedItem::Video,
+        video_type: None,
+        path: &clip(),
+    };
+    let mut streams = jf_probe::media_info(&probe, &file).streams;
+    for stream in &mut streams {
+        stream.index += 1;
+    }
+    let mut sidecar = jf_core::MediaStream::new(0, jf_core::MediaStreamType::Subtitle);
+    sidecar.codec = Some("subrip".to_owned());
+    sidecar.path = Some("/media/heat.en.srt".to_owned());
+    sidecar.is_external = true;
+    streams.insert(0, sidecar);
+    let media = ItemMedia {
+        item: f.heat.id,
+        streams,
+        chapters: Vec::new(),
+        attachments: Vec::new(),
+    };
+    f.database
+        .items()
+        .save_media(&[&media])
+        .await
+        .expect("media");
+}
+
 /// The query of a playback of the two second clip in one second segments.
 fn query(f: &Fixture, extra: &str) -> String {
     let source = f.heat.id.as_uuid().simple();
@@ -223,6 +254,22 @@ async fn fmp4_segments_carry_the_source_packets(pool: PgPool) {
     let output = write("hls_segments.mp4", &joined);
     if let (Some(segments), Some(source)) = (packets(&output), packets(&clip())) {
         assert_eq!(segments, source, "the video and audio packets, unchanged");
+    }
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn sidecars_shift_the_stream_numbers(pool: PgPool) {
+    let f = fixture(pool).await;
+    clip_heat(&f).await;
+    add_sidecar(&f).await;
+    let uris = segment_uris(&f, "&SegmentContainer=mp4").await;
+    let joined = fetch_all(&f, &uris, "video/mp4").await;
+    let output = write("hls_segments_sidecar.mp4", &joined);
+    if let (Some(segments), Some(source)) = (packets(&output), packets(&clip())) {
+        assert_eq!(
+            segments, source,
+            "the file's video and audio by their positions in it, not their numbers"
+        );
     }
 }
 

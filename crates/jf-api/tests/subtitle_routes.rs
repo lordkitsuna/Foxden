@@ -172,6 +172,44 @@ async fn embedded_tracks_from_the_cache(pool: PgPool) {
 }
 
 #[sqlx::test]
+async fn sidecars_shift_the_stream_numbers(pool: PgPool) {
+    let f = fixture(pool).await;
+    clip_heat(&f).await;
+    // A sidecar numbered 0, the file's own streams after it.
+    let mut streams = f
+        .database
+        .items()
+        .media_of(&[f.heat.id])
+        .await
+        .expect("media");
+    let mut streams = streams.remove(&f.heat.id).expect("heat's streams").streams;
+    for stream in &mut streams {
+        stream.index += 1;
+    }
+    let mut sidecar = jf_core::MediaStream::new(0, jf_core::MediaStreamType::Subtitle);
+    sidecar.codec = Some("subrip".to_owned());
+    sidecar.path = Some("/media/heat.en.srt".to_owned());
+    sidecar.is_external = true;
+    streams.insert(0, sidecar);
+    let shifted = ItemMedia {
+        item: f.heat.id,
+        streams,
+        chapters: Vec::new(),
+        attachments: Vec::new(),
+    };
+    f.database
+        .items()
+        .save_media(&[&shifted])
+        .await
+        .expect("media");
+
+    let srt = get(&f, &subtitles(&f, "3/Stream.srt"), None).await;
+    assert_eq!(srt.status, StatusCode::OK);
+    let oracle = std::fs::read(media("ass_vtt_subs.2.srt")).expect("oracle");
+    assert_eq!(srt.body, oracle, "stream 3 is the file's stream 2");
+}
+
+#[sqlx::test]
 async fn stream_errors(pool: PgPool) {
     let f = fixture(pool).await;
     clip_heat(&f).await;

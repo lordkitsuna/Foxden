@@ -12,6 +12,8 @@ pub enum RemuxError {
     Read(String),
     #[error("the source has no stream to package")]
     NoStreams,
+    #[error("stream {0} is in a file of its own")]
+    ExternalStream(i32),
     #[error("segment {0} is not in the playlist")]
     NoSegment(usize),
     #[error("codec {0} is not packaged natively")]

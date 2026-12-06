@@ -241,6 +241,9 @@ tracks at `Stream.{format}` (anonymous, ADR 0020 notes) and
 jf-media `SubtitleConversion`); image tracks answer 500 until P11.5d.
 P11.5c2 is split into a and b. P11.5c2a reads external file names as
 Jellyfin does (jf-naming `external_path_parser`).
+P11.5c2b is split into b1 and b2. P11.5c2b1 probes sidecar files natively
+(jf-probe `probe_sidecar`) and maps stream numbers to file positions
+(jf-media `file_position`) in the remux and the subtitle cache.
 Phase 7 (library scanning) is in progress: P7.0 gives jf-db a scan
 write path: batch saves (`ItemRepository::save_many`) and ancestor writes
 (`save_ancestors`, subtree moves in `set_ancestors`) that rewrite only
@@ -296,6 +299,5 @@ may be corrected.
 ## Next
 M3 is checked in (2026-12-06): the user keeps ADR 0020 and will test with
 real clients later, without blocking Phase 11; ADR 0021 (subtitles ready
-before playback) is added to P11.5 and P15.6. Next: P11.5c2b (sidecars
-probed into external streams numbered first, `FindIndex` for file
-positions, rescans on sidecar changes).
+before playback) is added to P11.5 and P15.6. Next: P11.5c2b2 (the scan
+finds, probes and numbers sidecars; rescans notice sidecar changes).
