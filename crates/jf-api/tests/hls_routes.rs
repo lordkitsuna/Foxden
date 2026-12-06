@@ -204,3 +204,88 @@ async fn refused_requests(pool: PgPool) {
         assert_eq!(answer.status, status, "{uri}: {}", answer.body);
     }
 }
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn routes_without_a_remux(pool: PgPool) {
+    let f = fixture(pool).await;
+    hevc_heat(&f).await;
+    let id = f.heat.id;
+    let token = Some("admin-token");
+    let cases = [
+        (
+            "GET",
+            format!("/Videos/{id}/live.m3u8?VideoCodec=hevc&AudioCodec=aac"),
+            token,
+            StatusCode::INTERNAL_SERVER_ERROR,
+        ),
+        (
+            "GET",
+            format!("/Videos/{id}/live.m3u8?container=a/b"),
+            token,
+            StatusCode::BAD_REQUEST,
+        ),
+        (
+            "GET",
+            format!("/Videos/{id}/live.m3u8"),
+            None,
+            StatusCode::UNAUTHORIZED,
+        ),
+        (
+            "GET",
+            format!("/Videos/{id}/hls/p/stream.m3u8"),
+            token,
+            StatusCode::BAD_REQUEST,
+        ),
+        (
+            "GET",
+            format!("/Videos/{id}/hls/p/3.ts"),
+            token,
+            StatusCode::NOT_FOUND,
+        ),
+        (
+            "GET",
+            format!("/Videos/{id}/hls/p/3.ts"),
+            None,
+            StatusCode::UNAUTHORIZED,
+        ),
+        (
+            "GET",
+            format!("/Audio/{id}/hls/3/stream.mp3"),
+            token,
+            StatusCode::NOT_FOUND,
+        ),
+        (
+            "GET",
+            format!("/Audio/{id}/hls/3/stream.aac"),
+            token,
+            StatusCode::NOT_FOUND,
+        ),
+        (
+            "DELETE",
+            "/Videos/ActiveEncodings?deviceId=d&playSessionId=p".to_owned(),
+            token,
+            StatusCode::NO_CONTENT,
+        ),
+        (
+            "DELETE",
+            "/Videos/ActiveEncodings?deviceId=d".to_owned(),
+            token,
+            StatusCode::BAD_REQUEST,
+        ),
+        (
+            "DELETE",
+            "/Videos/ActiveEncodings?deviceId=d&playSessionId=p".to_owned(),
+            None,
+            StatusCode::UNAUTHORIZED,
+        ),
+    ];
+    for (method, uri, token, status) in cases {
+        let answer = call(&f, method, &uri, token).await;
+        assert_eq!(answer.status, status, "{method} {uri}: {}", answer.body);
+    }
+    let legacy = call(&f, "GET", &format!("/Videos/{id}/hls/p/stream.m3u8"), token).await;
+    assert_eq!(
+        legacy.body, "\"Invalid segment.\"",
+        "Jellyfin's text, as JSON by default"
+    );
+}

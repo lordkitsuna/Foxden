@@ -1667,6 +1667,29 @@ limits), then the first source:
   (`ApiRoute::mount_path`; axum cannot match a parameter followed by a
   suffix) and split at the last dot, as ASP.NET matches complex segments.
 
+## Audio HLS, `live.m3u8` and `HlsSegmentController` (P11.4d)
+
+- `/Audio/{itemId}/master.m3u8` (GET, HEAD), `/Audio/{itemId}/main.m3u8`
+  and `/Audio/{itemId}/hls1/{playlistId}/{segmentId}.{container}` answer
+  as their video forms with Jellyfin's audio bindings: no `maxWidth`/
+  `maxHeight`, `trickplay` or burn-in parameters; `maxStreamingBitrate`
+  fills `audioBitRate` when that is absent; legacy `Params` skip the
+  video positions. The master entry has only `BANDWIDTH`,
+  `AVERAGE-BANDWIDTH` and `CODECS` (the audio codec). Segment length 3 s
+  (no copied video), equal segments.
+- Corrected decision (ADR 0019 notes): audio that fits the request is
+  copied for audio requests; Jellyfin re-encodes it.
+- `/Videos/{itemId}/live.m3u8` checks the request (with `container` and
+  `enableSubtitlesInManifest`, default true) and then answers 500: it is
+  always an ffmpeg event playlist in Jellyfin (Phase 12).
+- `HlsSegmentController`: `/Videos/{itemId}/hls/{playlistId}/stream.m3u8`
+  is always 400 `Invalid segment.` (Jellyfin refuses the `.m3u8` file it
+  would send); the legacy segment routes find no transcode files (404,
+  the video form with `Hls segment not found.`) and require a token (ADR
+  0020 notes); `DELETE /Videos/ActiveEncodings` (both `deviceId` and
+  `playSessionId` required, 400) closes the open playbacks of the play
+  session, or of the device when the session is blank, and answers 204.
+
 ## Extensions (`/rs/`, ADR 0005)
 
 Our own routes, outside Jellyfin's spec and `api-coverage`

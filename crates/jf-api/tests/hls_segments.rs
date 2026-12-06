@@ -55,9 +55,13 @@ async fn get(f: &Fixture, uri: &str) -> Answer {
 }
 
 fn clip() -> PathBuf {
+    media(CLIP)
+}
+
+fn media(name: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../../testdata/media")
-        .join(CLIP)
+        .join(name)
 }
 
 fn ffmpeg_dir() -> Option<PathBuf> {
@@ -70,16 +74,24 @@ fn ffmpeg_dir() -> Option<PathBuf> {
 
 /// Heat as the clip, probed and stored as a scan stores it.
 async fn clip_heat(f: &Fixture) {
-    let path = clip();
-    let probe = jf_probe::probe_file(&path).expect("probe");
+    store_as_heat(f, &clip(), MediaType::Video).await;
+}
+
+/// Heat as the file at `path`.
+async fn store_as_heat(f: &Fixture, path: &Path, media_type: MediaType) {
+    let probe = jf_probe::probe_file(path).expect("probe");
+    let kind = match media_type {
+        MediaType::Audio => ProbedItem::Audio,
+        _ => ProbedItem::Video,
+    };
     let file = ProbedFile {
-        item: ProbedItem::Video,
+        item: kind,
         video_type: None,
-        path: &path,
+        path,
     };
     let info = jf_probe::media_info(&probe, &file);
     let mut heat = f.heat.clone();
-    heat.media_type = Some(MediaType::Video);
+    heat.media_type = Some(media_type);
     heat.path = Some(path.to_string_lossy().into_owned());
     heat.run_time_ticks = info.run_time_ticks;
     heat.file = Some(FileData {
@@ -101,7 +113,6 @@ async fn clip_heat(f: &Fixture) {
         item: heat.id,
         keyframes: probe.keyframes.clone(),
     };
-    assert!(keyframes.keyframes.is_some(), "the clip has keyframes");
     items
         .save_keyframes(&[&keyframes])
         .await
@@ -123,7 +134,12 @@ fn query(f: &Fixture, extra: &str) -> String {
 
 /// The main playlist's segment URLs, as absolute paths.
 async fn segment_uris(f: &Fixture, extra: &str) -> Vec<String> {
-    let uri = format!("/Videos/{}/main.m3u8{}", f.heat.id, query(f, extra));
+    playlist_uris(f, "Videos", &query(f, extra)).await
+}
+
+/// The segment URLs of `/{root}/{itemId}/main.m3u8{query}`.
+async fn playlist_uris(f: &Fixture, root: &str, query: &str) -> Vec<String> {
+    let uri = format!("/{root}/{}/main.m3u8{query}", f.heat.id);
     let answer = get(f, &uri).await;
     let text = String::from_utf8(answer.body).expect("UTF-8");
     assert_eq!(answer.status, StatusCode::OK, "{text}");
@@ -140,10 +156,10 @@ async fn segment_uris(f: &Fixture, extra: &str) -> Vec<String> {
             .or_else(|| (!line.starts_with('#')).then_some(line));
         if let Some(relative) = relative {
             assert!(relative.starts_with("hls1/main/"), "{line}");
-            uris.push(format!("/Videos/{}/{relative}", f.heat.id));
+            uris.push(format!("/{root}/{}/{relative}", f.heat.id));
         }
     }
-    assert!(uris.len() >= 2, "several segments: {text}");
+    assert!(!uris.is_empty(), "segments: {text}");
     uris
 }
 
@@ -164,8 +180,8 @@ async fn fetch_all(f: &Fixture, uris: &[String], content_type: &str) -> Vec<u8> 
     joined
 }
 
-/// Per output stream: each packet's size and CRC-32, or `None` without
-/// jellyfin-ffmpeg; ffprobe must report no error.
+/// Per output stream (the first two): each packet's size and CRC-32, or
+/// `None` without jellyfin-ffmpeg; ffprobe must report no error.
 fn packets(path: &Path) -> Option<Vec<Vec<String>>> {
     let tools = ffmpeg_dir()?;
     let output = Command::new(tools.join("ffprobe"))
@@ -202,6 +218,7 @@ async fn fmp4_segments_carry_the_source_packets(pool: PgPool) {
     clip_heat(&f).await;
     let uris = segment_uris(&f, "&SegmentContainer=mp4").await;
     assert!(uris[0].contains("/hls1/main/-1.mp4?"), "{}", uris[0]);
+    assert_eq!(uris.len(), 3, "the init segment and two media segments");
     let joined = fetch_all(&f, &uris, "video/mp4").await;
     let output = write("hls_segments.mp4", &joined);
     if let (Some(segments), Some(source)) = (packets(&output), packets(&clip())) {
@@ -215,6 +232,7 @@ async fn ts_segments_carry_every_packet(pool: PgPool) {
     clip_heat(&f).await;
     let uris = segment_uris(&f, "").await;
     assert!(uris[0].contains("/hls1/main/0.ts?"), "{}", uris[0]);
+    assert_eq!(uris.len(), 2, "two segments of the two second clip");
     let joined = fetch_all(&f, &uris, "video/mp2t").await;
     let output = write("hls_segments.ts", &joined);
     if let (Some(segments), Some(source)) = (packets(&output), packets(&clip())) {
@@ -264,5 +282,39 @@ async fn segment_requests_jellyfin_refuses(pool: PgPool) {
         let uri = format!("/Videos/{id}/hls1/main/{rest}").replace(' ', "%20");
         let answer = get(&f, &uri).await;
         assert_eq!(answer.status, status, "{uri}");
+    }
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn audio_hls_remuxes_an_audio_file(pool: PgPool) {
+    let f = fixture(pool).await;
+    let path = media("aac_stereo.mka");
+    store_as_heat(&f, &path, MediaType::Audio).await;
+    let source = f.heat.id.as_uuid().simple();
+    let base = format!("?MediaSourceId={source}&DeviceId=d&PlaySessionId=a&AudioCodec=aac");
+    let master = get(&f, &format!("/Audio/{}/master.m3u8{base}", f.heat.id)).await;
+    let text = String::from_utf8(master.body).expect("UTF-8");
+    assert_eq!(master.status, StatusCode::OK, "{text}");
+    assert!(
+        text.contains(",CODECS=\"mp4a.40.2\"\nmain.m3u8?"),
+        "audio only: {text}"
+    );
+    for (extra, extension, content_type) in [
+        ("&SegmentLength=1&SegmentContainer=mp4", "mp4", "video/mp4"),
+        ("&SegmentLength=1", "ts", "video/mp2t"),
+    ] {
+        let uris = playlist_uris(&f, "Audio", &format!("{base}{extra}")).await;
+        let joined = fetch_all(&f, &uris, content_type).await;
+        let output = write(&format!("hls_audio.{extension}"), &joined);
+        if let (Some(segments), Some(source)) = (packets(&output), packets(&path)) {
+            assert_eq!(
+                segments[0].len(),
+                source[0].len(),
+                "{extension}: every audio packet"
+            );
+            if extension == "mp4" {
+                assert_eq!(segments[0], source[0], "unchanged in fMP4");
+            }
+        }
     }
 }

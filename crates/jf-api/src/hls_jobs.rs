@@ -35,9 +35,18 @@ pub struct HlsJobKey {
 }
 
 impl HlsJobKey {
-    /// Whether both belong to one device's play session.
-    fn same_session(&self, other: &Self) -> bool {
-        self.device_id == other.device_id && self.play_session_id == other.play_session_id
+    /// `KillTranscodingJobs`' match: the play session when one is named,
+    /// else the device (both ignoring case; absent matches absent).
+    fn stopped_by(&self, device_id: Option<&str>, play_session_id: Option<&str>) -> bool {
+        let same = |ours: Option<&str>, theirs: Option<&str>| match (ours, theirs) {
+            (Some(ours), Some(theirs)) => ours.eq_ignore_ascii_case(theirs),
+            (None, None) => true,
+            _ => false,
+        };
+        match play_session_id.filter(|id| !id.trim().is_empty()) {
+            Some(session) => same(self.play_session_id.as_deref(), Some(session)),
+            None => same(self.device_id.as_deref(), device_id),
+        }
     }
 }
 
@@ -89,7 +98,8 @@ impl HlsJobs {
             entry.last_used = now;
             return Arc::clone(&entry.slot);
         }
-        entries.retain(|entry| !entry.key.same_session(key));
+        let (device, session) = (key.device_id.as_deref(), key.play_session_id.as_deref());
+        entries.retain(|entry| !entry.key.stopped_by(device, session));
         if entries.len() >= MAX_OPEN
             && let Some(oldest) = entries
                 .iter()
@@ -106,6 +116,13 @@ impl HlsJobs {
             last_used: now,
         });
         slot
+    }
+
+    /// `KillTranscodingJobs`: closes the playbacks of a play session, or
+    /// of a device when no session is named.
+    pub fn stop(&self, device_id: Option<&str>, play_session_id: Option<&str>) {
+        self.lock()
+            .retain(|entry| !entry.key.stopped_by(device_id, play_session_id));
     }
 
     /// Forgets the playback `key` (its source failed).
@@ -168,5 +185,10 @@ mod tests {
         assert_eq!(jobs.len(), 2, "b idled out; a (used at 20 s) stays");
         jobs.remove(&key("c", 1));
         assert_eq!(jobs.len(), 1, "removed");
+        jobs.stop(Some("other"), Some("A"));
+        assert!(jobs.is_empty(), "the session, ignoring case and device");
+        let _again = jobs.slot(&key("a", 1), start + IDLE_LIMIT);
+        jobs.stop(Some("D"), None);
+        assert!(jobs.is_empty(), "the device without a session");
     }
 }

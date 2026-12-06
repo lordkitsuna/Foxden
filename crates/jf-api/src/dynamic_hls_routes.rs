@@ -1,42 +1,30 @@
-//! The HLS routes of `DynamicHlsController`, served by the native remuxer
-//! until Phase 12 transcodes. ADR 0020: they require a token.
+//! The routes of `DynamicHlsController` (video and audio HLS), served by
+//! the native remuxer until Phase 12 transcodes. ADR 0020: they require a
+//! token.
 
 use std::collections::BTreeMap;
 
 use axum::body::Body;
-use axum::extract::RawQuery;
-use axum::extract::State;
-use axum::http::HeaderMap;
 use axum::http::HeaderValue;
 use axum::http::Method;
 use axum::http::StatusCode;
 use axum::http::header;
 use axum::response::Response;
 use axum::routing::on;
-use jf_auth::AuthorizationInfo;
-use jf_core::ItemId;
 use jf_core::MediaStreamType;
-use jf_core::PermissionKind;
 use jf_core::mime_types;
 use jf_media::EncodingJob;
 use jf_media::HlsVariant;
 use jf_media::MasterPlaylist;
 use jf_media::RemuxSource;
-use jf_media::encoding_job::EncoderOptions;
-use jf_media::encoding_job::TranscodePermissions;
 
 use crate::ApiError;
 use crate::ApiRoute;
 use crate::AppState;
-use crate::Authorized;
-use crate::DefaultPolicy;
-use crate::QueryParams;
-use crate::UserItemTarget;
-use crate::encoding_query;
+use crate::HlsCall;
+use crate::encoding_query::HlsAction;
 use crate::hls_segment;
-use crate::media_info_routes;
-use crate::static_stream;
-use crate::static_stream::SourceChoice;
+use crate::legacy_params::RequestKind;
 use crate::stream_display_title;
 use crate::stream_display_title::StreamLabels;
 use crate::stream_routes;
@@ -47,49 +35,94 @@ pub const DYNAMIC_HLS_ROUTES: &[ApiRoute] = &[
     ApiRoute {
         method: Method::GET,
         path: "/Videos/{itemId}/master.m3u8",
-        endpoint: |filter| on(filter, master_playlist),
+        endpoint: |filter| on(filter, video_master),
     },
     ApiRoute {
         method: Method::HEAD,
         path: "/Videos/{itemId}/master.m3u8",
-        endpoint: |filter| on(filter, master_playlist),
+        endpoint: |filter| on(filter, video_master),
     },
     ApiRoute {
         method: Method::GET,
         path: "/Videos/{itemId}/main.m3u8",
-        endpoint: |filter| on(filter, variant_playlist),
+        endpoint: |filter| on(filter, video_variant),
     },
     ApiRoute {
         method: Method::GET,
         path: "/Videos/{itemId}/hls1/{playlistId}/{segmentId}.{container}",
         endpoint: |filter| on(filter, hls_segment::video_segment),
     },
+    ApiRoute {
+        method: Method::GET,
+        path: "/Videos/{itemId}/live.m3u8",
+        endpoint: |filter| on(filter, live_playlist),
+    },
+    ApiRoute {
+        method: Method::GET,
+        path: "/Audio/{itemId}/master.m3u8",
+        endpoint: |filter| on(filter, audio_master),
+    },
+    ApiRoute {
+        method: Method::HEAD,
+        path: "/Audio/{itemId}/master.m3u8",
+        endpoint: |filter| on(filter, audio_master),
+    },
+    ApiRoute {
+        method: Method::GET,
+        path: "/Audio/{itemId}/main.m3u8",
+        endpoint: |filter| on(filter, audio_variant),
+    },
+    ApiRoute {
+        method: Method::GET,
+        path: "/Audio/{itemId}/hls1/{playlistId}/{segmentId}.{container}",
+        endpoint: |filter| on(filter, hls_segment::audio_segment),
+    },
 ];
 
 /// `GetMasterHlsVideoPlaylist` and `HeadMasterHlsVideoPlaylist`.
-async fn master_playlist(
-    authorized: Authorized<DefaultPolicy>,
-    State(state): State<AppState>,
-    target: UserItemTarget,
-    params: QueryParams,
-    RawQuery(raw_query): RawQuery,
-    method: Method,
-) -> Result<Response, ApiError> {
-    let info = &authorized.auth.info;
-    let job = video_job(&state, info, target, &params, &["mediaSourceId"]).await?;
+async fn video_master(call: HlsCall) -> Result<Response, ApiError> {
+    master_playlist(&call, RequestKind::Video).await
+}
+
+/// `GetMasterHlsAudioPlaylist` and `HeadMasterHlsAudioPlaylist`.
+async fn audio_master(call: HlsCall) -> Result<Response, ApiError> {
+    master_playlist(&call, RequestKind::Audio).await
+}
+
+/// `GetVariantHlsVideoPlaylist`.
+async fn video_variant(call: HlsCall) -> Result<Response, ApiError> {
+    variant_playlist(&call, RequestKind::Video).await
+}
+
+/// `GetVariantHlsAudioPlaylist`.
+async fn audio_variant(call: HlsCall) -> Result<Response, ApiError> {
+    variant_playlist(&call, RequestKind::Audio).await
+}
+
+/// `GetLiveHlsStream`: always an ffmpeg event playlist in Jellyfin, so
+/// a 500 (an ffmpeg that cannot start) after the request checks until
+/// Phase 12.
+async fn live_playlist(call: HlsCall) -> Result<Response, ApiError> {
+    call.job(RequestKind::Video, HlsAction::Live).await?;
+    Err(stream_routes::no_transcoder())
+}
+
+/// `DynamicHlsHelper.GetMasterHlsPlaylist` for a remux.
+async fn master_playlist(call: &HlsCall, kind: RequestKind) -> Result<Response, ApiError> {
+    let job = call.job(kind, HlsAction::Master).await?;
     if !RemuxSource::serves(&job) {
         return Err(stream_routes::no_transcoder());
     }
-    let body = if method == Method::HEAD {
+    let body = if call.method == Method::HEAD {
         String::new()
     } else {
-        let titles = subtitle_titles(&state, &job);
-        let variant_url = variant_url::variant_url(raw_query.as_deref(), &job);
+        let titles = subtitle_titles(&call.state, &job);
+        let variant_url = variant_url::variant_url(call.raw_query.as_deref(), &job);
         MasterPlaylist {
             job: &job,
             variant_url: &variant_url,
             subtitle_titles: &titles,
-            access_token: info.token.as_deref().unwrap_or_default(),
+            access_token: call.info().token.as_deref().unwrap_or_default(),
         }
         .to_playlist()
     };
@@ -100,22 +133,15 @@ async fn master_playlist(
     Ok(response)
 }
 
-/// `GetVariantHlsVideoPlaylist`: the segments of a remux, cut at the
+/// `GetVariantPlaylistInternal`: the segments of a remux, cut at the
 /// stored keyframes when the video is copied.
-async fn variant_playlist(
-    authorized: Authorized<DefaultPolicy>,
-    State(state): State<AppState>,
-    target: UserItemTarget,
-    params: QueryParams,
-    RawQuery(raw_query): RawQuery,
-    headers: HeaderMap,
-) -> Result<Response, ApiError> {
-    let info = &authorized.auth.info;
-    let job = video_job(&state, info, target, &params, &[]).await?;
+async fn variant_playlist(call: &HlsCall, kind: RequestKind) -> Result<Response, ApiError> {
+    let job = call.job(kind, HlsAction::Variant).await?;
     if !RemuxSource::serves(&job) {
         return Err(stream_routes::no_transcoder());
     }
-    let keyframes = state
+    let keyframes = call
+        .state
         .database
         .items()
         .keyframes_of(job.request.item_id)
@@ -123,70 +149,19 @@ async fn variant_playlist(
     let variant = HlsVariant {
         job: &job,
         keyframes: keyframes.as_ref(),
-        user_agent: user_agent(&headers),
+        user_agent: call.user_agent(),
     };
-    let query = raw_query.map(|raw| format!("?{raw}")).unwrap_or_default();
+    let query = call
+        .raw_query
+        .as_deref()
+        .map(|raw| format!("?{raw}"))
+        .unwrap_or_default();
     // Jellyfin throws without a segment length or a runtime.
     let text = variant
         .main_playlist(&query)
         .to_playlist()
         .ok_or(ApiError::Exception(StatusCode::INTERNAL_SERVER_ERROR))?;
     playlist_response(text)
-}
-
-/// The request's `User-Agent`, empty when absent or not text.
-pub(crate) fn user_agent(headers: &HeaderMap) -> &str {
-    headers
-        .get(header::USER_AGENT)
-        .and_then(|value| value.to_str().ok())
-        .unwrap_or_default()
-}
-
-/// `StreamingHelpers.GetStreamingState` for a video HLS request: the
-/// request (`required` lists its `[Required]` query parameters), the
-/// item the caller may see, its source and the job.
-///
-/// # Errors
-/// An invalid request (400), an unknown item or source (404), a source
-/// list that is empty (400).
-pub(crate) async fn video_job(
-    state: &AppState,
-    info: &AuthorizationInfo,
-    target: UserItemTarget,
-    params: &QueryParams,
-    required: &[&str],
-) -> Result<EncodingJob, ApiError> {
-    let item_id = target.item_id.unwrap_or_default();
-    let request = encoding_query::read_video(ItemId::from_uuid(item_id), params, required)?;
-    let (_, item) = media_info_routes::user_and_item(state, info, None, Some(item_id)).await?;
-    let choice = SourceChoice {
-        media_source_id: request.media_source_id.as_deref(),
-        live_stream_id: request.live_stream_id.as_deref(),
-    };
-    let source = static_stream::source_of(state, &item, choice).await?;
-    let is_video_request = true;
-    Ok(EncodingJob::new(
-        request,
-        source,
-        is_video_request,
-        "m3u8",
-        permissions(info),
-        EncoderOptions::default(),
-    ))
-}
-
-/// `TryStreamCopy`: a user without transcoding rights gets copies
-/// whatever the client supports; API keys have no user to limit.
-fn permissions(info: &AuthorizationInfo) -> TranscodePermissions {
-    let may = |kind| {
-        info.user
-            .as_ref()
-            .is_none_or(|user| user.has_permission(kind))
-    };
-    TranscodePermissions {
-        video: may(PermissionKind::EnableVideoPlaybackTranscoding),
-        audio: may(PermissionKind::EnableAudioPlaybackTranscoding),
-    }
 }
 
 /// The display titles of the source's subtitle streams, in the server's
@@ -210,9 +185,8 @@ fn subtitle_titles(state: &AppState, job: &EncodingJob) -> BTreeMap<i32, String>
 fn playlist_response(body: String) -> Result<Response, ApiError> {
     let content_type = mime_types::mime_type_or_octet_stream("playlist.m3u8");
     let mut response = Response::new(Body::from(body));
-    let headers = response.headers_mut();
     let value = HeaderValue::from_str(&content_type)
         .map_err(|_| ApiError::Exception(StatusCode::INTERNAL_SERVER_ERROR))?;
-    headers.insert(header::CONTENT_TYPE, value);
+    response.headers_mut().insert(header::CONTENT_TYPE, value);
     Ok(response)
 }

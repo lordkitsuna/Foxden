@@ -138,6 +138,11 @@ impl EncodingJob {
             None => 0,
         });
         if !self.is_video_request {
+            // Jellyfin copies only for video requests (`TryStreamCopy`
+            // runs for them alone), so audio HLS re-encodes even a
+            // matching codec; audio that fits is copied here too (ADR
+            // 0019), as for video requests.
+            self.decide_audio_copy(permissions);
             return;
         }
         self.output_video_codec = self.request.video_codec.clone();
@@ -158,6 +163,12 @@ impl EncodingJob {
         if copy_video || !permissions.video {
             self.output_video_codec = Some(COPY.to_owned());
         }
+        self.decide_audio_copy(permissions);
+    }
+
+    /// `TryStreamCopy`'s audio half: copy what fits the request, or
+    /// anything for a user without audio transcoding rights.
+    fn decide_audio_copy(&mut self, permissions: TranscodePermissions) {
         let copy_audio = self.audio_stream.as_ref().is_some_and(|stream| {
             stream_copy::can_copy_audio(&self.request, stream, &self.supported_audio_codecs)
         });

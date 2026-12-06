@@ -6,10 +6,6 @@
 use std::path::Path;
 use std::time::Instant;
 
-use axum::extract::RawPathParams;
-use axum::extract::State;
-use axum::http::HeaderMap;
-use axum::http::Method;
 use axum::http::StatusCode;
 use axum::response::Response;
 use chrono::DateTime;
@@ -22,17 +18,14 @@ use jf_media::RemuxSource;
 use jf_media::SegmentPlan;
 
 use crate::ApiError;
-use crate::AppState;
-use crate::Authorized;
-use crate::DefaultPolicy;
-use crate::QueryParams;
-use crate::UserItemTarget;
+use crate::HlsCall;
 use crate::api_route;
-use crate::dynamic_hls_routes;
+use crate::encoding_query::HlsAction;
 use crate::file_response;
 use crate::hls_jobs::HlsJobKey;
 use crate::hls_jobs::OpenRemux;
 use crate::hls_jobs::RemuxSlot;
+use crate::legacy_params::RequestKind;
 use crate::stream_request;
 use crate::stream_routes;
 
@@ -45,20 +38,20 @@ struct SegmentName {
     segment_id: i32,
 }
 
-/// `GET /Videos/{itemId}/hls1/{playlistId}/{segmentId}.{container}`.
-pub async fn video_segment(
-    authorized: Authorized<DefaultPolicy>,
-    State(state): State<AppState>,
-    target: UserItemTarget,
-    route: RawPathParams,
-    params: QueryParams,
-    method: Method,
-    headers: HeaderMap,
-) -> Result<Response, ApiError> {
-    let name = segment_name(&route)?;
-    let info = &authorized.auth.info;
-    let required = ["runtimeTicks", "actualSegmentLengthTicks"];
-    let job = dynamic_hls_routes::video_job(&state, info, target, &params, &required).await?;
+/// `GetHlsVideoSegment`.
+pub async fn video_segment(call: HlsCall) -> Result<Response, ApiError> {
+    segment(&call, RequestKind::Video).await
+}
+
+/// `GetHlsAudioSegment`.
+pub async fn audio_segment(call: HlsCall) -> Result<Response, ApiError> {
+    segment(&call, RequestKind::Audio).await
+}
+
+/// `GetDynamicSegment` for a remux.
+async fn segment(call: &HlsCall, kind: RequestKind) -> Result<Response, ApiError> {
+    let name = segment_name(call.route_value("segmentId.container"))?;
+    let job = call.job(kind, HlsAction::Segment).await?;
     if job.request.start_time_ticks.unwrap_or(0) > 0 {
         // "StartTimeTicks is not allowed.": an ArgumentException.
         return Err(ApiError::Exception(StatusCode::BAD_REQUEST));
@@ -66,6 +59,7 @@ pub async fn video_segment(
     if !RemuxSource::serves(&job) {
         return Err(stream_routes::no_transcoder());
     }
+    let state = &call.state;
     let keyframes = state
         .database
         .items()
@@ -74,7 +68,7 @@ pub async fn video_segment(
     let variant = HlsVariant {
         job: &job,
         keyframes: keyframes.as_ref(),
-        user_agent: dynamic_hls_routes::user_agent(&headers),
+        user_agent: call.user_agent(),
     };
     let plan = variant
         .plan()
@@ -98,7 +92,7 @@ pub async fn video_segment(
         }
     };
     let content_type = mime_types::mime_type_or_octet_stream(&format!("segment{extension}"));
-    file_response::memory_file(&method, &headers, bytes, &content_type, modified)
+    file_response::memory_file(&call.method, &call.headers, bytes, &content_type, modified)
 }
 
 /// The segment id of the route's `{segmentId}.{container}`.
@@ -106,13 +100,7 @@ pub async fn video_segment(
 /// # Errors
 /// No such segment form (404), an id that is not a number or a container
 /// outside the pattern (400).
-fn segment_name(route: &RawPathParams) -> Result<SegmentName, ApiError> {
-    let mut value = None;
-    for (name, raw) in route {
-        if name == "segmentId.container" {
-            value = Some(raw);
-        }
-    }
+fn segment_name(value: Option<&str>) -> Result<SegmentName, ApiError> {
     let parts = value
         .and_then(api_route::dotted_parameter)
         .ok_or(ApiError::Status(StatusCode::NOT_FOUND))?;

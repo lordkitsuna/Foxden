@@ -24,18 +24,42 @@ struct EncodingQuery<'query> {
     errors: Vec<(String, Vec<String>)>,
 }
 
-/// The query of a video HLS request (`GetMasterHlsVideoPlaylist` and its
-/// siblings); `required` names the query parameters the action marks
-/// `[Required]`.
+/// Which `DynamicHlsController` action binds the query: the parameters
+/// differ a little between them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HlsAction {
+    /// `GetMaster*Playlist`.
+    Master,
+    /// `GetVariant*Playlist` (`main.m3u8`).
+    Variant,
+    /// `GetHls*Segment`.
+    Segment,
+    /// `GetLiveHlsStream`.
+    Live,
+}
+
+impl HlsAction {
+    /// The query parameters the action marks `[Required]`.
+    fn required(self) -> &'static [&'static str] {
+        match self {
+            Self::Master => &["mediaSourceId"],
+            Self::Segment => &["runtimeTicks", "actualSegmentLengthTicks"],
+            Self::Variant | Self::Live => &[],
+        }
+    }
+}
+
+/// The query of an HLS request of `kind` to `action`.
 ///
 /// # Errors
 /// A value that does not parse or match its pattern, or a required one
 /// missing (400); a legacy `Params` number that does not parse (Jellyfin's
 /// `FormatException`, 500).
-pub fn read_video(
+pub fn read(
     item_id: ItemId,
     params: &QueryParams,
-    required: &[&str],
+    kind: RequestKind,
+    action: HlsAction,
 ) -> Result<EncodingRequest, ApiError> {
     let mut query = EncodingQuery {
         params,
@@ -45,7 +69,8 @@ pub fn read_video(
     query.read_strings(&mut request);
     query.read_numbers(&mut request);
     query.read_switches(&mut request);
-    for name in required {
+    query.read_action(&mut request, kind, action);
+    for name in action.required() {
         if let Err(ApiError::Validation(mut errors)) = params.required(name) {
             query.errors.append(&mut errors);
         }
@@ -58,7 +83,7 @@ pub fn read_video(
         .clone()
         .filter(|value| !value.trim().is_empty())
     {
-        legacy_params::apply(&mut request, &legacy, RequestKind::Video)?;
+        legacy_params::apply(&mut request, &legacy, kind)?;
     }
     request.stream_options = stream_options(params);
     Ok(request)
@@ -143,8 +168,6 @@ impl EncodingQuery<'_> {
         request.start_time_ticks = self.number("startTimeTicks");
         request.width = self.number("width");
         request.height = self.number("height");
-        request.max_width = self.number("maxWidth");
-        request.max_height = self.number("maxHeight");
         request.video_bit_rate = self.number("videoBitRate");
         request.subtitle_stream_index = self.number("subtitleStreamIndex");
         request.max_ref_frames = self.number("maxRefFrames");
@@ -153,9 +176,42 @@ impl EncodingQuery<'_> {
         request.cpu_core_limit = self.number("cpuCoreLimit");
         request.audio_stream_index = self.number("audioStreamIndex");
         request.video_stream_index = self.number("videoStreamIndex");
-        // Segment requests only.
-        request.current_runtime_ticks = self.number("runtimeTicks").unwrap_or(0);
-        request.actual_segment_length_ticks = self.number("actualSegmentLengthTicks").unwrap_or(0);
+    }
+
+    /// The parameters only some actions bind.
+    fn read_action(&mut self, request: &mut EncodingRequest, kind: RequestKind, action: HlsAction) {
+        let is_video = kind == RequestKind::Video;
+        if is_video {
+            request.max_width = self.number("maxWidth");
+            request.max_height = self.number("maxHeight");
+            if action != HlsAction::Live {
+                request.always_burn_in_subtitle_when_transcoding =
+                    self.switch("alwaysBurnInSubtitleWhenTranscoding", false);
+            }
+        } else if let Some(bitrate) = self.number("maxStreamingBitrate") {
+            // `AudioBitRate = audioBitRate ?? maxStreamingBitrate`.
+            request.audio_bit_rate = request.audio_bit_rate.or(Some(bitrate));
+        }
+        match action {
+            HlsAction::Master => {
+                request.enable_adaptive_bitrate_streaming =
+                    self.switch("enableAdaptiveBitrateStreaming", false);
+                if is_video {
+                    request.enable_trickplay = self.switch("enableTrickplay", true);
+                }
+            }
+            HlsAction::Segment => {
+                request.current_runtime_ticks = self.number("runtimeTicks").unwrap_or(0);
+                request.actual_segment_length_ticks =
+                    self.number("actualSegmentLengthTicks").unwrap_or(0);
+            }
+            HlsAction::Live => {
+                request.container = self.checked("container", stream_request::check_container);
+                request.enable_subtitles_in_manifest =
+                    self.switch("enableSubtitlesInManifest", true);
+            }
+            HlsAction::Variant => {}
+        }
     }
 
     fn read_switches(&mut self, request: &mut EncodingRequest) {
@@ -169,12 +225,7 @@ impl EncodingQuery<'_> {
         request.deinterlace = self.switch("deInterlace", false);
         request.require_non_anamorphic = self.switch("requireNonAnamorphic", false);
         request.enable_mpegts_m2ts_mode = self.switch("enableMpegtsM2TsMode", false);
-        request.enable_adaptive_bitrate_streaming =
-            self.switch("enableAdaptiveBitrateStreaming", false);
-        request.enable_trickplay = self.switch("enableTrickplay", true);
         request.enable_audio_vbr_encoding = self.switch("enableAudioVbrEncoding", true);
-        request.always_burn_in_subtitle_when_transcoding =
-            self.switch("alwaysBurnInSubtitleWhenTranscoding", false);
     }
 }
 
@@ -225,14 +276,29 @@ mod tests {
     use jf_media::device_profile::SubtitleDeliveryMethod;
     use uuid::Uuid;
 
+    use super::HlsAction;
     use super::is_level;
-    use super::read_video;
     use crate::ApiError;
     use crate::QueryParams;
+    use crate::legacy_params::RequestKind;
+
+    fn read_as(
+        kind: RequestKind,
+        action: HlsAction,
+        query: &str,
+    ) -> Result<EncodingRequest, ApiError> {
+        let id = ItemId::from_uuid(Uuid::from_u128(7));
+        super::read(id, &QueryParams::from_query(query), kind, action)
+    }
 
     fn read(query: &str) -> Result<EncodingRequest, ApiError> {
         let id = ItemId::from_uuid(Uuid::from_u128(7));
-        read_video(id, &QueryParams::from_query(query), &["mediaSourceId"])
+        super::read(
+            id,
+            &QueryParams::from_query(query),
+            RequestKind::Video,
+            HlsAction::Master,
+        )
     }
 
     #[test]
@@ -313,5 +379,46 @@ mod tests {
         assert_eq!(request.transcode_reasons.as_deref(), Some("r"));
         let error = read("MediaSourceId=a&Params=;;;;;;x").expect_err("not a number");
         assert!(matches!(error, ApiError::Exception(_)), "{error:?}");
+    }
+
+    #[test]
+    fn actions_bind_their_own_parameters() {
+        let audio = read_as(
+            RequestKind::Audio,
+            HlsAction::Variant,
+            "maxStreamingBitrate=320000&maxWidth=1&Params=;;;;h264;mp3",
+        )
+        .expect("valid");
+        assert_eq!(audio.audio_bit_rate, Some(320_000), "the streaming limit");
+        assert_eq!(audio.max_width, None, "audio requests have no size");
+        assert_eq!(
+            (audio.video_codec.as_deref(), audio.audio_codec.as_deref()),
+            (None, Some("mp3")),
+            "legacy video values skipped"
+        );
+        let given = read_as(
+            RequestKind::Audio,
+            HlsAction::Variant,
+            "audioBitRate=128000&maxStreamingBitrate=320000",
+        )
+        .expect("valid");
+        assert_eq!(given.audio_bit_rate, Some(128_000), "the asked rate wins");
+        let live = read_as(RequestKind::Video, HlsAction::Live, "container=ts").expect("valid");
+        assert!(live.enable_subtitles_in_manifest, "live defaults to true");
+        assert_eq!(live.container.as_deref(), Some("ts"));
+        let error = read_as(RequestKind::Video, HlsAction::Live, "container=a/b");
+        assert!(matches!(error, Err(ApiError::Validation(_))), "{error:?}");
+        let segment = read_as(RequestKind::Video, HlsAction::Segment, "runtimeTicks=5");
+        assert!(
+            matches!(segment, Err(ApiError::Validation(_))),
+            "actualSegmentLengthTicks is required: {segment:?}"
+        );
+        let variant = read_as(
+            RequestKind::Video,
+            HlsAction::Variant,
+            "enableTrickplay=maybe",
+        )
+        .expect("not bound by main.m3u8");
+        assert!(variant.enable_trickplay, "{variant:?}");
     }
 }

@@ -14,10 +14,6 @@ use crate::ApiError;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RequestKind {
     Video,
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "the audio HLS routes come with P11.4d")
-    )]
     Audio,
 }
 

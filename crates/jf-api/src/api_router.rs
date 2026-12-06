@@ -18,6 +18,7 @@ use crate::device_routes::DEVICE_ROUTES;
 use crate::display_preferences_routes::DISPLAY_PREFERENCES_ROUTES;
 use crate::dynamic_hls_routes::DYNAMIC_HLS_ROUTES;
 use crate::filters_routes::FILTERS_ROUTES;
+use crate::hls_segment_routes::HLS_SEGMENT_ROUTES;
 use crate::image_routes::IMAGE_ROUTES;
 use crate::instant_mix_routes::INSTANT_MIX_ROUTES;
 use crate::item_file_routes::ITEM_FILE_ROUTES;
@@ -83,6 +84,7 @@ pub const ROUTE_TABLES: &[&[ApiRoute]] = &[
     DEVICE_ROUTES,
     DYNAMIC_HLS_ROUTES,
     FILTERS_ROUTES,
+    HLS_SEGMENT_ROUTES,
     IMAGE_ROUTES,
     ITEM_IMAGE_EDIT_ROUTES,
     INSTANT_MIX_ROUTES,

@@ -51,3 +51,12 @@ More direct play and fewer lossy transcodes; a small table of learned
 device limits; each improvement must be tested both against the faithful
 port and in its failure-and-retry path. Which clients report failures,
 and how, is checked per client at M3.
+
+## Notes
+
+- P11.4d: audio-only HLS requests copy audio that fits the request
+  (`CanStreamCopyAudio`) instead of re-encoding it; Jellyfin runs
+  `TryStreamCopy` for video requests only, so it re-encodes even AAC to
+  AAC when only the container is unsupported. The segments carry the
+  same codec the playlist names, so a client that accepts the playlist
+  accepts the segments.

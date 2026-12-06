@@ -26,3 +26,11 @@ official clients do. Users restricted to some libraries can no longer
 stream items outside them by id. Later progressive routes that work the
 same way (`/Audio/{itemId}/universal`, Phase 12's transcodes) follow
 this decision.
+
+## Notes
+
+- P11.4d: the legacy `HlsSegmentController` segment routes
+  (`/Audio/{itemId}/hls/{segmentId}/stream.mp3|aac`,
+  `/Videos/{itemId}/hls/{playlistId}/{segmentId}.{segmentContainer}`),
+  anonymous in Jellyfin, take the default policy too. They serve
+  transcode-folder files, which remuxes never write.

@@ -2175,3 +2175,20 @@ commit hashes here; `git log --oneline` has them.
   `h264_aac_subs.mkv` through the router; the fMP4 concatenation reads
   back in jellyfin-ffmpeg with the source's packets, the MPEG-TS one with
   their counts. jf-probe is a dev-dependency of jf-api.
+
+## P11.4d: audio HLS, live.m3u8, HlsSegmentController
+- jf-api `HlsCall` (one extractor for every HLS action, `HlsCall::job`
+  for `GetStreamingState`), `encoding_query::read` with `HlsAction` and
+  `RequestKind` (each action's own bindings: audio's
+  `maxStreamingBitrate`, live's `container` and manifest subtitles,
+  segment ticks), the audio master, variant and segment routes,
+  `live.m3u8` (500 after the checks: ffmpeg only), `hls_segment_routes`
+  (legacy playlist 400, legacy segments 404, `DELETE
+  /Videos/ActiveEncodings` through `HlsJobs::stop` with Jellyfin's
+  session-or-device match).
+- jf-media `EncodingJob` copies fitting audio for audio requests too
+  (ADR 0019 notes); ADR 0020 notes the legacy segment routes take a
+  token.
+- Tests: audio HLS of `aac_stereo.mka` in fMP4 and MPEG-TS read back by
+  jellyfin-ffmpeg; the legacy, live and ActiveEncodings answers. P11.4 is
+  done.
