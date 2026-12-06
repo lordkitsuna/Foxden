@@ -6,6 +6,14 @@ use thiserror::Error;
 /// to the next backend).
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum RemuxError {
+    #[error("the {0} container is not demuxed natively")]
+    UnsupportedContainer(String),
+    #[error("reading the source failed: {0}")]
+    Read(String),
+    #[error("the source has no stream to package")]
+    NoStreams,
+    #[error("segment {0} is not in the playlist")]
+    NoSegment(usize),
     #[error("codec {0} is not packaged natively")]
     UnsupportedCodec(String),
     #[error("the {0} stream has no usable codec configuration")]
@@ -16,4 +24,11 @@ pub enum RemuxError {
         field: &'static str,
         value: String,
     },
+}
+
+impl RemuxError {
+    /// A read failure, keeping the cause's text.
+    pub fn read(error: impl std::fmt::Display) -> Self {
+        Self::Read(error.to_string())
+    }
 }

@@ -1,0 +1,91 @@
+//! `SourceDemuxer`: the native demuxer for a source file (Matroska or MP4).
+
+use std::fs::File;
+use std::io::BufReader;
+use std::io::Read;
+use std::io::Seek;
+use std::io::SeekFrom;
+use std::path::Path;
+
+use jf_probe::Container;
+use jf_probe::DemuxStream;
+use jf_probe::MatroskaDemuxer;
+use jf_probe::Mp4Demuxer;
+use jf_probe::Packet;
+
+use crate::remux_error::RemuxError;
+
+/// A source file's demuxer.
+#[derive(Debug)]
+pub enum SourceDemuxer {
+    Matroska(MatroskaDemuxer<BufReader<File>>),
+    Mp4(Mp4Demuxer<BufReader<File>>),
+}
+
+impl SourceDemuxer {
+    /// Opens `path` with the demuxer its content calls for.
+    ///
+    /// # Errors
+    /// The file cannot be read, or its container is not demuxed natively.
+    pub fn open(path: &Path) -> Result<Self, RemuxError> {
+        let mut file = File::open(path).map_err(RemuxError::read)?;
+        let size = file.metadata().map_err(RemuxError::read)?.len();
+        let mut head =
+            vec![0_u8; usize::try_from(size.min(jf_probe::SNIFF_LENGTH as u64)).unwrap_or(0)];
+        file.read_exact(&mut head).map_err(RemuxError::read)?;
+        file.seek(SeekFrom::Start(0)).map_err(RemuxError::read)?;
+        let reader = BufReader::new(file);
+        match jf_probe::sniff(&head) {
+            Container::Matroska => Ok(Self::Matroska(
+                MatroskaDemuxer::open(reader, size).map_err(RemuxError::read)?,
+            )),
+            Container::Mp4 => Ok(Self::Mp4(
+                Mp4Demuxer::open(reader, size).map_err(RemuxError::read)?,
+            )),
+            other => Err(RemuxError::UnsupportedContainer(format!("{other:?}"))),
+        }
+    }
+
+    /// Whether this is a Matroska file (presentation times only).
+    #[must_use]
+    pub fn is_matroska(&self) -> bool {
+        matches!(self, Self::Matroska(_))
+    }
+
+    #[must_use]
+    pub fn streams(&self) -> &[DemuxStream] {
+        match self {
+            Self::Matroska(demuxer) => demuxer.streams(),
+            Self::Mp4(demuxer) => demuxer.streams(),
+        }
+    }
+
+    /// Moves before `time` (in `stream`'s time base): to the cluster or
+    /// sync sample at or before it.
+    ///
+    /// # Errors
+    /// Reading fails.
+    pub fn seek(&mut self, stream: usize, time: i64) -> Result<(), RemuxError> {
+        match self {
+            Self::Matroska(demuxer) => demuxer
+                .seek(stream, u64::try_from(time).unwrap_or(0))
+                .map_err(RemuxError::read),
+            Self::Mp4(demuxer) => {
+                demuxer.seek(stream, time);
+                Ok(())
+            }
+        }
+    }
+
+    /// The next packet in file order.
+    ///
+    /// # Errors
+    /// Reading fails or the data is invalid.
+    pub fn next_packet(&mut self) -> Result<Option<Packet>, RemuxError> {
+        match self {
+            Self::Matroska(demuxer) => demuxer.next_packet(),
+            Self::Mp4(demuxer) => demuxer.next_packet(),
+        }
+        .map_err(RemuxError::read)
+    }
+}

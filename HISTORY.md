@@ -2103,3 +2103,15 @@ commit hashes here; `git log --oneline` has them.
   AAC, AC-3, E-AC-3, FLAC, Opus, ALAC, MP3) and an MP4 clip written as an
   init and two media segments and read back by jellyfin-ffmpeg: same pts,
   sizes and CRC-32 per packet, every frame decodes.
+
+## P11.2e: segment cutting
+- jf-media `RemuxSource` (open with the streams to package, `init_segment`,
+  `media_segment(plan, n)`), `SourceDemuxer` (Matroska or MP4 by sniffing),
+  `TrackTiming` (shift, reorder depth and frame step from the file's
+  start), `RemuxError` read/container/segment variants. Video cut at
+  keyframes, audio by pts, one packet past the end read for durations.
+- `tests/remux_segments.rs` replaces `fmp4_round_trip.rs`: each segment
+  made by a fresh source, concatenated, read back by jellyfin-ffmpeg as
+  the source (pts, sizes, CRC-32, decoding), each keyframe segment
+  starting at its `runtimeTicks`; equal-length plans and audio-only
+  sources lose nothing. P11.2 is done.

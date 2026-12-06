@@ -388,6 +388,25 @@ SQL were never affected.
   before 0, so every time of a track is shifted up and the track gets an
   edit (`elst` media time = the shift) that takes presentation back to the
   source's times. ffprobe then reads back the source's pts.
-- `tests/fmp4_round_trip.rs` reads output back with jellyfin-ffmpeg (pts,
+- `tests/remux_segments.rs` reads output back with jellyfin-ffmpeg (pts,
   sizes, CRC-32, and decoding every frame); it is skipped when
   jellyfin-ffmpeg is missing (`JELLYFIN_FFMPEG_DIR`).
+
+## Segment cutting (jf-media `RemuxSource`)
+
+- Every segment request opens the file on its own, so everything that
+  must agree between segments is measured from the file's start
+  (`TrackTiming`, first 64 packets per track): the shift that keeps decode
+  times non-negative (the init's edit), and for Matroska video the
+  reorder depth and frame step used to guess decode times.
+- Bounds are in ticks, compared with each packet's pts converted exactly
+  as stored keyframes were (truncating), so a keyframe plan's boundary
+  equals its keyframe's time. Video runs from the first keyframe at or
+  after the start to the first at or after the end (a segment without one
+  has no video); other tracks go by pts in [start, end). Reading starts
+  one second before the start (seek to the cluster or sync sample before
+  it) so audio just after the cut is found.
+- One packet past the end is read per track: its decode time gives the
+  last sample's duration, and for Matroska video its pts joins the guess
+  so the next segment's first decode times continue exactly (closed
+  GOPs, constant frame rate).
