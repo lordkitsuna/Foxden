@@ -730,3 +730,48 @@ async fn nfo_artwork_fills_kinds_without_folder_artwork(pool: PgPool) {
         "a reread NFO without images drops its images"
     );
 }
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn video_pictures_fill_missing_kinds(pool: PgPool) {
+    let f = Fixture::new(pool).await;
+    let ronin = f.media().join("Ronin (1998)/Ronin (1998).mkv");
+    let source =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/media/image_attachments.mka");
+    fs::copy(&source, &ronin).expect("copy");
+    f.scan(5).await;
+    let ronin_id = ItemId::from_key(
+        ItemKind::Movie,
+        &ronin.to_string_lossy(),
+        DATA_DIR,
+        PathCase::Sensitive,
+    )
+    .expect("id");
+    let images = async || {
+        f.database
+            .items()
+            .get(ronin_id)
+            .await
+            .expect("reads")
+            .expect("stored")
+            .images
+    };
+    let extracted = images().await;
+    assert_eq!(extracted.len(), 1, "{extracted:?}");
+    let poster = &extracted[0];
+    assert_eq!(
+        (poster.kind, poster.source),
+        (ImageType::Primary, ImageSource::Embedded)
+    );
+    assert!(poster.path.ends_with("/primary.jpg"), "{}", poster.path);
+    let embedded = jf_probe::probe_file(&source).expect("probes").pictures;
+    assert_eq!(
+        fs::read(&poster.path).expect("written"),
+        embedded[0].data,
+        "cover.jpg"
+    );
+    assert_eq!(f.scan(6).await.rows_written, 0, "kept while unchanged");
+    fs::write(f.media().join("Ronin (1998)/poster.jpg"), "image").expect("poster");
+    f.scan(7).await;
+    let after: Vec<ImageSource> = images().await.iter().map(|image| image.source).collect();
+    assert_eq!(after, [ImageSource::Folder], "folder artwork wins");
+}

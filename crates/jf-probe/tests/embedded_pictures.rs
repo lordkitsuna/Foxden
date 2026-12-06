@@ -17,6 +17,7 @@ fn attached_pictures_carry_their_bytes() {
         "covr.m4a",
         "opus.opus",
         "id3_edge.mp3",
+        "image_attachments.mka",
     ] {
         let path = media(name);
         if !path.exists() {

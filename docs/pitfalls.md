@@ -207,5 +207,10 @@ SQL were never affected.
   until the file is probed or the NFO is read again, and dropped when
   folder artwork of their kind appears. Code that adds images from a new
   source must give it its own `ImageSource` (and migration value).
+- Embedded pictures are extracted only when a file is probed (new or
+  changed). An embedded image dropped because folder artwork took its
+  kind does not come back when that artwork is deleted, until the media
+  file changes (Jellyfin re-runs its extractor on every refresh); the
+  metadata refresh (P13.1) should reprobe for it.
 - An `Nfo` image's path may be a URL (fetched into the cache on first
   request, P9.3), not a file: check before opening it.

@@ -6,6 +6,7 @@ use std::io::Read;
 use std::io::Seek;
 
 use crate::ChapterInfo;
+use crate::EmbeddedPicture;
 use crate::FormatInfo;
 use crate::ProbeError;
 use crate::ProbeResult;
@@ -59,6 +60,7 @@ pub fn probe<R: Read + Seek>(reader: &mut R, file_size: u64) -> Result<ProbeResu
     let Header {
         info,
         mut streams,
+        pictures,
         chapters,
         tags,
         tracks,
@@ -102,8 +104,7 @@ pub fn probe<R: Read + Seek>(reader: &mut R, file_size: u64) -> Result<ProbeResu
     };
     Ok(ProbeResult {
         raw_tags: raw_tags(&tags),
-        // Attachment data is not read (P9.1 later step for video covers).
-        pictures: Vec::new(),
+        pictures,
         streams: streams.into_iter().map(|stream| stream.info).collect(),
         chapters: chapter_infos,
         format,
@@ -155,6 +156,8 @@ fn stream_timing(
 struct Header {
     info: SegmentInfo,
     streams: Vec<MatroskaStream>,
+    /// The bytes of image attachments.
+    pictures: Vec<EmbeddedPicture>,
     chapters: Vec<MatroskaChapter>,
     tags: Vec<MatroskaTag>,
     tracks: Vec<MatroskaTrack>,
@@ -184,9 +187,17 @@ fn read_header<R: Read + Seek>(
             streams.push(stream);
         }
     }
+    let mut pictures = Vec::new();
     for header in layout.all(ids::ATTACHMENTS).copied().collect::<Vec<_>>() {
         for attachment in Attachment::read_all(reader, &header)? {
             if let Some(stream) = MatroskaStream::of_attachment(streams.len(), &attachment) {
+                let is_picture = stream.info.disposition.attached_pic == 1;
+                if let Some(data) = attachment.complete_image().filter(|_| is_picture) {
+                    pictures.push(EmbeddedPicture {
+                        stream_index: streams.len(),
+                        data: data.to_vec(),
+                    });
+                }
                 streams.push(stream);
             }
         }
@@ -206,6 +217,7 @@ fn read_header<R: Read + Seek>(
     Ok(Header {
         info,
         streams,
+        pictures,
         chapters,
         tags,
         tracks,

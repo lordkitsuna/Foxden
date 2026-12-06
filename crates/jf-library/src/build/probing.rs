@@ -8,10 +8,11 @@
 //! folder-based values (Jellyfin's refresh of a new item); a changed
 //! track's tags merge as a scan does. Files jf-probe cannot read natively
 //! keep no media facts until the ffprobe fallback exists (ADR 0009).
-//! A probed track's embedded cover art becomes its primary image
-//! (`AudioCover`).
+//! Pictures embedded in a probed file become its images
+//! (`audio_cover`, `video_images`).
 
 use std::collections::HashMap;
+use std::path::Path;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -30,7 +31,9 @@ use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
 
 use crate::build::ScannedItem;
-use crate::build::audio_cover::AudioCover;
+use crate::build::audio_cover;
+use crate::build::extracted_image::ExtractedImage;
+use crate::build::video_images;
 use crate::metadata;
 use crate::metadata::AudioTagOptions;
 use crate::metadata::PersonIds;
@@ -78,32 +81,53 @@ pub async fn probe_media(
         }
     }
     let probed = run_probes(jobs, options.parallelism).await;
-    let mut covers = Vec::new();
-    for (index, mut found) in probed {
+    let mut extracted = Vec::new();
+    for (index, found) in probed {
         let item = &mut items[index].item;
         let is_new = !stored.contains_key(&item.id);
         apply_probe(item, &found, is_new, options);
         // A reprobed file's pictures replace those carried over.
         item.images
             .retain(|image| image.source != ImageSource::Embedded);
-        let pictures = std::mem::take(&mut found.result.pictures);
-        if let Some(cover) = AudioCover::from_probe(item, &found.info, pictures, options.cache_dir)
-        {
-            covers.push((index, cover));
+        for image in embedded_images(item, &found, options.cache_dir) {
+            extracted.push(Extracted { index, image });
         }
     }
-    for (index, image) in save_covers(covers).await {
-        items[index].item.images.push(image);
+    for saved in save_images(extracted).await {
+        items[saved.index].item.images.push(saved.image);
     }
 }
 
-/// Writes the covers on a blocking thread.
-async fn save_covers(covers: Vec<(usize, AudioCover)>) -> Vec<(usize, ItemImage)> {
+/// A picture of the item at `index` in the scan.
+struct Extracted<T> {
+    index: usize,
+    image: T,
+}
+
+/// The pictures embedded in a probed file to save as its images.
+fn embedded_images(item: &Item, probed: &Probed, cache_dir: &Path) -> Vec<ExtractedImage> {
+    let pictures = &probed.result.pictures;
+    match item.media_type {
+        Some(MediaType::Audio) => audio_cover::audio_cover(item, &probed.info, pictures, cache_dir)
+            .into_iter()
+            .collect(),
+        Some(MediaType::Video) => {
+            video_images::video_images(item, &probed.result.streams, pictures, cache_dir)
+        }
+        _ => Vec::new(),
+    }
+}
+
+/// Writes the pictures on a blocking thread.
+async fn save_images(images: Vec<Extracted<ExtractedImage>>) -> Vec<Extracted<ItemImage>> {
     let saved = tokio::task::spawn_blocking(move || {
         let mut saved = Vec::new();
-        for (index, cover) in covers {
-            if let Some(image) = cover.save() {
-                saved.push((index, image));
+        for extracted in images {
+            if let Some(image) = extracted.image.save() {
+                saved.push(Extracted {
+                    index: extracted.index,
+                    image,
+                });
             }
         }
         saved

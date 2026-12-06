@@ -1517,7 +1517,23 @@ commit hashes here; `git log --oneline` has them.
   them (the date goes into the image tag); local paths must be existing
   files. Scans carry `Embedded`/`Nfo` images over until their source is
   read again; reprobes replace only `Embedded` ones.
-- PLAN: fetching NFO URLs on first use moves to P9.3. P9.1 is done.
+- PLAN: fetching NFO URLs on first use moves to P9.3.
 - Tests: `jf-library/tests/library_scan.rs`, unit tests in
   `nfo_artwork`, `jf-db/tests/item_writes.rs`; mutation-checked (the
   carry-over's folder-source check was implied: simplified).
+
+## P9.1e: pictures embedded in videos
+- jf-probe reads Matroska image attachments whole (up to 32 MiB) and
+  returns their bytes in `ProbeResult::pictures` (identical to ffmpeg
+  `-c copy` on `image_attachments.mka`).
+- jf-library `build::extracted_image::ExtractedImage` (shared by audio
+  and video; album covers written once, a video's own replaced on
+  reprobe) and `build::video_images` (Jellyfin's `EmbeddedImageProvider`
+  names per kind, the first picture as a fallback primary, episodes a
+  primary only; file names matched as well as comments, an ADR 0012
+  correction since ffprobe hides Matroska covers' names from Jellyfin).
+  Pictures are copied, not re-encoded as Jellyfin does.
+  Files: `<cache>/extracted-video-images/<id>/<kind>.<ext>`.
+- Tests: unit tests in `video_images`, `extracted_image`;
+  `jf-probe/tests/embedded_pictures.rs`, `library_scan.rs`;
+  mutation-checked. P9.1 is done.

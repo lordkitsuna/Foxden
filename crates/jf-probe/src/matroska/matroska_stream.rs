@@ -154,7 +154,7 @@ impl MatroskaStream {
         // Images are attached pictures, sized by decoding.
         let info = if is_image {
             let size = codec
-                .and_then(|codec| picture_size::picture_size(codec, &attachment.image_head))
+                .and_then(|codec| picture_size::picture_size(codec, &attachment.image_data))
                 .unwrap_or((0, 0));
             attached_picture::attached_picture_stream(index, codec, size, tags)
         } else {

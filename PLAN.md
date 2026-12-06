@@ -646,8 +646,7 @@ Sources: `Emby.Server.Implementations/Library` (10.2K, resolvers 2.5K),
     and URLs kept as the image path) for kinds without folder artwork;
     fetching a URL on first use is part of P9.3.
   - P9.1e Video embedded images (`EmbeddedImageProvider`): Matroska
-    cover attachments and attached-picture streams of video files
-    (jf-probe keeps only audio picture bytes so far).
+    image attachments and MP4 cover art as primary, backdrop and logo.
 - P9.2 Processing: decode, resize/crop, JPEG/PNG/WebP output, blurhash, cache
   keyed like Jellyfin's image tags (plus the output format).
 - P9.2b JPEG XL output (ADR 0008), optional at build time: features
@@ -720,7 +719,8 @@ are replaced by the GPU pipeline (Phase 16).
 ### Phase 13: Metadata management (jf-providers)
 - P13.1 Refresh pipeline: re-read sidecars for an item/library, the
   `MetadataProvider` trait (local NFO provider is the only one enabled), provider
-  ordering, locked fields.
+  ordering, locked fields; re-extracts embedded pictures for kinds that
+  lost their folder artwork (docs/pitfalls.md, item images).
 - P13.2 `ItemUpdateController`: metadata editor writes DB overrides + locks
   (never files); `ItemRefresh`.
 - P13.3 `ItemLookupController` / `RemoteImageController` / RemoteSearch:

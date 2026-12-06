@@ -1,4 +1,4 @@
-//! `Attachment`: an `AttachedFile`, read without its data.
+//! `Attachment`: an `AttachedFile`; only images' data is read.
 
 use std::io::Read;
 use std::io::Seek;
@@ -20,14 +20,24 @@ pub struct Attachment {
     pub mime_type: Option<String>,
     pub description: Option<String>,
     pub data_size: u64,
-    /// The start of an image's data, for its size.
-    pub image_head: Vec<u8>,
+    /// An image's data: whole up to `IMAGE_LIMIT`, else its start (for
+    /// the size, past EXIF and ICC segments).
+    pub image_data: Vec<u8>,
 }
 
-/// Image bytes read for the size (past EXIF and ICC segments).
+/// The largest image read whole.
+const IMAGE_LIMIT: u64 = 32 * 1024 * 1024;
+/// Bytes read of a larger image.
 const IMAGE_HEAD_LIMIT: u64 = 1024 * 1024;
 
 impl Attachment {
+    /// The whole image, when it was read whole.
+    #[must_use]
+    pub fn complete_image(&self) -> Option<&[u8]> {
+        let read = u64::try_from(self.image_data.len()).ok()?;
+        (read > 0 && read == self.data_size).then_some(self.image_data.as_slice())
+    }
+
     /// The files in an `Attachments` element; only images' data is read.
     ///
     /// # Errors
@@ -70,8 +80,12 @@ impl Attachment {
                 .as_deref()
                 .is_some_and(|mime| mime.starts_with("image/"))
             {
-                attachment.image_head =
-                    reader.read_at(data_start, attachment.data_size.min(IMAGE_HEAD_LIMIT))?;
+                let wanted = if attachment.data_size <= IMAGE_LIMIT {
+                    attachment.data_size
+                } else {
+                    IMAGE_HEAD_LIMIT
+                };
+                attachment.image_data = reader.read_at(data_start, wanted)?;
             }
             found.push(attachment);
         }

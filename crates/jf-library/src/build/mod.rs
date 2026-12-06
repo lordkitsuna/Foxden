@@ -4,6 +4,7 @@ mod artwork;
 mod audio_cover;
 mod build_context;
 mod extra_items;
+mod extracted_image;
 mod key_assignment;
 mod library_items;
 mod local_metadata;
@@ -15,6 +16,7 @@ mod probing;
 mod root_items;
 mod scanned_item;
 mod series_items;
+mod video_images;
 
 pub use build_context::BuildContext;
 pub use build_context::SortSettings;

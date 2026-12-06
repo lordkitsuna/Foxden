@@ -84,7 +84,9 @@ image tags in item DTOs (`jf_api::image_tags`). P9.1c saves the cover art
 embedded in tracks to `<cache>/extracted-audio-images` as their primary
 image (`build::audio_cover`, jf-probe `ProbeResult::pictures`). P9.1d
 stores the images NFOs name (`build::apply_nfo_artwork`; URLs are fetched
-in P9.3); each image records its `ImageSource`. P9.1 is done.
+in P9.3); each image records its `ImageSource`. P9.1e saves the pictures
+embedded in videos (Matroska image attachments, MP4 cover art) as their
+primary, backdrop and logo images (`build::video_images`). P9.1 is done.
 Phase 7 (library scanning) is in progress: P7.0 gives jf-db a scan
 write path: batch saves (`ItemRepository::save_many`) and ancestor writes
 (`save_ancestors`, subtree moves in `set_ancestors`) that rewrite only
