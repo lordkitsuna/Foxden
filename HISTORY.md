@@ -2257,3 +2257,21 @@ commit hashes here; `git log --oneline` has them.
   below `ServerPaths::internal_data_dir()`.
 - ADR 0021 notes: a second, filtered pass rather than the bitrate walk;
   no reprobe of already probed files (P11.5d covers them).
+
+## P11.5c1: subtitle stream routes for embedded tracks
+- PLAN: P11.5c split into c1 (routes, embedded tracks), c2 (sidecar
+  subtitles on scans), c3 (serving sidecars).
+- jf-media: `SubtitleConversion` (`GetSubtitles` after the readable file:
+  same format as is, else parse, `FilterEvents`, write; the VTT time
+  map); `SubtitleCache::ensure_current` (probe and extract unless the
+  record matches); temporary cache files named per write.
+- jf-api: `subtitle_routes` (`Stream.{format}` with and without a start
+  position, anonymous with optional user visibility; `subtitles.m3u8`),
+  `SubtitleExtractions` in `AppState` (one extraction per source at a
+  time, also used by the scan's probe hook), `file_response::content`,
+  `item_list::visible_to_request` (moved from `image_routes`). jf-probe
+  is now a normal dependency of jf-api.
+- `RoutePaths` matches segments with a literal start and a parameter
+  regardless of case (`Stream.{routeFormat}`, and the existing
+  `stream.{container}` routes).
+- ADR 0020 notes: subtitle stream routes stay anonymous.

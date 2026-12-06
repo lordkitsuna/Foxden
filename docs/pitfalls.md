@@ -538,6 +538,15 @@ SQL were never affected.
   `data_dir`: `<DataPath>/subtitles/<id[..2]>/<id>/<index>.<ext>`.
   Jellyfin treats an empty cached file as missing and extracts again;
   ours trusts the `source.txt` record instead (`SubtitleCache`).
+- Subtitle requests and the scan's hook share `SubtitleExtractions`, one
+  extraction per media source at a time; the cache's temporary files are
+  named per write, so even two processes never mix their output.
+- Case-insensitive routing (`RoutePaths`, applied in jf-server's request
+  rewrite, not in jf-api's router or its tests) handles segments with a
+  literal start and a parameter (`Stream.{routeFormat}`,
+  `stream.{container}`): the HLS subtitle playlist's relative
+  `stream.vtt` URLs depend on it. jf-api tests check the rewrite with
+  `jf_api::api_route_paths().canonicalize(...)`.
 - `select_streams` on the demuxers drops the other streams' queued
   packets too; Matroska still reads each skipped block's header (its
   track number is inside the block), so a filtered pass costs a small

@@ -13,6 +13,8 @@ use std::fs;
 use std::io;
 use std::path::Path;
 use std::path::PathBuf;
+use std::sync::atomic::AtomicU64;
+use std::sync::atomic::Ordering;
 use std::time::UNIX_EPOCH;
 
 use jf_probe::ProbeResult;
@@ -30,6 +32,8 @@ const RECORD_NAME: &str = "source.txt";
 pub enum SubtitleCacheError {
     #[error("extracting subtitles failed: {0}")]
     Extract(#[from] RemuxError),
+    #[error("probing the source failed: {0}")]
+    Probe(String),
     #[error("{action} {path} failed: {source}")]
     File {
         action: &'static str,
@@ -89,6 +93,22 @@ impl SubtitleCache {
         fs::read_to_string(self.folder.join(RECORD_NAME)).is_ok_and(|record| record == expected)
     }
 
+    /// Extracts the tracks of `source` again (probing it first) unless the
+    /// cache is current; `true` when it extracted.
+    ///
+    /// # Errors
+    /// The file cannot be probed, read or demuxed, or the cache cannot be
+    /// written.
+    pub fn ensure_current(&self, source: &Path) -> Result<bool, SubtitleCacheError> {
+        if self.is_current(source) {
+            return Ok(false);
+        }
+        let probe = jf_probe::probe_file(source)
+            .map_err(|error| SubtitleCacheError::Probe(error.to_string()))?;
+        self.store_extracted(source, &probe)?;
+        Ok(true)
+    }
+
     /// Extracts the text tracks of the probed file at `source` this crate
     /// writes natively, replacing what the folder held for them, and then
     /// records the file; returns how many tracks were written (none for a
@@ -141,10 +161,13 @@ fn source_record(source: &Path) -> io::Result<String> {
 }
 
 /// Writes `bytes` to `path` through a temporary file renamed over it, so
-/// readers see the old content or the new, never a part.
+/// readers see the old content or the new, never a part; each write has a
+/// temporary file of its own, so two writers never mix.
 fn write_replacing(path: &Path, bytes: &[u8]) -> Result<(), SubtitleCacheError> {
+    static WRITES: AtomicU64 = AtomicU64::new(0);
+    let write = WRITES.fetch_add(1, Ordering::Relaxed);
     let mut temporary = path.as_os_str().to_owned();
-    temporary.push(".partial");
+    temporary.push(format!(".{}-{write}.partial", std::process::id()));
     let temporary = PathBuf::from(temporary);
     fs::write(&temporary, bytes).map_err(SubtitleCacheError::file("writing", &temporary))?;
     fs::rename(&temporary, path).map_err(SubtitleCacheError::file("renaming", &temporary))

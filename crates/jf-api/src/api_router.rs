@@ -54,6 +54,7 @@ use crate::splashscreen_routes::SPLASHSCREEN_ROUTES;
 use crate::startup_routes::STARTUP_ROUTES;
 use crate::stereo_downmix_routes::STEREO_DOWNMIX_ROUTES;
 use crate::stream_routes::STREAM_ROUTES;
+use crate::subtitle_routes::SUBTITLE_ROUTES;
 use crate::suggestions_routes::HIDDEN_SUGGESTIONS_ROUTES;
 use crate::suggestions_routes::SUGGESTIONS_ROUTES;
 use crate::system_admin_routes::SYSTEM_ADMIN_ROUTES;
@@ -85,6 +86,7 @@ pub const ROUTE_TABLES: &[&[ApiRoute]] = &[
     DYNAMIC_HLS_ROUTES,
     FILTERS_ROUTES,
     HLS_SEGMENT_ROUTES,
+    SUBTITLE_ROUTES,
     IMAGE_ROUTES,
     ITEM_IMAGE_EDIT_ROUTES,
     INSTANT_MIX_ROUTES,

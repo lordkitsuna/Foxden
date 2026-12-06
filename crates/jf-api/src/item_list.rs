@@ -18,10 +18,12 @@ use crate::AppState;
 use crate::DtoOptions;
 use crate::MediaBatch;
 use crate::RelatedItems;
+use crate::RequestAuth;
 use crate::UserDataBatch;
 use crate::dto_fields::FieldSettings;
 use crate::item_dto;
 use crate::item_dto::DtoContext;
+use crate::user_checks;
 
 /// The stored item `id`.
 ///
@@ -81,6 +83,27 @@ pub async fn visible_item(
     }
     let hidden = item(state, id).await?;
     Ok(hidden.filter(|found| found.kind == ItemKind::UserRootFolder))
+}
+
+/// The item, if it exists and the caller (when authenticated) may see
+/// it: for anonymous routes, which look items up without a user.
+///
+/// # Errors
+/// A query fails.
+pub async fn visible_to_request(
+    state: &AppState,
+    auth: &RequestAuth,
+    id: ItemId,
+) -> Result<Option<Item>, ApiError> {
+    let user_id = auth.principal().and_then(|principal| principal.user_id);
+    let user = match user_id {
+        Some(user_id) => user_checks::find_user(state, user_id).await?,
+        None => None,
+    };
+    match user {
+        Some(user) => visible_item(state, &user, id).await,
+        None => item(state, id).await,
+    }
 }
 
 /// Orders `items` as `ids` lists them (`SortItemsByRequest`).

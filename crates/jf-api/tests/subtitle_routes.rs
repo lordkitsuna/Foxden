@@ -1,0 +1,244 @@
+//! `SubtitleController`'s stream routes on a real Matroska clip
+//! (`testdata/media/ass_vtt_subs.mkv`: an ASS track at index 1, a WebVTT
+//! one at 2): the cache is filled on the first request and the answers
+//! match jellyfin-ffmpeg's extraction (`<clip>.<index>.<ext>`) or
+//! Jellyfin's writers.
+
+mod common;
+
+use std::path::PathBuf;
+
+use axum::body;
+use axum::body::Body;
+use axum::http::HeaderMap;
+use axum::http::Request;
+use axum::http::StatusCode;
+use axum::http::header;
+use jf_core::FileData;
+use jf_core::MediaType;
+use jf_db::ItemMedia;
+use jf_media::subtitles::subtitle_extraction;
+use jf_probe::ProbedFile;
+use jf_probe::ProbedItem;
+use sqlx::PgPool;
+use tower::ServiceExt;
+
+use common::Fixture;
+use common::fixture;
+
+const CLIP: &str = "ass_vtt_subs.mkv";
+
+struct Answer {
+    status: StatusCode,
+    headers: HeaderMap,
+    body: Vec<u8>,
+}
+
+impl Answer {
+    fn text(&self) -> String {
+        String::from_utf8(self.body.clone()).expect("UTF-8")
+    }
+
+    fn content_type(&self) -> &str {
+        self.headers
+            .get(header::CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok())
+            .unwrap_or_default()
+    }
+}
+
+async fn get(f: &Fixture, uri: &str, token: Option<&str>) -> Answer {
+    let mut request = Request::builder().uri(uri);
+    if let Some(token) = token {
+        request = request.header(
+            header::AUTHORIZATION,
+            format!("MediaBrowser Token=\"{token}\""),
+        );
+    }
+    let request = request.body(Body::empty()).expect("request");
+    let response = f.app.clone().oneshot(request).await.expect("infallible");
+    let status = response.status();
+    let headers = response.headers().clone();
+    let bytes = body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .expect("body");
+    Answer {
+        status,
+        headers,
+        body: bytes.to_vec(),
+    }
+}
+
+fn media(name: &str) -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../testdata/media")
+        .join(name)
+}
+
+/// Heat as the clip, probed and stored as a scan stores it.
+async fn clip_heat(f: &Fixture) {
+    let path = media(CLIP);
+    let probe = jf_probe::probe_file(&path).expect("probe");
+    let file = ProbedFile {
+        item: ProbedItem::Video,
+        video_type: None,
+        path: &path,
+    };
+    let info = jf_probe::media_info(&probe, &file);
+    let mut heat = f.heat.clone();
+    heat.media_type = Some(MediaType::Video);
+    heat.path = Some(path.to_string_lossy().into_owned());
+    heat.run_time_ticks = info.run_time_ticks;
+    heat.file = Some(FileData {
+        container: info.container.clone(),
+        size: info.size,
+        ..FileData::default()
+    });
+    f.database.items().save(&heat).await.expect("heat");
+    let media = ItemMedia {
+        item: heat.id,
+        streams: info.streams,
+        chapters: Vec::new(),
+        attachments: Vec::new(),
+    };
+    f.database
+        .items()
+        .save_media(&[&media])
+        .await
+        .expect("media");
+}
+
+/// `/Videos/{heat}/{heat source}/Subtitles/{rest}`.
+fn subtitles(f: &Fixture, rest: &str) -> String {
+    let id = f.heat.id.as_uuid();
+    format!("/Videos/{id}/{}/Subtitles/{rest}", id.simple())
+}
+
+#[sqlx::test]
+async fn embedded_tracks_from_the_cache(pool: PgPool) {
+    let f = fixture(pool).await;
+    clip_heat(&f).await;
+
+    let srt = get(&f, &subtitles(&f, "2/Stream.srt"), None).await;
+    assert_eq!(srt.status, StatusCode::OK, "anonymous, as in Jellyfin");
+    assert_eq!(srt.content_type(), "application/x-subrip");
+    let oracle = std::fs::read(media("ass_vtt_subs.2.srt")).expect("oracle");
+    assert_eq!(
+        srt.body, oracle,
+        "the converted WebVTT track as it is cached"
+    );
+
+    let ass = get(&f, &subtitles(&f, "1/Stream.ass"), Some("admin-token")).await;
+    let oracle = std::fs::read(media("ass_vtt_subs.1.ass")).expect("oracle");
+    assert_eq!(ass.status, StatusCode::OK);
+    assert_eq!(
+        ass.body,
+        subtitle_extraction::with_ass_font(oracle),
+        "ASS copy"
+    );
+
+    let vtt = get(&f, &subtitles(&f, "2/0/Stream.vtt"), None).await;
+    assert_eq!(vtt.content_type(), "text/vtt");
+    let text = vtt.text();
+    assert!(
+        text.starts_with("\u{FEFF}WEBVTT") && text.contains("00:00:00.250 --> 00:00:00.900"),
+        "written by Jellyfin's VttWriter: {text:?}"
+    );
+
+    let json = get(&f, &subtitles(&f, "2/Stream.js"), None).await;
+    assert_eq!(json.content_type(), "application/json");
+    assert!(
+        json.text().contains("TrackEvents"),
+        "js is json: {}",
+        json.text()
+    );
+
+    let segment = get(
+        &f,
+        &format!(
+            "{}?CopyTimestamps=true&AddVttTimeMap=true&StartPositionTicks=9000000",
+            subtitles(&f, "2/Stream.vtt")
+        ),
+        None,
+    )
+    .await;
+    let text = segment.text();
+    assert!(
+        text.starts_with("WEBVTT\nX-TIMESTAMP-MAP=MPEGTS:900000,LOCAL:00:00:00.000\n")
+            && text.contains("00:00:01.000 --> 00:00:01.600")
+            && !text.contains("00:00:00.250"),
+        "the time map, events from the start on at their own times: {text:?}"
+    );
+}
+
+#[sqlx::test]
+async fn stream_errors(pool: PgPool) {
+    let f = fixture(pool).await;
+    clip_heat(&f).await;
+    let missing = get(&f, &subtitles(&f, "7/Stream.srt"), None).await;
+    assert_eq!(missing.status, StatusCode::NOT_FOUND, "no such stream");
+    let other = uuid::Uuid::from_u128(0x5eed);
+    let unknown = get(
+        &f,
+        &format!("/Videos/{other}/{}/Subtitles/1/Stream.srt", other.simple()),
+        None,
+    )
+    .await;
+    assert_eq!(unknown.status, StatusCode::BAD_REQUEST, "unknown item");
+    let format = get(&f, &subtitles(&f, "1/Stream.pgs"), None).await;
+    assert_eq!(format.status, StatusCode::BAD_REQUEST, "no writer");
+}
+
+#[sqlx::test]
+async fn hls_subtitle_playlist(pool: PgPool) {
+    let f = fixture(pool).await;
+    clip_heat(&f).await;
+    let uri = format!("{}?segmentLength=1", subtitles(&f, "2/subtitles.m3u8"));
+    let anonymous = get(&f, &uri, None).await;
+    assert_eq!(anonymous.status, StatusCode::UNAUTHORIZED);
+    let playlist = get(&f, &uri, Some("admin-token")).await;
+    assert_eq!(playlist.status, StatusCode::OK);
+    assert_eq!(playlist.content_type(), "application/vnd.apple.mpegurl");
+    let text = playlist.text();
+    assert!(
+        text.starts_with("#EXTM3U\n#EXT-X-TARGETDURATION:1\n#EXT-X-VERSION:3\n")
+            && text.contains(
+                "#EXTINF:1,\nstream.vtt?CopyTimestamps=true&AddVttTimeMap=true\
+                 &StartPositionTicks=0&EndPositionTicks=10000000&ApiKey=admin-token\n"
+            )
+            && text.ends_with("#EXT-X-ENDLIST\n"),
+        "{text}"
+    );
+    // The segment URLs are relative and lowercase; the server rewrites
+    // them to the route's casing before routing (jf-server).
+    let lowercase = subtitles(&f, "2/stream.vtt");
+    let canonical = jf_api::api_route_paths()
+        .canonicalize(&lowercase)
+        .expect("rewritten");
+    assert_eq!(
+        canonical,
+        subtitles(&f, "2/Stream.vtt"),
+        "routes ignore case"
+    );
+    let segment = get(
+        &f,
+        &format!(
+            "{canonical}?CopyTimestamps=true&AddVttTimeMap=true&StartPositionTicks=0\
+             &EndPositionTicks=10000000&ApiKey=admin-token"
+        ),
+        None,
+    )
+    .await;
+    assert_eq!(segment.status, StatusCode::OK);
+    assert!(
+        segment.text().contains("<i>One</i> & two"),
+        "{}",
+        segment.text()
+    );
+    let without = get(&f, &subtitles(&f, "2/subtitles.m3u8"), Some("admin-token")).await;
+    assert_eq!(
+        without.status,
+        StatusCode::BAD_REQUEST,
+        "segmentLength is required"
+    );
+}

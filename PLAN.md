@@ -864,7 +864,18 @@ Sources: `MediaBrowser.Model/Dlna` (5.1K: StreamBuilder, profiles, conditions).
       and time) that mark stale entries.
   - P11.5c `SubtitleController` stream routes (`Stream.{format}`, with a
     start position, `subtitles.m3u8`), sidecar files and `.mks`, PGS as a
-    raw stream. Character sets of sidecar files: Jellyfin runs
+    raw stream. Split (scans did not yet find sidecar subtitles):
+    - P11.5c1 The stream routes and `subtitles.m3u8` for embedded text
+      tracks: the cache (extracted on demand when missing or stale, one
+      extraction per source at a time), `ConvertSubtitles` (parse,
+      `FilterEvents`, writer), the VTT time map.
+    - P11.5c2 Sidecar subtitles on scans: Jellyfin's `SubtitleResolver` /
+      `ExternalPathParser` (file names next to the video and in subtitle
+      folders, language, title and flags), stored as external streams
+      after the embedded ones.
+    - P11.5c3 Serving sidecars: character sets, `.mks` through the cache,
+      PGS (`.sup`) as a raw stream, formats only ffmpeg reads.
+    Character sets of sidecar files: Jellyfin runs
     `CharsetDetector.DetectFromStreamAsync` (UTF.Unknown 2.6, a port of
     Mozilla's universalchardet) on every external text subtitle and
     re-encodes it to UTF-8 when an encoding is detected (else the bytes

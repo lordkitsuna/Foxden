@@ -11,6 +11,8 @@ struct Template {
 enum Segment {
     Literal(String),
     Parameter,
+    /// A literal start and a parameter (`Stream.{routeFormat}`).
+    Prefixed(String),
 }
 
 /// The router's templates, for rewriting a request path to the template's
@@ -30,6 +32,11 @@ impl RoutePaths {
             for segment in template.trim_start_matches('/').split('/') {
                 if segment.starts_with('{') && segment.ends_with('}') {
                     segments.push(Segment::Parameter);
+                } else if let Some((prefix, rest)) = segment.split_once('{')
+                    && rest.ends_with('}')
+                    && !rest.contains('{')
+                {
+                    segments.push(Segment::Prefixed(prefix.to_owned()));
                 } else {
                     segments.push(Segment::Literal(segment.to_owned()));
                 }
@@ -54,13 +61,21 @@ impl RoutePaths {
             let mut literals = 0;
             let mut matches = true;
             for (expected, actual) in template.segments.iter().zip(&segments) {
-                if let Segment::Literal(literal) = expected {
-                    if !literal.eq_ignore_ascii_case(actual) {
-                        matches = false;
-                        break;
+                let literal_match = match expected {
+                    Segment::Literal(literal) => literal.eq_ignore_ascii_case(actual),
+                    Segment::Prefixed(prefix) => {
+                        actual.len() > prefix.len()
+                            && actual
+                                .get(..prefix.len())
+                                .is_some_and(|start| start.eq_ignore_ascii_case(prefix))
                     }
-                    literals += 1;
+                    Segment::Parameter => continue,
+                };
+                if !literal_match {
+                    matches = false;
+                    break;
                 }
+                literals += 1;
             }
             if matches && best.is_none_or(|(most, _)| literals > most) {
                 best = Some((literals, template));
@@ -79,6 +94,10 @@ fn rewrite(template: &Template, segments: &[&str]) -> String {
         match expected {
             Segment::Literal(literal) => path.push_str(literal),
             Segment::Parameter => path.push_str(actual),
+            Segment::Prefixed(prefix) => {
+                path.push_str(prefix);
+                path.push_str(&actual[prefix.len()..]);
+            }
         }
     }
     path
@@ -102,6 +121,20 @@ mod tests {
         assert_eq!(paths.canonicalize("/System/Info/Public"), None);
         assert_eq!(paths.canonicalize("/Nope"), None);
         assert_eq!(paths.canonicalize("/users/x"), None);
+    }
+
+    #[test]
+    fn prefixed_parameters() {
+        let paths = RoutePaths::new(["/Videos/{id}/Subtitles/{index}/Stream.{format}"]);
+        assert_eq!(
+            paths
+                .canonicalize("/videos/AbC/subtitles/2/stream.VTT")
+                .as_deref(),
+            Some("/Videos/AbC/Subtitles/2/Stream.VTT"),
+            "the prefix takes the template's casing, the value keeps its own"
+        );
+        assert_eq!(paths.canonicalize("/videos/a/subtitles/2/stream."), None);
+        assert_eq!(paths.canonicalize("/videos/a/subtitles/2/strea"), None);
     }
 
     #[test]

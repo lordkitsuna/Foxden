@@ -1743,6 +1743,39 @@ limits), then the first source:
   `.ass` file; a changed file is written back as UTF-8 with a byte order
   mark.
 
+## Subtitle streams (`SubtitleController.GetSubtitle`, `GetSubtitlePlaylist`, P11.5c1)
+
+- `GET /Videos/{routeItemId}/{routeMediaSourceId}/Subtitles/{routeIndex}/Stream.{routeFormat}`
+  and the form with `/{routeStartPositionTicks}/` before `Stream.` are
+  anonymous (no `[Authorize]`; ADR 0020 notes). The obsolete query values
+  `itemId`, `mediaSourceId`, `index`, `format` (and `startPositionTicks`
+  in the ticks form) win over the route's; `js` means `json`.
+- The answer is `File(bytes, MimeTypes.GetMimeType("file." + format))`:
+  no range handling, no `Last-Modified`. `srt` is
+  `application/x-subrip`, `vtt` `text/vtt`, `json` `application/json`.
+- A readable file already in the requested format (by name, any case) is
+  sent as it is, without filtering: an embedded SubRip track asked as
+  `srt` is ffmpeg's extraction, with no byte order mark. Anything else is
+  parsed, filtered (`FilterEvents`: only leading events are dropped, so an
+  out-of-order ASS event before the start stays) and written by
+  Jellyfin's writers (with a byte order mark).
+- `vtt` with `AddVttTimeMap=true`: the text read back (mark dropped),
+  every `WEBVTT` replaced by
+  `WEBVTT\nX-TIMESTAMP-MAP=MPEGTS:900000,LOCAL:00:00:00.000`, sent as
+  UTF-8 without a mark.
+- Errors: an unknown item 400 (`ArgumentNullException`); an unknown
+  source 404 (Jellyfin 500); an unknown stream index 404 (Jellyfin 500,
+  `First`); a format without a writer or a file that does not parse 400.
+- `subtitles.m3u8` (`[Authorize]`, `segmentLength` required): 404 unless
+  the user sees the item and it is a video; 400 for no run time or a
+  segment length under one second. Text: `#EXTM3U`,
+  `#EXT-X-TARGETDURATION:<segmentLength>`, `#EXT-X-VERSION:3`,
+  `#EXT-X-MEDIA-SEQUENCE:0`, `#EXT-X-PLAYLIST-TYPE:VOD`, then per segment
+  `#EXTINF:<seconds>,` (`TimeSpan.TotalSeconds`, shortest round-trip
+  double: `10`, `1.2345678`) and
+  `stream.vtt?CopyTimestamps=true&AddVttTimeMap=true&StartPositionTicks=<start>&EndPositionTicks=<end>&ApiKey=<token>`,
+  then `#EXT-X-ENDLIST`; `application/vnd.apple.mpegurl`.
+
 ## Extensions (`/rs/`, ADR 0005)
 
 Our own routes, outside Jellyfin's spec and `api-coverage`

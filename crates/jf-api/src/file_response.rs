@@ -335,6 +335,21 @@ pub async fn physical_file(
     Ok(response)
 }
 
+/// `File(bytes, contentType)` (`FileContentResult` without range
+/// processing): the bytes with their type, nothing else.
+///
+/// # Errors
+/// `content_type` is not a valid header value.
+pub fn content(bytes: Vec<u8>, content_type: &str) -> Result<Response, ApiError> {
+    let mut response = Response::new(Body::from(bytes));
+    let value = HeaderValue::from_str(content_type)
+        .map_err(|error| ApiError::Internal(error.to_string()))?;
+    response
+        .headers_mut()
+        .insert(axum::http::header::CONTENT_TYPE, value);
+    Ok(response)
+}
+
 /// Sends `bytes` made on request as `PhysicalFileResult` sends a file
 /// with those bytes, modified at `modified`.
 ///

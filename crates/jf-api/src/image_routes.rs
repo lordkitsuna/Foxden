@@ -103,7 +103,7 @@ async fn image_infos(
     RoutePath(raw_id): RoutePath<String>,
 ) -> Result<Response, ApiError> {
     let id = ItemId::from_uuid(user_checks::route_guid("itemId", &raw_id)?);
-    let Some(item) = visible_item(&state, &authorized.auth, id).await? else {
+    let Some(item) = item_list::visible_to_request(&state, &authorized.auth, id).await? else {
         return Err(ApiError::Status(StatusCode::NOT_FOUND));
     };
     negotiation.json(&image_info_list(&item, &state.remote_images))
@@ -287,23 +287,6 @@ fn invalid_route(name: &str, raw: &str) -> ApiError {
     })
 }
 
-/// The item, if it exists and the caller (when authenticated) may see it.
-async fn visible_item(
-    state: &AppState,
-    auth: &RequestAuth,
-    id: ItemId,
-) -> Result<Option<Item>, ApiError> {
-    let user_id = auth.principal().and_then(|principal| principal.user_id);
-    let user = match user_id {
-        Some(user_id) => user_checks::find_user(state, user_id).await?,
-        None => None,
-    };
-    match user {
-        Some(user) => item_list::visible_item(state, &user, id).await,
-        None => item_list::item(state, id).await,
-    }
-}
-
 /// `GetImageInternal` and `GetImageResult`.
 async fn serve(
     state: &AppState,
@@ -311,7 +294,7 @@ async fn serve(
     negotiation: &Negotiation,
     call: ImageCall,
 ) -> Result<Response, ApiError> {
-    let Some(item) = visible_item(state, auth, call.item_id).await? else {
+    let Some(item) = item_list::visible_to_request(state, auth, call.item_id).await? else {
         return Err(ApiError::Status(StatusCode::NOT_FOUND));
     };
     serve_item(state, negotiation, &call.as_request(), call.kind, &item).await

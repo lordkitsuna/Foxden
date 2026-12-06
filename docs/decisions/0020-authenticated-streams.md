@@ -34,3 +34,12 @@ this decision.
   `/Videos/{itemId}/hls/{playlistId}/{segmentId}.{segmentContainer}`),
   anonymous in Jellyfin, take the default policy too. They serve
   transcode-folder files, which remuxes never write.
+- P11.5c1: the subtitle stream routes
+  (`/Videos/{routeItemId}/{routeMediaSourceId}/Subtitles/{routeIndex}/[{routeStartPositionTicks}/]Stream.{routeFormat}`)
+  stay anonymous as in Jellyfin, unlike the media streams: subtitle URLs
+  are handed to players that may not pass a token along (external
+  players, cast receivers building their own), a missing subtitle fails
+  quietly where a missing video is obvious, and the text exposes far
+  less than the media file. With a token, the item must be one its user
+  may see (as for the anonymous image routes). `subtitles.m3u8` is
+  `[Authorize]` in Jellyfin and stays so.

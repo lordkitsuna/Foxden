@@ -1,0 +1,326 @@
+//! `SubtitleController`'s stream routes: `Stream.{format}` (with and
+//! without a start position in the path) and `subtitles.m3u8`.
+//!
+//! The stream routes are anonymous, as in Jellyfin (ADR 0020 notes); with
+//! a token, the item must be one its user may see. Embedded text tracks
+//! come from the subtitle cache, extracted when missing or stale
+//! (`SubtitleExtractions`); sidecar files come with P11.5c3 and image
+//! tracks with P11.5d.
+
+use std::path::Path;
+
+use axum::extract::Path as RoutePath;
+use axum::extract::State;
+use axum::http::Method;
+use axum::http::StatusCode;
+use axum::response::Response;
+use axum::routing::on;
+use jf_core::ItemId;
+use jf_core::MediaStreamType;
+use jf_core::mime_types;
+use jf_media::MediaSource;
+use jf_media::subtitles::SubtitleConversion;
+use jf_media::subtitles::extracted_format::ExtractedFormat;
+use jf_media::subtitles::subtitle_extraction;
+use jf_model::JfGuid;
+use uuid::Uuid;
+
+use crate::ApiError;
+use crate::ApiRoute;
+use crate::AppState;
+use crate::Authorized;
+use crate::DefaultPolicy;
+use crate::QueryParams;
+use crate::RequestAuth;
+use crate::file_response;
+use crate::image_routes;
+use crate::item_list;
+use crate::media_info_routes;
+use crate::static_stream;
+use crate::static_stream::SourceChoice;
+use crate::user_checks;
+
+pub const SUBTITLE_ROUTES: &[ApiRoute] = &[
+    ApiRoute {
+        method: Method::GET,
+        path: "/Videos/{routeItemId}/{routeMediaSourceId}/Subtitles/{routeIndex}/Stream.{routeFormat}",
+        endpoint: |filter| on(filter, subtitle),
+    },
+    ApiRoute {
+        method: Method::GET,
+        path: "/Videos/{routeItemId}/{routeMediaSourceId}/Subtitles/{routeIndex}/{routeStartPositionTicks}/Stream.{routeFormat}",
+        endpoint: |filter| on(filter, subtitle_with_ticks),
+    },
+    ApiRoute {
+        method: Method::GET,
+        path: "/Videos/{itemId}/{mediaSourceId}/Subtitles/{index}/subtitles.m3u8",
+        endpoint: |filter| on(filter, subtitle_playlist),
+    },
+];
+
+/// Ticks per second.
+const TICKS_PER_SECOND: i64 = 10_000_000;
+
+/// A `GetSubtitle` request, the obsolete query values applied over the
+/// route's.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct SubtitleRequest {
+    item_id: Uuid,
+    media_source_id: String,
+    index: i32,
+    conversion: SubtitleConversion,
+}
+
+/// The route's values of a stream request.
+struct RouteValues {
+    item_id: String,
+    media_source_id: String,
+    index: String,
+    format: String,
+}
+
+impl SubtitleRequest {
+    /// `GetSubtitle`'s arguments: `route` and the query, with
+    /// `start_ticks` when the path gives one (the query's still wins).
+    fn read(
+        route: RouteValues,
+        params: &QueryParams,
+        route_start_ticks: Option<i64>,
+    ) -> Result<Self, ApiError> {
+        let route_item = user_checks::route_guid("routeItemId", &route.item_id)?;
+        let route_index = image_routes::route_number::<i32>("routeIndex", &route.index)?;
+        let text = |name: &str| params.get(name).filter(|value| !value.is_empty());
+        let item_id = params
+            .optional::<JfGuid>("itemId")?
+            .map_or(route_item, JfGuid::into_uuid);
+        let mut format = text("format").unwrap_or(&route.format).to_owned();
+        if format.eq_ignore_ascii_case("js") {
+            "json".clone_into(&mut format);
+        }
+        let start_ticks = params.optional::<i64>("startPositionTicks")?;
+        Ok(Self {
+            item_id,
+            media_source_id: text("mediaSourceId")
+                .unwrap_or(&route.media_source_id)
+                .to_owned(),
+            index: params.optional::<i32>("index")?.unwrap_or(route_index),
+            conversion: SubtitleConversion {
+                format,
+                start_ticks: start_ticks.or(route_start_ticks).unwrap_or(0),
+                end_ticks: params.optional::<i64>("endPositionTicks")?.unwrap_or(0),
+                preserve_timestamps: params.optional_bool("copyTimestamps")?.unwrap_or(false),
+                add_vtt_time_map: params.optional_bool("addVttTimeMap")?.unwrap_or(false),
+            },
+        })
+    }
+}
+
+/// `GET .../Subtitles/{routeIndex}/Stream.{routeFormat}` (`GetSubtitle`).
+async fn subtitle(
+    State(state): State<AppState>,
+    auth: RequestAuth,
+    params: QueryParams,
+    RoutePath((item_id, media_source_id, index, format)): RoutePath<(
+        String,
+        String,
+        String,
+        String,
+    )>,
+) -> Result<Response, ApiError> {
+    let route = RouteValues {
+        item_id,
+        media_source_id,
+        index,
+        format,
+    };
+    let request = SubtitleRequest::read(route, &params, None)?;
+    serve(&state, &auth, request).await
+}
+
+/// `GET .../Subtitles/{routeIndex}/{routeStartPositionTicks}/Stream.{routeFormat}`
+/// (`GetSubtitleWithTicks`).
+async fn subtitle_with_ticks(
+    State(state): State<AppState>,
+    auth: RequestAuth,
+    params: QueryParams,
+    RoutePath((item_id, media_source_id, index, ticks, format)): RoutePath<(
+        String,
+        String,
+        String,
+        String,
+        String,
+    )>,
+) -> Result<Response, ApiError> {
+    let start = image_routes::route_number::<i64>("routeStartPositionTicks", &ticks)?;
+    let route = RouteValues {
+        item_id,
+        media_source_id,
+        index,
+        format,
+    };
+    let request = SubtitleRequest::read(route, &params, Some(start))?;
+    serve(&state, &auth, request).await
+}
+
+/// `GetSubtitle` after its arguments: `SubtitleEncoder.GetSubtitles`.
+async fn serve(
+    state: &AppState,
+    auth: &RequestAuth,
+    request: SubtitleRequest,
+) -> Result<Response, ApiError> {
+    // Jellyfin's `ArgumentNullException` for an unknown item.
+    let item = item_list::visible_to_request(state, auth, ItemId::from_uuid(request.item_id))
+        .await?
+        .ok_or(ApiError::Exception(StatusCode::BAD_REQUEST))?;
+    let choice = SourceChoice {
+        media_source_id: Some(&request.media_source_id),
+        live_stream_id: None,
+    };
+    let source = static_stream::source_of(state, &item, choice).await?;
+    let (bytes, input_format) = readable_track(state, &source, request.index).await?;
+    let conversion = request.conversion;
+    let content_type =
+        mime_types::mime_type_or_octet_stream(&format!("file.{}", conversion.format)).into_owned();
+    let converted = tokio::task::spawn_blocking(move || conversion.apply(bytes, &input_format))
+        .await
+        .map_err(|error| ApiError::Internal(error.to_string()))?
+        .map_err(|_| ApiError::Exception(StatusCode::BAD_REQUEST))?;
+    file_response::content(converted, &content_type)
+}
+
+/// `GetReadableFile` for stream `index` of `source`: the cached
+/// extraction's bytes and format.
+async fn readable_track(
+    state: &AppState,
+    source: &MediaSource,
+    index: i32,
+) -> Result<(Vec<u8>, String), ApiError> {
+    // Jellyfin's `First` fails (500); the stream is simply not there.
+    let stream = source
+        .streams
+        .iter()
+        .find(|stream| stream.kind == MediaStreamType::Subtitle && stream.index == index)
+        .ok_or(ApiError::Exception(StatusCode::NOT_FOUND))?;
+    if stream.is_external {
+        return Err(ApiError::Internal(
+            "sidecar subtitles are not served yet".to_owned(),
+        ));
+    }
+    let codec = stream.codec.as_deref().unwrap_or_default();
+    if !subtitle_extraction::supports(codec) {
+        return Err(ApiError::Internal(format!(
+            "{codec} subtitles are not extracted natively"
+        )));
+    }
+    let path = source
+        .path
+        .as_deref()
+        .ok_or_else(|| ApiError::Internal("the source has no path".to_owned()))?;
+    let source_id = Uuid::parse_str(&source.id)
+        .map_err(|_| ApiError::Internal(format!("source id {} is no GUID", source.id)))?;
+    let cache = state
+        .subtitle_extractions
+        .current_cache(source_id, Path::new(path))
+        .await?;
+    let format = ExtractedFormat::for_codec(codec);
+    let stream_index = usize::try_from(index).unwrap_or_default();
+    let bytes = tokio::fs::read(cache.track_path(stream_index, format))
+        .await
+        .map_err(|error| ApiError::Internal(error.to_string()))?;
+    Ok((bytes, format.format().to_owned()))
+}
+
+/// `GET /Videos/{itemId}/{mediaSourceId}/Subtitles/{index}/subtitles.m3u8`
+/// (`GetSubtitlePlaylist`): segments of `segmentLength` seconds over the
+/// run time, each a WebVTT request with the time map.
+async fn subtitle_playlist(
+    authorized: Authorized<DefaultPolicy>,
+    State(state): State<AppState>,
+    params: QueryParams,
+    RoutePath((raw_item, media_source_id, raw_index)): RoutePath<(String, String, String)>,
+) -> Result<Response, ApiError> {
+    let item_id = user_checks::route_guid("itemId", &raw_item)?;
+    image_routes::route_number::<i32>("index", &raw_index)?;
+    let raw_length = params.required("segmentLength")?;
+    let segment_length = raw_length.trim().parse::<i32>().map_err(|_| {
+        ApiError::Validation(vec![(
+            "segmentLength".to_owned(),
+            vec![format!("The value '{raw_length}' is not valid.")],
+        )])
+    })?;
+    let info = &authorized.auth.info;
+    let (_, item) = media_info_routes::user_and_item(&state, info, None, Some(item_id)).await?;
+    if !item.kind.is_video() {
+        return Err(ApiError::Status(StatusCode::NOT_FOUND));
+    }
+    let choice = SourceChoice {
+        media_source_id: Some(&media_source_id),
+        live_stream_id: None,
+    };
+    let source = static_stream::source_of(&state, &item, choice).await?;
+    let runtime = source.run_time_ticks.unwrap_or(-1);
+    let segment_ticks = i64::from(segment_length) * TICKS_PER_SECOND;
+    if runtime <= 0 || segment_ticks <= 0 {
+        // Jellyfin's `ArgumentException`s.
+        return Err(ApiError::Exception(StatusCode::BAD_REQUEST));
+    }
+    let token = info.token.as_deref().unwrap_or_default();
+    let playlist = playlist(runtime, segment_length, token);
+    let content_type = mime_types::mime_type_or_octet_stream("playlist.m3u8");
+    file_response::content(playlist.into_bytes(), &content_type)
+}
+
+/// The playlist text for `runtime` ticks in segments of `segment_length`
+/// seconds.
+fn playlist(runtime: i64, segment_length: i32, token: &str) -> String {
+    use std::fmt::Write;
+
+    let segment_ticks = i64::from(segment_length) * TICKS_PER_SECOND;
+    let mut text = format!(
+        "#EXTM3U\n#EXT-X-TARGETDURATION:{segment_length}\n#EXT-X-VERSION:3\n\
+         #EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-PLAYLIST-TYPE:VOD\n"
+    );
+    let mut position = 0;
+    while position < runtime {
+        let length = (runtime - position).min(segment_ticks);
+        #[expect(
+            clippy::cast_precision_loss,
+            reason = "TimeSpan.TotalSeconds divides as a double"
+        )]
+        let seconds = length as f64 / TICKS_PER_SECOND as f64;
+        let end = runtime.min(position + segment_ticks);
+        let _ = writeln!(
+            text,
+            "#EXTINF:{seconds},\nstream.vtt?CopyTimestamps=true&AddVttTimeMap=true\
+             &StartPositionTicks={position}&EndPositionTicks={end}&ApiKey={token}"
+        );
+        position += segment_ticks;
+    }
+    text.push_str("#EXT-X-ENDLIST\n");
+    text
+}
+
+#[cfg(test)]
+mod tests {
+    use super::playlist;
+
+    #[test]
+    fn playlist_segments() {
+        assert_eq!(
+            playlist(250_000_000, 10, "tok"),
+            "#EXTM3U\n#EXT-X-TARGETDURATION:10\n#EXT-X-VERSION:3\n\
+             #EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-PLAYLIST-TYPE:VOD\n\
+             #EXTINF:10,\nstream.vtt?CopyTimestamps=true&AddVttTimeMap=true\
+             &StartPositionTicks=0&EndPositionTicks=100000000&ApiKey=tok\n\
+             #EXTINF:10,\nstream.vtt?CopyTimestamps=true&AddVttTimeMap=true\
+             &StartPositionTicks=100000000&EndPositionTicks=200000000&ApiKey=tok\n\
+             #EXTINF:5,\nstream.vtt?CopyTimestamps=true&AddVttTimeMap=true\
+             &StartPositionTicks=200000000&EndPositionTicks=250000000&ApiKey=tok\n\
+             #EXT-X-ENDLIST\n"
+        );
+        assert!(
+            playlist(12_345_678, 30, "t").contains("#EXTINF:1.2345678,"),
+            "fractions as the shortest double"
+        );
+    }
+}

@@ -235,6 +235,10 @@ P11.5b3 extracts those tracks into the subtitle cache when a scan probes
 a new or changed file (jf-library `ProbeHook`, jf-media `SubtitleCache`
 with a record of the file's size and time; demuxers read only selected
 streams). P11.5b is done.
+P11.5c is split into c1-c3 in PLAN.md. P11.5c1 serves embedded text
+tracks at `Stream.{format}` (anonymous, ADR 0020 notes) and
+`subtitles.m3u8` (jf-api `subtitle_routes`, `SubtitleExtractions`;
+jf-media `SubtitleConversion`); image tracks answer 500 until P11.5d.
 Phase 7 (library scanning) is in progress: P7.0 gives jf-db a scan
 write path: batch saves (`ItemRepository::save_many`) and ancestor writes
 (`save_ancestors`, subtree moves in `set_ancestors`) that rewrite only
@@ -290,6 +294,5 @@ may be corrected.
 ## Next
 M3 is checked in (2026-12-06): the user keeps ADR 0020 and will test with
 real clients later, without blocking Phase 11; ADR 0021 (subtitles ready
-before playback) is added to P11.5 and P15.6. Next: P11.5c
-(`SubtitleController` stream routes, sidecar files and `.mks`, PGS as a
-raw stream; decide on character set detection).
+before playback) is added to P11.5 and P15.6. Next: P11.5c2 (sidecar
+subtitle files found on scans and stored as external streams).

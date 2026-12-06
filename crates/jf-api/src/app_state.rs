@@ -1,7 +1,6 @@
 //! `AppState`: what every handler can reach.
 
 use std::net::IpAddr;
-use std::path::PathBuf;
 use std::sync::Arc;
 
 use jf_auth::LoginThrottle;
@@ -14,7 +13,6 @@ use jf_library::build::SortSettings;
 use jf_library::scan::ScanConfig;
 use jf_library::scan::ScanConfigSource;
 use jf_library::scan::ScanCoordinator;
-use jf_media::subtitles::SubtitleCache;
 
 use crate::ConfigStore;
 use crate::HlsJobs;
@@ -24,6 +22,7 @@ use crate::ImageService;
 use crate::QuickConnect;
 use crate::ServerEnvironment;
 use crate::SessionRegistry;
+use crate::SubtitleExtractions;
 
 /// Shared server state, cheap to clone.
 #[derive(Debug, Clone)]
@@ -50,6 +49,8 @@ pub struct AppState {
     pub remote_images: Arc<RemoteImageFetcher>,
     /// The open remux sources of HLS playbacks.
     pub hls_jobs: Arc<HlsJobs>,
+    /// The subtitle cache and its extractions (ADR 0021).
+    pub subtitle_extractions: Arc<SubtitleExtractions>,
 }
 
 impl AppState {
@@ -74,9 +75,16 @@ impl AppState {
             RemoteImageFetcher::new(&environment.paths.cache_dir, &user_agent)
                 .expect("the HTTP client builds with the ring provider"),
         );
+        let subtitle_extractions = Arc::new(SubtitleExtractions::new(
+            environment.paths.internal_data_dir(),
+        ));
         let scans = Arc::new(ScanCoordinator::new(
             database.clone(),
-            scan_config_source(Arc::clone(&config), Arc::clone(&environment)),
+            scan_config_source(
+                Arc::clone(&config),
+                Arc::clone(&environment),
+                Arc::clone(&subtitle_extractions),
+            ),
         ));
         Self {
             config,
@@ -90,6 +98,7 @@ impl AppState {
             images,
             remote_images,
             hls_jobs: Arc::new(HlsJobs::new()),
+            subtitle_extractions,
         }
     }
 
@@ -111,8 +120,9 @@ impl AppState {
 fn scan_config_source(
     config: Arc<ConfigStore>,
     environment: Arc<ServerEnvironment>,
+    subtitle_extractions: Arc<SubtitleExtractions>,
 ) -> ScanConfigSource {
-    let probe_hook = subtitle_extraction_hook(environment.paths.internal_data_dir());
+    let probe_hook = subtitle_extraction_hook(subtitle_extractions);
     Arc::new(move || {
         let server = config.server();
         let case = |sensitive: bool| {
@@ -147,11 +157,11 @@ fn scan_config_source(
 }
 
 /// Extracts each probed file's embedded text subtitles into the subtitle
-/// cache below `data_path` (Jellyfin's `DataPath`), ADR 0021.
-fn subtitle_extraction_hook(data_path: PathBuf) -> ProbeHook {
+/// cache, ADR 0021.
+fn subtitle_extraction_hook(extractions: Arc<SubtitleExtractions>) -> ProbeHook {
     ProbeHook::new(move |probed| {
-        let cache = SubtitleCache::new(&data_path, probed.item.as_uuid());
-        if let Err(error) = cache.store_extracted(probed.path, probed.result) {
+        let stored = extractions.store_probed(probed.item.as_uuid(), probed.path, probed.result);
+        if let Err(error) = stored {
             tracing::warn!(file = %probed.path.display(), %error, "cannot extract subtitles");
         }
     })
