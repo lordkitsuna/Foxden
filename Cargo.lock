@@ -1969,6 +1969,7 @@ dependencies = [
  "jf-library",
  "jf-media",
  "jf-model",
+ "jf-probe",
  "jf-providers",
  "rustix",
  "serde",

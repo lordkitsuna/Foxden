@@ -14,6 +14,7 @@ use jf_library::scan::ScanConfigSource;
 use jf_library::scan::ScanCoordinator;
 
 use crate::ConfigStore;
+use crate::HlsJobs;
 use jf_providers::RemoteImageFetcher;
 
 use crate::ImageService;
@@ -44,6 +45,8 @@ pub struct AppState {
     pub images: Arc<ImageService>,
     /// NFO image URLs, fetched on first request.
     pub remote_images: Arc<RemoteImageFetcher>,
+    /// The open remux sources of HLS playbacks.
+    pub hls_jobs: Arc<HlsJobs>,
 }
 
 impl AppState {
@@ -83,6 +86,7 @@ impl AppState {
             scans,
             images,
             remote_images,
+            hls_jobs: Arc::new(HlsJobs::new()),
         }
     }
 

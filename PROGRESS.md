@@ -215,7 +215,10 @@ P11.4b serves `GET`/`HEAD /Videos/{itemId}/master.m3u8` for remuxes
 (jf-media `hls_codec_string`, `MasterPlaylist`, `RemuxSource::serves`;
 jf-api `encoding_query`, `legacy_params`, `variant_url`,
 `dynamic_hls_routes`); requests that need a transcode answer 500 until
-Phase 12.
+Phase 12. P11.4c serves `main.m3u8` and the segments
+(`/Videos/{itemId}/hls1/...`, fMP4 and MPEG-TS) from open remux sources
+(jf-media `HlsVariant`, `RemuxSource::open_job`; jf-api `hls_segment`,
+`HlsJobs`).
 Phase 7 (library scanning) is in progress: P7.0 gives jf-db a scan
 write path: batch saves (`ItemRepository::save_many`) and ancestor writes
 (`save_ancestors`, subtree moves in `set_ancestors`) that rewrite only
@@ -271,6 +274,6 @@ may be corrected.
 ## Next
 M3 is checked in (2026-12-06): the user keeps ADR 0020 and will test with
 real clients later, without blocking Phase 11; ADR 0021 (subtitles ready
-before playback) is added to P11.5 and P15.6. Next: P11.4c (`main.m3u8`
-from stored keyframes, the init and media segment endpoints through
-`RemuxSource`, with a per-session job registry).
+before playback) is added to P11.5 and P15.6. Next: P11.4d
+(`HlsSegmentController` routes, `live.m3u8`, audio HLS for audio
+remuxes).

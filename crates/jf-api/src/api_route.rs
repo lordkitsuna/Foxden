@@ -20,6 +20,27 @@ pub struct ApiRoute<S = AppState> {
 }
 
 impl<S> ApiRoute<S> {
+    /// The path axum mounts: a segment of several parameters
+    /// (`{segmentId}.{container}`, which axum cannot match) becomes one
+    /// parameter named after the whole segment
+    /// (`{segmentId}.{container}` as `{segmentId.container}`); the handler
+    /// splits it (`dotted_parameter`).
+    #[must_use]
+    pub fn mount_path(&self) -> String {
+        let mut segments = Vec::new();
+        for segment in self.path.split('/') {
+            if segment.starts_with('{')
+                && segment.ends_with('}')
+                && segment.matches('{').count() > 1
+            {
+                segments.push(format!("{{{}}}", segment.replace(['{', '}'], "")));
+            } else {
+                segments.push(segment.to_owned());
+            }
+        }
+        segments.join("/")
+    }
+
     /// The axum method router for this row.
     ///
     /// # Panics
@@ -29,5 +50,59 @@ impl<S> ApiRoute<S> {
         let filter = MethodFilter::try_from(self.method.clone())
             .expect("route tables use standard HTTP methods");
         (self.endpoint)(filter)
+    }
+}
+
+/// The values of a segment mounted as one parameter (see
+/// [`ApiRoute::mount_path`]) of the form `{first}.{second}`: split at the
+/// last dot, as ASP.NET matches complex segments from the right.
+#[must_use]
+pub fn dotted_parameter(value: &str) -> Option<DottedParameter<'_>> {
+    let (first, second) = value.rsplit_once('.')?;
+    (!first.is_empty() && !second.is_empty()).then_some(DottedParameter { first, second })
+}
+
+/// The two values of a `{first}.{second}` segment.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DottedParameter<'value> {
+    pub first: &'value str,
+    pub second: &'value str,
+}
+
+#[cfg(test)]
+mod tests {
+    use axum::http::Method;
+    use axum::routing::on;
+
+    use super::ApiRoute;
+    use super::DottedParameter;
+    use super::dotted_parameter;
+
+    async fn none() {}
+
+    #[test]
+    fn dotted_segments_mount_as_one_parameter() {
+        let route: ApiRoute<()> = ApiRoute {
+            method: Method::GET,
+            path: "/Videos/{itemId}/hls1/{playlistId}/{segmentId}.{container}",
+            endpoint: |filter| on(filter, none),
+        };
+        assert_eq!(
+            route.mount_path(),
+            "/Videos/{itemId}/hls1/{playlistId}/{segmentId.container}"
+        );
+        assert_eq!(
+            dotted_parameter("-1.mp4"),
+            Some(DottedParameter {
+                first: "-1",
+                second: "mp4"
+            })
+        );
+        assert_eq!(
+            dotted_parameter("a.b.ts").map(|parts| parts.first),
+            Some("a.b")
+        );
+        assert_eq!(dotted_parameter("7"), None, "no dot: no match");
+        assert_eq!(dotted_parameter(".ts"), None, "empty segment id");
     }
 }

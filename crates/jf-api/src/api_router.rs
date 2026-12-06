@@ -183,7 +183,7 @@ where
 {
     let mut router = Router::new().route("/health", get(health));
     for route in routes {
-        router = router.route(route.path, route.method_router());
+        router = router.route(&route.mount_path(), route.method_router());
     }
     router
 }

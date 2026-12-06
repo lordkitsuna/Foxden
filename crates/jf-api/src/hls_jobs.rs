@@ -1,0 +1,172 @@
+//! `HlsJobs`: the remux sources of HLS playbacks kept open between
+//! segment requests (Jellyfin's transcoding jobs, for remuxes): the probed
+//! source and its segment plan, per playback. A playback's entry goes when
+//! it idles, when the same device and play session start another, or when
+//! too many are open.
+
+use std::sync::Arc;
+use std::sync::Mutex;
+use std::sync::MutexGuard;
+use std::time::Duration;
+use std::time::Instant;
+
+use jf_core::ItemId;
+use jf_media::RemuxSource;
+use jf_media::SegmentPlan;
+
+/// How long an unused playback stays open.
+const IDLE_LIMIT: Duration = Duration::from_secs(300);
+/// Open playbacks at most; the least recently used goes first.
+const MAX_OPEN: usize = 64;
+
+/// What identifies a playback: the source, who plays it and how it is
+/// cut and packaged.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HlsJobKey {
+    pub item_id: ItemId,
+    pub media_source_id: String,
+    pub device_id: Option<String>,
+    pub play_session_id: Option<String>,
+    /// The segment file extension, lower case (".ts", ".mp4").
+    pub segment_extension: String,
+    pub video_stream: Option<i32>,
+    pub audio_stream: Option<i32>,
+    pub segment_length_ms: i32,
+}
+
+impl HlsJobKey {
+    /// Whether both belong to one device's play session.
+    fn same_session(&self, other: &Self) -> bool {
+        self.device_id == other.device_id && self.play_session_id == other.play_session_id
+    }
+}
+
+/// An open source and the plan its segments are cut by.
+#[derive(Debug)]
+pub struct OpenRemux {
+    pub source: RemuxSource,
+    pub plan: SegmentPlan,
+}
+
+/// A playback's place: empty until its first segment opens the source.
+pub type RemuxSlot = Arc<Mutex<Option<OpenRemux>>>;
+
+#[derive(Debug)]
+struct Entry {
+    key: HlsJobKey,
+    slot: RemuxSlot,
+    last_used: Instant,
+}
+
+/// The open playbacks.
+#[derive(Debug, Default)]
+pub struct HlsJobs {
+    entries: Mutex<Vec<Entry>>,
+}
+
+impl HlsJobs {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// The list; no code panics while holding it, so it is never
+    /// poisoned.
+    fn lock(&self) -> MutexGuard<'_, Vec<Entry>> {
+        self.entries
+            .lock()
+            .expect("no code panics while holding the job list")
+    }
+
+    /// The slot of the playback `key`, made empty when new (Jellyfin's
+    /// `KillTranscodingJobs` for the device and play session first);
+    /// playbacks idle since before `now` less the limit are dropped.
+    #[must_use]
+    pub fn slot(&self, key: &HlsJobKey, now: Instant) -> RemuxSlot {
+        let mut entries = self.lock();
+        entries.retain(|entry| now.saturating_duration_since(entry.last_used) < IDLE_LIMIT);
+        if let Some(entry) = entries.iter_mut().find(|entry| entry.key == *key) {
+            entry.last_used = now;
+            return Arc::clone(&entry.slot);
+        }
+        entries.retain(|entry| !entry.key.same_session(key));
+        if entries.len() >= MAX_OPEN
+            && let Some(oldest) = entries
+                .iter()
+                .enumerate()
+                .min_by_key(|(_, entry)| entry.last_used)
+                .map(|(position, _)| position)
+        {
+            entries.swap_remove(oldest);
+        }
+        let slot = RemuxSlot::default();
+        entries.push(Entry {
+            key: key.clone(),
+            slot: Arc::clone(&slot),
+            last_used: now,
+        });
+        slot
+    }
+
+    /// Forgets the playback `key` (its source failed).
+    pub fn remove(&self, key: &HlsJobKey) {
+        let mut entries = self.lock();
+        entries.retain(|entry| entry.key != *key);
+    }
+
+    /// How many playbacks are open.
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.lock().len()
+    }
+
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+    use std::time::Duration;
+    use std::time::Instant;
+
+    use jf_core::ItemId;
+    use uuid::Uuid;
+
+    use super::HlsJobKey;
+    use super::HlsJobs;
+    use super::IDLE_LIMIT;
+
+    fn key(session: &str, audio: i32) -> HlsJobKey {
+        HlsJobKey {
+            item_id: ItemId::from_uuid(Uuid::from_u128(1)),
+            media_source_id: "m".to_owned(),
+            device_id: Some("d".to_owned()),
+            play_session_id: Some(session.to_owned()),
+            segment_extension: ".ts".to_owned(),
+            video_stream: Some(0),
+            audio_stream: Some(audio),
+            segment_length_ms: 6000,
+        }
+    }
+
+    #[test]
+    fn slots_are_kept_replaced_and_expired() {
+        let jobs = HlsJobs::new();
+        let start = Instant::now();
+        let first = jobs.slot(&key("a", 1), start);
+        let again = jobs.slot(&key("a", 1), start + Duration::from_secs(10));
+        assert!(Arc::ptr_eq(&first, &again), "the same playback");
+        let _other = jobs.slot(&key("b", 1), start);
+        assert_eq!(jobs.len(), 2, "another session stays");
+        let switched = jobs.slot(&key("a", 2), start + Duration::from_secs(20));
+        assert!(!Arc::ptr_eq(&first, &switched), "a new audio track");
+        assert_eq!(jobs.len(), 2, "the session's old playback went");
+        let _late = jobs.slot(&key("c", 1), start + IDLE_LIMIT + Duration::from_secs(15));
+        assert_eq!(jobs.len(), 2, "b idled out; a (used at 20 s) stays");
+        jobs.remove(&key("c", 1));
+        assert_eq!(jobs.len(), 1, "removed");
+    }
+}

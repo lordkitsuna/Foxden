@@ -1636,6 +1636,37 @@ limits), then the first source:
   video and ALAC, Opus and FLAC audio in fMP4 segments) answers 500 until
   Phase 12, where Jellyfin would transcode.
 
+## HLS variant playlist and segments (`/Videos/{itemId}/main.m3u8`, `/Videos/{itemId}/hls1/{playlistId}/{segmentId}.{container}`, P11.4c)
+
+- `main.m3u8` (GET only, no `Expires`) binds as `master.m3u8` but needs
+  no `mediaSourceId` (the first source then). Its text is the main
+  playlist above (`jf_media::HlsVariant::main_playlist`): segment length
+  the request's `SegmentLength`, else 6 s for copied video (3 for a
+  source without a runtime unless the `User-Agent` names an Apple
+  device), else 3; cut at the stored keyframes when the video is copied.
+- Segments require `runtimeTicks` and `actualSegmentLengthTicks` (400
+  when missing or not numbers), a numeric `segmentId` (400) and a
+  `container` matching the container pattern (400); a last segment
+  without a dot does not route (404). `StartTimeTicks` above 0 is
+  Jellyfin's `ArgumentException`, 400. `playlistId` is ignored.
+- The segment format comes from the query's `SegmentContainer` (fMP4 for
+  "mp4" in any case, else MPEG-TS), not from the route's `{container}`;
+  `Content-Type` is that of the segment file (`video/mp4`,
+  `video/mp2t`), with `Accept-Ranges`, ranges and `Last-Modified` (the
+  source file's) as for a static file. Segment `-1` is the fMP4 init
+  segment; `-1` in MPEG-TS and a segment past the plan are 404 (Jellyfin
+  finds no file). Segments are cut by the plan of the playlist's inputs,
+  not by `runtimeTicks`.
+- Jellyfin starts ffmpeg and waits for its files; here each segment is
+  cut on request from the playback's open source (`jf_api::HlsJobs`,
+  keyed by item, source, device, play session, segment format, streams
+  and segment length; idle for 5 minutes, replaced when the same device
+  and play session start another playback, at most 64). A source that
+  fails to package answers 500 and is dropped.
+- Routing: `{segmentId}.{container}` is mounted as one parameter
+  (`ApiRoute::mount_path`; axum cannot match a parameter followed by a
+  suffix) and split at the last dot, as ASP.NET matches complex segments.
+
 ## Extensions (`/rs/`, ADR 0005)
 
 Our own routes, outside Jellyfin's spec and `api-coverage`

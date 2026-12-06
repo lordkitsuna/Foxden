@@ -25,13 +25,18 @@ struct EncodingQuery<'query> {
 }
 
 /// The query of a video HLS request (`GetMasterHlsVideoPlaylist` and its
-/// siblings), which must name a `mediaSourceId`.
+/// siblings); `required` names the query parameters the action marks
+/// `[Required]`.
 ///
 /// # Errors
-/// A value that does not parse or match its pattern, or no
-/// `mediaSourceId` (400); a legacy `Params` number that does not parse
-/// (Jellyfin's `FormatException`, 500).
-pub fn read_video(item_id: ItemId, params: &QueryParams) -> Result<EncodingRequest, ApiError> {
+/// A value that does not parse or match its pattern, or a required one
+/// missing (400); a legacy `Params` number that does not parse (Jellyfin's
+/// `FormatException`, 500).
+pub fn read_video(
+    item_id: ItemId,
+    params: &QueryParams,
+    required: &[&str],
+) -> Result<EncodingRequest, ApiError> {
     let mut query = EncodingQuery {
         params,
         errors: Vec::new(),
@@ -40,8 +45,10 @@ pub fn read_video(item_id: ItemId, params: &QueryParams) -> Result<EncodingReque
     query.read_strings(&mut request);
     query.read_numbers(&mut request);
     query.read_switches(&mut request);
-    if let Err(ApiError::Validation(mut errors)) = params.required("mediaSourceId") {
-        query.errors.append(&mut errors);
+    for name in required {
+        if let Err(ApiError::Validation(mut errors)) = params.required(name) {
+            query.errors.append(&mut errors);
+        }
     }
     if !query.errors.is_empty() {
         return Err(ApiError::Validation(query.errors));
@@ -146,6 +153,9 @@ impl EncodingQuery<'_> {
         request.cpu_core_limit = self.number("cpuCoreLimit");
         request.audio_stream_index = self.number("audioStreamIndex");
         request.video_stream_index = self.number("videoStreamIndex");
+        // Segment requests only.
+        request.current_runtime_ticks = self.number("runtimeTicks").unwrap_or(0);
+        request.actual_segment_length_ticks = self.number("actualSegmentLengthTicks").unwrap_or(0);
     }
 
     fn read_switches(&mut self, request: &mut EncodingRequest) {
@@ -222,7 +232,7 @@ mod tests {
 
     fn read(query: &str) -> Result<EncodingRequest, ApiError> {
         let id = ItemId::from_uuid(Uuid::from_u128(7));
-        read_video(id, &QueryParams::from_query(query))
+        read_video(id, &QueryParams::from_query(query), &["mediaSourceId"])
     }
 
     #[test]

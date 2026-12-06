@@ -335,6 +335,43 @@ pub async fn physical_file(
     Ok(response)
 }
 
+/// Sends `bytes` made on request as `PhysicalFileResult` sends a file
+/// with those bytes, modified at `modified`.
+///
+/// # Errors
+/// A header value is not valid (never for the types and dates used).
+pub fn memory_file(
+    method: &Method,
+    request: &HeaderMap,
+    bytes: Vec<u8>,
+    content_type: &str,
+    modified: DateTime<Utc>,
+) -> Result<Response, ApiError> {
+    let facts = FileFacts {
+        length: u64::try_from(bytes.len()).unwrap_or(u64::MAX),
+        modified,
+        content_type,
+        download_name: None,
+    };
+    let plan = plan(method, request, facts, Utc::now());
+    let body = match plan.body {
+        Some(range) => {
+            let first = usize::try_from(range.first).unwrap_or(usize::MAX);
+            let last = usize::try_from(range.last).unwrap_or(usize::MAX);
+            Body::from(bytes.get(first..=last).unwrap_or_default().to_vec())
+        }
+        None => Body::empty(),
+    };
+    let mut response = Response::new(body);
+    *response.status_mut() = plan.status;
+    for (name, value) in plan.headers {
+        let value =
+            HeaderValue::from_str(&value).map_err(|error| ApiError::Internal(error.to_string()))?;
+        response.headers_mut().insert(name, value);
+    }
+    Ok(response)
+}
+
 #[cfg(test)]
 mod tests {
     use axum::http::HeaderMap;

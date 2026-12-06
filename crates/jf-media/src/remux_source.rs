@@ -116,6 +116,31 @@ impl RemuxSource {
         Ok(Self { demuxer, tracks })
     }
 
+    /// Opens the source of `job` to package its video and audio streams
+    /// (the job's choice; Dolby Vision kept), probing the file again for
+    /// the codec details the database does not keep.
+    ///
+    /// # Errors
+    /// The source is not a local file, cannot be read or probed, or a
+    /// stream cannot be packaged natively.
+    pub fn open_job(job: &EncodingJob) -> Result<Self, RemuxError> {
+        let path = job
+            .media_source
+            .path
+            .as_deref()
+            .filter(|path| !path.is_empty())
+            .ok_or(RemuxError::NoStreams)?;
+        let path = Path::new(path);
+        let probe = jf_probe::probe_file(path).map_err(RemuxError::read)?;
+        let mut streams = Vec::with_capacity(2);
+        for stream in [&job.video_stream, &job.audio_stream].into_iter().flatten() {
+            let index = usize::try_from(stream.index)
+                .map_err(|_| RemuxError::read(format!("stream index {}", stream.index)))?;
+            streams.push(index);
+        }
+        Self::open(path, &probe, &streams, DolbyVisionSignal::Keep)
+    }
+
     /// The packaged tracks.
     #[must_use]
     pub fn tracks(&self) -> &[RemuxTrack] {

@@ -2157,3 +2157,21 @@ commit hashes here; `git log --oneline` has them.
   `static_stream::SourceChoice`; `QueryParams::keys`.
 - Left out until they can be served: SDR fallback and adaptive bit rate
   variants (transcoder) and trickplay lines (docs/wire-format.md).
+
+## P11.4c: main.m3u8 and the HLS segments
+- jf-media `HlsVariant` (`StreamState.SegmentLength`, the main playlist
+  request and the segment plan from one set of inputs),
+  `RemuxSource::open_job` (probes the job's source and packages its
+  chosen streams).
+- jf-api `GET /Videos/{itemId}/main.m3u8` and
+  `GET /Videos/{itemId}/hls1/{playlistId}/{segmentId}.{container}`
+  (`hls_segment`: fMP4 init and media segments and MPEG-TS segments cut on
+  request on a blocking thread), `HlsJobs` (open playbacks in `AppState`:
+  idle limit, replacement per device and play session, a cap),
+  `file_response::memory_file`, `ApiRoute::mount_path` and
+  `dotted_parameter` for two-parameter route segments,
+  `encoding_query::read_video` with each action's required parameters.
+- Tests: `tests/hls_segments.rs` fetches every segment of
+  `h264_aac_subs.mkv` through the router; the fMP4 concatenation reads
+  back in jellyfin-ffmpeg with the source's packets, the MPEG-TS one with
+  their counts. jf-probe is a dev-dependency of jf-api.

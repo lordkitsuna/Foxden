@@ -104,7 +104,10 @@ async fn a_remux_gets_its_master_playlist(pool: PgPool) {
     let answer = call(&f, "GET", &master(&f, query), Some("admin-token")).await;
     assert_eq!(answer.status, StatusCode::OK, "{}", answer.body);
     let content_type = answer.headers.get(header::CONTENT_TYPE).expect("type");
-    assert_eq!(content_type, "application/vnd.apple.mpegurl");
+    assert_eq!(
+        content_type, "application/vnd.apple.mpegurl",
+        "playlist type"
+    );
     assert_eq!(answer.headers.get(header::EXPIRES).expect("expires"), "0");
     let mut lines = answer.body.lines();
     assert_eq!(lines.next(), Some("#EXTM3U"));

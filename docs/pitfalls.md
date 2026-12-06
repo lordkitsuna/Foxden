@@ -472,3 +472,17 @@ SQL were never affected.
   at hand.
 - The level 5.0 entry replaces the `CODECS` field in the whole first
   entry text, as Jellyfin's `ReplacePlaylistCodecsField` does.
+
+## HLS segments (jf-api `hls_segment`, `HlsJobs`)
+
+- A route segment holding two parameters (`{segmentId}.{container}`)
+  cannot be mounted in axum as written: `ApiRoute::mount_path` mounts it
+  as one parameter named `segmentId.container`; split it with
+  `api_route::dotted_parameter`. The route table keeps the spec's path.
+- The playlist and the segments must be cut by the same plan: both come
+  from `HlsVariant` with the stored keyframes and the request's segment
+  length and `User-Agent`. A client that changes either between the
+  playlist and its segments gets segments that do not line up (Jellyfin
+  has the same dependency through ffmpeg's arguments).
+- Segment work runs on a blocking thread under the playback's slot lock;
+  never hold that lock on an async thread.
