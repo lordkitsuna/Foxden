@@ -10,6 +10,7 @@ chrono = { workspace = true }
 jf-core = { path = "../jf-core" }
 jf-db = { path = "../jf-db" }
 jf-naming = { path = "../jf-naming" }
+jf-images = { path = "../jf-images" }
 jf-probe = { path = "../jf-probe" }
 notify = { workspace = true }
 quick-xml = { workspace = true }
@@ -21,6 +22,7 @@ tracing = { workspace = true }
 
 [dev-dependencies]
 criterion = { workspace = true }
+image = { workspace = true }
 sqlx = { workspace = true }
 tempfile = { workspace = true }
 uuid = { workspace = true }

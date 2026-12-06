@@ -9,6 +9,7 @@ use jf_core::ItemImage;
 use jf_core::ItemKind;
 use jf_model::JfGuid;
 use jf_model::generated::enums::ImageType;
+use jf_model::generated::enums::ItemFields;
 use jf_model::generated::objects::BaseItemDto;
 
 use crate::DtoOptions;
@@ -121,6 +122,9 @@ pub fn add_image_fields(
         }
         dto.image_tags = Some(tags);
     }
+    if options.contains_field(ItemFields::PrimaryImageAspectRatio) {
+        dto.primary_image_aspect_ratio = primary_image_aspect_ratio(item);
+    }
     add_related_tags(dto, item, related, &mut fields);
     add_inherited(dto, item, options, related, &mut fields);
     let blurhashes = serde_json::to_value(&fields.blurhashes).expect("strings serialize");
@@ -145,9 +149,50 @@ fn add_related_tags(
         ItemKind::Episode | ItemKind::Season => {
             if let Some(series) = item.links.series_id.and_then(|id| related.item(id)) {
                 dto.series_primary_image_tag = fields.primary_tag(series);
+                // Shown with the series poster, so its shape (whatever
+                // the fields asked for).
+                let own_primary = dto
+                    .image_tags
+                    .as_ref()
+                    .is_some_and(|tags| tags.contains_key(jf_core::ImageType::Primary.as_str()));
+                if !own_primary {
+                    dto.primary_image_aspect_ratio = primary_image_aspect_ratio(series);
+                }
             }
         }
         _ => {}
+    }
+}
+
+/// `GetPrimaryImageAspectRatio`: the primary image's width over height;
+/// the kind's usual shape for an image not fetched yet or of unknown size.
+fn primary_image_aspect_ratio(item: &Item) -> Option<f64> {
+    let image = first_of(item, jf_core::ImageType::Primary)?;
+    let is_file = std::path::Path::new(&image.path).is_absolute();
+    if is_file && image.width > 0 && image.height > 0 {
+        return Some(f64::from(image.width) / f64::from(image.height));
+    }
+    Some(default_aspect_ratio(item.kind))
+}
+
+/// `GetDefaultPrimaryImageAspectRatio` of each kind (0 when it has none).
+const fn default_aspect_ratio(kind: ItemKind) -> f64 {
+    match kind {
+        ItemKind::Movie
+        | ItemKind::Trailer
+        | ItemKind::BoxSet
+        | ItemKind::Series
+        | ItemKind::Season
+        | ItemKind::Person
+        | ItemKind::Year => 2.0 / 3.0,
+        ItemKind::Episode | ItemKind::Studio => 16.0 / 9.0,
+        ItemKind::Audio
+        | ItemKind::MusicAlbum
+        | ItemKind::MusicArtist
+        | ItemKind::Playlist
+        | ItemKind::Genre
+        | ItemKind::MusicGenre => 1.0,
+        _ => 0.0,
     }
 }
 

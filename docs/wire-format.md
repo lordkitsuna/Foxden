@@ -1274,4 +1274,15 @@ P9.1b (`jf_api::image_tags`).
   when the item has none fill `ParentLogo*`, `ParentThumb*` and
   `ParentBackdrop*`. Art is never inherited (Jellyfin's "Emby apps are
   not using this").
-- `PrimaryImageAspectRatio` needs image sizes: P9.2.
+- `PrimaryImageAspectRatio` (with the field): the primary image's width
+  over height; for a URL not fetched yet or an unknown size, the kind's
+  default (`GetDefaultPrimaryImageAspectRatio`: 2/3 movies, trailers,
+  collections, series, seasons, people, years; 16/9 episodes and studios;
+  1 music, playlists, genres; else 0). Episodes and seasons without an
+  own primary tag (or without image tags at all) always get the series'
+  ratio, field asked for or not, as Jellyfin does.
+- `ImageBlurHashes` never lists an empty hash (images that could not be
+  read store one so scans do not retry them).
+- Image sizes ignore nothing: the EXIF orientation is applied (Jellyfin's
+  Skia size check reads the raw size, so rotated photos got the wrong
+  ratio; ADR 0012).

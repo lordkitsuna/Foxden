@@ -694,6 +694,19 @@ async fn nfo_artwork_fills_kinds_without_folder_artwork(pool: PgPool) {
         ],
         "folder fanart wins, a missing file or a folder is skipped"
     );
+    let stored = f
+        .database
+        .items()
+        .get(heat_id)
+        .await
+        .expect("reads")
+        .expect("stored");
+    let remote = stored
+        .images
+        .iter()
+        .find(|image| image.path.starts_with("https:"))
+        .expect("the URL");
+    assert_eq!(remote.blurhash, None, "a URL is not read on scans");
     let report = f.scan(6).await;
     assert_eq!(report.rows_written, 0, "kept while the NFO is unchanged");
     assert_eq!(images().await, first);
@@ -774,4 +787,72 @@ async fn video_pictures_fill_missing_kinds(pool: PgPool) {
     f.scan(7).await;
     let after: Vec<ImageSource> = images().await.iter().map(|image| image.source).collect();
     assert_eq!(after, [ImageSource::Folder], "folder artwork wins");
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn image_sizes_and_blurhashes_are_read_once(pool: PgPool) {
+    let f = Fixture::new(pool).await;
+    let heat = f.media().join("Heat (1995)");
+    image::RgbImage::from_fn(300, 450, |x, y| {
+        image::Rgb([
+            u8::try_from(x % 256).expect("byte"),
+            u8::try_from(y % 256).expect("byte"),
+            90,
+        ])
+    })
+    .save(heat.join("poster.png"))
+    .expect("poster");
+    fs::write(heat.join("fanart.jpg"), "not an image").expect("fanart");
+    f.scan(5).await;
+    let heat_id = ItemId::from_key(
+        ItemKind::Movie,
+        &heat.join("Heat (1995).mp4").to_string_lossy(),
+        DATA_DIR,
+        PathCase::Sensitive,
+    )
+    .expect("id");
+    let facts = async || {
+        let item = f
+            .database
+            .items()
+            .get(heat_id)
+            .await
+            .expect("reads")
+            .expect("stored");
+        let mut found: Vec<(ImageType, i32, i32, Option<String>)> = item
+            .images
+            .into_iter()
+            .map(|image| (image.kind, image.width, image.height, image.blurhash))
+            .collect();
+        found.sort();
+        found
+    };
+    let first = facts().await;
+    assert_eq!(first.len(), 2);
+    let (kind, width, height, hash) = &first[0];
+    assert_eq!((*kind, *width, *height), (ImageType::Primary, 300, 450));
+    assert!(
+        hash.as_deref().is_some_and(|hash| hash.len() > 6),
+        "{hash:?}"
+    );
+    assert_eq!(
+        first[1],
+        (ImageType::Backdrop, 0, 0, Some(String::new())),
+        "an unreadable file is marked as tried"
+    );
+    // Same size and time, other content: only a reread would notice.
+    let poster = heat.join("poster.png");
+    let modified = fs::metadata(&poster)
+        .and_then(|meta| meta.modified())
+        .expect("time");
+    let size = fs::metadata(&poster).expect("size").len();
+    fs::write(&poster, vec![0; usize::try_from(size).expect("small")]).expect("overwrite");
+    fs::File::options()
+        .write(true)
+        .open(&poster)
+        .expect("opens")
+        .set_modified(modified)
+        .expect("touch");
+    assert_eq!(f.scan(6).await.rows_written, 0, "nothing read again");
+    assert_eq!(facts().await, first);
 }

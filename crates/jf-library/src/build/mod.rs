@@ -5,6 +5,7 @@ mod audio_cover;
 mod build_context;
 mod extra_items;
 mod extracted_image;
+mod image_facts;
 mod key_assignment;
 mod library_items;
 mod local_metadata;
@@ -20,6 +21,7 @@ mod video_images;
 
 pub use build_context::BuildContext;
 pub use build_context::SortSettings;
+pub use image_facts::read_image_facts;
 pub use key_assignment::assign_keys;
 pub use library_items::library_items;
 pub use local_metadata::LocalMetadataOptions;

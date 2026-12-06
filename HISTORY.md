@@ -1537,3 +1537,19 @@ commit hashes here; `git log --oneline` has them.
 - Tests: unit tests in `video_images`, `extracted_image`;
   `jf-probe/tests/embedded_pictures.rs`, `library_scan.rs`;
   mutation-checked. P9.1 is done.
+
+## P9.2a: image sizes and blurhashes
+- PLAN: P9.2 split into a (facts on scans), b (processing and cache),
+  c (JPEG XL, was P9.2b).
+- Added `image` 0.25.10 (MIT/Apache; bmp, gif, ico, jpeg, png, tiff,
+  webp decoders) to jf-images.
+- jf-images `blurhash::encode` (matches woltapp's C encoder on test
+  patterns) and `ImageFacts::read` (content-sniffed decode, EXIF
+  orientation applied, Jellyfin's component counts, 128 px sample).
+- jf-library `build::read_image_facts` after probing: local images
+  without a blurhash, in parallel on blocking threads; failures store
+  size 0 and an empty blurhash (not retried while unchanged).
+- jf-api `PrimaryImageAspectRatio` (own image, kind defaults, the series'
+  ratio for episodes and seasons without a primary).
+- Tests: `jf-images/tests/{blurhash,image_facts}.rs`, `library_scan.rs`,
+  `jf-api/tests/image_fields.rs`; mutation-checked.

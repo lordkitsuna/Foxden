@@ -122,6 +122,7 @@ pub async fn scan_library(
         person_ids,
     };
     build::probe_media(&mut items, &stored, &probe).await;
+    build::read_image_facts(&mut items, settings.parallelism).await;
     build::assign_parental_ratings(&mut items, settings.metadata_country_code);
     build::assign_keys(&mut items, &context);
     progress(80.0);

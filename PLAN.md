@@ -648,8 +648,13 @@ Sources: `Emby.Server.Implementations/Library` (10.2K, resolvers 2.5K),
   - P9.1e Video embedded images (`EmbeddedImageProvider`): Matroska
     image attachments and MP4 cover art as primary, backdrop and logo.
 - P9.2 Processing: decode, resize/crop, JPEG/PNG/WebP output, blurhash, cache
-  keyed like Jellyfin's image tags (plus the output format).
-- P9.2b JPEG XL output (ADR 0008), optional at build time: features
+  keyed like Jellyfin's image tags (plus the output format). Split:
+  - P9.2a Image facts on scans: jf-images reads sizes and blurhashes
+    (Jellyfin's component counts, 128 px sample), scans fill them for
+    local images lacking them (failures stored as an empty blurhash, not
+    retried while the file is unchanged); `PrimaryImageAspectRatio`.
+  - P9.2b Processing and the processed-image cache.
+- P9.2c JPEG XL output (ADR 0008), optional at build time: features
   `jxl-libjxl` (default; libjxl via `jpegxl-rs`, vendored) or `jxl-rust`
   (pure-Rust `jxl-encoder`, AGPL-3.0; About page shows licence + source
   link), or neither; both = compile error; one `JxlEncoder` trait in

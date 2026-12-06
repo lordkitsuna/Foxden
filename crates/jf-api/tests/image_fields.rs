@@ -258,3 +258,57 @@ async fn libraries_owners_and_where_inheriting_stops(pool: PgPool) {
         "an extra's owner"
     );
 }
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn primary_image_aspect_ratio(pool: PgPool) {
+    let f = fixture(pool).await;
+    let ratio = |dto: &Value| dto["PrimaryImageAspectRatio"].as_f64();
+    let mut poster = image(ImageType::Primary, "/movies/poster.jpg", 1);
+    (poster.width, poster.height) = (400, 600);
+    let heat = with_images(&f, &f.heat, vec![poster.clone()]).await;
+    assert_eq!(ratio(&dto(&f, &heat, "").await), None, "not asked for");
+    let field = "fields=PrimaryImageAspectRatio";
+    assert_eq!(ratio(&dto(&f, &heat, field).await), Some(400.0 / 600.0));
+    poster.width = 0;
+    let heat = with_images(&f, &heat, vec![poster]).await;
+    assert_eq!(
+        ratio(&dto(&f, &heat, field).await),
+        Some(2.0 / 3.0),
+        "unknown size: a movie's shape"
+    );
+    let mut remote = image(ImageType::Primary, "https://images.example/a.jpg", 1);
+    (remote.width, remote.height) = (1000, 1000);
+    let alien = with_images(&f, &f.alien, vec![remote]).await;
+    assert_eq!(
+        ratio(&dto(&f, &alien, field).await),
+        Some(2.0 / 3.0),
+        "a URL"
+    );
+    let bare = dto(&f, &f.bluey, field).await;
+    assert_eq!(ratio(&bare), None, "no primary image");
+
+    let (series, episodes) = add_show(&f).await;
+    let mut series_poster = image(ImageType::Primary, "/kids/show/poster.jpg", 2);
+    (series_poster.width, series_poster.height) = (680, 1000);
+    with_images(&f, &series, vec![series_poster]).await;
+    let episode = dto(&f, &episodes[0], "").await;
+    assert_eq!(
+        ratio(&episode),
+        Some(0.68),
+        "an episode without a primary shows the series' shape, asked or not"
+    );
+    let mut still = image(ImageType::Primary, "/kids/show/still.jpg", 3);
+    (still.width, still.height) = (1920, 1080);
+    let episode = with_images(&f, &episodes[0], vec![still]).await;
+    assert_eq!(ratio(&dto(&f, &episode, "").await), None);
+    assert_eq!(
+        ratio(&dto(&f, &episode, field).await),
+        Some(1920.0 / 1080.0)
+    );
+    let no_tags = dto(&f, &episode, "enableImages=false").await;
+    assert_eq!(
+        ratio(&no_tags),
+        Some(0.68),
+        "without image tags the series' shape is used"
+    );
+}
