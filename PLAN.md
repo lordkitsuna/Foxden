@@ -642,7 +642,9 @@ Sources: `Emby.Server.Implementations/Library` (10.2K, resolvers 2.5K),
     and the series/album/parent image tags and ids.
   - P9.1c Embedded cover art (audio attached pictures) extracted to the
     cache as the item's primary image.
-  - P9.1d NFO image URLs fetched into the cache on first use.
+  - P9.1d Scans store the images NFOs name (`ImageSource`: local paths,
+    and URLs kept as the image path) for kinds without folder artwork;
+    fetching a URL on first use is part of P9.3.
   - P9.1e Video embedded images (`EmbeddedImageProvider`): Matroska
     cover attachments and attached-picture streams of video files
     (jf-probe keeps only audio picture bytes so far).
@@ -661,7 +663,10 @@ Sources: `Emby.Server.Implementations/Library` (10.2K, resolvers 2.5K),
   `deny.toml` allows AGPL-3.0 for `jxl-encoder` only.
 - P9.3 `ImageController` part 1 (item images, GET/HEAD with all size params).
   A stored image whose file is gone (a cleared cache) answers as Jellyfin
-  does; extracted covers come back on the track's next probe.
+  does; extracted covers come back on the track's next probe. NFO image
+  URLs are fetched into the cache on first request (`ConvertImageToLocal`:
+  each `|`-separated URL in turn; on 404/403 for all, the image row is
+  removed so it is not retried until the NFO changes).
 - P9.4 `ImageController` part 2 (user, person, genre... images; upload/delete).
 
 ### Phase 10: Playback I: decisions and direct play (jf-media)

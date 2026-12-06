@@ -319,6 +319,7 @@ async fn images_save_in_order_and_rewrite_only_changes(pool: PgPool) {
     ];
     movie.images[0].width = 1000;
     movie.images[0].blurhash = Some("LEHV6n".to_owned());
+    movie.images[0].source = jf_core::ImageSource::Nfo;
     let items = database.items();
     items
         .save_many(std::slice::from_ref(&movie))
@@ -368,5 +369,21 @@ async fn images_save_in_order_and_rewrite_only_changes(pool: PgPool) {
             .images
             .iter()
             .any(|image| image.path == "/movies/Heat-background.jpg")
+    );
+    movie.images[0].source = jf_core::ImageSource::Embedded;
+    assert_eq!(
+        items
+            .save_many(std::slice::from_ref(&movie))
+            .await
+            .expect("saves"),
+        1,
+        "a changed source"
+    );
+    let stored = items.get(movie.id).await.expect("reads").expect("stored");
+    assert!(
+        stored
+            .images
+            .iter()
+            .any(|image| image.source == jf_core::ImageSource::Embedded)
     );
 }

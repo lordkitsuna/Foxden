@@ -3,6 +3,7 @@
 use chrono::DateTime;
 use chrono::Utc;
 
+use crate::ImageSource;
 use crate::ImageType;
 
 /// An image file of an item; images of one kind are in order (backdrops
@@ -17,10 +18,11 @@ pub struct ItemImage {
     pub width: i32,
     pub height: i32,
     pub blurhash: Option<String>,
+    pub source: ImageSource,
 }
 
 impl ItemImage {
-    /// An image at `path` not read yet.
+    /// Folder artwork at `path`, not read yet.
     #[must_use]
     pub const fn new(kind: ImageType, path: String, date_modified: Option<DateTime<Utc>>) -> Self {
         Self {
@@ -30,6 +32,7 @@ impl ItemImage {
             width: 0,
             height: 0,
             blurhash: None,
+            source: ImageSource::Folder,
         }
     }
 

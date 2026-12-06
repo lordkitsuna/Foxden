@@ -5,7 +5,8 @@
 //! rescan), else from what the build found. The item's NFO is read when
 //! the item is new or the NFO changed after the item's last refresh, and
 //! merged the way Jellyfin's scan merges local metadata; the refresh time
-//! is then set. Reads run in parallel, `parallelism` at once.
+//! is then set; a read NFO's images replace the item's earlier NFO images
+//! (`apply_nfo_artwork`). Reads run in parallel, `parallelism` at once.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -20,9 +21,11 @@ use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
 
 use crate::build::ScannedItem;
+use crate::build::nfo_artwork;
 use crate::metadata;
 use crate::metadata::ItemMetadata;
 use crate::metadata::MediaKind;
+use crate::metadata::NfoImage;
 use crate::metadata::PersonIds;
 
 /// How local metadata is applied.
@@ -75,9 +78,10 @@ pub async fn apply_local_metadata(
             let local = parse(scanned.item.kind, document);
             metadata::apply_local_metadata(
                 &mut merged,
-                Some(&local),
+                Some(&local.metadata),
                 media_kind(scanned.item.kind),
             );
+            nfo_artwork::apply_nfo_artwork(&mut scanned.item, &local.images, options.now);
             refreshed = Some(options.now);
         }
         metadata::set_item_metadata(&mut scanned.item, &merged, &options.person_ids);
@@ -121,16 +125,50 @@ async fn read_if_newer(job: NfoJob) -> Option<(usize, String)> {
     }
 }
 
+/// What an NFO gives an item.
+struct ParsedNfo {
+    metadata: ItemMetadata,
+    images: Vec<NfoImage>,
+}
+
 /// The NFO reader for the item's kind.
-fn parse(kind: ItemKind, document: &str) -> ItemMetadata {
+fn parse(kind: ItemKind, document: &str) -> ParsedNfo {
     match kind {
         ItemKind::Movie | ItemKind::Video | ItemKind::MusicVideo => {
-            ItemMetadata::from_movie(&metadata::read_movie(document))
+            let nfo = metadata::read_movie(document);
+            ParsedNfo {
+                metadata: ItemMetadata::from_movie(&nfo),
+                images: nfo.common.images,
+            }
         }
-        ItemKind::Series => ItemMetadata::from_series(&metadata::read_series(document)),
-        ItemKind::Season => ItemMetadata::from_season(&metadata::read_season(document)),
-        ItemKind::Episode => ItemMetadata::from_episode(&metadata::read_episode(document)),
-        _ => ItemMetadata::from_nfo(&metadata::read_item_nfo(document)),
+        ItemKind::Series => {
+            let nfo = metadata::read_series(document);
+            ParsedNfo {
+                metadata: ItemMetadata::from_series(&nfo),
+                images: nfo.common.images,
+            }
+        }
+        ItemKind::Season => {
+            let nfo = metadata::read_season(document);
+            ParsedNfo {
+                metadata: ItemMetadata::from_season(&nfo),
+                images: nfo.common.images,
+            }
+        }
+        ItemKind::Episode => {
+            let nfo = metadata::read_episode(document);
+            ParsedNfo {
+                metadata: ItemMetadata::from_episode(&nfo),
+                images: nfo.common.images,
+            }
+        }
+        _ => {
+            let nfo = metadata::read_item_nfo(document);
+            ParsedNfo {
+                metadata: ItemMetadata::from_nfo(&nfo),
+                images: nfo.images,
+            }
+        }
     }
 }
 

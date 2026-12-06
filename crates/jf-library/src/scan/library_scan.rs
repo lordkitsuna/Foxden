@@ -13,6 +13,7 @@ use std::path::PathBuf;
 
 use chrono::DateTime;
 use chrono::Utc;
+use jf_core::ImageSource;
 use jf_core::ImageType;
 use jf_core::Item;
 use jf_core::ItemId;
@@ -204,14 +205,14 @@ fn carry_over(item: &mut Item, previous: &Item) {
             image.blurhash.clone_from(&known.blurhash);
         }
     }
-    // Extracted cover art (tracks have no local images): kept until the
-    // file is probed again.
-    if build::has_covers(item) {
-        let covers = previous
-            .images
-            .iter()
-            .filter(|image| image.kind == ImageType::Primary);
-        item.images.extend(covers.cloned());
+    // Images from other sources stay until their source is read again
+    // (NFO, probe), unless folder artwork now covers their kind.
+    // The build found only folder artwork.
+    let folder_kinds: Vec<ImageType> = item.images.iter().map(|image| image.kind).collect();
+    for image in &previous.images {
+        if image.source != ImageSource::Folder && !folder_kinds.contains(&image.kind) {
+            item.images.push(image.clone());
+        }
     }
     item.dates.date_last_saved = previous.dates.date_last_saved;
     item.dates.date_last_media_added = previous.dates.date_last_media_added;

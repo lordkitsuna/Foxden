@@ -9,13 +9,13 @@ mod library_items;
 mod local_metadata;
 mod movie_items;
 mod music_items;
+mod nfo_artwork;
 mod parental_ratings;
 mod probing;
 mod root_items;
 mod scanned_item;
 mod series_items;
 
-pub use audio_cover::has_covers;
 pub use build_context::BuildContext;
 pub use build_context::SortSettings;
 pub use key_assignment::assign_keys;

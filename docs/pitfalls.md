@@ -200,3 +200,12 @@ microseconds (sqlx truncates when encoding). The walk truncates entry
 times to microseconds, so a time read back from the database compares
 equal to a fresh one in Rust (image carry-over needs it). Comparisons in
 SQL were never affected.
+
+## Item images (`item_images`)
+- Each image has a `source` (`ImageSource`). Scans rebuild only `Folder`
+  images; `Embedded` (extracted covers) and `Nfo` images are carried over
+  until the file is probed or the NFO is read again, and dropped when
+  folder artwork of their kind appears. Code that adds images from a new
+  source must give it its own `ImageSource` (and migration value).
+- An `Nfo` image's path may be a URL (fetched into the cache on first
+  request, P9.3), not a file: check before opening it.

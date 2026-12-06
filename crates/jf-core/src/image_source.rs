@@ -1,0 +1,16 @@
+//! `ImageSource`: where an item image came from.
+
+use crate::name_enum::name_enum;
+
+name_enum! {
+    /// Where an item image came from; scans rebuild folder artwork each
+    /// time and keep the others until their source is read again.
+    pub enum ImageSource {
+        /// Artwork files found beside the media.
+        Folder,
+        /// A picture embedded in the media file, extracted to the cache.
+        Embedded,
+        /// An NFO `<thumb>`: a local path or a URL fetched on first use.
+        Nfo,
+    }
+}

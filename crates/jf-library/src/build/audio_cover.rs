@@ -15,6 +15,7 @@ use std::path::PathBuf;
 use chrono::DateTime;
 use chrono::SubsecRound;
 use chrono::Utc;
+use jf_core::ImageSource;
 use jf_core::ImageType;
 use jf_core::Item;
 use jf_core::ItemImage;
@@ -71,11 +72,14 @@ impl AudioCover {
     #[must_use]
     pub fn save(self) -> Option<ItemImage> {
         match write_once(&self.path, &self.data) {
-            Ok(modified) => Some(ItemImage::new(
-                ImageType::Primary,
-                self.path.to_string_lossy().into_owned(),
-                Some(modified),
-            )),
+            Ok(modified) => Some(ItemImage {
+                source: ImageSource::Embedded,
+                ..ItemImage::new(
+                    ImageType::Primary,
+                    self.path.to_string_lossy().into_owned(),
+                    Some(modified),
+                )
+            }),
             Err(error) => {
                 tracing::warn!(file = %self.path.display(), %error, "cannot save embedded cover art");
                 None
@@ -85,8 +89,7 @@ impl AudioCover {
 }
 
 /// Items Jellyfin extracts covers for (`item is Audio`).
-#[must_use]
-pub const fn has_covers(item: &Item) -> bool {
+const fn has_covers(item: &Item) -> bool {
     matches!(item.kind, ItemKind::Audio | ItemKind::AudioBook)
 }
 

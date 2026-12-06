@@ -1506,3 +1506,18 @@ commit hashes here; `git log --oneline` has them.
 - Tests: unit tests in `audio_cover`, `jf-probe/tests/embedded_pictures.rs`,
   `jf-library/tests/library_scan.rs`; mutation-checked (the "no own
   primary" condition was always true: removed).
+
+## P9.1d: NFO images on scans
+- jf-core `ImageSource` (Folder, Embedded, Nfo) on `ItemImage`;
+  migration 0013 adds `item_images.source`.
+- jf-library `build::apply_nfo_artwork`: a read NFO's `<thumb>` images
+  replace its earlier ones, only for kinds without folder artwork (folder
+  files always win; Jellyfin lets a local NFO path win until the next
+  refresh). URLs are stored as the path, dated by the scan that first saw
+  them (the date goes into the image tag); local paths must be existing
+  files. Scans carry `Embedded`/`Nfo` images over until their source is
+  read again; reprobes replace only `Embedded` ones.
+- PLAN: fetching NFO URLs on first use moves to P9.3. P9.1 is done.
+- Tests: `jf-library/tests/library_scan.rs`, unit tests in
+  `nfo_artwork`, `jf-db/tests/item_writes.rs`; mutation-checked (the
+  carry-over's folder-source check was implied: simplified).

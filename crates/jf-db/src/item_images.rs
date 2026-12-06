@@ -6,6 +6,7 @@ use std::collections::HashMap;
 
 use chrono::DateTime;
 use chrono::Utc;
+use jf_core::ImageSource;
 use jf_core::ImageType;
 use jf_core::Item;
 use jf_core::ItemImage;
@@ -23,7 +24,7 @@ pub(crate) async fn load_images(
 ) -> Result<(), Error> {
     let ids: Vec<Uuid> = items.iter().map(|item| item.id.as_uuid()).collect();
     let rows = sqlx::query!(
-        "SELECT item_id, image_type, path, date_modified, width, height, blurhash
+        "SELECT item_id, image_type, path, date_modified, width, height, blurhash, source
          FROM item_images WHERE item_id = ANY($1) ORDER BY item_id, image_type, image_index",
         &ids,
     )
@@ -31,7 +32,10 @@ pub(crate) async fn load_images(
     .await?;
     for row in rows {
         // The table's check only admits `ImageType` names.
-        let Ok(kind) = row.image_type.parse::<ImageType>() else {
+        let (Ok(kind), Ok(source)) = (
+            row.image_type.parse::<ImageType>(),
+            row.source.parse::<ImageSource>(),
+        ) else {
             continue;
         };
         items[index[&row.item_id]].images.push(ItemImage {
@@ -41,6 +45,7 @@ pub(crate) async fn load_images(
             width: row.width,
             height: row.height,
             blurhash: row.blurhash,
+            source,
         });
     }
     Ok(())
@@ -57,6 +62,7 @@ struct ImageColumns<'a> {
     widths: Vec<i32>,
     heights: Vec<i32>,
     blurhashes: Vec<Option<&'a str>>,
+    sources: Vec<&'static str>,
 }
 
 fn image_columns(items: &[Item]) -> ImageColumns<'_> {
@@ -73,6 +79,7 @@ fn image_columns(items: &[Item]) -> ImageColumns<'_> {
             columns.widths.push(image.width);
             columns.heights.push(image.height);
             columns.blurhashes.push(image.blurhash.as_deref());
+            columns.sources.push(image.source.as_str());
             *count += 1;
         }
     }
@@ -90,9 +97,9 @@ pub(crate) async fn save_images(
     let written = sqlx::query_scalar!(
         r#"WITH wanted AS (
                SELECT * FROM unnest($2::uuid[], $3::text[], $4::integer[], $5::text[],
-                   $6::timestamptz[], $7::integer[], $8::integer[], $9::text[])
+                   $6::timestamptz[], $7::integer[], $8::integer[], $9::text[], $10::text[])
                    AS wanted (item_id, image_type, image_index, path, date_modified, width,
-                       height, blurhash)
+                       height, blurhash, source)
            ), removed AS (
                DELETE FROM item_images old WHERE old.item_id = ANY($1)
                    AND NOT EXISTS (SELECT 1 FROM wanted WHERE wanted.item_id = old.item_id
@@ -101,18 +108,19 @@ pub(crate) async fn save_images(
                RETURNING 1
            ), saved AS (
                INSERT INTO item_images (item_id, image_type, image_index, path, date_modified,
-                   width, height, blurhash)
+                   width, height, blurhash, source)
                SELECT * FROM wanted
                ON CONFLICT (item_id, image_type, image_index) DO UPDATE SET
                    path = EXCLUDED.path,
                    date_modified = EXCLUDED.date_modified,
                    width = EXCLUDED.width,
                    height = EXCLUDED.height,
-                   blurhash = EXCLUDED.blurhash
+                   blurhash = EXCLUDED.blurhash,
+                   source = EXCLUDED.source
                WHERE (item_images.path, item_images.date_modified, item_images.width,
-                      item_images.height, item_images.blurhash)
+                      item_images.height, item_images.blurhash, item_images.source)
                    IS DISTINCT FROM (EXCLUDED.path, EXCLUDED.date_modified, EXCLUDED.width,
-                      EXCLUDED.height, EXCLUDED.blurhash)
+                      EXCLUDED.height, EXCLUDED.blurhash, EXCLUDED.source)
                RETURNING 1
            )
            SELECT (SELECT count(*) FROM removed) + (SELECT count(*) FROM saved) AS "written!""#,
@@ -125,6 +133,7 @@ pub(crate) async fn save_images(
         &columns.widths,
         &columns.heights,
         &columns.blurhashes as &[Option<&str>],
+        &columns.sources as &[&str],
     )
     .fetch_one(&mut *connection)
     .await?;

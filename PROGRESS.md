@@ -82,7 +82,9 @@ Phase 9 (images) has started; P9.1 is split into a-d. P9.1a stores each
 item's local artwork on scans (`Item::images`, `item_images`). P9.1b sends
 image tags in item DTOs (`jf_api::image_tags`). P9.1c saves the cover art
 embedded in tracks to `<cache>/extracted-audio-images` as their primary
-image (`build::audio_cover`, jf-probe `ProbeResult::pictures`).
+image (`build::audio_cover`, jf-probe `ProbeResult::pictures`). P9.1d
+stores the images NFOs name (`build::apply_nfo_artwork`; URLs are fetched
+in P9.3); each image records its `ImageSource`. P9.1 is done.
 Phase 7 (library scanning) is in progress: P7.0 gives jf-db a scan
 write path: batch saves (`ItemRepository::save_many`) and ancestor writes
 (`save_ancestors`, subtree moves in `set_ancestors`) that rewrite only
@@ -136,4 +138,5 @@ for P20.9. ADR 0012: wire shape stays exact, values parsed from user data
 may be corrected.
 
 ## Next
-P9.1d: NFO image URLs fetched into the cache on first use.
+P9.2: image processing (decode, resize/crop, JPEG/PNG/WebP output,
+blurhash, cache keyed like Jellyfin's image tags).

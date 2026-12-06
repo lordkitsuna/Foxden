@@ -16,7 +16,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use jf_core::FileData;
-use jf_core::ImageType;
+use jf_core::ImageSource;
 use jf_core::Item;
 use jf_core::ItemId;
 use jf_core::ItemImage;
@@ -30,7 +30,6 @@ use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
 
 use crate::build::ScannedItem;
-use crate::build::audio_cover;
 use crate::build::audio_cover::AudioCover;
 use crate::metadata;
 use crate::metadata::AudioTagOptions;
@@ -84,10 +83,9 @@ pub async fn probe_media(
         let item = &mut items[index].item;
         let is_new = !stored.contains_key(&item.id);
         apply_probe(item, &found, is_new, options);
-        if audio_cover::has_covers(item) {
-            // A reprobed track's cover replaces the one carried over.
-            item.images.retain(|image| image.kind != ImageType::Primary);
-        }
+        // A reprobed file's pictures replace those carried over.
+        item.images
+            .retain(|image| image.source != ImageSource::Embedded);
         let pictures = std::mem::take(&mut found.result.pictures);
         if let Some(cover) = AudioCover::from_probe(item, &found.info, pictures, options.cache_dir)
         {

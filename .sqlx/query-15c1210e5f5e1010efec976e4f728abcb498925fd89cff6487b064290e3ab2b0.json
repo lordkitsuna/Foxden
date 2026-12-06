@@ -1,0 +1,32 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH wanted AS (\n               SELECT * FROM unnest($2::uuid[], $3::text[], $4::integer[], $5::text[],\n                   $6::timestamptz[], $7::integer[], $8::integer[], $9::text[], $10::text[])\n                   AS wanted (item_id, image_type, image_index, path, date_modified, width,\n                       height, blurhash, source)\n           ), removed AS (\n               DELETE FROM item_images old WHERE old.item_id = ANY($1)\n                   AND NOT EXISTS (SELECT 1 FROM wanted WHERE wanted.item_id = old.item_id\n                       AND wanted.image_type = old.image_type\n                       AND wanted.image_index = old.image_index)\n               RETURNING 1\n           ), saved AS (\n               INSERT INTO item_images (item_id, image_type, image_index, path, date_modified,\n                   width, height, blurhash, source)\n               SELECT * FROM wanted\n               ON CONFLICT (item_id, image_type, image_index) DO UPDATE SET\n                   path = EXCLUDED.path,\n                   date_modified = EXCLUDED.date_modified,\n                   width = EXCLUDED.width,\n                   height = EXCLUDED.height,\n                   blurhash = EXCLUDED.blurhash,\n                   source = EXCLUDED.source\n               WHERE (item_images.path, item_images.date_modified, item_images.width,\n                      item_images.height, item_images.blurhash, item_images.source)\n                   IS DISTINCT FROM (EXCLUDED.path, EXCLUDED.date_modified, EXCLUDED.width,\n                      EXCLUDED.height, EXCLUDED.blurhash, EXCLUDED.source)\n               RETURNING 1\n           )\n           SELECT (SELECT count(*) FROM removed) + (SELECT count(*) FROM saved) AS \"written!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "written!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "UuidArray",
+        "TextArray",
+        "Int4Array",
+        "TextArray",
+        "TimestamptzArray",
+        "Int4Array",
+        "Int4Array",
+        "TextArray",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "15c1210e5f5e1010efec976e4f728abcb498925fd89cff6487b064290e3ab2b0"
+}

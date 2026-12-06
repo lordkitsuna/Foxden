@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 
 use chrono::Utc;
+use jf_core::ImageSource;
 use jf_core::ImageType;
 use jf_core::ItemId;
 use jf_core::ItemKind;
@@ -622,4 +623,110 @@ async fn embedded_cover_art_is_extracted_and_kept(pool: PgPool) {
         .expect("touch");
     f.scan(70).await;
     assert_eq!(images().await, extracted, "reprobed: the same cached file");
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn nfo_artwork_fills_kinds_without_folder_artwork(pool: PgPool) {
+    let f = Fixture::new(pool).await;
+    let heat = f.media().join("Heat (1995)");
+    fs::write(heat.join("fanart.jpg"), "image").expect("fanart");
+    let banner = f.dir.path().join("elsewhere/banner.jpg");
+    fs::create_dir_all(banner.parent().expect("parent")).expect("folder");
+    fs::write(&banner, "image").expect("banner");
+    let nfo = heat.join("movie.nfo");
+    fs::write(
+        &nfo,
+        format!(
+            "<movie><title>Heat</title>\
+             <thumb aspect=\"poster\">https://images.example/heat.jpg</thumb>\
+             <thumb aspect=\"banner\">file://{}</thumb>\
+             <thumb aspect=\"clearlogo\">/nowhere/logo.png</thumb>\
+             <thumb aspect=\"clearart\">{}</thumb>\
+             <fanart><thumb>https://images.example/fanart.jpg</thumb></fanart></movie>",
+            banner.display(),
+            f.dir.path().join("elsewhere").display()
+        ),
+    )
+    .expect("nfo");
+    let heat_id = ItemId::from_key(
+        ItemKind::Movie,
+        &heat.join("Heat (1995).mp4").to_string_lossy(),
+        DATA_DIR,
+        PathCase::Sensitive,
+    )
+    .expect("id");
+    let images = async || {
+        let item = f
+            .database
+            .items()
+            .get(heat_id)
+            .await
+            .expect("reads")
+            .expect("stored");
+        let mut found: Vec<(ImageType, ImageSource, String)> = item
+            .images
+            .into_iter()
+            .map(|image| (image.kind, image.source, image.path))
+            .collect();
+        found.sort();
+        found
+    };
+    f.scan(5).await;
+    let first = images().await;
+    assert_eq!(
+        first,
+        [
+            (
+                ImageType::Primary,
+                ImageSource::Nfo,
+                "https://images.example/heat.jpg".to_owned()
+            ),
+            (
+                ImageType::Backdrop,
+                ImageSource::Folder,
+                heat.join("fanart.jpg").to_string_lossy().into_owned()
+            ),
+            (
+                ImageType::Banner,
+                ImageSource::Nfo,
+                banner.to_string_lossy().into_owned()
+            ),
+        ],
+        "folder fanart wins, a missing file or a folder is skipped"
+    );
+    let report = f.scan(6).await;
+    assert_eq!(report.rows_written, 0, "kept while the NFO is unchanged");
+    assert_eq!(images().await, first);
+    fs::write(heat.join("poster.jpg"), "image").expect("poster");
+    f.scan(7).await;
+    let primary: Vec<_> = images()
+        .await
+        .into_iter()
+        .filter(|(kind, _, _)| *kind == ImageType::Primary)
+        .collect();
+    assert_eq!(
+        primary,
+        [(
+            ImageType::Primary,
+            ImageSource::Folder,
+            heat.join("poster.jpg").to_string_lossy().into_owned()
+        )],
+        "new folder artwork replaces the NFO's"
+    );
+    fs::write(&nfo, "<movie><title>Heat</title></movie>").expect("nfo");
+    let later = std::time::SystemTime::now() + std::time::Duration::from_secs(60);
+    fs::File::options()
+        .write(true)
+        .open(&nfo)
+        .expect("opens")
+        .set_modified(later)
+        .expect("touch");
+    f.scan(70).await;
+    assert!(
+        images()
+            .await
+            .iter()
+            .all(|(_, source, _)| *source == ImageSource::Folder),
+        "a reread NFO without images drops its images"
+    );
 }
