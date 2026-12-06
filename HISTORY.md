@@ -2275,3 +2275,12 @@ commit hashes here; `git log --oneline` has them.
   regardless of case (`Stream.{routeFormat}`, and the existing
   `stream.{container}` routes).
 - ADR 0020 notes: subtitle stream routes stay anonymous.
+
+## P11.5c2a: external file names
+- PLAN: P11.5c2 split into c2a (names) and c2b (probing, numbering,
+  rescans); Jellyfin numbers external streams before the file's own.
+- jf-naming `external_path_parser`: `parse_file` (`ExternalPathParser`:
+  language, title, default/forced/hearing-impaired flags) and
+  `external_files` (`GetExternalFiles` matching against the video's
+  name), `ExternalKind`, `ExternalFile`, `ExternalFlags`; Jellyfin's
+  parser and name-matching tests pass with the real culture list.

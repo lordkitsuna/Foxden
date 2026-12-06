@@ -5,6 +5,7 @@
 mod disc_folder;
 mod episode_file_name;
 pub mod extensions;
+pub mod external_path_parser;
 pub mod extras;
 mod folder_sidecar;
 mod image_kind;
@@ -18,6 +19,9 @@ mod video_sidecar;
 pub use disc_folder::is_disc_folder;
 pub use episode_file_name::EpisodeFileName;
 pub use episode_file_name::EpisodeNumbering;
+pub use external_path_parser::ExternalFile;
+pub use external_path_parser::ExternalFlags;
+pub use external_path_parser::ExternalKind;
 pub use folder_sidecar::FolderSidecar;
 pub use image_kind::ImageKind;
 pub use image_kind::UnknownImageKind;

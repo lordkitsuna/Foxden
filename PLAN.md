@@ -869,10 +869,23 @@ Sources: `MediaBrowser.Model/Dlna` (5.1K: StreamBuilder, profiles, conditions).
       tracks: the cache (extracted on demand when missing or stale, one
       extraction per source at a time), `ConvertSubtitles` (parse,
       `FilterEvents`, writer), the VTT time map.
-    - P11.5c2 Sidecar subtitles on scans: Jellyfin's `SubtitleResolver` /
-      `ExternalPathParser` (file names next to the video and in subtitle
-      folders, language, title and flags), stored as external streams
-      after the embedded ones.
+    - P11.5c2 Sidecar subtitles on scans. Jellyfin 10.11 numbers external
+      streams first (subtitles, then audio, from 0) and the file's own
+      streams after them, mapping back to file positions with
+      `EncodingHelper.FindIndex` (position among streams with the same
+      `Path`). Split:
+      - P11.5c2a `ExternalPathParser` (language, title, default, forced and
+        hearing-impaired flags from the name) and `GetExternalFiles` (files
+        in the video's folder and its internal metadata folder whose name
+        starts with the video's plus a flag delimiter), with Jellyfin's
+        tests.
+      - P11.5c2b Listing the two folders per scan (each sorted), sidecars
+        probed natively into external streams (codec
+        from the extension as ffprobe names it, `.mks` through the
+        Matroska probe), Jellyfin's numbering, `FindIndex` wherever a
+        stream index meant a file position (remux, subtitle cache), and
+        rescans: a changed sidecar set refreshes the item's streams
+        (`ProbeProvider.HasChanged`), an unchanged one writes nothing.
     - P11.5c3 Serving sidecars: character sets, `.mks` through the cache,
       PGS (`.sup`) as a raw stream, formats only ffmpeg reads.
     Character sets of sidecar files: Jellyfin runs

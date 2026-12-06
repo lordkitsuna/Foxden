@@ -500,6 +500,26 @@ SQL were never affected.
   port counts chars, which differs only for astral characters, and such
   lines never pass the time code check.
 
+## External subtitle and audio files (jf-naming `external_path_parser`)
+
+- Jellyfin's own reading of sidecar names (`ExternalPathParser`) decides
+  the external streams' fields; jf-naming's `SubtitleSidecar` is the *arr
+  naming and is not used for them. Tokens are read from the end: default
+  and forced flags match anywhere in a token (`.defaulted` counts), the
+  hearing-impaired flags (`cc`, `hi`, `sdh`) only whole; `hi` is Hindi
+  unless another language follows it; the first language found from the
+  end wins and the rest becomes the title (`.title.en.fr` → title
+  `title.en`, language French).
+- A language is a culture's name when it has a `-`, else its first
+  three-letter code: 639-2/T, so French is `fra` (Jellyfin's test mocks
+  `fre` first).
+- Jellyfin 10.11 numbers external streams before the file's own
+  (P11.5c2b): an embedded stream's `Index` is its ffprobe index only
+  when there are no sidecars.
+- Jellyfin sorts each folder's listing with the current culture
+  (`List<string>.Sort()`); P11.5c2b sorts ordinally ignoring case,
+  which can only number sidecars differently.
+
 ## Subtitle extraction (jf-media `subtitle_extraction`)
 
 - Compare with ffmpeg run as Jellyfin runs it (no `-copyts`):
