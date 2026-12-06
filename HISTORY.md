@@ -2062,3 +2062,13 @@ commit hashes here; `git log --oneline` has them.
   `<name>.packets.txt` ffprobe oracles for eight Matroska clips;
   `tests/demuxer_fixtures.rs` (packets and seeking). PLAN: P11.2 split
   into a-e; jf-probe now also demuxes (AGENTS.md).
+
+## P11.2b: MP4 packet reader
+- jf-probe `Mp4Demuxer` (open, `streams`, `seek`, `next_packet`) over
+  `Mp4Sample::list` (sample tables, first-edit shift and end, chunk-read
+  uncompressed audio); `mp4_probe::Movie`; sample entries keep their raw
+  box (`SampleEntry::raw`, the MP4 streams' codec private data); every
+  media track keeps its sample locations and `stss`.
+- Packet oracles for eight MP4/MOV clips; the demuxer test compares
+  stream by stream and allows AC-3/E-AC-3 last-frame durations
+  (docs/pitfalls.md, "MP4 demuxer").

@@ -388,7 +388,9 @@ fi
 # Packet oracles for the demuxer tests: every packet's stream, pts,
 # duration, size, flags and CRC-32, as ffprobe demuxes them.
 for clip in edge_blocks.mkv h264_aac_subs.mkv hevc_ac3_flac.mkv keyframes_cues.mkv \
-    keyframes_no_cues.mkv vp9_opus.webm av1_10bit_pq.mkv image_attachments.mka; do
+    keyframes_no_cues.mkv vp9_opus.webm av1_10bit_pq.mkv image_attachments.mka \
+    h264_aac.mp4 h264_aac_moov_last.mp4 keyframes_bframes.mp4 hevc_ac3_eac3_subs.mp4 \
+    av1_opus.mp4 eac3_51.mp4 pcm_twos.mov h264_alac.mov; do
     oracle="${clip%.*}.packets.txt"
     if [[ ! -e $oracle ]]; then
         "$ffprobe" -v quiet -show_entries packet=stream_index,pts,duration,size,flags,data_hash \

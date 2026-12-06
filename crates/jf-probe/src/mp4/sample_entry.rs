@@ -35,6 +35,8 @@ pub struct SampleEntry {
     /// Child boxes after the fixed fields (`avcC`, `esds`, `dac3`, `wave`,
     /// ...), raw.
     pub config: Vec<(FourCc, Vec<u8>)>,
+    /// The whole entry box, header included, as stored.
+    pub raw: Vec<u8>,
 }
 
 impl SampleEntry {
@@ -77,9 +79,17 @@ pub fn first_entry(stsd: &[u8], handler: FourCc) -> Result<Option<SampleEntry>, 
     if cursor.u32().map_err(boxes::truncated("stsd"))? == 0 {
         return Ok(None);
     }
-    let Some(entry) = boxes::children(cursor.rest())?.into_iter().next() else {
+    let entries = cursor.rest();
+    let Some(entry) = boxes::children(entries)?.into_iter().next() else {
         return Ok(None);
     };
+    let declared = entries.get(..4).map_or(0, |bytes| {
+        u32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]])
+    });
+    let raw_length = usize::try_from(declared)
+        .ok()
+        .filter(|length| *length >= 8 && *length <= entries.len())
+        .unwrap_or(entries.len());
     let mut fields = ByteCursor::new(entry.payload);
     // reserved (6) + data_reference_index (2)
     fields.skip(8).map_err(boxes::truncated("sample entry"))?;
@@ -101,6 +111,7 @@ pub fn first_entry(stsd: &[u8], handler: FourCc) -> Result<Option<SampleEntry>, 
         fourcc: entry.kind,
         fields: parsed,
         config,
+        raw: entries[..raw_length].to_vec(),
     }))
 }
 

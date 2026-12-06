@@ -5,12 +5,15 @@ mod boxes;
 mod language;
 mod metadata;
 mod mp4_audio;
+mod mp4_demuxer;
 mod mp4_keyframes;
 mod mp4_probe;
+mod mp4_sample;
 mod mp4_stream;
 mod mp4_video;
 mod sample_entry;
 mod timing;
 mod track;
 
+pub use mp4_demuxer::Mp4Demuxer;
 pub use mp4_probe::probe;

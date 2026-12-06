@@ -53,7 +53,7 @@ pub fn keyframes(track: &Track, movie_timescale: u32, duration_ticks: i64) -> Op
 
 /// What the first edit adds to a presentation time, in track units: the
 /// empty edits before it less its media time.
-fn edit_shift(track: &Track, movie_timescale: u32) -> i64 {
+pub fn edit_shift(track: &Track, movie_timescale: u32) -> i64 {
     let Some(edits) = &track.edits else {
         return 0;
     };

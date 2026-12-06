@@ -32,7 +32,7 @@ pub struct Edit {
     pub media_time: i64,
 }
 
-/// Where a track's samples are, kept only for text tracks (chapters).
+/// Where a track's samples are (video, audio and text tracks).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SampleLocations {
     /// `stsc`: (first chunk, 1-based; samples per chunk).
@@ -72,9 +72,12 @@ pub struct Track {
     pub track_size: (u32, u32),
     /// Bytes per second of decode time (video and audio tracks).
     pub buckets: BitrateBuckets,
-    /// `stss`: the 1-based numbers of the sync samples (video tracks);
-    /// `None` when every sample is one.
+    /// `stss`: the 1-based numbers of the sync samples; `None` when every
+    /// sample is one.
     pub sync_samples: Option<Vec<u32>>,
+    /// `stsz`'s size when every sample has it (then `locations` holds no
+    /// sizes).
+    pub fixed_sample_size: Option<u32>,
 }
 
 /// Parses a `trak` payload.
@@ -246,7 +249,10 @@ fn read_stbl(stbl: &[u8], track: &mut Track) -> Result<(), ProbeError> {
             track.timescale,
         );
     }
-    if text {
+    if media {
+        track.fixed_sample_size = fixed;
+        track.locations = Some(read_locations(stbl, sizes)?);
+    } else if text {
         if let Some(fixed) = fixed {
             let count = usize::try_from(track.sample_count.min(65_536)).unwrap_or(0);
             sizes = vec![fixed; count];
@@ -256,9 +262,7 @@ fn read_stbl(stbl: &[u8], track: &mut Track) -> Result<(), ProbeError> {
     if matches!(&track.handler, b"vide" | b"soun") {
         track.first_sample = first_sample(stbl)?;
     }
-    if &track.handler == b"vide"
-        && let Some(stss) = boxes::child(stbl, b"stss")?
-    {
+    if let Some(stss) = boxes::child(stbl, b"stss")? {
         track.sync_samples = Some(runs(stss, "stss", |cursor| cursor.u32())?);
     }
     Ok(())

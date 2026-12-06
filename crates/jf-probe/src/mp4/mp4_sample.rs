@@ -1,0 +1,161 @@
+//! `Mp4Sample`: where a track's samples are and when they play, from its
+//! sample tables (ffmpeg's `mov_build_index`, single edit lists only).
+
+use crate::mp4::mp4_keyframes;
+use crate::mp4::track::Track;
+use crate::rational;
+
+/// Samples per packet when uncompressed audio is read by chunk.
+const CHUNK_PACKET_SAMPLES: u32 = 1024;
+
+/// One sample (or, for uncompressed audio, up to 1024 of them), in the
+/// track's time units.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Mp4Sample {
+    pub offset: u64,
+    pub size: u32,
+    pub dts: i64,
+    pub pts: i64,
+    pub duration: i64,
+    pub keyframe: bool,
+}
+
+impl Mp4Sample {
+    /// The track's samples in decode order, times moved by the first edit.
+    #[must_use]
+    pub fn list(track: &Track, movie_timescale: u32) -> Vec<Self> {
+        let shift = mp4_keyframes::edit_shift(track, movie_timescale);
+        let by_chunk =
+            &track.handler == b"soun" && matches!(track.deltas.as_slice(), [run] if run.delta == 1);
+        let mut list = match (by_chunk, track.fixed_sample_size) {
+            (true, Some(sample_size)) => chunk_packets(track, sample_size, shift),
+            _ => samples(track, shift),
+        };
+        // Samples presenting after the edit ends are not played
+        // (`mov_fix_index`).
+        if let Some(end) = edit_end(track, movie_timescale, shift) {
+            list.retain(|sample| sample.pts < end);
+        }
+        list
+    }
+}
+
+/// Where the first edit with media ends on the moved timeline: its media
+/// time moved by `shift`, plus its duration in track units.
+fn edit_end(track: &Track, movie_timescale: u32, shift: i64) -> Option<i64> {
+    let edit = track
+        .edits
+        .as_ref()?
+        .iter()
+        .find(|edit| edit.media_time != -1)?;
+    let duration = rational::rescale(
+        i64::try_from(edit.segment_duration).ok()?,
+        i64::from(track.timescale),
+        i64::from(movie_timescale.max(1)),
+    );
+    (duration > 0).then_some(edit.media_time + shift + duration)
+}
+
+/// Each chunk's first sample number (1-based stsc runs) and sample count.
+fn chunk_samples(track: &Track) -> Vec<(u64, u32)> {
+    let Some(locations) = &track.locations else {
+        return Vec::new();
+    };
+    let mut chunks = Vec::with_capacity(locations.chunk_offsets.len());
+    let mut run = 0;
+    for (index, offset) in locations.chunk_offsets.iter().enumerate() {
+        let number = u32::try_from(index + 1).unwrap_or(u32::MAX);
+        while locations
+            .chunk_runs
+            .get(run + 1)
+            .is_some_and(|(first, _)| *first <= number)
+        {
+            run += 1;
+        }
+        let count = locations
+            .chunk_runs
+            .get(run)
+            .map_or(0, |(_, samples)| *samples);
+        chunks.push((*offset, count));
+    }
+    chunks
+}
+
+/// One entry per sample.
+fn samples(track: &Track, shift: i64) -> Vec<Mp4Sample> {
+    let sizes = track
+        .locations
+        .as_ref()
+        .map_or(&[][..], |locations| &locations.sizes);
+    let total = usize::try_from(track.sample_count).unwrap_or(0);
+    let mut durations = track
+        .deltas
+        .iter()
+        .flat_map(|run| std::iter::repeat_n(i64::from(run.delta), run.count as usize));
+    let mut offsets = track
+        .offsets
+        .iter()
+        .flat_map(|run| std::iter::repeat_n(run.offset, run.count as usize));
+    let sync = track.sync_samples.as_deref();
+    let mut next_sync = 0;
+    let mut list = Vec::with_capacity(total);
+    let mut dts = shift;
+    for (chunk_offset, count) in chunk_samples(track) {
+        let mut position = chunk_offset;
+        for _ in 0..count {
+            if list.len() >= total {
+                return list;
+            }
+            let size = track
+                .fixed_sample_size
+                .or_else(|| sizes.get(list.len()).copied())
+                .unwrap_or(0);
+            let number = u32::try_from(list.len() + 1).unwrap_or(u32::MAX);
+            let keyframe = sync.is_none_or(|numbers| {
+                while numbers.get(next_sync).is_some_and(|found| *found < number) {
+                    next_sync += 1;
+                }
+                numbers.get(next_sync) == Some(&number)
+            });
+            let duration = durations.next().unwrap_or(0);
+            list.push(Mp4Sample {
+                offset: position,
+                size,
+                dts,
+                pts: dts + offsets.next().unwrap_or(0),
+                duration,
+                keyframe,
+            });
+            position += u64::from(size);
+            dts += duration;
+        }
+    }
+    list
+}
+
+/// Uncompressed audio: each chunk split into packets of up to 1024
+/// samples of `sample_size` bytes.
+fn chunk_packets(track: &Track, sample_size: u32, shift: i64) -> Vec<Mp4Sample> {
+    let mut list = Vec::new();
+    let mut dts = shift;
+    for (chunk_offset, count) in chunk_samples(track) {
+        let mut position = chunk_offset;
+        let mut left = count;
+        while left > 0 {
+            let samples = left.min(CHUNK_PACKET_SAMPLES);
+            let size = samples.saturating_mul(sample_size);
+            list.push(Mp4Sample {
+                offset: position,
+                size,
+                dts,
+                pts: dts,
+                duration: i64::from(samples),
+                keyframe: true,
+            });
+            position += u64::from(size);
+            dts += i64::from(samples);
+            left -= samples;
+        }
+    }
+    list
+}

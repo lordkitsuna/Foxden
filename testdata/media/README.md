@@ -5,7 +5,7 @@ Tiny clips (under 200 KB each) and, next to each, `<name>.ffprobe.json`:
 the oracle `crates/jf-probe/tests/*_fixtures.rs` compares with. Video
 clips also have `<name>.keyframes.txt`: the first video stream's keyframe
 packet times as ffprobe prints them (`keyframe_fixtures.rs`). A few
-Matroska clips have `<name>.packets.txt`: every packet's stream, pts,
+Matroska and MP4 clips have `<name>.packets.txt`: every packet's stream, pts,
 duration, size, flags and CRC-32 from ffprobe (`demuxer_fixtures.rs`).
 
 Made by `scripts/gen-probe-fixtures.sh [ffmpeg-dir]`; `edge_cases.mkv`, `edge_blocks.mkv` (lacing, header

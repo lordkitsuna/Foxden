@@ -320,3 +320,19 @@ SQL were never affected.
 - `SegmentLayout` must follow the SeekHead to `Cues`: ffmpeg and mkvmerge
   write them after the clusters. Until P11.2a it did not, and keyframes
   came from the block walk for every file.
+
+## MP4 demuxer (jf-probe `Mp4Demuxer`)
+
+- Samples come from the sample tables in decode order, in the track's
+  time units, moved by the first edit (empty edits before it less its
+  media time, as for keyframes). Samples presenting at or after the edit's
+  end are dropped (ffmpeg drops a trailing empty `mov_text` sample so).
+- Uncompressed audio whose `stts` is one run of duration 1 is read by
+  chunk, 1024 samples a packet (`mov_build_index`'s old chunk path).
+- Interleaving follows `mov_find_next_sample` (earliest decode time, but
+  file order within a second); with several edited tracks ffprobe's order
+  still differs slightly, so the tests compare stream by stream.
+- ffprobe reports AC-3 and E-AC-3 last frames at their full length; ours
+  keep the container's (trimmed) duration.
+- Only the first `stsd` entry and single edit lists are handled;
+  fragmented files (`moof`) have no samples here.

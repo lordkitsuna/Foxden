@@ -4,22 +4,20 @@
 //! codecs) and the data's CRC-32. A duration the container leaves out is
 //! not compared (ffmpeg fills it from the codec's frame size), and
 //! attached pictures (packets ffmpeg makes from attachments) are skipped.
+//! Packets are compared stream by stream: ffmpeg's interleaving of MP4
+//! tracks with edit lists is not reproduced exactly.
 
 use std::fs::File;
 use std::path::Path;
 use std::path::PathBuf;
 
 use jf_probe::MatroskaDemuxer;
+use jf_probe::Mp4Demuxer;
 use jf_probe::Packet;
 
-/// (fixture, packet, why): packets whose values differ from ffprobe's on
-/// purpose.
-const KNOWN_DIFFERENCES: &[(&str, usize, &str)] = &[(
-    "hevc_ac3_flac",
-    131,
-    "the last AC-3 block's BlockDuration (16 ms, the trimmed end) where \
-     ffprobe reports the frame's full 32 ms",
-)];
+/// Codecs whose last frame ffprobe reports at its full length (from the
+/// codec's frame size) where the container gives the trimmed end.
+const FULL_LAST_FRAME: &[&str] = &["ac3", "eac3"];
 
 fn media_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../testdata/media")
@@ -77,6 +75,33 @@ fn oracle_line(line: &str, is_video: &[bool], ours: Option<&String>) -> String {
     )
 }
 
+/// Every packet of `clip`, by the demuxer its extension calls for.
+fn demux_all(clip: &Path) -> Vec<Packet> {
+    let file = File::open(clip).expect("clip");
+    let size = file.metadata().expect("metadata").len();
+    let mut packets = Vec::new();
+    let extension = clip.extension().and_then(|extension| extension.to_str());
+    if matches!(extension, Some("mp4" | "mov" | "m4a")) {
+        let mut demuxer = Mp4Demuxer::open(file, size).expect("open");
+        while let Some(packet) = demuxer.next_packet().expect("packet") {
+            packets.push(packet);
+        }
+    } else {
+        let mut demuxer = MatroskaDemuxer::open(file, size).expect("open");
+        while let Some(packet) = demuxer.next_packet().expect("packet") {
+            packets.push(packet);
+        }
+    }
+    packets
+}
+
+/// A packet line without its duration column.
+fn without_duration(line: &str) -> String {
+    let mut fields: Vec<&str> = line.split(',').collect();
+    fields.remove(2);
+    fields.join(",")
+}
+
 fn compare(clip: &Path, oracle: &Path) -> Vec<String> {
     let probed = jf_probe::probe_file(clip).expect("probe");
     let is_video: Vec<bool> = probed
@@ -89,11 +114,8 @@ fn compare(clip: &Path, oracle: &Path) -> Vec<String> {
         .iter()
         .map(|stream| stream.disposition.attached_pic == 1)
         .collect();
-    let file = File::open(clip).expect("clip");
-    let size = file.metadata().expect("metadata").len();
-    let mut demuxer = MatroskaDemuxer::open(file, size).expect("open");
     let mut ours = Vec::new();
-    while let Some(packet) = demuxer.next_packet().expect("packet") {
+    for packet in demux_all(clip) {
         ours.push(line(&packet, is_video[packet.stream_index]));
     }
     let text = std::fs::read_to_string(oracle).expect("oracle");
@@ -105,34 +127,69 @@ fn compare(clip: &Path, oracle: &Path) -> Vec<String> {
             .and_then(|index| index.parse().ok())
             .expect("stream index");
         if !is_picture[stream] {
-            expected.push(oracle_line(line, &is_video, ours.get(expected.len())));
+            expected.push(line);
         }
     }
     let mut problems = Vec::new();
-    if ours.len() != expected.len() {
-        problems.push(format!(
-            "{} packets, ffprobe {}",
-            ours.len(),
-            expected.len()
+    for (stream, info) in probed.streams.iter().enumerate() {
+        let full_last_frame =
+            FULL_LAST_FRAME.contains(&info.codec_name.as_deref().unwrap_or_default());
+        let prefix = format!("{stream},");
+        let ours_stream: Vec<&String> = ours
+            .iter()
+            .filter(|line| line.starts_with(&prefix))
+            .collect();
+        let theirs: Vec<String> = expected
+            .iter()
+            .filter(|line| line.starts_with(&prefix))
+            .zip(
+                ours_stream
+                    .iter()
+                    .map(|line| Some(*line))
+                    .chain(std::iter::repeat(None)),
+            )
+            .map(|(line, ours)| oracle_line(line, &is_video, ours))
+            .collect();
+        problems.extend(compare_stream(
+            stream,
+            &ours_stream,
+            &theirs,
+            full_last_frame,
         ));
     }
-    let stem = clip
-        .file_stem()
-        .and_then(|stem| stem.to_str())
-        .unwrap_or_default();
-    for (index, (ours, theirs)) in ours.iter().zip(&expected).enumerate() {
-        let known = KNOWN_DIFFERENCES
-            .iter()
-            .any(|(fixture, packet, _)| *fixture == stem && *packet == index);
-        if ours != theirs && !known {
-            problems.push(format!("packet {index}: ours {ours}, ffprobe {theirs}"));
+    problems
+}
+
+/// One stream's packets against ffprobe's.
+fn compare_stream(
+    stream: usize,
+    ours: &[&String],
+    theirs: &[String],
+    full_last_frame: bool,
+) -> Vec<String> {
+    let mut problems = Vec::new();
+    let count = theirs.len();
+    if ours.len() != count {
+        problems.push(format!(
+            "stream {stream}: {} packets, ffprobe {count}",
+            ours.len()
+        ));
+    }
+    for (index, (ours, theirs)) in ours.iter().zip(theirs).enumerate() {
+        let allowed = index + 1 == count
+            && full_last_frame
+            && without_duration(ours) == without_duration(theirs);
+        if **ours != *theirs && !allowed {
+            problems.push(format!(
+                "stream {stream} packet {index}: ours {ours}, ffprobe {theirs}"
+            ));
         }
     }
     problems
 }
 
 #[test]
-fn matroska_packets_match_ffprobe() {
+fn packets_match_ffprobe() {
     let mut checked = 0;
     let mut problems = Vec::new();
     for entry in std::fs::read_dir(media_dir()).expect("media dir") {
@@ -144,7 +201,7 @@ fn matroska_packets_match_ffprobe() {
         else {
             continue;
         };
-        for extension in ["mkv", "mka", "webm"] {
+        for extension in ["mkv", "mka", "webm", "mp4", "mov", "m4a"] {
             let clip = media_dir().join(format!("{stem}.{extension}"));
             if clip.exists() {
                 for problem in compare(&clip, &path).into_iter().take(5) {
@@ -154,7 +211,7 @@ fn matroska_packets_match_ffprobe() {
             }
         }
     }
-    assert!(checked >= 8, "only {checked} Matroska oracles found");
+    assert!(checked >= 16, "only {checked} oracles found");
     assert!(
         problems.is_empty(),
         "packet mismatches:\n{}",
@@ -213,4 +270,39 @@ fn seeking_reaches_the_keyframe_from_its_cluster() {
     demuxer.seek(0, 1500).expect("seek");
     let packet = demuxer.next_packet().expect("packet").expect("a packet");
     assert_eq!(packet.pts, Some(1000), "the second, unknown-size cluster");
+}
+
+/// MP4 seeking lands on the sync sample at or before the time, the other
+/// tracks on their samples decoding at or before it.
+#[test]
+fn mp4_seeking_lands_on_a_sync_sample() {
+    let file = File::open(media_dir().join("h264_aac.mp4")).expect("clip");
+    let size = file.metadata().expect("metadata").len();
+    let mut demuxer = Mp4Demuxer::open(file, size).expect("open");
+    let video_base = demuxer.streams()[0].time_base;
+    let audio_base = demuxer.streams()[1].time_base;
+    // 1.5 s: the sync sample at 1 s.
+    demuxer.seek(0, video_base.den * 3 / 2);
+    let mut first_video = None;
+    let mut first_audio = None;
+    while let Some(packet) = demuxer.next_packet().expect("packet") {
+        let slot = if packet.stream_index == 0 {
+            &mut first_video
+        } else {
+            &mut first_audio
+        };
+        if slot.is_none() {
+            *slot = Some(packet);
+        }
+    }
+    let video = first_video.expect("video");
+    assert!(video.keyframe, "a sync sample");
+    assert_eq!(video.pts, Some(video_base.den), "the one at 1 s");
+    let audio = first_audio.expect("audio");
+    let audio_dts = audio.dts.expect("dts");
+    assert!(
+        audio_dts <= audio_base.den && audio_dts > audio_base.den - audio_base.den / 5,
+        "audio from just before the sync sample's decode time (1 s less two \
+         B-frames): {audio_dts}"
+    );
 }

@@ -64,6 +64,46 @@ impl MovieHeader {
 /// The identity display matrix.
 pub const IDENTITY: [i32; 9] = [1 << 16, 0, 0, 0, 1 << 16, 0, 0, 0, 1 << 30];
 
+/// The movie's time scale and tracks (for the demuxer).
+#[derive(Debug, Clone)]
+pub struct Movie {
+    pub timescale: u32,
+    pub tracks: Vec<Track>,
+}
+
+impl Movie {
+    /// Reads the `moov` box of an MP4/MOV file of `file_size` bytes.
+    ///
+    /// # Errors
+    /// Reading fails, there is no `moov`, or a box is invalid.
+    pub fn read<R: Read + Seek>(reader: &mut R, file_size: u64) -> Result<Self, ProbeError> {
+        let top = boxes::file_boxes(reader, file_size)?;
+        let moov_box = top
+            .iter()
+            .find(|found| &found.kind == b"moov")
+            .ok_or_else(|| ProbeError::invalid(MP4, "no moov box"))?;
+        let moov = boxes::read_payload(reader, moov_box, MOOV_LIMIT)?;
+        let header = boxes::child(&moov, b"mvhd")?
+            .map(read_mvhd)
+            .transpose()?
+            .unwrap_or_else(MovieHeader::identity);
+        Ok(Self {
+            timescale: header.timescale,
+            tracks: read_tracks(&moov)?,
+        })
+    }
+
+    /// The ids of the tracks other tracks name as their chapters.
+    #[must_use]
+    pub fn chapter_track_ids(&self) -> Vec<u32> {
+        let mut ids = Vec::new();
+        for track in &self.tracks {
+            ids.extend_from_slice(&track.chapter_tracks);
+        }
+        ids
+    }
+}
+
 /// Probes an MP4/MOV file of `file_size` bytes.
 ///
 /// # Errors

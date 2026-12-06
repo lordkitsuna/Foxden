@@ -60,6 +60,7 @@ pub use container::Container;
 pub use container::SNIFF_LENGTH;
 pub use container::sniff;
 pub use matroska::MatroskaDemuxer;
+pub use mp4::Mp4Demuxer;
 pub use normalizer::ProbedFile;
 pub use normalizer::ProbedItem;
 pub use normalizer::media_info;
