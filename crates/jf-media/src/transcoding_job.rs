@@ -13,7 +13,9 @@ use tokio::io::AsyncWriteExt;
 use tokio::process::ChildStdin;
 use tokio::sync::watch;
 
+use crate::ffmpeg_binary::PauseKeys;
 use crate::ffmpeg_progress::FfmpegProgress;
+use crate::transcoding_throttler::ThrottleInputs;
 
 /// How long `stop` waits after `q` before killing ffmpeg.
 const QUIT_GRACE: Duration = Duration::from_secs(5);
@@ -47,6 +49,16 @@ pub(crate) struct KillTimer {
     pub generation: u64,
 }
 
+/// The throttler's hold on ffmpeg.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct ThrottleState {
+    /// Set when a throttler runs.
+    pub keys: Option<PauseKeys>,
+    pub paused: bool,
+    /// The job is being stopped: throttler and cleaner end.
+    pub stopped: bool,
+}
+
 /// What changes while the job runs.
 #[derive(Debug, Clone)]
 pub(crate) struct JobState {
@@ -56,6 +68,11 @@ pub(crate) struct JobState {
     pub user_paused: bool,
     pub exit_code: Option<i32>,
     pub progress: FfmpegProgress,
+    /// How far the client's downloads have reached (HLS segments).
+    pub download_position_ticks: Option<i64>,
+    /// What a progressive client has read.
+    pub bytes_downloaded: i64,
+    pub throttle: ThrottleState,
     pub timer: KillTimer,
 }
 
@@ -111,18 +128,91 @@ impl TranscodingJob {
         self.lock().active_requests
     }
 
+    /// Records where the client's downloads have reached
+    /// (`DownloadPositionTicks`, set by the HLS segment routes).
+    pub fn set_download_position(&self, ticks: i64) {
+        self.lock().download_position_ticks = Some(ticks);
+    }
+
+    /// The download position recorded last.
+    #[must_use]
+    pub fn download_position_ticks(&self) -> Option<i64> {
+        self.lock().download_position_ticks
+    }
+
+    /// Records the bytes a progressive client has read so far
+    /// (`BytesDownloaded`, never moving back).
+    pub fn record_bytes_downloaded(&self, total: i64) {
+        let mut state = self.lock();
+        state.bytes_downloaded = state.bytes_downloaded.max(total);
+    }
+
+    /// Whether the throttler has paused ffmpeg.
+    #[must_use]
+    pub fn throttle_paused(&self) -> bool {
+        self.lock().throttle.paused
+    }
+
+    pub(crate) fn pacing_stopped(&self) -> bool {
+        self.lock().throttle.stopped
+    }
+
+    pub(crate) fn throttle_inputs(&self) -> ThrottleInputs {
+        let state = self.lock();
+        ThrottleInputs {
+            transcoding_position_ticks: state.progress.position_ticks.unwrap_or(0),
+            download_position_ticks: state.download_position_ticks.unwrap_or(0),
+            bytes_downloaded: state.bytes_downloaded,
+            bytes_transcoded: state.progress.bytes_transcoded,
+        }
+    }
+
     /// Writes `keys` to ffmpeg's standard input (`q`, `p`, `u`).
     ///
     /// # Errors
     /// The pipe is closed.
     pub async fn send_keys(&self, keys: &str) -> io::Result<()> {
         let mut stdin = self.stdin.lock().await;
-        match stdin.as_mut() {
-            Some(pipe) => {
-                pipe.write_all(keys.as_bytes()).await?;
-                pipe.flush().await
+        write_keys(&mut stdin, keys).await
+    }
+
+    /// `PauseTranscoding`: the pause key, unless paused or stopping.
+    pub(crate) async fn pause_for_throttle(&self) {
+        let mut stdin = self.stdin.lock().await;
+        let keys = {
+            let state = self.lock();
+            if state.throttle.paused || state.throttle.stopped {
+                return;
             }
-            None => Err(io::Error::from(io::ErrorKind::BrokenPipe)),
+            state.throttle.keys
+        };
+        let Some(keys) = keys else {
+            return;
+        };
+        tracing::debug!(key = keys.pause, "sending pause command to ffmpeg");
+        match write_keys(&mut stdin, keys.pause).await {
+            Ok(()) => self.lock().throttle.paused = true,
+            Err(error) => tracing::error!(%error, "error pausing transcoding"),
+        }
+    }
+
+    /// `UnpauseTranscoding`: the resume key, when paused.
+    pub(crate) async fn resume_from_throttle(&self) {
+        let mut stdin = self.stdin.lock().await;
+        let keys = {
+            let state = self.lock();
+            if !state.throttle.paused {
+                return;
+            }
+            state.throttle.keys
+        };
+        let Some(keys) = keys else {
+            return;
+        };
+        tracing::debug!("sending resume command to ffmpeg");
+        match write_keys(&mut stdin, keys.resume).await {
+            Ok(()) => self.lock().throttle.paused = false,
+            Err(error) => tracing::error!(%error, "error resuming transcoding"),
         }
     }
 
@@ -132,9 +222,12 @@ impl TranscodingJob {
         let _ = exited.wait_for(|done| *done).await;
     }
 
-    /// `Stop`: `q` on standard input, then a kill when ffmpeg has not quit
-    /// within five seconds.
+    /// `Stop`: ends the throttler (resuming ffmpeg) and the segment
+    /// cleaner, then `q` on standard input and a kill when ffmpeg has not
+    /// quit within five seconds.
     pub async fn stop(&self) {
+        self.lock().throttle.stopped = true;
+        self.resume_from_throttle().await;
         if self.has_exited() {
             return;
         }
@@ -149,5 +242,15 @@ impl TranscodingJob {
             let _ = self.kill.send(true);
             self.wait_exit().await;
         }
+    }
+}
+
+async fn write_keys(stdin: &mut Option<ChildStdin>, keys: &str) -> io::Result<()> {
+    match stdin.as_mut() {
+        Some(pipe) => {
+            pipe.write_all(keys.as_bytes()).await?;
+            pipe.flush().await
+        }
+        None => Err(io::Error::from(io::ErrorKind::BrokenPipe)),
     }
 }

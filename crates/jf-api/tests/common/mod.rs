@@ -240,6 +240,7 @@ pub fn with_ffmpeg_found(state: &mut AppState) {
         ffmpeg: "ffmpeg".into(),
         ffprobe: "ffprobe".into(),
         version: vec![7, 1, 4],
+        pause_key_supported: true,
     });
 }
 

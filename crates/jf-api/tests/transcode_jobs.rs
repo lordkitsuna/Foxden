@@ -11,7 +11,9 @@ use std::time::Duration;
 use axum::http::Method;
 use axum::http::StatusCode;
 use common::Fixture;
+use jf_media::ffmpeg_binary::FfmpegBinary;
 use jf_media::ffmpeg_command::FfmpegCommand;
+use jf_media::job_pacing::JobPacing;
 use jf_media::transcode_manager::JobStart;
 use jf_media::transcoding_job::JobIdentity;
 use jf_media::transcoding_job::TranscodingJob;
@@ -19,17 +21,26 @@ use jf_media::transcoding_job::TranscodingJobKind;
 use serde_json::json;
 use sqlx::PgPool;
 
-fn ffmpeg() -> Option<PathBuf> {
+fn ffmpeg() -> Option<FfmpegBinary> {
     let dir = std::env::var_os("JELLYFIN_FFMPEG_DIR").map_or_else(
         || PathBuf::from("/home/claude/tools/jellyfin-ffmpeg"),
         PathBuf::from,
     );
     let ffmpeg = dir.join("ffmpeg");
-    ffmpeg.exists().then_some(ffmpeg)
+    if !ffmpeg.exists() {
+        return None;
+    }
+    let found = FfmpegBinary::find(Some(&ffmpeg.to_string_lossy()), None);
+    Some(found.expect("jellyfin-ffmpeg is valid"))
 }
 
 /// A live test pattern into HLS for `session`, in `folder`.
-async fn start(f: &Fixture, ffmpeg: &Path, folder: &Path, session: &str) -> Arc<TranscodingJob> {
+async fn start(
+    f: &Fixture,
+    ffmpeg: &FfmpegBinary,
+    folder: &Path,
+    session: &str,
+) -> Arc<TranscodingJob> {
     let playlist = folder.join(format!("{session}.m3u8"));
     let command = format!(
         "-hide_banner -re -f lavfi -i testsrc=size=160x90:rate=10 -c:v libx264 -preset ultrafast -g 10 -f hls -hls_time 1 -hls_list_size 0 {}",
@@ -52,6 +63,7 @@ async fn start(f: &Fixture, ffmpeg: &Path, folder: &Path, session: &str) -> Arc<
         },
         wait_for: None,
         settle: Duration::ZERO,
+        pacing: JobPacing::default(),
     };
     f.transcodes
         .start(ffmpeg, start)

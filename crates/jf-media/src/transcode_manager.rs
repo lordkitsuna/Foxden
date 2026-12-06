@@ -1,8 +1,10 @@
 //! `TranscodeManager`: the running ffmpeg jobs (Jellyfin's
 //! `TranscodeManager`): starting one and waiting for its output, finding
 //! one by play session or output path, the active requests and pings that
-//! keep it alive, the kill timer, and killing it with its files.
+//! keep it alive, the kill timer, the throttler and segment cleaner, and
+//! killing it with its files.
 
+use std::fmt;
 use std::fs;
 use std::io;
 use std::path::Path;
@@ -17,11 +19,16 @@ use chrono::Local;
 use tokio::task::JoinSet;
 use uuid::Uuid;
 
+use crate::ffmpeg_binary::FfmpegBinary;
 use crate::ffmpeg_command;
 use crate::ffmpeg_command::FfmpegCommand;
+use crate::job_pacing::JobPacing;
+use crate::job_pacing::PacingSource;
+use crate::segment_cleaner::SegmentCleaner;
 use crate::transcoding_job::JobIdentity;
 use crate::transcoding_job::TranscodingJob;
 use crate::transcoding_job::TranscodingJobKind;
+use crate::transcoding_throttler::TranscodingThrottler;
 
 /// How often `start` looks for the output file.
 const OUTPUT_POLL: Duration = Duration::from_millis(100);
@@ -39,6 +46,12 @@ pub struct TranscodeTimings {
     pub hls_ping: Duration,
     /// Before a killed job's files are deleted (1.5 s).
     pub delete_delay: Duration,
+    /// Between throttler checks (5 s).
+    pub throttle_interval: Duration,
+    /// Between segment cleanings (20 s).
+    pub segment_clean_interval: Duration,
+    /// Before old segments are deleted (1.5 s).
+    pub segment_delete_delay: Duration,
 }
 
 impl Default for TranscodeTimings {
@@ -47,6 +60,9 @@ impl Default for TranscodeTimings {
             progressive_ping: Duration::from_secs(10),
             hls_ping: Duration::from_secs(60),
             delete_delay: Duration::from_millis(1500),
+            throttle_interval: Duration::from_secs(5),
+            segment_clean_interval: Duration::from_secs(20),
+            segment_delete_delay: Duration::from_millis(1500),
         }
     }
 }
@@ -62,6 +78,8 @@ pub struct JobStart {
     /// A further wait once it has appeared (progressive video: 1 s, or
     /// 2.5 s when reading at the native frame rate).
     pub settle: Duration,
+    /// Throttling and segment cleaning (`JobPacing::for_stream`).
+    pub pacing: JobPacing,
 }
 
 /// Why a job did not start.
@@ -90,24 +108,37 @@ enum PingCause {
 }
 
 /// The running jobs.
-#[derive(Debug, Default)]
 pub struct TranscodeManager {
     timings: TranscodeTimings,
+    /// The throttling and segment deletion settings.
+    settings: PacingSource,
     jobs: Mutex<Vec<Arc<TranscodingJob>>>,
 }
 
+impl fmt::Debug for TranscodeManager {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("TranscodeManager")
+            .field("timings", &self.timings)
+            .field("jobs", &self.jobs)
+            .finish_non_exhaustive()
+    }
+}
+
 impl TranscodeManager {
-    /// A manager with Jellyfin's timeouts.
+    /// A manager with Jellyfin's timeouts, reading pacing settings from
+    /// `settings`.
     #[must_use]
-    pub fn new() -> Self {
-        Self::default()
+    pub fn new(settings: PacingSource) -> Self {
+        Self::new_with_timings(settings, TranscodeTimings::default())
     }
 
     /// A manager with other waits (tests).
     #[must_use]
-    pub fn with_timings(timings: TranscodeTimings) -> Self {
+    pub fn new_with_timings(settings: PacingSource, timings: TranscodeTimings) -> Self {
         Self {
             timings,
+            settings,
             jobs: Mutex::default(),
         }
     }
@@ -119,15 +150,16 @@ impl TranscodeManager {
     }
 
     /// `StartFfMpeg`: creates the output folder, starts `ffmpeg`, registers
-    /// the job (with one active request, the caller's) and waits until
-    /// its output exists or it has exited.
+    /// the job (with one active request, the caller's), waits until its
+    /// output exists or it has exited, then starts its throttler (when
+    /// ffmpeg has pause keys) and segment cleaner as `start.pacing` asks.
     ///
     /// # Errors
     /// ffmpeg cannot start, or it exited with an error before its output
     /// was ready (the job is then killed and its files deleted).
     pub async fn start(
         self: &Arc<Self>,
-        ffmpeg: &Path,
+        ffmpeg: &FfmpegBinary,
         start: JobStart,
     ) -> Result<Arc<TranscodingJob>, TranscodeError> {
         if let Some(directory) = start.identity.path.parent() {
@@ -137,7 +169,7 @@ impl TranscodeManager {
             .wait_for
             .clone()
             .unwrap_or_else(|| start.identity.path.clone());
-        let job = ffmpeg_command::spawn(ffmpeg, start.identity, start.command).await?;
+        let job = ffmpeg_command::spawn(&ffmpeg.ffmpeg, start.identity, start.command).await?;
         self.jobs().push(Arc::clone(&job));
         while !job.has_exited() && !tokio::fs::try_exists(&target).await.unwrap_or(false) {
             tokio::select! {
@@ -153,7 +185,37 @@ impl TranscodeManager {
             self.kill(&job, JobFiles::Delete).await;
             return Err(TranscodeError::Exited { code });
         }
+        if !job.has_exited() {
+            self.start_pacing(&job, start.pacing, ffmpeg);
+        }
         Ok(job)
+    }
+
+    /// `StartThrottler` and `StartSegmentCleaner`.
+    fn start_pacing(&self, job: &Arc<TranscodingJob>, pacing: JobPacing, ffmpeg: &FfmpegBinary) {
+        if pacing.throttle
+            && let Some(keys) = ffmpeg.pause_keys()
+        {
+            job.lock().throttle.keys = Some(keys);
+            let throttler = TranscodingThrottler {
+                job: Arc::clone(job),
+                settings: Arc::clone(&self.settings),
+                interval: self.timings.throttle_interval,
+            };
+            tokio::spawn(throttler.run());
+        }
+        if let Some(segment_length_seconds) = pacing.segment_length_seconds
+            && job.identity.kind == TranscodingJobKind::Hls
+        {
+            let cleaner = SegmentCleaner {
+                job: Arc::clone(job),
+                settings: Arc::clone(&self.settings),
+                interval: self.timings.segment_clean_interval,
+                delete_delay: self.timings.segment_delete_delay,
+                segment_length_seconds,
+            };
+            tokio::spawn(cleaner.run());
+        }
     }
 
     /// `GetTranscodingJob(playSessionId)`.

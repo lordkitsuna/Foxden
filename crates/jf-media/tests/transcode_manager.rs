@@ -6,7 +6,10 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
+use jf_media::ffmpeg_binary::FfmpegBinary;
 use jf_media::ffmpeg_command::FfmpegCommand;
+use jf_media::job_pacing::JobPacing;
+use jf_media::job_pacing::PacingSettings;
 use jf_media::transcode_manager;
 use jf_media::transcode_manager::JobFiles;
 use jf_media::transcode_manager::JobStart;
@@ -16,21 +19,33 @@ use jf_media::transcode_manager::TranscodeTimings;
 use jf_media::transcoding_job::JobIdentity;
 use jf_media::transcoding_job::TranscodingJobKind;
 
-fn ffmpeg() -> Option<PathBuf> {
+fn ffmpeg() -> Option<FfmpegBinary> {
     let dir = std::env::var_os("JELLYFIN_FFMPEG_DIR").map_or_else(
         || PathBuf::from("/home/claude/tools/jellyfin-ffmpeg"),
         PathBuf::from,
     );
     let ffmpeg = dir.join("ffmpeg");
-    ffmpeg.exists().then_some(ffmpeg)
+    if !ffmpeg.exists() {
+        return None;
+    }
+    let found = FfmpegBinary::find(Some(&ffmpeg.to_string_lossy()), None);
+    Some(found.expect("jellyfin-ffmpeg is valid"))
 }
 
-fn fast() -> Arc<TranscodeManager> {
-    Arc::new(TranscodeManager::with_timings(TranscodeTimings {
+fn timings() -> TranscodeTimings {
+    TranscodeTimings {
         progressive_ping: Duration::from_millis(400),
         hls_ping: Duration::from_millis(400),
         delete_delay: Duration::from_millis(50),
-    }))
+        throttle_interval: Duration::from_millis(200),
+        segment_clean_interval: Duration::from_millis(200),
+        segment_delete_delay: Duration::from_millis(50),
+    }
+}
+
+fn fast() -> Arc<TranscodeManager> {
+    let settings = Arc::new(PacingSettings::default);
+    Arc::new(TranscodeManager::new_with_timings(settings, timings()))
 }
 
 fn arguments(text: &str) -> Vec<String> {
@@ -62,6 +77,7 @@ fn hls_start(folder: &Path, session: &str) -> JobStart {
         },
         wait_for: None,
         settle: Duration::ZERO,
+        pacing: JobPacing::default(),
     }
 }
 
@@ -85,7 +101,7 @@ async fn an_hls_job_runs_until_stopped_and_leaves_no_files() {
     let Some(ffmpeg) = ffmpeg() else { return };
     let temp = tempfile::tempdir().expect("temp dir");
     let folder = temp.path().join("transcodes");
-    let manager = Arc::new(TranscodeManager::new());
+    let manager = Arc::new(TranscodeManager::new(Arc::new(PacingSettings::default)));
     let job = manager
         .start(&ffmpeg, hls_start(&folder, "Session-1"))
         .await
@@ -232,4 +248,114 @@ fn the_transcode_folder_is_emptied() {
         temp.path().join("a/b").is_dir(),
         "folders stay, as in Jellyfin"
     );
+}
+
+/// A test pattern into one-second HLS segments as fast as ffmpeg can.
+fn fast_hls_start(folder: &Path, session: &str, pacing: JobPacing) -> JobStart {
+    let mut start = hls_start(folder, session);
+    let command = format!(
+        "-hide_banner -f lavfi -i testsrc=size=160x90:rate=10:duration=36000 -c:v libx264 -preset ultrafast -g 10 -f hls -hls_time 1 -hls_list_size 0 -hls_segment_filename {} {}",
+        folder.join("abc%d.ts").display(),
+        folder.join("abc.m3u8").display()
+    );
+    start.command.arguments = arguments(&command);
+    start.command.runtime_ticks = Some(360_000_000_000);
+    start.pacing = pacing;
+    start
+}
+
+async fn wait_until(what: &str, mut done: impl FnMut() -> bool) {
+    for _ in 0..200 {
+        if done() {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("timed out waiting until {what}");
+}
+
+#[tokio::test]
+async fn the_throttler_pauses_ffmpeg_ahead_of_the_client() {
+    let Some(ffmpeg) = ffmpeg() else { return };
+    let temp = tempfile::tempdir().expect("temp dir");
+    let settings = Arc::new(|| PacingSettings {
+        enable_throttling: true,
+        throttle_delay_seconds: 0,
+        ..PacingSettings::default()
+    });
+    let manager = Arc::new(TranscodeManager::new_with_timings(settings, timings()));
+    let pacing = JobPacing {
+        throttle: true,
+        segment_length_seconds: None,
+    };
+    let job = manager
+        .start(&ffmpeg, fast_hls_start(temp.path(), "t", pacing))
+        .await
+        .expect("ffmpeg starts");
+    job.set_download_position(1);
+    wait_until("paused", || job.throttle_paused()).await;
+    let ahead = job.progress().position_ticks.expect("position");
+    assert!(ahead >= 600_000_000, "paused at least 60 s ahead: {ahead}");
+    // At full speed ffmpeg's reports trail its output; let both settle.
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let files = names(temp.path()).len();
+    let held = job.progress().position_ticks.expect("position");
+    tokio::time::sleep(Duration::from_millis(1000)).await;
+    assert_eq!(names(temp.path()).len(), files, "no segments while paused");
+    assert_eq!(job.progress().position_ticks, Some(held), "ffmpeg holds");
+
+    job.set_download_position(held);
+    wait_until("resumed", || !job.throttle_paused()).await;
+    wait_until("writing again", || names(temp.path()).len() > files).await;
+
+    wait_until("paused again", || job.throttle_paused()).await;
+    let started = std::time::Instant::now();
+    manager
+        .kill_jobs("device-1", Some("t"), JobFiles::Delete)
+        .await;
+    assert!(job.has_exited());
+    assert!(
+        started.elapsed() < Duration::from_secs(4),
+        "resumed, then quit on q: {:?}",
+        started.elapsed()
+    );
+    assert!(!job.throttle_paused(), "resumed before q");
+}
+
+#[tokio::test]
+async fn the_cleaner_deletes_segments_behind_the_client() {
+    let Some(ffmpeg) = ffmpeg() else { return };
+    let temp = tempfile::tempdir().expect("temp dir");
+    let settings = Arc::new(|| PacingSettings {
+        enable_segment_deletion: true,
+        segment_keep_seconds: 0,
+        ..PacingSettings::default()
+    });
+    let manager = Arc::new(TranscodeManager::new_with_timings(settings, timings()));
+    let pacing = JobPacing {
+        throttle: false,
+        segment_length_seconds: Some(1),
+    };
+    let job = manager
+        .start(&ffmpeg, fast_hls_start(temp.path(), "c", pacing))
+        .await
+        .expect("ffmpeg starts");
+    let segment = |index: u32| temp.path().join(format!("abc{index}.ts"));
+    wait_until("45 segments", || segment(45).exists()).await;
+    tokio::time::sleep(Duration::from_millis(600)).await;
+    assert!(
+        segment(0).exists(),
+        "nothing deleted without a download position"
+    );
+
+    // 60 s downloaded, 20 s kept (the minimum): segments 0 to 40 go.
+    job.set_download_position(600_000_000);
+    wait_until("segment 0 deleted", || !segment(0).exists()).await;
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert!(!segment(40).exists());
+    assert!(segment(41).exists());
+    assert!(temp.path().join("abc.m3u8").exists(), "the playlist stays");
+    manager
+        .kill_jobs("device-1", Some("c"), JobFiles::Delete)
+        .await;
 }

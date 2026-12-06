@@ -24,6 +24,7 @@ use crate::ffmpeg_progress::FfmpegProgress;
 use crate::transcoding_job::JobIdentity;
 use crate::transcoding_job::JobState;
 use crate::transcoding_job::KillTimer;
+use crate::transcoding_job::ThrottleState;
 use crate::transcoding_job::TranscodingJob;
 
 /// How a job's ffmpeg runs.
@@ -74,6 +75,9 @@ pub(crate) async fn spawn(
             user_paused: false,
             exit_code: None,
             progress: FfmpegProgress::default(),
+            download_position_ticks: None,
+            bytes_downloaded: 0,
+            throttle: ThrottleState::default(),
             timer: KillTimer::default(),
         }),
         stdin: tokio::sync::Mutex::new(child.stdin.take()),

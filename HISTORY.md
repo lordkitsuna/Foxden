@@ -2403,3 +2403,18 @@ commit hashes here; `git log --oneline` has them.
   exited job registered).
 - Tests run real jellyfin-ffmpeg (`-re` lavfi test pattern into HLS and
   MPEG-TS) in temp folders; skipped without it.
+
+## P12.2b: throttler and segment cleaner
+- jf-media `job_pacing` (`JobPacing::for_stream` with Jellyfin's
+  conditions, `PacingSettings`, `PacingSource`), `transcoding_throttler`
+  (`TranscodingThrottler`, `ThrottleInputs::allows_throttle`: HLS by
+  position, progressive by bytes), `segment_cleaner` (`SegmentCleaner`:
+  segments wholly older than the keep time, index parsing as Jellyfin's).
+- `TranscodingJob` records the download position and bytes downloaded,
+  pauses and resumes for the throttler, and resumes before `q` on stop.
+- `FfmpegBinary::pause_key_supported` from ffmpeg's runtime key help
+  (`?q` on stdin, about 1 s at startup) and `pause_keys`.
+- `TranscodeManager::new` takes the settings source; `JobStart::pacing`;
+  `start` takes the `FfmpegBinary`. jf-api reads the settings from
+  `encoding.toml`.
+- Tests throttle and clean a full-speed jellyfin-ffmpeg HLS encode.

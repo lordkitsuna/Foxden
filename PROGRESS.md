@@ -270,7 +270,11 @@ done. P12.2 is split into a and b. P12.2a runs ffmpeg jobs as Jellyfin's
 ping and kill timers, kills with file deletion; `AppState::transcodes`,
 reached by playback reports and `DELETE /Videos/ActiveEncodings`; the
 transcode folder emptied at startup). Not yet: progress in session
-`TranscodingInfo` and `ValidatePlayMethod` (P14.2).
+`TranscodingInfo` and `ValidatePlayMethod` (P14.2). P12.2b adds the
+throttler and the segment cleaner (jf-media `TranscodingThrottler`,
+`SegmentCleaner`, `JobPacing`, `PacingSettings` from `encoding.toml`;
+`FfmpegBinary::pause_key_supported`); the segment routes record download
+positions from P12.3. P12.2 is done.
 Phase 7 (library scanning) is in progress: P7.0 gives jf-db a scan
 write path: batch saves (`ItemRepository::save_many`) and ancestor writes
 (`save_ancestors`, subtree moves in `set_ancestors`) that rewrite only
@@ -324,6 +328,6 @@ for P20.9. ADR 0012: wire shape stays exact, values parsed from user data
 may be corrected.
 
 ## Next
-P12.2b: `TranscodingThrottler` (pause and resume on ffmpeg's stdin under
-`EnableThrottling`) and `TranscodingSegmentCleaner`, with download
-positions recorded by the segment routes. Then P12.3 (argument building).
+P12.3: building ffmpeg arguments (`EncodingHelper`) and serving transcodes
+through the ffmpeg backend: progressive streams and HLS, recording
+download positions for the throttler and cleaner.

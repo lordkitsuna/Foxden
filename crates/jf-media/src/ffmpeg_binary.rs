@@ -4,9 +4,12 @@
 //! configuration's `EncoderAppPath`, or `ffmpeg` on `$PATH` is the one
 //! tried (a bad one is not passed over), and it must report a version of
 //! at least 4.4 (`EncoderValidator.ValidateVersion`). ffprobe is the file
-//! beside it.
+//! beside it. Whether it pauses on `p` is read from its runtime key help
+//! (`CheckSupportedRuntimeKey`).
 
 use std::fmt;
+use std::io::Read;
+use std::io::Write;
 use std::path::Path;
 use std::path::PathBuf;
 use std::process::Command;
@@ -56,6 +59,15 @@ pub struct FfmpegBinary {
     pub ffprobe: PathBuf,
     /// The version reported (or 4.4 when only the libraries were checked).
     pub version: Vec<u32>,
+    /// `IsPkeyPauseSupported`: its runtime keys include `p`.
+    pub pause_key_supported: bool,
+}
+
+/// The keys that pause and resume a running ffmpeg.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PauseKeys {
+    pub pause: &'static str,
+    pub resume: &'static str,
 }
 
 /// No usable ffmpeg.
@@ -69,7 +81,7 @@ pub struct FfmpegMissing {
 
 impl FfmpegBinary {
     /// The ffmpeg chosen and checked as Jellyfin does (blocking: runs
-    /// `ffmpeg -version`).
+    /// `ffmpeg -version`, then asks a short run for its runtime keys).
     ///
     /// # Errors
     /// The chosen path does not run or reports an unsupported version.
@@ -95,12 +107,74 @@ impl FfmpegBinary {
             .map_err(|error| missing(error.to_string()))?;
         let text = String::from_utf8_lossy(&output.stdout);
         let version = validate(&text).map_err(missing)?;
+        let pause_key_supported = runtime_key_supported(path, &version, "p      pause transcoding");
         Ok(Self {
             ffmpeg: PathBuf::from(path),
             ffprobe: ffprobe_beside(Path::new(path)),
             version,
+            pause_key_supported,
         })
     }
+
+    /// The throttler's keys (`StartThrottler`): `p` and `u` when
+    /// supported, else `c` and a newline on ffmpeg 6.1 or older; `None`
+    /// (no throttling) otherwise.
+    #[must_use]
+    pub fn pause_keys(&self) -> Option<PauseKeys> {
+        if self.pause_key_supported {
+            Some(PauseKeys {
+                pause: "p",
+                resume: "u",
+            })
+        } else if self.version.as_slice() <= [6, 1].as_slice() {
+            Some(PauseKeys {
+                pause: "c",
+                resume: "\n",
+            })
+        } else {
+            None
+        }
+    }
+}
+
+/// `CheckSupportedRuntimeKey`: runs a null encode, asks for the key help
+/// with `?` and looks for `description`. Jellyfin lets the encode run to
+/// its end (seconds); a `q` after the `?` ends it once the help is out.
+fn runtime_key_supported(path: &str, version: &[u32], description: &str) -> bool {
+    // ffmpeg 7's threaded command line reads keys less often.
+    let duration = if version >= [7, 0].as_slice() {
+        10_000
+    } else {
+        1000
+    };
+    let input = format!("nullsrc=s=1x1:d={duration}");
+    let child = Command::new(path)
+        .args([
+            "-hide_banner",
+            "-f",
+            "lavfi",
+            "-i",
+            &input,
+            "-f",
+            "null",
+            "-",
+        ])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn();
+    let Ok(mut child) = child else {
+        return false;
+    };
+    if let Some(mut stdin) = child.stdin.take() {
+        let _ = stdin.write_all(b"?q");
+    }
+    let mut output = String::new();
+    if let Some(mut stderr) = child.stderr.take() {
+        let _ = stderr.read_to_string(&mut output);
+    }
+    let _ = child.wait();
+    output.contains(description)
 }
 
 /// `ValidateVersionInternal`: the version, or why it is not accepted.
@@ -188,6 +262,7 @@ mod tests {
     use std::path::Path;
     use std::path::PathBuf;
 
+    use super::FfmpegBinary;
     use super::ffprobe_beside;
     use super::validate;
     use super::version_of;
@@ -220,6 +295,24 @@ mod tests {
         );
         assert!(validate("avconv version 12, Copyright (c) the Libav developers").is_err());
         assert!(validate("").is_err());
+    }
+
+    #[test]
+    fn pause_keys() {
+        let binary = |version: Vec<u32>, pause_key_supported| FfmpegBinary {
+            ffmpeg: PathBuf::from("ffmpeg"),
+            ffprobe: PathBuf::from("ffprobe"),
+            version,
+            pause_key_supported,
+        };
+        let keys = |found: FfmpegBinary| found.pause_keys().map(|keys| (keys.pause, keys.resume));
+        assert_eq!(keys(binary(vec![7, 1, 4], true)), Some(("p", "u")));
+        assert_eq!(keys(binary(vec![6, 1], false)), Some(("c", "\n")));
+        assert_eq!(
+            keys(binary(vec![6, 1, 1], false)),
+            None,
+            "after 6.1 only p pauses"
+        );
     }
 
     #[test]

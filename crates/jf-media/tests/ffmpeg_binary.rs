@@ -21,6 +21,7 @@ fn the_startup_option_wins() {
         .expect("jellyfin-ffmpeg is valid");
     assert_eq!(found.ffmpeg, ffmpeg);
     assert_eq!(found.ffprobe, dir.join("ffprobe"));
+    assert!(found.pause_key_supported, "jellyfin-ffmpeg 7 pauses on p");
     assert!(
         found.version.as_slice() >= [4, 4].as_slice(),
         "{:?}",

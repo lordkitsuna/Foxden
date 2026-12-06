@@ -17,6 +17,8 @@ use jf_library::scan::ScanCoordinator;
 use jf_media::backend_chain::BackendChain;
 use jf_media::backend_chain::FallbackPolicy;
 use jf_media::ffmpeg_binary::FfmpegBinary;
+use jf_media::job_pacing::PacingSettings;
+use jf_media::job_pacing::PacingSource;
 use jf_media::transcode_manager;
 use jf_media::transcode_manager::TranscodeManager;
 
@@ -99,6 +101,7 @@ impl AppState {
                 Arc::clone(&subtitle_extractions),
             ),
         ));
+        let transcodes = Arc::new(TranscodeManager::new(pacing_source(&config)));
         Self {
             config,
             database,
@@ -112,7 +115,7 @@ impl AppState {
             remote_images,
             hls_jobs: Arc::new(HlsJobs::new()),
             subtitle_extractions,
-            transcodes: Arc::new(TranscodeManager::new()),
+            transcodes,
             ffmpeg: None,
             warnings: Arc::new(ServerWarnings::new()),
         }
@@ -234,5 +237,23 @@ fn subtitle_extraction_hook(extractions: Arc<SubtitleExtractions>) -> ProbeHook 
         if let Err(error) = stored {
             tracing::warn!(file = %probed.path.display(), %error, "cannot extract subtitles");
         }
+    })
+}
+
+/// The throttling and segment deletion settings, read from the `encoding`
+/// configuration on every tick (Jellyfin's defaults when it cannot be
+/// read).
+fn pacing_source(config: &Arc<ConfigStore>) -> PacingSource {
+    let config = Arc::clone(config);
+    Arc::new(move || {
+        config.encoding().map_or_else(
+            |_| PacingSettings::default(),
+            |options| PacingSettings {
+                enable_throttling: options.enable_throttling,
+                throttle_delay_seconds: options.throttle_delay_seconds,
+                enable_segment_deletion: options.enable_segment_deletion,
+                segment_keep_seconds: options.segment_keep_seconds,
+            },
+        )
     })
 }

@@ -661,3 +661,21 @@ SQL were never affected.
   is emptied of files at startup (`AppState::empty_transcode_folder`).
 - `tokio::sync::watch::Ref` is not `Send`: in a `select!` branch whose
   body awaits, wrap `wait_for` in an `async` block that drops it.
+- Throttling (`TranscodingThrottler`) and segment cleaning
+  (`SegmentCleaner`) start only when `JobStart::pacing` asks
+  (`JobPacing::for_stream`: Jellyfin's input, length and job type rules)
+  and, for the throttler, when ffmpeg has pause keys
+  (`FfmpegBinary::pause_keys`: `p`/`u` when its runtime key help lists
+  `p`, else `c`/newline up to 6.1). Both read `encoding.toml` on every
+  tick; they need the download position, which the segment routes record
+  with `TranscodingJob::set_download_position` (progressive streams:
+  `record_bytes_downloaded`).
+- `encoding.toml` keys that are missing read as 0/false (the generated
+  `EncodingOptions` default), not Jellyfin's 180 s throttle delay and
+  720 s segment keep; the minimums (60 s, 20 s) still apply. Fill the
+  defaults when the encoding configuration endpoints arrive.
+- At full speed ffmpeg's `time=` reports trail its output by hundreds of
+  seconds of a tiny test pattern, and a 600 s source can finish before a
+  pause lands. Throttle tests use a long source and count segment files.
+- The runtime key check writes `?q` (Jellyfin writes `?` and lets a null
+  encode run out, several seconds at startup).
