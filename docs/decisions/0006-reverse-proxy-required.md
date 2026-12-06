@@ -14,6 +14,10 @@ would. Owning TLS means certificates, reloads and a larger attack surface.
 - Supported setups: LAN or loopback directly, and anything reachable from
   the internet only through a reverse proxy. The docs say never to expose
   the server to the internet directly.
+- Unix socket first (user decision, 2026-12-05): the recommended setup is
+  nginx in front, talking to the server over its Unix socket; the docs and
+  examples lead with it. A proxy over HTTP/1.1 on TCP stays supported but
+  is the fallback. TLS is always the proxy's job.
 - Jellyfin's HTTPS settings stay in the API and round-trip unchanged, but
   do nothing; startup warns when `EnableHttps` is set.
 - Forwarded headers (`X-Forwarded-For/Proto/Host`) are trusted from
