@@ -33,6 +33,7 @@ use crate::localization_routes::LOCALIZATION_ROUTES;
 use crate::media_info_routes::MEDIA_INFO_ROUTES;
 use crate::movies_routes::MOVIES_ROUTES;
 use crate::next_up_routes::NEXT_UP_ROUTES;
+use crate::playback_decision_routes::PLAYBACK_DECISION_ROUTES;
 use crate::playback_report_routes::HIDDEN_PLAYBACK_REPORT_ROUTES;
 use crate::playback_report_routes::PLAYBACK_REPORT_ROUTES;
 use crate::played_items_routes::HIDDEN_PLAYED_ITEMS_ROUTES;
@@ -141,7 +142,7 @@ pub const HIDDEN_ROUTE_TABLES: &[&[ApiRoute]] = &[
 
 /// Our extensions (ADR 0005): routes under `/rs/`, outside Jellyfin's spec
 /// and its coverage.
-pub const RS_ROUTE_TABLES: &[&[ApiRoute]] = &[STEREO_DOWNMIX_ROUTES];
+pub const RS_ROUTE_TABLES: &[&[ApiRoute]] = &[PLAYBACK_DECISION_ROUTES, STEREO_DOWNMIX_ROUTES];
 
 /// Paths served outside the API spec (ASP.NET infrastructure).
 const INFRASTRUCTURE_PATHS: &[&str] = &["/health"];

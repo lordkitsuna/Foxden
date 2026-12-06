@@ -161,6 +161,9 @@ per-device preference (table `stereo_downmix_devices`) that makes
 playback decisions treat the device as stereo-only
 (`jf_media::stereo_downmix`); the mixing itself comes with Phase 12. It
 also corrects Jellyfin's empty audio candidate list (docs/wire-format.md).
+P10.6 is split into a-f in PLAN.md. P10.6a records every playback
+decision (table `playback_decisions`, `playback_info::record_decisions`,
+`DecisionOutcome`) and lists them at `/rs/Playback/Decisions`.
 Phase 7 (library scanning) is in progress: P7.0 gives jf-db a scan
 write path: batch saves (`ItemRepository::save_many`) and ancestor writes
 (`save_ancestors`, subtree moves in `set_ancestors`) that rewrite only
@@ -214,5 +217,5 @@ for P20.9. ADR 0012: wire shape stays exact, values parsed from user data
 may be corrected.
 
 ## Next
-P10.6: the ADR 0019 improvements and the safe retry; split it in PLAN.md
-first. Then milestone M3 (check in with the user).
+P10.6b: the compatible audio track layer (ADR 0019 item 1). The user has
+not answered the stream-authentication question; ADR 0020 stands.

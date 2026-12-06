@@ -55,6 +55,7 @@ mod negotiation;
 mod network_interface;
 mod next_up;
 mod next_up_routes;
+mod playback_decision_routes;
 mod playback_info;
 mod playback_report_routes;
 mod played_items_routes;

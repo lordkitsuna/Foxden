@@ -8,6 +8,7 @@ use jf_core::MediaStream;
 use jf_core::MediaStreamType;
 use jf_core::MediaType;
 use jf_core::PermissionKind;
+use jf_db::NewPlaybackDecision;
 use jf_db::UserDetails;
 use jf_media::MediaOptions;
 use jf_media::MediaProtocol;
@@ -158,6 +159,8 @@ pub fn playback_media_sources(
 /// written onto the source's DTO (methods, transcoding URL, container,
 /// subtitle delivery, default streams, attachment URLs).
 ///
+/// What it came to, when a decision was made.
+///
 /// # Errors
 /// A profile condition Jellyfin cannot evaluate (400).
 #[expect(clippy::too_many_arguments, reason = "SetDeviceSpecificData's inputs")]
@@ -171,7 +174,7 @@ pub fn set_device_specific_data(
     request: &PlaybackRequest<'_>,
     caller: &Caller<'_>,
     play_session_id: &str,
-) -> Result<(), ApiError> {
+) -> Result<Option<DecisionOutcome>, ApiError> {
     if !request.enable_direct_play {
         source.supports_direct_play = false;
     }
@@ -187,6 +190,47 @@ pub fn set_device_specific_data(
     dto.supports_direct_stream = source.supports_direct_stream;
     dto.supports_transcoding = source.supports_transcoding;
     let is_audio = item.media_type == Some(MediaType::Audio);
+    let source_id = source.id.clone();
+    let options = decision_options(state, item, source, profile, user, request, caller);
+    let builder = StreamBuilder::new(&AssumedEncoders);
+    let decision = if is_audio {
+        builder.optimal_audio_stream(&options)
+    } else {
+        builder.optimal_video_stream(&options)
+    }
+    // Jellyfin throws an `ArgumentException`: a 400.
+    .map_err(|_| ApiError::Exception(StatusCode::BAD_REQUEST))?;
+    let mut outcome = None;
+    if let Some(mut info) = decision {
+        info.play_session_id = Some(play_session_id.to_owned());
+        info.start_position_ticks = request.start_time_ticks;
+        apply_decision(dto, &mut info, profile, user, is_audio, request, caller);
+        let mut layers = Vec::new();
+        if caller.stereo_downmix {
+            layers.push(STEREO_DOWNMIX_LAYER.to_owned());
+        }
+        outcome = Some(DecisionOutcome {
+            media_source_id: source_id,
+            play_method: info.play_method,
+            transcode_reasons: info.transcode_reasons.names().map(str::to_owned).collect(),
+            layers,
+        });
+    }
+    set_attachment_urls(dto, item);
+    Ok(outcome)
+}
+
+/// The decision's options: the source, the request's tracks and limits,
+/// the remote bitrate limit, and the stereo-only layer (ADR 0011).
+fn decision_options(
+    state: &AppState,
+    item: &Item,
+    source: MediaSource,
+    profile: &device_profile::DeviceProfile,
+    user: &UserDetails,
+    request: &PlaybackRequest<'_>,
+    caller: &Caller<'_>,
+) -> MediaOptions {
     let source_id = source.id.clone();
     let mut options = MediaOptions::new(profile.clone());
     options.media_sources = vec![source];
@@ -214,20 +258,97 @@ pub fn set_device_specific_data(
     if caller.stereo_downmix {
         stereo_downmix::apply(&mut options);
     }
-    let builder = StreamBuilder::new(&AssumedEncoders);
-    let decision = if is_audio {
-        builder.optimal_audio_stream(&options)
-    } else {
-        builder.optimal_video_stream(&options)
+    options
+}
+
+/// The stereo-only layer's name in decision records.
+pub const STEREO_DOWNMIX_LAYER: &str = "StereoDownmix";
+
+/// What a decision came to, for the records (ADR 0019).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DecisionOutcome {
+    pub media_source_id: String,
+    pub play_method: PlayMethod,
+    pub transcode_reasons: Vec<String>,
+    /// Our layers applied to the decision.
+    pub layers: Vec<String>,
+}
+
+/// Where a play session's decisions come from.
+#[derive(Debug, Clone, Copy)]
+pub struct DecisionContext<'a> {
+    pub play_session_id: &'a str,
+    pub user_id: Uuid,
+    pub device_id: Option<&'a str>,
+    pub item: &'a Item,
+}
+
+/// `SetDeviceSpecificData` for each source of `response` (after
+/// `prepare`, which sets what the caller fixes on every source), then the
+/// records of what the decisions came to.
+///
+/// # Errors
+/// A decision fails (400) or the records cannot be written.
+#[expect(clippy::too_many_arguments, reason = "SetDeviceSpecificData's inputs")]
+pub async fn decide_sources(
+    state: &AppState,
+    item: &Item,
+    response: &mut PlaybackInfoResponse,
+    sources: Vec<MediaSource>,
+    profile: &device_profile::DeviceProfile,
+    user: &UserDetails,
+    request: &PlaybackRequest<'_>,
+    caller: &Caller<'_>,
+    prepare: &(dyn Fn(&mut MediaSourceInfo) + Sync),
+) -> Result<(), ApiError> {
+    let session = response.play_session_id.clone().unwrap_or_default();
+    let mut outcomes = Vec::new();
+    for (dto, source) in response.media_sources.iter_mut().zip(sources) {
+        prepare(dto);
+        let outcome = set_device_specific_data(
+            state, item, dto, source, profile, user, request, caller, &session,
+        )?;
+        outcomes.extend(outcome);
     }
-    // Jellyfin throws an `ArgumentException`: a 400.
-    .map_err(|_| ApiError::Exception(StatusCode::BAD_REQUEST))?;
-    if let Some(mut info) = decision {
-        info.play_session_id = Some(play_session_id.to_owned());
-        info.start_position_ticks = request.start_time_ticks;
-        apply_decision(dto, &mut info, profile, user, is_audio, request, caller);
+    let context = DecisionContext {
+        play_session_id: &session,
+        user_id: user.id,
+        device_id: caller.device_id,
+        item,
+    };
+    record_decisions(state, &context, outcomes).await
+}
+
+/// Stores `outcomes` when decision records are on (ADR 0019).
+///
+/// # Errors
+/// The write fails.
+pub async fn record_decisions(
+    state: &AppState,
+    context: &DecisionContext<'_>,
+    outcomes: Vec<DecisionOutcome>,
+) -> Result<(), ApiError> {
+    if !state.config.extensions().decision_records {
+        return Ok(());
     }
-    set_attachment_urls(dto, item);
+    let mut decisions = Vec::with_capacity(outcomes.len());
+    for outcome in outcomes {
+        decisions.push(NewPlaybackDecision {
+            play_session_id: context.play_session_id.to_owned(),
+            user_id: context.user_id,
+            device_id: context.device_id.map(str::to_owned),
+            item_id: context.item.id.as_uuid(),
+            media_source_id: outcome.media_source_id,
+            play_method: outcome.play_method.as_str().to_owned(),
+            transcode_reasons: outcome.transcode_reasons,
+            layers: outcome.layers,
+        });
+    }
+    state
+        .database
+        .playback_decisions()
+        .record(&decisions)
+        .await?;
     Ok(())
 }
 

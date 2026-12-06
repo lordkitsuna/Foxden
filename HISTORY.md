@@ -1931,3 +1931,16 @@ commit hashes here; `git log --oneline` has them.
 - Tests: jf-db `stereo_downmix`, jf-media unit tests,
   `crates/jf-api/tests/stereo_downmix_routes.rs` (routes, decisions,
   universal audio, the switch off).
+
+## P10.6a: playback decision records
+- PLAN splits P10.6 into a-f.
+- jf-db migration 0020 (`playback_decisions`, pruned after 30 days on
+  write) and `PlaybackDecisionRepository` (`record`, `list` with
+  `DecisionFilter`).
+- jf-api: `set_device_specific_data` returns a `DecisionOutcome`;
+  `playback_info::decide_sources` (shared by PlaybackInfo and universal
+  audio) stores them; `ExtensionOptions::decision_records`;
+  `playback_decision_routes` (`GET /rs/Playback/Decisions`,
+  administrators).
+- Tests: jf-db `playback_decisions`,
+  `crates/jf-api/tests/playback_decision_routes.rs`.

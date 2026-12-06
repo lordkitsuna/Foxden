@@ -13,12 +13,16 @@ pub struct ExtensionOptions {
     /// ADR 0011: users may have audio mixed to stereo on the server, per
     /// device (`/rs/Playback/StereoDownmix`).
     pub stereo_downmix: bool,
+    /// ADR 0019: playback decisions are stored for the dashboard
+    /// (`/rs/Playback/Decisions`).
+    pub decision_records: bool,
 }
 
 impl Default for ExtensionOptions {
     fn default() -> Self {
         Self {
             stereo_downmix: true,
+            decision_records: true,
         }
     }
 }

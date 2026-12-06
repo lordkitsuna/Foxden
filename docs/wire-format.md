@@ -1568,6 +1568,22 @@ stored choices are ignored.
   stream's `Channels` reads 2. Devices without the preference see
   Jellyfin's decisions.
 
+### Decision records (`/rs/Playback/Decisions`, ADR 0019)
+
+- Every PlaybackInfo POST with a device profile and every universal audio
+  request stores one row per source decided (table `playback_decisions`,
+  kept 30 days): play session, user, device, item, source, `PlayMethod`
+  (`DirectPlay`, `DirectStream` or `Transcode`), Jellyfin's
+  `TranscodeReasons` names, and our layers applied (`StereoDownmix`; the
+  ADR 0019 layers as they land). Switch: `DecisionRecords` in
+  `extensions.toml`; off, nothing is stored and the route answers 404.
+- `GET ?userId=&deviceId=&itemId=&playSessionId=&limit=`
+  (administrators): `{"Items": [{"Id", "PlaySessionId", "UserId",
+  "DeviceId", "ItemId", "MediaSourceId", "PlayMethod",
+  "TranscodeReasons", "Layers", "DecidedAt"}], "TotalRecordCount"}`,
+  newest first; ids in `N` form; `limit` 1 to 1000 (default 100, else
+  400).
+
 ## Playback decision corrections
 
 - Audio candidates (`BuildVideoItem`): when the user's "play default

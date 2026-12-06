@@ -755,6 +755,29 @@ Sources: `MediaBrowser.Model/Dlna` (5.1K: StreamBuilder, profiles, conditions).
   retry (failed bolder decisions remembered per device, the retry gets
   the conservative decision). DTS core copy, Dolby Vision 7 to 8.1 and
   scan-time keyframes land with the remuxer in Phase 11 (P11.1, P11.2).
+  Each layer is switchable (`extensions.toml`) and tested against the
+  faithful decision and in its failure path:
+  - a) decision records: every PlaybackInfo and universal audio decision
+    stored per play session (user, device, item, source, method,
+    reasons, the layers that changed it), pruned by age; an admin
+    `/rs/` route lists them for the dashboard.
+  - b) the compatible audio track: with no track chosen by the client,
+    a same-language track the device plays directly becomes the default
+    instead of transcoding the default one; marked as a bolder layer.
+  - c) the safe retry: bolder decisions remembered per device and media
+    characteristics; a failure (PlaybackInfo again for the item with
+    direct play or direct stream off, a stop report with `Failed`, or a
+    stop within seconds of the start) marks it, the retry and later
+    files like it get the faithful decision; `/rs/` routes to list and
+    reset what a device learned.
+  - d) audio-only work: where the faithful decision transcodes video
+    only because of the audio, keep the video copyable.
+  - e) peak bitrate: the probe measures the highest bitrate over a few
+    seconds at scan time (stored per file); bitrate limits use it
+    instead of the container average (a bolder or stricter layer by
+    case).
+  - f) per-device overrides set by an administrator (relax or tighten
+    what a device's profile claims), with `/rs/` routes.
 - **Milestone M3:** direct play works in official clients and Jellyfin web.
 
 ### Phase 11: Playback II: native remux and subtitles

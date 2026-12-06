@@ -18,6 +18,7 @@ use jf_core::Item;
 use jf_core::ItemId;
 use jf_db::UserDetails;
 use jf_model::JfGuid;
+use jf_model::generated::objects::DeviceProfile;
 use jf_model::generated::objects::OpenLiveStreamDto;
 use jf_model::generated::objects::PlaybackInfoDto;
 use uuid::Uuid;
@@ -129,13 +130,7 @@ async fn post_playback_info(
         .unwrap_or_default();
     let query = PostedQuery::read(&params)?;
     let info = &*authorized.auth.info;
-    let profile = match &body.device_profile {
-        Some(profile) => Some(profile.clone()),
-        None => info
-            .device_id
-            .as_deref()
-            .and_then(|device| state.sessions.device_profile(device)),
-    };
+    let profile = posted_profile(&state, info, &body);
     let requested_user = target.user_id.or(body.user_id.map(JfGuid::into_uuid));
     let (user, item) = user_and_item(
         &state,
@@ -148,15 +143,8 @@ async fn post_playback_info(
         .media_source_id
         .clone()
         .or_else(|| body.media_source_id.clone());
-    let live_stream_id = query
-        .live_stream_id
-        .as_deref()
-        .or(body.live_stream_id.as_deref());
-    if live_stream_id.is_some_and(|id| !id.trim().is_empty()) {
-        // No live stream is ever open (Jellyfin fails on the unknown id
-        // with a 500).
-        return Err(ApiError::Exception(StatusCode::NOT_FOUND));
-    }
+    let live_stream_id = query.live_stream_id.as_deref();
+    no_live_stream(live_stream_id.or(body.live_stream_id.as_deref()))?;
     let (mut response, sources) =
         playback_info::playback_info(&state, &item, user.as_ref(), media_source_id.as_deref())
             .await?;
@@ -174,14 +162,42 @@ async fn post_playback_info(
         stereo_downmix: playback_info::wants_stereo_downmix(&state, user.id, device_id).await?,
     };
     let profile = device_profile_dto::to_media_profile(&profile);
-    let session = response.play_session_id.clone().unwrap_or_default();
-    for (dto, source) in response.media_sources.iter_mut().zip(sources) {
-        playback_info::set_device_specific_data(
-            &state, &item, dto, source, &profile, &user, &request, &caller, &session,
-        )?;
-    }
+    playback_info::decide_sources(
+        &state,
+        &item,
+        &mut response,
+        sources,
+        &profile,
+        &user,
+        &request,
+        &caller,
+        &|_| {},
+    )
+    .await?;
     playback_info::sort_media_sources(&mut response, request.max_streaming_bitrate);
     negotiation.json(&response)
+}
+
+/// The body's device profile, else the one the device reported.
+fn posted_profile(
+    state: &AppState,
+    info: &AuthorizationInfo,
+    body: &PlaybackInfoDto,
+) -> Option<DeviceProfile> {
+    if let Some(profile) = &body.device_profile {
+        return Some(profile.clone());
+    }
+    let device = info.device_id.as_deref()?;
+    state.sessions.device_profile(device)
+}
+
+/// No live stream is ever open: a non-blank id is a 404 (Jellyfin fails
+/// on the unknown id with a 500).
+fn no_live_stream(live_stream_id: Option<&str>) -> Result<(), ApiError> {
+    if live_stream_id.is_some_and(|id| !id.trim().is_empty()) {
+        return Err(ApiError::Exception(StatusCode::NOT_FOUND));
+    }
+    Ok(())
 }
 
 /// The obsolete query parameters of `GetPostedPlaybackInfo`.

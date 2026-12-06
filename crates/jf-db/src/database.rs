@@ -13,6 +13,7 @@ use crate::Error;
 use crate::ItemRepository;
 use crate::LibraryRepository;
 use crate::LinkedChildRepository;
+use crate::PlaybackDecisionRepository;
 use crate::PlaylistAccessRepository;
 use crate::StereoDownmixRepository;
 use crate::UserDataRepository;
@@ -121,6 +122,12 @@ impl Database {
     #[must_use]
     pub const fn api_keys(&self) -> ApiKeyRepository<'_> {
         ApiKeyRepository::new(&self.pool)
+    }
+
+    /// What playback decisions came to (ADR 0019).
+    #[must_use]
+    pub const fn playback_decisions(&self) -> PlaybackDecisionRepository<'_> {
+        PlaybackDecisionRepository::new(&self.pool)
     }
 
     /// Where users want audio mixed to stereo on the server (ADR 0011).

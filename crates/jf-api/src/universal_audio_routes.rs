@@ -19,6 +19,7 @@ use jf_model::generated::enums::ProfileConditionValue;
 use jf_model::generated::objects::CodecProfile;
 use jf_model::generated::objects::DeviceProfile;
 use jf_model::generated::objects::DirectPlayProfile;
+use jf_model::generated::objects::MediaSourceInfo;
 use jf_model::generated::objects::PlaybackInfoResponse;
 use jf_model::generated::objects::ProfileCondition;
 use jf_model::generated::objects::TranscodingProfile;
@@ -212,7 +213,6 @@ async fn decide(
     let media_source_id = query.media_source_id.as_deref();
     let (mut response, sources) =
         playback_info::playback_info(state, item, user, media_source_id).await?;
-    let session = response.play_session_id.clone().unwrap_or_default();
     let request = PlaybackRequest {
         media_source_id,
         max_streaming_bitrate: query.max_streaming_bitrate,
@@ -220,17 +220,28 @@ async fn decide(
         max_audio_channels: query.max_audio_channels,
         ..PlaybackRequest::default()
     };
-    for (dto, source) in response.media_sources.iter_mut().zip(sources) {
+    let prepare = |dto: &mut MediaSourceInfo| {
         dto.transcoding_container
             .clone_from(&query.transcoding_container);
         if let Some(protocol) = query.transcoding_protocol {
             dto.transcoding_sub_protocol = protocol;
         }
+    };
+    if !sources.is_empty() {
         // `SetDeviceSpecificData` needs the user (404 without one).
         let user = user.ok_or(ApiError::Exception(StatusCode::NOT_FOUND))?;
-        playback_info::set_device_specific_data(
-            state, item, dto, source, &profile, user, &request, caller, &session,
-        )?;
+        playback_info::decide_sources(
+            state,
+            item,
+            &mut response,
+            sources,
+            &profile,
+            user,
+            &request,
+            caller,
+            &prepare,
+        )
+        .await?;
     }
     playback_info::sort_media_sources(&mut response, query.max_streaming_bitrate);
     Ok(response)
