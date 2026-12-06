@@ -2138,3 +2138,22 @@ commit hashes here; `git log --oneline` has them.
   rates, channels, size and frame rate, actual output codecs,
   `ScaleBitrate`).
 - PLAN: P11.4 split into a-d.
+
+## P11.4b: HLS codec strings and the master playlist
+- jf-media `hls_codec_string` (`HlsCodecStringHelpers`: AAC/HE-AAC, MP3,
+  AC-3, E-AC-3, FLAC, ALAC, Opus, H.264, HEVC, VP9, AV1), with H.264 High
+  10/4:2:2/4:4:4 profile codes corrected (ADR 0012); `MasterPlaylist`
+  (`GetMasterPlaylistInternal` for remuxes: bandwidths, VIDEO-RANGE,
+  CODECS, SUPPLEMENTAL-CODECS for Dolby Vision and HDR10+, RESOLUTION,
+  FRAME-RATE, subtitle renditions, the HEVC level 5.0 entry);
+  `RemuxSource::serves` (copies the native remuxer can package, by
+  segment container).
+- jf-api `encoding_query` (the HLS controller's parameters with MVC
+  validation, stream options from lower-case keys), `legacy_params`
+  (`ParseParams`' 34 positions), `variant_url` (the variant query rebuilt
+  with the output audio codec, `UrlEncoder.Default`'s safe set),
+  `dynamic_hls_routes` (`GET`/`HEAD /Videos/{itemId}/master.m3u8`;
+  requests that need a transcode answer 500 until Phase 12);
+  `static_stream::SourceChoice`; `QueryParams::keys`.
+- Left out until they can be served: SDR fallback and adaptive bit rate
+  variants (transcoder) and trickplay lines (docs/wire-format.md).

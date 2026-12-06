@@ -17,6 +17,13 @@ use crate::MediaBatch;
 use crate::StreamRequest;
 use crate::playback_info;
 
+/// Which source of an item a stream request names.
+#[derive(Debug, Clone, Copy)]
+pub struct SourceChoice<'request> {
+    pub media_source_id: Option<&'request str>,
+    pub live_stream_id: Option<&'request str>,
+}
+
 /// The source a stream request streams of `item`.
 ///
 /// # Errors
@@ -25,15 +32,17 @@ use crate::playback_info;
 pub async fn source_of(
     state: &AppState,
     item: &Item,
-    request: &StreamRequest,
+    choice: SourceChoice<'_>,
 ) -> Result<MediaSource, ApiError> {
-    let live = request.live_stream_id.as_deref();
-    if live.is_some_and(|id| !id.trim().is_empty()) {
+    if choice
+        .live_stream_id
+        .is_some_and(|id| !id.trim().is_empty())
+    {
         return Err(ApiError::Exception(StatusCode::NOT_FOUND));
     }
     let batch = MediaBatch::load(state, std::slice::from_ref(item), None).await?;
     let sources = playback_info::playback_media_sources(&batch, item, None);
-    choose_source(sources, request.media_source_id.as_deref(), item.id)
+    choose_source(sources, choice.media_source_id, item.id)
 }
 
 /// The requested source: the first without an id, the one with that id

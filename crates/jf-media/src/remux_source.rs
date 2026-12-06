@@ -8,6 +8,7 @@ use std::path::Path;
 use jf_probe::Packet;
 use jf_probe::ProbeResult;
 
+use crate::encoding_job::EncodingJob;
 use crate::init_segment::InitSegment;
 use crate::media_segment::Fmp4Sample;
 use crate::media_segment::MediaSegment;
@@ -31,6 +32,18 @@ const SEEK_MARGIN_TICKS: i64 = TICKS_PER_SECOND;
 /// Packets read at most while measuring the tracks.
 const MEASURE_LIMIT: usize = 20_000;
 
+/// Containers the native demuxers read, by their probed names.
+const DEMUXED_CONTAINERS: [&str; 8] =
+    ["mkv", "matroska", "webm", "mp4", "mov", "m4v", "m4a", "3gp"];
+/// Video codecs packaged in fMP4 segments.
+const FMP4_VIDEO: &[&str] = &["h264", "hevc", "av1", "vp9"];
+/// Audio codecs packaged in fMP4 segments.
+const FMP4_AUDIO: &[&str] = &["aac", "alac", "mp3", "mp2", "ac3", "eac3", "opus", "flac"];
+/// Video codecs packaged in MPEG-TS segments.
+const TS_VIDEO: &[&str] = &["h264", "hevc"];
+/// Audio codecs packaged in MPEG-TS segments.
+const TS_AUDIO: &[&str] = &["aac", "mp3", "mp2", "ac3", "eac3"];
+
 /// A source file being packaged.
 #[derive(Debug)]
 pub struct RemuxSource {
@@ -39,6 +52,38 @@ pub struct RemuxSource {
 }
 
 impl RemuxSource {
+    /// Whether `job` is a remux this packager serves: every stream it
+    /// sends copied, from a container demuxed natively, in codecs its
+    /// segment container (MPEG-TS unless "mp4") packages. Other jobs need
+    /// the transcoder.
+    #[must_use]
+    pub fn serves(job: &EncodingJob) -> bool {
+        let fmp4 = job
+            .request
+            .segment_container
+            .as_deref()
+            .is_some_and(|container| container.eq_ignore_ascii_case("mp4"));
+        let (video_codecs, audio_codecs) = if fmp4 {
+            (FMP4_VIDEO, FMP4_AUDIO)
+        } else {
+            (TS_VIDEO, TS_AUDIO)
+        };
+        let known = |list: &[&str], codec: Option<&str>| {
+            codec.is_some_and(|codec| list.iter().any(|known| known.eq_ignore_ascii_case(codec)))
+        };
+        let container = job.media_source.container.as_deref().unwrap_or_default();
+        let demuxed = container
+            .split(',')
+            .any(|name| known(&DEMUXED_CONTAINERS, Some(name.trim())));
+        let video = job.video_stream.as_ref().is_none_or(|stream| {
+            job.copies_video() && known(video_codecs, stream.codec.as_deref())
+        });
+        let audio = job.audio_stream.as_ref().is_none_or(|stream| {
+            job.copies_audio() && known(audio_codecs, stream.codec.as_deref())
+        });
+        demuxed && video && audio && (job.video_stream.is_some() || job.audio_stream.is_some())
+    }
+
     /// Opens `path` to package `streams` (ffprobe indexes, video first)
     /// as tracks 1, 2, …, measuring their timing from the file's start.
     ///

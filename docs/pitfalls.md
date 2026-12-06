@@ -454,3 +454,21 @@ SQL were never affected.
 - The requested codec lists are reordered as Jellyfin does before the
   first is taken: DTS and TrueHD last for six channels or more, AC-3 and
   E-AC-3 last below; HEVC and AV1 last unless their encoding is allowed.
+
+## HLS master playlist (jf-media `MasterPlaylist`, jf-api `dynamic_hls_routes`)
+
+- `MimeTypes.GetMimeType("x.m3u8")` is `application/vnd.apple.mpegurl`:
+  Jellyfin's own table maps `application/x-mpegURL` to `.m3u8` only for
+  the reverse lookup. Don't "fix" the playlist type.
+- The variant query keeps `AudioCodec=copy` for copies; that is what
+  keeps `main.m3u8` copying (its output codec starts as the request's
+  "copy"), not a bug to undo.
+- Codec levels go into `CODECS` as stored (HEVC `L153` is level 5.1,
+  H.264 `41` is `29` in hex); a level that is not a whole number gives no
+  video codec string at all, as `int.TryParse` of the printed double.
+- The `UrlEncoder.Default` safe set (`-._~!$()*,;@` besides letters and
+  digits) comes from the comment in .NET's `DefaultUrlEncoder`, not from a
+  captured request; check it against a real Jellyfin playlist when one is
+  at hand.
+- The level 5.0 entry replaces the `CODECS` field in the whole first
+  entry text, as Jellyfin's `ReplacePlaylistCodecsField` does.

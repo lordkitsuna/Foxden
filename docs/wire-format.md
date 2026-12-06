@@ -1569,6 +1569,73 @@ limits), then the first source:
   is cut at keyframes; the option is kept in the configuration and not
   read.
 
+## HLS master playlist (`/Videos/{itemId}/master.m3u8`, GET and HEAD, P11.4b)
+
+- The request binds as `DynamicHlsController` binds it
+  (`jf_api` `encoding_query`): `mediaSourceId` is required (400 when
+  missing or blank), numbers, bools and the `[RegularExpression]` strings
+  (`audioCodec`, `videoCodec`, `subtitleCodec`, `segmentContainer`:
+  `^[a-zA-Z0-9\-\._,|]{0,40}$`; `level`: `-?[0-9]+(?:\.[0-9]+)?` over the
+  whole value) fail validation together in one 400. Nullable enums
+  (`subtitleMethod`, `context`) that do not name a value are absent.
+  Then the legacy `Params` value (34 `;`-separated positions,
+  `StreamingHelpers.ParseParams`) overrides; a number there that does not
+  parse is Jellyfin's `FormatException`, a 500. Every query key starting
+  with a lower-case letter is also a stream option (`h264-profile=high`),
+  under its first spelling (the query collection merges keys that differ
+  in case).
+- 401 without a token (ADR 0020), 404 for an item the caller cannot see
+  or an unknown source id, 400 for an item without sources.
+- Answer: `Expires: 0`, `Content-Type: application/vnd.apple.mpegurl`
+  (`MimeTypes.GetMimeType("playlist.m3u8")` resolves through the MimeTypes
+  package, not Jellyfin's `application/x-mpegURL` reverse entry). HEAD
+  sends the same headers and no body.
+- Text: `#EXTM3U`, the subtitle renditions, then
+  `#EXT-X-STREAM-INF:BANDWIDTH=<b>,AVERAGE-BANDWIDTH=<b>` (audio plus
+  video output bit rate), `VIDEO-RANGE` (copies: SDR, HLG for HLG and DV
+  with HLG, else PQ), `CODECS` (RFC 6381, `jf_media::hls_codec_string`;
+  for copies the source's profile and level, the level as stored, whole
+  numbers only), `SUPPLEMENTAL-CODECS` (DV 8.1/8.4 and DV with HDR10+:
+  `dvh1|dav1.PP.LL/db1p|db4h`; HDR10+: `<codec>/cdm4`), `RESOLUTION`,
+  `FRAME-RATE` (three decimals, ties to even), `SUBTITLES="subs"`, a line
+  break and the variant URL. SDR HEVC above level 5.0 gets a second entry
+  claiming `L150` (Apple A10 devices).
+- Corrected value (ADR 0012): H.264 High 10, High 4:2:2 and High 4:4:4
+  Predictive get their RFC 6381 profile codes (`6E00`, `7A00`, `F400`);
+  Jellyfin writes constrained baseline (`4240`) for every profile but
+  High, Main and Baseline, which makes players refuse a variant they can
+  play.
+- Variant URL: `main.m3u8` (`live.m3u8` for a source without a runtime)
+  and the request's query as received. When the output audio codec
+  differs from the query's `AudioCodec` (always for a copy, which is
+  "copy") the query is parsed and rebuilt with `AudioCodec=<output>`:
+  keys merged ignoring case under the first spelling, `+` read as a space,
+  every key and value encoded by `UrlEncoder.Default` (letters, digits and
+  `-._~!$()*,;@` kept, all else percent-encoded as UTF-8; the safe set is
+  from `DefaultUrlEncoder`'s documented RFC 3987 subset). Then
+  `&SegmentContainer=` and `&TranscodeReasons=` are appended when set and
+  not in the query, and `&AllowVideoStreamCopy=false` for rotated copied
+  video in non-fMP4 segments. `main.m3u8` with `AudioCodec=copy` copies
+  again: its output codec starts as "copy".
+- Subtitles: with text subtitle streams and delivery `Hls` (or
+  `EnableSubtitlesInManifest`, only settable through `Params`), unless a
+  selected subtitle is burnt in (`Encode`, or `Embed` of DVB subtitles),
+  each text stream gets `#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="subs",
+  NAME="<display title>",DEFAULT=<YES for the selected stream under Hls>,
+  FORCED=<YES|NO>,AUTOSELECT=YES,URI="<sourceId>/Subtitles/<index>/subtitles.m3u8?SegmentLength=30&ApiKey=<token>",
+  LANGUAGE="<language or Unknown>"`. Delivery `Drop` writes no lines but
+  entries still name the group.
+- Left out until they can be served: the SDR fallback variants of HDR
+  copies (H.264, and HEVC or AV1 when their encoding is allowed) and the
+  adaptive bit rate variants, which all need the transcoder (Phase 12),
+  and the trickplay `#EXT-X-IMAGE-STREAM-INF` lines (no trickplay yet;
+  Jellyfin writes none without trickplay images either). A request the
+  native remuxer cannot serve (`RemuxSource::serves`: anything but copies
+  from Matroska or MP4 of H.264 or HEVC video and AAC, MP3, MP2, AC-3 or
+  E-AC-3 audio in MPEG-TS segments, the default, or also AV1 and VP9
+  video and ALAC, Opus and FLAC audio in fMP4 segments) answers 500 until
+  Phase 12, where Jellyfin would transcode.
+
 ## Extensions (`/rs/`, ADR 0005)
 
 Our own routes, outside Jellyfin's spec and `api-coverage`

@@ -28,6 +28,7 @@ use crate::UserItemTarget;
 use crate::file_response;
 use crate::media_info_routes;
 use crate::static_stream;
+use crate::static_stream::SourceChoice;
 use crate::user_checks;
 
 /// The stream routes.
@@ -187,7 +188,11 @@ pub(crate) async fn send_stream(
     request: &StreamRequest,
     wants_static: bool,
 ) -> Result<Response, ApiError> {
-    let source = static_stream::source_of(state, item, request).await?;
+    let choice = SourceChoice {
+        media_source_id: request.media_source_id.as_deref(),
+        live_stream_id: request.live_stream_id.as_deref(),
+    };
+    let source = static_stream::source_of(state, item, choice).await?;
     if !wants_static {
         return Err(no_transcoder());
     }

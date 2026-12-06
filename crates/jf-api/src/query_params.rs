@@ -63,6 +63,11 @@ impl QueryParams {
             .map(|pair| pair.value.as_str())
     }
 
+    /// Every key, in order, as written (repeats included).
+    pub fn keys(&self) -> impl Iterator<Item = &str> {
+        self.pairs.iter().map(|pair| pair.key.as_str())
+    }
+
     /// The first value of `name`, untouched.
     #[must_use]
     pub fn get(&self, name: &str) -> Option<&str> {
