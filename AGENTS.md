@@ -28,7 +28,7 @@ islands. Fixed decisions: PLAN.md section 1.
 Crates (layer in brackets; dependencies only point down, `cargo xtask
 check-layers`): `jf-core` (L0 domain types), `jf-model` (L0 wire DTOs
 generated from the spec), `jf-naming` (L1 *arr file layout), `jf-probe` (L1
-native probing, replaces ffprobe), `jf-images` (L1), `jf-db` (L2 sqlx),
+native probing and demuxing, replaces ffprobe), `jf-images` (L1), `jf-db` (L2 sqlx),
 `jf-auth`, `jf-library`, `jf-media`, `jf-providers` (L3), `jf-api` (L4 axum
 routers), `jf-server` (L5 wiring), `jf-web` (Leptos client), `xtask`
 (codegen and checks).

@@ -2048,3 +2048,17 @@ commit hashes here; `git log --oneline` has them.
 - Keyframe cuts whenever the video is copied and keyframes are stored,
   not only for `.mkv` (docs/wire-format.md, "HLS main playlist").
   P11.1 is done.
+
+## P11.2a: Matroska packet reader
+- jf-probe `MatroskaDemuxer` (open, `streams`, `seek`, `next_packet`),
+  `Packet` and `DemuxStream` (exported with `Rational`); `lacing::Laces`
+  (Xiph, EBML, fixed), `ContentEncoding` (header stripping, zlib through
+  `flate2`, now a workspace dependency; anything else refused),
+  `cue_points::cue_positions`.
+- Fix: `SegmentLayout` follows the SeekHead to `Cues`, so P11.1a's
+  keyframes now come from the Cues of ffmpeg- and mkvmerge-made files
+  instead of the block walk.
+- Fixtures: `edge_blocks.mkv` (`scripts/make-edge-blocks.py`) and
+  `<name>.packets.txt` ffprobe oracles for eight Matroska clips;
+  `tests/demuxer_fixtures.rs` (packets and seeking). PLAN: P11.2 split
+  into a-e; jf-probe now also demuxes (AGENTS.md).

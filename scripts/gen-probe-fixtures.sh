@@ -377,6 +377,25 @@ PY
     echo "made keyframes_no_cues.mkv ($(stat -c %s keyframes_no_cues.mkv) bytes)"
 fi
 
+# Hand-built Matroska block forms for the demuxer (P11.2a).
+if [[ ! -e edge_blocks.mkv ]]; then
+    python3 "$(dirname "$out")/../scripts/make-edge-blocks.py" edge_blocks.mkv
+    "$ffprobe" -v quiet -print_format json -show_streams -show_chapters -show_format \
+        edge_blocks.mkv > edge_blocks.ffprobe.json
+    echo "made edge_blocks.mkv ($(stat -c %s edge_blocks.mkv) bytes)"
+fi
+
+# Packet oracles for the demuxer tests: every packet's stream, pts,
+# duration, size, flags and CRC-32, as ffprobe demuxes them.
+for clip in edge_blocks.mkv h264_aac_subs.mkv hevc_ac3_flac.mkv keyframes_cues.mkv \
+    keyframes_no_cues.mkv vp9_opus.webm av1_10bit_pq.mkv image_attachments.mka; do
+    oracle="${clip%.*}.packets.txt"
+    if [[ ! -e $oracle ]]; then
+        "$ffprobe" -v quiet -show_entries packet=stream_index,pts,duration,size,flags,data_hash \
+            -show_data_hash CRC32 -of csv=p=0 "$clip" > "$oracle"
+    fi
+done
+
 # Keyframe oracles: the first video stream's keyframe packet times, as
 # ffprobe reports them (what Jellyfin's ffprobe keyframe extractor reads).
 for clip in *.mkv *.mp4 *.mov *.webm; do

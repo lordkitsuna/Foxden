@@ -15,6 +15,15 @@ use crate::matroska::segment_layout::SegmentLayout;
 /// The largest `Cues` element read.
 const CUES_LIMIT: u64 = 64 * 1024 * 1024;
 
+/// A cue point of one track: its time and where its cluster starts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CuePosition {
+    /// Segment timestamp units.
+    pub time: u64,
+    /// The cluster's file position, when the cue gives one.
+    pub cluster: Option<u64>,
+}
+
 /// The cue times of `track`, in segment timestamp units, in file order;
 /// empty when there are no `Cues` or none for the track.
 ///
@@ -25,11 +34,25 @@ pub fn cue_times<R: Read + Seek>(
     layout: &SegmentLayout,
     track: u64,
 ) -> Result<Vec<u64>, ProbeError> {
+    let positions = cue_positions(reader, layout, track)?;
+    Ok(positions.iter().map(|position| position.time).collect())
+}
+
+/// The cue points of `track` in file order (cluster positions made
+/// absolute from the segment's start).
+///
+/// # Errors
+/// Reading fails or the `Cues` element is invalid or too large.
+pub fn cue_positions<R: Read + Seek>(
+    reader: &mut EbmlReader<'_, R>,
+    layout: &SegmentLayout,
+    track: u64,
+) -> Result<Vec<CuePosition>, ProbeError> {
     let Some(cues) = layout.first(ids::CUES) else {
         return Ok(Vec::new());
     };
     let data = reader.data(cues, CUES_LIMIT)?;
-    let mut times = Vec::new();
+    let mut found = Vec::new();
     for point in element::elements(&data)? {
         if point.id != ids::CUE_POINT {
             continue;
@@ -38,19 +61,27 @@ pub fn cue_times<R: Read + Seek>(
         let Some(time) = element::child(&children, ids::CUE_TIME) else {
             continue;
         };
-        let mut cues_track = false;
         for positions in &children {
-            if positions.id == ids::CUE_TRACK_POSITIONS {
-                let fields = element::elements(positions.data)?;
-                cues_track |= element::child(&fields, ids::CUE_TRACK)
-                    .is_some_and(|number| element::unsigned(number) == track);
+            if positions.id != ids::CUE_TRACK_POSITIONS {
+                continue;
+            }
+            let fields = element::elements(positions.data)?;
+            if element::child(&fields, ids::CUE_TRACK)
+                .is_some_and(|number| element::unsigned(number) == track)
+            {
+                found.push(CuePosition {
+                    time: element::unsigned(time),
+                    cluster: element::child(&fields, ids::CUE_CLUSTER_POSITION).map(|position| {
+                        layout
+                            .segment_start
+                            .saturating_add(element::unsigned(position))
+                    }),
+                });
+                break;
             }
         }
-        if cues_track {
-            times.push(element::unsigned(time));
-        }
     }
-    Ok(times)
+    Ok(found)
 }
 
 #[cfg(test)]

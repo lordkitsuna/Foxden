@@ -2,6 +2,7 @@
 //! elements (`matroska_track` syntax in `matroskadec.c`).
 
 use crate::ProbeError;
+use crate::matroska::content_encoding::ContentEncoding;
 use crate::matroska::element;
 use crate::matroska::element::Element;
 use crate::matroska::ids;
@@ -101,6 +102,8 @@ pub struct MatroskaTrack {
     /// `ContentEncodings` present: block data may be compressed or
     /// encrypted.
     pub has_encodings: bool,
+    /// How the frames are stored.
+    pub content_encoding: ContentEncoding,
     /// `BlockAdditionMapping`s: `BlockAddIDType` (0 when absent) and
     /// `BlockAddIDExtraData`.
     pub block_additions: Vec<(u64, Vec<u8>)>,
@@ -150,6 +153,7 @@ impl MatroskaTrack {
             video,
             audio,
             has_encodings: element::last(&children, ids::CONTENT_ENCODINGS).is_some(),
+            content_encoding: ContentEncoding::of_track(&children)?,
             block_additions: block_additions(&children)?,
         })
     }

@@ -56,6 +56,12 @@ pub const RANGE: u32 = 0x55B9;
 pub const TRANSFER_CHARACTERISTICS: u32 = 0x55BA;
 pub const PRIMARIES: u32 = 0x55BB;
 pub const CONTENT_ENCODINGS: u32 = 0x6D80;
+pub const CONTENT_ENCODING: u32 = 0x6240;
+pub const CONTENT_ENCODING_SCOPE: u32 = 0x5032;
+pub const CONTENT_ENCODING_TYPE: u32 = 0x5033;
+pub const CONTENT_COMPRESSION: u32 = 0x5034;
+pub const CONTENT_COMP_ALGO: u32 = 0x4254;
+pub const CONTENT_COMP_SETTINGS: u32 = 0x4255;
 pub const BLOCK_ADDITION_MAPPING: u32 = 0x41E4;
 pub const BLOCK_ADD_ID_TYPE: u32 = 0x41E7;
 pub const BLOCK_ADD_ID_EXTRA_DATA: u32 = 0x41ED;
@@ -109,6 +115,8 @@ pub const SIMPLE_BLOCK: u32 = 0xA3;
 pub const BLOCK_GROUP: u32 = 0xA0;
 pub const BLOCK: u32 = 0xA1;
 pub const REFERENCE_BLOCK: u32 = 0xFB;
+pub const BLOCK_DURATION: u32 = 0x9B;
+pub const CUE_CLUSTER_POSITION: u32 = 0xF1;
 
 /// Elements that sit directly in the segment: one of these ends a cluster
 /// of unknown size.

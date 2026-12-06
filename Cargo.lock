@@ -2106,6 +2106,7 @@ name = "jf-probe"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "flate2",
  "jf-core",
  "quick-xml",
  "regex",

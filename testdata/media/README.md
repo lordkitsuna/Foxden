@@ -4,9 +4,13 @@ Tiny clips (under 200 KB each) and, next to each, `<name>.ffprobe.json`:
 `ffprobe -show_streams -show_chapters -show_format -print_format json`,
 the oracle `crates/jf-probe/tests/*_fixtures.rs` compares with. Video
 clips also have `<name>.keyframes.txt`: the first video stream's keyframe
-packet times as ffprobe prints them (`keyframe_fixtures.rs`).
+packet times as ffprobe prints them (`keyframe_fixtures.rs`). A few
+Matroska clips have `<name>.packets.txt`: every packet's stream, pts,
+duration, size, flags and CRC-32 from ffprobe (`demuxer_fixtures.rs`).
 
-Made by `scripts/gen-probe-fixtures.sh [ffmpeg-dir]`; `edge_cases.mkv`,
+Made by `scripts/gen-probe-fixtures.sh [ffmpeg-dir]`; `edge_cases.mkv`, `edge_blocks.mkv` (lacing, header
+stripping, zlib, block groups, an unknown-size cluster; by
+`scripts/make-edge-blocks.py`),
 `cue_points.wav`, `edge_cues.flac`, `id3_edge.mp3`, `id3v1_only.mp3`,
 `id3_prefixed.flac` and `vorbis_cut.ogg` are hand-built by
 `scripts/make-edge-mkv.py` and `scripts/make-edge-audio.py` (cases

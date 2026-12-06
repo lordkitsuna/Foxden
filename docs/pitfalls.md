@@ -298,3 +298,25 @@ SQL were never affected.
 - Checked against ffprobe's keyframe packets (`<name>.keyframes.txt`) for
   every video fixture, including irregular keyframes with B-frames and a
   Matroska file whose `Cues` were voided.
+
+## Matroska demuxer (jf-probe `MatroskaDemuxer`)
+
+- Packet times are ffmpeg's: cluster timestamp divided by
+  `TrackTimestampScale`, plus the block's offset, less the codec delay, in
+  the stream's time base. Laced frames share the block's duration
+  (`BlockDuration`, else `DefaultDuration` times the frame count) and step
+  by it; without one only the first frame has a time.
+- A duration the container leaves out stays `None`: ffprobe fills it from
+  the codec (AAC, Opus, FLAC frame sizes), which the muxer must do too.
+  ffprobe also reports an AC-3 track's last frame at its full 32 ms where
+  the block's `BlockDuration` says 16 (the trimmed end); ours is the
+  container's.
+- ffprobe marks every packet of intra-only codecs (audio, subtitles) as a
+  keyframe; ours is the container's flag (`SimpleBlock` 0x80, or a group
+  without `ReferenceBlock`).
+- Seeking goes to the last cluster starting at or before the time; ffmpeg
+  starts clusters every 5 s, not at keyframes, so a reader seeks to the
+  keyframe's time and skips the packets before it.
+- `SegmentLayout` must follow the SeekHead to `Cues`: ffmpeg and mkvmerge
+  write them after the clusters. Until P11.2a it did not, and keyframes
+  came from the block walk for every file.

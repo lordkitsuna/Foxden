@@ -71,7 +71,10 @@ pub fn cluster_buckets<R: Read + Seek>(
 }
 
 /// The cluster's `Timestamp`, among its first children.
-fn timestamp<R: Read + Seek>(
+///
+/// # Errors
+/// Reading fails.
+pub fn timestamp<R: Read + Seek>(
     reader: &mut EbmlReader<'_, R>,
     cluster: &ElementHeader,
     end: u64,

@@ -801,6 +801,20 @@ Sources: `MediaBrowser.Model/Dlna` (5.1K: StreamBuilder, profiles, conditions).
 - P11.7 DTS core copy in the remux path (ADR 0019, 2).
 - P11.8 Dolby Vision profile 7 to 8.1 while remuxing (ADR 0019, 5).
 - P11.2 fMP4 segment writer (init + media segments) from MKV/MP4 packets.
+  Demuxing lives in jf-probe next to the container readers it shares;
+  the writers live in jf-media. Split:
+  - P11.2a Matroska packet reader (jf-probe `MatroskaDemuxer`): blocks and
+    groups, lacing, header stripping and zlib, seeking by Cues or cluster
+    timestamps; checked against ffprobe's packets.
+  - P11.2b MP4 packet reader (`Mp4Demuxer`): sample tables to packets with
+    decode and presentation times, seeking to a sync sample.
+  - P11.2c fMP4 sample entries from codec private data (avcC, hvcC, av1C,
+    vpcC, esds, dac3, dec3, dOps, dfLa, Dolby Vision boxes) and decode
+    times for Matroska video (PTS only in the file).
+  - P11.2d fMP4 writer: init segment and media segments (`moof`/`mdat`),
+    checked by reading the output back with ffprobe.
+  - P11.2e Segment cutting by `SegmentPlan`: segment n from its keyframe,
+    source timestamps kept (Jellyfin's `-copyts`).
 - P11.3 MPEG-TS segment writer.
 - P11.4 `DynamicHlsController` remux path: master/main playlists, segment
   endpoints, `HlsSegmentController`, job tracking.

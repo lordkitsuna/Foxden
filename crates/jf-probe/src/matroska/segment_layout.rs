@@ -123,6 +123,7 @@ impl SegmentLayout {
                     ids::CHAPTERS,
                     ids::TAGS,
                     ids::ATTACHMENTS,
+                    ids::CUES,
                 ];
                 if !wanted.contains(&id) {
                     continue;
