@@ -1724,6 +1724,25 @@ limits), then the first source:
   numbered cues go to libse's numbered loader, which adds to what the
   first read (`SubtitleEditParser` keeps one subtitle across loaders).
 
+## Subtitle extraction (`SubtitleEncoder.ExtractAllExtractableSubtitles`, P11.5b)
+
+- Cache files: `<data>/subtitles/<id[0..2]>/<id>/<index>.<ext>`, the media
+  source id hyphenated; `ass` and `ssa` tracks keep their codec, PGS is
+  `.sup`, every other text codec becomes `.srt` (`-c:s srt`).
+- Copies (SubRip, ASS, SSA) are written natively as jellyfin-ffmpeg's
+  muxers write them: SRT with a counter, `HH:MM:SS,mmm --> …`, the packet
+  as stored and a blank line (`\n` line ends; zero-length cues kept);
+  ASS with the track's `CodecPrivate` up to the events' `Format:` line
+  (line ends made `\n`), `Dialogue:` lines in read order with
+  centisecond times (`H:MM:SS.CC`, clamped to `9:59:59.99`), then the rest
+  of `CodecPrivate`. Times move back by the file's start time (ffmpeg runs
+  without `-copyts`; Matroska files with AAC priming start below zero),
+  rounded to the nearest unit; a track is copied from its first key
+  packet on.
+- `SetAssFont` then replaces `,Arial,` with `,Arial Unicode MS,` in an
+  `.ass` file; a changed file is written back as UTF-8 with a byte order
+  mark.
+
 ## Extensions (`/rs/`, ADR 0005)
 
 Our own routes, outside Jellyfin's spec and `api-coverage`

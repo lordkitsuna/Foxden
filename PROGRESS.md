@@ -225,7 +225,9 @@ P11.5 is split into a1-e in PLAN.md. P11.5a1 adds jf-media `subtitles`:
 the track model and event filtering, Jellyfin's six writers, and libse's
 SubRip loader behind the parser dispatch. P11.5a2 adds libse's ASS,
 SSA and WebVTT loaders (Jellyfin's parser tests pass); character set
-detection of sidecar files waits for P11.5c.
+detection of sidecar files waits for P11.5c. P11.5b is split into b1-b3;
+P11.5b1 extracts SubRip and ASS tracks natively as jellyfin-ffmpeg's
+copies (`subtitle_extraction`, `SrtMuxer`, `AssMuxer`, cache paths).
 Phase 7 (library scanning) is in progress: P7.0 gives jf-db a scan
 write path: batch saves (`ItemRepository::save_many`) and ancestor writes
 (`save_ancestors`, subtree moves in `set_ancestors`) that rewrite only
@@ -281,5 +283,5 @@ may be corrected.
 ## Next
 M3 is checked in (2026-12-06): the user keeps ADR 0020 and will test with
 real clients later, without blocking Phase 11; ADR 0021 (subtitles ready
-before playback) is added to P11.5 and P15.6. Next: P11.5b
-(native extraction of embedded text tracks into the subtitle cache).
+before playback) is added to P11.5 and P15.6. Next: P11.5b2
+(the `-c:s srt` conversions of text, `mov_text` and WebVTT tracks).

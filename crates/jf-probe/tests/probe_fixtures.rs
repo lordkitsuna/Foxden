@@ -111,6 +111,14 @@ const TIMING_GAPS: &[(&str, usize, &str)] = &[
     ("edge_blocks.mkv", 2, "start_time"),
     ("edge_blocks.mkv", 2, "duration_ts"),
     ("edge_blocks.mkv", 2, "duration"),
+    ("ass_vtt_subs.mkv", 1, "start_pts"),
+    ("ass_vtt_subs.mkv", 1, "start_time"),
+    ("ass_vtt_subs.mkv", 1, "duration_ts"),
+    ("ass_vtt_subs.mkv", 1, "duration"),
+    ("ass_vtt_subs.mkv", 2, "start_pts"),
+    ("ass_vtt_subs.mkv", 2, "start_time"),
+    ("ass_vtt_subs.mkv", 2, "duration_ts"),
+    ("ass_vtt_subs.mkv", 2, "duration"),
 ];
 
 fn media_dir() -> PathBuf {
@@ -295,7 +303,19 @@ const FIXTURES: &[&str] = &[
     "eac3_stereo.mka",
     "mp3_stereo.mka",
     "alac_stereo.mka",
+    "ass_vtt_subs.mkv",
 ];
+
+/// A subtitle extraction oracle (`<name>.<index>.<ext>`, jf-media's
+/// extraction tests).
+fn is_subtitle_oracle(file: &str) -> bool {
+    let mut parts = file.rsplit('.');
+    let extension = parts.next().unwrap_or_default();
+    let index = parts.next().unwrap_or_default();
+    matches!(extension, "srt" | "ass" | "ssa")
+        && !index.is_empty()
+        && index.bytes().all(|byte| byte.is_ascii_digit())
+}
 
 #[test]
 fn every_clip_is_a_listed_fixture() {
@@ -309,6 +329,7 @@ fn every_clip_is_a_listed_fixture() {
                 && !file.ends_with(".packets.txt")
                 && !file.ends_with(".entries.txt")
                 && file != "README.md"
+                && !is_subtitle_oracle(file)
         })
         .filter(|file| !names.contains(&file.as_str()))
         .collect();

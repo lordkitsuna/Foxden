@@ -117,6 +117,41 @@ make hevc_ac3_flac.mkv "${video[@]}" "${tone[@]}" "${tone2[@]}" -map 0:v -map 1:
 
 # WAV: plain PCM with INFO tags; 24-bit 5.1 (WAVE_FORMAT_EXTENSIBLE);
 # RF64 with broadcast (bext) fields.
+# ASS and WebVTT tracks in Matroska (subtitle extraction): the ASS
+# events are not in time order, so the read order differs from the time
+# order; the style uses Arial (Jellyfin's SetAssFont).
+ass=$(mktemp --suffix=.ass)
+vtt=$(mktemp --suffix=.vtt)
+cat > "$ass" <<'EOF'
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 160
+PlayResY: 90
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,Arial,20,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,1,0,2,10,10,10,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:01.00,0:00:01.75,Default,,0,0,0,,Second {\i1}line{\i0}
+Dialogue: 0,0:00:00.20,0:00:00.90,Default,,0,0,0,,First\Nline, with a comma
+EOF
+cat > "$vtt" <<'EOF'
+WEBVTT
+
+00:00:00.250 --> 00:00:00.900 line:10%
+<i>One</i> &amp; two
+
+cue-2
+00:00:01.000 --> 00:00:01.600
+Three
+second line
+EOF
+make ass_vtt_subs.mkv -f lavfi -i "testsrc2=size=64x36:rate=12:duration=2" -i "$ass" -i "$vtt" \
+    -map 0:v -map 1:s -map 2:s -c:v libx264 -preset veryfast -crf 40 -g 12 -c:s copy
+rm -f "$ass" "$vtt"
+
 make tags.wav -f lavfi -i "sine=frequency=440:sample_rate=22050:duration=1" -ac 2 \
     -c:a pcm_s16le -metadata title="Wave Title" -metadata artist="Wave Artist"
 make surround.wav -f lavfi -i "sine=frequency=440:sample_rate=8000:duration=1" \

@@ -3,12 +3,16 @@
 //! (`SubtitleEncoder.ConvertSubtitles`).
 
 pub mod ass_formatting;
+pub mod ass_muxer;
+pub mod extracted_format;
 pub mod html_decode;
 pub mod html_entities_table;
 pub mod libse_subtitle;
+pub mod srt_muxer;
 pub mod sub_rip;
 pub mod substation_alpha;
 pub mod subtitle_error;
+pub mod subtitle_extraction;
 pub mod subtitle_parser;
 pub mod subtitle_track;
 pub mod subtitle_writer;

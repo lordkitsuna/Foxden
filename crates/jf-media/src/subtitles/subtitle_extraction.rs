@@ -1,0 +1,253 @@
+//! `ExtractAllExtractableSubtitles` without ffmpeg: the tracks ffmpeg would
+//! copy (`-map 0:N -an -vn -c:s copy`) into `.srt`, `.ass` or `.ssa`,
+//! written as its muxers write them. ffmpeg runs without `-copyts`, so
+//! every time moves back by the file's start time (the earliest stream
+//! start, which may be negative), and a stream is copied from its first
+//! key packet on. Text codecs ffmpeg converts (`-c:s srt`) come with
+//! P11.5b2.
+
+use std::path::Path;
+
+use jf_probe::Packet;
+use jf_probe::Rational;
+
+use crate::remux_error::RemuxError;
+use crate::source_demuxer::SourceDemuxer;
+use crate::subtitles::ass_muxer::AssMuxer;
+use crate::subtitles::extracted_format::ExtractedFormat;
+use crate::subtitles::srt_muxer::SrtMuxer;
+use crate::subtitles::text_lines;
+
+/// Microseconds, ffmpeg's `AV_TIME_BASE`.
+const MICROSECONDS: Rational = Rational {
+    num: 1,
+    den: 1_000_000,
+};
+const MILLISECONDS: Rational = Rational { num: 1, den: 1000 };
+const CENTISECONDS: Rational = Rational { num: 1, den: 100 };
+
+/// A track to extract.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ExtractionRequest {
+    /// The ffprobe stream index.
+    pub stream_index: usize,
+    /// The probed codec name (`subrip`, `ass`, …).
+    pub codec: String,
+}
+
+/// An extracted track: the cache file's content.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ExtractedTrack {
+    pub stream_index: usize,
+    pub format: ExtractedFormat,
+    pub bytes: Vec<u8>,
+}
+
+/// One track being written.
+#[derive(Debug)]
+enum Output {
+    Srt(SrtMuxer),
+    Ass(AssMuxer),
+}
+
+#[derive(Debug)]
+struct Track {
+    stream_index: usize,
+    format: ExtractedFormat,
+    time_base: Rational,
+    /// `-start_time` in the stream's time base.
+    offset: i64,
+    started: bool,
+    output: Output,
+}
+
+/// Whether this extraction writes tracks of `codec` (the copies so far).
+#[must_use]
+pub fn supports(codec: &str) -> bool {
+    let lower = codec.to_ascii_lowercase();
+    matches!(lower.as_str(), "subrip" | "srt" | "ass" | "ssa")
+}
+
+/// Extracts the `requests` this module writes from the file at `path`;
+/// `start_time_micros` is the file's start time (`format.start_time`).
+///
+/// # Errors
+/// The file cannot be read or is not demuxed natively.
+pub fn extract(
+    path: &Path,
+    start_time_micros: Option<i64>,
+    requests: &[ExtractionRequest],
+) -> Result<Vec<ExtractedTrack>, RemuxError> {
+    let mut demuxer = SourceDemuxer::open(path)?;
+    let mut tracks = open_tracks(&demuxer, start_time_micros, requests);
+    if tracks.is_empty() {
+        return Ok(Vec::new());
+    }
+    while let Some(packet) = demuxer.next_packet()? {
+        if let Some(track) = tracks
+            .iter_mut()
+            .find(|track| track.stream_index == packet.stream_index)
+        {
+            track.write(&packet);
+        }
+    }
+    let mut extracted = Vec::with_capacity(tracks.len());
+    for track in tracks {
+        let bytes = match track.output {
+            Output::Srt(muxer) => muxer.into_bytes(),
+            Output::Ass(muxer) => with_ass_font(muxer.into_bytes()),
+        };
+        extracted.push(ExtractedTrack {
+            stream_index: track.stream_index,
+            format: track.format,
+            bytes,
+        });
+    }
+    Ok(extracted)
+}
+
+/// The tracks of `requests` the file has and this module writes.
+fn open_tracks(
+    demuxer: &SourceDemuxer,
+    start_time_micros: Option<i64>,
+    requests: &[ExtractionRequest],
+) -> Vec<Track> {
+    let mut tracks = Vec::new();
+    for request in requests.iter().filter(|request| supports(&request.codec)) {
+        let Some(stream) = demuxer
+            .streams()
+            .iter()
+            .find(|stream| stream.index == request.stream_index)
+        else {
+            continue;
+        };
+        let format = ExtractedFormat::for_codec(&request.codec);
+        let output = match format {
+            ExtractedFormat::Ass | ExtractedFormat::Ssa => {
+                Output::Ass(AssMuxer::new(&stream.codec_private))
+            }
+            ExtractedFormat::Srt | ExtractedFormat::PgsSub => Output::Srt(SrtMuxer::new()),
+        };
+        tracks.push(Track {
+            stream_index: request.stream_index,
+            format,
+            time_base: stream.time_base,
+            offset: rescale(
+                -start_time_micros.unwrap_or(0),
+                MICROSECONDS,
+                stream.time_base,
+            ),
+            started: false,
+            output,
+        });
+    }
+    tracks
+}
+
+impl Track {
+    /// One packet of the track: from the first key packet on, moved by
+    /// the start time and handed to the muxer in its time base.
+    fn write(&mut self, packet: &Packet) {
+        if !self.started && !packet.keyframe {
+            return;
+        }
+        self.started = true;
+        let pts = packet.pts.map(|pts| pts + self.offset);
+        let duration = packet.duration.unwrap_or(0);
+        match &mut self.output {
+            Output::Srt(muxer) => muxer.write_packet(
+                pts.map(|pts| rescale(pts, self.time_base, MILLISECONDS)),
+                rescale(duration, self.time_base, MILLISECONDS),
+                &packet.data,
+            ),
+            Output::Ass(muxer) => {
+                if let Some(pts) = pts {
+                    muxer.write_packet(
+                        rescale(pts, self.time_base, CENTISECONDS),
+                        rescale(duration, self.time_base, CENTISECONDS),
+                        &packet.data,
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// A probed `format.start_time` (seconds with six decimals, as ffprobe
+/// prints `AV_TIME_BASE` values) in microseconds.
+#[must_use]
+pub fn start_time_micros(text: &str) -> Option<i64> {
+    let (negative, digits) = match text.trim().strip_prefix('-') {
+        Some(rest) => (true, rest),
+        None => (false, text.trim()),
+    };
+    let (whole, fraction) = digits.split_once('.').unwrap_or((digits, ""));
+    if fraction.len() > 6 || !fraction.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    let micros =
+        whole.parse::<i64>().ok()? * 1_000_000 + format!("{fraction:0<6}").parse::<i64>().ok()?;
+    Some(if negative { -micros } else { micros })
+}
+
+/// `av_rescale_q`: `value` from `from` to `to`, rounded to the nearest
+/// (halves away from zero).
+#[must_use]
+pub fn rescale(value: i64, from: Rational, to: Rational) -> i64 {
+    let numerator = i128::from(value) * i128::from(from.num) * i128::from(to.den);
+    let denominator = i128::from(from.den) * i128::from(to.num);
+    if denominator == 0 {
+        return value;
+    }
+    let (quotient, remainder) = (numerator / denominator, numerator % denominator);
+    let rounded = if 2 * remainder.abs() >= denominator.abs() {
+        quotient + numerator.signum() * denominator.signum()
+    } else {
+        quotient
+    };
+    i64::try_from(rounded).unwrap_or(if rounded < 0 { i64::MIN } else { i64::MAX })
+}
+
+/// `SetAssFont`: `,Arial,` becomes `,Arial Unicode MS,`; a changed file
+/// is written back as UTF-8 with a byte order mark (`Encoding.UTF8`), an
+/// unchanged one stays as it is.
+#[must_use]
+pub fn with_ass_font(bytes: Vec<u8>) -> Vec<u8> {
+    let text = text_lines::decode(&bytes);
+    if !text.contains(",Arial,") {
+        return bytes;
+    }
+    let replaced = text.replace(",Arial,", ",Arial Unicode MS,");
+    let mut rewritten = Vec::with_capacity(replaced.len() + 3);
+    rewritten.extend_from_slice(&[0xEF, 0xBB, 0xBF]);
+    rewritten.extend_from_slice(replaced.as_bytes());
+    rewritten
+}
+
+#[cfg(test)]
+mod tests {
+    use jf_probe::Rational;
+
+    use super::rescale;
+    use super::with_ass_font;
+
+    #[test]
+    fn rounding_and_font() {
+        let ms = Rational { num: 1, den: 1000 };
+        let cs = Rational { num: 1, den: 100 };
+        let us = Rational {
+            num: 1,
+            den: 1_000_000,
+        };
+        assert_eq!(rescale(21_000, us, ms), 21);
+        assert_eq!(super::start_time_micros("-0.021000"), Some(-21_000));
+        assert_eq!(super::start_time_micros("1.5"), Some(1_500_000));
+        assert_eq!(rescale(525, ms, cs), 53, "halves round up");
+        assert_eq!(rescale(-525, ms, cs), -53, "and away from zero");
+        assert_eq!(
+            with_ass_font(b"x,Arial,1".to_vec()),
+            b"\xEF\xBB\xBFx,Arial Unicode MS,1"
+        );
+        assert_eq!(with_ass_font(b"x,Verdana,1".to_vec()), b"x,Verdana,1");
+    }
+}

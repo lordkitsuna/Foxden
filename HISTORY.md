@@ -2215,3 +2215,15 @@ commit hashes here; `git log --oneline` has them.
 - Jellyfin's `AssParserTests` and `SsaParserTests` pass; VTT cases added.
 - Character set detection of sidecar files moved to P11.5c (PLAN notes
   the two ways to do it).
+
+## P11.5b1: subtitle copies
+- PLAN: P11.5b split into b1, b2, b3.
+- jf-media `subtitles`: `ExtractedFormat` and `cache_path`
+  (`GetExtractableSubtitleFormat`, `PathManager.GetSubtitlePath`),
+  `SrtMuxer` and `AssMuxer` (ffmpeg's `srt` and `ass` muxers),
+  `subtitle_extraction` (copies of SubRip and ASS/SSA tracks over
+  `SourceDemuxer`, the start time shift of ffmpeg without `-copyts`,
+  `av_rescale_q` rounding, `SetAssFont`).
+- Fixture `ass_vtt_subs.mkv` (ASS out of time order, WebVTT) and
+  `scripts/gen-subtitle-oracles.sh` with the oracle files; every copied
+  track matches jellyfin-ffmpeg byte for byte. jf-media depends on uuid.

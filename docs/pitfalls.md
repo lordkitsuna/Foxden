@@ -499,3 +499,14 @@ SQL were never affected.
 - Indexes into time code lines (`line[29]`) count UTF-16 units in C#; the
   port counts chars, which differs only for astral characters, and such
   lines never pass the time code check.
+
+## Subtitle extraction (jf-media `subtitle_extraction`)
+
+- Compare with ffmpeg run as Jellyfin runs it (no `-copyts`):
+  `scripts/gen-subtitle-oracles.sh`. Running `ffmpeg -copyts` or
+  `-c:s copy` per track by hand gives other times.
+- ffprobe leaves the start and duration of these Matroska text tracks to
+  the file (`TIMING_GAPS` in jf-probe's fixture test); the extraction
+  uses the format start time, which matches.
+- The ASS oracle files are ffmpeg's output before `SetAssFont`; the test
+  applies it to them.

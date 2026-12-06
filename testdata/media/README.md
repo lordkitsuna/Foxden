@@ -10,6 +10,11 @@ duration, size, flags and CRC-32 from ffprobe (`demuxer_fixtures.rs`).
 Some have `<name>.entries.txt`: each video and audio stream's MP4 sample
 entry as ffmpeg's mov muxer writes it when remuxing
 (`scripts/dump-mp4-entries.py`; jf-media `sample_entries.rs`).
+Clips with subtitle tracks have `<name>.<index>.<srt|ass>`: what
+Jellyfin's extraction command gets from jellyfin-ffmpeg for each track
+(`scripts/gen-subtitle-oracles.sh [ffmpeg-dir]`; jf-media
+`subtitle_extraction.rs`). `ass_vtt_subs.mkv` carries an ASS track whose
+events are out of time order and a WebVTT track.
 
 Made by `scripts/gen-probe-fixtures.sh [ffmpeg-dir]`; `edge_cases.mkv`, `edge_blocks.mkv` (lacing, header
 stripping, zlib, block groups, an unknown-size cluster; by

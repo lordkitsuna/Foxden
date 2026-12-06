@@ -852,7 +852,16 @@ Sources: `MediaBrowser.Model/Dlna` (5.1K: StreamBuilder, profiles, conditions).
   - P11.5b Native extraction into the subtitle cache, byte for byte as
     ffmpeg's `-c:s copy`/`-c:s srt` would write it (Matroska SubRip,
     ASS/SSA and WebVTT tracks, MP4 `tx3g`), during the scan's probe, with
-    the file's size and time recorded so stale entries are redone.
+    the file's size and time recorded so stale entries are redone. Split:
+    - P11.5b1 The copies: ffmpeg's SRT and ASS muxers over demuxed
+      packets (SubRip, ASS/SSA), the start time shift of ffmpeg without
+      `-copyts`, `SetAssFont`, the cache paths; oracles from
+      jellyfin-ffmpeg.
+    - P11.5b2 The `-c:s srt` conversions: ffmpeg's text, `mov_text` and
+      WebVTT decoders to ASS events and its SRT encoder.
+    - P11.5b3 Extraction during the scan's probe (Matroska text blocks on
+      the cluster walk, MP4 text samples) and the cache records (file size
+      and time) that mark stale entries.
   - P11.5c `SubtitleController` stream routes (`Stream.{format}`, with a
     start position, `subtitles.m3u8`), sidecar files and `.mks`, PGS as a
     raw stream. Character sets of sidecar files: Jellyfin runs

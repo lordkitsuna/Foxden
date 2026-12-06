@@ -13,6 +13,7 @@ jf-core = { path = "../jf-core" }
 jf-probe = { path = "../jf-probe" }
 regex = { workspace = true }
 thiserror = { workspace = true }
+uuid = { workspace = true }
 
 [dev-dependencies]
 uuid = { workspace = true }
