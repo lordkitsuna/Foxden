@@ -705,8 +705,9 @@ Sources: `MediaBrowser.Model/Dlna` (5.1K: StreamBuilder, profiles, conditions).
 - P10.1 Device profile model + condition evaluator.
 - P10.2 `StreamBuilder` port: a) the decision model (`MediaSource`,
   `MediaOptions`, `StreamInfo` state, `TranscodeReasons`, video range),
-  shared helpers and the audio decision; b) the video decision; c)
-  subtitles (subtitle profile choice, default subtitle stream); d)
+  shared helpers and the audio decision; b) subtitles (subtitle profile
+  choice, default subtitle stream; before video, which uses them); c) the
+  video decision; d)
   Jellyfin's `StreamBuilderTests` fixtures run through jf-api's DTO
   conversion (`DeviceProfile` and `MediaSourceInfo` into jf-media).
   `StreamInfo.ToUrl` comes with P10.3.

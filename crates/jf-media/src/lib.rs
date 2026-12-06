@@ -10,6 +10,8 @@ pub mod play_method;
 pub mod profile_matching;
 pub mod stream_builder;
 pub mod stream_info;
+pub mod subtitle_decision;
+pub mod subtitle_format;
 pub mod transcode_reasons;
 pub mod transcoding_conditions;
 pub mod video_range;

@@ -125,6 +125,8 @@ ports the device profile checks to jf-media (`container_helper`,
 `DeviceProfile` model (jf-api will convert the DTOs). P10.2a adds the
 decision model (`MediaSource`, `MediaOptions`, `StreamInfo`,
 `TranscodeReasons`, video range) and `StreamBuilder::optimal_audio_stream`.
+P10.2b adds subtitle delivery (`subtitle_decision::subtitle_profile`,
+the default subtitle stream).
 Probed streams are not stored yet (P10.3 adds that before PlaybackInfo).
 Phase 7 (library scanning) is in progress: P7.0 gives jf-db a scan
 write path: batch saves (`ItemRepository::save_many`) and ancestor writes
@@ -179,5 +181,5 @@ for P20.9. ADR 0012: wire shape stays exact, values parsed from user data
 may be corrected.
 
 ## Next
-P10.2b: the video decision (`BuildVideoItem`, `GetVideoDirectPlayProfile`,
+P10.2c: the video decision (`BuildVideoItem`, `GetVideoDirectPlayProfile`,
 `BuildStreamVideoItem`, `GetVideoTranscodeProfile`, audio bitrates).

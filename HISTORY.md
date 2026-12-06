@@ -1739,3 +1739,15 @@ commit hashes here; `git log --oneline` has them.
 - jf-core `MediaStream` gains `is_external` and `path`.
 - Tests: unit tests per module; mutation-checked.
 
+## P10.2b: subtitle decisions
+- jf-media `subtitle_format` (`IsTextFormat`, `IsPgsFormat`,
+  `IsTextSubtitleStream`, `IsPgsSubtitleStream`,
+  `SupportsSubtitleConversionTo`) and `subtitle_decision`
+  (`GetSubtitleProfile` as `subtitle_profile` with a `SubtitleTarget`,
+  `IsSubtitleEmbedSupported`, `GetExternalSubtitleProfile`,
+  `GetDefaultSubtitleStreamIndex`).
+- `MediaSource` gains `is_infinite_stream` and `subtitle_scores` (the
+  per-request `MediaStream.Score`).
+- PLAN: subtitles (b) before the video decision (c), which uses them.
+- Tests: unit tests; mutation-checked.
+

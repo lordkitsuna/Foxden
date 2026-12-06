@@ -1,6 +1,8 @@
 //! `MediaSource`: one playable version of an item and its streams, the
 //! parts of Jellyfin's `MediaSourceInfo` that playback decisions read.
 
+use std::collections::BTreeMap;
+
 use jf_core::MediaStream;
 use jf_core::MediaStreamType;
 use jf_core::TransportStreamTimestamp;
@@ -52,6 +54,8 @@ pub struct MediaSource {
     pub bitrate: Option<i32>,
     pub run_time_ticks: Option<i64>,
     pub is_remote: bool,
+    /// A live stream without an end.
+    pub is_infinite_stream: bool,
     pub supports_direct_play: bool,
     pub supports_direct_stream: bool,
     pub supports_transcoding: bool,
@@ -60,6 +64,9 @@ pub struct MediaSource {
     pub streams: Vec<MediaStream>,
     pub default_audio_stream_index: Option<i32>,
     pub default_subtitle_stream_index: Option<i32>,
+    /// Subtitle streams' scores from the user's subtitle preferences
+    /// (`MediaStream.Score`), by stream index.
+    pub subtitle_scores: BTreeMap<i32, i32>,
 }
 
 impl MediaSource {
@@ -76,6 +83,7 @@ impl MediaSource {
             bitrate: None,
             run_time_ticks: None,
             is_remote: false,
+            is_infinite_stream: false,
             supports_direct_play: true,
             supports_direct_stream: true,
             supports_transcoding: true,
@@ -84,6 +92,7 @@ impl MediaSource {
             streams: Vec::new(),
             default_audio_stream_index: None,
             default_subtitle_stream_index: None,
+            subtitle_scores: BTreeMap::new(),
         }
     }
 

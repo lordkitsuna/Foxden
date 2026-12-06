@@ -243,6 +243,13 @@ SQL were never affected.
 - `GetTranscodeReasonsFromDirectPlayProfile` reports
   `VideoCodecNotSupported` for an audio file when no profile takes its
   container; jf-media counts a stream the item lacks as supported.
+- `MediaStream.SupportsExternalStream` is computed by `MediaSourceManager`
+  for every stream (external, text or PGS), so the subtitle checks that
+  read it next to `IsTextSubtitleStream` add nothing; `Score` comes from
+  the user's subtitle preferences per request (`MediaSource::subtitle_scores`).
+  ffprobe's `dvd_subtitle`/`dvb_subtitle` names count as text in
+  `IsTextFormat`; jf-probe's normaliser renames them `DVDSUB`/`DVBSUB`
+  (and `PGSSUB`) as Jellyfin's does, so decisions never see them.
 - Condition values parse as .NET does: `int`/`double` with white space,
   signs and (doubles) group separators; enum values by name ignoring case
   or by number. An unparsable value fails the condition; a comparison the
