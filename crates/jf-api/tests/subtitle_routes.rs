@@ -209,6 +209,108 @@ async fn sidecars_shift_the_stream_numbers(pool: PgPool) {
     assert_eq!(srt.body, oracle, "stream 3 is the file's stream 2");
 }
 
+/// Heat's streams with `sidecars` (paths) numbered before the file's own,
+/// as a scan stores them.
+async fn add_sidecars(f: &Fixture, sidecars: &[PathBuf]) {
+    let mut streams = Vec::new();
+    for path in sidecars {
+        let probe = jf_probe::probe_sidecar(path).expect("sidecar probes");
+        let file = ProbedFile {
+            item: ProbedItem::Video,
+            video_type: None,
+            path,
+        };
+        for mut stream in jf_probe::media_info(&probe, &file).streams {
+            stream.index = i32::try_from(streams.len()).expect("few");
+            stream.path = Some(path.to_string_lossy().into_owned());
+            stream.is_external = true;
+            streams.push(stream);
+        }
+    }
+    let mut own = f
+        .database
+        .items()
+        .media_of(&[f.heat.id])
+        .await
+        .expect("media");
+    let own = own.remove(&f.heat.id).expect("heat's streams").streams;
+    let start = i32::try_from(streams.len()).expect("few");
+    for mut stream in own {
+        stream.index += start;
+        streams.push(stream);
+    }
+    let sidecar_media = ItemMedia {
+        item: f.heat.id,
+        streams,
+        chapters: Vec::new(),
+        attachments: Vec::new(),
+    };
+    f.database
+        .items()
+        .save_media(&[&sidecar_media])
+        .await
+        .expect("media");
+}
+
+fn sidecar(name: &str) -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../testdata/subtitles/sidecars")
+        .join(name)
+}
+
+#[sqlx::test]
+async fn sidecar_files(pool: PgPool) {
+    let f = fixture(pool).await;
+    clip_heat(&f).await;
+    let pgs = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("subtitle_routes.sup");
+    std::fs::write(&pgs, b"PG\x00\x00\x00\x00\x00\x00\x00\x00\x16\x00\x00").expect("write");
+    // 0 UTF-16 SRT, 1 MicroDVD, 2 PGS, 3-4 the .mks (ASS, WebVTT); the
+    // file's own streams from 5 (video, ASS, WebVTT).
+    let files = [
+        sidecar("movie.de.srt"),
+        sidecar("movie.sub"),
+        pgs.clone(),
+        sidecar("movie.mks"),
+    ];
+    add_sidecars(&f, &files).await;
+
+    let srt = get(&f, &subtitles(&f, "0/Stream.srt"), None).await;
+    assert_eq!(srt.status, StatusCode::OK);
+    assert_eq!(
+        srt.text(),
+        "1\r\n00:00:01,000 --> 00:00:02,000\r\nHallo\r\n",
+        "UTF-16 re-encoded to UTF-8, mark dropped"
+    );
+    let vtt = get(&f, &subtitles(&f, "0/Stream.vtt"), None).await;
+    assert!(vtt.text().contains("Hallo"), "converted: {}", vtt.text());
+
+    let microdvd = get(&f, &subtitles(&f, "1/Stream.srt"), None).await;
+    assert_eq!(
+        microdvd.status,
+        StatusCode::INTERNAL_SERVER_ERROR,
+        "MicroDVD needs ffmpeg"
+    );
+
+    let raw = get(&f, &subtitles(&f, "2/Stream.pgssub"), None).await;
+    assert_eq!(raw.status, StatusCode::OK);
+    assert_eq!(raw.body, std::fs::read(&pgs).expect("pgs"), "PGS as it is");
+
+    let mks = get(&f, &subtitles(&f, "4/Stream.srt"), None).await;
+    assert_eq!(mks.status, StatusCode::OK);
+    let oracle = std::fs::read(media("ass_vtt_subs.2.srt")).expect("oracle");
+    assert_eq!(
+        mks.text(),
+        String::from_utf8(oracle).expect("UTF-8"),
+        "the .mks WebVTT track"
+    );
+    let embedded = get(&f, &subtitles(&f, "7/Stream.srt"), None).await;
+    assert_eq!(
+        embedded.text(),
+        mks.text(),
+        "the video's own WebVTT track, cached apart"
+    );
+}
+
 #[sqlx::test]
 async fn stream_errors(pool: PgPool) {
     let f = fixture(pool).await;

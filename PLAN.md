@@ -900,10 +900,7 @@ Sources: `MediaBrowser.Model/Dlna` (5.1K: StreamBuilder, profiles, conditions).
     Mozilla's universalchardet) on every external text subtitle and
     re-encodes it to UTF-8 when an encoding is detected (else the bytes
     are read as UTF-8); `GetSubtitleFileCharacterSet` passes the name to
-    ffmpeg as `-sub_charenc`. Decide there between porting UTF.Unknown's
-    probers (byte for byte the same guesses) and `chardetng` with
-    `encoding_rs` (smaller, may guess differently on short files); P11.5a
-    decodes byte order marks and UTF-8 only.
+    ffmpeg as `-sub_charenc`. Decided in ADR 0022: `chardetng` with `encoding_rs`.
   - P11.5d Background extraction when `PlaybackInfo` answers (image
     tracks: PGS natively), subtitle requests waiting for it.
   - P11.5e The other `SubtitleController` routes: delete, upload, fallback

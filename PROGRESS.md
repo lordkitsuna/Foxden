@@ -247,7 +247,9 @@ P11.5c2b is split into b1 and b2. P11.5c2b1 probes sidecar files natively
 P11.5c2b2 stores sidecars as external streams numbered before the file's
 own on scans (jf-library `sidecar_streams`, `FileData::sidecar_files`,
 migration 0025); a changed sidecar set probes the video again. P11.5c2
-is done; sidecar subtitles answer 500 until P11.5c3 serves them.
+is done. P11.5c3 serves sidecar subtitles (character sets by chardetng,
+ADR 0022; `.mks` through the cache; PGS raw); formats only ffmpeg reads
+wait for Phase 12. P11.5c is done.
 Phase 7 (library scanning) is in progress: P7.0 gives jf-db a scan
 write path: batch saves (`ItemRepository::save_many`) and ancestor writes
 (`save_ancestors`, subtree moves in `set_ancestors`) that rewrite only
@@ -303,5 +305,6 @@ may be corrected.
 ## Next
 M3 is checked in (2026-12-06): the user keeps ADR 0020 and will test with
 real clients later, without blocking Phase 11; ADR 0021 (subtitles ready
-before playback) is added to P11.5 and P15.6. Next: P11.5c3 (serving
-sidecar subtitles: character sets, `.mks` through the cache, PGS raw).
+before playback) is added to P11.5 and P15.6. Next: P11.5d (extraction
+when `PlaybackInfo` answers, image tracks such as PGS natively,
+subtitle requests waiting for a running extraction).

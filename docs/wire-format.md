@@ -1759,6 +1759,15 @@ limits), then the first source:
   parsed, filtered (`FilterEvents`: only leading events are dropped, so an
   out-of-order ASS event before the start stays) and written by
   Jellyfin's writers (with a byte order mark).
+- Sidecars (P11.5c3): `.mks` tracks come from a cache of their own
+  (extracted natively, like embedded tracks); a PGS file (extension
+  containing `pgs`, or `sup`) is sent as it is with format `pgssub`, so
+  `Stream.pgssub` returns the file; other sidecars in a format the
+  parser reads (`srt`, `ass`, `ssa`, `vtt`) are re-encoded to UTF-8
+  without a byte order mark (ADR 0022) and their format is the
+  extension, so `Stream.srt` of an `.srt` sidecar is the file in UTF-8.
+  Formats only ffmpeg reads (`.sub`, `.smi`, ...) answer 500 until
+  Phase 12. A missing sidecar file is 404.
 - `vtt` with `AddVttTimeMap=true`: the text read back (mark dropped),
   every `WEBVTT` replaced by
   `WEBVTT\nX-TIMESTAMP-MAP=MPEGTS:900000,LOCAL:00:00:00.000`, sent as

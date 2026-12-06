@@ -3,9 +3,11 @@
 //!
 //! The stream routes are anonymous, as in Jellyfin (ADR 0020 notes); with
 //! a token, the item must be one its user may see. Embedded text tracks
-//! come from the subtitle cache, extracted when missing or stale
-//! (`SubtitleExtractions`); sidecar files come with P11.5c3 and image
-//! tracks with P11.5d.
+//! and `.mks` tracks come from the subtitle cache, extracted when missing
+//! or stale (`SubtitleExtractions`); other sidecars are read as they are,
+//! text re-encoded to UTF-8 (ADR 0022); embedded image tracks come with
+//! P11.5d. Jellyfin's empty-format branch (`PhysicalFile`) cannot be
+//! reached: the route needs a format and an empty query value is none.
 
 use std::path::Path;
 
@@ -23,6 +25,8 @@ use jf_media::file_position;
 use jf_media::subtitles::SubtitleConversion;
 use jf_media::subtitles::extracted_format::ExtractedFormat;
 use jf_media::subtitles::subtitle_extraction;
+use jf_media::subtitles::subtitle_parser;
+use jf_media::subtitles::text_encoding;
 use jf_model::JfGuid;
 use uuid::Uuid;
 
@@ -189,8 +193,9 @@ async fn serve(
     file_response::content(converted, &content_type)
 }
 
-/// `GetReadableFile` for stream `index` of `source`: the cached
-/// extraction's bytes and format.
+/// `GetReadableFile` for stream `index` of `source`: the bytes and their
+/// format. Embedded tracks and `.mks` tracks come from the subtitle cache;
+/// other sidecars are read as they are (`GetSubtitleStream`).
 async fn readable_track(
     state: &AppState,
     source: &MediaSource,
@@ -202,37 +207,82 @@ async fn readable_track(
         .iter()
         .find(|stream| stream.kind == MediaStreamType::Subtitle && stream.index == index)
         .ok_or(ApiError::Exception(StatusCode::NOT_FOUND))?;
-    if stream.is_external {
-        return Err(ApiError::Internal(
-            "sidecar subtitles are not served yet".to_owned(),
-        ));
-    }
     let codec = stream.codec.as_deref().unwrap_or_default();
+    let source_id = Uuid::parse_str(&source.id)
+        .map_err(|_| ApiError::Internal(format!("source id {} is no GUID", source.id)))?;
+    let sidecar = stream.path.as_deref().filter(|_| stream.is_external);
+    let (file, cache_id) = match sidecar {
+        Some(path) if !has_extension(path, "mks") => return sidecar_file(path).await,
+        // Each `.mks` has a cache folder of its own: its tracks' positions
+        // would clash with the video's.
+        Some(path) => (path, jf_core::md5_guid(&format!("{source_id}{path}"))),
+        None => {
+            let path = source
+                .path
+                .as_deref()
+                .ok_or_else(|| ApiError::Internal("the source has no path".to_owned()))?;
+            (path, source_id)
+        }
+    };
     if !subtitle_extraction::supports(codec) {
         return Err(ApiError::Internal(format!(
             "{codec} subtitles are not extracted natively"
         )));
     }
-    let path = source
-        .path
-        .as_deref()
-        .ok_or_else(|| ApiError::Internal("the source has no path".to_owned()))?;
-    let source_id = Uuid::parse_str(&source.id)
-        .map_err(|_| ApiError::Internal(format!("source id {} is no GUID", source.id)))?;
     let cache = state
         .subtitle_extractions
-        .current_cache(source_id, Path::new(path))
+        .current_cache(cache_id, Path::new(file))
         .await?;
     let format = ExtractedFormat::for_codec(codec);
-    // The cache names tracks by their position in the file (the scan's
-    // probe index), not by the source's numbering, which counts sidecars
-    // first.
+    // The cache names tracks by their position in their file (the probe's
+    // index), not by the source's numbering, which counts sidecars first.
     let position = file_position::file_position(&source.streams, index)
         .ok_or_else(|| ApiError::Internal(format!("stream {index} has no file position")))?;
     let bytes = tokio::fs::read(cache.track_path(position, format))
         .await
         .map_err(|error| ApiError::Internal(error.to_string()))?;
     Ok((bytes, format.format().to_owned()))
+}
+
+/// A sidecar file read as `GetReadableFile` and `GetSubtitleStream` read
+/// it: PGS as it is (`pgssub`); a text format the parser reads re-encoded
+/// to UTF-8 (ADR 0022), its format the extension.
+async fn sidecar_file(path: &str) -> Result<(Vec<u8>, String), ApiError> {
+    let format = Path::new(path)
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .unwrap_or_default()
+        .to_owned();
+    let is_pgs = format.to_ascii_lowercase().contains("pgs") || format.eq_ignore_ascii_case("sup");
+    if !is_pgs && !subtitle_parser::supports_extension(&format) {
+        // Jellyfin converts these with ffmpeg (`ConvertTextSubtitleToSrt`).
+        return Err(ApiError::Internal(format!(
+            ".{format} subtitles need ffmpeg, which arrives with Phase 12"
+        )));
+    }
+    let bytes = tokio::fs::read(path).await.map_err(|error| {
+        if error.kind() == std::io::ErrorKind::NotFound {
+            // Jellyfin's `FileNotFoundException`.
+            ApiError::Exception(StatusCode::NOT_FOUND)
+        } else {
+            ApiError::Internal(error.to_string())
+        }
+    })?;
+    if is_pgs {
+        return Ok((bytes, "pgssub".to_owned()));
+    }
+    let bytes = tokio::task::spawn_blocking(move || text_encoding::to_utf8(bytes))
+        .await
+        .map_err(|error| ApiError::Internal(error.to_string()))?;
+    Ok((bytes, format))
+}
+
+/// Whether `path` ends in `.{extension}`, ignoring case.
+fn has_extension(path: &str, extension: &str) -> bool {
+    Path::new(path)
+        .extension()
+        .and_then(|found| found.to_str())
+        .is_some_and(|found| found.eq_ignore_ascii_case(extension))
 }
 
 /// `GET /Videos/{itemId}/{mediaSourceId}/Subtitles/{index}/subtitles.m3u8`

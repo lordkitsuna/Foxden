@@ -9,6 +9,8 @@ license.workspace = true
 workspace = true
 
 [dependencies]
+chardetng = { workspace = true }
+encoding_rs = { workspace = true }
 jf-core = { path = "../jf-core" }
 jf-probe = { path = "../jf-probe" }
 regex = { workspace = true }

@@ -51,9 +51,11 @@ axum = { version = "0.8.9", features = ["ws", "macros", "http2"] }
 anyhow = "1.0.104"
 base64 = "0.22.1"
 cargo_metadata = "0.23.1"
+encoding_rs = "0.8.44"
 criterion = { version = "0.8.2", default-features = false, features = ["async_tokio", "cargo_bench_support"] }
 flate2 = "1.1.10"
 clap = { version = "4.6.8", features = ["derive", "env"] }
+chardetng = "1.0.0"
 chrono = { version = "0.4.45", features = ["serde"] }
 console_error_panic_hook = "0.1.7"
 image = { version = "0.25.10", default-features = false, features = [

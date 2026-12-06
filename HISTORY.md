@@ -2309,3 +2309,11 @@ commit hashes here; `git log --oneline` has them.
 - jf-core `FileData::sidecar_files`; migration 0025
   `item_files.sidecar_files` (videos with sidecars probe once more);
   jf-db writes it as a JSON array per row (`FileColumns`).
+
+## P11.5c3: serving sidecar subtitles
+- ADR 0022: character sets of sidecar subtitles by `chardetng` with
+  `encoding_rs` (jf-media `subtitles::text_encoding::to_utf8`), not a
+  UTF.Unknown port; jf-media depends on both.
+- jf-api `subtitle_routes`: sidecars read as `GetReadableFile` does (PGS
+  raw as `pgssub`; parser formats re-encoded to UTF-8; `.mks` through a
+  cache folder of its own; ffmpeg-only formats 500 until Phase 12).

@@ -528,6 +528,9 @@ SQL were never affected.
   the probed one as Jellyfin's `SubtitleFiles` does, so a sidecar that
   fails to probe does not make every scan probe the video. An edited
   sidecar with the same name is not noticed (Jellyfin neither).
+- `.mks` sidecar tracks are cached in a folder of their own
+  (`md5_guid(source id + .mks path)`): their file positions would clash
+  with the video's own tracks in the source's folder.
 - Only a single-stream sidecar takes the flags from its name; every one
   takes the name's title and language when its probe has none
   (`MergeMetadata`).
