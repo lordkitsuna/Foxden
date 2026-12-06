@@ -115,7 +115,9 @@ c1 and c2 (ADR 0018: image edits never touch media folders). P9.4c1 takes
 item image uploads and deletes uploads (`jf_api::item_image_edit_routes`,
 `image_upload`; source `Uploaded`, kept by scans and winning its kind).
 P9.4c2 hides deleted library artwork (`HiddenImage`, table
-`hidden_images`, scans leave it out) and reorders backdrops.
+`hidden_images`, scans leave it out) and reorders backdrops. P9.4d
+serves, takes and deletes the splashscreen (`jf_api::splashscreen_routes`).
+P9.4 is done; Phase 9 is done.
 Phase 7 (library scanning) is in progress: P7.0 gives jf-db a scan
 write path: batch saves (`ItemRepository::save_many`) and ancestor writes
 (`save_ancestors`, subtree moves in `set_ancestors`) that rewrite only
@@ -169,4 +171,5 @@ for P20.9. ADR 0012: wire shape stays exact, values parsed from user data
 may be corrected.
 
 ## Next
-P9.4d: splashscreen (`/Branding/Splashscreen`).
+Phase 10 (playback I, jf-media): P10.1 device profile model and
+condition evaluator.

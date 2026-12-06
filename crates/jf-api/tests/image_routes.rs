@@ -714,3 +714,70 @@ async fn library_artwork_is_hidden_and_backdrops_reorder(pool: PgPool) {
     let gone = request(&f, Method::GET, &format!("{base}/Primary"), &[]).await;
     assert_eq!(gone.status, StatusCode::NOT_FOUND);
 }
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn the_splashscreen(pool: PgPool) {
+    let f = fixture(pool).await;
+    let admin = [("Authorization", "MediaBrowser Token=\"admin-token\"")];
+    let none = request(&f, Method::GET, "/Branding/Splashscreen", &admin).await;
+    assert_eq!(
+        none.status,
+        StatusCode::NOT_FOUND,
+        "nothing uploaded or drawn"
+    );
+    assert_eq!(
+        upload(
+            &f,
+            "/Branding/Splashscreen",
+            "admin-token",
+            base64_png(30, 10)
+        )
+        .await,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        upload(
+            &f,
+            "/Branding/Splashscreen",
+            "erin-token",
+            base64_png(30, 10)
+        )
+        .await,
+        StatusCode::FORBIDDEN
+    );
+    let disabled = request(&f, Method::GET, "/Branding/Splashscreen", &[]).await;
+    assert_eq!(
+        disabled.status,
+        StatusCode::NOT_FOUND,
+        "disabled for everyone else"
+    );
+    let shown = request(&f, Method::GET, "/Branding/Splashscreen?tag=x", &admin).await;
+    assert_eq!(
+        shown.status,
+        StatusCode::OK,
+        "administrators see it; a tag is no 304"
+    );
+    assert_eq!(
+        image::load_from_memory(&shown.body)
+            .expect("decodes")
+            .width(),
+        30
+    );
+    assert!(shown.headers.get("transfermode.dlna.org").is_none());
+    let mut branding = (*f.config.branding()).clone();
+    branding.splashscreen_enabled = true;
+    f.config.save_branding(branding).expect("saves");
+    let enabled = request(&f, Method::GET, "/Branding/Splashscreen", &[]).await;
+    assert_eq!(enabled.status, StatusCode::OK);
+    let delete = Request::builder()
+        .method(Method::DELETE)
+        .uri("/Branding/Splashscreen")
+        .header("Authorization", "MediaBrowser Token=\"admin-token\"")
+        .body(Body::empty())
+        .expect("request");
+    let deleted = f.app.clone().oneshot(delete).await.expect("response");
+    assert_eq!(deleted.status(), StatusCode::NO_CONTENT);
+    let gone = request(&f, Method::GET, "/Branding/Splashscreen", &admin).await;
+    assert_eq!(gone.status, StatusCode::NOT_FOUND);
+    assert!(f.config.branding().splashscreen_location.is_none());
+}

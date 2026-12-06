@@ -1687,3 +1687,11 @@ commit hashes here; `git log --oneline` has them.
   `POST .../{imageIndex}/Index?newIndex=` swaps list images in the stored
   order.
 - Tests: `image_routes.rs`, `library_scan.rs`; mutation-checked.
+
+## P9.4d: splashscreen
+- jf-api `splashscreen_routes` (`GET`/`POST`/`DELETE
+  /Branding/Splashscreen`); `ImageCallRef::dlna_headers`; images without
+  a date use .NET's `DateTime.MinValue` for their headers.
+- PLAN: drawing the splashscreen joins P14.3 (scheduled tasks).
+- Tests: `image_routes.rs` (`the_splashscreen`). P9.4 and Phase 9 are
+  done.

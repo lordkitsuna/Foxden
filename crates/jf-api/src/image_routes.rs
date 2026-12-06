@@ -356,6 +356,8 @@ pub struct ImageCallRef<'a> {
     pub headers: &'a HeaderMap,
     pub params: &'a QueryParams,
     pub request: &'a ImageRequest,
+    /// The DLNA headers item and user images get (not the splashscreen).
+    pub dlna_headers: bool,
 }
 
 impl ImageCall {
@@ -364,6 +366,7 @@ impl ImageCall {
             headers: &self.headers,
             params: &self.params,
             request: &self.request,
+            dlna_headers: true,
         }
     }
 }
@@ -390,7 +393,7 @@ pub async fn send_image(
     let file = match processed {
         ProcessedImage::Original => ServedFile {
             content_type: mime_type(&copy.path),
-            modified: modified.unwrap_or(DateTime::<Utc>::MIN_UTC),
+            modified: modified.unwrap_or_else(dotnet_min_date),
             path: copy.path,
         },
         ProcessedImage::Encoded { path, format } => ServedFile {
@@ -464,6 +467,11 @@ async fn local_copy(
     }))
 }
 
+/// .NET's `DateTime.MinValue`: the date of an image without one.
+fn dotnet_min_date() -> DateTime<Utc> {
+    DateTime::<Utc>::from_timestamp(-62_135_596_800, 0).expect("0001-01-01 is a valid date")
+}
+
 /// The file sent for a request.
 struct ServedFile {
     path: PathBuf,
@@ -505,9 +513,13 @@ const TAGGED_CACHE_SECONDS: i64 = 365 * 24 * 60 * 60;
 /// the file.
 async fn respond(call: &ImageCallRef<'_>, file: &ServedFile) -> Result<Response, ApiError> {
     let now = Utc::now();
-    let mut builder = Response::builder()
-        .header("transferMode.dlna.org", "Interactive")
-        .header("realTimeInfo.dlna.org", "DLNA.ORG_TLAG=*")
+    let mut builder = Response::builder();
+    if call.dlna_headers {
+        builder = builder
+            .header("transferMode.dlna.org", "Interactive")
+            .header("realTimeInfo.dlna.org", "DLNA.ORG_TLAG=*");
+    }
+    builder = builder
         .header(header::CONTENT_TYPE, file.content_type)
         .header(header::AGE, (now - file.modified).num_seconds().to_string())
         .header(header::VARY, "Accept")

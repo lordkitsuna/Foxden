@@ -68,6 +68,7 @@ mod server_environment;
 mod session_activity;
 mod session_registry;
 mod session_routes;
+mod splashscreen_routes;
 mod startup_routes;
 mod suggestions_routes;
 mod system_admin_routes;

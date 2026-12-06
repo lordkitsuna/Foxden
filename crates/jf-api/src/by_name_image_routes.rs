@@ -292,6 +292,7 @@ async fn serve(
         headers,
         params,
         request: &request,
+        dlna_headers: true,
     };
     image_routes::serve_item(state, negotiation, &call, image_kind, &item).await
 }

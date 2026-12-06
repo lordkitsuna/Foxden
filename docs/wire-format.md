@@ -1363,3 +1363,13 @@ P9.1b (`jf_api::image_tags`).
   screenshots) in the stored order; a singular kind is 400, a missing
   `newIndex` 400, indexes out of range change nothing. Files are never
   renamed, so the next scan restores folder backdrops' own order.
+
+## Splashscreen (`/Branding/Splashscreen`)
+- `GET`: 404 unless `SplashscreenEnabled` or the caller is an
+  administrator; the upload (`SplashscreenLocation`) else
+  `<data>/splashscreen.png` (not drawn yet: P14.3), else 404. `tag` and
+  `format` count, quality 90, no DLNA headers. The file's write time is
+  its date (Jellyfin gives none, so a tagged request got 304 without a
+  cached copy; ADR 0012).
+- `POST` (administrators): base64 image as for other uploads, stored as
+  `<data>/splashscreen-upload.<ext>`; `DELETE` removes it and the setting.

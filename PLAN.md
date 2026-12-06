@@ -764,7 +764,9 @@ are replaced by the GPU pipeline (Phase 16).
 ### Phase 14: Sessions, realtime, tasks
 - P14.1 WebSocket `/socket`: keep-alive, message types, session binding.
 - P14.2 Session reporting (`/Sessions/Playing*`), remote control commands.
-- P14.3 Scheduled tasks framework + `ScheduledTasksController`, activity log.
+- P14.3 Scheduled tasks framework + `ScheduledTasksController`, activity log;
+  the splashscreen task (`SplashscreenPostScanTask`: a poster collage as
+  `<data>/splashscreen.png`, P9.4d serves it).
 - P14.4 Remaining admin endpoints: Configuration, Environment, Devices,
   Dashboard, Backup (our own format), ClientLog.
 

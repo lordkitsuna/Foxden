@@ -176,6 +176,7 @@ async fn serve(
         headers,
         params,
         request: &request,
+        dlna_headers: true,
     };
     let copy = LocalCopy {
         path: PathBuf::from(path),
