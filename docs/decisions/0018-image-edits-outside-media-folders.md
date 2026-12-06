@@ -17,8 +17,9 @@ Clients still expect these endpoints to succeed (204).
   winning over folder, NFO and embedded images of its kind.
 - Deleting an uploaded image deletes its file. Deleting any other image
   (folder artwork, NFO, embedded) leaves the file and hides the image:
-  the item remembers it (kind and path) and scans leave it out until the
-  item's hidden list is cleared (deleting or replacing it by an upload).
+  the item remembers it (kind and path, table `hidden_images`) and scans
+  leave it out for good; a file at another path (renamed by the manager)
+  is new artwork.
 - Reordering (`.../Index?newIndex=`) changes the stored order only; for
   folder backdrops the next scan restores the folder order (files are
   never renamed).

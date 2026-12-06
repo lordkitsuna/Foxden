@@ -21,6 +21,7 @@ use axum::response::Response;
 use axum::routing::on;
 use chrono::SubsecRound;
 use chrono::Utc;
+use jf_core::HiddenImage;
 use jf_core::ImageSource;
 use jf_core::ImageType;
 use jf_core::Item;
@@ -56,6 +57,11 @@ pub const ITEM_IMAGE_EDIT_ROUTES: &[ApiRoute] = &[
         method: Method::DELETE,
         path: "/Items/{itemId}/Images/{imageType}",
         endpoint: |filter| on(filter, delete_image),
+    },
+    ApiRoute {
+        method: Method::POST,
+        path: "/Items/{itemId}/Images/{imageType}/{imageIndex}/Index",
+        endpoint: |filter| on(filter, update_index),
     },
     ApiRoute {
         method: Method::DELETE,
@@ -257,6 +263,45 @@ async fn delete_image_by_index(
     remove(&state, &authorized, (&raw_id, &raw_kind), index).await
 }
 
+/// `POST .../{imageIndex}/Index?newIndex=` (`UpdateItemImageIndex`):
+/// swaps two images of a list kind in the stored order (files are never
+/// renamed; a scan restores the folder's own order, ADR 0018).
+async fn update_index(
+    authorized: Authorized<RequiresElevation>,
+    State(state): State<AppState>,
+    params: QueryParams,
+    RoutePath((raw_id, raw_kind, raw_index)): RoutePath<(String, String, String)>,
+) -> Result<Response, ApiError> {
+    let kind = image_routes::route_kind(&raw_kind)?;
+    let index: i32 = image_routes::route_number("imageIndex", &raw_index)?;
+    let raw_new = params.required("newIndex")?;
+    let new_index: i32 = image_routes::route_number("newIndex", raw_new)?;
+    let Some(mut item) = target_item(&state, &authorized, &raw_id).await? else {
+        return Err(ApiError::Status(StatusCode::NOT_FOUND));
+    };
+    if !kind.allows_multiple() {
+        // `ArgumentException`: "only applicable to backdrops and screen shots".
+        return Err(ApiError::Exception(StatusCode::BAD_REQUEST));
+    }
+    let positions: Vec<usize> = item
+        .images
+        .iter()
+        .enumerate()
+        .filter(|(_, image)| image.kind == kind)
+        .map(|(position, _)| position)
+        .collect();
+    let at = |index: i32| {
+        usize::try_from(index)
+            .ok()
+            .and_then(|index| positions.get(index).copied())
+    };
+    if let (Some(first), Some(second)) = (at(index), at(new_index)) {
+        item.images.swap(first, second);
+        state.database.items().save_images(&item).await?;
+    }
+    Ok(StatusCode::NO_CONTENT.into_response())
+}
+
 /// `DeleteImageAsync`: nothing when there is no such image.
 async fn remove(
     state: &AppState,
@@ -276,15 +321,21 @@ async fn remove(
             .nth(index)
             .map(|(position, _)| position)
     });
-    // Images from the library (folder, NFO, embedded) are hidden in P9.4c2.
-    if let Some(position) =
-        position.filter(|&position| item.images[position].source == ImageSource::Uploaded)
-    {
-        let image = item.images.remove(position);
+    let Some(position) = position else {
+        return Ok(StatusCode::NO_CONTENT.into_response());
+    };
+    let image = item.images.remove(position);
+    if image.source == ImageSource::Uploaded {
         if let Err(error) = tokio::fs::remove_file(&image.path).await {
             tracing::warn!(file = %image.path, %error, "cannot delete an uploaded image");
         }
-        state.database.items().save_images(&item).await?;
+    } else {
+        // Library artwork: the file stays, scans leave it out.
+        item.hidden_images.push(HiddenImage {
+            kind: image.kind,
+            path: image.path,
+        });
     }
+    state.database.items().save_images(&item).await?;
     Ok(StatusCode::NO_CONTENT.into_response())
 }

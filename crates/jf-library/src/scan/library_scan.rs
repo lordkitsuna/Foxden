@@ -122,6 +122,7 @@ pub async fn scan_library(
         person_ids,
     };
     build::probe_media(&mut items, &stored, &probe).await;
+    drop_hidden_images(&mut items);
     build::read_image_facts(&mut items, settings.parallelism).await;
     build::assign_parental_ratings(&mut items, settings.metadata_country_code);
     build::assign_keys(&mut items, &context);
@@ -207,6 +208,7 @@ fn carry_over(item: &mut Item, previous: &Item) {
         }
     }
     keep_images(item, previous);
+    item.hidden_images.clone_from(&previous.hidden_images);
     item.dates.date_last_saved = previous.dates.date_last_saved;
     item.dates.date_last_media_added = previous.dates.date_last_media_added;
 }
@@ -234,6 +236,20 @@ fn keep_images(item: &mut Item, previous: &Item) {
         if keep {
             item.images.push(image.clone());
         }
+    }
+}
+
+/// Leaves out the library artwork administrators deleted (ADR 0018),
+/// whichever step found it.
+fn drop_hidden_images(items: &mut [ScannedItem]) {
+    for scanned in items {
+        let item = &mut scanned.item;
+        let hidden = &item.hidden_images;
+        item.images.retain(|image| {
+            !hidden
+                .iter()
+                .any(|hidden| hidden.hides(image.kind, &image.path))
+        });
     }
 }
 

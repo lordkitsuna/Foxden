@@ -645,3 +645,72 @@ async fn uploads_and_deletes(pool: PgPool) {
     let answer = f.app.clone().oneshot(bad_type).await.expect("response");
     assert_eq!(answer.status(), StatusCode::BAD_REQUEST);
 }
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn library_artwork_is_hidden_and_backdrops_reorder(pool: PgPool) {
+    let f = fixture(pool).await;
+    let (heat, dir) = with_artwork(&f).await;
+    let base = format!("/Items/{}/Images", id(&heat));
+    let call = |method: Method, uri: String| {
+        let request = Request::builder()
+            .method(method)
+            .uri(uri)
+            .header("Authorization", "MediaBrowser Token=\"admin-token\"")
+            .body(Body::empty())
+            .expect("request");
+        f.app.clone().oneshot(request)
+    };
+    let swapped = call(Method::POST, format!("{base}/Backdrop/0/Index?newIndex=1"))
+        .await
+        .expect("response");
+    assert_eq!(swapped.status(), StatusCode::NO_CONTENT);
+    let stored = f
+        .database
+        .items()
+        .get(heat.id)
+        .await
+        .expect("reads")
+        .expect("stored");
+    let backdrops: Vec<&str> = stored
+        .images
+        .iter()
+        .filter(|image| image.kind == ImageType::Backdrop)
+        .map(|image| image.path.rsplit('/').next().expect("name"))
+        .collect();
+    assert_eq!(backdrops, ["fanart1.jpg", "fanart.jpg"]);
+    let singular = call(Method::POST, format!("{base}/Primary/0/Index?newIndex=1"))
+        .await
+        .expect("response");
+    assert_eq!(singular.status(), StatusCode::BAD_REQUEST);
+    let missing = call(Method::POST, format!("{base}/Backdrop/0/Index"))
+        .await
+        .expect("response");
+    assert_eq!(
+        missing.status(),
+        StatusCode::BAD_REQUEST,
+        "newIndex is required"
+    );
+
+    let deleted = call(Method::DELETE, format!("{base}/Primary"))
+        .await
+        .expect("response");
+    assert_eq!(deleted.status(), StatusCode::NO_CONTENT);
+    assert!(dir.path().join("poster.png").exists(), "the file stays");
+    let stored = f
+        .database
+        .items()
+        .get(heat.id)
+        .await
+        .expect("reads")
+        .expect("stored");
+    assert!(
+        stored
+            .images
+            .iter()
+            .all(|image| image.kind != ImageType::Primary)
+    );
+    assert_eq!(stored.hidden_images.len(), 1);
+    assert_eq!(stored.hidden_images[0].kind, ImageType::Primary);
+    let gone = request(&f, Method::GET, &format!("{base}/Primary"), &[]).await;
+    assert_eq!(gone.status, StatusCode::NOT_FOUND);
+}

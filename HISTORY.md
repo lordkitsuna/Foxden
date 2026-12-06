@@ -1677,3 +1677,13 @@ commit hashes here; `git log --oneline` has them.
   type helpers shared with user images).
 - Tests: `image_routes.rs` (`uploads_and_deletes`), `library_scan.rs`
   (`uploads_outlive_scans_and_win_over_folder_artwork`); mutation-checked.
+
+## P9.4c2: hidden images and reindexing
+- Migration 0016 `hidden_images`; jf-core `HiddenImage`,
+  `Item::hidden_images` (loaded and saved with the images); scans carry
+  the list and drop hidden images whichever step found them
+  (`library_scan::drop_hidden_images`).
+- jf-api: deleting folder, NFO or embedded artwork hides it (file kept);
+  `POST .../{imageIndex}/Index?newIndex=` swaps list images in the stored
+  order.
+- Tests: `image_routes.rs`, `library_scan.rs`; mutation-checked.

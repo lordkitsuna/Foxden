@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH wanted AS (\n               SELECT DISTINCT * FROM unnest($2::uuid[], $3::text[], $4::text[])\n                   AS wanted (item_id, image_type, path)\n           ), removed AS (\n               DELETE FROM hidden_images old WHERE old.item_id = ANY($1)\n                   AND NOT EXISTS (SELECT 1 FROM wanted WHERE wanted.item_id = old.item_id\n                       AND wanted.image_type = old.image_type AND wanted.path = old.path)\n               RETURNING 1\n           ), saved AS (\n               INSERT INTO hidden_images (item_id, image_type, path)\n               SELECT * FROM wanted\n               ON CONFLICT DO NOTHING\n               RETURNING 1\n           )\n           SELECT (SELECT count(*) FROM removed) + (SELECT count(*) FROM saved) AS \"written!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "written!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "UuidArray",
+        "TextArray",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "b6dacb0cd4dbd725aa59932ad503d43d106f6e62abe35baaf43047913a77888d"
+}

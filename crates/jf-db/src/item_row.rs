@@ -201,6 +201,7 @@ impl TryFrom<ItemRow> for Item {
             values: ItemValues::default(),
             people: Vec::new(),
             images: Vec::new(),
+            hidden_images: Vec::new(),
         })
     }
 }

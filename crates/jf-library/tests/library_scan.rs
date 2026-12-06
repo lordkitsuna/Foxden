@@ -918,3 +918,49 @@ async fn uploads_outlive_scans_and_win_over_folder_artwork(pool: PgPool) {
         "the upload wins its kind; backdrops add up"
     );
 }
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn hidden_artwork_stays_hidden(pool: PgPool) {
+    let f = Fixture::new(pool).await;
+    let heat = f.media().join("Heat (1995)");
+    fs::write(heat.join("poster.jpg"), "image").expect("poster");
+    fs::write(heat.join("fanart.jpg"), "image").expect("fanart");
+    f.scan(5).await;
+    let heat_id = ItemId::from_key(
+        ItemKind::Movie,
+        &heat.join("Heat (1995).mp4").to_string_lossy(),
+        DATA_DIR,
+        PathCase::Sensitive,
+    )
+    .expect("id");
+    let mut item = f
+        .database
+        .items()
+        .get(heat_id)
+        .await
+        .expect("reads")
+        .expect("stored");
+    let poster = item
+        .images
+        .iter()
+        .position(|image| image.kind == ImageType::Primary)
+        .expect("a poster");
+    let image = item.images.remove(poster);
+    item.hidden_images.push(jf_core::HiddenImage {
+        kind: image.kind,
+        path: image.path,
+    });
+    f.database.items().save_images(&item).await.expect("saves");
+    let report = f.scan(6).await;
+    assert_eq!(report.rows_written, 0, "nothing to change");
+    let stored = f
+        .database
+        .items()
+        .get(heat_id)
+        .await
+        .expect("reads")
+        .expect("stored");
+    let kinds: Vec<ImageType> = stored.images.iter().map(|image| image.kind).collect();
+    assert_eq!(kinds, [ImageType::Backdrop], "the poster stays hidden");
+    assert_eq!(stored.hidden_images.len(), 1);
+}

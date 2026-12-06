@@ -5,6 +5,7 @@ use chrono::Utc;
 use serde_json::Value;
 
 use crate::ExtraType;
+use crate::HiddenImage;
 use crate::ItemId;
 use crate::ItemImage;
 use crate::ItemKind;
@@ -168,6 +169,8 @@ pub struct Item {
     pub people: Vec<ItemPerson>,
     /// Image files, in order within each kind (`item_images`).
     pub images: Vec<ItemImage>,
+    /// Library artwork deleted through the API, left out by scans.
+    pub hidden_images: Vec<HiddenImage>,
 }
 
 impl Item {
@@ -268,6 +271,7 @@ impl Item {
             values: ItemValues::default(),
             people: Vec::new(),
             images: Vec::new(),
+            hidden_images: Vec::new(),
         }
     }
 }

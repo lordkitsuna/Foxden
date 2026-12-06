@@ -1357,5 +1357,9 @@ P9.1b (`jf_api::image_tags`).
   route's index is ignored, as in Jellyfin). Stored under
   `<data>/metadata/library/<2 hex>/<id>/`, never in media folders.
 - `DELETE` of a missing image: 204 and nothing changes. Deleting an
-  upload deletes its file; deleting library artwork hides it (P9.4c2),
-  never deleting the file.
+  upload deletes its file; deleting library artwork hides it from the
+  item for good, never deleting the file.
+- `.../{imageIndex}/Index?newIndex=`: swaps two backdrops (or
+  screenshots) in the stored order; a singular kind is 400, a missing
+  `newIndex` 400, indexes out of range change nothing. Files are never
+  renamed, so the next scan restores folder backdrops' own order.

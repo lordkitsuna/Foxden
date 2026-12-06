@@ -6,6 +6,7 @@ use std::collections::HashMap;
 
 use chrono::DateTime;
 use chrono::Utc;
+use jf_core::HiddenImage;
 use jf_core::ImageSource;
 use jf_core::ImageType;
 use jf_core::Item;
@@ -46,6 +47,22 @@ pub(crate) async fn load_images(
             height: row.height,
             blurhash: row.blurhash,
             source,
+        });
+    }
+    let hidden = sqlx::query!(
+        "SELECT item_id, image_type, path FROM hidden_images WHERE item_id = ANY($1)
+         ORDER BY item_id, image_type, path",
+        &ids,
+    )
+    .fetch_all(&mut *connection)
+    .await?;
+    for row in hidden {
+        let Ok(kind) = row.image_type.parse::<ImageType>() else {
+            continue;
+        };
+        items[index[&row.item_id]].hidden_images.push(HiddenImage {
+            kind,
+            path: row.path,
         });
     }
     Ok(())
@@ -134,6 +151,49 @@ pub(crate) async fn save_images(
         &columns.heights,
         &columns.blurhashes as &[Option<&str>],
         &columns.sources as &[&str],
+    )
+    .fetch_one(&mut *connection)
+    .await?;
+    let hidden = save_hidden(connection, ids, items).await?;
+    Ok(written.unsigned_abs() + hidden)
+}
+
+/// Makes the hidden images of `items` (`ids`) match their lists.
+async fn save_hidden(
+    connection: &mut PgConnection,
+    ids: &[Uuid],
+    items: &[Item],
+) -> Result<u64, Error> {
+    let mut item_ids = Vec::new();
+    let mut kinds = Vec::new();
+    let mut paths = Vec::new();
+    for item in items {
+        for hidden in &item.hidden_images {
+            item_ids.push(item.id.as_uuid());
+            kinds.push(hidden.kind.as_str());
+            paths.push(hidden.path.as_str());
+        }
+    }
+    let written = sqlx::query_scalar!(
+        r#"WITH wanted AS (
+               SELECT DISTINCT * FROM unnest($2::uuid[], $3::text[], $4::text[])
+                   AS wanted (item_id, image_type, path)
+           ), removed AS (
+               DELETE FROM hidden_images old WHERE old.item_id = ANY($1)
+                   AND NOT EXISTS (SELECT 1 FROM wanted WHERE wanted.item_id = old.item_id
+                       AND wanted.image_type = old.image_type AND wanted.path = old.path)
+               RETURNING 1
+           ), saved AS (
+               INSERT INTO hidden_images (item_id, image_type, path)
+               SELECT * FROM wanted
+               ON CONFLICT DO NOTHING
+               RETURNING 1
+           )
+           SELECT (SELECT count(*) FROM removed) + (SELECT count(*) FROM saved) AS "written!""#,
+        ids,
+        &item_ids,
+        &kinds as &[&str],
+        &paths as &[&str],
     )
     .fetch_one(&mut *connection)
     .await?;
