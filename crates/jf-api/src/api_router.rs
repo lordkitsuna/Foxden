@@ -11,6 +11,7 @@ use crate::RoutePaths;
 use crate::api_key_routes::API_KEY_ROUTES;
 use crate::branding_routes::BRANDING_ROUTES;
 use crate::by_name_routes::BY_NAME_ROUTES;
+use crate::collection_routes::COLLECTION_ROUTES;
 use crate::device_routes::DEVICE_ROUTES;
 use crate::display_preferences_routes::DISPLAY_PREFERENCES_ROUTES;
 use crate::filters_routes::FILTERS_ROUTES;
@@ -72,6 +73,7 @@ pub const ROUTE_TABLES: &[&[ApiRoute]] = &[
     PLAYBACK_REPORT_ROUTES,
     PLAYLIST_ROUTES,
     PLAYLIST_ITEM_ROUTES,
+    COLLECTION_ROUTES,
     LATEST_ROUTES,
     LIBRARY_ROUTES,
     LIBRARY_STRUCTURE_ROUTES,

@@ -17,6 +17,7 @@ use jf_core::Item;
 use jf_core::ItemId;
 use jf_core::ItemKind;
 use jf_core::Library;
+use jf_core::LibraryType;
 use jf_core::PathCase;
 use jf_db::Database;
 use jf_db::ItemAncestors;
@@ -124,10 +125,11 @@ pub async fn scan_library(
     report.rows_written = save(database, &items).await?;
     if report.unreadable_folders.is_empty() {
         let found: HashSet<ItemId> = items.iter().map(|scanned| scanned.item.id).collect();
+        // Collections are kept as rows, never found on disk (ADR 0016).
         let gone: Vec<ItemId> = stored
-            .keys()
-            .filter(|id| !found.contains(id))
-            .copied()
+            .values()
+            .filter(|item| !found.contains(&item.id) && item.kind != ItemKind::BoxSet)
+            .map(|item| item.id)
             .collect();
         report.removed = database.items().delete_many(&gone).await?;
     }
@@ -142,6 +144,10 @@ async fn walk_media_folders(
     report: &mut ScanReport,
 ) -> Vec<walk::FolderTree> {
     let mut trees = Vec::new();
+    if library.library_type == Some(LibraryType::BoxSets) {
+        // Its folder holds no files here (ADR 0016).
+        return trees;
+    }
     for info in &library.options.path_infos {
         match walk::walk(std::path::Path::new(&info.path), options).await {
             Ok(tree) => trees.push(tree),

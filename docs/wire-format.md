@@ -1186,3 +1186,28 @@ Ported in P8.7c (`jf_api::playlist_item_routes`).
   visible item, `DetermineAdjustedIndex`), nothing happens when it is
   already there, and an index past the end appends (Jellyfin: 500; a
   negative index counts as 0). A bad `newIndex` is a validation 400.
+
+## Collections (`/Collections`)
+
+Ported in P8.7d (`jf_api::collection_routes`,
+`jf_library::collections_library`; ADR 0016). All three need the
+`CollectionManagement` policy: the `EnableCollectionManagement`
+permission (administrators too) or an API key.
+- The first collection makes the Collections library: a `boxsets`
+  library named "Collections" (numbered if taken) whose media folder is
+  `<program data>/data/collections`, realtime monitoring off; it is a
+  row with its folder items, never walked by scans, and scans never
+  remove `BoxSet` items.
+- `POST /Collections?name=&ids=&isLocked=`: a `BoxSet` at
+  `<collections>/<valid name> [boxset]` under the library, locked if
+  asked, with the items appended; answers `{"Id": ...}`. No name: 400
+  (Jellyfin: 500); a malformed id: 400 (Jellyfin: 500). Jellyfin makes
+  the collection before it finds an unknown id (400) and replaces an
+  existing collection of the same name (losing its items); we check the
+  ids first and add to the existing collection.
+- `POST`/`DELETE /Collections/{collectionId}/Items?ids=` (204): not a
+  box set is 400 (`ArgumentException`); `ids` is required (validation
+  400); adding needs every id to name an item (400) and skips items
+  already in it; removing ignores ids not in it. Jellyfin also raises
+  the collection's rating to its items' (`UpdateRatingToItems`): not
+  yet.

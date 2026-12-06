@@ -1,0 +1,78 @@
+//! The Collections library: made once, and its box sets survive scans
+//! (ADR 0016).
+
+use std::path::Path;
+
+use chrono::Utc;
+use jf_core::Item;
+use jf_core::ItemId;
+use jf_core::ItemKind;
+use jf_core::LibraryType;
+use jf_core::PathCase;
+use jf_db::Database;
+use jf_library::CollectionsSettings;
+use jf_library::build::SortSettings;
+use jf_library::scan::ScanSettings;
+use jf_library::walk::WalkOptions;
+use sqlx::PgPool;
+
+const DATA_DIR: &str = "/srv/jellyfin";
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn made_once_and_box_sets_survive_scans(pool: PgPool) {
+    let database = Database::from_pool(pool).await.expect("migrates");
+    let sort = SortSettings::default();
+    let settings = CollectionsSettings {
+        data_dir: Path::new(DATA_DIR),
+        path_case: PathCase::Sensitive,
+        sort: &sort,
+        now: Utc::now(),
+    };
+    let library = jf_library::collections_library(&database, &settings)
+        .await
+        .expect("makes");
+    assert_eq!(library.name, "Collections");
+    assert_eq!(library.library_type, Some(LibraryType::BoxSets));
+    assert_eq!(
+        library.options.path_infos[0].path,
+        "/srv/jellyfin/data/collections"
+    );
+    assert!(!library.options.enable_realtime_monitor);
+    let again = jf_library::collections_library(&database, &settings)
+        .await
+        .expect("finds");
+    assert_eq!(again.id, library.id, "made once");
+    let folder = database.items().get(library.id).await.expect("reads");
+    assert_eq!(
+        folder.map(|item| item.kind),
+        Some(ItemKind::CollectionFolder)
+    );
+    let path = "/srv/jellyfin/data/collections/Heat [boxset]";
+    let id = ItemId::from_key(ItemKind::BoxSet, path, DATA_DIR, PathCase::Sensitive).expect("id");
+    let mut collection = Item::new(id, ItemKind::BoxSet, "Heat");
+    collection.links.parent_id = Some(library.id);
+    collection.links.top_parent_id = Some(library.id);
+    database.items().save(&collection).await.expect("saves");
+    let scan = ScanSettings {
+        data_dir: Path::new(DATA_DIR),
+        item_path_case: PathCase::Sensitive,
+        person_path_case: PathCase::Insensitive,
+        sort: &sort,
+        walk: WalkOptions::default(),
+        parallelism: 1,
+        now: Utc::now(),
+        metadata_country_code: "US",
+    };
+    let report = jf_library::scan::scan_library(&database, &library, &scan, &|_| {})
+        .await
+        .expect("scans");
+    assert!(
+        report.unreadable_folders.is_empty(),
+        "its folder is not read"
+    );
+    assert_eq!(report.removed, 0);
+    assert!(
+        database.items().get(id).await.expect("reads").is_some(),
+        "kept"
+    );
+}

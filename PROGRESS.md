@@ -65,7 +65,9 @@ P8.7 is split into a-e in PLAN.md. P8.7a stores playlist and collection
 children and playlist sharing in rows (ADR 0016: `linked_children`,
 `playlist_access`, `playlist_shares`). P8.7b serves playlists and their
 sharing (`jf_api::playlist_routes`, `playlist_items`). P8.7c serves their
-items (`jf_api::playlist_item_routes`).
+items (`jf_api::playlist_item_routes`). P8.7d serves collections
+(`jf_api::collection_routes`; the Collections library is a row,
+`jf_library::collections_library`).
 Phase 7 (library scanning) is in progress: P7.0 gives jf-db a scan
 write path: batch saves (`ItemRepository::save_many`) and ancestor writes
 (`save_ancestors`, subtree moves in `set_ancestors`) that rewrite only
@@ -119,5 +121,7 @@ for P20.9. ADR 0012: wire shape stays exact, values parsed from user data
 may be corrected.
 
 ## Next
-P8.7d: collections (create, add, remove; the Collections library on first
-use; browsing and visibility).
+P8.7e: linked children in item lists (`/Items?parentId=` a playlist or
+collection, visibility, counts, played marks, instant mix,
+`collapseBoxSetItems`, playlists and collections views); then P8.x and
+the M2 check-in.

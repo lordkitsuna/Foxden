@@ -70,6 +70,21 @@ impl<'a> VirtualFolders<'a> {
                 )));
             }
         }
+        self.insert(name, library_type, options).await
+    }
+
+    /// Stores a library without checking its media folders (one the
+    /// server keeps as rows, like the Collections library, ADR 0016):
+    /// the name made a valid file name, numbered while taken.
+    ///
+    /// # Errors
+    /// The database fails.
+    pub async fn insert(
+        &self,
+        name: &str,
+        library_type: Option<LibraryType>,
+        options: LibraryOptions,
+    ) -> Result<Library, LibraryError> {
         let base = jf_core::valid_file_name(name.trim());
         let mut library = Library {
             id: self.library_id(&base),

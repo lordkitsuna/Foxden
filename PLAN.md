@@ -608,10 +608,12 @@ Sources: `Emby.Server.Implementations/Library` (10.2K, resolvers 2.5K),
   - P8.7c Playlist items: get (`PlaylistItemId`), add (folders, artists
     and genres expanded), remove, move.
   - P8.7d Collections: create (the Collections library made on first
-    use), add, remove; browsing a collection; collection visibility.
+    use), add, remove; scans keep collections.
   - P8.7e Linked children elsewhere: `/Items?parentId=` a playlist or
-    collection, child counts, played marks, instant mix,
-    `collapseBoxSetItems`.
+    collection (collections sorted by `DisplayOrder`), collection and
+    playlist visibility in item lists, child counts, played marks,
+    instant mix, `collapseBoxSetItems`, the playlists and collections
+    views.
 - P8.x Query-count tests for every list endpoint (a page of 1 and of 100 run
   the same number of queries) and `EXPLAIN` review of the list, search and
   descendant queries on a real scanned library; index changes only with

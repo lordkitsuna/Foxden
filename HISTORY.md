@@ -1404,3 +1404,15 @@ commit hashes here; `git log --oneline` has them.
 - Tests: `tests/playlist_item_routes.rs` (2), unit tests of moves;
   mutation-checked (appending for indexes at the end is equivalent to
   inserting there).
+
+## P8.7d: collections
+- jf-library `collections_library` (the Collections library as a row
+  with its folder items, `VirtualFolders::insert` without folder
+  checks); scans skip boxsets libraries' folders and never remove
+  `BoxSet` items.
+- jf-api `collection_routes` (create, add, remove); ids checked before
+  anything is made, a same-name collection gets the items (ADR 0012).
+- PLAN: collection browsing and visibility moved to P8.7e.
+- Tests: `jf-api/tests/collection_routes.rs` (2),
+  `jf-library/tests/collections_library.rs`; mutation-checked (skipping
+  repeats before `set_children` is equivalent: it keeps the first).

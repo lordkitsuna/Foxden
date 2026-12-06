@@ -12,6 +12,7 @@ mod branding_routes;
 mod by_name_routes;
 mod client_fields;
 mod client_origin;
+mod collection_routes;
 pub mod config_defaults;
 mod config_store;
 mod device_routes;
