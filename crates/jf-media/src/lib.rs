@@ -17,6 +17,7 @@ pub mod command_line;
 pub mod compatible_audio;
 pub mod condition_processor;
 pub mod container_helper;
+pub mod cpu_cores;
 pub mod decode_times;
 pub mod device_profile;
 pub mod down_mix_algorithm;

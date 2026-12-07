@@ -50,3 +50,10 @@ with the GPU pipeline do not use it.
   on the segment grid (docs/pitfalls.md). Groups do not learn speeds or
   change presets during playback (ADR 0025), since one worker's speed is
   not the playback's. Still unmeasured on a many-core host.
+- 2026-12-06: the automatic count is configurable, at the user's
+  request, for servers with one or two viewers that would rather spend
+  more cores on each playback: `SegmentParallelCoresPerWorker` (8) and
+  `SegmentParallelMaxWorkers` (4), both at least 1. The count now uses
+  physical cores (distinct package and core ids in `/proc/cpuinfo`,
+  hyperthreads once; the logical count where that is unreadable), since
+  encoders scale with those; `-threads` still divides the logical cores.

@@ -387,8 +387,9 @@ are on by default, at the user's request.
 P12.3a6a adds segment-parallel worker groups in jf-media
 (`segment_workers`, `CommandLine::hls_chunk`); nothing uses them yet.
 P12.3a6b runs HLS VOD video encodes as segment-parallel groups when the
-host has room (on by default: one worker per 8 cores, at most 4; small
-hosts keep one ffmpeg). Phase 12 is done.
+host has room (on by default: one worker per 8 physical cores, at most
+4; small hosts keep one ffmpeg; `SegmentParallelCoresPerWorker` and
+`SegmentParallelMaxWorkers` change both). Phase 12 is done.
 
 ## Next
 Phase 13 (metadata management), starting with P13.1.

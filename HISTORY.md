@@ -2709,3 +2709,15 @@ commit hashes here; `git log --oneline` has them.
   decoding with the first header and no frame gap; a far seek restarting
   the group with an exact seek. They found the header request waiting
   for the whole group to finish, now fixed.
+
+## Segment-parallel worker count settings (between P13.1 sub-steps)
+
+- jf-api `TranscodingOptions`: `SegmentParallelCoresPerWorker` (default 8)
+  and `SegmentParallelMaxWorkers` (default 4) size the automatic worker
+  group (`SegmentParallelWorkers` 0), both clamped to at least 1; a
+  personal server can set e.g. 2 and 8 to give one playback most cores.
+- jf-media `cpu_cores`: `logical()` and `physical()` (distinct
+  `physical id`/`core id` pairs in `/proc/cpuinfo`, falling back to the
+  logical count). Groups are sized on physical cores; `-threads` per
+  worker still divides the logical ones.
+- ADR 0024 notes updated.

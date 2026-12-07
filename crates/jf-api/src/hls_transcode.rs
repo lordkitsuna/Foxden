@@ -25,6 +25,7 @@ use jf_media::command_line::ChunkOutput;
 use jf_media::command_line::CommandLine;
 use jf_media::command_line::HlsOutput;
 use jf_media::command_line::TranscodeSettings;
+use jf_media::cpu_cores;
 use jf_media::encoder_speeds::SpeedLearning;
 use jf_media::ffmpeg_binary::FfmpegBinary;
 use jf_media::ffmpeg_command::FfmpegCommand;
@@ -522,8 +523,9 @@ fn parallel_plan(
         return None;
     }
     let options = state.config.transcoding();
-    let cores = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
-    let workers = options.segment_workers(cores, state.transcodes.active_jobs().len());
+    let cores = cpu_cores::logical();
+    let others = state.transcodes.active_jobs().len();
+    let workers = options.segment_workers(cpu_cores::physical(), others);
     let runtime = job.media_source.run_time_ticks.filter(|ticks| *ticks > 0)?;
     let length = at.segment_length.max(1);
     let segment_ticks = i64::from(length) * TICKS_PER_SECOND;

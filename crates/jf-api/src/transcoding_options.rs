@@ -13,9 +13,10 @@ use serde::Serialize;
 const DEFAULT_MARGIN: f32 = 2.0;
 /// `SegmentParallelChunkSeconds` by default.
 const DEFAULT_CHUNK_SECONDS: u32 = 60;
-/// Cores per automatic worker, and the most automatic workers.
-const CORES_PER_WORKER: usize = 8;
-const MOST_WORKERS: usize = 4;
+/// `SegmentParallelCoresPerWorker` and `SegmentParallelMaxWorkers` by
+/// default: conservative, since every playback gets its own group.
+const DEFAULT_CORES_PER_WORKER: u32 = 8;
+const DEFAULT_MAX_WORKERS: u32 = 4;
 
 /// `AdaptivePresetHoldSeconds` by default.
 const DEFAULT_HOLD_SECONDS: u32 = 60;
@@ -44,9 +45,18 @@ pub struct TranscodingOptions {
     /// least 1); a faster one may follow after a third of it.
     pub adaptive_preset_hold_seconds: u32,
     /// ffmpeg workers encoding one HLS playback's chunks side by side
-    /// (ADR 0024): 0 (the default) from the cores, one per 8 up to 4 and
-    /// shared with the encodes already running; 1 turns it off.
+    /// (ADR 0024): 0 (the default) from the physical cores, one per
+    /// `SegmentParallelCoresPerWorker` up to `SegmentParallelMaxWorkers`
+    /// and shared with the encodes already running; 1 turns it off; more
+    /// sets the count for every playback.
     pub segment_parallel_workers: u32,
+    /// Physical cores per automatic worker (default 8, at least 1). A
+    /// server with one or two viewers can go lower (towards 1) for faster,
+    /// higher quality encodes; a busy one should keep it high, since each
+    /// playback takes its share.
+    pub segment_parallel_cores_per_worker: u32,
+    /// The most automatic workers per playback (default 4, at least 1).
+    pub segment_parallel_max_workers: u32,
     /// Seconds of segments per worker chunk (default 60, at least one
     /// segment).
     pub segment_parallel_chunk_seconds: u32,
@@ -61,6 +71,8 @@ impl Default for TranscodingOptions {
             adaptive_preset_during_playback: true,
             adaptive_preset_hold_seconds: DEFAULT_HOLD_SECONDS,
             segment_parallel_workers: 0,
+            segment_parallel_cores_per_worker: DEFAULT_CORES_PER_WORKER,
+            segment_parallel_max_workers: DEFAULT_MAX_WORKERS,
             segment_parallel_chunk_seconds: DEFAULT_CHUNK_SECONDS,
         }
     }
@@ -89,16 +101,19 @@ impl TranscodingOptions {
         })
     }
 
-    /// Workers for a playback on `cores` cores with `others` encodes
+    /// Workers for a playback on `physical_cores` with `others` encodes
     /// running (1: one ffmpeg).
     #[must_use]
-    pub fn segment_workers(&self, cores: usize, others: usize) -> usize {
+    pub fn segment_workers(&self, physical_cores: usize, others: usize) -> usize {
+        let count = |value: u32| usize::try_from(value).unwrap_or(usize::MAX).max(1);
         match self.segment_parallel_workers {
             0 => {
-                let host = (cores / CORES_PER_WORKER).clamp(1, MOST_WORKERS);
+                let per_worker = count(self.segment_parallel_cores_per_worker);
+                let most = count(self.segment_parallel_max_workers);
+                let host = (physical_cores / per_worker).clamp(1, most);
                 (host / (others + 1)).max(1)
             }
-            workers => usize::try_from(workers).unwrap_or(1),
+            workers => count(workers),
         }
     }
 
@@ -200,5 +215,27 @@ mod tests {
             ..TranscodingOptions::default()
         };
         assert_eq!(fixed.segment_workers(2, 5), 3, "as set");
+        let personal = TranscodingOptions {
+            segment_parallel_cores_per_worker: 2,
+            segment_parallel_max_workers: 8,
+            ..TranscodingOptions::default()
+        };
+        assert_eq!(
+            personal.segment_workers(16, 0),
+            8,
+            "a server for one viewer"
+        );
+        assert_eq!(
+            personal.segment_workers(16, 1),
+            4,
+            "halved for a second encode"
+        );
+        assert_eq!(personal.segment_workers(64, 0), 8, "the cap holds");
+        let zeros = TranscodingOptions {
+            segment_parallel_cores_per_worker: 0,
+            segment_parallel_max_workers: 0,
+            ..TranscodingOptions::default()
+        };
+        assert_eq!(zeros.segment_workers(16, 0), 1, "0 counts as 1 for both");
     }
 }
