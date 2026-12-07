@@ -109,6 +109,9 @@ pub enum BackupError {
     Zip(#[from] zip::result::ZipError),
     #[error(transparent)]
     Json(#[from] serde_json::Error),
+    /// The archive cannot be restored into this server.
+    #[error("{0}")]
+    Refused(String),
 }
 
 /// What a new backup is made from.
@@ -133,6 +136,12 @@ impl BackupArchive {
         Self {
             folder: paths.internal_data_dir().join("backups"),
         }
+    }
+
+    /// The backup folder.
+    #[must_use]
+    pub fn folder(&self) -> &Path {
+        &self.folder
     }
 
     /// `path` reduced to its file name inside the backup folder

@@ -40,6 +40,20 @@ fn main() -> anyhow::Result<()> {
     if restart { restart_process() } else { Ok(()) }
 }
 
+/// Restores the backup `POST /Backup/Restore` asked for, before anything
+/// runs (ADR 0029); the configuration is then read again.
+async fn reopen_after_restore(
+    paths: &ServerPaths,
+    database: &Database,
+    config: ConfigStore,
+) -> anyhow::Result<ConfigStore> {
+    if jf_api::restore_pending_backup(paths, database).await {
+        ConfigStore::open(&paths.config_dir).context("loading the restored configuration")
+    } else {
+        Ok(config)
+    }
+}
+
 /// The logger prunes old files itself unless the log archive takes them.
 fn log_pruning(config: &ConfigStore) -> LogPruning {
     if config.extensions().log_archive {
@@ -76,6 +90,7 @@ async fn run() -> anyhow::Result<bool> {
         .await
         .context("connecting to PostgreSQL and migrating")?;
     tracing::info!("database ready");
+    let config = reopen_after_restore(&paths, &database, config).await?;
 
     let port =
         u16::try_from(config.network().internal_http_port).context("HTTP port out of range")?;

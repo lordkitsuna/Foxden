@@ -3175,3 +3175,14 @@ commit hashes here; `git log --oneline` has them.
 - New dependencies: `zip` 9.9.0 (MIT; deflate through flate2 and
   zlib-rs only) and `futures-util` in jf-db (with tokio, now a normal
   dependency there).
+
+## P14.4d2 Backup restore
+
+- jf-db `TableImport` (`Database::begin_import`: one transaction, every
+  table truncated with `RESTART IDENTITY CASCADE`, `COPY ... FROM STDIN`
+  per table in foreign-key order, identity and serial sequences set past
+  the rows, then commit) and `Database::applied_migrations`.
+- jf-api `backup_restore` (archive checks, the `.restore-pending` record,
+  extraction of `Config/`, `Data/`, `Metadata/` and the tables, the
+  import) and `POST /Backup/Restore`; jf-server restores before building
+  the app state and reads the configuration again. Phase 14 is done.

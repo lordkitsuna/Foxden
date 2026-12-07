@@ -21,6 +21,7 @@ use crate::PlaybackDecisionRepository;
 use crate::PlaylistAccessRepository;
 use crate::StereoDownmixRepository;
 use crate::TableExport;
+use crate::TableImport;
 use crate::UserDataRepository;
 use crate::UserRepository;
 
@@ -76,6 +77,25 @@ impl Database {
     /// The transaction cannot start.
     pub async fn begin_export(&self) -> Result<TableExport, Error> {
         TableExport::begin(&self.pool).await
+    }
+
+    /// Empties every table for a restore; see `TableImport`.
+    ///
+    /// # Errors
+    /// A statement fails.
+    pub async fn begin_import(&self) -> Result<TableImport, Error> {
+        TableImport::begin(&self.pool).await
+    }
+
+    /// The applied migration versions, in order.
+    ///
+    /// # Errors
+    /// The query fails.
+    pub async fn applied_migrations(&self) -> Result<Vec<i64>, Error> {
+        let versions = sqlx::query_scalar("SELECT version FROM _sqlx_migrations ORDER BY version")
+            .fetch_all(&self.pool)
+            .await?;
+        Ok(versions)
     }
 
     /// Closes the pool, waiting for checked-out connections to return.

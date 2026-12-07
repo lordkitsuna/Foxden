@@ -1524,7 +1524,21 @@ P14.4d1 (`jf_api::backup_routes`, `backup_archive`; jf-db `TableExport`).
 - `GET /Backup/Manifest?path=`: only the file name of `path` counts
   (inside the backup folder); 404 when there is no such file, 204 when it
   has no readable manifest.
-- `POST /Backup/Restore`: P14.4d2.
+- `POST /Backup/Restore` (`BackupRestoreRequestDto`, P14.4d2): only the
+  file name of `ArchiveFileName` counts; 404 when missing; 400 when it has
+  no manifest, another `BackupEngineVersion` (Jellyfin's archives) or other
+  `Migrations` than this server's (Jellyfin checks at start and fails
+  then). Otherwise 204: the name goes to `<data>/backups/.restore-pending`
+  and the server restarts. The next start, right after connecting to the
+  database and before anything runs, takes the record (removing it, so a
+  failing restore is not retried), writes `Config/`, `Data/` and
+  `Metadata/` entries over the folders (entries with unsafe names are
+  skipped; files not in the archive stay), then, if the archive has the
+  database, empties every table and refills each from its `.copy` file
+  with referenced tables first, moves identity and serial sequences past
+  the restored rows and commits, all in one transaction; the
+  configuration is read again afterwards. A failed restore is logged and
+  the server starts with what it has.
 
 ## Playlists (`/Playlists`, `/Playlists/{playlistId}`, `/Users`)
 

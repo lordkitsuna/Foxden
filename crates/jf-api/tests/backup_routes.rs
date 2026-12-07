@@ -139,3 +139,132 @@ async fn without_options_the_tables_stay_out(pool: PgPool) {
     );
     assert_eq!(json_of(&stored)["DatabaseTables"], json!([]));
 }
+
+/// A zip holding only `manifest`.
+fn write_archive(path: &std::path::Path, manifest: &Value) {
+    use std::io::Write;
+    let mut zip = zip::ZipWriter::new(std::fs::File::create(path).expect("creates"));
+    zip.start_file("manifest.json", zip::write::SimpleFileOptions::default())
+        .expect("entry");
+    zip.write_all(manifest.to_string().as_bytes())
+        .expect("writes");
+    zip.finish().expect("finishes");
+}
+
+async fn add_activity(pool: &PgPool, name: &str) {
+    sqlx::query(
+        "INSERT INTO activity_log (name, type, user_id, severity)
+         VALUES ($1, 'X', '00000000-0000-0000-0000-000000000000', 'Information')",
+    )
+    .bind(name)
+    .execute(pool)
+    .await
+    .expect("entry");
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn a_backup_restores_at_the_next_start(pool: PgPool) {
+    let f = common::fixture(pool.clone()).await;
+    let root = f.data_path.parent().expect("program data").to_path_buf();
+    let paths = jf_core::ServerPaths::new(&root, None, None, None, &root.join("web"));
+    std::fs::create_dir_all(&paths.config_dir).expect("config folder");
+    std::fs::write(paths.config_dir.join("marker.toml"), "kept = true").expect("writes");
+    add_activity(&pool, "first").await;
+    add_activity(&pool, "second").await;
+    let options = json!({"Database": true});
+    let (status, body) = common::post(&f, "admin-token", "/Backup/Create", &options).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let name = std::path::Path::new(json_of(&body)["Path"].as_str().expect("path"))
+        .file_name()
+        .expect("name")
+        .to_string_lossy()
+        .into_owned();
+
+    sqlx::query("UPDATE users SET username = 'changed' WHERE username = 'erin'")
+        .execute(&pool)
+        .await
+        .expect("renames");
+    sqlx::query("DELETE FROM activity_log")
+        .execute(&pool)
+        .await
+        .expect("empties");
+    std::fs::remove_file(paths.config_dir.join("marker.toml")).expect("removes");
+
+    let request = json!({"ArchiveFileName": name});
+    let (status, body) = common::post(&f, "admin-token", "/Backup/Restore", &request).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    assert!(
+        jf_api::restore_pending_backup(&paths, &f.database).await,
+        "a restore was pending"
+    );
+    assert!(
+        !jf_api::restore_pending_backup(&paths, &f.database).await,
+        "only once"
+    );
+
+    let names: Vec<String> = sqlx::query_scalar("SELECT username FROM users ORDER BY username")
+        .fetch_all(&pool)
+        .await
+        .expect("users");
+    assert_eq!(names, ["admin", "erin"], "the rows are back");
+    let entries: Vec<String> = sqlx::query_scalar("SELECT name FROM activity_log ORDER BY id")
+        .fetch_all(&pool)
+        .await
+        .expect("entries");
+    assert_eq!(entries, ["first", "second"]);
+    add_activity(&pool, "third").await;
+    let ids: Vec<i64> = sqlx::query_scalar("SELECT id FROM activity_log ORDER BY id")
+        .fetch_all(&pool)
+        .await
+        .expect("ids");
+    assert_eq!(
+        ids.len(),
+        3,
+        "the sequence moved past the restored rows: {ids:?}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(paths.config_dir.join("marker.toml")).expect("restored"),
+        "kept = true",
+        "the configuration files are back"
+    );
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn other_archives_are_refused(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    let backups = f.data_path.join("backups");
+    std::fs::create_dir_all(&backups).expect("folder");
+    let manifest = |engine: &str, migrations: Value| {
+        json!({
+            "ServerVersion": "10.11.11", "BackupEngineVersion": engine,
+            "DateCreated": "2026-12-07T00:00:00Z", "DatabaseTables": [],
+            "Options": {"Database": true}, "Migrations": migrations,
+        })
+    };
+    write_archive(
+        &backups.join("old-schema.zip"),
+        &manifest("rs-1", json!([1])),
+    );
+    write_archive(&backups.join("jellyfin.zip"), &manifest("0.2.0", json!([])));
+    for (name, expected) in [
+        ("nope.zip", StatusCode::NOT_FOUND),
+        ("old-schema.zip", StatusCode::BAD_REQUEST),
+        ("../../jellyfin.zip", StatusCode::BAD_REQUEST),
+    ] {
+        let request = json!({"ArchiveFileName": name});
+        let (status, _) = common::post(&f, "admin-token", "/Backup/Restore", &request).await;
+        assert_eq!(status, expected, "{name}");
+    }
+    assert!(
+        !backups.join(".restore-pending").exists(),
+        "nothing scheduled"
+    );
+    let (status, _) = common::post(
+        &f,
+        "erin-token",
+        "/Backup/Restore",
+        &json!({"ArchiveFileName": "x.zip"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+}

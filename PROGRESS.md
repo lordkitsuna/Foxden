@@ -482,7 +482,10 @@ forgot-password PIN (`jf_api::password_reset`, throttled).
 
 P14.4d is split into d1 and d2 (ADR 0029). P14.4d1 creates, lists and
 reads backups (`jf_api::backup_archive`, `backup_routes`; jf-db
-`TableExport`).
+`TableExport`). P14.4d2 restores a backup at the next start
+(`jf_api::backup_restore`, jf-db `TableImport`). P14.4 is done; Phase 14
+is done (M check-in with the user pending).
 
 ## Next
-P14.4d2: restoring a backup at restart (`POST /Backup/Restore`).
+Merge each crate's integration tests into one test program (the user
+approved; disk use of builds), then Phase 15 after the check-in.

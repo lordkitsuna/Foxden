@@ -9,6 +9,7 @@ use axum::response::Response;
 use axum::routing;
 use jf_model::generated::objects::BackupManifestDto;
 use jf_model::generated::objects::BackupOptionsDto;
+use jf_model::generated::objects::BackupRestoreRequestDto;
 
 use crate::ApiError;
 use crate::ApiRoute;
@@ -23,8 +24,9 @@ use crate::backup_archive;
 use crate::backup_archive::BackupArchive;
 use crate::backup_archive::BackupOptions;
 use crate::backup_archive::NewBackup;
+use crate::backup_restore;
 
-/// The Backup routes (restore comes with P14.4d2).
+/// The Backup routes.
 pub const BACKUP_ROUTES: &[ApiRoute] = &[
     ApiRoute {
         method: Method::GET,
@@ -40,6 +42,11 @@ pub const BACKUP_ROUTES: &[ApiRoute] = &[
         method: Method::GET,
         path: "/Backup/Manifest",
         endpoint: |filter| routing::on(filter, manifest),
+    },
+    ApiRoute {
+        method: Method::POST,
+        path: "/Backup/Restore",
+        endpoint: |filter| routing::on(filter, restore),
     },
 ];
 
@@ -111,4 +118,37 @@ async fn manifest(
             Ok(StatusCode::NO_CONTENT.into_response())
         }
     }
+}
+
+/// `POST /Backup/Restore` (`BackupRestoreRequestDto`): 404 when the
+/// archive (by file name, in the backup folder) is missing, 400 when it is
+/// not one of ours or was made at another schema version (ADR 0029);
+/// else 204, the archive recorded and the server restarted to restore it.
+async fn restore(
+    _: Authorized<RequiresElevation>,
+    State(state): State<AppState>,
+    body: Result<JsonBody<BackupRestoreRequestDto>, JsonBodyRejection>,
+) -> Result<StatusCode, ApiError> {
+    let JsonBody(request) =
+        body.map_err(|rejection| rejection.for_parameter("archiveRestoreDto"))?;
+    let archive = BackupArchive::of(&state.environment.paths);
+    let path = archive.path_of(&request.archive_file_name);
+    if !path.is_file() {
+        return Err(ApiError::Status(StatusCode::NOT_FOUND));
+    }
+    let checked = backup_restore::check(&path, &state.database)
+        .await
+        .map_err(|error| {
+            tracing::warn!(path = %path.display(), %error, "cannot read the backup to restore");
+            ApiError::Exception(StatusCode::BAD_REQUEST)
+        })?;
+    if let Err(refusal) = checked {
+        tracing::warn!(path = %path.display(), %refusal, "refusing to restore");
+        return Err(ApiError::Exception(StatusCode::BAD_REQUEST));
+    }
+    archive
+        .schedule_restore(&path)
+        .map_err(|error| ApiError::Internal(format!("recording the restore: {error}")))?;
+    state.environment.stop(true);
+    Ok(StatusCode::NO_CONTENT)
 }
