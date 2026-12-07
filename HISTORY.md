@@ -2951,3 +2951,18 @@ commit hashes here; `git log --oneline` has them.
   users; `session_events::send_to_user`.
 - Fixed a race in the P14.1b1 session list test (capabilities posted
   before the server had read `SessionsStop`).
+
+## P14.1b3 RefreshProgress and the stop notice
+
+- jf-library `ProgressHook` (`ScanProgress`: started, advanced, completed
+  per library), run by the scan coordinator around each library scan.
+- jf-api `RefreshProgressNotifier`: the steps go through a channel to a
+  task that tracks active refreshes and the once-a-second limit
+  (`RefreshTracker`, unit tested) and sends `RefreshProgress` to the
+  sessions administrators are in.
+- `ServerRestarting`/`ServerShuttingDown` to every session when the
+  server's shutdown token is cancelled, then every socket closes
+  (`SessionSockets::close_all`, an `Outgoing` enum on the socket queue).
+- `run_change_notifications` became `run_server_notifications`.
+- The socket tests wait for `ForceKeepAlive` (sent once the socket is
+  bound to its session) before causing events, a race seen under load.

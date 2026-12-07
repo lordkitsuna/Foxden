@@ -207,6 +207,34 @@ impl SessionRegistry {
         ids
     }
 
+    /// Every session's id.
+    #[must_use]
+    pub fn session_ids(&self) -> Vec<String> {
+        let state = self.lock();
+        state
+            .sessions
+            .values()
+            .filter_map(|session| session.id.clone())
+            .collect()
+    }
+
+    /// The users in any session, primary or additional, each once.
+    #[must_use]
+    pub fn user_ids(&self) -> Vec<Uuid> {
+        let mut users: Vec<Uuid> = Vec::new();
+        for session in self.lock().sessions.values() {
+            let additional = session.additional_users.iter().flatten();
+            let ids = std::iter::once(session.user_id).chain(additional.map(|user| user.user_id));
+            for id in ids {
+                let id = id.into_uuid();
+                if !id.is_nil() && !users.contains(&id) {
+                    users.push(id);
+                }
+            }
+        }
+        users
+    }
+
     /// The sessions' primary users, each once (none for API keys).
     #[must_use]
     pub fn primary_user_ids(&self) -> Vec<Uuid> {

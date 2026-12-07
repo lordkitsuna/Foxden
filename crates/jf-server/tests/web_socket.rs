@@ -97,7 +97,7 @@ fn spawn_background_tasks(state: &AppState) {
             .run(Duration::from_secs(3600), CancellationToken::new())
             .await;
     });
-    tokio::spawn(jf_api::run_change_notifications(
+    tokio::spawn(jf_api::run_server_notifications(
         state.clone(),
         CancellationToken::new(),
     ));
@@ -139,6 +139,15 @@ async fn sessions(f: &Fixture) -> Vec<Value> {
         .expect("body");
     let list: Value = serde_json::from_slice(&bytes).expect("JSON");
     list.as_array().expect("list").clone()
+}
+
+/// The administrator's socket, once bound to its session (the server
+/// sends `ForceKeepAlive` after that).
+async fn connect_admin(f: &Fixture) -> Socket {
+    let mut socket = connect(f, "?api_key=admin-token&deviceId=admin-dev").await;
+    let first = next_json(&mut socket).await;
+    assert_eq!(first["MessageType"], "ForceKeepAlive", "bound: {first}");
+    socket
 }
 
 /// The next message of `message_type`, skipping others.
@@ -385,7 +394,7 @@ async fn user_data_changes_reach_the_users_sessions(pool: PgPool) {
     add_movie_library(&f).await;
     let movie = only_id(&f, "Movie").await;
     let library = library_id(&f).await;
-    let mut socket = connect(&f, "?api_key=admin-token&deviceId=admin-dev").await;
+    let mut socket = connect_admin(&f).await;
     let uri = format!("/UserFavoriteItems/{movie}");
     assert_eq!(call(&f, "POST", &uri, None).await.0, StatusCode::OK);
     let changed = next_of_type(&mut socket, "UserDataChanged").await;
@@ -419,7 +428,7 @@ async fn user_data_changes_reach_the_users_sessions(pool: PgPool) {
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn library_changes_reach_sessions(pool: PgPool) {
     let f = fixture(pool).await;
-    let mut socket = connect(&f, "?api_key=admin-token&deviceId=admin-dev").await;
+    let mut socket = connect_admin(&f).await;
     let folder = add_movie_library(&f).await;
     let movie = only_id(&f, "Movie").await;
     let library = library_id(&f).await;
@@ -442,4 +451,66 @@ async fn library_changes_reach_sessions(pool: PgPool) {
     let data = &changed["Data"];
     let removed = data["ItemsRemoved"].as_array().expect("removed");
     assert!(removed.iter().any(|id| id == movie.as_str()), "{data}");
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn administrators_see_library_scan_progress(pool: PgPool) {
+    let f = fixture(pool).await;
+    let mut socket = connect_admin(&f).await;
+    add_movie_library(&f).await;
+    let library = library_id(&f).await;
+    let mut seen = Vec::new();
+    loop {
+        let message = next_of_type(&mut socket, "RefreshProgress").await;
+        assert!(is_message_id(&message["MessageId"]), "{message}");
+        let data = &message["Data"];
+        assert_eq!(data["ItemId"], library.as_str(), "the library: {data}");
+        let percent = data["Progress"].as_str().expect("text").to_owned();
+        let done = percent == "100";
+        seen.push(percent);
+        if done {
+            break;
+        }
+    }
+    assert_eq!(
+        seen[..2],
+        ["0", "0"],
+        "the start, then the library as tracked"
+    );
+    // The scan's last share, as tracked; then its end, and the library
+    // as no longer tracked.
+    let mut rest = Vec::new();
+    for _ in 0..3 {
+        let message = next_of_type(&mut socket, "RefreshProgress").await;
+        rest.push(
+            message["Data"]["Progress"]
+                .as_str()
+                .expect("text")
+                .to_owned(),
+        );
+    }
+    assert_eq!(rest, ["100", "100", "0"]);
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn a_restart_is_announced_and_closes_the_socket(pool: PgPool) {
+    let f = fixture(pool).await;
+    let mut socket = connect(&f, "?api_key=admin-token&deviceId=admin-dev").await;
+    assert_eq!(
+        next_json(&mut socket).await["MessageType"],
+        "ForceKeepAlive"
+    );
+    let restarted = call(&f, "POST", "/System/Restart", None).await.0;
+    assert_eq!(restarted, StatusCode::NO_CONTENT, "restart requested");
+    let notice = next_json(&mut socket).await;
+    assert_eq!(notice["MessageType"], "ServerRestarting", "{notice}");
+    assert_eq!(notice["Data"], "", "{notice}");
+    assert!(is_message_id(&notice["MessageId"]), "{notice}");
+    let closed = tokio::time::timeout(Duration::from_secs(5), socket.next())
+        .await
+        .expect("closed in time");
+    assert!(
+        matches!(closed, None | Some(Ok(Message::Close(_)) | Err(_))),
+        "closed: {closed:?}"
+    );
 }

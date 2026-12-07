@@ -352,6 +352,7 @@ async fn the_coordinator_scans_on_request(pool: PgPool) {
         metadata_country_code: "US".to_owned(),
         probe_hook: None,
         change_hook: None,
+        progress_hook: None,
         local_providers: local_providers(),
         content_types: Vec::new(),
     };
@@ -515,6 +516,7 @@ impl Background {
             metadata_country_code: "US".to_owned(),
             probe_hook: None,
             change_hook: None,
+            progress_hook: None,
             local_providers: local_providers(),
             content_types: Vec::new(),
         };

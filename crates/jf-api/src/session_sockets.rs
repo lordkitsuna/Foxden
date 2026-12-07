@@ -15,12 +15,21 @@ use tokio::sync::mpsc::UnboundedSender;
 use crate::session_registry::Controller;
 use crate::session_registry::SessionRegistry;
 
+/// What a socket is told to do.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Outgoing {
+    /// Send a text message.
+    Text(String),
+    /// Close the socket (the server is stopping).
+    Close,
+}
+
 /// One open socket: where its outgoing text goes, and when it last
 /// received data (`LastActivityDate`).
 #[derive(Debug)]
 struct OpenSocket {
     id: u64,
-    outgoing: UnboundedSender<String>,
+    outgoing: UnboundedSender<Outgoing>,
     last_activity: Instant,
 }
 
@@ -59,7 +68,7 @@ impl SessionSockets {
         &self,
         sessions: &SessionRegistry,
         session_id: &str,
-        outgoing: UnboundedSender<String>,
+        outgoing: UnboundedSender<Outgoing>,
     ) -> Option<SocketKey> {
         if !sessions.set_controller(session_id, Controller::Connected) {
             return None;
@@ -107,7 +116,7 @@ impl SessionSockets {
             .by_session
             .get(&key.session_id)
             .and_then(|open| open.iter().find(|socket| socket.id == key.id));
-        socket.is_some_and(|socket| socket.outgoing.send(text).is_ok())
+        socket.is_some_and(|socket| socket.outgoing.send(Outgoing::Text(text)).is_ok())
     }
 
     /// The socket received data (`LastActivityDate`).
@@ -129,7 +138,17 @@ impl SessionSockets {
             .by_session
             .get(session_id)
             .and_then(|open| open.iter().max_by_key(|socket| socket.last_activity));
-        latest.is_some_and(|socket| socket.outgoing.send(text).is_ok())
+        latest.is_some_and(|socket| socket.outgoing.send(Outgoing::Text(text)).is_ok())
+    }
+
+    /// Closes every open socket, after what was sent to it before
+    /// (Jellyfin closes them all when the server stops).
+    pub fn close_all(&self) {
+        for open in self.lock().by_session.values() {
+            for socket in open {
+                let _ = socket.outgoing.send(Outgoing::Close);
+            }
+        }
     }
 
     /// How many sockets of `session_id` are open.

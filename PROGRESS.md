@@ -431,6 +431,9 @@ P14.1b2 sends `UserDataChanged` and `LibraryChanged` as changes settle
 (docs/wire-format.md); library removal and collection/playlist edits
 are not announced yet.
 
+P14.1b3 sends library scan progress to administrators and the
+restart/shutdown notice before closing the sockets; P14.1 is done.
+
 ## Next
-P14.1b3: `RefreshProgress` and `ServerShuttingDown`/`Restarting` over
-the socket.
+P14.2: session reporting (`/Sessions/Playing*` on sessions, now
+playing, playback events) and remote control commands.

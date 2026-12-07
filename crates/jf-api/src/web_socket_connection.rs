@@ -28,6 +28,7 @@ use crate::AppState;
 use crate::session_activity;
 use crate::session_events;
 use crate::session_registry::SessionEvent;
+use crate::session_sockets::Outgoing;
 use crate::session_sockets::SocketKey;
 use crate::web_socket_message::InboundMessage;
 
@@ -96,7 +97,7 @@ struct Connection {
 
 impl Connection {
     /// Until the client closes the socket or it fails.
-    async fn run(&mut self, state: &AppState, mut queued: UnboundedReceiver<String>) {
+    async fn run(&mut self, state: &AppState, mut queued: UnboundedReceiver<Outgoing>) {
         let mut checks = tokio::time::interval(CHECK_INTERVAL);
         checks.reset();
         loop {
@@ -111,7 +112,11 @@ impl Connection {
                     state.session_sockets.received(&self.key);
                     self.receive(state, &text).await;
                 }
-                Some(text) = queued.recv() => {
+                Some(outgoing) = queued.recv() => {
+                    let Outgoing::Text(text) = outgoing else {
+                        let _ = self.socket.send(Message::Close(None)).await;
+                        break;
+                    };
                     if self.socket.send(Message::Text(text.into())).await.is_err() {
                         break;
                     }

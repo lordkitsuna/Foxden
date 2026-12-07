@@ -13,6 +13,7 @@ use jf_library::build::ContentTypeOverride;
 use jf_library::build::ProbeHook;
 use jf_library::build::SortSettings;
 use jf_library::scan::ChangeHook;
+use jf_library::scan::ProgressHook;
 use jf_library::scan::ScanConfig;
 use jf_library::scan::ScanConfigSource;
 use jf_library::scan::ScanCoordinator;
@@ -46,6 +47,7 @@ use crate::ServerWarnings;
 use crate::SessionRegistry;
 use crate::SubtitleExtractions;
 use crate::library_change_notifier::LibraryChangeNotifier;
+use crate::refresh_progress_notifier::RefreshProgressNotifier;
 use crate::session_sockets::SessionSockets;
 use crate::sessions_listener::SessionsListener;
 use crate::user_data_notifier::UserDataNotifier;
@@ -74,6 +76,8 @@ pub struct AppState {
     pub user_data_notifier: Arc<UserDataNotifier>,
     /// `LibraryChanged` messages waiting to be sent.
     pub library_change_notifier: Arc<LibraryChangeNotifier>,
+    /// `RefreshProgress` messages waiting to be sent.
+    pub refresh_progress_notifier: Arc<RefreshProgressNotifier>,
     /// Pending and authorized QuickConnect requests.
     pub quick_connect: Arc<QuickConnect>,
     /// Failed logins per client address.
@@ -128,6 +132,7 @@ impl AppState {
         ));
         let metadata_providers = Arc::new(MetadataProviders::new());
         let library_change_notifier = Arc::new(LibraryChangeNotifier::new());
+        let refresh_progress_notifier = Arc::new(RefreshProgressNotifier::new());
         let scans = Arc::new(ScanCoordinator::new(
             database.clone(),
             scan_config_source(
@@ -137,6 +142,7 @@ impl AppState {
                     subtitle_extractions: Arc::clone(&subtitle_extractions),
                     providers: Arc::clone(&metadata_providers),
                     library_changes: Arc::clone(&library_change_notifier),
+                    refresh_progress: Arc::clone(&refresh_progress_notifier),
                 },
             ),
         ));
@@ -151,6 +157,7 @@ impl AppState {
             sessions_listener: Arc::new(SessionsListener::new()),
             user_data_notifier: Arc::new(UserDataNotifier::new()),
             library_change_notifier,
+            refresh_progress_notifier,
             quick_connect: Arc::new(QuickConnect::new()),
             login_throttle: Arc::new(LoginThrottle::new()),
             scans,
@@ -285,6 +292,7 @@ struct ScanHooks {
     subtitle_extractions: Arc<SubtitleExtractions>,
     providers: Arc<MetadataProviders>,
     library_changes: Arc<LibraryChangeNotifier>,
+    refresh_progress: Arc<RefreshProgressNotifier>,
 }
 
 /// Scan settings read from the live server configuration.
@@ -298,6 +306,10 @@ fn scan_config_source(
         let config = Arc::clone(&config);
         let notifier = hooks.library_changes;
         ChangeHook::new(move |changes| notifier.record(&config, changes))
+    };
+    let progress_hook = {
+        let notifier = hooks.refresh_progress;
+        ProgressHook::new(move |step| notifier.tell(step))
     };
     let providers = hooks.providers;
     Arc::new(move || {
@@ -330,6 +342,7 @@ fn scan_config_source(
             metadata_country_code: server.metadata_country_code.clone(),
             probe_hook: Some(probe_hook.clone()),
             change_hook: Some(change_hook.clone()),
+            progress_hook: Some(progress_hook.clone()),
             local_providers: providers.local().to_vec(),
             content_types: content_type_overrides(&server),
         }

@@ -39,6 +39,8 @@ use crate::build::SortSettings;
 use crate::scan;
 use crate::scan::ByNameSettings;
 use crate::scan::ChangeHook;
+use crate::scan::ProgressHook;
+use crate::scan::ScanProgress;
 use crate::scan::ScanSettings;
 
 /// The server settings a scan reads, fetched afresh for every scan.
@@ -62,6 +64,8 @@ pub struct ScanConfig {
     pub probe_hook: Option<ProbeHook>,
     /// Told what each library scan changed (the server's notifications).
     pub change_hook: Option<ChangeHook>,
+    /// Told how each library scan is getting on.
+    pub progress_hook: Option<ProgressHook>,
     /// The local metadata providers (`NfoProvider` alone by default).
     pub local_providers: Vec<Arc<dyn LocalMetadataProvider>>,
     /// Folders whose content type was set (`ContentTypes`).
@@ -379,13 +383,24 @@ impl LibraryScan {
             progress.queued.remove(&id);
             progress.active.insert(id, 0.0);
         }
+        let tell = |step: ScanProgress| {
+            if let Some(hook) = &self.config.progress_hook {
+                hook.run(step);
+            }
+        };
+        tell(ScanProgress::Started { library: id });
         let mut settings = self.config.settings(&self.permits);
         settings.refresh = &self.refreshes;
         let report = |share: f64| {
             lock_progress(&self.progress).active.insert(id, share);
+            tell(ScanProgress::Advanced {
+                library: id,
+                percent: share,
+            });
         };
         let result = scan::scan_library(&self.database, &self.library, &settings, &report).await;
         lock_progress(&self.progress).active.remove(&id);
+        tell(ScanProgress::Completed { library: id });
         let name = &self.library.name;
         match result {
             Ok(done) => {

@@ -495,6 +495,19 @@ processing request.". A `{userId}` that is not a GUID is a validation 400
   the user when a folder other than the root gained or lost items;
   nothing when all lists are empty. Not announced yet: removing a
   library, collection and playlist edits.
+- `RefreshProgress` (`LibraryChangedNotifier` with `ProviderManager`'s
+  active refreshes): only libraries (top-level folders) report. A
+  library scan's start, each rise of its share (0 to 100; a fall is
+  ignored) and its end send `{"Data":{"ItemId":"<N>","Progress":
+  "<number as text, e.g. 37.5>"},...}` to every session an administrator
+  is in, then the same for the collection folder holding it (itself) at
+  its share as tracked then, which is `"0"` after the end. Shares
+  strictly between 0 and 100 are sent at most once a second per library.
+  A whole scan thus sends `0, 0, ..., 100, 100, 100, 0`.
+- `ServerRestarting` or `ServerShuttingDown` (`OnApplicationStopping`):
+  when the server stops, every session gets `{"Data":"","MessageId":
+  "<new>","MessageType":"..."}` (the spec's messages have no `Data`;
+  Jellyfin sends the empty string), then every socket is closed.
 - `GET /Sessions` (`[Authorize]`): `deviceId` (ignoring case);
   `controllableByUserId` (another user than the caller needs an
   administrator: `SecurityException` 403; the empty GUID means the caller)
