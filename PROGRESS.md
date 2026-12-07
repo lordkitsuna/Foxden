@@ -486,6 +486,9 @@ reads backups (`jf_api::backup_archive`, `backup_routes`; jf-db
 (`jf_api::backup_restore`, jf-db `TableImport`). P14.4 is done; Phase 14
 is done (M check-in with the user pending).
 
+Each crate's integration tests are one test program
+(`tests/integration/`), which cut the debug build output from about 45 GB
+to under 10 GB.
+
 ## Next
-Merge each crate's integration tests into one test program (the user
-approved; disk use of builds), then Phase 15 after the check-in.
+Phase 15 (web client) after the Phase 14 check-in with the user.

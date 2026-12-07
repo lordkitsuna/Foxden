@@ -185,7 +185,7 @@ details belong in `docs/wire-format.md`, decisions in `docs/decisions/`.
 
 ## Counting SQL statements in tests
 
-`tests/common/query_counter.rs::count_queries` counts sqlx's
+`tests/integration/common/query_counter.rs::count_queries` counts sqlx's
 `sqlx::query` tracing events. It relies on `#[sqlx::test]`'s
 current-thread runtime (a thread-local subscriber); a multi-thread
 runtime would miss statements run on other workers. Compare a request
@@ -483,7 +483,7 @@ SQL were never affected.
   before 0, so every time of a track is shifted up and the track gets an
   edit (`elst` media time = the shift) that takes presentation back to the
   source's times. ffprobe then reads back the source's pts.
-- `tests/remux_segments.rs` reads output back with jellyfin-ffmpeg (pts,
+- `tests/integration/remux_segments.rs` reads output back with jellyfin-ffmpeg (pts,
   sizes, CRC-32, and decoding every frame); it is skipped when
   jellyfin-ffmpeg is missing (`JELLYFIN_FFMPEG_DIR`).
 
@@ -800,7 +800,7 @@ SQL were never affected.
   must take Jellyfin's defaults (boost 2, VBR off) and Dave750 (ADR 0011)
   for missing keys.
 - ffmpeg's `pan` accepts input channels that do not exist and still
-  writes stereo; `tests/audio_arguments.rs` checks the mixed levels
+  writes stereo; `tests/integration/audio_arguments.rs` checks the mixed levels
   against the formulas, not just the channel count.
 - Not yet: the subtitle `asetpts` shift (burn-in, P12.4), the progressive
   audio `-movflags` (whole command lines, P12.3a3).

@@ -1,0 +1,18 @@
+//! The jf-media integration tests as one test program: one link
+//! instead of one per file (each linked the whole dependency tree).
+
+mod audio_arguments;
+mod backend_chain;
+mod command_line;
+mod decode_times;
+mod ffmpeg_binary;
+mod hdr_copies;
+mod master_playlist;
+mod remux_segments;
+mod sample_entries;
+mod segment_workers;
+mod subtitle_cache;
+mod subtitle_extraction;
+mod subtitle_parsing;
+mod transcode_manager;
+mod video_arguments;

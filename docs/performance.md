@@ -33,13 +33,13 @@ folders whose mtime did not change, compare in Rust before sending rows.
 
 ## Statements per request (P8.x1)
 
-`crates/jf-api/tests/query_counts.rs` runs sixteen list requests (`/Items`
+`crates/jf-api/tests/integration/query_counts.rs` runs sixteen list requests (`/Items`
 in several forms, a playlist's items, latest, resume, next up, a series'
 episodes, genres, studios, people, artists, search hints, suggestions,
 playlist items, instant mix) with every DTO field, doubles the library
 with a second batch of the same shape, and requires each request to run
 the same number of SQL statements: no statement per item, series or
-row. The counter (`tests/common/query_counter.rs`) counts sqlx's
+row. The counter (`tests/integration/common/query_counter.rs`) counts sqlx's
 `sqlx::query` tracing events on the test's current-thread runtime. Next
 up was the one endpoint that grew (about 19 statements per series); it
 now loads all the series' episodes and the user's data for them in two
@@ -49,8 +49,8 @@ then the id).
 
 ## Query plans (P8.x2)
 
-`crates/jf-db/tests/explain_review.rs` (ignored; run with
-`cargo test -p jf-db --test explain_review -- --ignored --nocapture`)
+`crates/jf-db/tests/integration/explain_review.rs` (ignored; run with
+`cargo test -p jf-db --test integration explain_review -- --ignored --nocapture`)
 builds a library the size of the scan benchmark (2000 movies, 50 series
 of 4 seasons of 10 episodes, 50 artists of 2 albums of 10 tracks, user
 data on every tenth movie), runs `ANALYZE`, and prints

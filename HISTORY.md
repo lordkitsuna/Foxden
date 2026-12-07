@@ -3186,3 +3186,15 @@ commit hashes here; `git log --oneline` has them.
   extraction of `Config/`, `Data/`, `Metadata/` and the tables, the
   import) and `POST /Backup/Restore`; jf-server restores before building
   the app state and reads the configuration again. Phase 14 is done.
+
+## Integration tests merged (user approved)
+
+- Every crate's `tests/*.rs` moved to `tests/integration/<name>.rs` under
+  one `tests/integration/main.rs` (`mod common;` became `use
+  crate::common;`; the Unix-only listener tests keep `#[cfg(unix)]` on
+  their module). Each file had been a separate program linking the whole
+  dependency tree: ~146 programs and about 45 GB of debug output became
+  10 programs and under 10 GB, and the full checks link much faster.
+  `xtask api-coverage` runs `--test integration
+  route_tables::api_coverage_document_is_current`; AGENTS.md notes the
+  layout.

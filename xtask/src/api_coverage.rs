@@ -1,7 +1,7 @@
 //! `api-coverage`: regenerate (or `--check`) `docs/api-coverage.md`.
 //!
 //! The document comes from jf-api's route tables, so it is produced by the
-//! `route_tables` test in jf-api (xtask must not depend on jf-api: a broken
+//! `route_tables` module of jf-api's integration tests (xtask must not depend on jf-api: a broken
 //! generated model would then break `gen-model` itself).
 
 use std::process::Command;
@@ -21,9 +21,9 @@ pub fn run(mode: Mode) -> Result<i32> {
         "-p",
         "jf-api",
         "--test",
-        "route_tables",
+        "integration",
         "--",
-        "api_coverage_document_is_current",
+        "route_tables::api_coverage_document_is_current",
     ]);
     if mode == Mode::Write {
         command.env("UPDATE_API_COVERAGE", "1");

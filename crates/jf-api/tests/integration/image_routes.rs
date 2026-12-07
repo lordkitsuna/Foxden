@@ -1,0 +1,782 @@
+//! The item image routes: the image list, originals, processed images,
+//! the legacy path form, headers and access.
+
+use crate::common;
+
+use axum::body::Body;
+use axum::http::HeaderMap;
+use axum::http::Method;
+use axum::http::Request;
+use axum::http::StatusCode;
+use chrono::TimeZone;
+use chrono::Utc;
+use image::RgbImage;
+use jf_core::ImageType;
+use jf_core::Item;
+use jf_core::ItemImage;
+use serde_json::Value;
+use serde_json::json;
+use sqlx::PgPool;
+use tempfile::TempDir;
+use tower::ServiceExt;
+
+use common::Fixture;
+
+/// A response's parts.
+struct Answer {
+    status: StatusCode,
+    headers: HeaderMap,
+    body: Vec<u8>,
+}
+
+async fn request(f: &Fixture, method: Method, uri: &str, headers: &[(&str, &str)]) -> Answer {
+    let mut builder = Request::builder().method(method).uri(uri);
+    for (name, value) in headers {
+        builder = builder.header(*name, *value);
+    }
+    let response = f
+        .app
+        .clone()
+        .oneshot(builder.body(Body::empty()).expect("request"))
+        .await
+        .expect("response");
+    let status = response.status();
+    let headers = response.headers().clone();
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .expect("body")
+        .to_vec();
+    Answer {
+        status,
+        headers,
+        body,
+    }
+}
+
+fn header_text<'a>(answer: &'a Answer, name: &str) -> &'a str {
+    answer
+        .headers
+        .get(name)
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or_default()
+}
+
+fn id(item: &Item) -> String {
+    item.id.as_uuid().simple().to_string()
+}
+
+/// Gives Heat a 300 x 450 PNG poster and two backdrops; their folder.
+async fn with_artwork(f: &Fixture) -> (Item, TempDir) {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let poster = dir.path().join("poster.png");
+    RgbImage::from_fn(300, 450, |x, y| {
+        image::Rgb([
+            u8::try_from(x % 256).expect("byte"),
+            u8::try_from(y % 256).expect("byte"),
+            50,
+        ])
+    })
+    .save(&poster)
+    .expect("poster");
+    let time = Utc.with_ymd_and_hms(2024, 1, 1, 0, 0, 0).single();
+    let mut primary = ItemImage::new(
+        ImageType::Primary,
+        poster.to_string_lossy().into_owned(),
+        time,
+    );
+    (primary.width, primary.height) = (300, 450);
+    primary.blurhash = Some("LKO2?U%2Tw=w".to_owned());
+    let mut images = vec![primary];
+    for name in ["fanart.jpg", "fanart1.jpg"] {
+        let path = dir.path().join(name);
+        RgbImage::new(64, 36).save(&path).expect("backdrop");
+        images.push(ItemImage::new(
+            ImageType::Backdrop,
+            path.to_string_lossy().into_owned(),
+            time,
+        ));
+    }
+    let mut heat = f.heat.clone();
+    heat.images = images;
+    f.database.items().save(&heat).await.expect("saves");
+    (heat, dir)
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn the_image_list(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    let (heat, dir) = with_artwork(&f).await;
+    let (status, body) =
+        common::get(&f, "admin-token", &format!("/Items/{}/Images", id(&heat))).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let infos: Value = serde_json::from_str(&body).expect("JSON");
+    let poster_size = std::fs::metadata(dir.path().join("poster.png"))
+        .expect("file")
+        .len();
+    assert_eq!(infos[0]["ImageType"], "Primary");
+    assert_eq!(infos[0]["ImageIndex"], Value::Null);
+    assert_eq!(infos[0]["Size"], json!(poster_size));
+    assert_eq!(
+        (infos[0]["Width"].clone(), infos[0]["Height"].clone()),
+        (json!(300), json!(450))
+    );
+    assert_eq!(infos[0]["BlurHash"], "LKO2?U%2Tw=w");
+    assert_eq!(infos[1]["ImageType"], "Backdrop");
+    assert_eq!(infos[1]["ImageIndex"], 0);
+    assert_eq!(infos[2]["ImageIndex"], 1);
+    assert_eq!(infos[1]["Width"], Value::Null, "size unknown");
+    let anonymous = request(
+        &f,
+        Method::GET,
+        &format!("/Items/{}/Images", id(&heat)),
+        &[],
+    )
+    .await;
+    assert_eq!(
+        anonymous.status,
+        StatusCode::UNAUTHORIZED,
+        "the list needs a token"
+    );
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn originals_are_sent_with_jellyfins_headers(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    let (heat, dir) = with_artwork(&f).await;
+    let uri = format!("/Items/{}/Images/Primary", id(&heat));
+    let answer = request(&f, Method::GET, &uri, &[]).await;
+    assert_eq!(answer.status, StatusCode::OK, "no token needed");
+    assert_eq!(
+        answer.body,
+        std::fs::read(dir.path().join("poster.png")).expect("file")
+    );
+    assert_eq!(header_text(&answer, "content-type"), "image/png");
+    assert_eq!(header_text(&answer, "cache-control"), "public");
+    assert_eq!(header_text(&answer, "vary"), "Accept");
+    assert_eq!(header_text(&answer, "content-disposition"), "attachment");
+    assert_eq!(
+        header_text(&answer, "last-modified"),
+        "Mon, 01 Jan 2024 00:00:00 GMT"
+    );
+    assert_eq!(header_text(&answer, "transfermode.dlna.org"), "Interactive");
+    let tagged = request(&f, Method::GET, &format!("{uri}?tag=abc"), &[]).await;
+    assert_eq!(
+        header_text(&tagged, "cache-control"),
+        "public, max-age=31536000"
+    );
+    let fresh = request(&f, Method::GET, &uri, &[("Cache-Control", "no-cache")]).await;
+    assert_eq!(
+        header_text(&fresh, "cache-control"),
+        "no-cache, no-store, must-revalidate"
+    );
+    assert_eq!(
+        header_text(&fresh, "pragma"),
+        "no-cache, no-store, must-revalidate"
+    );
+    let head = request(&f, Method::HEAD, &uri, &[]).await;
+    assert_eq!(head.status, StatusCode::OK);
+    assert!(head.body.is_empty());
+    assert_eq!(
+        header_text(&head, "content-length"),
+        answer.body.len().to_string()
+    );
+    let old = "Mon, 01 Jan 2024 00:00:00 GMT";
+    let not_modified = request(
+        &f,
+        Method::GET,
+        &format!("{uri}?tag=abc"),
+        &[("If-Modified-Since", old)],
+    )
+    .await;
+    assert_eq!(
+        not_modified.status,
+        StatusCode::NOT_MODIFIED,
+        "Jellyfin's year-old case"
+    );
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn processed_images(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    let (heat, _dir) = with_artwork(&f).await;
+    let uri = format!("/Items/{}/Images/Primary?maxWidth=100", id(&heat));
+    let webp = request(&f, Method::GET, &uri, &[("Accept", "image/webp,*/*")]).await;
+    assert_eq!(webp.status, StatusCode::OK);
+    assert_eq!(header_text(&webp, "content-type"), "image/webp");
+    let decoded = image::load_from_memory(&webp.body).expect("decodes");
+    assert_eq!((decoded.width(), decoded.height()), (100, 150));
+    let png = request(
+        &f,
+        Method::GET,
+        &format!("{uri}&format=Png"),
+        &[("Accept", "image/webp")],
+    )
+    .await;
+    assert_eq!(
+        header_text(&png, "content-type"),
+        "image/png",
+        "format wins"
+    );
+    let legacy = format!("/Items/{}/Images/Primary/0/abc/Jpg/120/1000/0/0", id(&heat));
+    let legacy = request(&f, Method::GET, &legacy, &[]).await;
+    assert_eq!(legacy.status, StatusCode::OK);
+    assert_eq!(header_text(&legacy, "content-type"), "image/jpeg");
+    assert_eq!(
+        header_text(&legacy, "cache-control"),
+        "public, max-age=31536000"
+    );
+    let decoded = image::load_from_memory(&legacy.body).expect("decodes");
+    assert_eq!(decoded.width(), 120);
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn missing_and_hidden_images(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    let (heat, _dir) = with_artwork(&f).await;
+    let backdrop = request(
+        &f,
+        Method::GET,
+        &format!("/Items/{}/Images/Backdrop/1", id(&heat)),
+        &[],
+    )
+    .await;
+    assert_eq!(backdrop.status, StatusCode::OK);
+    let indexed = format!("/Items/{}/Images/Backdrop?imageIndex=1", id(&heat));
+    assert_eq!(
+        request(&f, Method::GET, &indexed, &[]).await.body,
+        backdrop.body
+    );
+    let beyond = request(
+        &f,
+        Method::GET,
+        &format!("/Items/{}/Images/Backdrop/2", id(&heat)),
+        &[],
+    )
+    .await;
+    assert_eq!(beyond.status, StatusCode::NOT_FOUND);
+    let logo = request(
+        &f,
+        Method::GET,
+        &format!("/Items/{}/Images/Logo", id(&heat)),
+        &[],
+    )
+    .await;
+    assert_eq!(logo.status, StatusCode::NOT_FOUND);
+    assert_eq!(
+        String::from_utf8_lossy(&logo.body),
+        "\"Heat does not have an image of type Logo\"",
+        "a JSON string without an Accept header"
+    );
+    let wrong = request(
+        &f,
+        Method::GET,
+        &format!("/Items/{}/Images/Poster", id(&heat)),
+        &[],
+    )
+    .await;
+    assert_eq!(wrong.status, StatusCode::BAD_REQUEST);
+    let erin = [("Authorization", "MediaBrowser Token=\"erin-token\"")];
+    let hidden = request(
+        &f,
+        Method::GET,
+        &format!("/Items/{}/Images/Primary", id(&heat)),
+        &erin,
+    )
+    .await;
+    assert_eq!(hidden.status, StatusCode::NOT_FOUND, "Erin sees only Kids");
+    let unknown = request(
+        &f,
+        Method::GET,
+        "/Items/00000000000000000000000000000abc/Images/Primary",
+        &[],
+    )
+    .await;
+    assert_eq!(unknown.status, StatusCode::NOT_FOUND);
+}
+
+/// How often the test server sent its PNG.
+static PNG_REQUESTS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// Serves a PNG, a 404 and a 500 on a local port; its base URL.
+async fn image_server() -> String {
+    use axum::routing::get as route_get;
+    let png = || async {
+        PNG_REQUESTS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let mut bytes = std::io::Cursor::new(Vec::new());
+        RgbImage::from_pixel(30, 45, image::Rgb([1, 2, 3]))
+            .write_to(&mut bytes, image::ImageFormat::Png)
+            .expect("png");
+        bytes.into_inner()
+    };
+    let app = axum::Router::new()
+        .route("/poster.png", route_get(png))
+        .route("/gone", route_get(|| async { StatusCode::NOT_FOUND }))
+        .route(
+            "/broken",
+            route_get(|| async { StatusCode::INTERNAL_SERVER_ERROR }),
+        );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("binds");
+    let address = listener.local_addr().expect("address");
+    tokio::spawn(async move { axum::serve(listener, app).await });
+    format!("http://{address}")
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn nfo_urls_are_fetched_on_first_request(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    let base = image_server().await;
+    let time = Utc.with_ymd_and_hms(2024, 1, 1, 0, 0, 0).single();
+    let nfo = |kind, url: String| ItemImage {
+        source: jf_core::ImageSource::Nfo,
+        ..ItemImage::new(kind, url, time)
+    };
+    let mut heat = f.heat.clone();
+    heat.images = vec![
+        nfo(ImageType::Primary, format!("{base}/gone|{base}/poster.png")),
+        nfo(ImageType::Backdrop, format!("{base}/gone")),
+        nfo(ImageType::Logo, format!("{base}/broken")),
+    ];
+    f.database.items().save(&heat).await.expect("saves");
+    let (_, list) = common::get(&f, "admin-token", &format!("/Items/{}/Images", id(&heat))).await;
+    let list: Value = serde_json::from_str(&list).expect("JSON");
+    let primary_info = |list: &Value| {
+        list.as_array()
+            .expect("a list")
+            .iter()
+            .find(|info| info["ImageType"] == "Primary")
+            .cloned()
+            .expect("the poster")
+    };
+    assert_eq!(primary_info(&list)["Size"], 0, "not fetched yet");
+    let poster = request(
+        &f,
+        Method::GET,
+        &format!("/Items/{}/Images/Primary", id(&heat)),
+        &[],
+    )
+    .await;
+    assert_eq!(poster.status, StatusCode::OK);
+    assert_eq!(header_text(&poster, "content-type"), "image/png");
+    let decoded = image::load_from_memory(&poster.body).expect("decodes");
+    assert_eq!((decoded.width(), decoded.height()), (30, 45));
+    let stored = f
+        .database
+        .items()
+        .get(heat.id)
+        .await
+        .expect("reads")
+        .expect("stored");
+    let primary = stored
+        .images
+        .iter()
+        .find(|image| image.kind == ImageType::Primary)
+        .expect("kept");
+    assert_eq!((primary.width, primary.height), (30, 45), "facts stored");
+    assert!(
+        primary
+            .blurhash
+            .as_deref()
+            .is_some_and(|hash| !hash.is_empty())
+    );
+    assert!(primary.path.starts_with("http://"), "the URL stays");
+    let (_, list) = common::get(&f, "admin-token", &format!("/Items/{}/Images", id(&heat))).await;
+    let list: Value = serde_json::from_str(&list).expect("JSON");
+    assert!(
+        primary_info(&list)["Size"]
+            .as_i64()
+            .is_some_and(|size| size > 0),
+        "{list}"
+    );
+    let gone = request(
+        &f,
+        Method::GET,
+        &format!("/Items/{}/Images/Backdrop", id(&heat)),
+        &[],
+    )
+    .await;
+    assert_eq!(gone.status, StatusCode::NOT_FOUND);
+    let stored = f
+        .database
+        .items()
+        .get(heat.id)
+        .await
+        .expect("reads")
+        .expect("stored");
+    assert!(
+        stored
+            .images
+            .iter()
+            .all(|image| image.kind != ImageType::Backdrop),
+        "a gone image is removed"
+    );
+    let broken = request(
+        &f,
+        Method::GET,
+        &format!("/Items/{}/Images/Logo", id(&heat)),
+        &[],
+    )
+    .await;
+    assert_eq!(broken.status, StatusCode::INTERNAL_SERVER_ERROR);
+    let again = request(
+        &f,
+        Method::GET,
+        &format!("/Items/{}/Images/Primary?maxWidth=10", id(&heat)),
+        &[],
+    )
+    .await;
+    assert_eq!(again.status, StatusCode::OK);
+    assert_eq!(
+        PNG_REQUESTS.load(std::sync::atomic::Ordering::SeqCst),
+        1,
+        "served from the cached copy"
+    );
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn by_name_images(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    let (_, person) = common::get(&f, "admin-token", "/Persons/Al%20Pacino").await;
+    let person: Value = serde_json::from_str(&person).expect("JSON");
+    let id: jf_model::JfGuid = person["Id"]
+        .as_str()
+        .expect("an id")
+        .parse()
+        .expect("a GUID");
+    let dir = tempfile::tempdir().expect("temp dir");
+    let photo = dir.path().join("pacino.png");
+    RgbImage::new(20, 30).save(&photo).expect("photo");
+    let mut item = Item::new(
+        jf_core::ItemId::from_uuid(id.into_uuid()),
+        jf_core::ItemKind::Person,
+        "Al Pacino",
+    );
+    item.images = vec![ItemImage::new(
+        ImageType::Primary,
+        photo.to_string_lossy().into_owned(),
+        None,
+    )];
+    f.database.items().save(&item).await.expect("saves");
+    let found = request(&f, Method::GET, "/Persons/Al%20Pacino/Images/Primary", &[]).await;
+    assert_eq!(found.status, StatusCode::OK);
+    assert_eq!(found.body, std::fs::read(&photo).expect("file"));
+    let indexed = request(
+        &f,
+        Method::HEAD,
+        "/Persons/Al%20Pacino/Images/Primary/0",
+        &[],
+    )
+    .await;
+    assert_eq!(indexed.status, StatusCode::OK);
+    let genre = request(&f, Method::GET, "/Genres/Drama/Images/Primary", &[]).await;
+    assert_eq!(
+        genre.status,
+        StatusCode::NOT_FOUND,
+        "an unsaved genre has no image"
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&genre.body),
+        "\"Drama does not have an image of type Primary\""
+    );
+    let artist = request(&f, Method::GET, "/Artists/Nobody/Images/Primary/0", &[]).await;
+    assert_eq!(artist.status, StatusCode::NOT_FOUND);
+}
+
+fn base64_png(width: u32, height: u32) -> String {
+    use base64::Engine;
+    let mut bytes = std::io::Cursor::new(Vec::new());
+    RgbImage::from_pixel(width, height, image::Rgb([4, 5, 6]))
+        .write_to(&mut bytes, image::ImageFormat::Png)
+        .expect("png");
+    base64::engine::general_purpose::STANDARD.encode(bytes.into_inner())
+}
+
+async fn upload(f: &Fixture, uri: &str, token: &str, body: String) -> StatusCode {
+    let authorization = format!("MediaBrowser Token=\"{token}\"");
+    let request = Request::builder()
+        .method(Method::POST)
+        .uri(uri)
+        .header("Authorization", authorization)
+        .header("Content-Type", "image/png")
+        .body(Body::from(body))
+        .expect("request");
+    f.app
+        .clone()
+        .oneshot(request)
+        .await
+        .expect("response")
+        .status()
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn uploads_and_deletes(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    let (heat, _dir) = with_artwork(&f).await;
+    let base = format!("/Items/{}/Images", id(&heat));
+    assert_eq!(
+        upload(
+            &f,
+            &format!("{base}/Primary"),
+            "admin-token",
+            base64_png(10, 20)
+        )
+        .await,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        upload(
+            &f,
+            &format!("{base}/Primary"),
+            "erin-token",
+            base64_png(10, 20)
+        )
+        .await,
+        StatusCode::FORBIDDEN,
+        "administrators only"
+    );
+    let stored = f
+        .database
+        .items()
+        .get(heat.id)
+        .await
+        .expect("reads")
+        .expect("stored");
+    let primary: Vec<&ItemImage> = stored
+        .images
+        .iter()
+        .filter(|image| image.kind == ImageType::Primary)
+        .collect();
+    assert_eq!(primary.len(), 1, "the upload replaces the poster");
+    assert_eq!(primary[0].source, jf_core::ImageSource::Uploaded);
+    assert_eq!((primary[0].width, primary[0].height), (10, 20));
+    let served = request(&f, Method::GET, &format!("{base}/Primary"), &[]).await;
+    assert_eq!(
+        image::load_from_memory(&served.body)
+            .expect("decodes")
+            .width(),
+        10
+    );
+    for _ in 0..2 {
+        let status = upload(
+            &f,
+            &format!("{base}/Backdrop/0"),
+            "admin-token",
+            base64_png(8, 8),
+        )
+        .await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+    }
+    let stored = f
+        .database
+        .items()
+        .get(heat.id)
+        .await
+        .expect("reads")
+        .expect("stored");
+    let uploaded: Vec<String> = stored
+        .images
+        .iter()
+        .filter(|image| {
+            image.source == jf_core::ImageSource::Uploaded && image.kind == ImageType::Backdrop
+        })
+        .map(|image| {
+            std::path::Path::new(&image.path)
+                .file_name()
+                .expect("name")
+                .to_string_lossy()
+                .into_owned()
+        })
+        .collect();
+    assert_eq!(uploaded, ["backdrop.png", "backdrop1.png"], "appended");
+    assert_eq!(
+        stored
+            .images
+            .iter()
+            .filter(|image| image.kind == ImageType::Backdrop)
+            .count(),
+        4
+    );
+    let backdrop = stored
+        .images
+        .iter()
+        .find(|image| image.path.ends_with("backdrop.png"))
+        .expect("uploaded")
+        .path
+        .clone();
+    let delete = |uri: String| {
+        let request = Request::builder()
+            .method(Method::DELETE)
+            .uri(uri)
+            .header("Authorization", "MediaBrowser Token=\"admin-token\"")
+            .body(Body::empty())
+            .expect("request");
+        f.app.clone().oneshot(request)
+    };
+    let deleted = delete(format!("{base}/Backdrop/2"))
+        .await
+        .expect("response");
+    assert_eq!(deleted.status(), StatusCode::NO_CONTENT);
+    assert!(
+        !std::path::Path::new(&backdrop).exists(),
+        "the file is gone"
+    );
+    let missing = delete(format!("{base}/Logo")).await.expect("response");
+    assert_eq!(
+        missing.status(),
+        StatusCode::NO_CONTENT,
+        "nothing to delete"
+    );
+    let wrong = delete(format!(
+        "/Items/{}/Images/Primary",
+        "00000000000000000000000000000abc"
+    ))
+    .await
+    .expect("response");
+    assert_eq!(wrong.status(), StatusCode::NOT_FOUND);
+    let bad_type = Request::builder()
+        .method(Method::POST)
+        .uri(format!("{base}/Primary"))
+        .header("Authorization", "MediaBrowser Token=\"admin-token\"")
+        .header("Content-Type", "text/plain")
+        .body(Body::from(base64_png(2, 2)))
+        .expect("request");
+    let answer = f.app.clone().oneshot(bad_type).await.expect("response");
+    assert_eq!(answer.status(), StatusCode::BAD_REQUEST);
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn library_artwork_is_hidden_and_backdrops_reorder(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    let (heat, dir) = with_artwork(&f).await;
+    let base = format!("/Items/{}/Images", id(&heat));
+    let call = |method: Method, uri: String| {
+        let request = Request::builder()
+            .method(method)
+            .uri(uri)
+            .header("Authorization", "MediaBrowser Token=\"admin-token\"")
+            .body(Body::empty())
+            .expect("request");
+        f.app.clone().oneshot(request)
+    };
+    let swapped = call(Method::POST, format!("{base}/Backdrop/0/Index?newIndex=1"))
+        .await
+        .expect("response");
+    assert_eq!(swapped.status(), StatusCode::NO_CONTENT);
+    let stored = f
+        .database
+        .items()
+        .get(heat.id)
+        .await
+        .expect("reads")
+        .expect("stored");
+    let backdrops: Vec<&str> = stored
+        .images
+        .iter()
+        .filter(|image| image.kind == ImageType::Backdrop)
+        .map(|image| image.path.rsplit('/').next().expect("name"))
+        .collect();
+    assert_eq!(backdrops, ["fanart1.jpg", "fanart.jpg"]);
+    let singular = call(Method::POST, format!("{base}/Primary/0/Index?newIndex=1"))
+        .await
+        .expect("response");
+    assert_eq!(singular.status(), StatusCode::BAD_REQUEST);
+    let missing = call(Method::POST, format!("{base}/Backdrop/0/Index"))
+        .await
+        .expect("response");
+    assert_eq!(
+        missing.status(),
+        StatusCode::BAD_REQUEST,
+        "newIndex is required"
+    );
+
+    let deleted = call(Method::DELETE, format!("{base}/Primary"))
+        .await
+        .expect("response");
+    assert_eq!(deleted.status(), StatusCode::NO_CONTENT);
+    assert!(dir.path().join("poster.png").exists(), "the file stays");
+    let stored = f
+        .database
+        .items()
+        .get(heat.id)
+        .await
+        .expect("reads")
+        .expect("stored");
+    assert!(
+        stored
+            .images
+            .iter()
+            .all(|image| image.kind != ImageType::Primary)
+    );
+    assert_eq!(stored.hidden_images.len(), 1);
+    assert_eq!(stored.hidden_images[0].kind, ImageType::Primary);
+    let gone = request(&f, Method::GET, &format!("{base}/Primary"), &[]).await;
+    assert_eq!(gone.status, StatusCode::NOT_FOUND);
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn the_splashscreen(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    let admin = [("Authorization", "MediaBrowser Token=\"admin-token\"")];
+    let none = request(&f, Method::GET, "/Branding/Splashscreen", &admin).await;
+    assert_eq!(
+        none.status,
+        StatusCode::NOT_FOUND,
+        "nothing uploaded or drawn"
+    );
+    assert_eq!(
+        upload(
+            &f,
+            "/Branding/Splashscreen",
+            "admin-token",
+            base64_png(30, 10)
+        )
+        .await,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        upload(
+            &f,
+            "/Branding/Splashscreen",
+            "erin-token",
+            base64_png(30, 10)
+        )
+        .await,
+        StatusCode::FORBIDDEN
+    );
+    let disabled = request(&f, Method::GET, "/Branding/Splashscreen", &[]).await;
+    assert_eq!(
+        disabled.status,
+        StatusCode::NOT_FOUND,
+        "disabled for everyone else"
+    );
+    let shown = request(&f, Method::GET, "/Branding/Splashscreen?tag=x", &admin).await;
+    assert_eq!(
+        shown.status,
+        StatusCode::OK,
+        "administrators see it; a tag is no 304"
+    );
+    assert_eq!(
+        image::load_from_memory(&shown.body)
+            .expect("decodes")
+            .width(),
+        30
+    );
+    assert!(shown.headers.get("transfermode.dlna.org").is_none());
+    let mut branding = (*f.config.branding()).clone();
+    branding.splashscreen_enabled = true;
+    f.config.save_branding(branding).expect("saves");
+    let enabled = request(&f, Method::GET, "/Branding/Splashscreen", &[]).await;
+    assert_eq!(enabled.status, StatusCode::OK);
+    let delete = Request::builder()
+        .method(Method::DELETE)
+        .uri("/Branding/Splashscreen")
+        .header("Authorization", "MediaBrowser Token=\"admin-token\"")
+        .body(Body::empty())
+        .expect("request");
+    let deleted = f.app.clone().oneshot(delete).await.expect("response");
+    assert_eq!(deleted.status(), StatusCode::NO_CONTENT);
+    let gone = request(&f, Method::GET, "/Branding/Splashscreen", &admin).await;
+    assert_eq!(gone.status, StatusCode::NOT_FOUND);
+    assert!(f.config.branding().splashscreen_location.is_none());
+}

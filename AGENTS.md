@@ -119,6 +119,10 @@ Project notes on the style rules:
   the generator can (bare type names, imports); wire DTOs are exempt from
   `struct_excessive_bools` because the Jellyfin API fixes their shape.
 - Command modules in `xtask` are named after their subcommand.
+- Integration tests are one program per crate: `tests/integration/main.rs`
+  declares a module per file (a new test file needs its `mod` line there;
+  shared helpers are `crate::common`). Run one file's tests with
+  `cargo test -p <crate> --test integration <module>::`.
 - Endpoints are added by putting rows into a controller's route table
   (`ApiRoute`, listed in `jf_api::ROUTE_TABLES`); a test checks every row
   against the OpenAPI spec, then run `cargo xtask api-coverage`.
