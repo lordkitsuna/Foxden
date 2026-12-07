@@ -2449,3 +2449,15 @@ commit hashes here; `git log --oneline` has them.
   copies, profiles, levels and scale filters; real encodes of a lavfi
   pattern (High 4.1, 1280x720, keyframes exactly every 6 s) and of the
   interlaced (bwdif double rate: 48 progressive fps) and rotated fixtures.
+
+## P12.3a3: whole command lines
+- jf-media `command_line` (`CommandLine`: `input_modifier`, `fast_seek`,
+  `inputs`, `map`, `threads`, `hls`, `progressive_video`,
+  `progressive_audio`; `TranscodeSettings`, `HlsOutput`).
+- Tests: Jellyfin's strings (HLS fMP4 line, seeking with the remux
+  half-second, the end clamp and >24 h times, external audio maps, thread
+  limits, progressive MP4 and audio lines) and end-to-end runs on a
+  generated HEVC + 5.1 AC-3 source: fMP4 HLS (header, four 6 s H.264 +
+  stereo AAC segments), MPEG-TS HLS seeked to 12 s as segment 2 (starting
+  on a keyframe at 22 s, Jellyfin's 10 s mux delay), progressive
+  MP4/MKV/TS, MP3 and M4A.

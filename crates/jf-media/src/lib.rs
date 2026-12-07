@@ -10,6 +10,7 @@ pub mod audio_sample_entry;
 pub mod backend_chain;
 pub mod box_writer;
 pub mod colour_codes;
+pub mod command_line;
 pub mod compatible_audio;
 pub mod condition_processor;
 pub mod container_helper;

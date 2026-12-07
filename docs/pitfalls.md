@@ -680,7 +680,7 @@ SQL were never affected.
 - The runtime key check writes `?q` (Jellyfin writes `?` and lets a null
   encode run out, several seconds at startup).
 
-## ffmpeg arguments (jf-media `audio_arguments`, `video_arguments`, P12.3)
+## ffmpeg arguments (jf-media `audio_arguments`, `video_arguments`, `command_line`, P12.3)
 
 - Arguments are lists of words (`Vec<String>`), never one string to
   split: Jellyfin's `-af "…"` quotes become one word without quotes.
@@ -718,6 +718,20 @@ SQL were never affected.
   rate times the segment length in single precision (SVT-AV1 only).
 - The scale expressions keep their `\,` escapes: the filtergraph needs
   them and no shell sees the words.
+- Whole command lines (`CommandLine`): HLS keeps source timestamps
+  (`-copyts`), and `-max_delay 5000000` makes the MPEG-TS muxer add 10 s,
+  so a TS segment seeked to 12 s starts at 22 s, exactly as Jellyfin's
+  do. fMP4 segments carry no such offset.
+- `-force_key_frames expr:gte(t,n_forced*N)` sees source times under
+  `-copyts`: after a seek it forces keyframes on the first frames until
+  `n_forced*N` passes the seek point. Harmless (a short burst of I
+  frames), and Jellyfin's behaviour.
+- HLS command lines ignore `BreakOnNonKeyFrames` (Jellyfin resets it), so
+  no `-copypriorss` and `-noaccurate_seek` follows fMP4 alone.
+- `-ss` takes total hours (Jellyfin's `hh` wraps after a day).
+- `TranscodeSettings` carries `FFmpeg:analyzeduration` (200M) and
+  `FFmpeg:probesize` (1G), Jellyfin's startup-configuration defaults;
+  disc folders (`VideoType` DVD/Blu-ray concat inputs) are not built yet.
 - Not yet: 3D frame packing scale filters, Dolby Vision copy tags and
   dynamic HDR metadata removal on ffmpeg copies (P12.3b), tone mapping and
   burn-in (P12.4), `-map` options of overlays.

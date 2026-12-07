@@ -284,6 +284,10 @@ channel limits. P12.3a2 builds the video arguments for software encodes
 (jf-media `VideoArguments`: libx264/libx265/SVT-AV1 preset, CRF and caps,
 profile and level, HLS keyframes, deinterlace and scale filters;
 `ResolutionLimit` lowers size ceilings to the bit rate in `EncodingJob`).
+P12.3a3 builds whole command lines (jf-media `CommandLine`,
+`TranscodeSettings`: input options and seeking, inputs with external
+audio, maps, threads; HLS fMP4 and MPEG-TS, progressive video and audio),
+run end to end through jellyfin-ffmpeg.
 Phase 7 (library scanning) is in progress: P7.0 gives jf-db a scan
 write path: batch saves (`ItemRepository::save_many`) and ancestor writes
 (`save_ancestors`, subtree moves in `set_ancestors`) that rewrite only
@@ -337,8 +341,9 @@ for P20.9. ADR 0012: wire shape stays exact, values parsed from user data
 may be corrected.
 
 ## Next
-P12.3a3: inputs and whole command lines (`GetInputArgument`, seeking,
-`-map`, threads; HLS fMP4 and MPEG-TS and progressive command lines run
-through jellyfin-ffmpeg). Then a4 (HLS through ffmpeg), a5
-(progressive through ffmpeg) and a6 (segment-parallel encoding, ADR
-0024, which the user asked for on 2026-12-06).
+P12.3a4: HLS through ffmpeg (the master, variant and segment routes start,
+seek and restart jobs with `TranscodeManager`, wait for segments, count
+requests, record download positions; `encoding.toml` read with
+Jellyfin's defaults for missing keys). Then a5 (progressive through
+ffmpeg), a6 (segment-parallel encoding, ADR 0024) and a7 (adaptive
+encoder presets, ADR 0025).
