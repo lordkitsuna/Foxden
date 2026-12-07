@@ -9,6 +9,7 @@ use std::path::PathBuf;
 
 use crate::encoding_job::EncodingJob;
 use crate::remux_source::RemuxSource;
+use crate::transcoding_job::TranscodingJobKind;
 
 /// Which backend took a job, for the caller to run it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -61,6 +62,12 @@ impl MediaBackend for NativeRemux {
     }
 
     fn can_handle(&self, job: &EncodingJob) -> BackendVerdict {
+        if job.transcoding == TranscodingJobKind::Progressive {
+            return BackendVerdict::Decline(
+                "progressive streams are made by ffmpeg (the native remux writes HLS segments)"
+                    .to_owned(),
+            );
+        }
         match RemuxSource::check(job) {
             Ok(()) => BackendVerdict::Accept,
             Err(reason) => BackendVerdict::Decline(reason),

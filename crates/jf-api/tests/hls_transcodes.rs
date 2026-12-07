@@ -5,7 +5,6 @@
 mod common;
 
 use std::path::Path;
-use std::path::PathBuf;
 use std::process::Command;
 use std::time::Duration;
 
@@ -16,74 +15,8 @@ use axum::http::Request;
 use axum::http::StatusCode;
 use axum::http::header;
 use common::Fixture;
-use jf_core::FileData;
-use jf_core::MediaType;
-use jf_db::ItemKeyframes;
-use jf_db::ItemMedia;
-use jf_probe::ProbedFile;
-use jf_probe::ProbedItem;
 use sqlx::PgPool;
 use tower::ServiceExt;
-
-/// A 640x360 MPEG-2 + 5.1 AC-3 Matroska file of `seconds`.
-fn make_source(folder: &Path, seconds: u32) -> PathBuf {
-    let tools = std::env::var_os("JELLYFIN_FFMPEG_DIR").map_or_else(
-        || PathBuf::from("/home/claude/tools/jellyfin-ffmpeg"),
-        PathBuf::from,
-    );
-    let path = folder.join("source.mkv");
-    let video = format!("testsrc2=size=640x360:rate=25:duration={seconds}");
-    let audio = format!(
-        "sine=frequency=440:duration={seconds},pan=5.1|c0=c0|c1=c0|c2=c0|c3=c0|c4=c0|c5=c0"
-    );
-    let status = Command::new(tools.join("ffmpeg"))
-        .args(["-hide_banner", "-loglevel", "error", "-y"])
-        .args(["-f", "lavfi", "-i", &video, "-f", "lavfi", "-i", &audio])
-        .args(["-c:v", "mpeg2video", "-q:v", "5", "-c:a", "ac3"])
-        .arg(&path)
-        .status()
-        .expect("ffmpeg runs");
-    assert!(status.success(), "the source is made");
-    path
-}
-
-/// Heat as the file at `path`.
-async fn store_as_heat(f: &Fixture, path: &Path) {
-    let probe = jf_probe::probe_file(path).expect("probe");
-    let file = ProbedFile {
-        item: ProbedItem::Video,
-        video_type: None,
-        path,
-    };
-    let info = jf_probe::media_info(&probe, &file);
-    let mut heat = f.heat.clone();
-    heat.media_type = Some(MediaType::Video);
-    heat.path = Some(path.to_string_lossy().into_owned());
-    heat.run_time_ticks = info.run_time_ticks;
-    heat.file = Some(FileData {
-        container: info.container.clone(),
-        size: info.size,
-        total_bitrate: info.bitrate,
-        ..FileData::default()
-    });
-    f.database.items().save(&heat).await.expect("heat");
-    let media = ItemMedia {
-        item: heat.id,
-        streams: info.streams,
-        chapters: Vec::new(),
-        attachments: Vec::new(),
-    };
-    let items = f.database.items();
-    items.save_media(&[&media]).await.expect("media");
-    let keyframes = ItemKeyframes {
-        item: heat.id,
-        keyframes: probe.keyframes.clone(),
-    };
-    items
-        .save_keyframes(&[&keyframes])
-        .await
-        .expect("keyframes");
-}
 
 async fn fetch(f: &Fixture, method: Method, uri: &str) -> (StatusCode, Vec<u8>) {
     let request = Request::builder()
@@ -184,7 +117,7 @@ async fn segments_in_order_and_after_a_seek(pool: PgPool) {
         return;
     };
     let temp = tempfile::tempdir().expect("temp dir");
-    store_as_heat(&f, &make_source(temp.path(), 600)).await;
+    common::store_as_heat(&f, &common::make_source(temp.path(), 600)).await;
     let urls = segment_urls(&f, "p").await;
     assert!(urls[0].contains("/hls1/main/-1.mp4"), "{}", urls[0]);
     assert!(
@@ -242,7 +175,7 @@ async fn an_unpinged_playback_times_out(pool: PgPool) {
         return;
     };
     let temp = tempfile::tempdir().expect("temp dir");
-    store_as_heat(&f, &make_source(temp.path(), 60)).await;
+    common::store_as_heat(&f, &common::make_source(temp.path(), 60)).await;
     let urls = segment_urls(&f, "quiet").await;
     let (status, _) = fetch(&f, Method::GET, &urls[1]).await;
     assert_eq!(status, StatusCode::OK);
@@ -285,7 +218,7 @@ async fn live_playlists_and_their_segments(pool: PgPool) {
         return;
     };
     let temp = tempfile::tempdir().expect("temp dir");
-    store_as_heat(&f, &make_source(temp.path(), 60)).await;
+    common::store_as_heat(&f, &common::make_source(temp.path(), 60)).await;
     let id = f.heat.id;
 
     // MPEG-TS: an event playlist with at least three segments, served by

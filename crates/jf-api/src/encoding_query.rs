@@ -36,6 +36,8 @@ pub enum HlsAction {
     Segment,
     /// `GetLiveHlsStream`.
     Live,
+    /// A progressive `GetVideoStream`/`GetAudioStream` that transcodes.
+    Progressive,
 }
 
 impl HlsAction {
@@ -44,7 +46,7 @@ impl HlsAction {
         match self {
             Self::Master => &["mediaSourceId"],
             Self::Segment => &["runtimeTicks", "actualSegmentLengthTicks"],
-            Self::Variant | Self::Live => &[],
+            Self::Variant | Self::Live | Self::Progressive => &[],
         }
     }
 }
@@ -204,6 +206,9 @@ impl EncodingQuery<'_> {
                 request.current_runtime_ticks = self.number("runtimeTicks").unwrap_or(0);
                 request.actual_segment_length_ticks =
                     self.number("actualSegmentLengthTicks").unwrap_or(0);
+            }
+            HlsAction::Progressive => {
+                request.container = self.checked("container", stream_request::check_container);
             }
             HlsAction::Live => {
                 request.container = self.checked("container", stream_request::check_container);

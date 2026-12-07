@@ -75,6 +75,7 @@ mod playlist_item_routes;
 mod playlist_items;
 mod playlist_routes;
 mod policy;
+mod progressive_transcode;
 mod published_override;
 mod query_params;
 mod quick_connect;

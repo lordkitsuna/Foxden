@@ -972,6 +972,10 @@ are replaced by the GPU pipeline (Phase 16).
       `HlsSegmentController` file routes over the transcode folder.
   - P12.3a5 Progressive streams through ffmpeg (a growing output file read
     as it is written, bytes downloaded recorded).
+    - P12.3a5a The video and audio stream routes when not static
+      (`GetTranscodedFile`, `ProgressiveFileStream`).
+    - P12.3a5b `/Audio/{itemId}/universal` when it transcodes: the HLS
+      master playlist and the progressive stream it builds.
   - P12.3a6 Segment-parallel software encoding (ADR 0024): several ffmpeg
     workers each encode a consecutive range of HLS segments for one
     playback, managed as one job (throttler, cleaner, kill timer,

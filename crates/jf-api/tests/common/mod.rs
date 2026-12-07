@@ -6,6 +6,9 @@
 
 pub mod query_counter;
 
+use std::path::Path;
+use std::path::PathBuf;
+use std::process::Command;
 use std::sync::Arc;
 
 use axum::Router;
@@ -19,6 +22,7 @@ use axum::response::Response;
 use jf_api::AppState;
 use jf_api::ConfigStore;
 use jf_api::ServerEnvironment;
+use jf_core::FileData;
 use jf_core::Item;
 use jf_core::ItemId;
 use jf_core::ItemKind;
@@ -29,9 +33,13 @@ use jf_core::MediaType;
 use jf_core::PathCase;
 use jf_core::ServerIdentity;
 use jf_db::Database;
+use jf_db::ItemKeyframes;
+use jf_db::ItemMedia;
 use jf_db::NewDevice;
 use jf_model::generated::objects::BaseItemDtoQueryResult;
 use jf_model::generated::objects::UserItemDataDto;
+use jf_probe::ProbedFile;
+use jf_probe::ProbedItem;
 use serde_json::Value;
 use sqlx::PgPool;
 use tempfile::TempDir;
@@ -437,4 +445,64 @@ pub async fn add_library(f: &Fixture, name: &str, library_type: LibraryType) -> 
         .expect("library");
     save_under(f, &folder, &user_root).await;
     folder
+}
+
+/// A 640x360 MPEG-2 + 5.1 AC-3 Matroska file of `seconds`.
+pub fn make_source(folder: &Path, seconds: u32) -> PathBuf {
+    let tools = std::env::var_os("JELLYFIN_FFMPEG_DIR").map_or_else(
+        || PathBuf::from("/home/claude/tools/jellyfin-ffmpeg"),
+        PathBuf::from,
+    );
+    let path = folder.join("source.mkv");
+    let video = format!("testsrc2=size=640x360:rate=25:duration={seconds}");
+    let audio = format!(
+        "sine=frequency=440:duration={seconds},pan=5.1|c0=c0|c1=c0|c2=c0|c3=c0|c4=c0|c5=c0"
+    );
+    let status = Command::new(tools.join("ffmpeg"))
+        .args(["-hide_banner", "-loglevel", "error", "-y"])
+        .args(["-f", "lavfi", "-i", &video, "-f", "lavfi", "-i", &audio])
+        .args(["-c:v", "mpeg2video", "-q:v", "5", "-c:a", "ac3"])
+        .arg(&path)
+        .status()
+        .expect("ffmpeg runs");
+    assert!(status.success(), "the source is made");
+    path
+}
+
+/// Heat as the file at `path`.
+pub async fn store_as_heat(f: &Fixture, path: &Path) {
+    let probe = jf_probe::probe_file(path).expect("probe");
+    let file = ProbedFile {
+        item: ProbedItem::Video,
+        video_type: None,
+        path,
+    };
+    let info = jf_probe::media_info(&probe, &file);
+    let mut heat = f.heat.clone();
+    heat.media_type = Some(MediaType::Video);
+    heat.path = Some(path.to_string_lossy().into_owned());
+    heat.run_time_ticks = info.run_time_ticks;
+    heat.file = Some(FileData {
+        container: info.container.clone(),
+        size: info.size,
+        total_bitrate: info.bitrate,
+        ..FileData::default()
+    });
+    f.database.items().save(&heat).await.expect("heat");
+    let media = ItemMedia {
+        item: heat.id,
+        streams: info.streams,
+        chapters: Vec::new(),
+        attachments: Vec::new(),
+    };
+    let items = f.database.items();
+    items.save_media(&[&media]).await.expect("media");
+    let keyframes = ItemKeyframes {
+        item: heat.id,
+        keyframes: probe.keyframes.clone(),
+    };
+    items
+        .save_keyframes(&[&keyframes])
+        .await
+        .expect("keyframes");
 }

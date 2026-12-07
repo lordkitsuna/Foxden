@@ -137,7 +137,7 @@ impl HlsCall {
 
 /// `TryStreamCopy`: a user without transcoding rights gets copies
 /// whatever the client supports; API keys have no user to limit.
-fn permissions(info: &AuthorizationInfo) -> TranscodePermissions {
+pub(crate) fn permissions(info: &AuthorizationInfo) -> TranscodePermissions {
     let may = |kind| {
         info.user
             .as_ref()

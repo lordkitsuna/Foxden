@@ -1,7 +1,7 @@
 //! The progressive stream routes of `VideosController` and
 //! `AudioController` (`GetVideoStream`, `GetAudioStream` and their
-//! `stream.{container}` forms, GET and HEAD), static only until Phase 12
-//! transcodes. ADR 0020: they require a token.
+//! `stream.{container}` forms, GET and HEAD): the file as it is, or a
+//! progressive transcode by ffmpeg. ADR 0020: they require a token.
 
 use std::path::Path;
 
@@ -10,6 +10,7 @@ use axum::extract::State;
 use axum::http::HeaderMap;
 use axum::http::Method;
 use axum::http::StatusCode;
+use axum::http::header;
 use axum::response::Response;
 use axum::routing::on;
 use jf_core::Item;
@@ -17,7 +18,9 @@ use jf_core::ItemId;
 use jf_media::MediaProtocol;
 
 use jf_media::EncodingJob;
+use jf_media::encoding_job::EncoderOptions;
 use jf_media::media_backend::BackendKind;
+use jf_media::transcoding_job::TranscodingJobKind;
 
 use crate::ApiError;
 use crate::ApiRoute;
@@ -28,8 +31,14 @@ use crate::Negotiation;
 use crate::QueryParams;
 use crate::StreamRequest;
 use crate::UserItemTarget;
+use crate::encoding_query;
+use crate::encoding_query::HlsAction;
 use crate::file_response;
+use crate::hls_call;
+use crate::legacy_params::RequestKind;
 use crate::media_info_routes;
+use crate::progressive_transcode;
+use crate::progressive_transcode::ProgressiveCall;
 use crate::static_stream;
 use crate::static_stream::SourceChoice;
 use crate::user_checks;
@@ -149,7 +158,7 @@ async fn audio_stream(
 /// `GetVideoStream`/`AudioHelper.GetAudioStream` for static requests.
 async fn stream(call: StreamCall, kind: StreamKind) -> Result<Response, ApiError> {
     let item_id = call.target.item_id.unwrap_or_default();
-    let mut route_container = None;
+    let mut route_container: Option<&str> = None;
     for (name, value) in &call.route {
         if name == "container" {
             route_container = Some(value);
@@ -163,12 +172,69 @@ async fn stream(call: StreamCall, kind: StreamKind) -> Result<Response, ApiError
         StreamKind::Video => request.static_flag,
         StreamKind::Audio => request.is_static,
     };
+    if !wants_static {
+        return progressive(&call, kind, route_container.map(str::to_owned)).await;
+    }
     let http = HttpCall {
         method: &call.method,
         headers: &call.headers,
         negotiation: &call.negotiation,
     };
     send_stream(&call.state, &http, &item, &request, wants_static).await
+}
+
+/// `GetVideoStream`/`GetAudioStream` that transcode: the job for the
+/// request, served progressively by ffmpeg.
+async fn progressive(
+    call: &StreamCall,
+    kind: StreamKind,
+    route_container: Option<String>,
+) -> Result<Response, ApiError> {
+    let item_id = call.target.item_id.unwrap_or_default();
+    let request_kind = match kind {
+        StreamKind::Video => RequestKind::Video,
+        StreamKind::Audio => RequestKind::Audio,
+    };
+    let mut request = encoding_query::read(
+        ItemId::from_uuid(item_id),
+        &call.params,
+        request_kind,
+        HlsAction::Progressive,
+    )?;
+    if let Some(container) = &route_container {
+        request.container = Some(container.clone());
+    }
+    let info = &call.authorized.auth.info;
+    let (_, item) =
+        media_info_routes::user_and_item(&call.state, info, None, Some(item_id)).await?;
+    let choice = SourceChoice {
+        media_source_id: request.media_source_id.as_deref(),
+        live_stream_id: request.live_stream_id.as_deref(),
+    };
+    let source = static_stream::source_of(&call.state, &item, choice).await?;
+    let job = EncodingJob::new(
+        request,
+        source,
+        kind == StreamKind::Video,
+        TranscodingJobKind::Progressive,
+        route_container.as_deref().unwrap_or_default(),
+        hls_call::permissions(info),
+        EncoderOptions::default(),
+    );
+    choose_backend(&call.state, &job)?;
+    let container = progressive_transcode::output_container(&job, route_container.as_deref());
+    let user_agent = call
+        .headers
+        .get(header::USER_AGENT)
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or_default();
+    let progressive_call = ProgressiveCall {
+        state: &call.state,
+        method: &call.method,
+        user_agent,
+        video: kind == StreamKind::Video,
+    };
+    progressive_transcode::transcode(progressive_call, &job, &container).await
 }
 
 /// The parts of an HTTP request a file answer reads.

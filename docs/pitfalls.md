@@ -779,4 +779,19 @@ SQL were never affected.
   faster than real time, so a jump of a few segments may be waited for
   instead of restarting (Jellyfin's rule, not a bug). The seek test uses
   a 10-minute source and jumps to segment 290.
-- Not yet: progressive streams (P12.3a5).
+- Progressive transcodes (`progressive_transcode`, P12.3a5a): the native
+  remux declines progressive jobs (it writes HLS segments only), so the
+  chain picks ffmpeg. The output is `<md5>.<container>` in the transcode
+  folder; an existing file (another request of the same playback) is
+  sent as it is, attached to its job if one still runs. Responses carry
+  `Accept-Ranges: none` and no length; HEAD answers the type without
+  starting ffmpeg.
+- `ProgressiveReader` waits 50 ms at a time for more bytes while the job
+  runs; once ffmpeg has exited it reads one more time before ending (the
+  last bytes may land between a read and the exit check). Without a job
+  it gives up after 30 s. Dropping it ends the request, so a client that
+  hangs up starts the progressive timer (10 s).
+- `encoding_query::read` with `HlsAction::Progressive` reads a
+  progressive stream's query; the route's `.{container}` wins over the
+  `container` parameter.
+- Not yet: universal audio transcodes (P12.3a5b).

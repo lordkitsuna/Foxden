@@ -2496,3 +2496,18 @@ commit hashes here; `git log --oneline` has them.
   legacy route, path escapes; the seek test now uses a 10-minute MPEG-2
   source and segment 290 (the 60 s HEVC jump could be waited for at
   ffmpeg's speed).
+
+## P12.3a5a: progressive streams through ffmpeg
+- PLAN.md splits P12.3a5 into a (the stream routes) and b (universal
+  audio).
+- jf-api `progressive_transcode` (`GetTranscodedFile`: output path and
+  container rules, job start with Jellyfin's superfast preset, the 1 s
+  settle for video, `ProgressiveReader` as `ProgressiveFileStream`,
+  `Accept-Ranges: none`, HEAD without a job); `stream_routes::progressive`
+  builds the job from the query (`HlsAction::Progressive`).
+- jf-media `NativeRemux` declines progressive jobs with its reason.
+- Test helpers `common::make_source` and `common::store_as_heat` (shared
+  by the HLS and progressive end-to-end tests).
+- Tests: whole MP4, MKV and TS video and MP3/M4A audio transcodes probed;
+  a client hanging up after 64 KiB (job killed by its timer, output
+  deleted); `/Sessions/Playing/Stopped` stopping an open stream.
