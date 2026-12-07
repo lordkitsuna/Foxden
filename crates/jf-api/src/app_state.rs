@@ -45,6 +45,7 @@ use crate::ServerWarnings;
 use crate::SessionRegistry;
 use crate::SubtitleExtractions;
 use crate::session_sockets::SessionSockets;
+use crate::sessions_listener::SessionsListener;
 
 /// The encoder speeds file in the internal data folder.
 const ENCODER_SPEEDS_FILE: &str = "encoder-speeds.txt";
@@ -64,6 +65,8 @@ pub struct AppState {
     pub sessions: Arc<SessionRegistry>,
     /// The sessions' open WebSockets.
     pub session_sockets: Arc<SessionSockets>,
+    /// The sockets following the session list (`SessionsStart`).
+    pub sessions_listener: Arc<SessionsListener>,
     /// Pending and authorized QuickConnect requests.
     pub quick_connect: Arc<QuickConnect>,
     /// Failed logins per client address.
@@ -134,6 +137,7 @@ impl AppState {
             environment,
             sessions: Arc::new(SessionRegistry::new()),
             session_sockets: Arc::new(SessionSockets::new()),
+            sessions_listener: Arc::new(SessionsListener::new()),
             quick_connect: Arc::new(QuickConnect::new()),
             login_throttle: Arc::new(LoginThrottle::new()),
             scans,

@@ -12,6 +12,7 @@ use crate::ApiError;
 use crate::AppState;
 use crate::SessionActivity;
 use crate::SessionUser;
+use crate::session_events;
 use crate::user_checks;
 
 /// The client a session belongs to.
@@ -41,7 +42,7 @@ pub async fn log_activity(
     let devices = state.database.devices();
     let custom_name = devices.custom_name(client.device_id).await?;
     let now = Utc::now();
-    let session = state.sessions.log_activity(&SessionActivity {
+    let logged = state.sessions.log_activity(&SessionActivity {
         app_name: client.app_name,
         app_version: client.app_version,
         device_id: client.device_id,
@@ -55,7 +56,10 @@ pub async fn log_activity(
     if let Some(user) = user {
         state.database.users().touch_activity(user.id, now).await?;
     }
-    Ok(session)
+    if let Some(event) = logged.event {
+        session_events::publish(state, event);
+    }
+    Ok(logged.session)
 }
 
 /// `RequestHelpers.GetSession`: the caller's session from its

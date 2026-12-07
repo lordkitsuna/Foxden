@@ -26,6 +26,8 @@ use uuid::Uuid;
 
 use crate::AppState;
 use crate::session_activity;
+use crate::session_events;
+use crate::session_registry::SessionEvent;
 use crate::session_sockets::SocketKey;
 use crate::web_socket_message::InboundMessage;
 
@@ -64,21 +66,27 @@ pub(crate) async fn serve(
     tracing::info!(%remote_ip, "WS request");
     let mut connection = Connection {
         socket,
+        auth,
         key,
         last_keep_alive: Instant::now(),
         watched: true,
     };
     connection.force_keep_alive().await;
     connection.run(&state, queued).await;
-    state
+    state.sessions_listener.stop(&connection.key);
+    if state
         .session_sockets
-        .detach(&state.sessions, &connection.key);
+        .detach(&state.sessions, &connection.key)
+    {
+        session_events::publish(&state, SessionEvent::Ended);
+    }
     tracing::info!(%remote_ip, "WS closed");
 }
 
 /// An open socket and its keep-alive watch.
 struct Connection {
     socket: WebSocket,
+    auth: Arc<AuthorizationInfo>,
     key: SocketKey,
     /// `LastKeepAliveDate`: when it opened or last sent `KeepAlive`.
     last_keep_alive: Instant,
@@ -101,7 +109,7 @@ impl Connection {
                         Some(Ok(Message::Close(_)) | Err(_)) | None => break,
                     };
                     state.session_sockets.received(&self.key);
-                    self.receive(&text).await;
+                    self.receive(state, &text).await;
                 }
                 Some(text) = queued.recv() => {
                     if self.socket.send(Message::Text(text.into())).await.is_err() {
@@ -113,20 +121,33 @@ impl Connection {
         }
     }
 
-    /// One message from the client; anything but `KeepAlive` is not
-    /// acted on yet (Jellyfin's other listeners come with later steps).
-    async fn receive(&mut self, text: &str) {
+    /// One message from the client: `KeepAlive` is answered, the others
+    /// go to the listeners (`ProcessWebSocketMessageReceived`).
+    async fn receive(&mut self, state: &AppState, text: &str) {
         let Some(message) = InboundMessage::parse(text) else {
             tracing::debug!(%text, "unreadable WebSocket message");
             return;
         };
-        if message.message_type == SessionMessageType::KeepAlive {
-            self.last_keep_alive = Instant::now();
-            let reply = OutboundKeepAliveMessage {
-                message_id: new_message_id(),
-                message_type: SessionMessageType::KeepAlive,
-            };
-            self.send_json(&reply).await;
+        match message.message_type {
+            SessionMessageType::KeepAlive => {
+                self.last_keep_alive = Instant::now();
+                let reply = OutboundKeepAliveMessage {
+                    message_id: new_message_id(),
+                    message_type: SessionMessageType::KeepAlive,
+                };
+                self.send_json(&reply).await;
+            }
+            SessionMessageType::SessionsStart => {
+                let data = message.data.as_deref();
+                if !state
+                    .sessions_listener
+                    .start(self.key.clone(), &self.auth, data)
+                {
+                    tracing::warn!(?data, "Failed to process WebSocket message");
+                }
+            }
+            SessionMessageType::SessionsStop => state.sessions_listener.stop(&self.key),
+            _ => {}
         }
     }
 

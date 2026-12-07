@@ -2916,3 +2916,20 @@ commit hashes here; `git log --oneline` has them.
 - jf-server tests over a real connection (tokio-tungstenite 0.29.0 as a
   dev-dependency): refusal, keep-alive, the bound session's flags,
   sending, the session ending (sabotage-checked).
+
+## P14.1b1 Session list listener
+
+- jf-api `SessionsListener` (Jellyfin's `SessionInfoWebSocketListener`):
+  `SessionsStart`/`Stop` from the socket, lists sent on session events
+  (forced for start, end and capabilities; activity only past the
+  subscriber's interval), filtered for non-administrators.
+- `SessionRegistry::log_activity` reports `SessionEvent::Started` or
+  `Activity` (more than 10 seconds since the last request);
+  `end_device_sessions` and a socket's close report `Ended`; the
+  capability routes `CapabilitiesChanged`; `session_events::publish`
+  hands them to the listener. `SessionSockets::send_to` sends to one
+  socket.
+- PLAN: P14.1b split into b1 to b3; P14.2b (hide a series from Continue
+  Watching and Next Up until played again), P14.2c (played once past
+  the end credits) and the matching jf-web items added at the user's
+  request.

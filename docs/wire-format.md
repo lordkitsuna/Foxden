@@ -464,6 +464,16 @@ processing request.". A `{userId}` that is not a GUID is a validation 400
   watched but stays open (Jellyfin's "TODO").
 - Messages for a session go to its open socket that received data last
   (`WebSocketController.SendMessage`).
+- `SessionsStart` (data `"<initial delay ms>,<interval ms>"`; anything
+  else is logged and dropped) subscribes the socket to session lists,
+  `SessionsStop` (or closing) ends it. Nothing is sent at once: a session
+  starting or ending or its capabilities changing sends
+  `{"Data":[SessionInfoDto...],"MessageId":"000...0","MessageType":
+  "Sessions"}` to every subscriber at once; activity (a session's request
+  more than 10 seconds after its previous one) only to those whose
+  interval has passed since their last list. Administrators and API
+  keys get every session, other users the sessions they are in (primary
+  or additional user). Playback events join with P14.2.
 - `GET /Sessions` (`[Authorize]`): `deviceId` (ignoring case);
   `controllableByUserId` (another user than the caller needs an
   administrator: `SecurityException` 403; the empty GUID means the caller)

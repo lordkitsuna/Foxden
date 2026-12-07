@@ -82,12 +82,13 @@ impl SessionSockets {
         })
     }
 
-    /// The socket closed; the session ends with its last socket.
-    pub fn detach(&self, sessions: &SessionRegistry, key: &SocketKey) {
+    /// The socket closed; the session ends with its last socket (true
+    /// then).
+    pub fn detach(&self, sessions: &SessionRegistry, key: &SocketKey) -> bool {
         let last = {
             let mut sockets = self.lock();
             let Some(open) = sockets.by_session.get_mut(&key.session_id) else {
-                return;
+                return false;
             };
             open.retain(|socket| socket.id != key.id);
             let last = open.is_empty();
@@ -96,9 +97,17 @@ impl SessionSockets {
             }
             last
         };
-        if last {
-            sessions.set_controller(&key.session_id, Controller::Gone);
-        }
+        last && sessions.set_controller(&key.session_id, Controller::Gone)
+    }
+
+    /// Sends `text` to one socket; false when it is closed.
+    pub fn send_to(&self, key: &SocketKey, text: String) -> bool {
+        let sockets = self.lock();
+        let socket = sockets
+            .by_session
+            .get(&key.session_id)
+            .and_then(|open| open.iter().find(|socket| socket.id == key.id));
+        socket.is_some_and(|socket| socket.outgoing.send(text).is_ok())
     }
 
     /// The socket received data (`LastActivityDate`).

@@ -24,6 +24,7 @@ use crate::Negotiation;
 use crate::QueryParams;
 use crate::RequestAuth;
 use crate::RequiresElevation;
+use crate::session_events;
 use crate::session_registry;
 use crate::user_checks;
 
@@ -171,6 +172,6 @@ async fn delete_device(
     if state.database.devices().delete_device(id).await? == 0 {
         return Err(ApiError::Status(StatusCode::NOT_FOUND));
     }
-    state.sessions.end_device_sessions(id);
+    session_events::end_device_sessions(&state, id);
     Ok(StatusCode::NO_CONTENT.into_response())
 }

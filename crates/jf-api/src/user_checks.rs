@@ -17,6 +17,7 @@ use crate::ApiError;
 use crate::AppState;
 use crate::Negotiation;
 use crate::QueryError;
+use crate::session_events;
 
 /// A `Guid` route value; MVC's binding error when it does not parse.
 ///
@@ -147,7 +148,7 @@ pub fn can_access_device(state: &AppState, user: &UserDetails, device_id: &str) 
 /// Ends the sessions of devices whose tokens were revoked.
 pub fn end_sessions(state: &AppState, device_ids: &[String]) {
     for device_id in device_ids {
-        state.sessions.end_device_sessions(device_id);
+        session_events::end_device_sessions(state, device_id);
     }
 }
 

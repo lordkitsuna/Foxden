@@ -1087,7 +1087,24 @@ are replaced by the GPU pipeline (Phase 16).
   - P14.1b The listeners and events: `SessionsStart`/`Stop` (periodic
     session lists), `UserDataChanged`, `LibraryChanged`,
     `RefreshProgress`, `ServerShuttingDown`/`Restarting`, `Sessions`.
+    - P14.1b1 The session list listener (`SessionsStart`/`Stop`) and the
+      session events behind it.
+    - P14.1b2 `UserDataChanged` and `LibraryChanged`.
+    - P14.1b3 `RefreshProgress`, `ServerShuttingDown`/`Restarting`.
 - P14.2 Session reporting (`/Sessions/Playing*`), remote control commands.
+- P14.2b Hide from Continue Watching / Next Up (our extension, the
+  user's request 2026-12-07): `POST`/`DELETE /rs/Users/{userId}/Items/
+  {itemId}/Hidden` marks a series (or a movie or video, for Continue
+  Watching) as dropped for that user; resume and next-up results leave
+  it out until playback of it (or an episode of it) starts again, which
+  clears the mark. Stock clients see the shorter lists; jf-web gets the
+  menu entry (P15.3).
+- P14.2c Played by end credits (our extension, the user's request
+  2026-12-07, a server setting, on by default): a stop past the start
+  of an `Outro` media segment, or of a chapter named like an ending
+  (Ending, ED, Credits, Outro), counts as played even under
+  `MaxResumePct`, so anime with long endings move on to the next
+  episode. Wire shapes unchanged (ADR 0012).
 - P14.3 Scheduled tasks framework + `ScheduledTasksController`, activity log;
   the splashscreen task (`SplashscreenPostScanTask`: a poster collage as
   `<data>/splashscreen.png`, P9.4d serves it).
@@ -1109,6 +1126,13 @@ connections, modest memory, a modern feel.
   and JPEG sources sized per card (`srcset`), blurhash placeholders, lazy
   loading; caching (ETag, `Cache-Control`) and Brotli from P20.2/P20.3
   pulled forward here.
+  The home sections refresh as soon as the server reports a change
+  (`UserDataChanged` over the WebSocket, P14.1b2), so the next episode
+  appears right after one finishes; the card menu of Continue Watching
+  and Next Up has "Stop tracking this series" (P14.2b), undone by
+  playing it again. The Continue Watching menu also has a one-click "Mark
+  as watched" (stock `POST /UserPlayedItems/{itemId}`), after which the
+  card leaves and Next Up shows the following episode at once.
 - P15.4 Library views (movies, TV, music) with sort/filter; paged and
   virtualized grids.
 - P15.5 Item details pages (movie, series, season, episode, album, artist).

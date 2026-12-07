@@ -70,6 +70,27 @@ struct State {
     controlled: HashSet<String>,
 }
 
+/// What a change did to the sessions (Jellyfin's `SessionManager`
+/// events the session listener follows).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SessionEvent {
+    /// `SessionStarted`.
+    Started,
+    /// `SessionActivity`: a request more than 10 seconds after the last.
+    Activity,
+    /// `SessionEnded`.
+    Ended,
+    /// `CapabilitiesChanged`.
+    CapabilitiesChanged,
+}
+
+/// `log_activity`'s result: the session as shown, and what happened.
+#[derive(Debug, Clone)]
+pub struct LoggedActivity {
+    pub session: SessionInfoDto,
+    pub event: Option<SessionEvent>,
+}
+
 /// Whether a session has a session controller (`WebSocketController`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Controller {
@@ -122,16 +143,24 @@ impl SessionRegistry {
 
     /// `LogSessionActivity`: finds or starts the session and records the
     /// request on it; returns the session as `ToSessionInfoDto` shows it.
-    pub fn log_activity(&self, activity: &SessionActivity<'_>) -> SessionInfoDto {
+    pub fn log_activity(&self, activity: &SessionActivity<'_>) -> LoggedActivity {
         let mut state = self.lock();
         let capabilities = state
             .capabilities
             .get(activity.device_id)
             .cloned()
             .unwrap_or_else(default_capabilities);
+        let key = session_key(activity.app_name, activity.device_id);
+        let event = match state.sessions.get(&key) {
+            None => Some(SessionEvent::Started),
+            Some(known) => {
+                let last = known.last_activity_date.into_datetime();
+                (activity.now - last > Duration::seconds(10)).then_some(SessionEvent::Activity)
+            }
+        };
         let session = state
             .sessions
-            .entry(session_key(activity.app_name, activity.device_id))
+            .entry(key)
             .or_insert_with(|| new_session(activity, capabilities));
         session.user_id = JfGuid::from(activity.user.map_or_else(Uuid::nil, |user| user.id));
         session.user_name = activity.user.map(|user| user.name.to_owned());
@@ -147,7 +176,10 @@ impl SessionRegistry {
             session.additional_users = Some(Vec::new());
         }
         session.last_activity_date = activity.now.into();
-        session.clone()
+        LoggedActivity {
+            session: session.clone(),
+            event,
+        }
     }
 
     /// Every session, in no particular order.
@@ -310,14 +342,18 @@ impl SessionRegistry {
 
     /// Ends every session on this device, whatever its client or user
     /// (`Logout(Device)`: device ids compared ignoring case).
-    pub fn end_device_sessions(&self, device_id: &str) {
+    /// Whether a session ended.
+    pub fn end_device_sessions(&self, device_id: &str) -> bool {
         let device_id = device_id.to_uppercase();
-        self.lock().sessions.retain(|_, session| {
+        let mut state = self.lock();
+        let before = state.sessions.len();
+        state.sessions.retain(|_, session| {
             session
                 .device_id
                 .as_deref()
                 .is_none_or(|id| id.to_uppercase() != device_id)
         });
+        state.sessions.len() < before
     }
 }
 
@@ -497,8 +533,8 @@ mod tests {
     fn sessions_are_keyed_by_client_and_device_ignoring_case() {
         let registry = SessionRegistry::new();
         let user = Uuid::new_v4();
-        let first = registry.log_activity(&activity("Web", "dev", user));
-        let again = registry.log_activity(&activity("WEB", "DEV", user));
+        let first = registry.log_activity(&activity("Web", "dev", user)).session;
+        let again = registry.log_activity(&activity("WEB", "DEV", user)).session;
         assert_eq!(first.id, again.id, "same session");
         assert_eq!(again.client.as_deref(), Some("WEB"));
         registry.log_activity(&activity("Android", "dev", user));
@@ -510,7 +546,9 @@ mod tests {
     #[test]
     fn session_id_is_the_md5_of_the_key() {
         let registry = SessionRegistry::new();
-        let session = registry.log_activity(&activity("Web", "dev", Uuid::nil()));
+        let session = registry
+            .log_activity(&activity("Web", "dev", Uuid::nil()))
+            .session;
         assert_eq!(
             session.id,
             Some(jf_core::md5_guid("Webdev").simple().to_string())
@@ -526,7 +564,9 @@ mod tests {
     #[test]
     fn capabilities_outlive_the_session() {
         let registry = SessionRegistry::new();
-        let session = registry.log_activity(&activity("Web", "dev", Uuid::nil()));
+        let session = registry
+            .log_activity(&activity("Web", "dev", Uuid::nil()))
+            .session;
         let id = session.id.expect("id");
         registry
             .report_capabilities(&id, ClientCapabilitiesDto::default())
@@ -537,7 +577,9 @@ mod tests {
             "device ids are ordinal here"
         );
         registry.end_device_sessions("dev");
-        let next = registry.log_activity(&activity("Web", "dev", Uuid::nil()));
+        let next = registry
+            .log_activity(&activity("Web", "dev", Uuid::nil()))
+            .session;
         assert!(
             !next
                 .capabilities
@@ -556,6 +598,7 @@ mod tests {
         let owner = Uuid::new_v4();
         let id = registry
             .log_activity(&activity("Web", "dev", owner))
+            .session
             .id
             .expect("id");
         let guest = Uuid::new_v4();
@@ -580,5 +623,26 @@ mod tests {
             registry.all()[0].additional_users.as_ref().map(Vec::len),
             Some(0)
         );
+    }
+
+    #[test]
+    fn activity_reports_starts_and_ten_second_gaps() {
+        let registry = SessionRegistry::new();
+        let mut request = activity("Web", "dev", Uuid::nil());
+        let first = registry.log_activity(&request);
+        assert_eq!(first.event, Some(SessionEvent::Started));
+        request.now += Duration::seconds(10);
+        assert_eq!(
+            registry.log_activity(&request).event,
+            None,
+            "10 s is not more"
+        );
+        request.now += Duration::seconds(11);
+        assert_eq!(
+            registry.log_activity(&request).event,
+            Some(SessionEvent::Activity)
+        );
+        assert!(registry.end_device_sessions("DEV"), "ended");
+        assert!(!registry.end_device_sessions("dev"), "nothing left");
     }
 }

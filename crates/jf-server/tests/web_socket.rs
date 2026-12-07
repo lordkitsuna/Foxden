@@ -221,3 +221,69 @@ async fn plain_requests_to_socket_are_not_found(pool: PgPool) {
     let response = f.app.clone().oneshot(request).await.expect("infallible");
     assert_eq!(response.status(), StatusCode::NOT_FOUND);
 }
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn session_lists_follow_session_events(pool: PgPool) {
+    let f = fixture(pool).await;
+    let mut socket = connect(&f, "?api_key=admin-token&deviceId=admin-dev").await;
+    assert_eq!(
+        next_json(&mut socket).await["MessageType"],
+        "ForceKeepAlive"
+    );
+    socket
+        .send(Message::text(
+            r#"{"MessageType":"SessionsStart","Data":"0,1500"}"#,
+        ))
+        .await
+        .expect("sent");
+    // A new device of the same token starts a session (`SessionStarted`)
+    // and reports capabilities (`CapabilitiesChanged`): two lists, sent at
+    // once.
+    let capabilities = || {
+        Request::post("/Sessions/Capabilities?supportsMediaControl=true")
+            .header(
+                header::AUTHORIZATION,
+                "MediaBrowser Client=\"Phone\", Device=\"Pixel\", DeviceId=\"phone-1\", \
+                 Version=\"3\", Token=\"admin-token\"",
+            )
+            .body(Body::empty())
+            .expect("request")
+    };
+    let response = f
+        .app
+        .clone()
+        .oneshot(capabilities())
+        .await
+        .expect("infallible");
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+    for _ in 0..2 {
+        let list = next_json(&mut socket).await;
+        assert_eq!(list["MessageType"], "Sessions");
+        assert_eq!(list["MessageId"], "00000000000000000000000000000000");
+        let devices: Vec<&str> = list["Data"]
+            .as_array()
+            .expect("sessions")
+            .iter()
+            .filter_map(|session| session["DeviceId"].as_str())
+            .collect();
+        assert!(devices.contains(&"phone-1"), "{devices:?}");
+    }
+    socket
+        .send(Message::text(r#"{"MessageType":"SessionsStop"}"#))
+        .await
+        .expect("sent");
+    socket
+        .send(Message::text(r#"{"MessageType":"KeepAlive"}"#))
+        .await
+        .expect("sent");
+    let response = f
+        .app
+        .clone()
+        .oneshot(capabilities())
+        .await
+        .expect("infallible");
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+    assert_eq!(next_json(&mut socket).await["MessageType"], "KeepAlive");
+    let quiet = tokio::time::timeout(Duration::from_millis(300), socket.next()).await;
+    assert!(quiet.is_err(), "no list after SessionsStop: {quiet:?}");
+}

@@ -15,6 +15,7 @@ use crate::AppState;
 use crate::SessionUser;
 use crate::session_activity;
 use crate::session_activity::SessionClient;
+use crate::session_events;
 use crate::user_checks;
 use crate::user_dto;
 
@@ -121,7 +122,7 @@ async fn new_token(
         .await?
         > 0
     {
-        state.sessions.end_device_sessions(&client.device_id);
+        session_events::end_device_sessions(state, &client.device_id);
     }
     let token = Uuid::new_v4().simple().to_string();
     devices

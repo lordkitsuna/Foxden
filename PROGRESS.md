@@ -426,6 +426,7 @@ rules across every crate, oversized modules split).
 
 P14.1a serves the WebSocket: keep-alive and the session bound to it.
 
+P14.1b1 sends live session lists over the socket (`SessionsStart`).
+
 ## Next
-P14.1b: the socket's listeners and events (`SessionsStart`/`Stop`,
-`UserDataChanged`, `LibraryChanged`, `RefreshProgress`, shutdown).
+P14.1b2: `UserDataChanged` and `LibraryChanged` over the socket.

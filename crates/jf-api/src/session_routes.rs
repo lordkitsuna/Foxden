@@ -39,7 +39,9 @@ use crate::SessionCaller;
 use crate::SessionError;
 use crate::SessionFilter;
 use crate::session_activity;
+use crate::session_events;
 use crate::session_registry;
+use crate::session_registry::SessionEvent;
 use crate::user_checks;
 
 /// The Session routes implemented so far.
@@ -231,6 +233,7 @@ async fn post_capabilities(
         .sessions
         .report_capabilities(&id, capabilities)
         .map_err(|error| session_error(&error))?;
+    session_events::publish(&state, SessionEvent::CapabilitiesChanged);
     Ok(no_content())
 }
 
@@ -251,6 +254,7 @@ async fn post_full_capabilities(
         .sessions
         .report_capabilities(&id, capabilities)
         .map_err(|error| session_error(&error))?;
+    session_events::publish(&state, SessionEvent::CapabilitiesChanged);
     Ok(no_content())
 }
 
@@ -271,7 +275,7 @@ async fn logout(
         .delete_by_access_token(&token)
         .await?
     {
-        state.sessions.end_device_sessions(&device_id);
+        session_events::end_device_sessions(&state, &device_id);
     }
     Ok(no_content())
 }
