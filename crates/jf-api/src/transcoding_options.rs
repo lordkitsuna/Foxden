@@ -25,13 +25,13 @@ pub struct TranscodingOptions {
     pub fallback_policy: String,
     /// Software x264/x265 encodes start at the slowest preset this host
     /// has kept `AdaptivePresetMargin` times real time with under similar
-    /// load (ADR 0025); off by default. An `EncoderPreset` set in the
+    /// load (ADR 0025); on by default. An `EncoderPreset` set in the
     /// encoding options wins.
     pub adaptive_encoder_preset: bool,
     /// Times real time a preset must keep (at least 1.2; default 2).
     pub adaptive_preset_margin: f32,
     /// With `AdaptiveEncoderPreset`, HLS encodes also change their preset
-    /// during playback, one step at a segment boundary (ADR 0025); off by
+    /// during playback, one step at a segment boundary (ADR 0025); on by
     /// default.
     pub adaptive_preset_during_playback: bool,
     /// Seconds a preset runs before a slower one is tried (default 60, at
@@ -43,9 +43,9 @@ impl Default for TranscodingOptions {
     fn default() -> Self {
         Self {
             fallback_policy: FallbackPolicy::Ffmpeg.as_str().to_owned(),
-            adaptive_encoder_preset: false,
+            adaptive_encoder_preset: true,
             adaptive_preset_margin: DEFAULT_MARGIN,
-            adaptive_preset_during_playback: false,
+            adaptive_preset_during_playback: true,
             adaptive_preset_hold_seconds: DEFAULT_HOLD_SECONDS,
         }
     }
@@ -115,14 +115,22 @@ mod tests {
 
     #[test]
     fn adaptive_presets() {
+        let defaults = TranscodingOptions::default();
+        assert!(defaults.adaptive_presets().is_some(), "on by default");
+        assert!(defaults.playback_steps().is_some(), "during playback too");
+        let off = TranscodingOptions {
+            adaptive_encoder_preset: false,
+            ..TranscodingOptions::default()
+        };
+        assert_eq!(off.adaptive_presets(), None);
         assert_eq!(
-            TranscodingOptions::default().adaptive_presets(),
+            off.playback_steps(),
             None,
-            "off by default"
+            "the first switch turns both off"
         );
         let low = TranscodingOptions {
-            adaptive_encoder_preset: true,
             adaptive_preset_margin: 0.5,
+            adaptive_preset_during_playback: false,
             ..TranscodingOptions::default()
         };
         let rule = low.adaptive_presets().expect("on");
@@ -130,5 +138,16 @@ mod tests {
             (rule.margin - 1.2).abs() < f32::EPSILON,
             "a margin below 1.2 is raised"
         );
+        assert_eq!(
+            low.playback_steps(),
+            None,
+            "changes during playback switched off"
+        );
+        let steps = TranscodingOptions {
+            adaptive_preset_hold_seconds: 0,
+            ..TranscodingOptions::default()
+        };
+        let rule = steps.playback_steps().expect("on");
+        assert_eq!(rule.hold.as_secs(), 1, "at least a second");
     }
 }

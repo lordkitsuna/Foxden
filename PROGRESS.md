@@ -382,9 +382,9 @@ the domain `MediaInfo`/`MediaStream` (jf-core).
 Phase 4 is done; ADR 0010 (remote channels via rustpiped) is accepted
 for P20.9. ADR 0012: wire shape stays exact, values parsed from user data
 may be corrected.
+Adaptive encoder presets (starting preset and changes during playback)
+are on by default, at the user's request.
 
 ## Next
-Milestone M4 (MVP server: every file in a movies/TV/music library plays
-in official clients): check in with the user before Phase 13. Deferred:
-P12.3a6 (segment-parallel encoding) once a many-core host can benchmark
-it (docs/performance.md).
+P12.3a6: segment-parallel HLS encoding (ADR 0024), on by default at the
+user's request. Then Phase 13.

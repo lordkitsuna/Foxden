@@ -87,3 +87,9 @@ folder) and are dropped when ffmpeg or the CPU changes. The GPU pipeline
   sets differ more between presets, so x265 encodes do not change
   during playback. Speeds learned with the pin are kept under the same
   keys as the others (slightly optimistic for unpinned slow presets).
+- 2026-12-06: on by default at the user's request (`AdaptiveEncoderPreset`
+  and `AdaptivePresetDuringPlayback` both true): most servers have far
+  more headroom than the 2-core dev container, and without learned
+  speeds the first encodes run at Jellyfin's own presets. With changes
+  during playback on, HLS x264 encodes pin `ref=1` (veryfast's own, so
+  the first encode is still Jellyfin's exactly).

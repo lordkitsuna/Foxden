@@ -2672,3 +2672,9 @@ commit hashes here; `git log --oneline` has them.
   `'` and `:` read by jellyfin-ffmpeg; HLS burn-in of an embedded ASS
   track with its font attachment extracted, of an embedded SRT, and of a
   Windows-1252 SRT sidecar with `charenc=windows-1252`.
+
+## Adaptive encoder presets on by default
+- At the user's request, `AdaptiveEncoderPreset` and
+  `AdaptivePresetDuringPlayback` default to true (ADR 0025 notes). The
+  settings test checks both defaults, that the first switch turns both
+  off, and the hold's one-second floor (a check P12.3a7b meant to add).
