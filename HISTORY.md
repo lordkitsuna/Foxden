@@ -2461,3 +2461,25 @@ commit hashes here; `git log --oneline` has them.
   stereo AAC segments), MPEG-TS HLS seeked to 12 s as segment 2 (starting
   on a keyframe at 22 s, Jellyfin's 10 s mux delay), progressive
   MP4/MKV/TS, MP3 and M4A.
+
+## P12.3a4a: HLS through ffmpeg
+- PLAN.md splits P12.3a4 into a (HLS segments through ffmpeg, settings)
+  and b (`live.m3u8`, legacy segment routes).
+- jf-api `hls_transcode` (`GetDynamicSegment`: output paths, the restart
+  rules, `restart_at`, `start` with the log prefix and `JobPacing`,
+  waiting for complete segments, `SegmentServed` ending requests and
+  moving the download position when the body is dropped).
+- jf-api `encoding_settings` (`EncodingSettings`: `encoding.toml` keys as
+  options, `transcode()` and `pacing()` with Jellyfin's defaults and
+  Dave750); `ConfigStore::encoding_as`; the pacing source uses it.
+- jf-api `file_response::physical_file_keeping` (`ServedFile`, a guard
+  held by the body).
+- jf-media `TranscodeManager::lock` (`LockAsync`), public
+  `TranscodingJob::resume_from_throttle`.
+- Master and variant playlists serve ffmpeg choices; tests updated
+  (transcode playlists 200, 500 without ffmpeg).
+- Test fixtures: the pretend ffmpeg path no longer runs (a system ffmpeg
+  6.1 is on `$PATH` here); `fixture_with_real_ffmpeg` with short
+  timings. `tests/hls_transcodes.rs` plays a generated 60 s HEVC + 5.1
+  source as H.264/AAC fMP4: segments in order, a seek to segment 25
+  (restart), `DELETE /Videos/ActiveEncodings`, and a timed-out session.

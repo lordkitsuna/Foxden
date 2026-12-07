@@ -3,8 +3,13 @@
 //! `FileResultHelper` and `RangeHelper`: `Last-Modified` (no `ETag`),
 //! conditional requests, single byte ranges, `HEAD`.
 
+use std::any::Any;
+use std::io;
 use std::io::SeekFrom;
 use std::path::Path;
+use std::pin::Pin;
+use std::task::Context;
+use std::task::Poll;
 
 use axum::body::Body;
 use axum::http::HeaderMap;
@@ -17,6 +22,8 @@ use axum::response::Response;
 use chrono::DateTime;
 use chrono::SubsecRound;
 use chrono::Utc;
+use tokio::io::AsyncRead;
+use tokio::io::ReadBuf;
 
 use crate::ApiError;
 
@@ -296,7 +303,41 @@ pub async fn physical_file(
     content_type: &str,
     download_name: Option<&str>,
 ) -> Result<Response, ApiError> {
+    let file = ServedFile {
+        path,
+        content_type,
+        download_name,
+    };
+    physical_file_keeping(method, request, file, Box::new(())).await
+}
+
+/// The file `physical_file` sends.
+#[derive(Debug, Clone, Copy)]
+pub struct ServedFile<'a> {
+    pub path: &'a Path,
+    pub content_type: &'a str,
+    pub download_name: Option<&'a str>,
+}
+
+/// `physical_file` holding `keep_alive` until the body has been sent or
+/// dropped (`Response.OnCompleted` work, such as ending a transcode
+/// request, goes in its `Drop`).
+///
+/// # Errors
+/// As `physical_file`.
+pub async fn physical_file_keeping(
+    method: &Method,
+    request: &HeaderMap,
+    file: ServedFile<'_>,
+    keep_alive: Box<dyn Any + Send + Sync>,
+) -> Result<Response, ApiError> {
     use tokio::io::AsyncReadExt;
+
+    let ServedFile {
+        path,
+        content_type,
+        download_name,
+    } = file;
     use tokio::io::AsyncSeekExt;
 
     let not_found = |_| ApiError::Exception(StatusCode::NOT_FOUND);
@@ -320,7 +361,11 @@ pub async fn physical_file(
             file.seek(SeekFrom::Start(range.first))
                 .await
                 .map_err(|error| ApiError::Internal(error.to_string()))?;
-            let stream = tokio_util::io::ReaderStream::new(file.take(range.byte_count()));
+            let reader = KeepAlive {
+                inner: file.take(range.byte_count()),
+                _keep_alive: keep_alive,
+            };
+            let stream = tokio_util::io::ReaderStream::new(reader);
             Body::from_stream(stream)
         }
         None => Body::empty(),
@@ -385,6 +430,22 @@ pub fn memory_file(
         response.headers_mut().insert(name, value);
     }
     Ok(response)
+}
+
+/// A reader that holds a value until it is dropped.
+struct KeepAlive<R> {
+    inner: R,
+    _keep_alive: Box<dyn Any + Send + Sync>,
+}
+
+impl<R: AsyncRead + Unpin> AsyncRead for KeepAlive<R> {
+    fn poll_read(
+        mut self: Pin<&mut Self>,
+        context: &mut Context<'_>,
+        buffer: &mut ReadBuf<'_>,
+    ) -> Poll<io::Result<()>> {
+        Pin::new(&mut self.inner).poll_read(context, buffer)
+    }
 }
 
 #[cfg(test)]

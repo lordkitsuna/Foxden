@@ -1,0 +1,405 @@
+//! `GetDynamicSegment` through ffmpeg: the playback's output lives at
+//! `<transcode folder>/<md5>.m3u8` with segments `<md5><n>.<ext>` beside
+//! it; a request for a segment that is neither written nor coming soon
+//! (re)starts ffmpeg at that segment, every request waits until its
+//! segment is complete, and serving it counts as an active request of the
+//! job and moves the download position the throttler and segment cleaner
+//! go by.
+
+use std::any::Any;
+use std::path::Path;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Duration;
+use std::time::SystemTime;
+
+use axum::http::StatusCode;
+use axum::response::Response;
+use jf_core::VideoType;
+use jf_core::md5_guid;
+use jf_core::mime_types;
+use jf_media::EncodingJob;
+use jf_media::command_line::CommandLine;
+use jf_media::command_line::HlsOutput;
+use jf_media::ffmpeg_binary::FfmpegBinary;
+use jf_media::ffmpeg_command::FfmpegCommand;
+use jf_media::job_pacing::InputProtocol;
+use jf_media::job_pacing::JobPacing;
+use jf_media::job_pacing::PacedStream;
+use jf_media::job_pacing::StreamInput;
+use jf_media::media_source::MediaProtocol;
+use jf_media::transcode_manager;
+use jf_media::transcode_manager::JobFiles;
+use jf_media::transcode_manager::JobStart;
+use jf_media::transcode_manager::TranscodeManager;
+use jf_media::transcoding_job::JobIdentity;
+use jf_media::transcoding_job::TranscodingJob;
+use jf_media::transcoding_job::TranscodingJobKind;
+
+use crate::ApiError;
+use crate::HlsCall;
+use crate::encoding_settings::EncodingSettings;
+use crate::file_response;
+use crate::file_response::ServedFile;
+use crate::stream_routes;
+
+/// How often a request looks for its segment.
+const SEGMENT_POLL: Duration = Duration::from_millis(100);
+/// Segments ahead of the encoder worth waiting for, in seconds of video
+/// (`24 / SegmentLength` segments).
+const WAITABLE_SECONDS: i32 = 24;
+
+/// One segment request of a transcode.
+#[derive(Debug, Clone)]
+pub struct SegmentRequest {
+    pub segment_id: i32,
+    pub segment_length: i32,
+    /// `.ts` or `.mp4`.
+    pub extension: String,
+}
+
+/// Where a playback's ffmpeg writes.
+#[derive(Debug, Clone)]
+struct Output {
+    playlist: PathBuf,
+    extension: String,
+}
+
+impl Output {
+    /// `GetSegmentPath`: `<stem><index><ext>` beside the playlist.
+    fn segment(&self, index: i32) -> PathBuf {
+        let stem = self.stem();
+        self.playlist
+            .with_file_name(format!("{stem}{index}{}", self.extension))
+    }
+
+    fn stem(&self) -> String {
+        self.playlist
+            .file_stem()
+            .map(|stem| stem.to_string_lossy().into_owned())
+            .unwrap_or_default()
+    }
+
+    /// `GetLastTranscodingFile`: the segment written last.
+    async fn last_file(&self) -> Option<PathBuf> {
+        let directory = self.playlist.parent()?;
+        let prefix = self.stem().to_lowercase();
+        let mut entries = tokio::fs::read_dir(directory).await.ok()?;
+        let mut last: Option<(SystemTime, PathBuf)> = None;
+        while let Ok(Some(entry)) = entries.next_entry().await {
+            let path = entry.path();
+            let name = path
+                .file_name()
+                .map(|name| name.to_string_lossy().to_lowercase())
+                .unwrap_or_default();
+            if !name.starts_with(&prefix) || !name.ends_with(&self.extension) {
+                continue;
+            }
+            let Ok(modified) = entry
+                .metadata()
+                .await
+                .and_then(|metadata| metadata.modified())
+            else {
+                continue;
+            };
+            if last.as_ref().is_none_or(|(time, _)| modified > *time) {
+                last = Some((modified, path));
+            }
+        }
+        last.map(|(_, path)| path)
+    }
+
+    /// `GetCurrentTranscodingIndex`: the last segment's index while the
+    /// job runs.
+    async fn current_index(&self, manager: &TranscodeManager) -> Option<i32> {
+        let job = manager.job_for_path(&self.playlist, TranscodingJobKind::Hls)?;
+        if job.has_exited() {
+            return None;
+        }
+        let file = self.last_file().await?;
+        let stem = file.file_stem()?.to_string_lossy().into_owned();
+        stem.get(self.stem().len()..)?.parse().ok()
+    }
+}
+
+/// `StreamingHelpers.GetOutputFilePath`: one output per media file, user
+/// agent, device and play session.
+fn output(call: &HlsCall, job: &EncodingJob, extension: &str) -> Output {
+    let data = format!(
+        "{}-{}-{}-{}",
+        job.media_source.path.as_deref().unwrap_or_default(),
+        call.user_agent(),
+        job.request.device_id.as_deref().unwrap_or_default(),
+        job.request.play_session_id.as_deref().unwrap_or_default()
+    );
+    let name = md5_guid(&data).simple().to_string();
+    Output {
+        playlist: call.state.transcode_folder().join(format!("{name}.m3u8")),
+        extension: extension.to_owned(),
+    }
+}
+
+/// `GetDynamicSegment` when the backend chain chose ffmpeg.
+///
+/// # Errors
+/// ffmpeg cannot start (500) or the segment never appears (404).
+pub async fn segment(
+    call: &HlsCall,
+    mut job: EncodingJob,
+    request: SegmentRequest,
+) -> Result<Response, ApiError> {
+    let state = &call.state;
+    let ffmpeg = state
+        .ffmpeg
+        .clone()
+        .ok_or_else(stream_routes::no_transcoder)?;
+    let manager = Arc::clone(&state.transcodes);
+    let output = output(call, &job, &request.extension);
+    let segment_path = output.segment(request.segment_id);
+    if tokio::fs::try_exists(&segment_path).await.unwrap_or(false) {
+        let running = manager.begin_request(&output.playlist, TranscodingJobKind::Hls);
+        return serve(call, &output, &request, running, &job).await;
+    }
+    let lock = manager.lock(&output.playlist).await;
+    if tokio::fs::try_exists(&segment_path).await.unwrap_or(false) {
+        let running = manager.begin_request(&output.playlist, TranscodingJobKind::Hls);
+        drop(lock);
+        return serve(call, &output, &request, running, &job).await;
+    }
+    let current = output.current_index(&manager).await;
+    let gap = WAITABLE_SECONDS / request.segment_length.max(1);
+    let restart = match current {
+        _ if request.segment_id == -1 => true,
+        None => true,
+        Some(index) => request.segment_id < index || request.segment_id - index > gap,
+    };
+    let running = if restart {
+        let started = restart_at(call, &mut job, &ffmpeg, &output, &request, current).await?;
+        Some(started)
+    } else {
+        let running = manager.begin_request(&output.playlist, TranscodingJobKind::Hls);
+        if let Some(running) = &running {
+            running.resume_from_throttle().await;
+        }
+        running
+    };
+    drop(lock);
+    serve(call, &output, &request, running, &job).await
+}
+
+/// Stops the playback's jobs (keeping their files), drops the half
+/// written last segment, and starts ffmpeg at the requested segment from
+/// its start time (`runtimeTicks`).
+async fn restart_at(
+    call: &HlsCall,
+    job: &mut EncodingJob,
+    ffmpeg: &FfmpegBinary,
+    output: &Output,
+    request: &SegmentRequest,
+    current: Option<i32>,
+) -> Result<Arc<TranscodingJob>, ApiError> {
+    tracing::debug!(
+        segment = request.segment_id,
+        ?current,
+        "starting ffmpeg for an HLS segment"
+    );
+    let manager = &call.state.transcodes;
+    let device = job.request.device_id.clone().unwrap_or_default();
+    manager
+        .kill_jobs(
+            &device,
+            job.request.play_session_id.as_deref(),
+            JobFiles::Keep,
+        )
+        .await;
+    if current.is_some()
+        && let Some(last) = output.last_file().await
+    {
+        let _ = tokio::fs::remove_file(&last).await;
+    }
+    job.request.start_time_ticks = Some(job.request.current_runtime_ticks);
+    let start_number = request.segment_id.max(0);
+    start(
+        call,
+        job,
+        ffmpeg,
+        output,
+        request,
+        start_number,
+        output.segment(request.segment_id),
+    )
+    .await
+}
+
+/// `StartFfMpeg` for the segment at `start_number`.
+async fn start(
+    call: &HlsCall,
+    job: &EncodingJob,
+    ffmpeg: &FfmpegBinary,
+    output: &Output,
+    request: &SegmentRequest,
+    start_number: i32,
+    wait_for: PathBuf,
+) -> Result<Arc<TranscodingJob>, ApiError> {
+    let state = &call.state;
+    let settings = EncodingSettings::read(&state.config).transcode();
+    let line = CommandLine {
+        job,
+        settings: &settings,
+        ffmpeg_version: &ffmpeg.version,
+    };
+    let arguments = line.hls(HlsOutput {
+        playlist: &output.playlist,
+        segment_length: request.segment_length,
+        event_playlist: false,
+        start_number: i64::from(start_number),
+    });
+    let log_folder = state.environment.paths.log_dir.clone();
+    let _ = tokio::fs::create_dir_all(&log_folder).await;
+    let source_id = job
+        .request
+        .media_source_id
+        .clone()
+        .unwrap_or_else(|| job.media_source.id.clone());
+    let start = JobStart {
+        identity: JobIdentity {
+            kind: TranscodingJobKind::Hls,
+            path: output.playlist.clone(),
+            play_session_id: job.request.play_session_id.clone(),
+            device_id: job.request.device_id.clone(),
+            live_stream_id: job.request.live_stream_id.clone(),
+        },
+        command: FfmpegCommand {
+            arguments,
+            working_directory: None,
+            log_file: transcode_manager::ffmpeg_log_file(&log_folder, log_prefix(job), &source_id),
+            runtime_ticks: job.media_source.run_time_ticks,
+            start_ticks: job.request.start_time_ticks,
+        },
+        wait_for: Some(wait_for),
+        settle: Duration::ZERO,
+        pacing: JobPacing::for_stream(&paced_stream(job, request.segment_length)),
+    };
+    state
+        .transcodes
+        .start(ffmpeg, start)
+        .await
+        .map_err(|error| {
+            tracing::error!("{error}");
+            ApiError::Exception(StatusCode::INTERNAL_SERVER_ERROR)
+        })
+}
+
+/// `FFmpeg.Transcode-`, or `Remux-`/`DirectStream-` when the video (and
+/// the audio) are copied.
+fn log_prefix(job: &EncodingJob) -> &'static str {
+    match (job.is_video_request, job.copies_video(), job.copies_audio()) {
+        (true, true, true) | (false, _, true) => "FFmpeg.Remux-",
+        (true, true, false) => "FFmpeg.DirectStream-",
+        _ => "FFmpeg.Transcode-",
+    }
+}
+
+/// The facts `JobPacing::for_stream` looks at.
+fn paced_stream(job: &EncodingJob, segment_length: i32) -> PacedStream {
+    let protocol = match job.media_source.protocol {
+        MediaProtocol::File => InputProtocol::File,
+        MediaProtocol::Http => InputProtocol::Http,
+        _ => InputProtocol::Other,
+    };
+    let input = match (&job.video_stream, job.media_source.video_type) {
+        (None, _) => StreamInput::Audio,
+        (Some(_), None | Some(VideoType::VideoFile)) => StreamInput::VideoFile,
+        (Some(_), Some(_)) => StreamInput::OtherVideo,
+    };
+    PacedStream {
+        protocol,
+        input,
+        runtime_ticks: job.media_source.run_time_ticks,
+        kind: TranscodingJobKind::Hls,
+        segment_length_seconds: i64::from(segment_length),
+    }
+}
+
+/// Ends a segment request when its response is done
+/// (`Response.OnCompleted`): the download position moves to the
+/// segment's end and the job's request count drops.
+struct SegmentServed {
+    manager: Arc<TranscodeManager>,
+    job: Arc<TranscodingJob>,
+    end_ticks: i64,
+}
+
+impl Drop for SegmentServed {
+    fn drop(&mut self) {
+        let position = self
+            .job
+            .download_position_ticks()
+            .map_or(self.end_ticks, |position| position.max(self.end_ticks));
+        self.job.set_download_position(position);
+        self.manager.end_request(&self.job);
+    }
+}
+
+/// `GetSegmentResult`: waits until the segment is complete (the next one
+/// exists or ffmpeg has stopped) and sends it.
+async fn serve(
+    call: &HlsCall,
+    output: &Output,
+    request: &SegmentRequest,
+    running: Option<Arc<TranscodingJob>>,
+    job: &EncodingJob,
+) -> Result<Response, ApiError> {
+    let path = output.segment(request.segment_id);
+    let guard = running.clone().map(|running| SegmentServed {
+        manager: Arc::clone(&call.state.transcodes),
+        job: running,
+        end_ticks: job.request.current_runtime_ticks + job.request.actual_segment_length_ticks,
+    });
+    if let Some(running) = &running {
+        wait_until_complete(output, request.segment_id, running).await;
+    }
+    if !tokio::fs::try_exists(&path).await.unwrap_or(false) {
+        tracing::warn!(path = %path.display(), "cannot serve an HLS segment that was never written");
+        return Err(ApiError::Exception(StatusCode::NOT_FOUND));
+    }
+    let content_type = mime_types::mime_type_or_octet_stream(&path.to_string_lossy());
+    let file = ServedFile {
+        path: &path,
+        content_type: &content_type,
+        download_name: None,
+    };
+    let keep: Box<dyn Any + Send + Sync> = match guard {
+        Some(guard) => Box::new(guard),
+        None => Box::new(()),
+    };
+    file_response::physical_file_keeping(&call.method, &call.headers, file, keep).await
+}
+
+/// Polls until segment `index` is complete or ffmpeg has stopped; a
+/// segment behind the encoder is complete already.
+async fn wait_until_complete(output: &Output, index: i32, running: &TranscodingJob) {
+    let path = output.segment(index);
+    let next = output.segment(index + 1);
+    let exists = |path: &Path| std::fs::metadata(path).is_ok();
+    if exists(&path) && !running.has_exited() {
+        let file = output.last_file().await;
+        let current = file.as_deref().and_then(Path::file_stem).and_then(|stem| {
+            stem.to_string_lossy()
+                .get(output.stem().len()..)
+                .and_then(|rest| rest.parse::<i32>().ok())
+        });
+        if current.is_some_and(|current| index < current) {
+            return;
+        }
+    }
+    while !running.has_exited() {
+        if exists(&path) && exists(&next) {
+            return;
+        }
+        tokio::select! {
+            () = tokio::time::sleep(SEGMENT_POLL) => {}
+            () = running.wait_exit() => {}
+        }
+    }
+}

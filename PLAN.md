@@ -963,6 +963,13 @@ are replaced by the GPU pipeline (Phase 16).
   - P12.3a4 HLS through ffmpeg: the master, variant and segment routes
     start, seek and restart jobs, wait for segments, count requests and
     record download positions.
+    - P12.3a4a `encoding.toml` read with Jellyfin's defaults for missing
+      keys (transcode and pacing settings); video and audio HLS through
+      ffmpeg: master and variant for ffmpeg choices, `GetDynamicSegment`
+      (output path, start, seek restart, wait, serve, request counts,
+      download positions).
+    - P12.3a4b `live.m3u8` (an ffmpeg event playlist) and the legacy
+      `HlsSegmentController` file routes over the transcode folder.
   - P12.3a5 Progressive streams through ffmpeg (a growing output file read
     as it is written, bytes downloaded recorded).
   - P12.3a6 Segment-parallel software encoding (ADR 0024): several ffmpeg

@@ -196,8 +196,9 @@ impl TranscodingJob {
         }
     }
 
-    /// `UnpauseTranscoding`: the resume key, when paused.
-    pub(crate) async fn resume_from_throttle(&self) {
+    /// `UnpauseTranscoding`: the resume key, when the throttler paused
+    /// ffmpeg (segment requests resume it).
+    pub async fn resume_from_throttle(&self) {
         let mut stdin = self.stdin.lock().await;
         let keys = {
             let state = self.lock();

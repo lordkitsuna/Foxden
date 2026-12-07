@@ -4,6 +4,7 @@
 //! keep it alive, the kill timer, the throttler and segment cleaner, and
 //! killing it with its files.
 
+use std::collections::HashMap;
 use std::fmt;
 use std::fs;
 use std::io;
@@ -113,6 +114,8 @@ pub struct TranscodeManager {
     /// The throttling and segment deletion settings.
     settings: PacingSource,
     jobs: Mutex<Vec<Arc<TranscodingJob>>>,
+    /// `LockAsync`'s locks, by output path.
+    locks: Mutex<HashMap<PathBuf, Arc<tokio::sync::Mutex<()>>>>,
 }
 
 impl fmt::Debug for TranscodeManager {
@@ -140,7 +143,26 @@ impl TranscodeManager {
             timings,
             settings,
             jobs: Mutex::default(),
+            locks: Mutex::default(),
         }
+    }
+
+    fn lock_table(&self) -> MutexGuard<'_, HashMap<PathBuf, Arc<tokio::sync::Mutex<()>>>> {
+        self.locks
+            .lock()
+            .expect("no code panics while holding the lock table")
+    }
+
+    /// `LockAsync`: one request at a time decides whether `path`'s job
+    /// starts or restarts.
+    pub async fn lock(&self, path: &Path) -> tokio::sync::OwnedMutexGuard<()> {
+        let lock = {
+            let mut locks = self.lock_table();
+            // Forget locks nobody holds or waits for.
+            locks.retain(|_, lock| Arc::strong_count(lock) > 1);
+            Arc::clone(locks.entry(path.to_path_buf()).or_default())
+        };
+        lock.lock_owned().await
     }
 
     fn jobs(&self) -> MutexGuard<'_, Vec<Arc<TranscodingJob>>> {

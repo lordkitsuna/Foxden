@@ -26,6 +26,8 @@ use crate::file_response;
 use crate::hls_jobs::HlsJobKey;
 use crate::hls_jobs::OpenRemux;
 use crate::hls_jobs::RemuxSlot;
+use crate::hls_transcode;
+use crate::hls_transcode::SegmentRequest;
 use crate::legacy_params::RequestKind;
 use crate::stream_request;
 use crate::stream_routes;
@@ -49,7 +51,7 @@ pub async fn audio_segment(call: HlsCall) -> Result<Response, ApiError> {
     segment(&call, RequestKind::Audio).await
 }
 
-/// `GetDynamicSegment` for a remux.
+/// `GetDynamicSegment`: made natively for a remux, else by ffmpeg.
 async fn segment(call: &HlsCall, kind: RequestKind) -> Result<Response, ApiError> {
     let name = segment_name(call.route_value("segmentId.container"))?;
     let job = call.job(kind, HlsAction::Segment).await?;
@@ -57,10 +59,7 @@ async fn segment(call: &HlsCall, kind: RequestKind) -> Result<Response, ApiError
         // "StartTimeTicks is not allowed.": an ArgumentException.
         return Err(ApiError::Exception(StatusCode::BAD_REQUEST));
     }
-    if stream_routes::choose_backend(&call.state, &job)? != BackendKind::NativeRemux {
-        // The ffmpeg backend runs jobs from P12.2 on.
-        return Err(stream_routes::no_transcoder());
-    }
+    let backend = stream_routes::choose_backend(&call.state, &job)?;
     let state = &call.state;
     let keyframes = state
         .database
@@ -72,6 +71,14 @@ async fn segment(call: &HlsCall, kind: RequestKind) -> Result<Response, ApiError
         keyframes: keyframes.as_ref(),
         user_agent: call.user_agent(),
     };
+    if backend == BackendKind::Ffmpeg {
+        let request = SegmentRequest {
+            segment_id: name.segment_id,
+            segment_length: variant.segment_length_seconds(),
+            extension: if variant.is_fmp4() { ".mp4" } else { ".ts" }.to_owned(),
+        };
+        return hls_transcode::segment(call, job, request).await;
+    }
     let plan = variant
         .plan()
         .ok_or(ApiError::Exception(StatusCode::INTERNAL_SERVER_ERROR))?;

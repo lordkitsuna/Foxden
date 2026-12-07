@@ -288,6 +288,11 @@ P12.3a3 builds whole command lines (jf-media `CommandLine`,
 `TranscodeSettings`: input options and seeking, inputs with external
 audio, maps, threads; HLS fMP4 and MPEG-TS, progressive video and audio),
 run end to end through jellyfin-ffmpeg.
+P12.3a4 is split into a and b. P12.3a4a serves video and audio HLS
+through ffmpeg (jf-api `hls_transcode`: Jellyfin's output paths, start,
+seek restarts, waiting for complete segments, request counts and
+download positions; `EncodingSettings` reads `encoding.toml` with
+Jellyfin's defaults for missing keys).
 Phase 7 (library scanning) is in progress: P7.0 gives jf-db a scan
 write path: batch saves (`ItemRepository::save_many`) and ancestor writes
 (`save_ancestors`, subtree moves in `set_ancestors`) that rewrite only
@@ -341,9 +346,7 @@ for P20.9. ADR 0012: wire shape stays exact, values parsed from user data
 may be corrected.
 
 ## Next
-P12.3a4: HLS through ffmpeg (the master, variant and segment routes start,
-seek and restart jobs with `TranscodeManager`, wait for segments, count
-requests, record download positions; `encoding.toml` read with
-Jellyfin's defaults for missing keys). Then a5 (progressive through
-ffmpeg), a6 (segment-parallel encoding, ADR 0024) and a7 (adaptive
-encoder presets, ADR 0025, which the user asked for on 2026-12-06).
+P12.3a4b: `live.m3u8` (an ffmpeg event playlist) and the legacy
+`HlsSegmentController` file routes over the transcode folder. Then a5
+(progressive through ffmpeg), a6 (segment-parallel encoding, ADR 0024)
+and a7 (adaptive encoder presets, ADR 0025).

@@ -16,7 +16,6 @@ use jf_core::mime_types;
 use jf_media::EncodingJob;
 use jf_media::HlsVariant;
 use jf_media::MasterPlaylist;
-use jf_media::media_backend::BackendKind;
 
 use crate::ApiError;
 use crate::ApiRoute;
@@ -107,13 +106,11 @@ async fn live_playlist(call: HlsCall) -> Result<Response, ApiError> {
     Err(stream_routes::no_transcoder())
 }
 
-/// `DynamicHlsHelper.GetMasterHlsPlaylist` for a remux.
+/// `DynamicHlsHelper.GetMasterHlsPlaylist`, the same whichever backend
+/// will make the segments (one must be able to).
 async fn master_playlist(call: &HlsCall, kind: RequestKind) -> Result<Response, ApiError> {
     let job = call.job(kind, HlsAction::Master).await?;
-    if stream_routes::choose_backend(&call.state, &job)? != BackendKind::NativeRemux {
-        // The ffmpeg backend runs jobs from P12.2 on.
-        return Err(stream_routes::no_transcoder());
-    }
+    stream_routes::choose_backend(&call.state, &job)?;
     let body = if call.method == Method::HEAD {
         String::new()
     } else {
@@ -134,14 +131,12 @@ async fn master_playlist(call: &HlsCall, kind: RequestKind) -> Result<Response, 
     Ok(response)
 }
 
-/// `GetVariantPlaylistInternal`: the segments of a remux, cut at the
-/// stored keyframes when the video is copied.
+/// `GetVariantPlaylistInternal`: the segments, cut at the stored
+/// keyframes when the video is copied, else of equal length (for either
+/// backend).
 async fn variant_playlist(call: &HlsCall, kind: RequestKind) -> Result<Response, ApiError> {
     let job = call.job(kind, HlsAction::Variant).await?;
-    if stream_routes::choose_backend(&call.state, &job)? != BackendKind::NativeRemux {
-        // The ffmpeg backend runs jobs from P12.2 on.
-        return Err(stream_routes::no_transcoder());
-    }
+    stream_routes::choose_backend(&call.state, &job)?;
     let keyframes = call
         .state
         .database

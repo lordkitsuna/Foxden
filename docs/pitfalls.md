@@ -735,3 +735,33 @@ SQL were never affected.
 - Not yet: 3D frame packing scale filters, Dolby Vision copy tags and
   dynamic HDR metadata removal on ffmpeg copies (P12.3b), tone mapping and
   burn-in (P12.4), `-map` options of overlays.
+
+## HLS through ffmpeg (jf-api `hls_transcode`, P12.3a4)
+
+- Master and variant playlists are the same for both backends; only the
+  segment route branches (`hls_segment::segment` → `hls_transcode` when
+  the chain picks ffmpeg). A transcode's master answers 200 as soon as an
+  ffmpeg was found; the segment then answers 500 if ffmpeg cannot start.
+- A playback's files are `<transcode folder>/<md5 of path, user agent,
+  device, play session>.m3u8` and `<md5><n>.<ext>`; the fMP4 header is
+  `<md5>-1.mp4`. Requesting the header (segment -1) starts ffmpeg at 0 and
+  waits until segment 0 is complete too (Jellyfin's wait for "the next
+  segment").
+- Restart rules (`GetDynamicSegment`): no running job, a segment behind
+  the newest file, or more than `24 / SegmentLength` segments ahead. A
+  restart stops the session's jobs keeping their files, deletes the
+  newest (half-written) segment and starts at `runtimeTicks` with
+  `-start_number`.
+- A served segment ends its request when the response body is dropped
+  (`file_response::physical_file_keeping` holds a guard): the download
+  position moves to the segment's end and `end_request` may arm the kill
+  timer. Do not end requests before the body is sent.
+- `encoding.toml` is read per job through `EncodingSettings` (missing
+  keys take Jellyfin's defaults and Dave750); the pacing source reads it
+  on every tick.
+- Test fixtures: `common::fixture` has a "found" ffmpeg at a path that
+  does not exist, so nothing depends on the ffmpeg 6.1 that happens to be
+  on this container's `$PATH`; `fixture_with_real_ffmpeg` uses
+  jellyfin-ffmpeg with 1.5 s ping timeouts.
+- Not yet: `live.m3u8` and the legacy segment routes (P12.3a4b),
+  progressive streams (P12.3a5).

@@ -115,12 +115,19 @@ impl ConfigStore {
     /// # Errors
     /// The file cannot be read or parsed.
     pub fn encoding(&self) -> Result<EncodingOptions, ConfigError> {
+        self.encoding_as()
+    }
+
+    /// `encoding.toml` read into `T` (a partial view whose missing keys
+    /// stay `None`), or `T::default()` without the file.
+    ///
+    /// # Errors
+    /// The file cannot be read or parsed.
+    pub fn encoding_as<T: DeserializeOwned + Default>(&self) -> Result<T, ConfigError> {
         let path = self.config_dir.join(ENCODING_FILE);
         let text = match fs::read_to_string(&path) {
             Ok(text) => text,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => {
-                return Ok(EncodingOptions::default());
-            }
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(T::default()),
             Err(source) => return Err(ConfigError::Io { path, source }),
         };
         toml::from_str(&text).map_err(|source| ConfigError::Parse { path, source })

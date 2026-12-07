@@ -17,13 +17,13 @@ use jf_library::scan::ScanCoordinator;
 use jf_media::backend_chain::BackendChain;
 use jf_media::backend_chain::FallbackPolicy;
 use jf_media::ffmpeg_binary::FfmpegBinary;
-use jf_media::job_pacing::PacingSettings;
 use jf_media::job_pacing::PacingSource;
 use jf_media::transcode_manager;
 use jf_media::transcode_manager::TranscodeManager;
 
 use crate::ConfigStore;
 use crate::HlsJobs;
+use crate::encoding_settings::EncodingSettings;
 use jf_providers::RemoteImageFetcher;
 
 use crate::ImageService;
@@ -241,19 +241,8 @@ fn subtitle_extraction_hook(extractions: Arc<SubtitleExtractions>) -> ProbeHook 
 }
 
 /// The throttling and segment deletion settings, read from the `encoding`
-/// configuration on every tick (Jellyfin's defaults when it cannot be
-/// read).
+/// configuration on every tick (Jellyfin's defaults for missing keys).
 fn pacing_source(config: &Arc<ConfigStore>) -> PacingSource {
     let config = Arc::clone(config);
-    Arc::new(move || {
-        config.encoding().map_or_else(
-            |_| PacingSettings::default(),
-            |options| PacingSettings {
-                enable_throttling: options.enable_throttling,
-                throttle_delay_seconds: options.throttle_delay_seconds,
-                enable_segment_deletion: options.enable_segment_deletion,
-                segment_keep_seconds: options.segment_keep_seconds,
-            },
-        )
-    })
+    Arc::new(move || EncodingSettings::read(&config).pacing())
 }

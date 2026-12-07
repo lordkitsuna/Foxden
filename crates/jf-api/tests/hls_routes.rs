@@ -186,23 +186,44 @@ async fn refused_requests(pool: PgPool) {
         (
             Some("admin-token"),
             master(&f, "&VideoCodec=hevc&AudioCodec=mp3"),
-            StatusCode::INTERNAL_SERVER_ERROR,
+            StatusCode::OK,
         ),
         (
             Some("admin-token"),
             master(&f, "&VideoCodec=h264&AudioCodec=aac"),
-            StatusCode::INTERNAL_SERVER_ERROR,
+            StatusCode::OK,
         ),
         (
             Some("admin-token"),
             master(&f, "&VideoCodec=hevc&AudioCodec=aac&Params=;;;;;;x"),
+            // A number that does not parse (`int.Parse` throws).
             StatusCode::INTERNAL_SERVER_ERROR,
         ),
     ];
+    // Transcodes get their playlists from the ffmpeg backend.
     for (token, uri, status) in cases {
         let answer = call(&f, "GET", &uri, token).await;
         assert_eq!(answer.status, status, "{uri}: {}", answer.body);
     }
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn transcodes_need_ffmpeg(pool: PgPool) {
+    let f = common::fixture_without_ffmpeg(pool).await;
+    hevc_heat(&f).await;
+    let answer = call(
+        &f,
+        "GET",
+        &master(&f, "&VideoCodec=h264&AudioCodec=aac"),
+        Some("admin-token"),
+    )
+    .await;
+    assert_eq!(
+        answer.status,
+        StatusCode::INTERNAL_SERVER_ERROR,
+        "no backend: {}",
+        answer.body
+    );
 }
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]

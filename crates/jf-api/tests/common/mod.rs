@@ -183,15 +183,45 @@ pub async fn add_user(
 
 pub async fn fixture(pool: PgPool) -> Fixture {
     // Boxed: the setup future is large (clippy `large_futures`).
-    Box::pin(build_fixture(pool, true)).await
+    Box::pin(build_fixture(pool, FfmpegSetup::Pretend)).await
 }
 
 /// The fixture of a server that found no ffmpeg at startup.
 pub async fn fixture_without_ffmpeg(pool: PgPool) -> Fixture {
-    Box::pin(build_fixture(pool, false)).await
+    Box::pin(build_fixture(pool, FfmpegSetup::Missing)).await
 }
 
-async fn build_fixture(pool: PgPool, with_ffmpeg: bool) -> Fixture {
+/// The fixture of a server with the real jellyfin-ffmpeg and short ping
+/// timeouts and delays; `None` when jellyfin-ffmpeg is not installed.
+pub async fn fixture_with_real_ffmpeg(pool: PgPool) -> Option<Fixture> {
+    let binary = real_ffmpeg()?;
+    Some(Box::pin(build_fixture(pool, FfmpegSetup::Real(binary))).await)
+}
+
+/// jellyfin-ffmpeg from `JELLYFIN_FFMPEG_DIR` or the tools folder.
+pub fn real_ffmpeg() -> Option<jf_media::ffmpeg_binary::FfmpegBinary> {
+    let dir = std::env::var_os("JELLYFIN_FFMPEG_DIR").map_or_else(
+        || std::path::PathBuf::from("/home/claude/tools/jellyfin-ffmpeg"),
+        std::path::PathBuf::from,
+    );
+    let ffmpeg = dir.join("ffmpeg");
+    if !ffmpeg.exists() {
+        return None;
+    }
+    let found = jf_media::ffmpeg_binary::FfmpegBinary::find(Some(&ffmpeg.to_string_lossy()), None);
+    Some(found.expect("jellyfin-ffmpeg is valid"))
+}
+
+/// Which ffmpeg the fixture's server has.
+enum FfmpegSetup {
+    /// One that was found but cannot run (no test depends on an ffmpeg
+    /// on `$PATH`).
+    Pretend,
+    Missing,
+    Real(jf_media::ffmpeg_binary::FfmpegBinary),
+}
+
+async fn build_fixture(pool: PgPool, ffmpeg: FfmpegSetup) -> Fixture {
     let dirs = tempfile::tempdir().expect("temp dir");
     let config = Arc::new(ConfigStore::open(dirs.path()).expect("config"));
     let mut server = (*config.server()).clone();
@@ -214,8 +244,22 @@ async fn build_fixture(pool: PgPool, with_ffmpeg: bool) -> Fixture {
         Arc::new(ServerIdentity::with_id(SERVER_ID.to_owned())),
         environment,
     );
-    if with_ffmpeg {
-        with_ffmpeg_found(&mut state);
+    match ffmpeg {
+        FfmpegSetup::Pretend => with_ffmpeg_found(&mut state),
+        FfmpegSetup::Missing => {}
+        FfmpegSetup::Real(binary) => {
+            state.ffmpeg = Some(binary);
+            let timings = jf_media::transcode_manager::TranscodeTimings {
+                progressive_ping: std::time::Duration::from_millis(1500),
+                hls_ping: std::time::Duration::from_millis(1500),
+                delete_delay: std::time::Duration::from_millis(50),
+                ..jf_media::transcode_manager::TranscodeTimings::default()
+            };
+            let settings = Arc::new(jf_media::job_pacing::PacingSettings::default);
+            state.transcodes = Arc::new(
+                jf_media::transcode_manager::TranscodeManager::new_with_timings(settings, timings),
+            );
+        }
     }
     let transcodes = Arc::clone(&state.transcodes);
     Fixture {
@@ -237,8 +281,8 @@ async fn build_fixture(pool: PgPool, with_ffmpeg: bool) -> Fixture {
 /// As if startup had found an ffmpeg: transcodes are offered.
 pub fn with_ffmpeg_found(state: &mut AppState) {
     state.ffmpeg = Some(jf_media::ffmpeg_binary::FfmpegBinary {
-        ffmpeg: "ffmpeg".into(),
-        ffprobe: "ffprobe".into(),
+        ffmpeg: "/nonexistent/jellyfin-ffmpeg".into(),
+        ffprobe: "/nonexistent/jellyfin-ffprobe".into(),
         version: vec![7, 1, 4],
         pause_key_supported: true,
     });
