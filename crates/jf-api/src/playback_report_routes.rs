@@ -286,8 +286,15 @@ async fn apply(
     if let Some(item) = item {
         let mut data = user_data_batch::stored_user_data(state, &user, &item).await?;
         let settings = resume_settings(state);
+        // `UserDataSaveReason.PlaybackProgress` is not announced.
+        let announced = !matches!(report, Report::Progress { .. });
         if update(&mut data, &item, &user, report, settings) {
             state.database.user_data().save(user.id, &data).await?;
+            if announced {
+                state
+                    .user_data_notifier
+                    .saved(user.id, std::slice::from_ref(&item));
+            }
         }
     }
     Ok(StatusCode::NO_CONTENT.into_response())

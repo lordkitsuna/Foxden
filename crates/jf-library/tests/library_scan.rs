@@ -156,6 +156,12 @@ async fn a_scan_saves_and_an_unchanged_rescan_writes_nothing(pool: PgPool) {
     assert_eq!(first.items, 3 + 2 + 1, "roots, two movies, a trailer");
     assert_eq!(first.unmatched, 1, "Ronin has no ids");
     assert!(first.rows_written > 0, "saved");
+    assert_eq!(first.changes.added.len(), 6, "every item is new");
+    assert!(
+        first.changes.updated.is_empty() && first.changes.removed.is_empty(),
+        "{:?}",
+        first.changes
+    );
     assert_eq!(
         fixture.kinds().await,
         [
@@ -208,6 +214,7 @@ async fn a_scan_saves_and_an_unchanged_rescan_writes_nothing(pool: PgPool) {
         "unchanged rescan: {second:?}, rows {changed:?}"
     );
     assert_eq!(second.removed, 0, "nothing removed");
+    assert!(second.changes.is_empty(), "no change: {:?}", second.changes);
     assert_eq!(after, before, "no row rewritten");
 }
 
@@ -254,6 +261,18 @@ async fn vanished_files_are_removed_but_not_from_unreadable_folders(pool: PgPool
     fs::remove_dir_all(fixture.media().join("Heat (1995)")).expect("remove movie");
     let report = fixture.scan(100).await;
     assert_eq!(report.removed, 2, "the movie and its trailer");
+    let mut removed: Vec<(ItemKind, bool)> = report
+        .changes
+        .removed
+        .iter()
+        .map(|item| (item.kind, item.parent_id.is_some()))
+        .collect();
+    removed.sort_by_key(|(kind, _)| kind.as_str());
+    assert_eq!(
+        removed,
+        [(ItemKind::Movie, true), (ItemKind::Video, false)],
+        "reported with their folders; an extra has an owner instead"
+    );
     assert!(
         !fixture
             .kinds()
@@ -332,6 +351,7 @@ async fn the_coordinator_scans_on_request(pool: PgPool) {
         parallelism: 2,
         metadata_country_code: "US".to_owned(),
         probe_hook: None,
+        change_hook: None,
         local_providers: local_providers(),
         content_types: Vec::new(),
     };
@@ -494,6 +514,7 @@ impl Background {
             parallelism: 2,
             metadata_country_code: "US".to_owned(),
             probe_hook: None,
+            change_hook: None,
             local_providers: local_providers(),
             content_types: Vec::new(),
         };

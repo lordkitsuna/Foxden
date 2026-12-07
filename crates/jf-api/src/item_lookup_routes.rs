@@ -144,6 +144,7 @@ async fn apply_search_result(
         item.provider_ids = kept;
         item.dates.date_last_saved = Some(Utc::now());
         state.database.items().save(&item).await?;
+        state.library_change_notifier.updated(&state.config, &item);
     }
     state.scans.request_refresh(RefreshScope {
         root: item.id,

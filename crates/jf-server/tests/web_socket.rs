@@ -23,6 +23,7 @@ use sqlx::PgPool;
 use tempfile::TempDir;
 use tokio::net::TcpListener;
 use tokio_tungstenite::tungstenite::Message;
+use tokio_util::sync::CancellationToken;
 use tower::ServiceExt;
 use uuid::Uuid;
 
@@ -38,6 +39,8 @@ async fn fixture(pool: PgPool) -> Fixture {
     let config = Arc::new(ConfigStore::open(dirs.path()).expect("config"));
     let mut server = (*config.server()).clone();
     server.is_startup_wizard_completed = true;
+    // Library changes are sent at once.
+    server.library_update_duration = 0;
     config.save_server(server).expect("save");
     let database = Database::from_pool(pool.clone()).await.expect("database");
     let admin = Uuid::new_v4();
@@ -71,6 +74,7 @@ async fn fixture(pool: PgPool) -> Fixture {
         )),
         Arc::new(ServerEnvironment::for_dir(dirs.path())),
     );
+    spawn_background_tasks(&state);
     let app = jf_server::app(state.clone(), &dirs.path().join("web"));
     let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
     let address = listener.local_addr().expect("address").to_string();
@@ -82,6 +86,21 @@ async fn fixture(pool: PgPool) -> Fixture {
         address,
         _dirs: dirs,
     }
+}
+
+/// The scan loop and the notifiers, as the server runs them (they end
+/// with the test runtime).
+fn spawn_background_tasks(state: &AppState) {
+    let scans = Arc::clone(&state.scans);
+    tokio::spawn(async move {
+        scans
+            .run(Duration::from_secs(3600), CancellationToken::new())
+            .await;
+    });
+    tokio::spawn(jf_api::run_change_notifications(
+        state.clone(),
+        CancellationToken::new(),
+    ));
 }
 
 type Socket =
@@ -120,6 +139,76 @@ async fn sessions(f: &Fixture) -> Vec<Value> {
         .expect("body");
     let list: Value = serde_json::from_slice(&bytes).expect("JSON");
     list.as_array().expect("list").clone()
+}
+
+/// The next message of `message_type`, skipping others.
+async fn next_of_type(socket: &mut Socket, message_type: &str) -> Value {
+    loop {
+        let message = next_json(socket).await;
+        if message["MessageType"] == message_type {
+            return message;
+        }
+    }
+}
+
+/// An administrator's request; the status and the JSON answer (null for
+/// none).
+async fn call(f: &Fixture, method: &str, uri: &str, body: Option<Value>) -> (StatusCode, Value) {
+    let request = Request::builder()
+        .method(method)
+        .uri(uri)
+        .header(header::AUTHORIZATION, "MediaBrowser Token=\"admin-token\"")
+        .header(header::CONTENT_TYPE, "application/json");
+    let body = body.map_or_else(Body::empty, |body| Body::from(body.to_string()));
+    let response = f
+        .app
+        .clone()
+        .oneshot(request.body(body).expect("request"))
+        .await
+        .expect("infallible");
+    let status = response.status();
+    let bytes = body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .expect("body");
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
+}
+
+/// A movie library holding "Heat (1995)", scanned; the library's folder.
+async fn add_movie_library(f: &Fixture) -> std::path::PathBuf {
+    let folder = f._dirs.path().join("films");
+    let movie = folder.join("Heat (1995)/Heat (1995).mkv");
+    std::fs::create_dir_all(movie.parent().expect("parent")).expect("movie folder");
+    std::fs::write(&movie, "x").expect("movie file");
+    let uri = format!(
+        "/Library/VirtualFolders?name=Movies&collectionType=movies&paths={}",
+        folder.display()
+    );
+    let added = call(f, "POST", &uri, None).await.0;
+    assert_eq!(added, StatusCode::NO_CONTENT, "library added");
+    let refreshed = call(f, "POST", "/Library/Refresh", None).await.0;
+    assert_eq!(refreshed, StatusCode::NO_CONTENT, "scanned");
+    folder
+}
+
+/// The id (`N` format) of the one library.
+async fn library_id(f: &Fixture) -> String {
+    let (status, folders) = call(f, "GET", "/Library/VirtualFolders", None).await;
+    assert_eq!(status, StatusCode::OK, "libraries");
+    let id = folders[0]["ItemId"].as_str().expect("library id");
+    id.replace('-', "")
+}
+
+/// The id of the one item of `kind`.
+async fn only_id(f: &Fixture, kind: &str) -> String {
+    let uri = format!("/Items?Recursive=true&IncludeItemTypes={kind}");
+    let (status, list) = call(f, "GET", &uri, None).await;
+    assert_eq!(status, StatusCode::OK, "items");
+    let items = list["Items"].as_array().expect("items");
+    assert_eq!(items.len(), 1, "one {kind}: {list}");
+    items[0]["Id"].as_str().expect("id").to_owned()
 }
 
 fn is_message_id(value: &Value) -> bool {
@@ -276,6 +365,9 @@ async fn session_lists_follow_session_events(pool: PgPool) {
         .send(Message::text(r#"{"MessageType":"KeepAlive"}"#))
         .await
         .expect("sent");
+    // Messages are handled in order: once the keep-alive is answered,
+    // the subscription has ended.
+    assert_eq!(next_json(&mut socket).await["MessageType"], "KeepAlive");
     let response = f
         .app
         .clone()
@@ -283,7 +375,71 @@ async fn session_lists_follow_session_events(pool: PgPool) {
         .await
         .expect("infallible");
     assert_eq!(response.status(), StatusCode::NO_CONTENT);
-    assert_eq!(next_json(&mut socket).await["MessageType"], "KeepAlive");
     let quiet = tokio::time::timeout(Duration::from_millis(300), socket.next()).await;
     assert!(quiet.is_err(), "no list after SessionsStop: {quiet:?}");
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn user_data_changes_reach_the_users_sessions(pool: PgPool) {
+    let f = fixture(pool).await;
+    add_movie_library(&f).await;
+    let movie = only_id(&f, "Movie").await;
+    let library = library_id(&f).await;
+    let mut socket = connect(&f, "?api_key=admin-token&deviceId=admin-dev").await;
+    let uri = format!("/UserFavoriteItems/{movie}");
+    assert_eq!(call(&f, "POST", &uri, None).await.0, StatusCode::OK);
+    let changed = next_of_type(&mut socket, "UserDataChanged").await;
+    assert!(is_message_id(&changed["MessageId"]), "{changed}");
+    let data = &changed["Data"];
+    let users = sessions(&f).await;
+    assert_eq!(data["UserId"], users[0]["UserId"], "the admin");
+    let list = data["UserDataList"].as_array().expect("list");
+    let items: Vec<&str> = list
+        .iter()
+        .filter_map(|entry| entry["ItemId"].as_str())
+        .collect();
+    assert_eq!(
+        items,
+        [movie.as_str(), library.as_str()],
+        "the item, then its parent"
+    );
+    assert_eq!(list[0]["IsFavorite"], true);
+    // Progress reports are not announced.
+    let progress = serde_json::json!({ "ItemId": movie, "PositionTicks": 10_000_000 });
+    let reported = call(&f, "POST", "/Sessions/Playing/Progress", Some(progress)).await;
+    assert_eq!(reported.0, StatusCode::NO_CONTENT);
+    let quiet = tokio::time::timeout(
+        Duration::from_millis(1200),
+        next_of_type(&mut socket, "UserDataChanged"),
+    )
+    .await;
+    assert!(quiet.is_err(), "no message for progress: {quiet:?}");
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn library_changes_reach_sessions(pool: PgPool) {
+    let f = fixture(pool).await;
+    let mut socket = connect(&f, "?api_key=admin-token&deviceId=admin-dev").await;
+    let folder = add_movie_library(&f).await;
+    let movie = only_id(&f, "Movie").await;
+    let library = library_id(&f).await;
+    let changed = next_of_type(&mut socket, "LibraryChanged").await;
+    assert!(is_message_id(&changed["MessageId"]), "{changed}");
+    let data = &changed["Data"];
+    let has = |field: &str, id: &str| {
+        data[field]
+            .as_array()
+            .is_some_and(|ids| ids.iter().any(|value| value == id))
+    };
+    assert!(has("ItemsAdded", &movie), "{data}");
+    assert!(has("FoldersAddedTo", &library), "{data}");
+    assert!(has("CollectionFolders", &library), "{data}");
+    assert_eq!(data["IsEmpty"], false);
+    std::fs::remove_dir_all(folder.join("Heat (1995)")).expect("remove movie");
+    let refreshed = call(&f, "POST", "/Library/Refresh", None).await.0;
+    assert_eq!(refreshed, StatusCode::NO_CONTENT);
+    let changed = next_of_type(&mut socket, "LibraryChanged").await;
+    let data = &changed["Data"];
+    let removed = data["ItemsRemoved"].as_array().expect("removed");
+    assert!(removed.iter().any(|id| id == movie.as_str()), "{data}");
 }

@@ -276,6 +276,7 @@ async fn update(
     change(&mut data);
     state.database.user_data().save(user.id, &data).await?;
     let items = std::slice::from_ref(&item);
+    state.user_data_notifier.saved(user.id, items);
     let batch = UserDataBatch::load(state, &user, items, &DtoOptions::default()).await?;
     Ok(batch.user_data(&item, false).0)
 }

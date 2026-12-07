@@ -474,6 +474,27 @@ processing request.". A `{userId}` that is not a GUID is a validation 400
   interval has passed since their last list. Administrators and API
   keys get every session, other users the sessions they are in (primary
   or additional user). Playback events join with P14.2.
+- `UserDataChanged` (`UserDataChangeNotifier`): a save of a user's data
+  for an item (played, unplayed, favourite, rating, `UserData` updates,
+  playback start and stop; never playback progress) queues the item and
+  its owner or parent; 500 ms after the last save the user's sessions
+  get `{"Data":{"UserDataList":[UserItemDataDto...],"UserId":"<N>"},
+  "MessageId":"<new>","MessageType":"UserDataChanged"}`, one entry per
+  item in order, with `ItemId`, as `GET /UserItems/{id}/UserData` shows
+  it. Marking a folder played queues every item it marked and their
+  parents, not the folder.
+- `LibraryChanged` (`LibraryChangedNotifier`): items a scan adds,
+  changes (row or probed media) or removes, and items edited through the
+  API (metadata, images, identify, subtitles), are queued, leaving out
+  by-name items other than artists and non-folders without a path. Once
+  `LibraryUpdateDuration` seconds (30) pass with no further change,
+  every user with a session (its primary user) gets a `LibraryUpdateInfo`
+  of `N`-format ids: added, updated (minus added) and the folders added
+  to or removed from that the user may see, removed items always, the
+  physical root as the user root, `CollectionFolders` = every library of
+  the user when a folder other than the root gained or lost items;
+  nothing when all lists are empty. Not announced yet: removing a
+  library, collection and playlist edits.
 - `GET /Sessions` (`[Authorize]`): `deviceId` (ignoring case);
   `controllableByUserId` (another user than the caller needs an
   administrator: `SecurityException` 403; the empty GUID means the caller)

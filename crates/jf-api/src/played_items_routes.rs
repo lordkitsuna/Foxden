@@ -72,12 +72,14 @@ async fn mark_played(
         .legacy_date_time("datePlayed")?
         .map(|date| date.into_datetime());
     let (user, item) = user_and_item(&state, &authorized, target).await?;
-    let keys = played_keys(&state, &user, &item, true).await?;
+    let marked = marked_items(&state, &user, &item, Played::Yes).await?;
+    let keys = user_data_keys(&marked);
     state
         .database
         .user_data()
         .mark_played(user.id, &keys, date_played, Utc::now())
         .await?;
+    state.user_data_notifier.saved(user.id, &marked);
     negotiation.json(&user_data_dto(&state, &user, &item).await?)
 }
 
@@ -89,12 +91,14 @@ async fn mark_unplayed(
     negotiation: Negotiation,
 ) -> Result<Response, ApiError> {
     let (user, item) = user_and_item(&state, &authorized, target).await?;
-    let keys = played_keys(&state, &user, &item, false).await?;
+    let marked = marked_items(&state, &user, &item, Played::No).await?;
+    let keys = user_data_keys(&marked);
     state
         .database
         .user_data()
         .mark_unplayed(user.id, &keys)
         .await?;
+    state.user_data_notifier.saved(user.id, &marked);
     negotiation.json(&user_data_dto(&state, &user, &item).await?)
 }
 
@@ -115,18 +119,25 @@ async fn user_and_item(
     Ok((user, item))
 }
 
-/// The user data keys to mark: the item's own, or for a folder those of
-/// every non-folder item below it the user may see (`Folder.MarkPlayed`:
-/// missing episodes only for users who display them, never unaired ones;
-/// `MarkUnplayed` takes all).
-async fn played_keys(
+/// Which way an item is marked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Played {
+    Yes,
+    No,
+}
+
+/// The items to mark: the item, or for a folder every non-folder item
+/// below it the user may see (`Folder.MarkPlayed`: missing episodes only
+/// for users who display them, never unaired ones; `MarkUnplayed` takes
+/// all).
+async fn marked_items(
     state: &AppState,
     user: &UserDetails,
     item: &Item,
-    played: bool,
-) -> Result<Vec<String>, ApiError> {
+    played: Played,
+) -> Result<Vec<Item>, ApiError> {
     if !item.is_folder {
-        return Ok(vec![item.user_data_key.clone()]);
+        return Ok(vec![item.clone()]);
     }
     // Playlists and collections mark their linked items (ADR 0016).
     let (parent, ids) = if matches!(item.kind, ItemKind::Playlist | ItemKind::BoxSet) {
@@ -144,20 +155,24 @@ async fn played_keys(
         parent,
         ids,
         is_folder: Some(false),
-        is_virtual: (played && !user.display_missing_episodes).then_some(false),
+        is_virtual: (played == Played::Yes && !user.display_missing_episodes).then_some(false),
         total_count: TotalCount::Skip,
         ..ItemQuery::default()
     };
     let today = Utc::now();
-    let items = state.database.items().query(&query).await?.items;
-    let mut keys = Vec::with_capacity(items.len());
-    for child in items {
-        if played && is_virtual_unaired(&child, today) {
-            continue;
-        }
-        keys.push(child.user_data_key);
+    let mut items = state.database.items().query(&query).await?.items;
+    if played == Played::Yes {
+        items.retain(|child| !is_virtual_unaired(child, today));
     }
-    Ok(keys)
+    Ok(items)
+}
+
+/// The items' user data keys.
+fn user_data_keys(items: &[Item]) -> Vec<String> {
+    items
+        .iter()
+        .map(|item| item.user_data_key.clone())
+        .collect()
 }
 
 /// A missing episode that has not aired (`IsUnaired`: premiering today or

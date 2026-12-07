@@ -12,6 +12,7 @@ use jf_db::Database;
 use jf_library::build::ContentTypeOverride;
 use jf_library::build::ProbeHook;
 use jf_library::build::SortSettings;
+use jf_library::scan::ChangeHook;
 use jf_library::scan::ScanConfig;
 use jf_library::scan::ScanConfigSource;
 use jf_library::scan::ScanCoordinator;
@@ -44,8 +45,10 @@ use crate::ServerEnvironment;
 use crate::ServerWarnings;
 use crate::SessionRegistry;
 use crate::SubtitleExtractions;
+use crate::library_change_notifier::LibraryChangeNotifier;
 use crate::session_sockets::SessionSockets;
 use crate::sessions_listener::SessionsListener;
+use crate::user_data_notifier::UserDataNotifier;
 
 /// The encoder speeds file in the internal data folder.
 const ENCODER_SPEEDS_FILE: &str = "encoder-speeds.txt";
@@ -67,6 +70,10 @@ pub struct AppState {
     pub session_sockets: Arc<SessionSockets>,
     /// The sockets following the session list (`SessionsStart`).
     pub sessions_listener: Arc<SessionsListener>,
+    /// `UserDataChanged` messages waiting to be sent.
+    pub user_data_notifier: Arc<UserDataNotifier>,
+    /// `LibraryChanged` messages waiting to be sent.
+    pub library_change_notifier: Arc<LibraryChangeNotifier>,
     /// Pending and authorized QuickConnect requests.
     pub quick_connect: Arc<QuickConnect>,
     /// Failed logins per client address.
@@ -120,13 +127,17 @@ impl AppState {
             environment.paths.internal_data_dir(),
         ));
         let metadata_providers = Arc::new(MetadataProviders::new());
+        let library_change_notifier = Arc::new(LibraryChangeNotifier::new());
         let scans = Arc::new(ScanCoordinator::new(
             database.clone(),
             scan_config_source(
                 Arc::clone(&config),
                 Arc::clone(&environment),
-                Arc::clone(&subtitle_extractions),
-                Arc::clone(&metadata_providers),
+                ScanHooks {
+                    subtitle_extractions: Arc::clone(&subtitle_extractions),
+                    providers: Arc::clone(&metadata_providers),
+                    library_changes: Arc::clone(&library_change_notifier),
+                },
             ),
         ));
         let transcodes = Arc::new(TranscodeManager::new(pacing_source(&config)));
@@ -138,6 +149,8 @@ impl AppState {
             sessions: Arc::new(SessionRegistry::new()),
             session_sockets: Arc::new(SessionSockets::new()),
             sessions_listener: Arc::new(SessionsListener::new()),
+            user_data_notifier: Arc::new(UserDataNotifier::new()),
+            library_change_notifier,
             quick_connect: Arc::new(QuickConnect::new()),
             login_throttle: Arc::new(LoginThrottle::new()),
             scans,
@@ -267,14 +280,26 @@ impl AppState {
     }
 }
 
+/// What scans run besides the scan itself.
+struct ScanHooks {
+    subtitle_extractions: Arc<SubtitleExtractions>,
+    providers: Arc<MetadataProviders>,
+    library_changes: Arc<LibraryChangeNotifier>,
+}
+
 /// Scan settings read from the live server configuration.
 fn scan_config_source(
     config: Arc<ConfigStore>,
     environment: Arc<ServerEnvironment>,
-    subtitle_extractions: Arc<SubtitleExtractions>,
-    providers: Arc<MetadataProviders>,
+    hooks: ScanHooks,
 ) -> ScanConfigSource {
-    let probe_hook = subtitle_extraction_hook(subtitle_extractions);
+    let probe_hook = subtitle_extraction_hook(hooks.subtitle_extractions);
+    let change_hook = {
+        let config = Arc::clone(&config);
+        let notifier = hooks.library_changes;
+        ChangeHook::new(move |changes| notifier.record(&config, changes))
+    };
+    let providers = hooks.providers;
     Arc::new(move || {
         let server = config.server();
         let case = |sensitive: bool| {
@@ -304,6 +329,7 @@ fn scan_config_source(
             parallelism,
             metadata_country_code: server.metadata_country_code.clone(),
             probe_hook: Some(probe_hook.clone()),
+            change_hook: Some(change_hook.clone()),
             local_providers: providers.local().to_vec(),
             content_types: content_type_overrides(&server),
         }

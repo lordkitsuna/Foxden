@@ -2933,3 +2933,21 @@ commit hashes here; `git log --oneline` has them.
   Watching and Next Up until played again), P14.2c (played once past
   the end credits) and the matching jf-web items added at the user's
   request.
+
+## P14.1b2 UserDataChanged and LibraryChanged
+
+- jf-api `ChangeBatcher` (a batch due a set time after its latest
+  change, like the notifiers' timers), `UserDataNotifier` (500 ms; user
+  data saves from the played, favourite, rating, `UserData` and playback
+  routes, progress left out) and `LibraryChangeNotifier`
+  (`LibraryUpdateDuration`; per user, visibility-filtered ids).
+  `run_change_notifications` sends their batches; jf-server spawns it
+  next to the scan loop.
+- jf-library `ScanReport::changes` (`LibraryChanges`: added, changed and
+  removed items with their folders) and `ScanConfig::change_hook`
+  (`ChangeHook`), run after each library scan that changed items.
+- The played routes mark items (`marked_items`, a `Played` enum instead
+  of a bool); `SessionRegistry` finds a user's sessions and the primary
+  users; `session_events::send_to_user`.
+- Fixed a race in the P14.1b1 session list test (capabilities posted
+  before the server had read `SessionsStop`).

@@ -186,6 +186,7 @@ async fn delete(
             file.hidden_sidecars.push(path);
         }
         state.database.items().save(&item).await?;
+        state.library_change_notifier.updated(&state.config, &item);
     }
     refresh(&state, item.id).await?;
     Ok(StatusCode::NO_CONTENT.into_response())

@@ -174,6 +174,9 @@ async fn respond(
         let mut data = user_data_batch::stored_user_data(state, &user, &item).await?;
         apply_update(&mut data, update)?;
         state.database.user_data().save(user.id, &data).await?;
+        state
+            .user_data_notifier
+            .saved(user.id, std::slice::from_ref(&item));
     }
     // `GetUserDataDto(item, user)`: no item DTO, so no recursive count.
     let items = std::slice::from_ref(&item);

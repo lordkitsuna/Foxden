@@ -188,6 +188,38 @@ impl SessionRegistry {
         self.lock().sessions.values().cloned().collect()
     }
 
+    /// The ids of the sessions the user is in, as primary or additional
+    /// user (`SessionInfo.ContainsUser`).
+    #[must_use]
+    pub fn session_ids_of_user(&self, user_id: Uuid) -> Vec<String> {
+        let user_id = JfGuid::from(user_id);
+        let mut ids = Vec::new();
+        for session in self.lock().sessions.values() {
+            let additional = session
+                .additional_users
+                .iter()
+                .flatten()
+                .any(|user| user.user_id == user_id);
+            if session.user_id == user_id || additional {
+                ids.extend(session.id.clone());
+            }
+        }
+        ids
+    }
+
+    /// The sessions' primary users, each once (none for API keys).
+    #[must_use]
+    pub fn primary_user_ids(&self) -> Vec<Uuid> {
+        let mut users: Vec<Uuid> = Vec::new();
+        for session in self.lock().sessions.values() {
+            let user = session.user_id.into_uuid();
+            if !user.is_nil() && !users.contains(&user) {
+                users.push(user);
+            }
+        }
+        users
+    }
+
     /// How many sessions belong to the user.
     #[must_use]
     pub fn count_for_user(&self, user_id: Uuid) -> usize {

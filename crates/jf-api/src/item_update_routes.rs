@@ -166,6 +166,7 @@ async fn save_rated(state: &AppState, item: &mut Item, country: &str) -> Result<
     jf_library::build::assign_parental_rating(item, &parents, country);
     item.dates.date_last_saved = Some(Utc::now());
     state.database.items().save(item).await?;
+    state.library_change_notifier.updated(&state.config, item);
     Ok(())
 }
 

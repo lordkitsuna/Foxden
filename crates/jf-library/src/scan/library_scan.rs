@@ -46,6 +46,8 @@ use crate::build::SortSettings;
 use crate::metadata::AudioTagOptions;
 use crate::metadata::CustomDelimiters;
 use crate::metadata::PersonIds;
+use crate::scan::ChangedItem;
+use crate::scan::LibraryChanges;
 use crate::walk;
 use crate::walk::WalkOptions;
 
@@ -96,6 +98,8 @@ pub struct ScanReport {
     pub unmatched: usize,
     /// Media folders that could not be read (removals were skipped).
     pub unreadable_folders: Vec<PathBuf>,
+    /// The items added, changed and removed.
+    pub changes: LibraryChanges,
 }
 
 /// Scans `library`; `progress` gets the share done, 0 to 100.
@@ -146,9 +150,10 @@ pub async fn scan_library(
     progress(80.0);
     report.items = items.len();
     report.unmatched = unmatched(&items);
+    report.changes = changes(&stored, &items);
     report.rows_written = save(database, &items).await?;
     if report.unreadable_folders.is_empty() {
-        report.removed = remove_gone(database, &stored, &items).await?;
+        report.removed = remove_gone(database, &stored, &items, &mut report.changes).await?;
     }
     progress(100.0);
     Ok(report)
@@ -250,20 +255,40 @@ async fn stored_items(
     Ok(stored.into_iter().map(|item| (item.id, item)).collect())
 }
 
-/// Deletes the stored items the scan no longer found; their number.
+/// Deletes the stored items the scan no longer found (into
+/// `changes.removed`); their number.
 async fn remove_gone(
     database: &Database,
     stored: &HashMap<ItemId, Item>,
     items: &[ScannedItem],
+    changes: &mut LibraryChanges,
 ) -> Result<u64, LibraryError> {
     let found: HashSet<ItemId> = items.iter().map(|scanned| scanned.item.id).collect();
-    // Collections are kept as rows, never found on disk (ADR 0016).
-    let gone: Vec<ItemId> = stored
-        .values()
-        .filter(|item| !found.contains(&item.id) && item.kind != ItemKind::BoxSet)
-        .map(|item| item.id)
-        .collect();
+    let mut gone = Vec::new();
+    for item in stored.values() {
+        // Collections are kept as rows, never found on disk (ADR 0016).
+        if !found.contains(&item.id) && item.kind != ItemKind::BoxSet {
+            gone.push(item.id);
+            changes.removed.push(ChangedItem::from_item(item));
+        }
+    }
     Ok(database.items().delete_many(&gone).await?)
+}
+
+/// The items new to the database and those whose row or media changed
+/// (Jellyfin's `ItemAdded` and `ItemUpdated`).
+fn changes(stored: &HashMap<ItemId, Item>, items: &[ScannedItem]) -> LibraryChanges {
+    let mut changes = LibraryChanges::default();
+    for scanned in items {
+        match stored.get(&scanned.item.id) {
+            None => changes.added.push(ChangedItem::from_item(&scanned.item)),
+            Some(previous) if *previous != scanned.item || scanned.media.is_some() => {
+                changes.updated.push(ChangedItem::from_item(&scanned.item));
+            }
+            Some(_) => {}
+        }
+    }
+    changes
 }
 
 /// `carry_over` for every item already stored.

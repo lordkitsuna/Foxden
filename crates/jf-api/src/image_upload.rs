@@ -102,6 +102,7 @@ pub async fn attach_image(
     }
     item.images.push(image);
     state.database.items().save_images(item).await?;
+    state.library_change_notifier.updated(&state.config, item);
     Ok(())
 }
 

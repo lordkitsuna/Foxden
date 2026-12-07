@@ -427,6 +427,10 @@ rules across every crate, oversized modules split).
 P14.1a serves the WebSocket: keep-alive and the session bound to it.
 
 P14.1b1 sends live session lists over the socket (`SessionsStart`).
+P14.1b2 sends `UserDataChanged` and `LibraryChanged` as changes settle
+(docs/wire-format.md); library removal and collection/playlist edits
+are not announced yet.
 
 ## Next
-P14.1b2: `UserDataChanged` and `LibraryChanged` over the socket.
+P14.1b3: `RefreshProgress` and `ServerShuttingDown`/`Restarting` over
+the socket.

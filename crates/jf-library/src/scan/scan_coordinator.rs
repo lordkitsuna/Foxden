@@ -38,6 +38,7 @@ use crate::build::RefreshScope;
 use crate::build::SortSettings;
 use crate::scan;
 use crate::scan::ByNameSettings;
+use crate::scan::ChangeHook;
 use crate::scan::ScanSettings;
 
 /// The server settings a scan reads, fetched afresh for every scan.
@@ -59,6 +60,8 @@ pub struct ScanConfig {
     pub metadata_country_code: String,
     /// Run on each probed media file (the server's subtitle extraction).
     pub probe_hook: Option<ProbeHook>,
+    /// Told what each library scan changed (the server's notifications).
+    pub change_hook: Option<ChangeHook>,
     /// The local metadata providers (`NfoProvider` alone by default).
     pub local_providers: Vec<Arc<dyn LocalMetadataProvider>>,
     /// Folders whose content type was set (`ContentTypes`).
@@ -385,7 +388,20 @@ impl LibraryScan {
         lock_progress(&self.progress).active.remove(&id);
         let name = &self.library.name;
         match result {
-            Ok(done) => tracing::info!(library = %name, ?done, "library scanned"),
+            Ok(done) => {
+                tracing::info!(
+                    library = %name,
+                    items = done.items,
+                    rows_written = done.rows_written,
+                    removed = done.removed,
+                    "library scanned"
+                );
+                if let Some(hook) = &self.config.change_hook
+                    && !done.changes.is_empty()
+                {
+                    hook.run(&done.changes);
+                }
+            }
             Err(error) => tracing::error!(library = %name, %error, "library scan failed"),
         }
     }

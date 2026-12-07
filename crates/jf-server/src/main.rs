@@ -87,6 +87,7 @@ async fn run() -> anyhow::Result<bool> {
     spawn_signal_watch(&mut supervisor);
     let state = app_state(&options, &paths, config, database.clone(), shutdown.clone())?;
     spawn_library_scans(&mut supervisor, &state);
+    spawn_change_notifications(&mut supervisor, &state);
 
     let environment = Arc::clone(&state.environment);
     let app = jf_server::app(state, &paths.web_dir);
@@ -192,6 +193,15 @@ fn spawn_library_scans(supervisor: &mut TaskSupervisor, state: &AppState) {
     let scans = Arc::clone(&state.scans);
     supervisor.spawn("library-monitor", |token| async move {
         jf_library::scan::run_library_monitor(database, scans, settings, token).await;
+        Ok(())
+    });
+}
+
+/// Sends `UserDataChanged` and `LibraryChanged` as changes settle.
+fn spawn_change_notifications(supervisor: &mut TaskSupervisor, state: &AppState) {
+    let state = state.clone();
+    supervisor.spawn("change-notifications", |token| async move {
+        jf_api::run_change_notifications(state, token).await;
         Ok(())
     });
 }

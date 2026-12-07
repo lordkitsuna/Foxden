@@ -212,6 +212,7 @@ async fn update_index(
     if let (Some(first), Some(second)) = (at(index), at(new_index)) {
         item.images.swap(first, second);
         state.database.items().save_images(&item).await?;
+        state.library_change_notifier.updated(&state.config, &item);
     }
     Ok(StatusCode::NO_CONTENT.into_response())
 }
@@ -251,5 +252,6 @@ async fn remove(
         });
     }
     state.database.items().save_images(&item).await?;
+    state.library_change_notifier.updated(&state.config, &item);
     Ok(StatusCode::NO_CONTENT.into_response())
 }
