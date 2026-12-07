@@ -971,6 +971,13 @@ are replaced by the GPU pipeline (Phase 16).
     progress); behind a `transcoding.toml` setting, off by default;
     benchmark startup, seeking and x265/SVT-AV1 real-time speed on a
     large source before deciding the default.
+  - P12.3a7 Encoder presets that adapt to the host (ADR 0025): read
+    ffmpeg's `speed=`, learn per host the speed of each (resolution,
+    codecs, preset) under load, start software encodes at the slowest
+    preset that keeps a safe margin; optionally step presets up or down
+    at segment boundaries during playback (restarting as a seek does),
+    with hysteresis and total-load checks; an admin's `EncoderPreset`
+    wins; settings in `transcoding.toml`, every choice logged.
 - P12.3b (was P11.6) Audio-only transcode path for audio-codec mismatch
   (video copied; audio through the backend chain, i.e. ffmpeg until Phase
   17 makes it native).

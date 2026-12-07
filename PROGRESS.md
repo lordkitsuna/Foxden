@@ -346,4 +346,4 @@ seek and restart jobs with `TranscodeManager`, wait for segments, count
 requests, record download positions; `encoding.toml` read with
 Jellyfin's defaults for missing keys). Then a5 (progressive through
 ffmpeg), a6 (segment-parallel encoding, ADR 0024) and a7 (adaptive
-encoder presets, ADR 0025).
+encoder presets, ADR 0025, which the user asked for on 2026-12-06).
