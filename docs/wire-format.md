@@ -1205,6 +1205,16 @@ report: `playMethod` defaults to `Transcode`, `repeatMode` to
   `NowPlayingQueue` replaced if sent, `PlaylistItemId` replaced, then
   `NowPlayingItem` and `TranscodingInfo` cleared and `PlayState` reset;
   `PlaybackStopped` (forced) follows.
+- Played by end credits (ADR 0027, P14.2c, switch `PlayedByEndCredits`):
+  a stop report (not failed) of a video at a position at or past the
+  first ending chapter after the middle of the run time sets `Played`
+  and a 0 position, as `UpdatePlayState` does past `MaxResumePct`. A
+  chapter is an ending when the first word of its name is `ending`,
+  `ed`/`ed<number>`, `closing`, `outro` or `credits` (any case,
+  punctuation ignored), any word is `credits`, or it contains
+  `エンディング` (`jf_core::is_ending_name`). Progress reports keep
+  Jellyfin's rule. No media segments yet; an `Outro` segment will count
+  the same way.
 - Automatic progress (`SessionInfo.StartAutomaticProgress`, P14.2a2):
   each start or progress report restarts a one-second clock on the
   session; every tick moves the reported position on by one second

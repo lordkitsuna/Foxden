@@ -450,7 +450,9 @@ P14.2b lets a user drop a series or video from Continue Watching and
 Next Up until they play it again (ADR 0026; the jf-web menu entry comes
 with P15.3).
 
+P14.2c counts a video stopped in its end credits (an ending chapter)
+as played (ADR 0027); P14.2 is done.
+
 ## Next
-P14.2c: count an episode as played once playback stops past its end
-credits (ending chapter or outro segment), a server setting on by
-default.
+P14.3: the scheduled tasks framework, `ScheduledTasksController`, the
+activity log and the splashscreen task.

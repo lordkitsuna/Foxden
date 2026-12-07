@@ -40,6 +40,9 @@ pub struct ExtensionOptions {
     /// and Next Up until they play it again
     /// (`/rs/Users/{userId}/Items/{itemId}/Hidden`).
     pub hidden_resume_items: bool,
+    /// ADR 0027: a video stopped during its end credits (an ending
+    /// chapter after the middle) counts as played.
+    pub played_by_end_credits: bool,
 }
 
 impl Default for ExtensionOptions {
@@ -54,6 +57,7 @@ impl Default for ExtensionOptions {
             device_overrides: true,
             unmatched_report: true,
             hidden_resume_items: true,
+            played_by_end_credits: true,
         }
     }
 }

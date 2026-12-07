@@ -6,6 +6,7 @@
 use chrono::Utc;
 use jf_core::Item;
 use jf_core::ItemId;
+use jf_core::MediaType;
 use jf_core::ResumeSettings;
 use jf_core::UserItemData;
 use jf_db::UserDetails;
@@ -59,17 +60,12 @@ pub async fn apply_to_users(
             continue;
         };
         if report == PlaybackReport::Start {
-            // ADR 0026: playing it again brings it back.
-            let mut shown = vec![item.id];
-            shown.extend(item.links.series_id);
-            state
-                .database
-                .hidden_resume_items()
-                .unhide(user.id, &shown)
-                .await?;
+            show_again(state, &user, &item).await?;
         }
+        let credits = credits_start(state, &item, report).await?;
         let mut data = user_data_batch::stored_user_data(state, &user, &item).await?;
         if update(&mut data, &item, &user, report, settings) {
+            played_by_credits(&mut data, report, credits);
             state.database.user_data().save(user.id, &data).await?;
             // `UserDataSaveReason.PlaybackProgress` is not announced.
             if !matches!(report, PlaybackReport::Progress { .. }) {
@@ -80,6 +76,59 @@ pub async fn apply_to_users(
         }
     }
     Ok(())
+}
+
+/// ADR 0026: playing an item or an episode of a series brings it back
+/// to Continue Watching and Next Up.
+async fn show_again(state: &AppState, user: &UserDetails, item: &Item) -> Result<(), ApiError> {
+    let mut shown = vec![item.id];
+    shown.extend(item.links.series_id);
+    state
+        .database
+        .hidden_resume_items()
+        .unhide(user.id, &shown)
+        .await?;
+    Ok(())
+}
+
+/// ADR 0027: where a video's end credits begin, for a stop at a position
+/// with the extension on.
+async fn credits_start(
+    state: &AppState,
+    item: &Item,
+    report: PlaybackReport,
+) -> Result<Option<i64>, ApiError> {
+    let stop_at_position = matches!(
+        report,
+        PlaybackReport::Stopped {
+            position: Some(_),
+            failed: false
+        }
+    );
+    if !stop_at_position
+        || item.media_type != Some(MediaType::Video)
+        || !state.config.extensions().played_by_end_credits
+    {
+        return Ok(None);
+    }
+    let media = state.database.items().media_of(&[item.id]).await?;
+    Ok(media
+        .get(&item.id)
+        .and_then(|media| jf_core::ending_start(&media.chapters, item.run_time_ticks)))
+}
+
+/// ADR 0027: a stop at or past the start of the end credits is a full
+/// play, as past `MaxResumePct`.
+fn played_by_credits(data: &mut UserItemData, report: PlaybackReport, credits: Option<i64>) {
+    if let PlaybackReport::Stopped {
+        position: Some(position),
+        failed: false,
+    } = report
+        && credits.is_some_and(|start| position >= start)
+    {
+        data.played = true;
+        data.playback_position_ticks = 0;
+    }
 }
 
 /// The resume thresholds from the server configuration.
@@ -271,5 +320,39 @@ mod tests {
         data.played = false;
         update(&mut data, &item(ItemKind::Movie), &user, near_end, SETTINGS);
         assert_eq!((data.play_count, data.played), (1, true), "no extra play");
+    }
+
+    #[test]
+    fn a_stop_in_the_credits_is_a_full_play() {
+        let user = UserDetails::default();
+        let mut data = UserItemData::new("key".to_owned());
+        let at = |position: i64| PlaybackReport::Stopped {
+            position: Some(position),
+            failed: false,
+        };
+        // 80% of an hour: a resume point under the 90% limit.
+        let early = at(48 * 600_000_000);
+        update(&mut data, &item(ItemKind::Episode), &user, early, SETTINGS);
+        played_by_credits(&mut data, early, Some(50 * 600_000_000));
+        assert_eq!(
+            (data.played, data.playback_position_ticks),
+            (false, 48 * 600_000_000),
+            "before them"
+        );
+        let late = at(51 * 600_000_000);
+        update(&mut data, &item(ItemKind::Episode), &user, late, SETTINGS);
+        played_by_credits(&mut data, late, Some(50 * 600_000_000));
+        assert_eq!(
+            (data.played, data.playback_position_ticks),
+            (true, 0),
+            "in them"
+        );
+        let failed = PlaybackReport::Stopped {
+            position: Some(51 * 600_000_000),
+            failed: true,
+        };
+        data.played = false;
+        played_by_credits(&mut data, failed, Some(50 * 600_000_000));
+        assert!(!data.played, "a failed playback changes nothing");
     }
 }

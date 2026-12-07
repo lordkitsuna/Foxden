@@ -3026,3 +3026,12 @@ commit hashes here; `git log --oneline` has them.
   `.../{itemId}/Hidden` POST/DELETE) in `RS_ROUTE_TABLES`; resume and
   next-up leave marked items out; a playback start clears the marks
   (`playback_user_data`); switch `HiddenResumeItems`.
+
+## P14.2c Played by end credits (ADR 0027)
+
+- The user's request: anime with long endings stopped at the ending now
+  count as played. jf-core `ending_start`/`is_ending_name` (names from
+  real releases: ED, Ending, Closing, Outro, Credits; only after the
+  middle), applied to stop reports in `playback_user_data`
+  (`played_by_credits`), switch `PlayedByEndCredits`. Media segments do
+  not exist yet; noted in the ADR.

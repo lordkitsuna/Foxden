@@ -297,3 +297,55 @@ async fn playback_moves_on_between_reports(pool: PgPool) {
         "stopped for good"
     );
 }
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn a_stop_in_the_end_credits_counts_as_played(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    let mut episode = common::item(ItemKind::Movie, "/movies/Ep.mkv", "Ep", Some(&f.movies));
+    episode.is_folder = false;
+    episode.run_time_ticks = Some(30 * MINUTE);
+    common::save_under(&f, &episode, &f.movies).await;
+    let mut media = jf_db::ItemMedia::new(episode.id);
+    for (minutes, name) in [
+        (0, "Opening"),
+        (2, "Part A"),
+        (14, "Part B"),
+        (22, "ED"),
+        (29, "Preview"),
+    ] {
+        media.chapters.push(jf_core::Chapter {
+            start_position_ticks: minutes * MINUTE,
+            name: Some(name.to_owned()),
+        });
+    }
+    f.database
+        .items()
+        .save_media(&[&media])
+        .await
+        .expect("chapters");
+    let item_id = json!(id(&episode));
+    report(
+        &f,
+        "admin-token",
+        "/Sessions/Playing",
+        &json!({"ItemId": item_id}),
+    )
+    .await;
+    let before = json!({"ItemId": item_id, "PositionTicks": 20 * MINUTE});
+    report(&f, "admin-token", "/Sessions/Playing/Stopped", &before).await;
+    let data = stored(&f, "admin-token", &episode).await;
+    assert_eq!(
+        (&data["Played"], &data["PlaybackPositionTicks"]),
+        (&json!(false), &json!(20 * MINUTE)),
+        "before the ending: a resume point"
+    );
+    // 76% of the run time, under MaxResumePct, but inside the ending.
+    let credits = json!({"ItemId": item_id, "PositionTicks": 23 * MINUTE});
+    report(&f, "admin-token", "/Sessions/Playing/Stopped", &credits).await;
+    let data = stored(&f, "admin-token", &episode).await;
+    assert_eq!(
+        (&data["Played"], &data["PlaybackPositionTicks"]),
+        (&json!(true), &json!(0)),
+        "in the ending: played"
+    );
+}
