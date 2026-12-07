@@ -1081,6 +1081,12 @@ are replaced by the GPU pipeline (Phase 16).
 
 ### Phase 14: Sessions, realtime, tasks
 - P14.1 WebSocket `/socket`: keep-alive, message types, session binding.
+  - P14.1a The socket: upgrade on any path, token, keep-alive, the
+    session bound to it (controller flags, ended with its last socket),
+    sending to a session.
+  - P14.1b The listeners and events: `SessionsStart`/`Stop` (periodic
+    session lists), `UserDataChanged`, `LibraryChanged`,
+    `RefreshProgress`, `ServerShuttingDown`/`Restarting`, `Sessions`.
 - P14.2 Session reporting (`/Sessions/Playing*`), remote control commands.
 - P14.3 Scheduled tasks framework + `ScheduledTasksController`, activity log;
   the splashscreen task (`SplashscreenPostScanTask`: a poster collage as

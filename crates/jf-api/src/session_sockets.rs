@@ -1,0 +1,131 @@
+//! `SessionSockets`: the open WebSockets of each session (Jellyfin's
+//! `WebSocketController` sockets). A message to a session goes to its
+//! open socket that received data last (`SendMessage`); the session
+//! registry learns when a session's first socket opens and its last one
+//! closes.
+
+use std::collections::HashMap;
+use std::sync::Mutex;
+use std::sync::MutexGuard;
+use std::sync::PoisonError;
+use std::time::Instant;
+
+use tokio::sync::mpsc::UnboundedSender;
+
+use crate::session_registry::Controller;
+use crate::session_registry::SessionRegistry;
+
+/// One open socket: where its outgoing text goes, and when it last
+/// received data (`LastActivityDate`).
+#[derive(Debug)]
+struct OpenSocket {
+    id: u64,
+    outgoing: UnboundedSender<String>,
+    last_activity: Instant,
+}
+
+#[derive(Debug, Default)]
+struct Sockets {
+    by_session: HashMap<String, Vec<OpenSocket>>,
+    next_id: u64,
+}
+
+/// The open WebSockets, by session id.
+#[derive(Debug, Default)]
+pub struct SessionSockets {
+    sockets: Mutex<Sockets>,
+}
+
+/// A socket as `SessionSockets` knows it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SocketKey {
+    pub session_id: String,
+    pub id: u64,
+}
+
+impl SessionSockets {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    fn lock(&self) -> MutexGuard<'_, Sockets> {
+        self.sockets.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// `EnsureController` + `AddWebSocket`: a socket of `session_id` opened;
+    /// none when the session no longer exists.
+    pub fn attach(
+        &self,
+        sessions: &SessionRegistry,
+        session_id: &str,
+        outgoing: UnboundedSender<String>,
+    ) -> Option<SocketKey> {
+        if !sessions.set_controller(session_id, Controller::Connected) {
+            return None;
+        }
+        let mut sockets = self.lock();
+        sockets.next_id += 1;
+        let id = sockets.next_id;
+        sockets
+            .by_session
+            .entry(session_id.to_owned())
+            .or_default()
+            .push(OpenSocket {
+                id,
+                outgoing,
+                last_activity: Instant::now(),
+            });
+        Some(SocketKey {
+            session_id: session_id.to_owned(),
+            id,
+        })
+    }
+
+    /// The socket closed; the session ends with its last socket.
+    pub fn detach(&self, sessions: &SessionRegistry, key: &SocketKey) {
+        let last = {
+            let mut sockets = self.lock();
+            let Some(open) = sockets.by_session.get_mut(&key.session_id) else {
+                return;
+            };
+            open.retain(|socket| socket.id != key.id);
+            let last = open.is_empty();
+            if last {
+                sockets.by_session.remove(&key.session_id);
+            }
+            last
+        };
+        if last {
+            sessions.set_controller(&key.session_id, Controller::Gone);
+        }
+    }
+
+    /// The socket received data (`LastActivityDate`).
+    pub fn received(&self, key: &SocketKey) {
+        let mut sockets = self.lock();
+        let open = sockets.by_session.get_mut(&key.session_id);
+        if let Some(socket) =
+            open.and_then(|open| open.iter_mut().find(|socket| socket.id == key.id))
+        {
+            socket.last_activity = Instant::now();
+        }
+    }
+
+    /// Sends `text` to the session's socket that received data last; false
+    /// when it has none open.
+    pub fn send(&self, session_id: &str, text: String) -> bool {
+        let sockets = self.lock();
+        let latest = sockets
+            .by_session
+            .get(session_id)
+            .and_then(|open| open.iter().max_by_key(|socket| socket.last_activity));
+        latest.is_some_and(|socket| socket.outgoing.send(text).is_ok())
+    }
+
+    /// How many sockets of `session_id` are open.
+    #[must_use]
+    pub fn open_count(&self, session_id: &str) -> usize {
+        self.lock().by_session.get(session_id).map_or(0, Vec::len)
+    }
+}

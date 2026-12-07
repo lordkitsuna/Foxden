@@ -23,13 +23,19 @@ pub fn app(state: AppState, web_dir: &Path) -> Router {
         proxies: Arc::default(),
     };
     let routes = Router::new()
-        .merge(jf_api::api_router(state))
+        .merge(jf_api::api_router(state.clone()))
         .merge(web_client::web_client(web_dir))
         .fallback(|| async { StatusCode::NOT_FOUND });
     // Layers on a router that only has a fallback run before the inner
     // router matches, so the path rewrites decide the route.
     Router::new()
         .fallback_service(routes)
+        // Inside the client origin, which it reads; any path (Jellyfin's
+        // `WebSocketHandlerMiddleware`).
+        .layer(middleware::from_fn_with_state(
+            state,
+            jf_api::handle_web_socket,
+        ))
         .layer(middleware::from_fn_with_state(
             shell.clone(),
             client_origin_layer::resolve_client_origin,

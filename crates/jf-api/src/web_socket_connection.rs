@@ -1,0 +1,167 @@
+//! One client WebSocket (Jellyfin's `WebSocketConnection` with the
+//! `SessionWebSocketListener` keep-alive): the caller's session is found
+//! or started and bound to the socket; `ForceKeepAlive` (60 seconds) is
+//! sent at once and again when the client has been silent for 45 of
+//! them; a `KeepAlive` is answered; after 60 silent seconds the socket is
+//! no longer watched (it stays open, as Jellyfin leaves it). Messages for
+//! the session arrive through `SessionSockets`. When the socket closes,
+//! the session ends with its last socket.
+
+use std::net::IpAddr;
+use std::sync::Arc;
+use std::time::Duration;
+use std::time::Instant;
+
+use axum::extract::ws::Message;
+use axum::extract::ws::WebSocket;
+use jf_auth::AuthorizationInfo;
+use jf_model::JfGuid;
+use jf_model::generated::enums::SessionMessageType;
+use jf_model::generated::objects::ForceKeepAliveMessage;
+use jf_model::generated::objects::OutboundKeepAliveMessage;
+use serde::Serialize;
+use tokio::sync::mpsc;
+use tokio::sync::mpsc::UnboundedReceiver;
+use uuid::Uuid;
+
+use crate::AppState;
+use crate::session_activity;
+use crate::session_sockets::SocketKey;
+use crate::web_socket_message::InboundMessage;
+
+/// `WebSocketLostTimeout`, seconds.
+const LOST_TIMEOUT: u64 = 60;
+/// The keep-alive check runs every `LOST_TIMEOUT * 0.2` seconds.
+const CHECK_INTERVAL: Duration = Duration::from_secs(LOST_TIMEOUT / 5);
+/// `ForceKeepAliveFactor`: past `LOST_TIMEOUT * 0.75` seconds of silence
+/// the client is reminded.
+const REMIND_AFTER: Duration = Duration::from_secs(LOST_TIMEOUT * 3 / 4);
+const LOST_AFTER: Duration = Duration::from_secs(LOST_TIMEOUT);
+
+/// Serves `socket` for the caller `auth` from `remote_ip` until it closes.
+pub(crate) async fn serve(
+    state: AppState,
+    auth: Arc<AuthorizationInfo>,
+    remote_ip: IpAddr,
+    mut socket: WebSocket,
+) {
+    let session = match session_activity::current_session(&state, &auth, remote_ip).await {
+        Ok(session) => session,
+        Err(error) => {
+            tracing::error!(%remote_ip, ?error, "WS session error");
+            let _ = socket.send(Message::Close(None)).await;
+            return;
+        }
+    };
+    let session_id = session.id.unwrap_or_default();
+    let (outgoing, queued) = mpsc::unbounded_channel();
+    let Some(key) = state
+        .session_sockets
+        .attach(&state.sessions, &session_id, outgoing)
+    else {
+        return;
+    };
+    tracing::info!(%remote_ip, "WS request");
+    let mut connection = Connection {
+        socket,
+        key,
+        last_keep_alive: Instant::now(),
+        watched: true,
+    };
+    connection.force_keep_alive().await;
+    connection.run(&state, queued).await;
+    state
+        .session_sockets
+        .detach(&state.sessions, &connection.key);
+    tracing::info!(%remote_ip, "WS closed");
+}
+
+/// An open socket and its keep-alive watch.
+struct Connection {
+    socket: WebSocket,
+    key: SocketKey,
+    /// `LastKeepAliveDate`: when it opened or last sent `KeepAlive`.
+    last_keep_alive: Instant,
+    /// Still on the keep-alive watch list.
+    watched: bool,
+}
+
+impl Connection {
+    /// Until the client closes the socket or it fails.
+    async fn run(&mut self, state: &AppState, mut queued: UnboundedReceiver<String>) {
+        let mut checks = tokio::time::interval(CHECK_INTERVAL);
+        checks.reset();
+        loop {
+            tokio::select! {
+                received = self.socket.recv() => {
+                    let text = match received {
+                        Some(Ok(Message::Text(text))) => text.as_str().to_owned(),
+                        Some(Ok(Message::Binary(bytes))) => String::from_utf8_lossy(&bytes).into_owned(),
+                        Some(Ok(Message::Ping(_) | Message::Pong(_))) => continue,
+                        Some(Ok(Message::Close(_)) | Err(_)) | None => break,
+                    };
+                    state.session_sockets.received(&self.key);
+                    self.receive(&text).await;
+                }
+                Some(text) = queued.recv() => {
+                    if self.socket.send(Message::Text(text.into())).await.is_err() {
+                        break;
+                    }
+                }
+                _ = checks.tick(), if self.watched => self.check_keep_alive().await,
+            }
+        }
+    }
+
+    /// One message from the client; anything but `KeepAlive` is not
+    /// acted on yet (Jellyfin's other listeners come with later steps).
+    async fn receive(&mut self, text: &str) {
+        let Some(message) = InboundMessage::parse(text) else {
+            tracing::debug!(%text, "unreadable WebSocket message");
+            return;
+        };
+        if message.message_type == SessionMessageType::KeepAlive {
+            self.last_keep_alive = Instant::now();
+            let reply = OutboundKeepAliveMessage {
+                message_id: new_message_id(),
+                message_type: SessionMessageType::KeepAlive,
+            };
+            self.send_json(&reply).await;
+        }
+    }
+
+    /// `KeepAliveSockets`: remind a quiet client, give up on a lost one.
+    async fn check_keep_alive(&mut self) {
+        let silent = self.last_keep_alive.elapsed();
+        if silent >= LOST_AFTER {
+            tracing::info!("Lost 1 WebSockets.");
+            self.watched = false;
+        } else if silent > REMIND_AFTER {
+            self.force_keep_alive().await;
+        }
+    }
+
+    /// `ForceKeepAliveMessage(60)`.
+    async fn force_keep_alive(&mut self) {
+        let message = ForceKeepAliveMessage {
+            data: i32::try_from(LOST_TIMEOUT).unwrap_or(i32::MAX),
+            message_id: new_message_id(),
+            message_type: SessionMessageType::ForceKeepAlive,
+        };
+        self.send_json(&message).await;
+    }
+
+    async fn send_json<T: Serialize>(&mut self, message: &T) {
+        match serde_json::to_string(message) {
+            Ok(text) => {
+                let _ = self.socket.send(Message::Text(text.into())).await;
+            }
+            Err(error) => tracing::error!(%error, "cannot write a WebSocket message"),
+        }
+    }
+}
+
+/// `MessageId`: a new GUID per outbound message.
+pub(crate) fn new_message_id() -> JfGuid {
+    JfGuid::from(Uuid::new_v4())
+}

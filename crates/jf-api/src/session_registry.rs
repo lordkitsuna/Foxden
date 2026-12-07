@@ -4,6 +4,7 @@
 //! Jellyfin.
 
 use std::collections::HashMap;
+use std::collections::HashSet;
 use std::sync::Mutex;
 use std::sync::MutexGuard;
 use std::sync::PoisonError;
@@ -65,6 +66,17 @@ struct State {
     sessions: HashMap<String, SessionInfoDto>,
     /// Keyed by device id (ordinal).
     capabilities: HashMap<String, ClientCapabilitiesDto>,
+    /// Sessions with a session controller (an open WebSocket), by id.
+    controlled: HashSet<String>,
+}
+
+/// Whether a session has a session controller (`WebSocketController`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Controller {
+    /// A WebSocket of the session is open.
+    Connected,
+    /// Its last WebSocket closed.
+    Gone,
 }
 
 /// The active sessions.
@@ -198,11 +210,40 @@ impl SessionRegistry {
         session.capabilities = Some(capabilities.clone());
         session.playable_media_types = capabilities.playable_media_types.clone();
         session.supported_commands = capabilities.supported_commands.clone();
-        // No session controller (WebSocket) yet: media and remote control
-        // stay unsupported whatever the client reports.
         let device_id = session.device_id.clone().unwrap_or_default();
+        let controlled = state.controlled.contains(session_id);
+        if let Ok(session) = find(&mut state, session_id) {
+            set_control_flags(session, controlled);
+        }
         state.capabilities.insert(device_id, capabilities);
         Ok(())
+    }
+
+    /// `EnsureController` and a controller's last socket closing: while a
+    /// WebSocket is open the session is active and supports media and
+    /// remote control as its capabilities say; once the last one closes
+    /// the session ends (`CloseIfNeededAsync`). False when the session no
+    /// longer exists.
+    pub fn set_controller(&self, session_id: &str, controller: Controller) -> bool {
+        let mut state = self.lock();
+        match controller {
+            Controller::Connected => {
+                let Ok(session) = find(&mut state, session_id) else {
+                    return false;
+                };
+                set_control_flags(session, true);
+                state.controlled.insert(session_id.to_owned());
+                true
+            }
+            Controller::Gone => {
+                state.controlled.remove(session_id);
+                let before = state.sessions.len();
+                state
+                    .sessions
+                    .retain(|_, session| session.id.as_deref() != Some(session_id));
+                state.sessions.len() < before
+            }
+        }
     }
 
     /// `AddAdditionalUser`: `name` is `None` for a user that does not exist,
@@ -278,6 +319,19 @@ impl SessionRegistry {
                 .is_none_or(|id| id.to_uppercase() != device_id)
         });
     }
+}
+
+/// `SessionInfo.IsActive`, `SupportsMediaControl` and
+/// `SupportsRemoteControl` with or without an open controller.
+fn set_control_flags(session: &mut SessionInfoDto, controlled: bool) {
+    let media_control = controlled
+        && session
+            .capabilities
+            .as_ref()
+            .is_some_and(|capabilities| capabilities.supports_media_control);
+    session.is_active = true;
+    session.supports_media_control = media_control;
+    session.supports_remote_control = media_control;
 }
 
 /// `GetSession(sessionId)`: by id, ordinal.

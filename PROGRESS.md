@@ -424,6 +424,8 @@ item; a scan runs its libraries side by side within one shared I/O
 budget (`IoPermits`); a style and modularity audit (STYLE.md's review
 rules across every crate, oversized modules split).
 
+P14.1a serves the WebSocket: keep-alive and the session bound to it.
+
 ## Next
-Phase 14 (sessions, realtime, tasks), starting with P14.1 (WebSocket
-`/socket`).
+P14.1b: the socket's listeners and events (`SessionsStart`/`Stop`,
+`UserDataChanged`, `LibraryChanged`, `RefreshProgress`, shutdown).

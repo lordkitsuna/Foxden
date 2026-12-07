@@ -2900,3 +2900,19 @@ commit hashes here; `git log --oneline` has them.
 - Checked and left: files named after a function rather than a type are
   function modules; the five traits serve `dyn` or generic code; no long
   combinator chains or untyped `.into()`/`.parse()` were found.
+
+## P14.1a WebSocket
+
+- jf-api `handle_web_socket` (layered by jf-server inside the client
+  origin): Jellyfin's `WebSocketHandlerMiddleware` on any path, 403
+  without a valid token; `web_socket_connection` binds the caller's
+  session, sends `ForceKeepAlive` (60) at once and after 45 silent
+  seconds, answers `KeepAlive`, stops watching after 60; `InboundMessage`
+  parses client messages as Jellyfin's lenient JSON options do.
+- `SessionSockets` (in `AppState`): the open sockets per session,
+  sending to the one that received data last; `SessionRegistry::
+  set_controller` sets `IsActive` and the media and remote control flags
+  while a socket is open and ends the session with its last socket.
+- jf-server tests over a real connection (tokio-tungstenite 0.29.0 as a
+  dev-dependency): refusal, keep-alive, the bound session's flags,
+  sending, the session ending (sabotage-checked).

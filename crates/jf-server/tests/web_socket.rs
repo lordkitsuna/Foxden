@@ -1,0 +1,223 @@
+//! The WebSocket (`/socket`): authentication, keep-alive and the
+//! session it binds, over a real connection.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use axum::Router;
+use axum::body;
+use axum::body::Body;
+use axum::http::Request;
+use axum::http::StatusCode;
+use axum::http::header;
+use futures_util::SinkExt;
+use futures_util::StreamExt;
+use jf_api::AppState;
+use jf_api::ConfigStore;
+use jf_api::ServerEnvironment;
+use jf_core::ServerIdentity;
+use jf_db::Database;
+use jf_db::NewDevice;
+use serde_json::Value;
+use sqlx::PgPool;
+use tempfile::TempDir;
+use tokio::net::TcpListener;
+use tokio_tungstenite::tungstenite::Message;
+use tower::ServiceExt;
+use uuid::Uuid;
+
+struct Fixture {
+    app: Router,
+    state: AppState,
+    address: String,
+    _dirs: TempDir,
+}
+
+async fn fixture(pool: PgPool) -> Fixture {
+    let dirs = tempfile::tempdir().expect("temp dir");
+    let config = Arc::new(ConfigStore::open(dirs.path()).expect("config"));
+    let mut server = (*config.server()).clone();
+    server.is_startup_wizard_completed = true;
+    config.save_server(server).expect("save");
+    let database = Database::from_pool(pool.clone()).await.expect("database");
+    let admin = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO users (id, username, authentication_provider_id, password_reset_provider_id,
+                            is_administrator)
+         VALUES ($1, 'admin', 'Jellyfin.Server.Implementations.Users.DefaultAuthenticationProvider',
+                 'Default', true)",
+    )
+    .bind(admin)
+    .execute(&pool)
+    .await
+    .expect("user");
+    database
+        .devices()
+        .create(&NewDevice {
+            user_id: admin,
+            access_token: "admin-token",
+            app_name: "Test",
+            app_version: "1",
+            device_name: "Bench",
+            device_id: "admin-dev",
+        })
+        .await
+        .expect("device");
+    let state = AppState::new(
+        config,
+        database,
+        Arc::new(ServerIdentity::with_id(
+            "0123456789abcdef0123456789abcdef".to_owned(),
+        )),
+        Arc::new(ServerEnvironment::for_dir(dirs.path())),
+    );
+    let app = jf_server::app(state.clone(), &dirs.path().join("web"));
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+    let address = listener.local_addr().expect("address").to_string();
+    let served = app.clone();
+    tokio::spawn(async move { axum::serve(listener, served).await });
+    Fixture {
+        app,
+        state,
+        address,
+        _dirs: dirs,
+    }
+}
+
+type Socket =
+    tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
+
+async fn connect(f: &Fixture, query: &str) -> Socket {
+    let url = format!("ws://{}/socket{query}", f.address);
+    tokio_tungstenite::connect_async(url)
+        .await
+        .expect("connects")
+        .0
+}
+
+async fn next_json(socket: &mut Socket) -> Value {
+    loop {
+        let message = tokio::time::timeout(Duration::from_secs(5), socket.next())
+            .await
+            .expect("a message in time")
+            .expect("open")
+            .expect("readable");
+        if let Message::Text(text) = message {
+            return serde_json::from_str(text.as_str()).expect("JSON");
+        }
+    }
+}
+
+async fn sessions(f: &Fixture) -> Vec<Value> {
+    let request = Request::get("/Sessions")
+        .header(header::AUTHORIZATION, "MediaBrowser Token=\"admin-token\"")
+        .body(Body::empty())
+        .expect("request");
+    let response = f.app.clone().oneshot(request).await.expect("infallible");
+    assert_eq!(response.status(), StatusCode::OK, "GET /Sessions");
+    let bytes = body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .expect("body");
+    let list: Value = serde_json::from_slice(&bytes).expect("JSON");
+    list.as_array().expect("list").clone()
+}
+
+fn is_message_id(value: &Value) -> bool {
+    value
+        .as_str()
+        .is_some_and(|id| id.len() == 32 && id.chars().all(|c| c.is_ascii_hexdigit()))
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn a_socket_needs_a_token(pool: PgPool) {
+    let f = fixture(pool).await;
+    let url = format!("ws://{}/socket?api_key=wrong&deviceId=x", f.address);
+    match tokio_tungstenite::connect_async(url).await {
+        Err(tokio_tungstenite::tungstenite::Error::Http(response)) => {
+            assert_eq!(response.status(), StatusCode::FORBIDDEN);
+        }
+        other => panic!("refused with 403, got {other:?}"),
+    }
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn keep_alive_and_the_bound_session(pool: PgPool) {
+    let f = fixture(pool).await;
+    let mut socket = connect(&f, "?api_key=admin-token&deviceId=admin-dev").await;
+    let force = next_json(&mut socket).await;
+    assert_eq!(force["MessageType"], "ForceKeepAlive");
+    assert_eq!(force["Data"], 60);
+    assert!(is_message_id(&force["MessageId"]), "{force}");
+    socket
+        .send(Message::text(r#"{"MessageType":"KeepAlive"}"#))
+        .await
+        .expect("sent");
+    let reply = next_json(&mut socket).await;
+    assert_eq!(reply["MessageType"], "KeepAlive");
+    assert!(is_message_id(&reply["MessageId"]), "{reply}");
+    assert_eq!(
+        reply.as_object().map(serde_json::Map::len),
+        Some(2),
+        "{reply}"
+    );
+
+    let listed = sessions(&f).await;
+    let session = listed
+        .iter()
+        .find(|session| session["DeviceId"] == "admin-dev")
+        .expect("the socket's session");
+    assert_eq!(session["IsActive"], true);
+    assert_eq!(
+        session["SupportsRemoteControl"], false,
+        "the client did not report media control"
+    );
+    let id = session["Id"].as_str().expect("id").to_owned();
+    assert_eq!(f.state.session_sockets.open_count(&id), 1);
+    let request = Request::post(format!(
+        "/Sessions/Capabilities?id={id}&supportsMediaControl=true"
+    ))
+    .header(header::AUTHORIZATION, "MediaBrowser Token=\"admin-token\"")
+    .body(Body::empty())
+    .expect("request");
+    let response = f.app.clone().oneshot(request).await.expect("infallible");
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+    let controlled = sessions(&f).await;
+    let session = controlled
+        .iter()
+        .find(|session| session["Id"] == id.as_str())
+        .expect("still there");
+    assert_eq!(session["SupportsMediaControl"], true);
+    assert_eq!(session["SupportsRemoteControl"], true);
+
+    assert!(
+        f.state
+            .session_sockets
+            .send(&id, r#"{"MessageType":"Test"}"#.to_owned())
+    );
+    assert_eq!(next_json(&mut socket).await["MessageType"], "Test");
+
+    socket.close(None).await.expect("closed");
+    for _ in 0..50 {
+        if f.state.session_sockets.open_count(&id) == 0 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert_eq!(f.state.session_sockets.open_count(&id), 0);
+    let after = sessions(&f).await;
+    assert!(
+        after.iter().all(|session| session["Id"] != id.as_str()),
+        "the session ends with its last socket: {after:?}"
+    );
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn plain_requests_to_socket_are_not_found(pool: PgPool) {
+    let f = fixture(pool).await;
+    let request = Request::get("/socket")
+        .header(header::AUTHORIZATION, "MediaBrowser Token=\"admin-token\"")
+        .body(Body::empty())
+        .expect("request");
+    let response = f.app.clone().oneshot(request).await.expect("infallible");
+    assert_eq!(response.status(), StatusCode::NOT_FOUND);
+}

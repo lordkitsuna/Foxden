@@ -438,8 +438,32 @@ processing request.". A `{userId}` that is not a GUID is a validation 400
   `HasCustomDeviceName` true, else the client's name ("Network Device"
   when empty), and the capabilities last reported for that device id
   (ordinal), else `new ClientCapabilities()` (`SupportsPersistentIdentifier`
-  true). Without a WebSocket controller, `SupportsMediaControl` and
-  `SupportsRemoteControl` are false and `IsActive` is true.
+  true). Without a WebSocket, `SupportsMediaControl` and
+  `SupportsRemoteControl` are false and `IsActive` is true; while one is
+  open both follow the capabilities' `SupportsMediaControl`, and when the
+  session's last socket closes the session ends.
+
+## WebSocket (`WebSocketHandlerMiddleware`, `SessionWebSocketListener`)
+
+- Any GET asking to upgrade to `websocket` is taken over, whatever the
+  path (clients use `/socket?api_key=<token>&deviceId=<id>`); a plain
+  request to `/socket` is a 404. The token is read as for any request
+  (header, `api_key`, ...); without a valid one: `SecurityException`
+  "Token is required", 403 before the upgrade.
+- On connect the caller's session is found or started
+  (`RequestHelpers.GetSession`, so client, version and device id must be
+  known, from the request or the token's device) and the socket is bound
+  to it. The server sends `{"Data":60,"MessageId":"<guid>",
+  "MessageType":"ForceKeepAlive"}` at once.
+- Client messages are `{"MessageType": ..., "Data": ...}`, property
+  names and type values ignoring case; unreadable ones are logged and
+  dropped. `KeepAlive` is answered with
+  `{"MessageId":"<guid>","MessageType":"KeepAlive"}` (no `Data`).
+- Every 12 seconds a socket whose client has not sent `KeepAlive` for 45
+  to 60 seconds gets `ForceKeepAlive` again; past 60 it is no longer
+  watched but stays open (Jellyfin's "TODO").
+- Messages for a session go to its open socket that received data last
+  (`WebSocketController.SendMessage`).
 - `GET /Sessions` (`[Authorize]`): `deviceId` (ignoring case);
   `controllableByUserId` (another user than the caller needs an
   administrator: `SecurityException` 403; the empty GUID means the caller)
