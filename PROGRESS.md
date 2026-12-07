@@ -298,7 +298,10 @@ the transcode folder. P12.3a4 is done.
 P12.3a5 is split into a and b. P12.3a5a serves non-static video and audio
 streams as progressive ffmpeg transcodes (jf-api `progressive_transcode`:
 Jellyfin's output paths and containers, reading the growing output,
-bytes downloaded, requests ended with the response).
+bytes downloaded, requests ended with the response). P12.3a5b answers
+`/Audio/{id}/universal` transcodes (jf-api `universal_transcode`: the HLS
+audio master playlist or the progressive stream, requests built as the
+controller builds them). P12.3a5 is done.
 Phase 7 (library scanning) is in progress: P7.0 gives jf-db a scan
 write path: batch saves (`ItemRepository::save_many`) and ancestor writes
 (`save_ancestors`, subtree moves in `set_ancestors`) that rewrite only
@@ -352,7 +355,7 @@ for P20.9. ADR 0012: wire shape stays exact, values parsed from user data
 may be corrected.
 
 ## Next
-P12.3a5b: `/Audio/{itemId}/universal` when it transcodes (the HLS master
-playlist and the progressive stream Jellyfin builds from the universal
-query). Then a6 (segment-parallel encoding, ADR 0024) and a7 (adaptive
-encoder presets, ADR 0025).
+P12.3a6: segment-parallel software encoding (ADR 0024: several ffmpeg
+workers for consecutive HLS segment ranges, managed as one job, behind a
+`transcoding.toml` setting, benchmarked). Then a7 (adaptive encoder
+presets, ADR 0025), P12.3b (audio-only transcode path), P12.4.

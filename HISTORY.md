@@ -2511,3 +2511,15 @@ commit hashes here; `git log --oneline` has them.
 - Tests: whole MP4, MKV and TS video and MP3/M4A audio transcodes probed;
   a client hanging up after 64 KiB (job killed by its timer, output
   deleted); `/Sessions/Playing/Stopped` stopping an open stream.
+
+## P12.3a5b: universal audio transcodes
+- jf-api `universal_transcode` (`UniversalAsk`, `UniversalHttp`,
+  `transcode`: Jellyfin's `HlsAudioRequestDto` and `StreamingRequestDto`
+  fields, the segment container rule, copy when only the container did
+  not fit, reasons from the transcoding URL kept comma-only).
+- jf-api `dynamic_hls_routes::master_response` (`MasterCall`), shared by
+  the master routes and universal audio; `universal_audio_routes` reads
+  `audioBitRate` and `enableAudioVbrEncoding`.
+- Tests: progressive MP3 and AAC universal streams of a 5.1 FLAC song
+  probed as stereo; an HLS universal request played master → variant →
+  segment.

@@ -123,16 +123,41 @@ async fn live_playlist(call: HlsCall) -> Result<Response, ApiError> {
 async fn master_playlist(call: &HlsCall, kind: RequestKind) -> Result<Response, ApiError> {
     let job = call.job(kind, HlsAction::Master).await?;
     stream_routes::choose_backend(&call.state, &job)?;
-    let body = if call.method == Method::HEAD {
+    let titles = subtitle_titles(&call.state, &job);
+    let master = MasterCall {
+        method: &call.method,
+        raw_query: call.raw_query.as_deref(),
+        access_token: call.info().token.as_deref().unwrap_or_default(),
+    };
+    master_response(&master, &job, &titles)
+}
+
+/// What a master playlist answer reads from its request.
+pub(crate) struct MasterCall<'a> {
+    pub method: &'a Method,
+    /// The query as received (without `?`); the variant URL repeats it.
+    pub raw_query: Option<&'a str>,
+    pub access_token: &'a str,
+}
+
+/// The master playlist of `job` (empty for HEAD), not cached.
+///
+/// # Errors
+/// A header value is not valid (never for the types used).
+pub(crate) fn master_response(
+    call: &MasterCall<'_>,
+    job: &EncodingJob,
+    titles: &BTreeMap<i32, String>,
+) -> Result<Response, ApiError> {
+    let body = if *call.method == Method::HEAD {
         String::new()
     } else {
-        let titles = subtitle_titles(&call.state, &job);
-        let variant_url = variant_url::variant_url(call.raw_query.as_deref(), &job);
+        let variant_url = variant_url::variant_url(call.raw_query, job);
         MasterPlaylist {
-            job: &job,
+            job,
             variant_url: &variant_url,
-            subtitle_titles: &titles,
-            access_token: call.info().token.as_deref().unwrap_or_default(),
+            subtitle_titles: titles,
+            access_token: call.access_token,
         }
         .to_playlist()
     };

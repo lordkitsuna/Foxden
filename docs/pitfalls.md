@@ -794,4 +794,13 @@ SQL were never affected.
 - `encoding_query::read` with `HlsAction::Progressive` reads a
   progressive stream's query; the route's `.{container}` wins over the
   `container` parameter.
-- Not yet: universal audio transcodes (P12.3a5b).
+- Universal audio transcodes (`universal_transcode`, P12.3a5b) build
+  their `EncodingRequest`s field by field as `UniversalAudioController`
+  fills its DTOs (no query round trip). The HLS branch answers the audio
+  master playlist; its variant URL repeats the universal query (plus
+  `SegmentContainer` and `TranscodeReasons`) and resolves to
+  `/Audio/{id}/main.m3u8`, so the audio HLS routes and ffmpeg take over.
+- `TranscodeReasons` are read from the decision's transcoding URL (the
+  DTO does not carry them) and kept comma-only: Jellyfin appends the
+  flags enum's `A, B` unencoded to the variant URL, and the space makes
+  the URL invalid for strict clients.

@@ -110,6 +110,7 @@ mod transcode_backend;
 mod transcoding_options;
 mod tv_shows_routes;
 mod universal_audio_routes;
+mod universal_transcode;
 mod user_admin_routes;
 mod user_checks;
 mod user_data_batch;

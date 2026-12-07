@@ -1,8 +1,10 @@
 //! `UniversalAudioController`: `/Audio/{itemId}/universal` decides with a
 //! device profile built from the query and sends the file as it is when
-//! it plays directly. Transcodes (progressive or HLS) wait for Phases 11
-//! and 12. ADR 0020 does not change it: Jellyfin already requires a token.
+//! it plays directly, else an HLS master playlist or a progressive
+//! transcode (`universal_transcode`). ADR 0020 does not change it:
+//! Jellyfin already requires a token.
 
+use axum::extract::RawQuery;
 use axum::extract::State;
 use axum::http::HeaderMap;
 use axum::http::Method;
@@ -44,6 +46,9 @@ use crate::safe_retry::LearnedLimits;
 use crate::stream_request;
 use crate::stream_routes;
 use crate::stream_routes::HttpCall;
+use crate::universal_transcode;
+use crate::universal_transcode::UniversalAsk;
+use crate::universal_transcode::UniversalHttp;
 
 /// The universal audio routes.
 pub const UNIVERSAL_AUDIO_ROUTES: &[ApiRoute] = &[
@@ -75,6 +80,8 @@ struct UniversalQuery {
     max_audio_sample_rate: Option<i32>,
     max_audio_bit_depth: Option<i32>,
     break_on_non_key_frames: bool,
+    audio_bit_rate: Option<i32>,
+    enable_audio_vbr_encoding: bool,
 }
 
 impl UniversalQuery {
@@ -83,13 +90,8 @@ impl UniversalQuery {
         stream_request::check_container("audioCodec", audio_codec)?;
         let transcoding_container = params.get("transcodingContainer");
         stream_request::check_container("transcodingContainer", transcoding_container)?;
-        // Read for validation only (no remote sources, no transcodes yet).
-        params.optional::<i32>("audioBitRate")?;
-        for name in [
-            "enableRemoteMedia",
-            "enableAudioVbrEncoding",
-            "enableRedirection",
-        ] {
+        // Read for validation only (no remote sources yet).
+        for name in ["enableRemoteMedia", "enableRedirection"] {
             params.optional_bool(name)?;
         }
         Ok(Self {
@@ -108,7 +110,29 @@ impl UniversalQuery {
             break_on_non_key_frames: params
                 .optional_bool("breakOnNonKeyFrames")?
                 .unwrap_or(false),
+            audio_bit_rate: params.optional("audioBitRate")?,
+            enable_audio_vbr_encoding: params
+                .optional_bool("enableAudioVbrEncoding")?
+                .unwrap_or(true),
         })
+    }
+
+    /// What a transcode reads of the query.
+    fn ask(&self) -> UniversalAsk {
+        UniversalAsk {
+            media_source_id: self.media_source_id.clone(),
+            device_id: self.device_id.clone(),
+            audio_codec: self.audio_codec.clone(),
+            max_audio_channels: self.max_audio_channels,
+            max_streaming_bitrate: self.max_streaming_bitrate,
+            audio_bit_rate: self.audio_bit_rate,
+            start_time_ticks: self.start_time_ticks,
+            transcoding_container: self.transcoding_container.clone(),
+            max_audio_sample_rate: self.max_audio_sample_rate,
+            max_audio_bit_depth: self.max_audio_bit_depth,
+            break_on_non_key_frames: self.break_on_non_key_frames,
+            enable_audio_vbr_encoding: self.enable_audio_vbr_encoding,
+        }
     }
 
     /// `GetDeviceProfile`: each container (`mp3`, or `mka|opus|vorbis`
@@ -257,6 +281,7 @@ async fn universal_audio(
     target: UserItemTarget,
     origin: ClientOrigin,
     params: QueryParams,
+    RawQuery(raw_query): RawQuery,
     negotiation: Negotiation,
     method: Method,
     headers: HeaderMap,
@@ -290,7 +315,14 @@ async fn universal_audio(
     // "SupportsDirectStream actually means can direct play" (Jellyfin).
     let is_static = first.supports_direct_stream;
     if !is_static {
-        return Err(stream_routes::no_transcoder());
+        let http = UniversalHttp {
+            state: &state,
+            info,
+            method: &method,
+            headers: &headers,
+            raw_query: raw_query.as_deref(),
+        };
+        return universal_transcode::transcode(http, &item, &query.ask(), first, &session).await;
     }
     let stream = StreamRequest {
         item_id: item.id,
