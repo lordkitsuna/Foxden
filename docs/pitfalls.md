@@ -793,8 +793,16 @@ SQL were never affected.
   equal-length plans transcode). x264 presets write different picture
   parameter sets unless `ref` is pinned (`STEPPED_REFERENCE_FRAMES`):
   without it the rewritten fMP4 header differs from the one the client
-  holds. Where two encodes meet, B-frames repeat one decode time, as at
-  any of Jellyfin's restarts.
+  holds. Where two encodes meet, B-frames repeat one decode time, and
+  the new encode may begin a frame or two before the boundary (the seek
+  runs without `-accurate_seek`): an overlap players replace, as at any
+  of Jellyfin's restarts, never a gap.
+- A transcode needed only for the audio (video `copy`) goes to ffmpeg:
+  `RemuxSource::check` declines jobs that do not copy every stream. Such
+  a copy runs far ahead of any client (a 640x360 source copies in well
+  under a second), so tests cannot count on a restart for a far
+  segment: it is usually written already. `-readrate 10` slows HLS
+  copies only with segment deletion on.
 - End-to-end tests that wait must ping the playback (the fixture's HLS
   ping timeout is 1.5 s) and must not block the test runtime (a
   synchronous ffprobe stalls the stderr reader and so ffmpeg's progress).

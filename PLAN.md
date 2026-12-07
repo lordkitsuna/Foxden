@@ -992,6 +992,15 @@ are replaced by the GPU pipeline (Phase 16).
 - P12.3b (was P11.6) Audio-only transcode path for audio-codec mismatch
   (video copied; audio through the backend chain, i.e. ffmpeg until Phase
   17 makes it native).
+  - P12.3b1 Video copied, audio transcoded, end to end through ffmpeg
+    (HLS MPEG-TS and fMP4, progressive): the copy branches of
+    `GetVideoArguments` and `GetProgressiveVideoArguments` checked against
+    Jellyfin, H.264 and HEVC (`hvc1`) sources with AC-3 audio.
+  - P12.3b2 Dynamic HDR metadata on copies: ffmpeg's bitstream filter
+    options (`SupportsBitStreamFilterWithOption`), the removal plan
+    (`ShouldRemoveDynamicHdrMetadata`) in copy decisions when ffmpeg can
+    do it (the native remuxer declines those jobs), the removal filters,
+    and the Dolby Vision tags (`dvh1`/`hvc1`/`dav1`, `-strict -2`).
 - P12.4 Software tone mapping (jellyfin-ffmpeg `tonemapx`) and subtitle
   burn-in arguments.
 - P12.3a6 Segment-parallel software encoding (ADR 0024), moved after

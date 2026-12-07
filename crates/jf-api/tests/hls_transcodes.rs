@@ -346,7 +346,7 @@ fn adaptive_options(margin: f32, hold_seconds: u32) -> TranscodingOptions {
 }
 
 /// ffmpeg's errors decoding `bytes`, and the gaps over 0.1 s (or steps
-/// back) between its video frames.
+/// back of more than 0.2 s) between its video frames.
 fn decode_problems(bytes: &[u8], folder: &Path) -> (String, Vec<String>) {
     let path = folder.join("joined.mp4");
     std::fs::write(&path, bytes).expect("write");
@@ -377,7 +377,10 @@ fn decode_problems(bytes: &[u8], folder: &Path) -> (String, Vec<String>) {
         .collect();
     let mut gaps = Vec::new();
     for pair in times.windows(2) {
-        if !(0.0..=0.1).contains(&(pair[1] - pair[0])) {
+        // A restart seeks without `-accurate_seek` (as Jellyfin's do), so
+        // the new encode may begin a few frames early: a short overlap,
+        // which players replace. A gap is never allowed.
+        if !(-0.2..=0.1).contains(&(pair[1] - pair[0])) {
             gaps.push(format!("{} -> {}", pair[0], pair[1]));
         }
     }

@@ -314,6 +314,9 @@ step at the segment being written (jf-media `PlaybackSteps`; jf-api
 `hls_transcode::preset_step`), behind `AdaptivePresetDuringPlayback`
 (off); such encodes pin x264's reference frames to 1 so the stream's
 parameter sets stay the client's. P12.3a7 is done.
+P12.3b is split into b1 and b2. P12.3b1 checks the video-copy, audio
+transcode path end to end through ffmpeg (HLS MPEG-TS and fMP4, HEVC as
+`hvc1`, progressive streams).
 Phase 7 (library scanning) is in progress: P7.0 gives jf-db a scan
 write path: batch saves (`ItemRepository::save_many`) and ancestor writes
 (`save_ancestors`, subtree moves in `set_ancestors`) that rewrite only
@@ -367,7 +370,9 @@ for P20.9. ADR 0012: wire shape stays exact, values parsed from user data
 may be corrected.
 
 ## Next
-P12.3b (audio-only transcode path for audio-codec mismatch), then P12.4
-(tone mapping, burn-in), and P12.3a6 (segment-parallel encoding) once a
-many-core host can benchmark it: on the 2-core dev container two workers
-only doubled the time to the first segment (docs/performance.md).
+P12.3b2: dynamic HDR metadata on copies (ffmpeg's bitstream filter
+options, the removal plan in copy decisions, removal filters, Dolby
+Vision tags). Then P12.4 (tone mapping, burn-in), and P12.3a6
+(segment-parallel encoding) once a many-core host can benchmark it: on
+the 2-core dev container two workers only doubled the time to the first
+segment (docs/performance.md).

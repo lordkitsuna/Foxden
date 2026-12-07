@@ -2579,3 +2579,20 @@ commit hashes here; `git log --oneline` has them.
 - Tests: the rule's cases; a real-time encode's recent speed; an HLS
   playback stepping slower at a segment boundary with the same header,
   no decode errors and no frame gap, held, then stepping back faster.
+
+## P12.3b1: video copied, audio transcoded, end to end
+- PLAN.md splits P12.3b into b1 (this) and b2 (dynamic HDR metadata and
+  Dolby Vision tags on copies).
+- The copy branches of our HLS and progressive video arguments checked
+  against `GetVideoArguments` and `GetProgressiveVideoArguments`: they
+  already match outside the Dolby Vision and metadata removal parts (b2).
+- Test helper `common::make_coded_source` (the source's video codec
+  chosen by the test).
+- Tests (`tests/audio_only_transcodes.rs`, real jellyfin-ffmpeg): H.264
+  with AC-3 played as H.264 and AAC through HLS in MPEG-TS (a far segment
+  at its playlist time), HEVC copied into fMP4 tagged `hvc1`, and MPEG-TS,
+  MP4 and Matroska progressive streams; no video encoder ran.
+- The preset-change test of P12.3a7b now allows a short overlap where two
+  encodes meet: the restart's seek runs without `-accurate_seek` (as
+  Jellyfin's restarts do), so the new encode may begin a frame or two
+  early under load. Gaps still fail it.

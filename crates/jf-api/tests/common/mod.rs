@@ -453,6 +453,12 @@ pub async fn add_library(f: &Fixture, name: &str, library_type: LibraryType) -> 
 
 /// A 640x360 MPEG-2 + 5.1 AC-3 Matroska file of `seconds`.
 pub fn make_source(folder: &Path, seconds: u32) -> PathBuf {
+    make_coded_source(folder, seconds, &["-c:v", "mpeg2video", "-q:v", "5"])
+}
+
+/// A 640x360 Matroska file of `seconds` with the video encoded by
+/// `video_options` (ffmpeg options) and 5.1 AC-3 audio.
+pub fn make_coded_source(folder: &Path, seconds: u32, video_options: &[&str]) -> PathBuf {
     let tools = std::env::var_os("JELLYFIN_FFMPEG_DIR").map_or_else(
         || PathBuf::from("/home/claude/tools/jellyfin-ffmpeg"),
         PathBuf::from,
@@ -465,7 +471,8 @@ pub fn make_source(folder: &Path, seconds: u32) -> PathBuf {
     let status = Command::new(tools.join("ffmpeg"))
         .args(["-hide_banner", "-loglevel", "error", "-y"])
         .args(["-f", "lavfi", "-i", &video, "-f", "lavfi", "-i", &audio])
-        .args(["-c:v", "mpeg2video", "-q:v", "5", "-c:a", "ac3"])
+        .args(video_options)
+        .args(["-c:a", "ac3"])
         .arg(&path)
         .status()
         .expect("ffmpeg runs");

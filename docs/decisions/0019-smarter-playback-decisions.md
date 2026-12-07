@@ -60,3 +60,7 @@ and how, is checked per client at M3.
   AAC when only the container is unsupported. The segments carry the
   same codec the playlist names, so a client that accepts the playlist
   accepts the segments.
+- P12.3b1: layer 3 runs end to end. A transcode needed only for the
+  audio copies the video through ffmpeg (HLS MPEG-TS and fMP4, HEVC
+  tagged `hvc1`, and progressive streams) with the audio encoded
+  (`tests/audio_only_transcodes.rs`).
