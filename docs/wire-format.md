@@ -1465,6 +1465,43 @@ session without one gets nothing (still 204). Messages are
 - `/Sessions/Playing/Ping` needs `playSessionId` (validation 400) and
   otherwise does nothing yet.
 
+## Admin leftovers (P14.4c)
+
+- `POST /Sessions/{sessionId}/Viewing?itemType=&itemId=&itemName=`
+  (`DisplayContent`): a `GeneralCommand` `DisplayContent` with arguments
+  `ItemId`, `ItemName` and `ItemType` (the `BaseItemKind` in its own
+  spelling, read ignoring case; an unknown kind or a missing argument is
+  400), `ControllingUserId` the caller's user.
+- `GET /web/ConfigurationPages?enableInMainMenu=` (administrators): `[]`,
+  as no plugins run; `GET /web/ConfigurationPage?name=` (anonymous) 404.
+  These two match in any case even though `/web/` files do not: the
+  path rewrite only ever matches API templates.
+- `POST /ClientLog/Document` (`[Authorize]`, any content type): the body
+  saved in the log folder as
+  `upload_<client>_<version>_<yyyyMMddHHmmss>_<guid N>.log` (client and
+  version from the authorization, each cut to the part after its last
+  `/`, `unknown-client`/`unknown-version` when missing or `.`/`..`; an API
+  key's version is `apikey`), answered `{"FileName": ...}`; 403 (bare)
+  when `AllowClientLogUpload` is off, 413 with the negotiated string
+  "Payload must be less than 1000000 bytes" above 1 000 000 bytes
+  (Jellyfin formats the number with group separators). With the log
+  archive these files are archived like any other log.
+- `POST /Users/ForgotPassword` (anonymous, `ForgotPasswordDto`): Jellyfin's
+  `DefaultPasswordResetProvider`. For a user found by name (ignoring
+  case) and a request from the local network, a PIN (four random bytes as
+  `A1-B2-C3-D4`) is written to
+  `<data>/passwordreset<md5 of the upper-cased name, N>.json`, valid 30
+  minutes; a remote request is only logged. The answer is always
+  `{"Action": "PinCode", "PinExpirationDate", "PinFile"}`, so it reveals
+  nothing about the name.
+- `POST /Users/ForgotPassword/Pin` (anonymous): every unexpired reset
+  file whose PIN matches (dashes ignored) sets its user's password to the
+  PIN as entered and is deleted; expired files are deleted. No match is
+  404. **Deviation (M1 review, C):** wrong PINs count against the address
+  like failed logins (429 with `Retry-After` after three); Jellyfin
+  allows unlimited guesses of the 32-bit PIN. Unreadable reset files are
+  skipped with a warning (Jellyfin fails the request).
+
 ## Playlists (`/Playlists`, `/Playlists/{playlistId}`, `/Users`)
 
 Ported in P8.7b (`jf_api::playlist_routes`, `playlist_items`; storage

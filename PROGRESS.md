@@ -476,8 +476,9 @@ P14.4 is split into a-d in PLAN.md. P14.4a serves `/System/Configuration`
 and the named configurations (`jf_api::configuration_routes`,
 `named_configuration`: Jellyfin's defaults, bodies read over them, the
 save checks). P14.4b serves the Environment routes (the folder browser,
-`jf_api::environment_routes`).
+`jf_api::environment_routes`). P14.4c serves the plugin configuration
+pages (none), client log uploads, `DisplayContent` and the
+forgot-password PIN (`jf_api::password_reset`, throttled).
 
 ## Next
-P14.4c: configuration pages, `POST /ClientLog/Document`,
-`DisplayContent` and the forgot-password routes.
+P14.4d: backup in our own format (ADR first).

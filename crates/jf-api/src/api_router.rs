@@ -15,15 +15,18 @@ use crate::api_key_routes::API_KEY_ROUTES;
 use crate::branding_routes::BRANDING_ROUTES;
 use crate::by_name_image_routes::BY_NAME_IMAGE_ROUTES;
 use crate::by_name_routes::BY_NAME_ROUTES;
+use crate::client_log_routes::CLIENT_LOG_ROUTES;
 use crate::collection_routes::COLLECTION_ROUTES;
 use crate::configuration_routes::CONFIGURATION_ROUTES;
 use crate::configuration_routes::HIDDEN_CONFIGURATION_ROUTES;
+use crate::dashboard_routes::DASHBOARD_ROUTES;
 use crate::device_override_routes::DEVICE_OVERRIDE_ROUTES;
 use crate::device_routes::DEVICE_ROUTES;
 use crate::display_preferences_routes::DISPLAY_PREFERENCES_ROUTES;
 use crate::dynamic_hls_routes::DYNAMIC_HLS_ROUTES;
 use crate::environment_routes::ENVIRONMENT_ROUTES;
 use crate::filters_routes::FILTERS_ROUTES;
+use crate::forgot_password_routes::FORGOT_PASSWORD_ROUTES;
 use crate::hidden_resume_routes::HIDDEN_ITEM_ROUTES;
 use crate::hls_segment_routes::HLS_SEGMENT_ROUTES;
 use crate::image_routes::IMAGE_ROUTES;
@@ -96,8 +99,11 @@ use crate::years_routes::YEARS_ROUTES;
 pub const ROUTE_TABLES: &[&[ApiRoute]] = &[
     API_KEY_ROUTES,
     BRANDING_ROUTES,
+    CLIENT_LOG_ROUTES,
     CONFIGURATION_ROUTES,
+    DASHBOARD_ROUTES,
     ENVIRONMENT_ROUTES,
+    FORGOT_PASSWORD_ROUTES,
     BY_NAME_IMAGE_ROUTES,
     BY_NAME_ROUTES,
     DEVICE_ROUTES,

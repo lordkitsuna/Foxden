@@ -3,6 +3,8 @@
 //! commands (`remote_control`). Each finds the caller's session first
 //! (`GetSession`), then the target (404).
 
+use std::collections::BTreeMap;
+
 use axum::extract::Path;
 use axum::extract::State;
 use axum::http::Method;
@@ -11,6 +13,7 @@ use axum::response::IntoResponse;
 use axum::response::Response;
 use axum::routing;
 use jf_core::ItemId;
+use jf_model::generated::enums::BaseItemKind;
 use jf_model::generated::enums::GeneralCommandType;
 use jf_model::generated::enums::PlayCommand;
 use jf_model::generated::enums::PlaystateCommand;
@@ -73,6 +76,11 @@ pub const SESSION_CONTROL_ROUTES: &[ApiRoute] = &[
         method: Method::POST,
         path: "/Sessions/{sessionId}/Message",
         endpoint: |filter| routing::on(filter, send_message_command),
+    },
+    ApiRoute {
+        method: Method::POST,
+        path: "/Sessions/{sessionId}/Viewing",
+        endpoint: |filter| routing::on(filter, display_content),
     },
 ];
 
@@ -166,6 +174,37 @@ async fn send_full_command(
     let JsonBody(mut command) = body.map_err(|rejection| rejection.for_parameter("command"))?;
     let caller = caller_session(&state, &authorized, &origin).await?;
     command.controlling_user_id = caller.user_id;
+    remote_control::send_general(&state, &session_id, command)?;
+    Ok(StatusCode::NO_CONTENT.into_response())
+}
+
+/// `POST /Sessions/{sessionId}/Viewing?itemType=&itemId=&itemName=`
+/// (`DisplayContent`, `SendBrowseCommand`): a `DisplayContent` general
+/// command with the three as arguments, from the caller's user. All three
+/// are required (400) and `itemType` must be a `BaseItemKind`.
+async fn display_content(
+    authorized: Authorized<DefaultPolicy>,
+    State(state): State<AppState>,
+    origin: ClientOrigin,
+    Path(session_id): Path<String>,
+    query: QueryParams,
+) -> Result<Response, ApiError> {
+    query.required("itemType")?;
+    let item_id = query.required("itemId")?.to_owned();
+    let item_name = query.required("itemName")?.to_owned();
+    let item_type: BaseItemKind = query
+        .optional("itemType")?
+        .expect("itemType is present: required above");
+    let caller = caller_session(&state, &authorized, &origin).await?;
+    let mut arguments = BTreeMap::new();
+    arguments.insert("ItemId".to_owned(), Some(item_id));
+    arguments.insert("ItemName".to_owned(), Some(item_name));
+    arguments.insert("ItemType".to_owned(), Some(item_type.as_str().to_owned()));
+    let command = GeneralCommand {
+        name: GeneralCommandType::DisplayContent,
+        controlling_user_id: caller.user_id,
+        arguments,
+    };
     remote_control::send_general(&state, &session_id, command)?;
     Ok(StatusCode::NO_CONTENT.into_response())
 }

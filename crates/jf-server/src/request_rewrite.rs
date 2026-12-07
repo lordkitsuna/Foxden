@@ -60,9 +60,9 @@ pub async fn rewrite_request(
     if local.eq_ignore_ascii_case("/robots.txt") {
         return redirect(StatusCode::FOUND, "web/robots.txt");
     }
-    if !local.starts_with("/web/")
-        && let Some(canonical) = state.route_paths.canonicalize(&local)
-    {
+    // Only API templates match, so web client files keep their own case;
+    // `/web/ConfigurationPages` is an API route in any case.
+    if let Some(canonical) = state.route_paths.canonicalize(&local) {
         local = canonical;
     }
     next.run(with_path(request, &local)).await

@@ -3148,3 +3148,15 @@ commit hashes here; `git log --oneline` has them.
   `/proc/self/mounts` filtered by .NET's drive types, `GetDirectoryName`
   for the parent path, path validation with the write probe, the empty
   network shares and default browser.
+
+## P14.4c Admin leftovers
+
+- jf-api `dashboard_routes` (no plugin pages), `client_log_routes`
+  (uploads into the log folder, Jellyfin's file name, size limit and
+  switch), `DisplayContent` in `session_control_routes`,
+  `forgot_password_routes` and `password_reset` (Jellyfin's PIN files in
+  the data folder; wrong PINs go through the login throttle, our
+  deviation).
+- jf-server's path rewrite now also canonicalizes paths under `/web/`
+  (only API templates can match, so files keep their own case), so
+  `/web/ConfigurationPages` matches in any case as in ASP.NET.

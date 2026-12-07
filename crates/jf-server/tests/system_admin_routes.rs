@@ -263,3 +263,14 @@ async fn old_logs_are_archived_and_still_served(pool: PgPool) {
     assert_eq!(response.headers()[header::CONTENT_LENGTH], "12");
     assert_eq!(text(response).await, "an old line\n");
 }
+
+/// The API's `/web/ConfigurationPages` wins over the web client's files.
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn configuration_pages_beside_the_web_client(pool: PgPool) {
+    let fixture = fixture(pool).await;
+    let response = send(&fixture, "GET", "/web/configurationpages", Some("admin")).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(text(response).await, "[]");
+    let page = send(&fixture, "GET", "/web/ConfigurationPage?name=x", None).await;
+    assert_eq!(page.status(), StatusCode::NOT_FOUND);
+}

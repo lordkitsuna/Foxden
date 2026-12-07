@@ -600,7 +600,28 @@ async fn remote_control_commands_reach_the_session(pool: PgPool) {
         data["ControllingUserId"],
         "00000000000000000000000000000000"
     );
+    let uri = format!("/Sessions/{target}/Viewing?itemType=movie&itemId=abc&itemName=Heat");
+    assert_eq!(call(&f, "POST", &uri, None).await.0, StatusCode::NO_CONTENT);
+    let browse = next_of_type(&mut socket, "GeneralCommand").await;
+    let data = &browse["Data"];
+    assert_eq!(data["Name"], "DisplayContent", "{browse}");
+    assert_eq!(
+        data["Arguments"],
+        serde_json::json!({"ItemId": "abc", "ItemName": "Heat", "ItemType": "Movie"}),
+        "the kind's own spelling"
+    );
+    assert_eq!(data["ControllingUserId"], admin);
     for (uri, body, expected) in [
+        (
+            format!("/Sessions/{target}/Viewing?itemType=Nope&itemId=a&itemName=b"),
+            None,
+            StatusCode::BAD_REQUEST,
+        ),
+        (
+            format!("/Sessions/{target}/Viewing?itemType=Movie&itemId=a"),
+            None,
+            StatusCode::BAD_REQUEST,
+        ),
         (
             "/Sessions/gone/Command/GoHome".to_owned(),
             None,
