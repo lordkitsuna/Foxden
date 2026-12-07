@@ -8,20 +8,19 @@
 //! order with metadata wins and is merged the way Jellyfin's scan merges
 //! local metadata; the refresh time is then set; its images replace the
 //! item's earlier NFO images (`apply_nfo_artwork`). Reads run in
-//! parallel, `parallelism` at once.
+//! parallel, within the scan's `IoPermits`.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::Arc;
 
 use chrono::DateTime;
 use chrono::Utc;
 use jf_core::Item;
 use jf_core::ItemId;
 use jf_core::ItemKind;
-use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
 
+use crate::IoPermits;
 use crate::build::LocalMetadataProvider;
 use crate::build::RefreshTargets;
 use crate::build::ScannedItem;
@@ -36,8 +35,8 @@ pub struct LocalMetadataOptions<'a> {
     pub person_ids: PersonIds<'a>,
     /// The library's local providers in run order (`ordered`).
     pub providers: &'a [&'a dyn LocalMetadataProvider],
-    /// Files read at once (at least 1).
-    pub parallelism: usize,
+    /// The scan's budget of file operations.
+    pub permits: &'a IoPermits,
     /// The refresh time to record.
     pub now: DateTime<Utc>,
     /// A metadata refresh's items and options (none for a plain scan).
@@ -96,7 +95,7 @@ pub async fn apply_local_metadata(
             }),
         });
     }
-    let documents = read_documents(jobs, options.parallelism).await;
+    let documents = read_documents(jobs, options.permits).await;
     for (index, scanned) in items.iter_mut().enumerate() {
         let previous = stored.get(&scanned.item.id);
         let mut merged = metadata::item_metadata(previous.unwrap_or(&scanned.item));
@@ -126,13 +125,15 @@ pub async fn apply_local_metadata(
 }
 
 /// The documents that need reading, by item position, in run order.
-async fn read_documents(jobs: Vec<SourceJob>, parallelism: usize) -> HashMap<usize, Vec<Document>> {
-    let semaphore = Arc::new(Semaphore::new(parallelism.max(1)));
+async fn read_documents(
+    jobs: Vec<SourceJob>,
+    permits: &IoPermits,
+) -> HashMap<usize, Vec<Document>> {
     let mut tasks = JoinSet::new();
     for job in jobs {
-        let semaphore = Arc::clone(&semaphore);
+        let permits = permits.clone();
         tasks.spawn(async move {
-            let _permit = semaphore.acquire_owned().await;
+            let _permit = permits.acquire().await;
             let index = job.index;
             (index, read_if_newer(job).await)
         });

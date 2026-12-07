@@ -4,7 +4,7 @@
 //! A file whose size and write time match the stored item's is not read
 //! again: its stored facts are kept (its tags already reached the stored
 //! metadata). New and changed files are probed with jf-probe on blocking
-//! threads, `parallelism` at once. Tags of a new track replace the
+//! threads, within the scan's `IoPermits`. Tags of a new track replace the
 //! folder-based values (Jellyfin's refresh of a new item); a changed
 //! track's tags merge as a scan does. Files jf-probe cannot read natively
 //! keep no media facts until the ffprobe fallback exists (ADR 0009).
@@ -18,7 +18,6 @@
 use std::collections::HashMap;
 use std::path::Path;
 use std::path::PathBuf;
-use std::sync::Arc;
 
 use jf_core::FileData;
 use jf_core::ImageSource;
@@ -33,9 +32,9 @@ use jf_db::ItemMedia;
 use jf_probe::ProbeResult;
 use jf_probe::ProbedFile;
 use jf_probe::ProbedItem;
-use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
 
+use crate::IoPermits;
 use crate::build::RefreshTargets;
 use crate::build::ScannedItem;
 use crate::build::audio_cover;
@@ -60,8 +59,8 @@ const KEYFRAME_LIMIT: usize = 100_000;
 pub struct ProbeOptions<'a> {
     /// Extracted cover art goes below it (`extracted-audio-images`).
     pub cache_dir: &'a std::path::Path,
-    /// Files probed at once (at least 1).
-    pub parallelism: usize,
+    /// The scan's budget of file operations.
+    pub permits: &'a IoPermits,
     /// From the library options.
     pub tag_options: AudioTagOptions,
     pub person_ids: PersonIds<'a>,
@@ -101,7 +100,7 @@ pub async fn probe_media(
 ) {
     let sidecars = find_sidecars(items, options.metadata_dir).await;
     let jobs = plan_probes(items, stored, sidecars, options.refresh);
-    let probed = run_probes(jobs, options.parallelism, options.hook).await;
+    let probed = run_probes(jobs, options.permits, options.hook).await;
     let mut extracted = Vec::new();
     for (index, found) in probed {
         let scanned = &mut items[index];
@@ -321,16 +320,15 @@ async fn find_sidecars(items: &[ScannedItem], metadata_dir: &Path) -> HashMap<us
 
 async fn run_probes(
     jobs: Vec<ProbeJob>,
-    parallelism: usize,
+    permits: &IoPermits,
     hook: Option<&ProbeHook>,
 ) -> Vec<(usize, Probed)> {
-    let semaphore = Arc::new(Semaphore::new(parallelism.max(1)));
     let mut tasks = JoinSet::new();
     for job in jobs {
-        let semaphore = Arc::clone(&semaphore);
+        let permits = permits.clone();
         let hook = hook.cloned();
         tasks.spawn(async move {
-            let _permit = semaphore.acquire_owned().await;
+            let _permit = permits.acquire().await;
             let index = job.index;
             let probed = tokio::task::spawn_blocking(move || probe(&job, hook.as_ref())).await;
             probed.ok().flatten().map(|probed| (index, probed))

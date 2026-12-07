@@ -18,11 +18,11 @@ use jf_core::MetadataRefreshMode;
 use jf_core::PathCase;
 use jf_core::RefreshOptions;
 use jf_db::Database;
+use jf_library::IoPermits;
 use jf_library::build::RefreshScope;
 use jf_library::build::SortSettings;
 use jf_library::scan::ScanReport;
 use jf_library::scan::ScanSettings;
-use jf_library::walk::WalkOptions;
 use sqlx::PgPool;
 use tempfile::TempDir;
 
@@ -102,8 +102,7 @@ impl Fixture {
             item_path_case: PathCase::Sensitive,
             person_path_case: PathCase::Insensitive,
             sort: &sort,
-            walk: WalkOptions::default(),
-            parallelism: 4,
+            permits: &IoPermits::new(4),
             // After the files were written, as in a real scan.
             now: Utc::now() + chrono::Duration::seconds(seconds),
             metadata_country_code: "US",

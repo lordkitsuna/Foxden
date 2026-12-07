@@ -22,9 +22,9 @@ use jf_core::LibraryType;
 use jf_core::MediaPathInfo;
 use jf_core::PathCase;
 use jf_db::Database;
+use jf_library::IoPermits;
 use jf_library::build::SortSettings;
 use jf_library::scan::ScanSettings;
-use jf_library::walk::WalkOptions;
 use sqlx::Executor;
 use sqlx::PgPool;
 use sqlx::postgres::PgConnectOptions;
@@ -79,6 +79,12 @@ impl BenchLibrary {
     }
 
     async fn scan_all(&self) -> u64 {
+        self.scan(Order::OneAfterAnother).await
+    }
+
+    /// Scans the three libraries, one after another or side by side (as
+    /// the coordinator does), sharing one budget of file operations.
+    async fn scan(&self, order: Order) -> u64 {
         let sort = SortSettings {
             remove_words: ["the", "a", "an"].map(str::to_owned).to_vec(),
             ..SortSettings::default()
@@ -89,8 +95,7 @@ impl BenchLibrary {
             item_path_case: PathCase::Sensitive,
             person_path_case: PathCase::Insensitive,
             sort: &sort,
-            walk: WalkOptions::default(),
-            parallelism: 8,
+            permits: &IoPermits::new(8),
             now: Utc::now(),
             metadata_country_code: "US",
             probe_hook: None,
@@ -98,15 +103,28 @@ impl BenchLibrary {
             content_types: &[],
             refresh: &[],
         };
-        let mut written = 0;
-        for library in &self.libraries {
-            let report =
-                jf_library::scan::scan_library(&self.database, library, &settings, &|_| {})
-                    .await
-                    .expect("scan");
-            written += report.rows_written;
+        let scan = async |library| {
+            jf_library::scan::scan_library(&self.database, library, &settings, &|_| {})
+                .await
+                .expect("scan")
+                .rows_written
+        };
+        match order {
+            Order::OneAfterAnother => {
+                let mut written = 0;
+                for library in &self.libraries {
+                    written += scan(library).await;
+                }
+                written
+            }
+            Order::SideBySide => {
+                let [movies, shows, music] = self.libraries.as_slice() else {
+                    panic!("three libraries");
+                };
+                let (one, two, three) = tokio::join!(scan(movies), scan(shows), scan(music));
+                one + two + three
+            }
         }
-        written
     }
 
     async fn clear(&self) {
@@ -127,6 +145,13 @@ impl BenchLibrary {
         }
         total
     }
+}
+
+/// How the libraries are scanned.
+#[derive(Debug, Clone, Copy)]
+enum Order {
+    OneAfterAnother,
+    SideBySide,
 }
 
 fn library(number: u128, name: &str, library_type: LibraryType, folder: &Path) -> Library {
@@ -216,6 +241,11 @@ fn scan_benchmarks(criterion: &mut Criterion) {
     assert_eq!(written, 0, "an unchanged rescan writes no rows");
     group.bench_function("unchanged_rescan", |bencher| {
         bencher.to_async(&runtime).iter(|| bench.scan_all());
+    });
+    group.bench_function("unchanged_rescan_side_by_side", |bencher| {
+        bencher
+            .to_async(&runtime)
+            .iter(|| bench.scan(Order::SideBySide));
     });
     group.finish();
 }

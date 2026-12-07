@@ -408,13 +408,19 @@ async fn presets_change_at_segment_boundaries(pool: PgPool) {
         .expect("saved");
     let urls = segment_urls(&f, "p").await;
     let mut joined = Vec::new();
+    let mut first = None;
     for url in urls.iter().take(5) {
         let (status, bytes) = fetch(&f, Method::GET, url).await;
         assert_eq!(status, StatusCode::OK, "{url}");
         joined.extend(bytes);
+        // Taken while a segment was just served, so the encode runs (on a
+        // loaded host it may not by the end of the loop).
+        if first.is_none() {
+            first = f.transcodes.active_jobs().first().map(Arc::clone);
+        }
     }
     let header = fetch(&f, Method::GET, &urls[0]).await.1;
-    let first = Arc::clone(&f.transcodes.active_jobs()[0]);
+    let first = first.expect("the encode ran while its segments were served");
     assert!(
         logged_commands(&f)
             .iter()

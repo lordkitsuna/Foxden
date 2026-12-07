@@ -2855,3 +2855,22 @@ commit hashes here; `git log --oneline` has them.
   the root, a user root or an item not found).
 - Test: two libraries, an item refresh leaves the other library
   unscanned (sabotage-checked).
+
+## Parallel library scans (audit, after the Phase 13 milestone)
+
+- jf-library `IoPermits`: one budget of file operations per scan,
+  shared by every library scanned at once; the walk, NFO reads, image
+  reads and probes take their permits from it (`WalkOptions.permits`,
+  `ScanSettings.permits`, `LocalMetadataOptions.permits`,
+  `ProbeOptions.permits` replace the per-stage `parallelism`).
+- `ScanCoordinator` scans libraries side by side, up to
+  `ScanConfig.parallelism` at once, each as its own task
+  (`LibraryScan`); the progress map is shared with them.
+- A library's media folders are walked concurrently; the CPU-bound build
+  and key assignment run in `cpu_bound` (`block_in_place` on a
+  multi-threaded runtime).
+- Benchmark `unchanged_rescan_side_by_side` (docs/performance.md): 0.98 s
+  median against 1.25 s one after another on 2 CPUs.
+- Test fix: `presets_change_at_segment_boundaries` takes its job
+  reference while the first segments are served; under the full suite's
+  load on 2 CPUs the job list could be empty by the end of the loop.

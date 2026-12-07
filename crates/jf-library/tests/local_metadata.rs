@@ -128,7 +128,7 @@ impl Scan {
                 data_dir: Path::new(DATA_DIR),
                 path_case: PathCase::Insensitive,
             },
-            parallelism: 4,
+            permits: &jf_library::IoPermits::new(4),
             now: time(now),
             refresh: &refresh,
         };

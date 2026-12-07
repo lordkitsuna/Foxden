@@ -16,6 +16,14 @@ probing cost on real files is not in these numbers.
 | Date       | Machine                       | First scan | Unchanged rescan |
 |------------|-------------------------------|-----------:|-----------------:|
 | 2026-12-04 | dev container, 2 CPUs, PG 19  | 1.35 s     | 1.17 s           |
+| 2026-12-07 | dev container, 2 CPUs, PG 19  | 1.44 s     | 1.25 s           |
+
+`unchanged_rescan_side_by_side` (2026-12-07, same machine) scans the
+three libraries at once with one shared `IoPermits` budget, as the
+coordinator now does: 0.98 s median (1.14 s mean) against 1.25 s one
+after another. It runs them in one task (`tokio::join!`); the
+coordinator spawns a task per library, so on more cores the CPU-bound
+build of each library also runs in parallel.
 
 The unchanged rescan writes no rows (asserted by the benchmark), but it
 still walks every folder, builds every item, loads the stored items with

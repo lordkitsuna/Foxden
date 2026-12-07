@@ -27,6 +27,10 @@ use jf_db::ItemAncestors;
 use jf_db::ItemKeyframes;
 use jf_db::ItemMedia;
 
+use tokio::runtime::RuntimeFlavor;
+use tokio::task::JoinSet;
+
+use crate::IoPermits;
 use crate::LibraryError;
 use crate::build;
 use crate::build::BuildContext;
@@ -60,9 +64,9 @@ pub struct ScanSettings<'a> {
     /// `EnableNormalizedItemByNameIds` (people).
     pub person_path_case: PathCase,
     pub sort: &'a SortSettings,
-    pub walk: WalkOptions,
-    /// NFO reads and probes at once.
-    pub parallelism: usize,
+    /// The file operations it may run at once, shared with the libraries
+    /// scanned at the same time.
+    pub permits: &'a IoPermits,
     pub now: DateTime<Utc>,
     /// The server's `MetadataCountryCode`, whose rating system scores
     /// parental ratings.
@@ -105,7 +109,10 @@ pub async fn scan_library(
     progress: &(dyn Fn(f64) + Sync),
 ) -> Result<ScanReport, LibraryError> {
     let mut report = ScanReport::default();
-    let trees = walk_media_folders(library, settings.walk, &mut report).await;
+    let walk = WalkOptions {
+        permits: settings.permits.clone(),
+    };
+    let trees = walk_media_folders(library, &walk, &mut report).await;
     progress(10.0);
     let context = BuildContext {
         data_dir: settings.data_dir,
@@ -115,7 +122,7 @@ pub async fn scan_library(
         now: settings.now,
         content_types: settings.content_types,
     };
-    let mut items = build::library_items(&context, &trees);
+    let mut items = cpu_bound(|| build::library_items(&context, &trees));
     let refresh = RefreshTargets::of(
         settings.refresh,
         &items,
@@ -124,31 +131,18 @@ pub async fn scan_library(
     let stored = stored_items(database, library.id, &items).await?;
     carry_over_all(&mut items, &stored, &refresh);
     progress(20.0);
-    let person_ids = PersonIds {
-        data_dir: settings.data_dir,
-        path_case: settings.person_path_case,
-    };
-    let providers = build::ordered(
-        settings.local_providers,
-        library.options.local_metadata_reader_order.as_deref(),
-    );
-    let local = LocalMetadataOptions {
-        person_ids,
-        providers: &providers,
-        parallelism: settings.parallelism,
-        now: settings.now,
-        refresh: &refresh,
-    };
-    build::apply_local_metadata(&mut items, &stored, &local).await;
+    read_local_metadata(&mut items, &stored, library, settings, &refresh).await;
     progress(40.0);
     let metadata_dir = settings.data_dir.join("metadata");
     let mut probe = probe_options(settings, &metadata_dir, tag_options(library));
     probe.refresh = Some(&refresh);
     build::probe_media(&mut items, &stored, &probe).await;
     drop_hidden_images(&mut items);
-    build::read_image_facts(&mut items, settings.parallelism).await;
-    build::assign_parental_ratings(&mut items, settings.metadata_country_code);
-    build::assign_keys(&mut items, &context);
+    build::read_image_facts(&mut items, settings.permits).await;
+    cpu_bound(|| {
+        build::assign_parental_ratings(&mut items, settings.metadata_country_code);
+        build::assign_keys(&mut items, &context);
+    });
     progress(80.0);
     report.items = items.len();
     report.unmatched = unmatched(&items);
@@ -160,23 +154,79 @@ pub async fn scan_library(
     Ok(report)
 }
 
-/// Walks every media folder; unreadable ones go into the report.
+/// The library's local metadata providers, in its order, over `items`.
+async fn read_local_metadata(
+    items: &mut [ScannedItem],
+    stored: &HashMap<ItemId, Item>,
+    library: &Library,
+    settings: &ScanSettings<'_>,
+    refresh: &RefreshTargets,
+) {
+    let providers = build::ordered(
+        settings.local_providers,
+        library.options.local_metadata_reader_order.as_deref(),
+    );
+    let local = LocalMetadataOptions {
+        person_ids: PersonIds {
+            data_dir: settings.data_dir,
+            path_case: settings.person_path_case,
+        },
+        providers: &providers,
+        permits: settings.permits,
+        now: settings.now,
+        refresh,
+    };
+    build::apply_local_metadata(items, stored, &local).await;
+}
+
+/// Runs CPU-bound `work` without holding up the other tasks of an async
+/// worker thread (`block_in_place` on a multi-threaded runtime; directly
+/// on a current-thread one, where that is not allowed).
+fn cpu_bound<T>(work: impl FnOnce() -> T) -> T {
+    let multi_threaded = tokio::runtime::Handle::try_current()
+        .is_ok_and(|handle| handle.runtime_flavor() == RuntimeFlavor::MultiThread);
+    if multi_threaded {
+        tokio::task::block_in_place(work)
+    } else {
+        work()
+    }
+}
+
+/// Walks every media folder, side by side within the scan's budget;
+/// unreadable ones go into the report. The trees keep the folders' order.
 async fn walk_media_folders(
     library: &Library,
-    options: WalkOptions,
+    options: &WalkOptions,
     report: &mut ScanReport,
 ) -> Vec<walk::FolderTree> {
-    let mut trees = Vec::new();
     if library.library_type == Some(LibraryType::BoxSets) {
         // Its folder holds no files here (ADR 0016).
-        return trees;
+        return Vec::new();
     }
-    for info in &library.options.path_infos {
-        match walk::walk(std::path::Path::new(&info.path), options).await {
+    let mut walks = JoinSet::new();
+    for (index, info) in library.options.path_infos.iter().enumerate() {
+        let folder = PathBuf::from(&info.path);
+        let options = options.clone();
+        walks.spawn(async move {
+            let walked = walk::walk(&folder, options).await;
+            (index, folder, walked)
+        });
+    }
+    let mut walked = Vec::new();
+    while let Some(joined) = walks.join_next().await {
+        match joined {
+            Ok(done) => walked.push(done),
+            Err(error) => tracing::error!(%error, "a folder walk failed"),
+        }
+    }
+    walked.sort_by_key(|(index, _, _)| *index);
+    let mut trees = Vec::new();
+    for (_, folder, result) in walked {
+        match result {
             Ok(tree) => trees.push(tree),
             Err(error) => {
-                tracing::warn!(folder = %info.path, %error, "cannot read media folder");
-                report.unreadable_folders.push(PathBuf::from(&info.path));
+                tracing::warn!(folder = %folder.display(), %error, "cannot read media folder");
+                report.unreadable_folders.push(folder);
             }
         }
     }
@@ -328,7 +378,7 @@ pub(crate) fn probe_options<'a>(
     ProbeOptions {
         cache_dir: settings.cache_dir,
         metadata_dir,
-        parallelism: settings.parallelism,
+        permits: settings.permits,
         tag_options,
         person_ids: PersonIds {
             data_dir: settings.data_dir,
@@ -393,4 +443,28 @@ async fn save(database: &Database, items: &[ScannedItem]) -> Result<u64, Library
         written += database.items().save_ancestors(&ancestors).await?;
     }
     Ok(written)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::cpu_bound;
+
+    #[test]
+    fn cpu_bound_work_runs_on_either_runtime() {
+        let multi = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .build()
+            .expect("runtime");
+        let on_multi = multi.block_on(async { tokio::spawn(async { cpu_bound(|| 6 * 7) }).await });
+        assert_eq!(on_multi.expect("the task ends"), 42, "multi-threaded");
+        let single = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .expect("runtime");
+        assert_eq!(
+            single.block_on(async { cpu_bound(|| 6 * 7) }),
+            42,
+            "current-thread"
+        );
+        assert_eq!(cpu_bound(|| 6 * 7), 42, "no runtime");
+    }
 }

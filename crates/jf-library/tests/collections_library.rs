@@ -11,9 +11,9 @@ use jf_core::LibraryType;
 use jf_core::PathCase;
 use jf_db::Database;
 use jf_library::CollectionsSettings;
+use jf_library::IoPermits;
 use jf_library::build::SortSettings;
 use jf_library::scan::ScanSettings;
-use jf_library::walk::WalkOptions;
 use sqlx::PgPool;
 
 const DATA_DIR: &str = "/srv/jellyfin";
@@ -59,8 +59,7 @@ async fn made_once_and_box_sets_survive_scans(pool: PgPool) {
         item_path_case: PathCase::Sensitive,
         person_path_case: PathCase::Insensitive,
         sort: &sort,
-        walk: WalkOptions::default(),
-        parallelism: 1,
+        permits: &IoPermits::new(1),
         now: Utc::now(),
         metadata_country_code: "US",
         probe_hook: None,

@@ -4,8 +4,8 @@
 //! A folder's `.ignore` rules come from the nearest `.ignore` file at or
 //! above it (up to the file system root, as Jellyfin searches). A folder is
 //! judged by the rules found from the folder itself, so a folder holding an
-//! empty `.ignore` is skipped whole. Folders are read in parallel, at most
-//! `parallelism` at once; a symbolic link back to a folder already listed
+//! empty `.ignore` is skipped whole. Folders are read in parallel, within
+//! the scan's `IoPermits`; a symbolic link back to a folder already listed
 //! is not followed again. Extras folders below the top level are ignored
 //! as items but still listed, since their files are the owner's extras.
 
@@ -18,9 +18,9 @@ use std::sync::Arc;
 
 use chrono::DateTime;
 use chrono::Utc;
-use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
 
+use crate::IoPermits;
 use crate::ignore::DotIgnoreRules;
 use crate::ignore::ParentKind;
 use crate::walk::FolderTree;
@@ -29,16 +29,10 @@ use crate::walk::ScannedEntry;
 const IGNORE_FILE: &str = ".ignore";
 
 /// How a walk runs.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Default)]
 pub struct WalkOptions {
-    /// Folders read at once (at least 1).
-    pub parallelism: usize,
-}
-
-impl Default for WalkOptions {
-    fn default() -> Self {
-        Self { parallelism: 8 }
-    }
+    /// The file operations it may run at once (one per folder listed).
+    pub permits: IoPermits,
 }
 
 /// A folder to list.
@@ -66,7 +60,6 @@ struct FolderListing {
 /// `root` cannot be read. Folders below it that cannot be read are logged
 /// and listed as empty.
 pub async fn walk(root: &Path, options: WalkOptions) -> io::Result<FolderTree> {
-    let semaphore = Arc::new(Semaphore::new(options.parallelism.max(1)));
     let first = list_folder(FolderJob {
         path: root.to_path_buf(),
         entry_parent: ParentKind::Library,
@@ -85,9 +78,9 @@ pub async fn walk(root: &Path, options: WalkOptions) -> io::Result<FolderTree> {
                 continue;
             }
             for job in child_jobs(&listing, &mut visited).await {
-                let semaphore = Arc::clone(&semaphore);
+                let permits = options.permits.clone();
                 tasks.spawn(async move {
-                    let _permit = semaphore.acquire_owned().await;
+                    let _permit = permits.acquire().await;
                     read_or_empty(job).await
                 });
             }

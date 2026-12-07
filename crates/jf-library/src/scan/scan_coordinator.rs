@@ -1,6 +1,9 @@
-//! `ScanCoordinator`: runs full library scans one at a time, on an
-//! interval (Jellyfin's "Scan media library" task, every 12 hours by
-//! default) and on request, and tracks each library's refresh state.
+//! `ScanCoordinator`: runs library scans, on an interval (Jellyfin's
+//! "Scan media library" task, every 12 hours by default) and on request,
+//! and tracks each library's refresh state. One scan runs at a time; it
+//! scans its libraries side by side (up to `ScanConfig.parallelism` at
+//! once, each as its own task) within one shared budget of file
+//! operations (`IoPermits`).
 //!
 //! A request made while a scan runs is served by the next scan, so a
 //! change seen mid-scan is never lost. A scan woken only by metadata
@@ -11,6 +14,7 @@ use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::Mutex;
+use std::sync::MutexGuard;
 use std::sync::PoisonError;
 use std::sync::atomic::AtomicBool;
 use std::sync::atomic::Ordering;
@@ -22,8 +26,10 @@ use jf_core::Library;
 use jf_core::PathCase;
 use jf_db::Database;
 use tokio::sync::watch;
+use tokio::task::JoinSet;
 use tokio_util::sync::CancellationToken;
 
+use crate::IoPermits;
 use crate::LibraryError;
 use crate::build::ContentTypeOverride;
 use crate::build::LocalMetadataProvider;
@@ -33,7 +39,6 @@ use crate::build::SortSettings;
 use crate::scan;
 use crate::scan::ByNameSettings;
 use crate::scan::ScanSettings;
-use crate::walk::WalkOptions;
 
 /// The server settings a scan reads, fetched afresh for every scan.
 #[derive(Debug, Clone)]
@@ -46,7 +51,9 @@ pub struct ScanConfig {
     /// `EnableNormalizedItemByNameIds`.
     pub person_path_case: PathCase,
     pub sort: SortSettings,
-    /// Folders read, NFOs read and files probed at once.
+    /// File operations (folders listed, NFOs read, files probed) at once,
+    /// shared by the libraries being scanned; also the most libraries
+    /// scanned at once (`LibraryScanFanoutConcurrency`).
     pub parallelism: usize,
     /// The server's `MetadataCountryCode`.
     pub metadata_country_code: String,
@@ -59,18 +66,15 @@ pub struct ScanConfig {
 }
 
 impl ScanConfig {
-    /// The settings of a scan starting now.
-    fn settings(&self) -> ScanSettings<'_> {
+    /// The settings of a scan starting now, within `permits`.
+    fn settings<'a>(&'a self, permits: &'a IoPermits) -> ScanSettings<'a> {
         ScanSettings {
             data_dir: &self.data_dir,
             cache_dir: &self.cache_dir,
             item_path_case: self.item_path_case,
             person_path_case: self.person_path_case,
             sort: &self.sort,
-            walk: WalkOptions {
-                parallelism: self.parallelism,
-            },
-            parallelism: self.parallelism,
+            permits,
             now: Utc::now(),
             metadata_country_code: &self.metadata_country_code,
             probe_hook: self.probe_hook.as_ref(),
@@ -109,7 +113,8 @@ pub struct ScanCoordinator {
     requested: watch::Sender<u64>,
     /// The highest request a finished scan served.
     completed: watch::Sender<u64>,
-    progress: Mutex<Progress>,
+    /// Shared with the running library scans.
+    progress: Arc<Mutex<Progress>>,
     /// Metadata refreshes the next scan runs.
     refreshes: Mutex<Vec<RefreshScope>>,
     /// Whether a full scan was asked for since the last one started.
@@ -133,7 +138,7 @@ impl ScanCoordinator {
             config,
             requested: watch::Sender::new(0),
             completed: watch::Sender::new(0),
-            progress: Mutex::new(Progress::default()),
+            progress: Arc::new(Mutex::new(Progress::default())),
             refreshes: Mutex::new(Vec::new()),
             full_scan: AtomicBool::new(false),
         }
@@ -248,13 +253,14 @@ impl ScanCoordinator {
     /// A query fails.
     pub async fn refresh_item_media(&self, id: ItemId) -> Result<bool, LibraryError> {
         let config = (self.config)();
-        scan::refresh_item_media(&self.database, id, &config.settings()).await
+        let permits = IoPermits::new(config.parallelism);
+        scan::refresh_item_media(&self.database, id, &config.settings(&permits)).await
     }
 
     /// Removes deleted libraries' items, scans every library, then brings
     /// the by-name items (genres, studios, people, artists) up to date.
     async fn scan_all(&self, full: bool) -> Result<(), LibraryError> {
-        let config = (self.config)();
+        let config = Arc::new((self.config)());
         let refreshes = std::mem::take(
             &mut *self
                 .refreshes
@@ -270,26 +276,8 @@ impl ScanCoordinator {
         }
         scan::remove_deleted_libraries(&self.database).await?;
         self.lock().queued = libraries.iter().map(|library| library.id).collect();
-        for library in &libraries {
-            {
-                let mut progress = self.lock();
-                progress.queued.remove(&library.id);
-                progress.active.insert(library.id, 0.0);
-            }
-            let mut settings = config.settings();
-            settings.refresh = &refreshes;
-            let report = |share: f64| {
-                self.lock().active.insert(library.id, share);
-            };
-            let result = scan::scan_library(&self.database, library, &settings, &report).await;
-            self.lock().active.remove(&library.id);
-            match result {
-                Ok(done) => tracing::info!(library = %library.name, ?done, "library scanned"),
-                Err(error) => {
-                    tracing::error!(library = %library.name, %error, "library scan failed")
-                }
-            }
-        }
+        self.scan_libraries(&config, libraries, refreshes.into())
+            .await;
         self.lock().queued.clear();
         let by_name = ByNameSettings {
             data_dir: &config.data_dir,
@@ -327,7 +315,78 @@ impl ScanCoordinator {
         Ok(Some(held))
     }
 
-    fn lock(&self) -> std::sync::MutexGuard<'_, Progress> {
-        self.progress.lock().unwrap_or_else(PoisonError::into_inner)
+    /// Scans `libraries`, up to `parallelism` at once, each as its own
+    /// task, sharing one budget of file operations.
+    async fn scan_libraries(
+        &self,
+        config: &Arc<ScanConfig>,
+        libraries: Vec<Library>,
+        refreshes: Arc<[RefreshScope]>,
+    ) {
+        let permits = IoPermits::new(config.parallelism);
+        let at_once = config.parallelism.max(1);
+        let mut waiting = libraries.into_iter();
+        let mut running = JoinSet::new();
+        loop {
+            while running.len() < at_once
+                && let Some(library) = waiting.next()
+            {
+                let scan = LibraryScan {
+                    database: self.database.clone(),
+                    config: Arc::clone(config),
+                    library,
+                    refreshes: Arc::clone(&refreshes),
+                    permits: permits.clone(),
+                    progress: Arc::clone(&self.progress),
+                };
+                running.spawn(scan.run());
+            }
+            match running.join_next().await {
+                Some(Ok(())) => {}
+                Some(Err(error)) => tracing::error!(%error, "a library scan task failed"),
+                None => break,
+            }
+        }
+    }
+
+    fn lock(&self) -> MutexGuard<'_, Progress> {
+        lock_progress(&self.progress)
+    }
+}
+
+fn lock_progress(progress: &Mutex<Progress>) -> MutexGuard<'_, Progress> {
+    progress.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// One library's scan, run as its own task.
+struct LibraryScan {
+    database: Database,
+    config: Arc<ScanConfig>,
+    library: Library,
+    refreshes: Arc<[RefreshScope]>,
+    permits: IoPermits,
+    progress: Arc<Mutex<Progress>>,
+}
+
+impl LibraryScan {
+    async fn run(self) {
+        let id = self.library.id;
+        {
+            let mut progress = lock_progress(&self.progress);
+            progress.queued.remove(&id);
+            progress.active.insert(id, 0.0);
+        }
+        let mut settings = self.config.settings(&self.permits);
+        settings.refresh = &self.refreshes;
+        let report = |share: f64| {
+            lock_progress(&self.progress).active.insert(id, share);
+        };
+        let result = scan::scan_library(&self.database, &self.library, &settings, &report).await;
+        lock_progress(&self.progress).active.remove(&id);
+        let name = &self.library.name;
+        match result {
+            Ok(done) => tracing::info!(library = %name, ?done, "library scanned"),
+            Err(error) => tracing::error!(library = %name, %error, "library scan failed"),
+        }
     }
 }

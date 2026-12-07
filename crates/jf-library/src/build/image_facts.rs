@@ -3,19 +3,18 @@
 //! Jellyfin fills them when an item is saved (`UpdateImagesAsync`) for
 //! images that lack them or whose file changed. Scans carry them over
 //! while a file is unchanged, so only new and changed files are decoded,
-//! `parallelism` at once on blocking threads. A file that cannot be read
+//! within the scan's `IoPermits`, on blocking threads. A file that cannot be read
 //! keeps a size of 0 and an empty blurhash, so it is not tried again
 //! until it changes (Jellyfin retries on every save). URLs (NFO images
 //! not fetched yet) are skipped.
 
 use std::path::Path;
 use std::path::PathBuf;
-use std::sync::Arc;
 
 use jf_images::ImageFacts;
-use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
 
+use crate::IoPermits;
 use crate::build::ScannedItem;
 
 /// One image to read: where it is in the scan, and its file.
@@ -33,7 +32,7 @@ struct FactsFound {
 }
 
 /// Reads the images of `items` that have no blurhash yet.
-pub async fn read_image_facts(items: &mut [ScannedItem], parallelism: usize) {
+pub async fn read_image_facts(items: &mut [ScannedItem], permits: &IoPermits) {
     let mut jobs = Vec::new();
     for (item_index, scanned) in items.iter().enumerate() {
         for (image_index, image) in scanned.item.images.iter().enumerate() {
@@ -47,7 +46,7 @@ pub async fn read_image_facts(items: &mut [ScannedItem], parallelism: usize) {
             }
         }
     }
-    for found in run_reads(jobs, parallelism).await {
+    for found in run_reads(jobs, permits).await {
         let image = &mut items[found.item].item.images[found.image];
         let facts = found.facts.unwrap_or(ImageFacts {
             width: 0,
@@ -60,13 +59,12 @@ pub async fn read_image_facts(items: &mut [ScannedItem], parallelism: usize) {
     }
 }
 
-async fn run_reads(jobs: Vec<FactsJob>, parallelism: usize) -> Vec<FactsFound> {
-    let semaphore = Arc::new(Semaphore::new(parallelism.max(1)));
+async fn run_reads(jobs: Vec<FactsJob>, permits: &IoPermits) -> Vec<FactsFound> {
     let mut tasks = JoinSet::new();
     for job in jobs {
-        let semaphore = Arc::clone(&semaphore);
+        let permits = permits.clone();
         tasks.spawn(async move {
-            let _permit = semaphore.acquire_owned().await;
+            let _permit = permits.acquire().await;
             tokio::task::spawn_blocking(move || read(job)).await
         });
     }

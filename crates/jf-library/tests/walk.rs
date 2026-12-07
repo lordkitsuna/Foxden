@@ -193,12 +193,22 @@ async fn symlink_loops_end() {
 #[tokio::test]
 async fn parallelism_does_not_change_the_result() {
     let (_dir, root) = library();
-    let serial = walk(&root, WalkOptions { parallelism: 1 })
-        .await
-        .expect("walk");
-    let parallel = walk(&root, WalkOptions { parallelism: 16 })
-        .await
-        .expect("walk");
+    let serial = walk(
+        &root,
+        WalkOptions {
+            permits: jf_library::IoPermits::new(1),
+        },
+    )
+    .await
+    .expect("walk");
+    let parallel = walk(
+        &root,
+        WalkOptions {
+            permits: jf_library::IoPermits::new(16),
+        },
+    )
+    .await
+    .expect("walk");
     assert_eq!(serial, parallel, "same tree");
 }
 

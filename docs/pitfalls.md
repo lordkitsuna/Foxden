@@ -252,6 +252,20 @@ SQL were never affected.
   was never refreshed or `AutomaticRefreshIntervalDays` (> 0) has passed
   since `DateLastRefreshed`; 0 never makes it due.
 
+## Scan concurrency (`ScanCoordinator`, `IoPermits`)
+- One scan runs at a time; it scans its libraries side by side, up to
+  `ScanConfig.parallelism` (`LibraryScanFanoutConcurrency`, 0 = cores)
+  at once, each as its own task, and a library's media folders are
+  walked side by side. Every file operation (folder listing, NFO read,
+  image read, probe) takes a permit from one `IoPermits` budget of the
+  same size, shared by all of them, so more libraries do not mean more
+  disk load. A stage must never hold a permit while waiting for
+  another: with a shared budget that deadlocks.
+- The CPU-bound build and key assignment run in `cpu_bound`
+  (`block_in_place` on the server's multi-threaded runtime), so a large
+  library does not stall the requests sharing its worker thread; tests
+  on a current-thread runtime run them directly.
+
 ## Metadata editor (`UpdateItem`)
 - Jellyfin assigns most fields from the request, so an absent field
   clears them (overview, genres, dates, ratings, preferred language);
