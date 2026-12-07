@@ -27,6 +27,7 @@ use tokio::net::TcpListener;
 use tokio::net::UnixListener;
 use tokio_util::sync::CancellationToken;
 
+use crate::logging::LogPruning;
 use crate::startup_options::StartupOptions;
 use crate::task_supervisor::TaskSupervisor;
 
@@ -37,6 +38,16 @@ fn main() -> anyhow::Result<()> {
         .context("starting the async runtime")?
         .block_on(run())?;
     if restart { restart_process() } else { Ok(()) }
+}
+
+/// The logger prunes old files itself unless the log archive takes them.
+fn log_pruning(config: &ConfigStore) -> LogPruning {
+    if config.extensions().log_archive {
+        LogPruning::Never
+    } else {
+        let days = config.server().log_file_retention_days;
+        LogPruning::KeepFiles(usize::try_from(days).unwrap_or(1))
+    }
 }
 
 /// Runs the server until it stops; returns whether a restart was asked for
@@ -53,8 +64,7 @@ async fn run() -> anyhow::Result<bool> {
     );
     paths.create_dirs().context("creating server folders")?;
     let config = ConfigStore::open(&paths.config_dir).context("loading configuration")?;
-    let retention_days = usize::try_from(config.server().log_file_retention_days).unwrap_or(1);
-    let _log_guard = logging::init(&paths.log_dir, retention_days)?;
+    let _log_guard = logging::init(&paths.log_dir, log_pruning(&config))?;
     tracing::info!(?paths, "starting");
     if config.network().enable_https {
         tracing::warn!(

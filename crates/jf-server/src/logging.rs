@@ -11,18 +11,31 @@ use tracing_subscriber::Layer;
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
 
+/// Which old log files the logger deletes itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LogPruning {
+    /// Keeps this many daily files (`LogFileRetentionDays`).
+    KeepFiles(usize),
+    /// None: the log cleanup task archives them (the `LogArchive`
+    /// extension).
+    Never,
+}
+
 /// Starts logging; `RUST_LOG` filters (default `info`). Log files are
-/// `log.YYYY-MM-DD.log`, keeping `retention_days` of them. Keep the guard
-/// alive until shutdown so buffered lines reach the file.
+/// `log.YYYY-MM-DD.log`, pruned as `pruning` says. Keep the guard alive
+/// until shutdown so buffered lines reach the file.
 ///
 /// # Errors
 /// The log folder cannot be used or logging is already set up.
-pub fn init(log_dir: &Path, retention_days: usize) -> anyhow::Result<WorkerGuard> {
-    let appender = RollingFileAppender::builder()
+pub fn init(log_dir: &Path, pruning: LogPruning) -> anyhow::Result<WorkerGuard> {
+    let mut builder = RollingFileAppender::builder()
         .rotation(Rotation::DAILY)
         .filename_prefix("log")
-        .filename_suffix("log")
-        .max_log_files(retention_days.max(1))
+        .filename_suffix("log");
+    if let LogPruning::KeepFiles(count) = pruning {
+        builder = builder.max_log_files(count.max(1));
+    }
+    let appender = builder
         .build(log_dir)
         .with_context(|| format!("log files in {}", log_dir.display()))?;
     let (file_writer, guard) = tracing_appender::non_blocking(appender);

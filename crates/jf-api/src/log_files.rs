@@ -1,4 +1,5 @@
-//! The server's log files as `/System/Logs` lists them.
+//! The server's log files as `/System/Logs` lists them: the files in the
+//! log folder and the logs in its archive (`LogArchive`).
 
 use std::fs;
 use std::path::Path;
@@ -9,9 +10,23 @@ use chrono::DateTime;
 use chrono::Utc;
 use jf_model::generated::objects::LogFile;
 
+use crate::log_archive::ArchivedLog;
+use crate::log_archive::LogArchive;
+
+/// Where a log's text is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LogSource {
+    File(PathBuf),
+    Archived {
+        archive: LogArchive,
+        entry: ArchivedLog,
+    },
+}
+
 /// `SystemController.GetServerLogs`: the `.txt` and `.log` files directly in
-/// the log folder (extension case-sensitive), newest modification first,
-/// then newest creation, then name. An unreadable folder lists nothing.
+/// the log folder (extension case-sensitive) and the archived logs not also
+/// there, newest modification first, then newest creation, then name. An
+/// unreadable folder lists nothing.
 #[must_use]
 pub fn list_log_files(dir: &Path) -> Vec<LogFile> {
     let mut files: Vec<LogFile> = files_in(dir)
@@ -34,6 +49,16 @@ pub fn list_log_files(dir: &Path) -> Vec<LogFile> {
             })
         })
         .collect();
+    for entry in archived(dir) {
+        if !files.iter().any(|file| file.name == entry.name) {
+            files.push(LogFile {
+                date_created: entry.date_created.into(),
+                date_modified: entry.date_modified.into(),
+                name: entry.name,
+                size: i64::try_from(entry.size).unwrap_or(i64::MAX),
+            });
+        }
+    }
     files.sort_by(|left, right| {
         right
             .date_modified
@@ -45,13 +70,32 @@ pub fn list_log_files(dir: &Path) -> Vec<LogFile> {
 }
 
 /// `GetLogFile`: the file in the log folder whose name equals `name`
-/// ignoring case (any extension).
+/// ignoring case (any extension), else such an archived log.
 #[must_use]
-pub fn find_log_file(dir: &Path, name: &str) -> Option<PathBuf> {
-    files_in(dir)
+pub fn find_log_file(dir: &Path, name: &str) -> Option<LogSource> {
+    let file = files_in(dir)
         .into_iter()
         .find(|(file, _)| eq_ignore_case(file, name))
-        .map(|(_, path)| path)
+        .map(|(_, path)| LogSource::File(path));
+    file.or_else(|| {
+        let entry = archived(dir)
+            .into_iter()
+            .find(|entry| eq_ignore_case(&entry.name, name))?;
+        Some(LogSource::Archived {
+            archive: LogArchive::in_folder(dir),
+            entry,
+        })
+    })
+}
+
+/// The archive's logs; none when it cannot be read.
+fn archived(dir: &Path) -> Vec<ArchivedLog> {
+    LogArchive::in_folder(dir)
+        .entries()
+        .unwrap_or_else(|error| {
+            tracing::error!(%error, "cannot read the log archive");
+            Vec::new()
+        })
 }
 
 /// The regular files directly in `dir`: (name, path).
@@ -121,5 +165,29 @@ mod tests {
             "any extension, any case"
         );
         assert!(find_log_file(dir.path(), "missing.log").is_none());
+    }
+
+    #[test]
+    fn archived_logs_are_listed_and_found() {
+        let dir = tempfile::tempdir().unwrap();
+        let old = dir.path().join("log_20261101.log");
+        fs::write(&old, "archived text").unwrap();
+        LogArchive::in_folder(dir.path()).add(&old).unwrap();
+        fs::write(dir.path().join("log_20261119.log"), "current").unwrap();
+        let names: Vec<String> = list_log_files(dir.path())
+            .into_iter()
+            .map(|file| file.name)
+            .collect();
+        assert_eq!(
+            names,
+            ["log_20261119.log", "log_20261101.log"],
+            "the archive itself is not listed"
+        );
+        let Some(LogSource::Archived { archive, entry }) =
+            find_log_file(dir.path(), "LOG_20261101.log")
+        else {
+            panic!("an archived log is found");
+        };
+        assert_eq!(archive.read(&entry).unwrap(), b"archived text", "its text");
     }
 }

@@ -3109,3 +3109,18 @@ commit hashes here; `git log --oneline` has them.
   without error, and `run_scheduled_tasks` queues those tasks on each.
 - jf-db `ItemQuery::image_types` (`ImageTypes`), now also applied to the
   `/Items` `imageTypes` filter.
+
+## P14.3c3 Log archive (user request)
+
+- ADR 0028, switch `LogArchive` (on) and `LogArchiveMaxMegabytes` (0, no
+  limit) in `extensions.toml`. jf-api `LogArchive`: per log a skippable
+  frame with a JSON header and a level-19 zstd frame, appended to
+  `<log>/archive.log.zst`; a damaged end is cut off on the next append, a
+  log archived already is only deleted, `trim` rewrites the archive
+  without its oldest logs. "Clean Log Directory" archives `.log`/`.txt`
+  files directly in the log folder (others are deleted; the archive is
+  never aged out); the logger stops pruning its daily files when the
+  switch is on (jf-server `LogPruning`). `/System/Logs` lists archived
+  logs and `/System/Logs/Log` serves them decompressed.
+- New dependency: `zstd` 0.14.5 (BSD-3-Clause; builds the bundled C
+  libzstd through zstd-sys with the system C compiler).

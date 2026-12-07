@@ -221,10 +221,12 @@ naming policy.
   Any failure (missing folder) → -1, -1, no type, no device. `Libraries`
   [] until Phase 7.
 - `GET /System/Logs` (`RequiresElevation`): `.txt`/`.log` files directly in
-  the log folder (extension case-sensitive), `DateModified` desc,
-  `DateCreated` desc (birth time when the file system has one), `Name`.
+  the log folder (extension case-sensitive) and the logs in the log
+  archive (ADR 0028) not also there, `DateModified` desc, `DateCreated`
+  desc (birth time when the file system has one), `Name`.
 - `GET /System/Logs/Log?name=` (`RequiresElevation`): case-insensitive name
-  match on any file in the log folder; the file as
+  match on any file in the log folder, else on an archived log
+  (decompressed); the file as
   `text/plain; charset=utf-8` with `Content-Length`, no ranges; unknown →
   404 with the negotiated string "Log file not found."; missing or blank
   `name` → MVC validation 400.
@@ -2114,6 +2116,21 @@ Our own routes, outside Jellyfin's spec and `api-coverage`
 `extensions.toml` (`jf_api::ExtensionOptions`, every switch on by
 default, read at start); a switched-off extension's routes answer 404 and
 stored choices are ignored.
+
+### Log archive (ADR 0028)
+
+P14.3c3, switch `LogArchive` (off: logs are deleted as in Jellyfin). No
+routes of its own: "Clean Log Directory" compresses `.log`/`.txt` files
+directly in the log folder that are older than `LogFileRetentionDays`
+(at least a day) into `<log>/archive.log.zst`, oldest first, and deletes
+other old files there; the logger keeps all its daily files for it. The
+archive is never deleted by age. `LogArchiveMaxMegabytes` (MiB, 0 = no
+limit) drops the oldest archived logs after each run, rewriting the
+archive beside itself. Format: per log, a skippable frame (magic
+`0x184D2A5A`, little-endian length, JSON `{"Name", "DateCreated",
+"DateModified", "Size", "CompressedSize"}`), then the log as one zstd
+frame with its size recorded; `zstdcat archive.log.zst` prints every log.
+Archived logs appear in `/System/Logs` (above).
 
 ### Hidden from Continue Watching (`/rs/Users/{userId}/Items/.../Hidden`, ADR 0026)
 

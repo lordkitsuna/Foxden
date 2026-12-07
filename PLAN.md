@@ -1144,6 +1144,9 @@ are replaced by the GPU pipeline (Phase 16).
     log) and the splashscreen task.
     - P14.3c1 The maintenance tasks.
     - P14.3c2 The splashscreen task.
+    - P14.3c3 The log archive (user request, ADR 0028): old logs are
+      compressed into one zstd archive instead of deleted, still listed
+      and served by `/System/Logs`.
 - P14.4 Remaining admin endpoints: Configuration, Environment, Devices,
   Dashboard, Backup (our own format), ClientLog.
 

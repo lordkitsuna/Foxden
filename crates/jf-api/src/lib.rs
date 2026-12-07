@@ -76,6 +76,7 @@ mod library_routes;
 mod library_scan_task;
 mod library_structure_routes;
 mod localization_routes;
+mod log_archive;
 mod log_files;
 mod media_batch;
 mod media_info_routes;

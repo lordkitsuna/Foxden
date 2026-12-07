@@ -200,3 +200,66 @@ async fn shutdown_and_restart(pool: PgPool) {
     .await
     .expect("the server stops");
 }
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn old_logs_are_archived_and_still_served(pool: PgPool) {
+    let fixture = fixture(pool).await;
+    let log_dir = fixture.dirs.path().join("log");
+    let old = log_dir.join("log.2026-11-01.log");
+    fs::write(&old, "an old line\n").expect("log");
+    let file = fs::File::options().write(true).open(&old).expect("open");
+    file.set_modified(std::time::SystemTime::now() - Duration::from_secs(10 * 24 * 3600))
+        .expect("aged");
+    drop(file);
+    let id =
+        jf_core::md5_guid("Emby.Server.Implementations.ScheduledTasks.Tasks.DeleteLogFileTask")
+            .simple()
+            .to_string();
+    let run = send(
+        &fixture,
+        "POST",
+        &format!("/ScheduledTasks/Running/{id}"),
+        Some("admin"),
+    )
+    .await;
+    assert_eq!(run.status(), StatusCode::NO_CONTENT);
+    let mut result = Value::Null;
+    for _ in 0..100 {
+        let task = send(
+            &fixture,
+            "GET",
+            &format!("/ScheduledTasks/{id}"),
+            Some("admin"),
+        )
+        .await;
+        let task: Value = serde_json::from_str(&text(task).await).expect("JSON");
+        if task["State"] == "Idle" && task.get("LastExecutionResult").is_some() {
+            result = task["LastExecutionResult"].clone();
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert_eq!(result["Status"], "Completed", "{result}");
+    assert!(!old.exists(), "the log left the folder");
+    assert!(log_dir.join("archive.log.zst").exists(), "into the archive");
+    let response = send(&fixture, "GET", "/System/Logs", Some("admin")).await;
+    let list: Value = serde_json::from_str(&text(response).await).expect("JSON");
+    let listed = list
+        .as_array()
+        .expect("logs")
+        .iter()
+        .find(|log| log["Name"] == "log.2026-11-01.log")
+        .expect("still listed")
+        .clone();
+    assert_eq!(listed["Size"], 12, "its original size");
+    let response = send(
+        &fixture,
+        "GET",
+        "/System/Logs/Log?name=log.2026-11-01.log",
+        Some("admin"),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.headers()[header::CONTENT_LENGTH], "12");
+    assert_eq!(text(response).await, "an old line\n");
+}

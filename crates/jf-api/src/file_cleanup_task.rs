@@ -5,7 +5,9 @@
 //! `DeleteLogFileTask` ("Clean Log Directory": logs older than
 //! `LogFileRetentionDays`, daily, leaving the logger's own files). Files
 //! that cannot be deleted are logged and skipped; the transcode and cache
-//! cleanups then remove empty folders below their root.
+//! cleanups then remove empty folders below their root. With the
+//! `LogArchive` extension, old logs are compressed into the log archive
+//! instead, the logger's files too (the logger then keeps them all).
 
 use std::path::Path;
 use std::path::PathBuf;
@@ -17,6 +19,8 @@ use jf_model::generated::objects::ServerConfiguration;
 use jf_model::generated::objects::TaskTriggerInfo;
 use tokio_util::sync::CancellationToken;
 
+use crate::log_archive;
+use crate::log_archive::LogArchive;
 use crate::scheduled_task::ScheduledTask;
 use crate::scheduled_task::TaskContext;
 use crate::scheduled_task::TaskFailure;
@@ -39,8 +43,21 @@ struct Sweep {
     older_than: Duration,
     /// Remove empty folders afterwards.
     prune: bool,
-    /// Keep the logger's own files (`log_*`, ours `log.*`).
-    keep_logger_files: bool,
+    old_files: OldFiles,
+}
+
+/// What happens to the files past the age.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum OldFiles {
+    Delete,
+    /// Delete, but keep the logger's own files (`log_*`, ours `log.*`),
+    /// which the logger prunes itself.
+    DeleteExceptLoggerFiles,
+    /// Compress the logs directly in the folder into its log archive,
+    /// trimmed to `max_bytes` if given; delete the rest.
+    ArchiveLogs {
+        max_bytes: Option<u64>,
+    },
 }
 
 impl FileCleanupTask {
@@ -52,30 +69,40 @@ impl FileCleanupTask {
                 folder: context.state.transcode_folder(),
                 older_than: DAY,
                 prune: true,
-                keep_logger_files: false,
+                old_files: OldFiles::Delete,
             }],
             Self::Cache => vec![
                 Sweep {
                     folder: paths.cache_dir.clone(),
                     older_than: DAY * 30,
                     prune: true,
-                    keep_logger_files: false,
+                    old_files: OldFiles::Delete,
                 },
                 Sweep {
                     // `TempDirectory`.
                     folder: std::env::temp_dir().join("jellyfin"),
                     older_than: DAY,
                     prune: true,
-                    keep_logger_files: false,
+                    old_files: OldFiles::Delete,
                 },
             ],
             Self::Logs => {
-                let days = context.state.config.server().log_file_retention_days;
+                let days = u32::try_from(context.state.config.server().log_file_retention_days)
+                    .unwrap_or(0);
+                let extensions = context.state.config.extensions();
+                let (old_files, days) = if extensions.log_archive {
+                    let megabytes = extensions.log_archive_max_megabytes;
+                    let max_bytes = (megabytes > 0).then(|| megabytes.saturating_mul(1024 * 1024));
+                    // Never today's file, which the logger still writes.
+                    (OldFiles::ArchiveLogs { max_bytes }, days.max(1))
+                } else {
+                    (OldFiles::DeleteExceptLoggerFiles, days)
+                };
                 vec![Sweep {
                     folder: paths.log_dir.clone(),
-                    older_than: DAY * u32::try_from(days).unwrap_or(0),
+                    older_than: DAY * days,
                     prune: false,
-                    keep_logger_files: true,
+                    old_files,
                 }]
             }
         }
@@ -167,36 +194,81 @@ impl ScheduledTask for FileCleanupTask {
 }
 
 impl Sweep {
-    /// Deletes the old files (none when the folder is missing), then the
-    /// empty folders when asked.
+    /// Deletes or archives the old files (none when the folder is
+    /// missing), then removes the empty folders when asked.
     fn run(&self, cancel: &CancellationToken) -> Result<(), TaskFailure> {
         let Some(cutoff) = SystemTime::now().checked_sub(self.older_than) else {
             return Ok(());
         };
         let mut files = Vec::new();
         collect_files(&self.folder, &mut files);
+        let mut old: Vec<(SystemTime, PathBuf)> = Vec::new();
         for file in files {
+            let modified = std::fs::metadata(&file).and_then(|metadata| metadata.modified());
+            if let Ok(modified) = modified
+                && modified < cutoff
+                && self.handles(&file)
+            {
+                old.push((modified, file));
+            }
+        }
+        // Oldest first, so the archive keeps the logs in order.
+        old.sort();
+        let archive = LogArchive::in_folder(&self.folder);
+        for (_, file) in old {
             if cancel.is_cancelled() {
                 return Err(TaskFailure::Cancelled);
             }
-            let name = file
-                .file_name()
-                .and_then(|name| name.to_str())
-                .unwrap_or_default();
-            if self.keep_logger_files && (name.starts_with("log_") || name.starts_with("log.")) {
-                continue;
-            }
-            let modified = std::fs::metadata(&file).and_then(|metadata| metadata.modified());
-            if modified.is_ok_and(|modified| modified < cutoff)
-                && let Err(error) = std::fs::remove_file(&file)
-            {
+            if matches!(self.old_files, OldFiles::ArchiveLogs { .. }) && self.is_listed_log(&file) {
+                if let Err(error) = archive.add(&file) {
+                    tracing::error!(%error, file = %file.display(), "Error archiving log file");
+                }
+            } else if let Err(error) = std::fs::remove_file(&file) {
                 tracing::error!(%error, file = %file.display(), "Error deleting file");
+            }
+        }
+        if let OldFiles::ArchiveLogs {
+            max_bytes: Some(max_bytes),
+        } = self.old_files
+        {
+            match archive.trim(max_bytes) {
+                Ok(0) => {}
+                Ok(dropped) => tracing::info!(dropped, "Dropped the oldest archived logs"),
+                Err(error) => tracing::error!(%error, "Error trimming the log archive"),
             }
         }
         if self.prune {
             prune_empty(&self.folder);
         }
         Ok(())
+    }
+
+    /// Whether this sweep deletes or archives `file` once it is old.
+    fn handles(&self, file: &Path) -> bool {
+        let name = file
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or_default();
+        match self.old_files {
+            OldFiles::Delete => true,
+            OldFiles::DeleteExceptLoggerFiles => {
+                !(name.starts_with("log_") || name.starts_with("log."))
+            }
+            // The archive (and a rewrite of it) stays however old.
+            OldFiles::ArchiveLogs { .. } => {
+                !(name.starts_with(log_archive::ARCHIVE_NAME)
+                    && file.parent() == Some(&*self.folder))
+            }
+        }
+    }
+
+    /// A `.log` or `.txt` file directly in the folder (what
+    /// `/System/Logs` lists).
+    fn is_listed_log(&self, file: &Path) -> bool {
+        file.parent() == Some(&*self.folder)
+            && file
+                .extension()
+                .is_some_and(|extension| extension == "log" || extension == "txt")
     }
 }
 
@@ -240,6 +312,7 @@ mod tests {
 
     use tokio_util::sync::CancellationToken;
 
+    use super::OldFiles;
     use super::Sweep;
 
     fn age(path: &std::path::Path, days: u64) {
@@ -277,7 +350,7 @@ mod tests {
             folder: root.to_path_buf(),
             older_than: Duration::from_secs(24 * 3600),
             prune: true,
-            keep_logger_files: true,
+            old_files: OldFiles::DeleteExceptLoggerFiles,
         };
         sweep.run(&CancellationToken::new()).expect("swept");
         let mut left: Vec<String> = std::fs::read_dir(root)
@@ -290,6 +363,59 @@ mod tests {
             left,
             ["log.2024-01-01.log", "log_20240101.log", "new.ts"],
             "old files and the emptied folders went"
+        );
+    }
+
+    #[test]
+    fn old_logs_go_into_the_archive() {
+        let dir = tempfile::tempdir().expect("dir");
+        let root = dir.path();
+        std::fs::create_dir(root.join("sub")).expect("folder");
+        for name in [
+            "log.2024-01-01.log",
+            "FFmpeg.Transcode-1.txt",
+            "core.dump",
+            "sub/old.log",
+            "log.2024-01-05.log",
+        ] {
+            std::fs::write(root.join(name), format!("text of {name}")).expect("file");
+        }
+        age(&root.join("log.2024-01-01.log"), 4);
+        for name in ["FFmpeg.Transcode-1.txt", "core.dump", "sub/old.log"] {
+            age(&root.join(name), 3);
+        }
+        let sweep = Sweep {
+            folder: root.to_path_buf(),
+            older_than: Duration::from_secs(24 * 3600),
+            prune: false,
+            old_files: OldFiles::ArchiveLogs { max_bytes: None },
+        };
+        sweep.run(&CancellationToken::new()).expect("swept");
+        // However old the archive gets, it stays.
+        age(&root.join(crate::log_archive::ARCHIVE_NAME), 30);
+        sweep.run(&CancellationToken::new()).expect("swept again");
+        let mut left: Vec<String> = std::fs::read_dir(root)
+            .expect("read")
+            .flatten()
+            .map(|entry| entry.file_name().to_string_lossy().into_owned())
+            .collect();
+        left.sort();
+        assert_eq!(
+            left,
+            ["archive.log.zst", "log.2024-01-05.log", "sub"],
+            "old files archived or deleted"
+        );
+        let archive = crate::log_archive::LogArchive::in_folder(root);
+        let entries = archive.entries().expect("lists");
+        let names: Vec<&str> = entries.iter().map(|entry| entry.name.as_str()).collect();
+        assert_eq!(
+            names,
+            ["log.2024-01-01.log", "FFmpeg.Transcode-1.txt"],
+            "oldest first; other files and subfolders deleted"
+        );
+        assert_eq!(
+            archive.read(&entries[1]).expect("reads"),
+            b"text of FFmpeg.Transcode-1.txt"
         );
     }
 }

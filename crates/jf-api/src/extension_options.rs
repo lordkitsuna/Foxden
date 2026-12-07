@@ -43,6 +43,13 @@ pub struct ExtensionOptions {
     /// ADR 0027: a video stopped during its end credits (an ending
     /// chapter after the middle) counts as played.
     pub played_by_end_credits: bool,
+    /// Log files past `LogFileRetentionDays` are compressed into
+    /// `<log>/archive.log.zst` instead of deleted, and still listed by
+    /// `/System/Logs`.
+    pub log_archive: bool,
+    /// The most the log archive may hold, in MiB; the oldest logs go
+    /// first. 0: no limit.
+    pub log_archive_max_megabytes: u64,
 }
 
 impl Default for ExtensionOptions {
@@ -58,6 +65,8 @@ impl Default for ExtensionOptions {
             unmatched_report: true,
             hidden_resume_items: true,
             played_by_end_credits: true,
+            log_archive: true,
+            log_archive_max_megabytes: 0,
         }
     }
 }

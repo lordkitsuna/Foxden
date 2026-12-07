@@ -22,6 +22,7 @@ use crate::QueryParams;
 use crate::RequiresElevation;
 use crate::folder_storage;
 use crate::log_files;
+use crate::log_files::LogSource;
 
 /// The System administration routes.
 pub const SYSTEM_ADMIN_ROUTES: &[ApiRoute] = &[
@@ -104,16 +105,30 @@ async fn log_file(
     negotiation: Negotiation,
 ) -> Result<Response, ApiError> {
     let name = query.required("name")?;
-    let Some(path) = log_files::find_log_file(&state.environment.paths.log_dir, name) else {
+    let Some(source) = log_files::find_log_file(&state.environment.paths.log_dir, name) else {
         let mut response = negotiation.string("Log file not found.")?;
         *response.status_mut() = StatusCode::NOT_FOUND;
         return Ok(response);
     };
-    let file = tokio::fs::File::open(&path)
-        .await
-        .map_err(|error| ApiError::Internal(format!("opening {}: {error}", path.display())))?;
-    let length = file.metadata().await.map(|metadata| metadata.len()).ok();
-    let mut response = Body::from_stream(ReaderStream::new(file)).into_response();
+    let (body, length) = match source {
+        LogSource::File(path) => {
+            let file = tokio::fs::File::open(&path).await.map_err(|error| {
+                ApiError::Internal(format!("opening {}: {error}", path.display()))
+            })?;
+            let length = file.metadata().await.map(|metadata| metadata.len()).ok();
+            (Body::from_stream(ReaderStream::new(file)), length)
+        }
+        // Archived logs are decompressed whole: a day's log is small.
+        LogSource::Archived { archive, entry } => {
+            let text = tokio::task::spawn_blocking(move || archive.read(&entry))
+                .await
+                .map_err(|error| ApiError::Internal(error.to_string()))?
+                .map_err(|error| ApiError::Internal(format!("reading the log archive: {error}")))?;
+            let length = u64::try_from(text.len()).ok();
+            (Body::from(text), length)
+        }
+    };
+    let mut response = body.into_response();
     let headers = response.headers_mut();
     headers.insert(
         header::CONTENT_TYPE,

@@ -467,7 +467,10 @@ failed tasks, users).
 P14.3c1 adds the maintenance tasks; library scans log their timing.
 
 P14.3c2 draws `<data>/splashscreen.png` after each full scan (hidden
-task, jf-images `SplashscreenBuilder`); P14.3 is done.
+task, jf-images `SplashscreenBuilder`).
+
+P14.3c3 archives old logs in one zstd file instead of deleting them, at
+the user's request (ADR 0028, switch `LogArchive`); P14.3 is done.
 
 ## Next
 P14.4: the remaining admin endpoints (Configuration, Environment,
