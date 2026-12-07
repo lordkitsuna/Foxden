@@ -3,6 +3,7 @@
 mod artwork;
 mod audio_cover;
 mod build_context;
+mod content_type_override;
 mod extra_items;
 mod extracted_image;
 mod image_facts;
@@ -26,6 +27,7 @@ mod video_images;
 
 pub use build_context::BuildContext;
 pub use build_context::SortSettings;
+pub use content_type_override::ContentTypeOverride;
 pub use image_facts::read_image_facts;
 pub use key_assignment::assign_keys;
 pub use library_items::library_items;

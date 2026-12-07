@@ -16,6 +16,7 @@ use jf_core::LibraryType;
 use jf_core::MediaType;
 use jf_core::PathCase;
 use jf_library::build::BuildContext;
+use jf_library::build::ContentTypeOverride;
 use jf_library::build::ScannedItem;
 use jf_library::build::SortSettings;
 use jf_library::build::library_items;
@@ -54,6 +55,16 @@ impl Built {
 }
 
 async fn build(library_type: LibraryType, files: &[&str]) -> Built {
+    build_with(library_type, files, &[]).await
+}
+
+/// `build` with `ContentTypes` pairs: a folder relative to the media
+/// folder ("" for itself) and a collection type.
+async fn build_with(
+    library_type: LibraryType,
+    files: &[&str],
+    content_types: &[(&str, &str)],
+) -> Built {
     let dir = tempfile::tempdir().expect("temp dir");
     let root = dir.path().join("media");
     fs::create_dir_all(&root).expect("root");
@@ -63,6 +74,12 @@ async fn build(library_type: LibraryType, files: &[&str]) -> Built {
         fs::write(&path, "12345").expect("file");
     }
     let tree = walk(&root, WalkOptions::default()).await.expect("walk");
+    let mut overrides = Vec::new();
+    for (folder, value) in content_types {
+        let path = root.join(folder);
+        let name = path.to_string_lossy();
+        overrides.extend(ContentTypeOverride::from_pair(&name, value));
+    }
     let library = Library {
         id: ItemId::from_uuid(uuid::Uuid::from_u128(7)),
         name: "Library".to_owned(),
@@ -79,6 +96,7 @@ async fn build(library_type: LibraryType, files: &[&str]) -> Built {
         sort: &sort,
         library: &library,
         now: Utc.timestamp_opt(1_700_000_000, 0).single().expect("time"),
+        content_types: &overrides,
     };
     let items = library_items(&context, &[tree]);
     Built {
@@ -455,5 +473,118 @@ async fn artwork_of_movies_in_shared_folders() {
         images(other.expect("B")),
         [],
         "a shared poster.jpg is no one's"
+    );
+}
+
+fn kinds(built: &Built) -> Vec<String> {
+    let mut names: Vec<String> = built
+        .items
+        .iter()
+        .filter(|scanned| scanned.item.kind != ItemKind::AggregateFolder)
+        .filter(|scanned| {
+            !matches!(
+                scanned.item.kind,
+                ItemKind::UserRootFolder | ItemKind::CollectionFolder
+            )
+        })
+        .map(|scanned| format!("{:?} {}", scanned.item.kind, scanned.item.names.name))
+        .collect();
+    names.sort();
+    names
+}
+
+const MIXED_FILES: [&str; 2] = [
+    "Shows/Bluey (2018)/Season 01/Bluey (2018) - S01E01 - Magic Xylophone.mkv",
+    "Films/Heat (1995)/Heat (1995).mkv",
+];
+
+#[tokio::test]
+async fn content_types_resolve_folders_of_a_mixed_library() {
+    let plain = build(LibraryType::Mixed, &MIXED_FILES).await;
+    assert!(
+        kinds(&plain).is_empty(),
+        "a mixed library: folders only, {:?}",
+        kinds(&plain)
+    );
+    let typed = build_with(
+        LibraryType::Mixed,
+        &MIXED_FILES,
+        &[("Shows", "tvshows"), ("Films/", "movies")],
+    )
+    .await;
+    assert_eq!(
+        kinds(&typed),
+        [
+            "Episode Magic Xylophone",
+            "Movie Heat",
+            "Season Season 1",
+            "Series Bluey"
+        ]
+    );
+    let library = typed.find(ItemKind::CollectionFolder, "Library").item.id;
+    assert_eq!(
+        typed.find(ItemKind::Movie, "Heat").item.links.parent_id,
+        Some(library)
+    );
+    assert_eq!(
+        typed.find(ItemKind::Series, "Bluey").item.links.parent_id,
+        Some(library)
+    );
+}
+
+#[tokio::test]
+async fn the_innermost_content_type_wins() {
+    let files = [
+        "Heat (1995)/Heat (1995).mkv",
+        "TV/Bluey (2018)/Season 01/Bluey (2018) - S01E01 - Magic Xylophone.mkv",
+        "TV/Films/Alien (1979)/Alien (1979).mkv",
+    ];
+    let built = build_with(
+        LibraryType::Movies,
+        &files,
+        &[
+            ("TV", "tvshows"),
+            ("TV/Films", "movies"),
+            ("Nowhere", "music"),
+        ],
+    )
+    .await;
+    assert_eq!(
+        kinds(&built),
+        [
+            "Episode Magic Xylophone",
+            "Movie Alien",
+            "Movie Heat",
+            "Season Season 1",
+            "Series Bluey"
+        ]
+    );
+    let whole = build_with(LibraryType::Mixed, &MIXED_FILES[1..], &[("", "movies")]).await;
+    assert_eq!(
+        kinds(&whole),
+        ["Movie Heat"],
+        "an override on the media folder"
+    );
+    let photos = build_with(
+        LibraryType::Movies,
+        &MIXED_FILES[1..],
+        &[("Films", "photos")],
+    )
+    .await;
+    assert!(
+        kinds(&photos).is_empty(),
+        "no resolver for photos yet: {:?}",
+        kinds(&photos)
+    );
+    let unknown = build_with(
+        LibraryType::Movies,
+        &MIXED_FILES[1..],
+        &[("Films", "Movies")],
+    )
+    .await;
+    assert_eq!(
+        kinds(&unknown),
+        ["Movie Heat"],
+        "not a collection type: ignored"
     );
 }

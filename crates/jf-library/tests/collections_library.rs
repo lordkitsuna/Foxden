@@ -65,6 +65,7 @@ async fn made_once_and_box_sets_survive_scans(pool: PgPool) {
         metadata_country_code: "US",
         probe_hook: None,
         local_providers: &local_providers(),
+        content_types: &[],
         refresh: &[],
     };
     let report = jf_library::scan::scan_library(&database, &library, &scan, &|_| {})

@@ -1074,8 +1074,9 @@ are replaced by the GPU pipeline (Phase 16).
 - P13.4 Unmatched / missing-metadata report endpoint for the dashboard.
 - P13.5 Scans honour `ServerConfiguration.ContentTypes` overrides (a
   folder of a mixed library resolved as shows, movies, ...), as
-  `LibraryManager.ResolvePath`'s `GetContentTypeOverride` does; P13.2c
-  only stores and shows them.
+  `LibraryManager.ResolvePath`'s `GetContentTypeOverride` does (P13.2c
+  stores and shows them); overridden folders are resolved as their own
+  parts of the walked tree.
 - Remote providers are post-MVP and off by default (Phase 19).
 
 ### Phase 14: Sessions, realtime, tasks

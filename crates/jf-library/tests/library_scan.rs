@@ -109,6 +109,7 @@ impl Fixture {
             metadata_country_code: "US",
             probe_hook: None,
             local_providers: &local_providers(),
+            content_types: &[],
             refresh: scope.as_slice(),
         };
         let seen = Mutex::new(Vec::new());
@@ -333,6 +334,7 @@ async fn the_coordinator_scans_on_request(pool: PgPool) {
         metadata_country_code: "US".to_owned(),
         probe_hook: None,
         local_providers: local_providers(),
+        content_types: Vec::new(),
     };
     let coordinator = Arc::new(ScanCoordinator::new(
         fixture.database.clone(),
@@ -433,6 +435,7 @@ impl Background {
             metadata_country_code: "US".to_owned(),
             probe_hook: None,
             local_providers: local_providers(),
+            content_types: Vec::new(),
         };
         let scans = Arc::new(ScanCoordinator::new(database.clone(), Arc::new(config)));
         let shutdown = tokio_util::sync::CancellationToken::new();

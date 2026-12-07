@@ -11,6 +11,7 @@ use jf_core::ItemKind;
 use jf_core::Library;
 use jf_core::PathCase;
 
+use crate::build::ContentTypeOverride;
 use crate::walk::ScannedEntry;
 
 /// The server's sort settings (`SortRemoveWords`, ...), owned.
@@ -32,6 +33,8 @@ pub struct BuildContext<'a> {
     pub library: &'a Library,
     /// Creation time for items without a file time.
     pub now: DateTime<Utc>,
+    /// Folders whose content type was set (`ContentTypes`).
+    pub content_types: &'a [ContentTypeOverride],
 }
 
 impl BuildContext<'_> {

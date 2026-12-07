@@ -68,4 +68,48 @@ impl FolderTree {
     pub fn folder_count(&self) -> usize {
         self.folders.len()
     }
+
+    /// The folders the walk listed, in no order.
+    pub fn folders(&self) -> impl Iterator<Item = &Path> {
+        self.folders.keys().map(PathBuf::as_path)
+    }
+
+    /// The part of the tree at and below `root`, rooted there.
+    #[must_use]
+    pub fn subtree(&self, root: &Path) -> Self {
+        let mut folders = HashMap::new();
+        for (folder, entries) in &self.folders {
+            if folder.starts_with(root) {
+                folders.insert(folder.clone(), entries.clone());
+            }
+        }
+        Self {
+            root: root.to_path_buf(),
+            folders,
+        }
+    }
+
+    /// The tree without the folders at and below each of `cut`, and
+    /// without their entries in their parents' listings, so resolvers do
+    /// not see them.
+    #[must_use]
+    pub fn without(&self, cut: &[PathBuf]) -> Self {
+        let removed = |path: &Path| cut.iter().any(|root| path.starts_with(root));
+        let mut folders = HashMap::new();
+        for (folder, entries) in &self.folders {
+            if removed(folder) {
+                continue;
+            }
+            let kept: Vec<ScannedEntry> = entries
+                .iter()
+                .filter(|entry| !removed(&entry.path))
+                .cloned()
+                .collect();
+            folders.insert(folder.clone(), kept);
+        }
+        Self {
+            root: self.root.clone(),
+            folders,
+        }
+    }
 }

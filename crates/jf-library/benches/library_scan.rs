@@ -95,6 +95,7 @@ impl BenchLibrary {
             metadata_country_code: "US",
             probe_hook: None,
             local_providers: &local_providers(),
+            content_types: &[],
             refresh: &[],
         };
         let mut written = 0;

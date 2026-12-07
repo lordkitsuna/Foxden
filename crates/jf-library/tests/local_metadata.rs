@@ -109,6 +109,7 @@ impl Scan {
             sort: &sort,
             library: &self.library,
             now: time(now),
+            content_types: &[],
         };
         let mut items = jf_library::build::library_items(&context, &[tree]);
         let scopes: Vec<RefreshScope> = scope.into_iter().copied().collect();

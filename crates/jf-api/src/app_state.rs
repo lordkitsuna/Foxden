@@ -9,6 +9,7 @@ use jf_core::LocalNetwork;
 use jf_core::PathCase;
 use jf_core::ServerIdentity;
 use jf_db::Database;
+use jf_library::build::ContentTypeOverride;
 use jf_library::build::ProbeHook;
 use jf_library::build::SortSettings;
 use jf_library::scan::ScanConfig;
@@ -33,6 +34,7 @@ use jf_media::video_arguments::EncoderPreset;
 use crate::ConfigStore;
 use crate::HlsJobs;
 use crate::encoding_settings::EncodingSettings;
+use jf_model::generated::objects::ServerConfiguration;
 use jf_providers::MetadataProviders;
 use jf_providers::RemoteImageFetcher;
 
@@ -295,8 +297,23 @@ fn scan_config_source(
             metadata_country_code: server.metadata_country_code.clone(),
             probe_hook: Some(probe_hook.clone()),
             local_providers: providers.local().to_vec(),
+            content_types: content_type_overrides(&server),
         }
     })
+}
+
+/// `ContentTypes` as the scan reads them (pairs Jellyfin would ignore are
+/// left out).
+fn content_type_overrides(server: &ServerConfiguration) -> Vec<ContentTypeOverride> {
+    let mut overrides = Vec::new();
+    for pair in &server.content_types {
+        let name = pair.name.as_deref().unwrap_or_default();
+        let value = pair.value.as_deref().unwrap_or_default();
+        if let Some(found) = ContentTypeOverride::from_pair(name, value) {
+            overrides.push(found);
+        }
+    }
+    overrides
 }
 
 /// Extracts each probed file's embedded text subtitles into the subtitle

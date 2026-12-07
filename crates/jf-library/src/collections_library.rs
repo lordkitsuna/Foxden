@@ -76,6 +76,7 @@ pub async fn collections_library(
         sort: settings.sort,
         library: &library,
         now: settings.now,
+        content_types: &[],
     };
     let items = database.items();
     for scanned in build::library_items(&context, &[]) {

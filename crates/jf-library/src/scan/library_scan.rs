@@ -30,6 +30,7 @@ use jf_db::ItemMedia;
 use crate::LibraryError;
 use crate::build;
 use crate::build::BuildContext;
+use crate::build::ContentTypeOverride;
 use crate::build::LocalMetadataOptions;
 use crate::build::LocalMetadataProvider;
 use crate::build::ProbeHook;
@@ -68,6 +69,8 @@ pub struct ScanSettings<'a> {
     pub metadata_country_code: &'a str,
     /// Run on each probed media file.
     pub probe_hook: Option<&'a ProbeHook>,
+    /// Folders whose content type was set (`ContentTypes`).
+    pub content_types: &'a [ContentTypeOverride],
     /// The local metadata providers (`MetadataProviders::local`), ordered
     /// per library by its `LocalMetadataReaderOrder`.
     pub local_providers: &'a [Arc<dyn LocalMetadataProvider>],
@@ -110,6 +113,7 @@ pub async fn scan_library(
         sort: settings.sort,
         library,
         now: settings.now,
+        content_types: settings.content_types,
     };
     let mut items = build::library_items(&context, &trees);
     let refresh = RefreshTargets::of(

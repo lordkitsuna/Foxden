@@ -21,6 +21,7 @@ use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
 use crate::LibraryError;
+use crate::build::ContentTypeOverride;
 use crate::build::LocalMetadataProvider;
 use crate::build::ProbeHook;
 use crate::build::RefreshScope;
@@ -49,6 +50,8 @@ pub struct ScanConfig {
     pub probe_hook: Option<ProbeHook>,
     /// The local metadata providers (`NfoProvider` alone by default).
     pub local_providers: Vec<Arc<dyn LocalMetadataProvider>>,
+    /// Folders whose content type was set (`ContentTypes`).
+    pub content_types: Vec<ContentTypeOverride>,
 }
 
 impl ScanConfig {
@@ -68,6 +71,7 @@ impl ScanConfig {
             metadata_country_code: &self.metadata_country_code,
             probe_hook: self.probe_hook.as_ref(),
             local_providers: &self.local_providers,
+            content_types: &self.content_types,
             refresh: &[],
         }
     }

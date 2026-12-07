@@ -6,6 +6,7 @@ use jf_core::LibraryType;
 
 use crate::build::BuildContext;
 use crate::build::ScannedItem;
+use crate::build::content_type_override;
 use crate::build::key_assignment;
 use crate::build::movie_items;
 use crate::build::music_items;
@@ -14,29 +15,47 @@ use crate::build::series_items;
 use crate::resolve;
 use crate::walk::FolderTree;
 
-/// The library's items, roots first, parents before children. Libraries
-/// of other types (and without a type) get only their folders for now.
+/// The library's items, roots first, parents before children. A walked
+/// tree is resolved as the library's type, except for folders whose
+/// content type was set (`partition`). Types without a resolver here yet
+/// (and untyped libraries) get only their root folders for now.
 #[must_use]
 pub fn library_items(context: &BuildContext<'_>, media_folders: &[FolderTree]) -> Vec<ScannedItem> {
     let mut items: Vec<ScannedItem> = root_items::root_items(context).into();
     let library = items[2].clone();
+    let library_type = context.library.library_type;
     for tree in media_folders {
-        let found = match context.library.library_type {
-            Some(LibraryType::Movies) => {
-                movie_items::movie_items(context, tree, &resolve::resolve_movies(tree), &library)
-            }
-            Some(LibraryType::TvShows) => {
-                let season_zero = &context.library.options.season_zero_display_name;
-                let series = resolve::resolve_series(tree, season_zero);
-                series_items::series_items(context, tree, &series, &library)
-            }
-            Some(LibraryType::Music) => {
-                music_items::music_items(context, tree, &resolve::resolve_music(tree), &library)
-            }
-            _ => Vec::new(),
-        };
-        items.extend(found);
+        if context.content_types.is_empty() {
+            items.extend(resolve(context, tree, library_type, &library));
+            continue;
+        }
+        for part in content_type_override::partition(tree, library_type, context.content_types) {
+            items.extend(resolve(context, &part.tree, part.library_type, &library));
+        }
     }
     key_assignment::assign_keys(&mut items, context);
     items
+}
+
+/// The items `library_type`'s resolver finds in `tree`.
+fn resolve(
+    context: &BuildContext<'_>,
+    tree: &FolderTree,
+    library_type: Option<LibraryType>,
+    library: &ScannedItem,
+) -> Vec<ScannedItem> {
+    match library_type {
+        Some(LibraryType::Movies) => {
+            movie_items::movie_items(context, tree, &resolve::resolve_movies(tree), library)
+        }
+        Some(LibraryType::TvShows) => {
+            let season_zero = &context.library.options.season_zero_display_name;
+            let series = resolve::resolve_series(tree, season_zero);
+            series_items::series_items(context, tree, &series, library)
+        }
+        Some(LibraryType::Music) => {
+            music_items::music_items(context, tree, &resolve::resolve_music(tree), library)
+        }
+        _ => Vec::new(),
+    }
 }

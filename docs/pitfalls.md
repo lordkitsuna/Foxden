@@ -274,10 +274,19 @@ SQL were never affected.
   order follows the source paths, Jellyfin's assembly type order
   (inferred, not observed). They only name id fields; nothing is fetched.
 - `ContentType` overrides are stored in `ServerConfiguration.ContentTypes`
-  keyed by the item's containing folder (a file's directory) and shown
-  back by the editor, but scans do not apply them yet (P13.5). The editor
+  keyed by the item's containing folder (a file's directory). The editor
   reads an override only for exactly that folder (Linux: ordinal); the
   POST replaces it ignoring case, as Jellyfin does.
+- Scans apply them (P13.5, `build::content_type_override`): a walked
+  tree is resolved in parts, each overridden folder and everything below
+  it as its type, a media folder inside an override path as that type
+  as a whole, the innermost override winning, and the rest as the
+  library's type. Jellyfin consults overrides while resolving folder by
+  folder, mostly where no type is inherited (mixed libraries); ours apply
+  in typed libraries too, which only the API can set. Values that are
+  not collection types (case-sensitive) are ignored; types without a
+  resolver here (photos, books, ...) leave their folders without items,
+  as an untyped library's. A change applies at the next scan.
 
 ## Identify and remote images (no remote providers)
 - Remote searches bind their body (400 when it does not bind; a missing

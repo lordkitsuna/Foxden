@@ -2829,3 +2829,19 @@ commit hashes here; `git log --oneline` has them.
 - The P13.3 commit carried a stale `docs/api-coverage.md` (its check run
   was read before it finished); regenerated here (ItemLookup 11/11,
   RemoteImage 3/3), and both steps' full checks pass.
+
+## P13.5 Content type overrides in scans
+
+- jf-library `ContentTypeOverride` (`from_pair`: Jellyfin's collection
+  type names, case-sensitive; types without a resolver kept as none) and
+  `partition`: a walked tree split into the library-typed rest and each
+  overridden folder's subtree, recursively, the innermost override
+  winning; a media folder inside an override path takes its type.
+  `FolderTree::folders`, `subtree` and `without`.
+- `BuildContext.content_types`, `ScanSettings.content_types` and
+  `ScanConfig.content_types`; jf-api reads them from
+  `ServerConfiguration.ContentTypes` for each scan. Without overrides the
+  build resolves trees directly, as before.
+- Tests: a mixed library's overridden folders resolved as shows and
+  movies, nested overrides, an override on the media folder, an
+  unsupported and an invalid type (sabotage-checked).

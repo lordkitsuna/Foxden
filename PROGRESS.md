@@ -416,6 +416,9 @@ stored as uploaded images.
 P13.4 adds `/rs/Library/Unmatched`, the dashboard's list of movies and
 series no provider id identifies.
 
+P13.5 makes scans resolve folders with a content type override as that
+type. Phase 13 is done.
+
 ## Next
-P13.5: scans honour `ServerConfiguration.ContentTypes` overrides (the
-last Phase 13 step; then the milestone check-in).
+Phase 14 (sessions, realtime, tasks), starting with P14.1 (WebSocket
+`/socket`), after the Phase 13 milestone check-in.
