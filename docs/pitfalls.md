@@ -841,6 +841,19 @@ SQL were never affected.
   faster than real time, so a jump of a few segments may be waited for
   instead of restarting (Jellyfin's rule, not a bug). The seek test uses
   a 10-minute source and jumps to segment 290.
+- Segment-parallel groups (ADR 0024, jf-media `segment_workers`): a
+  chunk must start and end exactly on the segment grid. With
+  `-noaccurate_seek` a chunk starts at the keyframe before its boundary
+  (0.4 s early on a 12-frame MPEG-2 GOP), its whole `force_key_frames`
+  grid shifts, and chunks meet with gaps or short segments. So chunk
+  commands (`CommandLine::hls_chunk`) seek exactly and end with `-to`
+  in the source's time (`-t` with `-copyts` stops far too early). Video
+  then joins frame for frame; AAC overlaps about 30 ms at each join, as
+  at any restart. Chunks other than the first write their own playlist
+  (`<stem>.chunk<n>.m3u8`) and fMP4 header (`<stem>-1-chunk<n>.mp4`), but
+  their segments keep the playlist's stem. A worker stopped with `q`
+  finalizes a short last segment: the coordinator deletes the last file
+  of every chunk that did not finish.
 - Preset changes during playback (ADR 0025, `preset_step`,
   `change_preset`) are judged on segment requests, also for segments
   already written (the usual case when the encoder runs ahead). The old

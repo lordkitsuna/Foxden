@@ -282,6 +282,7 @@ async fn job_start(
         pacing: JobPacing::for_stream(&paced_stream(job)),
         learning: None,
         playback_steps: None,
+        parallel: None,
     }
 }
 

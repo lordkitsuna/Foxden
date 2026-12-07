@@ -384,7 +384,11 @@ for P20.9. ADR 0012: wire shape stays exact, values parsed from user data
 may be corrected.
 Adaptive encoder presets (starting preset and changes during playback)
 are on by default, at the user's request.
+P12.3a6a adds segment-parallel worker groups in jf-media
+(`segment_workers`, `CommandLine::hls_chunk`); nothing uses them yet.
 
 ## Next
-P12.3a6: segment-parallel HLS encoding (ADR 0024), on by default at the
-user's request. Then Phase 13.
+P12.3a6b: use worker groups for HLS VOD software encodes, on by default
+with the worker count from the cores (`SegmentParallelWorkers`,
+`SegmentParallelChunkSeconds`), completeness and restarts from the
+chunks, end-to-end tests. Then Phase 13.

@@ -12,6 +12,8 @@ use jf_media::EncodingJob;
 use jf_media::EncodingRequest;
 use jf_media::MediaSource;
 use jf_media::audio_arguments::AudioArguments;
+use jf_media::command_line::ChunkFiles;
+use jf_media::command_line::ChunkOutput;
 use jf_media::command_line::CommandLine;
 use jf_media::command_line::HlsOutput;
 use jf_media::command_line::TranscodeSettings;
@@ -135,6 +137,52 @@ fn hls_fmp4_line() {
         "-copyts -avoid_negative_ts disabled -max_muxing_queue_size 2048 -f hls -max_delay 5000000 -hls_time 6 -hls_segment_type fmp4 -hls_fmp4_init_filename abc-1.mp4 -start_number 0 -hls_segment_filename /t/abc%d.mp4 -hls_playlist_type vod -hls_list_size 0 -hls_segment_options movflags=+frag_discont -y /t/abc.m3u8",
     ));
     assert_eq!(built, expected);
+}
+
+#[test]
+fn segment_parallel_chunk_lines() {
+    let settings = TranscodeSettings::default();
+    let job = Setup::new(TranscodingJobKind::Hls).job();
+    let playlist = Path::new("/t/abc.m3u8");
+    let chunk = ChunkOutput {
+        start_ticks: 600_000_000,
+        end_ticks: Some(1_200_000_000),
+        threads: 4,
+        files: ChunkFiles::Own,
+    };
+    let built = line(&job, &settings)
+        .hls_chunk(hls_output(playlist, 10), chunk)
+        .join(" ");
+    assert!(
+        built.starts_with(
+            "-analyzeduration 200M -probesize 1G -ss 00:01:00.000 -i file:/media/movie.mkv "
+        ),
+        "an exact seek, no -noaccurate_seek: {built}"
+    );
+    assert!(built.contains(" -threads 4 "), "{built}");
+    assert!(built.contains(" -to 00:02:00.000 -copyts "), "{built}");
+    assert!(
+        built.contains("-hls_fmp4_init_filename abc-1-chunk10.mp4 -start_number 10 "),
+        "{built}"
+    );
+    assert!(built.ends_with(" -y /t/abc.chunk10.m3u8"), "{built}");
+    let last = ChunkOutput {
+        end_ticks: None,
+        files: ChunkFiles::Shared,
+        ..chunk
+    };
+    let built = line(&job, &settings)
+        .hls_chunk(hls_output(playlist, 10), last)
+        .join(" ");
+    assert!(
+        !built.contains(" -to "),
+        "the last chunk runs to the end: {built}"
+    );
+    assert!(
+        built.contains("-hls_fmp4_init_filename abc-1.mp4 "),
+        "{built}"
+    );
+    assert!(built.ends_with(" -y /t/abc.m3u8"), "{built}");
 }
 
 #[test]

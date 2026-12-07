@@ -84,6 +84,7 @@ fn hls_start(folder: &Path, session: &str) -> JobStart {
         pacing: JobPacing::default(),
         learning: None,
         playback_steps: None,
+        parallel: None,
     }
 }
 
@@ -411,6 +412,7 @@ async fn a_finished_encode_teaches_its_speed() {
             key: key.clone(),
         }),
         playback_steps: None,
+        parallel: None,
     };
     let manager = Arc::new(TranscodeManager::new(Arc::new(PacingSettings::default)));
     let _job = manager.start(&ffmpeg, start).await.expect("ffmpeg starts");

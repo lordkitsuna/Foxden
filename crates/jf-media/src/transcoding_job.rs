@@ -18,6 +18,8 @@ use crate::encoder_speeds::SpeedLearning;
 use crate::ffmpeg_binary::PauseKeys;
 use crate::ffmpeg_progress::FfmpegProgress;
 use crate::playback_steps::RunningEncode;
+use crate::segment_workers::ChunkStatus;
+use crate::segment_workers::ParallelState;
 use crate::transcoding_throttler::ThrottleInputs;
 use crate::video_arguments::EncoderPreset;
 
@@ -91,6 +93,37 @@ pub(crate) struct JobState {
     pub bytes_downloaded: i64,
     pub throttle: ThrottleState,
     pub timer: KillTimer,
+    /// The chunks of a segment-parallel job (none for one ffmpeg).
+    pub parallel: Option<ParallelState>,
+}
+
+impl JobState {
+    /// A job just started, with one request counted.
+    pub(crate) fn new(parallel: Option<ParallelState>) -> Self {
+        Self {
+            active_requests: 1,
+            last_ping: Instant::now(),
+            ping_timeout: Duration::ZERO,
+            user_paused: false,
+            exit_code: None,
+            progress: FfmpegProgress::default(),
+            speed_sample: None,
+            recent_positions: VecDeque::new(),
+            download_position_ticks: None,
+            bytes_downloaded: 0,
+            throttle: ThrottleState::default(),
+            timer: KillTimer::default(),
+            parallel,
+        }
+    }
+}
+
+/// A worker's standard input (one for a single ffmpeg).
+#[derive(Debug)]
+pub(crate) struct WorkerInput {
+    /// The first segment of the worker's chunk (0 for a single ffmpeg).
+    pub chunk_first: i32,
+    pub stdin: ChildStdin,
 }
 
 /// A running (or finished) ffmpeg.
@@ -100,7 +133,7 @@ pub struct TranscodingJob {
     pub id: String,
     pub identity: JobIdentity,
     pub(crate) state: Mutex<JobState>,
-    pub(crate) stdin: tokio::sync::Mutex<Option<ChildStdin>>,
+    pub(crate) stdin: tokio::sync::Mutex<Vec<WorkerInput>>,
     /// True once ffmpeg has exited.
     pub(crate) exited: watch::Receiver<bool>,
     /// Asks the process task to kill ffmpeg.
@@ -185,6 +218,35 @@ impl TranscodingJob {
             speed_sample: state.speed_sample,
             throttled: state.throttle.ever_paused,
         })
+    }
+
+    /// Whether segment-parallel workers run this job (ADR 0024).
+    #[must_use]
+    pub fn is_parallel(&self) -> bool {
+        self.lock().parallel.is_some()
+    }
+
+    /// For a segment-parallel job, the chunk holding segment `index`, if
+    /// a worker has taken it.
+    #[must_use]
+    pub fn chunk_status(&self, index: i32) -> Option<ChunkStatus> {
+        let state = self.lock();
+        let parallel = state.parallel.as_ref()?;
+        parallel
+            .chunks
+            .iter()
+            .find(|chunk| (chunk.first..chunk.end).contains(&index))
+            .copied()
+    }
+
+    /// For a segment-parallel job, the first segment not known complete
+    /// (every one before it is).
+    #[must_use]
+    pub fn parallel_frontier(&self) -> Option<i32> {
+        self.lock()
+            .parallel
+            .as_ref()
+            .map(|parallel| parallel.frontier)
     }
 
     /// Whether the throttler has paused ffmpeg.
@@ -319,12 +381,21 @@ pub(crate) fn record_position(positions: &mut VecDeque<(Instant, i64)>, ticks: i
     }
 }
 
-async fn write_keys(stdin: &mut Option<ChildStdin>, keys: &str) -> io::Result<()> {
-    match stdin.as_mut() {
-        Some(pipe) => {
-            pipe.write_all(keys.as_bytes()).await?;
-            pipe.flush().await
-        }
-        None => Err(io::Error::from(io::ErrorKind::BrokenPipe)),
+/// Writes `keys` to every worker; the last error, if any (a closed pipe
+/// when none runs).
+async fn write_keys(inputs: &mut [WorkerInput], keys: &str) -> io::Result<()> {
+    if inputs.is_empty() {
+        return Err(io::Error::from(io::ErrorKind::BrokenPipe));
     }
+    let mut result = Ok(());
+    for input in inputs {
+        let written = async {
+            input.stdin.write_all(keys.as_bytes()).await?;
+            input.stdin.flush().await
+        };
+        if let Err(error) = written.await {
+            result = Err(error);
+        }
+    }
+    result
 }

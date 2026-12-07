@@ -88,6 +88,27 @@ pub struct HlsOutput<'a> {
     pub start_number: i64,
 }
 
+/// One segment-parallel worker's part of an HLS encode (ADR 0024).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ChunkOutput {
+    /// Where its first segment starts, and where its last ends (none: at
+    /// the end of the stream).
+    pub start_ticks: i64,
+    pub end_ticks: Option<i64>,
+    pub threads: usize,
+    /// Whether it writes the playlist and fMP4 header the client reads.
+    pub files: ChunkFiles,
+}
+
+/// Which playlist and fMP4 header a worker writes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChunkFiles {
+    /// The group's own (its first chunk).
+    Shared,
+    /// Its own, named after its first segment, beside them.
+    Own,
+}
+
 /// The command lines of one job.
 #[derive(Debug, Clone, Copy)]
 pub struct CommandLine<'a> {
@@ -405,6 +426,48 @@ impl CommandLine<'_> {
         ));
         arguments.extend(self.audio().hls());
         arguments.extend(self.hls_muxer(output, &container));
+        arguments
+    }
+
+    /// A segment-parallel worker's command (ADR 0024): the HLS command
+    /// from `chunk.start_ticks` (an exact seek, so that chunks meet on the
+    /// segment grid), ending at `chunk.end_ticks` (`-to`, in the source's
+    /// time, as `-copyts` keeps it), with its own thread count and, unless
+    /// it is the group's first, its own playlist and fMP4 header.
+    #[must_use]
+    pub fn hls_chunk(&self, output: HlsOutput<'_>, chunk: ChunkOutput) -> Vec<String> {
+        let mut job = self.job.clone();
+        job.request.start_time_ticks = (chunk.start_ticks > 0).then_some(chunk.start_ticks);
+        let line = CommandLine { job: &job, ..*self };
+        let words = line.hls(output);
+        let own_playlist = output
+            .playlist
+            .with_extension(format!("chunk{}.m3u8", output.start_number));
+        let last = words.len().saturating_sub(1);
+        let mut arguments = Vec::with_capacity(words.len() + 2);
+        let mut previous: Option<String> = None;
+        for (position, word) in words.into_iter().enumerate() {
+            match previous.as_deref() {
+                // The playlist, the last word; segments keep its stem.
+                _ if position == last && chunk.files == ChunkFiles::Own => {
+                    arguments.push(own_playlist.to_string_lossy().into_owned());
+                }
+                Some("-threads") => arguments.push(chunk.threads.to_string()),
+                Some("-hls_fmp4_init_filename") if chunk.files == ChunkFiles::Own => {
+                    let stem = word.strip_suffix(".mp4").unwrap_or(&word);
+                    arguments.push(format!("{stem}-chunk{}.mp4", output.start_number));
+                }
+                _ if word == "-noaccurate_seek" => {}
+                _ if word == "-copyts" => {
+                    if let Some(end) = chunk.end_ticks {
+                        arguments.extend(["-to".to_owned(), time_parameter(end)]);
+                    }
+                    arguments.push(word.clone());
+                }
+                _ => arguments.push(word.clone()),
+            }
+            previous = Some(word);
+        }
         arguments
     }
 

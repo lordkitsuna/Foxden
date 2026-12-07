@@ -1026,6 +1026,19 @@ are replaced by the GPU pipeline (Phase 16).
   (throttler, cleaner, kill timer, progress); behind a `transcoding.toml`
   setting, off by default; benchmark startup, seeking and x265/SVT-AV1
   real-time speed on a large source before deciding the default.
+  The user asked for it on by default (2026-12-06): the worker count
+  follows the cores, so small hosts keep one ffmpeg.
+  - P12.3a6a The worker group in jf-media: chunks of consecutive segments
+    run by several ffmpeg workers behind one `TranscodingJob` (pause and
+    stop keys to every worker, no new chunks while paused or stopping,
+    the contiguous frontier as its progress, incomplete segments of
+    interrupted chunks deleted, one exit), the chunk command
+    (`-t`, `-start_number`, its own playlist and fMP4 header names).
+  - P12.3a6b HLS integration: `SegmentParallelWorkers` (0 = from the
+    cores) and `SegmentParallelChunkSeconds` in `transcoding.toml`,
+    completeness and restarts from the chunks in `hls_transcode`, no
+    speed learning or preset changes for groups; end-to-end tests
+    (continuity across chunks, seeking, stopping).
 - **Milestone M4 (MVP server):** every file in a movies/TV/music library plays
   in official clients (via ffmpeg where no native path exists yet).
 

@@ -27,6 +27,8 @@ use crate::ffmpeg_command::FfmpegCommand;
 use crate::job_pacing::JobPacing;
 use crate::job_pacing::PacingSource;
 use crate::segment_cleaner::SegmentCleaner;
+use crate::segment_workers;
+use crate::segment_workers::ParallelPlan;
 use crate::transcoding_job::JobIdentity;
 use crate::transcoding_job::TranscodingJob;
 use crate::transcoding_job::TranscodingJobKind;
@@ -88,6 +90,8 @@ pub struct JobStart {
     /// Jellyfin's preset for the encode when its preset may change during
     /// playback (HLS VOD software encodes, ADR 0025).
     pub playback_steps: Option<EncoderPreset>,
+    /// Segment-parallel workers in place of `command` (ADR 0024).
+    pub parallel: Option<ParallelPlan>,
 }
 
 /// Why a job did not start.
@@ -198,14 +202,19 @@ impl TranscodeManager {
             .wait_for
             .clone()
             .unwrap_or_else(|| start.identity.path.clone());
-        let job = ffmpeg_command::spawn(
-            &ffmpeg.ffmpeg,
-            start.identity,
-            start.command,
-            start.learning,
-            start.playback_steps,
-        )
-        .await?;
+        let job = match start.parallel {
+            Some(plan) => segment_workers::spawn(&ffmpeg.ffmpeg, start.identity, plan).await?,
+            None => {
+                ffmpeg_command::spawn(
+                    &ffmpeg.ffmpeg,
+                    start.identity,
+                    start.command,
+                    start.learning,
+                    start.playback_steps,
+                )
+                .await?
+            }
+        };
         self.jobs().push(Arc::clone(&job));
         while !job.has_exited() && !tokio::fs::try_exists(&target).await.unwrap_or(false) {
             tokio::select! {

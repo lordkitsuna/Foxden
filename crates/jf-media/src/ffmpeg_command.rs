@@ -3,14 +3,12 @@
 //! folder holding the command line and every stderr line, progress read
 //! from those lines (`JobLogger`), and the exit recorded.
 
-use std::collections::VecDeque;
 use std::io;
 use std::path::Path;
 use std::path::PathBuf;
 use std::process::Stdio;
 use std::sync::Arc;
 use std::sync::Mutex;
-use std::time::Duration;
 use std::time::Instant;
 
 use tokio::io::AsyncReadExt;
@@ -26,9 +24,8 @@ use crate::ffmpeg_progress::FfmpegProgress;
 use crate::transcoding_job;
 use crate::transcoding_job::JobIdentity;
 use crate::transcoding_job::JobState;
-use crate::transcoding_job::KillTimer;
-use crate::transcoding_job::ThrottleState;
 use crate::transcoding_job::TranscodingJob;
+use crate::transcoding_job::WorkerInput;
 use crate::video_arguments::EncoderPreset;
 
 /// Output written before a speed report is trusted (10 s).
@@ -77,21 +74,18 @@ pub(crate) async fn spawn(
     let job = Arc::new(TranscodingJob {
         id: Uuid::new_v4().simple().to_string(),
         identity,
-        state: Mutex::new(JobState {
-            active_requests: 1,
-            last_ping: Instant::now(),
-            ping_timeout: Duration::ZERO,
-            user_paused: false,
-            exit_code: None,
-            progress: FfmpegProgress::default(),
-            speed_sample: None,
-            recent_positions: VecDeque::new(),
-            download_position_ticks: None,
-            bytes_downloaded: 0,
-            throttle: ThrottleState::default(),
-            timer: KillTimer::default(),
-        }),
-        stdin: tokio::sync::Mutex::new(child.stdin.take()),
+        state: Mutex::new(JobState::new(None)),
+        stdin: tokio::sync::Mutex::new(
+            child
+                .stdin
+                .take()
+                .map(|stdin| WorkerInput {
+                    chunk_first: 0,
+                    stdin,
+                })
+                .into_iter()
+                .collect(),
+        ),
         exited,
         kill,
         learning,

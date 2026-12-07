@@ -394,6 +394,7 @@ async fn start(
         pacing: JobPacing::for_stream(&paced_stream(job, at.segment_length)),
         learning: encoder.learning,
         playback_steps: encoder.playback_steps,
+        parallel: None,
     };
     state
         .transcodes

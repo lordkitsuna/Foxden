@@ -2678,3 +2678,21 @@ commit hashes here; `git log --oneline` has them.
   `AdaptivePresetDuringPlayback` default to true (ADR 0025 notes). The
   settings test checks both defaults, that the first switch turns both
   off, and the hold's one-second floor (a check P12.3a7b meant to add).
+
+## P12.3a6a: segment-parallel worker groups (jf-media)
+- PLAN.md splits P12.3a6 into the worker group (a) and the HLS
+  integration (b); the user asked for it on by default.
+- jf-media `segment_workers`: `ParallelPlan` (workers, chunk size, the
+  chunk command and segment path closures), a coordinator behind one
+  `TranscodingJob`: one worker until the first segment is complete, then
+  up to `workers`; no new chunks while paused or stopping; the contiguous
+  frontier as progress; the last file of unfinished chunks deleted; a
+  failing worker ends the group with its code. `JobStart::parallel`.
+- `TranscodingJob`: several workers' inputs (keys reach all),
+  `is_parallel`, `chunk_status`, `parallel_frontier`; `JobState::new`.
+- `CommandLine::hls_chunk` (`ChunkOutput`, `ChunkFiles`): exact seek,
+  `-to` end, per-worker threads, own playlist and fMP4 header.
+- Tests: chunk ranges; the chunk command line (which caught segments
+  being renamed with the playlist); a real 2-worker group of 4 chunks
+  joining frame for frame; a stopped group leaving only whole segments
+  (fails if the unfinished segments are kept).
