@@ -1,6 +1,9 @@
 //! `ItemUpdateController`: the metadata editor's save,
-//! `POST /Items/{itemId}` (`UpdateItem`). The database is written, never
-//! the media folders (ADR 0018); see `item_update` for the fields.
+//! `POST /Items/{itemId}` (`UpdateItem`), its options
+//! (`GET /Items/{itemId}/MetadataEditor`) and the content type override
+//! (`POST /Items/{itemId}/ContentType`). The database and the server
+//! configuration are written, never the media folders (ADR 0018); see
+//! `item_update` and `metadata_editor`.
 
 use axum::extract::Path as RoutePath;
 use axum::extract::State;
@@ -29,20 +32,75 @@ use crate::AppState;
 use crate::Authorized;
 use crate::JsonBody;
 use crate::JsonBodyRejection;
+use crate::Negotiation;
+use crate::QueryParams;
 use crate::RequiresElevation;
 use crate::item_list;
 use crate::item_update;
 use crate::item_update::ChildCascade;
 use crate::item_update::EditContext;
 use crate::item_update::TagChange;
+use crate::metadata_editor;
 use crate::user_checks;
 
 /// The item update routes.
-pub const ITEM_UPDATE_ROUTES: &[ApiRoute] = &[ApiRoute {
-    method: Method::POST,
-    path: "/Items/{itemId}",
-    endpoint: |filter| on(filter, update_item),
-}];
+pub const ITEM_UPDATE_ROUTES: &[ApiRoute] = &[
+    ApiRoute {
+        method: Method::POST,
+        path: "/Items/{itemId}",
+        endpoint: |filter| on(filter, update_item),
+    },
+    ApiRoute {
+        method: Method::GET,
+        path: "/Items/{itemId}/MetadataEditor",
+        endpoint: |filter| on(filter, metadata_editor_info),
+    },
+    ApiRoute {
+        method: Method::POST,
+        path: "/Items/{itemId}/ContentType",
+        endpoint: |filter| on(filter, update_content_type),
+    },
+];
+
+/// The item a request names, if the caller may see it; else a 404.
+async fn edited_item(
+    state: &AppState,
+    authorized: &Authorized<RequiresElevation>,
+    raw_id: &str,
+) -> Result<Item, ApiError> {
+    let id = ItemId::from_uuid(user_checks::route_guid("itemId", raw_id)?);
+    item_list::visible_to_request(state, &authorized.auth, id)
+        .await?
+        .ok_or(ApiError::Status(StatusCode::NOT_FOUND))
+}
+
+/// `GET /Items/{itemId}/MetadataEditor` (`GetMetadataEditorInfo`).
+async fn metadata_editor_info(
+    authorized: Authorized<RequiresElevation>,
+    State(state): State<AppState>,
+    negotiation: Negotiation,
+    RoutePath(raw_id): RoutePath<String>,
+) -> Result<Response, ApiError> {
+    let item = edited_item(&state, &authorized, &raw_id).await?;
+    negotiation.json(&metadata_editor::editor_info(&state, &item).await?)
+}
+
+/// `POST /Items/{itemId}/ContentType?contentType=` (`UpdateItemContentType`).
+async fn update_content_type(
+    authorized: Authorized<RequiresElevation>,
+    State(state): State<AppState>,
+    params: QueryParams,
+    RoutePath(raw_id): RoutePath<String>,
+) -> Result<Response, ApiError> {
+    let item = edited_item(&state, &authorized, &raw_id).await?;
+    let mut config = (*state.config.server()).clone();
+    metadata_editor::set_content_type(&mut config, &item, params.get("contentType"));
+    state
+        .config
+        .save_server(config)
+        .map_err(|error| ApiError::Internal(format!("saving the configuration: {error}")))?;
+    Ok(StatusCode::NO_CONTENT.into_response())
+}
 
 /// What the edit changes that has consequences beyond the item.
 struct Before {

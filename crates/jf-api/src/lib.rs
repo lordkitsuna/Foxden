@@ -66,6 +66,7 @@ mod log_files;
 mod media_batch;
 mod media_info_routes;
 pub mod media_source_dto;
+mod metadata_editor;
 mod movies_routes;
 mod negotiation;
 mod network_interface;

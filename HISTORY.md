@@ -2790,3 +2790,17 @@ commit hashes here; `git log --oneline` has them.
   full replace-all refresh. Database only (ADR 0018).
 - jf-library `assign_parental_rating` (one item and its display
   parents) and `display_parent` are public.
+
+## P13.2c Metadata editor options and content types
+
+- jf-api `GET /Items/{itemId}/MetadataEditor`: parental ratings of the
+  server country, the item kind's external ids, countries, cultures
+  (once per display name, sorted), and for items in a library without a
+  type (or with an override) the content type options in the server's UI
+  culture (shows only unless a type is inherited) and the override.
+- `POST /Items/{itemId}/ContentType` replaces the override for the
+  item's containing folder in `ServerConfiguration.ContentTypes` (blank
+  removes it). Scans do not apply overrides yet: P13.5 added to PLAN.
+- jf-providers `ExternalId` and `MetadataProviders::external_ids`
+  (Jellyfin's 19 built-in `IExternalId`s); `AppState.metadata_providers`
+  holds the registry and feeds the scan config.

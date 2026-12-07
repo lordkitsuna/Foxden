@@ -69,6 +69,8 @@ pub struct AppState {
     pub images: Arc<ImageService>,
     /// NFO image URLs, fetched on first request.
     pub remote_images: Arc<RemoteImageFetcher>,
+    /// The metadata providers and external ids.
+    pub metadata_providers: Arc<MetadataProviders>,
     /// The open remux sources of HLS playbacks.
     pub hls_jobs: Arc<HlsJobs>,
     /// The subtitle cache and its extractions (ADR 0021).
@@ -109,13 +111,14 @@ impl AppState {
         let subtitle_extractions = Arc::new(SubtitleExtractions::new(
             environment.paths.internal_data_dir(),
         ));
+        let metadata_providers = Arc::new(MetadataProviders::new());
         let scans = Arc::new(ScanCoordinator::new(
             database.clone(),
             scan_config_source(
                 Arc::clone(&config),
                 Arc::clone(&environment),
                 Arc::clone(&subtitle_extractions),
-                MetadataProviders::new(),
+                Arc::clone(&metadata_providers),
             ),
         ));
         let transcodes = Arc::new(TranscodeManager::new(pacing_source(&config)));
@@ -130,6 +133,7 @@ impl AppState {
             scans,
             images,
             remote_images,
+            metadata_providers,
             hls_jobs: Arc::new(HlsJobs::new()),
             subtitle_extractions,
             transcodes,
@@ -258,7 +262,7 @@ fn scan_config_source(
     config: Arc<ConfigStore>,
     environment: Arc<ServerEnvironment>,
     subtitle_extractions: Arc<SubtitleExtractions>,
-    providers: MetadataProviders,
+    providers: Arc<MetadataProviders>,
 ) -> ScanConfigSource {
     let probe_hook = subtitle_extraction_hook(subtitle_extractions);
     Arc::new(move || {

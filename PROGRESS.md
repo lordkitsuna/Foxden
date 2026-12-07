@@ -405,6 +405,10 @@ for the next scan.
 P13.2b saves metadata editor edits (`POST /Items/{itemId}`) to the
 database, with Jellyfin's cascades to children.
 
+P13.2c serves the metadata editor's options and the per-folder content
+type override (stored and shown; scans apply overrides in P13.5).
+
 ## Next
-P13.2c: `GET /Items/{itemId}/MetadataEditor` and
-`POST /Items/{itemId}/ContentType`.
+P13.3: `ItemLookupController`, `RemoteImageController` and remote
+search, answering in Jellyfin's shapes with empty results while no
+remote provider is enabled.

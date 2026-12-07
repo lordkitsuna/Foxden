@@ -269,6 +269,16 @@ SQL were never affected.
 - Children are saved after the edited item, so their parental rating
   scores read its new ratings from the database.
 
+- `MetadataEditor`'s `ExternalIdInfos` are Jellyfin's 19 built-in
+  `IExternalId`s (jf-providers `MetadataProviders::external_ids`); their
+  order follows the source paths, Jellyfin's assembly type order
+  (inferred, not observed). They only name id fields; nothing is fetched.
+- `ContentType` overrides are stored in `ServerConfiguration.ContentTypes`
+  keyed by the item's containing folder (a file's directory) and shown
+  back by the editor, but scans do not apply them yet (P13.5). The editor
+  reads an override only for exactly that folder (Linux: ordinal); the
+  POST replaces it ignoring case, as Jellyfin does.
+
 ## Device profiles (jf-media)
 - Jellyfin's `ContainerHelper` overloads differ on empty values: the
   `string` input one answers an empty input with "only if it is an

@@ -277,3 +277,147 @@ async fn update_errors(pool: PgPool) {
         "no body and no JSON content type: {body}"
     );
 }
+
+async fn editor(f: &Fixture, item: &Item) -> Value {
+    let (status, body) = common::get(
+        f,
+        "admin-token",
+        &format!("/Items/{}/MetadataEditor", item.id),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let _: jf_model::generated::objects::MetadataEditorInfo =
+        serde_json::from_str(&body).expect("the wire model");
+    serde_json::from_str(&body).expect("JSON")
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn the_editor_offers_ids_ratings_and_cultures(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    let info = editor(&f, &f.heat).await;
+    let ids: Vec<(&str, &str, &Value)> = info["ExternalIdInfos"]
+        .as_array()
+        .expect("list")
+        .iter()
+        .map(|id| {
+            (
+                id["Name"].as_str().expect("name"),
+                id["Key"].as_str().expect("key"),
+                &id["Type"],
+            )
+        })
+        .collect();
+    assert_eq!(
+        ids,
+        [
+            ("IMDb", "Imdb", &Value::Null),
+            ("TheMovieDb", "TmdbCollection", &json!("BoxSet")),
+            ("TheMovieDb", "Tmdb", &json!("Movie")),
+        ]
+    );
+    assert!(
+        !info["ParentalRatingOptions"]
+            .as_array()
+            .expect("list")
+            .is_empty()
+    );
+    assert!(!info["Countries"].as_array().expect("list").is_empty());
+    let cultures: Vec<&str> = info["Cultures"]
+        .as_array()
+        .expect("list")
+        .iter()
+        .map(|culture| culture["DisplayName"].as_str().expect("name"))
+        .collect();
+    let mut sorted = cultures.clone();
+    sorted.sort_by_key(|name| name.to_lowercase());
+    assert_eq!(cultures, sorted, "by display name");
+    assert_eq!(
+        info["ContentTypeOptions"],
+        json!([]),
+        "a movie library's type is inherited"
+    );
+    assert_eq!(info["ContentType"], Value::Null);
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn a_mixed_library_item_takes_a_content_type(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    let offered = |info: &Value| -> Vec<(String, String)> {
+        info["ContentTypeOptions"]
+            .as_array()
+            .expect("list")
+            .iter()
+            .map(|option| {
+                (
+                    option["Name"].as_str().expect("name").to_owned(),
+                    option["Value"].as_str().expect("value").to_owned(),
+                )
+            })
+            .collect()
+    };
+    let shows = vec![
+        ("Inherit".to_owned(), String::new()),
+        ("Shows".to_owned(), "tvshows".to_owned()),
+    ];
+    let info = editor(&f, &f.bluey).await;
+    assert_eq!(offered(&info), shows, "nothing inherited: shows only");
+    assert_eq!(info["ContentType"], Value::Null);
+    let set = |value: &str| format!("/Items/{}/ContentType?contentType={value}", f.bluey.id);
+    let status = common::send(&f, Method::POST, "admin-token", &set("tvshows"), None)
+        .await
+        .0;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let pairs: Vec<(Option<String>, Option<String>)> = f
+        .config
+        .server()
+        .content_types
+        .iter()
+        .map(|pair| (pair.name.clone(), pair.value.clone()))
+        .collect();
+    assert_eq!(
+        pairs,
+        [(Some("/kids".to_owned()), Some("tvshows".to_owned()))],
+        "keyed by the containing folder"
+    );
+    let info = editor(&f, &f.bluey).await;
+    assert_eq!(info["ContentType"], "tvshows");
+    assert_eq!(offered(&info), shows);
+    common::send(&f, Method::POST, "admin-token", &set(""), None).await;
+    assert!(f.config.server().content_types.is_empty(), "blank removes");
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn editor_errors(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    let missing = uuid::Uuid::from_u128(99);
+    let heat = f.heat.id;
+    for (method, token, uri, expected) in [
+        (
+            Method::GET,
+            "erin-token",
+            format!("/Items/{heat}/MetadataEditor"),
+            StatusCode::FORBIDDEN,
+        ),
+        (
+            Method::GET,
+            "admin-token",
+            format!("/Items/{missing}/MetadataEditor"),
+            StatusCode::NOT_FOUND,
+        ),
+        (
+            Method::POST,
+            "erin-token",
+            format!("/Items/{heat}/ContentType"),
+            StatusCode::FORBIDDEN,
+        ),
+        (
+            Method::POST,
+            "admin-token",
+            format!("/Items/{missing}/ContentType"),
+            StatusCode::NOT_FOUND,
+        ),
+    ] {
+        let status = common::send(&f, method, token, &uri, None).await.0;
+        assert_eq!(status, expected, "{token} {uri}");
+    }
+}
