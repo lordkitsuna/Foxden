@@ -2,10 +2,13 @@
 //! (Jellyfin's `SessionManager` events; the session list listener so far).
 
 use jf_core::PermissionKind;
+use jf_model::generated::objects::SessionInfoDto;
 use uuid::Uuid;
 
 use crate::ApiError;
 use crate::AppState;
+use crate::activity_entries;
+use crate::activity_log;
 use crate::session_registry::SessionEvent;
 
 /// Tells the listeners about `event`.
@@ -18,8 +21,24 @@ pub fn publish(state: &AppState, event: SessionEvent) {
 /// Ends a device's sessions (`Logout`, a revoked token or device), with
 /// `SessionEnded` when one ended.
 pub fn end_device_sessions(state: &AppState, device_id: &str) {
-    if state.sessions.end_device_sessions(device_id) {
-        publish(state, SessionEvent::Ended);
+    let ended = state.sessions.end_device_sessions(device_id);
+    if ended.is_empty() {
+        return;
+    }
+    publish(state, SessionEvent::Ended);
+    let state = state.clone();
+    tokio::spawn(async move {
+        for session in ended {
+            log_session_end(&state, &session).await;
+        }
+    });
+}
+
+/// `SessionEndedLogger`.
+pub async fn log_session_end(state: &AppState, session: &SessionInfoDto) {
+    let culture = state.config.server().ui_culture.clone();
+    if let Some(entry) = activity_entries::session_changed(&culture, session, false) {
+        activity_log::add_activity(state, entry).await;
     }
 }
 

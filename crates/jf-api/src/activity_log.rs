@@ -6,8 +6,11 @@ use jf_db::NewActivity;
 use jf_model::JfGuid;
 use jf_model::generated::enums::LogLevel;
 use jf_model::generated::objects::ActivityLogEntry;
+use uuid::Uuid;
 
 use crate::AppState;
+use crate::activity_entries;
+use crate::activity_entries::UserChange;
 use crate::periodic_subscribers::Delivery;
 
 /// Stores `entry` and tells the subscribed sockets; a failure is logged,
@@ -17,6 +20,13 @@ pub async fn add_activity(state: &AppState, entry: NewActivity) {
         Ok(_) => state.activity_log_listener.notify(state, Delivery::Forced),
         Err(error) => tracing::error!(%error, name = %entry.name, "cannot log the activity"),
     }
+}
+
+/// `UserCreatedLogger`, `UserDeletedLogger`, `UserPasswordChangedLogger`.
+pub async fn log_user_change(state: &AppState, change: UserChange, user_id: Uuid, user_name: &str) {
+    let culture = state.config.server().ui_culture.clone();
+    let entry = activity_entries::user_changed(&culture, change, user_id, user_name);
+    add_activity(state, entry).await;
 }
 
 /// The entry on the wire.

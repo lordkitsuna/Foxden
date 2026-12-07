@@ -13,6 +13,8 @@ use uuid::Uuid;
 use crate::ApiError;
 use crate::AppState;
 use crate::SessionUser;
+use crate::activity_entries;
+use crate::activity_log;
 use crate::session_activity;
 use crate::session_activity::SessionClient;
 use crate::session_events;
@@ -80,6 +82,11 @@ pub async fn start_session(
         }),
     )
     .await?;
+    // `AuthenticationSucceededLogger`.
+    let culture = state.config.server().ui_culture.clone();
+    let remote = session.remote_end_point.as_deref();
+    let entry = activity_entries::login_succeeded(&culture, user.id, &user.username, remote);
+    activity_log::add_activity(state, entry).await;
     Ok(AuthenticationResult {
         access_token: Some(token),
         server_id: Some(state.identity.id.clone()),

@@ -36,8 +36,11 @@ use crate::Negotiation;
 use crate::QueryParams;
 use crate::RequestAuth;
 use crate::RequiresElevation;
+use crate::activity_entries::UserChange;
+use crate::activity_log;
 use crate::user_admin_routes;
 use crate::user_checks;
+use crate::user_checks::FailedLogin;
 use crate::user_policy_update;
 
 /// The user update routes in the spec.
@@ -187,6 +190,8 @@ async fn change_password(
         jf_auth::change_password(&state.database, user.id, "")
             .await
             .map_err(user_admin_routes::password_error)?;
+        let change = UserChange::PasswordChanged;
+        activity_log::log_user_change(state, change, user.id, &user.username).await;
         return Ok(no_content());
     }
     // Jellyfin skips the current password for an administrator who leaves
@@ -206,9 +211,12 @@ async fn change_password(
         let result =
             jf_auth::authenticate_by_name(&state.database, &user.username, current, context).await;
         user_checks::record_login_result(state, address, &result);
+        if let Err(error) = &result {
+            user_checks::log_failed_login(state, error, FailedLogin::PasswordCheck).await;
+        }
         match result {
             Ok(_) => {}
-            Err(LoginError::InvalidCredentials) => {
+            Err(LoginError::InvalidCredentials | LoginError::LockedOut { .. }) => {
                 return user_checks::status_text(
                     negotiation,
                     StatusCode::FORBIDDEN,
@@ -225,6 +233,8 @@ async fn change_password(
     )
     .await
     .map_err(user_admin_routes::password_error)?;
+    let change = UserChange::PasswordChanged;
+    activity_log::log_user_change(state, change, user.id, &user.username).await;
     let revoked = state
         .database
         .devices()

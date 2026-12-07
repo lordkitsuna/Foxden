@@ -1,5 +1,6 @@
 //! Axum routers, extractors and error mapping (L4).
 
+mod activity_entries;
 mod activity_log;
 mod activity_log_listener;
 mod activity_log_routes;

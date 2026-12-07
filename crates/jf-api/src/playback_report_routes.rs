@@ -320,9 +320,11 @@ impl Reporter<'_> {
         )
         .await?;
         let item_id = info.item_id;
+        let playing = info.item.clone();
         state.automatic_progress.start(state, session_id, info);
         playback_user_data::apply_to_users(state, &session, item_id, PlaybackReport::Start).await?;
         session_events::publish(state, SessionEvent::PlaybackStarted);
+        session_playback::log_playback(state, &session, playing.as_ref(), item_id, true).await;
         Ok(StatusCode::NO_CONTENT.into_response())
     }
 

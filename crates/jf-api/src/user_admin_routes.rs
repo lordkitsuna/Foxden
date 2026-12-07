@@ -30,6 +30,8 @@ use crate::Negotiation;
 use crate::QueryParams;
 use crate::RequestAuth;
 use crate::RequiresElevation;
+use crate::activity_entries::UserChange;
+use crate::activity_log;
 use crate::user_checks;
 use crate::user_dto;
 
@@ -186,10 +188,15 @@ async fn create_user(
     if !created {
         return Err(bad_request);
     }
+    activity_log::log_user_change(&state, UserChange::Created, id, &request.name).await;
     if let Some(password) = &request.password {
         jf_auth::change_password(&state.database, id, password)
             .await
             .map_err(password_error)?;
+        if !password.is_empty() {
+            let change = UserChange::PasswordChanged;
+            activity_log::log_user_change(&state, change, id, &request.name).await;
+        }
     }
     let user = user_checks::find_user(&state, id)
         .await?
@@ -228,6 +235,7 @@ async fn delete_user(
         .await?;
     user_checks::end_sessions(&state, &revoked);
     users.delete(user_id).await?;
+    activity_log::log_user_change(&state, UserChange::Deleted, user_id, &user.username).await;
     Ok(StatusCode::NO_CONTENT.into_response())
 }
 

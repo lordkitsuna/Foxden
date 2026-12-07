@@ -77,11 +77,15 @@ pub(crate) async fn serve(
     state.sessions_listener.stop(&connection.key);
     state.scheduled_tasks_listener.stop(&connection.key);
     state.activity_log_listener.stop(&connection.key);
+    let ending = state.sessions.get(&connection.key.session_id);
     if state
         .session_sockets
         .detach(&state.sessions, &connection.key)
     {
         session_events::publish(&state, SessionEvent::Ended);
+        if let Some(session) = ending {
+            session_events::log_session_end(&state, &session).await;
+        }
     }
     tracing::info!(%remote_ip, "WS closed");
 }

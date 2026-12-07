@@ -11,6 +11,7 @@ use jf_core::PermissionKind;
 use jf_db::Database;
 use jf_db::UserDetails;
 use thiserror::Error;
+use uuid::Uuid;
 
 use crate::DEFAULT_AUTHENTICATION_PROVIDER;
 use crate::PasswordHash;
@@ -25,6 +26,10 @@ pub enum LoginError {
     /// `AuthenticationException` (401): unknown user or wrong password.
     #[error("Invalid username or password entered.")]
     InvalidCredentials,
+    /// `InvalidCredentials` that reached the user's lockout limit and
+    /// disabled the account (Jellyfin raises `UserLockedOut`).
+    #[error("Invalid username or password entered.")]
+    LockedOut { user_id: Uuid, username: String },
     /// `SecurityException` (403): the account is disabled.
     #[error("The {0} account is currently disabled. Please consult with your administrator.")]
     Disabled(String),
@@ -94,6 +99,10 @@ pub async fn authenticate_by_name(
     if !success {
         if users.record_failed_login(user.id).await? {
             tracing::warn!(user = %user.username, "disabling user after unsuccessful login attempts");
+            return Err(LoginError::LockedOut {
+                user_id: user.id,
+                username: user.username,
+            });
         } else if reached_lockout(&user) {
             tracing::warn!(
                 user = %user.username,

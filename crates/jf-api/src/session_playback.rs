@@ -12,6 +12,7 @@ use chrono::Utc;
 use jf_core::Item;
 use jf_core::ItemId;
 use jf_model::JfGuid;
+use jf_model::generated::enums::ExtraType;
 use jf_model::generated::enums::ItemFields;
 use jf_model::generated::enums::PlayMethod;
 use jf_model::generated::objects::BaseItemDto;
@@ -26,6 +27,9 @@ use crate::ApiError;
 use crate::AppState;
 use crate::DtoOptions;
 use crate::MediaBatch;
+use crate::activity_entries;
+use crate::activity_entries::Playback;
+use crate::activity_log;
 use crate::item_list;
 use crate::media_source_dto;
 use crate::playback_user_data;
@@ -274,6 +278,11 @@ pub async fn end_playback(
 ) -> Result<(), ApiError> {
     let session_id = session.id.as_deref().unwrap_or_default();
     state.automatic_progress.stop(session_id);
+    let playing = session
+        .now_playing_item
+        .as_ref()
+        .filter(|playing| playing.id == info.item_id);
+    let media = info.item.as_ref().or(playing).cloned();
     stop(state, session_id, info)?;
     let report = PlaybackReport::Stopped {
         position: info.position_ticks,
@@ -281,5 +290,41 @@ pub async fn end_playback(
     };
     playback_user_data::apply_to_users(state, session, info.item_id, report).await?;
     session_events::publish(state, SessionEvent::PlaybackStopped);
+    log_playback(state, session, media.as_ref(), info.item_id, false).await;
     Ok(())
+}
+
+/// `PlaybackStartLogger` / `PlaybackStopLogger`: an entry for the
+/// session's user (none without one, or without the item playing, or for
+/// theme media).
+pub async fn log_playback(
+    state: &AppState,
+    session: &SessionInfoDto,
+    media: Option<&BaseItemDto>,
+    item_id: JfGuid,
+    started: bool,
+) {
+    let Some(media) = media else {
+        return;
+    };
+    let theme = matches!(
+        media.extra_type,
+        Some(ExtraType::ThemeSong | ExtraType::ThemeVideo)
+    );
+    let user_name = session.user_name.as_deref().unwrap_or_default();
+    if theme || session.user_id.is_nil() || user_name.is_empty() {
+        return;
+    }
+    let item = (!item_id.is_nil()).then(|| item_id.into_uuid().simple().to_string());
+    let playback = Playback {
+        user_id: session.user_id.into_uuid(),
+        user_name,
+        device_name: session.device_name.as_deref().unwrap_or_default(),
+        media,
+        item_id: item.as_deref(),
+    };
+    let culture = state.config.server().ui_culture.clone();
+    if let Some(entry) = activity_entries::playback(&culture, playback, started) {
+        activity_log::add_activity(state, entry).await;
+    }
 }

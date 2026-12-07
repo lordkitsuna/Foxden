@@ -116,12 +116,16 @@ async fn failures_lock_the_user_out(pool: PgPool) {
         .execute(&pool)
         .await
         .expect("limit");
-    for _ in 0..2 {
-        assert!(matches!(
-            jf_auth::authenticate_by_name(&database, "erin", "wrong", context(true)).await,
-            Err(LoginError::InvalidCredentials)
-        ));
-    }
+    assert!(matches!(
+        jf_auth::authenticate_by_name(&database, "erin", "wrong", context(true)).await,
+        Err(LoginError::InvalidCredentials)
+    ));
+    // The attempt that reaches the limit says so (for `UserLockedOut`).
+    let locking = jf_auth::authenticate_by_name(&database, "erin", "wrong", context(true)).await;
+    assert!(
+        matches!(&locking, Err(LoginError::LockedOut { user_id, username }) if *user_id == id && username == "erin"),
+        "{locking:?}"
+    );
     let disabled: bool = column(&pool, "SELECT is_disabled FROM users WHERE id = $1", id).await;
     assert!(disabled, "locked out at the limit");
     // Disabled is checked before the password result, so even the right

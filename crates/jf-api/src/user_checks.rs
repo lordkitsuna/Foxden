@@ -17,6 +17,8 @@ use crate::ApiError;
 use crate::AppState;
 use crate::Negotiation;
 use crate::QueryError;
+use crate::activity_entries;
+use crate::activity_log;
 use crate::session_events;
 
 /// A `Guid` route value; MVC's binding error when it does not parse.
@@ -170,11 +172,39 @@ pub fn check_login_throttle(state: &AppState, address: IpAddr) -> Result<(), Api
 pub fn record_login_result<T>(state: &AppState, address: IpAddr, result: &Result<T, LoginError>) {
     match result {
         Ok(_) => state.login_throttle.record_success(address),
-        Err(LoginError::InvalidCredentials) => {
-            state.login_throttle.record_failure(address, Utc::now())
+        Err(LoginError::InvalidCredentials | LoginError::LockedOut { .. }) => {
+            state.login_throttle.record_failure(address, Utc::now());
         }
         Err(_) => {}
     }
+}
+
+/// The activity entries of a failed login: `UserLockedOut` when it
+/// disabled the account, then, for a new session's login (not a password
+/// check), `AuthenticationFailed` with the name tried.
+pub async fn log_failed_login(state: &AppState, error: &LoginError, attempt: FailedLogin<'_>) {
+    let culture = state.config.server().ui_culture.clone();
+    if let LoginError::LockedOut { user_id, username } = error {
+        let entry = activity_entries::locked_out(&culture, *user_id, username);
+        activity_log::add_activity(state, entry).await;
+    }
+    let wrong = matches!(
+        error,
+        LoginError::InvalidCredentials | LoginError::LockedOut { .. }
+    );
+    if wrong && let FailedLogin::Session { username, remote } = attempt {
+        let entry = activity_entries::login_failed(&culture, username, Some(remote));
+        activity_log::add_activity(state, entry).await;
+    }
+}
+
+/// Which login failed.
+#[derive(Debug, Clone, Copy)]
+pub enum FailedLogin<'a> {
+    /// A login opening a session, with the name tried and the address.
+    Session { username: &'a str, remote: &'a str },
+    /// The current password checked for a password change.
+    PasswordCheck,
 }
 
 /// Jellyfin's exception for each login failure: `ArgumentException` 400,
@@ -183,7 +213,9 @@ pub fn record_login_result<T>(state: &AppState, address: IpAddr, result: &Result
 pub fn login_error(error: LoginError) -> ApiError {
     match error {
         LoginError::BlankUsername => ApiError::Exception(StatusCode::BAD_REQUEST),
-        LoginError::InvalidCredentials => ApiError::Exception(StatusCode::UNAUTHORIZED),
+        LoginError::InvalidCredentials | LoginError::LockedOut { .. } => {
+            ApiError::Exception(StatusCode::UNAUTHORIZED)
+        }
         LoginError::Disabled(_) | LoginError::RemoteAccessDenied | LoginError::OutsideSchedule => {
             ApiError::Exception(StatusCode::FORBIDDEN)
         }

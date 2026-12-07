@@ -3066,3 +3066,13 @@ commit hashes here; `git log --oneline` has them.
   and API keys), `GET /System/ActivityLog/Entries`. Entries from events
   come in P14.3b3. `AppState::new` builds its task list in
   `scheduled_tasks` (function length).
+
+## P14.3b3 Activity log entries
+
+- jf-api `activity_entries` (Jellyfin's event consumers: names from the
+  localized phrases, types, overviews, severities; the running-time
+  wording), hooked into session start and end, logins (jf-auth
+  `LoginError::LockedOut` for the attempt that disables an account),
+  playback start and stop (`session_playback::log_playback`), task
+  failures and user changes. `SessionRegistry::end_device_sessions`
+  returns the ended sessions.

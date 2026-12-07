@@ -24,6 +24,7 @@ use crate::QueryParams;
 use crate::RequestAuth;
 use crate::client_fields;
 use crate::user_checks;
+use crate::user_checks::FailedLogin;
 
 /// The login route.
 pub const USER_ROUTES: &[ApiRoute] = &[ApiRoute {
@@ -106,6 +107,13 @@ async fn open_session(
         jf_auth::authenticate_by_name(&state.database, login.username, login.password, context)
             .await;
     user_checks::record_login_result(state, remote_ip, &result);
+    if let Err(error) = &result {
+        let attempt = FailedLogin::Session {
+            username: login.username,
+            remote: &remote_ip.to_string(),
+        };
+        user_checks::log_failed_login(state, error, attempt).await;
+    }
     let user = result.map_err(user_checks::login_error)?;
     let result = client_fields::start_session(state, &user, &client, Some(remote_ip)).await?;
     negotiation.json(&result)

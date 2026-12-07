@@ -1295,6 +1295,30 @@ P14.3b2 (jf-db `activity_log`, jf-api `activity_log`,
   "MessageId":"000...0","MessageType":"ActivityLogEntry"}` to every
   subscriber: Jellyfin sends an empty list as a cue to read the log
   again. `ActivityLogEntryStop` ends it.
+- Entries written (P14.3b3, `jf_api::activity_entries`; names from the
+  `UICulture`'s phrases, `{0}`… filled in):
+  - `SessionStarted`/`SessionEnded` ("{user} is online from {device}" /
+    "has disconnected from"), short overview "IP address: {address}",
+    only for sessions with a user; ends from logouts, revoked devices and
+    closed sockets.
+  - `AuthenticationSucceeded` ("{user} successfully authenticated", IP
+    address) for each login opening a session (by name, by id, Quick
+    Connect); `AuthenticationFailed` ("Failed login attempt from
+    {name tried}", `Error`, no user, IP address) for a wrong name or
+    password at a login (not for a disabled user or a password check);
+    `UserLockedOut` (`Error`) when a wrong password disables the account.
+  - `VideoPlayback`/`AudioPlayback`/`Playback` ("{user} is playing
+    {[artist - ][series - ]name} on {device}", the item id) for starts,
+    `VideoPlaybackStopped`/`AudioPlaybackStopped` ("has finished
+    playing") for stops of audio and video only; the session's primary
+    user only; none without a user, without the item playing, or for
+    theme songs and videos. A stop names the reported item or, when it
+    is the one playing, the session's.
+  - `TaskFailed` ("{task} failed", `Error`, the error as overview,
+    "Running time: 1 minute and 5 seconds" as short overview; failures
+    only).
+  - `UserCreated`, `UserDeleted` (no user id), `UserPasswordChanged`
+    (also for a reset and a new user's first password).
 
 ## Remote control (`/Sessions/{sessionId}/...`)
 

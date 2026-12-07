@@ -430,19 +430,23 @@ impl SessionRegistry {
     }
 
     /// Ends every session on this device, whatever its client or user
-    /// (`Logout(Device)`: device ids compared ignoring case).
-    /// Whether a session ended.
-    pub fn end_device_sessions(&self, device_id: &str) -> bool {
+    /// (`Logout(Device)`: device ids compared ignoring case); the sessions
+    /// that ended.
+    pub fn end_device_sessions(&self, device_id: &str) -> Vec<SessionInfoDto> {
         let device_id = device_id.to_uppercase();
         let mut state = self.lock();
-        let before = state.sessions.len();
+        let mut ended = Vec::new();
         state.sessions.retain(|_, session| {
-            session
+            let keep = session
                 .device_id
                 .as_deref()
-                .is_none_or(|id| id.to_uppercase() != device_id)
+                .is_none_or(|id| id.to_uppercase() != device_id);
+            if !keep {
+                ended.push(session.clone());
+            }
+            keep
         });
-        state.sessions.len() < before
+        ended
     }
 }
 
@@ -731,7 +735,10 @@ mod tests {
             registry.log_activity(&request).event,
             Some(SessionEvent::Activity)
         );
-        assert!(registry.end_device_sessions("DEV"), "ended");
-        assert!(!registry.end_device_sessions("dev"), "nothing left");
+        assert_eq!(registry.end_device_sessions("DEV").len(), 1, "ended");
+        assert!(
+            registry.end_device_sessions("dev").is_empty(),
+            "nothing left"
+        );
     }
 }

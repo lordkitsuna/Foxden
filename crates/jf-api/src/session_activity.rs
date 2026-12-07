@@ -11,7 +11,10 @@ use jf_model::generated::objects::SessionInfoDto;
 use crate::ApiError;
 use crate::AppState;
 use crate::SessionActivity;
+use crate::SessionEvent;
 use crate::SessionUser;
+use crate::activity_entries;
+use crate::activity_log;
 use crate::session_events;
 use crate::user_checks;
 
@@ -58,6 +61,12 @@ pub async fn log_activity(
     }
     if let Some(event) = logged.event {
         session_events::publish(state, event);
+    }
+    if logged.event == Some(SessionEvent::Started) {
+        let culture = state.config.server().ui_culture.clone();
+        if let Some(entry) = activity_entries::session_changed(&culture, &logged.session, true) {
+            activity_log::add_activity(state, entry).await;
+        }
     }
     Ok(logged.session)
 }
