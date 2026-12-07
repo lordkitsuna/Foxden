@@ -36,6 +36,7 @@ tracing-subscriber = { workspace = true }
 jf-auth = { path = "../jf-auth" }
 serde_json = { workspace = true }
 uuid = { workspace = true }
+image = { workspace = true }
 hyper = { version = "1.12.0", features = ["client", "http1", "http2"] }
 hyper-util = { version = "0.1.21", features = ["tokio"] }
 sqlx = { workspace = true }

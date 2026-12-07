@@ -131,6 +131,8 @@ pub struct ScanCoordinator {
     refreshes: Mutex<Vec<RefreshScope>>,
     /// Whether a full scan was asked for since the last one started.
     full_scan: AtomicBool,
+    /// Full scans finished without error (a counter).
+    full_scans: watch::Sender<u64>,
 }
 
 impl std::fmt::Debug for ScanCoordinator {
@@ -153,6 +155,7 @@ impl ScanCoordinator {
             progress: Arc::new(Mutex::new(Progress::default())),
             refreshes: Mutex::new(Vec::new()),
             full_scan: AtomicBool::new(false),
+            full_scans: watch::Sender::new(0),
         }
     }
 
@@ -213,6 +216,12 @@ impl ScanCoordinator {
         let _ = completed.wait_for(|done| *done >= ticket).await;
     }
 
+    /// Counts full scans as they finish without error; the server runs its
+    /// post-scan tasks on each (Jellyfin's `ILibraryPostScanTask`).
+    pub fn subscribe_full_scans(&self) -> watch::Receiver<u64> {
+        self.full_scans.subscribe()
+    }
+
     /// The refresh state of a library.
     #[must_use]
     pub fn refresh_state(&self, library: ItemId) -> RefreshState {
@@ -265,8 +274,12 @@ impl ScanCoordinator {
             }
             let ticket = *requests.borrow_and_update();
             let full = self.full_scan.swap(false, Ordering::SeqCst) || timer_fired;
-            if let Err(error) = self.scan_all(full).await {
-                tracing::error!(%error, "library scan failed");
+            match self.scan_all(full).await {
+                Ok(()) if full => {
+                    self.full_scans.send_modify(|count| *count += 1);
+                }
+                Ok(()) => {}
+                Err(error) => tracing::error!(%error, "library scan failed"),
             }
             self.completed
                 .send_modify(|done| *done = (*done).max(ticket));

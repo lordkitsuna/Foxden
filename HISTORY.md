@@ -3090,3 +3090,22 @@ commit hashes here; `git log --oneline` has them.
   the by-name refresh its seconds, and the whole scan "Library scan
   finished: <n> libraries in <s> s". jf-library `ScanReport` gains
   `files` and `probed`.
+
+## P14.3c2 Splashscreen task
+
+- jf-images `SplashscreenBuilder` (Jellyfin's wall: six rows of 360-high
+  tiles, the poster/backdrop pattern, random row starts, unreadable files
+  skipped) and `Perspective` (Jellyfin's `Transform3D` matrix, drawn by
+  inverse mapping with bilinear sampling of a 2×2-averaged mip chain, so
+  the shrunk far side does not alias as Skia's nearest-pixel draw does).
+  The PNG is written to a `.partial` file and renamed.
+- jf-api `SplashscreenTask` (hidden, Jellyfin's `SplashscreenPostScanTask`
+  id): the query Jellyfin runs (30 random movies and series rated at
+  most 10, Primary, then Thumb or Backdrop), drawn on a blocking thread;
+  too few images log a line and keep the old file rather than failing
+  (no activity entry after every scan of an empty server).
+- Post-scan tasks: `ScheduledTask::runs_after_library_scans`; jf-library
+  `ScanCoordinator::subscribe_full_scans` counts full scans that finish
+  without error, and `run_scheduled_tasks` queues those tasks on each.
+- jf-db `ItemQuery::image_types` (`ImageTypes`), now also applied to the
+  `/Items` `imageTypes` filter.

@@ -4,6 +4,7 @@
 
 use chrono::DateTime;
 use chrono::Utc;
+use jf_core::ImageType;
 use jf_core::Item;
 use jf_core::ItemId;
 use jf_core::ItemKind;
@@ -58,6 +59,8 @@ pub struct ItemQuery {
     /// Leaves out what this user hid from Continue Watching and Next Up
     /// (ADR 0026): the hidden items and the episodes of hidden series.
     pub hidden_by: Option<Uuid>,
+    /// Items with an image of any of these types (`ImageTypes`).
+    pub image_types: Vec<ImageType>,
     pub include_kinds: Vec<ItemKind>,
     pub exclude_kinds: Vec<ItemKind>,
     pub media_types: Vec<MediaType>,
@@ -383,6 +386,12 @@ impl ItemQuery {
         if !self.exclude_ids.is_empty() {
             sql.push(" AND NOT (i.id = ANY(")
                 .push_bind(value_filters::uuids(&self.exclude_ids))
+                .push("))");
+        }
+        if !self.image_types.is_empty() {
+            let types: Vec<&str> = self.image_types.iter().map(|kind| kind.as_str()).collect();
+            sql.push(" AND EXISTS (SELECT 1 FROM item_images im WHERE im.item_id = i.id AND im.image_type = ANY(")
+                .push_bind(types)
                 .push("))");
         }
         if let Some(user) = self.hidden_by {

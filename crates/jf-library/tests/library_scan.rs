@@ -382,7 +382,9 @@ async fn the_coordinator_scans_on_request(pool: PgPool) {
         RefreshState::Idle,
         "idle first"
     );
+    let full_scans = coordinator.subscribe_full_scans();
     coordinator.scan_and_wait().await;
+    assert_eq!(*full_scans.borrow(), 1, "a finished full scan is counted");
     assert!(
         fixture.kinds().await.contains(&"Movie Heat".to_owned()),
         "scanned: {:?}",

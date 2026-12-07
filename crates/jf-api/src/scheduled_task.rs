@@ -56,6 +56,12 @@ pub trait ScheduledTask: Send + Sync {
         false
     }
 
+    /// Whether it runs after each full library scan (Jellyfin's
+    /// `ILibraryPostScanTask`, which is not a scheduled task there).
+    fn runs_after_library_scans(&self) -> bool {
+        false
+    }
+
     /// `IsEnabled`: a disabled task's triggers do not run it.
     fn is_enabled(&self) -> bool {
         true

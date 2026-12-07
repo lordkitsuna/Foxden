@@ -466,5 +466,9 @@ failed tasks, users).
 
 P14.3c1 adds the maintenance tasks; library scans log their timing.
 
+P14.3c2 draws `<data>/splashscreen.png` after each full scan (hidden
+task, jf-images `SplashscreenBuilder`); P14.3 is done.
+
 ## Next
-P14.3c2: the splashscreen task (`<data>/splashscreen.png`).
+P14.4: the remaining admin endpoints (Configuration, Environment,
+Devices, Dashboard, Backup, ClientLog); split it in PLAN.md first.

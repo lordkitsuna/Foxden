@@ -79,6 +79,10 @@ async fn own_images(pool: PgPool) {
     let one = dto(&f, &heat, "imageTypeLimit=1&enableImageTypes=Backdrop").await;
     assert_eq!(one["BackdropImageTags"].as_array().map(Vec::len), Some(1));
     assert_eq!(one["ImageTags"], json!({}), "only the types asked for");
+    let logos = dto(&f, &heat, "imageTypes=Logo").await;
+    assert_eq!(logos["Name"], heat.names.name, "it has a logo");
+    let thumbs = dto(&f, &heat, "imageTypes=Thumb,Art").await;
+    assert!(thumbs.is_null(), "no thumb or art: {thumbs}");
     let none = dto(&f, &heat, "enableImages=false").await;
     assert!(
         none.get("ImageTags").is_none() && none.get("BackdropImageTags").is_none(),

@@ -9,9 +9,11 @@ mod jxl_encoder;
 mod libjxl_encoder;
 mod output_format;
 mod overlay;
+mod perspective;
 mod processing_options;
 #[cfg(feature = "jxl-rust")]
 mod rust_jxl_encoder;
+mod splashscreen_builder;
 mod webp_encoder;
 
 pub use image_facts::ImageFacts;
@@ -32,3 +34,8 @@ pub use output_format::may_be_transparent;
 pub use overlay::ColorError;
 pub use overlay::Overlays;
 pub use processing_options::ProcessingOptions;
+pub use splashscreen_builder::SPLASHSCREEN_HEIGHT;
+pub use splashscreen_builder::SPLASHSCREEN_ROWS;
+pub use splashscreen_builder::SPLASHSCREEN_WIDTH;
+pub use splashscreen_builder::SplashscreenBuilder;
+pub use splashscreen_builder::SplashscreenError;

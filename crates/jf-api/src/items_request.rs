@@ -1,6 +1,7 @@
 //! `ItemsRequest`: the query string of `GET /Items` (ItemsController
 //! `GetItems`) read into an `ItemQuery`'s filters, sort and paging.
 
+use jf_core::ImageType;
 use jf_core::ItemId;
 use jf_core::ItemKind;
 use jf_core::MediaType;
@@ -106,6 +107,11 @@ fn read_flags(params: &QueryParams, query: &mut ItemQuery) -> Result<(), ApiErro
         .comma_list::<String>("mediaTypes")
         .iter()
         .filter_map(|name| named(MediaType::ALL, name, |kind| kind.as_str()))
+        .collect();
+    query.image_types = params
+        .comma_list::<String>("imageTypes")
+        .iter()
+        .filter_map(|name| named(ImageType::ALL, name, |kind| kind.as_str()))
         .collect();
     query.series_statuses = params
         .comma_list::<String>("seriesStatus")

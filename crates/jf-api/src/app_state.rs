@@ -56,6 +56,7 @@ use crate::refresh_progress_notifier::RefreshProgressNotifier;
 use crate::scheduled_tasks_listener::ScheduledTasksListener;
 use crate::session_sockets::SessionSockets;
 use crate::sessions_listener::SessionsListener;
+use crate::splashscreen_task::SplashscreenTask;
 use crate::task_manager::TaskManager;
 use crate::user_data_notifier::UserDataNotifier;
 
@@ -325,6 +326,7 @@ fn scheduled_tasks(environment: &ServerEnvironment) -> Arc<TaskManager> {
             Box::new(FileCleanupTask::Cache),
             Box::new(FileCleanupTask::Logs),
             Box::new(ActivityLogCleanupTask),
+            Box::new(SplashscreenTask),
         ],
     ))
 }

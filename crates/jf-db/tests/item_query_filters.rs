@@ -798,3 +798,55 @@ async fn jellyfins_sort_keys(pool: PgPool) {
         assert_eq!(names(&f, query).await.len(), 3, "{field:?} sorts");
     }
 }
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn image_types_keep_items_with_such_an_image(pool: PgPool) {
+    use jf_core::ImageType;
+    use jf_core::ItemImage;
+
+    let fixture = fixture(pool).await;
+    let mut heat = fixture.heat.clone();
+    heat.images = vec![ItemImage::new(
+        ImageType::Primary,
+        "/movies/heat.jpg".to_owned(),
+        None,
+    )];
+    let mut amelie = fixture.amelie.clone();
+    amelie.images = vec![ItemImage::new(
+        ImageType::Thumb,
+        "/movies/amelie.jpg".to_owned(),
+        None,
+    )];
+    for item in [&heat, &amelie] {
+        fixture
+            .db
+            .items()
+            .save_images(item)
+            .await
+            .expect("saves images");
+    }
+    let with = |kinds: Vec<ImageType>| ItemQuery {
+        image_types: kinds,
+        sort: vec![SortSpec {
+            field: ItemSortField::SortName,
+            direction: SortDirection::Ascending,
+        }],
+        ..movies_query()
+    };
+    assert_eq!(
+        names(&fixture, with(vec![ImageType::Thumb])).await,
+        ["Amélie"],
+        "thumbs"
+    );
+    assert_eq!(
+        names(&fixture, with(vec![ImageType::Primary, ImageType::Thumb])).await,
+        ["Amélie", "Heat"],
+        "either type"
+    );
+    assert!(
+        names(&fixture, with(vec![ImageType::Backdrop]))
+            .await
+            .is_empty(),
+        "none"
+    );
+}

@@ -779,7 +779,7 @@ sorting uses `CleanName`; `SeriesSortName` uses the series' name.
   production year, keys without a column (`Default`, `AirTime`,
   `AiredEpisodeOrder`, `SeriesDatePlayed`, ...) sort by sort name.
 - Accepted but not applied yet (no data): `adjacentTo`,
-  `collapseBoxSetItems`, `imageTypes`, `hasSubtitles`, `isHd`, `is4K`,
+  `collapseBoxSetItems`, `hasSubtitles`, `isHd`, `is4K`,
   `is3D`, `videoTypes`, `isPlaceHolder`, `minWidth`/`maxWidth`/
   `minHeight`/`maxHeight`, the live TV flags. ADR 0015 lists the filters
   that behave correctly where Jellyfin does not.
@@ -1283,6 +1283,13 @@ P14.3a (`jf_api::task_manager`, `task_worker`, `task_trigger`,
   the setting, as in Jellyfin). Files that cannot be deleted are logged
   and skipped; the transcode and cache cleanups remove empty folders
   below their root afterwards.
+- Post-scan tasks (Jellyfin's `ILibraryPostScanTask`, not scheduled tasks
+  there) are hidden tasks here, queued each time a full scan finishes
+  without error, whatever started it: the splashscreen
+  (`SplashscreenPostScanTask`'s id, key `Splashscreen`, name
+  `Splashscreen`, category `Library`, no triggers). They show under
+  `GET /ScheduledTasks?isHidden=true` (or no filter) and can be run by
+  id; the dashboard asks with `isHidden=false` and never sees them.
 - "Scan Media Library" runs a full scan through the scan coordinator
   (which no longer has an interval of its own); its progress is the
   share of the scan's libraries done. Cancelling ends the task as
@@ -1636,12 +1643,27 @@ P9.1b (`jf_api::image_tags`).
 ## Splashscreen (`/Branding/Splashscreen`)
 - `GET`: 404 unless `SplashscreenEnabled` or the caller is an
   administrator; the upload (`SplashscreenLocation`) else
-  `<data>/splashscreen.png` (not drawn yet: P14.3), else 404. `tag` and
+  `<data>/splashscreen.png` (drawn after scans, below), else 404. `tag` and
   `format` count, quality 90, no DLNA headers. The file's write time is
   its date (Jellyfin gives none, so a tagged request got 304 without a
   cached copy; ADR 0012).
 - `POST` (administrators): base64 image as for other uploads, stored as
   `<data>/splashscreen-upload.<ext>`; `DELETE` removes it and the setting.
+- The drawn file (P14.3c2, `jf_images::SplashscreenBuilder`): after each
+  full library scan, the first Primary image of 30 random movies and
+  series rated at most 10 (unrated included), and the first Thumb of 30
+  more (Backdrops when no item has a Thumb). Six rows of tiles 360 high
+  on a black 5760×2160 wall, 20 apart, each row 75 further right and
+  starting at a random place in the pattern poster, backdrop, poster,
+  poster, backdrop; unreadable files are skipped and reused images cycle.
+  The wall goes through Jellyfin's `Transform3D` perspective matrix into
+  a 1920×1080 PNG. Same layout as Jellyfin; the pixels differ: tiles are
+  scaled with Lanczos (Skia: linear with mipmaps down, Mitchell up), the
+  tilt samples a 2×2-averaged mip chain bilinearly (Skia's
+  `DrawBitmap` samples the nearest pixel, which aliases), and
+  transparent images are drawn over black. The file is replaced only
+  once complete. Too few usable images leave the old file and log a line
+  (Jellyfin logs an error).
 
 ## Media sources in item DTOs (`MediaSources`, `MediaStreams`, `Chapters`)
 

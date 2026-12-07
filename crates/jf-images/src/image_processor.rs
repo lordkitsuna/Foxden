@@ -177,7 +177,7 @@ fn recompress_jpeg(path: &Path) -> Option<Vec<u8>> {
     encoder.recompress_jpeg(&bytes).ok()
 }
 
-fn decode(path: &Path) -> Result<DynamicImage, ImageReadError> {
+pub(crate) fn decode(path: &Path) -> Result<DynamicImage, ImageReadError> {
     let mut decoder = ImageReader::open(path)?
         .with_guessed_format()?
         .into_decoder()?;
@@ -195,7 +195,7 @@ pub struct Pixels {
     pub data: Vec<u8>,
 }
 
-fn resize(image: &DynamicImage, target: ImageSize) -> Result<Pixels, ProcessError> {
+pub(crate) fn resize(image: &DynamicImage, target: ImageSize) -> Result<Pixels, ProcessError> {
     let has_alpha = image.color().has_alpha();
     let (data, pixel_type) = if has_alpha {
         (image.to_rgba8().into_raw(), PixelType::U8x4)

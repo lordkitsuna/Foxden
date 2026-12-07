@@ -160,11 +160,29 @@ pub async fn run_scheduled_tasks(state: AppState, shutdown: CancellationToken) {
     for worker in state.tasks.workers() {
         state.tasks.start_triggers(&state, worker, true);
     }
-    shutdown.cancelled().await;
+    tokio::select! {
+        () = shutdown.cancelled() => {}
+        () = run_post_scan_tasks(&state) => {}
+    }
     for worker in state.tasks.workers() {
         worker.replace_timers(Vec::new());
         worker.cancel();
     }
+}
+
+/// `RunPostScanTasks`: queues the tasks that run after library scans
+/// each time a full scan finishes.
+async fn run_post_scan_tasks(state: &AppState) {
+    let mut full_scans = state.scans.subscribe_full_scans();
+    while full_scans.changed().await.is_ok() {
+        for worker in state.tasks.workers() {
+            if worker.task().runs_after_library_scans() {
+                state.tasks.queue(state, worker, RunOptions::default());
+            }
+        }
+    }
+    // The coordinator is gone; nothing more to run.
+    std::future::pending::<()>().await;
 }
 
 /// One trigger's schedule (`ITaskTrigger.Start` and `OnTriggerTriggered`).

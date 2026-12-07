@@ -2182,6 +2182,7 @@ dependencies = [
  "futures-util",
  "hyper",
  "hyper-util",
+ "image",
  "jf-api",
  "jf-auth",
  "jf-core",

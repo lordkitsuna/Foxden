@@ -25,6 +25,7 @@ use uuid::Uuid;
 
 struct Fixture {
     app: Router,
+    state: AppState,
     dirs: TempDir,
 }
 
@@ -92,7 +93,8 @@ async fn fixture(pool: PgPool) -> Fixture {
             .await;
     });
     Fixture {
-        app: jf_server::app(state, &dirs.path().join("web")),
+        app: jf_server::app(state.clone(), &dirs.path().join("web")),
+        state,
         dirs,
     }
 }
@@ -601,4 +603,82 @@ async fn cleanup_tasks_remove_old_files_and_entries(pool: PgPool) {
         Some(json!("Deletes log files that are more than 3 days old.")),
         "the retention filled in"
     );
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn a_full_scan_draws_the_splashscreen(pool: PgPool) {
+    let fixture = fixture(pool).await;
+    let shutdown = tokio_util::sync::CancellationToken::new();
+    tokio::spawn(jf_api::run_scheduled_tasks(
+        fixture.state.clone(),
+        shutdown.clone(),
+    ));
+    let folder = fixture.media("films");
+    let movie = PathBuf::from(&folder).join("Heat (1995)");
+    std::fs::create_dir_all(&movie).expect("movie folder");
+    std::fs::write(movie.join("Heat (1995).mkv"), "x").expect("movie file");
+    image::RgbImage::from_pixel(20, 30, image::Rgb([200, 0, 0]))
+        .save(movie.join("poster.png"))
+        .expect("poster");
+    image::RgbImage::from_pixel(32, 18, image::Rgb([0, 0, 200]))
+        .save(movie.join("backdrop.png"))
+        .expect("backdrop");
+    let uri = format!(
+        "/Library/VirtualFolders?name=Movies&collectionType=movies&paths={}",
+        encode(&folder)
+    );
+    assert_eq!(
+        send(&fixture, "POST", &uri, None).await.status(),
+        StatusCode::NO_CONTENT
+    );
+    let scan = run_task(
+        &fixture,
+        "Emby.Server.Implementations.ScheduledTasks.Tasks.RefreshMediaLibraryTask",
+    )
+    .await;
+    assert_eq!(scan["LastExecutionResult"]["Status"], "Completed", "{scan}");
+    let splash_id =
+        jf_core::md5_guid("Emby.Server.Implementations.Library.SplashscreenPostScanTask")
+            .simple()
+            .to_string();
+    let mut splash = Value::Null;
+    for _ in 0..600 {
+        let hidden =
+            json_of(send(&fixture, "GET", "/ScheduledTasks?isHidden=true", None).await).await;
+        splash = hidden
+            .as_array()
+            .expect("tasks")
+            .iter()
+            .find(|task| task["Id"] == splash_id.as_str())
+            .expect("the hidden splashscreen task")
+            .clone();
+        if splash["State"] == "Idle" && splash.get("LastExecutionResult").is_some() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    assert_eq!(
+        splash["LastExecutionResult"]["Status"], "Completed",
+        "{splash}"
+    );
+    assert_eq!(splash["IsHidden"], true, "{splash}");
+    assert_eq!(splash["Category"], "Library", "{splash}");
+    let drawn = fixture
+        .state
+        .environment
+        .paths
+        .data_dir
+        .join("splashscreen.png");
+    let image = image::open(&drawn).expect("a PNG splashscreen");
+    assert_eq!((image.width(), image.height()), (1920, 1080), "full size");
+    let shown = json_of(send(&fixture, "GET", "/ScheduledTasks?isHidden=false", None).await).await;
+    assert!(
+        shown
+            .as_array()
+            .expect("tasks")
+            .iter()
+            .all(|task| task["Id"] != splash_id.as_str()),
+        "not among the visible tasks"
+    );
+    shutdown.cancel();
 }

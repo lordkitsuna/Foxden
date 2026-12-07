@@ -128,6 +128,7 @@ mod session_routes;
 mod session_sockets;
 mod sessions_listener;
 mod splashscreen_routes;
+mod splashscreen_task;
 mod startup_routes;
 mod static_stream;
 mod stereo_downmix_routes;
