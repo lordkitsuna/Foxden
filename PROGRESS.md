@@ -458,6 +458,9 @@ triggers, Jellyfin's task ids); "Scan Media Library" is the first.
 
 P14.3b1 sends task lists and task ends over the WebSocket.
 
+P14.3b2 stores and serves the activity log and cues its WebSocket
+subscribers.
+
 ## Next
-P14.3b2: the activity log (table, `/System/ActivityLog/Entries`,
-`ActivityLogEntryStart`/`Stop`).
+P14.3b3: the activity entries Jellyfin writes (sessions, logins,
+playback, failed tasks, users).

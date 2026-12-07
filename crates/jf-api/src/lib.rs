@@ -1,5 +1,8 @@
 //! Axum routers, extractors and error mapping (L4).
 
+mod activity_log;
+mod activity_log_listener;
+mod activity_log_routes;
 mod address_selector;
 mod api_error;
 mod api_key_routes;
@@ -164,6 +167,7 @@ mod web_socket_message;
 mod worker_logs;
 mod years_routes;
 
+pub use activity_log::add_activity;
 pub use address_selector::AddressSelector;
 pub use api_error::ApiError;
 pub use api_route::ApiRoute;

@@ -3056,3 +3056,13 @@ commit hashes here; `git log --oneline` has them.
   `ScheduledTaskEnded` to administrators (`session_events::
   send_to_admins`, shared with refresh progress). PLAN: P14.3b split
   into b1 to b3.
+
+## P14.3b2 The activity log
+
+- jf-db migration 0028 (`activity_log`), `ActivityLogRepository` (create,
+  page newest first with count, clean by age).
+- jf-api `add_activity` (stores, then cues the listener),
+  `ActivityLogListener` (`ActivityLogEntryStart`/`Stop`, administrators
+  and API keys), `GET /System/ActivityLog/Entries`. Entries from events
+  come in P14.3b3. `AppState::new` builds its task list in
+  `scheduled_tasks` (function length).

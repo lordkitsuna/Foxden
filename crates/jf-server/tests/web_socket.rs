@@ -658,3 +658,59 @@ async fn task_runs_reach_task_lists_and_administrators(pool: PgPool) {
         .await
         .expect("sent");
 }
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn new_activity_entries_reach_subscribers_and_the_log(pool: PgPool) {
+    let f = fixture(pool).await;
+    let mut socket = connect_admin(&f).await;
+    socket
+        .send(Message::text(
+            r#"{"MessageType":"ActivityLogEntryStart","Data":"0,1000"}"#,
+        ))
+        .await
+        .expect("sent");
+    socket
+        .send(Message::text(r#"{"MessageType":"KeepAlive"}"#))
+        .await
+        .expect("sent");
+    assert_eq!(next_json(&mut socket).await["MessageType"], "KeepAlive");
+    for (name, severity) in [("Older", "Information"), ("Scan failed", "Error")] {
+        let entry = jf_db::NewActivity {
+            name: name.to_owned(),
+            overview: Some("Details".to_owned()),
+            short_overview: None,
+            kind: "TaskFailed".to_owned(),
+            user_id: Uuid::nil(),
+            item_id: None,
+            severity: severity.to_owned(),
+        };
+        jf_api::add_activity(&f.state, entry).await;
+    }
+    let cue = next_of_type(&mut socket, "ActivityLogEntry").await;
+    assert_eq!(cue["Data"], serde_json::json!([]), "a cue to read the log");
+    assert_eq!(cue["MessageId"], "00000000000000000000000000000000");
+    let (status, page) = call(&f, "GET", "/System/ActivityLog/Entries?limit=1", None).await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    assert_eq!(page["TotalRecordCount"], 2, "{page}");
+    assert_eq!(page["StartIndex"], 0);
+    let entry = &page["Items"][0];
+    assert_eq!(entry["Name"], "Scan failed", "newest first: {page}");
+    assert_eq!(entry["Severity"], "Error");
+    assert_eq!(entry["Type"], "TaskFailed");
+    assert_eq!(entry["UserId"], "00000000000000000000000000000000");
+    assert!(entry["Date"].is_string(), "{entry}");
+    let (_, with_user) = call(
+        &f,
+        "GET",
+        "/System/ActivityLog/Entries?hasUserId=true",
+        None,
+    )
+    .await;
+    assert_eq!(with_user["TotalRecordCount"], 0, "no entry has a user");
+    let uri = "/System/ActivityLog/Entries?minDate=2999-01-01T00:00:00Z";
+    let (_, later) = call(&f, "GET", uri, None).await;
+    assert_eq!(later["Items"], serde_json::json!([]));
+    let (_, second) = call(&f, "GET", "/System/ActivityLog/Entries?startIndex=1", None).await;
+    assert_eq!(second["Items"][0]["Name"], "Older");
+    assert_eq!(second["StartIndex"], 1);
+}

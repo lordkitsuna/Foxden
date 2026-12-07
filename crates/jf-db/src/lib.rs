@@ -3,6 +3,7 @@
 //! Targets PostgreSQL 19. The schema lives in `migrations/` and is embedded
 //! into the binary; [`Database::connect`] applies pending migrations.
 
+mod activity_log_repository;
 mod api_key_repository;
 mod by_name_rows;
 mod content_restrictions;
@@ -42,6 +43,11 @@ mod user_repository;
 mod user_updates;
 mod value_filters;
 
+pub use activity_log_repository::ActivityEntry;
+pub use activity_log_repository::ActivityLogRepository;
+pub use activity_log_repository::ActivityPage;
+pub use activity_log_repository::ActivityQuery;
+pub use activity_log_repository::NewActivity;
 pub use api_key_repository::ApiKeyRecord;
 pub use api_key_repository::ApiKeyRepository;
 pub use by_name_rows::ByNameItem;

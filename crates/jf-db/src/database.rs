@@ -6,6 +6,7 @@ use sqlx::PgPool;
 use sqlx::migrate::Migrator;
 use sqlx::postgres::PgPoolOptions;
 
+use crate::ActivityLogRepository;
 use crate::ApiKeyRepository;
 use crate::DeviceOverrideRepository;
 use crate::DeviceRepository;
@@ -132,6 +133,12 @@ impl Database {
     #[must_use]
     pub const fn device_overrides(&self) -> DeviceOverrideRepository<'_> {
         DeviceOverrideRepository::new(&self.pool)
+    }
+
+    /// The activity log.
+    #[must_use]
+    pub const fn activity_log(&self) -> ActivityLogRepository<'_> {
+        ActivityLogRepository::new(&self.pool)
     }
 
     /// What users hid from Continue Watching and Next Up (ADR 0026).

@@ -76,6 +76,7 @@ pub(crate) async fn serve(
     connection.run(&state, queued).await;
     state.sessions_listener.stop(&connection.key);
     state.scheduled_tasks_listener.stop(&connection.key);
+    state.activity_log_listener.stop(&connection.key);
     if state
         .session_sockets
         .detach(&state.sessions, &connection.key)
@@ -161,6 +162,18 @@ impl Connection {
             }
             SessionMessageType::ScheduledTasksInfoStop => {
                 state.scheduled_tasks_listener.stop(&self.key);
+            }
+            SessionMessageType::ActivityLogEntryStart => {
+                let data = message.data.as_deref();
+                if !state
+                    .activity_log_listener
+                    .start(self.key.clone(), &self.auth, data)
+                {
+                    tracing::warn!(?data, "Failed to process WebSocket message");
+                }
+            }
+            SessionMessageType::ActivityLogEntryStop => {
+                state.activity_log_listener.stop(&self.key);
             }
             _ => {}
         }

@@ -1,0 +1,38 @@
+//! `add_activity`: Jellyfin's `ActivityManager.CreateAsync`, which stores
+//! an entry and tells the activity log listener (`EntryCreated`).
+
+use jf_db::ActivityEntry;
+use jf_db::NewActivity;
+use jf_model::JfGuid;
+use jf_model::generated::enums::LogLevel;
+use jf_model::generated::objects::ActivityLogEntry;
+
+use crate::AppState;
+use crate::periodic_subscribers::Delivery;
+
+/// Stores `entry` and tells the subscribed sockets; a failure is logged,
+/// as an event consumer's would be.
+pub async fn add_activity(state: &AppState, entry: NewActivity) {
+    match state.database.activity_log().create(&entry).await {
+        Ok(_) => state.activity_log_listener.notify(state, Delivery::Forced),
+        Err(error) => tracing::error!(%error, name = %entry.name, "cannot log the activity"),
+    }
+}
+
+/// The entry on the wire.
+#[must_use]
+pub fn entry_dto(entry: ActivityEntry) -> ActivityLogEntry {
+    ActivityLogEntry {
+        date: entry.date_created.into(),
+        id: entry.id,
+        item_id: entry.item_id,
+        name: entry.name,
+        overview: entry.overview,
+        severity: entry.severity.parse().unwrap_or(LogLevel::Information),
+        short_overview: entry.short_overview,
+        r#type: entry.kind,
+        user_id: JfGuid::from(entry.user_id),
+        // Obsolete; Jellyfin never sets it.
+        user_primary_image_tag: None,
+    }
+}

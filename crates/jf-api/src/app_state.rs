@@ -46,6 +46,7 @@ use crate::ServerEnvironment;
 use crate::ServerWarnings;
 use crate::SessionRegistry;
 use crate::SubtitleExtractions;
+use crate::activity_log_listener::ActivityLogListener;
 use crate::automatic_progress::AutomaticProgress;
 use crate::library_change_notifier::LibraryChangeNotifier;
 use crate::library_scan_task::LibraryScanTask;
@@ -78,6 +79,8 @@ pub struct AppState {
     pub sessions_listener: Arc<SessionsListener>,
     /// The scheduled tasks.
     pub tasks: Arc<TaskManager>,
+    /// The sockets subscribed to the activity log.
+    pub activity_log_listener: Arc<ActivityLogListener>,
     /// The sockets subscribed to task lists.
     pub scheduled_tasks_listener: Arc<ScheduledTasksListener>,
     /// The playing sessions' automatic progress.
@@ -157,10 +160,7 @@ impl AppState {
             ),
         ));
         let transcodes = Arc::new(TranscodeManager::new(pacing_source(&config)));
-        let tasks = Arc::new(TaskManager::new(
-            &environment.paths,
-            vec![Box::new(LibraryScanTask)],
-        ));
+        let tasks = scheduled_tasks(&environment);
         Self {
             config,
             database,
@@ -172,6 +172,7 @@ impl AppState {
             automatic_progress: Arc::new(AutomaticProgress::new()),
             tasks,
             scheduled_tasks_listener: Arc::new(ScheduledTasksListener::new()),
+            activity_log_listener: Arc::new(ActivityLogListener::new()),
             user_data_notifier: Arc::new(UserDataNotifier::new()),
             library_change_notifier,
             refresh_progress_notifier,
@@ -310,6 +311,14 @@ struct ScanHooks {
     providers: Arc<MetadataProviders>,
     library_changes: Arc<LibraryChangeNotifier>,
     refresh_progress: Arc<RefreshProgressNotifier>,
+}
+
+/// The server's scheduled tasks.
+fn scheduled_tasks(environment: &ServerEnvironment) -> Arc<TaskManager> {
+    Arc::new(TaskManager::new(
+        &environment.paths,
+        vec![Box::new(LibraryScanTask)],
+    ))
 }
 
 /// Scan settings read from the live server configuration.

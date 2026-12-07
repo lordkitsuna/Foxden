@@ -10,6 +10,7 @@ use axum::routing;
 use crate::ApiRoute;
 use crate::AppState;
 use crate::RoutePaths;
+use crate::activity_log_routes::ACTIVITY_LOG_ROUTES;
 use crate::api_key_routes::API_KEY_ROUTES;
 use crate::branding_routes::BRANDING_ROUTES;
 use crate::by_name_image_routes::BY_NAME_IMAGE_ROUTES;
@@ -129,6 +130,7 @@ pub const ROUTE_TABLES: &[&[ApiRoute]] = &[
     SESSION_ROUTES,
     SESSION_CONTROL_ROUTES,
     SCHEDULED_TASKS_ROUTES,
+    ACTIVITY_LOG_ROUTES,
     SPLASHSCREEN_ROUTES,
     STARTUP_ROUTES,
     STREAM_ROUTES,

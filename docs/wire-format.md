@@ -1276,6 +1276,26 @@ P14.3a (`jf_api::task_manager`, `task_worker`, `task_trigger`,
   share of the scan's libraries done. Cancelling ends the task as
   `Cancelled` while the scan finishes in the background.
 
+## Activity log (`/System/ActivityLog/Entries`)
+
+P14.3b2 (jf-db `activity_log`, jf-api `activity_log`,
+`activity_log_routes`, `activity_log_listener`).
+- Entries as Jellyfin's `ActivityLog`: name, overview, short overview,
+  type, user id (the empty id for none; no foreign key, so entries
+  outlive their user), item id (text), date (UTC, now), severity (a
+  `LogLevel` name).
+- `GET ?startIndex=&limit=&minDate=&hasUserId=` (administrators):
+  `ActivityLogEntryQueryResult`, newest first (ties: the later entry
+  first), 100 by default; `hasUserId` keeps entries with (true) or
+  without (false) a user. `StartIndex` echoes the request (0 by
+  default). `UserPrimaryImageTag` is never set, as in Jellyfin.
+- `ActivityLogEntryStart` (`"<delay ms>,<interval ms>"`): administrators
+  and API keys only (others are refused and logged, Jellyfin's
+  `AuthenticationException`). Every new entry sends `{"Data":[],
+  "MessageId":"000...0","MessageType":"ActivityLogEntry"}` to every
+  subscriber: Jellyfin sends an empty list as a cue to read the log
+  again. `ActivityLogEntryStop` ends it.
+
 ## Remote control (`/Sessions/{sessionId}/...`)
 
 P14.2a3a (`jf_api::session_control_routes`, `remote_control`). Each
