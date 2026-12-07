@@ -680,7 +680,7 @@ SQL were never affected.
 - The runtime key check writes `?q` (Jellyfin writes `?` and lets a null
   encode run out, several seconds at startup).
 
-## ffmpeg arguments (jf-media `audio_arguments`, P12.3)
+## ffmpeg arguments (jf-media `audio_arguments`, `video_arguments`, P12.3)
 
 - Arguments are lists of words (`Vec<String>`), never one string to
   split: Jellyfin's `-af "…"` quotes become one word without quotes.
@@ -703,3 +703,21 @@ SQL were never affected.
   against the formulas, not just the channel count.
 - Not yet: the subtitle `asetpts` shift (burn-in, P12.4), the progressive
   audio `-movflags` (whole command lines, P12.3a3).
+- Video encodes have their size ceilings lowered to the bit rate
+  (`EncodingJob::limit_resolution`, Jellyfin's `ResolutionNormalizer`),
+  which changes `output_size` and so the master playlist's
+  `RESOLUTION` for transcodes. Fixed `width`/`height` never reach the
+  scale filter: `EnforceResolutionLimit` made them ceilings.
+- Without a requested video bit rate the output bit rate is 0, as in
+  Jellyfin: `-maxrate 0` and a 416-wide ceiling. Real clients always send
+  one.
+- For libx264 Jellyfin turns every profile containing "high" into
+  `high`, High 10 included, and constrained baseline into `baseline`.
+- Keyframes: x264 gets `-force_key_frames expr:gte(t,n_forced*N)` and
+  `-sc_threshold 0` (no GOP); the GOP length uses the source's real frame
+  rate times the segment length in single precision (SVT-AV1 only).
+- The scale expressions keep their `\,` escapes: the filtergraph needs
+  them and no shell sees the words.
+- Not yet: 3D frame packing scale filters, Dolby Vision copy tags and
+  dynamic HDR metadata removal on ffmpeg copies (P12.3b), tone mapping and
+  burn-in (P12.4), `-map` options of overlays.

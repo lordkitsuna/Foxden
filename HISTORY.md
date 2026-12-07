@@ -2434,3 +2434,18 @@ commit hashes here; `git log --oneline` has them.
 - Tests: Jellyfin's argument strings for HLS, audio-only HLS and
   progressive output, channel rules, VBR steps, and every downmix filter
   run through jellyfin-ffmpeg with its mixed levels checked.
+
+## P12.3a2: video arguments
+- jf-media `video_arguments` (`VideoArguments`: `quality`,
+  `hls_key_frames`, `filters`, `hls`, `progressive`; `video_encoder`,
+  `EncoderPreset`, `DeinterlaceMethod`, `VideoEncodingSettings` with
+  Jellyfin's defaults) for libx264, libx265 and SVT-AV1 software encodes
+  and ffmpeg copies.
+- jf-media `resolution_limit` (`ResolutionLimit::normalize`, Jellyfin's
+  `ResolutionNormalizer`); `EncodingJob` lowers video encodes' size
+  ceilings to their bit rate, or keeps the source's size when the
+  requested bit rate is at least the source's.
+- Tests: Jellyfin's strings for HLS, event and progressive encodes,
+  copies, profiles, levels and scale filters; real encodes of a lavfi
+  pattern (High 4.1, 1280x720, keyframes exactly every 6 s) and of the
+  interlaced (bwdif double rate: 48 progressive fps) and rotated fixtures.

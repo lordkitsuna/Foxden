@@ -1,0 +1,400 @@
+//! Video arguments as Jellyfin's `EncodingHelper` and
+//! `DynamicHlsController` build them for software encodes, and their
+//! output from jellyfin-ffmpeg (skipped when it is not installed here).
+
+use std::path::Path;
+use std::path::PathBuf;
+use std::process::Command;
+
+use jf_core::ItemId;
+use jf_core::MediaStream;
+use jf_core::MediaStreamType;
+use jf_media::EncodingJob;
+use jf_media::EncodingRequest;
+use jf_media::MediaSource;
+use jf_media::encoding_job::EncoderOptions;
+use jf_media::encoding_job::TranscodePermissions;
+use jf_media::transcoding_job::TranscodingJobKind;
+use jf_media::video_arguments::DeinterlaceMethod;
+use jf_media::video_arguments::EncoderPreset;
+use jf_media::video_arguments::VideoArguments;
+use jf_media::video_arguments::VideoEncodingSettings;
+use jf_probe::ProbedFile;
+use jf_probe::ProbedItem;
+
+const FFMPEG_VERSION: [u32; 3] = [7, 1, 4];
+const SDR: &str = "setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709";
+const X264: &str = "-x264opts:0 subme=0:me_range=16:rc_lookahead=10:me=hex:open_gop=0";
+
+fn hevc_1080p() -> MediaStream {
+    let mut video = MediaStream::new(0, MediaStreamType::Video);
+    video.codec = Some("hevc".to_owned());
+    video.profile = Some("Main".to_owned());
+    video.bit_rate = Some(8_000_000);
+    video.video.width = Some(1920);
+    video.video.height = Some(1080);
+    video.video.real_frame_rate = Some(23.976);
+    video.video.average_frame_rate = Some(23.976);
+    video
+}
+
+fn request() -> EncodingRequest {
+    let mut request = EncodingRequest::new(ItemId::from_uuid(uuid::Uuid::from_u128(1)));
+    request.video_codec = Some("h264".to_owned());
+    request.audio_codec = Some("aac".to_owned());
+    request
+}
+
+fn job_of(
+    streams: Vec<MediaStream>,
+    request: EncodingRequest,
+    kind: TranscodingJobKind,
+) -> EncodingJob {
+    let mut source = MediaSource::new("abc".to_owned());
+    source.container = Some("mkv".to_owned());
+    source.run_time_ticks = Some(130_000_000);
+    source.streams = streams;
+    let permissions = TranscodePermissions {
+        video: true,
+        audio: true,
+    };
+    EncodingJob::new(
+        request,
+        source,
+        true,
+        kind,
+        "m3u8",
+        permissions,
+        EncoderOptions::default(),
+    )
+}
+
+fn arguments(job: &EncodingJob) -> VideoArguments<'_> {
+    VideoArguments {
+        job,
+        settings: VideoEncodingSettings::default(),
+        ffmpeg_version: &FFMPEG_VERSION,
+    }
+}
+
+fn words(text: &str) -> Vec<String> {
+    text.split(' ').map(str::to_owned).collect()
+}
+
+/// A 4 Mb/s H.264 encode of an 8 Mb/s HEVC source, High 4.1.
+fn high_41() -> EncodingRequest {
+    let mut request = request();
+    request.video_bit_rate = Some(4_000_000);
+    request.profile = Some("high".to_owned());
+    request.level = Some("41".to_owned());
+    request
+}
+
+#[test]
+fn hls_encode() {
+    let job = job_of(vec![hevc_1080p()], high_41(), TranscodingJobKind::Hls);
+    assert!(!job.copies_video());
+    assert_eq!(job.output_video_bitrate, Some(4_000_000));
+    assert_eq!(
+        (job.request.max_width, job.request.max_height),
+        (Some(1280), None),
+        "4 Mb/s at 24 fps is 5 Mb/s at 30: 1280 wide"
+    );
+    let expected = format!(
+        "-codec:v:0 libx264 -preset veryfast -crf 23 -maxrate 4000000 -bufsize 8000000 -profile:v:0 high -level 41 {X264} -force_key_frames:0 expr:gte(t,n_forced*6) -sc_threshold:v:0 0 -vf {SDR},scale=trunc(min(max(iw\\,ih*a)\\,1280)/2)*2:trunc(ow/a/2)*2,format=yuv420p"
+    );
+    assert_eq!(arguments(&job).hls(6, false, "mp4"), words(&expected));
+    let event = arguments(&job).hls(6, true, "ts");
+    assert!(
+        event
+            .windows(2)
+            .any(|pair| pair == ["-preset", "superfast"]),
+        "{event:?}"
+    );
+    assert!(event.ends_with(&words("-flags -global_header")));
+}
+
+#[test]
+fn progressive_encode() {
+    let mut request = high_41();
+    request.max_framerate = Some(20.0);
+    let job = job_of(vec![hevc_1080p()], request, TranscodingJobKind::Progressive);
+    let video = arguments(&job);
+    let expected = format!(
+        "-codec:v:0 libx264 -force_key_frames expr:gte(t,n_forced*5) -vf fps=20,{SDR},scale=trunc(min(max(iw\\,ih*a)\\,1280)/2)*2:trunc(ow/a/2)*2,format=yuv420p -preset superfast -crf 23 -maxrate 4000000 -bufsize 8000000 -r 20 -profile:v:0 high -level 41 {X264}"
+    );
+    assert_eq!(
+        video.progressive("libx264", "mkv", EncoderPreset::Superfast),
+        words(&expected)
+    );
+}
+
+#[test]
+fn copies() {
+    let mut h264 = hevc_1080p();
+    h264.codec = Some("h264".to_owned());
+    h264.profile = Some("High".to_owned());
+    h264.level = Some(41.0);
+    let job = job_of(vec![h264], request(), TranscodingJobKind::Hls);
+    assert!(job.copies_video());
+    assert_eq!(
+        arguments(&job).hls(6, false, "mp4"),
+        words("-codec:v:0 copy -bsf:v h264_mp4toannexb -start_at_zero")
+    );
+}
+
+#[test]
+fn profiles_and_levels() {
+    let quality = |profile: &str, level: &str| {
+        let mut request = request();
+        request.profile = Some(profile.to_owned());
+        request.level = Some(level.to_owned());
+        let job = job_of(vec![hevc_1080p()], request, TranscodingJobKind::Hls);
+        let words = arguments(&job).quality("libx264", EncoderPreset::Veryfast);
+        let value = |name: &str| {
+            words
+                .iter()
+                .position(|word| word == name)
+                .map(|position| words[position + 1].clone())
+        };
+        (value("-profile:v:0"), value("-level"))
+    };
+    let some = |text: &str| Some(text.to_owned());
+    assert_eq!(
+        quality("Constrained Baseline", "30"),
+        (some("baseline"), some("30"))
+    );
+    assert_eq!(
+        quality("high10", "52"),
+        (some("high"), some("51")),
+        "x264 High 10 becomes High"
+    );
+    assert_eq!(quality("extended", "-1"), (some("main"), some("51")));
+    assert_eq!(quality("ProgressiveHigh", "40"), (some("high"), some("40")));
+    assert_eq!(quality("weird", "abc"), (None, None));
+}
+
+#[test]
+fn scaling() {
+    // Fixed sizes become ceilings (`EnforceResolutionLimit`); a bit rate
+    // above the source's keeps them.
+    let scale = |width, height, max_width, max_height| {
+        let mut request = request();
+        request.video_bit_rate = Some(20_000_000);
+        request.width = width;
+        request.height = height;
+        request.max_width = max_width;
+        request.max_height = max_height;
+        let job = job_of(vec![hevc_1080p()], request, TranscodingJobKind::Hls);
+        arguments(&job).filters()[1].clone()
+    };
+    let chain = |scale: &str| format!("{SDR},{scale},format=yuv420p");
+    let both = chain(
+        "scale=trunc(min(max(iw\\,ih*a)\\,min(1280\\,720*a))/2)*2:trunc(min(max(iw/a\\,ih)\\,min(1280/a\\,720))/2)*2",
+    );
+    assert_eq!(scale(Some(1280), Some(720), None, None), both);
+    assert_eq!(scale(None, None, Some(1280), Some(720)), both);
+    assert_eq!(
+        scale(Some(640), None, None, None),
+        chain("scale=trunc(min(max(iw\\,ih*a)\\,640)/2)*2:trunc(ow/a/2)*2")
+    );
+    assert_eq!(
+        scale(None, None, None, Some(720)),
+        chain("scale=trunc(oh*a/2)*2:min(max(iw/a\\,ih)\\,720)")
+    );
+    assert_eq!(
+        scale(None, None, None, None),
+        chain(
+            "scale=trunc(min(max(iw\\,ih*a)\\,min(1920\\,1080*a))/2)*2:trunc(min(max(iw/a\\,ih)\\,min(1920/a\\,1080))/2)*2"
+        ),
+        "the source's size"
+    );
+}
+
+#[test]
+fn no_bit_rate_requested() {
+    // Jellyfin's 0 normalises to the smallest width (clients always ask
+    // for a bit rate).
+    let job = job_of(vec![hevc_1080p()], request(), TranscodingJobKind::Hls);
+    assert_eq!(job.output_video_bitrate, Some(0));
+    assert_eq!(job.request.max_width, Some(416));
+}
+
+fn tools() -> Option<PathBuf> {
+    let dir = std::env::var_os("JELLYFIN_FFMPEG_DIR").map_or_else(
+        || PathBuf::from("/home/claude/tools/jellyfin-ffmpeg"),
+        PathBuf::from,
+    );
+    dir.join("ffmpeg").exists().then_some(dir)
+}
+
+/// ffprobe's `entries` for the first video stream, as sorted
+/// `key=value` lines (MPEG-TS repeats them under its program).
+fn probe(tools: &Path, file: &Path, entries: &str) -> String {
+    let output = Command::new(tools.join("ffprobe"))
+        .args([
+            "-v",
+            "error",
+            "-select_streams",
+            "v:0",
+            "-of",
+            "default=nw=1",
+        ])
+        .args(["-show_entries", entries])
+        .arg(file)
+        .output()
+        .expect("ffprobe runs");
+    let mut lines: Vec<String> = String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .map(str::to_owned)
+        .collect();
+    lines.sort();
+    lines.dedup();
+    let mut text = lines.join("\n");
+    text.push('\n');
+    text
+}
+
+fn encode(tools: &Path, input: &[&str], video: &[String], output: &Path) {
+    let status = Command::new(tools.join("ffmpeg"))
+        .args(["-hide_banner", "-loglevel", "error", "-y"])
+        .args(input)
+        .args(video)
+        .args(["-an", "-f", "mpegts"])
+        .arg(output)
+        .status()
+        .expect("ffmpeg runs");
+    assert!(status.success(), "{video:?}");
+}
+
+#[test]
+fn hls_encode_runs() {
+    let Some(tools) = tools() else { return };
+    let temp = tempfile::tempdir().expect("temp dir");
+    let job = job_of(vec![hevc_1080p()], high_41(), TranscodingJobKind::Hls);
+    let video = arguments(&job).hls(6, false, "ts");
+    let output = temp.path().join("out.ts");
+    let input = [
+        "-f",
+        "lavfi",
+        "-i",
+        "testsrc2=size=1920x1080:rate=24000/1001:duration=13",
+    ];
+    encode(&tools, &input, &video, &output);
+    let facts = probe(
+        &tools,
+        &output,
+        "stream=codec_name,profile,level,width,height",
+    );
+    assert_eq!(
+        facts,
+        "codec_name=h264\nheight=720\nlevel=41\nprofile=High\nwidth=1280\n"
+    );
+    let frames = Command::new(tools.join("ffprobe"))
+        .args([
+            "-v",
+            "error",
+            "-select_streams",
+            "v:0",
+            "-skip_frame",
+            "nokey",
+        ])
+        .args(["-show_entries", "frame=pts_time", "-of", "csv=p=0"])
+        .arg(&output)
+        .output()
+        .expect("ffprobe runs");
+    let starts: Vec<f64> = String::from_utf8_lossy(&frames.stdout)
+        .lines()
+        .map(|line| {
+            line.split(',')
+                .next()
+                .unwrap_or_default()
+                .parse::<f64>()
+                .expect("a time")
+        })
+        .collect();
+    let relative: Vec<i64> = starts
+        .iter()
+        .map(|time| ((time - starts[0]) * 10.0).round() as i64)
+        .collect();
+    assert_eq!(
+        relative,
+        [0, 60, 120],
+        "a keyframe every 6 s and nowhere else"
+    );
+}
+
+/// A fixture's streams as a scan stores them.
+fn fixture_streams(name: &str) -> Vec<MediaStream> {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../testdata/media")
+        .join(name);
+    let result = jf_probe::probe_file(&path).expect("probe");
+    let file = ProbedFile {
+        item: ProbedItem::Video,
+        video_type: None,
+        path: &path,
+    };
+    jf_probe::media_info(&result, &file).streams
+}
+
+#[test]
+fn fixtures_encode() {
+    let Some(tools) = tools() else { return };
+    let temp = tempfile::tempdir().expect("temp dir");
+    let media = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/media");
+
+    // Interlaced 24 fps: bwdif at double rate gives 48 progressive frames.
+    let mut request = request();
+    request.allow_video_stream_copy = false;
+    let job = job_of(
+        fixture_streams("h264_interlaced.mp4"),
+        request.clone(),
+        TranscodingJobKind::Progressive,
+    );
+    let settings = VideoEncodingSettings {
+        deinterlace_method: DeinterlaceMethod::Bwdif,
+        deinterlace_double_rate: true,
+        ..VideoEncodingSettings::default()
+    };
+    let video = VideoArguments {
+        settings,
+        ..arguments(&job)
+    };
+    let words = video.progressive("libx264", "ts", EncoderPreset::Superfast);
+    assert!(
+        words.iter().any(|word| word.contains("bwdif=1:-1:0")),
+        "{words:?}"
+    );
+    let input_path = media.join("h264_interlaced.mp4");
+    let output = temp.path().join("deinterlaced.ts");
+    encode(
+        &tools,
+        &["-i", &input_path.to_string_lossy()],
+        &words,
+        &output,
+    );
+    let facts = probe(&tools, &output, "stream=field_order,r_frame_rate");
+    assert_eq!(facts, "field_order=progressive\nr_frame_rate=48/1\n");
+
+    // Rotated 160x90 shows as 90x160: 64 wide keeps the portrait shape.
+    request.max_width = Some(64);
+    let job = job_of(
+        fixture_streams("h264_rotated.mp4"),
+        request,
+        TranscodingJobKind::Progressive,
+    );
+    let words = arguments(&job).progressive("libx264", "ts", EncoderPreset::Superfast);
+    let input_path = media.join("h264_rotated.mp4");
+    let output = temp.path().join("rotated.ts");
+    encode(
+        &tools,
+        &["-i", &input_path.to_string_lossy()],
+        &words,
+        &output,
+    );
+    assert_eq!(
+        probe(&tools, &output, "stream=width,height"),
+        "height=112\nwidth=64\n"
+    );
+}

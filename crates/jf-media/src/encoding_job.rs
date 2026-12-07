@@ -10,6 +10,8 @@ use crate::audio_arguments;
 use crate::encoding_request::EncodingRequest;
 use crate::encoding_request::split_list;
 use crate::media_source::MediaSource;
+use crate::resolution_limit::BitrateFacts;
+use crate::resolution_limit::ResolutionLimit;
 use crate::stream_copy;
 use crate::stream_copy::VideoCopyContext;
 use crate::transcoding_job::TranscodingJobKind;
@@ -169,7 +171,49 @@ impl EncodingJob {
         if copy_video || !permissions.video {
             self.output_video_codec = Some(COPY.to_owned());
         }
+        if !self.copies_video()
+            && let Some(bitrate) = self.output_video_bitrate
+        {
+            self.limit_resolution(bitrate);
+        }
         self.decide_audio_copy(permissions);
+    }
+
+    /// `GetStreamingState` for a video encode: a request naming no size
+    /// whose bit rate is at least the source's keeps the source's size;
+    /// otherwise `ResolutionNormalizer` lowers the ceilings to the bit
+    /// rate.
+    fn limit_resolution(&mut self, bitrate: i32) {
+        let request = &self.request;
+        let size_requested = request.width.is_some()
+            || request.height.is_some()
+            || request.max_width.is_some()
+            || request.max_height.is_some();
+        let stream = self.video_stream.as_ref();
+        if !size_requested
+            && let Some(stream) = stream
+            && let (Some(requested), Some(source)) = (request.video_bit_rate, stream.bit_rate)
+            && requested >= source
+        {
+            if stream.video.width.is_some() || stream.video.height.is_some() {
+                self.request.max_width = stream.video.width;
+                self.request.max_height = stream.video.height;
+            }
+            return;
+        }
+        let codec = self.output_video_codec.clone().unwrap_or_default();
+        let limit = ResolutionLimit {
+            max_width: request.max_width,
+            max_height: request.max_height,
+        };
+        let limit = limit.normalize(BitrateFacts {
+            input: stream.and_then(|stream| stream.bit_rate),
+            output: bitrate,
+            h264_equivalent: scale_bitrate(bitrate, &codec, "h264"),
+            target_framerate: self.target_framerate(),
+        });
+        self.request.max_width = limit.max_width;
+        self.request.max_height = limit.max_height;
     }
 
     /// `TryStreamCopy`'s audio half: copy what fits the request, or

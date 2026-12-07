@@ -280,7 +280,10 @@ arguments (jf-media `AudioArguments`: encoder, bit rate or VBR, channels,
 sample rate, the downmix filters of all five algorithms and the boost,
 `DownMixAlgorithm` with Dave750 by default; HLS and progressive forms);
 `EncodingJob` now knows HLS from progressive and applies Jellyfin's
-channel limits.
+channel limits. P12.3a2 builds the video arguments for software encodes
+(jf-media `VideoArguments`: libx264/libx265/SVT-AV1 preset, CRF and caps,
+profile and level, HLS keyframes, deinterlace and scale filters;
+`ResolutionLimit` lowers size ceilings to the bit rate in `EncodingJob`).
 Phase 7 (library scanning) is in progress: P7.0 gives jf-db a scan
 write path: batch saves (`ItemRepository::save_many`) and ancestor writes
 (`save_ancestors`, subtree moves in `set_ancestors`) that rewrite only
@@ -334,6 +337,7 @@ for P20.9. ADR 0012: wire shape stays exact, values parsed from user data
 may be corrected.
 
 ## Next
-P12.3a2: video arguments (libx264 quality, profile and level, HLS
-keyframes, the software filter chain). Then a3 (inputs and whole command
-lines), a4 (HLS through ffmpeg), a5 (progressive through ffmpeg).
+P12.3a3: inputs and whole command lines (`GetInputArgument`, seeking,
+`-map`, threads; HLS fMP4 and MPEG-TS and progressive command lines run
+through jellyfin-ffmpeg). Then a4 (HLS through ffmpeg) and a5
+(progressive through ffmpeg).
