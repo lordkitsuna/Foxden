@@ -6,7 +6,7 @@ use axum::extract::State;
 use axum::http::Method;
 use axum::http::StatusCode;
 use axum::response::Response;
-use axum::routing::on;
+use axum::routing;
 use jf_core::Item;
 use jf_core::ItemId;
 use jf_core::ItemKind;
@@ -38,14 +38,14 @@ use crate::user_checks;
 pub const ITEMS_ROUTES: &[ApiRoute] = &[ApiRoute {
     method: Method::GET,
     path: "/Items",
-    endpoint: |filter| on(filter, get_items),
+    endpoint: |filter| routing::on(filter, get_items),
 }];
 
 /// `GET /Trailers` (`TrailersController`): `GET /Items` for trailers.
 pub const TRAILERS_ROUTES: &[ApiRoute] = &[ApiRoute {
     method: Method::GET,
     path: "/Trailers",
-    endpoint: |filter| on(filter, get_trailers),
+    endpoint: |filter| routing::on(filter, get_trailers),
 }];
 
 /// `GET /Users/{userId}/Items`: obsolete and left out of the spec
@@ -53,7 +53,7 @@ pub const TRAILERS_ROUTES: &[ApiRoute] = &[ApiRoute {
 pub const HIDDEN_ITEMS_ROUTES: &[ApiRoute] = &[ApiRoute {
     method: Method::GET,
     path: "/Users/{userId}/Items",
-    endpoint: |filter| on(filter, get_items_by_user),
+    endpoint: |filter| routing::on(filter, get_items_by_user),
 }];
 
 /// `GET /Items` (`[Authorize]`): items matching the query, as

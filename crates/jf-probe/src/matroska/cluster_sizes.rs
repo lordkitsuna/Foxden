@@ -97,10 +97,8 @@ pub fn timestamp<R: Read + Seek>(
 
 #[cfg(test)]
 mod tests {
-    use std::io::Cursor;
-
-    use super::cluster_buckets;
     use crate::matroska::ebml_reader::EbmlReader;
+    use std::io::Cursor;
 
     /// An element with an 8-byte size.
     fn element(id: &[u8], payload: &[u8]) -> Vec<u8> {
@@ -131,7 +129,8 @@ mod tests {
         let mut cursor = Cursor::new(bytes.to_vec());
         let length = u64::try_from(bytes.len()).expect("small");
         let mut reader = EbmlReader::new(&mut cursor, length);
-        let found = cluster_buckets(&mut reader, 0, length, 1_000_000, duration).expect("reads");
+        let found =
+            super::cluster_buckets(&mut reader, 0, length, 1_000_000, duration).expect("reads");
         found.and_then(|buckets| buckets.peak())
     }
 

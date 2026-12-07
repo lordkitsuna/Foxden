@@ -12,12 +12,6 @@ use serde_json::json;
 use sqlx::PgPool;
 
 use common::Fixture;
-use common::fixture;
-use common::get;
-use common::list;
-use common::names;
-use common::post;
-use common::send;
 
 fn id(item: &Item) -> String {
     item.id.as_uuid().simple().to_string()
@@ -25,7 +19,7 @@ fn id(item: &Item) -> String {
 
 async fn playlist(f: &Fixture, ids: &[&Item]) -> String {
     let ids: Vec<String> = ids.iter().map(|item| id(item)).collect();
-    let (status, text) = post(
+    let (status, text) = common::post(
         f,
         "admin-token",
         "/Playlists",
@@ -51,7 +45,7 @@ async fn collection_named(f: &Fixture, name: &str, ids: &[&Item]) -> String {
         .expect("grants");
     let ids: Vec<String> = ids.iter().map(|item| id(item)).collect();
     let uri = format!("/Collections?name={name}&ids={}", ids.join(","));
-    let (status, text) = send(f, axum::http::Method::POST, "admin-token", &uri, None).await;
+    let (status, text) = common::send(f, axum::http::Method::POST, "admin-token", &uri, None).await;
     assert_eq!(status, StatusCode::OK, "{text}");
     let result: Value = serde_json::from_str(&text).expect("JSON");
     result["Id"].as_str().expect("an id").to_owned()
@@ -59,48 +53,52 @@ async fn collection_named(f: &Fixture, name: &str, ids: &[&Item]) -> String {
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn playlists_show_to_whom_they_are_shared(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     let mix = playlist(&f, &[&f.heat, &f.bluey]).await;
     let erin = f.users[1].simple();
     let item_uri = format!("/Users/{erin}/Items/{mix}");
     assert_eq!(
-        get(&f, "erin-token", &item_uri).await.0,
+        common::get(&f, "erin-token", &item_uri).await.0,
         StatusCode::NOT_FOUND,
         "private"
     );
     let share = format!("/Playlists/{mix}/Users/{erin}");
-    post(&f, "admin-token", &share, &json!({})).await;
-    let (status, body) = get(&f, "erin-token", &item_uri).await;
+    common::post(&f, "admin-token", &share, &json!({})).await;
+    let (status, body) = common::get(&f, "erin-token", &item_uri).await;
     assert_eq!(status, StatusCode::OK, "shared: {body}");
-    let items = list(
+    let items = common::list(
         &f,
         "erin-token",
         &format!("/Items?userId={erin}&parentId={mix}"),
     )
     .await;
-    assert_eq!(names(&items), ["Bluey"], "only what erin may see");
+    assert_eq!(common::names(&items), ["Bluey"], "only what erin may see");
 }
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn playlist_items_in_order(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     let mix = playlist(&f, &[&f.heat, &f.alien]).await;
     let admin = f.users[0].simple();
     let base = format!("/Items?userId={admin}&parentId={mix}");
-    let items = list(&f, "admin-token", &base).await;
-    assert_eq!(names(&items), ["Heat", "Alien"], "playlist order");
-    let page = list(&f, "admin-token", &format!("{base}&startIndex=1&limit=1")).await;
+    let items = common::list(&f, "admin-token", &base).await;
+    assert_eq!(common::names(&items), ["Heat", "Alien"], "playlist order");
+    let page = common::list(&f, "admin-token", &format!("{base}&startIndex=1&limit=1")).await;
     assert_eq!(
-        (names(&page), &page["TotalRecordCount"]),
+        (common::names(&page), &page["TotalRecordCount"]),
         (vec!["Alien"], &json!(2))
     );
-    let sorted = list(&f, "admin-token", &format!("{base}&sortBy=SortName")).await;
-    assert_eq!(names(&sorted), ["Alien", "Heat"], "a requested sort wins");
+    let sorted = common::list(&f, "admin-token", &format!("{base}&sortBy=SortName")).await;
+    assert_eq!(
+        common::names(&sorted),
+        ["Alien", "Heat"],
+        "a requested sort wins"
+    );
 }
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn collections_by_premiere_date_and_visibility(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     // Premiere order differs from name order.
     for (movie, year) in [(&f.heat, 1970), (&f.alien, 1979)] {
         let mut dated = movie.clone();
@@ -109,13 +107,13 @@ async fn collections_by_premiere_date_and_visibility(pool: PgPool) {
     }
     let set = collection(&f, &[&f.heat, &f.alien]).await;
     let admin = f.users[0].simple();
-    let items = list(
+    let items = common::list(
         &f,
         "admin-token",
         &format!("/Items?userId={admin}&parentId={set}"),
     )
     .await;
-    assert_eq!(names(&items), ["Heat", "Alien"], "by premiere date");
+    assert_eq!(common::names(&items), ["Heat", "Alien"], "by premiere date");
     let libraries = f.database.libraries().all().await.expect("reads");
     let collections = libraries
         .iter()
@@ -133,48 +131,51 @@ async fn collections_by_premiere_date_and_visibility(pool: PgPool) {
     let erin = f.users[1].simple();
     let item_uri = format!("/Users/{erin}/Items/{set}");
     assert_eq!(
-        get(&f, "erin-token", &item_uri).await.0,
+        common::get(&f, "erin-token", &item_uri).await.0,
         StatusCode::NOT_FOUND,
         "only movies erin can't see"
     );
     let add = format!("/Collections/{set}/Items?ids={}", id(&f.bluey));
-    send(&f, axum::http::Method::POST, "admin-token", &add, None).await;
+    common::send(&f, axum::http::Method::POST, "admin-token", &add, None).await;
     assert_eq!(
-        get(&f, "erin-token", &item_uri).await.0,
+        common::get(&f, "erin-token", &item_uri).await.0,
         StatusCode::OK,
         "Bluey is in Kids"
     );
-    let items = list(
+    let items = common::list(
         &f,
         "erin-token",
         &format!("/Items?userId={erin}&parentId={set}"),
     )
     .await;
-    assert_eq!(names(&items), ["Bluey"]);
+    assert_eq!(common::names(&items), ["Bluey"]);
     let person = common::item(jf_core::ItemKind::Person, "/data/People/A/Al", "Al", None);
     f.database.items().save(&person).await.expect("saves");
     let people = collection_named(&f, "People", &[&person]).await;
     let uri = format!("/Users/{erin}/Items/{people}");
     assert_eq!(
-        get(&f, "erin-token", &uri).await.0,
+        common::get(&f, "erin-token", &uri).await.0,
         StatusCode::OK,
         "no items in libraries"
     );
 }
 
 async fn json_ok(f: &Fixture, token: &str, uri: &str) -> Value {
-    let (status, body) = get(f, token, uri).await;
+    let (status, body) = common::get(f, token, uri).await;
     assert_eq!(status, StatusCode::OK, "{uri}: {body}");
     serde_json::from_str(&body).expect("JSON")
 }
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn the_playlists_view(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     let admin = f.users[0].simple();
     let erin = f.users[1].simple();
     let views = json_ok(&f, "admin-token", &format!("/UserViews?userId={admin}")).await;
-    assert!(!names(&views).contains(&"Playlists"), "no playlists yet");
+    assert!(
+        !common::names(&views).contains(&"Playlists"),
+        "no playlists yet"
+    );
     let mix = playlist(&f, &[&f.heat]).await;
     let views = json_ok(&f, "admin-token", &format!("/UserViews?userId={admin}")).await;
     let view = views["Items"]
@@ -190,27 +191,27 @@ async fn the_playlists_view(pool: PgPool) {
     );
     let erin_views = json_ok(&f, "erin-token", &format!("/UserViews?userId={erin}")).await;
     assert!(
-        !names(&erin_views).contains(&"Playlists"),
+        !common::names(&erin_views).contains(&"Playlists"),
         "erin sees no playlist"
     );
     let folder = view["Id"].as_str().expect("an id");
-    let listed = list(
+    let listed = common::list(
         &f,
         "admin-token",
         &format!("/Items?userId={admin}&parentId={folder}"),
     )
     .await;
-    assert_eq!(names(&listed), ["Mix"]);
+    assert_eq!(common::names(&listed), ["Mix"]);
     assert_eq!(listed["Items"][0]["Id"], json!(mix));
     assert_eq!(listed["Items"][0]["ChildCount"], 1, "without the field");
 }
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn counts_and_played_state(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     let ids = vec![id(&f.heat), id(&f.alien)];
     let body = json!({"Name": "Films", "Ids": ids, "MediaType": "Video"});
-    let (status, text) = post(&f, "admin-token", "/Playlists", &body).await;
+    let (status, text) = common::post(&f, "admin-token", "/Playlists", &body).await;
     assert_eq!(status, StatusCode::OK, "{text}");
     let films: Value = serde_json::from_str(&text).expect("JSON");
     let films = films["Id"].as_str().expect("an id").to_owned();
@@ -226,12 +227,12 @@ async fn counts_and_played_state(pool: PgPool) {
         (&json!(2), &json!(false))
     );
     let heat = format!("/UserPlayedItems/{}", id(&f.heat));
-    send(&f, axum::http::Method::POST, "admin-token", &heat, None).await;
+    common::send(&f, axum::http::Method::POST, "admin-token", &heat, None).await;
     assert_eq!(
         json_ok(&f, "admin-token", &uri).await["UserData"]["UnplayedItemCount"],
         1
     );
-    let (status, body) = send(
+    let (status, body) = common::send(
         &f,
         axum::http::Method::POST,
         "admin-token",
@@ -255,7 +256,7 @@ async fn counts_and_played_state(pool: PgPool) {
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn collapsing_movies_into_collections(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     let set = collection(&f, &[&f.alien]).await;
     let admin = f.users[0].simple();
     let movies = format!(
@@ -263,43 +264,50 @@ async fn collapsing_movies_into_collections(pool: PgPool) {
         id(&f.movies)
     );
     let asked = format!("{movies}&collapseBoxSetItems=true&sortBy=SortName");
-    let ungrouped = list(&f, "admin-token", &asked).await;
+    let ungrouped = common::list(&f, "admin-token", &asked).await;
     assert!(
-        names(&ungrouped).contains(&"Alien"),
+        common::names(&ungrouped).contains(&"Alien"),
         "the server groups nothing: {ungrouped}"
     );
     let mut server = (*f.config.server()).clone();
     server.enable_grouping_movies_into_collections = true;
     f.config.save_server(server).expect("saves");
-    let collapsed = list(&f, "admin-token", &asked).await;
+    let collapsed = common::list(&f, "admin-token", &asked).await;
     assert_eq!(
-        names(&collapsed),
+        common::names(&collapsed),
         ["Heat", "Set"],
         "Alien behind its collection, sorted after"
     );
     assert_eq!(collapsed["TotalRecordCount"], 2);
     assert_eq!(collapsed["Items"][1]["Id"], json!(set));
-    let paged = list(&f, "admin-token", &format!("{asked}&startIndex=1")).await;
-    assert_eq!(names(&paged), ["Set"], "paged after collapsing");
-    let by_default = list(&f, "admin-token", &format!("{movies}&sortBy=SortName")).await;
-    assert_eq!(names(&by_default), ["Heat", "Set"], "grouped by the server");
-    let refused = list(&f, "admin-token", &format!("{asked}&isFavorite=false")).await;
+    let paged = common::list(&f, "admin-token", &format!("{asked}&startIndex=1")).await;
+    assert_eq!(common::names(&paged), ["Set"], "paged after collapsing");
+    let by_default = common::list(&f, "admin-token", &format!("{movies}&sortBy=SortName")).await;
+    assert_eq!(
+        common::names(&by_default),
+        ["Heat", "Set"],
+        "grouped by the server"
+    );
+    let refused = common::list(&f, "admin-token", &format!("{asked}&isFavorite=false")).await;
     assert!(
-        names(&refused).contains(&"Alien"),
+        common::names(&refused).contains(&"Alien"),
         "filters refuse collapsing"
     );
-    let declined = list(
+    let declined = common::list(
         &f,
         "admin-token",
         &format!("{movies}&collapseBoxSetItems=false"),
     )
     .await;
-    assert!(names(&declined).contains(&"Alien"), "declined");
-    let key = list(
+    assert!(common::names(&declined).contains(&"Alien"), "declined");
+    let key = common::list(
         &f,
         "key-token",
         &asked.replace(&format!("userId={admin}&"), ""),
     )
     .await;
-    assert!(names(&key).contains(&"Alien"), "no user, no collapsing");
+    assert!(
+        common::names(&key).contains(&"Alien"),
+        "no user, no collapsing"
+    );
 }

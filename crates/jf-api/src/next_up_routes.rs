@@ -5,7 +5,7 @@ use axum::extract::State;
 use axum::http::Method;
 use axum::http::StatusCode;
 use axum::response::Response;
-use axum::routing::on;
+use axum::routing;
 use chrono::Duration;
 use chrono::Utc;
 use jf_core::Item;
@@ -42,12 +42,12 @@ pub const NEXT_UP_ROUTES: &[ApiRoute] = &[
     ApiRoute {
         method: Method::GET,
         path: "/Shows/NextUp",
-        endpoint: |filter| on(filter, get_next_up),
+        endpoint: |filter| routing::on(filter, get_next_up),
     },
     ApiRoute {
         method: Method::GET,
         path: "/Shows/Upcoming",
-        endpoint: |filter| on(filter, get_upcoming_episodes),
+        endpoint: |filter| routing::on(filter, get_upcoming_episodes),
     },
 ];
 

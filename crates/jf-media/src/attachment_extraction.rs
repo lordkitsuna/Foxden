@@ -83,7 +83,6 @@ fn leaf_name(attachment: &MatroskaAttachment) -> Option<&str> {
 
 #[cfg(test)]
 mod tests {
-    use super::leaf_name;
     use jf_probe::MatroskaAttachment;
 
     fn named(name: &str, mime: &str) -> MatroskaAttachment {
@@ -96,15 +95,21 @@ mod tests {
 
     #[test]
     fn names() {
-        assert_eq!(leaf_name(&named("Font.ttf", "font/ttf")), Some("Font.ttf"));
         assert_eq!(
-            leaf_name(&named("../../etc/passwd", "text/plain")),
+            super::leaf_name(&named("Font.ttf", "font/ttf")),
+            Some("Font.ttf")
+        );
+        assert_eq!(
+            super::leaf_name(&named("../../etc/passwd", "text/plain")),
             Some("passwd")
         );
-        assert_eq!(leaf_name(&named("dir\\x.otf", "font/otf")), Some("x.otf"));
-        assert_eq!(leaf_name(&named("..", "text/plain")), None);
         assert_eq!(
-            leaf_name(&named("cover.jpg", "image/jpeg")),
+            super::leaf_name(&named("dir\\x.otf", "font/otf")),
+            Some("x.otf")
+        );
+        assert_eq!(super::leaf_name(&named("..", "text/plain")), None);
+        assert_eq!(
+            super::leaf_name(&named("cover.jpg", "image/jpeg")),
             None,
             "images are left out"
         );

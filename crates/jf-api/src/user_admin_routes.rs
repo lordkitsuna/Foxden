@@ -6,7 +6,7 @@ use axum::http::Method;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Response;
-use axum::routing::on;
+use axum::routing;
 use jf_auth::DEFAULT_AUTHENTICATION_PROVIDER;
 use jf_auth::DEFAULT_PASSWORD_RESET_PROVIDER;
 use jf_auth::PasswordChangeError;
@@ -38,32 +38,32 @@ pub const USER_ADMIN_ROUTES: &[ApiRoute] = &[
     ApiRoute {
         method: Method::GET,
         path: "/Users",
-        endpoint: |filter| on(filter, users),
+        endpoint: |filter| routing::on(filter, users),
     },
     ApiRoute {
         method: Method::GET,
         path: "/Users/Public",
-        endpoint: |filter| on(filter, public_users),
+        endpoint: |filter| routing::on(filter, public_users),
     },
     ApiRoute {
         method: Method::GET,
         path: "/Users/Me",
-        endpoint: |filter| on(filter, current_user),
+        endpoint: |filter| routing::on(filter, current_user),
     },
     ApiRoute {
         method: Method::GET,
         path: "/Users/{userId}",
-        endpoint: |filter| on(filter, user_by_id),
+        endpoint: |filter| routing::on(filter, user_by_id),
     },
     ApiRoute {
         method: Method::DELETE,
         path: "/Users/{userId}",
-        endpoint: |filter| on(filter, delete_user),
+        endpoint: |filter| routing::on(filter, delete_user),
     },
     ApiRoute {
         method: Method::POST,
         path: "/Users/New",
-        endpoint: |filter| on(filter, create_user),
+        endpoint: |filter| routing::on(filter, create_user),
     },
 ];
 

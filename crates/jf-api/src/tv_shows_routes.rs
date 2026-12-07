@@ -7,7 +7,7 @@ use axum::extract::State;
 use axum::http::Method;
 use axum::http::StatusCode;
 use axum::response::Response;
-use axum::routing::on;
+use axum::routing;
 use jf_core::Item;
 use jf_core::ItemId;
 use jf_core::ItemKind;
@@ -40,12 +40,12 @@ pub const TV_SHOWS_ROUTES: &[ApiRoute] = &[
     ApiRoute {
         method: Method::GET,
         path: "/Shows/{seriesId}/Seasons",
-        endpoint: |filter| on(filter, get_seasons),
+        endpoint: |filter| routing::on(filter, get_seasons),
     },
     ApiRoute {
         method: Method::GET,
         path: "/Shows/{seriesId}/Episodes",
-        endpoint: |filter| on(filter, get_episodes),
+        endpoint: |filter| routing::on(filter, get_episodes),
     },
 ];
 

@@ -1,7 +1,7 @@
 //! `VideoSidecar`: metadata files that belong to one video file.
 
 use crate::extensions;
-use crate::folder_sidecar::strip_prefix_ignore_case;
+use crate::folder_sidecar;
 use crate::image_kind::ImageKind;
 use crate::subtitle_sidecar::SubtitleSidecar;
 
@@ -30,7 +30,7 @@ impl VideoSidecar {
     /// `video_stem` (stem compared case-insensitively).
     #[must_use]
     pub fn from_file_name(file_name: &str, video_stem: &str) -> Option<Self> {
-        let rest = strip_prefix_ignore_case(file_name, video_stem)?;
+        let rest = folder_sidecar::strip_prefix_ignore_case(file_name, video_stem)?;
         if rest.eq_ignore_ascii_case(".nfo") {
             return Some(Self::Nfo);
         }

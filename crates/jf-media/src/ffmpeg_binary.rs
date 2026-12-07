@@ -293,38 +293,35 @@ mod tests {
     use std::path::PathBuf;
 
     use super::FfmpegBinary;
-    use super::ffprobe_beside;
-    use super::validate;
-    use super::version_of;
 
     #[test]
     fn versions() {
         assert_eq!(
-            version_of("ffmpeg version 7.1.4-Jellyfin Copyright (c) 2000-2026"),
+            super::version_of("ffmpeg version 7.1.4-Jellyfin Copyright (c) 2000-2026"),
             Some(vec![7, 1, 4])
         );
         assert_eq!(
-            version_of("ffmpeg version n6.0 Copyright"),
+            super::version_of("ffmpeg version n6.0 Copyright"),
             Some(vec![6, 0])
         );
         let libraries = "ffmpeg version git-abc\nlibavutil      59.  8.100\nlibavcodec     61.  3.100\n\
                          libavformat    61.  1.100\nlibavdevice    61.  1.100\nlibavfilter    10.  1.100\n\
                          libswscale      8.  1.100\nlibswresample   5.  1.100\nlibpostproc    58.  1.100\n";
         assert_eq!(
-            version_of(libraries),
+            super::version_of(libraries),
             Some(vec![4, 4]),
             "the libraries are new enough"
         );
         assert_eq!(
-            version_of("ffmpeg version git-abc\nlibavutil 59. 8.100\n"),
+            super::version_of("ffmpeg version git-abc\nlibavutil 59. 8.100\n"),
             None
         );
         assert!(
-            validate("ffmpeg version 4.3.1 Copyright").is_err(),
+            super::validate("ffmpeg version 4.3.1 Copyright").is_err(),
             "below 4.4"
         );
-        assert!(validate("avconv version 12, Copyright (c) the Libav developers").is_err());
-        assert!(validate("").is_err());
+        assert!(super::validate("avconv version 12, Copyright (c) the Libav developers").is_err());
+        assert!(super::validate("").is_err());
     }
 
     #[test]
@@ -350,15 +347,15 @@ mod tests {
     #[test]
     fn ffprobe_paths() {
         assert_eq!(
-            ffprobe_beside(Path::new("/usr/lib/jellyfin-ffmpeg/ffmpeg")),
+            super::ffprobe_beside(Path::new("/usr/lib/jellyfin-ffmpeg/ffmpeg")),
             PathBuf::from("/usr/lib/jellyfin-ffmpeg/ffprobe")
         );
         assert_eq!(
-            ffprobe_beside(Path::new("ffmpeg")),
+            super::ffprobe_beside(Path::new("ffmpeg")),
             PathBuf::from("ffprobe")
         );
         assert_eq!(
-            ffprobe_beside(Path::new("C/ff/ffmpeg.exe")),
+            super::ffprobe_beside(Path::new("C/ff/ffmpeg.exe")),
             PathBuf::from("C/ff/ffprobe.exe")
         );
     }

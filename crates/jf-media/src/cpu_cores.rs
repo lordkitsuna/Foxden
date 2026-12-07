@@ -40,7 +40,6 @@ fn physical_in(info: &str) -> Option<usize> {
 
 #[cfg(test)]
 mod tests {
-    use super::physical_in;
 
     #[test]
     fn hyperthreads_count_once() {
@@ -58,12 +57,12 @@ mod tests {
             ));
         }
         assert_eq!(
-            physical_in(&info),
+            super::physical_in(&info),
             Some(3),
             "two cores of package 0, one of package 1"
         );
         assert_eq!(
-            physical_in("processor\t: 0\nmodel name\t: x\n"),
+            super::physical_in("processor\t: 0\nmodel name\t: x\n"),
             None,
             "not named"
         );

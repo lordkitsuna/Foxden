@@ -12,12 +12,6 @@ use serde_json::json;
 use sqlx::PgPool;
 
 use common::Fixture;
-use common::fixture;
-use common::item;
-use common::post;
-use common::save_under;
-use common::send;
-use common::user_data;
 
 const MINUTE: i64 = 600_000_000;
 
@@ -27,26 +21,26 @@ fn id(item: &Item) -> String {
 
 /// A 100-minute movie in Movies.
 async fn long_movie(f: &Fixture) -> Item {
-    let mut movie = item(ItemKind::Movie, "/movies/Ran.mkv", "Ran", Some(&f.movies));
+    let mut movie = common::item(ItemKind::Movie, "/movies/Ran.mkv", "Ran", Some(&f.movies));
     movie.is_folder = false;
     movie.run_time_ticks = Some(100 * MINUTE);
-    save_under(f, &movie, &f.movies).await;
+    common::save_under(f, &movie, &f.movies).await;
     movie
 }
 
 async fn stored(f: &Fixture, token: &str, item: &Item) -> Value {
     let uri = format!("/UserItems/{}/UserData", id(item));
-    user_data(f, token, &uri, None).await
+    common::user_data(f, token, &uri, None).await
 }
 
 async fn report(f: &Fixture, token: &str, uri: &str, body: &Value) {
-    let (status, text) = post(f, token, uri, body).await;
+    let (status, text) = common::post(f, token, uri, body).await;
     assert_eq!(status, StatusCode::NO_CONTENT, "{uri}: {text}");
 }
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn start_progress_stop(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     let movie = long_movie(&f).await;
     let item_id = json!(id(&movie));
     report(
@@ -94,14 +88,14 @@ async fn start_progress_stop(pool: PgPool) {
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn obsolete_query_forms(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     let movie = long_movie(&f).await;
     let start = format!(
         "/Users/{}/PlayingItems/{}?canSeek=true",
         f.users[1].simple(),
         id(&movie)
     );
-    let (status, _) = send(&f, Method::POST, "admin-token", &start, None).await;
+    let (status, _) = common::send(&f, Method::POST, "admin-token", &start, None).await;
     assert_eq!(status, StatusCode::NO_CONTENT);
     assert_eq!(
         stored(&f, "admin-token", &movie).await["PlayCount"],
@@ -113,14 +107,14 @@ async fn obsolete_query_forms(pool: PgPool) {
         id(&movie),
         40 * MINUTE
     );
-    let (status, _) = send(&f, Method::POST, "admin-token", &progress, None).await;
+    let (status, _) = common::send(&f, Method::POST, "admin-token", &progress, None).await;
     assert_eq!(status, StatusCode::NO_CONTENT);
     assert_eq!(
         stored(&f, "admin-token", &movie).await["PlaybackPositionTicks"],
         40 * MINUTE
     );
     let stop = format!("/PlayingItems/{}", id(&movie));
-    let (status, _) = send(&f, Method::DELETE, "admin-token", &stop, None).await;
+    let (status, _) = common::send(&f, Method::DELETE, "admin-token", &stop, None).await;
     assert_eq!(status, StatusCode::NO_CONTENT);
     let data = stored(&f, "admin-token", &movie).await;
     assert_eq!(
@@ -129,13 +123,13 @@ async fn obsolete_query_forms(pool: PgPool) {
         "no position: a full play"
     );
     let bad = format!("/PlayingItems/{}/Progress?positionTicks=abc", id(&movie));
-    let (status, _) = send(&f, Method::POST, "admin-token", &bad, None).await;
+    let (status, _) = common::send(&f, Method::POST, "admin-token", &bad, None).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
 }
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn reports_checked(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     let heat = json!({"ItemId": id(&f.heat)});
     report(&f, "erin-token", "/Sessions/Playing", &heat).await;
     let stored_for_erin = f
@@ -151,11 +145,12 @@ async fn reports_checked(pool: PgPool) {
     report(&f, "key-token", "/Sessions/Playing", &heat).await;
     report(&f, "admin-token", "/Sessions/Playing", &json!({})).await;
     let negative = json!({"ItemId": id(&f.heat), "PositionTicks": -1});
-    let (status, _) = post(&f, "admin-token", "/Sessions/Playing/Stopped", &negative).await;
+    let (status, _) = common::post(&f, "admin-token", "/Sessions/Playing/Stopped", &negative).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
-    let (status, _) = send(&f, Method::POST, "admin-token", "/Sessions/Playing", None).await;
+    let (status, _) =
+        common::send(&f, Method::POST, "admin-token", "/Sessions/Playing", None).await;
     assert_eq!(status, StatusCode::UNSUPPORTED_MEDIA_TYPE, "no body");
-    let (status, _) = send(
+    let (status, _) = common::send(
         &f,
         Method::POST,
         "admin-token",
@@ -165,6 +160,6 @@ async fn reports_checked(pool: PgPool) {
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
     let ping = "/Sessions/Playing/Ping?playSessionId=abc";
-    let (status, _) = send(&f, Method::POST, "admin-token", ping, None).await;
+    let (status, _) = common::send(&f, Method::POST, "admin-token", ping, None).await;
     assert_eq!(status, StatusCode::NO_CONTENT);
 }

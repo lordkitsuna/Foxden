@@ -14,7 +14,7 @@ use axum::http::StatusCode;
 use axum::http::header;
 use axum::response::IntoResponse;
 use axum::response::Response;
-use axum::routing::on;
+use axum::routing;
 use chrono::DateTime;
 use chrono::Utc;
 
@@ -38,17 +38,17 @@ pub const SPLASHSCREEN_ROUTES: &[ApiRoute] = &[
     ApiRoute {
         method: Method::GET,
         path: "/Branding/Splashscreen",
-        endpoint: |filter| on(filter, get_splashscreen),
+        endpoint: |filter| routing::on(filter, get_splashscreen),
     },
     ApiRoute {
         method: Method::POST,
         path: "/Branding/Splashscreen",
-        endpoint: |filter| on(filter, upload_splashscreen),
+        endpoint: |filter| routing::on(filter, upload_splashscreen),
     },
     ApiRoute {
         method: Method::DELETE,
         path: "/Branding/Splashscreen",
-        endpoint: |filter| on(filter, delete_splashscreen),
+        endpoint: |filter| routing::on(filter, delete_splashscreen),
     },
 ];
 

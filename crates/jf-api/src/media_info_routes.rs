@@ -12,7 +12,7 @@ use axum::http::StatusCode;
 use axum::http::header;
 use axum::response::IntoResponse;
 use axum::response::Response;
-use axum::routing::on;
+use axum::routing;
 use jf_auth::AuthorizationInfo;
 use jf_core::Item;
 use jf_core::ItemId;
@@ -49,27 +49,27 @@ pub const MEDIA_INFO_ROUTES: &[ApiRoute] = &[
     ApiRoute {
         method: Method::GET,
         path: "/Items/{itemId}/PlaybackInfo",
-        endpoint: |filter| on(filter, get_playback_info),
+        endpoint: |filter| routing::on(filter, get_playback_info),
     },
     ApiRoute {
         method: Method::POST,
         path: "/Items/{itemId}/PlaybackInfo",
-        endpoint: |filter| on(filter, post_playback_info),
+        endpoint: |filter| routing::on(filter, post_playback_info),
     },
     ApiRoute {
         method: Method::POST,
         path: "/LiveStreams/Open",
-        endpoint: |filter| on(filter, open_live_stream),
+        endpoint: |filter| routing::on(filter, open_live_stream),
     },
     ApiRoute {
         method: Method::POST,
         path: "/LiveStreams/Close",
-        endpoint: |filter| on(filter, close_live_stream),
+        endpoint: |filter| routing::on(filter, close_live_stream),
     },
     ApiRoute {
         method: Method::GET,
         path: "/Playback/BitrateTest",
-        endpoint: |filter| on(filter, bitrate_test),
+        endpoint: |filter| routing::on(filter, bitrate_test),
     },
 ];
 

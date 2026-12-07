@@ -6,7 +6,6 @@ use jf_auth::DEFAULT_METHOD;
 use jf_auth::LoginContext;
 use jf_auth::LoginError;
 use jf_auth::PasswordHash;
-use jf_auth::authenticate_by_name;
 use jf_db::Database;
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -64,7 +63,7 @@ async fn password_login_rehashes_and_records_the_login(pool: PgPool) {
         .await
         .expect("count");
 
-    let user = authenticate_by_name(&database, "ERIN", "secret", context(true))
+    let user = jf_auth::authenticate_by_name(&database, "ERIN", "secret", context(true))
         .await
         .expect("login");
     assert_eq!(user.id, id, "found by normalized name");
@@ -90,19 +89,19 @@ async fn password_login_rehashes_and_records_the_login(pool: PgPool) {
 async fn no_password_means_an_empty_one(pool: PgPool) {
     let database = Database::from_pool(pool.clone()).await.expect("database");
     add_user(&pool, "open", None).await;
-    authenticate_by_name(&database, "open", "", context(true))
+    jf_auth::authenticate_by_name(&database, "open", "", context(true))
         .await
         .expect("empty password");
     assert!(matches!(
-        authenticate_by_name(&database, "open", "x", context(true)).await,
+        jf_auth::authenticate_by_name(&database, "open", "x", context(true)).await,
         Err(LoginError::InvalidCredentials)
     ));
     assert!(matches!(
-        authenticate_by_name(&database, "nobody", "", context(true)).await,
+        jf_auth::authenticate_by_name(&database, "nobody", "", context(true)).await,
         Err(LoginError::InvalidCredentials)
     ));
     assert!(matches!(
-        authenticate_by_name(&database, " ", "", context(true)).await,
+        jf_auth::authenticate_by_name(&database, " ", "", context(true)).await,
         Err(LoginError::BlankUsername)
     ));
 }
@@ -119,7 +118,7 @@ async fn failures_lock_the_user_out(pool: PgPool) {
         .expect("limit");
     for _ in 0..2 {
         assert!(matches!(
-            authenticate_by_name(&database, "erin", "wrong", context(true)).await,
+            jf_auth::authenticate_by_name(&database, "erin", "wrong", context(true)).await,
             Err(LoginError::InvalidCredentials)
         ));
     }
@@ -127,7 +126,7 @@ async fn failures_lock_the_user_out(pool: PgPool) {
     assert!(disabled, "locked out at the limit");
     // Disabled is checked before the password result, so even the right
     // password is refused now, and no longer counted.
-    let error = authenticate_by_name(&database, "erin", "secret", context(true))
+    let error = jf_auth::authenticate_by_name(&database, "erin", "secret", context(true))
         .await
         .expect_err("disabled");
     assert_eq!(
@@ -153,10 +152,10 @@ async fn access_checks_come_before_the_password(pool: PgPool) {
         .await
         .expect("remote");
     assert!(matches!(
-        authenticate_by_name(&database, "kid", "wrong", context(false)).await,
+        jf_auth::authenticate_by_name(&database, "kid", "wrong", context(false)).await,
         Err(LoginError::RemoteAccessDenied)
     ));
-    authenticate_by_name(&database, "kid", "", context(true))
+    jf_auth::authenticate_by_name(&database, "kid", "", context(true))
         .await
         .expect("from the LAN");
 
@@ -169,7 +168,7 @@ async fn access_checks_come_before_the_password(pool: PgPool) {
     .await
     .expect("schedule");
     assert!(matches!(
-        authenticate_by_name(&database, "kid", "", context(true)).await,
+        jf_auth::authenticate_by_name(&database, "kid", "", context(true)).await,
         Err(LoginError::OutsideSchedule)
     ));
 }
@@ -186,7 +185,7 @@ async fn other_providers_fail_and_empty_ones_become_default(pool: PgPool) {
     .await
     .expect("provider");
     assert!(matches!(
-        authenticate_by_name(&database, "ldap", "", context(true)).await,
+        jf_auth::authenticate_by_name(&database, "ldap", "", context(true)).await,
         Err(LoginError::InvalidCredentials)
     ));
 
@@ -196,7 +195,7 @@ async fn other_providers_fail_and_empty_ones_become_default(pool: PgPool) {
         .execute(&pool)
         .await
         .expect("provider");
-    let user = authenticate_by_name(&database, "blank", "", context(true))
+    let user = jf_auth::authenticate_by_name(&database, "blank", "", context(true))
         .await
         .expect("login");
     assert_eq!(user.authentication_provider_id, PROVIDER);
@@ -223,7 +222,7 @@ async fn administrators_are_never_locked_out(pool: PgPool) {
     .expect("admin");
     for _ in 0..3 {
         assert!(matches!(
-            authenticate_by_name(&database, "boss", "wrong", context(true)).await,
+            jf_auth::authenticate_by_name(&database, "boss", "wrong", context(true)).await,
             Err(LoginError::InvalidCredentials)
         ));
     }
@@ -236,7 +235,7 @@ async fn administrators_are_never_locked_out(pool: PgPool) {
     )
     .await;
     assert_eq!(count, 3, "failures are still counted");
-    authenticate_by_name(&database, "boss", "secret", context(true))
+    jf_auth::authenticate_by_name(&database, "boss", "secret", context(true))
         .await
         .expect("the right password still works");
 }

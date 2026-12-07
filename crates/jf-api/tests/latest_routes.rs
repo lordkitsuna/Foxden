@@ -16,16 +16,10 @@ use serde_json::json;
 use sqlx::PgPool;
 
 use common::Fixture;
-use common::add_library;
-use common::fixture;
-use common::get;
-use common::item;
-use common::post;
-use common::save_under;
 
 /// A 200 list of DTOs, checked against the wire model.
 async fn latest(f: &Fixture, token: &str, uri: &str) -> Value {
-    let (status, body) = get(f, token, uri).await;
+    let (status, body) = common::get(f, token, uri).await;
     assert_eq!(status, StatusCode::OK, "{uri}: {body}");
     serde_json::from_str::<Vec<BaseItemDto>>(&body).expect("a list of BaseItemDto");
     serde_json::from_str(&body).expect("JSON")
@@ -47,7 +41,7 @@ fn entries(list: &Value) -> Vec<(String, i64)> {
 
 /// A playable item under `parent`, added `days_ago`.
 fn media(kind: ItemKind, path: &str, name: &str, parent: &Item, days_ago: i64) -> Item {
-    let mut media = item(kind, path, name, Some(parent));
+    let mut media = common::item(kind, path, name, Some(parent));
     media.is_folder = false;
     media.media_type = Some(if kind == ItemKind::Audio {
         MediaType::Audio
@@ -60,7 +54,7 @@ fn media(kind: ItemKind, path: &str, name: &str, parent: &Item, days_ago: i64) -
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn movies_newest_first_without_played(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     let items = f.database.items();
     for (movie, days_ago) in [(&f.heat, 3), (&f.alien, 1), (&f.bluey, 2)] {
         let mut movie = movie.clone();
@@ -77,7 +71,7 @@ async fn movies_newest_first_without_played(pool: PgPool) {
         ]
     );
     let uri = format!("/UserItems/{}/UserData", f.alien.id);
-    post(&f, "admin-token", &uri, &json!({"Played": true})).await;
+    common::post(&f, "admin-token", &uri, &json!({"Played": true})).await;
     let unplayed = latest(&f, "admin-token", "/Items/Latest?limit=2").await;
     assert_eq!(
         entries(&unplayed),
@@ -124,19 +118,19 @@ async fn movies_newest_first_without_played(pool: PgPool) {
         not_a_folder, by_route,
         "a parent that is not a folder means the libraries"
     );
-    let (status, _) = get(&f, "key-token", "/Items/Latest").await;
+    let (status, _) = common::get(&f, "key-token", "/Items/Latest").await;
     assert_eq!(status, StatusCode::NOT_FOUND, "no user");
 }
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn episodes_group_by_series(pool: PgPool) {
-    let f = fixture(pool).await;
-    let shows = add_library(&f, "Shows", LibraryType::TvShows).await;
+    let f = common::fixture(pool).await;
+    let shows = common::add_library(&f, "Shows", LibraryType::TvShows).await;
     let mut groups = Vec::new();
     for (name, episodes) in [("Andor", [1, 2, 3]), ("Severance", [4, 5, 40])] {
         let path = format!("/tv/{name}");
-        let series = item(ItemKind::Series, &path, name, Some(&shows));
-        save_under(&f, &series, &shows).await;
+        let series = common::item(ItemKind::Series, &path, name, Some(&shows));
+        common::save_under(&f, &series, &shows).await;
         for (number, days_ago) in episodes.into_iter().enumerate() {
             let path = format!("/tv/{name}/E{number}.mkv");
             let mut episode = media(
@@ -147,7 +141,7 @@ async fn episodes_group_by_series(pool: PgPool) {
                 days_ago,
             );
             episode.links.series_id = Some(series.id);
-            save_under(&f, &episode, &series).await;
+            common::save_under(&f, &episode, &series).await;
         }
         groups.push(series);
     }
@@ -195,17 +189,17 @@ async fn episodes_group_by_series(pool: PgPool) {
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn songs_group_by_album(pool: PgPool) {
-    let f = fixture(pool).await;
-    let music = add_library(&f, "Music", LibraryType::Music).await;
-    let artist = item(ItemKind::MusicArtist, "/music/Can", "Can", Some(&music));
-    save_under(&f, &artist, &music).await;
-    let album = item(
+    let f = common::fixture(pool).await;
+    let music = common::add_library(&f, "Music", LibraryType::Music).await;
+    let artist = common::item(ItemKind::MusicArtist, "/music/Can", "Can", Some(&music));
+    common::save_under(&f, &artist, &music).await;
+    let album = common::item(
         ItemKind::MusicAlbum,
         "/music/Can/Tago Mago",
         "Tago Mago",
         Some(&artist),
     );
-    save_under(&f, &album, &artist).await;
+    common::save_under(&f, &album, &artist).await;
     let song = media(
         ItemKind::Audio,
         "/music/Can/Tago Mago/1.flac",
@@ -213,7 +207,7 @@ async fn songs_group_by_album(pool: PgPool) {
         &album,
         1,
     );
-    save_under(&f, &song, &album).await;
+    common::save_under(&f, &song, &album).await;
     let loose = media(
         ItemKind::Audio,
         "/music/Can/single.flac",
@@ -221,7 +215,7 @@ async fn songs_group_by_album(pool: PgPool) {
         &artist,
         2,
     );
-    save_under(&f, &loose, &artist).await;
+    common::save_under(&f, &loose, &artist).await;
     let other = media(
         ItemKind::Audio,
         "/music/Can/b-side.flac",
@@ -229,7 +223,7 @@ async fn songs_group_by_album(pool: PgPool) {
         &artist,
         3,
     );
-    save_under(&f, &other, &artist).await;
+    common::save_under(&f, &other, &artist).await;
     let uri = format!("/Items/Latest?parentId={}", music.id);
     let list = latest(&f, "admin-token", &uri).await;
     assert_eq!(
@@ -239,7 +233,7 @@ async fn songs_group_by_album(pool: PgPool) {
          those newer than the cutoff (B-Side is older)"
     );
     let uri = format!("/UserItems/{}/UserData", song.id);
-    post(&f, "admin-token", &uri, &json!({"Played": true})).await;
+    common::post(&f, "admin-token", &uri, &json!({"Played": true})).await;
     let list = latest(
         &f,
         "admin-token",
@@ -255,18 +249,18 @@ async fn songs_group_by_album(pool: PgPool) {
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn a_busy_series_does_not_crowd_out_the_others(pool: PgPool) {
-    let f = fixture(pool).await;
-    let shows = add_library(&f, "Shows", LibraryType::TvShows).await;
+    let f = common::fixture(pool).await;
+    let shows = common::add_library(&f, "Shows", LibraryType::TvShows).await;
     for (name, days) in [("Andor", 1..=11), ("Severance", 12..=12)] {
         let path = format!("/tv/{name}");
-        let series = item(ItemKind::Series, &path, name, Some(&shows));
-        save_under(&f, &series, &shows).await;
+        let series = common::item(ItemKind::Series, &path, name, Some(&shows));
+        common::save_under(&f, &series, &shows).await;
         for days_ago in days {
             let path = format!("/tv/{name}/E{days_ago}.mkv");
             let name = format!("{name} {days_ago}");
             let mut episode = media(ItemKind::Episode, &path, &name, &series, days_ago);
             episode.links.series_id = Some(series.id);
-            save_under(&f, &episode, &series).await;
+            common::save_under(&f, &episode, &series).await;
         }
     }
     // Ten candidates (twice the limit, times five) would all be Andor's.

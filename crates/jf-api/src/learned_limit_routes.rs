@@ -6,7 +6,7 @@ use axum::http::Method;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Response;
-use axum::routing::on;
+use axum::routing;
 use jf_db::LearnedLimit;
 use jf_model::JfDateTime;
 use serde::Serialize;
@@ -24,12 +24,12 @@ pub const LEARNED_LIMIT_ROUTES: &[ApiRoute] = &[
     ApiRoute {
         method: Method::GET,
         path: "/rs/Playback/LearnedLimits",
-        endpoint: |filter| on(filter, list_limits),
+        endpoint: |filter| routing::on(filter, list_limits),
     },
     ApiRoute {
         method: Method::DELETE,
         path: "/rs/Playback/LearnedLimits",
-        endpoint: |filter| on(filter, reset_limits),
+        endpoint: |filter| routing::on(filter, reset_limits),
     },
 ];
 

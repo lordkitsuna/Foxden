@@ -20,9 +20,6 @@ use serde_json::json;
 use sqlx::PgPool;
 
 use common::Fixture;
-use common::fixture;
-use common::get;
-use common::post;
 
 /// Heat as HEVC with a single TrueHD track.
 async fn hevc_heat(f: &Fixture) {
@@ -66,7 +63,7 @@ fn profile() -> Value {
 /// The transcoding URL and the play session.
 async fn decide(f: &Fixture, query: &str) -> (String, String) {
     let uri = format!("/Items/{}/PlaybackInfo{query}", f.heat.id);
-    let (status, body) = post(f, "admin-token", &uri, &profile()).await;
+    let (status, body) = common::post(f, "admin-token", &uri, &profile()).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let info: Value = serde_json::from_str(&body).expect("JSON");
     let url = info["MediaSources"][0]["TranscodingUrl"]
@@ -81,7 +78,7 @@ async fn decide(f: &Fixture, query: &str) -> (String, String) {
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn the_video_is_copied(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     hevc_heat(&f).await;
     let (url, session) = decide(&f, "").await;
     assert!(url.contains("&VideoCodec=hevc,h264&"), "{url}");
@@ -89,7 +86,7 @@ async fn the_video_is_copied(pool: PgPool) {
         url.contains("&TranscodeReasons=AudioCodecNotSupported"),
         "{url}"
     );
-    let (_, body) = get(
+    let (_, body) = common::get(
         &f,
         "admin-token",
         &format!("/rs/Playback/Decisions?playSessionId={session}"),
@@ -112,7 +109,7 @@ async fn the_video_is_copied(pool: PgPool) {
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn switched_off(pool: PgPool) {
-    let mut f = fixture(pool).await;
+    let mut f = common::fixture(pool).await;
     hevc_heat(&f).await;
     let dirs = tempfile::tempdir().expect("config");
     std::fs::write(dirs.path().join("extensions.toml"), "VideoCopy = false\n").expect("written");

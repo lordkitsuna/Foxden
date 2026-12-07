@@ -15,8 +15,6 @@ use sqlx::PgPool;
 use tower::ServiceExt;
 
 use common::Fixture;
-use common::fixture;
-use common::get;
 
 fn png() -> Vec<u8> {
     let mut bytes = Cursor::new(Vec::new());
@@ -70,7 +68,7 @@ fn base64(bytes: &[u8]) -> Vec<u8> {
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn profile_images_round_trip(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     let admin = f.users[0].simple().to_string();
     let upload = call(
         &f,
@@ -82,7 +80,7 @@ async fn profile_images_round_trip(pool: PgPool) {
     )
     .await;
     assert_eq!(upload.0, StatusCode::NO_CONTENT);
-    let (_, user) = get(&f, "admin-token", &format!("/Users/{admin}")).await;
+    let (_, user) = common::get(&f, "admin-token", &format!("/Users/{admin}")).await;
     let user: Value = serde_json::from_str(&user).expect("JSON");
     assert!(
         user["PrimaryImageTag"]
@@ -160,7 +158,7 @@ async fn profile_images_round_trip(pool: PgPool) {
     )
     .await;
     assert_eq!(gone.0, StatusCode::NOT_FOUND);
-    let (_, user) = get(&f, "admin-token", &format!("/Users/{admin}")).await;
+    let (_, user) = common::get(&f, "admin-token", &format!("/Users/{admin}")).await;
     let user: Value = serde_json::from_str(&user).expect("JSON");
     assert!(user.get("PrimaryImageTag").is_none(), "{user}");
     let again = call(
@@ -177,7 +175,7 @@ async fn profile_images_round_trip(pool: PgPool) {
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn uploads_are_checked(pool: PgPool) {
-    let f = fixture(pool.clone()).await;
+    let f = common::fixture(pool.clone()).await;
     let admin = f.users[0].simple().to_string();
     let wrong_type = call(
         &f,

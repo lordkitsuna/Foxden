@@ -166,7 +166,6 @@ mod tests {
     use jf_model::generated::enums::ImageFormat;
 
     use super::ImageRequest;
-    use super::output_formats;
     use crate::QueryParams;
 
     fn formats(accept: &str, query: &str, user_agent: &str) -> Vec<OutputFormat> {
@@ -179,7 +178,7 @@ mod tests {
             header::USER_AGENT,
             HeaderValue::from_str(user_agent).expect("header"),
         );
-        output_formats(None, &headers, &QueryParams::from_query(query))
+        super::output_formats(None, &headers, &QueryParams::from_query(query))
     }
 
     #[test]
@@ -199,13 +198,13 @@ mod tests {
         );
         assert_eq!(formats("*/*", "Accept=WebP", ""), [Webp, Jpeg, Png]);
         assert_eq!(formats("*/*", "", "Crosswalk Android"), [Webp, Jpeg, Png]);
-        let explicit = output_formats(
+        let explicit = super::output_formats(
             Some(ImageFormat::Png),
             &HeaderMap::new(),
             &QueryParams::from_query(""),
         );
         assert_eq!(explicit, [Png], "the requested format alone");
-        let gif = output_formats(
+        let gif = super::output_formats(
             Some(ImageFormat::Gif),
             &HeaderMap::new(),
             &QueryParams::from_query(""),

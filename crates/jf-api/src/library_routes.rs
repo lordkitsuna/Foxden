@@ -6,7 +6,7 @@ use axum::http::Method;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Response;
-use axum::routing::on;
+use axum::routing;
 
 use crate::ApiRoute;
 use crate::AppState;
@@ -17,7 +17,7 @@ use crate::RequiresElevation;
 pub const LIBRARY_ROUTES: &[ApiRoute] = &[ApiRoute {
     method: Method::POST,
     path: "/Library/Refresh",
-    endpoint: |filter| on(filter, refresh),
+    endpoint: |filter| routing::on(filter, refresh),
 }];
 
 /// `POST /Library/Refresh`: scans every library and answers when done

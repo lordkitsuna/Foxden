@@ -9,7 +9,7 @@ use axum::http::Method;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Response;
-use axum::routing::on;
+use axum::routing;
 use chrono::Utc;
 use jf_core::Item;
 use jf_core::ItemId;
@@ -42,37 +42,37 @@ pub const PLAYBACK_REPORT_ROUTES: &[ApiRoute] = &[
     ApiRoute {
         method: Method::POST,
         path: "/Sessions/Playing",
-        endpoint: |filter| on(filter, report_start),
+        endpoint: |filter| routing::on(filter, report_start),
     },
     ApiRoute {
         method: Method::POST,
         path: "/Sessions/Playing/Progress",
-        endpoint: |filter| on(filter, report_progress),
+        endpoint: |filter| routing::on(filter, report_progress),
     },
     ApiRoute {
         method: Method::POST,
         path: "/Sessions/Playing/Stopped",
-        endpoint: |filter| on(filter, report_stopped),
+        endpoint: |filter| routing::on(filter, report_stopped),
     },
     ApiRoute {
         method: Method::POST,
         path: "/Sessions/Playing/Ping",
-        endpoint: |filter| on(filter, ping),
+        endpoint: |filter| routing::on(filter, ping),
     },
     ApiRoute {
         method: Method::POST,
         path: "/PlayingItems/{itemId}",
-        endpoint: |filter| on(filter, legacy_start),
+        endpoint: |filter| routing::on(filter, legacy_start),
     },
     ApiRoute {
         method: Method::POST,
         path: "/PlayingItems/{itemId}/Progress",
-        endpoint: |filter| on(filter, legacy_progress),
+        endpoint: |filter| routing::on(filter, legacy_progress),
     },
     ApiRoute {
         method: Method::DELETE,
         path: "/PlayingItems/{itemId}",
-        endpoint: |filter| on(filter, legacy_stopped),
+        endpoint: |filter| routing::on(filter, legacy_stopped),
     },
 ];
 
@@ -82,17 +82,17 @@ pub const HIDDEN_PLAYBACK_REPORT_ROUTES: &[ApiRoute] = &[
     ApiRoute {
         method: Method::POST,
         path: "/Users/{userId}/PlayingItems/{itemId}",
-        endpoint: |filter| on(filter, legacy_start),
+        endpoint: |filter| routing::on(filter, legacy_start),
     },
     ApiRoute {
         method: Method::POST,
         path: "/Users/{userId}/PlayingItems/{itemId}/Progress",
-        endpoint: |filter| on(filter, legacy_progress),
+        endpoint: |filter| routing::on(filter, legacy_progress),
     },
     ApiRoute {
         method: Method::DELETE,
         path: "/Users/{userId}/PlayingItems/{itemId}",
-        endpoint: |filter| on(filter, legacy_stopped),
+        endpoint: |filter| routing::on(filter, legacy_stopped),
     },
 ];
 

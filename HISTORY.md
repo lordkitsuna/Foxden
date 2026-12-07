@@ -2874,3 +2874,29 @@ commit hashes here; `git log --oneline` has them.
 - Test fix: `presets_change_at_segment_boundaries` takes its job
   reference while the first segments are served; under the full suite's
   load on 2 CPUs the job list could be empty by the end of the loop.
+
+## Style and modularity audit (after the Phase 13 milestone)
+
+- STYLE.md's review-only rules checked across every crate with scripts:
+  - nested `use` braces split (jf-model's manual types and tests, one in
+    jf-api);
+  - free functions called through their module (`routing::on` in every
+    route table, crate helpers such as `bit_reader::unescape_nal`,
+    `jf_core::md5_guid`; test helpers as `common::get`, unit-test
+    targets as `super::name`);
+  - non-leaf modules hold no code: jf-probe's entry points moved to
+    `file_probe.rs`, jf-server's `UnixSocketPeer` to its own file, and
+    jf-api's test helpers split into `common/fixture.rs`, `requests.rs`
+    and `media_files.rs`.
+- Oversized files split along their seams:
+  - jf-media `EncoderPreset` (`encoder_preset.rs`) and
+    `VideoEncodingSettings` with `ToneMapping` and `DeinterlaceMethod`
+    (`video_encoding_settings.rs`) out of `video_arguments.rs`;
+  - the bit-rate helpers out of `encoding_job.rs` into
+    `encoding_bitrates.rs`;
+  - jf-api `hls_transcode.rs` (844 lines) split into `HlsFiles`
+    (`hls_files.rs`), `WorkerLogs` (`worker_logs.rs`) and the
+    segment-parallel plan (`hls_parallel_plan.rs`).
+- Checked and left: files named after a function rather than a type are
+  function modules; the five traits serve `dyn` or generic code; no long
+  combinator chains or untyped `.into()`/`.parse()` were found.

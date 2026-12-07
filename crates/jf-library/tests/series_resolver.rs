@@ -6,9 +6,9 @@ use std::path::PathBuf;
 
 use chrono::NaiveDate;
 use jf_core::ExtraType;
+use jf_library::resolve;
 use jf_library::resolve::ResolvedEpisode;
 use jf_library::resolve::ResolvedSeries;
-use jf_library::resolve::resolve_series;
 use jf_library::walk::WalkOptions;
 use jf_library::walk::walk;
 use tempfile::TempDir;
@@ -23,7 +23,7 @@ async fn shows(files: &[&str]) -> (TempDir, PathBuf, Vec<ResolvedSeries>) {
         fs::write(&path, "x").expect("file");
     }
     let tree = walk(&root, WalkOptions::default()).await.expect("walk");
-    let found = resolve_series(&tree, "Specials");
+    let found = resolve::resolve_series(&tree, "Specials");
     (dir, root, found)
 }
 

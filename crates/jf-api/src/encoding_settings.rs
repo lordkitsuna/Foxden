@@ -7,10 +7,11 @@
 use jf_media::audio_arguments::AudioEncodingSettings;
 use jf_media::command_line::TranscodeSettings;
 use jf_media::down_mix_algorithm::DownMixAlgorithm;
+use jf_media::encoder_preset;
 use jf_media::job_pacing::PacingSettings;
-use jf_media::video_arguments;
-use jf_media::video_arguments::ToneMapping;
-use jf_media::video_arguments::VideoEncodingSettings;
+use jf_media::video_encoding_settings;
+use jf_media::video_encoding_settings::ToneMapping;
+use jf_media::video_encoding_settings::VideoEncodingSettings;
 use jf_model::generated::enums::DeinterlaceMethod;
 use jf_model::generated::enums::DownMixStereoAlgorithms;
 use jf_model::generated::enums::EncoderPreset;
@@ -79,8 +80,10 @@ impl EncodingSettings {
                 h264_crf: self.h264_crf.unwrap_or(video_defaults.h264_crf),
                 h265_crf: self.h265_crf.unwrap_or(video_defaults.h265_crf),
                 deinterlace_method: match self.deinterlace_method {
-                    Some(DeinterlaceMethod::Bwdif) => video_arguments::DeinterlaceMethod::Bwdif,
-                    _ => video_arguments::DeinterlaceMethod::Yadif,
+                    Some(DeinterlaceMethod::Bwdif) => {
+                        video_encoding_settings::DeinterlaceMethod::Bwdif
+                    }
+                    _ => video_encoding_settings::DeinterlaceMethod::Yadif,
                 },
                 deinterlace_double_rate: self
                     .deinterlace_double_rate
@@ -150,8 +153,8 @@ impl EncodingSettings {
     }
 }
 
-fn preset(preset: EncoderPreset) -> video_arguments::EncoderPreset {
-    use video_arguments::EncoderPreset as Ours;
+fn preset(preset: EncoderPreset) -> encoder_preset::EncoderPreset {
+    use encoder_preset::EncoderPreset as Ours;
     match preset {
         EncoderPreset::Auto => Ours::Auto,
         EncoderPreset::Placebo => Ours::Placebo,
@@ -170,7 +173,7 @@ fn preset(preset: EncoderPreset) -> video_arguments::EncoderPreset {
 #[cfg(test)]
 mod tests {
     use jf_media::down_mix_algorithm::DownMixAlgorithm;
-    use jf_media::video_arguments::ToneMapping;
+    use jf_media::video_encoding_settings::ToneMapping;
 
     use super::EncodingSettings;
 

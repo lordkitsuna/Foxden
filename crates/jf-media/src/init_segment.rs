@@ -218,12 +218,11 @@ fn packed_language(code: &str) -> Option<u16> {
 
 #[cfg(test)]
 mod tests {
-    use super::packed_language;
 
     #[test]
     fn languages_pack_into_fifteen_bits() {
-        assert_eq!(packed_language("und"), Some(0x55C4));
-        assert_eq!(packed_language("eng"), Some(0x15C7));
-        assert_eq!(packed_language("EN"), None);
+        assert_eq!(super::packed_language("und"), Some(0x55C4));
+        assert_eq!(super::packed_language("eng"), Some(0x15C7));
+        assert_eq!(super::packed_language("EN"), None);
     }
 }

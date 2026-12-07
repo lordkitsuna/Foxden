@@ -9,7 +9,7 @@ use axum::http::Method;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Response;
-use axum::routing::on;
+use axum::routing;
 use chrono::Utc;
 use jf_auth::AuthorizationInfo;
 use jf_auth::DEFAULT_AUTHENTICATION_PROVIDER;
@@ -47,42 +47,42 @@ pub const SESSION_ROUTES: &[ApiRoute] = &[
     ApiRoute {
         method: Method::GET,
         path: "/Sessions",
-        endpoint: |filter| on(filter, sessions),
+        endpoint: |filter| routing::on(filter, sessions),
     },
     ApiRoute {
         method: Method::POST,
         path: "/Sessions/Capabilities",
-        endpoint: |filter| on(filter, post_capabilities),
+        endpoint: |filter| routing::on(filter, post_capabilities),
     },
     ApiRoute {
         method: Method::POST,
         path: "/Sessions/Capabilities/Full",
-        endpoint: |filter| on(filter, post_full_capabilities),
+        endpoint: |filter| routing::on(filter, post_full_capabilities),
     },
     ApiRoute {
         method: Method::POST,
         path: "/Sessions/Logout",
-        endpoint: |filter| on(filter, logout),
+        endpoint: |filter| routing::on(filter, logout),
     },
     ApiRoute {
         method: Method::POST,
         path: "/Sessions/{sessionId}/User/{userId}",
-        endpoint: |filter| on(filter, add_user),
+        endpoint: |filter| routing::on(filter, add_user),
     },
     ApiRoute {
         method: Method::DELETE,
         path: "/Sessions/{sessionId}/User/{userId}",
-        endpoint: |filter| on(filter, remove_user),
+        endpoint: |filter| routing::on(filter, remove_user),
     },
     ApiRoute {
         method: Method::GET,
         path: "/Auth/Providers",
-        endpoint: |filter| on(filter, auth_providers),
+        endpoint: |filter| routing::on(filter, auth_providers),
     },
     ApiRoute {
         method: Method::GET,
         path: "/Auth/PasswordResetProviders",
-        endpoint: |filter| on(filter, password_reset_providers),
+        endpoint: |filter| routing::on(filter, password_reset_providers),
     },
 ];
 

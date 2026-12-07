@@ -391,8 +391,6 @@ mod tests {
     use jf_core::VideoType;
 
     use super::SubtitleRequest;
-    use super::subtitle_profiles;
-    use super::to_url;
     use crate::device_profile::ProfileType;
     use crate::device_profile::StreamProtocol;
     use crate::device_profile::SubtitleDeliveryMethod;
@@ -415,7 +413,7 @@ mod tests {
         let source = source();
         let info = StreamInfo::new(&source, ProfileType::Audio);
         assert_eq!(
-            to_url(&info, Some("/test/"), Some("123"), None),
+            super::to_url(&info, Some("/test/"), Some("123"), None),
             format!(
                 "/test/audio/00000000-0000-0000-0000-000000000000/stream?&MediaSourceId={ID}\
                  &ApiKey=123&RequireAvc=false&EnableAudioVbrEncoding=false"
@@ -423,10 +421,10 @@ mod tests {
         );
         let video = StreamInfo::new(&source, ProfileType::Photo);
         assert!(
-            to_url(&video, None, None, Some("&x=1")).starts_with("/videos/"),
+            super::to_url(&video, None, None, Some("&x=1")).starts_with("/videos/"),
             "not audio"
         );
-        assert!(to_url(&video, None, None, Some("&x=1")).ends_with("&x=1"));
+        assert!(super::to_url(&video, None, None, Some("&x=1")).ends_with("&x=1"));
     }
 
     #[test]
@@ -448,7 +446,7 @@ mod tests {
         info.transcode_reasons = TranscodeReasons::ContainerNotSupported;
         info.require_avc = true;
         assert_eq!(
-            to_url(&info, Some(""), None, None),
+            super::to_url(&info, Some(""), None, None),
             format!(
                 "/videos/00000000-0000-0000-0000-0000000000ab/stream.mkv?&DeviceProfileId=prof\
                  &DeviceId=dev&MediaSourceId={ID}&Static=true&VideoCodec=h264&AudioCodec=aac\
@@ -457,12 +455,12 @@ mod tests {
             "no transcoding switches, external subtitles left out"
         );
         info.always_burn_in_subtitle_when_transcoding = true;
-        assert!(to_url(&info, None, None, None).contains("&SubtitleStreamIndex=3&"));
+        assert!(super::to_url(&info, None, None, None).contains("&SubtitleStreamIndex=3&"));
         source.video_type = Some(VideoType::Dvd);
         let mut disc = StreamInfo::new(&source, ProfileType::Video);
         disc.play_method = PlayMethod::DirectPlay;
         assert!(
-            !to_url(&disc, None, None, None).contains("Static"),
+            !super::to_url(&disc, None, None, None).contains("Static"),
             "discs never stream as they are"
         );
     }
@@ -498,7 +496,7 @@ mod tests {
         info.transcode_reasons =
             TranscodeReasons::VideoCodecNotSupported | TranscodeReasons::ContainerNotSupported;
         assert_eq!(
-            to_url(&info, Some("http://host/"), Some("key"), None),
+            super::to_url(&info, Some("http://host/"), Some("key"), None),
             "http://host/videos/00000000-0000-0000-0000-000000000000/master.m3u8?\
              &MediaSourceId=0000000000000000000000000000000a&VideoCodec=h264,hevc\
              &SubtitleStreamIndex=-1&VideoBitrate=2000000&AudioBitrate=128000&AudioSampleRate=48000\
@@ -513,11 +511,11 @@ mod tests {
         info.subtitle_delivery_method = SubtitleDeliveryMethod::Embed;
         info.subtitle_codecs = vec!["srt".to_owned()];
         info.break_on_non_key_frames = true;
-        let url = to_url(&info, None, None, None);
+        let url = super::to_url(&info, None, None, None);
         assert!(url.contains("&BreakOnNonKeyFrames=True&"));
         assert!(url.contains("&SubtitleMethod=Embed&SubtitleCodec=srt&"));
         info.sub_protocol = StreamProtocol::Http;
-        let url = to_url(&info, None, None, None);
+        let url = super::to_url(&info, None, None, None);
         assert!(
             url.contains("/stream.mp4?") && url.contains("&StartTimeTicks=50&"),
             "{url}"
@@ -576,7 +574,7 @@ mod tests {
         info.play_method = PlayMethod::Transcode;
         info.start_position_ticks = 90;
         info.subtitle_stream_index = Some(2);
-        let found = subtitle_profiles(&info, &request);
+        let found = super::subtitle_profiles(&info, &request);
         assert_eq!(
             found.iter().map(|info| info.index).collect::<Vec<_>>(),
             [2, 1],
@@ -606,7 +604,7 @@ mod tests {
             (None, "Unknown")
         );
         info.play_method = PlayMethod::DirectPlay;
-        let found = subtitle_profiles(&info, &request);
+        let found = super::subtitle_profiles(&info, &request);
         let from_start = found[0]
             .url
             .as_deref()
@@ -632,7 +630,7 @@ mod tests {
         remote.play_method = PlayMethod::Transcode;
         remote.copy_timestamps = true;
         remote.start_position_ticks = 90;
-        let found = subtitle_profiles(&remote, &request);
+        let found = super::subtitle_profiles(&remote, &request);
         assert_eq!(found.len(), 2, "one per profile");
         assert_eq!(
             found[0].url.as_deref(),
@@ -660,7 +658,7 @@ mod tests {
             profiles: &any,
             ..request
         };
-        let found = subtitle_profiles(&remote, &request);
+        let found = super::subtitle_profiles(&remote, &request);
         assert_eq!(
             found[0].url.as_deref(),
             Some("http://subs/b"),

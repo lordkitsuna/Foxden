@@ -18,9 +18,6 @@ use sqlx::PgPool;
 use tempfile::TempDir;
 
 use common::Fixture;
-use common::fixture;
-use common::post;
-use common::send;
 
 fn media(name: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -84,12 +81,12 @@ fn upload_body(language: &str, format: &str) -> serde_json::Value {
 
 #[sqlx::test]
 async fn upload_and_delete(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     let folder = heat_with_sidecar(&f).await;
     let heat = f.heat.id.as_uuid();
     let uri = format!("/Videos/{heat}/Subtitles");
 
-    let (status, body) = post(&f, "key-token", &uri, &upload_body("FR", "SRT")).await;
+    let (status, body) = common::post(&f, "key-token", &uri, &upload_body("FR", "SRT")).await;
     assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
     let hex = heat.simple().to_string();
     let metadata = f
@@ -105,7 +102,7 @@ async fn upload_and_delete(pool: PgPool) {
         !folder.path().join("Heat.fr.forced.srt").exists(),
         "not beside the media"
     );
-    let (status, _) = post(&f, "key-token", &uri, &upload_body("fr", "srt")).await;
+    let (status, _) = common::post(&f, "key-token", &uri, &upload_body("fr", "srt")).await;
     assert_eq!(status, StatusCode::NO_CONTENT);
     assert!(
         metadata.join("Heat.fr.forced.0.srt").exists(),
@@ -127,7 +124,7 @@ async fn upload_and_delete(pool: PgPool) {
     assert!(upload_stream.flags.is_forced);
 
     let delete = |index: i32| format!("/Videos/{heat}/Subtitles/{index}");
-    let (status, _) = send(
+    let (status, _) = common::send(
         &f,
         Method::DELETE,
         "key-token",
@@ -156,7 +153,7 @@ async fn upload_and_delete(pool: PgPool) {
         [sidecar.to_string_lossy().into_owned()]
     );
 
-    let (status, _) = send(
+    let (status, _) = common::send(
         &f,
         Method::DELETE,
         "key-token",
@@ -173,7 +170,7 @@ async fn upload_and_delete(pool: PgPool) {
         .find(|stream| !stream.is_external && stream.kind == jf_core::MediaStreamType::Subtitle)
         .expect("an embedded subtitle")
         .index;
-    let (status, _) = send(&f, Method::DELETE, "key-token", &delete(embedded), None).await;
+    let (status, _) = common::send(&f, Method::DELETE, "key-token", &delete(embedded), None).await;
     assert_eq!(
         status,
         StatusCode::BAD_REQUEST,
@@ -183,20 +180,20 @@ async fn upload_and_delete(pool: PgPool) {
 
 #[sqlx::test]
 async fn upload_errors(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     let _folder = heat_with_sidecar(&f).await;
     let heat = f.heat.id.as_uuid();
     let uri = format!("/Videos/{heat}/Subtitles");
-    let (status, _) = post(&f, "key-token", &uri, &upload_body("fr", "txt")).await;
+    let (status, _) = common::post(&f, "key-token", &uri, &upload_body("fr", "txt")).await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "not a subtitle format");
-    let (status, _) = post(&f, "key-token", &uri, &upload_body("../fr", "srt")).await;
+    let (status, _) = common::post(&f, "key-token", &uri, &upload_body("../fr", "srt")).await;
     assert_eq!(
         status,
         StatusCode::BAD_REQUEST,
         "a language naming a folder"
     );
     let other = uuid::Uuid::from_u128(0x5eed);
-    let (status, _) = post(
+    let (status, _) = common::post(
         &f,
         "key-token",
         &format!("/Videos/{other}/Subtitles"),
@@ -204,6 +201,6 @@ async fn upload_errors(pool: PgPool) {
     )
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
-    let (status, _) = post(&f, "admin-token", &uri, &upload_body("fr", "srt")).await;
+    let (status, _) = common::post(&f, "admin-token", &uri, &upload_body("fr", "srt")).await;
     assert_eq!(status, StatusCode::FORBIDDEN, "without subtitle management");
 }

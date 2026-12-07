@@ -76,7 +76,6 @@ mod tests {
 
     use super::ApiRoute;
     use super::DottedParameter;
-    use super::dotted_parameter;
 
     async fn none() {}
 
@@ -92,17 +91,17 @@ mod tests {
             "/Videos/{itemId}/hls1/{playlistId}/{segmentId.container}"
         );
         assert_eq!(
-            dotted_parameter("-1.mp4"),
+            super::dotted_parameter("-1.mp4"),
             Some(DottedParameter {
                 first: "-1",
                 second: "mp4"
             })
         );
         assert_eq!(
-            dotted_parameter("a.b.ts").map(|parts| parts.first),
+            super::dotted_parameter("a.b.ts").map(|parts| parts.first),
             Some("a.b")
         );
-        assert_eq!(dotted_parameter("7"), None, "no dot: no match");
-        assert_eq!(dotted_parameter(".ts"), None, "empty segment id");
+        assert_eq!(super::dotted_parameter("7"), None, "no dot: no match");
+        assert_eq!(super::dotted_parameter(".ts"), None, "empty segment id");
     }
 }

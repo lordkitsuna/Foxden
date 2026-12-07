@@ -15,12 +15,6 @@ use serde_json::json;
 use sqlx::PgPool;
 
 use common::Fixture;
-use common::add_library;
-use common::add_show;
-use common::fixture;
-use common::get;
-use common::item;
-use common::save_under;
 
 fn id(item: &Item) -> String {
     item.id.as_uuid().simple().to_string()
@@ -50,7 +44,7 @@ async fn with_images(f: &Fixture, item: &Item, images: Vec<ItemImage>) -> Item {
 async fn dto(f: &Fixture, item: &Item, query: &str) -> Value {
     let admin = f.users[0].simple();
     let uri = format!("/Items?userId={admin}&ids={}&{query}", id(item));
-    let (status, body) = get(f, "admin-token", &uri).await;
+    let (status, body) = common::get(f, "admin-token", &uri).await;
     assert_eq!(status, axum::http::StatusCode::OK, "{body}");
     let result: Value = serde_json::from_str(&body).expect("JSON");
     result["Items"][0].clone()
@@ -58,7 +52,7 @@ async fn dto(f: &Fixture, item: &Item, query: &str) -> Value {
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn own_images(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     let mut poster = image(ImageType::Primary, "/movies/poster.jpg", 1);
     poster.blurhash = Some("LKO2?U%2Tw=w".to_owned());
     let images = vec![
@@ -94,8 +88,8 @@ async fn own_images(pool: PgPool) {
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn episodes_inherit_from_season_and_series(pool: PgPool) {
-    let f = fixture(pool).await;
-    let (series, episodes) = add_show(&f).await;
+    let f = common::fixture(pool).await;
+    let (series, episodes) = common::add_show(&f).await;
     let series = with_images(
         &f,
         &series,
@@ -106,7 +100,7 @@ async fn episodes_inherit_from_season_and_series(pool: PgPool) {
         ],
     )
     .await;
-    let mut season = item(
+    let mut season = common::item(
         ItemKind::Season,
         "/kids/Bluey Show/Season 1",
         "Season 1",
@@ -117,7 +111,7 @@ async fn episodes_inherit_from_season_and_series(pool: PgPool) {
         image(ImageType::Logo, "/kids/show/season-logo.png", 4),
         image(ImageType::Thumb, "/kids/show/season-thumb.jpg", 5),
     ];
-    save_under(&f, &season, &series).await;
+    common::save_under(&f, &season, &series).await;
     let mut episode = episodes[0].clone();
     episode.links.season_id = Some(season.id);
     f.database.items().save(&episode).await.expect("saves");
@@ -169,27 +163,27 @@ async fn episodes_inherit_from_season_and_series(pool: PgPool) {
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn songs_use_album_and_artist(pool: PgPool) {
-    let f = fixture(pool).await;
-    let music = add_library(&f, "Music", LibraryType::Music).await;
-    let mut artist = item(ItemKind::MusicArtist, "/music/Band", "Band", Some(&music));
+    let f = common::fixture(pool).await;
+    let music = common::add_library(&f, "Music", LibraryType::Music).await;
+    let mut artist = common::item(ItemKind::MusicArtist, "/music/Band", "Band", Some(&music));
     artist.images = vec![image(ImageType::Backdrop, "/music/Band/fanart.jpg", 1)];
-    save_under(&f, &artist, &music).await;
-    let mut album = item(
+    common::save_under(&f, &artist, &music).await;
+    let mut album = common::item(
         ItemKind::MusicAlbum,
         "/music/Band/Album",
         "Album",
         Some(&artist),
     );
     album.images = vec![image(ImageType::Primary, "/music/Band/Album/cover.jpg", 2)];
-    save_under(&f, &album, &artist).await;
-    let mut song = item(
+    common::save_under(&f, &album, &artist).await;
+    let mut song = common::item(
         ItemKind::Audio,
         "/music/Band/Album/1.flac",
         "Song",
         Some(&album),
     );
     song.is_folder = false;
-    save_under(&f, &song, &album).await;
+    common::save_under(&f, &song, &album).await;
     let found = dto(&f, &song, "").await;
     assert_eq!(
         found["AlbumPrimaryImageTag"],
@@ -209,7 +203,7 @@ async fn songs_use_album_and_artist(pool: PgPool) {
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn libraries_owners_and_where_inheriting_stops(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     let kids = with_images(
         &f,
         &f.kids,
@@ -229,7 +223,7 @@ async fn libraries_owners_and_where_inheriting_stops(pool: PgPool) {
         bluey.get("ParentThumbItemId").is_none(),
         "never a library's thumb"
     );
-    let (_, episodes) = add_show(&f).await;
+    let (_, episodes) = common::add_show(&f).await;
     let episode = dto(&f, &episodes[1], "").await;
     assert!(
         episode.get("ParentLogoItemId").is_none(),
@@ -241,7 +235,7 @@ async fn libraries_owners_and_where_inheriting_stops(pool: PgPool) {
         vec![image(ImageType::Backdrop, "/movies/fanart.jpg", 3)],
     )
     .await;
-    let mut trailer = item(
+    let mut trailer = common::item(
         ItemKind::Trailer,
         "/movies/Heat-trailer.mkv",
         "Trailer",
@@ -261,7 +255,7 @@ async fn libraries_owners_and_where_inheriting_stops(pool: PgPool) {
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn primary_image_aspect_ratio(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     let ratio = |dto: &Value| dto["PrimaryImageAspectRatio"].as_f64();
     let mut poster = image(ImageType::Primary, "/movies/poster.jpg", 1);
     (poster.width, poster.height) = (400, 600);
@@ -287,7 +281,7 @@ async fn primary_image_aspect_ratio(pool: PgPool) {
     let bare = dto(&f, &f.bluey, field).await;
     assert_eq!(ratio(&bare), None, "no primary image");
 
-    let (series, episodes) = add_show(&f).await;
+    let (series, episodes) = common::add_show(&f).await;
     let mut series_poster = image(ImageType::Primary, "/kids/show/poster.jpg", 2);
     (series_poster.width, series_poster.height) = (680, 1000);
     with_images(&f, &series, vec![series_poster]).await;
@@ -315,7 +309,7 @@ async fn primary_image_aspect_ratio(pool: PgPool) {
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn people_photos(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     let credit = |name: &str| jf_core::ItemPerson {
         id: jf_core::person_id(
             name,

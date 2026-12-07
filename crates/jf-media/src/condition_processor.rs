@@ -341,10 +341,6 @@ mod tests {
     use super::AudioFacts;
     use super::ConditionError;
     use super::VideoFacts;
-    use super::audio_condition;
-    use super::image_condition;
-    use super::video_audio_condition;
-    use super::video_condition;
 
     fn condition(kind: Type, property: Property, value: &str, required: bool) -> ProfileCondition {
         ProfileCondition {
@@ -361,22 +357,22 @@ mod tests {
         value: &str,
         facts: &VideoFacts,
     ) -> Result<bool, ConditionError> {
-        video_condition(&condition(kind, property, value, true), facts)
+        super::video_condition(&condition(kind, property, value, true), facts)
     }
 
     #[test]
     fn unknown_values_meet_only_optional_conditions() {
         let facts = VideoFacts::default();
         let width = |required| condition(Type::LessThanEqual, Property::Width, "1920", required);
-        assert_eq!(video_condition(&width(true), &facts), Ok(false));
-        assert_eq!(video_condition(&width(false), &facts), Ok(true));
+        assert_eq!(super::video_condition(&width(true), &facts), Ok(false));
+        assert_eq!(super::video_condition(&width(false), &facts), Ok(true));
         let profile = condition(Type::Equals, Property::VideoProfile, "high", false);
         let empty = VideoFacts {
             profile: Some(String::new()),
             ..VideoFacts::default()
         };
         assert_eq!(
-            video_condition(&profile, &empty),
+            super::video_condition(&profile, &empty),
             Ok(true),
             "empty text is unknown"
         );
@@ -386,7 +382,7 @@ mod tests {
             ..VideoFacts::default()
         };
         assert_eq!(
-            video_condition(&range, &unknown),
+            super::video_condition(&range, &unknown),
             Ok(false),
             "Unknown counts as unknown"
         );
@@ -578,18 +574,18 @@ mod tests {
             ..AudioFacts::default()
         };
         let channels = condition(Type::LessThanEqual, Property::AudioChannels, "2", true);
-        assert_eq!(audio_condition(&channels, &facts), Ok(false));
+        assert_eq!(super::audio_condition(&channels, &facts), Ok(false));
         let profile = condition(Type::Equals, Property::AudioProfile, "lc", true);
-        assert_eq!(video_audio_condition(&profile, &facts), Ok(true));
+        assert_eq!(super::video_audio_condition(&profile, &facts), Ok(true));
         assert_eq!(
-            audio_condition(&profile, &facts),
+            super::audio_condition(&profile, &facts),
             Err(ConditionError::Property(Property::AudioProfile)),
             "no profile condition for audio files"
         );
         let secondary = condition(Type::Equals, Property::IsSecondaryAudio, "false", true);
-        assert_eq!(video_audio_condition(&secondary, &facts), Ok(true));
+        assert_eq!(super::video_audio_condition(&secondary, &facts), Ok(true));
         let width = condition(Type::LessThanEqual, Property::Width, "100", true);
-        assert_eq!(image_condition(&width, Some(80), None), Ok(true));
-        assert!(image_condition(&channels, Some(80), None).is_err());
+        assert_eq!(super::image_condition(&width, Some(80), None), Ok(true));
+        assert!(super::image_condition(&channels, Some(80), None).is_err());
     }
 }

@@ -4,7 +4,7 @@
 use axum::extract::State;
 use axum::http::Method;
 use axum::response::Response;
-use axum::routing::on;
+use axum::routing;
 use jf_core::ItemId;
 use jf_core::ItemKind;
 use jf_core::MediaType;
@@ -37,12 +37,12 @@ pub const FILTERS_ROUTES: &[ApiRoute] = &[
     ApiRoute {
         method: Method::GET,
         path: "/Items/Filters",
-        endpoint: |filter| on(filter, get_query_filters_legacy),
+        endpoint: |filter| routing::on(filter, get_query_filters_legacy),
     },
     ApiRoute {
         method: Method::GET,
         path: "/Items/Filters2",
-        endpoint: |filter| on(filter, get_query_filters),
+        endpoint: |filter| routing::on(filter, get_query_filters),
     },
 ];
 

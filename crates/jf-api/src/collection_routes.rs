@@ -7,7 +7,7 @@ use axum::http::Method;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Response;
-use axum::routing::on;
+use axum::routing;
 use chrono::Utc;
 use jf_core::Item;
 use jf_core::ItemId;
@@ -35,17 +35,17 @@ pub const COLLECTION_ROUTES: &[ApiRoute] = &[
     ApiRoute {
         method: Method::POST,
         path: "/Collections",
-        endpoint: |filter| on(filter, create_collection),
+        endpoint: |filter| routing::on(filter, create_collection),
     },
     ApiRoute {
         method: Method::POST,
         path: "/Collections/{collectionId}/Items",
-        endpoint: |filter| on(filter, add_items),
+        endpoint: |filter| routing::on(filter, add_items),
     },
     ApiRoute {
         method: Method::DELETE,
         path: "/Collections/{collectionId}/Items",
-        endpoint: |filter| on(filter, remove_items),
+        endpoint: |filter| routing::on(filter, remove_items),
     },
 ];
 

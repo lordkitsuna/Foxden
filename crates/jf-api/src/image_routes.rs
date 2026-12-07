@@ -15,7 +15,7 @@ use axum::http::Method;
 use axum::http::StatusCode;
 use axum::http::header;
 use axum::response::Response;
-use axum::routing::on;
+use axum::routing;
 use chrono::DateTime;
 use chrono::Utc;
 use jf_core::Item;
@@ -50,37 +50,37 @@ pub const IMAGE_ROUTES: &[ApiRoute] = &[
     ApiRoute {
         method: Method::GET,
         path: "/Items/{itemId}/Images",
-        endpoint: |filter| on(filter, image_infos),
+        endpoint: |filter| routing::on(filter, image_infos),
     },
     ApiRoute {
         method: Method::GET,
         path: "/Items/{itemId}/Images/{imageType}",
-        endpoint: |filter| on(filter, item_image),
+        endpoint: |filter| routing::on(filter, item_image),
     },
     ApiRoute {
         method: Method::HEAD,
         path: "/Items/{itemId}/Images/{imageType}",
-        endpoint: |filter| on(filter, item_image),
+        endpoint: |filter| routing::on(filter, item_image),
     },
     ApiRoute {
         method: Method::GET,
         path: "/Items/{itemId}/Images/{imageType}/{imageIndex}",
-        endpoint: |filter| on(filter, item_image_by_index),
+        endpoint: |filter| routing::on(filter, item_image_by_index),
     },
     ApiRoute {
         method: Method::HEAD,
         path: "/Items/{itemId}/Images/{imageType}/{imageIndex}",
-        endpoint: |filter| on(filter, item_image_by_index),
+        endpoint: |filter| routing::on(filter, item_image_by_index),
     },
     ApiRoute {
         method: Method::GET,
         path: LEGACY_PATH,
-        endpoint: |filter| on(filter, item_image_legacy),
+        endpoint: |filter| routing::on(filter, item_image_legacy),
     },
     ApiRoute {
         method: Method::HEAD,
         path: LEGACY_PATH,
-        endpoint: |filter| on(filter, item_image_legacy),
+        endpoint: |filter| routing::on(filter, item_image_legacy),
     },
 ];
 

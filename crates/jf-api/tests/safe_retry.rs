@@ -23,10 +23,6 @@ use serde_json::json;
 use sqlx::PgPool;
 
 use common::Fixture;
-use common::fixture;
-use common::get;
-use common::post;
-use common::send;
 
 const LIMITS: &str = "/rs/Playback/LearnedLimits";
 
@@ -77,7 +73,7 @@ fn profile() -> Value {
 /// PlaybackInfo for `item`: the session and whether it plays directly.
 async fn decide(f: &Fixture, item: &Item, query: &str) -> (String, bool) {
     let uri = format!("/Items/{}/PlaybackInfo{query}", item.id);
-    let (status, body) = post(f, "admin-token", &uri, &profile()).await;
+    let (status, body) = common::post(f, "admin-token", &uri, &profile()).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let info: Value = serde_json::from_str(&body).expect("JSON");
     let session = info["PlaySessionId"].as_str().expect("session").to_owned();
@@ -88,7 +84,8 @@ async fn decide(f: &Fixture, item: &Item, query: &str) -> (String, bool) {
 }
 
 async fn learned(f: &Fixture) -> Vec<Value> {
-    let (status, body) = get(f, "admin-token", &format!("{LIMITS}?deviceId=admin-dev")).await;
+    let (status, body) =
+        common::get(f, "admin-token", &format!("{LIMITS}?deviceId=admin-dev")).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let page: Value = serde_json::from_str(&body).expect("JSON");
     page["Items"].as_array().expect("items").clone()
@@ -101,18 +98,18 @@ async fn stop(f: &Fixture, item: &Item, session: &str, position: i64, failed: bo
         "PositionTicks": position,
         "Failed": failed
     });
-    let (status, body) = post(f, "admin-token", "/Sessions/Playing/Stopped", &report).await;
+    let (status, body) = common::post(f, "admin-token", "/Sessions/Playing/Stopped", &report).await;
     assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
 }
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn a_retry_takes_the_layer_back(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     remux(&f, &f.heat, "truehd").await;
     remux(&f, &f.alien, "dts").await;
     let (session, direct) = decide(&f, &f.heat, "").await;
     assert!(direct, "the AC-3 track plays");
-    let (_, body) = get(
+    let (_, body) = common::get(
         &f,
         "admin-token",
         &format!("/rs/Playback/Decisions?playSessionId={session}"),
@@ -137,7 +134,7 @@ async fn a_retry_takes_the_layer_back(pool: PgPool) {
     );
     let reset = format!("{LIMITS}?deviceId=admin-dev");
     assert_eq!(
-        send(&f, Method::DELETE, "admin-token", &reset, None)
+        common::send(&f, Method::DELETE, "admin-token", &reset, None)
             .await
             .0,
         StatusCode::NO_CONTENT
@@ -148,7 +145,7 @@ async fn a_retry_takes_the_layer_back(pool: PgPool) {
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn stop_reports(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     remux(&f, &f.heat, "truehd").await;
     let (session, _) = decide(&f, &f.heat, "").await;
     stop(&f, &f.heat, &session, 30 * 60 * 10_000_000, false).await;
@@ -164,7 +161,7 @@ async fn stop_reports(pool: PgPool) {
         "{LIMITS}?deviceId=admin-dev&layer=CompatibleAudioTrack&characteristic=mkv:truehd%3Eac3"
     );
     assert_eq!(
-        send(&f, Method::DELETE, "admin-token", &reset, None)
+        common::send(&f, Method::DELETE, "admin-token", &reset, None)
             .await
             .0,
         StatusCode::NO_CONTENT
@@ -173,14 +170,17 @@ async fn stop_reports(pool: PgPool) {
     let (session, _) = decide(&f, &f.heat, "").await;
     stop(&f, &f.heat, &session, 30 * 60 * 10_000_000, true).await;
     assert_eq!(learned(&f).await.len(), 1, "Failed");
-    let (status, _) = send(&f, Method::DELETE, "admin-token", LIMITS, None).await;
+    let (status, _) = common::send(&f, Method::DELETE, "admin-token", LIMITS, None).await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "deviceId is required");
-    assert_eq!(get(&f, "erin-token", LIMITS).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(
+        common::get(&f, "erin-token", LIMITS).await.0,
+        StatusCode::FORBIDDEN
+    );
 }
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn faithful_decisions_teach_nothing(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     remux(&f, &f.heat, "ac3").await;
     let (session, direct) = decide(&f, &f.heat, "").await;
     assert!(direct, "the default plays");
@@ -191,7 +191,7 @@ async fn faithful_decisions_teach_nothing(pool: PgPool) {
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn switched_off(pool: PgPool) {
-    let mut f = fixture(pool).await;
+    let mut f = common::fixture(pool).await;
     remux(&f, &f.heat, "truehd").await;
     f.database
         .learned_limits()
@@ -224,7 +224,7 @@ async fn switched_off(pool: PgPool) {
     );
     decide(&f, &f.heat, "?enableDirectPlay=false").await;
     assert_eq!(
-        get(&f, "admin-token", LIMITS).await.0,
+        common::get(&f, "admin-token", LIMITS).await.0,
         StatusCode::NOT_FOUND
     );
     let stored = f
@@ -246,7 +246,7 @@ async fn age(f: &Fixture, interval: &str) {
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn old_decisions_are_not_blamed(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     remux(&f, &f.heat, "truehd").await;
     decide(&f, &f.heat, "").await;
     age(&f, "31 minutes").await;
@@ -265,7 +265,7 @@ async fn old_decisions_are_not_blamed(pool: PgPool) {
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn the_named_session_is_blamed(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     remux(&f, &f.heat, "truehd").await;
     let (bolder, _) = decide(&f, &f.heat, "").await;
     let chosen = format!(
@@ -284,7 +284,7 @@ async fn the_named_session_is_blamed(pool: PgPool) {
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn direct_stream_off_is_a_retry_too(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     remux(&f, &f.heat, "truehd").await;
     decide(&f, &f.heat, "").await;
     decide(&f, &f.heat, "?enableDirectStream=false").await;

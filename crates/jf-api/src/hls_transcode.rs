@@ -11,21 +11,17 @@ use std::path::Path;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
-use std::time::SystemTime;
 
 use axum::http::StatusCode;
 use axum::response::Response;
 use jf_core::VideoType;
-use jf_core::md5_guid;
 use jf_core::mime_types;
 use jf_media::EncodingJob;
 use jf_media::adaptive_presets::PresetChoice;
-use jf_media::command_line::ChunkFiles;
-use jf_media::command_line::ChunkOutput;
 use jf_media::command_line::CommandLine;
 use jf_media::command_line::HlsOutput;
 use jf_media::command_line::TranscodeSettings;
-use jf_media::cpu_cores;
+use jf_media::encoder_preset::EncoderPreset;
 use jf_media::encoder_speeds::SpeedLearning;
 use jf_media::ffmpeg_binary::FfmpegBinary;
 use jf_media::ffmpeg_command::FfmpegCommand;
@@ -34,16 +30,12 @@ use jf_media::job_pacing::JobPacing;
 use jf_media::job_pacing::PacedStream;
 use jf_media::job_pacing::StreamInput;
 use jf_media::media_source::MediaProtocol;
-use jf_media::segment_workers::Chunk;
-use jf_media::segment_workers::ParallelPlan;
-use jf_media::transcode_manager;
 use jf_media::transcode_manager::JobFiles;
 use jf_media::transcode_manager::JobStart;
 use jf_media::transcode_manager::TranscodeManager;
 use jf_media::transcoding_job::JobIdentity;
 use jf_media::transcoding_job::TranscodingJob;
 use jf_media::transcoding_job::TranscodingJobKind;
-use jf_media::video_arguments::EncoderPreset;
 
 use crate::ApiError;
 use crate::AppState;
@@ -52,7 +44,10 @@ use crate::burn_in_files;
 use crate::encoding_settings::EncodingSettings;
 use crate::file_response;
 use crate::file_response::ServedFile;
+use crate::hls_files::HlsFiles;
+use crate::hls_parallel_plan;
 use crate::stream_routes;
+use crate::worker_logs::WorkerLogs;
 
 /// How often a request looks for its segment.
 const SEGMENT_POLL: Duration = Duration::from_millis(100);
@@ -75,90 +70,6 @@ pub struct SegmentRequest {
     pub extension: String,
 }
 
-/// Where a playback's ffmpeg writes.
-#[derive(Debug, Clone)]
-struct Output {
-    playlist: PathBuf,
-    extension: String,
-}
-
-impl Output {
-    /// `GetSegmentPath`: `<stem><index><ext>` beside the playlist.
-    fn segment(&self, index: i32) -> PathBuf {
-        let stem = self.stem();
-        self.playlist
-            .with_file_name(format!("{stem}{index}{}", self.extension))
-    }
-
-    fn stem(&self) -> String {
-        self.playlist
-            .file_stem()
-            .map(|stem| stem.to_string_lossy().into_owned())
-            .unwrap_or_default()
-    }
-
-    /// `GetLastTranscodingFile`: the segment written last.
-    async fn last_file(&self) -> Option<PathBuf> {
-        let directory = self.playlist.parent()?;
-        let prefix = self.stem().to_lowercase();
-        let mut entries = tokio::fs::read_dir(directory).await.ok()?;
-        let mut last: Option<(SystemTime, PathBuf)> = None;
-        while let Ok(Some(entry)) = entries.next_entry().await {
-            let path = entry.path();
-            let name = path
-                .file_name()
-                .map(|name| name.to_string_lossy().to_lowercase())
-                .unwrap_or_default();
-            if !name.starts_with(&prefix) || !name.ends_with(&self.extension) {
-                continue;
-            }
-            let Ok(modified) = entry
-                .metadata()
-                .await
-                .and_then(|metadata| metadata.modified())
-            else {
-                continue;
-            };
-            if last.as_ref().is_none_or(|(time, _)| modified > *time) {
-                last = Some((modified, path));
-            }
-        }
-        last.map(|(_, path)| path)
-    }
-
-    /// `GetCurrentTranscodingIndex`: the last segment's index while the
-    /// job runs.
-    async fn current_index(&self, manager: &TranscodeManager) -> Option<i32> {
-        let job = manager.job_for_path(&self.playlist, TranscodingJobKind::Hls)?;
-        if job.has_exited() {
-            return None;
-        }
-        if let Some(frontier) = job.parallel_frontier() {
-            return Some(frontier);
-        }
-        let file = self.last_file().await?;
-        let stem = file.file_stem()?.to_string_lossy().into_owned();
-        stem.get(self.stem().len()..)?.parse().ok()
-    }
-}
-
-/// `StreamingHelpers.GetOutputFilePath`: one output per media file, user
-/// agent, device and play session.
-fn output(call: &HlsCall, job: &EncodingJob, extension: &str) -> Output {
-    let data = format!(
-        "{}-{}-{}-{}",
-        job.media_source.path.as_deref().unwrap_or_default(),
-        call.user_agent(),
-        job.request.device_id.as_deref().unwrap_or_default(),
-        job.request.play_session_id.as_deref().unwrap_or_default()
-    );
-    let name = md5_guid(&data).simple().to_string();
-    Output {
-        playlist: call.state.transcode_folder().join(format!("{name}.m3u8")),
-        extension: extension.to_owned(),
-    }
-}
-
 /// `GetDynamicSegment` when the backend chain chose ffmpeg.
 ///
 /// # Errors
@@ -174,7 +85,7 @@ pub async fn segment(
         .clone()
         .ok_or_else(stream_routes::no_transcoder)?;
     let manager = Arc::clone(&state.transcodes);
-    let output = output(call, &job, &request.extension);
+    let output = HlsFiles::of(call, &job, &request.extension);
     let segment_path = output.segment(request.segment_id);
     if tokio::fs::try_exists(&segment_path).await.unwrap_or(false) {
         if let Some(step) = preset_step(call, &output, &request).await {
@@ -224,7 +135,7 @@ async fn restart_at(
     call: &HlsCall,
     job: &mut EncodingJob,
     ffmpeg: &FfmpegBinary,
-    output: &Output,
+    output: &HlsFiles,
     request: &SegmentRequest,
     current: Option<i32>,
 ) -> Result<Arc<TranscodingJob>, ApiError> {
@@ -278,7 +189,7 @@ struct PresetStep {
 /// faster one may redo the segment the client waits for.
 async fn preset_step(
     call: &HlsCall,
-    output: &Output,
+    output: &HlsFiles,
     request: &SegmentRequest,
 ) -> Option<PresetStep> {
     let state = &call.state;
@@ -305,7 +216,7 @@ async fn change_preset(
     call: &HlsCall,
     job: &EncodingJob,
     ffmpeg: &FfmpegBinary,
-    output: &Output,
+    output: &HlsFiles,
     request: &SegmentRequest,
     step: &PresetStep,
 ) -> Result<Arc<TranscodingJob>, ApiError> {
@@ -350,10 +261,10 @@ async fn change_preset(
 
 /// Where and how a job starts.
 #[derive(Debug, Clone)]
-struct StartAt {
-    segment_length: i32,
-    start_number: i32,
-    event_playlist: bool,
+pub(crate) struct StartAt {
+    pub(crate) segment_length: i32,
+    pub(crate) start_number: i32,
+    pub(crate) event_playlist: bool,
     /// The file to wait for (the playlist when `None`).
     wait_for: Option<PathBuf>,
     /// The preset a change during playback chose.
@@ -365,7 +276,7 @@ async fn start(
     call: &HlsCall,
     job: &EncodingJob,
     ffmpeg: &FfmpegBinary,
-    output: &Output,
+    output: &HlsFiles,
     at: StartAt,
 ) -> Result<Arc<TranscodingJob>, ApiError> {
     let state = &call.state;
@@ -387,7 +298,8 @@ async fn start(
     let logs = WorkerLogs::of(state, job);
     let _ = tokio::fs::create_dir_all(&logs.folder).await;
     let log_file = logs.next_file();
-    let parallel = parallel_plan(state, job, &at, &settings, ffmpeg, output, logs);
+    let parallel =
+        hls_parallel_plan::parallel_plan(state, job, &at, &settings, ffmpeg, output, logs);
     let (learning, playback_steps) = if parallel.is_some() {
         (None, None)
     } else {
@@ -423,147 +335,6 @@ async fn start(
             tracing::error!("{error}");
             ApiError::Exception(StatusCode::INTERNAL_SERVER_ERROR)
         })
-}
-
-const TICKS_PER_SECOND: i64 = 10_000_000;
-
-/// Where a job's ffmpeg (or each of its workers) logs.
-#[derive(Debug, Clone)]
-struct WorkerLogs {
-    folder: PathBuf,
-    prefix: &'static str,
-    source_id: String,
-}
-
-impl WorkerLogs {
-    fn of(state: &AppState, job: &EncodingJob) -> Self {
-        Self {
-            folder: state.environment.paths.log_dir.clone(),
-            prefix: log_prefix(job),
-            source_id: job
-                .request
-                .media_source_id
-                .clone()
-                .unwrap_or_else(|| job.media_source.id.clone()),
-        }
-    }
-
-    /// A new log file's path.
-    fn next_file(&self) -> PathBuf {
-        transcode_manager::ffmpeg_log_file(&self.folder, self.prefix, &self.source_id)
-    }
-}
-
-/// What a chunk's command is made from.
-struct ChunkCommandParts {
-    job: EncodingJob,
-    settings: TranscodeSettings,
-    version: Vec<u32>,
-    playlist: PathBuf,
-    segment_length: i32,
-    threads: usize,
-    /// The group's first segment (its chunk writes the shared files).
-    first: i32,
-    logs: WorkerLogs,
-}
-
-impl ChunkCommandParts {
-    /// The worker's command for `chunk`.
-    fn command(&self, chunk: Chunk) -> FfmpegCommand {
-        let segment_ticks = i64::from(self.segment_length) * TICKS_PER_SECOND;
-        let line = CommandLine {
-            job: &self.job,
-            settings: &self.settings,
-            ffmpeg_version: &self.version,
-        };
-        let start_ticks = i64::from(chunk.first) * segment_ticks;
-        let files = if chunk.first == self.first {
-            ChunkFiles::Shared
-        } else {
-            ChunkFiles::Own
-        };
-        let chunk_output = ChunkOutput {
-            start_ticks,
-            end_ticks: chunk
-                .count
-                .map(|count| i64::from(chunk.first + count) * segment_ticks),
-            threads: self.threads,
-            files,
-        };
-        let hls = HlsOutput {
-            playlist: &self.playlist,
-            segment_length: self.segment_length,
-            event_playlist: false,
-            start_number: i64::from(chunk.first),
-        };
-        FfmpegCommand {
-            arguments: line.hls_chunk(hls, chunk_output),
-            working_directory: None,
-            log_file: self.logs.next_file(),
-            runtime_ticks: self.job.media_source.run_time_ticks,
-            start_ticks: Some(start_ticks),
-        }
-    }
-}
-
-/// The segment-parallel plan for a job starting `at` (ADR 0024): HLS VOD
-/// video encodes with more than one chunk to go, when the host has room
-/// for several workers; their threads split the cores.
-fn parallel_plan(
-    state: &AppState,
-    job: &EncodingJob,
-    at: &StartAt,
-    settings: &TranscodeSettings,
-    ffmpeg: &FfmpegBinary,
-    output: &Output,
-    logs: WorkerLogs,
-) -> Option<ParallelPlan> {
-    let encodes = job.is_video_request && job.video_stream.is_some() && !job.copies_video();
-    if at.event_playlist || !encodes {
-        return None;
-    }
-    let options = state.config.transcoding();
-    let cores = cpu_cores::logical();
-    let others = state.transcodes.active_jobs().len();
-    let workers = options.segment_workers(cpu_cores::physical(), others);
-    let runtime = job.media_source.run_time_ticks.filter(|ticks| *ticks > 0)?;
-    let length = at.segment_length.max(1);
-    let segment_ticks = i64::from(length) * TICKS_PER_SECOND;
-    let end = i32::try_from((runtime + segment_ticks - 1) / segment_ticks).ok()?;
-    let chunk_seconds = i32::try_from(options.segment_parallel_chunk_seconds).unwrap_or(i32::MAX);
-    let chunk_segments = (chunk_seconds / length).max(1);
-    let first = at.start_number;
-    if workers < 2 || end - first <= chunk_segments {
-        return None;
-    }
-    tracing::info!(
-        workers,
-        chunk_segments,
-        first,
-        end,
-        "segment-parallel encode"
-    );
-    let parts = ChunkCommandParts {
-        job: job.clone(),
-        settings: settings.clone(),
-        version: ffmpeg.version.clone(),
-        playlist: output.playlist.clone(),
-        segment_length: length,
-        threads: (cores / workers).max(1),
-        first,
-        logs,
-    };
-    let segments = output.clone();
-    Some(ParallelPlan {
-        workers,
-        chunk_segments,
-        first,
-        end,
-        first_start_ticks: i64::from(first) * segment_ticks,
-        segment_ticks,
-        command: Arc::new(move |chunk| parts.command(chunk)),
-        segment_path: Arc::new(move |index| segments.segment(index)),
-    })
 }
 
 /// How a job's encoder preset is chosen, learned and changed.
@@ -604,16 +375,6 @@ fn plan_encoder(
     EncoderPlan {
         playback_steps: steppable.then_some(default),
         learning,
-    }
-}
-
-/// `FFmpeg.Transcode-`, or `Remux-`/`DirectStream-` when the video (and
-/// the audio) are copied.
-fn log_prefix(job: &EncodingJob) -> &'static str {
-    match (job.is_video_request, job.copies_video(), job.copies_audio()) {
-        (true, true, true) | (false, _, true) => "FFmpeg.Remux-",
-        (true, true, false) => "FFmpeg.DirectStream-",
-        _ => "FFmpeg.Transcode-",
     }
 }
 
@@ -679,7 +440,7 @@ impl Drop for SegmentServed {
 /// exists or ffmpeg has stopped) and sends it.
 async fn serve(
     call: &HlsCall,
-    output: &Output,
+    output: &HlsFiles,
     request: &SegmentRequest,
     running: Option<Arc<TranscodingJob>>,
     job: &EncodingJob,
@@ -714,7 +475,7 @@ async fn serve(
 
 /// Polls until segment `index` is complete or ffmpeg has stopped; a
 /// segment behind the encoder is complete already.
-async fn wait_until_complete(output: &Output, index: i32, running: &TranscodingJob) {
+async fn wait_until_complete(output: &HlsFiles, index: i32, running: &TranscodingJob) {
     let path = output.segment(index);
     let next = output.segment(index + 1);
     let exists = |path: &Path| std::fs::metadata(path).is_ok();
@@ -777,7 +538,7 @@ pub async fn live_playlist(
         .clone()
         .ok_or_else(stream_routes::no_transcoder)?;
     let manager = Arc::clone(&state.transcodes);
-    let output = output(call, &job, extension);
+    let output = HlsFiles::of(call, &job, extension);
     let mut started = None;
     if !tokio::fs::try_exists(&output.playlist)
         .await
@@ -833,7 +594,7 @@ async fn wait_for_segments(playlist: &Path, minimum: i32) {
 }
 
 /// `GetLivePlaylistText`: an fMP4 header found under the legacy route.
-fn live_text(text: &str, output: &Output) -> String {
+fn live_text(text: &str, output: &HlsFiles) -> String {
     if output.extension != ".mp4" {
         return text.to_owned();
     }

@@ -232,7 +232,8 @@ mod tests {
     use axum::body::Body;
     use axum::http::Request;
     use jf_model::JfGuid;
-    use jf_model::generated::enums::{ItemFields, SortOrder};
+    use jf_model::generated::enums::ItemFields;
+    use jf_model::generated::enums::SortOrder;
 
     use super::*;
 

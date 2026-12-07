@@ -107,11 +107,6 @@ fn same_language_tracks<'s>(
 
 #[cfg(test)]
 mod tests {
-    use jf_core::ItemId;
-    use jf_core::MediaStream;
-    use jf_core::MediaStreamType;
-
-    use super::better_track;
     use crate::MediaOptions;
     use crate::StreamBuilder;
     use crate::assumed_encoders::AssumedEncoders;
@@ -120,6 +115,9 @@ mod tests {
     use crate::device_profile::ProfileType;
     use crate::media_source::AudioIndexSource;
     use crate::media_source::MediaSource;
+    use jf_core::ItemId;
+    use jf_core::MediaStream;
+    use jf_core::MediaStreamType;
 
     fn track(index: i32, codec: &str, language: &str, is_default: bool) -> MediaStream {
         let mut stream = MediaStream::new(index, MediaStreamType::Audio);
@@ -164,14 +162,15 @@ mod tests {
     }
 
     fn better(options: &MediaOptions) -> Option<i32> {
-        let found = better_track(&StreamBuilder::new(&AssumedEncoders), options).expect("decides");
+        let found =
+            super::better_track(&StreamBuilder::new(&AssumedEncoders), options).expect("decides");
         found.map(|track| track.index)
     }
 
     #[test]
     fn same_language_track_that_plays() {
-        let found =
-            better_track(&StreamBuilder::new(&AssumedEncoders), &options()).expect("decides");
+        let found = super::better_track(&StreamBuilder::new(&AssumedEncoders), &options())
+            .expect("decides");
         let found = found.expect("a track");
         assert_eq!(
             (found.index, found.characteristic.as_str()),

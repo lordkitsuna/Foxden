@@ -1,10 +1,9 @@
 //! Jellyfin's ignore rule tests (`IgnorePatternsTests`,
 //! `CoreResolutionIgnoreRuleTest`, `DotIgnoreIgnoreRuleTest`).
 
+use jf_library::ignore;
 use jf_library::ignore::DotIgnoreRules;
 use jf_library::ignore::ParentKind;
-use jf_library::ignore::is_core_ignored;
-use jf_library::ignore::is_ignored_path;
 
 #[test]
 fn path_ignored() {
@@ -37,7 +36,7 @@ fn path_ignored() {
         ("/movies/.zfs/snapshot/AutoM-2023-09", true),
     ];
     for (path, expected) in cases {
-        assert_eq!(is_ignored_path(path), expected, "{path}");
+        assert_eq!(ignore::is_ignored_path(path), expected, "{path}");
     }
 }
 
@@ -49,11 +48,11 @@ fn path_ignored() {
 #[test]
 fn test_top_level_directory() {
     assert!(
-        !is_core_ignored("Series/Extras", true, ParentKind::Library),
+        !ignore::is_core_ignored("Series/Extras", true, ParentKind::Library),
         "top level"
     );
     assert!(
-        !is_core_ignored("Series/Extras/Extras", true, ParentKind::Library),
+        !ignore::is_core_ignored("Series/Extras/Extras", true, ParentKind::Library),
         "top parent"
     );
 }
@@ -61,15 +60,15 @@ fn test_top_level_directory() {
 #[test]
 fn test_ignore_patterns() {
     assert!(
-        !is_core_ignored("/Media/big.jpg", false, ParentKind::Folder),
+        !ignore::is_core_ignored("/Media/big.jpg", false, ParentKind::Folder),
         "big"
     );
     assert!(
-        is_core_ignored("/Media/small.jpg", false, ParentKind::Folder),
+        ignore::is_core_ignored("/Media/small.jpg", false, ParentKind::Folder),
         "small"
     );
     assert!(
-        is_core_ignored("/Media/small.jpg", false, ParentKind::Library),
+        ignore::is_core_ignored("/Media/small.jpg", false, ParentKind::Library),
         "patterns first"
     );
 }
@@ -77,19 +76,19 @@ fn test_ignore_patterns() {
 #[test]
 fn test_extras_types_folder_names() {
     assert!(
-        !is_core_ignored("/Movies/Up/extras", true, ParentKind::Library),
+        !ignore::is_core_ignored("/Movies/Up/extras", true, ParentKind::Library),
         "top level"
     );
     assert!(
-        is_core_ignored("/Movies/Up/extras", true, ParentKind::Folder),
+        ignore::is_core_ignored("/Movies/Up/extras", true, ParentKind::Folder),
         "below it"
     );
     assert!(
-        is_core_ignored("/Movies/Up/Trailers", true, ParentKind::Folder),
+        ignore::is_core_ignored("/Movies/Up/Trailers", true, ParentKind::Folder),
         "any extras name"
     );
     assert!(
-        !is_core_ignored("/Movies/Up/extras", false, ParentKind::Folder),
+        !ignore::is_core_ignored("/Movies/Up/extras", false, ParentKind::Folder),
         "files keep it"
     );
 }
@@ -97,19 +96,19 @@ fn test_extras_types_folder_names() {
 #[test]
 fn test_theme_song() {
     assert!(
-        !is_core_ignored("/Movies/Up/intro.mp3", false, ParentKind::Folder),
+        !ignore::is_core_ignored("/Movies/Up/intro.mp3", false, ParentKind::Folder),
         "intro"
     );
     assert!(
-        is_core_ignored("/Movies/Up/theme.mp3", false, ParentKind::Folder),
+        ignore::is_core_ignored("/Movies/Up/theme.mp3", false, ParentKind::Folder),
         "theme"
     );
     assert!(
-        is_core_ignored("/Movies/Up/Theme.FLAC", false, ParentKind::Library),
+        ignore::is_core_ignored("/Movies/Up/Theme.FLAC", false, ParentKind::Library),
         "case"
     );
     assert!(
-        !is_core_ignored("/Movies/Up/theme.mkv", false, ParentKind::Folder),
+        !ignore::is_core_ignored("/Movies/Up/theme.mkv", false, ParentKind::Folder),
         "video"
     );
 }

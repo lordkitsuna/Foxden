@@ -10,7 +10,7 @@ use axum::http::Method;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Response;
-use axum::routing::on;
+use axum::routing;
 use chrono::Utc;
 use jf_core::ItemId;
 use jf_core::MetadataRefreshMode;
@@ -48,57 +48,57 @@ pub const ITEM_LOOKUP_ROUTES: &[ApiRoute] = &[
     ApiRoute {
         method: Method::GET,
         path: "/Items/{itemId}/ExternalIdInfos",
-        endpoint: |filter| on(filter, external_id_infos),
+        endpoint: |filter| routing::on(filter, external_id_infos),
     },
     ApiRoute {
         method: Method::POST,
         path: "/Items/RemoteSearch/Apply/{itemId}",
-        endpoint: |filter| on(filter, apply_search_result),
+        endpoint: |filter| routing::on(filter, apply_search_result),
     },
     ApiRoute {
         method: Method::POST,
         path: "/Items/RemoteSearch/Book",
-        endpoint: |filter| on(filter, search_books),
+        endpoint: |filter| routing::on(filter, search_books),
     },
     ApiRoute {
         method: Method::POST,
         path: "/Items/RemoteSearch/BoxSet",
-        endpoint: |filter| on(filter, search_box_sets),
+        endpoint: |filter| routing::on(filter, search_box_sets),
     },
     ApiRoute {
         method: Method::POST,
         path: "/Items/RemoteSearch/Movie",
-        endpoint: |filter| on(filter, search_movies),
+        endpoint: |filter| routing::on(filter, search_movies),
     },
     ApiRoute {
         method: Method::POST,
         path: "/Items/RemoteSearch/MusicAlbum",
-        endpoint: |filter| on(filter, search_albums),
+        endpoint: |filter| routing::on(filter, search_albums),
     },
     ApiRoute {
         method: Method::POST,
         path: "/Items/RemoteSearch/MusicArtist",
-        endpoint: |filter| on(filter, search_artists),
+        endpoint: |filter| routing::on(filter, search_artists),
     },
     ApiRoute {
         method: Method::POST,
         path: "/Items/RemoteSearch/MusicVideo",
-        endpoint: |filter| on(filter, search_music_videos),
+        endpoint: |filter| routing::on(filter, search_music_videos),
     },
     ApiRoute {
         method: Method::POST,
         path: "/Items/RemoteSearch/Person",
-        endpoint: |filter| on(filter, search_people),
+        endpoint: |filter| routing::on(filter, search_people),
     },
     ApiRoute {
         method: Method::POST,
         path: "/Items/RemoteSearch/Series",
-        endpoint: |filter| on(filter, search_series),
+        endpoint: |filter| routing::on(filter, search_series),
     },
     ApiRoute {
         method: Method::POST,
         path: "/Items/RemoteSearch/Trailer",
-        endpoint: |filter| on(filter, search_trailers),
+        endpoint: |filter| routing::on(filter, search_trailers),
     },
 ];
 

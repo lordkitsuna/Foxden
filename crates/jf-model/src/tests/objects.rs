@@ -1,7 +1,8 @@
 //! Generated object structs: names, defaults, nesting, recursion.
 
 use crate::generated::enums::BaseItemKind;
-use crate::generated::objects::{ActivityLogEntry, BaseItemDto};
+use crate::generated::objects::ActivityLogEntry;
+use crate::generated::objects::BaseItemDto;
 
 #[test]
 fn object_struct_names_default_and_unknown_fields() {

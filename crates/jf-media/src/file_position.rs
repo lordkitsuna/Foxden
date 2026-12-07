@@ -28,8 +28,6 @@ mod tests {
     use jf_core::MediaStream;
     use jf_core::MediaStreamType;
 
-    use super::file_position;
-
     fn stream(index: i32, path: Option<&str>) -> MediaStream {
         let mut stream = MediaStream::new(index, MediaStreamType::Subtitle);
         stream.path = path.map(str::to_owned);
@@ -47,18 +45,18 @@ mod tests {
             stream(4, None),
             stream(5, None),
         ];
-        assert_eq!(file_position(&streams, 0), Some(0));
+        assert_eq!(super::file_position(&streams, 0), Some(0));
         assert_eq!(
-            file_position(&streams, 2),
+            super::file_position(&streams, 2),
             Some(1),
             "second track of the .mks"
         );
         assert_eq!(
-            file_position(&streams, 3),
+            super::file_position(&streams, 3),
             Some(0),
             "the video's first stream"
         );
-        assert_eq!(file_position(&streams, 5), Some(2));
-        assert_eq!(file_position(&streams, 9), None);
+        assert_eq!(super::file_position(&streams, 5), Some(2));
+        assert_eq!(super::file_position(&streams, 9), None);
     }
 }

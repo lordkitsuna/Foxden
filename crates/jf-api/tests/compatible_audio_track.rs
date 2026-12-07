@@ -20,9 +20,6 @@ use serde_json::json;
 use sqlx::PgPool;
 
 use common::Fixture;
-use common::fixture;
-use common::get;
-use common::post;
 
 fn track(index: i32, codec: &str, language: &str, is_default: bool) -> MediaStream {
     let mut stream = MediaStream::new(index, MediaStreamType::Audio);
@@ -75,14 +72,14 @@ fn profile() -> Value {
 
 async fn decide(f: &Fixture, query: &str) -> Value {
     let uri = format!("/Items/{}/PlaybackInfo{query}", f.heat.id);
-    let (status, body) = post(f, "admin-token", &uri, &profile()).await;
+    let (status, body) = common::post(f, "admin-token", &uri, &profile()).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     serde_json::from_str(&body).expect("JSON")
 }
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn plays_the_compatible_track(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     remux_heat(&f).await;
     let info = decide(&f, "").await;
     let source = &info["MediaSources"][0];
@@ -93,7 +90,7 @@ async fn plays_the_compatible_track(pool: PgPool) {
     );
     assert!(source.get("TranscodingUrl").is_none());
     let session = info["PlaySessionId"].as_str().expect("session");
-    let (_, body) = get(
+    let (_, body) = common::get(
         &f,
         "admin-token",
         &format!("/rs/Playback/Decisions?playSessionId={session}"),
@@ -119,7 +116,7 @@ async fn plays_the_compatible_track(pool: PgPool) {
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn switched_off(pool: PgPool) {
-    let mut f = fixture(pool).await;
+    let mut f = common::fixture(pool).await;
     remux_heat(&f).await;
     let dirs = tempfile::tempdir().expect("config");
     std::fs::write(

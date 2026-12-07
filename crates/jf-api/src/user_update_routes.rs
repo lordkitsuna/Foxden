@@ -7,7 +7,7 @@ use axum::http::Method;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Response;
-use axum::routing::on;
+use axum::routing;
 use chrono::Local;
 use chrono::Utc;
 use jf_auth::AuthorizationInfo;
@@ -45,22 +45,22 @@ pub const USER_UPDATE_ROUTES: &[ApiRoute] = &[
     ApiRoute {
         method: Method::POST,
         path: "/Users",
-        endpoint: |filter| on(filter, update_user),
+        endpoint: |filter| routing::on(filter, update_user),
     },
     ApiRoute {
         method: Method::POST,
         path: "/Users/Password",
-        endpoint: |filter| on(filter, update_password),
+        endpoint: |filter| routing::on(filter, update_password),
     },
     ApiRoute {
         method: Method::POST,
         path: "/Users/Configuration",
-        endpoint: |filter| on(filter, update_configuration),
+        endpoint: |filter| routing::on(filter, update_configuration),
     },
     ApiRoute {
         method: Method::POST,
         path: "/Users/{userId}/Policy",
-        endpoint: |filter| on(filter, update_policy),
+        endpoint: |filter| routing::on(filter, update_policy),
     },
 ];
 
@@ -70,22 +70,22 @@ pub const HIDDEN_USER_UPDATE_ROUTES: &[ApiRoute] = &[
     ApiRoute {
         method: Method::POST,
         path: "/Users/{userId}",
-        endpoint: |filter| on(filter, update_user_legacy),
+        endpoint: |filter| routing::on(filter, update_user_legacy),
     },
     ApiRoute {
         method: Method::POST,
         path: "/Users/{userId}/Password",
-        endpoint: |filter| on(filter, update_password_legacy),
+        endpoint: |filter| routing::on(filter, update_password_legacy),
     },
     ApiRoute {
         method: Method::POST,
         path: "/Users/{userId}/Configuration",
-        endpoint: |filter| on(filter, update_configuration_legacy),
+        endpoint: |filter| routing::on(filter, update_configuration_legacy),
     },
     ApiRoute {
         method: Method::POST,
         path: "/Users/{userId}/EasyPassword",
-        endpoint: |filter| on(filter, update_easy_password),
+        endpoint: |filter| routing::on(filter, update_easy_password),
     },
 ];
 

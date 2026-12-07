@@ -21,9 +21,6 @@ use serde_json::json;
 use sqlx::PgPool;
 
 use common::Fixture;
-use common::fixture;
-use common::get;
-use common::post;
 
 const DECISIONS: &str = "/rs/Playback/Decisions";
 
@@ -72,7 +69,7 @@ fn profile(container: &str) -> Value {
 /// Posts PlaybackInfo for Heat; the play session id.
 async fn play(f: &Fixture, container: &str) -> String {
     let uri = format!("/Items/{}/PlaybackInfo", f.heat.id);
-    let (status, body) = post(f, "admin-token", &uri, &profile(container)).await;
+    let (status, body) = common::post(f, "admin-token", &uri, &profile(container)).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     parse(&body)["PlaySessionId"]
         .as_str()
@@ -81,7 +78,7 @@ async fn play(f: &Fixture, container: &str) -> String {
 }
 
 async fn decisions(f: &Fixture, query: &str) -> Vec<Value> {
-    let (status, body) = get(f, "admin-token", &format!("{DECISIONS}{query}")).await;
+    let (status, body) = common::get(f, "admin-token", &format!("{DECISIONS}{query}")).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let page = parse(&body);
     let items = page["Items"].as_array().expect("items").clone();
@@ -95,9 +92,9 @@ async fn decisions(f: &Fixture, query: &str) -> Vec<Value> {
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn playback_info_records(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     surround_heat(&f).await;
-    let (status, _) = get(
+    let (status, _) = common::get(
         &f,
         "admin-token",
         &format!("/Items/{}/PlaybackInfo", f.heat.id),
@@ -134,7 +131,7 @@ async fn playback_info_records(pool: PgPool) {
     );
     let on = json!({"Enabled": true});
     assert_eq!(
-        post(&f, "admin-token", "/rs/Playback/StereoDownmix", &on)
+        common::post(&f, "admin-token", "/rs/Playback/StereoDownmix", &on)
             .await
             .0,
         StatusCode::NO_CONTENT
@@ -151,7 +148,7 @@ async fn playback_info_records(pool: PgPool) {
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn filters_and_access(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     surround_heat(&f).await;
     play(&f, "mkv").await;
     play(&f, "mkv").await;
@@ -166,20 +163,23 @@ async fn filters_and_access(pool: PgPool) {
         assert_eq!(decisions(&f, &query).await.len(), count, "{query}");
     }
     for query in ["?limit=0", "?limit=1001", "?limit=x", "?userId=x"] {
-        let (status, _) = get(&f, "admin-token", &format!("{DECISIONS}{query}")).await;
+        let (status, _) = common::get(&f, "admin-token", &format!("{DECISIONS}{query}")).await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{query}");
     }
     assert_eq!(
-        get(&f, "erin-token", DECISIONS).await.0,
+        common::get(&f, "erin-token", DECISIONS).await.0,
         StatusCode::FORBIDDEN,
         "administrators only"
     );
-    assert_eq!(get(&f, "key-token", DECISIONS).await.0, StatusCode::OK);
+    assert_eq!(
+        common::get(&f, "key-token", DECISIONS).await.0,
+        StatusCode::OK
+    );
 }
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn universal_audio_records(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     let mut song = common::item(ItemKind::Audio, "/music/song.flac", "Song", Some(&f.movies));
     song.media_type = Some(MediaType::Audio);
     song.is_folder = false;
@@ -202,7 +202,7 @@ async fn universal_audio_records(pool: PgPool) {
         .save_media(&[&media])
         .await
         .expect("media");
-    let (status, _) = get(
+    let (status, _) = common::get(
         &f,
         "admin-token",
         &format!("/Audio/{}/universal?container=flac", song.id),
@@ -216,7 +216,7 @@ async fn universal_audio_records(pool: PgPool) {
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn switched_off(pool: PgPool) {
-    let mut f = fixture(pool).await;
+    let mut f = common::fixture(pool).await;
     surround_heat(&f).await;
     let dirs = tempfile::tempdir().expect("config");
     std::fs::write(
@@ -237,7 +237,7 @@ async fn switched_off(pool: PgPool) {
     f.app = jf_api::api_router(state);
     play(&f, "mkv").await;
     assert_eq!(
-        get(&f, "admin-token", DECISIONS).await.0,
+        common::get(&f, "admin-token", DECISIONS).await.0,
         StatusCode::NOT_FOUND
     );
     let stored: i64 = sqlx::query_scalar("SELECT count(*) FROM playback_decisions")

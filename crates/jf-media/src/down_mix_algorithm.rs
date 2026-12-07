@@ -115,7 +115,6 @@ mod tests {
     use jf_core::MediaStreamType;
 
     use super::DownMixAlgorithm;
-    use super::channel_layout;
 
     fn audio(layout: Option<&str>, channels: Option<i32>) -> MediaStream {
         let mut stream = MediaStream::new(1, MediaStreamType::Audio);
@@ -126,16 +125,16 @@ mod tests {
 
     #[test]
     fn layouts() {
-        assert_eq!(channel_layout(&audio(Some("5.1"), Some(6))), "5.1");
+        assert_eq!(super::channel_layout(&audio(Some("5.1"), Some(6))), "5.1");
         assert_eq!(
-            channel_layout(&audio(Some("quad"), Some(4))),
+            super::channel_layout(&audio(Some("quad"), Some(4))),
             "quad",
             "not guessed"
         );
-        assert_eq!(channel_layout(&audio(Some("7.1"), Some(8))), "7.1");
-        assert_eq!(channel_layout(&audio(None, Some(6))), "5.1");
-        assert_eq!(channel_layout(&audio(None, Some(3))), "2.1");
-        assert_eq!(channel_layout(&audio(None, None)), "");
+        assert_eq!(super::channel_layout(&audio(Some("7.1"), Some(8))), "7.1");
+        assert_eq!(super::channel_layout(&audio(None, Some(6))), "5.1");
+        assert_eq!(super::channel_layout(&audio(None, Some(3))), "2.1");
+        assert_eq!(super::channel_layout(&audio(None, None)), "");
     }
 
     #[test]

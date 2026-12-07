@@ -25,7 +25,6 @@ use sqlx::PgPool;
 use tower::ServiceExt;
 
 use common::Fixture;
-use common::fixture;
 
 const CLIP: &str = "h264_aac_subs.mkv";
 
@@ -245,7 +244,7 @@ fn write(name: &str, bytes: &[u8]) -> PathBuf {
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn fmp4_segments_carry_the_source_packets(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     clip_heat(&f).await;
     let uris = segment_uris(&f, "&SegmentContainer=mp4").await;
     assert!(uris[0].contains("/hls1/main/-1.mp4?"), "{}", uris[0]);
@@ -259,7 +258,7 @@ async fn fmp4_segments_carry_the_source_packets(pool: PgPool) {
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn sidecars_shift_the_stream_numbers(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     clip_heat(&f).await;
     add_sidecar(&f).await;
     let uris = segment_uris(&f, "&SegmentContainer=mp4").await;
@@ -275,7 +274,7 @@ async fn sidecars_shift_the_stream_numbers(pool: PgPool) {
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn ts_segments_carry_every_packet(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     clip_heat(&f).await;
     let uris = segment_uris(&f, "").await;
     assert!(uris[0].contains("/hls1/main/0.ts?"), "{}", uris[0]);
@@ -291,7 +290,7 @@ async fn ts_segments_carry_every_packet(pool: PgPool) {
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn segment_requests_jellyfin_refuses(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     clip_heat(&f).await;
     let id = f.heat.id;
     let ticks = "&runtimeTicks=0&actualSegmentLengthTicks=10000000";
@@ -334,7 +333,7 @@ async fn segment_requests_jellyfin_refuses(pool: PgPool) {
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn audio_hls_remuxes_an_audio_file(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     let path = media("aac_stereo.mka");
     store_as_heat(&f, &path, MediaType::Audio).await;
     let source = f.heat.id.as_uuid().simple();

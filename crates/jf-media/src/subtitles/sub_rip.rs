@@ -404,7 +404,6 @@ fn is_valid_time_code(line: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::SubRip;
-    use super::is_valid_time_code;
 
     fn lines(text: &str) -> Vec<String> {
         text.lines().map(str::to_owned).collect()
@@ -412,9 +411,9 @@ mod tests {
 
     #[test]
     fn time_code_lines() {
-        assert!(is_valid_time_code("00:02:17,440 --> 00:02:20,375"));
+        assert!(super::is_valid_time_code("00:02:17,440 --> 00:02:20,375"));
         assert!(
-            !is_valid_time_code("00:02:17,440 -> 00:02:20,375"),
+            !super::is_valid_time_code("00:02:17,440 -> 00:02:20,375"),
             "repairs come first"
         );
         let loader = SubRip::load(&lines("1\n04:48,460 --> 04:52,364\nshort hours\n"));

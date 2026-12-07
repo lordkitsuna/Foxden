@@ -7,7 +7,7 @@ use axum::Router;
 use axum::body::Body;
 use axum::http::Request;
 use axum::http::StatusCode;
-use axum::routing::get;
+use axum::routing;
 use jf_api::AppState;
 use jf_api::Authorized;
 use jf_api::ClientOrigin;
@@ -101,19 +101,19 @@ async fn fixture(pool: PgPool) -> Fixture {
     let app = Router::new()
         .route(
             "/default",
-            get(|_: Authorized<DefaultPolicy>| async { "ok" }),
+            routing::get(|_: Authorized<DefaultPolicy>| async { "ok" }),
         )
         .route(
             "/admin",
-            get(|_: Authorized<RequiresElevation>| async { "ok" }),
+            routing::get(|_: Authorized<RequiresElevation>| async { "ok" }),
         )
         .route(
             "/setup",
-            get(|_: Authorized<FirstTimeSetupOrElevated>| async { "ok" }),
+            routing::get(|_: Authorized<FirstTimeSetupOrElevated>| async { "ok" }),
         )
         .route(
             "/local",
-            get(|_: Authorized<LocalAccessOrRequiresElevation>| async { "ok" }),
+            routing::get(|_: Authorized<LocalAccessOrRequiresElevation>| async { "ok" }),
         )
         .with_state(state);
     Fixture {

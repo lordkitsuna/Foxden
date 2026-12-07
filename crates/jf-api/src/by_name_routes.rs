@@ -8,7 +8,7 @@ use axum::extract::Path;
 use axum::extract::State;
 use axum::http::Method;
 use axum::response::Response;
-use axum::routing::on;
+use axum::routing;
 use jf_core::Item;
 use jf_core::ItemId;
 use jf_core::ItemKind;
@@ -44,57 +44,57 @@ pub const BY_NAME_ROUTES: &[ApiRoute] = &[
     ApiRoute {
         method: Method::GET,
         path: "/Genres",
-        endpoint: |filter| on(filter, get_genres),
+        endpoint: |filter| routing::on(filter, get_genres),
     },
     ApiRoute {
         method: Method::GET,
         path: "/Genres/{genreName}",
-        endpoint: |filter| on(filter, get_genre),
+        endpoint: |filter| routing::on(filter, get_genre),
     },
     ApiRoute {
         method: Method::GET,
         path: "/MusicGenres",
-        endpoint: |filter| on(filter, get_music_genres),
+        endpoint: |filter| routing::on(filter, get_music_genres),
     },
     ApiRoute {
         method: Method::GET,
         path: "/MusicGenres/{genreName}",
-        endpoint: |filter| on(filter, get_music_genre),
+        endpoint: |filter| routing::on(filter, get_music_genre),
     },
     ApiRoute {
         method: Method::GET,
         path: "/Studios",
-        endpoint: |filter| on(filter, get_studios),
+        endpoint: |filter| routing::on(filter, get_studios),
     },
     ApiRoute {
         method: Method::GET,
         path: "/Studios/{name}",
-        endpoint: |filter| on(filter, get_studio),
+        endpoint: |filter| routing::on(filter, get_studio),
     },
     ApiRoute {
         method: Method::GET,
         path: "/Persons",
-        endpoint: |filter| on(filter, get_persons),
+        endpoint: |filter| routing::on(filter, get_persons),
     },
     ApiRoute {
         method: Method::GET,
         path: "/Artists",
-        endpoint: |filter| on(filter, get_artists),
+        endpoint: |filter| routing::on(filter, get_artists),
     },
     ApiRoute {
         method: Method::GET,
         path: "/Artists/AlbumArtists",
-        endpoint: |filter| on(filter, get_album_artists),
+        endpoint: |filter| routing::on(filter, get_album_artists),
     },
     ApiRoute {
         method: Method::GET,
         path: "/Artists/{name}",
-        endpoint: |filter| on(filter, get_artist_by_name),
+        endpoint: |filter| routing::on(filter, get_artist_by_name),
     },
     ApiRoute {
         method: Method::GET,
         path: "/Persons/{name}",
-        endpoint: |filter| on(filter, get_person),
+        endpoint: |filter| routing::on(filter, get_person),
     },
 ];
 

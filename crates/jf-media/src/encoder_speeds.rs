@@ -15,7 +15,7 @@ use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::MutexGuard;
 
-use crate::video_arguments::EncoderPreset;
+use crate::encoder_preset::EncoderPreset;
 
 /// How much a new run counts against what is known.
 const NEW_WEIGHT: f32 = 0.3;
@@ -217,7 +217,7 @@ pub fn host_fingerprint(ffmpeg_version: &[u32]) -> String {
 mod tests {
     use super::EncoderSpeeds;
     use super::SpeedKey;
-    use crate::video_arguments::EncoderPreset;
+    use crate::encoder_preset::EncoderPreset;
 
     fn key(preset: EncoderPreset) -> SpeedKey {
         SpeedKey {

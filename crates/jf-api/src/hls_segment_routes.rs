@@ -16,7 +16,7 @@ use axum::http::StatusCode;
 use axum::http::request::Parts;
 use axum::response::IntoResponse;
 use axum::response::Response;
-use axum::routing::on;
+use axum::routing;
 use jf_core::mime_types;
 use jf_media::transcode_manager::JobFiles;
 use jf_media::transcoding_job::TranscodingJobKind;
@@ -39,27 +39,27 @@ pub const HLS_SEGMENT_ROUTES: &[ApiRoute] = &[
     ApiRoute {
         method: Method::GET,
         path: "/Audio/{itemId}/hls/{segmentId}/stream.mp3",
-        endpoint: |filter| on(filter, legacy_audio_segment),
+        endpoint: |filter| routing::on(filter, legacy_audio_segment),
     },
     ApiRoute {
         method: Method::GET,
         path: "/Audio/{itemId}/hls/{segmentId}/stream.aac",
-        endpoint: |filter| on(filter, legacy_audio_segment),
+        endpoint: |filter| routing::on(filter, legacy_audio_segment),
     },
     ApiRoute {
         method: Method::GET,
         path: "/Videos/{itemId}/hls/{playlistId}/stream.m3u8",
-        endpoint: |filter| on(filter, legacy_playlist),
+        endpoint: |filter| routing::on(filter, legacy_playlist),
     },
     ApiRoute {
         method: Method::GET,
         path: "/Videos/{itemId}/hls/{playlistId}/{segmentId}.{segmentContainer}",
-        endpoint: |filter| on(filter, legacy_video_segment),
+        endpoint: |filter| routing::on(filter, legacy_video_segment),
     },
     ApiRoute {
         method: Method::DELETE,
         path: "/Videos/ActiveEncodings",
-        endpoint: |filter| on(filter, stop_encoding),
+        endpoint: |filter| routing::on(filter, stop_encoding),
     },
 ];
 

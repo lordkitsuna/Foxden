@@ -12,11 +12,14 @@
 use jf_core::MediaStream;
 
 use crate::device_profile::VideoRangeType;
+use crate::encoder_preset::EncoderPreset;
 use crate::encoding_job::COPY;
 use crate::encoding_job::EncodingJob;
 use crate::file_position;
 use crate::hdr_metadata_removal::HdrMetadataRemoval;
 use crate::subtitle_format;
+use crate::video_encoding_settings::DeinterlaceMethod;
+use crate::video_encoding_settings::VideoEncodingSettings;
 use crate::video_range;
 use crate::video_range::VideoRange;
 
@@ -45,141 +48,6 @@ const SVT_AV1_PARAMS_VERSION: [u32; 2] = [5, 1];
 const X265_BFRAMES_VERSION: [u32; 3] = [7, 0, 1];
 /// The colour properties every SDR output is tagged with.
 const SDR_PROPERTIES: &str = "setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709";
-
-/// `EncoderPreset`, slowest to fastest after `Auto`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum EncoderPreset {
-    Auto,
-    Placebo,
-    Veryslow,
-    Slower,
-    Slow,
-    Medium,
-    Fast,
-    Faster,
-    Veryfast,
-    Superfast,
-    Ultrafast,
-}
-
-impl EncoderPreset {
-    /// The x264/x265 name (`Auto` means veryfast).
-    #[must_use]
-    pub fn x26x_name(self) -> &'static str {
-        match self {
-            Self::Auto | Self::Veryfast => "veryfast",
-            Self::Placebo => "placebo",
-            Self::Veryslow => "veryslow",
-            Self::Slower => "slower",
-            Self::Slow => "slow",
-            Self::Medium => "medium",
-            Self::Fast => "fast",
-            Self::Faster => "faster",
-            Self::Superfast => "superfast",
-            Self::Ultrafast => "ultrafast",
-        }
-    }
-
-    /// The preset an x264/x265 name stands for.
-    #[must_use]
-    pub fn from_x26x_name(name: &str) -> Option<Self> {
-        let all = [
-            Self::Placebo,
-            Self::Veryslow,
-            Self::Slower,
-            Self::Slow,
-            Self::Medium,
-            Self::Fast,
-            Self::Faster,
-            Self::Veryfast,
-            Self::Superfast,
-            Self::Ultrafast,
-        ];
-        all.into_iter()
-            .find(|preset| preset.x26x_name().eq_ignore_ascii_case(name))
-    }
-
-    /// SVT-AV1's preset number (presets below 5 are too slow live).
-    #[must_use]
-    pub fn svt_av1_number(self) -> &'static str {
-        match self {
-            Self::Veryslow => "5",
-            Self::Slower => "6",
-            Self::Slow => "7",
-            Self::Medium => "8",
-            Self::Fast => "9",
-            Self::Veryfast => "11",
-            Self::Superfast => "12",
-            Self::Ultrafast => "13",
-            Self::Auto | Self::Placebo | Self::Faster => "10",
-        }
-    }
-}
-
-/// `DeinterlaceMethod` (software filters).
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub enum DeinterlaceMethod {
-    #[default]
-    Yadif,
-    Bwdif,
-}
-
-/// The `Tonemapping*` encoding options software tone mapping reads.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct ToneMapping {
-    /// `TonemappingAlgorithm` as `tonemapx` names it.
-    pub algorithm: &'static str,
-    pub desat: f64,
-    pub peak: f64,
-    /// Left out when 0.
-    pub param: f64,
-    /// `TonemappingRange` `tv` or `pc`; `None` for `auto`.
-    pub range: Option<&'static str>,
-}
-
-impl Default for ToneMapping {
-    /// Jellyfin's defaults.
-    fn default() -> Self {
-        Self {
-            algorithm: "bt2390",
-            desat: 0.0,
-            peak: 100.0,
-            param: 0.0,
-            range: None,
-        }
-    }
-}
-
-/// The `EncodingOptions` the video arguments read.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct VideoEncodingSettings {
-    /// `EncoderPreset`; `None` takes the caller's default.
-    pub encoder_preset: Option<EncoderPreset>,
-    pub h264_crf: i32,
-    pub h265_crf: i32,
-    pub deinterlace_method: DeinterlaceMethod,
-    pub deinterlace_double_rate: bool,
-    /// x264 reference frames for every preset (`ref=`), so that a preset
-    /// change during playback keeps the stream's parameter sets (ADR
-    /// 0025); `None`: the preset's own.
-    pub x264_reference_frames: Option<u32>,
-    pub tone_mapping: ToneMapping,
-}
-
-impl Default for VideoEncodingSettings {
-    /// Jellyfin's defaults.
-    fn default() -> Self {
-        Self {
-            encoder_preset: None,
-            h264_crf: 23,
-            h265_crf: 28,
-            deinterlace_method: DeinterlaceMethod::Yadif,
-            deinterlace_double_rate: false,
-            x264_reference_frames: None,
-            tone_mapping: ToneMapping::default(),
-        }
-    }
-}
 
 /// `GetVideoEncoder` with software encoders only: `copy` when no codec
 /// (or an unsafe name) is asked for.
@@ -967,13 +835,11 @@ fn is_dovi(range_type: VideoRangeType) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::fixed_output_size;
-    use super::graphical_subtitle_scaling;
 
     #[test]
     fn picture_subtitle_scaling() {
         assert_eq!(
-            graphical_subtitle_scaling(
+            super::graphical_subtitle_scaling(
                 (Some(3840), Some(2160)),
                 (Some(1920), Some(1080)),
                 (None, None),
@@ -984,7 +850,7 @@ mod tests {
             "a 1080p PGS on 2160p video scaled to the 1080p output"
         );
         assert_eq!(
-            graphical_subtitle_scaling(
+            super::graphical_subtitle_scaling(
                 (Some(1440), Some(1080)),
                 (Some(1920), Some(1080)),
                 (None, None),
@@ -997,7 +863,12 @@ mod tests {
             "another shape is padded and cropped"
         );
         assert_eq!(
-            graphical_subtitle_scaling((None, None), (None, None), (None, None), (None, None)),
+            super::graphical_subtitle_scaling(
+                (None, None),
+                (None, None),
+                (None, None),
+                (None, None)
+            ),
             None,
             "no size, no overlay (Jellyfin then draws nothing)"
         );
@@ -1006,16 +877,16 @@ mod tests {
     #[test]
     fn output_sizes() {
         assert_eq!(
-            fixed_output_size((Some(1921), Some(1081)), (None, None), (None, None)),
+            super::fixed_output_size((Some(1921), Some(1081)), (None, None), (None, None)),
             Some((1920, 1080))
         );
         assert_eq!(
-            fixed_output_size((Some(7680), Some(4320)), (None, None), (None, None)),
+            super::fixed_output_size((Some(7680), Some(4320)), (None, None), (None, None)),
             Some((4096, 2304)),
             "never past 4096"
         );
         assert_eq!(
-            fixed_output_size((Some(1920), Some(1080)), (Some(1280), None), (None, None)),
+            super::fixed_output_size((Some(1920), Some(1080)), (Some(1280), None), (None, None)),
             Some((1280, 1080)),
             "a requested width alone keeps the height, as in Jellyfin"
         );

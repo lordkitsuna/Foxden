@@ -4,7 +4,7 @@
 use axum::extract::State;
 use axum::http::Method;
 use axum::response::Response;
-use axum::routing::on;
+use axum::routing;
 use jf_core::Item;
 use jf_core::ItemId;
 use jf_core::ItemKind;
@@ -40,7 +40,7 @@ use crate::user_checks;
 pub const SEARCH_ROUTES: &[ApiRoute] = &[ApiRoute {
     method: Method::GET,
     path: "/Search/Hints",
-    endpoint: |filter| on(filter, get_search_hints),
+    endpoint: |filter| routing::on(filter, get_search_hints),
 }];
 
 /// Which kinds a search covers.

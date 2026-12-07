@@ -11,14 +11,14 @@ use jf_media::EncodingJob;
 use jf_media::EncodingRequest;
 use jf_media::MediaSource;
 use jf_media::bitstream_options::BitstreamOptions;
+use jf_media::encoder_preset::EncoderPreset;
 use jf_media::encoding_job::EncoderOptions;
 use jf_media::encoding_job::TranscodePermissions;
 use jf_media::hdr_metadata_removal::HdrMetadataRemoval;
 use jf_media::remux_source::RemuxSource;
 use jf_media::transcoding_job::TranscodingJobKind;
-use jf_media::video_arguments::EncoderPreset;
 use jf_media::video_arguments::VideoArguments;
-use jf_media::video_arguments::VideoEncodingSettings;
+use jf_media::video_encoding_settings::VideoEncodingSettings;
 
 /// HEVC Main 10 in PQ with Dolby Vision `profile` and base layer
 /// compatibility `compatibility`.

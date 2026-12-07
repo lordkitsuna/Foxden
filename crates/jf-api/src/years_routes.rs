@@ -6,7 +6,7 @@ use axum::extract::State;
 use axum::http::Method;
 use axum::http::StatusCode;
 use axum::response::Response;
-use axum::routing::on;
+use axum::routing;
 use jf_core::Item;
 use jf_core::ItemId;
 use jf_core::ItemKind;
@@ -38,12 +38,12 @@ pub const YEARS_ROUTES: &[ApiRoute] = &[
     ApiRoute {
         method: Method::GET,
         path: "/Years",
-        endpoint: |filter| on(filter, get_years),
+        endpoint: |filter| routing::on(filter, get_years),
     },
     ApiRoute {
         method: Method::GET,
         path: "/Years/{year}",
-        endpoint: |filter| on(filter, get_year),
+        endpoint: |filter| routing::on(filter, get_year),
     },
 ];
 

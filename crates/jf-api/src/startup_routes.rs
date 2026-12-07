@@ -5,7 +5,7 @@ use axum::extract::State;
 use axum::http::Method;
 use axum::http::StatusCode;
 use axum::response::Response;
-use axum::routing::on;
+use axum::routing;
 use jf_auth::StartupUserError;
 use jf_model::generated::objects::StartupConfigurationDto;
 use jf_model::generated::objects::StartupRemoteAccessDto;
@@ -27,37 +27,37 @@ pub const STARTUP_ROUTES: &[ApiRoute] = &[
     ApiRoute {
         method: Method::POST,
         path: "/Startup/Complete",
-        endpoint: |filter| on(filter, complete),
+        endpoint: |filter| routing::on(filter, complete),
     },
     ApiRoute {
         method: Method::GET,
         path: "/Startup/Configuration",
-        endpoint: |filter| on(filter, get_configuration),
+        endpoint: |filter| routing::on(filter, get_configuration),
     },
     ApiRoute {
         method: Method::POST,
         path: "/Startup/Configuration",
-        endpoint: |filter| on(filter, update_configuration),
+        endpoint: |filter| routing::on(filter, update_configuration),
     },
     ApiRoute {
         method: Method::POST,
         path: "/Startup/RemoteAccess",
-        endpoint: |filter| on(filter, remote_access),
+        endpoint: |filter| routing::on(filter, remote_access),
     },
     ApiRoute {
         method: Method::GET,
         path: "/Startup/User",
-        endpoint: |filter| on(filter, first_user),
+        endpoint: |filter| routing::on(filter, first_user),
     },
     ApiRoute {
         method: Method::GET,
         path: "/Startup/FirstUser",
-        endpoint: |filter| on(filter, first_user),
+        endpoint: |filter| routing::on(filter, first_user),
     },
     ApiRoute {
         method: Method::POST,
         path: "/Startup/User",
-        endpoint: |filter| on(filter, update_user),
+        endpoint: |filter| routing::on(filter, update_user),
     },
 ];
 

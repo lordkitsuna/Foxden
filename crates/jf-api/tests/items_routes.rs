@@ -6,15 +6,6 @@ mod common;
 use axum::http::Method;
 use axum::http::StatusCode;
 use common::SERVER_ID;
-use common::add_show;
-use common::fixture;
-use common::get;
-use common::item;
-use common::list;
-use common::names;
-use common::post;
-use common::send;
-use common::user_data;
 use jf_core::ItemId;
 use jf_core::ItemKind;
 use jf_core::PathCase;
@@ -24,14 +15,14 @@ use uuid::Uuid;
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn recursive_movies_for_an_administrator(pool: PgPool) {
-    let f = fixture(pool).await;
-    let result = list(
+    let f = common::fixture(pool).await;
+    let result = common::list(
         &f,
         "admin-token",
         "/Items?Recursive=true&IncludeItemTypes=Movie",
     )
     .await;
-    assert_eq!(names(&result), ["Alien", "Bluey", "Heat"]);
+    assert_eq!(common::names(&result), ["Alien", "Bluey", "Heat"]);
     assert_eq!(result["TotalRecordCount"], 3);
     assert_eq!(result["StartIndex"], 0);
     let heat = &result["Items"][2];
@@ -44,13 +35,13 @@ async fn recursive_movies_for_an_administrator(pool: PgPool) {
     assert_eq!(heat["ProductionYear"], 1995);
     assert_eq!(heat["ImageTags"], json!({}));
     assert_eq!(heat["BackdropImageTags"], json!([]));
-    let paged = list(
+    let paged = common::list(
         &f,
         "admin-token",
         "/Items?recursive=true&includeItemTypes=Movie&sortBy=ProductionYear&sortOrder=Descending&startIndex=1&limit=1&enableTotalRecordCount=false",
     )
     .await;
-    assert_eq!(names(&paged), ["Alien"]);
+    assert_eq!(common::names(&paged), ["Alien"]);
     assert_eq!(paged["StartIndex"], 1);
     assert_eq!(
         paged["TotalRecordCount"], 1,
@@ -60,42 +51,48 @@ async fn recursive_movies_for_an_administrator(pool: PgPool) {
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn libraries_and_children_follow_the_users_access(pool: PgPool) {
-    let f = fixture(pool).await;
-    let all = list(&f, "admin-token", "/Items").await;
-    assert_eq!(names(&all), ["Kids", "Movies"]);
+    let f = common::fixture(pool).await;
+    let all = common::list(&f, "admin-token", "/Items").await;
+    assert_eq!(common::names(&all), ["Kids", "Movies"]);
     assert_eq!(all["Items"][1]["CollectionType"], "movies");
     assert!(all["Items"][0].get("CollectionType").is_none(), "mixed");
     assert_eq!(all["Items"][1]["IsFolder"], true);
-    assert_eq!(names(&list(&f, "erin-token", "/Items").await), ["Kids"]);
-    let everything = list(&f, "erin-token", "/Items?recursive=true").await;
     assert_eq!(
-        names(&everything),
+        common::names(&common::list(&f, "erin-token", "/Items").await),
+        ["Kids"]
+    );
+    let everything = common::list(&f, "erin-token", "/Items?recursive=true").await;
+    assert_eq!(
+        common::names(&everything),
         ["Bluey"],
         "only her library, no folders above"
     );
     let uri = format!("/Items?parentId={}", f.movies.id);
     assert_eq!(
-        names(&list(&f, "admin-token", &uri).await),
+        common::names(&common::list(&f, "admin-token", &uri).await),
         ["Alien", "Heat"]
     );
-    let (status, body) = get(&f, "erin-token", &uri).await;
+    let (status, body) = common::get(&f, "erin-token", &uri).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
     // A string result, negotiated as JSON.
     assert_eq!(body, "\"erin is not permitted to access Library Movies.\"");
     let kids = format!("/Items?parentId={}", f.kids.id);
-    assert_eq!(names(&list(&f, "erin-token", &kids).await), ["Bluey"]);
+    assert_eq!(
+        common::names(&common::list(&f, "erin-token", &kids).await),
+        ["Bluey"]
+    );
 }
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn ids_keep_their_order_and_other_libraries_drop_out(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     let uri = format!("/Items?ids={},{}", f.heat.id, f.alien.id);
     assert_eq!(
-        names(&list(&f, "admin-token", &uri).await),
+        common::names(&common::list(&f, "admin-token", &uri).await),
         ["Heat", "Alien"]
     );
     assert!(
-        names(&list(&f, "erin-token", &uri).await).is_empty(),
+        common::names(&common::list(&f, "erin-token", &uri).await).is_empty(),
         "not hers"
     );
     // With a parent, only its children among them.
@@ -103,80 +100,92 @@ async fn ids_keep_their_order_and_other_libraries_drop_out(pool: PgPool) {
         "/Items?parentId={}&ids={},{}",
         f.kids.id, f.heat.id, f.bluey.id
     );
-    assert_eq!(names(&list(&f, "admin-token", &in_kids).await), ["Bluey"]);
+    assert_eq!(
+        common::names(&common::list(&f, "admin-token", &in_kids).await),
+        ["Bluey"]
+    );
 }
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn users_parents_and_errors(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     let [admin, erin] = f.users;
     let by_route = format!("/Users/{erin}/Items?recursive=true");
-    assert_eq!(names(&list(&f, "erin-token", &by_route).await), ["Bluey"]);
+    assert_eq!(
+        common::names(&common::list(&f, "erin-token", &by_route).await),
+        ["Bluey"]
+    );
     // An administrator may list for another user, with that user's access.
-    assert_eq!(names(&list(&f, "admin-token", &by_route).await), ["Bluey"]);
-    let (status, _) = get(&f, "erin-token", &format!("/Items?userId={admin}")).await;
+    assert_eq!(
+        common::names(&common::list(&f, "admin-token", &by_route).await),
+        ["Bluey"]
+    );
+    let (status, _) = common::get(&f, "erin-token", &format!("/Items?userId={admin}")).await;
     assert_eq!(status, StatusCode::FORBIDDEN, "another user");
-    let (status, _) = get(
+    let (status, _) = common::get(
         &f,
         "admin-token",
         &format!("/Items?userId={}", Uuid::new_v4()),
     )
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND, "unknown user");
-    let (status, _) = get(
+    let (status, _) = common::get(
         &f,
         "admin-token",
         &format!("/Items?parentId={}", Uuid::new_v4()),
     )
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "unknown parent");
-    let (status, _) = get(&f, "admin-token", "/Items?limit=many").await;
+    let (status, _) = common::get(&f, "admin-token", "/Items?limit=many").await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "bad number");
-    let (status, _) = get(&f, "nobody", "/Items").await;
+    let (status, _) = common::get(&f, "nobody", "/Items").await;
     assert_eq!(status, StatusCode::UNAUTHORIZED, "anonymous");
     // A non-folder parent lists the user's libraries.
     let movie = format!("/Items?parentId={}", f.heat.id);
     assert_eq!(
-        names(&list(&f, "admin-token", &movie).await),
+        common::names(&common::list(&f, "admin-token", &movie).await),
         ["Kids", "Movies"]
     );
 }
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn an_api_key_sees_everything(pool: PgPool) {
-    let f = fixture(pool).await;
-    let root = list(&f, "key-token", "/Items").await;
-    assert_eq!(names(&root), ["Media Folders"], "the root's child");
-    let movies = list(
+    let f = common::fixture(pool).await;
+    let root = common::list(&f, "key-token", "/Items").await;
+    assert_eq!(common::names(&root), ["Media Folders"], "the root's child");
+    let movies = common::list(
         &f,
         "key-token",
         "/Items?recursive=true&includeItemTypes=Movie",
     )
     .await;
-    assert_eq!(names(&movies), ["Alien", "Bluey", "Heat"]);
+    assert_eq!(common::names(&movies), ["Alien", "Bluey", "Heat"]);
     let erin = f.users[1];
     let as_erin = format!("/Items?userId={erin}&recursive=true&includeItemTypes=Movie");
-    assert_eq!(names(&list(&f, "key-token", &as_erin).await), ["Bluey"]);
+    assert_eq!(
+        common::names(&common::list(&f, "key-token", &as_erin).await),
+        ["Bluey"]
+    );
     assert_ne!(f.kids.id, f.movies.id, "two libraries");
 }
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn user_data_reads_updates_and_resumes(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     let admin = f.users[0];
     let uri = format!("/UserItems/{}/UserData", f.heat.id);
-    let blank = user_data(&f, "admin-token", &uri, None).await;
+    let blank = common::user_data(&f, "admin-token", &uri, None).await;
     assert_eq!(blank["Key"], f.heat.user_data_key.as_str());
     assert_eq!(blank["ItemId"], f.heat.id.to_string().replace('-', ""));
     assert_eq!(blank["Played"], false);
     assert_eq!(blank["PlayCount"], 0);
     assert!(blank.get("Rating").is_none(), "not rated");
-    let resume = list(&f, "admin-token", "/UserItems/Resume").await;
-    assert!(names(&resume).is_empty(), "nothing started");
+    let resume = common::list(&f, "admin-token", "/UserItems/Resume").await;
+    assert!(common::names(&resume).is_empty(), "nothing started");
 
     let update = json!({"PlaybackPositionTicks": 250, "Likes": true, "IsFavorite": true,
                         "LastPlayedDate": "2024-05-06T07:08:09.0000000Z"});
-    let updated = user_data(&f, "admin-token", &uri, Some(&update)).await;
+    let updated = common::user_data(&f, "admin-token", &uri, Some(&update)).await;
     assert_eq!(updated["PlaybackPositionTicks"], 250);
     assert_eq!(updated["PlayedPercentage"], 25.0);
     assert_eq!(updated["Rating"], 10.0);
@@ -184,33 +193,39 @@ async fn user_data_reads_updates_and_resumes(pool: PgPool) {
     assert_eq!(updated["IsFavorite"], true);
     assert_eq!(updated["LastPlayedDate"], "2024-05-06T07:08:09.0000000Z");
     let legacy = format!("/Users/{admin}/Items/{}/UserData", f.heat.id);
-    assert_eq!(user_data(&f, "admin-token", &legacy, None).await, updated);
+    assert_eq!(
+        common::user_data(&f, "admin-token", &legacy, None).await,
+        updated
+    );
     let as_key = format!("{uri}?userId={admin}");
-    assert_eq!(user_data(&f, "key-token", &as_key, None).await, updated);
+    assert_eq!(
+        common::user_data(&f, "key-token", &as_key, None).await,
+        updated
+    );
 
-    let rated = user_data(&f, "admin-token", &legacy, Some(&json!({"Rating": 3}))).await;
+    let rated = common::user_data(&f, "admin-token", &legacy, Some(&json!({"Rating": 3}))).await;
     assert_eq!(rated["Likes"], false, "derived from the new rating");
     assert_eq!(rated["IsFavorite"], true, "not sent, kept");
 
-    let resume = list(&f, "admin-token", "/UserItems/Resume").await;
-    assert_eq!(names(&resume), ["Heat"]);
+    let resume = common::list(&f, "admin-token", "/UserItems/Resume").await;
+    assert_eq!(common::names(&resume), ["Heat"]);
     assert_eq!(resume["TotalRecordCount"], 1);
-    let by_user = list(&f, "admin-token", &format!("/Users/{admin}/Items/Resume")).await;
-    assert_eq!(names(&by_user), ["Heat"]);
-    let kids = list(
+    let by_user = common::list(&f, "admin-token", &format!("/Users/{admin}/Items/Resume")).await;
+    assert_eq!(common::names(&by_user), ["Heat"]);
+    let kids = common::list(
         &f,
         "admin-token",
         &format!("/UserItems/Resume?parentId={}", f.kids.id),
     )
     .await;
-    assert!(names(&kids).is_empty(), "under another parent");
-    let erin = list(&f, "erin-token", "/UserItems/Resume").await;
-    assert!(names(&erin).is_empty(), "her own data");
+    assert!(common::names(&kids).is_empty(), "under another parent");
+    let erin = common::list(&f, "erin-token", "/UserItems/Resume").await;
+    assert!(common::names(&erin).is_empty(), "her own data");
 }
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn resume_order_and_excluded_libraries(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     let admin = f.users[0];
     for (movie, played) in [
         (&f.heat, "2024-01-01T00:00:00Z"),
@@ -219,12 +234,16 @@ async fn resume_order_and_excluded_libraries(pool: PgPool) {
     ] {
         let uri = format!("/UserItems/{}/UserData", movie.id);
         let update = json!({"PlaybackPositionTicks": 10, "LastPlayedDate": played});
-        user_data(&f, "admin-token", &uri, Some(&update)).await;
+        common::user_data(&f, "admin-token", &uri, Some(&update)).await;
     }
-    let resume = list(&f, "admin-token", "/UserItems/Resume").await;
-    assert_eq!(names(&resume), ["Bluey", "Alien", "Heat"], "latest first");
-    let paged = list(&f, "admin-token", "/UserItems/Resume?startIndex=1&limit=1").await;
-    assert_eq!(names(&paged), ["Alien"]);
+    let resume = common::list(&f, "admin-token", "/UserItems/Resume").await;
+    assert_eq!(
+        common::names(&resume),
+        ["Bluey", "Alien", "Heat"],
+        "latest first"
+    );
+    let paged = common::list(&f, "admin-token", "/UserItems/Resume?startIndex=1&limit=1").await;
+    assert_eq!(common::names(&paged), ["Alien"]);
     assert_eq!(
         (
             paged["StartIndex"].clone(),
@@ -238,16 +257,20 @@ async fn resume_order_and_excluded_libraries(pool: PgPool) {
         .execute(f.database.pool())
         .await
         .expect("preference");
-    let resume = list(&f, "admin-token", "/UserItems/Resume").await;
-    assert_eq!(names(&resume), ["Bluey"], "Movies is excluded from latest");
-    let in_movies = list(
+    let resume = common::list(&f, "admin-token", "/UserItems/Resume").await;
+    assert_eq!(
+        common::names(&resume),
+        ["Bluey"],
+        "Movies is excluded from latest"
+    );
+    let in_movies = common::list(
         &f,
         "admin-token",
         &format!("/UserItems/Resume?parentId={}", f.movies.id),
     )
     .await;
     assert_eq!(
-        names(&in_movies),
+        common::names(&in_movies),
         ["Alien", "Heat"],
         "a parent overrides it"
     );
@@ -255,27 +278,27 @@ async fn resume_order_and_excluded_libraries(pool: PgPool) {
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn user_data_errors(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     let [admin, erin] = f.users;
     let heat = format!("/UserItems/{}/UserData", f.heat.id);
-    let (status, _) = get(&f, "erin-token", &heat).await;
+    let (status, _) = common::get(&f, "erin-token", &heat).await;
     assert_eq!(status, StatusCode::NOT_FOUND, "not in her libraries");
-    let (status, body) = get(&f, "erin-token", &format!("{heat}?userId={admin}")).await;
+    let (status, body) = common::get(&f, "erin-token", &format!("{heat}?userId={admin}")).await;
     assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
-    let (status, _) = get(&f, "key-token", &heat).await;
+    let (status, _) = common::get(&f, "key-token", &heat).await;
     assert_eq!(status, StatusCode::NOT_FOUND, "an API key names no user");
-    let (status, _) = get(&f, "key-token", "/UserItems/Resume").await;
+    let (status, _) = common::get(&f, "key-token", "/UserItems/Resume").await;
     assert_eq!(status, StatusCode::NOT_FOUND, "no user for the resume list");
-    let (status, _) = get(
+    let (status, _) = common::get(
         &f,
         "admin-token",
         &format!("/UserItems/{}/UserData", Uuid::new_v4()),
     )
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND, "unknown item");
-    let (status, _) = post(&f, "admin-token", &heat, &json!({"Rating": 11})).await;
+    let (status, _) = common::post(&f, "admin-token", &heat, &json!({"Rating": 11})).await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "rating out of range");
-    let (status, _) = send(&f, Method::POST, "admin-token", &heat, None).await;
+    let (status, _) = common::send(&f, Method::POST, "admin-token", &heat, None).await;
     assert_eq!(
         status,
         StatusCode::UNSUPPORTED_MEDIA_TYPE,
@@ -287,7 +310,7 @@ async fn user_data_errors(pool: PgPool) {
         .await
         .expect("policy");
     let bluey = format!("/UserItems/{}/UserData", f.bluey.id);
-    let (status, body) = post(&f, "erin-token", &bluey, &json!({"Played": true})).await;
+    let (status, body) = common::post(&f, "erin-token", &bluey, &json!({"Played": true})).await;
     assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
     assert_eq!(
         body,
@@ -297,10 +320,10 @@ async fn user_data_errors(pool: PgPool) {
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn a_series_counts_its_unplayed_episodes(pool: PgPool) {
-    let f = fixture(pool).await;
-    let (series, episodes) = add_show(&f).await;
+    let f = common::fixture(pool).await;
+    let (series, episodes) = common::add_show(&f).await;
     let uri = format!("/UserItems/{}/UserData", series.id);
-    let data = user_data(&f, "erin-token", &uri, None).await;
+    let data = common::user_data(&f, "erin-token", &uri, None).await;
     assert_eq!(
         (data["UnplayedItemCount"].clone(), data["Played"].clone()),
         (json!(2), json!(false))
@@ -310,23 +333,23 @@ async fn a_series_counts_its_unplayed_episodes(pool: PgPool) {
         "folders have no share"
     );
     let first = format!("/UserItems/{}/UserData", episodes[0].id);
-    user_data(&f, "erin-token", &first, Some(&json!({"Played": true}))).await;
-    let data = user_data(&f, "erin-token", &uri, None).await;
+    common::user_data(&f, "erin-token", &first, Some(&json!({"Played": true}))).await;
+    let data = common::user_data(&f, "erin-token", &uri, None).await;
     assert_eq!(data["UnplayedItemCount"], 1);
     let second = format!("/UserItems/{}/UserData", episodes[1].id);
-    user_data(&f, "erin-token", &second, Some(&json!({"Played": true}))).await;
-    let data = user_data(&f, "erin-token", &uri, None).await;
+    common::user_data(&f, "erin-token", &second, Some(&json!({"Played": true}))).await;
+    let data = common::user_data(&f, "erin-token", &uri, None).await;
     assert_eq!(
         (data["UnplayedItemCount"].clone(), data["Played"].clone()),
         (json!(0), json!(true))
     );
-    let marked = user_data(&f, "erin-token", &uri, Some(&json!({"Played": false}))).await;
+    let marked = common::user_data(&f, "erin-token", &uri, Some(&json!({"Played": false}))).await;
     assert_eq!(
         marked["Played"], true,
         "a series' played state comes from its episodes"
     );
     let library = format!("/UserItems/{}/UserData", f.kids.id);
-    let data = user_data(&f, "erin-token", &library, None).await;
+    let data = common::user_data(&f, "erin-token", &library, None).await;
     assert!(
         data.get("UnplayedItemCount").is_none(),
         "libraries are not counted"
@@ -335,12 +358,12 @@ async fn a_series_counts_its_unplayed_episodes(pool: PgPool) {
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn requested_fields_come_through(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     let uri = format!(
         "/Items?ids={}&fields=Overview,Genres,ParentId,Path,People,DateCreated",
         f.heat.id
     );
-    let result = list(&f, "admin-token", &uri).await;
+    let result = common::list(&f, "admin-token", &uri).await;
     let heat = &result["Items"][0];
     assert_eq!(heat["Overview"], "A heist goes wrong.");
     assert_eq!(heat["Genres"], json!(["Crime"]));
@@ -350,23 +373,23 @@ async fn requested_fields_come_through(pool: PgPool) {
     assert_eq!(heat["People"], json!([]));
     assert_eq!(heat["VideoType"], "VideoFile");
     assert!(heat["DateCreated"].is_string(), "a date");
-    let plain = list(&f, "admin-token", &format!("/Items?ids={}", f.heat.id)).await;
+    let plain = common::list(&f, "admin-token", &format!("/Items?ids={}", f.heat.id)).await;
     assert!(plain["Items"][0].get("Overview").is_none(), "not asked for");
 }
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn related_items_fill_names_and_counts(pool: PgPool) {
-    let f = fixture(pool).await;
-    let mut series = item(ItemKind::Series, "/kids/Show", "Show", Some(&f.kids));
+    let f = common::fixture(pool).await;
+    let mut series = common::item(ItemKind::Series, "/kids/Show", "Show", Some(&f.kids));
     series.values.studios = vec!["Ludo".to_owned()];
-    let mut season = item(
+    let mut season = common::item(
         ItemKind::Season,
         "/kids/Show/Season 1",
         "Season 1",
         Some(&series),
     );
     season.links.series_id = Some(series.id);
-    let mut episode = item(
+    let mut episode = common::item(
         ItemKind::Episode,
         "/kids/Show/Season 1/E1.mkv",
         "E1",
@@ -375,11 +398,11 @@ async fn related_items_fill_names_and_counts(pool: PgPool) {
     episode.is_folder = false;
     episode.links.series_id = Some(series.id);
     episode.links.season_id = Some(season.id);
-    let mut loose = item(ItemKind::Episode, "/kids/Show/E9.mkv", "E9", Some(&series));
+    let mut loose = common::item(ItemKind::Episode, "/kids/Show/E9.mkv", "E9", Some(&series));
     loose.is_folder = false;
     loose.links.series_id = Some(series.id);
     loose.parent_index_number = Some(3);
-    let mut trailer = item(
+    let mut trailer = common::item(
         ItemKind::Video,
         "/movies/trailers/Heat.mkv",
         "Heat trailer",
@@ -420,7 +443,7 @@ async fn related_items_fill_names_and_counts(pool: PgPool) {
         "/Items?ids={},{},{},{}&fields=SeriesStudio,SpecialFeatureCount,LocalTrailerCount",
         episode.id, loose.id, season.id, f.heat.id
     );
-    let result = list(&f, "admin-token", &uri).await;
+    let result = common::list(&f, "admin-token", &uri).await;
     let items = &result["Items"];
     assert_eq!(items[0]["SeriesName"], "Show");
     assert_eq!(items[0]["SeasonName"], "Season 1");
@@ -435,17 +458,17 @@ async fn related_items_fill_names_and_counts(pool: PgPool) {
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn list_dtos_carry_the_users_data_and_counts(pool: PgPool) {
-    let f = fixture(pool).await;
-    let (series, episodes) = add_show(&f).await;
+    let f = common::fixture(pool).await;
+    let (series, episodes) = common::add_show(&f).await;
     // A season folder with a third episode; the first and third played.
-    let mut season = item(
+    let mut season = common::item(
         ItemKind::Season,
         "/kids/Bluey Show/Season 2",
         "Season 2",
         Some(&series),
     );
     season.links.series_id = Some(series.id);
-    let mut third = item(
+    let mut third = common::item(
         ItemKind::Episode,
         "/kids/Bluey Show/Season 2/E3.mkv",
         "E3",
@@ -470,12 +493,12 @@ async fn list_dtos_carry_the_users_data_and_counts(pool: PgPool) {
         .expect("ancestors");
     for played in [&episodes[0], &third] {
         let uri = format!("/UserItems/{}/UserData", played.id);
-        user_data(&f, "erin-token", &uri, Some(&json!({"Played": true}))).await;
+        common::user_data(&f, "erin-token", &uri, Some(&json!({"Played": true}))).await;
     }
     let second = format!("/UserItems/{}/UserData", episodes[1].id);
     let update = json!({"PlaybackPositionTicks": 50, "IsFavorite": true});
-    user_data(&f, "erin-token", &second, Some(&update)).await;
-    let root = list(&f, "key-token", "/Items").await["Items"][0]["Id"]
+    common::user_data(&f, "erin-token", &second, Some(&update)).await;
+    let root = common::list(&f, "key-token", "/Items").await["Items"][0]["Id"]
         .as_str()
         .expect("the user root's id")
         .to_owned();
@@ -483,7 +506,7 @@ async fn list_dtos_carry_the_users_data_and_counts(pool: PgPool) {
         "/Items?ids={},{},{},{},{},{root}&fields=RecursiveItemCount,ChildCount,PlayAccess,CanDelete,CanDownload,CumulativeRunTimeTicks",
         series.id, episodes[1].id, f.kids.id, f.bluey.id, season.id
     );
-    let result = list(&f, "erin-token", &uri).await;
+    let result = common::list(&f, "erin-token", &uri).await;
     let [show, episode, library, movie, season_dto, user_root] =
         [0, 1, 2, 3, 4, 5].map(|index| &result["Items"][index]);
     assert_eq!(show["RecursiveItemCount"], 3, "episodes, not the season");
@@ -524,9 +547,9 @@ async fn list_dtos_carry_the_users_data_and_counts(pool: PgPool) {
     .execute(f.database.pool())
     .await
     .expect("preference");
-    let allowed = list(&f, "erin-token", &uri).await;
+    let allowed = common::list(&f, "erin-token", &uri).await;
     assert_eq!(allowed["Items"][3]["CanDelete"], true, "in her library");
-    let without = list(&f, "erin-token", &format!("{uri}&enableUserData=false")).await;
+    let without = common::list(&f, "erin-token", &format!("{uri}&enableUserData=false")).await;
     let show = &without["Items"][0];
     assert!(show.get("UserData").is_none(), "user data off");
     assert!(
@@ -537,7 +560,7 @@ async fn list_dtos_carry_the_users_data_and_counts(pool: PgPool) {
         without["Items"][2]["ChildCount"], 2,
         "child counts without user data"
     );
-    let key = list(&f, "key-token", &uri).await;
+    let key = common::list(&f, "key-token", &uri).await;
     assert!(
         key["Items"][1].get("UserData").is_none(),
         "an API key has no user"

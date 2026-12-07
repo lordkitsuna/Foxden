@@ -14,6 +14,7 @@ use tokio::io::AsyncWriteExt;
 use tokio::process::ChildStdin;
 use tokio::sync::watch;
 
+use crate::encoder_preset::EncoderPreset;
 use crate::encoder_speeds::SpeedLearning;
 use crate::ffmpeg_binary::PauseKeys;
 use crate::ffmpeg_progress::FfmpegProgress;
@@ -21,7 +22,6 @@ use crate::playback_steps::RunningEncode;
 use crate::segment_workers::ChunkStatus;
 use crate::segment_workers::ParallelState;
 use crate::transcoding_throttler::ThrottleInputs;
-use crate::video_arguments::EncoderPreset;
 
 /// Positions kept for `recent_speed`.
 const RECENT_SPAN: Duration = Duration::from_secs(10);

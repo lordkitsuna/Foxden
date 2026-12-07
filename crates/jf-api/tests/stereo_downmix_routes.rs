@@ -22,10 +22,6 @@ use serde_json::json;
 use sqlx::PgPool;
 
 use common::Fixture;
-use common::fixture;
-use common::get;
-use common::post;
-use common::send;
 
 const URI: &str = "/rs/Playback/StereoDownmix";
 
@@ -35,43 +31,43 @@ fn setting(body: &str) -> Value {
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn setting_per_device(pool: PgPool) {
-    let f = fixture(pool).await;
-    let (status, body) = get(&f, "admin-token", URI).await;
+    let f = common::fixture(pool).await;
+    let (status, body) = common::get(&f, "admin-token", URI).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(
         setting(&body),
         json!({"DeviceId": "admin-dev", "Enabled": false})
     );
-    let (status, _) = post(&f, "admin-token", URI, &json!({"Enabled": true})).await;
+    let (status, _) = common::post(&f, "admin-token", URI, &json!({"Enabled": true})).await;
     assert_eq!(status, StatusCode::NO_CONTENT);
     assert_eq!(
-        setting(&get(&f, "admin-token", URI).await.1)["Enabled"],
+        setting(&common::get(&f, "admin-token", URI).await.1)["Enabled"],
         true
     );
     let tv = json!({"DeviceId": "tv", "Enabled": true});
     assert_eq!(
-        post(&f, "admin-token", URI, &tv).await.0,
+        common::post(&f, "admin-token", URI, &tv).await.0,
         StatusCode::NO_CONTENT
     );
-    let (_, body) = get(&f, "admin-token", &format!("{URI}?deviceId=tv")).await;
+    let (_, body) = common::get(&f, "admin-token", &format!("{URI}?deviceId=tv")).await;
     assert_eq!(setting(&body), json!({"DeviceId": "tv", "Enabled": true}));
-    let (_, body) = get(&f, "erin-token", URI).await;
+    let (_, body) = common::get(&f, "erin-token", URI).await;
     assert_eq!(setting(&body)["Enabled"], false, "per user");
     let off = json!({"Enabled": false});
     assert_eq!(
-        post(&f, "admin-token", URI, &off).await.0,
+        common::post(&f, "admin-token", URI, &off).await.0,
         StatusCode::NO_CONTENT
     );
     assert_eq!(
-        setting(&get(&f, "admin-token", URI).await.1)["Enabled"],
+        setting(&common::get(&f, "admin-token", URI).await.1)["Enabled"],
         false
     );
     assert_eq!(
-        get(&f, "key-token", URI).await.0,
+        common::get(&f, "key-token", URI).await.0,
         StatusCode::FORBIDDEN,
         "API keys have no user"
     );
-    let (status, _) = send(&f, Method::POST, "admin-token", URI, None).await;
+    let (status, _) = common::send(&f, Method::POST, "admin-token", URI, None).await;
     assert_eq!(
         status,
         StatusCode::UNSUPPORTED_MEDIA_TYPE,
@@ -119,18 +115,18 @@ fn profile() -> Value {
 
 async fn first_source(f: &Fixture, token: &str) -> Value {
     let uri = format!("/Items/{}/PlaybackInfo", f.heat.id);
-    let (status, body) = post(f, token, &uri, &profile()).await;
+    let (status, body) = common::post(f, token, &uri, &profile()).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     setting(&body)["MediaSources"][0].clone()
 }
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn decisions(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     surround_heat(&f).await;
     let tv = json!({"DeviceId": "tv", "Enabled": true});
     assert_eq!(
-        post(&f, "admin-token", URI, &tv).await.0,
+        common::post(&f, "admin-token", URI, &tv).await.0,
         StatusCode::NO_CONTENT
     );
     assert_eq!(
@@ -140,7 +136,7 @@ async fn decisions(pool: PgPool) {
     );
     let on = json!({"Enabled": true});
     assert_eq!(
-        post(&f, "admin-token", URI, &on).await.0,
+        common::post(&f, "admin-token", URI, &on).await.0,
         StatusCode::NO_CONTENT
     );
     let source = first_source(&f, "admin-token").await;
@@ -162,7 +158,7 @@ async fn decisions(pool: PgPool) {
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn universal_audio(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     let folder = tempfile::tempdir().expect("folder");
     let path = folder.path().join("song.flac");
     std::fs::write(&path, b"flac").expect("file");
@@ -196,16 +192,16 @@ async fn universal_audio(pool: PgPool) {
         .expect("media");
     let uri = format!("/Audio/{}/universal?container=flac", song.id);
     assert_eq!(
-        get(&f, "admin-token", &uri).await.0,
+        common::get(&f, "admin-token", &uri).await.0,
         StatusCode::OK,
         "the file as it is"
     );
     let on = json!({"Enabled": true});
     assert_eq!(
-        post(&f, "admin-token", URI, &on).await.0,
+        common::post(&f, "admin-token", URI, &on).await.0,
         StatusCode::NO_CONTENT
     );
-    let (status, _) = get(&f, "admin-token", &uri).await;
+    let (status, _) = common::get(&f, "admin-token", &uri).await;
     assert_eq!(
         status,
         StatusCode::INTERNAL_SERVER_ERROR,
@@ -215,11 +211,11 @@ async fn universal_audio(pool: PgPool) {
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn switched_off(pool: PgPool) {
-    let mut f = fixture(pool).await;
+    let mut f = common::fixture(pool).await;
     surround_heat(&f).await;
     let on = json!({"Enabled": true});
     assert_eq!(
-        post(&f, "admin-token", URI, &on).await.0,
+        common::post(&f, "admin-token", URI, &on).await.0,
         StatusCode::NO_CONTENT
     );
     let dirs = tempfile::tempdir().expect("config");
@@ -240,9 +236,12 @@ async fn switched_off(pool: PgPool) {
     );
     f.app = jf_api::api_router(state);
     let off = f;
-    assert_eq!(get(&off, "admin-token", URI).await.0, StatusCode::NOT_FOUND);
     assert_eq!(
-        post(&off, "admin-token", URI, &on).await.0,
+        common::get(&off, "admin-token", URI).await.0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        common::post(&off, "admin-token", URI, &on).await.0,
         StatusCode::NOT_FOUND
     );
     assert_eq!(

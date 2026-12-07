@@ -15,41 +15,35 @@ use serde_json::Value;
 use serde_json::json;
 use sqlx::PgPool;
 
-use common::fixture;
-use common::get;
-use common::item;
-use common::list;
-use common::names;
-use common::post;
-use common::save_under;
-
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn trailers_are_items_of_one_kind(pool: PgPool) {
-    let f = fixture(pool).await;
-    let mut trailer = item(
+    let f = common::fixture(pool).await;
+    let mut trailer = common::item(
         ItemKind::Trailer,
         "/movies/Dune.mkv",
         "Dune Trailer",
         Some(&f.movies),
     );
     trailer.is_folder = false;
-    save_under(&f, &trailer, &f.movies).await;
-    let all = list(&f, "admin-token", "/Trailers?recursive=true").await;
-    assert_eq!(names(&all), ["Dune Trailer"]);
-    let asked = list(
+    common::save_under(&f, &trailer, &f.movies).await;
+    let all = common::list(&f, "admin-token", "/Trailers?recursive=true").await;
+    assert_eq!(common::names(&all), ["Dune Trailer"]);
+    let asked = common::list(
         &f,
         "admin-token",
         "/Trailers?recursive=true&includeItemTypes=Movie",
     )
     .await;
-    assert_eq!(names(&asked), ["Dune Trailer"], "the kind is fixed");
-    assert!(names(&list(&f, "erin-token", "/Trailers?recursive=true").await).is_empty());
+    assert_eq!(common::names(&asked), ["Dune Trailer"], "the kind is fixed");
+    assert!(
+        common::names(&common::list(&f, "erin-token", "/Trailers?recursive=true").await).is_empty()
+    );
 }
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn suggestions_are_random_visible_items(pool: PgPool) {
-    let f = fixture(pool).await;
-    let mut missing = item(
+    let f = common::fixture(pool).await;
+    let mut missing = common::item(
         ItemKind::Movie,
         "/movies/Missing.mkv",
         "Missing",
@@ -57,21 +51,25 @@ async fn suggestions_are_random_visible_items(pool: PgPool) {
     );
     missing.is_folder = false;
     missing.is_virtual = true;
-    save_under(&f, &missing, &f.movies).await;
-    let mut all = names(&list(&f, "admin-token", "/Items/Suggestions?type=Movie").await)
-        .into_iter()
-        .map(str::to_owned)
-        .collect::<Vec<_>>();
+    common::save_under(&f, &missing, &f.movies).await;
+    let mut all =
+        common::names(&common::list(&f, "admin-token", "/Items/Suggestions?type=Movie").await)
+            .into_iter()
+            .map(str::to_owned)
+            .collect::<Vec<_>>();
     all.sort();
     assert_eq!(all, ["Alien", "Bluey", "Heat"], "no missing items");
-    let erin = list(&f, "erin-token", "/Items/Suggestions?type=Movie").await;
-    assert_eq!(names(&erin), ["Bluey"], "the caller's restrictions");
+    let erin = common::list(&f, "erin-token", "/Items/Suggestions?type=Movie").await;
+    assert_eq!(common::names(&erin), ["Bluey"], "the caller's restrictions");
     let by_route = format!("/Users/{}/Suggestions?type=Movie", f.users[1]);
-    assert_eq!(names(&list(&f, "admin-token", &by_route).await), ["Bluey"]);
-    let one = list(&f, "admin-token", "/Items/Suggestions?type=Movie&limit=1").await;
-    assert_eq!(names(&one).len(), 1);
+    assert_eq!(
+        common::names(&common::list(&f, "admin-token", &by_route).await),
+        ["Bluey"]
+    );
+    let one = common::list(&f, "admin-token", "/Items/Suggestions?type=Movie&limit=1").await;
+    assert_eq!(common::names(&one).len(), 1);
     assert_eq!(one["TotalRecordCount"], 1, "no total unless asked");
-    let counted = list(
+    let counted = common::list(
         &f,
         "admin-token",
         "/Items/Suggestions?type=Movie&limit=1&enableTotalRecordCount=true",
@@ -82,7 +80,7 @@ async fn suggestions_are_random_visible_items(pool: PgPool) {
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn recommendations_follow_plays_and_likes(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     let mut heat = f.heat.clone();
     heat.people = ["Al Pacino", "Michael Mann"]
         .into_iter()
@@ -98,15 +96,15 @@ async fn recommendations_follow_plays_and_likes(pool: PgPool) {
         .collect();
     f.database.items().save(&heat).await.expect("saves");
     let uri = |id: jf_core::ItemId| format!("/UserItems/{id}/UserData");
-    post(
+    common::post(
         &f,
         "admin-token",
         &uri(heat.id),
         &json!({"Played": true, "LastPlayedDate": "2024-01-01T00:00:00Z"}),
     )
     .await;
-    post(&f, "admin-token", &uri(f.alien.id), &json!({"Likes": true})).await;
-    let (status, body) = get(&f, "admin-token", "/Movies/Recommendations").await;
+    common::post(&f, "admin-token", &uri(f.alien.id), &json!({"Likes": true})).await;
+    let (status, body) = common::get(&f, "admin-token", "/Movies/Recommendations").await;
     assert_eq!(status, StatusCode::OK, "{body}");
     serde_json::from_str::<Vec<RecommendationDto>>(&body).expect("RecommendationDtos");
     let rows: Value = serde_json::from_str(&body).expect("JSON");
@@ -143,7 +141,7 @@ async fn recommendations_follow_plays_and_likes(pool: PgPool) {
         1,
         "his one movie"
     );
-    let two = get(&f, "admin-token", "/Movies/Recommendations?categoryLimit=2").await;
+    let two = common::get(&f, "admin-token", "/Movies/Recommendations?categoryLimit=2").await;
     let two: Value = serde_json::from_str(&two.1).expect("JSON");
     assert_eq!(two.as_array().expect("rows").len(), 2);
 }
@@ -165,7 +163,7 @@ fn rows(body: &str) -> Vec<(String, String)> {
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn recently_played_rows_come_first_and_twice(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     let mut heat = f.heat.clone();
     heat.people = vec![ItemPerson {
         id: jf_core::person_id("Al Pacino", Path::new("/data"), PathCase::Insensitive),
@@ -179,18 +177,18 @@ async fn recently_played_rows_come_first_and_twice(pool: PgPool) {
     for (movie, day) in [(&f.bluey, "01"), (&f.alien, "02"), (&f.heat, "03")] {
         let uri = format!("/UserItems/{}/UserData", movie.id);
         let update = json!({"Played": true, "LastPlayedDate": format!("2024-01-{day}T00:00:00Z")});
-        post(&f, "admin-token", &uri, &update).await;
+        common::post(&f, "admin-token", &uri, &update).await;
     }
     let heat = format!("/UserItems/{}/UserData", f.heat.id);
-    post(&f, "admin-token", &heat, &json!({"Likes": true})).await;
-    let (_, body) = get(&f, "admin-token", "/Movies/Recommendations?categoryLimit=2").await;
+    common::post(&f, "admin-token", &heat, &json!({"Likes": true})).await;
+    let (_, body) = common::get(&f, "admin-token", "/Movies/Recommendations?categoryLimit=2").await;
     let pair: Vec<String> = rows(&body).into_iter().map(|row| row.0).collect();
     assert_eq!(
         pair,
         ["SimilarToRecentlyPlayed", "SimilarToRecentlyPlayed"],
         "the recently played source has two turns"
     );
-    let (_, body) = get(
+    let (_, body) = common::get(
         &f,
         "admin-token",
         "/Movies/Recommendations?categoryLimit=10",

@@ -18,12 +18,6 @@ use serde_json::Value;
 use sqlx::PgPool;
 
 use common::Fixture;
-use common::add_library;
-use common::fixture;
-use common::get;
-use common::item;
-use common::list;
-use common::save_under;
 
 /// The music library: Can (Krautrock) with the album Tago Mago
 /// (Krautrock) holding four songs.
@@ -36,23 +30,23 @@ struct Music {
 }
 
 async fn with_music(f: &Fixture) -> Music {
-    let library = add_library(f, "Music", LibraryType::Music).await;
-    let mut artist = item(ItemKind::MusicArtist, "/music/Can", "Can", Some(&library));
+    let library = common::add_library(f, "Music", LibraryType::Music).await;
+    let mut artist = common::item(ItemKind::MusicArtist, "/music/Can", "Can", Some(&library));
     artist.values.genres = vec!["Krautrock".to_owned()];
-    save_under(f, &artist, &library).await;
-    let mut album = item(
+    common::save_under(f, &artist, &library).await;
+    let mut album = common::item(
         ItemKind::MusicAlbum,
         "/music/Can/Tago Mago",
         "Tago Mago",
         Some(&artist),
     );
     album.values.genres = vec!["krautrock".to_owned()];
-    save_under(f, &album, &artist).await;
+    common::save_under(f, &album, &artist).await;
     let genres: [&[&str]; 4] = [&["Krautrock"], &["Krautrock", "Rock"], &["Jazz"], &[]];
     let mut songs = Vec::new();
     for (index, song_genres) in genres.into_iter().enumerate() {
         let path = format!("/music/Can/Tago Mago/{index}.flac");
-        let mut song = item(
+        let mut song = common::item(
             ItemKind::Audio,
             &path,
             &format!("Song {index}"),
@@ -61,7 +55,7 @@ async fn with_music(f: &Fixture) -> Music {
         song.is_folder = false;
         song.media_type = Some(MediaType::Audio);
         song.values.genres = song_genres.iter().map(|&genre| genre.to_owned()).collect();
-        save_under(f, &song, &album).await;
+        common::save_under(f, &song, &album).await;
         songs.push(song);
     }
     let sort = SortSettings::default();
@@ -88,7 +82,7 @@ fn id(item: &Item) -> String {
 
 /// The names in the result, in order, and the total.
 async fn mix(f: &Fixture, token: &str, uri: &str) -> (Vec<String>, i64) {
-    let result: Value = list(f, token, uri).await;
+    let result: Value = common::list(f, token, uri).await;
     let names = result["Items"]
         .as_array()
         .expect("items")
@@ -116,7 +110,7 @@ fn song_names(indexes: &[usize]) -> Vec<String> {
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn songs_sharing_the_genres(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     let music = with_music(&f).await;
     let [krautrock, rock, jazz, _] = &music.songs;
     let (names, total) = mix(
@@ -162,7 +156,7 @@ async fn songs_sharing_the_genres(pool: PgPool) {
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn music_genres(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     with_music(&f).await;
     assert_eq!(
         sorted_mix(&f, "/MusicGenres/Rock/InstantMix").await,
@@ -179,7 +173,7 @@ async fn music_genres(pool: PgPool) {
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn limits_and_odd_items(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     let music = with_music(&f).await;
     let [_, rock, _, none] = &music.songs;
     let uri = format!("/Songs/{}/InstantMix?limit=1", id(rock));
@@ -196,14 +190,14 @@ async fn limits_and_odd_items(pool: PgPool) {
         ("Song 3", 4),
         "no genre: any songs"
     );
-    let mut folder = item(
+    let mut folder = common::item(
         ItemKind::Folder,
         "/music/Misc",
         "Misc",
         Some(&music.library),
     );
     folder.values.genres = vec!["Jazz".to_owned()];
-    save_under(&f, &folder, &music.library).await;
+    common::save_under(&f, &folder, &music.library).await;
     let uri = format!("/Items/{}/InstantMix", id(&folder));
     assert_eq!(
         sorted_mix(&f, &uri).await,
@@ -216,7 +210,8 @@ async fn limits_and_odd_items(pool: PgPool) {
         (Vec::new(), 0),
         "a movie"
     );
-    let (status, _) = get(&f, "erin-token", &format!("/Songs/{}/InstantMix", id(rock))).await;
+    let (status, _) =
+        common::get(&f, "erin-token", &format!("/Songs/{}/InstantMix", id(rock))).await;
     assert_eq!(
         status,
         StatusCode::NOT_FOUND,
@@ -224,13 +219,13 @@ async fn limits_and_odd_items(pool: PgPool) {
     );
     let (names, _) = mix(&f, "key-token", &format!("/Songs/{}/InstantMix", id(rock))).await;
     assert_eq!(names.len(), 2, "an API key sees everything");
-    let (status, _) = get(&f, "admin-token", "/Artists/InstantMix?id=nope").await;
+    let (status, _) = common::get(&f, "admin-token", "/Artists/InstantMix?id=nope").await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
-    let (status, _) = get(&f, "admin-token", "/Artists/InstantMix").await;
+    let (status, _) = common::get(&f, "admin-token", "/Artists/InstantMix").await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
     let missing = "/Items/00000000000000000000000000000001/InstantMix";
     assert_eq!(
-        get(&f, "admin-token", missing).await.0,
+        common::get(&f, "admin-token", missing).await.0,
         StatusCode::NOT_FOUND
     );
 }

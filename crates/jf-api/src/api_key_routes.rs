@@ -7,7 +7,7 @@ use axum::http::Method;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Response;
-use axum::routing::on;
+use axum::routing;
 use jf_model::generated::objects::AuthenticationInfo;
 use jf_model::generated::objects::AuthenticationInfoQueryResult;
 use uuid::Uuid;
@@ -25,17 +25,17 @@ pub const API_KEY_ROUTES: &[ApiRoute] = &[
     ApiRoute {
         method: Method::GET,
         path: "/Auth/Keys",
-        endpoint: |filter| on(filter, keys),
+        endpoint: |filter| routing::on(filter, keys),
     },
     ApiRoute {
         method: Method::POST,
         path: "/Auth/Keys",
-        endpoint: |filter| on(filter, create_key),
+        endpoint: |filter| routing::on(filter, create_key),
     },
     ApiRoute {
         method: Method::DELETE,
         path: "/Auth/Keys/{key}",
-        endpoint: |filter| on(filter, revoke_key),
+        endpoint: |filter| routing::on(filter, revoke_key),
     },
 ];
 

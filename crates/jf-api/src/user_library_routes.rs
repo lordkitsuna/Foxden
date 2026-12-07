@@ -7,9 +7,9 @@ use axum::extract::State;
 use axum::http::Method;
 use axum::http::StatusCode;
 use axum::response::Response;
+use axum::routing;
 use axum::routing::MethodFilter;
 use axum::routing::MethodRouter;
-use axum::routing::on;
 use jf_core::ExtraType;
 use jf_core::Item;
 use jf_core::ItemId;
@@ -124,15 +124,15 @@ enum Action {
 
 const fn route(method: Method, path: &'static str, action: Action) -> ApiRoute {
     let endpoint: fn(MethodFilter) -> MethodRouter<AppState> = match action {
-        Action::Item => |filter| on(filter, get_item),
-        Action::Root => |filter| on(filter, get_root_folder),
-        Action::Intros => |filter| on(filter, get_intros),
-        Action::LocalTrailers => |filter| on(filter, get_local_trailers),
-        Action::SpecialFeatures => |filter| on(filter, get_special_features),
-        Action::Favorite => |filter| on(filter, mark_favorite),
-        Action::Unfavorite => |filter| on(filter, unmark_favorite),
-        Action::Rate => |filter| on(filter, update_rating),
-        Action::Unrate => |filter| on(filter, delete_rating),
+        Action::Item => |filter| routing::on(filter, get_item),
+        Action::Root => |filter| routing::on(filter, get_root_folder),
+        Action::Intros => |filter| routing::on(filter, get_intros),
+        Action::LocalTrailers => |filter| routing::on(filter, get_local_trailers),
+        Action::SpecialFeatures => |filter| routing::on(filter, get_special_features),
+        Action::Favorite => |filter| routing::on(filter, mark_favorite),
+        Action::Unfavorite => |filter| routing::on(filter, unmark_favorite),
+        Action::Rate => |filter| routing::on(filter, update_rating),
+        Action::Unrate => |filter| routing::on(filter, delete_rating),
     };
     ApiRoute {
         method,

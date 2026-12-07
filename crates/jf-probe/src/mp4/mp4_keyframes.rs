@@ -75,7 +75,6 @@ pub fn edit_shift(track: &Track, movie_timescale: u32) -> i64 {
 
 #[cfg(test)]
 mod tests {
-    use super::keyframes;
     use crate::mp4::track::DeltaRun;
     use crate::mp4::track::Edit;
     use crate::mp4::track::OffsetRun;
@@ -106,13 +105,14 @@ mod tests {
 
     #[test]
     fn sync_samples_at_presentation_times() {
-        let data = keyframes(&track(Some(vec![1, 4]), None), 1000, 100_000_000).expect("keyframes");
+        let data =
+            super::keyframes(&track(Some(vec![1, 4]), None), 1000, 100_000_000).expect("keyframes");
         assert_eq!(data.keyframe_ticks, [20_000_000, 30_000_000]);
     }
 
     #[test]
     fn every_sample_without_a_sync_table() {
-        let data = keyframes(&track(None, None), 1000, 100_000_000).expect("keyframes");
+        let data = super::keyframes(&track(None, None), 1000, 100_000_000).expect("keyframes");
         // The first sample shows at the third's time: counted once.
         assert_eq!(
             data.keyframe_ticks,
@@ -132,8 +132,8 @@ mod tests {
                 media_time: 20,
             },
         ];
-        let data =
-            keyframes(&track(Some(vec![1, 4]), Some(edits)), 1000, 100_000_000).expect("keyframes");
+        let data = super::keyframes(&track(Some(vec![1, 4]), Some(edits)), 1000, 100_000_000)
+            .expect("keyframes");
         // Half a second of delay, less two seconds of media time.
         assert_eq!(data.keyframe_ticks, [5_000_000, 15_000_000]);
     }

@@ -9,7 +9,7 @@ use axum::http::Method;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Response;
-use axum::routing::on;
+use axum::routing;
 use jf_core::Item;
 use jf_core::ItemId;
 use jf_model::generated::enums::ImageType;
@@ -34,17 +34,17 @@ pub const REMOTE_IMAGE_ROUTES: &[ApiRoute] = &[
     ApiRoute {
         method: Method::GET,
         path: "/Items/{itemId}/RemoteImages",
-        endpoint: |filter| on(filter, remote_images),
+        endpoint: |filter| routing::on(filter, remote_images),
     },
     ApiRoute {
         method: Method::POST,
         path: "/Items/{itemId}/RemoteImages/Download",
-        endpoint: |filter| on(filter, download_remote_image),
+        endpoint: |filter| routing::on(filter, download_remote_image),
     },
     ApiRoute {
         method: Method::GET,
         path: "/Items/{itemId}/RemoteImages/Providers",
-        endpoint: |filter| on(filter, remote_image_providers),
+        endpoint: |filter| routing::on(filter, remote_image_providers),
     },
 ];
 

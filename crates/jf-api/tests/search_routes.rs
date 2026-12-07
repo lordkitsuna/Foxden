@@ -20,11 +20,6 @@ use serde_json::Value;
 use sqlx::PgPool;
 
 use common::Fixture;
-use common::add_library;
-use common::fixture;
-use common::get;
-use common::item;
-use common::save_under;
 
 /// Al Pacino in Heat, a genre, and a song by Alice Coltrane on an album.
 async fn with_names(f: &Fixture) {
@@ -38,15 +33,15 @@ async fn with_names(f: &Fixture) {
         image_url: None,
     }];
     f.database.items().save(&heat).await.expect("saves");
-    let music = add_library(f, "Music", LibraryType::Music).await;
-    let album = item(
+    let music = common::add_library(f, "Music", LibraryType::Music).await;
+    let album = common::item(
         ItemKind::MusicAlbum,
         "/music/Journey",
         "Journey in Satchidananda",
         Some(&music),
     );
-    save_under(f, &album, &music).await;
-    let mut song = item(
+    common::save_under(f, &album, &music).await;
+    let mut song = common::item(
         ItemKind::Audio,
         "/music/Journey/1.flac",
         "Alabama",
@@ -55,8 +50,8 @@ async fn with_names(f: &Fixture) {
     song.is_folder = false;
     song.media_type = Some(MediaType::Audio);
     song.values.artists = vec!["Alice Coltrane".to_owned()];
-    save_under(f, &song, &album).await;
-    let mut loose = item(
+    common::save_under(f, &song, &album).await;
+    let mut loose = common::item(
         ItemKind::Audio,
         "/music/Alright.flac",
         "Alright",
@@ -64,7 +59,7 @@ async fn with_names(f: &Fixture) {
     );
     loose.is_folder = false;
     loose.media_type = Some(MediaType::Audio);
-    save_under(f, &loose, &music).await;
+    common::save_under(f, &loose, &music).await;
     let sort = SortSettings::default();
     let settings = ByNameSettings {
         data_dir: Path::new("/data"),
@@ -78,7 +73,7 @@ async fn with_names(f: &Fixture) {
 }
 
 async fn hints(f: &Fixture, token: &str, uri: &str) -> Value {
-    let (status, body) = get(f, token, uri).await;
+    let (status, body) = common::get(f, token, uri).await;
     assert_eq!(status, StatusCode::OK, "{uri}: {body}");
     serde_json::from_str::<SearchHintResult>(&body).expect("a SearchHintResult");
     serde_json::from_str(&body).expect("JSON")
@@ -95,7 +90,7 @@ fn names(result: &Value) -> Vec<&str> {
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn items_and_people_match(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     with_names(&f).await;
     let al = hints(&f, "admin-token", "/Search/Hints?searchTerm=al").await;
     let mut found = names(&al);
@@ -171,7 +166,7 @@ async fn items_and_people_match(pool: PgPool) {
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn restrictions_and_artists(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     with_names(&f).await;
     let erin = hints(&f, "erin-token", "/Search/Hints?searchTerm=heat").await;
     assert!(names(&erin).is_empty(), "not her library");
@@ -188,6 +183,6 @@ async fn restrictions_and_artists(pool: PgPool) {
     .await;
     assert_eq!(names(&artists), ["Alice Coltrane"]);
     assert_eq!(artists["SearchHints"][0]["Type"], "MusicArtist");
-    let (status, _) = get(&f, "admin-token", "/Search/Hints").await;
+    let (status, _) = common::get(&f, "admin-token", "/Search/Hints").await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "a term is required");
 }

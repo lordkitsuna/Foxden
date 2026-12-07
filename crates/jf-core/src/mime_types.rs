@@ -152,10 +152,6 @@ fn package_type(extension: &str) -> Option<&'static str> {
 
 #[cfg(test)]
 mod tests {
-    use super::is_image;
-    use super::mime_type;
-    use super::mime_type_or_octet_stream;
-    use super::to_extension;
 
     #[test]
     fn media_files() {
@@ -182,23 +178,23 @@ mod tests {
             ("cover.tbn", "image/jpeg"),
             ("a.webp", "image/webp"),
         ] {
-            assert_eq!(mime_type(name).as_deref(), Some(expected), "{name}");
+            assert_eq!(super::mime_type(name).as_deref(), Some(expected), "{name}");
         }
     }
 
     #[test]
     fn unknown_names() {
         for name in ["", "README", "a.", "a.xyz123"] {
-            assert_eq!(mime_type(name), None, "{name}");
+            assert_eq!(super::mime_type(name), None, "{name}");
         }
         assert_eq!(
-            mime_type_or_octet_stream("a.xyz123"),
+            super::mime_type_or_octet_stream("a.xyz123"),
             "application/octet-stream"
         );
         // The package looks past directory separators; Jellyfin's own
         // tables do not.
-        assert_eq!(mime_type("/a.png/x").as_deref(), None);
-        assert_eq!(mime_type("/x.y/mkv").as_deref(), None);
+        assert_eq!(super::mime_type("/a.png/x").as_deref(), None);
+        assert_eq!(super::mime_type("/x.y/mkv").as_deref(), None);
     }
 
     #[test]
@@ -212,8 +208,12 @@ mod tests {
             ("audio/mpeg", Some(".m2a")),
             ("application/x-unknown", None),
         ] {
-            assert_eq!(to_extension(mime).as_deref(), expected, "{mime}");
+            assert_eq!(super::to_extension(mime).as_deref(), expected, "{mime}");
         }
-        assert!(is_image("IMAGE/png") && !is_image("video/mp4") && !is_image("ima"));
+        assert!(
+            super::is_image("IMAGE/png")
+                && !super::is_image("video/mp4")
+                && !super::is_image("ima")
+        );
     }
 }

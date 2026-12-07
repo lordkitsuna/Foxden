@@ -11,7 +11,6 @@ use std::sync::PoisonError;
 use chrono::DateTime;
 use chrono::Duration;
 use chrono::Utc;
-use jf_core::md5_guid;
 use jf_model::JfGuid;
 use jf_model::generated::objects::ClientCapabilitiesDto;
 use jf_model::generated::objects::DeviceProfile;
@@ -409,7 +408,7 @@ fn new_session(
         device_id: Some(activity.device_id.to_owned()),
         device_name: Some(device_name.to_owned()),
         has_custom_device_name: custom_name.is_some(),
-        id: Some(md5_guid(&key).simple().to_string()),
+        id: Some(jf_core::md5_guid(&key).simple().to_string()),
         is_active: true,
         now_playing_queue: Some(Vec::new()),
         now_playing_queue_full_items: Some(Vec::new()),
@@ -458,7 +457,10 @@ mod tests {
     fn session_id_is_the_md5_of_the_key() {
         let registry = SessionRegistry::new();
         let session = registry.log_activity(&activity("Web", "dev", Uuid::nil()));
-        assert_eq!(session.id, Some(md5_guid("Webdev").simple().to_string()));
+        assert_eq!(
+            session.id,
+            Some(jf_core::md5_guid("Webdev").simple().to_string())
+        );
         let capabilities = session.capabilities.expect("capabilities");
         assert!(
             capabilities.supports_persistent_identifier,

@@ -6,7 +6,7 @@ use axum::extract::State;
 use axum::http::Method;
 use axum::http::StatusCode;
 use axum::response::Response;
-use axum::routing::on;
+use axum::routing;
 use jf_core::ItemId;
 use jf_core::UserItemData;
 use jf_core::UserRating;
@@ -36,12 +36,12 @@ pub const ITEM_USER_DATA_ROUTES: &[ApiRoute] = &[
     ApiRoute {
         method: Method::GET,
         path: "/UserItems/{itemId}/UserData",
-        endpoint: |filter| on(filter, get_user_data),
+        endpoint: |filter| routing::on(filter, get_user_data),
     },
     ApiRoute {
         method: Method::POST,
         path: "/UserItems/{itemId}/UserData",
-        endpoint: |filter| on(filter, update_user_data),
+        endpoint: |filter| routing::on(filter, update_user_data),
     },
 ];
 
@@ -51,12 +51,12 @@ pub const HIDDEN_ITEM_USER_DATA_ROUTES: &[ApiRoute] = &[
     ApiRoute {
         method: Method::GET,
         path: "/Users/{userId}/Items/{itemId}/UserData",
-        endpoint: |filter| on(filter, get_user_data_by_user),
+        endpoint: |filter| routing::on(filter, get_user_data_by_user),
     },
     ApiRoute {
         method: Method::POST,
         path: "/Users/{userId}/Items/{itemId}/UserData",
-        endpoint: |filter| on(filter, update_user_data_by_user),
+        endpoint: |filter| routing::on(filter, update_user_data_by_user),
     },
 ];
 

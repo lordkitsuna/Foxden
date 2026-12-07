@@ -9,14 +9,11 @@ use serde_json::json;
 use sqlx::PgPool;
 
 use common::Fixture;
-use common::fixture;
-use common::get;
-use common::post;
 use jf_model::generated::objects::DisplayPreferencesDto;
 
 /// A 200 response to `uri`, checked against the wire model.
 async fn preferences(f: &Fixture, token: &str, uri: &str) -> Value {
-    let (status, body) = get(f, token, uri).await;
+    let (status, body) = common::get(f, token, uri).await;
     assert_eq!(status, StatusCode::OK, "{uri}: {body}");
     serde_json::from_str::<DisplayPreferencesDto>(&body).expect("a DisplayPreferencesDto");
     serde_json::from_str(&body).expect("JSON")
@@ -47,7 +44,7 @@ fn update() -> Value {
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn defaults_before_any_update(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     let dto = preferences(
         &f,
         "admin-token",
@@ -92,9 +89,9 @@ async fn defaults_before_any_update(pool: PgPool) {
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn updates_are_kept_per_user_view_and_client(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     let uri = "/DisplayPreferences/usersettings?client=emby";
-    let (status, body) = post(&f, "admin-token", uri, &update()).await;
+    let (status, body) = common::post(&f, "admin-token", uri, &update()).await;
     assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
     let dto = preferences(&f, "admin-token", uri).await;
     assert_eq!(dto["SortBy"], "PremiereDate");
@@ -135,7 +132,7 @@ async fn updates_are_kept_per_user_view_and_client(pool: PgPool) {
     let mut less = update();
     less["CustomPrefs"] = json!({"homesection3": "livetv", "accent": "blue"});
     less["SortOrder"] = json!("Ascending");
-    post(&f, "admin-token", uri, &less).await;
+    common::post(&f, "admin-token", uri, &less).await;
     let dto = preferences(&f, "admin-token", uri).await;
     assert_eq!(dto["CustomPrefs"]["homesection3"], "livetv");
     assert_eq!(dto["CustomPrefs"]["accent"], "blue");
@@ -149,10 +146,10 @@ async fn updates_are_kept_per_user_view_and_client(pool: PgPool) {
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn users_clients_and_bodies_checked(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     let erin = f.users[1].simple();
     let for_erin = format!("/DisplayPreferences/usersettings?client=emby&userId={erin}");
-    let (status, _) = post(&f, "admin-token", &for_erin, &update()).await;
+    let (status, _) = common::post(&f, "admin-token", &for_erin, &update()).await;
     assert_eq!(status, StatusCode::NO_CONTENT);
     let own = preferences(
         &f,
@@ -169,22 +166,22 @@ async fn users_clients_and_bodies_checked(pool: PgPool) {
         f.users[0].simple()
     );
     assert_eq!(
-        get(&f, "erin-token", &for_admin).await.0,
+        common::get(&f, "erin-token", &for_admin).await.0,
         StatusCode::FORBIDDEN
     );
-    let (status, body) = get(&f, "admin-token", "/DisplayPreferences/usersettings").await;
+    let (status, body) = common::get(&f, "admin-token", "/DisplayPreferences/usersettings").await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
     assert!(body.contains("The client field is required."), "{body}");
     let unknown =
         "/DisplayPreferences/usersettings?client=emby&userId=00000000000000000000000000000009";
     assert_eq!(
-        post(&f, "admin-token", unknown, &update()).await.0,
+        common::post(&f, "admin-token", unknown, &update()).await.0,
         StatusCode::NO_CONTENT,
         "not stored"
     );
     let key_uri = "/DisplayPreferences/usersettings?client=emby";
     assert_eq!(
-        post(&f, "key-token", key_uri, &update()).await.0,
+        common::post(&f, "key-token", key_uri, &update()).await.0,
         StatusCode::NO_CONTENT
     );
     let dto = preferences(&f, "key-token", key_uri).await;
@@ -192,7 +189,7 @@ async fn users_clients_and_bodies_checked(pool: PgPool) {
     let mut bad = update();
     bad["CustomPrefs"]["chromecastVersion"] = json!("beta");
     assert_eq!(
-        post(&f, "admin-token", key_uri, &bad).await.0,
+        common::post(&f, "admin-token", key_uri, &bad).await.0,
         StatusCode::BAD_REQUEST
     );
 }

@@ -65,14 +65,13 @@ pub fn distance_from_quality(quality: u8) -> f32 {
 
 #[cfg(test)]
 mod tests {
-    use super::distance_from_quality;
 
     #[test]
     fn distances_follow_libjxl() {
-        assert!(distance_from_quality(100) == 0.0);
-        assert!((distance_from_quality(90) - 1.0).abs() < 1e-6);
-        assert!((distance_from_quality(30) - 6.4).abs() < 1e-5);
-        assert!((distance_from_quality(10) - 15.266_667).abs() < 1e-4);
-        assert!((distance_from_quality(0) - 25.0).abs() < 1e-6);
+        assert!(super::distance_from_quality(100) == 0.0);
+        assert!((super::distance_from_quality(90) - 1.0).abs() < 1e-6);
+        assert!((super::distance_from_quality(30) - 6.4).abs() < 1e-5);
+        assert!((super::distance_from_quality(10) - 15.266_667).abs() < 1e-4);
+        assert!((super::distance_from_quality(0) - 25.0).abs() < 1e-6);
     }
 }

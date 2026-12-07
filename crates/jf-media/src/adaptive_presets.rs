@@ -9,13 +9,13 @@
 
 use std::sync::Arc;
 
+use crate::encoder_preset::EncoderPreset;
 use crate::encoder_speeds::EncoderSpeeds;
 use crate::encoder_speeds::SpeedKey;
 use crate::encoder_speeds::SpeedLearning;
 use crate::encoding_job::EncodingJob;
 use crate::media_source::MediaProtocol;
 use crate::video_arguments;
-use crate::video_arguments::EncoderPreset;
 
 /// Fastest to slowest.
 pub(crate) const LADDER: [EncoderPreset; 6] = [
@@ -200,9 +200,9 @@ impl AdaptivePresets {
 #[cfg(test)]
 mod tests {
     use super::AdaptivePresets;
+    use crate::encoder_preset::EncoderPreset;
     use crate::encoder_speeds::EncoderSpeeds;
     use crate::encoder_speeds::SpeedKey;
-    use crate::video_arguments::EncoderPreset;
 
     fn key(height: i32) -> SpeedKey {
         SpeedKey {

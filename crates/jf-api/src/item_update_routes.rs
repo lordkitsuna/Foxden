@@ -11,7 +11,7 @@ use axum::http::Method;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Response;
-use axum::routing::on;
+use axum::routing;
 use chrono::Utc;
 use jf_core::Item;
 use jf_core::ItemId;
@@ -48,17 +48,17 @@ pub const ITEM_UPDATE_ROUTES: &[ApiRoute] = &[
     ApiRoute {
         method: Method::POST,
         path: "/Items/{itemId}",
-        endpoint: |filter| on(filter, update_item),
+        endpoint: |filter| routing::on(filter, update_item),
     },
     ApiRoute {
         method: Method::GET,
         path: "/Items/{itemId}/MetadataEditor",
-        endpoint: |filter| on(filter, metadata_editor_info),
+        endpoint: |filter| routing::on(filter, metadata_editor_info),
     },
     ApiRoute {
         method: Method::POST,
         path: "/Items/{itemId}/ContentType",
-        endpoint: |filter| on(filter, update_content_type),
+        endpoint: |filter| routing::on(filter, update_content_type),
     },
 ];
 

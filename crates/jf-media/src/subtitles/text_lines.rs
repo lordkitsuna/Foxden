@@ -81,16 +81,18 @@ pub fn split_lines(text: &str) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::read_all_lines;
 
     #[test]
     fn lines_and_marks() {
         assert_eq!(
-            read_all_lines(b"\xEF\xBB\xBFa\r\nb\rc\n\nd\n"),
+            super::read_all_lines(b"\xEF\xBB\xBFa\r\nb\rc\n\nd\n"),
             ["a", "b", "c", "", "d"]
         );
-        assert_eq!(read_all_lines(b"\xFF\xFEa\x00\n\x00b\x00"), ["a", "b"]);
-        assert_eq!(read_all_lines(b"x\xFFy"), ["x\u{FFFD}y"]);
-        assert!(read_all_lines(b"").is_empty(), "no lines in nothing");
+        assert_eq!(
+            super::read_all_lines(b"\xFF\xFEa\x00\n\x00b\x00"),
+            ["a", "b"]
+        );
+        assert_eq!(super::read_all_lines(b"x\xFFy"), ["x\u{FFFD}y"]);
+        assert!(super::read_all_lines(b"").is_empty(), "no lines in nothing");
     }
 }

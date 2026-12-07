@@ -7,7 +7,7 @@ use axum::http::Method;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Response;
-use axum::routing::on;
+use axum::routing;
 use jf_core::Item;
 use jf_core::ItemId;
 use jf_db::ContentRestrictions;
@@ -38,22 +38,22 @@ pub const PLAYLIST_ITEM_ROUTES: &[ApiRoute] = &[
     ApiRoute {
         method: Method::GET,
         path: "/Playlists/{playlistId}/Items",
-        endpoint: |filter| on(filter, get_items),
+        endpoint: |filter| routing::on(filter, get_items),
     },
     ApiRoute {
         method: Method::POST,
         path: "/Playlists/{playlistId}/Items",
-        endpoint: |filter| on(filter, add_items),
+        endpoint: |filter| routing::on(filter, add_items),
     },
     ApiRoute {
         method: Method::DELETE,
         path: "/Playlists/{playlistId}/Items",
-        endpoint: |filter| on(filter, remove_items),
+        endpoint: |filter| routing::on(filter, remove_items),
     },
     ApiRoute {
         method: Method::POST,
         path: "/Playlists/{playlistId}/Items/{itemId}/Move/{newIndex}",
-        endpoint: |filter| on(filter, move_item),
+        endpoint: |filter| routing::on(filter, move_item),
     },
 ];
 

@@ -17,8 +17,6 @@ use serde_json::json;
 use sqlx::PgPool;
 
 use common::Fixture;
-use common::fixture;
-use common::get;
 
 fn stream(index: i32, kind: MediaStreamType, codec: &str) -> MediaStream {
     let mut stream = MediaStream::new(index, kind);
@@ -75,7 +73,7 @@ async fn probed_heat(f: &Fixture) {
 /// The single-item DTO (every field, as Jellyfin's `GetItem` gives).
 async fn heat_dto(f: &Fixture) -> Value {
     let uri = format!("/Items/{}", f.heat.id);
-    let (status, body) = get(f, "admin-token", &uri).await;
+    let (status, body) = common::get(f, "admin-token", &uri).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     serde_json::from_str::<BaseItemDto>(&body).expect("the wire model");
     serde_json::from_str(&body).expect("JSON")
@@ -83,7 +81,7 @@ async fn heat_dto(f: &Fixture) -> Value {
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn media_fields(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     probed_heat(&f).await;
     let dto = heat_dto(&f).await;
     assert_eq!(dto["HasSubtitles"], true);
@@ -119,7 +117,7 @@ async fn media_fields(pool: PgPool) {
         "0001-01-01T00:00:00.0000000Z"
     );
     let uri = format!("/Items?ids={}&fields=Genres", f.heat.id);
-    let (status, body) = get(&f, "admin-token", &uri).await;
+    let (status, body) = common::get(&f, "admin-token", &uri).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let page: Value = serde_json::from_str(&body).expect("JSON");
     let plain = &page["Items"][0];
@@ -128,14 +126,14 @@ async fn media_fields(pool: PgPool) {
         assert!(plain.get(absent).is_none(), "{absent} only when asked");
     }
     let uri = format!("/Items?ids={}&fields=MediaStreams", f.heat.id);
-    let (_, body) = get(&f, "admin-token", &uri).await;
+    let (_, body) = common::get(&f, "admin-token", &uri).await;
     let page: Value = serde_json::from_str(&body).expect("JSON");
     assert_eq!(&page["Items"][0]["MediaStreams"], streams, "lists too");
 }
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn user_preferences_pick_tracks(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     probed_heat(&f).await;
     let [admin, _] = f.users;
     sqlx::query(

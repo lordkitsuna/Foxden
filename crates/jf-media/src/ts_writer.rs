@@ -255,7 +255,6 @@ mod tests {
     use super::TsFrame;
     use super::TsStream;
     use super::TsWriter;
-    use super::crc32_mpeg2;
 
     #[test]
     fn pat_crc_as_ffmpeg_writes_it() {
@@ -263,7 +262,7 @@ mod tests {
         let table = [
             0x00, 0xB0, 0x0D, 0x00, 0x01, 0xC1, 0x00, 0x00, 0x00, 0x01, 0xF0, 0x00,
         ];
-        assert_eq!(crc32_mpeg2(&table), 0x2AB1_04B2);
+        assert_eq!(super::crc32_mpeg2(&table), 0x2AB1_04B2);
     }
 
     #[test]

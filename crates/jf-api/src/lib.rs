@@ -34,7 +34,9 @@ mod file_response;
 mod filters_routes;
 mod folder_storage;
 mod hls_call;
+mod hls_files;
 mod hls_jobs;
+mod hls_parallel_plan;
 mod hls_segment;
 mod hls_segment_routes;
 mod hls_transcode;
@@ -132,6 +134,7 @@ mod user_update_routes;
 mod user_views_routes;
 mod variant_url;
 mod video_version_routes;
+mod worker_logs;
 mod years_routes;
 
 pub use address_selector::AddressSelector;

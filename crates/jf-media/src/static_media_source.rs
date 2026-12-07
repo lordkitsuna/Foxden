@@ -259,9 +259,6 @@ mod tests {
     use super::PlaybackPermissions;
     use super::SourceItem;
     use super::TrackPreferences;
-    use super::apply_user;
-    use super::media_source;
-    use super::path_protocol;
     use crate::media_source::MediaProtocol;
     use crate::media_stream_selector::SubtitleMode;
 
@@ -299,21 +296,24 @@ mod tests {
 
     #[test]
     fn protocols() {
-        assert_eq!(path_protocol("/movies/a.mkv"), MediaProtocol::File);
-        assert_eq!(path_protocol("HTTPS://host/a.m3u8"), MediaProtocol::Http);
-        assert_eq!(path_protocol("rtsp://cam"), MediaProtocol::Rtsp);
-        assert_eq!(path_protocol("rtmp://cam"), MediaProtocol::Rtmp);
-        assert_eq!(path_protocol("rtp://cam"), MediaProtocol::Rtp);
-        assert_eq!(path_protocol("ftp://host/a"), MediaProtocol::Ftp);
-        assert_eq!(path_protocol("udp://239.0.0.1"), MediaProtocol::Udp);
-        assert_eq!(path_protocol("smb://host/a"), MediaProtocol::Http);
-        assert_eq!(path_protocol("file:///a"), MediaProtocol::File);
+        assert_eq!(super::path_protocol("/movies/a.mkv"), MediaProtocol::File);
+        assert_eq!(
+            super::path_protocol("HTTPS://host/a.m3u8"),
+            MediaProtocol::Http
+        );
+        assert_eq!(super::path_protocol("rtsp://cam"), MediaProtocol::Rtsp);
+        assert_eq!(super::path_protocol("rtmp://cam"), MediaProtocol::Rtmp);
+        assert_eq!(super::path_protocol("rtp://cam"), MediaProtocol::Rtp);
+        assert_eq!(super::path_protocol("ftp://host/a"), MediaProtocol::Ftp);
+        assert_eq!(super::path_protocol("udp://239.0.0.1"), MediaProtocol::Udp);
+        assert_eq!(super::path_protocol("smb://host/a"), MediaProtocol::Http);
+        assert_eq!(super::path_protocol("file:///a"), MediaProtocol::File);
     }
 
     #[test]
     fn version_info() {
         let streams = streams();
-        let source = media_source(&item(Some("/movies/Heat.MKV"), &streams));
+        let source = super::media_source(&item(Some("/movies/Heat.MKV"), &streams));
         assert_eq!(source.id, "000000000000000000000000000000ab");
         assert_eq!(source.container.as_deref(), Some("MKV"), "the extension");
         assert_eq!(source.bitrate, Some(4_640_000), "embedded streams added up");
@@ -333,19 +333,19 @@ mod tests {
         probed.container = Some("mkv,webm");
         probed.total_bitrate = Some(7);
         probed.is_video = false;
-        let source = media_source(&probed);
+        let source = super::media_source(&probed);
         assert_eq!(source.container.as_deref(), Some("mkv,webm"));
         assert_eq!(source.bitrate, Some(7));
         assert_eq!((source.video_type, source.timestamp), (None, None));
-        let playlist = media_source(&item(Some("http://host/live.M3U8"), &[]));
+        let playlist = super::media_source(&item(Some("http://host/live.M3U8"), &[]));
         assert_eq!(playlist.protocol, MediaProtocol::Http);
         assert_eq!(playlist.container, None, "no extension for remote paths");
         assert!(!playlist.supports_direct_stream);
         assert_eq!(playlist.bitrate, None);
-        let pathless = media_source(&item(None, &[]));
+        let pathless = super::media_source(&item(None, &[]));
         assert_eq!(pathless.protocol, MediaProtocol::File);
         assert_eq!(pathless.container, None);
-        let rtsp = media_source(&item(Some("rtsp://cam"), &[]));
+        let rtsp = super::media_source(&item(Some("rtsp://cam"), &[]));
         assert!(!rtsp.supports_direct_stream);
     }
 
@@ -371,8 +371,8 @@ mod tests {
     #[test]
     fn user_tracks() {
         let streams = streams();
-        let mut source = media_source(&item(Some("/a.mkv"), &streams));
-        apply_user(&mut source, true, false, &preferences(), ALLOWED);
+        let mut source = super::media_source(&item(Some("/a.mkv"), &streams));
+        super::apply_user(&mut source, true, false, &preferences(), ALLOWED);
         assert_eq!(
             source.default_audio_stream_index,
             Some(1),
@@ -389,8 +389,8 @@ mod tests {
         let mut remembered = preferences();
         remembered.saved_audio_index = Some(2);
         remembered.saved_subtitle_index = Some(-1);
-        let mut source = media_source(&item(Some("/a.mkv"), &streams));
-        apply_user(&mut source, true, false, &remembered, ALLOWED);
+        let mut source = super::media_source(&item(Some("/a.mkv"), &streams));
+        super::apply_user(&mut source, true, false, &remembered, ALLOWED);
         assert_eq!(source.default_audio_stream_index, Some(2));
         assert!(source.default_audio_index_source.user);
         assert_eq!(
@@ -411,8 +411,8 @@ mod tests {
         forgetful.saved_subtitle_index = Some(-1);
         forgetful.audio_language = None;
         forgetful.play_default_audio_track = true;
-        let mut source = media_source(&item(Some("/a.mkv"), &streams));
-        apply_user(&mut source, true, false, &forgetful, ALLOWED);
+        let mut source = super::media_source(&item(Some("/a.mkv"), &streams));
+        super::apply_user(&mut source, true, false, &forgetful, ALLOWED);
         assert_eq!(
             source.default_audio_stream_index,
             Some(2),
@@ -426,8 +426,8 @@ mod tests {
         let mut stale = preferences();
         stale.saved_audio_index = Some(3);
         stale.saved_subtitle_index = Some(1);
-        let mut source = media_source(&item(Some("/a.mkv"), &streams));
-        apply_user(&mut source, true, false, &stale, ALLOWED);
+        let mut source = super::media_source(&item(Some("/a.mkv"), &streams));
+        super::apply_user(&mut source, true, false, &stale, ALLOWED);
         assert_eq!(
             source.default_audio_stream_index,
             Some(1),
@@ -441,16 +441,16 @@ mod tests {
         let mut no_subtitles = preferences();
         no_subtitles.subtitle_mode = SubtitleMode::None;
         no_subtitles.saved_subtitle_index = Some(3);
-        let mut source = media_source(&item(Some("/a.mkv"), &streams));
-        apply_user(&mut source, true, false, &no_subtitles, ALLOWED);
+        let mut source = super::media_source(&item(Some("/a.mkv"), &streams));
+        super::apply_user(&mut source, true, false, &no_subtitles, ALLOWED);
         assert_eq!(source.default_subtitle_stream_index, None);
     }
 
     #[test]
     fn audio_items() {
         let streams = streams();
-        let mut source = media_source(&item(Some("/a.flac"), &streams));
-        apply_user(&mut source, false, true, &preferences(), ALLOWED);
+        let mut source = super::media_source(&item(Some("/a.flac"), &streams));
+        super::apply_user(&mut source, false, true, &preferences(), ALLOWED);
         assert_eq!(
             source.default_audio_stream_index,
             Some(1),
@@ -461,8 +461,8 @@ mod tests {
             source.supports_transcoding && source.supports_direct_stream,
             "remuxing is a video right"
         );
-        let mut other = media_source(&item(Some("/a.jpg"), &streams));
-        apply_user(&mut other, false, false, &preferences(), ALLOWED);
+        let mut other = super::media_source(&item(Some("/a.jpg"), &streams));
+        super::apply_user(&mut other, false, false, &preferences(), ALLOWED);
         assert_eq!(other.default_audio_stream_index, None);
         assert!(other.supports_transcoding, "untouched");
     }
@@ -474,10 +474,10 @@ mod tests {
         let mut brazilian = MediaStream::new(2, MediaStreamType::Audio);
         brazilian.language = Some("pt-br".to_owned());
         let streams = [portuguese, brazilian];
-        let mut source = media_source(&item(Some("/a.mkv"), &streams));
+        let mut source = super::media_source(&item(Some("/a.mkv"), &streams));
         let mut preferences = preferences();
         preferences.audio_language = Some("pt-br");
-        apply_user(&mut source, true, false, &preferences, ALLOWED);
+        super::apply_user(&mut source, true, false, &preferences, ALLOWED);
         assert_eq!(
             source.default_audio_stream_index,
             Some(2),

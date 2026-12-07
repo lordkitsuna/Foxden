@@ -1,6 +1,6 @@
 //! Leptos CSR web client (web).
 
-use leptos::mount::mount_to_body;
+use leptos::mount;
 use leptos::prelude::*;
 
 #[component]
@@ -12,5 +12,5 @@ fn App() -> impl IntoView {
 
 fn main() {
     console_error_panic_hook::set_once();
-    mount_to_body(|| view! { <App/> })
+    mount::mount_to_body(|| view! { <App/> })
 }

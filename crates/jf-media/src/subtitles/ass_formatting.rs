@@ -306,29 +306,28 @@ impl SubTags {
 
 #[cfg(test)]
 mod tests {
-    use super::formatted_text;
 
     #[test]
     fn tags_become_html() {
         assert_eq!(
-            formatted_text("{\\i1}a{\\i0} b").as_deref(),
+            super::formatted_text("{\\i1}a{\\i0} b").as_deref(),
             Some("<i>a</i> b")
         );
         assert_eq!(
-            formatted_text("{\\fnArial\\fs20}x{\\fn}y").as_deref(),
+            super::formatted_text("{\\fnArial\\fs20}x{\\fn}y").as_deref(),
             Some("<font face=\"Arial\" size=\"20\">x</font>y")
         );
         assert_eq!(
-            formatted_text("{\\c&H0000FF&}red").as_deref(),
+            super::formatted_text("{\\c&H0000FF&}red").as_deref(),
             Some("<font color=\"#ff0000\">red</font>")
         );
         assert_eq!(
-            formatted_text("{\\pos(1,2)}{\\c&HFF&}kept\\Nnext{\\b1}bold").as_deref(),
+            super::formatted_text("{\\pos(1,2)}{\\c&HFF&}kept\\Nnext{\\b1}bold").as_deref(),
             Some("{\\pos(1,2)}{\\c&HFF&}kept\nnext<b>bold</b>"),
             "unsupported tags stop the font and colour conversion"
         );
         assert_eq!(
-            formatted_text("{\\c&HFF&\\c\\xy}z"),
+            super::formatted_text("{\\c&HFF&\\c\\xy}z"),
             None,
             "a one-letter colour sub-tag throws"
         );

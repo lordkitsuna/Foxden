@@ -4,7 +4,7 @@ use std::io::Cursor;
 
 use axum::Router;
 use axum::http::StatusCode;
-use axum::routing::get;
+use axum::routing;
 use image::RgbImage;
 use jf_providers::FetchError;
 use jf_providers::RemoteImageFetcher;
@@ -20,14 +20,17 @@ fn png() -> Vec<u8> {
 /// Serves the test routes; their base URL.
 async fn server() -> String {
     let app = Router::new()
-        .route("/poster.png", get(|| async { png() }))
-        .route("/gone", get(|| async { StatusCode::NOT_FOUND }))
-        .route("/forbidden", get(|| async { StatusCode::FORBIDDEN }))
+        .route("/poster.png", routing::get(|| async { png() }))
+        .route("/gone", routing::get(|| async { StatusCode::NOT_FOUND }))
+        .route(
+            "/forbidden",
+            routing::get(|| async { StatusCode::FORBIDDEN }),
+        )
         .route(
             "/broken",
-            get(|| async { StatusCode::INTERNAL_SERVER_ERROR }),
+            routing::get(|| async { StatusCode::INTERNAL_SERVER_ERROR }),
         )
-        .route("/text", get(|| async { "not an image" }));
+        .route("/text", routing::get(|| async { "not an image" }));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
         .expect("binds");

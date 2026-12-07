@@ -12,7 +12,7 @@ use axum::http::Method;
 use axum::http::StatusCode;
 use axum::http::header;
 use axum::response::Response;
-use axum::routing::on;
+use axum::routing;
 use jf_core::Item;
 use jf_core::ItemId;
 use jf_media::MediaProtocol;
@@ -47,42 +47,42 @@ pub const STREAM_ROUTES: &[ApiRoute] = &[
     ApiRoute {
         method: Method::GET,
         path: "/Videos/{itemId}/stream",
-        endpoint: |filter| on(filter, video_stream),
+        endpoint: |filter| routing::on(filter, video_stream),
     },
     ApiRoute {
         method: Method::HEAD,
         path: "/Videos/{itemId}/stream",
-        endpoint: |filter| on(filter, video_stream),
+        endpoint: |filter| routing::on(filter, video_stream),
     },
     ApiRoute {
         method: Method::GET,
         path: "/Videos/{itemId}/stream.{container}",
-        endpoint: |filter| on(filter, video_stream),
+        endpoint: |filter| routing::on(filter, video_stream),
     },
     ApiRoute {
         method: Method::HEAD,
         path: "/Videos/{itemId}/stream.{container}",
-        endpoint: |filter| on(filter, video_stream),
+        endpoint: |filter| routing::on(filter, video_stream),
     },
     ApiRoute {
         method: Method::GET,
         path: "/Audio/{itemId}/stream",
-        endpoint: |filter| on(filter, audio_stream),
+        endpoint: |filter| routing::on(filter, audio_stream),
     },
     ApiRoute {
         method: Method::HEAD,
         path: "/Audio/{itemId}/stream",
-        endpoint: |filter| on(filter, audio_stream),
+        endpoint: |filter| routing::on(filter, audio_stream),
     },
     ApiRoute {
         method: Method::GET,
         path: "/Audio/{itemId}/stream.{container}",
-        endpoint: |filter| on(filter, audio_stream),
+        endpoint: |filter| routing::on(filter, audio_stream),
     },
     ApiRoute {
         method: Method::HEAD,
         path: "/Audio/{itemId}/stream.{container}",
-        endpoint: |filter| on(filter, audio_stream),
+        endpoint: |filter| routing::on(filter, audio_stream),
     },
 ];
 

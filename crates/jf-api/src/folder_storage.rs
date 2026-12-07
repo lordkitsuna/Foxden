@@ -1,11 +1,10 @@
 //! Free and used space of a folder (Jellyfin's
 //! `StorageHelper.GetFreeSpaceOf`, .NET's `DriveInfo` on Linux).
 
+use crate::drive_type_table;
 use std::path::Path;
 
 use jf_model::generated::objects::FolderStorageDto;
-
-use crate::drive_type_table::drive_type;
 
 /// `GetFreeSpaceOf(path)`: `statfs` of the folder: free = block size ×
 /// available blocks, used = total − free, the drive type from the file
@@ -25,7 +24,7 @@ pub fn folder_storage(path: &Path) -> FolderStorageDto {
                 device_id: Some(text.clone()),
                 free_space: i64::try_from(free).unwrap_or(i64::MAX),
                 path: text,
-                storage_type: Some(drive_type(magic).to_owned()),
+                storage_type: Some(drive_type_table::drive_type(magic).to_owned()),
                 used_space: i64::try_from(total.saturating_sub(free)).unwrap_or(i64::MAX),
             }
         }

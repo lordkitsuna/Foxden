@@ -61,11 +61,9 @@ pub fn character_set(bytes: &[u8], extension: &str) -> Option<&'static str> {
 
 #[cfg(test)]
 mod tests {
-    use super::character_set;
-    use super::to_utf8;
 
     fn text(bytes: Vec<u8>) -> String {
-        String::from_utf8(to_utf8(bytes)).expect("UTF-8")
+        String::from_utf8(super::to_utf8(bytes)).expect("UTF-8")
     }
 
     #[test]
@@ -85,7 +83,7 @@ mod tests {
     #[test]
     fn utf8_stays_and_legacy_text_is_decoded() {
         let utf8 = "Ça va très bien".as_bytes().to_vec();
-        assert_eq!(to_utf8(utf8.clone()), utf8);
+        assert_eq!(super::to_utf8(utf8.clone()), utf8);
         let latin = b"1\n00:00:01,000 --> 00:00:02,000\nC'\xE9tait l'\xE9t\xE9, tr\xE8s chaud \xE0 la for\xEAt.\n".to_vec();
         assert!(
             text(latin).contains("C'était l'été, très chaud à la forêt."),
@@ -98,15 +96,18 @@ mod tests {
 
     #[test]
     fn character_sets_for_charenc() {
-        assert_eq!(character_set("Ça va".as_bytes(), "srt"), Some("UTF-8"));
+        assert_eq!(
+            super::character_set("Ça va".as_bytes(), "srt"),
+            Some("UTF-8")
+        );
         let latin = b"1\n00:00:01,000 --> 00:00:02,000\nC'\xE9tait l'\xE9t\xE9, tr\xE8s chaud \xE0 la for\xEAt.\n";
-        assert_eq!(character_set(latin, "srt"), Some("windows-1252"));
+        assert_eq!(super::character_set(latin, "srt"), Some("windows-1252"));
         let utf16 = [0xFF, 0xFE, b'1', 0];
         assert_eq!(
-            character_set(&utf16, "srt"),
+            super::character_set(&utf16, "srt"),
             None,
             "ffmpeg converts UTF-16 itself"
         );
-        assert_eq!(character_set(&utf16, "sub"), Some("UTF-16LE"));
+        assert_eq!(super::character_set(&utf16, "sub"), Some("UTF-16LE"));
     }
 }

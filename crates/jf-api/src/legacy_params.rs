@@ -134,15 +134,14 @@ mod tests {
     use uuid::Uuid;
 
     use super::RequestKind;
-    use super::apply;
 
     #[test]
     fn audio_requests_skip_the_video_values() {
         let legacy = ";dev;src;true;h264;aac;1;2;3000;128";
         let mut video = EncodingRequest::new(ItemId::from_uuid(Uuid::from_u128(1)));
         let mut audio = video.clone();
-        apply(&mut video, legacy, RequestKind::Video).expect("numbers");
-        apply(&mut audio, legacy, RequestKind::Audio).expect("numbers");
+        super::apply(&mut video, legacy, RequestKind::Video).expect("numbers");
+        super::apply(&mut audio, legacy, RequestKind::Audio).expect("numbers");
         assert_eq!(
             (video.video_codec.as_deref(), video.video_bit_rate),
             (Some("h264"), Some(3000))

@@ -12,7 +12,7 @@ use axum::http::StatusCode;
 use axum::http::header;
 use axum::response::IntoResponse;
 use axum::response::Response;
-use axum::routing::on;
+use axum::routing;
 use chrono::SubsecRound;
 use chrono::Utc;
 use jf_db::UserDetails;
@@ -38,22 +38,22 @@ pub const USER_IMAGE_ROUTES: &[ApiRoute] = &[
     ApiRoute {
         method: Method::GET,
         path: "/UserImage",
-        endpoint: |filter| on(filter, get_user_image),
+        endpoint: |filter| routing::on(filter, get_user_image),
     },
     ApiRoute {
         method: Method::HEAD,
         path: "/UserImage",
-        endpoint: |filter| on(filter, get_user_image),
+        endpoint: |filter| routing::on(filter, get_user_image),
     },
     ApiRoute {
         method: Method::POST,
         path: "/UserImage",
-        endpoint: |filter| on(filter, post_user_image),
+        endpoint: |filter| routing::on(filter, post_user_image),
     },
     ApiRoute {
         method: Method::DELETE,
         path: "/UserImage",
-        endpoint: |filter| on(filter, delete_user_image),
+        endpoint: |filter| routing::on(filter, delete_user_image),
     },
 ];
 
@@ -63,42 +63,42 @@ pub const HIDDEN_USER_IMAGE_ROUTES: &[ApiRoute] = &[
     ApiRoute {
         method: Method::GET,
         path: "/Users/{userId}/Images/{imageType}",
-        endpoint: |filter| on(filter, get_legacy),
+        endpoint: |filter| routing::on(filter, get_legacy),
     },
     ApiRoute {
         method: Method::HEAD,
         path: "/Users/{userId}/Images/{imageType}",
-        endpoint: |filter| on(filter, get_legacy),
+        endpoint: |filter| routing::on(filter, get_legacy),
     },
     ApiRoute {
         method: Method::GET,
         path: "/Users/{userId}/Images/{imageType}/{imageIndex}",
-        endpoint: |filter| on(filter, get_legacy_by_index),
+        endpoint: |filter| routing::on(filter, get_legacy_by_index),
     },
     ApiRoute {
         method: Method::HEAD,
         path: "/Users/{userId}/Images/{imageType}/{imageIndex}",
-        endpoint: |filter| on(filter, get_legacy_by_index),
+        endpoint: |filter| routing::on(filter, get_legacy_by_index),
     },
     ApiRoute {
         method: Method::POST,
         path: "/Users/{userId}/Images/{imageType}",
-        endpoint: |filter| on(filter, post_legacy),
+        endpoint: |filter| routing::on(filter, post_legacy),
     },
     ApiRoute {
         method: Method::POST,
         path: "/Users/{userId}/Images/{imageType}/{imageIndex}",
-        endpoint: |filter| on(filter, post_legacy_by_index),
+        endpoint: |filter| routing::on(filter, post_legacy_by_index),
     },
     ApiRoute {
         method: Method::DELETE,
         path: "/Users/{userId}/Images/{imageType}",
-        endpoint: |filter| on(filter, delete_legacy),
+        endpoint: |filter| routing::on(filter, delete_legacy),
     },
     ApiRoute {
         method: Method::DELETE,
         path: "/Users/{userId}/Images/{imageType}/{imageIndex}",
-        endpoint: |filter| on(filter, delete_legacy_by_index),
+        endpoint: |filter| routing::on(filter, delete_legacy_by_index),
     },
 ];
 

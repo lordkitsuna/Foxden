@@ -167,15 +167,19 @@ pub fn image_extension(content_type: &str) -> Option<&'static str> {
 
 #[cfg(test)]
 mod tests {
-    use super::decode_base64;
-    use super::image_extension;
 
     #[test]
     fn content_types_and_base64() {
-        assert_eq!(image_extension("image/png; charset=utf-8"), Some(".png"));
-        assert_eq!(image_extension("IMAGE/JPEG"), Some(".jpg"));
-        assert_eq!(image_extension("application/octet-stream"), None);
-        assert_eq!(decode_base64(b"aGVs\r\nbG8=").expect("decodes"), b"hello");
-        assert!(decode_base64(b"***").is_err());
+        assert_eq!(
+            super::image_extension("image/png; charset=utf-8"),
+            Some(".png")
+        );
+        assert_eq!(super::image_extension("IMAGE/JPEG"), Some(".jpg"));
+        assert_eq!(super::image_extension("application/octet-stream"), None);
+        assert_eq!(
+            super::decode_base64(b"aGVs\r\nbG8=").expect("decodes"),
+            b"hello"
+        );
+        assert!(super::decode_base64(b"***").is_err());
     }
 }

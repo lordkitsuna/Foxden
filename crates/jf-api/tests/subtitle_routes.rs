@@ -24,7 +24,6 @@ use sqlx::PgPool;
 use tower::ServiceExt;
 
 use common::Fixture;
-use common::fixture;
 
 const CLIP: &str = "ass_vtt_subs.mkv";
 
@@ -121,7 +120,7 @@ fn subtitles(f: &Fixture, rest: &str) -> String {
 
 #[sqlx::test]
 async fn embedded_tracks_from_the_cache(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     clip_heat(&f).await;
 
     let srt = get(&f, &subtitles(&f, "2/Stream.srt"), None).await;
@@ -178,7 +177,7 @@ async fn embedded_tracks_from_the_cache(pool: PgPool) {
 
 #[sqlx::test]
 async fn sidecars_shift_the_stream_numbers(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     clip_heat(&f).await;
     // A sidecar numbered 0, the file's own streams after it.
     let mut streams = f
@@ -265,7 +264,7 @@ fn sidecar(name: &str) -> PathBuf {
 
 #[sqlx::test]
 async fn sidecar_files(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     clip_heat(&f).await;
     let pgs = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("subtitle_routes.sup");
     std::fs::write(&pgs, b"PG\x00\x00\x00\x00\x00\x00\x00\x00\x16\x00\x00").expect("write");
@@ -318,7 +317,7 @@ async fn sidecar_files(pool: PgPool) {
 
 #[sqlx::test]
 async fn embedded_pgs_as_it_is(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     heat_as(&f, "pgs_subs.mkv").await;
     let pgs = get(&f, &subtitles(&f, "1/Stream.pgssub"), None).await;
     assert_eq!(pgs.status, StatusCode::OK);
@@ -330,7 +329,7 @@ async fn embedded_pgs_as_it_is(pool: PgPool) {
 
 #[sqlx::test]
 async fn playback_info_extracts_ahead(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     heat_as(&f, "pgs_subs.mkv").await;
     let id = f.heat.id.as_uuid();
     let info = get(
@@ -359,7 +358,7 @@ async fn playback_info_extracts_ahead(pool: PgPool) {
 
 #[sqlx::test]
 async fn stream_errors(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     clip_heat(&f).await;
     let missing = get(&f, &subtitles(&f, "7/Stream.srt"), None).await;
     assert_eq!(missing.status, StatusCode::NOT_FOUND, "no such stream");
@@ -377,7 +376,7 @@ async fn stream_errors(pool: PgPool) {
 
 #[sqlx::test]
 async fn hls_subtitle_playlist(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     clip_heat(&f).await;
     let uri = format!("{}?segmentLength=1", subtitles(&f, "2/subtitles.m3u8"));
     let anonymous = get(&f, &uri, None).await;

@@ -10,7 +10,7 @@ use axum::http::HeaderMap;
 use axum::http::Method;
 use axum::http::StatusCode;
 use axum::response::Response;
-use axum::routing::on;
+use axum::routing;
 use jf_core::Item;
 use jf_db::UserDetails;
 use jf_model::generated::enums::CodecType;
@@ -55,12 +55,12 @@ pub const UNIVERSAL_AUDIO_ROUTES: &[ApiRoute] = &[
     ApiRoute {
         method: Method::GET,
         path: "/Audio/{itemId}/universal",
-        endpoint: |filter| on(filter, universal_audio),
+        endpoint: |filter| routing::on(filter, universal_audio),
     },
     ApiRoute {
         method: Method::HEAD,
         path: "/Audio/{itemId}/universal",
-        endpoint: |filter| on(filter, universal_audio),
+        endpoint: |filter| routing::on(filter, universal_audio),
     },
 ];
 

@@ -168,20 +168,18 @@ async fn learn(
 
 #[cfg(test)]
 mod tests {
-    use super::bolder_key;
-    use super::parse_key;
 
     #[test]
     fn keys() {
-        let key = bolder_key("CompatibleAudioTrack", "mkv:truehd>ac3");
+        let key = super::bolder_key("CompatibleAudioTrack", "mkv:truehd>ac3");
         assert_eq!(key, "CompatibleAudioTrack:mkv:truehd>ac3");
         assert_eq!(
-            parse_key(&key),
+            super::parse_key(&key),
             Some((
                 "CompatibleAudioTrack".to_owned(),
                 "mkv:truehd>ac3".to_owned()
             ))
         );
-        assert_eq!(parse_key("nothing"), None);
+        assert_eq!(super::parse_key("nothing"), None);
     }
 }

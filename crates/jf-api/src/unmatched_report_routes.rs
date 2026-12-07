@@ -7,7 +7,7 @@ use axum::extract::State;
 use axum::http::Method;
 use axum::http::StatusCode;
 use axum::response::Response;
-use axum::routing::on;
+use axum::routing;
 use jf_core::Item;
 use jf_core::ItemId;
 use jf_core::ItemKind;
@@ -32,7 +32,7 @@ use crate::items_request;
 pub const UNMATCHED_REPORT_ROUTES: &[ApiRoute] = &[ApiRoute {
     method: Method::GET,
     path: "/rs/Library/Unmatched",
-    endpoint: |filter| on(filter, unmatched_items),
+    endpoint: |filter| routing::on(filter, unmatched_items),
 }];
 
 /// How many items a page holds by default, and at most.

@@ -13,7 +13,7 @@ use axum::http::Method;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Response;
-use axum::routing::on;
+use axum::routing;
 use base64::Engine;
 use jf_core::Item;
 use jf_core::ItemId;
@@ -37,12 +37,12 @@ pub const SUBTITLE_EDIT_ROUTES: &[ApiRoute] = &[
     ApiRoute {
         method: Method::POST,
         path: "/Videos/{itemId}/Subtitles",
-        endpoint: |filter| on(filter, upload),
+        endpoint: |filter| routing::on(filter, upload),
     },
     ApiRoute {
         method: Method::DELETE,
         path: "/Videos/{itemId}/Subtitles/{index}",
-        endpoint: |filter| on(filter, delete),
+        endpoint: |filter| routing::on(filter, delete),
     },
 ];
 

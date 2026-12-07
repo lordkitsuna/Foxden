@@ -254,9 +254,6 @@ mod tests {
     use jf_core::MediaStreamType;
 
     use super::VideoCopyContext;
-    use super::can_copy_audio;
-    use super::can_copy_video;
-    use super::video_profile_score;
     use crate::device_profile::SubtitleDeliveryMethod;
     use crate::encoding_request::EncodingRequest;
 
@@ -290,14 +287,14 @@ mod tests {
         let codecs = vec!["h264".to_owned(), "hevc".to_owned()];
         let mut request = request();
         assert!(
-            can_copy_video(&request, &h264(), context(&codecs)),
+            super::can_copy_video(&request, &h264(), context(&codecs)),
             "nothing limits it"
         );
         request
             .stream_options
             .insert("h264-profile".to_owned(), "main".to_owned());
         assert!(
-            !can_copy_video(&request, &h264(), context(&codecs)),
+            !super::can_copy_video(&request, &h264(), context(&codecs)),
             "High ranks above Main"
         );
         request
@@ -307,7 +304,7 @@ mod tests {
             .stream_options
             .insert("h264-level".to_owned(), "40".to_owned());
         assert!(
-            !can_copy_video(&request, &h264(), context(&codecs)),
+            !super::can_copy_video(&request, &h264(), context(&codecs)),
             "level 4.1 above 4.0"
         );
         request
@@ -315,17 +312,17 @@ mod tests {
             .insert("h264-level".to_owned(), "51".to_owned());
         request.video_bit_rate = Some(4_000_000);
         assert!(
-            !can_copy_video(&request, &h264(), context(&codecs)),
+            !super::can_copy_video(&request, &h264(), context(&codecs)),
             "bit rate too high"
         );
         request.video_bit_rate = None;
         request.max_framerate = Some(23.98);
         assert!(
-            can_copy_video(&request, &h264(), context(&codecs)),
+            super::can_copy_video(&request, &h264(), context(&codecs)),
             "within the tolerance"
         );
         assert!(
-            !can_copy_video(&request, &h264(), context(&["hevc".to_owned()])),
+            !super::can_copy_video(&request, &h264(), context(&["hevc".to_owned()])),
             "codec not asked for"
         );
     }
@@ -338,21 +335,27 @@ mod tests {
         stream.audio.sample_rate = Some(48_000);
         let codecs = vec!["aac".to_owned(), "ac3".to_owned()];
         let mut request = request();
-        assert!(can_copy_audio(&request, &stream, &codecs));
+        assert!(super::can_copy_audio(&request, &stream, &codecs));
         request.max_audio_channels = Some(2);
         assert!(
-            !can_copy_audio(&request, &stream, &codecs),
+            !super::can_copy_audio(&request, &stream, &codecs),
             "six channels for two"
         );
         request.max_audio_channels = None;
         request.enable_auto_stream_copy = false;
-        assert!(!can_copy_audio(&request, &stream, &codecs), "auto copy off");
+        assert!(
+            !super::can_copy_audio(&request, &stream, &codecs),
+            "auto copy off"
+        );
     }
 
     #[test]
     fn profile_scores() {
-        assert_eq!(video_profile_score("h264", "Constrained Baseline"), 0);
-        assert_eq!(video_profile_score("hevc", "Main 10"), 1);
-        assert_eq!(video_profile_score("vp9", "Profile 0"), -1);
+        assert_eq!(
+            super::video_profile_score("h264", "Constrained Baseline"),
+            0
+        );
+        assert_eq!(super::video_profile_score("hevc", "Main 10"), 1);
+        assert_eq!(super::video_profile_score("vp9", "Profile 0"), -1);
     }
 }

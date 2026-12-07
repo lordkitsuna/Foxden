@@ -7,7 +7,7 @@ use std::collections::HashSet;
 use axum::extract::State;
 use axum::http::Method;
 use axum::response::Response;
-use axum::routing::on;
+use axum::routing;
 use jf_core::localization;
 use jf_core::localization::RatingScore;
 use jf_model::generated::objects::CountryInfo;
@@ -28,22 +28,22 @@ pub const LOCALIZATION_ROUTES: &[ApiRoute] = &[
     ApiRoute {
         method: Method::GET,
         path: "/Localization/Cultures",
-        endpoint: |filter| on(filter, cultures),
+        endpoint: |filter| routing::on(filter, cultures),
     },
     ApiRoute {
         method: Method::GET,
         path: "/Localization/Countries",
-        endpoint: |filter| on(filter, countries),
+        endpoint: |filter| routing::on(filter, countries),
     },
     ApiRoute {
         method: Method::GET,
         path: "/Localization/ParentalRatings",
-        endpoint: |filter| on(filter, parental_ratings),
+        endpoint: |filter| routing::on(filter, parental_ratings),
     },
     ApiRoute {
         method: Method::GET,
         path: "/Localization/Options",
-        endpoint: |filter| on(filter, options),
+        endpoint: |filter| routing::on(filter, options),
     },
 ];
 

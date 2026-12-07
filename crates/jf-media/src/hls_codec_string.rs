@@ -137,33 +137,31 @@ fn standard_depth(bit_depth: i32) -> i32 {
 
 #[cfg(test)]
 mod tests {
-    use super::aac;
-    use super::av1;
-    use super::h264;
-    use super::h265;
-    use super::vp9;
 
     #[test]
     fn video_strings() {
-        assert_eq!(h264(Some("High"), 41), "avc1.640029");
-        assert_eq!(h264(Some("Main"), 30), "avc1.4D401E");
-        assert_eq!(h264(Some("Constrained Baseline"), 30), "avc1.42401E");
+        assert_eq!(super::h264(Some("High"), 41), "avc1.640029");
+        assert_eq!(super::h264(Some("Main"), 30), "avc1.4D401E");
+        assert_eq!(super::h264(Some("Constrained Baseline"), 30), "avc1.42401E");
         assert_eq!(
-            h264(Some("High 10"), 51),
+            super::h264(Some("High 10"), 51),
             "avc1.6E0033",
             "corrected from 4240"
         );
-        assert_eq!(h265(Some("Main 10"), 153), "hvc1.2.4.L153.B0");
-        assert_eq!(h265(Some("Main"), 120), "hvc1.1.4.L120.B0");
-        assert_eq!(av1(Some("Main"), 8, false, 10), "av01.0.08M.10");
-        assert_eq!(av1(None, 0, false, 9), "av01.0.19M.08");
-        assert_eq!(vp9(1920, 1080, "yuv420p10le", 23.976, 10), "vp09.02.40.10");
-        assert_eq!(vp9(3840, 2160, "yuv420p", 60.0, 8), "vp09.00.51.08");
+        assert_eq!(super::h265(Some("Main 10"), 153), "hvc1.2.4.L153.B0");
+        assert_eq!(super::h265(Some("Main"), 120), "hvc1.1.4.L120.B0");
+        assert_eq!(super::av1(Some("Main"), 8, false, 10), "av01.0.08M.10");
+        assert_eq!(super::av1(None, 0, false, 9), "av01.0.19M.08");
+        assert_eq!(
+            super::vp9(1920, 1080, "yuv420p10le", 23.976, 10),
+            "vp09.02.40.10"
+        );
+        assert_eq!(super::vp9(3840, 2160, "yuv420p", 60.0, 8), "vp09.00.51.08");
     }
 
     #[test]
     fn audio_strings() {
-        assert_eq!(aac(Some("he")), "mp4a.40.5");
-        assert_eq!(aac(None), "mp4a.40.2");
+        assert_eq!(super::aac(Some("he")), "mp4a.40.5");
+        assert_eq!(super::aac(None), "mp4a.40.2");
     }
 }

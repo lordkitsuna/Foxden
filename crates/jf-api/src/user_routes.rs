@@ -6,7 +6,7 @@ use axum::extract::State;
 use axum::http::Method;
 use axum::http::StatusCode;
 use axum::response::Response;
-use axum::routing::on;
+use axum::routing;
 use chrono::Local;
 use chrono::Utc;
 use jf_auth::LoginContext;
@@ -29,7 +29,7 @@ use crate::user_checks;
 pub const USER_ROUTES: &[ApiRoute] = &[ApiRoute {
     method: Method::POST,
     path: "/Users/AuthenticateByName",
-    endpoint: |filter| on(filter, authenticate_by_name),
+    endpoint: |filter| routing::on(filter, authenticate_by_name),
 }];
 
 /// `POST /Users/{userId}/Authenticate`: obsolete and left out of the spec
@@ -37,7 +37,7 @@ pub const USER_ROUTES: &[ApiRoute] = &[ApiRoute {
 pub const HIDDEN_USER_ROUTES: &[ApiRoute] = &[ApiRoute {
     method: Method::POST,
     path: "/Users/{userId}/Authenticate",
-    endpoint: |filter| on(filter, authenticate_by_id),
+    endpoint: |filter| routing::on(filter, authenticate_by_id),
 }];
 
 /// `POST /Users/AuthenticateByName` (anonymous).

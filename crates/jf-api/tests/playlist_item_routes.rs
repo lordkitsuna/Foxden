@@ -11,10 +11,6 @@ use serde_json::json;
 use sqlx::PgPool;
 
 use common::Fixture;
-use common::fixture;
-use common::get;
-use common::post;
-use common::send;
 
 fn id(item: &Item) -> String {
     item.id.as_uuid().simple().to_string()
@@ -22,7 +18,8 @@ fn id(item: &Item) -> String {
 
 async fn create(f: &Fixture, token: &str, ids: &[&Item]) -> String {
     let ids: Vec<String> = ids.iter().map(|item| id(item)).collect();
-    let (status, text) = post(f, token, "/Playlists", &json!({"Name": "Mix", "Ids": ids})).await;
+    let (status, text) =
+        common::post(f, token, "/Playlists", &json!({"Name": "Mix", "Ids": ids})).await;
     assert_eq!(status, StatusCode::OK, "{text}");
     let result: Value = serde_json::from_str(&text).expect("JSON");
     result["Id"].as_str().expect("an id").to_owned()
@@ -30,7 +27,7 @@ async fn create(f: &Fixture, token: &str, ids: &[&Item]) -> String {
 
 /// The names and playlist item ids listed, and the total.
 async fn listed(f: &Fixture, token: &str, uri: &str) -> (Vec<String>, Vec<String>, i64) {
-    let (status, body) = get(f, token, uri).await;
+    let (status, body) = common::get(f, token, uri).await;
     assert_eq!(status, StatusCode::OK, "{uri}: {body}");
     let result: Value = serde_json::from_str(&body).expect("JSON");
     let items = result["Items"].as_array().expect("items");
@@ -61,13 +58,13 @@ async fn names(f: &Fixture, playlist: &str) -> Vec<String> {
 }
 
 async fn no_content(f: &Fixture, method: Method, token: &str, uri: &str) {
-    let (status, body) = send(f, method, token, uri, None).await;
+    let (status, body) = common::send(f, method, token, uri, None).await;
     assert_eq!(status, StatusCode::NO_CONTENT, "{uri}: {body}");
 }
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn list_add_remove_move(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     let mix = create(&f, "admin-token", &[&f.heat, &f.alien]).await;
     let (names_now, entries, total) =
         listed(&f, "admin-token", &format!("/Playlists/{mix}/Items")).await;
@@ -109,24 +106,26 @@ async fn list_add_remove_move(pool: PgPool) {
     assert_eq!(names(&f, &mix).await, ["Bluey", "Alien"], "any GUID form");
     let bad = format!("/Playlists/{mix}/Items/{}/Move/x", id(&f.bluey));
     assert_eq!(
-        send(&f, Method::POST, "admin-token", &bad, None).await.0,
+        common::send(&f, Method::POST, "admin-token", &bad, None)
+            .await
+            .0,
         StatusCode::BAD_REQUEST
     );
 }
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn shared_users_see_what_they_may(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     let mix = create(&f, "admin-token", &[&f.heat, &f.bluey, &f.alien]).await;
     let erin = f.users[1].simple();
     let list = format!("/Playlists/{mix}/Items");
     assert_eq!(
-        get(&f, "erin-token", &list).await.0,
+        common::get(&f, "erin-token", &list).await.0,
         StatusCode::NOT_FOUND,
         "not shared"
     );
     let share = format!("/Playlists/{mix}/Users/{erin}");
-    post(&f, "admin-token", &share, &json!({"CanEdit": false})).await;
+    common::post(&f, "admin-token", &share, &json!({"CanEdit": false})).await;
     let (names_seen, _, total) = listed(&f, "erin-token", &list).await;
     assert_eq!(
         (names_seen, total),
@@ -135,22 +134,24 @@ async fn shared_users_see_what_they_may(pool: PgPool) {
     );
     let for_admin = format!("{list}?userId={}", f.users[0].simple());
     assert_eq!(
-        get(&f, "erin-token", &for_admin).await.0,
+        common::get(&f, "erin-token", &for_admin).await.0,
         StatusCode::FORBIDDEN
     );
     let add = format!("{list}?ids={}", id(&f.bluey));
     assert_eq!(
-        send(&f, Method::POST, "erin-token", &add, None).await.0,
-        StatusCode::FORBIDDEN
-    );
-    let remove = format!("{list}?entryIds={}", id(&f.bluey));
-    assert_eq!(
-        send(&f, Method::DELETE, "erin-token", &remove, None)
+        common::send(&f, Method::POST, "erin-token", &add, None)
             .await
             .0,
         StatusCode::FORBIDDEN
     );
-    post(&f, "admin-token", &share, &json!({"CanEdit": true})).await;
+    let remove = format!("{list}?entryIds={}", id(&f.bluey));
+    assert_eq!(
+        common::send(&f, Method::DELETE, "erin-token", &remove, None)
+            .await
+            .0,
+        StatusCode::FORBIDDEN
+    );
+    common::post(&f, "admin-token", &share, &json!({"CanEdit": true})).await;
     let to_front = format!("/Playlists/{mix}/Items/{}/Move/0", id(&f.bluey));
     no_content(&f, Method::POST, "erin-token", &to_front).await;
     assert_eq!(
@@ -166,7 +167,9 @@ async fn shared_users_see_what_they_may(pool: PgPool) {
     );
     let missing = "/Playlists/00000000000000000000000000000001/Items?entryIds=x";
     assert_eq!(
-        send(&f, Method::DELETE, "key-token", missing, None).await.0,
+        common::send(&f, Method::DELETE, "key-token", missing, None)
+            .await
+            .0,
         StatusCode::NOT_FOUND
     );
     let stored = f

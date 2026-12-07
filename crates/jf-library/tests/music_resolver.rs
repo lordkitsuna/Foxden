@@ -4,8 +4,8 @@ use std::fs;
 use std::path::Path;
 use std::path::PathBuf;
 
+use jf_library::resolve;
 use jf_library::resolve::ResolvedMusic;
-use jf_library::resolve::resolve_music;
 use jf_library::walk::WalkOptions;
 use jf_library::walk::walk;
 use tempfile::TempDir;
@@ -20,7 +20,7 @@ async fn music(files: &[&str]) -> (TempDir, PathBuf, ResolvedMusic) {
         fs::write(&path, "x").expect("file");
     }
     let tree = walk(&root, WalkOptions::default()).await.expect("walk");
-    let found = resolve_music(&tree);
+    let found = resolve::resolve_music(&tree);
     (dir, root, found)
 }
 

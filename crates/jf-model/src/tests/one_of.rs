@@ -2,11 +2,15 @@
 //! `WebSocketMessage`.
 
 use crate::JfGuid;
-use crate::generated::enums::{GroupUpdateType, SessionMessageType};
-use crate::generated::objects::{
-    GroupUpdate, InboundWebSocketMessage, OutboundKeepAliveMessage, OutboundWebSocketMessage,
-    SessionsStartMessage, SyncPlayGroupJoinedUpdate, WebSocketMessage,
-};
+use crate::generated::enums::GroupUpdateType;
+use crate::generated::enums::SessionMessageType;
+use crate::generated::objects::GroupUpdate;
+use crate::generated::objects::InboundWebSocketMessage;
+use crate::generated::objects::OutboundKeepAliveMessage;
+use crate::generated::objects::OutboundWebSocketMessage;
+use crate::generated::objects::SessionsStartMessage;
+use crate::generated::objects::SyncPlayGroupJoinedUpdate;
+use crate::generated::objects::WebSocketMessage;
 
 const GROUP_ID: &str = "2245b0e3f6a3f84ab38468bde2350d2e";
 

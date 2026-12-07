@@ -64,11 +64,6 @@ mod tests {
     use jf_core::MediaStream;
     use jf_core::MediaStreamType;
 
-    use super::is_pgs_subtitle_stream;
-    use super::is_text_format;
-    use super::is_text_subtitle_stream;
-    use super::supports_conversion_to;
-
     fn subtitle(codec: Option<&str>) -> MediaStream {
         let mut stream = MediaStream::new(2, MediaStreamType::Subtitle);
         stream.codec = codec.map(str::to_owned);
@@ -77,9 +72,9 @@ mod tests {
 
     #[test]
     fn formats() {
-        assert!(is_text_format(Some("subrip")));
-        assert!(is_text_format(None));
-        assert!(is_text_format(Some("MicroDVD")));
+        assert!(super::is_text_format(Some("subrip")));
+        assert!(super::is_text_format(None));
+        assert!(super::is_text_format(Some("MicroDVD")));
         for picture in [
             "hdmv_pgs_subtitle",
             "dvd_subtitle",
@@ -90,38 +85,47 @@ mod tests {
             "sub",
         ] {
             let expected = picture == "dvd_subtitle" || picture == "dvb_subtitle";
-            assert_eq!(is_text_format(Some(picture)), expected, "{picture}");
+            assert_eq!(super::is_text_format(Some(picture)), expected, "{picture}");
         }
     }
 
     #[test]
     fn streams() {
-        assert!(is_text_subtitle_stream(&subtitle(Some("srt"))));
-        assert!(!is_text_subtitle_stream(&subtitle(None)), "unknown codec");
-        assert!(!is_text_subtitle_stream(&subtitle(Some(""))));
+        assert!(super::is_text_subtitle_stream(&subtitle(Some("srt"))));
+        assert!(
+            !super::is_text_subtitle_stream(&subtitle(None)),
+            "unknown codec"
+        );
+        assert!(!super::is_text_subtitle_stream(&subtitle(Some(""))));
         let mut external = subtitle(None);
         external.is_external = true;
-        assert!(is_text_subtitle_stream(&external));
+        assert!(super::is_text_subtitle_stream(&external));
         let mut audio = subtitle(Some("srt"));
         audio.kind = MediaStreamType::Audio;
-        assert!(!is_text_subtitle_stream(&audio));
-        assert!(!is_pgs_subtitle_stream(&audio));
-        assert!(is_pgs_subtitle_stream(&subtitle(Some("PGSSUB"))));
-        assert!(is_pgs_subtitle_stream(&subtitle(Some("sup"))));
-        assert!(!is_pgs_subtitle_stream(&subtitle(Some("srt"))));
-        assert!(!is_pgs_subtitle_stream(&subtitle(None)));
+        assert!(!super::is_text_subtitle_stream(&audio));
+        assert!(!super::is_pgs_subtitle_stream(&audio));
+        assert!(super::is_pgs_subtitle_stream(&subtitle(Some("PGSSUB"))));
+        assert!(super::is_pgs_subtitle_stream(&subtitle(Some("sup"))));
+        assert!(!super::is_pgs_subtitle_stream(&subtitle(Some("srt"))));
+        assert!(!super::is_pgs_subtitle_stream(&subtitle(None)));
     }
 
     #[test]
     fn conversions() {
         let srt = subtitle(Some("srt"));
-        assert!(supports_conversion_to(&srt, Some("vtt")));
-        assert!(supports_conversion_to(&srt, None));
-        assert!(!supports_conversion_to(&srt, Some("ASS")));
-        assert!(!supports_conversion_to(&srt, Some("ssa")));
-        assert!(!supports_conversion_to(&subtitle(Some("SSA")), Some("vtt")));
-        assert!(!supports_conversion_to(&subtitle(Some("ass")), Some("vtt")));
-        assert!(!supports_conversion_to(
+        assert!(super::supports_conversion_to(&srt, Some("vtt")));
+        assert!(super::supports_conversion_to(&srt, None));
+        assert!(!super::supports_conversion_to(&srt, Some("ASS")));
+        assert!(!super::supports_conversion_to(&srt, Some("ssa")));
+        assert!(!super::supports_conversion_to(
+            &subtitle(Some("SSA")),
+            Some("vtt")
+        ));
+        assert!(!super::supports_conversion_to(
+            &subtitle(Some("ass")),
+            Some("vtt")
+        ));
+        assert!(!super::supports_conversion_to(
             &subtitle(Some("pgssub")),
             Some("vtt")
         ));

@@ -340,8 +340,6 @@ pub fn normalize_new_lines(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::load_advanced;
-    use super::load_classic;
     use crate::subtitles::libse_subtitle::LibseSubtitle;
 
     fn lines(text: &str) -> Vec<String> {
@@ -351,7 +349,7 @@ mod tests {
     #[test]
     fn comments_and_bad_lines() {
         let mut subtitle = LibseSubtitle::default();
-        let errors = load_advanced(
+        let errors = super::load_advanced(
             &mut subtitle,
             &lines(
                 "[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n\
@@ -378,7 +376,7 @@ mod tests {
     #[test]
     fn classic_formats_text() {
         let mut subtitle = LibseSubtitle::default();
-        let errors = load_classic(
+        let errors = super::load_classic(
             &mut subtitle,
             &lines(
                 "[Events]\nFormat: Marked, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n\

@@ -76,6 +76,8 @@ fn local_file(item: &Item, kind: ImageType, location: &str) -> Option<ItemImage>
 
 #[cfg(test)]
 mod tests {
+    use crate::metadata::ImageLocation;
+    use crate::metadata::NfoImage;
     use chrono::DateTime;
     use chrono::TimeZone;
     use chrono::Utc;
@@ -85,10 +87,6 @@ mod tests {
     use jf_core::ItemId;
     use jf_core::ItemImage;
     use jf_core::ItemKind;
-
-    use super::apply_nfo_artwork;
-    use crate::metadata::ImageLocation;
-    use crate::metadata::NfoImage;
 
     fn at(second: u32) -> DateTime<Utc> {
         Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, second)
@@ -122,7 +120,7 @@ mod tests {
             "/m/fanart.jpg".to_owned(),
             Some(at(0)),
         ));
-        apply_nfo_artwork(
+        super::apply_nfo_artwork(
             &mut item,
             &[
                 remote(ImageType::Primary, "https://x/a.jpg"),
@@ -139,7 +137,7 @@ mod tests {
             "folder fanart kept, the remote one skipped"
         );
         assert_eq!(item.images[1].source, ImageSource::Nfo);
-        apply_nfo_artwork(
+        super::apply_nfo_artwork(
             &mut item,
             &[
                 remote(ImageType::Primary, "https://x/a.jpg"),
@@ -155,7 +153,7 @@ mod tests {
                 (ImageType::Banner, Some(at(2)))
             ]
         );
-        apply_nfo_artwork(
+        super::apply_nfo_artwork(
             &mut item,
             &[remote(ImageType::Primary, "https://x/new.jpg")],
             at(3),

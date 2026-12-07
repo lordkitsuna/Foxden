@@ -230,10 +230,6 @@ mod tests {
     use jf_core::MediaStreamType;
 
     use super::SubtitleMode;
-    use super::default_audio_stream_index;
-    use super::default_subtitle_stream_index;
-    use super::stream_score;
-    use super::subtitle_stream_scores;
 
     fn stream(index: i32, kind: MediaStreamType, language: Option<&str>) -> MediaStream {
         let mut stream = MediaStream::new(index, kind);
@@ -258,14 +254,17 @@ mod tests {
         let mut subtitle = stream(3, MediaStreamType::Subtitle, Some("ENG"));
         subtitle.flags.is_default = true;
         assert_eq!(
-            stream_score(&subtitle, &languages(&["fre", "eng"])),
+            super::stream_score(&subtitle, &languages(&["fre", "eng"])),
             10_012_221
         );
         subtitle.is_external = true;
         subtitle.flags.is_forced = true;
-        assert_eq!(stream_score(&subtitle, &languages(&["eng"])), 10_122_222);
+        assert_eq!(
+            super::stream_score(&subtitle, &languages(&["eng"])),
+            10_122_222
+        );
         let audio = stream(1, MediaStreamType::Audio, None);
-        assert_eq!(stream_score(&audio, &[]), 111_111);
+        assert_eq!(super::stream_score(&audio, &[]), 111_111);
     }
 
     #[test]
@@ -278,26 +277,26 @@ mod tests {
         streams[2].flags.is_default = true;
         let french = languages(&["fre"]);
         assert_eq!(
-            default_audio_stream_index(&streams, &french, false),
+            super::default_audio_stream_index(&streams, &french, false),
             Some(2)
         );
         assert_eq!(
-            default_audio_stream_index(&streams, &french, true),
+            super::default_audio_stream_index(&streams, &french, true),
             Some(3),
             "the default track"
         );
         assert_eq!(
-            default_audio_stream_index(&streams, &[], false),
+            super::default_audio_stream_index(&streams, &[], false),
             Some(3),
             "default scores higher"
         );
         streams[2].flags.is_default = false;
         assert_eq!(
-            default_audio_stream_index(&streams, &[], true),
+            super::default_audio_stream_index(&streams, &[], true),
             Some(1),
             "first of equals"
         );
-        assert_eq!(default_audio_stream_index(&[], &[], true), None);
+        assert_eq!(super::default_audio_stream_index(&[], &[], true), None);
     }
 
     fn subtitle_set() -> Vec<MediaStream> {
@@ -321,7 +320,8 @@ mod tests {
     fn default_subtitles() {
         let streams = subtitle_set();
         let english = languages(&["eng"]);
-        let pick = |mode, audio| default_subtitle_stream_index(&streams, &english, mode, audio);
+        let pick =
+            |mode, audio| super::default_subtitle_stream_index(&streams, &english, mode, audio);
         assert_eq!(pick(SubtitleMode::None, None), None);
         assert_eq!(
             pick(SubtitleMode::Default, None),
@@ -340,14 +340,14 @@ mod tests {
             Some(3),
             "own language: forced only"
         );
-        let none_preferred = default_subtitle_stream_index(
+        let none_preferred = super::default_subtitle_stream_index(
             &streams,
             &languages(&["ger"]),
             SubtitleMode::OnlyForced,
             None,
         );
         assert_eq!(none_preferred, Some(5), "forced with an undefined language");
-        let always = default_subtitle_stream_index(
+        let always = super::default_subtitle_stream_index(
             &streams[..4],
             &languages(&["ger"]),
             SubtitleMode::Always,
@@ -357,7 +357,7 @@ mod tests {
         let external = {
             let mut streams = subtitle_set();
             streams[2].is_external = true;
-            default_subtitle_stream_index(&streams, &english, SubtitleMode::Default, None)
+            super::default_subtitle_stream_index(&streams, &english, SubtitleMode::Default, None)
         };
         assert_eq!(external, Some(4), "external first");
     }
@@ -367,7 +367,7 @@ mod tests {
         let streams = subtitle_set();
         let english = languages(&["eng"]);
         let scored = |mode, audio| -> Vec<i32> {
-            subtitle_stream_scores(&streams, &english, mode, audio)
+            super::subtitle_stream_scores(&streams, &english, mode, audio)
                 .into_keys()
                 .collect()
         };
@@ -377,7 +377,8 @@ mod tests {
         assert_eq!(scored(SubtitleMode::OnlyForced, None), [3, 5]);
         assert_eq!(scored(SubtitleMode::Smart, Some("fre")), [3, 4]);
         assert_eq!(scored(SubtitleMode::Smart, Some("eng")), [3, 5]);
-        let scores = subtitle_stream_scores(&streams, &english, SubtitleMode::OnlyForced, None);
+        let scores =
+            super::subtitle_stream_scores(&streams, &english, SubtitleMode::OnlyForced, None);
         assert_eq!(scores[&3], 10_121_221);
         assert_eq!(
             SubtitleMode::from_name("onlyforced"),
@@ -396,7 +397,7 @@ mod tests {
         let streams = [german, multiple, full];
         let english = languages(&["eng"]);
         let pick = |languages: &[String], mode| {
-            default_subtitle_stream_index(&streams, languages, mode, None)
+            super::default_subtitle_stream_index(&streams, languages, mode, None)
         };
         assert_eq!(
             pick(&english, SubtitleMode::Default),

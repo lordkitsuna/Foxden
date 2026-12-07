@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use axum::Router;
 use axum::http::header;
 use axum::response::IntoResponse;
-use axum::routing::get;
+use axum::routing;
 
 use crate::ApiRoute;
 use crate::AppState;
@@ -205,7 +205,7 @@ fn router_from<'a, S>(routes: impl Iterator<Item = &'a ApiRoute<S>>) -> Router<S
 where
     S: Clone + Send + Sync + 'static,
 {
-    let mut router = Router::new().route("/health", get(health));
+    let mut router = Router::new().route("/health", routing::get(health));
     let mut mounted: HashMap<String, String> = HashMap::new();
     for route in routes {
         let path = route.mount_path();

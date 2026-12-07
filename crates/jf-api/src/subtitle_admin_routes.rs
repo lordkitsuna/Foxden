@@ -12,7 +12,7 @@ use axum::http::Method;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Response;
-use axum::routing::on;
+use axum::routing;
 use chrono::DateTime;
 use chrono::Utc;
 use jf_core::ItemId;
@@ -36,27 +36,27 @@ pub const SUBTITLE_ADMIN_ROUTES: &[ApiRoute] = &[
     ApiRoute {
         method: Method::GET,
         path: "/FallbackFont/Fonts",
-        endpoint: |filter| on(filter, fallback_fonts),
+        endpoint: |filter| routing::on(filter, fallback_fonts),
     },
     ApiRoute {
         method: Method::GET,
         path: "/FallbackFont/Fonts/{name}",
-        endpoint: |filter| on(filter, fallback_font),
+        endpoint: |filter| routing::on(filter, fallback_font),
     },
     ApiRoute {
         method: Method::GET,
         path: "/Items/{itemId}/RemoteSearch/Subtitles/{language}",
-        endpoint: |filter| on(filter, search_remote),
+        endpoint: |filter| routing::on(filter, search_remote),
     },
     ApiRoute {
         method: Method::POST,
         path: "/Items/{itemId}/RemoteSearch/Subtitles/{subtitleId}",
-        endpoint: |filter| on(filter, download_remote),
+        endpoint: |filter| routing::on(filter, download_remote),
     },
     ApiRoute {
         method: Method::GET,
         path: "/Providers/Subtitles/Subtitles/{subtitleId}",
-        endpoint: |filter| on(filter, remote_subtitle),
+        endpoint: |filter| routing::on(filter, remote_subtitle),
     },
 ];
 

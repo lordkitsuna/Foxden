@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use axum::extract::State;
 use axum::http::Method;
 use axum::response::Response;
-use axum::routing::on;
+use axum::routing;
 use jf_core::Item;
 use jf_core::ItemId;
 use jf_core::ItemKind;
@@ -42,7 +42,7 @@ use crate::user_library_routes;
 pub const LATEST_ROUTES: &[ApiRoute] = &[ApiRoute {
     method: Method::GET,
     path: "/Items/Latest",
-    endpoint: |filter| on(filter, get_latest_media),
+    endpoint: |filter| routing::on(filter, get_latest_media),
 }];
 
 /// `GET /Users/{userId}/Items/Latest`: obsolete, left out of the spec,
@@ -50,7 +50,7 @@ pub const LATEST_ROUTES: &[ApiRoute] = &[ApiRoute {
 pub const HIDDEN_LATEST_ROUTES: &[ApiRoute] = &[ApiRoute {
     method: Method::GET,
     path: "/Users/{userId}/Items/Latest",
-    endpoint: |filter| on(filter, get_latest_media),
+    endpoint: |filter| routing::on(filter, get_latest_media),
 }];
 
 /// The request after binding.

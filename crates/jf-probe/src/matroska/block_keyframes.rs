@@ -136,10 +136,8 @@ fn group_keyframe<R: Read + Seek>(
 
 #[cfg(test)]
 mod tests {
-    use std::io::Cursor;
-
-    use super::keyframe_times;
     use crate::matroska::ebml_reader::EbmlReader;
+    use std::io::Cursor;
 
     fn element(id: &[u8], payload: &[u8]) -> Vec<u8> {
         let mut bytes = id.to_vec();
@@ -194,7 +192,7 @@ mod tests {
         ));
         let mut cursor = Cursor::new(bytes.clone());
         let mut reader = EbmlReader::new(&mut cursor, bytes.len() as u64);
-        let times = keyframe_times(&mut reader, 0, bytes.len() as u64, 1).expect("walk");
+        let times = super::keyframe_times(&mut reader, 0, bytes.len() as u64, 1).expect("walk");
         assert_eq!(times, [0, 98, 107]);
     }
 }

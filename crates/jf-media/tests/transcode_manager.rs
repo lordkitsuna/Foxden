@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
+use jf_media::encoder_preset::EncoderPreset;
 use jf_media::encoder_speeds::EncoderSpeeds;
 use jf_media::encoder_speeds::SpeedKey;
 use jf_media::encoder_speeds::SpeedLearning;
@@ -21,7 +22,6 @@ use jf_media::transcode_manager::TranscodeManager;
 use jf_media::transcode_manager::TranscodeTimings;
 use jf_media::transcoding_job::JobIdentity;
 use jf_media::transcoding_job::TranscodingJobKind;
-use jf_media::video_arguments::EncoderPreset;
 
 fn ffmpeg() -> Option<FfmpegBinary> {
     let dir = std::env::var_os("JELLYFIN_FFMPEG_DIR").map_or_else(

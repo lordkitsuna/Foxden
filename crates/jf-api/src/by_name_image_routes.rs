@@ -7,7 +7,7 @@ use axum::extract::State;
 use axum::http::HeaderMap;
 use axum::http::Method;
 use axum::response::Response;
-use axum::routing::on;
+use axum::routing;
 use jf_core::ItemKind;
 
 use crate::ApiError;
@@ -25,92 +25,92 @@ pub const BY_NAME_IMAGE_ROUTES: &[ApiRoute] = &[
     ApiRoute {
         method: Method::GET,
         path: "/Genres/{name}/Images/{imageType}",
-        endpoint: |filter| on(filter, genre_image),
+        endpoint: |filter| routing::on(filter, genre_image),
     },
     ApiRoute {
         method: Method::GET,
         path: "/Genres/{name}/Images/{imageType}/{imageIndex}",
-        endpoint: |filter| on(filter, genre_image_by_index),
+        endpoint: |filter| routing::on(filter, genre_image_by_index),
     },
     ApiRoute {
         method: Method::HEAD,
         path: "/Genres/{name}/Images/{imageType}",
-        endpoint: |filter| on(filter, genre_image),
+        endpoint: |filter| routing::on(filter, genre_image),
     },
     ApiRoute {
         method: Method::HEAD,
         path: "/Genres/{name}/Images/{imageType}/{imageIndex}",
-        endpoint: |filter| on(filter, genre_image_by_index),
+        endpoint: |filter| routing::on(filter, genre_image_by_index),
     },
     ApiRoute {
         method: Method::GET,
         path: "/MusicGenres/{name}/Images/{imageType}",
-        endpoint: |filter| on(filter, music_genre_image),
+        endpoint: |filter| routing::on(filter, music_genre_image),
     },
     ApiRoute {
         method: Method::GET,
         path: "/MusicGenres/{name}/Images/{imageType}/{imageIndex}",
-        endpoint: |filter| on(filter, music_genre_image_by_index),
+        endpoint: |filter| routing::on(filter, music_genre_image_by_index),
     },
     ApiRoute {
         method: Method::HEAD,
         path: "/MusicGenres/{name}/Images/{imageType}",
-        endpoint: |filter| on(filter, music_genre_image),
+        endpoint: |filter| routing::on(filter, music_genre_image),
     },
     ApiRoute {
         method: Method::HEAD,
         path: "/MusicGenres/{name}/Images/{imageType}/{imageIndex}",
-        endpoint: |filter| on(filter, music_genre_image_by_index),
+        endpoint: |filter| routing::on(filter, music_genre_image_by_index),
     },
     ApiRoute {
         method: Method::GET,
         path: "/Persons/{name}/Images/{imageType}",
-        endpoint: |filter| on(filter, person_image),
+        endpoint: |filter| routing::on(filter, person_image),
     },
     ApiRoute {
         method: Method::GET,
         path: "/Persons/{name}/Images/{imageType}/{imageIndex}",
-        endpoint: |filter| on(filter, person_image_by_index),
+        endpoint: |filter| routing::on(filter, person_image_by_index),
     },
     ApiRoute {
         method: Method::HEAD,
         path: "/Persons/{name}/Images/{imageType}",
-        endpoint: |filter| on(filter, person_image),
+        endpoint: |filter| routing::on(filter, person_image),
     },
     ApiRoute {
         method: Method::HEAD,
         path: "/Persons/{name}/Images/{imageType}/{imageIndex}",
-        endpoint: |filter| on(filter, person_image_by_index),
+        endpoint: |filter| routing::on(filter, person_image_by_index),
     },
     ApiRoute {
         method: Method::GET,
         path: "/Studios/{name}/Images/{imageType}",
-        endpoint: |filter| on(filter, studio_image),
+        endpoint: |filter| routing::on(filter, studio_image),
     },
     ApiRoute {
         method: Method::GET,
         path: "/Studios/{name}/Images/{imageType}/{imageIndex}",
-        endpoint: |filter| on(filter, studio_image_by_index),
+        endpoint: |filter| routing::on(filter, studio_image_by_index),
     },
     ApiRoute {
         method: Method::HEAD,
         path: "/Studios/{name}/Images/{imageType}",
-        endpoint: |filter| on(filter, studio_image),
+        endpoint: |filter| routing::on(filter, studio_image),
     },
     ApiRoute {
         method: Method::HEAD,
         path: "/Studios/{name}/Images/{imageType}/{imageIndex}",
-        endpoint: |filter| on(filter, studio_image_by_index),
+        endpoint: |filter| routing::on(filter, studio_image_by_index),
     },
     ApiRoute {
         method: Method::GET,
         path: "/Artists/{name}/Images/{imageType}/{imageIndex}",
-        endpoint: |filter| on(filter, artist_image),
+        endpoint: |filter| routing::on(filter, artist_image),
     },
     ApiRoute {
         method: Method::HEAD,
         path: "/Artists/{name}/Images/{imageType}/{imageIndex}",
-        endpoint: |filter| on(filter, artist_image),
+        endpoint: |filter| routing::on(filter, artist_image),
     },
 ];
 

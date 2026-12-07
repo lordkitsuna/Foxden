@@ -137,30 +137,27 @@ fn contains_ignoring_case(text: &str, needle: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::parse_query;
-    use super::url_encode;
-    use super::with_audio_codec;
 
     #[test]
     fn the_query_is_rebuilt_with_the_output_codec() {
-        let keys = parse_query(
+        let keys = super::parse_query(
             "?DeviceId=QQ%3D%3D&audioCodec=aac&AudioCodec=mp3&x=a+b&VideoCodec=av1,hevc",
         );
         assert_eq!(
-            with_audio_codec(keys, "copy"),
+            super::with_audio_codec(keys, "copy"),
             "?DeviceId=QQ%3D%3D&audioCodec=copy&x=a%20b&VideoCodec=av1,hevc"
         );
         assert_eq!(
-            with_audio_codec(parse_query(""), "copy"),
+            super::with_audio_codec(super::parse_query(""), "copy"),
             "?AudioCodec=copy"
         );
     }
 
     #[test]
     fn encoding_keeps_the_safe_set() {
-        assert_eq!(url_encode("a-._~!$()*,;@"), "a-._~!$()*,;@");
+        assert_eq!(super::url_encode("a-._~!$()*,;@"), "a-._~!$()*,;@");
         assert_eq!(
-            url_encode("a b&c=d+e/f|g:h'é"),
+            super::url_encode("a b&c=d+e/f|g:h'é"),
             "a%20b%26c%3Dd%2Be%2Ff%7Cg%3Ah%27%C3%A9"
         );
     }

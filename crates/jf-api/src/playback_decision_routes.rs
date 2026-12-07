@@ -5,7 +5,7 @@ use axum::extract::State;
 use axum::http::Method;
 use axum::http::StatusCode;
 use axum::response::Response;
-use axum::routing::on;
+use axum::routing;
 use jf_db::DecisionFilter;
 use jf_db::PlaybackDecision;
 use jf_model::JfDateTime;
@@ -25,7 +25,7 @@ use crate::items_request;
 pub const PLAYBACK_DECISION_ROUTES: &[ApiRoute] = &[ApiRoute {
     method: Method::GET,
     path: "/rs/Playback/Decisions",
-    endpoint: |filter| on(filter, list_decisions),
+    endpoint: |filter| routing::on(filter, list_decisions),
 }];
 
 /// How many decisions a page holds by default, and at most.

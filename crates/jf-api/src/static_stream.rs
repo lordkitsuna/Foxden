@@ -101,16 +101,12 @@ pub fn content_type(container: &str, path: &str) -> Cow<'static, str> {
 
 #[cfg(test)]
 mod tests {
+    use crate::ApiError;
+    use crate::StreamRequest;
     use axum::http::StatusCode;
     use jf_core::ItemId;
     use jf_media::MediaSource;
     use uuid::Uuid;
-
-    use super::choose_source;
-    use super::content_type;
-    use super::output_container;
-    use crate::ApiError;
-    use crate::StreamRequest;
 
     const ITEM: Uuid = Uuid::from_u128(0xabc);
 
@@ -122,7 +118,7 @@ mod tests {
 
     fn chosen(ids: &[&str], wanted: Option<&str>) -> Result<String, ApiError> {
         let sources = ids.iter().map(|id| source(id)).collect();
-        choose_source(sources, wanted, ItemId::from_uuid(ITEM)).map(|source| source.id)
+        super::choose_source(sources, wanted, ItemId::from_uuid(ITEM)).map(|source| source.id)
     }
 
     fn status(result: Result<String, ApiError>) -> StatusCode {
@@ -176,15 +172,24 @@ mod tests {
     fn containers() {
         let source = source("a");
         assert_eq!(
-            output_container(&request(Some(".mp4"), true), &source),
+            super::output_container(&request(Some(".mp4"), true), &source),
             "mp4"
         );
-        assert_eq!(output_container(&request(Some(""), true), &source), "mkv");
-        assert_eq!(output_container(&request(None, true), &source), "mkv");
-        assert_eq!(output_container(&request(None, false), &source), "");
-        assert_eq!(content_type("mkv", "/m/a.mp4"), "video/x-matroska");
-        assert_eq!(content_type("", "/m/a.mp4"), "video/mp4");
-        assert_eq!(content_type("qqq", "/m/a.qqq"), "application/octet-stream");
-        assert_eq!(content_type("mp3", "/m/a.flac"), "audio/mpeg");
+        assert_eq!(
+            super::output_container(&request(Some(""), true), &source),
+            "mkv"
+        );
+        assert_eq!(
+            super::output_container(&request(None, true), &source),
+            "mkv"
+        );
+        assert_eq!(super::output_container(&request(None, false), &source), "");
+        assert_eq!(super::content_type("mkv", "/m/a.mp4"), "video/x-matroska");
+        assert_eq!(super::content_type("", "/m/a.mp4"), "video/mp4");
+        assert_eq!(
+            super::content_type("qqq", "/m/a.qqq"),
+            "application/octet-stream"
+        );
+        assert_eq!(super::content_type("mp3", "/m/a.flac"), "audio/mpeg");
     }
 }

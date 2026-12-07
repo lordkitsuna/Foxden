@@ -8,7 +8,7 @@ use axum::http::Method;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Response;
-use axum::routing::on;
+use axum::routing;
 use jf_core::ItemId;
 use jf_core::RefreshOptions;
 use jf_library::build::RefreshScope;
@@ -27,7 +27,7 @@ use crate::user_checks;
 pub const ITEM_REFRESH_ROUTES: &[ApiRoute] = &[ApiRoute {
     method: Method::POST,
     path: "/Items/{itemId}/Refresh",
-    endpoint: |filter| on(filter, refresh_item),
+    endpoint: |filter| routing::on(filter, refresh_item),
 }];
 
 /// `POST /Items/{itemId}/Refresh` (`RefreshItem`). `regenerateTrickplay`

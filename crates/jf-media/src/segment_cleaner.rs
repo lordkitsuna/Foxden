@@ -105,35 +105,32 @@ fn delete_segments(playlist: &Path, first: i64, last: i64) -> io::Result<()> {
 mod tests {
     use std::fs;
 
-    use super::delete_segments;
-    use super::last_deletable;
-
     const SECOND: i64 = 10_000_000;
 
     #[test]
     fn deletable_segments() {
-        assert_eq!(last_deletable(60 * SECOND, 20, 6), Some(6));
+        assert_eq!(super::last_deletable(60 * SECOND, 20, 6), Some(6));
         assert_eq!(
-            last_deletable(20 * SECOND, 20, 6),
+            super::last_deletable(20 * SECOND, 20, 6),
             None,
             "within the kept time"
         );
         assert_eq!(
-            last_deletable(25 * SECOND, 20, 6),
+            super::last_deletable(25 * SECOND, 20, 6),
             None,
             "index 0 is never alone"
         );
         assert_eq!(
-            last_deletable(SECOND * 205 / 10, 20, 1),
+            super::last_deletable(SECOND * 205 / 10, 20, 1),
             None,
             "20.5 s rounds to 20"
         );
         assert_eq!(
-            last_deletable(SECOND * 215 / 10, 20, 1),
+            super::last_deletable(SECOND * 215 / 10, 20, 1),
             Some(2),
             "21.5 s rounds to 22"
         );
-        assert_eq!(last_deletable(60 * SECOND, 20, 0), None);
+        assert_eq!(super::last_deletable(60 * SECOND, 20, 0), None);
     }
 
     #[test]
@@ -150,7 +147,7 @@ mod tests {
         ] {
             fs::write(temp.path().join(name), b"").expect("file");
         }
-        delete_segments(&temp.path().join("abc.m3u8"), 0, 3).expect("deleted");
+        super::delete_segments(&temp.path().join("abc.m3u8"), 0, 3).expect("deleted");
         let mut left: Vec<String> = fs::read_dir(temp.path())
             .expect("folder")
             .map(|entry| {

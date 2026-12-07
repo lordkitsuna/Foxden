@@ -172,8 +172,6 @@ mod tests {
     use jf_core::MediaStreamType;
 
     use super::SubtitleTarget;
-    use super::default_subtitle_stream_index;
-    use super::subtitle_profile;
     use crate::device_profile::StreamProtocol;
     use crate::device_profile::SubtitleDeliveryMethod as Method;
     use crate::device_profile::SubtitleProfile;
@@ -215,7 +213,7 @@ mod tests {
         target: SubtitleTarget<'_>,
     ) -> (Method, Option<String>) {
         let source = MediaSource::new("a".to_owned());
-        let profile = subtitle_profile(&source, stream, profiles, target);
+        let profile = super::subtitle_profile(&source, stream, profiles, target);
         (profile.method, profile.format)
     }
 
@@ -358,7 +356,7 @@ mod tests {
         );
         let mut live = MediaSource::new("a".to_owned());
         live.is_infinite_stream = true;
-        let live_choice = subtitle_profile(&live, &subtitle(2, "subrip"), &profiles, HLS);
+        let live_choice = super::subtitle_profile(&live, &subtitle(2, "subrip"), &profiles, HLS);
         assert_eq!(
             live_choice.method,
             Method::Encode,
@@ -394,7 +392,7 @@ mod tests {
             profile("srt", Method::External),
         ];
         assert_eq!(
-            default_subtitle_stream_index(&source, &profiles),
+            super::default_subtitle_stream_index(&source, &profiles),
             Some(2),
             "no scores"
         );
@@ -402,25 +400,28 @@ mod tests {
             .subtitle_scores
             .extend([(2, 5), (3, 5), (4, 1), (5, 9)]);
         assert_eq!(
-            default_subtitle_stream_index(&source, &profiles),
+            super::default_subtitle_stream_index(&source, &profiles),
             Some(3),
             "the external format among the best"
         );
         source.subtitle_scores.insert(3, 6);
         source.default_subtitle_stream_index = Some(4);
         assert_eq!(
-            default_subtitle_stream_index(&source, &profiles),
+            super::default_subtitle_stream_index(&source, &profiles),
             Some(4),
             "one best keeps the default"
         );
         source.subtitle_scores = [(2, -3), (3, -3)].into_iter().collect();
         assert_eq!(
-            default_subtitle_stream_index(&source, &profiles),
+            super::default_subtitle_stream_index(&source, &profiles),
             Some(4),
             "scores below -1 never win"
         );
         source.subtitle_scores = [(2, -1), (3, -1)].into_iter().collect();
-        assert_eq!(default_subtitle_stream_index(&source, &profiles), Some(3));
+        assert_eq!(
+            super::default_subtitle_stream_index(&source, &profiles),
+            Some(3)
+        );
         for stream in &mut source.streams {
             stream.codec = None;
         }
@@ -429,7 +430,7 @@ mod tests {
             ..profile("", Method::External)
         }];
         assert_eq!(
-            default_subtitle_stream_index(&source, &unnamed),
+            super::default_subtitle_stream_index(&source, &unnamed),
             Some(2),
             "no format matches no codec"
         );

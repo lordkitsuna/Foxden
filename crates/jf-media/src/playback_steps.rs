@@ -12,9 +12,9 @@ use std::time::Duration;
 
 use crate::adaptive_presets::LADDER;
 use crate::adaptive_presets::PresetChoice;
+use crate::encoder_preset::EncoderPreset;
 use crate::encoder_speeds::EncoderSpeeds;
 use crate::encoder_speeds::SpeedKey;
-use crate::video_arguments::EncoderPreset;
 
 /// The speed (times the margin) a preset must show before a slower one.
 const SLOWER_BAND: f32 = 1.5;
@@ -125,9 +125,9 @@ mod tests {
 
     use super::PlaybackSteps;
     use super::RunningEncode;
+    use crate::encoder_preset::EncoderPreset;
     use crate::encoder_speeds::EncoderSpeeds;
     use crate::encoder_speeds::SpeedKey;
-    use crate::video_arguments::EncoderPreset;
 
     const RULE: PlaybackSteps = PlaybackSteps {
         margin: 2.0,

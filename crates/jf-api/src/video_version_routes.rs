@@ -8,7 +8,7 @@ use axum::http::Method;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Response;
-use axum::routing::on;
+use axum::routing;
 use jf_model::JfGuid;
 use jf_model::generated::objects::BaseItemDtoQueryResult;
 
@@ -29,17 +29,17 @@ pub const VIDEO_VERSION_ROUTES: &[ApiRoute] = &[
     ApiRoute {
         method: Method::GET,
         path: "/Videos/{itemId}/AdditionalParts",
-        endpoint: |filter| on(filter, additional_parts),
+        endpoint: |filter| routing::on(filter, additional_parts),
     },
     ApiRoute {
         method: Method::DELETE,
         path: "/Videos/{itemId}/AlternateSources",
-        endpoint: |filter| on(filter, delete_alternate_sources),
+        endpoint: |filter| routing::on(filter, delete_alternate_sources),
     },
     ApiRoute {
         method: Method::POST,
         path: "/Videos/MergeVersions",
-        endpoint: |filter| on(filter, merge_versions),
+        endpoint: |filter| routing::on(filter, merge_versions),
     },
 ];
 

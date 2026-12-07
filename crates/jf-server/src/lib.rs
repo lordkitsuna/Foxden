@@ -13,6 +13,7 @@ mod shell_state;
 #[cfg(unix)]
 mod socket_file;
 mod tcp_connection;
+mod unix_socket_peer;
 #[cfg(unix)]
 mod unix_socket_settings;
 mod web_client;
@@ -25,10 +26,6 @@ pub use serve::serve;
 #[cfg(unix)]
 pub use socket_file::SocketFile;
 pub use tcp_connection::TcpConnection;
+pub use unix_socket_peer::UnixSocketPeer;
 #[cfg(unix)]
 pub use unix_socket_settings::UnixSocketSettings;
-
-/// Marks requests that arrived on the Unix socket (added as an extension
-/// by the socket's server).
-#[derive(Debug, Clone, Copy)]
-pub struct UnixSocketPeer;

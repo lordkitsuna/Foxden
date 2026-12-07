@@ -7,7 +7,7 @@ use axum::http::Method;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Response;
-use axum::routing::on;
+use axum::routing;
 use chrono::Utc;
 use jf_core::Item;
 use jf_core::ItemId;
@@ -48,37 +48,37 @@ pub const PLAYLIST_ROUTES: &[ApiRoute] = &[
     ApiRoute {
         method: Method::POST,
         path: "/Playlists",
-        endpoint: |filter| on(filter, create_playlist),
+        endpoint: |filter| routing::on(filter, create_playlist),
     },
     ApiRoute {
         method: Method::GET,
         path: "/Playlists/{playlistId}",
-        endpoint: |filter| on(filter, get_playlist),
+        endpoint: |filter| routing::on(filter, get_playlist),
     },
     ApiRoute {
         method: Method::POST,
         path: "/Playlists/{playlistId}",
-        endpoint: |filter| on(filter, update_playlist),
+        endpoint: |filter| routing::on(filter, update_playlist),
     },
     ApiRoute {
         method: Method::GET,
         path: "/Playlists/{playlistId}/Users",
-        endpoint: |filter| on(filter, get_users),
+        endpoint: |filter| routing::on(filter, get_users),
     },
     ApiRoute {
         method: Method::GET,
         path: "/Playlists/{playlistId}/Users/{userId}",
-        endpoint: |filter| on(filter, get_user),
+        endpoint: |filter| routing::on(filter, get_user),
     },
     ApiRoute {
         method: Method::POST,
         path: "/Playlists/{playlistId}/Users/{userId}",
-        endpoint: |filter| on(filter, update_user),
+        endpoint: |filter| routing::on(filter, update_user),
     },
     ApiRoute {
         method: Method::DELETE,
         path: "/Playlists/{playlistId}/Users/{userId}",
-        endpoint: |filter| on(filter, remove_user),
+        endpoint: |filter| routing::on(filter, remove_user),
     },
 ];
 

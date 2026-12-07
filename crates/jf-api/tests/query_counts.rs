@@ -24,13 +24,7 @@ use serde_json::json;
 use sqlx::PgPool;
 
 use common::Fixture;
-use common::add_library;
-use common::fixture;
-use common::item;
-use common::post;
 use common::query_counter;
-use common::save_under;
-use common::send;
 
 fn id(item: &Item) -> String {
     item.id.as_uuid().simple().to_string()
@@ -62,8 +56,8 @@ struct Batch {
 
 async fn libraries(f: &Fixture) -> Libraries {
     Libraries {
-        tv: add_library(f, "TV", LibraryType::TvShows).await,
-        music: add_library(f, "Music", LibraryType::Music).await,
+        tv: common::add_library(f, "TV", LibraryType::TvShows).await,
+        music: common::add_library(f, "Music", LibraryType::Music).await,
     }
 }
 
@@ -86,7 +80,7 @@ async fn add_movies(f: &Fixture, batch: u32) -> Vec<Item> {
     let mut movies = Vec::new();
     for number in 1..=4 {
         let path = format!("/movies/Film {batch}-{number}.mkv");
-        let mut movie = item(
+        let mut movie = common::item(
             ItemKind::Movie,
             &path,
             &format!("Film {batch}-{number}"),
@@ -101,7 +95,7 @@ async fn add_movies(f: &Fixture, batch: u32) -> Vec<Item> {
             person(&format!("Actor {batch}-{number}"), PersonKind::Actor),
             person("Director", PersonKind::Director),
         ];
-        save_under(f, &movie, &f.movies).await;
+        common::save_under(f, &movie, &f.movies).await;
         let mut data = UserItemData::new(movie.user_data_key.clone());
         data.playback_position_ticks = 6_000_000_000;
         data.is_favorite = number % 2 == 0;
@@ -121,13 +115,13 @@ async fn add_shows(f: &Fixture, libraries: &Libraries, batch: u32) -> Item {
     let mut first_series = None;
     for show in 1..=2 {
         let path = format!("/tv/Show {batch}-{show}");
-        let series = item(
+        let series = common::item(
             ItemKind::Series,
             &path,
             &format!("Show {batch}-{show}"),
             Some(&libraries.tv),
         );
-        save_under(f, &series, &libraries.tv).await;
+        common::save_under(f, &series, &libraries.tv).await;
         add_seasons(f, &series, &path).await;
         first_series.get_or_insert(series);
     }
@@ -137,24 +131,24 @@ async fn add_shows(f: &Fixture, libraries: &Libraries, batch: u32) -> Item {
 /// An artist with an album of four songs; the first song.
 async fn add_music(f: &Fixture, libraries: &Libraries, batch: u32) -> Item {
     let path = format!("/music/Band {batch}");
-    let artist = item(
+    let artist = common::item(
         ItemKind::MusicArtist,
         &path,
         &format!("Band {batch}"),
         Some(&libraries.music),
     );
-    save_under(f, &artist, &libraries.music).await;
-    let album = item(
+    common::save_under(f, &artist, &libraries.music).await;
+    let album = common::item(
         ItemKind::MusicAlbum,
         &format!("{path}/Album"),
         "Album",
         Some(&artist),
     );
-    save_under(f, &album, &artist).await;
+    common::save_under(f, &album, &artist).await;
     let mut songs = Vec::new();
     for number in 1..=4 {
         let song_path = format!("{path}/Album/{number}.flac");
-        let mut song = item(
+        let mut song = common::item(
             ItemKind::Audio,
             &song_path,
             &format!("Song {batch}-{number}"),
@@ -169,7 +163,7 @@ async fn add_music(f: &Fixture, libraries: &Libraries, batch: u32) -> Item {
             album: Some("Album".to_owned()),
             ..jf_core::AudioData::default()
         });
-        save_under(f, &song, &album).await;
+        common::save_under(f, &song, &album).await;
         songs.push(song);
     }
     songs.remove(0)
@@ -192,7 +186,7 @@ async fn refresh_by_name(f: &Fixture) {
 async fn add_seasons(f: &Fixture, series: &Item, path: &str) {
     for season_number in 1..=2 {
         let season_path = format!("{path}/Season {season_number}");
-        let mut season = item(
+        let mut season = common::item(
             ItemKind::Season,
             &season_path,
             &format!("Season {season_number}"),
@@ -200,10 +194,10 @@ async fn add_seasons(f: &Fixture, series: &Item, path: &str) {
         );
         season.index_number = Some(season_number);
         season.links.series_id = Some(series.id);
-        save_under(f, &season, series).await;
+        common::save_under(f, &season, series).await;
         for episode_number in 1..=2 {
             let episode_path = format!("{season_path}/E{episode_number}.mkv");
-            let mut episode = item(
+            let mut episode = common::item(
                 ItemKind::Episode,
                 &episode_path,
                 &format!("E{episode_number}"),
@@ -215,7 +209,7 @@ async fn add_seasons(f: &Fixture, series: &Item, path: &str) {
             episode.parent_index_number = Some(season_number);
             episode.links.series_id = Some(series.id);
             episode.links.season_id = Some(season.id);
-            save_under(f, &episode, &season).await;
+            common::save_under(f, &episode, &season).await;
             if season_number == 1 && episode_number == 1 {
                 let mut data = UserItemData::new(episode.user_data_key.clone());
                 data.played = true;
@@ -233,7 +227,7 @@ async fn add_seasons(f: &Fixture, series: &Item, path: &str) {
 /// The statements a GET runs, and how many items it returned.
 async fn statements(f: &Fixture, uri: &str) -> (usize, usize) {
     let ((status, body), count) =
-        query_counter::count_queries(send(f, Method::GET, "admin-token", uri, None)).await;
+        query_counter::count_queries(common::send(f, Method::GET, "admin-token", uri, None)).await;
     assert_eq!(status, StatusCode::OK, "{uri}: {body}");
     let value: Value = serde_json::from_str(&body).expect("JSON");
     let items = value
@@ -246,11 +240,11 @@ async fn statements(f: &Fixture, uri: &str) -> (usize, usize) {
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn list_endpoints_run_the_same_queries_for_more_items(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     let libraries = libraries(&f).await;
     let first = add_batch(&f, &libraries, 1).await;
     let ids: Vec<String> = first.movies.iter().map(id).collect();
-    let (status, text) = post(
+    let (status, text) = common::post(
         &f,
         "admin-token",
         "/Playlists",
@@ -270,7 +264,9 @@ async fn list_endpoints_run_the_same_queries_for_more_items(pool: PgPool) {
     let more: Vec<String> = second.movies.iter().map(id).collect();
     let add = format!("/Playlists/{playlist}/Items?ids={}", more.join(","));
     assert_eq!(
-        send(&f, Method::POST, "admin-token", &add, None).await.0,
+        common::send(&f, Method::POST, "admin-token", &add, None)
+            .await
+            .0,
         StatusCode::NO_CONTENT
     );
     for (uri, (count, items)) in uris.iter().zip(before) {

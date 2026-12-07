@@ -159,12 +159,6 @@ mod tests {
     use crate::device_profile::SubtitleProfile;
 
     use super::ProfileBitrates;
-    use super::codec_profile_applies;
-    use super::codec_profile_applies_to_any;
-    use super::supports_audio_codec;
-    use super::supports_container;
-    use super::supports_language;
-    use super::supports_video_codec;
 
     #[test]
     fn direct_play_profiles() {
@@ -174,11 +168,11 @@ mod tests {
             audio_codec: Some("aac".to_owned()),
             kind: ProfileType::Video,
         };
-        assert!(supports_container(&video, Some("matroska,webm,mkv")));
-        assert!(!supports_container(&video, None));
-        assert!(supports_video_codec(&video, Some("HEVC")));
-        assert!(supports_audio_codec(&video, Some("aac")));
-        assert!(!supports_audio_codec(&video, Some("dts")));
+        assert!(super::supports_container(&video, Some("matroska,webm,mkv")));
+        assert!(!super::supports_container(&video, None));
+        assert!(super::supports_video_codec(&video, Some("HEVC")));
+        assert!(super::supports_audio_codec(&video, Some("aac")));
+        assert!(!super::supports_audio_codec(&video, Some("dts")));
         let audio = DirectPlayProfile {
             container: "flac".to_owned(),
             audio_codec: None,
@@ -186,15 +180,15 @@ mod tests {
             kind: ProfileType::Audio,
         };
         assert!(
-            !supports_video_codec(&audio, Some("h264")),
+            !super::supports_video_codec(&audio, Some("h264")),
             "audio profiles carry no video"
         );
         assert!(
-            supports_audio_codec(&audio, Some("flac")),
+            super::supports_audio_codec(&audio, Some("flac")),
             "no list: any codec"
         );
         assert!(
-            !supports_audio_codec(&audio, None),
+            !super::supports_audio_codec(&audio, None),
             "but not an unknown one"
         );
         let photo = DirectPlayProfile {
@@ -203,11 +197,12 @@ mod tests {
             video_codec: None,
             kind: ProfileType::Photo,
         };
-        assert!(!supports_audio_codec(&photo, Some("aac")));
+        assert!(!super::supports_audio_codec(&photo, Some("aac")));
     }
 
     #[test]
     fn codec_profiles() {
+        let applies = super::codec_profile_applies;
         let hls = CodecProfile {
             kind: CodecType::Video,
             codec: Some("h264".to_owned()),
@@ -216,13 +211,10 @@ mod tests {
             conditions: Vec::new(),
             apply_conditions: Vec::new(),
         };
-        assert!(codec_profile_applies(&hls, "h264", Some("hls"), false));
-        assert!(
-            codec_profile_applies(&hls, "h264", Some("ts"), true),
-            "the sub-container"
-        );
-        assert!(!codec_profile_applies(&hls, "h264", Some("mp4"), true));
-        assert!(!codec_profile_applies(&hls, "hevc", Some("hls"), false));
+        assert!(applies(&hls, "h264", Some("hls"), false));
+        assert!(applies(&hls, "h264", Some("ts"), true), "the sub-container");
+        assert!(!applies(&hls, "h264", Some("mp4"), true));
+        assert!(!applies(&hls, "hevc", Some("hls"), false));
         let any = CodecProfile {
             kind: CodecType::VideoAudio,
             codec: Some("-aac".to_owned()),
@@ -232,20 +224,20 @@ mod tests {
             apply_conditions: Vec::new(),
         };
         assert!(
-            codec_profile_applies(&any, "-aac", Some("mkv"), false),
+            applies(&any, "-aac", Some("mkv"), false),
             "`-` is part of the name"
         );
-        assert!(!codec_profile_applies(&any, "aac", Some("mkv"), false));
+        assert!(!applies(&any, "aac", Some("mkv"), false));
         assert!(
-            !codec_profile_applies(&any, "-aac", None, false),
+            !applies(&any, "-aac", None, false),
             "no container matches only an exclusion list"
         );
         let excluding = CodecProfile {
             container: Some("-mp4".to_owned()),
             ..any
         };
-        assert!(codec_profile_applies(&excluding, "-aac", Some(""), false));
-        assert!(codec_profile_applies_to_any(
+        assert!(applies(&excluding, "-aac", Some(""), false));
+        assert!(super::codec_profile_applies_to_any(
             &hls,
             &["hevc", "h264"],
             Some("hls"),
@@ -263,10 +255,10 @@ mod tests {
             container: None,
         };
         let listed = subtitles(Some("eng,und"));
-        assert!(supports_language(&listed, None), "unknown is und");
-        assert!(supports_language(&listed, Some("ENG")));
-        assert!(!supports_language(&listed, Some("fre")));
-        assert!(supports_language(&subtitles(None), Some("fre")));
+        assert!(super::supports_language(&listed, None), "unknown is und");
+        assert!(super::supports_language(&listed, Some("ENG")));
+        assert!(!super::supports_language(&listed, Some("fre")));
+        assert!(super::supports_language(&subtitles(None), Some("fre")));
         let bitrates = ProfileBitrates::of(&DeviceProfile {
             max_streaming_bitrate: Some(120_000_000),
             ..DeviceProfile::default()

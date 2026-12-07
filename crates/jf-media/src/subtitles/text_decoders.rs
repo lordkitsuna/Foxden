@@ -94,18 +94,16 @@ pub fn webvtt_event(data: &[u8]) -> Vec<u8> {
 
 #[cfg(test)]
 mod tests {
-    use super::text_event;
-    use super::webvtt_event;
 
     #[test]
     fn text_and_webvtt() {
         assert_eq!(
-            text_event(b"a{b}\\c\r\nd\n").as_deref(),
+            super::text_event(b"a{b}\\c\r\nd\n").as_deref(),
             Some(&b"a\\{{}b}\\\xE2\x81\xA0c\\Nd"[..])
         );
-        assert_eq!(text_event(b"\0x"), None);
+        assert_eq!(super::text_event(b"\0x"), None);
         assert_eq!(
-            webvtt_event(b"<i>One</i> &amp; <c.red>two</c>\r\nThree\n"),
+            super::webvtt_event(b"<i>One</i> &amp; <c.red>two</c>\r\nThree\n"),
             b"{\\i1}One{\\i0} & two\\NThree\n".to_vec(),
             "a final line break stays raw"
         );

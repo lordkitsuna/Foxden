@@ -18,11 +18,6 @@ use serde_json::json;
 use sqlx::PgPool;
 
 use common::Fixture;
-use common::add_library;
-use common::fixture;
-use common::get;
-use common::item;
-use common::save_under;
 
 /// Heat: Crime, PG-13... Alien: Horror and "crime", a tag, rated R;
 /// Bluey: Family, rated G.
@@ -40,7 +35,7 @@ async fn with_values(f: &Fixture) {
     for movie in [heat, alien, bluey] {
         f.database.items().save(&movie).await.expect("saves");
     }
-    let mut trailer = item(
+    let mut trailer = common::item(
         ItemKind::Trailer,
         "/movies/Trailer.mkv",
         "Trailer",
@@ -48,13 +43,13 @@ async fn with_values(f: &Fixture) {
     );
     trailer.is_folder = false;
     trailer.dates.production_year = Some(2001);
-    save_under(f, &trailer, &f.movies).await;
-    let music = add_library(f, "Music", LibraryType::Music).await;
-    let mut song = item(ItemKind::Audio, "/music/a.flac", "Song", Some(&music));
+    common::save_under(f, &trailer, &f.movies).await;
+    let music = common::add_library(f, "Music", LibraryType::Music).await;
+    let mut song = common::item(ItemKind::Audio, "/music/a.flac", "Song", Some(&music));
     song.is_folder = false;
     song.media_type = Some(MediaType::Audio);
     song.values.genres = vec!["Rock".to_owned()];
-    save_under(f, &song, &music).await;
+    common::save_under(f, &song, &music).await;
     let sort = SortSettings::default();
     let settings = ByNameSettings {
         data_dir: Path::new("/data"),
@@ -68,14 +63,14 @@ async fn with_values(f: &Fixture) {
 }
 
 async fn json(f: &Fixture, token: &str, uri: &str) -> Value {
-    let (status, body) = get(f, token, uri).await;
+    let (status, body) = common::get(f, token, uri).await;
     assert_eq!(status, StatusCode::OK, "{uri}: {body}");
     serde_json::from_str(&body).expect("JSON")
 }
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn legacy_filters_list_the_values(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     with_values(&f).await;
     let all = json(&f, "admin-token", "/Items/Filters").await;
     assert_eq!(all["Years"], json!([1979, 1995, 2001]));
@@ -116,7 +111,7 @@ async fn legacy_filters_list_the_values(pool: PgPool) {
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn filters2_lists_genre_items(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     with_values(&f).await;
     let all = json(&f, "admin-token", "/Items/Filters2").await;
     let names: Vec<&str> = all["Genres"]

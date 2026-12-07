@@ -9,7 +9,7 @@ use axum::http::StatusCode;
 use axum::http::header;
 use axum::response::IntoResponse;
 use axum::response::Response;
-use axum::routing::on;
+use axum::routing;
 use jf_model::generated::objects::SystemStorageDto;
 use tokio_util::io::ReaderStream;
 
@@ -21,35 +21,34 @@ use crate::Negotiation;
 use crate::QueryParams;
 use crate::RequiresElevation;
 use crate::folder_storage;
-use crate::log_files::find_log_file;
-use crate::log_files::list_log_files;
+use crate::log_files;
 
 /// The System administration routes.
 pub const SYSTEM_ADMIN_ROUTES: &[ApiRoute] = &[
     ApiRoute {
         method: Method::GET,
         path: "/System/Info/Storage",
-        endpoint: |filter| on(filter, storage),
+        endpoint: |filter| routing::on(filter, storage),
     },
     ApiRoute {
         method: Method::GET,
         path: "/System/Logs",
-        endpoint: |filter| on(filter, logs),
+        endpoint: |filter| routing::on(filter, logs),
     },
     ApiRoute {
         method: Method::GET,
         path: "/System/Logs/Log",
-        endpoint: |filter| on(filter, log_file),
+        endpoint: |filter| routing::on(filter, log_file),
     },
     ApiRoute {
         method: Method::POST,
         path: "/System/Restart",
-        endpoint: |filter| on(filter, restart),
+        endpoint: |filter| routing::on(filter, restart),
     },
     ApiRoute {
         method: Method::POST,
         path: "/System/Shutdown",
-        endpoint: |filter| on(filter, shutdown),
+        endpoint: |filter| routing::on(filter, shutdown),
     },
 ];
 
@@ -92,7 +91,7 @@ async fn logs(
     State(state): State<AppState>,
     negotiation: Negotiation,
 ) -> Result<Response, ApiError> {
-    negotiation.json(&list_log_files(&state.environment.paths.log_dir))
+    negotiation.json(&log_files::list_log_files(&state.environment.paths.log_dir))
 }
 
 /// `GET /System/Logs/Log?name=` (`RequiresElevation`): the file as
@@ -105,7 +104,7 @@ async fn log_file(
     negotiation: Negotiation,
 ) -> Result<Response, ApiError> {
     let name = query.required("name")?;
-    let Some(path) = find_log_file(&state.environment.paths.log_dir, name) else {
+    let Some(path) = log_files::find_log_file(&state.environment.paths.log_dir, name) else {
         let mut response = negotiation.string("Log file not found.")?;
         *response.status_mut() = StatusCode::NOT_FOUND;
         return Ok(response);

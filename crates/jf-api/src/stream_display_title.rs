@@ -280,8 +280,6 @@ mod tests {
     use jf_core::MediaStreamType;
 
     use super::StreamLabels;
-    use super::display_title;
-    use super::dolby_vision_title;
 
     fn stream(kind: MediaStreamType, codec: &str) -> MediaStream {
         let mut stream = MediaStream::new(0, kind);
@@ -290,7 +288,7 @@ mod tests {
     }
 
     fn title(stream: &MediaStream) -> Option<String> {
-        display_title(stream, &StreamLabels::for_stream(stream.kind, "en-US"))
+        super::display_title(stream, &StreamLabels::for_stream(stream.kind, "en-US"))
     }
 
     #[test]
@@ -388,7 +386,7 @@ mod tests {
             title(&subtitle).as_deref(),
             Some("French - Default - SUBRIP")
         );
-        let unlabelled = display_title(&subtitle, &StreamLabels::default());
+        let unlabelled = super::display_title(&subtitle, &StreamLabels::default());
         assert_eq!(
             unlabelled.as_deref(),
             Some("French - Default - SUBRIP"),
@@ -415,7 +413,7 @@ mod tests {
         };
         video.video.dolby_vision = Some(config);
         assert_eq!(
-            dolby_vision_title(&video).as_deref(),
+            super::dolby_vision_title(&video).as_deref(),
             Some("Dolby Vision Profile 5")
         );
         for (id, expected) in [
@@ -426,14 +424,14 @@ mod tests {
         ] {
             config.bl_signal_compatibility_id = id;
             video.video.dolby_vision = Some(config);
-            assert_eq!(dolby_vision_title(&video).as_deref(), Some(expected));
+            assert_eq!(super::dolby_vision_title(&video).as_deref(), Some(expected));
         }
         config.profile = 6;
         video.video.dolby_vision = Some(config);
-        assert_eq!(dolby_vision_title(&video), None, "unknown profile");
+        assert_eq!(super::dolby_vision_title(&video), None, "unknown profile");
         config.profile = 8;
         config.bl_present = 0;
         video.video.dolby_vision = Some(config);
-        assert_eq!(dolby_vision_title(&video), None);
+        assert_eq!(super::dolby_vision_title(&video), None);
     }
 }

@@ -8,7 +8,7 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::Error;
-use crate::token_hash::token_hash;
+use crate::token_hash;
 use crate::user_access_row::UserAccessRow;
 
 /// A stored device session.
@@ -105,7 +105,7 @@ impl<'pool> DeviceRepository<'pool> {
              RETURNING id, user_id, app_name, app_version, device_name, device_id,
                        is_active, date_created, date_last_activity",
             device.user_id,
-            token_hash(device.access_token),
+            token_hash::token_hash(device.access_token),
             device.app_name,
             device.app_version,
             device.device_name,
@@ -169,7 +169,7 @@ impl<'pool> DeviceRepository<'pool> {
     pub async fn delete_by_access_token(&self, token: &str) -> Result<Option<String>, Error> {
         let device_id = sqlx::query_scalar!(
             "DELETE FROM devices WHERE token_hash = $1 RETURNING device_id",
-            token_hash(token),
+            token_hash::token_hash(token),
         )
         .fetch_optional(self.pool)
         .await?;
@@ -200,7 +200,7 @@ impl<'pool> DeviceRepository<'pool> {
             "SELECT id, user_id, app_name, app_version, device_name, device_id,
                     is_active, date_created, date_last_activity
              FROM devices WHERE token_hash = $1",
-            token_hash(token),
+            token_hash::token_hash(token),
         )
         .fetch_optional(self.pool)
         .await?;
@@ -219,7 +219,7 @@ impl<'pool> DeviceRepository<'pool> {
         let row = sqlx::query_file_as!(
             DeviceSessionRow,
             "queries/device_session.sql",
-            token_hash(token)
+            token_hash::token_hash(token)
         )
         .fetch_optional(self.pool)
         .await?;

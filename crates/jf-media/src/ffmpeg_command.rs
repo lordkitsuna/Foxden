@@ -19,6 +19,7 @@ use tokio::process::Command;
 use tokio::sync::watch;
 use uuid::Uuid;
 
+use crate::encoder_preset::EncoderPreset;
 use crate::encoder_speeds::SpeedLearning;
 use crate::ffmpeg_progress::FfmpegProgress;
 use crate::transcoding_job;
@@ -26,7 +27,6 @@ use crate::transcoding_job::JobIdentity;
 use crate::transcoding_job::JobState;
 use crate::transcoding_job::TranscodingJob;
 use crate::transcoding_job::WorkerInput;
-use crate::video_arguments::EncoderPreset;
 
 /// Output written before a speed report is trusted (10 s).
 const SAMPLE_AFTER_TICKS: i64 = 100_000_000;

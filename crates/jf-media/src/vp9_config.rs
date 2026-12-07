@@ -137,15 +137,14 @@ mod tests {
     use jf_probe::StreamInfo;
 
     use super::Vp9Config;
-    use super::pixel_layout;
 
     #[test]
     fn pixel_formats() {
-        assert_eq!(pixel_layout("yuv420p"), Some((8, 1)));
-        assert_eq!(pixel_layout("yuv420p10le"), Some((10, 1)));
-        assert_eq!(pixel_layout("yuv444p12le"), Some((12, 3)));
-        assert_eq!(pixel_layout("gbrp10le"), Some((10, 3)));
-        assert_eq!(pixel_layout("yuv440p"), None);
+        assert_eq!(super::pixel_layout("yuv420p"), Some((8, 1)));
+        assert_eq!(super::pixel_layout("yuv420p10le"), Some((10, 1)));
+        assert_eq!(super::pixel_layout("yuv444p12le"), Some((12, 3)));
+        assert_eq!(super::pixel_layout("gbrp10le"), Some((10, 3)));
+        assert_eq!(super::pixel_layout("yuv440p"), None);
     }
 
     /// ffmpeg's `vpcC` for `vp9_10bit_hdr.mkv` remuxed to MP4.

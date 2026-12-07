@@ -7,7 +7,7 @@ use axum::extract::State;
 use axum::http::Method;
 use axum::http::StatusCode;
 use axum::response::Response;
-use axum::routing::on;
+use axum::routing;
 use jf_core::Item;
 use jf_core::ItemId;
 use jf_core::ItemKind;
@@ -39,42 +39,42 @@ pub const INSTANT_MIX_ROUTES: &[ApiRoute] = &[
     ApiRoute {
         method: Method::GET,
         path: "/Songs/{itemId}/InstantMix",
-        endpoint: |filter| on(filter, mix_from_item),
+        endpoint: |filter| routing::on(filter, mix_from_item),
     },
     ApiRoute {
         method: Method::GET,
         path: "/Albums/{itemId}/InstantMix",
-        endpoint: |filter| on(filter, mix_from_item),
+        endpoint: |filter| routing::on(filter, mix_from_item),
     },
     ApiRoute {
         method: Method::GET,
         path: "/Playlists/{itemId}/InstantMix",
-        endpoint: |filter| on(filter, mix_from_item),
+        endpoint: |filter| routing::on(filter, mix_from_item),
     },
     ApiRoute {
         method: Method::GET,
         path: "/Artists/{itemId}/InstantMix",
-        endpoint: |filter| on(filter, mix_from_item),
+        endpoint: |filter| routing::on(filter, mix_from_item),
     },
     ApiRoute {
         method: Method::GET,
         path: "/Items/{itemId}/InstantMix",
-        endpoint: |filter| on(filter, mix_from_item),
+        endpoint: |filter| routing::on(filter, mix_from_item),
     },
     ApiRoute {
         method: Method::GET,
         path: "/MusicGenres/{name}/InstantMix",
-        endpoint: |filter| on(filter, mix_from_genre_name),
+        endpoint: |filter| routing::on(filter, mix_from_genre_name),
     },
     ApiRoute {
         method: Method::GET,
         path: "/Artists/InstantMix",
-        endpoint: |filter| on(filter, mix_from_id),
+        endpoint: |filter| routing::on(filter, mix_from_id),
     },
     ApiRoute {
         method: Method::GET,
         path: "/MusicGenres/InstantMix",
-        endpoint: |filter| on(filter, mix_from_id),
+        endpoint: |filter| routing::on(filter, mix_from_id),
     },
 ];
 

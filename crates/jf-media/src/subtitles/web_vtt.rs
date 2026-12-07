@@ -392,9 +392,6 @@ pub fn fix_extra_spaces(input: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::fix_extra_spaces;
-    use super::load;
-    use super::position_info;
     use crate::subtitles::libse_subtitle::LibseSubtitle;
 
     fn lines(text: &str) -> Vec<String> {
@@ -404,7 +401,7 @@ mod tests {
     #[test]
     fn cues_settings_and_entities() {
         let mut subtitle = LibseSubtitle::default();
-        let errors = load(
+        let errors = super::load(
             &mut subtitle,
             &lines(
                 "WEBVTT\n\nNOTE a note\nmore\n\n1\n00:01.000 --> 00:02.500 line:10%\nHello &amp; <i>bye</i>\nsecond   line\n\n\
@@ -426,7 +423,7 @@ mod tests {
     #[test]
     fn timestamp_map_shifts() {
         let mut subtitle = LibseSubtitle::default();
-        load(
+        super::load(
             &mut subtitle,
             &lines("WEBVTT\nX-TIMESTAMP-MAP=MPEGTS:900000,LOCAL:00:00:00.000\n\n00:00:01.000 --> 00:00:02.000\nShifted\n"),
         )
@@ -440,11 +437,11 @@ mod tests {
 
     #[test]
     fn helpers() {
-        assert_eq!(fix_extra_spaces("a   b  \nc"), "a b\nc");
+        assert_eq!(super::fix_extra_spaces("a   b  \nc"), "a b\nc");
         assert_eq!(
-            position_info("00:00:01.000 --> 00:00:02.000 position:10% line:0"),
+            super::position_info("00:00:01.000 --> 00:00:02.000 position:10% line:0"),
             "{\\an7}"
         );
-        assert_eq!(position_info("x --> y align:start"), "");
+        assert_eq!(super::position_info("x --> y align:start"), "");
     }
 }

@@ -20,9 +20,6 @@ use serde_json::json;
 use sqlx::PgPool;
 
 use common::Fixture;
-use common::fixture;
-use common::get;
-use common::post;
 
 /// Heat at 6 Mbps on average with 12 Mbps peaks.
 async fn bursty_heat(f: &Fixture, peak: Option<i32>) {
@@ -63,13 +60,13 @@ async fn decide(f: &Fixture) -> Value {
         }]
     }});
     let uri = format!("/Items/{}/PlaybackInfo", f.heat.id);
-    let (status, body) = post(f, "admin-token", &uri, &profile).await;
+    let (status, body) = common::post(f, "admin-token", &uri, &profile).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     serde_json::from_str(&body).expect("JSON")
 }
 
 async fn layers(f: &Fixture, session: &str) -> Value {
-    let (_, body) = get(
+    let (_, body) = common::get(
         f,
         "admin-token",
         &format!("/rs/Playback/Decisions?playSessionId={session}"),
@@ -81,7 +78,7 @@ async fn layers(f: &Fixture, session: &str) -> Value {
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn the_peak_counts(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     bursty_heat(&f, Some(12_000_000)).await;
     let info = decide(&f).await;
     let source = &info["MediaSources"][0];
@@ -98,7 +95,7 @@ async fn the_peak_counts(pool: PgPool) {
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn without_a_peak(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     bursty_heat(&f, None).await;
     let info = decide(&f).await;
     assert_eq!(
@@ -111,7 +108,7 @@ async fn without_a_peak(pool: PgPool) {
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn switched_off(pool: PgPool) {
-    let mut f = fixture(pool).await;
+    let mut f = common::fixture(pool).await;
     bursty_heat(&f, Some(12_000_000)).await;
     let dirs = tempfile::tempdir().expect("config");
     std::fs::write(dirs.path().join("extensions.toml"), "PeakBitrate = false\n").expect("written");

@@ -21,8 +21,6 @@ use tempfile::TempDir;
 use tower::ServiceExt;
 
 use common::Fixture;
-use common::fixture;
-use common::get;
 
 /// A response's parts.
 struct Answer {
@@ -106,9 +104,10 @@ async fn with_artwork(f: &Fixture) -> (Item, TempDir) {
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn the_image_list(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     let (heat, dir) = with_artwork(&f).await;
-    let (status, body) = get(&f, "admin-token", &format!("/Items/{}/Images", id(&heat))).await;
+    let (status, body) =
+        common::get(&f, "admin-token", &format!("/Items/{}/Images", id(&heat))).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let infos: Value = serde_json::from_str(&body).expect("JSON");
     let poster_size = std::fs::metadata(dir.path().join("poster.png"))
@@ -142,7 +141,7 @@ async fn the_image_list(pool: PgPool) {
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn originals_are_sent_with_jellyfins_headers(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     let (heat, dir) = with_artwork(&f).await;
     let uri = format!("/Items/{}/Images/Primary", id(&heat));
     let answer = request(&f, Method::GET, &uri, &[]).await;
@@ -198,7 +197,7 @@ async fn originals_are_sent_with_jellyfins_headers(pool: PgPool) {
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn processed_images(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     let (heat, _dir) = with_artwork(&f).await;
     let uri = format!("/Items/{}/Images/Primary?maxWidth=100", id(&heat));
     let webp = request(&f, Method::GET, &uri, &[("Accept", "image/webp,*/*")]).await;
@@ -232,7 +231,7 @@ async fn processed_images(pool: PgPool) {
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn missing_and_hidden_images(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     let (heat, _dir) = with_artwork(&f).await;
     let backdrop = request(
         &f,
@@ -326,7 +325,7 @@ async fn image_server() -> String {
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn nfo_urls_are_fetched_on_first_request(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     let base = image_server().await;
     let time = Utc.with_ymd_and_hms(2024, 1, 1, 0, 0, 0).single();
     let nfo = |kind, url: String| ItemImage {
@@ -340,7 +339,7 @@ async fn nfo_urls_are_fetched_on_first_request(pool: PgPool) {
         nfo(ImageType::Logo, format!("{base}/broken")),
     ];
     f.database.items().save(&heat).await.expect("saves");
-    let (_, list) = get(&f, "admin-token", &format!("/Items/{}/Images", id(&heat))).await;
+    let (_, list) = common::get(&f, "admin-token", &format!("/Items/{}/Images", id(&heat))).await;
     let list: Value = serde_json::from_str(&list).expect("JSON");
     let primary_info = |list: &Value| {
         list.as_array()
@@ -382,7 +381,7 @@ async fn nfo_urls_are_fetched_on_first_request(pool: PgPool) {
             .is_some_and(|hash| !hash.is_empty())
     );
     assert!(primary.path.starts_with("http://"), "the URL stays");
-    let (_, list) = get(&f, "admin-token", &format!("/Items/{}/Images", id(&heat))).await;
+    let (_, list) = common::get(&f, "admin-token", &format!("/Items/{}/Images", id(&heat))).await;
     let list: Value = serde_json::from_str(&list).expect("JSON");
     assert!(
         primary_info(&list)["Size"]
@@ -437,8 +436,8 @@ async fn nfo_urls_are_fetched_on_first_request(pool: PgPool) {
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn by_name_images(pool: PgPool) {
-    let f = fixture(pool).await;
-    let (_, person) = get(&f, "admin-token", "/Persons/Al%20Pacino").await;
+    let f = common::fixture(pool).await;
+    let (_, person) = common::get(&f, "admin-token", "/Persons/Al%20Pacino").await;
     let person: Value = serde_json::from_str(&person).expect("JSON");
     let id: jf_model::JfGuid = person["Id"]
         .as_str()
@@ -512,7 +511,7 @@ async fn upload(f: &Fixture, uri: &str, token: &str, body: String) -> StatusCode
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn uploads_and_deletes(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     let (heat, _dir) = with_artwork(&f).await;
     let base = format!("/Items/{}/Images", id(&heat));
     assert_eq!(
@@ -648,7 +647,7 @@ async fn uploads_and_deletes(pool: PgPool) {
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn library_artwork_is_hidden_and_backdrops_reorder(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     let (heat, dir) = with_artwork(&f).await;
     let base = format!("/Items/{}/Images", id(&heat));
     let call = |method: Method, uri: String| {
@@ -717,7 +716,7 @@ async fn library_artwork_is_hidden_and_backdrops_reorder(pool: PgPool) {
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn the_splashscreen(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     let admin = [("Authorization", "MediaBrowser Token=\"admin-token\"")];
     let none = request(&f, Method::GET, "/Branding/Splashscreen", &admin).await;
     assert_eq!(

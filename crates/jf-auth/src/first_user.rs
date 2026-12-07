@@ -1,9 +1,6 @@
 //! The startup wizard's user (`UserManager.InitializeAsync`,
 //! `StartupController.UpdateStartupUser`, `RenameUser`, `ChangePassword`).
 
-use jf_core::default_username;
-use jf_core::is_valid_username;
-use jf_core::normalize_username;
 use jf_db::Database;
 use jf_db::NewUser;
 use jf_db::UserName;
@@ -53,8 +50,8 @@ pub async fn ensure_first_user(
     if let Some(user) = database.users().first().await? {
         return Ok(user);
     }
-    let name = default_username(account_name);
-    let normalized = normalize_username(&name);
+    let name = jf_core::default_username(account_name);
+    let normalized = jf_core::normalize_username(&name);
     let created = database
         .users()
         .create_if_none(&NewUser {
@@ -96,7 +93,7 @@ pub async fn update_first_user(
         return Err(StartupUserError::EmptyPassword);
     };
     if let Some(name) = name
-        && normalize_username(name) != normalize_username(&user.username)
+        && jf_core::normalize_username(name) != jf_core::normalize_username(&user.username)
     {
         rename(database, &user, name).await?;
     }
@@ -118,10 +115,10 @@ pub async fn update_first_user(
 
 /// `RenameUser`: a valid name not used by another user.
 async fn rename(database: &Database, user: &UserName, name: &str) -> Result<(), StartupUserError> {
-    if name.trim().is_empty() || !is_valid_username(name) {
+    if name.trim().is_empty() || !jf_core::is_valid_username(name) {
         return Err(StartupUserError::InvalidName);
     }
-    let normalized = normalize_username(name);
+    let normalized = jf_core::normalize_username(name);
     if database.users().name_taken(&normalized, user.id).await? {
         return Err(StartupUserError::NameTaken(name.to_owned()));
     }

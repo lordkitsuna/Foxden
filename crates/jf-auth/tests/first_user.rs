@@ -2,8 +2,6 @@
 
 use jf_auth::PasswordHash;
 use jf_auth::StartupUserError;
-use jf_auth::ensure_first_user;
-use jf_auth::update_first_user;
 use jf_core::PermissionKind;
 use jf_db::Database;
 use sqlx::PgPool;
@@ -11,11 +9,11 @@ use sqlx::PgPool;
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn first_user_is_created_once_as_admin(pool: PgPool) {
     let database = Database::from_pool(pool).await.expect("database");
-    let first = ensure_first_user(&database, Some("jellyfin"))
+    let first = jf_auth::ensure_first_user(&database, Some("jellyfin"))
         .await
         .expect("create");
     assert_eq!(first.username, "jellyfin");
-    let again = ensure_first_user(&database, Some("someone-else"))
+    let again = jf_auth::ensure_first_user(&database, Some("someone-else"))
         .await
         .expect("again");
     assert_eq!(again, first, "only one first user");
@@ -32,7 +30,7 @@ async fn first_user_is_created_once_as_admin(pool: PgPool) {
     ] {
         assert!(access.has_permission(kind), "{kind}");
     }
-    let invalid = ensure_first_user(
+    let invalid = jf_auth::ensure_first_user(
         &Database::from_pool(database.pool().clone())
             .await
             .expect("db"),
@@ -46,7 +44,7 @@ async fn first_user_is_created_once_as_admin(pool: PgPool) {
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn invalid_account_names_fall_back(pool: PgPool) {
     let database = Database::from_pool(pool).await.expect("database");
-    let first = ensure_first_user(&database, Some("bad name!"))
+    let first = jf_auth::ensure_first_user(&database, Some("bad name!"))
         .await
         .expect("create");
     assert_eq!(first.username, "MyJellyfinUser");
@@ -56,18 +54,18 @@ async fn invalid_account_names_fall_back(pool: PgPool) {
 async fn update_renames_and_sets_the_password(pool: PgPool) {
     let database = Database::from_pool(pool.clone()).await.expect("database");
     assert!(matches!(
-        update_first_user(&database, Some("erin"), Some("pw")).await,
+        jf_auth::update_first_user(&database, Some("erin"), Some("pw")).await,
         Err(StartupUserError::NoUser)
     ));
-    let first = ensure_first_user(&database, Some("jellyfin"))
+    let first = jf_auth::ensure_first_user(&database, Some("jellyfin"))
         .await
         .expect("create");
     assert!(matches!(
-        update_first_user(&database, Some("erin"), Some("  ")).await,
+        jf_auth::update_first_user(&database, Some("erin"), Some("  ")).await,
         Err(StartupUserError::EmptyPassword)
     ));
     assert!(matches!(
-        update_first_user(&database, Some("bad name!"), Some("pw")).await,
+        jf_auth::update_first_user(&database, Some("bad name!"), Some("pw")).await,
         Err(StartupUserError::InvalidName)
     ));
     sqlx::query(
@@ -78,11 +76,11 @@ async fn update_renames_and_sets_the_password(pool: PgPool) {
     .await
     .expect("second user");
     assert!(matches!(
-        update_first_user(&database, Some("TAKEN"), Some("pw")).await,
+        jf_auth::update_first_user(&database, Some("TAKEN"), Some("pw")).await,
         Err(StartupUserError::NameTaken(_))
     ));
 
-    update_first_user(&database, Some("Erin"), Some("hunter2"))
+    jf_auth::update_first_user(&database, Some("Erin"), Some("hunter2"))
         .await
         .expect("update");
     let renamed = database
@@ -106,7 +104,7 @@ async fn update_renames_and_sets_the_password(pool: PgPool) {
     );
     assert!(hash.verify("hunter2").expect("verify"));
     // Same name in another case: no rename, password still set.
-    update_first_user(&database, Some("ERIN"), Some("other"))
+    jf_auth::update_first_user(&database, Some("ERIN"), Some("other"))
         .await
         .expect("update");
     assert_eq!(

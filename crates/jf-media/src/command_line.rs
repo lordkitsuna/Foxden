@@ -15,15 +15,15 @@ use crate::audio_arguments::AudioArguments;
 use crate::audio_arguments::AudioEncodingSettings;
 use crate::device_profile::EncodingContext;
 use crate::device_profile::SubtitleDeliveryMethod;
+use crate::encoder_preset::EncoderPreset;
 use crate::encoding_job::COPY;
 use crate::encoding_job::EncodingJob;
 use crate::file_position;
 use crate::media_source::MediaProtocol;
 use crate::subtitle_format;
 use crate::transcoding_job::TranscodingJobKind;
-use crate::video_arguments::EncoderPreset;
 use crate::video_arguments::VideoArguments;
-use crate::video_arguments::VideoEncodingSettings;
+use crate::video_encoding_settings::VideoEncodingSettings;
 
 /// Ten million ticks a second.
 const TICKS_PER_SECOND: i64 = 10_000_000;

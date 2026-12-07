@@ -188,20 +188,19 @@ fn find_ignoring_case(haystack: &str, needle: &str, from: usize) -> Option<usize
 
 #[cfg(test)]
 mod tests {
-    use super::color_to_html;
 
     #[test]
     fn colors() {
         assert_eq!(
-            color_to_html("<c.red>hi</c> x"),
+            super::color_to_html("<c.red>hi</c> x"),
             "<font color=\"red\">hi</font> x"
         );
         assert_eq!(
-            color_to_html("<c.japanese>a</c>"),
+            super::color_to_html("<c.japanese>a</c>"),
             "<font color=\"japanese\">a</font>"
         );
         assert_eq!(
-            color_to_html("<c.Japanese>a</c>"),
+            super::color_to_html("<c.Japanese>a</c>"),
             "<c.Japanese>a</c>",
             "[a-z]* stops at J"
         );

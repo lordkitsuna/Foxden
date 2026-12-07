@@ -10,7 +10,7 @@ use axum::http::Method;
 use axum::http::StatusCode;
 use axum::http::header;
 use axum::response::Response;
-use axum::routing::on;
+use axum::routing;
 use jf_core::MediaStreamType;
 use jf_core::mime_types;
 use jf_media::EncodingJob;
@@ -36,47 +36,47 @@ pub const DYNAMIC_HLS_ROUTES: &[ApiRoute] = &[
     ApiRoute {
         method: Method::GET,
         path: "/Videos/{itemId}/master.m3u8",
-        endpoint: |filter| on(filter, video_master),
+        endpoint: |filter| routing::on(filter, video_master),
     },
     ApiRoute {
         method: Method::HEAD,
         path: "/Videos/{itemId}/master.m3u8",
-        endpoint: |filter| on(filter, video_master),
+        endpoint: |filter| routing::on(filter, video_master),
     },
     ApiRoute {
         method: Method::GET,
         path: "/Videos/{itemId}/main.m3u8",
-        endpoint: |filter| on(filter, video_variant),
+        endpoint: |filter| routing::on(filter, video_variant),
     },
     ApiRoute {
         method: Method::GET,
         path: "/Videos/{itemId}/hls1/{playlistId}/{segmentId}.{container}",
-        endpoint: |filter| on(filter, hls_segment::video_segment),
+        endpoint: |filter| routing::on(filter, hls_segment::video_segment),
     },
     ApiRoute {
         method: Method::GET,
         path: "/Videos/{itemId}/live.m3u8",
-        endpoint: |filter| on(filter, live_playlist),
+        endpoint: |filter| routing::on(filter, live_playlist),
     },
     ApiRoute {
         method: Method::GET,
         path: "/Audio/{itemId}/master.m3u8",
-        endpoint: |filter| on(filter, audio_master),
+        endpoint: |filter| routing::on(filter, audio_master),
     },
     ApiRoute {
         method: Method::HEAD,
         path: "/Audio/{itemId}/master.m3u8",
-        endpoint: |filter| on(filter, audio_master),
+        endpoint: |filter| routing::on(filter, audio_master),
     },
     ApiRoute {
         method: Method::GET,
         path: "/Audio/{itemId}/main.m3u8",
-        endpoint: |filter| on(filter, audio_variant),
+        endpoint: |filter| routing::on(filter, audio_variant),
     },
     ApiRoute {
         method: Method::GET,
         path: "/Audio/{itemId}/hls1/{playlistId}/{segmentId}.{container}",
-        endpoint: |filter| on(filter, hls_segment::audio_segment),
+        endpoint: |filter| routing::on(filter, hls_segment::audio_segment),
     },
 ];
 

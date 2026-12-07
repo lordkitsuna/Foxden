@@ -6,7 +6,7 @@ use axum::http::Method;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Response;
-use axum::routing::on;
+use axum::routing;
 use jf_db::DeviceListing;
 use jf_model::JfGuid;
 use jf_model::generated::objects::DeviceInfoDto;
@@ -32,27 +32,27 @@ pub const DEVICE_ROUTES: &[ApiRoute] = &[
     ApiRoute {
         method: Method::GET,
         path: "/Devices",
-        endpoint: |filter| on(filter, devices),
+        endpoint: |filter| routing::on(filter, devices),
     },
     ApiRoute {
         method: Method::DELETE,
         path: "/Devices",
-        endpoint: |filter| on(filter, delete_device),
+        endpoint: |filter| routing::on(filter, delete_device),
     },
     ApiRoute {
         method: Method::GET,
         path: "/Devices/Info",
-        endpoint: |filter| on(filter, device_info),
+        endpoint: |filter| routing::on(filter, device_info),
     },
     ApiRoute {
         method: Method::GET,
         path: "/Devices/Options",
-        endpoint: |filter| on(filter, device_options),
+        endpoint: |filter| routing::on(filter, device_options),
     },
     ApiRoute {
         method: Method::POST,
         path: "/Devices/Options",
-        endpoint: |filter| on(filter, update_device_options),
+        endpoint: |filter| routing::on(filter, update_device_options),
     },
 ];
 

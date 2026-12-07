@@ -20,14 +20,6 @@ use serde_json::Value;
 use sqlx::PgPool;
 
 use common::Fixture;
-use common::add_library;
-use common::fixture;
-use common::get;
-use common::item;
-use common::list;
-use common::names;
-use common::post;
-use common::save_under;
 
 /// Genres, studios and people on the movies, a song with a genre in a
 /// music library, and the by-name items for them.
@@ -46,17 +38,17 @@ async fn with_names(f: &Fixture) {
     for movie in [heat, alien, bluey] {
         f.database.items().save(&movie).await.expect("saves");
     }
-    let music = add_library(f, "Music", LibraryType::Music).await;
-    let mut can = item(ItemKind::MusicArtist, "/music/Can", "Can", Some(&music));
+    let music = common::add_library(f, "Music", LibraryType::Music).await;
+    let mut can = common::item(ItemKind::MusicArtist, "/music/Can", "Can", Some(&music));
     can.dates.production_year = Some(1968);
-    save_under(f, &can, &music).await;
-    let mut song = item(ItemKind::Audio, "/music/Can/a.flac", "Song", Some(&can));
+    common::save_under(f, &can, &music).await;
+    let mut song = common::item(ItemKind::Audio, "/music/Can/a.flac", "Song", Some(&can));
     song.is_folder = false;
     song.media_type = Some(MediaType::Audio);
     song.values.genres = vec!["Rock".to_owned(), "Rock/Pop".to_owned()];
     song.values.artists = vec!["Can".to_owned(), "Damo Suzuki".to_owned()];
     song.values.album_artists = vec!["Can".to_owned()];
-    save_under(f, &song, &can).await;
+    common::save_under(f, &song, &can).await;
     let sort = SortSettings::default();
     let settings = ByNameSettings {
         data_dir: Path::new("/data"),
@@ -81,7 +73,7 @@ fn person(name: &str, kind: PersonKind) -> ItemPerson {
 }
 
 async fn music_library(f: &Fixture) -> String {
-    let all = list(f, "admin-token", "/Items").await;
+    let all = common::list(f, "admin-token", "/Items").await;
     all["Items"]
         .as_array()
         .expect("libraries")
@@ -94,11 +86,11 @@ async fn music_library(f: &Fixture) -> String {
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn genres_and_studios_of_visible_items(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     with_names(&f).await;
-    let genres = list(&f, "admin-token", "/Genres").await;
+    let genres = common::list(&f, "admin-token", "/Genres").await;
     assert_eq!(
-        names(&genres),
+        common::names(&genres),
         ["Crime", "Family", "Horror"],
         "no music genres"
     );
@@ -108,37 +100,40 @@ async fn genres_and_studios_of_visible_items(pool: PgPool) {
         genres["Items"][0].get("UserData").is_none(),
         "user data off"
     );
-    assert_eq!(names(&list(&f, "erin-token", "/Genres").await), ["Family"]);
+    assert_eq!(
+        common::names(&common::list(&f, "erin-token", "/Genres").await),
+        ["Family"]
+    );
     let in_movies = format!("/Genres?parentId={}", f.movies.id);
     assert_eq!(
-        names(&list(&f, "admin-token", &in_movies).await),
+        common::names(&common::list(&f, "admin-token", &in_movies).await),
         ["Crime", "Horror"]
     );
     let of_heat = format!("/Genres?parentId={}", f.heat.id);
     assert_eq!(
-        names(&list(&f, "admin-token", &of_heat).await),
+        common::names(&common::list(&f, "admin-token", &of_heat).await),
         ["Crime"],
         "one item"
     );
     let music = format!("/Genres?parentId={}", music_library(&f).await);
-    let rock = list(&f, "admin-token", &music).await;
-    assert_eq!(names(&rock), ["Rock", "Rock/Pop"]);
+    let rock = common::list(&f, "admin-token", &music).await;
+    assert_eq!(common::names(&rock), ["Rock", "Rock/Pop"]);
     assert_eq!(rock["Items"][0]["Type"], "MusicGenre", "music library");
     assert_eq!(
-        names(&list(&f, "admin-token", "/MusicGenres").await),
+        common::names(&common::list(&f, "admin-token", "/MusicGenres").await),
         ["Rock", "Rock/Pop"]
     );
-    let paged = list(
+    let paged = common::list(
         &f,
         "admin-token",
         "/Genres?startIndex=1&limit=1&sortOrder=Descending",
     )
     .await;
-    assert_eq!(names(&paged), ["Family"]);
+    assert_eq!(common::names(&paged), ["Family"]);
     assert_eq!(paged["TotalRecordCount"], 3, "the real total");
-    let starts = list(&f, "admin-token", "/Genres?nameStartsWith=h").await;
-    assert_eq!(names(&starts), ["Horror"]);
-    let counted = list(&f, "admin-token", "/Genres?includeItemTypes=Movie").await;
+    let starts = common::list(&f, "admin-token", "/Genres?nameStartsWith=h").await;
+    assert_eq!(common::names(&starts), ["Horror"]);
+    let counted = common::list(&f, "admin-token", "/Genres?includeItemTypes=Movie").await;
     let crime = &counted["Items"][0];
     assert_eq!(
         (crime["MovieCount"].clone(), crime["SeriesCount"].clone()),
@@ -146,18 +141,18 @@ async fn genres_and_studios_of_visible_items(pool: PgPool) {
     );
     assert_eq!(crime["ChildCount"], 2);
     assert_eq!(
-        names(&list(&f, "admin-token", "/Studios").await),
+        common::names(&common::list(&f, "admin-token", "/Studios").await),
         ["Warner Bros."]
     );
-    assert!(names(&list(&f, "erin-token", "/Studios").await).is_empty());
+    assert!(common::names(&common::list(&f, "erin-token", "/Studios").await).is_empty());
 }
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn favourite_genres(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     with_names(&f).await;
     let horror = jf_core::genre_id("Horror", Path::new("/data"), PathCase::Insensitive);
-    let (status, body) = post(
+    let (status, body) = common::post(
         &f,
         "admin-token",
         &format!("/UserFavoriteItems/{horror}"),
@@ -165,43 +160,43 @@ async fn favourite_genres(pool: PgPool) {
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    let favorites = list(&f, "admin-token", "/Genres?isFavorite=true").await;
-    assert_eq!(names(&favorites), ["Horror"]);
+    let favorites = common::list(&f, "admin-token", "/Genres?isFavorite=true").await;
+    assert_eq!(common::names(&favorites), ["Horror"]);
 }
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn people_by_credit(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     with_names(&f).await;
-    let everyone = list(&f, "admin-token", "/Persons").await;
+    let everyone = common::list(&f, "admin-token", "/Persons").await;
     assert_eq!(
-        names(&everyone),
+        common::names(&everyone),
         ["Al Pacino", "Michael Mann", "Sigourney Weaver"]
     );
     assert_eq!(everyone["Items"][0]["Type"], "Person");
-    let directors = list(&f, "admin-token", "/Persons?personTypes=Director").await;
-    assert_eq!(names(&directors), ["Michael Mann"]);
-    let actors = list(&f, "admin-token", "/Persons?excludePersonTypes=Director").await;
-    assert_eq!(names(&actors), ["Al Pacino", "Sigourney Weaver"]);
+    let directors = common::list(&f, "admin-token", "/Persons?personTypes=Director").await;
+    assert_eq!(common::names(&directors), ["Michael Mann"]);
+    let actors = common::list(&f, "admin-token", "/Persons?excludePersonTypes=Director").await;
+    assert_eq!(common::names(&actors), ["Al Pacino", "Sigourney Weaver"]);
     let in_alien = format!("/Persons?appearsInItemId={}", f.alien.id);
     assert_eq!(
-        names(&list(&f, "admin-token", &in_alien).await),
+        common::names(&common::list(&f, "admin-token", &in_alien).await),
         ["Sigourney Weaver"]
     );
-    let search = list(&f, "admin-token", "/Persons?searchTerm=PACINO&limit=5").await;
-    assert_eq!(names(&search), ["Al Pacino"]);
-    let one = list(&f, "admin-token", "/Persons?limit=1").await;
-    assert_eq!(names(&one), ["Al Pacino"]);
+    let search = common::list(&f, "admin-token", "/Persons?searchTerm=PACINO&limit=5").await;
+    assert_eq!(common::names(&search), ["Al Pacino"]);
+    let one = common::list(&f, "admin-token", "/Persons?limit=1").await;
+    assert_eq!(common::names(&one), ["Al Pacino"]);
 }
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn one_by_name_item(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     with_names(&f).await;
     let get_json = |uri: String| {
         let f = &f;
         async move {
-            let (status, body) = get(f, "admin-token", &uri).await;
+            let (status, body) = common::get(f, "admin-token", &uri).await;
             assert_eq!(status, StatusCode::OK, "{uri}: {body}");
             serde_json::from_str::<Value>(&body).expect("JSON")
         }
@@ -227,33 +222,40 @@ async fn one_by_name_item(pool: PgPool) {
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn artists_and_album_artists(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     with_names(&f).await;
-    let artists = list(&f, "admin-token", "/Artists").await;
-    assert_eq!(names(&artists), ["Can", "Damo Suzuki"]);
+    let artists = common::list(&f, "admin-token", "/Artists").await;
+    assert_eq!(common::names(&artists), ["Can", "Damo Suzuki"]);
     assert_eq!(artists["Items"][0]["Type"], "MusicArtist");
     assert!(artists["Items"][0]["UserData"].is_object(), "user data on");
-    let album_artists = list(&f, "admin-token", "/Artists/AlbumArtists").await;
-    assert_eq!(names(&album_artists), ["Can"]);
-    let by_year = list(&f, "admin-token", "/Artists?years=1968").await;
-    assert_eq!(names(&by_year), ["Can"], "filters apply to the artists");
-    assert!(names(&list(&f, "erin-token", "/Artists").await).is_empty());
-    let videos = list(&f, "admin-token", "/Artists?mediaTypes=Video").await;
-    assert!(names(&videos).is_empty(), "no artist credited on a video");
+    let album_artists = common::list(&f, "admin-token", "/Artists/AlbumArtists").await;
+    assert_eq!(common::names(&album_artists), ["Can"]);
+    let by_year = common::list(&f, "admin-token", "/Artists?years=1968").await;
+    assert_eq!(
+        common::names(&by_year),
+        ["Can"],
+        "filters apply to the artists"
+    );
+    assert!(common::names(&common::list(&f, "erin-token", "/Artists").await).is_empty());
+    let videos = common::list(&f, "admin-token", "/Artists?mediaTypes=Video").await;
+    assert!(
+        common::names(&videos).is_empty(),
+        "no artist credited on a video"
+    );
     // A by-name Can as well (e.g. locked): the folder still wins.
     let by_name_can = jf_core::artist_id("Can", Path::new("/data"), PathCase::Insensitive);
     let mut stray = jf_core::Item::new(by_name_can, ItemKind::MusicArtist, "Can");
     stray.is_folder = true;
     f.database.items().save(&stray).await.expect("saves");
-    let (_, body) = get(&f, "admin-token", "/Artists/Can").await;
+    let (_, body) = common::get(&f, "admin-token", "/Artists/Can").await;
     let can: Value = serde_json::from_str(&body).expect("JSON");
     assert_eq!(can["Id"], artists["Items"][0]["Id"], "the library folder");
     assert_eq!(can["IsFolder"], true);
-    let (_, body) = get(&f, "admin-token", "/Artists/Damo%20Suzuki").await;
+    let (_, body) = common::get(&f, "admin-token", "/Artists/Damo%20Suzuki").await;
     let damo: Value = serde_json::from_str(&body).expect("JSON");
     let id = jf_core::artist_id("Damo Suzuki", Path::new("/data"), PathCase::Insensitive);
     assert_eq!(damo["Id"], id.as_uuid().simple().to_string(), "by name");
-    let (status, _) = post(
+    let (status, _) = common::post(
         &f,
         "admin-token",
         &format!("/UserFavoriteItems/{id}"),
@@ -261,6 +263,6 @@ async fn artists_and_album_artists(pool: PgPool) {
     )
     .await;
     assert_eq!(status, StatusCode::OK);
-    let favorites = list(&f, "admin-token", "/Artists?filters=IsFavorite").await;
-    assert_eq!(names(&favorites), ["Damo Suzuki"]);
+    let favorites = common::list(&f, "admin-token", "/Artists?filters=IsFavorite").await;
+    assert_eq!(common::names(&favorites), ["Damo Suzuki"]);
 }

@@ -11,8 +11,9 @@ use jf_core::MediaStreamType;
 use crate::audio_arguments;
 use crate::bitstream_options::BitstreamOptions;
 use crate::device_profile::SubtitleDeliveryMethod;
+use crate::encoding_bitrates;
+use crate::encoding_request;
 use crate::encoding_request::EncodingRequest;
-use crate::encoding_request::split_list;
 use crate::media_source::MediaSource;
 use crate::resolution_limit::BitrateFacts;
 use crate::resolution_limit::ResolutionLimit;
@@ -112,7 +113,7 @@ impl EncodingJob {
             request
                 .video_codec
                 .as_deref()
-                .map(split_list)
+                .map(encoding_request::split_list)
                 .unwrap_or_default()
         } else {
             Vec::new()
@@ -120,7 +121,7 @@ impl EncodingJob {
         let mut supported_audio_codecs = request
             .audio_codec
             .as_deref()
-            .map(split_list)
+            .map(encoding_request::split_list)
             .unwrap_or_default();
         let (video_stream, audio_stream, subtitle_stream) = select_streams(
             &mut request,
@@ -168,7 +169,7 @@ impl EncodingJob {
             Some(stream) if LOSSLESS_AUDIO.contains(&audio_codec.as_str()) => {
                 stream.bit_rate.unwrap_or(0)
             }
-            Some(stream) => audio_bitrate(
+            Some(stream) => encoding_bitrates::audio_bitrate(
                 self.request.audio_bit_rate,
                 &audio_codec,
                 stream,
@@ -185,7 +186,7 @@ impl EncodingJob {
             return;
         }
         self.output_video_codec = self.request.video_codec.clone();
-        self.output_video_bitrate = Some(video_bitrate(
+        self.output_video_bitrate = Some(encoding_bitrates::video_bitrate(
             &self.request,
             self.video_stream.as_ref(),
             self.output_video_codec.as_deref().unwrap_or_default(),
@@ -241,7 +242,7 @@ impl EncodingJob {
         let limit = limit.normalize(BitrateFacts {
             input: stream.and_then(|stream| stream.bit_rate),
             output: bitrate,
-            h264_equivalent: scale_bitrate(bitrate, &codec, "h264"),
+            h264_equivalent: encoding_bitrates::scale_bitrate(bitrate, &codec, "h264"),
             target_framerate: self.target_framerate(),
         });
         self.request.max_width = limit.max_width;
@@ -583,118 +584,6 @@ fn shift_codecs(codecs: &mut Vec<String>, shifted: &[&str]) {
     }
 }
 
-/// `GetAudioBitrateParam`.
-fn audio_bitrate(
-    requested: Option<i32>,
-    codec: &str,
-    stream: &MediaStream,
-    output_channels: Option<i32>,
-) -> i32 {
-    let input = stream.audio.channels.unwrap_or(0);
-    let output = output_channels.unwrap_or(0);
-    let bitrate = requested.unwrap_or(i32::MAX);
-    let per_channel = |high: i32, per: i32, fallback: i32| {
-        let chosen = if input >= 6 && (output >= 6 || output == 0) {
-            high
-        } else if input > 0 && output > 0 {
-            output.saturating_mul(per)
-        } else if input > 0 {
-            input.saturating_mul(per)
-        } else {
-            fallback
-        };
-        chosen.min(bitrate)
-    };
-    match codec.to_ascii_lowercase().as_str() {
-        "" | "aac" | "mp3" | "opus" | "vorbis" | "ac3" | "eac3" => {
-            per_channel(640_000, 128_000, 384_000)
-        }
-        "dts" | "dca" => per_channel(768_000, 136_000, 672_000),
-        _ => 128_000_i32.saturating_mul(output_channels.or(stream.audio.channels).unwrap_or(2)),
-    }
-}
-
-/// `GetVideoBitrateParamValue`.
-fn video_bitrate(
-    request: &EncodingRequest,
-    stream: Option<&MediaStream>,
-    output_codec: &str,
-) -> i32 {
-    let mut bitrate = request.video_bit_rate;
-    if let Some(stream) = stream {
-        let video = &stream.video;
-        let upscaling = matches!((request.height, video.height), (Some(asked), Some(source)) if asked > source)
-            && matches!((request.width, video.width), (Some(asked), Some(source)) if asked > source);
-        if !upscaling && let (Some(asked), Some(source)) = (bitrate, stream.bit_rate) {
-            bitrate = Some(min_bitrate(source, asked));
-        }
-        if let Some(value) = bitrate {
-            let scaled = scale_bitrate(
-                value,
-                stream.codec.as_deref().unwrap_or_default(),
-                output_codec,
-            );
-            bitrate = Some(
-                request
-                    .video_bit_rate
-                    .map_or(scaled, |limit| scaled.min(limit)),
-            );
-        }
-    }
-    bitrate.unwrap_or(0).min(i32::MAX / 2)
-}
-
-/// `GetMinBitrate`: low source bit rates are raised before the minimum.
-fn min_bitrate(source: i32, requested: i32) -> i32 {
-    let source = if source <= 2_000_000 {
-        round_half_even(f64::from(source) * 2.5)
-    } else if source <= 3_000_000 {
-        source.saturating_mul(2)
-    } else {
-        source
-    };
-    source.min(requested)
-}
-
-/// `GetVideoBitrateScaleFactor`.
-fn scale_factor(codec: &str) -> f64 {
-    match codec.to_ascii_lowercase().as_str() {
-        "h265" | "hevc" | "vp9" => 0.6,
-        "av1" => 0.5,
-        _ => 1.0,
-    }
-}
-
-/// `ScaleBitrate`.
-#[must_use]
-pub fn scale_bitrate(bitrate: i32, input_codec: &str, output_codec: &str) -> i32 {
-    let mut factor = (scale_factor(output_codec) / scale_factor(input_codec)).max(1.0);
-    if bitrate <= 500_000 {
-        factor = factor.max(4.0);
-    } else if bitrate <= 1_000_000 {
-        factor = factor.max(3.0);
-    } else if bitrate <= 2_000_000 {
-        factor = factor.max(2.5);
-    } else if bitrate <= 3_000_000 {
-        factor = factor.max(2.0);
-    } else if bitrate >= 30_000_000 {
-        factor = 1.0;
-    }
-    round_half_even(factor * f64::from(bitrate))
-}
-
-/// `Convert.ToInt32(double)`.
-fn round_half_even(value: f64) -> i32 {
-    #[expect(
-        clippy::cast_possible_truncation,
-        reason = "Convert.ToInt32 on values that fit"
-    )]
-    let rounded = value
-        .round_ties_even()
-        .clamp(f64::from(i32::MIN), f64::from(i32::MAX)) as i32;
-    rounded
-}
-
 /// `DrawingUtils.Resize` on (width, height).
 fn resize(
     size: (i32, i32),
@@ -704,14 +593,18 @@ fn resize(
     let given = |value: Option<i32>| value.filter(|value| *value > 0);
     let with_height = |(width, height): (i32, i32), new: i32| {
         (
-            round_half_even(f64::from(new) / f64::from(height.max(1)) * f64::from(width)),
+            encoding_bitrates::round_half_even(
+                f64::from(new) / f64::from(height.max(1)) * f64::from(width),
+            ),
             new,
         )
     };
     let with_width = |(width, height): (i32, i32), new: i32| {
         (
             new,
-            round_half_even(f64::from(new) / f64::from(width.max(1)) * f64::from(height)),
+            encoding_bitrates::round_half_even(
+                f64::from(new) / f64::from(width.max(1)) * f64::from(height),
+            ),
         )
     };
     let mut size = match (given(fixed.0), given(fixed.1)) {
@@ -738,7 +631,6 @@ mod tests {
     use super::EncoderOptions;
     use super::EncodingJob;
     use super::TranscodePermissions;
-    use super::scale_bitrate;
     use crate::encoding_request::EncodingRequest;
     use crate::media_source::MediaSource;
     use crate::transcoding_job::TranscodingJobKind;
@@ -849,8 +741,17 @@ mod tests {
 
     #[test]
     fn bitrate_scaling() {
-        assert_eq!(scale_bitrate(400_000, "h264", "h264"), 1_600_000);
-        assert_eq!(scale_bitrate(8_000_000, "hevc", "h264"), 13_333_333);
-        assert_eq!(scale_bitrate(40_000_000, "hevc", "h264"), 40_000_000);
+        assert_eq!(
+            crate::encoding_bitrates::scale_bitrate(400_000, "h264", "h264"),
+            1_600_000
+        );
+        assert_eq!(
+            crate::encoding_bitrates::scale_bitrate(8_000_000, "hevc", "h264"),
+            13_333_333
+        );
+        assert_eq!(
+            crate::encoding_bitrates::scale_bitrate(40_000_000, "hevc", "h264"),
+            40_000_000
+        );
     }
 }

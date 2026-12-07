@@ -5,7 +5,7 @@ use axum::extract::State;
 use axum::http::Method;
 use axum::http::StatusCode;
 use axum::response::Response;
-use axum::routing::on;
+use axum::routing;
 use chrono::DateTime;
 use chrono::Utc;
 use jf_core::Item;
@@ -36,12 +36,12 @@ pub const PLAYED_ITEMS_ROUTES: &[ApiRoute] = &[
     ApiRoute {
         method: Method::POST,
         path: "/UserPlayedItems/{itemId}",
-        endpoint: |filter| on(filter, mark_played),
+        endpoint: |filter| routing::on(filter, mark_played),
     },
     ApiRoute {
         method: Method::DELETE,
         path: "/UserPlayedItems/{itemId}",
-        endpoint: |filter| on(filter, mark_unplayed),
+        endpoint: |filter| routing::on(filter, mark_unplayed),
     },
 ];
 
@@ -51,12 +51,12 @@ pub const HIDDEN_PLAYED_ITEMS_ROUTES: &[ApiRoute] = &[
     ApiRoute {
         method: Method::POST,
         path: "/Users/{userId}/PlayedItems/{itemId}",
-        endpoint: |filter| on(filter, mark_played),
+        endpoint: |filter| routing::on(filter, mark_played),
     },
     ApiRoute {
         method: Method::DELETE,
         path: "/Users/{userId}/PlayedItems/{itemId}",
-        endpoint: |filter| on(filter, mark_unplayed),
+        endpoint: |filter| routing::on(filter, mark_unplayed),
     },
 ];
 

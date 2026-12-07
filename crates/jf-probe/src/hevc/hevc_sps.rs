@@ -2,8 +2,8 @@
 //! it for stream parameters (`ff_hevc_parse_sps`), with its checks up to
 //! the VUI fields read here.
 
+use crate::bit_reader;
 use crate::bit_reader::BitReader;
-use crate::bit_reader::unescape_nal;
 use crate::common_vui::CommonVui;
 
 /// `HEVC_MAX_SUB_LAYERS`, `HEVC_MAX_SPS_COUNT`, `HEVC_MAX_DPB_SIZE`,
@@ -56,7 +56,7 @@ impl Sps {
         if layer != 0 {
             return None;
         }
-        let payload = unescape_nal(nal.get(2..)?);
+        let payload = bit_reader::unescape_nal(nal.get(2..)?);
         let mut bits = BitReader::new(&payload);
         let mut sps = Self {
             vps_id: bits.read(4)?,

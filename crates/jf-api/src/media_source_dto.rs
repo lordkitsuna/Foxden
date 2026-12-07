@@ -9,7 +9,6 @@ use jf_core::MediaAttachment;
 use jf_core::MediaStream;
 use jf_core::MediaStreamType;
 use jf_core::dotnet_date;
-use jf_core::md5_guid;
 use jf_media::MediaProtocol;
 use jf_media::MediaSource;
 use jf_media::static_media_source;
@@ -99,7 +98,7 @@ fn source_name(item: &Item) -> String {
 #[must_use]
 pub fn etag(item: &Item) -> String {
     let ticks = dotnet_date::ticks(item.dates.date_modified);
-    md5_guid(&ticks.to_string()).simple().to_string()
+    jf_core::md5_guid(&ticks.to_string()).simple().to_string()
 }
 
 /// The source's streams as DTOs, with their subtitle scores.
@@ -253,8 +252,6 @@ mod tests {
     use jf_media::MediaSource;
     use jf_model::generated::enums::MediaSourceType;
 
-    use super::media_source_info;
-
     #[test]
     fn remote_and_placeholder_sources() {
         let id = ItemId::from_uuid(uuid::Uuid::from_u128(5));
@@ -263,7 +260,7 @@ mod tests {
         let mut source = MediaSource::new("05".to_owned());
         source.path.clone_from(&item.path);
         source.protocol = jf_media::MediaProtocol::Http;
-        let info = media_source_info(&source, &item, &[], "en-US");
+        let info = super::media_source_info(&source, &item, &[], "en-US");
         assert_eq!(info.e_tag, None, "the source's");
         assert_eq!(
             info.name.as_deref(),
@@ -273,10 +270,10 @@ mod tests {
         assert_eq!(info.r#type, MediaSourceType::Default);
         source.path = None;
         source.protocol = jf_media::MediaProtocol::File;
-        let info = media_source_info(&source, &item, &[], "en-US");
+        let info = super::media_source_info(&source, &item, &[], "en-US");
         assert_eq!(info.r#type, MediaSourceType::Placeholder);
         item.path = Some("/movies/Heat (1995).mkv".to_owned());
-        let info = media_source_info(&source, &item, &[], "en-US");
+        let info = super::media_source_info(&source, &item, &[], "en-US");
         assert_eq!(info.name.as_deref(), Some("Heat (1995)"));
     }
 }

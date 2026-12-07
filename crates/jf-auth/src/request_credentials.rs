@@ -2,8 +2,6 @@
 //! lookup (the first half of Jellyfin's
 //! `AuthorizationContext.GetAuthorizationInfoFromDictionary`).
 
-use crate::authorization_parameters;
-
 /// The raw values a request carries; a header or query value with several
 /// occurrences is joined with `,` (.NET `StringValues.ToString`).
 #[derive(Debug, Clone, Copy, Default)]
@@ -44,7 +42,7 @@ impl RequestCredentials {
             _ => None,
         };
         let mut parameters = header
-            .and_then(|header| authorization_parameters(header, legacy))
+            .and_then(|header| crate::authorization_parameters(header, legacy))
             .unwrap_or_default();
         let mut take = |key: &str| parameters.remove(key);
         let mut credentials = Self {

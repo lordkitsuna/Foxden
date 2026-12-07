@@ -8,13 +8,9 @@ use serde_json::Value;
 use serde_json::json;
 use sqlx::PgPool;
 
-use common::fixture;
-use common::get;
-use common::send;
-
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn additional_parts_are_always_empty(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     let empty = json!({"Items": [], "TotalRecordCount": 0, "StartIndex": 0});
     let heat = format!("/Videos/{}/AdditionalParts", f.heat.id);
     for (token, uri) in [
@@ -29,7 +25,7 @@ async fn additional_parts_are_always_empty(pool: PgPool) {
             format!("/Videos/{}/AdditionalParts", uuid::Uuid::nil()),
         ),
     ] {
-        let (status, body) = get(&f, token, &uri).await;
+        let (status, body) = common::get(&f, token, &uri).await;
         assert_eq!(status, StatusCode::OK, "{uri}: {body}");
         assert_eq!(
             serde_json::from_str::<Value>(&body).expect("JSON"),
@@ -37,7 +33,7 @@ async fn additional_parts_are_always_empty(pool: PgPool) {
             "{uri}"
         );
     }
-    let (status, body) = get(&f, "erin-token", &heat).await;
+    let (status, body) = common::get(&f, "erin-token", &heat).await;
     assert_eq!(status, StatusCode::NOT_FOUND, "not in her libraries");
     assert!(
         body.contains("\"title\":\"Not Found\""),
@@ -45,19 +41,19 @@ async fn additional_parts_are_always_empty(pool: PgPool) {
     );
     let unknown = format!("/Videos/{}/AdditionalParts", uuid::Uuid::new_v4());
     assert_eq!(
-        get(&f, "admin-token", &unknown).await.0,
+        common::get(&f, "admin-token", &unknown).await.0,
         StatusCode::NOT_FOUND
     );
 }
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn alternate_sources_have_nothing_to_delete(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     let delete = |token: &'static str, id: String| {
         let f = &f;
         async move {
             let uri = format!("/Videos/{id}/AlternateSources");
-            send(f, Method::DELETE, token, &uri, None).await.0
+            common::send(f, Method::DELETE, token, &uri, None).await.0
         }
     };
     assert_eq!(
@@ -83,12 +79,12 @@ async fn alternate_sources_have_nothing_to_delete(pool: PgPool) {
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn merging_is_refused(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     let uri = format!("/Videos/MergeVersions?ids={},{}", f.heat.id, f.alien.id);
-    let (status, body) = send(&f, Method::POST, "admin-token", &uri, None).await;
+    let (status, body) = common::send(&f, Method::POST, "admin-token", &uri, None).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
     assert!(body.contains("Merging versions is not supported"), "{body}");
-    let (status, body) = send(
+    let (status, body) = common::send(
         &f,
         Method::POST,
         "admin-token",
@@ -98,6 +94,6 @@ async fn merging_is_refused(pool: PgPool) {
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
     assert!(body.contains("The ids field is required."), "{body}");
-    let (status, _) = send(&f, Method::POST, "erin-token", &uri, None).await;
+    let (status, _) = common::send(&f, Method::POST, "erin-token", &uri, None).await;
     assert_eq!(status, StatusCode::FORBIDDEN);
 }

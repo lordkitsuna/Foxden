@@ -11,15 +11,13 @@ use serde_json::Value;
 use sqlx::PgPool;
 
 use common::Fixture;
-use common::fixture;
-use common::send;
 
 fn id(item: &Item) -> String {
     item.id.as_uuid().simple().to_string()
 }
 
 async fn request(f: &Fixture, method: Method, token: &str, uri: &str) -> (StatusCode, String) {
-    send(f, method, token, uri, None).await
+    common::send(f, method, token, uri, None).await
 }
 
 /// Creates a collection; its id.
@@ -38,7 +36,7 @@ async fn create(f: &Fixture, uri: &str) -> ItemId {
 /// The fixture with collection management for the administrator (an
 /// administrator needs it too, as in Jellyfin).
 async fn managed(pool: PgPool) -> Fixture {
-    let f = Box::pin(fixture(pool)).await;
+    let f = Box::pin(common::fixture(pool)).await;
     sqlx::query("UPDATE users SET enable_collection_management = true WHERE id = $1")
         .bind(f.users[0])
         .execute(f.database.pool())

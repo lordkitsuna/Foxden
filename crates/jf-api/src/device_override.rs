@@ -199,7 +199,6 @@ mod tests {
     use jf_media::device_profile::ProfileType;
 
     use super::DeviceOverride;
-    use super::characteristic;
 
     fn settings(json: &str) -> DeviceOverride {
         serde_json::from_str(json).expect("settings")
@@ -252,7 +251,10 @@ mod tests {
         let mut audio = MediaStream::new(1, MediaStreamType::Audio);
         audio.codec = Some("truehd".to_owned());
         source.streams = vec![video, audio];
-        assert_eq!(characteristic(&source), "mkv:hevc:truehd");
-        assert_eq!(characteristic(&MediaSource::new("b".to_owned())), "::");
+        assert_eq!(super::characteristic(&source), "mkv:hevc:truehd");
+        assert_eq!(
+            super::characteristic(&MediaSource::new("b".to_owned())),
+            "::"
+        );
     }
 }

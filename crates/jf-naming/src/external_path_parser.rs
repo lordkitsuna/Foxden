@@ -186,8 +186,6 @@ mod tests {
     use super::ExternalFile;
     use super::ExternalFlags;
     use super::ExternalKind;
-    use super::external_files;
-    use super::parse_file;
 
     #[test]
     fn extensions_by_kind() {
@@ -199,7 +197,11 @@ mod tests {
             "MyVideo.mka",
             "MyVideo.m4v",
         ] {
-            assert_eq!(parse_file(path, "", ExternalKind::Subtitle), None, "{path}");
+            assert_eq!(
+                super::parse_file(path, "", ExternalKind::Subtitle),
+                None,
+                "{path}"
+            );
         }
         for path in [
             "MyVideo.ass",
@@ -208,7 +210,7 @@ mod tests {
             "MyVideo.srt",
             "MyVideo.vtt",
         ] {
-            let parsed = parse_file(path, "", ExternalKind::Subtitle).expect("subtitle");
+            let parsed = super::parse_file(path, "", ExternalKind::Subtitle).expect("subtitle");
             assert_eq!(parsed.path, path);
         }
         for path in [
@@ -219,7 +221,11 @@ mod tests {
             "MyVideo.srt",
             "MyVideo.m4v",
         ] {
-            assert_eq!(parse_file(path, "", ExternalKind::Audio), None, "{path}");
+            assert_eq!(
+                super::parse_file(path, "", ExternalKind::Audio),
+                None,
+                "{path}"
+            );
         }
         for path in [
             "MyVideo.aa",
@@ -230,7 +236,7 @@ mod tests {
             "MyVideo.mp3",
         ] {
             assert!(
-                parse_file(path, "", ExternalKind::Audio).is_some(),
+                super::parse_file(path, "", ExternalKind::Audio).is_some(),
                 "{path}"
             );
         }
@@ -320,7 +326,8 @@ mod tests {
             TOKEN_CASES
         {
             let path = format!("My.Video{tokens}.srt");
-            let parsed = parse_file(&path, tokens, ExternalKind::Subtitle).expect("subtitle");
+            let parsed =
+                super::parse_file(&path, tokens, ExternalKind::Subtitle).expect("subtitle");
             let expected = ExternalFile {
                 path: path.clone(),
                 language: language.map(str::to_owned),
@@ -355,7 +362,7 @@ mod tests {
         for (movie, file, language) in matching {
             let video = format!("/video/{movie}");
             let candidates = [video.clone(), format!("/video/{file}")];
-            let found = external_files(&video, &candidates, ExternalKind::Subtitle);
+            let found = super::external_files(&video, &candidates, ExternalKind::Subtitle);
             assert_eq!(found.len(), 1, "{file} belongs to {movie}");
             assert_eq!(found[0].path, candidates[1]);
             assert_eq!(found[0].language.as_deref(), *language, "{file}");
@@ -370,7 +377,7 @@ mod tests {
         ] {
             let candidates = [format!("/video/{file}")];
             assert!(
-                external_files("/video/My.Video.mkv", &candidates, ExternalKind::Subtitle)
+                super::external_files("/video/My.Video.mkv", &candidates, ExternalKind::Subtitle)
                     .is_empty(),
                 "{file} is not a subtitle of My.Video.mkv"
             );
@@ -379,7 +386,7 @@ mod tests {
             String::from("/video/My.Video.mp3"),
             String::from("/video/My.Video.srt"),
         ];
-        let found = external_files("/video/My.Video.mkv", &audio, ExternalKind::Audio);
+        let found = super::external_files("/video/My.Video.mkv", &audio, ExternalKind::Audio);
         assert_eq!(found.len(), 1, "only the audio file");
     }
 }

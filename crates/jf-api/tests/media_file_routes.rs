@@ -22,7 +22,6 @@ use tempfile::TempDir;
 use tower::ServiceExt;
 
 use common::Fixture;
-use common::fixture;
 
 const CONTENT: &[u8] = b"0123456789abcdefghij";
 
@@ -88,7 +87,7 @@ async fn heat_at(f: &Fixture, folder: &TempDir, name: &str) -> Item {
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn original_file(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     let folder = tempfile::tempdir().expect("folder");
     let heat = heat_at(&f, &folder, "Heat.mkv").await;
     let uri = format!("/Items/{}/File", heat.id);
@@ -137,7 +136,7 @@ async fn original_file(pool: PgPool) {
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn downloads(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     let folder = tempfile::tempdir().expect("folder");
     std::fs::write(folder.path().join("Heat.mkv"), CONTENT).expect("file");
     std::os::unix::fs::symlink(
@@ -227,7 +226,7 @@ async fn song(f: &Fixture, folder: &TempDir) -> Item {
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn universal_audio(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     let folder = tempfile::tempdir().expect("folder");
     let song = song(&f, &folder).await;
     let base = format!("/Audio/{}/universal", song.id);

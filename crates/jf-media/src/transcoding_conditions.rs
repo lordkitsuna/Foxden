@@ -248,7 +248,6 @@ fn apply_list_option(info: &mut StreamInfo<'_>, condition: &ProfileCondition, qu
 #[cfg(test)]
 mod tests {
     use super::ConditionScope;
-    use super::apply;
     use crate::device_profile::ConditionProperty as Property;
     use crate::device_profile::ConditionType as Type;
     use crate::device_profile::ProfileCondition;
@@ -282,7 +281,7 @@ mod tests {
             condition(Type::NotEquals, Property::IsAvc, "false"),
             condition(Type::Equals, Property::IsAnamorphic, "false"),
         ];
-        apply(&mut info, &conditions, H264);
+        super::apply(&mut info, &conditions, H264);
         assert_eq!(info.max_width, Some(1920));
         assert_eq!(info.max_height, Some(1080));
         assert_eq!(info.video_bitrate, None, "GreaterThanEqual skipped");
@@ -300,13 +299,13 @@ mod tests {
             condition(Type::Equals, Property::VideoFramerate, "60"),
             condition(Type::Equals, Property::IsAnamorphic, "true"),
         ];
-        apply(&mut info, &plain, only_qualified);
+        super::apply(&mut info, &plain, only_qualified);
         assert_eq!(info.max_width, Some(1920), "a plain limit");
         assert_eq!(info.max_framerate, Some(29.97));
         assert!(!info.require_non_anamorphic);
         info.require_avc = false;
         let avc = [condition(Type::Equals, Property::IsAvc, "true")];
-        apply(&mut info, &avc, only_qualified);
+        super::apply(&mut info, &avc, only_qualified);
         assert!(!info.require_avc);
     }
 
@@ -323,7 +322,7 @@ mod tests {
             condition(Type::LessThanEqual, Property::VideoLevel, "41"),
             condition(Type::Equals, Property::IsInterlaced, "false"),
         ];
-        apply(&mut info, &conditions, H264);
+        super::apply(&mut info, &conditions, H264);
         assert_eq!(
             info.stream_options(),
             [
@@ -333,7 +332,7 @@ mod tests {
                 ("h264-deinterlace".to_owned(), "true".to_owned()),
             ]
         );
-        apply(
+        super::apply(
             &mut info,
             &[condition(Type::Equals, Property::VideoLevel, "40")],
             ConditionScope::all(None),
@@ -347,7 +346,7 @@ mod tests {
             qualified: false,
             ..H264
         };
-        apply(
+        super::apply(
             &mut info,
             &[condition(Type::Equals, Property::RefFrames, "1")],
             unqualified,
@@ -361,7 +360,7 @@ mod tests {
         let mut info = StreamInfo::new(&source, ProfileType::Audio);
         info.transcoding_max_audio_channels = Some(2);
         let six = [condition(Type::LessThanEqual, Property::AudioChannels, "6")];
-        apply(&mut info, &six, ConditionScope::all(None));
+        super::apply(&mut info, &six, ConditionScope::all(None));
         assert_eq!(info.option(None, "audiochannels"), Some("2"));
     }
 
@@ -384,7 +383,7 @@ mod tests {
             ),
             condition(Type::NotEquals, Property::VideoProfile, "high"),
         ];
-        apply(&mut info, &conditions, H264);
+        super::apply(&mut info, &conditions, H264);
         assert_eq!(
             info.option(Some("h264"), "profile"),
             Some("main,high"),
@@ -402,7 +401,7 @@ mod tests {
         let source = MediaSource::new("a".to_owned());
         let mut info = StreamInfo::new(&source, ProfileType::Video);
         info.set_option(Some("h264"), "profile", "high".to_owned());
-        apply(
+        super::apply(
             &mut info,
             &[condition(
                 Type::EqualsAny,
@@ -412,7 +411,7 @@ mod tests {
             H264,
         );
         assert_eq!(info.option(Some("h264"), "profile"), Some("high"), "kept");
-        apply(
+        super::apply(
             &mut info,
             &[condition(
                 Type::EqualsAny,
@@ -427,7 +426,7 @@ mod tests {
             "profiles keep case"
         );
         info.set_option(Some("h264"), "codectag", "HVC1".to_owned());
-        apply(
+        super::apply(
             &mut info,
             &[condition(
                 Type::EqualsAny,
@@ -448,13 +447,13 @@ mod tests {
             Property::VideoProfile,
             "high| main",
         )];
-        apply(&mut info, &spaced, H264);
+        super::apply(&mut info, &spaced, H264);
         assert_eq!(
             info.option(Some("h264"), "profile"),
             Some("high, main"),
             "not trimmed"
         );
-        apply(
+        super::apply(
             &mut info,
             &[condition(
                 Type::Equals,
@@ -464,7 +463,7 @@ mod tests {
             H264,
         );
         assert_eq!(info.option(Some("h264"), "rangetype"), Some("SDR,HDR10"));
-        apply(
+        super::apply(
             &mut info,
             &[condition(Type::Equals, Property::VideoProfile, "high")],
             ConditionScope::all(None),

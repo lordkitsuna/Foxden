@@ -6,7 +6,7 @@ use axum::http::Method;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Response;
-use axum::routing::on;
+use axum::routing;
 use jf_auth::AuthorizationInfo;
 use serde::Deserialize;
 use serde::Serialize;
@@ -27,12 +27,12 @@ pub const STEREO_DOWNMIX_ROUTES: &[ApiRoute] = &[
     ApiRoute {
         method: Method::GET,
         path: "/rs/Playback/StereoDownmix",
-        endpoint: |filter| on(filter, get_setting),
+        endpoint: |filter| routing::on(filter, get_setting),
     },
     ApiRoute {
         method: Method::POST,
         path: "/rs/Playback/StereoDownmix",
-        endpoint: |filter| on(filter, set_setting),
+        endpoint: |filter| routing::on(filter, set_setting),
     },
 ];
 

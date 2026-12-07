@@ -419,6 +419,11 @@ series no provider id identifies.
 P13.5 makes scans resolve folders with a content type override as that
 type. Phase 13 is done.
 
+After the milestone: item refreshes scan only the library holding the
+item; a scan runs its libraries side by side within one shared I/O
+budget (`IoPermits`); a style and modularity audit (STYLE.md's review
+rules across every crate, oversized modules split).
+
 ## Next
 Phase 14 (sessions, realtime, tasks), starting with P14.1 (WebSocket
-`/socket`), after the Phase 13 milestone check-in.
+`/socket`).

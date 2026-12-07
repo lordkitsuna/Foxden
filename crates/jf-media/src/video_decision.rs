@@ -293,12 +293,6 @@ fn transcode(
 
 #[cfg(test)]
 mod tests {
-    use jf_core::ItemId;
-    use jf_core::MediaStream;
-    use jf_core::MediaStreamType;
-    use jf_core::VideoType;
-
-    use super::audio_candidates;
     use crate::device_profile::DeviceProfile;
     use crate::device_profile::DirectPlayProfile;
     use crate::device_profile::EncodingContext;
@@ -316,6 +310,10 @@ mod tests {
     use crate::stream_builder::TranscoderSupport;
     use crate::stream_info::StreamInfo;
     use crate::transcode_reasons::TranscodeReasons;
+    use jf_core::ItemId;
+    use jf_core::MediaStream;
+    use jf_core::MediaStreamType;
+    use jf_core::VideoType;
 
     struct Everything;
 
@@ -611,7 +609,7 @@ mod tests {
         let indexes =
             |source: &MediaSource, audio: Option<usize>, options: &MediaOptions| -> Vec<i32> {
                 let audio = audio.map(|at| &source.streams[at]);
-                audio_candidates(source, audio, options)
+                super::audio_candidates(source, audio, options)
                     .iter()
                     .map(|stream| stream.index)
                     .collect()
@@ -666,7 +664,7 @@ mod tests {
         let options = options(source.clone());
         let indexes = |source: &MediaSource, options: &MediaOptions| -> Vec<i32> {
             let audio = Some(&source.streams[2]);
-            audio_candidates(source, audio, options)
+            super::audio_candidates(source, audio, options)
                 .iter()
                 .map(|stream| stream.index)
                 .collect()

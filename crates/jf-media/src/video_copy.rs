@@ -69,8 +69,6 @@ pub fn apply(info: &mut StreamInfo<'_>, copy: &VideoCopy) {
 
 #[cfg(test)]
 mod tests {
-    use super::apply;
-    use super::candidate;
     use crate::PlayMethod;
     use crate::StreamInfo;
     use crate::device_profile::ProfileType;
@@ -104,13 +102,13 @@ mod tests {
     fn copies_a_fitting_video() {
         let hevc = source("HEVC");
         let mut info = transcode(&hevc, TranscodeReasons::AudioCodecNotSupported, "ts");
-        let copy = candidate(&info).expect("a copy");
+        let copy = super::candidate(&info).expect("a copy");
         assert_eq!(copy.characteristic, "ts:hevc");
-        apply(&mut info, &copy);
+        super::apply(&mut info, &copy);
         assert_eq!(info.video_codecs, ["hevc", "h264"]);
         let audio_and_container =
             TranscodeReasons::AudioChannelsNotSupported | TranscodeReasons::ContainerNotSupported;
-        assert!(candidate(&transcode(&hevc, audio_and_container, "mp4")).is_some());
+        assert!(super::candidate(&transcode(&hevc, audio_and_container, "mp4")).is_some());
     }
 
     #[test]
@@ -119,38 +117,38 @@ mod tests {
         let audio = TranscodeReasons::AudioCodecNotSupported;
         let video = audio | TranscodeReasons::VideoLevelNotSupported;
         assert_eq!(
-            candidate(&transcode(&hevc, video, "ts")),
+            super::candidate(&transcode(&hevc, video, "ts")),
             None,
             "the video does not fit"
         );
         let bitrate = audio | TranscodeReasons::ContainerBitrateExceedsLimit;
         assert_eq!(
-            candidate(&transcode(&hevc, bitrate, "ts")),
+            super::candidate(&transcode(&hevc, bitrate, "ts")),
             None,
             "over the bitrate limit"
         );
         assert_eq!(
-            candidate(&transcode(&hevc, audio, "mkv")),
+            super::candidate(&transcode(&hevc, audio, "mkv")),
             None,
             "an unknown container"
         );
         let vp9 = source("vp9");
         assert_eq!(
-            candidate(&transcode(&vp9, audio, "ts")),
+            super::candidate(&transcode(&vp9, audio, "ts")),
             None,
             "MPEG-TS cannot carry VP9"
         );
-        assert!(candidate(&transcode(&vp9, audio, "mp4")).is_some());
+        assert!(super::candidate(&transcode(&vp9, audio, "mp4")).is_some());
         let h264 = source("h264");
         assert_eq!(
-            candidate(&transcode(&h264, audio, "ts")),
+            super::candidate(&transcode(&h264, audio, "ts")),
             None,
             "already listed"
         );
         let mut direct = transcode(&hevc, audio, "ts");
         direct.play_method = PlayMethod::DirectPlay;
-        assert_eq!(candidate(&direct), None);
+        assert_eq!(super::candidate(&direct), None);
         let no_video = MediaSource::new("b".to_owned());
-        assert_eq!(candidate(&transcode(&no_video, audio, "ts")), None);
+        assert_eq!(super::candidate(&transcode(&no_video, audio, "ts")), None);
     }
 }

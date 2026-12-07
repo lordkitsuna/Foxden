@@ -110,8 +110,6 @@ mod tests {
     use jf_core::MediaStreamType;
 
     use super::VideoRange;
-    use super::reference_frame_rate;
-    use super::video_color_range;
     use crate::device_profile::VideoRangeType;
 
     fn video() -> MediaStream {
@@ -133,64 +131,73 @@ mod tests {
     #[test]
     fn transfer_functions() {
         assert_eq!(
-            video_color_range(&MediaStream::new(1, MediaStreamType::Audio)),
+            super::video_color_range(&MediaStream::new(1, MediaStreamType::Audio)),
             (VideoRange::Unknown, VideoRangeType::Unknown)
         );
         assert_eq!(
-            video_color_range(&video()),
+            super::video_color_range(&video()),
             (VideoRange::Sdr, VideoRangeType::Sdr)
         );
         let mut hdr = video();
         hdr.video.color_transfer = Some("SMPTE2084".to_owned());
         assert_eq!(
-            video_color_range(&hdr),
+            super::video_color_range(&hdr),
             (VideoRange::Hdr, VideoRangeType::Hdr10)
         );
         hdr.video.hdr10_plus_present = Some(true);
-        assert_eq!(video_color_range(&hdr).1, VideoRangeType::Hdr10Plus);
+        assert_eq!(super::video_color_range(&hdr).1, VideoRangeType::Hdr10Plus);
         let mut hlg = video();
         hlg.video.color_transfer = Some("arib-std-b67".to_owned());
         assert_eq!(
-            video_color_range(&hlg),
+            super::video_color_range(&hlg),
             (VideoRange::Hdr, VideoRangeType::Hlg)
         );
     }
 
     #[test]
     fn dolby_vision() {
-        assert_eq!(video_color_range(&dovi(5, 0)).1, VideoRangeType::Dovi);
-        assert_eq!(video_color_range(&dovi(7, 6)).1, VideoRangeType::DoviWithEl);
         assert_eq!(
-            video_color_range(&dovi(8, 1)).1,
+            super::video_color_range(&dovi(5, 0)).1,
+            VideoRangeType::Dovi
+        );
+        assert_eq!(
+            super::video_color_range(&dovi(7, 6)).1,
+            VideoRangeType::DoviWithEl
+        );
+        assert_eq!(
+            super::video_color_range(&dovi(8, 1)).1,
             VideoRangeType::DoviWithHdr10
         );
         assert_eq!(
-            video_color_range(&dovi(8, 4)).1,
+            super::video_color_range(&dovi(8, 4)).1,
             VideoRangeType::DoviWithHlg
         );
         assert_eq!(
-            video_color_range(&dovi(8, 2)),
+            super::video_color_range(&dovi(8, 2)),
             (VideoRange::Sdr, VideoRangeType::DoviWithSdr)
         );
         assert_eq!(
-            video_color_range(&dovi(8, 6)).1,
+            super::video_color_range(&dovi(8, 6)).1,
             VideoRangeType::DoviInvalid
         );
-        assert_eq!(video_color_range(&dovi(10, 0)).1, VideoRangeType::Dovi);
         assert_eq!(
-            video_color_range(&dovi(10, 6)).1,
+            super::video_color_range(&dovi(10, 0)).1,
+            VideoRangeType::Dovi
+        );
+        assert_eq!(
+            super::video_color_range(&dovi(10, 6)).1,
             VideoRangeType::DoviInvalid
         );
         let mut plus = dovi(8, 1);
         plus.video.hdr10_plus_present = Some(true);
         assert_eq!(
-            video_color_range(&plus).1,
+            super::video_color_range(&plus).1,
             VideoRangeType::DoviWithHdr10Plus
         );
         let mut el_plus = dovi(7, 6);
         el_plus.video.hdr10_plus_present = Some(true);
         assert_eq!(
-            video_color_range(&el_plus).1,
+            super::video_color_range(&el_plus).1,
             VideoRangeType::DoviWithElHdr10Plus
         );
     }
@@ -203,19 +210,19 @@ mod tests {
         }
         no_rpu.video.color_transfer = Some("smpte2084".to_owned());
         assert_eq!(
-            video_color_range(&no_rpu).1,
+            super::video_color_range(&no_rpu).1,
             VideoRangeType::Hdr10,
             "flags not set"
         );
         assert_eq!(
-            video_color_range(&dovi(4, 1)).1,
+            super::video_color_range(&dovi(4, 1)).1,
             VideoRangeType::Sdr,
             "profile 4"
         );
         let mut tagged = video();
         tagged.codec_tag = Some("DVHE".to_owned());
         assert_eq!(
-            video_color_range(&tagged),
+            super::video_color_range(&tagged),
             (VideoRange::Sdr, VideoRangeType::Sdr),
             "a tag without a record"
         );
@@ -225,7 +232,7 @@ mod tests {
         }
         tagged_eight.codec_tag = Some("dvh1".to_owned());
         assert_eq!(
-            video_color_range(&tagged_eight).1,
+            super::video_color_range(&tagged_eight).1,
             VideoRangeType::DoviWithHdr10
         );
     }
@@ -234,10 +241,10 @@ mod tests {
     fn frame_rates() {
         let mut stream = video();
         stream.video.real_frame_rate = Some(24.0);
-        assert_eq!(reference_frame_rate(&stream), Some(24.0));
+        assert_eq!(super::reference_frame_rate(&stream), Some(24.0));
         stream.video.average_frame_rate = Some(23.976);
-        assert_eq!(reference_frame_rate(&stream), Some(23.976));
+        assert_eq!(super::reference_frame_rate(&stream), Some(23.976));
         stream.video.average_frame_rate = Some(1000.0);
-        assert_eq!(reference_frame_rate(&stream), Some(24.0));
+        assert_eq!(super::reference_frame_rate(&stream), Some(24.0));
     }
 }

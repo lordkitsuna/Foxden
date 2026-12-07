@@ -24,10 +24,10 @@ use axum::http::Method;
 use axum::http::StatusCode;
 use axum::http::header;
 use axum::response::Response;
-use jf_core::md5_guid;
 use jf_core::mime_types;
 use jf_media::EncodingJob;
 use jf_media::command_line::CommandLine;
+use jf_media::encoder_preset::EncoderPreset;
 use jf_media::ffmpeg_binary::FfmpegBinary;
 use jf_media::ffmpeg_command::FfmpegCommand;
 use jf_media::job_pacing::InputProtocol;
@@ -41,7 +41,6 @@ use jf_media::transcode_manager::TranscodeManager;
 use jf_media::transcoding_job::JobIdentity;
 use jf_media::transcoding_job::TranscodingJob;
 use jf_media::transcoding_job::TranscodingJobKind;
-use jf_media::video_arguments::EncoderPreset;
 use tokio::io::AsyncRead;
 use tokio::io::ReadBuf;
 use tokio::time::Sleep;
@@ -232,7 +231,7 @@ fn output_path(state: &AppState, job: &EncodingJob, user_agent: &str, container:
         job.request.device_id.as_deref().unwrap_or_default(),
         job.request.play_session_id.as_deref().unwrap_or_default()
     );
-    let name = md5_guid(&data).simple().to_string();
+    let name = jf_core::md5_guid(&data).simple().to_string();
     state
         .transcode_folder()
         .join(format!("{name}.{}", container.to_lowercase()))

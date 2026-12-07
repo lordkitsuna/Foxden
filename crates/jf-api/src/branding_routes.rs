@@ -4,31 +4,31 @@
 use axum::extract::State;
 use axum::http::Method;
 use axum::response::Response;
-use axum::routing::on;
+use axum::routing;
 use jf_model::generated::objects::BrandingOptionsDto;
 
 use crate::ApiError;
 use crate::ApiRoute;
 use crate::AppState;
 use crate::Negotiation;
-use crate::negotiation::css_response;
+use crate::negotiation;
 
 /// The Branding routes.
 pub const BRANDING_ROUTES: &[ApiRoute] = &[
     ApiRoute {
         method: Method::GET,
         path: "/Branding/Configuration",
-        endpoint: |filter| on(filter, configuration),
+        endpoint: |filter| routing::on(filter, configuration),
     },
     ApiRoute {
         method: Method::GET,
         path: "/Branding/Css",
-        endpoint: |filter| on(filter, css),
+        endpoint: |filter| routing::on(filter, css),
     },
     ApiRoute {
         method: Method::GET,
         path: "/Branding/Css.css",
-        endpoint: |filter| on(filter, css),
+        endpoint: |filter| routing::on(filter, css),
     },
 ];
 
@@ -48,7 +48,7 @@ async fn configuration(
 /// `GET /Branding/Css` and `/Branding/Css.css`: the custom CSS, or an empty
 /// 200 when there is none (`CustomCss ?? string.Empty`).
 async fn css(State(state): State<AppState>) -> Response {
-    css_response(
+    negotiation::css_response(
         state
             .config
             .branding()

@@ -282,7 +282,6 @@ mod tests {
     use uuid::Uuid;
 
     use super::HlsAction;
-    use super::is_level;
     use crate::ApiError;
     use crate::QueryParams;
     use crate::legacy_params::RequestKind;
@@ -338,7 +337,7 @@ mod tests {
         let names: Vec<&str> = errors.iter().map(|(name, _)| name.as_str()).collect();
         assert_eq!(names, ["audioCodec", "level", "width", "mediaSourceId"]);
         for (level, valid) in [("-4.1", true), ("51", true), ("4.", false), ("", false)] {
-            assert_eq!(is_level(level), valid, "{level:?}");
+            assert_eq!(super::is_level(level), valid, "{level:?}");
         }
     }
 

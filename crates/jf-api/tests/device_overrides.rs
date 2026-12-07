@@ -21,10 +21,6 @@ use serde_json::json;
 use sqlx::PgPool;
 
 use common::Fixture;
-use common::fixture;
-use common::get;
-use common::post;
-use common::send;
 
 const OVERRIDES: &str = "/rs/Playback/DeviceOverrides";
 
@@ -71,11 +67,11 @@ fn profile(max_bitrate: i32) -> Value {
 /// The first source and the decision's record.
 async fn decide(f: &Fixture, query: &str, max_bitrate: i32) -> (Value, Value) {
     let uri = format!("/Items/{}/PlaybackInfo{query}", f.heat.id);
-    let (status, body) = post(f, "admin-token", &uri, &profile(max_bitrate)).await;
+    let (status, body) = common::post(f, "admin-token", &uri, &profile(max_bitrate)).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let info: Value = serde_json::from_str(&body).expect("JSON");
     let session = info["PlaySessionId"].as_str().expect("session");
-    let (_, body) = get(
+    let (_, body) = common::get(
         f,
         "admin-token",
         &format!("/rs/Playback/Decisions?playSessionId={session}"),
@@ -86,17 +82,17 @@ async fn decide(f: &Fixture, query: &str, max_bitrate: i32) -> (Value, Value) {
 }
 
 async fn set(f: &Fixture, settings: &Value) {
-    let (status, body) = post(f, "admin-token", OVERRIDES, settings).await;
+    let (status, body) = common::post(f, "admin-token", OVERRIDES, settings).await;
     assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
 }
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn routes(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     let settings =
         json!({"DeviceId": "tv", "MaxAudioChannels": 2, "DisabledLayers": ["VideoCopy"]});
     set(&f, &settings).await;
-    let (status, body) = get(&f, "admin-token", OVERRIDES).await;
+    let (status, body) = common::get(&f, "admin-token", OVERRIDES).await;
     assert_eq!(status, StatusCode::OK);
     let page: Value = serde_json::from_str(&body).expect("JSON");
     assert_eq!(
@@ -104,7 +100,7 @@ async fn routes(pool: PgPool) {
         json!({"Items": [{"DeviceId": "tv", "DirectPlay": [], "MaxAudioChannels": 2, "DisabledLayers": ["VideoCopy"]}],
                "TotalRecordCount": 1})
     );
-    let (_, body) = get(&f, "admin-token", &format!("{OVERRIDES}?deviceId=phone")).await;
+    let (_, body) = common::get(&f, "admin-token", &format!("{OVERRIDES}?deviceId=phone")).await;
     assert_eq!(
         serde_json::from_str::<Value>(&body).expect("JSON")["TotalRecordCount"],
         0
@@ -114,28 +110,28 @@ async fn routes(pool: PgPool) {
         json!({"DeviceId": "tv", "DirectPlay": [{"Container": "mkv", "Type": "Photo"}]}),
         json!({"DeviceId": "tv", "MaxStreamingBitrate": 0}),
     ] {
-        let (status, body) = post(&f, "admin-token", OVERRIDES, &wrong).await;
+        let (status, body) = common::post(&f, "admin-token", OVERRIDES, &wrong).await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{wrong}: {body}");
     }
     assert_eq!(
-        post(&f, "erin-token", OVERRIDES, &settings).await.0,
+        common::post(&f, "erin-token", OVERRIDES, &settings).await.0,
         StatusCode::FORBIDDEN
     );
     let delete = format!("{OVERRIDES}?deviceId=tv");
     assert_eq!(
-        send(&f, Method::DELETE, "admin-token", &delete, None)
+        common::send(&f, Method::DELETE, "admin-token", &delete, None)
             .await
             .0,
         StatusCode::NO_CONTENT
     );
     assert_eq!(
-        send(&f, Method::DELETE, "admin-token", &delete, None)
+        common::send(&f, Method::DELETE, "admin-token", &delete, None)
             .await
             .0,
         StatusCode::NOT_FOUND
     );
     assert_eq!(
-        send(&f, Method::DELETE, "admin-token", OVERRIDES, None)
+        common::send(&f, Method::DELETE, "admin-token", OVERRIDES, None)
             .await
             .0,
         StatusCode::BAD_REQUEST
@@ -144,7 +140,7 @@ async fn routes(pool: PgPool) {
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn relaxing_and_the_safe_retry(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     heat(&f, "hevc", "truehd", 2).await;
     assert_eq!(
         decide(&f, "", 20_000_000).await.0["SupportsDirectPlay"],
@@ -175,7 +171,7 @@ async fn relaxing_and_the_safe_retry(pool: PgPool) {
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn a_higher_bitrate(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     heat(&f, "h264", "aac", 2).await;
     assert_eq!(
         decide(&f, "", 2_000_000).await.0["SupportsDirectPlay"],
@@ -207,7 +203,7 @@ async fn a_higher_bitrate(pool: PgPool) {
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn a_layer_turned_off(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     heat(&f, "h264", "truehd", 2).await;
     let mut video = MediaStream::new(0, MediaStreamType::Video);
     video.codec = Some("h264".to_owned());
@@ -246,7 +242,7 @@ async fn a_layer_turned_off(pool: PgPool) {
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn tightening(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     heat(&f, "hevc", "ac3", 6).await;
     assert_eq!(
         decide(&f, "", 20_000_000).await.0["SupportsDirectPlay"],
@@ -284,7 +280,7 @@ async fn tightening(pool: PgPool) {
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn switched_off(pool: PgPool) {
-    let mut f = fixture(pool).await;
+    let mut f = common::fixture(pool).await;
     heat(&f, "h264", "aac", 2).await;
     set(
         &f,
@@ -314,7 +310,7 @@ async fn switched_off(pool: PgPool) {
         "the settings are ignored"
     );
     assert_eq!(
-        get(&f, "admin-token", OVERRIDES).await.0,
+        common::get(&f, "admin-token", OVERRIDES).await.0,
         StatusCode::NOT_FOUND
     );
 }

@@ -3,7 +3,7 @@
 //! `export_stream_params`). No parser runs for HEVC in MP4 or Matroska,
 //! and the decoder overwrites the container's colour.
 
-use crate::bit_reader::unescape_nal;
+use crate::bit_reader;
 use crate::common_vui::CommonVui;
 use crate::hevc::hevc_config::HevcConfig;
 use crate::hevc::hevc_sps::Sps;
@@ -115,7 +115,7 @@ impl ParameterSets {
 /// The preferred transfer in a prefix SEI's
 /// alternative-transfer-characteristics message.
 fn alternative_transfer(unit: &[u8]) -> Option<u32> {
-    let payload = unescape_nal(unit.get(2..)?);
+    let payload = bit_reader::unescape_nal(unit.get(2..)?);
     let mut at = 0;
     let mut found = None;
     // Messages until the RBSP trailing bits.

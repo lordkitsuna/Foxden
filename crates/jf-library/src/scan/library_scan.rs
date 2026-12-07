@@ -447,7 +447,6 @@ async fn save(database: &Database, items: &[ScannedItem]) -> Result<u64, Library
 
 #[cfg(test)]
 mod tests {
-    use super::cpu_bound;
 
     #[test]
     fn cpu_bound_work_runs_on_either_runtime() {
@@ -455,16 +454,17 @@ mod tests {
             .worker_threads(2)
             .build()
             .expect("runtime");
-        let on_multi = multi.block_on(async { tokio::spawn(async { cpu_bound(|| 6 * 7) }).await });
+        let on_multi =
+            multi.block_on(async { tokio::spawn(async { super::cpu_bound(|| 6 * 7) }).await });
         assert_eq!(on_multi.expect("the task ends"), 42, "multi-threaded");
         let single = tokio::runtime::Builder::new_current_thread()
             .build()
             .expect("runtime");
         assert_eq!(
-            single.block_on(async { cpu_bound(|| 6 * 7) }),
+            single.block_on(async { super::cpu_bound(|| 6 * 7) }),
             42,
             "current-thread"
         );
-        assert_eq!(cpu_bound(|| 6 * 7), 42, "no runtime");
+        assert_eq!(super::cpu_bound(|| 6 * 7), 42, "no runtime");
     }
 }

@@ -20,6 +20,7 @@ use chrono::Local;
 use tokio::task::JoinSet;
 use uuid::Uuid;
 
+use crate::encoder_preset::EncoderPreset;
 use crate::encoder_speeds::SpeedLearning;
 use crate::ffmpeg_binary::FfmpegBinary;
 use crate::ffmpeg_command;
@@ -33,7 +34,6 @@ use crate::transcoding_job::JobIdentity;
 use crate::transcoding_job::TranscodingJob;
 use crate::transcoding_job::TranscodingJobKind;
 use crate::transcoding_throttler::TranscodingThrottler;
-use crate::video_arguments::EncoderPreset;
 
 /// How often `start` looks for the output file.
 const OUTPUT_POLL: Duration = Duration::from_millis(100);

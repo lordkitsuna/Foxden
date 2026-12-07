@@ -703,8 +703,6 @@ mod tests {
     use jf_model::generated::objects::MediaSourceInfo;
     use jf_model::generated::objects::PlaybackInfoResponse;
 
-    use super::sort_media_sources;
-
     fn source(
         id: &str,
         protocol: enums::MediaProtocol,
@@ -726,7 +724,7 @@ mod tests {
             media_sources: sources,
             ..PlaybackInfoResponse::default()
         };
-        sort_media_sources(&mut response, max_bitrate);
+        super::sort_media_sources(&mut response, max_bitrate);
         let ids = response
             .media_sources
             .into_iter()

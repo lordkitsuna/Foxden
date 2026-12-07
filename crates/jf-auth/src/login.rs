@@ -8,7 +8,6 @@ use chrono::NaiveDateTime;
 use chrono::Utc;
 use jf_core::AccessSchedule;
 use jf_core::PermissionKind;
-use jf_core::normalize_username;
 use jf_db::Database;
 use jf_db::UserDetails;
 use thiserror::Error;
@@ -81,7 +80,7 @@ pub async fn authenticate_by_name(
     }
     let users = database.users();
     let Some(id) = users
-        .id_by_normalized_name(&normalize_username(username))
+        .id_by_normalized_name(&jf_core::normalize_username(username))
         .await?
     else {
         spend_a_password_check(password).await?;

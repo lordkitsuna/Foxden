@@ -16,7 +16,7 @@ use axum::extract::State;
 use axum::http::Method;
 use axum::http::StatusCode;
 use axum::response::Response;
-use axum::routing::on;
+use axum::routing;
 use jf_core::ItemId;
 use jf_core::MediaStreamType;
 use jf_core::mime_types;
@@ -50,17 +50,17 @@ pub const SUBTITLE_ROUTES: &[ApiRoute] = &[
     ApiRoute {
         method: Method::GET,
         path: "/Videos/{routeItemId}/{routeMediaSourceId}/Subtitles/{routeIndex}/Stream.{routeFormat}",
-        endpoint: |filter| on(filter, subtitle),
+        endpoint: |filter| routing::on(filter, subtitle),
     },
     ApiRoute {
         method: Method::GET,
         path: "/Videos/{routeItemId}/{routeMediaSourceId}/Subtitles/{routeIndex}/{routeStartPositionTicks}/Stream.{routeFormat}",
-        endpoint: |filter| on(filter, subtitle_with_ticks),
+        endpoint: |filter| routing::on(filter, subtitle_with_ticks),
     },
     ApiRoute {
         method: Method::GET,
         path: "/Videos/{itemId}/{mediaSourceId}/Subtitles/{index}/subtitles.m3u8",
-        endpoint: |filter| on(filter, subtitle_playlist),
+        endpoint: |filter| routing::on(filter, subtitle_playlist),
     },
 ];
 
@@ -345,12 +345,11 @@ fn playlist(runtime: i64, segment_length: i32, token: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::playlist;
 
     #[test]
     fn playlist_segments() {
         assert_eq!(
-            playlist(250_000_000, 10, "tok"),
+            super::playlist(250_000_000, 10, "tok"),
             "#EXTM3U\n#EXT-X-TARGETDURATION:10\n#EXT-X-VERSION:3\n\
              #EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-PLAYLIST-TYPE:VOD\n\
              #EXTINF:10,\nstream.vtt?CopyTimestamps=true&AddVttTimeMap=true\
@@ -362,7 +361,7 @@ mod tests {
              #EXT-X-ENDLIST\n"
         );
         assert!(
-            playlist(12_345_678, 30, "t").contains("#EXTINF:1.2345678,"),
+            super::playlist(12_345_678, 30, "t").contains("#EXTINF:1.2345678,"),
             "fractions as the shortest double"
         );
     }

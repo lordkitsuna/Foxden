@@ -5,8 +5,8 @@ use std::path::Path;
 use std::path::PathBuf;
 
 use jf_core::ExtraType;
+use jf_library::resolve;
 use jf_library::resolve::ResolvedMovie;
-use jf_library::resolve::resolve_movies;
 use jf_library::walk::WalkOptions;
 use jf_library::walk::walk;
 use tempfile::TempDir;
@@ -22,7 +22,7 @@ async fn movies(files: &[&str]) -> (TempDir, PathBuf, Vec<ResolvedMovie>) {
         fs::write(&path, "x").expect("file");
     }
     let tree = walk(&root, WalkOptions::default()).await.expect("walk");
-    let found = resolve_movies(&tree);
+    let found = resolve::resolve_movies(&tree);
     (dir, root, found)
 }
 

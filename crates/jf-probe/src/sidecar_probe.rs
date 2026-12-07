@@ -250,11 +250,9 @@ fn gcd(mut left: u64, mut right: u64) -> u64 {
 
 #[cfg(test)]
 mod tests {
-    use super::microdvd_time_base;
-    use super::recognise;
 
     fn codec(text: &str) -> Option<&'static str> {
-        recognise(text.as_bytes()).map(|(format, _)| format.codec)
+        super::recognise(text.as_bytes()).map(|(format, _)| format.codec)
     }
 
     #[test]
@@ -285,7 +283,7 @@ mod tests {
         assert_eq!(codec("{0}{25}A\n{60}{80}B\n"), None, "three lines needed");
         assert_eq!(codec("hello"), None);
         assert_eq!(
-            recognise(b"PG\x00\x00").map(|(format, _)| format.codec),
+            super::recognise(b"PG\x00\x00").map(|(format, _)| format.codec),
             Some("hdmv_pgs_subtitle")
         );
     }
@@ -294,15 +292,15 @@ mod tests {
     fn microdvd_rates() {
         let lines = "{25}{50}A\n{60}{80}B\n";
         assert_eq!(
-            microdvd_time_base(&format!("{{1}}{{1}}25.000\n{lines}")).as_deref(),
+            super::microdvd_time_base(&format!("{{1}}{{1}}25.000\n{lines}")).as_deref(),
             Some("1/25")
         );
         assert_eq!(
-            microdvd_time_base(&format!("{{1}}{{1}}23.976\n{lines}")).as_deref(),
+            super::microdvd_time_base(&format!("{{1}}{{1}}23.976\n{lines}")).as_deref(),
             Some("125/2997")
         );
         assert_eq!(
-            microdvd_time_base(&format!("{{0}}{{10}}x\n{lines}")).as_deref(),
+            super::microdvd_time_base(&format!("{{0}}{{10}}x\n{lines}")).as_deref(),
             Some("1001/24000")
         );
     }

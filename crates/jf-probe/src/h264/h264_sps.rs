@@ -1,8 +1,8 @@
 //! `Sps`: an H.264 sequence parameter set, as far as ffmpeg's decoder and
 //! parser use it for stream parameters (`ff_h264_decode_seq_parameter_set`).
 
+use crate::bit_reader;
 use crate::bit_reader::BitReader;
-use crate::bit_reader::unescape_nal;
 use crate::common_vui::CommonVui;
 
 /// The profiles whose SPS carries chroma format and bit depth.
@@ -43,7 +43,7 @@ impl Sps {
     /// would reject it.
     #[must_use]
     pub fn parse(nal: &[u8]) -> Option<Self> {
-        let payload = unescape_nal(nal.get(1..)?);
+        let payload = bit_reader::unescape_nal(nal.get(1..)?);
         let mut bits = BitReader::new(&payload);
         let mut sps = Self {
             profile_idc: bits.read(8)?,

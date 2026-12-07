@@ -7,7 +7,7 @@ use std::path::Path;
 use axum::extract::State;
 use axum::http::Method;
 use axum::response::Response;
-use axum::routing::on;
+use axum::routing;
 use jf_model::generated::objects::EndPointInfo;
 use jf_model::generated::objects::PublicSystemInfo;
 use jf_model::generated::objects::SystemInfo;
@@ -28,27 +28,27 @@ pub const SYSTEM_ROUTES: &[ApiRoute] = &[
     ApiRoute {
         method: Method::GET,
         path: "/System/Info/Public",
-        endpoint: |filter| on(filter, public_system_info),
+        endpoint: |filter| routing::on(filter, public_system_info),
     },
     ApiRoute {
         method: Method::GET,
         path: "/System/Info",
-        endpoint: |filter| on(filter, system_info),
+        endpoint: |filter| routing::on(filter, system_info),
     },
     ApiRoute {
         method: Method::GET,
         path: "/System/Ping",
-        endpoint: |filter| on(filter, ping),
+        endpoint: |filter| routing::on(filter, ping),
     },
     ApiRoute {
         method: Method::POST,
         path: "/System/Ping",
-        endpoint: |filter| on(filter, ping),
+        endpoint: |filter| routing::on(filter, ping),
     },
     ApiRoute {
         method: Method::GET,
         path: "/System/Endpoint",
-        endpoint: |filter| on(filter, endpoint_info),
+        endpoint: |filter| routing::on(filter, endpoint_info),
     },
 ];
 

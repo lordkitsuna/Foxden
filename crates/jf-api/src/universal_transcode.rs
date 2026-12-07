@@ -242,18 +242,15 @@ fn progressive_request(
 mod tests {
     use jf_model::generated::objects::MediaSourceInfo;
 
-    use super::segment_container;
-    use super::transcode_reasons;
-
     #[test]
     fn segment_containers() {
         assert_eq!(
-            segment_container(Some("mp4"), Some("TS")),
+            super::segment_container(Some("mp4"), Some("TS")),
             "TS",
             "the decided one first"
         );
-        assert_eq!(segment_container(Some("mp4"), Some("mp3")), "mp4");
-        assert_eq!(segment_container(Some("aac"), None), "ts");
+        assert_eq!(super::segment_container(Some("mp4"), Some("mp3")), "mp4");
+        assert_eq!(super::segment_container(Some("aac"), None), "ts");
     }
 
     #[test]
@@ -262,7 +259,7 @@ mod tests {
             transcoding_url: Some(url.to_owned()),
             ..MediaSourceInfo::default()
         };
-        let reasons = |url: &str| transcode_reasons(&source(url));
+        let reasons = |url: &str| super::transcode_reasons(&source(url));
         assert_eq!(
             reasons("/Audio/x/universal?a=1&TranscodeReasons=ContainerNotSupported%2CAudioCodecNotSupported").as_deref(),
             Some("ContainerNotSupported,AudioCodecNotSupported")

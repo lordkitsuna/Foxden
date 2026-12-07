@@ -288,16 +288,24 @@ mod tests {
     use image::RgbaImage;
 
     use super::Overlays;
-    use super::parse_color;
 
     #[test]
     fn colours_parse_like_skia() {
-        assert_eq!(parse_color("#000").expect("parses"), [0, 0, 0, 255]);
-        assert_eq!(parse_color("8f00").expect("parses"), [255, 0, 0, 136]);
-        assert_eq!(parse_color("#102030").expect("parses"), [16, 32, 48, 255]);
-        assert_eq!(parse_color("80102030").expect("parses"), [16, 32, 48, 128]);
-        assert!(parse_color("#12345").is_err());
-        assert!(parse_color("red").is_err());
+        assert_eq!(super::parse_color("#000").expect("parses"), [0, 0, 0, 255]);
+        assert_eq!(
+            super::parse_color("8f00").expect("parses"),
+            [255, 0, 0, 136]
+        );
+        assert_eq!(
+            super::parse_color("#102030").expect("parses"),
+            [16, 32, 48, 255]
+        );
+        assert_eq!(
+            super::parse_color("80102030").expect("parses"),
+            [16, 32, 48, 128]
+        );
+        assert!(super::parse_color("#12345").is_err());
+        assert!(super::parse_color("red").is_err());
     }
 
     fn white(width: u32, height: u32) -> RgbaImage {

@@ -9,7 +9,7 @@ use axum::http::Method;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Response;
-use axum::routing::on;
+use axum::routing;
 use jf_core::ChromecastVersion;
 use jf_core::CustomPreference;
 use jf_core::DisplayPreferences;
@@ -43,12 +43,12 @@ pub const DISPLAY_PREFERENCES_ROUTES: &[ApiRoute] = &[
     ApiRoute {
         method: Method::GET,
         path: "/DisplayPreferences/{displayPreferencesId}",
-        endpoint: |filter| on(filter, get_preferences),
+        endpoint: |filter| routing::on(filter, get_preferences),
     },
     ApiRoute {
         method: Method::POST,
         path: "/DisplayPreferences/{displayPreferencesId}",
-        endpoint: |filter| on(filter, update_preferences),
+        endpoint: |filter| routing::on(filter, update_preferences),
     },
 ];
 

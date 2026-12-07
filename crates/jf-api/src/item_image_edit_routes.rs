@@ -15,7 +15,7 @@ use axum::http::StatusCode;
 use axum::http::header;
 use axum::response::IntoResponse;
 use axum::response::Response;
-use axum::routing::on;
+use axum::routing;
 use jf_core::HiddenImage;
 use jf_core::ImageSource;
 use jf_core::Item;
@@ -38,27 +38,27 @@ pub const ITEM_IMAGE_EDIT_ROUTES: &[ApiRoute] = &[
     ApiRoute {
         method: Method::POST,
         path: "/Items/{itemId}/Images/{imageType}",
-        endpoint: |filter| on(filter, set_image),
+        endpoint: |filter| routing::on(filter, set_image),
     },
     ApiRoute {
         method: Method::POST,
         path: "/Items/{itemId}/Images/{imageType}/{imageIndex}",
-        endpoint: |filter| on(filter, set_image_by_index),
+        endpoint: |filter| routing::on(filter, set_image_by_index),
     },
     ApiRoute {
         method: Method::DELETE,
         path: "/Items/{itemId}/Images/{imageType}",
-        endpoint: |filter| on(filter, delete_image),
+        endpoint: |filter| routing::on(filter, delete_image),
     },
     ApiRoute {
         method: Method::POST,
         path: "/Items/{itemId}/Images/{imageType}/{imageIndex}/Index",
-        endpoint: |filter| on(filter, update_index),
+        endpoint: |filter| routing::on(filter, update_index),
     },
     ApiRoute {
         method: Method::DELETE,
         path: "/Items/{itemId}/Images/{imageType}/{imageIndex}",
-        endpoint: |filter| on(filter, delete_image_by_index),
+        endpoint: |filter| routing::on(filter, delete_image_by_index),
     },
 ];
 

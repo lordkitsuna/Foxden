@@ -9,7 +9,7 @@ use axum::extract::State;
 use axum::http::Method;
 use axum::http::StatusCode;
 use axum::response::Response;
-use axum::routing::on;
+use axum::routing;
 use jf_core::Item;
 use jf_core::ItemId;
 use jf_core::ItemKind;
@@ -44,12 +44,12 @@ pub const USER_VIEWS_ROUTES: &[ApiRoute] = &[
     ApiRoute {
         method: Method::GET,
         path: "/UserViews",
-        endpoint: |filter| on(filter, get_user_views),
+        endpoint: |filter| routing::on(filter, get_user_views),
     },
     ApiRoute {
         method: Method::GET,
         path: "/UserViews/GroupingOptions",
-        endpoint: |filter| on(filter, get_grouping_options),
+        endpoint: |filter| routing::on(filter, get_grouping_options),
     },
 ];
 
@@ -58,12 +58,12 @@ pub const HIDDEN_USER_VIEWS_ROUTES: &[ApiRoute] = &[
     ApiRoute {
         method: Method::GET,
         path: "/Users/{userId}/Views",
-        endpoint: |filter| on(filter, get_user_views),
+        endpoint: |filter| routing::on(filter, get_user_views),
     },
     ApiRoute {
         method: Method::GET,
         path: "/Users/{userId}/GroupingOptions",
-        endpoint: |filter| on(filter, get_grouping_options),
+        endpoint: |filter| routing::on(filter, get_grouping_options),
     },
 ];
 

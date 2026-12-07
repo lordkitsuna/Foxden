@@ -1,7 +1,9 @@
 //! Generated string enums: exact wire values, case-insensitive parsing.
 
 use crate::Error;
-use crate::generated::enums::{AudioSpatialFormat, CollectionType, MediaType};
+use crate::generated::enums::AudioSpatialFormat;
+use crate::generated::enums::CollectionType;
+use crate::generated::enums::MediaType;
 
 #[test]
 fn as_str_and_serialize_give_the_exact_spec_value() {

@@ -238,8 +238,6 @@ fn normalize_container(info: &mut MediaSourceInfo) {
 mod tests {
     use jf_model::generated::objects::MediaSourceInfo;
 
-    use super::normalize_container;
-
     #[test]
     fn container_lists() {
         let normalized = |container: &str, path: Option<&str>| {
@@ -248,7 +246,7 @@ mod tests {
                 path: path.map(str::to_owned),
                 ..MediaSourceInfo::default()
             };
-            normalize_container(&mut info);
+            super::normalize_container(&mut info);
             info.container
         };
         assert_eq!(

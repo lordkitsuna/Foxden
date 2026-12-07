@@ -90,16 +90,15 @@ pub fn encode_webp(
 #[cfg(test)]
 mod tests {
     use super::WebpPixels;
-    use super::encode_webp;
 
     #[test]
     fn encodes_a_lossy_webp() {
         let rgb = vec![200; 16 * 8 * 3];
-        let webp = encode_webp(WebpPixels::Rgb(&rgb), 16, 8, 80).expect("encodes");
+        let webp = super::encode_webp(WebpPixels::Rgb(&rgb), 16, 8, 80).expect("encodes");
         assert!(webp.starts_with(b"RIFF") && &webp[8..12] == b"WEBP");
         assert_eq!(&webp[12..16], b"VP8 ", "lossy");
         let rgba = vec![100; 4 * 4 * 4];
-        let webp = encode_webp(WebpPixels::Rgba(&rgba), 4, 4, 80).expect("encodes");
+        let webp = super::encode_webp(WebpPixels::Rgba(&rgba), 4, 4, 80).expect("encodes");
         let decoded = image::load_from_memory(&webp).expect("decodes");
         assert_eq!((decoded.width(), decoded.height()), (4, 4));
     }
@@ -107,14 +106,14 @@ mod tests {
     #[test]
     fn bad_sizes_fail() {
         assert!(
-            encode_webp(WebpPixels::Rgb(&[0; 3]), 2, 2, 80).is_err(),
+            super::encode_webp(WebpPixels::Rgb(&[0; 3]), 2, 2, 80).is_err(),
             "short"
         );
         assert!(
-            encode_webp(WebpPixels::Rgb(&[]), 0, 0, 80).is_err(),
+            super::encode_webp(WebpPixels::Rgb(&[]), 0, 0, 80).is_err(),
             "empty"
         );
         let wide = vec![0; 20_000 * 3];
-        assert!(encode_webp(WebpPixels::Rgb(&wide), 20_000, 1, 80).is_err());
+        assert!(super::encode_webp(WebpPixels::Rgb(&wide), 20_000, 1, 80).is_err());
     }
 }

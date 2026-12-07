@@ -15,7 +15,6 @@ use jf_api::ConfigStore;
 use jf_api::ServerEnvironment;
 use jf_auth::PasswordHash;
 use jf_core::ServerIdentity;
-use jf_core::md5_guid;
 use jf_db::Database;
 use serde_json::Value;
 use sqlx::PgPool;
@@ -120,7 +119,7 @@ async fn login_then_use_the_token(pool: PgPool) {
     assert!(result["User"]["LastLoginDate"].is_string());
 
     let session = &result["SessionInfo"];
-    let expected_id = md5_guid("Jellyfin Webdev-1").simple().to_string();
+    let expected_id = jf_core::md5_guid("Jellyfin Webdev-1").simple().to_string();
     assert_eq!(session["Id"], expected_id.as_str());
     assert_eq!(
         session["UserId"],

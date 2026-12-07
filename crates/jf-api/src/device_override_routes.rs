@@ -6,7 +6,7 @@ use axum::http::Method;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Response;
-use axum::routing::on;
+use axum::routing;
 use serde::Serialize;
 
 use crate::ApiError;
@@ -25,17 +25,17 @@ pub const DEVICE_OVERRIDE_ROUTES: &[ApiRoute] = &[
     ApiRoute {
         method: Method::GET,
         path: "/rs/Playback/DeviceOverrides",
-        endpoint: |filter| on(filter, list_overrides),
+        endpoint: |filter| routing::on(filter, list_overrides),
     },
     ApiRoute {
         method: Method::POST,
         path: "/rs/Playback/DeviceOverrides",
-        endpoint: |filter| on(filter, set_override),
+        endpoint: |filter| routing::on(filter, set_override),
     },
     ApiRoute {
         method: Method::DELETE,
         path: "/rs/Playback/DeviceOverrides",
-        endpoint: |filter| on(filter, delete_override),
+        endpoint: |filter| routing::on(filter, delete_override),
     },
 ];
 

@@ -49,14 +49,13 @@ fn reference(name: &str) -> Option<char> {
 
 #[cfg(test)]
 mod tests {
-    use super::html_decode;
 
     #[test]
     fn references() {
         assert_eq!(
-            html_decode("a &amp; b &lt;i&gt; &eacute;&#233;&#xE9; &apos;"),
+            super::html_decode("a &amp; b &lt;i&gt; &eacute;&#233;&#xE9; &apos;"),
             "a & b <i> ééé '"
         );
-        assert_eq!(html_decode("&nope; & &#xZZ;"), "&nope; & &#xZZ;");
+        assert_eq!(super::html_decode("&nope; & &#xZZ;"), "&nope; & &#xZZ;");
     }
 }

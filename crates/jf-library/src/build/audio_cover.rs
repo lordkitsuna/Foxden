@@ -110,8 +110,6 @@ mod tests {
     use jf_core::MediaStreamType;
     use jf_probe::EmbeddedPicture;
 
-    use super::audio_cover;
-
     const CACHE: &str = "/cache";
 
     fn track(kind: ItemKind, album: Option<&str>, artists: &[&str]) -> Item {
@@ -153,7 +151,7 @@ mod tests {
     fn chosen(comments: &[Option<&str>]) -> Option<u8> {
         let (info, pictures) = probed(comments);
         let item = track(ItemKind::Audio, None, &[]);
-        audio_cover(&item, &info, &pictures, Path::new(CACHE)).map(|cover| cover.data[0])
+        super::audio_cover(&item, &info, &pictures, Path::new(CACHE)).map(|cover| cover.data[0])
     }
 
     #[test]
@@ -178,10 +176,10 @@ mod tests {
         let (info, mut pictures) = probed(&[None]);
         let mut video = track(ItemKind::Audio, None, &[]);
         video.kind = ItemKind::MusicVideo;
-        assert!(audio_cover(&video, &info, &pictures, Path::new(CACHE)).is_none());
+        assert!(super::audio_cover(&video, &info, &pictures, Path::new(CACHE)).is_none());
         pictures[0].data.clear();
         let item = track(ItemKind::Audio, None, &[]);
-        assert!(audio_cover(&item, &info, &pictures, Path::new(CACHE)).is_none());
+        assert!(super::audio_cover(&item, &info, &pictures, Path::new(CACHE)).is_none());
     }
 
     fn path(item: &Item) -> String {

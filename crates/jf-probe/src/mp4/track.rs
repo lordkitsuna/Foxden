@@ -433,7 +433,6 @@ impl SampleLocations {
 #[cfg(test)]
 mod bucket_tests {
     use super::DeltaRun;
-    use super::buckets;
 
     #[test]
     fn samples_by_decode_time() {
@@ -444,14 +443,14 @@ mod bucket_tests {
         }];
         let mut sizes = vec![100_u32; 10];
         sizes.extend([300_u32; 10]);
-        let peak = buckets(&deltas, &sizes, None, 20, 1000).peak();
+        let peak = super::buckets(&deltas, &sizes, None, 20, 1000).peak();
         assert_eq!(peak, Some(300 * 8));
-        let fixed = buckets(&deltas, &[], Some(50), 20, 1000).peak();
+        let fixed = super::buckets(&deltas, &[], Some(50), 20, 1000).peak();
         assert_eq!(fixed, Some(50 * 8), "every sample the same size");
-        let counted = buckets(&deltas, &sizes, None, 10, 1000).peak();
+        let counted = super::buckets(&deltas, &sizes, None, 10, 1000).peak();
         assert_eq!(counted, Some(100 * 8), "only the counted samples");
         assert_eq!(
-            buckets(&deltas, &sizes, None, 20, 0).peak(),
+            super::buckets(&deltas, &sizes, None, 20, 0).peak(),
             None,
             "no timescale"
         );
@@ -460,7 +459,7 @@ mod bucket_tests {
             delta: 1000,
         }];
         assert_eq!(
-            buckets(&short, &sizes, None, 4, 1000).peak(),
+            super::buckets(&short, &sizes, None, 4, 1000).peak(),
             None,
             "shorter than the window"
         );

@@ -18,7 +18,6 @@ use tempfile::TempDir;
 use tower::ServiceExt;
 
 use common::Fixture;
-use common::fixture;
 
 const CONTENT: &[u8] = b"0123456789abcdefghij";
 
@@ -85,7 +84,7 @@ async fn heat_on_disk(f: &Fixture, folder: &TempDir) -> Item {
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn static_video(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     let folder = tempfile::tempdir().expect("folder");
     let heat = heat_on_disk(&f, &folder).await;
     let uri = format!("/Videos/{}/stream?static=true", heat.id);
@@ -156,7 +155,7 @@ async fn static_video(pool: PgPool) {
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn access(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     let folder = tempfile::tempdir().expect("folder");
     let heat = heat_on_disk(&f, &folder).await;
     let uri = format!("/Videos/{}/stream?static=true", heat.id);
@@ -182,7 +181,7 @@ async fn access(pool: PgPool) {
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn refusals(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     let folder = tempfile::tempdir().expect("folder");
     let heat = heat_on_disk(&f, &folder).await;
     let base = format!("/Videos/{}/stream", heat.id);
@@ -232,7 +231,7 @@ async fn refusals(pool: PgPool) {
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn static_audio(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     let folder = tempfile::tempdir().expect("folder");
     let path = folder.path().join("song.flac");
     std::fs::write(&path, CONTENT).expect("file");

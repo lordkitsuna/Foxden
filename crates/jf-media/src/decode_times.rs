@@ -42,16 +42,14 @@ pub fn decode_times(pts: &[i64], depth: usize, frame_duration: i64) -> Vec<i64> 
 
 #[cfg(test)]
 mod tests {
-    use super::decode_times;
-    use super::reorder_depth;
 
     /// `h264_aac_subs.mkv`'s first frames (milliseconds) and the decode
     /// times ffprobe gives them.
     #[test]
     fn two_b_frames_as_ffmpeg_guesses() {
         let pts = [0, 167, 83, 42, 125, 333, 250, 208, 292];
-        assert_eq!(reorder_depth(&pts), 2);
-        let times = decode_times(&pts, 2, 42);
+        assert_eq!(super::reorder_depth(&pts), 2);
+        let times = super::decode_times(&pts, 2, 42);
         assert_eq!(times, [-84, -42, 0, 42, 83, 125, 167, 208, 250]);
         for (time, shown) in times.iter().zip(pts) {
             assert!(*time <= shown, "decode {time} after presentation {shown}");
@@ -61,10 +59,10 @@ mod tests {
     #[test]
     fn no_reordering() {
         let pts = [0, 40, 80];
-        assert_eq!(reorder_depth(&pts), 0);
-        assert_eq!(decode_times(&pts, 0, 40), [0, 40, 80]);
+        assert_eq!(super::reorder_depth(&pts), 0);
+        assert_eq!(super::decode_times(&pts, 0, 40), [0, 40, 80]);
         assert!(
-            decode_times(&[], 0, 40).is_empty(),
+            super::decode_times(&[], 0, 40).is_empty(),
             "nothing in, nothing out"
         );
     }

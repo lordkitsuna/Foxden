@@ -56,7 +56,6 @@ pub fn cap_channels(options: &mut MediaOptions, limit: i32) {
 
 #[cfg(test)]
 mod tests {
-    use super::apply;
     use crate::MediaOptions;
     use crate::device_profile::CodecType;
     use crate::device_profile::DeviceProfile;
@@ -64,7 +63,7 @@ mod tests {
     #[test]
     fn caps() {
         let mut options = MediaOptions::new(DeviceProfile::default());
-        apply(&mut options);
+        super::apply(&mut options);
         assert_eq!(options.max_audio_channels, Some(2));
         let kinds: Vec<CodecType> = options
             .profile
@@ -79,14 +78,14 @@ mod tests {
             ("2", false)
         );
         options.max_audio_channels = Some(6);
-        apply(&mut options);
+        super::apply(&mut options);
         assert_eq!(
             options.max_audio_channels,
             Some(2),
             "a higher limit is capped"
         );
         options.max_audio_channels = Some(1);
-        apply(&mut options);
+        super::apply(&mut options);
         assert_eq!(options.max_audio_channels, Some(1), "a lower limit stays");
         let mut six = MediaOptions::new(DeviceProfile::default());
         super::cap_channels(&mut six, 6);

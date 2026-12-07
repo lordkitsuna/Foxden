@@ -183,8 +183,6 @@ mod tests {
     use jf_core::MediaStream;
     use jf_core::MediaStreamType;
 
-    use super::numbered;
-
     #[test]
     fn external_streams_come_first() {
         let external = vec![
@@ -195,7 +193,7 @@ mod tests {
             MediaStream::new(0, MediaStreamType::Video),
             MediaStream::new(1, MediaStreamType::Audio),
         ];
-        let streams = numbered(external, own);
+        let streams = super::numbered(external, own);
         let numbers: Vec<(i32, MediaStreamType)> = streams
             .iter()
             .map(|stream| (stream.index, stream.kind))

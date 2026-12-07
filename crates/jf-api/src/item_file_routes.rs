@@ -9,7 +9,7 @@ use axum::http::HeaderMap;
 use axum::http::Method;
 use axum::http::StatusCode;
 use axum::response::Response;
-use axum::routing::on;
+use axum::routing;
 use jf_core::mime_types;
 
 use crate::ApiError;
@@ -28,12 +28,12 @@ pub const ITEM_FILE_ROUTES: &[ApiRoute] = &[
     ApiRoute {
         method: Method::GET,
         path: "/Items/{itemId}/File",
-        endpoint: |filter| on(filter, file),
+        endpoint: |filter| routing::on(filter, file),
     },
     ApiRoute {
         method: Method::GET,
         path: "/Items/{itemId}/Download",
-        endpoint: |filter| on(filter, download),
+        endpoint: |filter| routing::on(filter, download),
     },
 ];
 

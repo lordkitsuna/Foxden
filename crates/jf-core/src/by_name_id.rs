@@ -8,7 +8,6 @@ use std::path::Path;
 use crate::ItemId;
 use crate::ItemKind;
 use crate::PathCase;
-use crate::valid_file_name;
 
 /// The id of the `Genre` named `name`.
 ///
@@ -69,7 +68,7 @@ pub fn by_name_path(kind: ItemKind, name: &str, data_dir: &Path) -> Option<std::
         ItemKind::Year => "Year",
         _ => return None,
     };
-    let file_name = valid_file_name(name);
+    let file_name = crate::valid_file_name(name);
     let file_name = file_name.trim().trim_end_matches('.');
     let mut path = data_dir.join("metadata").join(folder);
     if kind == ItemKind::Person

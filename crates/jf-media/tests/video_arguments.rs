@@ -12,14 +12,14 @@ use jf_core::MediaStreamType;
 use jf_media::EncodingJob;
 use jf_media::EncodingRequest;
 use jf_media::MediaSource;
+use jf_media::encoder_preset::EncoderPreset;
 use jf_media::encoding_job::EncoderOptions;
 use jf_media::encoding_job::TranscodePermissions;
 use jf_media::transcoding_job::TranscodingJobKind;
-use jf_media::video_arguments::DeinterlaceMethod;
-use jf_media::video_arguments::EncoderPreset;
-use jf_media::video_arguments::ToneMapping;
 use jf_media::video_arguments::VideoArguments;
-use jf_media::video_arguments::VideoEncodingSettings;
+use jf_media::video_encoding_settings::DeinterlaceMethod;
+use jf_media::video_encoding_settings::ToneMapping;
+use jf_media::video_encoding_settings::VideoEncodingSettings;
 use jf_probe::ProbedFile;
 use jf_probe::ProbedItem;
 

@@ -463,7 +463,6 @@ mod tests {
     use super::ByteRange;
     use super::FileFacts;
     use super::FilePlan;
-    use super::plan;
 
     fn modified() -> DateTime<Utc> {
         Utc.with_ymd_and_hms(2026, 1, 2, 3, 4, 5)
@@ -481,7 +480,7 @@ mod tests {
             .with_ymd_and_hms(2026, 6, 1, 0, 0, 0)
             .single()
             .expect("now");
-        plan(
+        super::plan(
             method,
             &request,
             FileFacts {
@@ -539,7 +538,7 @@ mod tests {
                 content_type: "video/mp4",
                 download_name: name,
             };
-            let plan = plan(&Method::GET, &HeaderMap::new(), facts, now);
+            let plan = super::plan(&Method::GET, &HeaderMap::new(), facts, now);
             assert_eq!(
                 header(&plan, &header::CONTENT_DISPOSITION).is_some(),
                 expected,

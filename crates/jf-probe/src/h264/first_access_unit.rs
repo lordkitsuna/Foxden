@@ -2,8 +2,8 @@
 //! it from the first slice: SEI `pic_struct` when the SPS says it is
 //! present, else the order of the two fields' picture order counts.
 
+use crate::bit_reader;
 use crate::bit_reader::BitReader;
-use crate::bit_reader::unescape_nal;
 use crate::h264::h264_pps::Pps;
 use crate::h264::h264_sps::Sps;
 use crate::video_params::FieldOrder;
@@ -44,7 +44,7 @@ pub fn field_order(
 /// The raw `pic_timing` SEI payload (type 1), parsed later with the
 /// slice's SPS.
 fn picture_timing(unit: &[u8]) -> Option<Vec<u8>> {
-    let payload = unescape_nal(unit.get(1..)?);
+    let payload = bit_reader::unescape_nal(unit.get(1..)?);
     let mut at = 0;
     while at < payload.len() && payload[at] != 0x80 {
         let mut kind = 0_usize;
@@ -76,7 +76,7 @@ fn slice_field_order(
     sps_list: &[Sps],
     pps_list: &[Pps],
 ) -> Option<FieldOrder> {
-    let payload = unescape_nal(unit.get(1..)?);
+    let payload = bit_reader::unescape_nal(unit.get(1..)?);
     let mut bits = BitReader::new(&payload);
     bits.ue()?; // first macroblock
     bits.ue()?; // slice type

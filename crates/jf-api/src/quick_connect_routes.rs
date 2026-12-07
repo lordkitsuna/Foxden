@@ -6,7 +6,7 @@ use axum::extract::State;
 use axum::http::Method;
 use axum::http::StatusCode;
 use axum::response::Response;
-use axum::routing::on;
+use axum::routing;
 use chrono::Utc;
 use jf_core::PermissionKind;
 use jf_db::UserDetails;
@@ -34,27 +34,27 @@ pub const QUICK_CONNECT_ROUTES: &[ApiRoute] = &[
     ApiRoute {
         method: Method::GET,
         path: "/QuickConnect/Enabled",
-        endpoint: |filter| on(filter, enabled),
+        endpoint: |filter| routing::on(filter, enabled),
     },
     ApiRoute {
         method: Method::POST,
         path: "/QuickConnect/Initiate",
-        endpoint: |filter| on(filter, initiate),
+        endpoint: |filter| routing::on(filter, initiate),
     },
     ApiRoute {
         method: Method::GET,
         path: "/QuickConnect/Connect",
-        endpoint: |filter| on(filter, connect),
+        endpoint: |filter| routing::on(filter, connect),
     },
     ApiRoute {
         method: Method::POST,
         path: "/QuickConnect/Authorize",
-        endpoint: |filter| on(filter, authorize),
+        endpoint: |filter| routing::on(filter, authorize),
     },
     ApiRoute {
         method: Method::POST,
         path: "/Users/AuthenticateWithQuickConnect",
-        endpoint: |filter| on(filter, authenticate),
+        endpoint: |filter| routing::on(filter, authenticate),
     },
 ];
 
@@ -62,7 +62,7 @@ pub const QUICK_CONNECT_ROUTES: &[ApiRoute] = &[
 pub const HIDDEN_QUICK_CONNECT_ROUTES: &[ApiRoute] = &[ApiRoute {
     method: Method::GET,
     path: "/QuickConnect/Initiate",
-    endpoint: |filter| on(filter, initiate),
+    endpoint: |filter| routing::on(filter, initiate),
 }];
 
 fn enabled_flag(state: &AppState) -> bool {

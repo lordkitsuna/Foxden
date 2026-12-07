@@ -86,7 +86,6 @@ pub fn cue_positions<R: Read + Seek>(
 
 #[cfg(test)]
 mod tests {
-    use super::cue_times;
     use crate::matroska::ebml_reader::EbmlReader;
     use crate::matroska::ebml_reader::ElementHeader;
     use crate::matroska::ids;
@@ -125,10 +124,16 @@ mod tests {
         };
         let mut cursor = Cursor::new(bytes.clone());
         let mut reader = EbmlReader::new(&mut cursor, bytes.len() as u64);
-        assert_eq!(cue_times(&mut reader, &layout, 1).expect("cues"), [0, 9]);
-        assert_eq!(cue_times(&mut reader, &layout, 2).expect("cues"), [5, 9]);
+        assert_eq!(
+            super::cue_times(&mut reader, &layout, 1).expect("cues"),
+            [0, 9]
+        );
+        assert_eq!(
+            super::cue_times(&mut reader, &layout, 2).expect("cues"),
+            [5, 9]
+        );
         assert!(
-            cue_times(&mut reader, &SegmentLayout::default(), 1)
+            super::cue_times(&mut reader, &SegmentLayout::default(), 1)
                 .expect("no cues")
                 .is_empty(),
             "no Cues element, no times"

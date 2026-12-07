@@ -1,8 +1,11 @@
 //! Nullable value types, enum `[DefaultValue]`, and spec property defaults.
 
 use crate::JfGuid;
-use crate::generated::enums::{MediaStreamProtocol, MediaType};
-use crate::generated::objects::{BaseItemDto, GetProgramsDto, TranscodingProfile};
+use crate::generated::enums::MediaStreamProtocol;
+use crate::generated::enums::MediaType;
+use crate::generated::objects::BaseItemDto;
+use crate::generated::objects::GetProgramsDto;
+use crate::generated::objects::TranscodingProfile;
 
 #[test]
 fn empty_string_reads_as_none_for_nullable_value_types() {

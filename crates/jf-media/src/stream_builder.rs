@@ -356,10 +356,6 @@ mod tests {
     use jf_core::ItemId;
 
     use super::DecisionError;
-    use super::is_bitrate_limit_exceeded;
-    use super::optimal_stream;
-    use super::single_container;
-    use super::validate;
     use crate::device_profile::DeviceProfile;
     use crate::device_profile::DirectPlayProfile;
     use crate::device_profile::ProfileType;
@@ -389,42 +385,45 @@ mod tests {
         };
         let audio = ProfileType::Audio;
         assert_eq!(
-            single_container(Some("mov,mp4,m4a"), &profile, audio, None).as_deref(),
+            super::single_container(Some("mov,mp4,m4a"), &profile, audio, None).as_deref(),
             Some("mp4")
         );
         assert_eq!(
-            single_container(Some("mov,mp4,m4a"), &profile, ProfileType::Video, None).as_deref(),
+            super::single_container(Some("mov,mp4,m4a"), &profile, ProfileType::Video, None)
+                .as_deref(),
             Some("m4a")
         );
         let only = play_profile("m4a", ProfileType::Audio);
         assert_eq!(
-            single_container(Some("mov,mp4,m4a"), &profile, audio, Some(&only)).as_deref(),
+            super::single_container(Some("mov,mp4,m4a"), &profile, audio, Some(&only)).as_deref(),
             Some("m4a")
         );
         assert_eq!(
-            single_container(Some("mov,3gp"), &profile, audio, None).as_deref(),
+            super::single_container(Some("mov,3gp"), &profile, audio, None).as_deref(),
             Some("mov,3gp")
         );
         assert_eq!(
-            single_container(Some("flac"), &profile, audio, None).as_deref(),
+            super::single_container(Some("flac"), &profile, audio, None).as_deref(),
             Some("flac")
         );
-        assert_eq!(single_container(None, &profile, audio, None), None);
+        assert_eq!(super::single_container(None, &profile, audio, None), None);
     }
 
     #[test]
     fn bitrate_limit() {
         let mut source = MediaSource::new("a".to_owned());
         assert!(
-            is_bitrate_limit_exceeded(&source, 8_000_000, false),
+            super::is_bitrate_limit_exceeded(&source, 8_000_000, false),
             "unknown is 40 Mbit/s"
         );
-        assert!(!is_bitrate_limit_exceeded(&source, 40_000_000, false));
-        assert!(!is_bitrate_limit_exceeded(&source, 0, false));
+        assert!(!super::is_bitrate_limit_exceeded(
+            &source, 40_000_000, false
+        ));
+        assert!(!super::is_bitrate_limit_exceeded(&source, 0, false));
         source.bitrate = Some(9_000_000);
-        assert!(is_bitrate_limit_exceeded(&source, 8_000_000, false));
+        assert!(super::is_bitrate_limit_exceeded(&source, 8_000_000, false));
         source.is_remote = true;
-        assert!(!is_bitrate_limit_exceeded(&source, 8_000_000, false));
+        assert!(!super::is_bitrate_limit_exceeded(&source, 8_000_000, false));
     }
 
     #[test]
@@ -433,11 +432,11 @@ mod tests {
         source.bitrate = Some(6_000_000);
         source.peak_bitrate = Some(12_000_000);
         assert!(
-            !is_bitrate_limit_exceeded(&source, 8_000_000, false),
+            !super::is_bitrate_limit_exceeded(&source, 8_000_000, false),
             "the average fits"
         );
         assert!(
-            is_bitrate_limit_exceeded(&source, 8_000_000, true),
+            super::is_bitrate_limit_exceeded(&source, 8_000_000, true),
             "the peak does not"
         );
         assert_eq!(super::checked_bitrate(&source, true), 12_000_000);
@@ -473,29 +472,29 @@ mod tests {
     fn validation() {
         let mut options = MediaOptions::new(DeviceProfile::default());
         assert_eq!(
-            validate(&options, false),
+            super::validate(&options, false),
             Err(DecisionError::MissingDeviceId)
         );
         options.device_id = Some(String::new());
         assert_eq!(
-            validate(&options, false),
+            super::validate(&options, false),
             Err(DecisionError::MissingDeviceId)
         );
         options.item_id = Some(ItemId::from_uuid(uuid_one()));
         options.audio_stream_index = Some(1);
-        assert_eq!(validate(&options, false), Ok(()));
+        assert_eq!(super::validate(&options, false), Ok(()));
         assert_eq!(
-            validate(&options, true),
+            super::validate(&options, true),
             Err(DecisionError::MissingMediaSourceId("audio"))
         );
         options.audio_stream_index = None;
         options.subtitle_stream_index = Some(2);
         assert_eq!(
-            validate(&options, true),
+            super::validate(&options, true),
             Err(DecisionError::MissingMediaSourceId("subtitle"))
         );
         options.media_source_id = Some("x".to_owned());
-        assert_eq!(validate(&options, true), Ok(()));
+        assert_eq!(super::validate(&options, true), Ok(()));
     }
 
     fn uuid_one() -> uuid::Uuid {
@@ -536,8 +535,9 @@ mod tests {
                 })
                 .collect()
         };
-        let best =
-            |count, max| optimal_stream(infos(count), max).map(|info| info.media_source.id.clone());
+        let best = |count, max| {
+            super::optimal_stream(infos(count), max).map(|info| info.media_source.id.clone())
+        };
         assert_eq!(best(5, 10).as_deref(), Some("play"));
         assert_eq!(
             best(4, 10).as_deref(),

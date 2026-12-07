@@ -317,9 +317,6 @@ pub fn with_ass_font(bytes: Vec<u8>) -> Vec<u8> {
 mod tests {
     use jf_probe::Rational;
 
-    use super::rescale;
-    use super::with_ass_font;
-
     #[test]
     fn rounding_and_font() {
         let ms = Rational { num: 1, den: 1000 };
@@ -328,15 +325,18 @@ mod tests {
             num: 1,
             den: 1_000_000,
         };
-        assert_eq!(rescale(21_000, us, ms), 21);
+        assert_eq!(super::rescale(21_000, us, ms), 21);
         assert_eq!(super::start_time_micros("-0.021000"), Some(-21_000));
         assert_eq!(super::start_time_micros("1.5"), Some(1_500_000));
-        assert_eq!(rescale(525, ms, cs), 53, "halves round up");
-        assert_eq!(rescale(-525, ms, cs), -53, "and away from zero");
+        assert_eq!(super::rescale(525, ms, cs), 53, "halves round up");
+        assert_eq!(super::rescale(-525, ms, cs), -53, "and away from zero");
         assert_eq!(
-            with_ass_font(b"x,Arial,1".to_vec()),
+            super::with_ass_font(b"x,Arial,1".to_vec()),
             b"\xEF\xBB\xBFx,Arial Unicode MS,1"
         );
-        assert_eq!(with_ass_font(b"x,Verdana,1".to_vec()), b"x,Verdana,1");
+        assert_eq!(
+            super::with_ass_font(b"x,Verdana,1".to_vec()),
+            b"x,Verdana,1"
+        );
     }
 }

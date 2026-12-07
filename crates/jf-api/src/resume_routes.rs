@@ -6,7 +6,7 @@ use axum::extract::State;
 use axum::http::Method;
 use axum::http::StatusCode;
 use axum::response::Response;
-use axum::routing::on;
+use axum::routing;
 use jf_core::ItemId;
 use jf_core::ItemKind;
 use jf_core::MediaType;
@@ -39,7 +39,7 @@ use crate::user_checks;
 pub const RESUME_ROUTES: &[ApiRoute] = &[ApiRoute {
     method: Method::GET,
     path: "/UserItems/Resume",
-    endpoint: |filter| on(filter, get_resume_items),
+    endpoint: |filter| routing::on(filter, get_resume_items),
 }];
 
 /// `GET /Users/{userId}/Items/Resume`: obsolete, left out of the spec,
@@ -47,7 +47,7 @@ pub const RESUME_ROUTES: &[ApiRoute] = &[ApiRoute {
 pub const HIDDEN_RESUME_ROUTES: &[ApiRoute] = &[ApiRoute {
     method: Method::GET,
     path: "/Users/{userId}/Items/Resume",
-    endpoint: |filter| on(filter, get_resume_items_by_user),
+    endpoint: |filter| routing::on(filter, get_resume_items_by_user),
 }];
 
 /// `GET /UserItems/Resume` (`[Authorize]`).

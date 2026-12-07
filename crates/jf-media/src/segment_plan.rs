@@ -113,7 +113,6 @@ mod tests {
     use jf_core::KeyframeData;
 
     use super::SegmentPlan;
-    use super::segment_length_ms;
 
     fn ms(value: i64) -> i64 {
         value * 10_000
@@ -171,14 +170,22 @@ mod tests {
 
     #[test]
     fn fractional_frame_rates_stretch_encoded_segments() {
-        assert_eq!(segment_length_ms(6, Some(23.976), false), 6007);
-        assert_eq!(segment_length_ms(6, Some(29.97), false), 6007);
+        assert_eq!(super::segment_length_ms(6, Some(23.976), false), 6007);
+        assert_eq!(super::segment_length_ms(6, Some(29.97), false), 6007);
         assert_eq!(
-            segment_length_ms(6, Some(23.976), true),
+            super::segment_length_ms(6, Some(23.976), true),
             6000,
             "copied video"
         );
-        assert_eq!(segment_length_ms(6, Some(25.0), false), 6000, "whole rate");
-        assert_eq!(segment_length_ms(6, None, false), 6000, "unknown rate");
+        assert_eq!(
+            super::segment_length_ms(6, Some(25.0), false),
+            6000,
+            "whole rate"
+        );
+        assert_eq!(
+            super::segment_length_ms(6, None, false),
+            6000,
+            "unknown rate"
+        );
     }
 }

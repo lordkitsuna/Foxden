@@ -3,7 +3,7 @@
 use axum::extract::State;
 use axum::http::Method;
 use axum::response::Response;
-use axum::routing::on;
+use axum::routing;
 use jf_core::MediaType;
 use jf_db::ContentRestrictions;
 use jf_db::ItemQuery;
@@ -31,7 +31,7 @@ use crate::user_checks;
 pub const SUGGESTIONS_ROUTES: &[ApiRoute] = &[ApiRoute {
     method: Method::GET,
     path: "/Items/Suggestions",
-    endpoint: |filter| on(filter, get_suggestions),
+    endpoint: |filter| routing::on(filter, get_suggestions),
 }];
 
 /// `GET /Users/{userId}/Suggestions`: obsolete, left out of the spec,
@@ -39,7 +39,7 @@ pub const SUGGESTIONS_ROUTES: &[ApiRoute] = &[ApiRoute {
 pub const HIDDEN_SUGGESTIONS_ROUTES: &[ApiRoute] = &[ApiRoute {
     method: Method::GET,
     path: "/Users/{userId}/Suggestions",
-    endpoint: |filter| on(filter, get_suggestions),
+    endpoint: |filter| routing::on(filter, get_suggestions),
 }];
 
 /// `GET /Items/Suggestions` (`GetSuggestions`): random, non-virtual items

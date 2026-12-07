@@ -25,9 +25,6 @@ use sqlx::PgPool;
 use tower::ServiceExt;
 
 use common::Fixture;
-use common::fixture;
-use common::get;
-use common::post;
 
 fn stream(index: i32, kind: MediaStreamType, codec: &str) -> MediaStream {
     let mut stream = MediaStream::new(index, kind);
@@ -102,16 +99,16 @@ fn response(status: StatusCode, body: &str) -> Value {
 
 /// The first source of a playback info answer.
 async fn first_source(f: &Fixture, uri: &str, body: &Value) -> Value {
-    let (status, body) = post(f, "admin-token", uri, body).await;
+    let (status, body) = common::post(f, "admin-token", uri, body).await;
     response(status, &body)["MediaSources"][0].clone()
 }
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn sources_without_a_profile(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     probed_heat(&f).await;
     let uri = format!("/Items/{}/PlaybackInfo", f.heat.id);
-    let (status, body) = get(&f, "admin-token", &uri).await;
+    let (status, body) = common::get(&f, "admin-token", &uri).await;
     let info = response(status, &body);
     let session = info["PlaySessionId"].as_str().expect("a session");
     assert_eq!(session.len(), 32);
@@ -121,44 +118,44 @@ async fn sources_without_a_profile(pool: PgPool) {
     assert_eq!(source["MediaStreams"].as_array().map(Vec::len), Some(4));
     let source = first_source(&f, &uri, &json!({})).await;
     assert!(source.get("TranscodingUrl").is_none(), "no profile");
-    let (status, body) = get(&f, "key-token", &uri).await;
+    let (status, body) = common::get(&f, "key-token", &uri).await;
     let source = &response(status, &body)["MediaSources"][0];
     assert_eq!(source["SupportsDirectPlay"], true, "API keys too");
     let unknown = format!("{uri}?mediaSourceId=abc");
     for token in ["admin-token", "key-token"] {
-        let (status, body) = post(&f, token, &unknown, &with_profile("mkv")).await;
+        let (status, body) = common::post(&f, token, &unknown, &with_profile("mkv")).await;
         let info = response(status, &body);
         assert_eq!(info["ErrorCode"], "NoCompatibleStream");
         assert_eq!(info["MediaSources"], json!([]));
         assert!(info.get("PlaySessionId").is_none());
     }
-    let (status, _) = get(
+    let (status, _) = common::get(
         &f,
         "admin-token",
         &format!("/Items/{}/PlaybackInfo", f.movies.id),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "a folder has no sources");
-    let (status, _) = get(&f, "erin-token", &uri).await;
+    let (status, _) = common::get(&f, "erin-token", &uri).await;
     assert_eq!(status, StatusCode::NOT_FOUND, "not in her libraries");
 }
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn a_video_without_a_file(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     let mut virtual_movie =
         common::item(ItemKind::Movie, "/movies/Ronin", "Ronin", Some(&f.movies));
     virtual_movie.path = None;
     virtual_movie.media_type = Some(MediaType::Video);
     common::save_under(&f, &virtual_movie, &f.movies).await;
     let uri = format!("/Items/{}/PlaybackInfo", virtual_movie.id);
-    let (status, body) = get(&f, "admin-token", &uri).await;
+    let (status, body) = common::get(&f, "admin-token", &uri).await;
     assert_eq!(response(status, &body)["ErrorCode"], "NoCompatibleStream");
 }
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn direct_play(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     probed_heat(&f).await;
     let uri = format!("/Items/{}/PlaybackInfo", f.heat.id);
     let source = first_source(&f, &uri, &with_profile("mkv,webm")).await;
@@ -188,7 +185,7 @@ async fn direct_play(pool: PgPool) {
     );
     // The device's reported profile stands in for a missing one.
     let capabilities = json!({"DeviceProfile": profile("mp4")});
-    let (status, _) = post(
+    let (status, _) = common::post(
         &f,
         "admin-token",
         "/Sessions/Capabilities/Full",
@@ -208,7 +205,7 @@ async fn no_backend_no_transcoding(pool: PgPool) {
     let f = common::fixture_without_ffmpeg(pool).await;
     probed_heat(&f).await;
     let uri = format!("/Items/{}/PlaybackInfo", f.heat.id);
-    let (status, body) = post(&f, "admin-token", &uri, &with_profile("mp4")).await;
+    let (status, body) = common::post(&f, "admin-token", &uri, &with_profile("mp4")).await;
     let info = response(status, &body);
     let source = &info["MediaSources"][0];
     assert_eq!(source["SupportsDirectPlay"], false);
@@ -227,10 +224,10 @@ async fn no_backend_no_transcoding(pool: PgPool) {
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn transcoding(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     probed_heat(&f).await;
     let uri = format!("/Items/{}/PlaybackInfo", f.heat.id);
-    let (status, body) = post(&f, "admin-token", &uri, &with_profile("mp4")).await;
+    let (status, body) = common::post(&f, "admin-token", &uri, &with_profile("mp4")).await;
     let info = response(status, &body);
     let source = &info["MediaSources"][0];
     assert_eq!(source["SupportsDirectPlay"], false);
@@ -252,9 +249,9 @@ async fn transcoding(pool: PgPool) {
     ] {
         assert!(url.contains(part), "{part} in {url}");
     }
-    let (status, _) = post(&f, "key-token", &uri, &with_profile("mkv")).await;
+    let (status, _) = common::post(&f, "key-token", &uri, &with_profile("mkv")).await;
     assert_eq!(status, StatusCode::NOT_FOUND, "a profile needs a user");
-    let (status, _) = post(
+    let (status, _) = common::post(
         &f,
         "admin-token",
         &format!("{uri}?liveStreamId=x"),
@@ -262,7 +259,7 @@ async fn transcoding(pool: PgPool) {
     )
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND, "no live streams");
-    let (status, _) = post(
+    let (status, _) = common::post(
         &f,
         "admin-token",
         &format!("{uri}?liveStreamId=%20"),
@@ -274,7 +271,7 @@ async fn transcoding(pool: PgPool) {
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn request_switches(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     probed_heat(&f).await;
     let uri = format!("/Items/{}/PlaybackInfo", f.heat.id);
     let source_id = f.heat.id.as_uuid().simple();
@@ -333,7 +330,7 @@ async fn request_switches(pool: PgPool) {
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn user_limits(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     probed_heat(&f).await;
     let uri = format!("/Items/{}/PlaybackInfo", f.heat.id);
     sqlx::query("UPDATE users SET remote_client_bitrate_limit = 1000000 WHERE username = 'admin'")
@@ -365,7 +362,7 @@ async fn user_limits(pool: PgPool) {
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn audio(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     let mut song = common::item(
         ItemKind::Audio,
         "/movies/song.flac",
@@ -478,7 +475,7 @@ async fn raw(f: &Fixture, method: &str, uri: &str) -> (StatusCode, Option<String
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn live_streams_and_bitrate_test(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     let (status, kind, bytes) = raw(&f, "GET", "/Playback/BitrateTest").await;
     assert_eq!(
         (status, kind.as_deref(), bytes.len()),

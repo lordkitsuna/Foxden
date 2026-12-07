@@ -18,7 +18,6 @@ use sqlx::PgPool;
 use tower::ServiceExt;
 
 use common::Fixture;
-use common::fixture;
 
 struct Answer {
     status: StatusCode,
@@ -97,7 +96,7 @@ fn master(f: &Fixture, query: &str) -> String {
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn a_remux_gets_its_master_playlist(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     hevc_heat(&f).await;
     let source = f.heat.id.as_uuid().simple();
     let query = "&VideoCodec=hevc,h264&AudioCodec=aac,mp3&SegmentContainer=mp4";
@@ -132,7 +131,7 @@ async fn a_remux_gets_its_master_playlist(pool: PgPool) {
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn hls_subtitles_join_the_manifest(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     hevc_heat(&f).await;
     let source = f.heat.id.as_uuid().simple();
     let query = "&VideoCodec=hevc&AudioCodec=aac&SubtitleMethod=Hls&SubtitleStreamIndex=2";
@@ -153,7 +152,7 @@ async fn hls_subtitles_join_the_manifest(pool: PgPool) {
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn refused_requests(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     hevc_heat(&f).await;
     let id = f.heat.id;
     let cases = [
@@ -228,7 +227,7 @@ async fn transcodes_need_ffmpeg(pool: PgPool) {
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn routes_without_a_remux(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     hevc_heat(&f).await;
     let id = f.heat.id;
     let token = Some("admin-token");

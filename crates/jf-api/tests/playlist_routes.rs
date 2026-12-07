@@ -14,13 +14,6 @@ use serde_json::json;
 use sqlx::PgPool;
 
 use common::Fixture;
-use common::add_library;
-use common::fixture;
-use common::get;
-use common::item;
-use common::post;
-use common::save_under;
-use common::send;
 
 /// An album with two songs in a music library.
 struct Music {
@@ -29,18 +22,18 @@ struct Music {
 }
 
 async fn with_music(f: &Fixture) -> Music {
-    let library = add_library(f, "Music", LibraryType::Music).await;
-    let album = item(
+    let library = common::add_library(f, "Music", LibraryType::Music).await;
+    let album = common::item(
         ItemKind::MusicAlbum,
         "/music/Album",
         "Album",
         Some(&library),
     );
-    save_under(f, &album, &library).await;
+    common::save_under(f, &album, &library).await;
     let mut songs = Vec::new();
     for number in 1..=2 {
         let path = format!("/music/Album/{number}.flac");
-        let mut song = item(
+        let mut song = common::item(
             ItemKind::Audio,
             &path,
             &format!("Song {number}"),
@@ -48,7 +41,7 @@ async fn with_music(f: &Fixture) -> Music {
         );
         song.is_folder = false;
         song.media_type = Some(MediaType::Audio);
-        save_under(f, &song, &album).await;
+        common::save_under(f, &song, &album).await;
         songs.push(song);
     }
     Music {
@@ -67,14 +60,14 @@ fn user(f: &Fixture, index: usize) -> String {
 
 /// A JSON 200 response.
 async fn json_ok(f: &Fixture, token: &str, uri: &str) -> Value {
-    let (status, body) = get(f, token, uri).await;
+    let (status, body) = common::get(f, token, uri).await;
     assert_eq!(status, StatusCode::OK, "{uri}: {body}");
     serde_json::from_str(&body).expect("JSON")
 }
 
 /// Creates a playlist; its id.
 async fn create(f: &Fixture, token: &str, body: &Value) -> String {
-    let (status, text) = post(f, token, "/Playlists", body).await;
+    let (status, text) = common::post(f, token, "/Playlists", body).await;
     assert_eq!(status, StatusCode::OK, "{text}");
     let result: Value = serde_json::from_str(&text).expect("JSON");
     result["Id"].as_str().expect("an id").to_owned()
@@ -96,7 +89,7 @@ fn status(result: &(StatusCode, String)) -> StatusCode {
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn create_and_read(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     let music = with_music(&f).await;
     let body = json!({"Name": "Mix", "Ids": [id(&music.songs[1]), id(&music.album)]});
     let mix = create(&f, "admin-token", &body).await;
@@ -136,14 +129,14 @@ async fn create_and_read(pool: PgPool) {
         "ItemIds": [id(&music.songs[1]), id(&music.songs[0])]
     });
     assert_eq!(dto, expected, "the album's songs, without the repeat");
-    let mut photo = item(
+    let mut photo = common::item(
         ItemKind::Photo,
         "/movies/still.jpg",
         "Still",
         Some(&f.movies),
     );
     photo.is_folder = false;
-    save_under(&f, &photo, &f.movies).await;
+    common::save_under(&f, &photo, &f.movies).await;
     let body = json!({"Name": "Odd", "Ids": [id(&photo), id(&music.songs[0])]});
     let odd = create(&f, "admin-token", &body).await;
     let dto = json_ok(&f, "admin-token", &format!("/Playlists/{odd}")).await;
@@ -168,7 +161,7 @@ async fn create_and_read(pool: PgPool) {
             .is_some_and(|path| path.ends_with("Mix1"))
     );
     let uri = format!("/Playlists?name=Films&ids={}&mediaType=Video", id(&f.heat));
-    let (status, text) = send(&f, Method::POST, "admin-token", &uri, None).await;
+    let (status, text) = common::send(&f, Method::POST, "admin-token", &uri, None).await;
     assert_eq!(status, StatusCode::OK, "{text}");
     let films: Value = serde_json::from_str(&text).expect("JSON");
     let films = films["Id"].as_str().expect("an id");
@@ -177,7 +170,7 @@ async fn create_and_read(pool: PgPool) {
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn creation_checks(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     let music = with_music(&f).await;
     let empty = create(&f, "admin-token", &json!({"Name": "Empty"})).await;
     assert_eq!(
@@ -194,16 +187,16 @@ async fn creation_checks(pool: PgPool) {
     assert_eq!(stored(&f, &album).await.media_type, Some(MediaType::Audio));
     let unknown = json!({"Name": "X", "Ids": ["00000000000000000000000000000001"]});
     assert_eq!(
-        status(&post(&f, "admin-token", "/Playlists", &unknown).await),
+        status(&common::post(&f, "admin-token", "/Playlists", &unknown).await),
         StatusCode::BAD_REQUEST
     );
     assert_eq!(
-        status(&post(&f, "admin-token", "/Playlists", &json!({})).await),
+        status(&common::post(&f, "admin-token", "/Playlists", &json!({})).await),
         StatusCode::BAD_REQUEST
     );
     let for_admin = json!({"Name": "Y", "UserId": user(&f, 0)});
     assert_eq!(
-        status(&post(&f, "erin-token", "/Playlists", &for_admin).await),
+        status(&common::post(&f, "erin-token", "/Playlists", &for_admin).await),
         StatusCode::FORBIDDEN
     );
     let kids = create(
@@ -222,23 +215,23 @@ async fn creation_checks(pool: PgPool) {
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn sharing(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     let mix = create(&f, "admin-token", &json!({"Name": "Mix"})).await;
     let erin = user(&f, 1);
-    let (code, body) = get(&f, "erin-token", &format!("/Playlists/{mix}")).await;
+    let (code, body) = common::get(&f, "erin-token", &format!("/Playlists/{mix}")).await;
     assert_eq!(
         (code, body.as_str()),
         (StatusCode::NOT_FOUND, "\"Playlist not found\"")
     );
     let share = format!("/Playlists/{mix}/Users/{erin}");
-    let (code, text) = post(&f, "admin-token", &share, &json!({"CanEdit": false})).await;
+    let (code, text) = common::post(&f, "admin-token", &share, &json!({"CanEdit": false})).await;
     assert_eq!(
         code,
         StatusCode::NO_CONTENT,
         "sharing with a user who can't see it yet: {text}"
     );
     json_ok(&f, "erin-token", &format!("/Playlists/{mix}")).await;
-    let (code, _) = post(&f, "admin-token", &share, &json!({"CanEdit": true})).await;
+    let (code, _) = common::post(&f, "admin-token", &share, &json!({"CanEdit": true})).await;
     assert_eq!(code, StatusCode::NO_CONTENT, "shared again");
     let users = json_ok(&f, "admin-token", &format!("/Playlists/{mix}/Users")).await;
     assert_eq!(
@@ -246,17 +239,17 @@ async fn sharing(pool: PgPool) {
         json!([{"UserId": erin, "CanEdit": true}]),
         "replaced"
     );
-    let (code, _) = post(&f, "admin-token", &share, &json!({})).await;
+    let (code, _) = common::post(&f, "admin-token", &share, &json!({})).await;
     assert_eq!(code, StatusCode::NO_CONTENT, "no CanEdit: false");
     let users = json_ok(&f, "admin-token", &format!("/Playlists/{mix}/Users")).await;
     assert_eq!(users, json!([{"UserId": erin, "CanEdit": false}]));
-    let forbidden = get(&f, "erin-token", &format!("/Playlists/{mix}/Users")).await;
+    let forbidden = common::get(&f, "erin-token", &format!("/Playlists/{mix}/Users")).await;
     assert_eq!(forbidden.0, StatusCode::FORBIDDEN, "the owner only");
     let own = json_ok(&f, "erin-token", &share).await;
     assert_eq!(own, json!({"UserId": erin, "CanEdit": false}));
     let about_admin = format!("/Playlists/{mix}/Users/{}", user(&f, 0));
     assert_eq!(
-        get(&f, "erin-token", &about_admin).await.0,
+        common::get(&f, "erin-token", &about_admin).await.0,
         StatusCode::FORBIDDEN
     );
     let owner_view = json_ok(&f, "admin-token", &share).await;
@@ -267,18 +260,20 @@ async fn sharing(pool: PgPool) {
     );
     let rename = json!({"Name": "Renamed"});
     assert_eq!(
-        status(&post(&f, "erin-token", &format!("/Playlists/{mix}"), &rename).await),
+        status(&common::post(&f, "erin-token", &format!("/Playlists/{mix}"), &rename).await),
         StatusCode::FORBIDDEN
     );
-    let (code, _) = send(&f, Method::DELETE, "erin-token", &share, None).await;
+    let (code, _) = common::send(&f, Method::DELETE, "erin-token", &share, None).await;
     assert_eq!(code, StatusCode::FORBIDDEN, "erin may not edit");
-    let (code, _) = send(&f, Method::DELETE, "admin-token", &share, None).await;
+    let (code, _) = common::send(&f, Method::DELETE, "admin-token", &share, None).await;
     assert_eq!(code, StatusCode::NO_CONTENT);
     assert_eq!(
-        get(&f, "erin-token", &format!("/Playlists/{mix}")).await.0,
+        common::get(&f, "erin-token", &format!("/Playlists/{mix}"))
+            .await
+            .0,
         StatusCode::NOT_FOUND
     );
-    let (code, body) = send(&f, Method::DELETE, "admin-token", &share, None).await;
+    let (code, body) = common::send(&f, Method::DELETE, "admin-token", &share, None).await;
     assert_eq!(
         (code, body.as_str()),
         (StatusCode::NOT_FOUND, "\"User permissions not found\"")
@@ -287,7 +282,7 @@ async fn sharing(pool: PgPool) {
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn updates(pool: PgPool) {
-    let f = fixture(pool).await;
+    let f = common::fixture(pool).await;
     let music = with_music(&f).await;
     let mix = create(
         &f,
@@ -302,7 +297,7 @@ async fn updates(pool: PgPool) {
         "IsPublic": true,
         "Users": [{"UserId": erin, "CanEdit": true}, {"UserId": "00000000000000000000000000000009", "CanEdit": true}]
     });
-    let (code, text) = post(&f, "admin-token", &format!("/Playlists/{mix}"), &update).await;
+    let (code, text) = common::post(&f, "admin-token", &format!("/Playlists/{mix}"), &update).await;
     assert_eq!(code, StatusCode::NO_CONTENT, "{text}");
     assert_eq!(stored(&f, &mix).await.names.name, "Renamed");
     let dto = json_ok(&f, "erin-token", &format!("/Playlists/{mix}")).await;
@@ -313,7 +308,7 @@ async fn updates(pool: PgPool) {
     });
     assert_eq!(dto, expected, "items replaced; unknown users dropped");
     let keep = json!({"IsPublic": false});
-    let (code, _) = post(&f, "erin-token", &format!("/Playlists/{mix}"), &keep).await;
+    let (code, _) = common::post(&f, "erin-token", &format!("/Playlists/{mix}"), &keep).await;
     assert_eq!(code, StatusCode::NO_CONTENT, "an editor may update");
     let dto = json_ok(&f, "erin-token", &format!("/Playlists/{mix}")).await;
     assert_eq!(
@@ -322,11 +317,11 @@ async fn updates(pool: PgPool) {
     );
     let missing = "/Playlists/00000000000000000000000000000001";
     assert_eq!(
-        get(&f, "admin-token", missing).await.0,
+        common::get(&f, "admin-token", missing).await.0,
         StatusCode::NOT_FOUND
     );
     assert_eq!(
-        get(&f, "admin-token", &format!("/Playlists/{}", id(&f.heat)))
+        common::get(&f, "admin-token", &format!("/Playlists/{}", id(&f.heat)))
             .await
             .0,
         StatusCode::NOT_FOUND,

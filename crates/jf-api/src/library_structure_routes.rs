@@ -8,7 +8,7 @@ use axum::http::Method;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Response;
-use axum::routing::on;
+use axum::routing;
 use jf_core::Library;
 use jf_core::LibraryOptions;
 use jf_core::LibraryType;
@@ -38,42 +38,42 @@ pub const LIBRARY_STRUCTURE_ROUTES: &[ApiRoute] = &[
     ApiRoute {
         method: Method::GET,
         path: "/Library/VirtualFolders",
-        endpoint: |filter| on(filter, list),
+        endpoint: |filter| routing::on(filter, list),
     },
     ApiRoute {
         method: Method::POST,
         path: "/Library/VirtualFolders",
-        endpoint: |filter| on(filter, add),
+        endpoint: |filter| routing::on(filter, add),
     },
     ApiRoute {
         method: Method::DELETE,
         path: "/Library/VirtualFolders",
-        endpoint: |filter| on(filter, remove),
+        endpoint: |filter| routing::on(filter, remove),
     },
     ApiRoute {
         method: Method::POST,
         path: "/Library/VirtualFolders/Name",
-        endpoint: |filter| on(filter, rename),
+        endpoint: |filter| routing::on(filter, rename),
     },
     ApiRoute {
         method: Method::POST,
         path: "/Library/VirtualFolders/Paths",
-        endpoint: |filter| on(filter, add_path),
+        endpoint: |filter| routing::on(filter, add_path),
     },
     ApiRoute {
         method: Method::POST,
         path: "/Library/VirtualFolders/Paths/Update",
-        endpoint: |filter| on(filter, update_path),
+        endpoint: |filter| routing::on(filter, update_path),
     },
     ApiRoute {
         method: Method::DELETE,
         path: "/Library/VirtualFolders/Paths",
-        endpoint: |filter| on(filter, remove_path),
+        endpoint: |filter| routing::on(filter, remove_path),
     },
     ApiRoute {
         method: Method::POST,
         path: "/Library/VirtualFolders/LibraryOptions",
-        endpoint: |filter| on(filter, update_options),
+        endpoint: |filter| routing::on(filter, update_options),
     },
 ];
 

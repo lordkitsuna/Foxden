@@ -20,6 +20,7 @@ use jf_media::adaptive_presets::EncodeStart;
 use jf_media::backend_chain::BackendChain;
 use jf_media::backend_chain::FallbackPolicy;
 use jf_media::command_line::TranscodeSettings;
+use jf_media::encoder_preset::EncoderPreset;
 use jf_media::encoder_speeds;
 use jf_media::encoder_speeds::EncoderSpeeds;
 use jf_media::encoder_speeds::SpeedLearning;
@@ -29,7 +30,6 @@ use jf_media::ffmpeg_binary::FfmpegBinary;
 use jf_media::job_pacing::PacingSource;
 use jf_media::transcode_manager;
 use jf_media::transcode_manager::TranscodeManager;
-use jf_media::video_arguments::EncoderPreset;
 
 use crate::ConfigStore;
 use crate::HlsJobs;

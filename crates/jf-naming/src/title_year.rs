@@ -5,8 +5,8 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
+use crate::provider_id;
 use crate::provider_id::ProviderId;
-use crate::provider_id::split_provider_ids;
 
 /// `Title (2018)` at the end of a name.
 static WITH_YEAR: LazyLock<Regex> = LazyLock::new(|| {
@@ -28,7 +28,7 @@ impl TitleYear {
     /// Parses a movie file stem, a movie folder or a series folder name.
     #[must_use]
     pub fn from_name(name: &str) -> Self {
-        let (rest, provider_ids) = split_provider_ids(name);
+        let (rest, provider_ids) = provider_id::split_provider_ids(name);
         if let Some(captures) = WITH_YEAR.captures(&rest) {
             let title = captures.name("title").map_or("", |found| found.as_str());
             if !title.is_empty() {

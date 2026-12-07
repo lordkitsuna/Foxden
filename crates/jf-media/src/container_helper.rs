@@ -69,15 +69,11 @@ fn matches(profile: Option<&str>, negative: bool, input: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::contains_container;
-    use super::contains_container_or_empty;
-    use super::contains_listed;
-    use super::split;
 
     #[test]
     fn splits() {
-        assert_eq!(split(Some("mp4,,m4v,")), ["mp4", "m4v"]);
-        assert!(split(None).is_empty());
+        assert_eq!(super::split(Some("mp4,,m4v,")), ["mp4", "m4v"]);
+        assert!(super::split(None).is_empty());
     }
 
     /// Jellyfin's `ContainerHelperTests`.
@@ -90,11 +86,11 @@ mod tests {
             ("-mp3,mpeg,avi", "mp4,jpg"),
         ] {
             assert!(
-                contains_container(Some(profile), Some(input)),
+                super::contains_container(Some(profile), Some(input)),
                 "{profile} {input}"
             );
             assert!(
-                contains_container_or_empty(Some(profile), input),
+                super::contains_container_or_empty(Some(profile), input),
                 "{profile} {input}"
             );
         }
@@ -109,12 +105,12 @@ mod tests {
             ("-,mp3,", Some(",mp3,")),
         ] {
             assert!(
-                !contains_container(Some(profile), input),
+                !super::contains_container(Some(profile), input),
                 "{profile} {input:?}"
             );
             if let Some(input) = input {
                 assert!(
-                    !contains_container_or_empty(Some(profile), input),
+                    !super::contains_container_or_empty(Some(profile), input),
                     "{profile} {input}"
                 );
             }
@@ -125,22 +121,22 @@ mod tests {
     fn empty_values_differ_between_the_overloads() {
         for profile in [None, Some("")] {
             assert!(
-                contains_container_or_empty(profile, ""),
+                super::contains_container_or_empty(profile, ""),
                 "an empty profile allows all"
             );
-            assert!(contains_container_or_empty(profile, "mp4"));
+            assert!(super::contains_container_or_empty(profile, "mp4"));
             assert!(
-                !contains_container(profile, None),
+                !super::contains_container(profile, None),
                 "an empty input matches nothing"
             );
-            assert!(contains_container(profile, Some("MP4")));
+            assert!(super::contains_container(profile, Some("MP4")));
         }
         assert!(
-            contains_container(Some("-mp4"), None),
+            super::contains_container(Some("-mp4"), None),
             "an exclusion list matches nothing given"
         );
         assert!(
-            contains_container(Some("MKV,webm"), Some("mkv")),
+            super::contains_container(Some("MKV,webm"), Some("mkv")),
             "case is ignored"
         );
     }
@@ -148,10 +144,10 @@ mod tests {
     #[test]
     fn listed_entries_never_exclude() {
         assert!(
-            contains_listed(Some("-h264"), "-h264"),
+            super::contains_listed(Some("-h264"), "-h264"),
             "`-` is part of the name"
         );
-        assert!(!contains_listed(Some("-h264"), "hevc"));
-        assert!(contains_listed(None, "hevc"));
+        assert!(!super::contains_listed(Some("-h264"), "hevc"));
+        assert!(super::contains_listed(None, "hevc"));
     }
 }

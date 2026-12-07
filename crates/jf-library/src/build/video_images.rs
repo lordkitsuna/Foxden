@@ -119,8 +119,6 @@ mod tests {
     use jf_probe::EmbeddedPicture;
     use jf_probe::StreamInfo;
 
-    use super::video_images;
-
     /// A video stream, then a picture per (codec, file name).
     fn probed(files: &[(&str, &str)]) -> (Vec<StreamInfo>, Vec<EmbeddedPicture>) {
         let mut streams = vec![StreamInfo::default()];
@@ -150,7 +148,7 @@ mod tests {
             "Heat",
         );
         let (streams, pictures) = probed(files);
-        video_images(&item, &streams, &pictures, Path::new("/cache"))
+        super::video_images(&item, &streams, &pictures, Path::new("/cache"))
             .into_iter()
             .map(|image| {
                 let name = image
@@ -209,7 +207,7 @@ mod tests {
         streams[2]
             .tags
             .insert("comment".to_owned(), "Cover (front)".to_owned());
-        let images = video_images(&item, &streams, &pictures, Path::new("/c"));
+        let images = super::video_images(&item, &streams, &pictures, Path::new("/c"));
         assert_eq!(images.len(), 1, "a primary only");
         assert_eq!(images[0].data, [2], "the commented picture");
     }
@@ -227,14 +225,15 @@ mod tests {
             None,
         ));
         let (streams, mut pictures) = probed(&[("mjpeg", "cover.jpg"), ("mjpeg", "art.jpg")]);
-        let kinds: Vec<ImageType> = video_images(&item, &streams, &pictures, Path::new("/c"))
-            .iter()
-            .map(|image| image.kind)
-            .collect();
+        let kinds: Vec<ImageType> =
+            super::video_images(&item, &streams, &pictures, Path::new("/c"))
+                .iter()
+                .map(|image| image.kind)
+                .collect();
         assert_eq!(kinds, [ImageType::Backdrop]);
         pictures[1].data.clear();
         assert!(
-            video_images(&item, &streams, &pictures, Path::new("/c")).is_empty(),
+            super::video_images(&item, &streams, &pictures, Path::new("/c")).is_empty(),
             "an incomplete picture is skipped"
         );
     }

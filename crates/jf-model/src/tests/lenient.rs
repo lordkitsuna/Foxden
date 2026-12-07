@@ -1,10 +1,13 @@
 //! `lenient::from_slice`: request bodies read with the server's rules.
 
-use crate::generated::enums::{ProfileConditionType, ProfileConditionValue};
-use crate::generated::objects::{
-    AccessSchedule, ActivityLogEntry, BaseItemDto, GroupUpdate, SyncPlayGroupJoinedUpdate,
-    TranscodingProfile,
-};
+use crate::generated::enums::ProfileConditionType;
+use crate::generated::enums::ProfileConditionValue;
+use crate::generated::objects::AccessSchedule;
+use crate::generated::objects::ActivityLogEntry;
+use crate::generated::objects::BaseItemDto;
+use crate::generated::objects::GroupUpdate;
+use crate::generated::objects::SyncPlayGroupJoinedUpdate;
+use crate::generated::objects::TranscodingProfile;
 use crate::lenient;
 
 #[test]
