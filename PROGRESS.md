@@ -440,6 +440,9 @@ state, queue) and sends them to session list subscribers.
 P14.2a2 moves playing sessions on between reports, stops idle
 playback and serves `/Sessions/Viewing`.
 
+P14.2a3a sends remote control commands (playstate, general, system,
+message) to a session's socket and stops sessions paused too long.
+
 ## Next
-P14.2a3: remote control commands over the WebSocket and the
-inactive-session stop.
+P14.2a3b: `POST /Sessions/{sessionId}/Playing` (play commands with item
+expansion, play access and next-episode autoplay).

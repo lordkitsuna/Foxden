@@ -2995,3 +2995,13 @@ commit hashes here; `git log --oneline` has them.
   control joins next).
 - The P14.2a2 prompt said "every 10 seconds"; Jellyfin's timer runs every
   second and adds one second, which is what we do.
+
+## P14.2a3a Remote control commands
+
+- PLAN: P14.2a3 split into a3a (commands) and a3b (`Play`).
+- jf-api `remote_control` (playstate, general and message commands to a
+  session's latest socket) and their routes in `session_control_routes`:
+  `/Playing/{command}`, `/Command/{command}`, `/System/{command}`,
+  `/Command`, `/Message`.
+- `playback_checks` (was `idle_playback`): the idle check and the
+  `InactiveSessionThreshold` stop; jf-server spawns `run_playback_checks`.

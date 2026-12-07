@@ -555,3 +555,70 @@ async fn playback_reports_reach_session_lists(pool: PgPool) {
         .any(|session| session.get("NowPlayingItem").is_some());
     assert!(!still_playing, "{list}");
 }
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn remote_control_commands_reach_the_session(pool: PgPool) {
+    let f = fixture(pool).await;
+    let mut socket = connect_admin(&f).await;
+    let listed = sessions(&f).await;
+    let target = listed[0]["Id"].as_str().expect("session id").to_owned();
+    let admin = listed[0]["UserId"].clone();
+    let uri = format!("/Sessions/{target}/Playing/Pause?seekPositionTicks=5");
+    assert_eq!(call(&f, "POST", &uri, None).await.0, StatusCode::NO_CONTENT);
+    let playstate = next_of_type(&mut socket, "Playstate").await;
+    assert!(is_message_id(&playstate["MessageId"]), "{playstate}");
+    let data = &playstate["Data"];
+    assert_eq!(data["Command"], "Pause", "{data}");
+    assert_eq!(data["SeekPositionTicks"], 5);
+    assert_eq!(data["ControllingUserId"], admin, "the caller's user");
+    let uri = format!("/Sessions/{target}/Command/GoHome");
+    assert_eq!(call(&f, "POST", &uri, None).await.0, StatusCode::NO_CONTENT);
+    let command = next_of_type(&mut socket, "GeneralCommand").await;
+    assert_eq!(command["Data"]["Name"], "GoHome", "{command}");
+    assert_eq!(command["Data"]["Arguments"], serde_json::json!({}));
+    assert_eq!(command["Data"]["ControllingUserId"], admin);
+    let volume = serde_json::json!({"Name": "SetVolume", "Arguments": {"Volume": "50"}});
+    let uri = format!("/Sessions/{target}/Command");
+    assert_eq!(
+        call(&f, "POST", &uri, Some(volume)).await.0,
+        StatusCode::NO_CONTENT
+    );
+    let command = next_of_type(&mut socket, "GeneralCommand").await;
+    assert_eq!(command["Data"]["Arguments"]["Volume"], "50", "{command}");
+    let message = serde_json::json!({"Text": "Dinner", "TimeoutMs": 5000});
+    let uri = format!("/Sessions/{target}/Message");
+    assert_eq!(
+        call(&f, "POST", &uri, Some(message)).await.0,
+        StatusCode::NO_CONTENT
+    );
+    let shown = next_of_type(&mut socket, "GeneralCommand").await;
+    let data = &shown["Data"];
+    assert_eq!(data["Name"], "DisplayMessage", "{shown}");
+    assert_eq!(
+        data["Arguments"],
+        serde_json::json!({"Header": "Message from Server", "Text": "Dinner", "TimeoutMs": "5000"})
+    );
+    assert_eq!(
+        data["ControllingUserId"],
+        "00000000000000000000000000000000"
+    );
+    for (uri, body, expected) in [
+        (
+            "/Sessions/gone/Command/GoHome".to_owned(),
+            None,
+            StatusCode::NOT_FOUND,
+        ),
+        (
+            format!("/Sessions/{target}/Command/Nope"),
+            None,
+            StatusCode::BAD_REQUEST,
+        ),
+        (
+            format!("/Sessions/{target}/Message"),
+            Some(serde_json::json!({"Header": "x"})),
+            StatusCode::BAD_REQUEST,
+        ),
+    ] {
+        assert_eq!(call(&f, "POST", &uri, body).await.0, expected, "{uri}");
+    }
+}

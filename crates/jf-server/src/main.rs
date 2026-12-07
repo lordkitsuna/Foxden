@@ -198,7 +198,7 @@ fn spawn_library_scans(supervisor: &mut TaskSupervisor, state: &AppState) {
 }
 
 /// Sends the server's own WebSocket messages (changes, progress, stop)
-/// and stops playback that went idle.
+/// and stops idle or long-paused playback.
 fn spawn_server_notifications(supervisor: &mut TaskSupervisor, state: &AppState) {
     let notifying = state.clone();
     supervisor.spawn("server-notifications", |token| async move {
@@ -206,8 +206,8 @@ fn spawn_server_notifications(supervisor: &mut TaskSupervisor, state: &AppState)
         Ok(())
     });
     let checking = state.clone();
-    supervisor.spawn("idle-playback", |token| async move {
-        jf_api::run_idle_playback_check(checking, token).await;
+    supervisor.spawn("playback-checks", |token| async move {
+        jf_api::run_playback_checks(checking, token).await;
         Ok(())
     });
 }

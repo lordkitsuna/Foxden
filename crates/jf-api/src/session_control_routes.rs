@@ -1,7 +1,9 @@
 //! The `SessionController` routes that act on a session rather than list
-//! or set it up: "now viewing" (`ReportViewing`); remote control commands
-//! join in P14.2a3.
+//! or set it up: "now viewing" (`ReportViewing`) and remote control
+//! commands (`remote_control`). Each finds the caller's session first
+//! (`GetSession`), then the target (404).
 
+use axum::extract::Path;
 use axum::extract::State;
 use axum::http::Method;
 use axum::http::StatusCode;
@@ -9,6 +11,12 @@ use axum::response::IntoResponse;
 use axum::response::Response;
 use axum::routing;
 use jf_core::ItemId;
+use jf_model::generated::enums::GeneralCommandType;
+use jf_model::generated::enums::PlaystateCommand;
+use jf_model::generated::objects::GeneralCommand;
+use jf_model::generated::objects::MessageCommand;
+use jf_model::generated::objects::PlaystateRequest;
+use jf_model::generated::objects::SessionInfoDto;
 use uuid::Uuid;
 
 use crate::ApiError;
@@ -17,17 +25,142 @@ use crate::AppState;
 use crate::Authorized;
 use crate::ClientOrigin;
 use crate::DefaultPolicy;
+use crate::JsonBody;
+use crate::JsonBodyRejection;
 use crate::QueryParams;
+use crate::image_routes;
 use crate::item_list;
+use crate::remote_control;
 use crate::session_activity;
 use crate::session_playback;
 
 /// The session control routes.
-pub const SESSION_CONTROL_ROUTES: &[ApiRoute] = &[ApiRoute {
-    method: Method::POST,
-    path: "/Sessions/Viewing",
-    endpoint: |filter| routing::on(filter, report_viewing),
-}];
+pub const SESSION_CONTROL_ROUTES: &[ApiRoute] = &[
+    ApiRoute {
+        method: Method::POST,
+        path: "/Sessions/Viewing",
+        endpoint: |filter| routing::on(filter, report_viewing),
+    },
+    ApiRoute {
+        method: Method::POST,
+        path: "/Sessions/{sessionId}/Playing/{command}",
+        endpoint: |filter| routing::on(filter, send_playstate_command),
+    },
+    ApiRoute {
+        method: Method::POST,
+        path: "/Sessions/{sessionId}/System/{command}",
+        endpoint: |filter| routing::on(filter, send_named_command),
+    },
+    ApiRoute {
+        method: Method::POST,
+        path: "/Sessions/{sessionId}/Command/{command}",
+        endpoint: |filter| routing::on(filter, send_named_command),
+    },
+    ApiRoute {
+        method: Method::POST,
+        path: "/Sessions/{sessionId}/Command",
+        endpoint: |filter| routing::on(filter, send_full_command),
+    },
+    ApiRoute {
+        method: Method::POST,
+        path: "/Sessions/{sessionId}/Message",
+        endpoint: |filter| routing::on(filter, send_message_command),
+    },
+];
+
+/// The caller's session (`RequestHelpers.GetSession`).
+async fn caller_session(
+    state: &AppState,
+    authorized: &Authorized<DefaultPolicy>,
+    origin: &ClientOrigin,
+) -> Result<SessionInfoDto, ApiError> {
+    let info = &authorized.auth.info;
+    session_activity::current_session(state, info, origin.remote_ip).await
+}
+
+/// `POST /Sessions/{sessionId}/Playing/{command}?seekPositionTicks=
+/// &controllingUserId=` (`SendPlaystateCommand`).
+async fn send_playstate_command(
+    authorized: Authorized<DefaultPolicy>,
+    State(state): State<AppState>,
+    origin: ClientOrigin,
+    Path((session_id, command)): Path<(String, String)>,
+    params: QueryParams,
+) -> Result<Response, ApiError> {
+    let command: PlaystateCommand = image_routes::route_number("command", &command)?;
+    let request = PlaystateRequest {
+        command,
+        controlling_user_id: params.get("controllingUserId").map(str::to_owned),
+        seek_position_ticks: params.optional("seekPositionTicks")?,
+    };
+    let caller = caller_session(&state, &authorized, &origin).await?;
+    remote_control::send_playstate(&state, Some(&caller), &session_id, request)?;
+    Ok(StatusCode::NO_CONTENT.into_response())
+}
+
+/// `POST /Sessions/{sessionId}/Command/{command}` (`SendGeneralCommand`)
+/// and `/System/{command}` (`SendSystemCommand`): the command, from the
+/// caller's user.
+async fn send_named_command(
+    authorized: Authorized<DefaultPolicy>,
+    State(state): State<AppState>,
+    origin: ClientOrigin,
+    Path((session_id, command)): Path<(String, String)>,
+) -> Result<Response, ApiError> {
+    let name: GeneralCommandType = image_routes::route_number("command", &command)?;
+    let caller = caller_session(&state, &authorized, &origin).await?;
+    let command = GeneralCommand {
+        name,
+        controlling_user_id: caller.user_id,
+        ..GeneralCommand::default()
+    };
+    remote_control::send_general(&state, &session_id, command)?;
+    Ok(StatusCode::NO_CONTENT.into_response())
+}
+
+/// `POST /Sessions/{sessionId}/Command` (`SendFullGeneralCommand`): the
+/// body's command, from the caller's user.
+async fn send_full_command(
+    authorized: Authorized<DefaultPolicy>,
+    State(state): State<AppState>,
+    origin: ClientOrigin,
+    Path(session_id): Path<String>,
+    body: Result<JsonBody<GeneralCommand>, JsonBodyRejection>,
+) -> Result<Response, ApiError> {
+    let JsonBody(mut command) = body.map_err(|rejection| rejection.for_parameter("command"))?;
+    let caller = caller_session(&state, &authorized, &origin).await?;
+    command.controlling_user_id = caller.user_id;
+    remote_control::send_general(&state, &session_id, command)?;
+    Ok(StatusCode::NO_CONTENT.into_response())
+}
+
+/// `POST /Sessions/{sessionId}/Message` (`SendMessageCommand`): `Text` is
+/// required (400); a blank `Header` becomes "Message from Server".
+async fn send_message_command(
+    authorized: Authorized<DefaultPolicy>,
+    State(state): State<AppState>,
+    origin: ClientOrigin,
+    Path(session_id): Path<String>,
+    body: Result<JsonBody<MessageCommand>, JsonBodyRejection>,
+) -> Result<Response, ApiError> {
+    let JsonBody(mut message) = body.map_err(|rejection| rejection.for_parameter("command"))?;
+    if message.text.is_empty() {
+        return Err(ApiError::Validation(vec![(
+            "Text".to_owned(),
+            vec!["The Text field is required.".to_owned()],
+        )]));
+    }
+    if message
+        .header
+        .as_deref()
+        .is_none_or(|header| header.trim().is_empty())
+    {
+        message.header = Some("Message from Server".to_owned());
+    }
+    caller_session(&state, &authorized, &origin).await?;
+    remote_control::send_message(&state, &session_id, message)?;
+    Ok(StatusCode::NO_CONTENT.into_response())
+}
 
 /// `POST /Sessions/Viewing?sessionId=&itemId=` (`ReportViewing`): the
 /// session (the caller's when none is named) shows the item as
@@ -43,11 +176,10 @@ async fn report_viewing(
     let item_id = params.required("itemId")?;
     let session_id = match params.get("sessionId").filter(|id| !id.is_empty()) {
         Some(id) => id.to_owned(),
-        None => {
-            let info = &authorized.auth.info;
-            let session = session_activity::current_session(&state, info, origin.remote_ip).await?;
-            session.id.unwrap_or_default()
-        }
+        None => caller_session(&state, &authorized, &origin)
+            .await?
+            .id
+            .unwrap_or_default(),
     };
     let id = Uuid::parse_str(item_id).map_err(|_| ApiError::Exception(StatusCode::BAD_REQUEST))?;
     let item = item_list::item(&state, ItemId::from_uuid(id))

@@ -1106,6 +1106,10 @@ are replaced by the GPU pipeline (Phase 16).
     `/Command`, `/Command/{command}`, `/System/{command}`, `/Message`,
     sent over the session's WebSocket; the inactive-session stop
     (`InactiveSessionThreshold`).
+    - P14.2a3a Playstate, general, system and message commands; the
+      inactive-session stop.
+    - P14.2a3b `Play`: item expansion (folders, by-name items, instant
+      mix, shuffle), play access, next-episode autoplay.
 - P14.2b Hide from Continue Watching / Next Up (our extension, the
   user's request 2026-12-07): `POST`/`DELETE /rs/Users/{userId}/Items/
   {itemId}/Hidden` marks a series (or a movie or video, for Continue

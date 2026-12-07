@@ -1224,6 +1224,32 @@ report: `playMethod` defaults to `Transcode`, `repeatMode` to
   DTO, no media source). A missing `itemId` is 400; a malformed or
   unknown one is 400 (Jellyfin: 500 and 400); an unknown session 404.
   Any session may be named, as in Jellyfin.
+
+## Remote control (`/Sessions/{sessionId}/...`)
+
+P14.2a3a (`jf_api::session_control_routes`, `remote_control`). Each
+route first finds the caller's session (`GetSession`), then the target
+by id (ordinal; 404 when gone). `AssertCanControl` checks nothing else:
+any authenticated caller may control any session, as in Jellyfin. The
+message goes to the target's open socket that received data last; a
+session without one gets nothing (still 204). Messages are
+`{"Data":...,"MessageId":"<new>","MessageType":...}`.
+- `Playing/{command}?seekPositionTicks=&controllingUserId=`:
+  `Playstate` with `PlaystateRequest`; `ControllingUserId` is the
+  caller's user (`N`) when it has one, else the query's value.
+- `Command/{command}` and `System/{command}`: `GeneralCommand`
+  `{"Arguments":{},"ControllingUserId":<caller's user or empty>,"Name"}`.
+  `Command` (body `GeneralCommand`): the body's command, with the
+  caller's user. Unknown command names are 400.
+- `Message` (body `MessageCommand`): `Text` is required (400); a blank
+  `Header` becomes `Message from Server`. Sent as `GeneralCommand`
+  `DisplayMessage` with `Arguments` `Header`, `Text` and `TimeoutMs`
+  (text, when given) and the empty `ControllingUserId`.
+- `InactiveSessionThreshold` (minutes, 0 = off): every minute, a playing
+  session paused for longer gets `Playstate` `Stop` with its position as
+  `SeekPositionTicks` and, as controlling user, its own user (`N`) or,
+  for an API key, the empty id in `D` form
+  (`00000000-0000-0000-0000-000000000000`).
 - Start: play count +1, last played now, played only for items with a
   played state and no resume (songs; a video starts unplayed).
 - Progress with a position: `UpdatePlayState` (below). Audio and
