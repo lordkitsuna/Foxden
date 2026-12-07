@@ -1502,6 +1502,30 @@ session without one gets nothing (still 204). Messages are
   allows unlimited guesses of the 32-bit PIN. Unreadable reset files are
   skipped with a warning (Jellyfin fails the request).
 
+## Backups (`/Backup`, administrators, ADR 0029)
+
+P14.4d1 (`jf_api::backup_routes`, `backup_archive`; jf-db `TableExport`).
+- `POST /Backup/Create` (`BackupOptionsDto`, body optional: all false):
+  `<data>/backups/jellyfin-backup-<local yyyyMMddHHmmss>.zip`, refused
+  (500) with less than 5 GiB free there. Entries: `Database/<table>.copy`
+  (each table as `COPY ... TO STDOUT` text, all from one repeatable-read
+  read-only snapshot; only with `Database`), `Config/...` (the whole
+  configuration folder), `Data/...` (the internal data folder without
+  `backups/`, and without the subtitle cache unless `Subtitles`),
+  `Metadata/...` (with `Metadata`), then `manifest.json`: Jellyfin's
+  `ServerVersion`, `BackupEngineVersion` (`rs-1`), `DateCreated`,
+  `DatabaseTables` (our table names, none without `Database`), `Options`,
+  plus `Migrations` (the applied migration versions). Files ending in
+  `.tmp` or `.partial` are skipped. The zip is written beside its name and
+  renamed; a failed backup leaves nothing. Answers the
+  `BackupManifestDto` with `Path`.
+- `GET /Backup`: every `*.zip` in the folder whose manifest reads (ours
+  or Jellyfin's); others are logged and skipped.
+- `GET /Backup/Manifest?path=`: only the file name of `path` counts
+  (inside the backup folder); 404 when there is no such file, 204 when it
+  has no readable manifest.
+- `POST /Backup/Restore`: P14.4d2.
+
 ## Playlists (`/Playlists`, `/Playlists/{playlistId}`, `/Users`)
 
 Ported in P8.7b (`jf_api::playlist_routes`, `playlist_items`; storage

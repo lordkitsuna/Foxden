@@ -13,6 +13,8 @@ mod api_router;
 mod app_state;
 mod authorized;
 mod automatic_progress;
+mod backup_archive;
+mod backup_routes;
 mod branding_options;
 mod branding_routes;
 mod burn_in_files;

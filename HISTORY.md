@@ -3160,3 +3160,18 @@ commit hashes here; `git log --oneline` has them.
 - jf-server's path rewrite now also canonicalizes paths under `/web/`
   (only API templates can match, so files keep their own case), so
   `/web/ConfigurationPages` matches in any case as in ASP.NET.
+
+## P14.4d1 Backups: create, list, read
+
+- ADR 0029 (Jellyfin's routes, file names and manifest; our content:
+  tables as PostgreSQL `COPY` text from one snapshot, configuration and
+  data folders). PLAN: P14.4d split into d1 and d2.
+- jf-db `TableExport` (`Database::begin_export`: repeatable-read
+  read-only transaction, table list, migrations, `COPY ... TO STDOUT`
+  into an async writer). jf-api `backup_archive` (staging folder for the
+  tables, the zip written on a blocking thread and renamed, Jellyfin's
+  5 GiB check) and `backup_routes` (`GET /Backup`, `POST /Backup/Create`,
+  `GET /Backup/Manifest`).
+- New dependencies: `zip` 9.9.0 (MIT; deflate through flate2 and
+  zlib-rs only) and `futures-util` in jf-db (with tokio, now a normal
+  dependency there).

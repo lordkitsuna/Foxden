@@ -480,5 +480,9 @@ save checks). P14.4b serves the Environment routes (the folder browser,
 pages (none), client log uploads, `DisplayContent` and the
 forgot-password PIN (`jf_api::password_reset`, throttled).
 
+P14.4d is split into d1 and d2 (ADR 0029). P14.4d1 creates, lists and
+reads backups (`jf_api::backup_archive`, `backup_routes`; jf-db
+`TableExport`).
+
 ## Next
-P14.4d: backup in our own format (ADR first).
+P14.4d2: restoring a backup at restart (`POST /Backup/Restore`).

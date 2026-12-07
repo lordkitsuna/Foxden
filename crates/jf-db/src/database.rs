@@ -20,6 +20,7 @@ use crate::LinkedChildRepository;
 use crate::PlaybackDecisionRepository;
 use crate::PlaylistAccessRepository;
 use crate::StereoDownmixRepository;
+use crate::TableExport;
 use crate::UserDataRepository;
 use crate::UserRepository;
 
@@ -67,6 +68,14 @@ impl Database {
     #[must_use]
     pub const fn pool(&self) -> &PgPool {
         &self.pool
+    }
+
+    /// A consistent read of every table, for a backup.
+    ///
+    /// # Errors
+    /// The transaction cannot start.
+    pub async fn begin_export(&self) -> Result<TableExport, Error> {
+        TableExport::begin(&self.pool).await
     }
 
     /// Closes the pool, waiting for checked-out connections to return.

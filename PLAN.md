@@ -1160,8 +1160,11 @@ are replaced by the GPU pipeline (Phase 16).
     list, 404), `POST /ClientLog/Document`, `POST
     /Sessions/{sessionId}/Viewing` (`DisplayContent`), `POST
     /Users/ForgotPassword` and `/Pin`.
-  - P14.4d Backup in our own format (ADR first: database dump plus
-    configuration, Jellyfin's routes and manifest shape).
+  - P14.4d Backup in our own format (ADR 0029: zip with Jellyfin's
+    manifest, tables as PostgreSQL `COPY` text, configuration and data).
+    - P14.4d1 Create, list and read backups (`/Backup`, `/Backup/Create`,
+      `/Backup/Manifest`).
+    - P14.4d2 Restore at restart (`/Backup/Restore`).
 
 ### Phase 15: Web client (jf-web, Leptos islands, ADR 0007)
 The layout follows jellyfin-web's overall look; components are rewritten,

@@ -12,6 +12,7 @@ use crate::AppState;
 use crate::RoutePaths;
 use crate::activity_log_routes::ACTIVITY_LOG_ROUTES;
 use crate::api_key_routes::API_KEY_ROUTES;
+use crate::backup_routes::BACKUP_ROUTES;
 use crate::branding_routes::BRANDING_ROUTES;
 use crate::by_name_image_routes::BY_NAME_IMAGE_ROUTES;
 use crate::by_name_routes::BY_NAME_ROUTES;
@@ -98,6 +99,7 @@ use crate::years_routes::YEARS_ROUTES;
 /// endpoints are implemented; tests check each against the OpenAPI spec.
 pub const ROUTE_TABLES: &[&[ApiRoute]] = &[
     API_KEY_ROUTES,
+    BACKUP_ROUTES,
     BRANDING_ROUTES,
     CLIENT_LOG_ROUTES,
     CONFIGURATION_ROUTES,
