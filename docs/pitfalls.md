@@ -854,6 +854,14 @@ SQL were never affected.
   their segments keep the playlist's stem. A worker stopped with `q`
   finalizes a short last segment: the coordinator deletes the last file
   of every chunk that did not finish.
+- `hls_transcode` with a group: a segment is complete once the next one
+  in its chunk exists or its chunk is done, never because a later file
+  exists (another worker may be ahead); the fMP4 header (-1, in no
+  chunk) once it and segment 0 exist. Without that last case a header
+  request waited for the whole group to finish. The current index is
+  the group's frontier; a request is waited for when a worker has taken
+  its segment, however far ahead; a restart does not delete the newest
+  file (the group deletes its own unfinished segments as it stops).
 - Preset changes during playback (ADR 0025, `preset_step`,
   `change_preset`) are judged on segment requests, also for segments
   already written (the usual case when the encoder runs ahead). The old

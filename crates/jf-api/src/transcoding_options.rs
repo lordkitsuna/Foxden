@@ -11,6 +11,12 @@ use serde::Serialize;
 
 /// `AdaptivePresetMargin` by default.
 const DEFAULT_MARGIN: f32 = 2.0;
+/// `SegmentParallelChunkSeconds` by default.
+const DEFAULT_CHUNK_SECONDS: u32 = 60;
+/// Cores per automatic worker, and the most automatic workers.
+const CORES_PER_WORKER: usize = 8;
+const MOST_WORKERS: usize = 4;
+
 /// `AdaptivePresetHoldSeconds` by default.
 const DEFAULT_HOLD_SECONDS: u32 = 60;
 /// Below this a preset could fall behind with the first scene change.
@@ -37,6 +43,13 @@ pub struct TranscodingOptions {
     /// Seconds a preset runs before a slower one is tried (default 60, at
     /// least 1); a faster one may follow after a third of it.
     pub adaptive_preset_hold_seconds: u32,
+    /// ffmpeg workers encoding one HLS playback's chunks side by side
+    /// (ADR 0024): 0 (the default) from the cores, one per 8 up to 4 and
+    /// shared with the encodes already running; 1 turns it off.
+    pub segment_parallel_workers: u32,
+    /// Seconds of segments per worker chunk (default 60, at least one
+    /// segment).
+    pub segment_parallel_chunk_seconds: u32,
 }
 
 impl Default for TranscodingOptions {
@@ -47,6 +60,8 @@ impl Default for TranscodingOptions {
             adaptive_preset_margin: DEFAULT_MARGIN,
             adaptive_preset_during_playback: true,
             adaptive_preset_hold_seconds: DEFAULT_HOLD_SECONDS,
+            segment_parallel_workers: 0,
+            segment_parallel_chunk_seconds: DEFAULT_CHUNK_SECONDS,
         }
     }
 }
@@ -72,6 +87,19 @@ impl TranscodingOptions {
             margin: rule.margin,
             hold: Duration::from_secs(u64::from(self.adaptive_preset_hold_seconds.max(1))),
         })
+    }
+
+    /// Workers for a playback on `cores` cores with `others` encodes
+    /// running (1: one ffmpeg).
+    #[must_use]
+    pub fn segment_workers(&self, cores: usize, others: usize) -> usize {
+        match self.segment_parallel_workers {
+            0 => {
+                let host = (cores / CORES_PER_WORKER).clamp(1, MOST_WORKERS);
+                (host / (others + 1)).max(1)
+            }
+            workers => usize::try_from(workers).unwrap_or(1),
+        }
     }
 
     /// The policy; an unknown value counts as `Ffmpeg`, so no typo turns
@@ -149,5 +177,28 @@ mod tests {
         };
         let rule = steps.playback_steps().expect("on");
         assert_eq!(rule.hold.as_secs(), 1, "at least a second");
+    }
+
+    #[test]
+    fn segment_workers() {
+        let automatic = TranscodingOptions::default();
+        assert_eq!(
+            automatic.segment_workers(2, 0),
+            1,
+            "small hosts keep one ffmpeg"
+        );
+        assert_eq!(automatic.segment_workers(16, 0), 2);
+        assert_eq!(automatic.segment_workers(64, 0), 4, "at most 4");
+        assert_eq!(
+            automatic.segment_workers(32, 1),
+            2,
+            "shared with a running encode"
+        );
+        assert_eq!(automatic.segment_workers(32, 7), 1);
+        let fixed = TranscodingOptions {
+            segment_parallel_workers: 3,
+            ..TranscodingOptions::default()
+        };
+        assert_eq!(fixed.segment_workers(2, 5), 3, "as set");
     }
 }

@@ -486,3 +486,97 @@ async fn presets_change_at_segment_boundaries(pool: PgPool) {
         logged_commands(&f)
     );
 }
+
+fn parallel_options() -> TranscodingOptions {
+    TranscodingOptions {
+        segment_parallel_workers: 2,
+        segment_parallel_chunk_seconds: 10,
+        ..TranscodingOptions::default()
+    }
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn segment_parallel_workers_make_one_continuous_stream(pool: PgPool) {
+    let Some(f) = common::fixture_with_real_ffmpeg(pool).await else {
+        return;
+    };
+    let temp = tempfile::tempdir().expect("temp dir");
+    common::store_as_heat(&f, &common::make_source(temp.path(), 600)).await;
+    f.config
+        .save_transcoding(parallel_options())
+        .expect("saved");
+    let urls = segment_urls(&f, "p").await;
+    // The header and segments 0-24: five chunks of five 2 s segments.
+    let mut joined = Vec::new();
+    for url in urls.iter().take(26) {
+        let (status, bytes) = fetch(&f, Method::GET, url).await;
+        assert_eq!(status, StatusCode::OK, "{url}");
+        joined.extend(bytes);
+    }
+    let jobs = f.transcodes.active_jobs();
+    assert_eq!(jobs.len(), 1, "one job for the playback");
+    assert!(jobs[0].is_parallel(), "run by a group");
+    let commands = logged_commands(&f);
+    for first in [0, 5, 10, 15, 20] {
+        assert!(
+            commands
+                .iter()
+                .any(|command| command.contains(&format!("-start_number {first} "))),
+            "a worker for chunk {first}: {commands:?}"
+        );
+    }
+    assert!(
+        commands.iter().all(
+            |command| !command.contains("-noaccurate_seek") && command.contains(" -threads 1 ")
+        ),
+        "exact seeks, the cores split: {commands:?}"
+    );
+    let folder = temp.path().to_path_buf();
+    let (errors, gaps) = tokio::task::spawn_blocking(move || decode_problems(&joined, &folder))
+        .await
+        .expect("probed");
+    assert_eq!(errors, "", "the chunks decode with the first header");
+    assert!(gaps.is_empty(), "no gap where chunks meet: {gaps:?}");
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn a_segment_parallel_group_restarts_at_a_far_seek(pool: PgPool) {
+    let Some(f) = common::fixture_with_real_ffmpeg(pool).await else {
+        return;
+    };
+    let temp = tempfile::tempdir().expect("temp dir");
+    common::store_as_heat(&f, &common::make_source(temp.path(), 600)).await;
+    f.config
+        .save_transcoding(parallel_options())
+        .expect("saved");
+    let urls = segment_urls(&f, "p").await;
+    // Right after the header the first worker is alone on chunk 0 (the
+    // others wait for its first segment), far from segment 280.
+    let (status, header) = fetch(&f, Method::GET, &urls[0]).await;
+    assert_eq!(status, StatusCode::OK);
+    let first = Arc::clone(&f.transcodes.active_jobs()[0]);
+    assert!(
+        first.chunk_status(280).is_none(),
+        "nobody has taken segment 280 yet"
+    );
+    let (status, bytes) = fetch(&f, Method::GET, &urls[281]).await;
+    assert_eq!(status, StatusCode::OK, "{}", urls[281]);
+    let jobs = f.transcodes.active_jobs();
+    assert_eq!(jobs.len(), 1, "the first group was stopped");
+    assert!(!Arc::ptr_eq(&first, &jobs[0]), "a new group");
+    assert_eq!(
+        jobs[0].parallel_frontier().map(|frontier| frontier >= 280),
+        Some(true)
+    );
+    let mut joined = header;
+    joined.extend(bytes);
+    assert_eq!(probe_streams(&joined, temp.path()), "h264\naac,2");
+    assert!(
+        logged_commands(&f)
+            .iter()
+            .any(|command| command.contains("-ss 00:09:20.000 -i ")
+                && command.contains("-start_number 280 ")),
+        "an exact seek to 560 s: {:?}",
+        logged_commands(&f)
+    );
+}

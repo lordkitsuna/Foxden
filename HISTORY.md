@@ -2696,3 +2696,16 @@ commit hashes here; `git log --oneline` has them.
   being renamed with the playlist); a real 2-worker group of 4 chunks
   joining frame for frame; a stopped group leaving only whole segments
   (fails if the unfinished segments are kept).
+
+## P12.3a6b: segment-parallel HLS encoding, on by default
+- jf-api `TranscodingOptions`: `SegmentParallelWorkers` (0: one per 8
+  cores up to 4, shared with running encodes; 1: off) and
+  `SegmentParallelChunkSeconds` (60).
+- jf-api `hls_transcode`: `parallel_plan` (HLS VOD video encodes with more
+  than one chunk left; threads split across workers; no speed learning
+  or preset changes), `ChunkCommandParts`, `WorkerLogs`; completeness,
+  the current index and restarts from the chunks.
+- Tests: worker counts; a 2-worker HLS playback across five chunks
+  decoding with the first header and no frame gap; a far seek restarting
+  the group with an exact seek. They found the header request waiting
+  for the whole group to finish, now fixed.

@@ -20,6 +20,8 @@ use jf_core::md5_guid;
 use jf_core::mime_types;
 use jf_media::EncodingJob;
 use jf_media::adaptive_presets::PresetChoice;
+use jf_media::command_line::ChunkFiles;
+use jf_media::command_line::ChunkOutput;
 use jf_media::command_line::CommandLine;
 use jf_media::command_line::HlsOutput;
 use jf_media::command_line::TranscodeSettings;
@@ -31,6 +33,8 @@ use jf_media::job_pacing::JobPacing;
 use jf_media::job_pacing::PacedStream;
 use jf_media::job_pacing::StreamInput;
 use jf_media::media_source::MediaProtocol;
+use jf_media::segment_workers::Chunk;
+use jf_media::segment_workers::ParallelPlan;
 use jf_media::transcode_manager;
 use jf_media::transcode_manager::JobFiles;
 use jf_media::transcode_manager::JobStart;
@@ -128,6 +132,9 @@ impl Output {
         if job.has_exited() {
             return None;
         }
+        if let Some(frontier) = job.parallel_frontier() {
+            return Some(frontier);
+        }
         let file = self.last_file().await?;
         let stem = file.file_stem()?.to_string_lossy().into_owned();
         stem.get(self.stem().len()..)?.parse().ok()
@@ -186,10 +193,14 @@ pub async fn segment(
     }
     let current = output.current_index(&manager).await;
     let gap = WAITABLE_SECONDS / request.segment_length.max(1);
+    // A segment-parallel group's worker may already have taken it.
+    let taken = manager
+        .job_for_path(&output.playlist, TranscodingJobKind::Hls)
+        .is_some_and(|running| running.chunk_status(request.segment_id).is_some());
     let restart = match current {
         _ if request.segment_id == -1 => true,
         None => true,
-        Some(index) => request.segment_id < index || request.segment_id - index > gap,
+        Some(index) => request.segment_id < index || (!taken && request.segment_id - index > gap),
     };
     let running = if restart {
         let started = restart_at(call, &mut job, &ffmpeg, &output, &request, current).await?;
@@ -223,6 +234,10 @@ async fn restart_at(
     );
     let manager = &call.state.transcodes;
     let device = job.request.device_id.clone().unwrap_or_default();
+    // A group deletes its own unfinished segments when it stops.
+    let group = manager
+        .job_for_path(&output.playlist, TranscodingJobKind::Hls)
+        .is_some_and(|running| running.is_parallel());
     manager
         .kill_jobs(
             &device,
@@ -231,6 +246,7 @@ async fn restart_at(
         )
         .await;
     if current.is_some()
+        && !group
         && let Some(last) = output.last_file().await
     {
         let _ = tokio::fs::remove_file(&last).await;
@@ -367,13 +383,15 @@ async fn start(
         event_playlist: at.event_playlist,
         start_number: i64::from(at.start_number),
     });
-    let log_folder = state.environment.paths.log_dir.clone();
-    let _ = tokio::fs::create_dir_all(&log_folder).await;
-    let source_id = job
-        .request
-        .media_source_id
-        .clone()
-        .unwrap_or_else(|| job.media_source.id.clone());
+    let logs = WorkerLogs::of(state, job);
+    let _ = tokio::fs::create_dir_all(&logs.folder).await;
+    let log_file = logs.next_file();
+    let parallel = parallel_plan(state, job, &at, &settings, ffmpeg, output, logs);
+    let (learning, playback_steps) = if parallel.is_some() {
+        (None, None)
+    } else {
+        (encoder.learning, encoder.playback_steps)
+    };
     let start = JobStart {
         identity: JobIdentity {
             kind: TranscodingJobKind::Hls,
@@ -385,16 +403,16 @@ async fn start(
         command: FfmpegCommand {
             arguments,
             working_directory: None,
-            log_file: transcode_manager::ffmpeg_log_file(&log_folder, log_prefix(job), &source_id),
+            log_file,
             runtime_ticks: job.media_source.run_time_ticks,
             start_ticks: job.request.start_time_ticks,
         },
         wait_for: at.wait_for,
         settle: Duration::ZERO,
         pacing: JobPacing::for_stream(&paced_stream(job, at.segment_length)),
-        learning: encoder.learning,
-        playback_steps: encoder.playback_steps,
-        parallel: None,
+        learning,
+        playback_steps,
+        parallel,
     };
     state
         .transcodes
@@ -404,6 +422,146 @@ async fn start(
             tracing::error!("{error}");
             ApiError::Exception(StatusCode::INTERNAL_SERVER_ERROR)
         })
+}
+
+const TICKS_PER_SECOND: i64 = 10_000_000;
+
+/// Where a job's ffmpeg (or each of its workers) logs.
+#[derive(Debug, Clone)]
+struct WorkerLogs {
+    folder: PathBuf,
+    prefix: &'static str,
+    source_id: String,
+}
+
+impl WorkerLogs {
+    fn of(state: &AppState, job: &EncodingJob) -> Self {
+        Self {
+            folder: state.environment.paths.log_dir.clone(),
+            prefix: log_prefix(job),
+            source_id: job
+                .request
+                .media_source_id
+                .clone()
+                .unwrap_or_else(|| job.media_source.id.clone()),
+        }
+    }
+
+    /// A new log file's path.
+    fn next_file(&self) -> PathBuf {
+        transcode_manager::ffmpeg_log_file(&self.folder, self.prefix, &self.source_id)
+    }
+}
+
+/// What a chunk's command is made from.
+struct ChunkCommandParts {
+    job: EncodingJob,
+    settings: TranscodeSettings,
+    version: Vec<u32>,
+    playlist: PathBuf,
+    segment_length: i32,
+    threads: usize,
+    /// The group's first segment (its chunk writes the shared files).
+    first: i32,
+    logs: WorkerLogs,
+}
+
+impl ChunkCommandParts {
+    /// The worker's command for `chunk`.
+    fn command(&self, chunk: Chunk) -> FfmpegCommand {
+        let segment_ticks = i64::from(self.segment_length) * TICKS_PER_SECOND;
+        let line = CommandLine {
+            job: &self.job,
+            settings: &self.settings,
+            ffmpeg_version: &self.version,
+        };
+        let start_ticks = i64::from(chunk.first) * segment_ticks;
+        let files = if chunk.first == self.first {
+            ChunkFiles::Shared
+        } else {
+            ChunkFiles::Own
+        };
+        let chunk_output = ChunkOutput {
+            start_ticks,
+            end_ticks: chunk
+                .count
+                .map(|count| i64::from(chunk.first + count) * segment_ticks),
+            threads: self.threads,
+            files,
+        };
+        let hls = HlsOutput {
+            playlist: &self.playlist,
+            segment_length: self.segment_length,
+            event_playlist: false,
+            start_number: i64::from(chunk.first),
+        };
+        FfmpegCommand {
+            arguments: line.hls_chunk(hls, chunk_output),
+            working_directory: None,
+            log_file: self.logs.next_file(),
+            runtime_ticks: self.job.media_source.run_time_ticks,
+            start_ticks: Some(start_ticks),
+        }
+    }
+}
+
+/// The segment-parallel plan for a job starting `at` (ADR 0024): HLS VOD
+/// video encodes with more than one chunk to go, when the host has room
+/// for several workers; their threads split the cores.
+fn parallel_plan(
+    state: &AppState,
+    job: &EncodingJob,
+    at: &StartAt,
+    settings: &TranscodeSettings,
+    ffmpeg: &FfmpegBinary,
+    output: &Output,
+    logs: WorkerLogs,
+) -> Option<ParallelPlan> {
+    let encodes = job.is_video_request && job.video_stream.is_some() && !job.copies_video();
+    if at.event_playlist || !encodes {
+        return None;
+    }
+    let options = state.config.transcoding();
+    let cores = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
+    let workers = options.segment_workers(cores, state.transcodes.active_jobs().len());
+    let runtime = job.media_source.run_time_ticks.filter(|ticks| *ticks > 0)?;
+    let length = at.segment_length.max(1);
+    let segment_ticks = i64::from(length) * TICKS_PER_SECOND;
+    let end = i32::try_from((runtime + segment_ticks - 1) / segment_ticks).ok()?;
+    let chunk_seconds = i32::try_from(options.segment_parallel_chunk_seconds).unwrap_or(i32::MAX);
+    let chunk_segments = (chunk_seconds / length).max(1);
+    let first = at.start_number;
+    if workers < 2 || end - first <= chunk_segments {
+        return None;
+    }
+    tracing::info!(
+        workers,
+        chunk_segments,
+        first,
+        end,
+        "segment-parallel encode"
+    );
+    let parts = ChunkCommandParts {
+        job: job.clone(),
+        settings: settings.clone(),
+        version: ffmpeg.version.clone(),
+        playlist: output.playlist.clone(),
+        segment_length: length,
+        threads: (cores / workers).max(1),
+        first,
+        logs,
+    };
+    let segments = output.clone();
+    Some(ParallelPlan {
+        workers,
+        chunk_segments,
+        first,
+        end,
+        first_start_ticks: i64::from(first) * segment_ticks,
+        segment_ticks,
+        command: Arc::new(move |chunk| parts.command(chunk)),
+        segment_path: Arc::new(move |index| segments.segment(index)),
+    })
 }
 
 /// How a job's encoder preset is chosen, learned and changed.
@@ -558,6 +716,25 @@ async fn wait_until_complete(output: &Output, index: i32, running: &TranscodingJ
     let path = output.segment(index);
     let next = output.segment(index + 1);
     let exists = |path: &Path| std::fs::metadata(path).is_ok();
+    if running.is_parallel() {
+        // A chunk's segment is complete once the next one in the same
+        // chunk exists, or its worker has finished; the fMP4 header (-1,
+        // in no chunk) once it and segment 0 exist.
+        while !running.has_exited() {
+            let complete = match running.chunk_status(index) {
+                Some(chunk) => chunk.done || (index + 1 < chunk.end && exists(&next)),
+                None => index < 0 && exists(&next),
+            };
+            if exists(&path) && complete {
+                return;
+            }
+            tokio::select! {
+                () = tokio::time::sleep(SEGMENT_POLL) => {}
+                () = running.wait_exit() => {}
+            }
+        }
+        return;
+    }
     if exists(&path) && !running.has_exited() {
         let file = output.last_file().await;
         let current = file.as_deref().and_then(Path::file_stem).and_then(|stem| {

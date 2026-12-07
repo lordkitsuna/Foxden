@@ -39,3 +39,14 @@ with the GPU pipeline do not use it.
   segment 20, with the same CPU. The step waits for a host with many
   cores to benchmark on; it stays off by default whatever the outcome
   until such numbers favour it.
+- 2026-12-06 (P12.3a6a, P12.3a6b): built, and on by default at the
+  user's request: most servers have far more cores than the dev
+  container. `SegmentParallelWorkers` 0 (the default) gives one worker
+  per 8 cores, at most 4, divided among the encodes already running, so
+  hosts under 16 cores keep one ffmpeg; `SegmentParallelChunkSeconds`
+  (60) sets the chunk length. Groups run HLS VOD video encodes with more
+  than one chunk left; each worker gets the cores divided by the workers
+  as `-threads`. Chunks seek exactly and end with `-to` so that they meet
+  on the segment grid (docs/pitfalls.md). Groups do not learn speeds or
+  change presets during playback (ADR 0025), since one worker's speed is
+  not the playback's. Still unmeasured on a many-core host.
