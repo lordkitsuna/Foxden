@@ -3124,3 +3124,19 @@ commit hashes here; `git log --oneline` has them.
   logs and `/System/Logs/Log` serves them decompressed.
 - New dependency: `zstd` 0.14.5 (BSD-3-Clause; builds the bundled C
   libzstd through zstd-sys with the system C compiler).
+
+## P14.4a Configuration routes
+
+- PLAN: P14.4 split into a (configuration), b (environment), c (small
+  leftovers: configuration pages, client logs, `DisplayContent`, forgot
+  password) and d (backup); Devices was already done.
+- jf-api `configuration_routes` (the six `ConfigurationController`
+  operations plus a hidden `GET /System/Configuration/Branding`, because
+  ASP.NET picks routes by method before the literal segment and axum
+  does not), `named_configuration` (network, encoding, branding,
+  metadata, xbmcmetadata, subtitles, livetv, database; `<key>.toml` via
+  `ConfigStore::named`/`save_named`), `json_overlay` (bodies over the
+  constructor defaults, as `System.Text.Json` fills a new object) and the
+  constructor defaults in `config_defaults`. Saves check new cache,
+  metadata and transcode folders and refuse a new encoder path, as
+  Jellyfin does.

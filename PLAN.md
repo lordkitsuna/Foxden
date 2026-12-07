@@ -1149,6 +1149,19 @@ are replaced by the GPU pipeline (Phase 16).
       and served by `/System/Logs`.
 - P14.4 Remaining admin endpoints: Configuration, Environment, Devices,
   Dashboard, Backup (our own format), ClientLog.
+  (Devices is done since P4/P8.) Split:
+  - P14.4a Configuration (`/System/Configuration`, the named
+    configurations Jellyfin registers: network, encoding, branding,
+    metadata, xbmcmetadata, subtitles, livetv, database; default metadata
+    options; branding update), with Jellyfin's side effects on save.
+  - P14.4b Environment: the directory browser (drives, folder contents,
+    parent path, path validation, network shares, default browser).
+  - P14.4c Small leftovers: `/web/ConfigurationPage(s)` (no plugins: empty
+    list, 404), `POST /ClientLog/Document`, `POST
+    /Sessions/{sessionId}/Viewing` (`DisplayContent`), `POST
+    /Users/ForgotPassword` and `/Pin`.
+  - P14.4d Backup in our own format (ADR first: database dump plus
+    configuration, Jellyfin's routes and manifest shape).
 
 ### Phase 15: Web client (jf-web, Leptos islands, ADR 0007)
 The layout follows jellyfin-web's overall look; components are rewritten,

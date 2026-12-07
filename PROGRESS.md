@@ -472,6 +472,10 @@ task, jf-images `SplashscreenBuilder`).
 P14.3c3 archives old logs in one zstd file instead of deleting them, at
 the user's request (ADR 0028, switch `LogArchive`); P14.3 is done.
 
+P14.4 is split into a-d in PLAN.md. P14.4a serves `/System/Configuration`
+and the named configurations (`jf_api::configuration_routes`,
+`named_configuration`: Jellyfin's defaults, bodies read over them, the
+save checks).
+
 ## Next
-P14.4: the remaining admin endpoints (Configuration, Environment,
-Devices, Dashboard, Backup, ClientLog); split it in PLAN.md first.
+P14.4b: the Environment routes (directory browser).

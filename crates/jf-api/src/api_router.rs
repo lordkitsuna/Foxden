@@ -16,6 +16,8 @@ use crate::branding_routes::BRANDING_ROUTES;
 use crate::by_name_image_routes::BY_NAME_IMAGE_ROUTES;
 use crate::by_name_routes::BY_NAME_ROUTES;
 use crate::collection_routes::COLLECTION_ROUTES;
+use crate::configuration_routes::CONFIGURATION_ROUTES;
+use crate::configuration_routes::HIDDEN_CONFIGURATION_ROUTES;
 use crate::device_override_routes::DEVICE_OVERRIDE_ROUTES;
 use crate::device_routes::DEVICE_ROUTES;
 use crate::display_preferences_routes::DISPLAY_PREFERENCES_ROUTES;
@@ -93,6 +95,7 @@ use crate::years_routes::YEARS_ROUTES;
 pub const ROUTE_TABLES: &[&[ApiRoute]] = &[
     API_KEY_ROUTES,
     BRANDING_ROUTES,
+    CONFIGURATION_ROUTES,
     BY_NAME_IMAGE_ROUTES,
     BY_NAME_ROUTES,
     DEVICE_ROUTES,
@@ -156,6 +159,7 @@ pub const ROUTE_TABLES: &[&[ApiRoute]] = &[
 /// Mounted like the others; not counted as spec coverage.
 pub const HIDDEN_ROUTE_TABLES: &[&[ApiRoute]] = &[
     HIDDEN_ITEMS_ROUTES,
+    HIDDEN_CONFIGURATION_ROUTES,
     HIDDEN_ITEM_USER_DATA_ROUTES,
     HIDDEN_PLAYED_ITEMS_ROUTES,
     HIDDEN_PLAYBACK_REPORT_ROUTES,

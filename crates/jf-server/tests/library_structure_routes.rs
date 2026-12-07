@@ -682,3 +682,33 @@ async fn a_full_scan_draws_the_splashscreen(pool: PgPool) {
     );
     shutdown.cancel();
 }
+
+/// Routing ignores case: `branding` in any case reaches the literal
+/// `Branding` routes (the update keeps the uploaded splashscreen).
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn branding_configuration_in_any_case(pool: PgPool) {
+    let fixture = fixture(pool).await;
+    let mut branding = (*fixture.state.config.branding()).clone();
+    branding.splashscreen_location = Some("/data/upload.png".to_owned());
+    fixture.state.config.save_branding(branding).expect("saves");
+    let update = json!({"LoginDisclaimer": "Hi"});
+    let response = send(
+        &fixture,
+        "POST",
+        "/System/Configuration/branding",
+        Some(update),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+    let response = send(&fixture, "GET", "/system/configuration/BRANDING", None).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let branding = json_of(response).await;
+    assert_eq!(branding["LoginDisclaimer"], "Hi", "{branding}");
+    assert_eq!(branding["SplashscreenLocation"], "/data/upload.png", "kept");
+    let response = send(&fixture, "GET", "/System/Configuration/Encoding", None).await;
+    assert_eq!(
+        response.status(),
+        StatusCode::OK,
+        "other keys still reach {{key}}"
+    );
+}

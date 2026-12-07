@@ -6,13 +6,26 @@
 
 use std::thread;
 
+use jf_model::generated::enums::DatabaseLockingBehaviorTypes;
+use jf_model::generated::enums::DeinterlaceMethod;
+use jf_model::generated::enums::DownMixStereoAlgorithms;
+use jf_model::generated::enums::HardwareAccelerationType;
 use jf_model::generated::enums::ImageResolution;
 use jf_model::generated::enums::ProcessPriorityClass;
+use jf_model::generated::enums::TonemappingAlgorithm;
+use jf_model::generated::enums::TonemappingMode;
+use jf_model::generated::enums::TonemappingRange;
 use jf_model::generated::enums::TrickplayScanBehavior;
+use jf_model::generated::objects::DatabaseConfigurationOptions;
+use jf_model::generated::objects::EncodingOptions;
+use jf_model::generated::objects::LiveTvOptions;
+use jf_model::generated::objects::MetadataConfiguration;
 use jf_model::generated::objects::MetadataOptions;
 use jf_model::generated::objects::NetworkConfiguration;
 use jf_model::generated::objects::ServerConfiguration;
+use jf_model::generated::objects::SubtitleOptions;
 use jf_model::generated::objects::TrickplayOptions;
+use jf_model::generated::objects::XbmcMetadataOptions;
 
 /// `NetworkConfiguration.DefaultHttpPort`.
 pub const DEFAULT_HTTP_PORT: i32 = 8096;
@@ -90,6 +103,110 @@ fn metadata_options() -> Vec<MetadataOptions> {
         options("Season", &[], &[]),
         options("Episode", &[], &[]),
     ]
+}
+
+/// `new MetadataOptions()` (`/System/Configuration/MetadataOptions/Default`).
+#[must_use]
+pub fn default_metadata_options() -> MetadataOptions {
+    MetadataOptions {
+        item_type: None,
+        disabled_metadata_fetchers: Some(Vec::new()),
+        disabled_image_fetchers: Some(Vec::new()),
+        disabled_metadata_savers: Some(Vec::new()),
+        local_metadata_reader_order: Some(Vec::new()),
+        metadata_fetcher_order: Some(Vec::new()),
+        image_fetcher_order: Some(Vec::new()),
+    }
+}
+
+/// `new EncodingOptions()`, with our downmix default (ADR 0011).
+#[must_use]
+pub fn encoding_options() -> EncodingOptions {
+    EncodingOptions {
+        down_mix_audio_boost: 2.0,
+        down_mix_stereo_algorithm: DownMixStereoAlgorithms::Dave750,
+        max_muxing_queue_size: 2048,
+        throttle_delay_seconds: 180,
+        segment_keep_seconds: 720,
+        encoding_thread_count: -1,
+        vaapi_device: Some("/dev/dri/renderD128".to_owned()),
+        qsv_device: Some(String::new()),
+        tonemapping_algorithm: TonemappingAlgorithm::Bt2390,
+        tonemapping_mode: TonemappingMode::Auto,
+        tonemapping_range: TonemappingRange::Auto,
+        tonemapping_peak: 100.0,
+        vpp_tonemapping_brightness: 16.0,
+        vpp_tonemapping_contrast: 1.0,
+        h264_crf: 23,
+        h265_crf: 28,
+        deinterlace_method: DeinterlaceMethod::Yadif,
+        enable_decoding_color_depth10_hevc: true,
+        enable_decoding_color_depth10_vp9: true,
+        enable_enhanced_nvdec_decoder: true,
+        prefer_system_native_hw_decoder: true,
+        enable_hardware_encoding: true,
+        enable_subtitle_extraction: true,
+        allow_on_demand_metadata_based_keyframe_extraction_for_extensions: Some(strings(&["mkv"])),
+        hardware_decoding_codecs: Some(strings(&["h264", "vc1"])),
+        hardware_acceleration_type: HardwareAccelerationType::None,
+        ..EncodingOptions::default()
+    }
+}
+
+/// `new MetadataConfiguration()` (the `metadata` named configuration).
+#[must_use]
+pub fn metadata_configuration() -> MetadataConfiguration {
+    MetadataConfiguration {
+        use_file_creation_time_for_date_added: true,
+    }
+}
+
+/// `new XbmcMetadataOptions()` (`xbmcmetadata`).
+#[must_use]
+pub fn xbmc_metadata_options() -> XbmcMetadataOptions {
+    XbmcMetadataOptions {
+        release_date_format: "yyyy-MM-dd".to_owned(),
+        save_image_paths_in_nfo: true,
+        enable_path_substitution: true,
+        ..XbmcMetadataOptions::default()
+    }
+}
+
+/// `new SubtitleOptions()` (`subtitles`).
+#[must_use]
+pub fn subtitle_options() -> SubtitleOptions {
+    SubtitleOptions {
+        download_languages: Some(Vec::new()),
+        skip_if_audio_track_matches: true,
+        require_perfect_match: true,
+        ..SubtitleOptions::default()
+    }
+}
+
+/// `new LiveTvOptions()` (`livetv`).
+#[must_use]
+pub fn live_tv_options() -> LiveTvOptions {
+    LiveTvOptions {
+        tuner_hosts: Some(Vec::new()),
+        listing_providers: Some(Vec::new()),
+        media_locations_created: Some(Vec::new()),
+        recording_post_processor_arguments: Some("\"{path}\"".to_owned()),
+        save_recording_nfo: true,
+        save_recording_images: true,
+        ..LiveTvOptions::default()
+    }
+}
+
+/// The `database` named configuration: Jellyfin writes its SQLite
+/// provider's name; this server stores its data in PostgreSQL (ADR 0012:
+/// a corrected value, no client reads it).
+#[must_use]
+pub fn database_configuration_options() -> DatabaseConfigurationOptions {
+    DatabaseConfigurationOptions {
+        database_type: "PostgreSQL".to_owned(),
+        locking_behavior: DatabaseLockingBehaviorTypes::NoLock,
+        custom_provider_options: None,
+    }
 }
 
 /// `new TrickplayOptions()`.

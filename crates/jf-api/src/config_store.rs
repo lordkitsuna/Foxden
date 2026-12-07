@@ -36,8 +36,8 @@ const NETWORK_FILE: &str = "network.toml";
 const BRANDING_FILE: &str = "branding.toml";
 const EXTENSIONS_FILE: &str = "extensions.toml";
 const TRANSCODING_FILE: &str = "transcoding.toml";
-/// The `encoding` named configuration; read when present, never written
-/// here (Phase 12 sets Jellyfin's defaults and writes it).
+/// The `encoding` named configuration; read on each use, written by
+/// `POST /System/Configuration/encoding` (`named`).
 const ENCODING_FILE: &str = "encoding.toml";
 
 /// A configuration file could not be read or written.
@@ -166,6 +166,29 @@ impl ConfigStore {
                 .read()
                 .unwrap_or_else(PoisonError::into_inner),
         )
+    }
+
+    /// The named configuration `key` kept in `<key>.toml` (Jellyfin's
+    /// `<key>.xml`), over `defaults`; the defaults are written when the
+    /// file is missing. For the keys without a live copy here (encoding,
+    /// metadata, ...); `network` and `branding` have their own accessors.
+    ///
+    /// # Errors
+    /// The file cannot be read, parsed or written.
+    pub fn named<T: Serialize + DeserializeOwned>(
+        &self,
+        key: &str,
+        defaults: &T,
+    ) -> Result<T, ConfigError> {
+        load(&self.config_dir.join(format!("{key}.toml")), defaults)
+    }
+
+    /// Saves the named configuration `key` (see `named`).
+    ///
+    /// # Errors
+    /// The file cannot be written.
+    pub fn save_named<T: Serialize>(&self, key: &str, value: &T) -> Result<(), ConfigError> {
+        save(&self.config_dir.join(format!("{key}.toml")), value)
     }
 
     /// Saves and applies new branding options.

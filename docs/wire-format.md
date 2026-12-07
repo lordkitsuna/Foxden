@@ -254,6 +254,40 @@ naming policy.
   documented 204 needs a null result, which never happens.
 - `/Branding/Splashscreen` belongs to `ImageController` (images phase).
 
+## Configuration (`/System/Configuration`)
+
+P14.4a (`jf_api::configuration_routes`, `named_configuration`).
+- Reads are `[Authorize]` (any user); writes, `MetadataOptions/Default`
+  and the branding update need an administrator.
+- `POST` bodies are read as `System.Text.Json` fills a new object: the
+  properties named (any case) replace the type's constructor defaults
+  (`config_defaults`), nested objects likewise; a property left out takes
+  its default, not its current value (`json_overlay`). A body that does
+  not fit the type is 400 (`ArgumentException`).
+- `POST /System/Configuration` (`ReplaceConfiguration`): a changed
+  non-blank `CachePath` or `MetadataPath` must be a folder (404,
+  `DirectoryNotFoundException`) the server can write to (500); nothing is
+  saved otherwise. Settings read only at start (ports, log retention,
+  the folders) apply after a restart.
+- Named configurations, keys ignoring case, stored as `<key>.toml` in the
+  config folder (defaults written on first read): `network`, `branding`
+  (the live copies `network.toml`, `branding.toml`), `encoding`
+  (`encoding.toml`; `DownMixStereoAlgorithm` defaults to `Dave750`, ADR
+  0011; `EncoderAppPathDisplay` is the ffmpeg found at start; a new
+  `TranscodingTempPath` must exist (404) and `EncoderAppPath` cannot
+  change (500), as `EncodingConfigurationStore.Validate`), `metadata`,
+  `xbmcmetadata`, `subtitles`, `livetv` (stored, unused until those
+  features exist) and `database` (`DatabaseType` is `PostgreSQL` here, not
+  `Jellyfin-SQLite`; ADR 0012). An unknown key is 404 on `GET`
+  (`ResourceNotFoundException`) and 500 on `POST` (`First()` throws).
+- `POST /System/Configuration/Branding` (`BrandingOptionsDto`) keeps
+  `SplashscreenLocation`. ASP.NET prefers the literal segment, so a
+  `POST` to `.../branding` in any case lands here, while a `GET` still
+  reaches the named configuration: a hidden `GET` on the literal path
+  serves it, since axum would answer 405.
+- `GET /System/Configuration/MetadataOptions/Default`: `new
+  MetadataOptions()` (no `ItemType`, empty lists).
+
 ## Localization (`FirstTimeSetupOrDefault`)
 
 Data copied from Jellyfin by `scripts/import-localization.py` into
