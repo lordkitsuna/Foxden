@@ -166,7 +166,10 @@ async fn respond(
 }
 
 /// `MusicManager.GetInstantMixFromItem`.
-async fn mix_from(
+///
+/// # Errors
+/// A query fails.
+pub async fn mix_from(
     state: &AppState,
     user: Option<&UserDetails>,
     item: &Item,

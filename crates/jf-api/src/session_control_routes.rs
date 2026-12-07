@@ -12,9 +12,11 @@ use axum::response::Response;
 use axum::routing;
 use jf_core::ItemId;
 use jf_model::generated::enums::GeneralCommandType;
+use jf_model::generated::enums::PlayCommand;
 use jf_model::generated::enums::PlaystateCommand;
 use jf_model::generated::objects::GeneralCommand;
 use jf_model::generated::objects::MessageCommand;
+use jf_model::generated::objects::PlayRequest;
 use jf_model::generated::objects::PlaystateRequest;
 use jf_model::generated::objects::SessionInfoDto;
 use uuid::Uuid;
@@ -30,6 +32,7 @@ use crate::JsonBodyRejection;
 use crate::QueryParams;
 use crate::image_routes;
 use crate::item_list;
+use crate::play_command;
 use crate::remote_control;
 use crate::session_activity;
 use crate::session_playback;
@@ -40,6 +43,11 @@ pub const SESSION_CONTROL_ROUTES: &[ApiRoute] = &[
         method: Method::POST,
         path: "/Sessions/Viewing",
         endpoint: |filter| routing::on(filter, report_viewing),
+    },
+    ApiRoute {
+        method: Method::POST,
+        path: "/Sessions/{sessionId}/Playing",
+        endpoint: |filter| routing::on(filter, play),
     },
     ApiRoute {
         method: Method::POST,
@@ -76,6 +84,34 @@ async fn caller_session(
 ) -> Result<SessionInfoDto, ApiError> {
     let info = &authorized.auth.info;
     session_activity::current_session(state, info, origin.remote_ip).await
+}
+
+/// `POST /Sessions/{sessionId}/Playing?playCommand=&itemIds=
+/// &startPositionTicks=&mediaSourceId=&audioStreamIndex=
+/// &subtitleStreamIndex=&startIndex=` (`Play`): `playCommand` is required
+/// (400); malformed ids in `itemIds` drop out.
+async fn play(
+    authorized: Authorized<DefaultPolicy>,
+    State(state): State<AppState>,
+    origin: ClientOrigin,
+    Path(session_id): Path<String>,
+    params: QueryParams,
+) -> Result<Response, ApiError> {
+    let play_command: PlayCommand =
+        image_routes::route_number("playCommand", params.required("playCommand")?)?;
+    let request = PlayRequest {
+        item_ids: Some(params.comma_list("itemIds")),
+        start_position_ticks: params.optional("startPositionTicks")?,
+        play_command,
+        media_source_id: params.get("mediaSourceId").map(str::to_owned),
+        audio_stream_index: params.optional("audioStreamIndex")?,
+        subtitle_stream_index: params.optional("subtitleStreamIndex")?,
+        start_index: params.optional("startIndex")?,
+        ..PlayRequest::default()
+    };
+    let caller = caller_session(&state, &authorized, &origin).await?;
+    play_command::send_play(&state, Some(&caller), &session_id, request).await?;
+    Ok(StatusCode::NO_CONTENT.into_response())
 }
 
 /// `POST /Sessions/{sessionId}/Playing/{command}?seekPositionTicks=

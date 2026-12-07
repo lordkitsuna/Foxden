@@ -443,6 +443,9 @@ playback and serves `/Sessions/Viewing`.
 P14.2a3a sends remote control commands (playstate, general, system,
 message) to a session's socket and stops sessions paused too long.
 
+P14.2a3b sends remote `Play` commands with Jellyfin's item expansion;
+P14.2a (session reporting and remote control) is done.
+
 ## Next
-P14.2a3b: `POST /Sessions/{sessionId}/Playing` (play commands with item
-expansion, play access and next-episode autoplay).
+P14.2b: hide a series from Continue Watching and Next Up until it is
+played again (our `/rs` extension).

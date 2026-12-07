@@ -3005,3 +3005,13 @@ commit hashes here; `git log --oneline` has them.
   `/Command`, `/Message`.
 - `playback_checks` (was `idle_playback`): the idle check and the
   `InactiveSessionThreshold` stop; jf-server spawns `run_playback_checks`.
+
+## P14.2a3b The remote Play command
+
+- jf-api `play_command::send_play` (`SendPlayCommand`): item expansion
+  (by-name tagged items, folder contents, instant mix, shuffle), the
+  media playback check and next-episode autoplay, reusing
+  `instant_mix_routes::mix_from`, `tv_shows_routes::user_series_episodes`
+  and `tv_shows_routes::shuffle`; the route in `session_control_routes`.
+- The jf-api test fixture exposes the session registry and sockets, so
+  tests attach a channel as a session's socket (`jf_api::Outgoing`).

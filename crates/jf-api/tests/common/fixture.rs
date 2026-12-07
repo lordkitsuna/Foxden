@@ -38,6 +38,9 @@ pub struct Fixture {
     pub encoder_speeds: Arc<jf_media::encoder_speeds::EncoderSpeeds>,
     /// The app's scan coordinator (its loop does not run in tests).
     pub scans: Arc<jf_library::scan::ScanCoordinator>,
+    /// The app's sessions and their sockets (stand-ins attach here).
+    pub sessions: Arc<jf_api::SessionRegistry>,
+    pub session_sockets: Arc<jf_api::SessionSockets>,
     pub movies: Item,
     pub kids: Item,
     pub heat: Item,
@@ -232,8 +235,36 @@ async fn build_fixture(pool: PgPool, ffmpeg: FfmpegSetup) -> Fixture {
         Arc::new(ServerIdentity::with_id(SERVER_ID.to_owned())),
         environment,
     );
+    set_up_ffmpeg(&mut state, ffmpeg);
+    let transcodes = Arc::clone(&state.transcodes);
+    let encoder_speeds = Arc::clone(&state.encoder_speeds);
+    let scans = Arc::clone(&state.scans);
+    let sessions = Arc::clone(&state.sessions);
+    let session_sockets = Arc::clone(&state.session_sockets);
+    Fixture {
+        app: jf_api::api_router(state),
+        config,
+        database,
+        _dirs: dirs,
+        data_path,
+        transcodes,
+        encoder_speeds,
+        scans,
+        sessions,
+        session_sockets,
+        movies,
+        kids,
+        heat,
+        alien,
+        bluey,
+        users: [admin, erin],
+    }
+}
+
+/// The fixture's ffmpeg, and short job timings for a real one.
+fn set_up_ffmpeg(state: &mut AppState, ffmpeg: FfmpegSetup) {
     match ffmpeg {
-        FfmpegSetup::Pretend => with_ffmpeg_found(&mut state),
+        FfmpegSetup::Pretend => with_ffmpeg_found(state),
         FfmpegSetup::Missing => {}
         FfmpegSetup::Real(binary) => {
             state.ffmpeg = Some(binary);
@@ -248,25 +279,6 @@ async fn build_fixture(pool: PgPool, ffmpeg: FfmpegSetup) -> Fixture {
                 jf_media::transcode_manager::TranscodeManager::new_with_timings(settings, timings),
             );
         }
-    }
-    let transcodes = Arc::clone(&state.transcodes);
-    let encoder_speeds = Arc::clone(&state.encoder_speeds);
-    let scans = Arc::clone(&state.scans);
-    Fixture {
-        app: jf_api::api_router(state),
-        config,
-        database,
-        _dirs: dirs,
-        data_path,
-        transcodes,
-        encoder_speeds,
-        scans,
-        movies,
-        kids,
-        heat,
-        alien,
-        bluey,
-        users: [admin, erin],
     }
 }
 

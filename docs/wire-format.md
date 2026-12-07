@@ -1234,6 +1234,23 @@ any authenticated caller may control any session, as in Jellyfin. The
 message goes to the target's open socket that received data last; a
 session without one gets nothing (still 204). Messages are
 `{"Data":...,"MessageId":"<new>","MessageType":...}`.
+- `Playing?playCommand=&itemIds=&startPositionTicks=&mediaSourceId=
+  &audioStreamIndex=&subtitleStreamIndex=&startIndex=` (P14.2a3b,
+  `jf_api::play_command`): `Play` with a `PlayRequest`. `playCommand` is
+  required (400 when missing or unknown); malformed ids in `itemIds`
+  drop out, unknown ones too. The ids are expanded for the target
+  session's user (none for an API key): genres (non-music kinds), music
+  genres (music kinds), studios, people, artists and years to their
+  tagged items; folders to the items below; both non-folder,
+  non-virtual, by sort name, within the user's access; other items as
+  they are, unchecked (as in Jellyfin). `PlayInstantMix` sends each
+  item's instant mix and `PlayShuffle` the shuffled items, both as
+  `PlayNow`. Any item for a user without `EnableMediaPlayback` is 400.
+  A single episode for a user with `EnableNextEpisodeAutoPlay` becomes
+  that series' episodes from it on, in `Series.GetEpisodes` order
+  (season by season; a series without seasons lists none, so the
+  episode stays alone), missing ones left out. `ControllingUserId` is
+  the caller's user when it has one.
 - `Playing/{command}?seekPositionTicks=&controllingUserId=`:
   `Playstate` with `PlaystateRequest`; `ControllingUserId` is the
   caller's user (`N`) when it has one, else the query's value.

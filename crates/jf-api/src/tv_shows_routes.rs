@@ -183,6 +183,24 @@ async fn find_episodes(
     Ok(Ok(series_list(lookup, &series).await?))
 }
 
+/// `series.GetEpisodes(user, options, user.DisplayMissingEpisodes)`.
+///
+/// # Errors
+/// A query fails.
+pub async fn user_series_episodes(
+    state: &AppState,
+    user: &UserDetails,
+    series: &Item,
+) -> Result<Vec<Item>, ApiError> {
+    let lookup = EpisodeLookup {
+        state,
+        user: Some(user),
+        include_missing: user.display_missing_episodes,
+        specials_in_seasons: state.config.server().display_specials_within_seasons,
+    };
+    series_list(&lookup, series).await
+}
+
 /// `Series.GetEpisodes`: each season's episodes in season order; a
 /// special listed in both its aired season and the specials season stays
 /// only in the later of the two.
@@ -304,7 +322,7 @@ fn adjacent_items(list: Vec<Item>, adjacent: Uuid) -> Vec<Item> {
 }
 
 /// A Fisher-Yates shuffle on the OS random source.
-fn shuffle(items: &mut [Item]) {
+pub fn shuffle(items: &mut [Item]) {
     for index in (1..items.len()).rev() {
         let mut bytes = [0u8; 8];
         getrandom::fill(&mut bytes).expect("the OS random source works");

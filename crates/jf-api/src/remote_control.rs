@@ -95,7 +95,10 @@ pub fn send_message(
 }
 
 /// `GetSessionToRemoteControl`: the session with this id (ordinal).
-fn target(state: &AppState, session_id: &str) -> Result<SessionInfoDto, ApiError> {
+///
+/// # Errors
+/// No such session (404).
+pub fn target(state: &AppState, session_id: &str) -> Result<SessionInfoDto, ApiError> {
     state
         .sessions
         .get(session_id)
@@ -103,7 +106,10 @@ fn target(state: &AppState, session_id: &str) -> Result<SessionInfoDto, ApiError
 }
 
 /// Sends `message` to the session's latest socket, if it has one.
-fn send(state: &AppState, session_id: &str, message: &impl Serialize) -> Result<(), ApiError> {
+///
+/// # Errors
+/// The message does not serialize (never).
+pub fn send(state: &AppState, session_id: &str, message: &impl Serialize) -> Result<(), ApiError> {
     let text =
         serde_json::to_string(message).map_err(|error| ApiError::Internal(error.to_string()))?;
     state.session_sockets.send(session_id, text);
