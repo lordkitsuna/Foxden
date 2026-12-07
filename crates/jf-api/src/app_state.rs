@@ -155,12 +155,13 @@ impl AppState {
     }
 
     /// The preset of a software encode of `job` that Jellyfin would run
-    /// at `default` (ADR 0025), set in `settings`; where its speed is
-    /// learned.
+    /// at `default` (ADR 0025), `forced` by a change during playback, set
+    /// in `settings`; where its speed is learned.
     pub(crate) fn plan_preset(
         &self,
         job: &EncodingJob,
         default: EncoderPreset,
+        forced: Option<EncoderPreset>,
         settings: &mut TranscodeSettings,
     ) -> Option<SpeedLearning> {
         let start = EncodeStart {
@@ -168,6 +169,7 @@ impl AppState {
             default,
             configured: settings.video.encoder_preset,
             others: self.transcodes.active_jobs().len(),
+            forced,
         };
         let rule = self.config.transcoding().adaptive_presets();
         let plan = adaptive_presets::plan(rule, &self.encoder_speeds, start);

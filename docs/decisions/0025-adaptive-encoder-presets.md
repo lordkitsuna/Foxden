@@ -66,3 +66,24 @@ folder) and are dropped when ffmpeg or the CPU changes. The GPU pipeline
   10 s of output exist and before the throttler first pauses the job
   (`speed=` is an average since the start, so a pause would drag it
   down).
+- 2026-12-07 (P12.3a7b): preset changes during playback are built
+  behind `AdaptivePresetDuringPlayback` (off) and
+  `AdaptivePresetHoldSeconds` (60), for HLS VOD x264 encodes with no
+  configured preset (jf-media `PlaybackSteps`). Judged on each segment
+  request: one step slower after the hold when the encode runs at 1.5 ×
+  the margin (or was throttled far ahead) with no more encodes than at
+  its start and the next preset not known to fall short, and only with
+  two complete segments ahead of the client; one step faster as soon as
+  more encodes run, or after a third of the hold when its speed of the
+  last seconds is under the margin. The change restarts ffmpeg at the
+  segment being written, as a seek restart does. A seek starts again
+  from the learned starting preset.
+- x264's picture parameter set holds the preset's reference count
+  (veryfast 1, faster and fast 2, medium 3), and fMP4 clients (and
+  hls.js) keep the parameter sets of the first header, so steppable
+  encodes pin `ref=1` (veryfast's own: the first encode is Jellyfin's
+  exactly). Then veryfast to medium write byte-identical headers, and
+  medium keeps most of its gain (docs/performance.md). x265's parameter
+  sets differ more between presets, so x265 encodes do not change
+  during playback. Speeds learned with the pin are kept under the same
+  keys as the others (slightly optimistic for unpinned slow presets).

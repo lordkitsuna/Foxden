@@ -18,7 +18,7 @@ use crate::video_arguments;
 use crate::video_arguments::EncoderPreset;
 
 /// Fastest to slowest.
-const LADDER: [EncoderPreset; 6] = [
+pub(crate) const LADDER: [EncoderPreset; 6] = [
     EncoderPreset::Ultrafast,
     EncoderPreset::Superfast,
     EncoderPreset::Veryfast,
@@ -47,6 +47,8 @@ pub struct EncodeStart<'a> {
     pub configured: Option<EncoderPreset>,
     /// Other ffmpeg jobs running.
     pub others: usize,
+    /// The preset a change during playback chose (`PlaybackSteps`).
+    pub forced: Option<EncoderPreset>,
 }
 
 /// How a software encode starts: the preset to set (none: as configured)
@@ -57,8 +59,8 @@ pub struct PresetPlan {
     pub learning: Option<SpeedLearning>,
 }
 
-/// The plan for `start`: with `rule` (the adaptive setting on) and no
-/// preset configured, the one `rule` chooses; every x264/x265 encode is
+/// The plan for `start`: with no preset configured, the forced one, else
+/// with `rule` (the adaptive setting on) the one `rule` chooses; every x264/x265 encode is
 /// learned from.
 #[must_use]
 pub fn plan(
@@ -94,6 +96,7 @@ pub fn plan(
             );
             None
         }
+        (None, _) if start.forced.is_some() => start.forced,
         (None, Some(rule)) => {
             let choice = rule.choose(speeds, &key, start.default);
             tracing::info!(

@@ -117,3 +117,8 @@ than medium cost time and gain nothing: on the 720p clip slow gave
 With the default 2× margin the learned choice on this host is medium for
 720p (3.07×) and stays at veryfast for 1080p (1.94×, below the margin),
 the check in `adaptive_presets::tests::slower_where_the_host_has_room`.
+
+With the reference frames pinned to 1 for preset changes during playback
+(P12.3a7b), on 12 s of the grainy 720p source: veryfast 32.51 dB in
+3.32 s, faster 32.90 dB in 3.77 s, fast 32.87 dB in 3.82 s, medium
+32.92 dB in 3.91 s, against medium unpinned 32.97 dB in 4.22 s.

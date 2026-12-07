@@ -3,6 +3,7 @@
 //! folder holding the command line and every stderr line, progress read
 //! from those lines (`JobLogger`), and the exit recorded.
 
+use std::collections::VecDeque;
 use std::io;
 use std::path::Path;
 use std::path::PathBuf;
@@ -22,11 +23,13 @@ use uuid::Uuid;
 
 use crate::encoder_speeds::SpeedLearning;
 use crate::ffmpeg_progress::FfmpegProgress;
+use crate::transcoding_job;
 use crate::transcoding_job::JobIdentity;
 use crate::transcoding_job::JobState;
 use crate::transcoding_job::KillTimer;
 use crate::transcoding_job::ThrottleState;
 use crate::transcoding_job::TranscodingJob;
+use crate::video_arguments::EncoderPreset;
 
 /// Output written before a speed report is trusted (10 s).
 const SAMPLE_AFTER_TICKS: i64 = 100_000_000;
@@ -52,6 +55,7 @@ pub(crate) async fn spawn(
     identity: JobIdentity,
     command: FfmpegCommand,
     learning: Option<SpeedLearning>,
+    playback_steps: Option<EncoderPreset>,
 ) -> io::Result<Arc<TranscodingJob>> {
     let mut log = tokio::fs::File::create(&command.log_file).await?;
     let line = format!("{} {}\n\n", ffmpeg.display(), command.arguments.join(" "));
@@ -81,6 +85,7 @@ pub(crate) async fn spawn(
             exit_code: None,
             progress: FfmpegProgress::default(),
             speed_sample: None,
+            recent_positions: VecDeque::new(),
             download_position_ticks: None,
             bytes_downloaded: 0,
             throttle: ThrottleState::default(),
@@ -90,6 +95,8 @@ pub(crate) async fn spawn(
         exited,
         kill,
         learning,
+        playback_steps,
+        started: Instant::now(),
     });
     if let Some(stderr) = child.stderr.take() {
         tokio::spawn(read_log(Arc::clone(&job), stderr, log, command));
@@ -166,6 +173,11 @@ async fn read_log(
                     if let Some(progress) = parsed {
                         let mut state = job.lock();
                         state.progress = progress;
+                        if let Some(ticks) = progress.position_ticks
+                            && !state.throttle.paused
+                        {
+                            transcoding_job::record_position(&mut state.recent_positions, ticks);
+                        }
                         let written =
                             progress.position_ticks.unwrap_or(0) - command.start_ticks.unwrap_or(0);
                         if written >= SAMPLE_AFTER_TICKS

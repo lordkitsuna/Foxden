@@ -31,6 +31,7 @@ use crate::transcoding_job::JobIdentity;
 use crate::transcoding_job::TranscodingJob;
 use crate::transcoding_job::TranscodingJobKind;
 use crate::transcoding_throttler::TranscodingThrottler;
+use crate::video_arguments::EncoderPreset;
 
 /// How often `start` looks for the output file.
 const OUTPUT_POLL: Duration = Duration::from_millis(100);
@@ -84,6 +85,9 @@ pub struct JobStart {
     pub pacing: JobPacing,
     /// Where the encode's speed is learned (ADR 0025).
     pub learning: Option<SpeedLearning>,
+    /// Jellyfin's preset for the encode when its preset may change during
+    /// playback (HLS VOD software encodes, ADR 0025).
+    pub playback_steps: Option<EncoderPreset>,
 }
 
 /// Why a job did not start.
@@ -199,6 +203,7 @@ impl TranscodeManager {
             start.identity,
             start.command,
             start.learning,
+            start.playback_steps,
         )
         .await?;
         self.jobs().push(Arc::clone(&job));

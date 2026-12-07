@@ -19,8 +19,11 @@ use jf_core::VideoType;
 use jf_core::md5_guid;
 use jf_core::mime_types;
 use jf_media::EncodingJob;
+use jf_media::adaptive_presets::PresetChoice;
 use jf_media::command_line::CommandLine;
 use jf_media::command_line::HlsOutput;
+use jf_media::command_line::TranscodeSettings;
+use jf_media::encoder_speeds::SpeedLearning;
 use jf_media::ffmpeg_binary::FfmpegBinary;
 use jf_media::ffmpeg_command::FfmpegCommand;
 use jf_media::job_pacing::InputProtocol;
@@ -38,6 +41,7 @@ use jf_media::transcoding_job::TranscodingJobKind;
 use jf_media::video_arguments::EncoderPreset;
 
 use crate::ApiError;
+use crate::AppState;
 use crate::HlsCall;
 use crate::encoding_settings::EncodingSettings;
 use crate::file_response;
@@ -49,6 +53,12 @@ const SEGMENT_POLL: Duration = Duration::from_millis(100);
 /// Segments ahead of the encoder worth waiting for, in seconds of video
 /// (`24 / SegmentLength` segments).
 const WAITABLE_SECONDS: i32 = 24;
+
+/// x264 reference frames of encodes whose preset may change during
+/// playback: veryfast's own, so every preset from veryfast to medium
+/// writes the same parameter sets and a client holding the first ones
+/// (an fMP4 header, hls.js) decodes the segments after a change.
+const STEPPED_REFERENCE_FRAMES: u32 = 1;
 
 /// One segment request of a transcode.
 #[derive(Debug, Clone)]
@@ -158,6 +168,12 @@ pub async fn segment(
     let output = output(call, &job, &request.extension);
     let segment_path = output.segment(request.segment_id);
     if tokio::fs::try_exists(&segment_path).await.unwrap_or(false) {
+        if let Some(step) = preset_step(call, &output, &request).await {
+            let lock = manager.lock(&output.playlist).await;
+            let started = change_preset(call, &job, &ffmpeg, &output, &request, &step).await?;
+            drop(lock);
+            return serve(call, &output, &request, Some(started), &job).await;
+        }
         let running = manager.begin_request(&output.playlist, TranscodingJobKind::Hls);
         return serve(call, &output, &request, running, &job).await;
     }
@@ -224,8 +240,89 @@ async fn restart_at(
         start_number: request.segment_id.max(0),
         event_playlist: false,
         wait_for: Some(output.segment(request.segment_id)),
+        preset: None,
     };
     start(call, job, ffmpeg, output, at).await
+}
+
+/// A preset change due during playback.
+#[derive(Debug, Clone)]
+struct PresetStep {
+    choice: PresetChoice,
+    from: EncoderPreset,
+    /// The segment the encoder is writing, where the new preset starts.
+    at: i32,
+}
+
+/// The preset change due for the playback's running encode (ADR 0025),
+/// judged on a request for a segment it has written or is writing. A
+/// slower preset waits for two complete segments ahead of the client; a
+/// faster one may redo the segment the client waits for.
+async fn preset_step(
+    call: &HlsCall,
+    output: &Output,
+    request: &SegmentRequest,
+) -> Option<PresetStep> {
+    let state = &call.state;
+    let rule = state.config.transcoding().playback_steps()?;
+    let manager = &state.transcodes;
+    let running = manager.job_for_path(&output.playlist, TranscodingJobKind::Hls)?;
+    let encode = running.running_encode()?;
+    let at = output.current_index(manager).await?;
+    let others = manager.active_jobs().len().saturating_sub(1);
+    let choice = rule.step(&state.encoder_speeds, &encode, others)?;
+    let from = encode.key.preset;
+    let slower = choice.preset < from;
+    let ahead = at - request.segment_id;
+    if ahead < 0 || (slower && ahead < 2) {
+        return None;
+    }
+    Some(PresetStep { choice, from, at })
+}
+
+/// Restarts the playback's encode at segment `step.at` with the new
+/// preset, as a seek restart does: the jobs stop keeping their files and
+/// the segment being written is dropped.
+async fn change_preset(
+    call: &HlsCall,
+    job: &EncodingJob,
+    ffmpeg: &FfmpegBinary,
+    output: &Output,
+    request: &SegmentRequest,
+    step: &PresetStep,
+) -> Result<Arc<TranscodingJob>, ApiError> {
+    tracing::info!(
+        from = step.from.x26x_name(),
+        to = step.choice.preset.x26x_name(),
+        segment = step.at,
+        reason = %step.choice.reason,
+        "changing the encoder preset during playback"
+    );
+    let device = job.request.device_id.clone().unwrap_or_default();
+    call.state
+        .transcodes
+        .kill_jobs(
+            &device,
+            job.request.play_session_id.as_deref(),
+            JobFiles::Keep,
+        )
+        .await;
+    let _ = tokio::fs::remove_file(output.segment(step.at)).await;
+    // Segments before the last are all of the regular length, and `at`
+    // is not before the requested one.
+    let mut restarted = job.clone();
+    let start_ticks = job.request.current_runtime_ticks
+        + i64::from(step.at - request.segment_id) * job.request.actual_segment_length_ticks;
+    restarted.request.start_time_ticks = Some(start_ticks);
+    restarted.request.current_runtime_ticks = start_ticks;
+    let at = StartAt {
+        segment_length: request.segment_length,
+        start_number: step.at,
+        event_playlist: false,
+        wait_for: Some(output.segment(step.at)),
+        preset: Some(step.choice.preset),
+    };
+    start(call, &restarted, ffmpeg, output, at).await
 }
 
 /// Where and how a job starts.
@@ -236,6 +333,8 @@ struct StartAt {
     event_playlist: bool,
     /// The file to wait for (the playlist when `None`).
     wait_for: Option<PathBuf>,
+    /// The preset a change during playback chose.
+    preset: Option<EncoderPreset>,
 }
 
 /// `StartFfMpeg` writing `output` from segment `at.start_number`.
@@ -248,12 +347,7 @@ async fn start(
 ) -> Result<Arc<TranscodingJob>, ApiError> {
     let state = &call.state;
     let mut settings = EncodingSettings::read(&state.config).transcode();
-    let default = if at.event_playlist {
-        EncoderPreset::Superfast
-    } else {
-        EncoderPreset::Veryfast
-    };
-    let learning = state.plan_preset(job, default, &mut settings);
+    let encoder = plan_encoder(state, job, &at, &mut settings);
     let line = CommandLine {
         job,
         settings: &settings,
@@ -290,7 +384,8 @@ async fn start(
         wait_for: at.wait_for,
         settle: Duration::ZERO,
         pacing: JobPacing::for_stream(&paced_stream(job, at.segment_length)),
-        learning,
+        learning: encoder.learning,
+        playback_steps: encoder.playback_steps,
     };
     state
         .transcodes
@@ -300,6 +395,47 @@ async fn start(
             tracing::error!("{error}");
             ApiError::Exception(StatusCode::INTERNAL_SERVER_ERROR)
         })
+}
+
+/// How a job's encoder preset is chosen, learned and changed.
+struct EncoderPlan {
+    learning: Option<SpeedLearning>,
+    playback_steps: Option<EncoderPreset>,
+}
+
+/// The preset of a job starting `at` (set in `settings`, ADR 0025):
+/// Jellyfin's veryfast (superfast for event playlists), the learned one
+/// or the one a change chose; VOD x264 encodes may change it during
+/// playback when no preset is configured (x265's parameter sets differ
+/// between presets).
+fn plan_encoder(
+    state: &AppState,
+    job: &EncodingJob,
+    at: &StartAt,
+    settings: &mut TranscodeSettings,
+) -> EncoderPlan {
+    let default = if at.event_playlist {
+        EncoderPreset::Superfast
+    } else {
+        EncoderPreset::Veryfast
+    };
+    let configured = settings
+        .video
+        .encoder_preset
+        .filter(|preset| *preset != EncoderPreset::Auto);
+    let learning = state.plan_preset(job, default, at.preset, settings);
+    let steps_allowed = state.config.transcoding().playback_steps().is_some();
+    let x264 = learning
+        .as_ref()
+        .is_some_and(|learning| learning.key.encoder == "libx264");
+    let steppable = steps_allowed && !at.event_playlist && configured.is_none() && x264;
+    if steppable {
+        settings.video.x264_reference_frames = Some(STEPPED_REFERENCE_FRAMES);
+    }
+    EncoderPlan {
+        playback_steps: steppable.then_some(default),
+        learning,
+    }
 }
 
 /// `FFmpeg.Transcode-`, or `Remux-`/`DirectStream-` when the video (and
@@ -469,6 +605,7 @@ pub async fn live_playlist(
                 start_number: 0,
                 event_playlist: true,
                 wait_for: None,
+                preset: None,
             };
             started = Some(start(call, &job, &ffmpeg, &output, at).await?);
             let minimum =

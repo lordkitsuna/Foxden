@@ -152,7 +152,7 @@ pub(crate) async fn transcode(
     } else {
         let mut settings = EncodingSettings::read(&state.config).transcode();
         let learning = if call.video {
-            state.plan_preset(job, EncoderPreset::Superfast, &mut settings)
+            state.plan_preset(job, EncoderPreset::Superfast, None, &mut settings)
         } else {
             None
         };
@@ -261,6 +261,7 @@ async fn job_start(
         },
         pacing: JobPacing::for_stream(&paced_stream(job)),
         learning: None,
+        playback_steps: None,
     }
 }
 

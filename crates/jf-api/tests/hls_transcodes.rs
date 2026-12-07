@@ -6,6 +6,7 @@ mod common;
 
 use std::path::Path;
 use std::process::Command;
+use std::sync::Arc;
 use std::time::Duration;
 
 use axum::body;
@@ -15,6 +16,7 @@ use axum::http::Request;
 use axum::http::StatusCode;
 use axum::http::header;
 use common::Fixture;
+use jf_api::TranscodingOptions;
 use sqlx::PgPool;
 use tower::ServiceExt;
 
@@ -294,4 +296,190 @@ async fn legacy_routes_stay_in_the_transcode_folder(pool: PgPool) {
         let (answer, body) = fetch(&f, Method::GET, &uri).await;
         assert_eq!(answer, status, "{uri}: {}", String::from_utf8_lossy(&body));
     }
+}
+
+/// The first lines (the command lines) of the fixture's ffmpeg logs.
+fn logged_commands(f: &Fixture) -> Vec<String> {
+    let folder = f.data_path.parent().expect("data folder").join("log");
+    let mut commands = Vec::new();
+    for entry in std::fs::read_dir(folder).expect("log folder") {
+        let log = std::fs::read_to_string(entry.expect("entry").path()).unwrap_or_default();
+        commands.push(log.lines().next().unwrap_or_default().to_owned());
+    }
+    commands
+}
+
+/// The last `-start_number` of the logged commands with `preset`.
+fn start_number_with(f: &Fixture, preset: &str) -> Option<usize> {
+    let mut last = None;
+    for command in logged_commands(f) {
+        if !command.contains(&format!("-preset {preset} ")) {
+            continue;
+        }
+        let mut words = command.split(' ');
+        let start = words
+            .find(|word| *word == "-start_number")
+            .and_then(|_| words.next())
+            .and_then(|number| number.parse::<usize>().ok());
+        last = last.max(start);
+    }
+    last
+}
+
+/// Waits `seconds`, pinging playback `p` as a player does.
+async fn play_for(f: &Fixture, seconds: u64) {
+    for _ in 0..seconds * 2 {
+        let (status, _) = fetch(f, Method::POST, "/Sessions/Playing/Ping?playSessionId=p").await;
+        assert_eq!(status, StatusCode::NO_CONTENT, "pinged");
+        tokio::time::sleep(Duration::from_millis(500)).await;
+    }
+}
+
+fn adaptive_options(margin: f32, hold_seconds: u32) -> TranscodingOptions {
+    TranscodingOptions {
+        adaptive_encoder_preset: true,
+        adaptive_preset_margin: margin,
+        adaptive_preset_during_playback: true,
+        adaptive_preset_hold_seconds: hold_seconds,
+        ..TranscodingOptions::default()
+    }
+}
+
+/// ffmpeg's errors decoding `bytes`, and the gaps over 0.1 s (or steps
+/// back) between its video frames.
+fn decode_problems(bytes: &[u8], folder: &Path) -> (String, Vec<String>) {
+    let path = folder.join("joined.mp4");
+    std::fs::write(&path, bytes).expect("write");
+    let binary = common::real_ffmpeg().expect("ffmpeg");
+    let decode = Command::new(&binary.ffmpeg)
+        .args(["-v", "error", "-i"])
+        .arg(&path)
+        .args(["-f", "null", "-"])
+        .output()
+        .expect("ffmpeg runs");
+    let frames = Command::new(&binary.ffprobe)
+        .args([
+            "-v",
+            "error",
+            "-select_streams",
+            "v",
+            "-show_entries",
+            "frame=pts_time",
+            "-of",
+            "csv=p=0",
+        ])
+        .arg(&path)
+        .output()
+        .expect("ffprobe runs");
+    let times: Vec<f64> = String::from_utf8_lossy(&frames.stdout)
+        .lines()
+        .filter_map(|line| line.trim().trim_end_matches(',').parse().ok())
+        .collect();
+    let mut gaps = Vec::new();
+    for pair in times.windows(2) {
+        if !(0.0..=0.1).contains(&(pair[1] - pair[0])) {
+            gaps.push(format!("{} -> {}", pair[0], pair[1]));
+        }
+    }
+    // Where two encodes meet, B-frames repeat one decode time (as at
+    // Jellyfin's own restarts); the null muxer notes it, decoding is fine.
+    let mut errors = String::new();
+    for line in String::from_utf8_lossy(&decode.stderr).lines() {
+        if !line.contains("non monotonically increasing dts") {
+            errors.push_str(line);
+            errors.push('\n');
+        }
+    }
+    (errors, gaps)
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn presets_change_at_segment_boundaries(pool: PgPool) {
+    let Some(f) = common::fixture_with_real_ffmpeg(pool).await else {
+        return;
+    };
+    let temp = tempfile::tempdir().expect("temp dir");
+    common::store_as_heat(&f, &common::make_source(temp.path(), 600)).await;
+    f.config
+        .save_transcoding(adaptive_options(2.0, 2))
+        .expect("saved");
+    let urls = segment_urls(&f, "p").await;
+    let mut joined = Vec::new();
+    for url in urls.iter().take(5) {
+        let (status, bytes) = fetch(&f, Method::GET, url).await;
+        assert_eq!(status, StatusCode::OK, "{url}");
+        joined.extend(bytes);
+    }
+    let header = fetch(&f, Method::GET, &urls[0]).await.1;
+    let first = Arc::clone(&f.transcodes.active_jobs()[0]);
+    assert!(
+        logged_commands(&f)
+            .iter()
+            .any(|command| command.contains("-preset veryfast ") && command.contains(":ref=1")),
+        "Jellyfin's veryfast, its reference frames pinned: {:?}",
+        logged_commands(&f)
+    );
+
+    // Far faster than twice real time for the hold: one step slower, at
+    // the segment being written; at once another request changes nothing.
+    play_for(&f, 3).await;
+    let (status, bytes) = fetch(&f, Method::GET, &urls[5]).await;
+    assert_eq!(status, StatusCode::OK);
+    joined.extend(bytes);
+    let second = Arc::clone(&f.transcodes.active_jobs()[0]);
+    assert!(!Arc::ptr_eq(&first, &second), "restarted");
+    let at = start_number_with(&f, "faster").expect("a faster job");
+    assert!(at > 6, "two complete segments ahead of the client: {at}");
+    let (status, bytes) = fetch(&f, Method::GET, &urls[6]).await;
+    assert_eq!(status, StatusCode::OK);
+    joined.extend(bytes);
+    assert!(
+        Arc::ptr_eq(&second, &f.transcodes.active_jobs()[0]),
+        "held for the hold"
+    );
+    f.config
+        .save_transcoding(adaptive_options(2.0, 600))
+        .expect("saved");
+    for url in &urls[7..at + 4] {
+        let (status, bytes) = fetch(&f, Method::GET, url).await;
+        assert_eq!(status, StatusCode::OK, "{url}");
+        joined.extend(bytes);
+    }
+    assert_eq!(
+        fetch(&f, Method::GET, &urls[0]).await.1,
+        header,
+        "the header written again is the client's"
+    );
+    let folder = temp.path().to_path_buf();
+    let (errors, gaps) = tokio::task::spawn_blocking(move || decode_problems(&joined, &folder))
+        .await
+        .expect("probed");
+    assert_eq!(
+        errors, "",
+        "segments across the change decode with the first header"
+    );
+    assert!(
+        gaps.is_empty(),
+        "no gap or overlap at segment {at}: {gaps:?}"
+    );
+
+    // Under the margin (raised to 1000 here): one step back to veryfast.
+    f.config
+        .save_transcoding(adaptive_options(1000.0, 3))
+        .expect("saved");
+    play_for(&f, 4).await;
+    let (status, _) = fetch(&f, Method::GET, &urls[at + 4]).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(
+        !Arc::ptr_eq(&second, &f.transcodes.active_jobs()[0]),
+        "restarted faster: exited {}, {:?}",
+        second.has_exited(),
+        second.running_encode()
+    );
+    let back = start_number_with(&f, "veryfast");
+    assert!(
+        back.is_some_and(|back| back > at),
+        "{:?}",
+        logged_commands(&f)
+    );
 }

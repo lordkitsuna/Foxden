@@ -112,6 +112,21 @@ fn hls_encode() {
         "{event:?}"
     );
     assert!(event.ends_with(&words("-flags -global_header")));
+    let pinned = VideoArguments {
+        settings: VideoEncodingSettings {
+            encoder_preset: Some(EncoderPreset::Medium),
+            x264_reference_frames: Some(1),
+            ..VideoEncodingSettings::default()
+        },
+        ..arguments(&job)
+    };
+    let words = pinned.hls(6, false, "mp4");
+    assert!(
+        words
+            .windows(2)
+            .any(|pair| pair[0] == "-x264opts:0" && pair[1].ends_with(":ref=1")),
+        "the reference frames pinned for preset changes: {words:?}"
+    );
 }
 
 #[test]

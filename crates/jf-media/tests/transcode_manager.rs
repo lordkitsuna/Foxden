@@ -83,6 +83,7 @@ fn hls_start(folder: &Path, session: &str) -> JobStart {
         settle: Duration::ZERO,
         pacing: JobPacing::default(),
         learning: None,
+        playback_steps: None,
     }
 }
 
@@ -409,6 +410,7 @@ async fn a_finished_encode_teaches_its_speed() {
             store: Arc::clone(&speeds),
             key: key.clone(),
         }),
+        playback_steps: None,
     };
     let manager = Arc::new(TranscodeManager::new(Arc::new(PacingSettings::default)));
     let _job = manager.start(&ffmpeg, start).await.expect("ffmpeg starts");
@@ -420,4 +422,34 @@ async fn a_finished_encode_teaches_its_speed() {
     );
     let again = EncoderSpeeds::open(&temp.path().join("speeds.txt"), "test host");
     assert_eq!(again.speed(&key), Some(learned), "kept on disk");
+}
+
+#[tokio::test]
+async fn a_running_encode_reports_its_recent_speed() {
+    let Some(ffmpeg) = ffmpeg() else { return };
+    let temp = tempfile::tempdir().expect("temp dir");
+    let folder = temp.path().join("transcodes");
+    let mut start = hls_start(&folder, "session-1");
+    start.learning = Some(SpeedLearning {
+        store: Arc::new(EncoderSpeeds::default()),
+        key: SpeedKey {
+            height_class: SpeedKey::height_class(90),
+            source_codec: "rawvideo".to_owned(),
+            encoder: "libx264".to_owned(),
+            preset: EncoderPreset::Ultrafast,
+            others: 0,
+        },
+    });
+    start.playback_steps = Some(EncoderPreset::Ultrafast);
+    let manager = fast();
+    let job = manager.start(&ffmpeg, start).await.expect("ffmpeg starts");
+    tokio::time::sleep(Duration::from_millis(4500)).await;
+    let encode = job.running_encode().expect("a steppable encode");
+    let speed = encode.recent_speed.expect("measured over the last seconds");
+    assert!(
+        (0.7..1.3).contains(&speed),
+        "read at the native rate: {speed}"
+    );
+    assert!(encode.running_for >= Duration::from_secs(4));
+    manager.kill_jobs("device-1", None, JobFiles::Delete).await;
 }

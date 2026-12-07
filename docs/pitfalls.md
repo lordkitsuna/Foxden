@@ -785,6 +785,19 @@ SQL were never affected.
   faster than real time, so a jump of a few segments may be waited for
   instead of restarting (Jellyfin's rule, not a bug). The seek test uses
   a 10-minute source and jumps to segment 290.
+- Preset changes during playback (ADR 0025, `preset_step`,
+  `change_preset`) are judged on segment requests, also for segments
+  already written (the usual case when the encoder runs ahead). The
+  restart is a seek restart at the segment being written; its start
+  time is the requested segment's plus whole segment lengths (only
+  equal-length plans transcode). x264 presets write different picture
+  parameter sets unless `ref` is pinned (`STEPPED_REFERENCE_FRAMES`):
+  without it the rewritten fMP4 header differs from the one the client
+  holds. Where two encodes meet, B-frames repeat one decode time, as at
+  any of Jellyfin's restarts.
+- End-to-end tests that wait must ping the playback (the fixture's HLS
+  ping timeout is 1.5 s) and must not block the test runtime (a
+  synchronous ffprobe stalls the stderr reader and so ffmpeg's progress).
 - Progressive transcodes (`progressive_transcode`, P12.3a5a): the native
   remux declines progressive jobs (it writes HLS segments only), so the
   chain picks ffmpeg. The output is `<md5>.<container>` in the transcode

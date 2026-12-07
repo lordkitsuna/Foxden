@@ -37,6 +37,7 @@ pub mod media_segment;
 pub mod media_source;
 pub mod media_stream_selector;
 pub mod play_method;
+pub mod playback_steps;
 pub mod profile_matching;
 pub mod remux_error;
 pub mod remux_source;

@@ -129,6 +129,10 @@ pub struct VideoEncodingSettings {
     pub h265_crf: i32,
     pub deinterlace_method: DeinterlaceMethod,
     pub deinterlace_double_rate: bool,
+    /// x264 reference frames for every preset (`ref=`), so that a preset
+    /// change during playback keeps the stream's parameter sets (ADR
+    /// 0025); `None`: the preset's own.
+    pub x264_reference_frames: Option<u32>,
 }
 
 impl Default for VideoEncodingSettings {
@@ -140,6 +144,7 @@ impl Default for VideoEncodingSettings {
             h265_crf: 28,
             deinterlace_method: DeinterlaceMethod::Yadif,
             deinterlace_double_rate: false,
+            x264_reference_frames: None,
         }
     }
 }
@@ -204,7 +209,13 @@ impl VideoArguments<'_> {
             arguments.extend(["-level".to_owned(), level]);
         }
         match encoder {
-            "libx264" => arguments.extend(["-x264opts:0".to_owned(), X264_OPTIONS.to_owned()]),
+            "libx264" => {
+                let options = match self.settings.x264_reference_frames {
+                    Some(frames) => format!("{X264_OPTIONS}:ref={frames}"),
+                    None => X264_OPTIONS.to_owned(),
+                };
+                arguments.extend(["-x264opts:0".to_owned(), options]);
+            }
             "libx265" => {
                 let mut options = X265_OPTIONS.to_owned();
                 if self

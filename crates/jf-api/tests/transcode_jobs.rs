@@ -65,6 +65,7 @@ async fn start(
         settle: Duration::ZERO,
         pacing: JobPacing::default(),
         learning: None,
+        playback_steps: None,
     };
     f.transcodes
         .start(ffmpeg, start)

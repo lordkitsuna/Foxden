@@ -1,13 +1,18 @@
 //! `TranscodingOptions`: our transcoding settings (PLAN section 1), kept in
 //! `transcoding.toml`; Jellyfin has no counterpart.
 
+use std::time::Duration;
+
 use jf_media::adaptive_presets::AdaptivePresets;
 use jf_media::backend_chain::FallbackPolicy;
+use jf_media::playback_steps::PlaybackSteps;
 use serde::Deserialize;
 use serde::Serialize;
 
 /// `AdaptivePresetMargin` by default.
 const DEFAULT_MARGIN: f32 = 2.0;
+/// `AdaptivePresetHoldSeconds` by default.
+const DEFAULT_HOLD_SECONDS: u32 = 60;
 /// Below this a preset could fall behind with the first scene change.
 const MINIMUM_MARGIN: f32 = 1.2;
 
@@ -25,6 +30,13 @@ pub struct TranscodingOptions {
     pub adaptive_encoder_preset: bool,
     /// Times real time a preset must keep (at least 1.2; default 2).
     pub adaptive_preset_margin: f32,
+    /// With `AdaptiveEncoderPreset`, HLS encodes also change their preset
+    /// during playback, one step at a segment boundary (ADR 0025); off by
+    /// default.
+    pub adaptive_preset_during_playback: bool,
+    /// Seconds a preset runs before a slower one is tried (default 60, at
+    /// least 1); a faster one may follow after a third of it.
+    pub adaptive_preset_hold_seconds: u32,
 }
 
 impl Default for TranscodingOptions {
@@ -33,6 +45,8 @@ impl Default for TranscodingOptions {
             fallback_policy: FallbackPolicy::Ffmpeg.as_str().to_owned(),
             adaptive_encoder_preset: false,
             adaptive_preset_margin: DEFAULT_MARGIN,
+            adaptive_preset_during_playback: false,
+            adaptive_preset_hold_seconds: DEFAULT_HOLD_SECONDS,
         }
     }
 }
@@ -48,6 +62,16 @@ impl TranscodingOptions {
         };
         self.adaptive_encoder_preset
             .then_some(AdaptivePresets { margin })
+    }
+
+    /// The rule for preset changes during playback, when they are on.
+    #[must_use]
+    pub fn playback_steps(&self) -> Option<PlaybackSteps> {
+        let rule = self.adaptive_presets()?;
+        self.adaptive_preset_during_playback.then(|| PlaybackSteps {
+            margin: rule.margin,
+            hold: Duration::from_secs(u64::from(self.adaptive_preset_hold_seconds.max(1))),
+        })
     }
 
     /// The policy; an unknown value counts as `Ffmpeg`, so no typo turns

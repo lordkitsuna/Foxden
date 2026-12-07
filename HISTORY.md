@@ -2560,3 +2560,22 @@ commit hashes here; `git log --oneline` has them.
   chooser on the measured speeds and its exploring steps, a real ffmpeg
   job teaching its speed, and a progressive transcode starting at
   veryfast from learned superfast speeds and learning veryfast.
+
+## P12.3a7b: preset changes during playback (ADR 0025)
+- jf-media `PlaybackSteps` (`playback_steps.rs`, `RunningEncode`): one
+  step slower after the hold with 1.5 × the margin (or throttled ahead),
+  one step faster with more encodes running or a recent speed under the
+  margin, on `AdaptivePresets`'s ladder; `TranscodingJob::running_encode`
+  (recent speed from the output positions of the last seconds since the
+  last throttle pause), `JobStart::playback_steps`, `EncodeStart::forced`.
+- jf-media `VideoEncodingSettings::x264_reference_frames` (`ref=`), pinned
+  to 1 for steppable encodes so that veryfast to medium write the same
+  parameter sets (an fMP4 header stays valid across a change).
+- jf-api `hls_transcode`: `preset_step` on segment requests (two complete
+  segments ahead for a slower step), `change_preset` (a seek restart at
+  the segment being written), `plan_encoder`; `TranscodingOptions`
+  `AdaptivePresetDuringPlayback` (off) and `AdaptivePresetHoldSeconds`
+  (60). x265 encodes and event playlists do not change.
+- Tests: the rule's cases; a real-time encode's recent speed; an HLS
+  playback stepping slower at a segment boundary with the same header,
+  no decode errors and no frame gap, held, then stepping back faster.

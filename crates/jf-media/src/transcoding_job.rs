@@ -2,6 +2,7 @@
 //! what it writes, whose playback it serves, its progress, and the state
 //! the manager's ping and kill timers work on.
 
+use std::collections::VecDeque;
 use std::io;
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -16,7 +17,15 @@ use tokio::sync::watch;
 use crate::encoder_speeds::SpeedLearning;
 use crate::ffmpeg_binary::PauseKeys;
 use crate::ffmpeg_progress::FfmpegProgress;
+use crate::playback_steps::RunningEncode;
 use crate::transcoding_throttler::ThrottleInputs;
+use crate::video_arguments::EncoderPreset;
+
+/// Positions kept for `recent_speed`.
+const RECENT_SPAN: Duration = Duration::from_secs(10);
+/// The least wall time a recent speed is measured over.
+const RECENT_SPAN_MINIMUM: Duration = Duration::from_secs(3);
+const TICKS_PER_SECOND: f64 = 10_000_000.0;
 
 /// How long `stop` waits after `q` before killing ffmpeg.
 const QUIT_GRACE: Duration = Duration::from_secs(5);
@@ -73,6 +82,9 @@ pub(crate) struct JobState {
     pub progress: FfmpegProgress,
     /// ffmpeg's speed once 10 s of output are written, before any pause.
     pub speed_sample: Option<f32>,
+    /// Output position by wall time over the last seconds, since the last
+    /// pause (`recent_speed`).
+    pub recent_positions: VecDeque<(Instant, i64)>,
     /// How far the client's downloads have reached (HLS segments).
     pub download_position_ticks: Option<i64>,
     /// What a progressive client has read.
@@ -95,6 +107,10 @@ pub struct TranscodingJob {
     pub(crate) kill: watch::Sender<bool>,
     /// Where the speed of this encode is learned (software x264/x265).
     pub(crate) learning: Option<SpeedLearning>,
+    /// Jellyfin's preset for the encode when its preset may change during
+    /// playback (ADR 0025).
+    pub(crate) playback_steps: Option<EncoderPreset>,
+    pub(crate) started: Instant,
 }
 
 impl TranscodingJob {
@@ -154,6 +170,23 @@ impl TranscodingJob {
         state.bytes_downloaded = state.bytes_downloaded.max(total);
     }
 
+    /// What a preset change during playback goes by: none unless the job
+    /// is a software encode whose preset may change.
+    #[must_use]
+    pub fn running_encode(&self) -> Option<RunningEncode> {
+        let default = self.playback_steps?;
+        let key = self.learning.as_ref()?.key.clone();
+        let state = self.lock();
+        Some(RunningEncode {
+            key,
+            default,
+            running_for: self.started.elapsed(),
+            recent_speed: recent_speed(&state.recent_positions),
+            speed_sample: state.speed_sample,
+            throttled: state.throttle.ever_paused,
+        })
+    }
+
     /// Whether the throttler has paused ffmpeg.
     #[must_use]
     pub fn throttle_paused(&self) -> bool {
@@ -202,6 +235,7 @@ impl TranscodingJob {
                 let mut state = self.lock();
                 state.throttle.paused = true;
                 state.throttle.ever_paused = true;
+                state.recent_positions.clear();
             }
             Err(error) => tracing::error!(%error, "error pausing transcoding"),
         }
@@ -254,6 +288,34 @@ impl TranscodingJob {
             let _ = self.kill.send(true);
             self.wait_exit().await;
         }
+    }
+}
+
+/// Output seconds per wall second over the recorded positions, once they
+/// span `RECENT_SPAN_MINIMUM`.
+fn recent_speed(positions: &VecDeque<(Instant, i64)>) -> Option<f32> {
+    let (first_time, first_ticks) = positions.front()?;
+    let (last_time, last_ticks) = positions.back()?;
+    let wall = last_time.duration_since(*first_time);
+    if wall < RECENT_SPAN_MINIMUM {
+        return None;
+    }
+    #[expect(clippy::cast_precision_loss, reason = "ticks of a film fit an f64")]
+    let output = (last_ticks - first_ticks) as f64 / TICKS_PER_SECOND;
+    #[expect(clippy::cast_possible_truncation, reason = "a speed is small")]
+    let speed = (output / wall.as_secs_f64()) as f32;
+    Some(speed)
+}
+
+/// Records ffmpeg's output position now, keeping `RECENT_SPAN` of them.
+pub(crate) fn record_position(positions: &mut VecDeque<(Instant, i64)>, ticks: i64) {
+    let now = Instant::now();
+    positions.push_back((now, ticks));
+    while positions
+        .front()
+        .is_some_and(|(time, _)| now.duration_since(*time) > RECENT_SPAN)
+    {
+        positions.pop_front();
     }
 }
 

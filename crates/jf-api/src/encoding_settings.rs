@@ -77,6 +77,7 @@ impl EncodingSettings {
                 deinterlace_double_rate: self
                     .deinterlace_double_rate
                     .unwrap_or(video_defaults.deinterlace_double_rate),
+                x264_reference_frames: None,
             },
             encoding_thread_count: self
                 .encoding_thread_count
