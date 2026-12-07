@@ -76,6 +76,25 @@ impl EncoderPreset {
         }
     }
 
+    /// The preset an x264/x265 name stands for.
+    #[must_use]
+    pub fn from_x26x_name(name: &str) -> Option<Self> {
+        let all = [
+            Self::Placebo,
+            Self::Veryslow,
+            Self::Slower,
+            Self::Slow,
+            Self::Medium,
+            Self::Fast,
+            Self::Faster,
+            Self::Veryfast,
+            Self::Superfast,
+            Self::Ultrafast,
+        ];
+        all.into_iter()
+            .find(|preset| preset.x26x_name().eq_ignore_ascii_case(name))
+    }
+
     /// SVT-AV1's preset number (presets below 5 are too slow live).
     #[must_use]
     pub fn svt_av1_number(self) -> &'static str {

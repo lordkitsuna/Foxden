@@ -58,6 +58,8 @@ pub struct Fixture {
     pub data_path: std::path::PathBuf,
     /// The app's ffmpeg jobs.
     pub transcodes: Arc<jf_media::transcode_manager::TranscodeManager>,
+    /// The app's learned encoder speeds.
+    pub encoder_speeds: Arc<jf_media::encoder_speeds::EncoderSpeeds>,
     pub movies: Item,
     pub kids: Item,
     pub heat: Item,
@@ -270,6 +272,7 @@ async fn build_fixture(pool: PgPool, ffmpeg: FfmpegSetup) -> Fixture {
         }
     }
     let transcodes = Arc::clone(&state.transcodes);
+    let encoder_speeds = Arc::clone(&state.encoder_speeds);
     Fixture {
         app: jf_api::api_router(state),
         config,
@@ -277,6 +280,7 @@ async fn build_fixture(pool: PgPool, ffmpeg: FfmpegSetup) -> Fixture {
         _dirs: dirs,
         data_path,
         transcodes,
+        encoder_speeds,
         movies,
         kids,
         heat,

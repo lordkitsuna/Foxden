@@ -1,6 +1,7 @@
 //! MediaBackend trait, stream decisions, HLS, ffmpeg fallback (L3).
 
 pub mod ac3_config;
+pub mod adaptive_presets;
 pub mod adts;
 pub mod annex_b;
 pub mod assumed_encoders;
@@ -17,6 +18,7 @@ pub mod container_helper;
 pub mod decode_times;
 pub mod device_profile;
 pub mod down_mix_algorithm;
+pub mod encoder_speeds;
 pub mod encoding_job;
 pub mod encoding_request;
 pub mod ffmpeg_binary;

@@ -14,12 +14,20 @@ use jf_library::build::SortSettings;
 use jf_library::scan::ScanConfig;
 use jf_library::scan::ScanConfigSource;
 use jf_library::scan::ScanCoordinator;
+use jf_media::adaptive_presets;
+use jf_media::adaptive_presets::EncodeStart;
 use jf_media::backend_chain::BackendChain;
 use jf_media::backend_chain::FallbackPolicy;
+use jf_media::command_line::TranscodeSettings;
+use jf_media::encoder_speeds;
+use jf_media::encoder_speeds::EncoderSpeeds;
+use jf_media::encoder_speeds::SpeedLearning;
+use jf_media::encoding_job::EncodingJob;
 use jf_media::ffmpeg_binary::FfmpegBinary;
 use jf_media::job_pacing::PacingSource;
 use jf_media::transcode_manager;
 use jf_media::transcode_manager::TranscodeManager;
+use jf_media::video_arguments::EncoderPreset;
 
 use crate::ConfigStore;
 use crate::HlsJobs;
@@ -32,6 +40,9 @@ use crate::ServerEnvironment;
 use crate::ServerWarnings;
 use crate::SessionRegistry;
 use crate::SubtitleExtractions;
+
+/// The encoder speeds file in the internal data folder.
+const ENCODER_SPEEDS_FILE: &str = "encoder-speeds.txt";
 
 /// Shared server state, cheap to clone.
 #[derive(Debug, Clone)]
@@ -62,6 +73,9 @@ pub struct AppState {
     pub subtitle_extractions: Arc<SubtitleExtractions>,
     /// The running ffmpeg jobs.
     pub transcodes: Arc<TranscodeManager>,
+    /// How fast this host encodes (ADR 0025): in memory until ffmpeg is
+    /// found, then kept in the data folder.
+    pub encoder_speeds: Arc<EncoderSpeeds>,
     /// The jellyfin-ffmpeg binary found at startup, if any.
     pub ffmpeg: Option<FfmpegBinary>,
     /// Problems found at startup, for the dashboard.
@@ -116,6 +130,7 @@ impl AppState {
             hls_jobs: Arc::new(HlsJobs::new()),
             subtitle_extractions,
             transcodes,
+            encoder_speeds: Arc::new(EncoderSpeeds::default()),
             ffmpeg: None,
             warnings: Arc::new(ServerWarnings::new()),
         }
@@ -137,6 +152,29 @@ impl AppState {
     /// survives a restart, so neither do their files.
     pub fn empty_transcode_folder(&self) {
         transcode_manager::empty_transcode_folder(&self.transcode_folder());
+    }
+
+    /// The preset of a software encode of `job` that Jellyfin would run
+    /// at `default` (ADR 0025), set in `settings`; where its speed is
+    /// learned.
+    pub(crate) fn plan_preset(
+        &self,
+        job: &EncodingJob,
+        default: EncoderPreset,
+        settings: &mut TranscodeSettings,
+    ) -> Option<SpeedLearning> {
+        let start = EncodeStart {
+            job,
+            default,
+            configured: settings.video.encoder_preset,
+            others: self.transcodes.active_jobs().len(),
+        };
+        let rule = self.config.transcoding().adaptive_presets();
+        let plan = adaptive_presets::plan(rule, &self.encoder_speeds, start);
+        if let Some(preset) = plan.preset {
+            settings.video.encoder_preset = Some(preset);
+        }
+        plan.learning
     }
 
     /// The media backends in order, under the current fallback policy.
@@ -161,6 +199,13 @@ impl AppState {
         match FfmpegBinary::find(startup_option, configured.as_deref()) {
             Ok(found) => {
                 tracing::info!(ffmpeg = %found.ffmpeg.display(), version = ?found.version, "FFmpeg found");
+                let path = self
+                    .environment
+                    .paths
+                    .internal_data_dir()
+                    .join(ENCODER_SPEEDS_FILE);
+                let host = encoder_speeds::host_fingerprint(&found.version);
+                self.encoder_speeds = Arc::new(EncoderSpeeds::open(&path, &host));
                 self.ffmpeg = Some(found);
             }
             Err(missing) => {

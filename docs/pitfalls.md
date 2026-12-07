@@ -677,6 +677,12 @@ SQL were never affected.
 - At full speed ffmpeg's `time=` reports trail its output by hundreds of
   seconds of a tiny test pattern, and a 600 s source can finish before a
   pause lands. Throttle tests use a long source and count segment files.
+- `speed=` (read for ADR 0025, not by Jellyfin) is padded like the
+  other fields (`speed= 2.5x`, `speed=N/A` at first) and is the average
+  since ffmpeg started: it includes start-up and every throttle pause.
+  The learned sample is the last report before the first pause, once
+  10 s of output exist. A job reading a stream or live source is not
+  learned from (its input can be slower than the encoder).
 - The runtime key check writes `?q` (Jellyfin writes `?` and lets a null
   encode run out, several seconds at startup).
 

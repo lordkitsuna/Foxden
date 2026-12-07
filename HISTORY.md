@@ -2530,3 +2530,33 @@ commit hashes here; `git log --oneline` has them.
   doubled the time to the first segment and saved nothing by segment 20.
 - ADR 0024 notes the result; PLAN.md moves P12.3a6 after P12.4, to be
   built and benchmarked on a host with many cores.
+
+## P12.3a7a: adaptive starting presets (ADR 0025)
+- PLAN.md splits P12.3a7 into a (speed reading, learning, starting
+  preset) and b (preset changes during playback).
+- jf-media `FfmpegProgress::speed` (ffmpeg's `speed=`, padded or not; not
+  a progress report on its own).
+- jf-media `EncoderSpeeds` (`encoder_speeds.rs`): per-host speeds keyed by
+  `SpeedKey` (output height class, source codec, encoder, preset, other
+  encodes 0-3), an average weighted 0.3 towards each new run, kept in
+  `<data>/data/encoder-speeds.txt` under a host line (CPU model, cores,
+  ffmpeg version; another host starts empty). `SpeedLearning` on
+  `JobStart`: the job keeps ffmpeg's speed once 10 s are written and
+  until the first throttle pause, and records it when ffmpeg exits.
+- jf-media `AdaptivePresets` (`adaptive_presets.rs`): the ladder from
+  Jellyfin's default to medium, the slowest preset keeping the margin,
+  one untried step when there is 1.25 × the margin to spare;
+  `adaptive_presets::plan` for x264/x265 encodes of file sources (an
+  admin's `EncoderPreset` wins, every choice logged with its reason).
+- jf-api: `TranscodingOptions` `AdaptiveEncoderPreset` (off) and
+  `AdaptivePresetMargin` (2, at least 1.2); `ConfigStore::save_transcoding`;
+  `AppState::encoder_speeds` (opened when ffmpeg is found) and
+  `plan_preset`, used by HLS and progressive transcodes.
+- `scripts/bench-encoder-presets.py` and docs/performance.md: on the
+  2-core dev container medium keeps 3.07× at 720p and veryfast 1.94× at
+  1080p, so the learned choice is medium for 720p and veryfast for
+  1080p; slower than medium gains nothing with Jellyfin's x264 options.
+- Tests: speed parsing, the store's weighting, file and host check, the
+  chooser on the measured speeds and its exploring steps, a real ffmpeg
+  job teaching its speed, and a progressive transcode starting at
+  veryfast from learned superfast speeds and learning veryfast.

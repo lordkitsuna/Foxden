@@ -20,6 +20,7 @@ use chrono::Local;
 use tokio::task::JoinSet;
 use uuid::Uuid;
 
+use crate::encoder_speeds::SpeedLearning;
 use crate::ffmpeg_binary::FfmpegBinary;
 use crate::ffmpeg_command;
 use crate::ffmpeg_command::FfmpegCommand;
@@ -81,6 +82,8 @@ pub struct JobStart {
     pub settle: Duration,
     /// Throttling and segment cleaning (`JobPacing::for_stream`).
     pub pacing: JobPacing,
+    /// Where the encode's speed is learned (ADR 0025).
+    pub learning: Option<SpeedLearning>,
 }
 
 /// Why a job did not start.
@@ -191,7 +194,13 @@ impl TranscodeManager {
             .wait_for
             .clone()
             .unwrap_or_else(|| start.identity.path.clone());
-        let job = ffmpeg_command::spawn(&ffmpeg.ffmpeg, start.identity, start.command).await?;
+        let job = ffmpeg_command::spawn(
+            &ffmpeg.ffmpeg,
+            start.identity,
+            start.command,
+            start.learning,
+        )
+        .await?;
         self.jobs().push(Arc::clone(&job));
         while !job.has_exited() && !tokio::fs::try_exists(&target).await.unwrap_or(false) {
             tokio::select! {

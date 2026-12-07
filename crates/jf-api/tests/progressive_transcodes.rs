@@ -17,6 +17,9 @@ use axum::http::StatusCode;
 use axum::http::header;
 use axum::response::Response;
 use common::Fixture;
+use jf_api::TranscodingOptions;
+use jf_media::encoder_speeds::SpeedKey;
+use jf_media::video_arguments::EncoderPreset;
 use serde_json::json;
 use sqlx::PgPool;
 use tower::ServiceExt;
@@ -179,4 +182,56 @@ async fn clients_that_stop_early(pool: PgPool) {
         .await
         .expect("the body ends");
     assert!(!rest.is_empty());
+}
+
+/// The ffmpeg command lines in the fixture's log folder.
+fn logged_commands(f: &Fixture) -> String {
+    let folder = f.data_path.parent().expect("data folder").join("log");
+    let mut text = String::new();
+    for entry in std::fs::read_dir(folder).expect("log folder") {
+        let log = std::fs::read_to_string(entry.expect("entry").path()).unwrap_or_default();
+        text.push_str(log.lines().next().unwrap_or_default());
+        text.push('\n');
+    }
+    text
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn adaptive_presets_start_slower_and_learn(pool: PgPool) {
+    let Some(f) = common::fixture_with_real_ffmpeg(pool).await else {
+        return;
+    };
+    let temp = tempfile::tempdir().expect("temp dir");
+    common::store_as_heat(&f, &common::make_source(temp.path(), 20)).await;
+    let options = TranscodingOptions {
+        adaptive_encoder_preset: true,
+        ..TranscodingOptions::default()
+    };
+    f.config.save_transcoding(options).expect("saved");
+    // 640x360 MPEG-2 into H.264: superfast (Jellyfin's progressive
+    // default) has room to spare, so veryfast is tried.
+    let key = SpeedKey {
+        height_class: SpeedKey::height_class(360),
+        source_codec: "mpeg2video".to_owned(),
+        encoder: "libx264".to_owned(),
+        preset: EncoderPreset::Superfast,
+        others: 0,
+    };
+    f.encoder_speeds.record(key.clone(), 9.0);
+    let id = f.heat.id;
+    let uri = format!("/Videos/{id}/stream.ts?{}", video_query(&f, "adaptive"));
+    let (status, _, bytes) = fetch(&f, &uri).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(probe(&bytes, temp.path(), "out.ts"), "h264 aac,2");
+    let commands = logged_commands(&f);
+    assert!(commands.contains("-preset veryfast"), "{commands}");
+    let tried = key.with_preset(EncoderPreset::Veryfast);
+    for _ in 0..50 {
+        if f.encoder_speeds.speed(&tried).is_some() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    let learned = f.encoder_speeds.speed(&tried).expect("veryfast learned");
+    assert!(learned.speed > 0.0, "{learned:?}");
 }

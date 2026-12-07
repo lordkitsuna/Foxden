@@ -14,6 +14,9 @@ pub struct FfmpegProgress {
     pub position_ticks: Option<i64>,
     pub bytes_transcoded: Option<i64>,
     pub bitrate: Option<i32>,
+    /// ffmpeg's `speed=` (times real time). Not read by Jellyfin; it does
+    /// not decide whether a line reports progress.
+    pub speed: Option<f32>,
 }
 
 impl FfmpegProgress {
@@ -43,6 +46,10 @@ impl FfmpegProgress {
                 {
                     progress.framerate = Some(rate);
                 }
+            } else if lower == "speed=" {
+                progress.speed = parts.get(index + 1).and_then(|next| speed_value(next));
+            } else if let Some(speed) = lower.strip_prefix("speed=") {
+                progress.speed = speed_value(speed);
             } else if let Some(rate) = lower.strip_prefix("fps=") {
                 if let Ok(rate) = rate.parse::<f32>() {
                     progress.framerate = Some(rate);
@@ -78,6 +85,11 @@ impl FfmpegProgress {
         }
         (progress.framerate.is_some() || progress.percent.is_some()).then_some(progress)
     }
+}
+
+/// `4.2x` as 4.2; `N/A` as nothing.
+fn speed_value(text: &str) -> Option<f32> {
+    text.trim().strip_suffix('x')?.parse().ok()
 }
 
 /// `TimeSpan.TryParse` of ffmpeg's `HH:MM:SS.ff` (negative and day forms
@@ -152,6 +164,16 @@ mod tests {
             FfmpegProgress::parse("time=00:00:01.00", None, None),
             None,
             "no run time"
+        );
+        let padded = "frame=  100 fps= 50 q=-1.0 size=N/A time=00:00:04.00 bitrate=N/A speed= 2.5x";
+        let progress = FfmpegProgress::parse(padded, Some(600_000_000), None).expect("progress");
+        assert_eq!(progress.speed, Some(2.5), "the value after a bare speed=");
+        let tight = FfmpegProgress::parse("fps=30 speed=12.3x", None, None).expect("progress");
+        assert_eq!(tight.speed, Some(12.3));
+        assert_eq!(
+            FfmpegProgress::parse("speed=1.5x", None, None),
+            None,
+            "speed alone is no report"
         );
         assert_eq!(
             FfmpegProgress::parse("Input #0, lavfi", Some(1), None),

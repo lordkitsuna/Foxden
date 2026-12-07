@@ -20,12 +20,16 @@ use tokio::process::Command;
 use tokio::sync::watch;
 use uuid::Uuid;
 
+use crate::encoder_speeds::SpeedLearning;
 use crate::ffmpeg_progress::FfmpegProgress;
 use crate::transcoding_job::JobIdentity;
 use crate::transcoding_job::JobState;
 use crate::transcoding_job::KillTimer;
 use crate::transcoding_job::ThrottleState;
 use crate::transcoding_job::TranscodingJob;
+
+/// Output written before a speed report is trusted (10 s).
+const SAMPLE_AFTER_TICKS: i64 = 100_000_000;
 
 /// How a job's ffmpeg runs.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -47,6 +51,7 @@ pub(crate) async fn spawn(
     ffmpeg: &Path,
     identity: JobIdentity,
     command: FfmpegCommand,
+    learning: Option<SpeedLearning>,
 ) -> io::Result<Arc<TranscodingJob>> {
     let mut log = tokio::fs::File::create(&command.log_file).await?;
     let line = format!("{} {}\n\n", ffmpeg.display(), command.arguments.join(" "));
@@ -75,6 +80,7 @@ pub(crate) async fn spawn(
             user_paused: false,
             exit_code: None,
             progress: FfmpegProgress::default(),
+            speed_sample: None,
             download_position_ticks: None,
             bytes_downloaded: 0,
             throttle: ThrottleState::default(),
@@ -83,6 +89,7 @@ pub(crate) async fn spawn(
         stdin: tokio::sync::Mutex::new(child.stdin.take()),
         exited,
         kill,
+        learning,
     });
     if let Some(stderr) = child.stderr.take() {
         tokio::spawn(read_log(Arc::clone(&job), stderr, log, command));
@@ -126,6 +133,12 @@ async fn wait_exit(
         state.timer.created = false;
         state.timer.generation += 1;
     }
+    let sample = job.lock().speed_sample;
+    if let (Some(learning), Some(speed)) = (job.learning.clone(), sample) {
+        tracing::debug!(?learning.key, speed, "learned an encode speed");
+        let _ =
+            tokio::task::spawn_blocking(move || learning.store.record(learning.key, speed)).await;
+    }
     let _ = exited.send(true);
 }
 
@@ -151,7 +164,16 @@ async fn read_log(
                     let parsed =
                         FfmpegProgress::parse(&text, command.runtime_ticks, command.start_ticks);
                     if let Some(progress) = parsed {
-                        job.lock().progress = progress;
+                        let mut state = job.lock();
+                        state.progress = progress;
+                        let written =
+                            progress.position_ticks.unwrap_or(0) - command.start_ticks.unwrap_or(0);
+                        if written >= SAMPLE_AFTER_TICKS
+                            && !state.throttle.ever_paused
+                            && progress.speed.is_some()
+                        {
+                            state.speed_sample = progress.speed;
+                        }
                     }
                     let _ = log.write_all(format!("\n{text}").as_bytes()).await;
                     line.clear();

@@ -72,7 +72,7 @@ a much larger library shows the need, with a plan as evidence: a
 resume driven from the user's resumable `user_data` rows instead of a
 scan of items.
 
-## Segment-parallel HLS encoding (ADR 0024, 2026-12-07)
+## Segment-parallel HLS encoding (ADR 0024, 2026-12-06)
 
 Source: 10 minutes of `testsrc2` at 1920x1080, 23.976 fps (x264
 ultrafast, CRF 18) with 5.1 AC-3. Output as our HLS command lines make
@@ -90,3 +90,30 @@ throughput and twice the time to the first segment. The mode can pay
 only where one x264 cannot use the cores (many cores, small outputs) or
 with slow encoders (x265, SVT-AV1). It has to be measured on such a host
 before it is built or switched on (PLAN P12.3a6, moved after P12.4).
+
+## x264 presets on this host (ADR 0025, 2026-12-06)
+
+`scripts/bench-encoder-presets.py`: libx264 with Jellyfin's x264
+options (`subme=0:me_range=16:rc_lookahead=10:me=hex:open_gop=0`), CRF 23
+capped at 4 Mb/s, video only, on 20 s of grainy `testsrc2` (noise 20);
+speeds as ffmpeg's `speed=` reports them. Host: the 2-core dev container
+(Xeon 2.3 GHz), one encode at a time.
+
+| Output | ultrafast | superfast | veryfast | faster | fast | medium | slow |
+|---|---|---|---|---|---|---|---|
+| 1280x720 | 5.24× | 3.9× | 3.76× | 3.18× | 3.2× | 3.07× | 2.73× |
+| 1920x1080 | 2.48× | 1.87× | 1.94× | 1.73× | 1.73× | 1.68× | 1.67× |
+
+PSNR, veryfast against medium: 32.45 → 32.98 dB at 720p, 32.47 → 32.74 dB
+at 1080p. An earlier run on a clean `testsrc2` (8 Mb/s cap) gave 8.3×
+(veryfast) and 6.9× (medium) at 720p, 5.1× and 4.1× at 1080p.
+
+Jellyfin's x264 options fix the expensive parts of the preset
+(sub-pixel refinement, motion search, look-ahead), so presets slower
+than medium cost time and gain nothing: on the 720p clip slow gave
+33.78 dB against medium's 33.77, while without those options medium took
+2.4× as long as with them. The adaptive ladder therefore ends at medium.
+
+With the default 2× margin the learned choice on this host is medium for
+720p (3.07×) and stays at veryfast for 1080p (1.94×, below the margin),
+the check in `adaptive_presets::tests::slower_where_the_host_has_room`.

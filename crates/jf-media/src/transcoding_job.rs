@@ -13,6 +13,7 @@ use tokio::io::AsyncWriteExt;
 use tokio::process::ChildStdin;
 use tokio::sync::watch;
 
+use crate::encoder_speeds::SpeedLearning;
 use crate::ffmpeg_binary::PauseKeys;
 use crate::ffmpeg_progress::FfmpegProgress;
 use crate::transcoding_throttler::ThrottleInputs;
@@ -55,6 +56,8 @@ pub(crate) struct ThrottleState {
     /// Set when a throttler runs.
     pub keys: Option<PauseKeys>,
     pub paused: bool,
+    /// Paused at least once (its later speed reports count the pauses).
+    pub ever_paused: bool,
     /// The job is being stopped: throttler and cleaner end.
     pub stopped: bool,
 }
@@ -68,6 +71,8 @@ pub(crate) struct JobState {
     pub user_paused: bool,
     pub exit_code: Option<i32>,
     pub progress: FfmpegProgress,
+    /// ffmpeg's speed once 10 s of output are written, before any pause.
+    pub speed_sample: Option<f32>,
     /// How far the client's downloads have reached (HLS segments).
     pub download_position_ticks: Option<i64>,
     /// What a progressive client has read.
@@ -88,6 +93,8 @@ pub struct TranscodingJob {
     pub(crate) exited: watch::Receiver<bool>,
     /// Asks the process task to kill ffmpeg.
     pub(crate) kill: watch::Sender<bool>,
+    /// Where the speed of this encode is learned (software x264/x265).
+    pub(crate) learning: Option<SpeedLearning>,
 }
 
 impl TranscodingJob {
@@ -191,7 +198,11 @@ impl TranscodingJob {
         };
         tracing::debug!(key = keys.pause, "sending pause command to ffmpeg");
         match write_keys(&mut stdin, keys.pause).await {
-            Ok(()) => self.lock().throttle.paused = true,
+            Ok(()) => {
+                let mut state = self.lock();
+                state.throttle.paused = true;
+                state.throttle.ever_paused = true;
+            }
             Err(error) => tracing::error!(%error, "error pausing transcoding"),
         }
     }

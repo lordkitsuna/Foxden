@@ -35,6 +35,7 @@ use jf_media::transcode_manager::TranscodeManager;
 use jf_media::transcoding_job::JobIdentity;
 use jf_media::transcoding_job::TranscodingJob;
 use jf_media::transcoding_job::TranscodingJobKind;
+use jf_media::video_arguments::EncoderPreset;
 
 use crate::ApiError;
 use crate::HlsCall;
@@ -246,7 +247,13 @@ async fn start(
     at: StartAt,
 ) -> Result<Arc<TranscodingJob>, ApiError> {
     let state = &call.state;
-    let settings = EncodingSettings::read(&state.config).transcode();
+    let mut settings = EncodingSettings::read(&state.config).transcode();
+    let default = if at.event_playlist {
+        EncoderPreset::Superfast
+    } else {
+        EncoderPreset::Veryfast
+    };
+    let learning = state.plan_preset(job, default, &mut settings);
     let line = CommandLine {
         job,
         settings: &settings,
@@ -283,6 +290,7 @@ async fn start(
         wait_for: at.wait_for,
         settle: Duration::ZERO,
         pacing: JobPacing::for_stream(&paced_stream(job, at.segment_length)),
+        learning,
     };
     state
         .transcodes

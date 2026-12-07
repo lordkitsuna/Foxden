@@ -71,7 +71,7 @@ pub struct ConfigStore {
     network: RwLock<Arc<NetworkConfiguration>>,
     branding: RwLock<Arc<BrandingOptions>>,
     extensions: Arc<ExtensionOptions>,
-    transcoding: Arc<TranscodingOptions>,
+    transcoding: RwLock<Arc<TranscodingOptions>>,
 }
 
 impl ConfigStore {
@@ -105,7 +105,7 @@ impl ConfigStore {
             network: RwLock::new(Arc::new(network)),
             branding: RwLock::new(Arc::new(branding)),
             extensions: Arc::new(extensions),
-            transcoding: Arc::new(transcoding),
+            transcoding: RwLock::new(Arc::new(transcoding)),
         })
     }
 
@@ -160,7 +160,12 @@ impl ConfigStore {
     /// Our transcoding settings (`transcoding.toml`).
     #[must_use]
     pub fn transcoding(&self) -> Arc<TranscodingOptions> {
-        Arc::clone(&self.transcoding)
+        Arc::clone(
+            &self
+                .transcoding
+                .read()
+                .unwrap_or_else(PoisonError::into_inner),
+        )
     }
 
     /// Saves and applies new branding options.
@@ -183,6 +188,19 @@ impl ConfigStore {
     pub fn save_server(&self, config: ServerConfiguration) -> Result<(), ConfigError> {
         save(&self.config_dir.join(SERVER_FILE), &config)?;
         *self.server.write().unwrap_or_else(PoisonError::into_inner) = Arc::new(config);
+        Ok(())
+    }
+
+    /// Saves and applies new transcoding settings.
+    ///
+    /// # Errors
+    /// The file cannot be written; the live settings are then unchanged.
+    pub fn save_transcoding(&self, options: TranscodingOptions) -> Result<(), ConfigError> {
+        save(&self.config_dir.join(TRANSCODING_FILE), &options)?;
+        *self
+            .transcoding
+            .write()
+            .unwrap_or_else(PoisonError::into_inner) = Arc::new(options);
         Ok(())
     }
 

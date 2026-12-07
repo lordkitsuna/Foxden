@@ -6,6 +6,9 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
+use jf_media::encoder_speeds::EncoderSpeeds;
+use jf_media::encoder_speeds::SpeedKey;
+use jf_media::encoder_speeds::SpeedLearning;
 use jf_media::ffmpeg_binary::FfmpegBinary;
 use jf_media::ffmpeg_command::FfmpegCommand;
 use jf_media::job_pacing::JobPacing;
@@ -18,6 +21,7 @@ use jf_media::transcode_manager::TranscodeManager;
 use jf_media::transcode_manager::TranscodeTimings;
 use jf_media::transcoding_job::JobIdentity;
 use jf_media::transcoding_job::TranscodingJobKind;
+use jf_media::video_arguments::EncoderPreset;
 
 fn ffmpeg() -> Option<FfmpegBinary> {
     let dir = std::env::var_os("JELLYFIN_FFMPEG_DIR").map_or_else(
@@ -78,6 +82,7 @@ fn hls_start(folder: &Path, session: &str) -> JobStart {
         wait_for: None,
         settle: Duration::ZERO,
         pacing: JobPacing::default(),
+        learning: None,
     }
 }
 
@@ -358,4 +363,61 @@ async fn the_cleaner_deletes_segments_behind_the_client() {
     manager
         .kill_jobs("device-1", Some("c"), JobFiles::Delete)
         .await;
+}
+
+#[tokio::test]
+async fn a_finished_encode_teaches_its_speed() {
+    let Some(ffmpeg) = ffmpeg() else { return };
+    let temp = tempfile::tempdir().expect("temp dir");
+    let folder = temp.path().join("transcodes");
+    std::fs::create_dir_all(&folder).expect("folder");
+    let output = folder.join("abc.ts");
+    let speeds = Arc::new(EncoderSpeeds::open(
+        &temp.path().join("speeds.txt"),
+        "test host",
+    ));
+    let key = SpeedKey {
+        height_class: SpeedKey::height_class(90),
+        source_codec: "rawvideo".to_owned(),
+        encoder: "libx264".to_owned(),
+        preset: EncoderPreset::Ultrafast,
+        others: 0,
+    };
+    let command = format!(
+        "-hide_banner -f lavfi -i testsrc=size=160x90:rate=10:duration=20 -c:v libx264 -preset ultrafast -f mpegts {}",
+        output.display()
+    );
+    let start = JobStart {
+        identity: JobIdentity {
+            kind: TranscodingJobKind::Progressive,
+            path: output,
+            play_session_id: Some("session-1".to_owned()),
+            device_id: Some("device-1".to_owned()),
+            live_stream_id: None,
+        },
+        command: FfmpegCommand {
+            arguments: arguments(&command),
+            working_directory: None,
+            log_file: folder.join("ffmpeg.log"),
+            runtime_ticks: Some(200_000_000),
+            start_ticks: None,
+        },
+        wait_for: None,
+        settle: Duration::ZERO,
+        pacing: JobPacing::default(),
+        learning: Some(SpeedLearning {
+            store: Arc::clone(&speeds),
+            key: key.clone(),
+        }),
+    };
+    let manager = Arc::new(TranscodeManager::new(Arc::new(PacingSettings::default)));
+    let _job = manager.start(&ffmpeg, start).await.expect("ffmpeg starts");
+    wait_until("the speed is learned", || speeds.speed(&key).is_some()).await;
+    let learned = speeds.speed(&key).expect("learned");
+    assert!(
+        learned.speed > 1.0,
+        "a tiny picture encodes fast: {learned:?}"
+    );
+    let again = EncoderSpeeds::open(&temp.path().join("speeds.txt"), "test host");
+    assert_eq!(again.speed(&key), Some(learned), "kept on disk");
 }

@@ -150,7 +150,12 @@ pub(crate) async fn transcode(
     let running = if tokio::fs::try_exists(&output).await.unwrap_or(false) {
         manager.begin_request(&output, TranscodingJobKind::Progressive)
     } else {
-        let settings = EncodingSettings::read(&state.config).transcode();
+        let mut settings = EncodingSettings::read(&state.config).transcode();
+        let learning = if call.video {
+            state.plan_preset(job, EncoderPreset::Superfast, &mut settings)
+        } else {
+            None
+        };
         let line = CommandLine {
             job,
             settings: &settings,
@@ -161,7 +166,8 @@ pub(crate) async fn transcode(
         } else {
             line.progressive_audio(&output, container)
         };
-        let start = job_start(state, job, &output, arguments).await;
+        let mut start = job_start(state, job, &output, arguments).await;
+        start.learning = learning;
         let started = manager.start(&ffmpeg, start).await.map_err(|error| {
             tracing::error!("{error}");
             ApiError::Exception(StatusCode::INTERNAL_SERVER_ERROR)
@@ -254,6 +260,7 @@ async fn job_start(
             Duration::ZERO
         },
         pacing: JobPacing::for_stream(&paced_stream(job)),
+        learning: None,
     }
 }
 

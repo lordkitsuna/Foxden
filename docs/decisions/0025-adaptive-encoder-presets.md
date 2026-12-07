@@ -40,3 +40,29 @@ restart reuses the seek path, so a failure there would also show in
 seeking. The learned speeds are host data (a table or file in the data
 folder) and are dropped when ffmpeg or the CPU changes. The GPU pipeline
 (Phase 16) has its own presets and does not use this.
+
+## Notes
+
+- 2026-12-06 (P12.3a7a): the speed reading, the learned speeds
+  (`<data>/data/encoder-speeds.txt`, keyed by output height class, source
+  codec, encoder, preset and other encodes running; the first line names
+  CPU, cores and ffmpeg version, and a different host starts empty) and
+  the starting preset are built. Settings in `transcoding.toml`:
+  `AdaptiveEncoderPreset` (off) and `AdaptivePresetMargin` (2, at least
+  1.2). The ladder runs from Jellyfin's default for the request
+  (veryfast for HLS, superfast for progressive and event playlists) to
+  medium, the floor: with Jellyfin's x264 options slower presets gain
+  nothing (docs/performance.md). A preset is taken when its learned speed
+  keeps the margin; the next one is tried once the last known one runs
+  at 1.25 × the margin.
+- Benchmarks on the 2-core dev container (docs/performance.md): medium
+  keeps 3.07× at 720p and veryfast only 1.94× at 1080p, so the learned
+  choice is medium for 720p and veryfast for 1080p; medium gains
+  0.3–0.5 dB PSNR over veryfast. No preset fell below real time, but only
+  single encodes were measured: the setting stays off by default until a
+  host with concurrent encodes confirms the per-load buckets keep the
+  margin.
+- Speeds are learned only from file sources, from ffmpeg's report once
+  10 s of output exist and before the throttler first pauses the job
+  (`speed=` is an average since the start, so a pause would drag it
+  down).

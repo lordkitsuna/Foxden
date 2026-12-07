@@ -302,6 +302,13 @@ bytes downloaded, requests ended with the response). P12.3a5b answers
 `/Audio/{id}/universal` transcodes (jf-api `universal_transcode`: the HLS
 audio master playlist or the progressive stream, requests built as the
 controller builds them). P12.3a5 is done.
+P12.3a7 is split into a and b. P12.3a7a starts software x264/x265
+encodes at the slowest preset this host has kept a margin above real
+time with (ADR 0025; jf-media `EncoderSpeeds`, `AdaptivePresets`,
+`FfmpegProgress::speed`; jf-api `AppState::plan_preset`): every such
+encode of a file source teaches its speed, the choice is behind
+`AdaptiveEncoderPreset` in `transcoding.toml` (off until concurrent
+encodes are measured), an admin's `EncoderPreset` wins.
 Phase 7 (library scanning) is in progress: P7.0 gives jf-db a scan
 write path: batch saves (`ItemRepository::save_many`) and ancestor writes
 (`save_ancestors`, subtree moves in `set_ancestors`) that rewrite only
@@ -355,9 +362,9 @@ for P20.9. ADR 0012: wire shape stays exact, values parsed from user data
 may be corrected.
 
 ## Next
-P12.3a7: encoder presets that adapt to the host (ADR 0025): ffmpeg's
-`speed=` read from progress, per-host speeds learned, the starting preset
-chosen from them. Then P12.3b (audio-only transcode path), P12.4, and
-P12.3a6 (segment-parallel encoding) once a many-core host can benchmark
-it: on the 2-core dev container two workers only doubled the time to the
-first segment (docs/performance.md, 2026-12-07).
+P12.3a7b: preset changes during playback at segment boundaries (restart
+as a seek does, hysteresis, total-load checks; ADR 0025). Then P12.3b
+(audio-only transcode path), P12.4, and P12.3a6 (segment-parallel
+encoding) once a many-core host can benchmark it: on the 2-core dev
+container two workers only doubled the time to the first segment
+(docs/performance.md).

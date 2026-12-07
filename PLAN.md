@@ -983,6 +983,12 @@ are replaced by the GPU pipeline (Phase 16).
     at segment boundaries during playback (restarting as a seek does),
     with hysteresis and total-load checks; an admin's `EncoderPreset`
     wins; settings in `transcoding.toml`, every choice logged.
+    - P12.3a7a Speed reading (`speed=`), the per-host speed store (learned
+      from every software x264/x265 encode), and the starting preset
+      chosen from it behind `AdaptiveEncoderPreset` (ladder from
+      Jellyfin's default to medium with Jellyfin's x264 options kept).
+    - P12.3a7b Preset changes during playback at segment boundaries
+      (restart as a seek does, hysteresis, total-load checks).
 - P12.3b (was P11.6) Audio-only transcode path for audio-codec mismatch
   (video copied; audio through the backend chain, i.e. ffmpeg until Phase
   17 makes it native).
