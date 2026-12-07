@@ -73,7 +73,7 @@ pub fn set_content_type(config: &mut ServerConfiguration, item: &Item, content_t
     }
 }
 
-fn external_id_infos(state: &AppState, kind: ItemKind) -> Vec<ExternalIdInfo> {
+pub(crate) fn external_id_infos(state: &AppState, kind: ItemKind) -> Vec<ExternalIdInfo> {
     let mut infos = Vec::new();
     for external in state.metadata_providers.external_ids(kind) {
         infos.push(ExternalIdInfo {

@@ -25,6 +25,7 @@ use crate::image_routes::IMAGE_ROUTES;
 use crate::instant_mix_routes::INSTANT_MIX_ROUTES;
 use crate::item_file_routes::ITEM_FILE_ROUTES;
 use crate::item_image_edit_routes::ITEM_IMAGE_EDIT_ROUTES;
+use crate::item_lookup_routes::ITEM_LOOKUP_ROUTES;
 use crate::item_refresh_routes::ITEM_REFRESH_ROUTES;
 use crate::item_update_routes::ITEM_UPDATE_ROUTES;
 use crate::item_user_data_routes::HIDDEN_ITEM_USER_DATA_ROUTES;
@@ -50,6 +51,7 @@ use crate::playlist_item_routes::PLAYLIST_ITEM_ROUTES;
 use crate::playlist_routes::PLAYLIST_ROUTES;
 use crate::quick_connect_routes::HIDDEN_QUICK_CONNECT_ROUTES;
 use crate::quick_connect_routes::QUICK_CONNECT_ROUTES;
+use crate::remote_image_routes::REMOTE_IMAGE_ROUTES;
 use crate::resume_routes::HIDDEN_RESUME_ROUTES;
 use crate::resume_routes::RESUME_ROUTES;
 use crate::search_routes::SEARCH_ROUTES;
@@ -96,7 +98,9 @@ pub const ROUTE_TABLES: &[&[ApiRoute]] = &[
     SUBTITLE_ADMIN_ROUTES,
     SUBTITLE_EDIT_ROUTES,
     IMAGE_ROUTES,
+    REMOTE_IMAGE_ROUTES,
     ITEM_IMAGE_EDIT_ROUTES,
+    ITEM_LOOKUP_ROUTES,
     ITEM_REFRESH_ROUTES,
     ITEM_UPDATE_ROUTES,
     INSTANT_MIX_ROUTES,

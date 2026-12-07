@@ -2804,3 +2804,17 @@ commit hashes here; `git log --oneline` has them.
 - jf-providers `ExternalId` and `MetadataProviders::external_ids`
   (Jellyfin's 19 built-in `IExternalId`s); `AppState.metadata_providers`
   holds the registry and feeds the scan config.
+
+## P13.3 Item lookup and remote images
+
+- jf-api `ITEM_LOOKUP_ROUTES`: `GET /Items/{itemId}/ExternalIdInfos`
+  (the kind's built-in external ids), the nine `POST
+  /Items/RemoteSearch/*` searches (bound, `[]`; Person needs elevation)
+  and `POST /Items/RemoteSearch/Apply/{itemId}` (provider ids replaced,
+  full replace-all refresh queued, `replaceAllImages` default true).
+- `REMOTE_IMAGE_ROUTES`: `GET /Items/{itemId}/RemoteImages` (empty
+  result after binding), `.../RemoteImages/Providers` (`[]`) and `POST
+  .../RemoteImages/Download` (fetched through `RemoteImageFetcher`,
+  stored as an uploaded image).
+- `image_upload::attach_image` (moved from the upload route) stores an
+  image file under the data folder and saves the item's images.

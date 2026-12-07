@@ -408,7 +408,11 @@ database, with Jellyfin's cascades to children.
 P13.2c serves the metadata editor's options and the per-folder content
 type override (stored and shown; scans apply overrides in P13.5).
 
+P13.3 serves the Identify and remote image endpoints: searches and
+image lists are empty (no remote provider), applying a result sets
+provider ids and queues a replacing refresh, downloads by URL are
+stored as uploaded images.
+
 ## Next
-P13.3: `ItemLookupController`, `RemoteImageController` and remote
-search, answering in Jellyfin's shapes with empty results while no
-remote provider is enabled.
+P13.4: the unmatched / missing-metadata report endpoint for the
+dashboard, then P13.5 (scans honour `ContentTypes` overrides).

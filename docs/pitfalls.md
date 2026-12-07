@@ -279,6 +279,22 @@ SQL were never affected.
   reads an override only for exactly that folder (Linux: ordinal); the
   POST replaces it ignoring case, as Jellyfin does.
 
+## Identify and remote images (no remote providers)
+- Remote searches bind their body (400 when it does not bind; a missing
+  `SearchInfo` is Jellyfin's null dereference, 500) and answer `[]`;
+  `RemoteImages` answers no images and no providers. Remote providers are
+  Phase 19.
+- `RemoteSearch/Apply` sets the result's provider ids (merges never
+  erase provider ids, so they survive) and queues a full replace-all
+  refresh instead of running it before answering: a refresh is a library
+  scan here. Jellyfin skips the local providers when identifying; ours
+  still reads the NFO and the path, since nothing remote answers.
+- `RemoteImages/Download` really downloads: the URL goes through the
+  remote image cache and is stored as an `Uploaded` image under the data
+  folder (`image_upload::attach_image`, shared with uploads). A missing
+  URL, a failed fetch or a body that is not an image is a 500, as
+  Jellyfin's `HttpClient` throws.
+
 ## Device profiles (jf-media)
 - Jellyfin's `ContainerHelper` overloads differ on empty values: the
   `string` input one answers an empty input with "only if it is an

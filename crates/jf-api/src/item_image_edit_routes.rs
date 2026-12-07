@@ -6,9 +6,6 @@
 //! the item's image of that kind, a backdrop is appended. Deleting an
 //! uploaded image deletes its file.
 
-use std::path::Path;
-use std::path::PathBuf;
-
 use axum::body::Bytes;
 use axum::extract::Path as RoutePath;
 use axum::extract::State;
@@ -19,15 +16,10 @@ use axum::http::header;
 use axum::response::IntoResponse;
 use axum::response::Response;
 use axum::routing::on;
-use chrono::SubsecRound;
-use chrono::Utc;
 use jf_core::HiddenImage;
 use jf_core::ImageSource;
-use jf_core::ImageType;
 use jf_core::Item;
 use jf_core::ItemId;
-use jf_core::ItemImage;
-use jf_images::ImageFacts;
 
 use crate::ApiError;
 use crate::ApiRoute;
@@ -154,86 +146,8 @@ async fn upload(
         return user_checks::status_text(negotiation, StatusCode::BAD_REQUEST, text);
     };
     let bytes = image_upload::decode_base64(body)?;
-    let folder = metadata_folder(&state.environment.paths.data_dir, item.id);
-    let path = folder.join(format!("{}{extension}", file_stem(&item, kind)));
-    image_upload::write_image(&folder, &path, bytes).await?;
-    let read_path = path.clone();
-    let facts = tokio::task::spawn_blocking(move || ImageFacts::read(&read_path).ok())
-        .await
-        .ok()
-        .flatten();
-    let mut image = ItemImage {
-        source: ImageSource::Uploaded,
-        ..ItemImage::new(
-            kind,
-            path.to_string_lossy().into_owned(),
-            Some(Utc::now().trunc_subsecs(6)),
-        )
-    };
-    if let Some(facts) = facts {
-        image.width = i32::try_from(facts.width).unwrap_or(0);
-        image.height = i32::try_from(facts.height).unwrap_or(0);
-        image.blurhash = Some(facts.blurhash);
-    }
-    if !kind.allows_multiple() {
-        let replaced: Vec<ItemImage> = item
-            .images
-            .iter()
-            .filter(|old| old.kind == kind)
-            .cloned()
-            .collect();
-        for old in replaced
-            .iter()
-            .filter(|old| old.source == ImageSource::Uploaded && old.path != image.path)
-        {
-            let _ = tokio::fs::remove_file(&old.path).await;
-        }
-        item.images.retain(|old| old.kind != kind);
-    }
-    item.images.push(image);
-    state.database.items().save_images(&item).await?;
+    image_upload::attach_image(state, &mut item, kind, bytes, extension).await?;
     Ok(StatusCode::NO_CONTENT.into_response())
-}
-
-/// `<data>/metadata/library/<first 2 hex>/<id>` (Jellyfin's internal
-/// metadata path).
-fn metadata_folder(data_dir: &Path, id: ItemId) -> PathBuf {
-    let hex = id.as_uuid().simple().to_string();
-    data_dir
-        .join("metadata")
-        .join("library")
-        .join(&hex[..2])
-        .join(hex)
-}
-
-/// `primary`, `logo`...; backdrops `backdrop`, `backdrop1`... (the first
-/// name no uploaded backdrop has).
-fn file_stem(item: &Item, kind: ImageType) -> String {
-    let base = kind.as_str().to_ascii_lowercase();
-    if !kind.allows_multiple() {
-        return base;
-    }
-    let taken = |stem: &str| {
-        item.images.iter().any(|image| {
-            image.source == ImageSource::Uploaded
-                && Path::new(&image.path)
-                    .file_stem()
-                    .and_then(|name| name.to_str())
-                    == Some(stem)
-        })
-    };
-    let mut number = 0;
-    loop {
-        let stem = if number == 0 {
-            base.clone()
-        } else {
-            format!("{base}{number}")
-        };
-        if !taken(&stem) {
-            return stem;
-        }
-        number += 1;
-    }
 }
 
 /// `DELETE /Items/{itemId}/Images/{imageType}?imageIndex=`.

@@ -2,10 +2,22 @@
 //! (`ImageController`'s `GetFromBase64Stream` and
 //! `TryGetImageExtensionFromContentType`).
 
+use std::path::Path;
+use std::path::PathBuf;
+
 use axum::http::StatusCode;
 use base64::Engine;
+use chrono::SubsecRound;
+use chrono::Utc;
+use jf_core::ImageSource;
+use jf_core::ImageType;
+use jf_core::Item;
+use jf_core::ItemId;
+use jf_core::ItemImage;
+use jf_images::ImageFacts;
 
 use crate::ApiError;
+use crate::AppState;
 
 /// `FromBase64Transform`: base64 with white space ignored.
 ///
@@ -36,6 +48,102 @@ pub async fn write_image(
     let temporary = path.with_extension(format!("{}.tmp", std::process::id()));
     tokio::fs::write(&temporary, bytes).await.map_err(failed)?;
     tokio::fs::rename(&temporary, path).await.map_err(failed)
+}
+
+/// Stores `bytes` as the item's uploaded image of `kind` under the data
+/// folder (ADR 0018) and saves the item's images: a singular kind
+/// replaces the item's image of that kind (deleting an earlier upload's
+/// file), a backdrop is appended. `extension` includes its dot.
+///
+/// # Errors
+/// The file cannot be written or the images saved.
+pub async fn attach_image(
+    state: &AppState,
+    item: &mut Item,
+    kind: ImageType,
+    bytes: Vec<u8>,
+    extension: &str,
+) -> Result<(), ApiError> {
+    let folder = metadata_folder(&state.environment.paths.data_dir, item.id);
+    let path = folder.join(format!("{}{extension}", file_stem(item, kind)));
+    write_image(&folder, &path, bytes).await?;
+    let read_path = path.clone();
+    let facts = tokio::task::spawn_blocking(move || ImageFacts::read(&read_path).ok())
+        .await
+        .ok()
+        .flatten();
+    let mut image = ItemImage {
+        source: ImageSource::Uploaded,
+        ..ItemImage::new(
+            kind,
+            path.to_string_lossy().into_owned(),
+            Some(Utc::now().trunc_subsecs(6)),
+        )
+    };
+    if let Some(facts) = facts {
+        image.width = i32::try_from(facts.width).unwrap_or(0);
+        image.height = i32::try_from(facts.height).unwrap_or(0);
+        image.blurhash = Some(facts.blurhash);
+    }
+    if !kind.allows_multiple() {
+        let replaced: Vec<ItemImage> = item
+            .images
+            .iter()
+            .filter(|old| old.kind == kind)
+            .cloned()
+            .collect();
+        for old in replaced
+            .iter()
+            .filter(|old| old.source == ImageSource::Uploaded && old.path != image.path)
+        {
+            let _ = tokio::fs::remove_file(&old.path).await;
+        }
+        item.images.retain(|old| old.kind != kind);
+    }
+    item.images.push(image);
+    state.database.items().save_images(item).await?;
+    Ok(())
+}
+
+/// `<data>/metadata/library/<first 2 hex>/<id>` (Jellyfin's internal
+/// metadata path).
+fn metadata_folder(data_dir: &Path, id: ItemId) -> PathBuf {
+    let hex = id.as_uuid().simple().to_string();
+    data_dir
+        .join("metadata")
+        .join("library")
+        .join(&hex[..2])
+        .join(hex)
+}
+
+/// `primary`, `logo`...; backdrops `backdrop`, `backdrop1`... (the first
+/// name no uploaded backdrop has).
+fn file_stem(item: &Item, kind: ImageType) -> String {
+    let base = kind.as_str().to_ascii_lowercase();
+    if !kind.allows_multiple() {
+        return base;
+    }
+    let taken = |stem: &str| {
+        item.images.iter().any(|image| {
+            image.source == ImageSource::Uploaded
+                && Path::new(&image.path)
+                    .file_stem()
+                    .and_then(|name| name.to_str())
+                    == Some(stem)
+        })
+    };
+    let mut number = 0;
+    loop {
+        let stem = if number == 0 {
+            base.clone()
+        } else {
+            format!("{base}{number}")
+        };
+        if !taken(&stem) {
+            return stem;
+        }
+        number += 1;
+    }
 }
 
 /// `TryGetImageExtensionFromContentType`: an image media type's
