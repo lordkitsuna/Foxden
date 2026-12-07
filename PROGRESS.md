@@ -395,8 +395,10 @@ P13.1a adds metadata refreshes: `RefreshOptions` and `RefreshScope`
 run as library scans that force NFO reads, replace-all merges with locks
 kept, and reprobes for embedded pictures; `ScanCoordinator::
 request_refresh` queues them (no endpoint yet).
+P13.1b runs local metadata through `LocalMetadataProvider`s in the
+library's `LocalMetadataReaderOrder` (only `NfoProvider`, registered in
+jf-providers `MetadataProviders`).
 
 ## Next
-P13.1b: the `MetadataProvider` trait with the local NFO provider, in
-`LocalMetadataReaderOrder`, then P13.2 (`ItemRefresh` and the metadata
-editor endpoints).
+P13.2: `POST /Items/{itemId}/Refresh` wired to `request_refresh`, and the
+metadata editor (`ItemUpdateController`) writing DB values and locks.

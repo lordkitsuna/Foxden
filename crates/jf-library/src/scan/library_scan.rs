@@ -10,6 +10,7 @@
 use std::collections::HashMap;
 use std::collections::HashSet;
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use chrono::DateTime;
 use chrono::Utc;
@@ -30,6 +31,7 @@ use crate::LibraryError;
 use crate::build;
 use crate::build::BuildContext;
 use crate::build::LocalMetadataOptions;
+use crate::build::LocalMetadataProvider;
 use crate::build::ProbeHook;
 use crate::build::ProbeOptions;
 use crate::build::RefreshScope;
@@ -66,6 +68,9 @@ pub struct ScanSettings<'a> {
     pub metadata_country_code: &'a str,
     /// Run on each probed media file.
     pub probe_hook: Option<&'a ProbeHook>,
+    /// The local metadata providers (`MetadataProviders::local`), ordered
+    /// per library by its `LocalMetadataReaderOrder`.
+    pub local_providers: &'a [Arc<dyn LocalMetadataProvider>],
     /// Metadata refreshes of items and the items below them; those not
     /// in this library match nothing (empty for a plain scan).
     pub refresh: &'a [RefreshScope],
@@ -119,8 +124,13 @@ pub async fn scan_library(
         data_dir: settings.data_dir,
         path_case: settings.person_path_case,
     };
+    let providers = build::ordered(
+        settings.local_providers,
+        library.options.local_metadata_reader_order.as_deref(),
+    );
     let local = LocalMetadataOptions {
         person_ids,
+        providers: &providers,
         parallelism: settings.parallelism,
         now: settings.now,
         refresh: &refresh,
@@ -140,14 +150,7 @@ pub async fn scan_library(
     report.unmatched = unmatched(&items);
     report.rows_written = save(database, &items).await?;
     if report.unreadable_folders.is_empty() {
-        let found: HashSet<ItemId> = items.iter().map(|scanned| scanned.item.id).collect();
-        // Collections are kept as rows, never found on disk (ADR 0016).
-        let gone: Vec<ItemId> = stored
-            .values()
-            .filter(|item| !found.contains(&item.id) && item.kind != ItemKind::BoxSet)
-            .map(|item| item.id)
-            .collect();
-        report.removed = database.items().delete_many(&gone).await?;
+        report.removed = remove_gone(database, &stored, &items).await?;
     }
     progress(100.0);
     Ok(report)
@@ -191,6 +194,22 @@ async fn stored_items(
     }
     let stored = database.items().get_many(&ids).await?;
     Ok(stored.into_iter().map(|item| (item.id, item)).collect())
+}
+
+/// Deletes the stored items the scan no longer found; their number.
+async fn remove_gone(
+    database: &Database,
+    stored: &HashMap<ItemId, Item>,
+    items: &[ScannedItem],
+) -> Result<u64, LibraryError> {
+    let found: HashSet<ItemId> = items.iter().map(|scanned| scanned.item.id).collect();
+    // Collections are kept as rows, never found on disk (ADR 0016).
+    let gone: Vec<ItemId> = stored
+        .values()
+        .filter(|item| !found.contains(&item.id) && item.kind != ItemKind::BoxSet)
+        .map(|item| item.id)
+        .collect();
+    Ok(database.items().delete_many(&gone).await?)
 }
 
 /// `carry_over` for every item already stored.

@@ -108,6 +108,7 @@ impl Fixture {
             now: Utc::now() + chrono::Duration::seconds(seconds),
             metadata_country_code: "US",
             probe_hook: None,
+            local_providers: &local_providers(),
             refresh: scope.as_slice(),
         };
         let seen = Mutex::new(Vec::new());
@@ -331,6 +332,7 @@ async fn the_coordinator_scans_on_request(pool: PgPool) {
         parallelism: 2,
         metadata_country_code: "US".to_owned(),
         probe_hook: None,
+        local_providers: local_providers(),
     };
     let coordinator = Arc::new(ScanCoordinator::new(
         fixture.database.clone(),
@@ -430,6 +432,7 @@ impl Background {
             parallelism: 2,
             metadata_country_code: "US".to_owned(),
             probe_hook: None,
+            local_providers: local_providers(),
         };
         let scans = Arc::new(ScanCoordinator::new(database.clone(), Arc::new(config)));
         let shutdown = tokio_util::sync::CancellationToken::new();
@@ -1151,4 +1154,8 @@ async fn hidden_artwork_stays_hidden(pool: PgPool) {
     let kinds: Vec<ImageType> = stored.images.iter().map(|image| image.kind).collect();
     assert_eq!(kinds, [ImageType::Backdrop], "the poster stays hidden");
     assert_eq!(stored.hidden_images.len(), 1);
+}
+
+fn local_providers() -> Vec<std::sync::Arc<dyn jf_library::build::LocalMetadataProvider>> {
+    vec![std::sync::Arc::new(jf_library::build::NfoProvider)]
 }

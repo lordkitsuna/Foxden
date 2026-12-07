@@ -240,6 +240,13 @@ SQL were never affected.
   rest, locked fields stay); only `ReplaceAllMetadata` uses
   `replace_local_metadata`, which starts from the NFO and the path and so
   clears what neither has (still sparing locked fields and locked items).
+- Local providers (`LocalMetadataProvider`, jf-library; registered in
+  jf-providers `MetadataProviders`) run in `LocalMetadataReaderOrder`
+  (listed names first, the rest by `order()`, then registration), and
+  the first whose `read` returns metadata wins; later ones are not
+  merged in (Jellyfin `break`s). A change to any provider's file makes
+  the scan read them all again, the first one included.
+  `DisabledLocalMetadataReaders` is stored but, as in Jellyfin, unused.
 - Under `Default`, Jellyfin's "run all providers" is due when the item
   was never refreshed or `AutomaticRefreshIntervalDays` (> 0) has passed
   since `DateLastRefreshed`; 0 never makes it due.

@@ -64,6 +64,7 @@ async fn made_once_and_box_sets_survive_scans(pool: PgPool) {
         now: Utc::now(),
         metadata_country_code: "US",
         probe_hook: None,
+        local_providers: &local_providers(),
         refresh: &[],
     };
     let report = jf_library::scan::scan_library(&database, &library, &scan, &|_| {})
@@ -78,4 +79,8 @@ async fn made_once_and_box_sets_survive_scans(pool: PgPool) {
         database.items().get(id).await.expect("reads").is_some(),
         "kept"
     );
+}
+
+fn local_providers() -> Vec<std::sync::Arc<dyn jf_library::build::LocalMetadataProvider>> {
+    vec![std::sync::Arc::new(jf_library::build::NfoProvider)]
 }

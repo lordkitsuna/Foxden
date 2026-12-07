@@ -98,8 +98,15 @@ def add_to_matroska(data, kind, record):
             if child_id == 0x1654AE6B:  # Tracks
                 entries = b""
                 for entry_id, entry in ebml_elements(child):
-                    fields = dict(ebml_elements(entry))
-                    if entry_id == 0xAE and fields.get(0x83) == b"\x01" and not added:
+                    if entry_id == 0xBF:
+                        # CRC-32 (ffmpeg's muxer writes one first): stale
+                        # once the tracks change, and no TrackEntry.
+                        continue
+                    is_video = (
+                        entry_id == 0xAE
+                        and dict(ebml_elements(entry)).get(0x83) == b"\x01"
+                    )
+                    if is_video and not added:
                         entry += mapping
                         added = True
                     entries += ebml_element(entry_id, entry)

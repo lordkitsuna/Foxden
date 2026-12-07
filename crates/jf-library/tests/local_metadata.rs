@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::Path;
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::Duration;
 use std::time::SystemTime;
 
@@ -21,7 +22,10 @@ use jf_core::MetadataRefreshMode;
 use jf_core::PathCase;
 use jf_core::RefreshOptions;
 use jf_library::build::BuildContext;
+use jf_library::build::LocalMetadata;
 use jf_library::build::LocalMetadataOptions;
+use jf_library::build::LocalMetadataProvider;
+use jf_library::build::NfoProvider;
 use jf_library::build::RefreshScope;
 use jf_library::build::RefreshTargets;
 use jf_library::build::ScannedItem;
@@ -46,6 +50,8 @@ struct Scan {
     _dir: TempDir,
     root: PathBuf,
     library: Library,
+    /// The local providers in registration order (`NfoProvider` alone).
+    providers: Vec<Arc<dyn LocalMetadataProvider>>,
 }
 
 impl Scan {
@@ -67,6 +73,7 @@ impl Scan {
             _dir: dir,
             root,
             library,
+            providers: vec![Arc::new(NfoProvider)],
         }
     }
 
@@ -110,7 +117,12 @@ impl Scan {
             &items,
             self.library.options.automatic_refresh_interval_days,
         );
+        let providers = jf_library::build::ordered(
+            &self.providers,
+            self.library.options.local_metadata_reader_order.as_deref(),
+        );
         let options = LocalMetadataOptions {
+            providers: &providers,
             person_ids: PersonIds {
                 data_dir: Path::new(DATA_DIR),
                 path_case: PathCase::Insensitive,
@@ -413,4 +425,94 @@ async fn replace_all_metadata_clears_what_the_nfo_lacks_but_keeps_locked_fields(
     assert_eq!(movie.values.genres, ["Crime"], "from the NFO");
     assert_eq!(movie.names.name, "Heat");
     assert_eq!(movie.dates.date_last_refreshed, Some(time(300)));
+}
+
+/// A second local source: `<media file>.txt` holds an overview; an empty
+/// file has no metadata.
+struct TextProvider;
+
+impl LocalMetadataProvider for TextProvider {
+    fn name(&self) -> &str {
+        "Text"
+    }
+
+    fn source(&self, item: &ScannedItem) -> Option<PathBuf> {
+        let path = item.item.path.as_ref()?;
+        (item.item.kind == ItemKind::Movie).then(|| PathBuf::from(format!("{path}.txt")))
+    }
+
+    fn read(&self, _kind: ItemKind, document: &str) -> Option<LocalMetadata> {
+        let overview = document.trim();
+        (!overview.is_empty()).then(|| {
+            let mut local = LocalMetadata::default();
+            local.metadata.overview = Some(overview.to_owned());
+            local
+        })
+    }
+}
+
+#[tokio::test]
+async fn the_first_provider_with_metadata_wins() {
+    let mut scan = Scan::new(
+        LibraryType::Movies,
+        &[
+            ("Heat (1995)/Heat (1995).mkv", "x"),
+            ("Heat (1995)/Heat (1995).nfo", MOVIE_NFO),
+            ("Heat (1995)/Heat (1995).mkv.txt", "From the text file."),
+        ],
+    );
+    let overview = async |scan: &Scan| {
+        let items = scan.run(&HashMap::new(), 100).await;
+        find(&items, ItemKind::Movie).overview.clone()
+    };
+    scan.providers = vec![Arc::new(NfoProvider), Arc::new(TextProvider)];
+    assert_eq!(
+        overview(&scan).await.as_deref(),
+        Some("A heist."),
+        "registration order without a reader order"
+    );
+    scan.library.options.local_metadata_reader_order = Some(vec!["Text".to_owned()]);
+    assert_eq!(
+        overview(&scan).await.as_deref(),
+        Some("From the text file."),
+        "a listed reader runs first"
+    );
+    fs::write(scan.root.join("Heat (1995)/Heat (1995).mkv.txt"), "").expect("empty");
+    assert_eq!(
+        overview(&scan).await.as_deref(),
+        Some("A heist."),
+        "no metadata there: the next provider's"
+    );
+}
+
+#[tokio::test]
+async fn a_changed_lower_source_rereads_the_first() {
+    let mut scan = Scan::new(
+        LibraryType::Movies,
+        &[
+            ("Heat (1995)/Heat (1995).mkv", "x"),
+            ("Heat (1995)/Heat (1995).nfo", MOVIE_NFO),
+            ("Heat (1995)/Heat (1995).mkv.txt", "From the text file."),
+        ],
+    );
+    scan.providers = vec![Arc::new(NfoProvider), Arc::new(TextProvider)];
+    scan.touch("Heat (1995)/Heat (1995).nfo", 50);
+    scan.touch("Heat (1995)/Heat (1995).mkv.txt", 50);
+    let first = scan.run(&HashMap::new(), 100).await;
+    let mut previous = stored(&first);
+    let heat = find(&first, ItemKind::Movie).id;
+    previous.get_mut(&heat).expect("movie").overview = Some("Edited.".to_owned());
+    let unchanged = scan.run(&previous, 200).await;
+    assert_eq!(
+        find(&unchanged, ItemKind::Movie).overview.as_deref(),
+        Some("Edited."),
+        "nothing changed"
+    );
+    scan.touch("Heat (1995)/Heat (1995).mkv.txt", 150);
+    let changed = scan.run(&previous, 200).await;
+    assert_eq!(
+        find(&changed, ItemKind::Movie).overview.as_deref(),
+        Some("A heist."),
+        "the text file changed, the NFO (first) is read"
+    );
 }

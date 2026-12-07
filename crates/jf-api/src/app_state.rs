@@ -33,6 +33,7 @@ use jf_media::video_arguments::EncoderPreset;
 use crate::ConfigStore;
 use crate::HlsJobs;
 use crate::encoding_settings::EncodingSettings;
+use jf_providers::MetadataProviders;
 use jf_providers::RemoteImageFetcher;
 
 use crate::ImageService;
@@ -114,6 +115,7 @@ impl AppState {
                 Arc::clone(&config),
                 Arc::clone(&environment),
                 Arc::clone(&subtitle_extractions),
+                MetadataProviders::new(),
             ),
         ));
         let transcodes = Arc::new(TranscodeManager::new(pacing_source(&config)));
@@ -256,6 +258,7 @@ fn scan_config_source(
     config: Arc<ConfigStore>,
     environment: Arc<ServerEnvironment>,
     subtitle_extractions: Arc<SubtitleExtractions>,
+    providers: MetadataProviders,
 ) -> ScanConfigSource {
     let probe_hook = subtitle_extraction_hook(subtitle_extractions);
     Arc::new(move || {
@@ -287,6 +290,7 @@ fn scan_config_source(
             parallelism,
             metadata_country_code: server.metadata_country_code.clone(),
             probe_hook: Some(probe_hook.clone()),
+            local_providers: providers.local().to_vec(),
         }
     })
 }

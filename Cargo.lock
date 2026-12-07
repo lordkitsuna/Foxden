@@ -2163,6 +2163,7 @@ dependencies = [
  "image",
  "jf-core",
  "jf-images",
+ "jf-library",
  "reqwest",
  "rustls",
  "tempfile",

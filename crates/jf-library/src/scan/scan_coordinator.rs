@@ -21,6 +21,7 @@ use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
 use crate::LibraryError;
+use crate::build::LocalMetadataProvider;
 use crate::build::ProbeHook;
 use crate::build::RefreshScope;
 use crate::build::SortSettings;
@@ -46,6 +47,8 @@ pub struct ScanConfig {
     pub metadata_country_code: String,
     /// Run on each probed media file (the server's subtitle extraction).
     pub probe_hook: Option<ProbeHook>,
+    /// The local metadata providers (`NfoProvider` alone by default).
+    pub local_providers: Vec<Arc<dyn LocalMetadataProvider>>,
 }
 
 impl ScanConfig {
@@ -64,6 +67,7 @@ impl ScanConfig {
             now: Utc::now(),
             metadata_country_code: &self.metadata_country_code,
             probe_hook: self.probe_hook.as_ref(),
+            local_providers: &self.local_providers,
             refresh: &[],
         }
     }

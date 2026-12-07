@@ -12,6 +12,7 @@ workspace = true
 image = { workspace = true }
 jf-core = { path = "../jf-core" }
 jf-images = { path = "../jf-images" }
+jf-library = { path = "../jf-library" }
 reqwest = { workspace = true }
 rustls = { workspace = true }
 thiserror = { workspace = true }

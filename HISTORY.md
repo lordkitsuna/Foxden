@@ -2743,3 +2743,25 @@ commit hashes here; `git log --oneline` has them.
 - Tests: scoped full refresh, the interval rule, replace-all with locks,
   embedded pictures returning, NFO images replaced with uploads kept, the
   coordinator refreshing a library (all sabotage-checked).
+
+## P13.1b Local metadata providers
+
+- jf-library `LocalMetadataProvider` (name, `order`, the file it reads
+  for a scanned item, `read` returning `LocalMetadata` or none) and
+  `NfoProvider` (`Nfo`, the NFO readers moved from the local metadata
+  step); `build::ordered` sorts providers by the library's
+  `LocalMetadataReaderOrder`, then `order`, then registration.
+- The local metadata step reads every provider's file for an item when
+  any of them changed (or a refresh forces it) and takes the first
+  provider with metadata. `ScanSettings.local_providers` /
+  `ScanConfig.local_providers` carry them.
+- jf-providers `MetadataProviders` registers `NfoProvider` (now depends
+  on jf-library, allowed for L3); jf-api hands its local providers to the
+  scan config.
+- Tests: ordering, the first provider with metadata winning, an empty
+  higher source falling through, a changed lower source rereading
+  (sabotage-checked).
+- Fixed a flaky test fixture: `scripts/add-dovi-record.py` parsed every
+  child of Matroska `Tracks` as a TrackEntry, and ffmpeg's leading
+  CRC-32 element (random with the track UIDs) failed that about 1 run in
+  10; it now skips the CRC-32 (stale after the rewrite anyway).

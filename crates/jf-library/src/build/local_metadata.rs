@@ -1,12 +1,14 @@
-//! `apply_local_metadata`: NFO files on a scan.
+//! `apply_local_metadata`: local metadata files (NFO) on a scan.
 //!
 //! Each built item starts from the stored item's metadata when there is
 //! one (so earlier NFO values and the user's edits and locks survive a
-//! rescan), else from what the build found. The item's NFO is read when
-//! the item is new or the NFO changed after the item's last refresh, and
-//! merged the way Jellyfin's scan merges local metadata; the refresh time
-//! is then set; a read NFO's images replace the item's earlier NFO images
-//! (`apply_nfo_artwork`). Reads run in parallel, `parallelism` at once.
+//! rescan), else from what the build found. The item's local providers'
+//! files are read when the item is new, one of them changed after the
+//! item's last refresh, or a refresh forces it; the first provider in run
+//! order with metadata wins and is merged the way Jellyfin's scan merges
+//! local metadata; the refresh time is then set; its images replace the
+//! item's earlier NFO images (`apply_nfo_artwork`). Reads run in
+//! parallel, `parallelism` at once.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -20,20 +22,21 @@ use jf_core::ItemKind;
 use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
 
+use crate::build::LocalMetadataProvider;
 use crate::build::RefreshTargets;
 use crate::build::ScannedItem;
 use crate::build::nfo_artwork;
 use crate::metadata;
-use crate::metadata::ItemMetadata;
 use crate::metadata::MediaKind;
-use crate::metadata::NfoImage;
 use crate::metadata::PersonIds;
 
 /// How local metadata is applied.
 #[derive(Debug, Clone, Copy)]
 pub struct LocalMetadataOptions<'a> {
     pub person_ids: PersonIds<'a>,
-    /// NFO files read at once (at least 1).
+    /// The library's local providers in run order (`ordered`).
+    pub providers: &'a [&'a dyn LocalMetadataProvider],
+    /// Files read at once (at least 1).
     pub parallelism: usize,
     /// The refresh time to record.
     pub now: DateTime<Utc>,
@@ -41,12 +44,24 @@ pub struct LocalMetadataOptions<'a> {
     pub refresh: &'a RefreshTargets,
 }
 
-/// An NFO to read: the item's position, the file, and the stored refresh
-/// time it must be newer than.
-struct NfoJob {
+/// An item's files to read: its position, each provider's file in run
+/// order, and the stored refresh time one of them must be newer than.
+struct SourceJob {
     index: usize,
-    path: PathBuf,
+    sources: Vec<Source>,
     newer_than: Option<DateTime<Utc>>,
+}
+
+/// A provider's file: the provider's position in the run order.
+struct Source {
+    provider: usize,
+    path: PathBuf,
+}
+
+/// A source's text, by provider position.
+struct Document {
+    provider: usize,
+    text: String,
 }
 
 /// Applies stored and NFO metadata to `items`; `stored` holds the items
@@ -58,16 +73,22 @@ pub async fn apply_local_metadata(
 ) {
     let mut jobs = Vec::new();
     for (index, scanned) in items.iter().enumerate() {
-        let Some(path) = &scanned.nfo else {
+        let mut sources = Vec::new();
+        for (provider, reader) in options.providers.iter().enumerate() {
+            if let Some(path) = reader.source(scanned) {
+                sources.push(Source { provider, path });
+            }
+        }
+        if sources.is_empty() {
             continue;
-        };
+        }
         let previous = stored.get(&scanned.item.id);
         let forced = options
             .refresh
             .reads_nfo(scanned.item.id, previous, options.now);
-        jobs.push(NfoJob {
+        jobs.push(SourceJob {
             index,
-            path: path.clone(),
+            sources,
             newer_than: previous.filter(|_| !forced).map(|item| {
                 item.dates
                     .date_last_refreshed
@@ -82,9 +103,11 @@ pub async fn apply_local_metadata(
         let mut refreshed = previous.and_then(|item| item.dates.date_last_refreshed);
         let kind = media_kind(scanned.item.kind);
         let replacing = previous.is_some() && options.refresh.replaces_metadata(scanned.item.id);
-        let local = documents
-            .get(&index)
-            .map(|document| parse(scanned.item.kind, document));
+        let local = documents.get(&index).and_then(|found| {
+            found.iter().find_map(|document| {
+                options.providers[document.provider].read(scanned.item.kind, &document.text)
+            })
+        });
         if replacing {
             let built = metadata::item_metadata(&scanned.item);
             let source = local.as_ref().map(|local| &local.metadata);
@@ -102,87 +125,61 @@ pub async fn apply_local_metadata(
     }
 }
 
-/// The NFO documents that need reading, by item position.
-async fn read_documents(jobs: Vec<NfoJob>, parallelism: usize) -> HashMap<usize, String> {
+/// The documents that need reading, by item position, in run order.
+async fn read_documents(jobs: Vec<SourceJob>, parallelism: usize) -> HashMap<usize, Vec<Document>> {
     let semaphore = Arc::new(Semaphore::new(parallelism.max(1)));
     let mut tasks = JoinSet::new();
     for job in jobs {
         let semaphore = Arc::clone(&semaphore);
         tasks.spawn(async move {
             let _permit = semaphore.acquire_owned().await;
-            read_if_newer(job).await
+            let index = job.index;
+            (index, read_if_newer(job).await)
         });
     }
     let mut documents = HashMap::new();
     while let Some(joined) = tasks.join_next().await {
-        if let Ok(Some((index, document))) = joined {
-            documents.insert(index, document);
+        if let Ok((index, found)) = joined
+            && !found.is_empty()
+        {
+            documents.insert(index, found);
         }
     }
     documents
 }
 
-async fn read_if_newer(job: NfoJob) -> Option<(usize, String)> {
+/// The job's readable sources, when one of them is newer than its
+/// threshold (or it has none).
+async fn read_if_newer(job: SourceJob) -> Vec<Document> {
     if let Some(threshold) = job.newer_than {
-        let modified = tokio::fs::metadata(&job.path).await.ok()?.modified().ok()?;
-        if DateTime::<Utc>::from(modified) <= threshold {
-            return None;
+        let mut changed = false;
+        for source in &job.sources {
+            let modified = tokio::fs::metadata(&source.path)
+                .await
+                .and_then(|facts| facts.modified());
+            if modified.is_ok_and(|time| DateTime::<Utc>::from(time) > threshold) {
+                changed = true;
+                break;
+            }
+        }
+        if !changed {
+            return Vec::new();
         }
     }
-    match tokio::fs::read_to_string(&job.path).await {
-        Ok(document) => Some((job.index, document)),
-        Err(error) => {
-            tracing::warn!(nfo = %job.path.display(), %error, "cannot read NFO");
-            None
-        }
-    }
-}
-
-/// What an NFO gives an item.
-struct ParsedNfo {
-    metadata: ItemMetadata,
-    images: Vec<NfoImage>,
-}
-
-/// The NFO reader for the item's kind.
-fn parse(kind: ItemKind, document: &str) -> ParsedNfo {
-    match kind {
-        ItemKind::Movie | ItemKind::Video | ItemKind::MusicVideo => {
-            let nfo = metadata::read_movie(document);
-            ParsedNfo {
-                metadata: ItemMetadata::from_movie(&nfo),
-                images: nfo.common.images,
-            }
-        }
-        ItemKind::Series => {
-            let nfo = metadata::read_series(document);
-            ParsedNfo {
-                metadata: ItemMetadata::from_series(&nfo),
-                images: nfo.common.images,
-            }
-        }
-        ItemKind::Season => {
-            let nfo = metadata::read_season(document);
-            ParsedNfo {
-                metadata: ItemMetadata::from_season(&nfo),
-                images: nfo.common.images,
-            }
-        }
-        ItemKind::Episode => {
-            let nfo = metadata::read_episode(document);
-            ParsedNfo {
-                metadata: ItemMetadata::from_episode(&nfo),
-                images: nfo.common.images,
-            }
-        }
-        _ => {
-            let nfo = metadata::read_item_nfo(document);
-            ParsedNfo {
-                metadata: ItemMetadata::from_nfo(&nfo),
-                images: nfo.images,
+    let mut found = Vec::new();
+    for source in job.sources {
+        match tokio::fs::read_to_string(&source.path).await {
+            Ok(text) => found.push(Document {
+                provider: source.provider,
+                text,
+            }),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => {
+                tracing::warn!(file = %source.path.display(), %error, "cannot read local metadata");
             }
         }
     }
+    found
 }
 
 fn media_kind(kind: ItemKind) -> MediaKind {

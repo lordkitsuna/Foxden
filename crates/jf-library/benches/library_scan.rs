@@ -94,6 +94,7 @@ impl BenchLibrary {
             now: Utc::now(),
             metadata_country_code: "US",
             probe_hook: None,
+            local_providers: &local_providers(),
             refresh: &[],
         };
         let mut written = 0;
@@ -220,3 +221,7 @@ fn scan_benchmarks(criterion: &mut Criterion) {
 
 criterion_group!(benches, scan_benchmarks);
 criterion_main!(benches);
+
+fn local_providers() -> Vec<std::sync::Arc<dyn jf_library::build::LocalMetadataProvider>> {
+    vec![std::sync::Arc::new(jf_library::build::NfoProvider)]
+}
