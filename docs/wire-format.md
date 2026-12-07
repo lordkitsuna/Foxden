@@ -1262,6 +1262,15 @@ P14.3a (`jf_api::task_manager`, `task_worker`, `task_trigger`,
   `DayOfWeek`, `IntervalTicks`) is 400 and nothing is saved (Jellyfin
   saves first and then fails). `MaxRuntimeTicks` cancels a run after
   that long.
+- Over the WebSocket (P14.3b1): `ScheduledTasksInfoStart` (data
+  `"<delay ms>,<interval ms>"`, any authenticated socket, as in
+  Jellyfin) subscribes to `ScheduledTasksInfo` messages (the tasks that
+  are not hidden, by name, `TaskInfo` as `GET /ScheduledTasks` gives
+  it, the empty `MessageId`), sent to all subscribers when a task starts
+  or ends and on its progress to those whose interval has passed;
+  `ScheduledTasksInfoStop` ends it. A run's end sends
+  `ScheduledTaskEnded` (its `TaskResult`, a new `MessageId`) to every
+  session an administrator is in.
 - "Scan Media Library" runs a full scan through the scan coordinator
   (which no longer has an interval of its own); its progress is the
   share of the scan's libraries done. Cancelling ends the task as

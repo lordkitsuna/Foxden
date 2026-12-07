@@ -16,7 +16,6 @@ use std::time::Duration;
 use std::time::Instant;
 
 use jf_core::ItemId;
-use jf_core::PermissionKind;
 use jf_library::scan::ScanProgress;
 use jf_model::generated::enums::SessionMessageType;
 use jf_model::generated::objects::RefreshProgressMessage;
@@ -27,6 +26,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::ApiError;
 use crate::AppState;
+use crate::session_events;
 use crate::web_socket_connection;
 
 /// The shortest gap between two messages for a library mid-scan.
@@ -157,20 +157,6 @@ impl RefreshTracker {
 
 /// `SendMessageToAdminSessions`: every session an administrator is in.
 async fn send_to_admins(state: &AppState, message: Announcement) -> Result<(), ApiError> {
-    let users = state.sessions.user_ids();
-    if users.is_empty() {
-        return Ok(());
-    }
-    let mut session_ids: Vec<String> = Vec::new();
-    for user in state.database.users().details(&users).await? {
-        if user.has_permission(PermissionKind::IsAdministrator) {
-            for id in state.sessions.session_ids_of_user(user.id) {
-                if !session_ids.contains(&id) {
-                    session_ids.push(id);
-                }
-            }
-        }
-    }
     let mut data = BTreeMap::new();
     data.insert(
         "ItemId".to_owned(),
@@ -184,10 +170,7 @@ async fn send_to_admins(state: &AppState, message: Announcement) -> Result<(), A
     };
     let text =
         serde_json::to_string(&message).map_err(|error| ApiError::Internal(error.to_string()))?;
-    for session_id in session_ids {
-        state.session_sockets.send(&session_id, text.clone());
-    }
-    Ok(())
+    session_events::send_to_admins(state, &text).await
 }
 
 #[cfg(test)]

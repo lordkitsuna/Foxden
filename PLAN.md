@@ -1135,6 +1135,11 @@ are replaced by the GPU pipeline (Phase 16).
     `Stop`, `ScheduledTaskEnded`) and the activity log (table, entries
     route, `ActivityLogEntryStart`/`Stop`, the entries Jellyfin writes
     for sessions, logins and tasks).
+    - P14.3b1 Task events over the WebSocket.
+    - P14.3b2 The activity log: table, `/System/ActivityLog/Entries`,
+      `ActivityLogEntryStart`/`Stop`.
+    - P14.3b3 The entries Jellyfin writes (sessions, logins, playback,
+      tasks, users).
   - P14.3c The maintenance tasks (clean transcode, cache, logs, activity
     log) and the splashscreen task.
 - P14.4 Remaining admin endpoints: Configuration, Environment, Devices,

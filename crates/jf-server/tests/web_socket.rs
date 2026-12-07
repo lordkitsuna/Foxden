@@ -620,3 +620,41 @@ async fn remote_control_commands_reach_the_session(pool: PgPool) {
         assert_eq!(call(&f, "POST", &uri, body).await.0, expected, "{uri}");
     }
 }
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn task_runs_reach_task_lists_and_administrators(pool: PgPool) {
+    let f = fixture(pool).await;
+    let mut socket = connect_admin(&f).await;
+    socket
+        .send(Message::text(
+            r#"{"MessageType":"ScheduledTasksInfoStart","Data":"0,1000"}"#,
+        ))
+        .await
+        .expect("sent");
+    socket
+        .send(Message::text(r#"{"MessageType":"KeepAlive"}"#))
+        .await
+        .expect("sent");
+    assert_eq!(next_json(&mut socket).await["MessageType"], "KeepAlive");
+    let scan = "7738148ffcd07979c7ceb148e06b3aed";
+    let started = call(&f, "POST", &format!("/ScheduledTasks/Running/{scan}"), None).await;
+    assert_eq!(started.0, StatusCode::NO_CONTENT, "run");
+    let list = next_of_type(&mut socket, "ScheduledTasksInfo").await;
+    assert_eq!(list["MessageId"], "00000000000000000000000000000000");
+    let task = list["Data"]
+        .as_array()
+        .expect("tasks")
+        .iter()
+        .find(|task| task["Id"] == scan)
+        .expect("the scan task")
+        .clone();
+    assert_eq!(task["State"], "Running", "{task}");
+    let ended = next_of_type(&mut socket, "ScheduledTaskEnded").await;
+    assert!(is_message_id(&ended["MessageId"]), "{ended}");
+    assert_eq!(ended["Data"]["Id"], scan, "{ended}");
+    assert_eq!(ended["Data"]["Status"], "Completed");
+    socket
+        .send(Message::text(r#"{"MessageType":"ScheduledTasksInfoStop"}"#))
+        .await
+        .expect("sent");
+}

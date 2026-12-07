@@ -11,16 +11,21 @@ use std::time::Duration;
 use chrono::Local;
 use chrono::Utc;
 use jf_core::ServerPaths;
+use jf_model::generated::enums::SessionMessageType;
 use jf_model::generated::enums::TaskCompletionStatus;
+use jf_model::generated::objects::ScheduledTaskEndedMessage;
 use jf_model::generated::objects::TaskResult;
 use tokio_util::sync::CancellationToken;
 
 use crate::AppState;
+use crate::periodic_subscribers::Delivery;
 use crate::scheduled_task::ScheduledTask;
 use crate::scheduled_task::TaskContext;
 use crate::scheduled_task::TaskFailure;
+use crate::session_events;
 use crate::task_trigger::TaskTrigger;
 use crate::task_worker::TaskWorker;
+use crate::web_socket_connection;
 
 /// `TaskOptions`.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -185,6 +190,21 @@ async fn trigger_loop(
     }
 }
 
+/// `ScheduledTaskEnded` with the result to administrators' sessions.
+async fn announce_end(state: &AppState, result: TaskResult) {
+    let message = ScheduledTaskEndedMessage {
+        data: Some(result),
+        message_id: web_socket_connection::new_message_id(),
+        message_type: SessionMessageType::ScheduledTaskEnded,
+    };
+    let Ok(text) = serde_json::to_string(&message) else {
+        return;
+    };
+    if let Err(error) = session_events::send_to_admins(state, &text).await {
+        tracing::warn!(?error, "cannot send ScheduledTaskEnded");
+    }
+}
+
 /// `ExecuteInternal` once `begin` succeeded: runs the task, records the
 /// result, then the queued tasks.
 async fn run(
@@ -201,7 +221,16 @@ async fn run(
         })
     });
     let start = Utc::now();
-    let progress = |share: f64| worker.report(share);
+    // `TaskExecuting`.
+    state
+        .scheduled_tasks_listener
+        .notify(&state, Delivery::Forced);
+    let progress = |share: f64| {
+        worker.report(share);
+        state
+            .scheduled_tasks_listener
+            .notify(&state, Delivery::WhenDue);
+    };
     let context = TaskContext {
         state: &state,
         progress: &progress,
@@ -220,7 +249,7 @@ async fn run(
     let culture = state.config.server().ui_culture.clone();
     let name = jf_core::localization::localized_string(worker.task().name_phrase(), &culture);
     tracing::info!(task = %name, ?status, seconds = (end - start).num_seconds(), "task ended");
-    worker.finish(TaskResult {
+    let result = TaskResult {
         end_time_utc: end.into(),
         error_message: error,
         id: Some(worker.id().to_owned()),
@@ -229,6 +258,12 @@ async fn run(
         name: Some(name),
         start_time_utc: start.into(),
         status,
-    });
+    };
+    worker.finish(result.clone());
+    // `TaskCompleted`: the task lists, then `TaskCompletedNotifier`.
+    state
+        .scheduled_tasks_listener
+        .notify(&state, Delivery::Forced);
+    announce_end(&state, result).await;
     state.tasks.run_queued(&state);
 }

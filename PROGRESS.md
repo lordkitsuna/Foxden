@@ -456,6 +456,8 @@ as played (ADR 0027); P14.2 is done.
 P14.3a runs scheduled tasks as Jellyfin does (`/ScheduledTasks`,
 triggers, Jellyfin's task ids); "Scan Media Library" is the first.
 
+P14.3b1 sends task lists and task ends over the WebSocket.
+
 ## Next
-P14.3b: task events over the WebSocket (`ScheduledTasksInfo`,
-`ScheduledTaskEnded`) and the activity log.
+P14.3b2: the activity log (table, `/System/ActivityLog/Entries`,
+`ActivityLogEntryStart`/`Stop`).

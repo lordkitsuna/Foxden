@@ -208,7 +208,7 @@ fn spawn_server_notifications(supervisor: &mut TaskSupervisor, state: &AppState)
     });
     let checking = state.clone();
     supervisor.spawn("playback-checks", |token| async move {
-        jf_api::run_playback_checks(checking, token).await;
+        Box::pin(jf_api::run_playback_checks(checking, token)).await;
         Ok(())
     });
 }

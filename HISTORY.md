@@ -3047,3 +3047,12 @@ commit hashes here; `git log --oneline` has them.
   `/ScheduledTasks` routes, and `LibraryScanTask` ("Scan Media Library").
 - jf-library `ScanCoordinator::run` takes an optional interval (none in
   the server: the task schedules scans) and reports `scan_progress`.
+
+## P14.3b1 Task events over the WebSocket
+
+- jf-api `PeriodicSubscribers` (the subscription half of Jellyfin's
+  `BasePeriodicWebSocketListener`, now under `SessionsListener` too),
+  `ScheduledTasksListener` (`ScheduledTasksInfoStart`/`Stop`),
+  `ScheduledTaskEnded` to administrators (`session_events::
+  send_to_admins`, shared with refresh progress). PLAN: P14.3b split
+  into b1 to b3.

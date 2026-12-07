@@ -50,6 +50,7 @@ use crate::automatic_progress::AutomaticProgress;
 use crate::library_change_notifier::LibraryChangeNotifier;
 use crate::library_scan_task::LibraryScanTask;
 use crate::refresh_progress_notifier::RefreshProgressNotifier;
+use crate::scheduled_tasks_listener::ScheduledTasksListener;
 use crate::session_sockets::SessionSockets;
 use crate::sessions_listener::SessionsListener;
 use crate::task_manager::TaskManager;
@@ -77,6 +78,8 @@ pub struct AppState {
     pub sessions_listener: Arc<SessionsListener>,
     /// The scheduled tasks.
     pub tasks: Arc<TaskManager>,
+    /// The sockets subscribed to task lists.
+    pub scheduled_tasks_listener: Arc<ScheduledTasksListener>,
     /// The playing sessions' automatic progress.
     pub automatic_progress: Arc<AutomaticProgress>,
     /// `UserDataChanged` messages waiting to be sent.
@@ -168,6 +171,7 @@ impl AppState {
             sessions_listener: Arc::new(SessionsListener::new()),
             automatic_progress: Arc::new(AutomaticProgress::new()),
             tasks,
+            scheduled_tasks_listener: Arc::new(ScheduledTasksListener::new()),
             user_data_notifier: Arc::new(UserDataNotifier::new()),
             library_change_notifier,
             refresh_progress_notifier,
