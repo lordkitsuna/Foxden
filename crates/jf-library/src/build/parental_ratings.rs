@@ -22,27 +22,38 @@ pub fn assign_parental_ratings(items: &mut [ScannedItem], server_country: &str) 
         .enumerate()
         .map(|(position, scanned)| (scanned.item.id, position))
         .collect();
-    let mut scores = Vec::with_capacity(items.len());
+    let mut ratings = Vec::with_capacity(items.len());
     for scanned in items.iter() {
-        let rating = inherited_rating(&scanned.item, items, &index);
-        scores.push(rating.and_then(|rating| parental_rating::score(rating, None, server_country)));
+        let chain = display_chain(&scanned.item, items, &index);
+        ratings.push(inherited_rating(&chain).map(str::to_owned));
     }
-    for (scanned, score) in items.iter_mut().zip(scores) {
-        let ratings = &mut scanned.item.ratings;
-        ratings.inherited_parental_rating_value = score.map(|score| score.score);
-        ratings.inherited_parental_rating_sub_value = score.and_then(|score| score.sub_score);
-        ratings.unrated_type = Some(parental_rating::unrated_kind(scanned.item.kind).to_owned());
+    for (scanned, rating) in items.iter_mut().zip(ratings) {
+        set_rating_values(&mut scanned.item, rating.as_deref(), server_country);
     }
+}
+
+/// `OnMetadataChanged` for one item: its parental rating values from its
+/// own ratings and those of `parents`, its display parents nearest first
+/// (`display_parent` names each).
+pub fn assign_parental_rating(item: &mut Item, parents: &[&Item], server_country: &str) {
+    let mut chain = Vec::with_capacity(parents.len() + 1);
+    chain.push(&*item);
+    chain.extend_from_slice(parents);
+    let rating = inherited_rating(&chain).map(str::to_owned);
+    set_rating_values(item, rating.as_deref(), server_country);
+}
+
+fn set_rating_values(item: &mut Item, rating: Option<&str>, server_country: &str) {
+    let score = rating.and_then(|rating| parental_rating::score(rating, None, server_country));
+    let ratings = &mut item.ratings;
+    ratings.inherited_parental_rating_value = score.map(|score| score.score);
+    ratings.inherited_parental_rating_sub_value = score.and_then(|score| score.sub_score);
+    ratings.unrated_type = Some(parental_rating::unrated_kind(item.kind).to_owned());
 }
 
 /// The custom rating on the display-parent chain, else the official one
 /// (`CustomRatingForComparison`, `OfficialRatingForComparison`).
-fn inherited_rating<'a>(
-    item: &'a Item,
-    items: &'a [ScannedItem],
-    index: &HashMap<ItemId, usize>,
-) -> Option<&'a str> {
-    let chain = display_chain(item, items, index);
+fn inherited_rating<'a>(chain: &[&'a Item]) -> Option<&'a str> {
     let custom = chain
         .iter()
         .find_map(|item| non_empty(item.ratings.custom_rating.as_deref()));
@@ -75,8 +86,10 @@ fn display_chain<'a>(
     chain
 }
 
-/// Jellyfin's `DisplayParentId`.
-const fn display_parent(item: &Item) -> Option<ItemId> {
+/// Jellyfin's `DisplayParentId`: the season of an episode, the series of
+/// a season, else the parent folder.
+#[must_use]
+pub const fn display_parent(item: &Item) -> Option<ItemId> {
     match item.kind {
         ItemKind::Episode => item.links.season_id,
         ItemKind::Season => item.links.series_id,

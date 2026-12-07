@@ -251,6 +251,24 @@ SQL were never affected.
   was never refreshed or `AutomaticRefreshIntervalDays` (> 0) has passed
   since `DateLastRefreshed`; 0 never makes it due.
 
+## Metadata editor (`UpdateItem`)
+- Jellyfin assigns most fields from the request, so an absent field
+  clears them (overview, genres, dates, ratings, preferred language);
+  taglines, studios, production locations, locked fields, artists, air
+  days and people change only when sent. A null `Name`, `Tags` or
+  `ProviderIds` makes Jellyfin fail or store a nameless item: jf-api
+  keeps the stored values. `AspectRatio` and `Video3DFormat` are not
+  stored, so they are ignored (and were never sent).
+- Edits are saved in the database only. A later scan merges a changed
+  NFO over them (the NFO's values win where the field is not locked),
+  as Jellyfin does without an NFO saver; lock the field to keep it.
+- The cascade to seasons, episodes and album tracks: official rating
+  and tags unless locked there, the custom rating always; tags take the
+  edit's additions and removals (ordinal), then lose duplicates ignoring
+  case. `LockData` changes cascade to every descendant of a folder.
+- Children are saved after the edited item, so their parental rating
+  scores read its new ratings from the database.
+
 ## Device profiles (jf-media)
 - Jellyfin's `ContainerHelper` overloads differ on empty values: the
   `string` input one answers an empty input with "only if it is an

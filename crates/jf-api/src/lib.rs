@@ -50,6 +50,8 @@ mod item_file_routes;
 mod item_image_edit_routes;
 mod item_list;
 mod item_refresh_routes;
+mod item_update;
+mod item_update_routes;
 mod item_user_data_routes;
 mod items_request;
 mod items_routes;

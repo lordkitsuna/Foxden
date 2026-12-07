@@ -2774,3 +2774,19 @@ commit hashes here; `git log --oneline` has them.
   unused) queues a `RefreshScope` and answers 204.
 - `ScanCoordinator::queued_refreshes`; the API test fixture exposes the
   coordinator.
+
+## P13.2b Metadata editor save
+
+- jf-api `ITEM_UPDATE_ROUTES`: `POST /Items/{itemId}` (`UpdateItem`,
+  elevation): `item_update::apply_edit` maps the editable `BaseItemDto`
+  fields (names and recomputed sort name, text, lists, provider ids
+  without empty values, dates, ratings, settings, locks, episode, audio
+  and series fields, people keeping known photos and sort orders); a
+  series `Status` that does not parse is a 400 before anything is
+  written. The item's parental rating values are recomputed from its
+  display parents; series, season and album edits cascade ratings and
+  the tag diff to their children; a folder's `LockData` change locks or
+  unlocks every descendant; a series display order change queues a
+  full replace-all refresh. Database only (ADR 0018).
+- jf-library `assign_parental_rating` (one item and its display
+  parents) and `display_parent` are public.

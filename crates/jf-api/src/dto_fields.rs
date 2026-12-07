@@ -327,7 +327,7 @@ const fn has_music_genres(kind: ItemKind) -> bool {
 }
 
 /// `IHasArtist`.
-const fn has_artists(kind: ItemKind) -> bool {
+pub(crate) const fn has_artists(kind: ItemKind) -> bool {
     matches!(
         kind,
         ItemKind::Audio | ItemKind::MusicAlbum | ItemKind::MusicVideo
@@ -335,7 +335,7 @@ const fn has_artists(kind: ItemKind) -> bool {
 }
 
 /// `IHasAlbumArtist`.
-const fn has_album_artists(kind: ItemKind) -> bool {
+pub(crate) const fn has_album_artists(kind: ItemKind) -> bool {
     matches!(kind, ItemKind::Audio | ItemKind::MusicAlbum)
 }
 

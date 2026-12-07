@@ -402,6 +402,9 @@ jf-providers `MetadataProviders`).
 P13.2a serves `POST /Items/{itemId}/Refresh`, which queues the refresh
 for the next scan.
 
+P13.2b saves metadata editor edits (`POST /Items/{itemId}`) to the
+database, with Jellyfin's cascades to children.
+
 ## Next
-P13.2b: `POST /Items/{itemId}` (`UpdateItem`, the metadata editor's
-save) writing DB values, people and locks, never files.
+P13.2c: `GET /Items/{itemId}/MetadataEditor` and
+`POST /Items/{itemId}/ContentType`.
