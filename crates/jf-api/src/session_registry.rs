@@ -82,6 +82,12 @@ pub enum SessionEvent {
     Ended,
     /// `CapabilitiesChanged`.
     CapabilitiesChanged,
+    /// `PlaybackStart`.
+    PlaybackStarted,
+    /// `PlaybackProgress` from a report (not an automatic one).
+    PlaybackProgress,
+    /// `PlaybackStopped`.
+    PlaybackStopped,
 }
 
 /// `log_activity`'s result: the session as shown, and what happened.
@@ -180,6 +186,27 @@ impl SessionRegistry {
             session: session.clone(),
             event,
         }
+    }
+
+    /// A copy of the session `session_id`.
+    #[must_use]
+    pub fn get(&self, session_id: &str) -> Option<SessionInfoDto> {
+        let mut state = self.lock();
+        find(&mut state, session_id).ok().cloned()
+    }
+
+    /// Runs `change` on the session `session_id` (`GetSession`: 404 when
+    /// it is gone).
+    ///
+    /// # Errors
+    /// The session does not exist.
+    pub fn update<T>(
+        &self,
+        session_id: &str,
+        change: impl FnOnce(&mut SessionInfoDto) -> T,
+    ) -> Result<T, SessionError> {
+        let mut state = self.lock();
+        Ok(change(find(&mut state, session_id)?))
     }
 
     /// Every session, in no particular order.

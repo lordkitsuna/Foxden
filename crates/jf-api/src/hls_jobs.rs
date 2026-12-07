@@ -125,6 +125,19 @@ impl HlsJobs {
             .retain(|entry| !entry.key.stopped_by(device_id, play_session_id));
     }
 
+    /// Whether a playback of the play session is open (it counts as a
+    /// transcoding job, `GetTranscodingJob`).
+    #[must_use]
+    pub fn has_play_session(&self, play_session_id: &str) -> bool {
+        self.lock().iter().any(|entry| {
+            entry
+                .key
+                .play_session_id
+                .as_deref()
+                .is_some_and(|id| id.eq_ignore_ascii_case(play_session_id))
+        })
+    }
+
     /// Forgets the playback `key` (its source failed).
     pub fn remove(&self, key: &HlsJobKey) {
         let mut entries = self.lock();

@@ -1,0 +1,216 @@
+//! `session_playback`: playback reports as they change the reporting
+//! session (`SessionManager.UpdateNowPlayingItem`, `RemoveNowPlayingItem`):
+//! the item playing, the player's state and the play queue.
+//!
+//! The item playing is the DTO `GetItemInfo` builds: every field but
+//! those of user, counts, people, media sources and settings, no user
+//! data, with the streams and run time of the media source being played
+//! when it is one of the item's. It is built once per item; later reports
+//! of the same item keep it.
+
+use chrono::Utc;
+use jf_core::Item;
+use jf_core::ItemId;
+use jf_model::JfGuid;
+use jf_model::generated::enums::ItemFields;
+use jf_model::generated::enums::PlayMethod;
+use jf_model::generated::objects::BaseItemDto;
+use jf_model::generated::objects::PlaybackProgressInfo;
+use jf_model::generated::objects::PlaybackStopInfo;
+use jf_model::generated::objects::PlayerStateInfo;
+use jf_model::generated::objects::QueueItem;
+use jf_model::generated::objects::SessionInfoDto;
+use uuid::Uuid;
+
+use crate::ApiError;
+use crate::AppState;
+use crate::DtoOptions;
+use crate::MediaBatch;
+use crate::item_list;
+use crate::media_source_dto;
+use crate::session_registry::SessionError;
+
+/// The fields `GetItemInfo` leaves out of `new DtoOptions()`.
+const LEFT_OUT: &[ItemFields] = &[
+    ItemFields::CanDelete,
+    ItemFields::CanDownload,
+    ItemFields::ChildCount,
+    ItemFields::CustomRating,
+    ItemFields::DateLastMediaAdded,
+    ItemFields::DateLastRefreshed,
+    ItemFields::DateLastSaved,
+    ItemFields::DisplayPreferencesId,
+    ItemFields::Etag,
+    ItemFields::ItemCounts,
+    ItemFields::MediaSourceCount,
+    ItemFields::MediaStreams,
+    ItemFields::MediaSources,
+    ItemFields::People,
+    ItemFields::PlayAccess,
+    ItemFields::ProductionLocations,
+    ItemFields::RecursiveItemCount,
+    ItemFields::RemoteTrailers,
+    ItemFields::SeasonUserData,
+    ItemFields::Settings,
+    ItemFields::SortName,
+    ItemFields::Tags,
+    ItemFields::ExtraIds,
+];
+
+/// `UpdateNowPlayingItem` for a start or progress report on
+/// `session_id`, for `item` (the library item, if
+/// found).
+///
+/// # Errors
+/// The session is gone (404), or a query fails.
+pub async fn update_now_playing(
+    state: &AppState,
+    session_id: &str,
+    info: &PlaybackProgressInfo,
+    item: Option<&Item>,
+) -> Result<(), ApiError> {
+    let current = state
+        .sessions
+        .get(session_id)
+        .ok_or_else(|| session_error(&SessionError::NotFound(session_id.to_owned())))?;
+    let media_source_id = normalized_source_id(info.media_source_id.as_deref(), info.item_id);
+    let now_playing = match item {
+        Some(item) if !info.item_id.is_nil() && info.item.is_none() => {
+            match &current.now_playing_item {
+                Some(playing) if playing.id == info.item_id => Some(playing.clone()),
+                _ => Some(item_info(state, item, &media_source_id).await?),
+            }
+        }
+        _ => info.item.clone(),
+    };
+    let queue = match &info.now_playing_queue {
+        Some(queue) if !queue.is_empty() && current.now_playing_queue.as_ref() != Some(queue) => {
+            Some((queue.clone(), queue_items(state, queue).await?))
+        }
+        _ => None,
+    };
+    let now = Utc::now();
+    let updated = state.sessions.update(session_id, |session| {
+        session.now_playing_item = now_playing;
+        session.last_activity_date = now.into();
+        session.last_playback_check_in = now.into();
+        if !info.is_paused {
+            session.last_paused_date = None;
+        } else if session.last_paused_date.is_none() {
+            session.last_paused_date = Some(now.into());
+        }
+        session.play_state = Some(player_state(info, media_source_id));
+        session.playlist_item_id.clone_from(&info.playlist_item_id);
+        if let Some((queue, full_items)) = queue {
+            session.now_playing_queue = Some(queue);
+            session.now_playing_queue_full_items = Some(full_items);
+        }
+        if info.play_method != PlayMethod::Transcode {
+            // `ClearTranscodingInfo`.
+            session.transcoding_info = None;
+        }
+    });
+    updated.map_err(|error| session_error(&error))
+}
+
+/// A stop report on `session_id`: the queue and playlist item it names,
+/// then `RemoveNowPlayingItem`.
+///
+/// # Errors
+/// The session is gone (404).
+pub fn stop(state: &AppState, session_id: &str, info: &PlaybackStopInfo) -> Result<(), ApiError> {
+    let updated = state.sessions.update(session_id, |session| {
+        if let Some(queue) = &info.now_playing_queue {
+            session.now_playing_queue = Some(queue.clone());
+        }
+        session.playlist_item_id.clone_from(&info.playlist_item_id);
+        clear_now_playing(session);
+    });
+    updated.map_err(|error| session_error(&error))
+}
+
+/// `RemoveNowPlayingItem`.
+pub fn clear_now_playing(session: &mut SessionInfoDto) {
+    session.now_playing_item = None;
+    session.play_state = Some(PlayerStateInfo::default());
+    session.transcoding_info = None;
+}
+
+/// `MediaSourceId`, or the item id (`N`) when none was sent.
+fn normalized_source_id(media_source_id: Option<&str>, item_id: JfGuid) -> String {
+    match media_source_id.filter(|id| !id.is_empty()) {
+        Some(id) => id.to_owned(),
+        None => item_id.into_uuid().simple().to_string(),
+    }
+}
+
+/// The session's `PlayState` after the report.
+fn player_state(info: &PlaybackProgressInfo, media_source_id: String) -> PlayerStateInfo {
+    PlayerStateInfo {
+        audio_stream_index: info.audio_stream_index,
+        can_seek: info.can_seek,
+        is_muted: info.is_muted,
+        is_paused: info.is_paused,
+        live_stream_id: info.live_stream_id.clone(),
+        media_source_id: Some(media_source_id),
+        play_method: Some(info.play_method),
+        playback_order: info.playback_order,
+        position_ticks: info.position_ticks,
+        repeat_mode: info.repeat_mode,
+        subtitle_stream_index: info.subtitle_stream_index,
+        volume_level: info.volume_level,
+    }
+}
+
+/// `GetItemInfo`: the item's DTO, with the played media source's streams
+/// and run time.
+async fn item_info(
+    state: &AppState,
+    item: &Item,
+    media_source_id: &str,
+) -> Result<BaseItemDto, ApiError> {
+    let mut options = DtoOptions::all_fields(None);
+    options.fields.retain(|field| !LEFT_OUT.contains(field));
+    options.enable_user_data = false;
+    let items = std::slice::from_ref(item);
+    let mut dto = item_list::item_dtos(state, items, &options, None)
+        .await?
+        .pop()
+        .ok_or_else(|| ApiError::Internal("no DTO for the item playing".to_owned()))?;
+    if !is_own_source(item, media_source_id) {
+        return Ok(dto);
+    }
+    let media = MediaBatch::load(state, items, None).await?;
+    if let Some(source) = media.media_source(item, None) {
+        dto.media_streams = Some(media_source_dto::media_streams(&source, media.ui_culture()));
+        dto.run_time_ticks = source.run_time_ticks;
+    }
+    Ok(dto)
+}
+
+/// `GetMediaSource`: the item's own media source is the only one (every
+/// video is its own item, docs/wire-format.md); another id finds none.
+fn is_own_source(item: &Item, media_source_id: &str) -> bool {
+    Uuid::parse_str(media_source_id).is_ok_and(|id| ItemId::from_uuid(id) == item.id)
+}
+
+/// `NowPlayingQueueFullItems`: the queue's items with every field, no
+/// user data.
+async fn queue_items(state: &AppState, queue: &[QueueItem]) -> Result<Vec<BaseItemDto>, ApiError> {
+    let ids: Vec<ItemId> = queue
+        .iter()
+        .map(|entry| ItemId::from_uuid(entry.id.into_uuid()))
+        .collect();
+    let items = state.database.items().get_many(&ids).await?;
+    let mut options = DtoOptions::all_fields(None);
+    options.enable_user_data = false;
+    item_list::item_dtos(state, &items, &options, None).await
+}
+
+/// `GetSession`'s `ResourceNotFoundException`.
+fn session_error(error: &SessionError) -> ApiError {
+    match error {
+        SessionError::NotFound(_) => ApiError::Exception(axum::http::StatusCode::NOT_FOUND),
+        _ => ApiError::Exception(axum::http::StatusCode::BAD_REQUEST),
+    }
+}

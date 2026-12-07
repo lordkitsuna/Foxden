@@ -1092,6 +1092,20 @@ are replaced by the GPU pipeline (Phase 16).
     - P14.1b2 `UserDataChanged` and `LibraryChanged`.
     - P14.1b3 `RefreshProgress`, `ServerShuttingDown`/`Restarting`.
 - P14.2 Session reporting (`/Sessions/Playing*`), remote control commands.
+  - P14.2a1 Playback reports on the session: the report routes find the
+    caller's session (`GetSession`), set `NowPlayingItem` (the item DTO
+    `GetItemInfo` builds, with the media source's streams and run time),
+    `PlayState`, `PlaylistItemId`, `NowPlayingQueue` (and full items),
+    `LastPlaybackCheckIn`, `LastPausedDate`; a stop clears them. User data
+    for every user of the session. `PlaybackStart`/`Progress`/`Stopped`
+    session events reach the session list listener.
+  - P14.2a2 Automatic progress (a playing session's position moves on
+    every 10 seconds between reports), the idle check (playback without a
+    check-in for 5 minutes is stopped) and `NowViewingItem` (`/Viewing`).
+  - P14.2a3 Remote control: `/Sessions/{id}/Playing`, `/Playing/{command}`,
+    `/Command`, `/Command/{command}`, `/System/{command}`, `/Message`,
+    sent over the session's WebSocket; the inactive-session stop
+    (`InactiveSessionThreshold`).
 - P14.2b Hide from Continue Watching / Next Up (our extension, the
   user's request 2026-12-07): `POST`/`DELETE /rs/Users/{userId}/Items/
   {itemId}/Hidden` marks a series (or a movie or video, for Continue

@@ -163,3 +163,65 @@ async fn reports_checked(pool: PgPool) {
     let (status, _) = common::send(&f, Method::POST, "admin-token", ping, None).await;
     assert_eq!(status, StatusCode::NO_CONTENT);
 }
+
+/// The caller's session as `GET /Sessions` lists it.
+async fn admin_session(f: &Fixture) -> Value {
+    let (status, text) = common::get(f, "admin-token", "/Sessions").await;
+    assert_eq!(status, StatusCode::OK, "{text}");
+    let list: Value = serde_json::from_str(&text).expect("JSON");
+    let sessions = list.as_array().expect("sessions");
+    assert_eq!(sessions.len(), 1, "one session: {list}");
+    sessions[0].clone()
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn reports_show_on_the_session(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    let movie = long_movie(&f).await;
+    let start = json!({
+        "ItemId": id(&movie),
+        "PlayMethod": "Transcode",
+        "PlaySessionId": "no-such-job",
+        "CanSeek": true,
+        "NowPlayingQueue": [{"Id": id(&movie), "PlaylistItemId": "playlistItem0"}],
+        "PlaylistItemId": "playlistItem0",
+    });
+    report(&f, "admin-token", "/Sessions/Playing", &start).await;
+    let session = admin_session(&f).await;
+    let playing = &session["NowPlayingItem"];
+    assert_eq!(playing["Id"], id(&movie), "{session}");
+    assert_eq!(playing["Name"], "Ran");
+    assert!(playing.get("UserData").is_none(), "no user data: {playing}");
+    assert!(playing.get("People").is_none(), "left out: {playing}");
+    let state = &session["PlayState"];
+    assert_eq!(state["PlayMethod"], "DirectPlay", "no transcoding job");
+    assert_eq!(state["MediaSourceId"], id(&movie), "the item's own source");
+    assert_eq!(state["CanSeek"], true);
+    assert_eq!(session["PlaylistItemId"], "playlistItem0");
+    assert_eq!(session["NowPlayingQueue"][0]["Id"], id(&movie));
+    assert_eq!(session["NowPlayingQueueFullItems"][0]["Name"], "Ran");
+    assert!(session["LastPlaybackCheckIn"].is_string(), "{session}");
+    let paused = json!({"ItemId": id(&movie), "PositionTicks": 30 * MINUTE, "IsPaused": true});
+    report(&f, "admin-token", "/Sessions/Playing/Progress", &paused).await;
+    let session = admin_session(&f).await;
+    assert_eq!(session["PlayState"]["IsPaused"], true);
+    assert_eq!(session["PlayState"]["PositionTicks"], 30 * MINUTE);
+    let paused_at = session["LastPausedDate"].clone();
+    assert!(paused_at.is_string(), "{session}");
+    report(&f, "admin-token", "/Sessions/Playing/Progress", &paused).await;
+    assert_eq!(
+        admin_session(&f).await["LastPausedDate"],
+        paused_at,
+        "kept while paused"
+    );
+    let stopped = json!({"ItemId": id(&movie), "PositionTicks": 31 * MINUTE});
+    report(&f, "admin-token", "/Sessions/Playing/Stopped", &stopped).await;
+    let session = admin_session(&f).await;
+    assert!(session.get("NowPlayingItem").is_none(), "{session}");
+    assert_eq!(session["PlayState"]["CanSeek"], false, "a fresh play state");
+    assert_eq!(
+        session["NowPlayingQueue"][0]["Id"],
+        id(&movie),
+        "the queue stays"
+    );
+}

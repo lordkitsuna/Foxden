@@ -1172,12 +1172,39 @@ Ported in P8.6b (`jf_api::display_preferences_routes`, jf-core
 ## Playback reports (`/Sessions/Playing*`, `/PlayingItems/*`)
 
 Ported in P8.6c as far as they change user data
-(`jf_api::playback_report_routes`, `jf_core::ResumeSettings`); all
-answer 204. The obsolete `/Users/{userId}/PlayingItems/...` forms are
-served and, as in Jellyfin, ignore the route's user: reports always
-apply to the caller (none for an API key). The session's additional
-users, now playing, automatic progress, `UserDataChanged` messages and
-transcoding jobs wait for P14.2 and streaming.
+(`jf_api::playback_report_routes`, `jf_core::ResumeSettings`), on the
+session in P14.2a1 (`jf_api::session_playback`); all answer 204. The
+obsolete `/Users/{userId}/PlayingItems/...` forms are served and, as in
+Jellyfin, ignore the route's user (their query parameters fill the
+report: `playMethod` defaults to `Transcode`, `repeatMode` to
+`RepeatNone`, `canSeek`, `isPaused`, `isMuted` to false).
+- Every report finds the caller's session (`GetSession`: started if
+  needed), and changes the data of the session's user and its additional
+  users (none for an API key), for items each may see. A `Transcode`
+  play method without a transcoding job (or open HLS playback) of its
+  play session becomes `DirectPlay` (`ValidatePlayMethod`).
+- Start and progress (`UpdateNowPlayingItem`): `NowPlayingItem` is the
+  item's DTO with every field but `CanDelete`, `CanDownload`,
+  `ChildCount`, `CustomRating`, `DateLastMediaAdded`,
+  `DateLastRefreshed`, `DateLastSaved`, `DisplayPreferencesId`, `Etag`,
+  `ItemCounts`, `MediaSourceCount`, `MediaStreams`, `MediaSources`,
+  `People`, `PlayAccess`, `ProductionLocations`, `RecursiveItemCount`,
+  `RemoteTrailers`, `SeasonUserData`, `Settings`, `SortName`, `Tags`,
+  `ExtraIds`, no user data; when `MediaSourceId` (default: the item id,
+  `N`) is the item's own source, its `MediaStreams` and run time are
+  the source's. A report of the item already playing keeps the DTO; a
+  report carrying `Item` uses that. `PlayState` takes the report's
+  values (`MediaSourceId` normalized), `PlaylistItemId` is replaced,
+  `NowPlayingQueue` replaced when non-empty and different (with
+  `NowPlayingQueueFullItems`: every field, no user data),
+  `LastPlaybackCheckIn` and `LastActivityDate` are now,
+  `LastPausedDate` is set when a pause begins and cleared when playing,
+  `TranscodingInfo` cleared unless transcoding. The session list
+  listener gets `PlaybackStart`/`PlaybackProgress` (forced).
+- Stop: a negative position is 400 after the session is found;
+  `NowPlayingQueue` replaced if sent, `PlaylistItemId` replaced, then
+  `NowPlayingItem` and `TranscodingInfo` cleared and `PlayState` reset;
+  `PlaybackStopped` (forced) follows.
 - Start: play count +1, last played now, played only for items with a
   played state and no resume (songs; a video starts unplayed).
 - Progress with a position: `UpdatePlayState` (below). Audio and

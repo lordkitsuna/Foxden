@@ -514,3 +514,44 @@ async fn a_restart_is_announced_and_closes_the_socket(pool: PgPool) {
         "closed: {closed:?}"
     );
 }
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn playback_reports_reach_session_lists(pool: PgPool) {
+    let f = fixture(pool).await;
+    add_movie_library(&f).await;
+    let movie = only_id(&f, "Movie").await;
+    let mut socket = connect_admin(&f).await;
+    socket
+        .send(Message::text(
+            r#"{"MessageType":"SessionsStart","Data":"0,1500"}"#,
+        ))
+        .await
+        .expect("sent");
+    // Answered once the subscription is in place.
+    socket
+        .send(Message::text(r#"{"MessageType":"KeepAlive"}"#))
+        .await
+        .expect("sent");
+    assert_eq!(next_json(&mut socket).await["MessageType"], "KeepAlive");
+    let start = serde_json::json!({ "ItemId": movie });
+    let started = call(&f, "POST", "/Sessions/Playing", Some(start)).await;
+    assert_eq!(started.0, StatusCode::NO_CONTENT, "start reported");
+    let list = next_of_type(&mut socket, "Sessions").await;
+    let playing: Vec<&str> = list["Data"]
+        .as_array()
+        .expect("sessions")
+        .iter()
+        .filter_map(|session| session["NowPlayingItem"]["Id"].as_str())
+        .collect();
+    assert_eq!(playing, [movie.as_str()], "{list}");
+    let stop = serde_json::json!({ "ItemId": movie });
+    let stopped = call(&f, "POST", "/Sessions/Playing/Stopped", Some(stop)).await;
+    assert_eq!(stopped.0, StatusCode::NO_CONTENT, "stop reported");
+    let list = next_of_type(&mut socket, "Sessions").await;
+    let still_playing = list["Data"]
+        .as_array()
+        .expect("sessions")
+        .iter()
+        .any(|session| session.get("NowPlayingItem").is_some());
+    assert!(!still_playing, "{list}");
+}

@@ -434,6 +434,9 @@ are not announced yet.
 P14.1b3 sends library scan progress to administrators and the
 restart/shutdown notice before closing the sockets; P14.1 is done.
 
+P14.2a1 shows playback reports on the session (now playing, play
+state, queue) and sends them to session list subscribers.
+
 ## Next
-P14.2: session reporting (`/Sessions/Playing*` on sessions, now
-playing, playback events) and remote control commands.
+P14.2a2: automatic progress between reports, the idle playback check
+and `/Sessions/Viewing`.

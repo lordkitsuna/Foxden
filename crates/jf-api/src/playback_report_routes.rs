@@ -1,8 +1,10 @@
-//! `PlaystateController`'s playback reports, as far as they change the
-//! user's data (`SessionManager.OnPlaybackStart`, `OnPlaybackProgress`,
-//! `OnPlaybackStopped`), and as they keep ffmpeg jobs alive or stop them
-//! (`TranscodeManager.OnPlaybackProgress`, `KillTranscodingJobs`). Now
-//! playing and automatic progress belong to sessions (P14.2).
+//! `PlaystateController`'s playback reports: each finds the caller's
+//! session (`GetSession`) and changes what it shows as playing
+//! (`session_playback`), the data of its users
+//! (`SessionManager.OnPlaybackStart`, `OnPlaybackProgress`,
+//! `OnPlaybackStopped`) and the ffmpeg jobs it keeps alive or stops
+//! (`TranscodeManager.OnPlaybackProgress`, `KillTranscodingJobs`); the
+//! session list listener hears of it.
 
 use axum::extract::State;
 use axum::http::Method;
@@ -17,15 +19,20 @@ use jf_core::ResumeSettings;
 use jf_core::UserItemData;
 use jf_db::UserDetails;
 use jf_media::transcode_manager::JobFiles;
+use jf_model::JfGuid;
+use jf_model::generated::enums::PlayMethod;
+use jf_model::generated::enums::RepeatMode;
 use jf_model::generated::objects::PlaybackProgressInfo;
 use jf_model::generated::objects::PlaybackStartInfo;
 use jf_model::generated::objects::PlaybackStopInfo;
+use jf_model::generated::objects::SessionInfoDto;
 use uuid::Uuid;
 
 use crate::ApiError;
 use crate::ApiRoute;
 use crate::AppState;
 use crate::Authorized;
+use crate::ClientOrigin;
 use crate::DefaultPolicy;
 use crate::JsonBody;
 use crate::JsonBodyRejection;
@@ -34,6 +41,10 @@ use crate::UserItemTarget;
 use crate::item_list;
 use crate::safe_retry;
 use crate::safe_retry::StopReport;
+use crate::session_activity;
+use crate::session_events;
+use crate::session_playback;
+use crate::session_registry::SessionEvent;
 use crate::user_checks;
 use crate::user_data_batch;
 
@@ -115,38 +126,40 @@ enum Report {
 async fn report_start(
     authorized: Authorized<DefaultPolicy>,
     State(state): State<AppState>,
+    origin: ClientOrigin,
     body: Result<JsonBody<PlaybackStartInfo>, JsonBodyRejection>,
 ) -> Result<Response, ApiError> {
     let JsonBody(info) = body.map_err(|rejection| rejection.for_parameter("playbackStartInfo"))?;
-    ping_transcodes(&state, info.play_session_id.as_deref(), Some(false));
-    apply(&state, &authorized, info.item_id.into_uuid(), Report::Start).await
+    let reporter = Reporter {
+        state: &state,
+        authorized: &authorized,
+        origin: &origin,
+    };
+    Box::pin(reporter.started(progress_of_start(info))).await
 }
 
 /// `POST /Sessions/Playing/Progress` (`ReportPlaybackProgress`).
 async fn report_progress(
     authorized: Authorized<DefaultPolicy>,
     State(state): State<AppState>,
+    origin: ClientOrigin,
     body: Result<JsonBody<PlaybackProgressInfo>, JsonBodyRejection>,
 ) -> Result<Response, ApiError> {
     let JsonBody(info) =
         body.map_err(|rejection| rejection.for_parameter("playbackProgressInfo"))?;
-    ping_transcodes(
-        &state,
-        info.play_session_id.as_deref(),
-        Some(info.is_paused),
-    );
-    let report = Report::Progress {
-        position: info.position_ticks,
-        audio_stream_index: info.audio_stream_index,
-        subtitle_stream_index: info.subtitle_stream_index,
+    let reporter = Reporter {
+        state: &state,
+        authorized: &authorized,
+        origin: &origin,
     };
-    apply(&state, &authorized, info.item_id.into_uuid(), report).await
+    Box::pin(reporter.progressed(info)).await
 }
 
 /// `POST /Sessions/Playing/Stopped` (`ReportPlaybackStopped`).
 async fn report_stopped(
     authorized: Authorized<DefaultPolicy>,
     State(state): State<AppState>,
+    origin: ClientOrigin,
     body: Result<JsonBody<PlaybackStopInfo>, JsonBodyRejection>,
 ) -> Result<Response, ApiError> {
     let JsonBody(info) = body.map_err(|rejection| rejection.for_parameter("playbackStopInfo"))?;
@@ -158,12 +171,12 @@ async fn report_stopped(
         failed: info.failed,
     };
     safe_retry::learn_from_stop(&state, &stop).await?;
-    kill_transcodes(&state, &authorized, info.play_session_id.as_deref()).await;
-    let report = Report::Stopped {
-        position: info.position_ticks,
-        failed: info.failed,
+    let reporter = Reporter {
+        state: &state,
+        authorized: &authorized,
+        origin: &origin,
     };
-    apply(&state, &authorized, info.item_id.into_uuid(), report).await
+    Box::pin(reporter.stopped(info)).await
 }
 
 /// `POST /Sessions/Playing/Ping?playSessionId=` (`PingPlaybackSession`):
@@ -209,95 +222,271 @@ async fn kill_transcodes(
 async fn legacy_start(
     authorized: Authorized<DefaultPolicy>,
     State(state): State<AppState>,
+    origin: ClientOrigin,
     target: UserItemTarget,
     params: QueryParams,
 ) -> Result<Response, ApiError> {
-    params.optional::<i32>("audioStreamIndex")?;
-    params.optional::<i32>("subtitleStreamIndex")?;
-    params.optional_bool("canSeek")?;
-    ping_transcodes(&state, params.get("playSessionId"), Some(false));
-    apply(&state, &authorized, legacy_item(target), Report::Start).await
+    let info = PlaybackProgressInfo {
+        can_seek: params.optional_bool("canSeek")?.unwrap_or(false),
+        item_id: legacy_item(target),
+        media_source_id: params.get("mediaSourceId").map(str::to_owned),
+        audio_stream_index: params.optional("audioStreamIndex")?,
+        subtitle_stream_index: params.optional("subtitleStreamIndex")?,
+        play_method: params
+            .optional_enum("playMethod")
+            .unwrap_or(PlayMethod::Transcode),
+        play_session_id: params.get("playSessionId").map(str::to_owned),
+        live_stream_id: params.get("liveStreamId").map(str::to_owned),
+        ..PlaybackProgressInfo::default()
+    };
+    let reporter = Reporter {
+        state: &state,
+        authorized: &authorized,
+        origin: &origin,
+    };
+    Box::pin(reporter.started(info)).await
 }
 
 /// `POST /PlayingItems/{itemId}/Progress` (obsolete `OnPlaybackProgress`).
 async fn legacy_progress(
     authorized: Authorized<DefaultPolicy>,
     State(state): State<AppState>,
+    origin: ClientOrigin,
     target: UserItemTarget,
     params: QueryParams,
 ) -> Result<Response, ApiError> {
-    let report = Report::Progress {
-        position: params.optional("positionTicks")?,
+    let info = PlaybackProgressInfo {
+        item_id: legacy_item(target),
+        position_ticks: params.optional("positionTicks")?,
+        is_muted: params.optional_bool("isMuted")?.unwrap_or(false),
+        is_paused: params.optional_bool("isPaused")?.unwrap_or(false),
+        media_source_id: params.get("mediaSourceId").map(str::to_owned),
         audio_stream_index: params.optional("audioStreamIndex")?,
         subtitle_stream_index: params.optional("subtitleStreamIndex")?,
+        volume_level: params.optional("volumeLevel")?,
+        play_method: params
+            .optional_enum("playMethod")
+            .unwrap_or(PlayMethod::Transcode),
+        play_session_id: params.get("playSessionId").map(str::to_owned),
+        live_stream_id: params.get("liveStreamId").map(str::to_owned),
+        repeat_mode: params
+            .optional_enum("repeatMode")
+            .unwrap_or(RepeatMode::RepeatNone),
+        ..PlaybackProgressInfo::default()
     };
-    params.optional::<i32>("volumeLevel")?;
-    let paused = params.optional_bool("isPaused")?.unwrap_or(false);
-    params.optional_bool("isMuted")?;
-    ping_transcodes(&state, params.get("playSessionId"), Some(paused));
-    apply(&state, &authorized, legacy_item(target), report).await
+    let reporter = Reporter {
+        state: &state,
+        authorized: &authorized,
+        origin: &origin,
+    };
+    Box::pin(reporter.progressed(info)).await
 }
 
 /// `DELETE /PlayingItems/{itemId}` (obsolete `OnPlaybackStopped`).
 async fn legacy_stopped(
     authorized: Authorized<DefaultPolicy>,
     State(state): State<AppState>,
+    origin: ClientOrigin,
     target: UserItemTarget,
     params: QueryParams,
 ) -> Result<Response, ApiError> {
-    let report = Report::Stopped {
-        position: params.optional("positionTicks")?,
-        failed: false,
+    let info = PlaybackStopInfo {
+        item_id: legacy_item(target),
+        position_ticks: params.optional("positionTicks")?,
+        media_source_id: params.get("mediaSourceId").map(str::to_owned),
+        play_session_id: params.get("playSessionId").map(str::to_owned),
+        live_stream_id: params.get("liveStreamId").map(str::to_owned),
+        next_media_type: params.get("nextMediaType").map(str::to_owned),
+        ..PlaybackStopInfo::default()
     };
-    kill_transcodes(&state, &authorized, params.get("playSessionId")).await;
-    apply(&state, &authorized, legacy_item(target), report).await
+    let reporter = Reporter {
+        state: &state,
+        authorized: &authorized,
+        origin: &origin,
+    };
+    Box::pin(reporter.stopped(info)).await
 }
 
-fn legacy_item(target: UserItemTarget) -> Uuid {
-    target.item_id.unwrap_or_else(Uuid::nil)
+fn legacy_item(target: UserItemTarget) -> JfGuid {
+    JfGuid::from(target.item_id.unwrap_or_else(Uuid::nil))
 }
 
-/// Applies the report to the caller's data for the item (no user for an
-/// API key) and answers 204. Jellyfin takes any item by id; we take only
-/// items the user may see.
-async fn apply(
+/// A report's caller.
+#[derive(Clone, Copy)]
+struct Reporter<'a> {
+    state: &'a AppState,
+    authorized: &'a Authorized<DefaultPolicy>,
+    origin: &'a ClientOrigin,
+}
+
+impl Reporter<'_> {
+    /// `OnPlaybackStart`; 204.
+    async fn started(self, mut info: PlaybackProgressInfo) -> Result<Response, ApiError> {
+        let state = self.state;
+        info.play_method = self.checked_play_method(&info);
+        ping_transcodes(state, info.play_session_id.as_deref(), Some(false));
+        let session = self.session().await?;
+        let item = now_playing_item(state, &session, info.item_id).await?;
+        let session_id = session.id.as_deref().unwrap_or_default();
+        session_playback::update_now_playing(state, session_id, &info, item.as_ref()).await?;
+        apply_to_users(state, &session, info.item_id, Report::Start).await?;
+        session_events::publish(state, SessionEvent::PlaybackStarted);
+        Ok(StatusCode::NO_CONTENT.into_response())
+    }
+
+    /// `OnPlaybackProgress`; 204.
+    async fn progressed(self, mut info: PlaybackProgressInfo) -> Result<Response, ApiError> {
+        let state = self.state;
+        info.play_method = self.checked_play_method(&info);
+        let paused = Some(info.is_paused);
+        ping_transcodes(state, info.play_session_id.as_deref(), paused);
+        let session = self.session().await?;
+        let item = now_playing_item(state, &session, info.item_id).await?;
+        let session_id = session.id.as_deref().unwrap_or_default();
+        session_playback::update_now_playing(state, session_id, &info, item.as_ref()).await?;
+        let report = Report::Progress {
+            position: info.position_ticks,
+            audio_stream_index: info.audio_stream_index,
+            subtitle_stream_index: info.subtitle_stream_index,
+        };
+        apply_to_users(state, &session, info.item_id, report).await?;
+        session_events::publish(state, SessionEvent::PlaybackProgress);
+        Ok(StatusCode::NO_CONTENT.into_response())
+    }
+
+    /// `KillTranscodingJobs`, then `OnPlaybackStopped`; 204.
+    async fn stopped(self, info: PlaybackStopInfo) -> Result<Response, ApiError> {
+        let state = self.state;
+        kill_transcodes(state, self.authorized, info.play_session_id.as_deref()).await;
+        let session = self.session().await?;
+        if info.position_ticks.is_some_and(|position| position < 0) {
+            // `ArgumentOutOfRangeException`.
+            return Err(ApiError::Exception(StatusCode::BAD_REQUEST));
+        }
+        let session_id = session.id.as_deref().unwrap_or_default();
+        session_playback::stop(state, session_id, &info)?;
+        let report = Report::Stopped {
+            position: info.position_ticks,
+            failed: info.failed,
+        };
+        apply_to_users(state, &session, info.item_id, report).await?;
+        session_events::publish(state, SessionEvent::PlaybackStopped);
+        Ok(StatusCode::NO_CONTENT.into_response())
+    }
+
+    /// `RequestHelpers.GetSession`.
+    async fn session(self) -> Result<SessionInfoDto, ApiError> {
+        let info = &self.authorized.auth.info;
+        session_activity::current_session(self.state, info, self.origin.remote_ip).await
+    }
+
+    /// `ValidatePlayMethod`: a transcode without a job of its play
+    /// session is a direct play.
+    fn checked_play_method(self, info: &PlaybackProgressInfo) -> PlayMethod {
+        if info.play_method != PlayMethod::Transcode {
+            return info.play_method;
+        }
+        let play_session_id = info
+            .play_session_id
+            .as_deref()
+            .filter(|id| !id.trim().is_empty());
+        let has_job = play_session_id.is_some_and(|id| {
+            self.state.transcodes.job_for_session(id).is_some()
+                || self.state.hls_jobs.has_play_session(id)
+        });
+        if has_job {
+            PlayMethod::Transcode
+        } else {
+            PlayMethod::DirectPlay
+        }
+    }
+}
+
+/// `PlaybackStartInfo` is `PlaybackProgressInfo` by another name.
+fn progress_of_start(info: PlaybackStartInfo) -> PlaybackProgressInfo {
+    PlaybackProgressInfo {
+        aspect_ratio: info.aspect_ratio,
+        audio_stream_index: info.audio_stream_index,
+        brightness: info.brightness,
+        can_seek: info.can_seek,
+        is_muted: info.is_muted,
+        is_paused: info.is_paused,
+        item: info.item,
+        item_id: info.item_id,
+        live_stream_id: info.live_stream_id,
+        media_source_id: info.media_source_id,
+        now_playing_queue: info.now_playing_queue,
+        play_method: info.play_method,
+        play_session_id: info.play_session_id,
+        playback_order: info.playback_order,
+        playback_start_time_ticks: info.playback_start_time_ticks,
+        playlist_item_id: info.playlist_item_id,
+        position_ticks: info.position_ticks,
+        repeat_mode: info.repeat_mode,
+        session_id: info.session_id,
+        subtitle_stream_index: info.subtitle_stream_index,
+        volume_level: info.volume_level,
+    }
+}
+
+/// `GetNowPlayingItem`: the reported item, if the session's user may see
+/// it (any item for an API key's session).
+async fn now_playing_item(
     state: &AppState,
-    authorized: &Authorized<DefaultPolicy>,
-    item_id: Uuid,
+    session: &SessionInfoDto,
+    item_id: JfGuid,
+) -> Result<Option<Item>, ApiError> {
+    if item_id.is_nil() {
+        return Ok(None);
+    }
+    let id = ItemId::from_uuid(item_id.into_uuid());
+    let user_id = session.user_id.into_uuid();
+    if user_id.is_nil() {
+        return item_list::item(state, id).await;
+    }
+    match user_checks::find_user(state, user_id).await? {
+        Some(user) => item_list::visible_item(state, &user, id).await,
+        None => Ok(None),
+    }
+}
+
+/// `GetUsers(session)`: the report changes the data of the session's
+/// user and its additional users, for items each may see. Jellyfin takes
+/// any item by id; we take only items the user may see.
+async fn apply_to_users(
+    state: &AppState,
+    session: &SessionInfoDto,
+    item_id: JfGuid,
     report: Report,
-) -> Result<Response, ApiError> {
-    if let Report::Stopped {
-        position: Some(position),
-        ..
-    } = report
-        && position < 0
-    {
-        // `ArgumentOutOfRangeException`.
-        return Err(ApiError::Exception(StatusCode::BAD_REQUEST));
+) -> Result<(), ApiError> {
+    if item_id.is_nil() {
+        return Ok(());
     }
-    let user_id = user_checks::principal_user_id(&authorized.auth.info);
-    if user_id.is_nil() || item_id.is_nil() {
-        return Ok(StatusCode::NO_CONTENT.into_response());
+    let mut users = vec![session.user_id.into_uuid()];
+    for additional in session.additional_users.iter().flatten() {
+        users.push(additional.user_id.into_uuid());
     }
-    let Some(user) = user_checks::find_user(state, user_id).await? else {
-        return Ok(StatusCode::NO_CONTENT.into_response());
-    };
-    let item = item_list::visible_item(state, &user, ItemId::from_uuid(item_id)).await?;
-    if let Some(item) = item {
+    let id = ItemId::from_uuid(item_id.into_uuid());
+    let settings = resume_settings(state);
+    for user_id in users.into_iter().filter(|id| !id.is_nil()) {
+        let Some(user) = user_checks::find_user(state, user_id).await? else {
+            continue;
+        };
+        let Some(item) = item_list::visible_item(state, &user, id).await? else {
+            continue;
+        };
         let mut data = user_data_batch::stored_user_data(state, &user, &item).await?;
-        let settings = resume_settings(state);
-        // `UserDataSaveReason.PlaybackProgress` is not announced.
-        let announced = !matches!(report, Report::Progress { .. });
         if update(&mut data, &item, &user, report, settings) {
             state.database.user_data().save(user.id, &data).await?;
-            if announced {
+            // `UserDataSaveReason.PlaybackProgress` is not announced.
+            if !matches!(report, Report::Progress { .. }) {
                 state
                     .user_data_notifier
                     .saved(user.id, std::slice::from_ref(&item));
             }
         }
     }
-    Ok(StatusCode::NO_CONTENT.into_response())
+    Ok(())
 }
 
 /// The resume thresholds from the server configuration.

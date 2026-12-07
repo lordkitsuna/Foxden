@@ -104,6 +104,7 @@ mod server_notifications;
 mod server_warnings;
 mod session_activity;
 mod session_events;
+mod session_playback;
 mod session_registry;
 mod session_routes;
 mod session_sockets;

@@ -2966,3 +2966,17 @@ commit hashes here; `git log --oneline` has them.
 - `run_change_notifications` became `run_server_notifications`.
 - The socket tests wait for `ForceKeepAlive` (sent once the socket is
   bound to its session) before causing events, a race seen under load.
+
+## P14.2a1 Playback reports on the session
+
+- PLAN: P14.2 split into a1 (reports on the session), a2 (automatic
+  progress, idle check, viewing) and a3 (remote control).
+- jf-api `session_playback`: `update_now_playing` (`NowPlayingItem` from
+  `GetItemInfo`'s field set with the source's streams and run time,
+  `PlayState`, queue and full queue items, check-in and pause dates) and
+  `stop` (`RemoveNowPlayingItem`).
+- The report routes find the caller's session, validate the play method
+  against open transcoding jobs (`HlsJobs::has_play_session` too),
+  apply user data to every user of the session and publish
+  `PlaybackStarted`/`PlaybackProgress`/`PlaybackStopped`; the legacy
+  query forms build full reports. `SessionRegistry::get`/`update`.
