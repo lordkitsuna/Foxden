@@ -69,6 +69,7 @@ use crate::system_admin_routes::SYSTEM_ADMIN_ROUTES;
 use crate::system_routes::SYSTEM_ROUTES;
 use crate::tv_shows_routes::TV_SHOWS_ROUTES;
 use crate::universal_audio_routes::UNIVERSAL_AUDIO_ROUTES;
+use crate::unmatched_report_routes::UNMATCHED_REPORT_ROUTES;
 use crate::user_admin_routes::USER_ADMIN_ROUTES;
 use crate::user_image_routes::HIDDEN_USER_IMAGE_ROUTES;
 use crate::user_image_routes::USER_IMAGE_ROUTES;
@@ -169,6 +170,7 @@ pub const RS_ROUTE_TABLES: &[&[ApiRoute]] = &[
     LEARNED_LIMIT_ROUTES,
     PLAYBACK_DECISION_ROUTES,
     STEREO_DOWNMIX_ROUTES,
+    UNMATCHED_REPORT_ROUTES,
 ];
 
 /// Paths served outside the API spec (ASP.NET infrastructure).

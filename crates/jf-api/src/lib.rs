@@ -118,6 +118,7 @@ mod transcoding_options;
 mod tv_shows_routes;
 mod universal_audio_routes;
 mod universal_transcode;
+mod unmatched_report_routes;
 mod user_admin_routes;
 mod user_checks;
 mod user_data_batch;

@@ -1829,6 +1829,16 @@ Our own routes, outside Jellyfin's spec and `api-coverage`
 default, read at start); a switched-off extension's routes answer 404 and
 stored choices are ignored.
 
+### Unmatched items (`/rs/Library/Unmatched`, PLAN P13.4)
+
+- `GET ?parentId=&startIndex=&limit=` (administrators): movies and
+  series without any provider id (no id from an NFO or the path), by
+  sort name, 100 by default (1 to 1000, else a 400 validation problem);
+  `parentId` keeps those below a library or folder. `{"Items": [{"Id",
+  "Name", "Type", "Path", "ProductionYear", "LibraryId",
+  "DateCreated"}], "TotalRecordCount", "StartIndex"}`. The scan's
+  unmatched count uses the same rule. Switch: `UnmatchedReport`.
+
 ### Stereo downmix (`/rs/Playback/StereoDownmix`, ADR 0011)
 
 - `GET ?deviceId=`: `{"DeviceId": "<id>", "Enabled": false}` for the

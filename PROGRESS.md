@@ -413,6 +413,9 @@ image lists are empty (no remote provider), applying a result sets
 provider ids and queues a replacing refresh, downloads by URL are
 stored as uploaded images.
 
+P13.4 adds `/rs/Library/Unmatched`, the dashboard's list of movies and
+series no provider id identifies.
+
 ## Next
-P13.4: the unmatched / missing-metadata report endpoint for the
-dashboard, then P13.5 (scans honour `ContentTypes` overrides).
+P13.5: scans honour `ServerConfiguration.ContentTypes` overrides (the
+last Phase 13 step; then the milestone check-in).

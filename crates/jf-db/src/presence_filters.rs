@@ -26,6 +26,8 @@ pub struct PresenceFilters {
     pub has_imdb_id: Option<bool>,
     pub has_tmdb_id: Option<bool>,
     pub has_tvdb_id: Option<bool>,
+    /// Any provider id at all (our unmatched-items report).
+    pub has_any_provider_id: Option<bool>,
     /// A local trailer or a remote one (ADR 0015: Jellyfin tests for any
     /// extra).
     pub has_trailer: Option<bool>,
@@ -55,6 +57,10 @@ impl PresenceFilters {
                     .push(") = ")
                     .push_bind(has);
             }
+        }
+        if let Some(has) = self.has_any_provider_id {
+            sql.push(" AND EXISTS (SELECT 1 FROM item_provider_ids p WHERE p.item_id = i.id) = ")
+                .push_bind(has);
         }
         if let Some(has) = self.has_trailer {
             sql.push(" AND (EXISTS (SELECT 1 FROM items e WHERE e.owner_id = i.id AND e.extra_type = 'Trailer') \

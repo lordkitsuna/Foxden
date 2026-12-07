@@ -204,6 +204,8 @@ fn presence_filters(params: &QueryParams) -> Result<PresenceFilters, ApiError> {
         has_special_feature: params.optional_bool("hasSpecialFeature")?,
         has_theme_song: params.optional_bool("hasThemeSong")?,
         has_theme_video: params.optional_bool("hasThemeVideo")?,
+        // Not a Jellyfin parameter.
+        has_any_provider_id: None,
     })
 }
 

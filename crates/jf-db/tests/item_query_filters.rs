@@ -548,6 +548,20 @@ async fn presence_filters(pool: PgPool) {
             },
             vec!["Amélie", "Bluey", "Heat"],
         ),
+        (
+            PresenceFilters {
+                has_any_provider_id: Some(false),
+                ..PresenceFilters::default()
+            },
+            vec!["Bluey"],
+        ),
+        (
+            PresenceFilters {
+                has_any_provider_id: Some(true),
+                ..PresenceFilters::default()
+            },
+            vec!["Amélie", "Heat"],
+        ),
     ];
     for (filters, expected) in checks {
         assert_eq!(names(&f, with(filters)).await, expected, "{filters:?}");

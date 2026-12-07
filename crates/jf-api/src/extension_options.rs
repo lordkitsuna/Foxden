@@ -33,6 +33,9 @@ pub struct ExtensionOptions {
     /// ADR 0019 item 8: administrators' per-device settings over the
     /// profile (`/rs/Playback/DeviceOverrides`).
     pub device_overrides: bool,
+    /// Movies and series no provider id identifies, for the dashboard
+    /// (`/rs/Library/Unmatched`).
+    pub unmatched_report: bool,
 }
 
 impl Default for ExtensionOptions {
@@ -45,6 +48,7 @@ impl Default for ExtensionOptions {
             video_copy: true,
             peak_bitrate: true,
             device_overrides: true,
+            unmatched_report: true,
         }
     }
 }

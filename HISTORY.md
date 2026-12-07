@@ -2818,3 +2818,14 @@ commit hashes here; `git log --oneline` has them.
   stored as an uploaded image).
 - `image_upload::attach_image` (moved from the upload route) stores an
   image file under the data folder and saves the item's images.
+
+## P13.4 Unmatched items report
+
+- jf-api `UNMATCHED_REPORT_ROUTES` (`/rs/`, ADR 0005): `GET
+  /rs/Library/Unmatched` lists movies and series without provider ids,
+  paged, optionally below a library; switch `UnmatchedReport` in
+  `extensions.toml` (on by default).
+- jf-db `PresenceFilters::has_any_provider_id`.
+- The P13.3 commit carried a stale `docs/api-coverage.md` (its check run
+  was read before it finished); regenerated here (ItemLookup 11/11,
+  RemoteImage 3/3), and both steps' full checks pass.
