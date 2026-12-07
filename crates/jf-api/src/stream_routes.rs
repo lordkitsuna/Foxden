@@ -18,7 +18,6 @@ use jf_core::ItemId;
 use jf_media::MediaProtocol;
 
 use jf_media::EncodingJob;
-use jf_media::encoding_job::EncoderOptions;
 use jf_media::media_backend::BackendKind;
 use jf_media::transcoding_job::TranscodingJobKind;
 
@@ -219,7 +218,7 @@ async fn progressive(
         TranscodingJobKind::Progressive,
         route_container.as_deref().unwrap_or_default(),
         hls_call::permissions(info),
-        EncoderOptions::default(),
+        call.state.encoder_options(),
     );
     choose_backend(&call.state, &job)?;
     let container = progressive_transcode::output_container(&job, route_container.as_deref());

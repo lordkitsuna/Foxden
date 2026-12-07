@@ -7,6 +7,7 @@ use jf_core::MediaStream;
 use jf_core::MediaStreamType;
 
 use crate::audio_arguments;
+use crate::bitstream_options::BitstreamOptions;
 use crate::encoding_request::EncodingRequest;
 use crate::encoding_request::split_list;
 use crate::media_source::MediaSource;
@@ -40,6 +41,8 @@ pub struct TranscodePermissions {
 pub struct EncoderOptions {
     pub allow_hevc_encoding: bool,
     pub allow_av1_encoding: bool,
+    /// What the ffmpeg found can remove from copies (none without one).
+    pub bitstream_options: BitstreamOptions,
 }
 
 /// A streaming request's job state.
@@ -62,6 +65,8 @@ pub struct EncodingJob {
     pub output_video_bitrate: Option<i32>,
     pub output_audio_bitrate: Option<i32>,
     pub output_audio_channels: Option<i32>,
+    /// What the ffmpeg found can remove from a video copy.
+    pub bitstream_options: BitstreamOptions,
 }
 
 impl EncodingJob {
@@ -123,6 +128,7 @@ impl EncodingJob {
             output_video_bitrate: None,
             output_audio_bitrate: None,
             output_audio_channels: None,
+            bitstream_options: encoders.bitstream_options,
         };
         job.decide(permissions);
         job
@@ -163,6 +169,7 @@ impl EncodingJob {
             supported_codecs: &self.supported_video_codecs,
             subtitle_method: self.request.subtitle_method,
             input_container: self.media_source.container.as_deref(),
+            bitstream_options: self.bitstream_options,
         };
         let copy_video = self
             .video_stream

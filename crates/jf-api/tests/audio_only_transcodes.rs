@@ -242,3 +242,75 @@ async fn progressive_streams_copy_the_video(pool: PgPool) {
         "nothing re-encoded the video: {commands}"
     );
 }
+
+/// `testdata/media/hevc_dovi_p8.mp4` (1 s of Dolby Vision profile 8.1)
+/// with 5.1 AC-3 beside it, in Matroska. ffmpeg's muxers drop the
+/// record, so `scripts/add-dovi-record.py` adds it back, as for the
+/// fixtures.
+fn dolby_vision_source(folder: &Path) -> std::path::PathBuf {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let plain = folder.join("plain.mkv");
+    let ffmpeg = common::real_ffmpeg().expect("ffmpeg").ffmpeg;
+    let status = Command::new(ffmpeg)
+        .args(["-hide_banner", "-loglevel", "error", "-y", "-i"])
+        .arg(root.join("testdata/media/hevc_dovi_p8.mp4"))
+        .args([
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=frequency=440:duration=1,pan=5.1|c0=c0|c1=c0|c2=c0|c3=c0|c4=c0|c5=c0",
+        ])
+        .args(["-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "ac3"])
+        .arg(&plain)
+        .status()
+        .expect("ffmpeg runs");
+    assert!(status.success(), "the source is muxed");
+    // Profile 8.1, as `scripts/gen-probe-fixtures.sh` writes it.
+    let record = format!("0100102510{}", "0".repeat(38));
+    let path = folder.join("dovi.mkv");
+    let status = Command::new("python3")
+        .arg(root.join("scripts/add-dovi-record.py"))
+        .arg(&plain)
+        .arg(&path)
+        .args(["dvvC", &record])
+        .status()
+        .expect("python3 runs");
+    assert!(status.success(), "the record is added");
+    path
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn dolby_vision_copies_are_tagged_for_dolby_vision_players(pool: PgPool) {
+    let Some(f) = common::fixture_with_real_ffmpeg(pool).await else {
+        return;
+    };
+    let temp = tempfile::tempdir().expect("temp dir");
+    common::store_as_heat(&f, &dolby_vision_source(temp.path())).await;
+    for (session, ranges, tag) in [
+        ("dovi", "SDR,HDR10,DOVI", "dvh1"),
+        ("hdr10", "SDR,HDR10", "hvc1"),
+    ] {
+        let query = format!(
+            "{}&hevc-rangetype={ranges}",
+            query(&f, session, "hevc", "mp4")
+        );
+        let urls = segment_urls(&f, &query).await;
+        let mut joined = Vec::new();
+        for url in urls.iter().take(2) {
+            let (status, bytes) = fetch(&f, url).await;
+            assert_eq!(status, StatusCode::OK, "{url}");
+            joined.extend(bytes);
+        }
+        let name = format!("{session}.mp4");
+        assert_eq!(
+            probe(&joined, temp.path(), &name),
+            [format!("hevc {tag}"), "aac mp4a 2".to_owned()],
+            "{ranges}"
+        );
+    }
+    let commands = logged_commands(&f);
+    assert!(
+        commands.contains("-codec:v:0 copy -tag:v:0 dvh1 -strict -2"),
+        "{commands}"
+    );
+}

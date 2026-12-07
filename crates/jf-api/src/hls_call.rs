@@ -12,7 +12,6 @@ use jf_auth::AuthorizationInfo;
 use jf_core::ItemId;
 use jf_core::PermissionKind;
 use jf_media::EncodingJob;
-use jf_media::encoding_job::EncoderOptions;
 use jf_media::encoding_job::TranscodePermissions;
 
 use crate::ApiError;
@@ -130,7 +129,7 @@ impl HlsCall {
             TranscodingJobKind::Hls,
             "m3u8",
             permissions(info),
-            EncoderOptions::default(),
+            self.state.encoder_options(),
         ))
     }
 }

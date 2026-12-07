@@ -64,3 +64,9 @@ and how, is checked per client at M3.
   audio copies the video through ffmpeg (HLS MPEG-TS and fMP4, HEVC
   tagged `hvc1`, and progressive streams) with the audio encoded
   (`tests/audio_only_transcodes.rs`).
+- P12.3b2: with an ffmpeg that can drop dynamic HDR metadata, copies
+  that need the removal are allowed as in Jellyfin (before, without
+  ffmpeg, they were refused and the video encoded). The removal filters
+  run on every copy that needs them, progressive MP4 and Matroska
+  included, where Jellyfin applies none (a correction: the copy decision
+  assumed the removal).

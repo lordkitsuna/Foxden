@@ -16,7 +16,6 @@ use jf_media::EncodingJob;
 use jf_media::EncodingRequest;
 use jf_media::device_profile::EncodingContext;
 use jf_media::device_profile::SubtitleDeliveryMethod;
-use jf_media::encoding_job::EncoderOptions;
 use jf_media::transcoding_job::TranscodingJobKind;
 use jf_model::generated::enums::MediaStreamProtocol;
 use jf_model::generated::objects::MediaSourceInfo;
@@ -99,7 +98,7 @@ pub(crate) async fn transcode(
         kind,
         extension,
         hls_call::permissions(http.info),
-        EncoderOptions::default(),
+        http.state.encoder_options(),
     );
     stream_routes::choose_backend(http.state, &job)?;
     if hls {

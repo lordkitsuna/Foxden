@@ -3,11 +3,12 @@
 
 use jf_core::MediaStream;
 
+use crate::bitstream_options::BitstreamOptions;
 use crate::device_profile::SubtitleDeliveryMethod;
 use crate::device_profile::VideoRangeType;
 use crate::encoding_request::EncodingRequest;
+use crate::hdr_metadata_removal::HdrMetadataRemoval;
 use crate::video_range;
-use crate::video_range::VideoRange;
 
 /// H.264 profiles in `GetVideoProfileScore` order.
 const H264_PROFILES: [&str; 8] = [
@@ -33,6 +34,8 @@ pub struct VideoCopyContext<'job> {
     pub subtitle_method: SubtitleDeliveryMethod,
     /// The media source's container.
     pub input_container: Option<&'job str>,
+    /// What the ffmpeg found can remove from a copy.
+    pub bitstream_options: BitstreamOptions,
 }
 
 /// `GetVideoProfileScore`: the profile's rank, -1 when unknown.
@@ -78,7 +81,10 @@ pub fn can_copy_video(
                 .supported_codecs
                 .iter()
                 .any(|known| known.eq_ignore_ascii_case(codec)));
-    if refused || !profile_fits(request, stream, codec) || !range_fits(request, stream, codec) {
+    if refused
+        || !profile_fits(request, stream, codec)
+        || !range_fits(request, stream, codec, context.bitstream_options)
+    {
         return false;
     }
     limits_fit(request, stream, codec)
@@ -114,7 +120,12 @@ fn profile_fits(request: &EncodingRequest, stream: &MediaStream, codec: &str) ->
 }
 
 /// The requested range types must take the source's.
-fn range_fits(request: &EncodingRequest, stream: &MediaStream, codec: &str) -> bool {
+fn range_fits(
+    request: &EncodingRequest,
+    stream: &MediaStream,
+    codec: &str,
+    bitstream_options: BitstreamOptions,
+) -> bool {
     let requested = request.requested_range_types(codec);
     if requested.is_empty() {
         return true;
@@ -152,38 +163,9 @@ fn range_fits(request: &EncodingRequest, stream: &MediaStream, codec: &str) -> b
     ) {
         return false;
     }
-    // The rest needs dynamic metadata removed, which the native remuxer
-    // does not do: refused unless no removal is planned.
-    !needs_metadata_removal(&requested, stream, range_type)
-}
-
-/// `ShouldRemoveDynamicHdrMetadata` plans a removal.
-fn needs_metadata_removal(
-    requested: &[String],
-    stream: &MediaStream,
-    range_type: VideoRangeType,
-) -> bool {
-    let (range, _) = video_range::video_color_range(stream);
-    if range != VideoRange::Hdr {
-        return false;
-    }
-    let has = |kind: VideoRangeType| {
-        requested
-            .iter()
-            .any(|known| known.eq_ignore_ascii_case(kind.as_str()))
-    };
-    let mut remove_dovi = (!has(VideoRangeType::DoviWithEl) && has(VideoRangeType::Hdr10))
-        && range_type == VideoRangeType::DoviWithEl;
-    remove_dovi |= has(VideoRangeType::Dovi) && range_type == VideoRangeType::DoviInvalid;
-    let mut remove_hdr10_plus = false;
-    if range_type == VideoRangeType::DoviWithElHdr10Plus {
-        remove_hdr10_plus =
-            has(VideoRangeType::DoviWithEl) && !has(VideoRangeType::DoviWithElHdr10Plus);
-        remove_dovi |= !remove_hdr10_plus;
-    }
-    remove_dovi
-        || remove_hdr10_plus
-        || (has(VideoRangeType::Dovi) && range_type == VideoRangeType::DoviWithHdr10Plus)
+    // The rest may need dynamic metadata removed, which only ffmpeg does
+    // (and the native remuxer declines).
+    HdrMetadataRemoval::plan(request, stream).possible(stream, bitstream_options)
 }
 
 /// Size, frame rate, bit rate, bit depth, reference frames and level
@@ -266,6 +248,7 @@ pub fn can_copy_audio(
 
 #[cfg(test)]
 mod tests {
+    use crate::bitstream_options::BitstreamOptions;
     use jf_core::ItemId;
     use jf_core::MediaStream;
     use jf_core::MediaStreamType;
@@ -298,6 +281,7 @@ mod tests {
             supported_codecs: codecs,
             subtitle_method: SubtitleDeliveryMethod::External,
             input_container: Some("mkv"),
+            bitstream_options: BitstreamOptions::default(),
         }
     }
 

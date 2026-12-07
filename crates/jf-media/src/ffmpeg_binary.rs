@@ -15,6 +15,8 @@ use std::path::PathBuf;
 use std::process::Command;
 use std::process::Stdio;
 
+use crate::bitstream_options::BitstreamOptions;
+
 /// `EncoderValidator.MinVersion`.
 const MIN_VERSION: [u32; 2] = [4, 4];
 
@@ -61,6 +63,8 @@ pub struct FfmpegBinary {
     pub version: Vec<u32>,
     /// `IsPkeyPauseSupported`: its runtime keys include `p`.
     pub pause_key_supported: bool,
+    /// The bitstream filter options it has (dynamic HDR metadata removal).
+    pub bitstream_options: BitstreamOptions,
 }
 
 /// The keys that pause and resume a running ffmpeg.
@@ -113,6 +117,7 @@ impl FfmpegBinary {
             ffprobe: ffprobe_beside(Path::new(path)),
             version,
             pause_key_supported,
+            bitstream_options: BitstreamOptions::probe(path),
         })
     }
 
@@ -259,6 +264,7 @@ pub fn ffprobe_beside(ffmpeg: &Path) -> PathBuf {
 
 #[cfg(test)]
 mod tests {
+    use crate::bitstream_options::BitstreamOptions;
     use std::path::Path;
     use std::path::PathBuf;
 
@@ -304,6 +310,7 @@ mod tests {
             ffprobe: PathBuf::from("ffprobe"),
             version,
             pause_key_supported,
+            bitstream_options: BitstreamOptions::default(),
         };
         let keys = |found: FfmpegBinary| found.pause_keys().map(|keys| (keys.pause, keys.resume));
         assert_eq!(keys(binary(vec![7, 1, 4], true)), Some(("p", "u")));

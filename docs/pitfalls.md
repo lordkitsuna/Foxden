@@ -738,9 +738,25 @@ SQL were never affected.
 - `TranscodeSettings` carries `FFmpeg:analyzeduration` (200M) and
   `FFmpeg:probesize` (1G), Jellyfin's startup-configuration defaults;
   disc folders (`VideoType` DVD/Blu-ray concat inputs) are not built yet.
-- Not yet: 3D frame packing scale filters, Dolby Vision copy tags and
-  dynamic HDR metadata removal on ffmpeg copies (P12.3b), tone mapping and
-  burn-in (P12.4), `-map` options of overlays.
+- Not yet: 3D frame packing scale filters, tone mapping and burn-in
+  (P12.4), `-map` options of overlays.
+- Video copies that must drop Dolby Vision or HDR10+ metadata for the
+  client (`HdrMetadataRemoval`, P12.3b2) are allowed only when the ffmpeg
+  found has the filter options (`BitstreamOptions`, probed with
+  `ffmpeg -h bsf=<filter>` at startup; jellyfin-ffmpeg 7 has all five),
+  and the native remuxer declines them. Jellyfin applies the removal
+  only together with Annex B (HLS, MPEG-TS progressive); we apply it to
+  every copy that needs it (progressive MP4 and Matroska too), since the
+  copy decision counted on it.
+- Range types come from the `<codec>-rangetype` stream option
+  (`hevc-rangetype=SDR,HDR10,DOVI`), as Jellyfin's transcoding URLs carry
+  them. A Dolby Vision copy for a client listing `DOVI` is tagged `dvh1`
+  (`hvc1` for profile 8.4, `dav1` for AV1) with `-strict -2`; others are
+  tagged `hvc1`.
+- ffmpeg's muxers drop the Dolby Vision record of the synthetic
+  `hevc_dovi_*` fixtures (no RPU in the stream) on any stream copy, so
+  tests check tags and command lines, not the record in the output; a
+  test source with the record is made with `scripts/add-dovi-record.py`.
 
 ## HLS through ffmpeg (jf-api `hls_transcode`, P12.3a4)
 

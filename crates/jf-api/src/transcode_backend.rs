@@ -11,7 +11,6 @@ use jf_media::EncodingJob;
 use jf_media::StreamInfo;
 use jf_media::backend_chain::FallbackPolicy;
 use jf_media::device_profile::StreamProtocol;
-use jf_media::encoding_job::EncoderOptions;
 use jf_media::encoding_job::TranscodePermissions;
 use jf_model::generated::objects::MediaSourceInfo;
 
@@ -81,7 +80,7 @@ fn hls_declines(
         TranscodingJobKind::Hls,
         "m3u8",
         permissions,
-        EncoderOptions::default(),
+        state.encoder_options(),
     );
     let selection = state.backends().select(&job);
     if selection.chosen.is_some() {

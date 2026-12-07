@@ -2596,3 +2596,22 @@ commit hashes here; `git log --oneline` has them.
   encodes meet: the restart's seek runs without `-accurate_seek` (as
   Jellyfin's restarts do), so the new encode may begin a frame or two
   early under load. Gaps still fail it.
+
+## P12.3b2: dynamic HDR metadata and Dolby Vision tags on copies
+- jf-media `BitstreamOptions` (`bitstream_options.rs`): the five bitstream
+  filter options Jellyfin checks, probed by `FfmpegBinary::find`
+  (`ffmpeg -h bsf=<filter>`), carried by `EncoderOptions` and the job;
+  `AppState::encoder_options` gives them to every streaming job.
+- jf-media `HdrMetadataRemoval` (`hdr_metadata_removal.rs`):
+  `ShouldRemoveDynamicHdrMetadata`, `CanEncoderRemoveDynamicHdrMetadata`
+  and the removal filters; the copy decision (`stream_copy`) allows copies
+  whose removal ffmpeg can do, and `RemuxSource::check` declines them.
+- `VideoArguments`: Dolby Vision tags for Dolby Vision clients (`dvh1`,
+  `hvc1` for 8.4, `dav1`, with `-strict -2`), `hvc1` otherwise; removal
+  filters after Annex B in HLS and MPEG-TS, alone in other progressive
+  copies (a correction, ADR 0019 notes).
+- Tests: removal plans and filters by capability; tags, filters, copy
+  decisions and native declines for profiles 8.1, 8.4 and 7 and HDR10+;
+  every filter run through jellyfin-ffmpeg; the options found on
+  jellyfin-ffmpeg; an HLS fMP4 copy of a Dolby Vision 8.1 source tagged
+  `dvh1` for a Dolby Vision client and `hvc1` for an HDR10 one.

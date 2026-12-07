@@ -22,6 +22,7 @@ use jf_media::command_line::TranscodeSettings;
 use jf_media::encoder_speeds;
 use jf_media::encoder_speeds::EncoderSpeeds;
 use jf_media::encoder_speeds::SpeedLearning;
+use jf_media::encoding_job::EncoderOptions;
 use jf_media::encoding_job::EncodingJob;
 use jf_media::ffmpeg_binary::FfmpegBinary;
 use jf_media::job_pacing::PacingSource;
@@ -177,6 +178,20 @@ impl AppState {
             settings.video.encoder_preset = Some(preset);
         }
         plan.learning
+    }
+
+    /// The encoders' options for streaming jobs: what the ffmpeg found
+    /// can remove from video copies.
+    #[must_use]
+    pub fn encoder_options(&self) -> EncoderOptions {
+        EncoderOptions {
+            bitstream_options: self
+                .ffmpeg
+                .as_ref()
+                .map(|found| found.bitstream_options)
+                .unwrap_or_default(),
+            ..EncoderOptions::default()
+        }
     }
 
     /// The media backends in order, under the current fallback policy.

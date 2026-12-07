@@ -11,8 +11,10 @@
 
 use jf_core::MediaStream;
 
+use crate::device_profile::VideoRangeType;
 use crate::encoding_job::COPY;
 use crate::encoding_job::EncodingJob;
+use crate::hdr_metadata_removal::HdrMetadataRemoval;
 use crate::subtitle_format;
 use crate::video_range;
 
@@ -523,14 +525,25 @@ impl VideoArguments<'_> {
         }
         let encoder = self.encoder();
         let mut arguments = vec!["-codec:v:0".to_owned(), encoder.clone()];
-        if self.target_codec() == "hevc" {
-            // hvc1 rather than hev1 (Dolby Vision copies come with P12.3b).
-            arguments.extend(["-tag:v:0".to_owned(), "hvc1".to_owned()]);
+        let target = self.target_codec();
+        let dovi_tag = if encoder == COPY && matches!(target.as_str(), "hevc" | "av1") {
+            dolby_vision_tag(job, stream, &target)
+        } else {
+            None
+        };
+        if let Some(tag) = dovi_tag {
+            arguments.extend(words(&["-tag:v:0", tag, "-strict", "-2"]));
+        } else if target == "hevc" {
+            // hvc1 rather than hev1.
+            arguments.extend(words(&["-tag:v:0", "hvc1"]));
         }
         if encoder == COPY {
-            if stream.video.nal_length_size.as_deref() != Some("0") {
-                arguments.extend(copy_bitstream_filter(stream));
-            }
+            let packing = if stream.video.nal_length_size.as_deref() == Some("0") {
+                Packing::AsStored
+            } else {
+                Packing::AnnexB
+            };
+            arguments.extend(copy_bitstream_filter(job, stream, packing));
             arguments.push("-start_at_zero".to_owned());
         } else {
             let preset = if event_playlist {
@@ -574,11 +587,15 @@ impl VideoArguments<'_> {
         let timed = job.media_source.run_time_ticks.is_some();
         let copy_timestamps = timed && job.request.copy_timestamps;
         if encoder == COPY {
-            if let Some(stream) = &job.video_stream
-                && container.eq_ignore_ascii_case("ts")
-                && stream.video.nal_length_size.as_deref() != Some("0")
-            {
-                arguments.extend(copy_bitstream_filter(stream));
+            if let Some(stream) = &job.video_stream {
+                let annex_b = container.eq_ignore_ascii_case("ts")
+                    && stream.video.nal_length_size.as_deref() != Some("0");
+                let packing = if annex_b {
+                    Packing::AnnexB
+                } else {
+                    Packing::AsStored
+                };
+                arguments.extend(copy_bitstream_filter(job, stream, packing));
             }
             if copy_timestamps {
                 arguments.extend(words(&[
@@ -608,19 +625,77 @@ impl VideoArguments<'_> {
     }
 }
 
-/// `GetBitStreamArgs` for a copied video: Annex B for MPEG-TS (dynamic
-/// HDR metadata removal comes with P12.3b).
-fn copy_bitstream_filter(stream: &MediaStream) -> Vec<String> {
+/// How a copied video's packets are packed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Packing {
+    /// Annex B start codes (HLS and MPEG-TS from length-prefixed packets).
+    AnnexB,
+    /// As the source stores them.
+    AsStored,
+}
+
+/// `GetBitStreamArgs` for a copied video: Annex B where asked, and the
+/// dynamic HDR metadata removal planned for the client. Jellyfin applies
+/// the removal only with Annex B; we apply it to every copy that needs it
+/// (the copy decision counted on it).
+fn copy_bitstream_filter(job: &EncodingJob, stream: &MediaStream, packing: Packing) -> Vec<String> {
     let codec = stream
         .codec
         .as_deref()
         .unwrap_or_default()
         .to_ascii_lowercase();
+    let annex_b = |filter: &'static str| (packing == Packing::AnnexB).then_some(filter);
+    let mut filters: Vec<&str> = Vec::new();
     if codec.contains("264") || codec.contains("avc") {
-        words(&["-bsf:v", "h264_mp4toannexb"])
-    } else if codec.contains("265") || codec.contains("hevc") {
-        words(&["-bsf:v", "hevc_mp4toannexb"])
+        filters.extend(annex_b("h264_mp4toannexb"));
     } else {
-        Vec::new()
+        if codec.contains("265") || codec.contains("hevc") {
+            filters.extend(annex_b("hevc_mp4toannexb"));
+        }
+        let removal = HdrMetadataRemoval::plan(&job.request, stream);
+        filters.extend(removal.filter(stream, job.bitstream_options));
     }
+    if filters.is_empty() {
+        return Vec::new();
+    }
+    vec!["-bsf:v".to_owned(), filters.join(",")]
+}
+
+/// The tag of a copied Dolby Vision stream for a Dolby Vision client
+/// (`-tag:v:0` with `-strict -2`), when the metadata stays.
+fn dolby_vision_tag(job: &EncodingJob, stream: &MediaStream, codec: &str) -> Option<&'static str> {
+    let requested = job.request.requested_range_types(codec);
+    let client_dovi = requested
+        .iter()
+        .any(|kind| kind.eq_ignore_ascii_case(VideoRangeType::Dovi.as_str()));
+    let (_, range_type) = video_range::video_color_range(stream);
+    let removal = HdrMetadataRemoval::plan(&job.request, stream);
+    let dovi_removed =
+        removal == HdrMetadataRemoval::Dovi && removal.possible(stream, job.bitstream_options);
+    if !client_dovi || !is_dovi(range_type) || dovi_removed {
+        return None;
+    }
+    if codec == "av1" {
+        Some("dav1")
+    } else if range_type == VideoRangeType::DoviWithHlg {
+        // hvc1 for profile 8.4, as Dolby's own samples (Safari checks tags).
+        Some("hvc1")
+    } else {
+        Some("dvh1")
+    }
+}
+
+/// `IsDovi`.
+fn is_dovi(range_type: VideoRangeType) -> bool {
+    matches!(
+        range_type,
+        VideoRangeType::Dovi
+            | VideoRangeType::DoviWithHdr10
+            | VideoRangeType::DoviWithHlg
+            | VideoRangeType::DoviWithSdr
+            | VideoRangeType::DoviWithEl
+            | VideoRangeType::DoviWithHdr10Plus
+            | VideoRangeType::DoviWithElHdr10Plus
+            | VideoRangeType::DoviInvalid
+    )
 }

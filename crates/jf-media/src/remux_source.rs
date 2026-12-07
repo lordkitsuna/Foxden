@@ -10,6 +10,7 @@ use jf_probe::ProbeResult;
 
 use crate::encoding_job::EncodingJob;
 use crate::file_position;
+use crate::hdr_metadata_removal::HdrMetadataRemoval;
 use crate::init_segment::InitSegment;
 use crate::media_segment::Fmp4Sample;
 use crate::media_segment::MediaSegment;
@@ -94,6 +95,11 @@ impl RemuxSource {
             let codec = stream.codec.as_deref().unwrap_or_default();
             if !job.copies_video() {
                 return Err(format!("the {codec} video is transcoded"));
+            }
+            if HdrMetadataRemoval::plan(&job.request, stream) != HdrMetadataRemoval::None {
+                return Err(format!(
+                    "the {codec} copy must drop dynamic HDR metadata, which only ffmpeg does"
+                ));
             }
             if !known(video_codecs, Some(codec)) {
                 return Err(format!(
