@@ -3140,3 +3140,11 @@ commit hashes here; `git log --oneline` has them.
   constructor defaults in `config_defaults`. Saves check new cache,
   metadata and transcode folders and refuse a new encoder path, as
   Jellyfin does.
+
+## P14.4b Environment routes
+
+- jf-api `environment_routes`: folder contents (symbolic links typed as
+  their targets, an approximation of .NET's culture sort), drives from
+  `/proc/self/mounts` filtered by .NET's drive types, `GetDirectoryName`
+  for the parent path, path validation with the write probe, the empty
+  network shares and default browser.

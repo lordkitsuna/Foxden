@@ -288,6 +288,31 @@ P14.4a (`jf_api::configuration_routes`, `named_configuration`).
 - `GET /System/Configuration/MetadataOptions/Default`: `new
   MetadataOptions()` (no `ItemType`, empty lists).
 
+## Environment (`/Environment`, `FirstTimeSetupOrElevated`)
+
+P14.4b (`jf_api::environment_routes`), the dashboard's folder browser.
+- `DirectoryContents?path=&includeFiles=&includeDirectories=` (both
+  default false, so nothing is listed without one): the entries directly
+  in the folder (a relative path is resolved against the working
+  folder), hidden ones included, a symbolic link typed as what it points
+  to, `Path` the full path. Sorted by path as .NET's culture comparer
+  roughly does (ignoring case, lower case first); ICU's handling of
+  punctuation is not copied. Missing folder 404, a file 500, an
+  unreadable folder `[]` (`IgnoreInaccessible`), a bare `\\host` `[]`.
+- `Drives`: mount points from `/proc/self/mounts` (in order, each once)
+  whose `statfs` type .NET calls Fixed, Network or Removable, with a
+  non-zero size and an existing folder; `Name` and `Path` are the mount
+  point.
+- `ParentPath?path=`: `Path.GetDirectoryName` on Unix (separators
+  collapsed, trailing ones trimmed; `""` for a bare name), else the part
+  of a UNC path before its last `\`; 204 when none (the root). The
+  answer is a negotiated string (JSON `"/media"` by default).
+- `POST ValidatePath` (`ValidatePathDto`): 404 unless the path exists as
+  a file (`IsFile` true), a folder (false) or either (absent);
+  `ValidateWritable` (only without `IsFile`) writes and deletes a probe
+  file, a missing folder giving 404 and other failures 500.
+- `NetworkShares` (obsolete) `[]`; `DefaultDirectoryBrowser` `{}`.
+
 ## Localization (`FirstTimeSetupOrDefault`)
 
 Data copied from Jellyfin by `scripts/import-localization.py` into

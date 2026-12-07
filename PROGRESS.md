@@ -475,7 +475,9 @@ the user's request (ADR 0028, switch `LogArchive`); P14.3 is done.
 P14.4 is split into a-d in PLAN.md. P14.4a serves `/System/Configuration`
 and the named configurations (`jf_api::configuration_routes`,
 `named_configuration`: Jellyfin's defaults, bodies read over them, the
-save checks).
+save checks). P14.4b serves the Environment routes (the folder browser,
+`jf_api::environment_routes`).
 
 ## Next
-P14.4b: the Environment routes (directory browser).
+P14.4c: configuration pages, `POST /ClientLog/Document`,
+`DisplayContent` and the forgot-password routes.

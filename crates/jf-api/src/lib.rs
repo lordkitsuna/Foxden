@@ -36,6 +36,7 @@ mod dto_options;
 mod dynamic_hls_routes;
 mod encoding_query;
 mod encoding_settings;
+mod environment_routes;
 mod episode_order;
 mod extension_options;
 mod file_cleanup_task;
