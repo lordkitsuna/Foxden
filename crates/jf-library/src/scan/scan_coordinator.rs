@@ -110,6 +110,9 @@ pub enum RefreshState {
 struct Progress {
     queued: HashSet<ItemId>,
     active: HashMap<ItemId, f64>,
+    /// Libraries in the running scan, and how many of them are done.
+    total: usize,
+    finished: usize,
 }
 
 /// Serialises library scans.
@@ -221,8 +224,23 @@ impl ScanCoordinator {
         }
     }
 
-    /// Scans on requests and every `interval` until `shutdown`.
-    pub async fn run(&self, interval: Duration, shutdown: CancellationToken) {
+    /// The running scan's share done, 0 to 100, over all its libraries;
+    /// none when no scan runs.
+    #[must_use]
+    pub fn scan_progress(&self) -> Option<f64> {
+        let progress = self.lock();
+        if progress.total == 0 {
+            return None;
+        }
+        let active: f64 = progress.active.values().sum();
+        let done = f64::from(u32::try_from(progress.finished).unwrap_or(u32::MAX)) * 100.0;
+        let total = f64::from(u32::try_from(progress.total).unwrap_or(u32::MAX));
+        Some(((done + active) / total).min(100.0))
+    }
+
+    /// Scans on requests, and every `interval` if given (the server's
+    /// scheduled task schedules full scans instead), until `shutdown`.
+    pub async fn run(&self, interval: Option<Duration>, shutdown: CancellationToken) {
         let mut requests = self.requested.subscribe();
         loop {
             // A request made before this loop subscribed (or during the
@@ -232,7 +250,7 @@ impl ScanCoordinator {
             if !pending {
                 tokio::select! {
                 () = shutdown.cancelled() => return,
-                () = tokio::time::sleep(interval) => timer_fired = true,
+                () = sleep_or_never(interval) => timer_fired = true,
                 changed = requests.changed() => {
                     if changed.is_err() {
                         return;
@@ -282,10 +300,20 @@ impl ScanCoordinator {
             libraries.retain(|library| held.contains(&library.id));
         }
         scan::remove_deleted_libraries(&self.database).await?;
-        self.lock().queued = libraries.iter().map(|library| library.id).collect();
+        {
+            let mut progress = self.lock();
+            progress.queued = libraries.iter().map(|library| library.id).collect();
+            progress.total = libraries.len();
+            progress.finished = 0;
+        }
         self.scan_libraries(&config, libraries, refreshes.into())
             .await;
-        self.lock().queued.clear();
+        {
+            let mut progress = self.lock();
+            progress.queued.clear();
+            progress.total = 0;
+            progress.finished = 0;
+        }
         let by_name = ByNameSettings {
             data_dir: &config.data_dir,
             path_case: config.person_path_case,
@@ -361,6 +389,14 @@ impl ScanCoordinator {
     }
 }
 
+/// Sleeps for `interval`, or forever without one.
+async fn sleep_or_never(interval: Option<Duration>) {
+    match interval {
+        Some(interval) => tokio::time::sleep(interval).await,
+        None => std::future::pending().await,
+    }
+}
+
 fn lock_progress(progress: &Mutex<Progress>) -> MutexGuard<'_, Progress> {
     progress.lock().unwrap_or_else(PoisonError::into_inner)
 }
@@ -399,7 +435,11 @@ impl LibraryScan {
             });
         };
         let result = scan::scan_library(&self.database, &self.library, &settings, &report).await;
-        lock_progress(&self.progress).active.remove(&id);
+        {
+            let mut progress = lock_progress(&self.progress);
+            progress.active.remove(&id);
+            progress.finished += 1;
+        }
         tell(ScanProgress::Completed { library: id });
         let name = &self.library.name;
         match result {

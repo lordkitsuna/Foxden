@@ -48,9 +48,11 @@ use crate::SessionRegistry;
 use crate::SubtitleExtractions;
 use crate::automatic_progress::AutomaticProgress;
 use crate::library_change_notifier::LibraryChangeNotifier;
+use crate::library_scan_task::LibraryScanTask;
 use crate::refresh_progress_notifier::RefreshProgressNotifier;
 use crate::session_sockets::SessionSockets;
 use crate::sessions_listener::SessionsListener;
+use crate::task_manager::TaskManager;
 use crate::user_data_notifier::UserDataNotifier;
 
 /// The encoder speeds file in the internal data folder.
@@ -73,6 +75,8 @@ pub struct AppState {
     pub session_sockets: Arc<SessionSockets>,
     /// The sockets following the session list (`SessionsStart`).
     pub sessions_listener: Arc<SessionsListener>,
+    /// The scheduled tasks.
+    pub tasks: Arc<TaskManager>,
     /// The playing sessions' automatic progress.
     pub automatic_progress: Arc<AutomaticProgress>,
     /// `UserDataChanged` messages waiting to be sent.
@@ -150,6 +154,10 @@ impl AppState {
             ),
         ));
         let transcodes = Arc::new(TranscodeManager::new(pacing_source(&config)));
+        let tasks = Arc::new(TaskManager::new(
+            &environment.paths,
+            vec![Box::new(LibraryScanTask)],
+        ));
         Self {
             config,
             database,
@@ -159,6 +167,7 @@ impl AppState {
             session_sockets: Arc::new(SessionSockets::new()),
             sessions_listener: Arc::new(SessionsListener::new()),
             automatic_progress: Arc::new(AutomaticProgress::new()),
+            tasks,
             user_data_notifier: Arc::new(UserDataNotifier::new()),
             library_change_notifier,
             refresh_progress_notifier,

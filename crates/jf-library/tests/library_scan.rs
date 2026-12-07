@@ -366,7 +366,7 @@ async fn the_coordinator_scans_on_request(pool: PgPool) {
         let shutdown = shutdown.clone();
         tokio::spawn(async move {
             coordinator
-                .run(std::time::Duration::from_secs(3600), shutdown)
+                .run(Some(std::time::Duration::from_secs(3600)), shutdown)
                 .await;
         })
     };
@@ -525,7 +525,7 @@ impl Background {
         let mut tasks = tokio::task::JoinSet::new();
         let runner = Arc::clone(&scans);
         let token = shutdown.clone();
-        tasks.spawn(async move { runner.run(Duration::from_secs(3600), token).await });
+        tasks.spawn(async move { runner.run(Some(Duration::from_secs(3600)), token).await });
         let settings = MonitorSettings {
             delay: Arc::new(|| Duration::from_millis(200)),
             refresh: Duration::from_millis(50),

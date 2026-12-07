@@ -453,6 +453,9 @@ with P15.3).
 P14.2c counts a video stopped in its end credits (an ending chapter)
 as played (ADR 0027); P14.2 is done.
 
+P14.3a runs scheduled tasks as Jellyfin does (`/ScheduledTasks`,
+triggers, Jellyfin's task ids); "Scan Media Library" is the first.
+
 ## Next
-P14.3: the scheduled tasks framework, `ScheduledTasksController`, the
-activity log and the splashscreen task.
+P14.3b: task events over the WebSocket (`ScheduledTasksInfo`,
+`ScheduledTaskEnded`) and the activity log.

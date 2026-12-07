@@ -93,9 +93,7 @@ async fn fixture(pool: PgPool) -> Fixture {
 fn spawn_background_tasks(state: &AppState) {
     let scans = Arc::clone(&state.scans);
     tokio::spawn(async move {
-        scans
-            .run(Duration::from_secs(3600), CancellationToken::new())
-            .await;
+        scans.run(None, CancellationToken::new()).await;
     });
     tokio::spawn(jf_api::run_server_notifications(
         state.clone(),

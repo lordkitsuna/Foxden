@@ -1126,6 +1126,17 @@ are replaced by the GPU pipeline (Phase 16).
 - P14.3 Scheduled tasks framework + `ScheduledTasksController`, activity log;
   the splashscreen task (`SplashscreenPostScanTask`: a poster collage as
   `<data>/splashscreen.png`, P9.4d serves it).
+  - P14.3a The task framework (`TaskManager`, workers, Daily/Weekly/
+    Interval/Startup triggers in `<config>/ScheduledTasks/<id>.js`, last
+    results in `<data>/ScheduledTasks/<id>.js`, Jellyfin's task ids),
+    `/ScheduledTasks` routes, and "Scan Media Library" as the first task
+    (the scan coordinator's own interval goes).
+  - P14.3b Task events over the WebSocket (`ScheduledTasksInfoStart`/
+    `Stop`, `ScheduledTaskEnded`) and the activity log (table, entries
+    route, `ActivityLogEntryStart`/`Stop`, the entries Jellyfin writes
+    for sessions, logins and tasks).
+  - P14.3c The maintenance tasks (clean transcode, cache, logs, activity
+    log) and the splashscreen task.
 - P14.4 Remaining admin endpoints: Configuration, Environment, Devices,
   Dashboard, Backup (our own format), ClientLog.
 

@@ -3035,3 +3035,15 @@ commit hashes here; `git log --oneline` has them.
   middle), applied to stop reports in `playback_user_data`
   (`played_by_credits`), switch `PlayedByEndCredits`. Media segments do
   not exist yet; noted in the ADR.
+
+## P14.3a Scheduled task framework
+
+- PLAN: P14.3 split into a (framework), b (events, activity log), c
+  (maintenance and splashscreen tasks).
+- jf-api `ScheduledTask` (trait), `TaskWorker` (state, triggers and last
+  result in Jellyfin's files and ids), `TaskTrigger` (daily, weekly,
+  interval, startup timing; unit tested), `TaskManager` (execute, queue,
+  trigger loops; `run_scheduled_tasks`, spawned by jf-server),
+  `/ScheduledTasks` routes, and `LibraryScanTask` ("Scan Media Library").
+- jf-library `ScanCoordinator::run` takes an optional interval (none in
+  the server: the task schedules scans) and reports `scan_progress`.

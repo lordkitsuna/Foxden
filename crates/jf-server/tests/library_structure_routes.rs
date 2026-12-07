@@ -88,10 +88,7 @@ async fn fixture(pool: PgPool) -> Fixture {
     let scans = Arc::clone(&state.scans);
     tokio::spawn(async move {
         scans
-            .run(
-                std::time::Duration::from_secs(3600),
-                tokio_util::sync::CancellationToken::new(),
-            )
+            .run(None, tokio_util::sync::CancellationToken::new())
             .await;
     });
     Fixture {
@@ -427,4 +424,100 @@ async fn refresh_scans_the_libraries(pool: PgPool) {
         "Idle",
         "idle again"
     );
+}
+
+/// A JSON answer.
+async fn json_of(response: Response) -> Value {
+    serde_json::from_str(&text(response).await).expect("JSON")
+}
+
+/// Jellyfin's id of "Scan Media Library".
+const SCAN_TASK: &str = "7738148ffcd07979c7ceb148e06b3aed";
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn the_scan_task_runs_on_request(pool: PgPool) {
+    let fixture = fixture(pool.clone()).await;
+    let list = json_of(send(&fixture, "GET", "/ScheduledTasks", None).await).await;
+    let scan = list
+        .as_array()
+        .expect("tasks")
+        .iter()
+        .find(|task| task["Id"] == SCAN_TASK)
+        .expect("the scan task")
+        .clone();
+    assert_eq!(scan["Name"], "Scan Media Library", "{scan}");
+    assert_eq!(scan["Key"], "RefreshLibrary");
+    assert_eq!(scan["Category"], "Library");
+    assert_eq!(scan["State"], "Idle");
+    assert_eq!(
+        scan["Triggers"],
+        json!([{"Type": "IntervalTrigger", "IntervalTicks": 432_000_000_000_i64}]),
+        "every 12 hours"
+    );
+    assert!(scan.get("LastExecutionResult").is_none(), "{scan}");
+    let folder = fixture.media("films");
+    let movie = PathBuf::from(&folder).join("Heat (1995)/Heat (1995).mkv");
+    std::fs::create_dir_all(movie.parent().expect("parent")).expect("movie folder");
+    std::fs::write(&movie, "x").expect("movie file");
+    let uri = format!(
+        "/Library/VirtualFolders?name=Movies&collectionType=movies&paths={}",
+        encode(&folder)
+    );
+    assert_eq!(
+        send(&fixture, "POST", &uri, None).await.status(),
+        StatusCode::NO_CONTENT
+    );
+    let run = format!("/ScheduledTasks/Running/{SCAN_TASK}");
+    assert_eq!(
+        send(&fixture, "POST", &run, None).await.status(),
+        StatusCode::NO_CONTENT
+    );
+    let task_uri = format!("/ScheduledTasks/{}", SCAN_TASK.to_uppercase());
+    let mut result = Value::Null;
+    for _ in 0..100 {
+        let task = json_of(send(&fixture, "GET", &task_uri, None).await).await;
+        if task["State"] == "Idle" && task.get("LastExecutionResult").is_some() {
+            result = task["LastExecutionResult"].clone();
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    assert_eq!(result["Status"], "Completed", "{result}");
+    assert_eq!(result["Key"], "RefreshLibrary");
+    let names: Vec<String> = sqlx::query_scalar("SELECT name FROM items WHERE kind = 'Movie'")
+        .fetch_all(&pool)
+        .await
+        .expect("movies");
+    assert_eq!(names, ["Heat"], "the task scanned");
+    // Idle: nothing to cancel (Jellyfin's InvalidOperationException).
+    let stop = send(&fixture, "DELETE", &run, None).await.status();
+    assert_eq!(stop, StatusCode::INTERNAL_SERVER_ERROR);
+    let triggers = format!("/ScheduledTasks/{SCAN_TASK}/Triggers");
+    let daily = json!([{"Type": "DailyTrigger", "TimeOfDayTicks": 36_000_000_000_i64}]);
+    let saved = send(&fixture, "POST", &triggers, Some(daily.clone()))
+        .await
+        .status();
+    assert_eq!(saved, StatusCode::NO_CONTENT);
+    let task = json_of(send(&fixture, "GET", &task_uri, None).await).await;
+    assert_eq!(task["Triggers"], daily);
+    let file = fixture
+        .dirs
+        .path()
+        .join("config/ScheduledTasks/7738148f-fcd0-7979-c7ce-b148e06b3aed.js");
+    assert!(file.exists(), "saved in the configuration folder");
+    let broken = json!([{"Type": "WeeklyTrigger", "TimeOfDayTicks": 0}]);
+    let rejected = send(&fixture, "POST", &triggers, Some(broken))
+        .await
+        .status();
+    assert_eq!(rejected, StatusCode::BAD_REQUEST, "no day of week");
+    let task = json_of(send(&fixture, "GET", &task_uri, None).await).await;
+    assert_eq!(task["Triggers"], daily, "unchanged");
+    let missing = send(&fixture, "GET", "/ScheduledTasks/nope", None)
+        .await
+        .status();
+    assert_eq!(missing, StatusCode::NOT_FOUND);
+    let user = send_as(&fixture, "erin-token", "GET", "/ScheduledTasks", None)
+        .await
+        .status();
+    assert_eq!(user, StatusCode::FORBIDDEN, "administrators only");
 }

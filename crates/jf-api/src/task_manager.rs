@@ -1,0 +1,234 @@
+//! `TaskManager`: the server's scheduled tasks (Jellyfin's `TaskManager`).
+//! A task asked to run while it runs is queued once and runs when the
+//! current run ends; triggers queue it on their schedule (not when the
+//! task is disabled). `run_scheduled_tasks` starts the triggers.
+
+use std::sync::Arc;
+use std::sync::Mutex;
+use std::sync::PoisonError;
+use std::time::Duration;
+
+use chrono::Local;
+use chrono::Utc;
+use jf_core::ServerPaths;
+use jf_model::generated::enums::TaskCompletionStatus;
+use jf_model::generated::objects::TaskResult;
+use tokio_util::sync::CancellationToken;
+
+use crate::AppState;
+use crate::scheduled_task::ScheduledTask;
+use crate::scheduled_task::TaskContext;
+use crate::scheduled_task::TaskFailure;
+use crate::task_trigger::TaskTrigger;
+use crate::task_worker::TaskWorker;
+
+/// `TaskOptions`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct RunOptions {
+    /// `MaxRuntimeTicks`: the run is cancelled after this long.
+    pub max_runtime: Option<Duration>,
+}
+
+/// The scheduled tasks.
+#[derive(Debug)]
+pub struct TaskManager {
+    workers: Vec<Arc<TaskWorker>>,
+    /// Runs asked for while the task ran, by task id.
+    queue: Mutex<Vec<(String, RunOptions)>>,
+}
+
+impl TaskManager {
+    /// The tasks, with their state from `paths`.
+    #[must_use]
+    pub fn new(paths: &ServerPaths, tasks: Vec<Box<dyn ScheduledTask>>) -> Self {
+        let data_dir = paths.internal_data_dir();
+        let workers = tasks
+            .into_iter()
+            .map(|task| Arc::new(TaskWorker::new(task, &paths.config_dir, &data_dir)))
+            .collect();
+        Self {
+            workers,
+            queue: Mutex::new(Vec::new()),
+        }
+    }
+
+    #[must_use]
+    pub fn workers(&self) -> &[Arc<TaskWorker>] {
+        &self.workers
+    }
+
+    /// The task with this id, ignoring case.
+    #[must_use]
+    pub fn find(&self, id: &str) -> Option<Arc<TaskWorker>> {
+        self.workers
+            .iter()
+            .find(|worker| worker.id().eq_ignore_ascii_case(id))
+            .cloned()
+    }
+
+    /// The task of this key.
+    #[must_use]
+    pub fn by_key(&self, key: &str) -> Option<Arc<TaskWorker>> {
+        self.workers
+            .iter()
+            .find(|worker| worker.task().key() == key)
+            .cloned()
+    }
+
+    /// `Execute`: runs the task now unless it runs already.
+    pub fn execute(&self, state: &AppState, worker: &Arc<TaskWorker>, options: RunOptions) {
+        let Some(cancel) = worker.begin() else {
+            tracing::error!(
+                task = worker.id(),
+                "Cannot execute a Task that is already running"
+            );
+            return;
+        };
+        tokio::spawn(run(state.clone(), Arc::clone(worker), cancel, options));
+    }
+
+    /// `QueueScheduledTask`: runs it now if idle, else once the current
+    /// run ends.
+    pub fn queue(&self, state: &AppState, worker: &Arc<TaskWorker>, options: RunOptions) {
+        let mut queue = self.queue.lock().unwrap_or_else(PoisonError::into_inner);
+        match worker.begin() {
+            Some(cancel) => {
+                tokio::spawn(run(state.clone(), Arc::clone(worker), cancel, options));
+            }
+            None => queue.push((worker.id().to_owned(), options)),
+        }
+    }
+
+    /// `ExecuteQueuedTasks`: each queued task once, if idle.
+    fn run_queued(&self, state: &AppState) {
+        let queued =
+            std::mem::take(&mut *self.queue.lock().unwrap_or_else(PoisonError::into_inner));
+        let mut seen: Vec<String> = Vec::new();
+        for (id, options) in queued {
+            if seen.contains(&id) {
+                continue;
+            }
+            seen.push(id.clone());
+            if let Some(worker) = self.find(&id) {
+                self.execute(state, &worker, options);
+            }
+        }
+    }
+
+    /// (Re)starts the task's triggers; startup triggers fire only
+    /// `at_startup`.
+    pub fn start_triggers(&self, state: &AppState, worker: &Arc<TaskWorker>, at_startup: bool) {
+        let mut timers = Vec::new();
+        for info in worker.triggers() {
+            let trigger = match TaskTrigger::from_info(&info) {
+                Ok(trigger) => trigger,
+                Err(message) => {
+                    tracing::error!(task = worker.id(), %message, "invalid trigger");
+                    continue;
+                }
+            };
+            let options = RunOptions {
+                max_runtime: info
+                    .max_runtime_ticks
+                    .and_then(|ticks| u64::try_from(ticks).ok())
+                    .map(|ticks| Duration::from_nanos(ticks.saturating_mul(100))),
+            };
+            let task = tokio::spawn(trigger_loop(
+                state.clone(),
+                Arc::clone(worker),
+                trigger,
+                options,
+                at_startup,
+            ));
+            timers.push(task.abort_handle());
+        }
+        worker.replace_timers(timers);
+    }
+}
+
+/// Starts every task's triggers, then, at `shutdown`, stops them and
+/// cancels running tasks.
+pub async fn run_scheduled_tasks(state: AppState, shutdown: CancellationToken) {
+    for worker in state.tasks.workers() {
+        state.tasks.start_triggers(&state, worker, true);
+    }
+    shutdown.cancelled().await;
+    for worker in state.tasks.workers() {
+        worker.replace_timers(Vec::new());
+        worker.cancel();
+    }
+}
+
+/// One trigger's schedule (`ITaskTrigger.Start` and `OnTriggerTriggered`).
+async fn trigger_loop(
+    state: AppState,
+    worker: Arc<TaskWorker>,
+    trigger: TaskTrigger,
+    options: RunOptions,
+    mut at_startup: bool,
+) {
+    let mut last_start = None;
+    loop {
+        let last_end = worker
+            .last_result()
+            .map(|result| result.end_time_utc.into_datetime());
+        let Some(due) = trigger.due_in(Local::now(), last_end, last_start, at_startup) else {
+            return;
+        };
+        at_startup = false;
+        tokio::time::sleep(due.to_std().unwrap_or_default()).await;
+        last_start = Some(Utc::now());
+        if worker.task().is_enabled() {
+            state.tasks.queue(&state, &worker, options);
+        }
+        tokio::time::sleep(Duration::from_secs(1)).await;
+    }
+}
+
+/// `ExecuteInternal` once `begin` succeeded: runs the task, records the
+/// result, then the queued tasks.
+async fn run(
+    state: AppState,
+    worker: Arc<TaskWorker>,
+    cancel: CancellationToken,
+    options: RunOptions,
+) {
+    let limit = options.max_runtime.map(|limit| {
+        let cancel = cancel.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(limit).await;
+            cancel.cancel();
+        })
+    });
+    let start = Utc::now();
+    let progress = |share: f64| worker.report(share);
+    let context = TaskContext {
+        state: &state,
+        progress: &progress,
+        cancel: &cancel,
+    };
+    let outcome = worker.task().execute(context).await;
+    if let Some(limit) = limit {
+        limit.abort();
+    }
+    let (status, error) = match outcome {
+        Ok(()) => (TaskCompletionStatus::Completed, None),
+        Err(TaskFailure::Cancelled) => (TaskCompletionStatus::Cancelled, None),
+        Err(TaskFailure::Failed(message)) => (TaskCompletionStatus::Failed, Some(message)),
+    };
+    let end = Utc::now();
+    let culture = state.config.server().ui_culture.clone();
+    let name = jf_core::localization::localized_string(worker.task().name_phrase(), &culture);
+    tracing::info!(task = %name, ?status, seconds = (end - start).num_seconds(), "task ended");
+    worker.finish(TaskResult {
+        end_time_utc: end.into(),
+        error_message: error,
+        id: Some(worker.id().to_owned()),
+        key: Some(worker.task().key().to_owned()),
+        long_error_message: None,
+        name: Some(name),
+        start_time_utc: start.into(),
+        status,
+    });
+    state.tasks.run_queued(&state);
+}

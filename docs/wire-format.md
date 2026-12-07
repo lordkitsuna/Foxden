@@ -1235,6 +1235,38 @@ report: `playMethod` defaults to `Transcode`, `repeatMode` to
   unknown one is 400 (Jellyfin: 500 and 400); an unknown session 404.
   Any session may be named, as in Jellyfin.
 
+## Scheduled tasks (`/ScheduledTasks`)
+
+P14.3a (`jf_api::task_manager`, `task_worker`, `task_trigger`,
+`scheduled_tasks_routes`); administrators only.
+- Task ids are Jellyfin's: the MD5 (UTF-16, `N`) of the .NET task type's
+  full name, so "Scan Media Library" is `7738148ffcd07979c7ceb148e06b3aed`
+  (`RefreshMediaLibraryTask`, key `RefreshLibrary`, category `Library`,
+  every 12 hours by default). Names, descriptions and categories are
+  localized in the server's `UICulture`.
+- Triggers are kept in `<config>/ScheduledTasks/<id D>.js`
+  (`TaskTriggerInfo[]`; the task's defaults until saved), the last
+  result in `<data>/ScheduledTasks/<id D>.js` (`TaskResult`). Daily and
+  weekly times are server local time; an interval trigger fires an hour
+  after start for a task never run, else the interval after the latest
+  of the last end, its own last firing and a minute from now (at most 7
+  days ahead); a startup trigger 3 seconds after start. A trigger fires
+  only enabled tasks and queues them: a task asked to run while it runs
+  runs once more afterwards.
+- `GET ?isHidden=&isEnabled=` lists `TaskInfo` by name; `GET /{taskId}`
+  (id in any case, 404 for none). `POST /Running/{taskId}` runs it now
+  (204, nothing when it runs already); `DELETE /Running/{taskId}`
+  cancels it, 500 when it does not run (Jellyfin's
+  `InvalidOperationException`). `POST /{taskId}/Triggers` replaces the
+  triggers; one missing what its type needs (`TimeOfDayTicks`,
+  `DayOfWeek`, `IntervalTicks`) is 400 and nothing is saved (Jellyfin
+  saves first and then fails). `MaxRuntimeTicks` cancels a run after
+  that long.
+- "Scan Media Library" runs a full scan through the scan coordinator
+  (which no longer has an interval of its own); its progress is the
+  share of the scan's libraries done. Cancelling ends the task as
+  `Cancelled` while the scan finishes in the background.
+
 ## Remote control (`/Sessions/{sessionId}/...`)
 
 P14.2a3a (`jf_api::session_control_routes`, `remote_control`). Each
