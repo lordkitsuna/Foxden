@@ -1,0 +1,33 @@
+# 0024. Segment-parallel software encoding
+
+## Context
+
+On hosts without the GPU pipeline (Phase 16), video transcodes run one
+jellyfin-ffmpeg process with libx264 per playback, as in Jellyfin. One
+x264 at Jellyfin's live presets stops scaling well past a dozen or so
+cores, and slower encoders (x265, SVT-AV1) cannot keep up live at all on
+many hosts. Av1an shows that chunk-parallel encoding fills large CPUs,
+but it is an offline tool (a whole-file scene pass, VapourSynth, encoder
+executables, concatenation), so it cannot serve a live stream. HLS
+already cuts the output into independent segments with forced keyframes
+at fixed boundaries (P12.3a2).
+
+## Decision
+
+- Add an optional segment-parallel mode for software HLS encodes (PLAN
+  P12.3a6): several ffmpeg workers each encode a consecutive range of
+  segments, seeking to their own start, writing into the one playlist's
+  segment names, so the client sees an ordinary HLS stream.
+- It sits behind a `transcoding.toml` setting, off by default until
+  benchmarks on a large source show it helps (startup, seeking, x265 and
+  SVT-AV1 at real time); the worker count follows the cores free.
+- The throttler, segment cleaner, kill timer and progress treat the
+  workers of one playback as one job.
+- We do not depend on Av1an; the idea is reused, not the tool.
+
+## Consequences
+
+Each worker decodes from its own seek point (more CPU and memory than one
+process), and rate control works per range. Several concurrent viewers
+gain little, since cores are already shared between their jobs. Hosts
+with the GPU pipeline do not use it.

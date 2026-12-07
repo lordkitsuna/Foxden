@@ -339,5 +339,6 @@ may be corrected.
 ## Next
 P12.3a3: inputs and whole command lines (`GetInputArgument`, seeking,
 `-map`, threads; HLS fMP4 and MPEG-TS and progressive command lines run
-through jellyfin-ffmpeg). Then a4 (HLS through ffmpeg) and a5
-(progressive through ffmpeg).
+through jellyfin-ffmpeg). Then a4 (HLS through ffmpeg), a5
+(progressive through ffmpeg) and a6 (segment-parallel encoding, ADR
+0024, which the user asked for on 2026-12-06).

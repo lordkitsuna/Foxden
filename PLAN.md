@@ -965,6 +965,12 @@ are replaced by the GPU pipeline (Phase 16).
     record download positions.
   - P12.3a5 Progressive streams through ffmpeg (a growing output file read
     as it is written, bytes downloaded recorded).
+  - P12.3a6 Segment-parallel software encoding (ADR 0024): several ffmpeg
+    workers each encode a consecutive range of HLS segments for one
+    playback, managed as one job (throttler, cleaner, kill timer,
+    progress); behind a `transcoding.toml` setting, off by default;
+    benchmark startup, seeking and x265/SVT-AV1 real-time speed on a
+    large source before deciding the default.
 - P12.3b (was P11.6) Audio-only transcode path for audio-codec mismatch
   (video copied; audio through the backend chain, i.e. ffmpeg until Phase
   17 makes it native).
