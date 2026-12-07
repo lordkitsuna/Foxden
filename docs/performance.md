@@ -71,3 +71,22 @@ a much larger library shows the need, with a plan as evidence: a
 `pg_trgm` index for search (today a scan of the item names), and
 resume driven from the user's resumable `user_data` rows instead of a
 scan of items.
+
+## Segment-parallel HLS encoding (ADR 0024, 2026-12-07)
+
+Source: 10 minutes of `testsrc2` at 1920x1080, 23.976 fps (x264
+ultrafast, CRF 18) with 5.1 AC-3. Output as our HLS command lines make
+it: libx264 veryfast, CRF 23 capped at 8 Mb/s, 6 s MPEG-TS segments,
+stereo AAC. `scripts/bench-segment-parallel.py`; host: the 2-core dev
+container (Xeon 2.3 GHz).
+
+| Workers | First segment | Segment 20 complete | CPU |
+|---|---|---|---|
+| 1 (threads auto) | 2.18 s | 23.0 s | 44.9 s |
+| 2 (segments 0–9 and 10–20, 1 thread each) | 4.23 s | 23.95 s | 45.3 s |
+
+On two cores the workers only divide the same CPU: no gain in
+throughput and twice the time to the first segment. The mode can pay
+only where one x264 cannot use the cores (many cores, small outputs) or
+with slow encoders (x265, SVT-AV1). It has to be measured on such a host
+before it is built or switched on (PLAN P12.3a6, moved after P12.4).

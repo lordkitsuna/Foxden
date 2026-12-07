@@ -355,7 +355,9 @@ for P20.9. ADR 0012: wire shape stays exact, values parsed from user data
 may be corrected.
 
 ## Next
-P12.3a6: segment-parallel software encoding (ADR 0024: several ffmpeg
-workers for consecutive HLS segment ranges, managed as one job, behind a
-`transcoding.toml` setting, benchmarked). Then a7 (adaptive encoder
-presets, ADR 0025), P12.3b (audio-only transcode path), P12.4.
+P12.3a7: encoder presets that adapt to the host (ADR 0025): ffmpeg's
+`speed=` read from progress, per-host speeds learned, the starting preset
+chosen from them. Then P12.3b (audio-only transcode path), P12.4, and
+P12.3a6 (segment-parallel encoding) once a many-core host can benchmark
+it: on the 2-core dev container two workers only doubled the time to the
+first segment (docs/performance.md, 2026-12-07).

@@ -976,12 +976,6 @@ are replaced by the GPU pipeline (Phase 16).
       (`GetTranscodedFile`, `ProgressiveFileStream`).
     - P12.3a5b `/Audio/{itemId}/universal` when it transcodes: the HLS
       master playlist and the progressive stream it builds.
-  - P12.3a6 Segment-parallel software encoding (ADR 0024): several ffmpeg
-    workers each encode a consecutive range of HLS segments for one
-    playback, managed as one job (throttler, cleaner, kill timer,
-    progress); behind a `transcoding.toml` setting, off by default;
-    benchmark startup, seeking and x265/SVT-AV1 real-time speed on a
-    large source before deciding the default.
   - P12.3a7 Encoder presets that adapt to the host (ADR 0025): read
     ffmpeg's `speed=`, learn per host the speed of each (resolution,
     codecs, preset) under load, start software encodes at the slowest
@@ -994,6 +988,14 @@ are replaced by the GPU pipeline (Phase 16).
   17 makes it native).
 - P12.4 Software tone mapping (jellyfin-ffmpeg `tonemapx`) and subtitle
   burn-in arguments.
+- P12.3a6 Segment-parallel software encoding (ADR 0024), moved after
+  P12.4: it needs a host with many cores to benchmark on (on the 2-core
+  dev container two workers only doubled the time to the first segment,
+  docs/performance.md). Several ffmpeg workers each encode a consecutive
+  range of HLS segments for one playback, managed as one job
+  (throttler, cleaner, kill timer, progress); behind a `transcoding.toml`
+  setting, off by default; benchmark startup, seeking and x265/SVT-AV1
+  real-time speed on a large source before deciding the default.
 - **Milestone M4 (MVP server):** every file in a movies/TV/music library plays
   in official clients (via ffmpeg where no native path exists yet).
 

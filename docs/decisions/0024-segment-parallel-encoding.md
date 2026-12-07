@@ -31,3 +31,11 @@ Each worker decodes from its own seek point (more CPU and memory than one
 process), and rate control works per range. Several concurrent viewers
 gain little, since cores are already shared between their jobs. Hosts
 with the GPU pipeline do not use it.
+
+## Notes
+
+- 2026-12-07: measured on the 2-core dev container (docs/performance.md):
+  two workers took twice as long to the first segment and no less to
+  segment 20, with the same CPU. The step waits for a host with many
+  cores to benchmark on; it stays off by default whatever the outcome
+  until such numbers favour it.

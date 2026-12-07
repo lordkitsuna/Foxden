@@ -2523,3 +2523,10 @@ commit hashes here; `git log --oneline` has them.
 - Tests: progressive MP3 and AAC universal streams of a 5.1 FLAC song
   probed as stereo; an HLS universal request played master → variant →
   segment.
+
+## P12.3a6 (benchmark only): segment-parallel encoding measured
+- `scripts/bench-segment-parallel.py` and docs/performance.md: on the
+  2-core dev container two ffmpeg workers on consecutive segment ranges
+  doubled the time to the first segment and saved nothing by segment 20.
+- ADR 0024 notes the result; PLAN.md moves P12.3a6 after P12.4, to be
+  built and benchmarked on a host with many cores.
