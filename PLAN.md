@@ -1142,6 +1142,8 @@ are replaced by the GPU pipeline (Phase 16).
       tasks, users).
   - P14.3c The maintenance tasks (clean transcode, cache, logs, activity
     log) and the splashscreen task.
+    - P14.3c1 The maintenance tasks.
+    - P14.3c2 The splashscreen task.
 - P14.4 Remaining admin endpoints: Configuration, Environment, Devices,
   Dashboard, Backup (our own format), ClientLog.
 

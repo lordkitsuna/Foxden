@@ -154,6 +154,8 @@ async fn a_scan_saves_and_an_unchanged_rescan_writes_nothing(pool: PgPool) {
     let fixture = Fixture::new(pool).await;
     let first = fixture.scan(0).await;
     assert_eq!(first.items, 3 + 2 + 1, "roots, two movies, a trailer");
+    assert_eq!(first.files, 3, "two movies and a trailer");
+    assert_eq!(first.probed, 2, "Ronin is no media");
     assert_eq!(first.unmatched, 1, "Ronin has no ids");
     assert!(first.rows_written > 0, "saved");
     assert_eq!(first.changes.added.len(), 6, "every item is new");
@@ -214,6 +216,11 @@ async fn a_scan_saves_and_an_unchanged_rescan_writes_nothing(pool: PgPool) {
         "unchanged rescan: {second:?}, rows {changed:?}"
     );
     assert_eq!(second.removed, 0, "nothing removed");
+    assert_eq!(
+        (second.files, second.probed),
+        (3, 0),
+        "nothing probed again"
+    );
     assert!(second.changes.is_empty(), "no change: {:?}", second.changes);
     assert_eq!(after, before, "no row rewritten");
 }

@@ -521,3 +521,84 @@ async fn the_scan_task_runs_on_request(pool: PgPool) {
         .status();
     assert_eq!(user, StatusCode::FORBIDDEN, "administrators only");
 }
+
+/// Runs the task of this .NET type name and waits for its result.
+async fn run_task(fixture: &Fixture, type_name: &str) -> Value {
+    let id = jf_core::md5_guid(type_name).simple().to_string();
+    let run = format!("/ScheduledTasks/Running/{id}");
+    assert_eq!(
+        send(fixture, "POST", &run, None).await.status(),
+        StatusCode::NO_CONTENT,
+        "run"
+    );
+    let uri = format!("/ScheduledTasks/{id}");
+    for _ in 0..100 {
+        let task = json_of(send(fixture, "GET", &uri, None).await).await;
+        if task["State"] == "Idle" && task.get("LastExecutionResult").is_some() {
+            return task;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    panic!("{type_name} did not finish");
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn cleanup_tasks_remove_old_files_and_entries(pool: PgPool) {
+    let fixture = fixture(pool.clone()).await;
+    let transcodes = fixture.dirs.path().join("cache/transcodes");
+    std::fs::create_dir_all(transcodes.join("job")).expect("folder");
+    let (old, new) = (transcodes.join("job/old.ts"), transcodes.join("new.ts"));
+    std::fs::write(&old, "x").expect("old");
+    std::fs::write(&new, "x").expect("new");
+    let file = std::fs::File::options()
+        .write(true)
+        .open(&old)
+        .expect("open");
+    let two_days = std::time::Duration::from_secs(2 * 24 * 3600);
+    file.set_modified(std::time::SystemTime::now() - two_days)
+        .expect("aged");
+    let task = run_task(
+        &fixture,
+        "Emby.Server.Implementations.ScheduledTasks.Tasks.DeleteTranscodeFileTask",
+    )
+    .await;
+    assert_eq!(task["LastExecutionResult"]["Status"], "Completed", "{task}");
+    assert_eq!(task["Name"], "Clean Transcode Directory");
+    assert_eq!(task["Category"], "Maintenance");
+    assert!(
+        !old.exists() && !transcodes.join("job").exists(),
+        "old file and emptied folder gone"
+    );
+    assert!(new.exists(), "a recent file stays");
+    sqlx::query(
+        "INSERT INTO activity_log (name, type, user_id, severity, date_created)
+         VALUES ('old', 'X', '00000000-0000-0000-0000-000000000000', 'Information', now() - interval '40 days'),
+                ('new', 'X', '00000000-0000-0000-0000-000000000000', 'Information', now())",
+    )
+    .execute(&pool)
+    .await
+    .expect("entries");
+    let task = run_task(
+        &fixture,
+        "Emby.Server.Implementations.ScheduledTasks.Tasks.CleanActivityLogTask",
+    )
+    .await;
+    assert_eq!(task["LastExecutionResult"]["Status"], "Completed", "{task}");
+    let names: Vec<String> = sqlx::query_scalar("SELECT name FROM activity_log WHERE type = 'X'")
+        .fetch_all(&pool)
+        .await
+        .expect("names");
+    assert_eq!(names, ["new"], "30 days kept by default");
+    let logs = json_of(send(&fixture, "GET", "/ScheduledTasks?isHidden=false", None).await).await;
+    let description = logs
+        .as_array()
+        .expect("tasks")
+        .iter()
+        .find(|task| task["Key"] == "CleanLogFiles")
+        .map(|task| task["Description"].clone());
+    assert_eq!(
+        description,
+        Some(json!("Deletes log files that are more than 3 days old.")),
+        "the retention filled in"
+    );
+}

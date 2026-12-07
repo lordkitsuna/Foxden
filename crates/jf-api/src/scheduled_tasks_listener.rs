@@ -51,12 +51,12 @@ impl ScheduledTasksListener {
 
 /// `GetDataToSend`: the tasks that are not hidden, by name.
 fn tasks_text(state: &AppState) -> Option<String> {
-    let culture = state.config.server().ui_culture.clone();
+    let config = state.config.server();
     let mut tasks: Vec<TaskInfo> = state
         .tasks
         .workers()
         .iter()
-        .map(|worker| worker.info(&culture))
+        .map(|worker| worker.info(&config))
         .filter(|task| !task.is_hidden)
         .collect();
     tasks.sort_by(|left, right| left.name.cmp(&right.name));

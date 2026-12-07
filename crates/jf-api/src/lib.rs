@@ -2,6 +2,7 @@
 
 mod activity_entries;
 mod activity_log;
+mod activity_log_cleanup_task;
 mod activity_log_listener;
 mod activity_log_routes;
 mod address_selector;
@@ -36,6 +37,7 @@ mod encoding_query;
 mod encoding_settings;
 mod episode_order;
 mod extension_options;
+mod file_cleanup_task;
 mod file_response;
 mod filters_routes;
 mod folder_storage;

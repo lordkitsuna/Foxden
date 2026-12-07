@@ -3076,3 +3076,17 @@ commit hashes here; `git log --oneline` has them.
   playback start and stop (`session_playback::log_playback`), task
   failures and user changes. `SessionRegistry::end_device_sessions`
   returns the ended sessions.
+
+## P14.3c1 Maintenance tasks; scan timing in the logs
+
+- jf-api `FileCleanupTask` (transcode, cache and log folders) and
+  `ActivityLogCleanupTask`, with Jellyfin's ids, keys, phrases and
+  triggers; `ScheduledTask::description` (the log task fills in its
+  retention days), so `TaskWorker::info` takes the server configuration.
+  PLAN: P14.3c split into c1 (maintenance) and c2 (splashscreen).
+- The user asked for scan timings in the logs: each library scan logs
+  "Scanned library <name>: <files> files (<probed> probed) in <s> s"
+  (with items, rows written, removals and files per second as fields),
+  the by-name refresh its seconds, and the whole scan "Library scan
+  finished: <n> libraries in <s> s". jf-library `ScanReport` gains
+  `files` and `probed`.

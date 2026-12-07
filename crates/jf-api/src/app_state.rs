@@ -46,8 +46,10 @@ use crate::ServerEnvironment;
 use crate::ServerWarnings;
 use crate::SessionRegistry;
 use crate::SubtitleExtractions;
+use crate::activity_log_cleanup_task::ActivityLogCleanupTask;
 use crate::activity_log_listener::ActivityLogListener;
 use crate::automatic_progress::AutomaticProgress;
+use crate::file_cleanup_task::FileCleanupTask;
 use crate::library_change_notifier::LibraryChangeNotifier;
 use crate::library_scan_task::LibraryScanTask;
 use crate::refresh_progress_notifier::RefreshProgressNotifier;
@@ -317,7 +319,13 @@ struct ScanHooks {
 fn scheduled_tasks(environment: &ServerEnvironment) -> Arc<TaskManager> {
     Arc::new(TaskManager::new(
         &environment.paths,
-        vec![Box::new(LibraryScanTask)],
+        vec![
+            Box::new(LibraryScanTask),
+            Box::new(FileCleanupTask::Transcode),
+            Box::new(FileCleanupTask::Cache),
+            Box::new(FileCleanupTask::Logs),
+            Box::new(ActivityLogCleanupTask),
+        ],
     ))
 }
 

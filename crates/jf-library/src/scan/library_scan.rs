@@ -90,6 +90,10 @@ pub struct ScanSettings<'a> {
 pub struct ScanReport {
     /// Items found (root folders included).
     pub items: usize,
+    /// Of those, the ones with a file (not folders).
+    pub files: usize,
+    /// Files probed in this scan (new or changed ones).
+    pub probed: usize,
     /// Rows written (0 for an unchanged rescan).
     pub rows_written: u64,
     /// Stored items deleted because they are gone.
@@ -149,6 +153,14 @@ pub async fn scan_library(
     });
     progress(80.0);
     report.items = items.len();
+    report.files = items
+        .iter()
+        .filter(|scanned| !scanned.item.is_folder && scanned.item.path.is_some())
+        .count();
+    report.probed = items
+        .iter()
+        .filter(|scanned| scanned.media.is_some())
+        .count();
     report.unmatched = unmatched(&items);
     report.changes = changes(&stored, &items);
     report.rows_written = save(database, &items).await?;

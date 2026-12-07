@@ -10,6 +10,7 @@ use std::sync::MutexGuard;
 use std::sync::PoisonError;
 
 use jf_model::generated::enums::TaskState;
+use jf_model::generated::objects::ServerConfiguration;
 use jf_model::generated::objects::TaskInfo;
 use jf_model::generated::objects::TaskResult;
 use jf_model::generated::objects::TaskTriggerInfo;
@@ -111,9 +112,10 @@ impl TaskWorker {
         self.lock().triggers.clone()
     }
 
-    /// `ScheduledTaskHelpers.GetTaskInfo`, names in `culture`.
+    /// `ScheduledTaskHelpers.GetTaskInfo`, names in the server's culture.
     #[must_use]
-    pub fn info(&self, culture: &str) -> TaskInfo {
+    pub fn info(&self, config: &ServerConfiguration) -> TaskInfo {
+        let culture = config.ui_culture.as_str();
         let text = |phrase| jf_core::localization::localized_string(phrase, culture);
         let state = self.lock();
         let task_state = match &state.running {
@@ -127,7 +129,7 @@ impl TaskWorker {
                 .running
                 .as_ref()
                 .and_then(|running| running.progress),
-            description: Some(text(self.task.description_phrase())),
+            description: Some(self.task.description(config)),
             id: Some(self.id.clone()),
             is_hidden: self.task.is_hidden(),
             key: Some(self.task.key().to_owned()),

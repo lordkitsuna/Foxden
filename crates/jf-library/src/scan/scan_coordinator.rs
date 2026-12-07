@@ -19,6 +19,7 @@ use std::sync::PoisonError;
 use std::sync::atomic::AtomicBool;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
+use std::time::Instant;
 
 use chrono::Utc;
 use jf_core::ItemId;
@@ -41,6 +42,7 @@ use crate::scan::ByNameSettings;
 use crate::scan::ChangeHook;
 use crate::scan::ProgressHook;
 use crate::scan::ScanProgress;
+use crate::scan::ScanReport;
 use crate::scan::ScanSettings;
 
 /// The server settings a scan reads, fetched afresh for every scan.
@@ -299,6 +301,8 @@ impl ScanCoordinator {
         if !full && let Some(held) = self.holding_libraries(&libraries, &refreshes).await? {
             libraries.retain(|library| held.contains(&library.id));
         }
+        let started = Instant::now();
+        let library_count = libraries.len();
         scan::remove_deleted_libraries(&self.database).await?;
         {
             let mut progress = self.lock();
@@ -320,10 +324,21 @@ impl ScanCoordinator {
             sort: &config.sort,
             now: Utc::now(),
         };
+        let by_name_started = Instant::now();
         match scan::refresh_by_name_items(&self.database, &by_name).await {
-            Ok(done) => tracing::info!(?done, "by-name items refreshed"),
+            Ok(done) => tracing::info!(
+                ?done,
+                seconds = format_args!("{:.2}", by_name_started.elapsed().as_secs_f64()),
+                "by-name items refreshed"
+            ),
             Err(error) => tracing::error!(%error, "by-name item refresh failed"),
         }
+        let seconds = started.elapsed().as_secs_f64();
+        tracing::info!(
+            libraries = library_count,
+            seconds = format_args!("{seconds:.2}"),
+            "Library scan finished: {library_count} libraries in {seconds:.2} s"
+        );
         Ok(())
     }
 
@@ -389,6 +404,30 @@ impl ScanCoordinator {
     }
 }
 
+/// One line per library scan: what it found and how fast.
+fn log_library_scan(name: &str, done: &ScanReport, elapsed: Duration) {
+    let seconds = elapsed.as_secs_f64();
+    let files = f64::from(u32::try_from(done.files).unwrap_or(u32::MAX));
+    let rate = if seconds > 0.0 {
+        files / seconds
+    } else {
+        files
+    };
+    tracing::info!(
+        library = %name,
+        files = done.files,
+        probed = done.probed,
+        items = done.items,
+        rows_written = done.rows_written,
+        removed = done.removed,
+        seconds = format_args!("{seconds:.2}"),
+        files_per_second = format_args!("{rate:.0}"),
+        "Scanned library {name}: {} files ({} probed) in {seconds:.2} s",
+        done.files,
+        done.probed,
+    );
+}
+
 /// Sleeps for `interval`, or forever without one.
 async fn sleep_or_never(interval: Option<Duration>) {
     match interval {
@@ -434,7 +473,9 @@ impl LibraryScan {
                 percent: share,
             });
         };
+        let started = Instant::now();
         let result = scan::scan_library(&self.database, &self.library, &settings, &report).await;
+        let elapsed = started.elapsed();
         {
             let mut progress = lock_progress(&self.progress);
             progress.active.remove(&id);
@@ -444,20 +485,19 @@ impl LibraryScan {
         let name = &self.library.name;
         match result {
             Ok(done) => {
-                tracing::info!(
-                    library = %name,
-                    items = done.items,
-                    rows_written = done.rows_written,
-                    removed = done.removed,
-                    "library scanned"
-                );
+                log_library_scan(name, &done, elapsed);
                 if let Some(hook) = &self.config.change_hook
                     && !done.changes.is_empty()
                 {
                     hook.run(&done.changes);
                 }
             }
-            Err(error) => tracing::error!(library = %name, %error, "library scan failed"),
+            Err(error) => tracing::error!(
+                library = %name,
+                %error,
+                seconds = elapsed.as_secs_f64(),
+                "library scan failed"
+            ),
         }
     }
 }

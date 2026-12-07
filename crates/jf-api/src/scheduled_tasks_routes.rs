@@ -61,7 +61,7 @@ async fn get_tasks(
 ) -> Result<Response, ApiError> {
     let is_hidden = params.optional_bool("isHidden")?;
     let is_enabled = params.optional_bool("isEnabled")?;
-    let culture = state.config.server().ui_culture.clone();
+    let config = state.config.server();
     let mut tasks: Vec<TaskInfo> = Vec::new();
     for worker in state.tasks.workers() {
         let task = worker.task();
@@ -70,7 +70,7 @@ async fn get_tasks(
         {
             continue;
         }
-        tasks.push(worker.info(&culture));
+        tasks.push(worker.info(&config));
     }
     tasks.sort_by(|left, right| left.name.cmp(&right.name));
     negotiation.json(&tasks)
@@ -87,7 +87,7 @@ async fn get_task(
         .tasks
         .find(&task_id)
         .ok_or(ApiError::Status(StatusCode::NOT_FOUND))?;
-    negotiation.json(&worker.info(&state.config.server().ui_culture))
+    negotiation.json(&worker.info(&state.config.server()))
 }
 
 /// `POST /ScheduledTasks/Running/{taskId}`: runs it now (nothing when it

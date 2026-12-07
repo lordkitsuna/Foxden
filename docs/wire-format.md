@@ -1271,6 +1271,18 @@ P14.3a (`jf_api::task_manager`, `task_worker`, `task_trigger`,
   `ScheduledTasksInfoStop` ends it. A run's end sends
   `ScheduledTaskEnded` (its `TaskResult`, a new `MessageId`) to every
   session an administrator is in.
+- Maintenance tasks (P14.3c1; category `Maintenance`, Jellyfin's ids):
+  "Clean Transcode Directory" (`DeleteTranscodeFiles`, at startup and
+  daily: transcode files older than a day), "Clean Cache Directory"
+  (`DeleteCacheFiles`, daily: cache files older than 30 days and files in
+  `<temp>/jellyfin` older than a day), "Clean Log Directory"
+  (`CleanLogFiles`, daily: log files older than `LogFileRetentionDays`,
+  never the logger's own `log_*`/`log.*` files; its description names
+  the days), "Clean Activity Log" (`CleanActivityLog`, no default
+  trigger: entries older than `ActivityLogRetentionDays`; fails without
+  the setting, as in Jellyfin). Files that cannot be deleted are logged
+  and skipped; the transcode and cache cleanups remove empty folders
+  below their root afterwards.
 - "Scan Media Library" runs a full scan through the scan coordinator
   (which no longer has an interval of its own); its progress is the
   share of the scan's libraries done. Cancelling ends the task as

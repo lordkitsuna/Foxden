@@ -5,6 +5,7 @@
 use std::future::Future;
 use std::pin::Pin;
 
+use jf_model::generated::objects::ServerConfiguration;
 use jf_model::generated::objects::TaskTriggerInfo;
 use tokio_util::sync::CancellationToken;
 
@@ -44,6 +45,11 @@ pub trait ScheduledTask: Send + Sync {
     fn name_phrase(&self) -> &'static str;
     fn description_phrase(&self) -> &'static str;
     fn category_phrase(&self) -> &'static str;
+
+    /// `Description` in the server's culture (some fill in settings).
+    fn description(&self, config: &ServerConfiguration) -> String {
+        jf_core::localization::localized_string(self.description_phrase(), &config.ui_culture)
+    }
 
     /// `IsHidden`.
     fn is_hidden(&self) -> bool {

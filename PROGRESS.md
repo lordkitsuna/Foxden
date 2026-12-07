@@ -464,6 +464,7 @@ subscribers.
 P14.3b3 writes Jellyfin's activity entries (sessions, logins, playback,
 failed tasks, users).
 
+P14.3c1 adds the maintenance tasks; library scans log their timing.
+
 ## Next
-P14.3c: the maintenance tasks (clean transcode, cache, logs, activity
-log) and the splashscreen task.
+P14.3c2: the splashscreen task (`<data>/splashscreen.png`).
