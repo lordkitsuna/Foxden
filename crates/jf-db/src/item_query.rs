@@ -55,6 +55,9 @@ pub struct ItemQuery {
     pub ancestor_ids: Vec<ItemId>,
     pub ids: Vec<ItemId>,
     pub exclude_ids: Vec<ItemId>,
+    /// Leaves out what this user hid from Continue Watching and Next Up
+    /// (ADR 0026): the hidden items and the episodes of hidden series.
+    pub hidden_by: Option<Uuid>,
     pub include_kinds: Vec<ItemKind>,
     pub exclude_kinds: Vec<ItemKind>,
     pub media_types: Vec<MediaType>,
@@ -381,6 +384,11 @@ impl ItemQuery {
             sql.push(" AND NOT (i.id = ANY(")
                 .push_bind(value_filters::uuids(&self.exclude_ids))
                 .push("))");
+        }
+        if let Some(user) = self.hidden_by {
+            sql.push(" AND NOT EXISTS (SELECT 1 FROM hidden_resume_items h WHERE h.user_id = ")
+                .push_bind(user)
+                .push(" AND (h.item_id = i.id OR h.item_id = i.series_id))");
         }
         for (column, value) in [
             ("i.is_folder", self.is_folder),

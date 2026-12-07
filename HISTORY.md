@@ -3015,3 +3015,14 @@ commit hashes here; `git log --oneline` has them.
   and `tv_shows_routes::shuffle`; the route in `session_control_routes`.
 - The jf-api test fixture exposes the session registry and sockets, so
   tests attach a channel as a session's socket (`jf_api::Outgoing`).
+
+## P14.2b Hide from Continue Watching and Next Up (ADR 0026)
+
+- The user's request: a "stop tracking" mark per user on a series or
+  video. jf-db migration 0027 (`hidden_resume_items`),
+  `HiddenResumeRepository`, `ItemQuery::hidden_by` (an SQL filter, so
+  resume paging stays right).
+- jf-api `hidden_resume_routes` (`/rs/Users/{userId}/Items/Hidden`,
+  `.../{itemId}/Hidden` POST/DELETE) in `RS_ROUTE_TABLES`; resume and
+  next-up leave marked items out; a playback start clears the marks
+  (`playback_user_data`); switch `HiddenResumeItems`.

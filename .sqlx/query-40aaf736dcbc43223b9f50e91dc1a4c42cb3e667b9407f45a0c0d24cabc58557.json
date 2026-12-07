@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO hidden_resume_items (user_id, item_id) VALUES ($1, $2)\n             ON CONFLICT (user_id, item_id) DO UPDATE SET hidden_at = now()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "40aaf736dcbc43223b9f50e91dc1a4c42cb3e667b9407f45a0c0d24cabc58557"
+}

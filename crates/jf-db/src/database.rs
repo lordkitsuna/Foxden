@@ -11,6 +11,7 @@ use crate::DeviceOverrideRepository;
 use crate::DeviceRepository;
 use crate::DisplayPreferencesRepository;
 use crate::Error;
+use crate::HiddenResumeRepository;
 use crate::ItemRepository;
 use crate::LearnedLimitRepository;
 use crate::LibraryRepository;
@@ -131,6 +132,12 @@ impl Database {
     #[must_use]
     pub const fn device_overrides(&self) -> DeviceOverrideRepository<'_> {
         DeviceOverrideRepository::new(&self.pool)
+    }
+
+    /// What users hid from Continue Watching and Next Up (ADR 0026).
+    #[must_use]
+    pub const fn hidden_resume_items(&self) -> HiddenResumeRepository<'_> {
+        HiddenResumeRepository::new(&self.pool)
     }
 
     /// The bolder decisions devices failed with (ADR 0019).

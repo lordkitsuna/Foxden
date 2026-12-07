@@ -20,6 +20,7 @@ use crate::device_routes::DEVICE_ROUTES;
 use crate::display_preferences_routes::DISPLAY_PREFERENCES_ROUTES;
 use crate::dynamic_hls_routes::DYNAMIC_HLS_ROUTES;
 use crate::filters_routes::FILTERS_ROUTES;
+use crate::hidden_resume_routes::HIDDEN_ITEM_ROUTES;
 use crate::hls_segment_routes::HLS_SEGMENT_ROUTES;
 use crate::image_routes::IMAGE_ROUTES;
 use crate::instant_mix_routes::INSTANT_MIX_ROUTES;
@@ -173,6 +174,7 @@ pub const RS_ROUTE_TABLES: &[&[ApiRoute]] = &[
     PLAYBACK_DECISION_ROUTES,
     STEREO_DOWNMIX_ROUTES,
     UNMATCHED_REPORT_ROUTES,
+    HIDDEN_ITEM_ROUTES,
 ];
 
 /// Paths served outside the API spec (ASP.NET infrastructure).

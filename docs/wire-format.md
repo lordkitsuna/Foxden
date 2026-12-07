@@ -1986,6 +1986,24 @@ Our own routes, outside Jellyfin's spec and `api-coverage`
 default, read at start); a switched-off extension's routes answer 404 and
 stored choices are ignored.
 
+### Hidden from Continue Watching (`/rs/Users/{userId}/Items/.../Hidden`, ADR 0026)
+
+PLAN P14.2b, switch `HiddenResumeItems` (off: every route 404 and the
+lists as in Jellyfin). The route's user must exist (404) and be the
+caller or the caller must be an administrator (403).
+- `POST /rs/Users/{userId}/Items/{itemId}/Hidden` (204): marks the item,
+  which the user must see (404). An episode or season marks its series;
+  a series or any non-folder item marks itself; other folders are 400.
+  Marking again moves the date on.
+- `DELETE` the same path (204, marked or not) removes the mark.
+- `GET /rs/Users/{userId}/Items/Hidden`: `[{"ItemId":"<N>","HiddenDate":
+  "..."}]`, latest first.
+- `GET /UserItems/Resume` (both forms) leaves out marked items and the
+  episodes of marked series (in the query, so paging and totals match);
+  `GET /Shows/NextUp` leaves out marked series unless `seriesId` names
+  one. A playback start of an item clears the marks on it and its series
+  for every user of the session (whether the extension is on or not).
+
 ### Unmatched items (`/rs/Library/Unmatched`, PLAN P13.4)
 
 - `GET ?parentId=&startIndex=&limit=` (administrators): movies and

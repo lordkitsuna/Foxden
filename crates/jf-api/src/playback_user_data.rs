@@ -58,6 +58,16 @@ pub async fn apply_to_users(
         let Some(item) = item_list::visible_item(state, &user, id).await? else {
             continue;
         };
+        if report == PlaybackReport::Start {
+            // ADR 0026: playing it again brings it back.
+            let mut shown = vec![item.id];
+            shown.extend(item.links.series_id);
+            state
+                .database
+                .hidden_resume_items()
+                .unhide(user.id, &shown)
+                .await?;
+        }
         let mut data = user_data_batch::stored_user_data(state, &user, &item).await?;
         if update(&mut data, &item, &user, report, settings) {
             state.database.user_data().save(user.id, &data).await?;

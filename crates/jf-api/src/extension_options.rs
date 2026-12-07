@@ -36,6 +36,10 @@ pub struct ExtensionOptions {
     /// Movies and series no provider id identifies, for the dashboard
     /// (`/rs/Library/Unmatched`).
     pub unmatched_report: bool,
+    /// ADR 0026: users may drop a series or video from Continue Watching
+    /// and Next Up until they play it again
+    /// (`/rs/Users/{userId}/Items/{itemId}/Hidden`).
+    pub hidden_resume_items: bool,
 }
 
 impl Default for ExtensionOptions {
@@ -49,6 +53,7 @@ impl Default for ExtensionOptions {
             peak_bitrate: true,
             device_overrides: true,
             unmatched_report: true,
+            hidden_resume_items: true,
         }
     }
 }

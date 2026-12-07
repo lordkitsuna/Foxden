@@ -446,6 +446,11 @@ message) to a session's socket and stops sessions paused too long.
 P14.2a3b sends remote `Play` commands with Jellyfin's item expansion;
 P14.2a (session reporting and remote control) is done.
 
+P14.2b lets a user drop a series or video from Continue Watching and
+Next Up until they play it again (ADR 0026; the jf-web menu entry comes
+with P15.3).
+
 ## Next
-P14.2b: hide a series from Continue Watching and Next Up until it is
-played again (our `/rs` extension).
+P14.2c: count an episode as played once playback stops past its end
+credits (ending chapter or outro segment), a server setting on by
+default.

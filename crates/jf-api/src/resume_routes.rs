@@ -94,6 +94,10 @@ async fn resume_items(
     let options = DtoOptions::from_query(params, info.client.as_deref())?;
     let start_index = params.optional::<i32>("startIndex")?;
     let mut query = resume_query(params, &user)?;
+    // ADR 0026: what the user dropped stays out.
+    if state.config.extensions().hidden_resume_items {
+        query.hidden_by = Some(user.id);
+    }
     query.start_index = start_index.map_or(0, |index| u32::try_from(index).unwrap_or(0));
     if query.parent.is_none() {
         query.ancestor_ids = included_libraries(state, &user).await?;

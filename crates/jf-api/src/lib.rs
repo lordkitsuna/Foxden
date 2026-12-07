@@ -35,6 +35,7 @@ mod extension_options;
 mod file_response;
 mod filters_routes;
 mod folder_storage;
+mod hidden_resume_routes;
 mod hls_call;
 mod hls_files;
 mod hls_jobs;

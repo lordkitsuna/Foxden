@@ -95,7 +95,8 @@ async fn get_next_up(
 
 /// The series to look at: `seriesId` when it is a series, else the
 /// series played under `parentId` (or the user's libraries minus
-/// `LatestItemExcludes`), since `nextUpDateCutoff`.
+/// `LatestItemExcludes`), since `nextUpDateCutoff`, less those the user
+/// hid (ADR 0026).
 async fn next_up_series(
     state: &AppState,
     user: &UserDetails,
@@ -120,11 +121,17 @@ async fn next_up_series(
     let cutoff = params
         .optional::<JfDateTime>("nextUpDateCutoff")?
         .map(JfDateTime::into_datetime);
-    Ok(state
+    let mut series = state
         .database
         .items()
         .recently_played_series(user.id, &parents, cutoff)
-        .await?)
+        .await?;
+    // ADR 0026: series the user dropped stay out (unless asked for by id).
+    if state.config.extensions().hidden_resume_items {
+        let hidden = state.database.hidden_resume_items().hidden(user.id).await?;
+        series.retain(|id| !hidden.iter().any(|item| item.item_id == *id));
+    }
+    Ok(series)
 }
 
 /// The user's libraries not excluded from "latest".

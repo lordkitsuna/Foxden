@@ -2,6 +2,7 @@
 
 mod common;
 
+use axum::http::Method;
 use axum::http::StatusCode;
 use chrono::Duration;
 use chrono::Utc;
@@ -281,4 +282,163 @@ async fn upcoming_from_yesterday(pool: PgPool) {
     assert_eq!(common::names(&key), ["Soon", "Later"], "no user needed");
     let erin = common::list(&f, "erin-token", "/Shows/Upcoming").await;
     assert!(common::names(&erin).is_empty(), "not her library");
+}
+
+/// The names a list route gives the administrator.
+async fn names_of(f: &Fixture, uri: &str) -> Vec<String> {
+    common::names(&common::list(f, "admin-token", uri).await)
+        .iter()
+        .map(ToString::to_string)
+        .collect()
+}
+
+/// `POST` or `DELETE` on the administrator's hidden item; the status.
+async fn set_hidden(f: &Fixture, method: Method, item: &Item) -> StatusCode {
+    let uri = format!(
+        "/rs/Users/{}/Items/{}/Hidden",
+        f.users[0].simple(),
+        item.id.as_uuid().simple()
+    );
+    common::send(f, method, "admin-token", &uri, None).await.0
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn dropped_series_stay_out_until_played_again(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    let shows = common::add_library(&f, "Shows", LibraryType::TvShows).await;
+    let andor = add_series(
+        &f,
+        &shows,
+        "Andor",
+        &[episode(1, 1, "A1"), episode(1, 2, "A2")],
+    )
+    .await;
+    let severance = add_series(
+        &f,
+        &shows,
+        "Severance",
+        &[episode(1, 1, "S1"), episode(1, 2, "S2")],
+    )
+    .await;
+    play(&f, &andor[0], "2024-01-02T00:00:00Z").await;
+    play(&f, &severance[0], "2024-01-03T00:00:00Z").await;
+    let uri = format!("/UserItems/{}/UserData", andor[1].id);
+    common::post(
+        &f,
+        "admin-token",
+        &uri,
+        &json!({"PlaybackPositionTicks": 10}),
+    )
+    .await;
+    assert_eq!(names_of(&f, "/Shows/NextUp").await, ["S2", "A2"]);
+    assert_eq!(names_of(&f, "/UserItems/Resume").await, ["A2"]);
+    // An episode stands for its series.
+    assert_eq!(
+        set_hidden(&f, Method::POST, &andor[0]).await,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(names_of(&f, "/Shows/NextUp").await, ["S2"], "dropped");
+    assert!(
+        names_of(&f, "/UserItems/Resume").await.is_empty(),
+        "its episodes too"
+    );
+    let series_id = andor[0].links.series_id.expect("series");
+    let asked = format!("/Shows/NextUp?seriesId={}", series_id.as_uuid().simple());
+    assert_eq!(names_of(&f, &asked).await, ["A2"], "asked for by id");
+    let uri = format!("/rs/Users/{}/Items/Hidden", f.users[0].simple());
+    let (status, text) = common::get(&f, "admin-token", &uri).await;
+    assert_eq!(status, StatusCode::OK, "{text}");
+    let hidden: serde_json::Value = serde_json::from_str(&text).expect("JSON");
+    assert_eq!(
+        hidden[0]["ItemId"],
+        series_id.as_uuid().simple().to_string(),
+        "{hidden}"
+    );
+    let (status, _) = common::send(
+        &f,
+        Method::POST,
+        "erin-token",
+        &uri.replace(
+            "Hidden",
+            &format!("{}/Hidden", andor[0].id.as_uuid().simple()),
+        ),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "not erin's list");
+    assert_eq!(
+        set_hidden(&f, Method::POST, &shows).await,
+        StatusCode::BAD_REQUEST,
+        "a library"
+    );
+    // Playing an episode of it again brings it back.
+    let start = json!({"ItemId": andor[1].id.as_uuid().simple().to_string()});
+    let (status, text) = common::post(&f, "admin-token", "/Sessions/Playing", &start).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{text}");
+    assert_eq!(
+        names_of(&f, "/Shows/NextUp").await,
+        ["A2", "S2"],
+        "back, most recently watched"
+    );
+    assert_eq!(
+        set_hidden(&f, Method::POST, &severance[1]).await,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(names_of(&f, "/Shows/NextUp").await, ["A2"]);
+    assert_eq!(
+        set_hidden(&f, Method::DELETE, &severance[1]).await,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        names_of(&f, "/Shows/NextUp").await,
+        ["A2", "S2"],
+        "shown again"
+    );
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn hidden_items_switched_off(pool: PgPool) {
+    let mut f = common::fixture(pool).await;
+    let dirs = tempfile::tempdir().expect("config");
+    std::fs::write(
+        dirs.path().join("extensions.toml"),
+        "HiddenResumeItems = false\n",
+    )
+    .expect("written");
+    let config = std::sync::Arc::new(jf_api::ConfigStore::open(dirs.path()).expect("config"));
+    let mut server = (*config.server()).clone();
+    server.is_startup_wizard_completed = true;
+    config.save_server(server).expect("saved");
+    let state = jf_api::AppState::new(
+        config,
+        f.database.clone(),
+        std::sync::Arc::new(jf_core::ServerIdentity::with_id(
+            common::SERVER_ID.to_owned(),
+        )),
+        std::sync::Arc::new(jf_api::ServerEnvironment::for_dir(dirs.path())),
+    );
+    f.app = jf_api::api_router(state);
+    let shows = common::add_library(&f, "Shows", LibraryType::TvShows).await;
+    let andor = add_series(
+        &f,
+        &shows,
+        "Andor",
+        &[episode(1, 1, "A1"), episode(1, 2, "A2")],
+    )
+    .await;
+    play(&f, &andor[0], "2024-01-02T00:00:00Z").await;
+    f.database
+        .hidden_resume_items()
+        .hide(f.users[0], andor[0].links.series_id.expect("series"))
+        .await
+        .expect("hidden");
+    assert_eq!(
+        names_of(&f, "/Shows/NextUp").await,
+        ["A2"],
+        "as in Jellyfin"
+    );
+    assert_eq!(
+        set_hidden(&f, Method::POST, &andor[0]).await,
+        StatusCode::NOT_FOUND
+    );
 }
