@@ -1061,6 +1061,13 @@ are replaced by the GPU pipeline (Phase 16).
     step (jf-providers keeps the registry).
 - P13.2 `ItemUpdateController`: metadata editor writes DB overrides + locks
   (never files); `ItemRefresh`.
+  - P13.2a `POST /Items/{itemId}/Refresh` queues a `RefreshScope`
+    (`ScanCoordinator::request_refresh`) and answers 204.
+  - P13.2b `POST /Items/{itemId}` (`UpdateItem`): the editable
+    `BaseItemDto` fields, people, locks (cascading to children) and a
+    series display order change queuing a replace-all refresh; DB only.
+  - P13.2c `GET /Items/{itemId}/MetadataEditor` and
+    `POST /Items/{itemId}/ContentType`.
 - P13.3 `ItemLookupController` / `RemoteImageController` / RemoteSearch:
   wire-compatible responses that return empty results while no remote
   provider is enabled.

@@ -399,6 +399,9 @@ P13.1b runs local metadata through `LocalMetadataProvider`s in the
 library's `LocalMetadataReaderOrder` (only `NfoProvider`, registered in
 jf-providers `MetadataProviders`).
 
+P13.2a serves `POST /Items/{itemId}/Refresh`, which queues the refresh
+for the next scan.
+
 ## Next
-P13.2: `POST /Items/{itemId}/Refresh` wired to `request_refresh`, and the
-metadata editor (`ItemUpdateController`) writing DB values and locks.
+P13.2b: `POST /Items/{itemId}` (`UpdateItem`, the metadata editor's
+save) writing DB values, people and locks, never files.

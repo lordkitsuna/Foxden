@@ -157,6 +157,15 @@ impl ScanCoordinator {
         self.request_scan()
     }
 
+    /// The refreshes waiting for the next scan, oldest first.
+    #[must_use]
+    pub fn queued_refreshes(&self) -> Vec<RefreshScope> {
+        self.refreshes
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
     /// `request_refresh`, then waits until the scan that ran it finished.
     pub async fn refresh_and_wait(&self, scope: RefreshScope) {
         let ticket = self.request_refresh(scope);

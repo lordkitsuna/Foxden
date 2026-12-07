@@ -2765,3 +2765,12 @@ commit hashes here; `git log --oneline` has them.
   child of Matroska `Tracks` as a TrackEntry, and ffmpeg's leading
   CRC-32 element (random with the track UIDs) failed that about 1 run in
   10; it now skips the CRC-32 (stale after the rewrite anyway).
+
+## P13.2a Item refresh endpoint
+
+- jf-api `ITEM_REFRESH_ROUTES`: `POST /Items/{itemId}/Refresh`
+  (elevation; modes bound case-insensitively through the wire enum, bad
+  values 400 before the 404 lookup; `regenerateTrickplay` bound and
+  unused) queues a `RefreshScope` and answers 204.
+- `ScanCoordinator::queued_refreshes`; the API test fixture exposes the
+  coordinator.
