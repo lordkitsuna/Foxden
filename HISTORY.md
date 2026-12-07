@@ -2634,3 +2634,23 @@ commit hashes here; `git log --oneline` has them.
   stale next segment let a half-written segment be served (a 0.6 s gap
   under load). Every segment from the restart point on is now deleted
   after the kill.
+
+## P12.4b1: picture subtitle burn-in
+- PLAN.md splits P12.4b into picture (b1) and text (b2) subtitles.
+- jf-media `EncodingJob::encodes_subtitle` (`ShouldEncodeSubtitle`) and
+  `burnt_picture_subtitle`.
+- jf-media `VideoArguments::filters`: `-filter_complex` with the
+  subtitle scaling (`GetGraphicalSubPreProcessFilters`,
+  `GetFixedOutputSize` with .NET's half-to-even rounding) and `overlay`;
+  `GetNegativeMapArgsByFilters` before the video options in HLS and
+  progressive encodes; progressive `-start_at_zero` left out for sidecar
+  picture subtitles, as in Jellyfin.
+- jf-media `CommandLine`: `-canvas_size`, the sidecar as a second input
+  (seeked, with the probe options; `.idx` for VobSub), `-map 1:<n> -sn`
+  and external audio as input 2.
+- Tests: scaling and output sizes; an HLS transcode of `pgs_subs.mkv`
+  burning in its PGS track and, separately, a `.sup` sidecar, with the
+  drawn frames found by PSNR and both alike.
+- The P12.3b1 MPEG-TS copy test pings before its far segment: under load
+  its probes outlasted the fixture's 1.5 s ping timeout, and the kill
+  deleted the segment while it was being served.

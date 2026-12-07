@@ -8,6 +8,7 @@ use jf_core::MediaStreamType;
 
 use crate::audio_arguments;
 use crate::bitstream_options::BitstreamOptions;
+use crate::device_profile::SubtitleDeliveryMethod;
 use crate::encoding_request::EncodingRequest;
 use crate::encoding_request::split_list;
 use crate::media_source::MediaSource;
@@ -15,6 +16,7 @@ use crate::resolution_limit::BitrateFacts;
 use crate::resolution_limit::ResolutionLimit;
 use crate::stream_copy;
 use crate::stream_copy::VideoCopyContext;
+use crate::subtitle_format;
 use crate::transcoding_job::TranscodingJobKind;
 use crate::video_range;
 
@@ -300,6 +302,21 @@ impl EncodingJob {
         self.output_video_codec
             .as_deref()
             .is_some_and(|codec| codec.eq_ignore_ascii_case(COPY))
+    }
+
+    /// `ShouldEncodeSubtitle`: the subtitle is burnt into the video.
+    #[must_use]
+    pub fn encodes_subtitle(&self) -> bool {
+        self.request.subtitle_method == SubtitleDeliveryMethod::Encode
+            || (self.request.always_burn_in_subtitle_when_transcoding && !self.copies_video())
+    }
+
+    /// The picture subtitle burnt into the video, if any.
+    #[must_use]
+    pub fn burnt_picture_subtitle(&self) -> Option<&MediaStream> {
+        let subtitle = self.subtitle_stream.as_ref()?;
+        (self.encodes_subtitle() && !subtitle_format::is_text_subtitle_stream(subtitle))
+            .then_some(subtitle)
     }
 
     /// Whether the audio is copied.

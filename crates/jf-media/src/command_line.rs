@@ -19,6 +19,7 @@ use crate::encoding_job::COPY;
 use crate::encoding_job::EncodingJob;
 use crate::file_position;
 use crate::media_source::MediaProtocol;
+use crate::subtitle_format;
 use crate::transcoding_job::TranscodingJobKind;
 use crate::video_arguments::EncoderPreset;
 use crate::video_arguments::VideoArguments;
@@ -32,6 +33,20 @@ const MP4_CONTAINERS: [&str; 6] = ["mp4", "m4a", "m4p", "m4b", "m4r", "m4v"];
 const FFMPEG_5: [u32; 1] = [5];
 /// The first ffmpeg with `-readrate_catchup`.
 const FFMPEG_8: [u32; 1] = [8];
+
+/// A sidecar picture subtitle's input: the `.idx` beside a VobSub `.sub`.
+fn subtitle_input_path(path: &str) -> String {
+    let as_path = std::path::Path::new(path);
+    let is_sub = as_path
+        .extension()
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("sub"));
+    let index = as_path.with_extension("idx");
+    if is_sub && index.exists() {
+        index.to_string_lossy().into_owned()
+    } else {
+        path.to_owned()
+    }
+}
 
 /// What the command lines read from the configuration.
 #[derive(Debug, Clone, PartialEq)]
@@ -185,10 +200,8 @@ impl CommandLine<'_> {
         arguments
     }
 
-    /// `GetInputModifier` for local files.
-    #[must_use]
-    pub fn input_modifier(&self, segment_container: Option<&str>) -> Vec<String> {
-        let job = self.job;
+    /// `-analyzeduration` and `-probesize` from the startup configuration.
+    fn probe_options(&self) -> Vec<String> {
         let mut arguments = Vec::new();
         if let Some(duration) = &self.settings.analyze_duration {
             arguments.extend(["-analyzeduration".to_owned(), duration.clone()]);
@@ -196,6 +209,14 @@ impl CommandLine<'_> {
         if let Some(size) = &self.settings.probe_size {
             arguments.extend(["-probesize".to_owned(), size.clone()]);
         }
+        arguments
+    }
+
+    /// `GetInputModifier` for local files.
+    #[must_use]
+    pub fn input_modifier(&self, segment_container: Option<&str>) -> Vec<String> {
+        let job = self.job;
+        let mut arguments = self.probe_options();
         arguments.extend(self.fast_seek(segment_container));
         let container = job
             .media_source
@@ -227,8 +248,9 @@ impl CommandLine<'_> {
         arguments
     }
 
-    /// `GetInputArgument`: the file, then an external audio file seeked
-    /// the same way.
+    /// `GetInputArgument`: the file (after the canvas size of a burnt-in
+    /// picture subtitle), a sidecar picture subtitle being burnt in, then
+    /// an external audio file, each seeked the same way.
     #[must_use]
     pub fn inputs(&self, segment_container: Option<&str>) -> Vec<String> {
         let job = self.job;
@@ -237,7 +259,18 @@ impl CommandLine<'_> {
             MediaProtocol::File => format!("file:{path}"),
             _ => path,
         };
-        let mut arguments = vec!["-i".to_owned(), input];
+        let canvas = self.canvas_size();
+        let mut arguments = canvas.clone();
+        arguments.extend(["-i".to_owned(), input]);
+        if let Some(subtitle) = job.burnt_picture_subtitle()
+            && subtitle.is_external
+        {
+            arguments.extend(self.probe_options());
+            arguments.extend(self.fast_seek(segment_container));
+            arguments.extend(canvas);
+            let path = subtitle_input_path(subtitle.path.as_deref().unwrap_or_default());
+            arguments.extend(["-i".to_owned(), format!("file:{path}")]);
+        }
         if let Some(audio) = &job.audio_stream
             && audio.is_external
         {
@@ -245,6 +278,27 @@ impl CommandLine<'_> {
             arguments.extend(["-i".to_owned(), audio.path.clone().unwrap_or_default()]);
         }
         arguments
+    }
+
+    /// `GetGraphicalSubCanvasSize`: the burnt-in picture subtitle's size
+    /// (DVB subtitles keep their fixed 720x576).
+    fn canvas_size(&self) -> Vec<String> {
+        match self.job.burnt_picture_subtitle() {
+            Some(subtitle)
+                if !subtitle
+                    .codec
+                    .as_deref()
+                    .is_some_and(|codec| codec.eq_ignore_ascii_case("dvbsub")) =>
+            {
+                match (subtitle.video.width, subtitle.video.height) {
+                    (Some(width), Some(height)) if width > 0 && height > 0 => {
+                        vec!["-canvas_size".to_owned(), format!("{width}x{height}")]
+                    }
+                    _ => Vec::new(),
+                }
+            }
+            _ => Vec::new(),
+        }
     }
 
     /// The stream's position in its own file.
@@ -281,11 +335,17 @@ impl CommandLine<'_> {
             }
             None => arguments.push("-vn".to_owned()),
         }
+        let external_picture = job
+            .burnt_picture_subtitle()
+            .is_some_and(|subtitle| subtitle.is_external);
         match audio {
-            // External audio is the second input (burnt-in picture
-            // subtitles from a file would be second: P12.4).
+            // External audio follows a burnt-in sidecar picture subtitle.
             Some(stream) if stream.is_external => {
-                arguments.extend(["-map".to_owned(), format!("1:{}", self.position(stream))]);
+                let input = if external_picture { 2 } else { 1 };
+                arguments.extend([
+                    "-map".to_owned(),
+                    format!("{input}:{}", self.position(stream)),
+                ]);
             }
             Some(stream) => {
                 arguments.extend(["-map".to_owned(), format!("0:{}", self.position(stream))])
@@ -300,6 +360,12 @@ impl CommandLine<'_> {
             }
             Some(stream) if method == SubtitleDeliveryMethod::Embed => {
                 arguments.extend(["-map".to_owned(), format!("0:{}", self.position(stream))]);
+            }
+            Some(stream)
+                if stream.is_external && !subtitle_format::is_text_subtitle_stream(stream) =>
+            {
+                arguments.extend(["-map".to_owned(), format!("1:{}", self.position(stream))]);
+                arguments.push("-sn".to_owned());
             }
             Some(_) => {}
         }

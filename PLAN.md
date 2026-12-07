@@ -1010,6 +1010,14 @@ are replaced by the GPU pipeline (Phase 16).
     the fallback font folder, ADR 0022 charsets), picture subtitles
     (`overlay` in `-filter_complex`), `GetNegativeMapArgsByFilters`, the
     `-map` options of overlays and the subtitle `asetpts` shift.
+    - P12.4b1 Picture subtitles (PGS, DVD, from the file or a sidecar):
+      `overlay` in `-filter_complex` with the subtitle scaling
+      (`GetGraphicalSubPreProcessFilters`), `GetNegativeMapArgsByFilters`,
+      the sidecar as a second input, and the `-map` options.
+    - P12.4b2 Text subtitles: `subtitles=` on the cached or sidecar file
+      (ADR 0022 charsets as `charenc`), the fonts folder with the file's
+      font attachments extracted natively (`GetAttachmentFolderPath`),
+      `setpts`/`asetpts` for progressive streams.
 - P12.3a6 Segment-parallel software encoding (ADR 0024), moved after
   P12.4: it needs a host with many cores to benchmark on (on the 2-core
   dev container two workers only doubled the time to the first segment,

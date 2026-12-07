@@ -151,7 +151,12 @@ async fn hls_in_mpeg_ts_copies_h264(pool: PgPool) {
     assert!(commands.contains("-codec:a:0 aac"), "{commands}");
 
     // A segment far ahead (a copy runs far ahead of any client) stands
-    // alone, at its playlist time (plus MPEG-TS's 10 s).
+    // alone, at its playlist time (plus MPEG-TS's 10 s). The probes above
+    // can outlast the fixture's 1.5 s ping timeout under load: ping first,
+    // as a player does.
+    let ping = "/Sessions/Playing/Ping?playSessionId=ts";
+    let (status, _) = common::send(&f, Method::POST, "admin-token", ping, None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "pinged");
     let (status, bytes) = fetch(&f, &urls[40]).await;
     assert_eq!(status, StatusCode::OK, "{}", urls[40]);
     assert_eq!(

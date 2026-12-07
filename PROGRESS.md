@@ -324,6 +324,9 @@ filters, and Dolby Vision clients get `dvh1`/`dav1` tags. P12.3b is done.
 P12.4 is split into a and b. P12.4a tone maps HDR sources in software
 encodes with jellyfin-ffmpeg's `tonemapx` (the `Tonemapping*` encoding
 options; `FfmpegBinary::tonemapx_supported`).
+P12.4b is split into b1 and b2. P12.4b1 burns picture subtitles (PGS,
+DVD, from the file or a sidecar) into software encodes with an `overlay`
+filter graph.
 Phase 7 (library scanning) is in progress: P7.0 gives jf-db a scan
 write path: batch saves (`ItemRepository::save_many`) and ancestor writes
 (`save_ancestors`, subtree moves in `set_ancestors`) that rewrite only
@@ -377,8 +380,8 @@ for P20.9. ADR 0012: wire shape stays exact, values parsed from user data
 may be corrected.
 
 ## Next
-P12.4b: subtitle burn-in (text subtitles through `subtitles=` with fonts,
-picture subtitles through `overlay`, the `-map` options and the
-`asetpts` shift). Then milestone M4 (check in with the user), and
-P12.3a6 (segment-parallel encoding) once a many-core host can benchmark
-it (docs/performance.md).
+P12.4b2: text subtitle burn-in (`subtitles=` on the cached or sidecar
+file with ADR 0022 charsets, font attachments extracted natively for
+`fontsdir`, `setpts`/`asetpts` for progressive streams). Then milestone
+M4 (check in with the user), and P12.3a6 (segment-parallel encoding)
+once a many-core host can benchmark it (docs/performance.md).

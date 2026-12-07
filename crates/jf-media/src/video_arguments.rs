@@ -14,6 +14,7 @@ use jf_core::MediaStream;
 use crate::device_profile::VideoRangeType;
 use crate::encoding_job::COPY;
 use crate::encoding_job::EncodingJob;
+use crate::file_position;
 use crate::hdr_metadata_removal::HdrMetadataRemoval;
 use crate::subtitle_format;
 use crate::video_range;
@@ -481,6 +482,15 @@ impl VideoArguments<'_> {
         let Some(stream) = &self.job.video_stream else {
             return Vec::new();
         };
+        let main = self.main_filters(stream);
+        match self.job.burnt_picture_subtitle() {
+            Some(subtitle) => self.overlay_graph(stream, subtitle, &main),
+            None => vec!["-vf".to_owned(), main.join(",")],
+        }
+    }
+
+    /// `GetSwVidFilterChain`'s main filters, with the frame rate first.
+    fn main_filters(&self, stream: &MediaStream) -> Vec<String> {
         let tone_map = self.tone_maps(stream);
         let mut filters = Vec::new();
         if let Some(rate) = self.framerate() {
@@ -502,7 +512,60 @@ impl VideoArguments<'_> {
         } else {
             filters.push("format=yuv420p".to_owned());
         }
-        vec!["-vf".to_owned(), filters.join(",")]
+        filters
+    }
+
+    /// `-filter_complex` overlaying a picture subtitle (the second input's
+    /// stream when it is a sidecar) on the processed video; nothing when
+    /// the output size is unknown, as in Jellyfin.
+    fn overlay_graph(
+        &self,
+        video: &MediaStream,
+        subtitle: &MediaStream,
+        main: &[String],
+    ) -> Vec<String> {
+        let request = &self.job.request;
+        let swap = video
+            .video
+            .rotation
+            .is_some_and(|rotation| rotation.abs() == 90);
+        let (width, height) = if swap {
+            (video.video.height, video.video.width)
+        } else {
+            (video.video.width, video.video.height)
+        };
+        let Some(scaling) = graphical_subtitle_scaling(
+            (width, height),
+            (subtitle.video.width, subtitle.video.height),
+            (request.width, request.height),
+            (request.max_width, request.max_height),
+        ) else {
+            return Vec::new();
+        };
+        let streams = &self.job.media_source.streams;
+        let position =
+            |stream: &MediaStream| file_position::file_position(streams, stream.index).unwrap_or(0);
+        let graph = format!(
+            "[{}:{}]{scaling}[sub];[0:{}]{}[main];[main][sub]overlay=eof_action=pass:repeatlast=0",
+            u8::from(subtitle.is_external),
+            position(subtitle),
+            position(video),
+            main.join(",")
+        );
+        vec!["-filter_complex".to_owned(), graph]
+    }
+
+    /// `GetNegativeMapArgsByFilters`: the video's own map is dropped when
+    /// a filter graph makes the video.
+    fn negative_map(&self, filters: &[String]) -> Vec<String> {
+        match (&self.job.video_stream, filters.first()) {
+            (Some(video), Some(first)) if first == "-filter_complex" => {
+                let streams = &self.job.media_source.streams;
+                let position = file_position::file_position(streams, video.index).unwrap_or(0);
+                vec!["-map".to_owned(), format!("-0:{position}")]
+            }
+            _ => Vec::new(),
+        }
     }
 
     /// `IsSwTonemapAvailable`: HDR of 10 bits or more, and an ffmpeg with
@@ -618,7 +681,11 @@ impl VideoArguments<'_> {
             if encoder == "libx265" && self.ffmpeg_version < X265_BFRAMES_VERSION.as_slice() {
                 arguments.extend(["-bf".to_owned(), "0".to_owned()]);
             }
-            arguments.extend(self.filters());
+            let filters = self.filters();
+            let mut prefixed = self.negative_map(&filters);
+            prefixed.append(&mut arguments);
+            arguments = prefixed;
+            arguments.extend(filters);
             // `-start_at_zero` for seeking with a subtitle stream chosen
             // (not for external picture subtitles).
             if let Some(subtitle) = &job.subtitle_stream
@@ -673,18 +740,77 @@ impl VideoArguments<'_> {
             return arguments;
         }
         arguments.extend(words(&["-force_key_frames", "expr:gte(t,n_forced*5)"]));
-        arguments.extend(self.filters());
+        let filters = self.filters();
+        let mut prefixed = self.negative_map(&filters);
+        prefixed.append(&mut arguments);
+        arguments = prefixed;
+        arguments.extend(filters);
         if copy_timestamps {
-            arguments.extend(words(&[
-                "-copyts",
-                "-avoid_negative_ts",
-                "disabled",
-                "-start_at_zero",
-            ]));
+            arguments.extend(words(&["-copyts", "-avoid_negative_ts", "disabled"]));
+            let external_picture = job.subtitle_stream.as_ref().is_some_and(|subtitle| {
+                subtitle.is_external && !subtitle_format::is_text_subtitle_stream(subtitle)
+            });
+            if !external_picture {
+                arguments.push("-start_at_zero".to_owned());
+            }
         }
         arguments.extend(self.quality(encoder, default_preset));
         arguments
     }
+}
+
+/// `GetGraphicalSubPreProcessFilters`: the subtitle picture scaled (and
+/// padded when its shape differs) to the output size, from the video's
+/// size, the subtitle's, and the requested size and ceilings; `None`
+/// when the output size is unknown.
+fn graphical_subtitle_scaling(
+    video: (Option<i32>, Option<i32>),
+    subtitle: (Option<i32>, Option<i32>),
+    requested: (Option<i32>, Option<i32>),
+    ceilings: (Option<i32>, Option<i32>),
+) -> Option<String> {
+    let (width, height) = fixed_output_size(video, requested, ceilings)?;
+    if width <= 0 || height <= 0 {
+        return None;
+    }
+    if let (Some(sub_width), Some(sub_height)) = subtitle
+        && sub_width > 0
+        && sub_height > 0
+    {
+        let video_ratio = f64::from(width) / f64::from(height);
+        let subtitle_ratio = f64::from(sub_width) / f64::from(sub_height);
+        if (video_ratio - subtitle_ratio).abs() < 0.01 {
+            return Some(format!("scale,scale={width}:{height}:fast_bilinear"));
+        }
+    }
+    Some(format!(
+        "scale,scale=-1:{height}:fast_bilinear,crop,pad=max({width}\\,iw):max({height}\\,ih):(ow-iw)/2:(oh-ih)/2:black@0,crop={width}:{height}"
+    ))
+}
+
+/// `GetFixedOutputSize`: the requested size, else the video's, held
+/// within the ceilings (and 4096) and made even.
+fn fixed_output_size(
+    video: (Option<i32>, Option<i32>),
+    requested: (Option<i32>, Option<i32>),
+    ceilings: (Option<i32>, Option<i32>),
+) -> Option<(i32, i32)> {
+    let input_width = video.0.or(requested.0)?;
+    let input_height = video.1.or(requested.1)?;
+    let mut width = requested.0.unwrap_or(input_width);
+    let mut height = requested.1.unwrap_or(input_height);
+    let max_width = ceilings.0.unwrap_or(width).min(4096);
+    let max_height = ceilings.1.unwrap_or(height).min(4096);
+    if width > max_width || height > max_height {
+        let scale = (f64::from(max_width) / f64::from(width))
+            .min(f64::from(max_height) / f64::from(height));
+        // `Convert.ToInt32` rounds half to even.
+        #[expect(clippy::cast_possible_truncation, reason = "sizes within 4096")]
+        let scaled = |value: i32| (f64::from(value) * scale).round_ties_even() as i32;
+        width = max_width.min(scaled(width));
+        height = max_height.min(scaled(height));
+    }
+    Some((2 * (width / 2), 2 * (height / 2)))
 }
 
 /// `GetInputHdrParam`: the source's HDR properties, for `tonemapx`.
@@ -794,4 +920,61 @@ fn is_dovi(range_type: VideoRangeType) -> bool {
             | VideoRangeType::DoviWithElHdr10Plus
             | VideoRangeType::DoviInvalid
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::fixed_output_size;
+    use super::graphical_subtitle_scaling;
+
+    #[test]
+    fn picture_subtitle_scaling() {
+        assert_eq!(
+            graphical_subtitle_scaling(
+                (Some(3840), Some(2160)),
+                (Some(1920), Some(1080)),
+                (None, None),
+                (Some(1920), None)
+            )
+            .as_deref(),
+            Some("scale,scale=1920:1080:fast_bilinear"),
+            "a 1080p PGS on 2160p video scaled to the 1080p output"
+        );
+        assert_eq!(
+            graphical_subtitle_scaling(
+                (Some(1440), Some(1080)),
+                (Some(1920), Some(1080)),
+                (None, None),
+                (None, None)
+            )
+            .as_deref(),
+            Some(
+                "scale,scale=-1:1080:fast_bilinear,crop,pad=max(1440\\,iw):max(1080\\,ih):(ow-iw)/2:(oh-ih)/2:black@0,crop=1440:1080"
+            ),
+            "another shape is padded and cropped"
+        );
+        assert_eq!(
+            graphical_subtitle_scaling((None, None), (None, None), (None, None), (None, None)),
+            None,
+            "no size, no overlay (Jellyfin then draws nothing)"
+        );
+    }
+
+    #[test]
+    fn output_sizes() {
+        assert_eq!(
+            fixed_output_size((Some(1921), Some(1081)), (None, None), (None, None)),
+            Some((1920, 1080))
+        );
+        assert_eq!(
+            fixed_output_size((Some(7680), Some(4320)), (None, None), (None, None)),
+            Some((4096, 2304)),
+            "never past 4096"
+        );
+        assert_eq!(
+            fixed_output_size((Some(1920), Some(1080)), (Some(1280), None), (None, None)),
+            Some((1280, 1080)),
+            "a requested width alone keeps the height, as in Jellyfin"
+        );
+    }
 }

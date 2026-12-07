@@ -738,8 +738,23 @@ SQL were never affected.
 - `TranscodeSettings` carries `FFmpeg:analyzeduration` (200M) and
   `FFmpeg:probesize` (1G), Jellyfin's startup-configuration defaults;
   disc folders (`VideoType` DVD/Blu-ray concat inputs) are not built yet.
-- Not yet: 3D frame packing scale filters, burn-in (P12.4b), `-map`
-  options of overlays.
+- Not yet: 3D frame packing scale filters, text subtitle burn-in
+  (P12.4b2).
+- Picture subtitle burn-in (P12.4b1, `EncodingJob::burnt_picture_subtitle`:
+  `SubtitleMethod=Encode`, or `AlwaysBurnInSubtitleWhenTranscoding` with
+  the video encoded): the video filters become
+  `-filter_complex [<0|1>:<sub>]<scaling>[sub];[0:<video>]<main>[main];[main][sub]overlay=eof_action=pass:repeatlast=0`,
+  the video's own map is dropped (`-map -0:<video>` before `-codec:v:0`),
+  and `-canvas_size WxH` (not for DVB subtitles) goes before the main
+  input. A sidecar is a second input (`-i file:<path>`, a VobSub `.sub`
+  read through its `.idx`), mapped `-map 1:<n> -sn`, which moves
+  external audio to input 2. Stream numbers are positions within their
+  own file (`file_position`), so a sidecar numbered 0 does not shift the
+  file's. Without a known output size Jellyfin returns no video filters
+  at all; so do we.
+- Encodes of the same input are not byte-identical run to run (x264
+  threads), so tests find burnt-in pictures by PSNR against a plain
+  encode, not by frame checksums.
 - Software tone mapping (`IsSwTonemapAvailable`, P12.4a) does not look at
   `EnableTonemapping` (that switch is for hardware): every software
   encode of an HDR source of 10 bits or more is tone mapped when the
