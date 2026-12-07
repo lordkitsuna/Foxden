@@ -17,9 +17,13 @@ use jf_core::Library;
 use jf_core::LibraryOptions;
 use jf_core::LibraryType;
 use jf_core::MetadataField;
+use jf_core::MetadataRefreshMode;
 use jf_core::PathCase;
+use jf_core::RefreshOptions;
 use jf_library::build::BuildContext;
 use jf_library::build::LocalMetadataOptions;
+use jf_library::build::RefreshScope;
+use jf_library::build::RefreshTargets;
 use jf_library::build::ScannedItem;
 use jf_library::build::SortSettings;
 use jf_library::metadata::PersonIds;
@@ -78,6 +82,16 @@ impl Scan {
     }
 
     async fn run(&self, stored: &HashMap<jf_core::ItemId, Item>, now: i64) -> Vec<ScannedItem> {
+        self.refresh(stored, now, None).await
+    }
+
+    /// `run` as a metadata refresh of `scope` would.
+    async fn refresh(
+        &self,
+        stored: &HashMap<jf_core::ItemId, Item>,
+        now: i64,
+        scope: Option<&RefreshScope>,
+    ) -> Vec<ScannedItem> {
         let tree = jf_library::walk::walk(&self.root, WalkOptions::default())
             .await
             .expect("walk");
@@ -90,6 +104,12 @@ impl Scan {
             now: time(now),
         };
         let mut items = jf_library::build::library_items(&context, &[tree]);
+        let scopes: Vec<RefreshScope> = scope.into_iter().copied().collect();
+        let refresh = RefreshTargets::of(
+            &scopes,
+            &items,
+            self.library.options.automatic_refresh_interval_days,
+        );
         let options = LocalMetadataOptions {
             person_ids: PersonIds {
                 data_dir: Path::new(DATA_DIR),
@@ -97,6 +117,7 @@ impl Scan {
             },
             parallelism: 4,
             now: time(now),
+            refresh: &refresh,
         };
         jf_library::build::apply_local_metadata(&mut items, stored, &options).await;
         jf_library::build::assign_keys(&mut items, &context);
@@ -245,4 +266,151 @@ async fn episode_nfo_numbers_win() {
         episode.names.sort_name, "002 - 0030 - Absolute 30",
         "keys after the merge"
     );
+}
+
+fn movie_refresh(root: jf_core::ItemId, options: RefreshOptions) -> RefreshScope {
+    RefreshScope { root, options }
+}
+
+#[tokio::test]
+async fn a_full_refresh_reads_an_unchanged_nfo_only_in_its_scope() {
+    let scan = Scan::new(
+        LibraryType::Movies,
+        &[
+            ("Heat (1995)/Heat (1995).mkv", "x"),
+            ("Heat (1995)/Heat (1995).nfo", MOVIE_NFO),
+            ("Ronin (1998)/Ronin (1998).mkv", "x"),
+            (
+                "Ronin (1998)/Ronin (1998).nfo",
+                "<movie><title>Ronin</title><plot>A job.</plot></movie>",
+            ),
+        ],
+    );
+    scan.touch("Heat (1995)/Heat (1995).nfo", 50);
+    scan.touch("Ronin (1998)/Ronin (1998).nfo", 50);
+    let first = scan.run(&HashMap::new(), 100).await;
+    let mut previous = stored(&first);
+    for item in previous.values_mut() {
+        if item.kind == ItemKind::Movie {
+            item.overview = Some("Edited by the user.".to_owned());
+        }
+    }
+    let heat = first
+        .iter()
+        .find(|scanned| scanned.item.names.name == "Heat")
+        .expect("heat")
+        .item
+        .id;
+    let options = RefreshOptions {
+        metadata: MetadataRefreshMode::FullRefresh,
+        ..RefreshOptions::default()
+    };
+    let second = scan
+        .refresh(&previous, 200, Some(&movie_refresh(heat, options)))
+        .await;
+    for scanned in &second {
+        let movie = &scanned.item;
+        match movie.names.name.as_str() {
+            "Heat" => {
+                assert_eq!(movie.overview.as_deref(), Some("A heist."), "read again");
+                assert_eq!(movie.dates.date_last_refreshed, Some(time(200)));
+            }
+            "Ronin" => {
+                assert_eq!(movie.overview.as_deref(), Some("Edited by the user."));
+                assert_eq!(movie.dates.date_last_refreshed, Some(time(100)));
+            }
+            _ => {}
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_default_refresh_reads_the_nfo_once_the_interval_has_passed() {
+    let mut scan = Scan::new(
+        LibraryType::Movies,
+        &[
+            ("Heat (1995)/Heat (1995).mkv", "x"),
+            ("Heat (1995)/Heat (1995).nfo", MOVIE_NFO),
+        ],
+    );
+    scan.touch("Heat (1995)/Heat (1995).nfo", 50);
+    let first = scan.run(&HashMap::new(), 100).await;
+    let mut previous = stored(&first);
+    let heat = find(&first, ItemKind::Movie).id;
+    previous.get_mut(&heat).expect("movie").overview = Some("Edited.".to_owned());
+    let options = RefreshOptions {
+        metadata: MetadataRefreshMode::Default,
+        ..RefreshOptions::default()
+    };
+    let scope = movie_refresh(heat, options);
+    let early = scan.refresh(&previous, 200, Some(&scope)).await;
+    assert_eq!(
+        find(&early, ItemKind::Movie).overview.as_deref(),
+        Some("Edited."),
+        "no interval set: not due"
+    );
+    scan.library.options.automatic_refresh_interval_days = 1;
+    let day = 24 * 60 * 60;
+    let soon = scan.refresh(&previous, 100 + day - 1, Some(&scope)).await;
+    assert_eq!(
+        find(&soon, ItemKind::Movie).overview.as_deref(),
+        Some("Edited."),
+        "not yet due"
+    );
+    let due = scan.refresh(&previous, 100 + day, Some(&scope)).await;
+    assert_eq!(
+        find(&due, ItemKind::Movie).overview.as_deref(),
+        Some("A heist."),
+        "due"
+    );
+}
+
+#[tokio::test]
+async fn replace_all_metadata_clears_what_the_nfo_lacks_but_keeps_locked_fields() {
+    let scan = Scan::new(
+        LibraryType::Movies,
+        &[
+            ("Heat (1995)/Heat (1995).mkv", "x"),
+            ("Heat (1995)/Heat (1995).nfo", MOVIE_NFO),
+        ],
+    );
+    scan.touch("Heat (1995)/Heat (1995).nfo", 50);
+    let first = scan.run(&HashMap::new(), 100).await;
+    let mut previous = stored(&first);
+    let heat = find(&first, ItemKind::Movie).id;
+    let edited = previous.get_mut(&heat).expect("movie");
+    edited.overview = Some("Mine.".to_owned());
+    edited.values.studios = vec!["Added by hand".to_owned()];
+    edited.values.tags = vec!["Locked tag".to_owned()];
+    edited.metadata.locked_fields = vec![MetadataField::Overview, MetadataField::Tags];
+    let merge = RefreshOptions {
+        metadata: MetadataRefreshMode::FullRefresh,
+        ..RefreshOptions::default()
+    };
+    let merged = scan
+        .refresh(&previous, 200, Some(&movie_refresh(heat, merge)))
+        .await;
+    assert_eq!(
+        find(&merged, ItemKind::Movie).values.studios,
+        ["Added by hand"],
+        "a plain full refresh fills around what is there"
+    );
+    let replace = RefreshOptions {
+        replace_all_metadata: true,
+        ..merge
+    };
+    let replaced = scan
+        .refresh(&previous, 300, Some(&movie_refresh(heat, replace)))
+        .await;
+    let movie = find(&replaced, ItemKind::Movie);
+    assert!(
+        movie.values.studios.is_empty(),
+        "{:?}",
+        movie.values.studios
+    );
+    assert_eq!(movie.overview.as_deref(), Some("Mine."), "locked");
+    assert_eq!(movie.values.tags, ["Locked tag"], "locked");
+    assert_eq!(movie.values.genres, ["Crime"], "from the NFO");
+    assert_eq!(movie.names.name, "Heat");
+    assert_eq!(movie.dates.date_last_refreshed, Some(time(300)));
 }

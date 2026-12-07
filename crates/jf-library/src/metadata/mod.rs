@@ -56,6 +56,7 @@ pub use metadata_merge::MergeOptions;
 pub use metadata_merge::Settings;
 pub use metadata_merge::apply_local_metadata;
 pub use metadata_merge::merge;
+pub use metadata_merge::replace_local_metadata;
 pub use movie_nfo::Collection;
 pub use movie_nfo::MovieNfo;
 pub use movie_nfo::read_movie;

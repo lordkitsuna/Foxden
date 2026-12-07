@@ -85,6 +85,52 @@ pub fn apply_local_metadata(
     );
 }
 
+/// `ReplaceAllMetadata` (`RemoveOldMetadata`): the item's values give way
+/// to the local source's, then to `built` (what the path says) where the
+/// source has none; locked fields keep the item's values, and a locked
+/// item is never changed.
+pub fn replace_local_metadata(
+    item: &mut ItemMetadata,
+    local: Option<&ItemMetadata>,
+    built: &ItemMetadata,
+    kind: MediaKind,
+) {
+    if item.settings.is_locked {
+        return;
+    }
+    let mut temp = ItemMetadata::default();
+    temp.settings
+        .preferred_language
+        .clone_from(&item.settings.preferred_language);
+    temp.settings
+        .preferred_country_code
+        .clone_from(&item.settings.preferred_country_code);
+    let options = |mode, settings, locked| MergeOptions {
+        mode,
+        settings,
+        locked,
+        kind,
+    };
+    if let Some(local) = local {
+        merge(
+            local,
+            &mut temp,
+            &options(MergeMode::Fill, Settings::Merge, &[]),
+        );
+    }
+    merge(
+        built,
+        &mut temp,
+        &options(MergeMode::Fill, Settings::Keep, &[]),
+    );
+    let locked = item.settings.locked_fields.clone();
+    merge(
+        &temp,
+        item,
+        &options(MergeMode::Replace, Settings::Merge, &locked),
+    );
+}
+
 /// `MergeData`: `source` into `target`.
 #[expect(
     clippy::too_many_lines,

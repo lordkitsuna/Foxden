@@ -14,8 +14,11 @@ use jf_core::Library;
 use jf_core::LibraryOptions;
 use jf_core::LibraryType;
 use jf_core::MediaPathInfo;
+use jf_core::MetadataRefreshMode;
 use jf_core::PathCase;
+use jf_core::RefreshOptions;
 use jf_db::Database;
+use jf_library::build::RefreshScope;
 use jf_library::build::SortSettings;
 use jf_library::scan::ScanReport;
 use jf_library::scan::ScanSettings;
@@ -86,6 +89,12 @@ impl Fixture {
     }
 
     async fn scan(&self, seconds: i64) -> ScanReport {
+        self.refresh(seconds, None).await
+    }
+
+    /// `scan` as a metadata refresh of `scope` runs it.
+    async fn refresh(&self, seconds: i64, scope: Option<&RefreshScope>) -> ScanReport {
+        let scope: Vec<RefreshScope> = scope.into_iter().copied().collect();
         let sort = SortSettings::default();
         let settings = ScanSettings {
             data_dir: Path::new(DATA_DIR),
@@ -99,6 +108,7 @@ impl Fixture {
             now: Utc::now() + chrono::Duration::seconds(seconds),
             metadata_country_code: "US",
             probe_hook: None,
+            refresh: scope.as_slice(),
         };
         let seen = Mutex::new(Vec::new());
         let progress = |share: f64| seen.lock().expect("lock").push(share);
@@ -351,6 +361,45 @@ async fn the_coordinator_scans_on_request(pool: PgPool) {
         coordinator.refresh_state(fixture.library.id),
         RefreshState::Idle,
         "idle after"
+    );
+    let heat_id = ItemId::from_key(
+        ItemKind::Movie,
+        &fixture
+            .media()
+            .join("Heat (1995)/Heat (1995).mp4")
+            .to_string_lossy(),
+        DATA_DIR,
+        PathCase::Sensitive,
+    )
+    .expect("id");
+    let items = fixture.database.items();
+    let mut heat = items.get(heat_id).await.expect("reads").expect("stored");
+    heat.names.name = "Edited".to_owned();
+    items.save(&heat).await.expect("saves");
+    coordinator.scan_and_wait().await;
+    let name = async || {
+        items
+            .get(heat_id)
+            .await
+            .expect("reads")
+            .expect("stored")
+            .names
+            .name
+    };
+    assert_eq!(name().await, "Edited", "a scan keeps the edit");
+    coordinator
+        .refresh_and_wait(RefreshScope {
+            root: fixture.library.id,
+            options: RefreshOptions {
+                metadata: MetadataRefreshMode::FullRefresh,
+                ..RefreshOptions::default()
+            },
+        })
+        .await;
+    assert_eq!(
+        name().await,
+        "Heat",
+        "a library refresh reads the NFO again"
     );
     shutdown.cancel();
     runner.await.expect("the loop ends on shutdown");
@@ -828,6 +877,110 @@ async fn video_pictures_fill_missing_kinds(pool: PgPool) {
     f.scan(7).await;
     let after: Vec<ImageSource> = images().await.iter().map(|image| image.source).collect();
     assert_eq!(after, [ImageSource::Folder], "folder artwork wins");
+    fs::remove_file(f.media().join("Ronin (1998)/poster.jpg")).expect("removes");
+    f.scan(8).await;
+    assert!(
+        images().await.is_empty(),
+        "an unchanged file is not probed again"
+    );
+    let scope = |images| RefreshScope {
+        root: ronin_id,
+        options: RefreshOptions {
+            metadata: MetadataRefreshMode::Default,
+            images,
+            ..RefreshOptions::default()
+        },
+    };
+    f.refresh(9, Some(&scope(MetadataRefreshMode::Default)))
+        .await;
+    assert!(
+        images().await.is_empty(),
+        "a default image refresh keeps the probe"
+    );
+    f.refresh(10, Some(&scope(MetadataRefreshMode::FullRefresh)))
+        .await;
+    let refreshed: Vec<(ImageType, ImageSource)> = images()
+        .await
+        .iter()
+        .map(|image| (image.kind, image.source))
+        .collect();
+    assert_eq!(
+        refreshed,
+        [(ImageType::Primary, ImageSource::Embedded)],
+        "a full image refresh extracts the picture again"
+    );
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn replace_all_images_reads_nfo_images_again_and_keeps_uploads(pool: PgPool) {
+    let f = Fixture::new(pool).await;
+    let heat = f.media().join("Heat (1995)");
+    fs::create_dir_all(&heat).expect("folder");
+    fs::write(heat.join("Heat (1995).mkv"), "x").expect("movie");
+    fs::write(
+        heat.join("Heat (1995).nfo"),
+        "<movie><title>Heat</title><thumb aspect=\"poster\">https://example.com/p.jpg</thumb></movie>",
+    )
+    .expect("nfo");
+    f.scan(5).await;
+    let heat_id = ItemId::from_key(
+        ItemKind::Movie,
+        &heat.join("Heat (1995).mkv").to_string_lossy(),
+        DATA_DIR,
+        PathCase::Sensitive,
+    )
+    .expect("id");
+    let items = f.database.items();
+    let mut stored = items.get(heat_id).await.expect("reads").expect("stored");
+    assert_eq!(stored.images.len(), 1, "{:?}", stored.images);
+    assert_eq!(stored.images[0].source, ImageSource::Nfo);
+    let mut upload = stored.images[0].clone();
+    upload.kind = ImageType::Backdrop;
+    upload.source = ImageSource::Uploaded;
+    upload.path = "/var/lib/jellyfin/metadata/backdrop.jpg".to_owned();
+    stored.images.push(upload);
+    items.save(&stored).await.expect("saves");
+    let scope = RefreshScope {
+        root: heat_id,
+        options: RefreshOptions {
+            images: MetadataRefreshMode::FullRefresh,
+            replace_all_images: true,
+            ..RefreshOptions::default()
+        },
+    };
+    let sources = async || {
+        let mut sources: Vec<(ImageType, ImageSource)> = items
+            .get(heat_id)
+            .await
+            .expect("reads")
+            .expect("stored")
+            .images
+            .iter()
+            .map(|image| (image.kind, image.source))
+            .collect();
+        sources.sort_by_key(|(kind, _)| kind.to_string());
+        sources
+    };
+    f.refresh(6, Some(&scope)).await;
+    assert_eq!(
+        sources().await,
+        [
+            (ImageType::Backdrop, ImageSource::Uploaded),
+            (ImageType::Primary, ImageSource::Nfo),
+        ],
+        "the unchanged NFO is read again; the upload stays"
+    );
+    fs::write(
+        heat.join("Heat (1995).nfo"),
+        "<movie><title>Heat</title></movie>",
+    )
+    .expect("nfo");
+    f.refresh(7, Some(&scope)).await;
+    assert_eq!(
+        sources().await,
+        [(ImageType::Backdrop, ImageSource::Uploaded)],
+        "an image the NFO no longer names goes"
+    );
 }
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]

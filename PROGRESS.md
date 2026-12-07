@@ -391,5 +391,12 @@ host has room (on by default: one worker per 8 physical cores, at most
 4; small hosts keep one ffmpeg; `SegmentParallelCoresPerWorker` and
 `SegmentParallelMaxWorkers` change both). Phase 12 is done.
 
+P13.1a adds metadata refreshes: `RefreshOptions` and `RefreshScope`
+run as library scans that force NFO reads, replace-all merges with locks
+kept, and reprobes for embedded pictures; `ScanCoordinator::
+request_refresh` queues them (no endpoint yet).
+
 ## Next
-Phase 13 (metadata management), starting with P13.1.
+P13.1b: the `MetadataProvider` trait with the local NFO provider, in
+`LocalMetadataReaderOrder`, then P13.2 (`ItemRefresh` and the metadata
+editor endpoints).

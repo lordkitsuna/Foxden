@@ -2721,3 +2721,25 @@ commit hashes here; `git log --oneline` has them.
   logical count). Groups are sized on physical cores; `-threads` per
   worker still divides the logical ones.
 - ADR 0024 notes updated.
+
+## P13.1a Refresh options and scoped refreshes
+
+- jf-core `MetadataRefreshMode` (None < ValidationOnly < Default <
+  FullRefresh) and `RefreshOptions` (metadata and image modes, the two
+  replace flags).
+- jf-library `RefreshScope` (root item and options) and `RefreshTargets`
+  (the scan's refreshed items with their options; overlapping scopes take
+  the strongest modes and either flag). `ScanSettings.refresh` takes the
+  scopes; the scan forces NFO reads for `FullRefresh`, `ReplaceAll*`, and
+  under `Default` a first refresh or one past
+  `AutomaticRefreshIntervalDays`; `ReplaceAllMetadata` merges through the
+  new `metadata::replace_local_metadata` (NFO, then the path's values,
+  locked fields kept); images `FullRefresh`/`ReplaceAllImages` reprobe
+  the file (embedded pictures come back after folder artwork is
+  deleted); `ReplaceAllImages` drops NFO and embedded images before they
+  are read again and keeps uploads.
+- `ScanCoordinator::request_refresh` / `refresh_and_wait` queue scopes
+  that the next scan passes to every library.
+- Tests: scoped full refresh, the interval rule, replace-all with locks,
+  embedded pictures returning, NFO images replaced with uploads kept, the
+  coordinator refreshing a library (all sabotage-checked).

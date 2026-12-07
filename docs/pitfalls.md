@@ -219,10 +219,30 @@ SQL were never affected.
 - Embedded pictures are extracted only when a file is probed (new or
   changed). An embedded image dropped because folder artwork took its
   kind does not come back when that artwork is deleted, until the media
-  file changes (Jellyfin re-runs its extractor on every refresh); the
-  metadata refresh (P13.1) should reprobe for it.
+  file changes (Jellyfin re-runs its extractor on every refresh). A
+  metadata refresh with images `FullRefresh` or `ReplaceAllImages`
+  reprobes the file and brings it back (P13.1a); a plain scan does not.
+- `ReplaceAllImages` drops `Nfo` and `Embedded` images and forces the
+  NFO read and the probe that make them again; `Uploaded` images stay
+  (ADR 0018), and `Folder` images are rebuilt by every scan anyway.
 - An `Nfo` image's path may be a URL (fetched into the cache on first
   request, P9.3), not a file: check before opening it.
+
+## Metadata refreshes (`RefreshScope`)
+- A refresh is a library scan with `ScanSettings.refresh` naming the
+  refreshed items (each scope's root and every item with it among its
+  ancestors); the coordinator passes every queued scope to every
+  library, so a root, user-root or library refresh covers all of its
+  items and a scope from another library matches nothing. A refresh
+  request therefore walks every library (incremental, but not free).
+- Forced NFO reads go through the same merge as a changed NFO
+  (`apply_local_metadata`: the NFO's values win, the stored ones fill the
+  rest, locked fields stay); only `ReplaceAllMetadata` uses
+  `replace_local_metadata`, which starts from the NFO and the path and so
+  clears what neither has (still sparing locked fields and locked items).
+- Under `Default`, Jellyfin's "run all providers" is due when the item
+  was never refreshed or `AutomaticRefreshIntervalDays` (> 0) has passed
+  since `DateLastRefreshed`; 0 never makes it due.
 
 ## Device profiles (jf-media)
 - Jellyfin's `ContainerHelper` overloads differ on empty values: the

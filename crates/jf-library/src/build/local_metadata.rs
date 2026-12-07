@@ -20,6 +20,7 @@ use jf_core::ItemKind;
 use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
 
+use crate::build::RefreshTargets;
 use crate::build::ScannedItem;
 use crate::build::nfo_artwork;
 use crate::metadata;
@@ -36,6 +37,8 @@ pub struct LocalMetadataOptions<'a> {
     pub parallelism: usize,
     /// The refresh time to record.
     pub now: DateTime<Utc>,
+    /// A metadata refresh's items and options (none for a plain scan).
+    pub refresh: &'a RefreshTargets,
 }
 
 /// An NFO to read: the item's position, the file, and the stored refresh
@@ -59,10 +62,13 @@ pub async fn apply_local_metadata(
             continue;
         };
         let previous = stored.get(&scanned.item.id);
+        let forced = options
+            .refresh
+            .reads_nfo(scanned.item.id, previous, options.now);
         jobs.push(NfoJob {
             index,
             path: path.clone(),
-            newer_than: previous.map(|item| {
+            newer_than: previous.filter(|_| !forced).map(|item| {
                 item.dates
                     .date_last_refreshed
                     .unwrap_or(DateTime::<Utc>::MIN_UTC)
@@ -74,13 +80,20 @@ pub async fn apply_local_metadata(
         let previous = stored.get(&scanned.item.id);
         let mut merged = metadata::item_metadata(previous.unwrap_or(&scanned.item));
         let mut refreshed = previous.and_then(|item| item.dates.date_last_refreshed);
-        if let Some(document) = documents.get(&index) {
-            let local = parse(scanned.item.kind, document);
-            metadata::apply_local_metadata(
-                &mut merged,
-                Some(&local.metadata),
-                media_kind(scanned.item.kind),
-            );
+        let kind = media_kind(scanned.item.kind);
+        let replacing = previous.is_some() && options.refresh.replaces_metadata(scanned.item.id);
+        let local = documents
+            .get(&index)
+            .map(|document| parse(scanned.item.kind, document));
+        if replacing {
+            let built = metadata::item_metadata(&scanned.item);
+            let source = local.as_ref().map(|local| &local.metadata);
+            metadata::replace_local_metadata(&mut merged, source, &built, kind);
+            refreshed = Some(options.now);
+        } else if let Some(local) = &local {
+            metadata::apply_local_metadata(&mut merged, Some(&local.metadata), kind);
+        }
+        if let Some(local) = &local {
             nfo_artwork::apply_nfo_artwork(&mut scanned.item, &local.images, options.now);
             refreshed = Some(options.now);
         }

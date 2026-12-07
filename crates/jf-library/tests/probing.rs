@@ -98,6 +98,7 @@ async fn probe_library_with(
         },
         hook,
         metadata_dir: Path::new("/nonexistent/metadata"),
+        refresh: None,
     };
     jf_library::build::probe_media(&mut items, stored, &options).await;
     items

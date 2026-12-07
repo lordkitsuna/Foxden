@@ -36,6 +36,7 @@ use jf_probe::ProbedItem;
 use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
 
+use crate::build::RefreshTargets;
 use crate::build::ScannedItem;
 use crate::build::audio_cover;
 use crate::build::extracted_image::ExtractedImage;
@@ -69,6 +70,9 @@ pub struct ProbeOptions<'a> {
     /// Jellyfin's `InternalMetadataPath`, where an item's downloaded and
     /// uploaded subtitles are looked for too.
     pub metadata_dir: &'a Path,
+    /// A metadata refresh's items and options: those it reprobes are
+    /// probed even when unchanged (none for a plain scan).
+    pub refresh: Option<&'a RefreshTargets>,
 }
 
 /// A file to probe.
@@ -96,7 +100,7 @@ pub async fn probe_media(
     options: &ProbeOptions<'_>,
 ) {
     let sidecars = find_sidecars(items, options.metadata_dir).await;
-    let jobs = plan_probes(items, stored, sidecars);
+    let jobs = plan_probes(items, stored, sidecars, options.refresh);
     let probed = run_probes(jobs, options.parallelism, options.hook).await;
     let mut extracted = Vec::new();
     for (index, found) in probed {
@@ -140,6 +144,7 @@ fn plan_probes(
     items: &mut [ScannedItem],
     stored: &HashMap<ItemId, Item>,
     mut sidecars: HashMap<usize, Sidecars>,
+    refresh: Option<&RefreshTargets>,
 ) -> Vec<ProbeJob> {
     let mut jobs = Vec::new();
     for (index, scanned) in items.iter_mut().enumerate() {
@@ -149,7 +154,10 @@ fn plan_probes(
         };
         let found = sidecars.remove(&index).unwrap_or_default();
         let paths = found.paths();
-        let previous = stored.get(&item.id).and_then(|stored| stored.file.as_ref());
+        let previous = stored
+            .get(&item.id)
+            .and_then(|stored| stored.file.as_ref())
+            .filter(|_| !refresh.is_some_and(|refresh| refresh.reprobes(item.id)));
         match previous {
             // `ProbeProvider.HasChanged`: the file, or its sidecar set.
             Some(previous)

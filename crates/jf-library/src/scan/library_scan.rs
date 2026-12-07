@@ -32,6 +32,8 @@ use crate::build::BuildContext;
 use crate::build::LocalMetadataOptions;
 use crate::build::ProbeHook;
 use crate::build::ProbeOptions;
+use crate::build::RefreshScope;
+use crate::build::RefreshTargets;
 use crate::build::ScannedItem;
 use crate::build::SortSettings;
 use crate::metadata::AudioTagOptions;
@@ -64,6 +66,9 @@ pub struct ScanSettings<'a> {
     pub metadata_country_code: &'a str,
     /// Run on each probed media file.
     pub probe_hook: Option<&'a ProbeHook>,
+    /// Metadata refreshes of items and the items below them; those not
+    /// in this library match nothing (empty for a plain scan).
+    pub refresh: &'a [RefreshScope],
 }
 
 /// What a scan did.
@@ -102,12 +107,13 @@ pub async fn scan_library(
         now: settings.now,
     };
     let mut items = build::library_items(&context, &trees);
+    let refresh = RefreshTargets::of(
+        settings.refresh,
+        &items,
+        library.options.automatic_refresh_interval_days,
+    );
     let stored = stored_items(database, library.id, &items).await?;
-    for scanned in &mut items {
-        if let Some(previous) = stored.get(&scanned.item.id) {
-            carry_over(&mut scanned.item, previous);
-        }
-    }
+    carry_over_all(&mut items, &stored, &refresh);
     progress(20.0);
     let person_ids = PersonIds {
         data_dir: settings.data_dir,
@@ -117,11 +123,13 @@ pub async fn scan_library(
         person_ids,
         parallelism: settings.parallelism,
         now: settings.now,
+        refresh: &refresh,
     };
     build::apply_local_metadata(&mut items, &stored, &local).await;
     progress(40.0);
     let metadata_dir = settings.data_dir.join("metadata");
-    let probe = probe_options(settings, &metadata_dir, tag_options(library));
+    let mut probe = probe_options(settings, &metadata_dir, tag_options(library));
+    probe.refresh = Some(&refresh);
     build::probe_media(&mut items, &stored, &probe).await;
     drop_hidden_images(&mut items);
     build::read_image_facts(&mut items, settings.parallelism).await;
@@ -185,9 +193,37 @@ async fn stored_items(
     Ok(stored.into_iter().map(|item| (item.id, item)).collect())
 }
 
+/// `carry_over` for every item already stored.
+fn carry_over_all(
+    items: &mut [ScannedItem],
+    stored: &HashMap<ItemId, Item>,
+    refresh: &RefreshTargets,
+) {
+    for scanned in items {
+        if let Some(previous) = stored.get(&scanned.item.id) {
+            let images = if refresh.replaces_images(scanned.item.id) {
+                Images::Replace
+            } else {
+                Images::Keep
+            };
+            carry_over(&mut scanned.item, previous, images);
+        }
+    }
+}
+
+/// What happens to the images the build did not find.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Images {
+    /// Kept until their source is read again.
+    Keep,
+    /// `ReplaceAllImages`: NFO and embedded ones are dropped (read again
+    /// by this refresh); uploads stay.
+    Replace,
+}
+
 /// Keeps what the scan does not decide: root folder dates (no file time)
 /// and fields other parts of the server set.
-fn carry_over(item: &mut Item, previous: &Item) {
+fn carry_over(item: &mut Item, previous: &Item, images: Images) {
     if matches!(
         item.kind,
         ItemKind::AggregateFolder | ItemKind::UserRootFolder | ItemKind::CollectionFolder
@@ -208,7 +244,7 @@ fn carry_over(item: &mut Item, previous: &Item) {
             image.blurhash.clone_from(&known.blurhash);
         }
     }
-    keep_images(item, previous);
+    keep_images(item, previous, images);
     item.hidden_images.clone_from(&previous.hidden_images);
     if let (Some(file), Some(known)) = (&mut item.file, &previous.file) {
         file.hidden_sidecars.clone_from(&known.hidden_sidecars);
@@ -221,7 +257,7 @@ fn carry_over(item: &mut Item, previous: &Item) {
 /// image of its kind (ADR 0018). Images from other sources stay until
 /// their source is read again (NFO, probe), unless folder artwork or an
 /// upload now covers their kind. The build found only folder artwork.
-fn keep_images(item: &mut Item, previous: &Item) {
+fn keep_images(item: &mut Item, previous: &Item, images: Images) {
     let uploaded: Vec<ImageType> = previous
         .images
         .iter()
@@ -235,7 +271,9 @@ fn keep_images(item: &mut Item, previous: &Item) {
         let keep = match image.source {
             ImageSource::Uploaded => true,
             ImageSource::Folder => false,
-            ImageSource::Embedded | ImageSource::Nfo => !covered.contains(&image.kind),
+            ImageSource::Embedded | ImageSource::Nfo => {
+                images == Images::Keep && !covered.contains(&image.kind)
+            }
         };
         if keep {
             item.images.push(image.clone());
@@ -274,6 +312,7 @@ pub(crate) fn probe_options<'a>(
             path_case: settings.person_path_case,
         },
         hook: settings.probe_hook,
+        refresh: None,
     }
 }
 

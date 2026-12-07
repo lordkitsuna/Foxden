@@ -22,6 +22,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::LibraryError;
 use crate::build::ProbeHook;
+use crate::build::RefreshScope;
 use crate::build::SortSettings;
 use crate::scan;
 use crate::scan::ByNameSettings;
@@ -63,6 +64,7 @@ impl ScanConfig {
             now: Utc::now(),
             metadata_country_code: &self.metadata_country_code,
             probe_hook: self.probe_hook.as_ref(),
+            refresh: &[],
         }
     }
 }
@@ -96,6 +98,8 @@ pub struct ScanCoordinator {
     /// The highest request a finished scan served.
     completed: watch::Sender<u64>,
     progress: Mutex<Progress>,
+    /// Metadata refreshes the next scan runs.
+    refreshes: Mutex<Vec<RefreshScope>>,
 }
 
 impl std::fmt::Debug for ScanCoordinator {
@@ -116,6 +120,7 @@ impl ScanCoordinator {
             requested: watch::Sender::new(0),
             completed: watch::Sender::new(0),
             progress: Mutex::new(Progress::default()),
+            refreshes: Mutex::new(Vec::new()),
         }
     }
 
@@ -133,6 +138,29 @@ impl ScanCoordinator {
     /// request has finished (`POST /Library/Refresh`).
     pub async fn scan_and_wait(&self) {
         let ticket = self.request_scan();
+        self.wait_for(ticket).await;
+    }
+
+    /// Asks for a metadata refresh of an item and the items below it,
+    /// run by the next scan of every library (one not holding the item
+    /// matches nothing); returns the request's number
+    /// (`POST /Items/{itemId}/Refresh` answers at once).
+    pub fn request_refresh(&self, scope: RefreshScope) -> u64 {
+        self.refreshes
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(scope);
+        self.request_scan()
+    }
+
+    /// `request_refresh`, then waits until the scan that ran it finished.
+    pub async fn refresh_and_wait(&self, scope: RefreshScope) {
+        let ticket = self.request_refresh(scope);
+        self.wait_for(ticket).await;
+    }
+
+    /// Waits until a scan serving request `ticket` has finished.
+    async fn wait_for(&self, ticket: u64) {
         let mut completed = self.completed.subscribe();
         // The sender lives as long as `self`, so waiting cannot fail.
         let _ = completed.wait_for(|done| *done >= ticket).await;
@@ -195,6 +223,12 @@ impl ScanCoordinator {
     /// the by-name items (genres, studios, people, artists) up to date.
     async fn scan_all(&self) -> Result<(), LibraryError> {
         let config = (self.config)();
+        let refreshes = std::mem::take(
+            &mut *self
+                .refreshes
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner),
+        );
         let libraries = self.database.libraries().all().await?;
         scan::remove_deleted_libraries(&self.database).await?;
         self.lock().queued = libraries.iter().map(|library| library.id).collect();
@@ -204,7 +238,8 @@ impl ScanCoordinator {
                 progress.queued.remove(&library.id);
                 progress.active.insert(library.id, 0.0);
             }
-            let settings = config.settings();
+            let mut settings = config.settings();
+            settings.refresh = &refreshes;
             let report = |share: f64| {
                 self.lock().active.insert(library.id, share);
             };

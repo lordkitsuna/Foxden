@@ -94,6 +94,7 @@ impl BenchLibrary {
             now: Utc::now(),
             metadata_country_code: "US",
             probe_hook: None,
+            refresh: &[],
         };
         let mut written = 0;
         for library in &self.libraries {

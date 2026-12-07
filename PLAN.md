@@ -1047,6 +1047,18 @@ are replaced by the GPU pipeline (Phase 16).
   `MetadataProvider` trait (local NFO provider is the only one enabled), provider
   ordering, locked fields; re-extracts embedded pictures for kinds that
   lost their folder artwork (docs/pitfalls.md, item images).
+  - P13.1a Refresh options and scoped refreshes: `MetadataRefreshMode`
+    and `RefreshOptions` (jf-core); a refresh of an item and everything
+    under it runs its library's scan with a `RefreshScope` that forces
+    NFO reads (`FullRefresh`, `ReplaceAllMetadata`, first refresh and
+    `AutomaticRefreshIntervalDays` under `Default`), replaces metadata
+    from the NFO and the path with locked fields kept, and reprobes
+    files for embedded pictures (`FullRefresh` images,
+    `ReplaceAllImages`, which also drops NFO and embedded images);
+    `ScanCoordinator::request_refresh` queues them for the next scan.
+  - P13.1b The `MetadataProvider` trait with the local NFO provider, in
+    the library's `LocalMetadataReaderOrder`, behind the local metadata
+    step (jf-providers keeps the registry).
 - P13.2 `ItemUpdateController`: metadata editor writes DB overrides + locks
   (never files); `ItemRefresh`.
 - P13.3 `ItemLookupController` / `RemoteImageController` / RemoteSearch:
