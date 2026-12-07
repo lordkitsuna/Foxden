@@ -33,3 +33,11 @@ which are the files universalchardet tends to get wrong. chardetng does
 not detect UTF-16 without a byte order mark (neither does universalchardet
 reliably). Phase 12 passes the same guess to ffmpeg as `-sub_charenc`
 (`GetSubtitleFileCharacterSet`) where ffmpeg reads a sidecar.
+
+## Notes
+- P12.4b2: burning in a sidecar text subtitle passes its character set to
+  ffmpeg (`charenc`, Jellyfin's `GetSubtitleFileCharacterSet`), detected
+  with chardetng (`text_encoding::character_set`): a byte order mark
+  decides, valid UTF-8 is `UTF-8`, UTF-16 gives none for `.ass`, `.ssa`
+  and `.srt` as in Jellyfin, and the WHATWG names iconv spells otherwise
+  are mapped (`ISO-8859-8-I`, `x-mac-cyrillic`).

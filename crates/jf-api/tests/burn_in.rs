@@ -43,31 +43,36 @@ async fn fetch(f: &Fixture, uri: &str) -> (StatusCode, Vec<u8>) {
 }
 
 /// Heat as `pgs_subs.mkv` (H.264 and PGS, 2 s) copied to `folder` with
-/// `pgs_subs.1.sup` beside it, stored as a scan stores a sidecar: the
-/// sidecar numbered 0, the file's own streams after it.
+/// `pgs_subs.1.sup` beside it.
 async fn store_with_sidecar(f: &Fixture, folder: &Path) {
     let video = folder.join("heat.mkv");
     std::fs::copy(media("pgs_subs.mkv"), &video).expect("copy");
     let sidecar = folder.join("heat.en.sup");
     std::fs::copy(media("pgs_subs.1.sup"), &sidecar).expect("copy");
-    common::store_as_heat(f, &video).await;
-    let probe = jf_probe::probe_file(&video).expect("probe");
-    let file = ProbedFile {
-        item: ProbedItem::Video,
-        video_type: None,
-        path: &video,
-    };
-    let mut streams = jf_probe::media_info(&probe, &file).streams;
-    for stream in &mut streams {
-        stream.index += 1;
-    }
     let mut subtitle = jf_core::MediaStream::new(0, jf_core::MediaStreamType::Subtitle);
     subtitle.codec = Some("PGSSUB".to_owned());
     subtitle.path = Some(sidecar.to_string_lossy().into_owned());
     subtitle.is_external = true;
     subtitle.video.width = Some(64);
     subtitle.video.height = Some(36);
-    streams.insert(0, subtitle);
+    store_with(f, &video, subtitle).await;
+}
+
+/// Heat as the file at `video` with `sidecar` stored as a scan stores
+/// one: numbered 0, the file's own streams after it.
+async fn store_with(f: &Fixture, video: &Path, sidecar: jf_core::MediaStream) {
+    common::store_as_heat(f, video).await;
+    let probe = jf_probe::probe_file(video).expect("probe");
+    let file = ProbedFile {
+        item: ProbedItem::Video,
+        video_type: None,
+        path: video,
+    };
+    let mut streams = jf_probe::media_info(&probe, &file).streams;
+    for stream in &mut streams {
+        stream.index += 1;
+    }
+    streams.insert(0, sidecar);
     let media = ItemMedia {
         item: f.heat.id,
         streams,
@@ -205,5 +210,134 @@ async fn picture_subtitles_are_burnt_in(pool: PgPool) {
             && commands.contains("-map 1:0 -sn")
             && commands.contains("-filter_complex [1:0]scale,scale=64:36:fast_bilinear[sub]"),
         "sidecar: {commands}"
+    );
+}
+
+/// `ass_vtt_subs.mkv` (H.264, ASS and WebVTT, 2 s) with `font.ttf`
+/// attached, in `folder`.
+fn with_font(folder: &Path, font: &[u8]) -> PathBuf {
+    let font_path = folder.join("font.ttf");
+    std::fs::write(&font_path, font).expect("font");
+    let path = folder.join("styled.mkv");
+    let ffmpeg = common::real_ffmpeg().expect("ffmpeg").ffmpeg;
+    let status = Command::new(ffmpeg)
+        .args(["-hide_banner", "-loglevel", "error", "-y", "-i"])
+        .arg(media("ass_vtt_subs.mkv"))
+        .arg("-attach")
+        .arg(&font_path)
+        .args([
+            "-metadata:s:t",
+            "mimetype=application/x-truetype-font",
+            "-map",
+            "0",
+            "-c",
+            "copy",
+        ])
+        .arg(&path)
+        .status()
+        .expect("ffmpeg runs");
+    assert!(status.success(), "the source is made");
+    path
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn embedded_text_subtitles_are_burnt_in_with_their_fonts(pool: PgPool) {
+    let Some(f) = common::fixture_with_real_ffmpeg(pool).await else {
+        return;
+    };
+    let temp = tempfile::tempdir().expect("temp dir");
+    let font = b"a font, as far as extraction goes";
+    common::store_as_heat(&f, &with_font(temp.path(), font)).await;
+    let plain = played(&f, "plain", "", temp.path()).await;
+    let ass = played(
+        &f,
+        "ass",
+        "&SubtitleStreamIndex=1&SubtitleMethod=Encode",
+        temp.path(),
+    )
+    .await;
+    let drawn = drawn_frames(&ass, &plain);
+    assert!(
+        drawn.iter().any(|drawn| *drawn),
+        "the ASS track is drawn: {drawn:?}"
+    );
+
+    let id = uuid::Uuid::parse_str(&f.heat.id.as_uuid().simple().to_string()).expect("id");
+    let hyphenated = id.hyphenated().to_string();
+    let fonts = f
+        .data_path
+        .join("attachments")
+        .join(&hyphenated[..2])
+        .join(&hyphenated);
+    assert_eq!(
+        std::fs::read(fonts.join("font.ttf")).expect("extracted"),
+        font
+    );
+    let commands = logged_commands(&f);
+    let cached = f
+        .data_path
+        .join("subtitles")
+        .join(&hyphenated[..2])
+        .join(&hyphenated)
+        .join("1.ass");
+    assert!(
+        commands.contains(&format!(
+            ",format=yuv420p,subtitles=f='{}':fontsdir='{}' ",
+            cached.display(),
+            fonts.display()
+        )),
+        "{commands}"
+    );
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn sidecar_text_subtitles_keep_their_character_set(pool: PgPool) {
+    let Some(f) = common::fixture_with_real_ffmpeg(pool).await else {
+        return;
+    };
+    let temp = tempfile::tempdir().expect("temp dir");
+    let video = temp.path().join("heat.mkv");
+    std::fs::copy(media("h264_aac_subs.mkv"), &video).expect("copy");
+    // Windows-1252: "Été" and "très" are not UTF-8.
+    let sidecar = temp.path().join("heat.fr.srt");
+    let text =
+        b"1\r\n00:00:00,000 --> 00:00:01,900\r\n\xC9t\xE9, tr\xE8s chaud, \xE0 la for\xEAt\r\n";
+    std::fs::write(&sidecar, text).expect("srt");
+    let mut subtitle = jf_core::MediaStream::new(0, jf_core::MediaStreamType::Subtitle);
+    subtitle.codec = Some("subrip".to_owned());
+    subtitle.language = Some("fre".to_owned());
+    subtitle.path = Some(sidecar.to_string_lossy().into_owned());
+    subtitle.is_external = true;
+    store_with(&f, &video, subtitle).await;
+    let plain = played(&f, "plain", "", temp.path()).await;
+    let burnt = played(
+        &f,
+        "srt",
+        "&SubtitleStreamIndex=0&SubtitleMethod=Encode",
+        temp.path(),
+    )
+    .await;
+    let embedded = played(
+        &f,
+        "embedded",
+        "&SubtitleStreamIndex=3&SubtitleMethod=Encode",
+        temp.path(),
+    )
+    .await;
+    assert!(
+        drawn_frames(&burnt, &plain).iter().any(|drawn| *drawn),
+        "the sidecar is drawn"
+    );
+    assert!(
+        drawn_frames(&embedded, &plain).iter().any(|drawn| *drawn),
+        "the embedded SRT is drawn"
+    );
+    let commands = logged_commands(&f);
+    assert!(
+        commands.contains(&format!(
+            "subtitles=f='{}':charenc=windows-1252:fontsdir='",
+            sidecar.display()
+        )),
+        "{commands}"
     );
 }

@@ -190,6 +190,11 @@ impl AudioArguments<'_> {
                 filters.push(format!("volume={}", self.settings.down_mix_boost));
             }
         }
+        if self.job.burnt_text_subtitle().is_some()
+            && let Some(seconds) = self.job.subtitle_shift_seconds()
+        {
+            filters.push(format!("asetpts=PTS-{seconds}/TB"));
+        }
         if filters.is_empty() {
             return Vec::new();
         }

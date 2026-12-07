@@ -5,6 +5,7 @@ pub mod adaptive_presets;
 pub mod adts;
 pub mod annex_b;
 pub mod assumed_encoders;
+pub mod attachment_extraction;
 pub mod audio_arguments;
 mod audio_decision;
 pub mod audio_sample_entry;

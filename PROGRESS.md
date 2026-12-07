@@ -327,6 +327,10 @@ options; `FfmpegBinary::tonemapx_supported`).
 P12.4b is split into b1 and b2. P12.4b1 burns picture subtitles (PGS,
 DVD, from the file or a sidecar) into software encodes with an `overlay`
 filter graph.
+P12.4b2 burns text subtitles in with `subtitles=` (the cached track or the
+sidecar with its character set; the file's font attachments extracted
+natively, jf-api `burn_in_files`). P12.4 is done; Phase 12 is done (M4
+check-in with the user pending).
 Phase 7 (library scanning) is in progress: P7.0 gives jf-db a scan
 write path: batch saves (`ItemRepository::save_many`) and ancestor writes
 (`save_ancestors`, subtree moves in `set_ancestors`) that rewrite only
@@ -380,8 +384,7 @@ for P20.9. ADR 0012: wire shape stays exact, values parsed from user data
 may be corrected.
 
 ## Next
-P12.4b2: text subtitle burn-in (`subtitles=` on the cached or sidecar
-file with ADR 0022 charsets, font attachments extracted natively for
-`fontsdir`, `setpts`/`asetpts` for progressive streams). Then milestone
-M4 (check in with the user), and P12.3a6 (segment-parallel encoding)
-once a many-core host can benchmark it (docs/performance.md).
+Milestone M4 (MVP server: every file in a movies/TV/music library plays
+in official clients): check in with the user before Phase 13. Deferred:
+P12.3a6 (segment-parallel encoding) once a many-core host can benchmark
+it (docs/performance.md).

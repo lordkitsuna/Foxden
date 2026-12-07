@@ -501,3 +501,80 @@ fn hdr_is_tone_mapped_with_tonemapx() {
         "8-bit sources are not tone mapped"
     );
 }
+
+#[test]
+fn subtitle_paths_with_quotes_and_colons_reach_ffmpeg() {
+    let Some(tools) = tools() else { return };
+    let temp = tempfile::tempdir().expect("temp dir");
+    let folder = temp.path().join("it's: here");
+    std::fs::create_dir_all(&folder).expect("folder");
+    let subtitle = folder.join("a'b:c.srt");
+    std::fs::write(&subtitle, "1\n00:00:00,000 --> 00:00:01,000\nHello\n").expect("srt");
+    let escaped =
+        jf_media::video_arguments::escape_subtitle_filter_path(&subtitle.to_string_lossy());
+    let fonts = jf_media::video_arguments::escape_subtitle_filter_path(&folder.to_string_lossy());
+    let filter = format!("subtitles=f='{escaped}':fontsdir='{fonts}'");
+    let output = Command::new(tools.join("ffmpeg"))
+        .args([
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=black:s=64x36:d=0.5",
+            "-vf",
+            &filter,
+        ])
+        .args(["-f", "null", "-"])
+        .output()
+        .expect("ffmpeg runs");
+    assert!(
+        output.status.success(),
+        "{filter}: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+#[test]
+fn progressive_burn_in_shifts_subtitles_and_audio() {
+    let mut subtitle = MediaStream::new(2, MediaStreamType::Subtitle);
+    subtitle.codec = Some("subrip".to_owned());
+    let mut audio = MediaStream::new(1, MediaStreamType::Audio);
+    audio.codec = Some("ac3".to_owned());
+    audio.audio.channels = Some(2);
+    let mut request = high_41();
+    request.subtitle_stream_index = Some(2);
+    request.subtitle_method = jf_media::device_profile::SubtitleDeliveryMethod::Encode;
+    // 12.5 s rounds half to even: 12.
+    request.start_time_ticks = Some(125_000_000);
+    let mut job = job_of(
+        vec![hevc_1080p(), audio, subtitle],
+        request,
+        TranscodingJobKind::Progressive,
+    );
+    job.text_subtitle_file = Some(jf_media::encoding_job::TextSubtitleFile {
+        path: PathBuf::from("/cache/2.srt"),
+        charset: Some("windows-1252".to_owned()),
+        fonts: PathBuf::from("/data/attachments/ab/abc"),
+    });
+    let filters =
+        video_filters(&arguments(&job).progressive("libx264", "ts", EncoderPreset::Superfast));
+    assert!(
+        filters.ends_with(",format=yuv420p,subtitles=f='/cache/2.srt':fontsdir='/data/attachments/ab/abc',setpts=PTS -12/TB"),
+        "no charenc for an embedded track: {filters}"
+    );
+    let audio = jf_media::audio_arguments::AudioArguments {
+        job: &job,
+        settings: jf_media::audio_arguments::AudioEncodingSettings::default(),
+        ffmpeg_version: &FFMPEG_VERSION,
+    };
+    assert_eq!(audio.filters(), ["-af", "asetpts=PTS-12/TB"]);
+
+    job.request.copy_timestamps = true;
+    let filters =
+        video_filters(&arguments(&job).progressive("libx264", "ts", EncoderPreset::Superfast));
+    assert!(
+        filters.ends_with("fontsdir='/data/attachments/ab/abc'"),
+        "timestamps copied: {filters}"
+    );
+}

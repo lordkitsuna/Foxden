@@ -512,7 +512,39 @@ impl VideoArguments<'_> {
         } else {
             filters.push("format=yuv420p".to_owned());
         }
+        if let Some(subtitles) = self.text_subtitles_filter() {
+            filters.push(subtitles);
+        }
         filters
+    }
+
+    /// `GetTextSubtitlesFilter`: `subtitles=` on the burnt-in text
+    /// subtitle's file, with a sidecar's character set, the fonts folder
+    /// and the progressive shift.
+    fn text_subtitles_filter(&self) -> Option<String> {
+        let job = self.job;
+        let subtitle = job.burnt_text_subtitle()?;
+        let Some(file) = &job.text_subtitle_file else {
+            tracing::warn!("no file for the text subtitle to burn in");
+            return None;
+        };
+        let mut filter = format!(
+            "subtitles=f='{}'",
+            escape_subtitle_filter_path(&file.path.to_string_lossy())
+        );
+        if subtitle.is_external
+            && let Some(charset) = &file.charset
+        {
+            filter.push_str(&format!(":charenc={charset}"));
+        }
+        filter.push_str(&format!(
+            ":fontsdir='{}'",
+            escape_subtitle_filter_path(&file.fonts.to_string_lossy())
+        ));
+        if let Some(seconds) = job.subtitle_shift_seconds() {
+            filter.push_str(&format!(",setpts=PTS -{seconds}/TB"));
+        }
+        Some(filter)
     }
 
     /// `-filter_complex` overlaying a picture subtitle (the second input's
@@ -811,6 +843,17 @@ fn fixed_output_size(
         height = max_height.min(scaled(height));
     }
     Some((2 * (width / 2), 2 * (height / 2)))
+}
+
+/// `EscapeSubtitleFilterPath` for a path handed to ffmpeg as one word:
+/// slashes for backslashes, `\:` for colons, `'\\\''` for quotes. Jellyfin
+/// also escapes double quotes, for its own command-line quoting, which a
+/// word does not go through.
+#[must_use]
+pub fn escape_subtitle_filter_path(path: &str) -> String {
+    path.replace('\\', "/")
+        .replace(':', "\\:")
+        .replace('\'', "'\\\\\\''")
 }
 
 /// `GetInputHdrParam`: the source's HDR properties, for `tonemapx`.

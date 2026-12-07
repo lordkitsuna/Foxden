@@ -738,8 +738,23 @@ SQL were never affected.
 - `TranscodeSettings` carries `FFmpeg:analyzeduration` (200M) and
   `FFmpeg:probesize` (1G), Jellyfin's startup-configuration defaults;
   disc folders (`VideoType` DVD/Blu-ray concat inputs) are not built yet.
-- Not yet: 3D frame packing scale filters, text subtitle burn-in
-  (P12.4b2).
+- Not yet: 3D frame packing scale filters.
+- Text subtitle burn-in (P12.4b2): `subtitles=f='<file>'[:charenc=<set>]:fontsdir='<folder>'`
+  goes last in the `-vf` chain. jf-api `burn_in_files::prepare` runs
+  before every ffmpeg start (HLS restarts too): it extracts the media's
+  attachments natively (`attachment_extraction`, Matroska only, images
+  left out, leaf names only; failures are logged, where Jellyfin fails
+  the playback) into `<DataPath>/attachments/<2>/<id>`, and finds the
+  subtitle file: the cache track (`<n>.ass` or `<n>.srt`, brought up to
+  date first) for embedded tracks and `.mks` sidecars, the sidecar
+  itself otherwise. `charenc` only for sidecars that name a language,
+  from chardetng with WHATWG names iconv accepts (ADR 0022 notes).
+- Paths in `subtitles=` are one word, not a shell string: Jellyfin's
+  `EscapeSubtitleFilterPath` escaping (`/`, `\:`, `'\\\''`) is kept but its
+  `\"` for double quotes is not (that was for its own command-line
+  quoting). Progressive streams that do not copy timestamps shift the
+  subtitles (`,setpts=PTS -<s>/TB`) and the audio (`asetpts=PTS-<s>/TB`)
+  by the start, rounded half to even.
 - Picture subtitle burn-in (P12.4b1, `EncodingJob::burnt_picture_subtitle`:
   `SubtitleMethod=Encode`, or `AlwaysBurnInSubtitleWhenTranscoding` with
   the video encoded): the video filters become

@@ -43,6 +43,7 @@ use jf_media::video_arguments::EncoderPreset;
 use crate::ApiError;
 use crate::AppState;
 use crate::HlsCall;
+use crate::burn_in_files;
 use crate::encoding_settings::EncodingSettings;
 use crate::file_response;
 use crate::file_response::ServedFile;
@@ -351,6 +352,8 @@ async fn start(
     at: StartAt,
 ) -> Result<Arc<TranscodingJob>, ApiError> {
     let state = &call.state;
+    let prepared = Box::pin(burn_in_files::prepare(state, job)).await?;
+    let job = prepared.as_deref().unwrap_or(job);
     let mut settings = EncodingSettings::read(&state.config).transcode();
     let encoder = plan_encoder(state, job, &at, &mut settings);
     let line = CommandLine {

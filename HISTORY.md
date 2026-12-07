@@ -2654,3 +2654,21 @@ commit hashes here; `git log --oneline` has them.
 - The P12.3b1 MPEG-TS copy test pings before its far segment: under load
   its probes outlasted the fixture's 1.5 s ping timeout, and the kill
   deleted the segment while it was being served.
+
+## P12.4b2: text subtitle burn-in
+- jf-probe `matroska_attachments` (attached files with their data
+  offsets; `MatroskaAttachment::data_start`).
+- jf-media `attachment_extraction::extract_attachments`: Jellyfin's
+  `ExtractAllAttachments` without ffmpeg.
+- jf-media `text_encoding::character_set` (`GetSubtitleFileCharacterSet`
+  for `charenc`), `TextSubtitleFile` and `EncodingJob::text_subtitle_file`,
+  `burnt_text_subtitle`, `subtitle_shift_seconds`;
+  `VideoArguments`: `GetTextSubtitlesFilter` with
+  `escape_subtitle_filter_path`; `AudioArguments`: the `asetpts` shift.
+- jf-api `burn_in_files::prepare` before HLS and progressive ffmpeg starts
+  (fonts extracted, the cached or sidecar subtitle file and its
+  character set found); `progressive_transcode::start_job`.
+- Tests: leaf names; character sets; the progressive shifts; a path with
+  `'` and `:` read by jellyfin-ffmpeg; HLS burn-in of an embedded ASS
+  track with its font attachment extracted, of an embedded SRT, and of a
+  Windows-1252 SRT sidecar with `charenc=windows-1252`.

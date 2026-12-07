@@ -222,6 +222,24 @@ fn stream_timing(
     timing
 }
 
+/// The attached files of a Matroska file of `file_size` bytes, with where
+/// their data lies (images' data read as `probe` reads it).
+///
+/// # Errors
+/// Reading fails or the elements are invalid.
+pub fn attachments<R: Read + Seek>(
+    reader: &mut R,
+    file_size: u64,
+) -> Result<Vec<Attachment>, ProbeError> {
+    let mut reader = EbmlReader::new(reader, file_size);
+    let layout = SegmentLayout::read(&mut reader)?;
+    let mut found = Vec::new();
+    for header in layout.all(ids::ATTACHMENTS).copied().collect::<Vec<_>>() {
+        found.extend(Attachment::read_all(&mut reader, &header)?);
+    }
+    Ok(found)
+}
+
 /// The header elements, and the streams made from tracks and attachments.
 struct Header {
     info: SegmentInfo,

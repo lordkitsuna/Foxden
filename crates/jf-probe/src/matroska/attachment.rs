@@ -20,6 +20,8 @@ pub struct Attachment {
     pub mime_type: Option<String>,
     pub description: Option<String>,
     pub data_size: u64,
+    /// Where the file's data starts in the Matroska file.
+    pub data_start: u64,
     /// An image's data: whole up to `IMAGE_LIMIT`, else its start (for
     /// the size, past EXIF and ICC segments).
     pub image_data: Vec<u8>,
@@ -52,12 +54,11 @@ impl Attachment {
                 continue;
             }
             let mut attachment = Self::default();
-            let mut data_start = 0;
             for child in reader.children(&file)? {
                 match child.id {
                     ids::FILE_DATA => {
                         attachment.data_size = child.size.unwrap_or(0);
-                        data_start = child.data_start;
+                        attachment.data_start = child.data_start;
                     }
                     ids::FILE_UID => attachment.uid = element::unsigned(&reader.data(&child, 8)?),
                     ids::FILE_NAME => {
@@ -85,7 +86,7 @@ impl Attachment {
                 } else {
                     IMAGE_HEAD_LIMIT
                 };
-                attachment.image_data = reader.read_at(data_start, wanted)?;
+                attachment.image_data = reader.read_at(attachment.data_start, wanted)?;
             }
             found.push(attachment);
         }

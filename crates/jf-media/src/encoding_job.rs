@@ -3,6 +3,8 @@
 //! `AttachMediaSourceInfo`, `TryStreamCopy` and output parameters) as far
 //! as deciding copies and describing the output needs.
 
+use std::path::PathBuf;
+
 use jf_core::MediaStream;
 use jf_core::MediaStreamType;
 
@@ -49,6 +51,19 @@ pub struct EncoderOptions {
     pub tonemapx: bool,
 }
 
+/// A text subtitle being burnt in, as the caller found it before ffmpeg
+/// starts (`GetSubtitleFilePath`, `GetSubtitleFileCharacterSet`,
+/// `GetAttachmentFolderPath`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TextSubtitleFile {
+    /// The file `subtitles=` reads: the cached track or the sidecar.
+    pub path: PathBuf,
+    /// A sidecar's character set (`charenc`).
+    pub charset: Option<String>,
+    /// The media source's attachment folder (`fontsdir`).
+    pub fonts: PathBuf,
+}
+
 /// A streaming request's job state.
 #[derive(Debug, Clone)]
 pub struct EncodingJob {
@@ -73,6 +88,8 @@ pub struct EncodingJob {
     pub bitstream_options: BitstreamOptions,
     /// The ffmpeg found tone maps in software (`tonemapx`).
     pub tonemapx: bool,
+    /// The text subtitle burnt in, once the caller has found its file.
+    pub text_subtitle_file: Option<TextSubtitleFile>,
 }
 
 impl EncodingJob {
@@ -136,6 +153,7 @@ impl EncodingJob {
             output_audio_channels: None,
             bitstream_options: encoders.bitstream_options,
             tonemapx: encoders.tonemapx,
+            text_subtitle_file: None,
         };
         job.decide(permissions);
         job
@@ -317,6 +335,34 @@ impl EncodingJob {
         let subtitle = self.subtitle_stream.as_ref()?;
         (self.encodes_subtitle() && !subtitle_format::is_text_subtitle_stream(subtitle))
             .then_some(subtitle)
+    }
+
+    /// The text subtitle burnt in, if any (its file comes from the caller).
+    #[must_use]
+    pub fn burnt_text_subtitle(&self) -> Option<&MediaStream> {
+        let subtitle = self.subtitle_stream.as_ref()?;
+        (self.encodes_subtitle() && subtitle_format::is_text_subtitle_stream(subtitle))
+            .then_some(subtitle)
+    }
+
+    /// The seconds burnt-in text subtitles are shifted by
+    /// (`setpts`/`asetpts`): the start, rounded half to even, for
+    /// progressive streams that do not copy timestamps; none otherwise.
+    #[must_use]
+    pub fn subtitle_shift_seconds(&self) -> Option<i64> {
+        let copies_timestamps =
+            self.request.copy_timestamps || self.transcoding != TranscodingJobKind::Progressive;
+        if copies_timestamps {
+            return None;
+        }
+        #[expect(
+            clippy::cast_precision_loss,
+            reason = "TimeSpan.TotalSeconds is a double"
+        )]
+        let seconds = self.request.start_time_ticks.unwrap_or(0) as f64 / 10_000_000.0;
+        #[expect(clippy::cast_possible_truncation, reason = "Math.Round of seconds")]
+        let rounded = seconds.round_ties_even() as i64;
+        Some(rounded)
     }
 
     /// Whether the audio is copied.

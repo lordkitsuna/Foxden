@@ -9,6 +9,7 @@ mod app_state;
 mod authorized;
 mod branding_options;
 mod branding_routes;
+mod burn_in_files;
 mod by_name_image_routes;
 mod by_name_routes;
 mod client_fields;

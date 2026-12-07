@@ -23,5 +23,7 @@ mod matroska_track;
 mod matroska_video;
 mod segment_layout;
 
+pub use attachment::Attachment;
 pub use matroska_demuxer::MatroskaDemuxer;
+pub use matroska_probe::attachments;
 pub use matroska_probe::probe;

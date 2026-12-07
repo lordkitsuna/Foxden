@@ -28,6 +28,7 @@ use jf_core::md5_guid;
 use jf_core::mime_types;
 use jf_media::EncodingJob;
 use jf_media::command_line::CommandLine;
+use jf_media::ffmpeg_binary::FfmpegBinary;
 use jf_media::ffmpeg_command::FfmpegCommand;
 use jf_media::job_pacing::InputProtocol;
 use jf_media::job_pacing::JobPacing;
@@ -47,6 +48,7 @@ use tokio::time::Sleep;
 
 use crate::ApiError;
 use crate::AppState;
+use crate::burn_in_files;
 use crate::encoding_settings::EncodingSettings;
 use crate::stream_routes;
 
@@ -150,29 +152,7 @@ pub(crate) async fn transcode(
     let running = if tokio::fs::try_exists(&output).await.unwrap_or(false) {
         manager.begin_request(&output, TranscodingJobKind::Progressive)
     } else {
-        let mut settings = EncodingSettings::read(&state.config).transcode();
-        let learning = if call.video {
-            state.plan_preset(job, EncoderPreset::Superfast, None, &mut settings)
-        } else {
-            None
-        };
-        let line = CommandLine {
-            job,
-            settings: &settings,
-            ffmpeg_version: &ffmpeg.version,
-        };
-        let arguments = if call.video {
-            line.progressive_video(&output, EncoderPreset::Superfast)
-        } else {
-            line.progressive_audio(&output, container)
-        };
-        let mut start = job_start(state, job, &output, arguments).await;
-        start.learning = learning;
-        let started = manager.start(&ffmpeg, start).await.map_err(|error| {
-            tracing::error!("{error}");
-            ApiError::Exception(StatusCode::INTERNAL_SERVER_ERROR)
-        })?;
-        Some(started)
+        Some(Box::pin(start_job(&call, job, container, &output, &ffmpeg)).await?)
     };
     let file = tokio::fs::File::open(&output)
         .await
@@ -191,6 +171,46 @@ pub(crate) async fn transcode(
         Body::from_stream(tokio_util::io::ReaderStream::new(reader)),
         &content_type,
     )
+}
+
+/// Starts ffmpeg writing `output` (subtitle files and fonts made ready
+/// first, the preset planned).
+async fn start_job(
+    call: &ProgressiveCall<'_>,
+    job: &EncodingJob,
+    container: &str,
+    output: &Path,
+    ffmpeg: &FfmpegBinary,
+) -> Result<Arc<TranscodingJob>, ApiError> {
+    let state = call.state;
+    let prepared = Box::pin(burn_in_files::prepare(state, job)).await?;
+    let job = prepared.as_deref().unwrap_or(job);
+    let mut settings = EncodingSettings::read(&state.config).transcode();
+    let learning = if call.video {
+        state.plan_preset(job, EncoderPreset::Superfast, None, &mut settings)
+    } else {
+        None
+    };
+    let line = CommandLine {
+        job,
+        settings: &settings,
+        ffmpeg_version: &ffmpeg.version,
+    };
+    let arguments = if call.video {
+        line.progressive_video(output, EncoderPreset::Superfast)
+    } else {
+        line.progressive_audio(output, container)
+    };
+    let mut start = job_start(state, job, output, arguments).await;
+    start.learning = learning;
+    state
+        .transcodes
+        .start(ffmpeg, start)
+        .await
+        .map_err(|error| {
+            tracing::error!("{error}");
+            ApiError::Exception(StatusCode::INTERNAL_SERVER_ERROR)
+        })
 }
 
 /// `FileStreamResult`: 200 with the type and `Accept-Ranges: none`.
