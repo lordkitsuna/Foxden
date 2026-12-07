@@ -28,6 +28,7 @@ fn the_startup_option_wins() {
         BitstreamOptions::all(),
         "jellyfin-ffmpeg 7 removes Dolby Vision and HDR10+ metadata"
     );
+    assert!(found.tonemapx_supported, "jellyfin-ffmpeg has tonemapx");
     assert!(
         found.version.as_slice() >= [4, 4].as_slice(),
         "{:?}",

@@ -738,8 +738,18 @@ SQL were never affected.
 - `TranscodeSettings` carries `FFmpeg:analyzeduration` (200M) and
   `FFmpeg:probesize` (1G), Jellyfin's startup-configuration defaults;
   disc folders (`VideoType` DVD/Blu-ray concat inputs) are not built yet.
-- Not yet: 3D frame packing scale filters, tone mapping and burn-in
-  (P12.4), `-map` options of overlays.
+- Not yet: 3D frame packing scale filters, burn-in (P12.4b), `-map`
+  options of overlays.
+- Software tone mapping (`IsSwTonemapAvailable`, P12.4a) does not look at
+  `EnableTonemapping` (that switch is for hardware): every software
+  encode of an HDR source of 10 bits or more is tone mapped when the
+  ffmpeg found lists `tonemapx` (`FfmpegBinary::tonemapx_supported`,
+  from `ffmpeg -filters`). The chain is `setparams` with the source's
+  HDR properties, deinterlace, scale, then `tonemapx` to BT.709 in
+  yuv420p instead of `format=yuv420p`. `TonemappingParam` is left out
+  when 0 and `TonemappingRange` when `auto`; numbers print as .NET
+  prints doubles (100, 0.5). Missing `encoding.toml` keys take Jellyfin's
+  defaults (bt2390, peak 100).
 - Video copies that must drop Dolby Vision or HDR10+ metadata for the
   client (`HdrMetadataRemoval`, P12.3b2) are allowed only when the ffmpeg
   found has the filter options (`BitstreamOptions`, probed with
@@ -803,7 +813,10 @@ SQL were never affected.
   a 10-minute source and jumps to segment 290.
 - Preset changes during playback (ADR 0025, `preset_step`,
   `change_preset`) are judged on segment requests, also for segments
-  already written (the usual case when the encoder runs ahead). The
+  already written (the usual case when the encoder runs ahead). The old
+  job can write past the chosen segment between the decision and the
+  kill, so every segment from it on is deleted after the kill: a stale
+  next segment makes `wait_until_complete` serve a half-written one. The
   restart is a seek restart at the segment being written; its start
   time is the requested segment's plus whole segment lengths (only
   equal-length plans transcode). x264 presets write different picture

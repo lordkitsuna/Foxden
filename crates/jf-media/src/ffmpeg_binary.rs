@@ -65,6 +65,8 @@ pub struct FfmpegBinary {
     pub pause_key_supported: bool,
     /// The bitstream filter options it has (dynamic HDR metadata removal).
     pub bitstream_options: BitstreamOptions,
+    /// It has jellyfin-ffmpeg's `tonemapx` filter (software tone mapping).
+    pub tonemapx_supported: bool,
 }
 
 /// The keys that pause and resume a running ffmpeg.
@@ -118,6 +120,7 @@ impl FfmpegBinary {
             version,
             pause_key_supported,
             bitstream_options: BitstreamOptions::probe(path),
+            tonemapx_supported: has_filter(path, "tonemapx"),
         })
     }
 
@@ -140,6 +143,27 @@ impl FfmpegBinary {
             None
         }
     }
+}
+
+/// Whether `ffmpeg -filters` lists `filter` (`GetFFmpegFilters`;
+/// blocking).
+fn has_filter(path: &str, filter: &str) -> bool {
+    let Ok(output) = Command::new(path)
+        .args(["-hide_banner", "-filters"])
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+    else {
+        return false;
+    };
+    let text = String::from_utf8_lossy(&output.stdout);
+    let found = text
+        .lines()
+        .any(|line| line.split_whitespace().nth(1) == Some(filter));
+    if !found {
+        tracing::warn!(filter, "ffmpeg filter not available");
+    }
+    found
 }
 
 /// `CheckSupportedRuntimeKey`: runs a null encode, asks for the key help
@@ -311,6 +335,7 @@ mod tests {
             version,
             pause_key_supported,
             bitstream_options: BitstreamOptions::default(),
+            tonemapx_supported: false,
         };
         let keys = |found: FfmpegBinary| found.pause_keys().map(|keys| (keys.pause, keys.resume));
         assert_eq!(keys(binary(vec![7, 1, 4], true)), Some(("p", "u")));

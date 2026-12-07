@@ -282,7 +282,7 @@ async fn preset_step(
 
 /// Restarts the playback's encode at segment `step.at` with the new
 /// preset, as a seek restart does: the jobs stop keeping their files and
-/// the segment being written is dropped.
+/// the segments from `step.at` on are dropped.
 async fn change_preset(
     call: &HlsCall,
     job: &EncodingJob,
@@ -307,7 +307,12 @@ async fn change_preset(
             JobFiles::Keep,
         )
         .await;
-    let _ = tokio::fs::remove_file(output.segment(step.at)).await;
+    // The old job may have gone past `at` before it stopped: a later
+    // segment left behind would make `at` look complete too early.
+    let mut index = step.at;
+    while tokio::fs::remove_file(output.segment(index)).await.is_ok() {
+        index += 1;
+    }
     // Segments before the last are all of the regular length, and `at`
     // is not before the requested one.
     let mut restarted = job.clone();

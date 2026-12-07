@@ -298,6 +298,7 @@ pub fn with_ffmpeg_found(state: &mut AppState) {
         version: vec![7, 1, 4],
         pause_key_supported: true,
         bitstream_options: jf_media::bitstream_options::BitstreamOptions::all(),
+        tonemapx_supported: true,
     });
 }
 

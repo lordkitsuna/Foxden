@@ -9,10 +9,13 @@ use jf_media::command_line::TranscodeSettings;
 use jf_media::down_mix_algorithm::DownMixAlgorithm;
 use jf_media::job_pacing::PacingSettings;
 use jf_media::video_arguments;
+use jf_media::video_arguments::ToneMapping;
 use jf_media::video_arguments::VideoEncodingSettings;
 use jf_model::generated::enums::DeinterlaceMethod;
 use jf_model::generated::enums::DownMixStereoAlgorithms;
 use jf_model::generated::enums::EncoderPreset;
+use jf_model::generated::enums::TonemappingAlgorithm;
+use jf_model::generated::enums::TonemappingRange;
 use serde::Deserialize;
 
 use crate::ConfigStore;
@@ -35,6 +38,11 @@ pub struct EncodingSettings {
     pub throttle_delay_seconds: Option<i32>,
     pub enable_segment_deletion: Option<bool>,
     pub segment_keep_seconds: Option<i32>,
+    pub tonemapping_algorithm: Option<TonemappingAlgorithm>,
+    pub tonemapping_desat: Option<f64>,
+    pub tonemapping_peak: Option<f64>,
+    pub tonemapping_param: Option<f64>,
+    pub tonemapping_range: Option<TonemappingRange>,
 }
 
 impl EncodingSettings {
@@ -78,6 +86,7 @@ impl EncodingSettings {
                     .deinterlace_double_rate
                     .unwrap_or(video_defaults.deinterlace_double_rate),
                 x264_reference_frames: None,
+                tone_mapping: self.tone_mapping(),
             },
             encoding_thread_count: self
                 .encoding_thread_count
@@ -121,6 +130,26 @@ fn down_mix(algorithm: DownMixStereoAlgorithms) -> DownMixAlgorithm {
     }
 }
 
+impl EncodingSettings {
+    /// The `Tonemapping*` options, Jellyfin's defaults for missing keys.
+    fn tone_mapping(&self) -> ToneMapping {
+        let defaults = ToneMapping::default();
+        ToneMapping {
+            algorithm: self
+                .tonemapping_algorithm
+                .map_or(defaults.algorithm, TonemappingAlgorithm::as_str),
+            desat: self.tonemapping_desat.unwrap_or(defaults.desat),
+            peak: self.tonemapping_peak.unwrap_or(defaults.peak),
+            param: self.tonemapping_param.unwrap_or(defaults.param),
+            range: match self.tonemapping_range {
+                Some(TonemappingRange::Tv) => Some("tv"),
+                Some(TonemappingRange::Pc) => Some("pc"),
+                Some(TonemappingRange::Auto) | None => None,
+            },
+        }
+    }
+}
+
 fn preset(preset: EncoderPreset) -> video_arguments::EncoderPreset {
     use video_arguments::EncoderPreset as Ours;
     match preset {
@@ -141,6 +170,7 @@ fn preset(preset: EncoderPreset) -> video_arguments::EncoderPreset {
 #[cfg(test)]
 mod tests {
     use jf_media::down_mix_algorithm::DownMixAlgorithm;
+    use jf_media::video_arguments::ToneMapping;
 
     use super::EncodingSettings;
 
@@ -172,5 +202,20 @@ mod tests {
         assert!((settings.audio.down_mix_boost - 1.0).abs() < f64::EPSILON);
         assert_eq!(settings.video.h264_crf, 20);
         assert!(given.pacing().enable_throttling);
+    }
+
+    #[test]
+    fn tone_mapping_options() {
+        let empty: EncodingSettings = toml::from_str("").expect("empty");
+        assert_eq!(empty.transcode().video.tone_mapping, ToneMapping::default());
+        let given: EncodingSettings = toml::from_str(
+            "TonemappingAlgorithm = \"hable\"\nTonemappingRange = \"tv\"\nTonemappingPeak = 1000.0\nTonemappingParam = 0.3\n",
+        )
+        .expect("given");
+        let tone = given.transcode().video.tone_mapping;
+        assert_eq!((tone.algorithm, tone.range), ("hable", Some("tv")));
+        assert!((tone.peak - 1000.0).abs() < f64::EPSILON);
+        assert!((tone.param - 0.3).abs() < f64::EPSILON);
+        assert!(tone.desat.abs() < f64::EPSILON, "Jellyfin's 0");
     }
 }

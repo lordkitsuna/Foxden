@@ -321,6 +321,9 @@ P12.3b2 handles dynamic HDR metadata on copies (jf-media
 `HdrMetadataRemoval`, `BitstreamOptions` probed from ffmpeg): copies that
 must drop Dolby Vision or HDR10+ metadata go to ffmpeg with the removal
 filters, and Dolby Vision clients get `dvh1`/`dav1` tags. P12.3b is done.
+P12.4 is split into a and b. P12.4a tone maps HDR sources in software
+encodes with jellyfin-ffmpeg's `tonemapx` (the `Tonemapping*` encoding
+options; `FfmpegBinary::tonemapx_supported`).
 Phase 7 (library scanning) is in progress: P7.0 gives jf-db a scan
 write path: batch saves (`ItemRepository::save_many`) and ancestor writes
 (`save_ancestors`, subtree moves in `set_ancestors`) that rewrite only
@@ -374,6 +377,8 @@ for P20.9. ADR 0012: wire shape stays exact, values parsed from user data
 may be corrected.
 
 ## Next
-P12.4: software tone mapping (jellyfin-ffmpeg `tonemapx`) and subtitle
-burn-in arguments. Then P12.3a6 (segment-parallel encoding) once a
-many-core host can benchmark it (docs/performance.md), and milestone M4.
+P12.4b: subtitle burn-in (text subtitles through `subtitles=` with fonts,
+picture subtitles through `overlay`, the `-map` options and the
+`asetpts` shift). Then milestone M4 (check in with the user), and
+P12.3a6 (segment-parallel encoding) once a many-core host can benchmark
+it (docs/performance.md).

@@ -17,6 +17,7 @@ use jf_media::encoding_job::TranscodePermissions;
 use jf_media::transcoding_job::TranscodingJobKind;
 use jf_media::video_arguments::DeinterlaceMethod;
 use jf_media::video_arguments::EncoderPreset;
+use jf_media::video_arguments::ToneMapping;
 use jf_media::video_arguments::VideoArguments;
 use jf_media::video_arguments::VideoEncodingSettings;
 use jf_probe::ProbedFile;
@@ -411,5 +412,92 @@ fn fixtures_encode() {
     assert_eq!(
         probe(&tools, &output, "stream=width,height"),
         "height=112\nwidth=64\n"
+    );
+}
+
+/// A 10-bit 1080p HEVC stream with `transfer` (PQ or HLG) in BT.2020.
+fn hdr_1080p(transfer: &str) -> MediaStream {
+    let mut video = hevc_1080p();
+    video.profile = Some("Main 10".to_owned());
+    video.video.pixel_format = Some("yuv420p10le".to_owned());
+    video.video.color_transfer = Some(transfer.to_owned());
+    video.video.color_primaries = Some("bt2020".to_owned());
+    video.video.color_space = Some("bt2020nc".to_owned());
+    video
+}
+
+fn tone_mapping_job(stream: MediaStream, tonemapx: bool) -> EncodingJob {
+    let mut source = MediaSource::new("abc".to_owned());
+    source.container = Some("mkv".to_owned());
+    source.run_time_ticks = Some(130_000_000);
+    source.streams = vec![stream];
+    let permissions = TranscodePermissions {
+        video: true,
+        audio: true,
+    };
+    let encoders = EncoderOptions {
+        tonemapx,
+        ..EncoderOptions::default()
+    };
+    EncodingJob::new(
+        high_41(),
+        source,
+        true,
+        TranscodingJobKind::Hls,
+        "m3u8",
+        permissions,
+        encoders,
+    )
+}
+
+/// The `-vf` value of `words`.
+fn video_filters(words: &[String]) -> String {
+    let position = words.iter().position(|word| word == "-vf").expect("-vf");
+    words[position + 1].clone()
+}
+
+#[test]
+fn hdr_is_tone_mapped_with_tonemapx() {
+    let scale = "scale=trunc(min(max(iw\\,ih*a)\\,1280)/2)*2:trunc(ow/a/2)*2";
+    let pq = tone_mapping_job(hdr_1080p("smpte2084"), true);
+    assert_eq!(
+        video_filters(&arguments(&pq).hls(6, false, "mp4")),
+        format!(
+            "setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,{scale},tonemapx=tonemap=bt2390:desat=0:peak=100:t=bt709:m=bt709:p=bt709:format=yuv420p"
+        )
+    );
+    let hlg = tone_mapping_job(hdr_1080p("arib-std-b67"), true);
+    let tuned = VideoArguments {
+        settings: VideoEncodingSettings {
+            tone_mapping: ToneMapping {
+                algorithm: "hable",
+                desat: 0.5,
+                peak: 1000.0,
+                param: 0.3,
+                range: Some("tv"),
+            },
+            ..VideoEncodingSettings::default()
+        },
+        ..arguments(&hlg)
+    };
+    assert_eq!(
+        video_filters(&tuned.hls(6, false, "mp4")),
+        format!(
+            "setparams=color_primaries=bt2020:color_trc=arib-std-b67:colorspace=bt2020nc,{scale},tonemapx=tonemap=hable:desat=0.5:peak=1000:t=bt709:m=bt709:p=bt709:format=yuv420p:param=0.3:range=tv"
+        )
+    );
+    let without = tone_mapping_job(hdr_1080p("smpte2084"), false);
+    assert_eq!(
+        video_filters(&arguments(&without).hls(6, false, "mp4")),
+        format!("{SDR},{scale},format=yuv420p"),
+        "no tonemapx in this ffmpeg"
+    );
+    let mut eight_bit = hdr_1080p("smpte2084");
+    eight_bit.video.pixel_format = Some("yuv420p".to_owned());
+    let eight_bit = tone_mapping_job(eight_bit, true);
+    assert_eq!(
+        video_filters(&arguments(&eight_bit).hls(6, false, "mp4")),
+        format!("{SDR},{scale},format=yuv420p"),
+        "8-bit sources are not tone mapped"
     );
 }

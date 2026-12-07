@@ -43,6 +43,8 @@ pub struct EncoderOptions {
     pub allow_av1_encoding: bool,
     /// What the ffmpeg found can remove from copies (none without one).
     pub bitstream_options: BitstreamOptions,
+    /// The ffmpeg found tone maps in software (`tonemapx`).
+    pub tonemapx: bool,
 }
 
 /// A streaming request's job state.
@@ -67,6 +69,8 @@ pub struct EncodingJob {
     pub output_audio_channels: Option<i32>,
     /// What the ffmpeg found can remove from a video copy.
     pub bitstream_options: BitstreamOptions,
+    /// The ffmpeg found tone maps in software (`tonemapx`).
+    pub tonemapx: bool,
 }
 
 impl EncodingJob {
@@ -129,6 +133,7 @@ impl EncodingJob {
             output_audio_bitrate: None,
             output_audio_channels: None,
             bitstream_options: encoders.bitstream_options,
+            tonemapx: encoders.tonemapx,
         };
         job.decide(permissions);
         job

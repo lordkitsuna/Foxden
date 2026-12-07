@@ -1003,6 +1003,13 @@ are replaced by the GPU pipeline (Phase 16).
     and the Dolby Vision tags (`dvh1`/`hvc1`/`dav1`, `-strict -2`).
 - P12.4 Software tone mapping (jellyfin-ffmpeg `tonemapx`) and subtitle
   burn-in arguments.
+  - P12.4a Software tone mapping: `IsSwTonemapAvailable` (10-bit HDR,
+    an ffmpeg with `tonemapx`), the HDR input properties and the
+    `tonemapx` filter with the `Tonemapping*` encoding options.
+  - P12.4b Subtitle burn-in: text subtitles (`subtitles=` with fonts and
+    the fallback font folder, ADR 0022 charsets), picture subtitles
+    (`overlay` in `-filter_complex`), `GetNegativeMapArgsByFilters`, the
+    `-map` options of overlays and the subtitle `asetpts` shift.
 - P12.3a6 Segment-parallel software encoding (ADR 0024), moved after
   P12.4: it needs a host with many cores to benchmark on (on the 2-core
   dev container two workers only doubled the time to the first segment,

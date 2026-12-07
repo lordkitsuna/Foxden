@@ -2615,3 +2615,22 @@ commit hashes here; `git log --oneline` has them.
   every filter run through jellyfin-ffmpeg; the options found on
   jellyfin-ffmpeg; an HLS fMP4 copy of a Dolby Vision 8.1 source tagged
   `dvh1` for a Dolby Vision client and `hvc1` for an HDR10 one.
+
+## P12.4a: software tone mapping
+- PLAN.md splits P12.4 into a (tone mapping) and b (subtitle burn-in).
+- jf-media `FfmpegBinary::tonemapx_supported` (`ffmpeg -filters`),
+  carried by `EncoderOptions`/`EncodingJob::tonemapx`.
+- jf-media `VideoArguments::filters`: `IsSwTonemapAvailable` (HDR of 10
+  bits or more, `video_color_bit_depth`), the HDR input `setparams`
+  (`GetInputHdrParam`) and `tonemapx` with `ToneMapping` (the
+  `Tonemapping*` options) in place of `format=yuv420p`.
+- jf-api `EncodingSettings` reads `TonemappingAlgorithm`, `Desat`, `Peak`,
+  `Param` and `Range` with Jellyfin's defaults.
+- Tests: the filter chains for PQ and HLG, tuned options, no `tonemapx`,
+  8-bit sources; the settings mapping; an HDR10 HEVC source played by an
+  SDR H.264 client through HLS comes out as 8-bit BT.709.
+- Fixed a race in P12.3a7b's preset changes: the old job could finish
+  the chosen segment and start the next before it stopped, and that
+  stale next segment let a half-written segment be served (a 0.6 s gap
+  under load). Every segment from the restart point on is now deleted
+  after the kill.

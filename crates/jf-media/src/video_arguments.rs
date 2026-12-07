@@ -17,6 +17,7 @@ use crate::encoding_job::EncodingJob;
 use crate::hdr_metadata_removal::HdrMetadataRemoval;
 use crate::subtitle_format;
 use crate::video_range;
+use crate::video_range::VideoRange;
 
 /// Jellyfin's H.264 profile names (`_videoProfilesH264`).
 const H264_PROFILES: [&str; 8] = [
@@ -122,8 +123,34 @@ pub enum DeinterlaceMethod {
     Bwdif,
 }
 
+/// The `Tonemapping*` encoding options software tone mapping reads.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ToneMapping {
+    /// `TonemappingAlgorithm` as `tonemapx` names it.
+    pub algorithm: &'static str,
+    pub desat: f64,
+    pub peak: f64,
+    /// Left out when 0.
+    pub param: f64,
+    /// `TonemappingRange` `tv` or `pc`; `None` for `auto`.
+    pub range: Option<&'static str>,
+}
+
+impl Default for ToneMapping {
+    /// Jellyfin's defaults.
+    fn default() -> Self {
+        Self {
+            algorithm: "bt2390",
+            desat: 0.0,
+            peak: 100.0,
+            param: 0.0,
+            range: None,
+        }
+    }
+}
+
 /// The `EncodingOptions` the video arguments read.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct VideoEncodingSettings {
     /// `EncoderPreset`; `None` takes the caller's default.
     pub encoder_preset: Option<EncoderPreset>,
@@ -135,6 +162,7 @@ pub struct VideoEncodingSettings {
     /// change during playback keeps the stream's parameter sets (ADR
     /// 0025); `None`: the preset's own.
     pub x264_reference_frames: Option<u32>,
+    pub tone_mapping: ToneMapping,
 }
 
 impl Default for VideoEncodingSettings {
@@ -147,6 +175,7 @@ impl Default for VideoEncodingSettings {
             deinterlace_method: DeinterlaceMethod::Yadif,
             deinterlace_double_rate: false,
             x264_reference_frames: None,
+            tone_mapping: ToneMapping::default(),
         }
     }
 }
@@ -452,19 +481,52 @@ impl VideoArguments<'_> {
         let Some(stream) = &self.job.video_stream else {
             return Vec::new();
         };
+        let tone_map = self.tone_maps(stream);
         let mut filters = Vec::new();
         if let Some(rate) = self.framerate() {
             filters.push(format!("fps={rate}"));
         }
-        filters.push(SDR_PROPERTIES.to_owned());
+        if tone_map {
+            filters.push(hdr_input_properties(stream).to_owned());
+        } else {
+            filters.push(SDR_PROPERTIES.to_owned());
+        }
         if stream.video.is_interlaced {
             filters.push(self.deinterlace_filter(stream));
         }
         if let Some(scale) = self.scale_filter() {
             filters.push(scale);
         }
-        filters.push("format=yuv420p".to_owned());
+        if tone_map {
+            filters.push(self.tonemapx_filter());
+        } else {
+            filters.push("format=yuv420p".to_owned());
+        }
         vec!["-vf".to_owned(), filters.join(",")]
+    }
+
+    /// `IsSwTonemapAvailable`: HDR of 10 bits or more, and an ffmpeg with
+    /// `tonemapx` (Jellyfin's `EnableTonemapping` is for hardware only).
+    fn tone_maps(&self, stream: &MediaStream) -> bool {
+        let (range, _) = video_range::video_color_range(stream);
+        self.job.tonemapx && video_color_bit_depth(stream) >= 10 && range == VideoRange::Hdr
+    }
+
+    /// The `tonemapx` filter to BT.709 in yuv420p (also what Dolby
+    /// Vision reshaping needs).
+    fn tonemapx_filter(&self) -> String {
+        let tone = self.settings.tone_mapping;
+        let mut filter = format!(
+            "tonemapx=tonemap={}:desat={}:peak={}:t=bt709:m=bt709:p=bt709:format=yuv420p",
+            tone.algorithm, tone.desat, tone.peak
+        );
+        if tone.param != 0.0 {
+            filter.push_str(&format!(":param={}", tone.param));
+        }
+        if let Some(range) = tone.range {
+            filter.push_str(&format!(":range={range}"));
+        }
+        filter
     }
 
     /// `GetSwDeinterlaceFilter`: double rate only up to 30 fps.
@@ -622,6 +684,40 @@ impl VideoArguments<'_> {
         }
         arguments.extend(self.quality(encoder, default_preset));
         arguments
+    }
+}
+
+/// `GetInputHdrParam`: the source's HDR properties, for `tonemapx`.
+fn hdr_input_properties(stream: &MediaStream) -> &'static str {
+    if stream
+        .video
+        .color_transfer
+        .as_deref()
+        .is_some_and(|transfer| transfer.eq_ignore_ascii_case("arib-std-b67"))
+    {
+        "setparams=color_primaries=bt2020:color_trc=arib-std-b67:colorspace=bt2020nc"
+    } else {
+        "setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc"
+    }
+}
+
+/// `GetVideoColorBitDepth`: the stream's bit depth, else its pixel
+/// format's (8 for others).
+#[must_use]
+pub fn video_color_bit_depth(stream: &MediaStream) -> i32 {
+    if let Some(depth) = stream.bit_depth {
+        return depth;
+    }
+    let format = stream
+        .video
+        .pixel_format
+        .as_deref()
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    match format.as_str() {
+        "yuv420p10le" | "yuv422p10le" | "yuv444p10le" => 10,
+        "yuv420p12le" | "yuv422p12le" | "yuv444p12le" => 12,
+        _ => 8,
     }
 }
 

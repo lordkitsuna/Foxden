@@ -181,15 +181,15 @@ impl AppState {
     }
 
     /// The encoders' options for streaming jobs: what the ffmpeg found
-    /// can remove from video copies.
+    /// can remove from video copies and whether it tone maps.
     #[must_use]
     pub fn encoder_options(&self) -> EncoderOptions {
+        let found = self.ffmpeg.as_ref();
         EncoderOptions {
-            bitstream_options: self
-                .ffmpeg
-                .as_ref()
+            bitstream_options: found
                 .map(|found| found.bitstream_options)
                 .unwrap_or_default(),
+            tonemapx: found.is_some_and(|found| found.tonemapx_supported),
             ..EncoderOptions::default()
         }
     }
