@@ -231,10 +231,11 @@ SQL were never affected.
 ## Metadata refreshes (`RefreshScope`)
 - A refresh is a library scan with `ScanSettings.refresh` naming the
   refreshed items (each scope's root and every item with it among its
-  ancestors); the coordinator passes every queued scope to every
-  library, so a root, user-root or library refresh covers all of its
-  items and a scope from another library matches nothing. A refresh
-  request therefore walks every library (incremental, but not free).
+  ancestors). A scan woken only by refreshes scans just the libraries
+  holding the refreshed items (the item's `top_parent_id`, or the
+  library itself); a refresh of the root, a user root or an item not
+  found scans every library. Full scan requests (`request_scan`, the
+  interval, the library monitor) always cover every library.
 - Forced NFO reads go through the same merge as a changed NFO
   (`apply_local_metadata`: the NFO's values win, the stored ones fill the
   rest, locked fields stay); only `ReplaceAllMetadata` uses

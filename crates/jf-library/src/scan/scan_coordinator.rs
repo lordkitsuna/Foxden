@@ -3,7 +3,8 @@
 //! default) and on request, and tracks each library's refresh state.
 //!
 //! A request made while a scan runs is served by the next scan, so a
-//! change seen mid-scan is never lost.
+//! change seen mid-scan is never lost. A scan woken only by metadata
+//! refreshes covers just the libraries holding the refreshed items.
 
 use std::collections::HashMap;
 use std::collections::HashSet;
@@ -11,10 +12,13 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::PoisonError;
+use std::sync::atomic::AtomicBool;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use chrono::Utc;
 use jf_core::ItemId;
+use jf_core::Library;
 use jf_core::PathCase;
 use jf_db::Database;
 use tokio::sync::watch;
@@ -108,6 +112,8 @@ pub struct ScanCoordinator {
     progress: Mutex<Progress>,
     /// Metadata refreshes the next scan runs.
     refreshes: Mutex<Vec<RefreshScope>>,
+    /// Whether a full scan was asked for since the last one started.
+    full_scan: AtomicBool,
 }
 
 impl std::fmt::Debug for ScanCoordinator {
@@ -129,11 +135,18 @@ impl ScanCoordinator {
             completed: watch::Sender::new(0),
             progress: Mutex::new(Progress::default()),
             refreshes: Mutex::new(Vec::new()),
+            full_scan: AtomicBool::new(false),
         }
     }
 
     /// Asks for a full scan soon; returns the request's number.
     pub fn request_scan(&self) -> u64 {
+        self.full_scan.store(true, Ordering::SeqCst);
+        self.next_ticket()
+    }
+
+    /// Wakes the scan loop; the request's number.
+    fn next_ticket(&self) -> u64 {
         let mut ticket = 0;
         self.requested.send_modify(|count| {
             *count += 1;
@@ -150,15 +163,15 @@ impl ScanCoordinator {
     }
 
     /// Asks for a metadata refresh of an item and the items below it,
-    /// run by the next scan of every library (one not holding the item
-    /// matches nothing); returns the request's number
-    /// (`POST /Items/{itemId}/Refresh` answers at once).
+    /// run by a scan of the library holding it (every library for the
+    /// root, a user root or an item not found); returns the request's
+    /// number (`POST /Items/{itemId}/Refresh` answers at once).
     pub fn request_refresh(&self, scope: RefreshScope) -> u64 {
         self.refreshes
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .push(scope);
-        self.request_scan()
+        self.next_ticket()
     }
 
     /// The refreshes waiting for the next scan, oldest first.
@@ -203,10 +216,11 @@ impl ScanCoordinator {
             // A request made before this loop subscribed (or during the
             // last scan) is still pending: serve it at once.
             let pending = *requests.borrow() > *self.completed.borrow();
+            let mut timer_fired = false;
             if !pending {
                 tokio::select! {
                 () = shutdown.cancelled() => return,
-                () = tokio::time::sleep(interval) => {}
+                () = tokio::time::sleep(interval) => timer_fired = true,
                 changed = requests.changed() => {
                     if changed.is_err() {
                         return;
@@ -218,7 +232,8 @@ impl ScanCoordinator {
                 return;
             }
             let ticket = *requests.borrow_and_update();
-            if let Err(error) = self.scan_all().await {
+            let full = self.full_scan.swap(false, Ordering::SeqCst) || timer_fired;
+            if let Err(error) = self.scan_all(full).await {
                 tracing::error!(%error, "library scan failed");
             }
             self.completed
@@ -238,7 +253,7 @@ impl ScanCoordinator {
 
     /// Removes deleted libraries' items, scans every library, then brings
     /// the by-name items (genres, studios, people, artists) up to date.
-    async fn scan_all(&self) -> Result<(), LibraryError> {
+    async fn scan_all(&self, full: bool) -> Result<(), LibraryError> {
         let config = (self.config)();
         let refreshes = std::mem::take(
             &mut *self
@@ -246,7 +261,13 @@ impl ScanCoordinator {
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner),
         );
-        let libraries = self.database.libraries().all().await?;
+        if !full && refreshes.is_empty() {
+            return Ok(());
+        }
+        let mut libraries = self.database.libraries().all().await?;
+        if !full && let Some(held) = self.holding_libraries(&libraries, &refreshes).await? {
+            libraries.retain(|library| held.contains(&library.id));
+        }
         scan::remove_deleted_libraries(&self.database).await?;
         self.lock().queued = libraries.iter().map(|library| library.id).collect();
         for library in &libraries {
@@ -281,6 +302,29 @@ impl ScanCoordinator {
             Err(error) => tracing::error!(%error, "by-name item refresh failed"),
         }
         Ok(())
+    }
+
+    /// The libraries holding the refreshed items; none (meaning all) when
+    /// one is the root, a user root or not found.
+    async fn holding_libraries(
+        &self,
+        libraries: &[Library],
+        refreshes: &[RefreshScope],
+    ) -> Result<Option<HashSet<ItemId>>, LibraryError> {
+        let mut held = HashSet::new();
+        for refresh in refreshes {
+            if libraries.iter().any(|library| library.id == refresh.root) {
+                held.insert(refresh.root);
+                continue;
+            }
+            let item = self.database.items().get(refresh.root).await?;
+            let library = item.and_then(|item| item.links.top_parent_id);
+            match library.filter(|id| libraries.iter().any(|library| library.id == *id)) {
+                Some(id) => held.insert(id),
+                None => return Ok(None),
+            };
+        }
+        Ok(Some(held))
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Progress> {

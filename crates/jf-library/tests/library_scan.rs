@@ -405,6 +405,67 @@ async fn the_coordinator_scans_on_request(pool: PgPool) {
         "Heat",
         "a library refresh reads the NFO again"
     );
+    let other_media = fixture.dir.path().join("other");
+    fs::create_dir_all(other_media.join("Ronin (1998)")).expect("folder");
+    fs::write(other_media.join("Ronin (1998)/Ronin (1998).mkv"), "x").expect("file");
+    let mut options = LibraryOptions::default();
+    options
+        .path_infos
+        .push(MediaPathInfo::new(&other_media.to_string_lossy()));
+    let other = Library {
+        id: ItemId::from_uuid(uuid::Uuid::from_u128(8)),
+        name: "Other".to_owned(),
+        library_type: Some(LibraryType::Movies),
+        options,
+    };
+    fixture
+        .database
+        .libraries()
+        .insert(&other)
+        .await
+        .expect("library row");
+    let movies_in = async |library: ItemId| {
+        let mut names = Vec::new();
+        let query = jf_db::ItemQuery {
+            include_kinds: vec![ItemKind::Movie],
+            ..jf_db::ItemQuery::default()
+        };
+        let found = fixture.database.items().query(&query).await.expect("items");
+        for item in found.items {
+            if item.kind == ItemKind::Movie && item.links.top_parent_id == Some(library) {
+                names.push(item.names.name);
+            }
+        }
+        names.sort();
+        names
+    };
+    let heat_refresh = RefreshScope {
+        root: heat_id,
+        options: RefreshOptions::default(),
+    };
+    coordinator.refresh_and_wait(heat_refresh).await;
+    assert!(
+        movies_in(other.id).await.is_empty(),
+        "a refresh of an item scans only its library"
+    );
+    coordinator.scan_and_wait().await;
+    assert_eq!(
+        movies_in(other.id).await,
+        ["Ronin"],
+        "a full scan covers both"
+    );
+    fs::create_dir_all(other_media.join("Alien (1979)")).expect("folder");
+    fs::write(other_media.join("Alien (1979)/Alien (1979).mkv"), "x").expect("file");
+    let other_refresh = RefreshScope {
+        root: other.id,
+        options: RefreshOptions::default(),
+    };
+    coordinator.refresh_and_wait(other_refresh).await;
+    assert_eq!(
+        movies_in(other.id).await,
+        ["Alien", "Ronin"],
+        "its library's scan"
+    );
     shutdown.cancel();
     runner.await.expect("the loop ends on shutdown");
 }

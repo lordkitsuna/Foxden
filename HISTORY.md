@@ -2845,3 +2845,13 @@ commit hashes here; `git log --oneline` has them.
 - Tests: a mixed library's overridden folders resolved as shows and
   movies, nested overrides, an override on the media folder, an
   unsupported and an invalid type (sabotage-checked).
+
+## Library-scoped refreshes (user request after the Phase 13 milestone)
+
+- `ScanCoordinator` keeps a full-scan flag apart from the request
+  counter: `request_scan`, the interval and the library monitor ask for
+  a full scan; `request_refresh` only wakes the loop, and such a scan
+  covers just the libraries holding the refreshed items (all of them for
+  the root, a user root or an item not found).
+- Test: two libraries, an item refresh leaves the other library
+  unscanned (sabotage-checked).
