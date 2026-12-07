@@ -25,36 +25,21 @@ use jf_probe::ProbedItem;
 use sqlx::PgPool;
 use tower::ServiceExt;
 
-/// A 60 s 640x360 HEVC + 5.1 AC-3 Matroska file.
-fn make_source(folder: &Path) -> PathBuf {
+/// A 640x360 MPEG-2 + 5.1 AC-3 Matroska file of `seconds`.
+fn make_source(folder: &Path, seconds: u32) -> PathBuf {
     let tools = std::env::var_os("JELLYFIN_FFMPEG_DIR").map_or_else(
         || PathBuf::from("/home/claude/tools/jellyfin-ffmpeg"),
         PathBuf::from,
     );
     let path = folder.join("source.mkv");
+    let video = format!("testsrc2=size=640x360:rate=25:duration={seconds}");
+    let audio = format!(
+        "sine=frequency=440:duration={seconds},pan=5.1|c0=c0|c1=c0|c2=c0|c3=c0|c4=c0|c5=c0"
+    );
     let status = Command::new(tools.join("ffmpeg"))
         .args(["-hide_banner", "-loglevel", "error", "-y"])
-        .args([
-            "-f",
-            "lavfi",
-            "-i",
-            "testsrc2=size=640x360:rate=25:duration=60",
-        ])
-        .args([
-            "-f",
-            "lavfi",
-            "-i",
-            "sine=frequency=440:duration=60,pan=5.1|c0=c0|c1=c0|c2=c0|c3=c0|c4=c0|c5=c0",
-        ])
-        .args([
-            "-c:v",
-            "libx265",
-            "-preset",
-            "ultrafast",
-            "-x265-params",
-            "log-level=error",
-        ])
-        .args(["-c:a", "ac3"])
+        .args(["-f", "lavfi", "-i", &video, "-f", "lavfi", "-i", &audio])
+        .args(["-c:v", "mpeg2video", "-q:v", "5", "-c:a", "ac3"])
         .arg(&path)
         .status()
         .expect("ffmpeg runs");
@@ -169,7 +154,14 @@ fn probe_streams(bytes: &[u8], folder: &Path) -> String {
         .arg(&path)
         .output()
         .expect("ffprobe runs");
-    String::from_utf8_lossy(&output.stdout).trim().to_owned()
+    // MPEG-TS repeats its streams under its program.
+    let mut lines: Vec<String> = Vec::new();
+    for line in String::from_utf8_lossy(&output.stdout).lines() {
+        if !line.is_empty() && !lines.iter().any(|seen| seen == line) {
+            lines.push(line.to_owned());
+        }
+    }
+    lines.join("\n")
 }
 
 fn files_of(folder: &Path, stem: &str) -> usize {
@@ -192,10 +184,14 @@ async fn segments_in_order_and_after_a_seek(pool: PgPool) {
         return;
     };
     let temp = tempfile::tempdir().expect("temp dir");
-    store_as_heat(&f, &make_source(temp.path())).await;
+    store_as_heat(&f, &make_source(temp.path(), 600)).await;
     let urls = segment_urls(&f, "p").await;
     assert!(urls[0].contains("/hls1/main/-1.mp4"), "{}", urls[0]);
-    assert_eq!(urls.len(), 31, "a header and 30 segments of 2 s");
+    assert!(
+        urls.len() >= 300,
+        "a header and about 300 segments of 2 s: {}",
+        urls.len()
+    );
 
     let mut header = Vec::new();
     for (position, url) in urls.iter().take(4).enumerate() {
@@ -219,17 +215,17 @@ async fn segments_in_order_and_after_a_seek(pool: PgPool) {
         .to_string_lossy()
         .into_owned();
 
-    // Segment 25 is too far ahead to wait for: ffmpeg starts again there.
-    let (status, bytes) = fetch(&f, Method::GET, &urls[26]).await;
-    assert_eq!(status, StatusCode::OK, "{}", urls[26]);
+    // Segment 290 is too far ahead to wait for: ffmpeg starts again there.
+    let (status, bytes) = fetch(&f, Method::GET, &urls[291]).await;
+    assert_eq!(status, StatusCode::OK, "{}", urls[291]);
     let mut joined = header.clone();
     joined.extend(bytes);
     assert_eq!(probe_streams(&joined, temp.path()), "h264\naac,2");
     let jobs = f.transcodes.active_jobs();
     assert_eq!(jobs.len(), 1, "the first job was stopped");
-    assert!(folder.join(format!("{stem}25.mp4")).exists());
+    assert!(folder.join(format!("{stem}290.mp4")).exists());
     assert!(
-        !folder.join(format!("{stem}15.mp4")).exists(),
+        !folder.join(format!("{stem}250.mp4")).exists(),
         "nothing between"
     );
 
@@ -246,7 +242,7 @@ async fn an_unpinged_playback_times_out(pool: PgPool) {
         return;
     };
     let temp = tempfile::tempdir().expect("temp dir");
-    store_as_heat(&f, &make_source(temp.path())).await;
+    store_as_heat(&f, &make_source(temp.path(), 60)).await;
     let urls = segment_urls(&f, "quiet").await;
     let (status, _) = fetch(&f, Method::GET, &urls[1]).await;
     assert_eq!(status, StatusCode::OK);
@@ -267,4 +263,102 @@ async fn an_unpinged_playback_times_out(pool: PgPool) {
     assert!(f.transcodes.active_jobs().is_empty(), "killed by its timer");
     tokio::time::sleep(Duration::from_millis(1000)).await;
     assert_eq!(files_of(&folder, &stem), 0, "and its files deleted");
+}
+
+/// The segment and header URLs of a live playlist, made absolute.
+fn live_urls(f: &Fixture, text: &str) -> Vec<String> {
+    let id = f.heat.id;
+    let mut urls = Vec::new();
+    for line in text.lines() {
+        if let Some(header) = line.strip_prefix("#EXT-X-MAP:URI=\"") {
+            urls.push(format!("/Videos/{id}/{}", header.trim_end_matches('"')));
+        } else if line.starts_with("hls/") {
+            urls.push(format!("/Videos/{id}/{line}"));
+        }
+    }
+    urls
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn live_playlists_and_their_segments(pool: PgPool) {
+    let Some(f) = common::fixture_with_real_ffmpeg(pool).await else {
+        return;
+    };
+    let temp = tempfile::tempdir().expect("temp dir");
+    store_as_heat(&f, &make_source(temp.path(), 60)).await;
+    let id = f.heat.id;
+
+    // MPEG-TS: an event playlist with at least three segments, served by
+    // the legacy route.
+    let live = format!(
+        "/Videos/{id}/live.m3u8?{}",
+        query(&f, "live").replace("&SegmentContainer=mp4", "")
+    );
+    let (status, text) = fetch(&f, Method::GET, &live).await;
+    assert_eq!(status, StatusCode::OK);
+    let text = String::from_utf8(text).expect("text");
+    assert!(text.contains("#EXT-X-PLAYLIST-TYPE:EVENT"), "{text}");
+    assert!(text.matches("#EXTINF:").count() >= 3, "{text}");
+    let urls = live_urls(&f, &text);
+    assert!(
+        urls[0].contains("/hls/") && urls[0].ends_with("0.ts"),
+        "{urls:?}"
+    );
+    let (status, bytes) = fetch(&f, Method::GET, &urls[0]).await;
+    assert_eq!(status, StatusCode::OK, "{}", urls[0]);
+    assert_eq!(probe_streams(&bytes, temp.path()), "h264\naac,2");
+    let (status, again) = fetch(&f, Method::GET, &live).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        f.transcodes.active_jobs().len(),
+        1,
+        "the written playlist is answered again"
+    );
+    assert!(String::from_utf8(again).expect("text").contains("#EXTINF:"));
+
+    // fMP4: the header is found under the legacy route too.
+    let live = format!("/Videos/{id}/live.m3u8?{}", query(&f, "live4"));
+    let (status, text) = fetch(&f, Method::GET, &live).await;
+    assert_eq!(status, StatusCode::OK);
+    let urls = live_urls(&f, &String::from_utf8(text).expect("text"));
+    assert!(urls[0].ends_with("-1.mp4"), "{urls:?}");
+    let (status, header) = fetch(&f, Method::GET, &urls[0]).await;
+    assert_eq!(status, StatusCode::OK, "{}", urls[0]);
+    let (status, first) = fetch(&f, Method::GET, &urls[1]).await;
+    assert_eq!(status, StatusCode::OK, "{}", urls[1]);
+    let mut joined = header;
+    joined.extend(first);
+    assert_eq!(probe_streams(&joined, temp.path()), "h264\naac,2");
+
+    for session in ["live", "live4"] {
+        let stop = format!("/Videos/ActiveEncodings?deviceId=d&playSessionId={session}");
+        let (status, _) = fetch(&f, Method::DELETE, &stop).await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+    }
+    assert!(f.transcodes.active_jobs().is_empty());
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn legacy_routes_stay_in_the_transcode_folder(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    let id = f.heat.id;
+    let cases = [
+        (
+            format!("/Audio/{id}/hls/..%2Fsecret/stream.mp3"),
+            StatusCode::BAD_REQUEST,
+        ),
+        (
+            format!("/Audio/{id}/hls/nothing/stream.aac"),
+            StatusCode::NOT_FOUND,
+        ),
+        (
+            format!("/Videos/{id}/hls/p/..%2Fx.ts"),
+            StatusCode::BAD_REQUEST,
+        ),
+        (format!("/Videos/{id}/hls/p/p0.ts"), StatusCode::NOT_FOUND),
+    ];
+    for (uri, status) in cases {
+        let (answer, body) = fetch(&f, Method::GET, &uri).await;
+        assert_eq!(answer, status, "{uri}: {}", String::from_utf8_lossy(&body));
+    }
 }

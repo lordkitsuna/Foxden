@@ -16,6 +16,7 @@ use jf_core::mime_types;
 use jf_media::EncodingJob;
 use jf_media::HlsVariant;
 use jf_media::MasterPlaylist;
+use jf_media::backend_chain::FallbackPolicy;
 
 use crate::ApiError;
 use crate::ApiRoute;
@@ -23,6 +24,7 @@ use crate::AppState;
 use crate::HlsCall;
 use crate::encoding_query::HlsAction;
 use crate::hls_segment;
+use crate::hls_transcode;
 use crate::legacy_params::RequestKind;
 use crate::stream_display_title;
 use crate::stream_display_title::StreamLabels;
@@ -98,12 +100,22 @@ async fn audio_variant(call: HlsCall) -> Result<Response, ApiError> {
     variant_playlist(&call, RequestKind::Audio).await
 }
 
-/// `GetLiveHlsStream`: always an ffmpeg event playlist in Jellyfin, so
-/// a 500 (an ffmpeg that cannot start) after the request checks until
-/// Phase 12.
+/// `GetLiveHlsStream`: always an ffmpeg event playlist (never with the
+/// `Fail` fallback policy).
 async fn live_playlist(call: HlsCall) -> Result<Response, ApiError> {
-    call.job(RequestKind::Video, HlsAction::Live).await?;
-    Err(stream_routes::no_transcoder())
+    let job = call.job(RequestKind::Video, HlsAction::Live).await?;
+    if call.state.config.transcoding().fallback_policy() == FallbackPolicy::Fail {
+        return Err(stream_routes::no_transcoder());
+    }
+    let variant = HlsVariant {
+        job: &job,
+        keyframes: None,
+        user_agent: call.user_agent(),
+    };
+    let segment_length = variant.segment_length_seconds();
+    let extension = if variant.is_fmp4() { ".mp4" } else { ".ts" };
+    let text = hls_transcode::live_playlist(&call, job, segment_length, extension).await?;
+    playlist_response(text)
 }
 
 /// `DynamicHlsHelper.GetMasterHlsPlaylist`, the same whichever backend

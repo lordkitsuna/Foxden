@@ -763,5 +763,20 @@ SQL were never affected.
   does not exist, so nothing depends on the ffmpeg 6.1 that happens to be
   on this container's `$PATH`; `fixture_with_real_ffmpeg` uses
   jellyfin-ffmpeg with 1.5 s ping timeouts.
-- Not yet: `live.m3u8` and the legacy segment routes (P12.3a4b),
-  progressive streams (P12.3a5).
+- `live.m3u8` starts an ffmpeg event playlist (superfast,
+  `-hls_base_url hls/<stem>/`) at the same output path, waits for
+  `MinSegments` (3, or 2 for segments of 10 s or more) and answers the
+  playlist text; fMP4 headers are rewritten to `hls/<stem>/<stem>-1.mp4`.
+  Its segments come through the legacy route
+  `/Videos/{id}/hls/{playlistId}/{segmentId}.{ext}`, which counts the
+  request on the job whose playlist name contains `playlistId` (Jellyfin
+  may pick a segment file there and count nothing; we pick the
+  playlist).
+- The legacy routes resolve names inside the transcode folder only
+  (`..` or `%2F` give 400 "Invalid segment."); the legacy
+  `stream.m3u8` route is always 400, as in Jellyfin.
+- End-to-end tests must make seeks unambiguous: at 640x360 ffmpeg is far
+  faster than real time, so a jump of a few segments may be waited for
+  instead of restarting (Jellyfin's rule, not a bug). The seek test uses
+  a 10-minute source and jumps to segment 290.
+- Not yet: progressive streams (P12.3a5).

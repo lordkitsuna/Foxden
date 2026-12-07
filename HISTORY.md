@@ -2483,3 +2483,16 @@ commit hashes here; `git log --oneline` has them.
   timings. `tests/hls_transcodes.rs` plays a generated 60 s HEVC + 5.1
   source as H.264/AAC fMP4: segments in order, a seek to segment 25
   (restart), `DELETE /Videos/ActiveEncodings`, and a timed-out session.
+
+## P12.3a4b: live.m3u8 and the legacy segment routes
+- jf-api `hls_transcode::live_playlist` (`GetLiveHlsStream`: an event
+  playlist started under the playback's lock, `MinSegments` waited for,
+  fMP4 header names rewritten), `StartAt`, `SegmentServed` without a
+  download position for the legacy routes.
+- jf-api `hls_segment_routes`: the legacy audio and video segment routes
+  serve transcode-folder files (path checks, Jellyfin's 400/404 texts,
+  request counting on the playback's playlist).
+- Tests: live TS and fMP4 playlists and their segments through the
+  legacy route, path escapes; the seek test now uses a 10-minute MPEG-2
+  source and segment 290 (the 60 s HEVC jump could be waited for at
+  ffmpeg's speed).

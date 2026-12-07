@@ -1,16 +1,25 @@
 //! The routes of `HlsSegmentController`: legacy HLS paths that serve
-//! files from the transcode folder, and stopping a session's encodings.
-//! Remuxes write no files, so the file routes find none until Phase 12.
-//! They require a token (ADR 0020; Jellyfin leaves the segment routes
-//! anonymous).
+//! files from the transcode folder (the segments of `live.m3u8`), and
+//! stopping a session's encodings. They require a token (ADR 0020;
+//! Jellyfin leaves the segment routes anonymous).
 
+use std::any::Any;
+use std::path::Component;
+use std::path::Path;
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use axum::extract::RawPathParams;
 use axum::extract::State;
 use axum::http::Method;
 use axum::http::StatusCode;
+use axum::http::request::Parts;
 use axum::response::IntoResponse;
 use axum::response::Response;
 use axum::routing::on;
+use jf_core::mime_types;
 use jf_media::transcode_manager::JobFiles;
+use jf_media::transcoding_job::TranscodingJobKind;
 
 use crate::ApiError;
 use crate::ApiRoute;
@@ -19,6 +28,10 @@ use crate::Authorized;
 use crate::DefaultPolicy;
 use crate::Negotiation;
 use crate::QueryParams;
+use crate::api_route;
+use crate::file_response;
+use crate::file_response::ServedFile;
+use crate::hls_transcode::SegmentServed;
 use crate::user_checks;
 
 /// The routes.
@@ -50,10 +63,30 @@ pub const HLS_SEGMENT_ROUTES: &[ApiRoute] = &[
     },
 ];
 
-/// `GetHlsAudioSegmentLegacy`: `<transcode folder>/<segmentId>.<ext>`,
-/// never written by a remux (Jellyfin's missing file, 404).
-async fn legacy_audio_segment(_authorized: Authorized<DefaultPolicy>) -> ApiError {
-    ApiError::Exception(StatusCode::NOT_FOUND)
+/// `GetHlsAudioSegmentLegacy`: `<transcode folder>/<segmentId>.mp3`
+/// (or `.aac`), sent as it is.
+async fn legacy_audio_segment(
+    _authorized: Authorized<DefaultPolicy>,
+    State(state): State<AppState>,
+    negotiation: Negotiation,
+    route: RawPathParams,
+    request: Parts,
+) -> Result<Response, ApiError> {
+    let segment_id = route_value(&route, "segmentId");
+    let extension = path_extension(request.uri.path());
+    let folder = state.transcode_folder();
+    let Some(file) = inside(&folder, &format!("{segment_id}{extension}")) else {
+        return invalid_segment(&negotiation);
+    };
+    let content_type = mime_types::mime_type_or_octet_stream(&file.to_string_lossy());
+    file_response::physical_file(
+        &request.method,
+        &request.headers,
+        &file,
+        &content_type,
+        None,
+    )
+    .await
 }
 
 /// `GetHlsPlaylistLegacy`: the file it would send always ends in
@@ -62,20 +95,107 @@ async fn legacy_playlist(
     _authorized: Authorized<DefaultPolicy>,
     negotiation: Negotiation,
 ) -> Result<Response, ApiError> {
-    user_checks::status_text(&negotiation, StatusCode::BAD_REQUEST, "Invalid segment.")
+    invalid_segment(&negotiation)
 }
 
-/// `GetHlsVideoSegmentLegacy`: needs a playlist file of the playback in
-/// the transcode folder; remuxes write none.
+/// `GetHlsVideoSegmentLegacy`: `<transcode folder>/<segmentId>.<ext>` of
+/// a playback whose files contain `playlistId` (the segments of
+/// `live.m3u8`), counted as a request of its job while it is sent.
+/// Jellyfin takes the first matching file in directory order, which may
+/// be a segment and then counts nothing; the playlist is preferred here.
 async fn legacy_video_segment(
     _authorized: Authorized<DefaultPolicy>,
+    State(state): State<AppState>,
     negotiation: Negotiation,
+    route: RawPathParams,
+    request: Parts,
 ) -> Result<Response, ApiError> {
-    user_checks::status_text(
-        &negotiation,
-        StatusCode::NOT_FOUND,
-        "Hls segment not found.",
-    )
+    let playlist_id = route_value(&route, "playlistId").to_lowercase();
+    let dotted = route_value(&route, "segmentId.segmentContainer");
+    let Some(parts) = api_route::dotted_parameter(&dotted) else {
+        return Err(ApiError::Status(StatusCode::NOT_FOUND));
+    };
+    let extension = format!(".{}", parts.second);
+    let folder = state.transcode_folder();
+    let Some(file) = inside(&folder, &format!("{}{extension}", parts.first)) else {
+        return invalid_segment(&negotiation);
+    };
+    let Some(playlist) = playback_file(&folder, &playlist_id, &extension).await else {
+        return user_checks::status_text(
+            &negotiation,
+            StatusCode::NOT_FOUND,
+            "Hls segment not found.",
+        );
+    };
+    let manager = Arc::clone(&state.transcodes);
+    let keep: Box<dyn Any + Send + Sync> =
+        match manager.begin_request(&playlist, TranscodingJobKind::Hls) {
+            Some(job) => Box::new(SegmentServed::without_position(Arc::clone(&manager), job)),
+            None => Box::new(()),
+        };
+    let content_type = mime_types::mime_type_or_octet_stream(&file.to_string_lossy());
+    let served = ServedFile {
+        path: &file,
+        content_type: &content_type,
+        download_name: None,
+    };
+    file_response::physical_file_keeping(&request.method, &request.headers, served, keep).await
+}
+
+/// A file of the transcode folder whose name contains `playlist_id`
+/// (ignoring case) and ends in `extension` or `.m3u8`, the playlist
+/// first.
+async fn playback_file(folder: &Path, playlist_id: &str, extension: &str) -> Option<PathBuf> {
+    let mut entries = tokio::fs::read_dir(folder).await.ok()?;
+    let mut segment = None;
+    while let Ok(Some(entry)) = entries.next_entry().await {
+        let path = entry.path();
+        let name = path.to_string_lossy().to_lowercase();
+        if !name.contains(playlist_id) {
+            continue;
+        }
+        if name.ends_with(".m3u8") {
+            return Some(path);
+        }
+        if segment.is_none() && name.ends_with(&extension.to_lowercase()) {
+            segment = Some(path);
+        }
+    }
+    segment
+}
+
+/// `folder/name` when it stays inside `folder` (`Path.GetFullPath` and
+/// the folder check).
+fn inside(folder: &Path, name: &str) -> Option<PathBuf> {
+    let mut path = folder.to_path_buf();
+    for component in Path::new(name).components() {
+        match component {
+            Component::Normal(part) => path.push(part),
+            Component::CurDir => {}
+            Component::ParentDir | Component::RootDir | Component::Prefix(_) => return None,
+        }
+    }
+    (path.parent() == Some(folder)).then_some(path)
+}
+
+/// The request path's extension with its dot (`.mp3`).
+fn path_extension(path: &str) -> String {
+    Path::new(path)
+        .extension()
+        .map(|extension| format!(".{}", extension.to_string_lossy()))
+        .unwrap_or_default()
+}
+
+fn route_value(route: &RawPathParams, name: &str) -> String {
+    route
+        .iter()
+        .find(|(key, _)| *key == name)
+        .map(|(_, value)| value.to_owned())
+        .unwrap_or_default()
+}
+
+fn invalid_segment(negotiation: &Negotiation) -> Result<Response, ApiError> {
+    user_checks::status_text(negotiation, StatusCode::BAD_REQUEST, "Invalid segment.")
 }
 
 /// `StopEncodingProcess`: closes the play session's (or the device's)

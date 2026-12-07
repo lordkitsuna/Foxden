@@ -218,28 +218,32 @@ async fn restart_at(
         let _ = tokio::fs::remove_file(&last).await;
     }
     job.request.start_time_ticks = Some(job.request.current_runtime_ticks);
-    let start_number = request.segment_id.max(0);
-    start(
-        call,
-        job,
-        ffmpeg,
-        output,
-        request,
-        start_number,
-        output.segment(request.segment_id),
-    )
-    .await
+    let at = StartAt {
+        segment_length: request.segment_length,
+        start_number: request.segment_id.max(0),
+        event_playlist: false,
+        wait_for: Some(output.segment(request.segment_id)),
+    };
+    start(call, job, ffmpeg, output, at).await
 }
 
-/// `StartFfMpeg` for the segment at `start_number`.
+/// Where and how a job starts.
+#[derive(Debug, Clone)]
+struct StartAt {
+    segment_length: i32,
+    start_number: i32,
+    event_playlist: bool,
+    /// The file to wait for (the playlist when `None`).
+    wait_for: Option<PathBuf>,
+}
+
+/// `StartFfMpeg` writing `output` from segment `at.start_number`.
 async fn start(
     call: &HlsCall,
     job: &EncodingJob,
     ffmpeg: &FfmpegBinary,
     output: &Output,
-    request: &SegmentRequest,
-    start_number: i32,
-    wait_for: PathBuf,
+    at: StartAt,
 ) -> Result<Arc<TranscodingJob>, ApiError> {
     let state = &call.state;
     let settings = EncodingSettings::read(&state.config).transcode();
@@ -250,9 +254,9 @@ async fn start(
     };
     let arguments = line.hls(HlsOutput {
         playlist: &output.playlist,
-        segment_length: request.segment_length,
-        event_playlist: false,
-        start_number: i64::from(start_number),
+        segment_length: at.segment_length,
+        event_playlist: at.event_playlist,
+        start_number: i64::from(at.start_number),
     });
     let log_folder = state.environment.paths.log_dir.clone();
     let _ = tokio::fs::create_dir_all(&log_folder).await;
@@ -276,9 +280,9 @@ async fn start(
             runtime_ticks: job.media_source.run_time_ticks,
             start_ticks: job.request.start_time_ticks,
         },
-        wait_for: Some(wait_for),
+        wait_for: at.wait_for,
         settle: Duration::ZERO,
-        pacing: JobPacing::for_stream(&paced_stream(job, request.segment_length)),
+        pacing: JobPacing::for_stream(&paced_stream(job, at.segment_length)),
     };
     state
         .transcodes
@@ -324,19 +328,36 @@ fn paced_stream(job: &EncodingJob, segment_length: i32) -> PacedStream {
 /// Ends a segment request when its response is done
 /// (`Response.OnCompleted`): the download position moves to the
 /// segment's end and the job's request count drops.
-struct SegmentServed {
+pub(crate) struct SegmentServed {
     manager: Arc<TranscodeManager>,
     job: Arc<TranscodingJob>,
-    end_ticks: i64,
+    /// Where the download position moves (none for the legacy routes).
+    end_ticks: Option<i64>,
+}
+
+impl SegmentServed {
+    /// A guard ending `job`'s request, for the legacy routes.
+    pub(crate) fn without_position(
+        manager: Arc<TranscodeManager>,
+        job: Arc<TranscodingJob>,
+    ) -> Self {
+        Self {
+            manager,
+            job,
+            end_ticks: None,
+        }
+    }
 }
 
 impl Drop for SegmentServed {
     fn drop(&mut self) {
-        let position = self
-            .job
-            .download_position_ticks()
-            .map_or(self.end_ticks, |position| position.max(self.end_ticks));
-        self.job.set_download_position(position);
+        if let Some(end) = self.end_ticks {
+            let position = self
+                .job
+                .download_position_ticks()
+                .map_or(end, |position| position.max(end));
+            self.job.set_download_position(position);
+        }
         self.manager.end_request(&self.job);
     }
 }
@@ -354,7 +375,9 @@ async fn serve(
     let guard = running.clone().map(|running| SegmentServed {
         manager: Arc::clone(&call.state.transcodes),
         job: running,
-        end_ticks: job.request.current_runtime_ticks + job.request.actual_segment_length_ticks,
+        end_ticks: Some(
+            job.request.current_runtime_ticks + job.request.actual_segment_length_ticks,
+        ),
     });
     if let Some(running) = &running {
         wait_until_complete(output, request.segment_id, running).await;
@@ -402,4 +425,86 @@ async fn wait_until_complete(output: &Output, index: i32, running: &TranscodingJ
             () = running.wait_exit() => {}
         }
     }
+}
+
+/// `GetLiveHlsStream`: starts an ffmpeg event playlist (segments named
+/// for the legacy `hls/<stem>/` routes) unless one is written already,
+/// waits for its first segments, and answers with the playlist text.
+///
+/// # Errors
+/// No ffmpeg (500), or the playlist cannot be read.
+pub async fn live_playlist(
+    call: &HlsCall,
+    job: EncodingJob,
+    segment_length: i32,
+    extension: &str,
+) -> Result<String, ApiError> {
+    let state = &call.state;
+    let ffmpeg = state
+        .ffmpeg
+        .clone()
+        .ok_or_else(stream_routes::no_transcoder)?;
+    let manager = Arc::clone(&state.transcodes);
+    let output = output(call, &job, extension);
+    let mut started = None;
+    if !tokio::fs::try_exists(&output.playlist)
+        .await
+        .unwrap_or(false)
+    {
+        let lock = manager.lock(&output.playlist).await;
+        if !tokio::fs::try_exists(&output.playlist)
+            .await
+            .unwrap_or(false)
+        {
+            let at = StartAt {
+                segment_length,
+                start_number: 0,
+                event_playlist: true,
+                wait_for: None,
+            };
+            started = Some(start(call, &job, &ffmpeg, &output, at).await?);
+            let minimum =
+                job.request
+                    .min_segments
+                    .unwrap_or(if segment_length >= 10 { 2 } else { 3 });
+            wait_for_segments(&output.playlist, minimum).await;
+        }
+        drop(lock);
+    }
+    let running =
+        started.or_else(|| manager.begin_request(&output.playlist, TranscodingJobKind::Hls));
+    if let Some(running) = running {
+        manager.end_request(&running);
+    }
+    let text = tokio::fs::read_to_string(&output.playlist)
+        .await
+        .map_err(|error| ApiError::Internal(error.to_string()))?;
+    Ok(live_text(&text, &output))
+}
+
+/// `WaitForMinimumSegmentCount`: until the playlist lists `minimum`
+/// segments.
+async fn wait_for_segments(playlist: &Path, minimum: i32) {
+    loop {
+        if let Ok(text) = tokio::fs::read_to_string(playlist).await {
+            let count = text
+                .lines()
+                .filter(|line| line.to_ascii_uppercase().contains("#EXTINF:"))
+                .count();
+            if i32::try_from(count).unwrap_or(i32::MAX) >= minimum {
+                return;
+            }
+        }
+        tokio::time::sleep(SEGMENT_POLL).await;
+    }
+}
+
+/// `GetLivePlaylistText`: an fMP4 header found under the legacy route.
+fn live_text(text: &str, output: &Output) -> String {
+    if output.extension != ".mp4" {
+        return text.to_owned();
+    }
+    let stem = output.stem();
+    let header = format!("{stem}-1.mp4");
+    text.replace(&header, &format!("hls/{stem}/{header}"))
 }
