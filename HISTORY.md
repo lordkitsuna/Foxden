@@ -2980,3 +2980,18 @@ commit hashes here; `git log --oneline` has them.
   apply user data to every user of the session and publish
   `PlaybackStarted`/`PlaybackProgress`/`PlaybackStopped`; the legacy
   query forms build full reports. `SessionRegistry::get`/`update`.
+
+## P14.2a2 Automatic progress, idle playback, now viewing
+
+- jf-api `AutomaticProgress`: a one-second clock task per playing
+  session (`next_position` unit tested) applying automated progress
+  (`session_playback::report_automatic`: no check-in, no user data, a
+  transcoding job ping, `SessionEvent::AutomatedProgress`, due-only
+  lists). Reports restart it, stops end it.
+- `session_playback::end_playback` is the stop flow shared by stop
+  reports and `run_idle_playback_check` (every 5 minutes; jf-server
+  spawns it). The per-user report logic moved to `playback_user_data`.
+- `POST /Sessions/Viewing` (`session_control_routes`, where remote
+  control joins next).
+- The P14.2a2 prompt said "every 10 seconds"; Jellyfin's timer runs every
+  second and adds one second, which is what we do.

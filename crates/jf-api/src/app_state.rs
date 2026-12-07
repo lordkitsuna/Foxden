@@ -46,6 +46,7 @@ use crate::ServerEnvironment;
 use crate::ServerWarnings;
 use crate::SessionRegistry;
 use crate::SubtitleExtractions;
+use crate::automatic_progress::AutomaticProgress;
 use crate::library_change_notifier::LibraryChangeNotifier;
 use crate::refresh_progress_notifier::RefreshProgressNotifier;
 use crate::session_sockets::SessionSockets;
@@ -72,6 +73,8 @@ pub struct AppState {
     pub session_sockets: Arc<SessionSockets>,
     /// The sockets following the session list (`SessionsStart`).
     pub sessions_listener: Arc<SessionsListener>,
+    /// The playing sessions' automatic progress.
+    pub automatic_progress: Arc<AutomaticProgress>,
     /// `UserDataChanged` messages waiting to be sent.
     pub user_data_notifier: Arc<UserDataNotifier>,
     /// `LibraryChanged` messages waiting to be sent.
@@ -155,6 +158,7 @@ impl AppState {
             sessions: Arc::new(SessionRegistry::new()),
             session_sockets: Arc::new(SessionSockets::new()),
             sessions_listener: Arc::new(SessionsListener::new()),
+            automatic_progress: Arc::new(AutomaticProgress::new()),
             user_data_notifier: Arc::new(UserDataNotifier::new()),
             library_change_notifier,
             refresh_progress_notifier,

@@ -12,12 +12,8 @@ use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Response;
 use axum::routing;
-use chrono::Utc;
 use jf_core::Item;
 use jf_core::ItemId;
-use jf_core::ResumeSettings;
-use jf_core::UserItemData;
-use jf_db::UserDetails;
 use jf_media::transcode_manager::JobFiles;
 use jf_model::JfGuid;
 use jf_model::generated::enums::PlayMethod;
@@ -39,14 +35,16 @@ use crate::JsonBodyRejection;
 use crate::QueryParams;
 use crate::UserItemTarget;
 use crate::item_list;
+use crate::playback_user_data;
+use crate::playback_user_data::PlaybackReport;
 use crate::safe_retry;
 use crate::safe_retry::StopReport;
 use crate::session_activity;
 use crate::session_events;
 use crate::session_playback;
+use crate::session_playback::CheckIn;
 use crate::session_registry::SessionEvent;
 use crate::user_checks;
-use crate::user_data_batch;
 
 /// The playback report routes.
 pub const PLAYBACK_REPORT_ROUTES: &[ApiRoute] = &[
@@ -106,21 +104,6 @@ pub const HIDDEN_PLAYBACK_REPORT_ROUTES: &[ApiRoute] = &[
         endpoint: |filter| routing::on(filter, legacy_stopped),
     },
 ];
-
-/// What a report says about the item.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Report {
-    Start,
-    Progress {
-        position: Option<i64>,
-        audio_stream_index: Option<i32>,
-        subtitle_stream_index: Option<i32>,
-    },
-    Stopped {
-        position: Option<i64>,
-        failed: bool,
-    },
-}
 
 /// `POST /Sessions/Playing` (`ReportPlaybackStart`).
 async fn report_start(
@@ -328,8 +311,17 @@ impl Reporter<'_> {
         let session = self.session().await?;
         let item = now_playing_item(state, &session, info.item_id).await?;
         let session_id = session.id.as_deref().unwrap_or_default();
-        session_playback::update_now_playing(state, session_id, &info, item.as_ref()).await?;
-        apply_to_users(state, &session, info.item_id, Report::Start).await?;
+        info.item = session_playback::update_now_playing(
+            state,
+            session_id,
+            &info,
+            item.as_ref(),
+            CheckIn::Yes,
+        )
+        .await?;
+        let item_id = info.item_id;
+        state.automatic_progress.start(state, session_id, info);
+        playback_user_data::apply_to_users(state, &session, item_id, PlaybackReport::Start).await?;
         session_events::publish(state, SessionEvent::PlaybackStarted);
         Ok(StatusCode::NO_CONTENT.into_response())
     }
@@ -343,14 +335,22 @@ impl Reporter<'_> {
         let session = self.session().await?;
         let item = now_playing_item(state, &session, info.item_id).await?;
         let session_id = session.id.as_deref().unwrap_or_default();
-        session_playback::update_now_playing(state, session_id, &info, item.as_ref()).await?;
-        let report = Report::Progress {
+        info.item = session_playback::update_now_playing(
+            state,
+            session_id,
+            &info,
+            item.as_ref(),
+            CheckIn::Yes,
+        )
+        .await?;
+        let report = PlaybackReport::Progress {
             position: info.position_ticks,
             audio_stream_index: info.audio_stream_index,
             subtitle_stream_index: info.subtitle_stream_index,
         };
-        apply_to_users(state, &session, info.item_id, report).await?;
+        playback_user_data::apply_to_users(state, &session, info.item_id, report).await?;
         session_events::publish(state, SessionEvent::PlaybackProgress);
+        state.automatic_progress.start(state, session_id, info);
         Ok(StatusCode::NO_CONTENT.into_response())
     }
 
@@ -363,14 +363,7 @@ impl Reporter<'_> {
             // `ArgumentOutOfRangeException`.
             return Err(ApiError::Exception(StatusCode::BAD_REQUEST));
         }
-        let session_id = session.id.as_deref().unwrap_or_default();
-        session_playback::stop(state, session_id, &info)?;
-        let report = Report::Stopped {
-            position: info.position_ticks,
-            failed: info.failed,
-        };
-        apply_to_users(state, &session, info.item_id, report).await?;
-        session_events::publish(state, SessionEvent::PlaybackStopped);
+        session_playback::end_playback(state, &session, &info).await?;
         Ok(StatusCode::NO_CONTENT.into_response())
     }
 
@@ -447,236 +440,5 @@ async fn now_playing_item(
     match user_checks::find_user(state, user_id).await? {
         Some(user) => item_list::visible_item(state, &user, id).await,
         None => Ok(None),
-    }
-}
-
-/// `GetUsers(session)`: the report changes the data of the session's
-/// user and its additional users, for items each may see. Jellyfin takes
-/// any item by id; we take only items the user may see.
-async fn apply_to_users(
-    state: &AppState,
-    session: &SessionInfoDto,
-    item_id: JfGuid,
-    report: Report,
-) -> Result<(), ApiError> {
-    if item_id.is_nil() {
-        return Ok(());
-    }
-    let mut users = vec![session.user_id.into_uuid()];
-    for additional in session.additional_users.iter().flatten() {
-        users.push(additional.user_id.into_uuid());
-    }
-    let id = ItemId::from_uuid(item_id.into_uuid());
-    let settings = resume_settings(state);
-    for user_id in users.into_iter().filter(|id| !id.is_nil()) {
-        let Some(user) = user_checks::find_user(state, user_id).await? else {
-            continue;
-        };
-        let Some(item) = item_list::visible_item(state, &user, id).await? else {
-            continue;
-        };
-        let mut data = user_data_batch::stored_user_data(state, &user, &item).await?;
-        if update(&mut data, &item, &user, report, settings) {
-            state.database.user_data().save(user.id, &data).await?;
-            // `UserDataSaveReason.PlaybackProgress` is not announced.
-            if !matches!(report, Report::Progress { .. }) {
-                state
-                    .user_data_notifier
-                    .saved(user.id, std::slice::from_ref(&item));
-            }
-        }
-    }
-    Ok(())
-}
-
-/// The resume thresholds from the server configuration.
-fn resume_settings(state: &AppState) -> ResumeSettings {
-    let config = state.config.server();
-    ResumeSettings {
-        min_resume_pct: config.min_resume_pct,
-        max_resume_pct: config.max_resume_pct,
-        min_resume_duration_seconds: config.min_resume_duration_seconds,
-        min_audiobook_resume: config.min_audiobook_resume,
-        max_audiobook_resume: config.max_audiobook_resume,
-    }
-}
-
-/// Changes `data` as the session manager does for `user`; `false` when
-/// there is nothing to save (a failed playback).
-fn update(
-    data: &mut UserItemData,
-    item: &Item,
-    user: &UserDetails,
-    report: Report,
-    settings: ResumeSettings,
-) -> bool {
-    match report {
-        Report::Start => {
-            data.play_count += 1;
-            data.last_played_date = Some(Utc::now());
-            data.played = item.supports_played_status() && !item.supports_position_resume();
-        }
-        Report::Progress {
-            position,
-            audio_stream_index,
-            subtitle_stream_index,
-        } => {
-            if let Some(position) = position {
-                let _completed = settings.update_play_state(item, data, position);
-            }
-            data.audio_stream_index = audio_stream_index.filter(|_| user.remember_audio_selections);
-            data.subtitle_stream_index =
-                subtitle_stream_index.filter(|_| user.remember_subtitle_selections);
-        }
-        Report::Stopped { failed: true, .. } => return false,
-        Report::Stopped {
-            position: Some(position),
-            ..
-        } => {
-            let _completed = settings.update_play_state(item, data, position);
-        }
-        Report::Stopped { position: None, .. } => {
-            // No position: assume it was played to the end.
-            data.play_count += 1;
-            data.played = item.supports_played_status();
-            data.playback_position_ticks = 0;
-        }
-    }
-    true
-}
-
-#[cfg(test)]
-mod tests {
-    use jf_core::ItemKind;
-
-    use super::*;
-
-    const SETTINGS: ResumeSettings = ResumeSettings {
-        min_resume_pct: 5,
-        max_resume_pct: 90,
-        min_resume_duration_seconds: 300,
-        min_audiobook_resume: 5,
-        max_audiobook_resume: 5,
-    };
-
-    fn item(kind: ItemKind) -> Item {
-        let mut item = Item::new(ItemId::from_uuid(Uuid::nil()), kind, "x");
-        item.run_time_ticks = Some(60_000_000_000);
-        item
-    }
-
-    #[test]
-    fn a_start_counts_a_play_and_marks_only_unresumable_items() {
-        let user = UserDetails::default();
-        let mut data = UserItemData::new("key".to_owned());
-        data.played = true;
-        assert!(update(
-            &mut data,
-            &item(ItemKind::Movie),
-            &user,
-            Report::Start,
-            SETTINGS
-        ));
-        assert_eq!(
-            (data.play_count, data.played),
-            (1, false),
-            "a video starts unplayed"
-        );
-        assert!(data.last_played_date.is_some());
-        update(
-            &mut data,
-            &item(ItemKind::Audio),
-            &user,
-            Report::Start,
-            SETTINGS,
-        );
-        assert_eq!(
-            (data.play_count, data.played),
-            (2, true),
-            "a song is played on start"
-        );
-        update(
-            &mut data,
-            &item(ItemKind::Photo),
-            &user,
-            Report::Start,
-            SETTINGS,
-        );
-        assert!(!data.played, "no played state");
-    }
-
-    #[test]
-    fn progress_keeps_streams_the_user_remembers() {
-        let mut user = UserDetails {
-            remember_audio_selections: true,
-            ..UserDetails::default()
-        };
-        let mut data = UserItemData::new("key".to_owned());
-        data.subtitle_stream_index = Some(4);
-        let report = Report::Progress {
-            position: Some(30_000_000_000),
-            audio_stream_index: Some(2),
-            subtitle_stream_index: Some(3),
-        };
-        update(&mut data, &item(ItemKind::Movie), &user, report, SETTINGS);
-        assert_eq!(data.playback_position_ticks, 30_000_000_000);
-        assert_eq!(data.audio_stream_index, Some(2));
-        assert_eq!(data.subtitle_stream_index, None, "forgotten");
-        user.remember_subtitle_selections = true;
-        user.remember_audio_selections = false;
-        let report = Report::Progress {
-            position: None,
-            audio_stream_index: Some(1),
-            subtitle_stream_index: Some(3),
-        };
-        update(&mut data, &item(ItemKind::Movie), &user, report, SETTINGS);
-        assert_eq!(
-            data.playback_position_ticks, 30_000_000_000,
-            "no position, kept"
-        );
-        assert_eq!(
-            (data.audio_stream_index, data.subtitle_stream_index),
-            (None, Some(3))
-        );
-    }
-
-    #[test]
-    fn a_stop_without_a_position_is_a_full_play() {
-        let user = UserDetails::default();
-        let mut data = UserItemData::new("key".to_owned());
-        data.playback_position_ticks = 9;
-        let stopped = Report::Stopped {
-            position: None,
-            failed: false,
-        };
-        assert!(update(
-            &mut data,
-            &item(ItemKind::Movie),
-            &user,
-            stopped,
-            SETTINGS
-        ));
-        assert_eq!(
-            (data.play_count, data.played, data.playback_position_ticks),
-            (1, true, 0)
-        );
-        let failed = Report::Stopped {
-            position: Some(5),
-            failed: true,
-        };
-        assert!(!update(
-            &mut data,
-            &item(ItemKind::Movie),
-            &user,
-            failed,
-            SETTINGS
-        ));
-        let near_end = Report::Stopped {
-            position: Some(59_000_000_000),
-            failed: false,
-        };
-        data.played = false;
-        update(&mut data, &item(ItemKind::Movie), &user, near_end, SETTINGS);
-        assert_eq!((data.play_count, data.played), (1, true), "no extra play");
     }
 }

@@ -1205,6 +1205,25 @@ report: `playMethod` defaults to `Transcode`, `repeatMode` to
   `NowPlayingQueue` replaced if sent, `PlaylistItemId` replaced, then
   `NowPlayingItem` and `TranscodingInfo` cleared and `PlayState` reset;
   `PlaybackStopped` (forced) follows.
+- Automatic progress (`SessionInfo.StartAutomaticProgress`, P14.2a2):
+  each start or progress report restarts a one-second clock on the
+  session; every tick moves the reported position on by one second
+  (from 0 if none or negative) unless paused or the new position would
+  reach the playing item's run time, and applies it as an automated
+  progress report: `NowPlayingItem` (the one the report set),
+  `PlayState`, `LastActivityDate` change but not `LastPlaybackCheckIn`,
+  no user data is saved, the play session's transcoding job is pinged,
+  and session list subscribers get a list only when due. A stop report
+  or the session's end stops the clock.
+- Idle playback (`CheckForIdlePlayback`): every 5 minutes, sessions
+  playing with no check-in for more than 5 minutes are stopped as by a
+  stop report (their item, media source and position; user data as for
+  a stop at that position).
+- `POST /Sessions/Viewing?sessionId=&itemId=` (`ReportViewing`): the named
+  session, else the caller's, gets `NowViewingItem` (the `GetItemInfo`
+  DTO, no media source). A missing `itemId` is 400; a malformed or
+  unknown one is 400 (Jellyfin: 500 and 400); an unknown session 404.
+  Any session may be named, as in Jellyfin.
 - Start: play count +1, last played now, played only for items with a
   played state and no resume (songs; a video starts unplayed).
 - Progress with a position: `UpdatePlayState` (below). Audio and

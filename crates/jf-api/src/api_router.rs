@@ -55,6 +55,7 @@ use crate::remote_image_routes::REMOTE_IMAGE_ROUTES;
 use crate::resume_routes::HIDDEN_RESUME_ROUTES;
 use crate::resume_routes::RESUME_ROUTES;
 use crate::search_routes::SEARCH_ROUTES;
+use crate::session_control_routes::SESSION_CONTROL_ROUTES;
 use crate::session_routes::SESSION_ROUTES;
 use crate::splashscreen_routes::SPLASHSCREEN_ROUTES;
 use crate::startup_routes::STARTUP_ROUTES;
@@ -124,6 +125,7 @@ pub const ROUTE_TABLES: &[&[ApiRoute]] = &[
     RESUME_ROUTES,
     SEARCH_ROUTES,
     SESSION_ROUTES,
+    SESSION_CONTROL_ROUTES,
     SPLASHSCREEN_ROUTES,
     STARTUP_ROUTES,
     STREAM_ROUTES,

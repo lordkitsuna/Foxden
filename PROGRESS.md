@@ -437,6 +437,9 @@ restart/shutdown notice before closing the sockets; P14.1 is done.
 P14.2a1 shows playback reports on the session (now playing, play
 state, queue) and sends them to session list subscribers.
 
+P14.2a2 moves playing sessions on between reports, stops idle
+playback and serves `/Sessions/Viewing`.
+
 ## Next
-P14.2a2: automatic progress between reports, the idle playback check
-and `/Sessions/Viewing`.
+P14.2a3: remote control commands over the WebSocket and the
+inactive-session stop.

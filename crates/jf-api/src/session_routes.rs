@@ -1,7 +1,7 @@
 //! `SessionController` (`Jellyfin.Api/Controllers/SessionController.cs`):
 //! listing sessions, capabilities, extra users, logout and the
-//! authentication provider lists. Remote control and "now viewing" need
-//! session controllers (WebSocket) and items; they come later.
+//! authentication provider lists. "Now viewing" and remote control are
+//! in `session_control_routes`.
 
 use axum::extract::Path;
 use axum::extract::State;

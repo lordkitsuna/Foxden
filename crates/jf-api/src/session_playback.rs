@@ -28,7 +28,19 @@ use crate::DtoOptions;
 use crate::MediaBatch;
 use crate::item_list;
 use crate::media_source_dto;
+use crate::playback_user_data;
+use crate::playback_user_data::PlaybackReport;
+use crate::session_events;
 use crate::session_registry::SessionError;
+use crate::session_registry::SessionEvent;
+
+/// Whether a report is a check-in (`updateLastCheckInTime`): automatic
+/// progress is not.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CheckIn {
+    Yes,
+    No,
+}
 
 /// The fields `GetItemInfo` leaves out of `new DtoOptions()`.
 const LEFT_OUT: &[ItemFields] = &[
@@ -57,9 +69,9 @@ const LEFT_OUT: &[ItemFields] = &[
     ItemFields::ExtraIds,
 ];
 
-/// `UpdateNowPlayingItem` for a start or progress report on
-/// `session_id`, for `item` (the library item, if
-/// found).
+/// `UpdateNowPlayingItem` for a start or progress report (or an
+/// automatic one) on `session_id`, for `item` (the library item, if
+/// found); the item now playing.
 ///
 /// # Errors
 /// The session is gone (404), or a query fails.
@@ -68,7 +80,8 @@ pub async fn update_now_playing(
     session_id: &str,
     info: &PlaybackProgressInfo,
     item: Option<&Item>,
-) -> Result<(), ApiError> {
+    check_in: CheckIn,
+) -> Result<Option<BaseItemDto>, ApiError> {
     let current = state
         .sessions
         .get(session_id)
@@ -78,7 +91,7 @@ pub async fn update_now_playing(
         Some(item) if !info.item_id.is_nil() && info.item.is_none() => {
             match &current.now_playing_item {
                 Some(playing) if playing.id == info.item_id => Some(playing.clone()),
-                _ => Some(item_info(state, item, &media_source_id).await?),
+                _ => Some(item_info(state, item, Some(&media_source_id)).await?),
             }
         }
         _ => info.item.clone(),
@@ -90,10 +103,13 @@ pub async fn update_now_playing(
         _ => None,
     };
     let now = Utc::now();
+    let playing = now_playing.clone();
     let updated = state.sessions.update(session_id, |session| {
         session.now_playing_item = now_playing;
         session.last_activity_date = now.into();
-        session.last_playback_check_in = now.into();
+        if check_in == CheckIn::Yes {
+            session.last_playback_check_in = now.into();
+        }
         if !info.is_paused {
             session.last_paused_date = None;
         } else if session.last_paused_date.is_none() {
@@ -110,7 +126,8 @@ pub async fn update_now_playing(
             session.transcoding_info = None;
         }
     });
-    updated.map_err(|error| session_error(&error))
+    updated.map_err(|error| session_error(&error))?;
+    Ok(playing)
 }
 
 /// A stop report on `session_id`: the queue and playlist item it names,
@@ -164,10 +181,13 @@ fn player_state(info: &PlaybackProgressInfo, media_source_id: String) -> PlayerS
 
 /// `GetItemInfo`: the item's DTO, with the played media source's streams
 /// and run time.
-async fn item_info(
+///
+/// # Errors
+/// A query fails.
+pub async fn item_info(
     state: &AppState,
     item: &Item,
-    media_source_id: &str,
+    media_source_id: Option<&str>,
 ) -> Result<BaseItemDto, ApiError> {
     let mut options = DtoOptions::all_fields(None);
     options.fields.retain(|field| !LEFT_OUT.contains(field));
@@ -177,7 +197,7 @@ async fn item_info(
         .await?
         .pop()
         .ok_or_else(|| ApiError::Internal("no DTO for the item playing".to_owned()))?;
-    if !is_own_source(item, media_source_id) {
+    if !media_source_id.is_some_and(|id| is_own_source(item, id)) {
         return Ok(dto);
     }
     let media = MediaBatch::load(state, items, None).await?;
@@ -213,4 +233,53 @@ fn session_error(error: &SessionError) -> ApiError {
         SessionError::NotFound(_) => ApiError::Exception(axum::http::StatusCode::NOT_FOUND),
         _ => ApiError::Exception(axum::http::StatusCode::BAD_REQUEST),
     }
+}
+
+/// `OnPlaybackProgress(info, isAutomated: true)`: moves the session on
+/// without a check-in or user data; false when the session is gone.
+///
+/// # Errors
+/// A query fails.
+pub async fn report_automatic(
+    state: &AppState,
+    session_id: &str,
+    info: &PlaybackProgressInfo,
+) -> Result<bool, ApiError> {
+    if state.sessions.get(session_id).is_none() {
+        return Ok(false);
+    }
+    update_now_playing(state, session_id, info, None, CheckIn::No).await?;
+    // `TranscodeManager` hears of every progress event.
+    if let Some(play_session_id) = info
+        .play_session_id
+        .as_deref()
+        .filter(|id| !id.trim().is_empty())
+    {
+        state.transcodes.ping(play_session_id, Some(info.is_paused));
+    }
+    session_events::publish(state, SessionEvent::AutomatedProgress);
+    Ok(true)
+}
+
+/// `OnPlaybackStopped` once the session is known: automatic progress
+/// ends, the session no longer plays, its users' data changes and the
+/// listeners hear of it.
+///
+/// # Errors
+/// The session is gone (404), or a query fails.
+pub async fn end_playback(
+    state: &AppState,
+    session: &SessionInfoDto,
+    info: &PlaybackStopInfo,
+) -> Result<(), ApiError> {
+    let session_id = session.id.as_deref().unwrap_or_default();
+    state.automatic_progress.stop(session_id);
+    stop(state, session_id, info)?;
+    let report = PlaybackReport::Stopped {
+        position: info.position_ticks,
+        failed: info.failed,
+    };
+    playback_user_data::apply_to_users(state, session, info.item_id, report).await?;
+    session_events::publish(state, SessionEvent::PlaybackStopped);
+    Ok(())
 }

@@ -3,10 +3,10 @@
 //! `SessionsStart` (data `"<initial delay ms>,<interval ms>"`) and leaves
 //! with `SessionsStop`. Nothing is sent at once: a session event sends
 //! the session list (`Sessions`, the empty `MessageId`) to every
-//! subscriber, at once for starts, ends and capability changes, and for
-//! plain activity only to those whose interval has passed since their
-//! last list. Administrators and API keys see every session, other users
-//! the sessions they are in.
+//! subscriber, at once for starts, ends, capability changes and playback
+//! reports, and for plain activity and automatic progress only to those
+//! whose interval has passed since their last list. Administrators and
+//! API keys see every session, other users the sessions they are in.
 
 use std::sync::Mutex;
 use std::sync::MutexGuard;
@@ -98,7 +98,11 @@ impl SessionsListener {
         sockets: &SessionSockets,
         event: SessionEvent,
     ) {
-        let force = event != SessionEvent::Activity;
+        // `SendData(false)` for activity and automatic progress.
+        let force = !matches!(
+            event,
+            SessionEvent::Activity | SessionEvent::AutomatedProgress
+        );
         let mut subscriptions = self.lock();
         if subscriptions.is_empty() {
             return;

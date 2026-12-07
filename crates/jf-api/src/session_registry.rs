@@ -86,6 +86,8 @@ pub enum SessionEvent {
     PlaybackStarted,
     /// `PlaybackProgress` from a report (not an automatic one).
     PlaybackProgress,
+    /// `PlaybackProgress` from automatic progress (`IsAutomated`).
+    AutomatedProgress,
     /// `PlaybackStopped`.
     PlaybackStopped,
 }

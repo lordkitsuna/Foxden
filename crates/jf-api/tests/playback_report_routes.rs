@@ -225,3 +225,75 @@ async fn reports_show_on_the_session(pool: PgPool) {
         "the queue stays"
     );
 }
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn viewing_shows_on_the_session(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    let movie = long_movie(&f).await;
+    let uri = format!("/Sessions/Viewing?itemId={}", id(&movie));
+    let (status, text) = common::send(&f, Method::POST, "admin-token", &uri, None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{text}");
+    let session = admin_session(&f).await;
+    assert_eq!(session["NowViewingItem"]["Name"], "Ran", "{session}");
+    assert!(session.get("NowPlayingItem").is_none(), "not playing");
+    for (uri, expected) in [
+        ("/Sessions/Viewing".to_owned(), StatusCode::BAD_REQUEST),
+        (
+            "/Sessions/Viewing?itemId=nope".to_owned(),
+            StatusCode::BAD_REQUEST,
+        ),
+        (
+            format!(
+                "/Sessions/Viewing?itemId={}",
+                uuid::Uuid::from_u128(9).simple()
+            ),
+            StatusCode::BAD_REQUEST,
+        ),
+        (
+            format!("/Sessions/Viewing?itemId={}&sessionId=gone", id(&movie)),
+            StatusCode::NOT_FOUND,
+        ),
+    ] {
+        let (status, _) = common::send(&f, Method::POST, "admin-token", &uri, None).await;
+        assert_eq!(status, expected, "{uri}");
+    }
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn playback_moves_on_between_reports(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    let movie = long_movie(&f).await;
+    let start = json!({"ItemId": id(&movie), "PositionTicks": 10 * MINUTE});
+    report(&f, "admin-token", "/Sessions/Playing", &start).await;
+    let check_in = admin_session(&f).await["LastPlaybackCheckIn"].clone();
+    tokio::time::sleep(std::time::Duration::from_millis(2300)).await;
+    let session = admin_session(&f).await;
+    let position = session["PlayState"]["PositionTicks"]
+        .as_i64()
+        .expect("position");
+    assert!(
+        position >= 10 * MINUTE + 20_000_000,
+        "two seconds on: {position}"
+    );
+    assert_eq!(session["LastPlaybackCheckIn"], check_in, "no check-in");
+    assert_eq!(
+        stored(&f, "admin-token", &movie).await["PlaybackPositionTicks"],
+        0,
+        "no user data saved"
+    );
+    let paused = json!({"ItemId": id(&movie), "PositionTicks": 20 * MINUTE, "IsPaused": true});
+    report(&f, "admin-token", "/Sessions/Playing/Progress", &paused).await;
+    tokio::time::sleep(std::time::Duration::from_millis(1300)).await;
+    assert_eq!(
+        admin_session(&f).await["PlayState"]["PositionTicks"],
+        20 * MINUTE,
+        "held while paused"
+    );
+    let stopped = json!({"ItemId": id(&movie), "PositionTicks": 20 * MINUTE});
+    report(&f, "admin-token", "/Sessions/Playing/Stopped", &stopped).await;
+    tokio::time::sleep(std::time::Duration::from_millis(1300)).await;
+    assert!(
+        admin_session(&f).await.get("NowPlayingItem").is_none(),
+        "stopped for good"
+    );
+}
