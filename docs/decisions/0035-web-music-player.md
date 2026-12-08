@@ -127,4 +127,9 @@ pages already fetch.
   shell recording the calls). `base_url::absolute` is now shared by mpv,
   the video player and the media session. WASM after P15.10e: 587 KB
   (245 KB gzip).
-
+- P15.10f: `MusicPlayer` is a lazy island too: pages with the bar or a
+  queue (an album, an artist, any page while the `jf-music` cookie is
+  set) fetch the shared chunk and the music player's (413 KB in all,
+  183 KB gzip) after the main module; navigation.js's adoption of
+  `#music-bar` is unchanged (the island is hydrated once, by either
+  loader). Sizes in ADR 0034's P15.10f note.

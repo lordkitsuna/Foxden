@@ -35,7 +35,8 @@ use crate::web_state::WebState;
 const ROOT: &str = "/web";
 /// The WASM package's folder below the site folder and `ROOT`.
 const PACKAGE_DIR: &str = "pkg";
-/// The package's file names (`jf_web.js`, `jf_web_bg.wasm`).
+/// The package's file names (`jf_web.js`, `jf_web_bg.wasm`; the lazy
+/// islands' chunks and `__wasm_split.js` sit beside them).
 const OUTPUT_NAME: &str = "jf_web";
 /// jellyfin-web's `robots.txt`: no crawling.
 const ROBOTS: &str = "User-agent: *\nDisallow: /\n";

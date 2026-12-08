@@ -182,4 +182,12 @@ the WASM package, so its size is measured with each sub-step.
   own shaping and the file's embedded fonts (FontFace API), loaded as a
   lazy chunk only when an ASS track plays. Estimated well under 100 KB of
   WASM (not measured yet); burn-in by the server stays the fallback.
-
+- P15.10f: `VideoPlayer` is a lazy island (`#[island(lazy)]`): its code
+  is split out of the main module by `wasm-split-cli` in `cargo xtask
+  web-build` and fetched only on pages that show the player (with the
+  chunk it shares with the music player). Release sizes: main module
+  162 KB (69 KB gzip), shared chunk 130 KB (64 KB), video player 205 KB
+  (83 KB), music player 121 KB (51 KB); a page without a player loads
+  162 KB instead of 587 KB, a video page 497 KB (215 KB gzip). The split
+  costs 31 KB in all (618 KB, 266 KB gzip). The ASS renderer (P15.9g)
+  will be a lazy function of its own.

@@ -1095,4 +1095,13 @@ SQL were never affected.
 - `backdrop-filter` (like `transform` and `filter`) makes an element the
   containing block of its `position: fixed` descendants: the music
   bar's overlay would be confined to the bar while it has one.
-
+- Lazy islands (`#[island(lazy)]`, P15.10f) only work after
+  `wasm-split-cli` (the module must be linked with `--emit-relocs`, and
+  wasm-bindgen run on the split main module with `--keep-lld-exports
+  --no-demangle`); an unsplit module imports from
+  `__wasm_split_placeholder__` and does not start. Their hydrate
+  functions are async (the chunk loads first); Leptos's island script and
+  `navigation.js` call them the same way. Chunk file names carry a hash
+  of the island's source position, so they change between builds: clear
+  `site/pkg/` before splitting (`web-build` does). wasm-opt prints
+  "unknown name subsection with id 3" on split modules; harmless.

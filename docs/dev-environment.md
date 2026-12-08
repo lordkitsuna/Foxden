@@ -57,6 +57,10 @@ pg_isready -h 127.0.0.1 -p 5419 || pg_dev_start
   `wasm-opt` is optional (smaller module). `cargo xtask web-build` writes
   `crates/jf-web/site/pkg/` (gitignored), which jf-server serves under
   `/web/pkg/` (`--webdir`, `JELLYFIN_WEB_DIR`). Trunk is no longer used.
+  The lazy islands need `wasm-split-cli` from the crate matching Leptos's
+  `wasm_split_helpers` (0.2.x), the one cargo-leptos 0.3.13 links:
+  `cargo install --locked wasm_split_cli_support@0.2.5 --features
+  build-binary` (installed 2026-12-08, approved by the user).
 - Browser checks of the web client: Chrome for Testing is at
   `/usr/bin/google-chrome`; `npm install puppeteer-core` in a scratch
   folder drives it (headless, `--no-sandbox`).

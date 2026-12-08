@@ -583,6 +583,10 @@ and drives the system's media controls.
 P15.10e plays music through the desktop apps' mpv (tested by emulation).
 PLAN adds P15.10f (wasm-split, approved) and P15.9g (our own ASS
 renderer on Canvas 2D, the user's choice over JASSUB).
+P15.10f makes both players lazy islands: `cargo xtask web-build` splits
+their code into chunks with wasm-split-cli, so a page without a player
+loads a 162 KB module (69 KB gzip) instead of 587 KB.
 
 ## Next
-P15.10f: lazy islands with wasm-split; then P15.9g, the ASS renderer.
+P15.9g: the ASS/SSA renderer of our own (PLAN P15.9g), a lazy chunk;
+then P15.11.

@@ -3792,3 +3792,22 @@ commit hashes here; `git log --oneline` has them.
 - PLAN: P15.10f (wasm-split, approved by the user) and P15.9g (an ASS
   renderer of our own on Canvas 2D, the user's choice over JASSUB); ADR
   0034's notes record the decision.
+
+## P15.10f Lazy islands with wasm-split
+
+- `VideoPlayer` and `MusicPlayer` are `#[island(lazy)]`. `cargo xtask
+  web-build` links jf-web with `--emit-relocs`, splits the module with
+  `wasm-split-cli` (crate `wasm_split_cli_support` 0.2.5, the one
+  cargo-leptos 0.3.13 uses with Leptos's `wasm_split_helpers` 0.2.3),
+  runs wasm-bindgen on the split main module (`--keep-lld-exports
+  --no-demangle`) and wasm-opt on every module; `site/pkg/` is emptied
+  first, as chunk names change between builds.
+- Release sizes: main 162 KB (69 KB gzip), a chunk shared by both players
+  130 KB (64 KB), video 205 KB (83 KB), music 121 KB (51 KB); before, one
+  587 KB module (245 KB gzip). The dev build splits too.
+- Installed (approved by the user): `cargo install --locked
+  wasm_split_cli_support@0.2.5 --features build-binary`.
+- Browser checks rerun and passing: music, queue, songs, gapless, Instant
+  Mix, music-adopt, music-native, osd, subs, burn, plain-hls, skip, dock2,
+  native; `.agent-tmp/web/wasm-loads.mjs` shows a library page fetching
+  the main module only and player pages fetching their chunks.

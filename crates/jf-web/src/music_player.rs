@@ -53,7 +53,7 @@ pub struct MusicLabels {
 }
 
 /// The music player.
-#[island]
+#[island(lazy)]
 pub fn MusicPlayer(target: MusicTarget) -> impl IntoView {
     let music = MusicPlayback::new(target);
     let clicks = window_event_listener(ev::click, move |event| music.on_click(&event));

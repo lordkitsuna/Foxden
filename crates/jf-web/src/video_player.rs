@@ -16,7 +16,7 @@ use crate::player::StartAt;
 use crate::player_osd::PlayerOsd;
 
 /// The player.
-#[island]
+#[island(lazy)]
 pub fn VideoPlayer(target: PlaybackTarget) -> impl IntoView {
     let player = Player::new(target);
     let leave = window_event_listener(ev::pagehide, move |_| {
