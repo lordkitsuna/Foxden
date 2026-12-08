@@ -1,7 +1,10 @@
 //! `StyledEvent`: a dialogue event with its override tags applied: runs
-//! of text, each with the style it is drawn in, line breaks, and the
-//! event-wide settings (alignment, position, movement, fade) the first
-//! tag of each kind fixes, as libass applies them (ADR 0036).
+//! of text, each with the style it is drawn in (with its `\t`
+//! transforms and karaoke timing, resolved for a moment by
+//! `ass_animation`), line breaks, and the event-wide settings
+//! (alignment, position, movement, origin, fade) the first tag of each
+//! kind fixes and the clip the last one sets, as libass applies them
+//! (ADR 0036).
 
 use crate::ass_color::AssColor;
 use crate::ass_script::AssEvent;
@@ -11,9 +14,12 @@ use crate::ass_tags;
 use crate::ass_tags::AssPiece;
 use crate::ass_tags::AssTag;
 use crate::ass_tags::BreakKind;
+use crate::ass_tags::ClipRect;
 use crate::ass_tags::ColorSlot;
+use crate::ass_tags::KaraokeKind;
 use crate::ass_tags::Point;
 use crate::ass_tags::TimeSpan;
+use crate::ass_transform::Rotation;
 
 /// How a run of text is drawn (script pixels, before scaling).
 #[derive(Debug, Clone, PartialEq)]
@@ -36,6 +42,30 @@ pub struct RunStyle {
     pub scale_x: f64,
     pub scale_y: f64,
     pub spacing: f64,
+    pub rotation: Rotation,
+    pub karaoke: Option<Karaoke>,
+    /// How much of a sweeping karaoke syllable is filled (0 to 1), once
+    /// resolved for a moment.
+    pub sweep: Option<f64>,
+    /// `\t` transforms still to apply (cleared once resolved).
+    pub transforms: Vec<Transform>,
+}
+
+/// A karaoke syllable's timing (ms from the event's start).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Karaoke {
+    pub kind: KaraokeKind,
+    pub start: f64,
+    pub duration: f64,
+}
+
+/// A `\t` transform.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Transform {
+    /// The whole event when absent.
+    pub span: Option<TimeSpan>,
+    pub acceleration: f64,
+    pub tags: Vec<AssTag>,
 }
 
 impl RunStyle {
@@ -58,6 +88,13 @@ impl RunStyle {
             scale_x: style.scale_x,
             scale_y: style.scale_y,
             spacing: style.spacing,
+            rotation: Rotation {
+                z: style.angle,
+                ..Rotation::default()
+            },
+            karaoke: None,
+            sweep: None,
+            transforms: Vec::new(),
         }
     }
 
@@ -67,7 +104,7 @@ impl RunStyle {
 
     /// Applies one style tag (`base` is what resets go back to); tags
     /// that are not about a run's style are ignored.
-    fn apply(&mut self, tag: &AssTag, base: &Self) {
+    pub fn apply(&mut self, tag: &AssTag, base: &Self) {
         match tag {
             AssTag::Bold(weight) => self.weight = weight.unwrap_or(base.weight),
             AssTag::Italic(on) => self.italic = on.unwrap_or(base.italic),
@@ -103,6 +140,15 @@ impl RunStyle {
                 let rgb = color.unwrap_or(base.colors[index]);
                 self.colors[index] = self.colors[index].with_rgb_of(rgb);
             }
+            AssTag::RotateX(degrees) => self.rotation.x = degrees.unwrap_or(base.rotation.x),
+            AssTag::RotateY(degrees) => self.rotation.y = degrees.unwrap_or(base.rotation.y),
+            AssTag::RotateZ(degrees) => self.rotation.z = degrees.unwrap_or(base.rotation.z),
+            AssTag::ShearX(factor) => {
+                self.rotation.shear_x = factor.unwrap_or(base.rotation.shear_x);
+            }
+            AssTag::ShearY(factor) => {
+                self.rotation.shear_y = factor.unwrap_or(base.rotation.shear_y);
+            }
             AssTag::Alpha(slot, alpha) => {
                 let indexes = match slot {
                     Some(slot) => vec![slot_index(*slot)],
@@ -136,6 +182,10 @@ pub struct Run {
 
 /// What an event's text is made of, soft breaks resolved.
 #[derive(Debug, Clone, PartialEq)]
+#[expect(
+    clippy::large_enum_variant,
+    reason = "nearly every item is a run: boxing would add an allocation to each"
+)]
 pub enum TextItem {
     Run(Run),
     Break,
@@ -188,14 +238,85 @@ pub struct StyledEvent {
     pub fade: Option<Fade>,
     /// 1 outline and shadow, 3 opaque boxes.
     pub border_style: u8,
+    /// `\org`: what runs rotate about (the anchor when absent).
+    pub origin: Option<Point>,
+    pub clip: Option<EventClip>,
+    /// `\t` transforms of the clip rectangle.
+    pub clip_transforms: Vec<Transform>,
+}
+
+/// A clip rectangle, or (inverse) its outside.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct EventClip {
+    pub inverse: bool,
+    pub rect: ClipRect,
 }
 
 impl StyledEvent {
     /// Applies `event`'s tags over its style in `script`.
     pub fn new(event: &AssEvent, script: &AssScript) -> Self {
         let style = script.style(&event.style);
+        let mut styled = Self::empty(event, script, &style);
+        let base = RunStyle::of(&style);
+        let mut current = base.clone();
+        let mut fixed = Fixed::default();
+        let mut drawing = false;
+        let mut soft_breaks = Vec::new();
+        let mut karaoke_elapsed = 0.0;
+        for piece in ass_tags::parse(&event.text) {
+            match piece {
+                AssPiece::Text(text) if !drawing => styled.push_text(text, &current),
+                AssPiece::Text(_) => {}
+                AssPiece::Break(kind) => {
+                    if kind == BreakKind::Soft {
+                        soft_breaks.push(styled.items.len());
+                    }
+                    styled.items.push(TextItem::Break);
+                }
+                AssPiece::Tag(AssTag::Reset(name)) => {
+                    let karaoke = current.karaoke;
+                    current = match name {
+                        Some(name) => RunStyle::of(&script.style(&name)),
+                        None => base.clone(),
+                    };
+                    current.karaoke = karaoke;
+                }
+                AssPiece::Tag(AssTag::Drawing(scale)) => drawing = scale > 0,
+                AssPiece::Tag(AssTag::Karaoke(kind, centiseconds)) => {
+                    let duration = centiseconds.max(0.0) * 10.0;
+                    current.karaoke = Some(Karaoke {
+                        kind,
+                        start: karaoke_elapsed,
+                        duration,
+                    });
+                    karaoke_elapsed += duration;
+                }
+                AssPiece::Tag(AssTag::Transform {
+                    times,
+                    acceleration,
+                    tags,
+                }) => styled.add_transform(
+                    Transform {
+                        span: times,
+                        acceleration,
+                        tags,
+                    },
+                    &mut current,
+                ),
+                AssPiece::Tag(tag) => {
+                    styled.apply_event_tag(&tag, &mut fixed);
+                    current.apply(&tag, &base);
+                }
+            }
+        }
+        styled.resolve_soft_breaks(&soft_breaks, &base);
+        styled
+    }
+
+    /// The event with its style's settings and no text yet.
+    fn empty(event: &AssEvent, script: &AssScript, style: &AssStyle) -> Self {
         let margin = |own: f64, style: f64| if own > 0.0 { own } else { style };
-        let mut styled = Self {
+        Self {
             layer: event.layer,
             start: event.start,
             end: event.end,
@@ -210,45 +331,35 @@ impl StyledEvent {
             placement: Placement::Margins,
             fade: None,
             border_style: style.border_style,
-        };
-        let base = RunStyle::of(&style);
-        let mut current = base.clone();
-        let mut fixed = Fixed::default();
-        let mut drawing = false;
-        let mut soft_breaks = Vec::new();
-        for piece in ass_tags::parse(&event.text) {
-            match piece {
-                AssPiece::Text(text) if !drawing => styled.push_text(text, &current),
-                AssPiece::Text(_) => {}
-                AssPiece::Break(kind) => {
-                    if kind == BreakKind::Soft {
-                        soft_breaks.push(styled.items.len());
-                    }
-                    styled.items.push(TextItem::Break);
-                }
-                AssPiece::Tag(AssTag::Reset(name)) => {
-                    current = match name {
-                        Some(name) => RunStyle::of(&script.style(&name)),
-                        None => base.clone(),
-                    };
-                }
-                AssPiece::Tag(AssTag::Drawing(scale)) => drawing = scale > 0,
-                AssPiece::Tag(tag) => {
-                    styled.apply_event_tag(&tag, &mut fixed);
-                    current.apply(&tag, &base);
-                }
-            }
+            origin: None,
+            clip: None,
+            clip_transforms: Vec::new(),
         }
-        // `\n` breaks only with wrap style 2; elsewhere it is a space.
-        if styled.wrap_style != 2 {
-            for index in soft_breaks.into_iter().rev() {
-                styled.items[index] = TextItem::Run(Run {
-                    text: " ".to_owned(),
-                    style: styled.style_near(index).unwrap_or_else(|| base.clone()),
-                });
-            }
+    }
+
+    /// `\n` breaks only with wrap style 2; elsewhere it is a space.
+    fn resolve_soft_breaks(&mut self, soft_breaks: &[usize], base: &RunStyle) {
+        if self.wrap_style == 2 {
+            return;
         }
-        styled
+        for index in soft_breaks.iter().rev() {
+            self.items[*index] = TextItem::Run(Run {
+                text: " ".to_owned(),
+                style: self.style_near(*index).unwrap_or_else(|| base.clone()),
+            });
+        }
+    }
+
+    /// A `\t` animates the following runs, and the clip if it names one.
+    fn add_transform(&mut self, transform: Transform, current: &mut RunStyle) {
+        if transform
+            .tags
+            .iter()
+            .any(|tag| matches!(tag, AssTag::Clip { .. }))
+        {
+            self.clip_transforms.push(transform.clone());
+        }
+        current.transforms.push(transform);
     }
 
     fn push_text(&mut self, text: String, style: &RunStyle) {
@@ -306,81 +417,21 @@ impl StyledEvent {
                 });
             }
             AssTag::WrapStyle(style) => self.wrap_style = *style,
+            AssTag::Origin { x, y } if self.origin.is_none() => {
+                self.origin = Some(Point { x: *x, y: *y });
+            }
+            AssTag::Clip {
+                inverse,
+                rect: Some(rect),
+            } => {
+                self.clip = Some(EventClip {
+                    inverse: *inverse,
+                    rect: *rect,
+                });
+            }
             _ => {}
         }
     }
-
-    /// Where the alignment's anchor is at `time` (seconds), when the
-    /// event is positioned.
-    pub fn anchor_at(&self, time: f64) -> Option<Point> {
-        match self.placement {
-            Placement::Margins => None,
-            Placement::At { x, y } => Some(Point { x, y }),
-            Placement::Moving { from, to, times } => {
-                let elapsed = (time - self.start) * 1000.0;
-                let span = times
-                    .filter(|span| span.end > span.start)
-                    .unwrap_or(TimeSpan {
-                        start: 0.0,
-                        end: (self.end - self.start) * 1000.0,
-                    });
-                let progress = if span.end > span.start {
-                    ((elapsed - span.start) / (span.end - span.start)).clamp(0.0, 1.0)
-                } else {
-                    1.0
-                };
-                Some(Point {
-                    x: from.x + (to.x - from.x) * progress,
-                    y: from.y + (to.y - from.y) * progress,
-                })
-            }
-        }
-    }
-
-    /// The fade's transparency at `time` (0 none, 255 invisible).
-    pub fn fade_at(&self, time: f64) -> f64 {
-        let elapsed = (time - self.start) * 1000.0;
-        let duration = (self.end - self.start) * 1000.0;
-        match self.fade {
-            None => 0.0,
-            Some(Fade::Simple { fade_in, fade_out }) => {
-                let times = [0.0, fade_in, duration - fade_out, duration];
-                complex_fade([255.0, 0.0, 255.0], times, elapsed)
-            }
-            Some(Fade::Complex { alphas, times }) => complex_fade(alphas, times, elapsed),
-        }
-    }
-
-    /// Whether the event changes while it shows (it must be redrawn).
-    pub fn is_animated(&self) -> bool {
-        self.fade.is_some() || matches!(self.placement, Placement::Moving { .. })
-    }
-}
-
-/// libass's `\fade`: a1 before t1, a1 to a2 from t1 to t2, a2 until t3,
-/// a2 to a3 until t4, then a3.
-fn complex_fade(alphas: [f64; 3], times: [f64; 4], elapsed: f64) -> f64 {
-    let [a1, a2, a3] = alphas;
-    let [t1, t2, t3, t4] = times;
-    let ramp = |from: f64, to: f64, start: f64, end: f64| {
-        if end > start {
-            from + (to - from) * (elapsed - start) / (end - start)
-        } else {
-            to
-        }
-    };
-    let alpha = if elapsed < t1 {
-        a1
-    } else if elapsed < t2 {
-        ramp(a1, a2, t1, t2)
-    } else if elapsed < t3 {
-        a2
-    } else if elapsed < t4 {
-        ramp(a2, a3, t3, t4)
-    } else {
-        a3
-    };
-    alpha.clamp(0.0, 255.0)
 }
 
 /// Which event-wide tags have been seen.
@@ -459,33 +510,6 @@ Style: Sign,Gelasio,40,&H00FFFFFF,&H000000FF,&H00800000,&H64000000,0,1,0,0,100,1
         assert_eq!(event.placement, Placement::At { x: 10.0, y: 20.0 });
         assert_eq!(event.anchor_at(5.0), Some(Point { x: 10.0, y: 20.0 }));
         assert!(!event.is_animated());
-    }
-
-    #[test]
-    fn moves_interpolate() {
-        let event = styled("0:00:00.00", r"{\move(0,100,100,0,1000,3000)}x");
-        let at = |x, y| Some(Point { x, y });
-        assert_eq!(event.anchor_at(0.5), at(0.0, 100.0), "before t1");
-        assert_eq!(event.anchor_at(2.0), at(50.0, 50.0));
-        assert_eq!(event.anchor_at(9.0), at(100.0, 0.0), "after t2");
-        let whole = styled("0:00:00.00", r"{\move(0,0,100,0)}x");
-        assert_eq!(whole.anchor_at(5.0), at(50.0, 0.0), "over the event");
-        assert!(whole.is_animated());
-    }
-
-    #[test]
-    fn fades() {
-        let event = styled("0:00:00.00", r"{\fad(1000,2000)}x");
-        assert_eq!(event.fade_at(0.0), 255.0);
-        assert_eq!(event.fade_at(0.5), 127.5);
-        assert_eq!(event.fade_at(5.0), 0.0);
-        assert_eq!(event.fade_at(9.0), 127.5);
-        assert_eq!(event.fade_at(10.0), 255.0);
-        let complex = styled("0:00:00.00", r"{\fade(255,0,128,0,1000,4000,6000)}x");
-        assert_eq!(complex.fade_at(0.5), 127.5);
-        assert_eq!(complex.fade_at(2.0), 0.0);
-        assert_eq!(complex.fade_at(5.0), 64.0);
-        assert_eq!(complex.fade_at(8.0), 128.0);
     }
 
     #[test]

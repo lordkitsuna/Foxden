@@ -4,11 +4,14 @@
 //! is measured once. Shadows and outlines are drawn opaque on a scratch
 //! canvas and copied with their colour's opacity (and blur), so that
 //! overlapping strokes never darken; the outline's inside is cut out
-//! where the text goes, as libass does (ADR 0036).
+//! where the text goes, as libass does. Runs are rotated and sheared
+//! about the event's origin, sweeping karaoke fills part of a run, and
+//! `\clip`/`\iclip` rectangles clip the whole event (ADR 0036).
 
 use std::collections::HashMap;
 
 use web_sys::CanvasRenderingContext2d;
+use web_sys::CanvasWindingRule;
 use web_sys::HtmlCanvasElement;
 use web_sys::js_sys::Reflect;
 use web_sys::wasm_bindgen::JsValue;
@@ -20,12 +23,20 @@ use crate::ass_layout::Piece;
 use crate::ass_layout::Scale;
 use crate::ass_layout::TextMeasure;
 use crate::ass_tags::ColorSlot;
+use crate::ass_tags::Point;
 use crate::ass_text::RunStyle;
 use crate::ass_text::StyledEvent;
 use crate::ass_text::TextItem;
+use crate::ass_transform::Affine;
 
 /// The size fonts are measured at.
 const MEASURE_SIZE: f64 = 100.0;
+
+/// Far enough to reach past any text (clip rectangles' outsides).
+const FAR: f64 = 100_000.0;
+
+/// No offset.
+const NOWHERE: Point = Point { x: 0.0, y: 0.0 };
 
 /// A font's measurements.
 #[derive(Debug, Clone, Copy)]
@@ -44,8 +55,25 @@ pub struct AssCanvas {
     /// Device pixels per CSS pixel.
     pub pixel_ratio: f64,
     /// The picture's top-left corner in the canvas (CSS pixels).
-    pub origin: (f64, f64),
+    pub picture_origin: Point,
     fonts: HashMap<String, FontMetrics>,
+}
+
+/// What every run of an event is drawn with.
+#[derive(Debug, Clone, Copy)]
+struct EventFrame {
+    /// The fade's transparency (0 to 255).
+    fade: f64,
+    /// What runs rotate about (picture pixels).
+    origin: Point,
+}
+
+/// A run's piece with its line and style.
+#[derive(Clone, Copy)]
+struct Placed<'a> {
+    line: &'a Line,
+    piece: &'a Piece,
+    style: &'a RunStyle,
 }
 
 /// A rectangle in device pixels.
@@ -68,40 +96,83 @@ impl AssCanvas {
             scratch,
             scratch_context,
             pixel_ratio: 1.0,
-            origin: (0.0, 0.0),
+            picture_origin: NOWHERE,
             fonts: HashMap::new(),
         }
     }
 
-    /// Draws `event` laid out as `layout` at `time`.
+    /// Draws `event` (resolved for `time`) laid out as `layout`.
     pub fn draw(&mut self, event: &StyledEvent, layout: &EventLayout, scale: &Scale, time: f64) {
-        let fade = event.fade_at(time);
+        let frame = EventFrame {
+            fade: event.fade_at(time),
+            origin: event.origin.map_or(layout.anchor, |origin| Point {
+                x: origin.x * scale.x,
+                y: origin.y * scale.y,
+            }),
+        };
+        let clipped = self.clip(event, scale);
+        let pieces = placed(event, layout);
         if event.border_style == 3 {
             for line in &layout.lines {
-                self.draw_boxes(event, line, scale, fade);
+                self.draw_boxes(event, line, scale, frame);
             }
-            for line in &layout.lines {
-                for piece in &line.pieces {
-                    self.draw_fill(event, line, piece, scale, fade, false);
-                }
+            for placed in &pieces {
+                self.draw_fill(*placed, scale, frame, false);
             }
-            return;
-        }
-        for line in &layout.lines {
-            for piece in &line.pieces {
-                self.draw_shadow(event, line, piece, scale, fade);
+        } else {
+            for placed in &pieces {
+                self.draw_shadow(*placed, scale, frame);
             }
-        }
-        for line in &layout.lines {
-            for piece in &line.pieces {
-                self.draw_outline(event, line, piece, scale, fade);
+            for placed in &pieces {
+                self.draw_outline(*placed, scale, frame);
+            }
+            for placed in &pieces {
+                self.draw_fill(*placed, scale, frame, true);
             }
         }
-        for line in &layout.lines {
-            for piece in &line.pieces {
-                self.draw_fill(event, line, piece, scale, fade, true);
-            }
+        if clipped {
+            self.context.restore();
         }
+    }
+
+    /// Clips the overlay to the event's rectangle (or its outside) until
+    /// the caller restores it; whether it did.
+    fn clip(&self, event: &StyledEvent, scale: &Scale) -> bool {
+        let Some(clip) = event.clip else {
+            return false;
+        };
+        let context = &self.context;
+        context.save();
+        set_matrix(context, self.device());
+        context.begin_path();
+        if clip.inverse {
+            context.rect(-FAR, -FAR, 2.0 * FAR, 2.0 * FAR);
+        }
+        let rect = clip.rect;
+        context.rect(
+            rect.left * scale.x,
+            rect.top * scale.y,
+            (rect.right - rect.left) * scale.x,
+            (rect.bottom - rect.top) * scale.y,
+        );
+        context.clip_with_canvas_winding_rule(CanvasWindingRule::Evenodd);
+        true
+    }
+
+    /// Picture pixels to device pixels.
+    fn device(&self) -> Affine {
+        Affine::scaling(self.pixel_ratio, self.pixel_ratio).then(Affine::translation(
+            self.picture_origin.x,
+            self.picture_origin.y,
+        ))
+    }
+
+    /// Picture pixels, moved by `offset` and turned as `style` asks, to
+    /// device pixels.
+    fn turned(&self, style: &RunStyle, frame: EventFrame, offset: Point) -> Affine {
+        self.device()
+            .then(Affine::translation(offset.x, offset.y))
+            .then(Affine::rotation_about(style.rotation, frame.origin))
     }
 
     fn metrics(&mut self, style: &RunStyle) -> FontMetrics {
@@ -132,11 +203,11 @@ impl AssCanvas {
         metrics
     }
 
-    /// Sets `context`'s font and spacing for `style` at `scale`.
-    fn set_font(&mut self, context_is_scratch: bool, style: &RunStyle, scale: &Scale) {
+    /// Sets the overlay's or the scratch canvas's font and spacing.
+    fn set_font(&mut self, on_scratch: bool, style: &RunStyle, scale: &Scale) {
         let metrics = self.metrics(style);
         let size = style.font_size * scale.y * metrics.css_per_size;
-        let context = if context_is_scratch {
+        let context = if on_scratch {
             &self.scratch_context
         } else {
             &self.context
@@ -150,50 +221,37 @@ impl AssCanvas {
         ));
     }
 
-    /// Places `context` at the piece's baseline, scaled by `\fscx`/`\fscy`.
+    /// Places `context` at the piece's baseline, turned, then scaled by
+    /// `\fscx`/`\fscy`.
     fn place(
         &self,
         context: &CanvasRenderingContext2d,
-        line: &Line,
-        piece: &Piece,
-        style: &RunStyle,
-        offset: (f64, f64),
+        placed: Placed<'_>,
+        frame: EventFrame,
+        offset: Point,
     ) {
-        let ratio = self.pixel_ratio;
-        drop(context.set_transform(
-            ratio,
-            0.0,
-            0.0,
-            ratio,
-            (self.origin.0 + piece.x + offset.0) * ratio,
-            (self.origin.1 + line.baseline + offset.1) * ratio,
-        ));
-        drop(context.scale(style.scale_x / 100.0, style.scale_y / 100.0));
+        let matrix = self
+            .turned(placed.style, frame, offset)
+            .then(Affine::translation(placed.piece.x, placed.line.baseline))
+            .then(Affine::scaling(
+                placed.style.scale_x / 100.0,
+                placed.style.scale_y / 100.0,
+            ));
+        set_matrix(context, matrix);
     }
 
     fn draw_fill(
         &mut self,
-        event: &StyledEvent,
-        line: &Line,
-        piece: &Piece,
+        placed: Placed<'_>,
         scale: &Scale,
-        fade: f64,
+        frame: EventFrame,
         has_border: bool,
     ) {
-        let Some(style) = run_style(event, piece) else {
-            return;
-        };
-        let color = style.color(ColorSlot::Primary);
-        let opacity = color.opacity(fade);
-        if opacity <= 0.0 {
-            return;
-        }
+        let style = placed.style;
         self.set_font(false, style, scale);
         let context = &self.context;
         context.save();
-        self.place(context, line, piece, style, (0.0, 0.0));
-        context.set_global_alpha(opacity);
-        context.set_fill_style_str(&color.to_css());
+        self.place(context, placed, frame, NOWHERE);
         let border = has_border && border_width(style, scale) > 0.0;
         let blur = if border {
             0.0
@@ -203,83 +261,88 @@ impl AssCanvas {
         if blur > 0.0 {
             context.set_filter(&format!("blur({}px)", blur * self.pixel_ratio));
         }
-        drop(context.fill_text(&piece.text, 0.0, 0.0));
-        decorations(context, style, scale, piece, Stroke::None);
+        let local_width = placed.piece.width / (style.scale_x / 100.0).max(0.01);
+        let split = style
+            .sweep
+            .map_or(local_width + FAR, |sweep| local_width * sweep);
+        // Sung (or plain) text left of the split, the rest still to come.
+        for (color, from, to) in [
+            (style.color(ColorSlot::Primary), -FAR, split),
+            (style.color(ColorSlot::Secondary), split, local_width + FAR),
+        ] {
+            let opacity = color.opacity(frame.fade);
+            if opacity <= 0.0 || to <= from {
+                continue;
+            }
+            context.save();
+            context.begin_path();
+            context.rect(from, -FAR, to - from, 2.0 * FAR);
+            context.clip();
+            context.set_global_alpha(opacity);
+            context.set_fill_style_str(&color.to_css());
+            drop(context.fill_text(&placed.piece.text, 0.0, 0.0));
+            decorations(context, style, scale, placed.piece, Stroke::None);
+            context.restore();
+        }
         context.restore();
     }
 
-    fn draw_outline(
-        &mut self,
-        event: &StyledEvent,
-        line: &Line,
-        piece: &Piece,
-        scale: &Scale,
-        fade: f64,
-    ) {
-        let Some(style) = run_style(event, piece) else {
-            return;
-        };
+    fn draw_outline(&mut self, placed: Placed<'_>, scale: &Scale, frame: EventFrame) {
+        let style = placed.style;
         let border = border_width(style, scale);
         let color = style.color(ColorSlot::Outline);
-        let opacity = color.opacity(fade);
+        let opacity = color.opacity(frame.fade);
         if border <= 0.0 || opacity <= 0.0 {
             return;
         }
         let blur = blur_radius(style, scale);
-        let rect = self.piece_rect(line, piece, border + blur * 3.0);
+        let rect = self.piece_rect(placed, border + blur * 3.0, frame, NOWHERE);
         self.clear_scratch(rect);
         self.set_font(true, style, scale);
         let context = &self.scratch_context;
         context.save();
-        self.place(context, line, piece, style, (0.0, 0.0));
-        stroke_text(context, piece, style, scale, border, color);
+        self.place(context, placed, frame, NOWHERE);
+        stroke_text(context, placed, scale, border, color);
         // The text's inside stays clear (libass cuts it out).
         drop(context.set_global_composite_operation("destination-out"));
         context.set_fill_style_str("#000");
-        drop(context.fill_text(&piece.text, 0.0, 0.0));
+        drop(context.fill_text(&placed.piece.text, 0.0, 0.0));
         context.restore();
         self.copy_scratch(rect, opacity, blur);
     }
 
-    fn draw_shadow(
-        &mut self,
-        event: &StyledEvent,
-        line: &Line,
-        piece: &Piece,
-        scale: &Scale,
-        fade: f64,
-    ) {
-        let Some(style) = run_style(event, piece) else {
-            return;
+    fn draw_shadow(&mut self, placed: Placed<'_>, scale: &Scale, frame: EventFrame) {
+        let style = placed.style;
+        let offset = Point {
+            x: style.shadow_x * scale.border,
+            y: style.shadow_y * scale.border,
         };
-        let offset = (style.shadow_x * scale.border, style.shadow_y * scale.border);
         let color = style.color(ColorSlot::Back);
-        let opacity = color.opacity(fade);
-        if (offset.0 == 0.0 && offset.1 == 0.0) || opacity <= 0.0 {
+        let opacity = color.opacity(frame.fade);
+        if (offset.x == 0.0 && offset.y == 0.0) || opacity <= 0.0 {
             return;
         }
         let border = border_width(style, scale);
         let blur = blur_radius(style, scale);
-        let pad = border + blur * 3.0 + offset.0.abs().max(offset.1.abs());
-        let rect = self.piece_rect(line, piece, pad);
+        let rect = self.piece_rect(placed, border + blur * 3.0, frame, offset);
         self.clear_scratch(rect);
         self.set_font(true, style, scale);
         let context = &self.scratch_context;
         context.save();
-        self.place(context, line, piece, style, offset);
+        self.place(context, placed, frame, offset);
         context.set_fill_style_str(&color.to_css());
-        drop(context.fill_text(&piece.text, 0.0, 0.0));
-        decorations(context, style, scale, piece, Stroke::None);
+        drop(context.fill_text(&placed.piece.text, 0.0, 0.0));
+        decorations(context, style, scale, placed.piece, Stroke::None);
         if border > 0.0 {
-            stroke_text(context, piece, style, scale, border, color);
+            stroke_text(context, placed, scale, border, color);
         }
         context.restore();
         self.copy_scratch(rect, opacity, blur);
     }
 
     /// BorderStyle 3: a box behind each line in the outline colour, its
-    /// shadow in the back colour.
-    fn draw_boxes(&self, event: &StyledEvent, line: &Line, scale: &Scale, fade: f64) {
+    /// shadow in the back colour, turned as the line's first run.
+    fn draw_boxes(&self, event: &StyledEvent, line: &Line, scale: &Scale, frame: EventFrame) {
         let Some(style) = line
             .pieces
             .first()
@@ -288,57 +351,83 @@ impl AssCanvas {
             return;
         };
         let border = border_width(style, scale);
-        let shadow = (style.shadow_x * scale.border, style.shadow_y * scale.border);
+        let shadow = Point {
+            x: style.shadow_x * scale.border,
+            y: style.shadow_y * scale.border,
+        };
         let context = &self.context;
-        let ratio = self.pixel_ratio;
-        let draw = |color: AssColor, offset: (f64, f64)| {
-            let opacity = color.opacity(fade);
+        let draw = |color: AssColor, offset: Point| {
+            let opacity = color.opacity(frame.fade);
             if opacity <= 0.0 {
                 return;
             }
             context.save();
-            drop(context.set_transform(ratio, 0.0, 0.0, ratio, 0.0, 0.0));
+            set_matrix(context, self.turned(style, frame, offset));
             context.set_global_alpha(opacity);
             context.set_fill_style_str(&color.to_css());
             context.fill_rect(
-                self.origin.0 + line.left - border + offset.0,
-                self.origin.1 + line.top - border + offset.1,
+                line.left - border,
+                line.top - border,
                 line.width + 2.0 * border,
                 line.height + 2.0 * border,
             );
             context.restore();
         };
-        if shadow != (0.0, 0.0) {
+        if shadow.x != 0.0 || shadow.y != 0.0 {
             draw(style.color(ColorSlot::Back), shadow);
         }
-        draw(style.color(ColorSlot::Outline), (0.0, 0.0));
+        draw(style.color(ColorSlot::Outline), NOWHERE);
     }
 
-    /// The piece's area with `pad` around it, in device pixels, within
-    /// the canvas.
-    fn piece_rect(&self, line: &Line, piece: &Piece, pad: f64) -> DeviceRect {
-        let ratio = self.pixel_ratio;
+    /// The piece's area with `pad` around it, moved by `offset` and
+    /// turned, in device pixels within the canvas.
+    fn piece_rect(
+        &self,
+        placed: Placed<'_>,
+        pad: f64,
+        frame: EventFrame,
+        offset: Point,
+    ) -> DeviceRect {
+        let (line, piece) = (placed.line, placed.piece);
         // Italics and spacing reach past the measured width.
         let slant = line.height * 0.3;
-        let left = (self.origin.0 + piece.x - pad - slant) * ratio;
-        let top = (self.origin.1 + line.top - pad) * ratio;
-        let width = (piece.width + 2.0 * (pad + slant)) * ratio;
-        let height = (line.height + 2.0 * pad) * ratio;
-        let canvas_width = f64::from(self.scratch.width());
-        let canvas_height = f64::from(self.scratch.height());
-        let x = left.clamp(0.0, canvas_width).floor();
-        let y = top.clamp(0.0, canvas_height).floor();
+        let (left, right) = (piece.x - pad - slant, piece.x + piece.width + pad + slant);
+        let (top, bottom) = (line.top - pad, line.top + line.height + pad);
+        let matrix = self.turned(placed.style, frame, offset);
+        let mut low = Point {
+            x: f64::INFINITY,
+            y: f64::INFINITY,
+        };
+        let mut high = Point {
+            x: f64::NEG_INFINITY,
+            y: f64::NEG_INFINITY,
+        };
+        for (x, y) in [(left, top), (right, top), (left, bottom), (right, bottom)] {
+            let corner = matrix.apply(Point { x, y });
+            low = Point {
+                x: low.x.min(corner.x),
+                y: low.y.min(corner.y),
+            };
+            high = Point {
+                x: high.x.max(corner.x),
+                y: high.y.max(corner.y),
+            };
+        }
+        let width = f64::from(self.scratch.width());
+        let height = f64::from(self.scratch.height());
+        let x = low.x.clamp(0.0, width).floor();
+        let y = low.y.clamp(0.0, height).floor();
         DeviceRect {
             x,
             y,
-            width: ((left + width).clamp(0.0, canvas_width) - x).ceil(),
-            height: ((top + height).clamp(0.0, canvas_height) - y).ceil(),
+            width: (high.x.clamp(0.0, width) - x).ceil(),
+            height: (high.y.clamp(0.0, height) - y).ceil(),
         }
     }
 
     fn clear_scratch(&self, rect: DeviceRect) {
         let context = &self.scratch_context;
-        drop(context.set_transform(1.0, 0.0, 0.0, 1.0, 0.0, 0.0));
+        set_matrix(context, Affine::IDENTITY);
         context.clear_rect(rect.x, rect.y, rect.width, rect.height);
     }
 
@@ -349,7 +438,7 @@ impl AssCanvas {
         }
         let context = &self.context;
         context.save();
-        drop(context.set_transform(1.0, 0.0, 0.0, 1.0, 0.0, 0.0));
+        set_matrix(context, Affine::IDENTITY);
         context.set_global_alpha(opacity);
         if blur > 0.0 {
             context.set_filter(&format!("blur({}px)", blur * self.pixel_ratio));
@@ -384,6 +473,23 @@ impl TextMeasure for AssCanvas {
     }
 }
 
+fn set_matrix(context: &CanvasRenderingContext2d, matrix: Affine) {
+    drop(context.set_transform(matrix.a, matrix.b, matrix.c, matrix.d, matrix.e, matrix.f));
+}
+
+/// The layout's pieces with their runs' styles.
+fn placed<'a>(event: &'a StyledEvent, layout: &'a EventLayout) -> Vec<Placed<'a>> {
+    let mut placed = Vec::new();
+    for line in &layout.lines {
+        for piece in &line.pieces {
+            if let Some(style) = run_style(event, piece) {
+                placed.push(Placed { line, piece, style });
+            }
+        }
+    }
+    placed
+}
+
 /// Whether decorations are stroked too.
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Stroke {
@@ -393,25 +499,25 @@ enum Stroke {
 
 fn stroke_text(
     context: &CanvasRenderingContext2d,
-    piece: &Piece,
-    style: &RunStyle,
+    placed: Placed<'_>,
     scale: &Scale,
     border: f64,
     color: AssColor,
 ) {
+    let style = placed.style;
     context.set_stroke_style_str(&color.to_css());
     // The width is drawn in the piece's scaled space: undo `\fscx` on it.
     let squeeze = (style.scale_x.min(style.scale_y) / 100.0).max(0.01);
     context.set_line_width(2.0 * border / squeeze);
     context.set_line_join("round");
     context.set_fill_style_str(&color.to_css());
-    drop(context.stroke_text(&piece.text, 0.0, 0.0));
-    drop(context.fill_text(&piece.text, 0.0, 0.0));
+    drop(context.stroke_text(&placed.piece.text, 0.0, 0.0));
+    drop(context.fill_text(&placed.piece.text, 0.0, 0.0));
     decorations(
         context,
         style,
         scale,
-        piece,
+        placed.piece,
         Stroke::Width(2.0 * border / squeeze),
     );
 }

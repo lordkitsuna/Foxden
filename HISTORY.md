@@ -3838,3 +3838,21 @@ commit hashes here; `git log --oneline` has them.
   falling back to burn-in. Chunk 59 KB (29 KB gzip); main module 167 KB
   (71 KB gzip). PLAN split: P15.9h has transforms, rotation, karaoke,
   clips and collisions.
+
+## P15.9h ASS renderer part 2: animation, rotation, karaoke, clips, collisions
+
+- jf-web: `ass_animation` (moves, fades, `\t` resolved per moment with
+  its acceleration, karaoke progress and colours, animated clips),
+  `ass_transform` (affine maps; libass's shear and rotation order about
+  `\org` or the anchor, orthographic), `ass_collisions` (libass-style
+  stacking within a layer, places kept while events show). `ass_text`
+  keeps each run's rotation, karaoke and transforms and the event's
+  origin and clip; `ass_layout` gives the anchor, bounds and shifting;
+  `ass_canvas` draws turned runs, karaoke sweeps and clip regions;
+  `ass_overlay` resolves, places and draws each frame and skips redraws
+  of a paused frame.
+- Checked in headless Chrome against libass's burn-in with new lines
+  in the test movie (stacked top and bottom lines, karaoke, tilted,
+  tipped, turned, sheared, spinning with `\t`, `\org`, `\clip`,
+  `\iclip`): same places and stacking; `\frx`/`\fry` lack libass's
+  perspective. Other browser checks rerun. Chunk 84 KB (40 KB gzip).

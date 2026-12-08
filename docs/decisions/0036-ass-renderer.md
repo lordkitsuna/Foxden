@@ -50,9 +50,28 @@ not identical; the gaps are listed below.
   most of it the transcode's own); libass draws a BorderStyle 3 box per
   run where we draw one per line. Playback starts about 0.7 s after the
   click, the renderer and font included.
-- Not yet (P15.9h): `\t`, rotation (`\frz`, `\frx`, `\fry`, `\org`),
-  shearing, karaoke, `\clip`/`\iclip`, collisions between events.
-  Known gaps: vector drawings (`\p`) are skipped; `\xbord` and `\ybord`
-  draw the larger of the two; WOFF2 fonts and WOFF fonts with a
+- P15.9h (2026-12-08) adds `\t` (each run keeps its transforms;
+  every frame resolves them for the moment, the progress raised to the
+  acceleration, interpolating sizes, scales, spacing, outlines,
+  shadows, blur, colours and alpha, rotation and shear, and the clip
+  rectangle), rotation and shear (`\frz`, `\frx`, `\fry`, `\fax`,
+  `\fay`, the style's `Angle`) about `\org` or the alignment's anchor,
+  in libass's order, as one canvas transform per run, karaoke (`\k`,
+  `\kf`/`\K` filling a run's text left of the sung share, `\ko`
+  hiding the outline until its time), `\clip` and `\iclip` rectangles
+  (an even-odd clip region for the whole event), and collisions:
+  within a layer, events placed by their margins move up (bottom and
+  middle aligned) or down (top aligned) just past what they would
+  overlap, and keep that place while they show (`ass_collisions`).
+  Checked against libass's burn-in with a line for each feature: the
+  same places and stacking; the canvas cannot draw `\frx`/`\fry`'s
+  perspective, so tipped text is drawn flattened without its
+  narrowing (libass's camera is 20000 pixels away, so the difference is
+  small near the origin). A paused video is not redrawn. Chunk after
+  P15.9h: 84 KB (40 KB gzip), main module 167 KB (71 KB gzip).
+- Known gaps: vector drawings (`\p`) are skipped and vector clips
+  ignored; `\frx`/`\fry` without perspective; `\xbord` and `\ybord`
+  draw the larger of the two; a `\kf` syllable broken across lines
+  sweeps each part on its own; WOFF2 fonts and WOFF fonts with a
   compressed `name` table are not registered (no name to give them);
   the server's fallback fonts (`/FallbackFont/Fonts`) are not used.

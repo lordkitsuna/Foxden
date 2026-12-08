@@ -1120,3 +1120,9 @@ SQL were never affected.
   opaque on a scratch canvas and copy with `globalAlpha`.
 - `PlaybackInfo` names a default subtitle only for a track flagged
   default (or forced): a test file needs `-disposition:s:0 default`.
+- Canvas 2D draws only affine maps: libass's `\frx`/`\fry` perspective
+  becomes an orthographic flattening (`ass_transform`). Clip regions set
+  with `clip()` survive nested `save`/`restore` pairs and also clip
+  `drawImage` copies from the scratch canvas; set the event's clip
+  before drawing its passes and restore it after.
+

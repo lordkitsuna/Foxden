@@ -4,6 +4,8 @@
 //! `\move`, in screen pixels over the video's picture (ADR 0036).
 //! Measuring is the caller's (`TextMeasure`: the canvas in the browser).
 
+use crate::ass_collisions::Bounds;
+use crate::ass_tags::Point;
 use crate::ass_text::Run;
 use crate::ass_text::RunStyle;
 use crate::ass_text::StyledEvent;
@@ -57,6 +59,9 @@ pub struct Line {
 #[derive(Debug, Clone, PartialEq)]
 pub struct EventLayout {
     pub lines: Vec<Line>,
+    /// The alignment's anchor (screen pixels): where runs rotate about
+    /// without `\org`.
+    pub anchor: Point,
 }
 
 /// A word or a space of a run, measured.
@@ -80,7 +85,7 @@ impl EventLayout {
         let anchor = event
             .anchor_at(time)
             .map(|point| (point.x * scale.x, point.y * scale.y));
-        let (play_width, play_height) = play_res;
+        let play_width = play_res.0;
         let column = (event.alignment - 1) % 3;
         let row = (event.alignment - 1) / 3;
         let margins = event.margins;
@@ -99,19 +104,7 @@ impl EventLayout {
                 lines.push(line(event, &tokens, scale, measure));
             }
         }
-        let (anchor_x, anchor_y) = anchor.unwrap_or_else(|| {
-            let x = match column {
-                0 => margins.left,
-                2 => play_width - margins.right,
-                _ => (margins.left + play_width - margins.right) / 2.0,
-            };
-            let y = match row {
-                0 => play_height - margins.vertical,
-                2 => margins.vertical,
-                _ => play_height / 2.0,
-            };
-            (x * scale.x, y * scale.y)
-        });
+        let (anchor_x, anchor_y) = anchor.unwrap_or_else(|| margin_anchor(event, play_res, scale));
         let total: f64 = lines.iter().map(|line| line.height).sum();
         let mut top = match row {
             0 => anchor_y - total,
@@ -134,8 +127,58 @@ impl EventLayout {
             }
             top += line.height;
         }
-        Self { lines }
+        Self {
+            lines,
+            anchor: Point {
+                x: anchor_x,
+                y: anchor_y,
+            },
+        }
     }
+
+    /// The box around the text (no outlines or shadows).
+    pub fn bounds(&self) -> Option<Bounds> {
+        let first = self.lines.first()?;
+        let mut bounds = Bounds {
+            left: first.left,
+            right: first.left + first.width,
+            top: first.top,
+            bottom: first.top + first.height,
+        };
+        for line in &self.lines {
+            bounds.left = bounds.left.min(line.left);
+            bounds.right = bounds.right.max(line.left + line.width);
+            bounds.bottom = bounds.bottom.max(line.top + line.height);
+        }
+        Some(bounds)
+    }
+
+    /// Moves the event down by `shift` (up when negative).
+    pub fn shift(&mut self, shift: f64) {
+        for line in &mut self.lines {
+            line.top += shift;
+            line.baseline += shift;
+        }
+        self.anchor.y += shift;
+    }
+}
+
+/// Where the alignment puts an event placed by its margins (screen
+/// pixels).
+fn margin_anchor(event: &StyledEvent, play_res: (f64, f64), scale: &Scale) -> (f64, f64) {
+    let (play_width, play_height) = play_res;
+    let margins = event.margins;
+    let x = match (event.alignment - 1) % 3 {
+        0 => margins.left,
+        2 => play_width - margins.right,
+        _ => (margins.left + play_width - margins.right) / 2.0,
+    };
+    let y = match (event.alignment - 1) / 3 {
+        0 => play_height - margins.vertical,
+        2 => margins.vertical,
+        _ => play_height / 2.0,
+    };
+    (x * scale.x, y * scale.y)
 }
 
 /// The run behind item `index`.
@@ -397,6 +440,29 @@ mod tests {
         let moving = self::layout(0, r"{\an5\move(0,0,100,50)}ab", 5.0);
         let line = &moving.lines[0];
         assert_eq!((line.left, line.top), (40.0, 20.0), "half way, centred");
+    }
+
+    #[test]
+    fn two_bottom_lines_make_room() {
+        use crate::ass_collisions;
+        use crate::ass_collisions::Candidate;
+        use crate::ass_collisions::Direction;
+
+        let first = layout(0, "abc", 0.0);
+        let mut second = layout(0, "abcdef", 0.0);
+        let candidates: Vec<Candidate> = [&first, &second]
+            .iter()
+            .map(|layout| Candidate {
+                bounds: layout.bounds().expect("text"),
+                direction: Direction::Up,
+                kept: None,
+            })
+            .collect();
+        let shifts = ass_collisions::place(&candidates);
+        assert_eq!(shifts, [0.0, -10.0], "one line height up");
+        second.shift(shifts[1]);
+        assert_eq!(second.lines[0].top, 70.0);
+        assert_eq!(second.anchor.y, 80.0, "the anchor moves too");
     }
 
     #[test]

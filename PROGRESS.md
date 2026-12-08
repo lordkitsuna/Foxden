@@ -589,9 +589,10 @@ loads a 162 KB module (69 KB gzip) instead of 587 KB.
 P15.9g draws ASS/SSA with our own renderer (ADR 0036): Rust parsing and
 layout, Canvas 2D drawing, the video's fonts through FontFace, a lazy
 chunk of 59 KB; the server's attachments endpoint serves the fonts, and
-burn-in remains the fallback. Static styling, positions, `\move` and
-fades are done.
+burn-in remains the fallback. P15.9h adds `\t` transforms, rotation
+and shear about `\org`, karaoke, rectangle clips and collisions
+between events; vector drawings and `\frx`/`\fry` perspective remain
+gaps (ADR 0036).
 
 ## Next
-P15.9h: `\t` transforms, rotation and `\org`, karaoke, rectangle clips
-and collisions between events (PLAN P15.9h); then P15.11.
+P15.11 (PLAN).
