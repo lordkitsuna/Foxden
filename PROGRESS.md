@@ -626,5 +626,8 @@ P15.12d lets library grids' cards be selected (a long press or the
 "Select" button) and marked played or unplayed together (`MultiSelect`
 lazy island, `/web/items/played`).
 
+P15.12e adds the sleep timer (ADR 0038): the player's menu stops
+playback after this or the next few episodes, counted per tab.
+
 ## Next
-P15.12e: sleep timer stopping after N episodes (ours, ADR; PLAN).
+P15.12f: spoiler protection (ours, ADR; PLAN).

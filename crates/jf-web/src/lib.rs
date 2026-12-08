@@ -44,6 +44,7 @@ mod player_osd;
 mod poster_grid;
 mod section_order;
 mod segment_skipper;
+mod sleep_timer;
 mod subtitle_track;
 mod subtitles;
 mod up_next;

@@ -40,6 +40,8 @@ use crate::playback_session::PlaybackSession;
 use crate::player_keys;
 use crate::player_keys::KeyAction;
 use crate::segment_skipper::SegmentSkipper;
+use crate::sleep_timer::AtEnd;
+use crate::sleep_timer::SleepTimer;
 use crate::subtitles::OFFSET_STEP;
 use crate::subtitles::ShowOutcome;
 use crate::subtitles::Subtitles;
@@ -149,6 +151,10 @@ pub struct PlayerLabels {
     /// "{0} Seconds".
     pub seconds: String,
     pub start_now: String,
+    /// "Sleep timer", "After this episode", "After {0} episodes".
+    pub sleep_timer: String,
+    pub sleep_after_this: String,
+    pub sleep_after: String,
     pub hide: String,
     /// No delivery the browser can play.
     pub no_stream: String,
@@ -180,6 +186,8 @@ pub enum Menu {
     Audio,
     Subtitles,
     Speed,
+    /// The sleep timer (ADR 0038).
+    Sleep,
 }
 
 /// The streams to ask for.
@@ -212,6 +220,7 @@ pub struct Player {
     pub subtitles: Subtitles,
     pub skipper: SegmentSkipper,
     pub up_next: UpNext,
+    pub sleep: SleepTimer,
     /// A desktop app's mpv, once connected (ADR 0034 notes, P15.9f).
     native: StoredValue<Option<NativePlayer>, LocalStorage>,
     /// Bumped for every new stream: an older MSE loader stops.
@@ -247,6 +256,7 @@ impl Player {
             subtitles: Subtitles::new(),
             skipper: SegmentSkipper::new(),
             up_next: UpNext::new(),
+            sleep: SleepTimer::new(),
             native: StoredValue::new_local(None),
             generation: StoredValue::new(0),
             resume_at: StoredValue::new(0.0),
@@ -506,7 +516,7 @@ impl Player {
         let position = self.position.get_untracked();
         let duration = self.duration.get_untracked();
         let seek = self.target.with_value(|target| {
-            if target.next.is_some() && target.preferences.up_next_card {
+            if target.next.is_some() && target.preferences.up_next_card && !self.sleep.ends_here() {
                 self.up_next.at(position, duration, &target.segments);
             }
             self.skipper.at(position, &target.segments, &target.user_id)
@@ -534,28 +544,46 @@ impl Player {
     }
 
     /// The media ended: reported, then the next episode unless the
-    /// viewer hid "Up next" or browses elsewhere (docked).
+    /// viewer hid "Up next", browses elsewhere (docked) or the sleep
+    /// timer ran out (ADR 0038).
     pub fn ended(self) {
         self.target.with_value(|target| self.session.stop(target));
+        let is_episode_with_next = self.target.with_value(|target| target.next.is_some());
+        let at_end = if is_episode_with_next {
+            self.sleep.episode_ended()
+        } else {
+            AtEnd::Continue
+        };
         // The user's "play next episode automatically" (jellyfin-web's
         // `EnableNextEpisodeAutoPlay`).
-        let has_next = self
-            .target
-            .with_value(|target| target.next.is_some() && target.preferences.autoplay_next);
+        let has_next = at_end == AtEnd::Continue
+            && self
+                .target
+                .with_value(|target| target.next.is_some() && target.preferences.autoplay_next);
         let docked = self
             .frame
             .get_untracked()
             .and_then(|frame| frame.closest("#dock").ok().flatten())
             .is_some();
         if has_next && !docked && self.up_next.plays_next() {
-            self.play_next();
+            self.open_next();
         }
+    }
+
+    /// The viewer asked for the next episode ("Start now", the key): it
+    /// plays, using one episode of the sleep timer.
+    pub fn play_next(self) {
+        if self.target.with_value(|target| target.next.is_none()) {
+            return;
+        }
+        self.sleep.moved_on();
+        self.open_next();
     }
 
     /// Plays the next episode: this playback stops (so it does not dock)
     /// and its page opens through `navigation.js`, which starts its player
     /// (`data-autoplay`).
-    pub fn play_next(self) {
+    fn open_next(self) {
         let Some(next) = self.target.with_value(|target| target.next.clone()) else {
             return;
         };

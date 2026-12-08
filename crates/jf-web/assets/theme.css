@@ -371,6 +371,8 @@ body:has(.player-frame.native-video.theatre) { visibility: hidden; }
 .osd-spacer { flex: 1; }
 .osd-button { width: 40px; height: 40px; display: grid; place-items: center; border: 0; border-radius: 50%; background: none; color: inherit; cursor: pointer; transition: background 0.15s ease, transform 0.15s ease; }
 .osd-button:hover, .osd-button[aria-expanded="true"] { background: rgb(255 255 255 / 0.15); }
+.osd-sleep { display: contents; }
+.osd-sleep.osd-active .osd-button { color: #b3a8ff; }
 .osd-button .icon { width: 24px; height: 24px; }
 .osd-button.big { width: 48px; height: 48px; }
 .osd-button.big .icon { width: 32px; height: 32px; }

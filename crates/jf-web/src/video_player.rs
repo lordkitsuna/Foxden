@@ -34,10 +34,12 @@ pub fn VideoPlayer(target: PlaybackTarget) -> impl IntoView {
         keys.remove();
         navigate.remove();
     });
-    // In the browser only: the viewer's subtitle size, and playback when
-    // the page was opened to play (the next episode).
+    // In the browser only: the viewer's subtitle size, the tab's sleep
+    // timer, and playback when the page was opened to play (the next
+    // episode).
     Effect::new(move |_| {
         player.subtitles.restore_size();
+        player.sleep.restore();
         player.autoplay();
     });
     let labels = player.target.with_value(|target| target.labels.clone());

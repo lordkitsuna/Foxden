@@ -4018,3 +4018,22 @@ commit hashes here; `git log --oneline` has them.
   long touch and tap on a phone-sized view; wasm-loads, keys, search,
   favorites and home-sections rerun.
 
+## P15.12e Sleep timer by episodes
+- jellyfin-web 10.11.11 has no sleep timer (its sources mention sleep
+  only for scheduled task triggers), so it is ours: ADR 0038.
+- `SleepTimer` (jf-web `sleep_timer`): the episodes still to play, the
+  current one included, kept per tab in session storage
+  (`rssleeptimer`). The OSD has a sleep menu (new `sleep` icon; shown for
+  episodes with a next one, highlighted while a timer runs): Off, "Stop
+  after this episode", "Stop after {n} episodes" (2 to 5).
+- `Player::ended` asks the timer before playing the next episode; the
+  last allowed episode ends without one and clears the timer, and shows
+  no "Up next" card. "Start now" and the next-episode key play the next
+  and use one episode (`Player::play_next` versus the automatic
+  `open_next`).
+- Strings `RsSleepTimer`, `RsSleepAfterThisEpisode`, `RsSleepAfterEpisodes`.
+- Tests: unit tests of the count; `.agent-tmp/web/sleep.mjs` (set "after
+  2 episodes", kept over a reload, the first ends and the next plays,
+  the second ends and playback stops there with the timer off; played
+  states restored); keys, settings, select and wasm-loads rerun.
+

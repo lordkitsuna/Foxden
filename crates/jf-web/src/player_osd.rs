@@ -2,7 +2,8 @@
 //! OSD, our own look): a back button and the title on top; a seek bar
 //! with what is buffered and the chapters, elapsed and remaining time;
 //! play/pause, ten seconds back and on, volume, the subtitle, audio and
-//! speed menus and fullscreen below.
+//! speed menus, the sleep timer (episodes with a next one; ADR 0038) and
+//! fullscreen below.
 
 use leptos::prelude::*;
 
@@ -10,15 +11,27 @@ use crate::player::Menu;
 use crate::player::Player;
 use crate::player::StreamChoice;
 use crate::player_keys::SPEEDS;
+use crate::sleep_timer;
 use crate::subtitles::OFFSET_STEP;
 use crate::subtitles::SubtitleSize;
 
 /// The controls of `player`.
 #[component]
 pub fn PlayerOsd(player: Player) -> impl IntoView {
-    let (labels, title) = player
-        .target
-        .with_value(|target| (target.labels.clone(), target.title.clone()));
+    let (labels, title, has_next) = player.target.with_value(|target| {
+        (
+            target.labels.clone(),
+            target.title.clone(),
+            target.next.is_some(),
+        )
+    });
+    let sleep = has_next.then(|| {
+        view! {
+            <span class="osd-sleep" class:osd-active=move || player.sleep.remaining.get().is_some()>
+                <MenuButton player=player menu=Menu::Sleep title=labels.sleep_timer.clone() icon="sleep"/>
+            </span>
+        }
+    });
     view! {
        <div class="osd" class:osd-hidden=move || !player.controls.get() on:click=|event| event.stop_propagation()>
            <div class="osd-top">
@@ -36,6 +49,7 @@ pub fn PlayerOsd(player: Player) -> impl IntoView {
                    <MenuButton player=player menu=Menu::Subtitles title=labels.subtitles.clone() icon="subtitles"/>
                    <MenuButton player=player menu=Menu::Audio title=labels.audio.clone() icon="audio"/>
                    <MenuButton player=player menu=Menu::Speed title=labels.speed.clone() icon="speed"/>
+                   {sleep}
                    <button class="osd-button" type="button" title=labels.fullscreen.clone() on:click=move |_| player.toggle_fullscreen()>
                        <OsdIcon player=player name="fullscreen"/>
                    </button>
@@ -140,6 +154,35 @@ fn SeekBar(player: Player) -> impl IntoView {
     }
 }
 
+/// The sleep timer's choices: off, after this episode, after 2 to 5.
+fn sleep_entries(player: Player, off: String) -> Vec<MenuEntry> {
+    let (after_this, after) = player.target.with_value(|target| {
+        (
+            target.labels.sleep_after_this.clone(),
+            target.labels.sleep_after.clone(),
+        )
+    });
+    let current = player.sleep.remaining.get();
+    let mut entries = vec![MenuEntry {
+        label: off,
+        checked: current.is_none(),
+        choose: Box::new(move || player.sleep.set(None)),
+    }];
+    for episodes in sleep_timer::CHOICES {
+        let label = if episodes == 1 {
+            after_this.clone()
+        } else {
+            after.replace("{0}", &episodes.to_string())
+        };
+        entries.push(MenuEntry {
+            label,
+            checked: current == Some(episodes),
+            choose: Box::new(move || player.sleep.set(Some(episodes))),
+        });
+    }
+    entries
+}
+
 /// A button opening (or closing) `menu`.
 #[component]
 fn MenuButton(player: Player, menu: Menu, title: String, icon: &'static str) -> impl IntoView {
@@ -168,6 +211,9 @@ fn MenuList(player: Player, off: String) -> impl IntoView {
         let Some(menu) = player.menu.get() else {
             return Vec::new();
         };
+        if menu == Menu::Sleep {
+            return sleep_entries(player, off.get_value());
+        }
         if menu == Menu::Speed {
             let current = player.speed.get();
             return SPEEDS
