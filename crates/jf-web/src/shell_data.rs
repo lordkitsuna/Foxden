@@ -7,7 +7,11 @@ use jf_model::generated::objects::UserDto;
 
 use crate::api_client::ApiClient;
 use crate::api_client::ApiFailure;
+use crate::asset;
+use crate::browser_api::BrowserApi;
 use crate::caller::Caller;
+use crate::music_player::MusicLabels;
+use crate::music_player::MusicTarget;
 
 /// The shell's data.
 #[derive(Debug, Clone)]
@@ -22,6 +26,9 @@ pub struct ShellData {
     pub latest_excludes: Vec<String>,
     /// Where the page belongs, highlighted in the drawer.
     pub section: Section,
+    /// The music player's props, when the shell shows it (a music page,
+    /// or a browser with a queue; ADR 0035).
+    pub music: Option<MusicTarget>,
 }
 
 /// The drawer entry a page belongs to.
@@ -46,13 +53,28 @@ impl ShellData {
             .iter()
             .map(ToString::to_string)
             .collect();
+        let user_id = user.id.to_string();
+        let music = caller
+            .has_music_queue()
+            .then(|| music_target(caller, &user_id))
+            .flatten();
         Ok(Self {
             latest_excludes,
-            user_id: user.id.to_string(),
+            music,
+            user_id,
             user_name: user.name.unwrap_or_default(),
             views: views.items,
             section: Section::Home,
         })
+    }
+
+    /// The same, with the music player (a music page).
+    #[must_use]
+    pub fn with_music_player(mut self, caller: &Caller) -> Self {
+        if self.music.is_none() {
+            self.music = music_target(caller, &self.user_id);
+        }
+        self
     }
 
     /// The same, belonging to `section`.
@@ -60,4 +82,27 @@ impl ShellData {
     pub fn in_section(self, section: Section) -> Self {
         Self { section, ..self }
     }
+}
+
+/// The music player's props for `caller` (signed in).
+fn music_target(caller: &Caller, user_id: &str) -> Option<MusicTarget> {
+    let token = caller.token()?;
+    let text = caller.translations();
+    let label = |key: &'static str| text.get(key).to_owned();
+    Some(MusicTarget {
+        api: BrowserApi::new(caller.authorization()),
+        device_id: caller.device_id().to_owned(),
+        api_key: token.to_owned(),
+        user_id: user_id.to_owned(),
+        icons: asset::ICONS.href(),
+        labels: MusicLabels {
+            play: label("Play"),
+            pause: label("ButtonPause"),
+            previous: label("ButtonPreviousTrack"),
+            next: label("ButtonNextTrack"),
+            mute: label("Mute"),
+            unmute: label("Unmute"),
+            failed: label("HeaderPlaybackError"),
+        },
+    })
 }

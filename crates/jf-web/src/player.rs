@@ -823,6 +823,7 @@ async fn ask_server(
     let path = format!("Items/{}/PlaybackInfo", target.item_id);
     let answer: PlaybackInfoAnswer = target.api.post_json(&path, &request).await.map_err(drop)?;
     let caller = StreamCaller {
+        media_path: "Videos",
         item_id: &target.item_id,
         device_id: &target.device_id,
         api_key: &target.api_key,

@@ -15,9 +15,11 @@ use jf_model::generated::enums::BaseItemKind;
 use jf_model::generated::enums::MediaType;
 use jf_model::generated::enums::PersonKind;
 use jf_model::generated::objects::BaseItemDto;
+use jf_model::generated::objects::BaseItemDtoQueryResult;
 use jf_model::generated::objects::BaseItemPerson;
 use leptos::prelude::*;
 
+use crate::api_client::ApiClient;
 use crate::api_client::ApiFailure;
 use crate::app_shell::AppShell;
 use crate::caller::Caller;
@@ -29,6 +31,7 @@ use crate::item_hero::ItemHero;
 use crate::item_link;
 use crate::item_row::ItemRow;
 use crate::item_sections::ItemSections;
+use crate::music_entries;
 use crate::music_rows::MusicRows;
 use crate::page_error::PageError;
 use crate::page_shell;
@@ -36,6 +39,7 @@ use crate::page_shell::Hydration;
 use crate::page_shell::Page;
 use crate::person_card::PersonCard;
 use crate::playback_target;
+use crate::player::PlaybackTarget;
 use crate::poster_card::PosterCard;
 use crate::shell_data::Section;
 use crate::shell_data::ShellData;
@@ -45,6 +49,9 @@ use crate::user_data_change;
 use crate::video_player::VideoPlayer;
 use crate::web_state::WebState;
 use crate::wide_card::WideCard;
+
+/// The most songs an artist's "Play" queues.
+const ARTIST_SONGS: u32 = 300;
 
 /// `GET /web/item/{id}`.
 pub async fn show(
@@ -62,20 +69,23 @@ pub async fn show(
         return Ok(Redirect::to(&caller.base().web(&format!("library/{id}"))).into_response());
     }
     let sections = ItemSections::load(&state.api, &caller, &item).await?;
-    let target = match caller.token() {
-        Some(token) if item.media_type == MediaType::Video => {
-            let user_id = shell.user_id.clone();
-            Some(playback_target::load(&state.api, &caller, &item, token, user_id).await?)
-        }
-        _ => None,
+    let target = video_target(&state.api, &caller, &item, &shell.user_id).await?;
+    let music_queue = music_queue(&state.api, &caller, &item, &sections.music.tracks).await?;
+    let shell = if music_queue.is_some() {
+        shell.with_music_player(&caller)
+    } else {
+        shell
     };
-    let hydration = if target.is_some() {
+    let hydration = if target.is_some() || shell.music.is_some() {
         Hydration::Islands
     } else {
         Hydration::None
     };
     let title = item.name.clone().unwrap_or_default();
-    let actions = ActionState::from_item(&item, target.is_some());
+    let mut actions = ActionState::from_item(&item, target.is_some());
+    if let Some(queue) = music_queue {
+        actions = actions.with_music_queue(queue);
+    }
     let rows = item_details::detail_rows(&item, sections.tv.credits.as_ref());
     let people = People::from_item(&item);
     let ItemSections {
@@ -106,6 +116,48 @@ pub async fn show(
         hydration,
     };
     Ok(page_shell::render(page, body))
+}
+
+/// The video player's target for `item`, if it is a video.
+async fn video_target(
+    api: &ApiClient,
+    caller: &Caller,
+    item: &BaseItemDto,
+    user_id: &str,
+) -> Result<Option<PlaybackTarget>, ApiFailure> {
+    match caller.token() {
+        Some(token) if item.media_type == MediaType::Video => {
+            let target =
+                playback_target::load(api, caller, item, token, user_id.to_owned()).await?;
+            Ok(Some(target))
+        }
+        _ => Ok(None),
+    }
+}
+
+/// What "Play" hands the music player (ADR 0035): an album's tracks
+/// (`tracks`), a track, or an artist's songs by album; `None` for other
+/// items.
+async fn music_queue(
+    api: &ApiClient,
+    caller: &Caller,
+    item: &BaseItemDto,
+    tracks: &[BaseItemDto],
+) -> Result<Option<String>, ApiFailure> {
+    Ok(match item.r#type {
+        BaseItemKind::MusicAlbum => music_entries::json(tracks),
+        BaseItemKind::Audio => music_entries::json(std::slice::from_ref(item)),
+        BaseItemKind::MusicArtist => {
+            let path = format!(
+                "/Items?ArtistIds={}&IncludeItemTypes=Audio&Recursive=true\
+                 &SortBy=ProductionYear,Album,ParentIndexNumber,IndexNumber,SortName&Limit={ARTIST_SONGS}",
+                item.id
+            );
+            let songs: BaseItemDtoQueryResult = api.get(caller, &path).await?;
+            music_entries::json(&songs.items)
+        }
+        _ => None,
+    })
 }
 
 /// The special features and more like this rows.

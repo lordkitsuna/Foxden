@@ -15,6 +15,7 @@ use uuid::Uuid;
 
 use crate::api_extensions::ApiExtensions;
 use crate::base_path::BasePath;
+use crate::music_queue::MUSIC_COOKIE;
 use crate::translations::Translations;
 
 /// The cookie holding the access token.
@@ -41,6 +42,8 @@ pub struct Caller {
     cached_theme: Option<String>,
     translations: Translations,
     quick_connect_secret: Option<String>,
+    /// The browser keeps a music queue (`jf-music`, ADR 0035).
+    music_queue: bool,
     extensions: Extensions,
 }
 
@@ -53,6 +56,12 @@ impl Caller {
     /// Whether the browser has the theme of version `version` cached.
     pub fn has_cached_theme(&self, version: &str) -> bool {
         self.cached_theme.as_deref() == Some(version)
+    }
+
+    /// Whether the browser keeps a music queue: every page then renders
+    /// the music player.
+    pub fn has_music_queue(&self) -> bool {
+        self.music_queue
     }
 
     /// The page's language and strings.
@@ -111,6 +120,7 @@ impl<S: Send + Sync> FromRequestParts<S> for Caller {
             quick_connect_secret: cookie(&parts.headers, QUICK_CONNECT_COOKIE)
                 .filter(|secret| is_header_safe(secret)),
             cached_theme: cookie(&parts.headers, THEME_COOKIE),
+            music_queue: cookie(&parts.headers, MUSIC_COOKIE).as_deref() == Some("1"),
             translations: Translations::choose(
                 cookie(&parts.headers, LANGUAGE_COOKIE).as_deref(),
                 parts

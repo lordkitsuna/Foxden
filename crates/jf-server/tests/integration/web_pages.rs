@@ -905,6 +905,12 @@ async fn album_pages(pool: PgPool) {
         ">Polaris</a>",
         "4:05",
         "2 songs",
+        // The music player (ADR 0035): in the shell, fed by the buttons.
+        "<div id=\"music-bar\"><leptos-island",
+        "data-music-play=\"[{&quot;id&quot;:",
+        "&quot;name&quot;:&quot;Polaris&quot;",
+        "data-music-queue=\"[{",
+        "data-music-index=\"1\"",
     ] {
         assert!(page.contains(expected), "{expected}: {page}");
     }

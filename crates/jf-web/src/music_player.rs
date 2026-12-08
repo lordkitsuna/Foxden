@@ -1,0 +1,183 @@
+//! `MusicPlayer`: the music player island in the shell's `#music-bar`
+//! slot (ADR 0035). It stays across page swaps, restores the queue kept
+//! in the browser, plays what pages' `data-music-play` buttons hand it,
+//! and shows the mini player bar: cover, title and artists, previous,
+//! play/pause and next, the position, volume.
+
+use leptos::ev;
+use leptos::prelude::*;
+
+use crate::browser_api::BrowserApi;
+use crate::music_playback::MusicPlayback;
+
+/// What the music player is given by the shell.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct MusicTarget {
+    /// The API as the page's user.
+    pub api: BrowserApi,
+    /// The browser's device id and token, for the stream addresses.
+    pub device_id: String,
+    pub api_key: String,
+    /// The user's id: the queue is kept per user.
+    pub user_id: String,
+    /// The icon sprite's address.
+    pub icons: String,
+    pub labels: MusicLabels,
+}
+
+/// The bar's words, in the page's language.
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct MusicLabels {
+    pub play: String,
+    pub pause: String,
+    pub previous: String,
+    pub next: String,
+    pub mute: String,
+    pub unmute: String,
+    pub failed: String,
+}
+
+/// The music player.
+#[island]
+pub fn MusicPlayer(target: MusicTarget) -> impl IntoView {
+    let music = MusicPlayback::new(target);
+    let clicks = window_event_listener(ev::click, move |event| music.on_click(&event));
+    let leave = window_event_listener(ev::pagehide, move |_| music.leave());
+    on_cleanup(move || {
+        clicks.remove();
+        leave.remove();
+    });
+    // In the browser only: the queue kept there.
+    Effect::new(move |_| music.restore());
+    view! {
+        <div class="music-bar" hidden=move || music.queue.with(|queue| queue.entries.is_empty())>
+            <audio
+                node_ref=music.audio
+                preload="none"
+                on:loadedmetadata=move |_| music.loaded()
+                on:play=move |_| music.played()
+                on:pause=move |_| music.paused_now()
+                on:timeupdate=move |_| music.sync()
+                on:volumechange=move |_| music.sync()
+                on:durationchange=move |_| music.sync()
+                on:ended=move |_| music.ended()
+                on:error=move |_| music.failed.set(true)
+            ></audio>
+            <NowPlaying music=music/>
+            <Controls music=music/>
+            <Position music=music/>
+            <Volume music=music/>
+        </div>
+    }
+}
+
+/// The current track: cover, title, artists.
+#[component]
+fn NowPlaying(music: MusicPlayback) -> impl IntoView {
+    let entry = move || music.queue.with(|queue| queue.current_entry().cloned());
+    let failed = music
+        .target
+        .with_value(|target| target.labels.failed.clone());
+    view! {
+        <div class="music-now">
+            {move || entry().map(|entry| {
+                let cover = entry.image.map(|src| view! { <img class="music-cover" src=src alt="" loading="lazy"/> });
+                let href = format!("web/item/{}", entry.id);
+                view! {
+                    {cover}
+                    <div class="music-titles">
+                        <a class="music-title" href=href>{entry.name}</a>
+                        <span class="music-artists">{entry.artists}</span>
+                    </div>
+                }
+            })}
+            <Show when=move || music.failed.get()>
+                <span class="music-failed" role="alert">{failed.clone()}</span>
+            </Show>
+        </div>
+    }
+}
+
+/// Previous, play/pause, next.
+#[component]
+fn Controls(music: MusicPlayback) -> impl IntoView {
+    let (labels, icons) = music
+        .target
+        .with_value(|target| (target.labels.clone(), target.icons.clone()));
+    let (play, pause) = (labels.play, labels.pause);
+    let icon = move |name: &'static str| format!("{icons}#{name}");
+    let toggle_icon = {
+        let icon = icon.clone();
+        move || icon(if music.paused.get() { "play" } else { "pause" })
+    };
+    view! {
+        <div class="music-controls">
+            <button class="music-button" type="button" title=labels.previous on:click=move |_| music.previous()>
+                <svg class="icon" aria-hidden="true"><use href=icon("previous")></use></svg>
+            </button>
+            <button class="music-button big" type="button"
+                title=move || if music.paused.get() { play.clone() } else { pause.clone() }
+                on:click=move |_| music.toggle_play()>
+                <svg class="icon" aria-hidden="true"><use href=toggle_icon></use></svg>
+            </button>
+            <button class="music-button" type="button" title=labels.next on:click=move |_| music.next()>
+                <svg class="icon" aria-hidden="true"><use href=icon("next")></use></svg>
+            </button>
+        </div>
+    }
+}
+
+/// Elapsed time, the position slider, the track's length.
+#[component]
+fn Position(music: MusicPlayback) -> impl IntoView {
+    view! {
+        <div class="music-position">
+            <span class="music-time">{move || clock(music.position.get())}</span>
+            <input class="music-seek" type="range" min="0" step="0.5"
+                prop:max=move || music.duration.get()
+                prop:value=move || music.position.get()
+                on:input=move |event| music.seek_to(event_target_value(&event).parse::<f64>().unwrap_or(0.0))/>
+            <span class="music-time">{move || clock(music.duration.get())}</span>
+        </div>
+    }
+}
+
+/// Mute and the volume slider.
+#[component]
+fn Volume(music: MusicPlayback) -> impl IntoView {
+    let (labels, icons) = music
+        .target
+        .with_value(|target| (target.labels.clone(), target.icons.clone()));
+    let (mute, unmute) = (labels.mute, labels.unmute);
+    let slider_label = mute.clone();
+    view! {
+        <div class="music-volume">
+            <button class="music-button" type="button"
+                title=move || if music.muted.get() { unmute.clone() } else { mute.clone() }
+                on:click=move |_| music.toggle_mute()>
+                <svg class="icon" aria-hidden="true">
+                    <use href=move || format!("{icons}#{}", if music.muted.get() { "muted" } else { "volume" })></use>
+                </svg>
+            </button>
+            <input type="range" min="0" max="1" step="0.05" aria-label=slider_label
+                prop:value=move || if music.muted.get() { 0.0 } else { music.volume.get() }
+                on:input=move |event| music.set_volume(event_target_value(&event).parse::<f64>().unwrap_or(1.0))/>
+        </div>
+    }
+}
+
+/// `seconds` as `3:07` or `1:02:03`.
+fn clock(seconds: f64) -> String {
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "a clamped, finite position"
+    )]
+    let total = seconds.max(0.0).floor() as u64;
+    let (hours, minutes, rest) = (total / 3600, total / 60 % 60, total % 60);
+    if hours > 0 {
+        format!("{hours}:{minutes:02}:{rest:02}")
+    } else {
+        format!("{minutes}:{rest:02}")
+    }
+}

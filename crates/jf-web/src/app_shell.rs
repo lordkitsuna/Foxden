@@ -8,6 +8,7 @@ use leptos::prelude::*;
 use crate::asset;
 use crate::icon::Icon;
 use crate::icon::IconName;
+use crate::music_player::MusicPlayer;
 use crate::shell_data::Section;
 use crate::shell_data::ShellData;
 use crate::translations::Translations;
@@ -23,6 +24,7 @@ pub fn AppShell(shell: ShellData, children: Children) -> impl IntoView {
         .map(String::from)
         .unwrap_or_default();
     let home_current = (shell.section == Section::Home).then_some("page");
+    let music = shell.music.clone();
     let section = shell.section.clone();
     let entries = shell
         .views
@@ -64,6 +66,7 @@ pub fn AppShell(shell: ShellData, children: Children) -> impl IntoView {
         </nav>
         <main id="content" class="content">{children()}</main>
         <div id="dock" class="dock"></div>
+        <div id="music-bar">{music.map(|target| view! { <MusicPlayer target=target/> })}</div>
     }
 }
 

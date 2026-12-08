@@ -172,13 +172,14 @@ pub struct PlaybackPlan {
 /// Who asks, for the stream addresses.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct StreamCaller<'a> {
+    /// `Videos` or `Audio`: where the item's streams are served.
+    pub media_path: &'a str,
     pub item_id: &'a str,
     pub device_id: &'a str,
     pub api_key: &'a str,
 }
 
 impl PlaybackPlan {
-    /// The selected subtitle stream, when it is delivered apart.
     /// Where the chosen audio stream is among the file's audio tracks,
     /// when the file itself plays (the browser switches tracks then).
     pub fn audio_track_position(&self) -> Option<usize> {
@@ -204,6 +205,7 @@ impl PlaybackPlan {
             .position(|stream| stream.index == chosen)
     }
 
+    /// The selected subtitle stream, when it is delivered apart.
     pub fn external_subtitle(&self) -> Option<&StreamAnswer> {
         let index = self.subtitle_stream_index?;
         self.streams
@@ -230,8 +232,8 @@ impl PlaybackPlan {
                 .unwrap_or_default()
                 .to_lowercase();
             let mut url = format!(
-                "Videos/{}/stream.{container}?Static=true&mediaSourceId={media_source_id}&deviceId={}&ApiKey={}",
-                caller.item_id, caller.device_id, caller.api_key
+                "{}/{}/stream.{container}?Static=true&mediaSourceId={media_source_id}&deviceId={}&ApiKey={}",
+                caller.media_path, caller.item_id, caller.device_id, caller.api_key
             );
             if let Some(tag) = &source.etag {
                 url.push_str(&format!("&Tag={tag}"));
@@ -274,6 +276,7 @@ mod tests {
     use super::*;
 
     const CALLER: StreamCaller<'static> = StreamCaller {
+        media_path: "Videos",
         item_id: "abc",
         device_id: "dev",
         api_key: "key",

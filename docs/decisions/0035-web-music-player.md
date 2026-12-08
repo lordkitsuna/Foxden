@@ -1,0 +1,70 @@
+# 0035. Web music player: one island in the shell, the queue in the browser
+
+## Context
+
+P15.10 gives the web client music playback designed for listening
+rather than borrowed from the video player: a mini player that stays
+while the user browses, a Now Playing view with the queue, gapless
+playback, endless play and system media controls. The video player
+(ADR 0034) lives on its item's page and moves into the dock when the
+page is left (ADR 0033); music is the other way round: playback outlives
+every page, and pages only feed it. jellyfin-web keeps its queue in
+memory (`playqueuemanager.js`), so a reload loses it, and asks
+`PlaybackInfo` for each track it plays.
+
+## Decision
+
+- One island, `MusicPlayer`, rendered by the shell in a slot of its own
+  (`#music-bar`) outside `<main>`. `navigation.js` swaps `<main>` only,
+  so the island and its `<audio>` element survive every in-client
+  navigation without being moved. When the current page has no player
+  yet and the next one has, the script adopts the new page's slot and
+  hydrates it.
+- The shell renders the island on music pages (albums, artists,
+  playlists, tracks), and on every page while the browser has a queue
+  (a `jf-music` cookie the island sets and clears), so pages without
+  music load no WASM and a reload anywhere restores the player.
+- The queue is kept in the browser's local storage, per user
+  (`jf-music-queue-{userId}`): entries with the item id and what the bar
+  shows (name, artists, album, cover, length), the current index and
+  position. A reload restores it paused. Pages give the island what to
+  queue with their buttons: a "Play" button carries its entries as JSON
+  in a data attribute, built by the server from the items it already
+  has, so the island asks the API for nothing to fill the queue; a
+  delegated click listener on the document reads it.
+- Each track is played as the video player plays an item: `PlaybackInfo`
+  with the browser's device profile (its audio part, P15.9a), then
+  `Audio/{id}/stream.{container}?Static=true` for direct play or the
+  answer's transcoding URL. Reports as jellyfin-web sends them: start,
+  progress every 10 s and on pause, stop; each track is its own play
+  session.
+- Gapless playback (P15.10d) preloads the next track on a second
+  `<audio>` element and starts it when the first ends; crossfade ramps
+  the two elements' volumes. Web Audio scheduling, which would make the
+  join sample-exact, is not used: it would decode whole tracks in memory.
+- Desktop apps (P15.10e): their mpv plays audio too (`streamdata.type:
+  "music"`); the queue, bar and reports stay ours, as for video.
+
+## Consequences
+
+Music keeps playing while the user browses and survives a reload, and
+the WASM is loaded only once music is involved. The queue is per
+browser, not per account (jellyfin-web's is per tab). Pages must build
+the entries for their buttons, which ties the bar's fields to what the
+pages already fetch.
+
+## Notes
+
+- P15.10a: `music_player` (the island and its bar), `music_playback`
+  (`MusicPlayback`: queue, element, reports), `music_queue` (entries,
+  local storage, the cookie under `{base}web`), `music_entries` (the
+  server's JSON for buttons). Albums' "Play" carries their tracks, a
+  track's itself, an artist's their songs by year, album, disc and
+  number (at most 300); track rows play the album from their index (the
+  album's entries are on the list once, `data-music-queue`). A restored
+  queue loads nothing until "Play". Checked in headless Chrome: play,
+  next, a row, the same element playing on after an in-client navigation,
+  a reload restoring the bar paused where it was and resuming there, and
+  a fresh browser adopting the slot from the album page. WASM after
+  P15.10a: 524 KB (219 KB gzip), 54 KB more.
+

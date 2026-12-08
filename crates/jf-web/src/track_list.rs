@@ -7,6 +7,9 @@ use jf_model::JfGuid;
 use jf_model::generated::objects::BaseItemDto;
 use leptos::prelude::*;
 
+use crate::icon::Icon;
+use crate::icon::IconName;
+use crate::music_entries;
 use crate::translations::Translations;
 
 const TICKS_PER_SECOND: i64 = 10_000_000;
@@ -25,27 +28,33 @@ pub fn TrackList(tracks: Vec<BaseItemDto>, album_artists: Vec<JfGuid>) -> impl I
     let show_artists = tracks
         .iter()
         .any(|track| differs_from_album(track, &album_artists));
+    // The music player's entries, once for every row (ADR 0035).
+    let queue = music_entries::json(&tracks);
     let discs = discs(tracks);
     let headed = discs.len() > 1 || discs.first().and_then(|disc| disc.number).unwrap_or(1) > 1;
-    discs
-        .into_iter()
-        .map(|disc| {
-            let heading = headed.then(|| {
-                let number = disc.number.unwrap_or(1).to_string();
-                view! { <h3 class="disc">{text.format("ValueDiscNumber", &number)}</h3> }
-            });
-            view! {
-                {heading}
-                <ol class="track-list">
-                    {disc.tracks.into_iter().map(|track| view! { <TrackRow track=track show_artists=show_artists/> }).collect_view()}
-                </ol>
-            }
-        })
-        .collect_view()
+    let mut index = 0;
+    let mut lists = Vec::new();
+    for disc in discs {
+        let heading = headed.then(|| {
+            let number = disc.number.unwrap_or(1).to_string();
+            view! { <h3 class="disc">{text.format("ValueDiscNumber", &number)}</h3> }
+        });
+        let mut rows = Vec::new();
+        for track in disc.tracks {
+            rows.push(view! { <TrackRow track=track index=index show_artists=show_artists/> });
+            index += 1;
+        }
+        lists.push(view! {
+            {heading}
+            <ol class="track-list">{rows}</ol>
+        });
+    }
+    view! { <div class="tracks" data-music-queue=queue>{lists}</div> }
 }
 
 #[component]
-fn TrackRow(track: BaseItemDto, show_artists: bool) -> impl IntoView {
+fn TrackRow(track: BaseItemDto, index: usize, show_artists: bool) -> impl IntoView {
+    let text = expect_context::<Translations>();
     let href = format!("web/item/{}", track.id);
     let number = track
         .index_number
@@ -68,7 +77,12 @@ fn TrackRow(track: BaseItemDto, show_artists: bool) -> impl IntoView {
     };
     view! {
         <li class=class>
-            <span class="track-number">{number}</span>
+            <span class="track-number">
+                <span class="track-index">{number}</span>
+                <button class="track-play" type="button" data-music-play="" data-music-index=index aria-label=text.get("Play")>
+                    <Icon name=IconName::Play/>
+                </button>
+            </span>
             <span class="track-title"><a href=href>{track.name.clone().unwrap_or_default()}</a>{artists}</span>
             <span class="track-length">{length}</span>
         </li>

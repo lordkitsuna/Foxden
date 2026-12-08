@@ -12,6 +12,9 @@ mod fmp4_codecs;
 mod hls_loader;
 mod hls_playlist;
 mod media_support;
+mod music_playback;
+mod music_player;
+mod music_queue;
 mod native_player;
 mod playback_info;
 mod playback_report;
@@ -89,6 +92,8 @@ mod library_view;
 mod login_form;
 #[cfg(feature = "ssr")]
 mod login_page;
+#[cfg(feature = "ssr")]
+mod music_entries;
 #[cfg(feature = "ssr")]
 mod music_rows;
 #[cfg(feature = "ssr")]

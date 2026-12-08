@@ -14,8 +14,10 @@ BirthDateValue
 BirthPlaceValue
 Books
 ButtonBack
+ButtonNextTrack
 ButtonOk
 ButtonPause
+ButtonPreviousTrack
 ButtonResume
 ButtonSignIn
 ButtonSignOut

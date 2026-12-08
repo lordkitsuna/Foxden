@@ -106,8 +106,10 @@
     });
   }
 
-  function hydrate(main, page) {
-    const islands = [...main.querySelectorAll("leptos-island")].filter((island) => !island.$$hydrated);
+  function hydrate(roots, page) {
+    const islands = roots
+      .flatMap((root) => [...root.querySelectorAll("leptos-island")])
+      .filter((island) => !island.$$hydrated);
     if (!islands.length) return;
     if (window.__hydrateIsland) {
       for (const island of islands) {
@@ -173,7 +175,16 @@
         if (fresh && old) old.innerHTML = fresh.innerHTML;
       }
       if (document.querySelector("#drawer:popover-open")) document.querySelector("#drawer").hidePopover();
-      hydrate(next, page);
+      // The music player stays (ADR 0035); a page that brings one when
+      // there is none yet gives its slot.
+      const bar = document.querySelector("#music-bar");
+      const freshBar = page.querySelector("#music-bar");
+      const roots = [next];
+      if (bar && freshBar && !bar.querySelector("leptos-island") && freshBar.querySelector("leptos-island")) {
+        bar.replaceWith(freshBar);
+        roots.push(freshBar);
+      }
+      hydrate(roots, page);
       live();
     };
     // A refresh of the same page (a mark, live data, history) swaps at once:

@@ -1312,6 +1312,25 @@ memory, a modern feel.
   a dense sortable songs table; gapless playback (next track preloaded)
   and optional crossfade; endless play from Instant Mix when the queue
   ends; system media controls (Media Session API).
+  Split (ADR 0035):
+  - P15.10a The music player island in the shell (kept across page swaps,
+    restored after a reload from the queue in local storage), the mini
+    player bar (cover, title, artist, play/pause, previous/next, seek,
+    volume), "Play" on albums, artists and tracks and on each track row,
+    `PlaybackInfo` per track with the audio device profile, the session
+    reports.
+  - P15.10b The Now Playing view: large cover, the queue beside it (drag
+    to reorder, remove, play next / play later from any track or album
+    menu, history of what played), shuffle and repeat; "Play" on
+    playlists.
+  - P15.10c Artist pages with albums grouped by type (albums, singles and
+    EPs, compilations, appears on) and top tracks; a dense sortable songs
+    table for music libraries.
+  - P15.10d Gapless playback (the next track preloaded on a second
+    element), optional crossfade, endless play from Instant Mix, system
+    media controls (Media Session API).
+  - P15.10e Desktop apps: audio through their mpv (ADR 0034's P15.9f
+    note), with the same queue and bar.
 - P15.11 Home and navigation comfort: home sections chosen and ordered by
   drag and drop; an optional single row merging Continue Watching and
   Next Up; the Continue Watching and Next Up menus get "Stop tracking

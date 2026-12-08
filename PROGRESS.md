@@ -567,7 +567,12 @@ next" for episodes, which plays the next episode at the end.
 P15.9f hands playback to the desktop apps' mpv when the page runs inside
 one (detected by their injected shell; tested by emulation only, ADR
 0034). P15.9 is done.
+P15.10 is split into a-e (ADR 0035). P15.10a: the music player island
+lives in the shell (kept across page swaps, restored after a reload from
+the queue in local storage) with a mini player bar; albums, artists,
+tracks and track rows play through it.
 
 ## Next
-P15.10: music (a persistent mini player, a Now Playing view with the
-queue, artist pages), redesigned rather than borrowed from video.
+P15.10b: the Now Playing view with the queue beside it (reorder, remove,
+play next / play later, history), shuffle and repeat, "Play" on
+playlists.

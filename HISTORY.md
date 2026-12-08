@@ -3689,3 +3689,26 @@ commit hashes here; `git log --oneline` has them.
   (osd.mjs, skip.mjs). The app's API comes from its web developers'
   documentation (a fork's copy) and is to be checked in the real app.
   WASM 470 KB (199 KB gzip).
+
+## P15.10a The music player and its bar
+
+- ADR 0035 (one island in the shell, the queue in the browser); PLAN
+  splits P15.10 into a-e.
+- jf-web: `music_player` (`MusicPlayer` island in the shell's
+  `#music-bar`, the bar: cover, title, artists, previous/play/next,
+  position, volume), `music_playback` (`MusicPlayback`: `PlaybackInfo`
+  per track, `Audio/{id}/stream.{container}`, start/progress/stop
+  reports, saving the queue and position), `music_queue` (`MusicQueue`
+  in local storage per user, the `jf-music` cookie), `music_entries`
+  (the entries pages put on their buttons). `Caller` reads the cookie;
+  `ShellData` carries the player's props on music pages and while a
+  queue exists, when every page loads the islands. "Play" on albums,
+  tracks and artists; a play button on each track row.
+- navigation.js adopts the next page's `#music-bar` when the current one
+  has no player, and hydrates it with the page's islands.
+- `StreamCaller` names the stream path (`Videos` or `Audio`); a merged
+  doc comment in `playback_info` separated again.
+- Checked in headless Chrome on the demo album (FLAC): play, next, a
+  row, navigation keeping the same element playing, a reload restoring
+  the bar paused at 0:04 and resuming, a fresh browser adopting the slot
+  from home. WASM 524 KB (219 KB gzip).
