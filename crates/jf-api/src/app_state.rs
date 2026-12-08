@@ -52,6 +52,7 @@ use crate::automatic_progress::AutomaticProgress;
 use crate::file_cleanup_task::FileCleanupTask;
 use crate::library_change_notifier::LibraryChangeNotifier;
 use crate::library_scan_task::LibraryScanTask;
+use crate::media_segment_extraction_task::MediaSegmentExtractionTask;
 use crate::refresh_progress_notifier::RefreshProgressNotifier;
 use crate::scheduled_tasks_listener::ScheduledTasksListener;
 use crate::session_sockets::SessionSockets;
@@ -327,6 +328,7 @@ fn scheduled_tasks(environment: &ServerEnvironment) -> Arc<TaskManager> {
             Box::new(FileCleanupTask::Logs),
             Box::new(ActivityLogCleanupTask),
             Box::new(SplashscreenTask),
+            Box::new(MediaSegmentExtractionTask),
         ],
     ))
 }

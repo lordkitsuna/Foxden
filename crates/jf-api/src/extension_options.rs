@@ -53,6 +53,9 @@ pub struct ExtensionOptions {
     /// ADR 0031: intro, credits, recap and preview segments read from
     /// chapter names (`GET /MediaSegments/{itemId}`).
     pub chapter_segments: bool,
+    /// ADR 0031: intros and credits found by comparing the audio of a
+    /// season's episodes (the Media Segment Scan task).
+    pub audio_segments: bool,
 }
 
 impl Default for ExtensionOptions {
@@ -71,6 +74,7 @@ impl Default for ExtensionOptions {
             log_archive: true,
             log_archive_max_megabytes: 0,
             chapter_segments: true,
+            audio_segments: true,
         }
     }
 }

@@ -1,7 +1,9 @@
 //! `MediaSegmentsController`
 //! (`Jellyfin.Api/Controllers/MediaSegmentsController.cs`): an item's
 //! skippable segments. Jellyfin has none without a segment plugin; here
-//! they come from chapter names (ADR 0031, extension `ChapterSegments`).
+//! they come from chapter names (ADR 0031, extension `ChapterSegments`)
+//! and from comparing a season's audio (`segment_detection`, extension
+//! `AudioSegments`); chapter names win for a type both give.
 
 use axum::extract::Path;
 use axum::extract::State;
@@ -17,6 +19,7 @@ use jf_model::JfGuid;
 use jf_model::generated::enums::MediaSegmentType;
 use jf_model::generated::objects::MediaSegmentDto;
 use jf_model::generated::objects::MediaSegmentDtoQueryResult;
+use uuid::Uuid;
 
 use crate::ApiError;
 use crate::ApiRoute;
@@ -26,6 +29,7 @@ use crate::DefaultPolicy;
 use crate::Negotiation;
 use crate::QueryParams;
 use crate::item_list;
+use crate::segment_detection::AUDIO_PROVIDER_NAME;
 use crate::user_checks;
 
 /// The segment provider's name; its id (MD5 of the lower-cased name, as
@@ -61,8 +65,7 @@ async fn item_segments(
             .collect()
     });
     let mut items = Vec::new();
-    for segment in chapter_segments(&state, &item).await? {
-        let dto = segment_dto(&item, segment);
+    for dto in segments(&state, &item).await? {
         if wanted
             .as_ref()
             .is_none_or(|types| types.contains(&dto.r#type))
@@ -77,25 +80,71 @@ async fn item_segments(
     })
 }
 
+/// The item's segments by start: from chapter names, and from audio for
+/// the types chapter names have not given.
+async fn segments(state: &AppState, item: &Item) -> Result<Vec<MediaSegmentDto>, ApiError> {
+    let chapters = chapter_segments(state, item).await?;
+    let mut found: Vec<MediaSegmentDto> = Vec::new();
+    for segment in &chapters {
+        let id = segment_id(item.id, segment.kind, segment.start_ticks);
+        found.push(segment_dto(item.id, id, *segment));
+    }
+    let audio_on = state.config.extensions().audio_segments
+        && !provider_disabled(state, item.links.top_parent_id, AUDIO_PROVIDER_NAME).await?;
+    if audio_on {
+        for stored in state.database.media_segments().of_item(item.id).await? {
+            let from_chapters = chapters.iter().any(|segment| segment.kind == stored.kind);
+            if stored.provider_id == AUDIO_PROVIDER_NAME && !from_chapters {
+                let segment = ChapterSegment {
+                    kind: stored.kind,
+                    start_ticks: stored.start_ticks,
+                    end_ticks: stored.end_ticks,
+                };
+                found.push(segment_dto(item.id, stored.id, segment));
+            }
+        }
+    }
+    found.sort_by_key(|segment| segment.start_ticks);
+    Ok(found)
+}
+
+/// Whether `library` lists the provider `name` in
+/// `DisabledMediaSegmentProviders` (by the MD5 of the lower-cased name,
+/// as Jellyfin's `GetProviderId`).
+///
+/// # Errors
+/// The database fails.
+pub(crate) async fn provider_disabled(
+    state: &AppState,
+    library: Option<ItemId>,
+    name: &str,
+) -> Result<bool, ApiError> {
+    let Some(library_id) = library else {
+        return Ok(false);
+    };
+    let Some(library) = state.database.libraries().get(library_id).await? else {
+        return Ok(false);
+    };
+    let provider_id = jf_core::md5_guid(&name.to_lowercase()).simple().to_string();
+    let disabled = &library.options.disabled_media_segment_providers;
+    Ok(disabled
+        .iter()
+        .any(|id| id.eq_ignore_ascii_case(&provider_id)))
+}
+
+/// A segment's id, fixed by item, kind and start.
+pub(crate) fn segment_id(item: ItemId, kind: SegmentKind, start_ticks: i64) -> Uuid {
+    let key = format!("{}{}{start_ticks}", item.as_uuid().simple(), kind.as_str());
+    jf_core::md5_guid(&key)
+}
+
 /// The item's chapter segments, unless the extension is off or its
 /// library disables the provider.
 async fn chapter_segments(state: &AppState, item: &Item) -> Result<Vec<ChapterSegment>, ApiError> {
-    if !state.config.extensions().chapter_segments {
-        return Ok(Vec::new());
-    }
-    if let Some(library_id) = item.links.top_parent_id
-        && let Some(library) = state.database.libraries().get(library_id).await?
+    if !state.config.extensions().chapter_segments
+        || provider_disabled(state, item.links.top_parent_id, CHAPTER_PROVIDER_NAME).await?
     {
-        let provider_id = jf_core::md5_guid(&CHAPTER_PROVIDER_NAME.to_lowercase())
-            .simple()
-            .to_string();
-        let disabled = &library.options.disabled_media_segment_providers;
-        if disabled
-            .iter()
-            .any(|id| id.eq_ignore_ascii_case(&provider_id))
-        {
-            return Ok(Vec::new());
-        }
+        return Ok(Vec::new());
     }
     let media = state.database.items().media_of(&[item.id]).await?;
     Ok(media
@@ -104,23 +153,17 @@ async fn chapter_segments(state: &AppState, item: &Item) -> Result<Vec<ChapterSe
         .unwrap_or_default())
 }
 
-/// The API's view of `segment`; its id is fixed by item, kind and start.
-fn segment_dto(item: &Item, segment: ChapterSegment) -> MediaSegmentDto {
+/// The API's view of `segment`.
+fn segment_dto(item: ItemId, id: Uuid, segment: ChapterSegment) -> MediaSegmentDto {
     let kind = match segment.kind {
         SegmentKind::Intro => MediaSegmentType::Intro,
         SegmentKind::Outro => MediaSegmentType::Outro,
         SegmentKind::Recap => MediaSegmentType::Recap,
         SegmentKind::Preview => MediaSegmentType::Preview,
     };
-    let key = format!(
-        "{}{}{}",
-        item.id.as_uuid().simple(),
-        segment.kind.as_str(),
-        segment.start_ticks
-    );
     MediaSegmentDto {
-        id: JfGuid::from(jf_core::md5_guid(&key)),
-        item_id: JfGuid::from(item.id.as_uuid()),
+        id: JfGuid::from(id),
+        item_id: JfGuid::from(item.as_uuid()),
         r#type: kind,
         start_ticks: segment.start_ticks,
         end_ticks: segment.end_ticks,

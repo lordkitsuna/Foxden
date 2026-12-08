@@ -495,8 +495,13 @@ their routes answer as an unconfigured Jellyfin.
 
 Phase 15 is planned (server skip segments first, then the web client;
 PLAN.md). P15.1 serves media segments read from chapter names (ADR 0031,
-extension `ChapterSegments`).
+extension `ChapterSegments`). P15.2 adds intros and credits found by
+comparing the audio of a season's episodes (chromaprint fingerprints,
+keyframe-snapped, stored under "Audio Fingerprint"), run by Jellyfin's
+"Media Segment Scan" task and after full scans; chapter names win per
+type (extension `AudioSegments`). The server side of skip segments is
+done; the web client offers the skip in P15.9.
 
 ## Next
-P15.2: intro and credits detection from audio per season (ADR 0031
-section first).
+P15.3: the web client prototype (poster grid, details page, player
+island; read ADR 0007 and the jf-web crate first).

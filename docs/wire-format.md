@@ -1540,6 +1540,21 @@ ignored). Segments come from chapter names:
   time); neighbouring chapters of one kind join into one segment.
 - A library whose `DisabledMediaSegmentProviders` lists the provider id
   (MD5 of "chapter names", any case) gets none.
+- P15.2 (`jf_api::segment_detection`, `jf_media::season_segments`),
+  extension switch `AudioSegments`: stored rows of the provider "Audio
+  Fingerprint" (id the MD5 of "audio fingerprint"; a library listing it
+  gets none) add an Intro and an Outro per episode, except for a type
+  chapter names already gave. Same ids (MD5 of item, type and start).
+- "Media Segment Scan" is Jellyfin's own task (id of
+  `MediaSegmentExtractionTask`, key `TaskExtractMediaSegments`, Library,
+  every 12 hours), visible, and also queued after every full scan like
+  the post-scan tasks. It fingerprints the first and last quarter (at
+  most 10 minutes each) of every episode file of a season with an
+  episode new or changed (`date_modified`) since the season was last
+  analysed (`segment_analysis`), compares the season, and rewrites the
+  provider's rows of each episode only when they differ. An episode
+  without a run time or readable audio gets none; a season of one
+  episode gets none until another arrives.
 
 ## Admin leftovers (P14.4c)
 

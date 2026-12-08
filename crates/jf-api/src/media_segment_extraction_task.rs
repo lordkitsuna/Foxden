@@ -1,0 +1,61 @@
+//! `MediaSegmentExtractionTask`: Jellyfin's "Media Segment Scan"
+//! (`Emby.Server.Implementations/ScheduledTasks/Tasks/MediaSegmentExtractionTask.cs`),
+//! which runs the segment plugins every 12 hours. Here it runs the audio
+//! comparison (`segment_detection`, ADR 0031), also after each full
+//! library scan; chapter segments need no task.
+
+use jf_model::generated::enums::TaskTriggerInfoType;
+use jf_model::generated::objects::TaskTriggerInfo;
+
+use crate::scheduled_task::ScheduledTask;
+use crate::scheduled_task::TaskContext;
+use crate::scheduled_task::TaskRun;
+use crate::segment_detection;
+use crate::task_trigger;
+
+/// The Media Segment Scan task.
+#[derive(Debug, Default)]
+pub struct MediaSegmentExtractionTask;
+
+impl ScheduledTask for MediaSegmentExtractionTask {
+    fn type_name(&self) -> &'static str {
+        "Emby.Server.Implementations.ScheduledTasks.Tasks.MediaSegmentExtractionTask"
+    }
+
+    fn key(&self) -> &'static str {
+        "TaskExtractMediaSegments"
+    }
+
+    fn name_phrase(&self) -> &'static str {
+        "TaskExtractMediaSegments"
+    }
+
+    fn description_phrase(&self) -> &'static str {
+        "TaskExtractMediaSegmentsDescription"
+    }
+
+    fn category_phrase(&self) -> &'static str {
+        "TasksLibraryCategory"
+    }
+
+    fn runs_after_library_scans(&self) -> bool {
+        true
+    }
+
+    fn default_triggers(&self) -> Vec<TaskTriggerInfo> {
+        vec![TaskTriggerInfo {
+            r#type: TaskTriggerInfoType::IntervalTrigger,
+            interval_ticks: Some(task_trigger::time_of_day_ticks(12)),
+            ..TaskTriggerInfo::default()
+        }]
+    }
+
+    fn execute<'a>(&'a self, context: TaskContext<'a>) -> TaskRun<'a> {
+        Box::pin(async move {
+            (context.progress)(0.0);
+            segment_detection::detect_all(context.state, context.progress, context.cancel).await?;
+            (context.progress)(100.0);
+            Ok(())
+        })
+    }
+}

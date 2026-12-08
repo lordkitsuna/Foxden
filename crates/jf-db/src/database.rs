@@ -17,6 +17,7 @@ use crate::ItemRepository;
 use crate::LearnedLimitRepository;
 use crate::LibraryRepository;
 use crate::LinkedChildRepository;
+use crate::MediaSegmentRepository;
 use crate::PlaybackDecisionRepository;
 use crate::PlaylistAccessRepository;
 use crate::StereoDownmixRepository;
@@ -168,6 +169,12 @@ impl Database {
     #[must_use]
     pub const fn activity_log(&self) -> ActivityLogRepository<'_> {
         ActivityLogRepository::new(&self.pool)
+    }
+
+    /// Skippable segments and the episodes compared for them (ADR 0031).
+    #[must_use]
+    pub const fn media_segments(&self) -> MediaSegmentRepository<'_> {
+        MediaSegmentRepository::new(&self.pool)
     }
 
     /// What users hid from Continue Watching and Next Up (ADR 0026).

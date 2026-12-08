@@ -1,0 +1,65 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, segment_type, start_ticks, end_ticks FROM media_segments\n             WHERE item_id = $1 AND segment_provider_id = $2 ORDER BY id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "media_segments",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "segment_type",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "media_segments",
+            "name": "segment_type"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "start_ticks",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "media_segments",
+            "name": "start_ticks"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "end_ticks",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "media_segments",
+            "name": "end_ticks"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "88233b4b160ce758a56456513a60b9dee03897d5ea6d3da2791a837d7275a84d"
+}

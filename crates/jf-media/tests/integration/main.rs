@@ -10,6 +10,7 @@ mod hdr_copies;
 mod master_playlist;
 mod remux_segments;
 mod sample_entries;
+mod season_segments;
 mod segment_workers;
 mod subtitle_cache;
 mod subtitle_extraction;

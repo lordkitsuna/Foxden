@@ -3223,3 +3223,24 @@ commit hashes here; `git log --oneline` has them.
   jf-api `media_segments_routes` (`GET /MediaSegments/{itemId}`,
   extension `ChapterSegments`, provider "Chapter Names" honouring
   `DisabledMediaSegmentProviders`).
+
+## P15.2 Skip segments from audio
+
+- ADR 0031 P15.2 section. jf-media `audio_fingerprint` (ffmpeg's
+  chromaprint muxer, raw points of the first or last part),
+  `fingerprint_match` (alignments voted by identical points, runs of
+  points within 6 bits where most neighbours match, 3.5 s gaps bridged),
+  `season_segments` (each episode's longest shared opening and ending
+  with any other episode of the season, end moved on by 1.5 s for the
+  classifier span; `snap_to_keyframe` within 1.5 s).
+- jf-db migration 0029 `segment_analysis`; `MediaSegmentRepository`
+  (`of_item`, `replace` only when changed, `season_episodes`,
+  `analysed`, `mark_analysed`); jf-core `SegmentKind::from_name`.
+- jf-api `segment_detection` (seasons with new or changed episodes, the
+  first and last quarter up to 10 minutes, provider "Audio Fingerprint"
+  honouring `DisabledMediaSegmentProviders`), Jellyfin's
+  `MediaSegmentExtractionTask` ("Media Segment Scan", 12 hours, also
+  after full scans), extension `AudioSegments`; `GET /MediaSegments`
+  merges stored audio segments, chapter names winning per type.
+- Tests generate episodes from lavfi tunes; own tunes use distinct pitch
+  classes, as chromaprint folds octaves and matches stationary noise.

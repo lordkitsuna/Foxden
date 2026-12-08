@@ -31,6 +31,14 @@ impl SegmentKind {
         }
     }
 
+    /// The kind Jellyfin names `name`, if it is one of these.
+    #[must_use]
+    pub fn from_name(name: &str) -> Option<Self> {
+        [Self::Intro, Self::Outro, Self::Recap, Self::Preview]
+            .into_iter()
+            .find(|kind| kind.as_str() == name)
+    }
+
     const fn belongs_in_first_half(self) -> bool {
         matches!(self, Self::Intro | Self::Recap)
     }

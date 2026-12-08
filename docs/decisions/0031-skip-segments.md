@@ -21,9 +21,29 @@ shape unchanged: Jellyfin with a segment plugin answers the same way).
   runs to the next chapter; neighbouring chapters of one kind join. The
   provider is named "Chapter Names"; a library can disable it through
   `DisabledMediaSegmentProviders` (Jellyfin's MD5 provider id).
-- P15.2: audio detection per season, stored in `media_segments`, with
-  boundaries snapped to keyframes; chapter segments win where both exist.
-  It gets its own ADR section when built.
+- P15.2: audio detection per season, a second extension switch
+  `AudioSegments` (on). Each episode's first and last quarter (at most
+  10 minutes each) is fingerprinted with ffmpeg's chromaprint muxer (raw
+  32-bit points, one per 0.1238 s; jellyfin-ffmpeg and distribution
+  builds have it), as Jellyfin's Intro Skipper plugin does. Every pair of
+  episodes in a season is compared: candidate alignments come from
+  identical points, and along each the points within 6 differing bits
+  count as matching, gaps up to 3.5 s bridged. Only points where most of
+  their 9 neighbours match too start or continue a run (stray matches in
+  unrelated audio would otherwise stretch it), and a run's end moves on
+  by 12 points (1.5 s), as a point also covers the next 15 frames and
+  stops matching that much early. The longest run between
+  15 s and 150 s (intro) or 300 s (credits) is the episode's segment,
+  taking the best partner. Boundaries move to the nearest keyframe within
+  1.5 s, so a skip lands on a clean cut. Results go to `media_segments`
+  under the provider "Audio Fingerprint", rewritten only when they
+  change; `segment_analysis` records which episode files were analysed,
+  so only seasons with new or changed episodes are fingerprinted again.
+  Jellyfin's own "Media Segment Scan" task (`TaskExtractMediaSegments`,
+  Library, every 12 hours, which there runs segment plugins) runs it,
+  and it is also queued after every full scan. `GET /MediaSegments`
+  returns both providers' segments; a type found from chapter names
+  replaces the audio segments of that type.
 - The web client (P15.9) offers the skip and, per user and segment type,
   skips automatically.
 

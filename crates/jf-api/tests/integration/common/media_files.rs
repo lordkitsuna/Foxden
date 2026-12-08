@@ -78,3 +78,49 @@ pub async fn store_as_heat(f: &Fixture, path: &Path) {
         .await
         .expect("keyframes");
 }
+
+/// An audio-only episode (ADR 0031 tests): `lead` seconds of its own tune,
+/// a 40 s opening tune every episode shares, 150 s of its own tune, a
+/// 30 s shared ending tune and 5 s of its own tune (`lead + 225` s in all,
+/// so the opening is in the first quarter).
+/// Own tunes use different pitch classes, as chromaprint folds octaves.
+pub fn make_episode_audio(folder: &Path, number: u32, lead: u32) -> PathBuf {
+    let tools = std::env::var_os("JELLYFIN_FFMPEG_DIR").map_or_else(
+        || PathBuf::from("/home/claude/tools/jellyfin-ffmpeg"),
+        PathBuf::from,
+    );
+    let path = folder.join(format!("E{number}.mka"));
+    let opening = "aevalsrc=0.4*sin(2*PI*(220+55*floor(mod(2*t\\,8)))*t)\
+                   +0.2*sin(2*PI*(660+30*floor(mod(3*t\\,5)))*t):s=44100:d=40";
+    let ending = "aevalsrc=0.4*sin(2*PI*(330+40*floor(mod(t\\,6)))*t)\
+                  *(0.6+0.4*sin(2*PI*0.5*t)):s=44100:d=30";
+    let own = |seconds: u32, salt: u32| {
+        let base = 150.0 * 2_f64.powf(f64::from(number * 5 + salt * 2) / 12.0);
+        let step = 13 + 7 * (number + salt);
+        let rate = 1.1 + 0.37 * f64::from(number + salt);
+        format!(
+            "aevalsrc=0.4*sin(2*PI*({base:.1}+{step}*floor(mod({rate:.2}*t\\,9)))*t)\
+             +0.15*sin(2*PI*({base:.1}*3+{step}*floor(mod({rate:.2}*1.7*t\\,4)))*t):s=44100:d={seconds}"
+        )
+    };
+    let inputs = [
+        own(lead, 0),
+        opening.to_owned(),
+        own(60, 1),
+        ending.to_owned(),
+        own(5, 2),
+    ];
+    let mut command = Command::new(tools.join("ffmpeg"));
+    command.args(["-hide_banner", "-loglevel", "error", "-y"]);
+    for input in &inputs {
+        command.args(["-f", "lavfi", "-i", input]);
+    }
+    let status = command
+        .args(["-filter_complex", "[0][1][2][3][4]concat=n=5:v=0:a=1"])
+        .args(["-c:a", "flac"])
+        .arg(&path)
+        .status()
+        .expect("ffmpeg runs");
+    assert!(status.success(), "episode {number} is made");
+    path
+}

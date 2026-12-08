@@ -4,6 +4,7 @@
 mod activity_entries;
 mod admin_leftovers;
 mod audio_only_transcodes;
+mod audio_segments;
 mod authorization;
 mod backup_routes;
 mod burn_in;

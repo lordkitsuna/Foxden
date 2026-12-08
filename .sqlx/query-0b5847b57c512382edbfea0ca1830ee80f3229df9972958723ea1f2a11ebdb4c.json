@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO segment_analysis (item_id, date_modified)\n             SELECT * FROM UNNEST($1::uuid[], $2::timestamptz[])\n             ON CONFLICT (item_id) DO UPDATE\n             SET date_modified = EXCLUDED.date_modified, analysed_at = now()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "TimestamptzArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0b5847b57c512382edbfea0ca1830ee80f3229df9972958723ea1f2a11ebdb4c"
+}

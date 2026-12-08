@@ -38,6 +38,8 @@ pub use fixture::with_ffmpeg_found;
 #[allow(unused_imports, reason = "each test binary uses a subset")]
 pub use media_files::make_coded_source;
 #[allow(unused_imports, reason = "each test binary uses a subset")]
+pub use media_files::make_episode_audio;
+#[allow(unused_imports, reason = "each test binary uses a subset")]
 pub use media_files::make_source;
 #[allow(unused_imports, reason = "each test binary uses a subset")]
 pub use media_files::store_as_heat;

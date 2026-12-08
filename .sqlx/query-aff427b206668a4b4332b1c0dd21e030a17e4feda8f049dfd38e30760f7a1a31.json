@@ -1,0 +1,86 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, season_id AS \"season_id!\", top_parent_id, path AS \"path!\",\n                      run_time_ticks, date_modified\n               FROM items\n               WHERE kind = 'Episode' AND NOT is_virtual AND NOT is_folder\n                 AND season_id IS NOT NULL AND path IS NOT NULL\n                 AND owner_id IS NULL AND extra_type IS NULL\n               ORDER BY season_id, parent_index_number NULLS LAST,\n                        index_number NULLS LAST, sort_name, id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "season_id!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "season_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "top_parent_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "top_parent_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "path!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "path"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "run_time_ticks",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "run_time_ticks"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "date_modified",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "date_modified"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      true,
+      true,
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "aff427b206668a4b4332b1c0dd21e030a17e4feda8f049dfd38e30760f7a1a31"
+}

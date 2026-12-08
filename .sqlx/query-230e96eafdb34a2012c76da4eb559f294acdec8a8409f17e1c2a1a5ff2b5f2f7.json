@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM media_segments WHERE item_id = $1 AND segment_provider_id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "230e96eafdb34a2012c76da4eb559f294acdec8a8409f17e1c2a1a5ff2b5f2f7"
+}
