@@ -32,6 +32,7 @@ use crate::page_shell::Page;
 use crate::pager::Pager;
 use crate::poster_card::PosterCard;
 use crate::poster_grid::PosterGrid;
+use crate::selection_bar::SelectionBar;
 use crate::shell_data::Section;
 use crate::shell_data::ShellData;
 use crate::song_table::SongTable;
@@ -177,8 +178,14 @@ fn LibraryListing(listing: Listing) -> impl IntoView {
                     view! { <PosterCard item=item href=href/> }
                 })
                 .collect_view();
-            view! { <PosterGrid initial_width=CARD_WIDTH label=text.get("LabelSize").to_owned()>{cards}</PosterGrid> }
-                .into_any()
+            let next = format!("/{}", query.with_start(query.start));
+            view! {
+                <div class="selectable" data-multi-select="">
+                    <SelectionBar next=next/>
+                    <PosterGrid initial_width=CARD_WIDTH label=text.get("LabelSize").to_owned()>{cards}</PosterGrid>
+                </div>
+            }
+            .into_any()
         }
     };
     view! {

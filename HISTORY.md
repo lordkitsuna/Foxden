@@ -3992,3 +3992,29 @@ commit hashes here; `git log --oneline` has them.
   German after choosing it, back with "Auto"); settings, search,
   favorites, keys, home-sections and wasm-loads rerun.
 
+## P15.12d Selecting cards to mark them
+- Library grids (`data-multi-select`) get a "Select" button and a
+  selection bar (`SelectionBar`: count, Select All, Mark played, Mark
+  unplayed, close), hidden until a selection starts. Poster cards carry
+  their item id (`data-id`, as jellyfin-web's).
+- `MultiSelect`, a lazy island with no view (9 KB): a long press on a card
+  (550 ms, moving less than 5 px, mouse or touch, as jellyfin-web's
+  `multiSelect`) or the button starts the selection; clicks (and Enter)
+  then select instead of opening; Escape or the close button ends it.
+  The click that ends a long press and the touch's link menu are
+  swallowed. Only the two marks (jellyfin-web's menu also offers
+  collections, playlists, delete, grouping and refresh, which belong to
+  later phases).
+- The marks are the bar's form, posted in place to `/web/items/played`
+  (`user_data_change::set_played_many`): the selected ids (at most 1000,
+  checked), one API call each (8 at a time) as jellyfin-web makes them,
+  then back to the page (`next`), which comes back with the new marks.
+- `PostedForm` moved to its own module (repeated names kept).
+- web-sys feature `HtmlFormElement`.
+- Tests: `selected_cards_are_marked` (markup, marks both ways, refused
+  forms); a unit test of `PostedForm`; `.agent-tmp/web/select.mjs` (long
+  press, clicks, Mark played, keyboard, Escape, Select All, Mark
+  unplayed, a plain click still opens; played states restored) and a
+  long touch and tap on a phone-sized view; wasm-loads, keys, search,
+  favorites and home-sections rerun.
+

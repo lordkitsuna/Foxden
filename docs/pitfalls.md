@@ -1138,4 +1138,7 @@ SQL were never affected.
   `toBoolean` knows only "true"/"false", so it falls back to its default;
   ours reads them the same way and keeps its own copy where the
   distinction matters (ADR 0037 notes).
+- Grid cards have `content-visibility: auto`, which contains their paint:
+  an outline or shadow drawn outside a card's box is clipped. Draw
+  selection rings inside (`outline-offset` below zero).
 

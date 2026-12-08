@@ -32,9 +32,10 @@ pub fn PosterCard(
     let href = href.unwrap_or_else(|| item_link::href(&item));
     let class = if is_folder { "card" } else { "card playable" };
     let name = item.name.clone().unwrap_or_default();
+    let id = item.id.to_string();
     let year = subtitle.or_else(|| item.production_year.map(|year| year.to_string()));
     view! {
-        <a class=class href=href>
+        <a class=class href=href data-id=id>
             <div class="image" style=format!("--aspect:{aspect:.4};background-color:{placeholder}")>
                 {image.map(|image| view! { <CardPicture image=image size=card_picture::POSTER loading=Loading::Lazy/> })}
                 {marks}

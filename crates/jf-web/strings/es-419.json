@@ -119,6 +119,7 @@
  "LiveTV": "TV en vivo",
  "Lyricist": "Letrista",
  "MarkPlayed": "Marcar como reproducido",
+ "MarkUnplayed": "Marcar como no reproducido",
  "MediaSegmentType.Commercial": "Comercial",
  "MediaSegmentType.Intro": "Introducción",
  "MediaSegmentType.Outro": "Outro",

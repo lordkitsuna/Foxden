@@ -21,6 +21,8 @@
  "ListPaging": "{0}-{1} {2}ից",
  "Movies": "Ֆիլմեր",
  "Photos": "Լուսանկարներ",
+ "Select": "Ընտրել",
+ "SelectAll": "Ընտրել բոլորը",
  "Songs": "Երգեր",
  "ValueSeconds": "{0} վարկյան",
  "ValueSongCount": "{0} երգեր",

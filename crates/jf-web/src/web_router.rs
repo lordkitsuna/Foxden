@@ -143,6 +143,10 @@ fn user_data_routes() -> Router<WebState> {
             routing::post(user_data_change::set_favorite),
         )
         .route(
+            &format!("{ROOT}/items/played"),
+            routing::post(user_data_change::set_played_many),
+        )
+        .route(
             &format!("{ROOT}/item/{{id}}/hidden"),
             routing::post(user_data_change::set_hidden),
         )

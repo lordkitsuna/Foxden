@@ -850,6 +850,87 @@ async fn home_sections_follow_the_settings(pool: PgPool) {
     assert_eq!(custom["rsmergeresumenextup"], "true");
 }
 
+/// A library page's cards can be selected (P15.12d): the bar's form
+/// marks the posted ids played or not and returns to the page.
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn selected_cards_are_marked(pool: PgPool) {
+    let f = fixture(pool).await;
+    let signed_in = send(
+        &f,
+        "POST",
+        "/web/login",
+        None,
+        Some("username=erin&password=secret"),
+    )
+    .await;
+    let cookie = cookies(&signed_in, "/web").join("; ");
+    let library = f.movies.as_uuid().simple().to_string();
+    let heat = f.heat.as_uuid().simple().to_string();
+    let page = format!("/web/library/{library}");
+    let listing = page_text(&f, &cookie, &page).await;
+    for expected in [
+        "data-multi-select",
+        "data-select-start",
+        "action=\"web/items/played\"",
+        "name=\"value\" value=\"false\" class=\"button\">Mark unplayed</button>",
+        "data-id=\"",
+    ] {
+        assert!(listing.contains(expected), "{expected}: {listing}");
+    }
+    assert!(!listing.contains("badge played"), "{listing}");
+    let next = format!("/web/library/{library}?tab=movies&sort=SortName&order=Ascending&start=0");
+    assert!(
+        listing.contains(&next.replace('&', "&amp;")),
+        "the page to return to: {listing}"
+    );
+    let encoded = next
+        .replace('/', "%2F")
+        .replace('?', "%3F")
+        .replace('&', "%26")
+        .replace('=', "%3D");
+    let mark = |value: &str| format!("next={encoded}&value={value}&id={heat}");
+    let marked = send(
+        &f,
+        "POST",
+        "/web/items/played",
+        Some(&cookie),
+        Some(&mark("true")),
+    )
+    .await;
+    assert_eq!(marked.status(), StatusCode::SEE_OTHER);
+    assert_eq!(location(&marked), next);
+    assert!(page_text(&f, &cookie, &page).await.contains("badge played"));
+    send(
+        &f,
+        "POST",
+        "/web/items/played",
+        Some(&cookie),
+        Some(&mark("false")),
+    )
+    .await;
+    assert!(!page_text(&f, &cookie, &page).await.contains("badge played"));
+    for (form, site, status) in [
+        (format!("id={heat}"), "same-origin", StatusCode::BAD_REQUEST),
+        (
+            "value=true&id=../Users".to_owned(),
+            "same-origin",
+            StatusCode::BAD_REQUEST,
+        ),
+        (mark("true"), "cross-site", StatusCode::FORBIDDEN),
+    ] {
+        let refused = send_from(
+            &f,
+            "POST",
+            "/web/items/played",
+            Some(&cookie),
+            Some(&form),
+            site,
+        )
+        .await;
+        assert_eq!(refused.status(), status, "{form}");
+    }
+}
+
 /// An item's page: details, people, and the played and favourite forms,
 /// which change the user's data and return to the page.
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]

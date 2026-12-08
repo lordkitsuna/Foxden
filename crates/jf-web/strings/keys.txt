@@ -121,6 +121,7 @@ ListPaging
 LiveTV
 Lyricist
 MarkPlayed
+MarkUnplayed
 MediaSegmentSkipPrompt
 MediaSegmentType.Commercial
 MediaSegmentType.Intro
@@ -184,6 +185,8 @@ Runtime
 Save
 Search
 SearchResultsEmpty
+Select
+SelectAll
 Series
 Settings
 Shows

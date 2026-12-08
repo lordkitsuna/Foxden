@@ -622,5 +622,9 @@ limits, subtitle burn-in, our text size) and the display page's
 language, through the `LocalSettings` lazy island; the players follow
 them.
 
+P15.12d lets library grids' cards be selected (a long press or the
+"Select" button) and marked played or unplayed together (`MultiSelect`
+lazy island, `/web/items/played`).
+
 ## Next
-P15.12d: multi-select marks (PLAN).
+P15.12e: sleep timer stopping after N episodes (ours, ADR; PLAN).

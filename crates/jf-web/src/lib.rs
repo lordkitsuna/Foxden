@@ -28,6 +28,7 @@ mod instant_mix;
 mod local_settings;
 mod media_session;
 mod media_support;
+mod multi_select;
 mod music_deck;
 mod music_now_playing;
 mod music_playback;
@@ -145,11 +146,15 @@ mod person_card;
 #[cfg(feature = "ssr")]
 mod playback_target;
 #[cfg(feature = "ssr")]
+mod posted_form;
+#[cfg(feature = "ssr")]
 mod poster_card;
 #[cfg(feature = "ssr")]
 mod quick_connect_page;
 #[cfg(feature = "ssr")]
 mod search_page;
+#[cfg(feature = "ssr")]
+mod selection_bar;
 #[cfg(feature = "ssr")]
 mod settings_nav;
 #[cfg(feature = "ssr")]

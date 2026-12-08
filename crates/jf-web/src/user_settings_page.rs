@@ -24,6 +24,7 @@ use crate::page_error::PageError;
 use crate::page_shell;
 use crate::page_shell::Hydration;
 use crate::page_shell::Page;
+use crate::posted_form::PostedForm;
 use crate::settings_nav::SettingsNav;
 use crate::settings_nav::SettingsPage;
 use crate::settings_store;
@@ -277,41 +278,6 @@ fn apply_playback(store: &mut SettingsStore, form: &PostedForm) {
         if let Some(milliseconds) = chosen {
             store.set_pref(key, milliseconds.to_string());
         }
-    }
-}
-
-/// A posted form's fields.
-struct PostedForm {
-    fields: Vec<(String, String)>,
-}
-
-impl PostedForm {
-    fn parse(body: &str) -> Self {
-        Self {
-            fields: form_urlencoded::parse(body.as_bytes())
-                .map(|(name, value)| (name.into_owned(), value.into_owned()))
-                .collect(),
-        }
-    }
-
-    fn value(&self, name: &str) -> Option<&str> {
-        self.fields
-            .iter()
-            .find(|(field, _)| field == name)
-            .map(|(_, value)| value.as_str())
-    }
-
-    /// A ticked checkbox.
-    fn has(&self, name: &str) -> bool {
-        self.value(name).is_some()
-    }
-
-    /// A text value, none when empty.
-    fn text(&self, name: &str) -> Option<String> {
-        self.value(name)
-            .map(str::trim)
-            .filter(|value| !value.is_empty())
-            .map(str::to_owned)
     }
 }
 

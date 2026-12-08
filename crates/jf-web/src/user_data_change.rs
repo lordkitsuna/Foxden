@@ -1,7 +1,8 @@
 //! `UserDataChange`: the forms behind an item's played and favourite
-//! buttons. They post here without script (the page script sends them in
-//! place), the change goes to the API as any client sends it, and the
-//! browser is sent back to the page it came from.
+//! buttons, and the selection's played marks (`MultiSelect`). They post
+//! here without script (the page script sends them in place), the change
+//! goes to the API as any client sends it, and the browser is sent back
+//! to the page it came from.
 
 use axum::Form;
 use axum::extract::Path;
@@ -18,6 +19,7 @@ use jf_model::generated::objects::UserDto;
 use crate::api_client::ApiFailure;
 use crate::caller::Caller;
 use crate::page_error::PageError;
+use crate::posted_form::PostedForm;
 use crate::web_state::WebState;
 
 /// One posted change.
@@ -82,6 +84,52 @@ pub async fn set_favorite(
     Form(change): Form<UserDataChange>,
 ) -> Result<Response, PageError> {
     apply(&state, &caller, &headers, &id, Mark::Favorite, change).await
+}
+
+/// The most items one selection marks.
+const SELECTION_LIMIT: usize = 1000;
+/// How many of its calls run at once.
+const SELECTION_CALLS_AT_ONCE: usize = 8;
+
+/// `POST /web/items/played`: marks the selected items (`id`, repeated)
+/// played or not (`value`), one call each as jellyfin-web's selection
+/// does, then returns to `next`.
+pub async fn set_played_many(
+    State(state): State<WebState>,
+    caller: Caller,
+    headers: HeaderMap,
+    body: String,
+) -> Result<Response, PageError> {
+    use futures_util::StreamExt;
+
+    if is_cross_site(&headers) {
+        return Ok(StatusCode::FORBIDDEN.into_response());
+    }
+    let form = PostedForm::parse(&body);
+    let played = match form.value("value") {
+        Some("true") => true,
+        Some("false") => false,
+        _ => return Ok(StatusCode::BAD_REQUEST.into_response()),
+    };
+    let ids: Vec<&str> = form.values("id").collect();
+    if ids.len() > SELECTION_LIMIT || !ids.iter().all(|id| is_item_id(id)) {
+        return Ok(StatusCode::BAD_REQUEST.into_response());
+    }
+    let paths: Vec<String> = ids.iter().map(|id| Mark::Played.api_path(id, "")).collect();
+    let api = &state.api;
+    let caller = &caller;
+    let calls = paths.into_iter().map(|path| async move {
+        if played {
+            api.post_empty(caller, &path).await
+        } else {
+            api.delete(caller, &path).await
+        }
+    });
+    let mut results = futures_util::stream::iter(calls).buffer_unordered(SELECTION_CALLS_AT_ONCE);
+    while let Some(result) = results.next().await {
+        result?;
+    }
+    Ok(Redirect::to(&caller.base().return_to(form.value("next"))).into_response())
 }
 
 async fn apply(
