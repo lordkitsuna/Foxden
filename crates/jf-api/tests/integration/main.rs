@@ -32,6 +32,7 @@ mod linked_items;
 mod live_tv_routes;
 mod media_file_routes;
 mod media_info_routes;
+mod media_segments_routes;
 mod media_sources;
 mod next_up_routes;
 mod peak_bitrate;

@@ -1516,6 +1516,31 @@ Query parameters other than `startIndex` are accepted and not checked.
   `[]`; `/Channels/{id}/Features` and `/Items` 400 (no channel; Jellyfin's
   provider lookup throws `ArgumentNullException`).
 
+## Media segments (`/MediaSegments/{itemId}`, ADR 0031)
+
+P15.1 (`jf_api::media_segments_routes`, `jf_core::chapter_segments`),
+extension switch `ChapterSegments` (off: always empty, as Jellyfin
+without a segment plugin). `[Authorize]`; 404 for an item the caller
+cannot see (MVC 400 for a malformed id). The answer is
+`{"Items":[...],"StartIndex":0,"TotalRecordCount":n}` with
+`MediaSegmentDto`s (`Id` the MD5 of item id, type and start, so stable;
+`ItemId`, `Type`, `StartTicks`, `EndTicks`) in start order.
+`includeSegmentTypes` filters (repeated keys or commas; unknown names
+ignored). Segments come from chapter names:
+- Intro: the first word `opening`, `intro` or `op` with an optional
+  number ("Opening Credits" included), or "オープニング".
+- Outro: ADR 0027's ending names ("ED", "Ending", "Closing", "Outro",
+  "Credits", "End Credits", "エンディング").
+- Recap: first word `recap` or `previously`. Preview: first word
+  `preview`, "Next Episode"/"Next Time", a name ending in `preview`, or
+  "予告".
+- Intros and recaps count only when they start in the first half of the
+  run time, outros and previews only in the second half; none without a
+  run time. A segment ends where the next chapter starts (or at the run
+  time); neighbouring chapters of one kind join into one segment.
+- A library whose `DisabledMediaSegmentProviders` lists the provider id
+  (MD5 of "chapter names", any case) gets none.
+
 ## Admin leftovers (P14.4c)
 
 - `POST /Sessions/{sessionId}/Viewing?itemType=&itemId=&itemName=`

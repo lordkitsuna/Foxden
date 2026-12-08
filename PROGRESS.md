@@ -448,7 +448,7 @@ P14.2a (session reporting and remote control) is done.
 
 P14.2b lets a user drop a series or video from Continue Watching and
 Next Up until they play it again (ADR 0026; the jf-web menu entry comes
-with P15.3).
+with P15.11).
 
 P14.2c counts a video stopped in its end credits (an ending chapter)
 as played (ADR 0027); P14.2 is done.
@@ -493,6 +493,10 @@ to under 10 GB.
 P14.5 drops Live TV and plugin channels at the user's request (ADR 0030):
 their routes answer as an unconfigured Jellyfin.
 
+Phase 15 is planned (server skip segments first, then the web client;
+PLAN.md). P15.1 serves media segments read from chapter names (ADR 0031,
+extension `ChapterSegments`).
+
 ## Next
-Phase 15 (web client); the user is choosing its priorities (music player
-redesign, home sections, intro/credits skipping, shortcuts).
+P15.2: intro and credits detection from audio per season (ADR 0031
+section first).

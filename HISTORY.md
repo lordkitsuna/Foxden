@@ -3209,3 +3209,17 @@ commit hashes here; `git log --oneline` has them.
   Jellyfin would fail with 500, reach Schedules Direct or delete an
   arbitrary library item. `ApiRoute::new` for tables of short rows. PLAN:
   P14.5; Live TV removed from Phase 19.
+
+## P15.1 Skip segments from chapter names
+
+- PLAN: Phase 15 rewritten with the user (2026-12-07): P15.1–P15.2 skip
+  segments on the server, then the client (P15.3 prototype onwards) with
+  the music redesign (P15.10), home and navigation comfort (P15.11) and
+  the community quality-of-life items (P15.9 skip prompt, subtitle
+  styling, chapter navigation; P15.12 multi-select, episode sleep timer,
+  spoiler protection); later items listed after M5.
+- ADR 0031. jf-core `chapter_segments`/`kind_of` (opening, ending,
+  recap, preview names; halves of the run time; joined neighbours).
+  jf-api `media_segments_routes` (`GET /MediaSegments/{itemId}`,
+  extension `ChapterSegments`, provider "Chapter Names" honouring
+  `DisabledMediaSegmentProviders`).

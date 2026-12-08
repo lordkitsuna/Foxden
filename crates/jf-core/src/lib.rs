@@ -2,6 +2,7 @@
 
 mod access_schedule;
 mod by_name_id;
+mod chapter_segment;
 mod clean_name;
 mod diacritics_table;
 mod display_preferences;
@@ -63,6 +64,9 @@ pub use by_name_id::genre_id;
 pub use by_name_id::music_genre_id;
 pub use by_name_id::studio_id;
 pub use by_name_id::year_id;
+pub use chapter_segment::ChapterSegment;
+pub use chapter_segment::SegmentKind;
+pub use chapter_segment::chapter_segments;
 pub use clean_name::clean_name;
 pub use clean_name::remove_diacritics;
 pub use display_preferences::ChromecastVersion;

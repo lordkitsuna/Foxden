@@ -1169,43 +1169,74 @@ are replaced by the GPU pipeline (Phase 16).
   decision): every LiveTv and Channels operation answers as an
   unconfigured Jellyfin does.
 
-### Phase 15: Web client (jf-web, Leptos islands, ADR 0007)
-The layout follows jellyfin-web's overall look; components are rewritten,
-not transliterated. Targets: fast first paint and small pages on weak mobile
-connections, modest memory, a modern feel.
-- P15.0 Prototype: poster grid, details page and a player island; measure
+### Phase 15: Skip segments and web client (jf-web, Leptos islands, ADR 0007)
+Planned with the user on 2026-12-07 (music redesign, community
+quality-of-life requests, Crunchyroll-style intro skipping). Server work
+for skipping comes first; then the web client. The client layout follows
+jellyfin-web's overall look where it works and departs where the user
+asked (music); components are rewritten, not transliterated. Targets:
+fast first paint and small pages on weak mobile connections, modest
+memory, a modern feel.
+- P15.1 Skip segments from chapter names (server): intro and outro media
+  segments inferred from chapter names (Opening/OP/Intro, Ending/ED/
+  Credits, also Recap and Preview where named), stored per item on scans;
+  `GET /MediaSegments/{itemId}` (Jellyfin 10.10 media segments).
+- P15.2 Skip segments from audio (server, ADR first): per season, find
+  the audio that repeats across episodes near the start (intro) and the
+  end (credits); boundaries snapped to keyframes; a scheduled task and
+  detection after scans; chapter segments win over detected ones. An
+  optional AniSkip lookup stays out unless the user asks (it calls an
+  outside service).
+- P15.3 Prototype: poster grid, details page and a player island; measure
   page weight and first paint on a throttled connection; settle the
   `ssr`/`hydrate` crate layout and the layer table (ADR if it changes).
-- P15.1 App shell, routing (islands router), theme (SCSS → plain CSS), i18n
+- P15.4 App shell, routing (islands router), theme (SCSS → plain CSS), i18n
   loader for strings, service worker (app shell, recent pages, images).
-- P15.2 Data layer: server-side reads through the API services; island API
+- P15.5 Data layer: server-side reads through the API services; island API
   client over `jf-model` (gloo-net), auth/server selection.
-- P15.3 Home screen sections, cards; images as `<picture>` with JXL, WebP
+- P15.6 Home screen sections, cards; images as `<picture>` with JXL, WebP
   and JPEG sources sized per card (`srcset`), blurhash placeholders, lazy
   loading; caching (ETag, `Cache-Control`) and Brotli from P20.2/P20.3
-  pulled forward here.
-  The home sections refresh as soon as the server reports a change
-  (`UserDataChanged` over the WebSocket, P14.1b2), so the next episode
-  appears right after one finishes; the card menu of Continue Watching
-  and Next Up has "Stop tracking this series" (P14.2b), undone by
-  playing it again. The Continue Watching menu also has a one-click "Mark
-  as watched" (stock `POST /UserPlayedItems/{itemId}`), after which the
-  card leaves and Next Up shows the following episode at once.
-- P15.4 Library views (movies, TV, music) with sort/filter; paged and
+  pulled forward here. The home sections refresh as soon as the server
+  reports a change (`UserDataChanged` over the WebSocket, P14.1b2).
+- P15.7 Library views (movies, TV, music) with sort/filter; paged and
   virtualized grids.
-- P15.5 Item details pages (movie, series, season, episode, album, artist).
-- P15.6 Video player island: `<video>` + native HLS or our MSE loader
+- P15.8 Item details pages (movie, series, season, episode, album,
+  artist); show and season pages also list directors, writers and season
+  years.
+- P15.9 Video player island: `<video>` + native HLS or our MSE loader
   (Rust, web-sys; no hls.js), OSD, subtitle tracks, audio tracks, progress
   reporting, recovery from network drops. The first frame waits for the
   selected external subtitle track (and the ASS renderer and fonts), with
-  a timeout (ADR 0021).
-- P15.7 Audio player island, queue, now playing bar.
-- P15.8 Search, favourites, user settings.
-- P15.9 Startup wizard and admin dashboard (users, libraries, playback,
-  scheduled tasks, logs, devices). The About page names the JPEG XL
-  backend; a `jxl-rust` build shows its AGPL-3.0 licence and a source link
-  (ADR 0008).
+  a timeout (ADR 0021). Skip segments: a "Skip intro" / "Skip credits"
+  prompt, or automatic skipping per segment type as the user chooses;
+  "Up next" shown when the credits start. Subtitle styling (size,
+  position, font, outline, shadow) and chapter navigation.
+- P15.10 Music, redesigned rather than borrowed from video: a persistent
+  mini player and a full Now Playing view with the queue beside it (drag
+  to reorder, play next / play later, history); artist pages with albums
+  grouped by type and top tracks, album pages as track lists with discs,
+  a dense sortable songs table; gapless playback (next track preloaded)
+  and optional crossfade; endless play from Instant Mix when the queue
+  ends; system media controls (Media Session API).
+- P15.11 Home and navigation comfort: home sections chosen and ordered by
+  drag and drop; an optional single row merging Continue Watching and
+  Next Up; the Continue Watching and Next Up menus get "Stop tracking
+  this series" (P14.2b, undone by playing it again) and one-click "Mark
+  as watched" (stock `POST /UserPlayedItems/{itemId}`, after which Next
+  Up shows the following episode at once); keyboard shortcuts.
+- P15.12 Search, favourites, user settings; selecting several items to
+  mark watched or unwatched; a sleep timer that stops after N episodes;
+  spoiler protection (per user: blur unwatched episode images and hide
+  their descriptions).
+- P15.13 Startup wizard and admin dashboard (users, libraries, playback,
+  scheduled tasks, logs, devices, backups). The About page names the JPEG
+  XL backend; a `jxl-rust` build shows its AGPL-3.0 licence and a source
+  link (ADR 0008).
 - **Milestone M5 (MVP):** our server + our web client cover the MVP scope.
+- Later (after M5, with the user): watchlist and viewing statistics,
+  synced lyrics (needs the lyrics endpoints), switching between signed-in
+  users, offline viewing in the browser.
 
 ### Phase 16: GPU pipeline (jf-gpu, jf-placebo-sys)
 Vulkan Video + libplacebo, zero-copy on the GPU. Bitstream parsers come from

@@ -50,6 +50,9 @@ pub struct ExtensionOptions {
     /// The most the log archive may hold, in MiB; the oldest logs go
     /// first. 0: no limit.
     pub log_archive_max_megabytes: u64,
+    /// ADR 0031: intro, credits, recap and preview segments read from
+    /// chapter names (`GET /MediaSegments/{itemId}`).
+    pub chapter_segments: bool,
 }
 
 impl Default for ExtensionOptions {
@@ -67,6 +70,7 @@ impl Default for ExtensionOptions {
             played_by_end_credits: true,
             log_archive: true,
             log_archive_max_megabytes: 0,
+            chapter_segments: true,
         }
     }
 }

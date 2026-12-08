@@ -52,6 +52,7 @@ use crate::live_tv_routes::LIVE_TV_ROUTES;
 use crate::live_tv_setup_routes::LIVE_TV_SETUP_ROUTES;
 use crate::localization_routes::LOCALIZATION_ROUTES;
 use crate::media_info_routes::MEDIA_INFO_ROUTES;
+use crate::media_segments_routes::MEDIA_SEGMENTS_ROUTES;
 use crate::movies_routes::MOVIES_ROUTES;
 use crate::next_up_routes::NEXT_UP_ROUTES;
 use crate::playback_decision_routes::PLAYBACK_DECISION_ROUTES;
@@ -141,6 +142,7 @@ pub const ROUTE_TABLES: &[&[ApiRoute]] = &[
     LIBRARY_STRUCTURE_ROUTES,
     LOCALIZATION_ROUTES,
     MEDIA_INFO_ROUTES,
+    MEDIA_SEGMENTS_ROUTES,
     MOVIES_ROUTES,
     NEXT_UP_ROUTES,
     QUICK_CONNECT_ROUTES,

@@ -7,7 +7,7 @@ details belong in `docs/wire-format.md`, decisions in `docs/decisions/`.
 
 - Web client is Leptos islands (ADR 0007, user decision 2026-11-19);
   images get JPEG XL output when asked (ADR 0008). Phase 15 starts with a
-  prototype (P15.0).
+  prototype (P15.3, after the skip-segment server steps P15.1–P15.2).
 - Generated names for acronym properties are awkward (`enable_i_pv4`,
   `enable_u_pn_p`); fix in gen-model's snake_case when convenient.
 - `.NET ToLowerInvariant` vs Rust `to_lowercase` may differ for rare
