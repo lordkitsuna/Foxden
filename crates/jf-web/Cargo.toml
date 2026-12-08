@@ -1,6 +1,6 @@
 [package]
 name = "jf-web"
-description = "Leptos CSR web client (web)."
+description = "Leptos islands web client: server-rendered pages (ssr) and WASM islands (hydrate); ADR 0007, 0032."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -8,6 +8,36 @@ license.workspace = true
 [lints]
 workspace = true
 
+[features]
+# Pages and their axum router (jf-server).
+ssr = [
+    "leptos/ssr",
+    "dep:axum",
+    "dep:hydration_context",
+    "dep:jf-model",
+    "dep:serde_json",
+    "dep:thiserror",
+    "dep:tower",
+    "dep:tower-http",
+    "dep:tracing",
+    "dep:uuid",
+]
+# The WASM islands (`cargo xtask web-build`).
+hydrate = ["leptos/hydrate", "dep:console_error_panic_hook", "dep:wasm-bindgen"]
+
 [dependencies]
-console_error_panic_hook = { workspace = true }
-leptos = { workspace = true }
+leptos = { workspace = true, features = ["islands"] }
+jf-model = { path = "../jf-model", optional = true }
+axum = { workspace = true, optional = true }
+console_error_panic_hook = { workspace = true, optional = true }
+# Leptos's server rendering context (islands mode), not re-exported.
+hydration_context = { workspace = true, optional = true }
+# Island props are serialized into the page.
+serde = { workspace = true }
+serde_json = { workspace = true, optional = true }
+thiserror = { workspace = true, optional = true }
+tower = { workspace = true, optional = true }
+tower-http = { workspace = true, optional = true }
+tracing = { workspace = true, optional = true }
+uuid = { workspace = true, optional = true }
+wasm-bindgen = { workspace = true, optional = true }

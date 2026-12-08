@@ -75,7 +75,10 @@ async fn fixture(pool: PgPool) -> Fixture {
         Arc::new(ServerEnvironment::for_dir(dirs.path())),
     );
     spawn_background_tasks(&state);
-    let app = jf_server::app(state.clone(), &dirs.path().join("web"));
+    let app = jf_server::app(
+        state.clone(),
+        &jf_server::WebFolders::below(&dirs.path().join("web")),
+    );
     let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
     let address = listener.local_addr().expect("address").to_string();
     let served = app.clone();

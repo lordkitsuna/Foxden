@@ -1,0 +1,36 @@
+//! The web client (ADR 0007, ADR 0032): pages rendered on the server
+//! (feature `ssr`, an axum router jf-server nests) and the interactive
+//! parts as WASM islands (feature `hydrate`, `cargo xtask web-build`).
+
+mod poster_grid;
+
+#[cfg(feature = "ssr")]
+mod api_client;
+#[cfg(feature = "ssr")]
+mod caller;
+#[cfg(feature = "ssr")]
+mod home_page;
+#[cfg(feature = "ssr")]
+mod library_page;
+#[cfg(feature = "ssr")]
+mod login_page;
+#[cfg(feature = "ssr")]
+mod page_error;
+#[cfg(feature = "ssr")]
+mod page_header;
+#[cfg(feature = "ssr")]
+mod page_shell;
+#[cfg(feature = "ssr")]
+mod poster_card;
+#[cfg(feature = "ssr")]
+mod web_router;
+#[cfg(feature = "ssr")]
+mod web_state;
+
+#[cfg(feature = "hydrate")]
+mod hydrate;
+
+#[cfg(feature = "ssr")]
+pub use web_router::BASE_PATH;
+#[cfg(feature = "ssr")]
+pub use web_router::web_router;

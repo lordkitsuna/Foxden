@@ -42,7 +42,10 @@ async fn fixture(pool: PgPool) -> Fixture {
         Arc::new(environment),
     );
     Fixture {
-        app: jf_server::app(state, &dirs.path().join("web")),
+        app: jf_server::app(
+            state,
+            &jf_server::WebFolders::below(&dirs.path().join("web")),
+        ),
         config,
         database,
         _dirs: dirs,

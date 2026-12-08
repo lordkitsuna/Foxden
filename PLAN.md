@@ -88,7 +88,7 @@ These decisions are final; do not re-open them.
   `leptos_axum`, in `crates/jf-web`: pages are rendered on the server and
   streamed as HTML; only interactive parts (player, queue, menus, forms) are
   WASM islands; the islands router keeps them alive across navigation.
-  Server rendering uses the API's service functions directly; islands call
+  Pages read data by calling the API router in process (ADR 0032); islands call
   the public API (`jf-model` DTOs). The layout follows jellyfin-web's look
   (not pixel for pixel). UI strings are reused from
   `reference/web/src/strings/*.json`.
@@ -1190,6 +1190,12 @@ memory, a modern feel.
 - P15.3 Prototype: poster grid, details page and a player island; measure
   page weight and first paint on a throttled connection; settle the
   `ssr`/`hydrate` crate layout and the layer table (ADR if it changes).
+  - P15.3a Layout (ADR 0032): `jf-web` features `ssr`/`hydrate`,
+    `cargo xtask web-build`, pages over the API router in process, sign-in
+    cookie, the poster grid under `/rs/web/`, one small island.
+  - P15.3b Details page and the player island; measure page weight, first
+    paint and hydration on a throttled connection (headless Chrome) and
+    the in-process API cost; record the results.
 - P15.4 App shell, routing (islands router), theme (SCSS → plain CSS), i18n
   loader for strings, service worker (app shell, recent pages, images).
 - P15.5 Data layer: server-side reads through the API services; island API

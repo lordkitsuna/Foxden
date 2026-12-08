@@ -93,7 +93,10 @@ async fn fixture(pool: PgPool) -> Fixture {
             .await;
     });
     Fixture {
-        app: jf_server::app(state.clone(), &dirs.path().join("web")),
+        app: jf_server::app(
+            state.clone(),
+            &jf_server::WebFolders::below(&dirs.path().join("web")),
+        ),
         state,
         dirs,
     }

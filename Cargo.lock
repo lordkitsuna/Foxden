@@ -1679,10 +1679,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "285b05858fe7d58c5eff059f7b46c228fd86996d996c59eb35fc0340d174f640"
 dependencies = [
  "futures",
+ "js-sys",
  "or_poisoned",
  "pin-project-lite",
  "serde",
  "throw_error",
+ "wasm-bindgen",
 ]
 
 [[package]]
@@ -1962,6 +1964,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "71dd52191aae121e8611f1e8dc3e324dd0dd1dee1e6dd91d10ee07a3cfb4d9d8"
 
 [[package]]
+name = "inventory"
+version = "0.3.25"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6928282826c822ad91bf1c9a1cb90a30ba1c26770749929b4656cd6be829cd7c"
+dependencies = [
+ "rustversion",
+]
+
+[[package]]
 name = "ipnet"
 version = "2.12.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2207,6 +2218,7 @@ dependencies = [
  "jf-db",
  "jf-images",
  "jf-library",
+ "jf-web",
  "serde_json",
  "sqlx",
  "tempfile",
@@ -2225,8 +2237,19 @@ dependencies = [
 name = "jf-web"
 version = "0.1.0"
 dependencies = [
+ "axum",
  "console_error_panic_hook",
+ "hydration_context",
+ "jf-model",
  "leptos",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tower",
+ "tower-http 0.7.1",
+ "tracing",
+ "uuid",
+ "wasm-bindgen",
 ]
 
 [[package]]
@@ -3659,6 +3682,7 @@ dependencies = [
  "futures",
  "gloo-net",
  "http",
+ "inventory",
  "js-sys",
  "or_poisoned",
  "pin-project-lite",

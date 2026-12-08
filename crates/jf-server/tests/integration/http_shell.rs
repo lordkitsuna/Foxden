@@ -43,7 +43,7 @@ async fn shell(pool: PgPool) -> Shell {
         Arc::new(ServerEnvironment::for_dir(dirs.path())),
     );
     Shell {
-        app: jf_server::app(state, &web),
+        app: jf_server::app(state, &jf_server::WebFolders::below(&web)),
         config,
         _dirs: dirs,
     }

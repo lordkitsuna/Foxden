@@ -3244,3 +3244,22 @@ commit hashes here; `git log --oneline` has them.
   merges stored audio segments, chapter names winning per type.
 - Tests generate episodes from lavfi tunes; own tunes use distinct pitch
   classes, as chromaprint folds octaves and matches stationary noise.
+
+## P15.3a Web client layout
+
+- ADR 0032; PLAN splits P15.3 into a (layout) and b (details, player,
+  measurements). `jf-web` is now a library: feature `ssr` (pages,
+  `web_router`, `ApiClient` calling the API router in process with the
+  browser's token and request extensions, `Caller` from the `jf_token`
+  and `jf_device` cookies, sign-in and sign-out forms, the home page of
+  libraries, a library's poster grid) and feature `hydrate` (the WASM
+  entry). Island `PosterGrid` (card size slider around server-rendered
+  cards). Trunk files removed.
+- `cargo xtask web-build [--dev]`: `cargo rustc --crate-type cdylib` for
+  wasm32, wasm-bindgen `--target web`, wasm-opt when installed; output
+  `crates/jf-web/site/pkg/` (gitignored). jf-server nests the router
+  (`WebFolders`, `--web-site-dir`/`JF_WEB_SITE_DIR`).
+- Installed wasm-bindgen-cli 0.2.130 (cargo install) and puppeteer-core in
+  a scratch folder for browser checks. Release package without wasm-opt:
+  356 KB WASM, 32 KB JS (uncompressed).
+- AGENTS.md: the wasm32 `hydrate` clippy joins the pre-commit checks.

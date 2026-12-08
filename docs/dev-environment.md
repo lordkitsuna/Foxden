@@ -49,8 +49,15 @@ pg_isready -h 127.0.0.1 -p 5419 || pg_dev_start
 - ffmpeg 7.1 sources for reading (not building): fetch single files from
   `raw.githubusercontent.com/FFmpeg/FFmpeg/n7.1/<path>` into
   `.agent-tmp/ffsrc/`.
-- trunk 0.22.1 and wasm-bindgen-cli 0.2.130 (must match Cargo.lock) are
-  only needed for `jf-web` builds.
+- The web client's WASM package (ADR 0032): the `wasm32-unknown-unknown`
+  target and wasm-bindgen-cli at Cargo.lock's `wasm-bindgen` version
+  (`cargo install wasm-bindgen-cli --version 0.2.130 --locked`); binaryen's
+  `wasm-opt` is optional (smaller module). `cargo xtask web-build` writes
+  `crates/jf-web/site/pkg/` (gitignored), which jf-server serves under
+  `/rs/web/pkg/` (`--web-site-dir`). Trunk is no longer used.
+- Browser checks of the web client: Chrome for Testing is at
+  `/usr/bin/google-chrome`; `npm install puppeteer-core` in a scratch
+  folder drives it (headless, `--no-sandbox`).
 - `reference/` (the C# sources, gitignored): the server can be cloned
   from the public repository at the target tag:
   `GIT_LFS_SKIP_SMUDGE=1 git clone --depth 1 --branch v10.11.11

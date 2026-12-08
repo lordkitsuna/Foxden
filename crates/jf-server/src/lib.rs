@@ -17,6 +17,7 @@ mod unix_socket_peer;
 #[cfg(unix)]
 mod unix_socket_settings;
 mod web_client;
+mod web_folders;
 
 pub use app::app;
 pub use forwarded_headers::Forwarded;
@@ -29,3 +30,4 @@ pub use tcp_connection::TcpConnection;
 pub use unix_socket_peer::UnixSocketPeer;
 #[cfg(unix)]
 pub use unix_socket_settings::UnixSocketSettings;
+pub use web_folders::WebFolders;

@@ -1,0 +1,115 @@
+//! `Caller`: who a page request comes from: the token and device id the
+//! sign-in stored in cookies, and the request's extensions (the client
+//! origin jf-server resolved), passed on to the API.
+
+use std::convert::Infallible;
+
+use axum::extract::FromRequestParts;
+use axum::http::Extensions;
+use axum::http::HeaderMap;
+use axum::http::header;
+use axum::http::request::Parts;
+use uuid::Uuid;
+
+/// The cookie holding the access token.
+pub const TOKEN_COOKIE: &str = "jf_token";
+/// The cookie holding the browser's device id.
+pub const DEVICE_COOKIE: &str = "jf_device";
+/// How the web client names itself to the API.
+const CLIENT_NAME: &str = "Jellyfin RS Web";
+const DEVICE_NAME: &str = "Web Browser";
+
+/// The browser behind a page request.
+#[derive(Debug, Clone)]
+pub struct Caller {
+    token: Option<String>,
+    device_id: String,
+    extensions: Extensions,
+}
+
+impl Caller {
+    pub fn token(&self) -> Option<&str> {
+        self.token.as_deref()
+    }
+
+    pub fn device_id(&self) -> &str {
+        &self.device_id
+    }
+
+    pub fn extensions(&self) -> &Extensions {
+        &self.extensions
+    }
+
+    /// The `Authorization` header Jellyfin clients send.
+    pub fn authorization(&self) -> String {
+        let version = env!("CARGO_PKG_VERSION");
+        let mut value = format!(
+            "MediaBrowser Client=\"{CLIENT_NAME}\", Device=\"{DEVICE_NAME}\", DeviceId=\"{}\", Version=\"{version}\"",
+            self.device_id
+        );
+        if let Some(token) = &self.token {
+            value.push_str(&format!(", Token=\"{token}\""));
+        }
+        value
+    }
+}
+
+impl<S: Send + Sync> FromRequestParts<S> for Caller {
+    type Rejection = Infallible;
+
+    async fn from_request_parts(parts: &mut Parts, _: &S) -> Result<Self, Self::Rejection> {
+        let token = cookie(&parts.headers, TOKEN_COOKIE).filter(|token| is_header_safe(token));
+        let device_id = cookie(&parts.headers, DEVICE_COOKIE)
+            .filter(|id| is_header_safe(id))
+            .unwrap_or_else(|| Uuid::new_v4().simple().to_string());
+        Ok(Self {
+            token,
+            device_id,
+            extensions: parts.extensions.clone(),
+        })
+    }
+}
+
+/// The value of cookie `name`, if sent.
+fn cookie(headers: &HeaderMap, name: &str) -> Option<String> {
+    for header_value in headers.get_all(header::COOKIE) {
+        let Ok(text) = header_value.to_str() else {
+            continue;
+        };
+        for pair in text.split(';') {
+            if let Some((key, value)) = pair.trim().split_once('=')
+                && key == name
+            {
+                return Some(value.to_owned());
+            }
+        }
+    }
+    None
+}
+
+/// Whether `value` can go inside a quoted header parameter as is.
+fn is_header_safe(value: &str) -> bool {
+    !value.is_empty()
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cookies_are_read_by_name() {
+        let mut headers = HeaderMap::new();
+        headers.append(
+            header::COOKIE,
+            "a=1; jf_token=abc123".parse().expect("valid"),
+        );
+        headers.append(header::COOKIE, "jf_device=dev-1".parse().expect("valid"));
+        assert_eq!(cookie(&headers, TOKEN_COOKIE).as_deref(), Some("abc123"));
+        assert_eq!(cookie(&headers, DEVICE_COOKIE).as_deref(), Some("dev-1"));
+        assert_eq!(cookie(&headers, "missing"), None);
+        assert!(!is_header_safe("a\"b"), "quotes would break the header");
+    }
+}

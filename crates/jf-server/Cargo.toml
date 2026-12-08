@@ -24,6 +24,7 @@ jf-core = { path = "../jf-core" }
 jf-db = { path = "../jf-db" }
 jf-images = { path = "../jf-images" }
 jf-library = { path = "../jf-library" }
+jf-web = { path = "../jf-web", features = ["ssr"] }
 tokio = { workspace = true }
 tokio-util = { workspace = true }
 tower = { workspace = true }

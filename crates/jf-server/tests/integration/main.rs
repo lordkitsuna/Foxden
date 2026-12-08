@@ -15,4 +15,5 @@ mod system_admin_routes;
 mod system_routes;
 mod user_login;
 mod user_management;
+mod web_pages;
 mod web_socket;

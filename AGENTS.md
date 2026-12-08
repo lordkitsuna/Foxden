@@ -74,7 +74,9 @@ commit.
   `cargo clippy --workspace --all-targets -- -D warnings`,
   `cargo test --workspace`, `cargo xtask gen-model --check`,
   `cargo xtask api-coverage --check`, `cargo xtask check-layers`,
-  `cargo deny check licenses`, `cargo sqlx prepare --workspace --check`.
+  `cargo deny check licenses`, `cargo sqlx prepare --workspace --check`,
+  and for the web client's islands `cargo clippy -p jf-web --features
+  hydrate --target wasm32-unknown-unknown -- -D warnings`.
   jf-db tests need
   `DATABASE_URL` pointing at a PostgreSQL 19 server whose role may create
   databases (`#[sqlx::test]` makes one per test). After changing a

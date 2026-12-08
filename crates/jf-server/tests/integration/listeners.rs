@@ -33,7 +33,7 @@ async fn app(pool: PgPool, dir: &std::path::Path) -> Router {
         )),
         Arc::new(ServerEnvironment::for_dir(dir)),
     );
-    jf_server::app(state, &dir.join("web"))
+    jf_server::app(state, &jf_server::WebFolders::below(&dir.join("web")))
 }
 
 /// `GET /health` over `stream`, with HTTP/2 or HTTP/1.1; the status and body.

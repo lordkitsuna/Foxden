@@ -502,6 +502,13 @@ keyframe-snapped, stored under "Audio Fingerprint"), run by Jellyfin's
 type (extension `AudioSegments`). The server side of skip segments is
 done; the web client offers the skip in P15.9.
 
+P15.3a sets the web client's layout (ADR 0032): `jf-web` is one crate with
+`ssr` pages (an axum router jf-server nests under `/rs/web/` for now) and
+`hydrate` islands (`cargo xtask web-build`). Pages call the API router in
+process with the browser's token from an `HttpOnly` cookie; the sign-in
+page, the libraries and a poster grid island work in Chrome.
+
 ## Next
-P15.3: the web client prototype (poster grid, details page, player
-island; read ADR 0007 and the jf-web crate first).
+P15.3b: the details page and the player island under `/rs/web/`; measure
+page weight, first paint and hydration on a throttled connection
+(headless Chrome) and the in-process API cost; record the results.

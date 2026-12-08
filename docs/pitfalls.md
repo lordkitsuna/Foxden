@@ -1006,3 +1006,24 @@ SQL were never affected.
   DTO does not carry them) and kept comma-only: Jellyfin appends the
   flags enum's `A, B` unencoded to the variant URL, and the space makes
   the URL invalid for strict clients.
+
+## Web client islands (jf-web, Leptos 0.8, P15.3)
+
+- Server rendering needs an islands `SsrSharedContext` on the owner, and
+  the page's views must be built inside that owner (`page_shell::render`
+  takes a closure): components run when the view is built, and an
+  island with `children` unwraps the current shared context at once (a
+  panic otherwise).
+- Island children arrive wrapped in `<leptos-children>` inside
+  `<leptos-island>`; both are inline custom elements, so a grid around
+  them sees one child. The style sheet gives both `display: contents`.
+- Reactive text inside `<style>` renders but does not hydrate (no marker
+  is possible there): the island never updates it. Bind a reactive
+  `style` attribute instead.
+- Island export names (`PosterGrid_<hash>`) are hashed in the macro;
+  server and WASM builds agree as long as both come from the same
+  source, so rebuild the package (`cargo xtask web-build`) with the
+  server.
+- `leptos` without features compiles (the workspace's host builds turn on
+  `ssr` through jf-server); island props need `serde` as a normal
+  dependency, since the macro derives through it.

@@ -1,0 +1,266 @@
+//! Our web client's pages under `/rs/web/` (ADR 0032) through the full
+//! HTTP shell: sign-in with a cookie, the libraries, a poster grid with
+//! its island, sign-out, and the WASM package files.
+
+use std::sync::Arc;
+
+use axum::Router;
+use axum::body;
+use axum::body::Body;
+use axum::http::Request;
+use axum::http::StatusCode;
+use axum::http::header;
+use axum::response::Response;
+use jf_api::AppState;
+use jf_api::ConfigStore;
+use jf_api::ServerEnvironment;
+use jf_auth::PasswordHash;
+use jf_core::Item;
+use jf_core::ItemId;
+use jf_core::ItemKind;
+use jf_core::Library;
+use jf_core::LibraryOptions;
+use jf_core::LibraryType;
+use jf_core::PathCase;
+use jf_core::ServerIdentity;
+use jf_db::Database;
+use sqlx::PgPool;
+use tempfile::TempDir;
+use tower::ServiceExt;
+use uuid::Uuid;
+
+struct Fixture {
+    app: Router,
+    movies: ItemId,
+    _dirs: TempDir,
+}
+
+fn item(kind: ItemKind, path: &str, name: &str, parent: Option<&Item>) -> Item {
+    let id = ItemId::from_key(kind, path, "/data", PathCase::Sensitive).expect("a type");
+    let mut item = Item::new(id, kind, name);
+    item.path = Some(path.to_owned());
+    item.names.sort_name = name.to_lowercase();
+    item.links.parent_id = parent.map(|parent| parent.id);
+    item.links.top_parent_id = parent.and_then(|parent| parent.links.top_parent_id);
+    item.is_folder = kind != ItemKind::Movie;
+    item
+}
+
+/// Root → user root → "Movies" with Heat (1995).
+async fn save_library(database: &Database) -> ItemId {
+    let root = item(ItemKind::AggregateFolder, "/data/root", "root", None);
+    let user_root = item(
+        ItemKind::UserRootFolder,
+        "/data/root/default",
+        "Media Folders",
+        Some(&root),
+    );
+    let mut movies = item(
+        ItemKind::CollectionFolder,
+        "/data/root/default/Movies",
+        "Movies",
+        Some(&user_root),
+    );
+    movies.links.top_parent_id = Some(movies.id);
+    let library = Library {
+        id: movies.id,
+        name: "Movies".to_owned(),
+        library_type: Some(LibraryType::Movies),
+        options: LibraryOptions::default(),
+    };
+    database
+        .libraries()
+        .insert(&library)
+        .await
+        .expect("library");
+    let mut heat = item(ItemKind::Movie, "/movies/Heat.mkv", "Heat", Some(&movies));
+    heat.dates.production_year = Some(1995);
+    let items = database.items();
+    for saved in [&root, &user_root, &movies, &heat] {
+        items.save(saved).await.expect("item");
+    }
+    items
+        .set_ancestors(user_root.id, &[root.id])
+        .await
+        .expect("ancestors");
+    items
+        .set_ancestors(movies.id, &[user_root.id, root.id])
+        .await
+        .expect("ancestors");
+    items
+        .set_ancestors(heat.id, &[movies.id, user_root.id, root.id])
+        .await
+        .expect("ancestors");
+    movies.id
+}
+
+async fn fixture(pool: PgPool) -> Fixture {
+    let dirs = tempfile::tempdir().expect("temp dir");
+    let config = Arc::new(ConfigStore::open(dirs.path()).expect("config"));
+    let mut server = (*config.server()).clone();
+    server.is_startup_wizard_completed = true;
+    config.save_server(server).expect("save");
+    let database = Database::from_pool(pool.clone()).await.expect("database");
+    sqlx::query(
+        "INSERT INTO users (id, username, password_hash, authentication_provider_id,
+                            password_reset_provider_id, is_administrator, is_hidden)
+         VALUES ($1, 'erin', $2, 'Jellyfin.Server.Implementations.Users.DefaultAuthenticationProvider',
+                 'Default', false, false)",
+    )
+    .bind(Uuid::new_v4())
+    .bind(PasswordHash::create("secret").to_string())
+    .execute(&pool)
+    .await
+    .expect("user");
+    let movies = save_library(&database).await;
+    let web = jf_server::WebFolders::below(&dirs.path().join("web"));
+    std::fs::create_dir_all(web.site.join("pkg")).expect("site");
+    std::fs::write(web.site.join("pkg/jf_web.js"), "export default 1;").expect("package");
+    let state = AppState::new(
+        config,
+        database,
+        Arc::new(ServerIdentity::with_id(
+            "0123456789abcdef0123456789abcdef".to_owned(),
+        )),
+        Arc::new(ServerEnvironment::for_dir(dirs.path())),
+    );
+    Fixture {
+        app: jf_server::app(state, &web),
+        movies,
+        _dirs: dirs,
+    }
+}
+
+async fn send(
+    fixture: &Fixture,
+    method: &str,
+    uri: &str,
+    cookie: Option<&str>,
+    form: Option<&str>,
+) -> Response {
+    let mut request = Request::builder().method(method).uri(uri);
+    if let Some(cookie) = cookie {
+        request = request.header(header::COOKIE, cookie);
+    }
+    if form.is_some() {
+        request = request.header(header::CONTENT_TYPE, "application/x-www-form-urlencoded");
+    }
+    let body = form.map_or_else(Body::empty, |form| Body::from(form.to_owned()));
+    let request = request.body(body).expect("request");
+    fixture
+        .app
+        .clone()
+        .oneshot(request)
+        .await
+        .expect("infallible")
+}
+
+async fn text(response: Response) -> String {
+    let bytes = body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .expect("body");
+    String::from_utf8(bytes.to_vec()).expect("UTF-8")
+}
+
+fn location(response: &Response) -> &str {
+    response.headers()[header::LOCATION]
+        .to_str()
+        .expect("ASCII")
+}
+
+/// The `name=value` parts of the response's `Set-Cookie` headers.
+fn cookies(response: &Response) -> Vec<String> {
+    response
+        .headers()
+        .get_all(header::SET_COOKIE)
+        .iter()
+        .map(|value| {
+            let text = value.to_str().expect("ASCII");
+            assert!(
+                text.contains("HttpOnly") && text.contains("Path=/rs/web"),
+                "{text}"
+            );
+            text.split(';').next().expect("a pair").to_owned()
+        })
+        .collect()
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn sign_in_browse_and_sign_out(pool: PgPool) {
+    let f = fixture(pool).await;
+    let anonymous = send(&f, "GET", "/rs/web/", None, None).await;
+    assert_eq!(anonymous.status(), StatusCode::SEE_OTHER, "signed out");
+    assert_eq!(location(&anonymous), "/rs/web/login");
+    let form = text(send(&f, "GET", "/rs/web/login", None, None).await).await;
+    assert!(
+        form.starts_with("<!DOCTYPE html>") && form.contains("name=\"password\""),
+        "{form}"
+    );
+    assert!(!form.contains("jf_web.js"), "no islands, no WASM");
+
+    let wrong = send(
+        &f,
+        "POST",
+        "/rs/web/login",
+        None,
+        Some("username=erin&password=nope"),
+    )
+    .await;
+    assert_eq!(wrong.status(), StatusCode::OK, "the form again");
+    assert!(
+        text(wrong).await.contains("Wrong user name or password."),
+        "with the error"
+    );
+    let signed_in = send(
+        &f,
+        "POST",
+        "/rs/web/login",
+        None,
+        Some("username=erin&password=secret"),
+    )
+    .await;
+    assert_eq!(signed_in.status(), StatusCode::SEE_OTHER);
+    assert_eq!(location(&signed_in), "/rs/web/");
+    let cookie = cookies(&signed_in).join("; ");
+    assert!(
+        cookie.starts_with("jf_token=") && cookie.contains("; jf_device="),
+        "{cookie}"
+    );
+
+    let home = text(send(&f, "GET", "/rs/web/", Some(&cookie), None).await).await;
+    let library_link = format!("/rs/web/library/{}", f.movies.as_uuid().simple());
+    assert!(
+        home.contains("Movies") && home.contains(&library_link),
+        "{home}"
+    );
+    let library = send(&f, "GET", &library_link, Some(&cookie), None).await;
+    assert_eq!(library.status(), StatusCode::OK);
+    let library = text(library).await;
+    assert!(
+        library.contains("Heat") && library.contains("1995"),
+        "{library}"
+    );
+    assert!(library.contains("<leptos-island"), "the poster grid island");
+    assert!(
+        library.contains("/rs/web") && library.contains("jf_web"),
+        "its loader: {library}"
+    );
+    let missing = send(&f, "GET", "/rs/web/library/not-an-id!", Some(&cookie), None).await;
+    assert_eq!(missing.status(), StatusCode::NOT_FOUND);
+    let package = send(&f, "GET", "/rs/web/pkg/jf_web.js", None, None).await;
+    assert_eq!(
+        package.status(),
+        StatusCode::OK,
+        "the WASM loader is served"
+    );
+
+    let signed_out = send(&f, "POST", "/rs/web/logout", Some(&cookie), None).await;
+    assert_eq!(location(&signed_out), "/rs/web/login");
+    assert_eq!(
+        cookies(&signed_out),
+        ["jf_token="],
+        "the token is forgotten"
+    );
+    let stale = send(&f, "GET", "/rs/web/", Some(&cookie), None).await;
+    assert_eq!(location(&stale), "/rs/web/login", "the session ended");
+}
