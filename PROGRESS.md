@@ -551,8 +551,14 @@ and plays the file or the HLS transcode (natively), reporting what it
 plays.
 P15.9b adds our MSE loader, which plays the server's fMP4 HLS where the
 browser has no native HLS.
+P15.9c gives the started player a theatre view over the shell with our
+own controls (seek bar with buffered ranges and chapters, time, volume,
+speed, fullscreen, keyboard; audio and subtitle menus that re-ask
+`PlaybackInfo` and resume at the position) and "Resume" / "Play from
+beginning" on the page. WASM 388 KB (167 KB gzip); the size pass is in
+ADR 0034's notes.
 
 ## Next
-P15.9c: theatre view and OSD (the player fills the window; our controls,
-seek bar with chapters, audio and subtitle menus, keyboard), with a
-WASM size pass (ADR 0034 notes).
+P15.9d: subtitles (WebVTT tracks styled, image subtitles burned in by
+the server, the ASS/SSA renderer decision, the first frame held until
+the track is ready, ADR 0021).

@@ -62,7 +62,8 @@ pub struct TranscodingProfile {
 #[serde(rename_all = "PascalCase")]
 pub struct CodecProfile {
     pub r#type: &'static str,
-    pub codec: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub codec: Option<&'static str>,
     pub conditions: Vec<ProfileCondition>,
 }
 
@@ -122,7 +123,7 @@ impl DeviceProfile {
             music_streaming_transcoding_bitrate: MUSIC_TRANSCODING_BITRATE,
             direct_play_profiles: direct_play,
             transcoding_profiles: transcoding_profiles(support, &video_codecs),
-            codec_profiles: vec![h264_limits()],
+            codec_profiles: codec_profiles(support),
             subtitle_profiles: vec![SubtitleProfile {
                 format: "vtt",
                 method: "External",
@@ -242,6 +243,25 @@ fn transcoding_profiles(support: &MediaSupport, video_codecs: &str) -> Vec<Trans
     profiles
 }
 
+/// The limits on what the browser decodes.
+fn codec_profiles(support: &MediaSupport) -> Vec<CodecProfile> {
+    let mut profiles = vec![h264_limits()];
+    if !support.secondary_audio {
+        // Only the first audio track plays: another one is transcoded.
+        profiles.push(CodecProfile {
+            r#type: "VideoAudio",
+            codec: None,
+            conditions: vec![ProfileCondition {
+                condition: "Equals",
+                property: "IsSecondaryAudio",
+                value: "false",
+                is_required: false,
+            }],
+        });
+    }
+    profiles
+}
+
 /// What browsers decode of H.264: no High 10 or 4:2:2, level 5.2 at most,
 /// SDR, progressive.
 fn h264_limits() -> CodecProfile {
@@ -253,7 +273,7 @@ fn h264_limits() -> CodecProfile {
     };
     CodecProfile {
         r#type: "Video",
-        codec: "h264",
+        codec: Some("h264"),
         conditions: vec![
             condition(
                 "EqualsAny",
@@ -343,5 +363,25 @@ mod tests {
             "{:?}",
             profile.transcoding_profiles
         );
+    }
+
+    #[test]
+    fn only_browsers_switching_audio_tracks_direct_play_a_second_one() {
+        let secondary = |support: &MediaSupport| {
+            DeviceProfile::for_browser(support)
+                .codec_profiles
+                .iter()
+                .any(|profile| {
+                    profile.r#type == "VideoAudio"
+                        && profile.codec.is_none()
+                        && profile.conditions[0].property == "IsSecondaryAudio"
+                })
+        };
+        assert!(secondary(&chrome()));
+        let safari = MediaSupport {
+            secondary_audio: true,
+            ..chrome()
+        };
+        assert!(!secondary(&safari));
     }
 }

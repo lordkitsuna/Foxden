@@ -47,6 +47,7 @@
       frame.remove();
     });
     slot.append(frame);
+    island.querySelector(".player-frame")?.classList.remove("theatre");
     move(frame, island, frame.firstChild);
   }
 
@@ -115,7 +116,10 @@
       }
       return;
     }
-    // The first page had no islands: run the new page's island loader.
+    // The first page had no islands: run the new page's island loader,
+    // which hydrates them all (marked, so that a docked one returning to
+    // its page is not hydrated twice).
+    for (const island of islands) island.$$hydrated = true;
     const loader = [...page.querySelectorAll("head script[type=module]")].find((script) =>
       script.textContent.includes("hydrateIslands"),
     );
@@ -182,14 +186,19 @@
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     const link = event.target.closest("a[href]");
     if (!link || link.target || link.hasAttribute("download")) return;
-    // A play button starts the page's player (without script it jumps there).
-    const video = link.hasAttribute("data-play") && document.querySelector("#player video");
+    // A play button starts the page's player (without script it jumps
+    // there): resuming, or from the beginning.
+    const over = link.hasAttribute("data-play-over");
+    const video = (over || link.hasAttribute("data-play")) && document.querySelector("#player video");
     if (video) {
       event.preventDefault();
-      video.scrollIntoView({ behavior: "smooth", block: "center" });
-      const start = document.querySelector("#player [data-start]");
+      const start = document.querySelector(over ? "#player [data-start-over]" : "#player [data-start]");
       if (start) start.click();
-      else video.play().catch(() => {});
+      else {
+        // Already started: back to the theatre view.
+        video.closest(".player-frame")?.classList.add("theatre");
+        video.play().catch(() => {});
+      }
       return;
     }
     const url = new URL(link.href, document.baseURI);

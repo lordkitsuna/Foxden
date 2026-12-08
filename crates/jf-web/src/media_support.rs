@@ -5,7 +5,9 @@
 
 use web_sys::HtmlMediaElement;
 use web_sys::MediaSource;
+use web_sys::js_sys::Reflect;
 use web_sys::wasm_bindgen::JsCast;
+use web_sys::wasm_bindgen::JsValue;
 
 /// The codecs and containers the browser plays.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -32,6 +34,9 @@ pub struct MediaSupport {
     pub native_hls: bool,
     /// fMP4 with H.264 and AAC through Media Source Extensions.
     pub mse_fmp4: bool,
+    /// Switching between a file's audio tracks (`audioTracks`, not in
+    /// Firefox: jellyfin-web's `canPlaySecondaryAudio`).
+    pub secondary_audio: bool,
 }
 
 impl MediaSupport {
@@ -46,6 +51,10 @@ impl MediaSupport {
         };
         let can = |kind: &str| !matches!(video.can_play_type(kind).as_str(), "" | "no");
         let mse = |kind: &str| MediaSource::is_type_supported(kind);
+        let firefox = web_sys::window()
+            .and_then(|window| window.navigator().user_agent().ok())
+            .is_some_and(|agent| agent.contains("Firefox"));
+        let audio_tracks = Reflect::has(&video, &JsValue::from_str("audioTracks")).unwrap_or(false);
         Self {
             h264: can(r#"video/mp4; codecs="avc1.640029""#),
             hevc: can(r#"video/mp4; codecs="hvc1.1.6.L120.90""#)
@@ -64,6 +73,7 @@ impl MediaSupport {
             mkv: can("video/x-matroska") || can("video/mkv"),
             native_hls: can("application/x-mpegURL") || can("application/vnd.apple.mpegURL"),
             mse_fmp4: mse(r#"video/mp4; codecs="avc1.640029, mp4a.40.2""#),
+            secondary_audio: audio_tracks && !firefox,
         }
     }
 }

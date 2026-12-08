@@ -1,0 +1,272 @@
+//! `PlayerOsd`: the player's on-screen controls (jellyfin-web's video
+//! OSD, our own look): a back button and the title on top; a seek bar
+//! with what is buffered and the chapters, elapsed and remaining time;
+//! play/pause, ten seconds back and on, volume, the subtitle, audio and
+//! speed menus and fullscreen below.
+
+use leptos::prelude::*;
+
+use crate::player::Menu;
+use crate::player::Player;
+use crate::player::SKIP_SECONDS;
+use crate::player::StreamChoice;
+
+/// The speeds offered.
+const SPEEDS: [f64; 6] = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
+
+/// The controls of `player`.
+#[component]
+pub fn PlayerOsd(player: Player) -> impl IntoView {
+    let (labels, title) = player
+        .target
+        .with_value(|target| (target.labels.clone(), target.title.clone()));
+    view! {
+       <div class="osd" class:osd-hidden=move || !player.controls.get() on:click=|event| event.stop_propagation()>
+           <div class="osd-top">
+               <button class="osd-button" type="button" title=labels.back.clone() on:click=move |_| player.set_theatre(false)>
+                   <OsdIcon player=player name="back"/>
+               </button>
+               <span class="osd-title">{title}</span>
+           </div>
+           <div class="osd-bottom">
+               <SeekBar player=player/>
+               <div class="osd-row">
+                   <PlayButtons player=player/>
+                   <VolumeControl player=player/>
+                   <span class="osd-spacer"></span>
+                   <MenuButton player=player menu=Menu::Subtitles title=labels.subtitles.clone() icon="subtitles"/>
+                   <MenuButton player=player menu=Menu::Audio title=labels.audio.clone() icon="audio"/>
+                   <MenuButton player=player menu=Menu::Speed title=labels.speed.clone() icon="speed"/>
+                   <button class="osd-button" type="button" title=labels.fullscreen.clone() on:click=move |_| player.toggle_fullscreen()>
+                       <OsdIcon player=player name="fullscreen"/>
+                   </button>
+               </div>
+           </div>
+           <MenuList player=player off=labels.off/>
+       </div>
+    }
+}
+
+/// Play/pause, ten seconds back and ten on.
+#[component]
+fn PlayButtons(player: Player) -> impl IntoView {
+    let labels = player.target.with_value(|target| target.labels.clone());
+    let (play, pause) = (labels.play.clone(), labels.pause.clone());
+    let title = move || {
+        if player.paused.get() {
+            play.clone()
+        } else {
+            pause.clone()
+        }
+    };
+    view! {
+        <button class="osd-button big" type="button" title=title on:click=move |_| player.toggle_play()>
+            <OsdIcon player=player name=move || if player.paused.get() { "play" } else { "pause" }/>
+        </button>
+        <button class="osd-button" type="button" title=labels.rewind on:click=move |_| player.seek_by(-SKIP_SECONDS)>
+            <OsdIcon player=player name="replay"/>
+        </button>
+        <button class="osd-button" type="button" title=labels.fast_forward on:click=move |_| player.seek_by(SKIP_SECONDS)>
+            <OsdIcon player=player name="forward"/>
+        </button>
+    }
+}
+
+/// Mute and the volume slider.
+#[component]
+fn VolumeControl(player: Player) -> impl IntoView {
+    let (mute, unmute) = player
+        .target
+        .with_value(|target| (target.labels.mute.clone(), target.labels.unmute.clone()));
+    let slider_label = mute.clone();
+    let title = move || {
+        if player.muted.get() {
+            unmute.clone()
+        } else {
+            mute.clone()
+        }
+    };
+    view! {
+        <div class="osd-volume">
+            <button class="osd-button" type="button" title=title on:click=move |_| player.toggle_mute()>
+                <OsdIcon player=player name=move || if player.muted.get() { "muted" } else { "volume" }/>
+            </button>
+            <input type="range" min="0" max="1" step="0.05" aria-label=slider_label
+                prop:value=move || if player.muted.get() { 0.0 } else { player.volume.get() }
+                on:input=move |event| player.set_volume(event_target_value(&event).parse::<f64>().unwrap_or(1.0))/>
+        </div>
+    }
+}
+
+/// A sprite icon (the sprite's address comes with the page).
+#[component]
+fn OsdIcon(player: Player, #[prop(into)] name: Signal<&'static str>) -> impl IntoView {
+    let sprite = player.target.with_value(|target| target.icons.clone());
+    view! {
+        <svg class="icon" aria-hidden="true"><use href=move || format!("{sprite}#{}", name.get())></use></svg>
+    }
+}
+
+/// The seek bar: buffered ranges and chapter marks under a range input,
+/// elapsed time before it and remaining time after it.
+#[component]
+fn SeekBar(player: Player) -> impl IntoView {
+    let chapters = player.target.with_value(|target| target.chapters.clone());
+    let percent = move |seconds: f64| {
+        let duration = player.duration.get().max(0.001);
+        (seconds / duration * 100.0).clamp(0.0, 100.0)
+    };
+    view! {
+        <div class="seek">
+            <span class="osd-time">{move || clock(player.position.get())}</span>
+            <div class="seek-track">
+                <div class="seek-rail">
+                    {move || player.buffered.get().into_iter().map(|range| {
+                        let (start, end) = (percent(range.start), percent(range.end));
+                        view! { <span class="seek-buffered" style=format!("left:{start:.3}%;width:{:.3}%", end - start)></span> }
+                    }).collect_view()}
+                    <span class="seek-played" style=move || format!("width:{:.3}%", percent(player.position.get()))></span>
+                    {chapters.into_iter().filter(|chapter| chapter.start_seconds > 0.5).map(|chapter| {
+                        let start = chapter.start_seconds;
+                        view! { <span class="seek-chapter" title=chapter.name style=move || format!("left:{:.3}%", percent(start))></span> }
+                    }).collect_view()}
+                </div>
+                <input class="seek-input" type="range" min="0" step="0.1"
+                    prop:max=move || player.duration.get()
+                    prop:value=move || player.position.get()
+                    on:input=move |event| player.seek_to(event_target_value(&event).parse::<f64>().unwrap_or(0.0))/>
+            </div>
+            <span class="osd-time">{move || format!("-{}", clock((player.duration.get() - player.position.get()).max(0.0)))}</span>
+        </div>
+    }
+}
+
+/// A button opening (or closing) `menu`.
+#[component]
+fn MenuButton(player: Player, menu: Menu, title: String, icon: &'static str) -> impl IntoView {
+    view! {
+        <button class="osd-button" type="button" title=title
+            aria-expanded=move || if player.menu.get() == Some(menu) { "true" } else { "false" }
+            on:click=move |_| player.menu.update(|open| *open = if *open == Some(menu) { None } else { Some(menu) })>
+            <OsdIcon player=player name=icon/>
+        </button>
+    }
+}
+
+/// One entry of the open menu.
+struct MenuEntry {
+    label: String,
+    checked: bool,
+    choose: Box<dyn Fn() + Send + Sync>,
+}
+
+/// The open menu's entries: the source's subtitle streams (and off), its
+/// audio streams, or the speeds.
+#[component]
+fn MenuList(player: Player, off: String) -> impl IntoView {
+    let off = StoredValue::new(off);
+    let entries = move || -> Vec<MenuEntry> {
+        let Some(menu) = player.menu.get() else {
+            return Vec::new();
+        };
+        if menu == Menu::Speed {
+            let current = player.speed.get();
+            return SPEEDS
+                .iter()
+                .map(|speed| MenuEntry {
+                    label: format!("{speed}×"),
+                    checked: (current - speed).abs() < 0.01,
+                    choose: Box::new(move || player.set_speed(*speed)),
+                })
+                .collect();
+        }
+        let Some(plan) = player.plan.get() else {
+            return Vec::new();
+        };
+        let (kind, selected) = match menu {
+            Menu::Audio => ("Audio", plan.audio_stream_index),
+            _ => ("Subtitle", plan.subtitle_stream_index),
+        };
+        let mut entries = Vec::new();
+        if menu == Menu::Subtitles {
+            entries.push(MenuEntry {
+                label: off.get_value(),
+                checked: selected.is_none(),
+                choose: Box::new(move || {
+                    player.change_streams(StreamChoice {
+                        audio: None,
+                        subtitle: Some(-1),
+                    })
+                }),
+            });
+        }
+        for stream in plan.streams.iter().filter(|stream| stream.r#type == kind) {
+            let index = stream.index;
+            let choice = if menu == Menu::Audio {
+                StreamChoice {
+                    audio: Some(index),
+                    subtitle: None,
+                }
+            } else {
+                StreamChoice {
+                    audio: None,
+                    subtitle: Some(index),
+                }
+            };
+            entries.push(MenuEntry {
+                label: stream
+                    .display_title
+                    .clone()
+                    .or_else(|| stream.language.clone())
+                    .unwrap_or_else(|| format!("#{index}")),
+                checked: selected == Some(index),
+                choose: Box::new(move || player.change_streams(choice)),
+            });
+        }
+        entries
+    };
+    view! {
+        <Show when=move || player.menu.get().is_some()>
+            <div class="osd-menu" role="menu">
+                {move || entries().into_iter().map(|entry| {
+                    let checked = if entry.checked { "true" } else { "false" };
+                    let choose = entry.choose;
+                    view! {
+                        <button class="osd-menu-item" type="button" role="menuitemradio" aria-checked=checked on:click=move |_| choose()>
+                            {entry.label}
+                        </button>
+                    }
+                }).collect_view()}
+            </div>
+        </Show>
+    }
+}
+
+/// `seconds` as `1:02:03` or `2:03`.
+fn clock(seconds: f64) -> String {
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "a clamped, finite position"
+    )]
+    let total = seconds.max(0.0).floor() as u64;
+    let (hours, minutes, rest) = (total / 3600, total / 60 % 60, total % 60);
+    if hours > 0 {
+        format!("{hours}:{minutes:02}:{rest:02}")
+    } else {
+        format!("{minutes}:{rest:02}")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn clocks_read_like_players() {
+        assert_eq!(clock(0.0), "0:00");
+        assert_eq!(clock(125.7), "2:05");
+        assert_eq!(clock(3723.0), "1:02:03");
+        assert_eq!(clock(-3.0), "0:00");
+    }
+}

@@ -1057,3 +1057,22 @@ SQL were never affected.
 - A service worker's scope cannot reach above its script's folder unless
   the script's response says `Service-Worker-Allowed`; `web/sw.js` allows
   the base URL so poster images (`/Items/...`) are cached.
+- When the first page has no islands, `navigation.js` runs that page's
+  Leptos island loader for the next one, and the loader hydrates every
+  `leptos-island` under `<body>` itself: mark them `$$hydrated` then, or
+  a docked player returning to its page is hydrated a second time over
+  its live DOM (a hydration panic, `unreachable` in release WASM).
+- An island's typed view sits inside the server page's: the player
+  island (P15.9c) pushed `item_page`'s view type past rustc's default
+  query depth in the release build only (debug and clippy built), hence
+  `#![recursion_limit = "256"]` in jf-web. `.into_any()` inside the
+  island also fixes it but costs about 70 KB of WASM; on the page side
+  it does not help.
+- Jellyfin marks an item shorter than `MinResumeDurationSeconds` (300 s)
+  played on stop instead of keeping a position, so the short demo films
+  never offer "Resume": set `PlaybackPositionTicks` through
+  `POST /UserItems/{id}/UserData` to test it.
+- Headless Chrome has no `audioTracks` (it is behind "Experimental Web
+  Platform features"), so it only plays a file's first audio track:
+  the device profile must keep `IsSecondaryAudio Equals false`, or the
+  server direct-plays and the chosen track is never heard.

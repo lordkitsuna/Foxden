@@ -573,6 +573,17 @@ async fn home_rows_follow_playback(pool: PgPool) {
         home.contains("card wide playable") && home.contains("width:50.0%"),
         "half watched: {home}"
     );
+    // The item's page resumes, or starts over.
+    let page = format!("/web/item/{}", f.heat.as_uuid().simple());
+    let details = text(send(&f, "GET", &page, Some(&cookie), None).await).await;
+    for expected in [
+        "data-play=\"\"",
+        "Resume",
+        "data-play-over=\"\"",
+        "Play from beginning",
+    ] {
+        assert!(details.contains(expected), "{expected}: {details}");
+    }
 }
 
 /// An item's page: details, people, and the played and favourite forms,

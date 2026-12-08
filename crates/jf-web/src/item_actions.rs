@@ -79,11 +79,21 @@ pub fn ItemActions(state: ActionState) -> impl IntoView {
             PlayStart::Beginning => text.get("Play"),
             PlayStart::Resume => text.get("ButtonResume"),
         };
+        let href = format!("web/item/{}#player", state.id);
+        // jellyfin-web's "replay" button beside "resume".
+        let over = (start == PlayStart::Resume).then(|| {
+            view! {
+                <a class="button secondary play-over" href=href.clone() data-play-over="">
+                    {text.get("PlayFromBeginning")}
+                </a>
+            }
+        });
         view! {
-            <a class="button play" href=format!("web/item/{}#player", state.id) data-play="">
+            <a class="button play" href=href.clone() data-play="">
                 <Icon name=IconName::Play/>
                 {label}
             </a>
+            {over}
         }
     });
     let played = state.played.map(|played| {

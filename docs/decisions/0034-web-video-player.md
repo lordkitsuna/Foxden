@@ -78,3 +78,25 @@ the WASM package, so its size is measured with each sub-step.
   begins a few seconds early and the seek position is reached one
   segment later. Small holes between ranges are jumped. Failed fetches
   retry with a pause growing to 8 s. WASM: 261 KB (119 KB gzip).
+- P15.9c: the started player fills the window (a `theatre` class on its
+  frame, set from Rust and removed by `navigation.js` when it docks, so
+  the dock needs no message from the island) under our own OSD
+  (`player_osd`); docked, the OSD keeps the seek bar and play/pause.
+  An audio or subtitle choice re-asks `PlaybackInfo` with
+  `AudioStreamIndex`/`SubtitleStreamIndex` and resumes at the position,
+  except a subtitle delivered apart to one delivered apart, which swaps
+  the `<track>` in place. The device profile carries jellyfin-web's
+  `IsSecondaryAudio Equals false` condition when the browser cannot
+  switch a file's audio tracks (no `audioTracks`, or Firefox): Chrome
+  then gets a transcode for a second audio track; where it can (Safari),
+  the file plays and the player enables that track.
+- Size pass (P15.9c): 388 KB (167 KB gzip) after `wasm-opt -Oz`, from
+  261 KB: the OSD is 78 KB of it (the seek bar 19.5 KB, the menus
+  14 KB) and the player's state, keys and stream switching most of the
+  rest. Measured and dropped: hand-written JSON for the device profile
+  (all of the request's serializers are 2.7 KB, 0.9 KB gzip, so writing
+  it by hand cannot win more); one type-erased OSD button (`Signal` and
+  `Callback` props) instead of one view per button (2.7 KB larger);
+  `opt-level = "s"` (19% larger than `"z"`). What would help is loading
+  the player only on pages with one: Leptos 0.8 has `#[island(lazy)]`,
+  which needs the wasm-split tooling in the build (not adopted yet).

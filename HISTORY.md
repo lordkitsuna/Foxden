@@ -3587,3 +3587,36 @@ commit hashes here; `git log --oneline` has them.
   HLS: plays, a seek to 2:30 restarts the transcode and plays on, a
   4-second network drop recovers, the buffer stays bounded (40 segment
   requests in the run, 5 of them retries while offline). WASM 261 KB.
+
+## P15.9c Theatre view and OSD
+
+- jf-web: `player` (`Player`: the playback state behind the island and
+  its controls; start resuming or from the beginning, theatre on and
+  off, keys, controls that hide after 3 s, stream changes), `player_osd`
+  (back and title; seek bar with buffered ranges and chapter marks,
+  elapsed and remaining time; play/pause, ±10 s, mute and volume,
+  subtitle, audio and speed menus, fullscreen), `playback_session`
+  (reporting, moved out of `video_player`). `video_player` is the island
+  around them. `playback_info` keeps the source's streams.
+- Theatre is a class on the player's frame, set from Rust and removed by
+  `navigation.js` when the player docks; docked, the OSD keeps the seek
+  bar and play/pause. The page's buttons: "Resume" and "Play from
+  beginning" for a resumable item; "Resume" on a started player returns
+  it to the theatre view.
+- Keys in theatre: space/K, ←/→ 10 s, F, M, Escape (closes a menu, then
+  the theatre view).
+- An audio or subtitle change asks `PlaybackInfo` again with the stream
+  indexes and resumes at the position; a text subtitle delivered apart
+  swaps in place. The device profile now carries jellyfin-web's
+  `IsSecondaryAudio Equals false` where the browser cannot switch a
+  file's audio tracks; where it can, the player enables the track.
+- Fixed: islands hydrated by Leptos's own loader (a first page without
+  islands) were not marked, so a docked player going back to its page
+  was hydrated twice (a panic). jf-web raises `recursion_limit` to 256
+  for the item page's view type in release builds.
+- Size pass recorded in ADR 0034: hand-written device-profile JSON, an
+  erased OSD button and `opt-level = "s"` were measured and dropped.
+- Checked in headless Chrome on a new demo film with two audio tracks,
+  chapters and an SRT: theatre, keys, chapters, resume at 1:04, start
+  over, French (transcoded) and English (direct play) at the same
+  position, subtitles off and on, speed, Escape, the dock and back.

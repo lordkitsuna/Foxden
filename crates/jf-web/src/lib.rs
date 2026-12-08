@@ -2,6 +2,10 @@
 //! (feature `ssr`, an axum router jf-server nests) and the interactive
 //! parts as WASM islands (feature `hydrate`, `cargo xtask web-build`).
 
+// Leptos's typed views of a whole page (the player island inside the
+// item page) need more than the default 128 levels to lay out.
+#![recursion_limit = "256"]
+
 mod browser_api;
 mod device_profile;
 mod fmp4_codecs;
@@ -10,6 +14,9 @@ mod hls_playlist;
 mod media_support;
 mod playback_info;
 mod playback_report;
+mod playback_session;
+mod player;
+mod player_osd;
 mod poster_grid;
 mod video_player;
 

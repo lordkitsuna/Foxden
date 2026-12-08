@@ -293,6 +293,55 @@ form[action$="/favorite"] .round-button[aria-pressed="true"] { background: rgb(2
 .player-start[aria-busy="true"] { animation: player-pulse 1s ease-in-out infinite alternate; }
 @keyframes player-pulse { to { transform: scale(0.9); opacity: 0.7; } }
 .player-message { position: absolute; left: 16px; right: 16px; bottom: 16px; margin: 0; padding: 12px 16px; border-radius: 8px; background: rgb(0 0 0 / 0.75); color: #ffd2d2; }
+
+/* Theatre: the started player fills the window over the shell. */
+.player-frame.theatre, .player-frame:fullscreen { position: fixed; inset: 0; z-index: 50; background: #000; }
+.player-frame.theatre .player, .player-frame:fullscreen .player { width: 100%; height: 100%; max-height: none; border-radius: 0; box-shadow: none; object-fit: contain; }
+body:has(.player-frame.theatre) { overflow: hidden; }
+.player-frame.osd-idle { cursor: none; }
+
+/* The OSD: our own controls over the picture. */
+.osd { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: space-between; pointer-events: none; color: #fff; border-radius: inherit; transition: opacity 0.25s ease; }
+.osd > * { pointer-events: auto; }
+.osd.osd-hidden { opacity: 0; }
+.player-frame:not(.theatre, :fullscreen) .osd-top { display: none; }
+.osd.osd-hidden > * { pointer-events: none; }
+.osd-top { display: flex; align-items: center; gap: 12px; padding: 12px 16px 32px; background: linear-gradient(rgb(0 0 0 / 0.7), transparent); }
+.osd-title { font-size: 1.15rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-shadow: 0 1px 3px rgb(0 0 0 / 0.6); }
+.osd-bottom { padding: 32px 16px 12px; background: linear-gradient(transparent, rgb(0 0 0 / 0.8)); }
+.osd-row { display: flex; align-items: center; gap: 4px; }
+.osd-spacer { flex: 1; }
+.osd-button { width: 40px; height: 40px; display: grid; place-items: center; border: 0; border-radius: 50%; background: none; color: inherit; cursor: pointer; transition: background 0.15s ease, transform 0.15s ease; }
+.osd-button:hover, .osd-button[aria-expanded="true"] { background: rgb(255 255 255 / 0.15); }
+.osd-button .icon { width: 24px; height: 24px; }
+.osd-button.big { width: 48px; height: 48px; }
+.osd-button.big .icon { width: 32px; height: 32px; }
+.osd-volume { display: flex; align-items: center; }
+.osd-volume input { width: 0; opacity: 0; accent-color: #fff; transition: width 0.2s ease, opacity 0.2s ease; }
+.osd-volume:hover input, .osd-volume:focus-within input { width: 96px; opacity: 1; }
+.osd-time { min-width: 4.5em; font-size: 0.85rem; font-variant-numeric: tabular-nums; text-align: center; opacity: 0.9; }
+.seek { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+.seek-track { position: relative; flex: 1; height: 20px; display: flex; align-items: center; }
+.seek-rail { position: absolute; left: 0; right: 0; height: 4px; border-radius: 2px; background: rgb(255 255 255 / 0.2); transition: height 0.15s ease; }
+.seek-track:hover .seek-rail { height: 6px; }
+.seek-buffered, .seek-played { position: absolute; top: 0; bottom: 0; border-radius: inherit; }
+.seek-buffered { background: rgb(255 255 255 / 0.35); }
+.seek-played { left: 0; background: var(--gradient); }
+.seek-chapter { position: absolute; top: -2px; bottom: -2px; width: 3px; margin-left: -1.5px; border-radius: 1px; background: rgb(255 255 255 / 0.85); }
+.seek-input { position: relative; width: 100%; height: 20px; margin: 0; background: none; appearance: none; cursor: pointer; }
+.seek-input::-webkit-slider-runnable-track { background: none; }
+.seek-input::-moz-range-track { background: none; }
+.seek-input::-webkit-slider-thumb { appearance: none; width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 4px rgb(108 92 255 / 0.4); }
+.seek-input::-moz-range-thumb { width: 14px; height: 14px; border: 0; border-radius: 50%; background: #fff; }
+.osd-menu { position: absolute; right: 16px; bottom: 96px; min-width: 200px; max-height: 50%; overflow-y: auto; padding: 6px; border-radius: 12px; background: rgb(24 24 32 / 0.92); backdrop-filter: blur(12px); box-shadow: var(--shadow); }
+.osd-menu-item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 12px; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.osd-menu-item::before { content: ""; width: 8px; height: 8px; border-radius: 50%; }
+.osd-menu-item[aria-checked="true"]::before { background: var(--accent-2); }
+.osd-menu-item:hover { background: rgb(255 255 255 / 0.1); }
+/* Docked, the OSD keeps the seek bar and play/pause only. */
+.dock .osd-top, .dock .osd-time, .dock .osd-volume, .dock .osd-row > .osd-button:not(.big), .dock .osd-menu { display: none; }
+.dock .osd-bottom { padding: 16px 8px 4px; }
+.dock .osd-row { justify-content: center; }
 @media (max-width: 640px) {
   .hero-body { flex-direction: column; align-items: flex-start; }
   .hero .poster { width: 150px; }

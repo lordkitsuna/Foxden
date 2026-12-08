@@ -1,0 +1,515 @@
+//! `Player`: the player island's state and actions (ADR 0034): starting
+//! (resume or from the beginning), asking `PlaybackInfo` and playing the
+//! file or HLS (natively or through `hls_loader`), changing the audio or
+//! subtitle stream (asked again at the same position, as jellyfin-web's
+//! `changeStream`), and the OSD's controls: play/pause, seeking, volume,
+//! speed, fullscreen, the theatre view and the controls hiding after 3 s.
+//! Compiled on the server too (islands are), where nothing runs.
+
+use std::time::Duration;
+
+use leptos::html::Div;
+use leptos::html::Video;
+use leptos::prelude::*;
+use web_sys::HtmlMediaElement;
+use web_sys::KeyboardEvent;
+use web_sys::js_sys::Reflect;
+use web_sys::wasm_bindgen::JsValue;
+
+use crate::browser_api::BrowserApi;
+use crate::device_profile::DeviceProfile;
+use crate::hls_loader;
+use crate::media_support::MediaSupport;
+use crate::playback_info::PlaybackInfoAnswer;
+use crate::playback_info::PlaybackInfoRequest;
+use crate::playback_info::PlaybackPlan;
+use crate::playback_info::StreamCaller;
+use crate::playback_session::PlaybackSession;
+
+const TICKS_PER_SECOND: f64 = 10_000_000.0;
+/// Seconds the arrow keys and the skip buttons move.
+pub const SKIP_SECONDS: f64 = 10.0;
+/// How long the controls stay after the last movement.
+const CONTROLS_LINGER: Duration = Duration::from_secs(3);
+
+/// What the player needs from the page.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct PlaybackTarget {
+    pub item_id: String,
+    pub title: String,
+    /// The API as the page's user, for `PlaybackInfo` and the reports.
+    pub api: BrowserApi,
+    /// Where to resume, in ticks.
+    pub start_ticks: i64,
+    /// The item's length in seconds, until the media says.
+    pub run_time_seconds: f64,
+    pub chapters: Vec<ChapterMark>,
+    /// The browser's device id and token, for the stream addresses.
+    pub device_id: String,
+    pub api_key: String,
+    /// The backdrop shown before playback.
+    pub poster: Option<String>,
+    /// The icon sprite's address (it is content-hashed).
+    pub icons: String,
+    pub labels: PlayerLabels,
+}
+
+/// A chapter on the seek bar.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct ChapterMark {
+    pub start_seconds: f64,
+    pub name: String,
+}
+
+/// A buffered stretch of the media, in seconds.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct BufferedRange {
+    pub start: f64,
+    pub end: f64,
+}
+
+/// The player's words, in the page's language.
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct PlayerLabels {
+    pub play: String,
+    pub pause: String,
+    pub rewind: String,
+    pub fast_forward: String,
+    pub mute: String,
+    pub unmute: String,
+    pub fullscreen: String,
+    pub exit_fullscreen: String,
+    pub audio: String,
+    pub subtitles: String,
+    pub off: String,
+    pub speed: String,
+    pub back: String,
+    /// No delivery the browser can play.
+    pub no_stream: String,
+    /// The server could not be asked.
+    pub failed: String,
+}
+
+/// Where the player is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PlayerState {
+    Idle,
+    Loading,
+    Ready,
+    NoStream,
+    Failed,
+}
+
+/// Where playback starts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StartAt {
+    /// The resume position, if any.
+    Resume,
+    Beginning,
+}
+
+/// A track menu.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Menu {
+    Audio,
+    Subtitles,
+    Speed,
+}
+
+/// The streams to ask for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StreamChoice {
+    pub audio: Option<i32>,
+    /// `-1` for none.
+    pub subtitle: Option<i32>,
+}
+
+/// The player's handles; all `Copy`.
+#[derive(Debug, Clone, Copy)]
+pub struct Player {
+    pub video: NodeRef<Video>,
+    pub frame: NodeRef<Div>,
+    pub state: RwSignal<PlayerState>,
+    pub plan: RwSignal<Option<PlaybackPlan>>,
+    pub target: StoredValue<PlaybackTarget>,
+    pub session: PlaybackSession,
+    /// What the OSD shows, synced from the media element's events.
+    pub position: RwSignal<f64>,
+    pub duration: RwSignal<f64>,
+    pub paused: RwSignal<bool>,
+    pub muted: RwSignal<bool>,
+    pub volume: RwSignal<f64>,
+    pub speed: RwSignal<f64>,
+    pub buffered: RwSignal<Vec<BufferedRange>>,
+    pub controls: RwSignal<bool>,
+    pub menu: RwSignal<Option<Menu>>,
+    /// Bumped for every new stream: an older MSE loader stops.
+    generation: StoredValue<u32>,
+    /// Where the next media to load should start.
+    resume_at: StoredValue<f64>,
+    hide_timer: StoredValue<Option<TimeoutHandle>>,
+}
+
+impl Player {
+    pub fn new(target: PlaybackTarget) -> Self {
+        let video = NodeRef::new();
+        let plan = RwSignal::new(None);
+        Self {
+            video,
+            frame: NodeRef::new(),
+            state: RwSignal::new(PlayerState::Idle),
+            plan,
+            duration: RwSignal::new(target.run_time_seconds),
+            target: StoredValue::new(target),
+            session: PlaybackSession::new(video, plan),
+            position: RwSignal::new(0.0),
+            paused: RwSignal::new(true),
+            muted: RwSignal::new(false),
+            volume: RwSignal::new(1.0),
+            speed: RwSignal::new(1.0),
+            buffered: RwSignal::new(Vec::new()),
+            controls: RwSignal::new(true),
+            menu: RwSignal::new(None),
+            generation: StoredValue::new(0),
+            resume_at: StoredValue::new(0.0),
+            hide_timer: StoredValue::new(None),
+        }
+    }
+
+    /// Starts playback (only from the idle state) in the theatre view.
+    pub fn start(self, at: StartAt) {
+        if self.state.get_untracked() != PlayerState::Idle {
+            return;
+        }
+        let ticks = match at {
+            StartAt::Resume => self.target.with_value(|target| target.start_ticks),
+            StartAt::Beginning => 0,
+        };
+        #[expect(
+            clippy::cast_precision_loss,
+            reason = "positions are far below 2^52 ticks"
+        )]
+        self.resume_at.set_value(ticks as f64 / TICKS_PER_SECOND);
+        self.state.set(PlayerState::Loading);
+        self.set_theatre(true);
+        self.load(StreamChoice {
+            audio: None,
+            subtitle: None,
+        });
+    }
+
+    /// Plays another audio or subtitle stream from where playback is. A
+    /// subtitle delivered apart is swapped in place; anything else asks
+    /// `PlaybackInfo` again at the same position.
+    pub fn change_streams(self, choice: StreamChoice) {
+        self.menu.set(None);
+        let Some(plan) = self.plan.get_untracked() else {
+            return;
+        };
+        let wanted = StreamChoice {
+            audio: choice.audio.or(plan.audio_stream_index),
+            subtitle: choice
+                .subtitle
+                .or(plan.subtitle_stream_index)
+                .filter(|index| *index >= 0),
+        };
+        if wanted.audio == plan.audio_stream_index && wanted.subtitle == plan.subtitle_stream_index
+        {
+            return;
+        }
+        if wanted.audio == plan.audio_stream_index && swaps_in_place(&plan, wanted.subtitle) {
+            self.plan.update(|plan| {
+                if let Some(plan) = plan {
+                    plan.subtitle_stream_index = wanted.subtitle;
+                }
+            });
+            return;
+        }
+        self.resume_at.set_value(self.position.get_untracked());
+        self.target.with_value(|target| self.session.stop(target));
+        self.load(StreamChoice {
+            audio: wanted.audio,
+            subtitle: Some(wanted.subtitle.unwrap_or(-1)),
+        });
+    }
+
+    /// Asks `PlaybackInfo` for `choice` and plays the answer.
+    fn load(self, choice: StreamChoice) {
+        let target = self.target.get_value();
+        let start = self.resume_at.get_value();
+        leptos::task::spawn_local(async move {
+            let support = MediaSupport::detect();
+            let next = match ask_server(&target, &support, choice, start).await {
+                Ok(Some(plan)) if plan.is_hls && uses_loader(&support) && !support.mse_fmp4 => {
+                    PlayerState::NoStream
+                }
+                Ok(Some(plan)) => {
+                    self.play_plan(&plan, &support);
+                    self.plan.set(Some(plan));
+                    PlayerState::Ready
+                }
+                Ok(None) => PlayerState::NoStream,
+                Err(()) => PlayerState::Failed,
+            };
+            self.state.set(next);
+        });
+    }
+
+    /// Points the media element at `plan` (or hands it to our loader).
+    fn play_plan(self, plan: &PlaybackPlan, support: &MediaSupport) {
+        let Some(element) = self.video.get_untracked() else {
+            return;
+        };
+        let element: HtmlMediaElement = element.into();
+        let generation = self.generation.get_value().wrapping_add(1);
+        self.generation.set_value(generation);
+        if plan.is_hls && uses_loader(support) {
+            let url = plan.url.clone();
+            let media = element.clone();
+            let current = move || self.generation.try_get_value() == Some(generation);
+            leptos::task::spawn_local(async move {
+                if let Err(error) = hls_loader::play(media, url, current).await {
+                    leptos::logging::warn!("HLS loader stopped: {error:?}");
+                }
+            });
+        } else {
+            element.set_src(&plan.url);
+        }
+        drop(element.play());
+    }
+
+    /// The media is ready: start where asked (once per load).
+    pub fn loaded(self) {
+        let Some(element) = self.video.get_untracked() else {
+            return;
+        };
+        let start = self.resume_at.get_value();
+        if start > 0.0 && element.current_time() < 0.5 {
+            element.set_current_time(start);
+        }
+        let track = self
+            .plan
+            .with_untracked(|plan| plan.as_ref().and_then(PlaybackPlan::audio_track_position));
+        if let Some(position) = track {
+            select_audio_track(&element, position);
+        }
+        self.resume_at.set_value(0.0);
+        self.sync();
+    }
+
+    /// Copies the media element's state into the OSD's signals.
+    pub fn sync(self) {
+        let Some(element) = self.video.get_untracked() else {
+            return;
+        };
+        self.position.set(element.current_time());
+        let duration = element.duration();
+        if duration.is_finite() && duration > 0.0 {
+            self.duration.set(duration);
+        }
+        self.paused.set(element.paused());
+        self.muted.set(element.muted());
+        self.volume.set(element.volume());
+        self.speed.set(element.playback_rate());
+        let mut ranges = Vec::new();
+        let buffered = element.buffered();
+        for index in 0..buffered.length() {
+            if let (Ok(start), Ok(end)) = (buffered.start(index), buffered.end(index)) {
+                ranges.push(BufferedRange { start, end });
+            }
+        }
+        self.buffered.set(ranges);
+    }
+
+    pub fn toggle_play(self) {
+        if let Some(element) = self.video.get_untracked() {
+            if element.paused() {
+                drop(element.play());
+            } else {
+                drop(element.pause());
+            }
+        }
+        self.poke();
+    }
+
+    pub fn seek_to(self, seconds: f64) {
+        if let Some(element) = self.video.get_untracked() {
+            let end = self.duration.get_untracked().max(0.0);
+            element.set_current_time(seconds.clamp(0.0, end));
+        }
+        self.poke();
+    }
+
+    pub fn seek_by(self, seconds: f64) {
+        self.seek_to(self.position.get_untracked() + seconds);
+    }
+
+    pub fn toggle_mute(self) {
+        if let Some(element) = self.video.get_untracked() {
+            element.set_muted(!element.muted());
+        }
+    }
+
+    pub fn set_volume(self, volume: f64) {
+        if let Some(element) = self.video.get_untracked() {
+            element.set_volume(volume.clamp(0.0, 1.0));
+            element.set_muted(volume <= 0.0);
+        }
+    }
+
+    pub fn set_speed(self, speed: f64) {
+        if let Some(element) = self.video.get_untracked() {
+            element.set_playback_rate(speed);
+        }
+        self.menu.set(None);
+    }
+
+    /// Fills the window with the player, or returns it to the page.
+    pub fn set_theatre(self, on: bool) {
+        if let Some(frame) = self.frame.get_untracked() {
+            drop(frame.class_list().toggle_with_force("theatre", on));
+        }
+    }
+
+    fn in_theatre(self) -> bool {
+        self.frame
+            .get_untracked()
+            .is_some_and(|frame| frame.class_list().contains("theatre"))
+    }
+
+    pub fn toggle_fullscreen(self) {
+        let Some(document) = web_sys::window().and_then(|window| window.document()) else {
+            return;
+        };
+        if document.fullscreen_element().is_some() {
+            document.exit_fullscreen();
+        } else if let Some(frame) = self.frame.get_untracked() {
+            drop(frame.request_fullscreen());
+        }
+    }
+
+    /// Shows the controls and hides them again after a while of playback.
+    pub fn poke(self) {
+        self.controls.set(true);
+        if let Some(Some(handle)) = self.hide_timer.try_get_value() {
+            handle.clear();
+        }
+        let hide = move || {
+            if !self.paused.get_untracked() && self.menu.get_untracked().is_none() {
+                self.controls.set(false);
+            }
+        };
+        self.hide_timer
+            .set_value(set_timeout_with_handle(hide, CONTROLS_LINGER).ok());
+    }
+
+    /// The keyboard while the player fills the window: space, arrows,
+    /// F, M and Escape (jellyfin-web's video OSD keys).
+    pub fn key(self, event: &KeyboardEvent) {
+        if !self.in_theatre() || self.state.get_untracked() != PlayerState::Ready {
+            return;
+        }
+        match event.key().as_str() {
+            " " | "k" => self.toggle_play(),
+            "ArrowLeft" => self.seek_by(-SKIP_SECONDS),
+            "ArrowRight" => self.seek_by(SKIP_SECONDS),
+            "f" | "F" => self.toggle_fullscreen(),
+            "m" | "M" => self.toggle_mute(),
+            "Escape" if self.menu.get_untracked().is_some() => self.menu.set(None),
+            "Escape" => self.set_theatre(false),
+            _ => return,
+        }
+        event.prevent_default();
+        self.poke();
+    }
+}
+
+/// Whether `plan` can show subtitle stream `subtitle` (or none) without
+/// a new stream: neither it nor the current one is burned in.
+fn swaps_in_place(plan: &PlaybackPlan, subtitle: Option<i32>) -> bool {
+    let delivered_apart = |index: Option<i32>| {
+        index.is_none_or(|index| {
+            plan.streams
+                .iter()
+                .any(|stream| stream.index == index && stream.external_url().is_some())
+        })
+    };
+    delivered_apart(subtitle) && delivered_apart(plan.subtitle_stream_index)
+}
+
+/// Enables the file's audio track at `position` and disables the others
+/// (`audioTracks`, where the browser has it).
+fn select_audio_track(element: &HtmlMediaElement, position: usize) {
+    let Ok(tracks) = Reflect::get(element, &JsValue::from_str("audioTracks")) else {
+        return;
+    };
+    let count = Reflect::get(&tracks, &JsValue::from_str("length"))
+        .ok()
+        .and_then(|length| length.as_f64())
+        .unwrap_or(0.0);
+    let mut index = 0_u32;
+    while f64::from(index) < count {
+        if let Ok(track) = Reflect::get_u32(&tracks, index) {
+            let enabled = JsValue::from_bool(usize::try_from(index) == Ok(position));
+            drop(Reflect::set(
+                &track,
+                &JsValue::from_str("enabled"),
+                &enabled,
+            ));
+        }
+        index += 1;
+    }
+}
+
+/// Whether HLS goes through our loader: the browser has no native HLS,
+/// or the page asks for it (`?mse=1`, for testing).
+fn uses_loader(support: &MediaSupport) -> bool {
+    !support.native_hls
+        || web_sys::window()
+            .and_then(|window| window.location().search().ok())
+            .is_some_and(|query| query.contains("mse=1"))
+}
+
+/// Asks the server how to play `target` in this browser with `choice`
+/// from `start` seconds; `Ok(None)` when nothing it offers plays here.
+async fn ask_server(
+    target: &PlaybackTarget,
+    support: &MediaSupport,
+    choice: StreamChoice,
+    start: f64,
+) -> Result<Option<PlaybackPlan>, ()> {
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "positions are far below 2^63 ticks"
+    )]
+    let start_ticks = (start * TICKS_PER_SECOND) as i64;
+    let mut request = PlaybackInfoRequest::new(DeviceProfile::for_browser(support), start_ticks);
+    request.audio_stream_index = choice.audio;
+    request.subtitle_stream_index = choice.subtitle;
+    if choice
+        != (StreamChoice {
+            audio: None,
+            subtitle: None,
+        })
+    {
+        request.media_source_id = Some(target.item_id.clone());
+    }
+    let path = format!("Items/{}/PlaybackInfo", target.item_id);
+    let answer: PlaybackInfoAnswer = target.api.post_json(&path, &request).await.map_err(drop)?;
+    let caller = StreamCaller {
+        item_id: &target.item_id,
+        device_id: &target.device_id,
+        api_key: &target.api_key,
+    };
+    let mut plan = PlaybackPlan::choose(&answer, caller);
+    // The server keeps the indexes asked for; its defaults otherwise.
+    if let Some(plan) = plan.as_mut() {
+        if choice.audio.is_some() {
+            plan.audio_stream_index = choice.audio;
+        }
+        if let Some(subtitle) = choice.subtitle {
+            plan.subtitle_stream_index = (subtitle >= 0).then_some(subtitle);
+        }
+    }
+    Ok(plan)
+}

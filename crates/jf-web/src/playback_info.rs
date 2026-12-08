@@ -36,7 +36,7 @@ pub struct PlaybackInfoRequest {
 
 impl PlaybackInfoRequest {
     /// Asks how to play from `start_ticks` with `profile`, allowing every
-    /// delivery.
+    /// delivery, with the server's default streams.
     pub fn new(profile: DeviceProfile, start_ticks: i64) -> Self {
         Self {
             max_streaming_bitrate: profile.max_streaming_bitrate,
@@ -79,6 +79,35 @@ pub struct SourceAnswer {
     pub etag: Option<String>,
     pub default_audio_stream_index: Option<i32>,
     pub default_subtitle_stream_index: Option<i32>,
+    pub media_streams: Vec<StreamAnswer>,
+}
+
+/// One stream of a media source, the fields the track menus and
+/// subtitles read.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "PascalCase", default)]
+pub struct StreamAnswer {
+    pub index: i32,
+    /// `Video`, `Audio`, `Subtitle`, ...
+    pub r#type: String,
+    pub display_title: Option<String>,
+    pub language: Option<String>,
+    pub codec: Option<String>,
+    /// `External`, `Encode`, `Embed`, `Hls`.
+    pub delivery_method: Option<String>,
+    pub delivery_url: Option<String>,
+}
+
+impl StreamAnswer {
+    /// The address of an external subtitle track, relative to
+    /// `<base href>`.
+    pub fn external_url(&self) -> Option<String> {
+        if self.delivery_method.as_deref() != Some("External") {
+            return None;
+        }
+        let url = self.delivery_url.as_deref()?;
+        Some(url.trim_start_matches('/').to_owned())
+    }
 }
 
 /// How the player plays (`PlayMethod`).
@@ -111,6 +140,8 @@ pub struct PlaybackPlan {
     pub play_session_id: String,
     pub audio_stream_index: Option<i32>,
     pub subtitle_stream_index: Option<i32>,
+    /// The source's streams (for the track menus).
+    pub streams: Vec<StreamAnswer>,
 }
 
 /// Who asks, for the stream addresses.
@@ -122,6 +153,27 @@ pub struct StreamCaller<'a> {
 }
 
 impl PlaybackPlan {
+    /// The selected subtitle stream, when it is delivered apart.
+    /// Where the chosen audio stream is among the file's audio tracks,
+    /// when the file itself plays (the browser switches tracks then).
+    pub fn audio_track_position(&self) -> Option<usize> {
+        if self.is_hls {
+            return None;
+        }
+        let chosen = self.audio_stream_index?;
+        self.streams
+            .iter()
+            .filter(|stream| stream.r#type == "Audio" && stream.delivery_method.is_none())
+            .position(|stream| stream.index == chosen)
+    }
+
+    pub fn external_subtitle(&self) -> Option<&StreamAnswer> {
+        let index = self.subtitle_stream_index?;
+        self.streams
+            .iter()
+            .find(|stream| stream.index == index && stream.external_url().is_some())
+    }
+
     /// The first source's plan: its file when the browser can play or
     /// direct-stream it (`stream.{container}?Static=true`), else its
     /// transcoding URL; none when the server offers neither.
@@ -175,6 +227,7 @@ impl PlaybackPlan {
             subtitle_stream_index: source
                 .default_subtitle_stream_index
                 .filter(|index| *index >= 0),
+            streams: source.media_streams.clone(),
         })
     }
 }

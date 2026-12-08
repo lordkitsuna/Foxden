@@ -20,6 +20,7 @@ use leptos::prelude::*;
 
 use crate::api_client::ApiFailure;
 use crate::app_shell::AppShell;
+use crate::asset;
 use crate::browser_api::BrowserApi;
 use crate::caller::Caller;
 use crate::item_actions::ActionState;
@@ -29,6 +30,8 @@ use crate::item_groups::ItemGroups;
 use crate::item_hero::ItemHero;
 use crate::item_image;
 use crate::item_link;
+use crate::item_name;
+use crate::item_name::ParentInfo;
 use crate::item_row::ItemRow;
 use crate::item_sections::ItemSections;
 use crate::music_rows::MusicRows;
@@ -37,17 +40,20 @@ use crate::page_shell;
 use crate::page_shell::Hydration;
 use crate::page_shell::Page;
 use crate::person_card::PersonCard;
+use crate::player::ChapterMark;
+use crate::player::PlaybackTarget;
+use crate::player::PlayerLabels;
 use crate::poster_card::PosterCard;
 use crate::shell_data::Section;
 use crate::shell_data::ShellData;
 use crate::translations::Translations;
 use crate::tv_rows::TvRows;
 use crate::user_data_change;
-use crate::video_player::PlaybackTarget;
-use crate::video_player::PlayerLabels;
 use crate::video_player::VideoPlayer;
 use crate::web_state::WebState;
 use crate::wide_card::WideCard;
+
+const TICKS_PER_SECOND: f64 = 10_000_000.0;
 
 /// `GET /web/item/{id}`.
 pub async fn show(
@@ -191,20 +197,54 @@ fn PeopleRows(people: People) -> impl IntoView {
 /// What the player island needs for `item`.
 fn playback_target(item: &BaseItemDto, caller: &Caller, token: &str) -> PlaybackTarget {
     let text = caller.translations();
+    let label = |key: &'static str| text.get(key).to_owned();
+    let mut chapters = Vec::new();
+    for chapter in item.chapters.iter().flatten() {
+        #[expect(
+            clippy::cast_precision_loss,
+            reason = "positions are far below 2^52 ticks"
+        )]
+        let start_seconds = chapter.start_position_ticks as f64 / TICKS_PER_SECOND;
+        chapters.push(ChapterMark {
+            start_seconds,
+            name: chapter.name.clone().unwrap_or_default(),
+        });
+    }
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "run times are far below 2^52 ticks"
+    )]
+    let run_time_seconds = item.run_time_ticks.unwrap_or(0) as f64 / TICKS_PER_SECOND;
     PlaybackTarget {
         item_id: item.id.to_string(),
+        title: item_name::display_name(item, ParentInfo::Include, text),
         api: BrowserApi::new(caller.authorization()),
         start_ticks: item
             .user_data
             .as_ref()
             .map_or(0, |data| data.playback_position_ticks),
+        run_time_seconds,
+        chapters,
         device_id: caller.device_id().to_owned(),
         api_key: token.to_owned(),
         poster: item_image::backdrop(item).map(|image| image.src(1280)),
+        icons: asset::ICONS.href(),
         labels: PlayerLabels {
-            play: text.get("Play").to_owned(),
-            no_stream: text.get("PlaybackErrorNoCompatibleStream").to_owned(),
-            failed: text.get("HeaderPlaybackError").to_owned(),
+            play: label("Play"),
+            pause: label("ButtonPause"),
+            rewind: label("Rewind"),
+            fast_forward: label("FastForward"),
+            mute: label("Mute"),
+            unmute: label("Unmute"),
+            fullscreen: label("Fullscreen"),
+            exit_fullscreen: label("ExitFullscreen"),
+            audio: label("Audio"),
+            subtitles: label("Subtitles"),
+            off: label("Off"),
+            speed: label("PlaybackRate"),
+            back: label("ButtonBack"),
+            no_stream: label("PlaybackErrorNoCompatibleStream"),
+            failed: label("HeaderPlaybackError"),
         },
     }
 }

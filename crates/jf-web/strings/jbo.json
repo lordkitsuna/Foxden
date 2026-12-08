@@ -6,7 +6,9 @@
  "All": "ro",
  "Artist": "larpra",
  "Artists": "lo larpra",
+ "Audio": "sance",
  "BirthPlaceValue": "lo ve jbena {0}",
  "Books": "lo cukta",
- "ButtonOk": "ie"
+ "ButtonOk": "ie",
+ "ButtonPause": "zasysti"
 }

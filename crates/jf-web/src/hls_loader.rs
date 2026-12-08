@@ -7,7 +7,6 @@
 //! resumes by itself) and ends the stream after the last segment.
 //! Compiled on the server too (islands are), where it never runs.
 
-use leptos::prelude::*;
 use wasm_bindgen_futures::JsFuture;
 use web_sys::AddEventListenerOptions;
 use web_sys::EventTarget;
@@ -45,7 +44,8 @@ pub enum LoaderError {
     Media(String),
 }
 
-/// Plays `master_url` in `video` until `stopped` is set (or disposed).
+/// Plays `master_url` in `video` while `current()` holds (the player has
+/// not moved on to another stream or gone).
 ///
 /// # Errors
 /// The stream cannot be played (bad playlists, codecs the browser
@@ -53,7 +53,7 @@ pub enum LoaderError {
 pub async fn play(
     video: HtmlMediaElement,
     master_url: String,
-    stopped: StoredValue<bool>,
+    current: impl Fn() -> bool + Copy,
 ) -> Result<(), LoaderError> {
     let master = fetch_text(&master_url).await?;
     let media_url = hls_playlist::first_variant(&master, &master_url)
@@ -67,14 +67,14 @@ pub async fn play(
     let object_url = Url::create_object_url_with_source(&source).map_err(media)?;
     video.set_src(&object_url);
     next_event(&source, "sourceopen").await;
-    let init = fetch_bytes(&init_url, stopped).await?;
+    let init = fetch_bytes(&init_url, current).await?;
     let codecs = fmp4_codecs::codecs(&Uint8Array::new(&init).to_vec()).join(",");
     let buffer = source
         .add_source_buffer(&format!("video/mp4; codecs=\"{codecs}\""))
         .map_err(media)?;
     source.set_duration(playlist.duration());
     append(&buffer, &init).await?;
-    let result = feed(&video, &source, &buffer, &playlist, stopped).await;
+    let result = feed(&video, &source, &buffer, &playlist, current).await;
     Url::revoke_object_url(&object_url).map_err(media)?;
     result
 }
@@ -88,14 +88,14 @@ async fn feed(
     source: &MediaSource,
     buffer: &SourceBuffer,
     playlist: &MediaPlaylist,
-    stopped: StoredValue<bool>,
+    current: impl Fn() -> bool + Copy,
 ) -> Result<(), LoaderError> {
     let mut next = playlist.index_at(video.current_time());
     // The position of the seek being served: segments after a restarted
     // transcode may start a few seconds early (the keyframe before the
     // seek), so it is reached by going on in order, not by starting over.
     let mut serving_seek: Option<f64> = None;
-    while !stopped.try_get_value().unwrap_or(true) {
+    while current() {
         let position = video.current_time();
         if !video.seeking() {
             serving_seek = None;
@@ -116,7 +116,7 @@ async fn feed(
             continue;
         }
         trim(buffer, position).await?;
-        let bytes = fetch_bytes(&segment.url, stopped).await?;
+        let bytes = fetch_bytes(&segment.url, current).await?;
         append(buffer, &bytes).await?;
         next += 1;
     }
@@ -197,10 +197,10 @@ async fn fetch_text(url: &str) -> Result<String, LoaderError> {
 /// The body at `url`, retried with a growing pause until it arrives or
 /// the player stops (a segment the server is still writing, a network
 /// drop).
-async fn fetch_bytes(url: &str, stopped: StoredValue<bool>) -> Result<ArrayBuffer, LoaderError> {
+async fn fetch_bytes(url: &str, current: impl Fn() -> bool) -> Result<ArrayBuffer, LoaderError> {
     let mut pause = 250;
     loop {
-        if stopped.try_get_value().unwrap_or(true) {
+        if !current() {
             return Err(LoaderError::Stream("stopped".to_owned()));
         }
         if let Ok(response) = fetch(url).await
