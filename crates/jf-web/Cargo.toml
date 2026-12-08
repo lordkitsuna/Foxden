@@ -3,6 +3,7 @@ name = "jf-web"
 description = "Leptos islands web client: server-rendered pages (ssr) and WASM islands (hydrate); ADR 0007, 0032."
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 
 [lints]

@@ -3276,3 +3276,13 @@ commit hashes here; `git log --oneline` has them.
   binaryen's `wasm-opt` from npm (scratch folder) for the measurements.
 - ADR 0032 records the measurements (headless Chrome, Lighthouse mobile
   throttling, release server): see its table.
+
+## Rust 1.100 minimum (user request)
+
+- Workspace `rust-version = "1.100"`, inherited by every crate: the
+  oldest supported compiler, raised to the latest stable from time to
+  time. The container's rustup default moved from 1.99.1 to stable
+  (1.100.1); one new clippy finding fixed (a redundant clone in a
+  jf-naming test).
+- PLAN P15.4: the web client moves to `/web/`, replacing jellyfin-web
+  (user decision 2026-12-07).

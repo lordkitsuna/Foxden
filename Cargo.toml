@@ -5,6 +5,9 @@ members = ["crates/*", "xtask"]
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
+# The oldest compiler supported; raised to the latest stable from time to
+# time (user decision 2026-12-07).
+rust-version = "1.100"
 license = "GPL-3.0-only"
 
 [workspace.lints.rust]

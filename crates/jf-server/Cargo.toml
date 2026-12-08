@@ -3,6 +3,7 @@ name = "jf-server"
 description = "Server binary: wiring, startup, scheduled tasks (L5)."
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 
 [lints]

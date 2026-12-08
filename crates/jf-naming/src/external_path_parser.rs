@@ -329,7 +329,7 @@ mod tests {
             let parsed =
                 super::parse_file(&path, tokens, ExternalKind::Subtitle).expect("subtitle");
             let expected = ExternalFile {
-                path: path.clone(),
+                path,
                 language: language.map(str::to_owned),
                 title: title.map(str::to_owned),
                 flags: ExternalFlags {

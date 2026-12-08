@@ -514,4 +514,5 @@ the in-process API calls.
 
 ## Next
 P15.4: the app shell (islands router, theme, i18n strings, service
-worker); decide there where the client lives (`/rs/web/` for now).
+worker); the client moves from `/rs/web/` to `/web/`, replacing
+jellyfin-web (user decision).

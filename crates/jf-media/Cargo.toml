@@ -3,6 +3,7 @@ name = "jf-media"
 description = "MediaBackend trait, stream decisions, HLS, ffmpeg fallback (L3)."
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 
 [lints]

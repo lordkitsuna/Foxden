@@ -3,6 +3,7 @@ name = "jf-providers"
 description = "Metadata refresh pipeline, MetadataProvider trait, editor overrides (L3)."
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 
 [lints]

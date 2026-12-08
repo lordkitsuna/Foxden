@@ -1198,6 +1198,9 @@ memory, a modern feel.
     the in-process API cost; record the results.
 - P15.4 App shell, routing (islands router), theme (SCSS → plain CSS), i18n
   loader for strings, service worker (app shell, recent pages, images).
+  The client moves from `/rs/web/` to `/web/`, taking jellyfin-web's place
+  (user decision 2026-12-07); desktop apps that load `/web/` from the
+  server show ours.
 - P15.5 Data layer: server-side reads through the API services; island API
   client over `jf-model` (gloo-net), auth/server selection.
 - P15.6 Home screen sections, cards; images as `<picture>` with JXL, WebP

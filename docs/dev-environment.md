@@ -9,7 +9,7 @@ the steps below when something is missing. Record version changes here.
 
 ```sh
 source /home/claude/cargo-env.sh; source /home/claude/pg-env.sh
-rustc --version            # 1.99.1
+rustc --version            # 1.100.1 or newer (rust-version 1.100)
 cargo sqlx --version       # 0.9.0
 cargo deny --version
 pg_isready -h 127.0.0.1 -p 5419 || pg_dev_start
@@ -18,8 +18,10 @@ pg_isready -h 127.0.0.1 -p 5419 || pg_dev_start
 
 ## Rebuild
 
-- Rust: `rustup toolchain install 1.99.1 --profile minimal -c clippy,rustfmt
-  -t wasm32-unknown-unknown`, then `rustup default 1.99.1`.
+- Rust: `rustup toolchain install stable --profile minimal -c clippy,rustfmt
+  -t wasm32-unknown-unknown`, then `rustup default stable`. The workspace's
+  `rust-version` (1.100) is the minimum; the user raises it to the latest
+  stable from time to time.
   `/home/claude/cargo-env.sh` contains `source /root/.cargo/env`.
 - PostgreSQL 19: the PGDG apt repository (`noble-pgdg`, key
   `ACCC4CF8.asc`), package `postgresql-19`; cluster
