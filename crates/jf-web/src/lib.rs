@@ -55,6 +55,8 @@ mod about_page;
 #[cfg(feature = "ssr")]
 mod access_list;
 #[cfg(feature = "ssr")]
+mod activity_page;
+#[cfg(feature = "ssr")]
 mod api_client;
 #[cfg(feature = "ssr")]
 mod api_extensions;
@@ -188,6 +190,8 @@ mod shell_data;
 mod song_table;
 #[cfg(feature = "ssr")]
 mod spoiler_protection;
+#[cfg(feature = "ssr")]
+mod tasks_page;
 #[cfg(feature = "ssr")]
 mod track_list;
 #[cfg(feature = "ssr")]

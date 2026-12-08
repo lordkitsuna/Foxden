@@ -38,6 +38,7 @@ BlockContentWithTagsHelp
 Books
 BurnSubtitlesHelp
 ButtonAddMediaLibrary
+ButtonAddScheduledTaskTrigger
 ButtonAddUser
 ButtonBack
 ButtonCancel
@@ -55,6 +56,8 @@ ButtonSelectDirectory
 ButtonShutdown
 ButtonSignIn
 ButtonSignOut
+ButtonStart
+ButtonStop
 ButtonUseQuickConnect
 Channels
 Collections
@@ -64,6 +67,7 @@ Conductor
 ContinueWatching
 CoverArtist
 Creator
+DailyAt
 DateAdded
 DeathDateValue
 Default
@@ -87,11 +91,15 @@ EnableTonemapping
 EncoderPresetHelp
 Engineer
 Episodes
+EveryHour
+EveryXHours
+EveryXMinutes
 ExitFullscreen
 FastForward
 Favorite
 Favorites
 Folders
+Friday
 Fullscreen
 General
 Genre
@@ -146,6 +154,7 @@ HeaderSelectPath
 HeaderServerAddressSettings
 HeaderSetupLibrary
 HeaderStartNow
+HeaderTaskTriggers
 HeaderTracks
 HeaderUser
 HeaderUsers
@@ -158,6 +167,7 @@ Illustrator
 Inker
 ItemCount
 KnownProxiesHelp
+LabelAbortedByServerShutdown
 LabelAllowContentWithTags
 LabelAllowedRemoteAddresses
 LabelAllowedRemoteAddressesMode
@@ -173,6 +183,7 @@ LabelBurnSubtitles
 LabelCache
 LabelCachePath
 LabelCachePathHelp
+LabelCancelled
 LabelCertificatePassword
 LabelCertificatePasswordHelp
 LabelContentType
@@ -182,6 +193,7 @@ LabelCustomCertificatePath
 LabelCustomCertificatePathHelp
 LabelCustomTagDelimiters
 LabelCustomTagDelimitersHelp
+LabelDay
 LabelDeinterlaceMethod
 LabelDelimiterWhitelist
 LabelDisplayLanguage
@@ -199,6 +211,8 @@ LabelEnableIP6Help
 LabelEnableRealtimeMonitor
 LabelEnableRealtimeMonitorHelp
 LabelEncoderPreset
+LabelEveryXMinutes
+LabelFailed
 LabelFallbackFontPath
 LabelFallbackFontPathHelp
 LabelFinish
@@ -213,6 +227,7 @@ LabelInternetQuality
 LabelKnownProxies
 LabelLanNetworks
 LabelLanguage
+LabelLevel
 LabelLocalHttpServerPortNumber
 LabelLocalHttpServerPortNumberHelp
 LabelLogs
@@ -237,6 +252,7 @@ LabelName
 LabelNewName
 LabelNewPassword
 LabelNewPasswordConfirm
+LabelOverview
 LabelParallelImageEncodingLimit
 LabelParallelImageEncodingLimitHelp
 LabelPassword
@@ -255,6 +271,7 @@ LabelRemoteClientBitrateLimit
 LabelRemoteClientBitrateLimitHelp
 LabelRequireHttps
 LabelRequireHttpsHelp
+LabelScheduledTaskLastRan
 LabelSegmentKeepSeconds
 LabelSegmentKeepSecondsHelp
 LabelServerName
@@ -268,10 +285,14 @@ LabelSortOrder
 LabelSpecialSeasonsDisplayName
 LabelStatus
 LabelStereoDownmixAlgorithm
+LabelStopping
 LabelSubtitlePlaybackMode
+LabelSystem
 LabelTextSize
 LabelThrottleDelaySeconds
 LabelThrottleDelaySecondsHelp
+LabelTime
+LabelTimeLimitHours
 LabelTitle
 LabelTonemappingAlgorithm
 LabelTonemappingDesat
@@ -284,6 +305,8 @@ LabelTonemappingRange
 LabelTranscodes
 LabelTranscodingThreadCount
 LabelTranscodingThreadCountHelp
+LabelTriggerType
+LabelType
 LabelUser
 LabelUserLoginAttemptsBeforeLockout
 LabelUserMaxActiveSessions
@@ -324,6 +347,7 @@ MessageRenameMediaFolder
 MessageTheFollowingLocationWillBeRemovedFromLibrary
 MixedMoviesShows
 Mixer
+Monday
 MoreFromValue
 MoreUsersCanBeAddedLater
 Movies
@@ -335,6 +359,7 @@ NextUp
 None
 Normal
 Off
+OnApplicationStartup
 OnlyForcedSubtitles
 OnlyImageFormats
 OptionAllowAudioPlaybackTranscoding
@@ -352,6 +377,7 @@ OptionAutomaticallyGroupSeries
 OptionAutomaticallyGroupSeriesHelp
 OptionCommunityRating
 OptionCriticRating
+OptionDaily
 OptionDateAdded
 OptionDateEpisodeAdded
 OptionDatePlayed
@@ -365,10 +391,12 @@ OptionHideUser
 OptionHideUserFromLoginHelp
 OptionLoginAttemptsBeforeLockoutHelp
 OptionMaxActiveSessionsHelp
+OptionOnInterval
 OptionParentalRating
 OptionPlayCount
 OptionRandom
 OptionReleaseDate
+OptionWeekly
 Other
 PasswordMatchError
 PasswordResetComplete
@@ -406,6 +434,7 @@ ResetPassword
 Restart
 Rewind
 Runtime
+Saturday
 Save
 SavePassword
 ScanLibrary
@@ -427,21 +456,25 @@ Studio
 Studios
 SubtitleOffset
 Subtitles
+Sunday
 TabAccess
 TabDashboard
 TabMusic
 TabNetworking
 TabParentalControl
+TabScheduledTasks
 TabServer
 TabStreaming
 TellUsAboutYourself
 ThisWizardWillGuideYou
+Thursday
 TitlePlayback
 TonemappingAlgorithmHelp
 TonemappingRangeHelp
 Trailers
 Transcoding
 Translator
+Tuesday
 Unknown
 Unmute
 Unplayed
@@ -456,6 +489,8 @@ ValueMinutes
 ValueSeconds
 ValueSongCount
 ValueSpecialEpisodeName
+Wednesday
+WeeklyAt
 WelcomeToProject
 Whitelist
 WizardCompleted

@@ -668,3 +668,6 @@ fieldset.access legend { padding: 0 6px; font-weight: 600; }
 .login.wizard select { padding: 10px 12px; border-radius: 8px; border: 1px solid var(--line); background: #0f1219; color: var(--fg); font: inherit; }
 .wizard-libraries { margin: 0; padding-left: 18px; }
 .login.wizard .folder-browser ul { columns: 1; }
+.activity-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+.activity-table th, .activity-table td { padding: 6px 10px; text-align: left; border-bottom: 1px solid var(--line); vertical-align: top; }
+.activity-table th { color: var(--muted); font-weight: 600; }

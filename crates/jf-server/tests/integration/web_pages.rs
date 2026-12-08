@@ -1773,6 +1773,83 @@ async fn dashboard_playback_settings(pool: PgPool) {
     assert_eq!(missing.status(), StatusCode::NOT_FOUND);
 }
 
+/// The dashboard's scheduled tasks and activity log (P15.13h): the list,
+/// a task's triggers added and removed, a run started; the log's views.
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn dashboard_tasks_and_activity(pool: PgPool) {
+    let f = fixture(pool.clone()).await;
+    sqlx::query("UPDATE users SET is_administrator = true WHERE username = 'erin'")
+        .execute(&pool)
+        .await
+        .expect("administrator");
+    let signed_in = send(
+        &f,
+        "POST",
+        "/web/login",
+        None,
+        Some("username=erin&password=secret"),
+    )
+    .await;
+    let cookie = cookies(&signed_in, "/web").join("; ");
+    let list = page_text(&f, &cookie, "/web/dashboard/tasks").await;
+    assert!(list.contains("Scan Media Library"), "{list}");
+    let tasks = api_json(&f, &cookie, "/ScheduledTasks").await;
+    let scan = tasks
+        .as_array()
+        .and_then(|tasks| tasks.iter().find(|task| task["Key"] == "RefreshLibrary"))
+        .expect("the scan task")
+        .clone();
+    let id = scan["Id"].as_str().expect("an id").to_owned();
+    let before = scan["Triggers"].as_array().map_or(0, Vec::len);
+    let page = page_text(&f, &cookie, &format!("/web/dashboard/tasks/{id}")).await;
+    assert!(
+        page.contains("Task Triggers") && page.contains("name=\"interval\""),
+        "{page}"
+    );
+    let added = send(
+        &f,
+        "POST",
+        &format!("/web/dashboard/tasks/{id}/triggers"),
+        Some(&cookie),
+        Some("type=DailyTrigger&day=Monday&time=126000000000&interval=9000000000&limit="),
+    )
+    .await;
+    assert_eq!(location(&added), format!("/web/dashboard/tasks/{id}"));
+    let page = page_text(&f, &cookie, &format!("/web/dashboard/tasks/{id}")).await;
+    assert!(page.contains("Daily at 03:30"), "{page}");
+    let task = api_json(&f, &cookie, &format!("/ScheduledTasks/{id}")).await;
+    assert_eq!(task["Triggers"].as_array().map(Vec::len), Some(before + 1));
+    send(
+        &f,
+        "POST",
+        &format!("/web/dashboard/tasks/{id}/triggers?remove={before}"),
+        Some(&cookie),
+        None,
+    )
+    .await;
+    let task = api_json(&f, &cookie, &format!("/ScheduledTasks/{id}")).await;
+    assert_eq!(task["Triggers"].as_array().map(Vec::len), Some(before));
+    let started = send(
+        &f,
+        "POST",
+        &format!("/web/dashboard/tasks/{id}/start"),
+        Some(&cookie),
+        None,
+    )
+    .await;
+    assert_eq!(location(&started), "/web/dashboard/tasks");
+    let activity = page_text(&f, &cookie, "/web/dashboard/activity").await;
+    assert!(
+        activity.contains("successfully authenticated"),
+        "{activity}"
+    );
+    let system = page_text(&f, &cookie, "/web/dashboard/activity?view=system").await;
+    assert!(
+        !system.contains("successfully authenticated"),
+        "users' entries are not the system's: {system}"
+    );
+}
+
 /// The API's JSON answer to `path`, as the signed-in browser's user
 /// (the token from its cookies).
 async fn api_json(f: &Fixture, cookie: &str, path: &str) -> serde_json::Value {

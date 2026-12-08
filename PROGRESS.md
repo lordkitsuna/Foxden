@@ -651,7 +651,9 @@ scans honour), and the default metadata language and country.
 P15.13f adds the startup wizard (`/web/wizard/...`), where the sign-in
 page sends the browser until the server is set up.
 P15.13g adds the Transcoding, Resume and Streaming settings pages.
+P15.13h adds the scheduled tasks (start, stop, triggers) and the
+activity log pages.
 
 ## Next
-P15.13h: scheduled tasks and the activity log (PLAN); after P15.13j the M5
+P15.13i: logs, devices and API keys (PLAN); after P15.13j the M5
 check-in with the user.

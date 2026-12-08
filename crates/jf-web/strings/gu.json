@@ -39,6 +39,7 @@
  "Books": "પુસ્તકો",
  "BurnSubtitlesHelp": "સર્વર સબટાઈટલમાં બર્ન થવું જોઈએ કે નહીં તે નક્કી કરો. આને ટાળવાથી કામગીરીમાં ઘણો સુધારો થશે. છબી આધારિત ફોર્મેટ (VobSub, PGS, SUB, IDX, વગેરે) અને ચોક્કસ ASS અથવા SSA સબટાઈટલ બર્ન કરવા માટે ઓટો પસંદ કરો.",
  "ButtonAddMediaLibrary": "મીડિયા લાઇબ્રેરી ઉમેરો",
+ "ButtonAddScheduledTaskTrigger": "ટ્રીગર ઉમેરો",
  "ButtonAddUser": "વપરાશકર્તા ઉમેરો",
  "ButtonBack": "પાછળ",
  "ButtonCancel": "રદ કરો",

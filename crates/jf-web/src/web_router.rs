@@ -18,6 +18,7 @@ use leptos::config::LeptosOptions;
 use tower_http::services::ServeDir;
 
 use crate::about_page;
+use crate::activity_page;
 use crate::api_client::ApiClient;
 use crate::asset;
 use crate::base_path::BasePath;
@@ -37,6 +38,7 @@ use crate::page_etag;
 use crate::quick_connect_page;
 use crate::search_page;
 use crate::server_settings_page;
+use crate::tasks_page;
 use crate::user_data_change;
 use crate::user_edit_page;
 use crate::user_settings_page;
@@ -168,6 +170,26 @@ fn dashboard_routes() -> Router<WebState> {
             routing::get(server_settings_page::show_networking)
                 .post(server_settings_page::save_networking),
         )
+        .merge(dashboard_user_routes())
+        .merge(dashboard_library_routes())
+        .merge(dashboard_task_routes())
+        .route(
+            &format!("{ROOT}/dashboard/scan"),
+            routing::post(dashboard_page::scan),
+        )
+        .route(
+            &format!("{ROOT}/dashboard/restart"),
+            routing::post(dashboard_page::restart),
+        )
+        .route(
+            &format!("{ROOT}/dashboard/shutdown"),
+            routing::post(dashboard_page::shutdown),
+        )
+}
+
+/// The dashboard's user pages (P15.13c, d).
+fn dashboard_user_routes() -> Router<WebState> {
+    Router::new()
         .route(
             &format!("{ROOT}/dashboard/users"),
             routing::get(users_page::show),
@@ -184,18 +206,34 @@ fn dashboard_routes() -> Router<WebState> {
             &format!("{ROOT}/dashboard/users/{{id}}/{{tab}}"),
             routing::get(user_edit_page::show).post(user_edit_page::save),
         )
-        .merge(dashboard_library_routes())
+}
+
+/// The dashboard's scheduled tasks and activity log (P15.13h).
+fn dashboard_task_routes() -> Router<WebState> {
+    Router::new()
         .route(
-            &format!("{ROOT}/dashboard/scan"),
-            routing::post(dashboard_page::scan),
+            &format!("{ROOT}/dashboard/tasks"),
+            routing::get(tasks_page::show),
         )
         .route(
-            &format!("{ROOT}/dashboard/restart"),
-            routing::post(dashboard_page::restart),
+            &format!("{ROOT}/dashboard/tasks/{{id}}"),
+            routing::get(tasks_page::show_task),
         )
         .route(
-            &format!("{ROOT}/dashboard/shutdown"),
-            routing::post(dashboard_page::shutdown),
+            &format!("{ROOT}/dashboard/tasks/{{id}}/start"),
+            routing::post(tasks_page::start),
+        )
+        .route(
+            &format!("{ROOT}/dashboard/tasks/{{id}}/stop"),
+            routing::post(tasks_page::stop),
+        )
+        .route(
+            &format!("{ROOT}/dashboard/tasks/{{id}}/triggers"),
+            routing::post(tasks_page::update_triggers),
+        )
+        .route(
+            &format!("{ROOT}/dashboard/activity"),
+            routing::get(activity_page::show),
         )
 }
 

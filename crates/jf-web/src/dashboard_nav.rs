@@ -18,6 +18,8 @@ pub enum DashboardPage {
     Resume,
     Streaming,
     Transcoding,
+    Tasks,
+    Activity,
 }
 
 /// One entry of the section list.
@@ -27,7 +29,7 @@ struct Entry {
     label: &'static str,
 }
 
-const ENTRIES: [Entry; 9] = [
+const ENTRIES: [Entry; 11] = [
     Entry {
         page: DashboardPage::Home,
         href: "web/dashboard",
@@ -72,6 +74,16 @@ const ENTRIES: [Entry; 9] = [
         page: DashboardPage::Streaming,
         href: "web/dashboard/playback/streaming",
         label: "TabStreaming",
+    },
+    Entry {
+        page: DashboardPage::Tasks,
+        href: "web/dashboard/tasks",
+        label: "TabScheduledTasks",
+    },
+    Entry {
+        page: DashboardPage::Activity,
+        href: "web/dashboard/activity",
+        label: "HeaderActivity",
     },
 ];
 

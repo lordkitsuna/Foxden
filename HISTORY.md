@@ -4209,3 +4209,18 @@ commit hashes here; `git log --oneline` has them.
   (each page changed, saved, reloaded, kept; configurations restored);
   keys, settings, select, wasm-loads and server-settings rerun.
 
+## P15.13h Scheduled tasks and the activity log
+- `tasks_page`: `/web/dashboard/tasks` (visible tasks by category, each
+  with its last run as jellyfin-web words it: when, how long, and
+  Failed, Cancelled or Aborted; a running task's progress; Start or
+  Stop) and `/web/dashboard/tasks/{id}` (its description and triggers in
+  jellyfin-web's words, each removable; a form adding a daily, weekly,
+  interval or startup trigger with a time limit; the whole list sent to
+  `/ScheduledTasks/{id}/Triggers`).
+- `activity_page`: `/web/dashboard/activity` (all, users' or system
+  entries, a hundred to a page, with time, level, name, overview, type).
+- Tests: `dashboard_tasks_and_activity`; unit tests of durations, times,
+  posted triggers and the log's views; `.agent-tmp/web/tasks.mjs`
+  (categories, a trigger added and removed, a task started, the log's
+  views and pager); keys, settings, select and wasm-loads rerun.
+
