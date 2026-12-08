@@ -25,6 +25,7 @@ use crate::playback_info::PlaybackInfoRequest;
 use crate::playback_info::PlaybackPlan;
 use crate::playback_info::StreamCaller;
 use crate::playback_session::PlaybackSession;
+use crate::subtitles::Subtitles;
 
 const TICKS_PER_SECOND: f64 = 10_000_000.0;
 /// Seconds the arrow keys and the skip buttons move.
@@ -84,6 +85,10 @@ pub struct PlayerLabels {
     pub off: String,
     pub speed: String,
     pub back: String,
+    pub text_size: String,
+    /// The subtitle sizes, smallest first (`SubtitleSize::ALL`).
+    pub sizes: Vec<String>,
+    pub subtitle_offset: String,
     /// No delivery the browser can play.
     pub no_stream: String,
     /// The server could not be asked.
@@ -143,6 +148,7 @@ pub struct Player {
     pub buffered: RwSignal<Vec<BufferedRange>>,
     pub controls: RwSignal<bool>,
     pub menu: RwSignal<Option<Menu>>,
+    pub subtitles: Subtitles,
     /// Bumped for every new stream: an older MSE loader stops.
     generation: StoredValue<u32>,
     /// Where the next media to load should start.
@@ -170,6 +176,7 @@ impl Player {
             buffered: RwSignal::new(Vec::new()),
             controls: RwSignal::new(true),
             menu: RwSignal::new(None),
+            subtitles: Subtitles::new(),
             generation: StoredValue::new(0),
             resume_at: StoredValue::new(0.0),
             hide_timer: StoredValue::new(None),
@@ -218,11 +225,22 @@ impl Player {
             return;
         }
         if wanted.audio == plan.audio_stream_index && swaps_in_place(&plan, wanted.subtitle) {
+            let stream = plan
+                .streams
+                .iter()
+                .find(|stream| Some(stream.index) == wanted.subtitle)
+                .cloned();
             self.plan.update(|plan| {
                 if let Some(plan) = plan {
                     plan.subtitle_stream_index = wanted.subtitle;
                 }
             });
+            if let Some(element) = self.video.get_untracked() {
+                let element: HtmlMediaElement = element.into();
+                leptos::task::spawn_local(async move {
+                    self.subtitles.show(&element, stream.as_ref()).await;
+                });
+            }
             return;
         }
         self.resume_at.set_value(self.position.get_untracked());
@@ -244,7 +262,7 @@ impl Player {
                     PlayerState::NoStream
                 }
                 Ok(Some(plan)) => {
-                    self.play_plan(&plan, &support);
+                    self.play_plan(&plan, &support).await;
                     self.plan.set(Some(plan));
                     PlayerState::Ready
                 }
@@ -255,8 +273,10 @@ impl Player {
         });
     }
 
-    /// Points the media element at `plan` (or hands it to our loader).
-    fn play_plan(self, plan: &PlaybackPlan, support: &MediaSupport) {
+    /// Points the media element at `plan` (or hands it to our loader) and
+    /// plays once its subtitles, if delivered apart, have loaded: the
+    /// first frame waits for them (ADR 0021).
+    async fn play_plan(self, plan: &PlaybackPlan, support: &MediaSupport) {
         let Some(element) = self.video.get_untracked() else {
             return;
         };
@@ -275,7 +295,12 @@ impl Player {
         } else {
             element.set_src(&plan.url);
         }
-        drop(element.play());
+        self.subtitles
+            .show(&element, plan.external_subtitle())
+            .await;
+        if self.generation.try_get_value() == Some(generation) {
+            drop(element.play());
+        }
     }
 
     /// The media is ready: start where asked (once per load).

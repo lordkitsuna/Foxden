@@ -194,10 +194,34 @@ fn PeopleRows(people: People) -> impl IntoView {
     view! { {cast} {guests} }
 }
 
+/// The player's words.
+fn player_labels(text: &Translations) -> PlayerLabels {
+    let label = |key: &'static str| text.get(key).to_owned();
+    PlayerLabels {
+        play: label("Play"),
+        pause: label("ButtonPause"),
+        rewind: label("Rewind"),
+        fast_forward: label("FastForward"),
+        mute: label("Mute"),
+        unmute: label("Unmute"),
+        fullscreen: label("Fullscreen"),
+        exit_fullscreen: label("ExitFullscreen"),
+        audio: label("Audio"),
+        subtitles: label("Subtitles"),
+        off: label("Off"),
+        speed: label("PlaybackRate"),
+        back: label("ButtonBack"),
+        text_size: label("LabelTextSize"),
+        sizes: ["Small", "Normal", "Large", "Larger"].map(label).to_vec(),
+        subtitle_offset: label("SubtitleOffset"),
+        no_stream: label("PlaybackErrorNoCompatibleStream"),
+        failed: label("HeaderPlaybackError"),
+    }
+}
+
 /// What the player island needs for `item`.
 fn playback_target(item: &BaseItemDto, caller: &Caller, token: &str) -> PlaybackTarget {
     let text = caller.translations();
-    let label = |key: &'static str| text.get(key).to_owned();
     let mut chapters = Vec::new();
     for chapter in item.chapters.iter().flatten() {
         #[expect(
@@ -229,22 +253,6 @@ fn playback_target(item: &BaseItemDto, caller: &Caller, token: &str) -> Playback
         api_key: token.to_owned(),
         poster: item_image::backdrop(item).map(|image| image.src(1280)),
         icons: asset::ICONS.href(),
-        labels: PlayerLabels {
-            play: label("Play"),
-            pause: label("ButtonPause"),
-            rewind: label("Rewind"),
-            fast_forward: label("FastForward"),
-            mute: label("Mute"),
-            unmute: label("Unmute"),
-            fullscreen: label("Fullscreen"),
-            exit_fullscreen: label("ExitFullscreen"),
-            audio: label("Audio"),
-            subtitles: label("Subtitles"),
-            off: label("Off"),
-            speed: label("PlaybackRate"),
-            back: label("ButtonBack"),
-            no_stream: label("PlaybackErrorNoCompatibleStream"),
-            failed: label("HeaderPlaybackError"),
-        },
+        labels: player_labels(&text),
     }
 }

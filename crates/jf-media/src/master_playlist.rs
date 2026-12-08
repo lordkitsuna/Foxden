@@ -1,4 +1,4 @@
-//! `MasterPlaylist`: the HLS master playlist of a remux, as
+//! `MasterPlaylist`: the HLS master playlist of a remux or transcode, as
 //! `DynamicHlsHelper.GetMasterPlaylistInternal` writes it. The entries
 //! that need a transcode (SDR fallbacks of HDR video, adaptive bit rates)
 //! come with Phase 12, the trickplay entries with trickplay
@@ -14,6 +14,7 @@ use crate::device_profile::VideoRangeType;
 use crate::encoding_job::EncodingJob;
 use crate::hls_codec_string;
 use crate::subtitle_format;
+use crate::video_arguments;
 use crate::video_range;
 use crate::video_range::VideoRange;
 
@@ -206,10 +207,11 @@ fn codecs_field(job: &EncodingJob, level_override: Option<f64>) -> String {
     }
 }
 
-/// `GetOutputVideoCodecLevel` for a copy: the source's level.
+/// `GetOutputVideoCodecLevel`: a copy's level is the source's; a
+/// transcode's is the one asked for (or the codec's default), capped.
 fn output_level(job: &EncodingJob, level_override: Option<f64>) -> Option<i32> {
     if !job.copies_video() {
-        return None;
+        return transcoding_level(job);
     }
     let level = level_override.or(job.video_stream.as_ref()?.level)?;
     // int.TryParse of the level printed: whole numbers only.
@@ -218,7 +220,44 @@ fn output_level(job: &EncodingJob, level_override: Option<f64>) -> Option<i32> {
     (f64::from(whole) == level).then_some(whole)
 }
 
-/// `GetPlaylistVideoCodecs` for a copy.
+/// The level of a transcode's video (`GetOutputVideoCodecLevel`'s
+/// second branch): H.264, HEVC and AV1 only.
+fn transcoding_level(job: &EncodingJob) -> Option<i32> {
+    let codec = job.actual_video_codec()?.to_ascii_lowercase();
+    let (names, default): (&[&str], &str) = match codec.as_str() {
+        "h264" => (&["h264"], "41"),
+        "h265" | "hevc" => (&["h265", "hevc"], "120"),
+        "av1" => (&["av1"], "19"),
+        _ => return None,
+    };
+    let requested = names
+        .iter()
+        .find_map(|name| job.request.requested_level(name))
+        .unwrap_or_else(|| default.to_owned());
+    let level = video_arguments::normalize_transcoding_level(&codec, &requested)?;
+    // int.TryParse: whole numbers only.
+    level.parse::<i32>().ok()
+}
+
+/// `GetOutputVideoCodecProfile`: a copy's profile is the source's; a
+/// transcode's the first one asked for under `codec`.
+fn output_profile(job: &EncodingJob, codec: &str) -> Option<String> {
+    let source = job
+        .video_stream
+        .as_ref()
+        .and_then(|stream| stream.profile.clone())
+        .filter(|profile| !profile.is_empty());
+    if job.copies_video() && source.is_some() {
+        return source;
+    }
+    job.request
+        .requested_profiles(codec)
+        .into_iter()
+        .next()
+        .filter(|profile| !profile.is_empty())
+}
+
+/// `GetPlaylistVideoCodecs`.
 fn video_codecs(job: &EncodingJob, codec: &str, level: i32) -> String {
     let Some(stream) = &job.video_stream else {
         return String::new();
@@ -226,14 +265,23 @@ fn video_codecs(job: &EncodingJob, codec: &str, level: i32) -> String {
     if level == 0 {
         return String::new();
     }
-    let profile = stream
-        .profile
-        .as_deref()
-        .filter(|profile| !profile.is_empty());
     match codec.to_ascii_lowercase().as_str() {
-        "h264" => hls_codec_string::h264(profile, level),
-        "h265" | "hevc" => hls_codec_string::h265(profile, level),
-        "av1" => hls_codec_string::av1(profile, level, false, stream.bit_depth.unwrap_or(8)),
+        "h264" => hls_codec_string::h264(output_profile(job, "h264").as_deref(), level),
+        "h265" | "hevc" => hls_codec_string::h265(output_profile(job, "hevc").as_deref(), level),
+        "av1" => {
+            // Transcodes are 8-bit AV1.
+            let bit_depth = if job.copies_video() {
+                stream.bit_depth.unwrap_or(8)
+            } else {
+                8
+            };
+            hls_codec_string::av1(
+                output_profile(job, "av1").as_deref(),
+                level,
+                false,
+                bit_depth,
+            )
+        }
         "vp9" => hls_codec_string::vp9(
             stream.video.width.unwrap_or(0),
             stream.video.height.unwrap_or(0),

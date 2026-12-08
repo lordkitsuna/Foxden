@@ -33,10 +33,14 @@
  "Folders": "फ़ोल्डर",
  "Genres": "शैलियां",
  "HeaderContinueWatching": "देखना जारी रखें",
+ "Large": "बड़ा",
+ "Larger": "और बड़ा",
  "ListPaging": "{2} का {0}-{1}",
  "Movies": "फ़िल्म",
  "MusicVideos": "संगीत वीडियो",
+ "Normal": "सामान्य",
  "Shows": "शो",
+ "Small": "छोटा",
  "Unknown": "अज्ञात",
  "ValueSpecialEpisodeName": "विशेष - {0}"
 }

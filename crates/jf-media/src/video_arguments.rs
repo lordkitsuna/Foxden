@@ -279,17 +279,7 @@ impl VideoArguments<'_> {
     /// takes none; SVT-AV1 its own numbering).
     fn level(&self, encoder: &str, codec: &str) -> Option<String> {
         let requested = self.job.request.requested_level(codec)?;
-        let value: f64 = requested.parse().ok()?;
-        let ceiling = match codec {
-            "av1" => Some((15.0, "15")),
-            "hevc" => Some((150.0, "150")),
-            "h264" => Some((51.0, "51")),
-            _ => None,
-        };
-        let level = match ceiling {
-            Some((maximum, text)) if value < 0.0 || value >= maximum => text.to_owned(),
-            _ => requested,
-        };
+        let level = normalize_transcoding_level(codec, &requested)?;
         match encoder {
             "libx265" => None,
             "libsvtav1" => {
@@ -831,6 +821,25 @@ fn is_dovi(range_type: VideoRangeType) -> bool {
             | VideoRangeType::DoviWithElHdr10Plus
             | VideoRangeType::DoviInvalid
     )
+}
+
+/// `EncodingHelper.NormalizeTranscodingLevel`: a transcode is capped at
+/// AV1 level 5.3, HEVC 5.0 and H.264 5.1, the levels every device that
+/// asks for more plays; `None` when `level` is not a number.
+#[must_use]
+pub fn normalize_transcoding_level(codec: &str, level: &str) -> Option<String> {
+    let value: f64 = level.parse().ok()?;
+    let ceiling = match codec.to_ascii_lowercase().as_str() {
+        "av1" => Some((15.0, "15")),
+        "hevc" | "h265" => Some((150.0, "150")),
+        "h264" => Some((51.0, "51")),
+        _ => None,
+    };
+    let normalized = match ceiling {
+        Some((maximum, text)) if value < 0.0 || value >= maximum => text.to_owned(),
+        _ => level.to_owned(),
+    };
+    Some(normalized)
 }
 
 #[cfg(test)]

@@ -567,6 +567,12 @@ SQL were never affected.
   at hand.
 - The level 5.0 entry replaces the `CODECS` field in the whole first
   entry text, as Jellyfin's `ReplacePlaylistCodecsField` does.
+- Transcodes need their video codec in `CODECS` too (fixed in P15.9d;
+  until then only copies had it): Chrome's and Safari's native HLS trust
+  the field, and with only `mp4a.40.2` they play the sound with no
+  picture (`videoWidth` 0, no error). Our MSE loader reads the init
+  segment and hid the gap. A browser check of playback should look at
+  `videoWidth`, not only `currentTime`.
 
 ## HLS segments (jf-api `hls_segment`, `HlsJobs`)
 

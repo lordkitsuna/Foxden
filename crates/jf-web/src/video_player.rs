@@ -29,6 +29,8 @@ pub fn VideoPlayer(target: PlaybackTarget) -> impl IntoView {
         leave.remove();
         keys.remove();
     });
+    // In the browser only: the viewer's subtitle size.
+    Effect::new(move |_| player.subtitles.restore_size());
     let labels = player.target.with_value(|target| target.labels.clone());
     let ready = move || player.state.get() == PlayerState::Ready;
     let message = move || match player.state.get() {
@@ -42,6 +44,8 @@ pub fn VideoPlayer(target: PlaybackTarget) -> impl IntoView {
            on:pointermove=move |_| player.poke()
        >
            <PlayerVideo player=player/>
+           <div class="subtitle-layer" node_ref=player.subtitles.layer
+               style=move || format!("--subtitle-scale:{}", player.subtitles.size.get().scale())></div>
            <StartButtons player=player/>
            <Show when=ready>
                <PlayerOsd player=player/>
@@ -92,21 +96,8 @@ fn PlayerVideo(player: Player) -> impl IntoView {
             on:durationchange=move |_| player.sync()
             on:ended=move |_| player.target.with_value(|target| player.session.stop(target))
             on:click=move |_| if player.state.get_untracked() == PlayerState::Ready { player.toggle_play() }
-        >
-            {move || subtitle_track(player)}
-        </video>
+        ></video>
     }
-}
-
-/// The selected subtitle stream as a text track, when it is delivered
-/// apart (WebVTT; P15.9d holds the first frame for it and styles it).
-fn subtitle_track(player: Player) -> Option<impl IntoView> {
-    let plan = player.plan.get()?;
-    let stream = plan.external_subtitle()?;
-    let url = stream.external_url()?;
-    let language = stream.language.clone().unwrap_or_default();
-    let label = stream.display_title.clone().unwrap_or_default();
-    Some(view! { <track kind="subtitles" src=url srclang=language label=label default=true/> })
 }
 
 /// The big play button (resume) and the hidden "from the beginning" one

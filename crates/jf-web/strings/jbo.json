@@ -10,5 +10,8 @@
  "BirthPlaceValue": "lo ve jbena {0}",
  "Books": "lo cukta",
  "ButtonOk": "ie",
- "ButtonPause": "zasysti"
+ "ButtonPause": "zasysti",
+ "Large": "barda",
+ "Normal": "fadni",
+ "Small": "cmalu"
 }

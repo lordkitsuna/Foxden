@@ -42,10 +42,9 @@ fMP4 and MPEG-TS HLS, remuxed natively where it can (P11).
   seek and track changes, stop (keep-alive) with
   `DELETE /Videos/ActiveEncodings` for transcodes; the play method,
   media source and stream indexes are the ones actually used.
-- Subtitles (P15.9d): text tracks as WebVTT `<track>` elements the server
-  converts; ASS/SSA through a renderer chosen in that step (JASSUB, MIT,
-  as a lazily loaded asset, is the candidate; it needs its own ADR note
-  for size and licence); image subtitles are burned in by the server.
+- Subtitles (P15.9d): text tracks as WebVTT the server converts, loaded
+  by a hidden `<track>` and drawn by us; ASS/SSA and image subtitles are
+  burned in by the server for now (see the P15.9d note).
 
 ## Consequences
 
@@ -100,3 +99,32 @@ the WASM package, so its size is measured with each sub-step.
   `opt-level = "s"` (19% larger than `"z"`). What would help is loading
   the player only on pages with one: Leptos 0.8 has `#[island(lazy)]`,
   which needs the wasm-split tooling in the build (not adopted yet).
+- P15.9d: subtitles delivered apart are loaded by a hidden `<track>`
+  (the browser fetches, parses and times the WebVTT) and drawn by us
+  into a layer over the video (`subtitle_track`, `subtitles`): the
+  browser's own safe HTML for each active cue, in a style of ours, sized
+  from the frame's width and the viewer's text size (kept in the
+  browser, as jellyfin-web keeps its subtitle appearance), raised above
+  the controls while they show. An offset shifts the cues' times. The
+  first frame waits until the track has loaded or failed, at most 4 s
+  (ADR 0021): in the demo the track loads at about 1.05 s and playback
+  starts at about 1.2 s.
+- ASS/SSA decision (P15.9d): burned in by the server, as jellyfin-web
+  does when its renderer is off. The device profile lists only WebVTT
+  as External, and Jellyfin's `SupportsSubtitleConversionTo` refuses
+  ASS to WebVTT, so `PlaybackInfo` answers ASS (and PGS, DVD, DVB) with
+  `DeliveryMethod: Encode` and a transcode that draws them with libass:
+  styles, positions and colours stay exact, at the cost of a video
+  encode while they show. Weighed: our own ASS renderer in Rust (a large
+  project: libass handles shaping, karaoke, transforms and embedded
+  fonts); the server converting ASS to WebVTT (loses positioning and
+  styling, and goes against Jellyfin's rule, which other clients rely
+  on); JASSUB (libass in WebAssembly, MIT, a module several times our
+  whole WASM, plus fonts; an npm package): no transcode, exact
+  rendering. JASSUB is the upgrade path when the transcode cost matters;
+  adding it is the user's call.
+- P15.9d fixed the server's master playlist for transcodes: the
+  `CODECS` field lacked the video codec (only copies had it), so Chrome's
+  native HLS played transcodes without a picture (docs/pitfalls.md).
+  WASM after P15.9d: 412 KB (178 KB gzip), the subtitle layer and its
+  menu adding 24 KB.

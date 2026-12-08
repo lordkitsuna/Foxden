@@ -56,11 +56,13 @@ wasm-bindgen = { workspace = true, optional = true }
 web-sys = { workspace = true, features = [
     "AddEventListenerOptions",
     "Document",
+    "DocumentFragment",
     "DomTokenList",
     "Element",
     "EventTarget",
     "Headers",
     "HtmlMediaElement",
+    "HtmlTrackElement",
     "KeyboardEvent",
     "Location",
     "Navigator",
@@ -69,8 +71,14 @@ web-sys = { workspace = true, features = [
     "RequestInit",
     "Response",
     "SourceBuffer",
+    "Storage",
+    "TextTrack",
+    "TextTrackCue",
+    "TextTrackCueList",
+    "TextTrackMode",
     "TimeRanges",
     "Url",
+    "VttCue",
     "Window",
 ] }
 # Awaiting the browser's fetch in islands (compiled on the server too).

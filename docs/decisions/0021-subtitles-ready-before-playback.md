@@ -66,3 +66,7 @@ mpv-based players) were never affected and see no change.
   extracted (Jellyfin's `IsExtractableSubtitleStream` is text or PGS
   only). The cache record notes whether image tracks were included, so a
   scan's text-only extraction does not count as one with them.
+- P15.9d: our web client waits before its first `play()` until the
+  selected WebVTT track has loaded or failed, at most 4 s
+  (`jf_web::subtitles`, ADR 0034 notes). ASS is burned in by the server
+  for now, so there is no renderer or font loading to wait for.

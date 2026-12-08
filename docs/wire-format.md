@@ -2142,7 +2142,9 @@ limits), then the first source:
   video output bit rate), `VIDEO-RANGE` (copies: SDR, HLG for HLG and DV
   with HLG, else PQ), `CODECS` (RFC 6381, `jf_media::hls_codec_string`;
   for copies the source's profile and level, the level as stored, whole
-  numbers only), `SUPPLEMENTAL-CODECS` (DV 8.1/8.4 and DV with HDR10+:
+  numbers only; for H.264, HEVC and AV1 transcodes the first requested
+  profile and the requested level or 41/120/19, capped at 51/150/15 as
+  `NormalizeTranscodingLevel`), `SUPPLEMENTAL-CODECS` (DV 8.1/8.4 and DV with HDR10+:
   `dvh1|dav1.PP.LL/db1p|db4h`; HDR10+: `<codec>/cdm4`), `RESOLUTION`,
   `FRAME-RATE` (three decimals, ties to even), `SUBTITLES="subs"`, a line
   break and the variant URL. SDR HEVC above level 5.0 gets a second entry

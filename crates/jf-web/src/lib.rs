@@ -18,6 +18,8 @@ mod playback_session;
 mod player;
 mod player_osd;
 mod poster_grid;
+mod subtitle_track;
+mod subtitles;
 mod video_player;
 
 #[cfg(feature = "ssr")]

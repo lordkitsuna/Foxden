@@ -204,3 +204,33 @@ fn text_subtitles_form_a_group() {
     assert!(text.contains("DEFAULT=NO,FORCED=NO"), "{text}");
     assert!(!text.contains("DEFAULT=YES"), "only Hls delivery selects");
 }
+
+/// A transcode names its video codec too (Chrome and Safari's native HLS
+/// trust CODECS: without the video entry they play the sound only): the
+/// first profile and the level asked for, capped at 5.1 for H.264.
+#[test]
+fn transcodes_name_the_video_codec_they_encode() {
+    let mut asked = request();
+    asked.video_codec = Some("h264".to_owned());
+    for (name, value) in [("h264-profile", "high,main"), ("h264-level", "52")] {
+        asked
+            .stream_options
+            .insert(name.to_owned(), value.to_owned());
+    }
+    let job = job(vec![video("hevc", "Main 10", 153.0), audio("aac")], asked);
+    assert!(!job.copies_video() && job.copies_audio(), "{job:?}");
+    let text = playlist(&job, &BTreeMap::new());
+    assert!(
+        text.contains(",CODECS=\"avc1.640033,mp4a.40.2\","),
+        "{text}"
+    );
+
+    let mut plain = request();
+    plain.video_codec = Some("h264".to_owned());
+    let job = self::job(vec![video("hevc", "Main 10", 153.0), audio("aac")], plain);
+    let text = playlist(&job, &BTreeMap::new());
+    assert!(
+        text.contains(",CODECS=\"avc1.") && text.contains("29,mp4a.40.2\","),
+        "level 4.1 when none is asked: {text}"
+    );
+}

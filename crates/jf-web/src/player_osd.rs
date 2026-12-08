@@ -10,6 +10,8 @@ use crate::player::Menu;
 use crate::player::Player;
 use crate::player::SKIP_SECONDS;
 use crate::player::StreamChoice;
+use crate::subtitles::OFFSET_STEP;
+use crate::subtitles::SubtitleSize;
 
 /// The speeds offered.
 const SPEEDS: [f64; 6] = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
@@ -237,8 +239,61 @@ fn MenuList(player: Player, off: String) -> impl IntoView {
                         </button>
                     }
                 }).collect_view()}
+                <Show when=move || player.menu.get() == Some(Menu::Subtitles) && shows_text_subtitles(player)>
+                    <SubtitleTools player=player/>
+                </Show>
             </div>
         </Show>
+    }
+}
+
+/// Whether the plan's subtitles are drawn by us (delivered apart).
+fn shows_text_subtitles(player: Player) -> bool {
+    player.plan.with(|plan| {
+        plan.as_ref()
+            .is_some_and(|plan| plan.external_subtitle().is_some())
+    })
+}
+
+/// The subtitle menu's text size and offset.
+#[component]
+fn SubtitleTools(player: Player) -> impl IntoView {
+    let labels = player.target.with_value(|target| target.labels.clone());
+    let subtitles = player.subtitles;
+    let mut sizes = Vec::new();
+    let named = SubtitleSize::ALL.into_iter().zip(labels.sizes);
+    for (size, label) in named {
+        let pressed = move || {
+            if subtitles.size.get() == size {
+                "true"
+            } else {
+                "false"
+            }
+        };
+        sizes.push(view! {
+            <button class="osd-chip" type="button" aria-pressed=pressed on:click=move |_| subtitles.set_size(size)>{label}</button>
+        });
+    }
+    view! {
+        <div class="osd-menu-tools">
+            <span class="osd-menu-label">{labels.text_size}</span>
+            <div class="osd-chips">{sizes}</div>
+            <span class="osd-menu-label">{labels.subtitle_offset}</span>
+            <div class="osd-chips">
+                <button class="osd-chip" type="button" aria-label=format!("-{OFFSET_STEP} s") on:click=move |_| subtitles.shift(-OFFSET_STEP)>"−"</button>
+                <span class="osd-offset">{move || offset_text(subtitles.offset.get())}</span>
+                <button class="osd-chip" type="button" aria-label=format!("+{OFFSET_STEP} s") on:click=move |_| subtitles.shift(OFFSET_STEP)>"+"</button>
+            </div>
+        </div>
+    }
+}
+
+/// An offset as `+0.5 s`, or `0 s`.
+fn offset_text(seconds: f64) -> String {
+    if seconds.abs() < 0.05 {
+        "0 s".to_owned()
+    } else {
+        format!("{seconds:+.1} s")
     }
 }
 
@@ -268,5 +323,12 @@ mod tests {
         assert_eq!(clock(125.7), "2:05");
         assert_eq!(clock(3723.0), "1:02:03");
         assert_eq!(clock(-3.0), "0:00");
+    }
+
+    #[test]
+    fn offsets_carry_their_sign() {
+        assert_eq!(offset_text(0.0), "0 s");
+        assert_eq!(offset_text(0.5), "+0.5 s");
+        assert_eq!(offset_text(-1.5), "-1.5 s");
     }
 }

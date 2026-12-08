@@ -65,7 +65,10 @@ LabelSize
 LabelSortBy
 LabelSortOrder
 LabelStatus
+LabelTextSize
 LabelUser
+Large
+Larger
 LatestFromLibrary
 Letterer
 ListPaging
@@ -81,6 +84,7 @@ Mute
 Name
 Next
 NextUp
+Normal
 Off
 OptionCommunityRating
 OptionCriticRating
@@ -111,9 +115,11 @@ Rewind
 Runtime
 Series
 Shows
+Small
 SpecialFeatures
 Studio
 Studios
+SubtitleOffset
 Subtitles
 Trailers
 Translator

@@ -300,6 +300,14 @@ form[action$="/favorite"] .round-button[aria-pressed="true"] { background: rgb(2
 body:has(.player-frame.theatre) { overflow: hidden; }
 .player-frame.osd-idle { cursor: none; }
 
+/* Subtitles: drawn by us (subtitle_track.rs), above the controls when
+   they show. Sized from the frame's width and the viewer's text size. */
+.player-frame { container-type: inline-size; }
+.subtitle-layer { position: absolute; left: 4%; right: 4%; bottom: 7%; display: flex; flex-direction: column; align-items: center; gap: 0.15em; pointer-events: none; text-align: center; font-size: calc(var(--subtitle-scale, 1) * clamp(14px, 2.6cqw, 54px)); line-height: 1.3; transition: bottom 0.25s ease; }
+.player-frame:not(.osd-idle) .subtitle-layer:not(:empty) { bottom: max(7%, 128px); }
+.subtitle-cue { max-width: 100%; padding: 0.08em 0.45em; border-radius: 0.2em; background: rgb(0 0 0 / 0.5); color: #fff; font-weight: 500; white-space: pre-line; text-shadow: 0 0 2px #000, 0 1px 3px rgb(0 0 0 / 0.9); }
+.dock .subtitle-layer { bottom: 6px; font-size: 13px; }
+
 /* The OSD: our own controls over the picture. */
 .osd { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: space-between; pointer-events: none; color: #fff; border-radius: inherit; transition: opacity 0.25s ease; }
 .osd > * { pointer-events: auto; }
@@ -338,6 +346,13 @@ body:has(.player-frame.theatre) { overflow: hidden; }
 .osd-menu-item::before { content: ""; width: 8px; height: 8px; border-radius: 50%; }
 .osd-menu-item[aria-checked="true"]::before { background: var(--accent-2); }
 .osd-menu-item:hover { background: rgb(255 255 255 / 0.1); }
+.osd-menu-tools { display: grid; gap: 6px; margin-top: 6px; padding: 10px 12px 6px; border-top: 1px solid rgb(255 255 255 / 0.12); }
+.osd-menu-label { font-size: 0.8rem; opacity: 0.7; }
+.osd-chips { display: flex; align-items: center; gap: 4px; }
+.osd-chip { min-width: 32px; padding: 5px 10px; border: 1px solid rgb(255 255 255 / 0.18); border-radius: 999px; background: none; color: inherit; font: inherit; font-size: 0.85rem; cursor: pointer; }
+.osd-chip:hover { background: rgb(255 255 255 / 0.1); }
+.osd-chip[aria-pressed="true"] { border-color: transparent; background: var(--accent); }
+.osd-offset { min-width: 4.5em; text-align: center; font-variant-numeric: tabular-nums; }
 /* Docked, the OSD keeps the seek bar and play/pause only. */
 .dock .osd-top, .dock .osd-time, .dock .osd-volume, .dock .osd-row > .osd-button:not(.big), .dock .osd-menu { display: none; }
 .dock .osd-bottom { padding: 16px 8px 4px; }

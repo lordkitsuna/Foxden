@@ -3620,3 +3620,28 @@ commit hashes here; `git log --oneline` has them.
   chapters and an SRT: theatre, keys, chapters, resume at 1:04, start
   over, French (transcoded) and English (direct play) at the same
   position, subtitles off and on, speed, Escape, the dock and back.
+
+## P15.9d Subtitles
+
+- jf-web: `subtitle_track` (`SubtitleTrack`: a hidden `<track>` for a
+  subtitle delivered apart, its active cues drawn into the player's
+  subtitle layer as the browser's safe cue HTML, cue times shifted for
+  an offset) and `subtitles` (`Subtitles`: the layer, the viewer's text
+  size kept in local storage, the offset). The first `play()` waits for
+  the track to load or fail, at most 4 s (ADR 0021). The subtitle menu
+  gains text size and offset; subtitles rise above the controls while
+  they show.
+- ASS/SSA and image subtitles stay burned in by the server (the profile
+  lists WebVTT only, Jellyfin refuses ASS to WebVTT): decision and the
+  alternatives weighed in ADR 0034's notes; JASSUB is the upgrade path.
+- jf-media: the master playlist's `CODECS` now names the video codec of
+  H.264, HEVC and AV1 transcodes (first requested profile, requested or
+  default level capped as `NormalizeTranscodingLevel`, now shared with
+  the encoder's level option). Without it Chrome's native HLS played
+  transcodes with no picture.
+- Demo: "Styled Night (2021)" with an embedded ASS and an embedded SubRip
+  track. Checked in headless Chrome: the sidecar SRT drawn and held for
+  (track at 1.05 s, first frame at 1.2 s), size and offset, ASS burned
+  in with its styles, the switch to the embedded SubRip (direct play,
+  two lines with italics), the HEVC film transcoded with a picture, the
+  dock. WASM 412 KB (178 KB gzip).

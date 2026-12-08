@@ -557,8 +557,12 @@ speed, fullscreen, keyboard; audio and subtitle menus that re-ask
 `PlaybackInfo` and resume at the position) and "Resume" / "Play from
 beginning" on the page. WASM 388 KB (167 KB gzip); the size pass is in
 ADR 0034's notes.
+P15.9d draws WebVTT subtitles in a layer of ours (size, offset, above
+the controls), holds the first frame until they load, and leaves ASS/SSA
+and image subtitles burned in by the server (ADR 0034). The server's
+master playlist now names the video codec of transcodes.
 
 ## Next
-P15.9d: subtitles (WebVTT tracks styled, image subtitles burned in by
-the server, the ASS/SSA renderer decision, the first frame held until
-the track is ready, ADR 0021).
+P15.9e: skip segments (intro, recap, credits: a prompt or automatic per
+type, the user's choice) and "Up next" with the next episode's countdown
+when the credits start.
