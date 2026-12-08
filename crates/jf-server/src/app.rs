@@ -33,6 +33,8 @@ pub fn app(state: AppState, web_dir: &Path) -> Router {
     Router::new()
         .fallback_service(routes)
         .layer(compression::layer())
+        // Inside the client origin: the pages pass it on to the API.
+        .layer(middleware::from_fn(jf_web::keep_api_extensions))
         // Inside the client origin, which it reads; any path (Jellyfin's
         // `WebSocketHandlerMiddleware`).
         .layer(middleware::from_fn_with_state(

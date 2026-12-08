@@ -28,6 +28,7 @@ use crate::login_page;
 use crate::page_error::NeedsSignIn;
 use crate::page_etag;
 use crate::quick_connect_page;
+use crate::user_data_change;
 use crate::web_state::WebState;
 
 /// Where the web client lives below the base URL.
@@ -61,6 +62,14 @@ pub fn web_router(api: Router, site_dir: &Path) -> Router {
         .route(
             &format!("{ROOT}/item/{{id}}"),
             routing::get(item_page::show),
+        )
+        .route(
+            &format!("{ROOT}/item/{{id}}/played"),
+            routing::post(user_data_change::set_played),
+        )
+        .route(
+            &format!("{ROOT}/item/{{id}}/favorite"),
+            routing::post(user_data_change::set_favorite),
         )
         .route(
             &format!("{ROOT}/login"),

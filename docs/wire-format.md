@@ -1163,6 +1163,19 @@ Ported in P8.5b.
   by sort name. Person rows list the person's movies (directed, for
   directors), once per IMDb id. `CategoryId`: the baseline's id, or the
   MD5 of the person's name.
+- `GET /Items/{itemId}/Similar` and its five other paths (`/Movies`,
+  `/Shows`, `/Trailers`, `/Albums`, `/Artists`; `jf_api::
+  similar_items_routes`, P15.8a): random items of the item's kind
+  (movies and trailers: movies, plus trailers with
+  `EnableExternalContentInSuggestions`) other than the item, having one
+  of its genres and, when it has tags, one of its tags (Jellyfin 10.11
+  matches on genres and tags only; the older people and studio scores
+  are gone). An item without genres or tags matches every item of its
+  kind. Episodes and by-name items other than artists answer an empty
+  result; `excludeArtistIds` leaves out those artists' items;
+  `TotalRecordCount` is the number returned. Jellyfin also groups movies
+  by metadata key, which only folds versions of one movie together (ADR
+  0017: one item each here).
 
 ## Instant mix (`/Songs/{itemId}/InstantMix`, ...)
 

@@ -1,7 +1,7 @@
 //! `Caller`: who a page request comes from: the token and device id the
 //! sign-in stored in cookies, the server's base URL, and the request's
-//! extensions (the client origin jf-server resolved), passed on to the
-//! API.
+//! extensions before routing (the client origin jf-server resolved,
+//! `ApiExtensions`), passed on to the API.
 
 use std::convert::Infallible;
 
@@ -13,6 +13,7 @@ use axum::http::header;
 use axum::http::request::Parts;
 use uuid::Uuid;
 
+use crate::api_extensions::ApiExtensions;
 use crate::base_path::BasePath;
 use crate::translations::Translations;
 
@@ -117,7 +118,11 @@ impl<S: Send + Sync> FromRequestParts<S> for Caller {
                     .get(header::ACCEPT_LANGUAGE)
                     .and_then(|value| value.to_str().ok()),
             ),
-            extensions: parts.extensions.clone(),
+            extensions: parts
+                .extensions
+                .get::<ApiExtensions>()
+                .map(|kept| kept.0.clone())
+                .unwrap_or_default(),
         })
     }
 }

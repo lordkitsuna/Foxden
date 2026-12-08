@@ -71,6 +71,7 @@ use crate::scheduled_tasks_routes::SCHEDULED_TASKS_ROUTES;
 use crate::search_routes::SEARCH_ROUTES;
 use crate::session_control_routes::SESSION_CONTROL_ROUTES;
 use crate::session_routes::SESSION_ROUTES;
+use crate::similar_items_routes::SIMILAR_ITEMS_ROUTES;
 use crate::splashscreen_routes::SPLASHSCREEN_ROUTES;
 use crate::startup_routes::STARTUP_ROUTES;
 use crate::stereo_downmix_routes::STEREO_DOWNMIX_ROUTES;
@@ -157,6 +158,7 @@ pub const ROUTE_TABLES: &[&[ApiRoute]] = &[
     STREAM_ROUTES,
     UNIVERSAL_AUDIO_ROUTES,
     ITEM_FILE_ROUTES,
+    SIMILAR_ITEMS_ROUTES,
     SUGGESTIONS_ROUTES,
     SYSTEM_ROUTES,
     SYSTEM_ADMIN_ROUTES,

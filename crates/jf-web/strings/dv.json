@@ -1,14 +1,27 @@
 {
+ "Actor": "އެކްޓަރު",
+ "AddToFavorites": "ފެވަރިޓްސް އަށް ލާ",
  "AlbumArtist": "އަލްބަމް އާރޓިސްޓް",
  "Albums": "އަލްބަމްތައް",
  "All": "ހުރިހާ",
+ "Arranger": "އެރޭންޖަރ",
+ "Artist": "ފަންނާނު",
  "Artists": "ފަންނާނުން",
  "Ascending": "ތިރިން މައްޗަށް",
+ "Author": "ލިޔުންތެރިޔާ",
  "ButtonOk": "ރަނގަޅު",
+ "ButtonResume": "ރެޒިއުމް",
  "ButtonSignIn": "ސައިން އިން",
  "ButtonSignOut": "ސައިން އައުޓް",
  "ButtonUseQuickConnect": "ކުއިކް ކަނެކްޓްގެ ބޭނުން ކޮއްލާ",
  "Collections": "ކަލެކްޝަންތައް",
+ "Colorist": "ކަލަރރިސްޓް",
+ "Composer": "ކޮމްޕޯސަރ",
+ "Conductor": "ކޮންޑަކްޓަރ",
  "ContinueWatching": "ބަލަމުން ގެންދޭ",
- "Descending": "މަތިން ތިރިއަށް"
+ "CoverArtist": "ކަވަރ އާޓިސްޓް",
+ "Creator": "ހެދިމީހާ",
+ "Descending": "މަތިން ތިރިއަށް",
+ "Director": "ޑިރެކްޓަރު",
+ "Directors": "ޑިރެކްޓަރުން"
 }

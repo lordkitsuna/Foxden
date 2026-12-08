@@ -78,6 +78,13 @@ impl ApiClient {
         Ok(())
     }
 
+    /// `DELETE path`, the answer ignored.
+    pub async fn delete(&self, caller: &Caller, path: &str) -> Result<(), ApiFailure> {
+        self.send(caller, Method::DELETE, path, Body::empty())
+            .await?;
+        Ok(())
+    }
+
     async fn send(
         &self,
         caller: &Caller,

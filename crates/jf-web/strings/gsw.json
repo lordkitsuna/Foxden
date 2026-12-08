@@ -1,4 +1,6 @@
 {
+ "Actor": "Schauspieler",
+ "AddToFavorites": "Zu Favorite hinzufüege",
  "AlbumArtist": "Album-Künschtler",
  "Albums": "Alben",
  "All": "Alli",
@@ -26,6 +28,7 @@
  "OptionParentalRating": "Altersfriigab",
  "OptionPlayCount": "Zähler",
  "OptionReleaseDate": "Release Ziit",
+ "Play": "Abspile",
  "Previous": "Vorherigs",
  "Shows": "Serie"
 }

@@ -1,5 +1,5 @@
-//! `/Trailers`, `/Items/Suggestions` and `/Movies/Recommendations`
-//! through the API router.
+//! `/Trailers`, `/Items/Suggestions`, `/Movies/Recommendations` and the
+//! similar items routes through the API router.
 
 use crate::common;
 
@@ -14,6 +14,7 @@ use jf_model::generated::objects::RecommendationDto;
 use serde_json::Value;
 use serde_json::json;
 use sqlx::PgPool;
+use uuid::Uuid;
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn trailers_are_items_of_one_kind(pool: PgPool) {
@@ -205,4 +206,69 @@ async fn recently_played_rows_come_first_and_twice(pool: PgPool) {
         all.iter().all(|row| row.0 != "SimilarToLikedItem"),
         "Heat is liked but played, so not a liked row: {all:?}"
     );
+}
+
+/// Similar items: the same kind, a shared genre, a shared tag when the
+/// item has tags, never the item itself; none for episodes.
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn similar_items_share_genres_and_tags(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    let mut heat = f.heat.clone();
+    heat.values.genres = vec!["Crime".to_owned(), "Drama".to_owned()];
+    f.database.items().save(&heat).await.expect("saves");
+    let mut alien = f.alien.clone();
+    alien.values.genres = vec!["Horror".to_owned()];
+    f.database.items().save(&alien).await.expect("saves");
+    let mut ronin = common::item(
+        ItemKind::Movie,
+        "/movies/Ronin.mkv",
+        "Ronin",
+        Some(&f.movies),
+    );
+    ronin.is_folder = false;
+    ronin.values.genres = vec!["crime".to_owned()];
+    common::save_under(&f, &ronin, &f.movies).await;
+    let heat_id = heat.id.as_uuid().simple();
+    for path in ["Items", "Movies", "Trailers"] {
+        let similar = common::list(
+            &f,
+            "admin-token",
+            &format!("/{path}/{heat_id}/Similar?limit=12&fields=PrimaryImageAspectRatio,CanDelete"),
+        )
+        .await;
+        assert_eq!(common::names(&similar), ["Ronin"], "{path}");
+        assert_eq!(similar["TotalRecordCount"], 1);
+    }
+    let none = common::list(
+        &f,
+        "admin-token",
+        &format!("/Items/{heat_id}/Similar?limit=0"),
+    )
+    .await;
+    assert!(common::names(&none).is_empty(), "limit 0");
+
+    heat.values.tags = vec!["Heist".to_owned()];
+    f.database.items().save(&heat).await.expect("saves");
+    let tagged = common::list(&f, "admin-token", &format!("/Items/{heat_id}/Similar")).await;
+    assert!(common::names(&tagged).is_empty(), "Ronin has no such tag");
+    ronin.values.tags = vec!["heist".to_owned()];
+    f.database.items().save(&ronin).await.expect("saves");
+    let tagged = common::list(&f, "admin-token", &format!("/Items/{heat_id}/Similar")).await;
+    assert_eq!(common::names(&tagged), ["Ronin"]);
+
+    let (_, episodes) = common::add_show(&f).await;
+    let episode = common::list(
+        &f,
+        "admin-token",
+        &format!("/Items/{}/Similar", episodes[0].id.as_uuid().simple()),
+    )
+    .await;
+    assert_eq!(episode["TotalRecordCount"], 0, "episodes have none");
+    let (status, _) = common::get(
+        &f,
+        "admin-token",
+        &format!("/Items/{}/Similar", Uuid::new_v4().simple()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
 }

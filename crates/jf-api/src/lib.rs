@@ -145,6 +145,7 @@ mod session_registry;
 mod session_routes;
 mod session_sockets;
 mod sessions_listener;
+mod similar_items_routes;
 mod splashscreen_routes;
 mod splashscreen_task;
 mod startup_routes;

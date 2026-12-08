@@ -1042,6 +1042,13 @@ SQL were never affected.
 - Moving a playing `<video>` with `insertBefore` within one task keeps
   it playing in Chrome (the pause on removal is checked later); the
   swapper uses `moveBefore` where it exists, which keeps all state.
+- Pages must not pass their request's extensions to the API router as
+  they are after routing: they hold the page route's path parameters,
+  and the API router extends them with its own (as for nested routers),
+  so an API route's `Path` extractor sees one parameter too many and
+  answers 500. jf-server keeps a copy from before routing
+  (`jf_web::keep_api_extensions`, `ApiExtensions`), which `Caller`
+  passes on.
 - A service worker's scope cannot reach above its script's folder unless
   the script's response says `Service-Worker-Allowed`; `web/sw.js` allows
   the base URL so poster images (`/Items/...`) are cached.

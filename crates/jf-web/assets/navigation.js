@@ -1,5 +1,6 @@
-// Page navigation without reloading the shell (ADR 0033): links and GET
-// forms below web/ fetch the next page and swap its <main> in, keeping
+// Page navigation without reloading the shell (ADR 0033): links, GET
+// forms and in-place POST forms below web/ fetch the next page and swap
+// its <main> in, keeping
 // the top bar, the drawer and the dock. A playing player island moves to
 // the dock instead of being dropped, and moves back when its page opens
 // again. Islands in the new content are hydrated. A page that asks for it
@@ -130,9 +131,11 @@
     const current = ++navigation;
     let response;
     try {
-      response = await fetch(url, { ...options, headers: { "X-JF-Navigation": "1" } });
+      response = await fetch(url, { method: options.method, body: options.body, headers: { "X-JF-Navigation": "1" } });
     } catch {
-      location.href = url;
+      // Unreachable: let the browser try itself (a form posts natively).
+      if (options.form) options.form.submit();
+      else location.href = url;
       return;
     }
     const type = response.headers.get("content-type") || "";
@@ -153,6 +156,9 @@
       dock(activePlayer(main));
       main.replaceWith(next);
       undock(next);
+      // Media parsed into the detached document refused to load there
+      // ("URL safety check"); load it again in this one.
+      for (const video of next.querySelectorAll("video")) if (video.error) video.load();
       document.title = page.title;
       for (const nav of ["#drawer"]) {
         const fresh = page.querySelector(nav);
@@ -163,7 +169,9 @@
       hydrate(next, page);
       live();
     };
-    if (document.startViewTransition) await document.startViewTransition(swap).updateCallbackDone;
+    // A refresh of the same page (a mark, live data, history) swaps at once:
+    // a transition would swallow clicks while it runs.
+    if (document.startViewTransition && !options.keepScroll) await document.startViewTransition(swap).updateCallbackDone;
     else swap();
     if (options.replace) history.replaceState(null, "", response.url);
     else history.pushState(null, "", response.url);
@@ -174,20 +182,38 @@
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     const link = event.target.closest("a[href]");
     if (!link || link.target || link.hasAttribute("download")) return;
+    // A play button starts the page's player (without script it jumps there).
+    const video = link.hasAttribute("data-play") && document.querySelector("#player video");
+    if (video) {
+      event.preventDefault();
+      video.scrollIntoView({ behavior: "smooth", block: "center" });
+      video.play().catch(() => {});
+      return;
+    }
     const url = new URL(link.href, document.baseURI);
     if (!inClient(url) || (url.hash && url.pathname === location.pathname)) return;
     event.preventDefault();
     go(url.href);
   });
 
+  // GET forms navigate; POST forms marked `data-in-place` (an item's
+  // played and favourite marks) are sent and the page they return to
+  // replaces this one where it stands. Other POST forms (sign-in) load
+  // normally.
   document.addEventListener("submit", (event) => {
     const form = event.target;
-    if (event.defaultPrevented || form.method.toLowerCase() !== "get") return;
+    if (event.defaultPrevented) return;
     const url = new URL(form.action, document.baseURI);
     if (!inClient(url)) return;
-    event.preventDefault();
-    url.search = new URLSearchParams(new FormData(form)).toString();
-    go(url.href);
+    const data = new URLSearchParams(new FormData(form, event.submitter));
+    if (form.method.toLowerCase() === "get") {
+      event.preventDefault();
+      url.search = data.toString();
+      go(url.href);
+    } else if (form.hasAttribute("data-in-place")) {
+      event.preventDefault();
+      go(url.href, { method: "POST", body: data, form, replace: true, keepScroll: true });
+    }
   });
 
   // Forms marked `data-autosubmit` (a library's view options) apply a

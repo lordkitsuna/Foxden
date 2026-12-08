@@ -14,6 +14,7 @@ workspace = true
 ssr = [
     "leptos/ssr",
     "dep:axum",
+    "dep:chrono",
     "dep:jf-model",
     "dep:form_urlencoded",
     "dep:futures-util",
@@ -36,6 +37,7 @@ hydrate = [
 leptos = { workspace = true, features = ["islands"] }
 jf-model = { path = "../jf-model", optional = true }
 axum = { workspace = true, optional = true }
+chrono = { workspace = true, optional = true }
 console_error_panic_hook = { workspace = true, optional = true }
 form_urlencoded = { workspace = true, optional = true }
 futures-util = { workspace = true, optional = true }

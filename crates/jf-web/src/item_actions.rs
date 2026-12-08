@@ -1,0 +1,125 @@
+//! `ItemActions`: the buttons under an item's name: play (or resume),
+//! played and favourite. The marks are small POST forms
+//! (`user_data_change`), so they work without script; the page script
+//! sends them in place (`data-in-place`).
+
+use jf_model::generated::enums::BaseItemKind;
+use jf_model::generated::enums::MediaType;
+use jf_model::generated::objects::BaseItemDto;
+use leptos::prelude::*;
+
+use crate::icon::Icon;
+use crate::icon::IconName;
+use crate::translations::Translations;
+
+/// What the buttons show for one item.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ActionState {
+    id: String,
+    /// Whether the page has a player to start, and from where.
+    play: Option<PlayStart>,
+    /// The played mark, where the item can carry one.
+    played: Option<bool>,
+    /// The favourite mark, where the item can carry one.
+    favorite: Option<bool>,
+}
+
+/// Where the play button starts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PlayStart {
+    Beginning,
+    Resume,
+}
+
+impl ActionState {
+    /// The buttons for `item`, whose page has a player when `has_player`
+    /// (jellyfin-web's `canMarkPlayed` and `canRate` decide the marks).
+    pub fn from_item(item: &BaseItemDto, has_player: bool) -> Self {
+        let data = item.user_data.as_ref();
+        let play = has_player.then(|| {
+            if data.is_some_and(|data| data.playback_position_ticks > 0) {
+                PlayStart::Resume
+            } else {
+                PlayStart::Beginning
+            }
+        });
+        Self {
+            id: item.id.to_string(),
+            play,
+            played: data
+                .filter(|_| can_mark_played(item))
+                .map(|data| data.played),
+            favorite: data.map(|data| data.is_favorite),
+        }
+    }
+}
+
+/// jellyfin-web's `itemHelper.canMarkPlayed`.
+fn can_mark_played(item: &BaseItemDto) -> bool {
+    let playable = match item.media_type {
+        MediaType::Video => item.r#type != BaseItemKind::TvChannel,
+        MediaType::Audio => item.r#type == BaseItemKind::AudioBook,
+        _ => false,
+    };
+    item.r#type != BaseItemKind::Program
+        && (playable
+            || matches!(
+                item.r#type,
+                BaseItemKind::Series | BaseItemKind::Season | BaseItemKind::BoxSet
+            )
+            || item.media_type == MediaType::Book)
+}
+
+/// The action row.
+#[component]
+pub fn ItemActions(state: ActionState) -> impl IntoView {
+    let text = expect_context::<Translations>();
+    let play = state.play.map(|start| {
+        let label = match start {
+            PlayStart::Beginning => text.get("Play"),
+            PlayStart::Resume => text.get("ButtonResume"),
+        };
+        view! {
+            <a class="button play" href=format!("web/item/{}#player", state.id) data-play="">
+                <Icon name=IconName::Play/>
+                {label}
+            </a>
+        }
+    });
+    let played = state.played.map(|played| {
+        let title = if played {
+            text.get("Played")
+        } else {
+            text.get("MarkPlayed")
+        };
+        view! {
+            <MarkForm action=format!("web/item/{}/played", state.id) on=played title=title icon=IconName::Check/>
+        }
+    });
+    let favorite = state.favorite.map(|favorite| {
+        let title = if favorite {
+            text.get("Favorite")
+        } else {
+            text.get("AddToFavorites")
+        };
+        view! {
+            <MarkForm action=format!("web/item/{}/favorite", state.id) on=favorite title=title icon=IconName::Heart/>
+        }
+    });
+    view! { <div class="actions">{play} {played} {favorite}</div> }
+}
+
+/// A round toggle that posts the opposite of `on` to `action`.
+#[component]
+fn MarkForm(action: String, on: bool, title: &'static str, icon: IconName) -> impl IntoView {
+    let pressed = if on { "true" } else { "false" };
+    let next = if on { "false" } else { "true" };
+    view! {
+        <form method="post" action=action data-in-place="">
+            <input type="hidden" name="value" value=next/>
+            <button class="round-button" type="submit" title=title aria-label=title aria-pressed=pressed>
+                <Icon name=icon/>
+            </button>
+        </form>
+    }
+}

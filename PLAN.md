@@ -1242,7 +1242,27 @@ memory, a modern feel.
   - P15.7b Genre browsing (movies, shows, albums) and music artists.
 - P15.8 Item details pages (movie, series, season, episode, album,
   artist); show and season pages also list directors, writers and season
-  years.
+  years. What each page shows and the queries behind it follow
+  jellyfin-web's `itemDetails` and `itemsByName`.
+  - P15.8a Movies and other videos: the details layout (logo or name,
+    original title, facts, tagline, overview; genres, directors, writers
+    and studios as links; tags; external links), actions as POST forms
+    that work without script (play or resume, mark played, favourite;
+    the page script sends them in place), cast and crew with photos,
+    guest stars, special features, more like this (the server's
+    similar items routes, `GetSimilarItems`, come with it).
+  - P15.8b TV: series pages (seasons with their years, next up), season
+    pages (the episode list with overviews and played marks), episode
+    pages (series and season links, more from this season); series and
+    season pages list the directors and writers credited on their
+    episodes. Folders open as item pages instead of library listings.
+  - P15.8c Music: album pages (the track list with discs, artists where
+    they differ from the album's, more from the artist, similar albums),
+    artist pages (albums by date, appears on, similar artists), track
+    pages; P15.10 redesigns them.
+  - P15.8d People, genres, studios and collections: person pages (born,
+    died, birthplace, their items by type), genre and studio pages
+    (items by type), collection pages (items grouped by type).
 - P15.9 Video player island: `<video>` + native HLS or our MSE loader
   (Rust, web-sys; no hls.js), OSD, subtitle tracks, audio tracks, progress
   reporting, recovery from network drops. The first frame waits for the

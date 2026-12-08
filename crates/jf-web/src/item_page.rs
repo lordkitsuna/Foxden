@@ -1,5 +1,8 @@
-//! An item's page: the hero (backdrop, poster, facts, overview); videos
-//! get the player island, folders lead to their contents.
+//! An item's page, as jellyfin-web's details page shows it: the hero
+//! (backdrop, poster, name, facts, actions), the details (overview,
+//! genres, people, links), the player island for videos (until P15.9),
+//! cast and crew, special features and more like this. Folders lead to
+//! their contents.
 
 use axum::extract::Path;
 use axum::extract::State;
@@ -7,8 +10,11 @@ use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Redirect;
 use axum::response::Response;
+use jf_model::generated::enums::BaseItemKind;
 use jf_model::generated::enums::MediaType;
+use jf_model::generated::enums::PersonKind;
 use jf_model::generated::objects::BaseItemDto;
+use jf_model::generated::objects::BaseItemPerson;
 use leptos::prelude::*;
 use uuid::Uuid;
 
@@ -16,16 +22,26 @@ use crate::api_client::ApiFailure;
 use crate::app_shell::AppShell;
 use crate::browser_api::BrowserApi;
 use crate::caller::Caller;
+use crate::item_actions::ActionState;
+use crate::item_details;
+use crate::item_details::ItemDetails;
 use crate::item_hero::ItemHero;
+use crate::item_row::ItemRow;
+use crate::item_sections::ItemSections;
 use crate::page_error::PageError;
 use crate::page_shell;
 use crate::page_shell::Hydration;
 use crate::page_shell::Page;
+use crate::person_card::PersonCard;
+use crate::poster_card::PosterCard;
 use crate::shell_data::Section;
 use crate::shell_data::ShellData;
+use crate::translations::Translations;
+use crate::user_data_change;
 use crate::video_player::PlaybackTarget;
 use crate::video_player::VideoPlayer;
 use crate::web_state::WebState;
+use crate::wide_card::WideCard;
 
 /// `GET /web/item/{id}`.
 pub async fn show(
@@ -33,10 +49,7 @@ pub async fn show(
     Path(id): Path<String>,
     caller: Caller,
 ) -> Result<Response, PageError> {
-    if !id
-        .bytes()
-        .all(|byte| byte.is_ascii_hexdigit() || byte == b'-')
-    {
+    if !user_data_change::is_item_id(&id) {
         return Err(PageError(ApiFailure::Status(StatusCode::NOT_FOUND)));
     }
     let shell = ShellData::load(&state.api, &caller).await?;
@@ -45,6 +58,7 @@ pub async fn show(
     if item.is_folder == Some(true) {
         return Ok(Redirect::to(&caller.base().web(&format!("library/{id}"))).into_response());
     }
+    let sections = ItemSections::load(&state.api, &caller, &item).await?;
     let target = (item.media_type == MediaType::Video)
         .then(|| {
             caller
@@ -58,11 +72,27 @@ pub async fn show(
         Hydration::None
     };
     let title = item.name.clone().unwrap_or_default();
+    let actions = ActionState::from_item(&item, target.is_some());
+    let rows = item_details::detail_rows(&item);
+    let people = People::from_item(&item);
     let body = move || {
+        let text = expect_context::<Translations>();
         view! {
             <AppShell shell=shell>
-                <ItemHero item=item/>
-                {target.map(|target| view! { <div class="player-wrap"><VideoPlayer target=target/></div> })}
+                <ItemHero item=item.clone() actions=actions/>
+                <ItemDetails item=item rows=rows/>
+                {target.map(|target| view! { <div class="player-wrap" id="player"><VideoPlayer target=target/></div> })}
+                <PeopleRows people=people/>
+                {(!sections.special_features.is_empty()).then(|| view! {
+                    <ItemRow title=text.get("SpecialFeatures").to_owned()>
+                        {sections.special_features.into_iter().map(|item| view! { <WideCard item=item/> }).collect_view()}
+                    </ItemRow>
+                })}
+                {(!sections.similar.is_empty()).then(|| view! {
+                    <ItemRow title=text.get("HeaderMoreLikeThis").to_owned()>
+                        {sections.similar.into_iter().map(|item| view! { <PosterCard item=item/> }).collect_view()}
+                    </ItemRow>
+                })}
             </AppShell>
         }
     };
@@ -73,6 +103,62 @@ pub async fn show(
         hydration,
     };
     Ok(page_shell::render(page, body))
+}
+
+/// An item's people as jellyfin-web splits them: guest stars apart from
+/// the rest of the cast and crew, which is headed "People" for music,
+/// books and photos.
+#[derive(Debug, Clone)]
+struct People {
+    heading: &'static str,
+    cast: Vec<BaseItemPerson>,
+    guests: Vec<BaseItemPerson>,
+}
+
+impl People {
+    fn from_item(item: &BaseItemDto) -> Self {
+        let (guests, cast): (Vec<BaseItemPerson>, Vec<BaseItemPerson>) = item
+            .people
+            .iter()
+            .flatten()
+            .cloned()
+            .partition(|person| person.r#type == PersonKind::GuestStar);
+        let heading = if matches!(
+            item.media_type,
+            MediaType::Audio | MediaType::Book | MediaType::Photo
+        ) || item.r#type == BaseItemKind::MusicAlbum
+        {
+            "People"
+        } else {
+            "HeaderCastAndCrew"
+        };
+        Self {
+            heading,
+            cast,
+            guests,
+        }
+    }
+}
+
+/// The cast and crew row and the guest stars row.
+#[component]
+fn PeopleRows(people: People) -> impl IntoView {
+    let text = expect_context::<Translations>();
+    let cast = (!people.cast.is_empty()).then(|| {
+        view! {
+            <ItemRow title=text.get(people.heading).to_owned()>
+                {people.cast.into_iter().map(|person| view! { <PersonCard person=person/> }).collect_view()}
+            </ItemRow>
+        }
+    });
+    let guests = (!people.guests.is_empty()).then(|| {
+        view! {
+            <ItemRow title=text.get("HeaderGuestCast").to_owned()>
+                {people.guests.into_iter().map(|person| view! { <PersonCard person=person/> }).collect_view()}
+            </ItemRow>
+        }
+    });
+    view! { {cast} {guests} }
 }
 
 /// What the player island needs for `item`.

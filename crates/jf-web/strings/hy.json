@@ -1,10 +1,15 @@
 {
+ "Actor": "Դերասան",
+ "AddToFavorites": "Ավելացնել սիրվածներին",
  "Albums": "Ալբոմներ",
  "All": "Բոլորը",
+ "ButtonResume": "Շարունակել",
  "Collections": "Հավաքածուներ",
  "ContinueWatching": "Շարունակել դիտել",
  "Folders": "Պանակներ",
  "HeaderContinueWatching": "Շարունակել դիտումը",
  "ListPaging": "{0}-{1} {2}ից",
- "Movies": "Ֆիլմեր"
+ "Movies": "Ֆիլմեր",
+ "Writer": "Գրող",
+ "Writers": "Գրողներ"
 }

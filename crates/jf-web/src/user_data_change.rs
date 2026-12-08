@@ -1,0 +1,128 @@
+//! `UserDataChange`: the forms behind an item's played and favourite
+//! buttons. They post here without script (the page script sends them in
+//! place), the change goes to the API as any client sends it, and the
+//! browser is sent back to the page it came from.
+
+use axum::Form;
+use axum::extract::Path;
+use axum::extract::State;
+use axum::http::HeaderMap;
+use axum::http::StatusCode;
+use axum::response::IntoResponse;
+use axum::response::Redirect;
+use axum::response::Response;
+use serde::Deserialize;
+
+use crate::api_client::ApiFailure;
+use crate::caller::Caller;
+use crate::page_error::PageError;
+use crate::web_state::WebState;
+
+/// One posted change.
+#[derive(Debug, Deserialize)]
+pub struct UserDataChange {
+    /// The new state: played (or favourite) or not.
+    value: bool,
+    /// The page to return to (a path below `/web/`), else the item's.
+    #[serde(default)]
+    next: Option<String>,
+}
+
+/// What a change sets.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Mark {
+    Played,
+    Favorite,
+}
+
+impl Mark {
+    /// The API path that sets (`POST`) or clears (`DELETE`) the mark.
+    fn api_path(self, id: &str) -> String {
+        match self {
+            Self::Played => format!("/UserPlayedItems/{id}"),
+            Self::Favorite => format!("/UserFavoriteItems/{id}"),
+        }
+    }
+}
+
+/// `POST /web/item/{id}/played`.
+pub async fn set_played(
+    State(state): State<WebState>,
+    Path(id): Path<String>,
+    caller: Caller,
+    headers: HeaderMap,
+    Form(change): Form<UserDataChange>,
+) -> Result<Response, PageError> {
+    apply(&state, &caller, &headers, &id, Mark::Played, change).await
+}
+
+/// `POST /web/item/{id}/favorite`.
+pub async fn set_favorite(
+    State(state): State<WebState>,
+    Path(id): Path<String>,
+    caller: Caller,
+    headers: HeaderMap,
+    Form(change): Form<UserDataChange>,
+) -> Result<Response, PageError> {
+    apply(&state, &caller, &headers, &id, Mark::Favorite, change).await
+}
+
+async fn apply(
+    state: &WebState,
+    caller: &Caller,
+    headers: &HeaderMap,
+    id: &str,
+    mark: Mark,
+    change: UserDataChange,
+) -> Result<Response, PageError> {
+    if is_cross_site(headers) {
+        return Ok(StatusCode::FORBIDDEN.into_response());
+    }
+    if !is_item_id(id) {
+        return Err(PageError(ApiFailure::Status(StatusCode::NOT_FOUND)));
+    }
+    let path = mark.api_path(id);
+    if change.value {
+        state.api.post_empty(caller, &path).await?;
+    } else {
+        state.api.delete(caller, &path).await?;
+    }
+    let item_page = format!("/web/item/{id}");
+    let next = change.next.as_deref().unwrap_or(&item_page);
+    Ok(Redirect::to(&caller.base().return_to(Some(next))).into_response())
+}
+
+/// Whether the browser says the form came from another site. The
+/// sign-in cookie is `SameSite=Lax`, so such a post carries no token
+/// anyway; this refuses it before the API is asked.
+fn is_cross_site(headers: &HeaderMap) -> bool {
+    headers
+        .get("sec-fetch-site")
+        .is_some_and(|site| site.as_bytes() == b"cross-site")
+}
+
+/// An item id as pages link it (hex digits, maybe with dashes).
+pub fn is_item_id(id: &str) -> bool {
+    !id.is_empty()
+        && id
+            .bytes()
+            .all(|byte| byte.is_ascii_hexdigit() || byte == b'-')
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn marks_use_the_stock_routes() {
+        assert_eq!(Mark::Played.api_path("ab"), "/UserPlayedItems/ab");
+        assert_eq!(Mark::Favorite.api_path("ab"), "/UserFavoriteItems/ab");
+    }
+
+    #[test]
+    fn only_item_ids_are_accepted() {
+        assert!(is_item_id("0f8c-AB"), "hex with dashes");
+        assert!(!is_item_id(""), "empty");
+        assert!(!is_item_id("../x"), "a path");
+    }
+}

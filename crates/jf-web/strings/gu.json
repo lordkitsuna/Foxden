@@ -1,7 +1,12 @@
 {
+ "Actor": "અભિનેતા",
+ "AddToFavorites": "મનપસંદમાં ઉમેરો",
  "AlbumArtist": "સંગ્રાહિકા ના કલાકાર",
  "Albums": "સંગ્રહો",
  "All": "સર્વ",
+ "Arranger": "ગોઠવનાર",
+ "Artist": "કલાકાર",
  "Artists": "કલાકારો",
- "Ascending": "ચડતા ક્રમમાં"
+ "Ascending": "ચડતા ક્રમમાં",
+ "Author": "લેખક"
 }

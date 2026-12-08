@@ -2,6 +2,7 @@
 //! HTTP shell: sign-in with a cookie, the libraries, a poster grid with
 //! its island, sign-out, and the WASM package files.
 
+use std::path::Path;
 use std::sync::Arc;
 
 use axum::Router;
@@ -18,11 +19,13 @@ use jf_auth::PasswordHash;
 use jf_core::Item;
 use jf_core::ItemId;
 use jf_core::ItemKind;
+use jf_core::ItemPerson;
 use jf_core::Library;
 use jf_core::LibraryOptions;
 use jf_core::LibraryType;
 use jf_core::MediaType;
 use jf_core::PathCase;
+use jf_core::PersonKind;
 use jf_core::ServerIdentity;
 use jf_db::Database;
 use sqlx::PgPool;
@@ -81,6 +84,10 @@ async fn save_library(database: &Database) -> [ItemId; 2] {
     heat.media_type = Some(MediaType::Video);
     heat.run_time_ticks = Some(72_000_000_000);
     heat.overview = Some("A heist goes wrong.".to_owned());
+    heat.people = vec![
+        credit("Michael Mann", PersonKind::Director, None),
+        credit("Al Pacino", PersonKind::Actor, Some("Vincent Hanna")),
+    ];
     let items = database.items();
     for saved in [&root, &user_root, &movies, &heat] {
         items.save(saved).await.expect("item");
@@ -98,6 +105,17 @@ async fn save_library(database: &Database) -> [ItemId; 2] {
         .await
         .expect("ancestors");
     [movies.id, heat.id]
+}
+
+fn credit(name: &str, kind: PersonKind, role: Option<&str>) -> ItemPerson {
+    ItemPerson {
+        id: jf_core::person_id(name, Path::new("/data"), PathCase::Sensitive),
+        name: name.to_owned(),
+        kind,
+        role: role.map(str::to_owned),
+        sort_order: None,
+        image_url: None,
+    }
 }
 
 async fn fixture(pool: PgPool) -> Fixture {
@@ -146,7 +164,22 @@ async fn send(
     cookie: Option<&str>,
     form: Option<&str>,
 ) -> Response {
-    let mut request = Request::builder().method(method).uri(uri);
+    send_from(fixture, method, uri, cookie, form, "same-origin").await
+}
+
+/// `send`, from a page of `site` (`Sec-Fetch-Site`).
+async fn send_from(
+    fixture: &Fixture,
+    method: &str,
+    uri: &str,
+    cookie: Option<&str>,
+    form: Option<&str>,
+    site: &str,
+) -> Response {
+    let mut request = Request::builder()
+        .method(method)
+        .uri(uri)
+        .header("sec-fetch-site", site);
     if let Some(cookie) = cookie {
         request = request.header(header::COOKIE, cookie);
     }
@@ -532,4 +565,88 @@ async fn home_rows_follow_playback(pool: PgPool) {
         home.contains("card wide playable") && home.contains("width:50.0%"),
         "half watched: {home}"
     );
+}
+
+/// An item's page: details, people, and the played and favourite forms,
+/// which change the user's data and return to the page.
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn item_details_and_marks(pool: PgPool) {
+    let f = fixture(pool).await;
+    let signed_in = send(
+        &f,
+        "POST",
+        "/web/login",
+        None,
+        Some("username=erin&password=secret"),
+    )
+    .await;
+    let cookie = cookies(&signed_in, "/web").join("; ");
+    let id = f.heat.as_uuid().simple().to_string();
+    let page = format!("/web/item/{id}");
+    let details = text(send(&f, "GET", &page, Some(&cookie), None).await).await;
+    for expected in [
+        "<dt>Director</dt>",
+        ">Michael Mann</a>",
+        "Cast &amp; Crew",
+        "as Vincent Hanna",
+        "data-play",
+        "2h 0m",
+        &format!("action=\"web/item/{id}/played\""),
+    ] {
+        assert!(details.contains(expected), "{expected}: {details}");
+    }
+    assert!(
+        details.contains("title=\"Mark played\"") && details.contains("aria-pressed=\"false\""),
+        "not played yet: {details}"
+    );
+
+    let played = send(
+        &f,
+        "POST",
+        &format!("{page}/played"),
+        Some(&cookie),
+        Some("value=true"),
+    )
+    .await;
+    assert_eq!(played.status(), StatusCode::SEE_OTHER);
+    assert_eq!(location(&played), page, "back to the item");
+    let favorite = send(
+        &f,
+        "POST",
+        &format!("{page}/favorite"),
+        Some(&cookie),
+        Some("value=true&next=/web/"),
+    )
+    .await;
+    assert_eq!(location(&favorite), "/web/", "to the page named");
+    let details = text(send(&f, "GET", &page, Some(&cookie), None).await).await;
+    assert!(
+        details.contains("title=\"Played\"") && details.contains("title=\"Favorite\""),
+        "both marks set: {details}"
+    );
+    assert!(!details.contains("aria-pressed=\"false\""), "{details}");
+
+    let forged = send_from(
+        &f,
+        "POST",
+        &format!("{page}/favorite"),
+        Some(&cookie),
+        Some("value=false"),
+        "cross-site",
+    )
+    .await;
+    assert_eq!(
+        forged.status(),
+        StatusCode::FORBIDDEN,
+        "another site's form"
+    );
+    let elsewhere = send(
+        &f,
+        "POST",
+        &format!("{page}/played"),
+        Some(&cookie),
+        Some("value=false&next=https://evil.example/"),
+    )
+    .await;
+    assert_eq!(location(&elsewhere), "/web/", "never off the client");
 }

@@ -3442,3 +3442,34 @@ commit hashes here; `git log --oneline` has them.
   checked; a chip with the genre's or artist's name clears the filter;
   the view form keeps it. `PosterCard` takes a link of its own.
 - Demo movies got NFO files with genres. P15.7 is done.
+
+## P15.8a Movie and video details pages
+
+- PLAN splits P15.8 into a (movies and videos), b (TV), c (music) and d
+  (people, genres, studios, collections).
+- Server: the similar items routes (`jf_api::similar_items_routes`, six
+  paths, `GetSimilarItems` of 10.11: random items of the kind sharing a
+  genre and, when tagged, a tag; none for episodes and by-name items
+  other than artists).
+- jf-web: `item_hero` (logo or name, original title, facts as
+  jellyfin-web's `getDisplayDuration` and primary media info: year, run
+  time, boxed parental rating, stars, critic percent), `item_actions`
+  (play or resume, played and favourite toggles as POST forms with
+  `aria-pressed`; `canMarkPlayed`), `user_data_change` (`POST
+  /web/item/{id}/played` and `/favorite`: the stock API calls, a 303 to
+  the page or a `next` below `/web/`, cross-site posts refused),
+  `item_details` (tagline, overview, genres/directors/writers/studios
+  as links, tags, http(s) provider links), `person_card` (photo or
+  initials, "as Role" or the credit kind as cardBuilder words it),
+  `item_sections` (special features, more like this in parallel). 39
+  strings added; play, check, heart and link icons.
+- `navigation.js`: `data-in-place` POST forms are sent and the returned
+  page swapped in without a transition (it would swallow clicks); the
+  play button starts the page's player; media parsed in the fetched
+  document is loaded again after a swap (Chrome refuses it there).
+- Fix: pages passed their request's extensions to the API after
+  routing, so the page route's path parameter reached API routes with a
+  `Path` extractor (500). jf-server keeps a copy from before routing
+  (`jf_web::keep_api_extensions`, docs/pitfalls.md).
+- Demo: NFO cast and crew with invented names and generated portraits
+  (`.agent-tmp/web/demo-cast.py`), two special features for Heat.

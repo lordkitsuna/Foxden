@@ -8,6 +8,8 @@
 use jf_model::JfGuid;
 use jf_model::generated::enums::BaseItemKind;
 use jf_model::generated::objects::BaseItemDto;
+use jf_model::generated::objects::BaseItemPerson;
+use serde_json::Value;
 
 use crate::blurhash;
 
@@ -21,6 +23,25 @@ pub struct CardImage {
 }
 
 impl CardImage {
+    /// `kind` of `owner`, tagged `tag`, coloured from `blur_hashes` (an
+    /// `ImageBlurHashes` object: kind, then tag, to the hash).
+    fn new(owner: &JfGuid, kind: &str, tag: &str, blur_hashes: Option<&Value>) -> Self {
+        let path_kind = if kind == "Backdrop" {
+            "Backdrop/0"
+        } else {
+            kind
+        };
+        let placeholder = blur_hashes
+            .and_then(|hashes| hashes.get(kind))
+            .and_then(|by_tag| by_tag.get(tag))
+            .and_then(Value::as_str)
+            .and_then(blurhash::average_colour);
+        Self {
+            address: format!("Items/{owner}/Images/{path_kind}?quality=90&tag={tag}"),
+            placeholder,
+        }
+    }
+
     /// The address at `width` pixels.
     pub fn src(&self, width: u32) -> String {
         format!("{}&fillWidth={width}", self.address)
@@ -85,6 +106,28 @@ pub fn backdrop(item: &BaseItemDto) -> Option<CardImage> {
     Some(image(item, &item.id, "Backdrop", tag))
 }
 
+/// The logo of `item`, else of the item it takes its logo from (an
+/// episode's series), as jellyfin-web's details page picks it.
+pub fn logo(item: &BaseItemDto) -> Option<CardImage> {
+    if let Some(tag) = own_tag(item, "Logo") {
+        return Some(image(item, &item.id, "Logo", tag));
+    }
+    let owner = item.parent_logo_item_id.as_ref()?;
+    let tag = item.parent_logo_image_tag.as_ref()?;
+    Some(image(item, owner, "Logo", tag))
+}
+
+/// A person's photo (cast and crew).
+pub fn person(person: &BaseItemPerson) -> Option<CardImage> {
+    let tag = person.primary_image_tag.as_ref()?;
+    Some(CardImage::new(
+        &person.id,
+        "Primary",
+        tag,
+        person.image_blur_hashes.as_ref(),
+    ))
+}
+
 fn own_tag<'a>(item: &'a BaseItemDto, kind: &str) -> Option<&'a String> {
     item.image_tags.as_ref().and_then(|tags| tags.get(kind))
 }
@@ -92,22 +135,7 @@ fn own_tag<'a>(item: &'a BaseItemDto, kind: &str) -> Option<&'a String> {
 /// `kind` of `owner`, tagged `tag`, with the colour from `item`'s
 /// blurhashes (jellyfin-web reads them from the card's own item too).
 fn image(item: &BaseItemDto, owner: &JfGuid, kind: &str, tag: &str) -> CardImage {
-    let path_kind = if kind == "Backdrop" {
-        "Backdrop/0"
-    } else {
-        kind
-    };
-    let placeholder = item
-        .image_blur_hashes
-        .as_ref()
-        .and_then(|hashes| hashes.get(kind))
-        .and_then(|by_tag| by_tag.get(tag))
-        .and_then(|hash| hash.as_str())
-        .and_then(blurhash::average_colour);
-    CardImage {
-        address: format!("Items/{owner}/Images/{path_kind}?quality=90&tag={tag}"),
-        placeholder,
-    }
+    CardImage::new(owner, kind, tag, item.image_blur_hashes.as_ref())
 }
 
 #[cfg(test)]

@@ -10,6 +10,8 @@ mod video_player;
 #[cfg(feature = "ssr")]
 mod api_client;
 #[cfg(feature = "ssr")]
+mod api_extensions;
+#[cfg(feature = "ssr")]
 mod app_shell;
 #[cfg(feature = "ssr")]
 mod asset;
@@ -32,6 +34,10 @@ mod home_sections;
 #[cfg(feature = "ssr")]
 mod icon;
 #[cfg(feature = "ssr")]
+mod item_actions;
+#[cfg(feature = "ssr")]
+mod item_details;
+#[cfg(feature = "ssr")]
 mod item_hero;
 #[cfg(feature = "ssr")]
 mod item_image;
@@ -39,6 +45,8 @@ mod item_image;
 mod item_page;
 #[cfg(feature = "ssr")]
 mod item_row;
+#[cfg(feature = "ssr")]
+mod item_sections;
 #[cfg(feature = "ssr")]
 mod library_page;
 #[cfg(feature = "ssr")]
@@ -62,6 +70,8 @@ mod page_shell;
 #[cfg(feature = "ssr")]
 mod pager;
 #[cfg(feature = "ssr")]
+mod person_card;
+#[cfg(feature = "ssr")]
 mod poster_card;
 #[cfg(feature = "ssr")]
 mod quick_connect_page;
@@ -72,6 +82,8 @@ mod translation_table;
 #[cfg(feature = "ssr")]
 mod translations;
 #[cfg(feature = "ssr")]
+mod user_data_change;
+#[cfg(feature = "ssr")]
 mod web_router;
 #[cfg(feature = "ssr")]
 mod web_state;
@@ -81,6 +93,8 @@ mod wide_card;
 #[cfg(feature = "hydrate")]
 mod hydrate;
 
+#[cfg(feature = "ssr")]
+pub use api_extensions::keep_api_extensions;
 #[cfg(feature = "ssr")]
 pub use base_path::BasePath;
 #[cfg(feature = "ssr")]

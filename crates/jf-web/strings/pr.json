@@ -1,6 +1,9 @@
 {
+ "Actor": "Privateer",
+ "AddToFavorites": "Upend t' ye finest pickin's",
  "AlbumArtist": "Ship Captain",
  "Albums": "Tomes",
+ "Artist": "Crewmate",
  "Artists": "Artistas",
  "Ascending": "Headin' Up",
  "ButtonOk": "Aye",
@@ -9,6 +12,7 @@
  "Favorites": "Finest Loot",
  "Folders": "Chests",
  "Genres": "types o' booty",
+ "HeaderCastAndCrew": "Mateys",
  "HeaderContinueWatching": "Continue Yer Journey",
  "Home": "Poop Deck",
  "Movies": "Moving pictures",

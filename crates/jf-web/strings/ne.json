@@ -1,16 +1,21 @@
 {
+ "Actor": "अभिनेता",
+ "AddToFavorites": "मनपर्ने मा थप्नुहोस्",
  "AlbumArtist": "एल्बम कलाकार",
  "Albums": "एल्बमहरू",
  "All": "सबै",
+ "Artist": "कलाकार",
  "Artists": "कलाकारहरू",
  "Ascending": "आरोही",
  "ButtonOk": "हुन्छ",
+ "ButtonResume": "सुचारु गर्नुहोस्",
  "Collections": "संग्रह",
  "Favorites": "मनपर्ने",
  "Folders": "फोल्डरहरू",
  "Genres": "विधाहरू",
  "HeaderContinueWatching": "हेर्न जारी राख्नुहोस्",
  "LatestFromLibrary": "हालसालै थपिएको",
+ "Lyricist": "गीतकार",
  "Movies": "चलचित्रहरू",
  "Shows": "शोहरू"
 }

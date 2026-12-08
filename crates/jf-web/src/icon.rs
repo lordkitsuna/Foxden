@@ -15,6 +15,10 @@ pub enum IconName {
     Music,
     Folder,
     SignOut,
+    Play,
+    Check,
+    Heart,
+    External,
 }
 
 impl IconName {
@@ -27,6 +31,10 @@ impl IconName {
             Self::Music => "music",
             Self::Folder => "folder",
             Self::SignOut => "sign-out",
+            Self::Play => "play",
+            Self::Check => "check",
+            Self::Heart => "heart",
+            Self::External => "external",
         }
     }
 
