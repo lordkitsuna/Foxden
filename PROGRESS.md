@@ -617,7 +617,10 @@ P15.12c is split into c1 and c2. P15.12c1 adds the playback and
 subtitle settings pages (user menu "Settings", tabs beside the home
 screen's), stored as jellyfin-web stores them; the player skips by the
 chosen lengths and follows the next-episode and "Up next" choices.
+P15.12c2 adds the settings jellyfin-web keeps in the browser (streaming
+limits, subtitle burn-in, our text size) and the display page's
+language, through the `LocalSettings` lazy island; the players follow
+them.
 
 ## Next
-P15.12c2: the per-browser settings (`subtitleburnin`, bitrate limits,
-subtitle size) and display (language), through a lazy island (PLAN).
+P15.12d: multi-select marks (PLAN).

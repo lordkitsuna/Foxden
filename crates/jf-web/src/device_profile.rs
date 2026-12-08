@@ -130,10 +130,13 @@ impl DeviceProfile {
     }
 }
 
-/// WebVTT delivered apart, and ASS/SSA too when our renderer draws them
-/// (jellyfin-web's order).
+/// WebVTT delivered apart unless everything is burned in, and ASS/SSA
+/// too when our renderer draws them (jellyfin-web's order).
 fn subtitle_profiles(support: &MediaSupport) -> Vec<SubtitleProfile> {
-    let mut formats = vec!["vtt"];
+    let mut formats = Vec::new();
+    if support.text_subtitles {
+        formats.push("vtt");
+    }
     if support.ass_subtitles {
         formats.extend(["ass", "ssa"]);
     }
@@ -332,6 +335,7 @@ mod tests {
             mkv: true,
             native_hls: true,
             mse_fmp4: true,
+            text_subtitles: true,
             ..MediaSupport::default()
         }
     }
@@ -370,6 +374,14 @@ mod tests {
             .map(|profile| profile.format)
             .collect();
         assert_eq!(formats, ["vtt", "ass", "ssa"]);
+        let burning_all = DeviceProfile::for_browser(&MediaSupport {
+            text_subtitles: false,
+            ..chrome()
+        });
+        assert!(
+            burning_all.subtitle_profiles.is_empty(),
+            "subtitleburnin all"
+        );
         assert!(
             json["DirectPlayProfiles"][0].get("Type").is_some(),
             "{json}"

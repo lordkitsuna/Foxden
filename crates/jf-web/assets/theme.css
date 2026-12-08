@@ -583,5 +583,7 @@ body:has(.now-playing:not([hidden])) .music-bar { backdrop-filter: none; backgro
 .search-field:focus { outline: 2px solid rgb(108 92 255 / 0.6); outline-offset: 1px; }
 .search-empty { color: var(--muted); }
 .settings-field { display: flex; flex-direction: column; gap: 6px; }
+.local-settings { margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--line); }
+.local-settings h2 { margin: 8px 0 0; font-size: 1.15rem; }
 .settings-field select { min-width: 260px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg-raised); color: var(--fg); font: inherit; }
 

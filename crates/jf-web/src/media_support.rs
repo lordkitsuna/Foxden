@@ -9,6 +9,8 @@ use web_sys::js_sys::Reflect;
 use web_sys::wasm_bindgen::JsCast;
 use web_sys::wasm_bindgen::JsValue;
 
+use crate::browser_settings::BrowserSettings;
+
 /// The codecs and containers the browser plays.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 #[expect(
@@ -41,11 +43,15 @@ pub struct MediaSupport {
     /// viewer has jellyfin-web's `subtitleburnin` setting at `all` or
     /// `allcomplexformats`, nor after the renderer failed.
     pub ass_subtitles: bool,
+    /// Text subtitles delivered apart (WebVTT): not when `subtitleburnin`
+    /// is `all`.
+    pub text_subtitles: bool,
 }
 
 impl MediaSupport {
     /// Asks the browser; nothing is supported where there is no document.
     pub fn detect() -> Self {
+        let burn_in = BrowserSettings::read().burn_in;
         let Some(video) = web_sys::window()
             .and_then(|window| window.document())
             .and_then(|document| document.create_element("video").ok())
@@ -78,16 +84,8 @@ impl MediaSupport {
             native_hls: can("application/x-mpegURL") || can("application/vnd.apple.mpegURL"),
             mse_fmp4: mse(r#"video/mp4; codecs="avc1.640029, mp4a.40.2""#),
             secondary_audio: audio_tracks && !firefox,
-            ass_subtitles: !burns_in_ass(),
+            ass_subtitles: burn_in.delivers_ass(),
+            text_subtitles: burn_in.delivers_text(),
         }
     }
-}
-
-/// Whether the viewer asks for ASS/SSA to be burned in (jellyfin-web's
-/// `subtitleburnin` in local storage).
-fn burns_in_ass() -> bool {
-    let setting = web_sys::window()
-        .and_then(|window| window.local_storage().ok().flatten())
-        .and_then(|storage| storage.get_item("subtitleburnin").ok().flatten());
-    matches!(setting.as_deref(), Some("all" | "allcomplexformats"))
 }

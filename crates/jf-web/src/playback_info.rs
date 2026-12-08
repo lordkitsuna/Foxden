@@ -34,6 +34,8 @@ pub struct PlaybackInfoRequest {
     pub enable_transcoding: bool,
     pub allow_video_stream_copy: bool,
     pub allow_audio_stream_copy: bool,
+    /// jellyfin-web's `alwaysBurnInSubtitleWhenTranscoding` setting.
+    pub always_burn_in_subtitle_when_transcoding: bool,
 }
 
 impl PlaybackInfoRequest {
@@ -54,6 +56,7 @@ impl PlaybackInfoRequest {
             enable_transcoding: true,
             allow_video_stream_copy: true,
             allow_audio_stream_copy: true,
+            always_burn_in_subtitle_when_transcoding: false,
         }
     }
 }

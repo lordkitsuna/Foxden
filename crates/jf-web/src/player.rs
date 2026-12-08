@@ -20,6 +20,9 @@ use web_sys::wasm_bindgen::JsValue;
 
 use crate::base_url;
 use crate::browser_api::BrowserApi;
+use crate::browser_settings;
+use crate::browser_settings::BrowserSettings;
+use crate::browser_settings::MediaKind;
 use crate::device_profile::DeviceProfile;
 use crate::hls_loader;
 use crate::media_support::MediaSupport;
@@ -986,6 +989,11 @@ async fn ask_server(
     )]
     let start_ticks = (start * TICKS_PER_SECOND) as i64;
     let mut request = PlaybackInfoRequest::new(profile, start_ticks);
+    if let Some(limit) = browser_settings::chosen_limit(&target.api, MediaKind::Video).await {
+        request.max_streaming_bitrate = limit;
+    }
+    request.always_burn_in_subtitle_when_transcoding =
+        BrowserSettings::read().always_burn_in_when_transcoding;
     request.audio_stream_index = choice.audio;
     request.subtitle_stream_index = choice.subtitle;
     if choice

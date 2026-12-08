@@ -7,6 +7,7 @@ use crate::translations::Translations;
 /// A settings page.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SettingsPage {
+    Display,
     Home,
     Playback,
     Subtitles,
@@ -19,7 +20,12 @@ struct Tab {
     label: &'static str,
 }
 
-const TABS: [Tab; 3] = [
+const TABS: [Tab; 4] = [
+    Tab {
+        page: SettingsPage::Display,
+        href: "web/settings/display",
+        label: "Display",
+    },
     Tab {
         page: SettingsPage::Home,
         href: "web/settings/home",

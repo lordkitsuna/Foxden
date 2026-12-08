@@ -21,6 +21,7 @@ use crate::api_client::ApiClient;
 use crate::asset;
 use crate::base_path::BasePath;
 use crate::caller::Caller;
+use crate::display_settings_page;
 use crate::favorites_page;
 use crate::home_page;
 use crate::home_settings_page;
@@ -110,6 +111,10 @@ fn personal_routes() -> Router<WebState> {
         .route(
             &format!("{ROOT}/favorites"),
             routing::get(favorites_page::show),
+        )
+        .route(
+            &format!("{ROOT}/settings/display"),
+            routing::get(display_settings_page::show),
         )
         .route(
             &format!("{ROOT}/settings/home"),

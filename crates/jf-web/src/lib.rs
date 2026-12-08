@@ -19,11 +19,13 @@ mod ass_text;
 mod ass_transform;
 mod base_url;
 mod browser_api;
+mod browser_settings;
 mod device_profile;
 mod fmp4_codecs;
 mod hls_loader;
 mod hls_playlist;
 mod instant_mix;
+mod local_settings;
 mod media_session;
 mod media_support;
 mod music_deck;
@@ -66,6 +68,8 @@ mod card_menu;
 mod card_picture;
 #[cfg(feature = "ssr")]
 mod card_section;
+#[cfg(feature = "ssr")]
+mod display_settings_page;
 #[cfg(feature = "ssr")]
 mod episode_credits;
 #[cfg(feature = "ssr")]
@@ -118,6 +122,8 @@ mod library_tile;
 mod library_toolbar;
 #[cfg(feature = "ssr")]
 mod library_view;
+#[cfg(feature = "ssr")]
+mod local_fields;
 #[cfg(feature = "ssr")]
 mod login_form;
 #[cfg(feature = "ssr")]

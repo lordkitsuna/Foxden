@@ -7,7 +7,9 @@ crates/jf-web/strings/keys.txt; this writes those keys of every language
 to crates/jf-web/strings/<language>.json (names normalized as
 jellyfin-web's `normalizeLocaleName`: `_` to `-`, lower case; languages
 without any of the keys are left out) and the table that embeds them,
-crates/jf-web/src/translation_table.rs.
+crates/jf-web/src/translation_table.rs, with the display language choices
+of jellyfin-web's display settings (their values and native names, from
+src/components/displaySettings/displaySettings.template.html).
 
 Strings of our own, which jellyfin-web has no key for (keys starting
 with `Rs`), are kept in English in crates/jf-web/strings/own/en-us.json
@@ -16,8 +18,10 @@ and merged into en-us.json; other languages fall back to English.
 Usage: scripts/gen-web-strings.py <jellyfin-web checkout at v10.11.11>
 Run `cargo fmt` afterwards. Add a key to keys.txt, then run this again.
 """
+import html
 import json
 import pathlib
+import re
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -55,8 +59,21 @@ def main():
     for code in sorted(languages):
         lines.append(f'    ("{code}", include_str!("../strings/{code}.json")),')
     lines.append("];")
+    template = (pathlib.Path(sys.argv[1]) / "src" / "components" / "displaySettings"
+                / "displaySettings.template.html").read_text(encoding="utf-8")
+    select = re.search(r'<select id="selectLanguage".*?</select>', template, re.S).group(0)
+    choices = re.findall(r'<option value="([^"]+)">([^<]+)</option>', select)
+    lines += [
+        "",
+        "/// The display languages jellyfin-web offers (its values, kept in the",
+        "/// browser as it writes them, and their names), in its order.",
+        "pub const LANGUAGE_CHOICES: &[(&str, &str)] = &[",
+    ]
+    for value, name in choices:
+        lines.append(f"    ({json.dumps(value)}, {json.dumps(html.unescape(name).strip(), ensure_ascii=False)}),")
+    lines.append("];")
     TABLE.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    print(f"{len(languages)} languages, {len(keys)} keys")
+    print(f"{len(languages)} languages, {len(keys)} keys, {len(choices)} display languages")
 
 
 if __name__ == "__main__":

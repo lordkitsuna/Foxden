@@ -22,6 +22,7 @@ use crate::player::PlaybackTarget;
 use crate::player::PlayerLabels;
 use crate::player::SkipSegment;
 use crate::settings_store::SettingsStore;
+use crate::subtitles::SubtitleSize;
 use crate::translations::Translations;
 
 const TICKS_PER_SECOND: f64 = 10_000_000.0;
@@ -168,7 +169,9 @@ fn player_labels(text: &Translations) -> PlayerLabels {
         speed: label("PlaybackRate"),
         back: label("ButtonBack"),
         text_size: label("LabelTextSize"),
-        sizes: ["Small", "Normal", "Large", "Larger"].map(label).to_vec(),
+        sizes: SubtitleSize::ALL
+            .map(|size| label(size.label_key()))
+            .to_vec(),
         subtitle_offset: label("SubtitleOffset"),
         next_in: label("HeaderNextEpisodePlayingInValue"),
         seconds: label("HeaderSecondsValue"),

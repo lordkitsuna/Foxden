@@ -683,6 +683,52 @@ async fn user_settings_store_where_jellyfin_web_does(pool: PgPool) {
     );
     let page = page_text(&f, &cookie, "/web/settings/subtitles").await;
     assert!(page.contains("value=\"Always\" selected"), "{page}");
+    browser_kept_fields(&f, &cookie).await;
+}
+
+/// The settings jellyfin-web keeps in the browser are rendered for the
+/// `LocalSettings` island under its keys (P15.12c2).
+async fn browser_kept_fields(f: &Fixture, cookie: &str) {
+    let playback = page_text(f, cookie, "/web/settings/playback").await;
+    for expected in [
+        "id=\"local-settings\"",
+        "data-quality=\"Video-true\"",
+        "data-quality=\"Video-false\"",
+        "data-quality=\"Audio-false\"",
+        "<option value=\"1500000\">1.5 Mbps</option>",
+        "<option value=\"64000\">64 kbps</option>",
+    ] {
+        assert!(playback.contains(expected), "{expected}: {playback}");
+    }
+    let subtitles = page_text(f, cookie, "/web/settings/subtitles").await;
+    for expected in [
+        "data-key=\"subtitleburnin\"",
+        "<option value=\"allcomplexformats\">",
+        "data-key=\"alwaysBurnInSubtitleWhenTranscoding\"",
+        "data-key=\"jf-subtitle-size\"",
+    ] {
+        assert!(subtitles.contains(expected), "{expected}: {subtitles}");
+    }
+    let display = page_text(f, cookie, "/web/settings/display").await;
+    let key = display
+        .split("data-key=\"")
+        .nth(1)
+        .and_then(|rest| rest.split('"').next())
+        .unwrap_or_default();
+    let (user_id, name) = key.split_at(key.len().min(32));
+    assert!(
+        user_id.len() == 32
+            && user_id.chars().all(|c| c.is_ascii_hexdigit())
+            && name == "-language",
+        "jellyfin-web's per-user key: {key}"
+    );
+    for expected in [
+        "data-cookie=\"jf_language\" data-cookie-path=\"/web\"",
+        "<option value=\"bn_BD\">",
+        "Display language",
+    ] {
+        assert!(display.contains(expected), "{expected}: {display}");
+    }
 }
 
 /// The favourites page: jellyfin-web's empty message, then a favourite

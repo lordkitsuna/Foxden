@@ -79,7 +79,7 @@ fn UserMenu(name: String) -> impl IntoView {
     view! {
     <div id="user-menu" class="menu" popover="auto">
         <p class="menu-title">{name}</p>
-        <a class="menu-item" href="web/settings/playback">{text.get("Settings")}</a>
+        <a class="menu-item" href="web/settings/display">{text.get("Settings")}</a>
         <button class="menu-item" type="button" popovertarget="key-help">{text.get("RsKeysTitle")}</button>
         <form method="post" action="web/logout">
             <button class="menu-item" type="submit">

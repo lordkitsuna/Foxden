@@ -6,6 +6,9 @@ Album
 AlbumArtist
 Albums
 All
+AllComplexFormats
+AlwaysBurnInSubtitleWhenTranscoding
+AlwaysBurnInSubtitleWhenTranscodingHelp
 AlwaysPlaySubtitles
 AnyLanguage
 Arranger
@@ -14,9 +17,11 @@ Artists
 Ascending
 Audio
 Author
+Auto
 BirthDateValue
 BirthPlaceValue
 Books
+BurnSubtitlesHelp
 ButtonBack
 ButtonClose
 ButtonMore
@@ -43,6 +48,7 @@ Default
 Descending
 Director
 Directors
+Display
 Down
 Editor
 EnableNextVideoInfoOverlay
@@ -68,6 +74,7 @@ HeaderGuestCast
 HeaderLatestMedia
 HeaderLibraries
 HeaderMoreLikeThis
+HeaderMusicQuality
 HeaderMyMedia
 HeaderMyMediaSmall
 HeaderNextEpisodePlayingInValue
@@ -80,6 +87,7 @@ HeaderSecondsValue
 HeaderStartNow
 HeaderTracks
 HeaderUser
+HeaderVideoQuality
 HeaderVideos
 Hide
 Home
@@ -87,6 +95,11 @@ Illustrator
 Inker
 ItemCount
 LabelAudioLanguagePreference
+LabelBurnSubtitles
+LabelDisplayLanguage
+LabelDisplayLanguageHelp
+LabelHomeNetworkQuality
+LabelInternetQuality
 LabelPassword
 LabelPlayDefaultAudioTrack
 LabelPreferredSubtitleLanguage
@@ -129,6 +142,7 @@ None
 Normal
 Off
 OnlyForcedSubtitles
+OnlyImageFormats
 OptionCommunityRating
 OptionCriticRating
 OptionDateAdded

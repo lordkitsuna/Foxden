@@ -40,4 +40,16 @@ can be chosen and are stored, but our home page does not show them yet.
   back to "on" and relies on its per-browser copy). We write it as
   jellyfin-web does and keep our own copy in
   `rsenablenextvideoinfooverlay`, read first.
+- P15.12c2 adds the settings jellyfin-web keeps in the browser, under
+  its keys: streaming limits (`maxbitrate-{Video|Audio}-{in network}`
+  with `enableautobitratebitrate-...`; home network or not as
+  `GET /System/Endpoint` says, asked only when a fixed limit is
+  chosen), `subtitleburnin`, `alwaysBurnInSubtitleWhenTranscoding`, the
+  display language (`{user id}-language`, also our `jf_language`
+  cookie, since our pages are rendered on the server), and our own
+  subtitle size (`jf-subtitle-size`). A lazy island (`LocalSettings`,
+  about 5 KB) shows and stores them; changes apply at once, without the
+  pages' Save button. "Auto" keeps the device profile's limit: we run no
+  bitrate test. The quality fields show whatever the user's transcoding
+  policy (jellyfin-web hides them without it).
 

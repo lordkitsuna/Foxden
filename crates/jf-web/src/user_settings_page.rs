@@ -3,8 +3,9 @@
 //! the server, each where it keeps it: languages, default tracks,
 //! remembered choices, the next episode and subtitle mode in the user's
 //! configuration; skip lengths and the "Up next" card in the
-//! `usersettings` display preferences (`SettingsStore`). Plain forms; the
-//! settings jellyfin-web keeps in the browser come with P15.12c2.
+//! `usersettings` display preferences (`SettingsStore`), in plain forms;
+//! below them the settings jellyfin-web keeps in the browser
+//! (`local_fields`).
 
 use axum::extract::State;
 use axum::http::HeaderMap;
@@ -18,6 +19,7 @@ use leptos::prelude::*;
 
 use crate::app_shell::AppShell;
 use crate::caller::Caller;
+use crate::local_fields;
 use crate::page_error::PageError;
 use crate::page_shell;
 use crate::page_shell::Hydration;
@@ -75,15 +77,22 @@ async fn show(
     let text = caller.translations();
     let title = text.get("Settings");
     let body = move || {
-        let form = match which {
-            SettingsPage::Subtitles => subtitle_form(&store, &cultures, text).into_any(),
-            _ => playback_form(&store, &cultures, text).into_any(),
+        let (form, local) = match which {
+            SettingsPage::Subtitles => (
+                subtitle_form(&store, &cultures, text).into_any(),
+                local_fields::subtitle_fields(text).into_any(),
+            ),
+            _ => (
+                playback_form(&store, &cultures, text).into_any(),
+                local_fields::playback_fields(text).into_any(),
+            ),
         };
         view! {
             <AppShell shell=shell>
                 <h1 class="page-title">{title}</h1>
                 <SettingsNav current=which/>
                 {form}
+                {local}
             </AppShell>
         }
     };
@@ -91,7 +100,7 @@ async fn show(
         title,
         caller,
         options: &state.options,
-        hydration: Hydration::None,
+        hydration: Hydration::Islands,
     };
     Ok(page_shell::render(page, body))
 }

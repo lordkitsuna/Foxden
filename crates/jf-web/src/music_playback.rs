@@ -18,6 +18,8 @@ use web_sys::wasm_bindgen::JsValue;
 
 use crate::base_url;
 use crate::browser_api::Delivery;
+use crate::browser_settings;
+use crate::browser_settings::MediaKind;
 use crate::device_profile::DeviceProfile;
 use crate::instant_mix;
 use crate::media_session;
@@ -720,7 +722,10 @@ async fn ask_server(target: &MusicTarget, id: &str) -> Option<PlaybackPlan> {
         Some(profile) => RequestProfile::Native(profile),
         None => RequestProfile::Browser(DeviceProfile::for_browser(&MediaSupport::detect())),
     };
-    let request = PlaybackInfoRequest::new(profile, 0);
+    let mut request = PlaybackInfoRequest::new(profile, 0);
+    if let Some(limit) = browser_settings::chosen_limit(&target.api, MediaKind::Audio).await {
+        request.max_streaming_bitrate = limit;
+    }
     let path = format!("Items/{id}/PlaybackInfo");
     let answer: PlaybackInfoAnswer = target.api.post_json(&path, &request).await.ok()?;
     let caller = StreamCaller {

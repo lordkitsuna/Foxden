@@ -16,7 +16,7 @@ use crate::playback_info::StreamAnswer;
 use crate::subtitle_track::SubtitleTrack;
 
 /// Where the text size is kept in the browser.
-const SIZE_KEY: &str = "jf-subtitle-size";
+pub const SIZE_KEY: &str = "jf-subtitle-size";
 
 /// The step of the offset buttons, in seconds.
 pub const OFFSET_STEP: f64 = 0.5;
@@ -43,7 +43,19 @@ impl SubtitleSize {
         }
     }
 
-    fn as_key(self) -> &'static str {
+    /// The label's string key (for the server's pages).
+    #[cfg(feature = "ssr")]
+    pub fn label_key(self) -> &'static str {
+        match self {
+            Self::Small => "Small",
+            Self::Normal => "Normal",
+            Self::Large => "Large",
+            Self::Larger => "Larger",
+        }
+    }
+
+    /// The value kept in local storage.
+    pub fn as_key(self) -> &'static str {
         match self {
             Self::Small => "small",
             Self::Normal => "normal",

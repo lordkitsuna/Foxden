@@ -1,0 +1,127 @@
+//! The settings pages' fields kept in the browser (`LocalSettings`): the
+//! streaming limits on the playback page, subtitle burn-in and our text
+//! size on the subtitles page, the display language. Rendered with their
+//! defaults; the island shows the stored values and stores changes.
+
+use leptos::prelude::*;
+
+use crate::browser_settings;
+use crate::browser_settings::MediaKind;
+use crate::browser_settings::QualitySlot;
+use crate::browser_settings::SubtitleBurnIn;
+use crate::caller;
+use crate::caller::Caller;
+use crate::local_settings::LocalSettings;
+use crate::subtitles;
+use crate::subtitles::SubtitleSize;
+use crate::translation_table;
+use crate::translations::Translations;
+
+/// The fields of the playback page: video quality at home and over the
+/// internet, music quality over the internet (jellyfin-web's).
+pub fn playback_fields(text: Translations) -> impl IntoView + use<> {
+    let quality = |media: MediaKind, in_network: bool, label: &'static str| {
+        let slot = QualitySlot { media, in_network };
+        let options = slot
+            .qualities()
+            .iter()
+            .map(|bitrate| {
+                view! { <option value=bitrate.to_string()>{browser_settings::quality_name(*bitrate)}</option> }
+            })
+            .collect_view();
+        view! {
+            <label class="settings-field">
+                {text.get(label)}
+                <select data-quality=slot.name()>
+                    <option value="" selected=true>{text.get("Auto")}</option>
+                    {options}
+                </select>
+            </label>
+        }
+    };
+    local_section(
+        text,
+        view! {
+            <h2>{text.get("HeaderVideoQuality")}</h2>
+            {quality(MediaKind::Video, true, "LabelHomeNetworkQuality")}
+            {quality(MediaKind::Video, false, "LabelInternetQuality")}
+            <h2>{text.get("HeaderMusicQuality")}</h2>
+            {quality(MediaKind::Audio, false, "LabelInternetQuality")}
+        },
+    )
+}
+
+/// The fields of the subtitles page: burn-in, burning in whenever the
+/// server transcodes, the text size.
+pub fn subtitle_fields(text: Translations) -> impl IntoView + use<> {
+    let burn_in = SubtitleBurnIn::ALL
+        .into_iter()
+        .map(|choice| {
+            view! { <option value=choice.as_stored() selected=choice == SubtitleBurnIn::Auto>{text.get(choice.label_key())}</option> }
+        })
+        .collect_view();
+    let sizes = SubtitleSize::ALL
+        .into_iter()
+        .map(|size| {
+            view! { <option value=size.as_key() selected=size == SubtitleSize::Normal>{text.get(size.label_key())}</option> }
+        })
+        .collect_view();
+    local_section(
+        text,
+        view! {
+            <label class="settings-field">
+                {text.get("LabelBurnSubtitles")}
+                <select data-key="subtitleburnin">{burn_in}</select>
+                <span class="settings-hint">{text.get("BurnSubtitlesHelp")}</span>
+            </label>
+            <label class="settings-toggle">
+                <input type="checkbox" data-key="alwaysBurnInSubtitleWhenTranscoding"/>
+                {text.get("AlwaysBurnInSubtitleWhenTranscoding")}
+            </label>
+            <label class="settings-field">
+                {text.get("LabelTextSize")}
+                <select data-key=subtitles::SIZE_KEY>{sizes}</select>
+            </label>
+        },
+    )
+}
+
+/// The display page's language choice, kept as jellyfin-web keeps it
+/// (`{user id}-language`) and in the cookie our pages are rendered by.
+pub fn language_field(caller: &Caller, user_id: &str, text: Translations) -> impl IntoView + use<> {
+    let options = translation_table::LANGUAGE_CHOICES
+        .iter()
+        .map(|(value, name)| view! { <option value=*value>{*name}</option> })
+        .collect_view();
+    let path = caller.base().web("");
+    let path = path.trim_end_matches('/').to_owned();
+    local_section(
+        text,
+        view! {
+            <label class="settings-field">
+                {text.get("LabelDisplayLanguage")}
+                <select
+                    data-key=format!("{user_id}-language")
+                    data-cookie=caller::LANGUAGE_COOKIE
+                    data-cookie-path=path
+                >
+                    <option value="" selected=true>{text.get("Auto")}</option>
+                    {options}
+                </select>
+                <span class="settings-hint">{text.get("LabelDisplayLanguageHelp")}</span>
+            </label>
+        },
+    )
+}
+
+/// The fields' container, with the note that they stay in this browser
+/// and the island.
+fn local_section(text: Translations, fields: impl IntoView) -> impl IntoView {
+    view! {
+        <section class="settings-form local-settings" id="local-settings">
+            <p class="settings-hint">{text.get("RsKeptInThisBrowser")}</p>
+            {fields}
+            <LocalSettings/>
+        </section>
+    }
+}
