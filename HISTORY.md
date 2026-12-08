@@ -3570,3 +3570,20 @@ commit hashes here; `git log --oneline` has them.
 - Checked in headless Chrome: direct play of Matroska H.264 and native
   HLS of an HEVC file (transcoded), the transcode stopped on leaving.
   WASM 222 KB (95 KB gzip), recorded in ADR 0034.
+
+## P15.9b Our MSE loader
+
+- jf-web islands: `hls_playlist` (master's first variant, VOD media
+  playlist with `#EXT-X-MAP`, segment start times, relative addresses),
+  `fmp4_codecs` (RFC 6381 strings from the init segment's sample
+  entries: avc1/avc3, hvc1/hev1, av01, vp09, mp4a with its object type,
+  Opus, fLaC, AC-3/E-AC-3), `hls_loader` (MediaSource and one
+  SourceBuffer, appends awaited on `updateend`, 30 s ahead, 20 s
+  behind, seeks served in segment order, small holes jumped, fetch
+  retries up to 8 s apart, end of stream).
+- The player uses it for HLS where the browser has no native HLS but
+  MSE with fMP4 (`?mse=1` forces it, for testing in Chrome).
+- Checked in headless Chrome on a 4-minute HEVC film transcoded to fMP4
+  HLS: plays, a seek to 2:30 restarts the transcode and plays on, a
+  4-second network drop recovers, the buffer stays bounded (40 segment
+  requests in the run, 5 of them retries while offline). WASM 261 KB.

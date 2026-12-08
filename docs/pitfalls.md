@@ -1049,6 +1049,11 @@ SQL were never affected.
   answers 500. jf-server keeps a copy from before routing
   (`jf_web::keep_api_extensions`, `ApiExtensions`), which `Caller`
   passes on.
+- HLS transcodes restarted for a seek (`-ss ... -noaccurate_seek
+  -copyts`) start their first segment at the keyframe before the seek,
+  seconds before the playlist's time for it. A player that picks the
+  next segment from the buffered end loops on that segment; ours goes on
+  in order after a seek (`hls_loader::feed`).
 - A service worker's scope cannot reach above its script's folder unless
   the script's response says `Service-Worker-Allowed`; `web/sw.js` allows
   the base URL so poster images (`/Items/...`) are cached.

@@ -549,8 +549,10 @@ P15.9 is split into a-f (ADR 0034). P15.9a: the player island asks
 `PlaybackInfo` with a device profile built from the browser's support
 and plays the file or the HLS transcode (natively), reporting what it
 plays.
+P15.9b adds our MSE loader, which plays the server's fMP4 HLS where the
+browser has no native HLS.
 
 ## Next
-P15.9b: our MSE loader for browsers without native HLS (fMP4 HLS:
-playlists, segments with back-pressure and a buffer limit, seeking,
-recovery after network drops); then P15.9c (theatre view and OSD).
+P15.9c: theatre view and OSD (the player fills the window; our controls,
+seek bar with chapters, audio and subtitle menus, keyboard), with a
+WASM size pass (ADR 0034 notes).

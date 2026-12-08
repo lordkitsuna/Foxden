@@ -4,6 +4,9 @@
 
 mod browser_api;
 mod device_profile;
+mod fmp4_codecs;
+mod hls_loader;
+mod hls_playlist;
 mod media_support;
 mod playback_info;
 mod playback_report;

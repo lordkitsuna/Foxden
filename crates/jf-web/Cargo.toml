@@ -54,13 +54,20 @@ uuid = { workspace = true, optional = true }
 wasm-bindgen = { workspace = true, optional = true }
 # Islands' browser calls (compiled on the server too, never run there).
 web-sys = { workspace = true, features = [
+    "AddEventListenerOptions",
     "Document",
     "Element",
+    "EventTarget",
     "Headers",
     "HtmlMediaElement",
+    "Location",
     "MediaSource",
+    "MediaSourceReadyState",
     "RequestInit",
     "Response",
+    "SourceBuffer",
+    "TimeRanges",
+    "Url",
     "Window",
 ] }
 # Awaiting the browser's fetch in islands (compiled on the server too).

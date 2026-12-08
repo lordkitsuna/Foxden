@@ -68,3 +68,13 @@ the WASM package, so its size is measured with each sub-step.
   build +128 KB, gzip +36 KB). A size pass (hand-written JSON for the
   profile, fewer derived deserializers) is worth trying when the OSD
   lands (P15.9c).
+- P15.9b: the MSE loader (`hls_loader`, `hls_playlist`, `fmp4_codecs`)
+  reads the codecs from the init segment: the server's master playlist
+  names the video codec only for copies (as Jellyfin's does). It fetches
+  segments in order, at most 30 s ahead, keeps 20 s behind, and serves a
+  seek by going on in order from the segment the playlist places there:
+  a transcode restarted for a seek starts at the keyframe before it
+  (`-ss -noaccurate_seek -copyts`, as Jellyfin), so that segment's media
+  begins a few seconds early and the seek position is reached one
+  segment later. Small holes between ranges are jumped. Failed fetches
+  retry with a pause growing to 8 s. WASM: 261 KB (119 KB gzip).

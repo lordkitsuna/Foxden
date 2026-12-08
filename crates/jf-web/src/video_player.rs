@@ -2,17 +2,19 @@
 //! the item's backdrop and a play button and loads nothing. Started, it
 //! builds a device profile from what the browser plays, asks the server
 //! how to play (`PlaybackInfo`), plays the file or the HLS transcode
-//! (natively; our MSE loader comes in P15.9b), resumes where the user
+//! (natively, else through our MSE loader, `hls_loader`), resumes where the user
 //! stopped, and reports playback as jellyfin-web does (start, progress
 //! every 10 s and on pause, stop, the transcode ended).
 
 use leptos::ev;
 use leptos::html::Video;
 use leptos::prelude::*;
+use web_sys::HtmlMediaElement;
 
 use crate::browser_api::BrowserApi;
 use crate::browser_api::Delivery;
 use crate::device_profile::DeviceProfile;
+use crate::hls_loader;
 use crate::media_support::MediaSupport;
 use crate::playback_info::PlayMethod;
 use crate::playback_info::PlaybackInfoAnswer;
@@ -69,12 +71,17 @@ pub fn VideoPlayer(target: PlaybackTarget) -> impl IntoView {
     let plan = StoredValue::new(None::<PlaybackPlan>);
     let session = PlaybackSession::new(video, plan);
     let target = StoredValue::new(target);
-    let start = move |_| start_playback(state, video, plan, target.get_value());
+    // Set when the island goes: the MSE loader stops.
+    let stopped = StoredValue::new(false);
+    let start = move |_| start_playback(state, video, plan, target.get_value(), stopped);
     let resume = move |_| seek_to(video, target.with_value(|target| target.start_ticks));
     let leave = window_event_listener(ev::pagehide, move |_| {
         target.with_value(|target| session.stop(target));
     });
-    on_cleanup(move || leave.remove());
+    on_cleanup(move || {
+        leave.remove();
+        stopped.try_set_value(true);
+    });
     let labels = target.with_value(|target| target.labels.clone());
     let message = move || match state.get() {
         PlayerState::NoStream => Some(labels.no_stream.clone()),
@@ -122,16 +129,33 @@ fn start_playback(
     video: NodeRef<Video>,
     plan: StoredValue<Option<PlaybackPlan>>,
     target: PlaybackTarget,
+    stopped: StoredValue<bool>,
 ) {
     if state.get_untracked() != PlayerState::Idle {
         return;
     }
     state.set(PlayerState::Loading);
     leptos::task::spawn_local(async move {
-        let next = match ask_server(&target).await {
+        let support = MediaSupport::detect();
+        let use_loader = !support.native_hls || forced_loader();
+        let next = match ask_server(&target, &support).await {
+            Ok(Some(chosen)) if chosen.is_hls && use_loader && !support.mse_fmp4 => {
+                PlayerState::NoStream
+            }
             Ok(Some(chosen)) => {
                 if let Some(element) = video.get_untracked() {
-                    element.set_src(&chosen.url);
+                    let element: HtmlMediaElement = element.into();
+                    if chosen.is_hls && use_loader {
+                        let url = chosen.url.clone();
+                        let media = element.clone();
+                        leptos::task::spawn_local(async move {
+                            if let Err(error) = hls_loader::play(media, url, stopped).await {
+                                leptos::logging::warn!("HLS loader stopped: {error:?}");
+                            }
+                        });
+                    } else {
+                        element.set_src(&chosen.url);
+                    }
                     drop(element.play());
                 }
                 plan.set_value(Some(chosen));
@@ -144,12 +168,21 @@ fn start_playback(
     });
 }
 
+/// Whether the page asks for our loader even where HLS is native
+/// (`?mse=1`, for testing it in browsers that have both).
+fn forced_loader() -> bool {
+    web_sys::window()
+        .and_then(|window| window.location().search().ok())
+        .is_some_and(|query| query.contains("mse=1"))
+}
+
 /// Asks the server how to play `target` in this browser; `Ok(None)` when
 /// nothing it offers plays here.
-async fn ask_server(target: &PlaybackTarget) -> Result<Option<PlaybackPlan>, ()> {
-    let support = MediaSupport::detect();
-    let request =
-        PlaybackInfoRequest::new(DeviceProfile::for_browser(&support), target.start_ticks);
+async fn ask_server(
+    target: &PlaybackTarget,
+    support: &MediaSupport,
+) -> Result<Option<PlaybackPlan>, ()> {
+    let request = PlaybackInfoRequest::new(DeviceProfile::for_browser(support), target.start_ticks);
     let path = format!("Items/{}/PlaybackInfo", target.item_id);
     let answer: PlaybackInfoAnswer = target.api.post_json(&path, &request).await.map_err(drop)?;
     let caller = StreamCaller {
@@ -157,9 +190,7 @@ async fn ask_server(target: &PlaybackTarget) -> Result<Option<PlaybackPlan>, ()>
         device_id: &target.device_id,
         api_key: &target.api_key,
     };
-    let plan = PlaybackPlan::choose(&answer, caller);
-    // HLS without native support waits for our loader (P15.9b).
-    Ok(plan.filter(|plan| !plan.is_hls || support.native_hls))
+    Ok(PlaybackPlan::choose(&answer, caller))
 }
 
 /// The reports of one playback.
