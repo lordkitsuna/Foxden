@@ -606,6 +606,63 @@ async fn home_rows_follow_playback(pool: PgPool) {
     assert!(!home.contains("Continue Watching"), "no longer tracked");
 }
 
+/// The home screen settings: sections in the order and choice the user
+/// saves, kept where jellyfin-web keeps them, and the merged row.
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn home_sections_follow_the_settings(pool: PgPool) {
+    let f = fixture(pool).await;
+    let form = "username=erin&password=secret";
+    let signed_in = send(&f, "POST", "/web/login", None, Some(form)).await;
+    let cookie = cookies(&signed_in, "/web").join("; ");
+    let token = cookies(&signed_in, "/web")[0]
+        .trim_start_matches("jf_token=")
+        .to_owned();
+    let home = page_text(&f, &cookie, "/web/").await;
+    let position = |page: &str, text: &str| page.find(text).unwrap_or(usize::MAX);
+    assert!(
+        position(&home, "My Media") < position(&home, "Recently Added in Movies"),
+        "jellyfin-web's default order: {home}"
+    );
+    assert!(home.contains("href=\"web/settings/home\""), "{home}");
+    let settings = page_text(&f, &cookie, "/web/settings/home").await;
+    for expected in [
+        "id=\"home-section-order\"",
+        "value=\"nextup\"",
+        "Continue Listening",
+    ] {
+        assert!(settings.contains(expected), "{expected}: {settings}");
+    }
+
+    let saved = send(
+        &f,
+        "POST",
+        "/web/settings/home",
+        Some(&cookie),
+        Some("order=latestmedia&show=latestmedia&order=smalllibrarytiles&show=smalllibrarytiles&order=resume&merge=true"),
+    )
+    .await;
+    assert_eq!(location(&saved), "/web/", "back home");
+    let home = page_text(&f, &cookie, "/web/").await;
+    assert!(
+        position(&home, "Recently Added in Movies") < position(&home, "My Media"),
+        "the saved order: {home}"
+    );
+    let request = Request::get("/DisplayPreferences/usersettings?client=emby")
+        .header(
+            header::AUTHORIZATION,
+            format!("MediaBrowser Token=\"{token}\""),
+        )
+        .body(Body::empty())
+        .expect("request");
+    let answer = f.app.clone().oneshot(request).await.expect("infallible");
+    let preferences: serde_json::Value = serde_json::from_str(&text(answer).await).expect("JSON");
+    let custom = &preferences["CustomPrefs"];
+    assert_eq!(custom["homesection0"], "latestmedia");
+    assert_eq!(custom["homesection1"], "smalllibrarytiles");
+    assert_eq!(custom["homesection2"], "none", "unticked");
+    assert_eq!(custom["rsmergeresumenextup"], "true");
+}
+
 /// An item's page: details, people, and the played and favourite forms,
 /// which change the user's data and return to the page.
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]

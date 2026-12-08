@@ -598,6 +598,9 @@ P15.11 is split into a-c. P15.11a gives the home page's Continue
 Watching and Next Up cards a menu: "Mark played" and "Stop tracking this
 series" (or "Remove from Continue Watching"), posted in place.
 
+P15.11b adds the home screen settings page: sections chosen and
+ordered by dragging, stored as jellyfin-web stores them, and an optional
+merged Continue Watching and Next Up row (ADR 0037).
+
 ## Next
-P15.11b: home sections chosen and ordered with drag and drop, and the
-optional merged Continue Watching and Next Up row (PLAN).
+P15.11c: keyboard shortcuts (PLAN).

@@ -39,6 +39,7 @@ DeathDateValue
 Descending
 Director
 Directors
+Down
 Editor
 Engineer
 Episodes
@@ -51,13 +52,18 @@ Fullscreen
 Genre
 Genres
 GuestStar
+HeaderActiveRecordings
 HeaderAppearsOn
 HeaderCastAndCrew
+HeaderContinueListening
+HeaderContinueReading
 HeaderContinueWatching
 HeaderGuestCast
+HeaderLatestMedia
 HeaderLibraries
 HeaderMoreLikeThis
 HeaderMyMedia
+HeaderMyMediaSmall
 HeaderNextEpisodePlayingInValue
 HeaderOtherItems
 HeaderPlaybackError
@@ -86,6 +92,7 @@ Larger
 LatestFromLibrary
 Letterer
 ListPaging
+LiveTV
 Lyricist
 MarkPlayed
 MediaSegmentSkipPrompt
@@ -104,6 +111,7 @@ Mute
 Name
 Next
 NextUp
+None
 Normal
 Off
 OptionCommunityRating
@@ -138,6 +146,7 @@ RepeatAll
 RepeatOne
 Rewind
 Runtime
+Save
 Series
 Shows
 Shuffle
@@ -153,6 +162,7 @@ Translator
 Unknown
 Unmute
 Unplayed
+Up
 ValueDiscNumber
 ValueMinutes
 ValueSongCount

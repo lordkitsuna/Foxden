@@ -35,6 +35,7 @@
  "Descending": "ডিসেন্ডিং",
  "Director": "পরিচালক",
  "Directors": "পরিচালকবৃন্দ",
+ "Down": "নিচে",
  "Engineer": "শব্দ প্রকৌশলী",
  "Episodes": "পর্বগুলি",
  "ExitFullscreen": "ফুল-স্ক্রিন বন্ধ করুন",
@@ -45,5 +46,6 @@
  "Fullscreen": "ফুল-স্ক্রিন",
  "Genre": "ধরণ",
  "Genres": "ধরণগুলি",
- "GuestStar": "অতিথি তারকা"
+ "GuestStar": "অতিথি তারকা",
+ "HeaderActiveRecordings": "সক্রিয় রেকর্ডিং"
 }

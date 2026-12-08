@@ -38,6 +38,7 @@ mod playback_session;
 mod player;
 mod player_osd;
 mod poster_grid;
+mod section_order;
 mod segment_skipper;
 mod subtitle_track;
 mod subtitles;
@@ -69,11 +70,15 @@ mod episode_list;
 #[cfg(feature = "ssr")]
 mod genre_tile;
 #[cfg(feature = "ssr")]
+mod home_layout;
+#[cfg(feature = "ssr")]
 mod home_page;
 #[cfg(feature = "ssr")]
 mod home_rows;
 #[cfg(feature = "ssr")]
 mod home_sections;
+#[cfg(feature = "ssr")]
+mod home_settings_page;
 #[cfg(feature = "ssr")]
 mod icon;
 #[cfg(feature = "ssr")]

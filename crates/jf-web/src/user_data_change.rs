@@ -118,7 +118,7 @@ async fn apply(
 /// Whether the browser says the form came from another site. The
 /// sign-in cookie is `SameSite=Lax`, so such a post carries no token
 /// anyway; this refuses it before the API is asked.
-fn is_cross_site(headers: &HeaderMap) -> bool {
+pub fn is_cross_site(headers: &HeaderMap) -> bool {
     headers
         .get("sec-fetch-site")
         .is_some_and(|site| site.as_bytes() == b"cross-site")

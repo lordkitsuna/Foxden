@@ -79,6 +79,7 @@ web-sys = { workspace = true, features = [
     "MediaSource",
     "MediaSourceReadyState",
     "MouseEvent",
+    "PointerEvent",
     "RequestInit",
     "Response",
     "SourceBuffer",

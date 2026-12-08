@@ -22,6 +22,7 @@ use crate::asset;
 use crate::base_path::BasePath;
 use crate::caller::Caller;
 use crate::home_page;
+use crate::home_settings_page;
 use crate::item_page;
 use crate::library_page;
 use crate::login_page;
@@ -65,6 +66,10 @@ pub fn web_router(api: Router, site_dir: &Path) -> Router {
             routing::get(item_page::show),
         )
         .merge(user_data_routes())
+        .route(
+            &format!("{ROOT}/settings/home"),
+            routing::get(home_settings_page::show).post(home_settings_page::save),
+        )
         .route(
             &format!("{ROOT}/login"),
             routing::get(login_page::show).post(login_page::submit),

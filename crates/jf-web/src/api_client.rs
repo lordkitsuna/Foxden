@@ -72,6 +72,19 @@ impl ApiClient {
         Ok(serde_json::from_slice(&answer)?)
     }
 
+    /// `POST path` with a JSON body, the answer ignored.
+    pub async fn post_ignoring_answer<B: Serialize>(
+        &self,
+        caller: &Caller,
+        path: &str,
+        body: &B,
+    ) -> Result<(), ApiFailure> {
+        let json = serde_json::to_vec(body)?;
+        self.send(caller, Method::POST, path, Body::from(json))
+            .await?;
+        Ok(())
+    }
+
     /// `POST path` without a body, the answer ignored.
     pub async fn post_empty(&self, caller: &Caller, path: &str) -> Result<(), ApiFailure> {
         self.send(caller, Method::POST, path, Body::empty()).await?;

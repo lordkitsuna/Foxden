@@ -34,6 +34,7 @@
  "Descending": "Niður",
  "Director": "Leikstjóri",
  "Directors": "Leikstjórar",
+ "Down": "Niður",
  "Episodes": "Þættir",
  "Favorites": "Uppáhalds",
  "Folders": "Möppur",
@@ -41,6 +42,7 @@
  "Genres": "Stefnur",
  "HeaderAppearsOn": "Birtist á",
  "HeaderCastAndCrew": "Leikarar og Áhöfn",
+ "HeaderContinueListening": "Halda áfram að hlusta",
  "HeaderContinueWatching": "Halda áfram að horfa",
  "HeaderUser": "Notandi",
  "HeaderVideos": "Myndbönd",
@@ -67,6 +69,7 @@
  "Repeat": "Endurtaka",
  "RepeatAll": "Endurtaka allt",
  "Rewind": "Spóla til baka",
+ "Save": "Vista",
  "Series": "Seríur",
  "Shows": "Þættir",
  "Shuffle": "Stokka",
@@ -74,6 +77,7 @@
  "Subtitles": "Skjátexti",
  "Trailers": "Sýnishorn",
  "Unplayed": "Óspilað",
+ "Up": "Upp",
  "ValueSongCount": "{0} lög",
  "ValueSpecialEpisodeName": "Sérstaktur - {0}"
 }

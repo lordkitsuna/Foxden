@@ -8,7 +8,6 @@ use crate::app_shell::AppShell;
 use crate::caller::Caller;
 use crate::home_rows::HomeRows;
 use crate::home_sections::HomeSections;
-use crate::library_tile::LibraryTile;
 use crate::page_error::PageError;
 use crate::page_shell;
 use crate::page_shell::Hydration;
@@ -35,13 +34,10 @@ pub async fn show(State(state): State<WebState>, caller: Caller) -> Result<Respo
         view! {
             <AppShell shell=shell>
                 <h1 class="visually-hidden">{text.get("Home")}</h1>
-                <section class="row">
-                    <h2 class="section-title">{text.get("HeaderMyMedia")}</h2>
-                    <div class="scroller tiles">
-                        {views.into_iter().map(|view| view! { <LibraryTile view=view/> }).collect_view()}
-                    </div>
-                </section>
-                <HomeRows sections=sections/>
+                <HomeRows sections=sections views=views/>
+                <p class="home-tools">
+                    <a class="button secondary" href="web/settings/home">{text.get("RsEditHome")}</a>
+                </p>
                 {live.map(|socket| view! { <div hidden=true data-live-socket=socket></div> })}
             </AppShell>
             <script inner_html=LEGACY_LINKS></script>

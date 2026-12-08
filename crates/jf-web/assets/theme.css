@@ -556,3 +556,17 @@ body:has(.now-playing:not([hidden])) .music-bar { backdrop-filter: none; backgro
 .np-chip { padding: 6px 12px; border: 1px solid rgb(255 255 255 / 0.18); border-radius: 999px; background: none; color: inherit; font: inherit; font-size: 0.85rem; cursor: pointer; }
 .np-chip:hover { background: rgb(255 255 255 / 0.08); }
 .np-chip[aria-pressed="true"] { border-color: transparent; background: rgb(108 92 255 / 0.35); }
+
+/* Home screen settings (P15.11b). */
+.home-tools { margin: 8px 0 24px; }
+.library-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.settings-form { display: flex; flex-direction: column; align-items: flex-start; gap: 16px; max-width: 560px; }
+.settings-hint { margin: 0; color: var(--muted); }
+.section-order { list-style: none; margin: 0; padding: 0; width: 100%; display: flex; flex-direction: column; gap: 6px; }
+.section-choice { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg-raised); }
+.section-choice label { flex: 1; display: flex; align-items: center; gap: 10px; cursor: pointer; }
+.section-choice .icon-button { width: 32px; height: 32px; }
+.section-choice.dragging { opacity: 0.6; box-shadow: var(--shadow); }
+.drag-handle { width: 16px; height: 24px; cursor: grab; touch-action: none; background: radial-gradient(circle, currentColor 1.5px, transparent 1.6px) 0 0 / 8px 8px; opacity: 0.5; }
+.settings-toggle { display: flex; align-items: center; gap: 10px; cursor: pointer; }
+

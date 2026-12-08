@@ -3871,3 +3871,21 @@ commit hashes here; `git log --oneline` has them.
 - Tests: the home rows test checks the menu and that hiding empties
   Continue Watching; `.agent-tmp/web/card-menu.mjs` in headless Chrome
   (Next Up moved from S1:E4 to S2:E1, then the row went; both undone).
+
+## P15.11b Home screen sections
+
+- jf-web: `HomeLayout` reads and writes jellyfin-web's `homesection0`..
+  `homesection9` (`usersettings` display preferences, client `emby`)
+  with its defaults and rules, plus our `rsmergeresumenextup`
+  (ADR 0037). `HomeSections` loads only the rows the layout shows (new:
+  Continue Listening and Reading); `HomeRows` renders them in order,
+  with "My Media (small)" as buttons and the merged row in the first of
+  Continue Watching and Next Up. New page `/web/settings/home` (GET, and
+  a POST form saving through `POST /DisplayPreferences/usersettings`),
+  linked from the home page; `SectionOrder`, a lazy island with no view
+  of its own, reorders the list by dragging a handle (pointer events) or
+  with arrow buttons (3.9 KB chunk; the main module grew 3 KB to 170 KB).
+- Tests: `home_sections_follow_the_settings` (default order, saved order,
+  stored keys); unit tests for the layout, the form and the merged row;
+  `.agent-tmp/web/home-sections.mjs` in headless Chrome (drag, arrow,
+  untick, merge, save, reload; settings restored).
