@@ -14,6 +14,7 @@ use crate::card_picture::Loading;
 use crate::item_image;
 use crate::item_name;
 use crate::item_name::ParentInfo;
+use crate::spoiler_protection::SpoilerProtection;
 use crate::translations::Translations;
 
 /// Which picture a wide card shows for an episode.
@@ -40,7 +41,8 @@ pub fn WideCard(
     let own = (art == CardArt::Own)
         .then(|| item_image::own_primary(&item))
         .flatten();
-    let image = own.or_else(|| item_image::landscape(&item));
+    let image =
+        SpoilerProtection::current().image(&item, own.or_else(|| item_image::landscape(&item)));
     let placeholder = image
         .as_ref()
         .and_then(|image| image.placeholder.clone())

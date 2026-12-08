@@ -22,6 +22,7 @@ use crate::player::PlaybackTarget;
 use crate::player::PlayerLabels;
 use crate::player::SkipSegment;
 use crate::settings_store::SettingsStore;
+use crate::spoiler_protection::SpoilerProtection;
 use crate::subtitles::SubtitleSize;
 use crate::translations::Translations;
 
@@ -38,10 +39,18 @@ pub async fn load(
     let text = caller.translations();
     let (segments, next, settings) = futures_util::join!(
         segments(api, caller, item, text),
-        next_episode(api, caller, item, text),
+        episode_after(api, caller, item),
         SettingsStore::load(api, caller),
     );
     let (segments, next, settings) = (segments?, next?, settings?);
+    let spoilers = SpoilerProtection::from_prefs(&settings.preferences.custom_prefs);
+    let next = next.map(|episode| NextEpisode {
+        href: format!("web/item/{}", episode.id),
+        title: item_name::display_name(&episode, ParentInfo::Omit, text),
+        image: spoilers
+            .image(&episode, item_image::landscape(&episode))
+            .map(|image| image.src(480)),
+    });
     let mut chapters = Vec::new();
     for chapter in item.chapters.iter().flatten() {
         chapters.push(ChapterMark {
@@ -122,12 +131,11 @@ fn type_name_key(kind: MediaSegmentType) -> Option<&'static str> {
 
 /// The episode after `item` in its series
 /// (`GET /Shows/{seriesId}/Episodes?adjacentTo=`), if `item` is one.
-async fn next_episode(
+async fn episode_after(
     api: &ApiClient,
     caller: &Caller,
     item: &BaseItemDto,
-    text: Translations,
-) -> Result<Option<NextEpisode>, ApiFailure> {
+) -> Result<Option<BaseItemDto>, ApiFailure> {
     let Some(series_id) = item
         .series_id
         .filter(|_| item.r#type == BaseItemKind::Episode)
@@ -144,11 +152,7 @@ async fn next_episode(
         .iter()
         .position(|episode| episode.id == item.id)
         .and_then(|index| answer.items.get(index + 1));
-    Ok(after.map(|episode| NextEpisode {
-        href: format!("web/item/{}", episode.id),
-        title: item_name::display_name(episode, ParentInfo::Omit, text),
-        image: item_image::landscape(episode).map(|image| image.src(480)),
-    }))
+    Ok(after.cloned())
 }
 
 /// The player's words.

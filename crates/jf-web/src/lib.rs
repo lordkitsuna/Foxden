@@ -165,6 +165,8 @@ mod shell_data;
 #[cfg(feature = "ssr")]
 mod song_table;
 #[cfg(feature = "ssr")]
+mod spoiler_protection;
+#[cfg(feature = "ssr")]
 mod track_list;
 #[cfg(feature = "ssr")]
 mod translation_table;

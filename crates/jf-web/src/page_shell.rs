@@ -15,6 +15,7 @@ use leptos::prelude::*;
 
 use crate::asset;
 use crate::caller::Caller;
+use crate::spoiler_protection::SpoilerProtection;
 
 /// Whether a page loads the WASM package.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -25,6 +26,17 @@ pub enum Hydration {
     Islands,
 }
 
+impl Hydration {
+    /// `Islands` when a page `has_islands`, else `None`.
+    pub fn needed_by(has_islands: bool) -> Self {
+        if has_islands {
+            Self::Islands
+        } else {
+            Self::None
+        }
+    }
+}
+
 /// What a page's head needs.
 #[derive(Debug, Clone, Copy)]
 pub struct Page<'a> {
@@ -32,6 +44,8 @@ pub struct Page<'a> {
     pub caller: &'a Caller,
     pub options: &'a LeptosOptions,
     pub hydration: Hydration,
+    /// The user's spoiler protection, provided to the components.
+    pub spoilers: SpoilerProtection,
 }
 
 /// The view `body` builds, in `page`'s document. Views are built inside
@@ -41,6 +55,7 @@ pub fn render<V: IntoView + 'static>(page: Page<'_>, body: impl FnOnce() -> V) -
     let owner = Owner::new_root(Some(Arc::new(context)));
     let html = owner.with(|| {
         provide_context(page.caller.translations());
+        provide_context(page.spoilers);
         document(page, body()).to_html()
     });
     let mut response = Html(format!("<!DOCTYPE html>{html}")).into_response();

@@ -14,6 +14,7 @@ use crate::item_hero;
 use crate::item_image;
 use crate::item_name;
 use crate::item_name::ParentInfo;
+use crate::spoiler_protection::SpoilerProtection;
 use crate::translations::Translations;
 
 /// The episodes of the season whose page is `season_page` (its path
@@ -31,7 +32,11 @@ pub fn EpisodeList(episodes: Vec<BaseItemDto>, season_page: String) -> impl Into
 fn EpisodeRow(episode: BaseItemDto, season_page: String) -> impl IntoView {
     let text = expect_context::<Translations>();
     let href = format!("web/item/{}", episode.id);
-    let image = item_image::own_primary(&episode).or_else(|| item_image::landscape(&episode));
+    let spoilers = SpoilerProtection::current();
+    let image = spoilers.image(
+        &episode,
+        item_image::own_primary(&episode).or_else(|| item_image::landscape(&episode)),
+    );
     let placeholder = image
         .as_ref()
         .and_then(|image| image.placeholder.clone())
@@ -56,10 +61,24 @@ fn EpisodeRow(episode: BaseItemDto, season_page: String) -> impl IntoView {
             .clone()
             .filter(|rating| !rating.is_empty()),
     );
+    let hides_overview = spoilers.hides(&episode);
     let overview = episode
         .overview
         .clone()
-        .filter(|overview| !overview.is_empty());
+        .filter(|overview| !overview.is_empty())
+        .map(|overview| {
+            if hides_overview {
+                view! {
+                    <details class="spoiler">
+                        <summary>{text.get("RsShowDescription")}</summary>
+                        <p class="episode-overview">{overview}</p>
+                    </details>
+                }
+                .into_any()
+            } else {
+                view! { <p class="episode-overview">{overview}</p> }.into_any()
+            }
+        });
     let mark = played.map(|played| {
         let title = if played {
             text.get("Played")
@@ -81,7 +100,7 @@ fn EpisodeRow(episode: BaseItemDto, season_page: String) -> impl IntoView {
             <div class="episode-text">
                 <h3><a href=href>{name}</a></h3>
                 <div class="facts-line">{facts.into_iter().map(|fact| view! { <span>{fact}</span> }).collect_view()}</div>
-                {overview.map(|overview| view! { <p class="episode-overview">{overview}</p> })}
+                {overview}
             </div>
             {mark}
         </li>

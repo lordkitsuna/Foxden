@@ -3,6 +3,7 @@
 
 use jf_model::generated::objects::BaseItemDto;
 use jf_model::generated::objects::BaseItemDtoQueryResult;
+use jf_model::generated::objects::DisplayPreferencesDto;
 use jf_model::generated::objects::UserDto;
 
 use crate::api_client::ApiClient;
@@ -10,8 +11,10 @@ use crate::api_client::ApiFailure;
 use crate::asset;
 use crate::browser_api::BrowserApi;
 use crate::caller::Caller;
+use crate::home_layout;
 use crate::music_player::MusicLabels;
 use crate::music_player::MusicTarget;
+use crate::spoiler_protection::SpoilerProtection;
 
 /// The shell's data.
 #[derive(Debug, Clone)]
@@ -24,6 +27,8 @@ pub struct ShellData {
     pub views: Vec<BaseItemDto>,
     /// Libraries the user left out of the home page's Latest rows.
     pub latest_excludes: Vec<String>,
+    /// The user's spoiler protection (ADR 0039).
+    pub spoilers: SpoilerProtection,
     /// Where the page belongs, highlighted in the drawer.
     pub section: Section,
     /// The music player's props, when the shell shows it (a music page,
@@ -45,8 +50,15 @@ pub enum Section {
 impl ShellData {
     /// Loads the user and their libraries.
     pub async fn load(api: &ApiClient, caller: &Caller) -> Result<Self, ApiFailure> {
-        let user: UserDto = api.get(caller, "/Users/Me").await?;
-        let views: BaseItemDtoQueryResult = api.get(caller, "/UserViews").await?;
+        let (user, views, preferences) = futures_util::join!(
+            api.get::<UserDto>(caller, "/Users/Me"),
+            api.get::<BaseItemDtoQueryResult>(caller, "/UserViews"),
+            api.get::<DisplayPreferencesDto>(caller, home_layout::PREFERENCES_PATH),
+        );
+        let (user, views) = (user?, views?);
+        let spoilers = preferences
+            .map(|preferences| SpoilerProtection::from_prefs(&preferences.custom_prefs))
+            .unwrap_or_default();
         let latest_excludes = user
             .configuration
             .map(|configuration| configuration.latest_items_excludes)
@@ -65,6 +77,7 @@ impl ShellData {
             user_id,
             user_name: user.name.unwrap_or_default(),
             views: views.items,
+            spoilers,
             section: Section::Home,
         })
     }

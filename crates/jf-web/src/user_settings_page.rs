@@ -77,6 +77,7 @@ async fn show(
     let cultures = cultures?;
     let text = caller.translations();
     let title = text.get("Settings");
+    let spoilers = shell.spoilers;
     let body = move || {
         let (form, local) = match which {
             SettingsPage::Subtitles => (
@@ -102,6 +103,7 @@ async fn show(
         caller,
         options: &state.options,
         hydration: Hydration::Islands,
+        spoilers,
     };
     Ok(page_shell::render(page, body))
 }

@@ -42,6 +42,20 @@ impl CardImage {
         }
     }
 
+    /// Whether this is a picture of `owner` itself.
+    pub fn is_of(&self, owner: &JfGuid) -> bool {
+        self.address.starts_with(&format!("Items/{owner}/"))
+    }
+
+    /// The same picture blurred by the server (the image API's `blur`).
+    #[must_use]
+    pub fn blurred(self, radius: u32) -> Self {
+        Self {
+            address: format!("{}&blur={radius}", self.address),
+            ..self
+        }
+    }
+
     /// The address at `width` pixels.
     pub fn src(&self, width: u32) -> String {
         format!("{}&fillWidth={width}", self.address)

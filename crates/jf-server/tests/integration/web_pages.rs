@@ -1094,6 +1094,77 @@ async fn save_show(f: &Fixture) -> [ItemId; 4] {
     [series.id, season.id, episode_ids[0], episode_ids[1]]
 }
 
+/// Spoiler protection (P15.12f, ADR 0039): set on the display page,
+/// unstarted episodes' descriptions fold away on the season and episode
+/// pages; a played episode's stays open.
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn spoiler_protection_folds_unwatched_descriptions(pool: PgPool) {
+    let f = fixture(pool).await;
+    let [_, season, first, second] = save_show(&f).await;
+    let signed_in = send(
+        &f,
+        "POST",
+        "/web/login",
+        None,
+        Some("username=erin&password=secret"),
+    )
+    .await;
+    let cookie = cookies(&signed_in, "/web").join("; ");
+    let page = |id: ItemId| format!("/web/item/{}", id.as_uuid().simple());
+    let folded = |number: i32| {
+        format!(
+            "<details class=\"spoiler\"><summary>Show description</summary><p class=\"episode-overview\">Night {number} goes wrong.</p>"
+        )
+    };
+    let season_page = page_text(&f, &cookie, &page(season)).await;
+    assert!(
+        !season_page.contains("class=\"spoiler\""),
+        "off by default: {season_page}"
+    );
+    let saved = send(
+        &f,
+        "POST",
+        "/web/settings/display",
+        Some(&cookie),
+        Some("spoilers=true"),
+    )
+    .await;
+    assert_eq!(location(&saved), "/web/settings/display");
+    let display = page_text(&f, &cookie, "/web/settings/display").await;
+    assert!(
+        display.contains("name=\"spoilers\" value=\"true\" checked"),
+        "{display}"
+    );
+    let season_page = page_text(&f, &cookie, &page(season)).await;
+    for number in [1, 2] {
+        assert!(
+            season_page.contains(&folded(number)),
+            "episode {number}: {season_page}"
+        );
+    }
+    let played = format!("{}/played", page(first));
+    send(&f, "POST", &played, Some(&cookie), Some("value=true")).await;
+    let season_page = page_text(&f, &cookie, &page(season)).await;
+    assert!(
+        !season_page.contains(&folded(1)) && season_page.contains("Night 1 goes wrong."),
+        "a played episode's description stays open: {season_page}"
+    );
+    assert!(season_page.contains(&folded(2)), "{season_page}");
+    let episode_page = page_text(&f, &cookie, &page(second)).await;
+    assert!(
+        episode_page.contains(
+            "<details class=\"spoiler\"><summary>Show description</summary><div class=\"overview\">"
+        ),
+        "{episode_page}"
+    );
+    send(&f, "POST", "/web/settings/display", Some(&cookie), Some("")).await;
+    let season_page = page_text(&f, &cookie, &page(season)).await;
+    assert!(
+        !season_page.contains("class=\"spoiler\""),
+        "off again: {season_page}"
+    );
+}
+
 /// Series, season and episode pages: seasons with their years, the
 /// episodes' crew, the episode list with played toggles that return to
 /// the season, links between them.

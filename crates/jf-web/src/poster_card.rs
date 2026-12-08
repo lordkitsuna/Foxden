@@ -10,6 +10,7 @@ use crate::card_picture::CardPicture;
 use crate::card_picture::Loading;
 use crate::item_image;
 use crate::item_link;
+use crate::spoiler_protection::SpoilerProtection;
 use crate::translations::Translations;
 
 /// One card of a poster grid.
@@ -22,7 +23,7 @@ pub fn PosterCard(
     let aspect = item
         .primary_image_aspect_ratio
         .unwrap_or_else(|| default_aspect(item.r#type));
-    let image = item_image::portrait(&item);
+    let image = SpoilerProtection::current().image(&item, item_image::portrait(&item));
     let placeholder = image
         .as_ref()
         .and_then(|image| image.placeholder.clone())

@@ -30,6 +30,7 @@ pub async fn show(State(state): State<WebState>, caller: Caller) -> Result<Respo
     let live = caller
         .token()
         .map(|token| format!("socket?api_key={token}&deviceId={}", caller.device_id()));
+    let spoilers = shell.spoilers;
     let body = move || {
         view! {
             <AppShell shell=shell>
@@ -48,6 +49,7 @@ pub async fn show(State(state): State<WebState>, caller: Caller) -> Result<Respo
         caller: &caller,
         options: &state.options,
         hydration: Hydration::None,
+        spoilers,
     };
     Ok(page_shell::render(page, body))
 }

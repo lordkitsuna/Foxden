@@ -26,6 +26,7 @@ use crate::login_page::LoginQuery;
 use crate::page_shell;
 use crate::page_shell::Hydration;
 use crate::page_shell::Page;
+use crate::spoiler_protection::SpoilerProtection;
 use crate::web_state::WebState;
 
 /// Seconds between checks, and how long a code is waited on.
@@ -147,6 +148,7 @@ fn code_page(state: &WebState, caller: &Caller, code: &str) -> Response {
         caller,
         options: &state.options,
         hydration: Hydration::None,
+        spoilers: SpoilerProtection::default(),
     };
     page_shell::render(page, body).into_response()
 }

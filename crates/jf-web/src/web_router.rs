@@ -114,7 +114,7 @@ fn personal_routes() -> Router<WebState> {
         )
         .route(
             &format!("{ROOT}/settings/display"),
-            routing::get(display_settings_page::show),
+            routing::get(display_settings_page::show).post(display_settings_page::save),
         )
         .route(
             &format!("{ROOT}/settings/home"),

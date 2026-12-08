@@ -76,11 +76,7 @@ pub async fn show(
     } else {
         shell
     };
-    let hydration = if target.is_some() || shell.music.is_some() {
-        Hydration::Islands
-    } else {
-        Hydration::None
-    };
+    let hydration = Hydration::needed_by(target.is_some() || shell.music.is_some());
     let title = item.name.clone().unwrap_or_default();
     let mut actions = ActionState::from_item(&item, target.is_some());
     if let Some(queue) = music_queue {
@@ -95,6 +91,7 @@ pub async fn show(
         music,
         groups,
     } = sections;
+    let spoilers = shell.spoilers;
     let body = move || {
         view! {
             <AppShell shell=shell>
@@ -114,6 +111,7 @@ pub async fn show(
         caller: &caller,
         options: &state.options,
         hydration,
+        spoilers,
     };
     Ok(page_shell::render(page, body))
 }

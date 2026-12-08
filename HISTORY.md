@@ -4037,3 +4037,27 @@ commit hashes here; `git log --oneline` has them.
   the second ends and playback stops there with the timer off; played
   states restored); keys, settings, select and wasm-loads rerun.
 
+## P15.12f Spoiler protection
+- jellyfin-web has none (its only "spoilers" is a SyncPlay comment), so
+  it is ours: ADR 0039.
+- One setting per user, `rsspoilerprotection` in the `usersettings`
+  display preferences, set by a plain form on the Display settings page
+  (`POST /web/settings/display`). `ShellData` loads it with the user and
+  views; `Page` carries it and `page_shell` provides it to components
+  (`SpoilerProtection::current`).
+- An episode neither played nor started is protected: its own pictures
+  are asked with the image API's `blur` (`CardImage::is_of`, `blurred`),
+  in poster and wide cards, the episode list, the episode's hero and the
+  player's "Up next" card (series or season art stays sharp); its
+  description folds behind "Show description" (`<details>`) in the
+  episode list and on its page.
+- `playback_target` now loads the next episode's DTO and builds the card
+  after the settings; `Hydration::needed_by`.
+- Tests: `spoiler_protection_folds_unwatched_descriptions` (off by
+  default, on, a played episode left open, the episode page, off again);
+  unit tests of the rule and the blurred address;
+  `.agent-tmp/web/spoilers.mjs` (blurred still and folded text on the
+  unstarted episode only, opening one, the episode page, Up next using
+  series art, off again); keys, settings, select, sleep (its restore now
+  waits for the last report) and wasm-loads rerun.
+

@@ -23,6 +23,7 @@ use crate::item_image;
 use crate::item_image::CardImage;
 use crate::item_name;
 use crate::item_name::ParentInfo;
+use crate::spoiler_protection::SpoilerProtection;
 use crate::translations::Translations;
 
 const TICKS_PER_MINUTE: i64 = 600_000_000;
@@ -52,12 +53,19 @@ enum Fact {
 pub fn ItemHero(item: BaseItemDto, actions: ActionState) -> impl IntoView {
     let text = expect_context::<Translations>();
     let is_episode = item.r#type == BaseItemKind::Episode;
-    let still = is_episode.then(|| item_image::own_primary(&item)).flatten();
-    let poster = still
-        .is_none()
-        .then(|| item_image::portrait(&item))
-        .flatten();
-    let backdrop = item_image::backdrop(&item);
+    let spoilers = SpoilerProtection::current();
+    let still = spoilers.image(
+        &item,
+        is_episode.then(|| item_image::own_primary(&item)).flatten(),
+    );
+    let poster = spoilers.image(
+        &item,
+        still
+            .is_none()
+            .then(|| item_image::portrait(&item))
+            .flatten(),
+    );
+    let backdrop = spoilers.image(&item, item_image::backdrop(&item));
     let logo = item_image::logo(&item);
     let facts = facts(&item, text);
     let name = name_block(&item, logo, text);

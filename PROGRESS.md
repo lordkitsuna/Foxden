@@ -629,5 +629,10 @@ lazy island, `/web/items/played`).
 P15.12e adds the sleep timer (ADR 0038): the player's menu stops
 playback after this or the next few episodes, counted per tab.
 
+P15.12f adds spoiler protection (ADR 0039, Display settings): unstarted
+episodes' own pictures come blurred from the server and their
+descriptions fold away. P15.12 is done.
+
 ## Next
-P15.12f: spoiler protection (ours, ADR; PLAN).
+P15.13: startup wizard and admin dashboard (split it into sub-steps in
+PLAN first); then the M5 check-in with the user.

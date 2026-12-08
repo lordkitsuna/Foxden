@@ -96,12 +96,14 @@ pub async fn show(
         items,
         narrowed_by,
     };
+    let spoilers = shell.spoilers;
     let body = move || view! { <AppShell shell=shell><LibraryListing listing=listing/></AppShell> };
     let page = Page {
         title: &title,
         caller: &caller,
         options: &state.options,
         hydration: Hydration::Islands,
+        spoilers,
     };
     Ok(page_shell::render(page, body))
 }

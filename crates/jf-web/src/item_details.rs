@@ -10,6 +10,7 @@ use leptos::prelude::*;
 use crate::episode_credits::EpisodeCredits;
 use crate::icon::Icon;
 use crate::icon::IconName;
+use crate::spoiler_protection::SpoilerProtection;
 use crate::translations::Translations;
 
 /// A named link to another page of the client.
@@ -92,6 +93,31 @@ fn people_links(item: &BaseItemDto, kind: PersonKind) -> Vec<NamedLink> {
 
 /// The details of `item`, with `rows` (from `detail_rows`, or gathered
 /// from a series' episodes).
+/// The overview's paragraphs, folded away behind "Show description"
+/// when they would spoil (ADR 0039).
+fn overview_block(paragraphs: Vec<String>, hidden: bool, text: Translations) -> Option<AnyView> {
+    if paragraphs.is_empty() {
+        return None;
+    }
+    let overview = view! {
+        <div class="overview">
+            {paragraphs.into_iter().map(|paragraph| view! { <p>{paragraph}</p> }).collect_view()}
+        </div>
+    };
+    let block = if hidden {
+        view! {
+            <details class="spoiler">
+                <summary>{text.get("RsShowDescription")}</summary>
+                {overview}
+            </details>
+        }
+        .into_any()
+    } else {
+        overview.into_any()
+    };
+    Some(block)
+}
+
 #[component]
 pub fn ItemDetails(item: BaseItemDto, rows: Vec<DetailRow>) -> impl IntoView {
     let text = expect_context::<Translations>();
@@ -109,6 +135,7 @@ pub fn ItemDetails(item: BaseItemDto, rows: Vec<DetailRow>) -> impl IntoView {
         .filter(|paragraph| !paragraph.is_empty())
         .map(str::to_owned)
         .collect();
+    let overview = overview_block(paragraphs, SpoilerProtection::current().hides(&item), text);
     let tags = item.tags.clone().unwrap_or_default();
     let links = external_links(&item);
     let list = (!rows.is_empty()).then(|| {
@@ -124,11 +151,7 @@ pub fn ItemDetails(item: BaseItemDto, rows: Vec<DetailRow>) -> impl IntoView {
     view! {
         <section class="details">
             {tagline.map(|tagline| view! { <p class="tagline">{tagline}</p> })}
-            {(!paragraphs.is_empty()).then(|| view! {
-                <div class="overview">
-                    {paragraphs.into_iter().map(|paragraph| view! { <p>{paragraph}</p> }).collect_view()}
-                </div>
-            })}
+            {overview}
             {list}
             {(!tags.is_empty()).then(|| view! {
                 <div class="pills tags">

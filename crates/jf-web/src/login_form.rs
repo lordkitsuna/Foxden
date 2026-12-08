@@ -10,6 +10,7 @@ use crate::caller::Caller;
 use crate::page_shell;
 use crate::page_shell::Hydration;
 use crate::page_shell::Page;
+use crate::spoiler_protection::SpoilerProtection;
 use crate::web_state::WebState;
 
 /// What the page shows besides the form.
@@ -74,6 +75,7 @@ pub fn render(state: &WebState, caller: &Caller, login: LoginForm) -> Response {
         caller,
         options: &state.options,
         hydration: Hydration::None,
+        spoilers: SpoilerProtection::default(),
     };
     page_shell::render(page, body)
 }
