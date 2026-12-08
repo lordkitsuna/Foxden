@@ -1,0 +1,14 @@
+{
+ "ButtonSignIn": "Entrar",
+ "ButtonSignOut": "Sair",
+ "HeaderLibraries": "Bibliotecas",
+ "HeaderUser": "Usuário",
+ "Home": "Início",
+ "ItemCount": "{0} itens",
+ "LabelPassword": "Senha",
+ "LabelSize": "Tamanho",
+ "LabelUser": "Usuário",
+ "Menu": "Menu",
+ "MessageInvalidUser": "Usuário ou senha inválidos. Por favor, tente novamente.",
+ "ValueMinutes": "{0} min"
+}

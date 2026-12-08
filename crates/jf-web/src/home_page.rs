@@ -22,10 +22,11 @@ const LEGACY_LINKS: &str = include_str!("legacy_links.js");
 pub async fn show(State(state): State<WebState>, caller: Caller) -> Result<Response, PageError> {
     let shell = ShellData::load(&state.api, &caller).await?;
     let views = shell.views.clone();
+    let text = caller.translations();
     let body = move || {
         view! {
             <AppShell shell=shell>
-                <h1 class="page-title">"Libraries"</h1>
+                <h1 class="page-title">{text.get("HeaderLibraries")}</h1>
                 <div class="tile-grid">
                     {views.into_iter().map(|view| view! { <LibraryTile view=view/> }).collect_view()}
                 </div>
@@ -34,7 +35,7 @@ pub async fn show(State(state): State<WebState>, caller: Caller) -> Result<Respo
         }
     };
     let page = Page {
-        title: "Home",
+        title: text.get("Home"),
         caller: &caller,
         options: &state.options,
         hydration: Hydration::None,

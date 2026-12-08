@@ -1,0 +1,14 @@
+{
+ "ButtonSignIn": "登录",
+ "ButtonSignOut": "退出",
+ "HeaderLibraries": "媒体库",
+ "HeaderUser": "用户",
+ "Home": "首页",
+ "ItemCount": "{0} 项",
+ "LabelPassword": "密码",
+ "LabelSize": "大小",
+ "LabelUser": "用户",
+ "Menu": "菜单图",
+ "MessageInvalidUser": "用户名或密码不可用。请重试。",
+ "ValueMinutes": "{0} 分钟"
+}

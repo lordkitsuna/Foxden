@@ -1,0 +1,14 @@
+{
+ "ButtonSignIn": "సైన్ ఇన్ చేయండి",
+ "ButtonSignOut": "సైన్ అవుట్ చేయండి",
+ "HeaderLibraries": "గ్రంథాలయాలు",
+ "HeaderUser": "వినియోగదారు",
+ "Home": "హోమ్",
+ "ItemCount": "{0} అంశాలు",
+ "LabelPassword": "పాస్వర్డ్",
+ "LabelSize": "పరిమాణం",
+ "LabelUser": "వాడుకరి",
+ "Menu": "మెను",
+ "MessageInvalidUser": "తప్పుడు వాడుకరిపేరు లేదా సంకేతపదం. దయచేసి మళ్ళీ ప్రయత్నించండి.",
+ "ValueMinutes": "{0} నిమి"
+}

@@ -1,0 +1,14 @@
+{
+ "ButtonSignIn": "登入",
+ "ButtonSignOut": "登出",
+ "HeaderLibraries": "媒體庫",
+ "HeaderUser": "使用者",
+ "Home": "首頁",
+ "ItemCount": "{0}個項目",
+ "LabelPassword": "密碼",
+ "LabelSize": "大小",
+ "LabelUser": "使用者",
+ "Menu": "選單",
+ "MessageInvalidUser": "錯誤的使用者名稱或密碼，請重試。",
+ "ValueMinutes": "{0} 分"
+}

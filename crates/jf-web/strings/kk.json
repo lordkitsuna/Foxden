@@ -1,0 +1,14 @@
+{
+ "ButtonSignIn": "Kıru",
+ "ButtonSignOut": "Şyğu",
+ "HeaderLibraries": "Tasyğyşhanalar",
+ "HeaderUser": "Paidalanuşy",
+ "Home": "Basqy",
+ "ItemCount": "{0} tarmaq",
+ "LabelPassword": "Paröl",
+ "LabelSize": "Ölşemı",
+ "LabelUser": "Paidalanuşy",
+ "Menu": "Mäzır",
+ "MessageInvalidUser": "Jaramsyz paidalanuşy aty nemese paröl. Ärekettı qaitalañyz.",
+ "ValueMinutes": "{0} min"
+}

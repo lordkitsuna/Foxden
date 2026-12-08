@@ -1,0 +1,14 @@
+{
+ "ButtonSignIn": "Prijava",
+ "ButtonSignOut": "Odjava",
+ "HeaderLibraries": "Knjižnice",
+ "HeaderUser": "Uporabnik",
+ "Home": "Domov",
+ "ItemCount": "{0} elementov",
+ "LabelPassword": "Geslo",
+ "LabelSize": "Velikost",
+ "LabelUser": "Uporabnik",
+ "Menu": "Meni",
+ "MessageInvalidUser": "Napačno uporabniško ime ali geslo. Prosimo poskusite znova.",
+ "ValueMinutes": "{0} minut"
+}

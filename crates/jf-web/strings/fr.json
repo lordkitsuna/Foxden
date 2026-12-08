@@ -1,0 +1,14 @@
+{
+ "ButtonSignIn": "Se connecter",
+ "ButtonSignOut": "Se déconnecter",
+ "HeaderLibraries": "Médiathèques",
+ "HeaderUser": "Utilisateur",
+ "Home": "Accueil",
+ "ItemCount": "{0} éléments",
+ "LabelPassword": "Mot de passe",
+ "LabelSize": "Taille",
+ "LabelUser": "Utilisateur",
+ "Menu": "Menu",
+ "MessageInvalidUser": "Nom d'utilisateur ou mot de passe incorrect. Réessayez.",
+ "ValueMinutes": "{0} min"
+}

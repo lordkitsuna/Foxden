@@ -1,0 +1,14 @@
+{
+ "ButtonSignIn": "Вход",
+ "ButtonSignOut": "Изход",
+ "HeaderLibraries": "Библиотеки",
+ "HeaderUser": "Потребител",
+ "Home": "Начало",
+ "ItemCount": "{0} Елементи",
+ "LabelPassword": "Парола",
+ "LabelSize": "Размер",
+ "LabelUser": "Потребител",
+ "Menu": "Меню",
+ "MessageInvalidUser": "Невалидно потребителско име или парола. Моля, опитайте отново.",
+ "ValueMinutes": "{0} минути"
+}

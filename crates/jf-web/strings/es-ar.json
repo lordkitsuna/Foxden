@@ -1,0 +1,14 @@
+{
+ "ButtonSignIn": "Iniciar sesión",
+ "ButtonSignOut": "Cerrar sesión",
+ "HeaderLibraries": "Bibliotecas",
+ "HeaderUser": "Usuario",
+ "Home": "Inicio",
+ "ItemCount": "{0} elementos",
+ "LabelPassword": "Contraseña",
+ "LabelSize": "Tamaño",
+ "LabelUser": "Usuario",
+ "Menu": "Menú",
+ "MessageInvalidUser": "Usuario y/o contraseña no válido(s). Probá de nuevo.",
+ "ValueMinutes": "{0} min"
+}

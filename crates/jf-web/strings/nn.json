@@ -1,0 +1,10 @@
+{
+ "ButtonSignIn": "Logg inn",
+ "ButtonSignOut": "Logg ut",
+ "HeaderLibraries": "Bibliotek",
+ "HeaderUser": "Brukar",
+ "Home": "Heim",
+ "LabelPassword": "Passord",
+ "LabelUser": "Brukar",
+ "ValueMinutes": "{0} minutt"
+}

@@ -1,0 +1,14 @@
+{
+ "ButtonSignIn": "Logga in",
+ "ButtonSignOut": "Logga ut",
+ "HeaderLibraries": "Bibliotek",
+ "HeaderUser": "Användare",
+ "Home": "Hem",
+ "ItemCount": "{0} objekt",
+ "LabelPassword": "Lösenord",
+ "LabelSize": "Storlek",
+ "LabelUser": "Användare",
+ "Menu": "Meny",
+ "MessageInvalidUser": "Felaktigt användarnamn eller lösenord. Försök igen.",
+ "ValueMinutes": "{0} min"
+}

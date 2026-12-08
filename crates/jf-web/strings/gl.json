@@ -1,0 +1,12 @@
+{
+ "ButtonSignIn": "Acceder",
+ "ButtonSignOut": "Pechar sesión",
+ "HeaderLibraries": "Bibliotecas",
+ "HeaderUser": "Usuario",
+ "Home": "Inicio",
+ "LabelPassword": "Contrasinal",
+ "LabelSize": "Tamaño",
+ "LabelUser": "Usuario",
+ "Menu": "Menú",
+ "ValueMinutes": "{0} min"
+}

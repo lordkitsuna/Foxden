@@ -39,7 +39,10 @@ pub struct Page<'a> {
 pub fn render<V: IntoView + 'static>(page: Page<'_>, body: impl FnOnce() -> V) -> Response {
     let context = SsrSharedContext::new_islands();
     let owner = Owner::new_root(Some(Arc::new(context)));
-    let html = owner.with(|| document(page, body()).to_html());
+    let html = owner.with(|| {
+        provide_context(page.caller.translations());
+        document(page, body()).to_html()
+    });
     let mut response = Html(format!("<!DOCTYPE html>{html}")).into_response();
     response.headers_mut().insert(
         header::CACHE_CONTROL,
@@ -70,8 +73,9 @@ fn document(page: Page<'_>, body: impl IntoView + 'static) -> impl IntoView {
         view! { <HydrationScripts options=page.options.clone() islands=true root=root/> }
     });
     let title = page.title.to_owned();
+    let language = page.caller.translations();
     view! {
-        <html lang="en">
+        <html lang=language.code() dir=language.direction()>
             <head>
                 <meta charset="utf-8"/>
                 <meta name="viewport" content="width=device-width, initial-scale=1"/>

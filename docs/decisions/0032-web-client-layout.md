@@ -58,6 +58,14 @@ above jf-api in the layer table.
   are HTML popovers (`popover`, `popovertarget`); on wide screens the
   drawer is a sidebar by CSS alone.
 
+- Strings are jellyfin-web's own translations (GPL-2.0-or-later, usable
+  under our GPL-3.0), only the keys the client uses, copied by
+  `scripts/gen-web-strings.py` and built in. The language is the one the
+  browser chose in our settings (`jf_language` cookie; jellyfin-web also
+  keeps it per device), else the best of `Accept-Language`, matched as
+  jellyfin-web matches (exact, then the base language), else US English;
+  right-to-left languages get `dir="rtl"`.
+
 ## Consequences
 
 jf-server depends on `jf-web` with `ssr` and nests its router; the WASM

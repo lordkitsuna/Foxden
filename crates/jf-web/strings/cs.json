@@ -1,0 +1,14 @@
+{
+ "ButtonSignIn": "Přihlásit se",
+ "ButtonSignOut": "Odhlásit se",
+ "HeaderLibraries": "Knihovny",
+ "HeaderUser": "Uživatel",
+ "Home": "Domovská obrazovka",
+ "ItemCount": "{0} položek",
+ "LabelPassword": "Heslo",
+ "LabelSize": "Velikost",
+ "LabelUser": "Uživatel",
+ "Menu": "Nabídka",
+ "MessageInvalidUser": "Neplatné uživatelské jméno nebo heslo. Zkuste znovu.",
+ "ValueMinutes": "{0} min"
+}

@@ -1,0 +1,14 @@
+{
+ "ButtonSignIn": "Aanmelden",
+ "ButtonSignOut": "Afmelden",
+ "HeaderLibraries": "Bibliotheken",
+ "HeaderUser": "Gebruiker",
+ "Home": "Startscherm",
+ "ItemCount": "{0} items",
+ "LabelPassword": "Wachtwoord",
+ "LabelSize": "Grootte",
+ "LabelUser": "Gebruiker",
+ "Menu": "Menu",
+ "MessageInvalidUser": "Ongeldige gebruikersnaam of wachtwoord. Probeer opnieuw.",
+ "ValueMinutes": "{0} min"
+}

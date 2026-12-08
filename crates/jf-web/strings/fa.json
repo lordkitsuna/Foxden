@@ -1,0 +1,14 @@
+{
+ "ButtonSignIn": "ورود",
+ "ButtonSignOut": "خارج شدن",
+ "HeaderLibraries": "کتابخانه‌ها",
+ "HeaderUser": "کاربر",
+ "Home": "خانه",
+ "ItemCount": "{0} مورد",
+ "LabelPassword": "کلمه عبور",
+ "LabelSize": "سایز",
+ "LabelUser": "کاربر",
+ "Menu": "فهرست",
+ "MessageInvalidUser": "نام کاربری یا گذرواژه نامعتبر است. لطفا دوباره تلاش کنید.",
+ "ValueMinutes": "{0} دقیقه"
+}

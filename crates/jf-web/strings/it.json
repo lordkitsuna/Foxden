@@ -1,0 +1,14 @@
+{
+ "ButtonSignIn": "Accedi",
+ "ButtonSignOut": "Esci",
+ "HeaderLibraries": "Librerie",
+ "HeaderUser": "Utente",
+ "Home": "Home",
+ "ItemCount": "{0} elementi",
+ "LabelPassword": "Password",
+ "LabelSize": "Dimensione",
+ "LabelUser": "Utente",
+ "Menu": "Menù",
+ "MessageInvalidUser": "Utente o password errato. Riprova.",
+ "ValueMinutes": "{0} min"
+}

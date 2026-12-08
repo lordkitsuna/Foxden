@@ -1,0 +1,14 @@
+{
+ "ButtonSignIn": "היכנס",
+ "ButtonSignOut": "התנתק",
+ "HeaderLibraries": "ספריות",
+ "HeaderUser": "משתמש",
+ "Home": "בית",
+ "ItemCount": "פריטים {0}",
+ "LabelPassword": "סיסמא",
+ "LabelSize": "גודל",
+ "LabelUser": "משתמש",
+ "Menu": "תפריט",
+ "MessageInvalidUser": "שם משתמש או סיסמה לא תקינים. נא לנסות שוב.",
+ "ValueMinutes": "{0} דקות"
+}

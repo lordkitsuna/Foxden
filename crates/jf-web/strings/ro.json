@@ -1,0 +1,14 @@
+{
+ "ButtonSignIn": "Autentificare",
+ "ButtonSignOut": "Delogare",
+ "HeaderLibraries": "Biblioteci",
+ "HeaderUser": "Utilizator",
+ "Home": "Acasă",
+ "ItemCount": "{0} articole",
+ "LabelPassword": "Parolă",
+ "LabelSize": "Mărime",
+ "LabelUser": "Utilizator",
+ "Menu": "Meniu",
+ "MessageInvalidUser": "Nume de utilizator sau parola incorecte. Vă rugăm să încercați din nou.",
+ "ValueMinutes": "{0} min"
+}

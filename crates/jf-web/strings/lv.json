@@ -1,0 +1,14 @@
+{
+ "ButtonSignIn": "Pieteikties",
+ "ButtonSignOut": "Iziet",
+ "HeaderLibraries": "Bibliotēkas",
+ "HeaderUser": "Lietotājs",
+ "Home": "Sākums",
+ "ItemCount": "{0} vienumi",
+ "LabelPassword": "Parole",
+ "LabelSize": "Izmērs",
+ "LabelUser": "Lietotājs",
+ "Menu": "Izvēlne",
+ "MessageInvalidUser": "Nepareizs lietotājvārds vai parole. Lūdzu mēģiniet vēlreiz.",
+ "ValueMinutes": "{0} min"
+}

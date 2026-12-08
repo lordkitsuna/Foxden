@@ -1,0 +1,14 @@
+{
+ "ButtonSignIn": "サインイン",
+ "ButtonSignOut": "サインアウト",
+ "HeaderLibraries": "ライブラリ",
+ "HeaderUser": "ユーザー",
+ "Home": "ホーム",
+ "ItemCount": "{0} アイテム",
+ "LabelPassword": "パスワード",
+ "LabelSize": "大きさ",
+ "LabelUser": "ユーザー",
+ "Menu": "メニュー",
+ "MessageInvalidUser": "ユーザー名かパスワードが無効です。再試行してください。",
+ "ValueMinutes": "{0} 分"
+}

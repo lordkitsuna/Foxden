@@ -38,6 +38,10 @@ mod poster_card;
 #[cfg(feature = "ssr")]
 mod shell_data;
 #[cfg(feature = "ssr")]
+mod translation_table;
+#[cfg(feature = "ssr")]
+mod translations;
+#[cfg(feature = "ssr")]
 mod web_router;
 #[cfg(feature = "ssr")]
 mod web_state;

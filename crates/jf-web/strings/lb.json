@@ -1,0 +1,14 @@
+{
+ "ButtonSignIn": "Umellen",
+ "ButtonSignOut": "Ofmellen",
+ "HeaderLibraries": "Bibliothéiken",
+ "HeaderUser": "Benotzer",
+ "Home": "Accueil",
+ "ItemCount": "Item-Zuel",
+ "LabelPassword": "Passwuert",
+ "LabelSize": "Gréisst",
+ "LabelUser": "Benotzer",
+ "Menu": "Menü",
+ "MessageInvalidUser": "Ongëltegen Benotzer.",
+ "ValueMinutes": "Minutten"
+}

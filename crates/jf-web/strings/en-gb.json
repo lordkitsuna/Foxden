@@ -1,0 +1,14 @@
+{
+ "ButtonSignIn": "Sign In",
+ "ButtonSignOut": "Sign Out",
+ "HeaderLibraries": "Libraries",
+ "HeaderUser": "User",
+ "Home": "Home",
+ "ItemCount": "{0} items",
+ "LabelPassword": "Password",
+ "LabelSize": "Size",
+ "LabelUser": "User",
+ "Menu": "Menu",
+ "MessageInvalidUser": "Invalid username or password. Please try again.",
+ "ValueMinutes": "{0} min"
+}

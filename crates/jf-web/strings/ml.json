@@ -1,0 +1,14 @@
+{
+ "ButtonSignIn": "സൈൻ ഇൻ",
+ "ButtonSignOut": "സൈൻ ഔട്ട്",
+ "HeaderLibraries": "ലൈബ്രറികൾ",
+ "HeaderUser": "ഉപയോക്താവ്",
+ "Home": "വീട്",
+ "ItemCount": "{0} ഇനങ്ങൾ",
+ "LabelPassword": "Password",
+ "LabelSize": "വലുപ്പം",
+ "LabelUser": "ഉപയോക്താവ്",
+ "Menu": "മെനു",
+ "MessageInvalidUser": "അസാധുവായ ഉപയോക്തൃനാമം അല്ലെങ്കിൽ പാസ്വേഡ്. ദയവായി വീണ്ടും ശ്രമിക്കുക.",
+ "ValueMinutes": "{0} മിനിറ്റ്"
+}

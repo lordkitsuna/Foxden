@@ -1,0 +1,14 @@
+{
+ "ButtonSignIn": "Войти",
+ "ButtonSignOut": "Выйти",
+ "HeaderLibraries": "Медиатеки",
+ "HeaderUser": "Пользователь",
+ "Home": "Главная",
+ "ItemCount": "{0} элемент(а/ов)",
+ "LabelPassword": "Пароль",
+ "LabelSize": "Размер",
+ "LabelUser": "Пользователь",
+ "Menu": "Меню",
+ "MessageInvalidUser": "Недопустимое имя пользователя или пароль. Повторите попытку.",
+ "ValueMinutes": "{0} мин"
+}

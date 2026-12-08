@@ -1,0 +1,14 @@
+{
+ "ButtonSignIn": "Saioa hasi",
+ "ButtonSignOut": "Deskonektatu",
+ "HeaderLibraries": "Liburutegiak",
+ "HeaderUser": "Erabiltzailea",
+ "Home": "Hasiera",
+ "ItemCount": "{0} elementu",
+ "LabelPassword": "Pasahitza",
+ "LabelSize": "Tamaina",
+ "LabelUser": "Erabiltzailea",
+ "Menu": "Menua",
+ "MessageInvalidUser": "Erabiltzailea edo pasahitza baliogabeak. Mesedez, saiatu berriro.",
+ "ValueMinutes": "{0} min"
+}

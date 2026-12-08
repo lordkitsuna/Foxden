@@ -1,0 +1,14 @@
+{
+ "ButtonSignIn": "Είσοδος",
+ "ButtonSignOut": "Έξοδος",
+ "HeaderLibraries": "Βιβλιοθήκες",
+ "HeaderUser": "Χρήστης",
+ "Home": "Αρχική",
+ "ItemCount": "{0} στοιχεία",
+ "LabelPassword": "Κωδικός",
+ "LabelSize": "Μέγεθος",
+ "LabelUser": "Χρήστης",
+ "Menu": "Μενού",
+ "MessageInvalidUser": "Μη έγκυρο όνομα ή κωδικός. Παρακαλώ προσπαθήστε ξανά.",
+ "ValueMinutes": "{0} λεπτά"
+}

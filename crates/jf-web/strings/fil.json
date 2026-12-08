@@ -1,0 +1,14 @@
+{
+ "ButtonSignIn": "Mag-sign In",
+ "ButtonSignOut": "Mag-sign Out",
+ "HeaderLibraries": "Mga Library",
+ "HeaderUser": "user",
+ "Home": "Home",
+ "ItemCount": "{0} mga item",
+ "LabelPassword": "Password",
+ "LabelSize": "Sukat",
+ "LabelUser": "User",
+ "Menu": "Menu",
+ "MessageInvalidUser": "Di-wastong username o password. Pakisubukang muli.",
+ "ValueMinutes": "{0} (na) minuto"
+}

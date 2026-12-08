@@ -1,0 +1,14 @@
+{
+ "ButtonSignIn": "Bejelentkezés",
+ "ButtonSignOut": "Kijelentkezés",
+ "HeaderLibraries": "Médiatárak",
+ "HeaderUser": "Felhasználó",
+ "Home": "Kezdőlap",
+ "ItemCount": "{0} elem",
+ "LabelPassword": "Jelszó",
+ "LabelSize": "Méret",
+ "LabelUser": "Felhasználó",
+ "Menu": "Menü",
+ "MessageInvalidUser": "Érvénytelen felhasználónév vagy jelszó. Kérlek próbáld újra.",
+ "ValueMinutes": "{0} perc"
+}

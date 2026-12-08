@@ -61,7 +61,7 @@ pub async fn submit(
             ..
         }) => token,
         Ok(_) | Err(ApiFailure::Unauthorized) => {
-            return form(&state, &caller, Some("Wrong user name or password."));
+            return form(&state, &caller, Some("MessageInvalidUser"));
         }
         Err(failure) => return PageError(failure).into_response(),
     };
@@ -104,8 +104,10 @@ fn cookie(base: &BasePath, name: &str, value: &str, max_age: u32) -> HeaderValue
     HeaderValue::from_str(&text).expect("cookie values are header-safe")
 }
 
-/// The sign-in page, with `error` above the form.
-fn form(state: &WebState, caller: &Caller, error: Option<&'static str>) -> Response {
+/// The sign-in page, with the string `error_key` above the form.
+fn form(state: &WebState, caller: &Caller, error_key: Option<&'static str>) -> Response {
+    let text = caller.translations();
+    let error = error_key.map(|key| text.get(key));
     let body = move || {
         view! {
             <div class="login-page">
@@ -114,23 +116,23 @@ fn form(state: &WebState, caller: &Caller, error: Option<&'static str>) -> Respo
                         <img src=asset::LOGO.href() alt=""/>
                         <span>"Jellyfin RS"</span>
                     </span>
-                    <h1>"Sign in"</h1>
+                    <h1>{text.get("ButtonSignIn")}</h1>
                     {error.map(|message| view! { <p class="error">{message}</p> })}
                     <label class="field">
-                        "User name"
+                        {text.get("LabelUser")}
                         <input name="username" autocomplete="username" required=true/>
                     </label>
                     <label class="field">
-                        "Password"
+                        {text.get("LabelPassword")}
                         <input name="password" type="password" autocomplete="current-password"/>
                     </label>
-                    <button class="button" type="submit">"Sign in"</button>
+                    <button class="button" type="submit">{text.get("ButtonSignIn")}</button>
                 </form>
             </div>
         }
     };
     let page = Page {
-        title: "Sign in",
+        title: text.get("ButtonSignIn"),
         caller,
         options: &state.options,
         hydration: Hydration::None,

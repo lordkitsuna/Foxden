@@ -1,0 +1,14 @@
+{
+ "ButtonSignIn": "Zaloguj się",
+ "ButtonSignOut": "Wyloguj się",
+ "HeaderLibraries": "Biblioteki",
+ "HeaderUser": "Użytkownik",
+ "Home": "Start",
+ "ItemCount": "{0} pozycje",
+ "LabelPassword": "Hasło",
+ "LabelSize": "Rozmiar",
+ "LabelUser": "Użytkownik",
+ "Menu": "Menu",
+ "MessageInvalidUser": "Nieprawidłowa nazwa użytkownika lub hasło. Spróbuj ponownie.",
+ "ValueMinutes": "{0} min"
+}

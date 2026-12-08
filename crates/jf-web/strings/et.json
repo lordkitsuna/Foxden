@@ -1,0 +1,14 @@
+{
+ "ButtonSignIn": "Logi sisse",
+ "ButtonSignOut": "Logi välja",
+ "HeaderLibraries": "Meediakogud",
+ "HeaderUser": "Kasutaja",
+ "Home": "Avakuva",
+ "ItemCount": "{0} üksust",
+ "LabelPassword": "Parool",
+ "LabelSize": "Suurus",
+ "LabelUser": "Kasutaja",
+ "Menu": "Menüü",
+ "MessageInvalidUser": "Vale kasutajanimi või parool. Palun proovi uuesti.",
+ "ValueMinutes": "{0} min"
+}

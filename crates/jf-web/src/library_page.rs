@@ -47,12 +47,14 @@ pub async fn show(
     let items: BaseItemDtoQueryResult = state.api.get(&caller, &query).await?;
     let title = folder.name.unwrap_or_default();
     let heading = title.clone();
-    let count = items.total_record_count;
+    let text = caller.translations();
+    let item_count = text.format("ItemCount", &items.total_record_count.to_string());
+    let size_label = text.get("LabelSize");
     let body = move || {
         view! {
             <AppShell shell=shell>
-                <h1 class="page-title">{heading}<small>{count}" items"</small></h1>
-                <PosterGrid initial_width=CARD_WIDTH>
+                <h1 class="page-title">{heading}<small>{item_count}</small></h1>
+                <PosterGrid initial_width=CARD_WIDTH label=size_label.to_owned()>
                     {items.items.into_iter().map(|item| view! { <PosterCard item=item/> }).collect_view()}
                 </PosterGrid>
             </AppShell>

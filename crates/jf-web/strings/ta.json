@@ -1,0 +1,14 @@
+{
+ "ButtonSignIn": "உள்நுழைக",
+ "ButtonSignOut": "வெளியேறு",
+ "HeaderLibraries": "நூலகங்கள்",
+ "HeaderUser": "பயனர்",
+ "Home": "முகப்பு",
+ "ItemCount": "{0} உருப்படிகள்",
+ "LabelPassword": "கடவுச்சொல்",
+ "LabelSize": "அளவு",
+ "LabelUser": "பயனர்",
+ "Menu": "பட்டியல்",
+ "MessageInvalidUser": "தவறான பயனர்பெயர் அல்லது கடவுச்சொல். தயவுசெய்து மீண்டும் முயற்சி செய்க.",
+ "ValueMinutes": "{0} நிமிடம்"
+}

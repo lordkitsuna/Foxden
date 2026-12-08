@@ -1,0 +1,14 @@
+{
+ "ButtonSignIn": "Ensaluto",
+ "ButtonSignOut": "Elsaluto",
+ "HeaderLibraries": "Plurmeditekoj",
+ "HeaderUser": "Uzanto",
+ "Home": "Hejmo",
+ "ItemCount": "{0} aĵoj",
+ "LabelPassword": "Pasvorto",
+ "LabelSize": "Grandeco",
+ "LabelUser": "Uzanto",
+ "Menu": "Menuo",
+ "MessageInvalidUser": "Nevalida uzantnomo aŭ pasvorto. Provi denove.",
+ "ValueMinutes": "{0} min"
+}

@@ -1,0 +1,14 @@
+{
+ "ButtonSignIn": "Inicia la sessió",
+ "ButtonSignOut": "Tanca la sessió",
+ "HeaderLibraries": "Mediateques",
+ "HeaderUser": "Usuari",
+ "Home": "Inici",
+ "ItemCount": "{0} elements",
+ "LabelPassword": "Contrasenya",
+ "LabelSize": "Mida",
+ "LabelUser": "Usuari",
+ "Menu": "Menú",
+ "MessageInvalidUser": "Nom d'usuari o contrasenya incorrectes. Torneu-ho a provar.",
+ "ValueMinutes": "{0} min"
+}

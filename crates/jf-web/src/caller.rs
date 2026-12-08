@@ -13,9 +13,12 @@ use axum::http::request::Parts;
 use uuid::Uuid;
 
 use crate::base_path::BasePath;
+use crate::translations::Translations;
 
 /// The cookie holding the access token.
 pub const TOKEN_COOKIE: &str = "jf_token";
+/// The cookie naming the language the browser chose (our settings page).
+pub const LANGUAGE_COOKIE: &str = "jf_language";
 /// The cookie naming the theme version the browser has cached.
 pub const THEME_COOKIE: &str = "jf_theme";
 /// The cookie holding the browser's device id.
@@ -32,6 +35,7 @@ pub struct Caller {
     device_id: String,
     /// The theme version the browser says it has cached.
     cached_theme: Option<String>,
+    translations: Translations,
     extensions: Extensions,
 }
 
@@ -44,6 +48,11 @@ impl Caller {
     /// Whether the browser has the theme of version `version` cached.
     pub fn has_cached_theme(&self, version: &str) -> bool {
         self.cached_theme.as_deref() == Some(version)
+    }
+
+    /// The page's language and strings.
+    pub fn translations(&self) -> Translations {
+        self.translations
     }
 
     pub fn token(&self) -> Option<&str> {
@@ -90,6 +99,13 @@ impl<S: Send + Sync> FromRequestParts<S> for Caller {
             token,
             device_id,
             cached_theme: cookie(&parts.headers, THEME_COOKIE),
+            translations: Translations::choose(
+                cookie(&parts.headers, LANGUAGE_COOKIE).as_deref(),
+                parts
+                    .headers
+                    .get(header::ACCEPT_LANGUAGE)
+                    .and_then(|value| value.to_str().ok()),
+            ),
             extensions: parts.extensions.clone(),
         })
     }

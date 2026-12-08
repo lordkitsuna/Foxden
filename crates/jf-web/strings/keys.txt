@@ -1,0 +1,12 @@
+ButtonSignIn
+ButtonSignOut
+HeaderLibraries
+HeaderUser
+Home
+ItemCount
+LabelPassword
+LabelSize
+LabelUser
+Menu
+MessageInvalidUser
+ValueMinutes

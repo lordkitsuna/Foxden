@@ -10,10 +10,12 @@ use crate::icon::Icon;
 use crate::icon::IconName;
 use crate::shell_data::Section;
 use crate::shell_data::ShellData;
+use crate::translations::Translations;
 
 /// The frame, with the page in `children`.
 #[component]
 pub fn AppShell(shell: ShellData, children: Children) -> impl IntoView {
+    let text = expect_context::<Translations>();
     let initial = shell
         .user_name
         .chars()
@@ -33,7 +35,7 @@ pub fn AppShell(shell: ShellData, children: Children) -> impl IntoView {
         .collect_view();
     view! {
         <header class="topbar">
-            <button class="icon-button drawer-toggle" popovertarget="drawer" aria-label="Libraries">
+            <button class="icon-button drawer-toggle" popovertarget="drawer" aria-label=text.get("HeaderLibraries")>
                 <Icon name=IconName::Menu/>
             </button>
             <a class="brand" href="web/">
@@ -41,23 +43,23 @@ pub fn AppShell(shell: ShellData, children: Children) -> impl IntoView {
                 <span>"Jellyfin RS"</span>
             </a>
             <span class="spacer"></span>
-            <button class="avatar" popovertarget="user-menu" aria-label="User menu">{initial}</button>
+            <button class="avatar" popovertarget="user-menu" aria-label=text.get("HeaderUser")>{initial}</button>
             <div id="user-menu" class="menu" popover="auto">
                 <p class="menu-title">{shell.user_name}</p>
                 <form method="post" action="web/logout">
                     <button class="menu-item" type="submit">
                         <Icon name=IconName::SignOut/>
-                        "Sign out"
+                        {text.get("ButtonSignOut")}
                     </button>
                 </form>
             </div>
         </header>
-        <nav id="drawer" class="drawer" popover="auto" aria-label="Libraries">
+        <nav id="drawer" class="drawer" popover="auto" aria-label=text.get("HeaderLibraries")>
             <a class="nav-item" href="web/" aria-current=home_current>
                 <Icon name=IconName::Home/>
-                "Home"
+                {text.get("Home")}
             </a>
-            <p class="nav-heading">"Libraries"</p>
+            <p class="nav-heading">{text.get("HeaderLibraries")}</p>
             {entries}
         </nav>
         <main class="content">{children()}</main>

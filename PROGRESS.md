@@ -513,8 +513,10 @@ a throttled mobile link, islands live after 0.8 s, under a millisecond for
 the in-process API calls. P15.4a moves the client to `/web/` in
 jellyfin-web's place, following the server's `BaseUrl`; jellyfin-web's
 old addresses lead to our pages. P15.4b gives it its theme and app
-shell (top bar, library drawer, user menu; no script needed).
+shell (top bar, library drawer, user menu; no script needed). P15.4c
+translates the pages with jellyfin-web's strings in the browser's
+language.
 
 ## Next
-P15.4c: strings: jellyfin-web's translations chosen by the user's culture
-or `Accept-Language` (clone jellyfin-web 10.11.x into reference/web).
+P15.4d: the islands router (navigation keeps islands such as the player
+alive) and the service worker (app shell, recent pages, images).

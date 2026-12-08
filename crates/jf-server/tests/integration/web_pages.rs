@@ -215,7 +215,9 @@ async fn sign_in_browse_and_sign_out(pool: PgPool) {
     .await;
     assert_eq!(wrong.status(), StatusCode::OK, "the form again");
     assert!(
-        text(wrong).await.contains("Wrong user name or password."),
+        text(wrong)
+            .await
+            .contains("Invalid username or password. Please try again."),
         "with the error"
     );
     let signed_in = send(
@@ -320,4 +322,30 @@ async fn pages_follow_the_base_url(pool: PgPool) {
     );
     let old_start = send(&f, "GET", "/jf/web/index.html", Some(&cookie), None).await;
     assert_eq!(location(&old_start), "/jf/web/");
+}
+
+/// Pages speak the browser's language (jellyfin-web's translations):
+/// `Accept-Language`, else the language chosen in our settings.
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn pages_speak_the_browser_language(pool: PgPool) {
+    let f = fixture(pool).await;
+    let request = Request::get("/web/login")
+        .header(header::ACCEPT_LANGUAGE, "de-DE,de;q=0.9,en;q=0.8")
+        .body(Body::empty())
+        .expect("request");
+    let german = text(f.app.clone().oneshot(request).await.expect("infallible")).await;
+    assert!(
+        german.contains("<html lang=\"de\" dir=\"ltr\">"),
+        "{german}"
+    );
+    assert!(
+        german.contains("Einloggen") && german.contains("Passwort"),
+        "{german}"
+    );
+    let chosen = send(&f, "GET", "/web/login", Some("jf_language=ar"), None).await;
+    let arabic = text(chosen).await;
+    assert!(
+        arabic.contains("<html lang=\"ar\" dir=\"rtl\">"),
+        "right to left"
+    );
 }

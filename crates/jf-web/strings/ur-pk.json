@@ -1,0 +1,14 @@
+{
+ "ButtonSignIn": "سائن ان",
+ "ButtonSignOut": "باہر جائیں",
+ "HeaderLibraries": "لائبریریاں",
+ "HeaderUser": "صارف",
+ "Home": "گھر",
+ "ItemCount": "{0} آئٹمز",
+ "LabelPassword": "پاس ورڈ",
+ "LabelSize": "سائز",
+ "LabelUser": "صارف",
+ "Menu": "مینو",
+ "MessageInvalidUser": "غلط صارف نام یا پاس ورڈ. دوبارہ کوشش کریں.",
+ "ValueMinutes": "{0} منٹ"
+}

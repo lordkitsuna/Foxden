@@ -8,9 +8,10 @@ use leptos::prelude::*;
 const MIN_WIDTH: u32 = 110;
 const MAX_WIDTH: u32 = 260;
 
-/// The cards in `children`, `initial_width` wide until the slider moves.
+/// The cards in `children`, `initial_width` wide until the slider (named
+/// `label`) moves.
 #[island]
-pub fn PosterGrid(initial_width: u32, children: Children) -> impl IntoView {
+pub fn PosterGrid(initial_width: u32, label: String, children: Children) -> impl IntoView {
     let width = RwSignal::new(initial_width.clamp(MIN_WIDTH, MAX_WIDTH));
     let on_input = move |event| {
         if let Ok(value) = event_target_value(&event).parse::<u32>() {
@@ -19,7 +20,7 @@ pub fn PosterGrid(initial_width: u32, children: Children) -> impl IntoView {
     };
     view! {
         <label class="card-size">
-            "Card size "
+            {label}
             <input
                 type="range"
                 min=MIN_WIDTH

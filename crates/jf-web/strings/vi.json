@@ -1,0 +1,14 @@
+{
+ "ButtonSignIn": "Đăng nhập",
+ "ButtonSignOut": "Đăng xuất",
+ "HeaderLibraries": "Thư viện",
+ "HeaderUser": "Người dùng",
+ "Home": "Trang chủ",
+ "ItemCount": "{0} mục",
+ "LabelPassword": "Mật khẩu",
+ "LabelSize": "Kích cỡ",
+ "LabelUser": "Người dùng",
+ "Menu": "Menu",
+ "MessageInvalidUser": "Sai tên đăng nhập hoặc mật khẩu. Vui lòng thử lại.",
+ "ValueMinutes": "{0} phút"
+}

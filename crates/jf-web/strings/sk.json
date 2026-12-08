@@ -1,0 +1,14 @@
+{
+ "ButtonSignIn": "Prihlásiť sa",
+ "ButtonSignOut": "Odhlásiť sa",
+ "HeaderLibraries": "Knižnice",
+ "HeaderUser": "Používateľ",
+ "Home": "Domov",
+ "ItemCount": "{0} položiek",
+ "LabelPassword": "Heslo",
+ "LabelSize": "Veľkosť",
+ "LabelUser": "Používateľ",
+ "Menu": "Ponuka",
+ "MessageInvalidUser": "Nesprávne meno alebo heslo. Prosím, skúste to znova.",
+ "ValueMinutes": "{0} min"
+}

@@ -1,0 +1,14 @@
+{
+ "ButtonSignIn": "Пријава",
+ "ButtonSignOut": "Одјава",
+ "HeaderLibraries": "Библиотеке",
+ "HeaderUser": "Корисник",
+ "Home": "Почетна",
+ "ItemCount": "{0} ставки",
+ "LabelPassword": "Лозинка",
+ "LabelSize": "Величина",
+ "LabelUser": "Корисник",
+ "Menu": "Мени",
+ "MessageInvalidUser": "Погрешно корисничко име или лозинка. Покушајте поново.",
+ "ValueMinutes": "{0} минута"
+}

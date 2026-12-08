@@ -3324,3 +3324,17 @@ commit hashes here; `git log --oneline` has them.
   only), animated popovers, styled sign-in, reduced-motion respected.
 - Demo library posters and backdrops are ffmpeg gradients (scratch).
   First paint on the throttled mobile link 252–284 ms cold (ADR 0032).
+
+## P15.4c Strings
+
+- Cloned jellyfin-web v10.11.11 into `reference/web` (gitignored).
+  `scripts/gen-web-strings.py` copies the keys in
+  `crates/jf-web/strings/keys.txt` (12 so far) from its translations into
+  `crates/jf-web/strings/<language>.json` (79 languages with any of them)
+  and `translation_table.rs`.
+- jf-web `translations` (`Translations::choose`: the `jf_language`
+  cookie, then `Accept-Language` by weight, each exact then by base
+  language as jellyfin-web's `loadTranslation`, else en-us; missing
+  strings fall back to en-us, then the key; `dir="rtl"` for ar, fa, ur,
+  he). The shell provides it as Leptos context; every page string comes
+  from it (the poster grid island gets its label as a prop).

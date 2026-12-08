@@ -1,0 +1,14 @@
+{
+ "ButtonSignIn": "Oturum Aç",
+ "ButtonSignOut": "Oturumu Kapat",
+ "HeaderLibraries": "Kütüphaneler",
+ "HeaderUser": "Kullanıcı",
+ "Home": "Ana Ekran",
+ "ItemCount": "{0} öge",
+ "LabelPassword": "Parola",
+ "LabelSize": "Boyut",
+ "LabelUser": "Kullanıcı",
+ "Menu": "Menü",
+ "MessageInvalidUser": "Geçersiz kullanıcı adı ya da parola. Lütfen tekrar deneyin.",
+ "ValueMinutes": "{0} dk"
+}

@@ -4,6 +4,8 @@
 use jf_model::generated::objects::BaseItemDto;
 use leptos::prelude::*;
 
+use crate::translations::Translations;
+
 const TICKS_PER_MINUTE: i64 = 600_000_000;
 const POSTER_WIDTH: u32 = 480;
 const BACKDROP_WIDTH: u32 = 1920;
@@ -11,6 +13,7 @@ const BACKDROP_WIDTH: u32 = 1920;
 /// The hero of `item`'s page.
 #[component]
 pub fn ItemHero(item: BaseItemDto) -> impl IntoView {
+    let text = expect_context::<Translations>();
     let id = item.id.to_string();
     let poster = item
         .image_tags
@@ -28,10 +31,10 @@ pub fn ItemHero(item: BaseItemDto) -> impl IntoView {
         });
     let mut facts: Vec<String> = Vec::new();
     facts.extend(item.production_year.map(|year| year.to_string()));
-    facts.extend(
-        item.run_time_ticks
-            .map(|ticks| format!("{} min", (ticks + TICKS_PER_MINUTE - 1) / TICKS_PER_MINUTE)),
-    );
+    facts.extend(item.run_time_ticks.map(|ticks| {
+        let minutes = (ticks + TICKS_PER_MINUTE - 1) / TICKS_PER_MINUTE;
+        text.format("ValueMinutes", &minutes.to_string())
+    }));
     facts.extend(item.official_rating.clone());
     facts.extend(item.community_rating.map(|rating| format!("★ {rating:.1}")));
     let genres = item.genres.clone().unwrap_or_default();

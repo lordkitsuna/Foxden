@@ -1,0 +1,14 @@
+{
+ "ButtonSignIn": "Prisijungti",
+ "ButtonSignOut": "Atsijungti",
+ "HeaderLibraries": "Bibliotekos",
+ "HeaderUser": "Naudotojas",
+ "Home": "Pradinis",
+ "ItemCount": "{0} elementų",
+ "LabelPassword": "Slaptažodis",
+ "LabelSize": "Dydis",
+ "LabelUser": "Naudotojas",
+ "Menu": "Meniu",
+ "MessageInvalidUser": "Netinkamas prisijungimo vardas arba slaptažodis. Bandykite dar kartą.",
+ "ValueMinutes": "{0} min"
+}

@@ -1,0 +1,14 @@
+{
+ "ButtonSignIn": "Увайсці",
+ "ButtonSignOut": "Выйсці",
+ "HeaderLibraries": "Медыятэкі",
+ "HeaderUser": "Карыстальнік",
+ "Home": "Галоўная",
+ "ItemCount": "{0} элементаў",
+ "LabelPassword": "Пароль",
+ "LabelSize": "Памер",
+ "LabelUser": "Карыстальнік",
+ "Menu": "Меню",
+ "MessageInvalidUser": "Няправільнае імя карыстальніка або пароль. Калі ласка, паспрабуйце яшчэ раз.",
+ "ValueMinutes": "{0} хвілін"
+}

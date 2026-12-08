@@ -1,0 +1,14 @@
+{
+ "ButtonSignIn": "Kirjaudu sisään",
+ "ButtonSignOut": "Kirjaudu ulos",
+ "HeaderLibraries": "Kirjastot",
+ "HeaderUser": "Käyttäjä",
+ "Home": "Aloitusnäyttö",
+ "ItemCount": "{0} kohdetta",
+ "LabelPassword": "Salasana",
+ "LabelSize": "Koko",
+ "LabelUser": "Käyttäjä",
+ "Menu": "Valikko",
+ "MessageInvalidUser": "Väärä käyttäjätunnus tai salasana. Yritä uudelleen.",
+ "ValueMinutes": "{0} min"
+}

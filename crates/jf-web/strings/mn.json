@@ -1,0 +1,14 @@
+{
+ "ButtonSignIn": "Нэвтрэх",
+ "ButtonSignOut": "Гарах",
+ "HeaderLibraries": "Сангууд",
+ "HeaderUser": "Хэрэглэгч",
+ "Home": "Нүүр",
+ "ItemCount": "{0} зүйл",
+ "LabelPassword": "Нууц үг",
+ "LabelSize": "Хэмжээ",
+ "LabelUser": "Хэрэглэгч",
+ "Menu": "Цэс",
+ "MessageInvalidUser": "Хэрэглэгчийн нэр эсвэл нууц үг буруу байна. Дахин оролдоно уу.",
+ "ValueMinutes": "{0} мин"
+}

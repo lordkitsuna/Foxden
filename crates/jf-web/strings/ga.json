@@ -1,0 +1,14 @@
+{
+ "ButtonSignIn": "Sínigh isteach",
+ "ButtonSignOut": "Sínigh Amach",
+ "HeaderLibraries": "Leabharlanna",
+ "HeaderUser": "Úsáideoir",
+ "Home": "Baile",
+ "ItemCount": "{0} míreanna",
+ "LabelPassword": "Pasfhocal",
+ "LabelSize": "Méid",
+ "LabelUser": "Úsáideoir",
+ "Menu": "Clár",
+ "MessageInvalidUser": "Ainm úsáideora nó pasfhocal neamhbhailí. Bain triail eile as.",
+ "ValueMinutes": "{0} nóiméad"
+}

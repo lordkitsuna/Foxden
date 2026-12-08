@@ -1,0 +1,14 @@
+{
+ "ButtonSignIn": "Log Ind",
+ "ButtonSignOut": "Log ud",
+ "HeaderLibraries": "Biblioteker",
+ "HeaderUser": "Bruger",
+ "Home": "Hjem",
+ "ItemCount": "{0} elementer",
+ "LabelPassword": "Adgangskode",
+ "LabelSize": "Størrelse",
+ "LabelUser": "Bruger",
+ "Menu": "Menu",
+ "MessageInvalidUser": "Ukendt brugernavn eller adgangskode. Prøv igen.",
+ "ValueMinutes": "{0} minutter"
+}
