@@ -577,3 +577,9 @@ body:has(.now-playing:not([hidden])) .music-bar { backdrop-filter: none; backgro
 .key-help dd { margin: 0; color: var(--muted); }
 .key-help kbd { font: inherit; font-size: 0.85rem; padding: 2px 7px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg-hover); }
 
+/* Search (P15.12a). */
+.search-form { margin: 8px 0 24px; }
+.search-field { width: min(640px, 100%); padding: 12px 16px; border: 1px solid var(--line); border-radius: 999px; background: var(--bg-raised); color: var(--fg); font: inherit; font-size: 1.05rem; }
+.search-field:focus { outline: 2px solid rgb(108 92 255 / 0.6); outline-offset: 1px; }
+.search-empty { color: var(--muted); }
+

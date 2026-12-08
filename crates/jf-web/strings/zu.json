@@ -14,6 +14,7 @@
  "ButtonPause": "Phumuza isikhashana",
  "ButtonRemove": "Khipha",
  "ButtonResume": "Qala futhi",
+ "Channels": "Amashaneli",
  "Collections": "Amaqoqo",
  "Composer": "Umqambi",
  "Descending": "Ukwehla",
@@ -30,6 +31,8 @@
  "HeaderLibraries": "Imitapo",
  "HeaderSeasons": "Amasizini",
  "Movies": "Amamuvi",
+ "Photos": "Izithombe",
+ "Playlists": "Izinhla Zokudlalayo",
  "Shows": "Izinhlelo",
  "Songs": "Amaculo"
 }

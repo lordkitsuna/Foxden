@@ -29,6 +29,7 @@ use crate::login_page;
 use crate::page_error::NeedsSignIn;
 use crate::page_etag;
 use crate::quick_connect_page;
+use crate::search_page;
 use crate::user_data_change;
 use crate::web_state::WebState;
 
@@ -66,6 +67,7 @@ pub fn web_router(api: Router, site_dir: &Path) -> Router {
             routing::get(item_page::show),
         )
         .merge(user_data_routes())
+        .route(&format!("{ROOT}/search"), routing::get(search_page::show))
         .route(
             &format!("{ROOT}/settings/home"),
             routing::get(home_settings_page::show).post(home_settings_page::save),

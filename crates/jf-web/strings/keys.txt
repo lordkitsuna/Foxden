@@ -27,6 +27,7 @@ ButtonResume
 ButtonSignIn
 ButtonSignOut
 ButtonUseQuickConnect
+Channels
 Collections
 Colorist
 Composer
@@ -54,6 +55,7 @@ Genres
 GuestStar
 HeaderActiveRecordings
 HeaderAppearsOn
+HeaderAudioBooks
 HeaderCastAndCrew
 HeaderContinueListening
 HeaderContinueReading
@@ -66,6 +68,7 @@ HeaderMyMedia
 HeaderMyMediaSmall
 HeaderNextEpisodePlayingInValue
 HeaderOtherItems
+HeaderPhotoAlbums
 HeaderPlaybackError
 HeaderRecentlyPlayed
 HeaderSeasons
@@ -127,6 +130,7 @@ OptionReleaseDate
 Penciller
 People
 PersonRole
+Photos
 Play
 PlayCount
 PlayFromBeginning
@@ -134,8 +138,10 @@ PlayNext
 PlaybackErrorNoCompatibleStream
 PlaybackRate
 Played
+Playlists
 Previous
 Producer
+Programs
 QuickConnect
 QuickConnectAuthorizeCode
 QuickConnectDeactivated
@@ -147,6 +153,8 @@ RepeatOne
 Rewind
 Runtime
 Save
+Search
+SearchResultsEmpty
 Series
 Shows
 Shuffle

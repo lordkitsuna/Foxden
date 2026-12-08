@@ -26,6 +26,7 @@
  "ButtonSignIn": "সাইন ইন করুন",
  "ButtonSignOut": "সাইন আউট",
  "ButtonUseQuickConnect": "কুইক কানেক্ট ব্যবহার করুন",
+ "Channels": "চ্যানেলগুলো",
  "Collections": "কালেকশন",
  "Composer": "সুরকার",
  "Conductor": "কন্ডাক্টর",
@@ -47,5 +48,6 @@
  "Genre": "ধরণ",
  "Genres": "ধরণগুলি",
  "GuestStar": "অতিথি তারকা",
- "HeaderActiveRecordings": "সক্রিয় রেকর্ডিং"
+ "HeaderActiveRecordings": "সক্রিয় রেকর্ডিং",
+ "HeaderAudioBooks": "অডিও বই"
 }

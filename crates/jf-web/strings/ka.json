@@ -28,6 +28,7 @@
  "ButtonSignIn": "შესვლა",
  "ButtonSignOut": "გამოსვლა",
  "ButtonUseQuickConnect": "Quick Connect-ის გამოყენება",
+ "Channels": "არხები",
  "Collections": "კოლექციები",
  "Composer": "კომპოზიტორი",
  "Conductor": "დირიჟორი",
@@ -37,6 +38,8 @@
  "HeaderContinueWatching": "ყურების გაგრძელება",
  "Movies": "ფილმები",
  "MusicVideos": "მუსიკის ვიდეოები",
+ "Photos": "ფოტოები",
+ "Playlists": "დასაკრავი სიები",
  "Shows": "სერიალები",
  "Songs": "სიმღერები",
  "ValueSpecialEpisodeName": "სპეციალური - {0}"

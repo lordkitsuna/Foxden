@@ -4,6 +4,7 @@
  "Albums": "Álbumes",
  "Artists": "Artistas",
  "Books": "Libros",
+ "Channels": "Canales",
  "Collections": "Colecciones",
  "Favorites": "Favoritos",
  "Folders": "Carpetas",
@@ -11,6 +12,8 @@
  "HeaderContinueWatching": "Continuar Viendo",
  "Movies": "Películas",
  "MusicVideos": "Videos musicales",
+ "Photos": "Fotos",
+ "Playlists": "Listas de reproducción",
  "Shows": "Series",
  "Songs": "Canciones",
  "ValueSpecialEpisodeName": "Especial - {0}"

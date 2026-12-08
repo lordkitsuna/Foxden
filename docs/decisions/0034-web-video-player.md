@@ -209,5 +209,6 @@ the WASM package, so its size is measured with each sub-step.
   the frame rate is not known), C cycles the subtitle tracks and off, A
   the audio tracks. On every page (`navigation.js`): `?` lists the keys
   (`KeyHelp`, also in the user menu) and the keyboard's home-page key
-  opens the home page; search keys wait for P15.12's search.
+  opens the home page; `/` and S open the search page (P15.12a) or
+  focus its field, the keyboard's search key opens it too.
 

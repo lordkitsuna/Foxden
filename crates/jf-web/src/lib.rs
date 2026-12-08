@@ -139,6 +139,8 @@ mod poster_card;
 #[cfg(feature = "ssr")]
 mod quick_connect_page;
 #[cfg(feature = "ssr")]
+mod search_page;
+#[cfg(feature = "ssr")]
 mod shell_data;
 #[cfg(feature = "ssr")]
 mod song_table;

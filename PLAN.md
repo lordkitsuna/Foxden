@@ -1374,6 +1374,16 @@ memory, a modern feel.
   mark watched or unwatched; a sleep timer that stops after N episodes;
   spoiler protection (per user: blur unwatched episode images and hide
   their descriptions).
+  - P15.12a Search page (`/web/search?q=`), results grouped and ordered
+    as jellyfin-web's search, a search button in the top bar, `/` and
+    `s` open it, results follow typing.
+  - P15.12b Favourites page, grouped by type as jellyfin-web's.
+  - P15.12c User settings pages beside the home screen's: display,
+    playback (incl. `subtitleburnin`, skip lengths), subtitles, stored
+    as jellyfin-web stores them.
+  - P15.12d Selecting several items to mark watched or unwatched.
+  - P15.12e Sleep timer: stop after N episodes (ours, ADR).
+  - P15.12f Spoiler protection (ours, ADR).
 - P15.13 Startup wizard and admin dashboard (users, libraries, playback,
   scheduled tasks, logs, devices, backups). The About page names the JPEG
   XL backend; a `jxl-rust` build shows its AGPL-3.0 licence and a source

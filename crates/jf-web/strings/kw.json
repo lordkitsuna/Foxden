@@ -14,6 +14,7 @@
  "BirthDateValue": "Genys: {0}",
  "BirthPlaceValue": "Genesigva: {0}",
  "Books": "Lyvrow",
+ "Channels": "Kanolyow",
  "Collections": "Kuntellow",
  "ContinueWatching": "Pesya Ow Kweles",
  "Favorites": "Moyha Kerys",
@@ -24,6 +25,8 @@
  "HeaderLibraries": "Lyvervaow",
  "Movies": "Fylmow",
  "MusicVideos": "Gwydhyow Ilow",
+ "Photos": "Skeusennow",
+ "Playlists": "Rolyow-gwari",
  "Shows": "Diskwedhyansow",
  "Songs": "Kanow",
  "ValueSpecialEpisodeName": "Arbennik - {0}"

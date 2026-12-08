@@ -46,6 +46,9 @@ pub fn AppShell(shell: ShellData, children: Children) -> impl IntoView {
                 <span>"Jellyfin RS"</span>
             </a>
             <span class="spacer"></span>
+            <a class="icon-button" href="web/search" aria-label=text.get("Search")>
+                <Icon name=IconName::Search/>
+            </a>
             <button class="avatar" popovertarget="user-menu" aria-label=text.get("HeaderUser")>{initial}</button>
             <div id="user-menu" class="menu" popover="auto">
                 <p class="menu-title">{shell.user_name}</p>

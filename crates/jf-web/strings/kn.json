@@ -9,6 +9,7 @@
  "All": "ಎಲ್ಲಾ",
  "Artists": "ಕಲಾವಿದರು",
  "Books": "ಪುಸ್ತಕಗಳು",
+ "Channels": "ಮೂಲಗಳು",
  "Collections": "ಸಂಗ್ರಹಣೆಗಳು",
  "Favorites": "ಮೆಚ್ಚಿನವುಗಳು",
  "Folders": "ಫೋಲ್ಡರ್‌ಗಳು",
@@ -16,6 +17,8 @@
  "HeaderContinueWatching": "ನೋಡುವುದನ್ನು ಮುಂದುವರಿಸಿ",
  "Movies": "ಚಲನಚಿತ್ರಗಳು",
  "MusicVideos": "ಸಂಗೀತ ವೀಡಿಯೊಗಳು",
+ "Photos": "ಚಿತ್ರಗಳು",
+ "Playlists": "ಪ್ಲೇಪಟ್ಟಿಗಳು",
  "Shows": "ಧಾರವಾಹಿಗಳು",
  "Songs": "ಹಾಡುಗಳು",
  "ValueSpecialEpisodeName": "ವಿಶೇಷ - {0}"

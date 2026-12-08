@@ -20,6 +20,7 @@
  "ButtonPreviousTrack": "Trak anvan",
  "ButtonRemove": "Retire",
  "ButtonResume": "Kontinye",
+ "Channels": "Kanal yo",
  "Collections": "Koleksyon yo",
  "Favorite": "Renmen",
  "Favorites": "Pi Renmen",
@@ -30,6 +31,7 @@
  "HeaderStartNow": "Komanse kouneya",
  "Movies": "Fim",
  "MusicVideos": "Videyo Mizik",
+ "Photos": "Foto",
  "Shows": "Emisyon yo",
  "Songs": "Mizik yo",
  "ValueSpecialEpisodeName": "Spesyal - {0}"

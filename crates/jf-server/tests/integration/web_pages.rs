@@ -606,6 +606,33 @@ async fn home_rows_follow_playback(pool: PgPool) {
     assert!(!home.contains("Continue Watching"), "no longer tracked");
 }
 
+/// The search page: results grouped as jellyfin-web groups them, a
+/// message when nothing matches, the top bar's way there.
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn search_groups_results(pool: PgPool) {
+    let f = fixture(pool).await;
+    let form = "username=erin&password=secret";
+    let signed_in = send(&f, "POST", "/web/login", None, Some(form)).await;
+    let cookie = cookies(&signed_in, "/web").join("; ");
+    let empty = page_text(&f, &cookie, "/web/search").await;
+    assert!(
+        empty.contains("data-live-search") && empty.contains("autofocus"),
+        "a field ready for typing: {empty}"
+    );
+    assert!(
+        empty.contains("href=\"web/search\""),
+        "the top bar's button"
+    );
+    let found = page_text(&f, &cookie, "/web/search?q=hea").await;
+    assert!(found.contains(">Movies</h2>"), "{found}");
+    assert!(found.contains(">Heat<"), "{found}");
+    let none = page_text(&f, &cookie, "/web/search?q=zzzz").await;
+    assert!(
+        none.contains("Sorry! No results found for \"zzzz\""),
+        "{none}"
+    );
+}
+
 /// The home screen settings: sections in the order and choice the user
 /// saves, kept where jellyfin-web keeps them, and the merged row.
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]

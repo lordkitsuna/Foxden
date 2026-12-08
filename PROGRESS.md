@@ -606,6 +606,9 @@ P15.11c adds keyboard shortcuts: jellyfin-web's video player keys and
 a few of ours, a list of them on `?` (and in the user menu), and the
 home-page key (ADR 0034 notes).
 
+P15.12 is split into a-f. P15.12a adds the search page: results grouped
+as jellyfin-web groups them, following typing, opened from the top bar
+or with `/` and `s`.
+
 ## Next
-P15.12 (PLAN): search, favourites, user settings, multi-select marks,
-sleep timer, spoiler protection; split it first.
+P15.12b: favourites page (PLAN).

@@ -186,6 +186,11 @@
       }
       hydrate(roots, page);
       live();
+      const field = next.querySelector("input[autofocus]");
+      if (field) {
+        field.focus();
+        field.setSelectionRange(field.value.length, field.value.length);
+      }
     };
     // A refresh of the same page (a mark, live data, history) swaps at once:
     // a transition would swallow clicks while it runs.
@@ -252,10 +257,30 @@
     if (event.key === "?") {
       document.getElementById("key-help")?.togglePopover();
       event.preventDefault();
-    } else if (event.key === "BrowserHome") {
+    } else if ((event.key === "/" || event.key === "s") && !document.querySelector("#player .theatre, .player-frame.theatre")) {
+      // Search (P15.12a): its field, here or on the search page.
       event.preventDefault();
-      go(new URL("web/", base).href);
+      const field = document.querySelector(".search-field");
+      if (field) field.focus();
+      else go(new URL("web/search", base).href);
+    } else if (event.key === "BrowserHome" || event.key === "BrowserSearch") {
+      event.preventDefault();
+      go(new URL(event.key === "BrowserSearch" ? "web/search" : "web/", base).href);
     }
+  });
+
+  // The search field sends its form while the user types (P15.12a): the
+  // page is replaced in place and the field, autofocused, keeps the caret.
+  let searchTimer;
+  document.addEventListener("input", (event) => {
+    const form = event.target.closest?.("form[data-live-search]");
+    if (!form) return;
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => {
+      const url = new URL(form.action, document.baseURI);
+      url.search = new URLSearchParams(new FormData(form)).toString();
+      go(url.href, { replace: true, keepScroll: true });
+    }, 300);
   });
 
   // Forms marked `data-autosubmit` (a library's view options) apply a

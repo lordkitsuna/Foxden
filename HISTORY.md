@@ -3905,3 +3905,22 @@ commit hashes here; `git log --oneline` has them.
 - Checked with `.agent-tmp/web/keys.mjs` (every key pressed in headless
   Chrome, with its effect); osd, music, home-sections and wasm-loads
   rerun.
+
+## P15.12a Search page
+
+- PLAN: P15.12 split into a (search), b (favourites), c (user settings),
+  d (multi-select marks), e (sleep timer), f (spoiler protection).
+- jf-web: `search_page` (`GET /web/search?q=`), jellyfin-web's search on
+  the server: artists, people, other videos and the searched item types
+  asked at once, grouped by type and ordered as its
+  `SEARCH_SECTIONS_SORT_ORDER`, episodes and videos as wide cards, its
+  "no results" message. A plain GET form; `navigation.js` sends it 300 ms
+  after typing (replacing the history entry) and refocuses the
+  autofocused field after a swap; `/` and `s` open the page or focus its
+  field (not in the theatre view or a field), the keyboard's search key
+  too; a search button in the top bar (new icon); the shortcut list
+  gained the search keys. No WASM.
+- Tests: `search_groups_results` (field, results, empty message, the
+  top bar's link); a unit test of the grouping; `.agent-tmp/web/search.mjs`
+  (`/`, typing "nig" then "blue", the field kept focused, no history
+  growth, the top bar button).

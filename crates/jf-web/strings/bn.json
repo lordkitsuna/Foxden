@@ -9,6 +9,7 @@
  "All": "সব",
  "Artists": "শিল্পীগণ",
  "Books": "পুস্তকসমূহ",
+ "Channels": "চ্যানেলসমূহ",
  "Collections": "সংগ্রহশালা",
  "Favorites": "পছন্দসমূহ",
  "Folders": "ফোল্ডারসমূহ",
@@ -16,6 +17,8 @@
  "HeaderContinueWatching": "দেখতে থাকুন",
  "Movies": "চলচ্চিত্রসমূহ",
  "MusicVideos": "সঙ্গীত ভিডিয়ো সমূহ",
+ "Photos": "ছবিসমূহ",
+ "Playlists": "প্লে লিস্ট সমূহ",
  "Shows": "শো সমূহ",
  "Songs": "সঙ্গীত সমূহ",
  "ValueSpecialEpisodeName": "বিশেষ পর্ব - {0}"

@@ -27,6 +27,7 @@
  "ButtonSignIn": "လက်မှတ်ဝင်ထိုးမည်",
  "ButtonSignOut": "ထွက်မည်",
  "ButtonUseQuickConnect": "Quick Connect ကိုသုံးပါ",
+ "Channels": "တီဗွီလိုင်းများ",
  "Collections": "စုစည်းမှုများ",
  "Composer": "တေးရေးဆရာ",
  "Conductor": "ဦးစီးသူ",
@@ -45,6 +46,8 @@
  "HeaderContinueWatching": "ဆက်လက်ကြည့်ရှုပါ",
  "Movies": "ရုပ်ရှင်များ",
  "MusicVideos": "ဂီတဗီဒီယိုများ",
+ "Photos": "ဓာတ်ပုံများ",
+ "Playlists": "အစီအစဉ်များ",
  "Shows": "ဇာတ်လမ်းတွဲများ",
  "Songs": "သီချင်းများ",
  "ValueSpecialEpisodeName": "အထူး- {0}"

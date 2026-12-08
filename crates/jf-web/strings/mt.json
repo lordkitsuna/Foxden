@@ -9,6 +9,7 @@
  "All": "Kollha",
  "Artists": "Artisti",
  "Books": "Kotba",
+ "Channels": "Stazzjonijiet",
  "Collections": "Kollezzjonijiet",
  "Favorites": "Favoriti",
  "Folders": "Folders",
@@ -16,6 +17,8 @@
  "HeaderContinueWatching": "Kompli Ara",
  "Movies": "Films",
  "MusicVideos": "Music Videos",
+ "Photos": "Ritratti",
+ "Playlists": "Playlists",
  "Shows": "Serje",
  "Songs": "Kanzunetti",
  "ValueSpecialEpisodeName": "Speċjali - {0}"

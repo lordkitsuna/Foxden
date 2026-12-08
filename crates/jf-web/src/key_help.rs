@@ -7,7 +7,7 @@ use leptos::prelude::*;
 use crate::translations::Translations;
 
 /// The shortcuts: keys as shown, and what they do.
-const SHORTCUTS: [(&str, &str); 18] = [
+const SHORTCUTS: [(&str, &str); 19] = [
     ("Space, K", "RsKeyPlayPause"),
     ("←, J", "RsKeyBack"),
     ("→, L", "RsKeyForward"),
@@ -24,6 +24,7 @@ const SHORTCUTS: [(&str, &str); 18] = [
     ("M", "RsKeyMute"),
     ("Shift + N", "RsKeyNextEpisode"),
     ("Esc", "RsKeyLeave"),
+    ("/, S", "RsKeySearch"),
     ("⌂", "RsKeyHome"),
     ("?", "RsKeyHelp"),
 ];
