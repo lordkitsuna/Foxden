@@ -79,6 +79,13 @@ above jf-api in the layer table.
   for a code, keeps the secret in an `HttpOnly` cookie and reloads every
   5 s (`Refresh`) until the code is approved, then signs in.
 
+- Card images use one address per size with a `srcset` of widths; the
+  server picks JPEG XL, WebP or JPEG from `Accept` (ADR 0008) and says
+  `Vary: Accept`, so `<picture>` sources would only repeat that. Until an
+  image loads, its card shows the blurhash's average colour (four
+  characters of the hash, decoded on the server): a whole decoded
+  blurhash would cost a script or an image per card.
+
 ## Consequences
 
 jf-server depends on `jf-web` with `ssr` and nests its router; the WASM

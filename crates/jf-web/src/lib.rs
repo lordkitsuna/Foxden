@@ -16,7 +16,11 @@ mod asset;
 #[cfg(feature = "ssr")]
 mod base_path;
 #[cfg(feature = "ssr")]
+mod blurhash;
+#[cfg(feature = "ssr")]
 mod caller;
+#[cfg(feature = "ssr")]
+mod card_picture;
 #[cfg(feature = "ssr")]
 mod home_page;
 #[cfg(feature = "ssr")]

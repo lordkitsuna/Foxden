@@ -1,47 +1,72 @@
-//! Image addresses for cards: an item's own picture or, for episodes and
-//! the like, its series' or parent's, the way jellyfin-web's cards pick
-//! them (`cardBuilder` `getCardImageUrl`). Relative to `<base href>`.
+//! Card pictures: an item's own image or, for episodes and the like, its
+//! series' or parent's, the way jellyfin-web's cards pick them
+//! (`cardBuilder` `getCardImageUrl`), with widths for `srcset` and the
+//! blurhash's average colour as a placeholder. The server picks JPEG XL,
+//! WebP or JPEG from the browser's `Accept` (ADR 0008, `Vary: Accept`),
+//! so one address serves every browser and `<picture>` is not needed.
 
 use jf_model::JfGuid;
 use jf_model::generated::enums::BaseItemKind;
 use jf_model::generated::objects::BaseItemDto;
 
+use crate::blurhash;
+
+/// A card's picture.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CardImage {
+    /// The address without a width.
+    address: String,
+    /// The average colour, `#rrggbb`.
+    pub placeholder: Option<String>,
+}
+
+impl CardImage {
+    /// The address at `width` pixels.
+    pub fn src(&self, width: u32) -> String {
+        format!("{}&fillWidth={width}", self.address)
+    }
+
+    /// A `srcset` with `widths`.
+    pub fn srcset(&self, widths: &[u32]) -> String {
+        let mut entries = Vec::with_capacity(widths.len());
+        for width in widths {
+            entries.push(format!("{} {width}w", self.src(*width)));
+        }
+        entries.join(", ")
+    }
+}
+
 /// A tall picture (posters): the item's primary, else its series'.
-pub fn portrait(item: &BaseItemDto, width: u32) -> Option<String> {
-    if let Some(tag) = item
-        .image_tags
-        .as_ref()
-        .and_then(|tags| tags.get("Primary"))
-    {
-        return Some(url(&item.id, "Primary", tag, width));
+pub fn portrait(item: &BaseItemDto) -> Option<CardImage> {
+    if let Some(tag) = own_tag(item, "Primary") {
+        return Some(image(item, &item.id, "Primary", tag));
     }
     let series = item.series_id.as_ref()?;
     let tag = item.series_primary_image_tag.as_ref()?;
-    Some(url(series, "Primary", tag, width))
+    Some(image(item, series, "Primary", tag))
 }
 
 /// A wide picture (Continue Watching, Next Up): the item's thumb or
 /// backdrop, else its parent's (or series') thumb or backdrop, else the
 /// item's primary image (an episode still is wide already).
-pub fn landscape(item: &BaseItemDto, width: u32) -> Option<String> {
-    let own = |kind: &str| item.image_tags.as_ref().and_then(|tags| tags.get(kind));
-    if let Some(tag) = own("Thumb") {
-        return Some(url(&item.id, "Thumb", tag, width));
+pub fn landscape(item: &BaseItemDto) -> Option<CardImage> {
+    if let Some(tag) = own_tag(item, "Thumb") {
+        return Some(image(item, &item.id, "Thumb", tag));
     }
     if let Some(tag) = item
         .backdrop_image_tags
         .as_ref()
         .and_then(|tags| tags.first())
     {
-        return Some(url(&item.id, "Backdrop/0", tag, width));
+        return Some(image(item, &item.id, "Backdrop", tag));
     }
     if item.r#type != BaseItemKind::Episode
-        && let Some(tag) = own("Primary")
+        && let Some(tag) = own_tag(item, "Primary")
     {
-        return Some(url(&item.id, "Primary", tag, width));
+        return Some(image(item, &item.id, "Primary", tag));
     }
     if let (Some(parent), Some(tag)) = (&item.parent_thumb_item_id, &item.parent_thumb_image_tag) {
-        return Some(url(parent, "Thumb", tag, width));
+        return Some(image(item, parent, "Thumb", tag));
     }
     if let (Some(parent), Some(tag)) = (
         &item.parent_backdrop_item_id,
@@ -49,11 +74,81 @@ pub fn landscape(item: &BaseItemDto, width: u32) -> Option<String> {
             .as_ref()
             .and_then(|tags| tags.first()),
     ) {
-        return Some(url(parent, "Backdrop/0", tag, width));
+        return Some(image(item, parent, "Backdrop", tag));
     }
-    own("Primary").map(|tag| url(&item.id, "Primary", tag, width))
+    own_tag(item, "Primary").map(|tag| image(item, &item.id, "Primary", tag))
 }
 
-fn url(id: &JfGuid, kind: &str, tag: &str, width: u32) -> String {
-    format!("Items/{id}/Images/{kind}?fillWidth={width}&quality=90&tag={tag}")
+/// The backdrop of `item` itself (item pages).
+pub fn backdrop(item: &BaseItemDto) -> Option<CardImage> {
+    let tag = item.backdrop_image_tags.as_ref()?.first()?;
+    Some(image(item, &item.id, "Backdrop", tag))
+}
+
+fn own_tag<'a>(item: &'a BaseItemDto, kind: &str) -> Option<&'a String> {
+    item.image_tags.as_ref().and_then(|tags| tags.get(kind))
+}
+
+/// `kind` of `owner`, tagged `tag`, with the colour from `item`'s
+/// blurhashes (jellyfin-web reads them from the card's own item too).
+fn image(item: &BaseItemDto, owner: &JfGuid, kind: &str, tag: &str) -> CardImage {
+    let path_kind = if kind == "Backdrop" {
+        "Backdrop/0"
+    } else {
+        kind
+    };
+    let placeholder = item
+        .image_blur_hashes
+        .as_ref()
+        .and_then(|hashes| hashes.get(kind))
+        .and_then(|by_tag| by_tag.get(tag))
+        .and_then(|hash| hash.as_str())
+        .and_then(blurhash::average_colour);
+    CardImage {
+        address: format!("Items/{owner}/Images/{path_kind}?quality=90&tag={tag}"),
+        placeholder,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn guid(text: &str) -> JfGuid {
+        text.parse().expect("a GUID")
+    }
+
+    #[test]
+    fn episodes_borrow_their_series_pictures() {
+        let series = guid("11111111111111111111111111111111");
+        let episode = BaseItemDto {
+            id: guid("22222222222222222222222222222222"),
+            r#type: BaseItemKind::Episode,
+            series_id: Some(series),
+            series_primary_image_tag: Some("p".to_owned()),
+            parent_backdrop_item_id: Some(series),
+            parent_backdrop_image_tags: Some(vec!["b".to_owned()]),
+            image_blur_hashes: Some(
+                serde_json::json!({"Backdrop": {"b": "LEHV6nWB2yk8pyo0adR*.7kCMdnj"}}),
+            ),
+            ..BaseItemDto::default()
+        };
+        let wide = landscape(&episode).expect("the series backdrop");
+        assert_eq!(
+            wide.src(320),
+            "Items/11111111111111111111111111111111/Images/Backdrop/0?quality=90&tag=b&fillWidth=320"
+        );
+        assert_eq!(
+            wide.placeholder.as_deref(),
+            Some("#979695"),
+            "from the blurhash"
+        );
+        let tall = portrait(&episode).expect("the series poster");
+        assert!(
+            tall.srcset(&[180, 360]).ends_with("fillWidth=360 360w"),
+            "{}",
+            tall.srcset(&[180, 360])
+        );
+        assert_eq!(tall.placeholder, None, "no hash for it");
+    }
 }

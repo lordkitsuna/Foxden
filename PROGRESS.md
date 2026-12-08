@@ -521,8 +521,10 @@ cached images (ADR 0033). The app shell (P15.4) is done. P15.5 adds the
 islands' API client, sign-in that returns to the page asked for, and
 Quick Connect, all without script on the sign-in pages. P15.6a fills
 the home page: My Media, Continue Watching, Next Up and each library's
-latest items.
+latest items. P15.6b sizes card images per screen (`srcset`) and colours
+each card from its blurhash until the image arrives.
 
 ## Next
-P15.6b: card images as `<picture>` with JXL, WebP and JPEG sources and
-`srcset` widths; placeholders coloured from the blurhash.
+P15.6c: response compression (Brotli, zstd, gzip for text and JSON,
+never media) and ETag/304 for pages (images already carry long-lived
+`Cache-Control` and `Last-Modified`).

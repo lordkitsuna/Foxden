@@ -6,15 +6,20 @@ use jf_model::generated::enums::BaseItemKind;
 use jf_model::generated::objects::BaseItemDto;
 use leptos::prelude::*;
 
+use crate::card_picture;
+use crate::card_picture::CardPicture;
+use crate::card_picture::Loading;
 use crate::item_image;
-
-const IMAGE_WIDTH: u32 = 640;
 
 /// One landscape card.
 #[component]
 pub fn WideCard(item: BaseItemDto) -> impl IntoView {
     let href = format!("web/item/{}", item.id);
-    let image = item_image::landscape(&item, IMAGE_WIDTH);
+    let image = item_image::landscape(&item);
+    let placeholder = image
+        .as_ref()
+        .and_then(|image| image.placeholder.clone())
+        .unwrap_or_default();
     let progress = item
         .user_data
         .as_ref()
@@ -36,8 +41,8 @@ pub fn WideCard(item: BaseItemDto) -> impl IntoView {
     };
     view! {
         <a class="card wide playable" href=href>
-            <div class="image" style="--aspect:16/9">
-                {image.map(|src| view! { <img src=src alt="" loading="lazy" decoding="async"/> })}
+            <div class="image" style=format!("--aspect:16/9;background-color:{placeholder}")>
+                {image.map(|image| view! { <CardPicture image=image size=card_picture::WIDE loading=Loading::Lazy/> })}
                 {progress}
             </div>
             <span class="name">{title}</span>

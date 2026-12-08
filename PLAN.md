@@ -1226,8 +1226,9 @@ memory, a modern feel.
   - P15.6a Sections: My Media tiles, Continue Watching (landscape cards
     with progress), Next Up, Latest per library; scrolling rows; played
     and progress marks on cards.
-  - P15.6b Images: `<picture>` with JXL, WebP and JPEG sources and
-    `srcset` widths per card; placeholders coloured from the blurhash.
+  - P15.6b Images: `srcset` widths per card (the server already picks
+    JXL, WebP or JPEG by `Accept` with `Vary: Accept`, so no `<picture>`
+    sources); placeholders coloured from the blurhash.
   - P15.6c Compression (Brotli, zstd, gzip for text and JSON, never
     media) and caching (ETag and 304 for pages and images) from
     P20.2/P20.3.

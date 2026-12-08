@@ -3386,3 +3386,13 @@ commit hashes here; `git log --oneline` has them.
   progress. Five strings added.
 - Demo: a "Shows" library (one series, four episodes) and a 7-minute
   movie with a resume point (resume needs 5 minutes of run time).
+
+## P15.6b Card images
+
+- jf-web `item_image` (`CardImage`: address, `srcset` of widths, the
+  placeholder colour; `portrait`, `landscape`, `backdrop`), `card_picture`
+  (`CardPicture` with size sets for posters, wide cards, the item poster
+  and backdrops; lazy loading for cards) and `blurhash`
+  (`average_colour`: the DC component). Chrome 158 loads the 270-pixel
+  poster at 1x and the 540 at 2x, as JPEG XL (it advertises
+  `image/jxl`). No `<picture>`: the server negotiates the format.

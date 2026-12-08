@@ -4,19 +4,22 @@
 use jf_model::generated::objects::BaseItemDto;
 use leptos::prelude::*;
 
+use crate::card_picture;
+use crate::card_picture::CardPicture;
+use crate::card_picture::Loading;
 use crate::item_image;
 use crate::translations::Translations;
-
-/// The image width asked for: twice the default card, for sharp
-/// pictures on dense screens.
-const IMAGE_WIDTH: u32 = 320;
 
 /// One card of a poster grid.
 #[component]
 pub fn PosterCard(item: BaseItemDto) -> impl IntoView {
     let id = item.id.to_string();
     let aspect = item.primary_image_aspect_ratio.unwrap_or(2.0 / 3.0);
-    let image = item_image::portrait(&item, IMAGE_WIDTH);
+    let image = item_image::portrait(&item);
+    let placeholder = image
+        .as_ref()
+        .and_then(|image| image.placeholder.clone())
+        .unwrap_or_default();
     let marks = card_marks(&item);
     let is_folder = item.is_folder == Some(true);
     let href = if is_folder {
@@ -29,8 +32,8 @@ pub fn PosterCard(item: BaseItemDto) -> impl IntoView {
     let year = item.production_year.map(|year| year.to_string());
     view! {
         <a class=class href=href>
-            <div class="image" style=format!("--aspect:{aspect:.4}")>
-                {image.map(|src| view! { <img src=src alt="" loading="lazy" decoding="async"/> })}
+            <div class="image" style=format!("--aspect:{aspect:.4};background-color:{placeholder}")>
+                {image.map(|image| view! { <CardPicture image=image size=card_picture::POSTER loading=Loading::Lazy/> })}
                 {marks}
             </div>
             <span class="name">{name}</span>

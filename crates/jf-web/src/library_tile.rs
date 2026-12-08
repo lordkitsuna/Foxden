@@ -4,10 +4,13 @@
 use jf_model::generated::objects::BaseItemDto;
 use leptos::prelude::*;
 
+use crate::card_picture;
+use crate::card_picture::CardPicture;
+use crate::card_picture::Loading;
 use crate::icon::Icon;
 use crate::icon::IconName;
+use crate::item_image;
 
-const IMAGE_WIDTH: u32 = 640;
 /// Tile backgrounds for libraries without an image, picked by name.
 const GRADIENTS: [&str; 5] = [
     "linear-gradient(135deg,#6c5cff,#00a4dc)",
@@ -21,14 +24,8 @@ const GRADIENTS: [&str; 5] = [
 #[component]
 pub fn LibraryTile(view: BaseItemDto) -> impl IntoView {
     let id = view.id.to_string();
+    let image = item_image::portrait(&view);
     let name = view.name.unwrap_or_default();
-    let image = view
-        .image_tags
-        .as_ref()
-        .and_then(|tags| tags.get("Primary"))
-        .map(|tag| {
-            format!("Items/{id}/Images/Primary?fillWidth={IMAGE_WIDTH}&quality=85&tag={tag}")
-        });
     let pick = name.bytes().fold(7_usize, |hash, byte| {
         hash.wrapping_mul(31).wrapping_add(usize::from(byte))
     });
@@ -36,7 +33,7 @@ pub fn LibraryTile(view: BaseItemDto) -> impl IntoView {
     let icon = IconName::for_collection(view.collection_type);
     view! {
         <a class="tile" href=format!("web/library/{id}") style=background>
-            {image.map(|src| view! { <img src=src alt="" loading="lazy" decoding="async"/> })}
+            {image.map(|image| view! { <CardPicture image=image size=card_picture::WIDE loading=Loading::Lazy/> })}
             <span class="label">
                 <Icon name=icon/>
                 {name}
