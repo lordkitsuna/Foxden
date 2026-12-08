@@ -703,8 +703,9 @@ fn show_episode(number: i32, series: &Item, season: &Item) -> Item {
 }
 
 /// A series "Night Shift" with one season of two episodes (2019, 2020),
-/// each directed and the second also written, below `movies`.
-async fn save_show(f: &Fixture) -> [ItemId; 3] {
+/// each directed and the second also written, below `movies`; returns the
+/// series, the season and the two episodes.
+async fn save_show(f: &Fixture) -> [ItemId; 4] {
     let items = f.database.items();
     let library = items.get(f.movies).await.expect("query").expect("library");
     let mut ancestors = vec![f.movies];
@@ -745,7 +746,7 @@ async fn save_show(f: &Fixture) -> [ItemId; 3] {
             .expect("ancestors");
         episode_ids.push(episode.id);
     }
-    [series.id, season.id, episode_ids[1]]
+    [series.id, season.id, episode_ids[0], episode_ids[1]]
 }
 
 /// Series, season and episode pages: seasons with their years, the
@@ -754,7 +755,7 @@ async fn save_show(f: &Fixture) -> [ItemId; 3] {
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn tv_pages(pool: PgPool) {
     let f = fixture(pool).await;
-    let [series, season, episode] = save_show(&f).await;
+    let [series, season, first, episode] = save_show(&f).await;
     let signed_in = send(
         &f,
         "POST",
@@ -819,6 +820,19 @@ async fn tv_pages(pool: PgPool) {
             "{expected}: {episode_page}"
         );
     }
+    // The first episode's player offers the second as "Up next" (its
+    // props are JSON in an attribute).
+    let first_page = page_text(&f, &cookie, &page(first)).await;
+    let next = format!(
+        "&quot;next&quot;:{{&quot;href&quot;:&quot;web/item/{}&quot;,\
+         &quot;title&quot;:&quot;2. Shift 2&quot;",
+        episode.as_uuid().simple()
+    );
+    assert!(first_page.contains(&next), "{next}: {first_page}");
+    assert!(
+        episode_page.contains("&quot;next&quot;:null"),
+        "the last has none"
+    );
 }
 
 /// An album "Night Cartography" by Lumen Drift on two discs, its second

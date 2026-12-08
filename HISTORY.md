@@ -3645,3 +3645,26 @@ commit hashes here; `git log --oneline` has them.
   in with its styles, the switch to the embedded SubRip (direct play,
   two lines with italics), the HEVC film transcoded with a picture, the
   dock. WASM 412 KB (178 KB gzip).
+
+## P15.9e Skip segments and Up next
+
+- jf-web: `playback_target` (server side, moved out of `item_page`)
+  builds the player's props with the item's media segments (labels
+  "Skip {type}" translated) and, for an episode, the next one
+  (`adjacentTo`); `ShellData` carries the user's id.
+  `segment_skipper` (`SegmentSkipper`: per type a button, automatic
+  skipping or nothing, jellyfin-web's local storage key and defaults,
+  its 1 s and 3 s minimums, no automatic skip after seeking back in) and
+  `up_next` (`UpNext`: shown in the outro or 30-40 s before the end of a
+  long episode, counted down to the end). The island shows the skip
+  button and the Up next card; the end of an episode plays the next
+  unless hidden or docked.
+- navigation.js: `data-autoplay` links mark the new page so that its
+  player starts once hydrated.
+- Demo: Night Shift S01E02 is now 3 minutes with Recap, Opening, Part A,
+  Credits and Next Episode chapters. Checked in headless Chrome: no
+  button in the recap, "Skip Intro" to 0:40, "Skip Outro" with Up next
+  ("Next Episode Playing in 29 Seconds", "3. Graveyard Shift"), Hide,
+  Start Now (episode 3 in theatre, picture 1280x720, stop and start
+  reported), automatic intro skip, the next episode at the end. WASM
+  449 KB (191 KB gzip).

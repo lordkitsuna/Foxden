@@ -13,6 +13,9 @@ use crate::caller::Caller;
 #[derive(Debug, Clone)]
 pub struct ShellData {
     pub user_name: String,
+    /// The user's id (32 hex digits), for settings kept per user in the
+    /// browser.
+    pub user_id: String,
     /// The user's libraries (`/UserViews`), in their order.
     pub views: Vec<BaseItemDto>,
     /// Libraries the user left out of the home page's Latest rows.
@@ -45,6 +48,7 @@ impl ShellData {
             .collect();
         Ok(Self {
             latest_excludes,
+            user_id: user.id.to_string(),
             user_name: user.name.unwrap_or_default(),
             views: views.items,
             section: Section::Home,

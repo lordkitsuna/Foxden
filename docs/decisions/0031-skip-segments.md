@@ -53,3 +53,5 @@ Clients that already support media segments (jellyfin-web 10.10+, the
 Android TV app) show skip buttons for chaptered releases without any
 plugin. Misnamed chapters produce a wrong segment, limited to the half
 of the episode where that kind belongs.
+- P15.9e: our web client acts on the segments (ADR 0034 notes): a skip
+  button or automatic skipping per type, and "Up next" from the outro.

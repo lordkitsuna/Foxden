@@ -29,8 +29,12 @@ pub fn VideoPlayer(target: PlaybackTarget) -> impl IntoView {
         leave.remove();
         keys.remove();
     });
-    // In the browser only: the viewer's subtitle size.
-    Effect::new(move |_| player.subtitles.restore_size());
+    // In the browser only: the viewer's subtitle size, and playback when
+    // the page was opened to play (the next episode).
+    Effect::new(move |_| {
+        player.subtitles.restore_size();
+        player.autoplay();
+    });
     let labels = player.target.with_value(|target| target.labels.clone());
     let ready = move || player.state.get() == PlayerState::Ready;
     let message = move || match player.state.get() {
@@ -49,6 +53,8 @@ pub fn VideoPlayer(target: PlaybackTarget) -> impl IntoView {
            <StartButtons player=player/>
            <Show when=ready>
                <PlayerOsd player=player/>
+               <SkipButton player=player/>
+               <UpNextCard player=player/>
            </Show>
            {move || message().map(|text| view! { <p class="player-message" role="alert">{text}</p> })}
        </div>
@@ -89,12 +95,13 @@ fn PlayerVideo(player: Player) -> impl IntoView {
             on:timeupdate=move |_| {
                 player.target.with_value(|target| player.session.tick(target));
                 player.sync();
+                player.watch();
             }
             on:progress=move |_| player.sync()
             on:volumechange=move |_| player.sync()
             on:ratechange=move |_| player.sync()
             on:durationchange=move |_| player.sync()
-            on:ended=move |_| player.target.with_value(|target| player.session.stop(target))
+            on:ended=move |_| player.ended()
             on:click=move |_| if player.state.get_untracked() == PlayerState::Ready { player.toggle_play() }
         ></video>
     }
@@ -125,4 +132,58 @@ fn StartButtons(player: Player) -> impl IntoView {
             <button type="button" hidden=true data-start-over="" on:click=move |_| player.start(StartAt::Beginning)></button>
         </Show>
     }
+}
+
+/// "Skip Intro" while playback is in a segment the viewer is asked about.
+#[component]
+fn SkipButton(player: Player) -> impl IntoView {
+    let label = move || {
+        let index = player.skipper.offered.get()?;
+        player.target.with_value(|target| {
+            target
+                .segments
+                .get(index)
+                .map(|segment| segment.label.clone())
+        })
+    };
+    view! {
+        {move || label().map(|label| view! {
+            <button class="skip-button" type="button" on:click=move |event| {
+                event.stop_propagation();
+                player.skip_offered();
+            }>{label}</button>
+        })}
+    }
+}
+
+/// The next episode, with a countdown to its start.
+#[component]
+fn UpNextCard(player: Player) -> impl IntoView {
+    let (next, labels) = player
+        .target
+        .with_value(|target| (target.next.clone(), target.labels.clone()));
+    let next = next?;
+    let (next_in, seconds) = (labels.next_in, labels.seconds);
+    let countdown = move || {
+        let left = seconds.replace("{0}", &player.up_next.remaining.get().to_string());
+        next_in.replace("{0}", &left)
+    };
+    let image = next
+        .image
+        .map(|src| view! { <img class="up-next-image" src=src alt="" loading="lazy"/> });
+    Some(view! {
+        <Show when=move || player.up_next.shown.get()>
+            <aside class="up-next" on:click=|event| event.stop_propagation()>
+                {image.clone()}
+                <div class="up-next-text">
+                    <p class="up-next-countdown">{countdown.clone()}</p>
+                    <p class="up-next-title">{next.title.clone()}</p>
+                    <div class="up-next-actions">
+                        <button class="button" type="button" on:click=move |_| player.play_next()>{labels.start_now.clone()}</button>
+                        <button class="button secondary" type="button" on:click=move |_| player.up_next.dismiss()>{labels.hide.clone()}</button>
+                    </div>
+                </div>
+            </aside>
+        </Show>
+    })
 }

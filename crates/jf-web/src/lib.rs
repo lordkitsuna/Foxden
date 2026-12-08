@@ -18,8 +18,10 @@ mod playback_session;
 mod player;
 mod player_osd;
 mod poster_grid;
+mod segment_skipper;
 mod subtitle_track;
 mod subtitles;
+mod up_next;
 mod video_player;
 
 #[cfg(feature = "ssr")]
@@ -98,6 +100,8 @@ mod page_shell;
 mod pager;
 #[cfg(feature = "ssr")]
 mod person_card;
+#[cfg(feature = "ssr")]
+mod playback_target;
 #[cfg(feature = "ssr")]
 mod poster_card;
 #[cfg(feature = "ssr")]

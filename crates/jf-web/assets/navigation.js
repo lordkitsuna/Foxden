@@ -158,6 +158,7 @@
     }
     const swap = () => {
       dock(activePlayer(main));
+      if (options.autoplay) next.dataset.autoplay = "";
       main.replaceWith(next);
       undock(next);
       // Media parsed into the detached document refused to load there
@@ -204,7 +205,9 @@
     const url = new URL(link.href, document.baseURI);
     if (!inClient(url) || (url.hash && url.pathname === location.pathname)) return;
     event.preventDefault();
-    go(url.href);
+    // `data-autoplay` (the player's next episode): the new page's player
+    // starts once hydrated.
+    go(url.href, { autoplay: link.hasAttribute("data-autoplay") });
   });
 
   // GET forms navigate; POST forms marked `data-in-place` (an item's

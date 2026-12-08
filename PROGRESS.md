@@ -561,8 +561,10 @@ P15.9d draws WebVTT subtitles in a layer of ours (size, offset, above
 the controls), holds the first frame until they load, and leaves ASS/SSA
 and image subtitles burned in by the server (ADR 0034). The server's
 master playlist now names the video codec of transcodes.
+P15.9e adds skip segments to the player (a "Skip Intro" button, or
+skipping by itself, per type as jellyfin-web keeps the choice) and "Up
+next" for episodes, which plays the next episode at the end.
 
 ## Next
-P15.9e: skip segments (intro, recap, credits: a prompt or automatic per
-type, the user's choice) and "Up next" with the next episode's countdown
-when the credits start.
+P15.9f: desktop apps (Jellyfin Media Player / Jellyfin Desktop): detect
+their native shell and hand playback to their MPV player.

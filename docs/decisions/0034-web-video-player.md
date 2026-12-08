@@ -128,3 +128,19 @@ the WASM package, so its size is measured with each sub-step.
   native HLS played transcodes without a picture (docs/pitfalls.md).
   WASM after P15.9d: 412 KB (178 KB gzip), the subtitle layer and its
   menu adding 24 KB.
+- P15.9e: the page gives the player its media segments and, for an
+  episode, the next one (`/Shows/{seriesId}/Episodes?adjacentTo=`), so
+  the browser fetches neither. Per segment type the player offers a
+  "Skip Intro" button, skips by itself (not when the viewer seeked back
+  into the segment) or does nothing, as jellyfin-web: the choice is kept
+  in the browser under its key (`{userId}-segmentTypeAction__{Type}`,
+  intros and outros ask by default; P15.12's settings page writes it).
+  "Up next" shows in the outro, or 30-40 s before the end of an episode
+  of ten minutes or more, counts down to the end and then plays the next
+  episode unless hidden; "Start now" plays it at once. The next episode
+  opens through `navigation.js` with `data-autoplay`: the new page's
+  `main` is marked and its island starts once hydrated (a click on its
+  start button right after the swap could come before hydration). The
+  old playback is stopped and its source removed first, so it is not
+  docked; a docked episode that ends does not open the next one.
+  WASM after P15.9e: 449 KB (191 KB gzip), 37 KB more.

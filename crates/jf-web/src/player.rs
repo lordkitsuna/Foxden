@@ -11,9 +11,11 @@ use std::time::Duration;
 use leptos::html::Div;
 use leptos::html::Video;
 use leptos::prelude::*;
+use web_sys::HtmlElement;
 use web_sys::HtmlMediaElement;
 use web_sys::KeyboardEvent;
 use web_sys::js_sys::Reflect;
+use web_sys::wasm_bindgen::JsCast;
 use web_sys::wasm_bindgen::JsValue;
 
 use crate::browser_api::BrowserApi;
@@ -25,7 +27,9 @@ use crate::playback_info::PlaybackInfoRequest;
 use crate::playback_info::PlaybackPlan;
 use crate::playback_info::StreamCaller;
 use crate::playback_session::PlaybackSession;
+use crate::segment_skipper::SegmentSkipper;
 use crate::subtitles::Subtitles;
+use crate::up_next::UpNext;
 
 const TICKS_PER_SECOND: f64 = 10_000_000.0;
 /// Seconds the arrow keys and the skip buttons move.
@@ -52,7 +56,33 @@ pub struct PlaybackTarget {
     pub poster: Option<String>,
     /// The icon sprite's address (it is content-hashed).
     pub icons: String,
+    /// The user's id, for the skip choices kept in the browser.
+    pub user_id: String,
+    /// The item's media segments, in time order.
+    pub segments: Vec<SkipSegment>,
+    /// The episode after this one, for "Up next".
+    pub next: Option<NextEpisode>,
     pub labels: PlayerLabels,
+}
+
+/// A media segment the player can skip.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct SkipSegment {
+    /// The segment type as the API names it (`Intro`, `Outro`, ...).
+    pub kind: String,
+    pub start_seconds: f64,
+    pub end_seconds: f64,
+    /// "Skip Intro", in the page's language.
+    pub label: String,
+}
+
+/// The episode "Up next" offers.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct NextEpisode {
+    /// Its page, relative to `<base href>`.
+    pub href: String,
+    pub title: String,
+    pub image: Option<String>,
 }
 
 /// A chapter on the seek bar.
@@ -89,6 +119,12 @@ pub struct PlayerLabels {
     /// The subtitle sizes, smallest first (`SubtitleSize::ALL`).
     pub sizes: Vec<String>,
     pub subtitle_offset: String,
+    /// "Next Episode Playing in {0}".
+    pub next_in: String,
+    /// "{0} Seconds".
+    pub seconds: String,
+    pub start_now: String,
+    pub hide: String,
     /// No delivery the browser can play.
     pub no_stream: String,
     /// The server could not be asked.
@@ -149,6 +185,8 @@ pub struct Player {
     pub controls: RwSignal<bool>,
     pub menu: RwSignal<Option<Menu>>,
     pub subtitles: Subtitles,
+    pub skipper: SegmentSkipper,
+    pub up_next: UpNext,
     /// Bumped for every new stream: an older MSE loader stops.
     generation: StoredValue<u32>,
     /// Where the next media to load should start.
@@ -177,6 +215,8 @@ impl Player {
             controls: RwSignal::new(true),
             menu: RwSignal::new(None),
             subtitles: Subtitles::new(),
+            skipper: SegmentSkipper::new(),
+            up_next: UpNext::new(),
             generation: StoredValue::new(0),
             resume_at: StoredValue::new(0.0),
             hide_timer: StoredValue::new(None),
@@ -283,6 +323,7 @@ impl Player {
         let element: HtmlMediaElement = element.into();
         let generation = self.generation.get_value().wrapping_add(1);
         self.generation.set_value(generation);
+        self.skipper.reset();
         if plan.is_hls && uses_loader(support) {
             let url = plan.url.clone();
             let media = element.clone();
@@ -363,6 +404,97 @@ impl Player {
             element.set_current_time(seconds.clamp(0.0, end));
         }
         self.poke();
+    }
+
+    /// Playback moved on: offers or skips segments and shows "Up next".
+    pub fn watch(self) {
+        let position = self.position.get_untracked();
+        let duration = self.duration.get_untracked();
+        let seek = self.target.with_value(|target| {
+            if target.next.is_some() {
+                self.up_next.at(position, duration, &target.segments);
+            }
+            self.skipper.at(position, &target.segments, &target.user_id)
+        });
+        if let Some(seconds) = seek {
+            self.seek_to(seconds);
+        }
+    }
+
+    /// The viewer pressed the offered "Skip" button.
+    pub fn skip_offered(self) {
+        let Some(index) = self.skipper.offered.get_untracked() else {
+            return;
+        };
+        let end = self.target.with_value(|target| {
+            target
+                .segments
+                .get(index)
+                .map(|segment| segment.end_seconds)
+        });
+        self.skipper.offered.set(None);
+        if let Some(end) = end {
+            self.seek_to(end);
+        }
+    }
+
+    /// The media ended: reported, then the next episode unless the
+    /// viewer hid "Up next" or browses elsewhere (docked).
+    pub fn ended(self) {
+        self.target.with_value(|target| self.session.stop(target));
+        let has_next = self.target.with_value(|target| target.next.is_some());
+        let docked = self
+            .frame
+            .get_untracked()
+            .and_then(|frame| frame.closest("#dock").ok().flatten())
+            .is_some();
+        if has_next && !docked && self.up_next.plays_next() {
+            self.play_next();
+        }
+    }
+
+    /// Plays the next episode: this playback stops (so it does not dock)
+    /// and its page opens through `navigation.js`, which starts its player
+    /// (`data-autoplay`).
+    pub fn play_next(self) {
+        let Some(next) = self.target.with_value(|target| target.next.clone()) else {
+            return;
+        };
+        self.target.with_value(|target| self.session.stop(target));
+        self.generation
+            .update_value(|generation| *generation = generation.wrapping_add(1));
+        self.subtitles.hide();
+        if let Some(element) = self.video.get_untracked() {
+            drop(element.pause());
+            drop(element.remove_attribute("src"));
+            element.load();
+        }
+        let Some(document) = web_sys::window().and_then(|window| window.document()) else {
+            return;
+        };
+        let (Some(body), Ok(link)) = (document.body(), document.create_element("a")) else {
+            return;
+        };
+        drop(link.set_attribute("href", &next.href));
+        drop(link.set_attribute("data-autoplay", ""));
+        if body.append_child(&link).is_ok()
+            && let Ok(link) = link.dyn_into::<HtmlElement>()
+        {
+            link.click();
+            link.remove();
+        }
+    }
+
+    /// Starts playback if the page was opened to play (`data-autoplay` on
+    /// its content, set by `navigation.js`).
+    pub fn autoplay(self) {
+        let Some(frame) = self.frame.get_untracked() else {
+            return;
+        };
+        if let Ok(Some(main)) = frame.closest("main[data-autoplay]") {
+            drop(main.remove_attribute("data-autoplay"));
+            self.start(StartAt::Beginning);
+        }
     }
 
     pub fn seek_by(self, seconds: f64) {
