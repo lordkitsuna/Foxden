@@ -116,6 +116,8 @@ mod quick_connect_page;
 #[cfg(feature = "ssr")]
 mod shell_data;
 #[cfg(feature = "ssr")]
+mod song_table;
+#[cfg(feature = "ssr")]
 mod track_list;
 #[cfg(feature = "ssr")]
 mod translation_table;

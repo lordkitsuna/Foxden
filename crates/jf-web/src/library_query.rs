@@ -38,6 +38,14 @@ pub enum SortOrder {
 }
 
 impl SortOrder {
+    #[must_use]
+    pub const fn reversed(self) -> Self {
+        match self {
+            Self::Ascending => Self::Descending,
+            Self::Descending => Self::Ascending,
+        }
+    }
+
     pub const fn api(self) -> &'static str {
         match self {
             Self::Ascending => "Ascending",
@@ -115,13 +123,13 @@ impl LibraryQuery {
     /// The `/Items` query for library `parent`.
     pub fn api_path(&self, parent: &str) -> String {
         let endpoint = match self.tab.kind {
-            TabKind::Items => "/Items",
+            TabKind::Items | TabKind::Songs => "/Items",
             TabKind::Genres => "/Genres",
             TabKind::AlbumArtists => "/Artists/AlbumArtists",
         };
         let mut path = format!(
             "{endpoint}?ParentId={parent}&SortBy={}{}&SortOrder={}&StartIndex={}&Limit={PAGE_SIZE}\
-             &Fields=PrimaryImageAspectRatio&ImageTypeLimit=1&EnableImageTypes=Primary,Backdrop,Thumb",
+             &Fields=PrimaryImageAspectRatio,DateCreated&ImageTypeLimit=1&EnableImageTypes=Primary,Backdrop,Thumb",
             self.sort.value,
             if self.sort.value == "SortName" {
                 ""
@@ -159,6 +167,25 @@ impl LibraryQuery {
             None => {}
         }
         path
+    }
+
+    /// This page's address sorted by `sort` from the start: the other
+    /// order when it is the current sort, else ascending (plays and dates
+    /// added: the most and newest first) (the songs table's headers).
+    pub fn sorted_by(&self, sort: SortOption) -> String {
+        let order = if sort == self.sort {
+            self.order.reversed()
+        } else if matches!(sort.value, "PlayCount" | "DateCreated") {
+            SortOrder::Descending
+        } else {
+            SortOrder::Ascending
+        };
+        Self {
+            sort,
+            order,
+            ..self.clone()
+        }
+        .with_start(0)
     }
 
     /// This page's address with `start` changed (paging links).
@@ -203,6 +230,37 @@ fn is_id(text: &str) -> bool {
 mod tests {
     use super::*;
     use jf_model::generated::enums::CollectionType;
+
+    #[test]
+    fn song_headers_sort_and_reverse() {
+        let tabs = library_view::tabs(Some(CollectionType::Music));
+        let params = LibraryParams {
+            tab: Some("songs".to_owned()),
+            ..LibraryParams::default()
+        };
+        let query = LibraryQuery::from_params("abc", &params, tabs);
+        assert_eq!(query.tab.kind, TabKind::Songs);
+        let header = |value: &str| {
+            let sort = library_view::SONG_SORTS
+                .iter()
+                .find(|sort| sort.value == value)
+                .copied()
+                .expect("a song column");
+            query.sorted_by(sort)
+        };
+        assert!(
+            header("SortName").contains("sort=SortName&order=Descending"),
+            "the current one reverses"
+        );
+        assert!(
+            header("Album").contains("sort=Album&order=Ascending"),
+            "another ascends"
+        );
+        assert!(
+            header("PlayCount").contains("sort=PlayCount&order=Descending"),
+            "most played first"
+        );
+    }
 
     #[test]
     fn views_become_jellyfin_web_queries() {

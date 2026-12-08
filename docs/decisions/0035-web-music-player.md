@@ -81,4 +81,20 @@ pages already fetch.
   the controls passed into the view as children (type-erased views),
   cost 33 KB more than this. WASM after P15.10b: 563 KB (235 KB gzip),
   39 KB more.
+- P15.10c: Jellyfin 10.11.11 keeps no release type (nothing reads
+  MusicBrainz's `RELEASETYPE` tag), so an artist's albums are grouped
+  from what it has (`music_rows::AlbumGroup`): album artist "Various
+  Artists" is a compilation; at most six tracks (`ChildCount`) lasting
+  under 30 minutes is a single or EP (the length is the album's run time
+  from its children, P15.8e); the rest are albums; "Appears on" stays
+  the albums it contributes to. jellyfin-web has no top tracks: ours are
+  the user's five most played of the artist's songs, else the first five
+  by year, album, disc and number. Both lists, and the music library's
+  new Songs tab, are a `song_table::SongTable` (title, artists, album,
+  length, plays, date added; on the library page the headers are sort
+  links: the current column reverses, plays and dates sort highest
+  first). Strings jellyfin-web lacks ("Top tracks", "Singles and EPs",
+  "Compilations") are our own English strings (`strings/own/`, keys
+  `Rs...`), which other languages fall back from. No island code: the
+  WASM stays at 563 KB.
 

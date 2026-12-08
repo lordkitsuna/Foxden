@@ -3,6 +3,7 @@
  "AddToFavorites": "Upend t' ye finest pickin's",
  "AddToPlayQueue": "Upend t' ye play queue",
  "AgeValue": "({0} summers gone by)",
+ "Album": "Ship",
  "AlbumArtist": "Ship Captain",
  "Albums": "Tomes",
  "Artist": "Crewmate",
@@ -25,6 +26,7 @@
  "Movies": "Moving pictures",
  "MusicVideos": "Shanty films",
  "Shows": "Sagas",
+ "Songs": "Shantees",
  "ValueSongCount": "{0} shanties",
  "ValueSpecialEpisodeName": "Special Tale – {0}"
 }

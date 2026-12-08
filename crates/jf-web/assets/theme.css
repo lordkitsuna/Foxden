@@ -515,3 +515,31 @@ body:has(.now-playing:not([hidden])) .music-bar { backdrop-filter: none; backgro
 .track .queue-more { opacity: 0; }
 .track:hover .queue-more, .track .queue-more:focus-visible, .track .queue-more:has(+ :popover-open) { opacity: 1; }
 .queue-menu { top: auto; right: auto; position-area: bottom span-left; margin: 6px 0 0; }
+
+/* The songs table (P15.10c): dense rows, sortable headers on library
+   pages, the play button and queue menu of track rows. */
+.song-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 0.92rem; }
+.song-table th { padding: 8px 10px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 0.78rem; font-weight: 600; letter-spacing: 0.04em; text-align: left; text-transform: uppercase; white-space: nowrap; }
+.song-table th a { color: inherit; }
+.song-table th:nth-child(5), .song-table th:nth-child(6), .song-table th:nth-child(7) { text-align: right; }
+.song-table th a:hover { color: var(--fg); }
+.song-table th[aria-sort] a { color: var(--fg); }
+.song-table th[aria-sort="ascending"] a::after { content: " ▲"; font-size: 0.7em; }
+.song-table th[aria-sort="descending"] a::after { content: " ▼"; font-size: 0.7em; }
+.song-table td { max-width: 22em; padding: 7px 10px; overflow: hidden; color: var(--muted); text-overflow: ellipsis; white-space: nowrap; }
+.song-table td a { color: inherit; }
+.song-table td a:hover { color: var(--fg); text-decoration: underline; }
+.song-table .song-title, .song-table .song-title a { color: var(--fg); font-weight: 550; }
+.song-table .num { font-variant-numeric: tabular-nums; text-align: right; }
+.song-table tbody tr:hover td { background: var(--bg-raised); }
+.song-table tbody tr td:first-child { border-radius: 8px 0 0 8px; }
+.song-table tbody tr td:last-child { border-radius: 0 8px 8px 0; }
+.song-play { position: relative; width: 36px; }
+.song .track-play { display: grid; opacity: 0.35; }
+.song:hover .track-play, .song .track-play:focus-visible { opacity: 1; }
+.song-menu { width: 44px; }
+.song .queue-more { opacity: 0; }
+.song:hover .queue-more, .song .queue-more:focus-visible { opacity: 1; }
+@media (max-width: 760px) {
+  .song-table th:nth-child(4), .song-table td:nth-child(4), .song-table th:nth-child(6), .song-table td:nth-child(6), .song-table th:nth-child(7), .song-table td:nth-child(7) { display: none; }
+}

@@ -3,6 +3,7 @@
  "AddToFavorites": "Shto te të preferuarat",
  "AddToPlayQueue": "Shto tek rradha e luajtjes",
  "AgeValue": "({0} vjeç)",
+ "Album": "Album",
  "AlbumArtist": "Artisti i albumit",
  "Albums": "Albumet",
  "All": "Të gjithë",
@@ -34,6 +35,7 @@
  "ContinueWatching": "Vazhdo shikimin",
  "CoverArtist": "Artisti i kopertinës",
  "Creator": "Krijues",
+ "DateAdded": "E shtuar me datën",
  "DeathDateValue": "Vdiq: {0}",
  "Descending": "Zbritës",
  "Director": "Regjisori",
@@ -71,5 +73,6 @@
  "Movies": "Filmat",
  "MusicVideos": "Video Muzikore",
  "Shows": "Serialet",
+ "Songs": "Këngët",
  "ValueSpecialEpisodeName": "Speciale - {0}"
 }

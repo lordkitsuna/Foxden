@@ -3,6 +3,7 @@
  "AddToFavorites": "ಮೆಚ್ಚಿನವುಗಳಿಗೆ ಸೇರಿಸಿ",
  "AddToPlayQueue": "ಪ್ಲೇ ಕ್ಯೂಗೆ ಸೇರಿಸಿ",
  "AgeValue": "({0} ವರ್ಷಗಳಷ್ಟು ಹಳೆಯದು)",
+ "Album": "ಆಲ್ಬಮ್",
  "AlbumArtist": "ಆಲ್ಬಮ್ ಕಲಾವಿದ",
  "Albums": "ಸಂಪುಟ",
  "All": "ಎಲ್ಲಾ",
@@ -16,5 +17,6 @@
  "Movies": "ಚಲನಚಿತ್ರಗಳು",
  "MusicVideos": "ಸಂಗೀತ ವೀಡಿಯೊಗಳು",
  "Shows": "ಧಾರವಾಹಿಗಳು",
+ "Songs": "ಹಾಡುಗಳು",
  "ValueSpecialEpisodeName": "ವಿಶೇಷ - {0}"
 }

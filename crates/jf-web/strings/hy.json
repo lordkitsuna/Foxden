@@ -2,6 +2,7 @@
  "Actor": "Դերասան",
  "AddToFavorites": "Ավելացնել սիրվածներին",
  "AgeValue": "({0} տարեկան)",
+ "Album": "Ալբոմ",
  "Albums": "Ալբոմներ",
  "All": "Բոլորը",
  "BirthPlaceValue": "Ծննդատեղ։ {0}",
@@ -16,6 +17,7 @@
  "HeaderSecondsValue": "{0} Վարկյան",
  "ListPaging": "{0}-{1} {2}ից",
  "Movies": "Ֆիլմեր",
+ "Songs": "Երգեր",
  "ValueSongCount": "{0} երգեր",
  "Writer": "Գրող",
  "Writers": "Գրողներ"

@@ -3,6 +3,7 @@
  "AddToFavorites": "Tambah ke kegemaran",
  "AddToPlayQueue": "Tambah ke giliran main",
  "AgeValue": "({0} tahun)",
+ "Album": "Album",
  "AlbumArtist": "Album Artis",
  "Albums": "Album",
  "All": "Semua",
@@ -30,6 +31,7 @@
  "Composer": "Komposer",
  "Conductor": "Konduktor",
  "ContinueWatching": "Menyambung tontonan",
+ "DateAdded": "Tarikh ditambah",
  "DeathDateValue": "Died: {0} , program error",
  "Descending": "Menurun",
  "Director": "Pengarah",
@@ -50,5 +52,6 @@
  "QuickConnectDeactivated": "Sambungan Pantas telah dinyahaktifkan sebelum permintaan log masuk dapat diluluskan",
  "QuickConnectNotActive": "Sambung Pantas tidak aktif pada pelayan ini",
  "Shows": "Tayangan",
+ "Songs": "Lagu-lagu",
  "ValueSpecialEpisodeName": "Khas - {0}"
 }

@@ -3,6 +3,7 @@
  "AddToFavorites": "Keworra dhe guntel drudh",
  "AddToPlayQueue": "Keworra dhe lost gwari",
  "AgeValue": "({0} bloodh)",
+ "Album": "Albom",
  "AlbumArtist": "Artydh Albom",
  "Albums": "Albomow",
  "All": "Oll",
@@ -24,5 +25,6 @@
  "Movies": "Fylmow",
  "MusicVideos": "Gwydhyow Ilow",
  "Shows": "Diskwedhyansow",
+ "Songs": "Kanow",
  "ValueSpecialEpisodeName": "Arbennik - {0}"
 }

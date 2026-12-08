@@ -2,6 +2,7 @@ Actor
 AddToFavorites
 AddToPlayQueue
 AgeValue
+Album
 AlbumArtist
 Albums
 All
@@ -33,6 +34,7 @@ Conductor
 ContinueWatching
 CoverArtist
 Creator
+DateAdded
 DeathDateValue
 Descending
 Director
@@ -77,6 +79,7 @@ LabelSortBy
 LabelSortOrder
 LabelStatus
 LabelTextSize
+LabelTitle
 LabelUser
 Large
 Larger
@@ -117,6 +120,7 @@ Penciller
 People
 PersonRole
 Play
+PlayCount
 PlayFromBeginning
 PlayNext
 PlaybackErrorNoCompatibleStream
@@ -138,6 +142,7 @@ Series
 Shows
 Shuffle
 Small
+Songs
 SpecialFeatures
 Studio
 Studios

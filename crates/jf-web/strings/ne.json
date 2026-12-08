@@ -2,6 +2,7 @@
  "Actor": "अभिनेता",
  "AddToFavorites": "मनपर्ने मा थप्नुहोस्",
  "AgeValue": "उमेर",
+ "Album": "एल्बम",
  "AlbumArtist": "एल्बम कलाकार",
  "Albums": "एल्बमहरू",
  "All": "सबै",
@@ -20,10 +21,12 @@
  "Genres": "विधाहरू",
  "HeaderContinueWatching": "हेर्न जारी राख्नुहोस्",
  "LabelTextSize": "अक्षरको मोटाइ",
+ "LabelTitle": "शीर्षक",
  "LatestFromLibrary": "हालसालै थपिएको",
  "Lyricist": "गीतकार",
  "Movies": "चलचित्रहरू",
  "MusicVideos": "सांगीतिक भिडियोहरू",
  "Shows": "शोहरू",
+ "Songs": "गीतहरू",
  "ValueSpecialEpisodeName": "विशेष - {0}"
 }

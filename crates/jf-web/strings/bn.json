@@ -3,6 +3,7 @@
  "AddToFavorites": "পছন্দের তালিকায় যোগ করো",
  "AddToPlayQueue": "প্লে কিউতে যোগ করুন",
  "AgeValue": "({0} বছর বয়স)",
+ "Album": "অ্যালবাম",
  "AlbumArtist": "অ্যালবাম শিল্পী",
  "Albums": "অ্যালবামসমূহ",
  "All": "সব",
@@ -16,5 +17,6 @@
  "Movies": "চলচ্চিত্রসমূহ",
  "MusicVideos": "সঙ্গীত ভিডিয়ো সমূহ",
  "Shows": "শো সমূহ",
+ "Songs": "সঙ্গীত সমূহ",
  "ValueSpecialEpisodeName": "বিশেষ পর্ব - {0}"
 }

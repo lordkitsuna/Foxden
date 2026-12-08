@@ -3,6 +3,7 @@
  "AddToFavorites": "რჩეულებში დამატება",
  "AddToPlayQueue": "დაკვრის რიგში დამატება",
  "AgeValue": "({0} წლის)",
+ "Album": "ალბომი",
  "AlbumArtist": "ალბომი არტისტი",
  "Albums": "ალბომები",
  "All": "ყველა",
@@ -37,5 +38,6 @@
  "Movies": "ფილმები",
  "MusicVideos": "მუსიკის ვიდეოები",
  "Shows": "სერიალები",
+ "Songs": "სიმღერები",
  "ValueSpecialEpisodeName": "სპეციალური - {0}"
 }

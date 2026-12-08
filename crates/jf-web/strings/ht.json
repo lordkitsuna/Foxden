@@ -3,6 +3,7 @@
  "AddToFavorites": "Renmen",
  "AddToPlayQueue": "Ajoute nan lis keu",
  "AgeValue": "({0} lane)",
+ "Album": "Albòm",
  "AlbumArtist": "Atis Albòm",
  "Albums": "Albòm yo",
  "All": "Tout",
@@ -30,5 +31,6 @@
  "Movies": "Fim",
  "MusicVideos": "Videyo Mizik",
  "Shows": "Emisyon yo",
+ "Songs": "Mizik yo",
  "ValueSpecialEpisodeName": "Spesyal - {0}"
 }

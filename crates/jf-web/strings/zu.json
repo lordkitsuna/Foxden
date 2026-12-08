@@ -1,5 +1,6 @@
 {
  "Actor": "Umlingisi",
+ "Album": "I-albhamu",
  "Albums": "Ama-albhamu",
  "All": "Konke",
  "Artist": "Umculi",
@@ -28,5 +29,6 @@
  "HeaderLibraries": "Imitapo",
  "HeaderSeasons": "Amasizini",
  "Movies": "Amamuvi",
- "Shows": "Izinhlelo"
+ "Shows": "Izinhlelo",
+ "Songs": "Amaculo"
 }

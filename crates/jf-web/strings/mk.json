@@ -3,6 +3,7 @@
  "AddToFavorites": "Додади во омилени",
  "AddToPlayQueue": "Додади во ред за пуштање",
  "AgeValue": "({0} години)",
+ "Album": "Албум",
  "AlbumArtist": "Изведувач",
  "Albums": "Албуми",
  "All": "Сите",
@@ -34,6 +35,7 @@
  "ContinueWatching": "Продолжи со гледање",
  "CoverArtist": "Изведувач на корица",
  "Creator": "Креатор",
+ "DateAdded": "Датум на додавање",
  "DeathDateValue": "Починал/а: {0}",
  "Descending": "Опаѓачки",
  "Director": "Режисер",
@@ -62,5 +64,6 @@
  "Movies": "Филмови",
  "MusicVideos": "Музички видеа",
  "Shows": "Серии",
+ "Songs": "Песни",
  "ValueSpecialEpisodeName": "Специјално - {0}"
 }

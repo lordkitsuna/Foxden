@@ -34,6 +34,7 @@ use crate::poster_card::PosterCard;
 use crate::poster_grid::PosterGrid;
 use crate::shell_data::Section;
 use crate::shell_data::ShellData;
+use crate::song_table::SongTable;
 use crate::translations::Translations;
 use crate::web_state::WebState;
 
@@ -80,7 +81,7 @@ pub async fn show(
     } else {
         None
     };
-    let shell = if music_queue.is_some() {
+    let shell = if music_queue.is_some() || query.tab.kind == TabKind::Songs {
         shell.with_music_player(&caller)
     } else {
         shell
@@ -160,6 +161,9 @@ fn LibraryListing(listing: Listing) -> impl IntoView {
                 })
                 .collect_view();
             view! { <div class="tile-grid">{tiles}</div> }.into_any()
+        }
+        TabKind::Songs => {
+            view! { <SongTable songs=listing.items.items query=Some(query.clone())/> }.into_any()
         }
         TabKind::Items | TabKind::AlbumArtists => {
             let artists = query.tab.kind == TabKind::AlbumArtists;

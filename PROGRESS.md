@@ -574,7 +574,11 @@ tracks and track rows play through it.
 P15.10b adds the Now Playing view with the queue (reorder, remove, jump),
 history, shuffle and repeat, "Play next" / "Add to play queue" menus, and
 "Play" on playlists.
+P15.10c groups an artist's albums (albums, singles and EPs,
+compilations, appears on), adds their top tracks, and a sortable songs
+table as the music library's Songs tab.
 
 ## Next
-P15.10c: artist pages with albums grouped by type and top tracks; a dense
-sortable songs table for music libraries.
+P15.10d: gapless playback (the next track preloaded on a second element),
+optional crossfade, endless play from Instant Mix, system media controls
+(Media Session API).

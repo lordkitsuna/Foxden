@@ -23,6 +23,9 @@ use crate::tv_rows::TvLists;
 
 /// The number of similar items jellyfin-web asks for.
 const SIMILAR_LIMIT: u32 = 12;
+
+/// How many top tracks an artist's page lists.
+const TOP_TRACKS: u32 = 5;
 /// The fields jellyfin-web asks for with an item's children.
 const CHILD_FIELDS: &str = "ItemCounts,PrimaryImageAspectRatio,CanDelete,MediaSourceCount";
 
@@ -201,9 +204,13 @@ async fn load_music(
             lists.more_albums = list(api, caller, &more_from_artists).await?;
         }
         BaseItemKind::MusicArtist => {
-            let (albums, appears_on) = artist_albums(api, caller, id).await?;
+            let ((albums, appears_on), top_tracks) = futures_util::try_join!(
+                artist_albums(api, caller, id),
+                top_tracks(api, caller, id)
+            )?;
             lists.albums = albums;
             lists.more_albums = appears_on;
+            lists.top_tracks = top_tracks;
         }
         _ => {}
     }
@@ -220,7 +227,7 @@ async fn artist_albums(
     let albums = format!(
         "/Items?IncludeItemTypes=MusicAlbum&Recursive=true&AlbumArtistIds={id}\
          &SortBy=PremiereDate,ProductionYear,SortName&SortOrder=Descending,Descending,Ascending\
-         &Fields=ParentId,PrimaryImageAspectRatio&Limit=100"
+         &Fields=ParentId,PrimaryImageAspectRatio,ChildCount&Limit=100"
     );
     let appears_on = format!(
         "/Items?IncludeItemTypes=MusicAlbum&Recursive=true&ContributingArtistIds={id}\
@@ -230,6 +237,38 @@ async fn artist_albums(
     let (albums, appears_on) =
         futures_util::join!(list(api, caller, &albums), list(api, caller, &appears_on));
     Ok((albums?, appears_on?))
+}
+
+/// An artist's top tracks: the user's most played, else the first of
+/// their songs by album (jellyfin-web has no such list).
+async fn top_tracks(
+    api: &ApiClient,
+    caller: &Caller,
+    id: JfGuid,
+) -> Result<Vec<BaseItemDto>, ApiFailure> {
+    let songs = format!(
+        "/Items?IncludeItemTypes=Audio&Recursive=true&ArtistIds={id}&Fields=DateCreated&Limit={TOP_TRACKS}"
+    );
+    let played = list(
+        api,
+        caller,
+        &format!("{songs}&SortBy=PlayCount,SortName&SortOrder=Descending,Ascending"),
+    )
+    .await?;
+    let any_played = played.iter().any(|song| {
+        song.user_data
+            .as_ref()
+            .is_some_and(|data| data.play_count > 0)
+    });
+    if any_played {
+        return Ok(played);
+    }
+    list(
+        api,
+        caller,
+        &format!("{songs}&SortBy=ProductionYear,Album,ParentIndexNumber,IndexNumber,SortName"),
+    )
+    .await
 }
 
 async fn list(

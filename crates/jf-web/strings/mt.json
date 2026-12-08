@@ -3,6 +3,7 @@
  "AddToFavorites": "Żid fil-lista tal-favoriti",
  "AddToPlayQueue": "Żid fil-play queue",
  "AgeValue": "({0} snin)",
+ "Album": "Album",
  "AlbumArtist": "Artist tal-Album",
  "Albums": "Albums",
  "All": "Kollha",
@@ -16,5 +17,6 @@
  "Movies": "Films",
  "MusicVideos": "Music Videos",
  "Shows": "Serje",
+ "Songs": "Kanzunetti",
  "ValueSpecialEpisodeName": "Speċjali - {0}"
 }

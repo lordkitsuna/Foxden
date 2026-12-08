@@ -3,6 +3,7 @@
  "AddToFavorites": "Zu Favorite hinzufüege",
  "AddToPlayQueue": "Zur Warteschlange hinzuefüege",
  "AgeValue": "({0} Jahr alt)",
+ "Album": "Album",
  "AlbumArtist": "Album-Künschtler",
  "Albums": "Alben",
  "All": "Alli",
@@ -37,5 +38,6 @@
  "PlayNext": "Als nöchschts abspile",
  "Previous": "Vorherigs",
  "Shows": "Serie",
+ "Songs": "Lieder",
  "ValueSpecialEpisodeName": "Extra - {0}"
 }

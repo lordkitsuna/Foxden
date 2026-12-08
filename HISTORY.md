@@ -3735,3 +3735,26 @@ commit hashes here; `git log --oneline` has them.
   shuffle and repeat, Escape, "Play next" from a row's menu, a demo
   playlist (created through the API) playing in its order; the P15.10a
   checks again.
+
+## P15.10c Artist pages and the songs table
+
+- jf-web: `song_table` (`SongTable`: play button, title, artists, album,
+  length, plays, date added, the queue menu; sort links in the headers on
+  library pages, `LibraryQuery::sorted_by`), the music library's Songs
+  tab (`TabKind::Songs`, `SONG_SORTS`), artist pages with top tracks
+  (most played, else the first by album) and albums grouped into albums,
+  singles and EPs, compilations (`music_rows::AlbumGroup`, rule in ADR
+  0035's notes) before "Appears on".
+- Strings of our own: `crates/jf-web/strings/own/en-us.json` (keys
+  `Rs...`), merged by `scripts/gen-web-strings.py` into English, which
+  other languages fall back to.
+- Demo: Lumen Drift gains a single ("Glass Static") and a seventh track on
+  "Night Cartography". Checked in headless Chrome: the artist's sections
+  (top tracks 5, albums 1, singles and EPs 2, appears on 1), playing a top
+  track, the Songs tab sorted by title, album (both ways) and plays
+  (most first), a row playing from its place, "Add to play queue" from a
+  row's menu.
+- Seen: jf-media's `the_throttler_pauses_ffmpeg_ahead_of_the_client`
+  failed once in the full parallel run (a segment written after the
+  pause) and passed alone and in its suite (71/71); timing-dependent
+  under load, unrelated to this step.

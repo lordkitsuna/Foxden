@@ -3,6 +3,7 @@
  "AddToFavorites": "ਪਸੰਦ ਵਿੱਚ ਜੋੜੋ",
  "AddToPlayQueue": "ਚਲ ਰਹੀ ਕਤਾਰ ਵਿੱਚ ਸ਼ਾਮਲ ਕਰੋ",
  "AgeValue": "({0} ਸਾਲ ਪੁਰਾਣਾ)",
+ "Album": "ਐਲਬਮ",
  "AlbumArtist": "ਅਲਬਮ ਕਲਾਕਾਰ",
  "Albums": "ਐਲਬਮਾਂ",
  "All": "ਸਾਰੇ",
@@ -23,6 +24,7 @@
  "Collections": "ਸੰਗ੍ਰਹਿਣ",
  "Composer": "ਰਚਨਾਕਾਰ",
  "Conductor": "ਕੰਡਕਟਰ",
+ "DateAdded": "ਜੋੜਨ ਦੀ ਤਾਰੀਖ",
  "Descending": "ਅਵਰੋਹੀ",
  "Director": "ਨਿਰਦੇਸ਼ਕ",
  "Directors": "ਡਾਈਰੈਕਟਰਸ",
@@ -33,6 +35,7 @@
  "Movies": "ਫਿਲਮਾਂ",
  "MusicVideos": "ਸੰਗੀਤ ਵੀਡੀਓ",
  "Shows": "ਸ਼ੋਅ",
+ "Songs": "ਗਾਣੇ",
  "SpecialFeatures": "ਵਿਸ਼ੇਸ਼ ਫੀਚਰਜ਼",
  "ValueSpecialEpisodeName": "ਖਾਸ - {0}"
 }

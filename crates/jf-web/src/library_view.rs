@@ -55,6 +55,15 @@ const ALBUM_SORTS: &[SortOption] = &[
     sort("ProductionYear", "OptionReleaseDate"),
     sort("DateCreated", "OptionDateAdded"),
 ];
+/// The songs table's columns, in its order.
+pub const SONG_SORTS: &[SortOption] = &[
+    sort("SortName", "LabelTitle"),
+    sort("Artist", "Artist"),
+    sort("Album", "Album"),
+    sort("Runtime", "Runtime"),
+    sort("PlayCount", "PlayCount"),
+    sort("DateCreated", "DateAdded"),
+];
 const FOLDER_SORTS: &[SortOption] = &[
     sort("SortName", "Name"),
     sort("DateCreated", "OptionDateAdded"),
@@ -73,6 +82,8 @@ pub enum TabKind {
     Genres,
     /// Album artists (`/Artists/AlbumArtists`).
     AlbumArtists,
+    /// Songs, as a table sorted by its column headers (`/Items`).
+    Songs,
 }
 
 /// One tab of a library page.
@@ -151,6 +162,10 @@ const MUSIC_TABS: &[Tab] = &[
         kind: TabKind::AlbumArtists,
         has_status_filter: false,
         ..tab("artists", "Artists", "MusicArtist", NAME_SORTS)
+    },
+    Tab {
+        kind: TabKind::Songs,
+        ..tab("songs", "Songs", "Audio", SONG_SORTS)
     },
     genres_tab("MusicAlbum"),
 ];

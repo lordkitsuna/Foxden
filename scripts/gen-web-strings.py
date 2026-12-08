@@ -9,6 +9,10 @@ jellyfin-web's `normalizeLocaleName`: `_` to `-`, lower case; languages
 without any of the keys are left out) and the table that embeds them,
 crates/jf-web/src/translation_table.rs.
 
+Strings of our own, which jellyfin-web has no key for (keys starting
+with `Rs`), are kept in English in crates/jf-web/strings/own/en-us.json
+and merged into en-us.json; other languages fall back to English.
+
 Usage: scripts/gen-web-strings.py <jellyfin-web checkout at v10.11.11>
 Run `cargo fmt` afterwards. Add a key to keys.txt, then run this again.
 """
@@ -30,6 +34,9 @@ def main():
     for path in sorted(source.glob("*.json")):
         strings = json.loads(path.read_text(encoding="utf-8"))
         chosen = {key: strings[key] for key in keys if strings.get(key)}
+        own = OUT / "own" / f"{path.stem.replace('_', '-').lower()}.json"
+        if own.exists():
+            chosen.update(json.loads(own.read_text(encoding="utf-8")))
         if not chosen:
             continue
         code = path.stem.replace("_", "-").lower()

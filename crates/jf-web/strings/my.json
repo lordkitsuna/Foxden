@@ -3,6 +3,7 @@
  "AddToFavorites": "အကြိုက်ဆုံးများထဲသို့ ထည့်သွင်းမည်",
  "AddToPlayQueue": "တန်းစီခြင်းကို ဖွင့်ရန် ထည့်ပါ",
  "AgeValue": "(အသက် {0} နှစ်)",
+ "Album": "အခွေ",
  "AlbumArtist": "အခွေ အနုပညာရှင်",
  "Albums": "သီချင်းအခွေများ",
  "All": "အားလုံး",
@@ -30,6 +31,7 @@
  "Composer": "တေးရေးဆရာ",
  "Conductor": "ဦးစီးသူ",
  "ContinueWatching": "ဆက်လက်ကြည့်ရှုမည်",
+ "DateAdded": "ဒေတာ ထည့်ခဲ့သည်",
  "DeathDateValue": "သေဆုံးသည်- {0}",
  "Descending": "စိတ်ဓာတ်ကျတယ်",
  "Director": "ဒါရိုက်တာ",
@@ -43,5 +45,6 @@
  "Movies": "ရုပ်ရှင်များ",
  "MusicVideos": "ဂီတဗီဒီယိုများ",
  "Shows": "ဇာတ်လမ်းတွဲများ",
+ "Songs": "သီချင်းများ",
  "ValueSpecialEpisodeName": "အထူး- {0}"
 }

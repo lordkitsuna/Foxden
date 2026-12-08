@@ -3,6 +3,7 @@
  "AddToFavorites": "Sevimlilarga qo'shish",
  "AddToPlayQueue": "Tomosha qilish navbatiga qo'shish",
  "AgeValue": "({0} yoshda)",
+ "Album": "Albom",
  "AlbumArtist": "Albom ijrochisi",
  "Albums": "Albomlar",
  "All": "Barchasi",
@@ -30,6 +31,7 @@
  "Composer": "Bastakor",
  "Conductor": "Dirijyor",
  "ContinueWatching": "Tomosha qilishda davom etish",
+ "DateAdded": "Qo'shilgan sana",
  "DeathDateValue": "O'lim sanasi: {0}",
  "Descending": "Kamaytirish orqali",
  "Director": "Rejissor",
@@ -67,5 +69,6 @@
  "Movies": "Kinolar",
  "MusicVideos": "Musiqali videolar",
  "Shows": "Teleko'rsatuv",
+ "Songs": "Kompozitsiyalar",
  "ValueSpecialEpisodeName": "Maxsus qism – {0}"
 }

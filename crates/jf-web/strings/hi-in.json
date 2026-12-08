@@ -3,6 +3,7 @@
  "AddToFavorites": "पसंदीदो में शामिल करे",
  "AddToPlayQueue": "सक्रिय कतार में जोड़ें",
  "AgeValue": "({0} साल पुराना)",
+ "Album": "एल्बम",
  "AlbumArtist": "एल्बम कलाकार",
  "Albums": "एल्बम",
  "All": "सारे",
@@ -34,6 +35,7 @@
  "ContinueWatching": "देखना जारी रखें",
  "CoverArtist": "कवर आर्टिस्ट",
  "Creator": "निर्माता",
+ "DateAdded": "तिथि जोड़ी गई",
  "DeathDateValue": "मृत्यु: {0}",
  "Favorites": "पसंदीदा",
  "Folders": "फ़ोल्डर",
@@ -47,6 +49,7 @@
  "Normal": "सामान्य",
  "Shows": "शो",
  "Small": "छोटा",
+ "Songs": "गाने",
  "Unknown": "अज्ञात",
  "ValueSpecialEpisodeName": "विशेष - {0}"
 }

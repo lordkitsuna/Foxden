@@ -142,7 +142,7 @@ fn discs(tracks: Vec<BaseItemDto>) -> Vec<Disc> {
 }
 
 /// jellyfin-web's `getDisplayRunningTime`: "4:05", "1:02:03".
-fn running_time(ticks: i64) -> String {
+pub fn running_time(ticks: i64) -> String {
     let seconds = ticks / TICKS_PER_SECOND;
     let (hours, minutes, seconds) = (seconds / 3600, seconds / 60 % 60, seconds % 60);
     if hours > 0 {
