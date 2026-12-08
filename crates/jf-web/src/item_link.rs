@@ -1,6 +1,6 @@
 //! Where a card or link to an item leads: its details page, or for
-//! folders without one (libraries, plain folders, and until P15.8c/d
-//! albums, artists and collections) the library listing of its contents.
+//! folders without one (libraries, plain folders, and until P15.8d
+//! collections) the library listing of its contents.
 
 use jf_model::generated::enums::BaseItemKind;
 use jf_model::generated::objects::BaseItemDto;
@@ -8,7 +8,13 @@ use jf_model::generated::objects::BaseItemDto;
 /// Whether `item` has a details page of its own.
 pub fn has_details_page(item: &BaseItemDto) -> bool {
     item.is_folder != Some(true)
-        || matches!(item.r#type, BaseItemKind::Series | BaseItemKind::Season)
+        || matches!(
+            item.r#type,
+            BaseItemKind::Series
+                | BaseItemKind::Season
+                | BaseItemKind::MusicAlbum
+                | BaseItemKind::MusicArtist
+        )
 }
 
 /// The client path (relative to `<base href>`) that shows `item`.

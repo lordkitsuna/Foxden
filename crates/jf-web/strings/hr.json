@@ -33,6 +33,7 @@
  "Genre": "Žanr",
  "Genres": "Žanrovi",
  "GuestStar": "Zvijezda gost",
+ "HeaderAppearsOn": "Pojavlja se u",
  "HeaderCastAndCrew": "Glumci i ekipa",
  "HeaderContinueWatching": "Nastavi gledati",
  "HeaderGuestCast": "Gostujuće uloge",
@@ -40,6 +41,7 @@
  "HeaderMoreLikeThis": "Više ovakvih",
  "HeaderMyMedia": "Moji mediji",
  "HeaderSeasons": "Sezone",
+ "HeaderTracks": "Zapisi",
  "HeaderUser": "Korisnik",
  "Home": "Početna",
  "ItemCount": "{0} stavaka",
@@ -82,7 +84,9 @@
  "Shows": "Serije",
  "Studios": "Studija",
  "Unknown": "Nepoznato",
+ "ValueDiscNumber": "Disk {0}",
  "ValueMinutes": "{0} minuta",
+ "ValueSongCount": "{0} pjesma",
  "ValueSpecialEpisodeName": "Posebno - {0}",
  "Writer": "Pisac"
 }

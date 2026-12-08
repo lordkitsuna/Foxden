@@ -1,6 +1,7 @@
 //! `PosterCard`: an item's primary image, name and year (or a line of the
 //! page's own), linking to the item's page (folders: their contents).
 
+use jf_model::generated::enums::BaseItemKind;
 use jf_model::generated::objects::BaseItemDto;
 use leptos::prelude::*;
 
@@ -18,7 +19,9 @@ pub fn PosterCard(
     #[prop(optional_no_strip)] href: Option<String>,
     #[prop(optional_no_strip)] subtitle: Option<String>,
 ) -> impl IntoView {
-    let aspect = item.primary_image_aspect_ratio.unwrap_or(2.0 / 3.0);
+    let aspect = item
+        .primary_image_aspect_ratio
+        .unwrap_or_else(|| default_aspect(item.r#type));
     let image = item_image::portrait(&item);
     let placeholder = image
         .as_ref()
@@ -39,6 +42,19 @@ pub fn PosterCard(
             <span class="name">{name}</span>
             {year.map(|year| view! { <span class="year">{year}</span> })}
         </a>
+    }
+}
+
+/// The shape of a card without a picture: square for music, else a
+/// poster's 2:3.
+fn default_aspect(kind: BaseItemKind) -> f64 {
+    if matches!(
+        kind,
+        BaseItemKind::MusicAlbum | BaseItemKind::MusicArtist | BaseItemKind::Audio
+    ) {
+        1.0
+    } else {
+        2.0 / 3.0
     }
 }
 

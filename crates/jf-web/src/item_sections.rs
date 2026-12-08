@@ -7,6 +7,7 @@
 //! Series and season pages also gather their episodes' directors and
 //! writers and each season's years (`EpisodeCredits`).
 
+use jf_model::JfGuid;
 use jf_model::generated::enums::BaseItemKind;
 use jf_model::generated::objects::BaseItemDto;
 use jf_model::generated::objects::BaseItemDtoQueryResult;
@@ -15,6 +16,7 @@ use crate::api_client::ApiClient;
 use crate::api_client::ApiFailure;
 use crate::caller::Caller;
 use crate::episode_credits::EpisodeCredits;
+use crate::music_rows::MusicLists;
 use crate::tv_rows::TvLists;
 
 /// The number of similar items jellyfin-web asks for.
@@ -28,6 +30,7 @@ pub struct ItemSections {
     pub special_features: Vec<BaseItemDto>,
     pub similar: Vec<BaseItemDto>,
     pub tv: TvLists,
+    pub music: MusicLists,
 }
 
 impl ItemSections {
@@ -48,20 +51,31 @@ impl ItemSections {
         };
         let similar = async {
             if shows_similar(item.r#type) {
-                let path = format!(
+                let mut path = format!(
                     "/Items/{id}/Similar?limit={SIMILAR_LIMIT}&fields=PrimaryImageAspectRatio,CanDelete"
                 );
+                // An album's like: by other artists.
+                if item.r#type == BaseItemKind::MusicAlbum
+                    && let Some(artist) = item.album_artists.iter().flatten().next()
+                {
+                    path.push_str(&format!("&ExcludeArtistIds={}", artist.id));
+                }
                 list(api, caller, &path).await
             } else {
                 Ok(Vec::new())
             }
         };
-        let (special_features, similar, tv) =
-            futures_util::join!(specials, similar, load_tv(api, caller, item));
+        let (special_features, similar, tv, music) = futures_util::join!(
+            specials,
+            similar,
+            load_tv(api, caller, item),
+            load_music(api, caller, item),
+        );
         Ok(Self {
             special_features: special_features?,
             similar: similar?,
             tv: tv?,
+            music: music?,
         })
     }
 }
@@ -129,6 +143,87 @@ async fn load_tv(
         }
         _ => Ok(empty),
     }
+}
+
+/// The music lists of an album, track or artist page.
+async fn load_music(
+    api: &ApiClient,
+    caller: &Caller,
+    item: &BaseItemDto,
+) -> Result<MusicLists, ApiFailure> {
+    let id = item.id;
+    let album_artists: Vec<JfGuid> = item
+        .album_artists
+        .iter()
+        .flatten()
+        .map(|artist| artist.id)
+        .collect();
+    let artist_ids: Vec<String> = album_artists.iter().map(ToString::to_string).collect();
+    let mut lists = MusicLists {
+        kind: item.r#type,
+        first_artist: item
+            .album_artists
+            .iter()
+            .flatten()
+            .next()
+            .and_then(|artist| artist.name.clone()),
+        album_artists,
+        ..MusicLists::default()
+    };
+    let more_from_artists = format!(
+        "/Items?IncludeItemTypes=MusicAlbum&Recursive=true&ExcludeItemIds={id}\
+         &SortBy=PremiereDate,ProductionYear,SortName&SortOrder=Descending\
+         &Fields=PrimaryImageAspectRatio&AlbumArtistIds={}",
+        artist_ids.join(",")
+    );
+    match item.r#type {
+        BaseItemKind::MusicAlbum => {
+            let tracks = format!(
+                "/Items?ParentId={id}&Fields={CHILD_FIELDS}&SortBy=ParentIndexNumber,IndexNumber,SortName"
+            );
+            let (tracks, more) = futures_util::join!(list(api, caller, &tracks), async {
+                if artist_ids.is_empty() {
+                    Ok(Vec::new())
+                } else {
+                    list(api, caller, &more_from_artists).await
+                }
+            });
+            lists.tracks = tracks?;
+            lists.more_albums = more?;
+        }
+        BaseItemKind::Audio if !artist_ids.is_empty() => {
+            lists.more_albums = list(api, caller, &more_from_artists).await?;
+        }
+        BaseItemKind::MusicArtist => {
+            let (albums, appears_on) = artist_albums(api, caller, id).await?;
+            lists.albums = albums;
+            lists.more_albums = appears_on;
+        }
+        _ => {}
+    }
+    Ok(lists)
+}
+
+/// An artist's own albums and the albums it appears on (by date, newest
+/// first).
+async fn artist_albums(
+    api: &ApiClient,
+    caller: &Caller,
+    id: JfGuid,
+) -> Result<(Vec<BaseItemDto>, Vec<BaseItemDto>), ApiFailure> {
+    let albums = format!(
+        "/Items?IncludeItemTypes=MusicAlbum&Recursive=true&AlbumArtistIds={id}\
+         &SortBy=PremiereDate,ProductionYear,SortName&SortOrder=Descending,Descending,Ascending\
+         &Fields=ParentId,PrimaryImageAspectRatio&Limit=100"
+    );
+    let appears_on = format!(
+        "/Items?IncludeItemTypes=MusicAlbum&Recursive=true&ContributingArtistIds={id}\
+         &ExcludeItemIds={id}&SortBy=PremiereDate,ProductionYear,SortName&SortOrder=Descending\
+         &Fields=PrimaryImageAspectRatio"
+    );
+    let (albums, appears_on) =
+        futures_util::join!(list(api, caller, &albums), list(api, caller, &appears_on));
+    Ok((albums?, appears_on?))
 }
 
 async fn list(

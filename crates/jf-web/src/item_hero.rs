@@ -14,6 +14,7 @@ use crate::card_picture::Loading;
 use crate::card_picture::PictureSizes;
 use crate::item_actions::ActionState;
 use crate::item_actions::ItemActions;
+use crate::item_details::NamedLink;
 use crate::item_image;
 use crate::item_image::CardImage;
 use crate::item_name;
@@ -54,7 +55,7 @@ pub fn ItemHero(item: BaseItemDto, actions: ActionState) -> impl IntoView {
         .flatten();
     let backdrop = item_image::backdrop(&item);
     let logo = item_image::logo(&item);
-    let facts = facts(&item);
+    let facts = facts(&item, text);
     let name = name_block(&item, logo, text);
     view! {
         <section class="hero">
@@ -125,7 +126,44 @@ fn name_block(
         {season}
         {title}
         {original_title.map(|original| view! { <p class="original-title">{original}</p> })}
+        {music_line(item)}
     }
+}
+
+/// The most album artists named (jellyfin-web's `getArtistLinksHtml`).
+const MAX_ARTISTS: usize = 10;
+
+/// Under an album's or track's name: its album artists as links, and a
+/// track's album (jellyfin-web's `renderName` for music).
+fn music_line(item: &BaseItemDto) -> Option<impl IntoView + use<>> {
+    let mut links: Vec<NamedLink> = Vec::new();
+    for artist in item.album_artists.iter().flatten().take(MAX_ARTISTS) {
+        links.push(NamedLink {
+            name: artist.name.clone().unwrap_or_default(),
+            href: format!("web/item/{}", artist.id),
+        });
+    }
+    let album = item
+        .album_id
+        .filter(|_| item.r#type == BaseItemKind::Audio)
+        .map(|album| NamedLink {
+            name: item.album.clone().unwrap_or_default(),
+            href: format!("web/item/{album}"),
+        });
+    if links.is_empty() && album.is_none() {
+        return None;
+    }
+    let count = links.len();
+    let artists = links
+        .into_iter()
+        .enumerate()
+        .map(|(index, link)| {
+            let separator = (index + 1 < count).then_some(" / ");
+            view! { <a href=link.href>{link.name}</a>{separator} }
+        })
+        .collect_view();
+    let album = album.map(|album| view! { " · " <a href=album.href>{album.name}</a> });
+    Some(view! { <p class="music-line">{artists}{album}</p> })
 }
 
 /// A logo standing for `name`.
@@ -154,8 +192,16 @@ fn fact_view(fact: Fact) -> AnyView {
 /// The facts jellyfin-web's `fillPrimaryMediaInfo` shows for videos: the
 /// year (episodes: the air date), the run time, the parental rating and
 /// the community and critic ratings.
-fn facts(item: &BaseItemDto) -> Vec<Fact> {
+fn facts(item: &BaseItemDto, text: Translations) -> Vec<Fact> {
     let mut facts = Vec::new();
+    // An album's track count (`fillPrimaryMediaInfo`'s "x songs").
+    if item.r#type == BaseItemKind::MusicAlbum
+        && let Some(count) = item.child_count.filter(|count| *count > 0)
+    {
+        facts.push(Fact::Plain(
+            text.format("ValueSongCount", &count.to_string()),
+        ));
+    }
     let year = item.production_year.or_else(|| {
         item.premiere_date
             .map(|date| chrono::Datelike::year(&date.into_datetime()))

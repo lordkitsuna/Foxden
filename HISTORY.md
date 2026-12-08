@@ -3496,3 +3496,24 @@ commit hashes here; `git log --oneline` has them.
   from all episodes (docs/performance.md), so no `/rs/` route.
 - Demo: Night Shift has two seasons with episode NFOs, stills and
   guest stars (`.agent-tmp/web/demo-tv.py`); "Long Run" has 500 episodes.
+
+## P15.8c Music details pages
+
+- Albums and artists open as item pages (`item_link`).
+- Album pages: album artists as links under the name, "x songs", the
+  track list (`track_list`: grouped by disc when there are several or
+  the first is not disc 1, number, name, length as `getDisplayRunningTime`,
+  artists when any track's differ from the album's, played tracks
+  ticked), more from the first album artist (other albums, newest
+  first), similar albums by other artists (`ExcludeArtistIds`).
+- Artist pages: their albums by date and the albums they appear on
+  (`ContributingArtistIds`), similar artists (`music_rows::MusicRows`,
+  `item_sections::load_music`).
+- Track pages: album artists and the album as links, the album's cover,
+  more from the artist, similar tracks; no player yet (P15.10).
+- Cards without pictures are square for music.
+- Found: our scans do not give folders values from their children
+  (album years and lengths); PLAN P15.8e.
+- Demo: a music library of generated tagged FLAC tones with covers, a
+  two-disc album and a various-artists compilation
+  (`.agent-tmp/web/demo-music.py`).

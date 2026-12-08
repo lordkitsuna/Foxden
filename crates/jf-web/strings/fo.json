@@ -24,5 +24,7 @@
  "Studios": "Filmsfeløg",
  "Unknown": "Ókend",
  "Unplayed": "Ikki spældur",
- "ValueMinutes": "{0} min"
+ "ValueDiscNumber": "Fløga {0}",
+ "ValueMinutes": "{0} min",
+ "ValueSongCount": "{0} sangir"
 }

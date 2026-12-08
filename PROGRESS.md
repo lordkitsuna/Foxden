@@ -537,9 +537,10 @@ similar items routes (`jf_api::similar_items_routes`).
 P15.8b adds series, season and episode pages (next up, seasons with
 their years, episode lists with played toggles, more from this season,
 the episodes' directors and writers on series and season pages).
+P15.8c adds album, artist and track pages (track lists by disc, more
+from the artist, appears on, similar albums and artists).
 
 ## Next
-P15.8c: music details pages: album (track list with discs, artists
-where they differ, more from the artist, similar albums), artist (albums
-by date, appears on, similar artists), track pages; albums and artists
-open as item pages.
+P15.8d: person, genre, studio and collection pages (born, died,
+birthplace; items by type; collections grouped by type); then P15.8e
+(server: folder values from their children, e.g. album years).

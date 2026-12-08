@@ -32,6 +32,7 @@ Folders
 Genre
 Genres
 GuestStar
+HeaderAppearsOn
 HeaderCastAndCrew
 HeaderContinueWatching
 HeaderGuestCast
@@ -39,6 +40,7 @@ HeaderLibraries
 HeaderMoreLikeThis
 HeaderMyMedia
 HeaderSeasons
+HeaderTracks
 HeaderUser
 Home
 Illustrator
@@ -93,7 +95,9 @@ Studios
 Translator
 Unknown
 Unplayed
+ValueDiscNumber
 ValueMinutes
+ValueSongCount
 ValueSpecialEpisodeName
 Writer
 Writers

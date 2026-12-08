@@ -1263,6 +1263,13 @@ memory, a modern feel.
   - P15.8d People, genres, studios and collections: person pages (born,
     died, birthplace, their items by type), genre and studio pages
     (items by type), collection pages (items grouped by type).
+  - P15.8e (server, found in P15.8c) Folder values from their children,
+    as Jellyfin's metadata services set them after a refresh: premiere
+    date and production year (`EnableUpdatingPremiereDateFromChildren`:
+    albums, series, seasons, collections), cumulative run time
+    (`SupportsCumulativeRunTimeTicks`), and genres, studios and parental
+    rating where a service enables them; album pages then show the year
+    and length.
 - P15.9 Video player island: `<video>` + native HLS or our MSE loader
   (Rust, web-sys; no hls.js), OSD, subtitle tracks, audio tracks, progress
   reporting, recovery from network drops. The first frame waits for the

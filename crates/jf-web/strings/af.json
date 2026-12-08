@@ -33,6 +33,7 @@
  "Genre": "Genre",
  "Genres": "Genres",
  "GuestStar": "Gaskunstenaar",
+ "HeaderAppearsOn": "Verskyn Op",
  "HeaderCastAndCrew": "Rolverdeling en Bemanning",
  "HeaderContinueWatching": "Hou aan kyk",
  "HeaderGuestCast": "Byspelers",
@@ -40,6 +41,7 @@
  "HeaderMoreLikeThis": "Meer Soos Hierdie",
  "HeaderMyMedia": "My Media",
  "HeaderSeasons": "Reekse",
+ "HeaderTracks": "Plate",
  "HeaderUser": "Verbruiker",
  "Home": "Huis",
  "Illustrator": "Illustreerder",
@@ -50,7 +52,9 @@
  "PersonRole": "soos {0}",
  "Shows": "Televisie Reekse",
  "Unplayed": "Ongespeel",
+ "ValueDiscNumber": "Skyf {0}",
  "ValueMinutes": "{0} minute",
+ "ValueSongCount": "{0} liedjies",
  "ValueSpecialEpisodeName": "Spesiale - {0}",
  "Writer": "Skrywer"
 }

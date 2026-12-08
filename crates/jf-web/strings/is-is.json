@@ -23,6 +23,7 @@
  "Folders": "Möppur",
  "Genre": "Tegund",
  "Genres": "Stefnur",
+ "HeaderAppearsOn": "Birtist á",
  "HeaderCastAndCrew": "Leikarar og Áhöfn",
  "HeaderContinueWatching": "Halda áfram að horfa",
  "HeaderUser": "Notandi",
@@ -42,5 +43,6 @@
  "Producer": "Framleiðandi",
  "Shows": "Þættir",
  "Unplayed": "Óspilað",
+ "ValueSongCount": "{0} lög",
  "ValueSpecialEpisodeName": "Sérstaktur - {0}"
 }

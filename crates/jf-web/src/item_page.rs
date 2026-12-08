@@ -30,6 +30,7 @@ use crate::item_hero::ItemHero;
 use crate::item_link;
 use crate::item_row::ItemRow;
 use crate::item_sections::ItemSections;
+use crate::music_rows::MusicRows;
 use crate::page_error::PageError;
 use crate::page_shell;
 use crate::page_shell::Hydration;
@@ -82,6 +83,7 @@ pub async fn show(
         special_features,
         similar,
         tv,
+        music,
     } = sections;
     let body = move || {
         view! {
@@ -90,6 +92,7 @@ pub async fn show(
                 <ItemDetails item=item rows=rows/>
                 {target.map(|target| view! { <div class="player-wrap" id="player"><VideoPlayer target=target/></div> })}
                 <TvRows lists=tv/>
+                <MusicRows lists=music/>
                 <PeopleRows people=people/>
                 <ExtraRows special_features=special_features similar=similar/>
             </AppShell>

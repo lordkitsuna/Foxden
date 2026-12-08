@@ -803,3 +803,78 @@ async fn tv_pages(pool: PgPool) {
         );
     }
 }
+
+/// An album "Night Cartography" by Lumen Drift on two discs, its second
+/// disc's track featuring a guest, below `movies`; returns the album.
+async fn save_album(f: &Fixture) -> ItemId {
+    let items = f.database.items();
+    let library = items.get(f.movies).await.expect("query").expect("library");
+    let mut ancestors = vec![f.movies];
+    ancestors.extend(items.ancestors(f.movies).await.expect("ancestors"));
+    let mut album = item(
+        ItemKind::MusicAlbum,
+        "/music/Lumen Drift/Night Cartography",
+        "Night Cartography",
+        Some(&library),
+    );
+    album.values.album_artists = vec!["Lumen Drift".to_owned()];
+    album.values.artists = vec!["Lumen Drift".to_owned()];
+    items.save(&album).await.expect("album");
+    items
+        .set_ancestors(album.id, &ancestors)
+        .await
+        .expect("ancestors");
+    ancestors.insert(0, album.id);
+    for (disc, title, artist) in [
+        (1, "Polaris", "Lumen Drift"),
+        (2, "Small Hours", "Orla Venn"),
+    ] {
+        let path = format!("/music/Lumen Drift/Night Cartography/{disc}-01 {title}.flac");
+        let mut track = item(ItemKind::Audio, &path, title, Some(&album));
+        track.is_folder = false;
+        track.media_type = Some(MediaType::Audio);
+        track.parent_index_number = Some(disc);
+        track.index_number = Some(1);
+        track.run_time_ticks = Some(2_450_000_000);
+        track.values.album_artists = vec!["Lumen Drift".to_owned()];
+        track.values.artists = vec![artist.to_owned()];
+        items.save(&track).await.expect("track");
+        items
+            .set_ancestors(track.id, &ancestors)
+            .await
+            .expect("ancestors");
+    }
+    album.id
+}
+
+/// An album page lists its tracks by disc with their lengths, and the
+/// album opens as a page of its own (artist names need by-name artist
+/// items, which this fixture has none of).
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn album_pages(pool: PgPool) {
+    let f = fixture(pool).await;
+    let album = save_album(&f).await;
+    let signed_in = send(
+        &f,
+        "POST",
+        "/web/login",
+        None,
+        Some("username=erin&password=secret"),
+    )
+    .await;
+    let cookie = cookies(&signed_in, "/web").join("; ");
+    let path = format!("/web/item/{}", album.as_uuid().simple());
+    let response = send(&f, "GET", &path, Some(&cookie), None).await;
+    assert_eq!(response.status(), StatusCode::OK, "albums have pages");
+    let page = text(response).await;
+    for expected in [
+        ">Tracks</h2>",
+        ">Disc 1</h3>",
+        ">Disc 2</h3>",
+        ">Polaris</a>",
+        "4:05",
+        "2 songs",
+    ] {
+        assert!(page.contains(expected), "{expected}: {page}");
+    }
+}

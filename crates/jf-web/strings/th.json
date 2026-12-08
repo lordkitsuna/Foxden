@@ -26,6 +26,8 @@
  "ListPaging": "{0}-{1} จาก{2}",
  "Movies": "ภาพยนตร์",
  "Shows": "รายการ",
+ "ValueDiscNumber": "แผ่นที่ {0}",
  "ValueMinutes": "{0} นาที",
+ "ValueSongCount": "{0} เพลง",
  "ValueSpecialEpisodeName": "พิเศษ - {0}"
 }

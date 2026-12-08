@@ -62,14 +62,18 @@ pub fn own_primary(item: &BaseItemDto) -> Option<CardImage> {
     own_tag(item, "Primary").map(|tag| image(item, &item.id, "Primary", tag))
 }
 
-/// A tall picture (posters): the item's primary, else its series'.
+/// A tall picture (posters): the item's primary, else its series' (or
+/// a track's album's).
 pub fn portrait(item: &BaseItemDto) -> Option<CardImage> {
     if let Some(tag) = own_tag(item, "Primary") {
         return Some(image(item, &item.id, "Primary", tag));
     }
-    let series = item.series_id.as_ref()?;
-    let tag = item.series_primary_image_tag.as_ref()?;
-    Some(image(item, series, "Primary", tag))
+    if let (Some(series), Some(tag)) = (&item.series_id, &item.series_primary_image_tag) {
+        return Some(image(item, series, "Primary", tag));
+    }
+    let album = item.album_id.as_ref()?;
+    let tag = item.album_primary_image_tag.as_ref()?;
+    Some(image(item, album, "Primary", tag))
 }
 
 /// A wide picture (Continue Watching, Next Up): the item's thumb or

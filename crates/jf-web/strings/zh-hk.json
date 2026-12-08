@@ -31,6 +31,7 @@
  "Genre": "風格",
  "Genres": "風格",
  "GuestStar": "客串演員",
+ "HeaderAppearsOn": "出現在",
  "HeaderCastAndCrew": "演員＆工作人員",
  "HeaderContinueWatching": "繼續觀看",
  "HeaderGuestCast": "客串演員",
@@ -38,6 +39,7 @@
  "HeaderMoreLikeThis": "更多類似的",
  "HeaderMyMedia": "我的媒體",
  "HeaderSeasons": "季度",
+ "HeaderTracks": "曲目",
  "HeaderUser": "用戶",
  "Home": "首頁",
  "ItemCount": "{0}個項目",
@@ -67,6 +69,7 @@
  "QuickConnect": "快速連結",
  "Shows": "節目",
  "ValueMinutes": "{0}分",
+ "ValueSongCount": "{0} 首歌",
  "ValueSpecialEpisodeName": "特典 - {0}",
  "Writer": "編劇",
  "Writers": "編劇"

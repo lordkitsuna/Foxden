@@ -70,6 +70,8 @@ mod login_form;
 #[cfg(feature = "ssr")]
 mod login_page;
 #[cfg(feature = "ssr")]
+mod music_rows;
+#[cfg(feature = "ssr")]
 mod page_error;
 #[cfg(feature = "ssr")]
 mod page_etag;
@@ -85,6 +87,8 @@ mod poster_card;
 mod quick_connect_page;
 #[cfg(feature = "ssr")]
 mod shell_data;
+#[cfg(feature = "ssr")]
+mod track_list;
 #[cfg(feature = "ssr")]
 mod translation_table;
 #[cfg(feature = "ssr")]
