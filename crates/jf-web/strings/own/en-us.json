@@ -1,6 +1,8 @@
 {
  "RsCompilations": "Compilations",
  "RsCrossfade": "Crossfade",
+ "RsRemoveFromContinueWatching": "Remove from Continue Watching",
  "RsSinglesAndEps": "Singles and EPs",
+ "RsStopTrackingSeries": "Stop tracking this series",
  "RsTopTracks": "Top tracks"
 }

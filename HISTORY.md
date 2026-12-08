@@ -3856,3 +3856,18 @@ commit hashes here; `git log --oneline` has them.
   tipped, turned, sheared, spinning with `\t`, `\org`, `\clip`,
   `\iclip`): same places and stacking; `\frx`/`\fry` lack libass's
   perspective. Other browser checks rerun. Chunk 84 KB (40 KB gzip).
+
+## P15.11a Continue Watching and Next Up card menus
+
+- PLAN: P15.11 split into a (card menus), b (home sections chosen,
+  ordered and merged), c (keyboard shortcuts).
+- jf-web: `CardMenu` on the home page's wide cards: "Mark played" (the
+  existing played form) and "Stop tracking this series" for an episode
+  (its series) or "Remove from Continue Watching" (the item), a new
+  form route `POST /web/item/{id}/hidden` setting ADR 0026's mark through
+  `/rs/Users/{userId}/Items/{itemId}/Hidden`. Both post in place, so the
+  page comes back with Next Up on the following episode. No WASM; own
+  strings `RsStopTrackingSeries`, `RsRemoveFromContinueWatching`.
+- Tests: the home rows test checks the menu and that hiding empties
+  Continue Watching; `.agent-tmp/web/card-menu.mjs` in headless Chrome
+  (Next Up moved from S1:E4 to S2:E1, then the row went; both undone).

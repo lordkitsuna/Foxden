@@ -87,5 +87,10 @@ error). Run the checks with `CARGO_PROFILE_DEV_DEBUG=line-tables-only`
 in the environment (much smaller test binaries; the repository's profile
 is unchanged), `rm -rf target/debug/incremental` after test runs, and
 `cargo clean` when less than 10 GB are free (a full rebuild then takes
-about ten minutes).
+about ten minutes). Below 5 GB free the backup tests fail too
+(`NotEnoughSpace`, Jellyfin's free-space check, reported as a bare 500).
+Cargo keeps old builds as hash-named folders under `target/debug/build/
+<crate>/`: removing those untouched for a day (`find target/debug/build
+-mindepth 2 -maxdepth 2 -type d -mmin +600 -exec rm -rf {} +`) freed
+17 GB without a rebuild of what is current.
 

@@ -573,6 +573,14 @@ async fn home_rows_follow_playback(pool: PgPool) {
         home.contains("card wide playable") && home.contains("width:50.0%"),
         "half watched: {home}"
     );
+    let id = f.heat.as_uuid().simple().to_string();
+    for expected in [
+        format!("action=\"web/item/{id}/played\""),
+        format!("action=\"web/item/{id}/hidden\""),
+        "Remove from Continue Watching".to_owned(),
+    ] {
+        assert!(home.contains(&expected), "the card's menu: {expected}");
+    }
     // The item's page resumes, or starts over.
     let page = format!("/web/item/{}", f.heat.as_uuid().simple());
     let details = text(send(&f, "GET", &page, Some(&cookie), None).await).await;
@@ -584,6 +592,18 @@ async fn home_rows_follow_playback(pool: PgPool) {
     ] {
         assert!(details.contains(expected), "{expected}: {details}");
     }
+    // "Remove from Continue Watching" (ADR 0026) empties the row.
+    let hidden = send(
+        &f,
+        "POST",
+        &format!("/web/item/{id}/hidden"),
+        Some(&cookie),
+        Some("value=true&next=/web/"),
+    )
+    .await;
+    assert_eq!(location(&hidden), "/web/", "back home");
+    let home = text(send(&f, "GET", "/web/", Some(&cookie), None).await).await;
+    assert!(!home.contains("Continue Watching"), "no longer tracked");
 }
 
 /// An item's page: details, people, and the played and favourite forms,

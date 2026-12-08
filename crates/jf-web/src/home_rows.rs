@@ -9,6 +9,9 @@ use crate::poster_card::PosterCard;
 use crate::translations::Translations;
 use crate::wide_card::WideCard;
 
+/// Where the cards' menus return to.
+const HOME: &str = "/web/";
+
 /// The rows below the libraries.
 #[component]
 pub fn HomeRows(sections: HomeSections) -> impl IntoView {
@@ -16,14 +19,14 @@ pub fn HomeRows(sections: HomeSections) -> impl IntoView {
     let resume = (!sections.resume.is_empty()).then(|| {
         view! {
             <ItemRow title=text.get("HeaderContinueWatching").to_owned()>
-                {sections.resume.into_iter().map(|item| view! { <WideCard item=item/> }).collect_view()}
+                {sections.resume.into_iter().map(|item| view! { <WideCard item=item menu_next=HOME/> }).collect_view()}
             </ItemRow>
         }
     });
     let next_up = (!sections.next_up.is_empty()).then(|| {
         view! {
             <ItemRow title=text.get("NextUp").to_owned()>
-                {sections.next_up.into_iter().map(|item| view! { <WideCard item=item/> }).collect_view()}
+                {sections.next_up.into_iter().map(|item| view! { <WideCard item=item menu_next=HOME/> }).collect_view()}
             </ItemRow>
         }
     });

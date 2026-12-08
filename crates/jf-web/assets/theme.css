@@ -517,6 +517,13 @@ body:has(.now-playing:not([hidden])) .music-bar { backdrop-filter: none; backgro
 .track .queue-more { opacity: 0; }
 .track:hover .queue-more, .track .queue-more:focus-visible, .track .queue-more:has(+ :popover-open) { opacity: 1; }
 .queue-menu { top: auto; right: auto; position-area: bottom span-left; margin: 6px 0 0; }
+/* The home rows' card menus (P15.11a): "⋯" over the card's corner. */
+.card-frame { position: relative; min-width: 0; }
+.card-more { position: absolute; top: 6px; right: 6px; z-index: 1; background: rgb(0 0 0 / 0.55); color: #fff; opacity: 0; transition: opacity 0.15s; }
+.card-more:hover { background: rgb(0 0 0 / 0.75); }
+.card-frame:hover .card-more, .card-more:focus-visible, .card-more:has(+ :popover-open) { opacity: 1; }
+@media (hover: none) { .card-more { opacity: 1; } }
+.card-menu { top: auto; right: auto; position-area: bottom span-left; margin: 6px 0 0; }
 
 /* The songs table (P15.10c): dense rows, sortable headers on library
    pages, the play button and queue menu of track rows. */

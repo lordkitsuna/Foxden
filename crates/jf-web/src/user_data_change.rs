@@ -13,6 +13,8 @@ use axum::response::Redirect;
 use axum::response::Response;
 use serde::Deserialize;
 
+use jf_model::generated::objects::UserDto;
+
 use crate::api_client::ApiFailure;
 use crate::caller::Caller;
 use crate::page_error::PageError;
@@ -33,14 +35,18 @@ pub struct UserDataChange {
 enum Mark {
     Played,
     Favorite,
+    /// Left out of Continue Watching and Next Up (ADR 0026).
+    Hidden,
 }
 
 impl Mark {
-    /// The API path that sets (`POST`) or clears (`DELETE`) the mark.
-    fn api_path(self, id: &str) -> String {
+    /// The API path that sets (`POST`) or clears (`DELETE`) the mark
+    /// for `user`.
+    fn api_path(self, id: &str, user: &str) -> String {
         match self {
             Self::Played => format!("/UserPlayedItems/{id}"),
             Self::Favorite => format!("/UserFavoriteItems/{id}"),
+            Self::Hidden => format!("/rs/Users/{user}/Items/{id}/Hidden"),
         }
     }
 }
@@ -54,6 +60,17 @@ pub async fn set_played(
     Form(change): Form<UserDataChange>,
 ) -> Result<Response, PageError> {
     apply(&state, &caller, &headers, &id, Mark::Played, change).await
+}
+
+/// `POST /web/item/{id}/hidden`.
+pub async fn set_hidden(
+    State(state): State<WebState>,
+    Path(id): Path<String>,
+    caller: Caller,
+    headers: HeaderMap,
+    Form(change): Form<UserDataChange>,
+) -> Result<Response, PageError> {
+    apply(&state, &caller, &headers, &id, Mark::Hidden, change).await
 }
 
 /// `POST /web/item/{id}/favorite`.
@@ -81,7 +98,13 @@ async fn apply(
     if !is_item_id(id) {
         return Err(PageError(ApiFailure::Status(StatusCode::NOT_FOUND)));
     }
-    let path = mark.api_path(id);
+    let user = if mark == Mark::Hidden {
+        let user: UserDto = state.api.get(caller, "/Users/Me").await?;
+        user.id.to_string()
+    } else {
+        String::new()
+    };
+    let path = mark.api_path(id, &user);
     if change.value {
         state.api.post_empty(caller, &path).await?;
     } else {
@@ -115,8 +138,13 @@ mod tests {
 
     #[test]
     fn marks_use_the_stock_routes() {
-        assert_eq!(Mark::Played.api_path("ab"), "/UserPlayedItems/ab");
-        assert_eq!(Mark::Favorite.api_path("ab"), "/UserFavoriteItems/ab");
+        assert_eq!(Mark::Played.api_path("ab", ""), "/UserPlayedItems/ab");
+        assert_eq!(Mark::Favorite.api_path("ab", ""), "/UserFavoriteItems/ab");
+        assert_eq!(
+            Mark::Hidden.api_path("ab", "u1"),
+            "/rs/Users/u1/Items/ab/Hidden",
+            "ours (ADR 0026)"
+        );
     }
 
     #[test]

@@ -59,6 +59,8 @@ mod blurhash;
 #[cfg(feature = "ssr")]
 mod caller;
 #[cfg(feature = "ssr")]
+mod card_menu;
+#[cfg(feature = "ssr")]
 mod card_picture;
 #[cfg(feature = "ssr")]
 mod episode_credits;

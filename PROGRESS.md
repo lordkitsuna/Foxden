@@ -594,5 +594,10 @@ and shear about `\org`, karaoke, rectangle clips and collisions
 between events; vector drawings and `\frx`/`\fry` perspective remain
 gaps (ADR 0036).
 
+P15.11 is split into a-c. P15.11a gives the home page's Continue
+Watching and Next Up cards a menu: "Mark played" and "Stop tracking this
+series" (or "Remove from Continue Watching"), posted in place.
+
 ## Next
-P15.11 (PLAN).
+P15.11b: home sections chosen and ordered with drag and drop, and the
+optional merged Continue Watching and Next Up row (PLAN).

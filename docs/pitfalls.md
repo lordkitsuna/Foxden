@@ -1125,4 +1125,8 @@ SQL were never affected.
   with `clip()` survive nested `save`/`restore` pairs and also clip
   `drawImage` copies from the scratch canvas; set the event's clip
   before drawing its passes and restore it after.
+- A card is a link, and a link cannot hold buttons or forms: a card with
+  a menu is wrapped (`.card-frame`) with the "⋯" button and its popover
+  beside the link. `.agent-tmp/web/nav.mjs` predates the P15.9 player
+  (it plays the bare `<video>`); `dock2.mjs` checks navigation now.
 

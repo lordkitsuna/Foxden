@@ -1,11 +1,13 @@
 //! `WideCard`: a landscape card for Continue Watching and Next Up: the
 //! item's wide picture, how far it was watched, and for episodes the
-//! series name over "S1:E2 - name" (jellyfin-web's display name).
+//! series name over "S1:E2 - name" (jellyfin-web's display name); on
+//! the home page, with its menu (`CardMenu`).
 
 use jf_model::generated::enums::BaseItemKind;
 use jf_model::generated::objects::BaseItemDto;
 use leptos::prelude::*;
 
+use crate::card_menu::CardMenu;
 use crate::card_picture;
 use crate::card_picture::CardPicture;
 use crate::card_picture::Loading;
@@ -25,9 +27,15 @@ pub enum CardArt {
     Own,
 }
 
-/// One landscape card.
+/// One landscape card, with the home rows' menu when `menu_next` names
+/// the page its forms return to.
 #[component]
-pub fn WideCard(item: BaseItemDto, #[prop(optional)] art: CardArt) -> impl IntoView {
+pub fn WideCard(
+    item: BaseItemDto,
+    #[prop(optional)] art: CardArt,
+    #[prop(optional)] menu_next: Option<&'static str>,
+) -> impl IntoView {
+    let menu = menu_next.map(|next| view! { <CardMenu item=item.clone() next=next/> });
     let href = format!("web/item/{}", item.id);
     let own = (art == CardArt::Own)
         .then(|| item_image::own_primary(&item))
@@ -50,7 +58,7 @@ pub fn WideCard(item: BaseItemDto, #[prop(optional)] art: CardArt) -> impl IntoV
     } else {
         (name, item.production_year.map(|year| year.to_string()))
     };
-    view! {
+    let card = view! {
         <a class="card wide playable" href=href>
             <div class="image" style=format!("--aspect:16/9;background-color:{placeholder}")>
                 {image.map(|image| view! { <CardPicture image=image size=card_picture::WIDE loading=Loading::Lazy/> })}
@@ -59,5 +67,10 @@ pub fn WideCard(item: BaseItemDto, #[prop(optional)] art: CardArt) -> impl IntoV
             <span class="name">{title}</span>
             {subtitle.map(|text| view! { <span class="year">{text}</span> })}
         </a>
+    };
+    match menu {
+        // A link cannot hold buttons: the menu sits beside it.
+        Some(menu) => view! { <div class="card-frame">{card} {menu}</div> }.into_any(),
+        None => card.into_any(),
     }
 }

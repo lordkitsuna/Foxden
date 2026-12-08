@@ -1363,6 +1363,13 @@ memory, a modern feel.
   this series" (P14.2b, undone by playing it again) and one-click "Mark
   as watched" (stock `POST /UserPlayedItems/{itemId}`, after which Next
   Up shows the following episode at once); keyboard shortcuts.
+  - P15.11a The Continue Watching and Next Up cards' menu: "Mark
+    played" and "Stop tracking this series" (or "Remove from Continue
+    Watching" for a film), plain forms posted in place.
+  - P15.11b Home sections chosen and ordered (jellyfin-web's
+    `homesection0`.. display preferences) with drag and drop, and the
+    optional merged Continue Watching and Next Up row.
+  - P15.11c Keyboard shortcuts.
 - P15.12 Search, favourites, user settings; selecting several items to
   mark watched or unwatched; a sleep timer that stops after N episodes;
   spoiler protection (per user: blur unwatched episode images and hide

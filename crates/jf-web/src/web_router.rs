@@ -64,14 +64,7 @@ pub fn web_router(api: Router, site_dir: &Path) -> Router {
             &format!("{ROOT}/item/{{id}}"),
             routing::get(item_page::show),
         )
-        .route(
-            &format!("{ROOT}/item/{{id}}/played"),
-            routing::post(user_data_change::set_played),
-        )
-        .route(
-            &format!("{ROOT}/item/{{id}}/favorite"),
-            routing::post(user_data_change::set_favorite),
-        )
+        .merge(user_data_routes())
         .route(
             &format!("{ROOT}/login"),
             routing::get(login_page::show).post(login_page::submit),
@@ -103,6 +96,23 @@ pub fn web_router(api: Router, site_dir: &Path) -> Router {
         .layer(middleware::from_fn(page_etag::page_etag))
         .layer(middleware::from_fn(sign_in_redirect))
         .with_state(state)
+}
+
+/// The forms changing an item's marks (`user_data_change`).
+fn user_data_routes() -> Router<WebState> {
+    Router::new()
+        .route(
+            &format!("{ROOT}/item/{{id}}/played"),
+            routing::post(user_data_change::set_played),
+        )
+        .route(
+            &format!("{ROOT}/item/{{id}}/favorite"),
+            routing::post(user_data_change::set_favorite),
+        )
+        .route(
+            &format!("{ROOT}/item/{{id}}/hidden"),
+            routing::post(user_data_change::set_hidden),
+        )
 }
 
 /// jellyfin-web's start page: ours (its `#/...` routes are read there).
