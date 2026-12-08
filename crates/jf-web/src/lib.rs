@@ -40,7 +40,13 @@ mod item_row;
 #[cfg(feature = "ssr")]
 mod library_page;
 #[cfg(feature = "ssr")]
+mod library_query;
+#[cfg(feature = "ssr")]
 mod library_tile;
+#[cfg(feature = "ssr")]
+mod library_toolbar;
+#[cfg(feature = "ssr")]
+mod library_view;
 #[cfg(feature = "ssr")]
 mod login_form;
 #[cfg(feature = "ssr")]
@@ -51,6 +57,8 @@ mod page_error;
 mod page_etag;
 #[cfg(feature = "ssr")]
 mod page_shell;
+#[cfg(feature = "ssr")]
+mod pager;
 #[cfg(feature = "ssr")]
 mod poster_card;
 #[cfg(feature = "ssr")]

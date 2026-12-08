@@ -1,6 +1,17 @@
 {
+ "AlbumArtist": "Album Listafólk",
+ "Albums": "Album",
+ "All": "Øll",
+ "Artists": "Listafólk",
+ "Ascending": "Hækkandi",
  "ButtonSignIn": "Innrita",
  "ButtonSignOut": "Útrita",
+ "Collections": "Søvn",
+ "Favorites": "Yndis",
+ "Folders": "Mappur",
+ "Genres": "Greinar",
  "HeaderLibraries": "Søvn",
+ "Shows": "Røðir",
+ "Unplayed": "Ikki spældur",
  "ValueMinutes": "{0} min"
 }

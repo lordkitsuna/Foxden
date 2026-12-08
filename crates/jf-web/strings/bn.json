@@ -1,3 +1,13 @@
 {
- "HeaderContinueWatching": "দেখতে থাকুন"
+ "AlbumArtist": "অ্যালবাম শিল্পী",
+ "Albums": "অ্যালবামসমূহ",
+ "All": "সব",
+ "Artists": "শিল্পীগণ",
+ "Collections": "সংগ্রহশালা",
+ "Favorites": "পছন্দসমূহ",
+ "Folders": "ফোল্ডারসমূহ",
+ "Genres": "ধরণ",
+ "HeaderContinueWatching": "দেখতে থাকুন",
+ "Movies": "চলচ্চিত্রসমূহ",
+ "Shows": "শো সমূহ"
 }

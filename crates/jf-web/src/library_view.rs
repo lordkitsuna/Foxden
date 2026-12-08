@@ -1,0 +1,170 @@
+//! `LibraryView`: what a library page can show, by library type, as
+//! jellyfin-web's library pages do: the tabs (movies, favourites,
+//! collections; shows; albums; a plain folder's contents), the item kinds
+//! each tab lists and its sort options (`SortButton.tsx`).
+
+use jf_model::generated::enums::CollectionType;
+
+/// A sort option: the API's `SortBy` value and its string key.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SortOption {
+    pub value: &'static str,
+    pub label_key: &'static str,
+}
+
+const fn sort(value: &'static str, label_key: &'static str) -> SortOption {
+    SortOption { value, label_key }
+}
+
+const MOVIE_SORTS: &[SortOption] = &[
+    sort("SortName", "Name"),
+    sort("Random", "OptionRandom"),
+    sort("CommunityRating", "OptionCommunityRating"),
+    sort("CriticRating", "OptionCriticRating"),
+    sort("DateCreated", "OptionDateAdded"),
+    sort("DatePlayed", "OptionDatePlayed"),
+    sort("OfficialRating", "OptionParentalRating"),
+    sort("PlayCount", "OptionPlayCount"),
+    sort("PremiereDate", "OptionReleaseDate"),
+    sort("Runtime", "Runtime"),
+];
+const COLLECTION_SORTS: &[SortOption] = &[
+    sort("SortName", "Name"),
+    sort("CommunityRating", "OptionCommunityRating"),
+    sort("DateCreated", "OptionDateAdded"),
+    sort("OfficialRating", "OptionParentalRating"),
+    sort("PremiereDate", "OptionReleaseDate"),
+];
+const SERIES_SORTS: &[SortOption] = &[
+    sort("SortName", "Name"),
+    sort("Random", "OptionRandom"),
+    sort("CommunityRating", "OptionCommunityRating"),
+    sort("DateCreated", "OptionDateShowAdded"),
+    sort("DateLastContentAdded", "OptionDateEpisodeAdded"),
+    sort("SeriesDatePlayed", "OptionDatePlayed"),
+    sort("OfficialRating", "OptionParentalRating"),
+    sort("PremiereDate", "OptionReleaseDate"),
+];
+const ALBUM_SORTS: &[SortOption] = &[
+    sort("SortName", "Name"),
+    sort("Random", "OptionRandom"),
+    sort("AlbumArtist", "AlbumArtist"),
+    sort("CommunityRating", "OptionCommunityRating"),
+    sort("CriticRating", "OptionCriticRating"),
+    sort("ProductionYear", "OptionReleaseDate"),
+    sort("DateCreated", "OptionDateAdded"),
+];
+const FOLDER_SORTS: &[SortOption] = &[
+    sort("SortName", "Name"),
+    sort("DateCreated", "OptionDateAdded"),
+    sort("DatePlayed", "OptionDatePlayed"),
+    sort("PlayCount", "OptionPlayCount"),
+    sort("Runtime", "Runtime"),
+    sort("Random", "OptionRandom"),
+];
+
+/// One tab of a library page.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Tab {
+    /// Its `tab=` value.
+    pub id: &'static str,
+    pub label_key: &'static str,
+    /// `IncludeItemTypes`; empty: the folder's own children.
+    pub item_types: &'static str,
+    /// `Filters=IsFavorite` fixed by the tab.
+    pub favorites_only: bool,
+    pub sorts: &'static [SortOption],
+    /// Whether the played-status filter applies (not to collections).
+    pub has_status_filter: bool,
+}
+
+const fn tab(
+    id: &'static str,
+    label_key: &'static str,
+    item_types: &'static str,
+    sorts: &'static [SortOption],
+) -> Tab {
+    Tab {
+        id,
+        label_key,
+        item_types,
+        favorites_only: false,
+        sorts,
+        has_status_filter: true,
+    }
+}
+
+const MOVIE_TABS: &[Tab] = &[
+    tab("movies", "Movies", "Movie", MOVIE_SORTS),
+    Tab {
+        favorites_only: true,
+        ..tab("favorites", "Favorites", "Movie", MOVIE_SORTS)
+    },
+    Tab {
+        has_status_filter: false,
+        ..tab("collections", "Collections", "BoxSet", COLLECTION_SORTS)
+    },
+];
+const SHOW_TABS: &[Tab] = &[
+    tab("shows", "Shows", "Series", SERIES_SORTS),
+    Tab {
+        favorites_only: true,
+        ..tab("favorites", "Favorites", "Series", SERIES_SORTS)
+    },
+];
+const MUSIC_TABS: &[Tab] = &[
+    Tab {
+        has_status_filter: false,
+        ..tab("albums", "Albums", "MusicAlbum", ALBUM_SORTS)
+    },
+    Tab {
+        favorites_only: true,
+        has_status_filter: false,
+        ..tab("favorites", "Favorites", "MusicAlbum", ALBUM_SORTS)
+    },
+];
+const FOLDER_TABS: &[Tab] = &[tab("items", "Folders", "", FOLDER_SORTS)];
+
+/// The tabs of a library of `collection_type` (a plain folder for
+/// anything else).
+pub fn tabs(collection_type: Option<CollectionType>) -> &'static [Tab] {
+    match collection_type {
+        Some(CollectionType::Movies) => MOVIE_TABS,
+        Some(CollectionType::Tvshows) => SHOW_TABS,
+        Some(CollectionType::Music) => MUSIC_TABS,
+        _ => FOLDER_TABS,
+    }
+}
+
+/// The played-status filters (jellyfin-web's `FiltersStatus`): the
+/// `filter=` value, the API's `Filters` value and the string key.
+pub const STATUS_FILTERS: &[StatusFilter] = &[
+    StatusFilter {
+        id: "unplayed",
+        api: "IsUnplayed",
+        label_key: "Unplayed",
+    },
+    StatusFilter {
+        id: "played",
+        api: "IsPlayed",
+        label_key: "Played",
+    },
+    StatusFilter {
+        id: "resumable",
+        api: "IsResumable",
+        label_key: "ContinueWatching",
+    },
+    StatusFilter {
+        id: "favorite",
+        api: "IsFavorite",
+        label_key: "Favorite",
+    },
+];
+
+/// One status filter.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StatusFilter {
+    pub id: &'static str,
+    pub api: &'static str,
+    pub label_key: &'static str,
+}

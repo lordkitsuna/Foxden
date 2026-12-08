@@ -1,4 +1,16 @@
 {
+ "AlbumArtist": "एल्बम कलाकार",
+ "Albums": "एल्बमहरू",
+ "All": "सबै",
+ "Artists": "कलाकारहरू",
+ "Ascending": "आरोही",
+ "ButtonOk": "हुन्छ",
+ "Collections": "संग्रह",
+ "Favorites": "मनपर्ने",
+ "Folders": "फोल्डरहरू",
+ "Genres": "विधाहरू",
  "HeaderContinueWatching": "हेर्न जारी राख्नुहोस्",
- "LatestFromLibrary": "हालसालै थपिएको"
+ "LatestFromLibrary": "हालसालै थपिएको",
+ "Movies": "चलचित्रहरू",
+ "Shows": "शोहरू"
 }

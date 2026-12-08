@@ -1,5 +1,18 @@
 {
+ "AlbumArtist": "অ্যালবাম আর্টিস্ট",
+ "Albums": "অ্যালবাম সমূহ",
+ "All": "সবগুলি",
+ "Artists": "শিল্পীবৃন্দ",
+ "Ascending": "ঊর্ধ্বগামী",
+ "ButtonOk": "আচ্ছা",
  "ButtonSignIn": "সাইন ইন করুন",
  "ButtonSignOut": "সাইন আউট",
- "ButtonUseQuickConnect": "কুইক কানেক্ট ব্যবহার করুন"
+ "ButtonUseQuickConnect": "কুইক কানেক্ট ব্যবহার করুন",
+ "Collections": "কালেকশন",
+ "ContinueWatching": "দেখা অব্যাহত রাখুন",
+ "Descending": "ডিসেন্ডিং",
+ "Favorite": "পছন্দ",
+ "Favorites": "পছন্দগুলি",
+ "Folders": "ফোল্ডার",
+ "Genres": "ধরণগুলি"
 }

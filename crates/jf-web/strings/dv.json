@@ -1,5 +1,14 @@
 {
+ "AlbumArtist": "އަލްބަމް އާރޓިސްޓް",
+ "Albums": "އަލްބަމްތައް",
+ "All": "ހުރިހާ",
+ "Artists": "ފަންނާނުން",
+ "Ascending": "ތިރިން މައްޗަށް",
+ "ButtonOk": "ރަނގަޅު",
  "ButtonSignIn": "ސައިން އިން",
  "ButtonSignOut": "ސައިން އައުޓް",
- "ButtonUseQuickConnect": "ކުއިކް ކަނެކްޓްގެ ބޭނުން ކޮއްލާ"
+ "ButtonUseQuickConnect": "ކުއިކް ކަނެކްޓްގެ ބޭނުން ކޮއްލާ",
+ "Collections": "ކަލެކްޝަންތައް",
+ "ContinueWatching": "ބަލަމުން ގެންދޭ",
+ "Descending": "މަތިން ތިރިއަށް"
 }

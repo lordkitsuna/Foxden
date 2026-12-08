@@ -1,3 +1,13 @@
 {
- "HeaderContinueWatching": "ನೋಡುವುದನ್ನು ಮುಂದುವರಿಸಿ"
+ "AlbumArtist": "ಆಲ್ಬಮ್ ಕಲಾವಿದ",
+ "Albums": "ಸಂಪುಟ",
+ "All": "ಎಲ್ಲಾ",
+ "Artists": "ಕಲಾವಿದರು",
+ "Collections": "ಸಂಗ್ರಹಣೆಗಳು",
+ "Favorites": "ಮೆಚ್ಚಿನವುಗಳು",
+ "Folders": "ಫೋಲ್ಡರ್‌ಗಳು",
+ "Genres": "ಪ್ರಕಾರಗಳು",
+ "HeaderContinueWatching": "ನೋಡುವುದನ್ನು ಮುಂದುವರಿಸಿ",
+ "Movies": "ಚಲನಚಿತ್ರಗಳು",
+ "Shows": "ಧಾರವಾಹಿಗಳು"
 }

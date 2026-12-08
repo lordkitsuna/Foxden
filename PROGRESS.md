@@ -525,8 +525,9 @@ latest items. P15.6b sizes card images per screen (`srcset`) and colours
 each card from its blurhash until the image arrives. P15.6c compresses
 text, JSON and WebAssembly (zstd, Brotli, gzip) and lets pages answer 304
 when unchanged. P15.6d refreshes the home page in place when the user's
-data changes on any device. The home screen (P15.6) is done.
+data changes on any device. The home screen (P15.6) is done. P15.7a gives
+library pages tabs, sorting, status filters, first-letter links and
+pages of 100.
 
 ## Next
-P15.7: library views (movies, TV, music) with sort and filter; paged
-and virtualized grids.
+P15.7b: genre browsing (movies, shows, albums) and music artists.

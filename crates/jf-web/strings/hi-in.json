@@ -1,6 +1,20 @@
 {
+ "AlbumArtist": "एल्बम कलाकार",
+ "Albums": "एल्बम",
+ "All": "सारे",
+ "Artists": "कलाकार",
+ "Ascending": "आरोही",
+ "ButtonOk": "ठीक",
  "ButtonSignIn": "साइन इन",
  "ButtonSignOut": "Sign out",
  "ButtonUseQuickConnect": "त्वरित कनेक्ट का उपयोग करें",
- "HeaderContinueWatching": "देखना जारी रखें"
+ "Collections": "संग्रह",
+ "ContinueWatching": "देखना जारी रखें",
+ "Favorites": "पसंदीदा",
+ "Folders": "फ़ोल्डर",
+ "Genres": "शैलियां",
+ "HeaderContinueWatching": "देखना जारी रखें",
+ "ListPaging": "{2} का {0}-{1}",
+ "Movies": "फ़िल्म",
+ "Shows": "शो"
 }

@@ -1,7 +1,22 @@
 {
+ "AlbumArtist": "อัลบั้มศิลปิน",
+ "Albums": "อัลบั้ม",
+ "All": "ทั้งหมด",
+ "Artists": "ศิลปิน",
+ "Ascending": "เรียงจากน้อยไปมาก",
+ "ButtonOk": "ตกลง",
  "ButtonSignIn": "เข้าสู่ระบบ",
  "ButtonSignOut": "ออกจากระบบ",
  "ButtonUseQuickConnect": "ใช้การเชื่อมต่อด่วน",
+ "Collections": "คอลเลกชัน",
+ "ContinueWatching": "ดูต่อ",
+ "Favorite": "รายการโปรด",
+ "Favorites": "รายการโปรด",
+ "Folders": "โฟลเดอร์",
+ "Genres": "ประเภท",
  "HeaderContinueWatching": "ดูต่อ",
+ "ListPaging": "{0}-{1} จาก{2}",
+ "Movies": "ภาพยนตร์",
+ "Shows": "รายการ",
  "ValueMinutes": "{0} นาที"
 }

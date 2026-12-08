@@ -252,6 +252,17 @@ async fn sign_in_browse_and_sign_out(pool: PgPool) {
     );
     assert!(library.contains("<leptos-island"), "the poster grid island");
     assert!(
+        library.contains("1-1 of 1") && library.contains(">Favorites</a>"),
+        "pager and tabs: {library}"
+    );
+    let sorted =
+        format!("{library_link}?tab=movies&sort=PremiereDate&order=Descending&filter=played");
+    let none = text(send(&f, "GET", &sorted, Some(&cookie), None).await).await;
+    assert!(
+        none.contains("0-0 of 0") && !none.contains(">Heat<"),
+        "nothing played yet: {none}"
+    );
+    assert!(
         library.contains("/web") && library.contains("jf_web"),
         "its loader: {library}"
     );

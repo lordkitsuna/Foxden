@@ -3415,3 +3415,19 @@ commit hashes here; `git log --oneline` has them.
   `LibraryChanged`. Checked in Chrome: marking the resumed movie played
   from another device removes Continue Watching without a reload.
 - P15.6 is done.
+
+## P15.7a Library views
+
+- PLAN splits P15.7 into a (views) and b (genres, artists).
+- jf-web `library_view` (tabs per library type with jellyfin-web's sort
+  options from `SortButton.tsx`: movies, favourites, collections; shows,
+  favourites; albums, favourites; plain folders; the status filters),
+  `library_query` (`LibraryQuery` from `?tab=&sort=&order=&filter=
+  &letter=&start=`, unknown values fall back; the `/Items` query with
+  `SortBy=X,SortName`, `NameStartsWith` / `NameLessThan=A`; links carry
+  the page path since `<base href>` is the server root),
+  `library_toolbar` (tabs, the view form with `data-autosubmit`,
+  `AlphabetPicker`), `pager` ("1-100 of 300", previous/next). Pages of
+  100; cards use `content-visibility: auto`. 35 strings added.
+- `navigation.js` submits `data-autosubmit` forms on change and marks the
+  page `scripted` (the form's OK button is for script-free browsers).

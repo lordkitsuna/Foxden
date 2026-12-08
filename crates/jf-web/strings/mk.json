@@ -1,8 +1,23 @@
 {
+ "AlbumArtist": "Изведувач",
+ "Albums": "Албуми",
+ "All": "Сите",
+ "Artists": "Изведувачи",
+ "Ascending": "Растечки",
+ "ButtonOk": "Во ред",
  "ButtonSignIn": "Најави се",
  "ButtonSignOut": "Одјави се",
  "ButtonUseQuickConnect": "Користи „брзо поврзување“",
+ "Collections": "Колекции",
+ "ContinueWatching": "Продолжи со гледање",
+ "Descending": "Опаѓачки",
+ "Favorite": "Омилено",
+ "Favorites": "Омилени",
+ "Folders": "Папки",
+ "Genres": "Жанрови",
  "HeaderContinueWatching": "Продолжи со Гледање",
  "HeaderLibraries": "Библиотеки",
- "HeaderMyMedia": "Мои содржини"
+ "HeaderMyMedia": "Мои содржини",
+ "Movies": "Филмови",
+ "Shows": "Серии"
 }

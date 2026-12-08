@@ -1,11 +1,26 @@
 {
+ "AlbumArtist": "Albom ijrochisi",
+ "Albums": "Albomlar",
+ "All": "Barchasi",
+ "Artists": "Ijrochilar",
+ "Ascending": "O'sish bilan",
+ "ButtonOk": "OK",
  "ButtonSignIn": "Kirish",
  "ButtonSignOut": "Chiqish",
  "ButtonUseQuickConnect": "Tez ulanishdan foydalanish",
+ "Collections": "To'plamlar",
+ "ContinueWatching": "Tomosha qilishda davom etish",
+ "Descending": "Kamaytirish orqali",
+ "Favorite": "Sevimlilar",
+ "Favorites": "Sevimlilar",
+ "Folders": "Jildlar",
+ "Genres": "Janrlar",
  "HeaderContinueWatching": "Ko‘rishda davom etish",
  "HeaderLibraries": "Media kutubxonalar",
  "HeaderMyMedia": "Mening media-ma'lumotlarim",
  "HeaderUser": "Foydalanuvchi",
  "Home": "Asosiy",
- "ItemCount": "{0} ta element(lar)"
+ "ItemCount": "{0} ta element(lar)",
+ "Movies": "Kinolar",
+ "Shows": "Teleko'rsatuv"
 }

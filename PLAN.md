@@ -1235,6 +1235,11 @@ memory, a modern feel.
   - P15.6d Home refresh on `UserDataChanged` (WebSocket).
 - P15.7 Library views (movies, TV, music) with sort/filter; paged and
   virtualized grids.
+  - P15.7a Tabs per library type, sort, order and status as a GET form
+    (applied at once with the page script), first-letter links, pages
+    of 100 with `content-visibility` cards (jellyfin-web's sort options
+    and queries).
+  - P15.7b Genre browsing (movies, shows, albums) and music artists.
 - P15.8 Item details pages (movie, series, season, episode, album,
   artist); show and season pages also list directors, writers and season
   years.

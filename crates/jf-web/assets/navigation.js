@@ -190,6 +190,14 @@
     go(url.href);
   });
 
+  // Forms marked `data-autosubmit` (a library's view options) apply a
+  // change at once; their button is for browsers without this script.
+  document.addEventListener("change", (event) => {
+    const form = event.target.closest?.("form[data-autosubmit]");
+    if (form) form.requestSubmit();
+  });
+  document.documentElement.classList.add("scripted");
+
   window.addEventListener("popstate", () => go(location.href, { replace: true, keepScroll: true }));
 
   for (const island of document.querySelectorAll("leptos-island")) island.$$hydrated = true;

@@ -1,6 +1,20 @@
 {
+ "AlbumArtist": "အခွေ အနုပညာရှင်",
+ "Albums": "သီချင်းအခွေများ",
+ "All": "အားလုံး",
+ "Artists": "အနုပညာရှင်များ",
+ "Ascending": "အစဥ်လိုက်",
+ "ButtonOk": "အိုကေ",
  "ButtonSignIn": "လက်မှတ်ဝင်ထိုးမည်",
  "ButtonSignOut": "ထွက်မည်",
  "ButtonUseQuickConnect": "Quick Connect ကိုသုံးပါ",
- "HeaderContinueWatching": "ဆက်လက်ကြည့်ရှုပါ"
+ "Collections": "စုစည်းမှုများ",
+ "ContinueWatching": "ဆက်လက်ကြည့်ရှုမည်",
+ "Descending": "စိတ်ဓာတ်ကျတယ်",
+ "Favorites": "အကြိုက်ဆုံးများ",
+ "Folders": "ဖိုလ်ဒါများ",
+ "Genres": "အမျိုးအစားများ",
+ "HeaderContinueWatching": "ဆက်လက်ကြည့်ရှုပါ",
+ "Movies": "ရုပ်ရှင်များ",
+ "Shows": "ဇာတ်လမ်းတွဲများ"
 }

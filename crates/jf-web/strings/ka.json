@@ -1,6 +1,18 @@
 {
+ "AlbumArtist": "ალბომი არტისტი",
+ "Albums": "ალბომები",
+ "All": "ყველა",
+ "Artists": "არტისტი",
+ "Ascending": "ზრდადი",
+ "ButtonOk": "ოკ",
  "ButtonSignIn": "შესვლა",
  "ButtonSignOut": "გამოსვლა",
  "ButtonUseQuickConnect": "Quick Connect-ის გამოყენება",
- "HeaderContinueWatching": "ყურების გაგრძელება"
+ "Collections": "კოლექციები",
+ "Favorites": "რჩეულები",
+ "Folders": "საქაღალდეები",
+ "Genres": "ჟანრები",
+ "HeaderContinueWatching": "ყურების გაგრძელება",
+ "Movies": "ფილმები",
+ "Shows": "სერიალები"
 }

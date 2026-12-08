@@ -1,3 +1,10 @@
 {
- "HeaderContinueWatching": "Շարունակել դիտումը"
+ "Albums": "Ալբոմներ",
+ "All": "Բոլորը",
+ "Collections": "Հավաքածուներ",
+ "ContinueWatching": "Շարունակել դիտել",
+ "Folders": "Պանակներ",
+ "HeaderContinueWatching": "Շարունակել դիտումը",
+ "ListPaging": "{0}-{1} {2}ից",
+ "Movies": "Ֆիլմեր"
 }

@@ -1,11 +1,26 @@
 {
+ "AlbumArtist": "Artisti i albumit",
+ "Albums": "Albumet",
+ "All": "Të gjithë",
+ "Artists": "Artistët",
+ "Ascending": "Duke u ngjitur",
+ "ButtonOk": "Ok",
  "ButtonSignIn": "Kyçu",
  "ButtonSignOut": "Dil",
  "ButtonUseQuickConnect": "Përdor Quick Connect",
+ "Collections": "Koleksionet",
+ "ContinueWatching": "Vazhdo shikimin",
+ "Descending": "Zbritës",
+ "Favorite": "Të preferuara",
+ "Favorites": "Të preferuarat",
+ "Folders": "Skedarët",
+ "Genres": "Zhanret",
  "HeaderContinueWatching": "Vazhdo të shikosh",
  "HeaderLibraries": "Libraritë",
  "HeaderMyMedia": "Media ime",
  "HeaderUser": "Përdorues",
  "Home": "Hyrje",
- "ItemCount": "{0} artikuj"
+ "ItemCount": "{0} artikuj",
+ "Movies": "Filmat",
+ "Shows": "Serialet"
 }

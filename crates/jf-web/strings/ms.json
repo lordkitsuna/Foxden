@@ -1,11 +1,27 @@
 {
+ "AlbumArtist": "Album Artis",
+ "Albums": "Album",
+ "All": "Semua",
+ "Artists": "Artis",
+ "Ascending": "Susunan menaik",
+ "ButtonOk": "Ok",
  "ButtonSignIn": "Log masuk",
  "ButtonSignOut": "Sign out",
  "ButtonUseQuickConnect": "Gunakan Sambungan Pantas",
+ "Collections": "Koleksi",
+ "ContinueWatching": "Menyambung tontonan",
+ "Descending": "Menurun",
+ "Favorite": "Kegemaran",
+ "Favorites": "Kegemaran",
+ "Folders": "Folder-folder",
+ "Genres": "Genre-genre",
  "HeaderContinueWatching": "Teruskan Menonton",
  "HeaderLibraries": "Pustaka",
+ "Movies": "Filem-filem",
+ "Previous": "Sebelumnya",
  "QuickConnect": "Sambung Pantas",
  "QuickConnectAuthorizeCode": "Masukkan kod {0} untuk log masuk",
  "QuickConnectDeactivated": "Sambungan Pantas telah dinyahaktifkan sebelum permintaan log masuk dapat diluluskan",
- "QuickConnectNotActive": "Sambung Pantas tidak aktif pada pelayan ini"
+ "QuickConnectNotActive": "Sambung Pantas tidak aktif pada pelayan ini",
+ "Shows": "Tayangan"
 }
