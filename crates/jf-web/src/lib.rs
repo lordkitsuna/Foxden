@@ -22,6 +22,8 @@ mod caller;
 #[cfg(feature = "ssr")]
 mod card_picture;
 #[cfg(feature = "ssr")]
+mod genre_tile;
+#[cfg(feature = "ssr")]
 mod home_page;
 #[cfg(feature = "ssr")]
 mod home_rows;

@@ -10,6 +10,7 @@ use crate::library_view;
 use crate::library_view::SortOption;
 use crate::library_view::StatusFilter;
 use crate::library_view::Tab;
+use crate::library_view::TabKind;
 
 /// Items per page (jellyfin-web's default `LibraryPageSize`).
 pub const PAGE_SIZE: u32 = 100;
@@ -23,6 +24,10 @@ pub struct LibraryParams {
     pub filter: Option<String>,
     pub letter: Option<String>,
     pub start: Option<u32>,
+    /// A genre's id (`GenreIds`).
+    pub genre: Option<String>,
+    /// An album artist's id (`AlbumArtistIds`).
+    pub artist: Option<String>,
 }
 
 /// Ascending or descending.
@@ -55,6 +60,8 @@ pub struct LibraryQuery {
     /// A first letter (`A`..`Z`), or `#` for names before `A`.
     pub letter: Option<char>,
     pub start: u32,
+    pub genre: Option<String>,
+    pub artist: Option<String>,
 }
 
 impl LibraryQuery {
@@ -95,6 +102,8 @@ impl LibraryQuery {
             filter,
             letter,
             start: params.start.unwrap_or(0),
+            genre: params.genre.clone().filter(|id| is_id(id)),
+            artist: params.artist.clone().filter(|id| is_id(id)),
         }
     }
 
@@ -105,8 +114,13 @@ impl LibraryQuery {
 
     /// The `/Items` query for library `parent`.
     pub fn api_path(&self, parent: &str) -> String {
+        let endpoint = match self.tab.kind {
+            TabKind::Items => "/Items",
+            TabKind::Genres => "/Genres",
+            TabKind::AlbumArtists => "/Artists/AlbumArtists",
+        };
         let mut path = format!(
-            "/Items?ParentId={parent}&SortBy={}{}&SortOrder={}&StartIndex={}&Limit={PAGE_SIZE}\
+            "{endpoint}?ParentId={parent}&SortBy={}{}&SortOrder={}&StartIndex={}&Limit={PAGE_SIZE}\
              &Fields=PrimaryImageAspectRatio&ImageTypeLimit=1&EnableImageTypes=Primary,Backdrop,Thumb",
             self.sort.value,
             if self.sort.value == "SortName" {
@@ -132,6 +146,12 @@ impl LibraryQuery {
         }
         if !filters.is_empty() {
             path.push_str(&format!("&Filters={}", filters.join(",")));
+        }
+        if let Some(genre) = &self.genre {
+            path.push_str(&format!("&GenreIds={genre}"));
+        }
+        if let Some(artist) = &self.artist {
+            path.push_str(&format!("&AlbumArtistIds={artist}"));
         }
         match self.letter {
             Some('#') => path.push_str("&NameLessThan=A"),
@@ -159,9 +179,24 @@ impl LibraryQuery {
             };
             parts.push(format!("letter={letter}"));
         }
+        if let Some(genre) = &self.genre {
+            parts.push(format!("genre={genre}"));
+        }
+        if let Some(artist) = &self.artist {
+            parts.push(format!("artist={artist}"));
+        }
         parts.push(format!("start={start}"));
         format!("{}?{}", self.page, parts.join("&"))
     }
+}
+
+/// A GUID as the API writes it (hex, maybe with dashes).
+fn is_id(text: &str) -> bool {
+    !text.is_empty()
+        && text.len() <= 36
+        && text
+            .bytes()
+            .all(|byte| byte.is_ascii_hexdigit() || byte == b'-')
 }
 
 #[cfg(test)]
@@ -179,6 +214,7 @@ mod tests {
             filter: Some("unplayed".to_owned()),
             letter: Some("b".to_owned()),
             start: Some(100),
+            ..LibraryParams::default()
         };
         let query = LibraryQuery::from_params("abc", &params, tabs);
         let path = query.api_path("abc");

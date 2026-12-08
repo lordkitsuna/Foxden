@@ -12,7 +12,10 @@ use crate::translations::Translations;
 
 /// One card of a poster grid.
 #[component]
-pub fn PosterCard(item: BaseItemDto) -> impl IntoView {
+pub fn PosterCard(
+    item: BaseItemDto,
+    #[prop(optional_no_strip)] href: Option<String>,
+) -> impl IntoView {
     let id = item.id.to_string();
     let aspect = item.primary_image_aspect_ratio.unwrap_or(2.0 / 3.0);
     let image = item_image::portrait(&item);
@@ -22,11 +25,13 @@ pub fn PosterCard(item: BaseItemDto) -> impl IntoView {
         .unwrap_or_default();
     let marks = card_marks(&item);
     let is_folder = item.is_folder == Some(true);
-    let href = if is_folder {
-        format!("web/library/{id}")
-    } else {
-        format!("web/item/{id}")
-    };
+    let href = href.unwrap_or_else(|| {
+        if is_folder {
+            format!("web/library/{id}")
+        } else {
+            format!("web/item/{id}")
+        }
+    });
     let class = if is_folder { "card" } else { "card playable" };
     let name = item.name.clone().unwrap_or_default();
     let year = item.production_year.map(|year| year.to_string());

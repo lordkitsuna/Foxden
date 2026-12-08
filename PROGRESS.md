@@ -527,7 +527,10 @@ text, JSON and WebAssembly (zstd, Brotli, gzip) and lets pages answer 304
 when unchanged. P15.6d refreshes the home page in place when the user's
 data changes on any device. The home screen (P15.6) is done. P15.7a gives
 library pages tabs, sorting, status filters, first-letter links and
-pages of 100.
+pages of 100. P15.7b adds genre browsing for movies, shows and albums,
+and album artists for music.
 
 ## Next
-P15.7b: genre browsing (movies, shows, albums) and music artists.
+P15.8: item details pages (movie, series, season, episode, album,
+artist); show and season pages also list directors, writers and season
+years.

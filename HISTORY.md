@@ -3431,3 +3431,14 @@ commit hashes here; `git log --oneline` has them.
   100; cards use `content-visibility: auto`. 35 strings added.
 - `navigation.js` submits `data-autosubmit` forms on change and marks the
   page `scripted` (the form's OK button is for script-free browsers).
+
+## P15.7b Genres and album artists
+
+- `library_view::TabKind` (items, genres, album artists): a Genres tab
+  for movies, shows and albums (`/Genres` with the main item type), an
+  Artists tab for music (`/Artists/AlbumArtists`). Genre tiles
+  (`genre_tile`) open the first tab with `genre=` (`GenreIds`); artist
+  cards open the albums tab with `artist=` (`AlbumArtistIds`); ids are
+  checked; a chip with the genre's or artist's name clears the filter;
+  the view form keeps it. `PosterCard` takes a link of its own.
+- Demo movies got NFO files with genres. P15.7 is done.

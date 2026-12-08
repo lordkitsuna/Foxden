@@ -16,6 +16,7 @@ const fn sort(value: &'static str, label_key: &'static str) -> SortOption {
     SortOption { value, label_key }
 }
 
+const NAME_SORTS: &[SortOption] = &[sort("SortName", "Name")];
 const MOVIE_SORTS: &[SortOption] = &[
     sort("SortName", "Name"),
     sort("Random", "OptionRandom"),
@@ -63,11 +64,23 @@ const FOLDER_SORTS: &[SortOption] = &[
     sort("Random", "OptionRandom"),
 ];
 
+/// What a tab lists.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TabKind {
+    /// Items (`/Items`).
+    Items,
+    /// The genres of the library's main items (`/Genres`).
+    Genres,
+    /// Album artists (`/Artists/AlbumArtists`).
+    AlbumArtists,
+}
+
 /// One tab of a library page.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Tab {
     /// Its `tab=` value.
     pub id: &'static str,
+    pub kind: TabKind,
     pub label_key: &'static str,
     /// `IncludeItemTypes`; empty: the folder's own children.
     pub item_types: &'static str,
@@ -86,11 +99,21 @@ const fn tab(
 ) -> Tab {
     Tab {
         id,
+        kind: TabKind::Items,
         label_key,
         item_types,
         favorites_only: false,
         sorts,
         has_status_filter: true,
+    }
+}
+
+/// The genres of `item_types` (each opens the first tab filtered by it).
+const fn genres_tab(item_types: &'static str) -> Tab {
+    Tab {
+        kind: TabKind::Genres,
+        has_status_filter: false,
+        ..tab("genres", "Genres", item_types, NAME_SORTS)
     }
 }
 
@@ -104,6 +127,7 @@ const MOVIE_TABS: &[Tab] = &[
         has_status_filter: false,
         ..tab("collections", "Collections", "BoxSet", COLLECTION_SORTS)
     },
+    genres_tab("Movie"),
 ];
 const SHOW_TABS: &[Tab] = &[
     tab("shows", "Shows", "Series", SERIES_SORTS),
@@ -111,6 +135,7 @@ const SHOW_TABS: &[Tab] = &[
         favorites_only: true,
         ..tab("favorites", "Favorites", "Series", SERIES_SORTS)
     },
+    genres_tab("Series"),
 ];
 const MUSIC_TABS: &[Tab] = &[
     Tab {
@@ -122,6 +147,12 @@ const MUSIC_TABS: &[Tab] = &[
         has_status_filter: false,
         ..tab("favorites", "Favorites", "MusicAlbum", ALBUM_SORTS)
     },
+    Tab {
+        kind: TabKind::AlbumArtists,
+        has_status_filter: false,
+        ..tab("artists", "Artists", "MusicArtist", NAME_SORTS)
+    },
+    genres_tab("MusicAlbum"),
 ];
 const FOLDER_TABS: &[Tab] = &[tab("items", "Folders", "", FOLDER_SORTS)];
 

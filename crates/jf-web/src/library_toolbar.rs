@@ -15,16 +15,7 @@ use crate::translations::Translations;
 #[component]
 pub fn LibraryToolbar(tabs: &'static [Tab], query: LibraryQuery) -> impl IntoView {
     let text = expect_context::<Translations>();
-    let tab_links = (tabs.len() > 1).then(|| {
-        let links = tabs
-            .iter()
-            .map(|tab| {
-                let current = (tab.id == query.tab.id).then_some("page");
-                view! { <a class="tab" href=query.tab_href(tab) aria-current=current>{text.get(tab.label_key)}</a> }
-            })
-            .collect_view();
-        view! { <nav class="tabs">{links}</nav> }
-    });
+    let tab_links = tab_links(tabs, &query, text);
     let sorts = query
         .tab
         .sorts
@@ -35,7 +26,53 @@ pub fn LibraryToolbar(tabs: &'static [Tab], query: LibraryQuery) -> impl IntoVie
         })
         .collect_view();
     let descending = query.order == SortOrder::Descending;
-    let status = query.tab.has_status_filter.then(|| {
+    let status = status_select(&query, text);
+    let letter = query.letter.map(|letter| letter.to_string());
+    view! {
+        {tab_links}
+        <form class="view-options" method="get" action=query.page.clone() data-autosubmit=true>
+            <input type="hidden" name="tab" value=query.tab.id/>
+            {letter.map(|letter| view! { <input type="hidden" name="letter" value=letter/> })}
+            {query.genre.clone().map(|genre| view! { <input type="hidden" name="genre" value=genre/> })}
+            {query.artist.clone().map(|artist| view! { <input type="hidden" name="artist" value=artist/> })}
+            <label class="select">
+                <span>{text.get("LabelSortBy")}</span>
+                <select name="sort">{sorts}</select>
+            </label>
+            <label class="select">
+                <span>{text.get("LabelSortOrder")}</span>
+                <select name="order">
+                    <option value="Ascending" selected=!descending>{text.get("Ascending")}</option>
+                    <option value="Descending" selected=descending>{text.get("Descending")}</option>
+                </select>
+            </label>
+            {status}
+            <button class="button secondary apply" type="submit">{text.get("ButtonOk")}</button>
+        </form>
+    }
+}
+
+/// The tab links (none for a library with one tab).
+fn tab_links(
+    tabs: &'static [Tab],
+    query: &LibraryQuery,
+    text: Translations,
+) -> impl IntoView + use<> {
+    (tabs.len() > 1).then(|| {
+        let links = tabs
+            .iter()
+            .map(|tab| {
+                let current = (tab.id == query.tab.id).then_some("page");
+                view! { <a class="tab" href=query.tab_href(tab) aria-current=current>{text.get(tab.label_key)}</a> }
+            })
+            .collect_view();
+        view! { <nav class="tabs">{links}</nav> }
+    })
+}
+
+/// The played-status choice, for tabs that have it.
+fn status_select(query: &LibraryQuery, text: Translations) -> impl IntoView + use<> {
+    query.tab.has_status_filter.then(|| {
         let options = library_view::STATUS_FILTERS
             .iter()
             .map(|filter| {
@@ -52,28 +89,7 @@ pub fn LibraryToolbar(tabs: &'static [Tab], query: LibraryQuery) -> impl IntoVie
                 </select>
             </label>
         }
-    });
-    let letter = query.letter.map(|letter| letter.to_string());
-    view! {
-        {tab_links}
-        <form class="view-options" method="get" action=query.page.clone() data-autosubmit=true>
-            <input type="hidden" name="tab" value=query.tab.id/>
-            {letter.map(|letter| view! { <input type="hidden" name="letter" value=letter/> })}
-            <label class="select">
-                <span>{text.get("LabelSortBy")}</span>
-                <select name="sort">{sorts}</select>
-            </label>
-            <label class="select">
-                <span>{text.get("LabelSortOrder")}</span>
-                <select name="order">
-                    <option value="Ascending" selected=!descending>{text.get("Ascending")}</option>
-                    <option value="Descending" selected=descending>{text.get("Descending")}</option>
-                </select>
-            </label>
-            {status}
-            <button class="button secondary apply" type="submit">{text.get("ButtonOk")}</button>
-        </form>
-    }
+    })
 }
 
 /// Links to the names starting with each letter (`#`: before `A`).

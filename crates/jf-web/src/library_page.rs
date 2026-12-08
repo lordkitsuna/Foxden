@@ -13,12 +13,14 @@ use leptos::prelude::*;
 use crate::api_client::ApiFailure;
 use crate::app_shell::AppShell;
 use crate::caller::Caller;
+use crate::genre_tile::GenreTile;
 use crate::library_query::LibraryParams;
 use crate::library_query::LibraryQuery;
 use crate::library_toolbar::AlphabetPicker;
 use crate::library_toolbar::LibraryToolbar;
 use crate::library_view;
 use crate::library_view::Tab;
+use crate::library_view::TabKind;
 use crate::page_error::PageError;
 use crate::page_shell;
 use crate::page_shell::Hydration;
@@ -52,12 +54,22 @@ pub async fn show(
     let tabs = library_view::tabs(folder.collection_type);
     let query = LibraryQuery::from_params(&id, &params, tabs);
     let items: BaseItemDtoQueryResult = state.api.get(&caller, &query.api_path(&id)).await?;
+    let narrowed_by = match query.genre.as_ref().or(query.artist.as_ref()) {
+        Some(filter_id) => state
+            .api
+            .get::<BaseItemDto>(&caller, &format!("/Items/{filter_id}"))
+            .await
+            .ok()
+            .and_then(|item| item.name),
+        None => None,
+    };
     let title = folder.name.unwrap_or_default();
     let listing = Listing {
         heading: title.clone(),
         tabs,
         query,
         items,
+        narrowed_by,
     };
     let body = move || view! { <AppShell shell=shell><LibraryListing listing=listing/></AppShell> };
     let page = Page {
@@ -76,9 +88,11 @@ struct Listing {
     tabs: &'static [Tab],
     query: LibraryQuery,
     items: BaseItemDtoQueryResult,
+    /// The genre or artist the items are narrowed to, by name.
+    narrowed_by: Option<String>,
 }
 
-/// The heading, toolbar, letters, grid and pager.
+/// The heading, toolbar, letters, the tab's cards and the pager.
 #[component]
 fn LibraryListing(listing: Listing) -> impl IntoView {
     let text = expect_context::<Translations>();
@@ -86,13 +100,51 @@ fn LibraryListing(listing: Listing) -> impl IntoView {
     let shown = u32::try_from(listing.items.items.len()).unwrap_or(0);
     let item_count = text.format("ItemCount", &total.to_string());
     let query = listing.query;
+    let narrowed = listing.narrowed_by.map(|name| {
+        let cleared = LibraryQuery {
+            genre: None,
+            artist: None,
+            start: 0,
+            ..query.clone()
+        };
+        view! { <a class="pill narrowed" href=cleared.with_start(0)>{name}" ✕"</a> }
+    });
+    let cards = match query.tab.kind {
+        TabKind::Genres => {
+            let first = listing.tabs[0];
+            let tiles = listing
+                .items
+                .items
+                .into_iter()
+                .map(|genre| {
+                    let href = format!("{}?tab={}&genre={}", query.page, first.id, genre.id);
+                    view! { <GenreTile genre=genre href=href/> }
+                })
+                .collect_view();
+            view! { <div class="tile-grid">{tiles}</div> }.into_any()
+        }
+        TabKind::Items | TabKind::AlbumArtists => {
+            let artists = query.tab.kind == TabKind::AlbumArtists;
+            let page = query.page.clone();
+            let cards = listing
+                .items
+                .items
+                .into_iter()
+                .map(|item| {
+                    let href = artists.then(|| format!("{page}?tab=albums&artist={}", item.id));
+                    view! { <PosterCard item=item href=href/> }
+                })
+                .collect_view();
+            view! { <PosterGrid initial_width=CARD_WIDTH label=text.get("LabelSize").to_owned()>{cards}</PosterGrid> }
+                .into_any()
+        }
+    };
     view! {
         <h1 class="page-title">{listing.heading}<small>{item_count}</small></h1>
         <LibraryToolbar tabs=listing.tabs query=query.clone()/>
+        {narrowed}
         <AlphabetPicker query=query.clone()/>
-        <PosterGrid initial_width=CARD_WIDTH label=text.get("LabelSize").to_owned()>
-            {listing.items.items.into_iter().map(|item| view! { <PosterCard item=item/> }).collect_view()}
-        </PosterGrid>
+        {cards}
         <Pager query=query shown=shown total=total/>
     }
 }
