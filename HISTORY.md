@@ -3309,3 +3309,18 @@ commit hashes here; `git log --oneline` has them.
   again.
 - PLAN P15.9: hand playback to the desktop apps' MPV player when our
   client runs inside them (user request).
+
+## P15.4b Theme and app shell
+
+- jf-web `asset` (theme, icon sprite, logo under `/web/assets/` with a
+  content hash, immutable caching; the theme inlined until the browser
+  has it, then linked via the `jf_theme` cookie), `icon` (our own sprite:
+  menu, home, film, tv, music, folder, sign-out), `shell_data` (user and
+  libraries per page, `Section`), `app_shell` (top bar with drawer
+  button, logo and user menu; the library drawer as a popover, a sidebar
+  from 1100 px; no script), `library_tile` (home page tiles), `item_hero`
+  (backdrop faded into the page, poster, facts, genre pills, overview).
+- Theme: dark, accent gradient, hover lift and play badge on cards (CSS
+  only), animated popovers, styled sign-in, reduced-motion respected.
+- Demo library posters and backdrops are ffmpeg gradients (scratch).
+  First paint on the throttled mobile link 252–284 ms cold (ADR 0032).

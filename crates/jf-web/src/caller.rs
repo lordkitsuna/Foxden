@@ -16,6 +16,8 @@ use crate::base_path::BasePath;
 
 /// The cookie holding the access token.
 pub const TOKEN_COOKIE: &str = "jf_token";
+/// The cookie naming the theme version the browser has cached.
+pub const THEME_COOKIE: &str = "jf_theme";
 /// The cookie holding the browser's device id.
 pub const DEVICE_COOKIE: &str = "jf_device";
 /// How the web client names itself to the API.
@@ -28,6 +30,8 @@ pub struct Caller {
     base: BasePath,
     token: Option<String>,
     device_id: String,
+    /// The theme version the browser says it has cached.
+    cached_theme: Option<String>,
     extensions: Extensions,
 }
 
@@ -35,6 +39,11 @@ impl Caller {
     /// The server's base URL.
     pub fn base(&self) -> &BasePath {
         &self.base
+    }
+
+    /// Whether the browser has the theme of version `version` cached.
+    pub fn has_cached_theme(&self, version: &str) -> bool {
+        self.cached_theme.as_deref() == Some(version)
     }
 
     pub fn token(&self) -> Option<&str> {
@@ -80,6 +89,7 @@ impl<S: Send + Sync> FromRequestParts<S> for Caller {
             base,
             token,
             device_id,
+            cached_theme: cookie(&parts.headers, THEME_COOKIE),
             extensions: parts.extensions.clone(),
         })
     }

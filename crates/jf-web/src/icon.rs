@@ -1,0 +1,53 @@
+//! `Icon`: one symbol of the icon sprite.
+
+use jf_model::generated::enums::CollectionType;
+use leptos::prelude::*;
+
+use crate::asset;
+
+/// The sprite's symbols.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IconName {
+    Menu,
+    Home,
+    Film,
+    Tv,
+    Music,
+    Folder,
+    SignOut,
+}
+
+impl IconName {
+    const fn id(self) -> &'static str {
+        match self {
+            Self::Menu => "menu",
+            Self::Home => "home",
+            Self::Film => "film",
+            Self::Tv => "tv",
+            Self::Music => "music",
+            Self::Folder => "folder",
+            Self::SignOut => "sign-out",
+        }
+    }
+
+    /// The icon for a library of `collection_type`.
+    pub fn for_collection(collection_type: Option<CollectionType>) -> Self {
+        match collection_type {
+            Some(CollectionType::Movies | CollectionType::Boxsets) => Self::Film,
+            Some(CollectionType::Tvshows) => Self::Tv,
+            Some(CollectionType::Music | CollectionType::Musicvideos) => Self::Music,
+            _ => Self::Folder,
+        }
+    }
+}
+
+/// An inline icon (decorative: its label is the text beside it).
+#[component]
+pub fn Icon(name: IconName) -> impl IntoView {
+    let href = format!("{}#{}", asset::ICONS.href(), name.id());
+    view! {
+        <svg class="icon" aria-hidden="true">
+            <use href=href></use>
+        </svg>
+    }
+}

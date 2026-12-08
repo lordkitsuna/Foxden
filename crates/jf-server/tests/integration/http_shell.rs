@@ -102,14 +102,44 @@ async fn web_client_pages_and_files(pool: PgPool) {
     assert_eq!(location(&home), "/web/login");
     let login = get(&shell, "/web/login").await;
     assert_eq!(login.headers()[header::CACHE_CONTROL], "private, no-cache");
+    let login = text(login).await;
+    let theme = login
+        .split("href=\"")
+        .find(|part| part.starts_with("web/assets/theme-"))
+        .and_then(|part| part.split('"').next())
+        .expect("the theme link");
+    let theme = get(&shell, &format!("/{theme}")).await;
+    assert_eq!(theme.status(), StatusCode::OK);
+    assert_eq!(
+        theme.headers()[header::CONTENT_TYPE],
+        "text/css; charset=utf-8"
+    );
+    let cache = &theme.headers()[header::CACHE_CONTROL];
+    assert_eq!(
+        cache, "public, max-age=31536000, immutable",
+        "versioned by content"
+    );
+    assert!(login.contains("<style>"), "inlined on a first visit");
+    let cookie = theme.headers()[header::SET_COOKIE].to_str().expect("ASCII");
+    assert!(
+        cookie.starts_with("jf_theme=") && cookie.contains("Path=/web;"),
+        "{cookie}"
+    );
+    let pair = cookie.split(';').next().expect("a pair");
+    let again = Request::get("/web/login").header(header::COOKIE, pair);
+    let again = text(send(&shell, again.body(Body::empty()).expect("request")).await).await;
+    assert!(
+        again.contains("rel=\"stylesheet\"") && !again.contains("<style>"),
+        "linked once cached: {again}"
+    );
+    let stale = get(&shell, "/web/assets/theme-0000000000000000.css").await;
+    assert_eq!(stale.status(), StatusCode::NOT_FOUND);
     let old_start = get(&shell, "/web/index.html").await;
     assert_eq!(location(&old_start), "/web/", "jellyfin-web's start page");
     let script = get(&shell, "/web/pkg/jf_web.js").await;
     assert_eq!(script.status(), StatusCode::OK);
     let robots = text(get(&shell, "/web/robots.txt").await).await;
     assert_eq!(robots, "User-agent: *\nDisallow: /\n");
-    let icon = get(&shell, "/web/favicon.svg").await;
-    assert_eq!(icon.headers()[header::CONTENT_TYPE], "image/svg+xml");
     let unknown = get(&shell, "/web/some/client/route").await;
     assert_eq!(unknown.status(), StatusCode::NOT_FOUND, "no catch-all page");
 }

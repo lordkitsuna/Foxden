@@ -2,16 +2,16 @@
 
 use axum::extract::State;
 use axum::response::Response;
-use jf_model::generated::objects::BaseItemDtoQueryResult;
 use leptos::prelude::*;
 
+use crate::app_shell::AppShell;
 use crate::caller::Caller;
+use crate::library_tile::LibraryTile;
 use crate::page_error::PageError;
-use crate::page_header::PageHeader;
 use crate::page_shell;
 use crate::page_shell::Hydration;
 use crate::page_shell::Page;
-use crate::poster_card::PosterCard;
+use crate::shell_data::ShellData;
 use crate::web_state::WebState;
 
 /// jellyfin-web's hash routes (`#/details?id=`, `#!/list.html?parentId=`)
@@ -20,22 +20,22 @@ const LEGACY_LINKS: &str = include_str!("legacy_links.js");
 
 /// `GET /web/`.
 pub async fn show(State(state): State<WebState>, caller: Caller) -> Result<Response, PageError> {
-    let views: BaseItemDtoQueryResult = state.api.get(&caller, "/UserViews").await?;
+    let shell = ShellData::load(&state.api, &caller).await?;
+    let views = shell.views.clone();
     let body = move || {
         view! {
-            <PageHeader/>
-            <main>
-                <h1>"Libraries"</h1>
-                <div class="poster-grid" style="--card:260px">
-                    {views.items.into_iter().map(|item| view! { <PosterCard item=item/> }).collect_view()}
+            <AppShell shell=shell>
+                <h1 class="page-title">"Libraries"</h1>
+                <div class="tile-grid">
+                    {views.into_iter().map(|view| view! { <LibraryTile view=view/> }).collect_view()}
                 </div>
-            </main>
+            </AppShell>
             <script inner_html=LEGACY_LINKS></script>
         }
     };
     let page = Page {
         title: "Home",
-        base: caller.base(),
+        caller: &caller,
         options: &state.options,
         hydration: Hydration::None,
     };

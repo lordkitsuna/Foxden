@@ -14,6 +14,7 @@ use leptos::prelude::*;
 use serde::Deserialize;
 
 use crate::api_client::ApiFailure;
+use crate::asset;
 use crate::base_path::BasePath;
 use crate::caller::Caller;
 use crate::caller::DEVICE_COOKIE;
@@ -37,7 +38,7 @@ pub struct SignIn {
 
 /// `GET /web/login`.
 pub async fn show(State(state): State<WebState>, caller: Caller) -> Response {
-    form(&state, caller.base(), None)
+    form(&state, &caller, None)
 }
 
 /// `POST /web/login`: signs in, or shows the form again with the error.
@@ -60,7 +61,7 @@ pub async fn submit(
             ..
         }) => token,
         Ok(_) | Err(ApiFailure::Unauthorized) => {
-            return form(&state, caller.base(), Some("Wrong user name or password."));
+            return form(&state, &caller, Some("Wrong user name or password."));
         }
         Err(failure) => return PageError(failure).into_response(),
     };
@@ -104,21 +105,33 @@ fn cookie(base: &BasePath, name: &str, value: &str, max_age: u32) -> HeaderValue
 }
 
 /// The sign-in page, with `error` above the form.
-fn form(state: &WebState, base: &BasePath, error: Option<&'static str>) -> Response {
+fn form(state: &WebState, caller: &Caller, error: Option<&'static str>) -> Response {
     let body = move || {
         view! {
-            <form class="login" method="post" action="web/login">
-                <h1>"Sign in"</h1>
-                {error.map(|message| view! { <p class="error">{message}</p> })}
-                <input name="username" autocomplete="username" placeholder="User name" required=true/>
-                <input name="password" type="password" autocomplete="current-password" placeholder="Password"/>
-                <button type="submit">"Sign in"</button>
-            </form>
+            <div class="login-page">
+                <form class="login" method="post" action="web/login">
+                    <span class="brand">
+                        <img src=asset::LOGO.href() alt=""/>
+                        <span>"Jellyfin RS"</span>
+                    </span>
+                    <h1>"Sign in"</h1>
+                    {error.map(|message| view! { <p class="error">{message}</p> })}
+                    <label class="field">
+                        "User name"
+                        <input name="username" autocomplete="username" required=true/>
+                    </label>
+                    <label class="field">
+                        "Password"
+                        <input name="password" type="password" autocomplete="current-password"/>
+                    </label>
+                    <button class="button" type="submit">"Sign in"</button>
+                </form>
+            </div>
         }
     };
     let page = Page {
         title: "Sign in",
-        base,
+        caller,
         options: &state.options,
         hydration: Hydration::None,
     };

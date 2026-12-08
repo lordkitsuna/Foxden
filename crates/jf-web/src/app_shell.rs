@@ -1,0 +1,78 @@
+//! `AppShell`: the frame around every signed-in page: the top bar with
+//! the drawer button, logo and user menu, and the library drawer (a
+//! popover on narrow screens, a sidebar on wide ones; no script needed).
+
+use jf_model::generated::objects::BaseItemDto;
+use leptos::prelude::*;
+
+use crate::asset;
+use crate::icon::Icon;
+use crate::icon::IconName;
+use crate::shell_data::Section;
+use crate::shell_data::ShellData;
+
+/// The frame, with the page in `children`.
+#[component]
+pub fn AppShell(shell: ShellData, children: Children) -> impl IntoView {
+    let initial = shell
+        .user_name
+        .chars()
+        .next()
+        .map(String::from)
+        .unwrap_or_default();
+    let home_current = (shell.section == Section::Home).then_some("page");
+    let section = shell.section.clone();
+    let entries = shell
+        .views
+        .into_iter()
+        .map(|view| {
+            let is_current = section == Section::Library(view.id.to_string());
+            let aria_current = is_current.then_some("page");
+            view! { <DrawerEntry view=view aria_current=aria_current/> }
+        })
+        .collect_view();
+    view! {
+        <header class="topbar">
+            <button class="icon-button drawer-toggle" popovertarget="drawer" aria-label="Libraries">
+                <Icon name=IconName::Menu/>
+            </button>
+            <a class="brand" href="web/">
+                <img src=asset::LOGO.href() alt=""/>
+                <span>"Jellyfin RS"</span>
+            </a>
+            <span class="spacer"></span>
+            <button class="avatar" popovertarget="user-menu" aria-label="User menu">{initial}</button>
+            <div id="user-menu" class="menu" popover="auto">
+                <p class="menu-title">{shell.user_name}</p>
+                <form method="post" action="web/logout">
+                    <button class="menu-item" type="submit">
+                        <Icon name=IconName::SignOut/>
+                        "Sign out"
+                    </button>
+                </form>
+            </div>
+        </header>
+        <nav id="drawer" class="drawer" popover="auto" aria-label="Libraries">
+            <a class="nav-item" href="web/" aria-current=home_current>
+                <Icon name=IconName::Home/>
+                "Home"
+            </a>
+            <p class="nav-heading">"Libraries"</p>
+            {entries}
+        </nav>
+        <main class="content">{children()}</main>
+    }
+}
+
+/// One library in the drawer.
+#[component]
+fn DrawerEntry(view: BaseItemDto, aria_current: Option<&'static str>) -> impl IntoView {
+    let href = format!("web/library/{}", view.id);
+    let icon = IconName::for_collection(view.collection_type);
+    view! {
+        <a class="nav-item" href=href aria-current=aria_current>
+            <Icon name=icon/>
+            {view.name.unwrap_or_default()}
+        </a>
+    }
+}

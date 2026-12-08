@@ -9,14 +9,16 @@ use jf_model::generated::objects::BaseItemDtoQueryResult;
 use leptos::prelude::*;
 
 use crate::api_client::ApiFailure;
+use crate::app_shell::AppShell;
 use crate::caller::Caller;
 use crate::page_error::PageError;
-use crate::page_header::PageHeader;
 use crate::page_shell;
 use crate::page_shell::Hydration;
 use crate::page_shell::Page;
 use crate::poster_card::PosterCard;
 use crate::poster_grid::PosterGrid;
+use crate::shell_data::Section;
+use crate::shell_data::ShellData;
 use crate::web_state::WebState;
 
 /// Items shown at once (paging and virtualized grids come in P15.7).
@@ -35,6 +37,8 @@ pub async fn show(
     {
         return Err(PageError(ApiFailure::Status(StatusCode::NOT_FOUND)));
     }
+    let shell = ShellData::load(&state.api, &caller).await?;
+    let shell = shell.in_section(Section::Library(id.clone()));
     let folder: BaseItemDto = state.api.get(&caller, &format!("/Items/{id}")).await?;
     let query = format!(
         "/Items?ParentId={id}&SortBy=SortName&SortOrder=Ascending&Limit={PAGE_SIZE}\
@@ -43,20 +47,20 @@ pub async fn show(
     let items: BaseItemDtoQueryResult = state.api.get(&caller, &query).await?;
     let title = folder.name.unwrap_or_default();
     let heading = title.clone();
+    let count = items.total_record_count;
     let body = move || {
         view! {
-            <PageHeader/>
-            <main>
-                <h1>{heading}</h1>
+            <AppShell shell=shell>
+                <h1 class="page-title">{heading}<small>{count}" items"</small></h1>
                 <PosterGrid initial_width=CARD_WIDTH>
                     {items.items.into_iter().map(|item| view! { <PosterCard item=item/> }).collect_view()}
                 </PosterGrid>
-            </main>
+            </AppShell>
         }
     };
     let page = Page {
         title: &title,
-        base: caller.base(),
+        caller: &caller,
         options: &state.options,
         hydration: Hydration::Islands,
     };

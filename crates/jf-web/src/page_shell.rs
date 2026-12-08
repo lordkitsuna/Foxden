@@ -1,6 +1,6 @@
 //! `render`: a page as a complete HTML document: the head with the base
-//! URL, the style sheet and, when the page has islands, Leptos's island
-//! loader. Pages are per user: `Cache-Control: private, no-cache`.
+//! URL, the theme (a cached asset) and, when the page has islands,
+//! Leptos's island loader. Pages are per user: `Cache-Control: private, no-cache`.
 
 use std::sync::Arc;
 
@@ -13,7 +13,8 @@ use hydration_context::SsrSharedContext;
 use leptos::config::LeptosOptions;
 use leptos::prelude::*;
 
-use crate::base_path::BasePath;
+use crate::asset;
+use crate::caller::Caller;
 
 /// Whether a page loads the WASM package.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -28,13 +29,10 @@ pub enum Hydration {
 #[derive(Debug, Clone, Copy)]
 pub struct Page<'a> {
     pub title: &'a str,
-    pub base: &'a BasePath,
+    pub caller: &'a Caller,
     pub options: &'a LeptosOptions,
     pub hydration: Hydration,
 }
-
-/// The style sheet, inlined (one request less on a slow link).
-const STYLE: &str = include_str!("page_style.css");
 
 /// The view `body` builds, in `page`'s document. Views are built inside
 /// the rendering owner, whose islands context island children need.
@@ -50,9 +48,24 @@ pub fn render<V: IntoView + 'static>(page: Page<'_>, body: impl FnOnce() -> V) -
     response
 }
 
+/// The theme: linked once the browser has it cached (its cookie says
+/// which version), else inlined, so the first paint waits for no second
+/// request, and fetched at idle for the next page.
+fn theme(caller: &Caller) -> impl IntoView + use<> {
+    if caller.has_cached_theme(&asset::THEME.version()) {
+        view! { <link rel="stylesheet" href=asset::THEME.href()/> }.into_any()
+    } else {
+        view! {
+            <style>{asset::THEME.body()}</style>
+            <link rel="prefetch" href=asset::THEME.href()/>
+        }
+        .into_any()
+    }
+}
+
 fn document(page: Page<'_>, body: impl IntoView + 'static) -> impl IntoView {
     let scripts = (page.hydration == Hydration::Islands).then(|| {
-        let root = page.base.web("");
+        let root = page.caller.base().web("");
         let root = root.trim_end_matches('/').to_owned();
         view! { <HydrationScripts options=page.options.clone() islands=true root=root/> }
     });
@@ -62,10 +75,10 @@ fn document(page: Page<'_>, body: impl IntoView + 'static) -> impl IntoView {
             <head>
                 <meta charset="utf-8"/>
                 <meta name="viewport" content="width=device-width, initial-scale=1"/>
-                <base href=page.base.href()/>
+                <base href=page.caller.base().href()/>
                 <title>{title}</title>
-                <link rel="icon" type="image/svg+xml" href="web/favicon.svg"/>
-                <style>{STYLE}</style>
+                <link rel="icon" type="image/svg+xml" href=asset::LOGO.href()/>
+                {theme(page.caller)}
                 {scripts}
             </head>
             <body>{body}</body>

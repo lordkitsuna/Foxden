@@ -20,15 +20,17 @@ pub fn PosterCard(item: BaseItemDto) -> impl IntoView {
         .map(|tag| {
             format!("Items/{id}/Images/Primary?fillWidth={IMAGE_WIDTH}&quality=90&tag={tag}")
         });
-    let href = if item.is_folder == Some(true) {
+    let is_folder = item.is_folder == Some(true);
+    let href = if is_folder {
         format!("web/library/{id}")
     } else {
         format!("web/item/{id}")
     };
+    let class = if is_folder { "card" } else { "card playable" };
     let name = item.name.clone().unwrap_or_default();
     let year = item.production_year.map(|year| year.to_string());
     view! {
-        <a class="card" href=href>
+        <a class=class href=href>
             <div class="image" style=format!("--aspect:{aspect:.4}")>
                 {image.map(|src| view! { <img src=src alt="" loading="lazy" decoding="async"/> })}
             </div>

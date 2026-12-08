@@ -8,25 +8,35 @@ mod video_player;
 #[cfg(feature = "ssr")]
 mod api_client;
 #[cfg(feature = "ssr")]
+mod app_shell;
+#[cfg(feature = "ssr")]
+mod asset;
+#[cfg(feature = "ssr")]
 mod base_path;
 #[cfg(feature = "ssr")]
 mod caller;
 #[cfg(feature = "ssr")]
 mod home_page;
 #[cfg(feature = "ssr")]
+mod icon;
+#[cfg(feature = "ssr")]
+mod item_hero;
+#[cfg(feature = "ssr")]
 mod item_page;
 #[cfg(feature = "ssr")]
 mod library_page;
+#[cfg(feature = "ssr")]
+mod library_tile;
 #[cfg(feature = "ssr")]
 mod login_page;
 #[cfg(feature = "ssr")]
 mod page_error;
 #[cfg(feature = "ssr")]
-mod page_header;
-#[cfg(feature = "ssr")]
 mod page_shell;
 #[cfg(feature = "ssr")]
 mod poster_card;
+#[cfg(feature = "ssr")]
+mod shell_data;
 #[cfg(feature = "ssr")]
 mod web_router;
 #[cfg(feature = "ssr")]

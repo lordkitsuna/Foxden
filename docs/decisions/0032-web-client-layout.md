@@ -47,6 +47,17 @@ above jf-api in the layer table.
   players hook into jellyfin-web, so until P15.9 talks to them they play
   in their browser engine.
 
+- Static files (theme, icon sprite, logo) are built into the server and
+  served under `/web/assets/` with their content's FNV-1a hash in the
+  name, cached for a year. The theme is inlined until the browser has
+  it: the page then prefetches it, its response sets a `jf_theme` cookie
+  with the version, and later pages link it. Linking it from the start
+  doubled the first paint on a slow link (464 ms against 216 ms); inlined
+  it costs about 11 KB of HTML (3 KB compressed) on the first pages only.
+- The app shell needs no script: the library drawer and the user menu
+  are HTML popovers (`popover`, `popovertarget`); on wide screens the
+  drawer is a sidebar by CSS alone.
+
 ## Consequences
 
 jf-server depends on `jf-web` with `ssr` and nests its router; the WASM

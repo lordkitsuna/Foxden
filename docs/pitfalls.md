@@ -1032,3 +1032,10 @@ SQL were never affected.
   resolves against it too. `Location` headers do not: redirects use
   `BasePath::web()`. A bare `#anchor` link would also resolve against
   the base, so in-page anchors need the page's own path.
+- `view!` cannot spell attributes that are Rust keywords (`as` on
+  `<link>`); the prefetch link goes without it. SVG `<use>` is written
+  `<use href=...>` (the macro maps it to `r#use`).
+- A popover element is hidden by the browser's own `:not(:popover-open)`
+  rule; showing the drawer as a sidebar on wide screens overrides
+  exactly that selector, and `position`, `inset` and `margin`, which the
+  popover's default styles set.

@@ -1,5 +1,5 @@
 //! `web_router`: the web client under `/web/` (ADR 0032): its pages, the
-//! WASM package, `robots.txt` and the icon, and jellyfin-web's own
+//! WASM package, `robots.txt` and the static assets, and jellyfin-web's own
 //! addresses leading to our pages.
 
 use std::path::Path;
@@ -7,8 +7,6 @@ use std::sync::Arc;
 
 use axum::Router;
 use axum::extract::Request;
-use axum::http::HeaderValue;
-use axum::http::header;
 use axum::middleware;
 use axum::middleware::Next;
 use axum::response::IntoResponse;
@@ -19,6 +17,7 @@ use leptos::config::LeptosOptions;
 use tower_http::services::ServeDir;
 
 use crate::api_client::ApiClient;
+use crate::asset;
 use crate::base_path::BasePath;
 use crate::caller::Caller;
 use crate::home_page;
@@ -36,7 +35,6 @@ const PACKAGE_DIR: &str = "pkg";
 const OUTPUT_NAME: &str = "jf_web";
 /// jellyfin-web's `robots.txt`: no crawling.
 const ROBOTS: &str = "User-agent: *\nDisallow: /\n";
-const ICON: &str = include_str!("favicon.svg");
 
 /// The pages, reading data through `api` (the API router alone), and the
 /// files below `site_dir/pkg` (`cargo xtask web-build`).
@@ -73,7 +71,10 @@ pub fn web_router(api: Router, site_dir: &Path) -> Router {
             &format!("{ROOT}/robots.txt"),
             routing::get(|| async { ROBOTS }),
         )
-        .route(&format!("{ROOT}/favicon.svg"), routing::get(icon))
+        .route(
+            &format!("{ROOT}/assets/{{file}}"),
+            routing::get(asset::serve),
+        )
         .nest_service(
             &format!("{ROOT}/{PACKAGE_DIR}"),
             ServeDir::new(site_dir.join(PACKAGE_DIR)),
@@ -85,20 +86,6 @@ pub fn web_router(api: Router, site_dir: &Path) -> Router {
 /// jellyfin-web's start page: ours (its `#/...` routes are read there).
 async fn to_home(caller: Caller) -> Redirect {
     Redirect::to(&caller.base().web(""))
-}
-
-async fn icon() -> Response {
-    let headers = [
-        (
-            header::CONTENT_TYPE,
-            HeaderValue::from_static("image/svg+xml"),
-        ),
-        (
-            header::CACHE_CONTROL,
-            HeaderValue::from_static("public, max-age=86400"),
-        ),
-    ];
-    (headers, ICON).into_response()
 }
 
 /// Pages that need a signed-in user send the browser to the sign-in page.
