@@ -645,7 +645,10 @@ add-user page with library access.
 P15.13d adds one user's pages (`/web/dashboard/users/{id}/...`: profile,
 access, parental control, password); the policy is edited as JSON
 (`config_form`, `access_list`).
+P15.13e adds the libraries pages: list (scan, rename, remove), add and
+manage (folders through a script-free folder browser, the options our
+scans honour), and the default metadata language and country.
 
 ## Next
-P15.13e: libraries (PLAN); after P15.13j the M5
+P15.13f: startup wizard (PLAN); after P15.13j the M5
 check-in with the user.

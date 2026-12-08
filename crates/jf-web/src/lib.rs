@@ -89,6 +89,8 @@ mod episode_list;
 #[cfg(feature = "ssr")]
 mod favorites_page;
 #[cfg(feature = "ssr")]
+mod folder_browser;
+#[cfg(feature = "ssr")]
 mod genre_tile;
 #[cfg(feature = "ssr")]
 mod home_layout;
@@ -124,6 +126,10 @@ mod item_row;
 mod item_sections;
 #[cfg(feature = "ssr")]
 mod key_help;
+#[cfg(feature = "ssr")]
+mod libraries_page;
+#[cfg(feature = "ssr")]
+mod library_manage_page;
 #[cfg(feature = "ssr")]
 mod library_page;
 #[cfg(feature = "ssr")]

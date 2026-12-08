@@ -1,4 +1,5 @@
 Actor
+Add
 AddToFavorites
 AddToPlayQueue
 AgeValue
@@ -31,6 +32,7 @@ Blacklist
 BlockContentWithTagsHelp
 Books
 BurnSubtitlesHelp
+ButtonAddMediaLibrary
 ButtonAddUser
 ButtonBack
 ButtonCancel
@@ -41,8 +43,10 @@ ButtonOk
 ButtonPause
 ButtonPreviousTrack
 ButtonRemove
+ButtonRename
 ButtonResume
 ButtonScanAllLibraries
+ButtonSelectDirectory
 ButtonShutdown
 ButtonSignIn
 ButtonSignOut
@@ -58,6 +62,7 @@ Creator
 DateAdded
 DeathDateValue
 Default
+DefaultMetadataLangaugeDescription
 Delete
 DeleteName
 DeleteUserConfirmation
@@ -102,6 +107,7 @@ HeaderHttpsSettings
 HeaderLatestMedia
 HeaderLibraries
 HeaderLibraryAccess
+HeaderLibraryFolders
 HeaderMoreLikeThis
 HeaderMusicQuality
 HeaderMyMedia
@@ -116,12 +122,15 @@ HeaderPhotoAlbums
 HeaderPlayback
 HeaderPlaybackError
 HeaderPortRanges
+HeaderPreferredMetadataLanguage
 HeaderRecentlyPlayed
 HeaderRemoteAccessSettings
 HeaderRemoteControl
+HeaderRemoveMediaFolder
 HeaderRunningTasks
 HeaderSeasons
 HeaderSecondsValue
+HeaderSelectPath
 HeaderServerAddressSettings
 HeaderStartNow
 HeaderTracks
@@ -131,6 +140,7 @@ HeaderVideoQuality
 HeaderVideos
 Hide
 Home
+HomeVideosPhotos
 Illustrator
 Inker
 ItemCount
@@ -152,9 +162,14 @@ LabelCachePath
 LabelCachePathHelp
 LabelCertificatePassword
 LabelCertificatePasswordHelp
+LabelContentType
+LabelCountry
 LabelCurrentPassword
 LabelCustomCertificatePath
 LabelCustomCertificatePathHelp
+LabelCustomTagDelimiters
+LabelCustomTagDelimitersHelp
+LabelDelimiterWhitelist
 LabelDisplayLanguage
 LabelDisplayLanguageHelp
 LabelEnableHttps
@@ -163,6 +178,9 @@ LabelEnableIP4
 LabelEnableIP4Help
 LabelEnableIP6
 LabelEnableIP6Help
+LabelEnableRealtimeMonitor
+LabelEnableRealtimeMonitorHelp
+LabelFolder
 LabelHomeNetworkQuality
 LabelHttpsPort
 LabelHttpsPortHelp
@@ -170,14 +188,17 @@ LabelImageCache
 LabelInternetQuality
 LabelKnownProxies
 LabelLanNetworks
+LabelLanguage
 LabelLocalHttpServerPortNumber
 LabelLocalHttpServerPortNumberHelp
 LabelLogs
 LabelMaxParentalRating
 LabelMetadata
+LabelMetadataDownloadLanguage
 LabelMetadataPath
 LabelMetadataPathHelp
 LabelName
+LabelNewName
 LabelNewPassword
 LabelNewPasswordConfirm
 LabelParallelImageEncodingLimit
@@ -204,6 +225,7 @@ LabelSkipBackLength
 LabelSkipForwardLength
 LabelSortBy
 LabelSortOrder
+LabelSpecialSeasonsDisplayName
 LabelStatus
 LabelSubtitlePlaybackMode
 LabelTextSize
@@ -227,6 +249,7 @@ LibraryScanFanoutConcurrencyHelp
 ListPaging
 LiveTV
 Lyricist
+ManageLibrary
 MarkPlayed
 MarkUnplayed
 MaxParentalRatingHelp
@@ -237,10 +260,14 @@ MediaSegmentType.Outro
 MediaSegmentType.Preview
 MediaSegmentType.Recap
 Menu
+MessageAreYouSureYouWishToRemoveMediaFolder
 MessageConfirmRestart
 MessageConfirmShutdown
 MessageInvalidUser
 MessageNoFavoritesAvailable
+MessageRenameMediaFolder
+MessageTheFollowingLocationWillBeRemovedFromLibrary
+MixedMoviesShows
 Mixer
 MoreFromValue
 Movies
@@ -265,6 +292,8 @@ OptionAllowRemoteSharedDevicesHelp
 OptionAllowUserToManageServer
 OptionAllowVideoPlaybackRemuxing
 OptionAllowVideoPlaybackTranscoding
+OptionAutomaticallyGroupSeries
+OptionAutomaticallyGroupSeriesHelp
 OptionCommunityRating
 OptionCriticRating
 OptionDateAdded
@@ -301,6 +330,8 @@ PlaybackErrorNoCompatibleStream
 PlaybackRate
 Played
 Playlists
+PreferNonstandardArtistsTag
+PreferNonstandardArtistsTagHelp
 Previous
 Producer
 Profile
@@ -321,6 +352,7 @@ Rewind
 Runtime
 Save
 SavePassword
+ScanLibrary
 Search
 SearchResultsEmpty
 Select
@@ -351,6 +383,8 @@ Unknown
 Unmute
 Unplayed
 Up
+UseCustomTagDelimiters
+UseCustomTagDelimitersHelp
 ValueDiscNumber
 ValueMinutes
 ValueSeconds

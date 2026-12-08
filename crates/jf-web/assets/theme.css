@@ -655,3 +655,11 @@ details.spoiler[open] > summary { margin-bottom: 6px; }
 .user-text { flex: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-width: 0; }
 fieldset.access { border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 16px; display: flex; flex-direction: column; gap: 10px; }
 fieldset.access legend { padding: 0 6px; font-weight: 600; }
+.library-row { flex-wrap: wrap; }
+.library-row code { font-size: 0.85rem; }
+.folder-list { list-style: none; margin: 0 0 12px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.folder-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; }
+.folder-browser { max-width: 640px; margin: 8px 0 24px; padding: 10px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg-raised); }
+.folder-browser ul { list-style: none; margin: 0; padding: 0; max-height: 320px; overflow-y: auto; columns: 2; }
+.folder-browser li a { display: block; padding: 3px 6px; border-radius: 6px; }
+.folder-browser li a:hover { background: var(--bg-hover); }

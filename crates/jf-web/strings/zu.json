@@ -1,5 +1,6 @@
 {
  "Actor": "Umlingisi",
+ "Add": "Yengeza",
  "Album": "I-albhamu",
  "Albums": "Ama-albhamu",
  "Alerts": "Izixwayiso",
@@ -17,6 +18,7 @@
  "ButtonOk": "Kulungile",
  "ButtonPause": "Phumuza isikhashana",
  "ButtonRemove": "Khipha",
+ "ButtonRename": "Qamba kabusha",
  "ButtonResume": "Qala futhi",
  "ButtonShutdown": "Ivaliwe",
  "Channels": "Amashaneli",

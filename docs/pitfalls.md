@@ -1155,4 +1155,8 @@ SQL were never affected.
   `SpoilerProtection::current()`) must be built inside the body closure
   given to `page_shell::render`, where the context is provided. Load the
   data before, build the views inside (`user_edit_page::TabContent`).
+- `navigation.js` sends forms itself: it reads a submit button's
+  `formmethod`/`formaction` before the form's. A GET form that also
+  posts (the folder browser pages) relies on that; keep it when changing
+  the submit handler.
 

@@ -4147,3 +4147,30 @@ commit hashes here; `git log --oneline` has them.
   shown again, the password used to sign in; the user deleted); keys,
   settings, select, wasm-loads and users rerun.
 
+## P15.13e Libraries
+- `libraries_page`: `/web/dashboard/libraries` (each library with its
+  content type and folders; Scan as jellyfin-web's recursive item
+  refresh, Rename and Remove in popovers; Scan All Libraries; Add Media
+  Library) and `/web/dashboard/libraries/add` (content type, name, a
+  folder; `POST /Library/VirtualFolders?refreshLibrary=true`).
+- `folder_browser`: the server's folders without script: a GET form
+  keeps what was typed while folder links (`/Environment/
+  DirectoryContents`, `/Environment/Drives` at the top) move through the
+  tree; the form's last button posts (`formmethod`).
+- `library_manage_page` (`/web/dashboard/libraries/manage?name=`): add and
+  remove folders, and the options our scans honour (real time
+  monitoring, metadata language and country; shows: specials' season
+  name, series grouping; music: ARTISTS tag, custom delimiters and
+  their whitelist), sent with `/Library/VirtualFolders/LibraryOptions`.
+- `/web/dashboard/libraries/metadata`: the server's default metadata
+  language and country (`server_settings_page`, `metadata_choices` from
+  `/Localization/Cultures` and `/Localization/Countries`).
+- `navigation.js` now honours a submit button's `formmethod` and
+  `formaction` (it used the form's, so the add page's post was sent as a
+  GET).
+- Tests: `dashboard_manages_libraries`; unit tests of folder parents and
+  content type labels; `.agent-tmp/web/libraries.mjs` (browse to a
+  folder keeping the typed fields, add, add and remove a folder, save an
+  option, rename, remove, the metadata page); dashboard, server-settings,
+  users, user-edit, keys, settings, select, wasm-loads and search rerun.
+

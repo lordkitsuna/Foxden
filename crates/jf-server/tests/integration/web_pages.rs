@@ -1435,6 +1435,152 @@ async fn find_user(f: &Fixture, cookie: &str, name: &str) -> serde_json::Value {
         .unwrap_or_else(|| panic!("{name} is listed: {users}"))
 }
 
+/// The dashboard's libraries (P15.13e): add one with a folder from the
+/// folder browser, manage its folders and options, rename and remove it;
+/// the default metadata language and country.
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn dashboard_manages_libraries(pool: PgPool) {
+    let f = fixture(pool.clone()).await;
+    sqlx::query("UPDATE users SET is_administrator = true WHERE username = 'erin'")
+        .execute(&pool)
+        .await
+        .expect("administrator");
+    let signed_in = send(
+        &f,
+        "POST",
+        "/web/login",
+        None,
+        Some("username=erin&password=secret"),
+    )
+    .await;
+    let cookie = cookies(&signed_in, "/web").join("; ");
+    let media = f._dirs.path().join("media");
+    for folder in ["kids", "more"] {
+        std::fs::create_dir_all(media.join(folder)).expect("folder");
+    }
+    let encode = |text: &str| {
+        text.replace('%', "%25")
+            .replace('/', "%2F")
+            .replace(' ', "+")
+            .replace('&', "%26")
+    };
+    let media_text = media.to_string_lossy().into_owned();
+    let browse = page_text(
+        &f,
+        &cookie,
+        &format!(
+            "/web/dashboard/libraries/add?name=Kids&type=movies&path={}",
+            encode(&media_text)
+        ),
+    )
+    .await;
+    for expected in [
+        ">kids</a>",
+        ">more</a>",
+        "<option value=\"movies\" selected>",
+    ] {
+        assert!(browse.contains(expected), "{expected}: {browse}");
+    }
+    let kids = media.join("kids").to_string_lossy().into_owned();
+    let added = send(
+        &f,
+        "POST",
+        "/web/dashboard/libraries/add",
+        Some(&cookie),
+        Some(&format!("type=movies&name=Kids&path={}", encode(&kids))),
+    )
+    .await;
+    assert_eq!(location(&added), "/web/dashboard/libraries");
+    let list = page_text(&f, &cookie, "/web/dashboard/libraries").await;
+    assert!(
+        list.contains("<strong>Kids</strong>") && list.contains(&kids),
+        "{list}"
+    );
+    let manage = "/web/dashboard/libraries/manage?name=Kids";
+    let more = media.join("more").to_string_lossy().into_owned();
+    let folder_added = send(
+        &f,
+        "POST",
+        "/web/dashboard/libraries/folder/add?name=Kids",
+        Some(&cookie),
+        Some(&format!("path={}", encode(&more))),
+    )
+    .await;
+    assert_eq!(location(&folder_added), manage);
+    let page = page_text(&f, &cookie, manage).await;
+    assert!(page.contains(&format!("<code>{more}</code>")), "{page}");
+    send(
+        &f,
+        "POST",
+        &format!(
+            "/web/dashboard/libraries/folder/remove?name=Kids&path={}",
+            encode(&more)
+        ),
+        Some(&cookie),
+        None,
+    )
+    .await;
+    let page = page_text(&f, &cookie, manage).await;
+    assert!(!page.contains(&format!("<code>{more}</code>")), "{page}");
+    send(
+        &f,
+        "POST",
+        "/web/dashboard/libraries/options?name=Kids",
+        Some(&cookie),
+        Some("EnableRealtimeMonitor=true&PreferredMetadataLanguage=de&MetadataCountryCode="),
+    )
+    .await;
+    let folders = api_json(&f, &cookie, "/Library/VirtualFolders").await;
+    let kids_library = folders
+        .as_array()
+        .and_then(|folders| folders.iter().find(|folder| folder["Name"] == "Kids"))
+        .expect("listed")
+        .clone();
+    assert_eq!(
+        kids_library["LibraryOptions"]["EnableRealtimeMonitor"],
+        true
+    );
+    assert_eq!(
+        kids_library["LibraryOptions"]["PreferredMetadataLanguage"],
+        "de"
+    );
+    send(
+        &f,
+        "POST",
+        "/web/dashboard/libraries/rename?name=Kids",
+        Some(&cookie),
+        Some("new-name=Family"),
+    )
+    .await;
+    let list = page_text(&f, &cookie, "/web/dashboard/libraries").await;
+    assert!(
+        list.contains("<strong>Family</strong>") && !list.contains("<strong>Kids</strong>"),
+        "{list}"
+    );
+    send(
+        &f,
+        "POST",
+        "/web/dashboard/libraries/remove?name=Family",
+        Some(&cookie),
+        None,
+    )
+    .await;
+    let list = page_text(&f, &cookie, "/web/dashboard/libraries").await;
+    assert!(!list.contains("<strong>Family</strong>"), "{list}");
+    let saved = send(
+        &f,
+        "POST",
+        "/web/dashboard/libraries/metadata",
+        Some(&cookie),
+        Some("PreferredMetadataLanguage=fr&MetadataCountryCode=FR"),
+    )
+    .await;
+    assert_eq!(location(&saved), "/web/dashboard/libraries/metadata");
+    let server = f.config.server();
+    assert_eq!(server.preferred_metadata_language, "fr");
+    assert_eq!(server.metadata_country_code, "FR");
+}
+
 /// The API's JSON answer to `path`, as the signed-in browser's user
 /// (the token from its cookies).
 async fn api_json(f: &Fixture, cookie: &str, path: &str) -> serde_json::Value {

@@ -13,6 +13,8 @@ pub enum DashboardPage {
     General,
     Networking,
     Users,
+    Libraries,
+    Metadata,
 }
 
 /// One entry of the section list.
@@ -22,7 +24,7 @@ struct Entry {
     label: &'static str,
 }
 
-const ENTRIES: [Entry; 4] = [
+const ENTRIES: [Entry; 6] = [
     Entry {
         page: DashboardPage::Home,
         href: "web/dashboard",
@@ -42,6 +44,16 @@ const ENTRIES: [Entry; 4] = [
         page: DashboardPage::Users,
         href: "web/dashboard/users",
         label: "HeaderUsers",
+    },
+    Entry {
+        page: DashboardPage::Libraries,
+        href: "web/dashboard/libraries",
+        label: "HeaderLibraries",
+    },
+    Entry {
+        page: DashboardPage::Metadata,
+        href: "web/dashboard/libraries/metadata",
+        label: "LabelMetadata",
     },
 ];
 

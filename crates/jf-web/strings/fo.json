@@ -1,5 +1,6 @@
 {
  "Actor": "Sjónleikari",
+ "Add": "Legg afturat",
  "AddToFavorites": "Legg til yndislistan",
  "AddToPlayQueue": "Legg til spæl bíðirøð",
  "AgeValue": "({0} ára gamalt)",
@@ -34,6 +35,7 @@
  "HeaderLibraries": "Søvn",
  "HeaderPassword": "Loyniorð",
  "HeaderSecondsValue": "{0} sekund",
+ "LabelCountry": "Land",
  "Search": "Leita",
  "Series": "Røð",
  "Settings": "Stillingar",

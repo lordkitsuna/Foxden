@@ -1,5 +1,6 @@
 {
  "Actor": "Gwarier",
+ "Add": "Keworra",
  "AddToFavorites": "Keworra dhe guntel drudh",
  "AddToPlayQueue": "Keworra dhe lost gwari",
  "AgeValue": "({0} bloodh)",
@@ -19,6 +20,7 @@
  "BirthPlaceValue": "Genesigva: {0}",
  "Blacklist": "Rol-dhu",
  "Books": "Lyvrow",
+ "ButtonAddMediaLibrary": "Keworra Lyverva Media",
  "ButtonAddUser": "Keworra Devnydhyer",
  "Channels": "Kanolyow",
  "Collections": "Kuntellow",

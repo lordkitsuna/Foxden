@@ -1,8 +1,10 @@
 //! The dashboard's server settings, as jellyfin-web's: General
 //! (`/web/dashboard/settings`: server name, display language, cache and
 //! metadata folders, Quick Connect, scan and image concurrency, from
-//! `/System/Configuration`) and Networking (`/web/dashboard/networking`:
-//! the `network` named configuration). Plain forms (`config_form`).
+//! `/System/Configuration`), Networking (`/web/dashboard/networking`:
+//! the `network` named configuration) and the libraries' default
+//! metadata language and country (`/web/dashboard/libraries/metadata`).
+//! Plain forms (`config_form`).
 
 use axum::extract::State;
 use axum::http::HeaderMap;
@@ -10,6 +12,8 @@ use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Redirect;
 use axum::response::Response;
+use jf_model::generated::objects::CountryInfo;
+use jf_model::generated::objects::CultureDto;
 use jf_model::generated::objects::LocalizationOption;
 use leptos::prelude::*;
 use serde_json::Value;
@@ -41,12 +45,13 @@ use crate::web_state::WebState;
 enum SettingsKind {
     General,
     Networking,
+    Metadata,
 }
 
 impl SettingsKind {
     fn api_path(self) -> &'static str {
         match self {
-            Self::General => "/System/Configuration",
+            Self::General | Self::Metadata => "/System/Configuration",
             Self::Networking => "/System/Configuration/network",
         }
     }
@@ -55,6 +60,7 @@ impl SettingsKind {
         match self {
             Self::General => "web/dashboard/settings",
             Self::Networking => "web/dashboard/networking",
+            Self::Metadata => "web/dashboard/libraries/metadata",
         }
     }
 
@@ -62,6 +68,7 @@ impl SettingsKind {
         match self {
             Self::General => DashboardPage::General,
             Self::Networking => DashboardPage::Networking,
+            Self::Metadata => DashboardPage::Metadata,
         }
     }
 
@@ -69,6 +76,7 @@ impl SettingsKind {
         match self {
             Self::General => "General",
             Self::Networking => "TabNetworking",
+            Self::Metadata => "LabelMetadata",
         }
     }
 
@@ -87,8 +95,60 @@ impl SettingsKind {
                 Ok(general_sections(&languages))
             }
             Self::Networking => Ok(network_sections(text)),
+            Self::Metadata => {
+                let (languages, countries) = metadata_choices(api, caller).await?;
+                Ok(vec![ConfigSection {
+                    title: "HeaderPreferredMetadataLanguage",
+                    fields: vec![
+                        ConfigField::new(
+                            "PreferredMetadataLanguage",
+                            "LabelLanguage",
+                            FieldKind::Choice(languages),
+                        )
+                        .with_help("DefaultMetadataLangaugeDescription"),
+                        ConfigField::new(
+                            "MetadataCountryCode",
+                            "LabelCountry",
+                            FieldKind::Choice(countries),
+                        ),
+                    ],
+                }])
+            }
         }
     }
+}
+
+/// The metadata languages and countries (`/Localization/Cultures`,
+/// `/Localization/Countries`, valued by two-letter codes as
+/// jellyfin-web's), each list with "none" first.
+pub async fn metadata_choices(
+    api: &ApiClient,
+    caller: &Caller,
+) -> Result<(Vec<Choice>, Vec<Choice>), ApiFailure> {
+    let (cultures, countries) = futures_util::join!(
+        api.get::<Vec<CultureDto>>(caller, "/Localization/Cultures"),
+        api.get::<Vec<CountryInfo>>(caller, "/Localization/Countries"),
+    );
+    let none = || Choice {
+        value: String::new(),
+        label: String::new(),
+    };
+    let mut languages = vec![none()];
+    for culture in cultures? {
+        languages.push(Choice {
+            value: culture.two_letter_iso_language_name,
+            label: culture.display_name,
+        });
+    }
+    let mut regions = vec![none()];
+    for country in countries? {
+        if let (Some(value), Some(label)) =
+            (country.two_letter_iso_region_name, country.display_name)
+        {
+            regions.push(Choice { value, label });
+        }
+    }
+    Ok((languages, regions))
 }
 
 /// jellyfin-web's general settings.
@@ -300,6 +360,24 @@ pub async fn show_general(
     caller: Caller,
 ) -> Result<Response, PageError> {
     show(&state, &caller, SettingsKind::General).await
+}
+
+/// `GET /web/dashboard/libraries/metadata`.
+pub async fn show_metadata(
+    State(state): State<WebState>,
+    caller: Caller,
+) -> Result<Response, PageError> {
+    show(&state, &caller, SettingsKind::Metadata).await
+}
+
+/// `POST /web/dashboard/libraries/metadata`.
+pub async fn save_metadata(
+    State(state): State<WebState>,
+    caller: Caller,
+    headers: HeaderMap,
+    body: String,
+) -> Result<Response, PageError> {
+    save(&state, &caller, &headers, &body, SettingsKind::Metadata).await
 }
 
 /// `GET /web/dashboard/networking`.

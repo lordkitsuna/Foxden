@@ -1,5 +1,6 @@
 {
  "Actor": "Դերասան",
+ "Add": "Ավելացնել",
  "AddToFavorites": "Ավելացնել սիրվածներին",
  "AgeValue": "({0} տարեկան)",
  "Album": "Ալբոմ",
@@ -12,6 +13,7 @@
  "Books": "Գրքեր",
  "ButtonBack": "Հետ",
  "ButtonClose": "Փակել",
+ "ButtonRename": "Վերանվանել",
  "ButtonResume": "Շարունակել",
  "ButtonShutdown": "Անջատել",
  "Channels": "Ալիքներ",

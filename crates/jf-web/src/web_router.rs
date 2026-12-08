@@ -28,6 +28,8 @@ use crate::favorites_page;
 use crate::home_page;
 use crate::home_settings_page;
 use crate::item_page;
+use crate::libraries_page;
+use crate::library_manage_page;
 use crate::library_page;
 use crate::login_page;
 use crate::page_error::NeedsSignIn;
@@ -171,6 +173,7 @@ fn dashboard_routes() -> Router<WebState> {
             &format!("{ROOT}/dashboard/users/{{id}}/{{tab}}"),
             routing::get(user_edit_page::show).post(user_edit_page::save),
         )
+        .merge(dashboard_library_routes())
         .route(
             &format!("{ROOT}/dashboard/scan"),
             routing::post(dashboard_page::scan),
@@ -182,6 +185,38 @@ fn dashboard_routes() -> Router<WebState> {
         .route(
             &format!("{ROOT}/dashboard/shutdown"),
             routing::post(dashboard_page::shutdown),
+        )
+}
+
+/// The dashboard's library pages (P15.13e).
+fn dashboard_library_routes() -> Router<WebState> {
+    let page = |path: &str| format!("{ROOT}/dashboard/libraries{path}");
+    Router::new()
+        .route(&page(""), routing::get(libraries_page::show))
+        .route(
+            &page("/add"),
+            routing::get(libraries_page::show_add).post(libraries_page::add),
+        )
+        .route(&page("/scan"), routing::post(libraries_page::scan))
+        .route(&page("/rename"), routing::post(libraries_page::rename))
+        .route(&page("/remove"), routing::post(libraries_page::remove))
+        .route(&page("/manage"), routing::get(library_manage_page::show))
+        .route(
+            &page("/folder/add"),
+            routing::post(library_manage_page::add_folder),
+        )
+        .route(
+            &page("/folder/remove"),
+            routing::post(library_manage_page::remove_folder),
+        )
+        .route(
+            &page("/options"),
+            routing::post(library_manage_page::save_options),
+        )
+        .route(
+            &page("/metadata"),
+            routing::get(server_settings_page::show_metadata)
+                .post(server_settings_page::save_metadata),
         )
 }
 

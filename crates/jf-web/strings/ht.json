@@ -1,5 +1,6 @@
 {
  "Actor": "Aktè",
+ "Add": "Ajoute",
  "AddToFavorites": "Renmen",
  "AddToPlayQueue": "Ajoute nan lis keu",
  "AgeValue": "({0} lane)",
@@ -15,6 +16,7 @@
  "Author": "Otè",
  "BirthDateValue": "Fet: {0}",
  "Books": "Liv",
+ "ButtonAddMediaLibrary": "Ajoute Medya Libreri",
  "ButtonAddUser": "Ajoute Itilizatè",
  "ButtonBack": "Tounen",
  "ButtonCancel": "Anile",
@@ -24,6 +26,7 @@
  "ButtonPause": "Poz",
  "ButtonPreviousTrack": "Trak anvan",
  "ButtonRemove": "Retire",
+ "ButtonRename": "Chanje non",
  "ButtonResume": "Kontinye",
  "ButtonShutdown": "Etèn",
  "Channels": "Kanal yo",

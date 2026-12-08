@@ -232,13 +232,18 @@
   // played and favourite marks) are sent and the page they return to
   // replaces this one where it stands. Other POST forms (sign-in) load
   // normally.
+  // A submit button's own `formmethod` and `formaction` win (a GET form
+  // whose last button posts).
   document.addEventListener("submit", (event) => {
     const form = event.target;
     if (event.defaultPrevented) return;
-    const url = new URL(form.action, document.baseURI);
+    const submitter = event.submitter;
+    const action = submitter?.hasAttribute("formaction") ? submitter.formAction : form.action;
+    const method = (submitter?.getAttribute("formmethod") || form.method).toLowerCase();
+    const url = new URL(action, document.baseURI);
     if (!inClient(url)) return;
-    const data = new URLSearchParams(new FormData(form, event.submitter));
-    if (form.method.toLowerCase() === "get") {
+    const data = new URLSearchParams(new FormData(form, submitter));
+    if (method === "get") {
       event.preventDefault();
       url.search = data.toString();
       go(url.href);

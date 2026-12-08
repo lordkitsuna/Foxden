@@ -1,5 +1,6 @@
 {
  "Actor": "अभिनेता",
+ "Add": "थप्नुहोस्",
  "AddToFavorites": "मनपर्ने मा थप्नुहोस्",
  "AgeValue": "उमेर",
  "Album": "एल्बम",
@@ -18,6 +19,7 @@
  "ButtonOk": "हुन्छ",
  "ButtonPause": "रोक्नुहोस्",
  "ButtonRemove": "हटाउनुहोस्",
+ "ButtonRename": "पुन: नामकरण",
  "ButtonResume": "सुचारु गर्नुहोस्",
  "ButtonScanAllLibraries": "भन्डरमा खोज्नुहोस्",
  "ButtonShutdown": "बन्द गर्नुहोस्",
