@@ -774,6 +774,25 @@ async fn embedded_cover_art_is_extracted_and_kept(pool: PgPool) {
     };
     let extracted = images().await;
     assert_eq!(extracted.len(), 1, "{extracted:?}");
+    let album_id = ItemId::from_key(
+        ItemKind::MusicAlbum,
+        &album.to_string_lossy(),
+        DATA_DIR,
+        PathCase::Sensitive,
+    )
+    .expect("id");
+    let items = f.database.items();
+    let album_item = items.get(album_id).await.expect("reads").expect("album");
+    let track = items.get(track_id).await.expect("reads").expect("track");
+    assert!(track.run_time_ticks.is_some(), "probed");
+    assert_eq!(
+        album_item.run_time_ticks, track.run_time_ticks,
+        "an album lasts as long as its tracks (P15.8e)"
+    );
+    assert_eq!(
+        album_item.values.artists, track.values.artists,
+        "from the tracks"
+    );
     let cover = &extracted[0];
     assert_eq!(cover.kind, ImageType::Primary);
     assert!(

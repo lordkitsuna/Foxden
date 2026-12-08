@@ -3,6 +3,7 @@
 mod artwork;
 mod audio_cover;
 mod build_context;
+mod children_values;
 mod content_type_override;
 mod extra_items;
 mod extracted_image;
@@ -27,6 +28,9 @@ mod video_images;
 
 pub use build_context::BuildContext;
 pub use build_context::SortSettings;
+pub use children_values::apply_to_linked;
+pub use children_values::least_restrictive_rating;
+pub use children_values::update_from_children;
 pub use content_type_override::ContentTypeOverride;
 pub use image_facts::read_image_facts;
 pub use key_assignment::assign_keys;

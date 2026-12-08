@@ -148,6 +148,7 @@ pub async fn scan_library(
     drop_hidden_images(&mut items);
     build::read_image_facts(&mut items, settings.permits).await;
     cpu_bound(|| {
+        build::update_from_children(&mut items);
         build::assign_parental_ratings(&mut items, settings.metadata_country_code);
         build::assign_keys(&mut items, &context);
     });

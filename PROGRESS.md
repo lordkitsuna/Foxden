@@ -541,9 +541,13 @@ P15.8c adds album, artist and track pages (track lists by disc, more
 from the artist, appears on, similar albums and artists).
 P15.8d adds person, genre, studio and collection pages (their items by
 type; a person's birth, death and birthplace).
+P15.8e gives albums, artist folders, seasons, series, collections and
+playlists values from their children (years, run times, genres,
+studios, ratings, album artists), as Jellyfin's metadata services do.
+P15.8 is done.
 
 ## Next
-P15.8e (server): folder values from their children as Jellyfin's
-metadata services set them (premiere date and production year for
-albums, series, seasons and collections; cumulative run time; genres,
-studios and parental rating where a service enables them). Then P15.9.
+P15.9: the video player island (split it first: HLS/MSE loader in Rust,
+OSD, tracks, progress reporting and recovery, first frame waiting for
+subtitles, skip segments, subtitle styling, chapters, the desktop apps'
+MPV handoff).

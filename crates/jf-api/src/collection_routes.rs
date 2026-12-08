@@ -200,7 +200,7 @@ async fn add(state: &AppState, collection: &Item, ids: &[ItemId]) -> Result<(), 
     let items = state.database.items().get_many(&children).await?;
     let country = state.config.server().metadata_country_code.clone();
     let mut rated = collection.clone();
-    if let Some((rating, score)) = least_restrictive(&items, &country) {
+    if let Some((rating, score)) = jf_library::build::least_restrictive_rating(&items, &country) {
         rated.ratings.official_rating = Some(rating);
         rated.ratings.inherited_parental_rating_value = score.map(|score| score.score);
         rated.ratings.inherited_parental_rating_sub_value = score.and_then(|score| score.sub_score);
@@ -209,36 +209,6 @@ async fn add(state: &AppState, collection: &Item, ids: &[ItemId]) -> Result<(), 
         state.database.items().save(&rated).await?;
     }
     Ok(())
-}
-
-/// The lowest scored official rating among `items` (unscored ratings
-/// last), with its score.
-fn least_restrictive(
-    items: &[Item],
-    country: &str,
-) -> Option<(String, Option<jf_core::localization::RatingScore>)> {
-    let mut best: Option<(String, Option<jf_core::localization::RatingScore>)> = None;
-    for rating in items
-        .iter()
-        .filter_map(|item| item.ratings.official_rating.as_deref())
-    {
-        if rating.is_empty() {
-            continue;
-        }
-        let score = jf_core::parental_rating::score(rating, None, country);
-        let key = |score: Option<jf_core::localization::RatingScore>| {
-            score.map_or((1001, 1001), |score| {
-                (score.score, score.sub_score.unwrap_or(0))
-            })
-        };
-        let better = best
-            .as_ref()
-            .is_none_or(|(_, current)| key(score) < key(*current));
-        if better {
-            best = Some((rating.to_owned(), score));
-        }
-    }
-    best
 }
 
 /// The box set the route names; 400 otherwise (`ArgumentException`).

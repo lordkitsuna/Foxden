@@ -298,7 +298,8 @@ impl ScanCoordinator {
     }
 
     /// Removes deleted libraries' items, scans every library, then brings
-    /// the by-name items (genres, studios, people, artists) up to date.
+    /// the by-name items (genres, studios, people, artists) up to date and
+    /// collections and playlists in line with their items.
     async fn scan_all(&self, full: bool) -> Result<(), LibraryError> {
         let config = Arc::new((self.config)());
         let refreshes = std::mem::take(
@@ -331,6 +332,19 @@ impl ScanCoordinator {
             progress.total = 0;
             progress.finished = 0;
         }
+        self.after_scans(&config).await;
+        let seconds = started.elapsed().as_secs_f64();
+        tracing::info!(
+            libraries = library_count,
+            seconds = format_args!("{seconds:.2}"),
+            "Library scan finished: {library_count} libraries in {seconds:.2} s"
+        );
+        Ok(())
+    }
+
+    /// Brings the by-name items (genres, studios, people, artists) up to
+    /// date, then collections and playlists in line with their items.
+    async fn after_scans(&self, config: &ScanConfig) {
         let by_name = ByNameSettings {
             data_dir: &config.data_dir,
             path_case: config.person_path_case,
@@ -346,13 +360,13 @@ impl ScanCoordinator {
             ),
             Err(error) => tracing::error!(%error, "by-name item refresh failed"),
         }
-        let seconds = started.elapsed().as_secs_f64();
-        tracing::info!(
-            libraries = library_count,
-            seconds = format_args!("{seconds:.2}"),
-            "Library scan finished: {library_count} libraries in {seconds:.2} s"
-        );
-        Ok(())
+        match scan::refresh_linked_folders(&self.database, &config.metadata_country_code).await {
+            Ok(changed) => tracing::debug!(
+                changed,
+                "collections and playlists refreshed from their items"
+            ),
+            Err(error) => tracing::error!(%error, "collection and playlist refresh failed"),
+        }
     }
 
     /// The libraries holding the refreshed items; none (meaning all) when

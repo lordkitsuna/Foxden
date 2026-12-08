@@ -761,6 +761,27 @@ quality (exact 0, prefix + space 1, prefix 2, contains 3), then sort name and
 name, then the requested sort. Series names are not searched. `Name`
 sorting uses `CleanName`; `SeriesSortName` uses the series' name.
 
+## Folder values from their children (P15.8e)
+
+Jellyfin's metadata services give some folders values from their
+children when the folder is refreshed after a change
+(`MetadataService.UpdateMetadataFromChildren`): albums their run time,
+premiere date and year, genres, studios, name, artists and album
+artists from the tracks; artist folders their run time and genres;
+seasons their premiere date and year; series the date media was last
+added; collections their premiere date, genres, studios and rating, and
+playlists their run time, genres, studios and rating, from their linked
+items (`jf_library::build::children_values`, `scan::refresh_linked_folders`).
+A locked item keeps all but run time and last added date; a locked field
+keeps that field.
+- Our scans apply the rules on every scan rather than only when the
+  folder changed, so a value edited by hand on an unlocked field of such
+  a folder returns to the children's value at the next scan (lock the
+  field to keep it). Values are unchanged otherwise, so an unchanged
+  rescan writes nothing.
+- A series without real files keeps no date last media added (Jellyfin
+  stores `DateTime.MinValue`).
+
 ## Item lists (`GET /Items`, `GET /Users/{userId}/Items`)
 
 `ItemsController.GetItems`, ported in `jf_api::items_routes` (P8.1c):

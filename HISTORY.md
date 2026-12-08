@@ -3533,3 +3533,20 @@ commit hashes here; `git log --oneline` has them.
   uses the browser's locale); the biography as the overview.
 - Demo: a person's biography and birth data (metadata editor), a
   collection "Night Heists" (the demo user may now manage collections).
+
+## P15.8e Folder values from their children
+
+- `jf_library::build::children_values` (Jellyfin's
+  `UpdateMetadataFromChildren` and the per-type services): albums take
+  run time, premiere date and year, genres, studios, name, artists and
+  album artists (most frequent first) from their tracks; artist folders
+  run time and genres; seasons premiere date and year; series the date
+  media was last added. Locks respected. Applied in every library scan
+  (`update_from_children`), unchanged rescans still write nothing.
+- `scan::refresh_linked_folders` after scans: collections take premiere
+  date, genres, studios and the least restrictive rating from their
+  linked items, playlists run time, genres, studios and rating; only
+  changed folders are saved. The collection routes use the same rating
+  rule (`build::least_restrictive_rating`).
+- Difference: applied every scan, not only after a change
+  (docs/wire-format.md).
