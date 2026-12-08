@@ -19,4 +19,8 @@ pub struct PlaybackReport {
     pub can_seek: bool,
     /// `PlayMethod`: `DirectPlay`, `DirectStream` or `Transcode`.
     pub play_method: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub audio_stream_index: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub subtitle_stream_index: Option<i32>,
 }

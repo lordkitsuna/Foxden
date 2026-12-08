@@ -545,9 +545,12 @@ P15.8e gives albums, artist folders, seasons, series, collections and
 playlists values from their children (years, run times, genres,
 studios, ratings, album artists), as Jellyfin's metadata services do.
 P15.8 is done.
+P15.9 is split into a-f (ADR 0034). P15.9a: the player island asks
+`PlaybackInfo` with a device profile built from the browser's support
+and plays the file or the HLS transcode (natively), reporting what it
+plays.
 
 ## Next
-P15.9: the video player island (split it first: HLS/MSE loader in Rust,
-OSD, tracks, progress reporting and recovery, first frame waiting for
-subtitles, skip segments, subtitle styling, chapters, the desktop apps'
-MPV handoff).
+P15.9b: our MSE loader for browsers without native HLS (fMP4 HLS:
+playlists, segments with back-pressure and a buffer limit, seeking,
+recovery after network drops); then P15.9c (theatre view and OSD).

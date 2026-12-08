@@ -281,6 +281,18 @@ form[action$="/favorite"] .round-button[aria-pressed="true"] { background: rgb(2
 .scroller:has(.person) { --column: 150px; }
 .player-wrap { margin: 0 0 32px; scroll-margin-top: calc(var(--topbar) + 16px); }
 .player { width: 100%; max-height: 78vh; background: #000; border-radius: var(--radius); box-shadow: var(--shadow); }
+.player-frame { position: relative; }
+.player-frame .player:not([src]) { aspect-ratio: 16/9; object-fit: cover; }
+.player-start {
+  position: absolute; inset: 0; margin: auto; width: 84px; height: 84px; border-radius: 50%; border: 0; cursor: pointer;
+  display: grid; place-items: center; color: #111; background: rgb(255 255 255 / 0.92); box-shadow: 0 10px 30px rgb(0 0 0 / 0.5);
+  transition: transform 0.2s var(--ease), background 0.2s;
+}
+.player-start svg { width: 40px; height: 40px; margin-left: 4px; }
+.player-start:hover { transform: scale(1.06); background: #fff; }
+.player-start[aria-busy="true"] { animation: player-pulse 1s ease-in-out infinite alternate; }
+@keyframes player-pulse { to { transform: scale(0.9); opacity: 0.7; } }
+.player-message { position: absolute; left: 16px; right: 16px; bottom: 16px; margin: 0; padding: 12px 16px; border-radius: 8px; background: rgb(0 0 0 / 0.75); color: #ffd2d2; }
 @media (max-width: 640px) {
   .hero-body { flex-direction: column; align-items: flex-start; }
   .hero .poster { width: 150px; }

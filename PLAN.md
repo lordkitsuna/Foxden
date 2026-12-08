@@ -1283,6 +1283,28 @@ memory, a modern feel.
   their MPV player through their documented client API
   (`for-web-developers.md`, `client-api.md` in their repositories), so
   they keep MPV's format support (user request 2026-12-07).
+  - P15.9a Playback decisions (ADR 0034): the island starts on demand,
+    builds a device profile from the browser's codec support, asks
+    `PlaybackInfo`, plays directly (`stream.{container}?Static=true`) or
+    the HLS transcoding URL where the browser has native HLS, and
+    reports what it actually plays (play method, source, stream indexes;
+    the transcode stopped on stop).
+  - P15.9b Our MSE loader for browsers without native HLS: master and
+    media playlists, fMP4 segments appended with back-pressure and a
+    buffer limit, seeking, retries and recovery after network drops.
+  - P15.9c Theatre view and OSD: the player fills the window over the
+    shell; play/pause, seek bar with chapter marks, time, volume,
+    fullscreen, keyboard; audio and subtitle menus (a new `PlaybackInfo`
+    when a change needs another stream), resume or start over.
+  - P15.9d Subtitles: WebVTT text tracks, image tracks burned in by the
+    server, the ASS/SSA renderer (decision recorded in ADR 0034), the
+    first frame held until the selected track is ready (ADR 0021) with
+    a timeout, subtitle styling.
+  - P15.9e Skip segments (prompts or automatic skipping per type, the
+    user's choice) and "Up next" when the credits start, with the next
+    episode's countdown.
+  - P15.9f Desktop apps: detect Jellyfin Media Player / Jellyfin Desktop's
+    native shell and hand playback to their MPV player.
 - P15.10 Music, redesigned rather than borrowed from video: a persistent
   mini player and a full Now Playing view with the queue beside it (drag
   to reorder, play next / play later, history); artist pages with albums

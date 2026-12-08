@@ -3,6 +3,9 @@
 //! parts as WASM islands (feature `hydrate`, `cargo xtask web-build`).
 
 mod browser_api;
+mod device_profile;
+mod media_support;
+mod playback_info;
 mod playback_report;
 mod poster_grid;
 mod video_player;

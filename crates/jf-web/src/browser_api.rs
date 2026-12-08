@@ -5,6 +5,7 @@
 
 use leptos::serde_json;
 use serde::Serialize;
+use serde::de::DeserializeOwned;
 use wasm_bindgen_futures::JsFuture;
 use web_sys::Headers;
 use web_sys::RequestInit;
@@ -54,6 +55,26 @@ impl BrowserApi {
         let json = serde_json::to_string(body)
             .map_err(|error| BrowserApiError::Decode(error.to_string()))?;
         self.send("POST", path, Some(json), delivery).await?;
+        Ok(())
+    }
+
+    /// `POST path` with `body` as JSON, the answer decoded.
+    pub async fn post_json<B: Serialize, T: DeserializeOwned>(
+        &self,
+        path: &str,
+        body: &B,
+    ) -> Result<T, BrowserApiError> {
+        let json = serde_json::to_string(body)
+            .map_err(|error| BrowserApiError::Decode(error.to_string()))?;
+        let answer = self
+            .send("POST", path, Some(json), Delivery::Normal)
+            .await?;
+        serde_json::from_str(&answer).map_err(|error| BrowserApiError::Decode(error.to_string()))
+    }
+
+    /// `DELETE path`, the answer ignored.
+    pub async fn delete(&self, path: &str, delivery: Delivery) -> Result<(), BrowserApiError> {
+        self.send("DELETE", path, None, delivery).await?;
         Ok(())
     }
 

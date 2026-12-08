@@ -1,0 +1,347 @@
+//! `DeviceProfile`: the device profile the player sends with
+//! `PlaybackInfo`, in the shape jellyfin-web's `browserDeviceProfile`
+//! builds for a browser with the same support (ADR 0034): direct play for
+//! MP4, WebM and (where the browser plays it) Matroska with the codecs it
+//! plays, HLS transcoding in fMP4 (what our loader can feed to Media
+//! Source Extensions; native HLS too), progressive audio transcodes,
+//! H.264 limits browsers share, and WebVTT subtitles delivered apart.
+//! Only the fields the server reads are sent (ADR 0032: small structs).
+
+use serde::Serialize;
+
+use crate::media_support::MediaSupport;
+
+/// jellyfin-web's default bit rate limit ("auto": 120 Mbit/s).
+const MAX_STREAMING_BITRATE: u32 = 120_000_000;
+const MAX_STATIC_BITRATE: u32 = 100_000_000;
+const MUSIC_TRANSCODING_BITRATE: u32 = 384_000;
+/// Speakers jellyfin-web assumes outside TVs and consoles.
+const AUDIO_CHANNELS: &str = "2";
+
+/// A device profile (`DeviceProfile`), the parts we fill.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct DeviceProfile {
+    pub max_streaming_bitrate: u32,
+    pub max_static_bitrate: u32,
+    pub music_streaming_transcoding_bitrate: u32,
+    pub direct_play_profiles: Vec<DirectPlayProfile>,
+    pub transcoding_profiles: Vec<TranscodingProfile>,
+    pub codec_profiles: Vec<CodecProfile>,
+    pub subtitle_profiles: Vec<SubtitleProfile>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct DirectPlayProfile {
+    pub container: String,
+    pub r#type: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub video_codec: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub audio_codec: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct TranscodingProfile {
+    pub container: &'static str,
+    pub r#type: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub video_codec: Option<String>,
+    pub audio_codec: String,
+    pub context: &'static str,
+    pub protocol: &'static str,
+    pub max_audio_channels: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub min_segments: Option<&'static str>,
+    pub break_on_non_key_frames: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct CodecProfile {
+    pub r#type: &'static str,
+    pub codec: &'static str,
+    pub conditions: Vec<ProfileCondition>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct ProfileCondition {
+    pub condition: &'static str,
+    pub property: &'static str,
+    pub value: &'static str,
+    pub is_required: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct SubtitleProfile {
+    pub format: &'static str,
+    pub method: &'static str,
+}
+
+impl DeviceProfile {
+    /// The profile for a browser with `support`.
+    pub fn for_browser(support: &MediaSupport) -> Self {
+        let video_codecs = video_codecs(support);
+        let audio_codecs = video_audio_codecs(support);
+        let mut direct_play = Vec::new();
+        let webm_video = joined(&[
+            ("vp8", support.vp8),
+            ("vp9", support.vp9),
+            ("av1", support.av1),
+        ]);
+        if !webm_video.is_empty() {
+            direct_play.push(DirectPlayProfile {
+                container: "webm".to_owned(),
+                r#type: "Video",
+                video_codec: Some(webm_video),
+                audio_codec: Some(joined(&[("vorbis", true), ("opus", support.opus)])),
+            });
+        }
+        if !video_codecs.is_empty() {
+            let mut containers = vec!["mp4,m4v"];
+            if support.mkv {
+                containers.push("mkv");
+            }
+            for container in containers {
+                direct_play.push(DirectPlayProfile {
+                    container: container.to_owned(),
+                    r#type: "Video",
+                    video_codec: Some(video_codecs.clone()),
+                    audio_codec: Some(audio_codecs.clone()),
+                });
+            }
+        }
+        direct_play.extend(audio_direct_play(support));
+        Self {
+            max_streaming_bitrate: MAX_STREAMING_BITRATE,
+            max_static_bitrate: MAX_STATIC_BITRATE,
+            music_streaming_transcoding_bitrate: MUSIC_TRANSCODING_BITRATE,
+            direct_play_profiles: direct_play,
+            transcoding_profiles: transcoding_profiles(support, &video_codecs),
+            codec_profiles: vec![h264_limits()],
+            subtitle_profiles: vec![SubtitleProfile {
+                format: "vtt",
+                method: "External",
+            }],
+        }
+    }
+}
+
+/// The video codecs the browser plays in MP4, H.264 first.
+fn video_codecs(support: &MediaSupport) -> String {
+    joined(&[
+        ("h264", support.h264),
+        ("hevc", support.hevc),
+        ("vp9", support.vp9),
+        ("av1", support.av1),
+    ])
+}
+
+/// The audio codecs the browser plays beside video, AAC first.
+fn video_audio_codecs(support: &MediaSupport) -> String {
+    joined(&[
+        ("aac", support.aac),
+        ("mp3", support.mp3),
+        ("ac3", support.ac3),
+        ("eac3", support.eac3),
+        ("opus", support.opus),
+        ("flac", support.flac),
+    ])
+}
+
+/// Audio files the browser plays as they are.
+fn audio_direct_play(support: &MediaSupport) -> Vec<DirectPlayProfile> {
+    let formats = [
+        ("opus", support.opus),
+        ("mp3", support.mp3),
+        ("aac", support.aac),
+        ("flac", support.flac),
+        ("webma", support.opus || support.vorbis),
+        ("wav", true),
+        ("ogg", support.vorbis || support.opus),
+    ];
+    let mut profiles = Vec::new();
+    for (format, supported) in formats {
+        if supported {
+            profiles.push(DirectPlayProfile {
+                container: format.to_owned(),
+                r#type: "Audio",
+                video_codec: None,
+                audio_codec: None,
+            });
+        }
+    }
+    if support.aac {
+        for container in ["m4a", "m4b"] {
+            profiles.push(DirectPlayProfile {
+                container: container.to_owned(),
+                r#type: "Audio",
+                video_codec: None,
+                audio_codec: Some("aac".to_owned()),
+            });
+        }
+    }
+    profiles
+}
+
+/// HLS in fMP4 for video and audio where the browser can take it, then
+/// progressive audio.
+fn transcoding_profiles(support: &MediaSupport, video_codecs: &str) -> Vec<TranscodingProfile> {
+    let hls = support.native_hls || support.mse_fmp4;
+    // Our loader cuts at keyframes; native players manage either way.
+    let break_on_non_key_frames = !support.native_hls;
+    let hls_audio = joined(&[
+        ("aac", support.aac),
+        ("opus", support.opus),
+        ("flac", support.flac),
+    ]);
+    let mut profiles = Vec::new();
+    if hls {
+        profiles.push(TranscodingProfile {
+            container: "mp4",
+            r#type: "Audio",
+            video_codec: None,
+            audio_codec: "aac".to_owned(),
+            context: "Streaming",
+            protocol: "hls",
+            max_audio_channels: AUDIO_CHANNELS,
+            min_segments: Some("1"),
+            break_on_non_key_frames,
+        });
+    }
+    for format in ["aac", "mp3", "opus"] {
+        profiles.push(TranscodingProfile {
+            container: format,
+            r#type: "Audio",
+            video_codec: None,
+            audio_codec: format.to_owned(),
+            context: "Streaming",
+            protocol: "http",
+            max_audio_channels: AUDIO_CHANNELS,
+            min_segments: None,
+            break_on_non_key_frames: false,
+        });
+    }
+    if hls && !video_codecs.is_empty() {
+        profiles.push(TranscodingProfile {
+            container: "mp4",
+            r#type: "Video",
+            video_codec: Some(video_codecs.to_owned()),
+            audio_codec: hls_audio,
+            context: "Streaming",
+            protocol: "hls",
+            max_audio_channels: AUDIO_CHANNELS,
+            min_segments: Some("1"),
+            break_on_non_key_frames,
+        });
+    }
+    profiles
+}
+
+/// What browsers decode of H.264: no High 10 or 4:2:2, level 5.2 at most,
+/// SDR, progressive.
+fn h264_limits() -> CodecProfile {
+    let condition = |condition, property, value, is_required| ProfileCondition {
+        condition,
+        property,
+        value,
+        is_required,
+    };
+    CodecProfile {
+        r#type: "Video",
+        codec: "h264",
+        conditions: vec![
+            condition(
+                "EqualsAny",
+                "VideoProfile",
+                "high|main|baseline|constrained baseline",
+                false,
+            ),
+            condition("LessThanEqual", "VideoLevel", "52", false),
+            condition("EqualsAny", "VideoRangeType", "SDR", false),
+            condition("NotEquals", "IsInterlaced", "true", false),
+        ],
+    }
+}
+
+/// The names whose flag is set, comma separated.
+fn joined(names: &[(&str, bool)]) -> String {
+    let mut kept: Vec<&str> = Vec::new();
+    for (name, supported) in names {
+        if *supported {
+            kept.push(name);
+        }
+    }
+    kept.join(",")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What headless Chrome 158 answers (no HEVC, AC-3 or E-AC-3).
+    fn chrome() -> MediaSupport {
+        MediaSupport {
+            h264: true,
+            av1: true,
+            vp8: true,
+            vp9: true,
+            aac: true,
+            mp3: true,
+            opus: true,
+            flac: true,
+            vorbis: true,
+            mkv: true,
+            native_hls: true,
+            mse_fmp4: true,
+            ..MediaSupport::default()
+        }
+    }
+
+    #[test]
+    fn chrome_plays_its_codecs_and_takes_fmp4_hls() {
+        let profile = DeviceProfile::for_browser(&chrome());
+        let mkv = profile
+            .direct_play_profiles
+            .iter()
+            .find(|profile| profile.container == "mkv")
+            .expect("Matroska plays");
+        assert_eq!(mkv.video_codec.as_deref(), Some("h264,vp9,av1"));
+        assert_eq!(mkv.audio_codec.as_deref(), Some("aac,mp3,opus,flac"));
+        let video_hls = profile
+            .transcoding_profiles
+            .iter()
+            .find(|profile| profile.r#type == "Video")
+            .expect("video transcodes");
+        assert_eq!((video_hls.container, video_hls.protocol), ("mp4", "hls"));
+        assert!(!video_hls.break_on_non_key_frames, "native HLS");
+        let json = serde_json::to_value(&profile).expect("serializes");
+        assert_eq!(json["SubtitleProfiles"][0]["Format"], "vtt");
+        assert!(
+            json["DirectPlayProfiles"][0].get("Type").is_some(),
+            "{json}"
+        );
+    }
+
+    #[test]
+    fn without_hls_only_audio_transcodes_remain() {
+        let support = MediaSupport {
+            native_hls: false,
+            mse_fmp4: false,
+            ..chrome()
+        };
+        let profile = DeviceProfile::for_browser(&support);
+        assert!(
+            profile
+                .transcoding_profiles
+                .iter()
+                .all(|profile| profile.protocol == "http"),
+            "{:?}",
+            profile.transcoding_profiles
+        );
+    }
+}

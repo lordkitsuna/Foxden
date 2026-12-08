@@ -45,6 +45,7 @@ HeaderLibraries
 HeaderMoreLikeThis
 HeaderMyMedia
 HeaderOtherItems
+HeaderPlaybackError
 HeaderSeasons
 HeaderTracks
 HeaderUser
@@ -87,6 +88,7 @@ Penciller
 People
 PersonRole
 Play
+PlaybackErrorNoCompatibleStream
 Played
 Previous
 Producer

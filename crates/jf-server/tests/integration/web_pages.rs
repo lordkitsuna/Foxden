@@ -324,8 +324,14 @@ async fn sign_in_browse_and_sign_out(pool: PgPool) {
         "{details}"
     );
     assert!(
-        details.contains("VideoPlayer_") && details.contains("api_key="),
-        "the player island"
+        details.contains("VideoPlayer_")
+            && details.contains("data-start")
+            && details.contains("&quot;api_key&quot;:"),
+        "the player island, idle until started: {details}"
+    );
+    assert!(
+        !details.contains("/stream"),
+        "no stream before PlaybackInfo"
     );
     let folder = send(
         &f,

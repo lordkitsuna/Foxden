@@ -17,7 +17,6 @@ use jf_model::generated::enums::PersonKind;
 use jf_model::generated::objects::BaseItemDto;
 use jf_model::generated::objects::BaseItemPerson;
 use leptos::prelude::*;
-use uuid::Uuid;
 
 use crate::api_client::ApiFailure;
 use crate::app_shell::AppShell;
@@ -28,6 +27,7 @@ use crate::item_details;
 use crate::item_details::ItemDetails;
 use crate::item_groups::ItemGroups;
 use crate::item_hero::ItemHero;
+use crate::item_image;
 use crate::item_link;
 use crate::item_row::ItemRow;
 use crate::item_sections::ItemSections;
@@ -44,6 +44,7 @@ use crate::translations::Translations;
 use crate::tv_rows::TvRows;
 use crate::user_data_change;
 use crate::video_player::PlaybackTarget;
+use crate::video_player::PlayerLabels;
 use crate::video_player::VideoPlayer;
 use crate::web_state::WebState;
 use crate::wide_card::WideCard;
@@ -68,7 +69,7 @@ pub async fn show(
         .then(|| {
             caller
                 .token()
-                .map(|token| playback_target(&item, token, caller.authorization()))
+                .map(|token| playback_target(&item, &caller, token))
         })
         .flatten();
     let hydration = if target.is_some() {
@@ -188,16 +189,22 @@ fn PeopleRows(people: People) -> impl IntoView {
 }
 
 /// What the player island needs for `item`.
-fn playback_target(item: &BaseItemDto, token: &str, authorization: String) -> PlaybackTarget {
-    let id = item.id.to_string();
+fn playback_target(item: &BaseItemDto, caller: &Caller, token: &str) -> PlaybackTarget {
+    let text = caller.translations();
     PlaybackTarget {
-        stream_url: format!("Videos/{id}/stream?static=true&mediaSourceId={id}&api_key={token}"),
-        play_session_id: Uuid::new_v4().simple().to_string(),
-        api: BrowserApi::new(authorization),
+        item_id: item.id.to_string(),
+        api: BrowserApi::new(caller.authorization()),
         start_ticks: item
             .user_data
             .as_ref()
             .map_or(0, |data| data.playback_position_ticks),
-        item_id: id,
+        device_id: caller.device_id().to_owned(),
+        api_key: token.to_owned(),
+        poster: item_image::backdrop(item).map(|image| image.src(1280)),
+        labels: PlayerLabels {
+            play: text.get("Play").to_owned(),
+            no_stream: text.get("PlaybackErrorNoCompatibleStream").to_owned(),
+            failed: text.get("HeaderPlaybackError").to_owned(),
+        },
     }
 }

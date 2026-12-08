@@ -3550,3 +3550,23 @@ commit hashes here; `git log --oneline` has them.
   rule (`build::least_restrictive_rating`).
 - Difference: applied every scan, not only after a change
   (docs/wire-format.md).
+
+## P15.9a Playback decisions
+
+- ADR 0034 (the web client's player); PLAN splits P15.9 into a-f.
+- jf-web islands: `media_support` (`canPlayType`,
+  `MediaSource.isTypeSupported`), `device_profile` (jellyfin-web's
+  profile shape for that support: MP4/WebM/Matroska direct play, fMP4
+  HLS and progressive audio transcodes, H.264 limits, external WebVTT),
+  `playback_info` (the request, the answer's fields we read,
+  `PlaybackPlan::choose` as `createStreamInfo`: `stream.{container}?
+  Static=true` for direct play or stream, else the transcoding URL).
+- `VideoPlayer` starts on demand (backdrop and a play button until then;
+  the page's Play button starts it), asks `PlaybackInfo`, plays the file
+  or the HLS transcode natively (our loader: P15.9b), resumes, and
+  reports the method, source and stream indexes actually used; stopping
+  a transcode ends it (`DELETE Videos/ActiveEncodings`).
+- `BrowserApi::post_json` and `delete`.
+- Checked in headless Chrome: direct play of Matroska H.264 and native
+  HLS of an HEVC file (transcoded), the transcode stopped on leaving.
+  WASM 222 KB (95 KB gzip), recorded in ADR 0034.

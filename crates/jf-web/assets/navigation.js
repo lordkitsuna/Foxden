@@ -187,7 +187,9 @@
     if (video) {
       event.preventDefault();
       video.scrollIntoView({ behavior: "smooth", block: "center" });
-      video.play().catch(() => {});
+      const start = document.querySelector("#player [data-start]");
+      if (start) start.click();
+      else video.play().catch(() => {});
       return;
     }
     const url = new URL(link.href, document.baseURI);
