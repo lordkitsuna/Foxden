@@ -20,11 +20,19 @@ mod caller;
 #[cfg(feature = "ssr")]
 mod home_page;
 #[cfg(feature = "ssr")]
+mod home_rows;
+#[cfg(feature = "ssr")]
+mod home_sections;
+#[cfg(feature = "ssr")]
 mod icon;
 #[cfg(feature = "ssr")]
 mod item_hero;
 #[cfg(feature = "ssr")]
+mod item_image;
+#[cfg(feature = "ssr")]
 mod item_page;
+#[cfg(feature = "ssr")]
+mod item_row;
 #[cfg(feature = "ssr")]
 mod library_page;
 #[cfg(feature = "ssr")]
@@ -51,6 +59,8 @@ mod translations;
 mod web_router;
 #[cfg(feature = "ssr")]
 mod web_state;
+#[cfg(feature = "ssr")]
+mod wide_card;
 
 #[cfg(feature = "hydrate")]
 mod hydrate;

@@ -2,14 +2,18 @@
  "ButtonSignIn": "登入",
  "ButtonSignOut": "登出",
  "ButtonUseQuickConnect": "使用 Quick Connect",
+ "HeaderContinueWatching": "繼續觀看",
  "HeaderLibraries": "媒體庫",
+ "HeaderMyMedia": "我的媒體",
  "HeaderUser": "用戶",
  "Home": "首頁",
  "ItemCount": "{0}個項目",
  "LabelPassword": "密碼",
  "LabelSize": "大小",
  "LabelUser": "使用者",
+ "LatestFromLibrary": "最近新增至 {0}",
  "Menu": "菜單",
+ "Played": "已播放",
  "QuickConnect": "快速連結",
  "ValueMinutes": "{0}分"
 }

@@ -2,10 +2,14 @@
  "ButtonSignIn": "साइन इन",
  "ButtonSignOut": "साइन आउट",
  "ButtonUseQuickConnect": "जलद कनेक्ट वापरा",
+ "HeaderContinueWatching": "बघणे चालू ठेवा",
  "HeaderLibraries": "संग्रह",
+ "HeaderMyMedia": "माझी माध्यमे",
  "HeaderUser": "प्रयोक्ता",
  "Home": "मुख्य स्क्रीन",
  "ItemCount": "{0} वस्तू",
+ "NextUp": "यानंतर",
+ "Played": "प्ले केले",
  "QuickConnectAuthorizeCode": "लॉगइन करायला {0} हा कोड प्रविष्ट करा",
  "ValueMinutes": "{0} मिनिट"
 }

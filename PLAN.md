@@ -1223,6 +1223,15 @@ memory, a modern feel.
   loading; caching (ETag, `Cache-Control`) and Brotli from P20.2/P20.3
   pulled forward here. The home sections refresh as soon as the server
   reports a change (`UserDataChanged` over the WebSocket, P14.1b2).
+  - P15.6a Sections: My Media tiles, Continue Watching (landscape cards
+    with progress), Next Up, Latest per library; scrolling rows; played
+    and progress marks on cards.
+  - P15.6b Images: `<picture>` with JXL, WebP and JPEG sources and
+    `srcset` widths per card; placeholders coloured from the blurhash.
+  - P15.6c Compression (Brotli, zstd, gzip for text and JSON, never
+    media) and caching (ETag and 304 for pages and images) from
+    P20.2/P20.3.
+  - P15.6d Home refresh on `UserDataChanged` (WebSocket).
 - P15.7 Library views (movies, TV, music) with sort/filter; paged and
   virtualized grids.
 - P15.8 Item details pages (movie, series, season, episode, album,

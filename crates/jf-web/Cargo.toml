@@ -16,6 +16,7 @@ ssr = [
     "dep:axum",
     "dep:jf-model",
     "dep:form_urlencoded",
+    "dep:futures-util",
     "dep:hydration_context",
     "dep:serde_json",
     "dep:thiserror",
@@ -37,6 +38,7 @@ jf-model = { path = "../jf-model", optional = true }
 axum = { workspace = true, optional = true }
 console_error_panic_hook = { workspace = true, optional = true }
 form_urlencoded = { workspace = true, optional = true }
+futures-util = { workspace = true, optional = true }
 # Leptos's server rendering context (islands mode), not re-exported.
 hydration_context = { workspace = true, optional = true }
 # Island props are serialized into the page.

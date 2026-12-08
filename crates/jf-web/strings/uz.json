@@ -2,7 +2,9 @@
  "ButtonSignIn": "Kirish",
  "ButtonSignOut": "Chiqish",
  "ButtonUseQuickConnect": "Tez ulanishdan foydalanish",
+ "HeaderContinueWatching": "Ko‘rishda davom etish",
  "HeaderLibraries": "Media kutubxonalar",
+ "HeaderMyMedia": "Mening media-ma'lumotlarim",
  "HeaderUser": "Foydalanuvchi",
  "Home": "Asosiy",
  "ItemCount": "{0} ta element(lar)"

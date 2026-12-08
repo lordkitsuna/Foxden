@@ -2240,6 +2240,7 @@ dependencies = [
  "axum",
  "console_error_panic_hook",
  "form_urlencoded",
+ "futures-util",
  "hydration_context",
  "jf-model",
  "leptos",

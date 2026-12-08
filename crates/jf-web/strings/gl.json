@@ -2,13 +2,18 @@
  "ButtonSignIn": "Acceder",
  "ButtonSignOut": "Pechar sesión",
  "ButtonUseQuickConnect": "Usar Conexión rápida",
+ "HeaderContinueWatching": "Seguir vendo",
  "HeaderLibraries": "Bibliotecas",
+ "HeaderMyMedia": "Meus Medios",
  "HeaderUser": "Usuario",
  "Home": "Inicio",
  "LabelPassword": "Contrasinal",
  "LabelSize": "Tamaño",
  "LabelUser": "Usuario",
+ "LatestFromLibrary": "Engadido recentemente en {0}",
  "Menu": "Menú",
+ "NextUp": "A seguir",
+ "Played": "Reproducido",
  "QuickConnect": "Ligazón Rápida",
  "ValueMinutes": "{0} min"
 }

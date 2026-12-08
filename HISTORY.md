@@ -3370,3 +3370,19 @@ commit hashes here; `git log --oneline` has them.
   reloads every 5 s until approved, then signs in; shown on the sign-in
   page when `/QuickConnect/Enabled`. Five Quick Connect strings added.
   `caller::cookie_header` shared.
+
+## P15.6a Home sections
+
+- PLAN splits P15.6 into a (sections), b (images), c (compression and
+  caching), d (live refresh).
+- jf-web `home_sections` (jellyfin-web's queries, loaded in parallel with
+  futures-util: Continue Watching for videos, Next Up, Latest per
+  library except playlists, live TV, box sets, folders and the user's
+  `LatestItemsExcludes`), `home_rows`, `item_row` (scrolling rows with
+  scroll snap), `wide_card` (landscape card, series name and
+  "S1:E2 · name" for episodes, progress bar), `item_image` (portrait and
+  landscape picks as jellyfin-web's cards: own thumb/backdrop, parent's,
+  series'). Poster cards show the played check, the unplayed count and
+  progress. Five strings added.
+- Demo: a "Shows" library (one series, four episodes) and a 7-minute
+  movie with a resume point (resume needs 5 minutes of run time).

@@ -6,6 +6,8 @@ use leptos::prelude::*;
 
 use crate::app_shell::AppShell;
 use crate::caller::Caller;
+use crate::home_rows::HomeRows;
+use crate::home_sections::HomeSections;
 use crate::library_tile::LibraryTile;
 use crate::page_error::PageError;
 use crate::page_shell;
@@ -21,15 +23,20 @@ const LEGACY_LINKS: &str = include_str!("legacy_links.js");
 /// `GET /web/`.
 pub async fn show(State(state): State<WebState>, caller: Caller) -> Result<Response, PageError> {
     let shell = ShellData::load(&state.api, &caller).await?;
+    let sections = HomeSections::load(&state.api, &caller, &shell).await?;
     let views = shell.views.clone();
     let text = caller.translations();
     let body = move || {
         view! {
             <AppShell shell=shell>
-                <h1 class="page-title">{text.get("HeaderLibraries")}</h1>
-                <div class="tile-grid">
-                    {views.into_iter().map(|view| view! { <LibraryTile view=view/> }).collect_view()}
-                </div>
+                <h1 class="visually-hidden">{text.get("Home")}</h1>
+                <section class="row">
+                    <h2 class="section-title">{text.get("HeaderMyMedia")}</h2>
+                    <div class="scroller tiles">
+                        {views.into_iter().map(|view| view! { <LibraryTile view=view/> }).collect_view()}
+                    </div>
+                </section>
+                <HomeRows sections=sections/>
             </AppShell>
             <script inner_html=LEGACY_LINKS></script>
         }

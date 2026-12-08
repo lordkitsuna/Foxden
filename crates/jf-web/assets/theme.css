@@ -142,8 +142,26 @@ leptos-island, leptos-children { display: contents; }
 .card-size { display: inline-flex; align-items: center; gap: 10px; margin: 0 0 20px; color: var(--muted); font-size: 0.85rem; }
 .card-size input { accent-color: var(--accent); }
 
+/* Home rows */
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.row { margin-bottom: 30px; }
+.scroller {
+  display: grid; grid-auto-flow: column; grid-auto-columns: var(--column, 170px); gap: 18px;
+  overflow-x: auto; scroll-snap-type: x proximity; padding: 4px 2px 12px; scrollbar-width: thin;
+}
+.scroller > * { scroll-snap-align: start; }
+.scroller:has(.wide) { --column: 300px; }
+.scroller.tiles { --column: 280px; }
+.badge {
+  position: absolute; top: 8px; right: 8px; z-index: 1; min-width: 24px; height: 24px; padding: 0 7px;
+  display: grid; place-items: center; border-radius: 12px; font-size: 0.8rem; font-weight: 700;
+  background: var(--accent); color: #fff; box-shadow: 0 2px 6px rgb(0 0 0 / 0.4);
+}
+.badge.played { background: #1f9d55; }
+.progress { position: absolute; left: 0; right: 0; bottom: 0; z-index: 1; height: 4px; background: rgb(0 0 0 / 0.55); }
+.progress > span { display: block; height: 100%; background: var(--accent); }
+
 /* Library tiles on the home page */
-.tile-grid { display: grid; gap: 18px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
 .tile {
   position: relative; aspect-ratio: 16/9; border-radius: var(--radius); overflow: hidden;
   display: flex; align-items: flex-end; padding: 16px;

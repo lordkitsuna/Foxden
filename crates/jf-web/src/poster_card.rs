@@ -4,6 +4,9 @@
 use jf_model::generated::objects::BaseItemDto;
 use leptos::prelude::*;
 
+use crate::item_image;
+use crate::translations::Translations;
+
 /// The image width asked for: twice the default card, for sharp
 /// pictures on dense screens.
 const IMAGE_WIDTH: u32 = 320;
@@ -13,13 +16,8 @@ const IMAGE_WIDTH: u32 = 320;
 pub fn PosterCard(item: BaseItemDto) -> impl IntoView {
     let id = item.id.to_string();
     let aspect = item.primary_image_aspect_ratio.unwrap_or(2.0 / 3.0);
-    let image = item
-        .image_tags
-        .as_ref()
-        .and_then(|tags| tags.get("Primary"))
-        .map(|tag| {
-            format!("Items/{id}/Images/Primary?fillWidth={IMAGE_WIDTH}&quality=90&tag={tag}")
-        });
+    let image = item_image::portrait(&item, IMAGE_WIDTH);
+    let marks = card_marks(&item);
     let is_folder = item.is_folder == Some(true);
     let href = if is_folder {
         format!("web/library/{id}")
@@ -33,9 +31,32 @@ pub fn PosterCard(item: BaseItemDto) -> impl IntoView {
         <a class=class href=href>
             <div class="image" style=format!("--aspect:{aspect:.4}")>
                 {image.map(|src| view! { <img src=src alt="" loading="lazy" decoding="async"/> })}
+                {marks}
             </div>
             <span class="name">{name}</span>
             {year.map(|year| view! { <span class="year">{year}</span> })}
         </a>
     }
+}
+
+/// The played check or the unplayed count (series), and the progress bar.
+fn card_marks(item: &BaseItemDto) -> impl IntoView + use<> {
+    let text = expect_context::<Translations>();
+    let data = item.user_data.as_ref();
+    let unplayed = data
+        .and_then(|data| data.unplayed_item_count)
+        .filter(|count| *count > 0);
+    let played = data.is_some_and(|data| data.played);
+    let badge = match (unplayed, played) {
+        (Some(count), _) => Some(view! { <span class="badge">{count}</span> }.into_any()),
+        (None, true) => Some(
+            view! { <span class="badge played" title=text.get("Played")>"✓"</span> }.into_any(),
+        ),
+        (None, false) => None,
+    };
+    let progress = data
+        .and_then(|data| data.played_percentage)
+        .filter(|percent| *percent > 0.0 && !played)
+        .map(|percent| view! { <span class="progress"><span style=format!("width:{percent:.1}%")></span></span> });
+    view! { {badge} {progress} }
 }

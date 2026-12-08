@@ -519,11 +519,10 @@ language. P15.4d swaps pages in place (a playing video moves to a corner
 dock and keeps playing) and adds a service worker for offline pages and
 cached images (ADR 0033). The app shell (P15.4) is done. P15.5 adds the
 islands' API client, sign-in that returns to the page asked for, and
-Quick Connect, all without script on the sign-in pages.
+Quick Connect, all without script on the sign-in pages. P15.6a fills
+the home page: My Media, Continue Watching, Next Up and each library's
+latest items.
 
 ## Next
-P15.6: home screen sections (Continue Watching, Next Up, latest per
-library), cards; images as `<picture>` with JXL, WebP and JPEG sources
-sized per card, blurhash placeholders, lazy loading; ETag,
-`Cache-Control` and Brotli (from P20.2/P20.3); refresh on
-`UserDataChanged`.
+P15.6b: card images as `<picture>` with JXL, WebP and JPEG sources and
+`srcset` widths; placeholders coloured from the blurhash.

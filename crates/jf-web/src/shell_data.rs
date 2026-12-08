@@ -15,6 +15,8 @@ pub struct ShellData {
     pub user_name: String,
     /// The user's libraries (`/UserViews`), in their order.
     pub views: Vec<BaseItemDto>,
+    /// Libraries the user left out of the home page's Latest rows.
+    pub latest_excludes: Vec<String>,
     /// Where the page belongs, highlighted in the drawer.
     pub section: Section,
 }
@@ -34,7 +36,15 @@ impl ShellData {
     pub async fn load(api: &ApiClient, caller: &Caller) -> Result<Self, ApiFailure> {
         let user: UserDto = api.get(caller, "/Users/Me").await?;
         let views: BaseItemDtoQueryResult = api.get(caller, "/UserViews").await?;
+        let latest_excludes = user
+            .configuration
+            .map(|configuration| configuration.latest_items_excludes)
+            .unwrap_or_default()
+            .iter()
+            .map(ToString::to_string)
+            .collect();
         Ok(Self {
+            latest_excludes,
             user_name: user.name.unwrap_or_default(),
             views: views.items,
             section: Section::Home,

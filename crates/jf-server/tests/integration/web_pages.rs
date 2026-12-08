@@ -79,6 +79,7 @@ async fn save_library(database: &Database) -> [ItemId; 2] {
     let mut heat = item(ItemKind::Movie, "/movies/Heat.mkv", "Heat", Some(&movies));
     heat.dates.production_year = Some(1995);
     heat.media_type = Some(MediaType::Video);
+    heat.run_time_ticks = Some(72_000_000_000);
     heat.overview = Some("A heist goes wrong.".to_owned());
     let items = database.items();
     for saved in [&root, &user_root, &movies, &heat] {
@@ -464,5 +465,40 @@ async fn sign_in_returns_to_the_page_asked_for(pool: PgPool) {
     assert!(
         text(stale).await.contains("Quick Connect was deactivated"),
         "with the reason"
+    );
+}
+
+/// The home page's rows: Continue Watching after a stop half way, and the
+/// latest items of each library.
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn home_rows_follow_playback(pool: PgPool) {
+    let f = fixture(pool).await;
+    let form = "username=erin&password=secret";
+    let signed_in = send(&f, "POST", "/web/login", None, Some(form)).await;
+    let cookie = cookies(&signed_in, "/web").join("; ");
+    let token = cookies(&signed_in, "/web")[0]
+        .trim_start_matches("jf_token=")
+        .to_owned();
+    let home = text(send(&f, "GET", "/web/", Some(&cookie), None).await).await;
+    assert!(home.contains("Recently Added in Movies"), "{home}");
+    assert!(!home.contains("Continue Watching"), "nothing started yet");
+    let stop = Request::post("/Sessions/Playing/Stopped")
+        .header(
+            header::AUTHORIZATION,
+            format!("MediaBrowser Token=\"{token}\""),
+        )
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(format!(
+            "{{\"ItemId\":\"{}\",\"PositionTicks\":36000000000}}",
+            f.heat.as_uuid().simple()
+        )))
+        .expect("request");
+    let stopped = f.app.clone().oneshot(stop).await.expect("infallible");
+    assert_eq!(stopped.status(), StatusCode::NO_CONTENT);
+    let home = text(send(&f, "GET", "/web/", Some(&cookie), None).await).await;
+    assert!(home.contains("Continue Watching"), "{home}");
+    assert!(
+        home.contains("card wide playable") && home.contains("width:50.0%"),
+        "half watched: {home}"
     );
 }

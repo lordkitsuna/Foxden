@@ -2,13 +2,17 @@
  "ButtonSignIn": "Mewngofnodi",
  "ButtonSignOut": "Allgofnodi",
  "ButtonUseQuickConnect": "Defnyddio Quick Connect",
+ "HeaderContinueWatching": "Parhewch i Wylio",
  "HeaderLibraries": "Llyfrgelloedd",
+ "HeaderMyMedia": "Fy Nghyfryngau",
  "HeaderUser": "Defnyddiwr",
  "Home": "Hafan",
  "LabelPassword": "Cyfrinair",
  "LabelSize": "Maint",
  "LabelUser": "Defnyddiwr",
  "Menu": "Dewislen",
+ "NextUp": "Nesaf i Fyny",
+ "Played": "Chwaraewyd",
  "QuickConnect": "Cyswllt Cyflym",
  "QuickConnectAuthorizeCode": "Mewnbynnwch y côd {0} i fewngyfnodi"
 }

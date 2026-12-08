@@ -2,7 +2,10 @@
  "ButtonSignIn": "Innskráning",
  "ButtonSignOut": "Útskráning",
  "ButtonUseQuickConnect": "Nota hraðtengingu",
+ "HeaderContinueWatching": "Halda áfram að horfa",
  "HeaderUser": "Notandi",
  "Home": "Heim",
- "LabelPassword": "Lykilorð"
+ "LabelPassword": "Lykilorð",
+ "NextUp": "Næst á dagskrá",
+ "Played": "Spilað"
 }

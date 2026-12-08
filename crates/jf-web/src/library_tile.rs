@@ -29,9 +29,9 @@ pub fn LibraryTile(view: BaseItemDto) -> impl IntoView {
         .map(|tag| {
             format!("Items/{id}/Images/Primary?fillWidth={IMAGE_WIDTH}&quality=85&tag={tag}")
         });
-    let pick = name
-        .bytes()
-        .fold(0_usize, |sum, byte| sum.wrapping_add(usize::from(byte)));
+    let pick = name.bytes().fold(7_usize, |hash, byte| {
+        hash.wrapping_mul(31).wrapping_add(usize::from(byte))
+    });
     let background = format!("--tile:{}", GRADIENTS[pick % GRADIENTS.len()]);
     let icon = IconName::for_collection(view.collection_type);
     view! {
