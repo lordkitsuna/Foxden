@@ -6,6 +6,7 @@
 //! metadata language and country (`/web/dashboard/libraries/metadata`).
 //! Plain forms (`config_form`).
 
+use axum::extract::Path;
 use axum::extract::State;
 use axum::http::HeaderMap;
 use axum::http::StatusCode;
@@ -30,10 +31,12 @@ use crate::config_form::FieldKind;
 use crate::dashboard_nav::DashboardFrame;
 use crate::dashboard_nav::DashboardPage;
 use crate::dashboard_page;
+use crate::network_settings;
 use crate::page_error::PageError;
 use crate::page_shell;
 use crate::page_shell::Hydration;
 use crate::page_shell::Page;
+use crate::playback_settings;
 use crate::posted_form::PostedForm;
 use crate::translations::Translations;
 use crate::user_data_change;
@@ -46,12 +49,18 @@ enum SettingsKind {
     General,
     Networking,
     Metadata,
+    Resume,
+    Streaming,
+    Transcoding,
 }
 
 impl SettingsKind {
     fn api_path(self) -> &'static str {
         match self {
-            Self::General | Self::Metadata => "/System/Configuration",
+            Self::General | Self::Metadata | Self::Resume | Self::Streaming => {
+                "/System/Configuration"
+            }
+            Self::Transcoding => "/System/Configuration/encoding",
             Self::Networking => "/System/Configuration/network",
         }
     }
@@ -61,6 +70,9 @@ impl SettingsKind {
             Self::General => "web/dashboard/settings",
             Self::Networking => "web/dashboard/networking",
             Self::Metadata => "web/dashboard/libraries/metadata",
+            Self::Resume => "web/dashboard/playback/resume",
+            Self::Streaming => "web/dashboard/playback/streaming",
+            Self::Transcoding => "web/dashboard/playback/transcoding",
         }
     }
 
@@ -69,6 +81,9 @@ impl SettingsKind {
             Self::General => DashboardPage::General,
             Self::Networking => DashboardPage::Networking,
             Self::Metadata => DashboardPage::Metadata,
+            Self::Resume => DashboardPage::Resume,
+            Self::Streaming => DashboardPage::Streaming,
+            Self::Transcoding => DashboardPage::Transcoding,
         }
     }
 
@@ -77,6 +92,9 @@ impl SettingsKind {
             Self::General => "General",
             Self::Networking => "TabNetworking",
             Self::Metadata => "LabelMetadata",
+            Self::Resume => "ButtonResume",
+            Self::Streaming => "TabStreaming",
+            Self::Transcoding => "Transcoding",
         }
     }
 
@@ -94,7 +112,10 @@ impl SettingsKind {
                     api.get(caller, "/Localization/Options").await?;
                 Ok(general_sections(&languages))
             }
-            Self::Networking => Ok(network_sections(text)),
+            Self::Networking => Ok(network_settings::sections(text)),
+            Self::Resume => Ok(playback_settings::resume_sections()),
+            Self::Streaming => Ok(playback_settings::streaming_sections()),
+            Self::Transcoding => Ok(playback_settings::transcoding_sections(text)),
             Self::Metadata => {
                 let (languages, countries) = metadata_choices(api, caller).await?;
                 Ok(vec![ConfigSection {
@@ -213,147 +234,6 @@ fn general_sections(languages: &[LocalizationOption]) -> Vec<ConfigSection> {
     ]
 }
 
-/// jellyfin-web's networking settings.
-fn network_sections(text: Translations) -> Vec<ConfigSection> {
-    vec![
-        address_section(),
-        https_section(),
-        remote_access_section(text),
-        ip_versions_section(),
-        discovery_section(),
-        published_section(),
-    ]
-}
-
-/// The server address section.
-fn address_section() -> ConfigSection {
-    ConfigSection {
-        title: "HeaderServerAddressSettings",
-        fields: vec![
-            ConfigField::new(
-                "InternalHttpPort",
-                "LabelLocalHttpServerPortNumber",
-                FieldKind::Number,
-            )
-            .with_help("LabelLocalHttpServerPortNumberHelp"),
-            ConfigField::new("EnableHttps", "LabelEnableHttps", FieldKind::Flag)
-                .with_help("LabelEnableHttpsHelp"),
-            ConfigField::new("InternalHttpsPort", "LabelHttpsPort", FieldKind::Number)
-                .with_help("LabelHttpsPortHelp"),
-            ConfigField::new("BaseUrl", "LabelBaseUrl", FieldKind::Text)
-                .with_help("LabelBaseUrlHelp"),
-            ConfigField::new(
-                "LocalNetworkAddresses",
-                "LabelBindToLocalNetworkAddress",
-                FieldKind::List,
-            )
-            .with_help("LabelBindToLocalNetworkAddressHelp"),
-            ConfigField::new("LocalNetworkSubnets", "LabelLanNetworks", FieldKind::List)
-                .with_help("LanNetworksHelp"),
-            ConfigField::new("KnownProxies", "LabelKnownProxies", FieldKind::List)
-                .with_help("KnownProxiesHelp"),
-        ],
-    }
-}
-
-/// The HTTPS section.
-fn https_section() -> ConfigSection {
-    ConfigSection {
-        title: "HeaderHttpsSettings",
-        fields: vec![
-            ConfigField::new("RequireHttps", "LabelRequireHttps", FieldKind::Flag)
-                .with_help("LabelRequireHttpsHelp"),
-            ConfigField::new(
-                "CertificatePath",
-                "LabelCustomCertificatePath",
-                FieldKind::Text,
-            )
-            .with_help("LabelCustomCertificatePathHelp"),
-            ConfigField::new(
-                "CertificatePassword",
-                "LabelCertificatePassword",
-                FieldKind::Secret,
-            )
-            .with_help("LabelCertificatePasswordHelp"),
-        ],
-    }
-}
-
-/// The remote access section.
-fn remote_access_section(text: Translations) -> ConfigSection {
-    let filter_modes = vec![
-        Choice {
-            value: "false".to_owned(),
-            label: text.get("Whitelist").to_owned(),
-        },
-        Choice {
-            value: "true".to_owned(),
-            label: text.get("Blacklist").to_owned(),
-        },
-    ];
-    ConfigSection {
-        title: "HeaderRemoteAccessSettings",
-        fields: vec![
-            ConfigField::new("EnableRemoteAccess", "AllowRemoteAccess", FieldKind::Flag)
-                .with_help("AllowRemoteAccessHelp"),
-            ConfigField::new(
-                "RemoteIPFilter",
-                "LabelAllowedRemoteAddresses",
-                FieldKind::List,
-            )
-            .with_help("AllowedRemoteAddressesHelp"),
-            ConfigField::new(
-                "IsRemoteIPFilterBlacklist",
-                "LabelAllowedRemoteAddressesMode",
-                FieldKind::Choice(filter_modes),
-            ),
-            ConfigField::new("PublicHttpPort", "LabelPublicHttpPort", FieldKind::Number)
-                .with_help("LabelPublicHttpPortHelp"),
-            ConfigField::new("PublicHttpsPort", "LabelPublicHttpsPort", FieldKind::Number)
-                .with_help("LabelPublicHttpsPortHelp"),
-        ],
-    }
-}
-
-/// The IP versions section.
-fn ip_versions_section() -> ConfigSection {
-    ConfigSection {
-        title: "HeaderNetworking",
-        fields: vec![
-            ConfigField::new("EnableIPv4", "LabelEnableIP4", FieldKind::Flag)
-                .with_help("LabelEnableIP4Help"),
-            ConfigField::new("EnableIPv6", "LabelEnableIP6", FieldKind::Flag)
-                .with_help("LabelEnableIP6Help"),
-        ],
-    }
-}
-
-/// The auto discovery section.
-fn discovery_section() -> ConfigSection {
-    ConfigSection {
-        title: "HeaderAutoDiscovery",
-        fields: vec![
-            ConfigField::new("AutoDiscovery", "LabelAutomaticDiscovery", FieldKind::Flag)
-                .with_help("LabelAutomaticDiscoveryHelp"),
-        ],
-    }
-}
-
-/// The published addresses section.
-fn published_section() -> ConfigSection {
-    ConfigSection {
-        title: "HeaderPortRanges",
-        fields: vec![
-            ConfigField::new(
-                "PublishedServerUriBySubnet",
-                "LabelPublishedServerUri",
-                FieldKind::List,
-            )
-            .with_help("LabelPublishedServerUriHelp"),
-        ],
-    }
-}
-
 /// `GET /web/dashboard/settings`.
 pub async fn show_general(
     State(state): State<WebState>,
@@ -378,6 +258,42 @@ pub async fn save_metadata(
     body: String,
 ) -> Result<Response, PageError> {
     save(&state, &caller, &headers, &body, SettingsKind::Metadata).await
+}
+
+/// `GET /web/dashboard/playback/{resume|streaming|transcoding}`.
+pub async fn show_playback(
+    State(state): State<WebState>,
+    Path(page): Path<String>,
+    caller: Caller,
+) -> Result<Response, PageError> {
+    let Some(kind) = playback_kind(&page) else {
+        return Ok(StatusCode::NOT_FOUND.into_response());
+    };
+    show(&state, &caller, kind).await
+}
+
+/// `POST /web/dashboard/playback/{resume|streaming|transcoding}`.
+pub async fn save_playback(
+    State(state): State<WebState>,
+    Path(page): Path<String>,
+    caller: Caller,
+    headers: HeaderMap,
+    body: String,
+) -> Result<Response, PageError> {
+    let Some(kind) = playback_kind(&page) else {
+        return Ok(StatusCode::NOT_FOUND.into_response());
+    };
+    save(&state, &caller, &headers, &body, kind).await
+}
+
+/// The playback page named in the address.
+fn playback_kind(page: &str) -> Option<SettingsKind> {
+    match page {
+        "resume" => Some(SettingsKind::Resume),
+        "streaming" => Some(SettingsKind::Streaming),
+        "transcoding" => Some(SettingsKind::Transcoding),
+        _ => None,
+    }
 }
 
 /// `GET /web/dashboard/networking`.

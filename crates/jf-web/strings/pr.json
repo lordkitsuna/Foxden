@@ -10,6 +10,8 @@
  "Alerts": "Avast Ye",
  "AllComplexFormats": "All Fancy Codecs (ARR, SSA, BootySub, Pirate GoldS, Swabby, Charts, …)",
  "AllowCollectionManagement": "Permit this scallywag to handle treasures",
+ "AllowFfmpegThrottling": "Rein in Code Scurvy",
+ "AllowFfmpegThrottlingHelp": "When a transcode or remux gets far enough ahead from the current playback position, pause the process so 'twill consume less resources. This here be most useful when watchin' without seekin' often. Turn this off if ye experience playback issues.",
  "AllowRemoteAccess": "Let ye friends from outside join the fun",
  "AllowRemoteAccessHelp": "If ye don't check the box, ye friends ain't gonna be joinin' the fun.",
  "AllowedRemoteAddressesHelp": "List o' IP ports or IP/netmask regions fer ships that be allowed to dock remotely. If ye leave it empty, all remote vessels be welcome.",

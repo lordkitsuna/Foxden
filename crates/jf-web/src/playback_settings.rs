@@ -1,0 +1,246 @@
+//! The playback settings' fields (jellyfin-web's Playback pages): resume
+//! (`/System/Configuration`), streaming (its remote bit rate limit) and
+//! transcoding (the `encoding` named configuration: the keys our ffmpeg
+//! jobs read; hardware acceleration is left out until Phase 16), shown by
+//! `server_settings_page`.
+
+use crate::config_form::Choice;
+use crate::config_form::ConfigField;
+use crate::config_form::ConfigSection;
+use crate::config_form::FieldKind;
+use crate::translations::Translations;
+
+/// jellyfin-web's resume settings.
+pub fn resume_sections() -> Vec<ConfigSection> {
+    let number = |key: &'static str, label: &'static str, help: &'static str| {
+        ConfigField::new(key, label, FieldKind::Number).with_help(help)
+    };
+    vec![ConfigSection {
+        title: "ButtonResume",
+        fields: vec![
+            number(
+                "MinResumePct",
+                "LabelMinResumePercentage",
+                "LabelMinResumePercentageHelp",
+            ),
+            number(
+                "MaxResumePct",
+                "LabelMaxResumePercentage",
+                "LabelMaxResumePercentageHelp",
+            ),
+            number(
+                "MinAudiobookResume",
+                "LabelMinAudiobookResume",
+                "LabelMinAudiobookResumeHelp",
+            ),
+            number(
+                "MaxAudiobookResume",
+                "LabelMaxAudiobookResume",
+                "LabelMaxAudiobookResumeHelp",
+            ),
+            number(
+                "MinResumeDurationSeconds",
+                "LabelMinResumeDuration",
+                "LabelMinResumeDurationHelp",
+            ),
+        ],
+    }]
+}
+
+/// jellyfin-web's streaming settings.
+pub fn streaming_sections() -> Vec<ConfigSection> {
+    vec![ConfigSection {
+        title: "TabStreaming",
+        fields: vec![
+            ConfigField::new(
+                "RemoteClientBitrateLimit",
+                "LabelRemoteClientBitrateLimit",
+                FieldKind::Megabits,
+            )
+            .with_help("LabelRemoteClientBitrateLimitHelp"),
+        ],
+    }]
+}
+
+/// Choices labelled by their values.
+fn plain_choices(values: &[&str]) -> Vec<Choice> {
+    values
+        .iter()
+        .map(|value| Choice {
+            value: (*value).to_owned(),
+            label: (*value).to_owned(),
+        })
+        .collect()
+}
+
+/// The transcoding settings our ffmpeg jobs read.
+pub fn transcoding_sections(text: Translations) -> Vec<ConfigSection> {
+    let presets = preset_choices(text);
+    vec![
+        ConfigSection {
+            title: "Transcoding",
+            fields: vec![
+                ConfigField::new(
+                    "EncodingThreadCount",
+                    "LabelTranscodingThreadCount",
+                    FieldKind::Number,
+                )
+                .with_help("LabelTranscodingThreadCountHelp"),
+                ConfigField::new(
+                    "EncoderPreset",
+                    "LabelEncoderPreset",
+                    FieldKind::Choice(presets),
+                )
+                .with_help("EncoderPresetHelp"),
+                ConfigField::new("H264Crf", "LabelH264Crf", FieldKind::Number),
+                ConfigField::new("H265Crf", "LabelH265Crf", FieldKind::Number),
+                ConfigField::new(
+                    "DeinterlaceMethod",
+                    "LabelDeinterlaceMethod",
+                    FieldKind::Choice(plain_choices(&["yadif", "bwdif"])),
+                )
+                .with_help("DeinterlaceMethodHelp"),
+                ConfigField::new(
+                    "DeinterlaceDoubleRate",
+                    "UseDoubleRateDeinterlacing",
+                    FieldKind::Flag,
+                )
+                .with_help("UseDoubleRateDeinterlacingHelp"),
+                ConfigField::new(
+                    "MaxMuxingQueueSize",
+                    "LabelMaxMuxingQueueSize",
+                    FieldKind::Number,
+                )
+                .with_help("LabelMaxMuxingQueueSizeHelp"),
+                ConfigField::new("EnableFallbackFont", "EnableFallbackFont", FieldKind::Flag)
+                    .with_help("EnableFallbackFontHelp"),
+                ConfigField::new("FallbackFontPath", "LabelFallbackFontPath", FieldKind::Text)
+                    .with_help("LabelFallbackFontPathHelp"),
+            ],
+        },
+        audio_section(),
+        tone_mapping_section(),
+        throttling_section(),
+    ]
+}
+
+/// The encoder presets, "Auto" first.
+fn preset_choices(text: Translations) -> Vec<Choice> {
+    let mut presets = plain_choices(&[
+        "auto",
+        "veryslow",
+        "slower",
+        "slow",
+        "medium",
+        "fast",
+        "faster",
+        "veryfast",
+        "superfast",
+        "ultrafast",
+    ]);
+    if let Some(auto) = presets.first_mut() {
+        text.get("Auto").clone_into(&mut auto.label);
+    }
+    presets
+}
+
+/// The audio encoding settings.
+fn audio_section() -> ConfigSection {
+    ConfigSection {
+        title: "HeaderAudioSettings",
+        fields: vec![
+            ConfigField::new("EnableAudioVbr", "LabelEnableAudioVbr", FieldKind::Flag)
+                .with_help("LabelEnableAudioVbrHelp"),
+            ConfigField::new(
+                "DownMixAudioBoost",
+                "LabelDownMixAudioScale",
+                FieldKind::Decimal,
+            )
+            .with_help("LabelDownMixAudioScaleHelp"),
+            ConfigField::new(
+                "DownMixStereoAlgorithm",
+                "LabelStereoDownmixAlgorithm",
+                FieldKind::Choice(plain_choices(&[
+                    "None",
+                    "Dave750",
+                    "NightmodeDialogue",
+                    "Rfc7845",
+                    "Ac4",
+                ])),
+            )
+            .with_help("StereoDownmixAlgorithmHelp"),
+        ],
+    }
+}
+
+/// The software tone mapping settings.
+fn tone_mapping_section() -> ConfigSection {
+    ConfigSection {
+        title: "EnableTonemapping",
+        fields: vec![
+            ConfigField::new("EnableTonemapping", "EnableTonemapping", FieldKind::Flag)
+                .with_help("AllowTonemappingHelp"),
+            ConfigField::new(
+                "TonemappingAlgorithm",
+                "LabelTonemappingAlgorithm",
+                FieldKind::Choice(plain_choices(&[
+                    "none", "clip", "linear", "gamma", "reinhard", "hable", "mobius", "bt2390",
+                ])),
+            )
+            .with_help("TonemappingAlgorithmHelp"),
+            ConfigField::new(
+                "TonemappingRange",
+                "LabelTonemappingRange",
+                FieldKind::Choice(plain_choices(&["auto", "tv", "pc"])),
+            )
+            .with_help("TonemappingRangeHelp"),
+            ConfigField::new(
+                "TonemappingDesat",
+                "LabelTonemappingDesat",
+                FieldKind::Decimal,
+            )
+            .with_help("LabelTonemappingDesatHelp"),
+            ConfigField::new(
+                "TonemappingPeak",
+                "LabelTonemappingPeak",
+                FieldKind::Decimal,
+            )
+            .with_help("LabelTonemappingPeakHelp"),
+            ConfigField::new(
+                "TonemappingParam",
+                "LabelTonemappingParam",
+                FieldKind::Decimal,
+            )
+            .with_help("LabelTonemappingParamHelp"),
+        ],
+    }
+}
+
+/// Throttling and segment deletion.
+fn throttling_section() -> ConfigSection {
+    ConfigSection {
+        title: "AllowFfmpegThrottling",
+        fields: vec![
+            ConfigField::new("EnableThrottling", "AllowFfmpegThrottling", FieldKind::Flag)
+                .with_help("AllowFfmpegThrottlingHelp"),
+            ConfigField::new(
+                "ThrottleDelaySeconds",
+                "LabelThrottleDelaySeconds",
+                FieldKind::Number,
+            )
+            .with_help("LabelThrottleDelaySecondsHelp"),
+            ConfigField::new(
+                "EnableSegmentDeletion",
+                "AllowSegmentDeletion",
+                FieldKind::Flag,
+            )
+            .with_help("AllowSegmentDeletionHelp"),
+            ConfigField::new(
+                "SegmentKeepSeconds",
+                "LabelSegmentKeepSeconds",
+                FieldKind::Number,
+            )
+            .with_help("LabelSegmentKeepSecondsHelp"),
+        ],
+    }
+}

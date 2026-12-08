@@ -151,6 +151,8 @@ mod music_entries;
 #[cfg(feature = "ssr")]
 mod music_rows;
 #[cfg(feature = "ssr")]
+mod network_settings;
+#[cfg(feature = "ssr")]
 mod page_error;
 #[cfg(feature = "ssr")]
 mod page_etag;
@@ -160,6 +162,8 @@ mod page_shell;
 mod pager;
 #[cfg(feature = "ssr")]
 mod person_card;
+#[cfg(feature = "ssr")]
+mod playback_settings;
 #[cfg(feature = "ssr")]
 mod playback_target;
 #[cfg(feature = "ssr")]

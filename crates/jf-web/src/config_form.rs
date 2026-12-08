@@ -16,6 +16,8 @@ pub enum FieldKind {
     Text,
     /// A whole number; anything else keeps the stored value.
     Number,
+    /// A number with decimals; anything else keeps the stored value.
+    Decimal,
     /// A checkbox.
     Flag,
     /// Values separated by commas, stored as a list of strings.
@@ -141,6 +143,7 @@ fn render_field(field: ConfigField, stored: Option<&Value>, text: Translations) 
         kind => {
             let (input_type, value) = match kind {
                 FieldKind::Number => ("number", stored.map(display_value).unwrap_or_default()),
+                FieldKind::Decimal => ("text", stored.map(display_value).unwrap_or_default()),
                 FieldKind::Megabits => ("number", stored.map(megabits_value).unwrap_or_default()),
                 FieldKind::Secret => ("password", String::new()),
                 FieldKind::List => ("text", stored.map(list_value).unwrap_or_default()),
@@ -278,6 +281,10 @@ pub fn apply(sections: &[ConfigSection], config: &mut Value, form: &PostedForm) 
             FieldKind::Secret => posted
                 .filter(|text| !text.is_empty())
                 .map(|text| Value::String(text.to_owned())),
+            FieldKind::Decimal => posted
+                .and_then(|text| text.trim().parse::<f64>().ok())
+                .filter(|number| number.is_finite())
+                .map(Value::from),
             FieldKind::Megabits => {
                 let megabits = posted
                     .map(str::trim)

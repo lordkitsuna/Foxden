@@ -1696,6 +1696,83 @@ async fn startup_wizard_sets_the_server_up(pool: PgPool) {
     );
 }
 
+/// The dashboard's playback settings (P15.13g): resume, streaming and
+/// transcoding saved into the server's and the encoding configuration.
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn dashboard_playback_settings(pool: PgPool) {
+    let f = fixture(pool.clone()).await;
+    sqlx::query("UPDATE users SET is_administrator = true WHERE username = 'erin'")
+        .execute(&pool)
+        .await
+        .expect("administrator");
+    let signed_in = send(
+        &f,
+        "POST",
+        "/web/login",
+        None,
+        Some("username=erin&password=secret"),
+    )
+    .await;
+    let cookie = cookies(&signed_in, "/web").join("; ");
+    let resume = page_text(&f, &cookie, "/web/dashboard/playback/resume").await;
+    assert!(
+        resume.contains("name=\"MinResumePct\" value=\"5\""),
+        "{resume}"
+    );
+    send(
+        &f,
+        "POST",
+        "/web/dashboard/playback/resume",
+        Some(&cookie),
+        Some("MinResumePct=10&MaxResumePct=85"),
+    )
+    .await;
+    send(
+        &f,
+        "POST",
+        "/web/dashboard/playback/streaming",
+        Some(&cookie),
+        Some("RemoteClientBitrateLimit=12.5"),
+    )
+    .await;
+    let server = f.config.server();
+    assert_eq!((server.min_resume_pct, server.max_resume_pct), (10, 85));
+    assert_eq!(server.remote_client_bitrate_limit, 12_500_000);
+    let transcoding = page_text(&f, &cookie, "/web/dashboard/playback/transcoding").await;
+    for expected in [
+        "name=\"EncoderPreset\"",
+        "name=\"DownMixAudioBoost\"",
+        "name=\"TonemappingAlgorithm\"",
+    ] {
+        assert!(transcoding.contains(expected), "{expected}: {transcoding}");
+    }
+    let saved = send(
+        &f,
+        "POST",
+        "/web/dashboard/playback/transcoding",
+        Some(&cookie),
+        Some("EncoderPreset=fast&DownMixAudioBoost=1.5&H264Crf=21&DownMixStereoAlgorithm=Rfc7845&TonemappingAlgorithm=hable"),
+    )
+    .await;
+    assert_eq!(location(&saved), "/web/dashboard/playback/transcoding");
+    let encoding = api_json(&f, &cookie, "/System/Configuration/encoding").await;
+    assert_eq!(encoding["EncoderPreset"], "fast");
+    assert_eq!(encoding["DownMixAudioBoost"], 1.5);
+    assert_eq!(encoding["H264Crf"], 21);
+    assert_eq!(encoding["DownMixStereoAlgorithm"], "Rfc7845");
+    assert_eq!(encoding["TonemappingAlgorithm"], "hable");
+    assert_eq!(encoding["EnableThrottling"], false, "unticked");
+    let missing = send(
+        &f,
+        "GET",
+        "/web/dashboard/playback/trickplay",
+        Some(&cookie),
+        None,
+    )
+    .await;
+    assert_eq!(missing.status(), StatusCode::NOT_FOUND);
+}
+
 /// The API's JSON answer to `path`, as the signed-in browser's user
 /// (the token from its cookies).
 async fn api_json(f: &Fixture, cookie: &str, path: &str) -> serde_json::Value {

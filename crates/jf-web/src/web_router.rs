@@ -159,6 +159,11 @@ fn dashboard_routes() -> Router<WebState> {
                 .post(server_settings_page::save_general),
         )
         .route(
+            &format!("{ROOT}/dashboard/playback/{{page}}"),
+            routing::get(server_settings_page::show_playback)
+                .post(server_settings_page::save_playback),
+        )
+        .route(
             &format!("{ROOT}/dashboard/networking"),
             routing::get(server_settings_page::show_networking)
                 .post(server_settings_page::save_networking),

@@ -4194,3 +4194,18 @@ commit hashes here; `git log --oneline` has them.
   after finishing; configuration and library restored); keys, settings,
   select, wasm-loads and libraries rerun.
 
+## P15.13g Playback settings
+- `/web/dashboard/playback/{transcoding|resume|streaming}`, as
+  jellyfin-web's pages, through `server_settings_page` and `config_form`:
+  Transcoding over the `encoding` named configuration with the keys our
+  ffmpeg jobs read (threads, preset, CRFs, deinterlacing, muxing queue,
+  fallback font; audio VBR, downmix boost and algorithm; software tone
+  mapping; throttling and segment deletion; hardware acceleration left
+  for Phase 16), Resume (the five thresholds) and Streaming (the remote
+  bit rate limit in Mbit/s) over `/System/Configuration`.
+- `config_form` gains decimal fields; the networking fields moved to
+  `network_settings`, the playback ones live in `playback_settings`.
+- Tests: `dashboard_playback_settings`; `.agent-tmp/web/playback-settings.mjs`
+  (each page changed, saved, reloaded, kept; configurations restored);
+  keys, settings, select, wasm-loads and server-settings rerun.
+

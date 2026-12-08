@@ -15,6 +15,9 @@ pub enum DashboardPage {
     Users,
     Libraries,
     Metadata,
+    Resume,
+    Streaming,
+    Transcoding,
 }
 
 /// One entry of the section list.
@@ -24,7 +27,7 @@ struct Entry {
     label: &'static str,
 }
 
-const ENTRIES: [Entry; 6] = [
+const ENTRIES: [Entry; 9] = [
     Entry {
         page: DashboardPage::Home,
         href: "web/dashboard",
@@ -54,6 +57,21 @@ const ENTRIES: [Entry; 6] = [
         page: DashboardPage::Metadata,
         href: "web/dashboard/libraries/metadata",
         label: "LabelMetadata",
+    },
+    Entry {
+        page: DashboardPage::Transcoding,
+        href: "web/dashboard/playback/transcoding",
+        label: "Transcoding",
+    },
+    Entry {
+        page: DashboardPage::Resume,
+        href: "web/dashboard/playback/resume",
+        label: "ButtonResume",
+    },
+    Entry {
+        page: DashboardPage::Streaming,
+        href: "web/dashboard/playback/streaming",
+        label: "TabStreaming",
     },
 ];
 
