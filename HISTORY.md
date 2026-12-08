@@ -3406,3 +3406,12 @@ commit hashes here; `git log --oneline` has them.
   FNV-1a, 304 on `If-None-Match`).
 - Throttled mobile link: the 300-poster page's HTML 109 → 24 KB, the
   WASM 158 → 75 KB, islands live 1.4 s → 0.53 s (ADR 0032).
+
+## P15.6d Live home page
+
+- The home page carries `data-live-socket`; `navigation.js` keeps one
+  WebSocket for such pages (keep-alive as asked by `ForceKeepAlive`) and
+  swaps the page in place 2 s after `UserDataChanged` or
+  `LibraryChanged`. Checked in Chrome: marking the resumed movie played
+  from another device removes Continue Watching without a reload.
+- P15.6 is done.

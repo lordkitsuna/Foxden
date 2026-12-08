@@ -482,6 +482,11 @@ async fn home_rows_follow_playback(pool: PgPool) {
     let home = text(send(&f, "GET", "/web/", Some(&cookie), None).await).await;
     assert!(home.contains("Recently Added in Movies"), "{home}");
     assert!(!home.contains("Continue Watching"), "nothing started yet");
+    let socket = format!("data-live-socket=\"socket?api_key={token}&amp;deviceId=");
+    assert!(
+        home.contains(&socket),
+        "the home page refreshes itself: {home}"
+    );
     let stop = Request::post("/Sessions/Playing/Stopped")
         .header(
             header::AUTHORIZATION,

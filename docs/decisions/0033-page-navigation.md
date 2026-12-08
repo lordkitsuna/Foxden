@@ -38,6 +38,15 @@ opens a library.
   network first with the 30 latest kept for offline use, dropped when
   the user signs out. The API and video streams are never cached.
 
+- Live refresh (P15.6d): a page with a `data-live-socket` element (the
+  home page) makes the script open the server's WebSocket
+  (`socket?api_key=&deviceId=`, as jellyfin-web does; the token is in
+  the page for this, as in the player's stream address), answer
+  `ForceKeepAlive` with `KeepAlive` at half the interval, and refresh the
+  page in place 2 s after `UserDataChanged` or `LibraryChanged` (not
+  while the tab is hidden). The socket closes when the user leaves the
+  page.
+
 ## Consequences
 
 Pages stay full HTML documents, so reloads, bookmarks and the first

@@ -26,6 +26,11 @@ pub async fn show(State(state): State<WebState>, caller: Caller) -> Result<Respo
     let sections = HomeSections::load(&state.api, &caller, &shell).await?;
     let views = shell.views.clone();
     let text = caller.translations();
+    // The page refreshes itself when the server reports a change of the
+    // user's data (`navigation.js`, over the WebSocket).
+    let live = caller
+        .token()
+        .map(|token| format!("socket?api_key={token}&deviceId={}", caller.device_id()));
     let body = move || {
         view! {
             <AppShell shell=shell>
@@ -37,6 +42,7 @@ pub async fn show(State(state): State<WebState>, caller: Caller) -> Result<Respo
                     </div>
                 </section>
                 <HomeRows sections=sections/>
+                {live.map(|socket| view! { <div hidden=true data-live-socket=socket></div> })}
             </AppShell>
             <script inner_html=LEGACY_LINKS></script>
         }

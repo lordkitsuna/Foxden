@@ -524,8 +524,9 @@ the home page: My Media, Continue Watching, Next Up and each library's
 latest items. P15.6b sizes card images per screen (`srcset`) and colours
 each card from its blurhash until the image arrives. P15.6c compresses
 text, JSON and WebAssembly (zstd, Brotli, gzip) and lets pages answer 304
-when unchanged.
+when unchanged. P15.6d refreshes the home page in place when the user's
+data changes on any device. The home screen (P15.6) is done.
 
 ## Next
-P15.6d: the home page refreshes when the server reports a change
-(`UserDataChanged` over the WebSocket).
+P15.7: library views (movies, TV, music) with sort and filter; paged
+and virtualized grids.

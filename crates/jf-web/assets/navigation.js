@@ -2,8 +2,10 @@
 // forms below web/ fetch the next page and swap its <main> in, keeping
 // the top bar, the drawer and the dock. A playing player island moves to
 // the dock instead of being dropped, and moves back when its page opens
-// again. Islands in the new content are hydrated. Also registers the
-// service worker. Everything degrades to plain links without it.
+// again. Islands in the new content are hydrated. A page that asks for it
+// (`data-live-socket`, the home page) is refreshed in place when the
+// server reports a change of the user's data. Also registers the service
+// worker. Everything degrades to plain links without it.
 (() => {
   const base = new URL(document.baseURI);
   const webRoot = new URL("web/", base);
@@ -63,6 +65,45 @@
     }
   }
 
+  // Live refresh: one WebSocket while a live page is shown.
+  let socket = null;
+  let keepAlive = null;
+  let refresh = null;
+  function live() {
+    const wanted = document.querySelector("main#content [data-live-socket]")?.dataset.liveSocket;
+    const address = wanted && new URL(wanted, document.baseURI);
+    if (address) address.protocol = address.protocol === "https:" ? "wss:" : "ws:";
+    if (socket && (!address || socket.url !== address.href)) {
+      socket.close();
+      socket = null;
+      clearInterval(keepAlive);
+    }
+    if (!address || socket) return;
+    socket = new WebSocket(address.href);
+    socket.addEventListener("message", (event) => {
+      let message;
+      try {
+        message = JSON.parse(event.data);
+      } catch {
+        return;
+      }
+      if (message.MessageType === "ForceKeepAlive") {
+        clearInterval(keepAlive);
+        const seconds = Number(message.Data) || 60;
+        keepAlive = setInterval(() => socket?.send('{"MessageType":"KeepAlive"}'), seconds * 500);
+      } else if (message.MessageType === "UserDataChanged" || message.MessageType === "LibraryChanged") {
+        clearTimeout(refresh);
+        refresh = setTimeout(() => {
+          if (!document.hidden) go(location.href, { replace: true, keepScroll: true });
+        }, 2000);
+      }
+    });
+    socket.addEventListener("close", () => {
+      clearInterval(keepAlive);
+      socket = null;
+    });
+  }
+
   function hydrate(main, page) {
     const islands = [...main.querySelectorAll("leptos-island")].filter((island) => !island.$$hydrated);
     if (!islands.length) return;
@@ -120,6 +161,7 @@
       }
       if (document.querySelector("#drawer:popover-open")) document.querySelector("#drawer").hidePopover();
       hydrate(next, page);
+      live();
     };
     if (document.startViewTransition) await document.startViewTransition(swap).updateCallbackDone;
     else swap();
@@ -151,6 +193,7 @@
   window.addEventListener("popstate", () => go(location.href, { replace: true, keepScroll: true }));
 
   for (const island of document.querySelectorAll("leptos-island")) island.$$hydrated = true;
+  live();
 
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register(new URL("web/sw.js", base), { scope: base.pathname }).catch(() => {});
