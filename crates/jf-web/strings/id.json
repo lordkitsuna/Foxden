@@ -1,6 +1,7 @@
 {
  "ButtonSignIn": "Masuk",
  "ButtonSignOut": "Sign out",
+ "ButtonUseQuickConnect": "Gunakan Koneksi Cepat",
  "HeaderLibraries": "Pustaka",
  "HeaderUser": "Pengguna",
  "Home": "Home",
@@ -10,5 +11,9 @@
  "LabelUser": "Pengguna",
  "Menu": "Menu",
  "MessageInvalidUser": "Username atau passwotd tidak valid. Coba lagi mblo.",
+ "QuickConnect": "Koneksi Cepat",
+ "QuickConnectAuthorizeCode": "Masukkan kode {0} untuk login",
+ "QuickConnectDeactivated": "Quick Connect dinonaktifkan sebelum permintaan login dapat disetujui",
+ "QuickConnectNotActive": "Quick Connect tidak aktif di server ini",
  "ValueMinutes": "{0} menit"
 }

@@ -1,6 +1,7 @@
 {
  "ButtonSignIn": "உள்நுழைக",
  "ButtonSignOut": "வெளியேறு",
+ "ButtonUseQuickConnect": "விரைவு இணைப்பைப் பயன்படுத்தவும்",
  "HeaderLibraries": "நூலகங்கள்",
  "HeaderUser": "பயனர்",
  "Home": "முகப்பு",
@@ -10,5 +11,9 @@
  "LabelUser": "பயனர்",
  "Menu": "பட்டியல்",
  "MessageInvalidUser": "தவறான பயனர்பெயர் அல்லது கடவுச்சொல். தயவுசெய்து மீண்டும் முயற்சி செய்க.",
+ "QuickConnect": "விரைவான இணைப்பு",
+ "QuickConnectAuthorizeCode": "உள்நுழைய {0} குறியீட்டை உள்ளிடவும்",
+ "QuickConnectDeactivated": "உள்நுழைவு கோரிக்கையை ஏற்கும் முன் விரைவு இணைப்பு செயலிழக்கப்பட்டது",
+ "QuickConnectNotActive": "இந்த சர்வரில் விரைவு இணைப்பு செயலில் இல்லை",
  "ValueMinutes": "{0} நிமிடம்"
 }

@@ -1,6 +1,7 @@
 {
  "ButtonSignIn": "Нэвтрэх",
  "ButtonSignOut": "Гарах",
+ "ButtonUseQuickConnect": "Quick Connect ашиглах",
  "HeaderLibraries": "Сангууд",
  "HeaderUser": "Хэрэглэгч",
  "Home": "Нүүр",
@@ -10,5 +11,8 @@
  "LabelUser": "Хэрэглэгч",
  "Menu": "Цэс",
  "MessageInvalidUser": "Хэрэглэгчийн нэр эсвэл нууц үг буруу байна. Дахин оролдоно уу.",
+ "QuickConnectAuthorizeCode": "Нэвтрэхийн тулд кодыг {0} оруулна уу",
+ "QuickConnectDeactivated": "Quick Connect нэвтрэх хүсэлт баталгаажуулахын өмнө идэвхгүй боллоо",
+ "QuickConnectNotActive": "Энэ сервер дээр Quick Connect идэвхгүй байна",
  "ValueMinutes": "{0} мин"
 }

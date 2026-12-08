@@ -1,6 +1,7 @@
 {
  "ButtonSignIn": "Log Ind",
  "ButtonSignOut": "Log ud",
+ "ButtonUseQuickConnect": "Brug Quick Connect",
  "HeaderLibraries": "Biblioteker",
  "HeaderUser": "Bruger",
  "Home": "Hjem",
@@ -10,5 +11,9 @@
  "LabelUser": "Bruger",
  "Menu": "Menu",
  "MessageInvalidUser": "Ukendt brugernavn eller adgangskode. Prøv igen.",
+ "QuickConnect": "Hurtig tilkobling",
+ "QuickConnectAuthorizeCode": "Angiv kode {0} for at logge ind",
+ "QuickConnectDeactivated": "Quick Connect blev deaktiveret før log ind anmodningen kunne blive godkendt",
+ "QuickConnectNotActive": "Quick Connect er ikke aktiveret på denne server",
  "ValueMinutes": "{0} minutter"
 }

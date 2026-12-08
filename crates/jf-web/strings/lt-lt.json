@@ -1,6 +1,7 @@
 {
  "ButtonSignIn": "Prisijungti",
  "ButtonSignOut": "Atsijungti",
+ "ButtonUseQuickConnect": "Naudoti Quick Connect",
  "HeaderLibraries": "Bibliotekos",
  "HeaderUser": "Naudotojas",
  "Home": "Pradinis",
@@ -10,5 +11,9 @@
  "LabelUser": "Naudotojas",
  "Menu": "Meniu",
  "MessageInvalidUser": "Netinkamas prisijungimo vardas arba slaptažodis. Bandykite dar kartą.",
+ "QuickConnect": "Quick Connect",
+ "QuickConnectAuthorizeCode": "Norėdami prisijungti, įveskite kodą {0}",
+ "QuickConnectDeactivated": "„Quick Connect“ buvo deaktyvuota prieš patvirtinant prisijungimo užklausą",
+ "QuickConnectNotActive": "„Quick Connect“ šiame serveryje nėra aktyvus",
  "ValueMinutes": "{0} min"
 }

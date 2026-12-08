@@ -1,6 +1,7 @@
 {
  "ButtonSignIn": "Innskráning",
  "ButtonSignOut": "Útskráning",
+ "ButtonUseQuickConnect": "Nota hraðtengingu",
  "HeaderUser": "Notandi",
  "Home": "Heim",
  "LabelPassword": "Lykilorð"

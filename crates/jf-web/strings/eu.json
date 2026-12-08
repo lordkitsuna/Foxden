@@ -1,6 +1,7 @@
 {
  "ButtonSignIn": "Saioa hasi",
  "ButtonSignOut": "Deskonektatu",
+ "ButtonUseQuickConnect": "Konexio azkarra erabili",
  "HeaderLibraries": "Liburutegiak",
  "HeaderUser": "Erabiltzailea",
  "Home": "Hasiera",
@@ -10,5 +11,9 @@
  "LabelUser": "Erabiltzailea",
  "Menu": "Menua",
  "MessageInvalidUser": "Erabiltzailea edo pasahitza baliogabeak. Mesedez, saiatu berriro.",
+ "QuickConnect": "Konexio azkarra",
+ "QuickConnectAuthorizeCode": "Sartu {0} kodea saioa hasteko",
+ "QuickConnectDeactivated": "Konexio azkarra saioa hasteko eskaera onartu baino lehen desaktibatu zen",
+ "QuickConnectNotActive": "Konexio azkarra ez dago aktibatuta zerbitzari honetan",
  "ValueMinutes": "{0} min"
 }

@@ -1,6 +1,7 @@
 {
  "ButtonSignIn": "Вход",
  "ButtonSignOut": "Изход",
+ "ButtonUseQuickConnect": "Бързо свързване",
  "HeaderLibraries": "Библиотеки",
  "HeaderUser": "Потребител",
  "Home": "Начало",
@@ -10,5 +11,9 @@
  "LabelUser": "Потребител",
  "Menu": "Меню",
  "MessageInvalidUser": "Невалидно потребителско име или парола. Моля, опитайте отново.",
+ "QuickConnect": "Бърза Връзка",
+ "QuickConnectAuthorizeCode": "Въведете code {0}, за да влезете",
+ "QuickConnectDeactivated": "Бърза Връзка беше деактивирана преди заявката за вход да бъде одобрена",
+ "QuickConnectNotActive": "Бърза Връзка не е активирана на този сървър",
  "ValueMinutes": "{0} минути"
 }

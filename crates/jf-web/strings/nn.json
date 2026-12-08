@@ -1,10 +1,14 @@
 {
  "ButtonSignIn": "Logg inn",
  "ButtonSignOut": "Logg ut",
+ "ButtonUseQuickConnect": "Bruk rask tilkopling",
  "HeaderLibraries": "Bibliotek",
  "HeaderUser": "Brukar",
  "Home": "Heim",
  "LabelPassword": "Passord",
  "LabelUser": "Brukar",
+ "QuickConnect": "Hurtigtilkopling",
+ "QuickConnectAuthorizeCode": "Skriv inn kode {0} for å logge inn",
+ "QuickConnectDeactivated": "Hurtigtilkopling blei deaktivert før innloggingsførespurnaden kunne godkjennast",
  "ValueMinutes": "{0} minutt"
 }

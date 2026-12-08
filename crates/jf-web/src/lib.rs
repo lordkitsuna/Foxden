@@ -2,6 +2,8 @@
 //! (feature `ssr`, an axum router jf-server nests) and the interactive
 //! parts as WASM islands (feature `hydrate`, `cargo xtask web-build`).
 
+mod browser_api;
+mod playback_report;
 mod poster_grid;
 mod video_player;
 
@@ -28,6 +30,8 @@ mod library_page;
 #[cfg(feature = "ssr")]
 mod library_tile;
 #[cfg(feature = "ssr")]
+mod login_form;
+#[cfg(feature = "ssr")]
 mod login_page;
 #[cfg(feature = "ssr")]
 mod page_error;
@@ -35,6 +39,8 @@ mod page_error;
 mod page_shell;
 #[cfg(feature = "ssr")]
 mod poster_card;
+#[cfg(feature = "ssr")]
+mod quick_connect_page;
 #[cfg(feature = "ssr")]
 mod shell_data;
 #[cfg(feature = "ssr")]

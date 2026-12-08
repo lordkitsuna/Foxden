@@ -1,6 +1,7 @@
 {
  "ButtonSignIn": "Войти",
  "ButtonSignOut": "Выйти",
+ "ButtonUseQuickConnect": "Использовать быстрое подключение",
  "HeaderLibraries": "Медиатеки",
  "HeaderUser": "Пользователь",
  "Home": "Главная",
@@ -10,5 +11,9 @@
  "LabelUser": "Пользователь",
  "Menu": "Меню",
  "MessageInvalidUser": "Недопустимое имя пользователя или пароль. Повторите попытку.",
+ "QuickConnect": "Быстрое подключение",
+ "QuickConnectAuthorizeCode": "Введите код {0} для входа",
+ "QuickConnectDeactivated": "Быстрое подключение было деактивировано до утверждения запроса на вход",
+ "QuickConnectNotActive": "Быстрое подключение неактивно на данном сервере",
  "ValueMinutes": "{0} мин"
 }

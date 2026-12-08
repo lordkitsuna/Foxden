@@ -1,6 +1,7 @@
 {
  "ButtonSignIn": "Logg inn",
  "ButtonSignOut": "Logg ut",
+ "ButtonUseQuickConnect": "Bruk hurtigkobling",
  "HeaderLibraries": "Bibliotek",
  "HeaderUser": "Bruker",
  "Home": "Hjem",
@@ -10,5 +11,9 @@
  "LabelUser": "Bruker",
  "Menu": "Meny",
  "MessageInvalidUser": "Ugyldig brukernavn eller passord. Vennligst prøv igjen.",
+ "QuickConnect": "Hurtigkobling",
+ "QuickConnectAuthorizeCode": "Skriv inn kode {0} for å logge inn",
+ "QuickConnectDeactivated": "Hurtigkobling ble deaktivert før påloggingsforespørselen kunne godkjennes",
+ "QuickConnectNotActive": "Hurtigkobling er ikke aktivert på denne serveren",
  "ValueMinutes": "{0} minutter"
 }

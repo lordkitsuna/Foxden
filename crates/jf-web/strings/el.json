@@ -1,6 +1,7 @@
 {
  "ButtonSignIn": "Είσοδος",
  "ButtonSignOut": "Έξοδος",
+ "ButtonUseQuickConnect": "Χρήση Γρήγορης Σύνδεσης",
  "HeaderLibraries": "Βιβλιοθήκες",
  "HeaderUser": "Χρήστης",
  "Home": "Αρχική",
@@ -10,5 +11,9 @@
  "LabelUser": "Χρήστης",
  "Menu": "Μενού",
  "MessageInvalidUser": "Μη έγκυρο όνομα ή κωδικός. Παρακαλώ προσπαθήστε ξανά.",
+ "QuickConnect": "Γρήγορη σύνδεση",
+ "QuickConnectAuthorizeCode": "Εισάγετε τον κωδικό {0} για να συνδεθείτε",
+ "QuickConnectDeactivated": "Το Quick Connect απενεργοποιήθηκε πριν εγκριθεί το αίτημα σύνδεσης",
+ "QuickConnectNotActive": "Το Quick Connect δεν είναι ενεργό σε αυτόν τον διακομιστή",
  "ValueMinutes": "{0} λεπτά"
 }

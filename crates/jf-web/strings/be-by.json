@@ -1,6 +1,7 @@
 {
  "ButtonSignIn": "Увайсці",
  "ButtonSignOut": "Выйсці",
+ "ButtonUseQuickConnect": "Выкарыстаць Quick Connect",
  "HeaderLibraries": "Медыятэкі",
  "HeaderUser": "Карыстальнік",
  "Home": "Галоўная",
@@ -10,5 +11,9 @@
  "LabelUser": "Карыстальнік",
  "Menu": "Меню",
  "MessageInvalidUser": "Няправільнае імя карыстальніка або пароль. Калі ласка, паспрабуйце яшчэ раз.",
+ "QuickConnect": "Функцыя Quick Connect",
+ "QuickConnectAuthorizeCode": "Каб увайсці, увядзіце код {0}",
+ "QuickConnectDeactivated": "Хуткае падключэнне было дэактывавана да таго, як запыт на ўваход мог быць ухвалены",
+ "QuickConnectNotActive": "Quick Connec не актыўнае на гэтым серверы",
  "ValueMinutes": "{0} хвілін"
 }

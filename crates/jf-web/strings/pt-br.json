@@ -1,6 +1,7 @@
 {
  "ButtonSignIn": "Entrar",
  "ButtonSignOut": "Sair",
+ "ButtonUseQuickConnect": "Usar Quick Connect",
  "HeaderLibraries": "Bibliotecas",
  "HeaderUser": "Usuário",
  "Home": "Início",
@@ -10,5 +11,9 @@
  "LabelUser": "Usuário",
  "Menu": "Menu",
  "MessageInvalidUser": "Usuário ou senha inválidos. Por favor, tente novamente.",
+ "QuickConnect": "Conexão rápida",
+ "QuickConnectAuthorizeCode": "Inserir código {0} para entrar",
+ "QuickConnectDeactivated": "O Quick Connect foi desativado antes que a solicitação de login fosse aprovada",
+ "QuickConnectNotActive": "Quick Connect não está ativo nesse servidor",
  "ValueMinutes": "{0} min"
 }

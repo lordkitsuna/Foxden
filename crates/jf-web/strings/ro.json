@@ -1,6 +1,7 @@
 {
  "ButtonSignIn": "Autentificare",
  "ButtonSignOut": "Delogare",
+ "ButtonUseQuickConnect": "Folosește conectarea rapidă",
  "HeaderLibraries": "Biblioteci",
  "HeaderUser": "Utilizator",
  "Home": "Acasă",
@@ -10,5 +11,9 @@
  "LabelUser": "Utilizator",
  "Menu": "Meniu",
  "MessageInvalidUser": "Nume de utilizator sau parola incorecte. Vă rugăm să încercați din nou.",
+ "QuickConnect": "Conectare rapidă",
+ "QuickConnectAuthorizeCode": "Introduceți codul {0} pentru autentificare",
+ "QuickConnectDeactivated": "Conectare Rapidă a fost dezactivată înainte ca solicitarea de conectare să poată fi aprobată",
+ "QuickConnectNotActive": "Conectare Rapidă nu este activă pe acest server",
  "ValueMinutes": "{0} min"
 }

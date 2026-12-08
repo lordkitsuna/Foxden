@@ -1,6 +1,7 @@
 {
  "ButtonSignIn": "Kıru",
  "ButtonSignOut": "Şyğu",
+ "ButtonUseQuickConnect": "Jyldam qosyludy paidalanu",
  "HeaderLibraries": "Tasyğyşhanalar",
  "HeaderUser": "Paidalanuşy",
  "Home": "Basqy",
@@ -10,5 +11,9 @@
  "LabelUser": "Paidalanuşy",
  "Menu": "Mäzır",
  "MessageInvalidUser": "Jaramsyz paidalanuşy aty nemese paröl. Ärekettı qaitalañyz.",
+ "QuickConnect": "Jyldam qosylu",
+ "QuickConnectAuthorizeCode": "Kıru üşın {0} kodyn engızıñız",
+ "QuickConnectDeactivated": "Kıru saualy bekıtılu mümkın bolmastai, Jyldam qosylu ajyratyldy",
+ "QuickConnectNotActive": "Būl serverde Jyldam qosylu belsendı emes",
  "ValueMinutes": "{0} min"
 }

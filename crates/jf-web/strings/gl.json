@@ -1,6 +1,7 @@
 {
  "ButtonSignIn": "Acceder",
  "ButtonSignOut": "Pechar sesión",
+ "ButtonUseQuickConnect": "Usar Conexión rápida",
  "HeaderLibraries": "Bibliotecas",
  "HeaderUser": "Usuario",
  "Home": "Inicio",
@@ -8,5 +9,6 @@
  "LabelSize": "Tamaño",
  "LabelUser": "Usuario",
  "Menu": "Menú",
+ "QuickConnect": "Ligazón Rápida",
  "ValueMinutes": "{0} min"
 }

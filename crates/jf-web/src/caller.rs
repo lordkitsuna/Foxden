@@ -8,6 +8,7 @@ use std::convert::Infallible;
 use axum::extract::FromRequestParts;
 use axum::http::Extensions;
 use axum::http::HeaderMap;
+use axum::http::HeaderValue;
 use axum::http::header;
 use axum::http::request::Parts;
 use uuid::Uuid;
@@ -19,6 +20,8 @@ use crate::translations::Translations;
 pub const TOKEN_COOKIE: &str = "jf_token";
 /// The cookie naming the language the browser chose (our settings page).
 pub const LANGUAGE_COOKIE: &str = "jf_language";
+/// The cookie holding a pending Quick Connect secret.
+pub const QUICK_CONNECT_COOKIE: &str = "jf_quick_connect";
 /// The cookie naming the theme version the browser has cached.
 pub const THEME_COOKIE: &str = "jf_theme";
 /// The cookie holding the browser's device id.
@@ -36,6 +39,7 @@ pub struct Caller {
     /// The theme version the browser says it has cached.
     cached_theme: Option<String>,
     translations: Translations,
+    quick_connect_secret: Option<String>,
     extensions: Extensions,
 }
 
@@ -53,6 +57,11 @@ impl Caller {
     /// The page's language and strings.
     pub fn translations(&self) -> Translations {
         self.translations
+    }
+
+    /// The Quick Connect secret this browser waits on, if any.
+    pub fn quick_connect_secret(&self) -> Option<&str> {
+        self.quick_connect_secret.as_deref()
     }
 
     pub fn token(&self) -> Option<&str> {
@@ -98,6 +107,8 @@ impl<S: Send + Sync> FromRequestParts<S> for Caller {
             base,
             token,
             device_id,
+            quick_connect_secret: cookie(&parts.headers, QUICK_CONNECT_COOKIE)
+                .filter(|secret| is_header_safe(secret)),
             cached_theme: cookie(&parts.headers, THEME_COOKIE),
             translations: Translations::choose(
                 cookie(&parts.headers, LANGUAGE_COOKIE).as_deref(),
@@ -109,6 +120,14 @@ impl<S: Send + Sync> FromRequestParts<S> for Caller {
             extensions: parts.extensions.clone(),
         })
     }
+}
+
+/// A `Set-Cookie` value for the web client's path.
+pub fn cookie_header(base: &BasePath, name: &str, value: &str, max_age: u32) -> HeaderValue {
+    let path = base.web("");
+    let path = path.trim_end_matches('/');
+    let text = format!("{name}={value}; Path={path}; Max-Age={max_age}; HttpOnly; SameSite=Lax");
+    HeaderValue::from_str(&text).expect("cookie values are header-safe")
 }
 
 /// The value of cookie `name`, if sent.

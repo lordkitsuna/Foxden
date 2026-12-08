@@ -1,6 +1,7 @@
 {
  "ButtonSignIn": "سائن ان",
  "ButtonSignOut": "باہر جائیں",
+ "ButtonUseQuickConnect": "کوئیک کنیکٹ استعمال کریں",
  "HeaderLibraries": "لائبریریاں",
  "HeaderUser": "صارف",
  "Home": "گھر",
@@ -10,5 +11,9 @@
  "LabelUser": "صارف",
  "Menu": "مینو",
  "MessageInvalidUser": "غلط صارف نام یا پاس ورڈ. دوبارہ کوشش کریں.",
+ "QuickConnect": "کوئیک کنیکٹ",
+ "QuickConnectAuthorizeCode": "لاگ ان کرنے کے لیے کوڈ {0} درج کریں",
+ "QuickConnectDeactivated": "لوگ۔اِن کی درخواست منظور ہونے سے پہلے کوئیک کنیکٹ کو غیر فعال کر دیا گیا تھا",
+ "QuickConnectNotActive": "کوئیک کنیکٹ اس سرور پر فعال نہیں ہے",
  "ValueMinutes": "{0} منٹ"
 }

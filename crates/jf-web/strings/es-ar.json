@@ -1,6 +1,7 @@
 {
  "ButtonSignIn": "Iniciar sesión",
  "ButtonSignOut": "Cerrar sesión",
+ "ButtonUseQuickConnect": "Utilizar conexión rápida",
  "HeaderLibraries": "Bibliotecas",
  "HeaderUser": "Usuario",
  "Home": "Inicio",
@@ -10,5 +11,9 @@
  "LabelUser": "Usuario",
  "Menu": "Menú",
  "MessageInvalidUser": "Usuario y/o contraseña no válido(s). Probá de nuevo.",
+ "QuickConnect": "Conexión rápida",
+ "QuickConnectAuthorizeCode": "Ingresá el código {0} para iniciar sesión",
+ "QuickConnectDeactivated": "La conexión rápida se desactivó antes de que se pudiera aprobar la solicitud de inicio de sesión",
+ "QuickConnectNotActive": "La conexión rápida no está activa en este servidor",
  "ValueMinutes": "{0} min"
 }

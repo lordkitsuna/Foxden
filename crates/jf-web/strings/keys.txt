@@ -1,5 +1,6 @@
 ButtonSignIn
 ButtonSignOut
+ButtonUseQuickConnect
 HeaderLibraries
 HeaderUser
 Home
@@ -9,4 +10,8 @@ LabelSize
 LabelUser
 Menu
 MessageInvalidUser
+QuickConnect
+QuickConnectAuthorizeCode
+QuickConnectDeactivated
+QuickConnectNotActive
 ValueMinutes

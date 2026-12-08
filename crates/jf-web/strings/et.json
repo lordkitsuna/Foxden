@@ -1,6 +1,7 @@
 {
  "ButtonSignIn": "Logi sisse",
  "ButtonSignOut": "Logi välja",
+ "ButtonUseQuickConnect": "Kasuta kiirühendamist",
  "HeaderLibraries": "Meediakogud",
  "HeaderUser": "Kasutaja",
  "Home": "Avakuva",
@@ -10,5 +11,9 @@
  "LabelUser": "Kasutaja",
  "Menu": "Menüü",
  "MessageInvalidUser": "Vale kasutajanimi või parool. Palun proovi uuesti.",
+ "QuickConnect": "Kiirühendumine",
+ "QuickConnectAuthorizeCode": "Sisesta sisselogimiseks kood {0}",
+ "QuickConnectDeactivated": "Kiirühendumine lõpetati enne, kui sisselogimise taotlus kinnitati",
+ "QuickConnectNotActive": "Kiirühendumine pole selles serveris aktiveeritud",
  "ValueMinutes": "{0} min"
 }

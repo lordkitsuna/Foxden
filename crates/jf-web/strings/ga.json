@@ -1,6 +1,7 @@
 {
  "ButtonSignIn": "Sínigh isteach",
  "ButtonSignOut": "Sínigh Amach",
+ "ButtonUseQuickConnect": "Úsáid Ceangal Tapa",
  "HeaderLibraries": "Leabharlanna",
  "HeaderUser": "Úsáideoir",
  "Home": "Baile",
@@ -10,5 +11,9 @@
  "LabelUser": "Úsáideoir",
  "Menu": "Clár",
  "MessageInvalidUser": "Ainm úsáideora nó pasfhocal neamhbhailí. Bain triail eile as.",
+ "QuickConnect": "Ceangal Tapa",
+ "QuickConnectAuthorizeCode": "Iontráil cód {0} chun logáil isteach",
+ "QuickConnectDeactivated": "Díghníomhachtaíodh Quick Connect sula bhféadfaí an t-iarratas logála isteach a cheadú",
+ "QuickConnectNotActive": "Níl Quick Connect gníomhach ar an bhfreastalaí seo",
  "ValueMinutes": "{0} nóiméad"
 }

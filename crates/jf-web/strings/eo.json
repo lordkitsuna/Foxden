@@ -1,6 +1,7 @@
 {
  "ButtonSignIn": "Ensaluto",
  "ButtonSignOut": "Elsaluto",
+ "ButtonUseQuickConnect": "Uzi Rapidan Konekton",
  "HeaderLibraries": "Plurmeditekoj",
  "HeaderUser": "Uzanto",
  "Home": "Hejmo",
@@ -10,5 +11,9 @@
  "LabelUser": "Uzanto",
  "Menu": "Menuo",
  "MessageInvalidUser": "Nevalida uzantnomo aŭ pasvorto. Provi denove.",
+ "QuickConnect": "Rapida Konekto",
+ "QuickConnectAuthorizeCode": "Entajpi kodon {0} por ensaluti",
+ "QuickConnectDeactivated": "Rapida Konekto estis malaktivigita antaŭ ol la ensaluta peto povus esti aprobita",
+ "QuickConnectNotActive": "Rapida Konekto ne estas aktiva en ĉi tiu servilo",
  "ValueMinutes": "{0} min"
 }

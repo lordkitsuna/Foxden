@@ -517,9 +517,13 @@ shell (top bar, library drawer, user menu; no script needed). P15.4c
 translates the pages with jellyfin-web's strings in the browser's
 language. P15.4d swaps pages in place (a playing video moves to a corner
 dock and keeps playing) and adds a service worker for offline pages and
-cached images (ADR 0033). The app shell (P15.4) is done.
+cached images (ADR 0033). The app shell (P15.4) is done. P15.5 adds the
+islands' API client, sign-in that returns to the page asked for, and
+Quick Connect, all without script on the sign-in pages.
 
 ## Next
-P15.5: the data layer: server-side reads (done through the API router,
-ADR 0032), the islands' API client over `jf-model`, server selection
-and sign-in details (remember me, Quick Connect).
+P15.6: home screen sections (Continue Watching, Next Up, latest per
+library), cards; images as `<picture>` with JXL, WebP and JPEG sources
+sized per card, blurhash placeholders, lazy loading; ETag,
+`Cache-Control` and Brotli (from P20.2/P20.3); refresh on
+`UserDataChanged`.

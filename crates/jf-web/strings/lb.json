@@ -1,6 +1,7 @@
 {
  "ButtonSignIn": "Umellen",
  "ButtonSignOut": "Ofmellen",
+ "ButtonUseQuickConnect": "QuickConnect benotzen",
  "HeaderLibraries": "Bibliothéiken",
  "HeaderUser": "Benotzer",
  "Home": "Accueil",
@@ -10,5 +11,9 @@
  "LabelUser": "Benotzer",
  "Menu": "Menü",
  "MessageInvalidUser": "Ongëltegen Benotzer.",
+ "QuickConnect": "QuickConnect",
+ "QuickConnectAuthorizeCode": "QuickConnect-Autorisatiounscode",
+ "QuickConnectDeactivated": "QuickConnect ass deaktivéiert",
+ "QuickConnectNotActive": "QuickConnect ass net aktiv",
  "ValueMinutes": "Minutten"
 }

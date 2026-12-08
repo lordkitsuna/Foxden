@@ -1,6 +1,7 @@
 {
  "ButtonSignIn": "Logga in",
  "ButtonSignOut": "Logga ut",
+ "ButtonUseQuickConnect": "Använd snabbanslutning",
  "HeaderLibraries": "Bibliotek",
  "HeaderUser": "Användare",
  "Home": "Hem",
@@ -10,5 +11,9 @@
  "LabelUser": "Användare",
  "Menu": "Meny",
  "MessageInvalidUser": "Felaktigt användarnamn eller lösenord. Försök igen.",
+ "QuickConnect": "Snabbanslutning",
+ "QuickConnectAuthorizeCode": "Ange kod {0} för att logga in",
+ "QuickConnectDeactivated": "Snabbanslutning inaktiverades innan inloggningsförsöket kunde godkännas",
+ "QuickConnectNotActive": "Snabbanslutning är inte aktiverat på denna server",
  "ValueMinutes": "{0} min"
 }

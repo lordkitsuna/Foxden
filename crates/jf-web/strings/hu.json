@@ -1,6 +1,7 @@
 {
  "ButtonSignIn": "Bejelentkezés",
  "ButtonSignOut": "Kijelentkezés",
+ "ButtonUseQuickConnect": "Gyors kapcsolódás használata",
  "HeaderLibraries": "Médiatárak",
  "HeaderUser": "Felhasználó",
  "Home": "Kezdőlap",
@@ -10,5 +11,9 @@
  "LabelUser": "Felhasználó",
  "Menu": "Menü",
  "MessageInvalidUser": "Érvénytelen felhasználónév vagy jelszó. Kérlek próbáld újra.",
+ "QuickConnect": "Gyors csatlakozás",
+ "QuickConnectAuthorizeCode": "Írd be a(z) {0} kódot a bejelentkezéshez",
+ "QuickConnectDeactivated": "A gyors csatlakozás letiltásra került a belépési kérés engedélyezése előtt",
+ "QuickConnectNotActive": "A gyors csatlakozás nem engedélyezett ezen a szerveren",
  "ValueMinutes": "{0} perc"
 }

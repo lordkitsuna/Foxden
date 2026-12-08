@@ -1,6 +1,7 @@
 {
  "ButtonSignIn": "Kirjaudu sisään",
  "ButtonSignOut": "Kirjaudu ulos",
+ "ButtonUseQuickConnect": "Käytä Pikayhdistystä",
  "HeaderLibraries": "Kirjastot",
  "HeaderUser": "Käyttäjä",
  "Home": "Aloitusnäyttö",
@@ -10,5 +11,9 @@
  "LabelUser": "Käyttäjä",
  "Menu": "Valikko",
  "MessageInvalidUser": "Väärä käyttäjätunnus tai salasana. Yritä uudelleen.",
+ "QuickConnect": "Pikayhdistys",
+ "QuickConnectAuthorizeCode": "Kirjaudu syöttämällä koodi {0}",
+ "QuickConnectDeactivated": "Pikayhdistys katkaistiin ennen kirjautumispyynnön hyväksymistä",
+ "QuickConnectNotActive": "Pikayhdistys ei ole tällä palvelimella käytössä",
  "ValueMinutes": "{0} min"
 }

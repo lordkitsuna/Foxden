@@ -1,6 +1,7 @@
 {
  "ButtonSignIn": "Zaloguj się",
  "ButtonSignOut": "Wyloguj się",
+ "ButtonUseQuickConnect": "Użyj szybkiego łączenia",
  "HeaderLibraries": "Biblioteki",
  "HeaderUser": "Użytkownik",
  "Home": "Start",
@@ -10,5 +11,9 @@
  "LabelUser": "Użytkownik",
  "Menu": "Menu",
  "MessageInvalidUser": "Nieprawidłowa nazwa użytkownika lub hasło. Spróbuj ponownie.",
+ "QuickConnect": "Szybkie łączenie",
+ "QuickConnectAuthorizeCode": "Wpisz kod {0}, aby się zalogować",
+ "QuickConnectDeactivated": "Szybkie łączenie zostało wyłączone zanim żądanie logowania zostało zatwierdzone",
+ "QuickConnectNotActive": "Szybkie łączenie nie jest aktywne na tym serwerze",
  "ValueMinutes": "{0} min"
 }

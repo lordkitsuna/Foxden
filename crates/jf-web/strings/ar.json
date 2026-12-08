@@ -1,6 +1,7 @@
 {
  "ButtonSignIn": "تسجيل الدخول",
  "ButtonSignOut": "تسجيل الخروج",
+ "ButtonUseQuickConnect": "استخدم الاتصال السريع",
  "HeaderLibraries": "المكتبات",
  "HeaderUser": "المستخدم",
  "Home": "الصفحة الرئيسية",
@@ -10,5 +11,9 @@
  "LabelUser": "المستخدم",
  "Menu": "القائمة",
  "MessageInvalidUser": "اسم المستخدم أو كلمة السر غير صحيحة. الرجاء المحاولة مرة أخرى.",
+ "QuickConnect": "الاتصال السريع",
+ "QuickConnectAuthorizeCode": "أدخل الرمز {0} لتسجيل الدخول",
+ "QuickConnectDeactivated": "تم إلغاء تنشيط Quick Connect قبل الموافقة على طلب تسجيل الدخول",
+ "QuickConnectNotActive": "Quick Connect غير نشط على هذا الخادم",
  "ValueMinutes": "{0} دقيقة/دقائق"
 }

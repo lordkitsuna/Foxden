@@ -1,6 +1,7 @@
 {
  "ButtonSignIn": "Přihlásit se",
  "ButtonSignOut": "Odhlásit se",
+ "ButtonUseQuickConnect": "Použít rychlé připojení",
  "HeaderLibraries": "Knihovny",
  "HeaderUser": "Uživatel",
  "Home": "Domovská obrazovka",
@@ -10,5 +11,9 @@
  "LabelUser": "Uživatel",
  "Menu": "Nabídka",
  "MessageInvalidUser": "Neplatné uživatelské jméno nebo heslo. Zkuste znovu.",
+ "QuickConnect": "Rychlé připojení",
+ "QuickConnectAuthorizeCode": "Pro přihlášení zadejte kód {0}",
+ "QuickConnectDeactivated": "Rychlé připojení bylo vypnuto dříve, než mohl být požadavek schválen",
+ "QuickConnectNotActive": "Rychlé připojení k tomuto serveru není povoleno",
  "ValueMinutes": "{0} min"
 }

@@ -14,6 +14,7 @@ use uuid::Uuid;
 
 use crate::api_client::ApiFailure;
 use crate::app_shell::AppShell;
+use crate::browser_api::BrowserApi;
 use crate::caller::Caller;
 use crate::item_hero::ItemHero;
 use crate::page_error::PageError;
@@ -80,7 +81,7 @@ fn playback_target(item: &BaseItemDto, token: &str, authorization: String) -> Pl
     PlaybackTarget {
         stream_url: format!("Videos/{id}/stream?static=true&mediaSourceId={id}&api_key={token}"),
         play_session_id: Uuid::new_v4().simple().to_string(),
-        authorization,
+        api: BrowserApi::new(authorization),
         start_ticks: item
             .user_data
             .as_ref()

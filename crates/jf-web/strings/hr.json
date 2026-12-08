@@ -1,6 +1,7 @@
 {
  "ButtonSignIn": "Prijava",
  "ButtonSignOut": "Odjava",
+ "ButtonUseQuickConnect": "Omogući brzo povezivanje",
  "HeaderLibraries": "Biblioteke",
  "HeaderUser": "Korisnik",
  "Home": "Početna",
@@ -10,5 +11,9 @@
  "LabelUser": "Korisnik",
  "Menu": "Meni",
  "MessageInvalidUser": "Pogrešno korisničko ime ili lozinka. Molim, pokušajte ponovo.",
+ "QuickConnect": "Brzo povezivanje",
+ "QuickConnectAuthorizeCode": "Unesite kod {0} za prijavu",
+ "QuickConnectDeactivated": "Quick Connect je deaktiviran prije nego što je zahtjev za prijavu mogao biti odobren",
+ "QuickConnectNotActive": "Quick Connect nije aktivan na ovom serveru",
  "ValueMinutes": "{0} minuta"
 }

@@ -1,6 +1,7 @@
 {
  "ButtonSignIn": "Пријава",
  "ButtonSignOut": "Одјава",
+ "ButtonUseQuickConnect": "Користи брзо повезивање",
  "HeaderLibraries": "Библиотеке",
  "HeaderUser": "Корисник",
  "Home": "Почетна",
@@ -10,5 +11,9 @@
  "LabelUser": "Корисник",
  "Menu": "Мени",
  "MessageInvalidUser": "Погрешно корисничко име или лозинка. Покушајте поново.",
+ "QuickConnect": "Брзо повезивање",
+ "QuickConnectAuthorizeCode": "Унесите код {0} да бисте се пријавили",
+ "QuickConnectDeactivated": "Брзо повезивање је било деактивирано пре него што је захтев за пријаву могао да буде одобрен",
+ "QuickConnectNotActive": "Брзо повезивање није активно на овом серверу",
  "ValueMinutes": "{0} минута"
 }

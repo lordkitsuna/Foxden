@@ -1,6 +1,7 @@
 {
  "ButtonSignIn": "Mag-sign In",
  "ButtonSignOut": "Mag-sign Out",
+ "ButtonUseQuickConnect": "Gamitin ang Quick Connect",
  "HeaderLibraries": "Mga Library",
  "HeaderUser": "user",
  "Home": "Home",
@@ -10,5 +11,9 @@
  "LabelUser": "User",
  "Menu": "Menu",
  "MessageInvalidUser": "Di-wastong username o password. Pakisubukang muli.",
+ "QuickConnect": "Quick Connect",
+ "QuickConnectAuthorizeCode": "Ipasok ang code {0} upang mag-login",
+ "QuickConnectDeactivated": "Na-deactivate ang Quick Connect bago maaprubahan ang kahilingan sa pag-log in",
+ "QuickConnectNotActive": "Ang Quick Connect ay hindi aktibo sa server na ito",
  "ValueMinutes": "{0} (na) minuto"
 }

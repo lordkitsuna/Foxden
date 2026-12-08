@@ -1214,8 +1214,10 @@ memory, a modern feel.
   - P15.4d Navigation that keeps islands alive (our own page swapper with
     a dock for a playing player, ADR 0033; not Leptos's islands router)
     and the service worker.
-- P15.5 Data layer: server-side reads through the API services; island API
-  client over `jf-model` (gloo-net), auth/server selection.
+- P15.5 Data layer: server-side reads through the API router (ADR 0032);
+  the islands' API client (web-sys fetch, small report structs rather
+  than `jf-model` DTOs, for package size); sign-in that returns to the
+  page asked for, and Quick Connect without script.
 - P15.6 Home screen sections, cards; images as `<picture>` with JXL, WebP
   and JPEG sources sized per card (`srcset`), blurhash placeholders, lazy
   loading; caching (ETag, `Cache-Control`) and Brotli from P20.2/P20.3

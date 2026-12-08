@@ -1,6 +1,7 @@
 {
  "ButtonSignIn": "Đăng nhập",
  "ButtonSignOut": "Đăng xuất",
+ "ButtonUseQuickConnect": "Dùng kết nối nhanh",
  "HeaderLibraries": "Thư viện",
  "HeaderUser": "Người dùng",
  "Home": "Trang chủ",
@@ -10,5 +11,9 @@
  "LabelUser": "Người dùng",
  "Menu": "Menu",
  "MessageInvalidUser": "Sai tên đăng nhập hoặc mật khẩu. Vui lòng thử lại.",
+ "QuickConnect": "Kết Nối Nhanh",
+ "QuickConnectAuthorizeCode": "Nhập mã {0} để đăng nhập",
+ "QuickConnectDeactivated": "Kết Nối Nhanh đã bị vô hiệu hóa trước khi yêu cầu đăng nhập được chấp nhận",
+ "QuickConnectNotActive": "Kết Nối Nhanh không hoạt động trên máy chủ này",
  "ValueMinutes": "{0} phút"
 }

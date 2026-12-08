@@ -1,6 +1,7 @@
 {
  "ButtonSignIn": "ورود",
  "ButtonSignOut": "خارج شدن",
+ "ButtonUseQuickConnect": "از اتصال سریع استفاده کنید",
  "HeaderLibraries": "کتابخانه‌ها",
  "HeaderUser": "کاربر",
  "Home": "خانه",
@@ -10,5 +11,9 @@
  "LabelUser": "کاربر",
  "Menu": "فهرست",
  "MessageInvalidUser": "نام کاربری یا گذرواژه نامعتبر است. لطفا دوباره تلاش کنید.",
+ "QuickConnect": "اتصال سریع",
+ "QuickConnectAuthorizeCode": "برای ورود به سیستم کد {0} را وارد کنید",
+ "QuickConnectDeactivated": "قبل از تأیید درخواست ورود ، اتصال سریع غیرفعال شد",
+ "QuickConnectNotActive": "اتصال سریع در این سرور فعال نیست",
  "ValueMinutes": "{0} دقیقه"
 }

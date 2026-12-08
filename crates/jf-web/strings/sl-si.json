@@ -1,6 +1,7 @@
 {
  "ButtonSignIn": "Prijava",
  "ButtonSignOut": "Odjava",
+ "ButtonUseQuickConnect": "Uporabi Hitro povezavo",
  "HeaderLibraries": "Knjižnice",
  "HeaderUser": "Uporabnik",
  "Home": "Domov",
@@ -10,5 +11,9 @@
  "LabelUser": "Uporabnik",
  "Menu": "Meni",
  "MessageInvalidUser": "Napačno uporabniško ime ali geslo. Prosimo poskusite znova.",
+ "QuickConnect": "Hitra povezava",
+ "QuickConnectAuthorizeCode": "Vnesi kodo {0} za vpis",
+ "QuickConnectDeactivated": "Hitra povezava je bila onemogočena pred dokončanjem vpisa",
+ "QuickConnectNotActive": "Hitra povezava ni omogočena na tem strežniku",
  "ValueMinutes": "{0} minut"
 }

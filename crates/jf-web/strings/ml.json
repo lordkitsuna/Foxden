@@ -1,6 +1,7 @@
 {
  "ButtonSignIn": "സൈൻ ഇൻ",
  "ButtonSignOut": "സൈൻ ഔട്ട്",
+ "ButtonUseQuickConnect": "ദ്രുത കണക്റ്റ് ഉപയോഗിക്കുക",
  "HeaderLibraries": "ലൈബ്രറികൾ",
  "HeaderUser": "ഉപയോക്താവ്",
  "Home": "വീട്",
@@ -10,5 +11,9 @@
  "LabelUser": "ഉപയോക്താവ്",
  "Menu": "മെനു",
  "MessageInvalidUser": "അസാധുവായ ഉപയോക്തൃനാമം അല്ലെങ്കിൽ പാസ്വേഡ്. ദയവായി വീണ്ടും ശ്രമിക്കുക.",
+ "QuickConnect": "ദ്രുത കണക്റ്റ്",
+ "QuickConnectAuthorizeCode": "ലോഗിൻ ചെയ്യുന്നതിന് {0} കോഡ് നൽകുക",
+ "QuickConnectDeactivated": "ലോഗിൻ അഭ്യർത്ഥന അംഗീകരിക്കുന്നതിന് മുമ്പായി ദ്രുത കണക്റ്റ് നിർജ്ജീവമാക്കി",
+ "QuickConnectNotActive": "ഈ സെർവറിൽ ദ്രുത കണക്റ്റ് സജീവമല്ല",
  "ValueMinutes": "{0} മിനിറ്റ്"
 }

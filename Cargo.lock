@@ -2239,6 +2239,7 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "console_error_panic_hook",
+ "form_urlencoded",
  "hydration_context",
  "jf-model",
  "leptos",
@@ -2250,6 +2251,7 @@ dependencies = [
  "tracing",
  "uuid",
  "wasm-bindgen",
+ "wasm-bindgen-futures",
  "web-sys",
 ]
 

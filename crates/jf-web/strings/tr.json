@@ -1,6 +1,7 @@
 {
  "ButtonSignIn": "Oturum Aç",
  "ButtonSignOut": "Oturumu Kapat",
+ "ButtonUseQuickConnect": "Hızlı Bağlan'ı Kullan",
  "HeaderLibraries": "Kütüphaneler",
  "HeaderUser": "Kullanıcı",
  "Home": "Ana Ekran",
@@ -10,5 +11,9 @@
  "LabelUser": "Kullanıcı",
  "Menu": "Menü",
  "MessageInvalidUser": "Geçersiz kullanıcı adı ya da parola. Lütfen tekrar deneyin.",
+ "QuickConnect": "Hızlı Bağlan",
+ "QuickConnectAuthorizeCode": "Oturum açmak için {0} kodunu girin",
+ "QuickConnectDeactivated": "Oturum açma isteği onaylanamadan Hızlı Bağlan özelliği devre dışı bırakıldı",
+ "QuickConnectNotActive": "Bu sunucuda Hızlı Bağlan özelliği etkin değil",
  "ValueMinutes": "{0} dk"
 }

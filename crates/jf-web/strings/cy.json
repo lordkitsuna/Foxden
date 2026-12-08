@@ -1,11 +1,14 @@
 {
  "ButtonSignIn": "Mewngofnodi",
  "ButtonSignOut": "Allgofnodi",
+ "ButtonUseQuickConnect": "Defnyddio Quick Connect",
  "HeaderLibraries": "Llyfrgelloedd",
  "HeaderUser": "Defnyddiwr",
  "Home": "Hafan",
  "LabelPassword": "Cyfrinair",
  "LabelSize": "Maint",
  "LabelUser": "Defnyddiwr",
- "Menu": "Dewislen"
+ "Menu": "Dewislen",
+ "QuickConnect": "Cyswllt Cyflym",
+ "QuickConnectAuthorizeCode": "Mewnbynnwch y côd {0} i fewngyfnodi"
 }

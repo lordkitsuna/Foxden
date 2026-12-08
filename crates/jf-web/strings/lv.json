@@ -1,6 +1,7 @@
 {
  "ButtonSignIn": "Pieteikties",
  "ButtonSignOut": "Iziet",
+ "ButtonUseQuickConnect": "Izmantot Quick Connect",
  "HeaderLibraries": "Bibliotēkas",
  "HeaderUser": "Lietotājs",
  "Home": "Sākums",
@@ -10,5 +11,9 @@
  "LabelUser": "Lietotājs",
  "Menu": "Izvēlne",
  "MessageInvalidUser": "Nepareizs lietotājvārds vai parole. Lūdzu mēģiniet vēlreiz.",
+ "QuickConnect": "Quick Connect",
+ "QuickConnectAuthorizeCode": "Lai pieteiktos, ievadiet kodu {0}",
+ "QuickConnectDeactivated": "Quick Connect tika deaktivizēts pirms pieteikšanās pieprasījums apstiprināšanas",
+ "QuickConnectNotActive": "Quick Connect šajā serverī nav aktīvs",
  "ValueMinutes": "{0} min"
 }

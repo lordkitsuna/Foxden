@@ -349,3 +349,120 @@ async fn pages_speak_the_browser_language(pool: PgPool) {
         "right to left"
     );
 }
+
+/// A page asked for while signed out comes back after signing in, with a
+/// password or with Quick Connect approved on another device.
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn sign_in_returns_to_the_page_asked_for(pool: PgPool) {
+    let f = fixture(pool).await;
+    let heat = format!("/web/item/{}", f.heat.as_uuid().simple());
+    let asked = send(&f, "GET", &heat, None, None).await;
+    let login = location(&asked).to_owned();
+    let encoded = format!(
+        "/web/login?next=%2Fweb%2Fitem%2F{}",
+        f.heat.as_uuid().simple()
+    );
+    assert_eq!(login, encoded, "the page is remembered");
+    let page = text(send(&f, "GET", &login, None, None).await).await;
+    assert!(
+        page.contains(&format!("name=\"next\" value=\"{heat}\"")),
+        "{page}"
+    );
+    let quick_link = format!("web/login/quick-connect?next={}", heat.replace('/', "%2F"));
+    assert!(
+        page.contains(&quick_link),
+        "Quick Connect is on by default: {page}"
+    );
+    assert!(!page.contains("jf_web.js"), "and needs no script");
+    let form = format!(
+        "username=erin&password=secret&next={}",
+        heat.replace('/', "%2F")
+    );
+    let signed_in = send(&f, "POST", "/web/login", None, Some(&form)).await;
+    assert_eq!(location(&signed_in), heat, "back to the page");
+    let hostile = send(
+        &f,
+        "POST",
+        "/web/login",
+        None,
+        Some("username=erin&password=secret&next=%2F%2Fevil.example"),
+    )
+    .await;
+    assert_eq!(location(&hostile), "/web/", "never another site");
+
+    // Quick Connect: this browser asks for a code, a signed-in device
+    // approves it, the page (reloading itself) signs in.
+    let asking = send(&f, "GET", &format!("/{quick_link}"), None, None).await;
+    assert_eq!(asking.headers()["refresh"], "5", "polls like jellyfin-web");
+    let pending: Vec<String> = asking
+        .headers()
+        .get_all(header::SET_COOKIE)
+        .iter()
+        .map(|value| {
+            value
+                .to_str()
+                .expect("ASCII")
+                .split(';')
+                .next()
+                .expect("a pair")
+                .to_owned()
+        })
+        .collect();
+    let page = text(asking).await;
+    let code = page
+        .split("class=\"quick-connect-code\">")
+        .nth(1)
+        .and_then(|rest| rest.split('<').next())
+        .expect("the code")
+        .to_owned();
+    let token = cookies(&signed_in, "/web")[0]
+        .trim_start_matches("jf_token=")
+        .to_owned();
+    let approve = Request::post(format!("/QuickConnect/Authorize?code={code}")).header(
+        header::AUTHORIZATION,
+        format!("MediaBrowser Token=\"{token}\""),
+    );
+    let approved = f
+        .app
+        .clone()
+        .oneshot(approve.body(Body::empty()).expect("request"))
+        .await
+        .expect("infallible");
+    assert_eq!(
+        approved.status(),
+        StatusCode::OK,
+        "approved on the other device"
+    );
+    let pending = pending.join("; ");
+    let done = send(&f, "GET", &format!("/{quick_link}"), Some(&pending), None).await;
+    assert_eq!(location(&done), heat, "signed in and back to the page");
+    let set: Vec<&str> = done
+        .headers()
+        .get_all(header::SET_COOKIE)
+        .iter()
+        .map(|value| value.to_str().expect("ASCII"))
+        .collect();
+    assert!(
+        set.iter()
+            .any(|cookie| cookie.starts_with("jf_token=") && !cookie.starts_with("jf_token=;")),
+        "{set:?}"
+    );
+    assert!(
+        set.iter()
+            .any(|cookie| cookie.starts_with("jf_quick_connect=;")),
+        "the secret is forgotten"
+    );
+    let stale = send(
+        &f,
+        "GET",
+        "/web/login/quick-connect",
+        Some("jf_quick_connect=nope"),
+        None,
+    )
+    .await;
+    assert_eq!(stale.status(), StatusCode::OK, "the form again");
+    assert!(
+        text(stale).await.contains("Quick Connect was deactivated"),
+        "with the reason"
+    );
+}

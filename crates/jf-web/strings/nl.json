@@ -1,6 +1,7 @@
 {
  "ButtonSignIn": "Aanmelden",
  "ButtonSignOut": "Afmelden",
+ "ButtonUseQuickConnect": "Quick Connect gebruiken",
  "HeaderLibraries": "Bibliotheken",
  "HeaderUser": "Gebruiker",
  "Home": "Startscherm",
@@ -10,5 +11,9 @@
  "LabelUser": "Gebruiker",
  "Menu": "Menu",
  "MessageInvalidUser": "Ongeldige gebruikersnaam of wachtwoord. Probeer opnieuw.",
+ "QuickConnect": "Quick Connect",
+ "QuickConnectAuthorizeCode": "Voer de code in om je aan te melden: {0}",
+ "QuickConnectDeactivated": "Quick Connect is gedeactiveerd voordat het aanmeldverzoek goedgekeurd kon worden",
+ "QuickConnectNotActive": "Quick Connect is niet actief op deze server",
  "ValueMinutes": "{0} min"
 }

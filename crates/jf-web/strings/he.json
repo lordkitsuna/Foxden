@@ -1,6 +1,7 @@
 {
  "ButtonSignIn": "היכנס",
  "ButtonSignOut": "התנתק",
+ "ButtonUseQuickConnect": "השתמש בQuick Connect",
  "HeaderLibraries": "ספריות",
  "HeaderUser": "משתמש",
  "Home": "בית",
@@ -10,5 +11,9 @@
  "LabelUser": "משתמש",
  "Menu": "תפריט",
  "MessageInvalidUser": "שם משתמש או סיסמה לא תקינים. נא לנסות שוב.",
+ "QuickConnect": "חיבור-מהיר",
+ "QuickConnectAuthorizeCode": "נא להכניס קוד {0} כדי להתחבר",
+ "QuickConnectDeactivated": "חיבור-מהיר הושבת לפני שבקשת החיבור אושרה",
+ "QuickConnectNotActive": "חיבור-מהיר לא פעיל בשרת זה",
  "ValueMinutes": "{0} דקות"
 }

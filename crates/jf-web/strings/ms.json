@@ -1,5 +1,10 @@
 {
  "ButtonSignIn": "Log masuk",
  "ButtonSignOut": "Sign out",
- "HeaderLibraries": "Pustaka"
+ "ButtonUseQuickConnect": "Gunakan Sambungan Pantas",
+ "HeaderLibraries": "Pustaka",
+ "QuickConnect": "Sambung Pantas",
+ "QuickConnectAuthorizeCode": "Masukkan kod {0} untuk log masuk",
+ "QuickConnectDeactivated": "Sambungan Pantas telah dinyahaktifkan sebelum permintaan log masuk dapat diluluskan",
+ "QuickConnectNotActive": "Sambung Pantas tidak aktif pada pelayan ini"
 }

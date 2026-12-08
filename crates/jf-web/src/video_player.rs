@@ -7,11 +7,10 @@
 use leptos::ev;
 use leptos::html::Video;
 use leptos::prelude::*;
-use leptos::serde_json::json;
-use web_sys::Headers;
-use web_sys::RequestInit;
-use web_sys::js_sys::Reflect;
-use web_sys::wasm_bindgen::JsValue;
+
+use crate::browser_api::BrowserApi;
+use crate::browser_api::Delivery;
+use crate::playback_report::PlaybackReport;
 
 const TICKS_PER_SECOND: f64 = 10_000_000.0;
 /// Seconds between progress reports while playing.
@@ -23,8 +22,8 @@ pub struct PlaybackTarget {
     pub item_id: String,
     pub stream_url: String,
     pub play_session_id: String,
-    /// The `Authorization` header (with the token) for the reports.
-    pub authorization: String,
+    /// The API as the page's user, for the reports.
+    pub api: BrowserApi,
     /// Where to resume, in ticks.
     pub start_ticks: i64,
 }
@@ -112,40 +111,24 @@ fn send_report(target: &PlaybackTarget, event: PlaybackEvent, position_seconds: 
         reason = "positions are far below 2^63 ticks"
     )]
     let position_ticks = (position_seconds * TICKS_PER_SECOND) as i64;
-    let (path, paused) = match event {
-        PlaybackEvent::Start => ("Sessions/Playing", false),
-        PlaybackEvent::Progress { paused } => ("Sessions/Playing/Progress", paused),
-        PlaybackEvent::Stop => ("Sessions/Playing/Stopped", false),
+    let report = PlaybackReport {
+        item_id: target.item_id.clone(),
+        media_source_id: target.item_id.clone(),
+        play_session_id: target.play_session_id.clone(),
+        position_ticks,
+        is_paused: matches!(event, PlaybackEvent::Progress { paused: true }),
+        can_seek: true,
+        play_method: "DirectStream",
     };
-    let body = json!({
-        "ItemId": target.item_id,
-        "MediaSourceId": target.item_id,
-        "PlaySessionId": target.play_session_id,
-        "PositionTicks": position_ticks,
-        "IsPaused": paused,
-        "CanSeek": true,
-        "PlayMethod": "DirectStream",
+    let api = target.api.clone();
+    leptos::task::spawn_local(async move {
+        let (path, delivery) = match event {
+            PlaybackEvent::Start => ("Sessions/Playing", Delivery::Normal),
+            PlaybackEvent::Progress { .. } => ("Sessions/Playing/Progress", Delivery::Normal),
+            PlaybackEvent::Stop => ("Sessions/Playing/Stopped", Delivery::KeepAlive),
+        };
+        let sent = api.post_and_forget(path, &report, delivery).await;
+        // A lost report is not worth an error: the next one carries on.
+        drop(sent);
     });
-    let Some(window) = web_sys::window() else {
-        return;
-    };
-    let Ok(headers) = Headers::new() else {
-        return;
-    };
-    let headers_set = headers
-        .set("Authorization", &target.authorization)
-        .and_then(|()| headers.set("Content-Type", "application/json"));
-    if headers_set.is_err() {
-        return;
-    }
-    let init = RequestInit::new();
-    init.set_method("POST");
-    init.set_headers(&headers);
-    init.set_body(&JsValue::from_str(&body.to_string()));
-    // `keepalive` has no web-sys setter.
-    if Reflect::set(&init, &JsValue::from_str("keepalive"), &JsValue::TRUE).is_err() {
-        return;
-    }
-    // A lost report is not worth an error: the next one carries on.
-    drop(window.fetch_with_str_and_init(path, &init));
 }

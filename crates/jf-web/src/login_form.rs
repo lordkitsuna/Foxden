@@ -1,0 +1,79 @@
+//! `login_form::render`: the sign-in page: the user name and password
+//! form and, when the server allows it, the way to Quick Connect (no
+//! script needed for either).
+
+use axum::response::Response;
+use leptos::prelude::*;
+
+use crate::asset;
+use crate::caller::Caller;
+use crate::page_shell;
+use crate::page_shell::Hydration;
+use crate::page_shell::Page;
+use crate::web_state::WebState;
+
+/// What the page shows besides the form.
+#[derive(Debug, Clone)]
+pub struct LoginForm {
+    /// A string key shown above the form.
+    pub error_key: Option<&'static str>,
+    /// Where to go afterwards (`BasePath::return_to`).
+    pub next: String,
+    pub quick_connect: QuickConnectOffer,
+}
+
+/// Whether the server lets users sign in with Quick Connect.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum QuickConnectOffer {
+    Offered,
+    NotOffered,
+}
+
+/// The sign-in page.
+pub fn render(state: &WebState, caller: &Caller, login: LoginForm) -> Response {
+    let text = caller.translations();
+    let error = login.error_key.map(|key| text.get(key));
+    let quick_connect = (login.quick_connect == QuickConnectOffer::Offered).then(|| {
+        let mut href = "web/login/quick-connect".to_owned();
+        if !login.next.is_empty() {
+            let encoded: String = form_urlencoded::byte_serialize(login.next.as_bytes()).collect();
+            href.push_str(&format!("?next={encoded}"));
+        }
+        view! { <a class="button secondary" href=href>{text.get("ButtonUseQuickConnect")}</a> }
+    });
+    let next = login.next;
+    let body = move || {
+        view! {
+            <div class="login-page">
+                <div class="login">
+                    <span class="brand">
+                        <img src=asset::LOGO.href() alt=""/>
+                        <span>"Jellyfin RS"</span>
+                    </span>
+                    <h1>{text.get("ButtonSignIn")}</h1>
+                    {error.map(|message| view! { <p class="error">{message}</p> })}
+                    <form method="post" action="web/login">
+                        <input type="hidden" name="next" value=next.clone()/>
+                        <label class="field">
+                            {text.get("LabelUser")}
+                            <input name="username" autocomplete="username" required=true/>
+                        </label>
+                        <label class="field">
+                            {text.get("LabelPassword")}
+                            <input name="password" type="password" autocomplete="current-password"/>
+                        </label>
+                        <button class="button" type="submit">{text.get("ButtonSignIn")}</button>
+                    </form>
+                    {quick_connect}
+                </div>
+            </div>
+        }
+    };
+    let page = Page {
+        title: text.get("ButtonSignIn"),
+        caller,
+        options: &state.options,
+        hydration: Hydration::None,
+    };
+    page_shell::render(page, body)
+}

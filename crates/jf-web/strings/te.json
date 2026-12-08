@@ -1,6 +1,7 @@
 {
  "ButtonSignIn": "సైన్ ఇన్ చేయండి",
  "ButtonSignOut": "సైన్ అవుట్ చేయండి",
+ "ButtonUseQuickConnect": "త్వరిత కనెక్ట్ ఉపయోగించండి",
  "HeaderLibraries": "గ్రంథాలయాలు",
  "HeaderUser": "వినియోగదారు",
  "Home": "హోమ్",
@@ -10,5 +11,9 @@
  "LabelUser": "వాడుకరి",
  "Menu": "మెను",
  "MessageInvalidUser": "తప్పుడు వాడుకరిపేరు లేదా సంకేతపదం. దయచేసి మళ్ళీ ప్రయత్నించండి.",
+ "QuickConnect": "త్వరిత కనెక్ట్",
+ "QuickConnectAuthorizeCode": "లాగిన్ అవ్వడానికి {0} నమోదు చేయండి",
+ "QuickConnectDeactivated": "లాగిన్ అభ్యర్థన ఆమోదించబడటానికి ముందు శీఘ్ర కనెక్ట్ నిష్క్రియం చేయబడింది",
+ "QuickConnectNotActive": "ఈ సర్వర్‌లో శీఘ్ర కనెక్ట్ సక్రియంగా లేదు",
  "ValueMinutes": "{0} నిమి"
 }

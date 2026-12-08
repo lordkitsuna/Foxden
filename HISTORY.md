@@ -3354,3 +3354,19 @@ commit hashes here; `git log --oneline` has them.
   (30, cleared on sign-out). Checked in headless Chrome: a video keeps
   playing across three navigations and history, islands hydrate after
   navigation, a visited library opens offline.
+
+## P15.5 Data layer and sign-in details
+
+- jf-web `browser_api` (`BrowserApi::post_and_forget`, keep-alive
+  delivery; web-sys `fetch` with wasm-bindgen-futures, no gloo-net) and
+  `playback_report` (the player's reports with Jellyfin's field names):
+  sending `jf-model`'s playback DTOs from the island grew the WASM
+  package from 158 KB to 217 KB, the lean struct keeps it at 160 KB
+  (69 KB gzip).
+- Sign-in: the redirect to the sign-in page carries `?next=` (GET pages),
+  the form passes it on, `BasePath::return_to` accepts only paths below
+  `/web/`. `quick_connect_page`: `/web/login/quick-connect` initiates,
+  keeps the secret in the `jf_quick_connect` cookie, shows the code and
+  reloads every 5 s until approved, then signs in; shown on the sign-in
+  page when `/QuickConnect/Enabled`. Five Quick Connect strings added.
+  `caller::cookie_header` shared.

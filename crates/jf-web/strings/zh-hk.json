@@ -1,6 +1,7 @@
 {
  "ButtonSignIn": "登入",
  "ButtonSignOut": "登出",
+ "ButtonUseQuickConnect": "使用 Quick Connect",
  "HeaderLibraries": "媒體庫",
  "HeaderUser": "用戶",
  "Home": "首頁",
@@ -9,5 +10,6 @@
  "LabelSize": "大小",
  "LabelUser": "使用者",
  "Menu": "菜單",
+ "QuickConnect": "快速連結",
  "ValueMinutes": "{0}分"
 }

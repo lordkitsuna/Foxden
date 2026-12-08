@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use axum::Router;
 use axum::extract::Request;
+use axum::http::Method;
 use axum::middleware;
 use axum::middleware::Next;
 use axum::response::IntoResponse;
@@ -25,6 +26,7 @@ use crate::item_page;
 use crate::library_page;
 use crate::login_page;
 use crate::page_error::NeedsSignIn;
+use crate::quick_connect_page;
 use crate::web_state::WebState;
 
 /// Where the web client lives below the base URL.
@@ -64,6 +66,10 @@ pub fn web_router(api: Router, site_dir: &Path) -> Router {
             routing::get(login_page::show).post(login_page::submit),
         )
         .route(
+            &format!("{ROOT}/login/quick-connect"),
+            routing::get(quick_connect_page::show),
+        )
+        .route(
             &format!("{ROOT}/logout"),
             routing::post(login_page::sign_out),
         )
@@ -92,16 +98,26 @@ async fn to_home(caller: Caller) -> Redirect {
     Redirect::to(&caller.base().web(""))
 }
 
-/// Pages that need a signed-in user send the browser to the sign-in page.
+/// Pages that need a signed-in user send the browser to the sign-in
+/// page, which returns to them afterwards (`?next=`, GET pages only).
 async fn sign_in_redirect(request: Request, next: Next) -> Response {
     let base = request
         .extensions()
         .get::<BasePath>()
         .cloned()
         .unwrap_or_default();
+    let return_to = (request.method() == Method::GET)
+        .then(|| request.uri().path_and_query().map(ToString::to_string))
+        .flatten()
+        .filter(|path| path != &format!("{ROOT}/"));
     let response = next.run(request).await;
-    if response.extensions().get::<NeedsSignIn>().is_some() {
-        return Redirect::to(&base.web("login")).into_response();
+    if response.extensions().get::<NeedsSignIn>().is_none() {
+        return response;
     }
-    response
+    let mut login = base.web("login");
+    if let Some(path) = return_to {
+        let encoded: String = form_urlencoded::byte_serialize(path.as_bytes()).collect();
+        login.push_str(&format!("?next={encoded}"));
+    }
+    Redirect::to(&login).into_response()
 }

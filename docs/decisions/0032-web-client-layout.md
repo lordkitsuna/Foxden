@@ -66,6 +66,19 @@ above jf-api in the layer table.
   jellyfin-web matches (exact, then the base language), else US English;
   right-to-left languages get `dir="rtl"`.
 
+- Islands call the API with `BrowserApi` (P15.5): the browser's `fetch`
+  through web-sys and wasm-bindgen-futures (gloo-net would add a layer
+  for nothing we need; the client cost about 2 KB of WASM), the page's
+  `Authorization` header passed as a prop, paths relative to
+  `<base href>`. They send small structs of their own with Jellyfin's
+  field names rather than `jf-model`'s DTOs: the three playback DTOs
+  alone took the package from 158 KB to 217 KB (their serializers pull
+  in `BaseItemDto`'s). `jf-model` stays on the server side.
+- Sign-in returns to the page that asked for it (`?next=`, accepted only
+  below `/web/`). Quick Connect needs no script either: its page asks
+  for a code, keeps the secret in an `HttpOnly` cookie and reloads every
+  5 s (`Refresh`) until the code is approved, then signs in.
+
 ## Consequences
 
 jf-server depends on `jf-web` with `ssr` and nests its router; the WASM
