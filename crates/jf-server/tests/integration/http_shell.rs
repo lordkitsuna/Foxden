@@ -48,6 +48,14 @@ async fn shell(pool: PgPool) -> Shell {
     }
 }
 
+/// Marks the server set up: until then the sign-in page leads to the
+/// startup wizard (P15.13f).
+fn finish_setup(shell: &Shell) {
+    let mut server = (*shell.config.server()).clone();
+    server.is_startup_wizard_completed = true;
+    shell.config.save_server(server).expect("save");
+}
+
 async fn send(shell: &Shell, request: Request<Body>) -> Response {
     shell
         .app
@@ -97,6 +105,7 @@ async fn root_and_web_redirects(pool: PgPool) {
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn web_client_pages_and_files(pool: PgPool) {
     let shell = shell(pool).await;
+    finish_setup(&shell);
     let home = get(&shell, "/web/").await;
     assert_eq!(home.status(), StatusCode::SEE_OTHER, "signed out");
     assert_eq!(location(&home), "/web/login");
@@ -284,6 +293,7 @@ async fn cors_host_list_echoes_allowed_origins_with_credentials(pool: PgPool) {
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn compression_and_page_revalidation(pool: PgPool) {
     let shell = shell(pool).await;
+    finish_setup(&shell);
     let request = Request::get("/web/login")
         .header(header::ACCEPT_ENCODING, "gzip, br, zstd")
         .body(Body::empty())

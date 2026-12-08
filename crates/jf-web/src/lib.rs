@@ -206,6 +206,8 @@ mod web_router;
 mod web_state;
 #[cfg(feature = "ssr")]
 mod wide_card;
+#[cfg(feature = "ssr")]
+mod wizard_page;
 
 #[cfg(feature = "hydrate")]
 mod hydrate;

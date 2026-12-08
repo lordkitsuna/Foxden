@@ -50,5 +50,6 @@
  "Songs": "Shantees",
  "TabDashboard": "The Helm",
  "ValueSongCount": "{0} shanties",
- "ValueSpecialEpisodeName": "Special Tale – {0}"
+ "ValueSpecialEpisodeName": "Special Tale – {0}",
+ "WelcomeToProject": "Ahoy, matey! This be Jellyfin!"
 }

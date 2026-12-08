@@ -42,6 +42,7 @@ use crate::user_edit_page;
 use crate::user_settings_page;
 use crate::users_page;
 use crate::web_state::WebState;
+use crate::wizard_page;
 
 /// Where the web client lives below the base URL.
 const ROOT: &str = "/web";
@@ -82,6 +83,11 @@ pub fn web_router(api: Router, site_dir: &Path) -> Router {
         .route(
             &format!("{ROOT}/login"),
             routing::get(login_page::show).post(login_page::submit),
+        )
+        .route(&format!("{ROOT}/wizard"), routing::get(wizard_page::start))
+        .route(
+            &format!("{ROOT}/wizard/{{step}}"),
+            routing::get(wizard_page::show).post(wizard_page::save),
         )
         .route(
             &format!("{ROOT}/login/quick-connect"),

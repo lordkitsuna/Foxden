@@ -96,6 +96,7 @@ HeaderAudioBooks
 HeaderAutoDiscovery
 HeaderBlockItemsWithNoRating
 HeaderCastAndCrew
+HeaderConfigureRemoteAccess
 HeaderContinueListening
 HeaderContinueReading
 HeaderContinueWatching
@@ -132,6 +133,7 @@ HeaderSeasons
 HeaderSecondsValue
 HeaderSelectPath
 HeaderServerAddressSettings
+HeaderSetupLibrary
 HeaderStartNow
 HeaderTracks
 HeaderUser
@@ -180,6 +182,7 @@ LabelEnableIP6
 LabelEnableIP6Help
 LabelEnableRealtimeMonitor
 LabelEnableRealtimeMonitorHelp
+LabelFinish
 LabelFolder
 LabelHomeNetworkQuality
 LabelHttpsPort
@@ -204,6 +207,7 @@ LabelNewPasswordConfirm
 LabelParallelImageEncodingLimit
 LabelParallelImageEncodingLimitHelp
 LabelPassword
+LabelPasswordConfirm
 LabelPlayDefaultAudioTrack
 LabelPreferredDisplayLanguage
 LabelPreferredSubtitleLanguage
@@ -235,8 +239,10 @@ LabelUser
 LabelUserLoginAttemptsBeforeLockout
 LabelUserMaxActiveSessions
 LabelUserRemoteClientBitrateLimitHelp
+LabelUsername
 LabelWeb
 LabelWebVersion
+LabelYoureDone
 LanNetworksHelp
 Large
 Larger
@@ -270,6 +276,7 @@ MessageTheFollowingLocationWillBeRemovedFromLibrary
 MixedMoviesShows
 Mixer
 MoreFromValue
+MoreUsersCanBeAddedLater
 Movies
 MusicVideos
 Mute
@@ -376,6 +383,8 @@ TabMusic
 TabNetworking
 TabParentalControl
 TabServer
+TellUsAboutYourself
+ThisWizardWillGuideYou
 TitlePlayback
 Trailers
 Translator
@@ -385,11 +394,14 @@ Unplayed
 Up
 UseCustomTagDelimiters
 UseCustomTagDelimitersHelp
+UserProfilesIntro
 ValueDiscNumber
 ValueMinutes
 ValueSeconds
 ValueSongCount
 ValueSpecialEpisodeName
+WelcomeToProject
 Whitelist
+WizardCompleted
 Writer
 Writers

@@ -4174,3 +4174,23 @@ commit hashes here; `git log --oneline` has them.
   option, rename, remove, the metadata page); dashboard, server-settings,
   users, user-edit, keys, settings, select, wasm-loads and search rerun.
 
+## P15.13f Startup wizard
+- `wizard_page`: `/web/wizard/{start|user|library|settings|remote|finish}`
+  as jellyfin-web's wizard: welcome (server name, display language;
+  `/Startup/Configuration`), the first user (name, password twice; a
+  mismatch stays on the step; `/Startup/User`), libraries (those made so
+  far and the dashboard's add form and folder browser, shared through
+  `libraries_page::add_library_form` and `create_library`), metadata
+  language and country, remote access (`/Startup/RemoteAccess`), finish
+  (`/Startup/Complete`, then the sign-in page). Plain forms on the
+  sign-in page's card, with Previous links.
+- The sign-in page sends the browser to the wizard while
+  `/System/Info/Public` says the server is not set up; the wizard sends
+  it home once it is. Its calls are made without a token, which the API
+  allows until the wizard is finished.
+- Tests: `startup_wizard_sets_the_server_up`; a unit test of the steps;
+  `.agent-tmp/web/wizard.mjs` (the demo server put back to "not set up",
+  every step through the pages, a library added by browsing, sign in
+  after finishing; configuration and library restored); keys, settings,
+  select, wasm-loads and libraries rerun.
+

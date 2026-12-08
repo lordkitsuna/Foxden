@@ -1581,6 +1581,121 @@ async fn dashboard_manages_libraries(pool: PgPool) {
     assert_eq!(server.metadata_country_code, "FR");
 }
 
+/// The startup wizard (P15.13f): the sign-in page leads there until the
+/// server is set up; each step stores its answers; finishing leads to the
+/// sign-in page, where the first user signs in.
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn startup_wizard_sets_the_server_up(pool: PgPool) {
+    let f = fixture(pool).await;
+    let mut server = (*f.config.server()).clone();
+    server.is_startup_wizard_completed = false;
+    f.config.save_server(server).expect("save");
+    let login = send(&f, "GET", "/web/login", None, None).await;
+    assert_eq!(location(&login), "/web/wizard/start");
+    let start = text(send(&f, "GET", "/web/wizard/start", None, None).await).await;
+    assert!(
+        start.contains("name=\"server-name\"") && start.contains("name=\"language\""),
+        "{start}"
+    );
+    assert_eq!(
+        location(
+            &send(
+                &f,
+                "POST",
+                "/web/wizard/start",
+                None,
+                Some("server-name=Den&language=de")
+            )
+            .await
+        ),
+        "/web/wizard/user"
+    );
+    assert_eq!(f.config.server().server_name, "Den");
+    assert_eq!(
+        location(
+            &send(
+                &f,
+                "POST",
+                "/web/wizard/user",
+                None,
+                Some("name=admin&password=pw&confirm=nope")
+            )
+            .await
+        ),
+        "/web/wizard/user",
+        "a mismatch stays"
+    );
+    assert_eq!(
+        location(
+            &send(
+                &f,
+                "POST",
+                "/web/wizard/user",
+                None,
+                Some("name=admin&password=pw&confirm=pw")
+            )
+            .await
+        ),
+        "/web/wizard/library"
+    );
+    let media = f._dirs.path().join("wizard-media");
+    std::fs::create_dir_all(&media).expect("folder");
+    let path = media.to_string_lossy().replace('/', "%2F");
+    assert_eq!(
+        location(
+            &send(
+                &f,
+                "POST",
+                "/web/wizard/library",
+                None,
+                Some(&format!("type=movies&name=Films&path={path}"))
+            )
+            .await
+        ),
+        "/web/wizard/library"
+    );
+    let library = text(send(&f, "GET", "/web/wizard/library", None, None).await).await;
+    assert!(library.contains("<strong>Films</strong>"), "{library}");
+    assert_eq!(
+        location(
+            &send(
+                &f,
+                "POST",
+                "/web/wizard/settings",
+                None,
+                Some("language=fr&country=FR")
+            )
+            .await
+        ),
+        "/web/wizard/remote"
+    );
+    assert_eq!(f.config.server().preferred_metadata_language, "fr");
+    assert_eq!(
+        location(&send(&f, "POST", "/web/wizard/remote", None, Some("remote=true")).await),
+        "/web/wizard/finish"
+    );
+    assert_eq!(
+        location(&send(&f, "POST", "/web/wizard/finish", None, Some("")).await),
+        "/web/login"
+    );
+    assert!(f.config.server().is_startup_wizard_completed);
+    let again = send(&f, "GET", "/web/wizard/start", None, None).await;
+    assert_eq!(location(&again), "/web/", "finished: home");
+    let signed_in = send(
+        &f,
+        "POST",
+        "/web/login",
+        None,
+        Some("username=admin&password=pw"),
+    )
+    .await;
+    assert_eq!(
+        signed_in.status(),
+        StatusCode::SEE_OTHER,
+        "the first user signs in"
+    );
+}
+
 /// The API's JSON answer to `path`, as the signed-in browser's user
 /// (the token from its cookies).
 async fn api_json(f: &Fixture, cookie: &str, path: &str) -> serde_json::Value {

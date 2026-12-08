@@ -663,3 +663,8 @@ fieldset.access legend { padding: 0 6px; font-weight: 600; }
 .folder-browser ul { list-style: none; margin: 0; padding: 0; max-height: 320px; overflow-y: auto; columns: 2; }
 .folder-browser li a { display: block; padding: 3px 6px; border-radius: 6px; }
 .folder-browser li a:hover { background: var(--bg-hover); }
+.login.wizard { width: min(560px, 92vw); }
+.login.wizard form { display: flex; flex-direction: column; gap: 14px; }
+.login.wizard select { padding: 10px 12px; border-radius: 8px; border: 1px solid var(--line); background: #0f1219; color: var(--fg); font: inherit; }
+.wizard-libraries { margin: 0; padding-left: 18px; }
+.login.wizard .folder-browser ul { columns: 1; }

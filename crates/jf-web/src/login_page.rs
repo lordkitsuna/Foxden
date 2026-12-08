@@ -22,6 +22,7 @@ use crate::login_form::LoginForm;
 use crate::login_form::QuickConnectOffer;
 use crate::page_error::PageError;
 use crate::web_state::WebState;
+use crate::wizard_page;
 
 /// Cookies last a year (Jellyfin tokens do not expire).
 const COOKIE_SECONDS: u32 = 365 * 24 * 60 * 60;
@@ -43,12 +44,19 @@ pub struct LoginQuery {
     pub next: Option<String>,
 }
 
-/// `GET /web/login?next=`.
+/// `GET /web/login?next=`; the startup wizard while the server is not
+/// set up yet.
 pub async fn show(
     State(state): State<WebState>,
     caller: Caller,
     Query(query): Query<LoginQuery>,
 ) -> Response {
+    if matches!(
+        wizard_page::is_completed(&state.api, &caller).await,
+        Ok(false)
+    ) {
+        return Redirect::to(&caller.base().web("wizard/start")).into_response();
+    }
     form(&state, &caller, None, query.next).await
 }
 

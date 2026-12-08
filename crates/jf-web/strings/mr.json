@@ -172,6 +172,7 @@
  "TabNetworking": "नेटवर्किंग",
  "TabParentalControl": "पैतृक निंयत्रण",
  "TabServer": "सर्व्हर",
+ "TellUsAboutYourself": "स्वतःबद्दल काहीतरी लिहा",
  "TitlePlayback": "प्लेबॅक",
  "Trailers": "ट्रेलर",
  "Unmute": "अनम्यूट",
@@ -182,6 +183,8 @@
  "ValueSeconds": "{0} सेकंद",
  "ValueSongCount": "{0} गाणी",
  "ValueSpecialEpisodeName": "विशेष - {0}",
+ "WelcomeToProject": "जेलिफिनमध्ये आपले स्वागत आहे!",
+ "WizardCompleted": "सध्यासाठी तेवढेच पुरे. आपल्या मिडिया संग्रहाविषयी माहिती गोळा करायला जेलिफिनने सुरूवात केली आहे. आमचे काही अ‍ॅप आजमावून पाहा, आणि मग <b>डॅशबोर्ड</b> पाहण्यासाठी <b>पूर्ण करा</b> वर क्लिक करा.",
  "Writer": "लेखक",
  "Writers": "लेखक"
 }

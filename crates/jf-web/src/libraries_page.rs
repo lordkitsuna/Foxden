@@ -17,6 +17,8 @@ use jf_model::generated::objects::VirtualFolderInfo;
 use leptos::prelude::*;
 use serde::Deserialize;
 
+use crate::api_client::ApiClient;
+use crate::api_client::ApiFailure;
 use crate::app_shell::AppShell;
 use crate::caller::Caller;
 use crate::dashboard_nav::DashboardFrame;
@@ -251,7 +253,7 @@ async fn act(
     state: &WebState,
     caller: &Caller,
     headers: &HeaderMap,
-    change: impl Future<Output = Result<(), crate::api_client::ApiFailure>>,
+    change: impl Future<Output = Result<(), ApiFailure>>,
 ) -> Result<Response, PageError> {
     if user_data_change::is_cross_site(headers) {
         return Ok(StatusCode::FORBIDDEN.into_response());
@@ -265,11 +267,54 @@ async fn act(
 #[derive(Debug, Default, Deserialize)]
 pub struct AddQuery {
     #[serde(default)]
-    name: String,
+    pub name: String,
     #[serde(default, rename = "type")]
-    content_type: String,
+    pub content_type: String,
     #[serde(default)]
-    path: String,
+    pub path: String,
+}
+
+/// The add form (content type, name, folder) and the folder browser at
+/// the folder typed; it browses with GET and posts to `action`.
+pub fn add_library_form(
+    query: &AddQuery,
+    listing: FolderListing,
+    action: &'static str,
+    text: Translations,
+) -> impl IntoView + use<> {
+    let types = CONTENT_TYPES
+        .iter()
+        .map(|content_type| {
+            let selected = content_type.value == query.content_type;
+            view! { <option value=content_type.value selected=selected>{text.get(content_type.label)}</option> }
+        })
+        .collect_view();
+    let link_to = format!(
+        "{action}?name={}&type={}",
+        encoded(&query.name),
+        encoded(&query.content_type)
+    );
+    view! {
+        <form class="settings-form config-form" method="get" action=action>
+            <label class="settings-field">
+                {text.get("LabelContentType")}
+                <select name="type">{types}</select>
+            </label>
+            <label class="settings-field">
+                {text.get("LabelName")}
+                <input class="text-field" type="text" name="name" value=query.name.clone()/>
+            </label>
+            <label class="settings-field">
+                {text.get("LabelFolder")}
+                <input class="text-field" type="text" name="path" value=listing.path.clone()/>
+            </label>
+            <div class="dashboard-actions">
+                <button class="button secondary" type="submit">{text.get("ButtonSelectDirectory")}</button>
+                <button class="button" type="submit" formmethod="post">{text.get("ButtonOk")}</button>
+            </div>
+        </form>
+        <FolderBrowser listing=listing link_to=link_to/>
+    }
 }
 
 /// `GET /web/dashboard/libraries/add?name=&type=&path=`: the form, and
@@ -283,44 +328,13 @@ pub async fn show_add(
     let listing = FolderListing::load(&state.api, &caller, &query.path).await?;
     let text = caller.translations();
     let title = text.get("ButtonAddMediaLibrary");
-    let link_to = format!(
-        "web/dashboard/libraries/add?name={}&type={}",
-        encoded(&query.name),
-        encoded(&query.content_type)
-    );
     let spoilers = shell.spoilers;
     let body = move || {
-        let types = CONTENT_TYPES
-            .iter()
-            .map(|content_type| {
-                let selected = content_type.value == query.content_type;
-                view! { <option value=content_type.value selected=selected>{text.get(content_type.label)}</option> }
-            })
-            .collect_view();
+        let form = add_library_form(&query, listing, "web/dashboard/libraries/add", text);
         view! {
             <AppShell shell=shell>
                 <h1 class="page-title">{title}</h1>
-                <DashboardFrame current=DashboardPage::Libraries>
-                    <form class="settings-form config-form" method="get" action="web/dashboard/libraries/add">
-                        <label class="settings-field">
-                            {text.get("LabelContentType")}
-                            <select name="type">{types}</select>
-                        </label>
-                        <label class="settings-field">
-                            {text.get("LabelName")}
-                            <input class="text-field" type="text" name="name" value=query.name.clone()/>
-                        </label>
-                        <label class="settings-field">
-                            {text.get("LabelFolder")}
-                            <input class="text-field" type="text" name="path" value=listing.path.clone()/>
-                        </label>
-                        <div class="dashboard-actions">
-                            <button class="button secondary" type="submit">{text.get("ButtonSelectDirectory")}</button>
-                            <button class="button" type="submit" formmethod="post">{text.get("ButtonOk")}</button>
-                        </div>
-                    </form>
-                    <FolderBrowser listing=listing link_to=link_to/>
-                </DashboardFrame>
+                <DashboardFrame current=DashboardPage::Libraries>{form}</DashboardFrame>
             </AppShell>
         }
     };
@@ -342,27 +356,38 @@ pub async fn add(
     body: String,
 ) -> Result<Response, PageError> {
     let form = PostedForm::parse(&body);
-    let (Some(name), Some(path)) = (form.text("name"), form.text("path")) else {
+    if form.text("name").is_none() || form.text("path").is_none() {
         return Ok(StatusCode::BAD_REQUEST.into_response());
-    };
+    }
+    act(
+        &state,
+        &caller,
+        &headers,
+        create_library(&state.api, &caller, &form),
+    )
+    .await
+}
+
+/// Creates the library the add form posted (its name and folder are
+/// there) and scans it.
+pub async fn create_library(
+    api: &ApiClient,
+    caller: &Caller,
+    form: &PostedForm,
+) -> Result<(), ApiFailure> {
+    let name = form.text("name").unwrap_or_default();
+    let path = form.text("path").unwrap_or_default();
     let content_type = form
         .value("type")
         .filter(|value| CONTENT_TYPES.iter().any(|known| known.value == *value))
-        .unwrap_or_default()
-        .to_owned();
-    act(&state, &caller, &headers, async {
-        let options = serde_json::json!({ "LibraryOptions": { "PathInfos": [{ "Path": path }] } });
-        let request = format!(
-            "/Library/VirtualFolders?name={}&collectionType={}&refreshLibrary=true",
-            encoded(&name),
-            encoded(&content_type)
-        );
-        state
-            .api
-            .post_ignoring_answer(&caller, &request, &options)
-            .await
-    })
-    .await
+        .unwrap_or_default();
+    let options = serde_json::json!({ "LibraryOptions": { "PathInfos": [{ "Path": path }] } });
+    let request = format!(
+        "/Library/VirtualFolders?name={}&collectionType={}&refreshLibrary=true",
+        encoded(&name),
+        encoded(content_type)
+    );
+    api.post_ignoring_answer(caller, &request, &options).await
 }
 
 #[cfg(test)]
