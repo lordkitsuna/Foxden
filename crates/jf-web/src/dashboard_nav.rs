@@ -10,6 +10,8 @@ use crate::translations::Translations;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DashboardPage {
     Home,
+    General,
+    Networking,
 }
 
 /// One entry of the section list.
@@ -19,11 +21,23 @@ struct Entry {
     label: &'static str,
 }
 
-const ENTRIES: [Entry; 1] = [Entry {
-    page: DashboardPage::Home,
-    href: "web/dashboard",
-    label: "TabDashboard",
-}];
+const ENTRIES: [Entry; 3] = [
+    Entry {
+        page: DashboardPage::Home,
+        href: "web/dashboard",
+        label: "TabDashboard",
+    },
+    Entry {
+        page: DashboardPage::General,
+        href: "web/dashboard/settings",
+        label: "General",
+    },
+    Entry {
+        page: DashboardPage::Networking,
+        href: "web/dashboard/networking",
+        label: "TabNetworking",
+    },
+];
 
 /// The dashboard's frame, `current` marked, the page in `children`.
 #[component]

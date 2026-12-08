@@ -34,6 +34,7 @@ use crate::page_error::NeedsSignIn;
 use crate::page_etag;
 use crate::quick_connect_page;
 use crate::search_page;
+use crate::server_settings_page;
 use crate::user_data_change;
 use crate::user_settings_page;
 use crate::web_state::WebState;
@@ -141,6 +142,16 @@ fn dashboard_routes() -> Router<WebState> {
         .route(
             &format!("{ROOT}/dashboard"),
             routing::get(dashboard_page::show),
+        )
+        .route(
+            &format!("{ROOT}/dashboard/settings"),
+            routing::get(server_settings_page::show_general)
+                .post(server_settings_page::save_general),
+        )
+        .route(
+            &format!("{ROOT}/dashboard/networking"),
+            routing::get(server_settings_page::show_networking)
+                .post(server_settings_page::save_networking),
         )
         .route(
             &format!("{ROOT}/dashboard/scan"),

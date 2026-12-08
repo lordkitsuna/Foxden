@@ -9,6 +9,7 @@
  "Alerts": "Twissijiet",
  "All": "Kollha",
  "AllComplexFormats": "Il-formats kumplessi kollha (ASS, SSA, VobSub, PGS, SUB, IDX, …)",
+ "AllowedRemoteAddressesHelp": "Lista separata b'virgola ta' indirizzi IP jew entrati ta' IP/netmask għal netwerks li se jitħallew jikkonnettjaw remotament. Jekk titħalla vojta, l-indirizzi remoti kollha jkunu permessi.",
  "Artists": "Artisti",
  "Books": "Kotba",
  "Channels": "Stazzjonijiet",

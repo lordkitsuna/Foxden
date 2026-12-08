@@ -6,6 +6,7 @@
  "Albums": "Ալբոմներ",
  "All": "Բոլորը",
  "AllComplexFormats": "Բոլոր բարդ ֆորմատները (ASS, SSA, VobSub, PGS, SUB, IDX, ...)",
+ "AllowedRemoteAddressesHelp": "Ստորակետով անջատված IP հասցեներ կամ IP/netmask-եր որոնք կարող են միանալ հեռակա։ Դարակ թողնելու դեպքում կամայական հասցե կարող է միանալ հեռակա։",
  "AnyLanguage": "Ցանկացած լեզու",
  "BirthPlaceValue": "Ծննդատեղ։ {0}",
  "Books": "Գրքեր",

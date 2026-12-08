@@ -1146,4 +1146,8 @@ SQL were never affected.
 - Grid cards have `content-visibility: auto`, which contains their paint:
   an outline or shadow drawn outside a card's box is clipped. Draw
   selection rings inside (`outline-offset` below zero).
+- `theme.css` is one global stylesheet: a new class name can collide with
+  a component's (the dashboard's session line first used `.now-playing`,
+  the music player's full-screen layer, and covered the page). Search
+  the stylesheet before naming a class.
 

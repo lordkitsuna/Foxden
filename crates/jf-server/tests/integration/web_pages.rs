@@ -1151,6 +1151,72 @@ async fn dashboard_is_for_administrators(pool: PgPool) {
     assert_eq!(location(&scanned), "/web/dashboard");
 }
 
+/// The dashboard's general and networking settings (P15.13b): shown from
+/// the server's configuration, saved back with fields the form does not
+/// show kept.
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn dashboard_settings_pages_save_the_configuration(pool: PgPool) {
+    let f = fixture(pool.clone()).await;
+    sqlx::query("UPDATE users SET is_administrator = true WHERE username = 'erin'")
+        .execute(&pool)
+        .await
+        .expect("administrator");
+    let signed_in = send(
+        &f,
+        "POST",
+        "/web/login",
+        None,
+        Some("username=erin&password=secret"),
+    )
+    .await;
+    let cookie = cookies(&signed_in, "/web").join("; ");
+    let general = page_text(&f, &cookie, "/web/dashboard/settings").await;
+    for expected in [
+        "name=\"ServerName\"",
+        "name=\"UICulture\"",
+        "name=\"QuickConnectAvailable\" value=\"true\" checked",
+        "name=\"ParallelImageEncodingLimit\"",
+    ] {
+        assert!(general.contains(expected), "{expected}: {general}");
+    }
+    let saved = send(
+        &f,
+        "POST",
+        "/web/dashboard/settings",
+        Some(&cookie),
+        Some("ServerName=Den&UICulture=de&LibraryScanFanoutConcurrency=3&ParallelImageEncodingLimit=x"),
+    )
+    .await;
+    assert_eq!(location(&saved), "/web/dashboard/settings");
+    let server = f.config.server();
+    assert_eq!(server.server_name, "Den");
+    assert_eq!(server.ui_culture, "de");
+    assert_eq!(server.library_scan_fanout_concurrency, 3);
+    assert!(!server.quick_connect_available, "unticked");
+    let network = page_text(&f, &cookie, "/web/dashboard/networking").await;
+    assert!(
+        network.contains("name=\"LocalNetworkSubnets\""),
+        "{network}"
+    );
+    let saved = send(
+        &f,
+        "POST",
+        "/web/dashboard/networking",
+        Some(&cookie),
+        Some("InternalHttpPort=8097&LocalNetworkSubnets=10.0.0.0%2F8%2C+192.168.1.0%2F24&IsRemoteIPFilterBlacklist=true&EnableIPv4=true"),
+    )
+    .await;
+    assert_eq!(location(&saved), "/web/dashboard/networking");
+    let network = page_text(&f, &cookie, "/web/dashboard/networking").await;
+    for expected in [
+        "name=\"InternalHttpPort\" value=\"8097\"",
+        "value=\"10.0.0.0/8, 192.168.1.0/24\"",
+        "<option value=\"true\" selected>Blacklist</option>",
+    ] {
+        assert!(network.contains(expected), "{expected}: {network}");
+    }
+}
+
 /// Spoiler protection (P15.12f, ADR 0039): set on the display page,
 /// unstarted episodes' descriptions fold away on the season and episode
 /// pages; a played episode's stays open.

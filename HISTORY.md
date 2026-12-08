@@ -4086,3 +4086,23 @@ commit hashes here; `git log --oneline` has them.
   (drawer, cards, the restart confirmation cancelled, a scan, the About
   page); keys, settings, select and wasm-loads rerun.
 
+## P15.13b General and networking settings
+- `config_form`: a settings form over a configuration object kept as
+  JSON (fields it does not show go back unchanged): text, number (a bad
+  one keeps the stored value), flag, comma-separated list, password
+  (changed only when typed) and choice (stored as a boolean when the
+  stored value is one) fields, in titled sections with jellyfin-web's
+  labels and help.
+- `server_settings_page`: General (`/web/dashboard/settings`,
+  `/System/Configuration`: server name, display language from
+  `/Localization/Options`, cache and metadata folders, Quick Connect,
+  scan and image concurrency) and Networking (`/web/dashboard/networking`,
+  the `network` named configuration: jellyfin-web's fields), each with
+  its entry in the dashboard's list. The metadata language and country
+  go with the libraries (P15.13e), where jellyfin-web has them.
+- Tests: `dashboard_settings_pages_save_the_configuration`; unit tests of
+  the form's reading and showing; `.agent-tmp/web/server-settings.mjs`
+  (change, save, reload, kept; both configurations restored).
+- Fixed in passing: the dashboard's "now playing" line used the music
+  player's `.now-playing` class (a full-screen layer); it is
+  `.session-playing` now.

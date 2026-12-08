@@ -239,7 +239,7 @@ fn Devices(sessions: Vec<SessionInfoDto>) -> impl IntoView {
                             <strong>{session.device_name.unwrap_or_default()}</strong>
                             <span class="muted">{app}</span>
                             <span>{session.user_name.unwrap_or_default()}</span>
-                            {playing.map(|name| view! { <span class="now-playing">{format!("▶ {name}")}</span> })}
+                            {playing.map(|name| view! { <span class="session-playing">{format!("▶ {name}")}</span> })}
                         </li>
                     }
                 }).collect_view()}

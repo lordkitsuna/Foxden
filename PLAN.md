@@ -1401,8 +1401,8 @@ memory, a modern feel.
     list; the home page: server name and version, active sessions,
     latest activity, scan all libraries, restart and shut down; the
     About block with the JPEG XL backend (ADR 0008).
-  - P15.13b General settings (server name, display language, metadata
-    language and country, Quick Connect, scan and image concurrency) and
+  - P15.13b General settings (server name, display language, cache and
+    metadata folders, Quick Connect, scan and image concurrency) and
     networking (`network` named configuration: ports, base URL, remote
     access, LAN subnets).
   - P15.13c Users: list, add (name, password, library access), delete.
@@ -1410,7 +1410,8 @@ memory, a modern feel.
     switches), library access, parental control, password.
   - P15.13e Libraries: list, add (name, type, folders through the
     folder browser), rename, remove, folders, scan; the per-library
-    options jellyfin-web's editor shows that we honour.
+    options jellyfin-web's editor shows that we honour; the metadata
+    language and country (jellyfin-web's Libraries > Metadata page).
   - P15.13f Startup wizard (`/web/wizard/...`): language, first user,
     libraries (P15.13e's form), metadata language and country, remote
     access, finish; every page sends the browser there until it is

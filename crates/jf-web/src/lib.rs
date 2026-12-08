@@ -73,6 +73,8 @@ mod card_picture;
 #[cfg(feature = "ssr")]
 mod card_section;
 #[cfg(feature = "ssr")]
+mod config_form;
+#[cfg(feature = "ssr")]
 mod dashboard_nav;
 #[cfg(feature = "ssr")]
 mod dashboard_page;
@@ -162,6 +164,8 @@ mod quick_connect_page;
 mod search_page;
 #[cfg(feature = "ssr")]
 mod selection_bar;
+#[cfg(feature = "ssr")]
+mod server_settings_page;
 #[cfg(feature = "ssr")]
 mod settings_nav;
 #[cfg(feature = "ssr")]

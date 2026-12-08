@@ -8,5 +8,8 @@
  "Albums": "Albums",
  "Alerts": "Fanairana",
  "All": "Rehetra",
- "AllComplexFormats": "Ireo endrika sarotra rehetra (ASS, SSA, VobSub, PGS, SUB, IDX, …)"
+ "AllComplexFormats": "Ireo endrika sarotra rehetra (ASS, SSA, VobSub, PGS, SUB, IDX, …)",
+ "AllowRemoteAccess": "Avela hifandray amin'ny hafa ity serveur ity",
+ "AllowRemoteAccessHelp": "Raha tsy marihina dia ho voasakana ny fifandraisana lavitra rehetra.",
+ "AllowedRemoteAddressesHelp": "Lisitry ny adiresy IP na IP/netmask nosarahan'ny faingo ho an'ny tambajotra izay faka hifandray lavitra. Raha banga dia avela miditra avokoa ny IP rehetra."
 }

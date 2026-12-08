@@ -639,8 +639,13 @@ details.spoiler[open] > summary { margin-bottom: 6px; }
 .facts-list dt { color: var(--muted); }
 .facts-list dd { margin: 0; overflow-wrap: anywhere; }
 .muted { color: var(--muted); }
-.now-playing { color: var(--accent); }
+.session-playing { color: var(--accent); }
 .button.danger { background: #c0392b; }
 .menu.confirm { max-width: 320px; padding: 14px; }
 .menu.confirm p { margin: 0 0 12px; }
 .menu.confirm form { display: flex; gap: 8px; }
+.text-field { min-width: 260px; max-width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg-raised); color: var(--fg); font: inherit; }
+.config-form { max-width: 640px; }
+.config-form .settings-field, .config-form .text-field { width: 100%; }
+.config-form h2 { margin: 12px 0 0; font-size: 1.1rem; }
+.config-form .settings-field .settings-hint { font-size: 0.85rem; }

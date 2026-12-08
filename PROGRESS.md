@@ -638,7 +638,9 @@ administrators (`/web/dashboard`, a drawer entry): the server card with
 Scan All Libraries, Restart and Shutdown (asked first), running tasks,
 devices, activity, alerts and paths; and the About page and block
 (`/rs/System/About`: versions, licence, the JPEG XL backend, ADR 0008).
+P15.13b adds the General and Networking settings pages (`config_form`:
+forms over the server's configuration JSON, unknown fields kept).
 
 ## Next
-P15.13b: general and networking settings (PLAN); after P15.13j the M5
+P15.13c: users (PLAN); after P15.13j the M5
 check-in with the user.
