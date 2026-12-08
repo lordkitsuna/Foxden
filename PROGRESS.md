@@ -577,8 +577,10 @@ history, shuffle and repeat, "Play next" / "Add to play queue" menus, and
 P15.10c groups an artist's albums (albums, singles and EPs,
 compilations, appears on), adds their top tracks, and a sortable songs
 table as the music library's Songs tab.
+P15.10d plays gaplessly (the next track preloaded on a second element),
+with optional crossfade, extends a finished queue with an Instant Mix,
+and drives the system's media controls.
 
 ## Next
-P15.10d: gapless playback (the next track preloaded on a second element),
-optional crossfade, endless play from Instant Mix, system media controls
-(Media Session API).
+P15.10e: desktop apps play audio through their mpv (ADR 0034's P15.9f
+note, `streamdata.type: "music"`), with the same queue and bar.

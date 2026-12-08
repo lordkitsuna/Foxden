@@ -8,6 +8,7 @@ use leptos::ev;
 use leptos::prelude::*;
 
 use crate::browser_api::BrowserApi;
+use crate::media_session::MediaSession;
 use crate::music_now_playing::NowPlayingView;
 use crate::music_playback::MusicPlayback;
 
@@ -46,6 +47,9 @@ pub struct MusicLabels {
     pub history: String,
     pub remove: String,
     pub close: String,
+    /// "Crossfade".
+    pub crossfade: String,
+    pub off: String,
 }
 
 /// The music player.
@@ -64,22 +68,20 @@ pub fn MusicPlayer(target: MusicTarget) -> impl IntoView {
         leave.remove();
         keys.remove();
     });
-    // In the browser only: the queue kept there.
-    Effect::new(move |_| music.restore());
+    // In the browser only: the queue and crossfade kept there, and the
+    // system's media controls (held while the player lives).
+    let media_session = StoredValue::new_local(None::<MediaSession>);
+    Effect::new(move |_| {
+        music.restore();
+        music.deck.restore_crossfade();
+        media_session.set_value(MediaSession::install(move |action| {
+            music.media_action(action)
+        }));
+    });
     view! {
         <div class="music-bar" hidden=move || music.queue.with(|queue| queue.entries.is_empty())>
-            <audio
-                node_ref=music.audio
-                preload="none"
-                on:loadedmetadata=move |_| music.loaded()
-                on:play=move |_| music.played()
-                on:pause=move |_| music.paused_now()
-                on:timeupdate=move |_| music.sync()
-                on:volumechange=move |_| music.sync()
-                on:durationchange=move |_| music.sync()
-                on:ended=move |_| music.ended()
-                on:error=move |_| music.failed.set(true)
-            ></audio>
+            <Deck music=music which=0/>
+            <Deck music=music which=1/>
             <NowPlaying music=music/>
             <Controls music=music/>
             <Position music=music/>
@@ -89,6 +91,25 @@ pub fn MusicPlayer(target: MusicTarget) -> impl IntoView {
             </div>
             <NowPlayingView music=music/>
         </div>
+    }
+}
+
+/// One of the deck's two `<audio>` elements, its events tagged with
+/// `which` (only the playing one's count).
+#[component]
+fn Deck(music: MusicPlayback, which: usize) -> impl IntoView {
+    view! {
+        <audio
+            node_ref=music.deck.elements[which]
+            preload="none"
+            on:loadedmetadata=move |_| music.loaded(which)
+            on:play=move |_| music.played(which)
+            on:pause=move |_| music.paused_now(which)
+            on:timeupdate=move |_| music.sync(which)
+            on:durationchange=move |_| music.sync(which)
+            on:ended=move |_| music.ended(which)
+            on:error=move |_| if music.deck.is_active(which) { music.failed.set(true) }
+        ></audio>
     }
 }
 

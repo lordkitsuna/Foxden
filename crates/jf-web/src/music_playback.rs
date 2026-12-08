@@ -4,7 +4,6 @@
 //! play), and the reports jellyfin-web sends (start, progress every 10 s
 //! and on pause, stop), one play session per track.
 
-use leptos::html::Audio;
 use leptos::prelude::*;
 use leptos::serde_json;
 use web_sys::Element;
@@ -19,7 +18,12 @@ use web_sys::wasm_bindgen::JsValue;
 
 use crate::browser_api::Delivery;
 use crate::device_profile::DeviceProfile;
+use crate::instant_mix;
+use crate::media_session;
+use crate::media_session::MediaAction;
 use crate::media_support::MediaSupport;
+use crate::music_deck::MusicDeck;
+use crate::music_deck::Preloaded;
 use crate::music_player::MusicTarget;
 use crate::music_queue::MusicQueue;
 use crate::music_queue::QueueEntry;
@@ -35,6 +39,9 @@ const TICKS_PER_SECOND: f64 = 10_000_000.0;
 
 /// Seconds between progress reports while playing.
 const REPORT_INTERVAL: f64 = 10.0;
+
+/// Seconds before the end at which the next track is prepared.
+const PRELOAD_SECONDS: f64 = 15.0;
 
 /// Seconds between saves of the position.
 const SAVE_INTERVAL: f64 = 5.0;
@@ -54,7 +61,7 @@ enum Report {
 /// The music player's handles; all `Copy`.
 #[derive(Debug, Clone, Copy)]
 pub struct MusicPlayback {
-    pub audio: NodeRef<Audio>,
+    pub deck: MusicDeck,
     pub queue: RwSignal<MusicQueue>,
     pub position: RwSignal<f64>,
     pub duration: RwSignal<f64>,
@@ -74,12 +81,16 @@ pub struct MusicPlayback {
     start_at: StoredValue<f64>,
     /// Bumped for every track asked for: an older answer is dropped.
     generation: StoredValue<u32>,
+    /// The next track's `PlaybackInfo` is being asked.
+    preparing: StoredValue<bool>,
+    /// An Instant Mix was asked for this track (endless play).
+    mix_asked: StoredValue<bool>,
 }
 
 impl MusicPlayback {
     pub fn new(target: MusicTarget) -> Self {
         Self {
-            audio: NodeRef::new(),
+            deck: MusicDeck::new(),
             queue: RwSignal::new(MusicQueue::default()),
             position: RwSignal::new(0.0),
             duration: RwSignal::new(0.0),
@@ -95,6 +106,8 @@ impl MusicPlayback {
             last_save: StoredValue::new(0.0),
             start_at: StoredValue::new(0.0),
             generation: StoredValue::new(0),
+            preparing: StoredValue::new(false),
+            mix_asked: StoredValue::new(false),
         }
     }
 
@@ -197,6 +210,9 @@ impl MusicPlayback {
     /// Plays the queue's current track from `at` seconds.
     pub fn play_current(self, at: f64) {
         self.finish_report();
+        self.deck.clear();
+        self.preparing.set_value(false);
+        self.mix_asked.set_value(false);
         let Some(entry) = self
             .queue
             .with_untracked(|queue| queue.current_entry().cloned())
@@ -210,6 +226,7 @@ impl MusicPlayback {
         self.duration.set(entry.seconds);
         self.failed.set(false);
         self.save(true);
+        media_session::set_metadata(&entry);
         let target = self.target.get_value();
         leptos::task::spawn_local(async move {
             let plan = ask_server(&target, &entry.id).await;
@@ -226,8 +243,12 @@ impl MusicPlayback {
         });
     }
 
-    /// The media is ready: start where asked.
-    pub fn loaded(self) {
+    /// Element `which` is ready: start where asked (not for the next
+    /// track, preloaded on the standby element).
+    pub fn loaded(self, which: usize) {
+        if !self.deck.is_active(which) {
+            return;
+        }
         let at = self.start_at.get_value();
         if let Some(element) = self.element()
             && at > 0.0
@@ -235,7 +256,7 @@ impl MusicPlayback {
             element.set_current_time(at);
         }
         self.start_at.set_value(0.0);
-        self.sync();
+        self.sync(which);
     }
 
     pub fn toggle_play(self) {
@@ -254,7 +275,12 @@ impl MusicPlayback {
     }
 
     pub fn next(self) {
-        if let Some(index) = self.queue.with_untracked(MusicQueue::following) {
+        let Some(index) = self.queue.with_untracked(MusicQueue::following) else {
+            return;
+        };
+        if self.deck.has_next_at(index) && !self.deck.is_fading() {
+            self.advance(false);
+        } else {
             self.queue.update(|queue| queue.current = index);
             self.play_current(0.0);
         }
@@ -279,21 +305,27 @@ impl MusicPlayback {
     }
 
     pub fn set_volume(self, volume: f64) {
-        if let Some(element) = self.element() {
-            element.set_volume(volume.clamp(0.0, 1.0));
-            element.set_muted(volume <= 0.0);
-        }
+        let volume = volume.clamp(0.0, 1.0);
+        self.volume.set(volume);
+        self.muted.set(volume <= 0.0);
+        self.deck.set_volume(volume, volume <= 0.0);
     }
 
     pub fn toggle_mute(self) {
-        if let Some(element) = self.element() {
-            element.set_muted(!element.muted());
-        }
+        let muted = !self.muted.get_untracked();
+        self.muted.set(muted);
+        self.deck.set_volume(self.volume.get_untracked(), muted);
     }
 
-    /// The track ended: again (repeat one), the next one, or the queue
-    /// stays, finished.
-    pub fn ended(self) {
+    /// Element `which` ended: when it plays, the track again (repeat
+    /// one), the next one (gapless when preloaded), or the queue stays,
+    /// finished; the previous track ending as it fades out is done.
+    pub fn ended(self, which: usize) {
+        if !self.deck.is_active(which) {
+            // The fade ends with the old track: the new one at full volume.
+            self.deck.fade(1.0, self.volume.get_untracked());
+            return;
+        }
         self.finish_report();
         if self
             .queue
@@ -313,9 +345,13 @@ impl MusicPlayback {
         }
     }
 
-    /// Playback began or went on.
-    pub fn played(self) {
-        self.sync();
+    /// Element `which` began or went on playing.
+    pub fn played(self, which: usize) {
+        if !self.deck.is_active(which) {
+            return;
+        }
+        media_session::set_playing(true);
+        self.sync(which);
         if self.started.get_value() {
             self.report(Report::Progress { paused: false });
         } else {
@@ -326,17 +362,25 @@ impl MusicPlayback {
         }
     }
 
-    pub fn paused_now(self) {
-        self.sync();
+    /// Element `which` paused (a standby element's pauses are its own).
+    pub fn paused_now(self, which: usize) {
+        if !self.deck.is_active(which) {
+            return;
+        }
+        media_session::set_playing(false);
+        self.sync(which);
         self.save(true);
         if self.started.get_value() {
             self.report(Report::Progress { paused: true });
         }
     }
 
-    /// Copies the element's state into the bar, reports and saves now and
-    /// then.
-    pub fn sync(self) {
+    /// Copies element `which`'s state into the bar when it plays, reports
+    /// and saves now and then, and looks ahead to the next track.
+    pub fn sync(self, which: usize) {
+        if !self.deck.is_active(which) {
+            return;
+        }
         let Some(element) = self.element() else {
             return;
         };
@@ -347,12 +391,121 @@ impl MusicPlayback {
             self.duration.set(duration);
         }
         self.paused.set(element.paused());
-        self.volume.set(element.volume());
+        if !self.deck.is_fading() {
+            self.volume.set(element.volume());
+        }
         self.muted.set(element.muted());
         if self.started.get_value() && position - self.last_report.get_value() >= REPORT_INTERVAL {
             self.report(Report::Progress { paused: false });
         }
         self.save(false);
+        let duration = self.duration.get_untracked();
+        media_session::set_position(position, duration);
+        let crossfade = f64::from(self.deck.crossfade.get_untracked());
+        if self.deck.is_fading() {
+            self.deck
+                .fade(position / crossfade.max(0.5), self.volume.get_untracked());
+        }
+        self.look_ahead(duration - position, crossfade);
+    }
+
+    /// Near the end: preloads the next track, asks an Instant Mix when the
+    /// queue runs out (endless play), and starts the crossfade.
+    fn look_ahead(self, remaining: f64, crossfade: f64) {
+        if remaining > PRELOAD_SECONDS.max(crossfade + 2.0) || self.deck.is_fading() {
+            return;
+        }
+        let (following, repeat) = self
+            .queue
+            .with_untracked(|queue| (queue.following(), queue.repeat));
+        match following {
+            _ if repeat == Repeat::One => {}
+            Some(index) if !self.deck.has_next_at(index) => self.prepare(index),
+            Some(_) if crossfade > 0.0 && remaining <= crossfade => self.advance(true),
+            None if !self.mix_asked.get_value() => self.extend_with_mix(),
+            _ => {}
+        }
+    }
+
+    /// Asks how to play queue entry `index` and preloads it.
+    fn prepare(self, index: usize) {
+        if self.preparing.get_value() {
+            return;
+        }
+        let Some(entry) = self
+            .queue
+            .with_untracked(|queue| queue.entries.get(index).cloned())
+        else {
+            return;
+        };
+        self.preparing.set_value(true);
+        let generation = self.generation.get_value();
+        let target = self.target.get_value();
+        leptos::task::spawn_local(async move {
+            let plan = ask_server(&target, &entry.id).await;
+            self.preparing.set_value(false);
+            let still = self.queue.with_untracked(|queue| queue.following()) == Some(index);
+            if let Some(plan) = plan.filter(|_| still && self.generation.get_value() == generation)
+            {
+                self.deck.preload(Preloaded { index, plan });
+            }
+        });
+    }
+
+    /// The preloaded next track takes over (gapless, or crossfading).
+    fn advance(self, fade: bool) {
+        let volume = if self.muted.get_untracked() {
+            0.0
+        } else {
+            self.volume.get_untracked()
+        };
+        self.finish_report();
+        let Some(next) = self.deck.advance(volume, fade) else {
+            return;
+        };
+        self.queue.update(|queue| queue.current = next.index);
+        self.plan.set_value(Some(next.plan));
+        self.mix_asked.set_value(false);
+        self.position.set(0.0);
+        let entry = self
+            .queue
+            .with_untracked(|queue| queue.current_entry().cloned());
+        if let Some(entry) = entry {
+            self.duration.set(entry.seconds);
+            media_session::set_metadata(&entry);
+        }
+        self.save(true);
+    }
+
+    /// Endless play: appends an Instant Mix of the current track.
+    fn extend_with_mix(self) {
+        self.mix_asked.set_value(true);
+        let (id, queued) = self.queue.with_untracked(|queue| {
+            let id = queue.current_entry().map(|entry| entry.id.clone());
+            let queued: Vec<String> = queue.entries.iter().map(|entry| entry.id.clone()).collect();
+            (id, queued)
+        });
+        let Some(id) = id else {
+            return;
+        };
+        let target = self.target.get_value();
+        leptos::task::spawn_local(async move {
+            let entries = instant_mix::entries(&target, &id, &queued).await;
+            if !entries.is_empty() {
+                self.queue.update(|queue| queue.append(entries));
+                self.save(true);
+            }
+        });
+    }
+
+    /// An action of the system's media controls.
+    pub fn media_action(self, action: MediaAction) {
+        match action {
+            MediaAction::Play | MediaAction::Pause => self.toggle_play(),
+            MediaAction::Previous => self.previous(),
+            MediaAction::Next => self.next(),
+            MediaAction::SeekTo(seconds) => self.seek_to(seconds),
+        }
     }
 
     /// The page is left: the stop report (the queue is kept).
@@ -423,8 +576,7 @@ impl MusicPlayback {
     }
 
     fn element(self) -> Option<HtmlMediaElement> {
-        let element = self.audio.get_untracked()?;
-        Some(element.into())
+        self.deck.active()
     }
 }
 

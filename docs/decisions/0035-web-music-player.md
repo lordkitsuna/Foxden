@@ -97,4 +97,23 @@ pages already fetch.
   "Compilations") are our own English strings (`strings/own/`, keys
   `Rs...`), which other languages fall back from. No island code: the
   WASM stays at 563 KB.
+- P15.10d: `music_deck` holds the two `<audio>` elements; their events
+  carry which element sent them, and only the playing one's count. Within
+  15 s of the end (more with crossfade) the next track's `PlaybackInfo`
+  is asked and its stream loaded on the standby element; on `ended` it
+  plays and the elements swap roles. Measured in headless Chrome on the
+  demo's FLAC tracks: 9-15 ms from the old track's `ended` to the new
+  one's `playing`, the new one starting at 0.000 s. Crossfade (off, 3 s,
+  6 s, a chip in the Now Playing view, kept in the browser) starts the
+  next track that many seconds before the end and ramps the volumes on
+  each `timeupdate` (4 steps a second); the old track ending finishes the
+  ramp at full volume. Endless play: when the queue runs out with repeat
+  off, an Instant Mix of the current track (`/Items/{id}/InstantMix`,
+  50 tracks, those queued left out; `instant_mix`) is appended near the
+  end, so its first track is preloaded like any other (jellyfin-web has
+  no endless play; it only offers "Instant mix" as a command). System
+  media controls (`media_session`, through `Reflect`: web-sys keeps the
+  Media Session API behind its unstable flag): title, artists, album,
+  cover, playing state, position, and play, pause, previous, next and
+  seek actions. WASM after P15.10d: 583 KB (244 KB gzip), 20 KB more.
 

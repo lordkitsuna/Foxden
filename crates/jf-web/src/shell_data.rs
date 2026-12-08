@@ -111,6 +111,8 @@ fn music_target(caller: &Caller, user_id: &str) -> Option<MusicTarget> {
             history: label("HeaderRecentlyPlayed"),
             remove: label("ButtonRemove"),
             close: label("ButtonClose"),
+            crossfade: label("RsCrossfade"),
+            off: label("Off"),
         },
     })
 }

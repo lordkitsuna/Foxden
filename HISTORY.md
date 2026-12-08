@@ -3758,3 +3758,20 @@ commit hashes here; `git log --oneline` has them.
   failed once in the full parallel run (a segment written after the
   pause) and passed alone and in its suite (71/71); timing-dependent
   under load, unrelated to this step.
+
+## P15.10d Gapless, crossfade, endless play, system controls
+
+- jf-web: `music_deck` (`MusicDeck`: two `<audio>` elements, the next
+  track preloaded on the standby one and started on `ended`, crossfade
+  ramps, the crossfade length kept in the browser), `instant_mix` (the
+  queue extended by `/Items/{id}/InstantMix` near its end), `media_session`
+  (metadata, state, position and actions through `Reflect`),
+  `BrowserApi::get_json`; `MusicPlayback` tags element events, looks
+  ahead from `timeupdate`, advances to the preloaded track (also for
+  "next"); the Now Playing view's crossfade chip (our own string
+  "Crossfade").
+- Measured in headless Chrome: 9-15 ms between tracks, the next starting
+  at 0.000 s; crossfade 3 s with volumes 0.33/0.67 midway and 1.00 after;
+  an Instant Mix taking the queue from 4 to 17 tracks at the album's end,
+  played gaplessly; the media session's title, artist, album, artwork and
+  state. WASM 583 KB (244 KB gzip).

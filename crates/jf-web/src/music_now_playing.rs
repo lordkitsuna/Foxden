@@ -84,12 +84,33 @@ fn PlayModes(music: MusicPlayback) -> impl IntoView {
                 on:click=move |_| music.toggle_shuffle()>
                 <SpriteIcon music=music name="shuffle"/>
             </button>
+            <CrossfadeButton music=music/>
             <button class="music-button" type="button" title=repeat_title
                 aria-pressed=move || if repeat() == Repeat::Off { "false" } else { "true" }
                 on:click=move |_| music.cycle_repeat()>
                 <svg class="icon" aria-hidden="true"><use href=repeat_icon></use></svg>
             </button>
         </div>
+    }
+}
+
+/// The crossfade length: off, 3 s, 6 s.
+#[component]
+fn CrossfadeButton(music: MusicPlayback) -> impl IntoView {
+    let (name, off) = music
+        .target
+        .with_value(|target| (target.labels.crossfade.clone(), target.labels.off.clone()));
+    let seconds = move || music.deck.crossfade.get();
+    let value = move || match seconds() {
+        0 => off.clone(),
+        seconds => format!("{seconds} s"),
+    };
+    let pressed = move || if seconds() > 0 { "true" } else { "false" };
+    view! {
+        <button class="np-chip" type="button" aria-pressed=pressed
+            on:click=move |_| music.deck.cycle_crossfade()>
+            {name}": "{value}
+        </button>
     }
 }
 

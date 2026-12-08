@@ -72,6 +72,12 @@ impl BrowserApi {
         serde_json::from_str(&answer).map_err(|error| BrowserApiError::Decode(error.to_string()))
     }
 
+    /// `GET path`, the answer decoded.
+    pub async fn get_json<T: DeserializeOwned>(&self, path: &str) -> Result<T, BrowserApiError> {
+        let answer = self.send("GET", path, None, Delivery::Normal).await?;
+        serde_json::from_str(&answer).map_err(|error| BrowserApiError::Decode(error.to_string()))
+    }
+
     /// `DELETE path`, the answer ignored.
     pub async fn delete(&self, path: &str, delivery: Delivery) -> Result<(), BrowserApiError> {
         self.send("DELETE", path, None, delivery).await?;
