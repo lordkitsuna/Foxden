@@ -22,7 +22,11 @@ pub fn PosterCard(item: BaseItemDto) -> impl IntoView {
         .map(|tag| {
             format!("/Items/{id}/Images/Primary?fillWidth={IMAGE_WIDTH}&quality=90&tag={tag}")
         });
-    let href = (item.is_folder == Some(true)).then(|| format!("{BASE_PATH}/library/{id}"));
+    let href = if item.is_folder == Some(true) {
+        format!("{BASE_PATH}/library/{id}")
+    } else {
+        format!("{BASE_PATH}/item/{id}")
+    };
     let name = item.name.clone().unwrap_or_default();
     let year = item.production_year.map(|year| year.to_string());
     view! {

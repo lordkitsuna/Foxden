@@ -123,9 +123,18 @@ tracing-appender = "0.2.5"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 uuid = { version = "1.29.0", features = ["v4", "serde"] }
 wasm-bindgen = "0.2.130"
+web-sys = "0.3.107"
 
 # PBKDF2 runs 210 000 rounds per password hash: keep the hash crates fast in
 # debug builds and tests.
+# The web client's WASM package (`cargo xtask web-build`): size over speed.
+[profile.wasm-release]
+inherits = "release"
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+
 [profile.dev.package.sha2]
 opt-level = 3
 

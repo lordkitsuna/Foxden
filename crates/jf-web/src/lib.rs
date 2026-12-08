@@ -3,6 +3,7 @@
 //! parts as WASM islands (feature `hydrate`, `cargo xtask web-build`).
 
 mod poster_grid;
+mod video_player;
 
 #[cfg(feature = "ssr")]
 mod api_client;
@@ -10,6 +11,8 @@ mod api_client;
 mod caller;
 #[cfg(feature = "ssr")]
 mod home_page;
+#[cfg(feature = "ssr")]
+mod item_page;
 #[cfg(feature = "ssr")]
 mod library_page;
 #[cfg(feature = "ssr")]

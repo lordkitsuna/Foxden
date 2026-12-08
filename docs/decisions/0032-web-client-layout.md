@@ -29,7 +29,8 @@ above jf-api in the layer table.
   and decode `jf-model` DTOs. Authentication, visibility and DTO shape are
   exactly what every client gets, there is one code path to test, and
   `jf-web` keeps depending on `jf-model` only (layer table unchanged).
-  The cost is a JSON encode and decode per call; P15.3 measures it. This
+  The cost is a JSON encode and decode per call (measured below: well
+  under a millisecond). This
   replaces ADR 0007's "service functions" line.
 - Sign-in is a plain form posted to the web router, which authenticates
   in process (`/Users/AuthenticateByName`) and keeps the token in an
@@ -46,3 +47,28 @@ package is a build artefact served from a site folder
 (`--web-site-dir`). Page handlers cannot reach anything the public API
 does not offer, which keeps the web client honest but means a page
 needing a new read gets a new (possibly `/rs/`) endpoint first.
+
+## Measurements (P15.3b, 2026-12-07)
+
+Release server on loopback; headless Chrome 158 with Lighthouse's mobile
+preset (150 ms round trip, 1.6 Mbit/s down, 750 kbit/s up, CPU four times
+slower), cold cache, no HTTP compression yet (P15.6):
+
+| Page | HTML | Everything | First paint | Islands live |
+|---|---|---|---|---|
+| Sign-in | 2.1 KB | 2.2 KB | 256 ms | (none) |
+| Libraries | 2.4 KB | 2.4 KB | 232 ms | (none) |
+| Library, 6 posters | 6.4 KB | 309 KB | 224 ms | 769 ms |
+| Library, 300 posters | 110 KB (18 KB gzip) | 428 KB | 268 ms | 1422 ms |
+| Movie with player | 5.1 KB | 310 KB | 320 ms | 810 ms |
+
+First paint is one round trip after the HTML arrives on every page: no
+script stands in its way. The WASM package (both islands, Leptos's
+runtime, serde_json for props) is 254 KB after `wasm-opt -Oz` (106 KB
+gzip) plus 34 KB of JS (7 KB gzip), loaded once and cached; pages
+without islands load none of it. Images are lazy (only visible posters
+load).
+
+In-process API cost: the 300-poster page takes 13.5 ms (median) against
+9.7 ms for its `/Items` call and 3.4 ms for `/Items/{id}` made directly:
+decoding the JSON and rendering add well under a millisecond.

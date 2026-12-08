@@ -21,6 +21,7 @@ use jf_core::ItemKind;
 use jf_core::Library;
 use jf_core::LibraryOptions;
 use jf_core::LibraryType;
+use jf_core::MediaType;
 use jf_core::PathCase;
 use jf_core::ServerIdentity;
 use jf_db::Database;
@@ -32,6 +33,7 @@ use uuid::Uuid;
 struct Fixture {
     app: Router,
     movies: ItemId,
+    heat: ItemId,
     _dirs: TempDir,
 }
 
@@ -47,7 +49,7 @@ fn item(kind: ItemKind, path: &str, name: &str, parent: Option<&Item>) -> Item {
 }
 
 /// Root → user root → "Movies" with Heat (1995).
-async fn save_library(database: &Database) -> ItemId {
+async fn save_library(database: &Database) -> [ItemId; 2] {
     let root = item(ItemKind::AggregateFolder, "/data/root", "root", None);
     let user_root = item(
         ItemKind::UserRootFolder,
@@ -75,6 +77,8 @@ async fn save_library(database: &Database) -> ItemId {
         .expect("library");
     let mut heat = item(ItemKind::Movie, "/movies/Heat.mkv", "Heat", Some(&movies));
     heat.dates.production_year = Some(1995);
+    heat.media_type = Some(MediaType::Video);
+    heat.overview = Some("A heist goes wrong.".to_owned());
     let items = database.items();
     for saved in [&root, &user_root, &movies, &heat] {
         items.save(saved).await.expect("item");
@@ -91,7 +95,7 @@ async fn save_library(database: &Database) -> ItemId {
         .set_ancestors(heat.id, &[movies.id, user_root.id, root.id])
         .await
         .expect("ancestors");
-    movies.id
+    [movies.id, heat.id]
 }
 
 async fn fixture(pool: PgPool) -> Fixture {
@@ -112,7 +116,7 @@ async fn fixture(pool: PgPool) -> Fixture {
     .execute(&pool)
     .await
     .expect("user");
-    let movies = save_library(&database).await;
+    let [movies, heat] = save_library(&database).await;
     let web = jf_server::WebFolders::below(&dirs.path().join("web"));
     std::fs::create_dir_all(web.site.join("pkg")).expect("site");
     std::fs::write(web.site.join("pkg/jf_web.js"), "export default 1;").expect("package");
@@ -127,6 +131,7 @@ async fn fixture(pool: PgPool) -> Fixture {
     Fixture {
         app: jf_server::app(state, &web),
         movies,
+        heat,
         _dirs: dirs,
     }
 }
@@ -244,6 +249,30 @@ async fn sign_in_browse_and_sign_out(pool: PgPool) {
     assert!(
         library.contains("/rs/web") && library.contains("jf_web"),
         "its loader: {library}"
+    );
+    let heat_link = format!("/rs/web/item/{}", f.heat.as_uuid().simple());
+    assert!(library.contains(&heat_link), "cards lead to the item");
+    let details = text(send(&f, "GET", &heat_link, Some(&cookie), None).await).await;
+    assert!(
+        details.contains("A heist goes wrong.") && details.contains("<video"),
+        "{details}"
+    );
+    assert!(
+        details.contains("VideoPlayer_") && details.contains("api_key="),
+        "the player island"
+    );
+    let folder = send(
+        &f,
+        "GET",
+        &format!("/rs/web/item/{}", f.movies.as_uuid().simple()),
+        Some(&cookie),
+        None,
+    )
+    .await;
+    assert_eq!(
+        location(&folder),
+        library_link,
+        "folders show their contents"
     );
     let missing = send(&f, "GET", "/rs/web/library/not-an-id!", Some(&cookie), None).await;
     assert_eq!(missing.status(), StatusCode::NOT_FOUND);

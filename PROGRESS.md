@@ -506,9 +506,12 @@ P15.3a sets the web client's layout (ADR 0032): `jf-web` is one crate with
 `ssr` pages (an axum router jf-server nests under `/rs/web/` for now) and
 `hydrate` islands (`cargo xtask web-build`). Pages call the API router in
 process with the browser's token from an `HttpOnly` cookie; the sign-in
-page, the libraries and a poster grid island work in Chrome.
+page, the libraries and a poster grid island work in Chrome. P15.3b adds
+the item page with a video player island (direct stream, resume, playback
+reports) and measures the prototype (ADR 0032): first paint 0.22–0.32 s on
+a throttled mobile link, islands live after 0.8 s, under a millisecond for
+the in-process API calls.
 
 ## Next
-P15.3b: the details page and the player island under `/rs/web/`; measure
-page weight, first paint and hydration on a throttled connection
-(headless Chrome) and the in-process API cost; record the results.
+P15.4: the app shell (islands router, theme, i18n strings, service
+worker); decide there where the client lives (`/rs/web/` for now).

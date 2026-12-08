@@ -12,6 +12,7 @@ use tower_http::services::ServeDir;
 
 use crate::api_client::ApiClient;
 use crate::home_page;
+use crate::item_page;
 use crate::library_page;
 use crate::login_page;
 use crate::web_state::WebState;
@@ -45,6 +46,10 @@ pub fn web_router(api: Router, site_dir: &Path) -> Router {
         .route(
             &format!("{base}/library/{{id}}"),
             routing::get(library_page::show),
+        )
+        .route(
+            &format!("{base}/item/{{id}}"),
+            routing::get(item_page::show),
         )
         .route(
             &format!("{base}/login"),

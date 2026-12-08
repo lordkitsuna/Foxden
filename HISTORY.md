@@ -3263,3 +3263,16 @@ commit hashes here; `git log --oneline` has them.
   a scratch folder for browser checks. Release package without wasm-opt:
   356 KB WASM, 32 KB JS (uncompressed).
 - AGENTS.md: the wasm32 `hydrate` clippy joins the pre-commit checks.
+
+## P15.3b Item page, player island, measurements
+
+- jf-web `item_page` (`/rs/web/item/{id}`: poster, year, run time,
+  rating, genres, overview; folders redirect to their contents) and the
+  `VideoPlayer` island (`<video>` on the static stream with `api_key`,
+  resume from user data, `/Sessions/Playing`, progress every 10 s and on
+  pause, stop on end or page hide with a keep-alive fetch). Cards link to
+  item pages.
+- Profile `wasm-release` (size first, LTO, abort) for `web-build`;
+  binaryen's `wasm-opt` from npm (scratch folder) for the measurements.
+- ADR 0032 records the measurements (headless Chrome, Lighthouse mobile
+  throttling, release server): see its table.

@@ -2,7 +2,8 @@
 //! `crates/jf-web/site/pkg/jf_web.js` and `jf_web_bg.wasm`.
 //!
 //! `cargo rustc --crate-type cdylib` builds jf-web with `hydrate` for
-//! `wasm32-unknown-unknown` (release, so host builds never make a cdylib),
+//! `wasm32-unknown-unknown` (profile `wasm-release`: size first, LTO,
+//! abort on panic; host builds never make a cdylib),
 //! `wasm-bindgen --target web` writes the loader, and `wasm-opt -Oz` shrinks
 //! the module when it is on `PATH`. `--dev` skips the release profile and
 //! `wasm-opt`.
@@ -33,7 +34,7 @@ pub fn run(profile: Profile) -> anyhow::Result<i32> {
         .args(["rustc", "-p", "jf-web", "--lib", "--target", TARGET])
         .args(["--features", "hydrate", "--crate-type", "cdylib"]);
     if profile == Profile::Release {
-        cargo.arg("--release");
+        cargo.args(["--profile", "wasm-release"]);
     }
     run_tool(&mut cargo, "cargo rustc")?;
     let profile_dir = if profile == Profile::Release {
