@@ -44,7 +44,17 @@ pub const LOGO: Asset = Asset::new(
     include_str!("../assets/favicon.svg"),
 );
 
-const ALL: [Asset; 3] = [THEME, ICONS, LOGO];
+/// Page navigation and the service worker's registration (ADR 0033).
+pub const NAVIGATION: Asset = Asset::new(
+    "navigation",
+    "js",
+    "text/javascript; charset=utf-8",
+    include_str!("../assets/navigation.js"),
+);
+/// The service worker, served at a fixed address (`web/sw.js`).
+const SERVICE_WORKER: &str = include_str!("../assets/service-worker.js");
+
+const ALL: [Asset; 4] = [THEME, ICONS, LOGO, NAVIGATION];
 
 impl Asset {
     const fn new(
@@ -111,6 +121,30 @@ pub async fn serve(Path(file): Path<String>, caller: Caller) -> Response {
         if let Ok(value) = HeaderValue::from_str(&cookie) {
             response.headers_mut().append(header::SET_COOKIE, value);
         }
+    }
+    response
+}
+
+/// `GET /web/sw.js`: the service worker, its version the assets'
+/// versions (a new release installs a new worker), allowed to control
+/// the whole base URL (images live outside `/web/`).
+pub async fn service_worker(caller: Caller) -> Response {
+    let mut versions = String::new();
+    for asset in ALL {
+        versions.push_str(&asset.version());
+    }
+    let version = format!("{:016x}", fnv1a(versions.as_bytes()));
+    let body = SERVICE_WORKER.replace("__VERSION__", &version);
+    let scope = caller.base().href();
+    let mut response = body.into_response();
+    let headers = response.headers_mut();
+    headers.insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static("text/javascript; charset=utf-8"),
+    );
+    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
+    if let Ok(scope) = HeaderValue::from_str(&scope) {
+        headers.insert("service-worker-allowed", scope);
     }
     response
 }

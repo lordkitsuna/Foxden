@@ -3338,3 +3338,19 @@ commit hashes here; `git log --oneline` has them.
   strings fall back to en-us, then the key; `dir="rtl"` for ar, fa, ur,
   he). The shell provides it as Leptos context; every page string comes
   from it (the poster grid island gets its label as a prop).
+
+## P15.4d Navigation and service worker
+
+- ADR 0033: our own page swapper (`assets/navigation.js`) instead of
+  Leptos's islands router: links and GET forms below `web/` swap
+  `<main id="content">`, the title and the drawer inside a view
+  transition; a started player island moves to the dock (`#dock`, a
+  corner mini player with open and close buttons) and back to its item's
+  page; new islands are hydrated, the island loader run when the first
+  page had none.
+- Service worker at `web/sw.js` (versioned by the assets,
+  `Service-Worker-Allowed` = base URL): assets cache first, package
+  network first, tagged images cache first (400), pages network first
+  (30, cleared on sign-out). Checked in headless Chrome: a video keeps
+  playing across three navigations and history, islands hydrate after
+  navigation, a visited library opens offline.

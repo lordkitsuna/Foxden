@@ -1,0 +1,158 @@
+// Page navigation without reloading the shell (ADR 0033): links and GET
+// forms below web/ fetch the next page and swap its <main> in, keeping
+// the top bar, the drawer and the dock. A playing player island moves to
+// the dock instead of being dropped, and moves back when its page opens
+// again. Islands in the new content are hydrated. Also registers the
+// service worker. Everything degrades to plain links without it.
+(() => {
+  const base = new URL(document.baseURI);
+  const webRoot = new URL("web/", base);
+  let navigation = 0;
+
+  const inClient = (url) =>
+    url.origin === location.origin &&
+    url.pathname.startsWith(webRoot.pathname) &&
+    !url.pathname.startsWith(new URL("web/pkg/", base).pathname) &&
+    !url.pathname.startsWith(new URL("web/assets/", base).pathname);
+
+  const move = (parent, node, before = null) =>
+    parent.moveBefore ? parent.moveBefore(node, before) : parent.insertBefore(node, before);
+
+  // The island holding a playing (or paused mid-way) player in `root`.
+  const activePlayer = (root) => {
+    for (const video of root.querySelectorAll("leptos-island video[data-href]")) {
+      if (video.currentTime > 0 && !video.ended) return video.closest("leptos-island");
+    }
+    return null;
+  };
+
+  function dock(island) {
+    const slot = document.getElementById("dock");
+    if (!slot || !island) return;
+    for (const old of [...slot.children]) {
+      old.querySelector("video")?.pause();
+      old.remove();
+    }
+    const frame = document.createElement("div");
+    frame.className = "dock-frame";
+    const href = island.querySelector("video").dataset.href;
+    frame.innerHTML =
+      `<div class="dock-bar"><a class="dock-open" href="${href}">↗</a>` +
+      `<button class="dock-close" type="button" aria-label="Close">×</button></div>`;
+    frame.querySelector(".dock-close").addEventListener("click", () => {
+      frame.querySelector("video")?.pause();
+      frame.remove();
+    });
+    slot.append(frame);
+    move(frame, island, frame.firstChild);
+  }
+
+  // Put a docked player back where its page shows the same item.
+  function undock(main) {
+    const docked = document.querySelector("#dock leptos-island");
+    if (!docked) return;
+    const href = docked.querySelector("video")?.dataset.href;
+    for (const fresh of main.querySelectorAll("leptos-island")) {
+      if (fresh.querySelector("video")?.dataset.href === href) {
+        const frame = docked.closest(".dock-frame");
+        move(fresh.parentNode, docked, fresh);
+        fresh.remove();
+        frame?.remove();
+        return;
+      }
+    }
+  }
+
+  function hydrate(main, page) {
+    const islands = [...main.querySelectorAll("leptos-island")].filter((island) => !island.$$hydrated);
+    if (!islands.length) return;
+    if (window.__hydrateIsland) {
+      for (const island of islands) {
+        window.__hydrateIsland(island, island.dataset.component);
+        island.$$hydrated = true;
+      }
+      return;
+    }
+    // The first page had no islands: run the new page's island loader.
+    const loader = [...page.querySelectorAll("head script[type=module]")].find((script) =>
+      script.textContent.includes("hydrateIslands"),
+    );
+    if (loader) {
+      const script = document.createElement("script");
+      script.type = "module";
+      script.textContent = loader.textContent;
+      document.head.append(script);
+    }
+  }
+
+  async function go(url, options = {}) {
+    const current = ++navigation;
+    let response;
+    try {
+      response = await fetch(url, { ...options, headers: { "X-JF-Navigation": "1" } });
+    } catch {
+      location.href = url;
+      return;
+    }
+    const type = response.headers.get("content-type") || "";
+    if (!type.startsWith("text/html") || !inClient(new URL(response.url))) {
+      location.href = response.url;
+      return;
+    }
+    const html = await response.text();
+    if (current !== navigation) return;
+    const page = new DOMParser().parseFromString(html, "text/html");
+    const next = page.querySelector("main#content");
+    const main = document.querySelector("main#content");
+    if (!next || !main) {
+      location.href = response.url;
+      return;
+    }
+    const swap = () => {
+      dock(activePlayer(main));
+      main.replaceWith(next);
+      undock(next);
+      document.title = page.title;
+      for (const nav of ["#drawer"]) {
+        const fresh = page.querySelector(nav);
+        const old = document.querySelector(nav);
+        if (fresh && old) old.innerHTML = fresh.innerHTML;
+      }
+      if (document.querySelector("#drawer:popover-open")) document.querySelector("#drawer").hidePopover();
+      hydrate(next, page);
+    };
+    if (document.startViewTransition) await document.startViewTransition(swap).updateCallbackDone;
+    else swap();
+    if (options.replace) history.replaceState(null, "", response.url);
+    else history.pushState(null, "", response.url);
+    if (!options.keepScroll) window.scrollTo(0, 0);
+  }
+
+  document.addEventListener("click", (event) => {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const link = event.target.closest("a[href]");
+    if (!link || link.target || link.hasAttribute("download")) return;
+    const url = new URL(link.href, document.baseURI);
+    if (!inClient(url) || (url.hash && url.pathname === location.pathname)) return;
+    event.preventDefault();
+    go(url.href);
+  });
+
+  document.addEventListener("submit", (event) => {
+    const form = event.target;
+    if (event.defaultPrevented || form.method.toLowerCase() !== "get") return;
+    const url = new URL(form.action, document.baseURI);
+    if (!inClient(url)) return;
+    event.preventDefault();
+    url.search = new URLSearchParams(new FormData(form)).toString();
+    go(url.href);
+  });
+
+  window.addEventListener("popstate", () => go(location.href, { replace: true, keepScroll: true }));
+
+  for (const island of document.querySelectorAll("leptos-island")) island.$$hydrated = true;
+
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register(new URL("web/sw.js", base), { scope: base.pathname }).catch(() => {});
+  }
+})();

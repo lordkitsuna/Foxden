@@ -140,6 +140,26 @@ async fn web_client_pages_and_files(pool: PgPool) {
     assert_eq!(script.status(), StatusCode::OK);
     let robots = text(get(&shell, "/web/robots.txt").await).await;
     assert_eq!(robots, "User-agent: *\nDisallow: /\n");
+    assert!(
+        login.contains("web/assets/navigation-"),
+        "the navigation script"
+    );
+    let worker = get(&shell, "/web/sw.js").await;
+    assert_eq!(
+        worker.headers()[header::CACHE_CONTROL],
+        "no-cache",
+        "checked for updates"
+    );
+    assert_eq!(
+        worker.headers()["service-worker-allowed"],
+        "/",
+        "images live outside /web/"
+    );
+    let worker = text(worker).await;
+    assert!(
+        !worker.contains("__VERSION__") && worker.contains("const VERSION = \""),
+        "versioned"
+    );
     let unknown = get(&shell, "/web/some/client/route").await;
     assert_eq!(unknown.status(), StatusCode::NOT_FOUND, "no catch-all page");
 }

@@ -1211,8 +1211,9 @@ memory, a modern feel.
     menu), the theme as a cacheable versioned style sheet, icons.
   - P15.4c Strings: jellyfin-web's translations, chosen by the user's
     culture or `Accept-Language`, loaded per page.
-  - P15.4d Islands router (navigation keeps islands alive) and the
-    service worker.
+  - P15.4d Navigation that keeps islands alive (our own page swapper with
+    a dock for a playing player, ADR 0033; not Leptos's islands router)
+    and the service worker.
 - P15.5 Data layer: server-side reads through the API services; island API
   client over `jf-model` (gloo-net), auth/server selection.
 - P15.6 Home screen sections, cards; images as `<picture>` with JXL, WebP

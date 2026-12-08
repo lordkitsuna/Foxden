@@ -75,6 +75,10 @@ pub fn web_router(api: Router, site_dir: &Path) -> Router {
             &format!("{ROOT}/assets/{{file}}"),
             routing::get(asset::serve),
         )
+        .route(
+            &format!("{ROOT}/sw.js"),
+            routing::get(asset::service_worker),
+        )
         .nest_service(
             &format!("{ROOT}/{PACKAGE_DIR}"),
             ServeDir::new(site_dir.join(PACKAGE_DIR)),

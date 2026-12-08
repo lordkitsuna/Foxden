@@ -1039,3 +1039,9 @@ SQL were never affected.
   rule; showing the drawer as a sidebar on wide screens overrides
   exactly that selector, and `position`, `inset` and `margin`, which the
   popover's default styles set.
+- Moving a playing `<video>` with `insertBefore` within one task keeps
+  it playing in Chrome (the pause on removal is checked later); the
+  swapper uses `moveBefore` where it exists, which keeps all state.
+- A service worker's scope cannot reach above its script's folder unless
+  the script's response says `Service-Worker-Allowed`; `web/sw.js` allows
+  the base URL so poster images (`/Items/...`) are cached.

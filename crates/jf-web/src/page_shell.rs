@@ -83,6 +83,7 @@ fn document(page: Page<'_>, body: impl IntoView + 'static) -> impl IntoView {
                 <title>{title}</title>
                 <link rel="icon" type="image/svg+xml" href=asset::LOGO.href()/>
                 {theme(page.caller)}
+                <script type="module" src=asset::NAVIGATION.href()></script>
                 {scripts}
             </head>
             <body>{body}</body>

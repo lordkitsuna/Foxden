@@ -45,18 +45,7 @@ pub fn VideoPlayer(target: PlaybackTarget) -> impl IntoView {
         last_report.set_value(position());
         target.with_value(|target| send_report(target, event, position()));
     };
-    let resume = move |_| {
-        let start = target.with_value(|target| target.start_ticks);
-        if let Some(element) = video.get_untracked()
-            && start > 0
-        {
-            #[expect(
-                clippy::cast_precision_loss,
-                reason = "positions are far below 2^52 ticks"
-            )]
-            element.set_current_time(start as f64 / TICKS_PER_SECOND);
-        }
-    };
+    let resume = move |_| seek_to(video, target.with_value(|target| target.start_ticks));
     let on_play = move |_| {
         if started.get_value() {
             report(PlaybackEvent::Progress { paused: false });
@@ -82,6 +71,7 @@ pub fn VideoPlayer(target: PlaybackTarget) -> impl IntoView {
         <video
             class="player"
             node_ref=video
+            data-href=target.with_value(|target| format!("web/item/{}", target.item_id))
             src=target.with_value(|target| target.stream_url.clone())
             controls=true
             preload="metadata"
@@ -91,6 +81,19 @@ pub fn VideoPlayer(target: PlaybackTarget) -> impl IntoView {
             on:timeupdate=on_time
             on:ended=move |_| stop()
         ></video>
+    }
+}
+
+/// Moves `video` to `start_ticks` (the resume position), when there is one.
+fn seek_to(video: NodeRef<Video>, start_ticks: i64) {
+    if let Some(element) = video.get_untracked()
+        && start_ticks > 0
+    {
+        #[expect(
+            clippy::cast_precision_loss,
+            reason = "positions are far below 2^52 ticks"
+        )]
+        element.set_current_time(start_ticks as f64 / TICKS_PER_SECOND);
     }
 }
 

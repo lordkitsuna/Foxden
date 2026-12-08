@@ -515,8 +515,11 @@ jellyfin-web's place, following the server's `BaseUrl`; jellyfin-web's
 old addresses lead to our pages. P15.4b gives it its theme and app
 shell (top bar, library drawer, user menu; no script needed). P15.4c
 translates the pages with jellyfin-web's strings in the browser's
-language.
+language. P15.4d swaps pages in place (a playing video moves to a corner
+dock and keeps playing) and adds a service worker for offline pages and
+cached images (ADR 0033). The app shell (P15.4) is done.
 
 ## Next
-P15.4d: the islands router (navigation keeps islands such as the player
-alive) and the service worker (app shell, recent pages, images).
+P15.5: the data layer: server-side reads (done through the API router,
+ADR 0032), the islands' API client over `jf-model`, server selection
+and sign-in details (remember me, Quick Connect).

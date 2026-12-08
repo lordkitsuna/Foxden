@@ -62,7 +62,8 @@ pub fn AppShell(shell: ShellData, children: Children) -> impl IntoView {
             <p class="nav-heading">{text.get("HeaderLibraries")}</p>
             {entries}
         </nav>
-        <main class="content">{children()}</main>
+        <main id="content" class="content">{children()}</main>
+        <div id="dock" class="dock"></div>
     }
 }
 
