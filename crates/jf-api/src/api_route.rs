@@ -20,6 +20,20 @@ pub struct ApiRoute<S = AppState> {
 }
 
 impl<S> ApiRoute<S> {
+    /// A row, for tables of many short rows.
+    #[must_use]
+    pub const fn new(
+        method: Method,
+        path: &'static str,
+        endpoint: fn(MethodFilter) -> MethodRouter<S>,
+    ) -> Self {
+        Self {
+            method,
+            path,
+            endpoint,
+        }
+    }
+
     /// The path axum mounts: a segment of several parameters
     /// (`{segmentId}.{container}`, which axum cannot match) becomes one
     /// parameter named after the whole segment

@@ -3198,3 +3198,14 @@ commit hashes here; `git log --oneline` has them.
   `xtask api-coverage` runs `--test integration
   route_tables::api_coverage_document_is_current`; AGENTS.md notes the
   layout.
+
+## P14.5 Live TV and plugin channels out of scope (user request)
+
+- ADR 0030. jf-api `live_tv_routes`, `live_tv_setup_routes`,
+  `channels_routes`: all 41 LiveTv and 5 Channels operations, answering as
+  a Jellyfin with only its built-in service and no tuner types, guide
+  providers or channel plugins (read from LiveTvManager, GuideManager,
+  TunerHostManager, ListingsManager and ChannelManager); 404 where
+  Jellyfin would fail with 500, reach Schedules Direct or delete an
+  arbitrary library item. `ApiRoute::new` for tables of short rows. PLAN:
+  P14.5; Live TV removed from Phase 19.

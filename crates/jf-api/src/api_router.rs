@@ -16,6 +16,7 @@ use crate::backup_routes::BACKUP_ROUTES;
 use crate::branding_routes::BRANDING_ROUTES;
 use crate::by_name_image_routes::BY_NAME_IMAGE_ROUTES;
 use crate::by_name_routes::BY_NAME_ROUTES;
+use crate::channels_routes::CHANNELS_ROUTES;
 use crate::client_log_routes::CLIENT_LOG_ROUTES;
 use crate::collection_routes::COLLECTION_ROUTES;
 use crate::configuration_routes::CONFIGURATION_ROUTES;
@@ -47,6 +48,8 @@ use crate::latest_routes::LATEST_ROUTES;
 use crate::learned_limit_routes::LEARNED_LIMIT_ROUTES;
 use crate::library_routes::LIBRARY_ROUTES;
 use crate::library_structure_routes::LIBRARY_STRUCTURE_ROUTES;
+use crate::live_tv_routes::LIVE_TV_ROUTES;
+use crate::live_tv_setup_routes::LIVE_TV_SETUP_ROUTES;
 use crate::localization_routes::LOCALIZATION_ROUTES;
 use crate::media_info_routes::MEDIA_INFO_ROUTES;
 use crate::movies_routes::MOVIES_ROUTES;
@@ -101,11 +104,14 @@ pub const ROUTE_TABLES: &[&[ApiRoute]] = &[
     API_KEY_ROUTES,
     BACKUP_ROUTES,
     BRANDING_ROUTES,
+    CHANNELS_ROUTES,
     CLIENT_LOG_ROUTES,
     CONFIGURATION_ROUTES,
     DASHBOARD_ROUTES,
     ENVIRONMENT_ROUTES,
     FORGOT_PASSWORD_ROUTES,
+    LIVE_TV_ROUTES,
+    LIVE_TV_SETUP_ROUTES,
     BY_NAME_IMAGE_ROUTES,
     BY_NAME_ROUTES,
     DEVICE_ROUTES,

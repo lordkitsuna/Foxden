@@ -1465,6 +1465,57 @@ session without one gets nothing (still 204). Messages are
 - `/Sessions/Playing/Ping` needs `playSessionId` (validation 400) and
   otherwise does nothing yet.
 
+## Live TV and channels (`/LiveTv`, `/Channels`, ADR 0030)
+
+P14.5 (`jf_api::live_tv_routes`, `live_tv_setup_routes`,
+`channels_routes`): answers of a Jellyfin with only its built-in service
+(`Emby`), no tuner types, no guide providers and no channel plugins. Auth
+as Jellyfin's attributes: reads `LiveTvAccess` (a user permission, on by
+default), timer and recording changes `LiveTvManagement` (a permission of
+its own, off by default even for administrators), tuner and provider
+setup administrators, the two stream routes anonymous, Channels any user.
+Query parameters other than `startIndex` are accepted and not checked.
+- `Info`: `{"EnabledUsers":[],"IsEnabled":true,"Services":[{"Name":"Emby",
+  "Status":"Ok","Tuners":[],...}]}` (Jellyfin calls Live TV enabled when a
+  service exists, and enables it for no user without a tuner).
+- Empty `{"Items":[],"StartIndex":n,"TotalRecordCount":0}` lists:
+  `Channels`, `Recordings`, `Programs` (GET, and POST with its
+  `StartIndex`), `Programs/Recommended` (with `startIndex`), and
+  `Recordings/Series`, `Recordings/Groups`, `Recordings/Folders`, `Timers`,
+  `SeriesTimers` (`StartIndex` 0); `TunerHosts/Types`, `Tuners/Discover`
+  (and `Discvover`) `[]` (Jellyfin lists HDHomeRun and M3U types; we have
+  none).
+- Single items: `Channels/{id}` and `Recordings/{id}` 404 (Jellyfin looks
+  any library item up through them; we do not), `Recordings/Groups/{id}`
+  404, `Programs/{id}` 400 (Jellyfin's DTO service rejects the missing
+  program), `Timers/{id}` 204 (a null timer), `SeriesTimers/{id}` 404;
+  malformed GUIDs are MVC's 400.
+- `Timers/Defaults`: the built-in service's new series timer (paddings
+  from the `livetv` configuration, every day, `Daily`, record any time,
+  new only, skip episodes in the library, id MD5 of `emby4`); with a
+  `programId`, 400. `GuideInfo`: now to now plus `GuideDays` (1–14, 7 by
+  default). `ListingProviders/Default`: `new ListingsProviderInfo()`.
+- Refused: `POST TunerHosts` and `POST ListingProviders` 404 (no such
+  type, `ResourceNotFoundException`), `ListingProviders/Lineups` 404,
+  `POST Timers` and `POST SeriesTimers` 400 (no program to record),
+  `POST Timers/{id}`, `POST SeriesTimers/{id}`, `DELETE Timers/{id}`,
+  `DELETE SeriesTimers/{id}` 404, `DELETE Recordings/{id}` 404 (Jellyfin
+  deletes any library item by this id), `ChannelMappingOptions` and `POST
+  ChannelMappings` 404 (Jellyfin's `First()` fails, 500),
+  `ListingProviders/SchedulesDirect/Countries` 404 (Jellyfin relays
+  Schedules Direct; we make no outside call), `LiveRecordings/{id}/stream`
+  and `LiveStreamFiles/{id}/stream.{container}` 404 (an invalid container
+  400 first).
+- `Tuners/{tunerId}/Reset`: 400 unless the id starts with the MD5 of
+  `Jellyfin.LiveTv.DefaultLiveTvService` (`ArgumentException`), 500 when
+  nothing follows `_`, else 204 (the built-in reset does nothing).
+- `DELETE TunerHosts?id=` and `DELETE ListingProviders?id=` remove the
+  entries with that `Id` (ignoring case; both missing count as equal)
+  from the stored `livetv` configuration, 204.
+- `/Channels`, `/Channels/Items/Latest`: empty lists; `/Channels/Features`
+  `[]`; `/Channels/{id}/Features` and `/Items` 400 (no channel; Jellyfin's
+  provider lookup throws `ArgumentNullException`).
+
 ## Admin leftovers (P14.4c)
 
 - `POST /Sessions/{sessionId}/Viewing?itemType=&itemId=&itemName=`

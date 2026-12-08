@@ -94,7 +94,7 @@ These decisions are final; do not re-open them.
   `reference/web/src/strings/*.json`.
 - **First usable release (MVP) scope:** movies, TV and music libraries: scan,
   metadata, browse, direct play, remux, transcode fallback, users, web client.
-  Later: SyncPlay, Live TV/DVR, books, photos, plugins API (none: .NET plugins
+  Later: SyncPlay, books, photos, plugins API (none: .NET plugins
   can't run), DLNA (dropped upstream too).
 - **License:** GPL-3.0-only (derived from Jellyfin; matches the server's
   declared `GPL-3.0-only` package licence and jellyfin-web's
@@ -1165,6 +1165,9 @@ are replaced by the GPU pipeline (Phase 16).
     - P14.4d1 Create, list and read backups (`/Backup`, `/Backup/Create`,
       `/Backup/Manifest`).
     - P14.4d2 Restore at restart (`/Backup/Restore`).
+- P14.5 Live TV and plugin channels out of scope (ADR 0030, the user's
+  decision): every LiveTv and Channels operation answers as an
+  unconfigured Jellyfin does.
 
 ### Phase 15: Web client (jf-web, Leptos islands, ADR 0007)
 The layout follows jellyfin-web's overall look; components are rewritten,
@@ -1260,7 +1263,7 @@ TrueHD decoder, gated on the harness like every other codec.
   users, libraries, items, user data, images into Postgres.
 
 ### Phase 19: Post-MVP features
-SyncPlay, Live TV/DVR (40 endpoints), books and photos, lyrics, media segments,
+SyncPlay, books and photos, lyrics, media segments,
 trickplay endpoints, backups. Plan each as its own phase when reached.
 - Optional remote metadata providers, off by default: TMDB (movies, TV,
   people, images; 3.5K C#), MusicBrainz + AudioDb, OMDb, and the Identify

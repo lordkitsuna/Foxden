@@ -490,5 +490,9 @@ Each crate's integration tests are one test program
 (`tests/integration/`), which cut the debug build output from about 45 GB
 to under 10 GB.
 
+P14.5 drops Live TV and plugin channels at the user's request (ADR 0030):
+their routes answer as an unconfigured Jellyfin.
+
 ## Next
-Phase 15 (web client) after the Phase 14 check-in with the user.
+Phase 15 (web client); the user is choosing its priorities (music player
+redesign, home sections, intro/credits skipping, shortcuts).

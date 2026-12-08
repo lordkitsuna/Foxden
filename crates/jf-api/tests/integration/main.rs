@@ -29,6 +29,7 @@ mod item_update_routes;
 mod items_routes;
 mod latest_routes;
 mod linked_items;
+mod live_tv_routes;
 mod media_file_routes;
 mod media_info_routes;
 mod media_sources;
