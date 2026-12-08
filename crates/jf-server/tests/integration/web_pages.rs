@@ -1217,6 +1217,101 @@ async fn dashboard_settings_pages_save_the_configuration(pool: PgPool) {
     }
 }
 
+/// The dashboard's users (P15.13c): the list, adding a user with access
+/// to one library, deleting them.
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn dashboard_adds_and_deletes_users(pool: PgPool) {
+    let f = fixture(pool.clone()).await;
+    sqlx::query("UPDATE users SET is_administrator = true WHERE username = 'erin'")
+        .execute(&pool)
+        .await
+        .expect("administrator");
+    let signed_in = send(
+        &f,
+        "POST",
+        "/web/login",
+        None,
+        Some("username=erin&password=secret"),
+    )
+    .await;
+    let cookie = cookies(&signed_in, "/web").join("; ");
+    let users = page_text(&f, &cookie, "/web/dashboard/users").await;
+    assert!(
+        users.contains("<strong>erin</strong>") && users.contains("Administrator"),
+        "{users}"
+    );
+    let library = f.movies.as_uuid().simple().to_string();
+    let add = page_text(&f, &cookie, "/web/dashboard/users/add").await;
+    assert!(
+        add.contains(&format!("name=\"folder\" value=\"{library}\"")),
+        "{add}"
+    );
+    let added = send(
+        &f,
+        "POST",
+        "/web/dashboard/users/add",
+        Some(&cookie),
+        Some(&format!("name=fred&password=pw&folder={library}")),
+    )
+    .await;
+    assert_eq!(location(&added), "/web/dashboard/users");
+    let listed = api_json(&f, &cookie, "/Users").await;
+    let fred = listed
+        .as_array()
+        .and_then(|users| users.iter().find(|user| user["Name"] == "fred"))
+        .expect("fred was created")
+        .clone();
+    assert_eq!(fred["Policy"]["EnableAllFolders"], false);
+    assert_eq!(
+        fred["Policy"]["EnabledFolders"].as_array().map(Vec::len),
+        Some(1),
+        "{fred}"
+    );
+    let signed_in = send(
+        &f,
+        "POST",
+        "/web/login",
+        None,
+        Some("username=fred&password=pw"),
+    )
+    .await;
+    assert_eq!(
+        signed_in.status(),
+        StatusCode::SEE_OTHER,
+        "fred signs in with the password"
+    );
+    let fred_id = fred["Id"].as_str().expect("an id").to_owned();
+    let deleted = send(
+        &f,
+        "POST",
+        &format!("/web/dashboard/users/{fred_id}/delete"),
+        Some(&cookie),
+        None,
+    )
+    .await;
+    assert_eq!(location(&deleted), "/web/dashboard/users");
+    let users = page_text(&f, &cookie, "/web/dashboard/users").await;
+    assert!(!users.contains("<strong>fred</strong>"), "{users}");
+}
+
+/// The API's JSON answer to `path`, as the signed-in browser's user
+/// (the token from its cookies).
+async fn api_json(f: &Fixture, cookie: &str, path: &str) -> serde_json::Value {
+    let token = cookie
+        .split("; ")
+        .find_map(|part| part.strip_prefix("jf_token="))
+        .expect("signed in");
+    let request = Request::get(path)
+        .header(
+            header::AUTHORIZATION,
+            format!("MediaBrowser Token=\"{token}\""),
+        )
+        .body(Body::empty())
+        .expect("request");
+    let answer = f.app.clone().oneshot(request).await.expect("infallible");
+    serde_json::from_str(&text(answer).await).expect("JSON")
+}
+
 /// Spoiler protection (P15.12f, ADR 0039): set on the display page,
 /// unstarted episodes' descriptions fold away on the season and episode
 /// pages; a played episode's stays open.

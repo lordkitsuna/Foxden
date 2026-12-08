@@ -27,6 +27,7 @@ BirthPlaceValue
 Blacklist
 Books
 BurnSubtitlesHelp
+ButtonAddUser
 ButtonBack
 ButtonCancel
 ButtonClose
@@ -53,6 +54,9 @@ Creator
 DateAdded
 DeathDateValue
 Default
+Delete
+DeleteName
+DeleteUserConfirmation
 Descending
 Director
 Directors
@@ -75,6 +79,7 @@ Genres
 GuestStar
 HeaderActiveRecordings
 HeaderActivity
+HeaderAddUser
 HeaderAdmin
 HeaderAppearsOn
 HeaderAudioBooks
@@ -88,6 +93,7 @@ HeaderGuestCast
 HeaderHttpsSettings
 HeaderLatestMedia
 HeaderLibraries
+HeaderLibraryAccess
 HeaderMoreLikeThis
 HeaderMusicQuality
 HeaderMyMedia
@@ -109,6 +115,7 @@ HeaderServerAddressSettings
 HeaderStartNow
 HeaderTracks
 HeaderUser
+HeaderUsers
 HeaderVideoQuality
 HeaderVideos
 Hide
@@ -155,6 +162,7 @@ LabelLogs
 LabelMetadata
 LabelMetadataPath
 LabelMetadataPathHelp
+LabelName
 LabelParallelImageEncodingLimit
 LabelParallelImageEncodingLimitHelp
 LabelPassword
@@ -189,8 +197,10 @@ LabelWebVersion
 LanNetworksHelp
 Large
 Larger
+LastSeen
 LatestFromLibrary
 Letterer
+LibraryAccessHelp
 LibraryScanFanoutConcurrency
 LibraryScanFanoutConcurrencyHelp
 ListPaging
@@ -228,6 +238,7 @@ OptionDateAdded
 OptionDateEpisodeAdded
 OptionDatePlayed
 OptionDateShowAdded
+OptionEnableAccessToAllLibraries
 OptionParentalRating
 OptionPlayCount
 OptionRandom

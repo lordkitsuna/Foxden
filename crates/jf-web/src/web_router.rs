@@ -37,6 +37,7 @@ use crate::search_page;
 use crate::server_settings_page;
 use crate::user_data_change;
 use crate::user_settings_page;
+use crate::users_page;
 use crate::web_state::WebState;
 
 /// Where the web client lives below the base URL.
@@ -152,6 +153,18 @@ fn dashboard_routes() -> Router<WebState> {
             &format!("{ROOT}/dashboard/networking"),
             routing::get(server_settings_page::show_networking)
                 .post(server_settings_page::save_networking),
+        )
+        .route(
+            &format!("{ROOT}/dashboard/users"),
+            routing::get(users_page::show),
+        )
+        .route(
+            &format!("{ROOT}/dashboard/users/add"),
+            routing::get(users_page::show_add).post(users_page::add),
+        )
+        .route(
+            &format!("{ROOT}/dashboard/users/{{id}}/delete"),
+            routing::post(users_page::delete),
         )
         .route(
             &format!("{ROOT}/dashboard/scan"),

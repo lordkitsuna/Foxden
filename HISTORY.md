@@ -4106,3 +4106,19 @@ commit hashes here; `git log --oneline` has them.
 - Fixed in passing: the dashboard's "now playing" line used the music
   player's `.now-playing` class (a full-screen layer); it is
   `.session-playing` now.
+
+## P15.13c Users: list, add, delete
+- `/web/dashboard/users` (`users_page`): every user with administrator
+  and disabled marks and their last activity; Delete asks in a popover
+  and posts `/web/dashboard/users/{id}/delete` (`DELETE /Users/{id}`).
+- `/web/dashboard/users/add`: name, password and library access; creates
+  the user (`POST /Users/New`) and then sets their access
+  (`POST /Users/{id}/Policy`), as jellyfin-web does. The libraries come
+  from `/Library/VirtualFolders` (their item ids are a policy's folder
+  ids; jellyfin-web asks `/Library/MediaFolders`, which we do not serve).
+- `LibraryAccess` (`library_access`): the fieldset, also for P15.13d.
+- Tests: `dashboard_adds_and_deletes_users` (a shared `api_json` helper
+  reads the API as the browser's user); a unit test of the access form;
+  `.agent-tmp/web/users.mjs` (add with one library, the new user sees
+  only it, delete); keys, settings, select and wasm-loads rerun.
+

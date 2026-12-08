@@ -640,7 +640,9 @@ devices, activity, alerts and paths; and the About page and block
 (`/rs/System/About`: versions, licence, the JPEG XL backend, ADR 0008).
 P15.13b adds the General and Networking settings pages (`config_form`:
 forms over the server's configuration JSON, unknown fields kept).
+P15.13c adds the users list (delete behind a confirmation) and the
+add-user page with library access (`LibraryAccess`).
 
 ## Next
-P15.13c: users (PLAN); after P15.13j the M5
+P15.13d: one user's pages (PLAN); after P15.13j the M5
 check-in with the user.

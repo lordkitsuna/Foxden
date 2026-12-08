@@ -123,6 +123,8 @@ mod item_sections;
 #[cfg(feature = "ssr")]
 mod key_help;
 #[cfg(feature = "ssr")]
+mod library_access;
+#[cfg(feature = "ssr")]
 mod library_page;
 #[cfg(feature = "ssr")]
 mod library_query;
@@ -188,6 +190,8 @@ mod tv_rows;
 mod user_data_change;
 #[cfg(feature = "ssr")]
 mod user_settings_page;
+#[cfg(feature = "ssr")]
+mod users_page;
 #[cfg(feature = "ssr")]
 mod web_router;
 #[cfg(feature = "ssr")]

@@ -1,8 +1,10 @@
 {
  "RsAbout": "About",
+ "RsAdministrator": "Administrator",
  "RsCompatibleWith": "Compatible with",
  "RsCompilations": "Compilations",
  "RsCrossfade": "Crossfade",
+ "RsDisabled": "Disabled",
  "RsEditHome": "Edit home screen",
  "RsHomeScreen": "Home screen",
  "RsHomeSectionsHint": "Tick the sections to show and drag them into order.",
