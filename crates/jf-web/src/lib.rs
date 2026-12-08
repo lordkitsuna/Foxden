@@ -36,6 +36,7 @@ mod playback_info;
 mod playback_report;
 mod playback_session;
 mod player;
+mod player_keys;
 mod player_osd;
 mod poster_grid;
 mod section_order;
@@ -101,6 +102,8 @@ mod item_page;
 mod item_row;
 #[cfg(feature = "ssr")]
 mod item_sections;
+#[cfg(feature = "ssr")]
+mod key_help;
 #[cfg(feature = "ssr")]
 mod library_page;
 #[cfg(feature = "ssr")]

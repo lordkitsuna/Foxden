@@ -570,3 +570,10 @@ body:has(.now-playing:not([hidden])) .music-bar { backdrop-filter: none; backgro
 .drag-handle { width: 16px; height: 24px; cursor: grab; touch-action: none; background: radial-gradient(circle, currentColor 1.5px, transparent 1.6px) 0 0 / 8px 8px; opacity: 0.5; }
 .settings-toggle { display: flex; align-items: center; gap: 10px; cursor: pointer; }
 
+/* Keyboard shortcuts (P15.11c): centred over everything, the player too. */
+.key-help { inset: 0; top: 0; right: 0; margin: auto; width: min(520px, 92vw); height: fit-content; max-height: 85vh; overflow: auto; padding: 12px 16px; }
+.key-help dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin: 0; }
+.key-help dt { text-align: right; white-space: nowrap; }
+.key-help dd { margin: 0; color: var(--muted); }
+.key-help kbd { font: inherit; font-size: 0.85rem; padding: 2px 7px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg-hover); }
+

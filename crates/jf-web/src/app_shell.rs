@@ -8,6 +8,7 @@ use leptos::prelude::*;
 use crate::asset;
 use crate::icon::Icon;
 use crate::icon::IconName;
+use crate::key_help::KeyHelp;
 use crate::music_player::MusicPlayer;
 use crate::shell_data::Section;
 use crate::shell_data::ShellData;
@@ -48,6 +49,8 @@ pub fn AppShell(shell: ShellData, children: Children) -> impl IntoView {
             <button class="avatar" popovertarget="user-menu" aria-label=text.get("HeaderUser")>{initial}</button>
             <div id="user-menu" class="menu" popover="auto">
                 <p class="menu-title">{shell.user_name}</p>
+                <a class="menu-item" href="web/settings/home">{text.get("RsHomeScreen")}</a>
+                <button class="menu-item" type="button" popovertarget="key-help">{text.get("RsKeysTitle")}</button>
                 <form method="post" action="web/logout">
                     <button class="menu-item" type="submit">
                         <Icon name=IconName::SignOut/>
@@ -67,6 +70,7 @@ pub fn AppShell(shell: ShellData, children: Children) -> impl IntoView {
         <main id="content" class="content">{children()}</main>
         <div id="dock" class="dock"></div>
         <div id="music-bar">{music.map(|target| view! { <MusicPlayer target=target/> })}</div>
+        <KeyHelp/>
     }
 }
 

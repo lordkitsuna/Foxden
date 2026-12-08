@@ -3889,3 +3889,19 @@ commit hashes here; `git log --oneline` has them.
   stored keys); unit tests for the layout, the form and the merged row;
   `.agent-tmp/web/home-sections.mjs` in headless Chrome (drag, arrow,
   untick, merge, save, reload; settings restored).
+
+## P15.11c Keyboard shortcuts
+
+- jf-web: `player_keys` maps keys to player actions as jellyfin-web's
+  video OSD does (plus frame steps, subtitle and audio cycling), with
+  unit tests for the mapping, rate steps, chapter targets and track
+  cycling; `Player::key` ignores modified keys, keys typed into fields
+  and keys while a popover is open. Rewind 10 s and fast-forward 30 s
+  (the OSD buttons too), speeds 0.5-2× in jellyfin-web's steps.
+  `KeyHelp` lists the keys in a popover on every page (`?`, or the user
+  menu, which also links the home screen settings); `navigation.js`
+  handles `?` and the keyboard's home-page key. Video chunk +3 KB; main
+  module unchanged (171 KB).
+- Checked with `.agent-tmp/web/keys.mjs` (every key pressed in headless
+  Chrome, with its effect); osd, music, home-sections and wasm-loads
+  rerun.

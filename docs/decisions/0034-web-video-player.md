@@ -194,3 +194,20 @@ the WASM package, so its size is measured with each sub-step.
 - P15.9g: ASS/SSA are drawn by our own renderer, a WASM chunk loaded
   with the first ASS track (ADR 0036); burn-in stays the fallback (the
   viewer's `subtitleburnin` setting, or the renderer failing).
+- P15.11c, keys (`player_keys`, jellyfin-web 10.11.11's video OSD keys
+  unless marked ours), in the theatre view, never with Ctrl, Alt or
+  Meta, while typing in a field or while a popover is open (Escape then
+  closes it): Space and K play or pause; ← and J go back 10 s, → and L
+  forward 30 s (jellyfin-web's skip lengths; the OSD's buttons now
+  match); ↑ and ↓ change the volume by 2%; 0-9 jump to 0-90%, Home and
+  End to the start and end; Page Up and Page Down go to the next and the
+  previous chapter (the start of this one after its first 3 s); `<` and
+  `>` step through 0.5-2× (jellyfin-web's rates, the speed menu's too);
+  G and H move the subtitles earlier and later; F fullscreen; M mute;
+  Shift+N the next episode; Escape closes the menu or leaves the theatre
+  view. Ours: `,` and `.` step a frame back or ahead while paused (1/24 s:
+  the frame rate is not known), C cycles the subtitle tracks and off, A
+  the audio tracks. On every page (`navigation.js`): `?` lists the keys
+  (`KeyHelp`, also in the user menu) and the keyboard's home-page key
+  opens the home page; search keys wait for P15.12's search.
+

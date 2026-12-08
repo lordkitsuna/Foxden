@@ -34,14 +34,15 @@ use crate::playback_info::StreamAnswer;
 use crate::playback_info::StreamCaller;
 use crate::playback_session::PlaybackEvent;
 use crate::playback_session::PlaybackSession;
+use crate::player_keys;
+use crate::player_keys::KeyAction;
 use crate::segment_skipper::SegmentSkipper;
+use crate::subtitles::OFFSET_STEP;
 use crate::subtitles::ShowOutcome;
 use crate::subtitles::Subtitles;
 use crate::up_next::UpNext;
 
 const TICKS_PER_SECOND: f64 = 10_000_000.0;
-/// Seconds the arrow keys and the skip buttons move.
-pub const SKIP_SECONDS: f64 = 10.0;
 /// How long the controls stay after the last movement.
 const CONTROLS_LINGER: Duration = Duration::from_secs(3);
 
@@ -658,22 +659,140 @@ impl Player {
     /// The keyboard while the player fills the window: space, arrows,
     /// F, M and Escape (jellyfin-web's video OSD keys).
     pub fn key(self, event: &KeyboardEvent) {
-        if !self.in_theatre() || self.state.get_untracked() != PlayerState::Ready {
+        if !self.in_theatre()
+            || self.state.get_untracked() != PlayerState::Ready
+            || event.ctrl_key()
+            || event.alt_key()
+            || event.meta_key()
+            || is_typing(event)
+            || popover_open()
+        {
             return;
         }
-        match event.key().as_str() {
-            " " | "k" => self.toggle_play(),
-            "ArrowLeft" => self.seek_by(-SKIP_SECONDS),
-            "ArrowRight" => self.seek_by(SKIP_SECONDS),
-            "f" | "F" => self.toggle_fullscreen(),
-            "m" | "M" => self.toggle_mute(),
-            "Escape" if self.menu.get_untracked().is_some() => self.menu.set(None),
-            "Escape" => self.set_theatre(false),
-            _ => return,
-        }
+        let Some(action) = player_keys::action(&event.key(), event.shift_key()) else {
+            return;
+        };
         event.prevent_default();
+        self.perform(action);
         self.poke();
     }
+
+    /// Does what a key asks.
+    fn perform(self, action: KeyAction) {
+        let position = self.position.get_untracked();
+        match action {
+            KeyAction::TogglePlay => self.toggle_play(),
+            KeyAction::Rewind => self.seek_by(-player_keys::BACK_SECONDS),
+            KeyAction::FastForward => self.seek_by(player_keys::FORWARD_SECONDS),
+            KeyAction::VolumeUp | KeyAction::VolumeDown => {
+                let step = if action == KeyAction::VolumeUp {
+                    player_keys::VOLUME_STEP
+                } else {
+                    -player_keys::VOLUME_STEP
+                };
+                self.set_volume(self.volume.get_untracked() + step);
+            }
+            KeyAction::Fullscreen => self.toggle_fullscreen(),
+            KeyAction::Mute => self.toggle_mute(),
+            KeyAction::NextEpisode => self.play_next(),
+            KeyAction::SeekTenths(tenths) => {
+                self.seek_to(self.duration.get_untracked() * f64::from(tenths) / 10.0);
+            }
+            KeyAction::Faster | KeyAction::Slower => self.set_speed(player_keys::step_speed(
+                self.speed.get_untracked(),
+                action == KeyAction::Faster,
+            )),
+            KeyAction::NextChapter | KeyAction::PreviousChapter => {
+                let starts: Vec<f64> = self.target.with_value(|target| {
+                    target
+                        .chapters
+                        .iter()
+                        .map(|chapter| chapter.start_seconds)
+                        .collect()
+                });
+                let next = action == KeyAction::NextChapter;
+                if let Some(start) = player_keys::chapter_target(&starts, position, next) {
+                    self.seek_to(start);
+                }
+            }
+            KeyAction::SubtitlesEarlier => self.subtitles.shift(-OFFSET_STEP),
+            KeyAction::SubtitlesLater => self.subtitles.shift(OFFSET_STEP),
+            KeyAction::FrameBack | KeyAction::FrameForward if self.paused.get_untracked() => {
+                let step = if action == KeyAction::FrameForward {
+                    1.0
+                } else {
+                    -1.0
+                };
+                self.seek_by(step * player_keys::FRAME_SECONDS);
+            }
+            KeyAction::FrameBack | KeyAction::FrameForward => {}
+            KeyAction::NextSubtitleTrack => self.cycle_track(StreamKind::Subtitle),
+            KeyAction::NextAudioTrack => self.cycle_track(StreamKind::Audio),
+            KeyAction::Close if self.menu.get_untracked().is_some() => self.menu.set(None),
+            KeyAction::Close => self.set_theatre(false),
+        }
+    }
+
+    /// Plays the next subtitle stream (then none) or audio stream.
+    fn cycle_track(self, kind: StreamKind) {
+        let Some(plan) = self.plan.get_untracked() else {
+            return;
+        };
+        let type_name = match kind {
+            StreamKind::Audio => "Audio",
+            StreamKind::Subtitle => "Subtitle",
+        };
+        let indexes: Vec<i32> = plan
+            .streams
+            .iter()
+            .filter(|stream| stream.r#type == type_name)
+            .map(|stream| stream.index)
+            .collect();
+        match kind {
+            StreamKind::Audio => {
+                let next = player_keys::next_in_cycle(&indexes, plan.audio_stream_index, false);
+                self.change_streams(StreamChoice {
+                    audio: next,
+                    subtitle: None,
+                });
+            }
+            StreamKind::Subtitle => {
+                let next = player_keys::next_in_cycle(&indexes, plan.subtitle_stream_index, true);
+                self.change_streams(StreamChoice {
+                    audio: None,
+                    subtitle: Some(next.unwrap_or(-1)),
+                });
+            }
+        }
+    }
+}
+
+/// The stream kinds keys cycle through.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum StreamKind {
+    Audio,
+    Subtitle,
+}
+
+/// Whether a popover (the shortcut list, a menu) is open: keys are its
+/// own then, and Escape closes it.
+fn popover_open() -> bool {
+    web_sys::window()
+        .and_then(|window| window.document())
+        .and_then(|document| document.query_selector(":popover-open").ok().flatten())
+        .is_some()
+}
+
+/// Whether a key went to a text field (keys then type, not act).
+pub fn is_typing(event: &KeyboardEvent) -> bool {
+    let Some(target) = event
+        .target()
+        .and_then(|target| target.dyn_into::<HtmlElement>().ok())
+    else {
+        return false;
+    };
+    matches!(target.tag_name().as_str(), "INPUT" | "TEXTAREA" | "SELECT")
+        || target.is_content_editable()
 }
 
 /// Whether `plan` can show subtitle stream `subtitle` (or none) without

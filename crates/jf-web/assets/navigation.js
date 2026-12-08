@@ -243,6 +243,21 @@
     }
   });
 
+  // Keys for every page (P15.11c): `?` lists the shortcuts, the
+  // keyboard's Home key opens the home page. Not while typing; the
+  // player's own keys are its island's.
+  document.addEventListener("keydown", (event) => {
+    if (event.ctrlKey || event.altKey || event.metaKey) return;
+    if (event.target.closest?.("input, textarea, select, [contenteditable]")) return;
+    if (event.key === "?") {
+      document.getElementById("key-help")?.togglePopover();
+      event.preventDefault();
+    } else if (event.key === "BrowserHome") {
+      event.preventDefault();
+      go(new URL("web/", base).href);
+    }
+  });
+
   // Forms marked `data-autosubmit` (a library's view options) apply a
   // change at once; their button is for browsers without this script.
   document.addEventListener("change", (event) => {

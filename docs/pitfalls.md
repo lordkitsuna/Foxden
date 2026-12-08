@@ -1129,4 +1129,7 @@ SQL were never affected.
   a menu is wrapped (`.card-frame`) with the "⋯" button and its popover
   beside the link. `.agent-tmp/web/nav.mjs` predates the P15.9 player
   (it plays the bare `<video>`); `dock2.mjs` checks navigation now.
+- `preventDefault` on an Escape keydown cancels the browser's close
+  request for an open popover: a page-wide key handler must leave keys
+  alone while `:popover-open` matches, or Escape stops closing popovers.
 

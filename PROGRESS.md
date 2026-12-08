@@ -602,5 +602,10 @@ P15.11b adds the home screen settings page: sections chosen and
 ordered by dragging, stored as jellyfin-web stores them, and an optional
 merged Continue Watching and Next Up row (ADR 0037).
 
+P15.11c adds keyboard shortcuts: jellyfin-web's video player keys and
+a few of ours, a list of them on `?` (and in the user menu), and the
+home-page key (ADR 0034 notes).
+
 ## Next
-P15.11c: keyboard shortcuts (PLAN).
+P15.12 (PLAN): search, favourites, user settings, multi-select marks,
+sleep timer, spoiler protection; split it first.
