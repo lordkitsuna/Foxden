@@ -18,17 +18,15 @@ use crate::api_client::ApiClient;
 use crate::api_client::ApiFailure;
 use crate::app_shell::AppShell;
 use crate::caller::Caller;
-use crate::item_row::ItemRow;
+use crate::card_section::CardSection;
+use crate::card_section::CardSectionRow;
 use crate::page_error::PageError;
 use crate::page_shell;
 use crate::page_shell::Hydration;
 use crate::page_shell::Page;
-use crate::poster_card::PosterCard;
 use crate::shell_data::Section;
 use crate::shell_data::ShellData;
 use crate::web_state::WebState;
-use crate::wide_card::CardArt;
-use crate::wide_card::WideCard;
 
 /// jellyfin-web's `QUERY_OPTIONS`.
 const OPTIONS: &str = "Fields=PrimaryImageAspectRatio,CanDelete,MediaSourceCount\
@@ -78,16 +76,6 @@ pub struct SearchQuery {
     q: String,
 }
 
-/// One section of results.
-#[derive(Debug, Clone)]
-pub struct SearchSection {
-    /// The jellyfin-web string naming it.
-    pub title: &'static str,
-    pub items: Vec<BaseItemDto>,
-    /// Wide cards (episodes, videos), else posters.
-    pub wide: bool,
-}
-
 /// `GET /web/search`.
 pub async fn show(
     State(state): State<WebState>,
@@ -116,7 +104,7 @@ pub async fn show(
                         placeholder=title aria-label=title autocomplete="off" autofocus=true/>
                 </form>
                 {empty.map(|message| view! { <p class="search-empty">{message}</p> })}
-                {sections.into_iter().map(|section| view! { <ResultRow section=section/> }).collect_view()}
+                {sections.into_iter().map(|section| view! { <CardSectionRow section=section/> }).collect_view()}
             </AppShell>
         }
     };
@@ -129,31 +117,12 @@ pub async fn show(
     Ok(page_shell::render(page, body))
 }
 
-/// One section as a row of cards.
-#[component]
-fn ResultRow(section: SearchSection) -> impl IntoView {
-    let text = expect_context::<crate::translations::Translations>();
-    let wide = section.wide;
-    let cards = section
-        .items
-        .into_iter()
-        .map(|item| {
-            if wide {
-                view! { <WideCard item=item art=CardArt::Own/> }.into_any()
-            } else {
-                view! { <PosterCard item=item/> }.into_any()
-            }
-        })
-        .collect_view();
-    view! { <ItemRow title=text.get(section.title).to_owned()>{cards}</ItemRow> }
-}
-
 /// Asks the four searches at once and groups their answers.
 async fn search(
     api: &ApiClient,
     caller: &Caller,
     term: &str,
-) -> Result<Vec<SearchSection>, ApiFailure> {
+) -> Result<Vec<CardSection>, ApiFailure> {
     let term: String = form_urlencoded::byte_serialize(term.as_bytes()).collect();
     let types: Vec<String> = ITEM_TYPES.iter().map(ToString::to_string).collect();
     let artists = format!("/Artists?SearchTerm={term}&Limit=100&{OPTIONS}");
@@ -191,19 +160,19 @@ struct Found {
 
 /// The answers as sections: artists, people, videos, then each searched
 /// type, empty ones left out, in jellyfin-web's order.
-fn sections(found: Found) -> Vec<SearchSection> {
+fn sections(found: Found) -> Vec<CardSection> {
     let mut sections = vec![
-        SearchSection {
+        CardSection {
             title: "Artists",
             items: found.artists,
             wide: false,
         },
-        SearchSection {
+        CardSection {
             title: "People",
             items: found.people,
             wide: false,
         },
-        SearchSection {
+        CardSection {
             title: "HeaderVideos",
             items: found.videos,
             wide: true,
@@ -216,7 +185,7 @@ fn sections(found: Found) -> Vec<SearchSection> {
             .filter(|item| item.r#type == kind)
             .cloned()
             .collect();
-        sections.push(SearchSection {
+        sections.push(CardSection {
             title: title_of(kind),
             items,
             wide: kind == BaseItemKind::Episode,

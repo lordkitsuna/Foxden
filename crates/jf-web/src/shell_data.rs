@@ -35,6 +35,7 @@ pub struct ShellData {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Section {
     Home,
+    Favorites,
     /// A library, by id.
     Library(String),
     /// Neither (an item's page).

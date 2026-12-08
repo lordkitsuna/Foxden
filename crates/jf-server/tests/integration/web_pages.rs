@@ -606,6 +606,41 @@ async fn home_rows_follow_playback(pool: PgPool) {
     assert!(!home.contains("Continue Watching"), "no longer tracked");
 }
 
+/// The favourites page: jellyfin-web's empty message, then a favourite
+/// in its section; the drawer links it.
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn favorites_list_the_marked_items(pool: PgPool) {
+    let f = fixture(pool).await;
+    let form = "username=erin&password=secret";
+    let signed_in = send(&f, "POST", "/web/login", None, Some(form)).await;
+    let cookie = cookies(&signed_in, "/web").join("; ");
+    let empty = page_text(&f, &cookie, "/web/favorites").await;
+    assert!(
+        empty.contains("No favorites are currently available."),
+        "{empty}"
+    );
+    assert!(
+        empty.contains("href=\"web/favorites\" aria-current=\"page\""),
+        "the drawer's entry, current: {empty}"
+    );
+    let id = f.heat.as_uuid().simple().to_string();
+    let marked = send(
+        &f,
+        "POST",
+        &format!("/web/item/{id}/favorite"),
+        Some(&cookie),
+        Some("value=true&next=/web/favorites"),
+    )
+    .await;
+    assert_eq!(location(&marked), "/web/favorites");
+    let page = page_text(&f, &cookie, "/web/favorites").await;
+    assert!(
+        page.contains(">Movies</h2>") && page.contains(">Heat<"),
+        "{page}"
+    );
+    assert!(!page.contains("No favorites"), "{page}");
+}
+
 /// The search page: results grouped as jellyfin-web groups them, a
 /// message when nothing matches, the top bar's way there.
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]

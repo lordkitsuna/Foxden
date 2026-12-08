@@ -106,6 +106,7 @@ MediaSegmentType.Preview
 MediaSegmentType.Recap
 Menu
 MessageInvalidUser
+MessageNoFavoritesAvailable
 Mixer
 MoreFromValue
 Movies

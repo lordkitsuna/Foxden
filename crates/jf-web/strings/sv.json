@@ -107,6 +107,7 @@
  "MediaSegmentType.Recap": "Sammanfattning",
  "Menu": "Meny",
  "MessageInvalidUser": "Felaktigt användarnamn eller lösenord. Försök igen.",
+ "MessageNoFavoritesAvailable": "Inga favoriter är för närvarande tillgängliga.",
  "Mixer": "Mixer",
  "MoreFromValue": "Mer från {0}",
  "Movies": "Filmer",

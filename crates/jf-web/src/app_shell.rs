@@ -25,6 +25,7 @@ pub fn AppShell(shell: ShellData, children: Children) -> impl IntoView {
         .map(String::from)
         .unwrap_or_default();
     let home_current = (shell.section == Section::Home).then_some("page");
+    let favorites_current = (shell.section == Section::Favorites).then_some("page");
     let music = shell.music.clone();
     let section = shell.section.clone();
     let entries = shell
@@ -50,22 +51,16 @@ pub fn AppShell(shell: ShellData, children: Children) -> impl IntoView {
                 <Icon name=IconName::Search/>
             </a>
             <button class="avatar" popovertarget="user-menu" aria-label=text.get("HeaderUser")>{initial}</button>
-            <div id="user-menu" class="menu" popover="auto">
-                <p class="menu-title">{shell.user_name}</p>
-                <a class="menu-item" href="web/settings/home">{text.get("RsHomeScreen")}</a>
-                <button class="menu-item" type="button" popovertarget="key-help">{text.get("RsKeysTitle")}</button>
-                <form method="post" action="web/logout">
-                    <button class="menu-item" type="submit">
-                        <Icon name=IconName::SignOut/>
-                        {text.get("ButtonSignOut")}
-                    </button>
-                </form>
-            </div>
+            <UserMenu name=shell.user_name/>
         </header>
         <nav id="drawer" class="drawer" popover="auto" aria-label=text.get("HeaderLibraries")>
             <a class="nav-item" href="web/" aria-current=home_current>
                 <Icon name=IconName::Home/>
                 {text.get("Home")}
+            </a>
+            <a class="nav-item" href="web/favorites" aria-current=favorites_current>
+                <Icon name=IconName::Heart/>
+                {text.get("Favorites")}
             </a>
             <p class="nav-heading">{text.get("HeaderLibraries")}</p>
             {entries}
@@ -74,6 +69,25 @@ pub fn AppShell(shell: ShellData, children: Children) -> impl IntoView {
         <div id="dock" class="dock"></div>
         <div id="music-bar">{music.map(|target| view! { <MusicPlayer target=target/> })}</div>
         <KeyHelp/>
+    }
+}
+
+/// The user's menu: settings, the shortcut list, signing out.
+#[component]
+fn UserMenu(name: String) -> impl IntoView {
+    let text = expect_context::<Translations>();
+    view! {
+    <div id="user-menu" class="menu" popover="auto">
+        <p class="menu-title">{name}</p>
+        <a class="menu-item" href="web/settings/home">{text.get("RsHomeScreen")}</a>
+        <button class="menu-item" type="button" popovertarget="key-help">{text.get("RsKeysTitle")}</button>
+        <form method="post" action="web/logout">
+            <button class="menu-item" type="submit">
+                <Icon name=IconName::SignOut/>
+                {text.get("ButtonSignOut")}
+            </button>
+        </form>
+    </div>
     }
 }
 

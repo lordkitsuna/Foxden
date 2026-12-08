@@ -107,6 +107,7 @@
  "MediaSegmentType.Recap": "Özet",
  "Menu": "Menü",
  "MessageInvalidUser": "Geçersiz kullanıcı adı ya da parola. Lütfen tekrar deneyin.",
+ "MessageNoFavoritesAvailable": "Şu anda hiçbir favori mevcut değildir.",
  "Mixer": "Karıştırıcı",
  "MoreFromValue": "{0} bölümleri",
  "Movies": "Filmler",

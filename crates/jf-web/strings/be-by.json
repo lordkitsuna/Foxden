@@ -107,6 +107,7 @@
  "MediaSegmentType.Recap": "Рэзюмэ",
  "Menu": "Меню",
  "MessageInvalidUser": "Няправільнае імя карыстальніка або пароль. Калі ласка, паспрабуйце яшчэ раз.",
+ "MessageNoFavoritesAvailable": "Зараз няма даступных абраных элементаў.",
  "Mixer": "Міксер",
  "MoreFromValue": "Больш ад {0}",
  "Movies": "Фільмы",

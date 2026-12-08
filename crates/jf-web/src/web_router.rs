@@ -21,6 +21,7 @@ use crate::api_client::ApiClient;
 use crate::asset;
 use crate::base_path::BasePath;
 use crate::caller::Caller;
+use crate::favorites_page;
 use crate::home_page;
 use crate::home_settings_page;
 use crate::item_page;
@@ -67,11 +68,7 @@ pub fn web_router(api: Router, site_dir: &Path) -> Router {
             routing::get(item_page::show),
         )
         .merge(user_data_routes())
-        .route(&format!("{ROOT}/search"), routing::get(search_page::show))
-        .route(
-            &format!("{ROOT}/settings/home"),
-            routing::get(home_settings_page::show).post(home_settings_page::save),
-        )
+        .merge(personal_routes())
         .route(
             &format!("{ROOT}/login"),
             routing::get(login_page::show).post(login_page::submit),
@@ -103,6 +100,20 @@ pub fn web_router(api: Router, site_dir: &Path) -> Router {
         .layer(middleware::from_fn(page_etag::page_etag))
         .layer(middleware::from_fn(sign_in_redirect))
         .with_state(state)
+}
+
+/// Search, favourites and the user's settings.
+fn personal_routes() -> Router<WebState> {
+    Router::new()
+        .route(&format!("{ROOT}/search"), routing::get(search_page::show))
+        .route(
+            &format!("{ROOT}/favorites"),
+            routing::get(favorites_page::show),
+        )
+        .route(
+            &format!("{ROOT}/settings/home"),
+            routing::get(home_settings_page::show).post(home_settings_page::save),
+        )
 }
 
 /// The forms changing an item's marks (`user_data_change`).

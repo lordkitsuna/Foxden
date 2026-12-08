@@ -105,6 +105,7 @@
  "MediaSegmentType.Recap": "Дахин тойм",
  "Menu": "Цэс",
  "MessageInvalidUser": "Хэрэглэгчийн нэр эсвэл нууц үг буруу байна. Дахин оролдоно уу.",
+ "MessageNoFavoritesAvailable": "Одоогоор дуртай зүйл байхгүй байна.",
  "Mixer": "Холигч",
  "MoreFromValue": "Илүү {0}-ээс",
  "Movies": "Кинонууд",

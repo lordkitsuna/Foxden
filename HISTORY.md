@@ -3924,3 +3924,19 @@ commit hashes here; `git log --oneline` has them.
   top bar's link); a unit test of the grouping; `.agent-tmp/web/search.mjs`
   (`/`, typing "nig" then "blue", the field kept focused, no history
   growth, the top bar button).
+
+## P15.12b Favourites page
+
+- jf-web: `favorites_page` (`GET /web/favorites`), jellyfin-web's
+  Favorites tab on the server: its sixteen sections (movies to photos),
+  one query each with its options (`Filters=IsFavorite`, sorted by
+  series and name, 20 items), artists and people from their own routes,
+  asked at once, empty sections left out, its "No favorites" message. A
+  drawer entry (`Section::Favorites`). `card_section` (the titled row of
+  posters or wide cards) is shared with the search page; the user menu
+  is a component of its own. No WASM.
+- Tests: `favorites_list_the_marked_items` (empty message, drawer entry,
+  a favourite in its section); a unit test of the queries;
+  `.agent-tmp/web/favorites.mjs` (mark on the item page, see it through
+  the drawer, unmark); search, keys, home-sections, card-menu and
+  wasm-loads rerun.

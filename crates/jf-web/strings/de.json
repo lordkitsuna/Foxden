@@ -107,6 +107,7 @@
  "MediaSegmentType.Recap": "Rückblick",
  "Menu": "Menü",
  "MessageInvalidUser": "Falscher Benutzername oder Passwort. Bitte versuche es erneut.",
+ "MessageNoFavoritesAvailable": "Es sind aktuell keine Favoriten verfügbar.",
  "Mixer": "Mischer",
  "MoreFromValue": "Mehr von {0}",
  "Movies": "Filme",

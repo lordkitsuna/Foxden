@@ -107,6 +107,7 @@
  "MediaSegmentType.Recap": "סיכום הפרקים הקודמים",
  "Menu": "תפריט",
  "MessageInvalidUser": "שם משתמש או סיסמה לא תקינים. נא לנסות שוב.",
+ "MessageNoFavoritesAvailable": "אין פריטים מועדפים זמינים כעת.",
  "Mixer": "מיקסר",
  "MoreFromValue": "עוד מ{0}",
  "Movies": "סרטים",

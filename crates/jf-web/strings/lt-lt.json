@@ -107,6 +107,7 @@
  "MediaSegmentType.Recap": "Apibendrinimas",
  "Menu": "Meniu",
  "MessageInvalidUser": "Netinkamas prisijungimo vardas arba slaptažodis. Bandykite dar kartą.",
+ "MessageNoFavoritesAvailable": "Šiuo metu mėgstamiausiųjų nėra.",
  "Mixer": "Maišytuvas",
  "MoreFromValue": "Daugiau iš {0}",
  "Movies": "Filmai",

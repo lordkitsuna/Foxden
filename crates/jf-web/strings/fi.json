@@ -107,6 +107,7 @@
  "MediaSegmentType.Recap": "Kertaus",
  "Menu": "Valikko",
  "MessageInvalidUser": "Väärä käyttäjätunnus tai salasana. Yritä uudelleen.",
+ "MessageNoFavoritesAvailable": "Suosikkeja ei ole tällä hetkellä käytettävissä.",
  "Mixer": "Sekoitin",
  "MoreFromValue": "Lisää kohteesta {0}",
  "Movies": "Elokuvat",

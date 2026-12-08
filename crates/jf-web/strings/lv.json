@@ -107,6 +107,7 @@
  "MediaSegmentType.Recap": "Iepr. kopsavilkums",
  "Menu": "Izvēlne",
  "MessageInvalidUser": "Nepareizs lietotājvārds vai parole. Lūdzu mēģiniet vēlreiz.",
+ "MessageNoFavoritesAvailable": "Pašlaik izlasē nekas nav pieejams.",
  "Mixer": "Mikseris",
  "MoreFromValue": "Vairāk no {0}",
  "Movies": "Filmas",

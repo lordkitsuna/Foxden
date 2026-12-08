@@ -107,6 +107,7 @@
  "MediaSegmentType.Recap": "Opsummering",
  "Menu": "Menu",
  "MessageInvalidUser": "Ukendt brugernavn eller adgangskode. Prøv igen.",
+ "MessageNoFavoritesAvailable": "Ingen favoritter er tilgængelige i øjeblikket.",
  "Mixer": "Mikser",
  "MoreFromValue": "Mere fra {0}",
  "Movies": "Film",

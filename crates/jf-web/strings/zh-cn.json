@@ -107,6 +107,7 @@
  "MediaSegmentType.Recap": "回顾",
  "Menu": "菜单图",
  "MessageInvalidUser": "用户名或密码不可用。请重试。",
+ "MessageNoFavoritesAvailable": "没有可用的收藏。",
  "Mixer": "混音师",
  "MoreFromValue": "更多来自 {0}",
  "Movies": "电影",

@@ -107,6 +107,7 @@
  "MediaSegmentType.Recap": "Kokkuvõtte",
  "Menu": "Menüü",
  "MessageInvalidUser": "Vale kasutajanimi või parool. Palun proovi uuesti.",
+ "MessageNoFavoritesAvailable": "Lemmikuid pole hetkel saadaval.",
  "Mixer": "Mikser",
  "MoreFromValue": "Veel {0}",
  "Movies": "Filmid",

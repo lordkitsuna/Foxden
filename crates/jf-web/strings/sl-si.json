@@ -107,6 +107,7 @@
  "MediaSegmentType.Recap": "Povzetek",
  "Menu": "Meni",
  "MessageInvalidUser": "Napačno uporabniško ime ali geslo. Prosimo poskusite znova.",
+ "MessageNoFavoritesAvailable": "Priljubljeni trenutno niso na voljo.",
  "Mixer": "Mešalnik",
  "MoreFromValue": "Več od {0}",
  "Movies": "Filmi",

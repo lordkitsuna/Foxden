@@ -107,6 +107,7 @@
  "MediaSegmentType.Recap": "Рекапитулација",
  "Menu": "Мени",
  "MessageInvalidUser": "Погрешно корисничко име или лозинка. Покушајте поново.",
+ "MessageNoFavoritesAvailable": "Тренутно нема доступних фаворита.",
  "Mixer": "Миксер",
  "MoreFromValue": "Више од {0}",
  "Movies": "Филмови",

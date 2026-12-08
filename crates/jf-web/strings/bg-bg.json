@@ -107,6 +107,7 @@
  "MediaSegmentType.Recap": "Резюме",
  "Menu": "Меню",
  "MessageInvalidUser": "Невалидно потребителско име или парола. Моля, опитайте отново.",
+ "MessageNoFavoritesAvailable": "В момента няма налични любими.",
  "Mixer": "Миксер",
  "MoreFromValue": "Още от {0}",
  "Movies": "Филми",

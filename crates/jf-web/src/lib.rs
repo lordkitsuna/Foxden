@@ -65,9 +65,13 @@ mod card_menu;
 #[cfg(feature = "ssr")]
 mod card_picture;
 #[cfg(feature = "ssr")]
+mod card_section;
+#[cfg(feature = "ssr")]
 mod episode_credits;
 #[cfg(feature = "ssr")]
 mod episode_list;
+#[cfg(feature = "ssr")]
+mod favorites_page;
 #[cfg(feature = "ssr")]
 mod genre_tile;
 #[cfg(feature = "ssr")]

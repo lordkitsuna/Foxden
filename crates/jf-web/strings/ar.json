@@ -107,6 +107,7 @@
  "MediaSegmentType.Recap": "ملخص",
  "Menu": "القائمة",
  "MessageInvalidUser": "اسم المستخدم أو كلمة السر غير صحيحة. الرجاء المحاولة مرة أخرى.",
+ "MessageNoFavoritesAvailable": "لا يوجد حاليا أي مفضلات.",
  "Mixer": "خلاط",
  "MoreFromValue": "المزيد من {0}",
  "Movies": "الأفلام",

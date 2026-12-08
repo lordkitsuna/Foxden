@@ -107,6 +107,7 @@
  "MediaSegmentType.Recap": "Összefoglaló",
  "Menu": "Menü",
  "MessageInvalidUser": "Érvénytelen felhasználónév vagy jelszó. Kérlek próbáld újra.",
+ "MessageNoFavoritesAvailable": "Jelenleg nincs elérhető kedvenc.",
  "Mixer": "Keverő",
  "MoreFromValue": "Még több {0}",
  "Movies": "Filmek",

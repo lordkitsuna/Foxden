@@ -107,6 +107,7 @@
  "MediaSegmentType.Recap": "Riassunto",
  "Menu": "Menù",
  "MessageInvalidUser": "Utente o password errato. Riprova.",
+ "MessageNoFavoritesAvailable": "Al momento non sono disponibili preferiti.",
  "Mixer": "Mixer",
  "MoreFromValue": "Altro di {0}",
  "Movies": "Film",

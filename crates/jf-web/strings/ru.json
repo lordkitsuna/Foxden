@@ -107,6 +107,7 @@
  "MediaSegmentType.Recap": "В предыдущих сериях",
  "Menu": "Меню",
  "MessageInvalidUser": "Недопустимое имя пользователя или пароль. Повторите попытку.",
+ "MessageNoFavoritesAvailable": "Нет доступных избранных элементов.",
  "Mixer": "Миксер",
  "MoreFromValue": "Ещё в {0}",
  "Movies": "Фильмы",

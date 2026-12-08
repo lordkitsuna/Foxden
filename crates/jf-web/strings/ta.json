@@ -107,6 +107,7 @@
  "MediaSegmentType.Recap": "சிறுகதை",
  "Menu": "பட்டியல்",
  "MessageInvalidUser": "தவறான பயனர்பெயர் அல்லது கடவுச்சொல். தயவுசெய்து மீண்டும் முயற்சி செய்க.",
+ "MessageNoFavoritesAvailable": "பிடித்தவை எதுவும் தற்போது கிடைக்கவில்லை.",
  "Mixer": "மிக்சர்",
  "MoreFromValue": "{0} இலிருந்து மேலும்",
  "Movies": "திரைப்படங்கள்",

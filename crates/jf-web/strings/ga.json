@@ -107,6 +107,7 @@
  "MediaSegmentType.Recap": "Athghabháil",
  "Menu": "Clár",
  "MessageInvalidUser": "Ainm úsáideora nó pasfhocal neamhbhailí. Bain triail eile as.",
+ "MessageNoFavoritesAvailable": "Níl aon cheanáin ar fáil faoi láthair.",
  "Mixer": "Meascthóir",
  "MoreFromValue": "Tuilleadh ó {0}",
  "Movies": "Scannáin",

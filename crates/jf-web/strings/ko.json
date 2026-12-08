@@ -106,6 +106,7 @@
  "MediaSegmentType.Recap": "요약",
  "Menu": "메뉴",
  "MessageInvalidUser": "올바르지 않은 사용자명 또는 비밀번호입니다. 다시 시도하세요.",
+ "MessageNoFavoritesAvailable": "현재 사용 가능한 즐겨찾기가 없습니다.",
  "Mixer": "믹서",
  "MoreFromValue": "{0} 에서 더 자세히",
  "Movies": "영화",

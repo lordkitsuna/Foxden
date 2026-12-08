@@ -107,6 +107,7 @@
  "MediaSegmentType.Recap": "回顧",
  "Menu": "選單",
  "MessageInvalidUser": "錯誤的使用者名稱或密碼，請重試。",
+ "MessageNoFavoritesAvailable": "目前沒有可用的收藏夾。",
  "Mixer": "混音師",
  "MoreFromValue": "更多來自 {0}",
  "Movies": "電影",

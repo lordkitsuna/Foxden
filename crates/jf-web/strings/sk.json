@@ -107,6 +107,7 @@
  "MediaSegmentType.Recap": "Rekapitulácia",
  "Menu": "Ponuka",
  "MessageInvalidUser": "Nesprávne meno alebo heslo. Prosím, skúste to znova.",
+ "MessageNoFavoritesAvailable": "Momentálne nie sú k dispozícii žiadne obľúbené položky.",
  "Mixer": "Mixér",
  "MoreFromValue": "Viac od {0}",
  "Movies": "Filmy",

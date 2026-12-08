@@ -107,6 +107,7 @@
  "MediaSegmentType.Recap": "Sammendrag",
  "Menu": "Meny",
  "MessageInvalidUser": "Ugyldig brukernavn eller passord. Vennligst prøv igjen.",
+ "MessageNoFavoritesAvailable": "Ingen favoritter er tilgjengelige for øyeblikket.",
  "Mixer": "Mikser",
  "MoreFromValue": "Mer informasjon fra {0}",
  "Movies": "Filmer",

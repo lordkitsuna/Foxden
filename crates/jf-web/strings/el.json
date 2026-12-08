@@ -107,6 +107,7 @@
  "MediaSegmentType.Recap": "Σύνοψη",
  "Menu": "Μενού",
  "MessageInvalidUser": "Μη έγκυρο όνομα ή κωδικός. Παρακαλώ προσπαθήστε ξανά.",
+ "MessageNoFavoritesAvailable": "Δεν υπάρχουν διαθέσιμα αγαπημένα αυτήν τη στιγμή.",
  "Mixer": "Μικτής",
  "MoreFromValue": "Περισσότερα από {0}",
  "Movies": "Ταινίες",

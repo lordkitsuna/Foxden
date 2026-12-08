@@ -107,6 +107,7 @@
  "MediaSegmentType.Recap": "Terugblik",
  "Menu": "Menu",
  "MessageInvalidUser": "Ongeldige gebruikersnaam of wachtwoord. Probeer opnieuw.",
+ "MessageNoFavoritesAvailable": "Er zijn momenteel geen favorieten beschikbaar.",
  "Mixer": "Mixer",
  "MoreFromValue": "Meer van {0}",
  "Movies": "Films",

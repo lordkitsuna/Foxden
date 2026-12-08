@@ -107,6 +107,7 @@
  "MediaSegmentType.Recap": "Rezumat",
  "Menu": "Meniu",
  "MessageInvalidUser": "Nume de utilizator sau parola incorecte. Vă rugăm să încercați din nou.",
+ "MessageNoFavoritesAvailable": "Niciun favorit nu este valabil în momentul actual.",
  "Mixer": "Mixer",
  "MoreFromValue": "Mai multe din {0}",
  "Movies": "Filme",

@@ -107,6 +107,7 @@
  "MediaSegmentType.Recap": "Підсумок",
  "Menu": "Меню",
  "MessageInvalidUser": "Неправильне ім’я користувача або пароль. Будь ласка спробуйте ще раз.",
+ "MessageNoFavoritesAvailable": "Зараз немає доступних улюблених.",
  "Mixer": "Мікшер",
  "MoreFromValue": "Більше від {0}",
  "Movies": "Фільми",

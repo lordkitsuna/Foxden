@@ -610,5 +610,9 @@ P15.12 is split into a-f. P15.12a adds the search page: results grouped
 as jellyfin-web groups them, following typing, opened from the top bar
 or with `/` and `s`.
 
+P15.12b adds the favourites page (drawer entry), grouped as
+jellyfin-web's Favorites tab.
+
 ## Next
-P15.12b: favourites page (PLAN).
+P15.12c: user settings pages (display, playback, subtitles), each
+setting kept where jellyfin-web keeps it (PLAN).

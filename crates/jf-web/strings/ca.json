@@ -107,6 +107,7 @@
  "MediaSegmentType.Recap": "Recapitulació",
  "Menu": "Menú",
  "MessageInvalidUser": "Nom d'usuari o contrasenya incorrectes. Torneu-ho a provar.",
+ "MessageNoFavoritesAvailable": "Actualment, no hi ha preferits disponibles.",
  "Mixer": "Mesclador",
  "MoreFromValue": "Més de {0}",
  "Movies": "Pel·lícules",
