@@ -3,20 +3,22 @@
 //! and the parts of the answer it reads, then `PlaybackPlan`: what to
 //! play, as jellyfin-web's `createStreamInfo` decides it (ADR 0034).
 
+use leptos::serde_json::Value;
 use serde::Deserialize;
 use serde::Serialize;
 
+use crate::device_profile;
 use crate::device_profile::DeviceProfile;
 
 /// The request body (`PlaybackInfoDto`), the fields we send.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 #[expect(
     clippy::struct_excessive_bools,
     reason = "the API's PlaybackInfoDto fixes its shape"
 )]
 #[serde(rename_all = "PascalCase")]
 pub struct PlaybackInfoRequest {
-    pub device_profile: DeviceProfile,
+    pub device_profile: RequestProfile,
     pub max_streaming_bitrate: u32,
     pub start_time_ticks: i64,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -37,9 +39,9 @@ pub struct PlaybackInfoRequest {
 impl PlaybackInfoRequest {
     /// Asks how to play from `start_ticks` with `profile`, allowing every
     /// delivery, with the server's default streams.
-    pub fn new(profile: DeviceProfile, start_ticks: i64) -> Self {
+    pub fn new(profile: RequestProfile, start_ticks: i64) -> Self {
         Self {
-            max_streaming_bitrate: profile.max_streaming_bitrate,
+            max_streaming_bitrate: profile.max_streaming_bitrate(),
             device_profile: profile,
             start_time_ticks: start_ticks,
             media_source_id: None,
@@ -52,6 +54,29 @@ impl PlaybackInfoRequest {
             enable_transcoding: true,
             allow_video_stream_copy: true,
             allow_audio_stream_copy: true,
+        }
+    }
+}
+
+/// The device profile sent: ours, built from what the browser plays, or a
+/// desktop app's own (its mpv plays far more).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(untagged)]
+pub enum RequestProfile {
+    Browser(DeviceProfile),
+    Native(Value),
+}
+
+impl RequestProfile {
+    /// The profile's streaming limit, or the browser profile's.
+    fn max_streaming_bitrate(&self) -> u32 {
+        match self {
+            Self::Browser(profile) => profile.max_streaming_bitrate,
+            Self::Native(profile) => profile
+                .get("MaxStreamingBitrate")
+                .and_then(Value::as_u64)
+                .and_then(|bitrate| u32::try_from(bitrate).ok())
+                .unwrap_or(device_profile::MAX_STREAMING_BITRATE),
         }
     }
 }
@@ -164,6 +189,18 @@ impl PlaybackPlan {
         self.streams
             .iter()
             .filter(|stream| stream.r#type == "Audio" && stream.delivery_method.is_none())
+            .position(|stream| stream.index == chosen)
+    }
+
+    /// Where the chosen subtitle stream is among the file's embedded
+    /// subtitle tracks, when it is played from the file (mpv selects it).
+    pub fn subtitle_track_position(&self) -> Option<usize> {
+        let chosen = self.subtitle_stream_index?;
+        self.streams
+            .iter()
+            .filter(|stream| {
+                stream.r#type == "Subtitle" && stream.delivery_method.as_deref() == Some("Embed")
+            })
             .position(|stream| stream.index == chosen)
     }
 

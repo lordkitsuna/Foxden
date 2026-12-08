@@ -1082,3 +1082,10 @@ SQL were never affected.
   Platform features"), so it only plays a file's first audio track:
   the device profile must keep `IsSecondaryAudio Equals false`, or the
   server direct-plays and the chosen track is never heard.
+- A web channel event handler (wasm-bindgen `Closure`) must not
+  disconnect and drop itself while it runs: mpv's `finished` and `error`
+  handlers defer stopping to `spawn_local`.
+- Under a dark `color-scheme` Chrome paints the canvas dark even when
+  `html` and `body` are transparent; a page that must show what lies
+  beneath it (a desktop app's mpv) drops the scheme while it does.
+

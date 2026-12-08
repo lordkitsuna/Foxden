@@ -157,6 +157,8 @@
       return;
     }
     const swap = () => {
+      // A desktop app's mpv stops (nothing could show it while browsing).
+      window.dispatchEvent(new Event("jf-navigate"));
       dock(activePlayer(main));
       if (options.autoplay) next.dataset.autoplay = "";
       main.replaceWith(next);

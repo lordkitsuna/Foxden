@@ -12,6 +12,7 @@ mod fmp4_codecs;
 mod hls_loader;
 mod hls_playlist;
 mod media_support;
+mod native_player;
 mod playback_info;
 mod playback_report;
 mod playback_session;

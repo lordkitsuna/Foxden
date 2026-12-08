@@ -21,15 +21,23 @@ const REPORT_INTERVAL: f64 = 10.0;
 #[derive(Debug, Clone, Copy)]
 pub struct PlaybackSession {
     video: NodeRef<Video>,
+    /// The player's position, for media the element does not play
+    /// (a desktop app's mpv).
+    position: RwSignal<f64>,
     plan: RwSignal<Option<PlaybackPlan>>,
     started: StoredValue<bool>,
     last_report: StoredValue<f64>,
 }
 
 impl PlaybackSession {
-    pub fn new(video: NodeRef<Video>, plan: RwSignal<Option<PlaybackPlan>>) -> Self {
+    pub fn new(
+        video: NodeRef<Video>,
+        position: RwSignal<f64>,
+        plan: RwSignal<Option<PlaybackPlan>>,
+    ) -> Self {
         Self {
             video,
+            position,
             plan,
             started: StoredValue::new(false),
             last_report: StoredValue::new(f64::NEG_INFINITY),
@@ -37,9 +45,10 @@ impl PlaybackSession {
     }
 
     fn position(self) -> f64 {
-        self.video
-            .get_untracked()
-            .map_or(0.0, |element| element.current_time())
+        match self.video.get_untracked() {
+            Some(element) if !element.current_src().is_empty() => element.current_time(),
+            _ => self.position.get_untracked(),
+        }
     }
 
     /// Playback began or went on after a pause.

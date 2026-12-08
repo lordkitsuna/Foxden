@@ -14,6 +14,7 @@ use leptos::prelude::*;
 use web_sys::HtmlElement;
 use web_sys::HtmlMediaElement;
 use web_sys::KeyboardEvent;
+use web_sys::Url;
 use web_sys::js_sys::Reflect;
 use web_sys::wasm_bindgen::JsCast;
 use web_sys::wasm_bindgen::JsValue;
@@ -22,10 +23,16 @@ use crate::browser_api::BrowserApi;
 use crate::device_profile::DeviceProfile;
 use crate::hls_loader;
 use crate::media_support::MediaSupport;
+use crate::native_player::NativeEvent;
+use crate::native_player::NativeMedia;
+use crate::native_player::NativePlayer;
 use crate::playback_info::PlaybackInfoAnswer;
 use crate::playback_info::PlaybackInfoRequest;
 use crate::playback_info::PlaybackPlan;
+use crate::playback_info::RequestProfile;
+use crate::playback_info::StreamAnswer;
 use crate::playback_info::StreamCaller;
+use crate::playback_session::PlaybackEvent;
 use crate::playback_session::PlaybackSession;
 use crate::segment_skipper::SegmentSkipper;
 use crate::subtitles::Subtitles;
@@ -187,6 +194,8 @@ pub struct Player {
     pub subtitles: Subtitles,
     pub skipper: SegmentSkipper,
     pub up_next: UpNext,
+    /// A desktop app's mpv, once connected (ADR 0034 notes, P15.9f).
+    native: StoredValue<Option<NativePlayer>, LocalStorage>,
     /// Bumped for every new stream: an older MSE loader stops.
     generation: StoredValue<u32>,
     /// Where the next media to load should start.
@@ -198,6 +207,7 @@ impl Player {
     pub fn new(target: PlaybackTarget) -> Self {
         let video = NodeRef::new();
         let plan = RwSignal::new(None);
+        let position = RwSignal::new(0.0);
         Self {
             video,
             frame: NodeRef::new(),
@@ -205,8 +215,8 @@ impl Player {
             plan,
             duration: RwSignal::new(target.run_time_seconds),
             target: StoredValue::new(target),
-            session: PlaybackSession::new(video, plan),
-            position: RwSignal::new(0.0),
+            session: PlaybackSession::new(video, position, plan),
+            position,
             paused: RwSignal::new(true),
             muted: RwSignal::new(false),
             volume: RwSignal::new(1.0),
@@ -217,6 +227,7 @@ impl Player {
             subtitles: Subtitles::new(),
             skipper: SegmentSkipper::new(),
             up_next: UpNext::new(),
+            native: StoredValue::new_local(None),
             generation: StoredValue::new(0),
             resume_at: StoredValue::new(0.0),
             hide_timer: StoredValue::new(None),
@@ -297,9 +308,24 @@ impl Player {
         let start = self.resume_at.get_value();
         leptos::task::spawn_local(async move {
             let support = MediaSupport::detect();
-            let next = match ask_server(&target, &support, choice, start).await {
-                Ok(Some(plan)) if plan.is_hls && uses_loader(&support) && !support.mse_fmp4 => {
+            let native = NativePlayer::is_present()
+                .then(NativePlayer::device_profile)
+                .flatten();
+            let is_native = native.is_some();
+            let profile = match native {
+                Some(profile) => RequestProfile::Native(profile),
+                None => RequestProfile::Browser(DeviceProfile::for_browser(&support)),
+            };
+            let next = match ask_server(&target, profile, choice, start).await {
+                Ok(Some(plan))
+                    if !is_native && plan.is_hls && uses_loader(&support) && !support.mse_fmp4 =>
+                {
                     PlayerState::NoStream
+                }
+                Ok(Some(plan)) if is_native => {
+                    let state = self.play_native(&plan, start).await;
+                    self.plan.set(Some(plan));
+                    state
                 }
                 Ok(Some(plan)) => {
                     self.play_plan(&plan, &support).await;
@@ -365,6 +391,9 @@ impl Player {
 
     /// Copies the media element's state into the OSD's signals.
     pub fn sync(self) {
+        if self.native.with_value(Option::is_some) {
+            return;
+        }
         let Some(element) = self.video.get_untracked() else {
             return;
         };
@@ -388,6 +417,17 @@ impl Player {
     }
 
     pub fn toggle_play(self) {
+        let paused = self.paused.get_untracked();
+        if self.with_native(|native| {
+            if paused {
+                native.play()
+            } else {
+                native.pause()
+            }
+        }) {
+            self.poke();
+            return;
+        }
         if let Some(element) = self.video.get_untracked() {
             if element.paused() {
                 drop(element.play());
@@ -399,9 +439,12 @@ impl Player {
     }
 
     pub fn seek_to(self, seconds: f64) {
-        if let Some(element) = self.video.get_untracked() {
-            let end = self.duration.get_untracked().max(0.0);
-            element.set_current_time(seconds.clamp(0.0, end));
+        let end = self.duration.get_untracked().max(0.0);
+        let to = seconds.clamp(0.0, end);
+        if self.with_native(|native| native.seek_to(to)) {
+            self.position.set(to);
+        } else if let Some(element) = self.video.get_untracked() {
+            element.set_current_time(to);
         }
         self.poke();
     }
@@ -461,6 +504,7 @@ impl Player {
             return;
         };
         self.target.with_value(|target| self.session.stop(target));
+        self.with_native(NativePlayer::stop);
         self.generation
             .update_value(|generation| *generation = generation.wrapping_add(1));
         self.subtitles.hide();
@@ -502,29 +546,45 @@ impl Player {
     }
 
     pub fn toggle_mute(self) {
-        if let Some(element) = self.video.get_untracked() {
+        let muted = !self.muted.get_untracked();
+        if self.with_native(|native| native.set_muted(muted)) {
+            self.muted.set(muted);
+        } else if let Some(element) = self.video.get_untracked() {
             element.set_muted(!element.muted());
         }
     }
 
     pub fn set_volume(self, volume: f64) {
-        if let Some(element) = self.video.get_untracked() {
-            element.set_volume(volume.clamp(0.0, 1.0));
+        let volume = volume.clamp(0.0, 1.0);
+        if self.with_native(|native| {
+            native.set_volume(volume);
+            native.set_muted(volume <= 0.0);
+        }) {
+            self.volume.set(volume);
+            self.muted.set(volume <= 0.0);
+        } else if let Some(element) = self.video.get_untracked() {
+            element.set_volume(volume);
             element.set_muted(volume <= 0.0);
         }
     }
 
     pub fn set_speed(self, speed: f64) {
-        if let Some(element) = self.video.get_untracked() {
+        if self.with_native(|native| native.set_rate(speed)) {
+            self.speed.set(speed);
+        } else if let Some(element) = self.video.get_untracked() {
             element.set_playback_rate(speed);
         }
         self.menu.set(None);
     }
 
-    /// Fills the window with the player, or returns it to the page.
+    /// Fills the window with the player, or returns it to the page. mpv
+    /// draws over the whole window, so leaving the theatre view stops it.
     pub fn set_theatre(self, on: bool) {
         if let Some(frame) = self.frame.get_untracked() {
             drop(frame.class_list().toggle_with_force("theatre", on));
+        }
+        if !on {
+            self.stop_native();
         }
     }
 
@@ -618,6 +678,115 @@ fn select_audio_track(element: &HtmlMediaElement, position: usize) {
     }
 }
 
+/// A desktop app's mpv (P15.9f, ADR 0034 notes): the theatre view, our
+/// controls, menus, skip segments and "Up next" stay ours; mpv plays and
+/// draws the picture under the page, which turns transparent over it.
+impl Player {
+    /// Runs `act` on mpv when it plays; whether it did.
+    fn with_native(self, act: impl FnOnce(&NativePlayer)) -> bool {
+        self.native
+            .with_value(|native| native.as_ref().map(act))
+            .is_some()
+    }
+
+    /// Plays `plan` in mpv from `start` seconds.
+    async fn play_native(self, plan: &PlaybackPlan, start: f64) -> PlayerState {
+        if self.native.with_value(Option::is_none) {
+            let Some(native) = NativePlayer::connect(move |event| self.on_native(event)).await
+            else {
+                return PlayerState::Failed;
+            };
+            self.native.set_value(Some(native));
+        }
+        let Some(url) = absolute(&plan.url) else {
+            return PlayerState::Failed;
+        };
+        let external = plan
+            .external_subtitle()
+            .and_then(StreamAnswer::external_url)
+            .and_then(|url| absolute(&url));
+        let subtitle = match (external, plan.subtitle_track_position()) {
+            (Some(url), _) => format!("#,{url}"),
+            (None, Some(position)) => format!("#{}", position + 1),
+            (None, None) => String::new(),
+        };
+        let audio = plan
+            .audio_track_position()
+            .map(|position| format!("#{}", position + 1))
+            .unwrap_or_default();
+        let media = NativeMedia {
+            url: &url,
+            start_seconds: start,
+            audio,
+            subtitle,
+        };
+        if let Some(frame) = self.frame.get_untracked() {
+            drop(frame.class_list().add_1("native-video"));
+        }
+        self.skipper.reset();
+        self.with_native(|native| native.load(&media));
+        PlayerState::Ready
+    }
+
+    /// An event from mpv.
+    fn on_native(self, event: NativeEvent) {
+        match event {
+            NativeEvent::Playing => {
+                self.paused.set(false);
+                self.target.with_value(|target| self.session.played(target));
+                self.poke();
+            }
+            NativeEvent::Paused => {
+                self.paused.set(true);
+                self.controls.set(true);
+                let paused = PlaybackEvent::Progress { paused: true };
+                self.target
+                    .with_value(|target| self.session.report(target, paused));
+            }
+            NativeEvent::Position(seconds) => {
+                self.position.set(seconds);
+                self.target.with_value(|target| self.session.tick(target));
+                self.watch();
+            }
+            NativeEvent::Duration(seconds) if seconds > 0.0 => self.duration.set(seconds),
+            NativeEvent::Duration(_) => {}
+            NativeEvent::Finished => {
+                self.ended();
+                // After this callback: leaving disconnects (and drops) it.
+                leptos::task::spawn_local(async move { self.set_theatre(false) });
+            }
+            NativeEvent::Error => {
+                self.state.set(PlayerState::Failed);
+                leptos::task::spawn_local(async move { self.stop_native() });
+            }
+        }
+    }
+
+    /// Stops mpv and its reports (leaving the theatre view or the page).
+    pub fn stop_native(self) {
+        let Some(native) = self.native.try_update_value(Option::take).flatten() else {
+            return;
+        };
+        self.target.with_value(|target| self.session.stop(target));
+        native.stop();
+        native.disconnect();
+        if let Some(frame) = self.frame.get_untracked() {
+            drop(frame.class_list().remove_1("native-video"));
+        }
+        if self.state.get_untracked() == PlayerState::Ready {
+            self.state.set(PlayerState::Idle);
+        }
+        self.plan.set(None);
+        self.paused.set(true);
+    }
+}
+
+/// `url` (relative to `<base href>`) made absolute, for mpv.
+fn absolute(url: &str) -> Option<String> {
+    let base = web_sys::window()?.document()?.base_uri().ok()??;
+    Url::new_with_base(url, &base).ok().map(|url| url.href())
+}
+
 /// Whether HLS goes through our loader: the browser has no native HLS,
 /// or the page asks for it (`?mse=1`, for testing).
 fn uses_loader(support: &MediaSupport) -> bool {
@@ -631,7 +800,7 @@ fn uses_loader(support: &MediaSupport) -> bool {
 /// from `start` seconds; `Ok(None)` when nothing it offers plays here.
 async fn ask_server(
     target: &PlaybackTarget,
-    support: &MediaSupport,
+    profile: RequestProfile,
     choice: StreamChoice,
     start: f64,
 ) -> Result<Option<PlaybackPlan>, ()> {
@@ -640,7 +809,7 @@ async fn ask_server(
         reason = "positions are far below 2^63 ticks"
     )]
     let start_ticks = (start * TICKS_PER_SECOND) as i64;
-    let mut request = PlaybackInfoRequest::new(DeviceProfile::for_browser(support), start_ticks);
+    let mut request = PlaybackInfoRequest::new(profile, start_ticks);
     request.audio_stream_index = choice.audio;
     request.subtitle_stream_index = choice.subtitle;
     if choice

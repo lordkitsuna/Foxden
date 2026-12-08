@@ -3668,3 +3668,24 @@ commit hashes here; `git log --oneline` has them.
   Start Now (episode 3 in theatre, picture 1280x720, stop and start
   reported), automatic intro skip, the next episode at the end. WASM
   449 KB (191 KB gzip).
+
+## P15.9f Desktop apps: mpv
+
+- jf-web: `native_player` (`NativePlayer`: detects `window.NativeShell`
+  with `window.api`/`apiPromise`, reads the app's device profile,
+  connects to `api.player`'s signals, calls `load`, `play`, `pause`,
+  `seekTo`, `setVolume`, `setMuted`, `setPlaybackRate`, `stop`).
+  `PlaybackInfoRequest` sends our profile or the app's own
+  (`RequestProfile`). The player loads the plan in mpv with the audio and
+  subtitle track arguments, routes its controls there, takes its state
+  and reports from mpv's events, and stops mpv when leaving the theatre
+  view or the page (`jf-navigate` from navigation.js). The page turns
+  transparent around the controls while mpv draws beneath.
+- Open menus sit above the skip button.
+- Checked by emulation only (a fake shell in headless Chrome,
+  `.agent-tmp/web/native.mjs`): load with the stream URL and track
+  arguments, pause, seek, mute, speed, stop on Escape with the reports,
+  a transparent page behind the controls; the browser path unchanged
+  (osd.mjs, skip.mjs). The app's API comes from its web developers'
+  documentation (a fork's copy) and is to be checked in the real app.
+  WASM 470 KB (199 KB gzip).

@@ -12,7 +12,7 @@ use serde::Serialize;
 use crate::media_support::MediaSupport;
 
 /// jellyfin-web's default bit rate limit ("auto": 120 Mbit/s).
-const MAX_STREAMING_BITRATE: u32 = 120_000_000;
+pub const MAX_STREAMING_BITRATE: u32 = 120_000_000;
 const MAX_STATIC_BITRATE: u32 = 100_000_000;
 const MUSIC_TRANSCODING_BITRATE: u32 = 384_000;
 /// Speakers jellyfin-web assumes outside TVs and consoles.

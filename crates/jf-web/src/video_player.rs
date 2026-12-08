@@ -20,14 +20,19 @@ use crate::player_osd::PlayerOsd;
 pub fn VideoPlayer(target: PlaybackTarget) -> impl IntoView {
     let player = Player::new(target);
     let leave = window_event_listener(ev::pagehide, move |_| {
+        player.stop_native();
         player
             .target
             .with_value(|target| player.session.stop(target));
     });
     let keys = window_event_listener(ev::keydown, move |event| player.key(&event));
+    // navigation.js is about to swap the page: mpv, which no page shows,
+    // stops (a browser player docks instead).
+    let navigate = window_event_listener_untyped("jf-navigate", move |_| player.stop_native());
     on_cleanup(move || {
         leave.remove();
         keys.remove();
+        navigate.remove();
     });
     // In the browser only: the viewer's subtitle size, and playback when
     // the page was opened to play (the next episode).

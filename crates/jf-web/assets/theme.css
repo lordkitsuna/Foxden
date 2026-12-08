@@ -323,6 +323,16 @@ body:has(.player-frame.theatre) { overflow: hidden; }
 .dock .skip-button, .dock .up-next { display: none; }
 @keyframes osd-rise { from { opacity: 0; transform: translateY(8px); } }
 
+/* A desktop app's mpv (P15.9f) draws the picture under the page: in the
+   theatre view everything but the player turns invisible and the page
+   transparent, so the picture shows through; our controls stay on top. */
+html:has(.player-frame.native-video.theatre), body:has(.player-frame.native-video.theatre) { background: transparent; }
+/* A dark color scheme paints the canvas dark: no scheme while mpv shows. */
+html:has(.player-frame.native-video.theatre) { color-scheme: normal; }
+body:has(.player-frame.native-video.theatre) { visibility: hidden; }
+.player-frame.native-video.theatre { visibility: visible; background: transparent; }
+.player-frame.native-video .player { visibility: hidden; }
+
 /* The OSD: our own controls over the picture. */
 .osd { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: space-between; pointer-events: none; color: #fff; border-radius: inherit; transition: opacity 0.25s ease; }
 .osd > * { pointer-events: auto; }
@@ -356,7 +366,7 @@ body:has(.player-frame.theatre) { overflow: hidden; }
 .seek-input::-moz-range-track { background: none; }
 .seek-input::-webkit-slider-thumb { appearance: none; width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 4px rgb(108 92 255 / 0.4); }
 .seek-input::-moz-range-thumb { width: 14px; height: 14px; border: 0; border-radius: 50%; background: #fff; }
-.osd-menu { position: absolute; right: 16px; bottom: 96px; min-width: 200px; max-height: 50%; overflow-y: auto; padding: 6px; border-radius: 12px; background: rgb(24 24 32 / 0.92); backdrop-filter: blur(12px); box-shadow: var(--shadow); }
+.osd-menu { position: absolute; z-index: 5; right: 16px; bottom: 96px; min-width: 200px; max-height: 50%; overflow-y: auto; padding: 6px; border-radius: 12px; background: rgb(24 24 32 / 0.92); backdrop-filter: blur(12px); box-shadow: var(--shadow); }
 .osd-menu-item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 12px; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .osd-menu-item::before { content: ""; width: 8px; height: 8px; border-radius: 50%; }
 .osd-menu-item[aria-checked="true"]::before { background: var(--accent-2); }

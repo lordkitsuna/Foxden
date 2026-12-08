@@ -564,7 +564,10 @@ master playlist now names the video codec of transcodes.
 P15.9e adds skip segments to the player (a "Skip Intro" button, or
 skipping by itself, per type as jellyfin-web keeps the choice) and "Up
 next" for episodes, which plays the next episode at the end.
+P15.9f hands playback to the desktop apps' mpv when the page runs inside
+one (detected by their injected shell; tested by emulation only, ADR
+0034). P15.9 is done.
 
 ## Next
-P15.9f: desktop apps (Jellyfin Media Player / Jellyfin Desktop): detect
-their native shell and hand playback to their MPV player.
+P15.10: music (a persistent mini player, a Now Playing view with the
+queue, artist pages), redesigned rather than borrowed from video.

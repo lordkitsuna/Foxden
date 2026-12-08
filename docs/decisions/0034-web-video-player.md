@@ -144,3 +144,35 @@ the WASM package, so its size is measured with each sub-step.
   old playback is stopped and its source removed first, so it is not
   docked; a docked episode that ends does not open the next one.
   WASM after P15.9e: 449 KB (191 KB gzip), 37 KB more.
+- P15.9f, desktop apps (Jellyfin Media Player, Jellyfin Desktop): they
+  load the server's `/web/` in a Qt web view and inject
+  `window.NativeShell` (with `AppHost.getDeviceProfile()`) and
+  `window.api` (`window.apiPromise` while the web channel opens), whose
+  `player` object drives their mpv. Detection: `NativeShell` plus `api`
+  or `apiPromise` (`native_player`). Then `PlaybackInfo` carries the
+  app's own device profile as it gives it (`RequestProfile::Native`), and
+  the plan goes to `api.player.load(absolute URL, {startMilliseconds,
+  autoplay: true}, {type: "video", headers, metadata, media}, audio,
+  subtitle)`: audio `#N` (the Nth audio track of the file, from 1) for
+  a file, mpv's choice for a transcode; subtitle `#,{absolute URL}` for
+  a file delivered apart, `#N` for an embedded one, empty for none. Our
+  controls call `play`, `pause`, `seekTo(ms)`, `setVolume(0-100)`,
+  `setMuted`, `setPlaybackRate(1000 = normal)` and `stop`; its signals
+  (`playing`, `paused`, `positionUpdate(ms)`, `updateDuration(ms)`,
+  `finished`, `error`) drive the OSD's state, the session reports (which
+  read the player's position while the element plays nothing), skip
+  segments and "Up next". A stream change asks `PlaybackInfo` again and
+  loads anew. The theatre view, OSD, menus, skipping and "Up next" stay
+  ours; mpv draws the picture under the page, so in the theatre view
+  everything but the player frame is `visibility: hidden` and the page
+  transparent (and without a dark `color-scheme`, which paints the
+  canvas). Leaving the theatre view, the page (`pagehide`) or, through
+  `navigation.js`'s `jf-navigate` event, the content stops mpv: nothing
+  could show it while browsing, so there is no dock for it. Without a
+  shell nothing changes.
+  The API is taken from the app's documentation for web developers (a
+  copy in a fork's repository; the upstream file and `mpvVideoPlayer.js`
+  could not be fetched without the user's approval): to be checked in
+  the real app. Tested by emulation only: a fake shell injected into
+  headless Chrome records the calls and plays back events
+  (`.agent-tmp/web/native.mjs`). WASM after P15.9f: 470 KB (199 KB gzip).
