@@ -3940,3 +3940,27 @@ commit hashes here; `git log --oneline` has them.
   `.agent-tmp/web/favorites.mjs` (mark on the item page, see it through
   the drawer, unmark); search, keys, home-sections, card-menu and
   wasm-loads rerun.
+
+## P15.12c1 Playback and subtitle settings
+- P15.12c split into c1 (server-stored playback and subtitle settings)
+  and c2 (per-browser settings and display) in PLAN.md.
+- `/web/settings/playback` and `/web/settings/subtitles`, plain forms
+  rendered on the server, with tabs (`settings_nav`) shared with the home
+  screen page and a "Settings" entry in the user menu. Each setting is
+  where jellyfin-web keeps it: audio and subtitle languages, default
+  audio track, remembered choices, next episode and subtitle mode in the
+  user configuration (`POST /Users/Configuration`); "Up next" and the
+  skip lengths in the `usersettings` display preferences (client emby),
+  lengths only from jellyfin-web's choices. `settings_store` loads and
+  saves both.
+- The player gets `PlayerPreferences` with its target: the arrow keys and
+  OSD buttons skip by the chosen lengths, the "Up next" card and the
+  automatic next episode follow the settings.
+- The server answers `enableNextVideoInfoOverlay` as "False" even when
+  unset, so our choice is also kept under `rsenablenextvideoinfooverlay`
+  (ADR 0037 notes; pitfalls).
+- Tests: `user_settings_store_where_jellyfin_web_does`; unit tests of the
+  store and the form; `.agent-tmp/web/settings.mjs` (change, reload,
+  kept; → skips 15 s and ← 5 s after the change; settings restored);
+  search, favorites, keys, home-sections and wasm-loads rerun.
+

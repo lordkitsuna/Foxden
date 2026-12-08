@@ -3,13 +3,6 @@
 //! few of ours (frame steps, track cycling), and the small calculations
 //! behind them (ADR 0034's P15.11c note).
 
-/// Seconds the rewind key and button go back (jellyfin-web's
-/// `skipBackLength` default).
-pub const BACK_SECONDS: f64 = 10.0;
-
-/// Seconds the fast-forward key and button go ahead (`skipForwardLength`).
-pub const FORWARD_SECONDS: f64 = 30.0;
-
 /// jellyfin-web's playback rates.
 pub const SPEEDS: [f64; 7] = [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
 

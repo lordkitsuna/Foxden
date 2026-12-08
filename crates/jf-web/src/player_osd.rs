@@ -9,7 +9,6 @@ use leptos::prelude::*;
 use crate::player::Menu;
 use crate::player::Player;
 use crate::player::StreamChoice;
-use crate::player_keys;
 use crate::player_keys::SPEEDS;
 use crate::subtitles::OFFSET_STEP;
 use crate::subtitles::SubtitleSize;
@@ -63,10 +62,10 @@ fn PlayButtons(player: Player) -> impl IntoView {
         <button class="osd-button big" type="button" title=title on:click=move |_| player.toggle_play()>
             <OsdIcon player=player name=move || if player.paused.get() { "play" } else { "pause" }/>
         </button>
-        <button class="osd-button" type="button" title=labels.rewind on:click=move |_| player.seek_by(-player_keys::BACK_SECONDS)>
+        <button class="osd-button" type="button" title=labels.rewind on:click=move |_| player.skip(false)>
             <OsdIcon player=player name="replay"/>
         </button>
-        <button class="osd-button" type="button" title=labels.fast_forward on:click=move |_| player.seek_by(player_keys::FORWARD_SECONDS)>
+        <button class="osd-button" type="button" title=labels.fast_forward on:click=move |_| player.skip(true)>
             <OsdIcon player=player name="forward"/>
         </button>
     }

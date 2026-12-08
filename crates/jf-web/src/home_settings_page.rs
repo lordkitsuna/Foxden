@@ -24,6 +24,8 @@ use crate::page_shell;
 use crate::page_shell::Hydration;
 use crate::page_shell::Page;
 use crate::section_order::SectionOrder;
+use crate::settings_nav::SettingsNav;
+use crate::settings_nav::SettingsPage;
 use crate::shell_data::Section;
 use crate::shell_data::ShellData;
 use crate::translations::Translations;
@@ -45,7 +47,8 @@ pub async fn show(State(state): State<WebState>, caller: Caller) -> Result<Respo
     let body = move || {
         view! {
             <AppShell shell=shell>
-                <h1 class="page-title">{title}</h1>
+                <h1 class="page-title">{text.get("Settings")}</h1>
+                <SettingsNav current=SettingsPage::Home/>
                 <SettingsForm layout=layout text=text/>
             </AppShell>
         }

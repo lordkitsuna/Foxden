@@ -29,3 +29,15 @@ setting of ours: Continue Watching and Next Up as one row.
 
 jellyfin-web and our client stay in step. Live TV and active recordings
 can be chosen and are stored, but our home page does not show them yet.
+
+## Notes
+
+- P15.12c1 keeps the playback and subtitle settings where jellyfin-web
+  keeps them (user configuration; `usersettings` `CustomPrefs`). One
+  exception: the server keeps `enableNextVideoInfoOverlay` as a typed
+  value and answers it as C# prints booleans ("False", also before it
+  was ever set), which jellyfin-web's `toBoolean` cannot read (it falls
+  back to "on" and relies on its per-browser copy). We write it as
+  jellyfin-web does and keep our own copy in
+  `rsenablenextvideoinfooverlay`, read first.
+

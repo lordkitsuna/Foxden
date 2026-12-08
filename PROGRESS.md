@@ -613,6 +613,11 @@ or with `/` and `s`.
 P15.12b adds the favourites page (drawer entry), grouped as
 jellyfin-web's Favorites tab.
 
+P15.12c is split into c1 and c2. P15.12c1 adds the playback and
+subtitle settings pages (user menu "Settings", tabs beside the home
+screen's), stored as jellyfin-web stores them; the player skips by the
+chosen lengths and follows the next-episode and "Up next" choices.
+
 ## Next
-P15.12c: user settings pages (display, playback, subtitles), each
-setting kept where jellyfin-web keeps it (PLAN).
+P15.12c2: the per-browser settings (`subtitleburnin`, bitrate limits,
+subtitle size) and display (language), through a lazy island (PLAN).

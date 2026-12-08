@@ -21,6 +21,7 @@ use crate::player::NextEpisode;
 use crate::player::PlaybackTarget;
 use crate::player::PlayerLabels;
 use crate::player::SkipSegment;
+use crate::settings_store::SettingsStore;
 use crate::translations::Translations;
 
 const TICKS_PER_SECOND: f64 = 10_000_000.0;
@@ -34,8 +35,12 @@ pub async fn load(
     user_id: String,
 ) -> Result<PlaybackTarget, ApiFailure> {
     let text = caller.translations();
-    let segments = segments(api, caller, item, text).await?;
-    let next = next_episode(api, caller, item, text).await?;
+    let (segments, next, settings) = futures_util::join!(
+        segments(api, caller, item, text),
+        next_episode(api, caller, item, text),
+        SettingsStore::load(api, caller),
+    );
+    let (segments, next, settings) = (segments?, next?, settings?);
     let mut chapters = Vec::new();
     for chapter in item.chapters.iter().flatten() {
         chapters.push(ChapterMark {
@@ -60,6 +65,7 @@ pub async fn load(
         user_id,
         segments,
         next,
+        preferences: settings.player(),
         labels: player_labels(&text),
     })
 }

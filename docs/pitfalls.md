@@ -1132,4 +1132,10 @@ SQL were never affected.
 - `preventDefault` on an Escape keydown cancels the browser's close
   request for an open popover: a page-wide key handler must leave keys
   alone while `:popover-open` matches, or Escape stops closing popovers.
+- The server answers the typed display preferences it keeps in columns
+  (`enableNextVideoInfoOverlay`, ...) in `CustomPrefs` as C# prints
+  booleans, "False"/"True", and "False" also when never set. jellyfin-web's
+  `toBoolean` knows only "true"/"false", so it falls back to its default;
+  ours reads them the same way and keeps its own copy where the
+  distinction matters (ADR 0037 notes).
 

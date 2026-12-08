@@ -606,6 +606,85 @@ async fn home_rows_follow_playback(pool: PgPool) {
     assert!(!home.contains("Continue Watching"), "no longer tracked");
 }
 
+/// The playback and subtitle settings: each stored where jellyfin-web
+/// stores it, and shown again by the pages.
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn user_settings_store_where_jellyfin_web_does(pool: PgPool) {
+    let f = fixture(pool).await;
+    let form = "username=erin&password=secret";
+    let signed_in = send(&f, "POST", "/web/login", None, Some(form)).await;
+    let cookie = cookies(&signed_in, "/web").join("; ");
+    let token = cookies(&signed_in, "/web")[0]
+        .trim_start_matches("jf_token=")
+        .to_owned();
+    let page = page_text(&f, &cookie, "/web/settings/playback").await;
+    for expected in [
+        "Skip forward length",
+        "value=\"30000\" selected",
+        "aria-current=\"page\"",
+    ] {
+        assert!(page.contains(expected), "{expected}: {page}");
+    }
+    let saved = send(
+        &f,
+        "POST",
+        "/web/settings/playback",
+        Some(&cookie),
+        Some("audio=fra&next-episode=true&skip-forward=15000&skip-back=5000"),
+    )
+    .await;
+    assert_eq!(location(&saved), "/web/settings/playback");
+    let subtitles = send(
+        &f,
+        "POST",
+        "/web/settings/subtitles",
+        Some(&cookie),
+        Some("language=eng&mode=Always"),
+    )
+    .await;
+    assert_eq!(location(&subtitles), "/web/settings/subtitles");
+    let api = |path: &'static str| {
+        let token = token.clone();
+        let app = f.app.clone();
+        async move {
+            let request = Request::get(path)
+                .header(
+                    header::AUTHORIZATION,
+                    format!("MediaBrowser Token=\"{token}\""),
+                )
+                .body(Body::empty())
+                .expect("request");
+            let answer = app.oneshot(request).await.expect("infallible");
+            serde_json::from_str::<serde_json::Value>(&text(answer).await).expect("JSON")
+        }
+    };
+    let user = api("/Users/Me").await;
+    let configuration = &user["Configuration"];
+    assert_eq!(configuration["AudioLanguagePreference"], "fra");
+    assert_eq!(configuration["EnableNextEpisodeAutoPlay"], true);
+    assert_eq!(configuration["PlayDefaultAudioTrack"], false, "unticked");
+    assert_eq!(configuration["SubtitleLanguagePreference"], "eng");
+    assert_eq!(configuration["SubtitleMode"], "Always");
+    let preferences = api("/DisplayPreferences/usersettings?client=emby").await;
+    assert_eq!(preferences["CustomPrefs"]["skipForwardLength"], "15000");
+    assert_eq!(preferences["CustomPrefs"]["skipBackLength"], "5000");
+    assert_eq!(
+        preferences["CustomPrefs"]["enableNextVideoInfoOverlay"], "False",
+        "a typed preference, printed as C# prints it"
+    );
+    assert_eq!(
+        preferences["CustomPrefs"]["rsenablenextvideoinfooverlay"], "false",
+        "our copy (ADR 0037)"
+    );
+    let page = page_text(&f, &cookie, "/web/settings/playback").await;
+    assert!(
+        page.contains("value=\"15000\" selected"),
+        "shown again: {page}"
+    );
+    let page = page_text(&f, &cookie, "/web/settings/subtitles").await;
+    assert!(page.contains("value=\"Always\" selected"), "{page}");
+}
+
 /// The favourites page: jellyfin-web's empty message, then a favourite
 /// in its section; the drawer links it.
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]

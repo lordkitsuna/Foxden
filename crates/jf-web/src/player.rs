@@ -71,7 +71,20 @@ pub struct PlaybackTarget {
     pub segments: Vec<SkipSegment>,
     /// The episode after this one, for "Up next".
     pub next: Option<NextEpisode>,
+    pub preferences: PlayerPreferences,
     pub labels: PlayerLabels,
+}
+
+/// The user's player settings (P15.12c, as jellyfin-web keeps them).
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct PlayerPreferences {
+    /// What the rewind and fast-forward keys and buttons skip.
+    pub skip_back_seconds: f64,
+    pub skip_forward_seconds: f64,
+    /// Whether the "Up next" card shows.
+    pub up_next_card: bool,
+    /// Whether the next episode plays when one ends.
+    pub autoplay_next: bool,
 }
 
 /// A media segment the player can skip.
@@ -490,7 +503,7 @@ impl Player {
         let position = self.position.get_untracked();
         let duration = self.duration.get_untracked();
         let seek = self.target.with_value(|target| {
-            if target.next.is_some() {
+            if target.next.is_some() && target.preferences.up_next_card {
                 self.up_next.at(position, duration, &target.segments);
             }
             self.skipper.at(position, &target.segments, &target.user_id)
@@ -521,7 +534,11 @@ impl Player {
     /// viewer hid "Up next" or browses elsewhere (docked).
     pub fn ended(self) {
         self.target.with_value(|target| self.session.stop(target));
-        let has_next = self.target.with_value(|target| target.next.is_some());
+        // The user's "play next episode automatically" (jellyfin-web's
+        // `EnableNextEpisodeAutoPlay`).
+        let has_next = self
+            .target
+            .with_value(|target| target.next.is_some() && target.preferences.autoplay_next);
         let docked = self
             .frame
             .get_untracked()
@@ -682,8 +699,8 @@ impl Player {
         let position = self.position.get_untracked();
         match action {
             KeyAction::TogglePlay => self.toggle_play(),
-            KeyAction::Rewind => self.seek_by(-player_keys::BACK_SECONDS),
-            KeyAction::FastForward => self.seek_by(player_keys::FORWARD_SECONDS),
+            KeyAction::Rewind => self.skip(false),
+            KeyAction::FastForward => self.skip(true),
             KeyAction::VolumeUp | KeyAction::VolumeDown => {
                 let step = if action == KeyAction::VolumeUp {
                     player_keys::VOLUME_STEP
@@ -730,6 +747,16 @@ impl Player {
             KeyAction::NextAudioTrack => self.cycle_track(StreamKind::Audio),
             KeyAction::Close if self.menu.get_untracked().is_some() => self.menu.set(None),
             KeyAction::Close => self.set_theatre(false),
+        }
+    }
+
+    /// Skips forward or back by the user's lengths.
+    pub fn skip(self, forward: bool) {
+        let preferences = self.target.with_value(|target| target.preferences);
+        if forward {
+            self.seek_by(preferences.skip_forward_seconds);
+        } else {
+            self.seek_by(-preferences.skip_back_seconds);
         }
     }
 

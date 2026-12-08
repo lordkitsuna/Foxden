@@ -32,6 +32,7 @@ use crate::page_etag;
 use crate::quick_connect_page;
 use crate::search_page;
 use crate::user_data_change;
+use crate::user_settings_page;
 use crate::web_state::WebState;
 
 /// Where the web client lives below the base URL.
@@ -113,6 +114,15 @@ fn personal_routes() -> Router<WebState> {
         .route(
             &format!("{ROOT}/settings/home"),
             routing::get(home_settings_page::show).post(home_settings_page::save),
+        )
+        .route(
+            &format!("{ROOT}/settings/playback"),
+            routing::get(user_settings_page::show_playback).post(user_settings_page::save_playback),
+        )
+        .route(
+            &format!("{ROOT}/settings/subtitles"),
+            routing::get(user_settings_page::show_subtitles)
+                .post(user_settings_page::save_subtitles),
         )
 }
 

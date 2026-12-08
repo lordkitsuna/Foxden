@@ -1,0 +1,52 @@
+//! `SettingsNav`: the tabs between the user's settings pages.
+
+use leptos::prelude::*;
+
+use crate::translations::Translations;
+
+/// A settings page.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SettingsPage {
+    Home,
+    Playback,
+    Subtitles,
+}
+
+/// A tab: its page, address and label key.
+struct Tab {
+    page: SettingsPage,
+    href: &'static str,
+    label: &'static str,
+}
+
+const TABS: [Tab; 3] = [
+    Tab {
+        page: SettingsPage::Home,
+        href: "web/settings/home",
+        label: "RsHomeScreen",
+    },
+    Tab {
+        page: SettingsPage::Playback,
+        href: "web/settings/playback",
+        label: "TitlePlayback",
+    },
+    Tab {
+        page: SettingsPage::Subtitles,
+        href: "web/settings/subtitles",
+        label: "Subtitles",
+    },
+];
+
+/// The tabs, `current` marked.
+#[component]
+pub fn SettingsNav(current: SettingsPage) -> impl IntoView {
+    let text = expect_context::<Translations>();
+    let tabs = TABS
+        .iter()
+        .map(|tab| {
+            let aria_current = (tab.page == current).then_some("page");
+            view! { <a class="tab" href=tab.href aria-current=aria_current>{text.get(tab.label)}</a> }
+        })
+        .collect_view();
+    view! { <nav class="tabs settings-tabs" aria-label=text.get("Settings")>{tabs}</nav> }
+}

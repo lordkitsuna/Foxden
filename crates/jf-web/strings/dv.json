@@ -7,6 +7,8 @@
  "AlbumArtist": "އަލްބަމް އާރޓިސްޓް",
  "Albums": "އަލްބަމްތައް",
  "All": "ހުރިހާ",
+ "AlwaysPlaySubtitles": "އަބަދުވެސް ޕްލޭކުރޭ",
+ "AnyLanguage": "ކޮންމެ ބަހެއްވިޔަސް ހެޔޮ",
  "Arranger": "އެރޭންޖަރ",
  "Artist": "ފަންނާނު",
  "Artists": "ފަންނާނުން",
@@ -38,6 +40,7 @@
  "Creator": "ހެދިމީހާ",
  "DateAdded": "އެޅި ތާރީޚް",
  "DeathDateValue": "މަރުވީ: {0}",
+ "Default": "ޑީފޯލްޓް",
  "Descending": "މަތިން ތިރިއަށް",
  "Director": "ޑިރެކްޓަރު",
  "Directors": "ޑިރެކްޓަރުން"

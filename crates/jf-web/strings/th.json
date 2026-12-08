@@ -7,6 +7,8 @@
  "AlbumArtist": "อัลบั้มศิลปิน",
  "Albums": "อัลบั้ม",
  "All": "ทั้งหมด",
+ "AlwaysPlaySubtitles": "แสดงตลอด",
+ "AnyLanguage": "ทุกภาษา",
  "Artist": "ศิลปิน",
  "Artists": "ศิลปิน",
  "Ascending": "เรียงจากน้อยไปมาก",
@@ -32,6 +34,7 @@
  "ContinueWatching": "ดูต่อ",
  "DateAdded": "วันที่เพิ่ม",
  "DeathDateValue": "ตาย: {0}",
+ "Default": "ค่าเริ่มต้น",
  "Director": "ผู้กำกับ",
  "Directors": "ผู้กำกับ",
  "Favorite": "รายการโปรด",
@@ -52,6 +55,7 @@
  "Subtitles": "คำบรรยาย",
  "ValueDiscNumber": "แผ่นที่ {0}",
  "ValueMinutes": "{0} นาที",
+ "ValueSeconds": "{0} วินาที",
  "ValueSongCount": "{0} เพลง",
  "ValueSpecialEpisodeName": "พิเศษ - {0}"
 }

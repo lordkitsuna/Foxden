@@ -145,6 +145,10 @@ mod quick_connect_page;
 #[cfg(feature = "ssr")]
 mod search_page;
 #[cfg(feature = "ssr")]
+mod settings_nav;
+#[cfg(feature = "ssr")]
+mod settings_store;
+#[cfg(feature = "ssr")]
 mod shell_data;
 #[cfg(feature = "ssr")]
 mod song_table;
@@ -158,6 +162,8 @@ mod translations;
 mod tv_rows;
 #[cfg(feature = "ssr")]
 mod user_data_change;
+#[cfg(feature = "ssr")]
+mod user_settings_page;
 #[cfg(feature = "ssr")]
 mod web_router;
 #[cfg(feature = "ssr")]
