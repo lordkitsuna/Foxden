@@ -580,7 +580,9 @@ table as the music library's Songs tab.
 P15.10d plays gaplessly (the next track preloaded on a second element),
 with optional crossfade, extends a finished queue with an Instant Mix,
 and drives the system's media controls.
+P15.10e plays music through the desktop apps' mpv (tested by emulation).
+PLAN adds P15.10f (wasm-split, approved) and P15.9g (our own ASS
+renderer on Canvas 2D, the user's choice over JASSUB).
 
 ## Next
-P15.10e: desktop apps play audio through their mpv (ADR 0034's P15.9f
-note, `streamdata.type: "music"`), with the same queue and bar.
+P15.10f: lazy islands with wasm-split; then P15.9g, the ASS renderer.

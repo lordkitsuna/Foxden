@@ -14,11 +14,11 @@ use leptos::prelude::*;
 use web_sys::HtmlElement;
 use web_sys::HtmlMediaElement;
 use web_sys::KeyboardEvent;
-use web_sys::Url;
 use web_sys::js_sys::Reflect;
 use web_sys::wasm_bindgen::JsCast;
 use web_sys::wasm_bindgen::JsValue;
 
+use crate::base_url;
 use crate::browser_api::BrowserApi;
 use crate::device_profile::DeviceProfile;
 use crate::hls_loader;
@@ -698,13 +698,13 @@ impl Player {
             };
             self.native.set_value(Some(native));
         }
-        let Some(url) = absolute(&plan.url) else {
+        let Some(url) = base_url::absolute(&plan.url) else {
             return PlayerState::Failed;
         };
         let external = plan
             .external_subtitle()
             .and_then(StreamAnswer::external_url)
-            .and_then(|url| absolute(&url));
+            .and_then(|url| base_url::absolute(&url));
         let subtitle = match (external, plan.subtitle_track_position()) {
             (Some(url), _) => format!("#,{url}"),
             (None, Some(position)) => format!("#{}", position + 1),
@@ -715,6 +715,7 @@ impl Player {
             .map(|position| format!("#{}", position + 1))
             .unwrap_or_default();
         let media = NativeMedia {
+            kind: "video",
             url: &url,
             start_seconds: start,
             audio,
@@ -779,12 +780,6 @@ impl Player {
         self.plan.set(None);
         self.paused.set(true);
     }
-}
-
-/// `url` (relative to `<base href>`) made absolute, for mpv.
-fn absolute(url: &str) -> Option<String> {
-    let base = web_sys::window()?.document()?.base_uri().ok()??;
-    Url::new_with_base(url, &base).ok().map(|url| url.href())
 }
 
 /// Whether HLS goes through our loader: the browser has no native HLS,

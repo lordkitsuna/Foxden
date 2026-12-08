@@ -5,7 +5,6 @@
 //! web-sys puts the API behind its unstable flag; browsers without it
 //! are skipped.
 
-use web_sys::Url;
 use web_sys::js_sys::Array;
 use web_sys::js_sys::Function;
 use web_sys::js_sys::Object;
@@ -14,6 +13,7 @@ use web_sys::wasm_bindgen::JsCast;
 use web_sys::wasm_bindgen::JsValue;
 use web_sys::wasm_bindgen::closure::Closure;
 
+use crate::base_url;
 use crate::music_queue::QueueEntry;
 
 /// An action the system's controls ask for.
@@ -76,7 +76,7 @@ pub fn set_metadata(entry: &QueueEntry) {
     set(&init, "artist", &JsValue::from_str(&entry.artists));
     set(&init, "album", &JsValue::from_str(&entry.album));
     let artwork = Array::new();
-    if let Some(src) = entry.image.as_deref().and_then(absolute) {
+    if let Some(src) = entry.image.as_deref().and_then(base_url::absolute) {
         let image = Object::new();
         set(&image, "src", &JsValue::from_str(&src));
         artwork.push(&image);
@@ -141,10 +141,4 @@ fn number(object: &JsValue, key: &str) -> f64 {
 
 fn set(object: &JsValue, key: &str, value: &JsValue) {
     drop(Reflect::set(object, &JsValue::from_str(key), value));
-}
-
-/// `url` (relative to `<base href>`) made absolute, for the system.
-fn absolute(url: &str) -> Option<String> {
-    let base = web_sys::window()?.document()?.base_uri().ok()??;
-    Url::new_with_base(url, &base).ok().map(|url| url.href())
 }

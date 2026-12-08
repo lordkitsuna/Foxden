@@ -176,3 +176,10 @@ the WASM package, so its size is measured with each sub-step.
   the real app. Tested by emulation only: a fake shell injected into
   headless Chrome records the calls and plays back events
   (`.agent-tmp/web/native.mjs`). WASM after P15.9f: 470 KB (199 KB gzip).
+- ASS/SSA, the user's decision of 2026-12-08: JASSUB is too large. A
+  renderer of our own is planned (PLAN P15.9g): ASS parsed and laid out
+  in Rust, the text drawn by the browser on a Canvas 2D layer with its
+  own shaping and the file's embedded fonts (FontFace API), loaded as a
+  lazy chunk only when an ASS track plays. Estimated well under 100 KB of
+  WASM (not measured yet); burn-in by the server stays the fallback.
+

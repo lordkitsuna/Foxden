@@ -1305,6 +1305,17 @@ memory, a modern feel.
     episode's countdown.
   - P15.9f Desktop apps: detect Jellyfin Media Player / Jellyfin Desktop's
     native shell and hand playback to their MPV player.
+  - P15.9g ASS/SSA rendered by our own code (the user's choice on
+    2026-12-08 over JASSUB, which is too large): Rust in WASM parses the
+    script and works out timing, positions, styles and animation; the
+    browser draws the text on a Canvas 2D layer over the video with its
+    own text shaping, using the fonts embedded in the file (attachments,
+    loaded with the FontFace API) and its own fonts as fallback. Covers
+    styles, colours, outlines, shadows, alignment and margins, `\pos`,
+    `\move`, `\fad`, rotation and scaling, karaoke colours; vector
+    drawings and complex clips may fall short, and burn-in stays the
+    fallback. A lazy chunk (P15.10f), loaded only when an ASS track
+    plays. Done after P15.10f.
 - P15.10 Music, redesigned rather than borrowed from video: a persistent
   mini player and a full Now Playing view with the queue beside it (drag
   to reorder, play next / play later, history); artist pages with albums
@@ -1331,6 +1342,9 @@ memory, a modern feel.
     media controls (Media Session API).
   - P15.10e Desktop apps: audio through their mpv (ADR 0034's P15.9f
     note), with the same queue and bar.
+  - P15.10f Lazy islands with wasm-split (approved by the user on
+    2026-12-08): the video and music players' code loads only on pages
+    that need it; the tool installed and run by `cargo xtask web-build`.
 - P15.11 Home and navigation comfort: home sections chosen and ordered by
   drag and drop; an optional single row merging Continue Watching and
   Next Up; the Continue Watching and Next Up menus get "Stop tracking

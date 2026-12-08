@@ -45,6 +45,8 @@ const SIGNALS: [&str; 6] = [
 
 /// What `load` plays.
 pub struct NativeMedia<'a> {
+    /// `video`, or `music` (mpv then draws nothing).
+    pub kind: &'static str,
     /// The stream's absolute address.
     pub url: &'a str,
     pub start_seconds: f64,
@@ -148,7 +150,7 @@ impl NativePlayer {
         );
         set(&position, "autoplay", &JsValue::TRUE);
         let stream = Object::new();
-        set(&stream, "type", &JsValue::from_str("video"));
+        set(&stream, "type", &JsValue::from_str(media.kind));
         set(&stream, "headers", &Object::new());
         set(&stream, "metadata", &Object::new());
         set(&stream, "media", &Object::new());

@@ -16,6 +16,7 @@ use web_sys::js_sys::Reflect;
 use web_sys::wasm_bindgen::JsCast;
 use web_sys::wasm_bindgen::JsValue;
 
+use crate::base_url;
 use crate::browser_api::Delivery;
 use crate::device_profile::DeviceProfile;
 use crate::instant_mix;
@@ -28,6 +29,9 @@ use crate::music_player::MusicTarget;
 use crate::music_queue::MusicQueue;
 use crate::music_queue::QueueEntry;
 use crate::music_queue::Repeat;
+use crate::native_player::NativeEvent;
+use crate::native_player::NativeMedia;
+use crate::native_player::NativePlayer;
 use crate::playback_info::PlaybackInfoAnswer;
 use crate::playback_info::PlaybackInfoRequest;
 use crate::playback_info::PlaybackPlan;
@@ -85,6 +89,8 @@ pub struct MusicPlayback {
     preparing: StoredValue<bool>,
     /// An Instant Mix was asked for this track (endless play).
     mix_asked: StoredValue<bool>,
+    /// A desktop app's mpv, once connected (P15.10e).
+    native: StoredValue<Option<NativePlayer>, LocalStorage>,
 }
 
 impl MusicPlayback {
@@ -108,6 +114,7 @@ impl MusicPlayback {
             generation: StoredValue::new(0),
             preparing: StoredValue::new(false),
             mix_asked: StoredValue::new(false),
+            native: StoredValue::new_local(None),
         }
     }
 
@@ -233,7 +240,17 @@ impl MusicPlayback {
             if self.generation.get_value() != generation {
                 return;
             }
-            let (Some(plan), Some(element)) = (plan, self.element()) else {
+            let Some(plan) = plan else {
+                self.failed.set(true);
+                return;
+            };
+            if NativePlayer::is_present() {
+                let loaded = self.play_native(&plan, at).await;
+                self.plan.set_value(Some(plan));
+                self.failed.set(!loaded);
+                return;
+            }
+            let Some(element) = self.element() else {
                 self.failed.set(true);
                 return;
             };
@@ -263,6 +280,16 @@ impl MusicPlayback {
         if self.plan.with_value(Option::is_none) {
             // Restored after a reload: nothing is loaded yet.
             self.play_current(self.position.get_untracked());
+            return;
+        }
+        let paused = self.paused.get_untracked();
+        if self.with_native(|native| {
+            if paused {
+                native.play()
+            } else {
+                native.pause()
+            }
+        }) {
             return;
         }
         if let Some(element) = self.element() {
@@ -298,6 +325,10 @@ impl MusicPlayback {
 
     pub fn seek_to(self, seconds: f64) {
         let to = seconds.clamp(0.0, self.duration.get_untracked().max(0.0));
+        if self.with_native(|native| native.seek_to(to)) {
+            self.position.set(to);
+            return;
+        }
         match self.element() {
             Some(element) if self.plan.with_value(Option::is_some) => element.set_current_time(to),
             _ => self.position.set(to),
@@ -309,12 +340,17 @@ impl MusicPlayback {
         self.volume.set(volume);
         self.muted.set(volume <= 0.0);
         self.deck.set_volume(volume, volume <= 0.0);
+        self.with_native(|native| {
+            native.set_volume(volume);
+            native.set_muted(volume <= 0.0);
+        });
     }
 
     pub fn toggle_mute(self) {
         let muted = !self.muted.get_untracked();
         self.muted.set(muted);
         self.deck.set_volume(self.volume.get_untracked(), muted);
+        self.with_native(|native| native.set_muted(muted));
     }
 
     /// Element `which` ended: when it plays, the track again (repeat
@@ -326,6 +362,12 @@ impl MusicPlayback {
             self.deck.fade(1.0, self.volume.get_untracked());
             return;
         }
+        self.track_finished();
+    }
+
+    /// The current track ended: again (repeat one), the next one, or the
+    /// queue stays, finished.
+    fn track_finished(self) {
         self.finish_report();
         if self
             .queue
@@ -350,8 +392,14 @@ impl MusicPlayback {
         if !self.deck.is_active(which) {
             return;
         }
-        media_session::set_playing(true);
         self.sync(which);
+        self.on_playing();
+    }
+
+    /// Playback began (the start report, the history) or went on.
+    fn on_playing(self) {
+        media_session::set_playing(true);
+        self.paused.set(false);
         if self.started.get_value() {
             self.report(Report::Progress { paused: false });
         } else {
@@ -367,8 +415,14 @@ impl MusicPlayback {
         if !self.deck.is_active(which) {
             return;
         }
-        media_session::set_playing(false);
         self.sync(which);
+        self.on_paused();
+    }
+
+    /// Playback paused: saved and reported.
+    fn on_paused(self) {
+        media_session::set_playing(false);
+        self.paused.set(true);
         self.save(true);
         if self.started.get_value() {
             self.report(Report::Progress { paused: true });
@@ -418,6 +472,13 @@ impl MusicPlayback {
         let (following, repeat) = self
             .queue
             .with_untracked(|queue| (queue.following(), queue.repeat));
+        if self.native.with_value(Option::is_some) {
+            // mpv plays one track at a time: only endless play applies.
+            if following.is_none() && repeat == Repeat::Off && !self.mix_asked.get_value() {
+                self.extend_with_mix();
+            }
+            return;
+        }
         match following {
             _ if repeat == Repeat::One => {}
             Some(index) if !self.deck.has_next_at(index) => self.prepare(index),
@@ -512,6 +573,62 @@ impl MusicPlayback {
     pub fn leave(self) {
         self.save(true);
         self.finish_report();
+        // The page goes: mpv stops with it (the queue resumes after).
+        self.with_native(NativePlayer::stop);
+    }
+
+    /// Runs `act` on mpv when it plays; whether it did.
+    fn with_native(self, act: impl FnOnce(&NativePlayer)) -> bool {
+        self.native
+            .with_value(|native| native.as_ref().map(act))
+            .is_some()
+    }
+
+    /// Plays `plan` in the desktop app's mpv from `at` seconds; whether
+    /// it could.
+    async fn play_native(self, plan: &PlaybackPlan, at: f64) -> bool {
+        if self.native.with_value(Option::is_none) {
+            let Some(native) = NativePlayer::connect(move |event| self.on_native(event)).await
+            else {
+                return false;
+            };
+            self.native.set_value(Some(native));
+        }
+        let Some(url) = base_url::absolute(&plan.url) else {
+            return false;
+        };
+        let media = NativeMedia {
+            kind: "music",
+            url: &url,
+            start_seconds: at,
+            audio: String::new(),
+            subtitle: String::new(),
+        };
+        self.with_native(|native| native.load(&media))
+    }
+
+    /// An event from mpv.
+    fn on_native(self, event: NativeEvent) {
+        match event {
+            NativeEvent::Playing => self.on_playing(),
+            NativeEvent::Paused => self.on_paused(),
+            NativeEvent::Position(seconds) => {
+                self.position.set(seconds);
+                if self.started.get_value()
+                    && seconds - self.last_report.get_value() >= REPORT_INTERVAL
+                {
+                    self.report(Report::Progress { paused: false });
+                }
+                self.save(false);
+                let duration = self.duration.get_untracked();
+                media_session::set_position(seconds, duration);
+                self.look_ahead(duration - seconds, 0.0);
+            }
+            NativeEvent::Duration(seconds) if seconds > 0.0 => self.duration.set(seconds),
+            NativeEvent::Duration(_) => {}
+            NativeEvent::Finished => self.track_finished(),
+            NativeEvent::Error => self.failed.set(true),
+        }
     }
 
     /// Keeps the queue and position in the browser (now, or when the last
@@ -595,8 +712,14 @@ fn close_menu(button: &Element) {
 
 /// How to play track `id` (`PlaybackInfo` with the browser's profile).
 async fn ask_server(target: &MusicTarget, id: &str) -> Option<PlaybackPlan> {
-    let support = MediaSupport::detect();
-    let profile = RequestProfile::Browser(DeviceProfile::for_browser(&support));
+    // A desktop app's mpv plays what its own profile says (P15.10e).
+    let native = NativePlayer::is_present()
+        .then(NativePlayer::device_profile)
+        .flatten();
+    let profile = match native {
+        Some(profile) => RequestProfile::Native(profile),
+        None => RequestProfile::Browser(DeviceProfile::for_browser(&MediaSupport::detect())),
+    };
     let request = PlaybackInfoRequest::new(profile, 0);
     let path = format!("Items/{id}/PlaybackInfo");
     let answer: PlaybackInfoAnswer = target.api.post_json(&path, &request).await.ok()?;

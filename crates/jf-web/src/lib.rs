@@ -6,6 +6,7 @@
 // item page) need more than the default 128 levels to lay out.
 #![recursion_limit = "256"]
 
+mod base_url;
 mod browser_api;
 mod device_profile;
 mod fmp4_codecs;

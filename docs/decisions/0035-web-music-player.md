@@ -116,4 +116,15 @@ pages already fetch.
   Media Session API behind its unstable flag): title, artists, album,
   cover, playing state, position, and play, pause, previous, next and
   seek actions. WASM after P15.10d: 583 KB (244 KB gzip), 20 KB more.
+- P15.10e: in a desktop app (P15.9f's `native_player`), each track is
+  asked for with the app's device profile and loaded in its mpv
+  (`streamdata.type: "music"`, one track at a time); the bar's controls
+  call mpv, its events drive the bar, the reports, the media session, the
+  queue's advance (`finished`) and endless play. The browser deck stays
+  unused, so gapless playback and crossfade are the browser's only;
+  leaving the page stops mpv (the queue resumes after the reload).
+  Tested by emulation only (`.agent-tmp/web/music-native.mjs`, a fake
+  shell recording the calls). `base_url::absolute` is now shared by mpv,
+  the video player and the media session. WASM after P15.10e: 587 KB
+  (245 KB gzip).
 

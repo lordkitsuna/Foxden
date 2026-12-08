@@ -3775,3 +3775,20 @@ commit hashes here; `git log --oneline` has them.
   an Instant Mix taking the queue from 4 to 17 tracks at the album's end,
   played gaplessly; the media session's title, artist, album, artwork and
   state. WASM 583 KB (244 KB gzip).
+
+## P15.10e Music through the desktop apps' mpv
+
+- jf-web: `MusicPlayback` asks `PlaybackInfo` with the app's profile and
+  loads each track in mpv (`NativeMedia::kind` "music"), routes play,
+  pause, seek, volume and mute there, and takes its events (playing,
+  paused, position, duration, finished, error) for the bar, reports, the
+  media session, the queue's advance and endless play; mpv stops when the
+  page goes. `base_url::absolute` replaces two private copies.
+- Checked by emulation only (a fake shell in headless Chrome,
+  `.agent-tmp/web/music-native.mjs`): load with the absolute Audio URL and
+  kind "music", pause and play, `finished` playing the next track, "next",
+  an Instant Mix near the end of the last track (queue 4 to 17), the
+  browser deck unused. WASM 587 KB (245 KB gzip).
+- PLAN: P15.10f (wasm-split, approved by the user) and P15.9g (an ASS
+  renderer of our own on Canvas 2D, the user's choice over JASSUB); ADR
+  0034's notes record the decision.
