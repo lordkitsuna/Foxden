@@ -36,6 +36,7 @@ use crate::quick_connect_page;
 use crate::search_page;
 use crate::server_settings_page;
 use crate::user_data_change;
+use crate::user_edit_page;
 use crate::user_settings_page;
 use crate::users_page;
 use crate::web_state::WebState;
@@ -165,6 +166,10 @@ fn dashboard_routes() -> Router<WebState> {
         .route(
             &format!("{ROOT}/dashboard/users/{{id}}/delete"),
             routing::post(users_page::delete),
+        )
+        .route(
+            &format!("{ROOT}/dashboard/users/{{id}}/{{tab}}"),
+            routing::get(user_edit_page::show).post(user_edit_page::save),
         )
         .route(
             &format!("{ROOT}/dashboard/scan"),

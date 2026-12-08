@@ -4122,3 +4122,28 @@ commit hashes here; `git log --oneline` has them.
   `.agent-tmp/web/users.mjs` (add with one library, the new user sees
   only it, delete); keys, settings, select and wasm-loads rerun.
 
+## P15.13d One user's pages
+- `user_edit_page`: `/web/dashboard/users/{id}/{profile|access|parental|password}`
+  with tabs, as jellyfin-web's: Profile (name, then the policy's
+  switches: remote access, administrator, collection and subtitle
+  management, playback and transcoding, the remote bit rate limit in
+  Mbit/s, remote control, downloads, disabled, hidden, login attempts,
+  sessions; Live TV, deletion, SyncPlay and login providers left out),
+  Access (libraries and devices), Parental Control (highest rating from
+  `/Localization/ParentalRatings`, grouped by score; blocked unrated
+  kinds; allowed and blocked tags; access schedules left out) and
+  Password (the current one when editing oneself; a mismatch is told;
+  Reset Password). Each save says so (`?saved=`). Users' names in the
+  list link to their profile; adding a user leads there.
+- `config_form` gains bit rates in Mbit/s, ticked lists and choices
+  stored as numbers or none, and `fields_view` for forms of a page's
+  own; `access_list` (replacing `library_access`) edits "all, or these"
+  pairs of the policy as JSON.
+- Components are called when `view!` is evaluated, so a page builds the
+  ones that need context inside its `page_shell::render` body
+  (pitfalls).
+- Tests: `dashboard_edits_a_user`; unit tests of the new field kinds and
+  the access lists; `.agent-tmp/web/user-edit.mjs` (each tab saved and
+  shown again, the password used to sign in; the user deleted); keys,
+  settings, select, wasm-loads and users rerun.
+

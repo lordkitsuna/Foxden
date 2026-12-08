@@ -53,6 +53,8 @@ mod video_player;
 #[cfg(feature = "ssr")]
 mod about_page;
 #[cfg(feature = "ssr")]
+mod access_list;
+#[cfg(feature = "ssr")]
 mod api_client;
 #[cfg(feature = "ssr")]
 mod api_extensions;
@@ -123,8 +125,6 @@ mod item_sections;
 #[cfg(feature = "ssr")]
 mod key_help;
 #[cfg(feature = "ssr")]
-mod library_access;
-#[cfg(feature = "ssr")]
 mod library_page;
 #[cfg(feature = "ssr")]
 mod library_query;
@@ -188,6 +188,8 @@ mod translations;
 mod tv_rows;
 #[cfg(feature = "ssr")]
 mod user_data_change;
+#[cfg(feature = "ssr")]
+mod user_edit_page;
 #[cfg(feature = "ssr")]
 mod user_settings_page;
 #[cfg(feature = "ssr")]

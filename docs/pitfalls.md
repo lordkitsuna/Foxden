@@ -1150,4 +1150,9 @@ SQL were never affected.
   a component's (the dashboard's session line first used `.now-playing`,
   the music player's full-screen layer, and covered the page). Search
   the stylesheet before naming a class.
+- A component is called when its `view!` is evaluated, not when the page
+  renders: one that reads context (`expect_context::<Translations>()`,
+  `SpoilerProtection::current()`) must be built inside the body closure
+  given to `page_shell::render`, where the context is provided. Load the
+  data before, build the views inside (`user_edit_page::TabContent`).
 

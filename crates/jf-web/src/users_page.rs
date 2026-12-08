@@ -14,17 +14,19 @@ use axum::response::Redirect;
 use axum::response::Response;
 use jf_model::generated::objects::CreateUserByName;
 use jf_model::generated::objects::UserDto;
-use jf_model::generated::objects::UserPolicy;
 use jf_model::generated::objects::VirtualFolderInfo;
 use leptos::prelude::*;
+use serde_json::Map;
+use serde_json::Value;
 
+use crate::access_list;
+use crate::access_list::AccessFieldset;
 use crate::app_shell::AppShell;
 use crate::caller::Caller;
+use crate::config_form::Choice;
 use crate::dashboard_nav::DashboardFrame;
 use crate::dashboard_nav::DashboardPage;
 use crate::dashboard_page;
-use crate::library_access;
-use crate::library_access::LibraryAccess;
 use crate::page_error::PageError;
 use crate::page_shell;
 use crate::page_shell::Hydration;
@@ -81,7 +83,7 @@ fn UserRow(user: UserDto) -> impl IntoView {
         <li class="user-row">
             <span class="avatar">{name.chars().next().map(String::from).unwrap_or_default()}</span>
             <span class="user-text">
-                <strong>{name.clone()}</strong>
+                <a href=format!("web/dashboard/users/{}/profile", user.id)><strong>{name.clone()}</strong></a>
                 {policy.is_administrator.then(|| view! { <span class="pill">{text.get("RsAdministrator")}</span> })}
                 {policy.is_disabled.then(|| view! { <span class="pill">{text.get("RsDisabled")}</span> })}
                 {last_seen.map(|line| view! { <span class="muted">{line}</span> })}
@@ -142,7 +144,7 @@ pub async fn show_add(
                             {text.get("LabelPassword")}
                             <input class="text-field" type="password" name="password" autocomplete="new-password"/>
                         </label>
-                        <LibraryAccess libraries=libraries policy=UserPolicy::default()/>
+                        <AccessFieldset list=access_list::libraries(library_choices(libraries)) policy=Value::Null/>
                         <button class="button" type="submit">{text.get("Save")}</button>
                     </form>
                 </DashboardFrame>
@@ -178,12 +180,37 @@ pub async fn add(
         name,
         password: form.value("password").map(str::to_owned),
     };
-    let user: UserDto = state.api.post(&caller, "/Users/New", &request).await?;
-    let mut policy = user.policy.unwrap_or_default();
-    library_access::apply(&mut policy, &form);
+    let libraries: Vec<VirtualFolderInfo> =
+        state.api.get(&caller, "/Library/VirtualFolders").await?;
+    let user: Value = state.api.post(&caller, "/Users/New", &request).await?;
+    let Some(id) = user.get("Id").and_then(Value::as_str).map(str::to_owned) else {
+        return Ok(StatusCode::BAD_GATEWAY.into_response());
+    };
+    let mut policy = user
+        .get("Policy")
+        .cloned()
+        .unwrap_or_else(|| Value::Object(Map::new()));
+    access_list::apply(
+        &access_list::libraries(library_choices(libraries)),
+        &mut policy,
+        &form,
+    );
     state
         .api
-        .post_ignoring_answer(&caller, &format!("/Users/{}/Policy", user.id), &policy)
+        .post_ignoring_answer(&caller, &format!("/Users/{id}/Policy"), &policy)
         .await?;
-    Ok(Redirect::to(&caller.base().web("dashboard/users")).into_response())
+    Ok(Redirect::to(&caller.base().web(&format!("dashboard/users/{id}/profile"))).into_response())
+}
+
+/// The libraries as access choices (their item ids and names).
+pub fn library_choices(libraries: Vec<VirtualFolderInfo>) -> Vec<Choice> {
+    libraries
+        .into_iter()
+        .filter_map(|library| {
+            Some(Choice {
+                value: library.item_id?,
+                label: library.name.unwrap_or_default(),
+            })
+        })
+        .collect()
 }

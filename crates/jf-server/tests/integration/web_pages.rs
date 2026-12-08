@@ -1243,7 +1243,7 @@ async fn dashboard_adds_and_deletes_users(pool: PgPool) {
     let library = f.movies.as_uuid().simple().to_string();
     let add = page_text(&f, &cookie, "/web/dashboard/users/add").await;
     assert!(
-        add.contains(&format!("name=\"folder\" value=\"{library}\"")),
+        add.contains(&format!("name=\"EnabledFolders\" value=\"{library}\"")),
         "{add}"
     );
     let added = send(
@@ -1251,10 +1251,10 @@ async fn dashboard_adds_and_deletes_users(pool: PgPool) {
         "POST",
         "/web/dashboard/users/add",
         Some(&cookie),
-        Some(&format!("name=fred&password=pw&folder={library}")),
+        Some(&format!("name=fred&password=pw&EnabledFolders={library}")),
     )
     .await;
-    assert_eq!(location(&added), "/web/dashboard/users");
+    assert!(location(&added).ends_with("/profile"), "on to the profile");
     let listed = api_json(&f, &cookie, "/Users").await;
     let fred = listed
         .as_array()
@@ -1292,6 +1292,147 @@ async fn dashboard_adds_and_deletes_users(pool: PgPool) {
     assert_eq!(location(&deleted), "/web/dashboard/users");
     let users = page_text(&f, &cookie, "/web/dashboard/users").await;
     assert!(!users.contains("<strong>fred</strong>"), "{users}");
+}
+
+/// One user's dashboard pages (P15.13d): profile, access, parental
+/// control and password, each saved into the user's policy or password.
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn dashboard_edits_a_user(pool: PgPool) {
+    let f = fixture(pool.clone()).await;
+    sqlx::query("UPDATE users SET is_administrator = true WHERE username = 'erin'")
+        .execute(&pool)
+        .await
+        .expect("administrator");
+    let signed_in = send(
+        &f,
+        "POST",
+        "/web/login",
+        None,
+        Some("username=erin&password=secret"),
+    )
+    .await;
+    let cookie = cookies(&signed_in, "/web").join("; ");
+    let added = send(
+        &f,
+        "POST",
+        "/web/dashboard/users/add",
+        Some(&cookie),
+        Some("name=fred&password=pw&EnableAllFolders=true"),
+    )
+    .await;
+    let profile = location(&added).to_owned();
+    assert!(
+        profile.ends_with("/profile"),
+        "the new user's profile: {profile}"
+    );
+    let base = profile.trim_end_matches("/profile").to_owned();
+    let page = page_text(&f, &cookie, &profile).await;
+    for expected in [
+        "name=\"Name\" value=\"fred\"",
+        "name=\"EnableMediaPlayback\" value=\"true\" checked",
+        "aria-current=\"page\"",
+    ] {
+        assert!(page.contains(expected), "{expected}: {page}");
+    }
+    let saved = send(
+        &f,
+        "POST",
+        &profile,
+        Some(&cookie),
+        Some("Name=freddy&EnableRemoteAccess=true&RemoteClientBitrateLimit=4&MaxActiveSessions=2"),
+    )
+    .await;
+    assert_eq!(location(&saved), format!("{profile}?saved=settings"));
+    let fred = find_user(&f, &cookie, "freddy").await;
+    assert_eq!(fred["Policy"]["EnableMediaPlayback"], false, "unticked");
+    assert_eq!(fred["Policy"]["RemoteClientBitrateLimit"], 4_000_000);
+    assert_eq!(fred["Policy"]["MaxActiveSessions"], 2);
+    let access = page_text(&f, &cookie, &format!("{base}/access")).await;
+    assert!(
+        access.contains("name=\"EnableAllFolders\" value=\"true\" checked"),
+        "{access}"
+    );
+    let library = f.movies.as_uuid().simple().to_string();
+    send(
+        &f,
+        "POST",
+        &format!("{base}/access"),
+        Some(&cookie),
+        Some(&format!("EnabledFolders={library}&EnableAllDevices=true")),
+    )
+    .await;
+    let fred = find_user(&f, &cookie, "freddy").await;
+    assert_eq!(fred["Policy"]["EnableAllFolders"], false);
+    assert_eq!(
+        fred["Policy"]["EnabledFolders"].as_array().map(Vec::len),
+        Some(1),
+        "{fred}"
+    );
+    let parental = page_text(&f, &cookie, &format!("{base}/parental")).await;
+    assert!(
+        parental.contains("name=\"MaxParentalRating\""),
+        "{parental}"
+    );
+    send(
+        &f,
+        "POST",
+        &format!("{base}/parental"),
+        Some(&cookie),
+        Some("BlockUnratedItems=Movie&BlockedTags=gore%2C+horror"),
+    )
+    .await;
+    let fred = find_user(&f, &cookie, "freddy").await;
+    assert_eq!(
+        fred["Policy"]["BlockUnratedItems"],
+        serde_json::json!(["Movie"])
+    );
+    assert_eq!(
+        fred["Policy"]["BlockedTags"],
+        serde_json::json!(["gore", "horror"])
+    );
+    let password = format!("{base}/password");
+    let mismatch = send(
+        &f,
+        "POST",
+        &password,
+        Some(&cookie),
+        Some("new=a&confirm=b"),
+    )
+    .await;
+    assert_eq!(location(&mismatch), format!("{password}?saved=mismatch"));
+    let mismatch_page = page_text(&f, &cookie, &format!("{password}?saved=mismatch")).await;
+    assert!(mismatch_page.contains("must match"), "{mismatch_page}");
+    send(
+        &f,
+        "POST",
+        &password,
+        Some(&cookie),
+        Some("new=n3w&confirm=n3w"),
+    )
+    .await;
+    let signed_in = send(
+        &f,
+        "POST",
+        "/web/login",
+        None,
+        Some("username=freddy&password=n3w"),
+    )
+    .await;
+    assert_eq!(
+        signed_in.status(),
+        StatusCode::SEE_OTHER,
+        "the new password works"
+    );
+}
+
+/// The user named `name`, as the API lists them.
+async fn find_user(f: &Fixture, cookie: &str, name: &str) -> serde_json::Value {
+    let users = api_json(f, cookie, "/Users").await;
+    users
+        .as_array()
+        .and_then(|users| users.iter().find(|user| user["Name"] == name))
+        .cloned()
+        .unwrap_or_else(|| panic!("{name} is listed: {users}"))
 }
 
 /// The API's JSON answer to `path`, as the signed-in browser's user

@@ -22,9 +22,14 @@ pub enum FieldKind {
     List,
     /// A password: shown empty, changed only when one is typed.
     Secret,
+    /// A bit rate shown in Mbit/s, stored in bit/s (0 or empty: none).
+    Megabits,
     /// One of `choices`; stored as a boolean when the stored value is
-    /// one ("true"/"false").
+    /// one ("true"/"false"), as a number when it is a number or none and
+    /// the choice is one, as none for an empty choice.
     Choice(Vec<Choice>),
+    /// Any of `choices`, ticked; stored as a list of their values.
+    Checkboxes(Vec<Choice>),
 }
 
 /// One choice of a `Choice` field.
@@ -76,10 +81,25 @@ pub struct ConfigSection {
 pub fn render(
     sections: Vec<ConfigSection>,
     config: &Value,
-    action: &'static str,
+    action: &str,
     text: Translations,
 ) -> impl IntoView + use<> {
-    let sections = sections
+    let fields = fields_view(sections, config, text);
+    view! {
+        <form class="settings-form config-form" method="post" action=action.to_owned() data-in-place="">
+            {fields}
+            <button class="button" type="submit">{text.get("Save")}</button>
+        </form>
+    }
+}
+
+/// The fields of `sections` of `config`, for a form of the page's own.
+pub fn fields_view(
+    sections: Vec<ConfigSection>,
+    config: &Value,
+    text: Translations,
+) -> impl IntoView + use<> {
+    sections
         .into_iter()
         .map(|section| {
             let fields = section
@@ -95,13 +115,7 @@ pub fn render(
                 {fields}
             }
         })
-        .collect_view();
-    view! {
-        <form class="settings-form config-form" method="post" action=action data-in-place="">
-            {sections}
-            <button class="button" type="submit">{text.get("Save")}</button>
-        </form>
-    }
+        .collect_view()
 }
 
 fn render_field(field: ConfigField, stored: Option<&Value>, text: Translations) -> AnyView {
@@ -122,27 +136,12 @@ fn render_field(field: ConfigField, stored: Option<&Value>, text: Translations) 
             }
             .into_any()
         }
-        FieldKind::Choice(choices) => {
-            let current = stored.map(display_value).unwrap_or_default();
-            let options = choices
-                .into_iter()
-                .map(|choice| {
-                    let selected = choice.value == current;
-                    view! { <option value=choice.value selected=selected>{choice.label}</option> }
-                })
-                .collect_view();
-            view! {
-                <label class="settings-field">
-                    {label}
-                    <select name=key>{options}</select>
-                    {help}
-                </label>
-            }
-            .into_any()
-        }
+        FieldKind::Checkboxes(choices) => checkboxes_field(key, label, choices, stored, help),
+        FieldKind::Choice(choices) => choice_field(key, label, choices, stored, help),
         kind => {
             let (input_type, value) = match kind {
                 FieldKind::Number => ("number", stored.map(display_value).unwrap_or_default()),
+                FieldKind::Megabits => ("number", stored.map(megabits_value).unwrap_or_default()),
                 FieldKind::Secret => ("password", String::new()),
                 FieldKind::List => ("text", stored.map(list_value).unwrap_or_default()),
                 _ => ("text", stored.map(display_value).unwrap_or_default()),
@@ -159,12 +158,83 @@ fn render_field(field: ConfigField, stored: Option<&Value>, text: Translations) 
     }
 }
 
+/// A `Checkboxes` field.
+fn checkboxes_field(
+    key: &'static str,
+    label: &'static str,
+    choices: Vec<Choice>,
+    stored: Option<&Value>,
+    help: Option<impl IntoView + 'static>,
+) -> AnyView {
+    let ticked: Vec<String> = stored
+        .and_then(Value::as_array)
+        .map(|items| items.iter().map(display_value).collect())
+        .unwrap_or_default();
+    let boxes = choices
+        .into_iter()
+        .map(|choice| {
+            let on = ticked.contains(&choice.value);
+            view! {
+                <label class="settings-toggle">
+                    <input type="checkbox" name=key value=choice.value checked=on/>
+                    {choice.label}
+                </label>
+            }
+        })
+        .collect_view();
+    view! {
+        <fieldset class="access">
+            <legend>{label}</legend>
+            {boxes}
+            {help}
+        </fieldset>
+    }
+    .into_any()
+}
+
+/// A `Choice` field.
+fn choice_field(
+    key: &'static str,
+    label: &'static str,
+    choices: Vec<Choice>,
+    stored: Option<&Value>,
+    help: Option<impl IntoView + 'static>,
+) -> AnyView {
+    let current = stored.map(display_value).unwrap_or_default();
+    let options = choices
+        .into_iter()
+        .map(|choice| {
+            let selected = choice.value == current;
+            view! { <option value=choice.value selected=selected>{choice.label}</option> }
+        })
+        .collect_view();
+    view! {
+        <label class="settings-field">
+            {label}
+            <select name=key>{options}</select>
+            {help}
+        </label>
+    }
+    .into_any()
+}
+
 /// A stored value as a form shows it.
 fn display_value(value: &Value) -> String {
     match value {
         Value::String(text) => text.clone(),
         Value::Null => String::new(),
         other => other.to_string(),
+    }
+}
+
+/// A bit rate in Mbit/s, empty for none.
+fn megabits_value(value: &Value) -> String {
+    match value.as_f64() {
+        Some(bits) if bits > 0.0 => {
+            let megabits = bits / 1_000_000.0;
+            format!("{megabits}")
+        }
+        _ => String::new(),
     }
 }
 
@@ -208,17 +278,44 @@ pub fn apply(sections: &[ConfigSection], config: &mut Value, form: &PostedForm) 
             FieldKind::Secret => posted
                 .filter(|text| !text.is_empty())
                 .map(|text| Value::String(text.to_owned())),
+            FieldKind::Megabits => {
+                let megabits = posted
+                    .map(str::trim)
+                    .filter(|text| !text.is_empty())
+                    .map_or(Some(0.0), |text| text.parse::<f64>().ok());
+                #[expect(clippy::cast_possible_truncation, reason = "a bit rate far below 2^63")]
+                megabits
+                    .filter(|megabits| megabits.is_finite() && *megabits >= 0.0)
+                    .map(|megabits| Value::from((megabits * 1_000_000.0).floor() as i64))
+            }
+            FieldKind::Checkboxes(choices) => {
+                let ticked: Vec<Value> = form
+                    .values(field.key)
+                    .filter(|text| choices.iter().any(|choice| choice.value == *text))
+                    .map(|text| Value::String(text.to_owned()))
+                    .collect();
+                Some(Value::Array(ticked))
+            }
             FieldKind::Choice(choices) => posted
                 .filter(|text| choices.iter().any(|choice| choice.value == *text))
-                .map(|text| match (stored, text) {
-                    (Some(Value::Bool(_)), "true") => Value::Bool(true),
-                    (Some(Value::Bool(_)), "false") => Value::Bool(false),
-                    _ => Value::String(text.to_owned()),
-                }),
+                .map(|text| chosen_value(stored, text)),
         };
         if let Some(new) = new {
             object.insert(field.key.to_owned(), new);
         }
+    }
+}
+
+/// A choice in the stored value's type.
+fn chosen_value(stored: Option<&Value>, text: &str) -> Value {
+    match (stored, text) {
+        (_, "") => Value::Null,
+        (Some(Value::Bool(_)), "true") => Value::Bool(true),
+        (Some(Value::Bool(_)), "false") => Value::Bool(false),
+        (None | Some(Value::Null | Value::Number(_)), number) => number
+            .parse::<i64>()
+            .map_or_else(|_| Value::String(number.to_owned()), Value::from),
+        _ => Value::String(text.to_owned()),
     }
 }
 
@@ -267,6 +364,52 @@ mod tests {
             }),
             "a bad number and an empty password keep theirs; an unticked box is off"
         );
+    }
+
+    #[test]
+    fn rates_ticks_and_numbered_choices() {
+        let numbered = vec![
+            Choice {
+                value: String::new(),
+                label: "none".to_owned(),
+            },
+            Choice {
+                value: "13".to_owned(),
+                label: "PG-13".to_owned(),
+            },
+        ];
+        let kinds = vec![
+            ConfigField::new("Rate", "Rate", FieldKind::Megabits),
+            ConfigField::new("Rating", "Rating", FieldKind::Choice(numbered)),
+            ConfigField::new(
+                "Unrated",
+                "Unrated",
+                FieldKind::Checkboxes(vec![Choice {
+                    value: "Movie".to_owned(),
+                    label: "Movie".to_owned(),
+                }]),
+            ),
+        ];
+        let sections = vec![ConfigSection {
+            title: "Parental",
+            fields: kinds,
+        }];
+        let mut config = serde_json::json!({"Rate": 0, "Rating": null, "Unrated": []});
+        apply(
+            &sections,
+            &mut config,
+            &PostedForm::parse("Rate=2.5&Rating=13&Unrated=Movie&Unrated=Nope"),
+        );
+        assert_eq!(
+            config,
+            serde_json::json!({"Rate": 2_500_000, "Rating": 13, "Unrated": ["Movie"]})
+        );
+        apply(&sections, &mut config, &PostedForm::parse("Rate=&Rating="));
+        assert_eq!(
+            config,
+            serde_json::json!({"Rate": 0, "Rating": null, "Unrated": []})
+        );
+        assert_eq!(megabits_value(&serde_json::json!(2_500_000)), "2.5");
     }
 
     #[test]
