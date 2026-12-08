@@ -1,6 +1,7 @@
 {
  "Actor": "tigni",
  "AddToFavorites": "jmina fi lo se trajynei",
+ "AddToPlayQueue": "jmina fe lo mencti depypoi",
  "AlbumArtist": "albuma larpra",
  "Albums": "lo albuma",
  "All": "ro",
@@ -9,6 +10,7 @@
  "Audio": "sance",
  "BirthPlaceValue": "lo ve jbena {0}",
  "Books": "lo cukta",
+ "ButtonClose": "ga'orgau",
  "ButtonNextTrack": "sepcau zgike",
  "ButtonOk": "ie",
  "ButtonPause": "zasysti",

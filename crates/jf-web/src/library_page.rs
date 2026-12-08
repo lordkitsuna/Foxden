@@ -6,6 +6,7 @@ use axum::extract::Query;
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::Response;
+use jf_model::generated::enums::BaseItemKind;
 use jf_model::generated::objects::BaseItemDto;
 use jf_model::generated::objects::BaseItemDtoQueryResult;
 use leptos::prelude::*;
@@ -14,6 +15,8 @@ use crate::api_client::ApiFailure;
 use crate::app_shell::AppShell;
 use crate::caller::Caller;
 use crate::genre_tile::GenreTile;
+use crate::icon::Icon;
+use crate::icon::IconName;
 use crate::library_query::LibraryParams;
 use crate::library_query::LibraryQuery;
 use crate::library_toolbar::AlphabetPicker;
@@ -21,6 +24,7 @@ use crate::library_toolbar::LibraryToolbar;
 use crate::library_view;
 use crate::library_view::Tab;
 use crate::library_view::TabKind;
+use crate::music_entries;
 use crate::page_error::PageError;
 use crate::page_shell;
 use crate::page_shell::Hydration;
@@ -63,8 +67,27 @@ pub async fn show(
             .and_then(|item| item.name),
         None => None,
     };
+    // A playlist plays in the music player (ADR 0035).
+    let music_queue = if folder.r#type == BaseItemKind::Playlist {
+        let tracks: BaseItemDtoQueryResult = state
+            .api
+            .get(
+                &caller,
+                &format!("/Playlists/{id}/Items?Limit={PLAYLIST_TRACKS}"),
+            )
+            .await?;
+        music_entries::json(&tracks.items)
+    } else {
+        None
+    };
+    let shell = if music_queue.is_some() {
+        shell.with_music_player(&caller)
+    } else {
+        shell
+    };
     let title = folder.name.unwrap_or_default();
     let listing = Listing {
+        music_queue,
         heading: title.clone(),
         tabs,
         query,
@@ -81,9 +104,14 @@ pub async fn show(
     Ok(page_shell::render(page, body))
 }
 
+/// The most tracks a playlist's "Play" queues.
+const PLAYLIST_TRACKS: u32 = 500;
+
 /// What a library page lists.
 #[derive(Debug, Clone)]
 struct Listing {
+    /// A playlist's tracks for the music player, as JSON entries.
+    music_queue: Option<String>,
     heading: String,
     tabs: &'static [Tab],
     query: LibraryQuery,
@@ -100,6 +128,16 @@ fn LibraryListing(listing: Listing) -> impl IntoView {
     let shown = u32::try_from(listing.items.items.len()).unwrap_or(0);
     let item_count = text.format("ItemCount", &total.to_string());
     let query = listing.query;
+    let play = listing.music_queue.map(|queue| {
+        view! {
+            <div class="actions">
+                <button class="button play" type="button" data-music-play=queue>
+                    <Icon name=IconName::Play/>
+                    {text.get("Play")}
+                </button>
+            </div>
+        }
+    });
     let narrowed = listing.narrowed_by.map(|name| {
         let cleared = LibraryQuery {
             genre: None,
@@ -141,6 +179,7 @@ fn LibraryListing(listing: Listing) -> impl IntoView {
     };
     view! {
         <h1 class="page-title">{listing.heading}<small>{item_count}</small></h1>
+        {play}
         <LibraryToolbar tabs=listing.tabs query=query.clone()/>
         {narrowed}
         <AlphabetPicker query=query.clone()/>

@@ -1,6 +1,7 @@
 {
  "Actor": "Schauspieler",
  "AddToFavorites": "Zu Favorite hinzufüege",
+ "AddToPlayQueue": "Zur Warteschlange hinzuefüege",
  "AgeValue": "({0} Jahr alt)",
  "AlbumArtist": "Album-Künschtler",
  "Albums": "Alben",
@@ -17,6 +18,7 @@
  "Genres": "Genre",
  "HeaderContinueWatching": "weiter schauen",
  "HeaderMyMedia": "Mini Medie",
+ "HeaderRecentlyPlayed": "Erst grad dezue gfüegt",
  "Home": "Deheim",
  "LabelSortBy": "Sortiere nach",
  "LabelSortOrder": "Sortierreihefolg",
@@ -32,6 +34,7 @@
  "OptionPlayCount": "Zähler",
  "OptionReleaseDate": "Release Ziit",
  "Play": "Abspile",
+ "PlayNext": "Als nöchschts abspile",
  "Previous": "Vorherigs",
  "Shows": "Serie",
  "ValueSpecialEpisodeName": "Extra - {0}"

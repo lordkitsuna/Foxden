@@ -1,6 +1,7 @@
 {
  "Actor": "ਐਕਟਰ",
  "AddToFavorites": "ਪਸੰਦ ਵਿੱਚ ਜੋੜੋ",
+ "AddToPlayQueue": "ਚਲ ਰਹੀ ਕਤਾਰ ਵਿੱਚ ਸ਼ਾਮਲ ਕਰੋ",
  "AgeValue": "({0} ਸਾਲ ਪੁਰਾਣਾ)",
  "AlbumArtist": "ਅਲਬਮ ਕਲਾਕਾਰ",
  "Albums": "ਐਲਬਮਾਂ",
@@ -11,8 +12,10 @@
  "Audio": "ਆਡੀਓ",
  "Books": "ਕਿਤਾਬਾਂ",
  "ButtonBack": "ਪਿੱਛੇ ਵੱਲ",
+ "ButtonMore": "ਹੋਰ",
  "ButtonOk": "ਠੀਕ ਹੈ",
  "ButtonPause": "ਰੋਕੋ",
+ "ButtonRemove": "ਹਟਾਓ",
  "ButtonResume": "ਮੁੜ ਜਾਰੀ ਕਰੋ",
  "ButtonSignIn": "ਸਾਈਨ ਇਨ",
  "ButtonSignOut": "ਸਾਈਨ ਆਉਟ",

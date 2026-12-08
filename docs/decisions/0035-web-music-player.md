@@ -67,4 +67,18 @@ pages already fetch.
   a reload restoring the bar paused where it was and resuming there, and
   a fresh browser adopting the slot from the album page. WASM after
   P15.10a: 524 KB (219 KB gzip), 54 KB more.
+- P15.10b: the Now Playing view (`music_now_playing`) opens over the page
+  above the bar, which stays as its controls: cover, track, artists,
+  album, shuffle and repeat (off, all, one), the queue (drag to reorder,
+  click to play, remove) and the history (the last 50 tracks started).
+  Shuffling reorders what follows the current track and keeps the order
+  to put back; repeat and the history survive a new list. "Play next"
+  and "Add to play queue" are in "⋯" menus (popovers anchored to their
+  button) beside "Play" and on each track row (a row queues its own
+  track); playlists (folder pages) get "Play" with their items. The
+  queue and history lists are plain DOM written when the queue changes,
+  with one listener per event on each list: Leptos views per row, and
+  the controls passed into the view as children (type-erased views),
+  cost 33 KB more than this. WASM after P15.10b: 563 KB (235 KB gzip),
+  39 KB more.
 

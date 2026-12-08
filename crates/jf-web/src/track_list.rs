@@ -85,7 +85,30 @@ fn TrackRow(track: BaseItemDto, index: usize, show_artists: bool) -> impl IntoVi
             </span>
             <span class="track-title"><a href=href>{track.name.clone().unwrap_or_default()}</a>{artists}</span>
             <span class="track-length">{length}</span>
+            <QueueMenu id=format!("track-menu-{index}") index=Some(index) queue=None/>
         </li>
+    }
+}
+
+/// The "⋯" menu queueing a row's track (`index` in its list's entries)
+/// or a button's own entries (`queue`): "Play next", "Add to play
+/// queue" (a popover, ADR 0035).
+#[component]
+pub fn QueueMenu(id: String, index: Option<usize>, queue: Option<String>) -> impl IntoView {
+    let text = expect_context::<Translations>();
+    let own = queue.unwrap_or_default();
+    view! {
+        <button class="icon-button queue-more" type="button" popovertarget=id.clone() aria-label=text.get("ButtonMore")>
+            <Icon name=IconName::More/>
+        </button>
+        <div class="menu queue-menu" id=id popover="auto">
+            <button class="menu-item" type="button" data-music-play=own.clone() data-music-index=index data-music-mode="next">
+                {text.get("PlayNext")}
+            </button>
+            <button class="menu-item" type="button" data-music-play=own data-music-index=index data-music-mode="add">
+                {text.get("AddToPlayQueue")}
+            </button>
+        </div>
     }
 }
 

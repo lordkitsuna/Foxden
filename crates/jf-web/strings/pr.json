@@ -1,6 +1,7 @@
 {
  "Actor": "Privateer",
  "AddToFavorites": "Upend t' ye finest pickin's",
+ "AddToPlayQueue": "Upend t' ye play queue",
  "AgeValue": "({0} summers gone by)",
  "AlbumArtist": "Ship Captain",
  "Albums": "Tomes",
@@ -11,6 +12,7 @@
  "BirthDateValue": "Birthed: {0}",
  "Books": "Scrolls",
  "ButtonBack": "Retreat",
+ "ButtonClose": "Shut",
  "ButtonOk": "Aye",
  "Collections": "Barrels",
  "Descending": "Headin' Down",

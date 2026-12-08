@@ -58,6 +58,7 @@ web-sys = { workspace = true, features = [
     "Document",
     "DocumentFragment",
     "DomTokenList",
+    "DragEvent",
     "Element",
     "EventTarget",
     "Headers",

@@ -1,6 +1,7 @@
 {
  "Actor": "અભિનેતા",
  "AddToFavorites": "મનપસંદમાં ઉમેરો",
+ "AddToPlayQueue": "પ્લે કતારમાં ઉમેરો",
  "AgeValue": "({0} વર્ષ જૂનું)",
  "AlbumArtist": "સંગ્રાહિકા ના કલાકાર",
  "Albums": "સંગ્રહો",
@@ -14,5 +15,6 @@
  "BirthDateValue": "જન્મ: {0}",
  "BirthPlaceValue": "જન્મ સ્થળ: {0}",
  "Books": "પુસ્તકો",
- "ButtonBack": "પાછળ"
+ "ButtonBack": "પાછળ",
+ "ButtonClose": "બંધ કરો"
 }

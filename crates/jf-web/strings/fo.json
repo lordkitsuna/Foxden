@@ -1,6 +1,7 @@
 {
  "Actor": "Sjónleikari",
  "AddToFavorites": "Legg til yndislistan",
+ "AddToPlayQueue": "Legg til spæl bíðirøð",
  "AgeValue": "({0} ára gamalt)",
  "AlbumArtist": "Album Listafólk",
  "Albums": "Album",
@@ -24,6 +25,7 @@
  "HeaderSecondsValue": "{0} sekund",
  "Series": "Røð",
  "Shows": "Røðir",
+ "Shuffle": "Blanda",
  "Small": "Lítið",
  "SpecialFeatures": "Serstøk eyðkenni",
  "Studio": "Filmsfelag",

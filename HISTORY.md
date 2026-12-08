@@ -3712,3 +3712,26 @@ commit hashes here; `git log --oneline` has them.
   row, navigation keeping the same element playing, a reload restoring
   the bar paused at 0:04 and resuming, a fresh browser adopting the slot
   from home. WASM 524 KB (219 KB gzip).
+
+## P15.10b Now Playing and the queue
+
+- jf-web: `music_now_playing` (`NowPlayingView` above the bar: cover,
+  track, artists, album, shuffle and repeat; the queue as plain DOM with
+  delegated click and drag-and-drop; the history), `MusicQueue` gains
+  insert next, append, remove, move, repeat (off/all/one), shuffle with
+  the order kept, a 50-track history and `replace` keeping them;
+  `MusicPlayback` gains the queueing modes (`data-music-mode` next/add),
+  jump, remove, move, shuffle and repeat, Escape closing the view.
+- "⋯" menus with "Play next" and "Add to play queue" beside an album's,
+  track's or artist's "Play" and on each track row (`track_list::
+  QueueMenu`, a popover anchored to its button); "Play" on playlists
+  (`/Playlists/{id}/Items`, folder pages).
+- Icons: more, queue, shuffle, repeat, repeat-one, collapse, remove.
+- WASM kept to 563 KB (235 KB gzip): a first version at 596 KB passed the
+  bar's controls into the view as children and built rows as Leptos
+  views; the bar now stays below the view as its controls, the rows are
+  plain DOM (pitfalls note).
+- Checked in headless Chrome: open, drag the last first, remove, jump,
+  shuffle and repeat, Escape, "Play next" from a row's menu, a demo
+  playlist (created through the API) playing in its order; the P15.10a
+  checks again.

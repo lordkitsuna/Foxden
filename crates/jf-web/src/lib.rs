@@ -12,6 +12,7 @@ mod fmp4_codecs;
 mod hls_loader;
 mod hls_playlist;
 mod media_support;
+mod music_now_playing;
 mod music_playback;
 mod music_player;
 mod music_queue;

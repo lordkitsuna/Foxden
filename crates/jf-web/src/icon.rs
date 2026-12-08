@@ -19,6 +19,7 @@ pub enum IconName {
     Check,
     Heart,
     External,
+    More,
 }
 
 impl IconName {
@@ -35,6 +36,7 @@ impl IconName {
             Self::Check => "check",
             Self::Heart => "heart",
             Self::External => "external",
+            Self::More => "more",
         }
     }
 

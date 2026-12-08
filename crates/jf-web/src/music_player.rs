@@ -8,6 +8,7 @@ use leptos::ev;
 use leptos::prelude::*;
 
 use crate::browser_api::BrowserApi;
+use crate::music_now_playing::NowPlayingView;
 use crate::music_playback::MusicPlayback;
 
 /// What the music player is given by the shell.
@@ -35,6 +36,16 @@ pub struct MusicLabels {
     pub mute: String,
     pub unmute: String,
     pub failed: String,
+    pub shuffle: String,
+    pub repeat: String,
+    pub repeat_all: String,
+    pub repeat_one: String,
+    /// "Next Up": the queue, and the button opening the view.
+    pub next_up: String,
+    /// "Recently Played".
+    pub history: String,
+    pub remove: String,
+    pub close: String,
 }
 
 /// The music player.
@@ -43,9 +54,15 @@ pub fn MusicPlayer(target: MusicTarget) -> impl IntoView {
     let music = MusicPlayback::new(target);
     let clicks = window_event_listener(ev::click, move |event| music.on_click(&event));
     let leave = window_event_listener(ev::pagehide, move |_| music.leave());
+    let keys = window_event_listener(ev::keydown, move |event| {
+        if event.key() == "Escape" && music.open.get_untracked() {
+            music.open.set(false);
+        }
+    });
     on_cleanup(move || {
         clicks.remove();
         leave.remove();
+        keys.remove();
     });
     // In the browser only: the queue kept there.
     Effect::new(move |_| music.restore());
@@ -66,7 +83,11 @@ pub fn MusicPlayer(target: MusicTarget) -> impl IntoView {
             <NowPlaying music=music/>
             <Controls music=music/>
             <Position music=music/>
-            <Volume music=music/>
+            <div class="music-end">
+                <Volume music=music/>
+                <QueueButton music=music/>
+            </div>
+            <NowPlayingView music=music/>
         </div>
     }
 }
@@ -95,6 +116,21 @@ fn NowPlaying(music: MusicPlayback) -> impl IntoView {
                 <span class="music-failed" role="alert">{failed.clone()}</span>
             </Show>
         </div>
+    }
+}
+
+/// Opens (or closes) the Now Playing view.
+#[component]
+fn QueueButton(music: MusicPlayback) -> impl IntoView {
+    let (title, icons) = music
+        .target
+        .with_value(|target| (target.labels.next_up.clone(), target.icons.clone()));
+    view! {
+        <button class="music-button" type="button" title=title
+            aria-expanded=move || if music.open.get() { "true" } else { "false" }
+            on:click=move |_| music.open.update(|open| *open = !*open)>
+            <svg class="icon" aria-hidden="true"><use href=format!("{icons}#queue")></use></svg>
+        </button>
     }
 }
 

@@ -11,7 +11,11 @@ use web_sys::Element;
 use web_sys::HtmlMediaElement;
 use web_sys::MouseEvent;
 use web_sys::Url;
+use web_sys::js_sys::Function;
+use web_sys::js_sys::Math;
+use web_sys::js_sys::Reflect;
 use web_sys::wasm_bindgen::JsCast;
+use web_sys::wasm_bindgen::JsValue;
 
 use crate::browser_api::Delivery;
 use crate::device_profile::DeviceProfile;
@@ -19,6 +23,7 @@ use crate::media_support::MediaSupport;
 use crate::music_player::MusicTarget;
 use crate::music_queue::MusicQueue;
 use crate::music_queue::QueueEntry;
+use crate::music_queue::Repeat;
 use crate::playback_info::PlaybackInfoAnswer;
 use crate::playback_info::PlaybackInfoRequest;
 use crate::playback_info::PlaybackPlan;
@@ -57,6 +62,8 @@ pub struct MusicPlayback {
     pub volume: RwSignal<f64>,
     pub muted: RwSignal<bool>,
     pub failed: RwSignal<bool>,
+    /// The Now Playing view is open.
+    pub open: RwSignal<bool>,
     pub target: StoredValue<MusicTarget>,
     /// The current track's plan, once asked.
     plan: StoredValue<Option<PlaybackPlan>>,
@@ -80,6 +87,7 @@ impl MusicPlayback {
             volume: RwSignal::new(1.0),
             muted: RwSignal::new(false),
             failed: RwSignal::new(false),
+            open: RwSignal::new(false),
             target: StoredValue::new(target),
             plan: StoredValue::new(None),
             started: StoredValue::new(false),
@@ -102,7 +110,9 @@ impl MusicPlayback {
     }
 
     /// A click anywhere: a `data-music-play` button plays its entries (or
-    /// its list's, `data-music-queue`) from its `data-music-index`.
+    /// its list's, `data-music-queue`) from its `data-music-index`; with
+    /// `data-music-mode` "next" or "add" it queues them (a row's own
+    /// track) right after the current one or at the end.
     pub fn on_click(self, event: &MouseEvent) {
         let Some(clicked) = event
             .target()
@@ -126,10 +136,62 @@ impl MusicPlayback {
             .and_then(|index| index.parse::<usize>().ok())
             .unwrap_or(0);
         let entries = json.and_then(|json| serde_json::from_str::<Vec<QueueEntry>>(&json).ok());
-        if let Some(entries) = entries.filter(|entries| !entries.is_empty()) {
-            self.queue.set(MusicQueue::new(entries, index));
-            self.play_current(0.0);
+        let Some(mut entries) = entries.filter(|entries| !entries.is_empty()) else {
+            return;
+        };
+        close_menu(&button);
+        let mode = button.get_attribute("data-music-mode");
+        if mode.is_some() && button.has_attribute("data-music-index") {
+            // A row queues its own track only.
+            entries = entries.into_iter().skip(index).take(1).collect();
         }
+        let was_empty = self.queue.with_untracked(|queue| queue.entries.is_empty());
+        match mode.as_deref() {
+            Some("next") => self.queue.update(|queue| queue.insert_next(entries)),
+            Some("add") => self.queue.update(|queue| queue.append(entries)),
+            _ => {
+                self.queue.update(|queue| queue.replace(entries, index));
+                self.play_current(0.0);
+                return;
+            }
+        }
+        if was_empty {
+            self.play_current(0.0);
+        } else {
+            self.save(true);
+        }
+    }
+
+    /// Plays queue entry `index` (the view's queue).
+    pub fn jump(self, index: usize) {
+        self.queue
+            .update(|queue| queue.current = index.min(queue.entries.len().saturating_sub(1)));
+        self.play_current(0.0);
+    }
+
+    pub fn remove(self, index: usize) {
+        self.queue.update(|queue| queue.remove(index));
+        self.save(true);
+    }
+
+    pub fn move_entry(self, from: usize, to: usize) {
+        self.queue.update(|queue| queue.move_entry(from, to));
+        self.save(true);
+    }
+
+    pub fn toggle_shuffle(self) {
+        let on = self
+            .queue
+            .with_untracked(|queue| queue.unshuffled.is_none());
+        self.queue
+            .update(|queue| queue.set_shuffle(on, Math::random));
+        self.save(true);
+    }
+
+    pub fn cycle_repeat(self) {
+        self.queue
+            .update(|queue| queue.repeat = queue.repeat.cycled());
+        self.save(true);
     }
 
     /// Plays the queue's current track from `at` seconds.
@@ -192,8 +254,8 @@ impl MusicPlayback {
     }
 
     pub fn next(self) {
-        if self.queue.with_untracked(MusicQueue::has_next) {
-            self.queue.update(|queue| queue.current += 1);
+        if let Some(index) = self.queue.with_untracked(MusicQueue::following) {
+            self.queue.update(|queue| queue.current = index);
             self.play_current(0.0);
         }
     }
@@ -229,10 +291,19 @@ impl MusicPlayback {
         }
     }
 
-    /// The track ended: the next one, or the queue stays, finished.
+    /// The track ended: again (repeat one), the next one, or the queue
+    /// stays, finished.
     pub fn ended(self) {
         self.finish_report();
-        if self.queue.with_untracked(MusicQueue::has_next) {
+        if self
+            .queue
+            .with_untracked(|queue| queue.repeat == Repeat::One)
+        {
+            self.play_current(0.0);
+        } else if self
+            .queue
+            .with_untracked(|queue| queue.following().is_some())
+        {
             self.next();
         } else {
             self.plan.set_value(None);
@@ -250,6 +321,8 @@ impl MusicPlayback {
         } else {
             self.started.set_value(true);
             self.report(Report::Start);
+            self.queue.update(MusicQueue::record_played);
+            self.save(true);
         }
     }
 
@@ -352,6 +425,19 @@ impl MusicPlayback {
     fn element(self) -> Option<HtmlMediaElement> {
         let element = self.audio.get_untracked()?;
         Some(element.into())
+    }
+}
+
+/// Closes the popover menu `button` is in (a track row's menu).
+fn close_menu(button: &Element) {
+    let Ok(Some(menu)) = button.closest("[popover]") else {
+        return;
+    };
+    let hide = Reflect::get(&menu, &JsValue::from_str("hidePopover"))
+        .ok()
+        .and_then(|hide| hide.dyn_into::<Function>().ok());
+    if let Some(hide) = hide {
+        drop(hide.call0(&menu));
     }
 }
 

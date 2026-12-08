@@ -103,6 +103,14 @@ fn music_target(caller: &Caller, user_id: &str) -> Option<MusicTarget> {
             mute: label("Mute"),
             unmute: label("Unmute"),
             failed: label("HeaderPlaybackError"),
+            shuffle: label("Shuffle"),
+            repeat: label("Repeat"),
+            repeat_all: label("RepeatAll"),
+            repeat_one: label("RepeatOne"),
+            next_up: label("NextUp"),
+            history: label("HeaderRecentlyPlayed"),
+            remove: label("ButtonRemove"),
+            close: label("ButtonClose"),
         },
     })
 }

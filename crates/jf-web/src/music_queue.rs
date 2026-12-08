@@ -27,6 +27,30 @@ pub struct QueueEntry {
     pub seconds: f64,
 }
 
+/// What happens after the last track, or after each.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Repeat {
+    #[default]
+    Off,
+    All,
+    One,
+}
+
+impl Repeat {
+    /// The next mode of the repeat button: off, all, one.
+    #[must_use]
+    pub fn cycled(self) -> Self {
+        match self {
+            Self::Off => Self::All,
+            Self::All => Self::One,
+            Self::One => Self::Off,
+        }
+    }
+}
+
+/// The most tracks the history keeps.
+const HISTORY_LENGTH: usize = 50;
+
 /// The queue, the track playing and where.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct MusicQueue {
@@ -34,6 +58,14 @@ pub struct MusicQueue {
     pub current: usize,
     /// Seconds into the current track.
     pub position: f64,
+    #[serde(default)]
+    pub repeat: Repeat,
+    /// The order before shuffling, while shuffled.
+    #[serde(default)]
+    pub unshuffled: Option<Vec<QueueEntry>>,
+    /// What played, the latest first.
+    #[serde(default)]
+    pub history: Vec<QueueEntry>,
 }
 
 impl MusicQueue {
@@ -43,16 +75,121 @@ impl MusicQueue {
         Self {
             entries,
             current,
-            position: 0.0,
+            ..Self::default()
+        }
+    }
+
+    /// A new list to play, keeping the history and repeat mode.
+    pub fn replace(&mut self, entries: Vec<QueueEntry>, current: usize) {
+        let history = std::mem::take(&mut self.history);
+        *self = Self {
+            repeat: self.repeat,
+            history,
+            ..Self::new(entries, current)
+        };
+    }
+
+    /// `entries` to play right after the current track.
+    pub fn insert_next(&mut self, entries: Vec<QueueEntry>) {
+        let at = if self.entries.is_empty() {
+            0
+        } else {
+            self.current + 1
+        };
+        self.entries.splice(at..at, entries);
+    }
+
+    /// `entries` at the end.
+    pub fn append(&mut self, entries: Vec<QueueEntry>) {
+        self.entries.extend(entries);
+    }
+
+    /// Removes entry `index` (not the current one).
+    pub fn remove(&mut self, index: usize) {
+        if index == self.current || index >= self.entries.len() {
+            return;
+        }
+        self.entries.remove(index);
+        if index < self.current {
+            self.current -= 1;
+        }
+    }
+
+    /// Moves entry `from` to `to`, the current track staying current.
+    pub fn move_entry(&mut self, from: usize, to: usize) {
+        let length = self.entries.len();
+        if from >= length || to >= length || from == to {
+            return;
+        }
+        let entry = self.entries.remove(from);
+        self.entries.insert(to, entry);
+        self.current = if self.current == from {
+            to
+        } else if from < self.current && to >= self.current {
+            self.current - 1
+        } else if from > self.current && to <= self.current {
+            self.current + 1
+        } else {
+            self.current
+        };
+    }
+
+    /// The entry after the current one, wrapping round when repeating all.
+    pub fn following(&self) -> Option<usize> {
+        if self.current + 1 < self.entries.len() {
+            Some(self.current + 1)
+        } else if self.repeat == Repeat::All && !self.entries.is_empty() {
+            Some(0)
+        } else {
+            None
+        }
+    }
+
+    /// The current track started: it goes first in the history.
+    pub fn record_played(&mut self) {
+        let Some(entry) = self.current_entry().cloned() else {
+            return;
+        };
+        if self.history.first().is_some_and(|last| last.id == entry.id) {
+            return;
+        }
+        self.history.insert(0, entry);
+        self.history.truncate(HISTORY_LENGTH);
+    }
+
+    /// Shuffles what follows the current track (`random` gives numbers in
+    /// [0, 1)), or puts the original order back.
+    pub fn set_shuffle(&mut self, on: bool, mut random: impl FnMut() -> f64) {
+        if on == self.unshuffled.is_some() {
+            return;
+        }
+        if on {
+            self.unshuffled = Some(self.entries.clone());
+            let start = (self.current + 1).min(self.entries.len());
+            let upcoming = &mut self.entries[start..];
+            // Fisher-Yates.
+            for last in (1..upcoming.len()).rev() {
+                #[expect(
+                    clippy::cast_possible_truncation,
+                    clippy::cast_sign_loss,
+                    clippy::cast_precision_loss,
+                    reason = "an index below a small length"
+                )]
+                let pick = ((random() * (last + 1) as f64) as usize).min(last);
+                upcoming.swap(last, pick);
+            }
+        } else if let Some(original) = self.unshuffled.take() {
+            let playing = self.current_entry().map(|entry| entry.id.clone());
+            self.current = original
+                .iter()
+                .position(|entry| Some(&entry.id) == playing.as_ref())
+                .unwrap_or(0);
+            self.entries = original;
         }
     }
 
     pub fn current_entry(&self) -> Option<&QueueEntry> {
         self.entries.get(self.current)
-    }
-
-    pub fn has_next(&self) -> bool {
-        self.current + 1 < self.entries.len()
     }
 
     /// The queue kept for `user_id`, if any.
@@ -114,13 +251,68 @@ mod tests {
         }
     }
 
+    fn ids(queue: &MusicQueue) -> String {
+        let names: Vec<&str> = queue
+            .entries
+            .iter()
+            .map(|entry| entry.id.as_str())
+            .collect();
+        format!("{}@{}", names.join(""), queue.current)
+    }
+
+    #[test]
+    fn entries_go_next_last_and_move_round_the_current_one() {
+        let mut queue = MusicQueue::new(vec![entry("a"), entry("b"), entry("c")], 1);
+        queue.insert_next(vec![entry("x")]);
+        assert_eq!(ids(&queue), "abxc@1", "after the current one");
+        queue.append(vec![entry("y")]);
+        assert_eq!(ids(&queue), "abxcy@1");
+        queue.move_entry(4, 0);
+        assert_eq!(ids(&queue), "yabxc@2", "moved before the current one");
+        queue.move_entry(2, 4);
+        assert_eq!(ids(&queue), "yaxcb@4", "the current one moved");
+        queue.remove(0);
+        assert_eq!(ids(&queue), "axcb@3");
+        queue.remove(3);
+        assert_eq!(ids(&queue), "axcb@3", "the current one stays");
+    }
+
+    #[test]
+    fn repeat_all_wraps_round_and_history_keeps_the_latest_first() {
+        let mut queue = MusicQueue::new(vec![entry("a"), entry("b")], 1);
+        assert_eq!(queue.following(), None);
+        queue.repeat = queue.repeat.cycled();
+        assert_eq!(queue.repeat, Repeat::All);
+        assert_eq!(queue.following(), Some(0));
+        queue.record_played();
+        queue.record_played();
+        queue.current = 0;
+        queue.record_played();
+        let history: Vec<&str> = queue
+            .history
+            .iter()
+            .map(|entry| entry.id.as_str())
+            .collect();
+        assert_eq!(history, ["a", "b"], "no repeat of the same track");
+    }
+
+    #[test]
+    fn shuffling_keeps_the_current_track_and_can_be_undone() {
+        let mut queue = MusicQueue::new(vec![entry("a"), entry("b"), entry("c"), entry("d")], 1);
+        queue.set_shuffle(true, || 0.0);
+        assert_eq!(ids(&queue), "abdc@1", "only what follows is shuffled");
+        queue.current = 3;
+        queue.set_shuffle(false, || 0.0);
+        assert_eq!(ids(&queue), "abcd@2", "back in order on the same track");
+    }
+
     #[test]
     fn a_queue_starts_within_its_entries() {
         let queue = MusicQueue::new(vec![entry("a"), entry("b")], 5);
         assert_eq!(queue.current, 1, "clamped to the last");
-        assert!(!queue.has_next(), "the last has none after it");
+        assert_eq!(queue.following(), None, "the last has none after it");
         let queue = MusicQueue::new(vec![entry("a"), entry("b")], 0);
-        assert!(queue.has_next(), "b follows a");
+        assert_eq!(queue.following(), Some(1), "b follows a");
         assert_eq!(MusicQueue::new(Vec::new(), 3).current, 0, "empty");
     }
 }

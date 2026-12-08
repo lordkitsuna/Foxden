@@ -10,6 +10,7 @@ use leptos::prelude::*;
 
 use crate::icon::Icon;
 use crate::icon::IconName;
+use crate::track_list::QueueMenu;
 use crate::translations::Translations;
 
 /// What the buttons show for one item.
@@ -108,10 +109,11 @@ pub fn ItemActions(state: ActionState) -> impl IntoView {
     });
     let music = state.music_queue.map(|queue| {
         view! {
-            <button class="button play" type="button" data-music-play=queue>
+            <button class="button play" type="button" data-music-play=queue.clone()>
                 <Icon name=IconName::Play/>
                 {text.get("Play")}
             </button>
+            <QueueMenu id="item-queue-menu".to_owned() index=None queue=Some(queue)/>
         }
     });
     let played = state.played.map(|played| {

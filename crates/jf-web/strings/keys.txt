@@ -1,5 +1,6 @@
 Actor
 AddToFavorites
+AddToPlayQueue
 AgeValue
 AlbumArtist
 Albums
@@ -14,10 +15,13 @@ BirthDateValue
 BirthPlaceValue
 Books
 ButtonBack
+ButtonClose
+ButtonMore
 ButtonNextTrack
 ButtonOk
 ButtonPause
 ButtonPreviousTrack
+ButtonRemove
 ButtonResume
 ButtonSignIn
 ButtonSignOut
@@ -55,6 +59,7 @@ HeaderMyMedia
 HeaderNextEpisodePlayingInValue
 HeaderOtherItems
 HeaderPlaybackError
+HeaderRecentlyPlayed
 HeaderSeasons
 HeaderSecondsValue
 HeaderStartNow
@@ -113,6 +118,7 @@ People
 PersonRole
 Play
 PlayFromBeginning
+PlayNext
 PlaybackErrorNoCompatibleStream
 PlaybackRate
 Played
@@ -123,10 +129,14 @@ QuickConnectAuthorizeCode
 QuickConnectDeactivated
 QuickConnectNotActive
 Remixer
+Repeat
+RepeatAll
+RepeatOne
 Rewind
 Runtime
 Series
 Shows
+Shuffle
 Small
 SpecialFeatures
 Studio

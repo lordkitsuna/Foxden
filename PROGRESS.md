@@ -571,8 +571,10 @@ P15.10 is split into a-e (ADR 0035). P15.10a: the music player island
 lives in the shell (kept across page swaps, restored after a reload from
 the queue in local storage) with a mini player bar; albums, artists,
 tracks and track rows play through it.
+P15.10b adds the Now Playing view with the queue (reorder, remove, jump),
+history, shuffle and repeat, "Play next" / "Add to play queue" menus, and
+"Play" on playlists.
 
 ## Next
-P15.10b: the Now Playing view with the queue beside it (reorder, remove,
-play next / play later, history), shuffle and repeat, "Play" on
-playlists.
+P15.10c: artist pages with albums grouped by type and top tracks; a dense
+sortable songs table for music libraries.

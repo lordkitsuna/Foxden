@@ -1088,4 +1088,11 @@ SQL were never affected.
 - Under a dark `color-scheme` Chrome paints the canvas dark even when
   `html` and `body` are transparent; a page that must show what lies
   beneath it (a desktop app's mpv) drops the scheme while it does.
+- `Children` (and `.into_any()`) erase view types at a real WASM cost:
+  passing two existing components into the Now Playing view as children
+  cost 27 KB. Prefer placing components directly, or plain DOM for
+  repeated rows.
+- `backdrop-filter` (like `transform` and `filter`) makes an element the
+  containing block of its `position: fixed` descendants: the music
+  bar's overlay would be confined to the bar while it has one.
 
