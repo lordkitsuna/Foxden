@@ -1229,9 +1229,9 @@ memory, a modern feel.
   - P15.6b Images: `srcset` widths per card (the server already picks
     JXL, WebP or JPEG by `Accept` with `Vary: Accept`, so no `<picture>`
     sources); placeholders coloured from the blurhash.
-  - P15.6c Compression (Brotli, zstd, gzip for text and JSON, never
-    media) and caching (ETag and 304 for pages and images) from
-    P20.2/P20.3.
+  - P15.6c Compression (zstd, Brotli, gzip for text, JSON and WASM,
+    never media) and ETag/304 for pages, from P20.2/P20.3 (images
+    already had long-lived caching).
   - P15.6d Home refresh on `UserDataChanged` (WebSocket).
 - P15.7 Library views (movies, TV, music) with sort/filter; paged and
   virtualized grids.

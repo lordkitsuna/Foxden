@@ -26,6 +26,7 @@ use crate::item_page;
 use crate::library_page;
 use crate::login_page;
 use crate::page_error::NeedsSignIn;
+use crate::page_etag;
 use crate::quick_connect_page;
 use crate::web_state::WebState;
 
@@ -89,6 +90,7 @@ pub fn web_router(api: Router, site_dir: &Path) -> Router {
             &format!("{ROOT}/{PACKAGE_DIR}"),
             ServeDir::new(site_dir.join(PACKAGE_DIR)),
         )
+        .layer(middleware::from_fn(page_etag::page_etag))
         .layer(middleware::from_fn(sign_in_redirect))
         .with_state(state)
 }

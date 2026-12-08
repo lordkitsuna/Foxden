@@ -522,9 +522,10 @@ islands' API client, sign-in that returns to the page asked for, and
 Quick Connect, all without script on the sign-in pages. P15.6a fills
 the home page: My Media, Continue Watching, Next Up and each library's
 latest items. P15.6b sizes card images per screen (`srcset`) and colours
-each card from its blurhash until the image arrives.
+each card from its blurhash until the image arrives. P15.6c compresses
+text, JSON and WebAssembly (zstd, Brotli, gzip) and lets pages answer 304
+when unchanged.
 
 ## Next
-P15.6c: response compression (Brotli, zstd, gzip for text and JSON,
-never media) and ETag/304 for pages (images already carry long-lived
-`Cache-Control` and `Last-Modified`).
+P15.6d: the home page refreshes when the server reports a change
+(`UserDataChanged` over the WebSocket).

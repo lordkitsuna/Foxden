@@ -3396,3 +3396,13 @@ commit hashes here; `git log --oneline` has them.
   (`average_colour`: the DC component). Chrome 158 loads the 270-pixel
   poster at 1x and the 540 at 2x, as JPEG XL (it advertises
   `image/jxl`). No `<picture>`: the server negotiates the format.
+
+## P15.6c Compression and page revalidation
+
+- jf-server `compression` (tower-http `CompressionLayer`, zstd/Brotli/gzip
+  with a predicate: text, JSON, XML, JavaScript, WebAssembly, SVG, HLS
+  playlists, at least 512 bytes, never 206 or media); tower-http feature
+  `compression-zstd`. jf-web `page_etag` (weak ETag from the page's
+  FNV-1a, 304 on `If-None-Match`).
+- Throttled mobile link: the 300-poster page's HTML 109 → 24 KB, the
+  WASM 158 → 75 KB, islands live 1.4 s → 0.53 s (ADR 0032).

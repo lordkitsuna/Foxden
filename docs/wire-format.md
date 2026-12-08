@@ -2507,3 +2507,17 @@ stream off on every request would teach its device too early.
   checks the audio (codec, channels, profile). The selected track is
   checked instead (`video_decision::audio_candidates`). All of
   Jellyfin's StreamBuilder fixtures still pass.
+
+## Response compression (P15.6c, from P20.3)
+
+Jellyfin calls ASP.NET's `AddResponseCompression()` with its defaults:
+Brotli and gzip for text, JSON, XML, JavaScript and WebAssembly, and not
+over HTTPS (`EnableForHttps` is false). Here (`jf_server::compression`)
+zstd, Brotli and gzip are offered (tower-http prefers zstd, then Brotli,
+then gzip, by the client's `Accept-Encoding`) for `text/*`, JSON (and
+`+json`), XML, JavaScript, WebAssembly, SVG and HLS playlists of at least
+512 bytes; never media, never `206` partial answers. The server has no
+TLS of its own (a proxy terminates it), so there is no HTTPS exception.
+Web client pages also carry a weak `ETag` and answer `304` to a matching
+`If-None-Match`; images already have `Cache-Control: public,
+max-age=31536000`, `Last-Modified` and `Vary: Accept`.

@@ -9,6 +9,7 @@ use axum::middleware;
 use jf_api::AppState;
 
 use crate::client_origin_layer;
+use crate::compression;
 use crate::cors;
 use crate::request_rewrite;
 use crate::shell_state::ShellState;
@@ -31,6 +32,7 @@ pub fn app(state: AppState, web_dir: &Path) -> Router {
     // router matches, so the path rewrites decide the route.
     Router::new()
         .fallback_service(routes)
+        .layer(compression::layer())
         // Inside the client origin, which it reads; any path (Jellyfin's
         // `WebSocketHandlerMiddleware`).
         .layer(middleware::from_fn_with_state(

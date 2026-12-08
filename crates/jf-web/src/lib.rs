@@ -48,6 +48,8 @@ mod login_page;
 #[cfg(feature = "ssr")]
 mod page_error;
 #[cfg(feature = "ssr")]
+mod page_etag;
+#[cfg(feature = "ssr")]
 mod page_shell;
 #[cfg(feature = "ssr")]
 mod poster_card;

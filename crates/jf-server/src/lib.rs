@@ -2,6 +2,7 @@
 
 mod app;
 mod client_origin_layer;
+mod compression;
 mod cors;
 mod forwarded_headers;
 mod known_proxies;

@@ -118,6 +118,11 @@ profile and `wasm-opt -Oz` (69 KB gzip), plus 34 KB of JS (7 KB gzip),
 loaded once and cached; pages without islands load none of it. Images
 are lazy (only visible posters load).
 
+With compression and page ETags (P15.6c), the same link, release build:
+the 300-poster page's HTML goes from 109 KB to 24 KB, the WASM from
+158 KB to 75 KB, and its islands are live after 534 ms instead of
+1.4 s; first paint stays 0.27 to 0.33 s.
+
 In-process API cost: the 300-poster page takes 13.5 ms (median) against
 9.7 ms for its `/Items` call and 3.4 ms for `/Items/{id}` made directly:
 decoding the JSON and rendering add well under a millisecond.

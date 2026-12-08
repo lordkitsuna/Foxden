@@ -150,7 +150,7 @@ pub async fn service_worker(caller: Caller) -> Response {
 }
 
 /// 64-bit FNV-1a: stable across builds and Rust versions.
-const fn fnv1a(bytes: &[u8]) -> u64 {
+pub const fn fnv1a(bytes: &[u8]) -> u64 {
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
     let mut index = 0;
     while index < bytes.len() {

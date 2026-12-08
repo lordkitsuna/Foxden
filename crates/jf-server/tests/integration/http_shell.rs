@@ -278,3 +278,49 @@ async fn cors_host_list_echoes_allowed_origins_with_credentials(pool: PgPool) {
             .contains_key(header::ACCESS_CONTROL_ALLOW_ORIGIN)
     );
 }
+
+/// Text answers are compressed as the client allows (P15.6c); media never;
+/// pages carry a weak ETag and answer 304 when unchanged.
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn compression_and_page_revalidation(pool: PgPool) {
+    let shell = shell(pool).await;
+    let request = Request::get("/web/login")
+        .header(header::ACCEPT_ENCODING, "gzip, br, zstd")
+        .body(Body::empty())
+        .expect("request");
+    let page = send(&shell, request).await;
+    assert_eq!(
+        page.headers()[header::CONTENT_ENCODING],
+        "zstd",
+        "zstd, then Brotli, then gzip"
+    );
+    let tag = page.headers()[header::ETAG]
+        .to_str()
+        .expect("ASCII")
+        .to_owned();
+    assert!(tag.starts_with("W/\""), "{tag}");
+    let request = Request::get("/web/login").header(header::IF_NONE_MATCH, &tag);
+    let again = send(&shell, request.body(Body::empty()).expect("request")).await;
+    assert_eq!(again.status(), StatusCode::NOT_MODIFIED, "unchanged");
+    for (accepted, chosen) in [("gzip, br", "br"), ("gzip", "gzip")] {
+        let request = Request::get("/web/login")
+            .header(header::ACCEPT_ENCODING, accepted)
+            .body(Body::empty())
+            .expect("request");
+        let answer = send(&shell, request).await;
+        assert_eq!(
+            answer.headers()[header::CONTENT_ENCODING],
+            chosen,
+            "{accepted}"
+        );
+    }
+    let request = Request::get("/web/pkg/jf_web.js")
+        .header(header::ACCEPT_ENCODING, "br")
+        .body(Body::empty())
+        .expect("request");
+    let small = send(&shell, request).await;
+    assert!(
+        !small.headers().contains_key(header::CONTENT_ENCODING),
+        "too small to bother"
+    );
+}
