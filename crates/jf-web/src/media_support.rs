@@ -37,6 +37,10 @@ pub struct MediaSupport {
     /// Switching between a file's audio tracks (`audioTracks`, not in
     /// Firefox: jellyfin-web's `canPlaySecondaryAudio`).
     pub secondary_audio: bool,
+    /// ASS/SSA subtitles drawn by our renderer (ADR 0036): not when the
+    /// viewer has jellyfin-web's `subtitleburnin` setting at `all` or
+    /// `allcomplexformats`, nor after the renderer failed.
+    pub ass_subtitles: bool,
 }
 
 impl MediaSupport {
@@ -74,6 +78,16 @@ impl MediaSupport {
             native_hls: can("application/x-mpegURL") || can("application/vnd.apple.mpegURL"),
             mse_fmp4: mse(r#"video/mp4; codecs="avc1.640029, mp4a.40.2""#),
             secondary_audio: audio_tracks && !firefox,
+            ass_subtitles: !burns_in_ass(),
         }
     }
+}
+
+/// Whether the viewer asks for ASS/SSA to be burned in (jellyfin-web's
+/// `subtitleburnin` in local storage).
+fn burns_in_ass() -> bool {
+    let setting = web_sys::window()
+        .and_then(|window| window.local_storage().ok().flatten())
+        .and_then(|storage| storage.get_item("subtitleburnin").ok().flatten());
+    matches!(setting.as_deref(), Some("all" | "allcomplexformats"))
 }

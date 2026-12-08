@@ -6,6 +6,14 @@
 // item page) need more than the default 128 levels to lay out.
 #![recursion_limit = "256"]
 
+mod ass_canvas;
+mod ass_color;
+mod ass_fonts;
+mod ass_layout;
+mod ass_overlay;
+mod ass_script;
+mod ass_tags;
+mod ass_text;
 mod base_url;
 mod browser_api;
 mod device_profile;

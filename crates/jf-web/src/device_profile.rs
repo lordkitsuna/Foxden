@@ -4,7 +4,8 @@
 //! MP4, WebM and (where the browser plays it) Matroska with the codecs it
 //! plays, HLS transcoding in fMP4 (what our loader can feed to Media
 //! Source Extensions; native HLS too), progressive audio transcodes,
-//! H.264 limits browsers share, and WebVTT subtitles delivered apart.
+//! H.264 limits browsers share, and WebVTT subtitles delivered apart (ASS
+//! and SSA too when our renderer draws them, ADR 0036).
 //! Only the fields the server reads are sent (ADR 0032: small structs).
 
 use serde::Serialize;
@@ -124,12 +125,25 @@ impl DeviceProfile {
             direct_play_profiles: direct_play,
             transcoding_profiles: transcoding_profiles(support, &video_codecs),
             codec_profiles: codec_profiles(support),
-            subtitle_profiles: vec![SubtitleProfile {
-                format: "vtt",
-                method: "External",
-            }],
+            subtitle_profiles: subtitle_profiles(support),
         }
     }
+}
+
+/// WebVTT delivered apart, and ASS/SSA too when our renderer draws them
+/// (jellyfin-web's order).
+fn subtitle_profiles(support: &MediaSupport) -> Vec<SubtitleProfile> {
+    let mut formats = vec!["vtt"];
+    if support.ass_subtitles {
+        formats.extend(["ass", "ssa"]);
+    }
+    formats
+        .into_iter()
+        .map(|format| SubtitleProfile {
+            format,
+            method: "External",
+        })
+        .collect()
 }
 
 /// The video codecs the browser plays in MP4, H.264 first.
@@ -341,6 +355,21 @@ mod tests {
         assert!(!video_hls.break_on_non_key_frames, "native HLS");
         let json = serde_json::to_value(&profile).expect("serializes");
         assert_eq!(json["SubtitleProfiles"][0]["Format"], "vtt");
+        assert_eq!(
+            json["SubtitleProfiles"].as_array().map(Vec::len),
+            Some(1),
+            "ASS is burned in unless our renderer draws it"
+        );
+        let rendering = DeviceProfile::for_browser(&MediaSupport {
+            ass_subtitles: true,
+            ..chrome()
+        });
+        let formats: Vec<&str> = rendering
+            .subtitle_profiles
+            .iter()
+            .map(|profile| profile.format)
+            .collect();
+        assert_eq!(formats, ["vtt", "ass", "ssa"]);
         assert!(
             json["DirectPlayProfiles"][0].get("Type").is_some(),
             "{json}"

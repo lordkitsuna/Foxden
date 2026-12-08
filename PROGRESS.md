@@ -586,7 +586,12 @@ renderer on Canvas 2D, the user's choice over JASSUB).
 P15.10f makes both players lazy islands: `cargo xtask web-build` splits
 their code into chunks with wasm-split-cli, so a page without a player
 loads a 162 KB module (69 KB gzip) instead of 587 KB.
+P15.9g draws ASS/SSA with our own renderer (ADR 0036): Rust parsing and
+layout, Canvas 2D drawing, the video's fonts through FontFace, a lazy
+chunk of 59 KB; the server's attachments endpoint serves the fonts, and
+burn-in remains the fallback. Static styling, positions, `\move` and
+fades are done.
 
 ## Next
-P15.9g: the ASS/SSA renderer of our own (PLAN P15.9g), a lazy chunk;
-then P15.11.
+P15.9h: `\t` transforms, rotation and `\org`, karaoke, rectangle clips
+and collisions between events (PLAN P15.9h); then P15.11.

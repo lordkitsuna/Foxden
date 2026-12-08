@@ -191,3 +191,6 @@ the WASM package, so its size is measured with each sub-step.
   162 KB instead of 587 KB, a video page 497 KB (215 KB gzip). The split
   costs 31 KB in all (618 KB, 266 KB gzip). The ASS renderer (P15.9g)
   will be a lazy function of its own.
+- P15.9g: ASS/SSA are drawn by our own renderer, a WASM chunk loaded
+  with the first ASS track (ADR 0036); burn-in stays the fallback (the
+  viewer's `subtitleburnin` setting, or the renderer failing).

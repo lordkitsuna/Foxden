@@ -3811,3 +3811,30 @@ commit hashes here; `git log --oneline` has them.
   Mix, music-adopt, music-native, osd, subs, burn, plain-hls, skip, dock2,
   native; `.agent-tmp/web/wasm-loads.mjs` shows a library page fetching
   the main module only and player pages fetching their chunks.
+
+## P15.9g ASS/SSA drawn by our own renderer (part 1)
+
+- jf-api: `GET /Videos/{videoId}/{mediaSourceId}/Attachments/{index}`
+  (`attachment_routes`, anonymous as in Jellyfin): the attached file from
+  the source's attachment folder, extracted natively when missing; 404
+  for `mjpeg`, unknown attachments and items. Integration test with a
+  font attached by real ffmpeg.
+- jf-web: the browser profile lists ASS and SSA as External unless the
+  viewer's `subtitleburnin` asks for burn-in; the plan carries the font
+  attachments' addresses. New modules: `ass_color`, `ass_script` (script
+  info, styles, events by their `Format:` lines, libass's play
+  resolution rules), `ass_tags` (all override tags parsed, libass's name
+  order), `ass_text` (runs with their styles, the first `\pos`/`\move`/
+  `\an`/`\fad` counting), `ass_layout` (words, wrap styles 0-3,
+  alignment, margins, positions), `ass_fonts` (font `name`/`OS/2`
+  tables, TTF/OTF/TTC/WOFF), `ass_canvas` (measuring and drawing) and
+  `ass_overlay` (the chunk's entry, fonts through FontFace, the drawing
+  loop). `Subtitles::show` sends ASS there; a failure reloads with
+  burn-in. ADR 0036.
+- Checked in headless Chrome with a script using each feature and a
+  renamed embedded font (`.agent-tmp/web/ass.mjs`, the test movie in
+  /tmp/jfdemo/typeset): frames within a few pixels of libass's burn-in,
+  the font registered, direct play kept, and a failed script download
+  falling back to burn-in. Chunk 59 KB (29 KB gzip); main module 167 KB
+  (71 KB gzip). PLAN split: P15.9h has transforms, rotation, karaoke,
+  clips and collisions.

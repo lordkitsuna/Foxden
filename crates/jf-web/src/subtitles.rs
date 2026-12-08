@@ -1,13 +1,17 @@
 //! `Subtitles`: the player's subtitle layer and its settings. The text
 //! size is the viewer's own and kept in the browser (jellyfin-web keeps
 //! its subtitle appearance per browser too); the offset lasts for the
-//! playback.
+//! playback. WebVTT goes through `SubtitleTrack`, ASS/SSA through our
+//! renderer (`ass_overlay`, a chunk loaded when first needed).
 
 use leptos::html::Div;
 use leptos::prelude::*;
 use web_sys::HtmlMediaElement;
 use web_sys::Storage;
 
+use crate::ass_overlay;
+use crate::ass_overlay::AssDisplay;
+use crate::ass_overlay::AssSetup;
 use crate::playback_info::StreamAnswer;
 use crate::subtitle_track::SubtitleTrack;
 
@@ -53,6 +57,21 @@ impl SubtitleSize {
     }
 }
 
+/// The track shown.
+enum ShownTrack {
+    Text(SubtitleTrack),
+    Ass(Box<dyn AssDisplay>),
+}
+
+/// Whether a track could be shown.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ShowOutcome {
+    Shown,
+    /// The ASS renderer could not start: the player falls back to the
+    /// server burning the track in.
+    RendererFailed,
+}
+
 /// The subtitle layer's handles; all `Copy`.
 #[derive(Debug, Clone, Copy)]
 pub struct Subtitles {
@@ -60,7 +79,10 @@ pub struct Subtitles {
     pub size: RwSignal<SubtitleSize>,
     /// The seconds the cues are shifted by (later when positive).
     pub offset: RwSignal<f64>,
-    track: StoredValue<Option<SubtitleTrack>, LocalStorage>,
+    track: StoredValue<Option<ShownTrack>, LocalStorage>,
+    /// Bumped for every track asked for: a renderer that finishes
+    /// starting after another track was asked for is stopped.
+    generation: StoredValue<u32>,
 }
 
 impl Default for Subtitles {
@@ -76,6 +98,7 @@ impl Subtitles {
             size: RwSignal::new(SubtitleSize::Normal),
             offset: RwSignal::new(0.0),
             track: StoredValue::new_local(None),
+            generation: StoredValue::new(0),
         }
     }
 
@@ -89,43 +112,84 @@ impl Subtitles {
 
     /// Shows `stream` (delivered apart) instead of the current track, or
     /// nothing; resolves once it has loaded or after a few seconds, so
-    /// that playback can wait for it (ADR 0021).
-    pub async fn show(self, video: &HtmlMediaElement, stream: Option<&StreamAnswer>) {
+    /// that playback can wait for it (ADR 0021). An ASS/SSA track is drawn
+    /// by our renderer with `fonts` (the video's attachments).
+    pub async fn show(
+        self,
+        video: &HtmlMediaElement,
+        stream: Option<&StreamAnswer>,
+        fonts: &[String],
+    ) -> ShowOutcome {
         self.hide();
-        let Some(layer) = self.layer.get_untracked() else {
-            return;
-        };
+        let generation = self.generation.get_value().wrapping_add(1);
+        self.generation.set_value(generation);
         let offset = self.offset.get_untracked();
-        let Some(track) =
-            stream.and_then(|stream| SubtitleTrack::attach(video, layer.into(), stream, offset))
-        else {
-            return;
+        let Some(stream) = stream else {
+            return ShowOutcome::Shown;
+        };
+        if is_ass(stream) {
+            let Some(url) = stream.external_url() else {
+                return ShowOutcome::Shown;
+            };
+            let setup = AssSetup {
+                video: video.clone(),
+                script_url: url,
+                fonts: fonts.to_vec(),
+                offset,
+            };
+            let started = match ass_overlay::load_renderer(setup).await {
+                Ok(starting) => starting.await,
+                Err(error) => Err(error),
+            };
+            return match started {
+                Ok(display) if self.generation.try_get_value() == Some(generation) => {
+                    self.track.set_value(Some(ShownTrack::Ass(display)));
+                    ShowOutcome::Shown
+                }
+                Ok(display) => {
+                    display.stop();
+                    ShowOutcome::Shown
+                }
+                Err(error) => {
+                    leptos::logging::warn!("ASS renderer: {}", error.0);
+                    ShowOutcome::RendererFailed
+                }
+            };
+        }
+        let Some(layer) = self.layer.get_untracked() else {
+            return ShowOutcome::Shown;
+        };
+        let Some(track) = SubtitleTrack::attach(video, layer.into(), stream, offset) else {
+            return ShowOutcome::Shown;
         };
         let loaded = track.loaded();
-        self.track.set_value(Some(track));
+        self.track.set_value(Some(ShownTrack::Text(track)));
         loaded.await;
         self.track.update_value(|track| {
-            if let Some(track) = track {
+            if let Some(ShownTrack::Text(track)) = track {
                 track.apply_pending_offset();
             }
         });
+        ShowOutcome::Shown
     }
 
     /// Removes the current track.
     pub fn hide(self) {
         let old = self.track.try_update_value(Option::take).flatten();
-        if let Some(track) = old {
-            track.detach();
+        match old {
+            Some(ShownTrack::Text(track)) => track.detach(),
+            Some(ShownTrack::Ass(display)) => display.stop(),
+            None => {}
         }
     }
 
     /// Shifts the subtitles by `seconds` more.
     pub fn shift(self, seconds: f64) {
         self.offset.update(|offset| *offset += seconds);
-        self.track.update_value(|track| {
-            if let Some(track) = track {
-                track.shift(seconds);
-            }
+        self.track.update_value(|track| match track {
+            Some(ShownTrack::Text(track)) => track.shift(seconds),
+            Some(ShownTrack::Ass(display)) => display.shift(seconds),
+            None => {}
         });
     }
 
@@ -138,6 +202,19 @@ impl Subtitles {
     }
 }
 
+/// Whether `stream` is delivered as ASS/SSA (drawn by our renderer).
+fn is_ass(stream: &StreamAnswer) -> bool {
+    let Some(url) = stream.delivery_url.as_deref() else {
+        return false;
+    };
+    let path = url
+        .split('?')
+        .next()
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    path.ends_with(".ass") || path.ends_with(".ssa")
+}
+
 /// The browser's local storage, where it has one (it may refuse).
 fn local_storage() -> Option<Storage> {
     web_sys::window()?.local_storage().ok().flatten()
@@ -146,6 +223,22 @@ fn local_storage() -> Option<Storage> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ass_is_known_by_its_address() {
+        let stream = |url: &str| StreamAnswer {
+            delivery_method: Some("External".to_owned()),
+            delivery_url: Some(url.to_owned()),
+            ..StreamAnswer::default()
+        };
+        assert!(is_ass(&stream(
+            "/Videos/a/b/Subtitles/2/0/Stream.ass?ApiKey=k"
+        )));
+        assert!(is_ass(&stream("/Videos/a/b/Subtitles/2/0/Stream.SSA")));
+        assert!(!is_ass(&stream(
+            "/Videos/a/b/Subtitles/3/0/Stream.vtt?x=.ass"
+        )));
+    }
 
     #[test]
     fn sizes_round_trip_through_their_keys() {

@@ -11,6 +11,7 @@ mod api_key_routes;
 mod api_route;
 mod api_router;
 mod app_state;
+mod attachment_routes;
 mod authorized;
 mod automatic_progress;
 mod backup_archive;

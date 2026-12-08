@@ -105,7 +105,26 @@ pub struct SourceAnswer {
     pub default_audio_stream_index: Option<i32>,
     pub default_subtitle_stream_index: Option<i32>,
     pub media_streams: Vec<StreamAnswer>,
+    pub media_attachments: Vec<AttachmentAnswer>,
 }
+
+/// One attached file of a media source.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "PascalCase", default)]
+pub struct AttachmentAnswer {
+    pub mime_type: Option<String>,
+    pub delivery_url: Option<String>,
+}
+
+/// The font types jellyfin-web loads for its ASS renderer.
+const FONT_TYPES: [&str; 6] = [
+    "application/vnd.ms-opentype",
+    "application/x-truetype-font",
+    "font/otf",
+    "font/ttf",
+    "font/woff",
+    "font/woff2",
+];
 
 /// One stream of a media source, the fields the track menus and
 /// subtitles read.
@@ -167,6 +186,8 @@ pub struct PlaybackPlan {
     pub subtitle_stream_index: Option<i32>,
     /// The source's streams (for the track menus).
     pub streams: Vec<StreamAnswer>,
+    /// The source's fonts (for ASS subtitles), relative to `<base href>`.
+    pub fonts: Vec<String>,
 }
 
 /// Who asks, for the stream addresses.
@@ -267,8 +288,27 @@ impl PlaybackPlan {
                 .default_subtitle_stream_index
                 .filter(|index| *index >= 0),
             streams: source.media_streams.clone(),
+            fonts: fonts(source, caller.api_key),
         })
     }
+}
+
+/// The addresses of `source`'s font attachments, with the API key (the
+/// browser fetches them without our headers).
+fn fonts(source: &SourceAnswer, api_key: &str) -> Vec<String> {
+    let mut fonts = Vec::new();
+    for attachment in &source.media_attachments {
+        let is_font = attachment
+            .mime_type
+            .as_deref()
+            .is_some_and(|mime| FONT_TYPES.contains(&mime));
+        if let Some(url) = attachment.delivery_url.as_deref().filter(|_| is_font) {
+            let url = url.trim_start_matches('/');
+            let separator = if url.contains('?') { '&' } else { '?' };
+            fonts.push(format!("{url}{separator}ApiKey={api_key}"));
+        }
+    }
+    fonts
 }
 
 #[cfg(test)]
@@ -304,6 +344,26 @@ mod tests {
             (Some(1), None)
         );
         assert_eq!(plan.play_session_id, "s1");
+        assert!(plan.fonts.is_empty());
+    }
+
+    #[test]
+    fn font_attachments_are_listed() {
+        let answer = answer(
+            r#"{"MediaSources":[{"Id":"abc","Container":"mkv","SupportsDirectPlay":true,
+                "MediaAttachments":[
+                    {"MimeType":"font/ttf","DeliveryUrl":"/Videos/abc/abc/Attachments/3"},
+                    {"MimeType":"image/jpeg","DeliveryUrl":"/Videos/abc/abc/Attachments/4"},
+                    {"MimeType":"application/vnd.ms-opentype","DeliveryUrl":"/Videos/abc/abc/Attachments/5"}]}]}"#,
+        );
+        let plan = PlaybackPlan::choose(&answer, CALLER).expect("a plan");
+        assert_eq!(
+            plan.fonts,
+            [
+                "Videos/abc/abc/Attachments/3?ApiKey=key",
+                "Videos/abc/abc/Attachments/5?ApiKey=key"
+            ]
+        );
     }
 
     #[test]

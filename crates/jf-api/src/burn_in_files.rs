@@ -70,7 +70,7 @@ pub(crate) async fn prepare(
 }
 
 /// `GetAttachmentFolderPath`: `<DataPath>/attachments/<2>/<id>`.
-fn attachment_folder(state: &AppState, media_source_id: &str) -> Option<PathBuf> {
+pub(crate) fn attachment_folder(state: &AppState, media_source_id: &str) -> Option<PathBuf> {
     let id = Uuid::parse_str(media_source_id)
         .ok()?
         .hyphenated()

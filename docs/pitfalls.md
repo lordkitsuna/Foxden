@@ -1105,3 +1105,18 @@ SQL were never affected.
   of the island's source position, so they change between builds: clear
   `site/pkg/` before splitting (`web-build` does). wasm-opt prints
   "unknown name subsection with id 3" on split modules; harmless.
+- A lazy function of our own (`ass_overlay::load_renderer`) uses
+  `wasm_split` through `leptos::wasm_split` with `fallible`: Leptos's
+  `#[lazy]` panics when the chunk cannot load, which aborts the whole
+  module. Split functions cannot be `async`; return a boxed future. Keep
+  everything the chunk runs reachable only from that function (here
+  behind `Box<dyn AssDisplay>`), or the splitter leaves it in a shared
+  chunk.
+- ASS font sizes are line heights (ascent plus descent, as VSFilter's
+  `lfHeight`), not CSS em sizes: measure each font's bounding box once
+  and scale. Canvas `letterSpacing` is not in web-sys 0.3.107 (set it
+  with `Reflect`). Semi-transparent outlines and shadows drawn with
+  `strokeText` over `fillText` darken where they overlap: draw them
+  opaque on a scratch canvas and copy with `globalAlpha`.
+- `PlaybackInfo` names a default subtitle only for a track flagged
+  default (or forced): a test file needs `-disposition:s:0 default`.

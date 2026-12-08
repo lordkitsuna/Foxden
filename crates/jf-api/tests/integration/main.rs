@@ -3,6 +3,7 @@
 
 mod activity_entries;
 mod admin_leftovers;
+mod attachment_routes;
 mod audio_only_transcodes;
 mod audio_segments;
 mod authorization;

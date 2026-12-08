@@ -35,6 +35,7 @@ use crate::playback_info::StreamCaller;
 use crate::playback_session::PlaybackEvent;
 use crate::playback_session::PlaybackSession;
 use crate::segment_skipper::SegmentSkipper;
+use crate::subtitles::ShowOutcome;
 use crate::subtitles::Subtitles;
 use crate::up_next::UpNext;
 
@@ -200,6 +201,8 @@ pub struct Player {
     generation: StoredValue<u32>,
     /// Where the next media to load should start.
     resume_at: StoredValue<f64>,
+    /// Our ASS renderer failed: ASS is burned in from then on.
+    ass_failed: StoredValue<bool>,
     hide_timer: StoredValue<Option<TimeoutHandle>>,
 }
 
@@ -230,6 +233,7 @@ impl Player {
             native: StoredValue::new_local(None),
             generation: StoredValue::new(0),
             resume_at: StoredValue::new(0.0),
+            ass_failed: StoredValue::new(false),
             hide_timer: StoredValue::new(None),
         }
     }
@@ -289,7 +293,15 @@ impl Player {
             if let Some(element) = self.video.get_untracked() {
                 let element: HtmlMediaElement = element.into();
                 leptos::task::spawn_local(async move {
-                    self.subtitles.show(&element, stream.as_ref()).await;
+                    let shown = self
+                        .subtitles
+                        .show(&element, stream.as_ref(), &plan.fonts)
+                        .await;
+                    if shown == ShowOutcome::RendererFailed {
+                        self.resume_at.set_value(self.position.get_untracked());
+                        self.target.with_value(|target| self.session.stop(target));
+                        self.burn_in_ass(wanted);
+                    }
                 });
             }
             return;
@@ -307,7 +319,10 @@ impl Player {
         let target = self.target.get_value();
         let start = self.resume_at.get_value();
         leptos::task::spawn_local(async move {
-            let support = MediaSupport::detect();
+            let mut support = MediaSupport::detect();
+            if self.ass_failed.get_value() {
+                support.ass_subtitles = false;
+            }
             let native = NativePlayer::is_present()
                 .then(NativePlayer::device_profile)
                 .flatten();
@@ -362,12 +377,32 @@ impl Player {
         } else {
             element.set_src(&plan.url);
         }
-        self.subtitles
-            .show(&element, plan.external_subtitle())
+        let shown = self
+            .subtitles
+            .show(&element, plan.external_subtitle(), &plan.fonts)
             .await;
-        if self.generation.try_get_value() == Some(generation) {
-            drop(element.play());
+        if self.generation.try_get_value() != Some(generation) {
+            return;
         }
+        if shown == ShowOutcome::RendererFailed {
+            drop(element.remove_attribute("src"));
+            self.burn_in_ass(StreamChoice {
+                audio: plan.audio_stream_index,
+                subtitle: plan.subtitle_stream_index,
+            });
+            return;
+        }
+        drop(element.play());
+    }
+
+    /// Asks again for `choice` with ASS burned in by the server, after
+    /// our renderer failed (jellyfin-web's retry without its renderer).
+    fn burn_in_ass(self, choice: StreamChoice) {
+        self.ass_failed.set_value(true);
+        self.load(StreamChoice {
+            audio: choice.audio,
+            subtitle: Some(choice.subtitle.unwrap_or(-1)),
+        });
     }
 
     /// The media is ready: start where asked (once per load).

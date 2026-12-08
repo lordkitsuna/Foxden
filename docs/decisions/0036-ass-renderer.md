@@ -1,0 +1,58 @@
+# 0036. ASS/SSA subtitles drawn by our own renderer
+
+## Context
+
+jellyfin-web draws ASS/SSA with JASSUB (libass in WebAssembly); P15.9d
+had the server burn them in instead (ADR 0034), which costs a video
+encode while they show. The user rejected JASSUB as too large and chose
+a renderer of our own (2026-12-08).
+
+## Decision
+
+- The browser profile lists `ass` and `ssa` as `External` (jellyfin-web's
+  order), unless the viewer's `subtitleburnin` setting is `all` or
+  `allcomplexformats`. The track comes as `Stream.ass`; the video's font
+  attachments from `GET /Videos/{id}/{source}/Attachments/{index}`.
+- Rust parses the script, applies the override tags and lays the text
+  out; a Canvas 2D layer over the picture draws it with the browser's
+  text shaping. Embedded fonts are registered with `FontFace` under the
+  names their `name` tables give; the browser's fonts are the fallback.
+- The renderer is a WASM chunk of its own, loaded the first time an ASS
+  track plays. If it cannot start, the player asks again with ASS
+  burned in, as jellyfin-web retries without its renderer.
+
+## Consequences
+
+No transcode for ASS in browsers that play the video, at about 59 KB of
+WASM (29 KB gzip) loaded only with ASS. Rendering is close to libass,
+not identical; the gaps are listed below.
+
+## Notes
+
+- P15.9g (2026-12-08) covers styles, colours and alpha, bold, italic,
+  underline and strike-out, outlines and shadows (drawn opaque on a
+  scratch canvas, then copied with their colour's opacity, the inside of
+  the outline cut out as libass does), BorderStyle 3 boxes, alignment
+  (`\an`, `\a`), margins, wrap styles 0-3 (smart wrapping takes the
+  narrowest width giving as many lines, from the top or, for 3, from the
+  bottom), `\N`, `\n`, `\h`, `\pos`, `\move`, `\fad`, `\fade`, `\fn`,
+  `\fs`, `\fscx`/`\fscy`, `\fsp` (canvas `letterSpacing`), `\r`, and
+  `\blur`/`\be` (canvas blur filters). Font sizes are line heights, as
+  in VSFilter: each font's CSS size per ASS size is measured from its
+  font bounding box. The picture's rectangle (letterboxed by `object-fit:
+  contain`) and the device pixel ratio set the scale; the canvas is
+  redrawn when the active events or the picture change, every frame
+  while an event moves or fades.
+- Checked against libass in headless Chrome with a test script using
+  each feature and an embedded font renamed to a family no system has
+  (`.agent-tmp/web/ass.mjs`): frames match the server's burn-in to
+  within a few pixels of glyph placement (mean difference about 7/255,
+  most of it the transcode's own); libass draws a BorderStyle 3 box per
+  run where we draw one per line. Playback starts about 0.7 s after the
+  click, the renderer and font included.
+- Not yet (P15.9h): `\t`, rotation (`\frz`, `\frx`, `\fry`, `\org`),
+  shearing, karaoke, `\clip`/`\iclip`, collisions between events.
+  Known gaps: vector drawings (`\p`) are skipped; `\xbord` and `\ybord`
+  draw the larger of the two; WOFF2 fonts and WOFF fonts with a
+  compressed `name` table are not registered (no name to give them);
+  the server's fallback fonts (`/FallbackFont/Fonts`) are not used.

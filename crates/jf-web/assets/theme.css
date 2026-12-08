@@ -307,6 +307,8 @@ body:has(.player-frame.theatre) { overflow: hidden; }
 .player-frame:not(.osd-idle) .subtitle-layer:not(:empty) { bottom: max(7%, 128px); }
 .subtitle-cue { max-width: 100%; padding: 0.08em 0.45em; border-radius: 0.2em; background: rgb(0 0 0 / 0.5); color: #fff; font-weight: 500; white-space: pre-line; text-shadow: 0 0 2px #000, 0 1px 3px rgb(0 0 0 / 0.9); }
 .dock .subtitle-layer { bottom: 6px; font-size: 13px; }
+/* ASS/SSA drawn by our renderer (ADR 0036): a canvas over the whole frame. */
+.ass-layer { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 
 /* Skip segments and "Up next" (P15.9e), over the picture, above the
    controls' bar. */

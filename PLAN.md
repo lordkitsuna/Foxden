@@ -1315,7 +1315,19 @@ memory, a modern feel.
     `\move`, `\fad`, rotation and scaling, karaoke colours; vector
     drawings and complex clips may fall short, and burn-in stays the
     fallback. A lazy chunk (P15.10f), loaded only when an ASS track
-    plays. Done after P15.10f.
+    plays. Done after P15.10f, in two parts:
+    - P15.9g: the server's attachments endpoint; ASS/SSA asked for as
+      External files (burn-in on the viewer's `subtitleburnin` setting
+      or after a failure); the parser (script info, styles, events,
+      override tags); layout and static drawing (styles, colours and
+      alpha, bold/italic/underline/strikeout, outlines and shadows,
+      BorderStyle 3 boxes, alignment, margins, wrapping, `\pos`,
+      scaling and spacing, `\fn`/`\fs`, `\r`, `\be`/`\blur`), `\fad`/
+      `\fade` and `\move`; embedded fonts through FontFace.
+    - P15.9h: `\t` transforms, rotation (`\frz`/`\frx`/`\fry`, `\org`,
+      `\fax`/`\fay`), karaoke (`\k`, `\kf`, `\ko`), `\clip`/`\iclip`
+      rectangles, and collision handling between lines (Layer, libass's
+      stacking).
 - P15.10 Music, redesigned rather than borrowed from video: a persistent
   mini player and a full Now Playing view with the queue beside it (drag
   to reorder, play next / play later, history); artist pages with albums
