@@ -7,6 +7,7 @@ use jf_model::generated::enums::PersonKind;
 use jf_model::generated::objects::BaseItemDto;
 use leptos::prelude::*;
 
+use crate::episode_credits::EpisodeCredits;
 use crate::icon::Icon;
 use crate::icon::IconName;
 use crate::translations::Translations;
@@ -33,10 +34,11 @@ impl DetailRow {
     }
 }
 
-/// The detail rows of `item`: genres, directors, studios and writers in
-/// jellyfin-web's order (`renderDirector`, `renderStudio`, ...), without
-/// studios for collections and playlists (their lists can be long).
-pub fn detail_rows(item: &BaseItemDto) -> Vec<DetailRow> {
+/// The detail rows of `item`: genres, directors, writers and studios,
+/// without studios for collections and playlists (their lists can be
+/// long). A series or season without directors or writers of its own
+/// lists those of its episodes (`credits`).
+pub fn detail_rows(item: &BaseItemDto, credits: Option<&EpisodeCredits>) -> Vec<DetailRow> {
     let mut genres = Vec::new();
     for genre in item.genre_items.iter().flatten() {
         genres.push(NamedLink {
@@ -53,14 +55,20 @@ pub fn detail_rows(item: &BaseItemDto) -> Vec<DetailRow> {
             });
         }
     }
+    let mut directors = people_links(item, PersonKind::Director);
+    let mut writers = people_links(item, PersonKind::Writer);
+    if let Some(credits) = credits {
+        if directors.is_empty() {
+            directors.clone_from(&credits.directors);
+        }
+        if writers.is_empty() {
+            writers.clone_from(&credits.writers);
+        }
+    }
     let rows = [
         DetailRow::new("Genre", "Genres", genres),
-        DetailRow::new(
-            "Director",
-            "Directors",
-            people_links(item, PersonKind::Director),
-        ),
-        DetailRow::new("Writer", "Writers", people_links(item, PersonKind::Writer)),
+        DetailRow::new("Director", "Directors", directors),
+        DetailRow::new("Writer", "Writers", writers),
         DetailRow::new("Studio", "Studios", studios),
     ];
     rows.into_iter()
@@ -219,10 +227,29 @@ mod tests {
             ]),
             ..BaseItemDto::default()
         };
-        let rows = detail_rows(&item);
+        let rows = detail_rows(&item, None);
         let labels: Vec<&str> = rows.iter().map(|row| row.label).collect();
         assert_eq!(labels, ["Genre", "Directors"], "no writers or studios");
         assert_eq!(rows[1].links[1].href, format!("web/item/{}", guid('3')));
+    }
+
+    #[test]
+    fn series_without_crew_list_their_episodes() {
+        let mut credits = EpisodeCredits::default();
+        credits.writers = vec![NamedLink {
+            name: "Wes".to_owned(),
+            href: "web/item/w".to_owned(),
+        }];
+        let series = BaseItemDto {
+            r#type: BaseItemKind::Series,
+            ..BaseItemDto::default()
+        };
+        let rows = detail_rows(&series, Some(&credits));
+        assert_eq!(rows.len(), 1, "{rows:?}");
+        assert_eq!(
+            (rows[0].label, rows[0].links[0].name.as_str()),
+            ("Writer", "Wes")
+        );
     }
 
     #[test]

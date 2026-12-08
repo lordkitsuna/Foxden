@@ -26,6 +26,7 @@
  "Directors": "Režisori",
  "Editor": "Redaktors",
  "Engineer": "Skaņas inženieris",
+ "Episodes": "Sērijas",
  "Favorite": "Izlasē",
  "Favorites": "Izlase",
  "Folders": "Mapes",
@@ -38,6 +39,7 @@
  "HeaderLibraries": "Bibliotēkas",
  "HeaderMoreLikeThis": "Līdzīgs saturs",
  "HeaderMyMedia": "Mana multivide",
+ "HeaderSeasons": "Sezonas",
  "HeaderUser": "Lietotājs",
  "Home": "Sākums",
  "Illustrator": "Ilustrators",
@@ -57,6 +59,7 @@
  "Menu": "Izvēlne",
  "MessageInvalidUser": "Nepareizs lietotājvārds vai parole. Lūdzu mēģiniet vēlreiz.",
  "Mixer": "Mikseris",
+ "MoreFromValue": "Vairāk no {0}",
  "Movies": "Filmas",
  "Name": "Nosaukums",
  "Next": "Nākamais",
@@ -92,6 +95,7 @@
  "Unknown": "Nezināms",
  "Unplayed": "Neatskaņots",
  "ValueMinutes": "{0} min",
+ "ValueSpecialEpisodeName": "Speciālais - {0}",
  "Writer": "Scenārists",
  "Writers": "Scenāristi"
 }

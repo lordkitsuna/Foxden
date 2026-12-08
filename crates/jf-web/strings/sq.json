@@ -26,6 +26,7 @@
  "Directors": "Regjisorët",
  "Editor": "Përpunuesi",
  "Engineer": "Inxhinjer i zërit",
+ "Episodes": "Episodet",
  "Favorite": "Të preferuara",
  "Favorites": "Të preferuarat",
  "Folders": "Skedarët",
@@ -37,9 +38,11 @@
  "HeaderLibraries": "Libraritë",
  "HeaderMoreLikeThis": "Më shumë si kjo",
  "HeaderMyMedia": "Media ime",
+ "HeaderSeasons": "Sezone",
  "HeaderUser": "Përdorues",
  "Home": "Hyrje",
  "ItemCount": "{0} artikuj",
  "Movies": "Filmat",
- "Shows": "Serialet"
+ "Shows": "Serialet",
+ "ValueSpecialEpisodeName": "Speciale - {0}"
 }

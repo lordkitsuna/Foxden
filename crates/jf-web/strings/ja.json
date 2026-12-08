@@ -26,6 +26,7 @@
  "Directors": "監督",
  "Editor": "編集者",
  "Engineer": "サウンドエンジニア",
+ "Episodes": "エピソード",
  "Favorite": "お気に入り",
  "Favorites": "お気に入り",
  "Folders": "フォルダー",
@@ -38,6 +39,7 @@
  "HeaderLibraries": "ライブラリ",
  "HeaderMoreLikeThis": "これに似たもの",
  "HeaderMyMedia": "マイメディア",
+ "HeaderSeasons": "シーズン",
  "HeaderUser": "ユーザー",
  "Home": "ホーム",
  "Illustrator": "イラストレーター",
@@ -57,6 +59,7 @@
  "Menu": "メニュー",
  "MessageInvalidUser": "ユーザー名かパスワードが無効です。再試行してください。",
  "Mixer": "ミキサー",
+ "MoreFromValue": "もっと詳しく {0}",
  "Movies": "映画",
  "Name": "名前",
  "Next": "次へ",
@@ -92,6 +95,7 @@
  "Unknown": "不明",
  "Unplayed": "未再生",
  "ValueMinutes": "{0} 分",
+ "ValueSpecialEpisodeName": "スペシャル - {0}",
  "Writer": "著書",
  "Writers": "脚本"
 }

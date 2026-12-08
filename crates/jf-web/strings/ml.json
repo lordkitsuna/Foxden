@@ -21,6 +21,7 @@
  "Director": "ഡയറക്ടർ",
  "Directors": "ഡയറക്ടർമാർ",
  "Engineer": "എഞ്ചിനീയർ",
+ "Episodes": "എപ്പിസോഡുകൾ",
  "Favorite": "പ്രിയപ്പെട്ടവ",
  "Favorites": "പ്രിയങ്കരങ്ങൾ",
  "Folders": "ഫോൾഡറുകൾ",
@@ -32,6 +33,7 @@
  "HeaderLibraries": "ലൈബ്രറികൾ",
  "HeaderMoreLikeThis": "ഇത് കൂടുതൽ ഇഷ്ടപ്പെടുന്നു",
  "HeaderMyMedia": "എന്റെ മീഡിയ",
+ "HeaderSeasons": "ഋതുക്കൾ",
  "HeaderUser": "ഉപയോക്താവ്",
  "Home": "വീട്",
  "ItemCount": "{0} ഇനങ്ങൾ",
@@ -48,6 +50,7 @@
  "Menu": "മെനു",
  "MessageInvalidUser": "അസാധുവായ ഉപയോക്തൃനാമം അല്ലെങ്കിൽ പാസ്വേഡ്. ദയവായി വീണ്ടും ശ്രമിക്കുക.",
  "Mixer": "മിക്സർ",
+ "MoreFromValue": "{0} ൽ നിന്ന് കൂടുതൽ",
  "Movies": "സിനിമകൾ",
  "Name": "പേര്",
  "Next": "അടുത്തത്",
@@ -77,6 +80,7 @@
  "Studios": "സ്റ്റുഡിയോകൾ",
  "Unplayed": "പ്ലേ ചെയ്തിട്ടില്ല",
  "ValueMinutes": "{0} മിനിറ്റ്",
+ "ValueSpecialEpisodeName": "പ്രത്യേക - {0}",
  "Writer": "എഴുത്തുകാരൻ",
  "Writers": "എഴുത്തുകാർ"
 }

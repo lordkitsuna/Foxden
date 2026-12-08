@@ -130,3 +130,13 @@ With the reference frames pinned to 1 for preset changes during playback
 (P12.3a7b), on 12 s of the grainy 720p source: veryfast 32.51 dB in
 3.32 s, faster 32.90 dB in 3.77 s, fast 32.87 dB in 3.82 s, medium
 32.92 dB in 3.91 s, against medium unpinned 32.97 dB in 4.22 s.
+
+## Series pages gather their episodes' crew (P15.8b, 2026-12-08)
+
+A series page lists the directors and writers of its episodes, read from
+`/Shows/{id}/Episodes?Fields=People&EnableImages=false&EnableUserData=false`
+in process. Release build, demo server: a 500-episode series with 12
+credits per episode answers that list in 26 ms (800 KB of JSON, decoded
+in process), and its whole page in 70-90 ms against 35-40 ms for a
+7-episode series. No dedicated `/rs/` route is needed; revisit if very
+long series (several thousand episodes) show up.

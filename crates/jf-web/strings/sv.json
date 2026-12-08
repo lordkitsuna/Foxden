@@ -26,6 +26,7 @@
  "Directors": "Regi",
  "Editor": "Utgigvare",
  "Engineer": "Ljudingenjör",
+ "Episodes": "Avsnitt",
  "Favorite": "Favorit",
  "Favorites": "Favoriter",
  "Folders": "Mappar",
@@ -38,6 +39,7 @@
  "HeaderLibraries": "Bibliotek",
  "HeaderMoreLikeThis": "Mer som detta",
  "HeaderMyMedia": "Min media",
+ "HeaderSeasons": "Säsonger",
  "HeaderUser": "Användare",
  "Home": "Hem",
  "Illustrator": "illustratör",
@@ -57,6 +59,7 @@
  "Menu": "Meny",
  "MessageInvalidUser": "Felaktigt användarnamn eller lösenord. Försök igen.",
  "Mixer": "Mixer",
+ "MoreFromValue": "Mer från {0}",
  "Movies": "Filmer",
  "Name": "Namn",
  "Next": "Nästa",
@@ -92,6 +95,7 @@
  "Unknown": "Okänt",
  "Unplayed": "Inte spelad",
  "ValueMinutes": "{0} min",
+ "ValueSpecialEpisodeName": "Specialavsnitt - {0}",
  "Writer": "Manusförfattare",
  "Writers": "Manusförfattare"
 }

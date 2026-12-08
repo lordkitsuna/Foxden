@@ -21,6 +21,7 @@
  "Director": "Reĝisoro",
  "Directors": "Reĝisoroj",
  "Engineer": "Soninĝeniero",
+ "Episodes": "Epizodoj",
  "Favorite": "Favorata",
  "Favorites": "Favorataj",
  "Folders": "Dosierujoj",
@@ -32,6 +33,7 @@
  "HeaderLibraries": "Plurmeditekoj",
  "HeaderMoreLikeThis": "Pli Ĉi Tiel",
  "HeaderMyMedia": "Miaj Plurmedioj",
+ "HeaderSeasons": "Sezonoj",
  "HeaderUser": "Uzanto",
  "Home": "Hejmo",
  "ItemCount": "{0} aĵoj",
@@ -48,6 +50,7 @@
  "Menu": "Menuo",
  "MessageInvalidUser": "Nevalida uzantnomo aŭ pasvorto. Provi denove.",
  "Mixer": "Miksisto",
+ "MoreFromValue": "Pli de {0}",
  "Movies": "Filmoj",
  "Name": "Nomo",
  "Next": "Sekva",
@@ -77,6 +80,7 @@
  "Studios": "Studioj",
  "Unplayed": "Neludita",
  "ValueMinutes": "{0} min",
+ "ValueSpecialEpisodeName": "Speciala - {0}",
  "Writer": "Scenaristo",
  "Writers": "Scenaristoj"
 }

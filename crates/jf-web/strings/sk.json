@@ -26,6 +26,7 @@
  "Directors": "Režiséri",
  "Editor": "Editor",
  "Engineer": "Zvukový inžinier",
+ "Episodes": "Epizódy",
  "Favorite": "Obľúbené",
  "Favorites": "Obľúbené",
  "Folders": "Priečinky",
@@ -38,6 +39,7 @@
  "HeaderLibraries": "Knižnice",
  "HeaderMoreLikeThis": "Navrhované",
  "HeaderMyMedia": "Moje média",
+ "HeaderSeasons": "Série",
  "HeaderUser": "Používateľ",
  "Home": "Domov",
  "Illustrator": "Ilustrátor",
@@ -57,6 +59,7 @@
  "Menu": "Ponuka",
  "MessageInvalidUser": "Nesprávne meno alebo heslo. Prosím, skúste to znova.",
  "Mixer": "Mixér",
+ "MoreFromValue": "Viac od {0}",
  "Movies": "Filmy",
  "Name": "Meno",
  "Next": "Ďalšie",
@@ -92,6 +95,7 @@
  "Unknown": "Neznámy",
  "Unplayed": "Neprehrané",
  "ValueMinutes": "{0} min",
+ "ValueSpecialEpisodeName": "Špeciál - {0}",
  "Writer": "Scenárista",
  "Writers": "Scenáristi"
 }

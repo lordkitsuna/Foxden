@@ -24,6 +24,10 @@ mod caller;
 #[cfg(feature = "ssr")]
 mod card_picture;
 #[cfg(feature = "ssr")]
+mod episode_credits;
+#[cfg(feature = "ssr")]
+mod episode_list;
+#[cfg(feature = "ssr")]
 mod genre_tile;
 #[cfg(feature = "ssr")]
 mod home_page;
@@ -41,6 +45,10 @@ mod item_details;
 mod item_hero;
 #[cfg(feature = "ssr")]
 mod item_image;
+#[cfg(feature = "ssr")]
+mod item_link;
+#[cfg(feature = "ssr")]
+mod item_name;
 #[cfg(feature = "ssr")]
 mod item_page;
 #[cfg(feature = "ssr")]
@@ -81,6 +89,8 @@ mod shell_data;
 mod translation_table;
 #[cfg(feature = "ssr")]
 mod translations;
+#[cfg(feature = "ssr")]
+mod tv_rows;
 #[cfg(feature = "ssr")]
 mod user_data_change;
 #[cfg(feature = "ssr")]

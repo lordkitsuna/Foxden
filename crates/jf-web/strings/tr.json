@@ -26,6 +26,7 @@
  "Directors": "Yönetmenler",
  "Editor": "Editör",
  "Engineer": "Ses mühendisi",
+ "Episodes": "Bölümler",
  "Favorite": "Favori",
  "Favorites": "Favoriler",
  "Folders": "Klasörler",
@@ -38,6 +39,7 @@
  "HeaderLibraries": "Kütüphaneler",
  "HeaderMoreLikeThis": "Benzerleri",
  "HeaderMyMedia": "Benim Medyam",
+ "HeaderSeasons": "Sezonlar",
  "HeaderUser": "Kullanıcı",
  "Home": "Ana Ekran",
  "Illustrator": "İllüstratör",
@@ -57,6 +59,7 @@
  "Menu": "Menü",
  "MessageInvalidUser": "Geçersiz kullanıcı adı ya da parola. Lütfen tekrar deneyin.",
  "Mixer": "Karıştırıcı",
+ "MoreFromValue": "{0} bölümleri",
  "Movies": "Filmler",
  "Name": "Ad",
  "Next": "Sonraki",
@@ -92,6 +95,7 @@
  "Unknown": "Bilinmeyen",
  "Unplayed": "Oynatılmamış",
  "ValueMinutes": "{0} dk",
+ "ValueSpecialEpisodeName": "Özel - {0}",
  "Writer": "Yazar",
  "Writers": "Yazarlar"
 }

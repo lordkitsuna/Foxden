@@ -26,6 +26,7 @@
  "Directors": "ڈائریکٹرز",
  "Editor": "ایڈیٹر",
  "Engineer": "ساؤنڈ انجینئر",
+ "Episodes": "اقساط",
  "Favorite": "پسندیدہ",
  "Favorites": "پسندیدہ",
  "Folders": "فولڈرز",
@@ -38,6 +39,7 @@
  "HeaderLibraries": "لائبریریاں",
  "HeaderMoreLikeThis": "مزید اس طرح",
  "HeaderMyMedia": "میرا میڈیا",
+ "HeaderSeasons": "موسم",
  "HeaderUser": "صارف",
  "Home": "گھر",
  "Illustrator": "مصور",
@@ -56,6 +58,7 @@
  "Menu": "مینو",
  "MessageInvalidUser": "غلط صارف نام یا پاس ورڈ. دوبارہ کوشش کریں.",
  "Mixer": "مکسر",
+ "MoreFromValue": "{0} سے مزید",
  "Movies": "فلمیں",
  "Name": "نام",
  "Next": "اگلے",
@@ -89,6 +92,7 @@
  "Unknown": "نامعلوم",
  "Unplayed": "کھیلا نہیں گیا",
  "ValueMinutes": "{0} منٹ",
+ "ValueSpecialEpisodeName": "خصوصی - {0}",
  "Writer": "لکھاری",
  "Writers": "لکھنے والے"
 }

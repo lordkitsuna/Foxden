@@ -26,6 +26,7 @@
  "Directors": "במאים",
  "Editor": "עורך",
  "Engineer": "מהנדס סאונד",
+ "Episodes": "פרקים",
  "Favorite": "מועדף",
  "Favorites": "מועדפים",
  "Folders": "תיקיות",
@@ -38,6 +39,7 @@
  "HeaderLibraries": "ספריות",
  "HeaderMoreLikeThis": "עוד כמו זה",
  "HeaderMyMedia": "המדיה שלי",
+ "HeaderSeasons": "עונות",
  "HeaderUser": "משתמש",
  "Home": "בית",
  "Illustrator": "מאייר",
@@ -57,6 +59,7 @@
  "Menu": "תפריט",
  "MessageInvalidUser": "שם משתמש או סיסמה לא תקינים. נא לנסות שוב.",
  "Mixer": "מיקסר",
+ "MoreFromValue": "עוד מ{0}",
  "Movies": "סרטים",
  "Name": "שם",
  "Next": "הבא",
@@ -92,6 +95,7 @@
  "Unknown": "לא ידוע",
  "Unplayed": "לא נוגן",
  "ValueMinutes": "{0} דקות",
+ "ValueSpecialEpisodeName": "מיוחד- {0}",
  "Writer": "כותב",
  "Writers": "תסריטאים"
 }

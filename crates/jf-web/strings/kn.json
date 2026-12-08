@@ -11,5 +11,6 @@
  "Genres": "ಪ್ರಕಾರಗಳು",
  "HeaderContinueWatching": "ನೋಡುವುದನ್ನು ಮುಂದುವರಿಸಿ",
  "Movies": "ಚಲನಚಿತ್ರಗಳು",
- "Shows": "ಧಾರವಾಹಿಗಳು"
+ "Shows": "ಧಾರವಾಹಿಗಳು",
+ "ValueSpecialEpisodeName": "ವಿಶೇಷ - {0}"
 }

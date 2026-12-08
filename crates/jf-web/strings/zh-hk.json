@@ -24,6 +24,7 @@
  "Director": "導演",
  "Directors": "導演們",
  "Engineer": "聲音工程師",
+ "Episodes": "劇集",
  "Favorite": "我的最愛",
  "Favorites": "我的最愛",
  "Folders": "資料夾",
@@ -36,6 +37,7 @@
  "HeaderLibraries": "媒體庫",
  "HeaderMoreLikeThis": "更多類似的",
  "HeaderMyMedia": "我的媒體",
+ "HeaderSeasons": "季度",
  "HeaderUser": "用戶",
  "Home": "首頁",
  "ItemCount": "{0}個項目",
@@ -50,6 +52,7 @@
  "MarkPlayed": "標示為已觀看",
  "Menu": "菜單",
  "Mixer": "混合器",
+ "MoreFromValue": "更多來自 {0} 的內容",
  "Movies": "電影",
  "OptionCommunityRating": "討論區評分",
  "OptionCriticRating": "影評人評分",
@@ -64,6 +67,7 @@
  "QuickConnect": "快速連結",
  "Shows": "節目",
  "ValueMinutes": "{0}分",
+ "ValueSpecialEpisodeName": "特典 - {0}",
  "Writer": "編劇",
  "Writers": "編劇"
 }

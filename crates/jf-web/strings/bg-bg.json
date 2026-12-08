@@ -26,6 +26,7 @@
  "Directors": "Режисьори",
  "Editor": "Редактор",
  "Engineer": "Инженер по звука",
+ "Episodes": "Епизоди",
  "Favorite": "В любими",
  "Favorites": "Любими",
  "Folders": "Папки",
@@ -38,6 +39,7 @@
  "HeaderLibraries": "Библиотеки",
  "HeaderMoreLikeThis": "Подобни",
  "HeaderMyMedia": "Моята медия",
+ "HeaderSeasons": "Сезони",
  "HeaderUser": "Потребител",
  "Home": "Начало",
  "Illustrator": "Илюстратор",
@@ -57,6 +59,7 @@
  "Menu": "Меню",
  "MessageInvalidUser": "Невалидно потребителско име или парола. Моля, опитайте отново.",
  "Mixer": "Миксер",
+ "MoreFromValue": "Още от {0}",
  "Movies": "Филми",
  "Name": "Име",
  "Next": "Следващ",
@@ -92,6 +95,7 @@
  "Unknown": "Неизвестен",
  "Unplayed": "Непускано",
  "ValueMinutes": "{0} минути",
+ "ValueSpecialEpisodeName": "Специални - {0}",
  "Writer": "Писател",
  "Writers": "Сценаристи"
 }

@@ -26,6 +26,7 @@
  "Directors": "Regisseuren",
  "Editor": "Editeur",
  "Engineer": "Toningenieur",
+ "Episodes": "Episoden",
  "Favorite": "Favorit",
  "Favorites": "Favoritten",
  "Folders": "Dossieren",
@@ -38,6 +39,7 @@
  "HeaderLibraries": "Bibliothéiken",
  "HeaderMoreLikeThis": "Méi wéi dëst",
  "HeaderMyMedia": "Meng Medien",
+ "HeaderSeasons": "Staffelen",
  "HeaderUser": "Benotzer",
  "Home": "Accueil",
  "Illustrator": "Illustrateur",
@@ -57,6 +59,7 @@
  "Menu": "Menü",
  "MessageInvalidUser": "Ongëltegen Benotzer.",
  "Mixer": "Mixer",
+ "MoreFromValue": "Méi vu {0}",
  "Movies": "Filmer",
  "Name": "Numm",
  "Next": "Nächst",
@@ -92,6 +95,7 @@
  "Unknown": "Onbekannt",
  "Unplayed": "Net gekuckt",
  "ValueMinutes": "Minutten",
+ "ValueSpecialEpisodeName": "Spezial-Episodenumm",
  "Writer": "Auteur (Writer)",
  "Writers": "Auteuren (Writers)"
 }

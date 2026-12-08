@@ -30,5 +30,6 @@
  "OptionReleaseDate": "Release Ziit",
  "Play": "Abspile",
  "Previous": "Vorherigs",
- "Shows": "Serie"
+ "Shows": "Serie",
+ "ValueSpecialEpisodeName": "Extra - {0}"
 }

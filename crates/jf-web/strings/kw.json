@@ -16,5 +16,6 @@
  "HeaderContinueWatching": "Pesya Ow Kweles",
  "HeaderLibraries": "Lyvervaow",
  "Movies": "Fylmow",
- "Shows": "Diskwedhyansow"
+ "Shows": "Diskwedhyansow",
+ "ValueSpecialEpisodeName": "Arbennik - {0}"
 }

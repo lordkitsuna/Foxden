@@ -21,6 +21,7 @@
  "Director": "Rejisör",
  "Directors": "Rejisörler",
  "Engineer": "Dybys injenerı",
+ "Episodes": "Telebölımder",
  "Favorite": "Tañdauly",
  "Favorites": "Tañdaulylar",
  "Folders": "Qaltalar",
@@ -32,6 +33,7 @@
  "HeaderLibraries": "Tasyğyşhanalar",
  "HeaderMoreLikeThis": "Osy siaqty köbırek",
  "HeaderMyMedia": "Menıñ tasyğyşderekterım",
+ "HeaderSeasons": "Mausymdar",
  "HeaderUser": "Paidalanuşy",
  "Home": "Basqy",
  "ItemCount": "{0} tarmaq",
@@ -48,6 +50,7 @@
  "Menu": "Mäzır",
  "MessageInvalidUser": "Jaramsyz paidalanuşy aty nemese paröl. Ärekettı qaitalañyz.",
  "Mixer": "Mikser",
+ "MoreFromValue": "{0} arqyly köbırek",
  "Movies": "Filmder",
  "Name": "Aty",
  "Next": "Kelesı",
@@ -77,6 +80,7 @@
  "Studios": "Studialar",
  "Unplayed": "Oinatylmağan",
  "ValueMinutes": "{0} min",
+ "ValueSpecialEpisodeName": "Arnaiy - {0}",
  "Writer": "Senarişy",
  "Writers": "Senarişylar"
 }

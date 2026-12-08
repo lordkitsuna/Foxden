@@ -26,6 +26,7 @@
  "Directors": "Рэжысёры",
  "Editor": "Рэдактар",
  "Engineer": "Аўдыярэжысёр",
+ "Episodes": "Эпізоды",
  "Favorite": "Абранае",
  "Favorites": "Абранае",
  "Folders": "Тэчкі",
@@ -38,6 +39,7 @@
  "HeaderLibraries": "Медыятэкі",
  "HeaderMoreLikeThis": "Больш падобнага",
  "HeaderMyMedia": "Мае медыяфайлы",
+ "HeaderSeasons": "Сезоны",
  "HeaderUser": "Карыстальнік",
  "Home": "Галоўная",
  "Illustrator": "Ілюстратар",
@@ -57,6 +59,7 @@
  "Menu": "Меню",
  "MessageInvalidUser": "Няправільнае імя карыстальніка або пароль. Калі ласка, паспрабуйце яшчэ раз.",
  "Mixer": "Міксер",
+ "MoreFromValue": "Больш ад {0}",
  "Movies": "Фільмы",
  "Name": "Імя",
  "Next": "Далей",
@@ -92,6 +95,7 @@
  "Unknown": "Невядома",
  "Unplayed": "Непрайгранае",
  "ValueMinutes": "{0} хвілін",
+ "ValueSpecialEpisodeName": "Спецэпізод - {0}",
  "Writer": "Сцэнарыст",
  "Writers": "Сцэнарысты"
 }

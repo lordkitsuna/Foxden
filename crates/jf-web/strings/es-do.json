@@ -8,5 +8,6 @@
  "Genres": "Géneros",
  "HeaderContinueWatching": "Continuar Viendo",
  "Movies": "Películas",
- "Shows": "Series"
+ "Shows": "Series",
+ "ValueSpecialEpisodeName": "Especial - {0}"
 }

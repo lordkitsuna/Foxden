@@ -26,6 +26,7 @@
  "Directors": "Rendezők",
  "Editor": "Szerkesztő",
  "Engineer": "Hangmérnök",
+ "Episodes": "Epizódok",
  "Favorite": "Kedvenc",
  "Favorites": "Kedvencek",
  "Folders": "Mappák",
@@ -38,6 +39,7 @@
  "HeaderLibraries": "Médiatárak",
  "HeaderMoreLikeThis": "Több ehhez hasonló",
  "HeaderMyMedia": "Saját média",
+ "HeaderSeasons": "Évadok",
  "HeaderUser": "Felhasználó",
  "Home": "Kezdőlap",
  "Illustrator": "Illusztrátor",
@@ -57,6 +59,7 @@
  "Menu": "Menü",
  "MessageInvalidUser": "Érvénytelen felhasználónév vagy jelszó. Kérlek próbáld újra.",
  "Mixer": "Keverő",
+ "MoreFromValue": "Még több {0}",
  "Movies": "Filmek",
  "Name": "Név",
  "Next": "Következő",
@@ -92,6 +95,7 @@
  "Unknown": "Ismeretlen",
  "Unplayed": "Nem játszott",
  "ValueMinutes": "{0} perc",
+ "ValueSpecialEpisodeName": "Különkiadás – {0}",
  "Writer": "Író",
  "Writers": "Írók"
 }

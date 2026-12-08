@@ -17,5 +17,6 @@
  "HeaderContinueWatching": "Kontinye Kade",
  "HeaderMyMedia": "Medya Pa'm",
  "Movies": "Fim",
- "Shows": "Emisyon yo"
+ "Shows": "Emisyon yo",
+ "ValueSpecialEpisodeName": "Spesyal - {0}"
 }

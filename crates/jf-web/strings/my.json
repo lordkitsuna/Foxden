@@ -21,10 +21,12 @@
  "Director": "ဒါရိုက်တာ",
  "Directors": "ဒါရိုက်တာများ",
  "Engineer": "အသံဖမ်းအင်ဂျင်နီယာ",
+ "Episodes": "အပိုင်းများ",
  "Favorites": "အကြိုက်ဆုံးများ",
  "Folders": "ဖိုလ်ဒါများ",
  "Genres": "အမျိုးအစားများ",
  "HeaderContinueWatching": "ဆက်လက်ကြည့်ရှုပါ",
  "Movies": "ရုပ်ရှင်များ",
- "Shows": "ဇာတ်လမ်းတွဲများ"
+ "Shows": "ဇာတ်လမ်းတွဲများ",
+ "ValueSpecialEpisodeName": "အထူး- {0}"
 }

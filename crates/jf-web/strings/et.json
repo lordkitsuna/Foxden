@@ -26,6 +26,7 @@
  "Directors": "Lavastajad",
  "Editor": "Toimetaja",
  "Engineer": "Helitehnik",
+ "Episodes": "Episoodid",
  "Favorite": "Lemmik",
  "Favorites": "Lemmikud",
  "Folders": "Kaustad",
@@ -38,6 +39,7 @@
  "HeaderLibraries": "Meediakogud",
  "HeaderMoreLikeThis": "Veel sarnaseid",
  "HeaderMyMedia": "Minu meedia",
+ "HeaderSeasons": "Hooajad",
  "HeaderUser": "Kasutaja",
  "Home": "Avakuva",
  "Illustrator": "Illustreerija",
@@ -57,6 +59,7 @@
  "Menu": "Menüü",
  "MessageInvalidUser": "Vale kasutajanimi või parool. Palun proovi uuesti.",
  "Mixer": "Mikser",
+ "MoreFromValue": "Veel {0}",
  "Movies": "Filmid",
  "Name": "Nimi",
  "Next": "Järgmine",
@@ -92,6 +95,7 @@
  "Unknown": "Tundmatu",
  "Unplayed": "Esitamata",
  "ValueMinutes": "{0} min",
+ "ValueSpecialEpisodeName": "Eriepisood - {0}",
  "Writer": "Stsenarist",
  "Writers": "Stsenaristid"
 }

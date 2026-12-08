@@ -20,6 +20,7 @@
  "Descending": "उतरत्या क्रमात",
  "Director": "दिग्दर्शक",
  "Directors": "दिग्दर्शक",
+ "Episodes": "भाग",
  "Favorite": "आवडीचे",
  "Favorites": "आवडीचे",
  "Folders": "फोल्डर",
@@ -29,6 +30,7 @@
  "HeaderLibraries": "संग्रह",
  "HeaderMoreLikeThis": "यासारखे अजून",
  "HeaderMyMedia": "माझी माध्यमे",
+ "HeaderSeasons": "सीझन",
  "HeaderUser": "प्रयोक्ता",
  "Home": "मुख्य स्क्रीन",
  "ItemCount": "{0} वस्तू",
@@ -53,6 +55,7 @@
  "Studios": "स्टुडियो",
  "Unplayed": "प्ले न केलेले",
  "ValueMinutes": "{0} मिनिट",
+ "ValueSpecialEpisodeName": "विशेष - {0}",
  "Writer": "लेखक",
  "Writers": "लेखक"
 }

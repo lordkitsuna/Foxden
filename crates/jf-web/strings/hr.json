@@ -26,6 +26,7 @@
  "Directors": "Redatelji",
  "Editor": "Uređivač",
  "Engineer": "Zvučni inženjer",
+ "Episodes": "Epizode",
  "Favorite": "Omiljeni",
  "Favorites": "Favoriti",
  "Folders": "Mape",
@@ -38,6 +39,7 @@
  "HeaderLibraries": "Biblioteke",
  "HeaderMoreLikeThis": "Više ovakvih",
  "HeaderMyMedia": "Moji mediji",
+ "HeaderSeasons": "Sezone",
  "HeaderUser": "Korisnik",
  "Home": "Početna",
  "ItemCount": "{0} stavaka",
@@ -53,6 +55,7 @@
  "MarkPlayed": "Označi pogledan",
  "Menu": "Meni",
  "MessageInvalidUser": "Pogrešno korisničko ime ili lozinka. Molim, pokušajte ponovo.",
+ "MoreFromValue": "Više od {0}",
  "Movies": "Filmovi",
  "Name": "Naziv",
  "Next": "Slijedeće",
@@ -80,5 +83,6 @@
  "Studios": "Studija",
  "Unknown": "Nepoznato",
  "ValueMinutes": "{0} minuta",
+ "ValueSpecialEpisodeName": "Posebno - {0}",
  "Writer": "Pisac"
 }

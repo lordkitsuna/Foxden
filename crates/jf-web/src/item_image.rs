@@ -57,6 +57,11 @@ impl CardImage {
     }
 }
 
+/// The item's own primary image (an episode's still).
+pub fn own_primary(item: &BaseItemDto) -> Option<CardImage> {
+    own_tag(item, "Primary").map(|tag| image(item, &item.id, "Primary", tag))
+}
+
 /// A tall picture (posters): the item's primary, else its series'.
 pub fn portrait(item: &BaseItemDto) -> Option<CardImage> {
     if let Some(tag) = own_tag(item, "Primary") {
@@ -100,10 +105,19 @@ pub fn landscape(item: &BaseItemDto) -> Option<CardImage> {
     own_tag(item, "Primary").map(|tag| image(item, &item.id, "Primary", tag))
 }
 
-/// The backdrop of `item` itself (item pages).
+/// The backdrop of `item`, else of the item it takes one from (a
+/// season's or episode's series), for item pages.
 pub fn backdrop(item: &BaseItemDto) -> Option<CardImage> {
-    let tag = item.backdrop_image_tags.as_ref()?.first()?;
-    Some(image(item, &item.id, "Backdrop", tag))
+    if let Some(tag) = item
+        .backdrop_image_tags
+        .as_ref()
+        .and_then(|tags| tags.first())
+    {
+        return Some(image(item, &item.id, "Backdrop", tag));
+    }
+    let owner = item.parent_backdrop_item_id.as_ref()?;
+    let tag = item.parent_backdrop_image_tags.as_ref()?.first()?;
+    Some(image(item, owner, "Backdrop", tag))
 }
 
 /// The logo of `item`, else of the item it takes its logo from (an

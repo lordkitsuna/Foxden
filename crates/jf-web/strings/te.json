@@ -26,6 +26,7 @@
  "Directors": "దర్శకులు",
  "Editor": "సంపాదకుడు",
  "Engineer": "ధ్వని నిపుణుడు",
+ "Episodes": "ఎపిసోడ్లు",
  "Favorite": "ఇష్టమైన",
  "Favorites": "ఇష్టమైనవి",
  "Folders": "ఫోల్డర్లు",
@@ -38,6 +39,7 @@
  "HeaderLibraries": "గ్రంథాలయాలు",
  "HeaderMoreLikeThis": "మోర్ లైక్ దిస్",
  "HeaderMyMedia": "నా మీడియా",
+ "HeaderSeasons": "ఋతువులు",
  "HeaderUser": "వినియోగదారు",
  "Home": "హోమ్",
  "Illustrator": "చిత్రకారుడు",
@@ -57,6 +59,7 @@
  "Menu": "మెను",
  "MessageInvalidUser": "తప్పుడు వాడుకరిపేరు లేదా సంకేతపదం. దయచేసి మళ్ళీ ప్రయత్నించండి.",
  "Mixer": "మిక్సర్",
+ "MoreFromValue": "{0} నుండి మరిన్ని",
  "Movies": "సినిమాలు",
  "Name": "పేరు",
  "Next": "తరువాత",
@@ -92,6 +95,7 @@
  "Unknown": "తెలియదు",
  "Unplayed": "ప్రదర్శించబడలేదు",
  "ValueMinutes": "{0} నిమి",
+ "ValueSpecialEpisodeName": "ప్రత్యేక - {0}",
  "Writer": "రచయిత",
  "Writers": "రచయితలు"
 }

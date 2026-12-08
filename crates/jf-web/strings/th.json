@@ -26,5 +26,6 @@
  "ListPaging": "{0}-{1} จาก{2}",
  "Movies": "ภาพยนตร์",
  "Shows": "รายการ",
- "ValueMinutes": "{0} นาที"
+ "ValueMinutes": "{0} นาที",
+ "ValueSpecialEpisodeName": "พิเศษ - {0}"
 }

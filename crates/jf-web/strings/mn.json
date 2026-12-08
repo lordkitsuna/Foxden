@@ -26,6 +26,7 @@
  "Directors": "Найруулагчид",
  "Editor": "Засварлагч",
  "Engineer": "Дууны инженер",
+ "Episodes": "Ангиуд",
  "Favorite": "Дуртай",
  "Favorites": "Дуртай",
  "Folders": "Хавтасууд",
@@ -38,6 +39,7 @@
  "HeaderLibraries": "Сангууд",
  "HeaderMoreLikeThis": "Үүнтэй төстэй",
  "HeaderMyMedia": "Миний медиа",
+ "HeaderSeasons": "Цувралууд",
  "HeaderUser": "Хэрэглэгч",
  "Home": "Нүүр",
  "Illustrator": "Зураач",
@@ -55,6 +57,7 @@
  "Menu": "Цэс",
  "MessageInvalidUser": "Хэрэглэгчийн нэр эсвэл нууц үг буруу байна. Дахин оролдоно уу.",
  "Mixer": "Холигч",
+ "MoreFromValue": "Илүү {0}-ээс",
  "Movies": "Кинонууд",
  "Name": "Нэр",
  "Next": "Дараагийн",
@@ -89,6 +92,7 @@
  "Unknown": "Тодорхойгүй",
  "Unplayed": "Тоглуулаагүй",
  "ValueMinutes": "{0} мин",
+ "ValueSpecialEpisodeName": "Онцгой - {0}",
  "Writer": "Зохиогч",
  "Writers": "Зохиогчид"
 }

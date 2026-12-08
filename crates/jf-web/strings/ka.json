@@ -22,5 +22,6 @@
  "Genres": "ჟანრები",
  "HeaderContinueWatching": "ყურების გაგრძელება",
  "Movies": "ფილმები",
- "Shows": "სერიალები"
+ "Shows": "სერიალები",
+ "ValueSpecialEpisodeName": "სპეციალური - {0}"
 }

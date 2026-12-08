@@ -26,6 +26,7 @@
  "Directors": "Режисери",
  "Editor": "Уредник",
  "Engineer": "Звучни инжењер",
+ "Episodes": "Епизоде",
  "Favorite": "Омиљено",
  "Favorites": "Омиљено",
  "Folders": "Фасцикле",
@@ -38,6 +39,7 @@
  "HeaderLibraries": "Библиотеке",
  "HeaderMoreLikeThis": "Више оваквих",
  "HeaderMyMedia": "Моји медији",
+ "HeaderSeasons": "Сезоне",
  "HeaderUser": "Корисник",
  "Home": "Почетна",
  "Illustrator": "Илустратор",
@@ -57,6 +59,7 @@
  "Menu": "Мени",
  "MessageInvalidUser": "Погрешно корисничко име или лозинка. Покушајте поново.",
  "Mixer": "Миксер",
+ "MoreFromValue": "Више од {0}",
  "Movies": "Филмови",
  "Name": "Назив",
  "Next": "Следеће",
@@ -92,6 +95,7 @@
  "Unknown": "Непознато",
  "Unplayed": "Нерепродуковано",
  "ValueMinutes": "{0} минута",
+ "ValueSpecialEpisodeName": "Специјал - {0}",
  "Writer": "Писац",
  "Writers": "Писци"
 }

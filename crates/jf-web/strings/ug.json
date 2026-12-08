@@ -8,5 +8,6 @@
  "Genres": "ئۇسلۇبلار",
  "HeaderContinueWatching": "داۋاملىق كۆرۈش",
  "Movies": "فىلىملەر",
- "Shows": "پروگراممىلار"
+ "Shows": "پروگراممىلار",
+ "ValueSpecialEpisodeName": "خاسلىق - {0}"
 }

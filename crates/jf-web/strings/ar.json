@@ -26,6 +26,7 @@
  "Directors": "المخرجون",
  "Editor": "المحرر",
  "Engineer": "مهندس صوت",
+ "Episodes": "الحلقات",
  "Favorite": "المفضلة",
  "Favorites": "المفضلة",
  "Folders": "المجلدات",
@@ -38,6 +39,7 @@
  "HeaderLibraries": "المكتبات",
  "HeaderMoreLikeThis": "أعمال مشابهة",
  "HeaderMyMedia": "مكتبتي",
+ "HeaderSeasons": "المواسم",
  "HeaderUser": "المستخدم",
  "Home": "الصفحة الرئيسية",
  "Illustrator": "الرسام",
@@ -57,6 +59,7 @@
  "Menu": "القائمة",
  "MessageInvalidUser": "اسم المستخدم أو كلمة السر غير صحيحة. الرجاء المحاولة مرة أخرى.",
  "Mixer": "خلاط",
+ "MoreFromValue": "المزيد من {0}",
  "Movies": "الأفلام",
  "Name": "اسم",
  "Next": "التالي",
@@ -92,6 +95,7 @@
  "Unknown": "غير معروف",
  "Unplayed": "لم يتم تشغيله",
  "ValueMinutes": "{0} دقيقة/دقائق",
+ "ValueSpecialEpisodeName": "حلقة خاصه - {0}",
  "Writer": "الكاتب",
  "Writers": "الكتاب"
 }

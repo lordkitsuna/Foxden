@@ -109,14 +109,22 @@ pub fn ItemActions(state: ActionState) -> impl IntoView {
     view! { <div class="actions">{play} {played} {favorite}</div> }
 }
 
-/// A round toggle that posts the opposite of `on` to `action`.
+/// A round toggle that posts the opposite of `on` to `action`, then
+/// returns to `next` (a path below `/web/`; else the item's page).
 #[component]
-fn MarkForm(action: String, on: bool, title: &'static str, icon: IconName) -> impl IntoView {
+pub fn MarkForm(
+    action: String,
+    on: bool,
+    title: &'static str,
+    icon: IconName,
+    #[prop(optional_no_strip)] next: Option<String>,
+) -> impl IntoView {
     let pressed = if on { "true" } else { "false" };
-    let next = if on { "false" } else { "true" };
+    let value = if on { "false" } else { "true" };
     view! {
         <form method="post" action=action data-in-place="">
-            <input type="hidden" name="value" value=next/>
+            <input type="hidden" name="value" value=value/>
+            {next.map(|next| view! { <input type="hidden" name="next" value=next/> })}
             <button class="round-button" type="submit" title=title aria-label=title aria-pressed=pressed>
                 <Icon name=icon/>
             </button>

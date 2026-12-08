@@ -3473,3 +3473,26 @@ commit hashes here; `git log --oneline` has them.
   (`jf_web::keep_api_extensions`, docs/pitfalls.md).
 - Demo: NFO cast and crew with invented names and generated portraits
   (`.agent-tmp/web/demo-cast.py`), two special features for Heat.
+
+## P15.8b TV details pages
+
+- Series and seasons open as item pages (`jf_web::item_link`: other
+  folders still list their contents until P15.8c/d); cards follow.
+- Series pages: next up (`/Shows/NextUp?SeriesId=`), seasons as a grid
+  with the years their episodes aired, directors and writers gathered
+  from the episodes (`episode_credits::EpisodeCredits`: most episodes
+  first, at most 8) when the series has none of its own.
+- Season pages: the series as a link (its logo when it has one), the
+  episode list (`episode_list`: still, "2. Name", run time and year,
+  overview clamped, a played toggle returning to the season via
+  `next`), the episodes' directors and writers.
+- Episode pages: series and season links above "2. Name", the still in
+  place of the poster, the series' backdrop, "More from Season 1" with
+  the episodes' own stills (`wide_card::CardArt::Own`).
+- `item_name::display_name` (jellyfin-web's `getDisplayName`: "S1:E2 -
+  Name", "2. Name", "Special - Name"), now also on wide cards;
+  `item_sections` loads the TV lists (`tv_rows::TvLists`, `TvRows`).
+- Measured: a 500-episode series page in 70-90 ms with its crew read
+  from all episodes (docs/performance.md), so no `/rs/` route.
+- Demo: Night Shift has two seasons with episode NFOs, stills and
+  guest stars (`.agent-tmp/web/demo-tv.py`); "Long Run" has 500 episodes.

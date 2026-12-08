@@ -26,6 +26,7 @@
  "Directors": "Režiserji",
  "Editor": "Urednik",
  "Engineer": "Tonski mojster",
+ "Episodes": "Epizode",
  "Favorite": "Priljubljeno",
  "Favorites": "Priljubljeno",
  "Folders": "Mape",
@@ -38,6 +39,7 @@
  "HeaderLibraries": "Knjižnice",
  "HeaderMoreLikeThis": "Podobno",
  "HeaderMyMedia": "Moja predstavnost",
+ "HeaderSeasons": "Sezone",
  "HeaderUser": "Uporabnik",
  "Home": "Domov",
  "Illustrator": "Ilustrator",
@@ -57,6 +59,7 @@
  "Menu": "Meni",
  "MessageInvalidUser": "Napačno uporabniško ime ali geslo. Prosimo poskusite znova.",
  "Mixer": "Mešalnik",
+ "MoreFromValue": "Več od {0}",
  "Movies": "Filmi",
  "Name": "Ime",
  "Next": "Naslednji",
@@ -92,6 +95,7 @@
  "Unknown": "Neznano",
  "Unplayed": "Nepredvajano",
  "ValueMinutes": "{0} minut",
+ "ValueSpecialEpisodeName": "Posebna epizoda - {0}",
  "Writer": "Scenarij",
  "Writers": "Scenarij"
 }

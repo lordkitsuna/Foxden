@@ -26,6 +26,7 @@
  "Directors": "Режиссёры",
  "Editor": "Редактор",
  "Engineer": "Инженер звукозаписи",
+ "Episodes": "Эпизоды",
  "Favorite": "Избранный",
  "Favorites": "Избранное",
  "Folders": "Папки",
@@ -38,6 +39,7 @@
  "HeaderLibraries": "Медиатеки",
  "HeaderMoreLikeThis": "Похожее",
  "HeaderMyMedia": "Мои медиатеки",
+ "HeaderSeasons": "Сезоны",
  "HeaderUser": "Пользователь",
  "Home": "Главная",
  "Illustrator": "Иллюстратор",
@@ -57,6 +59,7 @@
  "Menu": "Меню",
  "MessageInvalidUser": "Недопустимое имя пользователя или пароль. Повторите попытку.",
  "Mixer": "Миксер",
+ "MoreFromValue": "Ещё в {0}",
  "Movies": "Фильмы",
  "Name": "Имя",
  "Next": "Следующее",
@@ -92,6 +95,7 @@
  "Unknown": "Неизвестно",
  "Unplayed": "Невоспроизведённое",
  "ValueMinutes": "{0} мин",
+ "ValueSpecialEpisodeName": "Спецэпизод - {0}",
  "Writer": "Сценарист",
  "Writers": "Сценаристы"
 }

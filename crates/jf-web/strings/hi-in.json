@@ -28,5 +28,6 @@
  "ListPaging": "{2} का {0}-{1}",
  "Movies": "फ़िल्म",
  "Shows": "शो",
- "Unknown": "अज्ञात"
+ "Unknown": "अज्ञात",
+ "ValueSpecialEpisodeName": "विशेष - {0}"
 }

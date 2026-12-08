@@ -21,6 +21,7 @@
  "Director": "Direktor",
  "Directors": "Mga direktor",
  "Engineer": "Inhinyerong pantunog",
+ "Episodes": "Mga episode",
  "Favorite": "Paborito",
  "Favorites": "Mga Paborito",
  "Folders": "Mga Folder",
@@ -32,6 +33,7 @@
  "HeaderLibraries": "Mga Library",
  "HeaderMoreLikeThis": "Higit pang Tulad nito",
  "HeaderMyMedia": "Aking Media",
+ "HeaderSeasons": "Mga Season",
  "HeaderUser": "user",
  "Home": "Home",
  "ItemCount": "{0} mga item",
@@ -48,6 +50,7 @@
  "Menu": "Menu",
  "MessageInvalidUser": "Di-wastong username o password. Pakisubukang muli.",
  "Mixer": "Mixer",
+ "MoreFromValue": "Higit pa mula sa {0}",
  "Movies": "Mga Pelikula",
  "Name": "Pangalan",
  "Next": "Susunod",
@@ -78,6 +81,7 @@
  "Unknown": "Hindi killala",
  "Unplayed": "Hindi na-play",
  "ValueMinutes": "{0} (na) minuto",
+ "ValueSpecialEpisodeName": "Espesyal - {0}",
  "Writer": "Manunulat",
  "Writers": "Mga manunulat"
 }

@@ -25,6 +25,7 @@ Director
 Directors
 Editor
 Engineer
+Episodes
 Favorite
 Favorites
 Folders
@@ -37,6 +38,7 @@ HeaderGuestCast
 HeaderLibraries
 HeaderMoreLikeThis
 HeaderMyMedia
+HeaderSeasons
 HeaderUser
 Home
 Illustrator
@@ -56,6 +58,7 @@ MarkPlayed
 Menu
 MessageInvalidUser
 Mixer
+MoreFromValue
 Movies
 Name
 Next
@@ -91,5 +94,6 @@ Translator
 Unknown
 Unplayed
 ValueMinutes
+ValueSpecialEpisodeName
 Writer
 Writers

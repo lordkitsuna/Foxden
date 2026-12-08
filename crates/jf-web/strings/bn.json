@@ -11,5 +11,6 @@
  "Genres": "ধরণ",
  "HeaderContinueWatching": "দেখতে থাকুন",
  "Movies": "চলচ্চিত্রসমূহ",
- "Shows": "শো সমূহ"
+ "Shows": "শো সমূহ",
+ "ValueSpecialEpisodeName": "বিশেষ পর্ব - {0}"
 }

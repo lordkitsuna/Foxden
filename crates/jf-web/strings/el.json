@@ -26,6 +26,7 @@
  "Directors": "Σκηνοθέτες",
  "Editor": "Εκδότης",
  "Engineer": "Μηχανικός ήχου",
+ "Episodes": "Επεισόδια",
  "Favorite": "Αγαπημένο",
  "Favorites": "Αγαπημένα",
  "Folders": "Φάκελοι",
@@ -38,6 +39,7 @@
  "HeaderLibraries": "Βιβλιοθήκες",
  "HeaderMoreLikeThis": "Περισσότερα Σαν Αυτό",
  "HeaderMyMedia": "Τα Πολυμέσα μου",
+ "HeaderSeasons": "Σεζόν",
  "HeaderUser": "Χρήστης",
  "Home": "Αρχική",
  "Illustrator": "Εικονογράφος",
@@ -57,6 +59,7 @@
  "Menu": "Μενού",
  "MessageInvalidUser": "Μη έγκυρο όνομα ή κωδικός. Παρακαλώ προσπαθήστε ξανά.",
  "Mixer": "Μικτής",
+ "MoreFromValue": "Περισσότερα από {0}",
  "Movies": "Ταινίες",
  "Name": "Όνομα",
  "Next": "Επόμενο",
@@ -92,6 +95,7 @@
  "Unknown": "Άγνωστο",
  "Unplayed": "Δεν παίχθηκε",
  "ValueMinutes": "{0} λεπτά",
+ "ValueSpecialEpisodeName": "Σπέσιαλ - {0}",
  "Writer": "Συγγραφέας",
  "Writers": "Συγγραφείς"
 }

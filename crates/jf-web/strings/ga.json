@@ -26,6 +26,7 @@
  "Directors": "Stiúrthóirí",
  "Editor": "Eagarthóir",
  "Engineer": "Innealtóir fuaime",
+ "Episodes": "Eipeasóidí",
  "Favorite": "An ceann is fearr leat",
  "Favorites": "Ceanáin",
  "Folders": "Fillteáin",
@@ -38,6 +39,7 @@
  "HeaderLibraries": "Leabharlanna",
  "HeaderMoreLikeThis": "Níos mó cosúil leis seo",
  "HeaderMyMedia": "Mo Mheáin",
+ "HeaderSeasons": "Séasúir",
  "HeaderUser": "Úsáideoir",
  "Home": "Baile",
  "Illustrator": "Maisitheoir",
@@ -57,6 +59,7 @@
  "Menu": "Clár",
  "MessageInvalidUser": "Ainm úsáideora nó pasfhocal neamhbhailí. Bain triail eile as.",
  "Mixer": "Meascthóir",
+ "MoreFromValue": "Tuilleadh ó {0}",
  "Movies": "Scannáin",
  "Name": "Ainm",
  "Next": "Ar Aghaidh",
@@ -92,6 +95,7 @@
  "Unknown": "Neamhaithnid",
  "Unplayed": "Gan seoladh",
  "ValueMinutes": "{0} nóiméad",
+ "ValueSpecialEpisodeName": "Speisialta - {0}",
  "Writer": "Scríbhneoir",
  "Writers": "Scríbhneoirí"
 }

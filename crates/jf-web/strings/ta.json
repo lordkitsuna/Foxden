@@ -26,6 +26,7 @@
  "Directors": "இயக்குநர்கள்",
  "Editor": "ஆசிரியர்",
  "Engineer": "ஒலி பொறியாளர்",
+ "Episodes": "அத்தியாயங்கள்",
  "Favorite": "பிடித்தது",
  "Favorites": "பிடித்தவை",
  "Folders": "கோப்புறைகள்",
@@ -38,6 +39,7 @@
  "HeaderLibraries": "நூலகங்கள்",
  "HeaderMoreLikeThis": "இது போன்றது",
  "HeaderMyMedia": "எனது மீடியா",
+ "HeaderSeasons": "பருவங்கள்",
  "HeaderUser": "பயனர்",
  "Home": "முகப்பு",
  "Illustrator": "சித்திரக்காரர்",
@@ -57,6 +59,7 @@
  "Menu": "பட்டியல்",
  "MessageInvalidUser": "தவறான பயனர்பெயர் அல்லது கடவுச்சொல். தயவுசெய்து மீண்டும் முயற்சி செய்க.",
  "Mixer": "மிக்சர்",
+ "MoreFromValue": "{0} இலிருந்து மேலும்",
  "Movies": "திரைப்படங்கள்",
  "Name": "பெயர்",
  "Next": "அடுத்தது",
@@ -92,6 +95,7 @@
  "Unknown": "தெரியவில்லை",
  "Unplayed": "காட்டப்படாதது",
  "ValueMinutes": "{0} நிமிடம்",
+ "ValueSpecialEpisodeName": "சிறப்பு - {0}",
  "Writer": "எழுத்தாளர்",
  "Writers": "எழுத்தாளர்கள்"
 }

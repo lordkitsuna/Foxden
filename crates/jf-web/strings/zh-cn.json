@@ -26,6 +26,7 @@
  "Directors": "导演",
  "Editor": "编辑",
  "Engineer": "录音师",
+ "Episodes": "剧集",
  "Favorite": "我的最爱",
  "Favorites": "我的最爱",
  "Folders": "文件夹",
@@ -38,6 +39,7 @@
  "HeaderLibraries": "媒体库",
  "HeaderMoreLikeThis": "更多类似的",
  "HeaderMyMedia": "我的媒体",
+ "HeaderSeasons": "季",
  "HeaderUser": "用户",
  "Home": "首页",
  "Illustrator": "插画师",
@@ -57,6 +59,7 @@
  "Menu": "菜单图",
  "MessageInvalidUser": "用户名或密码不可用。请重试。",
  "Mixer": "混音师",
+ "MoreFromValue": "更多来自 {0}",
  "Movies": "电影",
  "Name": "名称",
  "Next": "下一个",
@@ -92,6 +95,7 @@
  "Unknown": "未知",
  "Unplayed": "未播放",
  "ValueMinutes": "{0} 分钟",
+ "ValueSpecialEpisodeName": "特典 - {0}",
  "Writer": "编剧",
  "Writers": "作者"
 }

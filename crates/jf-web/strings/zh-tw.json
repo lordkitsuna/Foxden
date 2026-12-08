@@ -26,6 +26,7 @@
  "Directors": "導演",
  "Editor": "編輯",
  "Engineer": "聲音工程師",
+ "Episodes": "劇集",
  "Favorite": "加到最愛",
  "Favorites": "我的最愛",
  "Folders": "資料夾",
@@ -38,6 +39,7 @@
  "HeaderLibraries": "媒體庫",
  "HeaderMoreLikeThis": "更多類似的",
  "HeaderMyMedia": "我的媒體",
+ "HeaderSeasons": "季數",
  "HeaderUser": "使用者",
  "Home": "首頁",
  "Illustrator": "插圖家",
@@ -57,6 +59,7 @@
  "Menu": "選單",
  "MessageInvalidUser": "錯誤的使用者名稱或密碼，請重試。",
  "Mixer": "混音師",
+ "MoreFromValue": "更多來自 {0}",
  "Movies": "電影",
  "Name": "名稱",
  "Next": "下一個",
@@ -92,6 +95,7 @@
  "Unknown": "未知",
  "Unplayed": "尚未播放",
  "ValueMinutes": "{0} 分",
+ "ValueSpecialEpisodeName": "特輯 - {0}",
  "Writer": "編劇",
  "Writers": "作者"
 }

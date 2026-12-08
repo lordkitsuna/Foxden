@@ -1,8 +1,9 @@
 //! An item's page, as jellyfin-web's details page shows it: the hero
 //! (backdrop, poster, name, facts, actions), the details (overview,
 //! genres, people, links), the player island for videos (until P15.9),
-//! cast and crew, special features and more like this. Folders lead to
-//! their contents.
+//! a series' next up and seasons, a season's episodes, an episode's
+//! season, cast and crew, special features and more like this. Folders
+//! without a page of their own lead to their contents.
 
 use axum::extract::Path;
 use axum::extract::State;
@@ -26,6 +27,7 @@ use crate::item_actions::ActionState;
 use crate::item_details;
 use crate::item_details::ItemDetails;
 use crate::item_hero::ItemHero;
+use crate::item_link;
 use crate::item_row::ItemRow;
 use crate::item_sections::ItemSections;
 use crate::page_error::PageError;
@@ -37,6 +39,7 @@ use crate::poster_card::PosterCard;
 use crate::shell_data::Section;
 use crate::shell_data::ShellData;
 use crate::translations::Translations;
+use crate::tv_rows::TvRows;
 use crate::user_data_change;
 use crate::video_player::PlaybackTarget;
 use crate::video_player::VideoPlayer;
@@ -55,7 +58,7 @@ pub async fn show(
     let shell = ShellData::load(&state.api, &caller).await?;
     let shell = shell.in_section(Section::Other);
     let item: BaseItemDto = state.api.get(&caller, &format!("/Items/{id}")).await?;
-    if item.is_folder == Some(true) {
+    if !item_link::has_details_page(&item) {
         return Ok(Redirect::to(&caller.base().web(&format!("library/{id}"))).into_response());
     }
     let sections = ItemSections::load(&state.api, &caller, &item).await?;
@@ -73,26 +76,22 @@ pub async fn show(
     };
     let title = item.name.clone().unwrap_or_default();
     let actions = ActionState::from_item(&item, target.is_some());
-    let rows = item_details::detail_rows(&item);
+    let rows = item_details::detail_rows(&item, sections.tv.credits.as_ref());
     let people = People::from_item(&item);
+    let ItemSections {
+        special_features,
+        similar,
+        tv,
+    } = sections;
     let body = move || {
-        let text = expect_context::<Translations>();
         view! {
             <AppShell shell=shell>
                 <ItemHero item=item.clone() actions=actions/>
                 <ItemDetails item=item rows=rows/>
                 {target.map(|target| view! { <div class="player-wrap" id="player"><VideoPlayer target=target/></div> })}
+                <TvRows lists=tv/>
                 <PeopleRows people=people/>
-                {(!sections.special_features.is_empty()).then(|| view! {
-                    <ItemRow title=text.get("SpecialFeatures").to_owned()>
-                        {sections.special_features.into_iter().map(|item| view! { <WideCard item=item/> }).collect_view()}
-                    </ItemRow>
-                })}
-                {(!sections.similar.is_empty()).then(|| view! {
-                    <ItemRow title=text.get("HeaderMoreLikeThis").to_owned()>
-                        {sections.similar.into_iter().map(|item| view! { <PosterCard item=item/> }).collect_view()}
-                    </ItemRow>
-                })}
+                <ExtraRows special_features=special_features similar=similar/>
             </AppShell>
         }
     };
@@ -103,6 +102,27 @@ pub async fn show(
         hydration,
     };
     Ok(page_shell::render(page, body))
+}
+
+/// The special features and more like this rows.
+#[component]
+fn ExtraRows(special_features: Vec<BaseItemDto>, similar: Vec<BaseItemDto>) -> impl IntoView {
+    let text = expect_context::<Translations>();
+    let specials = (!special_features.is_empty()).then(|| {
+        view! {
+            <ItemRow title=text.get("SpecialFeatures").to_owned()>
+                {special_features.into_iter().map(|item| view! { <WideCard item=item/> }).collect_view()}
+            </ItemRow>
+        }
+    });
+    let similar = (!similar.is_empty()).then(|| {
+        view! {
+            <ItemRow title=text.get("HeaderMoreLikeThis").to_owned()>
+                {similar.into_iter().map(|item| view! { <PosterCard item=item/> }).collect_view()}
+            </ItemRow>
+        }
+    });
+    view! { {specials} {similar} }
 }
 
 /// An item's people as jellyfin-web splits them: guest stars apart from

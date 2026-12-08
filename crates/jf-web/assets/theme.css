@@ -213,6 +213,23 @@ leptos-island, leptos-children { display: contents; }
 .hero .logo-title { margin-bottom: 14px; }
 .hero .logo { width: auto; max-width: min(420px, 80vw); max-height: 150px; object-fit: contain; filter: drop-shadow(0 4px 18px rgb(0 0 0 / 0.6)); }
 .original-title { margin: -6px 0 12px; color: var(--muted); font-size: 1.05rem; }
+.parent-name { display: inline-block; margin-bottom: 8px; font-size: 1.15rem; font-weight: 650; color: #d5dae3; }
+.parent-name:hover { color: var(--fg); }
+.parent-name .logo { max-height: 90px; max-width: min(300px, 70vw); }
+.season-name { display: block; margin-bottom: 4px; color: var(--muted); font-weight: 550; }
+.season-name:hover { color: var(--fg); }
+.hero .poster.still { width: min(420px, 40vw); aspect-ratio: 16/9; object-fit: cover; }
+.hero:has(.still) { min-height: 0; }
+.poster-grid.seasons { --card: 160px; }
+.episode-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-width: 1100px; }
+.episode { display: grid; grid-template-columns: 220px 1fr auto; gap: 18px; align-items: start; padding: 10px; border-radius: var(--radius); transition: background 0.15s; }
+.episode:hover { background: var(--bg-raised); }
+.episode .card .image { border-radius: 8px; }
+.episode-text { min-width: 0; }
+.episode-text h3 { margin: 2px 0 4px; font-size: 1.02rem; font-weight: 600; }
+.episode-text h3 a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.episode-text .facts-line { margin-bottom: 6px; font-size: 0.85rem; }
+.episode-overview { margin: 0; color: #c3c9d4; font-size: 0.9rem; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .facts-line { align-items: center; }
 .rating-box { padding: 0 6px; border: 1px solid rgb(255 255 255 / 0.35); border-radius: 4px; font-size: 0.8rem; line-height: 1.5; }
 .stars { color: #f5c518; }
@@ -258,6 +275,10 @@ form[action$="/favorite"] .round-button[aria-pressed="true"] { background: rgb(2
   .scroller { --column: 140px; gap: 12px; }
   .scroller:has(.person) { --column: 112px; }
   .scroller:has(.wide) { --column: 240px; }
+  .hero .poster.still { width: 100%; }
+  .episode { grid-template-columns: 120px 1fr auto; gap: 10px; padding: 8px 0; }
+  .episode .round-button { width: 36px; height: 36px; }
+  .episode-overview { -webkit-line-clamp: 2; }
 }
 
 /* Sign-in */

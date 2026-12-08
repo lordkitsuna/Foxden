@@ -26,6 +26,7 @@
  "Directors": "Режисери",
  "Editor": "Уредувач",
  "Engineer": "Звучен инжинер",
+ "Episodes": "Епизоди",
  "Favorite": "Омилено",
  "Favorites": "Омилени",
  "Folders": "Папки",
@@ -39,5 +40,6 @@
  "HeaderMoreLikeThis": "Повеќе како ова",
  "HeaderMyMedia": "Мои содржини",
  "Movies": "Филмови",
- "Shows": "Серии"
+ "Shows": "Серии",
+ "ValueSpecialEpisodeName": "Специјално - {0}"
 }

@@ -21,6 +21,7 @@
  "Director": "Rejissor",
  "Directors": "Rejissorlar",
  "Engineer": "Yozuvchi muhandis",
+ "Episodes": "Epizodlar",
  "Favorite": "Sevimlilar",
  "Favorites": "Sevimlilar",
  "Folders": "Jildlar",
@@ -32,9 +33,11 @@
  "HeaderLibraries": "Media kutubxonalar",
  "HeaderMoreLikeThis": "Shunga o'xshash",
  "HeaderMyMedia": "Mening media-ma'lumotlarim",
+ "HeaderSeasons": "Fasllar",
  "HeaderUser": "Foydalanuvchi",
  "Home": "Asosiy",
  "ItemCount": "{0} ta element(lar)",
  "Movies": "Kinolar",
- "Shows": "Teleko'rsatuv"
+ "Shows": "Teleko'rsatuv",
+ "ValueSpecialEpisodeName": "Maxsus qism – {0}"
 }

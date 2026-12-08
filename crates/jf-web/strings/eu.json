@@ -26,6 +26,7 @@
  "Directors": "Zuzendariak",
  "Editor": "Editorea",
  "Engineer": "Soinu-ingeniaria",
+ "Episodes": "Kapituluak",
  "Favorite": "Gogokoa",
  "Favorites": "Gogokoak",
  "Folders": "Karpetak",
@@ -38,6 +39,7 @@
  "HeaderLibraries": "Liburutegiak",
  "HeaderMoreLikeThis": "Hau bezalakoa",
  "HeaderMyMedia": "Nire edukiak",
+ "HeaderSeasons": "Denboraldiak",
  "HeaderUser": "Erabiltzailea",
  "Home": "Hasiera",
  "Illustrator": "Ilustratzailea",
@@ -57,6 +59,7 @@
  "Menu": "Menua",
  "MessageInvalidUser": "Erabiltzailea edo pasahitza baliogabeak. Mesedez, saiatu berriro.",
  "Mixer": "Nahasgailua",
+ "MoreFromValue": "{0}(r)en beste batzuk",
  "Movies": "Filmak",
  "Name": "Izena",
  "Next": "Hurrengoa",
@@ -92,6 +95,7 @@
  "Unknown": "Ezezaguna",
  "Unplayed": "Kopiatu gabe",
  "ValueMinutes": "{0} min",
+ "ValueSpecialEpisodeName": "Berezia - {0}",
  "Writer": "Idazlea",
  "Writers": "Idazleak"
 }

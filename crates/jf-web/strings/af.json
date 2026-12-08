@@ -26,6 +26,7 @@
  "Directors": "Ressigeurs",
  "Editor": "Redigeerder",
  "Engineer": "Klankingenieur",
+ "Episodes": "Episodes",
  "Favorite": "Gunstelling",
  "Favorites": "Gunstelinge",
  "Folders": "Lêergidse",
@@ -38,6 +39,7 @@
  "HeaderLibraries": "Versamelings",
  "HeaderMoreLikeThis": "Meer Soos Hierdie",
  "HeaderMyMedia": "My Media",
+ "HeaderSeasons": "Reekse",
  "HeaderUser": "Verbruiker",
  "Home": "Huis",
  "Illustrator": "Illustreerder",
@@ -49,5 +51,6 @@
  "Shows": "Televisie Reekse",
  "Unplayed": "Ongespeel",
  "ValueMinutes": "{0} minute",
+ "ValueSpecialEpisodeName": "Spesiale - {0}",
  "Writer": "Skrywer"
 }

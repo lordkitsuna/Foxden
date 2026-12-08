@@ -1,5 +1,5 @@
-//! `PosterCard`: an item's primary image, name and year, linking to the
-//! item's page (folders: their contents).
+//! `PosterCard`: an item's primary image, name and year (or a line of the
+//! page's own), linking to the item's page (folders: their contents).
 
 use jf_model::generated::objects::BaseItemDto;
 use leptos::prelude::*;
@@ -8,6 +8,7 @@ use crate::card_picture;
 use crate::card_picture::CardPicture;
 use crate::card_picture::Loading;
 use crate::item_image;
+use crate::item_link;
 use crate::translations::Translations;
 
 /// One card of a poster grid.
@@ -15,8 +16,8 @@ use crate::translations::Translations;
 pub fn PosterCard(
     item: BaseItemDto,
     #[prop(optional_no_strip)] href: Option<String>,
+    #[prop(optional_no_strip)] subtitle: Option<String>,
 ) -> impl IntoView {
-    let id = item.id.to_string();
     let aspect = item.primary_image_aspect_ratio.unwrap_or(2.0 / 3.0);
     let image = item_image::portrait(&item);
     let placeholder = image
@@ -25,16 +26,10 @@ pub fn PosterCard(
         .unwrap_or_default();
     let marks = card_marks(&item);
     let is_folder = item.is_folder == Some(true);
-    let href = href.unwrap_or_else(|| {
-        if is_folder {
-            format!("web/library/{id}")
-        } else {
-            format!("web/item/{id}")
-        }
-    });
+    let href = href.unwrap_or_else(|| item_link::href(&item));
     let class = if is_folder { "card" } else { "card playable" };
     let name = item.name.clone().unwrap_or_default();
-    let year = item.production_year.map(|year| year.to_string());
+    let year = subtitle.or_else(|| item.production_year.map(|year| year.to_string()));
     view! {
         <a class=class href=href>
             <div class="image" style=format!("--aspect:{aspect:.4};background-color:{placeholder}")>

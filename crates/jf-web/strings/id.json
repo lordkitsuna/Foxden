@@ -26,6 +26,7 @@
  "Directors": "Direktur",
  "Editor": "Editor",
  "Engineer": "Teknisi suara",
+ "Episodes": "Semua episode",
  "Favorite": "Favorit",
  "Favorites": "Favorit",
  "Folders": "Folder",
@@ -38,6 +39,7 @@
  "HeaderLibraries": "Pustaka",
  "HeaderMoreLikeThis": "Lainnya Seperti Ini",
  "HeaderMyMedia": "Media Saya",
+ "HeaderSeasons": "Musim",
  "HeaderUser": "Pengguna",
  "Home": "Home",
  "Illustrator": "Ilustrator",
@@ -57,6 +59,7 @@
  "Menu": "Menu",
  "MessageInvalidUser": "Username atau passwotd tidak valid. Coba lagi mblo.",
  "Mixer": "Pencampur",
+ "MoreFromValue": "Lebih Dari {0}",
  "Movies": "Film",
  "Name": "Nama",
  "Next": "Berikutnya",
@@ -92,6 +95,7 @@
  "Unknown": "Tidak Dikenal",
  "Unplayed": "Belum dimainkan",
  "ValueMinutes": "{0} menit",
+ "ValueSpecialEpisodeName": "Spesial - {0}",
  "Writer": "Penulis",
  "Writers": "Penulis"
 }

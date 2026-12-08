@@ -1,6 +1,6 @@
 //! `WideCard`: a landscape card for Continue Watching and Next Up: the
 //! item's wide picture, how far it was watched, and for episodes the
-//! series name over "S1:E2 · name".
+//! series name over "S1:E2 - name" (jellyfin-web's display name).
 
 use jf_model::generated::enums::BaseItemKind;
 use jf_model::generated::objects::BaseItemDto;
@@ -10,12 +10,29 @@ use crate::card_picture;
 use crate::card_picture::CardPicture;
 use crate::card_picture::Loading;
 use crate::item_image;
+use crate::item_name;
+use crate::item_name::ParentInfo;
+use crate::translations::Translations;
+
+/// Which picture a wide card shows for an episode.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum CardArt {
+    /// jellyfin-web's default: the series' thumb before the episode's
+    /// still (Continue Watching, Next Up).
+    #[default]
+    Inherited,
+    /// The episode's own still first (episodes of one season).
+    Own,
+}
 
 /// One landscape card.
 #[component]
-pub fn WideCard(item: BaseItemDto) -> impl IntoView {
+pub fn WideCard(item: BaseItemDto, #[prop(optional)] art: CardArt) -> impl IntoView {
     let href = format!("web/item/{}", item.id);
-    let image = item_image::landscape(&item);
+    let own = (art == CardArt::Own)
+        .then(|| item_image::own_primary(&item))
+        .flatten();
+    let image = own.or_else(|| item_image::landscape(&item));
     let placeholder = image
         .as_ref()
         .and_then(|image| image.placeholder.clone())
@@ -26,16 +43,10 @@ pub fn WideCard(item: BaseItemDto) -> impl IntoView {
         .and_then(|data| data.played_percentage)
         .filter(|percent| *percent > 0.0)
         .map(|percent| view! { <span class="progress"><span style=format!("width:{percent:.1}%")></span></span> });
-    let name = item.name.clone().unwrap_or_default();
+    let text = expect_context::<Translations>();
+    let name = item_name::display_name(&item, ParentInfo::Include, text);
     let (title, subtitle) = if item.r#type == BaseItemKind::Episode {
-        let number = match (item.parent_index_number, item.index_number) {
-            (Some(season), Some(episode)) => format!("S{season}:E{episode} · "),
-            _ => String::new(),
-        };
-        (
-            item.series_name.unwrap_or_default(),
-            Some(format!("{number}{name}")),
-        )
+        (item.series_name.unwrap_or_default(), Some(name))
     } else {
         (name, item.production_year.map(|year| year.to_string()))
     };

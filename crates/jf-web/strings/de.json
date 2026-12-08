@@ -26,6 +26,7 @@
  "Directors": "Regisseure",
  "Editor": "Bearbeiter",
  "Engineer": "Toningenieur",
+ "Episodes": "Folgen",
  "Favorite": "Favorit",
  "Favorites": "Favoriten",
  "Folders": "Verzeichnisse",
@@ -38,6 +39,7 @@
  "HeaderLibraries": "Bibliotheken",
  "HeaderMoreLikeThis": "Ähnliches",
  "HeaderMyMedia": "Meine Medien",
+ "HeaderSeasons": "Staffeln",
  "HeaderUser": "Benutzer",
  "Home": "Startseite",
  "Illustrator": "Illustrator",
@@ -57,6 +59,7 @@
  "Menu": "Menü",
  "MessageInvalidUser": "Falscher Benutzername oder Passwort. Bitte versuche es erneut.",
  "Mixer": "Mischer",
+ "MoreFromValue": "Mehr von {0}",
  "Movies": "Filme",
  "Name": "Name",
  "Next": "Nächstes",
@@ -92,6 +95,7 @@
  "Unknown": "Unbekannt",
  "Unplayed": "Ungespielt",
  "ValueMinutes": "{0} Minuten",
+ "ValueSpecialEpisodeName": "Extra – {0}",
  "Writer": "Drehbuch",
  "Writers": "Autoren"
 }

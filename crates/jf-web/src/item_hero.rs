@@ -1,7 +1,10 @@
 //! `ItemHero`: the top of an item's page: its backdrop faded into the
-//! page, the poster, the logo or name, the original title, the facts line
+//! page, the poster (an episode's still), the logo or name, for seasons
+//! and episodes the series (and season) they belong to as links
+//! (jellyfin-web's `renderName`), the original title, the facts line
 //! (jellyfin-web's primary media info) and the action buttons.
 
+use jf_model::generated::enums::BaseItemKind;
 use jf_model::generated::objects::BaseItemDto;
 use leptos::prelude::*;
 
@@ -12,6 +15,10 @@ use crate::card_picture::PictureSizes;
 use crate::item_actions::ActionState;
 use crate::item_actions::ItemActions;
 use crate::item_image;
+use crate::item_image::CardImage;
+use crate::item_name;
+use crate::item_name::ParentInfo;
+use crate::translations::Translations;
 
 const TICKS_PER_MINUTE: i64 = 600_000_000;
 /// Logos are drawn at most this wide (CSS pixels, twice for sharpness).
@@ -38,24 +45,17 @@ enum Fact {
 /// The hero of `item`'s page, with `actions` below the facts.
 #[component]
 pub fn ItemHero(item: BaseItemDto, actions: ActionState) -> impl IntoView {
-    let poster = item_image::portrait(&item);
+    let text = expect_context::<Translations>();
+    let is_episode = item.r#type == BaseItemKind::Episode;
+    let still = is_episode.then(|| item_image::own_primary(&item)).flatten();
+    let poster = still
+        .is_none()
+        .then(|| item_image::portrait(&item))
+        .flatten();
     let backdrop = item_image::backdrop(&item);
     let logo = item_image::logo(&item);
-    let name = item.name.clone().unwrap_or_default();
-    let original_title = item
-        .original_title
-        .clone()
-        .filter(|original| !original.is_empty() && original != &name);
     let facts = facts(&item);
-    let title = match logo {
-        Some(logo) => view! {
-            <h1 class="logo-title">
-                <img class="logo" src=logo.src(600) srcset=logo.srcset(LOGO_WIDTHS.widths) sizes=LOGO_WIDTHS.sizes alt=name/>
-            </h1>
-        }
-        .into_any(),
-        None => view! { <h1>{name}</h1> }.into_any(),
-    };
+    let name = name_block(&item, logo, text);
     view! {
         <section class="hero">
             {backdrop.map(|image| {
@@ -65,9 +65,11 @@ pub fn ItemHero(item: BaseItemDto, actions: ActionState) -> impl IntoView {
                 {poster.map(|image| {
                     view! { <CardPicture image=image size=card_picture::HERO_POSTER loading=Loading::Eager class="poster"/> }
                 })}
+                {still.map(|image| {
+                    view! { <CardPicture image=image size=card_picture::WIDE loading=Loading::Eager class="poster still"/> }
+                })}
                 <div class="hero-text">
-                    {title}
-                    {original_title.map(|original| view! { <p class="original-title">{original}</p> })}
+                    {name}
                     <div class="facts-line">
                         {facts.into_iter().map(fact_view).collect_view()}
                     </div>
@@ -75,6 +77,61 @@ pub fn ItemHero(item: BaseItemDto, actions: ActionState) -> impl IntoView {
                 </div>
             </div>
         </section>
+    }
+}
+
+/// The name part: for seasons and episodes the series (its logo, if it
+/// has one) and the season as links above the name; otherwise the logo
+/// or the name; the original title where it differs.
+fn name_block(
+    item: &BaseItemDto,
+    logo: Option<CardImage>,
+    text: Translations,
+) -> impl IntoView + use<> {
+    let name = item_name::display_name(item, ParentInfo::Omit, text);
+    let original_title = item
+        .original_title
+        .clone()
+        .filter(|original| !original.is_empty() && original != &name);
+    let series = item
+        .series_id
+        .filter(|_| matches!(item.r#type, BaseItemKind::Season | BaseItemKind::Episode));
+    let (parent_line, title) = match (series, logo) {
+        (Some(series), logo) => {
+            let series_name = item.series_name.clone().unwrap_or_default();
+            let parent = view! {
+                <a class="parent-name" href=format!("web/item/{series}")>
+                    {match logo {
+                        Some(logo) => logo_image(logo, series_name).into_any(),
+                        None => view! { <span>{series_name}</span> }.into_any(),
+                    }}
+                </a>
+            };
+            (Some(parent), view! { <h1>{name}</h1> }.into_any())
+        }
+        (None, Some(logo)) => (
+            None,
+            view! { <h1 class="logo-title">{logo_image(logo, name)}</h1> }.into_any(),
+        ),
+        (None, None) => (None, view! { <h1>{name}</h1> }.into_any()),
+    };
+    let is_episode = item.r#type == BaseItemKind::Episode;
+    let season = item.season_id.filter(|_| is_episode).map(|season| {
+        let label = item.season_name.clone().unwrap_or_default();
+        view! { <a class="season-name" href=format!("web/item/{season}")>{label}</a> }
+    });
+    view! {
+        {parent_line}
+        {season}
+        {title}
+        {original_title.map(|original| view! { <p class="original-title">{original}</p> })}
+    }
+}
+
+/// A logo standing for `name`.
+fn logo_image(logo: CardImage, name: String) -> impl IntoView {
+    view! {
+        <img class="logo" src=logo.src(600) srcset=logo.srcset(LOGO_WIDTHS.widths) sizes=LOGO_WIDTHS.sizes alt=name/>
     }
 }
 
@@ -126,7 +183,7 @@ fn facts(item: &BaseItemDto) -> Vec<Fact> {
 }
 
 /// jellyfin-web's `getDisplayDuration`: "2h 28m", at least "1m".
-fn display_duration(ticks: i64) -> String {
+pub fn display_duration(ticks: i64) -> String {
     let rounded = (ticks + TICKS_PER_MINUTE / 2) / TICKS_PER_MINUTE;
     let minutes = rounded.max(1);
     let hours = minutes / 60;

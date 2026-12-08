@@ -17,5 +17,6 @@
  "LatestFromLibrary": "हालसालै थपिएको",
  "Lyricist": "गीतकार",
  "Movies": "चलचित्रहरू",
- "Shows": "शोहरू"
+ "Shows": "शोहरू",
+ "ValueSpecialEpisodeName": "विशेष - {0}"
 }

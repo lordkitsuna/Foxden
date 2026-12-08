@@ -534,10 +534,12 @@ P15.8a adds movie and video details pages (jf-web `item_hero`,
 `item_actions`, `item_details`, `person_card`, `item_sections`; played
 and favourite marks as POST forms, `user_data_change`) and the server's
 similar items routes (`jf_api::similar_items_routes`).
+P15.8b adds series, season and episode pages (next up, seasons with
+their years, episode lists with played toggles, more from this season,
+the episodes' directors and writers on series and season pages).
 
 ## Next
-P15.8b: TV details pages: series (seasons with their years, next up),
-season (episode list with overviews and played marks), episode (series
-and season links, more from this season); series and season pages list
-the directors and writers credited on their episodes; folders open as
-item pages.
+P15.8c: music details pages: album (track list with discs, artists
+where they differ, more from the artist, similar albums), artist (albums
+by date, appears on, similar artists), track pages; albums and artists
+open as item pages.

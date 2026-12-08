@@ -26,6 +26,7 @@
  "Directors": "Instruktører",
  "Editor": "Redaktør",
  "Engineer": "Lydingeniør",
+ "Episodes": "Afsnit",
  "Favorite": "Favorit",
  "Favorites": "Favoritter",
  "Folders": "Mapper",
@@ -38,6 +39,7 @@
  "HeaderLibraries": "Biblioteker",
  "HeaderMoreLikeThis": "Mere som dette",
  "HeaderMyMedia": "Mine medier",
+ "HeaderSeasons": "Sæsoner",
  "HeaderUser": "Bruger",
  "Home": "Hjem",
  "Illustrator": "Illustratør",
@@ -57,6 +59,7 @@
  "Menu": "Menu",
  "MessageInvalidUser": "Ukendt brugernavn eller adgangskode. Prøv igen.",
  "Mixer": "Mikser",
+ "MoreFromValue": "Mere fra {0}",
  "Movies": "Film",
  "Name": "Navn",
  "Next": "Næste",
@@ -92,6 +95,7 @@
  "Unknown": "Ukendt",
  "Unplayed": "Uafspillet",
  "ValueMinutes": "{0} minutter",
+ "ValueSpecialEpisodeName": "Special - {0}",
  "Writer": "Forfatter",
  "Writers": "Forfattere"
 }

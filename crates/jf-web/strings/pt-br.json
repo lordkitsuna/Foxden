@@ -26,6 +26,7 @@
  "Directors": "Diretores",
  "Editor": "Editor",
  "Engineer": "Engenheiro de som",
+ "Episodes": "Episódios",
  "Favorite": "Favorito",
  "Favorites": "Favoritos",
  "Folders": "Pastas",
@@ -38,6 +39,7 @@
  "HeaderLibraries": "Bibliotecas",
  "HeaderMoreLikeThis": "Mais Disso",
  "HeaderMyMedia": "Minha mídia",
+ "HeaderSeasons": "Temporadas",
  "HeaderUser": "Usuário",
  "Home": "Início",
  "Illustrator": "Ilustrador",
@@ -57,6 +59,7 @@
  "Menu": "Menu",
  "MessageInvalidUser": "Usuário ou senha inválidos. Por favor, tente novamente.",
  "Mixer": "Mixador",
+ "MoreFromValue": "Mais de {0}",
  "Movies": "Filmes",
  "Name": "Nome",
  "Next": "Próximo",
@@ -92,6 +95,7 @@
  "Unknown": "Desconhecido",
  "Unplayed": "Não reproduzido",
  "ValueMinutes": "{0} min",
+ "ValueSpecialEpisodeName": "Especial - {0}",
  "Writer": "Escritor",
  "Writers": "Escritores"
 }

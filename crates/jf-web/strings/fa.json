@@ -26,6 +26,7 @@
  "Directors": "کارگردانان",
  "Editor": "تدوین",
  "Engineer": "مهندس صدا",
+ "Episodes": "قسمت‌ها",
  "Favorite": "مورد علاقه",
  "Favorites": "مورد علاقه‌ها",
  "Folders": "پوشه‌ها",
@@ -38,6 +39,7 @@
  "HeaderLibraries": "کتابخانه‌ها",
  "HeaderMoreLikeThis": "موارد مشابه با این",
  "HeaderMyMedia": "رسانه‌ی من",
+ "HeaderSeasons": "فصل ها",
  "HeaderUser": "کاربر",
  "Home": "خانه",
  "Illustrator": "نشان‌دهنده",
@@ -56,6 +58,7 @@
  "Menu": "فهرست",
  "MessageInvalidUser": "نام کاربری یا گذرواژه نامعتبر است. لطفا دوباره تلاش کنید.",
  "Mixer": "ترکیب کننده",
+ "MoreFromValue": "موارد بیشتر از {0}",
  "Movies": "فیلم ها",
  "Name": "نام",
  "Next": "بعدی",
@@ -81,6 +84,7 @@
  "Translator": "ترجمه‌گر",
  "Unplayed": "پخش نشده",
  "ValueMinutes": "{0} دقیقه",
+ "ValueSpecialEpisodeName": "ویژه - {0}",
  "Writer": "نویسنده",
  "Writers": "نویسندگان"
 }

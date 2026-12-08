@@ -18,6 +18,7 @@
  "Descending": "Niður",
  "Director": "Leikstjóri",
  "Directors": "Leikstjórar",
+ "Episodes": "Þættir",
  "Favorites": "Uppáhalds",
  "Folders": "Möppur",
  "Genre": "Tegund",
@@ -27,6 +28,7 @@
  "HeaderUser": "Notandi",
  "Home": "Heim",
  "LabelPassword": "Lykilorð",
+ "MoreFromValue": "Meira frá {0}",
  "Movies": "Kvikmyndir",
  "Name": "Nafn",
  "NextUp": "Næst á dagskrá",
@@ -39,5 +41,6 @@
  "Previous": "Fyrri",
  "Producer": "Framleiðandi",
  "Shows": "Þættir",
- "Unplayed": "Óspilað"
+ "Unplayed": "Óspilað",
+ "ValueSpecialEpisodeName": "Sérstaktur - {0}"
 }

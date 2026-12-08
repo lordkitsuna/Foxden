@@ -36,6 +36,7 @@ use uuid::Uuid;
 struct Fixture {
     app: Router,
     config: Arc<ConfigStore>,
+    database: Database,
     movies: ItemId,
     heat: ItemId,
     _dirs: TempDir,
@@ -142,7 +143,7 @@ async fn fixture(pool: PgPool) -> Fixture {
     std::fs::write(site.join("pkg/jf_web.js"), "export default 1;").expect("package");
     let state = AppState::new(
         Arc::clone(&config),
-        database,
+        database.clone(),
         Arc::new(ServerIdentity::with_id(
             "0123456789abcdef0123456789abcdef".to_owned(),
         )),
@@ -151,6 +152,7 @@ async fn fixture(pool: PgPool) -> Fixture {
     Fixture {
         app: jf_server::app(state, &site),
         config,
+        database,
         movies,
         heat,
         _dirs: dirs,
@@ -649,4 +651,155 @@ async fn item_details_and_marks(pool: PgPool) {
     )
     .await;
     assert_eq!(location(&elsewhere), "/web/", "never off the client");
+}
+
+/// The page at `path`, as text.
+async fn page_text(f: &Fixture, cookie: &str, path: &str) -> String {
+    text(send(f, "GET", path, Some(cookie), None).await).await
+}
+
+/// Episode `number` of `season`: aired in 2018 + `number`, directed by
+/// Ada Lind, the second written by Wes Hale.
+fn show_episode(number: i32, series: &Item, season: &Item) -> Item {
+    let path = format!("/shows/Night Shift/Season 1/E{number}.mkv");
+    let mut episode = item(
+        ItemKind::Episode,
+        &path,
+        &format!("Shift {number}"),
+        Some(season),
+    );
+    episode.is_folder = false;
+    episode.media_type = Some(MediaType::Video);
+    episode.links.series_id = Some(series.id);
+    episode.links.season_id = Some(season.id);
+    episode.parent_index_number = Some(1);
+    episode.index_number = Some(number);
+    episode.dates.production_year = Some(2018 + number);
+    episode.overview = Some(format!("Night {number} goes wrong."));
+    episode.people = vec![credit("Ada Lind", PersonKind::Director, None)];
+    if number == 2 {
+        episode
+            .people
+            .push(credit("Wes Hale", PersonKind::Writer, None));
+    }
+    episode
+}
+
+/// A series "Night Shift" with one season of two episodes (2019, 2020),
+/// each directed and the second also written, below `movies`.
+async fn save_show(f: &Fixture) -> [ItemId; 3] {
+    let items = f.database.items();
+    let library = items.get(f.movies).await.expect("query").expect("library");
+    let mut ancestors = vec![f.movies];
+    ancestors.extend(items.ancestors(f.movies).await.expect("ancestors"));
+    let series = item(
+        ItemKind::Series,
+        "/shows/Night Shift",
+        "Night Shift",
+        Some(&library),
+    );
+    let mut season = item(
+        ItemKind::Season,
+        "/shows/Night Shift/Season 1",
+        "Season 1",
+        Some(&series),
+    );
+    season.links.series_id = Some(series.id);
+    season.index_number = Some(1);
+    items.save(&series).await.expect("series");
+    items
+        .set_ancestors(series.id, &ancestors)
+        .await
+        .expect("ancestors");
+    ancestors.insert(0, series.id);
+    items.save(&season).await.expect("season");
+    items
+        .set_ancestors(season.id, &ancestors)
+        .await
+        .expect("ancestors");
+    ancestors.insert(0, season.id);
+    let mut episode_ids = Vec::new();
+    for number in 1..=2 {
+        let episode = show_episode(number, &series, &season);
+        items.save(&episode).await.expect("episode");
+        items
+            .set_ancestors(episode.id, &ancestors)
+            .await
+            .expect("ancestors");
+        episode_ids.push(episode.id);
+    }
+    [series.id, season.id, episode_ids[1]]
+}
+
+/// Series, season and episode pages: seasons with their years, the
+/// episodes' crew, the episode list with played toggles that return to
+/// the season, links between them.
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn tv_pages(pool: PgPool) {
+    let f = fixture(pool).await;
+    let [series, season, episode] = save_show(&f).await;
+    let signed_in = send(
+        &f,
+        "POST",
+        "/web/login",
+        None,
+        Some("username=erin&password=secret"),
+    )
+    .await;
+    let cookie = cookies(&signed_in, "/web").join("; ");
+    let page = |id: ItemId| format!("/web/item/{}", id.as_uuid().simple());
+    let series_page = send(&f, "GET", &page(series), Some(&cookie), None).await;
+    assert_eq!(
+        series_page.status(),
+        StatusCode::OK,
+        "series have pages now"
+    );
+    let series_page = text(series_page).await;
+    for expected in [
+        ">Seasons</h2>",
+        "2019–2020",
+        "<dt>Director</dt>",
+        ">Ada Lind</a>",
+        "<dt>Writer</dt>",
+        &format!("href=\"web/item/{}\"", season.as_uuid().simple()),
+    ] {
+        assert!(series_page.contains(expected), "{expected}: {series_page}");
+    }
+
+    let season_page = page_text(&f, &cookie, &page(season)).await;
+    for expected in [
+        ">Episodes</h2>",
+        "1. Shift 1",
+        "2. Shift 2",
+        "Night 2 goes wrong.",
+        ">Night Shift</span></a>",
+        &format!("name=\"next\" value=\"{}\"", page(season)),
+    ] {
+        assert!(season_page.contains(expected), "{expected}: {season_page}");
+    }
+    let marked = send(
+        &f,
+        "POST",
+        &format!("{}/played", page(episode)),
+        Some(&cookie),
+        Some(&format!("value=true&next={}", page(season))),
+    )
+    .await;
+    assert_eq!(location(&marked), page(season), "back to the season");
+    let season_page = page_text(&f, &cookie, &page(season)).await;
+    assert!(season_page.contains("title=\"Played\""), "{season_page}");
+
+    let episode_page = page_text(&f, &cookie, &page(episode)).await;
+    for expected in [
+        "<h1>2. Shift 2</h1>",
+        ">Season 1</a>",
+        "More from Season 1",
+        "S1:E1 - Shift 1",
+        "<video",
+    ] {
+        assert!(
+            episode_page.contains(expected),
+            "{expected}: {episode_page}"
+        );
+    }
 }
