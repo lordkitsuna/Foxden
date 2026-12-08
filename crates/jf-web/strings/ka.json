@@ -1,6 +1,7 @@
 {
  "Actor": "მსახიობი",
  "AddToFavorites": "რჩეულებში დამატება",
+ "AgeValue": "({0} წლის)",
  "AlbumArtist": "ალბომი არტისტი",
  "Albums": "ალბომები",
  "All": "ყველა",
@@ -9,6 +10,9 @@
  "Artists": "არტისტი",
  "Ascending": "ზრდადი",
  "Author": "ავტორი",
+ "BirthDateValue": "დაიბადა: {0}",
+ "BirthPlaceValue": "დაბადების ადგილი: {0}",
+ "Books": "წიგნები",
  "ButtonOk": "ოკ",
  "ButtonResume": "გაგრძელება",
  "ButtonSignIn": "შესვლა",
@@ -22,6 +26,7 @@
  "Genres": "ჟანრები",
  "HeaderContinueWatching": "ყურების გაგრძელება",
  "Movies": "ფილმები",
+ "MusicVideos": "მუსიკის ვიდეოები",
  "Shows": "სერიალები",
  "ValueSpecialEpisodeName": "სპეციალური - {0}"
 }

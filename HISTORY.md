@@ -3517,3 +3517,19 @@ commit hashes here; `git log --oneline` has them.
 - Demo: a music library of generated tagged FLAC tones with covers, a
   two-disc album and a various-artists compilation
   (`.agent-tmp/web/demo-music.py`).
+
+## P15.8d Person, genre, studio and collection pages
+
+- Collections open as item pages (`item_link`); people, genres and
+  studios already did (they are not folders).
+- `item_groups`: a person's, genre's or studio's items by type as
+  `itemsByName` asks for them (artists for music genres, movies, shows,
+  episodes, trailers, albums, music videos; `PersonIds`, `GenreIds`,
+  `StudioIds`; its limits and sorts; empty sections left out; no "More"
+  link yet), and a collection's children grouped by type in
+  `renderCollectionItems`' order.
+- Person pages: born (with the age while alive), died (with the age at
+  death) and birthplace as facts, dates as `YYYY-MM-DD` (jellyfin-web
+  uses the browser's locale); the biography as the overview.
+- Demo: a person's biography and birth data (metadata editor), a
+  collection "Night Heists" (the demo user may now manage collections).

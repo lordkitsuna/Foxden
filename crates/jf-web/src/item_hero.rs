@@ -4,6 +4,10 @@
 //! (jellyfin-web's `renderName`), the original title, the facts line
 //! (jellyfin-web's primary media info) and the action buttons.
 
+use chrono::DateTime;
+use chrono::Datelike;
+use chrono::Utc;
+use jf_model::JfDateTime;
 use jf_model::generated::enums::BaseItemKind;
 use jf_model::generated::objects::BaseItemDto;
 use leptos::prelude::*;
@@ -193,6 +197,9 @@ fn fact_view(fact: Fact) -> AnyView {
 /// year (episodes: the air date), the run time, the parental rating and
 /// the community and critic ratings.
 fn facts(item: &BaseItemDto, text: Translations) -> Vec<Fact> {
+    if item.r#type == BaseItemKind::Person {
+        return person_facts(item, text, Utc::now());
+    }
     let mut facts = Vec::new();
     // An album's track count (`fillPrimaryMediaInfo`'s "x songs").
     if item.r#type == BaseItemKind::MusicAlbum
@@ -202,10 +209,9 @@ fn facts(item: &BaseItemDto, text: Translations) -> Vec<Fact> {
             text.format("ValueSongCount", &count.to_string()),
         ));
     }
-    let year = item.production_year.or_else(|| {
-        item.premiere_date
-            .map(|date| chrono::Datelike::year(&date.into_datetime()))
-    });
+    let year = item
+        .production_year
+        .or_else(|| item.premiere_date.map(|date| date.into_datetime().year()));
     facts.extend(year.map(|year| Fact::Plain(year.to_string())));
     facts.extend(
         item.run_time_ticks
@@ -228,6 +234,49 @@ fn facts(item: &BaseItemDto, text: Translations) -> Vec<Fact> {
     facts
 }
 
+/// A person's birth, death and birthplace (jellyfin-web's
+/// `reloadFromItem`): the age with the birth while alive, with the death
+/// otherwise; dates as `YYYY-MM-DD` (jellyfin-web uses the browser's
+/// locale, which the server does not know).
+fn person_facts(item: &BaseItemDto, text: Translations, now: DateTime<Utc>) -> Vec<Fact> {
+    let mut facts = Vec::new();
+    let born = item.premiere_date.map(JfDateTime::into_datetime);
+    let died = item.end_date.map(JfDateTime::into_datetime);
+    if let Some(born) = born {
+        let mut line = text.format("BirthDateValue", &born.format("%Y-%m-%d").to_string());
+        if died.is_none() {
+            line = format!(
+                "{line} {}",
+                text.format("AgeValue", &years_between(born, now).to_string())
+            );
+        }
+        facts.push(Fact::Plain(line));
+    }
+    if let Some(died) = died {
+        let mut line = text.format("DeathDateValue", &died.format("%Y-%m-%d").to_string());
+        if let Some(born) = born {
+            line = format!(
+                "{line} {}",
+                text.format("AgeValue", &years_between(born, died).to_string())
+            );
+        }
+        facts.push(Fact::Plain(line));
+    }
+    if let Some(place) = item.production_locations.iter().flatten().next() {
+        facts.push(Fact::Plain(text.format("BirthPlaceValue", place)));
+    }
+    facts
+}
+
+/// Whole years from `start` to `end`.
+fn years_between(start: DateTime<Utc>, end: DateTime<Utc>) -> i32 {
+    let mut years = end.year() - start.year();
+    if (end.month(), end.day()) < (start.month(), start.day()) {
+        years -= 1;
+    }
+    years
+}
+
 /// jellyfin-web's `getDisplayDuration`: "2h 28m", at least "1m".
 pub fn display_duration(ticks: i64) -> String {
     let rounded = (ticks + TICKS_PER_MINUTE / 2) / TICKS_PER_MINUTE;
@@ -243,6 +292,41 @@ pub fn display_duration(ticks: i64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn people_show_their_life() {
+        use chrono::TimeZone;
+
+        let date = |year, month, day| {
+            Utc.with_ymd_and_hms(year, month, day, 0, 0, 0)
+                .single()
+                .expect("a date")
+        };
+        let text = Translations::choose(None, None);
+        let mut person = BaseItemDto {
+            r#type: BaseItemKind::Person,
+            premiere_date: Some(JfDateTime::from_datetime(date(1950, 6, 2))),
+            production_locations: Some(vec!["Lyon".to_owned()]),
+            ..BaseItemDto::default()
+        };
+        let lines =
+            |person: &BaseItemDto| -> Vec<Fact> { person_facts(person, text, date(2026, 6, 1)) };
+        assert_eq!(
+            lines(&person),
+            [
+                Fact::Plain("Born: 1950-06-02 (75 years old)".to_owned()),
+                Fact::Plain("Birth place: Lyon".to_owned()),
+            ]
+        );
+        person.end_date = Some(JfDateTime::from_datetime(date(2020, 6, 2)));
+        assert_eq!(
+            lines(&person)[..2],
+            [
+                Fact::Plain("Born: 1950-06-02".to_owned()),
+                Fact::Plain("Died: 2020-06-02 (70 years old)".to_owned()),
+            ]
+        );
+    }
 
     #[test]
     fn durations_read_like_jellyfin_web() {

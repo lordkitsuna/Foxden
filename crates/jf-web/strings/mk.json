@@ -1,6 +1,7 @@
 {
  "Actor": "Глумец",
  "AddToFavorites": "Додади во омилени",
+ "AgeValue": "({0} години)",
  "AlbumArtist": "Изведувач",
  "Albums": "Албуми",
  "All": "Сите",
@@ -9,6 +10,9 @@
  "Artists": "Изведувачи",
  "Ascending": "Растечки",
  "Author": "Автор",
+ "BirthDateValue": "Роден: {0}",
+ "BirthPlaceValue": "Место на раѓање: {0}",
+ "Books": "Книги",
  "ButtonOk": "Во ред",
  "ButtonResume": "Продолжи",
  "ButtonSignIn": "Најави се",
@@ -21,6 +25,7 @@
  "ContinueWatching": "Продолжи со гледање",
  "CoverArtist": "Изведувач на корица",
  "Creator": "Креатор",
+ "DeathDateValue": "Починал/а: {0}",
  "Descending": "Опаѓачки",
  "Director": "Режисер",
  "Directors": "Режисери",
@@ -40,7 +45,9 @@
  "HeaderLibraries": "Библиотеки",
  "HeaderMoreLikeThis": "Повеќе како ова",
  "HeaderMyMedia": "Мои содржини",
+ "HeaderOtherItems": "Останати ставки",
  "Movies": "Филмови",
+ "MusicVideos": "Музички видеа",
  "Shows": "Серии",
  "ValueSpecialEpisodeName": "Специјално - {0}"
 }

@@ -26,6 +26,7 @@ use crate::caller::Caller;
 use crate::item_actions::ActionState;
 use crate::item_details;
 use crate::item_details::ItemDetails;
+use crate::item_groups::ItemGroups;
 use crate::item_hero::ItemHero;
 use crate::item_link;
 use crate::item_row::ItemRow;
@@ -84,6 +85,7 @@ pub async fn show(
         similar,
         tv,
         music,
+        groups,
     } = sections;
     let body = move || {
         view! {
@@ -93,6 +95,7 @@ pub async fn show(
                 {target.map(|target| view! { <div class="player-wrap" id="player"><VideoPlayer target=target/></div> })}
                 <TvRows lists=tv/>
                 <MusicRows lists=music/>
+                <ItemGroups groups=groups/>
                 <PeopleRows people=people/>
                 <ExtraRows special_features=special_features similar=similar/>
             </AppShell>

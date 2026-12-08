@@ -1,6 +1,7 @@
 {
  "Actor": "သရုပ်ဆောင်",
  "AddToFavorites": "အကြိုက်ဆုံးများထဲသို့ ထည့်သွင်းမည်",
+ "AgeValue": "(အသက် {0} နှစ်)",
  "AlbumArtist": "အခွေ အနုပညာရှင်",
  "Albums": "သီချင်းအခွေများ",
  "All": "အားလုံး",
@@ -8,6 +9,9 @@
  "Artist": "အနုပညာရှင်",
  "Artists": "အနုပညာရှင်များ",
  "Ascending": "အစဥ်လိုက်",
+ "BirthDateValue": "မွေးဖွား- {0}",
+ "BirthPlaceValue": "မွေးရပ်မြေ- {0}",
+ "Books": "စာအုပ်များ",
  "ButtonOk": "အိုကေ",
  "ButtonResume": "ပြန်စသည်",
  "ButtonSignIn": "လက်မှတ်ဝင်ထိုးမည်",
@@ -17,6 +21,7 @@
  "Composer": "တေးရေးဆရာ",
  "Conductor": "ဦးစီးသူ",
  "ContinueWatching": "ဆက်လက်ကြည့်ရှုမည်",
+ "DeathDateValue": "သေဆုံးသည်- {0}",
  "Descending": "စိတ်ဓာတ်ကျတယ်",
  "Director": "ဒါရိုက်တာ",
  "Directors": "ဒါရိုက်တာများ",
@@ -27,6 +32,7 @@
  "Genres": "အမျိုးအစားများ",
  "HeaderContinueWatching": "ဆက်လက်ကြည့်ရှုပါ",
  "Movies": "ရုပ်ရှင်များ",
+ "MusicVideos": "ဂီတဗီဒီယိုများ",
  "Shows": "ဇာတ်လမ်းတွဲများ",
  "ValueSpecialEpisodeName": "အထူး- {0}"
 }

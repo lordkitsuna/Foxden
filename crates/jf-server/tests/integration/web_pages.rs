@@ -878,3 +878,37 @@ async fn album_pages(pool: PgPool) {
         assert!(page.contains(expected), "{expected}: {page}");
     }
 }
+
+/// A person's page: their life and the movies they are credited on.
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn person_pages(pool: PgPool) {
+    let f = fixture(pool).await;
+    let director = credit("Michael Mann", PersonKind::Director, None);
+    let mut person = Item::new(director.id, ItemKind::Person, "Michael Mann");
+    person.names.sort_name = "michael mann".to_owned();
+    person.production_locations = vec!["Chicago".to_owned()];
+    f.database.items().save(&person).await.expect("person");
+    let signed_in = send(
+        &f,
+        "POST",
+        "/web/login",
+        None,
+        Some("username=erin&password=secret"),
+    )
+    .await;
+    let cookie = cookies(&signed_in, "/web").join("; ");
+    let page = page_text(
+        &f,
+        &cookie,
+        &format!("/web/item/{}", director.id.as_uuid().simple()),
+    )
+    .await;
+    for expected in [
+        "<h1>Michael Mann</h1>",
+        "Birth place: Chicago",
+        ">Movies</h2>",
+        ">Heat</span>",
+    ] {
+        assert!(page.contains(expected), "{expected}: {page}");
+    }
+}

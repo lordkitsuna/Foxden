@@ -1,12 +1,15 @@
 {
  "Actor": "Aktè",
  "AddToFavorites": "Renmen",
+ "AgeValue": "({0} lane)",
  "AlbumArtist": "Atis Albòm",
  "Albums": "Albòm yo",
  "All": "Tout",
  "Artist": "Atis",
  "Artists": "Atis yo",
  "Author": "Otè",
+ "BirthDateValue": "Fet: {0}",
+ "Books": "Liv",
  "ButtonOk": "OK",
  "ButtonResume": "Kontinye",
  "Collections": "Koleksyon yo",
@@ -17,6 +20,7 @@
  "HeaderContinueWatching": "Kontinye Kade",
  "HeaderMyMedia": "Medya Pa'm",
  "Movies": "Fim",
+ "MusicVideos": "Videyo Mizik",
  "Shows": "Emisyon yo",
  "ValueSpecialEpisodeName": "Spesyal - {0}"
 }

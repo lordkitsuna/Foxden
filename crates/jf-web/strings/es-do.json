@@ -2,12 +2,14 @@
  "Actor": "Actor",
  "Albums": "Álbumes",
  "Artists": "Artistas",
+ "Books": "Libros",
  "Collections": "Colecciones",
  "Favorites": "Favoritos",
  "Folders": "Carpetas",
  "Genres": "Géneros",
  "HeaderContinueWatching": "Continuar Viendo",
  "Movies": "Películas",
+ "MusicVideos": "Videos musicales",
  "Shows": "Series",
  "ValueSpecialEpisodeName": "Especial - {0}"
 }

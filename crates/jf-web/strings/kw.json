@@ -1,12 +1,16 @@
 {
  "Actor": "Gwarier",
  "AddToFavorites": "Keworra dhe guntel drudh",
+ "AgeValue": "({0} bloodh)",
  "AlbumArtist": "Artydh Albom",
  "Albums": "Albomow",
  "All": "Oll",
  "Artists": "Artyhdyon",
  "Ascending": "Yskynnus",
  "Author": "Awtour",
+ "BirthDateValue": "Genys: {0}",
+ "BirthPlaceValue": "Genesigva: {0}",
+ "Books": "Lyvrow",
  "Collections": "Kuntellow",
  "ContinueWatching": "Pesya Ow Kweles",
  "Favorites": "Moyha Kerys",
@@ -16,6 +20,7 @@
  "HeaderContinueWatching": "Pesya Ow Kweles",
  "HeaderLibraries": "Lyvervaow",
  "Movies": "Fylmow",
+ "MusicVideos": "Gwydhyow Ilow",
  "Shows": "Diskwedhyansow",
  "ValueSpecialEpisodeName": "Arbennik - {0}"
 }

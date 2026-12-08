@@ -1,12 +1,15 @@
 {
  "Actor": "अभिनेता",
  "AddToFavorites": "मनपर्ने मा थप्नुहोस्",
+ "AgeValue": "उमेर",
  "AlbumArtist": "एल्बम कलाकार",
  "Albums": "एल्बमहरू",
  "All": "सबै",
  "Artist": "कलाकार",
  "Artists": "कलाकारहरू",
  "Ascending": "आरोही",
+ "BirthPlaceValue": "जन्मथलो:{०}",
+ "Books": "पुस्तकहरु",
  "ButtonOk": "हुन्छ",
  "ButtonResume": "सुचारु गर्नुहोस्",
  "Collections": "संग्रह",
@@ -17,6 +20,7 @@
  "LatestFromLibrary": "हालसालै थपिएको",
  "Lyricist": "गीतकार",
  "Movies": "चलचित्रहरू",
+ "MusicVideos": "सांगीतिक भिडियोहरू",
  "Shows": "शोहरू",
  "ValueSpecialEpisodeName": "विशेष - {0}"
 }

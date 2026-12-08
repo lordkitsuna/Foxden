@@ -16,6 +16,8 @@ use crate::api_client::ApiClient;
 use crate::api_client::ApiFailure;
 use crate::caller::Caller;
 use crate::episode_credits::EpisodeCredits;
+use crate::item_groups;
+use crate::item_groups::ItemGroup;
 use crate::music_rows::MusicLists;
 use crate::tv_rows::TvLists;
 
@@ -31,6 +33,8 @@ pub struct ItemSections {
     pub similar: Vec<BaseItemDto>,
     pub tv: TvLists,
     pub music: MusicLists,
+    /// A person's, genre's or studio's items by type, or a collection's.
+    pub groups: Vec<ItemGroup>,
 }
 
 impl ItemSections {
@@ -65,17 +69,19 @@ impl ItemSections {
                 Ok(Vec::new())
             }
         };
-        let (special_features, similar, tv, music) = futures_util::join!(
+        let (special_features, similar, tv, music, groups) = futures_util::join!(
             specials,
             similar,
             load_tv(api, caller, item),
             load_music(api, caller, item),
+            item_groups::load(api, caller, item),
         );
         Ok(Self {
             special_features: special_features?,
             similar: similar?,
             tv: tv?,
             music: music?,
+            groups: groups?,
         })
     }
 }

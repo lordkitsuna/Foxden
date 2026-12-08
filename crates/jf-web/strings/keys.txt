@@ -1,5 +1,6 @@
 Actor
 AddToFavorites
+AgeValue
 AlbumArtist
 Albums
 All
@@ -8,6 +9,9 @@ Artist
 Artists
 Ascending
 Author
+BirthDateValue
+BirthPlaceValue
+Books
 ButtonOk
 ButtonResume
 ButtonSignIn
@@ -20,6 +24,7 @@ Conductor
 ContinueWatching
 CoverArtist
 Creator
+DeathDateValue
 Descending
 Director
 Directors
@@ -39,9 +44,11 @@ HeaderGuestCast
 HeaderLibraries
 HeaderMoreLikeThis
 HeaderMyMedia
+HeaderOtherItems
 HeaderSeasons
 HeaderTracks
 HeaderUser
+HeaderVideos
 Home
 Illustrator
 Inker
@@ -62,6 +69,7 @@ MessageInvalidUser
 Mixer
 MoreFromValue
 Movies
+MusicVideos
 Name
 Next
 NextUp
@@ -88,10 +96,12 @@ QuickConnectDeactivated
 QuickConnectNotActive
 Remixer
 Runtime
+Series
 Shows
 SpecialFeatures
 Studio
 Studios
+Trailers
 Translator
 Unknown
 Unplayed

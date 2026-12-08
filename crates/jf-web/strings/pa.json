@@ -1,12 +1,14 @@
 {
  "Actor": "ਐਕਟਰ",
  "AddToFavorites": "ਪਸੰਦ ਵਿੱਚ ਜੋੜੋ",
+ "AgeValue": "({0} ਸਾਲ ਪੁਰਾਣਾ)",
  "AlbumArtist": "ਅਲਬਮ ਕਲਾਕਾਰ",
  "Albums": "ਐਲਬਮਾਂ",
  "All": "ਸਾਰੇ",
  "Artist": "ਕਲਾਕਾਰ",
  "Artists": "ਕਲਾਕਾਰ",
  "Ascending": "ਵੱਧਦਾ ਕ੍ਰਮ",
+ "Books": "ਕਿਤਾਬਾਂ",
  "ButtonOk": "ਠੀਕ ਹੈ",
  "ButtonResume": "ਮੁੜ ਜਾਰੀ ਕਰੋ",
  "ButtonSignIn": "ਸਾਈਨ ਇਨ",
@@ -23,6 +25,7 @@
  "Genres": "ਸ਼ੈਲੀਆਂ",
  "HeaderContinueWatching": "ਵੇਖਣਾ ਜਾਰੀ ਰੱਖੋ",
  "Movies": "ਫਿਲਮਾਂ",
+ "MusicVideos": "ਸੰਗੀਤ ਵੀਡੀਓ",
  "Shows": "ਸ਼ੋਅ",
  "SpecialFeatures": "ਵਿਸ਼ੇਸ਼ ਫੀਚਰਜ਼",
  "ValueSpecialEpisodeName": "ਖਾਸ - {0}"

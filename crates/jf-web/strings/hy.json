@@ -1,8 +1,11 @@
 {
  "Actor": "Դերասան",
  "AddToFavorites": "Ավելացնել սիրվածներին",
+ "AgeValue": "({0} տարեկան)",
  "Albums": "Ալբոմներ",
  "All": "Բոլորը",
+ "BirthPlaceValue": "Ծննդատեղ։ {0}",
+ "Books": "Գրքեր",
  "ButtonResume": "Շարունակել",
  "Collections": "Հավաքածուներ",
  "ContinueWatching": "Շարունակել դիտել",

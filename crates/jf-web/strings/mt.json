@@ -1,16 +1,19 @@
 {
  "Actor": "Attur",
  "AddToFavorites": "Żid fil-lista tal-favoriti",
+ "AgeValue": "({0} snin)",
  "AlbumArtist": "Artist tal-Album",
  "Albums": "Albums",
  "All": "Kollha",
  "Artists": "Artisti",
+ "Books": "Kotba",
  "Collections": "Kollezzjonijiet",
  "Favorites": "Favoriti",
  "Folders": "Folders",
  "Genres": "Ġeneri",
  "HeaderContinueWatching": "Kompli Ara",
  "Movies": "Films",
+ "MusicVideos": "Music Videos",
  "Shows": "Serje",
  "ValueSpecialEpisodeName": "Speċjali - {0}"
 }

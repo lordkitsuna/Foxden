@@ -1,6 +1,6 @@
 //! Where a card or link to an item leads: its details page, or for
-//! folders without one (libraries, plain folders, and until P15.8d
-//! collections) the library listing of its contents.
+//! folders without one (libraries, plain folders) the library listing of
+//! its contents.
 
 use jf_model::generated::enums::BaseItemKind;
 use jf_model::generated::objects::BaseItemDto;
@@ -14,6 +14,7 @@ pub fn has_details_page(item: &BaseItemDto) -> bool {
                 | BaseItemKind::Season
                 | BaseItemKind::MusicAlbum
                 | BaseItemKind::MusicArtist
+                | BaseItemKind::BoxSet
         )
 }
 

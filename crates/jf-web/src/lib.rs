@@ -42,6 +42,8 @@ mod item_actions;
 #[cfg(feature = "ssr")]
 mod item_details;
 #[cfg(feature = "ssr")]
+mod item_groups;
+#[cfg(feature = "ssr")]
 mod item_hero;
 #[cfg(feature = "ssr")]
 mod item_image;

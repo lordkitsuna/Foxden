@@ -1,6 +1,7 @@
 {
  "Actor": "અભિનેતા",
  "AddToFavorites": "મનપસંદમાં ઉમેરો",
+ "AgeValue": "({0} વર્ષ જૂનું)",
  "AlbumArtist": "સંગ્રાહિકા ના કલાકાર",
  "Albums": "સંગ્રહો",
  "All": "સર્વ",
@@ -8,5 +9,8 @@
  "Artist": "કલાકાર",
  "Artists": "કલાકારો",
  "Ascending": "ચડતા ક્રમમાં",
- "Author": "લેખક"
+ "Author": "લેખક",
+ "BirthDateValue": "જન્મ: {0}",
+ "BirthPlaceValue": "જન્મ સ્થળ: {0}",
+ "Books": "પુસ્તકો"
 }

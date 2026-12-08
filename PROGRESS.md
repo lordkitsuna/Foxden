@@ -539,8 +539,11 @@ their years, episode lists with played toggles, more from this season,
 the episodes' directors and writers on series and season pages).
 P15.8c adds album, artist and track pages (track lists by disc, more
 from the artist, appears on, similar albums and artists).
+P15.8d adds person, genre, studio and collection pages (their items by
+type; a person's birth, death and birthplace).
 
 ## Next
-P15.8d: person, genre, studio and collection pages (born, died,
-birthplace; items by type; collections grouped by type); then P15.8e
-(server: folder values from their children, e.g. album years).
+P15.8e (server): folder values from their children as Jellyfin's
+metadata services set them (premiere date and production year for
+albums, series, seasons and collections; cumulative run time; genres,
+studios and parental rating where a service enables them). Then P15.9.

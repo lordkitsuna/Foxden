@@ -2,12 +2,14 @@
  "Actor": "ئاكتيور",
  "Albums": "پىلاستىنكا",
  "Artists": "سەنئەتكار",
+ "Books": "كىتاب",
  "Collections": "توپلام",
  "Favorites": "ساقلىغۇچ",
  "Folders": "ھۆججەت خالتىسى",
  "Genres": "ئۇسلۇبلار",
  "HeaderContinueWatching": "داۋاملىق كۆرۈش",
  "Movies": "فىلىملەر",
+ "MusicVideos": "سىنلىق مۇزىكا",
  "Shows": "پروگراممىلار",
  "ValueSpecialEpisodeName": "خاسلىق - {0}"
 }
