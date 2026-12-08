@@ -8,6 +8,8 @@ mod video_player;
 #[cfg(feature = "ssr")]
 mod api_client;
 #[cfg(feature = "ssr")]
+mod base_path;
+#[cfg(feature = "ssr")]
 mod caller;
 #[cfg(feature = "ssr")]
 mod home_page;
@@ -34,6 +36,6 @@ mod web_state;
 mod hydrate;
 
 #[cfg(feature = "ssr")]
-pub use web_router::BASE_PATH;
+pub use base_path::BasePath;
 #[cfg(feature = "ssr")]
 pub use web_router::web_router;

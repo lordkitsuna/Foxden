@@ -1,4 +1,4 @@
-//! Our web client's pages under `/rs/web/` (ADR 0032) through the full
+//! Our web client's pages under `/web/` (ADR 0032) through the full
 //! HTTP shell: sign-in with a cookie, the libraries, a poster grid with
 //! its island, sign-out, and the WASM package files.
 
@@ -32,6 +32,7 @@ use uuid::Uuid;
 
 struct Fixture {
     app: Router,
+    config: Arc<ConfigStore>,
     movies: ItemId,
     heat: ItemId,
     _dirs: TempDir,
@@ -117,11 +118,11 @@ async fn fixture(pool: PgPool) -> Fixture {
     .await
     .expect("user");
     let [movies, heat] = save_library(&database).await;
-    let web = jf_server::WebFolders::below(&dirs.path().join("web"));
-    std::fs::create_dir_all(web.site.join("pkg")).expect("site");
-    std::fs::write(web.site.join("pkg/jf_web.js"), "export default 1;").expect("package");
+    let site = dirs.path().join("web");
+    std::fs::create_dir_all(site.join("pkg")).expect("site");
+    std::fs::write(site.join("pkg/jf_web.js"), "export default 1;").expect("package");
     let state = AppState::new(
-        config,
+        Arc::clone(&config),
         database,
         Arc::new(ServerIdentity::with_id(
             "0123456789abcdef0123456789abcdef".to_owned(),
@@ -129,7 +130,8 @@ async fn fixture(pool: PgPool) -> Fixture {
         Arc::new(ServerEnvironment::for_dir(dirs.path())),
     );
     Fixture {
-        app: jf_server::app(state, &web),
+        app: jf_server::app(state, &site),
+        config,
         movies,
         heat,
         _dirs: dirs,
@@ -174,7 +176,7 @@ fn location(response: &Response) -> &str {
 }
 
 /// The `name=value` parts of the response's `Set-Cookie` headers.
-fn cookies(response: &Response) -> Vec<String> {
+fn cookies(response: &Response, path: &str) -> Vec<String> {
     response
         .headers()
         .get_all(header::SET_COOKIE)
@@ -182,7 +184,7 @@ fn cookies(response: &Response) -> Vec<String> {
         .map(|value| {
             let text = value.to_str().expect("ASCII");
             assert!(
-                text.contains("HttpOnly") && text.contains("Path=/rs/web"),
+                text.contains("HttpOnly") && text.contains(&format!("Path={path};")),
                 "{text}"
             );
             text.split(';').next().expect("a pair").to_owned()
@@ -193,10 +195,10 @@ fn cookies(response: &Response) -> Vec<String> {
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn sign_in_browse_and_sign_out(pool: PgPool) {
     let f = fixture(pool).await;
-    let anonymous = send(&f, "GET", "/rs/web/", None, None).await;
+    let anonymous = send(&f, "GET", "/web/", None, None).await;
     assert_eq!(anonymous.status(), StatusCode::SEE_OTHER, "signed out");
-    assert_eq!(location(&anonymous), "/rs/web/login");
-    let form = text(send(&f, "GET", "/rs/web/login", None, None).await).await;
+    assert_eq!(location(&anonymous), "/web/login");
+    let form = text(send(&f, "GET", "/web/login", None, None).await).await;
     assert!(
         form.starts_with("<!DOCTYPE html>") && form.contains("name=\"password\""),
         "{form}"
@@ -206,7 +208,7 @@ async fn sign_in_browse_and_sign_out(pool: PgPool) {
     let wrong = send(
         &f,
         "POST",
-        "/rs/web/login",
+        "/web/login",
         None,
         Some("username=erin&password=nope"),
     )
@@ -219,23 +221,23 @@ async fn sign_in_browse_and_sign_out(pool: PgPool) {
     let signed_in = send(
         &f,
         "POST",
-        "/rs/web/login",
+        "/web/login",
         None,
         Some("username=erin&password=secret"),
     )
     .await;
     assert_eq!(signed_in.status(), StatusCode::SEE_OTHER);
-    assert_eq!(location(&signed_in), "/rs/web/");
-    let cookie = cookies(&signed_in).join("; ");
+    assert_eq!(location(&signed_in), "/web/");
+    let cookie = cookies(&signed_in, "/web").join("; ");
     assert!(
         cookie.starts_with("jf_token=") && cookie.contains("; jf_device="),
         "{cookie}"
     );
 
-    let home = text(send(&f, "GET", "/rs/web/", Some(&cookie), None).await).await;
-    let library_link = format!("/rs/web/library/{}", f.movies.as_uuid().simple());
+    let home = text(send(&f, "GET", "/web/", Some(&cookie), None).await).await;
+    let library_link = format!("/web/library/{}", f.movies.as_uuid().simple());
     assert!(
-        home.contains("Movies") && home.contains(&library_link),
+        home.contains("Movies") && home.contains(&format!("href=\"{}\"", &library_link[1..])),
         "{home}"
     );
     let library = send(&f, "GET", &library_link, Some(&cookie), None).await;
@@ -247,11 +249,11 @@ async fn sign_in_browse_and_sign_out(pool: PgPool) {
     );
     assert!(library.contains("<leptos-island"), "the poster grid island");
     assert!(
-        library.contains("/rs/web") && library.contains("jf_web"),
+        library.contains("/web") && library.contains("jf_web"),
         "its loader: {library}"
     );
-    let heat_link = format!("/rs/web/item/{}", f.heat.as_uuid().simple());
-    assert!(library.contains(&heat_link), "cards lead to the item");
+    let heat_link = format!("/web/item/{}", f.heat.as_uuid().simple());
+    assert!(library.contains(&heat_link[1..]), "cards lead to the item");
     let details = text(send(&f, "GET", &heat_link, Some(&cookie), None).await).await;
     assert!(
         details.contains("A heist goes wrong.") && details.contains("<video"),
@@ -264,7 +266,7 @@ async fn sign_in_browse_and_sign_out(pool: PgPool) {
     let folder = send(
         &f,
         "GET",
-        &format!("/rs/web/item/{}", f.movies.as_uuid().simple()),
+        &format!("/web/item/{}", f.movies.as_uuid().simple()),
         Some(&cookie),
         None,
     )
@@ -274,22 +276,48 @@ async fn sign_in_browse_and_sign_out(pool: PgPool) {
         library_link,
         "folders show their contents"
     );
-    let missing = send(&f, "GET", "/rs/web/library/not-an-id!", Some(&cookie), None).await;
+    let missing = send(&f, "GET", "/web/library/not-an-id!", Some(&cookie), None).await;
     assert_eq!(missing.status(), StatusCode::NOT_FOUND);
-    let package = send(&f, "GET", "/rs/web/pkg/jf_web.js", None, None).await;
+    let package = send(&f, "GET", "/web/pkg/jf_web.js", None, None).await;
     assert_eq!(
         package.status(),
         StatusCode::OK,
         "the WASM loader is served"
     );
 
-    let signed_out = send(&f, "POST", "/rs/web/logout", Some(&cookie), None).await;
-    assert_eq!(location(&signed_out), "/rs/web/login");
+    let signed_out = send(&f, "POST", "/web/logout", Some(&cookie), None).await;
+    assert_eq!(location(&signed_out), "/web/login");
     assert_eq!(
-        cookies(&signed_out),
+        cookies(&signed_out, "/web"),
         ["jf_token="],
         "the token is forgotten"
     );
-    let stale = send(&f, "GET", "/rs/web/", Some(&cookie), None).await;
-    assert_eq!(location(&stale), "/rs/web/login", "the session ended");
+    let stale = send(&f, "GET", "/web/", Some(&cookie), None).await;
+    assert_eq!(location(&stale), "/web/login", "the session ended");
+}
+
+/// Behind a base URL (`/jf`), the pages say so: `<base href>`, the
+/// redirects, the cookie path and the island loader.
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn pages_follow_the_base_url(pool: PgPool) {
+    let f = fixture(pool).await;
+    let mut network = (*f.config.network()).clone();
+    network.base_url = "/jf".to_owned();
+    f.config.save_network(network).expect("save");
+    let anonymous = send(&f, "GET", "/jf/web/", None, None).await;
+    assert_eq!(location(&anonymous), "/jf/web/login");
+    let form = "username=erin&password=secret";
+    let signed_in = send(&f, "POST", "/jf/web/login", None, Some(form)).await;
+    assert_eq!(location(&signed_in), "/jf/web/");
+    let cookie = cookies(&signed_in, "/jf/web").join("; ");
+    let home = text(send(&f, "GET", "/jf/web/", Some(&cookie), None).await).await;
+    assert!(home.contains("<base href=\"/jf/\">"), "{home}");
+    let library = format!("/jf/web/library/{}", f.movies.as_uuid().simple());
+    let library = text(send(&f, "GET", &library, Some(&cookie), None).await).await;
+    assert!(
+        library.contains("(\"/jf/web\", \"pkg\""),
+        "the loader's root: {library}"
+    );
+    let old_start = send(&f, "GET", "/jf/web/index.html", Some(&cookie), None).await;
+    assert_eq!(location(&old_start), "/jf/web/");
 }

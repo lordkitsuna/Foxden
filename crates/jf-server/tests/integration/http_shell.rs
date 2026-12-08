@@ -30,9 +30,8 @@ struct Shell {
 async fn shell(pool: PgPool) -> Shell {
     let dirs = tempfile::tempdir().expect("temp dir");
     let web = dirs.path().join("web");
-    fs::create_dir_all(&web).expect("web dir");
-    fs::write(web.join("index.html"), "<html>jellyfin-web</html>").expect("index");
-    fs::write(web.join("main.js"), "console.log(1)").expect("script");
+    fs::create_dir_all(web.join("pkg")).expect("web dir");
+    fs::write(web.join("pkg/jf_web.js"), "export default 1;").expect("script");
     let config = Arc::new(ConfigStore::open(dirs.path()).expect("config"));
     let state = AppState::new(
         Arc::clone(&config),
@@ -43,7 +42,7 @@ async fn shell(pool: PgPool) -> Shell {
         Arc::new(ServerEnvironment::for_dir(dirs.path())),
     );
     Shell {
-        app: jf_server::app(state, &jf_server::WebFolders::below(&web)),
+        app: jf_server::app(state, &web),
         config,
         _dirs: dirs,
     }
@@ -93,18 +92,26 @@ async fn root_and_web_redirects(pool: PgPool) {
     assert_eq!(location(&robots), "web/robots.txt");
 }
 
+/// `/web/` is our client (ADR 0032): its pages, files and jellyfin-web's
+/// start page; nothing else below it.
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
-async fn web_client_files_and_client_routes(pool: PgPool) {
+async fn web_client_pages_and_files(pool: PgPool) {
     let shell = shell(pool).await;
-    let index = get(&shell, "/web/").await;
-    assert_eq!(index.status(), StatusCode::OK);
-    assert_eq!(index.headers()[header::CACHE_CONTROL], "no-cache");
-    assert_eq!(text(index).await, "<html>jellyfin-web</html>");
-    let script = get(&shell, "/web/main.js").await;
+    let home = get(&shell, "/web/").await;
+    assert_eq!(home.status(), StatusCode::SEE_OTHER, "signed out");
+    assert_eq!(location(&home), "/web/login");
+    let login = get(&shell, "/web/login").await;
+    assert_eq!(login.headers()[header::CACHE_CONTROL], "private, no-cache");
+    let old_start = get(&shell, "/web/index.html").await;
+    assert_eq!(location(&old_start), "/web/", "jellyfin-web's start page");
+    let script = get(&shell, "/web/pkg/jf_web.js").await;
     assert_eq!(script.status(), StatusCode::OK);
-    assert!(!script.headers().contains_key(header::CACHE_CONTROL));
-    let client_route = get(&shell, "/web/some/client/route").await;
-    assert_eq!(text(client_route).await, "<html>jellyfin-web</html>");
+    let robots = text(get(&shell, "/web/robots.txt").await).await;
+    assert_eq!(robots, "User-agent: *\nDisallow: /\n");
+    let icon = get(&shell, "/web/favicon.svg").await;
+    assert_eq!(icon.headers()[header::CONTENT_TYPE], "image/svg+xml");
+    let unknown = get(&shell, "/web/some/client/route").await;
+    assert_eq!(unknown.status(), StatusCode::NOT_FOUND, "no catch-all page");
 }
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
@@ -146,7 +153,12 @@ async fn base_url_prefixes_everything(pool: PgPool) {
         assert_eq!(location(&response), target, "{uri}");
     }
     assert_eq!(text(get(&shell, "/JF/health").await).await, "Healthy");
-    assert_eq!(get(&shell, "/jf/web/").await.status(), StatusCode::OK);
+    let home = get(&shell, "/jf/web/").await;
+    assert_eq!(
+        location(&home),
+        "/jf/web/login",
+        "the web client knows the base URL"
+    );
     let web = get(&shell, "/jf/web").await;
     assert_eq!(location(&web), "/jf/web/");
 }

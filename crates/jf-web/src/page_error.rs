@@ -1,13 +1,17 @@
 //! `PageError`: why a page could not be shown, as a response: back to the
-//! sign-in page without a valid token, else a short error page.
+//! sign-in page without a valid token (`NeedsSignIn`), else a short error
+//! page.
 
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use axum::response::Redirect;
 use axum::response::Response;
 
 use crate::api_client::ApiFailure;
-use crate::web_router::BASE_PATH;
+
+/// Marks a response the web router turns into a redirect to the sign-in
+/// page (it knows the base URL).
+#[derive(Debug, Clone, Copy)]
+pub struct NeedsSignIn;
 
 /// A page that failed.
 #[derive(Debug)]
@@ -22,7 +26,11 @@ impl From<ApiFailure> for PageError {
 impl IntoResponse for PageError {
     fn into_response(self) -> Response {
         match self.0 {
-            ApiFailure::Unauthorized => Redirect::to(&format!("{BASE_PATH}/login")).into_response(),
+            ApiFailure::Unauthorized => {
+                let mut response = StatusCode::UNAUTHORIZED.into_response();
+                response.extensions_mut().insert(NeedsSignIn);
+                response
+            }
             ApiFailure::Status(StatusCode::NOT_FOUND) => {
                 (StatusCode::NOT_FOUND, "Not found").into_response()
             }

@@ -1201,6 +1201,18 @@ memory, a modern feel.
   The client moves from `/rs/web/` to `/web/`, taking jellyfin-web's place
   (user decision 2026-12-07); desktop apps that load `/web/` from the
   server show ours.
+  - P15.4a Address: the client serves `/web/` (`--webdir` is its site
+    folder; jellyfin-web's static serving goes); the server's `BaseUrl`
+    reaches the pages (`<base href>`, redirects, cookie path);
+    jellyfin-web's addresses (`/web/index.html`, `#/details?id=` and other
+    hash routes) lead to our pages; `robots.txt`, icon; pages are
+    `Cache-Control: private, no-cache`.
+  - P15.4b Theme and shell: the layout (top bar, library drawer, user
+    menu), the theme as a cacheable versioned style sheet, icons.
+  - P15.4c Strings: jellyfin-web's translations, chosen by the user's
+    culture or `Accept-Language`, loaded per page.
+  - P15.4d Islands router (navigation keeps islands alive) and the
+    service worker.
 - P15.5 Data layer: server-side reads through the API services; island API
   client over `jf-model` (gloo-net), auth/server selection.
 - P15.6 Home screen sections, cards; images as `<picture>` with JXL, WebP
@@ -1221,6 +1233,11 @@ memory, a modern feel.
   prompt, or automatic skipping per segment type as the user chooses;
   "Up next" shown when the credits start. Subtitle styling (size,
   position, font, outline, shadow) and chapter navigation.
+  Desktop apps (Jellyfin Media Player, Jellyfin Desktop) that load our
+  client from `/web/`: detect their native shell and hand playback to
+  their MPV player through their documented client API
+  (`for-web-developers.md`, `client-api.md` in their repositories), so
+  they keep MPV's format support (user request 2026-12-07).
 - P15.10 Music, redesigned rather than borrowed from video: a persistent
   mini player and a full Now Playing view with the queue beside it (drag
   to reorder, play next / play later, history); artist pages with albums

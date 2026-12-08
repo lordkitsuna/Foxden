@@ -27,10 +27,7 @@ async fn open_during_the_wizard_then_signed_in_only(pool: PgPool) {
         )),
         Arc::new(ServerEnvironment::for_dir(dirs.path())),
     );
-    let app = jf_server::app(
-        state,
-        &jf_server::WebFolders::below(&dirs.path().join("web")),
-    );
+    let app = jf_server::app(state, &dirs.path().join("web"));
     let get = |uri: &'static str| {
         let app = app.clone();
         async move {

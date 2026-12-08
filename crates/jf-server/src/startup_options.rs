@@ -8,11 +8,9 @@ use std::time::Duration;
 
 use anyhow::Context;
 use clap::Parser;
-use jf_core::ServerPaths;
 use jf_db::PoolOptions;
 #[cfg(unix)]
 use jf_server::UnixSocketSettings;
-use jf_server::WebFolders;
 
 /// How the server was started.
 #[derive(Debug, Clone, Parser)]
@@ -25,22 +23,15 @@ pub struct StartupOptions {
     /// Data folder (default: `$XDG_DATA_HOME/jellyfin-rs`).
     #[arg(short = 'd', long = "datadir", env = "JELLYFIN_DATA_DIR")]
     pub data_dir: Option<PathBuf>,
-    /// Web client files, served under `/web/`.
+    /// The web client's site folder (its WASM package below `pkg/`, from
+    /// `cargo xtask web-build`); the client is served under `/web/`.
     #[arg(
         short = 'w',
         long = "webdir",
         env = "JELLYFIN_WEB_DIR",
-        default_value = "crates/jf-web/dist"
-    )]
-    pub web_dir: PathBuf,
-    /// Our web client's site folder (its WASM package below `pkg/`),
-    /// served under `/rs/web/`.
-    #[arg(
-        long = "web-site-dir",
-        env = "JF_WEB_SITE_DIR",
         default_value = "crates/jf-web/site"
     )]
-    pub web_site_dir: PathBuf,
+    pub web_dir: PathBuf,
     /// Cache folder (default: `<datadir>/cache`).
     #[arg(short = 'C', long = "cachedir", env = "JELLYFIN_CACHE_DIR")]
     pub cache_dir: Option<PathBuf>,
@@ -96,15 +87,6 @@ pub struct StartupOptions {
 }
 
 impl StartupOptions {
-    /// The web clients' folders: `--webdir` for `/web/` (as resolved in
-    /// `paths`), `--web-site-dir` for ours.
-    pub fn web_folders(&self, paths: &ServerPaths) -> WebFolders {
-        WebFolders {
-            static_files: paths.web_dir.clone(),
-            site: self.web_site_dir.clone(),
-        }
-    }
-
     /// `--published-server-url`, else Jellyfin's environment variable.
     #[must_use]
     pub fn published_server_url(&self) -> Option<String> {

@@ -3286,3 +3286,26 @@ commit hashes here; `git log --oneline` has them.
   jf-naming test).
 - PLAN P15.4: the web client moves to `/web/`, replacing jellyfin-web
   (user decision 2026-12-07).
+
+## P15.4a The web client at /web/
+
+- PLAN splits P15.4 into a (address), b (theme and shell), c (strings),
+  d (islands router, service worker). The client serves `/web/` in
+  jellyfin-web's place (user decision): jf-server's static web serving
+  is gone, `--webdir` (default `crates/jf-web/site`) is the client's
+  site folder, `--web-site-dir` and `WebFolders` removed.
+- `jf_web::BasePath`: request_rewrite hands the server's `BaseUrl` to the
+  pages; links are relative to `<base href>`, redirects, the cookie path
+  and the island loader root carry it. Unauthorized pages mark their
+  response (`NeedsSignIn`) and the router's layer redirects with the base
+  URL.
+- `/web/index.html` redirects home; jellyfin-web hash routes from old
+  bookmarks (`#/details?id=`, `?parentId=`) are rewritten by a small
+  script on the home page. `/web/robots.txt` (no crawling) and our own
+  icon (`/web/favicon.svg`). Pages send `Cache-Control: private,
+  no-cache`.
+- Fixed `web-build` reading the plain release output: the `wasm-release`
+  package is 158 KB (69 KB gzip), not 254 KB; ADR 0032's table measured
+  again.
+- PLAN P15.9: hand playback to the desktop apps' MPV player when our
+  client runs inside them (user request).

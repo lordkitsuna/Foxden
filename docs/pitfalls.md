@@ -1027,3 +1027,8 @@ SQL were never affected.
 - `leptos` without features compiles (the workspace's host builds turn on
   `ssr` through jf-server); island props need `serde` as a normal
   dependency, since the macro derives through it.
+- Pages link relative to `<base href="{BaseUrl}/">` (`web/item/x`,
+  `Items/x/Images/...`), and an island's `fetch("Sessions/Playing")`
+  resolves against it too. `Location` headers do not: redirects use
+  `BasePath::web()`. A bare `#anchor` link would also resolve against
+  the base, so in-page anchors need the page's own path.

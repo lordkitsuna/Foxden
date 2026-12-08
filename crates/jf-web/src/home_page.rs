@@ -1,7 +1,7 @@
 //! The home page: the signed-in user's libraries.
 
 use axum::extract::State;
-use axum::response::Html;
+use axum::response::Response;
 use jf_model::generated::objects::BaseItemDtoQueryResult;
 use leptos::prelude::*;
 
@@ -10,14 +10,16 @@ use crate::page_error::PageError;
 use crate::page_header::PageHeader;
 use crate::page_shell;
 use crate::page_shell::Hydration;
+use crate::page_shell::Page;
 use crate::poster_card::PosterCard;
 use crate::web_state::WebState;
 
-/// `GET /rs/web/`.
-pub async fn show(
-    State(state): State<WebState>,
-    caller: Caller,
-) -> Result<Html<String>, PageError> {
+/// jellyfin-web's hash routes (`#/details?id=`, `#!/list.html?parentId=`)
+/// from old bookmarks, sent to our pages.
+const LEGACY_LINKS: &str = include_str!("legacy_links.js");
+
+/// `GET /web/`.
+pub async fn show(State(state): State<WebState>, caller: Caller) -> Result<Response, PageError> {
     let views: BaseItemDtoQueryResult = state.api.get(&caller, "/UserViews").await?;
     let body = move || {
         view! {
@@ -28,12 +30,14 @@ pub async fn show(
                     {views.items.into_iter().map(|item| view! { <PosterCard item=item/> }).collect_view()}
                 </div>
             </main>
+            <script inner_html=LEGACY_LINKS></script>
         }
     };
-    Ok(page_shell::render(
-        "Home",
-        &state.options,
-        Hydration::None,
-        body,
-    ))
+    let page = Page {
+        title: "Home",
+        base: caller.base(),
+        options: &state.options,
+        hydration: Hydration::None,
+    };
+    Ok(page_shell::render(page, body))
 }

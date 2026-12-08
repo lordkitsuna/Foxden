@@ -111,7 +111,7 @@ async fn run() -> anyhow::Result<bool> {
     spawn_server_notifications(&mut supervisor, &state);
 
     let environment = Arc::clone(&state.environment);
-    let app = jf_server::app(state, &options.web_folders(&paths));
+    let app = jf_server::app(state, &paths.web_dir);
     #[cfg(unix)]
     let (unix_listener, _socket_file) = unix_socket.unzip();
     jf_server::serve(

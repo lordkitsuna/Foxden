@@ -4,8 +4,6 @@
 use jf_model::generated::objects::BaseItemDto;
 use leptos::prelude::*;
 
-use crate::web_router::BASE_PATH;
-
 /// The image width asked for: twice the default card, for sharp
 /// pictures on dense screens.
 const IMAGE_WIDTH: u32 = 320;
@@ -20,12 +18,12 @@ pub fn PosterCard(item: BaseItemDto) -> impl IntoView {
         .as_ref()
         .and_then(|tags| tags.get("Primary"))
         .map(|tag| {
-            format!("/Items/{id}/Images/Primary?fillWidth={IMAGE_WIDTH}&quality=90&tag={tag}")
+            format!("Items/{id}/Images/Primary?fillWidth={IMAGE_WIDTH}&quality=90&tag={tag}")
         });
     let href = if item.is_folder == Some(true) {
-        format!("{BASE_PATH}/library/{id}")
+        format!("web/library/{id}")
     } else {
-        format!("{BASE_PATH}/item/{id}")
+        format!("web/item/{id}")
     };
     let name = item.name.clone().unwrap_or_default();
     let year = item.production_year.map(|year| year.to_string());

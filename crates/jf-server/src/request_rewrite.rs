@@ -2,7 +2,8 @@
 //! `BaseUrlRedirectionMiddleware`, `app.Map(BaseUrl)`, the legacy `/emby`
 //! and `/mediabrowser` prefixes (`LegacyEmbyRouteRewriteMiddleware`), the
 //! `/web` directory redirect, `RobotsRedirectionMiddleware`, and
-//! case-insensitive route matching.
+//! case-insensitive route matching. The base URL goes on to the web
+//! client as a request extension (`jf_web::BasePath`).
 
 use axum::extract::Request;
 use axum::extract::State;
@@ -13,6 +14,7 @@ use axum::http::header;
 use axum::middleware::Next;
 use axum::response::IntoResponse;
 use axum::response::Response;
+use jf_web::BasePath;
 
 use crate::relative_uri;
 use crate::shell_state::ShellState;
@@ -65,7 +67,9 @@ pub async fn rewrite_request(
     if let Some(canonical) = state.route_paths.canonicalize(&local) {
         local = canonical;
     }
-    next.run(with_path(request, &local)).await
+    let mut request = with_path(request, &local);
+    request.extensions_mut().insert(BasePath(base_url));
+    next.run(request).await
 }
 
 /// `BaseUrlRedirectionMiddleware`: the empty path, the base URL itself

@@ -110,9 +110,9 @@ fn send_report(target: &PlaybackTarget, event: PlaybackEvent, position_seconds: 
     )]
     let position_ticks = (position_seconds * TICKS_PER_SECOND) as i64;
     let (path, paused) = match event {
-        PlaybackEvent::Start => ("/Sessions/Playing", false),
-        PlaybackEvent::Progress { paused } => ("/Sessions/Playing/Progress", paused),
-        PlaybackEvent::Stop => ("/Sessions/Playing/Stopped", false),
+        PlaybackEvent::Start => ("Sessions/Playing", false),
+        PlaybackEvent::Progress { paused } => ("Sessions/Playing/Progress", paused),
+        PlaybackEvent::Stop => ("Sessions/Playing/Stopped", false),
     };
     let body = json!({
         "ItemId": target.item_id,

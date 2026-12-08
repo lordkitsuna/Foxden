@@ -56,7 +56,7 @@ pg_isready -h 127.0.0.1 -p 5419 || pg_dev_start
   (`cargo install wasm-bindgen-cli --version 0.2.130 --locked`); binaryen's
   `wasm-opt` is optional (smaller module). `cargo xtask web-build` writes
   `crates/jf-web/site/pkg/` (gitignored), which jf-server serves under
-  `/rs/web/pkg/` (`--web-site-dir`). Trunk is no longer used.
+  `/web/pkg/` (`--webdir`, `JELLYFIN_WEB_DIR`). Trunk is no longer used.
 - Browser checks of the web client: Chrome for Testing is at
   `/usr/bin/google-chrome`; `npm install puppeteer-core` in a scratch
   folder drives it (headless, `--no-sandbox`).

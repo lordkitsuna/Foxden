@@ -5,7 +5,6 @@ use axum::Form;
 use axum::extract::State;
 use axum::http::HeaderValue;
 use axum::http::header;
-use axum::response::Html;
 use axum::response::IntoResponse;
 use axum::response::Redirect;
 use axum::response::Response;
@@ -15,13 +14,14 @@ use leptos::prelude::*;
 use serde::Deserialize;
 
 use crate::api_client::ApiFailure;
+use crate::base_path::BasePath;
 use crate::caller::Caller;
 use crate::caller::DEVICE_COOKIE;
 use crate::caller::TOKEN_COOKIE;
 use crate::page_error::PageError;
 use crate::page_shell;
 use crate::page_shell::Hydration;
-use crate::web_router::BASE_PATH;
+use crate::page_shell::Page;
 use crate::web_state::WebState;
 
 /// Cookies last a year (Jellyfin tokens do not expire).
@@ -35,12 +35,12 @@ pub struct SignIn {
     password: String,
 }
 
-/// `GET /rs/web/login`.
-pub async fn show(State(state): State<WebState>) -> Html<String> {
-    form(&state, None)
+/// `GET /web/login`.
+pub async fn show(State(state): State<WebState>, caller: Caller) -> Response {
+    form(&state, caller.base(), None)
 }
 
-/// `POST /rs/web/login`: signs in, or shows the form again with the error.
+/// `POST /web/login`: signs in, or shows the form again with the error.
 pub async fn submit(
     State(state): State<WebState>,
     caller: Caller,
@@ -60,14 +60,19 @@ pub async fn submit(
             ..
         }) => token,
         Ok(_) | Err(ApiFailure::Unauthorized) => {
-            return form(&state, Some("Wrong user name or password.")).into_response();
+            return form(&state, caller.base(), Some("Wrong user name or password."));
         }
         Err(failure) => return PageError(failure).into_response(),
     };
-    let mut response = Redirect::to(&format!("{BASE_PATH}/")).into_response();
+    let mut response = Redirect::to(&caller.base().web("")).into_response();
     let cookies = [
-        cookie(TOKEN_COOKIE, &token, COOKIE_SECONDS),
-        cookie(DEVICE_COOKIE, caller.device_id(), COOKIE_SECONDS),
+        cookie(caller.base(), TOKEN_COOKIE, &token, COOKIE_SECONDS),
+        cookie(
+            caller.base(),
+            DEVICE_COOKIE,
+            caller.device_id(),
+            COOKIE_SECONDS,
+        ),
     ];
     for value in cookies {
         response.headers_mut().append(header::SET_COOKIE, value);
@@ -75,32 +80,34 @@ pub async fn submit(
     response
 }
 
-/// `POST /rs/web/logout`: ends the session and forgets the token.
+/// `POST /web/logout`: ends the session and forgets the token.
 pub async fn sign_out(State(state): State<WebState>, caller: Caller) -> Response {
     if caller.token().is_some()
         && let Err(failure) = state.api.post_empty(&caller, "/Sessions/Logout").await
     {
         tracing::debug!("Sign-out: {failure}");
     }
-    let mut response = Redirect::to(&format!("{BASE_PATH}/login")).into_response();
-    response
-        .headers_mut()
-        .append(header::SET_COOKIE, cookie(TOKEN_COOKIE, "", 0));
+    let mut response = Redirect::to(&caller.base().web("login")).into_response();
+    response.headers_mut().append(
+        header::SET_COOKIE,
+        cookie(caller.base(), TOKEN_COOKIE, "", 0),
+    );
     response
 }
 
 /// A `Set-Cookie` value for the web client's path.
-fn cookie(name: &str, value: &str, max_age: u32) -> HeaderValue {
-    let text =
-        format!("{name}={value}; Path={BASE_PATH}; Max-Age={max_age}; HttpOnly; SameSite=Lax");
+fn cookie(base: &BasePath, name: &str, value: &str, max_age: u32) -> HeaderValue {
+    let path = base.web("");
+    let path = path.trim_end_matches('/');
+    let text = format!("{name}={value}; Path={path}; Max-Age={max_age}; HttpOnly; SameSite=Lax");
     HeaderValue::from_str(&text).expect("cookie values are header-safe")
 }
 
 /// The sign-in page, with `error` above the form.
-fn form(state: &WebState, error: Option<&'static str>) -> Html<String> {
+fn form(state: &WebState, base: &BasePath, error: Option<&'static str>) -> Response {
     let body = move || {
         view! {
-            <form class="login" method="post" action=format!("{BASE_PATH}/login")>
+            <form class="login" method="post" action="web/login">
                 <h1>"Sign in"</h1>
                 {error.map(|message| view! { <p class="error">{message}</p> })}
                 <input name="username" autocomplete="username" placeholder="User name" required=true/>
@@ -109,5 +116,11 @@ fn form(state: &WebState, error: Option<&'static str>) -> Html<String> {
             </form>
         }
     };
-    page_shell::render("Sign in", &state.options, Hydration::None, body)
+    let page = Page {
+        title: "Sign in",
+        base,
+        options: &state.options,
+        hydration: Hydration::None,
+    };
+    page_shell::render(page, body)
 }

@@ -38,7 +38,7 @@ pub fn run(profile: Profile) -> anyhow::Result<i32> {
     }
     run_tool(&mut cargo, "cargo rustc")?;
     let profile_dir = if profile == Profile::Release {
-        "release"
+        "wasm-release"
     } else {
         "debug"
     };

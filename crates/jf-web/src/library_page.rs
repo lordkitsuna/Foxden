@@ -3,7 +3,7 @@
 use axum::extract::Path;
 use axum::extract::State;
 use axum::http::StatusCode;
-use axum::response::Html;
+use axum::response::Response;
 use jf_model::generated::objects::BaseItemDto;
 use jf_model::generated::objects::BaseItemDtoQueryResult;
 use leptos::prelude::*;
@@ -14,6 +14,7 @@ use crate::page_error::PageError;
 use crate::page_header::PageHeader;
 use crate::page_shell;
 use crate::page_shell::Hydration;
+use crate::page_shell::Page;
 use crate::poster_card::PosterCard;
 use crate::poster_grid::PosterGrid;
 use crate::web_state::WebState;
@@ -22,12 +23,12 @@ use crate::web_state::WebState;
 const PAGE_SIZE: u32 = 300;
 const CARD_WIDTH: u32 = 160;
 
-/// `GET /rs/web/library/{id}`.
+/// `GET /web/library/{id}`.
 pub async fn show(
     State(state): State<WebState>,
     Path(id): Path<String>,
     caller: Caller,
-) -> Result<Html<String>, PageError> {
+) -> Result<Response, PageError> {
     if !id
         .bytes()
         .all(|byte| byte.is_ascii_hexdigit() || byte == b'-')
@@ -53,10 +54,11 @@ pub async fn show(
             </main>
         }
     };
-    Ok(page_shell::render(
-        &title,
-        &state.options,
-        Hydration::Islands,
-        body,
-    ))
+    let page = Page {
+        title: &title,
+        base: caller.base(),
+        options: &state.options,
+        hydration: Hydration::Islands,
+    };
+    Ok(page_shell::render(page, body))
 }

@@ -1,6 +1,7 @@
 //! `Caller`: who a page request comes from: the token and device id the
-//! sign-in stored in cookies, and the request's extensions (the client
-//! origin jf-server resolved), passed on to the API.
+//! sign-in stored in cookies, the server's base URL, and the request's
+//! extensions (the client origin jf-server resolved), passed on to the
+//! API.
 
 use std::convert::Infallible;
 
@@ -10,6 +11,8 @@ use axum::http::HeaderMap;
 use axum::http::header;
 use axum::http::request::Parts;
 use uuid::Uuid;
+
+use crate::base_path::BasePath;
 
 /// The cookie holding the access token.
 pub const TOKEN_COOKIE: &str = "jf_token";
@@ -22,12 +25,18 @@ const DEVICE_NAME: &str = "Web Browser";
 /// The browser behind a page request.
 #[derive(Debug, Clone)]
 pub struct Caller {
+    base: BasePath,
     token: Option<String>,
     device_id: String,
     extensions: Extensions,
 }
 
 impl Caller {
+    /// The server's base URL.
+    pub fn base(&self) -> &BasePath {
+        &self.base
+    }
+
     pub fn token(&self) -> Option<&str> {
         self.token.as_deref()
     }
@@ -62,7 +71,13 @@ impl<S: Send + Sync> FromRequestParts<S> for Caller {
         let device_id = cookie(&parts.headers, DEVICE_COOKIE)
             .filter(|id| is_header_safe(id))
             .unwrap_or_else(|| Uuid::new_v4().simple().to_string());
+        let base = parts
+            .extensions
+            .get::<BasePath>()
+            .cloned()
+            .unwrap_or_default();
         Ok(Self {
+            base,
             token,
             device_id,
             extensions: parts.extensions.clone(),

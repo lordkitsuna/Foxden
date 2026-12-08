@@ -18,15 +18,15 @@ use crate::page_error::PageError;
 use crate::page_header::PageHeader;
 use crate::page_shell;
 use crate::page_shell::Hydration;
+use crate::page_shell::Page;
 use crate::video_player::PlaybackTarget;
 use crate::video_player::VideoPlayer;
-use crate::web_router::BASE_PATH;
 use crate::web_state::WebState;
 
 const TICKS_PER_MINUTE: i64 = 600_000_000;
 const POSTER_WIDTH: u32 = 400;
 
-/// `GET /rs/web/item/{id}`.
+/// `GET /web/item/{id}`.
 pub async fn show(
     State(state): State<WebState>,
     Path(id): Path<String>,
@@ -40,7 +40,7 @@ pub async fn show(
     }
     let item: BaseItemDto = state.api.get(&caller, &format!("/Items/{id}")).await?;
     if item.is_folder == Some(true) {
-        return Ok(Redirect::to(&format!("{BASE_PATH}/library/{id}")).into_response());
+        return Ok(Redirect::to(&caller.base().web(&format!("library/{id}"))).into_response());
     }
     let target = (item.media_type == MediaType::Video)
         .then(|| {
@@ -64,14 +64,20 @@ pub async fn show(
             </main>
         }
     };
-    Ok(page_shell::render(&title, &state.options, hydration, body).into_response())
+    let page = Page {
+        title: &title,
+        base: caller.base(),
+        options: &state.options,
+        hydration,
+    };
+    Ok(page_shell::render(page, body))
 }
 
 /// What the player island needs for `item`.
 fn playback_target(item: &BaseItemDto, token: &str, authorization: String) -> PlaybackTarget {
     let id = item.id.to_string();
     PlaybackTarget {
-        stream_url: format!("/Videos/{id}/stream?static=true&mediaSourceId={id}&api_key={token}"),
+        stream_url: format!("Videos/{id}/stream?static=true&mediaSourceId={id}&api_key={token}"),
         play_session_id: Uuid::new_v4().simple().to_string(),
         authorization,
         start_ticks: item
@@ -91,7 +97,7 @@ fn ItemFacts(item: BaseItemDto) -> impl IntoView {
         .as_ref()
         .and_then(|tags| tags.get("Primary"))
         .map(|tag| {
-            format!("/Items/{id}/Images/Primary?fillWidth={POSTER_WIDTH}&quality=90&tag={tag}")
+            format!("Items/{id}/Images/Primary?fillWidth={POSTER_WIDTH}&quality=90&tag={tag}")
         });
     let mut facts: Vec<String> = Vec::new();
     facts.extend(item.production_year.map(|year| year.to_string()));
