@@ -1094,6 +1094,63 @@ async fn save_show(f: &Fixture) -> [ItemId; 4] {
     [series.id, season.id, episode_ids[0], episode_ids[1]]
 }
 
+/// The dashboard (P15.13a): administrators only, linked from their
+/// drawer; its home shows the server, devices, activity and paths, and
+/// starts a library scan. The About page is everyone's.
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn dashboard_is_for_administrators(pool: PgPool) {
+    let f = fixture(pool.clone()).await;
+    let sign_in = || {
+        send(
+            &f,
+            "POST",
+            "/web/login",
+            None,
+            Some("username=erin&password=secret"),
+        )
+    };
+    let cookie = cookies(&sign_in().await, "/web").join("; ");
+    let refused = send(&f, "GET", "/web/dashboard", Some(&cookie), None).await;
+    assert_eq!(refused.status(), StatusCode::FORBIDDEN);
+    let home = page_text(&f, &cookie, "/web/").await;
+    assert!(
+        !home.contains("href=\"web/dashboard\""),
+        "no drawer entry: {home}"
+    );
+    let refused = send(&f, "POST", "/web/dashboard/scan", Some(&cookie), None).await;
+    assert_eq!(refused.status(), StatusCode::FORBIDDEN);
+    let about = page_text(&f, &cookie, "/web/about").await;
+    for expected in [
+        "Compatible with",
+        "Jellyfin 10.11.11",
+        "GPL-3.0-only",
+        "JPEG XL images",
+    ] {
+        assert!(about.contains(expected), "{expected}: {about}");
+    }
+    sqlx::query("UPDATE users SET is_administrator = true WHERE username = 'erin'")
+        .execute(&pool)
+        .await
+        .expect("administrator");
+    let dashboard = page_text(&f, &cookie, "/web/dashboard").await;
+    for expected in [
+        "href=\"web/dashboard\" aria-current=\"page\"",
+        "Server name",
+        "Scan All Libraries",
+        "popovertarget=\"confirm-restart\"",
+        "Are you sure you wish to shut the server down?",
+        "<h2>Devices</h2>",
+        "<h2>Paths</h2>",
+        "Program Data",
+        "Jellyfin 10.11.11",
+    ] {
+        assert!(dashboard.contains(expected), "{expected}: {dashboard}");
+    }
+    let scanned = send(&f, "POST", "/web/dashboard/scan", Some(&cookie), None).await;
+    assert_eq!(scanned.status(), StatusCode::SEE_OTHER);
+    assert_eq!(location(&scanned), "/web/dashboard");
+}
+
 /// Spoiler protection (P15.12f, ADR 0039): set on the display page,
 /// unstarted episodes' descriptions fold away on the season and episode
 /// pages; a played episode's stays open.

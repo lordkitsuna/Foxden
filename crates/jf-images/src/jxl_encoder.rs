@@ -38,6 +38,40 @@ pub trait JxlEncoder: Sync {
     fn recompress_jpeg(&self, jpeg: &[u8]) -> Result<Vec<u8>, JxlError>;
 }
 
+/// What the About page says of a JPEG XL backend (ADR 0008).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct JxlBackend {
+    pub name: &'static str,
+    /// Its licence, as an SPDX expression.
+    pub licence: &'static str,
+    /// Its source.
+    pub homepage: &'static str,
+    /// Whether the licence's network clause (AGPL) asks the server to
+    /// offer its users the source.
+    pub network_clause: bool,
+}
+
+/// The backend this build has, described, if any.
+#[must_use]
+pub fn jxl_backend() -> Option<JxlBackend> {
+    #[cfg(feature = "jxl-libjxl")]
+    return Some(JxlBackend {
+        name: "libjxl (jpegxl-rs)",
+        licence: "BSD-3-Clause",
+        homepage: "https://github.com/libjxl/libjxl",
+        network_clause: false,
+    });
+    #[cfg(feature = "jxl-rust")]
+    return Some(JxlBackend {
+        name: "jxl-encoder",
+        licence: "AGPL-3.0-only",
+        homepage: "https://crates.io/crates/jxl-encoder",
+        network_clause: true,
+    });
+    #[cfg(not(any(feature = "jxl-libjxl", feature = "jxl-rust")))]
+    None
+}
+
 /// The backend this build has, if any.
 #[must_use]
 pub fn jxl_encoder() -> Option<&'static dyn JxlEncoder> {

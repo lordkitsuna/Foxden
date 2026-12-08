@@ -6,6 +6,7 @@
  "Album": "Ship",
  "AlbumArtist": "Ship Captain",
  "Albums": "Tomes",
+ "Alerts": "Avast Ye",
  "AllComplexFormats": "All Fancy Codecs (ARR, SSA, BootySub, Pirate GoldS, Swabby, Charts, …)",
  "AnyLanguage": "All Tongues",
  "Artist": "Crewmate",
@@ -16,6 +17,7 @@
  "BirthDateValue": "Birthed: {0}",
  "Books": "Scrolls",
  "ButtonBack": "Retreat",
+ "ButtonCancel": "Change yer Mind",
  "ButtonClose": "Shut",
  "ButtonOk": "Aye",
  "Channels": "Channels",
@@ -25,6 +27,7 @@
  "Favorites": "Finest Loot",
  "Folders": "Chests",
  "Genres": "types o' booty",
+ "HeaderAdmin": "Cap'n",
  "HeaderAudioBooks": "Spoken Tales",
  "HeaderCastAndCrew": "Mateys",
  "HeaderContinueWatching": "Continue Yer Journey",
@@ -37,6 +40,7 @@
  "Playlists": "Lists o’ plunder",
  "Shows": "Sagas",
  "Songs": "Shantees",
+ "TabDashboard": "The Helm",
  "ValueSongCount": "{0} shanties",
  "ValueSpecialEpisodeName": "Special Tale – {0}"
 }

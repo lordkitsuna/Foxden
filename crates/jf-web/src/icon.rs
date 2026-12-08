@@ -21,6 +21,7 @@ pub enum IconName {
     External,
     More,
     Search,
+    Dashboard,
 }
 
 impl IconName {
@@ -39,6 +40,7 @@ impl IconName {
             Self::External => "external",
             Self::More => "more",
             Self::Search => "search",
+            Self::Dashboard => "dashboard",
         }
     }
 

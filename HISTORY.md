@@ -4061,3 +4061,28 @@ commit hashes here; `git log --oneline` has them.
   series art, off again); keys, settings, select, sleep (its restore now
   waits for the last report) and wasm-loads rerun.
 
+## P15.13a Dashboard shell and home; About
+- P15.13 split into a-j in PLAN.md (jellyfin-web's dashboard and wizard
+  pages; Live TV, plugins, branding and trickplay left out).
+- `/web/dashboard` (`dashboard_page`), administrators only (`ShellData::
+  is_administrator`; others get 403, also for its forms); an
+  "Administration" heading and Dashboard entry in the drawer (new
+  `Drawer` component, `dashboard` icon); `DashboardFrame` lists the
+  dashboard's sections beside its pages.
+- The home, as jellyfin-web's widgets: server name and versions, Scan All
+  Libraries (starts the `RefreshLibrary` task; disabled while it runs),
+  Restart and Shutdown behind a confirming popover; running tasks with
+  progress; devices active in the last 960 s; the last day's activity
+  (7) and last week's alerts (4); the server's folders with free space.
+  Not yet: item counts (`GET /Items/Counts` is not served).
+- `GET /rs/System/About` (jf-api `about_routes`, anonymous): version,
+  Jellyfin release, licence, the JPEG XL backend (`jf_images::
+  jxl_backend`) and, for an AGPL backend, the source address set at build
+  time (`JF_SOURCE_URL`). The About page (`/web/about`, user menu) and the
+  dashboard's About card show it.
+- Tests: `dashboard_is_for_administrators` (refused, no drawer entry, the
+  About page; then as administrator the cards and a scan); unit tests of
+  the sizes and the About answer; `.agent-tmp/web/dashboard.mjs`
+  (drawer, cards, the restart confirmation cancelled, a scan, the About
+  page); keys, settings, select and wasm-loads rerun.
+

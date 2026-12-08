@@ -1391,6 +1391,37 @@ memory, a modern feel.
   scheduled tasks, logs, devices, backups). The About page names the JPEG
   XL backend; a `jxl-rust` build shows its AGPL-3.0 licence and a source
   link (ADR 0008).
+  Pages follow jellyfin-web 10.11.11's dashboard (`apps/dashboard`) and
+  wizard (`apps/wizard`) for what they show and which API calls they
+  make; plain server-rendered forms, islands only where a page must
+  react live. Live TV, plugins, branding and trickplay pages are left
+  out (ADR 0030; no trickplay yet).
+  - P15.13a Dashboard shell: `/web/dashboard` for administrators only
+    (others get 403), a drawer entry and the dashboard's own section
+    list; the home page: server name and version, active sessions,
+    latest activity, scan all libraries, restart and shut down; the
+    About block with the JPEG XL backend (ADR 0008).
+  - P15.13b General settings (server name, display language, metadata
+    language and country, Quick Connect, scan and image concurrency) and
+    networking (`network` named configuration: ports, base URL, remote
+    access, LAN subnets).
+  - P15.13c Users: list, add (name, password, library access), delete.
+  - P15.13d One user's pages: profile (name, administrator and policy
+    switches), library access, parental control, password.
+  - P15.13e Libraries: list, add (name, type, folders through the
+    folder browser), rename, remove, folders, scan; the per-library
+    options jellyfin-web's editor shows that we honour.
+  - P15.13f Startup wizard (`/web/wizard/...`): language, first user,
+    libraries (P15.13e's form), metadata language and country, remote
+    access, finish; every page sends the browser there until it is
+    completed.
+  - P15.13g Playback settings: resume, streaming, transcoding (the
+    `encoding` named configuration's fields we use).
+  - P15.13h Scheduled tasks (list, run, stop, a task's triggers) and the
+    activity log.
+  - P15.13i Logs (list and view), devices (list, rename, delete) and API
+    keys.
+  - P15.13j Backups: list, create, restore.
 - **Milestone M5 (MVP):** our server + our web client cover the MVP scope.
 - Later (after M5, with the user): watchlist and viewing statistics,
   synced lyrics (needs the lyrics endpoints), switching between signed-in

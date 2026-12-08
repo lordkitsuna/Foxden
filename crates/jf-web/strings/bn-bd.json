@@ -6,6 +6,7 @@
  "Album": "অ্যালবাম",
  "AlbumArtist": "অ্যালবাম আর্টিস্ট",
  "Albums": "অ্যালবাম সমূহ",
+ "Alerts": "এলার্টস",
  "All": "সবগুলি",
  "AllComplexFormats": "সমস্ত জটিল ফর্ম্যাট (ASS, SSA, VobSub, PGS, SUB, IDX, …)",
  "AlwaysBurnInSubtitleWhenTranscoding": "ট্রান্সকোড করার সময় সর্বদা সাবটাইটেল বার্ন করুন",
@@ -22,6 +23,7 @@
  "Books": "বই",
  "BurnSubtitlesHelp": "ভিডিও ট্রান্সকোড করার সময় সার্ভার সাবটাইটেল বার্ন করবে কিনা তা নির্ধারণ করুন। এটি বন্ধ করলে পারফরমেন্স অনেক উন্নত হবে। ইমেজ ভিত্তিক ফরম্যাট (VobSub, PGS, SUB, IDX, ইত্যাদি) এবং নির্দিষ্ট ASS বা SSA সাবটাইটেল বার্ন করতে Auto নির্বাচন করুন।",
  "ButtonBack": "অনগ্রসর",
+ "ButtonCancel": "বাতিল",
  "ButtonClose": "বন্ধ",
  "ButtonMore": "আরও",
  "ButtonNextTrack": "পরবর্তী ট্র্যাক",
@@ -30,6 +32,8 @@
  "ButtonPreviousTrack": "পূর্ববর্তী ট্র্যাক",
  "ButtonRemove": "সরান",
  "ButtonResume": "রিসিউম",
+ "ButtonScanAllLibraries": "সকল লাইব্রেরি স্ক্যান করুন",
+ "ButtonShutdown": "শাটডাউন",
  "ButtonSignIn": "সাইন ইন করুন",
  "ButtonSignOut": "সাইন আউট",
  "ButtonUseQuickConnect": "কুইক কানেক্ট ব্যবহার করুন",
@@ -59,5 +63,7 @@
  "Genres": "ধরণগুলি",
  "GuestStar": "অতিথি তারকা",
  "HeaderActiveRecordings": "সক্রিয় রেকর্ডিং",
+ "HeaderActivity": "কার্যকলাপ",
+ "HeaderAdmin": "অ্যাডমিনিস্ট্রেটর",
  "HeaderAudioBooks": "অডিও বই"
 }

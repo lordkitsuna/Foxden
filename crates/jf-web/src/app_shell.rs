@@ -24,19 +24,7 @@ pub fn AppShell(shell: ShellData, children: Children) -> impl IntoView {
         .next()
         .map(String::from)
         .unwrap_or_default();
-    let home_current = (shell.section == Section::Home).then_some("page");
-    let favorites_current = (shell.section == Section::Favorites).then_some("page");
     let music = shell.music.clone();
-    let section = shell.section.clone();
-    let entries = shell
-        .views
-        .into_iter()
-        .map(|view| {
-            let is_current = section == Section::Library(view.id.to_string());
-            let aria_current = is_current.then_some("page");
-            view! { <DrawerEntry view=view aria_current=aria_current/> }
-        })
-        .collect_view();
     view! {
         <header class="topbar">
             <button class="icon-button drawer-toggle" popovertarget="drawer" aria-label=text.get("HeaderLibraries")>
@@ -53,6 +41,41 @@ pub fn AppShell(shell: ShellData, children: Children) -> impl IntoView {
             <button class="avatar" popovertarget="user-menu" aria-label=text.get("HeaderUser")>{initial}</button>
             <UserMenu name=shell.user_name/>
         </header>
+        <Drawer views=shell.views section=shell.section is_administrator=shell.is_administrator/>
+        <main id="content" class="content">{children()}</main>
+        <div id="dock" class="dock"></div>
+        <div id="music-bar">{music.map(|target| view! { <MusicPlayer target=target/> })}</div>
+        <KeyHelp/>
+    }
+}
+
+/// The drawer: home, favourites, the libraries and, for
+/// administrators, the dashboard.
+#[component]
+fn Drawer(views: Vec<BaseItemDto>, section: Section, is_administrator: bool) -> impl IntoView {
+    let text = expect_context::<Translations>();
+    let current = |wanted: &Section| (section == *wanted).then_some("page");
+    let home_current = current(&Section::Home);
+    let favorites_current = current(&Section::Favorites);
+    let dashboard_current = current(&Section::Dashboard);
+    let entries = views
+        .into_iter()
+        .map(|view| {
+            let is_current = section == Section::Library(view.id.to_string());
+            let aria_current = is_current.then_some("page");
+            view! { <DrawerEntry view=view aria_current=aria_current/> }
+        })
+        .collect_view();
+    let administration = is_administrator.then(|| {
+        view! {
+            <p class="nav-heading">{text.get("HeaderAdmin")}</p>
+            <a class="nav-item" href="web/dashboard" aria-current=dashboard_current>
+                <Icon name=IconName::Dashboard/>
+                {text.get("TabDashboard")}
+            </a>
+        }
+    });
+    view! {
         <nav id="drawer" class="drawer" popover="auto" aria-label=text.get("HeaderLibraries")>
             <a class="nav-item" href="web/" aria-current=home_current>
                 <Icon name=IconName::Home/>
@@ -64,15 +87,13 @@ pub fn AppShell(shell: ShellData, children: Children) -> impl IntoView {
             </a>
             <p class="nav-heading">{text.get("HeaderLibraries")}</p>
             {entries}
+            {administration}
         </nav>
-        <main id="content" class="content">{children()}</main>
-        <div id="dock" class="dock"></div>
-        <div id="music-bar">{music.map(|target| view! { <MusicPlayer target=target/> })}</div>
-        <KeyHelp/>
     }
 }
 
-/// The user's menu: settings, the shortcut list, signing out.
+/// The user's menu: settings, the shortcut list, the About page,
+/// signing out.
 #[component]
 fn UserMenu(name: String) -> impl IntoView {
     let text = expect_context::<Translations>();
@@ -81,6 +102,7 @@ fn UserMenu(name: String) -> impl IntoView {
         <p class="menu-title">{name}</p>
         <a class="menu-item" href="web/settings/display">{text.get("Settings")}</a>
         <button class="menu-item" type="button" popovertarget="key-help">{text.get("RsKeysTitle")}</button>
+        <a class="menu-item" href="web/about">{text.get("RsAbout")}</a>
         <form method="post" action="web/logout">
             <button class="menu-item" type="submit">
                 <Icon name=IconName::SignOut/>

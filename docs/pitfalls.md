@@ -209,6 +209,11 @@ SQL were never affected.
   check of the Rust build).
 - `OutputFormat::Jxl` always exists; `OutputFormat::is_available` says
   whether this build writes it, and `choose` never picks it otherwise.
+- `jf_images::jxl_backend()` describes the build's backend for
+  `/rs/System/About` and the About page. A `jxl-rust` build must offer
+  its source (AGPL-3.0 network clause): build it with `JF_SOURCE_URL`
+  set to where the server's source is published; without it the About
+  page says that no source address was given.
 
 ## Item images (`item_images`)
 - Each image has a `source` (`ImageSource`). Scans rebuild only `Folder`

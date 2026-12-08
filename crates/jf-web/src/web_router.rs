@@ -17,10 +17,12 @@ use axum::routing;
 use leptos::config::LeptosOptions;
 use tower_http::services::ServeDir;
 
+use crate::about_page;
 use crate::api_client::ApiClient;
 use crate::asset;
 use crate::base_path::BasePath;
 use crate::caller::Caller;
+use crate::dashboard_page;
 use crate::display_settings_page;
 use crate::favorites_page;
 use crate::home_page;
@@ -71,6 +73,7 @@ pub fn web_router(api: Router, site_dir: &Path) -> Router {
         )
         .merge(user_data_routes())
         .merge(personal_routes())
+        .merge(dashboard_routes())
         .route(
             &format!("{ROOT}/login"),
             routing::get(login_page::show).post(login_page::submit),
@@ -128,6 +131,28 @@ fn personal_routes() -> Router<WebState> {
             &format!("{ROOT}/settings/subtitles"),
             routing::get(user_settings_page::show_subtitles)
                 .post(user_settings_page::save_subtitles),
+        )
+}
+
+/// The administrators' dashboard (P15.13), and the About page.
+fn dashboard_routes() -> Router<WebState> {
+    Router::new()
+        .route(&format!("{ROOT}/about"), routing::get(about_page::show))
+        .route(
+            &format!("{ROOT}/dashboard"),
+            routing::get(dashboard_page::show),
+        )
+        .route(
+            &format!("{ROOT}/dashboard/scan"),
+            routing::post(dashboard_page::scan),
+        )
+        .route(
+            &format!("{ROOT}/dashboard/restart"),
+            routing::post(dashboard_page::restart),
+        )
+        .route(
+            &format!("{ROOT}/dashboard/shutdown"),
+            routing::post(dashboard_page::shutdown),
         )
 }
 

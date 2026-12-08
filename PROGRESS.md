@@ -633,6 +633,12 @@ P15.12f adds spoiler protection (ADR 0039, Display settings): unstarted
 episodes' own pictures come blurred from the server and their
 descriptions fold away. P15.12 is done.
 
+P15.13 is split into a-j in PLAN.md. P15.13a adds the dashboard for
+administrators (`/web/dashboard`, a drawer entry): the server card with
+Scan All Libraries, Restart and Shutdown (asked first), running tasks,
+devices, activity, alerts and paths; and the About page and block
+(`/rs/System/About`: versions, licence, the JPEG XL backend, ADR 0008).
+
 ## Next
-P15.13: startup wizard and admin dashboard (split it into sub-steps in
-PLAN first); then the M5 check-in with the user.
+P15.13b: general and networking settings (PLAN); after P15.13j the M5
+check-in with the user.

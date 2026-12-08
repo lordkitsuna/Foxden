@@ -6,6 +6,7 @@
  "Album": "સંગ્રહિકા",
  "AlbumArtist": "સંગ્રાહિકા ના કલાકાર",
  "Albums": "સંગ્રહો",
+ "Alerts": "સૂચના",
  "All": "સર્વ",
  "AllComplexFormats": "બધા જટિલ પ્રારૂપમો (ASS, SSA, VobSub, PGS, SUB, IDX, ...)",
  "AlwaysBurnInSubtitleWhenTranscoding": "ટ્રાન્સકોડિંગ કરતી વખતે હંમેશા સબટાઈટલમાં બર્ન કરો",
@@ -24,5 +25,6 @@
  "Books": "પુસ્તકો",
  "BurnSubtitlesHelp": "સર્વર સબટાઈટલમાં બર્ન થવું જોઈએ કે નહીં તે નક્કી કરો. આને ટાળવાથી કામગીરીમાં ઘણો સુધારો થશે. છબી આધારિત ફોર્મેટ (VobSub, PGS, SUB, IDX, વગેરે) અને ચોક્કસ ASS અથવા SSA સબટાઈટલ બર્ન કરવા માટે ઓટો પસંદ કરો.",
  "ButtonBack": "પાછળ",
+ "ButtonCancel": "રદ કરો",
  "ButtonClose": "બંધ કરો"
 }

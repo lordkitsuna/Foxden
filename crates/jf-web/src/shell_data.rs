@@ -27,6 +27,8 @@ pub struct ShellData {
     pub views: Vec<BaseItemDto>,
     /// Libraries the user left out of the home page's Latest rows.
     pub latest_excludes: Vec<String>,
+    /// Whether the user may open the dashboard.
+    pub is_administrator: bool,
     /// The user's spoiler protection (ADR 0039).
     pub spoilers: SpoilerProtection,
     /// Where the page belongs, highlighted in the drawer.
@@ -43,6 +45,8 @@ pub enum Section {
     Favorites,
     /// A library, by id.
     Library(String),
+    /// The administrators' dashboard.
+    Dashboard,
     /// Neither (an item's page).
     Other,
 }
@@ -67,6 +71,10 @@ impl ShellData {
             .map(ToString::to_string)
             .collect();
         let user_id = user.id.to_string();
+        let is_administrator = user
+            .policy
+            .as_ref()
+            .is_some_and(|policy| policy.is_administrator);
         let music = caller
             .has_music_queue()
             .then(|| music_target(caller, &user_id))
@@ -77,6 +85,7 @@ impl ShellData {
             user_id,
             user_name: user.name.unwrap_or_default(),
             views: views.items,
+            is_administrator,
             spoilers,
             section: Section::Home,
         })

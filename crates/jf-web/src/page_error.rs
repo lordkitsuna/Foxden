@@ -34,6 +34,9 @@ impl IntoResponse for PageError {
             ApiFailure::Status(StatusCode::NOT_FOUND) => {
                 (StatusCode::NOT_FOUND, "Not found").into_response()
             }
+            ApiFailure::Status(StatusCode::FORBIDDEN) => {
+                (StatusCode::FORBIDDEN, "Forbidden").into_response()
+            }
             failure => {
                 tracing::warn!("Web page failed: {failure}");
                 (

@@ -10,6 +10,7 @@ use axum::routing;
 use crate::ApiRoute;
 use crate::AppState;
 use crate::RoutePaths;
+use crate::about_routes::ABOUT_ROUTES;
 use crate::activity_log_routes::ACTIVITY_LOG_ROUTES;
 use crate::api_key_routes::API_KEY_ROUTES;
 use crate::attachment_routes::ATTACHMENT_ROUTES;
@@ -205,6 +206,7 @@ pub const RS_ROUTE_TABLES: &[&[ApiRoute]] = &[
     STEREO_DOWNMIX_ROUTES,
     UNMATCHED_REPORT_ROUTES,
     HIDDEN_ITEM_ROUTES,
+    ABOUT_ROUTES,
 ];
 
 /// Paths served outside the API spec (ASP.NET infrastructure).

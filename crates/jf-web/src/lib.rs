@@ -51,6 +51,8 @@ mod up_next;
 mod video_player;
 
 #[cfg(feature = "ssr")]
+mod about_page;
+#[cfg(feature = "ssr")]
 mod api_client;
 #[cfg(feature = "ssr")]
 mod api_extensions;
@@ -70,6 +72,10 @@ mod card_menu;
 mod card_picture;
 #[cfg(feature = "ssr")]
 mod card_section;
+#[cfg(feature = "ssr")]
+mod dashboard_nav;
+#[cfg(feature = "ssr")]
+mod dashboard_page;
 #[cfg(feature = "ssr")]
 mod display_settings_page;
 #[cfg(feature = "ssr")]
