@@ -828,16 +828,13 @@ docs/pitfalls.md): P16.9d, reduced to a four-frame raw-input case for a
 Mesa report.
 
 ## Next
-P16.11 (trickplay and chapter images from GPU-decoded frames). P16.9d
-(the H.264 damaged block, reproducer in docs/pitfalls.md) needs either
-a Mesa report or more driver-level digging, a question for the user. P16.10e (text subtitles on the GPU path)
-waits on the P17.6 renderer choice (cosmic-text + tiny-skia or `rassa`), a
-question for the user.
+P17.6 (text subtitle renderer): the user left the library choice to us
+(performance and maintainability); the `rassa` evaluation is in PLAN.md
+under P17.6. Then P16.10e (text subtitles on the GPU path) and P17.7.
+Phase 16 is otherwise done: P16.9d (the H.264 damaged block) is
+reported to Mesa by the user, and P16.11 moved to Phase 19.
 Phase 16 runs on the user's Arch Linux laptop (AMD
 APU) in a terminal session there (one session at a time on `main`;
 docs/dev-environment.md, "Laptop").
 Phase 17 still open: P17.6 (text subtitle renderer) and P17.7 (native
-audio transcode path). P17.6 was not started in code; an evaluation of
-`rassa` 0.7.1 (a Rust port of libass, MIT; needs system FreeType and
-fontconfig) is in PLAN.md under P17.6 and suggests using it instead of
-cosmic-text + tiny-skia.
+audio transcode path).

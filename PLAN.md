@@ -1564,7 +1564,8 @@ image. Tests use tiny clips only (the GPU also runs the main model).
     bitmaps showing at its time; sidecar `.sup`/`.sub` files after.
   - P16.10e Text subtitles through the P17.6 renderer, once its
     library is chosen (cosmic-text + tiny-skia or `rassa`).
-- P16.11 Trickplay and chapter images from GPU-decoded frames.
+- P16.11 Moved to Phase 19 (2026-12-09): trickplay and chapter images do
+  not exist before then, so their GPU frame source is built with them.
 
 ### Phase 17: Native audio, subtitles and the conformance harness
 Each codec sits behind our trait (section 3.2) and is enabled only after it
@@ -1653,6 +1654,10 @@ TrueHD decoder, gated on the harness like every other codec.
 ### Phase 19: Post-MVP features
 SyncPlay, books and photos, lyrics, media segments,
 trickplay endpoints, backups. Plan each as its own phase when reached.
+- Trickplay and chapter images (the former P16.11): generation, storage,
+  the `/Trickplay` endpoints and chapter image extraction, with frames
+  decoded on the GPU path (jf-gpu) where the host has it and ffmpeg
+  otherwise.
 - Optional remote metadata providers, off by default: TMDB (movies, TV,
   people, images; 3.5K C#), MusicBrainz + AudioDb, OMDb, and the Identify
   flow for unmatched items.
