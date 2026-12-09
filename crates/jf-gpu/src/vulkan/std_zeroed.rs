@@ -42,3 +42,24 @@ unsafe impl StdZeroedExt for video::StdVideoDecodeH264ReferenceInfo {}
 // SAFETY: a bindgen C struct of integers, integer newtypes, bitfield
 // units, arrays of these and raw pointers, all valid as zero.
 unsafe impl StdZeroedExt for video::StdVideoDecodeH264ReferenceInfoFlags {}
+// SAFETY: a bindgen C struct of integers, integer newtypes, bitfield
+// units, arrays of these and raw pointers, all valid as zero.
+unsafe impl StdZeroedExt for video::StdVideoH264SpsVuiFlags {}
+// SAFETY: a bindgen C struct of integers, integer newtypes, bitfield
+// units, arrays of these and raw pointers, all valid as zero.
+unsafe impl StdZeroedExt for video::StdVideoH264SequenceParameterSetVui {}
+// SAFETY: a bindgen C struct of integers, integer newtypes, bitfield
+// units, arrays of these and raw pointers, all valid as zero.
+unsafe impl StdZeroedExt for video::StdVideoEncodeH264ReferenceInfo {}
+// SAFETY: a bindgen C struct of integers, integer newtypes, bitfield
+// units, arrays of these and raw pointers, all valid as zero.
+unsafe impl StdZeroedExt for video::StdVideoEncodeH264ReferenceListsInfo {}
+// SAFETY: a bindgen C struct of integers, integer newtypes, bitfield
+// units, arrays of these and raw pointers, all valid as zero.
+unsafe impl StdZeroedExt for video::StdVideoEncodeH264SliceHeader {}
+// SAFETY: a bindgen C struct of integers, integer newtypes, bitfield
+// units, arrays of these and raw pointers, all valid as zero.
+unsafe impl StdZeroedExt for video::StdVideoEncodeH264PictureInfo {}
+// SAFETY: a bindgen C struct of integers, integer newtypes, bitfield
+// units, arrays of these and raw pointers, all valid as zero.
+unsafe impl StdZeroedExt for video::StdVideoEncodeH264PictureInfoFlags {}

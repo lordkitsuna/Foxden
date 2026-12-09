@@ -732,12 +732,18 @@ features enabled), wraps decoded NV12 images and renders them, scaled
 and colour converted (`VideoColour`, H.273 code points), into a
 `ScaledFrame` (an NV12 image read back as `Nv12Frame`). Synchronous,
 like the decoder.
+P16.5 is split into a and b in PLAN.md. P16.5a adds H.264 encode
+(ADR 0046): `jf_gpu::H264Encoder` (High profile, IDR and P pictures,
+CBR/VBR/constant QP, SPS cropping and VUI, `H264EncodeSettings` with
+the level from table A-1) encodes `ScaledFrame`s made for it
+(`PlaceboStage::new_encoder_frame`) into Annex B `EncodedFrame`s.
 
 ## Next
-P16.5, H.264 encode with Vulkan Video: session and parameters, rate
-control (CBR/VBR), encoding `ScaledFrame`s (which then need the encode
-source usage), bitstream out into the HLS packager; milestone M6 is an
-H.264 to H.264 transcode on the GPU end to end.
+P16.5b, the GPU transcode path (milestone M6): demux the source with
+jf-probe, feed `H264Stream`, decode, render through the stage, encode,
+and hand the encoded pictures with their timestamps to the HLS packager;
+`GpuBackend` then accepts H.264 to H.264 jobs within the device's limits
+instead of declining all of them.
 Phase 16 runs on the user's Arch Linux laptop (AMD
 APU) in a terminal session there (one session at a time on `main`;
 docs/dev-environment.md, "Laptop").

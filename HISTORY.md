@@ -4548,3 +4548,22 @@ commit hashes here; `git log --oneline` has them.
   clean under the validation layer.
 - Installed in the workspace: `parking_lot` (already in the lock file)
   for jf-gpu's queue lock.
+
+## P16.5a Vulkan H.264 encode (jf-gpu)
+- `jf_gpu::H264Encoder` (ADR 0046): encode session on the device's
+  encode queue, SPS/PPS built from `H264EncodeSettings` (cropping, VUI
+  with colour and timing, level from table A-1) and read back from the
+  driver, IDR and P pictures with one reference in a two-layer DPB
+  image, CBR/VBR/constant QP rate control, a feedback query for the
+  bytes written. `EncodedFrame` holds Annex B data (SPS and PPS before
+  every IDR picture).
+- `PlaceboStage::new_encoder_frame` makes a `ScaledFrame` of the
+  encoder's coded size that libplacebo renders into and the encoder
+  reads; `VideoDevice` exposes its encode queue; `GpuImage` takes array
+  layers; the video profile chain is shared by decode and encode
+  (`VideoProfile`).
+- Tests: the fixture scaled to 192x136 encodes and decodes again above
+  35 dB per picture at QP 20, IDR pictures every 12; CBR and VBR at
+  400 kbit/s land within half of the target over one second; level
+  choice unit tests. jellyfin-ffmpeg decodes the stream cleanly.
+

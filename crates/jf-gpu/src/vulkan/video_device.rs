@@ -54,6 +54,7 @@ pub struct VideoDevice {
     memory: vk::PhysicalDeviceMemoryProperties,
     decode_queue: Queue,
     general_queue: Queue,
+    encode_queue: Option<Queue>,
     /// The device extensions enabled (libplacebo is told about them).
     extensions: Vec<vk::ExtensionName>,
     /// Held while submitting to any queue or waiting for the device to
@@ -90,10 +91,14 @@ impl VideoDevice {
                 .get_physical_device_memory_properties(choice.physical)
         };
         // SAFETY: the device was made with one queue in each family.
-        let (decode, general) = unsafe {
+        let (decode, general, encode) = unsafe {
             (
                 device.get_device_queue(choice.decode_family, 0),
                 device.get_device_queue(choice.general_family, 0),
+                choice.encode_family.map(|family| Queue {
+                    family,
+                    handle: device.get_device_queue(family, 0),
+                }),
             )
         };
         Ok(Self {
@@ -109,6 +114,7 @@ impl VideoDevice {
                 family: choice.general_family,
                 handle: general,
             },
+            encode_queue: encode,
             extensions,
             queue_lock: Mutex::new(()),
             instance,
@@ -149,6 +155,10 @@ impl VideoDevice {
 
     pub(crate) fn extensions(&self) -> &[vk::ExtensionName] {
         &self.extensions
+    }
+
+    pub(crate) fn encode_queue(&self) -> Option<Queue> {
+        self.encode_queue
     }
 
     pub(crate) fn decode_queue(&self) -> Queue {

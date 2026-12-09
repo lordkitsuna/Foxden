@@ -10,14 +10,35 @@ use crate::vulkan::gpu_image::GpuImage;
 use crate::vulkan::gpu_image::ImageSpec;
 use crate::vulkan::placebo_stage::PlaceboStage;
 
+/// The image a `ScaledFrame` renders into.
+pub(crate) struct FrameSpec<'a> {
+    /// The image's size (an encoder's coded size, whole macroblocks).
+    pub(crate) extent: vk::Extent2D,
+    /// The part rendered into, from the top left corner.
+    pub(crate) visible: vk::Extent2D,
+    /// Made to be encoded: the encoder's profiles and queue family.
+    pub(crate) encode: Option<EncodeUse<'a>>,
+}
+
+pub(crate) struct EncodeUse<'a> {
+    pub(crate) profiles: &'a vk::VideoProfileListInfoKHR,
+    pub(crate) family: u32,
+}
+
 /// An NV12 image on the general queue, wrapped for libplacebo, which
-/// renders into its planes; read back with [`ScaledFrame::read`].
+/// renders into its planes; read back with [`ScaledFrame::read`], or
+/// handed to the `H264Encoder` it was made for.
+///
+/// Its [`read`](ScaledFrame::read) returns the whole image: for an
+/// encoder's frame that is the coded size, of which the top left
+/// `width` x `height` is the picture.
 pub struct ScaledFrame<'stage> {
     stage: &'stage PlaceboStage<'stage>,
     /// Destroyed (in `drop`) before the image.
     texture: ffi::pl_tex,
     image: GpuImage<'stage>,
     extent: vk::Extent2D,
+    visible: vk::Extent2D,
     /// Between renders and reads.
     layout: vk::ImageLayout,
     /// Ours, not libplacebo's: false after libplacebo failed to hand it
@@ -29,34 +50,49 @@ pub struct ScaledFrame<'stage> {
 impl<'stage> ScaledFrame<'stage> {
     pub(crate) fn new(
         stage: &'stage PlaceboStage<'stage>,
-        extent: vk::Extent2D,
+        spec: &FrameSpec<'_>,
     ) -> Result<Self, GpuError> {
-        if extent.width == 0
-            || extent.height == 0
-            || !extent.width.is_multiple_of(2)
-            || !extent.height.is_multiple_of(2)
+        let extent = spec.extent;
+        let visible = spec.visible;
+        if visible.width == 0
+            || visible.height == 0
+            || !visible.width.is_multiple_of(2)
+            || !visible.height.is_multiple_of(2)
+            || visible.width > extent.width
+            || visible.height > extent.height
         {
             return Err(GpuError::NotSupported(format!(
                 "an NV12 frame of {}x{}",
-                extent.width, extent.height
+                visible.width, visible.height
             )));
         }
         let device = stage.device();
         // libplacebo renders into plane views (R8, RG8): a mutable format
         // whose usage is checked per plane.
-        let usage = vk::ImageUsageFlags::COLOR_ATTACHMENT
+        let mut usage = vk::ImageUsageFlags::COLOR_ATTACHMENT
             | vk::ImageUsageFlags::STORAGE
             | vk::ImageUsageFlags::TRANSFER_SRC;
-        let families = [device.general_queue().family];
+        let mut families = vec![device.general_queue().family];
+        if let Some(encode) = &spec.encode {
+            usage |= vk::ImageUsageFlags::VIDEO_ENCODE_SRC_KHR;
+            if encode.family != families[0] {
+                families.push(encode.family);
+            }
+        }
         let image = GpuImage::new(
             device,
             &ImageSpec {
                 extent,
+                layers: 1,
                 usage,
                 flags: vk::ImageCreateFlags::MUTABLE_FORMAT | vk::ImageCreateFlags::EXTENDED_USAGE,
                 families: &families,
-                profiles: None,
-                view_usage: None,
+                profiles: spec.encode.as_ref().map(|encode| encode.profiles),
+                // The encoder reads the picture through a view.
+                view_usage: spec
+                    .encode
+                    .as_ref()
+                    .map(|_| vk::ImageUsageFlags::VIDEO_ENCODE_SRC_KHR),
             },
         )?;
         // Everything that can fail comes before the wrap: once wrapped,
@@ -68,6 +104,7 @@ impl<'stage> ScaledFrame<'stage> {
             texture,
             image,
             extent,
+            visible,
             layout: vk::ImageLayout::UNDEFINED,
             held: true,
             readback,
@@ -93,16 +130,29 @@ impl<'stage> ScaledFrame<'stage> {
             .read(self.image.image(), self.layout, self.extent)
     }
 
-    /// The width in luma samples.
+    /// The picture's width in luma samples.
     #[must_use]
     pub fn width(&self) -> u32 {
-        self.extent.width
+        self.visible.width
     }
 
-    /// The height in luma samples.
+    /// The picture's height in luma samples.
     #[must_use]
     pub fn height(&self) -> u32 {
-        self.extent.height
+        self.visible.height
+    }
+
+    pub(crate) fn visible(&self) -> vk::Extent2D {
+        self.visible
+    }
+
+    pub(crate) fn image(&self) -> &GpuImage<'stage> {
+        &self.image
+    }
+
+    /// Whether the frame holds a rendered picture the GPU may use now.
+    pub(crate) fn is_ready(&self) -> bool {
+        self.held && self.layout != vk::ImageLayout::UNDEFINED
     }
 
     pub(crate) fn texture(&self) -> ffi::pl_tex {

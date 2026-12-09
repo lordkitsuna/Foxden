@@ -2,7 +2,6 @@
 //! bit for bit equal to jellyfin-ffmpeg's decode (its framemd5).
 
 use jf_gpu::H264Decoder;
-use jf_gpu::VisibleRect;
 use jf_gpu::h264::H264Stream;
 use jf_gpu::h264::StreamEvent;
 use md5::Digest;
@@ -59,13 +58,7 @@ fn check_decode(name: &str) {
                     decoder =
                         Some(H264Decoder::new(&device, &picture, slot_count).expect("a decoder"));
                 }
-                let rectangle = picture.sps().visible_rectangle();
-                visible = Some(VisibleRect {
-                    left: rectangle.min.x,
-                    top: rectangle.min.y,
-                    width: rectangle.max.x - rectangle.min.x,
-                    height: rectangle.max.y - rectangle.min.y,
-                });
+                visible = Some(common::visible_rect(&picture));
                 let decoder = decoder.as_mut().expect("made above");
                 decoder.decode(&picture).expect("the picture decodes");
             }

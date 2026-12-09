@@ -1,4 +1,5 @@
-//! `GpuImage`: a 2D NV12 image with its own memory and a view.
+//! `GpuImage`: a 2D NV12 image (or array of them) with its own memory
+//! and a view.
 
 use vulkanalia::vk;
 use vulkanalia::vk::Handle;
@@ -13,6 +14,8 @@ pub(crate) const NV12: vk::Format = vk::Format::G8_B8R8_2PLANE_420_UNORM;
 /// What a `GpuImage` is made for.
 pub(crate) struct ImageSpec<'a> {
     pub(crate) extent: vk::Extent2D,
+    /// Array layers (an encode DPB keeps one picture per layer).
+    pub(crate) layers: u32,
     pub(crate) usage: vk::ImageUsageFlags,
     /// More than one family shares the image concurrently.
     pub(crate) families: &'a [u32],
@@ -54,7 +57,7 @@ impl<'device> GpuImage<'device> {
                 depth: 1,
             },
             mip_levels: 1,
-            array_layers: 1,
+            array_layers: spec.layers,
             samples: vk::SampleCountFlags::_1,
             tiling: vk::ImageTiling::OPTIMAL,
             usage: spec.usage,
@@ -91,7 +94,7 @@ impl<'device> GpuImage<'device> {
         unsafe { raw.bind_image_memory(image, this.memory, 0) }
             .map_err(|code| GpuError::vulkan("vkBindImageMemory", code))?;
         if let Some(usage) = spec.view_usage {
-            this.view = create_view(device, image, usage)?;
+            this.view = create_view(device, image, spec.layers, usage)?;
         }
         Ok(this)
     }
@@ -106,10 +109,12 @@ impl<'device> GpuImage<'device> {
     }
 }
 
-/// A view of all of a bound NV12 `image`, used only for `usage`.
+/// A view of all of a bound NV12 `image` (of `layers` layers), used only
+/// for `usage`.
 fn create_view(
     device: &VideoDevice,
     image: vk::Image,
+    layers: u32,
     usage: vk::ImageUsageFlags,
 ) -> Result<vk::ImageView, GpuError> {
     use vulkanalia::vk::DeviceV1_0;
@@ -121,7 +126,11 @@ fn create_view(
     let info = vk::ImageViewCreateInfo {
         next: (&raw const view_usage).cast(),
         image,
-        view_type: vk::ImageViewType::_2D,
+        view_type: if layers > 1 {
+            vk::ImageViewType::_2D_ARRAY
+        } else {
+            vk::ImageViewType::_2D
+        },
         format: NV12,
         subresource_range: color_range(),
         ..Default::default()
@@ -132,14 +141,14 @@ fn create_view(
         .map_err(|code| GpuError::vulkan("vkCreateImageView", code))
 }
 
-/// The whole image (one level, one layer), all planes.
+/// The whole image (one level, every layer), all planes.
 pub(crate) fn color_range() -> vk::ImageSubresourceRange {
     vk::ImageSubresourceRange {
         aspect_mask: vk::ImageAspectFlags::COLOR,
         base_mip_level: 0,
         level_count: 1,
         base_array_layer: 0,
-        layer_count: 1,
+        layer_count: vk::REMAINING_ARRAY_LAYERS,
     }
 }
 

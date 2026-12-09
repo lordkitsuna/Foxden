@@ -44,6 +44,7 @@ impl<'device> DecodeImages<'device> {
         let dpb_spec = if output == OutputMode::InDpb {
             ImageSpec {
                 extent,
+                layers: 1,
                 usage: vk::ImageUsageFlags::VIDEO_DECODE_DPB_KHR | readable,
                 flags: plane_views,
                 families: shared,
@@ -56,6 +57,7 @@ impl<'device> DecodeImages<'device> {
         } else {
             ImageSpec {
                 extent,
+                layers: 1,
                 usage: vk::ImageUsageFlags::VIDEO_DECODE_DPB_KHR,
                 flags: vk::ImageCreateFlags::empty(),
                 families: &both[..1],
@@ -71,6 +73,7 @@ impl<'device> DecodeImages<'device> {
         if output == OutputMode::Distinct {
             let output_spec = ImageSpec {
                 extent,
+                layers: 1,
                 usage: readable,
                 flags: plane_views,
                 families: shared,

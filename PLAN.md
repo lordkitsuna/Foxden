@@ -1466,6 +1466,15 @@ image. Tests use tiny clips only (the GPU also runs the main model).
 - P16.4 libplacebo stage: scale + colour conversion of decoded images.
 - P16.5 H.264 encode: session, rate control (CBR/VBR), bitstream output into
   the HLS packager. **Milestone M6:** H.264 → H.264 GPU transcode end to end.
+  (a/b)
+  - P16.5a Encoder (jf-gpu): Vulkan Video H.264 encode session, SPS/PPS
+    with VUI, IDR and P pictures, CBR/VBR/constant QP, input pictures
+    rendered by the libplacebo stage; checked by decoding the stream
+    again (PSNR against the input, bitrate near its target).
+  - P16.5b Transcode path: demux (jf-probe) → `H264Stream` → decode →
+    stage → encode → the HLS packager, timestamps carried through;
+    `GpuBackend` accepts H.264 → H.264 jobs within the device's limits.
+    Milestone M6.
 - P16.6 HEVC decode (Main, Main10).
 - P16.7 HDR → SDR tone mapping (libplacebo, BT.2390 default) + Dolby Vision
   profile 8 handling.

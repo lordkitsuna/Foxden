@@ -17,7 +17,9 @@ use crate::nv12_frame::VisibleRect;
 use crate::video_colour::VideoColour;
 use crate::vulkan::gpu_image::NV12;
 use crate::vulkan::h264_decoder::H264Decoder;
+use crate::vulkan::h264_encoder::H264Encoder;
 use crate::vulkan::placebo_colour;
+use crate::vulkan::scaled_frame::FrameSpec;
 use crate::vulkan::scaled_frame::ScaledFrame;
 use crate::vulkan::timeline_semaphore::TimelineSemaphore;
 use crate::vulkan::video_device::VideoDevice;
@@ -116,7 +118,26 @@ impl<'device> PlaceboStage<'device> {
     /// # Errors
     /// The size is odd or zero, or a Vulkan call fails.
     pub fn new_frame(&self, width: u32, height: u32) -> Result<ScaledFrame<'_>, GpuError> {
-        ScaledFrame::new(self, vk::Extent2D { width, height })
+        let extent = vk::Extent2D { width, height };
+        ScaledFrame::new(
+            self,
+            &FrameSpec {
+                extent,
+                visible: extent,
+                encode: None,
+            },
+        )
+    }
+
+    /// A picture of the encoder's size to render into and then encode.
+    ///
+    /// # Errors
+    /// A Vulkan call fails.
+    pub fn new_encoder_frame(
+        &self,
+        encoder: &H264Encoder<'_>,
+    ) -> Result<ScaledFrame<'_>, GpuError> {
+        ScaledFrame::new(self, &encoder.frame_spec())
     }
 
     /// Renders the `visible` part of the picture decoded into `slot`, in
@@ -172,7 +193,7 @@ impl<'device> PlaceboStage<'device> {
         self.release(source_texture, source.layout);
         self.release(target.texture(), target.layout());
         let source_frame = frame(source_texture, colour, rect(visible));
-        let target_extent = target.extent();
+        let target_extent = target.visible();
         let target_frame = frame(
             target.texture(),
             target_colour,

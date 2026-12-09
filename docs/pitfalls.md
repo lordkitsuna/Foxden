@@ -1313,6 +1313,15 @@ SQL were never affected.
   reference images, coded sizes 64x64 to 4096x4096, bitstream offsets
   aligned to 256 and sizes to 128. Its decode queue family has no
   transfer bit: read back on another queue.
+- RADV H.264 encode (Mesa 26.3): coded sizes 128x128 to 4096x4096 (16x16
+  granularity), no separate reference images (the DPB is one image
+  array), two active references, CBR, VBR or disabled rate control,
+  QP 1-51, quality levels all preferring no B pictures and a 60-picture
+  GOP; the source format NV12 allows `MUTABLE_FORMAT | EXTENDED_USAGE`,
+  so one image serves libplacebo's plane views and the encoder.
+- ffprobe reports `r_frame_rate=48/1` for a raw 24 fps H.264 stream
+  (x264's and ours alike): it counts VUI ticks as fields. Not a bug in
+  the stream.
 - The Vulkan Video std structures (`vk::video::StdVideo*`) have no
   `Default`; `StdZeroedExt::zeroed` makes them. Their flags are bindgen
   bitfields with `set_*` methods taking `u32`.

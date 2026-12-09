@@ -9,6 +9,7 @@ mod decode_error;
 mod gpu_capabilities;
 mod gpu_error;
 pub mod h264;
+mod h264_encode_settings;
 #[cfg(not(feature = "vulkan"))]
 mod not_built_in;
 mod nv12_frame;
@@ -26,6 +27,11 @@ pub use codec_profile::VideoCodec;
 pub use decode_error::DecodeError;
 pub use gpu_capabilities::GpuCapabilities;
 pub use gpu_error::GpuError;
+pub use h264_encode_settings::FrameRate;
+pub use h264_encode_settings::H264EncodeSettings;
+pub use h264_encode_settings::MAX_KEYFRAME_INTERVAL;
+pub use h264_encode_settings::MacroblockSize;
+pub use h264_encode_settings::RateControl;
 #[cfg(not(feature = "vulkan"))]
 pub use not_built_in::probe;
 pub use nv12_frame::Nv12Frame;
@@ -35,7 +41,13 @@ pub use video_colour::MatrixCoefficients;
 pub use video_colour::TransferCharacteristics;
 pub use video_colour::VideoColour;
 #[cfg(feature = "vulkan")]
+pub use vulkan::EncodedFrame;
+#[cfg(feature = "vulkan")]
 pub use vulkan::H264Decoder;
+#[cfg(feature = "vulkan")]
+pub use vulkan::H264Encoder;
+#[cfg(feature = "vulkan")]
+pub use vulkan::PictureKind;
 #[cfg(feature = "vulkan")]
 pub use vulkan::PlaceboStage;
 #[cfg(feature = "vulkan")]

@@ -19,11 +19,11 @@ use crate::vulkan::frame_readback::FrameReadback;
 use crate::vulkan::gpu_buffer::GpuBuffer;
 use crate::vulkan::gpu_image;
 use crate::vulkan::h264_decode_info::H264DecodeInfo;
-use crate::vulkan::h264_decode_profile::H264DecodeProfile;
 use crate::vulkan::one_time_commands::OneTimeCommands;
 use crate::vulkan::placebo_stage::SourceImage;
 use crate::vulkan::session_parameters::SessionParameters;
 use crate::vulkan::video_device::VideoDevice;
+use crate::vulkan::video_profile::VideoProfile;
 use crate::vulkan::video_session::VideoSession;
 use crate::vulkan::vulkan_barrier;
 use crate::vulkan::vulkan_barrier::LayoutChange;
@@ -52,7 +52,7 @@ pub struct H264Decoder<'device> {
     /// The session was reset and the DPB images laid out.
     started: bool,
     /// Last: images and buffers were created pointing into it.
-    profile: H264DecodeProfile,
+    profile: VideoProfile<vk::VideoDecodeH264ProfileInfoKHR>,
 }
 
 impl<'device> H264Decoder<'device> {
@@ -69,7 +69,7 @@ impl<'device> H264Decoder<'device> {
     ) -> Result<Self, GpuError> {
         let sps = picture.sps();
         let profile_idc = profile_idc(sps.profile_idc)?;
-        let profile = H264DecodeProfile::new(profile_idc);
+        let profile = VideoProfile::h264_decode(profile_idc);
         let limits = DecodeLimits::query(device, &profile)?;
         let extent = coded_extent(sps);
         limits.check_extent(extent)?;
@@ -349,7 +349,7 @@ impl<'device> H264Decoder<'device> {
 /// A session for `extent` and `slot_count` slots, if the profile allows.
 fn new_session<'device>(
     device: &'device VideoDevice,
-    profile: &H264DecodeProfile,
+    profile: &VideoProfile<vk::VideoDecodeH264ProfileInfoKHR>,
     limits: &DecodeLimits,
     extent: vk::Extent2D,
     slot_count: usize,

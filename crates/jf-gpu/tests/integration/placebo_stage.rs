@@ -45,13 +45,7 @@ fn check_renders(name: &str, rendering: &Rendering, mut check: impl FnMut(&Nv12F
                     decoder =
                         Some(H264Decoder::new(&device, &picture, slot_count).expect("a decoder"));
                 }
-                let rectangle = picture.sps().visible_rectangle();
-                visible = Some(VisibleRect {
-                    left: rectangle.min.x,
-                    top: rectangle.min.y,
-                    width: rectangle.max.x - rectangle.min.x,
-                    height: rectangle.max.y - rectangle.min.y,
-                });
+                visible = Some(common::visible_rect(&picture));
                 let decoder = decoder.as_mut().expect("made above");
                 decoder.decode(&picture).expect("the picture decodes");
             }

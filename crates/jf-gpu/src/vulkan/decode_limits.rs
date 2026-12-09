@@ -4,8 +4,8 @@ use vulkanalia::vk;
 
 use crate::gpu_error::GpuError;
 use crate::vulkan::gpu_image;
-use crate::vulkan::h264_decode_profile::H264DecodeProfile;
 use crate::vulkan::video_device::VideoDevice;
+use crate::vulkan::video_profile::VideoProfile;
 
 /// Where a driver writes decoded pictures for output.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -46,7 +46,7 @@ impl DecodeLimits {
     /// output format.
     pub(crate) fn query(
         device: &VideoDevice,
-        profile: &H264DecodeProfile,
+        profile: &VideoProfile<vk::VideoDecodeH264ProfileInfoKHR>,
     ) -> Result<Self, GpuError> {
         use vulkanalia::vk::HasBuilder;
         use vulkanalia::vk::KhrVideoQueueExtensionInstanceCommands;
@@ -106,7 +106,7 @@ impl DecodeLimits {
 /// The image formats the device offers for `info`. vulkanalia's wrapper
 /// hands the driver uninitialised structures (no `sType`), so this calls
 /// the command.
-fn video_formats(
+pub(crate) fn video_formats(
     device: &VideoDevice,
     info: &vk::PhysicalDeviceVideoFormatInfoKHR,
 ) -> Result<Vec<vk::VideoFormatPropertiesKHR>, GpuError> {
