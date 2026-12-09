@@ -1527,7 +1527,16 @@ image. Tests use tiny clips only (the GPU also runs the main model).
     - P16.8d2 AV1 film grain applied by the libplacebo stage from the
       frame's parameters (the decoder gives the reconstruction, ADR
       0052).
-- P16.9 HEVC encode; AV1 encode where the device supports it.
+- P16.9 HEVC encode; AV1 encode where the device supports it. (a-c)
+  - P16.9a HEVC (Main) encode in jf-gpu: the encode pieces made
+    codec-generic (settings, limits, rate control, session parameters),
+    VPS/SPS/PPS from the device's block sizes, P pictures with one
+    reference as for H.264; checked by decoding the stream with ffmpeg.
+  - P16.9b jf-media: HEVC output on the GPU path when the job asks for
+    it (fMP4 `hvcC` sample entry, MPEG-TS), the backend chain checking
+    the device's HEVC encode.
+  - P16.9c AV1 encode where the device supports it (jf-gpu, then
+    jf-media fMP4 output).
 - P16.10 Subtitle overlay: PGS/VobSub bitmaps and our text renderer (P17.6)
   through libplacebo overlays.
 - P16.11 Trickplay and chapter images from GPU-decoded frames.
