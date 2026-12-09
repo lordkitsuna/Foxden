@@ -100,7 +100,7 @@ impl<'stage> ScaledFrame<'stage> {
         // Everything that can fail comes before the wrap: once wrapped,
         // only `Drop` may destroy the image.
         let readback = FrameReadback::new(device)?;
-        let texture = stage.wrap_image(image.image(), extent, usage)?;
+        let texture = stage.wrap_image(image.image(), PictureFormat::Nv12, extent, usage)?;
         Ok(Self {
             stage,
             texture,

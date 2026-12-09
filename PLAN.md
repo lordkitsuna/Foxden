@@ -1490,7 +1490,11 @@ image. Tests use tiny clips only (the GPU also runs the main model).
     NV12 and P010 output, decoded frames compared with jellyfin-ffmpeg's
     bit for bit.
   - P16.6c GPU transcodes from HEVC sources (8-bit SDR; 10-bit through
-    P010 in the stage; HDR waits for P16.7).
+    P010 in the stage; HDR waits for P16.7). (c1/c2)
+    - P16.6c1 the stage renders any decoder's picture (`DecodedImage`),
+      P010 included (jf-gpu).
+    - P16.6c2 `GpuTranscode` decodes HEVC sources and the backend chain
+      sends 8/10-bit SDR HEVC jobs to it (jf-media).
 - P16.7 HDR → SDR tone mapping (libplacebo, BT.2390 default) + Dolby Vision
   profile 8 handling.
 - P16.8 AV1 and VP9 decode.

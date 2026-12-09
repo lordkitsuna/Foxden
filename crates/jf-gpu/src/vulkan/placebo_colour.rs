@@ -3,10 +3,12 @@
 use jf_placebo_sys::ffi;
 
 use crate::video_colour::VideoColour;
+use crate::vulkan::picture_format::PictureFormat;
 
-/// The matrix and range; 8 bits per sample. An unknown matrix is left
+/// The matrix and range; the bit encoding of `format`
+/// (NV12 8-bit, P010 10 bits in 16). An unknown matrix is left
 /// for libplacebo to guess from the picture size.
-pub(crate) fn repr(colour: VideoColour) -> ffi::pl_color_repr {
+pub(crate) fn repr(colour: VideoColour, format: PictureFormat) -> ffi::pl_color_repr {
     let sys = match colour.matrix.0 {
         1 => ffi::pl_color_system::PL_COLOR_SYSTEM_BT_709,
         5 | 6 => ffi::pl_color_system::PL_COLOR_SYSTEM_BT_601,
@@ -22,10 +24,18 @@ pub(crate) fn repr(colour: VideoColour) -> ffi::pl_color_repr {
     ffi::pl_color_repr {
         sys,
         levels,
-        bits: ffi::pl_bit_encoding {
-            sample_depth: 8,
-            color_depth: 8,
-            bit_shift: 0,
+        bits: match format {
+            PictureFormat::Nv12 => ffi::pl_bit_encoding {
+                sample_depth: 8,
+                color_depth: 8,
+                bit_shift: 0,
+            },
+            // Ten bits in the high bits of sixteen.
+            PictureFormat::P010 => ffi::pl_bit_encoding {
+                sample_depth: 16,
+                color_depth: 10,
+                bit_shift: 6,
+            },
         },
         ..Default::default()
     }

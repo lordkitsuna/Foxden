@@ -5,6 +5,7 @@ mod capability_query;
 mod decode_images;
 mod decode_limits;
 mod decode_session;
+mod decoded_image;
 mod device_choice;
 mod encode_feedback;
 mod encode_limits;
@@ -44,6 +45,7 @@ mod vulkan_barrier;
 mod vulkan_error;
 mod vulkan_instance;
 
+pub use decoded_image::DecodedImage;
 pub use h264_decoder::H264Decoder;
 pub use h264_encoder::EncodedFrame;
 pub use h264_encoder::H264Encoder;

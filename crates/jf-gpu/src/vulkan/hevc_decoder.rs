@@ -20,11 +20,11 @@ use crate::vulkan::decode_session;
 use crate::vulkan::decode_session::DecodeCommand;
 use crate::vulkan::decode_session::DecodeSession;
 use crate::vulkan::decode_session::SessionShape;
+use crate::vulkan::decoded_image::DecodedImage;
 use crate::vulkan::h265_decode_info::H265DecodeInfo;
 use crate::vulkan::h265_session_parameters::H265ParameterSets;
 use crate::vulkan::h265_session_parameters::H265SessionParameters;
 use crate::vulkan::picture_format::PictureFormat;
-use crate::vulkan::placebo_stage::SourceImage;
 use crate::vulkan::std_h265_pps::StdH265Pps;
 use crate::vulkan::std_h265_sps::StdH265Sps;
 use crate::vulkan::std_h265_vps::StdH265Vps;
@@ -131,9 +131,11 @@ impl<'device> HevcDecoder<'device> {
 
     /// The image holding the picture decoded into `slot`, for the
     /// libplacebo stage.
-    #[expect(dead_code, reason = "the stage takes HEVC pictures in P16.6c")]
-    pub(crate) fn output_source(&self, slot: DpbSlot) -> Result<SourceImage, GpuError> {
-        self.session.output_source(slot)
+    ///
+    /// # Errors
+    /// The slot does not exist.
+    pub fn output_image(&self, slot: DpbSlot) -> Result<DecodedImage<'_>, GpuError> {
+        Ok(DecodedImage::new(self.session.output_source(slot)?))
     }
 
     /// What `HevcStream` guarantees, checked because a picture's fields

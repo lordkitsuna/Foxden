@@ -185,6 +185,7 @@ impl<'device, C> DecodeSession<'device, C> {
         let (image, layout) = self.images.output(slot);
         Ok(SourceImage {
             image: image.image(),
+            format: self.shape.format,
             layout,
             usage: self.images.output_usage(),
             extent: self.shape.extent,

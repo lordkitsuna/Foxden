@@ -11,13 +11,12 @@ use parking_lot::Mutex;
 use vulkanalia::vk;
 use vulkanalia::vk::Handle;
 
-use crate::dpb_slot::DpbSlot;
 use crate::gpu_error::GpuError;
 use crate::nv12_frame::VisibleRect;
 use crate::video_colour::VideoColour;
-use crate::vulkan::gpu_image::NV12;
-use crate::vulkan::h264_decoder::H264Decoder;
+use crate::vulkan::decoded_image::DecodedImage;
 use crate::vulkan::h264_encoder::H264Encoder;
+use crate::vulkan::picture_format::PictureFormat;
 use crate::vulkan::placebo_colour;
 use crate::vulkan::scaled_frame::FrameSpec;
 use crate::vulkan::scaled_frame::ScaledFrame;
@@ -25,9 +24,10 @@ use crate::vulkan::timeline_semaphore::TimelineSemaphore;
 use crate::vulkan::video_device::VideoDevice;
 
 /// A Vulkan image handed to libplacebo for one render: its handle, its
-/// layout before and after, its usage and size.
+/// layout before and after, its usage, size and format.
 pub(crate) struct SourceImage {
     pub(crate) image: vk::Image,
+    pub(crate) format: PictureFormat,
     pub(crate) layout: vk::ImageLayout,
     pub(crate) usage: vk::ImageUsageFlags,
     pub(crate) extent: vk::Extent2D,
@@ -140,26 +140,24 @@ impl<'device> PlaceboStage<'device> {
         ScaledFrame::new(self, &encoder.frame_spec())
     }
 
-    /// Renders the `visible` part of the picture decoded into `slot`, in
+    /// Renders the `visible` part of the decoded picture `image`, in
     /// `colour`, onto all of `target` in `target_colour`: scaled, its
     /// colours converted (libplacebo's default quality, dithered).
     ///
     /// # Errors
-    /// The slot does not exist, libplacebo fails (it logs why), or a
-    /// Vulkan call fails.
+    /// libplacebo fails (it logs why), or a Vulkan call fails.
     pub fn render(
         &self,
-        decoder: &H264Decoder<'_>,
-        slot: DpbSlot,
+        image: &DecodedImage<'_>,
         visible: VisibleRect,
         colour: VideoColour,
         target: &mut ScaledFrame<'_>,
         target_colour: VideoColour,
     ) -> Result<(), GpuError> {
-        let source = decoder.output_source(slot)?;
-        let source_texture = self.wrap(&source)?;
+        let source = &image.source;
+        let source_texture = self.wrap(source)?;
         let result = self.render_wrapped(
-            &source,
+            source,
             source_texture,
             visible,
             colour,
@@ -192,10 +190,11 @@ impl<'device> PlaceboStage<'device> {
         // Both images are idle: decodes and readbacks wait for the GPU.
         self.release(source_texture, source.layout);
         self.release(target.texture(), target.layout());
-        let source_frame = frame(source_texture, colour, rect(visible));
+        let source_frame = frame(source_texture, source.format, colour, rect(visible));
         let target_extent = target.visible();
         let target_frame = frame(
             target.texture(),
+            PictureFormat::Nv12,
             target_colour,
             ffi::pl_rect2df {
                 x0: 0.0,
@@ -243,12 +242,13 @@ impl<'device> PlaceboStage<'device> {
 
     /// Wraps a decoder's image for libplacebo; it starts held.
     fn wrap(&self, source: &SourceImage) -> Result<ffi::pl_tex, GpuError> {
-        self.wrap_image(source.image, source.extent, source.usage)
+        self.wrap_image(source.image, source.format, source.extent, source.usage)
     }
 
     pub(crate) fn wrap_image(
         &self,
         image: vk::Image,
+        format: PictureFormat,
         extent: vk::Extent2D,
         usage: vk::ImageUsageFlags,
     ) -> Result<ffi::pl_tex, GpuError> {
@@ -256,12 +256,12 @@ impl<'device> PlaceboStage<'device> {
             image: non_dispatchable(image.as_raw()),
             width: i32::try_from(extent.width).expect("a checked coded width"),
             height: i32::try_from(extent.height).expect("a checked coded height"),
-            format: ffi::VkFormat(NV12.as_raw().cast_unsigned()),
+            format: ffi::VkFormat(format.format().as_raw().cast_unsigned()),
             usage: usage.bits(),
             ..Default::default()
         };
-        // SAFETY: the image is a live NV12 image of the device with this
-        // size and usage, usable by the general family.
+        // SAFETY: the image is a live image of the device with this
+        // format, size and usage, usable by the general family.
         let texture = unsafe { ffi::pl_vulkan_wrap(self.gpu.gpu(), &raw const params) };
         if texture.is_null() {
             return Err(GpuError::Placebo {
@@ -323,13 +323,18 @@ impl Drop for PlaceboStage<'_> {
     }
 }
 
-/// A two-plane picture of an NV12 texture: luma, then Cb and Cr.
-fn frame(texture: ffi::pl_tex, colour: VideoColour, crop: ffi::pl_rect2df) -> ffi::pl_frame {
-    // SAFETY: a wrapped NV12 texture has its two plane textures.
+/// A two-plane picture of an NV12 or P010 texture: luma, then Cb and Cr.
+fn frame(
+    texture: ffi::pl_tex,
+    format: PictureFormat,
+    colour: VideoColour,
+    crop: ffi::pl_rect2df,
+) -> ffi::pl_frame {
+    // SAFETY: a wrapped two-plane texture has its two plane textures.
     let planes = unsafe { (*texture).planes };
     let mut frame = ffi::pl_frame {
         num_planes: 2,
-        repr: placebo_colour::repr(colour),
+        repr: placebo_colour::repr(colour, format),
         color: placebo_colour::space(colour),
         crop,
         ..Default::default()

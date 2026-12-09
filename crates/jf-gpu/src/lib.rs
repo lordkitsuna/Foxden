@@ -48,6 +48,8 @@ pub use video_colour::MatrixCoefficients;
 pub use video_colour::TransferCharacteristics;
 pub use video_colour::VideoColour;
 #[cfg(feature = "vulkan")]
+pub use vulkan::DecodedImage;
+#[cfg(feature = "vulkan")]
 pub use vulkan::EncodedFrame;
 #[cfg(feature = "vulkan")]
 pub use vulkan::H264Decoder;

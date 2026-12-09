@@ -307,8 +307,9 @@ impl Pipeline<'_, '_> {
             .decoder
             .as_ref()
             .expect("pictures are output after their decode");
+        let image = decoder.output_image(slot).map_err(gpu_error)?;
         self.stage
-            .render(decoder, slot, visible, colour, &mut self.frame, colour)
+            .render(&image, visible, colour, &mut self.frame, colour)
             .map_err(gpu_error)?;
         self.encoder
             .encode(&mut self.frame, kind)

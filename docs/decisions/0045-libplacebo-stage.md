@@ -24,6 +24,11 @@ reach it without copies and its output can go to the encoder (P16.5).
   now made `SAMPLED` with `MUTABLE_FORMAT | EXTENDED_USAGE`, so
   libplacebo can make R8 and RG8 plane views; jf-gpu's own view of them
   is limited to the video usages with `VkImageViewUsageCreateInfo`.
+- (P16.6c1) Decoded P010 images are wrapped the same way, with 10 bits
+  in the high bits of 16 (`pl_bit_encoding` 16/10/6). `render` takes a
+  `DecodedImage` that either decoder lends (`output_image`), not a
+  decoder. Rendering goes through RGB, so samples outside the
+  limited range (below black, above white) are clipped.
 - `ScaledFrame` is the target: an NV12 image of any even size on the
   general queue, rendered into through its plane views
   (`COLOR_ATTACHMENT`, `STORAGE`) and read back as `Nv12Frame`.

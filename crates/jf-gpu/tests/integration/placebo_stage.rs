@@ -2,15 +2,20 @@
 //! the decoder's own output (and CPU references) within the error
 //! libplacebo's dithering and filtering leave.
 
+use jf_gpu::DecodedFrame;
 use jf_gpu::H264Decoder;
+use jf_gpu::HevcDecoder;
 use jf_gpu::MatrixCoefficients;
 use jf_gpu::Nv12Frame;
+use jf_gpu::P010Frame;
 use jf_gpu::PlaceboStage;
 use jf_gpu::ScaledFrame;
 use jf_gpu::VideoColour;
 use jf_gpu::VisibleRect;
 use jf_gpu::h264::H264Stream;
 use jf_gpu::h264::StreamEvent;
+use jf_gpu::hevc::HevcStream;
+use jf_gpu::hevc::StreamEvent as HevcEvent;
 
 use crate::common;
 
@@ -60,8 +65,7 @@ fn check_renders(name: &str, rendering: &Rendering, mut check: impl FnMut(&Nv12F
                 let target = target.as_mut().expect("made above");
                 stage
                     .render(
-                        decoder,
-                        slot,
+                        &decoder.output_image(slot).expect("the slot exists"),
                         visible,
                         rendering.colour,
                         target,
@@ -232,4 +236,86 @@ fn bt601_converts_to_bt709() {
             "converted ({converted:.1} dB) beats unconverted ({unconverted:.1} dB)"
         );
     });
+}
+
+/// A 10-bit P010 plane as 8-bit samples, rounded.
+fn to_8_bit(plane: &[u16]) -> Vec<u8> {
+    plane
+        .iter()
+        .map(|sample| u8::try_from(((sample >> 6) + 2) >> 2).unwrap_or(u8::MAX))
+        .collect()
+}
+
+/// Compares a 10-bit picture with its 8-bit rendering.
+fn check_ten_bit(decoded: &P010Frame, rendered: &Nv12Frame) {
+    // Dithering moves luma by one at most, and samples below
+    // black or above white are clipped (through RGB); chroma
+    // is blurred as in `same_size_and_colour_keeps_the_picture`.
+    let luma: Vec<u8> = to_8_bit(&decoded.luma)
+        .into_iter()
+        .map(|sample| sample.clamp(16, 235))
+        .collect();
+    let difference = max_difference(&rendered.luma, &luma);
+    assert!(
+        difference <= 1,
+        "luma differs by {difference} from the 10-bit picture, expected at most 1"
+    );
+    let chroma_psnr = psnr(&rendered.chroma, &to_8_bit(&decoded.chroma));
+    assert!(chroma_psnr > 28.0, "chroma PSNR {chroma_psnr:.1} dB");
+}
+
+#[test]
+fn ten_bit_pictures_render_to_8_bits() {
+    let Some(device) = common::video_device() else {
+        return;
+    };
+    let stage = PlaceboStage::new(&device).expect("libplacebo takes the device");
+    let data = std::fs::read(common::fixture("hevc_main10", "hevc")).expect("fixture stream");
+    let mut stream = HevcStream::new();
+    stream.push(0, &data).expect("the stream parses");
+    stream.finish().expect("the stream ends");
+    let slot_count = stream.slot_count().expect("a sequence");
+    let mut decoder: Option<HevcDecoder<'_>> = None;
+    let mut target: Option<ScaledFrame<'_>> = None;
+    let mut outputs = 0;
+    while let Some(event) = stream.next_event() {
+        match event {
+            HevcEvent::Decode(picture) => {
+                let decoder = decoder.get_or_insert_with(|| {
+                    HevcDecoder::new(&device, &picture, slot_count).expect("a decoder")
+                });
+                decoder.decode(&picture).expect("the picture decodes");
+            }
+            HevcEvent::Output { slot, .. } => {
+                let decoder = decoder.as_mut().expect("a picture was decoded first");
+                let Ok(DecodedFrame::P010(decoded)) = decoder.read_output(slot) else {
+                    panic!("a 10-bit picture reads back as P010");
+                };
+                let visible = VisibleRect {
+                    left: 0,
+                    top: 0,
+                    width: decoded.width,
+                    height: decoded.height,
+                };
+                let target = target.get_or_insert_with(|| {
+                    stage
+                        .new_frame(decoded.width, decoded.height)
+                        .expect("a target")
+                });
+                stage
+                    .render(
+                        &decoder.output_image(slot).expect("the slot exists"),
+                        visible,
+                        VideoColour::BT709,
+                        target,
+                        VideoColour::BT709,
+                    )
+                    .expect("libplacebo renders");
+                let rendered = target.read().expect("the rendered frame reads back");
+                check_ten_bit(&decoded, &rendered);
+                outputs += 1;
+            }
+        }
+    }
+    assert!(outputs > 0, "pictures came out");
 }

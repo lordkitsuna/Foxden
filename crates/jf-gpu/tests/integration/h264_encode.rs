@@ -65,8 +65,7 @@ fn encode_fixture(name: &str, settings: &H264EncodeSettings) -> Option<Encoded> 
                 let visible = visible.expect("a picture was decoded first");
                 stage
                     .render(
-                        decoder,
-                        slot,
+                        &decoder.output_image(slot).expect("the slot exists"),
                         visible,
                         VideoColour::BT709,
                         &mut frame,

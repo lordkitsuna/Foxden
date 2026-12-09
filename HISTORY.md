@@ -4644,3 +4644,12 @@ commit hashes here; `git log --oneline` has them.
   cut at a CRA picture equal to the full decode's tail. The framemd5 and
   NAL helpers moved to the tests' `common`.
 
+## P16.6c1 the stage renders HEVC and 10-bit pictures (jf-gpu)
+- `DecodedImage` (public): a decoder's output picture lent to the stage
+  (`H264Decoder::output_image`, `HevcDecoder::output_image`);
+  `PlaceboStage::render` takes it instead of a decoder and a slot.
+- The stage wraps P010 sources (`pl_bit_encoding` 16/10/6;
+  `placebo_colour::repr` takes the picture format).
+- Test: Main 10 pictures rendered to 8-bit NV12 stay within one step of
+  the 10-bit picture rounded (luma clipped to the limited range).
+
