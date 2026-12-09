@@ -232,11 +232,11 @@ fn capabilities(
     choice: &DeviceChoice,
 ) -> Result<GpuCapabilities, GpuError> {
     let mut codecs = Vec::new();
-    // VP9 decode needs its device feature as well.
-    let vp9 = has_vp9_decode_feature(instance, choice.physical);
+    // VP9 decode and AV1 encode need their device features as well.
+    let features = video_features(instance, choice);
     for direction in [CodecDirection::Decode, CodecDirection::Encode] {
         for profile in CodecProfile::ALL {
-            if profile.codec() == VideoCodec::Vp9 && !vp9 {
+            if !features.allow(direction, profile.codec()) {
                 continue;
             }
             let offered = capability_query::operation(direction, profile.codec())
@@ -266,21 +266,56 @@ fn capabilities(
     })
 }
 
-/// Whether the device offers the `videoDecodeVP9` feature.
-fn has_vp9_decode_feature(instance: &VulkanInstance, physical: vk::PhysicalDevice) -> bool {
+/// The video features some codecs need besides their extensions.
+#[derive(Debug, Clone, Copy)]
+struct VideoFeatures {
+    /// `videoDecodeVP9`.
+    vp9_decode: bool,
+    /// `videoEncodeAV1`.
+    av1_encode: bool,
+}
+
+impl VideoFeatures {
+    /// Whether `codec` in `direction` has the feature it needs.
+    fn allow(self, direction: CodecDirection, codec: VideoCodec) -> bool {
+        match (direction, codec) {
+            (CodecDirection::Decode, VideoCodec::Vp9) => self.vp9_decode,
+            (CodecDirection::Encode, VideoCodec::Av1) => self.av1_encode,
+            _ => true,
+        }
+    }
+}
+
+/// The video features the device offers; a feature of an extension the
+/// device lacks is not asked for (its structure may not be chained).
+fn video_features(instance: &VulkanInstance, choice: &DeviceChoice) -> VideoFeatures {
     use vulkanalia::vk::HasBuilder;
     use vulkanalia::vk::InstanceV1_1;
 
+    let offers = |extension: vk::Extension| choice.extensions.contains(&extension.name);
+    let vp9_extension = offers(vk::KHR_VIDEO_DECODE_VP9_EXTENSION);
+    let av1_extension = offers(vk::KHR_VIDEO_ENCODE_AV1_EXTENSION);
     let mut vp9 = vk::PhysicalDeviceVideoDecodeVP9FeaturesKHR::default();
-    let mut features = vk::PhysicalDeviceFeatures2::builder().push_next(&mut vp9);
-    // SAFETY: `physical` belongs to the instance; the chain lives for the
+    let mut av1 = vk::PhysicalDeviceVideoEncodeAV1FeaturesKHR::default();
+    let mut features = vk::PhysicalDeviceFeatures2::builder();
+    if vp9_extension {
+        features = features.push_next(&mut vp9);
+    }
+    if av1_extension {
+        features = features.push_next(&mut av1);
+    }
+    // SAFETY: `choice.physical` belongs to the instance; the chain holds
+    // only structures of extensions the device offers and lives for the
     // call.
     unsafe {
         instance
             .instance()
-            .get_physical_device_features2(physical, &mut features);
+            .get_physical_device_features2(choice.physical, &mut features);
     }
-    vp9.video_decode_vp9 == vk::TRUE
+    VideoFeatures {
+        vp9_decode: vp9_extension && vp9.video_decode_vp9 == vk::TRUE,
+        av1_encode: av1_extension && av1.video_encode_av1 == vk::TRUE,
+    }
 }
 
 /// The device, with libplacebo's required features (timeline semaphores,
@@ -322,16 +357,21 @@ fn create_device(
         .timeline_semaphore(true)
         .host_query_reset(true);
     let mut vulkan13 = vk::PhysicalDeviceVulkan13Features::builder().synchronization2(true);
-    // VP9 decode needs its feature as well as its extension.
+    // VP9 decode and AV1 encode need their features as well as their
+    // extensions.
     let mut vp9 = vk::PhysicalDeviceVideoDecodeVP9FeaturesKHR::builder().video_decode_vp9(true);
+    let mut av1 = vk::PhysicalDeviceVideoEncodeAV1FeaturesKHR::builder().video_encode_av1(true);
     let mut info = vk::DeviceCreateInfo::builder()
         .queue_create_infos(&queues)
         .enabled_extension_names(&names)
         .push_next(&mut vulkan12)
         .push_next(&mut vulkan13);
-    let vp9_extension = extensions.contains(&vk::KHR_VIDEO_DECODE_VP9_EXTENSION.name);
-    if vp9_extension && has_vp9_decode_feature(instance, choice.physical) {
+    let features = video_features(instance, choice);
+    if extensions.contains(&vk::KHR_VIDEO_DECODE_VP9_EXTENSION.name) && features.vp9_decode {
         info = info.push_next(&mut vp9);
+    }
+    if extensions.contains(&vk::KHR_VIDEO_ENCODE_AV1_EXTENSION.name) && features.av1_encode {
+        info = info.push_next(&mut av1);
     }
     // SAFETY: `choice.physical` belongs to the instance; the families
     // exist with at least one queue; every named extension is offered by

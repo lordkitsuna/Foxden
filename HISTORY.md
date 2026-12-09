@@ -4811,3 +4811,23 @@ commit hashes here; `git log --oneline` has them.
 - Tests: HEVC output fMP4 and TS segments from the H.264 clip and fMP4
   from HDR10 (codec, tag, every picture, keyframes, PSNR), skipped on
   devices without the encode; `hevc` output jobs taken, `av1` declined.
+
+## P16.9c1 AV1 encode (jf-gpu)
+- `jf_gpu::Av1Encoder` (ADR 0056): Main profile, key and inter frames
+  with one reference, order hints, the sequence header and level
+  (`av1_level`, Annex A) the driver writes, each frame a temporal unit;
+  `PlaceboStage::new_av1_frame`. Sizes the device would pad (not whole
+  blocks of its coded picture alignment) are declined.
+- The device's `videoEncodeAV1` feature is enabled when offered
+  (`video_features`, also gating VP9 decode as before); AV1 rate
+  control and session parameters on the shared encode session.
+- Tests: frames decode on the GPU and with libdav1d to the same frames,
+  over 35 dB from the input, past 256 order hints after a forced key frame;
+  CBR near its target; 192x136 declined. The encode tests share
+  `encoded` (the source loop, PSNR, ffmpeg decode); the HEVC long-stream
+  test now forces its keyframe at 20, so the picture order count really
+  passes 256 (at 100 it never did).
+- All encoders decline rate control on devices requiring the frames
+  left in each GOP; AV1 quantisers start at 1 (no lossless); the
+  reference name is the lowest the device allows; the AV1 level checks
+  the frame header rate.

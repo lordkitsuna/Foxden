@@ -155,6 +155,30 @@ unsafe impl StdZeroedExt for video::StdVideoDecodeH265ReferenceInfoFlags {}
 unsafe impl StdZeroedExt for video::StdVideoAV1SequenceHeader {}
 // SAFETY: a bindgen C struct of integers, integer newtypes, bitfield
 // units, arrays of these and raw pointers, all valid as zero.
+unsafe impl StdZeroedExt for video::StdVideoAV1SequenceHeaderFlags {}
+// SAFETY: a bindgen C struct of integers, integer newtypes, bitfield
+// units, arrays of these and raw pointers, all valid as zero.
+unsafe impl StdZeroedExt for video::StdVideoAV1ColorConfigFlags {}
+// SAFETY: a bindgen C struct of integers, integer newtypes, bitfield
+// units, arrays of these and raw pointers, all valid as zero.
+unsafe impl StdZeroedExt for video::StdVideoAV1QuantizationFlags {}
+// SAFETY: a bindgen C struct of integers, integer newtypes, bitfield
+// units, arrays of these and raw pointers, all valid as zero.
+unsafe impl StdZeroedExt for video::StdVideoEncodeAV1PictureInfo {}
+// SAFETY: a bindgen C struct of integers, integer newtypes, bitfield
+// units, arrays of these and raw pointers, all valid as zero.
+unsafe impl StdZeroedExt for video::StdVideoEncodeAV1PictureInfoFlags {}
+// SAFETY: a bindgen C struct of integers, integer newtypes, bitfield
+// units, arrays of these and raw pointers, all valid as zero.
+unsafe impl StdZeroedExt for video::StdVideoEncodeAV1ReferenceInfo {}
+// SAFETY: a bindgen C struct of integers, integer newtypes, bitfield
+// units, arrays of these and raw pointers, all valid as zero.
+unsafe impl StdZeroedExt for video::StdVideoEncodeAV1ReferenceInfoFlags {}
+// SAFETY: a bindgen C struct of integers, integer newtypes, bitfield
+// units, arrays of these and raw pointers, all valid as zero.
+unsafe impl StdZeroedExt for video::StdVideoEncodeAV1OperatingPointInfo {}
+// SAFETY: a bindgen C struct of integers, integer newtypes, bitfield
+// units, arrays of these and raw pointers, all valid as zero.
 unsafe impl StdZeroedExt for video::StdVideoAV1ColorConfig {}
 // SAFETY: a bindgen C struct of integers, integer newtypes, bitfield
 // units, arrays of these and raw pointers, all valid as zero.

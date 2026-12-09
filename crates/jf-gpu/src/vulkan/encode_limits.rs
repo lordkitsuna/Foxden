@@ -25,6 +25,10 @@ pub(crate) trait CodecCapabilities:
 
     /// How many references a P picture may use.
     fn p_picture_references(&self) -> u32;
+
+    /// Whether rate control needs the frames left in the GOP with every
+    /// picture.
+    fn requires_gop_remaining_frames(&self) -> bool;
 }
 
 impl CodecCapabilities for vk::VideoEncodeH264CapabilitiesKHR {
@@ -41,6 +45,10 @@ impl CodecCapabilities for vk::VideoEncodeH264CapabilitiesKHR {
     fn p_picture_references(&self) -> u32 {
         self.max_p_picture_l0_reference_count
     }
+
+    fn requires_gop_remaining_frames(&self) -> bool {
+        self.requires_gop_remaining_frames == vk::TRUE
+    }
 }
 
 impl CodecCapabilities for vk::VideoEncodeH265CapabilitiesKHR {
@@ -56,6 +64,38 @@ impl CodecCapabilities for vk::VideoEncodeH265CapabilitiesKHR {
 
     fn p_picture_references(&self) -> u32 {
         self.max_p_picture_l0_reference_count
+    }
+
+    fn requires_gop_remaining_frames(&self) -> bool {
+        self.requires_gop_remaining_frames == vk::TRUE
+    }
+}
+
+/// AV1 `base_q_idx` steps per quantiser step: our quantisers follow
+/// H.264's 0-51 scale, AV1's indexes run 0-255.
+pub(crate) const AV1_Q_INDEX_PER_QP: u32 = 5;
+
+impl CodecCapabilities for vk::VideoEncodeAV1CapabilitiesKHR {
+    const NAME: &'static str = "AV1";
+
+    fn clear_next(&mut self) {
+        self.next = std::ptr::null_mut();
+    }
+
+    /// The device's q index range on the 0-51 scale, from 1: q index 0
+    /// is lossless, which our frame headers do not code.
+    fn quantisers(&self) -> RangeInclusive<i32> {
+        let to_qp = |index: u32| i32::try_from(index).unwrap_or(i32::MAX);
+        to_qp(self.min_q_index.div_ceil(AV1_Q_INDEX_PER_QP).max(1))
+            ..=to_qp(self.max_q_index / AV1_Q_INDEX_PER_QP)
+    }
+
+    fn p_picture_references(&self) -> u32 {
+        self.max_single_reference_count
+    }
+
+    fn requires_gop_remaining_frames(&self) -> bool {
+        self.requires_gop_remaining_frames == vk::TRUE
     }
 }
 

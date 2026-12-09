@@ -3,6 +3,9 @@
 
 mod av1_decode_info;
 mod av1_decoder;
+mod av1_encode_info;
+mod av1_encoder;
+mod av1_sequence_header;
 mod av1_session_parameters;
 mod capability_query;
 mod decode_images;
@@ -58,6 +61,7 @@ mod vulkan_error;
 mod vulkan_instance;
 
 pub use av1_decoder::Av1Decoder;
+pub use av1_encoder::Av1Encoder;
 pub use decoded_image::DecodedImage;
 pub use encode_session::EncodedFrame;
 pub use encode_session::PictureKind;

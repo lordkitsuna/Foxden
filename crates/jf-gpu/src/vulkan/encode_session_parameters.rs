@@ -1,10 +1,12 @@
-//! `EncodeSessionParameters`: the parameters object of an H.264 or HEVC
-//! encode session, and the parameter set bytes the driver writes for it.
+//! `EncodeSessionParameters`: the parameters object of an H.264, HEVC or
+//! AV1 encode session, and the parameter set (or sequence header) bytes
+//! the driver writes for it.
 
 use vulkanalia::vk;
 
 use crate::codec_profile::VideoCodec;
 use crate::gpu_error::GpuError;
+use crate::vulkan::av1_sequence_header::Av1SequenceHeader;
 use crate::vulkan::h264_parameter_sets::H264ParameterSets;
 use crate::vulkan::hevc_parameter_sets::HevcParameterSets;
 use crate::vulkan::video_device::VideoDevice;
@@ -15,6 +17,7 @@ use crate::vulkan::video_session::VideoSession;
 pub(crate) enum ParameterSets<'sets> {
     H264(&'sets H264ParameterSets),
     Hevc(&'sets HevcParameterSets),
+    Av1(&'sets Av1SequenceHeader),
 }
 
 pub(crate) struct EncodeSessionParameters<'device> {
@@ -33,6 +36,7 @@ impl<'device> EncodeSessionParameters<'device> {
         let codec = match sets {
             ParameterSets::H264(_) => VideoCodec::H264,
             ParameterSets::Hevc(_) => VideoCodec::Hevc,
+            ParameterSets::Av1(_) => VideoCodec::Av1,
         };
         let parameters = match sets {
             ParameterSets::H264(sets) => {
@@ -70,6 +74,15 @@ impl<'device> EncodeSessionParameters<'device> {
                 };
                 create(device, session, (&raw const h265).cast())?
             }
+            ParameterSets::Av1(header) => {
+                let av1 = vk::VideoEncodeAV1SessionParametersCreateInfoKHR {
+                    std_sequence_header: header.header(),
+                    std_operating_point_count: 1,
+                    std_operating_points: header.operating_point(),
+                    ..Default::default()
+                };
+                create(device, session, (&raw const av1).cast())?
+            }
         };
         Ok(Self {
             device,
@@ -83,8 +96,9 @@ impl<'device> EncodeSessionParameters<'device> {
     }
 
     /// The parameter set NAL units (H.264: SPS and PPS; HEVC: VPS, SPS
-    /// and PPS) as the driver encodes them (Annex B, with start codes),
-    /// which may differ from the sets asked for.
+    /// and PPS) as the driver encodes them (Annex B, with start codes), or
+    /// AV1's sequence header OBU; they may differ from what was asked
+    /// for.
     pub(crate) fn header(&self) -> Result<Vec<u8>, GpuError> {
         use vulkanalia::vk::KhrVideoEncodeQueueExtensionDeviceCommands;
 
@@ -108,9 +122,9 @@ impl<'device> EncodeSessionParameters<'device> {
             next: match self.codec {
                 VideoCodec::H264 => (&raw const h264).cast(),
                 VideoCodec::Hevc => (&raw const h265).cast(),
-                VideoCodec::Av1 | VideoCodec::Vp9 => {
-                    unreachable!("parameters are made for H.264 or HEVC")
-                }
+                // AV1 has one sequence header and no info to choose it.
+                VideoCodec::Av1 => std::ptr::null(),
+                VideoCodec::Vp9 => unreachable!("parameters are made for encoders"),
             },
             video_session_parameters: self.parameters,
             ..Default::default()

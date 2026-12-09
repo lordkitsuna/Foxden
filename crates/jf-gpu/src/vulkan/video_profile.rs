@@ -106,6 +106,21 @@ impl VideoProfile<vk::VideoEncodeH265ProfileInfoKHR> {
     }
 }
 
+impl VideoProfile<vk::VideoEncodeAV1ProfileInfoKHR> {
+    /// AV1 Main encode, 8-bit 4:2:0.
+    pub(crate) fn av1_encode() -> Self {
+        let codec = vk::VideoEncodeAV1ProfileInfoKHR {
+            std_profile: video::STD_VIDEO_AV1_PROFILE_MAIN,
+            ..Default::default()
+        };
+        Self::new(
+            codec,
+            vk::VideoCodecOperationFlagsKHR::ENCODE_AV1,
+            PictureFormat::Nv12,
+        )
+    }
+}
+
 impl<C> VideoProfile<C> {
     fn new(codec: C, operation: vk::VideoCodecOperationFlagsKHR, format: PictureFormat) -> Self {
         let mut chain = Box::new(Chain {

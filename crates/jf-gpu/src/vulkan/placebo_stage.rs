@@ -17,6 +17,7 @@ use crate::nv12_frame::VisibleRect;
 use crate::picture_colour::PictureColour;
 use crate::tone_map_algorithm::ToneMapAlgorithm;
 use crate::video_colour::VideoColour;
+use crate::vulkan::av1_encoder::Av1Encoder;
 use crate::vulkan::decoded_image::DecodedImage;
 use crate::vulkan::h264_encoder::H264Encoder;
 use crate::vulkan::hevc_encoder::HevcEncoder;
@@ -153,6 +154,15 @@ impl<'device> PlaceboStage<'device> {
     /// # Errors
     /// A Vulkan call fails.
     pub fn new_h264_frame(&self, encoder: &H264Encoder<'_>) -> Result<ScaledFrame<'_>, GpuError> {
+        ScaledFrame::new(self, &encoder.frame_spec())
+    }
+
+    /// A picture of the AV1 encoder's size to render into and then
+    /// encode.
+    ///
+    /// # Errors
+    /// A Vulkan call fails.
+    pub fn new_av1_frame(&self, encoder: &Av1Encoder<'_>) -> Result<ScaledFrame<'_>, GpuError> {
         ScaledFrame::new(self, &encoder.frame_spec())
     }
 

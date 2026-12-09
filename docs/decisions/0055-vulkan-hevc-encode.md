@@ -45,9 +45,9 @@ An HEVC stream from the GPU decodes on the GPU and with ffmpeg's own
 decoder to the same pictures, close to the input (over 35 dB at QP 20),
 cropped to the picture size, with a keyframe where asked, also past the
 256 pictures the picture order count bits hold; CBR lands near its
-target. Neither encoder yet passes the remaining GOP frames to devices that
-ask for them (`requiresGopRemainingFrames`); forced keyframes break the
-regular GOP the rate control is told of. HEVC needs coded sizes of at least the device's minimum
+target. Rate control is declined on devices that need the remaining GOP
+frames with every picture (`requiresGopRemainingFrames`, ADR 0056);
+forced keyframes break the regular GOP the rate control is told of. HEVC needs coded sizes of at least the device's minimum
 (RADV: 130x128), which the encoder checks. Main 10 is not encoded: the
 pipeline renders to 8 bits.
 

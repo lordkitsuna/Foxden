@@ -1356,6 +1356,11 @@ SQL were never affected.
   only, input granularity 64x16, a minimum coded size of 130x128, one
   reference picture; round the coded size up to the granularity and crop
   with the conformance window (ADR 0055).
+- Vulkan AV1 encode on RADV (Mesa 26.3) codes frames in whole 64x16
+  blocks whatever the coded extent: a 192x136 picture came out as a
+  192x144 frame (so 1080 rows would be 1088), and AV1 cannot crop it.
+  Encode only aligned sizes (ADR 0056). AV1 encode also needs the
+  `videoEncodeAV1` device feature enabled.
 - SVT-AV1's `film-grain` on a clean source (testsrc2) gives grain too
   faint to test against (about 52 dB without it); `av1_heavy_grain`
   adds noise to the source first (`-vf noise`), which SVT-AV1 models.

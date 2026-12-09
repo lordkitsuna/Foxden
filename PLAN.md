@@ -1535,8 +1535,10 @@ image. Tests use tiny clips only (the GPU also runs the main model).
   - P16.9b jf-media: HEVC output on the GPU path when the job asks for
     it (fMP4 `hvcC` sample entry, MPEG-TS), the backend chain checking
     the device's HEVC encode.
-  - P16.9c AV1 encode where the device supports it (jf-gpu, then
-    jf-media fMP4 output).
+  - P16.9c AV1 encode where the device supports it: c1 jf-gpu
+    `Av1Encoder` (frames coded at the picture size only when it is whole
+    blocks of the device's alignment), c2 jf-media AV1 output (fMP4
+    `av01`/`av1C`).
 - P16.10 Subtitle overlay: PGS/VobSub bitmaps and our text renderer (P17.6)
   through libplacebo overlays.
 - P16.11 Trickplay and chapter images from GPU-decoded frames.

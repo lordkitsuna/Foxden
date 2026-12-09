@@ -4,6 +4,8 @@
 //! missing (L1, ADR 0041).
 
 pub mod av1;
+#[cfg(feature = "vulkan")]
+mod av1_level;
 mod codec_capability;
 mod codec_profile;
 mod decode_error;
@@ -66,6 +68,8 @@ pub use video_colour::TransferCharacteristics;
 pub use video_colour::VideoColour;
 #[cfg(feature = "vulkan")]
 pub use vulkan::Av1Decoder;
+#[cfg(feature = "vulkan")]
+pub use vulkan::Av1Encoder;
 #[cfg(feature = "vulkan")]
 pub use vulkan::DecodedImage;
 #[cfg(feature = "vulkan")]

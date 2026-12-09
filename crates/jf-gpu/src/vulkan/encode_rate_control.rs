@@ -1,6 +1,6 @@
 //! `EncodeRateControl`: the rate control state of an encode session as
-//! one boxed chain (`VkVideoEncodeRateControlInfoKHR` → its H.264 or
-//! HEVC part, and one layer), given at the reset and with every later
+//! one boxed chain (`VkVideoEncodeRateControlInfoKHR` → its H.264, HEVC
+//! or AV1 part, and one layer), given at the reset and with every later
 //! `vkCmdBeginVideoCodingKHR`.
 
 use vulkanalia::vk;
@@ -17,31 +17,19 @@ struct Chain {
     info: vk::VideoEncodeRateControlInfoKHR,
     h264: vk::VideoEncodeH264RateControlInfoKHR,
     h265: vk::VideoEncodeH265RateControlInfoKHR,
+    av1: vk::VideoEncodeAV1RateControlInfoKHR,
     layer: vk::VideoEncodeRateControlLayerInfoKHR,
 }
 
 impl EncodeRateControl {
-    /// The rate control `settings` ask for, for a `codec` (H.264 or
-    /// HEVC) session.
+    /// The rate control `settings` ask for, for a `codec` (H.264, HEVC or
+    /// AV1) session.
     pub(crate) fn new(settings: &EncodeSettings, codec: VideoCodec) -> Self {
-        let (mode, average, maximum) = match settings.rate_control {
-            RateControl::ConstantBitrate { bits_per_second } => (
-                vk::VideoEncodeRateControlModeFlagsKHR::CBR,
-                bits_per_second,
-                bits_per_second,
-            ),
-            RateControl::VariableBitrate {
-                average_bits_per_second,
-                max_bits_per_second,
-            } => (
-                vk::VideoEncodeRateControlModeFlagsKHR::VBR,
-                average_bits_per_second,
-                max_bits_per_second,
-            ),
-            RateControl::ConstantQuantiser { .. } => {
-                (vk::VideoEncodeRateControlModeFlagsKHR::DISABLED, 0, 0)
-            }
-        };
+        let Mode {
+            mode,
+            average,
+            maximum,
+        } = Mode::new(settings.rate_control);
         let layers = u32::from(mode != vk::VideoEncodeRateControlModeFlagsKHR::DISABLED);
         let mut chain = Box::new(Chain {
             info: vk::VideoEncodeRateControlInfoKHR {
@@ -68,6 +56,14 @@ impl EncodeRateControl {
                 sub_layer_count: layers,
                 ..Default::default()
             },
+            av1: vk::VideoEncodeAV1RateControlInfoKHR {
+                flags: vk::VideoEncodeAV1RateControlFlagsKHR::VIDEO_ENCODE_AV1_RATE_CONTROL_REGULAR_GOP
+                    | vk::VideoEncodeAV1RateControlFlagsKHR::VIDEO_ENCODE_AV1_RATE_CONTROL_REFERENCE_PATTERN_FLAT,
+                gop_frame_count: settings.keyframe_interval,
+                key_frame_period: settings.keyframe_interval,
+                temporal_layer_count: layers,
+                ..Default::default()
+            },
             layer: vk::VideoEncodeRateControlLayerInfoKHR {
                 average_bitrate: average,
                 max_bitrate: maximum,
@@ -80,7 +76,8 @@ impl EncodeRateControl {
         chain.info.next = match codec {
             VideoCodec::H264 => (&raw const chain.h264).cast(),
             VideoCodec::Hevc => (&raw const chain.h265).cast(),
-            VideoCodec::Av1 | VideoCodec::Vp9 => panic!("no {} encoder", codec.as_str()),
+            VideoCodec::Av1 => (&raw const chain.av1).cast(),
+            VideoCodec::Vp9 => panic!("no VP9 encoder"),
         };
         if layers > 0 {
             chain.info.layers = &raw const chain.layer;
@@ -91,5 +88,41 @@ impl EncodeRateControl {
     /// The head of the chain, valid while `self` lives.
     pub(crate) fn info(&self) -> &vk::VideoEncodeRateControlInfoKHR {
         &self.chain.info
+    }
+}
+
+/// The Vulkan rate control mode for a `RateControl`, and its average and
+/// peak bitrates (0 without rate control).
+struct Mode {
+    mode: vk::VideoEncodeRateControlModeFlagsKHR,
+    average: u64,
+    maximum: u64,
+}
+
+impl Mode {
+    fn new(rate_control: RateControl) -> Self {
+        let (mode, average, maximum) = match rate_control {
+            RateControl::ConstantBitrate { bits_per_second } => (
+                vk::VideoEncodeRateControlModeFlagsKHR::CBR,
+                bits_per_second,
+                bits_per_second,
+            ),
+            RateControl::VariableBitrate {
+                average_bits_per_second,
+                max_bits_per_second,
+            } => (
+                vk::VideoEncodeRateControlModeFlagsKHR::VBR,
+                average_bits_per_second,
+                max_bits_per_second,
+            ),
+            RateControl::ConstantQuantiser { .. } => {
+                (vk::VideoEncodeRateControlModeFlagsKHR::DISABLED, 0, 0)
+            }
+        };
+        Self {
+            mode,
+            average,
+            maximum,
+        }
     }
 }

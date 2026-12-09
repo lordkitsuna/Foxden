@@ -809,9 +809,13 @@ IDR and P pictures) on `vulkan::EncodeSession`, shared with the H.264
 encoder; jf-media's GPU path writes HEVC (fMP4 `hvc1`/`hvcC`, MPEG-TS)
 when the job's output codec is `hevc`, through `gpu_encoder::GpuEncoder`.
 
+P16.9c1 encodes AV1 on the GPU (ADR 0056): `jf_gpu::Av1Encoder` (Main,
+key and inter frames, one reference) for picture sizes in whole blocks
+of the device's alignment.
+
 ## Next
-P16.9c: AV1 encode where the device supports it (jf-gpu, then jf-media
-fMP4 output).
+P16.9c2: AV1 output on jf-media's GPU path (fMP4 `av01`/`av1C`), the
+backend declining sizes the device would pad.
 Phase 16 runs on the user's Arch Linux laptop (AMD
 APU) in a terminal session there (one session at a time on `main`;
 docs/dev-environment.md, "Laptop").

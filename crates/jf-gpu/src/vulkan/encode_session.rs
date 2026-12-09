@@ -328,6 +328,12 @@ pub(crate) fn check_settings<C: CodecCapabilities>(
         )));
     }
     check_rate_control(settings, limits)?;
+    let rate_controlled = !matches!(settings.rate_control, RateControl::ConstantQuantiser { .. });
+    if rate_controlled && limits.codec.requires_gop_remaining_frames() {
+        return Err(GpuError::NotSupported(
+            "rate control needing the frames left in each GOP".to_owned(),
+        ));
+    }
     if limits.codec.p_picture_references() < 1 {
         return Err(GpuError::NotSupported(
             "an encoder without P picture references".to_owned(),
