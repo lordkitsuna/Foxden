@@ -37,6 +37,19 @@ pub struct Collected {
     packets: Vec<Packet>,
     next: Option<Packet>,
     started: bool,
+    /// Decode cuts: the video's ending keyframe was read.
+    ending: Option<Ending>,
+}
+
+/// A decode cut's end: the keyframe at or after the segment's end, held
+/// until the next packet shows whether pictures lead it.
+#[derive(Debug)]
+enum Ending {
+    /// Nothing after it yet.
+    Keyframe(Packet),
+    /// Pictures shown inside the segment followed it (open GOP); it went
+    /// into the segment as their reference.
+    Leading,
 }
 
 impl Collected {
@@ -82,16 +95,52 @@ pub fn collect(
             // segment's start.
             slot.started = true;
         }
-        match place(track, &mut slot.started, &packet, window) {
-            Place::Before => {}
-            Place::Inside => slot.packets.push(packet),
-            Place::After => slot.next = Some(packet),
+        let place = place(track, &mut slot.started, &packet, window);
+        if cut == VideoCut::Decode && track.is_video() {
+            let shown_inside = window
+                .end
+                .is_none_or(|end| track.ticks(packet.pts.unwrap_or(i64::MIN)) < end);
+            place_decoded(slot, packet, place, shown_inside);
+        } else {
+            match place {
+                Place::Before => {}
+                Place::Inside => slot.packets.push(packet),
+                Place::After => slot.next = Some(packet),
+            }
         }
         if collected.iter().all(|slot| slot.next.is_some()) {
             break;
         }
     }
+    for slot in &mut collected {
+        if let Some(Ending::Keyframe(keyframe)) = slot.ending.take() {
+            slot.next = Some(keyframe);
+        }
+    }
     Ok(collected)
+}
+
+/// Places a video packet of a decode cut. After the ending keyframe come
+/// the pictures it leads (shown before it, decoded after it: open GOPs);
+/// those shown inside the segment belong to it, and so does the keyframe
+/// they reference. The first packet shown past the end ends the video.
+fn place_decoded(slot: &mut Collected, packet: Packet, place: Place, shown_inside: bool) {
+    match slot.ending.take() {
+        None => match place {
+            Place::Before => {}
+            Place::Inside => slot.packets.push(packet),
+            Place::After => slot.ending = Some(Ending::Keyframe(packet)),
+        },
+        Some(ending) if shown_inside => {
+            if let Ending::Keyframe(keyframe) = ending {
+                slot.packets.push(keyframe);
+            }
+            slot.packets.push(packet);
+            slot.ending = Some(Ending::Leading);
+        }
+        Some(Ending::Keyframe(keyframe)) => slot.next = Some(keyframe),
+        Some(Ending::Leading) => slot.next = Some(packet),
+    }
 }
 
 /// Where a packet falls relative to a segment.

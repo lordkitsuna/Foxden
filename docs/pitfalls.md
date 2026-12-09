@@ -1341,6 +1341,10 @@ SQL were never affected.
 - Run `scripts/gen-video-fixtures.sh "$JELLYFIN_FFMPEG_DIR"`: the
   framemd5 oracles must come from jellyfin-ffmpeg, and without the
   argument (the ffmpeg on `PATH`) a libx265 clip came out empty once.
+- Open GOPs and segment cuts: the pictures a keyframe leads (HEVC RASL,
+  H.264 leading B pictures) follow it in decode order but are shown
+  before it. A transcoded segment ending at that keyframe must decode
+  the keyframe and them; the segment starting there cannot (ADR 0047).
 - x265 turns open GOP on by default: keyframes after the first are CRA
   pictures with RASL leading pictures unless `open-gop=0`; with few
   B-frames and short GOPs it may place no leading pictures at all (the

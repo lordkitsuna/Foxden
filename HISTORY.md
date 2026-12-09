@@ -4653,3 +4653,17 @@ commit hashes here; `git log --oneline` has them.
 - Test: Main 10 pictures rendered to 8-bit NV12 stay within one step of
   the 10-bit picture rounded (luma clipped to the limited range).
 
+## P16.6c2 GPU transcodes from HEVC (jf-media)
+- `GpuTranscode` decodes HEVC sources (8- and 10-bit 4:2:0 SDR) through
+  `SourceStream` and `SourceDecoder` (H.264 or HEVC stream state and
+  decoder); the encoded track is named `h264` (TS packaging read the
+  source's codec). `check` declines PQ, HLG and Dolby Vision sources;
+  `GpuBackend` checks HEVC Main / Main 10 decode on the device.
+- `segment_window::collect` with `VideoCut::Decode` keeps the ending
+  keyframe and the pictures it leads that are shown inside the segment
+  (open GOPs); without it a segment ending at a CRA picture lost its
+  RASL pictures.
+- Fixtures `gpu_hevc_aac.mp4` (open GOP) and `gpu_hevc10_aac.mp4`
+  (`scripts/gen-probe-fixtures.sh`); segment tests per clip (the HEVC
+  clip cut at its CRA picture), job and backend chain tests.
+

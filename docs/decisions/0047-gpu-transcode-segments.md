@@ -42,6 +42,16 @@ fall on source keyframes, and clients ask for any segment in any order
   blocking thread. One `VideoDevice` (`SharedGpu`) is opened by the first
   GPU segment and shared by all: Vulkan objects are per segment, queue
   submissions take the device's queue lock.
+- (P16.6c2) HEVC sources too: 8-bit and 10-bit 4:2:0 (`yuv420p`,
+  `yuvj420p`, `yuv420p10le`), through `HevcStream`/`HevcDecoder` and the
+  stage's P010 input, to the same 8-bit H.264 output. HDR sources (PQ or
+  HLG transfer, or a Dolby Vision configuration) are declined until
+  tone mapping (P16.7). The decode reaches past the ending keyframe when
+  pictures it leads are shown inside the segment (open GOPs: CRA
+  pictures with RASL pictures, H.264 recovery points with leading B
+  pictures): the keyframe and those pictures are decoded with the
+  segment (`segment_window::collect` with `VideoCut::Decode`), and the
+  next segment, starting at that keyframe, skips them.
 - A segment the GPU fails to make answers 500 and drops the playback,
   as a broken remux does; there is no fallback to ffmpeg mid-playback.
 

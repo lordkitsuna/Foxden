@@ -66,7 +66,11 @@ pub mod segment_plan;
 pub mod segment_window;
 pub mod segment_workers;
 pub mod shared_gpu;
+#[cfg(feature = "gpu")]
+mod source_decoder;
 pub mod source_demuxer;
+#[cfg(feature = "gpu")]
+mod source_stream;
 pub mod static_media_source;
 pub mod stereo_downmix;
 pub mod stream_builder;

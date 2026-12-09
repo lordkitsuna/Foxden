@@ -74,14 +74,10 @@ fn check(job: &EncodingJob, capabilities: &GpuCapabilities) -> Result<(), String
         .video_stream
         .as_ref()
         .ok_or_else(|| "there is no video to transcode".to_owned())?;
-    let profile = match video.profile.as_deref() {
-        Some("Baseline" | "Constrained Baseline") => CodecProfile::H264Baseline,
-        Some("Main") => CodecProfile::H264Main,
-        Some("High") | None => CodecProfile::H264High,
-        Some(other) => return Err(format!("H.264 {other} is not decoded on the GPU")),
-    };
+    let profile = decode_profile(job)?;
     let dimension = |value: Option<i32>| u32::try_from(value.unwrap_or(0)).unwrap_or(0);
-    // Whole macroblocks, as the stream codes them.
+    // Whole macroblocks (or HEVC's largest coding blocks), as the stream
+    // codes them.
     let source = Extent::new(
         dimension(video.video.width).next_multiple_of(16),
         dimension(video.video.height).next_multiple_of(16),
@@ -101,6 +97,30 @@ fn check(job: &EncodingJob, capabilities: &GpuCapabilities) -> Result<(), String
         return Err(format!("the device does not encode {encode} at {output}"));
     }
     Ok(())
+}
+
+/// The profile the source video is decoded with (`check_job` has
+/// accepted its codec and pixel format).
+fn decode_profile(job: &EncodingJob) -> Result<CodecProfile, String> {
+    let video = job
+        .video_stream
+        .as_ref()
+        .ok_or_else(|| "there is no video to transcode".to_owned())?;
+    let codec = video.codec.as_deref().unwrap_or_default();
+    if codec.eq_ignore_ascii_case("hevc") {
+        let ten_bit = video.video.pixel_format.as_deref() == Some("yuv420p10le");
+        return Ok(if ten_bit {
+            CodecProfile::HevcMain10
+        } else {
+            CodecProfile::HevcMain
+        });
+    }
+    match video.profile.as_deref() {
+        Some("Baseline" | "Constrained Baseline") => Ok(CodecProfile::H264Baseline),
+        Some("Main") => Ok(CodecProfile::H264Main),
+        Some("High") | None => Ok(CodecProfile::H264High),
+        Some(other) => Err(format!("H.264 {other} is not decoded on the GPU")),
+    }
 }
 
 #[cfg(feature = "gpu")]

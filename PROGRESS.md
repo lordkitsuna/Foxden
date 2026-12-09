@@ -763,13 +763,16 @@ bit-exact against jellyfin-ffmpeg.
 P16.6c is split into c1 and c2. P16.6c1: `PlaceboStage::render` takes a
 `DecodedImage` (`H264Decoder::output_image`, `HevcDecoder::output_image`)
 and renders P010 pictures too (ADR 0045).
+P16.6c2 serves HEVC sources on the GPU (ADR 0047): `GpuTranscode` takes
+8- and 10-bit SDR HEVC (`SourceStream`/`SourceDecoder` wrap both
+codecs); HDR stays with ffmpeg. Decode cuts keep the pictures the ending
+keyframe leads (open GOPs). P16.6 is done.
 
 ## Next
-P16.6c2, GPU transcodes from HEVC sources: `GpuTranscode` takes HEVC
-input (`HevcStream` + `HevcDecoder`, hvcC to Annex B), 8- and 10-bit
-SDR (`yuv420p`, `yuv420p10le`) rendered to the 8-bit H.264 output; HDR
-sources stay on ffmpeg until P16.7's tone mapping; the backend chain
-accepts HEVC jobs the device can decode.
+P16.7, HDR to SDR tone mapping in the libplacebo stage (BT.2390 by
+default, Jellyfin's tone-mapping options) for PQ and HLG HEVC sources,
+and Dolby Vision profile 8 handled as its HDR10/HLG base layer; then the
+GPU path takes HDR HEVC jobs.
 Phase 16 runs on the user's Arch Linux laptop (AMD
 APU) in a terminal session there (one session at a time on `main`;
 docs/dev-environment.md, "Laptop").

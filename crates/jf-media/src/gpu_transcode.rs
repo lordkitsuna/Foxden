@@ -6,7 +6,6 @@ use std::path::Path;
 
 use jf_gpu::EncodedFrame;
 use jf_gpu::GpuError;
-use jf_gpu::H264Decoder;
 use jf_gpu::H264EncodeSettings;
 use jf_gpu::H264Encoder;
 use jf_gpu::PictureKind;
@@ -16,9 +15,6 @@ use jf_gpu::VideoColour;
 use jf_gpu::VideoDevice;
 use jf_gpu::VisibleRect;
 use jf_gpu::h264::DpbSlot;
-use jf_gpu::h264::H264Picture;
-use jf_gpu::h264::H264Stream;
-use jf_gpu::h264::StreamEvent;
 use jf_probe::Packet;
 use jf_probe::ProbeResult;
 
@@ -40,6 +36,9 @@ use crate::segment_window;
 use crate::segment_window::SegmentWindow;
 use crate::segment_window::TimedSample;
 use crate::segment_window::VideoCut;
+use crate::source_decoder::SourceDecoder;
+use crate::source_stream::SourceEvent;
+use crate::source_stream::SourceStream;
 use crate::track_timing::TrackTiming;
 use crate::ts_packager::TsPackager;
 use crate::video_sample_entry::DolbyVisionSignal;
@@ -59,8 +58,9 @@ pub struct GpuTranscode {
 }
 
 impl GpuTranscode {
-    /// Whether the GPU path takes `job`: H.264 video transcoded to H.264
-    /// in a container demuxed natively, its audio copied or absent.
+    /// Whether the GPU path takes `job`: H.264 (8-bit) or HEVC (8- or
+    /// 10-bit) SDR video transcoded to H.264 in a container demuxed
+    /// natively, its audio copied or absent.
     ///
     /// # Errors
     /// Why it does not.
@@ -68,10 +68,16 @@ impl GpuTranscode {
         let Some(video) = &job.video_stream else {
             return Err("there is no video to transcode".to_owned());
         };
-        let codec = video.codec.as_deref().unwrap_or_default();
-        if !codec.eq_ignore_ascii_case("h264") {
-            return Err(format!("{codec} video is not decoded on the GPU yet"));
-        }
+        let codec = video
+            .codec
+            .as_deref()
+            .unwrap_or_default()
+            .to_ascii_lowercase();
+        let pixel_formats: &[&str] = match codec.as_str() {
+            "h264" => &["yuv420p", "yuvj420p"],
+            "hevc" => &["yuv420p", "yuvj420p", "yuv420p10le"],
+            _ => return Err(format!("{codec} video is not decoded on the GPU yet")),
+        };
         if job.copies_video() {
             return Err("the video is copied".to_owned());
         }
@@ -80,10 +86,14 @@ impl GpuTranscode {
             return Err(format!("{output} video is not encoded on the GPU yet"));
         }
         let pixel_format = video.video.pixel_format.as_deref().unwrap_or_default();
-        if !matches!(pixel_format, "yuv420p" | "yuvj420p") {
+        if !pixel_formats.contains(&pixel_format) {
             return Err(format!(
-                "{pixel_format} video is not decoded on the GPU yet (8-bit 4:2:0 only)"
+                "{pixel_format} {codec} video is not decoded on the GPU yet"
             ));
+        }
+        let transfer = video.video.color_transfer.as_deref().unwrap_or_default();
+        if matches!(transfer, "smpte2084" | "arib-std-b67") || video.video.dolby_vision.is_some() {
+            return Err("HDR video is not tone mapped on the GPU yet".to_owned());
         }
         if video.video.is_interlaced {
             return Err("interlaced video is not decoded on the GPU yet".to_owned());
@@ -143,7 +153,7 @@ impl GpuTranscode {
     ) -> Result<Self, RemuxError> {
         let source = RemuxSource::open(path, probe, streams, DolbyVisionSignal::Drop)?;
         let input = source.tracks()[0].clone();
-        if !input.is_video() || input.codec != "h264" {
+        if !input.is_video() || !matches!(input.codec.as_str(), "h264" | "hevc") {
             return Err(RemuxError::UnsupportedCodec(input.codec));
         }
         let encoder = H264Encoder::new(device, &settings).map_err(gpu_error)?;
@@ -176,6 +186,7 @@ impl GpuTranscode {
             frame_duration: input.timing.frame_duration,
             guess_decode_times: false,
         };
+        output.codec = "h264".to_owned();
         output.codec_config = config;
         let mut tracks = source.tracks().to_vec();
         tracks[0] = output;
@@ -289,7 +300,7 @@ struct Pipeline<'stage, 'device> {
     stage: &'stage PlaceboStage<'device>,
     encoder: H264Encoder<'device>,
     /// Made for the first picture, and again when the sequence changes.
-    decoder: Option<H264Decoder<'device>>,
+    decoder: Option<SourceDecoder<'device>>,
     frame: ScaledFrame<'stage>,
 }
 
@@ -338,16 +349,21 @@ impl Encoding<'_> {
         self.encode_all(device, stream, &mut pipeline, packets)
     }
 
-    /// The packets as one H.264 stream, each picture's timestamp its
+    /// The packets as one H.264 or HEVC stream, each picture's timestamp its
     /// packet's position.
-    fn parse(&self, packets: &[Packet]) -> Result<H264Stream, RemuxError> {
-        let annex_b = AnnexB::from_avcc(&self.input.codec_config)
-            .ok_or_else(|| RemuxError::MissingConfig("h264".to_owned()))?;
-        let mut stream = H264Stream::new();
+    fn parse(&self, packets: &[Packet]) -> Result<SourceStream, RemuxError> {
+        let codec = self.input.codec.as_str();
+        let annex_b = match codec {
+            "hevc" => AnnexB::from_hvcc(&self.input.codec_config),
+            _ => AnnexB::from_avcc(&self.input.codec_config),
+        }
+        .ok_or_else(|| RemuxError::MissingConfig(codec.to_owned()))?;
+        let mut stream = SourceStream::from_codec(codec)
+            .ok_or_else(|| RemuxError::UnsupportedCodec(codec.to_owned()))?;
         for (position, packet) in packets.iter().enumerate() {
             let data = annex_b
                 .convert(&packet.data, packet.keyframe)
-                .ok_or_else(|| RemuxError::read("an H.264 sample's NAL unit lengths"))?;
+                .ok_or_else(|| RemuxError::read("a sample's NAL unit lengths"))?;
             let timestamp = u64::try_from(position).expect("a position fits 64 bits");
             stream
                 .push(timestamp, &data)
@@ -364,7 +380,7 @@ impl Encoding<'_> {
     fn encode_all<'device>(
         &self,
         device: &'device VideoDevice,
-        mut stream: H264Stream,
+        mut stream: SourceStream,
         pipeline: &mut Pipeline<'_, 'device>,
         packets: &[Packet],
     ) -> Result<Vec<TimedSample>, RemuxError> {
@@ -374,18 +390,16 @@ impl Encoding<'_> {
         let mut next_pts: Option<i64> = None;
         while let Some(event) = stream.next_event() {
             match event {
-                StreamEvent::Decode(picture) => {
-                    let decoder = match pipeline.decoder.take() {
-                        Some(decoder) if decoder.fits(&picture, slot_count) => decoder,
-                        _ => H264Decoder::new(device, &picture, slot_count).map_err(gpu_error)?,
-                    };
+                SourceEvent::Decode(picture) => {
+                    let previous = pipeline.decoder.take();
+                    let decoder =
+                        SourceDecoder::for_picture(previous, device, &picture, slot_count)
+                            .map_err(gpu_error)?;
                     let decoder = pipeline.decoder.insert(decoder);
-                    visible = Some(visible_rect(&picture));
+                    visible = Some(picture.visible_rect());
                     decoder.decode(&picture).map_err(gpu_error)?;
                 }
-                StreamEvent::Output {
-                    slot, timestamp, ..
-                } => {
+                SourceEvent::Output { slot, timestamp } => {
                     let packet = usize::try_from(timestamp)
                         .ok()
                         .and_then(|position| packets.get(position))
@@ -431,17 +445,6 @@ fn set_durations(samples: &mut [TimedSample], next_pts: Option<i64>, frame_durat
             .or(next_pts)
             .unwrap_or(samples[position].pts + frame_duration);
         samples[position].duration = end - samples[position].pts;
-    }
-}
-
-/// The part of `picture` its SPS shows.
-fn visible_rect(picture: &H264Picture) -> VisibleRect {
-    let rectangle = picture.sps().visible_rectangle();
-    VisibleRect {
-        left: rectangle.min.x,
-        top: rectangle.min.y,
-        width: rectangle.max.x - rectangle.min.x,
-        height: rectangle.max.y - rectangle.min.y,
     }
 }
 

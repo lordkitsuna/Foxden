@@ -1,6 +1,7 @@
 //! Which jobs the GPU transcode takes (`GpuTranscode::check`) and the
 //! encode it makes of them (`gpu_encode_settings::h264_settings`).
 
+use jf_core::DolbyVisionConfig;
 use jf_core::ItemId;
 use jf_core::MediaStream;
 use jf_core::MediaStreamType;
@@ -86,6 +87,22 @@ fn h264_transcodes_with_copied_audio_are_taken() {
 }
 
 #[test]
+fn hevc_sdr_transcodes_are_taken() {
+    assert_eq!(
+        GpuTranscode::check(&job_of(streams("hevc", "aac"), |_| {})),
+        Ok(())
+    );
+    let mut ten_bit = streams("hevc", "aac");
+    ten_bit[0].video.pixel_format = Some("yuv420p10le".to_owned());
+    ten_bit[0].video.color_transfer = Some("bt709".to_owned());
+    assert_eq!(
+        GpuTranscode::check(&job_of(ten_bit, |_| {})),
+        Ok(()),
+        "10-bit SDR"
+    );
+}
+
+#[test]
 fn other_jobs_are_declined_with_reasons() {
     let declined = |job: &EncodingJob, reason: &str| {
         let error = GpuTranscode::check(job).expect_err(reason);
@@ -97,7 +114,19 @@ fn other_jobs_are_declined_with_reasons() {
     });
     assert!(copy.copies_video(), "the test job copies");
     declined(&copy, "copied");
-    declined(&job_of(streams("hevc", "aac"), |_| {}), "hevc video");
+    declined(&job_of(streams("vp9", "aac"), |_| {}), "vp9 video");
+    for transfer in ["smpte2084", "arib-std-b67"] {
+        let mut hdr = streams("hevc", "aac");
+        hdr[0].video.pixel_format = Some("yuv420p10le".to_owned());
+        hdr[0].video.color_transfer = Some(transfer.to_owned());
+        declined(&job_of(hdr, |_| {}), "HDR");
+    }
+    let mut dolby_vision = streams("hevc", "aac");
+    dolby_vision[0].video.dolby_vision = Some(DolbyVisionConfig::default());
+    declined(&job_of(dolby_vision, |_| {}), "HDR");
+    let mut high_422 = streams("hevc", "aac");
+    high_422[0].video.pixel_format = Some("yuv422p10le".to_owned());
+    declined(&job_of(high_422, |_| {}), "yuv422p10le");
     declined(
         &job_of(streams("h264", "truehd"), |_| {}),
         "audio is transcoded",

@@ -477,6 +477,18 @@ make gpu_h264_aac.mp4 -f lavfi -i "testsrc2=size=320x240:rate=24:duration=4" \
     -f lavfi -i "sine=frequency=440:sample_rate=48000:duration=4" \
     -map 0:v -map 1:a -c:v libx264 -preset veryfast -crf 32 -bf 2 -g 48 \
     -c:a aac -b:a 64k -ac 2 -movflags +faststart
+# HEVC for the GPU path (P16.6c2): 8-bit with x265's open GOPs (CRA
+# keyframes with leading pictures), and 10-bit with closed GOPs.
+make gpu_hevc_aac.mp4 -f lavfi -i "testsrc2=size=320x240:rate=24:duration=4" \
+    -f lavfi -i "sine=frequency=440:sample_rate=48000:duration=4" \
+    -map 0:v -map 1:a -c:v libx265 -preset veryfast -crf 30 \
+    -x265-params log-level=error:bframes=2:keyint=48:min-keyint=48 -tag:v hvc1 \
+    -c:a aac -b:a 64k -ac 2 -movflags +faststart
+make gpu_hevc10_aac.mp4 -f lavfi -i "testsrc2=size=320x240:rate=24:duration=4" \
+    -f lavfi -i "sine=frequency=440:sample_rate=48000:duration=4" \
+    -map 0:v -map 1:a -c:v libx265 -pix_fmt yuv420p10le -preset veryfast -crf 30 \
+    -x265-params log-level=error:bframes=2:keyint=48:min-keyint=48:open-gop=0 -tag:v hvc1 \
+    -c:a aac -b:a 64k -ac 2 -movflags +faststart
 
 # Hand-built Matroska block forms for the demuxer (P11.2a).
 if [[ ! -e edge_blocks.mkv ]]; then

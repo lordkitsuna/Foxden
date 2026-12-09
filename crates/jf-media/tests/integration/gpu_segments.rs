@@ -21,13 +21,35 @@ use jf_media::gpu_transcode::GpuTranscode;
 use jf_media::source_demuxer::SourceDemuxer;
 use jf_probe::ProbeResult;
 
-const CLIP: &str = "gpu_h264_aac.mp4";
+/// A source clip and the segment length it is cut into.
+#[derive(Clone, Copy)]
+struct Clip {
+    name: &'static str,
+    segment_ms: i32,
+}
+
+/// H.264 with B-frames and closed GOPs, cut away from its keyframes
+/// (0 s and 2 s).
+const H264_CLIP: Clip = Clip {
+    name: "gpu_h264_aac.mp4",
+    segment_ms: 1500,
+};
+/// 8-bit HEVC with open GOPs, cut at its CRA keyframe (2 s): the first
+/// segment ends there, with pictures the keyframe leads, and the second
+/// starts there, without them.
+const HEVC_CLIP: Clip = Clip {
+    name: "gpu_hevc_aac.mp4",
+    segment_ms: 2000,
+};
+/// 10-bit HEVC.
+const HEVC_10_BIT_CLIP: Clip = Clip {
+    name: "gpu_hevc10_aac.mp4",
+    segment_ms: 1500,
+};
 /// Video and audio.
 const STREAMS: [usize; 2] = [0, 1];
 const WIDTH: u32 = 256;
 const HEIGHT: u32 = 192;
-/// Segments not at the clip's keyframes (0 s and 2 s).
-const SEGMENT_MS: i32 = 1500;
 const TICKS_PER_SECOND: i64 = 10_000_000;
 
 fn video_device() -> Option<VideoDevice> {
@@ -52,6 +74,8 @@ fn ffmpeg_dir() -> Option<PathBuf> {
 
 /// The source with what each test needs.
 struct Setup {
+    /// The clip's file name.
+    name: &'static str,
     device: VideoDevice,
     tools: PathBuf,
     clip: PathBuf,
@@ -60,7 +84,7 @@ struct Setup {
     settings: H264EncodeSettings,
 }
 
-fn setup() -> Option<Setup> {
+fn setup(source: Clip) -> Option<Setup> {
     let device = video_device()?;
     if !device.can_encode() {
         assert!(
@@ -75,9 +99,9 @@ fn setup() -> Option<Setup> {
     };
     let clip = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../../testdata/media")
-        .join(CLIP);
+        .join(source.name);
     let probe = jf_probe::probe_file(&clip).expect("probe");
-    let plan = SegmentPlan::equal_lengths(SEGMENT_MS, 4 * TICKS_PER_SECOND).expect("plan");
+    let plan = SegmentPlan::equal_lengths(source.segment_ms, 4 * TICKS_PER_SECOND).expect("plan");
     let video = &probe.streams[STREAMS[0]];
     let settings = H264EncodeSettings {
         width: WIDTH,
@@ -94,6 +118,7 @@ fn setup() -> Option<Setup> {
         colour: gpu_encode_settings::video_colour(ColourCodes::from_stream(video)),
     };
     Some(Setup {
+        name: source.name,
         device,
         tools,
         clip,
@@ -115,8 +140,10 @@ impl Setup {
         .expect("the GPU takes the clip")
     }
 
-    fn write(&self, name: &str, data: &[u8]) -> PathBuf {
-        let path = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(name);
+    /// Writes `data` to a file named after the clip and `suffix`.
+    fn write(&self, suffix: &str, data: &[u8]) -> PathBuf {
+        let path =
+            PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("{}.{suffix}", self.name));
         std::fs::write(&path, data).expect("write");
         path
     }
@@ -223,7 +250,7 @@ fn luma_psnr(setup: &Setup, path: &Path) -> f64 {
 fn check_start(setup: &Setup, index: usize, alone: &[u8], start_ticks: i64) {
     /// The clip's video time base, 1/12288.
     const TIME_BASE: i64 = 12_288;
-    let path = setup.write(&format!("gpu.{index}.mp4"), alone);
+    let path = setup.write(&format!("{index}.mp4"), alone);
     let lines = packets(&setup.tools, &path);
     let first = lines
         .iter()
@@ -243,9 +270,11 @@ fn check_start(setup: &Setup, index: usize, alone: &[u8], start_ticks: i64) {
     );
 }
 
-#[test]
-fn fmp4_segments_carry_every_picture_from_keyframes() {
-    let Some(setup) = setup() else {
+/// fMP4 segments of `clip`: every picture once, each segment starting
+/// with a keyframe where the playlist says, the audio copied, decoding
+/// without errors and close to the source.
+fn check_fmp4_segments(clip: Clip) {
+    let Some(setup) = setup(clip) else {
         return;
     };
     let init = setup.open().init_segment();
@@ -262,7 +291,7 @@ fn fmp4_segments_carry_every_picture_from_keyframes() {
         whole.extend_from_slice(&segment);
         start_ticks += length;
     }
-    let path = setup.write("gpu.segments.mp4", &whole);
+    let path = setup.write("segments.mp4", &whole);
     let lines = packets(&setup.tools, &path);
     assert_eq!(
         times_of(&lines, 0),
@@ -284,16 +313,20 @@ fn fmp4_segments_carry_every_picture_from_keyframes() {
             "stream=width,height",
         ],
     );
-    assert_eq!(sizes.lines, [format!("{WIDTH},{HEIGHT}")]);
+    assert_eq!(
+        sizes.lines,
+        [format!("{WIDTH},{HEIGHT}")],
+        "the output size"
+    );
     let decoding = ffprobe(&setup.tools, &path, &["-show_entries", "frame=pts"]).errors;
     assert!(decoding.is_empty(), "decoding reported\n{decoding}");
     let psnr = luma_psnr(&setup, &path);
     assert!(psnr > 35.0, "luma PSNR {psnr:.2} dB");
 }
 
-#[test]
-fn ts_segments_decode_from_each_start() {
-    let Some(setup) = setup() else {
+/// MPEG-TS segments of `clip`: each decodes alone, every picture once.
+fn check_ts_segments(clip: Clip) {
+    let Some(setup) = setup(clip) else {
         return;
     };
     let mut whole = Vec::new();
@@ -302,7 +335,7 @@ fn ts_segments_decode_from_each_start() {
             .open()
             .ts_segment(&setup.device, &setup.plan, index)
             .expect("the segment transcodes");
-        let path = setup.write(&format!("gpu.{index}.ts"), &segment);
+        let path = setup.write(&format!("{index}.ts"), &segment);
         let decoding = ffprobe(&setup.tools, &path, &["-show_entries", "frame=pts"]).errors;
         assert!(
             decoding.is_empty(),
@@ -310,7 +343,7 @@ fn ts_segments_decode_from_each_start() {
         );
         whole.extend_from_slice(&segment);
     }
-    let path = setup.write("gpu.segments.ts", &whole);
+    let path = setup.write("segments.ts", &whole);
     let lines = packets(&setup.tools, &path);
     let source = source_times(&setup.clip, STREAMS[0]);
     assert_eq!(
@@ -320,4 +353,29 @@ fn ts_segments_decode_from_each_start() {
     );
     let decoding = ffprobe(&setup.tools, &path, &["-show_entries", "frame=pts"]).errors;
     assert!(decoding.is_empty(), "decoding reported\n{decoding}");
+}
+
+#[test]
+fn h264_fmp4_segments_carry_every_picture_from_keyframes() {
+    check_fmp4_segments(H264_CLIP);
+}
+
+#[test]
+fn h264_ts_segments_decode_from_each_start() {
+    check_ts_segments(H264_CLIP);
+}
+
+#[test]
+fn hevc_open_gop_fmp4_segments_carry_every_picture() {
+    check_fmp4_segments(HEVC_CLIP);
+}
+
+#[test]
+fn hevc_open_gop_ts_segments_decode_from_each_start() {
+    check_ts_segments(HEVC_CLIP);
+}
+
+#[test]
+fn hevc_10_bit_fmp4_segments_carry_every_picture() {
+    check_fmp4_segments(HEVC_10_BIT_CLIP);
 }

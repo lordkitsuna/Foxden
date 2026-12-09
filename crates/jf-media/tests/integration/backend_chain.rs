@@ -169,6 +169,37 @@ fn the_gpu_takes_h264_transcodes_it_can_encode() {
     );
 }
 
+/// A transcode of a 10-bit HEVC source.
+fn hevc_10_bit_transcode() -> EncodingJob {
+    let mut source = job("aac", "aac");
+    let video = &mut source.media_source.streams[0];
+    video.codec = Some("hevc".to_owned());
+    video.video.pixel_format = Some("yuv420p10le".to_owned());
+    transcode(source)
+}
+
+#[test]
+fn the_gpu_takes_hevc_transcodes_it_can_decode() {
+    let job = hevc_10_bit_transcode();
+    let without = BackendChain::new(FallbackPolicy::Fail, test_gpu(4096, Some(2)), None);
+    assert_eq!(
+        without.select(&job).declines[1].reason,
+        "the device does not decode hevc Main 10 10-bit at 1920x1088 (Test GPU)"
+    );
+    let GpuAvailability::Found(mut capabilities) = test_gpu(4096, Some(2)) else {
+        unreachable!("the test GPU is found");
+    };
+    let mut hevc = capabilities.codecs[0].clone();
+    hevc.profile = CodecProfile::HevcMain10;
+    capabilities.codecs.push(hevc);
+    let with = BackendChain::new(
+        FallbackPolicy::Fail,
+        GpuAvailability::Found(capabilities),
+        None,
+    );
+    assert_eq!(with.select(&job).chosen, Some(BackendKind::Gpu));
+}
+
 #[test]
 fn the_gpu_declines_what_it_cannot_do() {
     let decline = |gpu: GpuAvailability, job: &EncodingJob| {
