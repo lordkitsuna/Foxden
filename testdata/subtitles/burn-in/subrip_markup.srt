@@ -1,0 +1,39 @@
+1
+00:00:01,000 --> 00:00:02,500
+<i>Italic</i> and <b>bold</b> <u>under</u> <s>strike</s>
+second line
+
+2
+00:00:03,000 --> 00:00:04,000  X1:100 X2:200 Y1:50 Y2:80
+<font color="#ff8000" face="Times" size="20">font</font> {\an8}top
+
+3
+00:00:05,123 --> 00:00:06,456
+unknown <foo>tag</foo> &amp; a < b > c\N {curly} <font color=red>red</font>
+
+4
+00:00:07,000 --> 00:00:08,000
+<b><i>nested</b></i> <I>UPPER</I> <br> tab	here<br/>end
+
+5
+00:00:09,000 --> 00:00:10,000 X1:360 X2:360 Y1:240 Y2:240
+<font size=30 color="LightGoldenRodYellow">outer <font color="#00ff00">inner <font size="12" face=Courier>deepest</font> back</font> out</font> plain
+
+6
+00:00:11,000 --> 00:00:12,000
+<<guillemets>> <3 love a<b and <font color="0x0000ff">hex</font> <font color="##abcdef">sharps</font> <font color="nocolor">bad</font>
+
+7
+00:00:13,000 --> 00:00:14,000
+{\i1}dropped tag{\i0} {y:i}microdvd{c:$0000ff} {\an2}first an {\an9}second an {\b1}kept after an
+   leading spaces and trailing   
+
+8
+00:00:15,000 --> 00:00:16,000
+unclosed {\i1 brace and <i>unclosed italic
+<font color="#123456">unclosed font
+\N\N
+
+9
+00:00:17,000 --> 00:00:18,000
+C:\path\to\file \h hard \n soft {\fnArial}x

@@ -830,12 +830,15 @@ The ASS model (script, override tags, layout, `AssTrack`) is in the L1
 crate `jf-ass`, shared by the web client and burn-in; its `raster`
 feature draws tracks into RGBA bitmaps close to libass (ADR 0058:
 cosmic-text + tiny-skia, fonts through fontconfig's alias rules).
+`BurnInScript` (jf-media) turns SubRip, WebVTT and ASS files into the
+ASS script ffmpeg's `subtitles=` filter gives libass, matching
+jellyfin-ffmpeg exactly on the fixtures.
 
 ## Next
-P17.6c (SRT, WebVTT and mov_text become ASS events as ffmpeg's text
-decoders make them), then P16.10e (text subtitles burned in on the GPU
-path through `jf_ass::AssRasterizer`; jobs on hosts without fonts stay
-with ffmpeg) and P17.7.
+P16.10e: text subtitles burned in on the GPU path: the job's subtitle
+file through `BurnInScript` (jf-media) into `jf_ass::AssRasterizer`,
+the video's attachments added as fonts; formats `BurnInScript` leaves
+out and hosts without fonts stay with ffmpeg. Then P17.7.
 Phase 16 is otherwise done: P16.9d (the H.264 damaged block) is
 reported to Mesa by the user, and P16.11 moved to Phase 19.
 Phase 16 runs on the user's Arch Linux laptop (AMD

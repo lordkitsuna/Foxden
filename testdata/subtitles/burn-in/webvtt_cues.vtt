@@ -1,0 +1,26 @@
+WEBVTT - some title
+X-TIMESTAMP-MAP=MPEGTS:900000,LOCAL:00:00:00.000
+
+NOTE a comment
+spanning lines
+
+STYLE
+::cue { color: red }
+
+1
+00:00:01.000 --> 00:00:02.000 align:start position:10%
+<b>bold</b> <i>italic</i> <u>under</u> &amp; &lt;tag&gt; &lrm;&rlm;&nbsp;x
+
+chapter-id
+00:03.000 --> 00:04.500
+<c.yellow>classed</c> <v Roger>voiced</v> <ruby>ruby<rt>rt</rt></ruby>
+second line
+
+00:00:05.000 --> 00:00:06.000
+<00:00:05.500>timestamp tag
+
+00:00:08.000 --> 00:00:09.000
+later
+
+00:00:07.000 --> 00:00:07.500
+earlier

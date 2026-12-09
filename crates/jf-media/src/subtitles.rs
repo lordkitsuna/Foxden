@@ -4,9 +4,12 @@
 
 pub mod ass_formatting;
 pub mod ass_muxer;
+pub mod burn_in_script;
 pub mod extracted_format;
+pub mod html_colors_table;
 pub mod html_decode;
 pub mod html_entities_table;
+pub mod html_markup;
 pub mod libse_subtitle;
 pub mod mov_text_decoder;
 pub mod pgs_decoder;
@@ -14,6 +17,7 @@ pub mod srt_conversion;
 pub mod srt_encoder;
 pub mod srt_muxer;
 pub mod sub_rip;
+pub mod subrip_demuxer;
 pub mod substation_alpha;
 pub mod subtitle_cache;
 pub mod subtitle_conversion;
@@ -28,10 +32,13 @@ pub mod sup_muxer;
 pub mod text_decoders;
 pub mod text_encoding;
 pub mod text_lines;
+pub mod text_packet;
+pub mod text_reader;
 pub mod time_code;
 pub mod vobsub_decoder;
 pub mod web_vtt;
 pub mod web_vtt_numbered;
+pub mod webvtt_demuxer;
 
 pub use subtitle_cache::SubtitleCache;
 pub use subtitle_conversion::SubtitleConversion;

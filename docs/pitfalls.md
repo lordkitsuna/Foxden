@@ -1265,6 +1265,20 @@ SQL were never affected.
   the cloud, 24.8 dB on the laptop). Regenerate it on the machine that
   runs the checks when only such digits move.
 
+## Burn-in scripts (jf-media `BurnInScript`, P17.6c)
+- ffmpeg's SubRip path has quirks the burn-in script keeps, all checked
+  against `-c:s ass` (testdata/subtitles/burn-in): empty lines inside a
+  cue are skipped by the demuxer, but a line of spaces ends the
+  decoder's text; a line starting with a number is held as the next
+  index and dropped before a timing line (kept after the last cue);
+  milliseconds are read as written (`,5` is 5 ms); only the first
+  `{\anN}` block survives, any later `{\…}` block is dropped; `< b >`
+  is bold; `X1:… Y2:…` boxes become `{\an5}{\pos}` scaled from 720x480.
+- A WebVTT block whose times do not read ends the whole file in ffmpeg,
+  and empty cues give no event.
+- ffmpeg's `ass` encoder writes the end as the rounded start plus the
+  rounded duration; libass itself gets milliseconds.
+
 ## ASS burn-in rendering (jf-ass `raster`, ADR 0058)
 - cosmic-text panics ("no default font found") when it shapes with no
   fonts at all: `RasterFonts` draws nothing then, and `has_fonts`

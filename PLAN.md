@@ -1638,9 +1638,12 @@ TrueHD decoder, gated on the harness like every other codec.
     for a moment of the script; checked against jellyfin-ffmpeg's
     `subtitles=` burn-in as ADR 0036 checked the browser (glyph
     placement, mean difference).
-  - P17.6c SRT, WebVTT and mov_text become ASS events as ffmpeg's text
-    decoders make them (its default style and play resolution), so
-    every text format renders through one path.
+  - P17.6c The file burn-in reads (a sidecar or the extracted track:
+    SubRip for every embedded text codec but ASS/SSA) becomes the ASS
+    script ffmpeg's `subtitles=` filter gives libass: SubRip and WebVTT
+    through ports of libavformat's demuxers and libavcodec's decoders
+    under its default header, ASS/SSA as they are; other sidecar formats
+    stay with ffmpeg. Checked against jellyfin-ffmpeg's `-c:s ass`.
 
 - P17.7 Native audio transcode path in the backend chain (decode → resample
   → encode → packager), replacing ffmpeg for audio-only jobs. Includes the

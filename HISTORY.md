@@ -4963,3 +4963,18 @@ commit hashes here; `git log --oneline` has them.
   dev-depends on itself with `raster` so workspace tests and lints
   cover it. New crates: cosmic-text 0.19, tiny-skia 0.12, ttf-parser
   0.25, fontconfig-parser 0.5.
+
+## P17.6c Burn-in scripts (jf-media)
+- `subtitles::burn_in_script::BurnInScript` turns the file a burn-in
+  reads into the ASS script ffmpeg's `subtitles=` filter gives libass:
+  ASS/SSA as they are; SubRip through ports of libavformat's demuxer
+  (`subrip_demuxer`, with the queue's sorting and deduplication in
+  `text_packet`) and libavcodec's markup conversion (`html_markup`,
+  colour names generated from `ffmpeg -colors` by
+  `scripts/gen-ffmpeg-colors.py`); WebVTT through a port of the demuxer
+  (`webvtt_demuxer`) and the existing decoder; text decoded by byte
+  order mark, then `charenc` (`text_reader`). Other sidecar formats are
+  left to ffmpeg.
+- testdata/subtitles/burn-in holds tricky SubRip and WebVTT files and
+  jellyfin-ffmpeg's `-c:s ass` output for each
+  (`scripts/gen-burn-in-oracles.sh`); all six match exactly.
