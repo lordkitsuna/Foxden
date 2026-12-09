@@ -95,8 +95,7 @@ packages. State as checked on 2026-12-08:
   `pg_isready`; use `podman exec jf-postgres psql -h 127.0.0.1 -p 5419
   -U jf -d jf`. `DATABASE_URL` is set in the user's shell
   (`postgres://jf@127.0.0.1:5419/jf`).
-- jellyfin-ffmpeg 7.1.4 at `JELLYFIN_FFMPEG_DIR`
-  (`/home/kitsuna/tools/jellyfin-ffmpeg`).
+- jellyfin-ffmpeg 7.1.4 at `$JELLYFIN_FFMPEG_DIR`.
 - `reference/server` and `reference/web` are present.
 - Chromium (`/usr/bin/chromium`) for browser checks, not
   `google-chrome`.
@@ -121,6 +120,18 @@ RADV offers these video extensions: `VK_KHR_video_queue`,
 query result status support; encode (H.264, HEVC, AV1) on another, with
 it. List them again with `vulkaninfo | grep -oE 'VK_KHR_video[a-z0-9_]*'
 | sort -u`.
+
+- A full `cargo test --workspace` can fail a single database test with
+  `PoolTimedOut` (16 test threads against the container's 100
+  connections); it passes when its target is run again.
+- The laptop has no git identity. Commit as the project always has,
+  without changing the git configuration: `git -c user.name=Claude -c
+  user.email=noreply@anthropic.com commit ...`.
+- jf-gpu's device tests skip without a Vulkan Video device. Here run
+  them with `JF_REQUIRE_GPU=1`, so a missing device fails instead of
+  skipping, and from time to time under the validation layer:
+  `VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation cargo test -p jf-gpu`
+  (its messages go to stdout; none is expected).
 
 Check:
 

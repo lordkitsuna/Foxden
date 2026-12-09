@@ -35,6 +35,7 @@ pub mod ffmpeg_command;
 pub mod ffmpeg_progress;
 pub mod file_position;
 pub mod fingerprint_match;
+pub mod gpu_backend;
 pub mod hdr_metadata_removal;
 pub mod hls_codec_string;
 pub mod hls_variant;

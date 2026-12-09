@@ -10,7 +10,10 @@ license.workspace = true
 workspace = true
 
 [features]
-default = ["jxl-libjxl"]
+default = ["jxl-libjxl", "vulkan"]
+# The GPU pipeline (PLAN 3.2, ADR 0041): Vulkan Video through the system's
+# Vulkan loader, found at run time. Without it every job skips the GPU.
+vulkan = ["jf-gpu/vulkan"]
 # JPEG XL output (ADR 0008): libjxl (vendored C++ build) or the pure-Rust
 # AGPL-3.0 encoder; `--no-default-features` builds without JPEG XL.
 jxl-libjxl = ["jf-images/jxl-libjxl"]
@@ -23,6 +26,7 @@ clap = { workspace = true }
 jf-api = { path = "../jf-api" }
 jf-core = { path = "../jf-core" }
 jf-db = { path = "../jf-db" }
+jf-gpu = { path = "../jf-gpu", default-features = false }
 jf-images = { path = "../jf-images" }
 jf-library = { path = "../jf-library" }
 jf-web = { path = "../jf-web", features = ["ssr"] }

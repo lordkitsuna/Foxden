@@ -4444,3 +4444,24 @@ commit hashes here; `git log --oneline` has them.
   keep the last picture to the end of a 2 s clip); docs/codec-status.md
   regenerated (Opus stereo 24.8 dB here, 24.7 in the cloud). Notes in
   docs/pitfalls.md.
+
+## P16.1 GPU device setup (jf-gpu)
+- New L1 crate `jf-gpu` over `vulkanalia` 0.35 (Apache-2.0) instead of
+  the plan's `ash`, whose last release lacks AV1 encode, VP9 decode and
+  video_maintenance2 (user decision; ADR 0041). The Vulkan loader is
+  opened at run time; `unsafe` only in `jf_gpu::vulkan`.
+- `jf_gpu::probe` picks the device offering the most codec operations
+  (discrete on a tie) with Vulkan 1.3 and a decode queue, and asks
+  `vkGetPhysicalDeviceVideoCapabilitiesKHR` for each of nine profiles
+  (H.264 Baseline/Main/High, HEVC Main/Main 10, AV1 Main 8/10-bit, VP9
+  profiles 0 and 2) per direction: extents, DPB slots, references and
+  the highest level. `VideoDevice::open` also creates a logical device
+  with one decode and one encode queue, the codec extensions and
+  synchronization2.
+- jf-media `GpuBackend` (`BackendKind::Gpu`) sits between the native
+  remuxer and ffmpeg; it declines every job, naming the device found or
+  why none was, until P16.5. jf-server probes at startup
+  (`AppState::probe_gpu`, logged) and has a default `vulkan` feature.
+- On the development GPU (RADV, an RDNA3 APU) every profile decodes,
+  and all but VP9 encode. The validation layer caught dangling extension-name pointers
+  in the first draft (docs/pitfalls.md, "GPU pipeline").

@@ -1,4 +1,4 @@
-//! `BackendChain`: the backends in order (native first, ffmpeg last) and
+//! `BackendChain`: the backends in order (native, GPU, ffmpeg) and
 //! the `Transcoding.FallbackPolicy` setting (PLAN section 1): with `Fail`
 //! the ffmpeg backend is left out, so a job no native backend takes is
 //! refused with the reasons.
@@ -7,6 +7,8 @@ use std::path::PathBuf;
 use std::str::FromStr;
 
 use crate::encoding_job::EncodingJob;
+use crate::gpu_backend::GpuAvailability;
+use crate::gpu_backend::GpuBackend;
 use crate::media_backend::BackendKind;
 use crate::media_backend::BackendVerdict;
 use crate::media_backend::FfmpegBackend;
@@ -74,10 +76,12 @@ pub struct BackendChain {
 }
 
 impl BackendChain {
-    /// The chain for `policy`, with the ffmpeg `binary` found at startup.
+    /// The chain for `policy`, with the GPU and the ffmpeg `binary` found
+    /// at startup.
     #[must_use]
-    pub fn new(policy: FallbackPolicy, binary: Option<PathBuf>) -> Self {
-        let mut backends: Vec<Box<dyn MediaBackend>> = vec![Box::new(NativeRemux)];
+    pub fn new(policy: FallbackPolicy, gpu: GpuAvailability, binary: Option<PathBuf>) -> Self {
+        let mut backends: Vec<Box<dyn MediaBackend>> =
+            vec![Box::new(NativeRemux), Box::new(GpuBackend::new(gpu))];
         if policy == FallbackPolicy::Ffmpeg {
             backends.push(Box::new(FfmpegBackend::new(binary)));
         }

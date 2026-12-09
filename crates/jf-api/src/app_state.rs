@@ -29,6 +29,7 @@ use jf_media::encoder_speeds::SpeedLearning;
 use jf_media::encoding_job::EncoderOptions;
 use jf_media::encoding_job::EncodingJob;
 use jf_media::ffmpeg_binary::FfmpegBinary;
+use jf_media::gpu_backend::GpuAvailability;
 use jf_media::job_pacing::PacingSource;
 use jf_media::transcode_manager;
 use jf_media::transcode_manager::TranscodeManager;
@@ -118,6 +119,8 @@ pub struct AppState {
     pub encoder_speeds: Arc<EncoderSpeeds>,
     /// The jellyfin-ffmpeg binary found at startup, if any.
     pub ffmpeg: Option<FfmpegBinary>,
+    /// The Vulkan Video device found at startup (`probe_gpu`), if any.
+    pub gpu: GpuAvailability,
     /// Problems found at startup, for the dashboard.
     pub warnings: Arc<ServerWarnings>,
 }
@@ -191,6 +194,7 @@ impl AppState {
             transcodes,
             encoder_speeds: Arc::new(EncoderSpeeds::default()),
             ffmpeg: None,
+            gpu: GpuAvailability::Missing("not probed".to_owned()),
             warnings: Arc::new(ServerWarnings::new()),
         }
     }
@@ -257,6 +261,7 @@ impl AppState {
     pub fn backends(&self) -> BackendChain {
         BackendChain::new(
             self.config.transcoding().fallback_policy(),
+            self.gpu.clone(),
             self.ffmpeg.as_ref().map(|found| found.ffmpeg.clone()),
         )
     }
@@ -293,6 +298,21 @@ impl AppState {
                 }
             }
         }
+    }
+
+    /// Looks for a Vulkan Video device at startup (blocking, about a
+    /// tenth of a second) for the GPU backend (PLAN Phase 16).
+    pub fn probe_gpu(&mut self) {
+        self.gpu = match jf_gpu::probe() {
+            Ok(capabilities) => {
+                tracing::info!(gpu = %capabilities, "Vulkan Video device found");
+                GpuAvailability::Found(capabilities)
+            }
+            Err(missing) => {
+                tracing::info!("No GPU pipeline: {missing}");
+                GpuAvailability::Missing(missing.to_string())
+            }
+        };
     }
 
     /// Jellyfin `NetworkManager.IsInLocalNetwork` with the current network

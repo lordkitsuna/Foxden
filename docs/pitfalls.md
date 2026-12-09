@@ -1252,3 +1252,21 @@ SQL were never affected.
   the cloud, 24.8 dB on the laptop). Regenerate it on the machine that
   runs the checks when only such digits move.
 
+## GPU pipeline (jf-gpu, Phase 16, ADR 0041)
+- A pointer put into a Vulkan create info must point into something that
+  outlives the call. `for extension in CONST_ARRAY` copies each element
+  into the loop variable, so `extension.name.as_ptr()` dangles (every
+  name read as the last one); RADV accepted it and only the validation
+  layer noticed. Keep such tables `static` and iterate by reference.
+- vulkanalia builders come from the `vk::HasBuilder` trait; its
+  `get_physical_device_queue_family_properties2` wrapper leaves `pNext`
+  unset, so queue-family video properties need the raw command
+  (`instance.commands()`), with the chained structures prepared first.
+- Unsupported profiles answer `vkGetPhysicalDeviceVideoCapabilitiesKHR`
+  with `VK_ERROR_VIDEO_PROFILE_*_NOT_SUPPORTED_KHR` (or
+  `FORMAT_NOT_SUPPORTED`): treated as "not supported", not as a failure.
+  Profiles are only asked for when a queue family lists the codec
+  operation.
+- RADV (Mesa 26.3) on an RDNA3 APU: H.264 to 4096x4096, level 5.2;
+  HEVC, AV1 and VP9 to 8192x4352, level 6.1; decode has no
+  query-result-status support, encode does.

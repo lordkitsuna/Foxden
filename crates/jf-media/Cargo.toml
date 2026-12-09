@@ -15,6 +15,7 @@ chrono = { workspace = true }
 encoding_rs = { workspace = true }
 jf-audio = { path = "../jf-audio" }
 jf-core = { path = "../jf-core" }
+jf-gpu = { path = "../jf-gpu", default-features = false }
 jf-probe = { path = "../jf-probe" }
 regex = { workspace = true }
 thiserror = { workspace = true }

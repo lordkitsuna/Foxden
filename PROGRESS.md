@@ -703,15 +703,20 @@ libopus, enabled; surround declined) and Ogg files for the harness
 encoder (`jf_audio::NativeAacEncoder` over `oxideav-aac`) but leaves it
 off: about 2 dB below jellyfin-ffmpeg's encoder (docs/pitfalls.md), so
 AAC encoding stays on ffmpeg.
+Phase 16 (GPU pipeline) has started, on the user's laptop (ADR 0041).
+P16.1 adds the L1 crate `jf-gpu` over `vulkanalia`: `jf_gpu::probe`
+chooses the device with a video decode queue, reads every profile's
+limits (`GpuCapabilities`, `CodecCapability`) and `VideoDevice::open`
+creates a logical device on its decode and encode families; feature
+`vulkan` (jf-server default). jf-media's chain is native remux →
+`GpuBackend` → ffmpeg; the GPU backend declines with what the startup
+probe (`AppState::probe_gpu`) found until it can transcode.
 
 ## Next
-Phase 16 (GPU pipeline) on the user's Arch Linux laptop (AMD APU), in a
-terminal session there (one session at a time on `main`). The laptop is
-set up and passes the full checks (docs/dev-environment.md, "Laptop").
-Next is P16.1, device setup: Vulkan bindings from `vulkanalia` instead
-of the plan's `ash`, whose last release (2024) lacks AV1 encode, VP9
-decode and video_maintenance2 (user decision 2026-12-09; ADR with
-P16.1).
+P16.2, `jf-placebo-sys`: bindgen over the libplacebo headers (7.387 on
+the laptop) we use. Phase 16 runs on the user's Arch Linux laptop (AMD
+APU) in a terminal session there (one session at a time on `main`;
+docs/dev-environment.md, "Laptop").
 Phase 17 still open: P17.6 (text subtitle renderer) and P17.7 (native
 audio transcode path). P17.6 was not started in code; an evaluation of
 `rassa` 0.7.1 (a Rust port of libass, MIT; needs system FreeType and

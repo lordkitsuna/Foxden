@@ -1,0 +1,29 @@
+//! The GPU pipeline (PLAN Phase 16): Vulkan Video decode and encode, and
+//! later a libplacebo stage between them. Without the `vulkan` feature
+//! only the plain types are built and `probe` reports the pipeline
+//! missing (L1, ADR 0041).
+
+mod codec_capability;
+mod codec_profile;
+mod gpu_capabilities;
+mod gpu_error;
+#[cfg(not(feature = "vulkan"))]
+mod not_built_in;
+#[cfg(feature = "vulkan")]
+#[allow(unsafe_code)]
+mod vulkan;
+
+pub use codec_capability::CodecCapability;
+pub use codec_capability::CodecLevel;
+pub use codec_capability::Extent;
+pub use codec_profile::CodecDirection;
+pub use codec_profile::CodecProfile;
+pub use codec_profile::VideoCodec;
+pub use gpu_capabilities::GpuCapabilities;
+pub use gpu_error::GpuError;
+#[cfg(not(feature = "vulkan"))]
+pub use not_built_in::probe;
+#[cfg(feature = "vulkan")]
+pub use vulkan::VideoDevice;
+#[cfg(feature = "vulkan")]
+pub use vulkan::probe;

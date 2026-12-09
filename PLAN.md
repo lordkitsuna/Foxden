@@ -1439,8 +1439,10 @@ AMD RDNA3+ and NVIDIA only.
 Prerequisite (user apply bundle): `/dev/dri` passed into the agent container,
 Mesa Vulkan drivers, Vulkan validation layers and libplacebo dev files in the
 image. Tests use tiny clips only (the GPU also runs the main model).
-- P16.1 Device setup (ash): find a queue with video decode/encode, query
-  codec capabilities per profile, expose them to the backend chain.
+- P16.1 Device setup (vulkanalia, ADR 0041; the plan first named ash,
+  whose last release lacks AV1 encode and VP9 decode): find a queue with
+  video decode/encode, query codec capabilities per profile, expose them
+  to the backend chain.
 - P16.2 `jf-placebo-sys`: bindgen over the libplacebo headers we use (Vulkan
   import, `pl_render_image`, tone mapping, overlays), minimal safe wrapper.
 - P16.3 H.264 decode: SPS/PPS/slice parsing, DPB management, decode to

@@ -16,6 +16,7 @@ if-addrs = { workspace = true }
 jf-auth = { path = "../jf-auth" }
 jf-core = { path = "../jf-core" }
 jf-db = { path = "../jf-db" }
+jf-gpu = { path = "../jf-gpu", default-features = false }
 jf-images = { path = "../jf-images" }
 jf-library = { path = "../jf-library" }
 jf-media = { path = "../jf-media" }

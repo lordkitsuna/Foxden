@@ -1,8 +1,7 @@
 //! `MediaBackend`: something that can carry out an encoding job (PLAN
 //! section 1). Each backend says per job whether it takes it or why not;
-//! `BackendChain` asks them in order. The native remuxer and the ffmpeg
-//! subprocess are the backends so far (the GPU pipeline joins in Phase
-//! 16).
+//! `BackendChain` asks them in order: the native remuxer, the GPU
+//! pipeline (`GpuBackend`, Phase 16) and the ffmpeg subprocess.
 
 use std::fmt;
 use std::path::PathBuf;
@@ -16,6 +15,8 @@ use crate::transcoding_job::TranscodingJobKind;
 pub enum BackendKind {
     /// Native HLS packaging of copied streams (`RemuxSource`).
     NativeRemux,
+    /// The Vulkan Video pipeline (jf-gpu).
+    Gpu,
     /// A jellyfin-ffmpeg subprocess.
     Ffmpeg,
 }
@@ -25,6 +26,7 @@ impl BackendKind {
     pub fn name(self) -> &'static str {
         match self {
             Self::NativeRemux => "native remux",
+            Self::Gpu => "GPU",
             Self::Ffmpeg => "ffmpeg",
         }
     }
