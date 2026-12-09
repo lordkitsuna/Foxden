@@ -6,11 +6,10 @@
 //! active events or the picture change (every frame of playback while
 //! one is animated). Each frame resolves the events' animation for the
 //! moment, lays them out and moves events placed by their margins out of
-//! each other's way (`ass_collisions`). Compiled on the server too
+//! each other's way (`jf_ass::AssTrack`). Compiled on the server too
 //! (islands are), where it is never called.
 
 use std::cell::RefCell;
-use std::collections::HashMap;
 use std::pin::Pin;
 use std::rc::Rc;
 
@@ -33,14 +32,9 @@ use web_sys::wasm_bindgen::JsValue;
 use web_sys::wasm_bindgen::closure::Closure;
 
 use jf_ass::AssScript;
-use jf_ass::Candidate;
-use jf_ass::Direction;
-use jf_ass::EventLayout;
-use jf_ass::Placement;
+use jf_ass::AssTrack;
 use jf_ass::Point;
 use jf_ass::Scale;
-use jf_ass::StyledEvent;
-use jf_ass::ass_collisions;
 use jf_ass::ass_fonts;
 
 use crate::ass_canvas::AssCanvas;
@@ -108,12 +102,7 @@ async fn start(setup: AssSetup) -> Result<Box<dyn AssDisplay>, AssError> {
         .as_string()
         .ok_or_else(|| error("the script is not text"))?;
     let fonts = load_fonts(&setup.fonts).await;
-    let script = AssScript::parse(&text);
-    let events: Vec<StyledEvent> = script
-        .events
-        .iter()
-        .map(|event| StyledEvent::new(event, &script))
-        .collect();
+    let track = AssTrack::new(&AssScript::parse(&text));
     let document = setup
         .video
         .owner_document()
@@ -132,12 +121,9 @@ async fn start(setup: AssSetup) -> Result<Box<dyn AssDisplay>, AssError> {
         video: setup.video,
         canvas,
         drawing: AssCanvas::new(context, scratch, scratch_context),
-        events,
-        play_res: (script.play_res_x, script.play_res_y),
-        scaled_border: script.scaled_border_and_shadow,
+        track,
         offset: setup.offset,
         drawn: None,
-        shifts: HashMap::new(),
         frame_request: None,
         fonts,
     }));
@@ -154,14 +140,9 @@ struct Overlay {
     video: HtmlMediaElement,
     canvas: HtmlCanvasElement,
     drawing: AssCanvas,
-    events: Vec<StyledEvent>,
-    play_res: (f64, f64),
-    scaled_border: bool,
+    track: AssTrack,
     offset: f64,
     drawn: Option<Drawn>,
-    /// The vertical shift each showing event got to avoid others
-    /// (script pixels).
-    shifts: HashMap<usize, f64>,
     frame_request: Option<i32>,
     /// Faces added to the document, removed when the overlay stops.
     fonts: Vec<FontFace>,
@@ -233,27 +214,20 @@ impl Overlay {
         let Some(geometry) = self.geometry() else {
             return;
         };
-        let mut active: Vec<usize> = Vec::new();
-        for (index, event) in self.events.iter().enumerate() {
-            if event.start <= time && time < event.end {
-                active.push(index);
-            }
-        }
-        let animated = active.iter().any(|index| self.events[*index].is_animated());
+        let active = self.track.active(time);
+        let animated = self.track.is_animated(&active);
         #[expect(
             clippy::cast_possible_truncation,
             reason = "pixel sizes in hundredths, times in ms"
         )]
         let drawn = Drawn {
-            events: active.clone(),
+            events: active,
             geometry: geometry.key.map(|value| (value * 100.0) as i64),
             moment: animated.then_some((time * 1000.0) as i64),
         };
         if self.drawn.as_ref() == Some(&drawn) {
             return;
         }
-        // Events that no longer show forget their place.
-        self.shifts.retain(|index, _| active.contains(index));
         let context = &self.drawing.context;
         drop(context.set_transform(1.0, 0.0, 0.0, 1.0, 0.0, 0.0));
         context.clear_rect(
@@ -262,79 +236,11 @@ impl Overlay {
             f64::from(self.canvas.width()),
             f64::from(self.canvas.height()),
         );
-        active.sort_by_key(|index| self.events[*index].layer);
         let scale = geometry.scale;
-        let events: Vec<StyledEvent> = active
-            .iter()
-            .map(|index| self.events[*index].at(time))
-            .collect();
-        let mut layouts: Vec<EventLayout> = Vec::with_capacity(events.len());
-        for event in &events {
-            layouts.push(EventLayout::new(
-                event,
-                self.play_res,
-                &scale,
-                time,
-                &mut self.drawing,
-            ));
-        }
-        self.avoid_collisions(&active, &events, &mut layouts, scale.y);
-        for (event, layout) in events.iter().zip(&layouts) {
-            self.drawing.draw(event, layout, &scale, time);
+        for shown in self.track.shown(time, &scale, &mut self.drawing) {
+            self.drawing.draw(&shown.event, &shown.layout, &scale, time);
         }
         self.drawn = Some(drawn);
-    }
-
-    /// Moves events placed by their margins out of each other's way,
-    /// layer by layer; an event keeps the place it first got.
-    fn avoid_collisions(
-        &mut self,
-        active: &[usize],
-        events: &[StyledEvent],
-        layouts: &mut [EventLayout],
-        scale_y: f64,
-    ) {
-        let mut start = 0;
-        while start < events.len() {
-            let layer = events[start].layer;
-            let end = start
-                + events[start..]
-                    .iter()
-                    .take_while(|event| event.layer == layer)
-                    .count();
-            let mut members = Vec::new();
-            let mut candidates = Vec::new();
-            for member in start..end {
-                let event = &events[member];
-                let Some(bounds) = layouts[member].bounds() else {
-                    continue;
-                };
-                if !matches!(event.placement, Placement::Margins) {
-                    continue;
-                }
-                let direction = if event.alignment >= 7 {
-                    Direction::Down
-                } else {
-                    Direction::Up
-                };
-                let kept = self
-                    .shifts
-                    .get(&active[member])
-                    .map(|shift| shift * scale_y);
-                candidates.push(Candidate {
-                    bounds,
-                    direction,
-                    kept,
-                });
-                members.push(member);
-            }
-            let shifts = ass_collisions::place(&candidates);
-            for (member, shift) in members.into_iter().zip(shifts) {
-                layouts[member].shift(shift);
-                self.shifts.insert(active[member], shift / scale_y);
-            }
-            start = end;
-        }
     }
 
     /// Sizes the canvases to the frame and works out where the picture
@@ -369,20 +275,10 @@ impl Overlay {
             x: origin.0,
             y: origin.1,
         };
-        let scale_y = picture_height / self.play_res.1;
-        let border = if !self.scaled_border && video_height > 0.0 {
-            picture_height / video_height
-        } else {
-            scale_y
-        };
         Some(Geometry {
-            scale: Scale {
-                x: picture_width / self.play_res.0,
-                y: scale_y,
-                border,
-                width: picture_width,
-                height: picture_height,
-            },
+            scale: self
+                .track
+                .scale(picture_width, picture_height, video_height),
             key: [
                 origin.0,
                 origin.1,

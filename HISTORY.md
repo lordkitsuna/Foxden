@@ -4938,3 +4938,10 @@ commit hashes here; `git log --oneline` has them.
   (PLAN 3.1, `xtask check-layers`) updated.
 - PLAN: P16.11 (trickplay, chapter images) moved to Phase 19 (user
   decision); P17.6 split into a-c.
+
+## P17.6b (part) AssTrack (jf-ass)
+- `jf_ass::AssTrack` composes a moment of an ASS track (active events,
+  resolved for the time, laid out layer by layer, margin-placed events
+  moved out of each other's way and kept in place while they show,
+  play resolution to picture scale); the web overlay uses it instead
+  of its own copy, and the burn-in rasterizer will.

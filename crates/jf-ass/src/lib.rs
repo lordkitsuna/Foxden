@@ -11,6 +11,7 @@ mod ass_layout;
 mod ass_script;
 mod ass_tags;
 mod ass_text;
+mod ass_track;
 mod ass_transform;
 
 pub use ass_collisions::Bounds;
@@ -44,5 +45,7 @@ pub use ass_text::RunStyle;
 pub use ass_text::StyledEvent;
 pub use ass_text::TextItem;
 pub use ass_text::Transform;
+pub use ass_track::AssTrack;
+pub use ass_track::ShownEvent;
 pub use ass_transform::Affine;
 pub use ass_transform::Rotation;
