@@ -804,13 +804,14 @@ tone mapping. P16.8d2 adds AV1 film grain in the libplacebo stage (ADR
 0054): `jf_gpu::FilmGrain` rides on each AV1 output event and
 `PlaceboStage::render` hands it to libplacebo.
 
-P16.9a encodes HEVC on the GPU (ADR 0055): `jf_gpu::HevcEncoder` (Main,
-IDR and P pictures) on `vulkan::EncodeSession`, which the H.264 encoder
-now shares; `H264EncodeSettings` is renamed `EncodeSettings`.
+P16.9 a-b encode HEVC on the GPU (ADR 0055): `jf_gpu::HevcEncoder` (Main,
+IDR and P pictures) on `vulkan::EncodeSession`, shared with the H.264
+encoder; jf-media's GPU path writes HEVC (fMP4 `hvc1`/`hvcC`, MPEG-TS)
+when the job's output codec is `hevc`, through `gpu_encoder::GpuEncoder`.
 
 ## Next
-P16.9b: HEVC output on jf-media's GPU path when the job asks for it
-(fMP4 `hvcC`, MPEG-TS), the backend chain checking HEVC encode.
+P16.9c: AV1 encode where the device supports it (jf-gpu, then jf-media
+fMP4 output).
 Phase 16 runs on the user's Arch Linux laptop (AMD
 APU) in a terminal session there (one session at a time on `main`;
 docs/dev-environment.md, "Laptop").

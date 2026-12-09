@@ -1,4 +1,4 @@
-//! The H.264 stream a GPU transcode of a job writes.
+//! The H.264 or HEVC stream a GPU transcode of a job writes.
 
 use jf_gpu::ColourPrimaries;
 use jf_gpu::EncodeSettings;
@@ -13,6 +13,7 @@ use jf_gpu::VideoColour;
 use crate::colour_codes::ColourCodes;
 use crate::encoding_job::EncodingJob;
 use crate::gpu_encode::GpuEncode;
+use crate::gpu_encode::GpuOutputCodec;
 use crate::video_encoding_settings::ToneMapping;
 
 /// H.273's "unspecified", for codes beyond a byte.
@@ -28,7 +29,7 @@ const KEYFRAME_SECONDS: u32 = 10;
 /// # Errors
 /// Why the GPU does not take the job: no output size or bitrate, or a
 /// frame rate change.
-pub fn h264_settings(
+pub fn encode_settings(
     job: &EncodingJob,
     frame_rate: FrameRate,
     colour: VideoColour,
@@ -81,7 +82,8 @@ pub fn h264_settings(
 /// algorithm (every Jellyfin name is known; BT.2390 otherwise).
 ///
 /// # Errors
-/// As `h264_settings`.
+/// As `encode_settings`, or the job's output codec is not encoded on
+/// the GPU.
 pub fn gpu_encode(
     job: &EncodingJob,
     frame_rate: FrameRate,
@@ -89,13 +91,28 @@ pub fn gpu_encode(
     tone_mapping: &ToneMapping,
 ) -> Result<GpuEncode, String> {
     Ok(GpuEncode {
-        settings: h264_settings(job, frame_rate, output_colour(source_colour))?,
+        codec: output_codec(job)?,
+        settings: encode_settings(job, frame_rate, output_colour(source_colour))?,
         source_colour,
         tone_mapping: tone_mapping
             .algorithm
             .parse::<ToneMapAlgorithm>()
             .unwrap_or_default(),
     })
+}
+
+/// The codec `job` asks to encode, if the GPU encodes it (H.264 or
+/// HEVC).
+///
+/// # Errors
+/// The GPU does not encode the codec.
+pub fn output_codec(job: &EncodingJob) -> Result<GpuOutputCodec, String> {
+    let codec = job.output_video_codec.as_deref().unwrap_or_default();
+    match codec.to_ascii_lowercase().as_str() {
+        "h264" => Ok(GpuOutputCodec::H264),
+        "hevc" | "h265" => Ok(GpuOutputCodec::Hevc),
+        _ => Err(format!("{codec} video is not encoded on the GPU yet")),
+    }
 }
 
 /// The colours a source in `source` is encoded in: HDR (PQ or HLG) is

@@ -25,6 +25,7 @@ pub mod device_profile;
 pub mod down_mix_algorithm;
 pub mod elementary_file;
 pub mod encoded_h264;
+pub mod encoded_hevc;
 pub mod encoder_case;
 pub mod encoder_preset;
 pub mod encoder_speeds;
@@ -39,6 +40,8 @@ pub mod fingerprint_match;
 pub mod gpu_backend;
 pub mod gpu_encode;
 pub mod gpu_encode_settings;
+#[cfg(feature = "gpu")]
+pub mod gpu_encoder;
 #[cfg(feature = "gpu")]
 pub mod gpu_transcode;
 pub mod hdr_metadata_removal;

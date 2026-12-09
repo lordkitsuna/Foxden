@@ -9,7 +9,9 @@ use std::path::Path;
 use std::path::PathBuf;
 use std::process::Command;
 
+use jf_gpu::CodecDirection;
 use jf_gpu::EncodeSettings;
+use jf_gpu::Extent;
 use jf_gpu::FrameRate;
 use jf_gpu::GpuError;
 use jf_gpu::PlaceboStage;
@@ -19,6 +21,7 @@ use jf_gpu::VideoDevice;
 use jf_media::SegmentPlan;
 use jf_media::colour_codes::ColourCodes;
 use jf_media::gpu_encode::GpuEncode;
+use jf_media::gpu_encode::GpuOutputCodec;
 use jf_media::gpu_encode_settings;
 use jf_media::gpu_transcode::GpuTranscode;
 use jf_media::source_demuxer::SourceDemuxer;
@@ -31,6 +34,8 @@ struct Clip {
     name: &'static str,
     segment_ms: i32,
     reference: Reference,
+    /// The codec the GPU encodes.
+    output: GpuOutputCodec,
 }
 
 /// What a transcoded clip's pictures are compared with (scaled to the
@@ -50,6 +55,7 @@ const H264_CLIP: Clip = Clip {
     name: "gpu_h264_aac.mp4",
     segment_ms: 1500,
     reference: Reference::Source,
+    output: GpuOutputCodec::H264,
 };
 /// 8-bit HEVC with open GOPs, cut at its CRA keyframe (2 s): the first
 /// segment ends there, with pictures the keyframe leads, and the second
@@ -58,18 +64,21 @@ const HEVC_CLIP: Clip = Clip {
     name: "gpu_hevc_aac.mp4",
     segment_ms: 2000,
     reference: Reference::Source,
+    output: GpuOutputCodec::H264,
 };
 /// 10-bit HEVC.
 const HEVC_10_BIT_CLIP: Clip = Clip {
     name: "gpu_hevc10_aac.mp4",
     segment_ms: 1500,
     reference: Reference::Source,
+    output: GpuOutputCodec::H264,
 };
 /// HDR10 HEVC (PQ, BT.2020, 1000 cd/m² mastering), tone mapped.
 const HDR10_CLIP: Clip = Clip {
     name: "gpu_hevc_hdr10_aac.mp4",
     segment_ms: 1500,
     reference: Reference::ToneMapped,
+    output: GpuOutputCodec::H264,
 };
 /// The HDR10 clip as Dolby Vision profile 8.1 (a dvvC record, no RPUs):
 /// transcoded through its HDR10 base layer.
@@ -77,12 +86,14 @@ const DOLBY_VISION_CLIP: Clip = Clip {
     name: "gpu_hevc_dovi_p8_aac.mp4",
     segment_ms: 1500,
     reference: Reference::ToneMapped,
+    output: GpuOutputCodec::H264,
 };
 /// AV1 (SVT-AV1, hidden alt-ref frames shown later).
 const AV1_CLIP: Clip = Clip {
     name: "gpu_av1_aac.mp4",
     segment_ms: 1500,
     reference: Reference::Source,
+    output: GpuOutputCodec::H264,
 };
 /// 10-bit HDR10 AV1, its mastering display and content light in
 /// metadata OBUs, tone mapped.
@@ -90,13 +101,26 @@ const AV1_HDR10_CLIP: Clip = Clip {
     name: "gpu_av1_hdr10_aac.mp4",
     segment_ms: 1500,
     reference: Reference::ToneMapped,
+    output: GpuOutputCodec::H264,
 };
 /// VP9 and Opus in WebM.
 const VP9_CLIP: Clip = Clip {
     name: "gpu_vp9_opus.webm",
     segment_ms: 1500,
     reference: Reference::Source,
+    output: GpuOutputCodec::H264,
 };
+/// The H.264 clip encoded to HEVC.
+const H264_TO_HEVC_CLIP: Clip = Clip {
+    output: GpuOutputCodec::Hevc,
+    ..H264_CLIP
+};
+/// The HDR10 clip tone mapped and encoded to HEVC.
+const HDR10_TO_HEVC_CLIP: Clip = Clip {
+    output: GpuOutputCodec::Hevc,
+    ..HDR10_CLIP
+};
+
 /// Video and audio.
 const STREAMS: [usize; 2] = [0, 1];
 const WIDTH: u32 = 256;
@@ -127,6 +151,7 @@ fn ffmpeg_dir() -> Option<PathBuf> {
 struct Setup {
     /// The clip's file name.
     name: &'static str,
+    output: GpuOutputCodec,
     device: VideoDevice,
     tools: PathBuf,
     clip: PathBuf,
@@ -138,10 +163,14 @@ struct Setup {
 
 fn setup(source: Clip) -> Option<Setup> {
     let device = video_device()?;
-    if !device.can_encode() {
+    let profile = source.output.profile();
+    if !device
+        .capabilities()
+        .supports(CodecDirection::Encode, profile, Extent::new(WIDTH, HEIGHT))
+    {
         assert!(
             std::env::var_os("JF_REQUIRE_GPU").is_none(),
-            "JF_REQUIRE_GPU is set, but the device cannot encode H.264"
+            "JF_REQUIRE_GPU is set, but the device cannot encode {profile}"
         );
         return None;
     }
@@ -171,6 +200,7 @@ fn setup(source: Clip) -> Option<Setup> {
         colour: gpu_encode_settings::output_colour(source_colour),
     };
     let encode = GpuEncode {
+        codec: source.output,
         settings,
         source_colour,
         // The reference (`luma_psnr`) tone maps with BT.2390 too.
@@ -178,6 +208,7 @@ fn setup(source: Clip) -> Option<Setup> {
     };
     Some(Setup {
         name: source.name,
+        output: source.output,
         reference: source.reference,
         device,
         tools,
@@ -194,10 +225,11 @@ impl Setup {
             .expect("the GPU takes the clip")
     }
 
-    /// Writes `data` to a file named after the clip and `suffix`.
+    /// Writes `data` to a file named after the clip, the output codec and
+    /// `suffix`.
     fn write(&self, suffix: &str, data: &[u8]) -> PathBuf {
-        let path =
-            PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("{}.{suffix}", self.name));
+        let name = format!("{}.{}.{suffix}", self.name, self.output.as_str());
+        let path = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(name);
         std::fs::write(&path, data).expect("write");
         path
     }
@@ -411,13 +443,17 @@ fn check_fmp4_segments(clip: Clip) {
             "-select_streams",
             "v:0",
             "-show_entries",
-            "stream=width,height",
+            "stream=codec_name,codec_tag_string,width,height",
         ],
     );
+    let tag = match setup.output {
+        GpuOutputCodec::H264 => "avc1",
+        GpuOutputCodec::Hevc => "hvc1",
+    };
     assert_eq!(
         sizes.lines,
-        [format!("{WIDTH},{HEIGHT}")],
-        "the output size"
+        [format!("{},{tag},{WIDTH},{HEIGHT}", setup.output.as_str())],
+        "the output codec and size"
     );
     let decoding = ffprobe(&setup.tools, &path, &["-show_entries", "frame=pts"]).errors;
     assert!(decoding.is_empty(), "decoding reported\n{decoding}");
@@ -539,4 +575,19 @@ fn av1_hdr10_fmp4_segments_are_tone_mapped() {
 #[test]
 fn vp9_webm_fmp4_segments_carry_every_picture() {
     check_fmp4_segments(VP9_CLIP);
+}
+
+#[test]
+fn hevc_output_fmp4_segments_carry_every_picture_from_keyframes() {
+    check_fmp4_segments(H264_TO_HEVC_CLIP);
+}
+
+#[test]
+fn hevc_output_ts_segments_decode_from_each_start() {
+    check_ts_segments(H264_TO_HEVC_CLIP);
+}
+
+#[test]
+fn hdr10_to_hevc_fmp4_segments_are_tone_mapped() {
+    check_fmp4_segments(HDR10_TO_HEVC_CLIP);
 }

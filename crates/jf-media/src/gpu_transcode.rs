@@ -8,7 +8,6 @@ use std::path::Path;
 use jf_gpu::EncodedFrame;
 use jf_gpu::FilmGrain;
 use jf_gpu::GpuError;
-use jf_gpu::H264Encoder;
 use jf_gpu::HdrMetadata;
 use jf_gpu::PictureColour;
 use jf_gpu::PictureKind;
@@ -23,10 +22,11 @@ use jf_probe::ProbeResult;
 use crate::annex_b::AnnexB;
 use crate::colour_codes::ColourCodes;
 use crate::device_profile::VideoRangeType;
-use crate::encoded_h264;
 use crate::encoding_job::EncodingJob;
 use crate::gpu_encode::GpuEncode;
+use crate::gpu_encode::GpuOutputCodec;
 use crate::gpu_encode_settings;
+use crate::gpu_encoder::GpuEncoder;
 use crate::init_segment::InitSegment;
 use crate::init_segment::TrackKind;
 use crate::job_streams::JobStreams;
@@ -65,8 +65,8 @@ pub struct GpuTranscode {
 impl GpuTranscode {
     /// Whether the GPU path takes `job`: H.264 (8-bit), HEVC, AV1 or VP9
     /// (8- or 10-bit 4:2:0; SDR, or PQ and HLG tone mapped, Dolby Vision
-    /// through its base layer) video transcoded to H.264 in a container demuxed
-    /// natively, its audio copied or absent.
+    /// through its base layer) video transcoded to H.264 or HEVC in a
+    /// container demuxed natively, its audio copied or absent.
     ///
     /// # Errors
     /// Why it does not.
@@ -87,10 +87,7 @@ impl GpuTranscode {
         if job.copies_video() {
             return Err("the video is copied".to_owned());
         }
-        let output = job.output_video_codec.as_deref().unwrap_or_default();
-        if !output.eq_ignore_ascii_case("h264") {
-            return Err(format!("{output} video is not encoded on the GPU yet"));
-        }
+        gpu_encode_settings::output_codec(job)?;
         let pixel_format = video.video.pixel_format.as_deref().unwrap_or_default();
         if !pixel_formats.contains(&pixel_format) {
             return Err(format!(
@@ -172,14 +169,20 @@ impl GpuTranscode {
         if !input.is_video() || !matches!(input.codec.as_str(), "h264" | "hevc" | "av1" | "vp9") {
             return Err(RemuxError::UnsupportedCodec(input.codec));
         }
-        let encoder = H264Encoder::new(device, &settings).map_err(gpu_error)?;
-        let config = encoded_h264::avc_config(encoder.header())
+        let encoder = GpuEncoder::new(device, encode.codec, &settings).map_err(gpu_error)?;
+        let config = encoder
+            .codec_config()
             .ok_or_else(|| RemuxError::Gpu("the encoder wrote no parameter sets".to_owned()))?;
+        // `hvc1` as Jellyfin tags HEVC: parameter sets in the record only.
+        let (fourcc, config_kind) = match encode.codec {
+            GpuOutputCodec::H264 => (*b"avc1", *b"avcC"),
+            GpuOutputCodec::Hevc => (*b"hvc1", *b"hvcC"),
+        };
         let entry = VideoSampleEntry {
-            fourcc: *b"avc1",
+            fourcc,
             width: u16::try_from(settings.width).unwrap_or(u16::MAX),
             height: u16::try_from(settings.height).unwrap_or(u16::MAX),
-            config_kind: *b"avcC",
+            config_kind,
             config: config.clone(),
             field: None,
             colour: None,
@@ -201,7 +204,7 @@ impl GpuTranscode {
             frame_duration: input.timing.frame_duration,
             guess_decode_times: false,
         };
-        output.codec = "h264".to_owned();
+        output.codec = encode.codec.as_str().to_owned();
         output.codec_config = config;
         let mut tracks = source.tracks().to_vec();
         tracks[0] = output;
@@ -310,7 +313,7 @@ struct Encoding<'job> {
 /// The GPU objects of one encode.
 struct Pipeline<'stage, 'device> {
     stage: &'stage PlaceboStage<'device>,
-    encoder: H264Encoder<'device>,
+    encoder: GpuEncoder<'device>,
     /// Made for the first picture, and again when the sequence changes.
     decoder: Option<SourceDecoder<'device>>,
     frame: ScaledFrame<'stage>,
@@ -365,8 +368,9 @@ impl Encoding<'_> {
         let stream = self.parse(packets)?;
         let stage = PlaceboStage::new(device).map_err(gpu_error)?;
         stage.set_tone_mapping(self.encode.tone_mapping);
-        let encoder = H264Encoder::new(device, &self.encode.settings).map_err(gpu_error)?;
-        let frame = stage.new_h264_frame(&encoder).map_err(gpu_error)?;
+        let encoder =
+            GpuEncoder::new(device, self.encode.codec, &self.encode.settings).map_err(gpu_error)?;
+        let frame = encoder.new_frame(&stage).map_err(gpu_error)?;
         let mut pipeline = Pipeline {
             stage: &stage,
             encoder,
@@ -455,7 +459,7 @@ impl Encoding<'_> {
                         dts: pts,
                         duration: 0,
                         keyframe: picture.keyframe,
-                        data: encoded_h264::length_prefixed(&picture.data),
+                        data: pipeline.encoder.sample(&picture),
                     });
                 }
             }

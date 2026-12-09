@@ -9,6 +9,7 @@ use jf_gpu::Extent;
 use jf_gpu::GpuCapabilities;
 
 use crate::encoding_job::EncodingJob;
+use crate::gpu_encode_settings;
 #[cfg(feature = "gpu")]
 use crate::gpu_transcode::GpuTranscode;
 use crate::media_backend::BackendKind;
@@ -92,7 +93,7 @@ fn check(job: &EncodingJob, capabilities: &GpuCapabilities) -> Result<(), String
         dimension(Some(width)).next_multiple_of(16),
         dimension(Some(height)).next_multiple_of(16),
     );
-    let encode = CodecProfile::H264High;
+    let encode = gpu_encode_settings::output_codec(job)?.profile();
     if !capabilities.supports(CodecDirection::Encode, encode, output) {
         return Err(format!("the device does not encode {encode} at {output}"));
     }

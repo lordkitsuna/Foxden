@@ -4800,3 +4800,14 @@ commit hashes here; `git log --oneline` has them.
 - Tests: the stream decodes on the GPU and with jellyfin-ffmpeg to the
   same pictures, over 35 dB from the input, also over 288 pictures with
   a forced keyframe; CBR near its target.
+
+## P16.9b HEVC output on the GPU path (jf-media)
+- `GpuEncode.codec` (`GpuOutputCodec`: H.264 High or HEVC Main) and
+  `gpu_encode_settings::output_codec` (`h264`, `hevc`/`h265`); `gpu_encode_settings::h264_settings` renamed
+  `encode_settings`; the backend checks the device's HEVC Main encode.
+- `gpu_encoder::GpuEncoder` over both encoders; `encoded_hevc`: the
+  `hvcC` record from the driver's VPS/SPS/PPS (profile, tier, level from
+  the SPS) and length-prefixed samples; fMP4 sample entry `hvc1`.
+- Tests: HEVC output fMP4 and TS segments from the H.264 clip and fMP4
+  from HDR10 (codec, tag, every picture, keyframes, PSNR), skipped on
+  devices without the encode; `hevc` output jobs taken, `av1` declined.

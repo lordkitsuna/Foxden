@@ -50,3 +50,18 @@ ask for them (`requiresGopRemainingFrames`); forced keyframes break the
 regular GOP the rate control is told of. HEVC needs coded sizes of at least the device's minimum
 (RADV: 130x128), which the encoder checks. Main 10 is not encoded: the
 pipeline renders to 8 bits.
+
+## HEVC output in jf-media (P16.9b)
+
+A job whose output codec is `hevc` (or `h265`) takes the GPU path when
+the device encodes HEVC Main at the output size (`gpu_backend`).
+`GpuEncode.codec` names the output; `gpu_encoder::GpuEncoder` holds
+either encoder. fMP4 tracks use the `hvc1` sample entry, as Jellyfin
+tags HEVC, with an `hvcC` record (`encoded_hevc::hvc_config`) whose
+profile, tier and level come from the SPS the driver wrote and whose
+parameter set arrays are complete; samples carry no parameter sets.
+MPEG-TS segments get them back from the record, as for copied HEVC.
+The stream is Main 8-bit even when Main 10 is asked for, as Jellyfin's
+own HEVC encodes are. The master playlist's `CODECS` still names the
+level the job asks for (Jellyfin's default 4), while the encoder picks
+the level the stream needs; the H.264 path has the same gap.

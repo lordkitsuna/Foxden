@@ -1,5 +1,5 @@
 //! Which jobs the GPU transcode takes (`GpuTranscode::check`) and the
-//! encode it makes of them (`gpu_encode_settings::h264_settings`).
+//! encode it makes of them (`gpu_encode_settings::encode_settings`).
 
 use jf_core::DolbyVisionConfig;
 use jf_core::ItemId;
@@ -13,6 +13,7 @@ use jf_media::EncodingRequest;
 use jf_media::MediaSource;
 use jf_media::encoding_job::EncoderOptions;
 use jf_media::encoding_job::TranscodePermissions;
+use jf_media::gpu_encode::GpuOutputCodec;
 use jf_media::gpu_encode_settings;
 use jf_media::gpu_transcode::GpuTranscode;
 use jf_media::transcoding_job::TranscodingJobKind;
@@ -193,7 +194,7 @@ fn other_jobs_are_declined_with_reasons() {
 fn the_encode_follows_the_job() {
     let job = job();
     let settings =
-        gpu_encode_settings::h264_settings(&job, FILM, VideoColour::BT709).expect("settings");
+        gpu_encode_settings::encode_settings(&job, FILM, VideoColour::BT709).expect("settings");
     assert_eq!((settings.width, settings.height), (1280, 720));
     let bitrate = u64::try_from(job.output_video_bitrate.expect("a bitrate")).expect("positive");
     assert_eq!(
@@ -212,7 +213,31 @@ fn frame_rate_changes_stay_with_ffmpeg() {
     let job = job_of(streams("h264", "aac"), |request| {
         request.max_framerate = Some(12.0);
     });
-    let error = gpu_encode_settings::h264_settings(&job, FILM, VideoColour::BT709)
+    let error = gpu_encode_settings::encode_settings(&job, FILM, VideoColour::BT709)
         .expect_err("12 fps from 24");
     assert!(error.contains("frame rate"), "{error}");
+}
+
+#[test]
+fn hevc_output_is_taken_and_av1_output_declined() {
+    for name in ["hevc", "h265"] {
+        let job = job_of(streams("h264", "aac"), |request| {
+            request.video_codec = Some(name.to_owned());
+        });
+        assert_eq!(
+            gpu_encode_settings::output_codec(&job),
+            Ok(GpuOutputCodec::Hevc),
+            "{name} out"
+        );
+    }
+    // `h265` jobs stop at packaging (as copies do), so they go to ffmpeg.
+    let hevc = job_of(streams("h264", "aac"), |request| {
+        request.video_codec = Some("hevc".to_owned());
+    });
+    assert_eq!(GpuTranscode::check(&hevc), Ok(()), "HEVC out");
+    let av1 = job_of(streams("h264", "aac"), |request| {
+        request.video_codec = Some("av1".to_owned());
+    });
+    let error = GpuTranscode::check(&av1).expect_err("AV1 out");
+    assert!(error.contains("av1 video is not encoded"), "{error}");
 }
