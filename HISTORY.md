@@ -4411,3 +4411,15 @@ commit hashes here; `git log --oneline` has them.
   `ElementaryFile` writes Opus as Ogg.
 - Stereo passes (24.7 dB, libopus 24.6 dB, 138 kbit/s for 128): Opus
   encoding enabled. P17.4 is done.
+
+## P17.5 AAC-LC encoder (not enabled)
+- jf-audio `NativeAacEncoder` over `oxideav-aac` 0.1.7 (MIT): `s16`
+  input in ffmpeg's order, ADTS frames cut to raw AAC with an
+  AudioSpecificConfig extradata, 1024 frames of priming and a flush
+  frame. Rates of ASC indexes 0-11, 1-6 or 8 channels.
+- The harness keeps it off: 22.1 dB against jellyfin-ffmpeg's 24.2 in
+  stereo, 23.2 against 25.3 in 5.1; 10 % more bit rate still trails by
+  1.4 dB (docs/pitfalls.md). AAC encoding stays on ffmpeg.
+- The test signal's LFE channel now holds only 50 and 80 Hz tones, so
+  lossy 5.1 round trips measure something (they read 0 dB before).
+- oxideav-aac builds with opt-level 3 in the dev profile.

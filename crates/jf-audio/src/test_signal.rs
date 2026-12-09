@@ -1,7 +1,9 @@
 //! The encoder harness's input (ADR 0040): tones that differ per channel,
 //! a sweep and quiet noise, so every channel and most of the spectrum
 //! carry something; on the 16-bit grid, so a lossless round trip can be
-//! bit-exact.
+//! bit-exact. In layouts of six channels or more the fourth is the LFE
+//! (ffmpeg's order) and carries only low tones, as lossy encoders cut
+//! everything above about 120 Hz there.
 
 use crate::audio_spec::AudioSpec;
 use crate::pcm_buffer::PcmBuffer;
@@ -22,6 +24,12 @@ pub fn test_signal(spec: AudioSpec, frames: usize) -> PcmBuffer {
         let phase = 50.0 * time + (sweep_top - 50.0) * (time.fract() * time.fract()) / 2.0;
         let sweep = 0.1 * (std::f64::consts::TAU * phase).sin();
         for channel in 0..channels {
+            if channels >= 6 && channel == 3 {
+                let low = 0.3 * (std::f64::consts::TAU * 50.0 * time).sin()
+                    + 0.15 * (std::f64::consts::TAU * 80.0 * time).sin();
+                samples.push(on_16_bit_grid(low));
+                continue;
+            }
             #[expect(clippy::cast_precision_loss, reason = "a handful of channels")]
             let pitch = 220.0 * (1.0 + channel as f64 * 0.37);
             let tone = 0.3 * (std::f64::consts::TAU * pitch * time).sin()

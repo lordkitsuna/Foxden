@@ -699,10 +699,13 @@ bit-exact, enabled); `EncoderConfig` gains `bits_per_sample`. P17.4b adds
 the Opus encoder for mono and stereo (`jf_audio::NativeOpusEncoder` over
 `opus-pure`, libopus's default settings; within 1 dB of jellyfin-ffmpeg's
 libopus, enabled; surround declined) and Ogg files for the harness
-(`jf_audio::write_ogg_opus`). P17.4 is done.
+(`jf_audio::write_ogg_opus`). P17.4 is done. P17.5 wires the AAC-LC
+encoder (`jf_audio::NativeAacEncoder` over `oxideav-aac`) but leaves it
+off: about 2 dB below jellyfin-ffmpeg's encoder (docs/pitfalls.md), so
+AAC encoding stays on ffmpeg.
 
 ## Next
-P17.5: the AAC-LC encoder (`oxideav-aac`, PLAN; split it if needed). The user is setting up
+P17.6: the text subtitle renderer for burn-in (PLAN; split it first). The user is setting up
 their Arch Linux laptop (AMD APU) for Phase 16, which runs there in a
 terminal session; Phase 17 runs here meanwhile, one session at a time
 on `main`.

@@ -73,6 +73,7 @@ image = { version = "0.25.10", default-features = false, features = [
 fast_image_resize = "6.2.0"
 opus-pure = "0.2.6"
 flacenc = { version = "0.5.1", default-features = false }
+oxideav-aac = "0.1.7"
 oxideav-ac3 = "0.0.12"
 oxideav-core = "0.1.43"
 oxideav-dts = "0.0.3"
@@ -170,4 +171,8 @@ opt-level = 3
 
 # The Opus decoder runs in the codec harness's tests.
 [profile.dev.package.opus-pure]
+opt-level = 3
+
+# The AAC encoder runs in the codec harness's tests.
+[profile.dev.package.oxideav-aac]
 opt-level = 3

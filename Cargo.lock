@@ -2093,6 +2093,7 @@ version = "0.1.0"
 dependencies = [
  "flacenc",
  "opus-pure",
+ "oxideav-aac",
  "oxideav-ac3",
  "oxideav-core",
  "oxideav-dts",
@@ -3013,6 +3014,15 @@ name = "or_poisoned"
 version = "0.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8c04f5d74368e4d0dfe06c45c8627c81bd7c317d52762d118fb9b3076f6420fd"
+
+[[package]]
+name = "oxideav-aac"
+version = "0.1.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "35453ffa827080f322dba5d2233879f008627d4ffb07c496c0c6fe3190b35048"
+dependencies = [
+ "oxideav-core",
+]
 
 [[package]]
 name = "oxideav-ac3"

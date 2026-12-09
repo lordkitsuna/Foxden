@@ -12,6 +12,7 @@ workspace = true
 [dependencies]
 flacenc = { workspace = true }
 opus-pure = { workspace = true }
+oxideav-aac = { workspace = true }
 oxideav-ac3 = { workspace = true }
 oxideav-core = { workspace = true }
 oxideav-dts = { workspace = true }

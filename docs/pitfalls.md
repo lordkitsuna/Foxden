@@ -1225,4 +1225,15 @@ SQL were never affected.
   less at 25 % more bits on 5.1, so more than two channels are declined.
   The OpusHead is serialised by us (opus-pure's is crate-private);
   `write_ogg_opus` rebuilds the header for its Ogg writer.
+- AAC encoding (`NativeAacEncoder`, `oxideav-aac` 0.1.7) is wired but
+  not enabled: about 2 dB below jellyfin-ffmpeg's `aac` encoder in stereo
+  (22.1 against 24.2 dB) and 5.1 (23.2 against 25.3), and its rate loop
+  undershoots (117 kbit/s for 128). Asked for 10 % more it lands on the
+  target and still trails by 1.4 dB; TNS off changes nothing and PNS on
+  costs 13 dB. Its `StreamEncoder` takes `i16`, makes ADTS frames (the
+  wrapper cuts the header off) and runs one hop behind (1024 frames of
+  priming, a flush frame at the end).
+- The test signal's LFE (channel 3 of six or more) carries only 50 and
+  80 Hz: lossy encoders low-pass the LFE, which made every 5.1 round trip
+  read 0 dB.
 
