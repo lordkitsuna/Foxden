@@ -46,5 +46,7 @@ make h264_high_cavlc 96x64 -profile:v high -coder 0 -bf 1 -x264-params weightp=2
 make h264_cropped 100x60 -profile:v high -bf 2
 # Open GOP: recovery points instead of IDR pictures after the first.
 make h264_open_gop 96x64 -profile:v high -bf 2 -x264-params open-gop=1:keyint=8:min-keyint=8
+# Custom quantisation matrices (scaling lists in the SPS).
+make h264_scaling_lists 96x64 -profile:v high -bf 2 -x264-params cqm=jvt
 # Interlaced coding (frame_mbs_only_flag 0): the GPU decoder declines it.
 make h264_interlaced 96x64 -profile:v high -flags +ildct+ilme -x264-params tff=1

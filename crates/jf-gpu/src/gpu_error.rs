@@ -19,4 +19,12 @@ pub enum GpuError {
     /// A Vulkan call failed.
     #[error("{call} failed: {code}")]
     Vulkan { call: &'static str, code: String },
+    /// The device cannot do what this job needs (a profile, a size, a
+    /// memory type).
+    #[error("not supported by the GPU: {0}")]
+    NotSupported(String),
+    /// A picture handed to a decoder breaks what the stream state
+    /// guarantees (a bug in the caller).
+    #[error("invalid picture for the GPU decoder: {0}")]
+    InvalidPicture(String),
 }

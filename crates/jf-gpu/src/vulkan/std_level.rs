@@ -31,6 +31,21 @@ fn from_table(table: &[(u8, u8)], position: i32) -> Option<CodecLevel> {
     Some(CodecLevel::new(major, minor))
 }
 
+/// The std level for an SPS's `level_idc` (ten times the level; 9 is
+/// level 1b, which the std headers number as 1.1).
+pub(crate) fn h264_idc(level_idc: u8) -> video::StdVideoH264LevelIdc {
+    let wanted = if level_idc == 9 {
+        (1, 1)
+    } else {
+        (level_idc / 10, level_idc % 10)
+    };
+    let position = H264.iter().position(|&level| level == wanted);
+    // An unknown level asks for the highest; the parser accepts only the
+    // levels in the table.
+    let position = position.unwrap_or(H264.len() - 1);
+    video::StdVideoH264LevelIdc(i32::try_from(position).unwrap_or(0))
+}
+
 pub(crate) fn h264(level: video::StdVideoH264LevelIdc) -> Option<CodecLevel> {
     from_table(&H264, level.0)
 }

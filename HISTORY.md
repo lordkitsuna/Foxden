@@ -4505,3 +4505,24 @@ commit hashes here; `git log --oneline` has them.
 - jf-web's unit tests had `serde_json` only through the `ssr` feature
   that jf-server switches on; now a dev-dependency, so they build when
   jf-server's tests run separately.
+
+## P16.3b Vulkan H.264 decode (jf-gpu)
+- `jf_gpu::H264Decoder` (ADR 0044) decodes `H264Stream`'s pictures:
+  video session with bound memory, a parameters object rebuilt when an
+  SPS or PPS changes (`StdSps`/`StdPps` from cros-codecs' sets), one
+  NV12 DPB image per slot and, when DPB and output are distinct, one
+  output image per slot, a growing bitstream buffer, and
+  `vkCmdDecodeVideoKHR` with the std picture and reference infos
+  (`H264DecodeInfo`). `read_output` copies a frame to the host
+  (`Nv12Frame`, `to_planar` for the visible rectangle) on the general
+  queue.
+- `VideoDevice` now opens a general queue (graphics, compute, transfer)
+  and finds memory types; small owning wrappers `GpuBuffer`,
+  `GpuImage`, `OneTimeCommands`, `VideoSession`.
+- vulkanalia's array-returning wrappers for video formats and session
+  memory requirements pass uninitialised structures; replaced with raw
+  calls (docs/pitfalls.md).
+- Tests: the six progressive fixtures and a new one with custom scaling
+  lists decode bit for bit like jellyfin-ffmpeg's framemd5, clean under
+  the validation layer. `H264Stream` also declines slice groups (FMO).
+- Installed in the workspace: `md-5` as a jf-gpu dev-dependency.

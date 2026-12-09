@@ -2,15 +2,15 @@
 //! streams (scripts/gen-video-fixtures.sh): every picture is decoded and
 //! output once, in presentation order, from a slot nothing overwrote.
 
-use std::collections::HashMap;
-use std::path::PathBuf;
-
 use jf_gpu::DecodeError;
 use jf_gpu::h264::DpbSlot;
 use jf_gpu::h264::H264Picture;
 use jf_gpu::h264::H264Stream;
 use jf_gpu::h264::PictureId;
 use jf_gpu::h264::StreamEvent;
+use std::collections::HashMap;
+
+use crate::common::fixture;
 
 /// What feeding a whole fixture through the stream state produced.
 struct Run {
@@ -18,13 +18,6 @@ struct Run {
     /// Output pictures, in output order.
     output: Vec<PictureId>,
     slot_count: usize,
-}
-
-fn fixture(name: &str, extension: &str) -> PathBuf {
-    let mut path = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    path.push("../../testdata/video");
-    path.push(format!("{name}.{extension}"));
-    path
 }
 
 /// Feeds the whole stream and follows the events as a decoder would,
@@ -184,4 +177,13 @@ fn open_gop_orders_across_recovery_points() {
 fn interlaced_stream_is_declined() {
     let error = run("h264_interlaced").err();
     assert_eq!(error, Some(DecodeError::Unsupported("interlaced coding")));
+}
+
+#[test]
+fn scaling_list_stream_carries_its_lists() {
+    let run = check_order("h264_scaling_lists");
+    let picture = &run.decoded[0];
+    let present = picture.sps().seq_scaling_matrix_present_flag
+        || picture.pps().pic_scaling_matrix_present_flag;
+    assert!(present, "cqm=jvt writes scaling lists");
 }

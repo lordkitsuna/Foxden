@@ -721,11 +721,17 @@ P16.3 is split into a and b in PLAN.md. P16.3a adds `jf_gpu::h264`
 `Decode` and `Output` events (slices, order counts, references with DPB
 slots), checked on the CPU against jellyfin-ffmpeg's output order for
 the fixtures in `testdata/video` (`scripts/gen-video-fixtures.sh`).
+P16.3b decodes them on the GPU (ADR 0044): `jf_gpu::H264Decoder` (video
+session and parameters, NV12 DPB and output images, bitstream buffer)
+follows `H264Stream`'s events and reads frames back (`Nv12Frame`) on a
+new general queue of `VideoDevice`; every fixture decodes bit for bit
+like jellyfin-ffmpeg. Each call still waits for the GPU. P16.3 is done.
 
 ## Next
-P16.3b, Vulkan decode following `H264Stream`'s events: session and
-parameters objects, NV12 DPB and output images, bitstream buffer,
-commands; frames read back and compared with the fixtures' framemd5. Phase 16 runs on the user's Arch Linux laptop (AMD
+P16.4, the libplacebo stage: import jf-gpu's device into libplacebo
+(`pl_vulkan_import` with the general queue and the features libplacebo
+needs), wrap decoded NV12 images (`pl_vulkan_wrap`) and scale and
+convert them. Phase 16 runs on the user's Arch Linux laptop (AMD
 APU) in a terminal session there (one session at a time on `main`;
 docs/dev-environment.md, "Laptop").
 Phase 17 still open: P17.6 (text subtitle renderer) and P17.7 (native

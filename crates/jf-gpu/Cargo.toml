@@ -20,6 +20,9 @@ cros-codecs = { workspace = true }
 thiserror = { workspace = true }
 vulkanalia = { workspace = true, optional = true }
 
+[dev-dependencies]
+md-5 = { workspace = true }
+
 [[test]]
 name = "integration"
 path = "tests/integration/main.rs"

@@ -11,6 +11,7 @@ mod gpu_error;
 pub mod h264;
 #[cfg(not(feature = "vulkan"))]
 mod not_built_in;
+mod nv12_frame;
 #[cfg(feature = "vulkan")]
 #[allow(unsafe_code)]
 mod vulkan;
@@ -26,6 +27,10 @@ pub use gpu_capabilities::GpuCapabilities;
 pub use gpu_error::GpuError;
 #[cfg(not(feature = "vulkan"))]
 pub use not_built_in::probe;
+pub use nv12_frame::Nv12Frame;
+pub use nv12_frame::VisibleRect;
+#[cfg(feature = "vulkan")]
+pub use vulkan::H264Decoder;
 #[cfg(feature = "vulkan")]
 pub use vulkan::VideoDevice;
 #[cfg(feature = "vulkan")]

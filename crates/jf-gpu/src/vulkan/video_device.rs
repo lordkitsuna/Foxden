@@ -1,7 +1,9 @@
 //! `VideoDevice`: a logical device with the video decode queue (and the
-//! encode queue, when there is one) of the chosen GPU.
+//! encode queue, when there is one) of the chosen GPU, and a general
+//! queue (graphics, compute, transfer) for everything else.
 
 use vulkanalia::Device;
+use vulkanalia::Instance;
 use vulkanalia::vk;
 
 use crate::codec_profile::CodecDirection;
@@ -41,12 +43,17 @@ pub fn probe() -> Result<GpuCapabilities, GpuError> {
 }
 
 /// A logical device on the chosen GPU, made with one queue in its video
-/// decode family and one in its encode family (when it has one).
+/// decode family, one in its encode family (when it has one) and one in
+/// a general family.
 pub struct VideoDevice {
     device: Device,
     capabilities: GpuCapabilities,
+    physical: vk::PhysicalDevice,
+    memory: vk::PhysicalDeviceMemoryProperties,
+    decode_queue: Queue,
+    general_queue: Queue,
     /// Dropped after `device` (fields drop after `Drop::drop`).
-    _instance: VulkanInstance,
+    instance: VulkanInstance,
 }
 
 impl VideoDevice {
@@ -57,13 +64,73 @@ impl VideoDevice {
     pub fn open() -> Result<Self, GpuError> {
         let instance = VulkanInstance::new()?;
         let choice = DeviceChoice::choose(instance.instance())?;
+        use vulkanalia::vk::DeviceV1_0;
+        use vulkanalia::vk::InstanceV1_0;
+
         let capabilities = capabilities(&instance, &choice)?;
         let device = create_device(&instance, &choice)?;
+        // SAFETY: `choice.physical` belongs to the instance.
+        let memory = unsafe {
+            instance
+                .instance()
+                .get_physical_device_memory_properties(choice.physical)
+        };
+        // SAFETY: the device was made with one queue in each family.
+        let (decode, general) = unsafe {
+            (
+                device.get_device_queue(choice.decode_family, 0),
+                device.get_device_queue(choice.general_family, 0),
+            )
+        };
         Ok(Self {
             device,
             capabilities,
-            _instance: instance,
+            physical: choice.physical,
+            memory,
+            decode_queue: Queue {
+                family: choice.decode_family,
+                handle: decode,
+            },
+            general_queue: Queue {
+                family: choice.general_family,
+                handle: general,
+            },
+            instance,
         })
+    }
+
+    pub(crate) fn device(&self) -> &Device {
+        &self.device
+    }
+
+    pub(crate) fn instance(&self) -> &Instance {
+        self.instance.instance()
+    }
+
+    pub(crate) fn physical(&self) -> vk::PhysicalDevice {
+        self.physical
+    }
+
+    pub(crate) fn decode_queue(&self) -> Queue {
+        self.decode_queue
+    }
+
+    pub(crate) fn general_queue(&self) -> Queue {
+        self.general_queue
+    }
+
+    /// A memory type allowed by `allowed` (a `memory_type_bits` mask)
+    /// with all of `wanted`.
+    pub(crate) fn memory_type(&self, allowed: u32, wanted: vk::MemoryPropertyFlags) -> Option<u32> {
+        let count = usize::try_from(self.memory.memory_type_count).unwrap_or(0);
+        let types = &self.memory.memory_types[..count];
+        for (index, memory_type) in types.iter().enumerate() {
+            let index = u32::try_from(index).expect("at most 32 memory types");
+            if allowed & (1 << index) != 0 && memory_type.property_flags.contains(wanted) {
+                return Some(index);
+            }
+        }
+        None
     }
 
     /// What the opened device decodes and encodes.
@@ -92,6 +159,13 @@ impl Drop for VideoDevice {
             self.device.destroy_device(None);
         }
     }
+}
+
+/// A queue and the family it belongs to.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Queue {
+    pub(crate) family: u32,
+    pub(crate) handle: vk::Queue,
 }
 
 fn capabilities(
@@ -134,12 +208,21 @@ fn create_device(instance: &VulkanInstance, choice: &DeviceChoice) -> Result<Dev
             .queue_family_index(choice.decode_family)
             .queue_priorities(&priorities),
     ];
-    if let Some(family) = choice.encode_family {
-        queues.push(
-            vk::DeviceQueueCreateInfo::builder()
-                .queue_family_index(family)
-                .queue_priorities(&priorities),
-        );
+    // One queue per family: decode first, then general and encode unless
+    // they share a family.
+    let mut families = vec![choice.decode_family];
+    for family in [Some(choice.general_family), choice.encode_family] {
+        let Some(family) = family else {
+            continue;
+        };
+        if !families.contains(&family) {
+            families.push(family);
+            queues.push(
+                vk::DeviceQueueCreateInfo::builder()
+                    .queue_family_index(family)
+                    .queue_priorities(&priorities),
+            );
+        }
     }
     let mut extensions = Vec::new();
     for extension in &WANTED_EXTENSIONS {

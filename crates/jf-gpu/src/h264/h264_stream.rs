@@ -207,6 +207,11 @@ impl H264Stream {
                     ))
                 })?,
         );
+        if pps.num_slice_groups_minus1 > 0 {
+            // Flexible macroblock ordering (Baseline); Vulkan Video has no
+            // slice groups.
+            return Err(DecodeError::Unsupported("slice groups"));
+        }
         let sps = Rc::clone(&pps.sps);
         self.start_sequence(&sps)?;
 

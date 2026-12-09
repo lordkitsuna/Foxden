@@ -1,0 +1,44 @@
+//! `StdZeroedExt`: all-zero Vulkan Video std structures.
+
+use vulkanalia::vk::video;
+
+/// A Vulkan Video std structure (`vk::video::StdVideo*`) with every field
+/// zero. They have no `Default`; zero is each field's "absent" value.
+///
+/// # Safety
+/// Implement only for types valid as all-zero bytes.
+pub(crate) unsafe trait StdZeroedExt: Copy {
+    fn zeroed() -> Self {
+        // SAFETY: the implementing type is valid as zero bytes (the trait's
+        // contract).
+        unsafe { std::mem::zeroed() }
+    }
+}
+
+// SAFETY: a bindgen C struct of integers, integer newtypes, bitfield
+// units, arrays of these and raw pointers, all valid as zero.
+unsafe impl StdZeroedExt for video::StdVideoH264SequenceParameterSet {}
+// SAFETY: a bindgen C struct of integers, integer newtypes, bitfield
+// units, arrays of these and raw pointers, all valid as zero.
+unsafe impl StdZeroedExt for video::StdVideoH264SpsFlags {}
+// SAFETY: a bindgen C struct of integers, integer newtypes, bitfield
+// units, arrays of these and raw pointers, all valid as zero.
+unsafe impl StdZeroedExt for video::StdVideoH264PictureParameterSet {}
+// SAFETY: a bindgen C struct of integers, integer newtypes, bitfield
+// units, arrays of these and raw pointers, all valid as zero.
+unsafe impl StdZeroedExt for video::StdVideoH264PpsFlags {}
+// SAFETY: a bindgen C struct of integers, integer newtypes, bitfield
+// units, arrays of these and raw pointers, all valid as zero.
+unsafe impl StdZeroedExt for video::StdVideoH264ScalingLists {}
+// SAFETY: a bindgen C struct of integers, integer newtypes, bitfield
+// units, arrays of these and raw pointers, all valid as zero.
+unsafe impl StdZeroedExt for video::StdVideoDecodeH264PictureInfo {}
+// SAFETY: a bindgen C struct of integers, integer newtypes, bitfield
+// units, arrays of these and raw pointers, all valid as zero.
+unsafe impl StdZeroedExt for video::StdVideoDecodeH264PictureInfoFlags {}
+// SAFETY: a bindgen C struct of integers, integer newtypes, bitfield
+// units, arrays of these and raw pointers, all valid as zero.
+unsafe impl StdZeroedExt for video::StdVideoDecodeH264ReferenceInfo {}
+// SAFETY: a bindgen C struct of integers, integer newtypes, bitfield
+// units, arrays of these and raw pointers, all valid as zero.
+unsafe impl StdZeroedExt for video::StdVideoDecodeH264ReferenceInfoFlags {}

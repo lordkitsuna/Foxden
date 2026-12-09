@@ -22,8 +22,8 @@ the crates that have one either bind a C library or decode on the CPU.
 - Picture order counts are our own (`PictureOrder`): cros-codecs' type 1
   sums the whole offset cycle instead of 8-9's prefix.
 - Declined with `DecodeError::Unsupported` (the job falls through to the
-  next backend): interlaced coding, data partitioning, frame_num gaps,
-  chroma other than 4:2:0, bit depths above 8.
+  next backend): interlaced coding, data partitioning, slice groups,
+  frame_num gaps, chroma other than 4:2:0, bit depths above 8.
 - Slots: the DPB's size plus one for the picture being decoded.
 
 ## Consequences

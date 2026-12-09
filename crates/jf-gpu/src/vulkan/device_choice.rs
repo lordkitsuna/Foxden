@@ -17,6 +17,9 @@ pub(crate) struct DeviceChoice {
     pub(crate) driver: String,
     pub(crate) decode_family: u32,
     pub(crate) encode_family: Option<u32>,
+    /// A family with graphics, compute and transfer: reading frames
+    /// back, and libplacebo.
+    pub(crate) general_family: u32,
     /// The codec operations the two families offer together.
     pub(crate) operations: vk::VideoCodecOperationFlagsKHR,
     /// The device's extensions: only these may be enabled.
@@ -93,6 +96,14 @@ impl DeviceChoice {
         let encode = families
             .iter()
             .find(|family| family.flags.contains(vk::QueueFlags::VIDEO_ENCODE_KHR));
+        let general_flags =
+            vk::QueueFlags::GRAPHICS | vk::QueueFlags::COMPUTE | vk::QueueFlags::TRANSFER;
+        let general = families
+            .iter()
+            .find(|family| family.flags.contains(general_flags));
+        let Some(general) = general else {
+            return Ok(None);
+        };
         let mut operations = decode.operations;
         if let Some(encode) = encode {
             operations |= encode.operations;
@@ -107,6 +118,7 @@ impl DeviceChoice {
             ),
             decode_family: decode.index,
             encode_family: encode.map(|encode| encode.index),
+            general_family: general.index,
             operations,
             extensions,
             discrete: basic.device_type == vk::PhysicalDeviceType::DISCRETE_GPU,

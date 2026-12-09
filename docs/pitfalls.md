@@ -1285,6 +1285,25 @@ SQL were never affected.
   picture order count type 1 is wrong (whole cycle summed); ours follows
   8-9. A new picture starts at `first_mb_in_slice == 0` or at an SPS,
   PPS, SEI or access unit delimiter.
+- vulkanalia's wrappers that return arrays of extensible structures
+  (`get_physical_device_video_format_properties_khr`,
+  `get_video_session_memory_requirements_khr`, the queue family
+  properties) hand the driver uninitialised memory: no `sType`, a garbage
+  `pNext`. The validation layer complains and the driver may crash
+  (SIGSEGV in the decode test). Call the raw command with a vector of
+  `Default` structures instead (`decode_limits::video_formats`,
+  `video_session::memory_requirements`).
+- RADV H.264 decode: DPB and output distinct (the DPB images allow only
+  `VIDEO_DECODE_DPB` usage, so they cannot be read back), separate
+  reference images, coded sizes 64x64 to 4096x4096, bitstream offsets
+  aligned to 256 and sizes to 128. Its decode queue family has no
+  transfer bit: read back on another queue.
+- The Vulkan Video std structures (`vk::video::StdVideo*`) have no
+  `Default`; `StdZeroedExt::zeroed` makes them. Their flags are bindgen
+  bitfields with `set_*` methods taking `u32`.
+- In `vkCmdBeginVideoCodingKHR` the picture being decoded is listed with
+  slot index -1 (not yet active); in `vkCmdDecodeVideoKHR` its setup
+  slot carries the real index.
 - x264 at small sizes with `+ildct+ilme` codes MBAFF frames
   (`frame_mbs_only_flag` 0) rather than field pictures; the interlaced
   fixture checks the decline on the SPS.
