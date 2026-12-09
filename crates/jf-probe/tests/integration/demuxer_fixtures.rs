@@ -339,3 +339,34 @@ fn mp4_seeking_lands_on_a_sync_sample() {
          B-frames): {audio_dts}"
     );
 }
+
+/// Seeking an MP4 file to its start reads every track from its first
+/// sample: the AAC priming packet (before time 0) included, also when the
+/// video starts at 0 (no B-frame shift).
+#[test]
+fn mp4_seek_to_the_start_keeps_samples_before_zero() {
+    let path = media_dir().join("gpu_av1_aac.mp4");
+    let first_audio = |seek: bool| {
+        let file = File::open(&path).expect("clip");
+        let size = file.metadata().expect("metadata").len();
+        let mut demuxer = Mp4Demuxer::open(file, size).expect("open");
+        if seek {
+            demuxer.seek(0, 0);
+        }
+        loop {
+            let packet = demuxer
+                .next_packet()
+                .expect("packet")
+                .expect("an audio packet");
+            if packet.stream_index == 1 {
+                return packet.pts;
+            }
+        }
+    };
+    let unseeked = first_audio(false);
+    assert!(
+        unseeked.is_some_and(|pts| pts < 0),
+        "a priming packet first"
+    );
+    assert_eq!(first_audio(true), unseeked, "the same after a seek to 0");
+}

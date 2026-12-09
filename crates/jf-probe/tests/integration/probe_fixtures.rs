@@ -312,6 +312,9 @@ const FIXTURES: &[&str] = &[
     "gpu_hevc10_aac.mp4",
     "gpu_hevc_hdr10_aac.mp4",
     "gpu_hevc_dovi_p8_aac.mp4",
+    "gpu_av1_aac.mp4",
+    "gpu_av1_hdr10_aac.mp4",
+    "gpu_vp9_opus.webm",
 ];
 
 /// A subtitle extraction oracle (`<name>.<index>.<ext>`, jf-media's

@@ -78,6 +78,25 @@ const DOLBY_VISION_CLIP: Clip = Clip {
     segment_ms: 1500,
     reference: Reference::ToneMapped,
 };
+/// AV1 (SVT-AV1, hidden alt-ref frames shown later).
+const AV1_CLIP: Clip = Clip {
+    name: "gpu_av1_aac.mp4",
+    segment_ms: 1500,
+    reference: Reference::Source,
+};
+/// 10-bit HDR10 AV1, its mastering display and content light in
+/// metadata OBUs, tone mapped.
+const AV1_HDR10_CLIP: Clip = Clip {
+    name: "gpu_av1_hdr10_aac.mp4",
+    segment_ms: 1500,
+    reference: Reference::ToneMapped,
+};
+/// VP9 and Opus in WebM.
+const VP9_CLIP: Clip = Clip {
+    name: "gpu_vp9_opus.webm",
+    segment_ms: 1500,
+    reference: Reference::Source,
+};
 /// Video and audio.
 const STREAMS: [usize; 2] = [0, 1];
 const WIDTH: u32 = 256;
@@ -324,8 +343,14 @@ fn placebo_ffmpeg() -> Option<PathBuf> {
 /// keyframe at its `runtimeTicks`, `start_ticks`, or within a frame
 /// after (the first picture shown there).
 fn check_start(setup: &Setup, index: usize, alone: &[u8], start_ticks: i64) {
-    /// The clip's video time base, 1/12288.
-    const TIME_BASE: i64 = 12_288;
+    // The segments keep the source's video time base (1/12288 in the MP4
+    // clips, 1/1000 in Matroska).
+    let time_base: i64 = setup.probe.streams[0]
+        .time_base
+        .as_deref()
+        .and_then(|base| base.strip_prefix("1/"))
+        .and_then(|denominator| denominator.parse().ok())
+        .expect("the video's time base");
     let path = setup.write(&format!("{index}.mp4"), alone);
     let lines = packets(&setup.tools, &path);
     let first = lines
@@ -338,7 +363,7 @@ fn check_start(setup: &Setup, index: usize, alone: &[u8], start_ticks: i64) {
         fields.next().expect("flags").starts_with('K'),
         "segment {index} starts with a keyframe"
     );
-    let ticks = pts * TICKS_PER_SECOND / TIME_BASE;
+    let ticks = pts * TICKS_PER_SECOND / time_base;
     let frame = TICKS_PER_SECOND / 24;
     assert!(
         ticks >= start_ticks && ticks < start_ticks + frame,
@@ -494,4 +519,24 @@ fn hdr10_fmp4_segments_are_tone_mapped() {
 #[test]
 fn dolby_vision_profile_8_fmp4_segments_are_tone_mapped_from_the_base_layer() {
     check_fmp4_segments(DOLBY_VISION_CLIP);
+}
+
+#[test]
+fn av1_fmp4_segments_carry_every_picture() {
+    check_fmp4_segments(AV1_CLIP);
+}
+
+#[test]
+fn av1_ts_segments_decode_from_each_start() {
+    check_ts_segments(AV1_CLIP);
+}
+
+#[test]
+fn av1_hdr10_fmp4_segments_are_tone_mapped() {
+    check_fmp4_segments(AV1_HDR10_CLIP);
+}
+
+#[test]
+fn vp9_webm_fmp4_segments_carry_every_picture() {
+    check_fmp4_segments(VP9_CLIP);
 }

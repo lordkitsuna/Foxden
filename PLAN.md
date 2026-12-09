@@ -1520,11 +1520,13 @@ image. Tests use tiny clips only (the GPU also runs the main model).
     frames, reference slots) over our own uncompressed header parser
     (cros-codecs' panics and misreads segmentation, ADR 0053) and Vulkan
     VP9 decode, bit-exact likewise; driver faults declined.
-  - P16.8d GPU transcodes from AV1 and VP9 sources (jf-media), and the
-    backend chain checks the device's AV1/VP9 decode; AV1 film grain
-    applied by the libplacebo stage from the frame's parameters (the
-    decoder gives the reconstruction, ADR 0052), and AV1 HDR metadata
-    OBUs read for tone mapping.
+  - P16.8d GPU transcodes from AV1 and VP9 sources. (d1/d2)
+    - P16.8d1 jf-media takes AV1 and VP9 sources (MP4, Matroska/WebM)
+      on the GPU path and the backend chain checks the device's AV1/VP9
+      decode; AV1 HDR metadata OBUs are read for tone mapping.
+    - P16.8d2 AV1 film grain applied by the libplacebo stage from the
+      frame's parameters (the decoder gives the reconstruction, ADR
+      0052).
 - P16.9 HEVC encode; AV1 encode where the device supports it.
 - P16.10 Subtitle overlay: PGS/VobSub bitmaps and our text renderer (P17.6)
   through libplacebo overlays.

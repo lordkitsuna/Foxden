@@ -149,7 +149,10 @@ fn other_jobs_are_declined_with_reasons() {
     });
     assert!(copy.copies_video(), "the test job copies");
     declined(&copy, "copied");
-    declined(&job_of(streams("vp9", "aac"), |_| {}), "vp9 video");
+    declined(
+        &job_of(streams("mpeg2video", "aac"), |_| {}),
+        "mpeg2video video",
+    );
     let mut profile_5 = streams("hevc", "aac");
     profile_5[0].video.pixel_format = Some("yuv420p10le".to_owned());
     profile_5[0].video.dolby_vision = Some(DolbyVisionConfig {

@@ -1352,6 +1352,14 @@ SQL were never affected.
   system libplacebo (`ldd`), and generate its references with that
   (ADR 0050). Jellyfin's `upscaler=none:downscaler=none` also changes
   chroma at sharp edges against the stage's default scalers.
+- `Mp4Demuxer::seek`: a seek landing on the lead track's first sample
+  (any time before its second keyframe) must rewind the other tracks to
+  their first sample; placing them by decode time skips AAC's priming
+  packet (time -1024) whenever the video starts at 0 (no B-frames, as
+  SVT-AV1 and libvpx write).
+- AV1 in MP4: a sample may leave out the sequence header OBU (it is in
+  `av1C`); the GPU path leads key frame samples with `av1C`'s
+  configuration OBUs.
 - RADV (Mesa 26.3) decodes every inter frame of 10-bit VP9 (profile 2)
   wrong, ffmpeg's Vulkan decoder too; `vulkan::driver_quirks` declines
   it (ADR 0053). To re-check a new Mesa: decode

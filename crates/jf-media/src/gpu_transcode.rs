@@ -1,7 +1,8 @@
-//! `GpuTranscode`: HLS segments of a job whose H.264 video is decoded,
+//! `GpuTranscode`: HLS segments of a job whose video is decoded,
 //! scaled and encoded again on the GPU (jf-gpu), its audio copied as the
 //! remuxer copies it.
 
+use std::borrow::Cow;
 use std::path::Path;
 
 use jf_gpu::EncodedFrame;
@@ -49,8 +50,8 @@ use crate::video_range;
 use crate::video_sample_entry::DolbyVisionSignal;
 use crate::video_sample_entry::VideoSampleEntry;
 
-/// A source opened to transcode its first stream (H.264 video) and copy
-/// the others.
+/// A source opened to transcode its first stream (video) and copy the
+/// others.
 #[derive(Debug)]
 pub struct GpuTranscode {
     source: RemuxSource,
@@ -62,9 +63,9 @@ pub struct GpuTranscode {
 }
 
 impl GpuTranscode {
-    /// Whether the GPU path takes `job`: H.264 (8-bit) or HEVC (8- or
-    /// 10-bit; SDR, or PQ and HLG tone mapped, Dolby Vision through its
-    /// base layer) video transcoded to H.264 in a container demuxed
+    /// Whether the GPU path takes `job`: H.264 (8-bit), HEVC, AV1 or VP9
+    /// (8- or 10-bit 4:2:0; SDR, or PQ and HLG tone mapped, Dolby Vision
+    /// through its base layer) video transcoded to H.264 in a container demuxed
     /// natively, its audio copied or absent.
     ///
     /// # Errors
@@ -80,7 +81,7 @@ impl GpuTranscode {
             .to_ascii_lowercase();
         let pixel_formats: &[&str] = match codec.as_str() {
             "h264" => &["yuv420p", "yuvj420p"],
-            "hevc" => &["yuv420p", "yuvj420p", "yuv420p10le"],
+            "hevc" | "av1" | "vp9" => &["yuv420p", "yuvj420p", "yuv420p10le"],
             _ => return Err(format!("{codec} video is not decoded on the GPU yet")),
         };
         if job.copies_video() {
@@ -152,7 +153,7 @@ impl GpuTranscode {
         Self::open(&source.path, &source.probe, &source.streams, encode, device)
     }
 
-    /// Opens `path` to transcode `streams[0]` (H.264 or HEVC video) as
+    /// Opens `path` to transcode `streams[0]` (H.264, HEVC, AV1 or VP9 video) as
     /// `encode` says and copy the rest, as tracks 1, 2, ….
     ///
     /// # Errors
@@ -168,7 +169,7 @@ impl GpuTranscode {
         let settings = encode.settings;
         let source = RemuxSource::open(path, probe, streams, DolbyVisionSignal::Drop)?;
         let input = source.tracks()[0].clone();
-        if !input.is_video() || !matches!(input.codec.as_str(), "h264" | "hevc") {
+        if !input.is_video() || !matches!(input.codec.as_str(), "h264" | "hevc" | "av1" | "vp9") {
             return Err(RemuxError::UnsupportedCodec(input.codec));
         }
         let encoder = H264Encoder::new(device, &settings).map_err(gpu_error)?;
@@ -362,21 +363,15 @@ impl Encoding<'_> {
         self.encode_all(device, stream, &mut pipeline, packets)
     }
 
-    /// The packets as one H.264 or HEVC stream, each picture's timestamp its
-    /// packet's position.
+    /// The packets as one stream of the source's codec, each picture's
+    /// timestamp its packet's position.
     fn parse(&self, packets: &[Packet]) -> Result<SourceStream, RemuxError> {
         let codec = self.input.codec.as_str();
-        let annex_b = match codec {
-            "hevc" => AnnexB::from_hvcc(&self.input.codec_config),
-            _ => AnnexB::from_avcc(&self.input.codec_config),
-        }
-        .ok_or_else(|| RemuxError::MissingConfig(codec.to_owned()))?;
+        let framing = SampleFraming::try_new(codec, &self.input.codec_config)?;
         let mut stream = SourceStream::from_codec(codec)
             .ok_or_else(|| RemuxError::UnsupportedCodec(codec.to_owned()))?;
         for (position, packet) in packets.iter().enumerate() {
-            let data = annex_b
-                .convert(&packet.data, packet.keyframe)
-                .ok_or_else(|| RemuxError::read("a sample's NAL unit lengths"))?;
+            let data = framing.convert(packet)?;
             let timestamp = u64::try_from(position).expect("a position fits 64 bits");
             stream
                 .push(timestamp, &data)
@@ -452,6 +447,51 @@ impl Encoding<'_> {
         }
         set_durations(&mut encoded, next_pts, self.input.timing.frame_duration);
         Ok(encoded)
+    }
+}
+
+/// `av1C`'s first byte: its marker bit and version 1.
+const AV1_CONFIG_MARKER: u8 = 0x81;
+
+/// How a container sample becomes the stream state's input.
+enum SampleFraming {
+    /// Length-prefixed NAL units (H.264, HEVC) to Annex B.
+    AnnexB(AnnexB),
+    /// AV1's OBUs as stored, a key frame's sample led by the
+    /// configuration's OBUs (its sequence header), which a sample may
+    /// leave out.
+    Av1 { config_obus: Vec<u8> },
+    /// VP9 frames and superframes as stored.
+    Vp9,
+}
+
+impl SampleFraming {
+    fn try_new(codec: &str, config: &[u8]) -> Result<Self, RemuxError> {
+        let missing = || RemuxError::MissingConfig(codec.to_owned());
+        Ok(match codec {
+            "h264" => Self::AnnexB(AnnexB::from_avcc(config).ok_or_else(missing)?),
+            "hevc" => Self::AnnexB(AnnexB::from_hvcc(config).ok_or_else(missing)?),
+            // `av1C`: four bytes, then the configuration OBUs.
+            "av1" if config.first() == Some(&AV1_CONFIG_MARKER) => Self::Av1 {
+                config_obus: config.get(4..).ok_or_else(missing)?.to_vec(),
+            },
+            "av1" => return Err(missing()),
+            "vp9" => Self::Vp9,
+            _ => return Err(RemuxError::UnsupportedCodec(codec.to_owned())),
+        })
+    }
+
+    fn convert<'packet>(&self, packet: &'packet Packet) -> Result<Cow<'packet, [u8]>, RemuxError> {
+        match self {
+            Self::AnnexB(annex_b) => annex_b
+                .convert(&packet.data, packet.keyframe)
+                .map(Cow::Owned)
+                .ok_or_else(|| RemuxError::read("a sample's NAL unit lengths")),
+            Self::Av1 { config_obus } if packet.keyframe && !config_obus.is_empty() => {
+                Ok(Cow::Owned([config_obus.as_slice(), &packet.data].concat()))
+            }
+            Self::Av1 { .. } | Self::Vp9 => Ok(Cow::Borrowed(&packet.data)),
+        }
     }
 }
 

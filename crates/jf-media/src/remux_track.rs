@@ -120,10 +120,11 @@ pub fn remux_track(
     })
 }
 
-/// The configuration inside an MP4 sample entry: the `avcC` or `hvcC`
-/// payload, or the decoder specific info of `esds`; empty for others.
+/// The configuration inside an MP4 sample entry: the `avcC`, `hvcC` or
+/// `av1C` payload, or the decoder specific info of `esds`; empty for
+/// others.
 pub(crate) fn entry_config(entry: &[u8]) -> Vec<u8> {
-    for kind in [b"avcC", b"hvcC"] {
+    for kind in [b"avcC", b"hvcC", b"av1C"] {
         if let Some(payload) = child_box(entry, kind) {
             return payload.to_vec();
         }

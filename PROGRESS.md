@@ -797,11 +797,15 @@ over our own uncompressed header parser and superframe split, and
 VP9 fixture decodes bit-exact. RADV decodes 10-bit VP9 inter frames
 wrong, so `vulkan::driver_quirks` keeps profile 2 off the GPU there.
 
+P16.8d1 transcodes AV1 and VP9 sources on the GPU path (jf-media:
+`SourceStream`/`SourceDecoder` variants, the backend chain checks AV1
+Main/Main 10 and VP9 profile 0/2 decode); AV1 HDR10 metadata OBUs feed
+tone mapping. AV1 film grain is not applied yet (the decoder gives the
+reconstruction).
+
 ## Next
-P16.8d: GPU transcodes from AV1 and VP9 sources (jf-media), the
-backend chain checking the device's AV1/VP9 decode, AV1 film grain
-applied by the libplacebo stage, AV1 HDR metadata OBUs for tone
-mapping.
+P16.8d2: AV1 film grain applied by the libplacebo stage from the
+frame's parameters.
 Phase 16 runs on the user's Arch Linux laptop (AMD
 APU) in a terminal session there (one session at a time on `main`;
 docs/dev-environment.md, "Laptop").

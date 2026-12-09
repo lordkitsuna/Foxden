@@ -4754,3 +4754,22 @@ commit hashes here; `git log --oneline` has them.
   `vp9_tiles`, `vp9_error_resilient`, `vp9_segmentation`,
   `vp9_cyclic_refresh`, `vp9_resize`. Every 8-bit one decodes
   bit-exact.
+
+## P16.8d1 GPU transcodes from AV1 and VP9 (jf-media, jf-gpu, jf-probe)
+- `GpuTranscode` takes AV1 and VP9 sources (8- or 10-bit 4:2:0, MP4 or
+  Matroska/WebM): `SourceStream`, `SourcePicture` and `SourceDecoder`
+  gain AV1 and VP9 variants; `SampleFraming` turns container samples
+  into stream input (Annex B for H.264/HEVC; AV1 key frame samples led
+  by the `av1C` configuration OBUs; VP9 as stored). The backend chain
+  checks AV1 Main/Main 10 and VP9 profile 0/2 decode on the device.
+- `jf_gpu::av1`: metadata OBUs (`metadata_hdr_mdcv`, `metadata_hdr_cll`)
+  read into `Av1Picture::hdr`, in the SEI messages' units, for tone
+  mapping.
+- MP4 sample entries give their `av1C` payload as the track's codec
+  configuration.
+- Fix: `Mp4Demuxer::seek` to the lead track's first sample rewinds every
+  track to its first sample; it used to skip samples before time 0 (AAC
+  priming) when the video had no B-frame shift.
+- Fixtures: `gpu_av1_aac.mp4` (SVT-AV1), `gpu_av1_hdr10_aac.mp4`
+  (10-bit, HDR10 metadata OBUs), `gpu_vp9_opus.webm`; GPU segment tests
+  for each (fMP4, and MPEG-TS for AV1).

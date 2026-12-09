@@ -1,18 +1,22 @@
 //! `SourceDecoder`: the GPU decoder for a `SourceStream`'s pictures.
 
+use jf_gpu::Av1Decoder;
 use jf_gpu::DecodedImage;
 use jf_gpu::GpuError;
 use jf_gpu::H264Decoder;
 use jf_gpu::HevcDecoder;
 use jf_gpu::VideoDevice;
+use jf_gpu::Vp9Decoder;
 use jf_gpu::h264::DpbSlot;
 
 use crate::source_stream::SourcePicture;
 
-/// An H.264 or HEVC decoder for one sequence.
+/// An H.264, HEVC, AV1 or VP9 decoder for one sequence.
 pub(crate) enum SourceDecoder<'device> {
     H264(H264Decoder<'device>),
     Hevc(HevcDecoder<'device>),
+    Av1(Av1Decoder<'device>),
+    Vp9(Vp9Decoder<'device>),
 }
 
 impl<'device> SourceDecoder<'device> {
@@ -32,6 +36,12 @@ impl<'device> SourceDecoder<'device> {
                 (Self::Hevc(decoder), SourcePicture::Hevc(picture)) => {
                     decoder.fits(picture, slot_count)
                 }
+                (Self::Av1(decoder), SourcePicture::Av1(picture)) => {
+                    decoder.fits(picture, slot_count)
+                }
+                (Self::Vp9(decoder), SourcePicture::Vp9(picture)) => {
+                    decoder.fits(picture, slot_count)
+                }
                 _ => false,
             };
             if fits {
@@ -45,6 +55,8 @@ impl<'device> SourceDecoder<'device> {
             SourcePicture::Hevc(picture) => {
                 Self::Hevc(HevcDecoder::new(device, picture, slot_count)?)
             }
+            SourcePicture::Av1(picture) => Self::Av1(Av1Decoder::new(device, picture, slot_count)?),
+            SourcePicture::Vp9(picture) => Self::Vp9(Vp9Decoder::new(device, picture, slot_count)?),
         })
     }
 
@@ -53,6 +65,8 @@ impl<'device> SourceDecoder<'device> {
         match (self, picture) {
             (Self::H264(decoder), SourcePicture::H264(picture)) => decoder.decode(picture),
             (Self::Hevc(decoder), SourcePicture::Hevc(picture)) => decoder.decode(picture),
+            (Self::Av1(decoder), SourcePicture::Av1(picture)) => decoder.decode(picture),
+            (Self::Vp9(decoder), SourcePicture::Vp9(picture)) => decoder.decode(picture),
             _ => Err(GpuError::InvalidPicture(
                 "a picture of another codec".to_owned(),
             )),
@@ -63,6 +77,8 @@ impl<'device> SourceDecoder<'device> {
         match self {
             Self::H264(decoder) => decoder.output_image(slot),
             Self::Hevc(decoder) => decoder.output_image(slot),
+            Self::Av1(decoder) => decoder.output_image(slot),
+            Self::Vp9(decoder) => decoder.output_image(slot),
         }
     }
 }

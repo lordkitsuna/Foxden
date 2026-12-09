@@ -21,13 +21,17 @@ use crate::av1::av1_picture::Av1Picture;
 use crate::av1::av1_picture::Av1Reference;
 use crate::av1::av1_picture::Av1Tile;
 use crate::av1::av1_picture::StreamEvent;
+use crate::av1::metadata_obu;
 use crate::av1::obu_framing::ObuFraming;
 use crate::decode_error::DecodeError;
 use crate::dpb_slot::DpbSlot;
+use crate::hdr_metadata::HdrMetadata;
 use crate::picture_id::PictureId;
 
 /// `OBU_TILE_GROUP`.
 const TILE_GROUP_TYPE: u8 = 4;
+/// `OBU_METADATA`.
+const METADATA_TYPE: u8 = 5;
 /// A temporal delimiter OBU.
 const TEMPORAL_DELIMITER: [u8; 2] = [0x12, 0x00];
 /// DPB slots: the eight reference frames and the frame being decoded.
@@ -42,6 +46,8 @@ pub struct Av1Stream {
     /// `RefFrame`: the decoded frame each reference slot holds.
     reference_frames: [Option<StoredFrame>; NUM_REF_FRAMES],
     current: Option<CurrentFrame>,
+    /// The HDR10 metadata of the metadata OBUs so far.
+    hdr: HdrMetadata,
     /// Whether a key frame came: frames before the first are dropped.
     started: bool,
     next_id: u64,
@@ -62,6 +68,7 @@ impl Default for Av1Stream {
             sequence: None,
             reference_frames: [None; NUM_REF_FRAMES],
             current: None,
+            hdr: HdrMetadata::default(),
             started: false,
             next_id: 0,
             events: VecDeque::new(),
@@ -130,6 +137,10 @@ impl Av1Stream {
             return Err(DecodeError::InvalidStream(
                 "a tile group without its frame header".to_owned(),
             ));
+        }
+        if framing.kind == METADATA_TYPE {
+            metadata_obu::read(&data[framing.payload_start..framing.length], &mut self.hdr);
+            return Ok(());
         }
         let action = self
             .parser
@@ -229,6 +240,7 @@ impl Av1Stream {
             bitstream: data.to_vec(),
             frame_header_offset: 0,
             tiles: Vec::with_capacity(tile_count),
+            hdr: self.hdr,
             header: Box::new(header),
             sequence,
         };

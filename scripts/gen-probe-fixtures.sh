@@ -509,6 +509,24 @@ if [[ ! -e $dovi_gpu ]]; then
     echo "made $dovi_gpu ($(stat -c %s "$dovi_gpu") bytes)"
 fi
 
+# AV1 and VP9 for the GPU path (P16.8d1): SVT-AV1 with its hidden
+# alt-ref frames; 10-bit HDR10 AV1 with mastering display and content
+# light metadata OBUs; VP9 with Opus in WebM.
+make gpu_av1_aac.mp4 -f lavfi -i "testsrc2=size=320x240:rate=24:duration=4" \
+    -f lavfi -i "sine=frequency=440:sample_rate=48000:duration=4" \
+    -map 0:v -map 1:a -c:v libsvtav1 -preset 10 -crf 40 -g 48 \
+    -svtav1-params keyint=48 -c:a aac -b:a 64k -ac 2 -movflags +faststart
+make gpu_av1_hdr10_aac.mp4 -f lavfi -i "testsrc2=size=320x240:rate=24:duration=4" \
+    -f lavfi -i "sine=frequency=440:sample_rate=48000:duration=4" \
+    -map 0:v -map 1:a -c:v libsvtav1 -pix_fmt yuv420p10le -preset 10 -crf 40 -g 48 \
+    -svtav1-params "keyint=48:color-primaries=bt2020:transfer-characteristics=smpte2084:matrix-coefficients=bt2020-ncl:mastering-display=G(0.17,0.797)B(0.131,0.046)R(0.708,0.292)WP(0.3127,0.329)L(1000,0.0001):content-light=1000,400" \
+    -color_primaries bt2020 -color_trc smpte2084 -colorspace bt2020nc \
+    -c:a aac -b:a 64k -ac 2 -movflags +faststart
+make gpu_vp9_opus.webm -f lavfi -i "testsrc2=size=320x240:rate=24:duration=4" \
+    -f lavfi -i "sine=frequency=440:sample_rate=48000:duration=4" \
+    -map 0:v -map 1:a -c:v libvpx-vp9 -deadline realtime -cpu-used 8 -b:v 300k -g 48 \
+    -c:a libopus -b:a 64k -ac 2
+
 # Hand-built Matroska block forms for the demuxer (P11.2a).
 if [[ ! -e edge_blocks.mkv ]]; then
     python3 "$(dirname "$out")/../scripts/make-edge-blocks.py" edge_blocks.mkv

@@ -96,7 +96,8 @@ impl<R: Read + Seek> Mp4Demuxer<R> {
 
     /// Moves `stream` to its last sync sample presenting at or before
     /// `time` (its time base), and every other stream to its last sample
-    /// decoding at or before that sample's decode time.
+    /// decoding at or before that sample's decode time, or to its first
+    /// sample when that is the lead's first.
     pub fn seek(&mut self, stream: usize, time: i64) {
         let Some(target) = self
             .cursors
@@ -118,10 +119,17 @@ impl<R: Read + Seek> Mp4Demuxer<R> {
             .map_or(0, |sample| cursor.micros(sample.dts));
         for (index, other) in self.cursors.iter_mut().enumerate() {
             if index != target {
-                let before = other
-                    .samples
-                    .iter()
-                    .rposition(|sample| other.micros(sample.dts) <= at);
+                // From the lead's first sample on, every track starts at
+                // its own first (samples before time 0, such as AAC's
+                // priming, included).
+                let before = if found == 0 {
+                    None
+                } else {
+                    other
+                        .samples
+                        .iter()
+                        .rposition(|sample| other.micros(sample.dts) <= at)
+                };
                 other.next = before.unwrap_or(0);
             }
         }

@@ -2,6 +2,7 @@
 
 mod av1_picture;
 mod av1_stream;
+mod metadata_obu;
 mod obu_framing;
 
 pub use crate::dpb_slot::DpbSlot;

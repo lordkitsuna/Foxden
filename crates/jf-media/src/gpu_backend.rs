@@ -106,16 +106,24 @@ fn decode_profile(job: &EncodingJob) -> Result<CodecProfile, String> {
         .video_stream
         .as_ref()
         .ok_or_else(|| "there is no video to transcode".to_owned())?;
-    let codec = video.codec.as_deref().unwrap_or_default();
-    if codec.eq_ignore_ascii_case("hevc") {
-        let ten_bit = video.video.pixel_format.as_deref() == Some("yuv420p10le");
-        return Ok(if ten_bit {
-            CodecProfile::HevcMain10
-        } else {
-            CodecProfile::HevcMain
-        });
-    }
-    match video.profile.as_deref() {
+    let codec = video
+        .codec
+        .as_deref()
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    let ten_bit = video.video.pixel_format.as_deref() == Some("yuv420p10le");
+    let (eight, ten) = match codec.as_str() {
+        "hevc" => (CodecProfile::HevcMain, CodecProfile::HevcMain10),
+        "av1" => (CodecProfile::Av1Main, CodecProfile::Av1Main10),
+        "vp9" => (CodecProfile::Vp9Profile0, CodecProfile::Vp9Profile2),
+        _ => return h264_profile(video.profile.as_deref()),
+    };
+    Ok(if ten_bit { ten } else { eight })
+}
+
+/// The H.264 profile named by `profile`.
+fn h264_profile(profile: Option<&str>) -> Result<CodecProfile, String> {
+    match profile {
         Some("Baseline" | "Constrained Baseline") => Ok(CodecProfile::H264Baseline),
         Some("Main") => Ok(CodecProfile::H264Main),
         Some("High") | None => Ok(CodecProfile::H264High),

@@ -11,6 +11,7 @@ use cros_codecs::codec::av1::parser::REFS_PER_FRAME;
 use cros_codecs::codec::av1::parser::SequenceHeaderObu;
 
 use crate::dpb_slot::DpbSlot;
+use crate::hdr_metadata::HdrMetadata;
 use crate::picture_id::PictureId;
 
 /// A decoded frame as a reference: what Vulkan's
@@ -91,6 +92,8 @@ pub struct Av1Picture {
     pub frame_header_offset: u32,
     /// Every tile, in tile order.
     pub tiles: Vec<Av1Tile>,
+    /// The HDR metadata the stream's metadata OBUs last gave.
+    pub hdr: HdrMetadata,
     pub(crate) header: Box<FrameHeaderObu>,
     pub(crate) sequence: Rc<SequenceHeaderObu>,
 }
