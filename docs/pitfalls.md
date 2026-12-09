@@ -845,6 +845,12 @@ SQL were never affected.
   `FFmpeg:probesize` (1G), Jellyfin's startup-configuration defaults;
   disc folders (`VideoType` DVD/Blu-ray concat inputs) are not built yet.
 - Not yet: 3D frame packing scale filters.
+- Flaky (seen 2026-12-08): jf-api's `burn_in::picture_subtitles_are_burnt_in`
+  fails in a full `cargo test --workspace` run on the 2-core container
+  (the sidecar's second event drawn two frames, 1/6 s, earlier than the
+  embedded track's) but passes in jf-api's own test program. Suspect an
+  HLS restart with `-ss` under load treating the sidecar PGS input's
+  times differently from the embedded one; not yet looked into.
 - Text subtitle burn-in (P12.4b2): `subtitles=f='<file>'[:charenc=<set>]:fontsdir='<folder>'`
   goes last in the `-vf` chain. jf-api `burn_in_files::prepare` runs
   before every ffmpeg start (HLS restarts too): it extracts the media's

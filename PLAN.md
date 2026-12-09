@@ -122,6 +122,8 @@ crates/
   jf-media/    MediaBackend trait, stream decisions (DLNA StreamBuilder port),
                HLS packager, subtitle conversion, ffmpeg fallback, job manager
   jf-images/   image processing and cache (replaces Jellyfin.Drawing.Skia)
+  jf-audio/    native audio codecs behind AudioDecoder/AudioEncoder, signal
+               comparison for the conformance harness (Phase 17, ADR 0040)
   jf-gpu/      Vulkan Video decode/encode + libplacebo stage (created in Phase 16)
   jf-placebo-sys/ libplacebo FFI bindings (created in Phase 16)
   jf-providers/ metadata refresh pipeline, MetadataProvider trait, editor
@@ -147,7 +149,7 @@ clients see, what the tests check), never its C# *structure*.
 | Layer | Crates | May depend on |
 |---|---|---|
 | L0 | `jf-model` (wire DTOs), `jf-core` (domain types, ids, errors, config, traits) | nothing internal; no axum, sqlx or tokio-runtime code in either |
-| L1 | `jf-naming`, `jf-probe`, `jf-images` (pure/leaf); `jf-placebo-sys` (FFI, no internal deps); `jf-gpu` | `jf-core`; `jf-gpu` also `jf-placebo-sys` |
+| L1 | `jf-naming`, `jf-probe`, `jf-images`, `jf-audio` (pure/leaf); `jf-placebo-sys` (FFI, no internal deps); `jf-gpu` | `jf-core`; `jf-gpu` also `jf-placebo-sys` |
 | L2 | `jf-db` | `jf-core` |
 | L3 | `jf-auth`, `jf-library`, `jf-media`, `jf-providers` (services) | L0–L2, and earlier L3 crates in this order: auth → library → media → providers |
 | L4 | `jf-api` (axum) | everything above |
@@ -1462,7 +1464,26 @@ allowed under GPL-3.0 (ADR 0002), so `truehd` (Apache-2.0) is a candidate
 TrueHD decoder, gated on the harness like every other codec.
 - P17.1 Conformance harness: test-vector runner, PSNR/SNR comparison against
   jellyfin-ffmpeg output, encoder round-trip floor; results in
-  `docs/codec-status.md` (generated).
+  `docs/codec-status.md` (generated). Split (ADR 0040):
+  - P17.1a New L1 crate `jf-audio` (may depend on jf-core only): the
+    codec ids, `AudioSpec` (rate, channels), `PcmBuffer` (interleaved
+    f32 on ffmpeg's integer-to-float scale), the `AudioDecoder` and
+    `AudioEncoder` traits, and `signal_compare` (lag search, SNR per
+    channel, bit-exactness, length difference) with unit tests on
+    synthetic signals. Layer table, PLAN sections 2 and 3.1.
+  - P17.1b The decoder harness in jf-media (`codec_conformance`): each
+    case is an audio stream of a `testdata/media` clip (or an official
+    vector), demuxed by jf-probe, decoded by a native decoder and
+    compared with jellyfin-ffmpeg's `f32le` decode of the same stream
+    against the codec's floor (lossless: bit-exact; lossy: SNR floor
+    after alignment, length within one frame); a test decoder proves the
+    runner. Skipped without jellyfin-ffmpeg, as other ffmpeg tests are.
+  - P17.1c The encoder side (round trip through jellyfin-ffmpeg's
+    decoder; lossless bit-exact, lossy within a margin of jellyfin-ffmpeg's
+    own encoder at the same bit rate, bit rate within its tolerance),
+    `cargo xtask codec-status` writing `docs/codec-status.md` (and
+    `--check`), and `jf_audio::enabled` listing the codecs the backend
+    chain may use, which a test keeps in step with the status file.
 - P17.2 Decoders: symphonia (MP3, AAC, FLAC, Vorbis, ALAC, PCM) +
   `opus-decoder` (Opus, pure Rust).
 - P17.3 Decoders: `oxideav-ac3` (AC-3, E-AC-3) and `oxideav-dts` (DTS core;

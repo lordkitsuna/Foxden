@@ -1,0 +1,13 @@
+[package]
+name = "jf-audio"
+description = "Native audio codecs behind our own traits, and the signal comparison of the conformance harness (L1, ADR 0040)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+thiserror = { workspace = true }

@@ -4253,3 +4253,19 @@ commit hashes here; `git log --oneline` has them.
   `.agent-tmp/web/backups.mjs` (one created and listed, the confirmation
   opened and closed, the file removed); keys, settings, select and
   wasm-loads rerun. P15.13 is done.
+
+## P17.1a jf-audio: codec traits and signal comparison
+- New L1 crate `jf-audio` (ADR 0040: native codecs live there, demuxing
+  stays in jf-probe; the decoder and encoder floors of the harness).
+- `AudioCodec` (ffprobe's codec names, PCM encodings, `is_lossless`),
+  `AudioSpec`, `PcmBuffer` (interleaved f32; integers on ffmpeg's
+  `flt` scale so lossless decoders compare bit-exactly with
+  `ffmpeg -f f32le`), `DecoderConfig`/`AudioDecoder`,
+  `EncoderConfig`/`EncodedFrame`/`AudioEncoder`, `AudioError`.
+- `signal_compare::compare`: the lag with the least mean squared
+  difference of the channel sums over 8192 frames from the first audible
+  one, SNR per channel over the shared frames, bit-exactness, length
+  difference.
+- Layer table (xtask, PLAN 2 and 3.1) gains jf-audio at L1.
+- Tests: unit tests on synthetic tones (delays either way, noise per
+  channel, shapes).

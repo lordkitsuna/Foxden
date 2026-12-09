@@ -656,9 +656,18 @@ activity log pages.
 P15.13i adds the logs (slow response settings, files, one file's text),
 devices (rename, delete, delete all) and API keys (create, revoke) pages.
 P15.13j adds the backups page (create with metadata and subtitles,
-restore asked first). P15.13 is done; Phase 15's M5 check-in with the
-user is pending.
+restore asked first). P15.13 is done; M5 checked in with the user
+(2026-12-08).
+
+Phase 17 (native audio, subtitles, conformance harness) has started;
+P17.1 is split into a-c in PLAN.md (ADR 0040). P17.1a adds the L1 crate
+`jf-audio`: codec ids (`AudioCodec`, ffprobe's names), `AudioSpec`,
+`PcmBuffer` (interleaved f32 on ffmpeg's scale), the `AudioDecoder` and
+`AudioEncoder` traits, and `signal_compare` (lag, SNR per channel,
+bit-exactness).
 
 ## Next
-M5 check-in with the user (the web client's dashboard and wizard); then
-the next step in PLAN.md after P15.13.
+P17.1b: the decoder harness in jf-media (PLAN). The user is setting up
+their Arch Linux laptop (AMD APU) for Phase 16, which runs there in a
+terminal session; Phase 17 runs here meanwhile, one session at a time
+on `main`.
