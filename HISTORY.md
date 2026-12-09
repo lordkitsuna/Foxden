@@ -5204,3 +5204,14 @@ commit hashes here; `git log --oneline` has them.
 - Chapter images and trickplay tiles are reported, not copied.
 - Tests check the copied files, and folder artwork, remote images and
   backdrop order on a copy of the fixture with rows added.
+
+## P18.5 Importer: user data, playlists and collections (jf-import)
+- `UserData` rows collapse onto each item's key here (the row under the
+  item's id wins, as in Jellyfin, else the first; live rows beat
+  detached ones); placeholder rows are reattached by key or dropped and
+  counted; rows of unknown users are dropped.
+- Playlist and collection members come from `LinkedChildren`, by item id
+  or else by mapped path, first occurrence kept; playlist owner, open
+  access and shares from the same JSON (a playlist whose owner is gone
+  gets no access rules, noted). User ids are read once by a
+  shared `source_values::user_ids`.

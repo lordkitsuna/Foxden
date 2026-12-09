@@ -23,7 +23,9 @@ use crate::import_error::ImportError;
 use crate::item_rows::ItemRows;
 use crate::jellyfin_libraries::JellyfinLibraries;
 use crate::jellyfin_source::JellyfinSource;
+use crate::list_rows::ListRows;
 use crate::media_rows::MediaRows;
+use crate::user_data_rows::UserDataRows;
 use crate::user_rows::UserRows;
 
 /// Items saved per statement.
@@ -56,6 +58,8 @@ pub struct JellyfinImport {
     items: Vec<Item>,
     ancestors: Vec<ItemAncestors>,
     media: MediaRows,
+    /// Rows that refer to items, written after them.
+    item_tables: Vec<CopyRows>,
     files: Vec<FileCopy>,
     notes: Vec<String>,
 }
@@ -77,9 +81,13 @@ impl JellyfinImport {
         for item in &mut items.items {
             item.images = images.images.remove(&item.id).unwrap_or_default();
         }
+        let mut user_data = UserDataRows::read(source, &items.items)?;
+        let mut lists = ListRows::read(source, &paths, &items.items)?;
         let mut notes = users.notes;
         notes.append(&mut items.notes);
         notes.append(&mut images.notes);
+        notes.append(&mut user_data.notes);
+        notes.append(&mut lists.notes);
         let mut files = users.files;
         files.append(&mut images.files);
         let tables = vec![
@@ -98,6 +106,12 @@ impl JellyfinImport {
             items: items.items,
             ancestors: items.ancestors,
             media,
+            item_tables: vec![
+                user_data.rows,
+                lists.linked_children,
+                lists.playlist_access,
+                lists.playlist_shares,
+            ],
             files,
             notes,
         })
@@ -206,7 +220,10 @@ impl JellyfinImport {
                 .await
                 .map_err(ImportError::target)?;
         }
-        for rows in [&self.media.segments, &self.media.trickplay] {
+        let after_items = [&self.media.segments, &self.media.trickplay]
+            .into_iter()
+            .chain(&self.item_tables);
+        for rows in after_items {
             let count = insert.copy(rows).await.map_err(ImportError::target)?;
             imported.push(ImportedRows {
                 table: rows.table(),

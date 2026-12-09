@@ -1734,4 +1734,16 @@ SQL were never affected.
   (`image_index`).
 - Chapter images and trickplay tiles are not imported (the report says
   how many); they are extracted again.
+- Jellyfin's `UserData` holds one row per key of an item (provider ids,
+  the item id, the series/album composite); they collapse onto the one
+  `user_data_key` the item has here. Like Jellyfin's
+  `GetUserDataInternal`, the row under the item's id (`N` format) wins,
+  else the first stored; a row detached onto the placeholder is used only
+  when the item has no live row. Rows detached onto the placeholder item
+  (`00000000-...-0001`) are reattached when their `CustomDataKey` is an
+  imported item's key, else dropped and counted.
+- `LinkedChildren` in `BaseItems.Data`: playlists carry `ItemId`,
+  collections often only `Path`; members resolve by id among imported
+  items, else by the mapped path. Playlist owner, `OpenAccess` and
+  `Shares` are in the same JSON; shares to unknown users are dropped.
 

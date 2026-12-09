@@ -2,6 +2,8 @@
 //! uppercase text, dates as UTC text `yyyy-MM-dd HH:mm:ss.FFFFFFF`, enums
 //! as integers.
 
+use std::collections::HashSet;
+
 use chrono::DateTime;
 use chrono::NaiveDateTime;
 use chrono::Utc;
@@ -32,6 +34,24 @@ pub(crate) fn rows<T>(
         values.push(value.map_err(|error| ImportError::database(context, error))?);
     }
     Ok(values)
+}
+
+/// The ids of the installation's users.
+///
+/// # Errors
+/// The query fails or an id is not a GUID.
+pub(crate) fn user_ids(connection: &Connection) -> Result<HashSet<Uuid>, ImportError> {
+    let stored = rows(
+        connection,
+        "reading user ids",
+        "SELECT Id FROM Users",
+        |row| row.get::<_, String>("Id"),
+    )?;
+    let mut ids = HashSet::with_capacity(stored.len());
+    for id in &stored {
+        ids.insert(guid(id)?);
+    }
+    Ok(ids)
 }
 
 /// A stored GUID.

@@ -1,0 +1,190 @@
+//! P18.5: user data under the keys items have here, detached rows
+//! reattached by key, and playlists and collections with their members,
+//! owner and shares.
+
+use std::path::Path;
+
+use jf_core::ItemId;
+use jf_core::PlaylistShare;
+use jf_core::UserItemData;
+use jf_db::Database;
+use jf_import::ImportTarget;
+use jf_import::JellyfinImport;
+use jf_import::JellyfinSource;
+use jf_import::PathMapping;
+use jf_import::SourceOptions;
+use rusqlite::Connection;
+use sqlx::PgPool;
+use uuid::Uuid;
+use uuid::uuid;
+
+use crate::common;
+
+const ADMIN: Uuid = uuid!("2CC01668-0B93-4ED9-AFE6-6FB9F2ACE9E2");
+const VIEWER: Uuid = uuid!("97FC22D3-E791-4F5F-BB77-2EF0A1D36F14");
+const HEAT: Uuid = uuid!("E1245117-2622-A2DD-E24D-629C942B1433");
+const BIG_BUCK_BUNNY: Uuid = uuid!("4216013F-9573-0304-F9D9-979A8C67A36F");
+const SINTEL: Uuid = uuid!("4D9BAE7B-A369-F704-2226-5CC2C7634E95");
+const EPISODE_2: Uuid = uuid!("E410C6F2-D432-FFEE-6305-97DA6A87D457");
+const FIXTURE_SONG: Uuid = uuid!("8236908C-0B6F-648E-336D-B6859B0B56E7");
+const FLAC_TRACK: Uuid = uuid!("1BCE0C0E-4BE4-F5F0-94F8-20A9B9CD512A");
+const MP3_TRACK: Uuid = uuid!("CE309023-BBA4-2A65-2188-A3104E97F38C");
+
+/// The installation at `program_data` imported into `database`, with
+/// `folder` as this server's program data folder.
+async fn import(database: &Database, program_data: &Path, folder: &Path) -> JellyfinImport {
+    let source = JellyfinSource::open(&SourceOptions {
+        program_data: program_data.to_owned(),
+        config_dir: None,
+        mappings: vec![PathMapping {
+            from: "/media".to_owned(),
+            to: common::fixture().join("media"),
+        }],
+    })
+    .expect("the installation opens");
+    let config_dir = folder.join("config");
+    let target = ImportTarget {
+        data_dir: folder,
+        config_dir: &config_dir,
+    };
+    let import = JellyfinImport::read(&source, &target).expect("reads");
+    import.write(database).await.expect("writes");
+    import
+}
+
+/// `user`'s data on `item`, under the item's key here.
+async fn user_data(
+    database: &Database,
+    import: &JellyfinImport,
+    user: Uuid,
+    item: Uuid,
+) -> UserItemData {
+    let key = &import
+        .items()
+        .iter()
+        .find(|candidate| candidate.id.as_uuid() == item)
+        .expect("the item is imported")
+        .user_data_key;
+    database
+        .user_data()
+        .get(user, key)
+        .await
+        .expect("reads")
+        .expect("imported")
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn played_state_positions_and_ratings_carry_over(pool: PgPool) {
+    let database = Database::from_pool(pool).await.expect("migrates");
+    let folder = tempfile::tempdir().expect("a folder");
+    let import = import(&database, &common::program_data(), folder.path()).await;
+    let heat = user_data(&database, &import, ADMIN, HEAT).await;
+    assert!(heat.played);
+    assert_eq!(heat.play_count, 1);
+    let played = heat.last_played_date.map(|date| date.to_rfc3339());
+    assert_eq!(played.as_deref(), Some("2026-01-02T03:04:05+00:00"));
+    let episode = user_data(&database, &import, ADMIN, EPISODE_2).await;
+    assert_eq!(episode.playback_position_ticks, 12_345_678);
+    let song = user_data(&database, &import, VIEWER, FIXTURE_SONG).await;
+    assert_eq!(song.rating.map(|rating| rating.value()), Some(8.5));
+    let track = user_data(&database, &import, VIEWER, FLAC_TRACK).await;
+    assert!(track.is_favorite);
+    let rows: i64 = sqlx::query_scalar("SELECT count(*) FROM user_data")
+        .fetch_one(database.pool())
+        .await
+        .expect("counts");
+    assert_eq!(rows, 7, "one row per user and item, not per key");
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn detached_user_data_is_reattached_by_key(pool: PgPool) {
+    let database = Database::from_pool(pool).await.expect("migrates");
+    let installation = tempfile::tempdir().expect("a folder");
+    let program_data = common::copy_program_data(installation.path());
+    let connection = Connection::open(program_data.join("data/jellyfin.db")).expect("opens");
+    // Detached rows under each of Sintel's keys (one is the key it has
+    // here) and under a key no item has; stale ones under Heat's keys,
+    // which has live rows.
+    let admin = ADMIN.to_string().to_uppercase();
+    let keys = [
+        "45745",
+        "4d9bae7b-a369-f704-2226-5cc2c7634e95",
+        "gone",
+        "949",
+        "tt0113277",
+        "e1245117-2622-a2dd-e24d-629c942b1433",
+    ];
+    for key in keys {
+        connection
+            .execute(
+                "INSERT INTO UserData (ItemId, UserId, CustomDataKey, IsFavorite, PlayCount,
+                                       PlaybackPositionTicks, Played)
+                 VALUES ('00000000-0000-0000-0000-000000000001', ?1, ?2, 1, 0, 777, 0)",
+                [admin.as_str(), key],
+            )
+            .expect("adds a detached row");
+    }
+    drop(connection);
+    let folder = tempfile::tempdir().expect("a folder");
+    let import = import(&database, &program_data, folder.path()).await;
+    let sintel = user_data(&database, &import, ADMIN, SINTEL).await;
+    assert!(sintel.is_favorite);
+    assert_eq!(sintel.playback_position_ticks, 777);
+    let heat = user_data(&database, &import, ADMIN, HEAT).await;
+    assert!(heat.played && !heat.is_favorite, "the live rows win");
+    assert_eq!(heat.playback_position_ticks, 0);
+    assert_eq!(
+        import.notes(),
+        ["4 user data rows belong to no imported item or user and are left out"]
+    );
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn playlists_and_collections_keep_members_and_shares(pool: PgPool) {
+    let database = Database::from_pool(pool).await.expect("migrates");
+    let folder = tempfile::tempdir().expect("a folder");
+    let import = import(&database, &common::program_data(), folder.path()).await;
+    let named = |name: &str| {
+        import
+            .items()
+            .iter()
+            .find(|item| item.names.name == name)
+            .expect("imported")
+            .id
+    };
+    let playlist = named("Fixture Mix");
+    let members = database
+        .linked_children()
+        .children(playlist)
+        .await
+        .expect("reads");
+    assert_eq!(
+        members,
+        [ItemId::from_uuid(MP3_TRACK), ItemId::from_uuid(FLAC_TRACK)]
+    );
+    let access = database
+        .playlist_access()
+        .get(playlist)
+        .await
+        .expect("reads")
+        .expect("stored");
+    assert_eq!(access.owner_user_id, ADMIN);
+    assert!(!access.open_access);
+    assert_eq!(
+        access.shares,
+        [PlaylistShare {
+            user_id: VIEWER,
+            can_edit: false,
+        }]
+    );
+    let collection = database
+        .linked_children()
+        .children(named("Fixture Set"))
+        .await
+        .expect("reads");
+    assert_eq!(
+        collection,
+        [ItemId::from_uuid(HEAT), ItemId::from_uuid(BIG_BUCK_BUNNY)],
+        "found by path"
+    );
+}

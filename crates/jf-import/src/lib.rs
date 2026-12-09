@@ -13,12 +13,14 @@ mod item_rows;
 pub mod jellyfin_import;
 pub mod jellyfin_libraries;
 pub mod jellyfin_source;
+mod list_rows;
 mod media_rows;
 pub mod migration_history;
 pub mod path_map;
 mod source_item;
 pub mod source_report;
 mod source_values;
+mod user_data_rows;
 mod user_rows;
 
 pub use file_copy::FileCopy;
