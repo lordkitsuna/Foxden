@@ -4945,3 +4945,21 @@ commit hashes here; `git log --oneline` has them.
   moved out of each other's way and kept in place while they show,
   play resolution to picture scale); the web overlay uses it instead
   of its own copy, and the burn-in rasterizer will.
+
+## P17.6b jf-ass raster backend (ADR 0058)
+- Feature `raster` of jf-ass: `AssRasterizer` draws an ASS track into
+  cropped straight-alpha RGBA bitmaps for burn-in, only when the frame
+  changes (`RasterFrame::Unchanged`/`Empty`/`Bitmap`). `RasterCanvas`
+  mirrors jf-web's canvas drawing (shadow, outline with the inside cut
+  out, fill with the karaoke split, BorderStyle 3 boxes, Gaussian blur,
+  clips, rotations, `\fscx`/`\fscy`) with tiny-skia masks
+  (`RasterCoverage`); `RasterFonts` shapes with cosmic-text and sizes fonts as
+  libass does (OS/2 Windows metrics).
+- `FontAliases` resolves script fonts through fontconfig's alias rules
+  (fontconfig-parser), as libass's fontconfig match does; fontdb's own
+  generic-family choice is wrong (docs/pitfalls.md).
+- `tests/integration/burn_in_compare.rs` compares with jellyfin-ffmpeg's
+  `subtitles=` (lit pixels within 7%, mean difference 17-39/255); jf-ass
+  dev-depends on itself with `raster` so workspace tests and lints
+  cover it. New crates: cosmic-text 0.19, tiny-skia 0.12, ttf-parser
+  0.25, fontconfig-parser 0.5.

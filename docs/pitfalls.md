@@ -1265,6 +1265,22 @@ SQL were never affected.
   the cloud, 24.8 dB on the laptop). Regenerate it on the machine that
   runs the checks when only such digits move.
 
+## ASS burn-in rendering (jf-ass `raster`, ADR 0058)
+- cosmic-text panics ("no default font found") when it shapes with no
+  fonts at all: `RasterFonts` draws nothing then, and `has_fonts`
+  tells the caller to leave the job to ffmpeg.
+- fontdb's fontconfig support sets the generic families from the last
+  `<alias>` rule's first family, installed or not, and cosmic-text's
+  `FontSystem::new` overrides them with "Open Sans". `FontAliases`
+  replays fontconfig's alias rules instead: in configuration order, over
+  a family list that grows as rules match (a rule sees only families
+  already in the list, so following aliases recursively picks the
+  wrong font), first installed family wins. This is what maps `Arial`
+  to Liberation Sans and a missing family to the system's sans serif,
+  as libass gets them from fontconfig.
+- Font sizes are libass's: the ASS size is the OS/2 Windows ascent plus
+  descent (hhea when absent), not the em.
+
 ## GPU pipeline (jf-gpu, Phase 16, ADR 0041)
 - A pointer put into a Vulkan create info must point into something that
   outlives the call. `for extension in CONST_ARRAY` copies each element

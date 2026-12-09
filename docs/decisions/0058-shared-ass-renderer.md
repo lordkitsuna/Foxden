@@ -27,3 +27,16 @@ drawing (`AssDisplay`) go through the browser's canvas.
 Browser and burn-in draw the same ASS features from one model. The
 pictures differ from libass's (pixels, not the API: allowed);
 anything the renderer cannot draw is declined to ffmpeg.
+
+## Notes
+
+- P17.6b (2026-12-09): `AssRasterizer` draws a track into a cropped
+  straight-alpha RGBA bitmap per change, with `AssTrack` (shared with
+  the browser overlay) composing the moment and `RasterCanvas`
+  mirroring jf-web's canvas drawing. Fonts resolve through fontconfig's
+  alias rules (`FontAliases`). Against jellyfin-ffmpeg's `subtitles=`
+  on a 640x360 script (outline and shadow, BorderStyle 3 box, italic,
+  `\pos`, `\frz`, `\fscx`, `\blur`, smart wrapping): lit pixels within
+  7% of libass's, mean difference 17-39/255 over lit pixels
+  (`tests/integration/burn_in_compare.rs`). A 1080p frame takes about
+  15 ms (release), font loading 35 ms once.
