@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Generates the GPU decoder fixtures (PLAN P16.3, P16.6, P16.8): tiny
 # elementary streams (Annex B .h264 and .hevc, AV1 .obu in the low
-# overhead format, a temporal delimiter per temporal unit) in
-# testdata/video/, each with
+# overhead format, a temporal delimiter per temporal unit, VP9 in .ivf,
+# a packet per sample) in testdata/video/, each with
 #   <name>.pts.txt   the packets' presentation times in decode order
 #                    (sorting them gives the output order), and
 #   <name>.framemd5  jellyfin-ffmpeg's decode, one MD5 per output frame.
@@ -145,3 +145,94 @@ make_av1 av1_overlay 96x64 yuv420p lp=1:enable-overlays=1
 make_av1 av1_film_grain 96x64 yuv420p lp=1:film-grain=8
 # Loop restoration (self-guided) at a slow preset.
 make_av1 av1_restoration 128x128 yuv420p lp=1 -preset 2 -crf 50
+
+# vp9_encode <output.ivf> <size> <frames> <pix_fmt> <passes> [libvpx arguments...]:
+# testsrc2 through libvpx-vp9 into IVF; alt-ref (hidden) frames need two
+# passes.
+vp9_encode() {
+    local output=$1 size=$2 frames=$3 pix_fmt=$4 passes=$5
+    shift 5
+    local source=(-f lavfi -i "testsrc2=size=${size}:rate=24" -frames:v "$frames")
+    local encode=(-c:v libvpx-vp9 -pix_fmt "$pix_fmt" "$@")
+    if [[ $passes == 2 ]]; then
+        local log
+        log=$(mktemp)
+        "$ffmpeg" "${common[@]}" "${source[@]}" "${encode[@]}" -pass 1 -passlogfile "$log" -f null -
+        "$ffmpeg" "${common[@]}" "${source[@]}" "${encode[@]}" -pass 2 -passlogfile "$log" -f ivf "$output"
+        rm -f "$log"*
+    else
+        "$ffmpeg" "${common[@]}" "${source[@]}" "${encode[@]}" -f ivf "$output"
+    fi
+}
+
+# vp9_checks <name> <pix_fmt>: the packets' timestamps and ffmpeg's MD5s
+# (its native decoder's, equal to libvpx's on these clips).
+vp9_checks() {
+    local name=$1 pix_fmt=$2
+    "$ffprobe" -v error -select_streams v:0 -show_entries packet=pts \
+        -of csv=p=0 "$name.ivf" > "$name.pts.txt"
+    "$ffmpeg" "${common[@]}" -c:v vp9 -i "$name.ivf" -pix_fmt "$pix_fmt" \
+        -noautoscale -f framemd5 "$name.framemd5"
+}
+
+# make_vp9 <name> <size> <pix_fmt> <passes> [libvpx arguments...]: 24 frames.
+make_vp9() {
+    local name=$1 size=$2 pix_fmt=$3 passes=$4
+    shift 4
+    [[ -e $name.ivf ]] && return
+    vp9_encode "$name.ivf" "$size" 24 "$pix_fmt" "$passes" "$@"
+    vp9_checks "$name" "$pix_fmt"
+}
+
+# Alt-ref frames in several layers: hidden frames in superframes, shown
+# later by show_existing_frame.
+alt_ref=(-b:v 100k -auto-alt-ref 6 -lag-in-frames 25)
+make_vp9 vp9_altref 96x64 yuv420p 2 "${alt_ref[@]}"
+# Profile 2, 10 bits.
+make_vp9 vp9_profile2 96x64 yuv420p10le 2 "${alt_ref[@]}"
+# Backward probability adaptation (frame_parallel_decoding_mode 0).
+make_vp9 vp9_backward_adaptation 96x64 yuv420p 2 "${alt_ref[@]}" -frame-parallel 0
+# A size that is no multiple of 8.
+make_vp9 vp9_odd_size 98x58 yuv420p 2 "${alt_ref[@]}"
+# Two tile columns (they need a width over 448).
+make_vp9 vp9_tiles 456x64 yuv420p 1 -b:v 200k -tile-columns 6
+# Every frame error resilient.
+make_vp9 vp9_error_resilient 96x64 yuv420p 1 -b:v 100k -error-resilient default
+# Segmentation with quantizer deltas, temporally predicted maps.
+make_vp9 vp9_segmentation 96x64 yuv420p 2 -b:v 100k -aq-mode 1 -frame-parallel 0
+# Cyclic refresh: a new segment map every frame.
+make_vp9 vp9_cyclic_refresh 96x64 yuv420p 1 -b:v 100k -aq-mode 3 -deadline realtime -cpu-used 8
+# A key frame with a new size halfway: 12 frames at 96x64, 12 at 128x96,
+# the second clip's packets appended to the first's with their
+# timestamps continued.
+if [[ ! -e vp9_resize.ivf ]]; then
+    first=$(mktemp --suffix=.ivf)
+    second=$(mktemp --suffix=.ivf)
+    vp9_encode "$first" 96x64 12 yuv420p 1 -b:v 100k
+    vp9_encode "$second" 128x96 12 yuv420p 1 -b:v 100k
+    python3 -I - "$first" "$second" vp9_resize.ivf <<'PYTHON'
+import struct
+import sys
+
+def packets(path):
+    data = open(path, "rb").read()
+    header, position, found = data[:32], 32, []
+    while position < len(data):
+        size, pts = struct.unpack_from("<IQ", data, position)
+        found.append((pts, data[position + 12:position + 12 + size]))
+        position += 12 + size
+    return header, found
+
+header, first = packets(sys.argv[1])
+_, second = packets(sys.argv[2])
+offset = first[-1][0] + 1
+joined = first + [(pts + offset, payload) for pts, payload in second]
+header = header[:24] + struct.pack("<I", len(joined)) + header[28:]
+with open(sys.argv[3], "wb") as output:
+    output.write(header)
+    for pts, payload in joined:
+        output.write(struct.pack("<IQ", len(payload), pts) + payload)
+PYTHON
+    rm -f "$first" "$second"
+    vp9_checks vp9_resize yuv420p
+fi

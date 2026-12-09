@@ -4737,3 +4737,20 @@ commit hashes here; `git log --oneline` has them.
 - Value forms found by testing: `LoopRestorationSize` is log2 less 5,
   CDEF secondary strengths as coded.
 - Every AV1 fixture decodes bit-exact against libdav1d (without grain).
+
+## P16.8c VP9 decode (jf-gpu)
+- `jf_gpu::vp9` (ADR 0053): our own uncompressed header parser
+  (`HeaderParser`, `FrameHeader`) and superframe split instead of
+  cros-codecs' (it panics on bad packets and misreads segmentation
+  features); `Vp9Stream`/`Vp9Picture`: one output per packet, nine DPB
+  slots, `UsePrevFrameMvs` by libvpx's rule.
+- `jf_gpu::Vp9Decoder`: Vulkan VP9 decode without a parameters object,
+  NV12 or P010; the device enables the `videoDecodeVP9` feature.
+- `vulkan::driver_quirks`: profiles a driver gets wrong are left out of
+  the capabilities and declined; RADV's 10-bit VP9 (every inter frame
+  wrong, ffmpeg's Vulkan decoder alike).
+- Fixtures (libvpx-vp9 through jellyfin-ffmpeg, IVF): `vp9_altref`,
+  `vp9_profile2`, `vp9_backward_adaptation`, `vp9_odd_size`,
+  `vp9_tiles`, `vp9_error_resilient`, `vp9_segmentation`,
+  `vp9_cyclic_refresh`, `vp9_resize`. Every 8-bit one decodes
+  bit-exact.

@@ -23,6 +23,7 @@ mod picture_colour;
 mod picture_id;
 mod tone_map_algorithm;
 mod video_colour;
+pub mod vp9;
 #[cfg(feature = "vulkan")]
 #[allow(unsafe_code)]
 mod vulkan;
@@ -77,5 +78,7 @@ pub use vulkan::PlaceboStage;
 pub use vulkan::ScaledFrame;
 #[cfg(feature = "vulkan")]
 pub use vulkan::VideoDevice;
+#[cfg(feature = "vulkan")]
+pub use vulkan::Vp9Decoder;
 #[cfg(feature = "vulkan")]
 pub use vulkan::probe;

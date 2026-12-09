@@ -185,3 +185,34 @@ pub fn packet_timestamps(name: &str) -> Vec<i64> {
     }
     timestamps
 }
+
+/// One packet of an IVF file.
+pub struct IvfPacket {
+    pub timestamp: u64,
+    pub data: Vec<u8>,
+}
+
+/// The packets of the fixture `name.ivf` (a 32-byte file header, then
+/// each packet's size and timestamp, little-endian, before its data).
+pub fn ivf_packets(name: &str) -> Vec<IvfPacket> {
+    let data = std::fs::read(fixture(name, "ivf")).expect("fixture stream");
+    assert_eq!(&data[..4], b"DKIF", "{name}: an IVF file");
+    let mut packets = Vec::new();
+    let mut position = 32;
+    while position < data.len() {
+        let size = u32::from_le_bytes(data[position..position + 4].try_into().expect("4 bytes"));
+        let timestamp = u64::from_le_bytes(
+            data[position + 4..position + 12]
+                .try_into()
+                .expect("8 bytes"),
+        );
+        let start = position + 12;
+        let end = start + usize::try_from(size).expect("a size");
+        packets.push(IvfPacket {
+            timestamp,
+            data: data[start..end].to_vec(),
+        });
+        position = end;
+    }
+    packets
+}

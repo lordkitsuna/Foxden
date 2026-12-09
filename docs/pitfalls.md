@@ -1352,6 +1352,22 @@ SQL were never affected.
   system libplacebo (`ldd`), and generate its references with that
   (ADR 0050). Jellyfin's `upscaler=none:downscaler=none` also changes
   chroma at sharp edges against the stage's default scalers.
+- RADV (Mesa 26.3) decodes every inter frame of 10-bit VP9 (profile 2)
+  wrong, ffmpeg's Vulkan decoder too; `vulkan::driver_quirks` declines
+  it (ADR 0053). To re-check a new Mesa: decode
+  `testdata/video/vp9_profile2.ivf` with an ffmpeg that has the Vulkan
+  hwaccel (`-init_hw_device vulkan=vk -hwaccel vulkan -hwaccel_device vk
+  -hwaccel_output_format vulkan`) and compare with jellyfin-ffmpeg's software decode (psnr
+  filter, or the fixture's framemd5); drop the entry once they match.
+- VP9 decode needs the `videoDecodeVP9` device feature enabled, not only
+  `VK_KHR_video_decode_vp9`.
+- cros-codecs' VP9 parser (0.0.6) panics on empty and short packets and
+  unchecked superframe sizes, and misreads segmentation feature values
+  (sign extension); jf-gpu parses VP9 headers itself (ADR 0053).
+- libvpx-vp9 through ffmpeg: alt-ref (hidden) frames need two passes
+  (`-auto-alt-ref` is ignored in one pass); two tile columns need a
+  width over 448; `-noautoscale` is an output option (before the output
+  file) and keeps a stream's size changes in framemd5 output.
 - Vulkan AV1 decode (RADV): `StdVideoAV1LoopRestoration::LoopRestorationSize`
   is log2 of the unit size less 5, not the size in samples (in samples
   every frame with loop restoration decodes wrong); CDEF secondary

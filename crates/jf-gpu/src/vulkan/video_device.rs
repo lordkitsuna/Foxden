@@ -10,10 +10,12 @@ use vulkanalia::vk;
 
 use crate::codec_profile::CodecDirection;
 use crate::codec_profile::CodecProfile;
+use crate::codec_profile::VideoCodec;
 use crate::gpu_capabilities::GpuCapabilities;
 use crate::gpu_error::GpuError;
 use crate::vulkan::capability_query;
 use crate::vulkan::device_choice::DeviceChoice;
+use crate::vulkan::driver_quirks;
 use crate::vulkan::vulkan_instance::VulkanInstance;
 
 /// The device extensions the pipeline enables when the device has them.
@@ -50,6 +52,7 @@ pub fn probe() -> Result<GpuCapabilities, GpuError> {
 pub struct VideoDevice {
     device: Device,
     capabilities: GpuCapabilities,
+    driver_id: vk::DriverId,
     physical: vk::PhysicalDevice,
     memory: vk::PhysicalDeviceMemoryProperties,
     decode_queue: Queue,
@@ -104,6 +107,7 @@ impl VideoDevice {
         Ok(Self {
             device,
             capabilities,
+            driver_id: choice.driver_id,
             physical: choice.physical,
             memory,
             decode_queue: Queue {
@@ -119,6 +123,11 @@ impl VideoDevice {
             queue_lock: Mutex::new(()),
             instance,
         })
+    }
+
+    /// Which driver runs the device.
+    pub(crate) fn driver_id(&self) -> vk::DriverId {
+        self.driver_id
     }
 
     pub(crate) fn device(&self) -> &Device {
@@ -223,11 +232,19 @@ fn capabilities(
     choice: &DeviceChoice,
 ) -> Result<GpuCapabilities, GpuError> {
     let mut codecs = Vec::new();
+    // VP9 decode needs its device feature as well.
+    let vp9 = has_vp9_decode_feature(instance, choice.physical);
     for direction in [CodecDirection::Decode, CodecDirection::Encode] {
         for profile in CodecProfile::ALL {
+            if profile.codec() == VideoCodec::Vp9 && !vp9 {
+                continue;
+            }
             let offered = capability_query::operation(direction, profile.codec())
                 .is_some_and(|operation| choice.operations.contains(operation));
             if !offered {
+                continue;
+            }
+            if driver_quirks::fault(choice.driver_id, direction, profile).is_some() {
                 continue;
             }
             if let Some(codec) = capability_query::capability(
@@ -247,6 +264,23 @@ fn capabilities(
         encode_queue_family: choice.encode_family,
         codecs,
     })
+}
+
+/// Whether the device offers the `videoDecodeVP9` feature.
+fn has_vp9_decode_feature(instance: &VulkanInstance, physical: vk::PhysicalDevice) -> bool {
+    use vulkanalia::vk::HasBuilder;
+    use vulkanalia::vk::InstanceV1_1;
+
+    let mut vp9 = vk::PhysicalDeviceVideoDecodeVP9FeaturesKHR::default();
+    let mut features = vk::PhysicalDeviceFeatures2::builder().push_next(&mut vp9);
+    // SAFETY: `physical` belongs to the instance; the chain lives for the
+    // call.
+    unsafe {
+        instance
+            .instance()
+            .get_physical_device_features2(physical, &mut features);
+    }
+    vp9.video_decode_vp9 == vk::TRUE
 }
 
 /// The device, with libplacebo's required features (timeline semaphores,
@@ -288,11 +322,17 @@ fn create_device(
         .timeline_semaphore(true)
         .host_query_reset(true);
     let mut vulkan13 = vk::PhysicalDeviceVulkan13Features::builder().synchronization2(true);
-    let info = vk::DeviceCreateInfo::builder()
+    // VP9 decode needs its feature as well as its extension.
+    let mut vp9 = vk::PhysicalDeviceVideoDecodeVP9FeaturesKHR::builder().video_decode_vp9(true);
+    let mut info = vk::DeviceCreateInfo::builder()
         .queue_create_infos(&queues)
         .enabled_extension_names(&names)
         .push_next(&mut vulkan12)
         .push_next(&mut vulkan13);
+    let vp9_extension = extensions.contains(&vk::KHR_VIDEO_DECODE_VP9_EXTENSION.name);
+    if vp9_extension && has_vp9_decode_feature(instance, choice.physical) {
+        info = info.push_next(&mut vp9);
+    }
     // SAFETY: `choice.physical` belongs to the instance; the families
     // exist with at least one queue; every named extension is offered by
     // the device; the features are core in Vulkan 1.2 (required of a 1.3

@@ -153,3 +153,15 @@ unsafe impl StdZeroedExt for video::StdVideoAV1GlobalMotion {}
 // SAFETY: a bindgen C struct of integers, integer newtypes, bitfield
 // units, arrays of these and raw pointers, all valid as zero.
 unsafe impl StdZeroedExt for video::StdVideoAV1FilmGrain {}
+// SAFETY: a bindgen C struct of integers, integer newtypes, bitfield
+// units, arrays of these and raw pointers, all valid as zero.
+unsafe impl StdZeroedExt for video::StdVideoDecodeVP9PictureInfo {}
+// SAFETY: a bindgen C struct of integers, integer newtypes, bitfield
+// units, arrays of these and raw pointers, all valid as zero.
+unsafe impl StdZeroedExt for video::StdVideoVP9ColorConfig {}
+// SAFETY: a bindgen C struct of integers, integer newtypes, bitfield
+// units, arrays of these and raw pointers, all valid as zero.
+unsafe impl StdZeroedExt for video::StdVideoVP9LoopFilter {}
+// SAFETY: a bindgen C struct of integers, integer newtypes, bitfield
+// units, arrays of these and raw pointers, all valid as zero.
+unsafe impl StdZeroedExt for video::StdVideoVP9Segmentation {}

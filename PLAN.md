@@ -1516,9 +1516,10 @@ image. Tests use tiny clips only (the GPU also runs the main model).
     from the sequence header, picture info from the frame header, NV12
     and P010 output, compared with jellyfin-ffmpeg's decode bit for bit;
     film grain declined or left to the stage (decided there).
-  - P16.8c VP9 (profile 0 and 2): stream state over cros-codecs' VP9
-    parser (superframes, hidden frames, reference slots) and Vulkan VP9
-    decode, bit-exact likewise.
+  - P16.8c VP9 (profile 0 and 2): stream state (superframes, hidden
+    frames, reference slots) over our own uncompressed header parser
+    (cros-codecs' panics and misreads segmentation, ADR 0053) and Vulkan
+    VP9 decode, bit-exact likewise; driver faults declined.
   - P16.8d GPU transcodes from AV1 and VP9 sources (jf-media), and the
     backend chain checks the device's AV1/VP9 decode; AV1 film grain
     applied by the libplacebo stage from the frame's parameters (the

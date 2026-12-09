@@ -15,6 +15,8 @@ pub(crate) struct DeviceChoice {
     pub(crate) physical: vk::PhysicalDevice,
     pub(crate) device_name: String,
     pub(crate) driver: String,
+    /// Which driver it is, for its known faults (`driver_quirks`).
+    pub(crate) driver_id: vk::DriverId,
     pub(crate) decode_family: u32,
     pub(crate) encode_family: Option<u32>,
     /// A family with graphics, compute and transfer: reading frames
@@ -116,6 +118,7 @@ impl DeviceChoice {
                 driver.driver_name.to_string_lossy(),
                 driver.driver_info.to_string_lossy()
             ),
+            driver_id: driver.driver_id,
             decode_family: decode.index,
             encode_family: encode.map(|encode| encode.index),
             general_family: general.index,

@@ -791,11 +791,17 @@ P16.8b decodes AV1 on the GPU (ADR 0052): `jf_gpu::Av1Decoder`, Main
 to NV12 and Main 10 to P010, without film grain (the stage applies it
 in P16.8d); every AV1 fixture decodes bit-exact against libdav1d.
 Declined: frame ids, superres, frame size changes.
+P16.8c decodes VP9 on the GPU (ADR 0053): `jf_gpu::vp9::Vp9Stream`
+over our own uncompressed header parser and superframe split, and
+`jf_gpu::Vp9Decoder` (profile 0 to NV12, profile 2 to P010). Every 8-bit
+VP9 fixture decodes bit-exact. RADV decodes 10-bit VP9 inter frames
+wrong, so `vulkan::driver_quirks` keeps profile 2 off the GPU there.
 
 ## Next
-P16.8c, VP9 decode on the GPU (profiles 0 and 2: stream state over
-cros-codecs' VP9 parser, Vulkan `VK_KHR_video_decode_vp9`), then P16.8d
-(GPU transcodes from AV1 and VP9, AV1 film grain in the stage).
+P16.8d: GPU transcodes from AV1 and VP9 sources (jf-media), the
+backend chain checking the device's AV1/VP9 decode, AV1 film grain
+applied by the libplacebo stage, AV1 HDR metadata OBUs for tone
+mapping.
 Phase 16 runs on the user's Arch Linux laptop (AMD
 APU) in a terminal session there (one session at a time on `main`;
 docs/dev-environment.md, "Laptop").

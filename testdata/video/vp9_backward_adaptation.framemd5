@@ -1,0 +1,34 @@
+#format: frame checksums
+#version: 2
+#hash: MD5
+#software: Lavf61.7.103
+#tb 0: 1/24
+#media_type 0: video
+#codec_id 0: rawvideo
+#dimensions 0: 96x64
+#sar 0: 0/1
+#stream#, dts,        pts, duration,     size, hash
+0,          0,          0,        1,     9216, e2a6b70f67eb401d5cc21dfad776f463
+0,          1,          1,        1,     9216, a3ed8fdb43359a3ecdab86fd4ec65b6e
+0,          2,          2,        1,     9216, 61e70a760e029ade1e0d07c1973efb8d
+0,          3,          3,        1,     9216, 346fb7940a515a9d3b47c416b1faefd6
+0,          4,          4,        1,     9216, 110548e157421e26f6781627d524f006
+0,          5,          5,        1,     9216, 49e5f29d182ad98888361de8d7ae60b1
+0,          6,          6,        1,     9216, 8f452dbd1ef19343d75af7ecdf1d2a63
+0,          7,          7,        1,     9216, 0e39e7df0829f9e3da864996f0175521
+0,          8,          8,        1,     9216, 6cbaf2105f7968155a86576822ad775b
+0,          9,          9,        1,     9216, 8c0310f6965758fcfcc73a5f64550544
+0,         10,         10,        1,     9216, f88d7085e8fa322211c37c53e653158a
+0,         11,         11,        1,     9216, 9d3d0bf2e411d229f75f510e119b76b0
+0,         12,         12,        1,     9216, d55e0326196124a9c5a7dbff7504e779
+0,         13,         13,        1,     9216, 0b530dbbd06d2e725628ae10440c4034
+0,         14,         14,        1,     9216, 7e046e3e2aa27d637f912e304e9e82e0
+0,         15,         15,        1,     9216, a2781b905039549ec6b2db5771cbddb3
+0,         16,         16,        1,     9216, 8972665247e9e21244fb5cea8c332cdf
+0,         17,         17,        1,     9216, 9c6e867aa47d22931ed9cddcfab3e69f
+0,         18,         18,        1,     9216, da12cc0c30c493c38b7ebe54ced39132
+0,         19,         19,        1,     9216, 97e3ee70bd3d1808ab463fa70b4ea50b
+0,         20,         20,        1,     9216, 2fcc9375b47ee957ea5d2f32c0bacc8c
+0,         21,         21,        1,     9216, 74df57087a250e95035c71e2e5edac1e
+0,         22,         22,        1,     9216, 7d3f14288afb24d10b9963f06577ac35
+0,         23,         23,        1,     9216, f46c0fa820e7040216e04ec23c1800c3

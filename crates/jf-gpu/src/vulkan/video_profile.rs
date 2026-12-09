@@ -61,6 +61,21 @@ impl VideoProfile<vk::VideoDecodeAV1ProfileInfoKHR> {
     }
 }
 
+impl VideoProfile<vk::VideoDecodeVP9ProfileInfoKHR> {
+    /// VP9 decode, 4:2:0 in `format`: profile 0 for 8 bits, 2 for 10.
+    pub(crate) fn vp9_decode(format: PictureFormat) -> Self {
+        let std_profile = match format {
+            PictureFormat::Nv12 => video::STD_VIDEO_VP9_PROFILE_0,
+            PictureFormat::P010 => video::STD_VIDEO_VP9_PROFILE_2,
+        };
+        let codec = vk::VideoDecodeVP9ProfileInfoKHR {
+            std_profile,
+            ..Default::default()
+        };
+        Self::new(codec, vk::VideoCodecOperationFlagsKHR::DECODE_VP9, format)
+    }
+}
+
 impl VideoProfile<vk::VideoEncodeH264ProfileInfoKHR> {
     /// H.264 encode, 8-bit 4:2:0, for `profile_idc`.
     pub(crate) fn h264_encode(profile_idc: video::StdVideoH264ProfileIdc) -> Self {
