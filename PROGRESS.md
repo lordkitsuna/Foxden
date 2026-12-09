@@ -695,11 +695,14 @@ own dither, ADR 0040 notes; enabled). P17.3b adds the DTS core through
 `oxideav-dts` (97 to 121 dB, enabled; DTS-HD decodes as its core). P17.3
 is done. P17.4 is split into a and b. P17.4a adds the FLAC encoder
 (`jf_audio::FlacEncoder` over `flacenc`, 16 or 24 bits; round trips
-bit-exact, enabled); `EncoderConfig` gains `bits_per_sample`.
+bit-exact, enabled); `EncoderConfig` gains `bits_per_sample`. P17.4b adds
+the Opus encoder for mono and stereo (`jf_audio::NativeOpusEncoder` over
+`opus-pure`, libopus's default settings; within 1 dB of jellyfin-ffmpeg's
+libopus, enabled; surround declined) and Ogg files for the harness
+(`jf_audio::write_ogg_opus`). P17.4 is done.
 
 ## Next
-P17.4b: the Opus encoder with `opus-pure` and an Ogg file for the harness
-(PLAN). The user is setting up
+P17.5: the AAC-LC encoder (`oxideav-aac`, PLAN; split it if needed). The user is setting up
 their Arch Linux laptop (AMD APU) for Phase 16, which runs there in a
 terminal session; Phase 17 runs here meanwhile, one session at a time
 on `main`.

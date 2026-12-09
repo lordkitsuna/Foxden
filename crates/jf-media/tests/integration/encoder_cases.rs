@@ -1,7 +1,8 @@
 //! The encoder harness (P17.1c1, ADR 0040): the native PCM encoder comes
 //! back bit-exact through jellyfin-ffmpeg, a lossy encoder is measured
 //! against jellyfin-ffmpeg's own (here an encoder that is jellyfin-ffmpeg,
-//! so it matches) and its bit rate checked, and altered output fails.
+//! so it matches) and its bit rate checked, altered output fails, and
+//! what no native encoder makes is reported as such.
 //! Skipped without jellyfin-ffmpeg.
 
 use std::path::Path;
@@ -167,14 +168,15 @@ fn altered_and_missing_encoders() {
         matches!(&coarse, EncoderOutcome::Failed { reason, .. } if reason.contains("not bit-exact")),
         "{coarse:?}"
     );
-    let opus = EncoderCase {
+    // The native Opus encoder declines surround, which stays on ffmpeg.
+    let surround = EncoderCase {
         codec: AudioCodec::Opus,
-        spec: AudioSpec::new(48_000, 2),
-        bit_rate: Some(128_000),
+        spec: AudioSpec::new(48_000, 6),
+        bit_rate: Some(256_000),
         seconds: 1,
     };
     assert_eq!(
-        opus.run(&ffmpeg, &jf_audio::open_encoder, scratch.path()),
+        surround.run(&ffmpeg, &jf_audio::open_encoder, scratch.path()),
         EncoderOutcome::Unsupported
     );
 }

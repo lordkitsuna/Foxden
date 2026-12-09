@@ -22,7 +22,7 @@ cases pass; "none" means no native codec yet.
 | flac | enabled | enabled |
 | alac | enabled | untested |
 | vorbis | fails | untested |
-| opus | enabled | none |
+| opus | enabled | enabled |
 
 ## Decoders
 
@@ -97,7 +97,7 @@ encoder at the same bit rate.
 | pcm_f32le | 1 | 48000 |  | passes | bit-exact | | |
 | flac | 2 | 48000 |  | passes | bit-exact | | |
 | flac | 6 | 48000 |  | passes | bit-exact | | |
-| opus | 2 | 48000 | 128 kbit/s | no native encoder | | | |
+| opus | 2 | 48000 | 128 kbit/s | passes | 24.7 dB | 24.6 dB | 138 kbit/s |
 | opus | 6 | 48000 | 256 kbit/s | no native encoder | | | |
 | aac | 2 | 48000 | 128 kbit/s | no native encoder | | | |
 | aac | 6 | 48000 | 384 kbit/s | no native encoder | | | |

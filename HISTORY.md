@@ -4399,3 +4399,15 @@ commit hashes here; `git log --oneline` has them.
 - The stereo and 5.1 harness cases come back bit-exact through
   jellyfin-ffmpeg: FLAC encoding enabled. A unit test round-trips 24-bit
   through the native FLAC decoder.
+
+## P17.4b Opus encoder
+- jf-audio `NativeOpusEncoder` over `opus-pure`: 20 ms packets,
+  complexity 10 and unconstrained VBR as ffmpeg's libopus encoder, the
+  last packet padded with silence, packet times starting at minus the
+  pre-skip; the OpusHead (extradata) serialised here. Mono and stereo
+  only: opus-pure's surround encoder (even bit split, no LFE mode) was
+  4 dB below libopus at 25 % more bits on 5.1.
+- `write_ogg_opus` (opus-pure's `OggOpusWriter`); jf-media
+  `ElementaryFile` writes Opus as Ogg.
+- Stereo passes (24.7 dB, libopus 24.6 dB, 138 kbit/s for 128): Opus
+  encoding enabled. P17.4 is done.

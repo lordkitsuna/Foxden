@@ -1216,4 +1216,13 @@ SQL were never affected.
   order (`channel_order::dts_offsets`). DTS-HD extensions are ignored, so
   a DTS-HD MA stream decodes as its lossy core; there is no DTS-HD clip
   to check that (jellyfin-ffmpeg cannot encode one).
+- Opus encoding (`NativeOpusEncoder`, `opus-pure`): set as ffmpeg's
+  libopus encoder is by default (complexity 10, unconstrained VBR;
+  opus-pure's own defaults, 9 and constrained VBR, came out 1 dB worse).
+  Stereo reaches 24.7 dB against libopus's 24.6 dB at 138 kbit/s for a
+  128 kbit/s target. opus-pure's surround encoder splits the bit rate
+  evenly with no LFE mode (libopus allocates for surround), giving 4 dB
+  less at 25 % more bits on 5.1, so more than two channels are declined.
+  The OpusHead is serialised by us (opus-pure's is crate-private);
+  `write_ogg_opus` rebuilds the header for its Ogg writer.
 

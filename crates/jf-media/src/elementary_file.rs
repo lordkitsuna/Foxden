@@ -1,8 +1,7 @@
 //! `ElementaryFile`: an encoder's packets as a file jellyfin-ffmpeg reads,
 //! for the encoder harness (ADR 0040): WAV for little-endian PCM, ADTS for
 //! AAC, a native FLAC stream, and the codecs that frame themselves (AC-3,
-//! E-AC-3, MP3, MP2, DTS, TrueHD, MLP) back to back. Codecs that need Ogg
-//! or MP4 get them with their encoders.
+//! E-AC-3, MP3, MP2, DTS, TrueHD, MLP) back to back, and Ogg for Opus.
 
 use jf_audio::AudioCodec;
 use jf_audio::AudioSpec;
@@ -64,7 +63,11 @@ impl ElementaryFile {
             AudioCodec::Dts => file("dts", joined()),
             AudioCodec::TrueHd => file("truehd", joined()),
             AudioCodec::Mlp => file("mlp", joined()),
-            AudioCodec::Alac | AudioCodec::Vorbis | AudioCodec::Opus => {
+            AudioCodec::Opus => file(
+                "ogg",
+                jf_audio::write_ogg_opus(extradata, frames).map_err(|error| error.to_string())?,
+            ),
+            AudioCodec::Alac | AudioCodec::Vorbis => {
                 Err(format!("no file is written for {codec} yet"))
             }
         }
@@ -142,8 +145,10 @@ mod tests {
     #[test]
     fn some_codecs_have_no_file_yet() {
         let spec = AudioSpec::new(48_000, 2);
+        let vorbis = ElementaryFile::from_frames(AudioCodec::Vorbis, spec, &[], &[]);
+        assert!(vorbis.is_err(), "no Vorbis file");
         let opus = ElementaryFile::from_frames(AudioCodec::Opus, spec, &[], &[]);
-        assert!(opus.is_err(), "Opus needs Ogg");
+        assert!(opus.is_err(), "Opus needs its header");
         let big_endian =
             ElementaryFile::from_frames(AudioCodec::Pcm(PcmEncoding::S16Be), spec, &[], &[]);
         assert!(big_endian.is_err(), "WAV is little-endian");
