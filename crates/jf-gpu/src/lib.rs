@@ -5,8 +5,10 @@
 
 mod codec_capability;
 mod codec_profile;
+mod decode_error;
 mod gpu_capabilities;
 mod gpu_error;
+pub mod h264;
 #[cfg(not(feature = "vulkan"))]
 mod not_built_in;
 #[cfg(feature = "vulkan")]
@@ -19,6 +21,7 @@ pub use codec_capability::Extent;
 pub use codec_profile::CodecDirection;
 pub use codec_profile::CodecProfile;
 pub use codec_profile::VideoCodec;
+pub use decode_error::DecodeError;
 pub use gpu_capabilities::GpuCapabilities;
 pub use gpu_error::GpuError;
 #[cfg(not(feature = "vulkan"))]

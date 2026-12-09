@@ -1278,3 +1278,13 @@ SQL were never affected.
 - `pl_vulkan_import` needs a device with graphics, compute and transfer
   queues and libplacebo's required features; jf-gpu's `VideoDevice`
   (P16.1) has only video queues, so P16.4 extends it.
+- cros-codecs (ADR 0043): `Nalu::next` takes the rest of the buffer as
+  the last NAL unit, so `H264Stream::push` wants whole NAL units; its
+  `Dpb` has no "needed for output" getter, but a bumped entry's
+  `decoded_frame` is `None`, which is what `free_slot` reads. Its
+  picture order count type 1 is wrong (whole cycle summed); ours follows
+  8-9. A new picture starts at `first_mb_in_slice == 0` or at an SPS,
+  PPS, SEI or access unit delimiter.
+- x264 at small sizes with `+ildct+ilme` codes MBAFF frames
+  (`frame_mbs_only_flag` 0) rather than field pictures; the interlaced
+  fixture checks the decline on the SPS.

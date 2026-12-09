@@ -101,3 +101,7 @@ web-sys = { workspace = true, features = [
 # Awaiting the browser's fetch in islands (compiled on the server too).
 wasm-bindgen-futures = { workspace = true }
 
+
+[dev-dependencies]
+# The unit tests read JSON without the `ssr` feature too.
+serde_json = { workspace = true }

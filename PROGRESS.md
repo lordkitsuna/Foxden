@@ -716,10 +716,16 @@ build time over the system libplacebo (7.349 or newer, found with
 pkg-config), C enums as newtypes, and owning wrappers `PlaceboLog`
 (into `tracing`), `PlaceboVulkan` (a libplacebo-made device for now)
 and `Renderer`. jf-gpu starts using it in P16.4.
+P16.3 is split into a and b in PLAN.md. P16.3a adds `jf_gpu::h264`
+(ADR 0043): `H264Stream` over cros-codecs' parser and DPB yields
+`Decode` and `Output` events (slices, order counts, references with DPB
+slots), checked on the CPU against jellyfin-ffmpeg's output order for
+the fixtures in `testdata/video` (`scripts/gen-video-fixtures.sh`).
 
 ## Next
-P16.3, H.264 decode through Vulkan Video (split it first): SPS/PPS/slice
-parsing, DPB management, decode to Vulkan images. Phase 16 runs on the user's Arch Linux laptop (AMD
+P16.3b, Vulkan decode following `H264Stream`'s events: session and
+parameters objects, NV12 DPB and output images, bitstream buffer,
+commands; frames read back and compared with the fixtures' framemd5. Phase 16 runs on the user's Arch Linux laptop (AMD
 APU) in a terminal session there (one session at a time on `main`;
 docs/dev-environment.md, "Laptop").
 Phase 17 still open: P17.6 (text subtitle renderer) and P17.7 (native

@@ -132,6 +132,10 @@ it. List them again with `vulkaninfo | grep -oE 'VK_KHR_video[a-z0-9_]*'
   Run that target with `RUST_TEST_THREADS=8` (faster, too): `cargo test
   --workspace --exclude jf-server`, then `RUST_TEST_THREADS=8 cargo test
   -p jf-server`.
+  Without jf-server in the build, jf-web compiles without its `ssr`
+  feature, so a crate's tests must not lean on a dependency another
+  member's features switch on (jf-web's tests got `serde_json` as a
+  dev-dependency for this).
 - The laptop has no git identity. Commit as the project always has,
   without changing the git configuration: `git -c user.name=Claude -c
   user.email=noreply@anthropic.com commit ...`.

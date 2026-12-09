@@ -57,6 +57,8 @@ base64 = "0.22.1"
 bindgen = { version = "0.73.2", default-features = false, features = ["runtime"] }
 cargo_metadata = "0.23.1"
 encoding_rs = "0.8.44"
+# Video bitstream parsers and DPB helpers, `codec` module only (PLAN P16.3).
+cros-codecs = { version = "0.0.6", default-features = false }
 criterion = { version = "0.8.2", default-features = false, features = ["async_tokio", "cargo_bench_support"] }
 flate2 = "1.1.10"
 clap = { version = "4.6.8", features = ["derive", "env"] }

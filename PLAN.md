@@ -1447,6 +1447,22 @@ image. Tests use tiny clips only (the GPU also runs the main model).
   import, `pl_render_image`, tone mapping, overlays), minimal safe wrapper.
 - P16.3 H.264 decode: SPS/PPS/slice parsing, DPB management, decode to
   Vulkan images (a/b).
+  - P16.3a Stream state (CPU only): cros-codecs (BSD-3, `codec` module
+    only, no features) parses SPS/PPS/slice headers and provides the DPB
+    building blocks; jf-gpu's own decode loop (cros-codecs' stateless
+    decoder as reference) computes POC and frame numbers, marks and
+    bumps references and yields per picture what Vulkan Video needs (std
+    picture info, references with their DPB slots, slice offsets) plus
+    the output order. Progressive only: interlaced streams are declined
+    (next backend). Fixtures: tiny Annex B streams from jellyfin-ffmpeg
+    (`scripts/gen-video-fixtures.sh`, Baseline, High with B-frames and
+    several references, several slices, CAVLC and CABAC, a cropped size,
+    an interlaced one to decline)
+    with ffmpeg's per-frame checksums.
+  - P16.3b Vulkan decode: session and parameters objects, DPB and
+    output images (NV12), bitstream buffer, command recording and
+    synchronisation; decoded frames read back and compared with
+    jellyfin-ffmpeg's decode bit for bit.
 - P16.4 libplacebo stage: scale + colour conversion of decoded images.
 - P16.5 H.264 encode: session, rate control (CBR/VBR), bitstream output into
   the HLS packager. **Milestone M6:** H.264 → H.264 GPU transcode end to end.

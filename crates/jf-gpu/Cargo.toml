@@ -16,6 +16,7 @@ default = ["vulkan"]
 vulkan = ["dep:vulkanalia"]
 
 [dependencies]
+cros-codecs = { workspace = true }
 thiserror = { workspace = true }
 vulkanalia = { workspace = true, optional = true }
 

@@ -4483,3 +4483,25 @@ commit hashes here; `git log --oneline` has them.
 - jf-server's integration tests run with 8 test threads on the 16-thread
   laptop: on 16 they sometimes timed out waiting for sqlx's shared test
   connections (docs/dev-environment.md).
+
+## P16.3a H.264 stream state (jf-gpu, CPU only)
+- PLAN splits P16.3 into a (stream state) and b (Vulkan decode).
+- `jf_gpu::h264::H264Stream` (ADR 0043): parameter sets and slice headers
+  through cros-codecs' parser, our own picture order counts (types 0-2),
+  reference marking (sliding window and MMCOs over cros-codecs' `Dpb`),
+  bumping and output (C.4). It emits `StreamEvent::Decode` (an
+  `H264Picture`: slices with start codes and their offsets, order
+  counts, frame_num, IDR id, references with their DPB slots) and
+  `StreamEvent::Output`. Declines interlaced coding, data partitioning,
+  frame_num gaps, non-4:2:0 chroma and high bit depths
+  (`jf_gpu::DecodeError`).
+- Fixtures: `scripts/gen-video-fixtures.sh` makes seven tiny Annex B
+  clips with jellyfin-ffmpeg (Baseline, B-pyramid with four references,
+  four slices, CAVLC with weighted prediction, cropped, open GOP,
+  interlaced) with their decode-order pts and framemd5 in
+  `testdata/video/`. Tests check the output order against the pts and
+  that no slot is overwritten before output.
+- Installed in the workspace: `cros-codecs` 0.0.6 (default features off).
+- jf-web's unit tests had `serde_json` only through the `ssr` feature
+  that jf-server switches on; now a dev-dependency, so they build when
+  jf-server's tests run separately.
