@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<movie>
+  <title>Sintel</title>
+  <year>2010</year>
+  <mpaa>PG-13</mpaa>
+  <genre>Animation</genre>
+  <uniqueid type="tmdb" default="true">45745</uniqueid>
+  <actor><name>Fixture Actor</name><role>Guard</role><order>0</order></actor>
+</movie>

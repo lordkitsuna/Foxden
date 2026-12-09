@@ -28,6 +28,7 @@ jf-core = { path = "../jf-core" }
 jf-db = { path = "../jf-db" }
 jf-gpu = { path = "../jf-gpu", default-features = false }
 jf-images = { path = "../jf-images" }
+jf-import = { path = "../jf-import" }
 jf-library = { path = "../jf-library" }
 jf-web = { path = "../jf-web", features = ["ssr"] }
 tokio = { workspace = true }

@@ -5105,3 +5105,28 @@ commit hashes here; `git log --oneline` has them.
   segments; the no-backend test asks for MP3.
 - A listening comparison by the user found no audible difference
   between the native AAC and ffmpeg's at 128 and 192 kbit/s.
+
+## P18.1 Importer fixture and source (jf-import, jf-server)
+- `scripts/gen-jellyfin-fixture.py` runs the official Jellyfin 10.11.11
+  container (Podman, no network) over a small library built from
+  `testdata/media` with NFO files (three movies, a series of two
+  seasons, an album), drives it through its API (wizard, an admin and a
+  restricted viewer, three libraries, a scan, played/favourite/resume
+  marks, a rating, a shared playlist, a collection, an edited and locked
+  item, uploaded poster and profile images, an API key, display
+  preferences) and keeps `testdata/jellyfin-10.11/` (program data
+  without logs, the media, and each user's API answers for later
+  comparison). Image pulled: `docker.io/jellyfin/jellyfin:10.11.11`.
+- New L3 crate `jf-import` (ADR 0059) with `rusqlite` 0.43 (bundled
+  SQLite, MIT): `JellyfinSource` reads a private copy of `jellyfin.db`
+  (with its WAL), checks the migration history (required moves out of
+  the legacy databases; unknown migrations mean a newer Jellyfin),
+  learns the old program data path from the root folder and builds a
+  `PathMap` (longest prefix; Jellyfin's virtual prefixes and Windows
+  paths case-insensitive, Windows separators turned to `/`; `--map
+  old=new` for moved folders; a separate `MetadataPath` from
+  `system.xml`). `SourceReport` counts tables, item types and
+  libraries.
+- `jellyfin-rs import <program data> [--config-dir] [--map old=new]...
+  --dry-run` prints the report; the import itself arrives with the
+  following steps.

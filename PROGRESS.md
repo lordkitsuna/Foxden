@@ -840,9 +840,12 @@ jellyfin-ffmpeg exactly on the fixtures.
 ## Next
 Phase 18 (importer) is split into P18.1-P18.6 in PLAN.md (ADR 0059:
 import an already-migrated Jellyfin 10.11 program data folder into an
-empty database, keeping Jellyfin's ids). Next: P18.1, the fixture made
-by the official Jellyfin 10.11.11 container and the `jf-import` source
-reader. The oxideav-aac encoder improvements run in a separate session
+empty database, keeping Jellyfin's ids). P18.1 adds the fixture
+(`testdata/jellyfin-10.11/`, made by the official 10.11.11 container,
+`scripts/gen-jellyfin-fixture.py`), the `jf-import` crate's
+`JellyfinSource` (private database copy, migration check, `PathMap`) and
+`jellyfin-rs import ... --dry-run`. Next: P18.2, configuration and
+libraries. The oxideav-aac encoder improvements run in a separate session
 (handoff in `.agent-tmp/`); this one only moves off the pinned commit
 once upstream releases.
 Phase 17 is done. P17.7e encodes

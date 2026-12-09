@@ -1,0 +1,16 @@
+[package]
+name = "jf-import"
+description = "One-time import of a Jellyfin 10.11 installation (L3, ADR 0059)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+jf-library = { path = "../jf-library" }
+rusqlite = { workspace = true }
+tempfile = { workspace = true }
+thiserror = { workspace = true }

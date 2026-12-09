@@ -1,0 +1,27 @@
+﻿<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+<Item>
+  <ContentRating>G</ContentRating>
+  <Added>12/09/2026 21:39:56</Added>
+  <LockData>false</LockData>
+  <LocalTitle>Fixture Set</LocalTitle>
+  <DisplayOrder>PremiereDate</DisplayOrder>
+  <ProductionYear>1995</ProductionYear>
+  <Genres>
+    <Genre>Crime</Genre>
+    <Genre>Drama</Genre>
+    <Genre>Animation</Genre>
+    <Genre>Comedy</Genre>
+  </Genres>
+  <Studios>
+    <Studio>Fixture Studio</Studio>
+    <Studio />
+  </Studios>
+  <CollectionItems>
+    <CollectionItem>
+      <Path>/media/movies/Heat (1995)/Heat (1995).mkv</Path>
+    </CollectionItem>
+    <CollectionItem>
+      <Path>/media/movies/Big Buck Bunny (2008)/Big Buck Bunny (2008).mp4</Path>
+    </CollectionItem>
+  </CollectionItems>
+</Item>

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<tvshow>
+  <title>Fixture Show</title>
+  <year>2020</year>
+  <plot>A fixture series.</plot>
+  <genre>Comedy</genre>
+  <status>Continuing</status>
+  <uniqueid type="tvdb" default="true">123456</uniqueid>
+</tvshow>

@@ -1,0 +1,36 @@
+//! Shared helpers: the Jellyfin 10.11.11 fixture
+//! (`scripts/gen-jellyfin-fixture.py`).
+
+use std::fs;
+use std::path::Path;
+use std::path::PathBuf;
+
+/// `testdata/jellyfin-10.11`.
+pub fn fixture() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/jellyfin-10.11")
+}
+
+/// The fixture's program data folder (the container's `/config`).
+pub fn program_data() -> PathBuf {
+    fixture().join("program-data")
+}
+
+/// A copy of the fixture's program data folder in `folder`, to alter.
+pub fn copy_program_data(folder: &Path) -> PathBuf {
+    let target = folder.join("program-data");
+    copy_tree(&program_data(), &target);
+    target
+}
+
+fn copy_tree(from: &Path, to: &Path) {
+    fs::create_dir_all(to).expect("create a folder");
+    for entry in fs::read_dir(from).expect("read a folder") {
+        let entry = entry.expect("an entry");
+        let target = to.join(entry.file_name());
+        if entry.path().is_dir() {
+            copy_tree(&entry.path(), &target);
+        } else {
+            fs::copy(entry.path(), &target).expect("copy a file");
+        }
+    }
+}

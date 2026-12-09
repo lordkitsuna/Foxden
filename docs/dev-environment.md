@@ -59,6 +59,11 @@ pg_isready -h 127.0.0.1 -p 5419 || pg_dev_start
   of release `v7.1.4-3` from github.com/jellyfin/jellyfin-ffmpeg, unpacked
   into `/home/claude/tools/jellyfin-ffmpeg`. `scripts/gen-probe-fixtures.sh
   /home/claude/tools/jellyfin-ffmpeg` regenerates the probe fixtures.
+- Jellyfin 10.11.11 (importer fixture, Phase 18): the official image
+  `docker.io/jellyfin/jellyfin:10.11.11` in Podman (rootless is enough).
+  `scripts/gen-jellyfin-fixture.py` runs it without a network over a
+  small library and rewrites `testdata/jellyfin-10.11/` (user ids, dates
+  and image names change on every run).
 - ffmpeg 7.1 sources for reading (not building): fetch single files from
   `raw.githubusercontent.com/FFmpeg/FFmpeg/n7.1/<path>` into
   `.agent-tmp/ffsrc/`.

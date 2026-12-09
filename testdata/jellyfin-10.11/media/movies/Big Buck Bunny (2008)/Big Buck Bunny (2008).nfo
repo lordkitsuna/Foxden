@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<movie>
+  <title>Big Buck Bunny</title>
+  <year>2008</year>
+  <mpaa>G</mpaa>
+  <genre>Animation</genre>
+  <genre>Comedy</genre>
+  <uniqueid type="tmdb" default="true">10378</uniqueid>
+</movie>

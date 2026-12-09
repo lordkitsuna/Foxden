@@ -1,10 +1,13 @@
 //! Server binary: wiring, startup, scheduled tasks (L5).
 
+mod import_options;
 mod logging;
 mod shutdown_signal;
 mod startup_options;
 mod task_supervisor;
 
+use std::env;
+use std::ffi::OsString;
 use std::net::Ipv4Addr;
 use std::net::SocketAddr;
 use std::time::Duration;
@@ -27,6 +30,7 @@ use tokio::net::TcpListener;
 use tokio::net::UnixListener;
 use tokio_util::sync::CancellationToken;
 
+use crate::import_options::ImportOptions;
 use crate::logging::LogPruning;
 use crate::startup_options::StartupOptions;
 use crate::task_supervisor::TaskSupervisor;
@@ -34,6 +38,13 @@ use crate::task_supervisor::TaskSupervisor;
 const SHUTDOWN_GRACE: Duration = Duration::from_secs(30);
 
 fn main() -> anyhow::Result<()> {
+    let arguments: Vec<OsString> = env::args_os().collect();
+    if arguments
+        .get(1)
+        .is_some_and(|argument| argument == "import")
+    {
+        return ImportOptions::parse_from(&arguments[1..]).run();
+    }
     let restart = tokio::runtime::Runtime::new()
         .context("starting the async runtime")?
         .block_on(run())?;

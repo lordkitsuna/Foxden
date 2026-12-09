@@ -1623,3 +1623,30 @@ SQL were never affected.
   the start (7 dB in a block), so a test relative to it hides damage
   there; the AAC case has an absolute floor too.
 
+## Importing Jellyfin (jf-import, Phase 18)
+- `jellyfin.db` (EF Core on SQLite), as Jellyfin 10.11.11 writes it:
+  GUIDs are uppercase "D" text (`2CC01668-0B93-...`), dates are UTC text
+  `yyyy-MM-dd HH:mm:ss.FFFFFFF` with trailing zeros dropped
+  (`...33.602159`), booleans 0/1, enums integers. Guids Jellyfin
+  formats itself differ: `OwnerId` is lowercase, the `Data` JSON uses
+  "N" (no dashes).
+- The database runs in WAL mode. A clean shutdown leaves no `-wal`, but
+  any reader (even read-only, even Python's `mode=ro`) creates
+  `-wal`/`-shm` beside it; the importer reads a private copy, and
+  one-off peeks at the fixture use `immutable=1`.
+- The root folder (`AggregateFolder`) stores `<program data>/root` as
+  Jellyfin saw it (`/config/root` in the container), unvirtualized; the
+  importer takes the old program data path from it. `%AppDataPath%` is
+  `<program data>/data`, `%MetadataPath%` the metadata folder
+  (`system.xml` `MetadataPath`, else `<program data>/metadata`); both
+  are replaced case-insensitively, as Jellyfin does.
+- `__EFMigrationsHistory` lists schema and code migrations alike
+  (`<yyyyMMddHHmmss>_<Name>`): 71 in 10.11.11. The importer requires the
+  moves out of the legacy databases and refuses unknown names (a newer
+  Jellyfin).
+- Every 10.11 database has a `PLACEHOLDER` row
+  (`00000000-0000-0000-0000-000000000001`) holding detached user data;
+  it is not an item.
+- In the fixture run, `GET /Shows/{id}/Episodes` answered no episodes
+  for a series of plain `S01E01` files right after the scan; `/Items`
+  with `includeItemTypes=Episode` lists them.

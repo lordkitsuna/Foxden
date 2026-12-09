@@ -109,6 +109,25 @@ const LAYERS: &[Layer] = &[
         ],
     ),
     row(
+        "jf-import",
+        "L3",
+        &[
+            "jf-core",
+            "jf-naming",
+            "jf-probe",
+            "jf-images",
+            "jf-audio",
+            "jf-placebo-sys",
+            "jf-gpu",
+            "jf-ass",
+            "jf-db",
+            "jf-auth",
+            "jf-library",
+            "jf-media",
+            "jf-providers",
+        ],
+    ),
+    row(
         "jf-api",
         "L4",
         &[
@@ -147,6 +166,7 @@ const LAYERS: &[Layer] = &[
             "jf-library",
             "jf-media",
             "jf-providers",
+            "jf-import",
             "jf-api",
             "jf-web",
         ],
