@@ -1505,7 +1505,22 @@ image. Tests use tiny clips only (the GPU also runs the main model).
     configured algorithm (jf-media).
   - P16.7c Dolby Vision profile 8 sources as their HDR10/HLG base layer
     (or with RPU reshaping where libplacebo can apply it).
-- P16.8 AV1 and VP9 decode.
+- P16.8 AV1 and VP9 decode. (a/b/c/d)
+  - P16.8a AV1 stream state (jf-gpu, CPU only): `jf_gpu::av1` over
+    cros-codecs' AV1 parser (OBUs, sequence and frame headers, tile
+    groups), the eight reference frame slots mapped to DPB slots, hidden
+    frames and `show_existing_frame` for the output order; checked
+    against jellyfin-ffmpeg's output on `testdata/video` AV1 fixtures
+    (SVT-AV1).
+  - P16.8b Vulkan AV1 decode (Main, 8 and 10 bits): session parameters
+    from the sequence header, picture info from the frame header, NV12
+    and P010 output, compared with jellyfin-ffmpeg's decode bit for bit;
+    film grain declined or left to the stage (decided there).
+  - P16.8c VP9 (profile 0 and 2): stream state over cros-codecs' VP9
+    parser (superframes, hidden frames, reference slots) and Vulkan VP9
+    decode, bit-exact likewise.
+  - P16.8d GPU transcodes from AV1 and VP9 sources (jf-media), and the
+    backend chain checks the device's AV1/VP9 decode.
 - P16.9 HEVC encode; AV1 encode where the device supports it.
 - P16.10 Subtitle overlay: PGS/VobSub bitmaps and our text renderer (P17.6)
   through libplacebo overlays.
