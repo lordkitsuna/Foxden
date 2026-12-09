@@ -79,6 +79,17 @@ pub(crate) fn enum_name(
         .ok_or_else(|| ImportError::Unsupported(format!("{enum_name} {value} is not known")))
 }
 
+/// A stored integer in an `i32` field (out of range: none).
+pub(crate) fn narrow(value: Option<i64>) -> Option<i32> {
+    value.and_then(|value| i32::try_from(value).ok())
+}
+
+/// A stored float in an `f32` field.
+#[expect(clippy::cast_possible_truncation, reason = "a real column holds less")]
+pub(crate) fn narrow_float(value: Option<f64>) -> Option<f32> {
+    value.map(|value| value as f32)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

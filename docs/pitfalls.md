@@ -1714,4 +1714,14 @@ SQL were never affected.
   `%AppDataPath%/collections`, `%MetadataPath%/People/...`) map to this
   server's program data folder (`JellyfinSource::target_paths`), so the
   stored ids, hashed relative to that folder, stay right.
+- A scan here reuses stored probe facts when the file's size and
+  modification time (microseconds, as PostgreSQL keeps them) and its
+  sidecar list match. Jellyfin's `DateModified` is the file's
+  `LastWriteTimeUtc` (100 ns), which truncates to the same microseconds;
+  the sidecar list comes from `Data.SubtitleFiles` then `AudioFiles`.
+  So an imported library is not probed again by its first scan.
+- `KeyframeData.KeyframeTicks` is a JSON array in text (EF Core's
+  primitive collection). External streams come first in
+  `MediaStreamInfos` (`StreamIndex` 0 for the first sidecar).
+- Trickplay infos are imported though no endpoint serves them yet.
 

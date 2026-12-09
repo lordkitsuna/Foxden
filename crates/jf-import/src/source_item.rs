@@ -13,6 +13,7 @@ use jf_core::ItemKind;
 use jf_core::MediaType;
 use jf_core::SeriesData;
 use jf_core::SeriesStatus;
+use jf_core::TransportStreamTimestamp;
 use rusqlite::Row;
 use serde_json::Value;
 use uuid::Uuid;
@@ -207,8 +208,8 @@ impl SourceItem {
             .clone_from(&self.series_presentation_unique_key);
         item.overview.clone_from(&self.overview);
         item.tagline.clone_from(&self.tagline);
-        item.index_number = narrow(self.index_number);
-        item.parent_index_number = narrow(self.parent_index_number);
+        item.index_number = source_values::narrow(self.index_number);
+        item.parent_index_number = source_values::narrow(self.parent_index_number);
         item.run_time_ticks = self.run_time_ticks;
         item.production_locations = list(self.production_locations.as_deref());
         item.metadata
@@ -221,7 +222,7 @@ impl SourceItem {
         self.set_ratings(&mut item);
         self.set_dates(&mut item)?;
         self.set_values(&mut item);
-        self.set_kind_data(&mut item, data.as_ref());
+        self.set_kind_data(&mut item, data.as_ref(), target);
         Ok(item)
     }
 
@@ -261,11 +262,12 @@ impl SourceItem {
         let ratings = &mut item.ratings;
         ratings.official_rating.clone_from(&self.official_rating);
         ratings.custom_rating.clone_from(&self.custom_rating);
-        ratings.community_rating = narrow_float(self.community_rating);
-        ratings.critic_rating = narrow_float(self.critic_rating);
-        ratings.inherited_parental_rating_value = narrow(self.inherited_parental_rating_value);
+        ratings.community_rating = source_values::narrow_float(self.community_rating);
+        ratings.critic_rating = source_values::narrow_float(self.critic_rating);
+        ratings.inherited_parental_rating_value =
+            source_values::narrow(self.inherited_parental_rating_value);
         ratings.inherited_parental_rating_sub_value =
-            narrow(self.inherited_parental_rating_sub_value);
+            source_values::narrow(self.inherited_parental_rating_sub_value);
         ratings.unrated_type.clone_from(&self.unrated_type);
     }
 
@@ -273,7 +275,7 @@ impl SourceItem {
         let time = source_values::optional_time;
         let dates = &mut item.dates;
         dates.premiere_date = time(self.premiere_date.as_deref())?;
-        dates.production_year = narrow(self.production_year);
+        dates.production_year = source_values::narrow(self.production_year);
         dates.start_date = time(self.start_date.as_deref())?;
         dates.end_date = time(self.end_date.as_deref())?;
         let modified = time(self.date_modified.as_deref())?;
@@ -297,7 +299,7 @@ impl SourceItem {
 
     /// The fields a scan keeps per kind: episodes, series, tracks and
     /// files.
-    fn set_kind_data(&self, item: &mut Item, data: Option<&Value>) {
+    fn set_kind_data(&self, item: &mut Item, data: Option<&Value>, target: &PathMap) {
         let number = |name: &str| {
             data.and_then(|data| data.get(name))
                 .and_then(Value::as_i64)
@@ -328,8 +330,8 @@ impl SourceItem {
             ItemKind::Audio => {
                 item.audio = Some(AudioData {
                     album: self.album.clone(),
-                    lufs: narrow_float(self.lufs),
-                    normalization_gain: narrow_float(self.normalization_gain),
+                    lufs: source_values::narrow_float(self.lufs),
+                    normalization_gain: source_values::narrow_float(self.normalization_gain),
                 });
             }
             _ => {}
@@ -343,10 +345,13 @@ impl SourceItem {
                 size: self.size,
                 file_modified: Some(item.dates.date_modified),
                 container: text("Container"),
-                width: narrow(self.width).filter(|width| *width > 0),
-                height: narrow(self.height).filter(|height| *height > 0),
-                total_bitrate: narrow(self.total_bitrate),
+                width: source_values::narrow(self.width).filter(|width| *width > 0),
+                height: source_values::narrow(self.height).filter(|height| *height > 0),
+                total_bitrate: source_values::narrow(self.total_bitrate),
                 has_subtitles,
+                timestamp: text("Timestamp")
+                    .and_then(|value| value.parse::<TransportStreamTimestamp>().ok()),
+                sidecar_files: sidecar_files(data, target),
                 ..FileData::default()
             });
         }
@@ -371,6 +376,27 @@ fn has_file(item: &Item) -> bool {
     playable && !item.is_folder && !item.is_virtual && item.path.is_some()
 }
 
+/// The sidecar files Jellyfin matched (`SubtitleFiles`, then
+/// `AudioFiles`), mapped to this host, as a scan records them so an
+/// unchanged file is not probed again.
+fn sidecar_files(data: Option<&Value>, target: &PathMap) -> Vec<String> {
+    let mut files = Vec::new();
+    for list in ["SubtitleFiles", "AudioFiles"] {
+        let Some(paths) = data
+            .and_then(|data| data.get(list))
+            .and_then(Value::as_array)
+        else {
+            continue;
+        };
+        for path in paths {
+            if let Some(path) = path.as_str() {
+                files.push(target.map(path).to_string_lossy().into_owned());
+            }
+        }
+    }
+    files
+}
+
 /// A `|`-joined list column, empty parts left out.
 fn list(text: Option<&str>) -> Vec<String> {
     text.unwrap_or_default()
@@ -378,17 +404,6 @@ fn list(text: Option<&str>) -> Vec<String> {
         .filter(|part| !part.is_empty())
         .map(str::to_owned)
         .collect()
-}
-
-/// A stored float in a `real` column.
-#[expect(clippy::cast_possible_truncation, reason = "a real column holds less")]
-fn narrow_float(value: Option<f64>) -> Option<f32> {
-    value.map(|value| value as f32)
-}
-
-/// A stored integer in an `i32` column (out of range: none).
-fn narrow(value: Option<i64>) -> Option<i32> {
-    value.and_then(|value| i32::try_from(value).ok())
 }
 
 /// `{"RemoteTrailers": [...]}` when the item has any (the one `data`

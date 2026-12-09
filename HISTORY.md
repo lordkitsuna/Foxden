@@ -5183,3 +5183,15 @@ commit hashes here; `git log --oneline` has them.
   Jellyfin stored user data under.
 - `JellyfinSource::target_paths` maps Jellyfin's own folders to this
   server's; libraries use it too.
+
+## P18.4b Importer: media data (jf-db, jf-import)
+- `MediaStreamInfos`, `Chapters` and `AttachmentStreamInfos` become
+  `ItemMedia` (stream paths mapped, Dolby Vision configuration kept),
+  `KeyframeData` `ItemKeyframes`, saved through jf-db's writers in the
+  import transaction (`BulkInsert::save_media`, `save_keyframes`);
+  `MediaSegments` and `TrickplayInfos` are copied as rows.
+- Items' file facts now carry the sidecar list and timestamp, so the
+  first scan after an import finds unchanged files and does not probe
+  them again (sizes checked against the fixture's files).
+- Keyframes, segments and trickplay are tested on a copy of the fixture
+  with rows added, since Jellyfin made none there.

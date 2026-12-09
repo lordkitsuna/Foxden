@@ -1,0 +1,497 @@
+//! `MediaRows`: what Jellyfin learnt from probing and analysing the
+//! files: `MediaStreamInfos`, `Chapters` and `AttachmentStreamInfos` as
+//! `ItemMedia`, `KeyframeData` as `ItemKeyframes`, and `MediaSegments`
+//! and `TrickplayInfos` as rows. Kept only for imported items.
+
+use std::collections::BTreeMap;
+use std::collections::HashSet;
+
+use jf_core::AudioFields;
+use jf_core::Chapter;
+use jf_core::DolbyVisionConfig;
+use jf_core::ItemId;
+use jf_core::KeyframeData;
+use jf_core::MediaAttachment;
+use jf_core::MediaStream;
+use jf_core::MediaStreamType;
+use jf_core::StreamFlags;
+use jf_core::VideoFields;
+use jf_db::CopyRows;
+use jf_db::CopyValue;
+use jf_db::ItemKeyframes;
+use jf_db::ItemMedia;
+use rusqlite::Row;
+
+use crate::import_error::ImportError;
+use crate::jellyfin_source::JellyfinSource;
+use crate::path_map::PathMap;
+use crate::source_values;
+
+/// `MediaStreamType` by stored integer.
+const STREAM_TYPES: &[&str] = &[
+    "Audio",
+    "Video",
+    "Subtitle",
+    "EmbeddedImage",
+    "Data",
+    "Lyric",
+];
+
+/// `MediaSegmentType` by stored integer.
+const SEGMENT_TYPES: &[&str] = &[
+    "Unknown",
+    "Commercial",
+    "Preview",
+    "Recap",
+    "Outro",
+    "Intro",
+];
+
+/// The media rows of the imported items.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct MediaRows {
+    pub media: Vec<ItemMedia>,
+    pub keyframes: Vec<ItemKeyframes>,
+    pub segments: CopyRows,
+    pub trickplay: CopyRows,
+}
+
+impl MediaRows {
+    /// Reads the media rows of the items in `imported`, stream paths
+    /// mapped through `target`.
+    ///
+    /// # Errors
+    /// A query fails or a value is not as Jellyfin stores it.
+    pub(crate) fn read(
+        source: &JellyfinSource,
+        target: &PathMap,
+        imported: &HashSet<ItemId>,
+    ) -> Result<Self, ImportError> {
+        let mut media: BTreeMap<ItemId, ItemMedia> = BTreeMap::new();
+        read_streams(source, target, imported, &mut media)?;
+        read_chapters(source, imported, &mut media)?;
+        read_attachments(source, imported, &mut media)?;
+        Ok(Self {
+            media: media.into_values().collect(),
+            keyframes: read_keyframes(source, imported)?,
+            segments: read_segments(source, imported)?,
+            trickplay: read_trickplay(source, imported)?,
+        })
+    }
+}
+
+/// The item id of a row, if that item is imported.
+fn imported_item(text: &str, imported: &HashSet<ItemId>) -> Result<Option<ItemId>, ImportError> {
+    let id = ItemId::from_uuid(source_values::guid(text)?);
+    Ok(imported.contains(&id).then_some(id))
+}
+
+/// A `MediaStreamInfos` row.
+struct SourceStream {
+    item_id: String,
+    index: i64,
+    stream_type: i64,
+    codec: Option<String>,
+    codec_tag: Option<String>,
+    profile: Option<String>,
+    level: Option<f64>,
+    language: Option<String>,
+    title: Option<String>,
+    comment: Option<String>,
+    time_base: Option<String>,
+    codec_time_base: Option<String>,
+    bit_rate: Option<i64>,
+    bit_depth: Option<i64>,
+    is_external: bool,
+    path: Option<String>,
+    flags: StreamFlags,
+    audio: SourceAudio,
+    video: VideoFields,
+}
+
+/// The audio columns.
+struct SourceAudio {
+    channels: Option<i64>,
+    sample_rate: Option<i64>,
+    channel_layout: Option<String>,
+}
+
+impl SourceStream {
+    fn read(row: &Row<'_>) -> rusqlite::Result<Self> {
+        Ok(Self {
+            item_id: row.get("ItemId")?,
+            index: row.get("StreamIndex")?,
+            stream_type: row.get("StreamType")?,
+            codec: row.get("Codec")?,
+            codec_tag: row.get("CodecTag")?,
+            profile: row.get("Profile")?,
+            level: row.get("Level")?,
+            language: row.get("Language")?,
+            title: row.get("Title")?,
+            comment: row.get("Comment")?,
+            time_base: row.get("TimeBase")?,
+            codec_time_base: row.get("CodecTimeBase")?,
+            bit_rate: row.get("BitRate")?,
+            bit_depth: row.get("BitDepth")?,
+            is_external: row.get("IsExternal")?,
+            path: row.get("Path")?,
+            flags: StreamFlags {
+                is_default: row.get("IsDefault")?,
+                is_forced: row.get("IsForced")?,
+                is_hearing_impaired: row.get("IsHearingImpaired")?,
+            },
+            audio: SourceAudio {
+                channels: row.get("Channels")?,
+                sample_rate: row.get("SampleRate")?,
+                channel_layout: row.get("ChannelLayout")?,
+            },
+            video: read_video(row)?,
+        })
+    }
+
+    fn to_stream(&self, target: &PathMap) -> Result<MediaStream, ImportError> {
+        let kind = source_values::enum_name("MediaStreamType", STREAM_TYPES, self.stream_type)?;
+        let kind: MediaStreamType = kind.parse().map_err(|_| {
+            ImportError::Unsupported(format!("the stream type {kind} is not known"))
+        })?;
+        Ok(MediaStream {
+            index: source_values::narrow(Some(self.index)).unwrap_or_default(),
+            kind,
+            codec: self.codec.clone(),
+            codec_tag: self.codec_tag.clone(),
+            profile: self.profile.clone(),
+            level: self.level,
+            language: self.language.clone(),
+            title: self.title.clone(),
+            comment: self.comment.clone(),
+            time_base: self.time_base.clone(),
+            codec_time_base: self.codec_time_base.clone(),
+            bit_rate: source_values::narrow(self.bit_rate),
+            bit_depth: source_values::narrow(self.bit_depth),
+            is_external: self.is_external,
+            path: self
+                .path
+                .as_deref()
+                .map(|path| target.map(path).to_string_lossy().into_owned()),
+            flags: self.flags,
+            audio: AudioFields {
+                channels: source_values::narrow(self.audio.channels),
+                sample_rate: source_values::narrow(self.audio.sample_rate),
+                channel_layout: self.audio.channel_layout.clone(),
+            },
+            video: self.video.clone(),
+        })
+    }
+}
+
+/// The video columns, with the Dolby Vision configuration when the
+/// stream has a profile.
+fn read_video(row: &Row<'_>) -> rusqlite::Result<VideoFields> {
+    let number = |name: &str| -> rusqlite::Result<Option<i32>> {
+        let value: Option<i64> = row.get(name)?;
+        Ok(source_values::narrow(value))
+    };
+    let profile = number("DvProfile")?;
+    let dolby_vision = match profile {
+        Some(profile) => Some(DolbyVisionConfig {
+            version_major: number("DvVersionMajor")?.unwrap_or_default(),
+            version_minor: number("DvVersionMinor")?.unwrap_or_default(),
+            profile,
+            level: number("DvLevel")?.unwrap_or_default(),
+            rpu_present: number("RpuPresentFlag")?.unwrap_or_default(),
+            el_present: number("ElPresentFlag")?.unwrap_or_default(),
+            bl_present: number("BlPresentFlag")?.unwrap_or_default(),
+            bl_signal_compatibility_id: number("DvBlSignalCompatibilityId")?.unwrap_or_default(),
+        }),
+        None => None,
+    };
+    let is_interlaced: Option<bool> = row.get("IsInterlaced")?;
+    Ok(VideoFields {
+        width: number("Width")?,
+        height: number("Height")?,
+        aspect_ratio: row.get("AspectRatio")?,
+        is_anamorphic: row.get("IsAnamorphic")?,
+        is_interlaced: is_interlaced.unwrap_or(false),
+        average_frame_rate: source_values::narrow_float(row.get("AverageFrameRate")?),
+        real_frame_rate: source_values::narrow_float(row.get("RealFrameRate")?),
+        pixel_format: row.get("PixelFormat")?,
+        ref_frames: number("RefFrames")?,
+        is_avc: row.get("IsAvc")?,
+        nal_length_size: row.get("NalLengthSize")?,
+        color_range: None,
+        color_space: row.get("ColorSpace")?,
+        color_transfer: row.get("ColorTransfer")?,
+        color_primaries: row.get("ColorPrimaries")?,
+        rotation: number("Rotation")?,
+        dolby_vision,
+        hdr10_plus_present: row.get("Hdr10PlusPresentFlag")?,
+    })
+}
+
+fn read_streams(
+    source: &JellyfinSource,
+    target: &PathMap,
+    imported: &HashSet<ItemId>,
+    media: &mut BTreeMap<ItemId, ItemMedia>,
+) -> Result<(), ImportError> {
+    let stored = source_values::rows(
+        source.connection(),
+        "reading media streams",
+        "SELECT * FROM MediaStreamInfos ORDER BY ItemId, StreamIndex",
+        SourceStream::read,
+    )?;
+    for stream in stored {
+        let Some(item) = imported_item(&stream.item_id, imported)? else {
+            continue;
+        };
+        let converted = stream.to_stream(target)?;
+        media
+            .entry(item)
+            .or_insert_with(|| ItemMedia::new(item))
+            .streams
+            .push(converted);
+    }
+    Ok(())
+}
+
+fn read_chapters(
+    source: &JellyfinSource,
+    imported: &HashSet<ItemId>,
+    media: &mut BTreeMap<ItemId, ItemMedia>,
+) -> Result<(), ImportError> {
+    struct SourceChapter {
+        item_id: String,
+        start: i64,
+        name: Option<String>,
+    }
+    let stored = source_values::rows(
+        source.connection(),
+        "reading chapters",
+        "SELECT ItemId, StartPositionTicks, Name FROM Chapters ORDER BY ItemId, ChapterIndex",
+        |row| {
+            Ok(SourceChapter {
+                item_id: row.get("ItemId")?,
+                start: row.get("StartPositionTicks")?,
+                name: row.get("Name")?,
+            })
+        },
+    )?;
+    for chapter in stored {
+        let Some(item) = imported_item(&chapter.item_id, imported)? else {
+            continue;
+        };
+        media
+            .entry(item)
+            .or_insert_with(|| ItemMedia::new(item))
+            .chapters
+            .push(Chapter {
+                start_position_ticks: chapter.start,
+                name: chapter.name,
+            });
+    }
+    Ok(())
+}
+
+fn read_attachments(
+    source: &JellyfinSource,
+    imported: &HashSet<ItemId>,
+    media: &mut BTreeMap<ItemId, ItemMedia>,
+) -> Result<(), ImportError> {
+    struct SourceAttachment {
+        item_id: String,
+        attachment: MediaAttachment,
+    }
+    let stored = source_values::rows(
+        source.connection(),
+        "reading attachments",
+        r#"SELECT ItemId, "Index", Codec, CodecTag, Comment, Filename, MimeType
+           FROM AttachmentStreamInfos ORDER BY ItemId, "Index""#,
+        |row| {
+            let index: i64 = row.get("Index")?;
+            Ok(SourceAttachment {
+                item_id: row.get("ItemId")?,
+                attachment: MediaAttachment {
+                    index: source_values::narrow(Some(index)).unwrap_or_default(),
+                    codec: row.get("Codec")?,
+                    codec_tag: row.get("CodecTag")?,
+                    comment: row.get("Comment")?,
+                    file_name: row.get("Filename")?,
+                    mime_type: row.get("MimeType")?,
+                },
+            })
+        },
+    )?;
+    for entry in stored {
+        let Some(item) = imported_item(&entry.item_id, imported)? else {
+            continue;
+        };
+        media
+            .entry(item)
+            .or_insert_with(|| ItemMedia::new(item))
+            .attachments
+            .push(entry.attachment);
+    }
+    Ok(())
+}
+
+/// `KeyframeData`: the ticks are a JSON array (EF's primitive collection).
+fn read_keyframes(
+    source: &JellyfinSource,
+    imported: &HashSet<ItemId>,
+) -> Result<Vec<ItemKeyframes>, ImportError> {
+    struct SourceKeyframes {
+        item_id: String,
+        total_duration: i64,
+        ticks: Option<String>,
+    }
+    let stored = source_values::rows(
+        source.connection(),
+        "reading keyframes",
+        "SELECT ItemId, TotalDuration, KeyframeTicks FROM KeyframeData",
+        |row| {
+            Ok(SourceKeyframes {
+                item_id: row.get("ItemId")?,
+                total_duration: row.get("TotalDuration")?,
+                ticks: row.get("KeyframeTicks")?,
+            })
+        },
+    )?;
+    let mut keyframes = Vec::new();
+    for entry in stored {
+        let Some(item) = imported_item(&entry.item_id, imported)? else {
+            continue;
+        };
+        let ticks: Vec<i64> = match entry.ticks.as_deref() {
+            Some(text) => serde_json::from_str(text).map_err(|error| {
+                ImportError::Unsupported(format!("keyframes of {item} are not a list: {error}"))
+            })?,
+            None => Vec::new(),
+        };
+        keyframes.push(ItemKeyframes {
+            item,
+            keyframes: Some(KeyframeData {
+                total_duration_ticks: entry.total_duration,
+                keyframe_ticks: ticks,
+            }),
+        });
+    }
+    Ok(keyframes)
+}
+
+fn read_segments(
+    source: &JellyfinSource,
+    imported: &HashSet<ItemId>,
+) -> Result<CopyRows, ImportError> {
+    struct Segment {
+        id: String,
+        item_id: String,
+        segment_type: i64,
+        start: i64,
+        end: i64,
+        provider: String,
+    }
+    let stored = source_values::rows(
+        source.connection(),
+        "reading media segments",
+        "SELECT Id, ItemId, Type, StartTicks, EndTicks, SegmentProviderId FROM MediaSegments",
+        |row| {
+            Ok(Segment {
+                id: row.get("Id")?,
+                item_id: row.get("ItemId")?,
+                segment_type: row.get("Type")?,
+                start: row.get("StartTicks")?,
+                end: row.get("EndTicks")?,
+                provider: row.get("SegmentProviderId")?,
+            })
+        },
+    )?;
+    let mut rows = CopyRows::new(
+        "media_segments",
+        &[
+            "id",
+            "item_id",
+            "segment_type",
+            "start_ticks",
+            "end_ticks",
+            "segment_provider_id",
+        ],
+    );
+    for segment in &stored {
+        let Some(item) = imported_item(&segment.item_id, imported)? else {
+            continue;
+        };
+        let kind =
+            source_values::enum_name("MediaSegmentType", SEGMENT_TYPES, segment.segment_type)?;
+        rows.push(&[
+            CopyValue::Uuid(source_values::guid(&segment.id)?),
+            CopyValue::Uuid(item.as_uuid()),
+            CopyValue::Text(kind),
+            CopyValue::Integer(segment.start),
+            CopyValue::Integer(segment.end),
+            CopyValue::Text(&segment.provider),
+        ]);
+    }
+    Ok(rows)
+}
+
+fn read_trickplay(
+    source: &JellyfinSource,
+    imported: &HashSet<ItemId>,
+) -> Result<CopyRows, ImportError> {
+    struct Trickplay {
+        item_id: String,
+        width: i64,
+        height: i64,
+        tile_width: i64,
+        tile_height: i64,
+        thumbnail_count: i64,
+        interval: i64,
+        bandwidth: i64,
+    }
+    let stored = source_values::rows(
+        source.connection(),
+        "reading trickplay infos",
+        "SELECT * FROM TrickplayInfos",
+        |row| {
+            Ok(Trickplay {
+                item_id: row.get("ItemId")?,
+                width: row.get("Width")?,
+                height: row.get("Height")?,
+                tile_width: row.get("TileWidth")?,
+                tile_height: row.get("TileHeight")?,
+                thumbnail_count: row.get("ThumbnailCount")?,
+                interval: row.get("Interval")?,
+                bandwidth: row.get("Bandwidth")?,
+            })
+        },
+    )?;
+    let mut rows = CopyRows::new(
+        "trickplay_infos",
+        &[
+            "item_id",
+            "width",
+            "height",
+            "tile_width",
+            "tile_height",
+            "thumbnail_count",
+            "interval",
+            "bandwidth",
+        ],
+    );
+    for entry in &stored {
+        let Some(item) = imported_item(&entry.item_id, imported)? else {
+            continue;
+        };
+        rows.push(&[
+            CopyValue::Uuid(item.as_uuid()),
+            CopyValue::Integer(entry.width),
+            CopyValue::Integer(entry.height),
+            CopyValue::Integer(entry.tile_width),
+            CopyValue::Integer(entry.tile_height),
+            CopyValue::Integer(entry.thumbnail_count),
+            CopyValue::Integer(entry.interval),
+            CopyValue::Integer(entry.bandwidth),
+        ]);
+    }
+    Ok(rows)
+}

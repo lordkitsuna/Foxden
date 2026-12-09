@@ -2,13 +2,17 @@
 //! database and folders, written into this server's empty database in
 //! one transaction (ADR 0059).
 
+use std::collections::HashSet;
 use std::path::Path;
 
 use jf_core::Item;
+use jf_core::ItemId;
 use jf_db::BulkInsert;
 use jf_db::CopyRows;
 use jf_db::Database;
 use jf_db::ItemAncestors;
+use jf_db::ItemKeyframes;
+use jf_db::ItemMedia;
 
 use crate::activity_rows;
 use crate::device_rows::DeviceRows;
@@ -18,6 +22,7 @@ use crate::import_error::ImportError;
 use crate::item_rows::ItemRows;
 use crate::jellyfin_libraries::JellyfinLibraries;
 use crate::jellyfin_source::JellyfinSource;
+use crate::media_rows::MediaRows;
 use crate::user_rows::UserRows;
 
 /// Items saved per statement.
@@ -49,6 +54,7 @@ pub struct JellyfinImport {
     /// Items, each after the items it links to.
     items: Vec<Item>,
     ancestors: Vec<ItemAncestors>,
+    media: MediaRows,
     files: Vec<FileCopy>,
     notes: Vec<String>,
 }
@@ -63,6 +69,8 @@ impl JellyfinImport {
         let users = UserRows::read(source, target.config_dir)?;
         let devices = DeviceRows::read(source)?;
         let items = ItemRows::read(source, target.data_dir)?;
+        let imported: HashSet<ItemId> = items.items.iter().map(|item| item.id).collect();
+        let media = MediaRows::read(source, &source.target_paths(target.data_dir), &imported)?;
         let mut notes = users.notes;
         notes.extend(items.notes);
         let tables = vec![
@@ -80,6 +88,7 @@ impl JellyfinImport {
             tables,
             items: items.items,
             ancestors: items.ancestors,
+            media,
             files: users.files,
             notes,
         })
@@ -132,6 +141,21 @@ impl JellyfinImport {
                 rows: count,
             });
         }
+        self.write_items(&mut insert, &mut imported).await?;
+        self.write_media(&mut insert, &mut imported).await?;
+        for file in &self.files {
+            file.run()?;
+        }
+        insert.commit().await.map_err(ImportError::target)?;
+        Ok(imported)
+    }
+
+    /// Saves the items and their ancestors, in link order.
+    async fn write_items(
+        &self,
+        insert: &mut BulkInsert,
+        imported: &mut Vec<ImportedRows>,
+    ) -> Result<(), ImportError> {
         let mut items = 0;
         for batch in self.items.chunks(ITEM_BATCH) {
             insert
@@ -150,10 +174,36 @@ impl JellyfinImport {
             table: "items",
             rows: u64::try_from(items).unwrap_or(u64::MAX),
         });
-        for file in &self.files {
-            file.run()?;
+        Ok(())
+    }
+
+    /// Saves the items' media rows.
+    async fn write_media(
+        &self,
+        insert: &mut BulkInsert,
+        imported: &mut Vec<ImportedRows>,
+    ) -> Result<(), ImportError> {
+        let media: Vec<&ItemMedia> = self.media.media.iter().collect();
+        for batch in media.chunks(ITEM_BATCH) {
+            insert
+                .save_media(batch)
+                .await
+                .map_err(ImportError::target)?;
         }
-        insert.commit().await.map_err(ImportError::target)?;
-        Ok(imported)
+        let keyframes: Vec<&ItemKeyframes> = self.media.keyframes.iter().collect();
+        for batch in keyframes.chunks(ITEM_BATCH) {
+            insert
+                .save_keyframes(batch)
+                .await
+                .map_err(ImportError::target)?;
+        }
+        for rows in [&self.media.segments, &self.media.trickplay] {
+            let count = insert.copy(rows).await.map_err(ImportError::target)?;
+            imported.push(ImportedRows {
+                table: rows.table(),
+                rows: count,
+            });
+        }
+        Ok(())
     }
 }

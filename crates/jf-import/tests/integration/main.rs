@@ -4,4 +4,5 @@ mod common;
 mod jellyfin_imports;
 mod jellyfin_items;
 mod jellyfin_libraries;
+mod jellyfin_media;
 mod jellyfin_sources;

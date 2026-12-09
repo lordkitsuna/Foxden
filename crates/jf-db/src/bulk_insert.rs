@@ -14,9 +14,13 @@ use jf_core::Item;
 use crate::CopyRows;
 use crate::Error;
 use crate::ItemAncestors;
+use crate::ItemKeyframes;
+use crate::ItemMedia;
 use crate::item_ancestors;
 use crate::item_columns;
+use crate::item_keyframes;
 use crate::item_lists;
+use crate::item_media;
 use crate::item_side_rows;
 use crate::table_export;
 use crate::table_import;
@@ -103,6 +107,24 @@ impl BulkInsert {
     /// A query fails (e.g. an ancestor is missing).
     pub async fn save_ancestors(&mut self, batch: &[ItemAncestors]) -> Result<u64, Error> {
         item_ancestors::save_ancestor_rows(&mut *self.transaction, batch).await
+    }
+
+    /// Stores each item's streams, chapters and attachments, as
+    /// `ItemRepository::save_media` does; returns the rows written.
+    ///
+    /// # Errors
+    /// A query fails (e.g. the item is missing).
+    pub async fn save_media(&mut self, batch: &[&ItemMedia]) -> Result<u64, Error> {
+        item_media::save_media(&mut self.transaction, batch).await
+    }
+
+    /// Stores each item's keyframes, as `ItemRepository::save_keyframes`
+    /// does; returns the rows written.
+    ///
+    /// # Errors
+    /// A query fails (e.g. the item is missing).
+    pub async fn save_keyframes(&mut self, batch: &[&ItemKeyframes]) -> Result<u64, Error> {
+        item_keyframes::save(&mut self.transaction, batch).await
     }
 
     /// Moves identity sequences past the rows and commits.
