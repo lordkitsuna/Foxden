@@ -32,6 +32,7 @@ use crate::ApiError;
 use crate::AppState;
 use crate::HlsCall;
 use crate::api_route;
+use crate::burn_in_files;
 use crate::encoding_query::HlsAction;
 #[cfg(feature = "gpu")]
 use crate::encoding_settings::EncodingSettings;
@@ -102,6 +103,7 @@ async fn segment(call: &HlsCall, kind: RequestKind) -> Result<Response, ApiError
     let key = job_key(&job, extension, &variant);
     let modified = source_modified(&job).await;
     let slot = state.hls_jobs.slot(&key, Instant::now());
+    let job = with_subtitle_file(state, job, backend, &slot).await?;
     let maker = SegmentMaker {
         backend,
         job,
@@ -155,6 +157,10 @@ fn job_key(job: &EncodingJob, extension: &str, variant: &HlsVariant<'_>) -> HlsJ
         segment_extension: extension.to_owned(),
         video_stream: job.video_stream.as_ref().map(|stream| stream.index),
         audio_stream: job.audio_stream.as_ref().map(|stream| stream.index),
+        burnt_subtitle: job
+            .burnt_picture_subtitle()
+            .or_else(|| job.burnt_text_subtitle())
+            .map(|stream| stream.index),
         segment_length_ms: variant.main_playlist("").desired_segment_length_ms,
         video_output: video_output(job),
     }
@@ -205,6 +211,23 @@ fn tone_mapping(state: &AppState) -> ToneMapping {
         .transcode()
         .video
         .tone_mapping
+}
+
+/// `job` with its burnt-in text subtitle's file found, when a GPU
+/// transcode is about to open in `slot` (the ffmpeg path finds it before
+/// each start).
+async fn with_subtitle_file(
+    state: &AppState,
+    job: EncodingJob,
+    backend: BackendKind,
+    slot: &PlaybackSlot,
+) -> Result<EncodingJob, ApiError> {
+    let opening = slot.lock().map_or(true, |open| open.is_none());
+    if backend != BackendKind::Gpu || !opening || job.burnt_text_subtitle().is_none() {
+        return Ok(job);
+    }
+    let prepared = Box::pin(burn_in_files::prepare(state, &job)).await?;
+    Ok(prepared.map_or(job, |prepared| *prepared))
 }
 
 /// One segment request's work, done on a blocking thread.

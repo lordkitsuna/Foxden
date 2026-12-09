@@ -72,6 +72,17 @@ impl BurnInScript {
         Some(Self { text: script })
     }
 
+    /// Whether `from_file` reads files of `format` (an extension or a
+    /// codec).
+    #[must_use]
+    pub fn reads(format: &str) -> bool {
+        let lower = format.to_ascii_lowercase();
+        matches!(
+            lower.as_str(),
+            "ass" | "ssa" | "srt" | "subrip" | "vtt" | "webvtt"
+        )
+    }
+
     /// The script's text.
     #[must_use]
     pub fn as_str(&self) -> &str {

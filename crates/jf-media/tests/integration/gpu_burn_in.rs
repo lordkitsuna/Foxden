@@ -1,6 +1,7 @@
 //! P16.10d: a PGS track burnt in on the GPU path, compared with
 //! jellyfin-ffmpeg running Jellyfin's subtitle graph (the canvas scaled
-//! as `SubtitleScaling` says, then `overlay`) on the same file. Skipped
+//! as `SubtitleScaling` says, then `overlay`) on the same file; P16.10e:
+//! a SubRip file, compared with ffmpeg's `subtitles=` (libass). Skipped
 //! without a Vulkan video device (unless `JF_REQUIRE_GPU`) or
 //! jellyfin-ffmpeg.
 
@@ -17,13 +18,14 @@ use jf_gpu::RateControl;
 use jf_gpu::ToneMapAlgorithm;
 use jf_gpu::VideoDevice;
 use jf_media::SegmentPlan;
+use jf_media::burnt_subtitles::SubtitleBurnIn;
 use jf_media::colour_codes::ColourCodes;
 use jf_media::gpu_encode::GpuEncode;
 use jf_media::gpu_encode::GpuOutputCodec;
 use jf_media::gpu_encode_settings;
 use jf_media::gpu_transcode::GpuTranscode;
-use jf_media::gpu_transcode::SubtitleBurnIn;
 use jf_media::subtitle_scaling::SubtitleScaling;
+use jf_media::subtitles::burn_in_script::BurnInScript;
 
 use crate::pgs_script;
 use crate::pgs_script::Canvas;
@@ -127,7 +129,7 @@ fn gpu_frames(
     dir: &Path,
     mkv: &Path,
     device: &VideoDevice,
-    scaling: SubtitleScaling,
+    burn_in: SubtitleBurnIn,
 ) -> Vec<Vec<u8>> {
     let probe = jf_probe::probe_file(mkv).expect("probe");
     let source_colour =
@@ -153,7 +155,6 @@ fn gpu_frames(
         source_colour,
         tone_mapping: ToneMapAlgorithm::Bt2390,
     };
-    let burn_in = SubtitleBurnIn { stream: 1, scaling };
     let mut transcode = GpuTranscode::open(mkv, &probe, &[0], encode, Some(burn_in), device)
         .expect("the GPU takes the file");
     let plan =
@@ -214,9 +215,17 @@ fn subtitle_errors(ours: &[u8], burnt: &[u8], plain: &[u8]) -> SubtitleErrors {
     errors
 }
 
-fn check(canvas: Canvas) {
+/// What the comparisons run on.
+struct Tools {
+    ffmpeg: PathBuf,
+    device: VideoDevice,
+}
+
+/// jellyfin-ffmpeg and a device that encodes the test's HEVC, if there
+/// are.
+fn tools() -> Option<Tools> {
     let (Some(ffmpeg), Some(device)) = (pgs_script::ffmpeg(), video_device()) else {
-        return;
+        return None;
     };
     let profile = GpuOutputCodec::Hevc.profile();
     let size = Extent::new(WIDTH, HEIGHT);
@@ -228,8 +237,15 @@ fn check(canvas: Canvas) {
             std::env::var_os("JF_REQUIRE_GPU").is_none(),
             "JF_REQUIRE_GPU is set, but the device cannot encode {profile}"
         );
-        return;
+        return None;
     }
+    Some(Tools { ffmpeg, device })
+}
+
+fn check(canvas: Canvas) {
+    let Some(Tools { ffmpeg, device }) = tools() else {
+        return;
+    };
     let dir = tempfile::tempdir().expect("temporary folder");
     let mkv = source(&ffmpeg, dir.path(), canvas);
     let size = |value: u32| Some(i32::try_from(value).expect("small"));
@@ -246,7 +262,8 @@ fn check(canvas: Canvas) {
     );
     let burnt = ffmpeg_frames(&ffmpeg, &mkv, Some(&graph));
     let plain = ffmpeg_frames(&ffmpeg, &mkv, None);
-    let ours = gpu_frames(&ffmpeg, dir.path(), &mkv, &device, scaling);
+    let burn_in = SubtitleBurnIn::Picture { stream: 1, scaling };
+    let ours = gpu_frames(&ffmpeg, dir.path(), &mkv, &device, burn_in);
     let luma = usize::try_from(WIDTH * HEIGHT).expect("small");
     assert_eq!(ours.len(), plain.len(), "every picture");
     assert_eq!(burnt.len(), plain.len(), "ffmpeg's every picture");
@@ -292,4 +309,170 @@ fn pgs_on_a_wider_canvas_is_scaled_and_cropped() {
         width: 1920,
         height: 1080,
     });
+}
+
+/// SubRip cues: the first starting on a frame (6, at 600 ms) and ending
+/// on one (14), the second across the segments' cut at 2 s.
+const SUBRIP: &str = "1
+00:00:00,600 --> 00:00:01,400
+Hello, world
+
+2
+00:00:01,600 --> 00:00:02,600
+<i>Second</i> cue
+on two lines
+";
+
+/// The box (pixels, ends exclusive) a subtitle changed a picture in, and
+/// how many luma samples it moved by more than 8.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Drawn {
+    samples: usize,
+    left: usize,
+    top: usize,
+    right: usize,
+    bottom: usize,
+}
+
+impl Drawn {
+    /// What `picture` has that `plain` does not, inside `within` (an
+    /// inclusive box) when given.
+    fn of(picture: &[u8], plain: &[u8], within: Option<Drawn>) -> Self {
+        let width = usize::try_from(WIDTH).expect("small");
+        let mut drawn = Self {
+            samples: 0,
+            left: usize::MAX,
+            top: usize::MAX,
+            right: 0,
+            bottom: 0,
+        };
+        for (index, (sample, plain)) in picture.iter().zip(plain).enumerate() {
+            let (x, y) = (index % width, index / width);
+            let inside = within.is_none_or(|area| {
+                (area.left..area.right).contains(&x) && (area.top..area.bottom).contains(&y)
+            });
+            if inside && sample.abs_diff(*plain) > 8 {
+                drawn.samples += 1;
+                drawn.left = drawn.left.min(x);
+                drawn.top = drawn.top.min(y);
+                drawn.right = drawn.right.max(x + 1);
+                drawn.bottom = drawn.bottom.max(y + 1);
+            }
+        }
+        drawn
+    }
+
+    /// The box grown by `margin` pixels on every side.
+    fn grown(self, margin: usize) -> Self {
+        Self {
+            left: self.left.saturating_sub(margin),
+            top: self.top.saturating_sub(margin),
+            right: self.right + margin,
+            bottom: self.bottom + margin,
+            ..self
+        }
+    }
+}
+
+/// Test video (a keyframe a second) alone, in Matroska.
+fn plain_source(ffmpeg: &Path, dir: &Path) -> PathBuf {
+    let mkv = dir.join("source.mkv");
+    let video = format!("testsrc2=s={WIDTH}x{HEIGHT}:r={FRAME_RATE}:d={SECONDS}");
+    let keyframes = FRAME_RATE.to_string();
+    run(
+        ffmpeg,
+        &[
+            "-f",
+            "lavfi",
+            "-i",
+            &video,
+            "-c:v",
+            "libx264",
+            "-pix_fmt",
+            "yuv420p",
+            "-g",
+            &keyframes,
+            "-bf",
+            "0",
+            text(&mkv),
+        ],
+    );
+    mkv
+}
+
+/// Checks picture `index` (luma planes) drawn by us against libass's
+/// `burnt`; whether libass drew a cue on it.
+fn check_drawn(index: usize, ours: &[u8], burnt: &[u8], plain: &[u8]) -> bool {
+    let theirs = Drawn::of(burnt, plain, None);
+    let everywhere = Drawn::of(ours, plain, None);
+    if theirs.samples == 0 {
+        assert!(
+            everywhere.samples <= 20,
+            "frame {index}: {everywhere:?} drawn"
+        );
+        return false;
+    }
+    let inside = Drawn::of(ours, plain, Some(theirs.grown(2)));
+    let message = format!("frame {index}: ours {inside:?}, libass's {theirs:?}");
+    assert!(everywhere.samples - inside.samples <= 20, "{message}");
+    assert!(
+        inside.samples * 5 >= theirs.samples * 4 && inside.samples * 4 <= theirs.samples * 5,
+        "{message}"
+    );
+    for (ours, theirs) in [
+        (inside.left, theirs.left),
+        (inside.top, theirs.top),
+        (inside.right, theirs.right),
+        (inside.bottom, theirs.bottom),
+    ] {
+        assert!(ours.abs_diff(theirs) <= 2, "{message}");
+    }
+    true
+}
+
+#[test]
+fn subrip_is_drawn_where_and_when_libass_draws_it() {
+    let Some(Tools { ffmpeg, device }) = tools() else {
+        return;
+    };
+    let dir = tempfile::tempdir().expect("temporary folder");
+    let srt = dir.path().join("cues.srt");
+    std::fs::write(&srt, SUBRIP).expect("write");
+    let fonts = dir.path().join("fonts");
+    std::fs::create_dir(&fonts).expect("create");
+    let mkv = plain_source(&ffmpeg, dir.path());
+    let filter = format!("subtitles=f='{}':fontsdir='{}'", text(&srt), text(&fonts));
+    let arguments = [
+        "-i",
+        text(&mkv),
+        "-vf",
+        &filter,
+        "-pix_fmt",
+        "yuv420p",
+        "-f",
+        "rawvideo",
+        "-",
+    ];
+    let burnt = split(&run(&ffmpeg, &arguments));
+    let plain = ffmpeg_frames(&ffmpeg, &mkv, None);
+    let script = BurnInScript::from_file(SUBRIP.as_bytes(), "srt", None).expect("SubRip");
+    let burn_in = SubtitleBurnIn::Text { script, fonts };
+    let ours = gpu_frames(&ffmpeg, dir.path(), &mkv, &device, burn_in);
+    let luma = usize::try_from(WIDTH * HEIGHT).expect("small");
+    assert_eq!(ours.len(), plain.len(), "every picture");
+    assert_eq!(burnt.len(), plain.len(), "ffmpeg's every picture");
+    // Measured on RADV: the same boxes within a pixel on the same frames,
+    // ours 86-94% of libass's samples; up to 9 samples elsewhere on the
+    // segments' first pictures (the encode).
+    let mut shown = 0;
+    for index in 0..plain.len() {
+        let drawn = check_drawn(
+            index,
+            &ours[index][..luma],
+            &burnt[index][..luma],
+            &plain[index][..luma],
+        );
+        shown += usize::from(drawn);
+    }
+    assert_eq!(shown, 18, "frames 6-13 and 16-25 show cues");
 }

@@ -1294,6 +1294,15 @@ SQL were never affected.
   as libass gets them from fontconfig.
 - Font sizes are libass's: the ASS size is the OS/2 Windows ascent plus
   descent (hhea when absent), not the em.
+- On the GPU path (P16.10e) `AssRasterizer::render` answers `Unchanged`
+  while the same events show; each segment's encode starts a new
+  pipeline with nothing uploaded, so it calls `forget()` first, or a
+  cue showing across a segment cut vanishes from the second segment.
+- HLS playbacks made natively are keyed by their burnt-in subtitle
+  (`HlsJobKey::burnt_subtitle`): without it, switching subtitles in the
+  same play session kept serving the transcode opened for the first.
+- jf-media's GPU test clip runs at 10 fps: cue times there must sit on
+  multiples of 100 ms to test inclusive starts and exclusive ends.
 
 ## GPU pipeline (jf-gpu, Phase 16, ADR 0041)
 - A pointer put into a Vulkan create info must point into something that

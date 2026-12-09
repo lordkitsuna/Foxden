@@ -12,13 +12,15 @@ workspace = true
 [features]
 default = ["gpu"]
 # The GPU transcode path (P16.5b): Vulkan Video and libplacebo through
-# jf-gpu. Without it the GPU backend declines every job.
-gpu = ["jf-gpu/vulkan"]
+# jf-gpu, with text subtitles burnt in by jf-ass. Without it the GPU
+# backend declines every job.
+gpu = ["jf-gpu/vulkan", "dep:jf-ass"]
 
 [dependencies]
 chardetng = { workspace = true }
 chrono = { workspace = true }
 encoding_rs = { workspace = true }
+jf-ass = { path = "../jf-ass", features = ["raster"], optional = true }
 jf-audio = { path = "../jf-audio" }
 jf-core = { path = "../jf-core" }
 jf-gpu = { path = "../jf-gpu", default-features = false }

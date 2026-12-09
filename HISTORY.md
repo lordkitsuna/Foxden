@@ -4978,3 +4978,27 @@ commit hashes here; `git log --oneline` has them.
 - testdata/subtitles/burn-in holds tricky SubRip and WebVTT files and
   jellyfin-ffmpeg's `-c:s ass` output for each
   (`scripts/gen-burn-in-oracles.sh`); all six match exactly.
+
+## P16.10e Text subtitles burnt in on the GPU path
+- `GpuTranscode::check` takes jobs burning a text subtitle in when its
+  file is one `BurnInScript` reads (embedded tracks and `.mks` sidecars
+  are extracted as ASS or SubRip; `.srt`, `.vtt`, `.ass`, `.ssa`
+  sidecars) and the system has fonts (looked for once).
+- jf-media `burnt_subtitles`: `SubtitleBurnIn` (moved from
+  `gpu_transcode`) is now `Picture` or `Text`; `BurntSubtitles` holds
+  the picture timeline or a `TextSubtitles` (`jf_ass::AssRasterizer` at
+  the output size, system fonts plus every file in the attachment
+  folder, as libass's `fontsdir`). Frames ask for the moment ffmpeg's
+  `subtitles=` gives libass (the frame's time in whole milliseconds,
+  truncated); each segment's encode starts with the rasterizer's last
+  drawing forgotten (`AssRasterizer::forget`).
+- jf-api: the HLS segment route runs `burn_in_files::prepare` before a
+  GPU transcode opens, so the cached track or sidecar is found as for
+  ffmpeg; playbacks are keyed by their burnt-in subtitle too, so
+  changing it within a play session opens a new transcode.
+- jf-media depends on jf-ass (`raster`) under its `gpu` feature.
+- Tests: `gpu_burn_in::subrip_is_drawn_where_and_when_libass_draws_it`
+  (same boxes within a pixel on the same frames as jellyfin-ffmpeg's
+  `subtitles=`, 86-94% of its samples), `gpu_jobs` for the check, and
+  jf-api `hls_segments::gpu_transcodes_burn_in_a_subrip_sidecar` end to
+  end on a server without ffmpeg.

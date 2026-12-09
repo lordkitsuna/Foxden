@@ -118,24 +118,25 @@ async fn store_as_heat(f: &Fixture, path: &Path, media_type: MediaType) {
         .expect("keyframes");
 }
 
-/// Heat's streams as a scan stores them with a sidecar subtitle: the
-/// sidecar numbered 0, the file's own streams after it (Jellyfin 10.11).
-async fn add_sidecar(f: &Fixture) {
-    let probe = jf_probe::probe_file(&clip()).expect("probe");
+/// Heat's streams, as the file at `video`, as a scan stores them with
+/// the SubRip `sidecar`: the sidecar numbered 0, the file's own streams
+/// after it (Jellyfin 10.11).
+async fn add_sidecar(f: &Fixture, video: &Path, sidecar: &Path) {
+    let probe = jf_probe::probe_file(video).expect("probe");
     let file = ProbedFile {
         item: ProbedItem::Video,
         video_type: None,
-        path: &clip(),
+        path: video,
     };
     let mut streams = jf_probe::media_info(&probe, &file).streams;
     for stream in &mut streams {
         stream.index += 1;
     }
-    let mut sidecar = jf_core::MediaStream::new(0, jf_core::MediaStreamType::Subtitle);
-    sidecar.codec = Some("subrip".to_owned());
-    sidecar.path = Some("/media/heat.en.srt".to_owned());
-    sidecar.is_external = true;
-    streams.insert(0, sidecar);
+    let mut subtitle = jf_core::MediaStream::new(0, jf_core::MediaStreamType::Subtitle);
+    subtitle.codec = Some("subrip".to_owned());
+    subtitle.path = Some(sidecar.to_string_lossy().into_owned());
+    subtitle.is_external = true;
+    streams.insert(0, subtitle);
     let media = ItemMedia {
         item: f.heat.id,
         streams,
@@ -260,7 +261,7 @@ async fn fmp4_segments_carry_the_source_packets(pool: PgPool) {
 async fn sidecars_shift_the_stream_numbers(pool: PgPool) {
     let f = common::fixture(pool).await;
     clip_heat(&f).await;
-    add_sidecar(&f).await;
+    add_sidecar(&f, &clip(), Path::new("/media/heat.en.srt")).await;
     let uris = segment_uris(&f, "&SegmentContainer=mp4").await;
     let joined = fetch_all(&f, &uris, "video/mp4").await;
     let output = write("hls_segments_sidecar.mp4", &joined);
@@ -417,4 +418,65 @@ async fn gpu_transcodes_serve_fmp4_segments(pool: PgPool) {
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn gpu_transcodes_serve_ts_segments(pool: PgPool) {
     check_gpu_playback(pool, "ts", "video/mp2t").await;
+}
+
+/// The luma planes of the 256x192 video in `path`, decoded by ffmpeg.
+#[cfg(feature = "gpu")]
+fn luma_frames(tools: &Path, path: &Path) -> Vec<Vec<u8>> {
+    let output = Command::new(tools.join("ffmpeg"))
+        .args(["-v", "error", "-i"])
+        .arg(path)
+        .args(["-f", "rawvideo", "-pix_fmt", "gray", "-"])
+        .output()
+        .expect("ffmpeg runs");
+    assert!(output.status.success(), "{path:?} decodes");
+    output
+        .stdout
+        .as_chunks::<{ 256 * 192 }>()
+        .0
+        .iter()
+        .map(|frame| frame.to_vec())
+        .collect()
+}
+
+/// P16.10e: a SubRip sidecar burnt in by the GPU path (found by the
+/// segment route, drawn by jf-ass) changes the pictures it shows on, and
+/// only those.
+#[cfg(feature = "gpu")]
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn gpu_transcodes_burn_in_a_subrip_sidecar(pool: PgPool) {
+    let Some(f) = common::fixture_with_gpu_only(pool).await else {
+        return;
+    };
+    let path = media("gpu_h264_aac.mp4");
+    store_as_heat(&f, &path, MediaType::Video).await;
+    let temp = tempfile::tempdir().expect("temp dir");
+    let sidecar = temp.path().join("heat.srt");
+    let cue = "1\n00:00:01,000 --> 00:00:03,000\nBurnt in on the GPU\n";
+    std::fs::write(&sidecar, cue).expect("srt");
+    add_sidecar(&f, &path, &sidecar).await;
+    let extra = "&SegmentContainer=mp4&MaxWidth=256&VideoBitRate=1000000";
+    let plain = fetch_all(&f, &segment_uris(&f, extra).await, "video/mp4").await;
+    let burning = format!("{extra}&SubtitleStreamIndex=0&SubtitleMethod=Encode");
+    let burnt = fetch_all(&f, &segment_uris(&f, &burning).await, "video/mp4").await;
+    let Some(tools) = ffmpeg_dir() else {
+        return;
+    };
+    let plain = luma_frames(&tools, &write("gpu_plain.mp4", &plain));
+    let burnt = luma_frames(&tools, &write("gpu_subrip.mp4", &burnt));
+    assert_eq!(plain.len(), 96, "every picture of the four seconds");
+    assert_eq!(burnt.len(), 96, "every burnt picture");
+    // 24 pictures a second: the cue shows on 24 to 71.
+    for (index, (plain, burnt)) in plain.iter().zip(&burnt).enumerate() {
+        let changed = plain
+            .iter()
+            .zip(burnt)
+            .filter(|(plain, burnt)| plain.abs_diff(**burnt) > 24)
+            .count();
+        if (24..72).contains(&index) {
+            assert!(changed > 100, "frame {index}: {changed} samples drawn");
+        } else {
+            assert!(changed < 20, "frame {index}: {changed} samples drawn");
+        }
+    }
 }

@@ -33,6 +33,8 @@ pub struct HlsJobKey {
     pub segment_extension: String,
     pub video_stream: Option<i32>,
     pub audio_stream: Option<i32>,
+    /// The subtitle stream burnt in, if any.
+    pub burnt_subtitle: Option<i32>,
     pub segment_length_ms: i32,
     /// What the video becomes: a playback changing quality is another
     /// playback.
@@ -218,6 +220,7 @@ mod tests {
             segment_extension: ".ts".to_owned(),
             video_stream: Some(0),
             audio_stream: Some(audio),
+            burnt_subtitle: None,
             segment_length_ms: 6000,
             video_output: VideoOutput::Copy,
         }

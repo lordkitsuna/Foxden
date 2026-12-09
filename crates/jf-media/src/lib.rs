@@ -13,6 +13,8 @@ pub mod audio_sample_entry;
 pub mod backend_chain;
 pub mod bitstream_options;
 pub mod box_writer;
+#[cfg(feature = "gpu")]
+pub mod burnt_subtitles;
 pub mod colour_codes;
 pub mod command_line;
 pub mod compatible_audio;

@@ -5,6 +5,7 @@
 use std::borrow::Cow;
 use std::path::Path;
 
+use jf_ass::RasterFrame;
 use jf_core::MediaStream;
 use jf_gpu::EncodedFrame;
 use jf_gpu::FilmGrain;
@@ -24,6 +25,10 @@ use jf_probe::Packet;
 use jf_probe::ProbeResult;
 
 use crate::annex_b::AnnexB;
+use crate::burnt_subtitles;
+use crate::burnt_subtitles::BurntSubtitles;
+use crate::burnt_subtitles::PictureSubtitles;
+use crate::burnt_subtitles::SubtitleBurnIn;
 use crate::colour_codes::ColourCodes;
 use crate::device_profile::VideoRangeType;
 use crate::encoding_job::EncodingJob;
@@ -52,9 +57,9 @@ use crate::source_stream::SourceEvent;
 use crate::source_stream::SourceStream;
 use crate::subtitle_scaling::OverlayRect;
 use crate::subtitle_scaling::SubtitleScaling;
+use crate::subtitles::burn_in_script::BurnInScript;
 use crate::subtitles::subtitle_picture::SubtitlePicture;
 use crate::subtitles::subtitle_timeline::PictureSubtitleCodec;
-use crate::subtitles::subtitle_timeline::SubtitleTimeline;
 use crate::track_timing::TrackTiming;
 use crate::ts_packager::TsPackager;
 use crate::video_encoding_settings::ToneMapping;
@@ -64,27 +69,6 @@ use crate::video_sample_entry::VideoSampleEntry;
 
 /// ffmpeg's `AV_TIME_BASE`.
 const MICROSECONDS_PER_SECOND: i64 = 1_000_000;
-
-/// A picture subtitle stream of the source burnt into the video.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct SubtitleBurnIn {
-    /// Its ffprobe index.
-    pub stream: usize,
-    /// How its canvas is scaled to the output.
-    pub scaling: SubtitleScaling,
-}
-
-/// The burnt-in subtitle's pictures so far and where they go.
-#[derive(Debug)]
-struct BurntSubtitles {
-    stream: usize,
-    timeline: SubtitleTimeline,
-    scaling: SubtitleScaling,
-    /// ffmpeg's `sub2video` canvas: the subtitle stream's size, or the
-    /// video's when it has none.
-    canvas_width: u32,
-    canvas_height: u32,
-}
 
 /// A source opened to transcode its first stream (video) and copy the
 /// others.
@@ -104,7 +88,7 @@ impl GpuTranscode {
     /// (8- or 10-bit 4:2:0; SDR, or PQ and HLG tone mapped, Dolby Vision
     /// through its base layer) video transcoded to H.264 or HEVC in a
     /// container demuxed natively, its audio copied or absent, an
-    /// embedded PGS or VobSub subtitle burnt in.
+    /// embedded PGS or VobSub subtitle or a text subtitle burnt in.
     ///
     /// # Errors
     /// Why it does not.
@@ -147,8 +131,7 @@ impl GpuTranscode {
             );
         }
         if let Some(subtitle) = job.burnt_text_subtitle() {
-            let codec = subtitle.codec.as_deref().unwrap_or_default();
-            return Err(format!("the {codec} subtitle is burnt in"));
+            burnt_subtitles::check_text(subtitle)?;
         }
         if let Some(subtitle) = job.burnt_picture_subtitle() {
             check_burn_in(job, video, subtitle)?;
@@ -199,9 +182,9 @@ impl GpuTranscode {
                     .ok_or_else(|| RemuxError::read(format!("stream index {}", subtitle.index)))?;
                 let scaling = SubtitleScaling::for_job(job, video, subtitle)
                     .ok_or_else(|| RemuxError::Gpu("no subtitle scaling".to_owned()))?;
-                Some(SubtitleBurnIn { stream, scaling })
+                Some(SubtitleBurnIn::Picture { stream, scaling })
             }
-            _ => None,
+            _ => text_burn_in(job)?,
         };
         Self::open(
             &source.path,
@@ -231,7 +214,9 @@ impl GpuTranscode {
         let settings = encode.settings;
         let source = RemuxSource::open(path, probe, streams, DolbyVisionSignal::Drop)?;
         let subtitles = match burn_in {
-            Some(burn_in) => Some(burnt_subtitles(&source, probe, streams[0], burn_in)?),
+            Some(burn_in) => Some(BurntSubtitles::open(
+                burn_in, &source, probe, streams[0], &settings,
+            )?),
             None => None,
         };
         let input = source.tracks()[0].clone();
@@ -355,14 +340,15 @@ impl GpuTranscode {
         index: usize,
     ) -> Result<Vec<Vec<TimedSample>>, RemuxError> {
         let window = SegmentWindow::of(plan, index)?;
-        let mut side = self
-            .subtitles
-            .as_ref()
-            .map(|subtitles| SideStream::new(subtitles.stream));
+        let mut side = match &self.subtitles {
+            Some(BurntSubtitles::Pictures(pictures)) => Some(SideStream::new(pictures.stream)),
+            _ => None,
+        };
         let mut collected = self
             .source
             .read_packets(window, VideoCut::Decode, side.as_mut())?;
-        if let (Some(subtitles), Some(side)) = (&mut self.subtitles, side) {
+        if let (Some(BurntSubtitles::Pictures(subtitles)), Some(side)) = (&mut self.subtitles, side)
+        {
             let from = window
                 .start
                 .map_or(i64::MIN, |start| start / TICKS_PER_MICROSECOND);
@@ -375,10 +361,10 @@ impl GpuTranscode {
             .zip(&self.tracks[1..])
             .map(|(collected, track)| segment_window::timed_samples(track, collected))
             .collect();
-        let encoding = Encoding {
+        let mut encoding = Encoding {
             input: &self.input,
             encode: &self.encode,
-            subtitles: self.subtitles.as_ref(),
+            subtitles: self.subtitles.as_mut(),
             window,
         };
         samples.push(encoding.run(device, video.packets())?);
@@ -391,14 +377,14 @@ impl GpuTranscode {
 struct Encoding<'job> {
     input: &'job RemuxTrack,
     encode: &'job GpuEncode,
-    subtitles: Option<&'job BurntSubtitles>,
+    subtitles: Option<&'job mut BurntSubtitles>,
     window: SegmentWindow,
 }
 
-/// The subtitle picture being drawn: its number in the timeline and its
-/// bitmaps on the GPU with where they go.
+/// The subtitle being drawn: its picture's number in the timeline (none
+/// for text) and its bitmaps on the GPU with where they go.
 struct ShownSubtitle<'stage> {
-    number: u64,
+    number: Option<u64>,
     bitmaps: Vec<PlacedBitmap<'stage>>,
 }
 
@@ -420,10 +406,10 @@ struct Pipeline<'stage, 'device> {
 impl<'stage> Pipeline<'stage, '_> {
     /// Draws `showing` (picture `number` of `subtitles`) from now on;
     /// a new picture's bitmaps are uploaded once.
-    fn show_subtitle(
+    fn show_picture(
         &mut self,
         showing: Option<(u64, &SubtitlePicture)>,
-        subtitles: &BurntSubtitles,
+        subtitles: &PictureSubtitles,
     ) -> Result<(), RemuxError> {
         let Some((number, picture)) = showing else {
             self.subtitle = None;
@@ -432,7 +418,7 @@ impl<'stage> Pipeline<'stage, '_> {
         if self
             .subtitle
             .as_ref()
-            .is_some_and(|shown| shown.number == number)
+            .is_some_and(|shown| shown.number == Some(number))
         {
             return Ok(());
         }
@@ -454,7 +440,38 @@ impl<'stage> Pipeline<'stage, '_> {
                 .map_err(gpu_error)?;
             bitmaps.push(PlacedBitmap { image, rect });
         }
-        self.subtitle = Some(ShownSubtitle { number, bitmaps });
+        self.subtitle = Some(ShownSubtitle {
+            number: Some(number),
+            bitmaps,
+        });
+        Ok(())
+    }
+
+    /// Draws the text subtitle `frame` from now on (uploaded once).
+    fn show_text(&mut self, frame: RasterFrame) -> Result<(), RemuxError> {
+        let bitmap = match frame {
+            RasterFrame::Unchanged => return Ok(()),
+            RasterFrame::Empty => {
+                self.subtitle = None;
+                return Ok(());
+            }
+            RasterFrame::Bitmap(bitmap) => bitmap,
+        };
+        let stage: &'stage PlaceboStage<'_> = self.stage;
+        let image = stage
+            .upload_overlay(bitmap.width, bitmap.height, &bitmap.rgba)
+            .map_err(gpu_error)?;
+        #[expect(clippy::cast_precision_loss, reason = "frame sizes fit 24 bits")]
+        let rect = OverlayRect {
+            left: bitmap.x as f32,
+            top: bitmap.y as f32,
+            width: bitmap.width as f32,
+            height: bitmap.height as f32,
+        };
+        self.subtitle = Some(ShownSubtitle {
+            number: None,
+            bitmaps: vec![PlacedBitmap { image, rect }],
+        });
         Ok(())
     }
 
@@ -513,11 +530,15 @@ impl Encoding<'_> {
     /// Decodes `packets` (from a keyframe, in decode order) and encodes
     /// the pictures shown inside the window, the first as a keyframe.
     fn run(
-        &self,
+        &mut self,
         device: &VideoDevice,
         packets: &[Packet],
     ) -> Result<Vec<TimedSample>, RemuxError> {
         let stream = self.parse(packets)?;
+        if let Some(BurntSubtitles::Text(text)) = self.subtitles.as_deref_mut() {
+            // This encode starts with nothing drawn.
+            text.rasterizer.forget();
+        }
         let stage = PlaceboStage::new(device).map_err(gpu_error)?;
         stage.set_tone_mapping(self.encode.tone_mapping);
         let encoder =
@@ -534,13 +555,24 @@ impl Encoding<'_> {
     }
 
     /// Draws the subtitle showing at video time `pts` from now on.
-    fn show_subtitle(&self, pipeline: &mut Pipeline<'_, '_>, pts: i64) -> Result<(), RemuxError> {
-        let Some(subtitles) = self.subtitles else {
-            return Ok(());
-        };
+    fn show_subtitle(
+        &mut self,
+        pipeline: &mut Pipeline<'_, '_>,
+        pts: i64,
+    ) -> Result<(), RemuxError> {
         let time_base = self.input.time_base;
-        let time = jf_probe::rescale(pts, time_base.num * MICROSECONDS_PER_SECOND, time_base.den);
-        pipeline.show_subtitle(subtitles.timeline.showing(time), subtitles)
+        match self.subtitles.as_deref_mut() {
+            None => Ok(()),
+            Some(BurntSubtitles::Pictures(pictures)) => {
+                let time =
+                    jf_probe::rescale(pts, time_base.num * MICROSECONDS_PER_SECOND, time_base.den);
+                pipeline.show_picture(pictures.timeline.showing(time), pictures)
+            }
+            Some(BurntSubtitles::Text(text)) => {
+                let time = burnt_subtitles::text_time(pts, time_base);
+                pipeline.show_text(text.rasterizer.render(time))
+            }
+        }
     }
 
     /// The packets as one stream of the source's codec, each picture's
@@ -566,7 +598,7 @@ impl Encoding<'_> {
     /// Follows `stream`'s events: decodes each picture, and renders and
     /// encodes those shown inside the window.
     fn encode_all<'device>(
-        &self,
+        &mut self,
         device: &'device VideoDevice,
         mut stream: SourceStream,
         pipeline: &mut Pipeline<'_, 'device>,
@@ -723,36 +755,26 @@ fn check_burn_in(
     Ok(())
 }
 
-/// The subtitle stream of `burn_in` in `source`, over video stream
-/// `video`.
-fn burnt_subtitles(
-    source: &RemuxSource,
-    probe: &ProbeResult,
-    video: usize,
-    burn_in: SubtitleBurnIn,
-) -> Result<BurntSubtitles, RemuxError> {
-    let stream = burn_in.stream;
-    let probed = probe.streams.get(stream).ok_or(RemuxError::NoStreams)?;
-    let codec_name = probed.codec_name.as_deref().unwrap_or_default();
-    let codec = PictureSubtitleCodec::from_name(codec_name)
-        .ok_or_else(|| RemuxError::UnsupportedCodec(codec_name.to_owned()))?;
-    let demuxed = source
-        .demux_stream(stream)
-        .ok_or_else(|| RemuxError::read(format!("subtitle stream {stream}")))?;
-    let timeline = SubtitleTimeline::new(codec, &demuxed.codec_private, demuxed.time_base)
-        .ok_or_else(|| RemuxError::MissingConfig(codec_name.to_owned()))?;
-    let video = probe.streams.get(video).ok_or(RemuxError::NoStreams)?;
-    let (canvas_width, canvas_height) = match (probed.width, probed.height) {
-        (Some(width), Some(height)) if width > 0 && height > 0 => (width, height),
-        _ => (video.width.unwrap_or(0), video.height.unwrap_or(0)),
+/// The text subtitle `job` burns in, from its file (none when it has
+/// none, as the ffmpeg arguments draw none).
+fn text_burn_in(job: &EncodingJob) -> Result<Option<SubtitleBurnIn>, RemuxError> {
+    let (Some(subtitle), Some(file)) = (job.burnt_text_subtitle(), &job.text_subtitle_file) else {
+        return Ok(None);
     };
-    Ok(BurntSubtitles {
-        stream,
-        timeline,
-        scaling: burn_in.scaling,
-        canvas_width,
-        canvas_height,
-    })
+    let bytes = std::fs::read(&file.path)
+        .map_err(|error| RemuxError::read(format!("{}: {error}", file.path.display())))?;
+    let format = file
+        .path
+        .extension()
+        .map(|extension| extension.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let charset = file.charset.as_deref().filter(|_| subtitle.is_external);
+    let script = BurnInScript::from_file(&bytes, &format, charset)
+        .ok_or(RemuxError::UnsupportedCodec(format))?;
+    Ok(Some(SubtitleBurnIn::Text {
+        script,
+        fonts: file.fonts.clone(),
+    }))
 }
 
 fn gpu_error(error: GpuError) -> RemuxError {

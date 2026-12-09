@@ -138,6 +138,24 @@ picture codecs (DVB) stay with ffmpeg.
 - Each picture's bitmaps are uploaded once (`OverlayImage`) and drawn
   on every frame it shows.
 
+## Text subtitles on the GPU path (P16.10e)
+
+Text subtitles are drawn by jf-ass (ADR 0058) from the file Jellyfin's
+`subtitles=` filter reads (`burn_in_files::prepare`, run by the segment
+route before a GPU transcode opens), turned into ffmpeg's script by
+`BurnInScript`; the check takes them when that file's format is one it
+reads and the system has fonts.
+- Size: `subtitles=` is last in the chain, so libass draws on the
+  output frame; the rasterizer is made at the encode's size and its
+  cropped bitmap placed unscaled.
+- Time: the frame's presentation time in whole milliseconds, truncated
+  (`vf_subtitles` passes `pts * time_base * 1000` to a `long long`),
+  compared with the script's times as they are: HLS copies timestamps,
+  so a track extracted relative to the file's start is drawn against
+  the source's times, as ffmpeg draws it.
+- Fonts: the system's (fontconfig alias rules) and every file in the
+  media's attachment folder, as `fontsdir`.
+
 Checked by `gpu_burn_in` (jf-media): Matroska files of x264 video
 (256x192) and the clean PGS script on a 640x480 canvas (stretched) and
 a 1920x1080 one (scaled and cropped), cut into one-second segments on
@@ -145,4 +163,6 @@ the GPU (HEVC output) and compared with jellyfin-ffmpeg running the
 same filters and `overlay` on the same file: every frame within 40 dB,
 ours within a few levels of ffmpeg's on the samples its subtitle
 changes, and almost no sample far from ffmpeg's (a missing or extra
-subtitle fails).
+subtitle fails). A SubRip file is compared with `subtitles=` on the
+same frames: the drawn box within a pixel of libass's on exactly the
+frames it draws, with 86-94% of its changed samples.

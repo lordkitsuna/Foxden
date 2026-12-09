@@ -61,6 +61,12 @@ impl AssRasterizer {
         }
     }
 
+    /// Makes the next `render` draw what shows even when it is what was
+    /// drawn last (for a new picture to draw over).
+    pub fn forget(&mut self) {
+        self.drawn = None;
+    }
+
     /// The subtitles at `time` (seconds).
     pub fn render(&mut self, time: f64) -> RasterFrame {
         let active = self.track.active(time);

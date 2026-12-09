@@ -258,10 +258,17 @@ fn hevc_and_av1_output_are_taken_and_vp9_output_declined() {
 /// A job burning in a subtitle of `codec` (from a sidecar file when
 /// `external`).
 fn burning(codec: &str, external: bool) -> EncodingJob {
+    burning_file(codec, external.then_some("/media/film.sup"))
+}
+
+/// A job burning in a subtitle of `codec`, from the sidecar `path` when
+/// given.
+fn burning_file(codec: &str, path: Option<&str>) -> EncodingJob {
     let mut all = streams("h264", "aac");
     let mut subtitle = MediaStream::new(2, MediaStreamType::Subtitle);
     subtitle.codec = Some(codec.to_owned());
-    subtitle.is_external = external;
+    subtitle.is_external = path.is_some();
+    subtitle.path = path.map(str::to_owned);
     all.push(subtitle);
     let job = job_of(all, |request| {
         request.subtitle_stream_index = Some(2);
@@ -281,9 +288,33 @@ fn embedded_pgs_and_dvd_subtitles_are_burnt_in_others_declined() {
             "{codec}"
         );
     }
-    // Text (P16.10e), sidecar pictures and other picture codecs: ffmpeg.
-    for (codec, external) in [("subrip", false), ("PGSSUB", true), ("dvbsub", false)] {
+    // Sidecar pictures and other picture codecs: ffmpeg.
+    for (codec, external) in [("PGSSUB", true), ("dvbsub", false)] {
         let error = GpuTranscode::check(&burning(codec, external)).expect_err(codec);
         assert!(error.contains("subtitle"), "{codec}: {error}");
     }
+}
+
+#[test]
+fn text_subtitles_burn_in_when_their_file_is_read_natively() {
+    let taken = [
+        ("subrip", None),
+        ("ass", None),
+        ("mov_text", None),
+        ("subrip", Some("/media/film.en.srt")),
+        ("ass", Some("/media/film.en.ASS")),
+        ("webvtt", Some("/media/film.en.vtt")),
+        // Matroska sidecars are extracted as embedded tracks are.
+        ("subrip", Some("/media/film.en.mks")),
+    ];
+    for (codec, path) in taken {
+        match GpuTranscode::check(&burning_file(codec, path)) {
+            Ok(()) => {}
+            // A host without fonts leaves text to ffmpeg.
+            Err(error) => assert!(error.contains("no fonts"), "{codec} {path:?}: {error}"),
+        }
+    }
+    let error = GpuTranscode::check(&burning_file("sami", Some("/media/film.en.smi")))
+        .expect_err("SAMI is converted by ffmpeg");
+    assert!(error.contains("subtitle"), "{error}");
 }

@@ -1562,7 +1562,11 @@ image. Tests use tiny clips only (the GPU also runs the main model).
     path: the subtitle track demuxed with the video, its canvas scaled
     to the output as Jellyfin's graph does, each frame drawn with the
     bitmaps showing at its time; sidecar `.sup`/`.sub` files after.
-  - P16.10e Text subtitles through the P17.6 renderer (ADR 0058).
+  - P16.10e Text subtitles through the P17.6 renderer (ADR 0058): the
+    job's subtitle file (found by the segment route as for ffmpeg)
+    through `BurnInScript` into `jf_ass::AssRasterizer` at the output
+    size, the media's attachments as fonts; formats `BurnInScript`
+    leaves out and hosts without fonts stay with ffmpeg.
 - P16.11 Moved to Phase 19 (2026-12-09): trickplay and chapter images do
   not exist before then, so their GPU frame source is built with them.
 

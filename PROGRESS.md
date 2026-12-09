@@ -820,8 +820,11 @@ ADR 0057): native decoders (`subtitles::pgs_decoder`,
 `subtitles::vobsub_decoder`), `SubtitleTimeline` with ffmpeg's
 `sub2video` timing, Jellyfin's canvas scaling (`SubtitleScaling`), and
 libplacebo overlays in the stage (`PlaceboStage::upload_overlay`,
-`Overlay`). Text subtitles, sidecar picture files and DVB subtitles are
-still burnt in by ffmpeg (the GPU path declines them).
+`Overlay`). Text subtitles are burnt in on the GPU path too (P16.10e):
+the file `burn_in_files::prepare` finds, through `BurnInScript` into
+`jf_ass::AssRasterizer` (`burnt_subtitles`), the media's attachments as
+fonts. Sidecar picture files, DVB subtitles, text formats `BurnInScript`
+does not read (SAMI, ...) and hosts without fonts stay with ffmpeg.
 The Vulkan H.264 encode on RADV damages the first macroblock of some P
 pictures, deterministically, depending on content and QP (H.264 only;
 docs/pitfalls.md): P16.9d, reduced to a four-frame raw-input case for a
@@ -835,14 +838,11 @@ ASS script ffmpeg's `subtitles=` filter gives libass, matching
 jellyfin-ffmpeg exactly on the fixtures.
 
 ## Next
-P16.10e: text subtitles burned in on the GPU path: the job's subtitle
-file through `BurnInScript` (jf-media) into `jf_ass::AssRasterizer`,
-the video's attachments added as fonts; formats `BurnInScript` leaves
-out and hosts without fonts stay with ffmpeg. Then P17.7.
-Phase 16 is otherwise done: P16.9d (the H.264 damaged block) is
-reported to Mesa by the user, and P16.11 moved to Phase 19.
+Phase 16 is done (milestone check-in with the user): P16.9d (the H.264
+damaged block) is reported to Mesa by the user, and P16.11 moved to
+Phase 19.
+Then P17.7 (native audio transcode path).
 Phase 16 runs on the user's Arch Linux laptop (AMD
 APU) in a terminal session there (one session at a time on `main`;
 docs/dev-environment.md, "Laptop").
-Phase 17 still open: P17.6 (text subtitle renderer) and P17.7 (native
-audio transcode path).
+Phase 17 still open: P17.7 (native audio transcode path).
