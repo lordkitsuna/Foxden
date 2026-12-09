@@ -815,9 +815,14 @@ of the device's alignment; jf-media's GPU path writes it to fMP4
 (`av01`/`av1C`) when the job's output codec is `av1`, the backend
 declining sizes the device would pad (1080p on RADV).
 
+The GPU path declines jobs burning subtitles in (ffmpeg burns them)
+until P16.10 draws them.
+
 ## Next
-P16.10: subtitle overlay (PGS/VobSub bitmaps and the text renderer,
-P17.6) through libplacebo overlays.
+P16.10a: PGS decoding into placed RGBA bitmaps (jf-media `subtitles`),
+checked against jellyfin-ffmpeg; then b-d (VobSub, libplacebo overlays,
+burn-in on the GPU path). P16.10e (text) waits on the P17.6 renderer
+choice.
 Phase 16 runs on the user's Arch Linux laptop (AMD
 APU) in a terminal session there (one session at a time on `main`;
 docs/dev-environment.md, "Laptop").

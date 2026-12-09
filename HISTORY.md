@@ -4847,3 +4847,10 @@ commit hashes here; `git log --oneline` has them.
   (codec, tag, every picture, keyframes, PSNR); `av1` jobs taken, in
   MPEG-TS declined, `vp9` output declined; alignment, OBU and `av1C`
   unit tests.
+
+## GPU path declines burn-in until P16.10
+- `GpuTranscode::check` took jobs burning a subtitle in and transcoded
+  them without it; it now declines them (picture and text), so ffmpeg
+  burns them. Test `gpu_jobs::burnt_in_subtitles_are_declined`.
+- PLAN: P16.10 split into a-e (PGS and VobSub decoding, libplacebo
+  overlays, burn-in on the GPU path, text through P17.6).

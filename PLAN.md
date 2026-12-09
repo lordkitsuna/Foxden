@@ -1540,7 +1540,26 @@ image. Tests use tiny clips only (the GPU also runs the main model).
     blocks of the device's alignment), c2 jf-media AV1 output (fMP4
     `av01`/`av1C`).
 - P16.10 Subtitle overlay: PGS/VobSub bitmaps and our text renderer (P17.6)
-  through libplacebo overlays.
+  through libplacebo overlays. Until a part lands, `GpuTranscode::check`
+  declines jobs burning that subtitle in, so ffmpeg burns it. (a-e)
+  - P16.10a PGS decoding (jf-media `subtitles`): display sets (PCS, WDS,
+    PDS, ODS with fragments, END), RLE objects and YCbCr palettes into
+    RGBA bitmaps placed on the presentation canvas, with show and clear
+    times; checked against jellyfin-ffmpeg's `pgssub` decode overlaid on
+    a black canvas.
+  - P16.10b VobSub (`dvd_subtitle`) decoding: SPU packets (control
+    sequences, interlaced 2-bit RLE) with the palette and size from the
+    track's `.idx`-style private data; checked likewise.
+  - P16.10c libplacebo overlays in the stage (jf-gpu): `PlaceboStage`
+    draws RGBA bitmaps given in output coordinates over the frame (after
+    scaling and tone mapping, as ffmpeg's `overlay` follows the main
+    chain); compared with ffmpeg's overlay on the same frames.
+  - P16.10d jf-media burns embedded PGS and VobSub tracks in on the GPU
+    path: the subtitle track demuxed with the video, its canvas scaled
+    to the output as Jellyfin's graph does, each frame drawn with the
+    bitmaps showing at its time; sidecar `.sup`/`.sub` files after.
+  - P16.10e Text subtitles through the P17.6 renderer, once its
+    library is chosen (cosmic-text + tiny-skia or `rassa`).
 - P16.11 Trickplay and chapter images from GPU-decoded frames.
 
 ### Phase 17: Native audio, subtitles and the conformance harness

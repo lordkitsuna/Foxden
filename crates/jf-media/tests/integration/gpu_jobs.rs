@@ -11,6 +11,7 @@ use jf_gpu::VideoColour;
 use jf_media::EncodingJob;
 use jf_media::EncodingRequest;
 use jf_media::MediaSource;
+use jf_media::device_profile::SubtitleDeliveryMethod;
 use jf_media::encoding_job::EncoderOptions;
 use jf_media::encoding_job::TranscodePermissions;
 use jf_media::gpu_encode::GpuOutputCodec;
@@ -252,4 +253,22 @@ fn hevc_and_av1_output_are_taken_and_vp9_output_declined() {
     });
     let error = GpuTranscode::check(&vp9).expect_err("VP9 out");
     assert!(error.contains("vp9 video is not encoded"), "{error}");
+}
+
+#[test]
+fn burnt_in_subtitles_are_declined() {
+    for codec in ["pgssub", "subrip"] {
+        let mut all = streams("h264", "aac");
+        let mut subtitle = MediaStream::new(2, MediaStreamType::Subtitle);
+        subtitle.codec = Some(codec.to_owned());
+        all.push(subtitle);
+        let job = job_of(all, |request| {
+            request.subtitle_stream_index = Some(2);
+            request.subtitle_method = SubtitleDeliveryMethod::Encode;
+        });
+        assert!(job.encodes_subtitle(), "{codec}: burnt in");
+        assert!(job.subtitle_stream.is_some(), "{codec}: selected");
+        let error = GpuTranscode::check(&job).expect_err(codec);
+        assert!(error.contains("subtitle"), "{codec}: {error}");
+    }
 }

@@ -108,6 +108,13 @@ impl GpuTranscode {
                     .to_owned(),
             );
         }
+        if let Some(subtitle) = job
+            .burnt_picture_subtitle()
+            .or_else(|| job.burnt_text_subtitle())
+        {
+            let codec = subtitle.codec.as_deref().unwrap_or_default();
+            return Err(format!("the {codec} subtitle is burnt in"));
+        }
         if video.video.is_interlaced {
             return Err("interlaced video is not decoded on the GPU yet".to_owned());
         }
