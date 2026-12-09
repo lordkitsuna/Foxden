@@ -364,3 +364,57 @@ async fn audio_hls_remuxes_an_audio_file(pool: PgPool) {
         }
     }
 }
+
+/// The GPU transcode clip at 256 wide and 1 Mbit/s, in one second
+/// segments of `container`, served by a server without ffmpeg: every
+/// segment comes from the GPU path. The concatenation decodes cleanly
+/// with every source picture.
+#[cfg(feature = "gpu")]
+async fn check_gpu_playback(pool: PgPool, container: &str, content_type: &str) {
+    let Some(f) = common::fixture_with_gpu_only(pool).await else {
+        return;
+    };
+    let path = media("gpu_h264_aac.mp4");
+    store_as_heat(&f, &path, MediaType::Video).await;
+    let extra = format!("&SegmentContainer={container}&MaxWidth=256&VideoBitRate=1000000");
+    let uris = segment_uris(&f, &extra).await;
+    let media_segments = uris.iter().filter(|uri| !uri.contains("/-1.")).count();
+    assert_eq!(media_segments, 4, "four one second segments");
+    let joined = fetch_all(&f, &uris, content_type).await;
+    let output = write(&format!("gpu_hls.{container}"), &joined);
+    let Some(tools) = ffmpeg_dir() else {
+        return;
+    };
+    let probe = Command::new(tools.join("ffprobe"))
+        .args(["-v", "error", "-select_streams", "v:0", "-count_frames"])
+        .args([
+            "-show_entries",
+            "stream=width,height,nb_read_frames",
+            "-of",
+            "csv=p=0",
+        ])
+        .arg(&output)
+        .output()
+        .expect("ffprobe runs");
+    let errors = String::from_utf8_lossy(&probe.stderr);
+    assert!(errors.trim().is_empty(), "{errors}");
+    // MPEG-TS lists the stream under its program too.
+    let printed = String::from_utf8_lossy(&probe.stdout);
+    assert_eq!(
+        printed.lines().next().unwrap_or_default(),
+        "256,192,96",
+        "the size asked for and every picture of the four seconds"
+    );
+}
+
+#[cfg(feature = "gpu")]
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn gpu_transcodes_serve_fmp4_segments(pool: PgPool) {
+    check_gpu_playback(pool, "mp4", "video/mp4").await;
+}
+
+#[cfg(feature = "gpu")]
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn gpu_transcodes_serve_ts_segments(pool: PgPool) {
+    check_gpu_playback(pool, "ts", "video/mp2t").await;
+}

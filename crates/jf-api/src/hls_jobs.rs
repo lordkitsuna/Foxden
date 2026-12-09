@@ -1,6 +1,6 @@
-//! `HlsJobs`: the remux sources of HLS playbacks kept open between
-//! segment requests (Jellyfin's transcoding jobs, for remuxes): the probed
-//! source and its segment plan, per playback. A playback's entry goes when
+//! `HlsJobs`: the sources of natively made HLS playbacks (remuxes and GPU
+//! transcodes) kept open between segment requests (Jellyfin's transcoding
+//! jobs): the probed source and its segment plan, per playback. A playback's entry goes when
 //! it idles, when the same device and play session start another, or when
 //! too many are open.
 
@@ -13,6 +13,8 @@ use std::time::Instant;
 use jf_core::ItemId;
 use jf_media::RemuxSource;
 use jf_media::SegmentPlan;
+#[cfg(feature = "gpu")]
+use jf_media::gpu_transcode::GpuTranscode;
 
 /// How long an unused playback stays open.
 const IDLE_LIMIT: Duration = Duration::from_secs(300);
@@ -32,6 +34,21 @@ pub struct HlsJobKey {
     pub video_stream: Option<i32>,
     pub audio_stream: Option<i32>,
     pub segment_length_ms: i32,
+    /// What the video becomes: a playback changing quality is another
+    /// playback.
+    pub video_output: VideoOutput,
+}
+
+/// What a playback makes of its video.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum VideoOutput {
+    Copy,
+    Transcode {
+        codec: String,
+        width: i32,
+        height: i32,
+        bitrate: i32,
+    },
 }
 
 impl HlsJobKey {
@@ -50,20 +67,42 @@ impl HlsJobKey {
     }
 }
 
+/// What makes a playback's segments.
+#[derive(Debug)]
+pub enum SegmentSource {
+    /// Every stream copied.
+    Remux(Box<RemuxSource>),
+    /// The video transcoded on the GPU, the audio copied.
+    #[cfg(feature = "gpu")]
+    Gpu(Box<GpuTranscode>),
+}
+
+impl SegmentSource {
+    /// The fMP4 initialisation segment.
+    #[must_use]
+    pub fn init_segment(&self) -> Vec<u8> {
+        match self {
+            Self::Remux(remux) => remux.init_segment(),
+            #[cfg(feature = "gpu")]
+            Self::Gpu(transcode) => transcode.init_segment(),
+        }
+    }
+}
+
 /// An open source and the plan its segments are cut by.
 #[derive(Debug)]
-pub struct OpenRemux {
-    pub source: RemuxSource,
+pub struct OpenPlayback {
+    pub source: SegmentSource,
     pub plan: SegmentPlan,
 }
 
 /// A playback's place: empty until its first segment opens the source.
-pub type RemuxSlot = Arc<Mutex<Option<OpenRemux>>>;
+pub type PlaybackSlot = Arc<Mutex<Option<OpenPlayback>>>;
 
 #[derive(Debug)]
 struct Entry {
     key: HlsJobKey,
-    slot: RemuxSlot,
+    slot: PlaybackSlot,
     last_used: Instant,
 }
 
@@ -91,7 +130,7 @@ impl HlsJobs {
     /// `KillTranscodingJobs` for the device and play session first);
     /// playbacks idle since before `now` less the limit are dropped.
     #[must_use]
-    pub fn slot(&self, key: &HlsJobKey, now: Instant) -> RemuxSlot {
+    pub fn slot(&self, key: &HlsJobKey, now: Instant) -> PlaybackSlot {
         let mut entries = self.lock();
         entries.retain(|entry| now.saturating_duration_since(entry.last_used) < IDLE_LIMIT);
         if let Some(entry) = entries.iter_mut().find(|entry| entry.key == *key) {
@@ -109,7 +148,7 @@ impl HlsJobs {
         {
             entries.swap_remove(oldest);
         }
-        let slot = RemuxSlot::default();
+        let slot = PlaybackSlot::default();
         entries.push(Entry {
             key: key.clone(),
             slot: Arc::clone(&slot),
@@ -168,6 +207,7 @@ mod tests {
     use super::HlsJobKey;
     use super::HlsJobs;
     use super::IDLE_LIMIT;
+    use super::VideoOutput;
 
     fn key(session: &str, audio: i32) -> HlsJobKey {
         HlsJobKey {
@@ -179,6 +219,7 @@ mod tests {
             video_stream: Some(0),
             audio_stream: Some(audio),
             segment_length_ms: 6000,
+            video_output: VideoOutput::Copy,
         }
     }
 

@@ -9,7 +9,7 @@ license.workspace = true
 [features]
 default = ["gpu"]
 # The GPU transcode path (jf-media's `gpu`).
-gpu = ["jf-media/gpu"]
+gpu = ["jf-media/gpu", "jf-gpu/vulkan"]
 
 [dependencies]
 axum = { workspace = true }

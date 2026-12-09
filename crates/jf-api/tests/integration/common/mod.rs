@@ -22,6 +22,8 @@ pub use fixture::add_user;
 #[allow(unused_imports, reason = "each test binary uses a subset")]
 pub use fixture::fixture;
 #[allow(unused_imports, reason = "each test binary uses a subset")]
+pub use fixture::fixture_with_gpu_only;
+#[allow(unused_imports, reason = "each test binary uses a subset")]
 pub use fixture::fixture_with_real_ffmpeg;
 #[allow(unused_imports, reason = "each test binary uses a subset")]
 pub use fixture::fixture_without_ffmpeg;

@@ -31,6 +31,7 @@ use jf_media::encoding_job::EncodingJob;
 use jf_media::ffmpeg_binary::FfmpegBinary;
 use jf_media::gpu_backend::GpuAvailability;
 use jf_media::job_pacing::PacingSource;
+use jf_media::shared_gpu::SharedGpu;
 use jf_media::transcode_manager;
 use jf_media::transcode_manager::TranscodeManager;
 
@@ -121,6 +122,8 @@ pub struct AppState {
     pub ffmpeg: Option<FfmpegBinary>,
     /// The Vulkan Video device found at startup (`probe_gpu`), if any.
     pub gpu: GpuAvailability,
+    /// The device GPU transcodes share, opened by the first.
+    pub gpu_device: Arc<SharedGpu>,
     /// Problems found at startup, for the dashboard.
     pub warnings: Arc<ServerWarnings>,
 }
@@ -195,6 +198,7 @@ impl AppState {
             encoder_speeds: Arc::new(EncoderSpeeds::default()),
             ffmpeg: None,
             gpu: GpuAvailability::Missing("not probed".to_owned()),
+            gpu_device: Arc::new(SharedGpu::new()),
             warnings: Arc::new(ServerWarnings::new()),
         }
     }

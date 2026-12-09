@@ -21,8 +21,8 @@ ADR.
 - Cargo feature `vulkan` (jf-gpu default, forwarded by jf-server's
   default `vulkan`): without it `jf_gpu::probe` answers `NotBuiltIn`.
 - The backend chain is native remux → `GpuBackend` → ffmpeg; the GPU
-  backend declines with the startup probe's finding until it can
-  transcode (P16.5).
+  backend takes the jobs the startup probe's device can transcode
+  (P16.5b2, ADR 0047) and declines the rest with the reason.
 
 ## Consequences
 

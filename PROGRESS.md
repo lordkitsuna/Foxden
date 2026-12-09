@@ -709,8 +709,8 @@ chooses the device with a video decode queue, reads every profile's
 limits (`GpuCapabilities`, `CodecCapability`) and `VideoDevice::open`
 creates a logical device on its decode and encode families; feature
 `vulkan` (jf-server default). jf-media's chain is native remux →
-`GpuBackend` → ffmpeg; the GPU backend declines with what the startup
-probe (`AppState::probe_gpu`) found until it can transcode.
+`GpuBackend` → ffmpeg; the GPU backend's reasons name what the startup
+probe (`AppState::probe_gpu`) found.
 P16.2 adds the L1 FFI crate `jf-placebo-sys` (ADR 0042): bindgen at
 build time over the system libplacebo (7.349 or newer, found with
 pkg-config), C enums as newtypes, and owning wrappers `PlaceboLog`
@@ -744,13 +744,18 @@ before it, scaled and encoded from an IDR picture, audio copied as the
 remuxer does; `GpuTranscode::check` says which jobs it takes and
 `gpu_encode_settings` maps a job to the encode. jf-media's `gpu`
 feature (on through jf-api `gpu` and jf-server `vulkan`) builds it.
+P16.5b2 serves them (milestone M6 reached): `GpuBackend` accepts HLS
+jobs `GpuTranscode::check` takes when the device decodes and encodes
+their sizes, jf-api keeps the playback's `GpuTranscode` in `HlsJobs`
+(`SegmentSource`) and makes segments on blocking threads with one
+lazily opened, shared device (`jf_media::shared_gpu::SharedGpu`).
 
 ## Next
-P16.5b2, serving GPU transcodes (milestone M6): `GpuBackend` accepts the
-jobs `GpuTranscode::check` takes when the device can encode them, and
-jf-api serves their HLS playlists and segments through `GpuTranscode`
-(blocking work off the async runtime, the `VideoDevice` shared between
-requests) instead of ffmpeg.
+P16.6, HEVC decode (Main, Main10) on the GPU: HEVC stream state like
+`jf_gpu::h264` (parameter sets, picture order, reference picture sets),
+then the Vulkan decode session, compared with jellyfin-ffmpeg's decode;
+then GPU transcodes from HEVC sources (10-bit needs P010 through the
+stage; tone mapping is P16.7).
 Phase 16 runs on the user's Arch Linux laptop (AMD
 APU) in a terminal session there (one session at a time on `main`;
 docs/dev-environment.md, "Laptop").

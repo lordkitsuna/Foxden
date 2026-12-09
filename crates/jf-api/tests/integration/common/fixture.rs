@@ -17,6 +17,7 @@ use jf_core::PathCase;
 use jf_core::ServerIdentity;
 use jf_db::Database;
 use jf_db::NewDevice;
+use jf_media::gpu_backend::GpuAvailability;
 use sqlx::PgPool;
 use std::sync::Arc;
 use tempfile::TempDir;
@@ -41,6 +42,8 @@ pub struct Fixture {
     /// The app's sessions and their sockets (stand-ins attach here).
     pub sessions: Arc<jf_api::SessionRegistry>,
     pub session_sockets: Arc<jf_api::SessionSockets>,
+    /// The server probed a GPU and found one.
+    pub gpu_found: bool,
     pub movies: Item,
     pub kids: Item,
     pub heat: Item,
@@ -189,6 +192,14 @@ pub async fn fixture_with_real_ffmpeg(pool: PgPool) -> Option<Fixture> {
     Some(Box::pin(build_fixture(pool, FfmpegSetup::Real(binary))).await)
 }
 
+/// The fixture of a server that found no ffmpeg but a Vulkan Video
+/// device at startup (transcodes only the GPU takes); `None` without a
+/// device, which `JF_REQUIRE_GPU` turns into a failure.
+pub async fn fixture_with_gpu_only(pool: PgPool) -> Option<Fixture> {
+    let fixture = Box::pin(build_fixture(pool, FfmpegSetup::MissingWithGpu)).await;
+    fixture.gpu_found.then_some(fixture)
+}
+
 /// jellyfin-ffmpeg from `JELLYFIN_FFMPEG_DIR` or the tools folder.
 pub fn real_ffmpeg() -> Option<jf_media::ffmpeg_binary::FfmpegBinary> {
     let dir = std::env::var_os("JELLYFIN_FFMPEG_DIR").map_or_else(
@@ -209,6 +220,8 @@ enum FfmpegSetup {
     /// on `$PATH`).
     Pretend,
     Missing,
+    /// None, and the GPU probed as at startup.
+    MissingWithGpu,
     Real(jf_media::ffmpeg_binary::FfmpegBinary),
 }
 
@@ -235,6 +248,7 @@ async fn build_fixture(pool: PgPool, ffmpeg: FfmpegSetup) -> Fixture {
         Arc::new(ServerIdentity::with_id(SERVER_ID.to_owned())),
         environment,
     );
+    let gpu_found = matches!(ffmpeg, FfmpegSetup::MissingWithGpu) && probe_gpu(&mut state);
     set_up_ffmpeg(&mut state, ffmpeg);
     let transcodes = Arc::clone(&state.transcodes);
     let encoder_speeds = Arc::clone(&state.encoder_speeds);
@@ -258,6 +272,23 @@ async fn build_fixture(pool: PgPool, ffmpeg: FfmpegSetup) -> Fixture {
         alien,
         bluey,
         users: [admin, erin],
+        gpu_found,
+    }
+}
+
+/// Probes the GPU as startup does; whether a device was found.
+fn probe_gpu(state: &mut AppState) -> bool {
+    state.probe_gpu();
+    match &state.gpu {
+        GpuAvailability::Found(_) => true,
+        GpuAvailability::Missing(reason) => {
+            assert!(
+                std::env::var_os("JF_REQUIRE_GPU").is_none(),
+                "JF_REQUIRE_GPU is set, but: {reason}"
+            );
+            eprintln!("skipped: {reason}");
+            false
+        }
     }
 }
 
@@ -265,7 +296,7 @@ async fn build_fixture(pool: PgPool, ffmpeg: FfmpegSetup) -> Fixture {
 fn set_up_ffmpeg(state: &mut AppState, ffmpeg: FfmpegSetup) {
     match ffmpeg {
         FfmpegSetup::Pretend => with_ffmpeg_found(state),
-        FfmpegSetup::Missing => {}
+        FfmpegSetup::Missing | FfmpegSetup::MissingWithGpu => {}
         FfmpegSetup::Real(binary) => {
             state.ffmpeg = Some(binary);
             let timings = jf_media::transcode_manager::TranscodeTimings {

@@ -4591,3 +4591,20 @@ commit hashes here; `git log --oneline` has them.
   each segment starting at its playlist time with a keyframe, the audio
   copied, decoding cleanly and above 35 dB luma (about 40.8) against the
   source scaled; MPEG-TS segments decode alone; job checks and settings.
+
+## P16.5b2 Serving GPU transcodes (jf-media, jf-api)
+- `GpuBackend` accepts HLS jobs `GpuTranscode::check` takes when the
+  startup probe's capabilities decode the source's H.264 profile at its
+  coded size and encode H.264 High at the output size (progressive jobs,
+  devices without an encode queue and other sizes declined with the
+  reason). Milestone M6: H.264 → H.264 transcodes on the GPU end to end.
+- `jf_media::shared_gpu::SharedGpu`: the `VideoDevice` opened by the
+  first GPU segment and shared (an `AppState` field).
+- jf-api: `HlsJobs` holds a `SegmentSource` (remux or GPU transcode,
+  `OpenPlayback`, `PlaybackSlot`), the job key gains the video output,
+  and `hls_segment` makes either kind on a blocking thread
+  (`SegmentMaker`).
+- Tests: backend choice and its declines; a server without ffmpeg serves
+  the GPU clip as fMP4 and MPEG-TS HLS at 256x192 with all 96 pictures,
+  decoding cleanly (`hls_segments::gpu_*`, fixture `fixture_with_gpu_only`).
+

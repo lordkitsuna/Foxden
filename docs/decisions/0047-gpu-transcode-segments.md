@@ -33,6 +33,17 @@ fall on source keyframes, and clients ask for any segment in any order
   `VideoDevice` the caller owns; the call blocks while the GPU works.
 - jf-media's `gpu` feature (default) builds it; jf-api's `gpu` and
   jf-server's `vulkan` turn it on.
+- Serving (P16.5b2): `GpuBackend` accepts HLS jobs `GpuTranscode::check`
+  takes when the startup probe's capabilities decode the source profile
+  at its coded size and encode H.264 High at the output size; progressive
+  jobs stay with ffmpeg. jf-api keeps the playback's `GpuTranscode` open
+  in `HlsJobs` like a remux source (the key includes the video output,
+  so a quality change is another playback) and makes segments on a
+  blocking thread. One `VideoDevice` (`SharedGpu`) is opened by the first
+  GPU segment and shared by all: Vulkan objects are per segment, queue
+  submissions take the device's queue lock.
+- A segment the GPU fails to make answers 500 and drops the playback,
+  as a broken remux does; there is no fallback to ffmpeg mid-playback.
 
 ## Consequences
 

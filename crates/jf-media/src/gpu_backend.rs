@@ -1,14 +1,20 @@
 //! `GpuBackend`: the GPU pipeline (Phase 16, jf-gpu) in the backend
-//! chain, between the native remuxer and ffmpeg. It knows the device
-//! found at startup and declines every job until it can transcode
-//! (P16.5), so the logs say what the GPU would have offered.
+//! chain, between the native remuxer and ffmpeg. It takes the HLS jobs
+//! `GpuTranscode` makes (ADR 0047) when the device found at startup
+//! decodes the source and encodes the output at their sizes.
 
+use jf_gpu::CodecDirection;
+use jf_gpu::CodecProfile;
+use jf_gpu::Extent;
 use jf_gpu::GpuCapabilities;
 
 use crate::encoding_job::EncodingJob;
+#[cfg(feature = "gpu")]
+use crate::gpu_transcode::GpuTranscode;
 use crate::media_backend::BackendKind;
 use crate::media_backend::BackendVerdict;
 use crate::media_backend::MediaBackend;
+use crate::transcoding_job::TranscodingJobKind;
 
 /// What the startup probe found.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -38,13 +44,71 @@ impl MediaBackend for GpuBackend {
         BackendKind::Gpu
     }
 
-    fn can_handle(&self, _job: &EncodingJob) -> BackendVerdict {
-        BackendVerdict::Decline(match &self.availability {
-            GpuAvailability::Missing(reason) => format!("no GPU pipeline: {reason}"),
-            GpuAvailability::Found(capabilities) => format!(
-                "the GPU pipeline does not transcode yet ({})",
-                capabilities.device_name
-            ),
-        })
+    fn can_handle(&self, job: &EncodingJob) -> BackendVerdict {
+        let capabilities = match &self.availability {
+            GpuAvailability::Missing(reason) => {
+                return BackendVerdict::Decline(format!("no GPU pipeline: {reason}"));
+            }
+            GpuAvailability::Found(capabilities) => capabilities,
+        };
+        match check(job, capabilities) {
+            Ok(()) => BackendVerdict::Accept,
+            Err(reason) => {
+                BackendVerdict::Decline(format!("{reason} ({})", capabilities.device_name))
+            }
+        }
     }
+}
+
+/// Whether the GPU pipeline transcodes `job` on the device `capabilities`
+/// describe.
+fn check(job: &EncodingJob, capabilities: &GpuCapabilities) -> Result<(), String> {
+    if job.transcoding != TranscodingJobKind::Hls {
+        return Err("the GPU pipeline makes HLS segments only".to_owned());
+    }
+    check_job(job)?;
+    if capabilities.encode_queue_family.is_none() {
+        return Err("the device does not encode".to_owned());
+    }
+    let video = job
+        .video_stream
+        .as_ref()
+        .ok_or_else(|| "there is no video to transcode".to_owned())?;
+    let profile = match video.profile.as_deref() {
+        Some("Baseline" | "Constrained Baseline") => CodecProfile::H264Baseline,
+        Some("Main") => CodecProfile::H264Main,
+        Some("High") | None => CodecProfile::H264High,
+        Some(other) => return Err(format!("H.264 {other} is not decoded on the GPU")),
+    };
+    let dimension = |value: Option<i32>| u32::try_from(value.unwrap_or(0)).unwrap_or(0);
+    // Whole macroblocks, as the stream codes them.
+    let source = Extent::new(
+        dimension(video.video.width).next_multiple_of(16),
+        dimension(video.video.height).next_multiple_of(16),
+    );
+    if !capabilities.supports(CodecDirection::Decode, profile, source) {
+        return Err(format!("the device does not decode {profile} at {source}"));
+    }
+    let (width, height) = job
+        .output_size()
+        .ok_or_else(|| "no output size".to_owned())?;
+    let output = Extent::new(
+        dimension(Some(width)).next_multiple_of(16),
+        dimension(Some(height)).next_multiple_of(16),
+    );
+    let encode = CodecProfile::H264High;
+    if !capabilities.supports(CodecDirection::Encode, encode, output) {
+        return Err(format!("the device does not encode {encode} at {output}"));
+    }
+    Ok(())
+}
+
+#[cfg(feature = "gpu")]
+fn check_job(job: &EncodingJob) -> Result<(), String> {
+    GpuTranscode::check(job)
+}
+
+#[cfg(not(feature = "gpu"))]
+fn check_job(_job: &EncodingJob) -> Result<(), String> {
+    Err("the GPU transcode path is not built in".to_owned())
 }

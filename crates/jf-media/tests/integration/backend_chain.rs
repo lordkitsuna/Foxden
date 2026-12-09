@@ -6,6 +6,10 @@ use std::path::PathBuf;
 use jf_core::ItemId;
 use jf_core::MediaStream;
 use jf_core::MediaStreamType;
+use jf_gpu::CodecCapability;
+use jf_gpu::CodecDirection;
+use jf_gpu::CodecProfile;
+use jf_gpu::Extent;
 use jf_gpu::GpuCapabilities;
 use jf_media::EncodingJob;
 use jf_media::EncodingRequest;
@@ -25,6 +29,7 @@ fn stream(index: i32, kind: MediaStreamType, codec: &str) -> MediaStream {
     stream.audio.channels = Some(2);
     stream.video.width = Some(1920);
     stream.video.height = Some(1080);
+    stream.video.pixel_format = Some("yuv420p".to_owned());
     stream
 }
 
@@ -105,21 +110,90 @@ fn transcodes_fall_back_to_ffmpeg() {
     );
 }
 
-#[test]
-fn a_found_gpu_still_declines_until_it_transcodes() {
-    let gpu = GpuAvailability::Found(GpuCapabilities {
+/// A device that decodes and encodes H.264 High from 128x128 to
+/// `max` square; it encodes on queue family `encode`, when given.
+fn test_gpu(max: u32, encode: Option<u32>) -> GpuAvailability {
+    let capability = |direction| CodecCapability {
+        direction,
+        profile: CodecProfile::H264High,
+        min_extent: Extent::new(128, 128),
+        max_extent: Extent::new(max, max),
+        max_reference_slots: 17,
+        max_active_references: 16,
+        max_level: None,
+    };
+    let mut codecs = vec![capability(CodecDirection::Decode)];
+    if encode.is_some() {
+        codecs.push(capability(CodecDirection::Encode));
+    }
+    GpuAvailability::Found(GpuCapabilities {
         device_name: "Test GPU".to_owned(),
         driver: "test".to_owned(),
         decode_queue_family: Some(1),
-        encode_queue_family: None,
-        codecs: Vec::new(),
-    });
-    let selection =
-        BackendChain::new(FallbackPolicy::Fail, gpu, None).select(&job("truehd", "aac"));
-    assert_eq!(selection.chosen, None, "nothing takes it");
+        encode_queue_family: encode,
+        codecs,
+    })
+}
+
+/// `job` with its H.264 video transcoded to 1280 wide at 4 Mbit/s.
+fn transcode(mut job: EncodingJob) -> EncodingJob {
+    let mut request = job.request.clone();
+    request.max_width = Some(1280);
+    request.video_bit_rate = Some(4_000_000);
+    job = EncodingJob::new(
+        request,
+        job.media_source.clone(),
+        true,
+        job.transcoding,
+        "m3u8",
+        TranscodePermissions {
+            video: true,
+            audio: true,
+        },
+        EncoderOptions::default(),
+    );
+    assert!(!job.copies_video(), "the test job transcodes video");
+    job
+}
+
+#[test]
+fn the_gpu_takes_h264_transcodes_it_can_encode() {
+    let job = transcode(job("aac", "aac"));
+    let chain = BackendChain::new(FallbackPolicy::Fail, test_gpu(4096, Some(2)), None);
+    let selection = chain.select(&job);
+    assert_eq!(selection.chosen, Some(BackendKind::Gpu));
+    assert!(
+        selection.declines[0].reason.contains("transcoded"),
+        "the remuxer first: {}",
+        selection.declines[0].reason
+    );
+}
+
+#[test]
+fn the_gpu_declines_what_it_cannot_do() {
+    let decline = |gpu: GpuAvailability, job: &EncodingJob| {
+        let selection = BackendChain::new(FallbackPolicy::Fail, gpu, None).select(job);
+        assert_eq!(selection.chosen, None, "nothing takes it");
+        selection.declines[1].reason.clone()
+    };
+    let transcoded = transcode(job("aac", "aac"));
     assert_eq!(
-        selection.declines[1].reason,
-        "the GPU pipeline does not transcode yet (Test GPU)"
+        decline(test_gpu(4096, None), &transcoded),
+        "the device does not encode (Test GPU)"
+    );
+    assert_eq!(
+        decline(test_gpu(1088, Some(2)), &transcoded),
+        "the device does not decode h264 High 8-bit at 1920x1088 (Test GPU)"
+    );
+    assert_eq!(
+        decline(test_gpu(4096, Some(2)), &transcode(job("truehd", "aac"))),
+        "the truehd audio is transcoded (Test GPU)"
+    );
+    let mut progressive = transcoded;
+    progressive.transcoding = TranscodingJobKind::Progressive;
+    assert_eq!(
+        decline(test_gpu(4096, Some(2)), &progressive),
+        "the GPU pipeline makes HLS segments only (Test GPU)"
     );
 }
 

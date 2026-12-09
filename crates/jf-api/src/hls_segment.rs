@@ -1,9 +1,12 @@
-//! `GetHlsVideoSegment`: segment `n` of a remux (`-1` the fMP4 init
-//! segment), cut and packaged on request by the playback's open
-//! `RemuxSource` (`HlsJobs`). Jellyfin starts ffmpeg and waits for its
-//! files; a remux needs no process.
+//! `GetHlsVideoSegment`: segment `n` (`-1` the fMP4 init segment) of a
+//! remux, or of a GPU transcode, cut and packaged on request by the
+//! playback's open `RemuxSource` or `GpuTranscode` (`HlsJobs`); ffmpeg
+//! jobs go to `hls_transcode`. Jellyfin starts ffmpeg and waits for its
+//! files; these need no process.
 
 use std::path::Path;
+#[cfg(feature = "gpu")]
+use std::sync::Arc;
 use std::time::Instant;
 
 use axum::http::StatusCode;
@@ -16,7 +19,11 @@ use jf_media::HlsVariant;
 use jf_media::RemuxError;
 use jf_media::RemuxSource;
 use jf_media::SegmentPlan;
+#[cfg(feature = "gpu")]
+use jf_media::gpu_transcode::GpuTranscode;
 use jf_media::media_backend::BackendKind;
+#[cfg(feature = "gpu")]
+use jf_media::shared_gpu::SharedGpu;
 
 use crate::ApiError;
 use crate::HlsCall;
@@ -24,8 +31,10 @@ use crate::api_route;
 use crate::encoding_query::HlsAction;
 use crate::file_response;
 use crate::hls_jobs::HlsJobKey;
-use crate::hls_jobs::OpenRemux;
-use crate::hls_jobs::RemuxSlot;
+use crate::hls_jobs::OpenPlayback;
+use crate::hls_jobs::PlaybackSlot;
+use crate::hls_jobs::SegmentSource;
+use crate::hls_jobs::VideoOutput;
 use crate::hls_transcode;
 use crate::hls_transcode::SegmentRequest;
 use crate::legacy_params::RequestKind;
@@ -87,10 +96,17 @@ async fn segment(call: &HlsCall, kind: RequestKind) -> Result<Response, ApiError
     let key = job_key(&job, extension, &variant);
     let modified = source_modified(&job).await;
     let slot = state.hls_jobs.slot(&key, Instant::now());
-    let made =
-        tokio::task::spawn_blocking(move || make_segment(&slot, &job, plan, name.segment_id, fmp4))
-            .await
-            .map_err(|error| ApiError::Internal(error.to_string()))?;
+    let maker = SegmentMaker {
+        backend,
+        job,
+        segment_id: name.segment_id,
+        fmp4,
+        #[cfg(feature = "gpu")]
+        gpu: Arc::clone(&state.gpu_device),
+    };
+    let made = tokio::task::spawn_blocking(move || maker.make(&slot, plan))
+        .await
+        .map_err(|error| ApiError::Internal(error.to_string()))?;
     let bytes = match made {
         Ok(bytes) => bytes,
         Err(SegmentFailure::Missing) => return Err(ApiError::Exception(StatusCode::NOT_FOUND)),
@@ -132,6 +148,21 @@ fn job_key(job: &EncodingJob, extension: &str, variant: &HlsVariant<'_>) -> HlsJ
         video_stream: job.video_stream.as_ref().map(|stream| stream.index),
         audio_stream: job.audio_stream.as_ref().map(|stream| stream.index),
         segment_length_ms: variant.main_playlist("").desired_segment_length_ms,
+        video_output: video_output(job),
+    }
+}
+
+/// What `job` makes of the video, for its playback's key.
+fn video_output(job: &EncodingJob) -> VideoOutput {
+    if job.copies_video() {
+        return VideoOutput::Copy;
+    }
+    let (width, height) = job.output_size().unwrap_or_default();
+    VideoOutput::Transcode {
+        codec: job.output_video_codec.clone().unwrap_or_default(),
+        width,
+        height,
+        bitrate: job.output_video_bitrate.unwrap_or_default(),
     }
 }
 
@@ -159,42 +190,82 @@ enum SegmentFailure {
     Broken(String),
 }
 
-/// Segment `segment_id` of the playback in `slot`, opening its source on
-/// first use. Runs on a blocking thread.
-fn make_segment(
-    slot: &RemuxSlot,
-    job: &EncodingJob,
-    plan: SegmentPlan,
+/// One segment request's work, done on a blocking thread.
+struct SegmentMaker {
+    backend: BackendKind,
+    job: EncodingJob,
     segment_id: i32,
     fmp4: bool,
-) -> Result<Vec<u8>, SegmentFailure> {
-    let mut guard = slot
-        .lock()
-        .map_err(|_| SegmentFailure::Broken("an earlier segment failed".to_owned()))?;
-    if guard.is_none() {
-        let source = RemuxSource::open_job(job)
-            .map_err(|error| SegmentFailure::Broken(error.to_string()))?;
-        *guard = Some(OpenRemux { source, plan });
-    }
-    let Some(open) = guard.as_mut() else {
-        return Err(SegmentFailure::Broken("the source did not open".to_owned()));
-    };
-    if segment_id == INIT_SEGMENT {
-        // MPEG-TS has no init segment: Jellyfin finds no such file.
-        return if fmp4 {
-            Ok(open.source.init_segment())
-        } else {
-            Err(SegmentFailure::Missing)
+    #[cfg(feature = "gpu")]
+    gpu: Arc<SharedGpu>,
+}
+
+impl SegmentMaker {
+    /// Segment `segment_id` of the playback in `slot`, opening its
+    /// source (cut by `plan`) on first use.
+    fn make(self, slot: &PlaybackSlot, plan: SegmentPlan) -> Result<Vec<u8>, SegmentFailure> {
+        let mut guard = slot
+            .lock()
+            .map_err(|_| SegmentFailure::Broken("an earlier segment failed".to_owned()))?;
+        if guard.is_none() {
+            let source = self
+                .open()
+                .map_err(|error| SegmentFailure::Broken(error.to_string()))?;
+            *guard = Some(OpenPlayback { source, plan });
+        }
+        let Some(open) = guard.as_mut() else {
+            return Err(SegmentFailure::Broken("the source did not open".to_owned()));
         };
+        if self.segment_id == INIT_SEGMENT {
+            // MPEG-TS has no init segment: Jellyfin finds no such file.
+            return if self.fmp4 {
+                Ok(open.source.init_segment())
+            } else {
+                Err(SegmentFailure::Missing)
+            };
+        }
+        let index = usize::try_from(self.segment_id).map_err(|_| SegmentFailure::Missing)?;
+        let made = self.segment(&mut open.source, &open.plan, index);
+        made.map_err(|error| match error {
+            RemuxError::NoSegment(_) => SegmentFailure::Missing,
+            other => SegmentFailure::Broken(other.to_string()),
+        })
     }
-    let index = usize::try_from(segment_id).map_err(|_| SegmentFailure::Missing)?;
-    let made = if fmp4 {
-        open.source.media_segment(&open.plan, index)
-    } else {
-        open.source.ts_segment(&open.plan, index)
-    };
-    made.map_err(|error| match error {
-        RemuxError::NoSegment(_) => SegmentFailure::Missing,
-        other => SegmentFailure::Broken(other.to_string()),
-    })
+
+    /// The source of the backend chosen.
+    fn open(&self) -> Result<SegmentSource, RemuxError> {
+        #[cfg(feature = "gpu")]
+        if self.backend == BackendKind::Gpu {
+            let device = self.gpu.device()?;
+            return GpuTranscode::open_job(&self.job, device)
+                .map(|transcode| SegmentSource::Gpu(Box::new(transcode)));
+        }
+        debug_assert_eq!(
+            self.backend,
+            BackendKind::NativeRemux,
+            "only remuxes and GPU transcodes are made here"
+        );
+        RemuxSource::open_job(&self.job).map(|remux| SegmentSource::Remux(Box::new(remux)))
+    }
+
+    fn segment(
+        &self,
+        source: &mut SegmentSource,
+        plan: &SegmentPlan,
+        index: usize,
+    ) -> Result<Vec<u8>, RemuxError> {
+        match source {
+            SegmentSource::Remux(remux) if self.fmp4 => remux.media_segment(plan, index),
+            SegmentSource::Remux(remux) => remux.ts_segment(plan, index),
+            #[cfg(feature = "gpu")]
+            SegmentSource::Gpu(transcode) => {
+                let device = self.gpu.device()?;
+                if self.fmp4 {
+                    transcode.media_segment(device, plan, index)
+                } else {
+                    transcode.ts_segment(device, plan, index)
+                }
+            }
+        }
+    }
 }

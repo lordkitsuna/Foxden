@@ -65,6 +65,7 @@ mod segment_cleaner;
 pub mod segment_plan;
 pub mod segment_window;
 pub mod segment_workers;
+pub mod shared_gpu;
 pub mod source_demuxer;
 pub mod static_media_source;
 pub mod stereo_downmix;
