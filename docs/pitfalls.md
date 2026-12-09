@@ -1249,14 +1249,21 @@ SQL were never affected.
   less at 25 % more bits on 5.1, so more than two channels are declined.
   The OpusHead is serialised by us (opus-pure's is crate-private);
   `write_ogg_opus` rebuilds the header for its Ogg writer.
-- AAC encoding (`NativeAacEncoder`, `oxideav-aac` 0.1.7) is wired but
-  not enabled: about 2 dB below jellyfin-ffmpeg's `aac` encoder in stereo
-  (22.1 against 24.2 dB) and 5.1 (23.2 against 25.3), and its rate loop
-  undershoots (117 kbit/s for 128). Asked for 10 % more it lands on the
-  target and still trails by 1.4 dB; TNS off changes nothing and PNS on
-  costs 13 dB. Its `StreamEncoder` takes `i16`, makes ADTS frames (the
-  wrapper cuts the header off) and runs one hop behind (1024 frames of
-  priming, a flush frame at the end).
+- AAC encoding (`NativeAacEncoder`) uses oxideav-aac's unreleased
+  master, pinned by commit: 0.1.7 computes its MDCT by the O(N^2) formula
+  and counts bits by writing them, which encodes slower than real time
+  (52 s for 30 s of stereo); master runs at about 30x on the test signal
+  and 6x on real music (release build). Neither has a bit reservoir, so
+  it spends a little under the target (125 kbit/s for 128), and both
+  round quantised values at 0.5 where ffmpeg's `aac` uses 0.4054 (about
+  0.6 dB on master). Its default low-pass (0.26 Hz per bit/s per
+  channel, 12.5 kHz at 96 kbit/s stereo) is lower than ffmpeg's, so the
+  wrapper sets ffmpeg's `AAC_CUTOFF_FROM_BITRATE`. It runs one hop behind:
+  1024 frames of priming (pts -1024) and a flush unit at the end; a file
+  without that pts (ADTS, or a remux of one) plays 23 ms late.
+- The encoder harness's SNR means little on noise: lossy encoders code
+  noise bands as noise, so a burst-of-noise signal reads 3-5 dB for
+  ffmpeg's own encoders. Its transient signal uses struck tonal notes.
 - The test signal's LFE (channel 3 of six or more) carries only 50 and
   80 Hz: lossy encoders low-pass the LFE, which made every 5.1 round trip
   read 0 dB.

@@ -1,10 +1,10 @@
 //! `NativeAacEncoder`: AAC-LC through `oxideav-aac`'s `StreamEncoder`,
-//! behind our `AudioEncoder`. It takes 16-bit samples (quantised as ffmpeg
-//! converts float to `s16`) in ffmpeg's channel order and makes one ADTS
-//! frame per 1024 frames; the ADTS header is cut off, so packets are raw
-//! AAC with an AudioSpecificConfig as extradata, as MP4 and Matroska carry
-//! them. The encoder works one hop behind, so a flush frame follows the
-//! last samples and the first frame is 1024 frames of priming.
+//! behind our `AudioEncoder`. It takes float samples in ffmpeg's channel
+//! order and makes one raw access unit per 1024 frames, with an
+//! AudioSpecificConfig as extradata, as MP4 and Matroska carry them. The
+//! low-pass follows ffmpeg's `aac` encoder. The encoder works one hop
+//! behind, so a flush unit follows the last samples and the first unit
+//! is 1024 frames of priming.
 
 use oxideav_aac::encoder::EncoderConfig as AacConfig;
 use oxideav_aac::encoder::StreamEncoder;
@@ -20,18 +20,12 @@ use crate::pcm_buffer::PcmBuffer;
 /// Frames per AAC frame.
 const FRAME: usize = 1024;
 
-/// The sample rates an AudioSpecificConfig indexes (Table 1.18), up to
-/// index 11, the last the encoder's tables cover.
-const RATES: [u32; 12] = [
-    96_000, 88_200, 64_000, 48_000, 44_100, 32_000, 24_000, 22_050, 16_000, 12_000, 11_025, 8_000,
-];
-
 /// An AAC-LC encoder for one stream.
 pub struct NativeAacEncoder {
     spec: AudioSpec,
     inner: StreamEncoder,
     extradata: Vec<u8>,
-    pending: Vec<i16>,
+    pending: Vec<f64>,
     next_pts: i64,
 }
 
@@ -60,53 +54,38 @@ impl NativeAacEncoder {
             });
         }
         let refused = |reason: String| AudioError::Config { codec, reason };
-        let rate_index = RATES
-            .iter()
-            .position(|rate| *rate == config.spec.sample_rate)
-            .ok_or_else(|| refused(format!("{} Hz", config.spec.sample_rate)))?;
-        let channel_configuration = match config.spec.channels {
-            channels @ 1..=6 => channels,
-            8 => 7,
-            other => return Err(refused(format!("{other} channels"))),
-        };
+        if !matches!(config.spec.channels, 1..=6 | 8) {
+            return Err(refused(format!("{} channels", config.spec.channels)));
+        }
         let channels =
             u8::try_from(config.spec.channels).map_err(|error| refused(error.to_string()))?;
         let bit_rate = config
             .bit_rate
             .unwrap_or(64_000 * u32::from(config.spec.channels));
-        let inner = StreamEncoder::new(AacConfig {
-            sample_rate: config.spec.sample_rate,
-            channels,
-            bitrate: bit_rate,
-        })
-        .map_err(|error| refused(error.to_string()))?;
-        // AudioSpecificConfig: object type 2 (LC), rate index, channels.
-        let rate_index = u16::try_from(rate_index).unwrap_or(0);
-        let config_word = (2 << 11) | (rate_index << 7) | (channel_configuration << 3);
+        let mut inner =
+            StreamEncoder::new(AacConfig::new(config.spec.sample_rate, channels, bit_rate))
+                .map_err(|error| refused(error.to_string()))?;
+        inner.set_raw(true);
+        inner.set_bandwidth(Some(f64::from(cutoff(
+            bit_rate,
+            config.spec.channels,
+            config.spec.sample_rate,
+        ))));
+        let extradata = inner
+            .audio_specific_config()
+            .map_err(|error| refused(error.to_string()))?;
+        let priming = i64::try_from(inner.priming_samples()).unwrap_or(0);
         Ok(Self {
             spec: config.spec,
             inner,
-            extradata: config_word.to_be_bytes().to_vec(),
+            extradata,
             pending: Vec::new(),
-            next_pts: -i64::try_from(FRAME).unwrap_or(0),
+            next_pts: -priming,
         })
     }
 
-    /// A raw AAC packet from an ADTS frame the encoder made.
-    fn packet(&mut self, adts: &[u8]) -> Result<EncodedFrame, AudioError> {
-        // A 7-byte header, 9 with a CRC (protection_absent clear).
-        let header = if adts.get(1).is_some_and(|byte| byte & 1 == 1) {
-            7
-        } else {
-            9
-        };
-        let data = adts
-            .get(header..)
-            .ok_or_else(|| AudioError::InvalidData {
-                codec: AudioCodec::Aac,
-                reason: "short ADTS frame".to_owned(),
-            })?
-            .to_vec();
+    /// The next packet, from one access unit.
+    fn packet(&mut self, data: Vec<u8>) -> EncodedFrame {
         let duration = u32::try_from(FRAME).unwrap_or(u32::MAX);
         let packet = EncodedFrame {
             data,
@@ -114,18 +93,23 @@ impl NativeAacEncoder {
             duration,
         };
         self.next_pts += i64::from(duration);
-        Ok(packet)
+        packet
     }
 
-    fn encoded(&mut self, samples: &[i16]) -> Result<EncodedFrame, AudioError> {
-        let adts = self
+    fn encoded(&mut self, samples: &[f64]) -> Result<EncodedFrame, AudioError> {
+        let unit = self
             .inner
-            .encode_frame(samples)
-            .map_err(|error| AudioError::InvalidData {
-                codec: AudioCodec::Aac,
-                reason: error.to_string(),
-            })?;
-        self.packet(&adts)
+            .encode_access_unit_f64(samples)
+            .map_err(library_error)?;
+        Ok(self.packet(unit))
+    }
+}
+
+/// An `oxideav-aac` failure as ours.
+fn library_error(error: oxideav_aac::Error) -> AudioError {
+    AudioError::InvalidData {
+        codec: AudioCodec::Aac,
+        reason: error.to_string(),
     }
 }
 
@@ -139,7 +123,7 @@ impl AudioEncoder for NativeAacEncoder {
     }
 
     fn delay(&self) -> u32 {
-        u32::try_from(FRAME).unwrap_or(0)
+        u32::try_from(self.inner.priming_samples()).unwrap_or(0)
     }
 
     fn encode(&mut self, pcm: &PcmBuffer) -> Result<Vec<EncodedFrame>, AudioError> {
@@ -150,39 +134,41 @@ impl AudioEncoder for NativeAacEncoder {
             });
         }
         for sample in pcm.samples() {
-            let value = (f64::from(*sample) * 32_768.0)
-                .round_ties_even()
-                .clamp(-32_768.0, 32_767.0);
-            #[expect(clippy::cast_possible_truncation, reason = "clamped to the i16 range")]
-            self.pending.push(value as i16);
+            self.pending.push(f64::from(*sample));
         }
         let hop = FRAME * usize::from(self.spec.channels);
         let mut packets = Vec::new();
         while self.pending.len() >= hop {
-            let samples: Vec<i16> = self.pending.drain(..hop).collect();
+            let samples: Vec<f64> = self.pending.drain(..hop).collect();
             packets.push(self.encoded(&samples)?);
         }
         Ok(packets)
     }
 
     /// The last partial hop (padded with silence by the encoder), then the
-    /// flush frame.
+    /// flush unit.
     fn finish(&mut self) -> Result<Vec<EncodedFrame>, AudioError> {
         let mut packets = Vec::new();
         if !self.pending.is_empty() {
             let samples = std::mem::take(&mut self.pending);
             packets.push(self.encoded(&samples)?);
         }
-        let flush = self
-            .inner
-            .finish()
-            .map_err(|error| AudioError::InvalidData {
-                codec: AudioCodec::Aac,
-                reason: error.to_string(),
-            })?;
-        packets.push(self.packet(&flush)?);
+        let flush = self.inner.finish_access_unit().map_err(library_error)?;
+        packets.push(self.packet(flush));
         Ok(packets)
     }
+}
+
+/// ffmpeg's `AAC_CUTOFF_FROM_BITRATE`: the low-pass its `aac` encoder
+/// applies, in Hz.
+fn cutoff(bit_rate: u32, channels: u16, sample_rate: u32) -> u32 {
+    let per_channel = bit_rate / u32::from(channels.max(1));
+    (per_channel / 5)
+        .max((per_channel * 15 / 32).saturating_sub(5500))
+        .min(3000 + per_channel / 4)
+        .min(12_000 + per_channel / 16)
+        .min(22_000)
+        .min(sample_rate / 2)
 }
 
 #[cfg(test)]
@@ -212,8 +198,15 @@ mod tests {
             packets
                 .iter()
                 .all(|packet| packet.data.first() != Some(&0xFF)),
-            "no ADTS sync words left"
+            "raw units, not ADTS frames"
         );
+    }
+
+    #[test]
+    fn cuts_off_where_ffmpeg_does() {
+        assert_eq!(cutoff(96_000, 2, 48_000), 15_000);
+        assert_eq!(cutoff(128_000, 2, 48_000), 16_000);
+        assert_eq!(cutoff(64_000, 1, 22_050), 11_025);
     }
 
     #[test]

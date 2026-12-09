@@ -17,6 +17,7 @@ use jf_audio::EncodedFrame;
 use jf_audio::EncoderConfig;
 use jf_audio::PcmBuffer;
 use jf_audio::PcmEncoding;
+use jf_audio::TestSignal;
 use jf_media::encoder_case::EncoderCase;
 use jf_media::encoder_case::EncoderOutcome;
 use jf_media::encoder_case::RoundTrip;
@@ -36,6 +37,7 @@ fn pcm_case(encoding: PcmEncoding, channels: u16) -> EncoderCase {
         spec: AudioSpec::new(48_000, channels),
         bit_rate: None,
         seconds: 2,
+        signal: TestSignal::Tones,
     }
 }
 
@@ -99,6 +101,7 @@ fn run_ac3(ffmpeg: &Path, target: u32, actual: u32) -> EncoderOutcome {
         spec: AudioSpec::new(48_000, 2),
         bit_rate: Some(target),
         seconds: 3,
+        signal: TestSignal::Tones,
     };
     let path = scratch.path().to_path_buf();
     let ffmpeg_path = ffmpeg.to_path_buf();
@@ -174,6 +177,7 @@ fn altered_and_missing_encoders() {
         spec: AudioSpec::new(48_000, 6),
         bit_rate: Some(256_000),
         seconds: 1,
+        signal: TestSignal::Tones,
     };
     assert_eq!(
         surround.run(&ffmpeg, &jf_audio::open_encoder, scratch.path()),

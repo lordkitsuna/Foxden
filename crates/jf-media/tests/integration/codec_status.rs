@@ -14,6 +14,7 @@ use jf_audio::AudioSpec;
 use jf_audio::CodecDirection;
 use jf_audio::PcmEncoding;
 use jf_audio::SignalComparison;
+use jf_audio::TestSignal;
 use jf_media::conformance_case::CaseOutcome;
 use jf_media::conformance_case::ConformanceCase;
 use jf_media::encoder_case::EncoderCase;
@@ -33,14 +34,19 @@ fn ffmpeg() -> Option<PathBuf> {
     ffmpeg.exists().then_some(ffmpeg)
 }
 
-/// The encoder configurations the harness checks: PCM now, and those
-/// Phase 17 brings encoders for.
+/// The encoder configurations the harness checks; lossy ones on both
+/// signals.
 fn encoder_cases() -> Vec<EncoderCase> {
     let case = |codec, channels, bit_rate| EncoderCase {
         codec,
         spec: AudioSpec::new(48_000, channels),
         bit_rate,
         seconds: 3,
+        signal: TestSignal::Tones,
+    };
+    let transients = |codec, channels, bit_rate| EncoderCase {
+        signal: TestSignal::Transients,
+        ..case(codec, channels, Some(bit_rate))
     };
     vec![
         case(AudioCodec::Pcm(PcmEncoding::S16Le), 2, None),
@@ -50,8 +56,12 @@ fn encoder_cases() -> Vec<EncoderCase> {
         case(AudioCodec::Flac, 6, None),
         case(AudioCodec::Opus, 2, Some(128_000)),
         case(AudioCodec::Opus, 6, Some(256_000)),
+        transients(AudioCodec::Opus, 2, 128_000),
         case(AudioCodec::Aac, 2, Some(128_000)),
+        case(AudioCodec::Aac, 2, Some(96_000)),
         case(AudioCodec::Aac, 6, Some(384_000)),
+        transients(AudioCodec::Aac, 2, 128_000),
+        transients(AudioCodec::Aac, 6, 384_000),
     ]
 }
 
@@ -113,18 +123,22 @@ fn encoder_row(case: &EncoderCase, outcome: &EncoderOutcome) -> (Verdict, String
         .map(|rate| format!("{} kbit/s", rate / 1000))
         .unwrap_or_default();
     let prefix = format!(
-        "| {} | {} | {} | {bit_rate} |",
+        "| {} | {} | {} | {bit_rate} | {} |",
         case.codec.ffmpeg_name(),
         case.spec.channels,
-        case.spec.sample_rate
+        case.spec.sample_rate,
+        case.signal.name()
     );
     let measured = |round_trip: &RoundTrip| match round_trip {
-        RoundTrip::Lossless(comparison) => format!("{} | | |", snr(comparison)),
+        RoundTrip::Lossless(comparison) => format!("{} | | | | | |", snr(comparison)),
         RoundTrip::Lossy(lossy) => format!(
-            "{} | {} | {:.0} kbit/s |",
+            "{} | {} | {:.1} dB | {:.1} dB | {:.0} kbit/s | {:.0} kbit/s |",
             snr(&lossy.ours),
             snr(&lossy.ffmpeg),
-            lossy.bit_rate / 1000.0
+            lossy.ours.worst_block_snr_db,
+            lossy.ffmpeg.worst_block_snr_db,
+            lossy.bit_rate / 1000.0,
+            lossy.ffmpeg_bit_rate / 1000.0
         ),
     };
     match outcome {
@@ -138,11 +152,12 @@ fn encoder_row(case: &EncoderCase, outcome: &EncoderOutcome) -> (Verdict, String
         ),
         EncoderOutcome::Unsupported => (
             Verdict::Unsupported,
-            format!("{prefix} no native encoder | | | |"),
+            format!("{prefix} no native encoder | | | | | | |"),
         ),
-        EncoderOutcome::Error(reason) => {
-            (Verdict::Fails, format!("{prefix} error: {reason} | | | |"))
-        }
+        EncoderOutcome::Error(reason) => (
+            Verdict::Fails,
+            format!("{prefix} error: {reason} | | | | | | |"),
+        ),
     }
 }
 
@@ -249,11 +264,15 @@ fn document(ffmpeg: &Path) -> String {
         let _ = writeln!(text, "{row}");
     }
     text.push_str(
-        "\n## Encoders\n\nThe test signal (48 kHz, 3 s) through the native encoder and back\n\
-         through jellyfin-ffmpeg; lossy codecs beside jellyfin-ffmpeg's own\n\
-         encoder at the same bit rate.\n\n\
-         | Codec | Channels | Rate | Bit rate | Result | Ours | jellyfin-ffmpeg | Measured |\n\
-         | --- | --- | --- | --- | --- | --- | --- | --- |\n",
+        "\n## Encoders\n\nA test signal (48 kHz, 3 s) through the native encoder and back\n\
+         through jellyfin-ffmpeg. Lossless codecs must come back bit-exact. Lossy\n\
+         codecs run beside jellyfin-ffmpeg's own encoder at the same bit rate and\n\
+         must be undamaged, not alike: its lag, a length within a frame of its\n\
+         length, the worst channel within 3 dB and the worst 1024-frame block\n\
+         within 6 dB of its own, at most 10 % above the target or its bit rate,\n\
+         and at least 4 times real time (thread CPU time, not shown).\n\n\
+         | Codec | Channels | Rate | Bit rate | Signal | Result | Ours | jellyfin-ffmpeg | Ours, worst block | jellyfin-ffmpeg, worst block | Ours, measured | jellyfin-ffmpeg, measured |\n\
+         | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n",
     );
     for (_, _, row) in &encoders {
         let _ = writeln!(text, "{row}");

@@ -841,10 +841,11 @@ jellyfin-ffmpeg exactly on the fixtures.
 Phase 16 is done (milestone check-in with the user): P16.9d (the H.264
 damaged block) is RADV's, fixed by Mesa MR 47259 (verified); it closes
 once a Mesa release carries the fix. P16.11 moved to Phase 19.
-Then P17.7c: the `AudioTranscode` pipeline (decoder, mixer, resampler,
-encoder with ffmpeg's frame sizes, priming and timestamps), then P17.7d
-(HLS). AAC and MP3 output stay with ffmpeg until a native encoder passes
-the harness.
+Then P17.7d: the `AudioTranscode` pipeline (decoder, mixer, resampler,
+encoder with ffmpeg's frame sizes, priming and timestamps), then P17.7e
+(HLS). MP3 output stays with ffmpeg (no native encoder). A blind
+listening comparison of the native AAC against ffmpeg's on a track the
+user knows is with the user.
 Phase 16 runs on the user's Arch Linux laptop (AMD
 APU) in a terminal session there (one session at a time on `main`;
 docs/dev-environment.md, "Laptop").
@@ -852,4 +853,6 @@ Phase 17 still open: P17.7 (native audio transcode path, split a-d).
 P17.7a mixes channels natively (jf-audio `ChannelMixer`, jf-media
 `AudioMix`), bit-exact with jellyfin-ffmpeg for every downmix algorithm
 and `-ac`. P17.7b converts sample rates (jf-audio `Resampler`, a port of
-swresample's default resampler), bit-exact with its C code.
+swresample's default resampler), bit-exact with its C code. P17.7c
+enables AAC encoding (oxideav-aac's master, pinned) under the encoder
+harness's new damage-based lossy floor (ADR 0040).

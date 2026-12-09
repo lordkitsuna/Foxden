@@ -1,8 +1,8 @@
 //! The encoder side of the codec conformance harness (ADR 0040): the test
 //! signal through a native encoder, the packets written as a file
 //! jellyfin-ffmpeg reads and decoded back. A lossless codec must come back
-//! bit-exact; a lossy one within `SNR_MARGIN_DB` of jellyfin-ffmpeg's own
-//! encoder at the same bit rate, the bit rate within its tolerance.
+//! bit-exact; a lossy one undamaged next to jellyfin-ffmpeg's own encoder
+//! at the same bit rate (`jf_audio::lossy_shortfall`).
 //!
 //! Offline tooling, like `conformance_case`: synchronous, files in a
 //! scratch folder the caller owns.
@@ -21,6 +21,7 @@ use jf_audio::EncoderFloor;
 use jf_audio::LossyRoundTrip;
 use jf_audio::PcmBuffer;
 use jf_audio::SignalComparison;
+use jf_audio::TestSignal;
 
 use crate::conformance_case;
 use crate::elementary_file::ElementaryFile;
@@ -34,6 +35,8 @@ pub struct EncoderCase {
     pub bit_rate: Option<u32>,
     /// Length of the test signal.
     pub seconds: u32,
+    /// The input.
+    pub signal: TestSignal,
 }
 
 /// What a round trip measured.
@@ -64,7 +67,7 @@ impl EncoderCase {
     #[must_use]
     pub fn run(&self, ffmpeg: &Path, open: &EncoderOpener, scratch: &Path) -> EncoderOutcome {
         let frames = usize::try_from(self.seconds * self.spec.sample_rate).unwrap_or(0);
-        let signal = jf_audio::test_signal(self.spec, frames);
+        let signal = self.signal.generate(self.spec, frames);
         let config = EncoderConfig {
             codec: self.codec,
             spec: self.spec,
@@ -92,7 +95,9 @@ impl EncoderCase {
         signal: &PcmBuffer,
         scratch: &Path,
     ) -> Result<RoundTrip, String> {
+        let started = thread_cpu_seconds();
         let packets = encode(encoder, signal).map_err(|error| error.to_string())?;
+        let encode_seconds = thread_cpu_seconds() - started;
         let file =
             ElementaryFile::from_frames(self.codec, self.spec, encoder.extradata(), &packets)?;
         let ours_path = scratch.join(format!("ours.{}", file.format));
@@ -116,13 +121,19 @@ impl EncoderCase {
         for packet in &packets {
             bytes += packet.data.len();
         }
+        let seconds = f64::from(self.seconds.max(1));
         #[expect(clippy::cast_precision_loss, reason = "a few seconds of packets")]
-        let bit_rate = bytes as f64 * 8.0 / f64::from(self.seconds.max(1));
+        let bit_rate = bytes as f64 * 8.0 / seconds;
+        #[expect(clippy::cast_precision_loss, reason = "a few seconds of packets")]
+        let ffmpeg_bit_rate = packet_bytes(ffmpeg, &ffmpeg_path)? as f64 * 8.0 / seconds;
         Ok(RoundTrip::Lossy(LossyRoundTrip {
+            codec: self.codec,
             ours,
             ffmpeg: theirs,
             bit_rate,
+            ffmpeg_bit_rate,
             target_bit_rate,
+            real_time_factor: f64::from(self.seconds) / encode_seconds.max(1e-9),
         }))
     }
 
@@ -167,6 +178,33 @@ impl EncoderCase {
         }
         Ok(output)
     }
+}
+
+/// The CPU time this thread has used, in seconds: unlike the wall clock,
+/// not stretched when other tests load the machine.
+fn thread_cpu_seconds() -> f64 {
+    let time = rustix::time::clock_gettime(rustix::time::ClockId::ThreadCPUTime);
+    #[expect(clippy::cast_precision_loss, reason = "seconds of CPU time")]
+    let seconds = time.tv_sec as f64 + time.tv_nsec as f64 / 1e9;
+    seconds
+}
+
+/// The bytes of the audio packets in `file`, without the container.
+fn packet_bytes(ffmpeg: &Path, file: &Path) -> Result<usize, String> {
+    let output = Command::new(ffmpeg)
+        .args(["-v", "error", "-nostdin", "-i"])
+        .arg(file)
+        .args(["-map", "0:a:0", "-c", "copy", "-f", "data", "-"])
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|error| format!("cannot run ffmpeg: {error}"))?;
+    if !output.status.success() {
+        return Err(format!(
+            "ffmpeg failed: {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        ));
+    }
+    Ok(output.stdout.len())
 }
 
 /// Every packet for `signal`, the held ones included.

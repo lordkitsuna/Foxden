@@ -19,7 +19,7 @@ pub const FAMILIES: [&str; 13] = [
 
 /// The enabled families by direction. Add one only with its harness
 /// cases passing.
-const ENABLED: [(CodecDirection, &str); 13] = [
+const ENABLED: [(CodecDirection, &str); 14] = [
     (CodecDirection::Decode, "pcm"),
     (CodecDirection::Encode, "pcm"),
     (CodecDirection::Decode, "mp2"),
@@ -33,6 +33,7 @@ const ENABLED: [(CodecDirection, &str); 13] = [
     (CodecDirection::Decode, "dts"),
     (CodecDirection::Encode, "flac"),
     (CodecDirection::Encode, "opus"),
+    (CodecDirection::Encode, "aac"),
 ];
 
 /// Whether the native `direction` of `codec` may be used.
@@ -105,9 +106,10 @@ mod tests {
             is_enabled(CodecDirection::Decode, AudioCodec::Pcm(PcmEncoding::S16Be)),
             "PCM"
         );
+        assert!(is_enabled(CodecDirection::Encode, AudioCodec::Aac), "AAC");
         assert!(
-            !is_enabled(CodecDirection::Encode, AudioCodec::Aac),
-            "no AAC encoder yet"
+            !is_enabled(CodecDirection::Encode, AudioCodec::Mp3),
+            "no MP3 encoder yet"
         );
         for codec in [
             AudioCodec::Mp2,

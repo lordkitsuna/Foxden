@@ -26,6 +26,7 @@ jf-core = { path = "../jf-core" }
 jf-gpu = { path = "../jf-gpu", default-features = false }
 jf-probe = { path = "../jf-probe" }
 regex = { workspace = true }
+rustix = { workspace = true, features = ["time"] }
 thiserror = { workspace = true }
 tokio = { workspace = true }
 tracing = { workspace = true }

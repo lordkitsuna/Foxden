@@ -13,7 +13,7 @@ cases pass; "none" means no native codec yet.
 | pcm | enabled | enabled |
 | mp2 | enabled | untested |
 | mp3 | enabled | untested |
-| aac | enabled | fails |
+| aac | enabled | enabled |
 | ac3 | enabled | untested |
 | eac3 | enabled | untested |
 | dts | enabled | untested |
@@ -94,18 +94,26 @@ length are in frames (ours against jellyfin-ffmpeg's).
 
 ## Encoders
 
-The test signal (48 kHz, 3 s) through the native encoder and back
-through jellyfin-ffmpeg; lossy codecs beside jellyfin-ffmpeg's own
-encoder at the same bit rate.
+A test signal (48 kHz, 3 s) through the native encoder and back
+through jellyfin-ffmpeg. Lossless codecs must come back bit-exact. Lossy
+codecs run beside jellyfin-ffmpeg's own encoder at the same bit rate and
+must be undamaged, not alike: its lag, a length within a frame of its
+length, the worst channel within 3 dB and the worst 1024-frame block
+within 6 dB of its own, at most 10 % above the target or its bit rate,
+and at least 4 times real time (thread CPU time, not shown).
 
-| Codec | Channels | Rate | Bit rate | Result | Ours | jellyfin-ffmpeg | Measured |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| pcm_s16le | 2 | 48000 |  | passes | bit-exact | | |
-| pcm_s24le | 6 | 48000 |  | passes | bit-exact | | |
-| pcm_f32le | 1 | 48000 |  | passes | bit-exact | | |
-| flac | 2 | 48000 |  | passes | bit-exact | | |
-| flac | 6 | 48000 |  | passes | bit-exact | | |
-| opus | 2 | 48000 | 128 kbit/s | passes | 24.8 dB | 24.6 dB | 138 kbit/s |
-| opus | 6 | 48000 | 256 kbit/s | no native encoder | | | |
-| aac | 2 | 48000 | 128 kbit/s | fails: worst channel 22.1 dB, jellyfin-ffmpeg 24.2 dB | 22.1 dB | 24.2 dB | 117 kbit/s |
-| aac | 6 | 48000 | 384 kbit/s | fails: worst channel 23.2 dB, jellyfin-ffmpeg 25.3 dB | 23.2 dB | 25.3 dB | 362 kbit/s |
+| Codec | Channels | Rate | Bit rate | Signal | Result | Ours | jellyfin-ffmpeg | Ours, worst block | jellyfin-ffmpeg, worst block | Ours, measured | jellyfin-ffmpeg, measured |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| pcm_s16le | 2 | 48000 |  | tones | passes | bit-exact | | | | | |
+| pcm_s24le | 6 | 48000 |  | tones | passes | bit-exact | | | | | |
+| pcm_f32le | 1 | 48000 |  | tones | passes | bit-exact | | | | | |
+| flac | 2 | 48000 |  | tones | passes | bit-exact | | | | | |
+| flac | 6 | 48000 |  | tones | passes | bit-exact | | | | | |
+| opus | 2 | 48000 | 128 kbit/s | tones | passes | 24.8 dB | 24.6 dB | 22.3 dB | 22.5 dB | 138 kbit/s | 149 kbit/s |
+| opus | 6 | 48000 | 256 kbit/s | tones | no native encoder | | | | | | |
+| opus | 2 | 48000 | 128 kbit/s | transients | passes | 33.5 dB | 30.7 dB | 13.7 dB | 13.6 dB | 156 kbit/s | 177 kbit/s |
+| aac | 2 | 48000 | 128 kbit/s | tones | passes | 25.1 dB | 24.2 dB | 21.4 dB | 9.7 dB | 125 kbit/s | 128 kbit/s |
+| aac | 2 | 48000 | 96 kbit/s | tones | passes | 19.7 dB | 22.3 dB | 10.5 dB | 9.7 dB | 91 kbit/s | 96 kbit/s |
+| aac | 6 | 48000 | 384 kbit/s | tones | passes | 26.7 dB | 25.3 dB | 21.7 dB | 9.9 dB | 371 kbit/s | 385 kbit/s |
+| aac | 2 | 48000 | 128 kbit/s | transients | passes | 34.6 dB | 18.6 dB | 21.1 dB | 2.1 dB | 101 kbit/s | 128 kbit/s |
+| aac | 6 | 48000 | 384 kbit/s | transients | passes | 17.1 dB | 17.1 dB | 2.8 dB | 2.8 dB | 349 kbit/s | 385 kbit/s |

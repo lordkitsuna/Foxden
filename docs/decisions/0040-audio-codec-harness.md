@@ -46,4 +46,15 @@ machine that has it.
   41 to 45 dB in every band from 0 to 24 kHz, whatever the signal there),
   while the LFE channel, which is never dithered, matches at 108 dB:
   noise, not a decoding error. Their floor is 30 dB.
+- P17.7c (2026-12-09), at the user's direction: only the API has to
+  match Jellyfin, so a lossy encoder has to be undamaged, not alike.
+  The lossy encoder floor ("1 dB of jellyfin-ffmpeg's encoder, the bit
+  rate within 10 %") is replaced by damage checks against
+  jellyfin-ffmpeg's encoder at the same bit rate: the same lag, a length
+  within a frame of its length, the worst channel within 3 dB and the
+  worst 1024-frame block within 6 dB of its own (one damaged frame
+  shows there, not in an average), a bit rate at most 10 % above the
+  target or its own (spending less is allowed), and at least 4 times
+  real time in thread CPU time. Lossy cases run on two signals, the
+  steady tones and struck notes with sharp attacks.
 

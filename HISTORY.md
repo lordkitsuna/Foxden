@@ -5030,3 +5030,27 @@ commit hashes here; `git log --oneline` has them.
   rate pairs at five lengths (short ones included) and compares with
   jellyfin-ffmpeg's `-ar`: bit-exact with swresample's C code
   (`-cpuflags 0`) and within 2.4e-7 of its default SIMD code.
+
+## P17.7c AAC encoding (jf-audio, jf-media)
+- oxideav-aac moves from 0.1.7 to its unreleased master as a git
+  dependency pinned by commit: 0.1.7 encodes slower than real time
+  (an O(N^2) MDCT and bit counting by writing). `NativeAacEncoder`
+  now feeds float samples and takes raw access units, the encoder's own
+  AudioSpecificConfig and priming, and sets ffmpeg's low-pass.
+- ADR 0040's lossy encoder floor, at the user's direction, checks for
+  damage instead of likeness to ffmpeg: same lag, length within a frame,
+  worst channel within 3 dB and worst 1024-frame block within 6 dB of
+  jellyfin-ffmpeg's encoder, a bit rate at most 10 % over the target or
+  ffmpeg's own, at least 4x real time in thread CPU time.
+  `SignalComparison` gains the worst-block SNR, `TestSignal::Transients`
+  (struck notes) joins the steady tones, and `LossyRoundTrip` carries
+  ffmpeg's bit rate and the encoding speed. jf-media uses rustix's
+  `time` feature for the thread CPU clock.
+- AAC encoding is enabled: every case passes (stereo 128 kbit/s 25.1 dB
+  against ffmpeg's 24.2; 96 kbit/s 19.7 against 22.3; 5.1 26.7 against
+  25.3; transients clean). On a real 3-minute track, outside the repo,
+  it measured 20.6/21.1 dB per channel against ffmpeg's 18.8/19.3 at
+  128 kbit/s, with no damaged block.
+- Researched and set aside: patching 0.1.7 (two fixes, deadzone rounding
+  and a bit reservoir, closed the old 2 dB gap but not the speed) and
+  porting ffmpeg's encoder (about 6,300 lines of C).

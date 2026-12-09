@@ -1664,16 +1664,20 @@ TrueHD decoder, gated on the harness like every other codec.
     swresample's default resampler (Kaiser-windowed sinc, filter size
     32, phase shift 10, linear interpolation, exact rationals), checked
     against `-ar` on the harness signal.
-  - P17.7c `AudioTranscode` (jf-media): packets → native decoder → mixer
+  - P17.7c AAC encoding: oxideav-aac's unreleased master (real-time
+    speed) behind `NativeAacEncoder` with ffmpeg's low-pass, and the
+    encoder harness's lossy floor rewritten around damage instead of
+    likeness to ffmpeg (ADR 0040 note); AAC encoding enabled.
+  - P17.7d `AudioTranscode` (jf-media): packets → native decoder → mixer
     → resampler → native encoder with ffmpeg's frame sizes, priming and
     timestamps, for one stream from any start; checked end to end
     against the source mixed and resampled as ffmpeg does.
-  - P17.7d HLS: audio-only jobs and jobs copying the video with the
+  - P17.7e HLS: audio-only jobs and jobs copying the video with the
     audio transcoded (the remuxer's and the GPU path's audio track),
     when the output codec's native encoder is enabled; each segment
     encoded from a pre-roll before its start so segments join without
-    gaps. Other output codecs (AAC and MP3 until an encoder passes the
-    harness) stay with ffmpeg.
+    gaps. Other output codecs (MP3 until an encoder passes the harness)
+    stay with ffmpeg.
 - Still on ffmpeg after this phase: hosts without Vulkan Video, MPEG-2, VC-1,
   MPEG-4 ASP, VP8, TrueHD (unless a separate AC-3 track exists).
 

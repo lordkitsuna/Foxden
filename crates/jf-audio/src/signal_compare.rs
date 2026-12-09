@@ -1,6 +1,6 @@
 //! How close a candidate signal is to a reference (ADR 0040): the shift
-//! that lines them up best, the signal-to-noise ratio of each channel,
-//! bit-exactness and the length difference.
+//! that lines them up best, the signal-to-noise ratio of each channel and
+//! of the worst block, bit-exactness and the length difference.
 
 use crate::audio_error::AudioError;
 use crate::pcm_buffer::PcmBuffer;
@@ -13,6 +13,14 @@ const LAG_WINDOW: usize = 8192;
 /// lag search starts.
 const AUDIBLE: f64 = 1e-4;
 
+/// Frames per block of the per-block SNR: one AAC frame, so damage to
+/// a single codec frame stands out.
+const BLOCK: usize = 1024;
+
+/// Blocks whose mean square is below this (about -60 dBFS) carry too
+/// little to measure and are left out of the worst block.
+const QUIET_BLOCK: f64 = 1e-6;
+
 /// The result of `compare`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SignalComparison {
@@ -22,6 +30,10 @@ pub struct SignalComparison {
     /// Each channel's signal-to-noise ratio in dB over the frames the two
     /// share at that lag; infinite when they are equal there.
     pub channel_snr_db: Vec<f64>,
+    /// The lowest SNR of any channel in any block of `BLOCK` reference
+    /// frames that is not quiet: what an average over the whole signal
+    /// hides, such as one damaged frame.
+    pub worst_block_snr_db: f64,
     /// Same length, no lag, every sample equal.
     pub bit_exact: bool,
     /// Candidate frames minus reference frames.
@@ -62,6 +74,10 @@ pub fn compare(
     let channels = usize::from(reference.spec().channels);
     let mut signal = vec![0.0_f64; channels];
     let mut noise = vec![0.0_f64; channels];
+    let blocks = reference.frame_count().div_ceil(BLOCK);
+    let mut block_signal = vec![0.0_f64; blocks * channels];
+    let mut block_noise = vec![0.0_f64; blocks * channels];
+    let mut block_frames = vec![0_usize; blocks];
     let mut compared_frames = 0;
     let mut all_equal = true;
     for frame in 0..reference.frame_count() {
@@ -69,12 +85,29 @@ pub fn compare(
             continue;
         };
         compared_frames += 1;
+        let block = frame / BLOCK;
+        block_frames[block] += 1;
         for channel in 0..channels {
-            let wanted = reference.sample(frame, channel);
-            let got = candidate.sample(other, channel);
+            let wanted = f64::from(reference.sample(frame, channel));
+            let got = f64::from(candidate.sample(other, channel));
             all_equal &= wanted == got;
-            signal[channel] += f64::from(wanted).powi(2);
-            noise[channel] += (f64::from(wanted) - f64::from(got)).powi(2);
+            let error = (wanted - got).powi(2);
+            signal[channel] += wanted.powi(2);
+            noise[channel] += error;
+            block_signal[block * channels + channel] += wanted.powi(2);
+            block_noise[block * channels + channel] += error;
+        }
+    }
+    let mut worst_block_snr_db = f64::INFINITY;
+    for (block, frames) in block_frames.iter().enumerate() {
+        for channel in 0..channels {
+            let slot = block * channels + channel;
+            #[expect(clippy::cast_precision_loss, reason = "a block of frames")]
+            let loud = *frames > 0 && block_signal[slot] / *frames as f64 >= QUIET_BLOCK;
+            if loud {
+                worst_block_snr_db =
+                    worst_block_snr_db.min(snr_db(block_signal[slot], block_noise[slot]));
+            }
         }
     }
     let frame_difference = frame_count(candidate) - frame_count(reference);
@@ -86,6 +119,7 @@ pub fn compare(
     Ok(SignalComparison {
         lag,
         channel_snr_db,
+        worst_block_snr_db,
         bit_exact: all_equal && lag == 0 && frame_difference == 0,
         frame_difference,
         compared_frames,
@@ -203,6 +237,19 @@ mod tests {
         assert!(result.bit_exact, "{result:?}");
         assert_eq!(result.min_snr_db(), f64::INFINITY);
         assert_eq!(result.compared_frames, 4800);
+    }
+
+    #[test]
+    fn one_damaged_block_stands_out() {
+        let reference = tones(48_000, 0);
+        let mut samples = reference.samples().to_vec();
+        for sample in &mut samples[20_000 * 2..20_100 * 2] {
+            *sample = 0.0;
+        }
+        let candidate = PcmBuffer::from_interleaved(reference.spec(), samples);
+        let result = compare(&reference, &candidate, 0).expect("same shape");
+        assert!(result.min_snr_db() > 15.0, "{result:?}");
+        assert!(result.worst_block_snr_db < 12.0, "{result:?}");
     }
 
     #[test]

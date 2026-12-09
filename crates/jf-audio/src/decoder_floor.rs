@@ -122,6 +122,7 @@ mod tests {
         SignalComparison {
             lag,
             channel_snr_db: vec![snr, 90.0],
+            worst_block_snr_db: snr,
             bit_exact: snr.is_infinite() && lag == 0 && frame_difference == 0,
             frame_difference,
             compared_frames: 48000,
