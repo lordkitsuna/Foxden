@@ -496,6 +496,18 @@ make gpu_hevc_hdr10_aac.mp4 -f lavfi -i "testsrc2=size=320x240:rate=24:duration=
     -map 0:v -map 1:a -c:v libx265 -pix_fmt yuv420p10le -preset veryfast -crf 30 \
     -x265-params "log-level=error:bframes=2:keyint=48:min-keyint=48:open-gop=0:colorprim=bt2020:transfer=smpte2084:colormatrix=bt2020nc:master-display=G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)L(10000000,1):max-cll=1000,400:hdr10=1" \
     -tag:v hvc1 -c:a aac -b:a 64k -ac 2 -movflags +faststart
+# Dolby Vision profile 8.1 (P16.7c): the HDR10 clip with a dvvC record
+# (no RPUs), its moov after mdat as add-dovi-record.py needs.
+dovi_gpu=gpu_hevc_dovi_p8_aac.mp4
+if [[ ! -e $dovi_gpu ]]; then
+    plain=$(mktemp --suffix=.mp4)
+    "$ffmpeg" "${common[@]}" -i gpu_hevc_hdr10_aac.mp4 -map 0 -c copy -tag:v hvc1 "$plain"
+    python3 "$(dirname "$out")/../scripts/add-dovi-record.py" "$plain" "$dovi_gpu" dvvC "$p8"
+    rm -f "$plain"
+    "$ffprobe" -v quiet -print_format json -show_streams -show_chapters -show_format \
+        "$dovi_gpu" > "${dovi_gpu%.*}.ffprobe.json"
+    echo "made $dovi_gpu ($(stat -c %s "$dovi_gpu") bytes)"
+fi
 
 # Hand-built Matroska block forms for the demuxer (P11.2a).
 if [[ ! -e edge_blocks.mkv ]]; then

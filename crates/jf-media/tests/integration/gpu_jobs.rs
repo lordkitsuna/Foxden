@@ -103,6 +103,27 @@ fn hevc_sdr_transcodes_are_taken() {
 }
 
 #[test]
+fn dolby_vision_with_a_compatible_base_layer_is_taken() {
+    for (profile, compatibility) in [(8, 1), (8, 4), (8, 2), (7, 6)] {
+        let mut dolby_vision = streams("hevc", "aac");
+        dolby_vision[0].video.pixel_format = Some("yuv420p10le".to_owned());
+        dolby_vision[0].video.color_transfer = Some("smpte2084".to_owned());
+        dolby_vision[0].video.dolby_vision = Some(DolbyVisionConfig {
+            profile,
+            bl_signal_compatibility_id: compatibility,
+            rpu_present: 1,
+            bl_present: 1,
+            ..DolbyVisionConfig::default()
+        });
+        assert_eq!(
+            GpuTranscode::check(&job_of(dolby_vision, |_| {})),
+            Ok(()),
+            "profile {profile}.{compatibility} through its base layer"
+        );
+    }
+}
+
+#[test]
 fn hdr_hevc_transcodes_are_taken_to_tone_map() {
     for transfer in ["smpte2084", "arib-std-b67"] {
         let mut hdr = streams("hevc", "aac");
@@ -129,9 +150,24 @@ fn other_jobs_are_declined_with_reasons() {
     assert!(copy.copies_video(), "the test job copies");
     declined(&copy, "copied");
     declined(&job_of(streams("vp9", "aac"), |_| {}), "vp9 video");
-    let mut dolby_vision = streams("hevc", "aac");
-    dolby_vision[0].video.dolby_vision = Some(DolbyVisionConfig::default());
-    declined(&job_of(dolby_vision, |_| {}), "Dolby Vision");
+    let mut profile_5 = streams("hevc", "aac");
+    profile_5[0].video.pixel_format = Some("yuv420p10le".to_owned());
+    profile_5[0].video.dolby_vision = Some(DolbyVisionConfig {
+        profile: 5,
+        bl_signal_compatibility_id: 0,
+        rpu_present: 1,
+        bl_present: 1,
+        ..DolbyVisionConfig::default()
+    });
+    declined(
+        &job_of(profile_5.clone(), |_| {}),
+        "Dolby Vision without a compatible base layer",
+    );
+    // A record without the RPU flag reads as SDR to the range rules; its
+    // profile still declines it.
+    let record = profile_5[0].video.dolby_vision.as_mut().expect("a record");
+    record.rpu_present = 0;
+    declined(&job_of(profile_5, |_| {}), "Dolby Vision without");
     let mut high_422 = streams("hevc", "aac");
     high_422[0].video.pixel_format = Some("yuv422p10le".to_owned());
     declined(&job_of(high_422, |_| {}), "yuv422p10le");

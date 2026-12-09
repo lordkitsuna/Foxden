@@ -1352,6 +1352,12 @@ SQL were never affected.
   system libplacebo (`ldd`), and generate its references with that
   (ADR 0050). Jellyfin's `upscaler=none:downscaler=none` also changes
   chroma at sharp edges against the stage's default scalers.
+- cros-codecs' H.265 parser rejects NAL unit types 48..=63 ("Invalid
+  NaluType"), which H.265 leaves unspecified and Dolby Vision uses for
+  RPUs (62): `HevcStream::push` skips them before parsing. Fixtures made
+  with `add-dovi-record.py` carry a record but no RPUs, so they do not
+  show this. Its H.264 parser likewise rejects types 17, 18 and 22..=31,
+  which `H264Stream::push` does not skip yet.
 - jellyfin-ffmpeg's `tonemapx` and its libplacebo filter, both at
   BT.2390, differ by about 13 dB (luma PSNR) on the synthetic HDR clips
   (testsrc2 colours up to 10000 cd/m²): `tonemapx` is no reference for

@@ -33,6 +33,11 @@ use crate::picture_id::PictureId;
 
 /// The three-byte Annex B start code each slice segment is copied with.
 const START_CODE: [u8; 3] = [0, 0, 1];
+/// The first `nal_unit_type` H.265 leaves unspecified (48..=63; Dolby
+/// Vision RPUs are 62, profile 7's enhancement layer in one track 63):
+/// the decoding process ignores them (7.4.2.2), and cros-codecs' parser
+/// rejects them.
+const FIRST_UNSPECIFIED_TYPE: u8 = 48;
 
 /// The HEVC stream state of one decode job: 4:2:0 at 8 or 10 bits, the
 /// base layer only.
@@ -141,11 +146,18 @@ impl HevcStream {
         loop {
             let position = usize::try_from(cursor.position()).unwrap_or(usize::MAX);
             let rest = data.get(position..).unwrap_or_default();
-            if !rest
+            let Some(found) = rest
                 .windows(START_CODE.len())
-                .any(|window| window == START_CODE)
-            {
+                .position(|window| window == START_CODE)
+            else {
                 return Ok(());
+            };
+            let header = position + found + START_CODE.len();
+            let kind = data.get(header).map_or(0, |byte| (byte >> 1) & 0x3F);
+            if kind >= FIRST_UNSPECIFIED_TYPE {
+                // Skipped: the search goes on after its start code.
+                cursor.set_position(u64::try_from(header).unwrap_or(u64::MAX));
+                continue;
             }
             let nalu = Nalu::next(&mut cursor).map_err(DecodeError::InvalidStream)?;
             self.nal_unit(timestamp, nalu)?;

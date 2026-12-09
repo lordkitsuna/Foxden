@@ -21,6 +21,7 @@ use jf_probe::ProbeResult;
 
 use crate::annex_b::AnnexB;
 use crate::colour_codes::ColourCodes;
+use crate::device_profile::VideoRangeType;
 use crate::encoded_h264;
 use crate::encoding_job::EncodingJob;
 use crate::gpu_encode::GpuEncode;
@@ -44,6 +45,7 @@ use crate::source_stream::SourceStream;
 use crate::track_timing::TrackTiming;
 use crate::ts_packager::TsPackager;
 use crate::video_encoding_settings::ToneMapping;
+use crate::video_range;
 use crate::video_sample_entry::DolbyVisionSignal;
 use crate::video_sample_entry::VideoSampleEntry;
 
@@ -61,8 +63,9 @@ pub struct GpuTranscode {
 
 impl GpuTranscode {
     /// Whether the GPU path takes `job`: H.264 (8-bit) or HEVC (8- or
-    /// 10-bit; SDR, or PQ and HLG tone mapped) video transcoded to H.264
-    /// in a container demuxed natively, its audio copied or absent.
+    /// 10-bit; SDR, or PQ and HLG tone mapped, Dolby Vision through its
+    /// base layer) video transcoded to H.264 in a container demuxed
+    /// natively, its audio copied or absent.
     ///
     /// # Errors
     /// Why it does not.
@@ -93,8 +96,19 @@ impl GpuTranscode {
                 "{pixel_format} {codec} video is not decoded on the GPU yet"
             ));
         }
-        if video.video.dolby_vision.is_some() {
-            return Err("Dolby Vision video is not handled on the GPU yet".to_owned());
+        // Dolby Vision with a compatible base layer (profiles 7, 8) is
+        // tone mapped from that layer, as Jellyfin does; profile 5 needs
+        // its RPUs' reshaping, whatever its record's flags say.
+        let (_, range_type) = video_range::video_color_range(video);
+        let profile_5 = video
+            .video
+            .dolby_vision
+            .is_some_and(|config| config.profile == 5);
+        if range_type == VideoRangeType::Dovi || profile_5 {
+            return Err(
+                "Dolby Vision without a compatible base layer is not reshaped on the GPU"
+                    .to_owned(),
+            );
         }
         if video.video.is_interlaced {
             return Err("interlaced video is not decoded on the GPU yet".to_owned());

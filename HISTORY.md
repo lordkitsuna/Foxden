@@ -4697,3 +4697,13 @@ commit hashes here; `git log --oneline` has them.
   libplacebo filter on the same libplacebo (skipped without one) and
   BT.709 tags; jellyfin-ffmpeg's `tonemapx` is too different to compare
   with.
+
+## P16.7c Dolby Vision through its base layer (jf-gpu, jf-media)
+- `GpuTranscode::check` takes Dolby Vision with a compatible base layer
+  (every Dolby Vision range type but DOVI), tone mapped from that layer;
+  profile 5 (range type DOVI, or any profile 5 record) is declined.
+- `HevcStream::push` skips NAL units of types 48..=63 (Dolby Vision RPUs
+  are 62), which cros-codecs' parser rejected; test: a stream with an
+  RPU after every slice decodes bit-exact.
+- Fixture `gpu_hevc_dovi_p8_aac.mp4` (the HDR10 clip with a dvvC record,
+  `scripts/gen-probe-fixtures.sh`); segment and job tests.

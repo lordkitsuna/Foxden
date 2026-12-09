@@ -777,12 +777,15 @@ different).
 P16.7b: GPU transcodes take PQ and HLG HEVC sources and tone map them to
 BT.709 with the configured `TonemappingAlgorithm` (`GpuEncode`: source
 colours for the stage, BT.709 for the encode; jf-api passes the
-`Tonemapping*` options). Dolby Vision stays with ffmpeg.
+`Tonemapping*` options).
+P16.7c: Dolby Vision with a compatible base layer (profiles 7 and 8) is
+transcoded on the GPU from that layer, as Jellyfin does; profile 5 stays
+with ffmpeg. `HevcStream` skips the unspecified NAL types (RPUs).
+P16.7 is done.
 
 ## Next
-P16.7c: Dolby Vision profile 8 sources on the GPU (as their HDR10/HLG
-base layer, or with RPU reshaping where libplacebo can apply it); a
-decision on whether profile 5 (IPT, no base layer) is in scope.
+P16.8, AV1 and VP9 decode on the GPU (Vulkan Video `VK_KHR_video_decode_av1`
+and `_vp9`), then GPU transcodes from those sources.
 Phase 16 runs on the user's Arch Linux laptop (AMD
 APU) in a terminal session there (one session at a time on `main`;
 docs/dev-environment.md, "Laptop").

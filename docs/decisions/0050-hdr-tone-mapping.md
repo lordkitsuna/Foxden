@@ -54,6 +54,16 @@ ffmpeg linked to the same libplacebo matches within dithering (about
   segment test compares with ffmpeg's libplacebo filter from an ffmpeg
   linked to the same libplacebo, when there is one.
 
+- Dolby Vision (P16.7c) with a compatible base layer (profile 8.1, 8.4,
+  8.2, profile 7's base layer) is transcoded from that layer, its RPUs
+  ignored: Jellyfin reshapes with the RPUs only for range type `DOVI`
+  (profile 5) and tone maps every other HDR range type from its base
+  layer (8.2's is SDR and is not tone mapped). Profile 5 stays with
+  ffmpeg (any profile 5 record, whatever its flags). `HevcStream` skips
+  NAL units of the unspecified types 48..=63 before cros-codecs' parser,
+  which rejects them: RPUs are 62, and profile 7's enhancement layer in
+  a single track is carried in 63.
+
 ## Consequences
 
 GPU tone mapping does not look exactly like Jellyfin's ffmpeg path, and

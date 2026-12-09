@@ -92,6 +92,34 @@ fn decode(device: &VideoDevice, data: &[u8]) -> Decoded {
 }
 
 #[test]
+fn dolby_vision_rpu_units_are_skipped() {
+    /// A NAL unit of type 62 (a Dolby Vision RPU's), layer 0.
+    const RPU: [u8; 8] = [0, 0, 1, 62 << 1, 1, 0x19, 0x08, 0x80];
+    let Some(device) = common::video_device() else {
+        return;
+    };
+    let name = "hevc_main_bframes";
+    let data = std::fs::read(common::fixture(name, "hevc")).expect("fixture stream");
+    let units = common::nal_units(&data);
+    let mut with_rpus = Vec::with_capacity(data.len() + units.len() * RPU.len());
+    for (index, unit) in units.iter().enumerate() {
+        let start = if index == 0 { 0 } else { unit.start - 3 };
+        let end = units
+            .get(index + 1)
+            .map_or(data.len(), |next| next.start - 3);
+        with_rpus.extend_from_slice(&data[start..end]);
+        if unit.kind < 32 {
+            with_rpus.extend_from_slice(&RPU);
+        }
+    }
+    assert_eq!(
+        decode(&device, &with_rpus).checksums,
+        common::frame_checksums(name),
+        "the stream decodes as without its RPUs"
+    );
+}
+
+#[test]
 fn b_pyramid_decodes_bit_exact() {
     check_decode("hevc_main_bframes");
 }

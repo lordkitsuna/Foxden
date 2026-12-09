@@ -71,6 +71,13 @@ const HDR10_CLIP: Clip = Clip {
     segment_ms: 1500,
     reference: Reference::ToneMapped,
 };
+/// The HDR10 clip as Dolby Vision profile 8.1 (a dvvC record, no RPUs):
+/// transcoded through its HDR10 base layer.
+const DOLBY_VISION_CLIP: Clip = Clip {
+    name: "gpu_hevc_dovi_p8_aac.mp4",
+    segment_ms: 1500,
+    reference: Reference::ToneMapped,
+};
 /// Video and audio.
 const STREAMS: [usize; 2] = [0, 1];
 const WIDTH: u32 = 256;
@@ -482,4 +489,9 @@ fn hevc_10_bit_fmp4_segments_carry_every_picture() {
 #[test]
 fn hdr10_fmp4_segments_are_tone_mapped() {
     check_fmp4_segments(HDR10_CLIP);
+}
+
+#[test]
+fn dolby_vision_profile_8_fmp4_segments_are_tone_mapped_from_the_base_layer() {
+    check_fmp4_segments(DOLBY_VISION_CLIP);
 }
