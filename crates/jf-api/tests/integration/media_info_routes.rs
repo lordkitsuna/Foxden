@@ -200,12 +200,15 @@ async fn direct_play(pool: PgPool) {
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn no_backend_no_transcoding(pool: PgPool) {
-    // PLAN section 1: with no ffmpeg, a transcode only ffmpeg could do is
-    // reported as one the source does not support.
+    // PLAN section 1: with no ffmpeg, a transcode only ffmpeg could do
+    // (MP3 audio: no native encoder) is reported as one the source does
+    // not support.
     let f = common::fixture_without_ffmpeg(pool).await;
     probed_heat(&f).await;
     let uri = format!("/Items/{}/PlaybackInfo", f.heat.id);
-    let (status, body) = common::post(&f, "admin-token", &uri, &with_profile("mp4")).await;
+    let mut mp3 = with_profile("mp4");
+    mp3["DeviceProfile"]["TranscodingProfiles"][0]["AudioCodec"] = json!("mp3");
+    let (status, body) = common::post(&f, "admin-token", &uri, &mp3).await;
     let info = response(status, &body);
     let source = &info["MediaSources"][0];
     assert_eq!(source["SupportsDirectPlay"], false);

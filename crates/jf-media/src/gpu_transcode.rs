@@ -7,6 +7,7 @@ use std::path::Path;
 
 use jf_ass::RasterFrame;
 use jf_core::MediaStream;
+use jf_gpu::EncodeSettings;
 use jf_gpu::EncodedFrame;
 use jf_gpu::FilmGrain;
 use jf_gpu::GpuError;
@@ -25,6 +26,8 @@ use jf_probe::Packet;
 use jf_probe::ProbeResult;
 
 use crate::annex_b::AnnexB;
+use crate::audio_arguments::AudioEncodingSettings;
+use crate::audio_segments::AudioPlan;
 use crate::burnt_subtitles;
 use crate::burnt_subtitles::BurntSubtitles;
 use crate::burnt_subtitles::PictureSubtitles;
@@ -139,13 +142,8 @@ impl GpuTranscode {
         if video.video.is_interlaced {
             return Err("interlaced video is not decoded on the GPU yet".to_owned());
         }
-        if let Some(audio) = &job.audio_stream
-            && !job.copies_audio()
-        {
-            let codec = audio.codec.as_deref().unwrap_or_default();
-            return Err(format!("the {codec} audio is transcoded"));
-        }
-        // The rest as the remuxer packages copies: container and codecs.
+        // The rest as the remuxer packages: container and codecs, the
+        // audio copied or encoded natively.
         RemuxSource::check_packaging(job)
     }
 
@@ -160,6 +158,7 @@ impl GpuTranscode {
         job: &EncodingJob,
         device: &VideoDevice,
         tone_mapping: &ToneMapping,
+        audio_settings: &AudioEncodingSettings,
     ) -> Result<Self, RemuxError> {
         let source = JobStreams::from_job(job)?;
         let video = source
@@ -186,19 +185,23 @@ impl GpuTranscode {
             }
             _ => text_burn_in(job)?,
         };
+        let audio = AudioPlan::for_job(job, audio_settings);
         Self::open(
             &source.path,
             &source.probe,
             &source.streams,
-            encode,
-            burn_in,
+            Transcoding {
+                encode,
+                burn_in,
+                audio: audio.as_ref(),
+            },
             device,
         )
     }
 
-    /// Opens `path` to transcode `streams[0]` (H.264, HEVC, AV1 or VP9 video) as
-    /// `encode` says, `burn_in`'s subtitle drawn over it, and copy the
-    /// rest, as tracks 1, 2, ….
+    /// Opens `path` to transcode `streams[0]` (H.264, HEVC, AV1 or VP9
+    /// video) as `transcoding` says (its subtitle drawn over it, its audio
+    /// encoded or copied), as tracks 1, 2, ….
     ///
     /// # Errors
     /// The file cannot be read, a stream cannot be packaged, or the GPU
@@ -207,12 +210,16 @@ impl GpuTranscode {
         path: &Path,
         probe: &ProbeResult,
         streams: &[usize],
-        encode: GpuEncode,
-        burn_in: Option<SubtitleBurnIn>,
+        transcoding: Transcoding<'_>,
         device: &VideoDevice,
     ) -> Result<Self, RemuxError> {
+        let Transcoding {
+            encode,
+            burn_in,
+            audio,
+        } = transcoding;
         let settings = encode.settings;
-        let source = RemuxSource::open(path, probe, streams, DolbyVisionSignal::Drop)?;
+        let source = RemuxSource::open(path, probe, streams, DolbyVisionSignal::Drop, audio)?;
         let subtitles = match burn_in {
             Some(burn_in) => Some(BurntSubtitles::open(
                 burn_in, &source, probe, streams[0], &settings,
@@ -227,40 +234,7 @@ impl GpuTranscode {
         let config = encoder
             .codec_config()
             .ok_or_else(|| RemuxError::Gpu("the encoder wrote no parameter sets".to_owned()))?;
-        // `hvc1` as Jellyfin tags HEVC: parameter sets in the record only.
-        let (fourcc, config_kind) = match encode.codec {
-            GpuOutputCodec::H264 => (*b"avc1", *b"avcC"),
-            GpuOutputCodec::Hevc => (*b"hvc1", *b"hvcC"),
-            GpuOutputCodec::Av1 => (*b"av01", *b"av1C"),
-        };
-        let entry = VideoSampleEntry {
-            fourcc,
-            width: u16::try_from(settings.width).unwrap_or(u16::MAX),
-            height: u16::try_from(settings.height).unwrap_or(u16::MAX),
-            config_kind,
-            config: config.clone(),
-            field: None,
-            colour: None,
-            dolby_vision: None,
-            pixel_aspect: None,
-            compressor: Vec::new(),
-        };
-        let mut output = input.clone();
-        output.track.kind = TrackKind::Video {
-            width: settings.width,
-            height: settings.height,
-        };
-        output.track.sample_entry = entry.to_bytes();
-        // No B-frames: decode times are presentation times.
-        output.track.edit_media_time = None;
-        output.timing = TrackTiming {
-            shift: 0,
-            reorder_depth: 0,
-            frame_duration: input.timing.frame_duration,
-            guess_decode_times: false,
-        };
-        output.codec = encode.codec.as_str().to_owned();
-        output.codec_config = config;
+        let output = encoded_track(&input, encode.codec, &settings, config);
         let mut tracks = source.tracks().to_vec();
         tracks[0] = output;
         Ok(Self {
@@ -369,8 +343,68 @@ impl GpuTranscode {
         };
         samples.push(encoding.run(device, video.packets())?);
         samples.extend(rest);
+        if let Some(audio) = self.source.encoded_audio(window)? {
+            samples.push(audio);
+        }
         Ok(samples)
     }
+}
+
+/// The track of the video encoded as `codec` with `settings`, its
+/// parameter sets `config`, in place of `input`.
+fn encoded_track(
+    input: &RemuxTrack,
+    codec: GpuOutputCodec,
+    settings: &EncodeSettings,
+    config: Vec<u8>,
+) -> RemuxTrack {
+    // `hvc1` as Jellyfin tags HEVC: parameter sets in the record only.
+    let (fourcc, config_kind) = match codec {
+        GpuOutputCodec::H264 => (*b"avc1", *b"avcC"),
+        GpuOutputCodec::Hevc => (*b"hvc1", *b"hvcC"),
+        GpuOutputCodec::Av1 => (*b"av01", *b"av1C"),
+    };
+    let entry = VideoSampleEntry {
+        fourcc,
+        width: u16::try_from(settings.width).unwrap_or(u16::MAX),
+        height: u16::try_from(settings.height).unwrap_or(u16::MAX),
+        config_kind,
+        config: config.clone(),
+        field: None,
+        colour: None,
+        dolby_vision: None,
+        pixel_aspect: None,
+        compressor: Vec::new(),
+    };
+    let mut output = input.clone();
+    output.track.kind = TrackKind::Video {
+        width: settings.width,
+        height: settings.height,
+    };
+    output.track.sample_entry = entry.to_bytes();
+    // No B-frames: decode times are presentation times.
+    output.track.edit_media_time = None;
+    output.timing = TrackTiming {
+        shift: 0,
+        reorder_depth: 0,
+        frame_duration: input.timing.frame_duration,
+        guess_decode_times: false,
+    };
+    output.codec = codec.as_str().to_owned();
+    output.codec_config = config;
+    output
+}
+
+/// What a GPU transcode makes of the source: the video encode, a
+/// subtitle burnt in, the audio encoded (copied without).
+#[derive(Debug, Clone)]
+pub struct Transcoding<'plan> {
+    /// The video encode.
+    pub encode: GpuEncode,
+    /// A subtitle burnt into the pictures.
+    pub burn_in: Option<SubtitleBurnIn>,
+    /// The audio to encode (`None`: copied).
+    pub audio: Option<&'plan AudioPlan>,
 }
 
 /// One segment's video encode.

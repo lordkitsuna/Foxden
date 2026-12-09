@@ -527,17 +527,12 @@ impl VideoArguments<'_> {
         }
         let encoder = self.encoder();
         let mut arguments = vec!["-codec:v:0".to_owned(), encoder.clone()];
-        let target = self.target_codec();
-        let dovi_tag = if encoder == COPY && matches!(target.as_str(), "hevc" | "av1") {
-            dolby_vision_tag(job, stream, &target)
-        } else {
-            None
-        };
-        if let Some(tag) = dovi_tag {
-            arguments.extend(words(&["-tag:v:0", tag, "-strict", "-2"]));
-        } else if target == "hevc" {
-            // hvc1 rather than hev1.
-            arguments.extend(words(&["-tag:v:0", "hvc1"]));
+        match hls_tag(job) {
+            Some(HlsTag::DolbyVision(tag)) => {
+                arguments.extend(words(&["-tag:v:0", tag, "-strict", "-2"]));
+            }
+            Some(HlsTag::Hevc) => arguments.extend(words(&["-tag:v:0", "hvc1"])),
+            None => {}
         }
         if encoder == COPY {
             let packing = if stream.video.nal_length_size.as_deref() == Some("0") {
@@ -715,6 +710,56 @@ fn copy_bitstream_filter(job: &EncodingJob, stream: &MediaStream, packing: Packi
         return Vec::new();
     }
     vec!["-bsf:v".to_owned(), filters.join(",")]
+}
+
+/// The `-tag:v:0` of an HLS video request.
+#[must_use]
+pub fn hls_tag(job: &EncodingJob) -> Option<HlsTag> {
+    let stream = job.video_stream.as_ref()?;
+    if !job.is_video_request {
+        return None;
+    }
+    let arguments = VideoArguments {
+        job,
+        settings: VideoEncodingSettings::default(),
+        ffmpeg_version: &[],
+    };
+    let target = arguments.target_codec();
+    if arguments.encoder() == COPY
+        && matches!(target.as_str(), "hevc" | "av1")
+        && let Some(tag) = dolby_vision_tag(job, stream, &target)
+    {
+        return Some(HlsTag::DolbyVision(tag));
+    }
+    // hvc1 rather than hev1.
+    (target == "hevc").then_some(HlsTag::Hevc)
+}
+
+/// The tag an HLS job gives its video.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HlsTag {
+    /// A copied Dolby Vision stream for a Dolby Vision client (`dvh1`,
+    /// `dav1`, or `hvc1` for profile 8.4), written with `-strict -2`.
+    DolbyVision(&'static str),
+    /// `hvc1` for HEVC.
+    Hevc,
+}
+
+impl HlsTag {
+    /// The four-character code.
+    ///
+    /// # Panics
+    /// A Dolby Vision tag is not four characters (a bug).
+    #[must_use]
+    pub fn fourcc(self) -> [u8; 4] {
+        match self {
+            Self::DolbyVision(tag) => tag
+                .as_bytes()
+                .try_into()
+                .expect("Dolby Vision tags are four characters"),
+            Self::Hevc => *b"hvc1",
+        }
+    }
 }
 
 /// The tag of a copied Dolby Vision stream for a Dolby Vision client

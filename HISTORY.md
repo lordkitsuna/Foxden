@@ -5077,3 +5077,31 @@ commit hashes here; `git log --oneline` has them.
   AAC-in-MP4 source cut with no damage (130 dB against a clean cut,
   where ffmpeg's `-ss` gives 44 dB).
 
+
+## P17.7e HLS with natively encoded audio (jf-media, jf-api)
+- HLS jobs that transcode only the audio (audio-only, copied video) and
+  GPU transcodes now encode the audio natively when the target is AAC
+  and the source decodes natively (`AudioSegments`, `AudioPlan`, checked
+  by `AudioSegments::check` in the remuxer's and the GPU path's
+  packaging checks). MP3 output and AAC sources beyond stereo AAC-LC
+  stay with ffmpeg.
+- Each segment request encodes on its own from a point where the
+  resampler's phase is 0 (a multiple of lcm(1024, out/gcd(in, out))),
+  four frames before the segment, on one frame grid for the whole file
+  (`SampleGrid` snaps Matroska's millisecond times onto it), so the
+  joined segments equal a continuous encode. `AudioSampleEntry::
+  for_encoded` writes the encoded track's entry; `hls_segment` passes
+  the server's audio encoding settings.
+- The remuxer's copied video now carries ffmpeg's `-tag:v:0`
+  (`video_arguments::hls_tag`: `dvh1` for Dolby Vision clients, `hvc1`
+  for HEVC). `seek_time` no longer clamps at 0, which skipped AAC-in-MP4's
+  priming packet and left the first segment's start silent.
+- Tests: `audio_segments` (jf-media) joins fMP4 and MPEG-TS segments
+  each made by a fresh source (5.1 AC-3 at 44.1 kHz to stereo AAC at
+  48 kHz; H.264 with 5.1 FLAC downmixed with Dave750; stereo AAC in MP4)
+  and compares them with ffmpeg's continuous encode: 54-60 dB per
+  channel against ffmpeg's 31-38 dB. `gpu_segments` adds GPU H.264 with
+  encoded audio. jf-api's audio-only transcode tests now expect native
+  segments; the no-backend test asks for MP3.
+- A listening comparison by the user found no audible difference
+  between the native AAC and ffmpeg's at 128 and 192 kbit/s.

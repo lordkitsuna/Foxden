@@ -116,6 +116,11 @@ fn plan(probe: &ProbeResult, desired_ms: i32, planning: Planning) -> SegmentPlan
     }
 }
 
+/// A remux source copying `streams`.
+fn open_copy(clip: &Path, probe: &ProbeResult, streams: &[usize]) -> RemuxSource {
+    RemuxSource::open(clip, probe, streams, DolbyVisionSignal::Keep, None).expect("remux source")
+}
+
 fn check(name: &str, streams: &[usize], desired_ms: i32, planning: Planning) {
     let Some(tools) = ffmpeg_dir() else {
         eprintln!("jellyfin-ffmpeg not found; {name} not read back");
@@ -124,9 +129,7 @@ fn check(name: &str, streams: &[usize], desired_ms: i32, planning: Planning) {
     let clip = media_dir().join(name);
     let probe = jf_probe::probe_file(&clip).expect("probe");
     let plan = plan(&probe, desired_ms, planning);
-    let open = || {
-        RemuxSource::open(&clip, &probe, streams, DolbyVisionSignal::Keep).expect("remux source")
-    };
+    let open = || open_copy(&clip, &probe, streams);
     let init = open().init_segment();
     let mut whole = init.clone();
     let mut start_ticks = 0;
@@ -263,7 +266,7 @@ fn check_ts(name: &str, streams: &[usize], desired_ms: i32) {
     let mut whole = Vec::new();
     let mut start_ticks = 0;
     for (index, length) in plan.lengths().iter().enumerate() {
-        let mut source = RemuxSource::open(&clip, &probe, streams, DolbyVisionSignal::Keep)
+        let mut source = RemuxSource::open(&clip, &probe, streams, DolbyVisionSignal::Keep, None)
             .expect("remux source");
         let segment = source.ts_segment(&plan, index).expect("segment");
         assert_eq!(segment.len() % 188, 0, "{name}: whole TS packets");
@@ -327,7 +330,7 @@ fn ts_refuses_codecs_it_cannot_carry() {
         let clip = media_dir().join(name);
         let probe = jf_probe::probe_file(&clip).expect("probe");
         let plan = plan(&probe, 1000, Planning::Keyframes);
-        let mut source = RemuxSource::open(&clip, &probe, &streams, DolbyVisionSignal::Keep)
+        let mut source = RemuxSource::open(&clip, &probe, &streams, DolbyVisionSignal::Keep, None)
             .expect("remux source");
         assert!(
             source.ts_segment(&plan, 0).is_err(),

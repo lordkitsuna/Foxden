@@ -1,7 +1,8 @@
 //! P12.3b1: a transcode needed only for the audio copies the video and
-//! encodes the audio, through ffmpeg (the native remuxer copies only):
-//! HLS in MPEG-TS and fMP4 and progressive streams, probed (real
-//! jellyfin-ffmpeg; skipped when it is not installed).
+//! encodes the audio: HLS in MPEG-TS and fMP4 natively (P17.7e, the
+//! remuxer with the native AAC encoder), progressive streams through
+//! ffmpeg, probed (real jellyfin-ffmpeg; skipped when it is not
+//! installed).
 
 use crate::common;
 
@@ -113,6 +114,12 @@ fn probe(bytes: &[u8], folder: &Path, name: &str) -> Vec<String> {
     streams
 }
 
+/// Whether ffmpeg ran for the fixture (it writes a log per run).
+fn ffmpeg_ran(f: &Fixture) -> bool {
+    let folder = f.data_path.parent().expect("data folder").join("log");
+    std::fs::read_dir(folder).is_ok_and(|mut entries| entries.next().is_some())
+}
+
 /// The first lines (the command lines) of the fixture's ffmpeg logs.
 fn logged_commands(f: &Fixture) -> String {
     let folder = f.data_path.parent().expect("data folder").join("log");
@@ -143,15 +150,9 @@ async fn hls_in_mpeg_ts_copies_h264(pool: PgPool) {
         probe(&joined, temp.path(), "out.ts"),
         ["h264 [27][0][0][0]", "aac [15][0][0][0] 2"]
     );
-    let commands = logged_commands(&f);
-    assert!(
-        commands.contains("-codec:v:0 copy -bsf:v h264_mp4toannexb -start_at_zero"),
-        "{commands}"
-    );
-    assert!(commands.contains("-codec:a:0 aac"), "{commands}");
+    assert!(!ffmpeg_ran(&f), "the segments are made natively");
 
-    // A segment far ahead (a copy runs far ahead of any client) stands
-    // alone, at its playlist time (plus MPEG-TS's 10 s). The probes above
+    // A segment far ahead stands alone, at its playlist time. The probes above
     // can outlast the fixture's 1.5 s ping timeout under load: ping first,
     // as a player does.
     let ping = "/Sessions/Playing/Ping?playSessionId=ts";
@@ -163,8 +164,10 @@ async fn hls_in_mpeg_ts_copies_h264(pool: PgPool) {
         probe(&bytes, temp.path(), "seek.ts"),
         ["h264 [27][0][0][0]", "aac [15][0][0][0] 2"]
     );
+    // The native packager times segments as the source plus ffmpeg's
+    // 1.4 s (`-copyts`), as for copies.
     let start = start_time(temp.path(), "seek.ts");
-    assert!((89.9..=90.5).contains(&start), "segment 40 of 2 s: {start}");
+    assert!((81.3..=81.9).contains(&start), "segment 40 of 2 s: {start}");
 }
 
 /// The first video frame's time in the file written by `probe`.
@@ -209,11 +212,7 @@ async fn hls_in_fmp4_copies_hevc_as_hvc1(pool: PgPool) {
         probe(&joined, temp.path(), "out.mp4"),
         ["hevc hvc1", "aac mp4a 2"]
     );
-    let commands = logged_commands(&f);
-    assert!(
-        commands.contains("-codec:v:0 copy -tag:v:0 hvc1"),
-        "{commands}"
-    );
+    assert!(!ffmpeg_ran(&f), "the segments are made natively");
 }
 
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
@@ -313,9 +312,5 @@ async fn dolby_vision_copies_are_tagged_for_dolby_vision_players(pool: PgPool) {
             "{ranges}"
         );
     }
-    let commands = logged_commands(&f);
-    assert!(
-        commands.contains("-codec:v:0 copy -tag:v:0 dvh1 -strict -2"),
-        "{commands}"
-    );
+    assert!(!ffmpeg_ran(&f), "the segments are made natively");
 }

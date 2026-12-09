@@ -1587,4 +1587,39 @@ SQL were never affected.
 - jellyfin-ffmpeg's AAC packet times come from its input frames, which
   the resampler rescales from millisecond times: they wobble by a sample
   where ours count samples.
+- ffmpeg's native AAC encoder distorts input above full scale (a 5.1
+  downmix with Dave750 and a boost of 2 reaches +2.6 dBFS: 10.8 dB SNR
+  for ffmpeg's encode, 57 dB for ours). Test signals for comparisons
+  with ffmpeg's AAC stay below full scale after the mix.
+- Seeking a lossy source must not clamp the time at 0: AAC in MP4 starts
+  with its priming packet before time 0, and a decode that skips it has
+  no overlap for the first real frame (about 450 silent samples).
+  `seek_time` may return a negative time; both demuxers then start at
+  the first packet.
+
+## HLS segments with encoded audio (jf-media `AudioSegments`, P17.7e)
+- Every segment request decodes and encodes on its own, yet the joined
+  segments must equal one continuous encode. The frames lie on one grid
+  for the whole file: frame k starts at output sample k·1024 from the
+  file's start time (frame -1 is the priming, hidden by the edit list in
+  fMP4, played in MPEG-TS). A segment carries the frames whose times
+  fall in its window, as for copied audio.
+- Each request transcodes from T0 = floor((k − 4)·1024 / L)·L samples,
+  k the segment's first frame, four warm-up frames for the encoder's
+  state, L = lcm(1024, out / gcd(in, out)): at a multiple of L the
+  resampler's phase is 0 and whole input samples are consumed, so its
+  output equals a continuous run's from there.
+- Matroska's millisecond times put decoded frames up to half a
+  millisecond off; `SampleGrid` snaps frames of the stream's frame length
+  onto the first packet's position plus whole lengths, so every request
+  sees the same samples.
+- The native AAC decoder takes only mono or stereo AAC-LC
+  (`is_plain_aac`); other AAC sources stay with ffmpeg
+  (`AudioSegments::check`).
+- The copied video keeps ffmpeg's `-tag:v:0` (`dvh1` for Dolby Vision
+  clients, `hvc1` for HEVC): `video_arguments::hls_tag`, applied to the
+  sample entry by `RemuxSource::open_job`.
+- jellyfin-ffmpeg's continuous encode of an AAC source can be poor at
+  the start (7 dB in a block), so a test relative to it hides damage
+  there; the AAC case has an absolute floor too.
 

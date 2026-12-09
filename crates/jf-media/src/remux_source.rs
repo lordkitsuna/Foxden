@@ -9,6 +9,9 @@ use jf_probe::DemuxStream;
 use jf_probe::Packet;
 use jf_probe::ProbeResult;
 
+use crate::audio_arguments::AudioEncodingSettings;
+use crate::audio_segments::AudioPlan;
+use crate::audio_segments::AudioSegments;
 use crate::encoding_job::EncodingJob;
 use crate::hdr_metadata_removal::HdrMetadataRemoval;
 use crate::init_segment::InitSegment;
@@ -30,6 +33,7 @@ use crate::segment_window::VideoCut;
 use crate::source_demuxer::SourceDemuxer;
 use crate::track_timing::MEASURED_PACKETS;
 use crate::ts_packager::TsPackager;
+use crate::video_arguments;
 use crate::video_sample_entry::DolbyVisionSignal;
 
 /// How far before a segment's start reading begins, so audio presenting
@@ -54,7 +58,10 @@ const TS_AUDIO: &[&str] = &["aac", "mp3", "mp2", "ac3", "eac3"];
 #[derive(Debug)]
 pub struct RemuxSource {
     demuxer: SourceDemuxer,
+    /// Every track written: the copied ones, then the encoded audio.
     tracks: Vec<RemuxTrack>,
+    /// The audio encoded here, the last track.
+    audio: Option<AudioSegments>,
 }
 
 impl RemuxSource {
@@ -135,9 +142,9 @@ impl RemuxSource {
                 return Err("the audio is in a file of its own".to_owned());
             }
             if !job.copies_audio() {
-                return Err(format!("the {codec} audio is transcoded"));
-            }
-            if !known(audio_codecs, Some(codec)) {
+                AudioSegments::check(job)?;
+                // Encoded as AAC, which both segment containers carry.
+            } else if !known(audio_codecs, Some(codec)) {
                 return Err(format!(
                     "{codec} audio does not go into {segments} segments"
                 ));
@@ -147,7 +154,9 @@ impl RemuxSource {
     }
 
     /// Opens `path` to package `streams` (ffprobe indexes, video first)
-    /// as tracks 1, 2, …, measuring their timing from the file's start.
+    /// as tracks 1, 2, …, measuring their timing from the file's start;
+    /// with `audio`, the last stream is encoded as it says instead of
+    /// copied.
     ///
     /// # Errors
     /// The file cannot be read, or a stream cannot be packaged natively.
@@ -156,14 +165,21 @@ impl RemuxSource {
         probe: &ProbeResult,
         streams: &[usize],
         dolby_vision: DolbyVisionSignal,
+        audio: Option<&AudioPlan>,
     ) -> Result<Self, RemuxError> {
-        if streams.is_empty() {
-            return Err(RemuxError::NoStreams);
-        }
+        let (copied, encoded) = match (audio, streams.split_last()) {
+            (_, None) => return Err(RemuxError::NoStreams),
+            (Some(_), Some((last, rest))) => (rest, Some(*last)),
+            (None, Some(_)) => (streams, None),
+        };
         let mut demuxer = SourceDemuxer::open(path)?;
-        let first = first_packets(&mut demuxer, streams)?;
+        let first = if copied.is_empty() {
+            Vec::new()
+        } else {
+            first_packets(&mut demuxer, copied)?
+        };
         let mut tracks = Vec::with_capacity(streams.len());
-        for (position, stream) in streams.iter().enumerate() {
+        for (position, stream) in copied.iter().enumerate() {
             let track_id = u32::try_from(position + 1).unwrap_or(u32::MAX);
             let packets = &first[position];
             tracks.push(remux_track::remux_track(
@@ -175,24 +191,51 @@ impl RemuxSource {
                 dolby_vision,
             )?);
         }
-        Ok(Self { demuxer, tracks })
+        let audio = match (audio, encoded) {
+            (Some(plan), Some(stream)) => {
+                let track_id = u32::try_from(streams.len()).unwrap_or(u32::MAX);
+                let segments = AudioSegments::open(path, probe, stream, plan, track_id)?;
+                tracks.push(segments.track().clone());
+                Some(segments)
+            }
+            _ => None,
+        };
+        Ok(Self {
+            demuxer,
+            tracks,
+            audio,
+        })
     }
 
     /// Opens the source of `job` to package its video and audio streams
-    /// (the job's choice; Dolby Vision kept), probing the file again for
+    /// (the job's choice; Dolby Vision kept), the audio encoded with
+    /// `settings` when the job transcodes it, probing the file again for
     /// the codec details the database does not keep.
     ///
     /// # Errors
     /// The source is not a local file, cannot be read or probed, or a
     /// stream cannot be packaged natively.
-    pub fn open_job(job: &EncodingJob) -> Result<Self, RemuxError> {
+    pub fn open_job(
+        job: &EncodingJob,
+        settings: &AudioEncodingSettings,
+    ) -> Result<Self, RemuxError> {
         let source = JobStreams::from_job(job)?;
-        Self::open(
+        let audio = AudioPlan::for_job(job, settings);
+        let mut remux = Self::open(
             &source.path,
             &source.probe,
             &source.streams,
             DolbyVisionSignal::Keep,
-        )
+            audio.as_ref(),
+        )?;
+        // `-tag:v:0`: the entry's type, its contents as stored.
+        if let (Some(tag), Some(video)) = (video_arguments::hls_tag(job), remux.tracks.first_mut())
+            && video.is_video()
+            && let Some(fourcc) = video.track.sample_entry.get_mut(4..8)
+        {
+            fourcc.copy_from_slice(&tag.fourcc());
+        }
+        Ok(remux)
     }
 
     /// The demuxer's description of ffprobe stream `index`.
@@ -249,17 +292,41 @@ impl RemuxSource {
 
     fn read_window(&mut self, window: SegmentWindow) -> Result<Vec<Vec<TimedSample>>, RemuxError> {
         let collected = self.read_packets(window, VideoCut::Keyframe, None)?;
-        Ok(self
+        let mut samples: Vec<Vec<TimedSample>> = self
             .tracks
             .iter()
             .zip(collected)
             .map(|(track, packets)| segment_window::timed_samples(track, packets))
-            .collect())
+            .collect();
+        if let Some(audio) = self.encoded_audio(window)? {
+            samples.push(audio);
+        }
+        Ok(samples)
     }
 
-    /// Each track's packets for `window`, read from a little before its
-    /// start (the lead track's keyframe there), video cut as `cut` says;
-    /// `side` gets its stream's packets read meanwhile.
+    /// The encoded audio's frames in `window`, when the audio is encoded.
+    ///
+    /// # Errors
+    /// Reading or encoding fails.
+    pub fn encoded_audio(
+        &mut self,
+        window: SegmentWindow,
+    ) -> Result<Option<Vec<TimedSample>>, RemuxError> {
+        match self.audio.as_mut() {
+            Some(audio) => audio.samples(window).map(Some),
+            None => Ok(None),
+        }
+    }
+
+    /// The tracks copied from the source (read by `read_packets`).
+    fn copied_tracks(&self) -> &[RemuxTrack] {
+        let encoded = usize::from(self.audio.is_some());
+        &self.tracks[..self.tracks.len() - encoded]
+    }
+
+    /// Each copied track's packets for `window`, read from a little
+    /// before its start (the lead track's keyframe there), video cut as
+    /// `cut` says; `side` gets its stream's packets read meanwhile.
     ///
     /// # Errors
     /// Reading fails.
@@ -269,12 +336,15 @@ impl RemuxSource {
         cut: VideoCut,
         side: Option<&mut SideStream>,
     ) -> Result<Vec<Collected>, RemuxError> {
-        let lead = &self.tracks[0];
+        let copied = self.copied_tracks().len();
+        let Some(lead) = self.tracks[..copied].first() else {
+            return Ok(Vec::new());
+        };
         let seek_to = window.start.map_or(0, |start| {
             lead.time_of_ticks(start - SEEK_MARGIN_TICKS).max(0)
         });
         self.demuxer.seek(lead.stream, seek_to)?;
-        segment_window::collect(&mut self.demuxer, &self.tracks, window, cut, side)
+        segment_window::collect(&mut self.demuxer, &self.tracks[..copied], window, cut, side)
     }
 
     /// Media segment `index` of `plan`: video from the first keyframe at or

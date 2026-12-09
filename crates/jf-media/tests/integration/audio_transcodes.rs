@@ -222,8 +222,9 @@ impl Case {
             (seconds * stream.time_base.den as f64 / stream.time_base.num as f64).round() as i64;
         let start = file_start
             + jf_probe::rescale(START_MS, stream.time_base.den, 1000 * stream.time_base.num);
-        let mut transcode =
-            AudioTranscode::try_new(audio_source, self.target, start).expect("a native chain");
+        let start_sample = audio_transcode::sample_position(start, stream.time_base, self.rate);
+        let mut transcode = AudioTranscode::try_new(audio_source, self.target, start_sample)
+            .expect("a native chain");
         demuxer.select_streams(&[stream.index]);
         let seek = audio_transcode::seek_time(self.source_codec, start, stream.time_base);
         demuxer.seek(stream.index, seek).expect("seeks");

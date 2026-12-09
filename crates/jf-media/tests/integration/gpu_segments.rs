@@ -9,6 +9,10 @@ use std::path::Path;
 use std::path::PathBuf;
 use std::process::Command;
 
+use jf_audio::AudioCodec;
+use jf_audio::SignalComparison;
+use jf_core::MediaStream;
+use jf_core::MediaStreamType;
 use jf_gpu::CodecDirection;
 use jf_gpu::EncodeSettings;
 use jf_gpu::Extent;
@@ -19,11 +23,16 @@ use jf_gpu::RateControl;
 use jf_gpu::ToneMapAlgorithm;
 use jf_gpu::VideoDevice;
 use jf_media::SegmentPlan;
+use jf_media::audio_arguments::AudioEncodingSettings;
+use jf_media::audio_segments::AudioPlan;
+use jf_media::audio_transcode::AudioTarget;
 use jf_media::colour_codes::ColourCodes;
+use jf_media::conformance_case;
 use jf_media::gpu_encode::GpuEncode;
 use jf_media::gpu_encode::GpuOutputCodec;
 use jf_media::gpu_encode_settings;
 use jf_media::gpu_transcode::GpuTranscode;
+use jf_media::gpu_transcode::Transcoding;
 use jf_media::source_demuxer::SourceDemuxer;
 use jf_probe::ProbeResult;
 
@@ -232,12 +241,21 @@ fn setup(source: Clip) -> Option<Setup> {
 
 impl Setup {
     fn open(&self) -> GpuTranscode {
+        self.open_with(None)
+    }
+
+    /// A transcode with the audio encoded as `audio` says (copied
+    /// without).
+    fn open_with(&self, audio: Option<&AudioPlan>) -> GpuTranscode {
         GpuTranscode::open(
             &self.clip,
             &self.probe,
             &STREAMS,
-            self.encode,
-            None,
+            Transcoding {
+                encode: self.encode,
+                burn_in: None,
+                audio,
+            },
             &self.device,
         )
         .expect("the GPU takes the clip")
@@ -544,6 +562,75 @@ fn check_ts_segments(clip: Clip) {
 #[test]
 fn h264_fmp4_segments_carry_every_picture_from_keyframes() {
     check_fmp4_segments(H264_CLIP);
+}
+
+/// The worst channel's SNR.
+fn worst_channel(comparison: &SignalComparison) -> f64 {
+    comparison
+        .channel_snr_db
+        .iter()
+        .copied()
+        .fold(f64::INFINITY, f64::min)
+}
+
+#[test]
+fn h264_fmp4_segments_carry_natively_encoded_audio() {
+    let Some(setup) = setup(H264_CLIP) else {
+        return;
+    };
+    let mut stored = MediaStream::new(1, MediaStreamType::Audio);
+    stored.audio.channel_layout = Some("stereo".to_owned());
+    stored.audio.channels = Some(2);
+    let plan = AudioPlan {
+        stored,
+        target: AudioTarget {
+            codec: AudioCodec::Aac,
+            bit_rate: Some(128_000),
+            channels: Some(2),
+            sample_rate: None,
+            down_mix: Some(AudioEncodingSettings::default()),
+        },
+    };
+    let mut whole = setup.open_with(Some(&plan)).init_segment();
+    for index in 0..setup.plan.lengths().len() {
+        let segment = setup
+            .open_with(Some(&plan))
+            .media_segment(&setup.device, &setup.plan, index)
+            .expect("the segment transcodes");
+        whole.extend_from_slice(&segment);
+    }
+    let path = setup.write("encoded-audio.mp4", &whole);
+    let lines = packets(&setup.tools, &path);
+    assert_eq!(
+        times_of(&lines, 0),
+        source_times(&setup.clip, STREAMS[0]),
+        "every picture once"
+    );
+    let ffmpeg = setup.tools.join("ffmpeg");
+    let decode = |file: &Path| {
+        conformance_case::ffmpeg_decode(&ffmpeg, file, "0:a:0", None).expect("decodes")
+    };
+    let theirs_file = setup.write("ffmpeg-audio.mp4", &[]);
+    let status = Command::new(&ffmpeg)
+        .args(["-v", "error", "-y", "-i"])
+        .arg(&setup.clip)
+        .args(["-map", "0:a:0", "-c:a", "aac", "-b:a", "128000"])
+        .arg(&theirs_file)
+        .status()
+        .expect("run ffmpeg");
+    assert!(status.success(), "ffmpeg encodes");
+    let reference = decode(&setup.clip);
+    let max_lag = jf_audio::max_lag(AudioCodec::Aac);
+    let ours =
+        jf_audio::signal_compare::compare(&reference, &decode(&path), max_lag).expect("compares");
+    let theirs = jf_audio::signal_compare::compare(&reference, &decode(&theirs_file), max_lag)
+        .expect("compares");
+    assert_eq!(ours.lag, 0, "ours {ours:?}");
+    assert!(
+        worst_channel(&ours) >= worst_channel(&theirs) - jf_audio::SNR_MARGIN_DB
+            && ours.worst_block_snr_db >= theirs.worst_block_snr_db - jf_audio::BLOCK_MARGIN_DB,
+        "ours {ours:?}, ffmpeg's {theirs:?}"
+    );
 }
 
 #[test]

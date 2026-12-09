@@ -24,6 +24,7 @@ use jf_media::gpu_encode::GpuEncode;
 use jf_media::gpu_encode::GpuOutputCodec;
 use jf_media::gpu_encode_settings;
 use jf_media::gpu_transcode::GpuTranscode;
+use jf_media::gpu_transcode::Transcoding;
 use jf_media::subtitle_scaling::SubtitleScaling;
 use jf_media::subtitles::burn_in_script::BurnInScript;
 
@@ -155,8 +156,18 @@ fn gpu_frames(
         source_colour,
         tone_mapping: ToneMapAlgorithm::Bt2390,
     };
-    let mut transcode = GpuTranscode::open(mkv, &probe, &[0], encode, Some(burn_in), device)
-        .expect("the GPU takes the file");
+    let mut transcode = GpuTranscode::open(
+        mkv,
+        &probe,
+        &[0],
+        Transcoding {
+            encode,
+            burn_in: Some(burn_in),
+            audio: None,
+        },
+        device,
+    )
+    .expect("the GPU takes the file");
     let plan =
         SegmentPlan::equal_lengths(1000, i64::from(SECONDS) * TICKS_PER_SECOND).expect("plan");
     let mut file = transcode.init_segment();

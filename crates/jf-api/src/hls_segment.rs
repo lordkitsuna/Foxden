@@ -19,6 +19,7 @@ use jf_media::HlsVariant;
 use jf_media::RemuxError;
 use jf_media::RemuxSource;
 use jf_media::SegmentPlan;
+use jf_media::audio_arguments::AudioEncodingSettings;
 #[cfg(feature = "gpu")]
 use jf_media::gpu_transcode::GpuTranscode;
 use jf_media::media_backend::BackendKind;
@@ -104,16 +105,7 @@ async fn segment(call: &HlsCall, kind: RequestKind) -> Result<Response, ApiError
     let modified = source_modified(&job).await;
     let slot = state.hls_jobs.slot(&key, Instant::now());
     let job = with_subtitle_file(state, job, backend, &slot).await?;
-    let maker = SegmentMaker {
-        backend,
-        job,
-        segment_id: name.segment_id,
-        fmp4,
-        #[cfg(feature = "gpu")]
-        gpu: Arc::clone(&state.gpu_device),
-        #[cfg(feature = "gpu")]
-        tone_mapping: tone_mapping(state),
-    };
+    let maker = SegmentMaker::new(state, backend, job, name.segment_id, fmp4);
     let made = tokio::task::spawn_blocking(move || maker.make(&slot, plan))
         .await
         .map_err(|error| ApiError::Internal(error.to_string()))?;
@@ -241,9 +233,31 @@ struct SegmentMaker {
     /// How GPU transcodes tone map HDR sources.
     #[cfg(feature = "gpu")]
     tone_mapping: ToneMapping,
+    /// How transcoded audio is mixed down.
+    audio: AudioEncodingSettings,
 }
 
 impl SegmentMaker {
+    fn new(
+        state: &AppState,
+        backend: BackendKind,
+        job: EncodingJob,
+        segment_id: i32,
+        fmp4: bool,
+    ) -> Self {
+        Self {
+            backend,
+            job,
+            segment_id,
+            fmp4,
+            #[cfg(feature = "gpu")]
+            gpu: Arc::clone(&state.gpu_device),
+            #[cfg(feature = "gpu")]
+            tone_mapping: tone_mapping(state),
+            audio: EncodingSettings::read(&state.config).transcode().audio,
+        }
+    }
+
     /// Segment `segment_id` of the playback in `slot`, opening its
     /// source (cut by `plan`) on first use.
     fn make(self, slot: &PlaybackSlot, plan: SegmentPlan) -> Result<Vec<u8>, SegmentFailure> {
@@ -280,7 +294,7 @@ impl SegmentMaker {
         #[cfg(feature = "gpu")]
         if self.backend == BackendKind::Gpu {
             let device = self.gpu.device()?;
-            return GpuTranscode::open_job(&self.job, device, &self.tone_mapping)
+            return GpuTranscode::open_job(&self.job, device, &self.tone_mapping, &self.audio)
                 .map(|transcode| SegmentSource::Gpu(Box::new(transcode)));
         }
         debug_assert_eq!(
@@ -288,7 +302,8 @@ impl SegmentMaker {
             BackendKind::NativeRemux,
             "only remuxes and GPU transcodes are made here"
         );
-        RemuxSource::open_job(&self.job).map(|remux| SegmentSource::Remux(Box::new(remux)))
+        RemuxSource::open_job(&self.job, &self.audio)
+            .map(|remux| SegmentSource::Remux(Box::new(remux)))
     }
 
     fn segment(

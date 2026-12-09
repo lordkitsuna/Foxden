@@ -2,6 +2,7 @@
 //! instead of one per file (each linked the whole dependency tree).
 
 mod audio_arguments;
+mod audio_segments;
 mod audio_transcodes;
 mod backend_chain;
 mod burn_in_script;

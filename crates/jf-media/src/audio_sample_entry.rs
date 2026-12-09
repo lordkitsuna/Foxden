@@ -2,6 +2,7 @@
 //! from Matroska, as ffmpeg's mov muxer writes it in MP4 mode
 //! (`mov_write_audio_tag`) less `btrt`.
 
+use jf_audio::AudioSpec;
 use jf_probe::StreamInfo;
 
 use crate::ac3_config::Ac3Config;
@@ -71,6 +72,42 @@ impl AudioSampleEntry {
                 .unwrap_or(0),
             sample_size: config.sample_size,
             sample_rate: if codec == "opus" { 48_000 } else { sample_rate },
+            config_kind: config.kind,
+            config: config.payload,
+        })
+    }
+
+    /// The entry for audio encoded here: `codec` (ffprobe name) with the
+    /// encoder's setup bytes (AAC's AudioSpecificConfig, an `OpusHead`,
+    /// or FLAC's `fLaC` and STREAMINFO).
+    ///
+    /// # Errors
+    /// The codec is not packaged natively, or its setup is missing.
+    pub fn for_encoded(
+        codec: &str,
+        spec: AudioSpec,
+        extradata: &[u8],
+        bit_rate: u32,
+        track_id: u32,
+    ) -> Result<Self, RemuxError> {
+        let parts = EntryParts {
+            codec,
+            codec_private: extradata,
+            first_packet: None,
+            sample_rate: spec.sample_rate,
+            bit_rate,
+            track_id,
+        };
+        let config = parts.config()?;
+        Ok(Self {
+            fourcc: config.fourcc,
+            channels: spec.channels,
+            sample_size: config.sample_size,
+            sample_rate: if codec == "opus" {
+                48_000
+            } else {
+                spec.sample_rate
+            },
             config_kind: config.kind,
             config: config.payload,
         })

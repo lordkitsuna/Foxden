@@ -84,7 +84,7 @@ fn transcodes_fall_back_to_ffmpeg() {
     assert_eq!(selection.declines[0].backend, BackendKind::NativeRemux);
     assert_eq!(
         selection.declines[0].reason,
-        "the truehd audio is transcoded"
+        "truehd audio is not decoded natively"
     );
     assert_eq!(selection.declines[1].backend, BackendKind::Gpu);
     assert_eq!(
@@ -219,7 +219,7 @@ fn the_gpu_declines_what_it_cannot_do() {
     );
     assert_eq!(
         decline(test_gpu(4096, Some(2)), &transcode(job("truehd", "aac"))),
-        "the truehd audio is transcoded (Test GPU)"
+        "truehd audio is not decoded natively (Test GPU)"
     );
     let mut progressive = transcoded;
     progressive.transcoding = TranscodingJobKind::Progressive;

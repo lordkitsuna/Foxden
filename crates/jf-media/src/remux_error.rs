@@ -29,6 +29,9 @@ pub enum RemuxError {
     /// The GPU pipeline failed (decoding, scaling or encoding).
     #[error("the GPU pipeline failed: {0}")]
     Gpu(String),
+    /// Decoding, mixing or encoding the audio failed.
+    #[error("the audio transcode failed: {0}")]
+    Audio(String),
 }
 
 impl RemuxError {

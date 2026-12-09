@@ -838,26 +838,21 @@ ASS script ffmpeg's `subtitles=` filter gives libass, matching
 jellyfin-ffmpeg exactly on the fixtures.
 
 ## Next
-Phase 16 is done (milestone check-in with the user): P16.9d (the H.264
-damaged block) is RADV's, fixed by Mesa MR 47259 (verified); it closes
-once a Mesa release carries the fix. P16.11 moved to Phase 19.
-Then P17.7e: HLS with natively transcoded audio (audio-only jobs and
-copied or GPU video), feeding `AudioTranscode` from `seek_time` with the
-probe's start time added to the requested start, each segment from a
-pre-roll. MP3 output stays with ffmpeg (no native encoder). A blind
-listening comparison of the native AAC against ffmpeg's on a track the
-user knows is with the user.
+Phase 17 is done (milestone check-in with the user). P17.7e encodes
+HLS audio natively (jf-media `AudioSegments`): audio-only jobs and
+copied or GPU video with AAC output, each segment encoded alone on one
+frame grid; MP3 output and AAC sources beyond stereo AAC-LC stay with
+ffmpeg. The oxideav-aac fixes go upstream only when the user says so.
+P16.9d (the H.264 damaged block) is RADV's, fixed by Mesa MR 47259; it
+closes once a Mesa release carries the fix. Then Phase 18 (importer).
 Phase 16 runs on the user's Arch Linux laptop (AMD
 APU) in a terminal session there (one session at a time on `main`;
 docs/dev-environment.md, "Laptop").
-Phase 17 still open: P17.7 (native audio transcode path, split a-e).
-P17.7a mixes channels natively (jf-audio `ChannelMixer`, jf-media
-`AudioMix`), bit-exact with jellyfin-ffmpeg for every downmix algorithm
-and `-ac`. P17.7b converts sample rates (jf-audio `Resampler`, a port of
-swresample's default resampler), bit-exact with its C code. P17.7c
-enables AAC encoding (oxideav-aac's master, pinned) under the encoder
-harness's new damage-based lossy floor (ADR 0040). P17.7d runs one stream
-natively as ffmpeg transcodes it (jf-media `AudioTranscode`: decoder,
-cut at `-ss`'s sample, downmix filters, swresample's rematrix and
-resampler in its order, encoder), bit-exact with jellyfin-ffmpeg to
-float PCM and with ffmpeg's packet times to AAC.
+Phase 17: P17.7a mixes channels natively (jf-audio `ChannelMixer`,
+jf-media `AudioMix`), bit-exact with jellyfin-ffmpeg for every downmix
+algorithm and `-ac`. P17.7b converts sample rates (jf-audio
+`Resampler`, a port of swresample's default resampler). P17.7c enables
+AAC encoding (oxideav-aac's master, pinned) under the encoder harness's
+damage-based lossy floor (ADR 0040). P17.7d runs one stream natively as
+ffmpeg transcodes it (jf-media `AudioTranscode`). P17.7e serves HLS
+segments with that audio.

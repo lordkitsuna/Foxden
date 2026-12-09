@@ -178,7 +178,7 @@ fn other_jobs_are_declined_with_reasons() {
     declined(&job_of(high_422, |_| {}), "yuv422p10le");
     declined(
         &job_of(streams("h264", "truehd"), |_| {}),
-        "audio is transcoded",
+        "is not decoded natively",
     );
     let mut interlaced = streams("h264", "aac");
     interlaced[0].video.is_interlaced = true;

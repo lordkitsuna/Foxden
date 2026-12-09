@@ -43,14 +43,16 @@ use crate::sample_clock::SampleClock;
 pub const PRE_ROLL_MS: i64 = 200;
 
 /// Where to seek the demuxer for a transcode of `codec` from `start`
-/// (in `time_base`).
+/// (in `time_base`). Not clamped at 0: near the start the demuxer lands
+/// on the first packet, which for AAC in MP4 is the priming one before
+/// time 0, needed for the first real frame's overlap.
 #[must_use]
 pub fn seek_time(codec: AudioCodec, start: i64, time_base: Rational) -> i64 {
     if codec.is_lossless() {
         return start;
     }
     let pre_roll = jf_probe::rescale(PRE_ROLL_MS, time_base.den, 1000 * time_base.num);
-    (start - pre_roll).max(0)
+    start - pre_roll
 }
 
 /// A decoder's setup bytes from the demuxer's `codec_private`: MP4
@@ -63,6 +65,18 @@ pub fn decoder_extradata(codec: AudioCodec, matroska: bool, codec_private: &[u8]
     } else {
         codec_private.to_vec()
     }
+}
+
+/// Where a stream's decoded frames lie: whole `length`s from `origin`
+/// (sample positions at the source's rate). Frames of that length are
+/// placed on it when their time is off by no more than the container's
+/// rounding, so that transcodes started anywhere in the stream agree.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SampleGrid {
+    /// Where a frame starts (a sample position at the source's rate).
+    pub origin: i64,
+    /// Samples per decoded frame.
+    pub length: i64,
 }
 
 /// The stream to transcode.
@@ -107,6 +121,8 @@ pub struct AudioTranscode {
     cutting: bool,
     /// Places decoded audio from its packets' times.
     clock: SampleClock,
+    /// Places it exactly, when set.
+    grid: Option<SampleGrid>,
     chain: Chain,
 }
 
@@ -127,16 +143,16 @@ struct Chain {
     rematrix: Option<ChannelMixer>,
     resampler: Option<Resampler>,
     resample_first: bool,
-    output_rate: u32,
+    output: AudioSpec,
     encoder: Box<dyn AudioEncoder>,
 }
 
 impl AudioTranscode {
-    /// A transcode of `source` to `target` from `start`, in the source's
-    /// time base: where ffmpeg's `-ss` cuts, which counts from the file's
-    /// start time (the probe's: before 0 for AAC's priming in Matroska,
-    /// 0 in MP4, whose edit list hides it), so the requested start plus
-    /// that.
+    /// A transcode of `source` to `target` from `start`, a sample position
+    /// at the source's rate (`sample_position` of a time): where ffmpeg's
+    /// `-ss` cuts, which counts from the file's start time (the probe's:
+    /// before 0 for AAC's priming in Matroska, 0 in MP4, whose edit list
+    /// hides it), so the requested start plus that.
     ///
     /// # Errors
     ///
@@ -150,12 +166,13 @@ impl AudioTranscode {
         let decoder = jf_audio::open_decoder(&source.decoder)?;
         let chain = Chain::try_new(&source, &target)?;
         Ok(Self {
-            start: sample_position(start, source.time_base, source.decoder.spec.sample_rate),
+            start,
             clock: SampleClock::new(source.time_base, source.decoder.spec.sample_rate),
             source,
             target,
             decoder,
             cutting: true,
+            grid: None,
             chain,
         })
     }
@@ -175,7 +192,19 @@ impl AudioTranscode {
     /// The output's sample rate, the unit of the packets' times.
     #[must_use]
     pub fn output_rate(&self) -> u32 {
-        self.chain.output_rate
+        self.chain.output.sample_rate
+    }
+
+    /// The output's sample rate and channels.
+    #[must_use]
+    pub fn output_spec(&self) -> AudioSpec {
+        self.chain.output
+    }
+
+    /// Places decoded frames on `grid` (instead of ffmpeg's clock alone,
+    /// which starts from wherever reading starts).
+    pub fn set_grid(&mut self, grid: SampleGrid) {
+        self.grid = Some(grid);
     }
 
     /// The packets ready after `packet`, one of the stream's in decode
@@ -224,7 +253,10 @@ impl AudioTranscode {
                 ),
             });
         }
-        let first = self.clock.place(pts, pcm.frame_count());
+        let mut first = self.clock.place(pts, pcm.frame_count());
+        if let Some(grid) = self.grid {
+            first = self.on_grid(grid, first, pcm.frame_count());
+        }
         if !self.cutting {
             return self.chain.run(pcm);
         }
@@ -234,6 +266,27 @@ impl AudioTranscode {
         }
         self.cutting = false;
         self.chain.run(&frames_from(pcm, skip))
+    }
+}
+
+impl AudioTranscode {
+    /// `position` of a frame of `length` on `grid`, if it is off by no
+    /// more than half the time base's unit.
+    fn on_grid(&self, grid: SampleGrid, position: i64, length: usize) -> i64 {
+        if i64::try_from(length).ok() != Some(grid.length) || grid.length <= 0 {
+            return position;
+        }
+        let offset = position - grid.origin;
+        let snapped =
+            grid.origin + (offset + grid.length / 2).div_euclid(grid.length) * grid.length;
+        let time_base = self.source.time_base;
+        let unit =
+            i64::from(self.source.decoder.spec.sample_rate) * time_base.num / time_base.den.max(1);
+        if (snapped - position).abs() <= unit / 2 + 1 {
+            snapped
+        } else {
+            position
+        }
     }
 }
 
@@ -290,7 +343,7 @@ impl Chain {
             rematrix: stages.rematrix,
             resampler: Resampler::try_new(resampled_channels, decoded.sample_rate, output_rate),
             resample_first,
-            output_rate,
+            output: AudioSpec::new(output_rate, output_channels),
             encoder,
         })
     }
@@ -369,8 +422,9 @@ fn sample_type(codec: AudioCodec) -> SampleType {
     }
 }
 
-/// A time in `time_base` as a sample position at `rate`.
-fn sample_position(time: i64, time_base: Rational, rate: u32) -> i64 {
+/// A time in `time_base` as a sample position at `rate`, rounded.
+#[must_use]
+pub fn sample_position(time: i64, time_base: Rational, rate: u32) -> i64 {
     jf_probe::rescale(time, time_base.num * i64::from(rate), time_base.den)
 }
 
