@@ -1253,7 +1253,15 @@ SQL were never affected.
   master, pinned by commit: 0.1.7 computes its MDCT by the O(N^2) formula
   and counts bits by writing them, which encodes slower than real time
   (52 s for 30 s of stereo); master runs at about 30x on the test signal
-  and 6x on real music (release build). Neither has a bit reservoir, so
+  and 6x on real music (release build), where jellyfin-ffmpeg's `aac`
+  runs at about 90x (2.0 s of CPU for a 3-minute track, 2.1 s with
+  `-cpuflags 0`: its speed is C, not assembly). The gap is algorithmic:
+  oxideav-aac's rate search re-quantises and re-prices the whole frame
+  per pass (more passes on dense music), computes `|x|^0.75` with
+  `powf` per coefficient per pass in f64, and allocates per pass, where
+  ffmpeg computes `|x|^0.75` once per frame, scales it per scalefactor
+  and prices band by band with early exits. Candidate upstream
+  contributions (with deadzone rounding and a bit reservoir, below). Neither has a bit reservoir, so
   it spends a little under the target (125 kbit/s for 128), and both
   round quantised values at 0.5 where ffmpeg's `aac` uses 0.4054 (about
   0.6 dB on master). Its default low-pass (0.26 Hz per bit/s per
