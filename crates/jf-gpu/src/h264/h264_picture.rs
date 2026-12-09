@@ -6,13 +6,8 @@ use std::rc::Rc;
 use cros_codecs::codec::h264::parser::Pps;
 use cros_codecs::codec::h264::parser::Sps;
 
-/// A picture's place in decode order (0 for the first).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct PictureId(pub u64);
-
-/// A slot of the Vulkan decoded picture buffer.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct DpbSlot(pub u8);
+use crate::dpb_slot::DpbSlot;
+use crate::picture_id::PictureId;
 
 /// A picture's picture order counts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

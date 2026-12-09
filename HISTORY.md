@@ -4608,3 +4608,23 @@ commit hashes here; `git log --oneline` has them.
   the GPU clip as fMP4 and MPEG-TS HLS at 256x192 with all 96 pictures,
   decoding cleanly (`hls_segments::gpu_*`, fixture `fixture_with_gpu_only`).
 
+## P16.6a HEVC stream state (jf-gpu)
+- `jf_gpu::hevc::HevcStream` (ADR 0048): VPS/SPS/PPS and slice segment
+  headers through cros-codecs' `h265` parser (dependent segments take
+  the independent header), picture order counts, the reference picture
+  set (`reference_picture_set`, 8.3.2; a missing used reference is an
+  error), the DPB and C.5.2 output order; `StreamEvent::Decode` carries
+  `HevcPicture` (order count, IRAP/IDR, references with slots, the three
+  current sets as slots, slice segments with start codes). RASL pictures
+  of the starting IRAP picture are skipped. Declines chroma other than
+  4:2:0 and depths other than 8/10.
+- `DpbSlot` and `PictureId` moved to `jf_gpu::dpb_slot` and
+  `jf_gpu::picture_id` (re-exported by `h264` and `hevc`).
+- Fixtures (`scripts/gen-video-fixtures.sh`, `make_hevc`): Main with a
+  B-pyramid and IDR GOPs, open GOP with leading pictures, Main 10,
+  three slices at a cropped 200x140, and 4:2:2 10-bit (declined), each
+  with pts and framemd5 oracles.
+- Tests: output order equals jellyfin-ffmpeg's for every fixture, no
+  slot is overwritten before output, every reference is in its slot,
+  decoding from a later CRA picture skips its leading pictures.
+

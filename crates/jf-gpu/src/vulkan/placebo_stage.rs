@@ -11,8 +11,8 @@ use parking_lot::Mutex;
 use vulkanalia::vk;
 use vulkanalia::vk::Handle;
 
+use crate::dpb_slot::DpbSlot;
 use crate::gpu_error::GpuError;
-use crate::h264::DpbSlot;
 use crate::nv12_frame::VisibleRect;
 use crate::video_colour::VideoColour;
 use crate::vulkan::gpu_image::NV12;

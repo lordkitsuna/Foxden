@@ -749,13 +749,19 @@ jobs `GpuTranscode::check` takes when the device decodes and encodes
 their sizes, jf-api keeps the playback's `GpuTranscode` in `HlsJobs`
 (`SegmentSource`) and makes segments on blocking threads with one
 lazily opened, shared device (`jf_media::shared_gpu::SharedGpu`).
+P16.6 is split into a, b and c in PLAN.md. P16.6a adds the HEVC stream
+state (ADR 0048): `jf_gpu::hevc::HevcStream` (picture order counts,
+reference picture sets, DPB and output order over cros-codecs' parser;
+RASL pictures of the starting IRAP picture skipped; 4:2:0 at 8 or 10
+bits). `DpbSlot` and `PictureId` moved to the crate root, re-exported
+by both codec modules.
 
 ## Next
-P16.6, HEVC decode (Main, Main10) on the GPU: HEVC stream state like
-`jf_gpu::h264` (parameter sets, picture order, reference picture sets),
-then the Vulkan decode session, compared with jellyfin-ffmpeg's decode;
-then GPU transcodes from HEVC sources (10-bit needs P010 through the
-stage; tone mapping is P16.7).
+P16.6b, the Vulkan HEVC decoder: a decode session and parameters
+object (VPS/SPS/PPS std structures) following `HevcStream`'s events,
+NV12 output for Main and P010 for Main 10, each frame compared with
+jellyfin-ffmpeg's decode (`testdata/video/*.framemd5`). Then P16.6c,
+GPU transcodes from HEVC sources.
 Phase 16 runs on the user's Arch Linux laptop (AMD
 APU) in a terminal session there (one session at a time on `main`;
 docs/dev-environment.md, "Laptop").

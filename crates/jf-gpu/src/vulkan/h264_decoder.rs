@@ -9,8 +9,8 @@ use cros_codecs::codec::h264::parser::Sps;
 use vulkanalia::vk;
 use vulkanalia::vk::video;
 
+use crate::dpb_slot::DpbSlot;
 use crate::gpu_error::GpuError;
-use crate::h264::DpbSlot;
 use crate::h264::H264Picture;
 use crate::nv12_frame::Nv12Frame;
 use crate::vulkan::decode_images::DecodeImages;

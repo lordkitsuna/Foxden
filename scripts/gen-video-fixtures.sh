@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Generates the GPU decoder fixtures (PLAN P16.3): tiny Annex B
-# elementary streams in testdata/video/, each with
+# Generates the GPU decoder fixtures (PLAN P16.3, P16.6): tiny Annex B
+# elementary streams (.h264, .hevc) in testdata/video/, each with
 #   <name>.pts.txt   the packets' presentation times in decode order
 #                    (sorting them gives the output order), and
 #   <name>.framemd5  jellyfin-ffmpeg's decode, one MD5 per output frame.
@@ -50,3 +50,32 @@ make h264_open_gop 96x64 -profile:v high -bf 2 -x264-params open-gop=1:keyint=8:
 make h264_scaling_lists 96x64 -profile:v high -bf 2 -x264-params cqm=jvt
 # Interlaced coding (frame_mbs_only_flag 0): the GPU decoder declines it.
 make h264_interlaced 96x64 -profile:v high -flags +ildct+ilme -x264-params tff=1
+
+# make_hevc <name> <size> <pix_fmt> <x265 parameters> [ffmpeg arguments...]:
+# 24 frames of testsrc2 through libx265; the MD5s are of the decoded
+# format (8 or 10 bits).
+make_hevc() {
+    local name=$1 size=$2 pix_fmt=$3 params=$4
+    shift 4
+    [[ -e $name.hevc ]] && return
+    local temp
+    temp=$(mktemp --suffix=.mkv)
+    "$ffmpeg" "${common[@]}" -f lavfi -i "testsrc2=size=$size:rate=24:duration=1" \
+        -c:v libx265 -pix_fmt "$pix_fmt" -x265-params "log-level=error:$params" "$@" "$temp"
+    "$ffprobe" -v error -select_streams v:0 -show_entries packet=pts \
+        -of csv=p=0 "$temp" > "$name.pts.txt"
+    "$ffmpeg" "${common[@]}" -i "$temp" -c copy -bsf:v hevc_mp4toannexb -f hevc "$name.hevc"
+    "$ffmpeg" "${common[@]}" -i "$name.hevc" -pix_fmt "$pix_fmt" -f framemd5 "$name.framemd5"
+    rm -f "$temp"
+}
+
+# Main: B-frames (pyramid), four references, closed GOPs (IDR).
+make_hevc hevc_main_bframes 96x64 yuv420p bframes=3:b-pyramid=1:ref=4:keyint=12:min-keyint=12:open-gop=0
+# Open GOP: CRA pictures with leading (RASL) pictures after the first.
+make_hevc hevc_open_gop 96x64 yuv420p bframes=3:open-gop=1:keyint=10:min-keyint=10
+# Main 10.
+make_hevc hevc_main10 96x64 yuv420p10le bframes=2:keyint=24
+# Several slices per picture, and a size that is cropped.
+make_hevc hevc_slices_cropped 200x140 yuv420p bframes=2:slices=3
+# Main 4:2:2 10 (range extensions): the GPU decoder declines it.
+make_hevc hevc_422 96x64 yuv422p10le bframes=0

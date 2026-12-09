@@ -5,4 +5,5 @@ mod device_probe;
 mod h264_decode;
 mod h264_encode;
 mod h264_stream;
+mod hevc_stream;
 mod placebo_stage;

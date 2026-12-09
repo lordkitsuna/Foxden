@@ -1338,6 +1338,13 @@ SQL were never affected.
   stripped of them (`encoded_h264::length_prefixed`); each segment's
   encoder writes the same parameter sets as the one that made the init
   segment, since both come from the same settings.
+- x265 turns open GOP on by default: keyframes after the first are CRA
+  pictures with RASL leading pictures unless `open-gop=0`; with few
+  B-frames and short GOPs it may place no leading pictures at all (the
+  HEVC fixtures pin settings that do).
+- cros-codecs' `h265::Sps::max_dpb_size` is the level's maximum (up to
+  16), not the stream's need; `HevcStream` sizes its DPB from
+  `sps_max_dec_pic_buffering_minus1`.
 - x264 at small sizes with `+ildct+ilme` codes MBAFF frames
   (`frame_mbs_only_flag` 0) rather than field pictures; the interlaced
   fixture checks the decline on the SPS.

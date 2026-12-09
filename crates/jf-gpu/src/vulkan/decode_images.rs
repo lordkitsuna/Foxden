@@ -3,8 +3,8 @@
 
 use vulkanalia::vk;
 
+use crate::dpb_slot::DpbSlot;
 use crate::gpu_error::GpuError;
-use crate::h264::DpbSlot;
 use crate::vulkan::decode_limits::OutputMode;
 use crate::vulkan::gpu_image::GpuImage;
 use crate::vulkan::gpu_image::ImageSpec;

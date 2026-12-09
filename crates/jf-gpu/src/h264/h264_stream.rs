@@ -20,15 +20,15 @@ use cros_codecs::codec::h264::picture::PictureData;
 use cros_codecs::codec::h264::picture::Reference;
 
 use crate::decode_error::DecodeError;
-use crate::h264::h264_picture::DpbSlot;
+use crate::dpb_slot::DpbSlot;
 use crate::h264::h264_picture::H264Picture;
 use crate::h264::h264_picture::OrderCounts;
-use crate::h264::h264_picture::PictureId;
 use crate::h264::h264_picture::ReferenceKind;
 use crate::h264::h264_picture::ReferencePicture;
 use crate::h264::h264_picture::StreamEvent;
 use crate::h264::picture_order::PictureOrder;
 use crate::h264::reference_marking;
+use crate::picture_id::PictureId;
 
 /// The three-byte Annex B start code each slice is copied with.
 const START_CODE: [u8; 3] = [0, 0, 1];

@@ -1481,7 +1481,16 @@ image. Tests use tiny clips only (the GPU also runs the main model).
     - P16.5b2 Serving: `GpuBackend` accepts the jobs `GpuTranscode`
       checks (and the device takes), jf-api serves their playlists and
       segments through it, the device shared between requests.
-- P16.6 HEVC decode (Main, Main10).
+- P16.6 HEVC decode (Main, Main10). (a/b/c)
+  - P16.6a HEVC stream state (jf-gpu, CPU only): `jf_gpu::hevc`
+    (parameter sets, picture order counts, reference picture sets, DPB
+    and output order over cros-codecs' parser), checked against
+    jellyfin-ffmpeg's output order on `testdata/video` HEVC fixtures.
+  - P16.6b Vulkan HEVC decode: session and parameters (VPS/SPS/PPS),
+    NV12 and P010 output, decoded frames compared with jellyfin-ffmpeg's
+    bit for bit.
+  - P16.6c GPU transcodes from HEVC sources (8-bit SDR; 10-bit through
+    P010 in the stage; HDR waits for P16.7).
 - P16.7 HDR → SDR tone mapping (libplacebo, BT.2390 default) + Dolby Vision
   profile 8 handling.
 - P16.8 AV1 and VP9 decode.

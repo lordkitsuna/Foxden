@@ -6,13 +6,16 @@
 mod codec_capability;
 mod codec_profile;
 mod decode_error;
+mod dpb_slot;
 mod gpu_capabilities;
 mod gpu_error;
 pub mod h264;
 mod h264_encode_settings;
+pub mod hevc;
 #[cfg(not(feature = "vulkan"))]
 mod not_built_in;
 mod nv12_frame;
+mod picture_id;
 mod video_colour;
 #[cfg(feature = "vulkan")]
 #[allow(unsafe_code)]
