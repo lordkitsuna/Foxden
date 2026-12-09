@@ -711,10 +711,15 @@ creates a logical device on its decode and encode families; feature
 `vulkan` (jf-server default). jf-media's chain is native remux →
 `GpuBackend` → ffmpeg; the GPU backend declines with what the startup
 probe (`AppState::probe_gpu`) found until it can transcode.
+P16.2 adds the L1 FFI crate `jf-placebo-sys` (ADR 0042): bindgen at
+build time over the system libplacebo (7.349 or newer, found with
+pkg-config), C enums as newtypes, and owning wrappers `PlaceboLog`
+(into `tracing`), `PlaceboVulkan` (a libplacebo-made device for now)
+and `Renderer`. jf-gpu starts using it in P16.4.
 
 ## Next
-P16.2, `jf-placebo-sys`: bindgen over the libplacebo headers (7.387 on
-the laptop) we use. Phase 16 runs on the user's Arch Linux laptop (AMD
+P16.3, H.264 decode through Vulkan Video (split it first): SPS/PPS/slice
+parsing, DPB management, decode to Vulkan images. Phase 16 runs on the user's Arch Linux laptop (AMD
 APU) in a terminal session there (one session at a time on `main`;
 docs/dev-environment.md, "Laptop").
 Phase 17 still open: P17.6 (text subtitle renderer) and P17.7 (native

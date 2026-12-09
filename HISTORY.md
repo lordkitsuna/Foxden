@@ -4465,3 +4465,21 @@ commit hashes here; `git log --oneline` has them.
 - On the development GPU (RADV, an RDNA3 APU) every profile decodes,
   and all but VP9 encode. The validation layer caught dangling extension-name pointers
   in the first draft (docs/pitfalls.md, "GPU pipeline").
+
+## P16.2 libplacebo bindings (jf-placebo-sys)
+- New L1 FFI crate `jf-placebo-sys` (ADR 0042): `build.rs` finds the
+  system libplacebo with pkg-config (7.349 or newer) and runs bindgen
+  over `wrapper.h` (log, gpu, vulkan, renderer, colorspace, tone
+  mapping, upload), because libplacebo's structures change with its API
+  version. C enums are newtypes; `pl_log_create` is re-exported from its
+  versioned symbol.
+- Owning wrappers: `PlaceboLog` (messages to `tracing`, target
+  `libplacebo`), `PlaceboVulkan` (`pl_vulkan_create`, a device of
+  libplacebo's own until P16.4 imports jf-gpu's) and `Renderer`, with
+  borrows tying their lifetimes together. Tests make all three on the
+  GPU, clean under the validation layer.
+- Installed in the workspace: `bindgen` 0.73.2 (runtime libclang) and
+  `pkg-config` 0.3.34 as build dependencies.
+- jf-server's integration tests run with 8 test threads on the 16-thread
+  laptop: on 16 they sometimes timed out waiting for sqlx's shared test
+  connections (docs/dev-environment.md).

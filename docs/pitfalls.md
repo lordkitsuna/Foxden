@@ -1270,3 +1270,11 @@ SQL were never affected.
 - RADV (Mesa 26.3) on an RDNA3 APU: H.264 to 4096x4096, level 5.2;
   HEVC, AV1 and VP9 to 8192x4352, level 6.1; decode has no
   query-result-status support, encode does.
+- libplacebo (`jf-placebo-sys`): `pl_log_create` is a macro for the
+  symbol `pl_log_create_<PL_API_VER>`, so linking against another
+  version fails on purpose; bindgen binds the real name and `build.rs`
+  re-exports it. Macros that expand to other macros or calls
+  (`PL_VK_MIN_VERSION`, the `pl_*_params(...)` helpers) are not bound.
+- `pl_vulkan_import` needs a device with graphics, compute and transfer
+  queues and libplacebo's required features; jf-gpu's `VideoDevice`
+  (P16.1) has only video queues, so P16.4 extends it.

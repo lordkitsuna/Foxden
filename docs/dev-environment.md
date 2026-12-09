@@ -38,6 +38,11 @@ pg_isready -h 127.0.0.1 -p 5419 || pg_dev_start
   (jf-images' WebP output).
 - cmake and a C++ compiler build the vendored libjxl (`jpegxl-rs`, the
   server's default `jxl-libjxl` feature; about 2 minutes from clean).
+- The GPU pipeline (Phase 16) needs, to build: libplacebo 7.349 or newer
+  with its headers and pkg-config file, and libclang (bindgen, ADR 0042);
+  to run its tests: a Vulkan Video driver and the Vulkan loader.
+  Ubuntu 24.04's libplacebo (6.x) is too old for the workspace build;
+  without a newer one, build jf-server with `--no-default-features`.
 - `target/` grows past 50 GB with tests and the JPEG XL variants; when the
   disk runs low, `cargo clean` (a full rebuild then takes about 10
   minutes).
@@ -121,9 +126,12 @@ query result status support; encode (H.264, HEVC, AV1) on another, with
 it. List them again with `vulkaninfo | grep -oE 'VK_KHR_video[a-z0-9_]*'
 | sort -u`.
 
-- A full `cargo test --workspace` can fail a single database test with
-  `PoolTimedOut` (16 test threads against the container's 100
-  connections); it passes when its target is run again.
+- jf-server's integration tests time out on 16 threads now and then
+  (`failed to connect test pool: PoolTimedOut`: every test makes its own
+  database, and sqlx waits 30 s for one of its 20 shared connections).
+  Run that target with `RUST_TEST_THREADS=8` (faster, too): `cargo test
+  --workspace --exclude jf-server`, then `RUST_TEST_THREADS=8 cargo test
+  -p jf-server`.
 - The laptop has no git identity. Commit as the project always has,
   without changing the git configuration: `git -c user.name=Claude -c
   user.email=noreply@anthropic.com commit ...`.
