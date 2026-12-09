@@ -130,6 +130,17 @@ impl AudioCodec {
         }
     }
 
+    /// The name the status file and the enabled list use: `pcm` for
+    /// every PCM encoding (one decoder and one encoder serve them all),
+    /// ffmpeg's name otherwise.
+    #[must_use]
+    pub fn family(self) -> &'static str {
+        match self {
+            Self::Pcm(_) => "pcm",
+            other => other.ffmpeg_name(),
+        }
+    }
+
     /// A decoder of a lossless codec must give back the samples exactly
     /// (ADR 0040).
     #[must_use]

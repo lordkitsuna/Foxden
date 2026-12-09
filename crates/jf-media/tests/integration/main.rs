@@ -3,6 +3,7 @@
 
 mod audio_arguments;
 mod backend_chain;
+mod codec_status;
 mod command_line;
 mod conformance_cases;
 mod decode_times;

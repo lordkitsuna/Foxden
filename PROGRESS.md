@@ -673,10 +673,13 @@ P17.1c1 adds the encoder harness (jf-media `EncoderCase`, `ElementaryFile`:
 jf-audio's `test_signal` through a native encoder, written as WAV, ADTS,
 FLAC or a raw self-framed stream, decoded by jellyfin-ffmpeg; lossless
 bit-exact, lossy within `SNR_MARGIN_DB` of jellyfin-ffmpeg's encoder at
-the same bit rate) and a native PCM encoder.
+the same bit rate) and a native PCM encoder. P17.1c2 adds
+`cargo xtask codec-status`, which writes `docs/codec-status.md` (every
+case, a summary per codec family), and `jf_audio::is_enabled`, whose
+families must pass there (PCM decode and encode so far). P17.1 is done.
 
 ## Next
-P17.1c2: `cargo xtask codec-status` and the enabled codec list (PLAN). The user is setting up
+P17.2: the symphonia and Opus decoders (PLAN; split it first). The user is setting up
 their Arch Linux laptop (AMD APU) for Phase 16, which runs there in a
 terminal session; Phase 17 runs here meanwhile, one session at a time
 on `main`.

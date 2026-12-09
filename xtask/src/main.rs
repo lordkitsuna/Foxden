@@ -1,8 +1,9 @@
 //! Codegen and helper commands (outside the layer model).
 //!
-//! Usage: `cargo xtask <check-layers|spec-report|gen-model|api-coverage|web-build> [args]`
+//! Usage: `cargo xtask <check-layers|spec-report|gen-model|api-coverage|codec-status|web-build> [args]`
 
 mod api_coverage;
+mod codec_status;
 mod gen_model;
 mod layers;
 mod spec_report;
@@ -41,6 +42,7 @@ fn main() {
         Some("spec-report") => exit_code(spec_report::run(argument)),
         Some("gen-model") => exit_code(gen_model::run(mode(argument))),
         Some("api-coverage") => exit_code(api_coverage::run(mode(argument))),
+        Some("codec-status") => exit_code(codec_status::run(mode(argument))),
         Some("web-build") => {
             let profile = if argument == Some("--dev") {
                 web_build::Profile::Dev
@@ -51,7 +53,7 @@ fn main() {
         }
         _ => {
             eprintln!(
-                "usage: xtask <check-layers|spec-report|gen-model [--check]|api-coverage [--check]|web-build [--dev]>"
+                "usage: xtask <check-layers|spec-report|gen-model [--check]|api-coverage [--check]|codec-status [--check]|web-build [--dev]>"
             );
             2
         }

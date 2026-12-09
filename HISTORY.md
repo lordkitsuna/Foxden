@@ -4307,3 +4307,17 @@ commit hashes here; `git log --oneline` has them.
   s16/s24 5.1/f32 bit-exact, jellyfin-ffmpeg's AC-3 encoder wrapped as
   ours passes and fails at half the bit rate, 8-bit PCM fails, Opus
   unsupported).
+
+## P17.1c2 Codec status file and enabled codecs
+- `cargo xtask codec-status [--check]` runs jf-media's
+  `codec_status::codec_status_document_is_current` (as `api-coverage`
+  runs jf-api's test), which writes or checks `docs/codec-status.md`:
+  the reference ffmpeg's version, a summary per codec family (enabled,
+  passes, fails, none, untested), every decoder case and the encoder
+  cases (PCM, and FLAC, Opus and AAC configurations still without
+  encoders). Skipped without jellyfin-ffmpeg.
+- jf-audio `enabled`: `CodecDirection`, `FAMILIES`, `is_enabled`,
+  `is_family_enabled` (PCM decode and encode); `AudioCodec::family`. A
+  test reads the status file's summary and fails when an enabled family
+  is not "enabled" there or the other way round.
+- AGENTS.md notes the generated file. P17.1 is done.
