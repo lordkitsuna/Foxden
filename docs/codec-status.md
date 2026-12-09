@@ -14,8 +14,8 @@ cases pass; "none" means no native codec yet.
 | mp2 | enabled | untested |
 | mp3 | enabled | untested |
 | aac | enabled | none |
-| ac3 | none | untested |
-| eac3 | none | untested |
+| ac3 | enabled | untested |
+| eac3 | enabled | untested |
 | dts | none | untested |
 | truehd | none | untested |
 | mlp | none | untested |
@@ -35,10 +35,10 @@ length are in frames (ours against jellyfin-ffmpeg's).
 | aac_lc_51.mka | 0 | aac | no native decoder | | | |
 | aac_lc_mono_22k.mka | 0 | aac | passes | 0 | 0 | 125.3 dB |
 | aac_lc_stereo.mka | 0 | aac | passes | 0 | 0 | 127.6 dB |
-| ac3_51.mka | 0 | ac3 | no native decoder | | | |
+| ac3_51.mka | 0 | ac3 | passes | 0 | 0 | 33.5 dB |
 | alac_stereo_16bit.mka | 0 | alac | passes | 0 | 0 | bit-exact |
 | dts_51.mka | 0 | dts | no native decoder | | | |
-| eac3_stereo.mka | 0 | eac3 | no native decoder | | | |
+| eac3_stereo.mka | 0 | eac3 | passes | 0 | 0 | 38.2 dB |
 | flac_51_24bit.mka | 0 | flac | passes | 0 | 0 | bit-exact |
 | flac_stereo_16bit.mka | 0 | flac | passes | 0 | 0 | bit-exact |
 | mp2_stereo_48k.mka | 0 | mp2 | passes | 0 | 0 | 84.8 dB |
@@ -53,24 +53,24 @@ length are in frames (ours against jellyfin-ffmpeg's).
 | aac_51.m4a | 0 | aac | no native decoder | | | |
 | aac_stereo.mka | 0 | aac | passes | 0 | 0 | 138.8 dB |
 | aac_tags.m4a | 0 | aac | passes | 1024 | 1024 | 135.3 dB |
-| ac3_51.mkv | 0 | ac3 | no native decoder | | | |
+| ac3_51.mkv | 0 | ac3 | passes | 0 | 0 | 67.4 dB |
 | alac_24bit.m4a | 0 | alac | passes | 0 | 0 | bit-exact |
 | alac_stereo.mka | 0 | alac | passes | 0 | 0 | bit-exact |
 | av1_opus.mp4 | 1 | opus | passes | 312 | 312 | 80.5 dB |
 | covr.m4a | 0 | aac | passes | 1024 | 1024 | 135.9 dB |
 | dts_51.mka | 0 | dts | no native decoder | | | |
 | dts_stereo.mka | 0 | dts | no native decoder | | | |
-| eac3_51.mp4 | 0 | eac3 | no native decoder | | | |
-| eac3_stereo.mka | 0 | eac3 | no native decoder | | | |
+| eac3_51.mp4 | 0 | eac3 | passes | 256 | 256 | 73.8 dB |
+| eac3_stereo.mka | 0 | eac3 | passes | 0 | 0 | 83.5 dB |
 | edge_blocks.mkv | 0 | pcm_s16le | passes | 0 | 0 | bit-exact |
 | flac_71.mka | 0 | flac | passes | 0 | 0 | bit-exact |
 | h264_aac.mp4 | 1 | aac | passes | 1024 | 1024 | 135.3 dB |
 | h264_aac_moov_last.mp4 | 1 | aac | passes | 1024 | 1024 | 135.3 dB |
 | h264_aac_subs.mkv | 1 | aac | passes | 0 | 0 | 135.3 dB |
 | h264_alac.mov | 1 | alac | passes | 0 | 0 | bit-exact |
-| hevc_ac3_eac3_subs.mp4 | 1 | ac3 | no native decoder | | | |
-| hevc_ac3_eac3_subs.mp4 | 2 | eac3 | no native decoder | | | |
-| hevc_ac3_flac.mkv | 1 | ac3 | no native decoder | | | |
+| hevc_ac3_eac3_subs.mp4 | 1 | ac3 | passes | 256 | 256 | 77.0 dB |
+| hevc_ac3_eac3_subs.mp4 | 2 | eac3 | passes | 256 | 256 | 78.7 dB |
+| hevc_ac3_flac.mkv | 1 | ac3 | passes | 0 | 0 | 76.9 dB |
 | hevc_ac3_flac.mkv | 2 | flac | passes | 0 | 0 | bit-exact |
 | image_attachments.mka | 0 | opus | passes | 312 | 960 | 81.0 dB |
 | mlp_51.mka | 0 | mlp | no native decoder | | | |

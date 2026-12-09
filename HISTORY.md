@@ -4370,3 +4370,13 @@ commit hashes here; `git log --oneline` has them.
   is about 20 dB off libopus on mono, SILK and 5.1 streams. Every Opus
   clip passes at 80-88 dB: decoder enabled. P17.2 is done.
 - opus-pure builds with opt-level 3 in the dev profile.
+
+## P17.3a AC-3 and E-AC-3 decoders
+- PLAN splits P17.3 into a (AC-3, E-AC-3) and b (DTS).
+- jf-audio `OxideavDecoder` over `oxideav-ac3` 0.0.12 and
+  `oxideav-core` 0.1.43 (MIT): F32 output without downmix, WAVE channel
+  order, full DRC as ffmpeg decodes.
+- The AC-3/E-AC-3 floor is 30 dB: two correct decoders differ by the
+  random dither each puts in zero-bit mantissas; measured flat across the
+  spectrum while the undithered LFE matches at 108 dB (ADR 0040 notes).
+  Every clip passes (33-84 dB): both decoders enabled.

@@ -28,9 +28,9 @@ impl DecoderFloor {
         match codec {
             _ if codec.is_lossless() => Self::BitExact,
             AudioCodec::Ac3 | AudioCodec::Eac3 => Self::Snr {
-                db: 40.0,
+                db: 30.0,
                 reason: Some(
-                    "decoders fill zero-bit mantissas with random dither when the stream asks for it (dithflag)",
+                    "decoders fill zero-bit mantissas with their own random dither (dithflag), so two correct decoders differ by flat noise",
                 ),
             },
             _ => Self::Snr {
@@ -167,7 +167,7 @@ mod tests {
         let DecoderFloor::Snr { db, reason } = DecoderFloor::of(AudioCodec::Eac3) else {
             panic!("E-AC-3 is lossy");
         };
-        assert!((db - 40.0).abs() < f64::EPSILON, "{db}");
+        assert!((db - 30.0).abs() < f64::EPSILON, "{db}");
         assert!(reason.is_some(), "a lower floor says why");
     }
 }

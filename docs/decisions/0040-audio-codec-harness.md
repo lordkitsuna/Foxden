@@ -39,4 +39,11 @@ machine that has it.
   where two independent Rust ports of libopus (`opus-decoder`,
   `opus-pure`) both agree with libopus. `jf_audio::reference_decoder`
   names such exceptions.
+- P17.3a (2026-12-09): AC-3 and E-AC-3 decoders differ from
+  jellyfin-ffmpeg by the dither each adds to zero-bit mantissas (A/52
+  `dithflag`; jellyfin-ffmpeg's encoder sets it on every channel). On a
+  5.1 clip with noise the difference is flat across the spectrum (about
+  41 to 45 dB in every band from 0 to 24 kHz, whatever the signal there),
+  while the LFE channel, which is never dithered, matches at 108 dB:
+  noise, not a decoding error. Their floor is 30 dB.
 

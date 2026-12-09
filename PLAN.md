@@ -1504,7 +1504,10 @@ TrueHD decoder, gated on the harness like every other codec.
   - P17.2d Opus with `opus-pure` (channel mapping, pre-skip; it replaced
     `opus-decoder`, which panics on an overflowing shift in debug builds).
 - P17.3 Decoders: `oxideav-ac3` (AC-3, E-AC-3) and `oxideav-dts` (DTS core;
-  DTS-HD MA is transcoded from its embedded core).
+  DTS-HD MA is transcoded from its embedded core). Split:
+  - P17.3a AC-3 and E-AC-3 with `oxideav-ac3`.
+  - P17.3b DTS core with `oxideav-dts` (DTS-HD streams decoded from their
+    core, as jellyfin-ffmpeg's decode is compared with the whole stream).
 - P17.4 Encoders: Opus (`unsafe-libopus` now; switch to `opus-pure` if it passes
   the harness), FLAC (`flacenc`).
 - P17.5 AAC-LC encoder (`oxideav-aac`), gated on the harness.

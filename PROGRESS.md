@@ -689,9 +689,12 @@ and stereo through symphonia (125 to 139 dB, enabled); other AAC streams
 `opus-pure` (`jf_audio::NativeOpusDecoder`, 80 to 88 dB against
 jellyfin-ffmpeg's libopus decoder, the reference for Opus per ADR 0040's
 notes; enabled). P17.2 is done.
+P17.3 is split into a and b. P17.3a adds AC-3 and E-AC-3 through
+`oxideav-ac3` (`jf_audio::OxideavDecoder`; floor 30 dB for the decoders'
+own dither, ADR 0040 notes; enabled).
 
 ## Next
-P17.3: AC-3, E-AC-3 and DTS decoders (PLAN; split it first). The user is setting up
+P17.3b: the DTS core decoder with `oxideav-dts` (PLAN). The user is setting up
 their Arch Linux laptop (AMD APU) for Phase 16, which runs there in a
 terminal session; Phase 17 runs here meanwhile, one session at a time
 on `main`.

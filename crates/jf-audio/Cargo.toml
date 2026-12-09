@@ -11,5 +11,7 @@ workspace = true
 
 [dependencies]
 opus-pure = { workspace = true }
+oxideav-ac3 = { workspace = true }
+oxideav-core = { workspace = true }
 symphonia = { workspace = true }
 thiserror = { workspace = true }

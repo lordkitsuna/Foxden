@@ -1203,4 +1203,10 @@ SQL were never affected.
   tables are declined; family 1 comes out in Vorbis order and is
   reordered like Vorbis. The 312 frames of pre-skip are not trimmed
   (lag 312 in the harness).
+- AC-3/E-AC-3 (`oxideav-ac3` through `OxideavDecoder`): asked for `F32`
+  with no channel count it decodes without downmix, interleaved, in WAVE
+  order, with full DRC (ffmpeg's defaults). Its frames carry no channel
+  count; the wrapper derives it from the bytes per frame. Dither makes it
+  differ from ffmpeg by flat noise (ADR 0040 notes): 33 to 38 dB on the
+  noisy clips, 67 to 83 dB on the probe fixtures' tones.
 
