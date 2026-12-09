@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT DISTINCT p.name COLLATE \"C\" AS \"name!\" FROM people p\n             WHERE EXISTS (SELECT 1 FROM item_people ip WHERE ip.person_id = p.id)\n             ORDER BY 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "name!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "6657ed2b3b03952e3963011e10b7708ef56f1c6c4ac5e48a6d432c282ef23177"
+}

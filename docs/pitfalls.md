@@ -182,6 +182,11 @@ details belong in `docs/wire-format.md`, decisions in `docs/decisions/`.
   `item_value_links`.
 - By-name items have no ancestors, so library-scoped queries never list
   them; they are reached by kind and by the value filters.
+- Names that differ only in case share one by-name item, named by the
+  first in byte order (`COLLATE "C"`, as SQLite sorts). Never rely on the
+  database's default collation for an order a test or client sees: the
+  cloud cluster used C, the laptop's Podman image `en_US.utf8`, which
+  puts `crime` before `Crime`.
 
 ## Counting SQL statements in tests
 
@@ -882,6 +887,12 @@ SQL were never affected.
 - Encodes of the same input are not byte-identical run to run (x264
   threads), so tests find burnt-in pictures by PSNR against a plain
   encode, not by frame checksums.
+- With 14 or more cores, ffmpeg's automatic decoder threads (cores + 1,
+  at most 16) lag a 24-frame clip so far behind the demuxer that, after
+  the subtitle stream ends, the last PGS picture stays on every later
+  frame. Tests on short clips judge frames up to just after the last
+  event only. Tests asserting `-threads` must derive it from
+  `jf_media::cpu_cores`, not from the machine they were written on.
 - Software tone mapping (`IsSwTonemapAvailable`, P12.4a) does not look at
   `EnableTonemapping` (that switch is for hardware): every software
   encode of an HDR source of 10 bits or more is tone mapped when the
@@ -1236,4 +1247,8 @@ SQL were never affected.
 - The test signal's LFE (channel 3 of six or more) carries only 50 and
   80 Hz: lossy encoders low-pass the LFE, which made every 5.1 round trip
   read 0 dB.
+- `docs/codec-status.md` records SNRs to 0.1 dB, and lossy encoders'
+  float paths differ slightly between CPUs (Opus stereo read 24.7 dB in
+  the cloud, 24.8 dB on the laptop). Regenerate it on the machine that
+  runs the checks when only such digits move.
 

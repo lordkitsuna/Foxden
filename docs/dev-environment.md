@@ -1,9 +1,11 @@
 # Development environment
 
-The agent works in a cloud container that can be replaced between sessions:
-everything outside the repository (toolchains, the database, ffmpeg, scratch
-files) may be gone. Check with the commands under "Check", and rebuild with
-the steps below when something is missing. Record version changes here.
+Phase 16 runs on the user's laptop (section "Laptop" below); the rest
+of this file describes the cloud container used before, which can be
+replaced between sessions: everything outside the repository
+(toolchains, the database, ffmpeg, scratch files) may be gone. Check with
+the commands under "Check", and rebuild with the steps below when
+something is missing. Record version changes here.
 
 ## Check
 
@@ -70,6 +72,65 @@ pg_isready -h 127.0.0.1 -p 5419 || pg_dev_start
   https://github.com/jellyfin/jellyfin reference/server` (run
   `find reference -maxdepth 1 -name '*:*'` first; it must print nothing).
   `reference/web` (jellyfin-web 10.11.x) the same way when a step needs it.
+
+## Laptop (Phase 16: Arch Linux, AMD APU)
+
+Phase 16 (GPU pipeline) runs in a terminal session on the user's laptop
+instead of the cloud container (from 2026-12-09). The machine is set
+up by the user; the agent checks it and does not reinstall system
+packages. State as checked on 2026-12-08:
+
+- CachyOS (Arch based), kernel 7.2 (`cachyos-hardened`), 16 threads,
+  14 GB RAM, ample disk. The RAM is the limit: watch for the linker
+  being killed on full builds, and lower `CARGO_BUILD_JOBS` if it is.
+- Rust 1.100.1 (rustup, `wasm32-unknown-unknown` installed), sqlx-cli
+  0.9.0, cargo-deny 0.22.3, wasm-bindgen-cli 0.2.130 and
+  wasm-split-cli in `~/.cargo/bin`. No `wasm-opt`.
+- PostgreSQL 19.0 in Podman: container `jf-postgres` (image
+  `docker.io/library/postgres:19`), host networking, started with
+  `-c listen_addresses=127.0.0.1 -c port=5419`, data in the volume
+  `jf-pgdata`, trust authentication, `POSTGRES_USER=jf` (a superuser,
+  so it may create databases). It is not restarted automatically:
+  `podman start jf-postgres` after a reboot. The host has no `psql` or
+  `pg_isready`; use `podman exec jf-postgres psql -h 127.0.0.1 -p 5419
+  -U jf -d jf`. `DATABASE_URL` is set in the user's shell
+  (`postgres://jf@127.0.0.1:5419/jf`).
+- jellyfin-ffmpeg 7.1.4 at `JELLYFIN_FFMPEG_DIR`
+  (`/home/kitsuna/tools/jellyfin-ffmpeg`).
+- `reference/server` and `reference/web` are present.
+- Chromium (`/usr/bin/chromium`) for browser checks, not
+  `google-chrome`.
+
+### GPU
+
+AMD Radeon 780M (RDNA3, Phoenix, VCN 4), driver RADV from Mesa 26.3.1,
+Vulkan 1.4.363. Packages: `mesa`, `vulkan-radeon`, `vulkan-headers`,
+`vulkan-validation-layers` (`VK_LAYER_KHRONOS_validation`),
+`vulkan-icd-loader`, `libplacebo` 7.387, `shaderc` (`glslc`),
+`clang` and `rust-bindgen` (on `PATH` as `bindgen`). `/dev/dri/renderD128`
+is world-accessible. The GPU also runs the user's main model: tests use
+tiny clips only.
+
+RADV offers these video extensions: `VK_KHR_video_queue`,
+`VK_KHR_video_decode_queue`, `VK_KHR_video_decode_h264`, `_h265`,
+`_av1`, `_vp9`, `VK_KHR_video_encode_queue`, `VK_KHR_video_encode_h264`,
+`_h265`, `_av1`, `VK_KHR_video_encode_feedback2`,
+`VK_KHR_video_encode_intra_refresh`,
+`VK_KHR_video_encode_quantization_map`, `VK_KHR_video_maintenance1` and
+`2`. Decode (H.264, HEVC, AV1, VP9) is on its own queue family without
+query result status support; encode (H.264, HEVC, AV1) on another, with
+it. List them again with `vulkaninfo | grep -oE 'VK_KHR_video[a-z0-9_]*'
+| sort -u`.
+
+Check:
+
+```sh
+rustc --version; cargo sqlx --version; cargo deny --version
+podman start jf-postgres   # if not running
+podman exec jf-postgres psql -h 127.0.0.1 -p 5419 -U jf -d jf -Atc 'select version()'
+"$JELLYFIN_FFMPEG_DIR/ffprobe" -version | head -1   # 7.1.4-Jellyfin
+vulkaninfo --summary | grep -E 'deviceName|driverInfo'
+```
 
 ## Limits
 

@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT DISTINCT v.value COLLATE \"C\" AS \"value!\", i.kind IN ('Audio', 'MusicVideo', 'MusicAlbum', 'MusicArtist') AS \"music!\"\n               FROM item_values v\n               JOIN item_value_links l ON l.value_id = v.id\n               JOIN items i ON i.id = l.item_id\n               WHERE v.kind = 'Genre'\n               ORDER BY 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "value!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "music!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "85d0764bb055b1c9a7f81535baa71540420389d79e59d1e7f0c4abfb80725385"
+}

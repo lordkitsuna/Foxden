@@ -55,18 +55,20 @@ pub struct ByNameItem {
 
 impl ItemRepository<'_> {
     /// The genre, studio, artist and people names items use (values that
-    /// no item links to any more are left out).
+    /// no item links to any more are left out), in byte order as SQLite
+    /// sorts them, whatever the database's collation: where names differ
+    /// only in case, the first one names the by-name item.
     ///
     /// # Errors
     /// A query fails.
     pub async fn by_name_names(&self) -> Result<ByNameNames, Error> {
         let genres = sqlx::query!(
-            r#"SELECT DISTINCT v.value, i.kind IN ('Audio', 'MusicVideo', 'MusicAlbum', 'MusicArtist') AS "music!"
+            r#"SELECT DISTINCT v.value COLLATE "C" AS "value!", i.kind IN ('Audio', 'MusicVideo', 'MusicAlbum', 'MusicArtist') AS "music!"
                FROM item_values v
                JOIN item_value_links l ON l.value_id = v.id
                JOIN items i ON i.id = l.item_id
                WHERE v.kind = 'Genre'
-               ORDER BY v.value"#
+               ORDER BY 1"#
         )
         .fetch_all(self.pool)
         .await?;
@@ -81,9 +83,9 @@ impl ItemRepository<'_> {
         names.studios = self.linked_values(&["Studio"]).await?;
         names.artists = self.linked_values(&["Artist", "AlbumArtist"]).await?;
         names.people = sqlx::query_scalar!(
-            "SELECT DISTINCT p.name FROM people p
+            r#"SELECT DISTINCT p.name COLLATE "C" AS "name!" FROM people p
              WHERE EXISTS (SELECT 1 FROM item_people ip WHERE ip.person_id = p.id)
-             ORDER BY p.name"
+             ORDER BY 1"#
         )
         .fetch_all(self.pool)
         .await?;
@@ -93,10 +95,10 @@ impl ItemRepository<'_> {
     async fn linked_values(&self, kinds: &[&str]) -> Result<Vec<String>, Error> {
         let kinds: Vec<String> = kinds.iter().map(|kind| (*kind).to_owned()).collect();
         Ok(sqlx::query_scalar!(
-            "SELECT DISTINCT v.value FROM item_values v
+            r#"SELECT DISTINCT v.value COLLATE "C" AS "value!" FROM item_values v
              WHERE v.kind = ANY($1)
                AND EXISTS (SELECT 1 FROM item_value_links l WHERE l.value_id = v.id)
-             ORDER BY v.value",
+             ORDER BY 1"#,
             &kinds,
         )
         .fetch_all(self.pool)

@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT DISTINCT v.value COLLATE \"C\" AS \"value!\" FROM item_values v\n             WHERE v.kind = ANY($1)\n               AND EXISTS (SELECT 1 FROM item_value_links l WHERE l.value_id = v.id)\n             ORDER BY 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "value!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "d34863a4294b2dc2f491d3ac45488c2161004dd553f6670ebcc247dac611ccf3"
+}

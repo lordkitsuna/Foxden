@@ -531,10 +531,12 @@ async fn segment_parallel_workers_make_one_continuous_stream(pool: PgPool) {
             "a worker for chunk {first}: {commands:?}"
         );
     }
+    // Two workers share the logical cores.
+    let threads = format!(" -threads {} ", (jf_media::cpu_cores::logical() / 2).max(1));
     assert!(
-        commands.iter().all(
-            |command| !command.contains("-noaccurate_seek") && command.contains(" -threads 1 ")
-        ),
+        commands
+            .iter()
+            .all(|command| !command.contains("-noaccurate_seek") && command.contains(&threads)),
         "exact seeks, the cores split: {commands:?}"
     );
     let folder = temp.path().to_path_buf();

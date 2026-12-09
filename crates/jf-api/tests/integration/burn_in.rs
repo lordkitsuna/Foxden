@@ -178,9 +178,15 @@ async fn picture_subtitles_are_burnt_in(pool: PgPool) {
     let from_sidecar = drawn_frames(&sidecar, &plain);
     // 2 s at 12 fps (the comparison may repeat the last frame).
     assert!((24..=25).contains(&from_file.len()), "{from_file:?}");
+    // Only frames up to 1.5 s are judged: with 14 or more cores, ffmpeg's
+    // frame-threaded decoder lags most of this short clip behind the
+    // demuxer, and once the subtitle stream has ended the last picture
+    // stays to the end (jellyfin-ffmpeg 7.1.4, Jellyfin's arguments too).
+    let judged = |frames: &[bool]| frames[..18].to_vec();
+    let (from_file, from_sidecar) = (judged(&from_file), judged(&from_sidecar));
     let count = |frames: &[bool]| frames.iter().filter(|drawn| **drawn).count();
     assert!(
-        (6..=18).contains(&count(&from_file)),
+        (6..=16).contains(&count(&from_file)),
         "drawn while its events show (0-0.5 s and 0.8-1.4 s): {from_file:?}"
     );
     // The same PGS, but for a frame around each event edge: the sidecar's

@@ -97,7 +97,7 @@ encoder at the same bit rate.
 | pcm_f32le | 1 | 48000 |  | passes | bit-exact | | |
 | flac | 2 | 48000 |  | passes | bit-exact | | |
 | flac | 6 | 48000 |  | passes | bit-exact | | |
-| opus | 2 | 48000 | 128 kbit/s | passes | 24.7 dB | 24.6 dB | 138 kbit/s |
+| opus | 2 | 48000 | 128 kbit/s | passes | 24.8 dB | 24.6 dB | 138 kbit/s |
 | opus | 6 | 48000 | 256 kbit/s | no native encoder | | | |
 | aac | 2 | 48000 | 128 kbit/s | fails: worst channel 22.1 dB, jellyfin-ffmpeg 24.2 dB | 22.1 dB | 24.2 dB | 117 kbit/s |
 | aac | 6 | 48000 | 384 kbit/s | fails: worst channel 23.2 dB, jellyfin-ffmpeg 25.3 dB | 23.2 dB | 25.3 dB | 362 kbit/s |

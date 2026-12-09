@@ -4429,3 +4429,18 @@ commit hashes here; `git log --oneline` has them.
   moves to the user's Arch Linux laptop. P17.6 was evaluated, not
   built: `rassa` (Rust libass port) against jellyfin-ffmpeg's burn-in,
   notes under P17.6 in PLAN.md.
+
+## Laptop setup (2026-12-09)
+- The user's laptop (CachyOS/Arch, AMD Radeon 780M APU, RADV from Mesa
+  26.3.1, PostgreSQL 19.0 in Podman) checked against
+  docs/dev-environment.md and given its own section there, with the
+  VK_KHR_video_* extensions RADV offers (H.264, HEVC, AV1 and VP9
+  decode; H.264, HEVC and AV1 encode).
+- The first full check run there found four machine-dependent results,
+  fixed: by-name names sorted with `COLLATE "C"` (the Podman image's
+  `en_US.utf8` put `crime` before `Crime`); the segment-parallel test
+  derives `-threads` from the core count; the PGS burn-in test judges
+  frames up to 1.5 s only (ffmpeg's decoder threads, at least 14 cores,
+  keep the last picture to the end of a 2 s clip); docs/codec-status.md
+  regenerated (Opus stereo 24.8 dB here, 24.7 in the cloud). Notes in
+  docs/pitfalls.md.

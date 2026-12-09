@@ -706,9 +706,12 @@ AAC encoding stays on ffmpeg.
 
 ## Next
 Phase 16 (GPU pipeline) on the user's Arch Linux laptop (AMD APU), in a
-terminal session there; the cloud session stopped on 2026-12-09 to hand
-over (one session at a time on `main`). First set the laptop up per
-docs/dev-environment.md and record its section there.
+terminal session there (one session at a time on `main`). The laptop is
+set up and passes the full checks (docs/dev-environment.md, "Laptop").
+Next is P16.1, device setup: Vulkan bindings from `vulkanalia` instead
+of the plan's `ash`, whose last release (2024) lacks AV1 encode, VP9
+decode and video_maintenance2 (user decision 2026-12-09; ADR with
+P16.1).
 Phase 17 still open: P17.6 (text subtitle renderer) and P17.7 (native
 audio transcode path). P17.6 was not started in code; an evaluation of
 `rassa` 0.7.1 (a Rust port of libass, MIT; needs system FreeType and
