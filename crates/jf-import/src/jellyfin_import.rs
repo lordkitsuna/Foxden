@@ -1,0 +1,121 @@
+//! `JellyfinImport`: everything taken from a Jellyfin installation's
+//! database and folders, written into this server's empty database in
+//! one transaction (ADR 0059).
+
+use std::path::Path;
+
+use jf_db::BulkInsert;
+use jf_db::CopyRows;
+use jf_db::Database;
+
+use crate::activity_rows;
+use crate::device_rows::DeviceRows;
+use crate::display_preference_rows;
+use crate::file_copy::FileCopy;
+use crate::import_error::ImportError;
+use crate::jellyfin_libraries::JellyfinLibraries;
+use crate::jellyfin_source::JellyfinSource;
+use crate::user_rows::UserRows;
+
+/// This server's folders, where imported files go.
+#[derive(Debug, Clone, Copy)]
+pub struct ImportTarget<'a> {
+    /// The program data folder.
+    pub data_dir: &'a Path,
+    /// The configuration folder.
+    pub config_dir: &'a Path,
+}
+
+/// How many rows went into one table.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ImportedRows {
+    /// The table.
+    pub table: &'static str,
+    /// How many rows were copied into it.
+    pub rows: u64,
+}
+
+/// What an import will write.
+#[derive(Debug, Clone, PartialEq)]
+pub struct JellyfinImport {
+    /// Rows per table, each after the tables it references.
+    tables: Vec<CopyRows>,
+    files: Vec<FileCopy>,
+    notes: Vec<String>,
+}
+
+impl JellyfinImport {
+    /// Reads what `source` holds, mapped to `target`.
+    ///
+    /// # Errors
+    /// The source cannot be read or holds values Jellyfin does not write.
+    pub fn read(source: &JellyfinSource, target: &ImportTarget<'_>) -> Result<Self, ImportError> {
+        let libraries = JellyfinLibraries::read(source, target.data_dir)?;
+        let users = UserRows::read(source, target.config_dir)?;
+        let devices = DeviceRows::read(source)?;
+        let tables = vec![
+            libraries.rows(),
+            users.users,
+            users.preferences,
+            users.access_schedules,
+            devices.api_keys,
+            devices.devices,
+            devices.device_options,
+            display_preference_rows::read(source)?,
+            activity_rows::read(source)?,
+        ];
+        Ok(Self {
+            tables,
+            files: users.files,
+            notes: users.notes,
+        })
+    }
+
+    /// What was left out while reading, one line each.
+    #[must_use]
+    pub fn notes(&self) -> &[String] {
+        &self.notes
+    }
+
+    /// The files to copy.
+    #[must_use]
+    pub fn files(&self) -> &[FileCopy] {
+        &self.files
+    }
+
+    /// Writes the rows into `database`, which must hold no users,
+    /// libraries or items, and copies the files; nothing is stored when
+    /// any step fails.
+    ///
+    /// # Errors
+    /// The database is not empty, a row does not fit, or a file cannot be
+    /// copied.
+    pub async fn write(&self, database: &Database) -> Result<Vec<ImportedRows>, ImportError> {
+        let mut insert = BulkInsert::begin(database.pool())
+            .await
+            .map_err(ImportError::target)?;
+        if !insert
+            .target_is_empty()
+            .await
+            .map_err(ImportError::target)?
+        {
+            return Err(ImportError::Unsupported(
+                "this server has users, libraries or items already; import into a new database"
+                    .to_owned(),
+            ));
+        }
+        let mut imported = Vec::new();
+        for rows in &self.tables {
+            let count = insert.copy(rows).await.map_err(ImportError::target)?;
+            imported.push(ImportedRows {
+                table: rows.table(),
+                rows: count,
+            });
+        }
+        for file in &self.files {
+            file.run()?;
+        }
+        insert.commit().await.map_err(ImportError::target)?;
+        Ok(imported)
+    }
+}

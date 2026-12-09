@@ -1670,3 +1670,23 @@ SQL were never affected.
   relative to the program data folder), checked on the fixture. The
   Collections library's folder is `%AppDataPath%/collections` there and
   becomes our own collections folder.
+- `Permissions` and `Preferences` keep rows with a NULL `UserId`:
+  leftovers of earlier policy saves (EF owned collections), four times
+  as many as the live ones in the fixture. Only rows with a user count;
+  a permission without a row is not granted (`HasPermission`).
+- Preference values are joined with `,` (`UserEntityExtensions.Delimiter`),
+  not `|`; an empty string means no values, otherwise the split is kept
+  as is (no trimming).
+- `COPY ... FROM STDIN` writes identity columns, even `GENERATED
+  ALWAYS` ones (`users.internal_id`), like `OVERRIDING SYSTEM VALUE`;
+  `BulkInsert::commit` then moves every sequence past the rows, so new
+  activity entries and users continue after Jellyfin's numbers.
+- Display preferences come from three tables keyed by (user, item,
+  client); `GetDisplayPreferences` takes `IndexBy` from
+  `DisplayPreferences` (the one in `ItemDisplayPreferences` and its
+  `ViewType` are not shown), sorting from `ItemDisplayPreferences`, and
+  a missing part is the constructor's defaults.
+- Session tokens (`Devices.AccessToken`) are stored hashed here
+  (`jf_db::token_hash`); hashing them on import keeps clients signed in.
+  API keys are stored as issued, as Jellyfin does.
+

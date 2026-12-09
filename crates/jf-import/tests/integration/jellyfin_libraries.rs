@@ -1,5 +1,5 @@
 //! P18.2: the fixture's libraries (`root/default`) read with Jellyfin's
-//! ids and media folders mapped, and stored as rows.
+//! ids and media folders mapped.
 
 use std::path::Path;
 
@@ -7,13 +7,10 @@ use jf_core::ItemId;
 use jf_core::ItemKind;
 use jf_core::LibraryType;
 use jf_core::PathCase;
-use jf_db::Database;
-use jf_import::ImportError;
 use jf_import::JellyfinLibraries;
 use jf_import::JellyfinSource;
 use jf_import::PathMapping;
 use jf_import::SourceOptions;
-use sqlx::PgPool;
 
 use crate::common;
 
@@ -101,29 +98,4 @@ fn libraries_keep_their_ids_types_and_options() {
         !movies_options.enable_trickplay_image_extraction,
         "the fixture's choice"
     );
-}
-
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
-async fn libraries_are_stored_once(pool: PgPool) {
-    let database = Database::from_pool(pool).await.expect("migrates");
-    let libraries =
-        JellyfinLibraries::read(&source(), Path::new("/srv/jellyfin-rs")).expect("reads");
-    libraries.import(&database).await.expect("imports");
-    let stored = database.libraries().all().await.expect("reads back");
-    assert_eq!(stored.len(), 4);
-    for library in &libraries.libraries {
-        let row = database
-            .libraries()
-            .get(library.id)
-            .await
-            .expect("reads")
-            .expect("stored under Jellyfin's id");
-        assert_eq!(&row, library);
-    }
-    match libraries.import(&database).await {
-        Err(ImportError::Unsupported(message)) => {
-            assert!(message.contains("libraries already"), "{message}");
-        }
-        other => panic!("a second import is refused, got {other:?}"),
-    }
 }

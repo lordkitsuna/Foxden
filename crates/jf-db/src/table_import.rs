@@ -101,29 +101,41 @@ impl TableImport {
     /// # Errors
     /// A statement fails; nothing is changed then.
     pub async fn commit(mut self) -> Result<(), Error> {
-        let columns: Vec<(String, String)> = sqlx::query_as(
-            "SELECT table_name::text, column_name::text FROM information_schema.columns
-             WHERE table_schema = current_schema()
-               AND (is_identity = 'YES' OR column_default LIKE 'nextval(%')",
-        )
-        .fetch_all(&mut *self.transaction)
-        .await?;
-        for (table, column) in columns {
-            let statement = format!(
-                "SELECT setval(pg_get_serial_sequence($1, $2), COALESCE(MAX({column}), 0) + 1, false) FROM {table}",
-                column = table_export::quote_identifier(&column),
-                table = table_export::quote_identifier(&table),
-            );
-            // Identifiers come from the catalog, quoted.
-            sqlx::query(AssertSqlSafe(statement))
-                .bind(table_export::quote_identifier(&table))
-                .bind(&column)
-                .execute(&mut *self.transaction)
-                .await?;
-        }
+        advance_sequences(&mut self.transaction).await?;
         self.transaction.commit().await?;
         Ok(())
     }
+}
+
+/// Moves each identity or serial column's sequence past its table's
+/// largest value (after rows were copied in with their own ids).
+///
+/// # Errors
+/// A statement fails.
+pub(crate) async fn advance_sequences(
+    transaction: &mut Transaction<'static, Postgres>,
+) -> Result<(), Error> {
+    let columns: Vec<(String, String)> = sqlx::query_as(
+        "SELECT table_name::text, column_name::text FROM information_schema.columns
+             WHERE table_schema = current_schema()
+               AND (is_identity = 'YES' OR column_default LIKE 'nextval(%')",
+    )
+    .fetch_all(&mut **transaction)
+    .await?;
+    for (table, column) in columns {
+        let statement = format!(
+            "SELECT setval(pg_get_serial_sequence($1, $2), COALESCE(MAX({column}), 0) + 1, false) FROM {table}",
+            column = table_export::quote_identifier(&column),
+            table = table_export::quote_identifier(&table),
+        );
+        // Identifiers come from the catalog, quoted.
+        sqlx::query(AssertSqlSafe(statement))
+            .bind(table_export::quote_identifier(&table))
+            .bind(&column)
+            .execute(&mut **transaction)
+            .await?;
+    }
+    Ok(())
 }
 
 /// `tables` with every table after the ones it references (child, parent

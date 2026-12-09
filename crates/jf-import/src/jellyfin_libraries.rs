@@ -12,7 +12,8 @@ use jf_core::Library;
 use jf_core::LibraryOptions;
 use jf_core::LibraryType;
 use jf_core::MediaPathInfo;
-use jf_db::Database;
+use jf_db::CopyRows;
+use jf_db::CopyValue;
 use uuid::Uuid;
 
 use crate::import_error::ImportError;
@@ -56,31 +57,24 @@ impl JellyfinLibraries {
         Ok(Self { libraries })
     }
 
-    /// Stores the libraries in an empty library table.
+    /// The libraries as rows of `libraries`.
     ///
-    /// # Errors
-    /// The server has libraries already, or the database fails.
-    pub async fn import(&self, database: &Database) -> Result<(), ImportError> {
-        let libraries = database.libraries();
-        let existing = libraries.all().await.map_err(ImportError::target)?;
-        if !existing.is_empty() {
-            return Err(ImportError::Unsupported(
-                "this server has libraries already; import into a new database".to_owned(),
-            ));
-        }
+    /// # Panics
+    /// The options cannot be written as JSON (a bug).
+    #[must_use]
+    pub fn rows(&self) -> CopyRows {
+        let mut rows = CopyRows::new("libraries", &["id", "name", "library_type", "options"]);
         for library in &self.libraries {
-            let inserted = libraries
-                .insert(library)
-                .await
-                .map_err(ImportError::target)?;
-            if !inserted {
-                return Err(ImportError::Unsupported(format!(
-                    "two libraries are named {:?}",
-                    library.name
-                )));
-            }
+            let options =
+                serde_json::to_string(&library.options).expect("library options serialize to JSON");
+            rows.push(&[
+                CopyValue::Uuid(library.id.as_uuid()),
+                CopyValue::Text(&library.name),
+                CopyValue::text(library.library_type.map(LibraryType::as_str)),
+                CopyValue::Text(&options),
+            ]);
         }
-        Ok(())
+        rows
     }
 }
 

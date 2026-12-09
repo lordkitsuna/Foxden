@@ -5,8 +5,10 @@
 
 mod activity_log_repository;
 mod api_key_repository;
+mod bulk_insert;
 mod by_name_rows;
 mod content_restrictions;
+mod copy_rows;
 mod database;
 mod device_listing;
 mod device_override_repository;
@@ -53,10 +55,13 @@ pub use activity_log_repository::ActivityQuery;
 pub use activity_log_repository::NewActivity;
 pub use api_key_repository::ApiKeyRecord;
 pub use api_key_repository::ApiKeyRepository;
+pub use bulk_insert::BulkInsert;
 pub use by_name_rows::ByNameItem;
 pub use by_name_rows::ByNameNames;
 pub use by_name_rows::PeopleQuery;
 pub use content_restrictions::ContentRestrictions;
+pub use copy_rows::CopyRows;
+pub use copy_rows::CopyValue;
 pub use database::Database;
 pub use database::MIGRATOR;
 pub use database::PoolOptions;

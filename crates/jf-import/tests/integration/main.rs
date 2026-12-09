@@ -1,5 +1,6 @@
 //! jf-import's integration tests, one program (AGENTS.md).
 
 mod common;
+mod jellyfin_imports;
 mod jellyfin_libraries;
 mod jellyfin_sources;

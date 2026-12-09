@@ -2356,10 +2356,12 @@ dependencies = [
 name = "jf-import"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "jf-core",
  "jf-db",
  "jf-library",
  "rusqlite",
+ "serde_json",
  "sqlx",
  "tempfile",
  "thiserror 2.0.21",

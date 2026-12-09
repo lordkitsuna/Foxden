@@ -5150,3 +5150,19 @@ commit hashes here; `git log --oneline` has them.
   empty library table.
 - The `import` command still only reports; it runs every step from
   P18.6 (PLAN updated).
+
+## P18.3 Importer: users and security (jf-db, jf-import)
+- jf-db `CopyRows`/`CopyValue` (rows in `COPY` text for chosen columns)
+  and `BulkInsert` (one transaction into an empty database: copies,
+  then moves identity sequences past the rows, shared with
+  `TableImport` as `advance_sequences`).
+- jf-import `JellyfinImport::read`/`write` with `ImportTarget`: the
+  libraries (now rows, no longer inserted one by one), users with
+  permissions as columns, preferences split on `,`, access schedules,
+  profile images copied (`FileCopy`, hard link when possible) to where
+  uploads go, API keys, devices with hashed tokens (sessions stay
+  valid), device options, the three display preference tables merged as
+  the controller merges them, and the activity log with its ids.
+  Jellyfin's ids and `InternalId`s are kept.
+- Tests import the fixture into a fresh database and read it back
+  through the repositories.
