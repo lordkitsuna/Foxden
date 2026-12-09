@@ -838,13 +838,20 @@ ASS script ffmpeg's `subtitles=` filter gives libass, matching
 jellyfin-ffmpeg exactly on the fixtures.
 
 ## Next
-Phase 17 is done (milestone check-in with the user). P17.7e encodes
+Phase 18 (importer) is split into P18.1-P18.6 in PLAN.md (ADR 0059:
+import an already-migrated Jellyfin 10.11 program data folder into an
+empty database, keeping Jellyfin's ids). Next: P18.1, the fixture made
+by the official Jellyfin 10.11.11 container and the `jf-import` source
+reader. The oxideav-aac encoder improvements run in a separate session
+(handoff in `.agent-tmp/`); this one only moves off the pinned commit
+once upstream releases.
+Phase 17 is done. P17.7e encodes
 HLS audio natively (jf-media `AudioSegments`): audio-only jobs and
 copied or GPU video with AAC output, each segment encoded alone on one
 frame grid; MP3 output and AAC sources beyond stereo AAC-LC stay with
-ffmpeg. The oxideav-aac fixes go upstream only when the user says so.
+ffmpeg.
 P16.9d (the H.264 damaged block) is RADV's, fixed by Mesa MR 47259; it
-closes once a Mesa release carries the fix. Then Phase 18 (importer).
+closes once a Mesa release carries the fix.
 Phase 16 runs on the user's Arch Linux laptop (AMD
 APU) in a terminal session there (one session at a time on `main`;
 docs/dev-environment.md, "Laptop").

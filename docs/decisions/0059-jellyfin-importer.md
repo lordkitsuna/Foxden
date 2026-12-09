@@ -1,0 +1,43 @@
+# 0059. Importing a Jellyfin 10.11 installation
+
+## Context
+
+Phase 18 moves an existing Jellyfin 10.11 server to jellyfin-rs. Its
+state is spread over `data/jellyfin.db` (EF Core on SQLite: users,
+items and their satellite tables, user data, devices, display
+preferences), the config XML files, `root/default/<Library>/` (library
+options and paths) and the metadata folder (images). Item ids are MD5
+hashes of type and path in both servers (PLAN section 1), and user data
+is keyed by the same `CustomDataKey` scheme.
+
+## Decision
+
+- Import into an **empty** jellyfin-rs database, once, in one
+  transaction; the source folder is opened read-only and never changed.
+- **Keep Jellyfin's ids** (items, users, libraries) rather than
+  rescanning and matching: edited and locked metadata, images, people,
+  user data, playlists and sessions carry over unchanged, and a scan
+  afterwards finds nothing new.
+- Require a database that Jellyfin 10.11 has already migrated (its
+  `__EFMigrationsHistory`); older layouts (`library.db`, `users.db`)
+  are refused with the advice to start Jellyfin 10.11 once.
+- A new L3 crate `jf-import` (after `jf-providers`) reads the source
+  (rusqlite with bundled SQLite, so hosts need no libsqlite3) and writes
+  through jf-db. Config XML becomes our TOML files in jf-api's
+  `config_store`, which owns their types; `jf-server import` wires both.
+- Paths are rewritten through `PathMap`: Jellyfin's virtual prefixes
+  (`%AppDataPath%`, `%MetadataPath%`) and the source install's folders
+  first, then any `--map old=new` given for media roots that moved.
+  Image files in the source metadata folder are copied (hard-linked on
+  the same file system) into ours, so the source can be removed.
+- Tests run against a real Jellyfin 10.11.11 program data folder made
+  by the official container over `testdata/media`
+  (`scripts/gen-jellyfin-fixture.sh`), with the API answers Jellyfin
+  gave recorded beside it for comparison.
+
+## Consequences
+
+A user moves by stopping Jellyfin, running `jf-server import` on its
+folder and starting jellyfin-rs; clients keep their tokens and ids.
+Anything we do not model (plugin item types, plugin configuration,
+Live TV tuner state) is reported and skipped, not guessed.

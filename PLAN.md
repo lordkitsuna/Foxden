@@ -151,7 +151,7 @@ clients see, what the tests check), never its C# *structure*.
 | L0 | `jf-model` (wire DTOs), `jf-core` (domain types, ids, errors, config, traits) | nothing internal; no axum, sqlx or tokio-runtime code in either |
 | L1 | `jf-naming`, `jf-probe`, `jf-images`, `jf-audio` (pure/leaf); `jf-placebo-sys` (FFI, no internal deps); `jf-gpu`; `jf-ass` (ASS rendering, no internal deps) | `jf-core`; `jf-gpu` also `jf-placebo-sys` |
 | L2 | `jf-db` | `jf-core` |
-| L3 | `jf-auth`, `jf-library`, `jf-media`, `jf-providers` (services) | L0–L2, and earlier L3 crates in this order: auth → library → media → providers |
+| L3 | `jf-auth`, `jf-library`, `jf-media`, `jf-providers` (services), `jf-import` (Jellyfin importer) | L0–L2, and earlier L3 crates in this order: auth → library → media → providers → import |
 | L4 | `jf-api` (axum) | everything above |
 | L5 | `jf-server` (wiring only) | everything except jf-model |
 | web | `jf-web` | `jf-model` and `jf-ass` (+ wasm crates) |
@@ -1682,8 +1682,54 @@ TrueHD decoder, gated on the harness like every other codec.
   MPEG-4 ASP, VP8, TrueHD (unless a separate AC-3 track exists).
 
 ### Phase 18: Importer
-- P18.1..n Read Jellyfin 10.11 `jellyfin.db` (rusqlite) and config XML; import
-  users, libraries, items, user data, images into Postgres.
+A one-time import of a Jellyfin 10.11 installation (its program data
+folder: `data/jellyfin.db`, the config XML, `root/default`, the metadata
+folder) into an empty jellyfin-rs database, keeping Jellyfin's item ids,
+so clients, user data and images carry over (ADR 0059). Split:
+- P18.1 Fixture and source: `scripts/gen-jellyfin-fixture.sh` runs the
+  official Jellyfin 10.11.11 container over `testdata/media`, drives it
+  through its API (wizard, two users, libraries, a scan, played and
+  favourite marks, a playlist, a collection, an edited and locked item,
+  an uploaded image, an API key) and keeps the program data folder as
+  `testdata/jellyfin-10.11/` (small; regenerable). New L3 crate
+  `jf-import` (rusqlite, bundled SQLite): `JellyfinSource` opens the
+  folder read-only (WAL included), checks the migration history (refuses
+  an unmigrated or newer database), resolves `%AppDataPath%` /
+  `%MetadataPath%` and maps path prefixes (`PathMap`: the old install's
+  folders and media roots to this host's). `jf-server import <folder>
+  [--map old=new]... [--dry-run]` reports what it found, per table.
+- P18.2 Configuration and libraries: config XML (system, encoding,
+  network, branding, metadata, xbmcmetadata, livetv, subtitles) to our
+  TOML files through the wire DTOs (jf-api `config_store`, keys kept);
+  libraries from `root/default/<Name>` (`options.xml` with its
+  `PathInfos`, `.mblink`, `<type>.collection`) to `libraries` with
+  Jellyfin's library ids.
+- P18.3 Users and security: users (password hashes as they are),
+  permissions, preferences (comma lists split), access schedules,
+  profile images (copied), API keys, devices (tokens hashed; sessions
+  survive), device options, the four display preference tables merged
+  into `display_preferences`, the activity log.
+- P18.4 Items, split:
+  - P18.4a `BaseItems` to `items` and its side tables: type names to
+    kinds, the `Data` JSON's subtype fields, `|` lists, ancestors,
+    provider ids, locked fields, item values, people (the `Peoples` map
+    and the Person items).
+  - P18.4b Media data: streams, attachments, chapters, keyframes,
+    media segments, trickplay infos; file facts so the next scan does
+    not reprobe unchanged files.
+  - P18.4c Images: `BaseItemImageInfos` (order kept), files under the
+    metadata folder copied (hard-linked when on the same file system)
+    into ours, chapter and trickplay images; images beside the media
+    stay where they are.
+- P18.5 User data and lists: `UserData` by `CustomDataKey` (detached
+  rows reattached where the key matches, else dropped and counted),
+  playlists and collections from `LinkedChildren` (members, owner,
+  shares, open access).
+- P18.6 End to end: the fixture imported into a fresh database; the
+  server's answers for its users (views, items, user data, images,
+  playback info, playlists) compared with what the Jellyfin container
+  answered for the same requests (recorded by the fixture script), and a
+  scan afterwards changes nothing. A user guide (docs/importing.md).
 
 ### Phase 19: Post-MVP features
 SyncPlay, books and photos, lyrics, media segments,
