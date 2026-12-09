@@ -43,6 +43,7 @@ ButtonAddUser
 ButtonBack
 ButtonCancel
 ButtonClose
+ButtonCreateBackup
 ButtonMore
 ButtonNextTrack
 ButtonOk
@@ -122,6 +123,8 @@ HeaderAppearsOn
 HeaderAudioBooks
 HeaderAudioSettings
 HeaderAutoDiscovery
+HeaderBackups
+HeaderBackupsHelp
 HeaderBlockItemsWithNoRating
 HeaderCastAndCrew
 HeaderConfigureRemoteAccess
@@ -209,6 +212,7 @@ LabelCustomCertificatePath
 LabelCustomCertificatePathHelp
 LabelCustomTagDelimiters
 LabelCustomTagDelimitersHelp
+LabelDatabase
 LabelDay
 LabelDeinterlaceMethod
 LabelDelimiterWhitelist
@@ -288,6 +292,7 @@ LabelRemoteClientBitrateLimit
 LabelRemoteClientBitrateLimitHelp
 LabelRequireHttps
 LabelRequireHttpsHelp
+LabelRestore
 LabelScheduledTaskLastRan
 LabelSegmentKeepSeconds
 LabelSegmentKeepSecondsHelp
@@ -331,6 +336,7 @@ LabelUserLoginAttemptsBeforeLockout
 LabelUserMaxActiveSessions
 LabelUserRemoteClientBitrateLimitHelp
 LabelUsername
+LabelVersion
 LabelWeb
 LabelWebVersion
 LabelYoureDone
@@ -359,13 +365,17 @@ MediaSegmentType.Preview
 MediaSegmentType.Recap
 Menu
 MessageAreYouSureYouWishToRemoveMediaFolder
+MessageBackupDisclaimer
 MessageConfirmRestart
 MessageConfirmRevokeApiKey
 MessageConfirmShutdown
 MessageInvalidUser
 MessageNoFavoritesAvailable
 MessageRenameMediaFolder
+MessageRestoreDisclaimer
+MessageRestoreInProgress
 MessageTheFollowingLocationWillBeRemovedFromLibrary
+MessageWaitingForServer
 MixedMoviesShows
 Mixer
 Monday

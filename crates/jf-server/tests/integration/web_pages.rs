@@ -1943,6 +1943,53 @@ async fn dashboard_logs_devices_and_keys(pool: PgPool) {
     );
 }
 
+/// The dashboard's backups (P15.13j): one created with metadata, listed
+/// with its contents and a confirming Restore; an unknown archive is not
+/// restored.
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn dashboard_backups(pool: PgPool) {
+    let f = fixture(pool.clone()).await;
+    sqlx::query("UPDATE users SET is_administrator = true WHERE username = 'erin'")
+        .execute(&pool)
+        .await
+        .expect("administrator");
+    let signed_in = send(
+        &f,
+        "POST",
+        "/web/login",
+        None,
+        Some("username=erin&password=secret"),
+    )
+    .await;
+    let cookie = cookies(&signed_in, "/web").join("; ");
+    let created = send(
+        &f,
+        "POST",
+        "/web/dashboard/backups",
+        Some(&cookie),
+        Some("metadata=true"),
+    )
+    .await;
+    assert_eq!(location(&created), "/web/dashboard/backups");
+    let page = page_text(&f, &cookie, "/web/dashboard/backups").await;
+    for expected in [
+        "Database, Metadata",
+        "popovertarget=\"restore-0\"",
+        "WARNING: You are about to restore",
+    ] {
+        assert!(page.contains(expected), "{expected}: {page}");
+    }
+    let missing = send(
+        &f,
+        "POST",
+        "/web/dashboard/backups/restore",
+        Some(&cookie),
+        Some("path=jellyfin-backup-none.zip"),
+    )
+    .await;
+    assert_eq!(missing.status(), StatusCode::NOT_FOUND);
+}
+
 /// The API's JSON answer to `path`, as the signed-in browser's user
 /// (the token from its cookies).
 async fn api_json(f: &Fixture, cookie: &str, path: &str) -> serde_json::Value {

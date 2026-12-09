@@ -22,6 +22,7 @@ use crate::activity_page;
 use crate::api_client::ApiClient;
 use crate::api_keys_page;
 use crate::asset;
+use crate::backups_page;
 use crate::base_path::BasePath;
 use crate::caller::Caller;
 use crate::dashboard_page;
@@ -270,6 +271,14 @@ fn dashboard_system_routes() -> Router<WebState> {
         .route(
             &page("/keys/{key}/revoke"),
             routing::post(api_keys_page::revoke),
+        )
+        .route(
+            &page("/backups"),
+            routing::get(backups_page::show).post(backups_page::create),
+        )
+        .route(
+            &page("/backups/restore"),
+            routing::post(backups_page::restore),
         )
 }
 

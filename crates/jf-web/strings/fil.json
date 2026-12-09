@@ -306,6 +306,7 @@
  "LabelUserMaxActiveSessions": "Pinakamataas na bilang ng mga sabay-sabay na user session",
  "LabelUserRemoteClientBitrateLimitHelp": "I-override ang default na global value na itinakda sa mga setting ng server, tingnan ang Dashboard > Pag-playback > Streaming.",
  "LabelUsername": "Username",
+ "LabelVersion": "Bersyon",
  "LabelWeb": "Web",
  "LabelYoureDone": "Tapos ka na!",
  "LanNetworksHelp": "Comma separated list ng mga IP address o IP/netmask entries para sa mga network na isasaalang-alang sa lokal na network kapag nagpapatupad ng mga paghihigpit sa bandwidth. Kung itatakda, ang lahat ng iba pang mga IP address ay ituturing na nasa panlabas na network at sasailalim sa panlabas na mga paghihigpit sa bandwidth. Kung iwanang blangko, tanging ang subnet ng server ang itinuturing na nasa lokal na network.",

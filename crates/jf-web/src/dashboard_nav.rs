@@ -23,6 +23,7 @@ pub enum DashboardPage {
     Logs,
     Devices,
     Keys,
+    Backups,
 }
 
 /// One entry of the section list.
@@ -32,7 +33,7 @@ struct Entry {
     label: &'static str,
 }
 
-const ENTRIES: [Entry; 14] = [
+const ENTRIES: [Entry; 15] = [
     Entry {
         page: DashboardPage::Home,
         href: "web/dashboard",
@@ -102,6 +103,11 @@ const ENTRIES: [Entry; 14] = [
         page: DashboardPage::Keys,
         href: "web/dashboard/keys",
         label: "HeaderApiKeys",
+    },
+    Entry {
+        page: DashboardPage::Backups,
+        href: "web/dashboard/backups",
+        label: "HeaderBackups",
     },
 ];
 

@@ -655,7 +655,10 @@ P15.13h adds the scheduled tasks (start, stop, triggers) and the
 activity log pages.
 P15.13i adds the logs (slow response settings, files, one file's text),
 devices (rename, delete, delete all) and API keys (create, revoke) pages.
+P15.13j adds the backups page (create with metadata and subtitles,
+restore asked first). P15.13 is done; Phase 15's M5 check-in with the
+user is pending.
 
 ## Next
-P15.13j: backups (PLAN); after P15.13j the M5
-check-in with the user.
+M5 check-in with the user (the web client's dashboard and wizard); then
+the next step in PLAN.md after P15.13.

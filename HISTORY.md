@@ -4239,3 +4239,17 @@ commit hashes here; `git log --oneline` has them.
   (a log opened, a device renamed and named back, a key created and
   revoked); keys, settings, select, wasm-loads and dashboard rerun.
 
+
+## P15.13j Backups
+- `backups_page`: `/web/dashboard/backups` (jellyfin-web's form: the
+  database always, metadata and subtitles when ticked, trickplay not
+  made; every backup newest first with its date, server version,
+  contents and path) and `/web/dashboard/backups/restore` (Restore asked
+  first in a popover; posts the manifest's path as `ArchiveFileName`,
+  whose file name the API takes, then shows the restore notice).
+- Dashboard section "Backups"; strings from jellyfin-web added.
+- Tests: `dashboard_backups` (created with metadata, listed with the
+  confirming Restore, an unknown archive answers 404);
+  `.agent-tmp/web/backups.mjs` (one created and listed, the confirmation
+  opened and closed, the file removed); keys, settings, select and
+  wasm-loads rerun. P15.13 is done.

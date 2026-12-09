@@ -67,6 +67,8 @@ mod app_shell;
 #[cfg(feature = "ssr")]
 mod asset;
 #[cfg(feature = "ssr")]
+mod backups_page;
+#[cfg(feature = "ssr")]
 mod base_path;
 #[cfg(feature = "ssr")]
 mod blurhash;

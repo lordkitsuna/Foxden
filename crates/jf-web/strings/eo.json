@@ -295,6 +295,7 @@
  "LabelUserMaxActiveSessions": "Maksimuma nombro de samtempaj uzantaj seancoj",
  "LabelUserRemoteClientBitrateLimitHelp": "Anstataŭigi la defaŭltan ĝeneralan valoron kiu agordita en servilaj parametroj, vidu Panelo > Ludado > Elsendfluo. .",
  "LabelUsername": "Uzantnomo",
+ "LabelVersion": "Versio",
  "LabelWeb": "Retejo",
  "LabelYoureDone": "Vi Faris!",
  "LanNetworksHelp": "Komo apartigita listo de IP-adresoj aŭ IP/retmaska enskriboj por retoj kiuj estos konsiderataj en loka reto dum devigado de \tkapacitaj limigoj. Se starigite, ĉiuj aliaj IP-adresoj estos konsiderataj kiel sur la ekstera reto kaj estos submetitaj al la eksteraj kapacitaj limigoj. Se lasita malplena, nur la subreto de la servilo estas konsiderata sur la loka reto.",

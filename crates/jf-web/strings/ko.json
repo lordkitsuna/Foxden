@@ -330,6 +330,7 @@
  "LabelUserMaxActiveSessions": "최대 동시 접속 사용자 세션 수",
  "LabelUserRemoteClientBitrateLimitHelp": "서버 재생 설정에서 설정된 기본 전역 값을 덮어씌웁니다.",
  "LabelUsername": "사용자명",
+ "LabelVersion": "버전",
  "LabelWeb": "웹",
  "LabelWebVersion": "웹 버전",
  "LabelYoureDone": "완료!",
