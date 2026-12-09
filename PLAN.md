@@ -1725,13 +1725,14 @@ so clients, user data and images carry over (ADR 0059). Split:
   rows reattached where the key matches, else dropped and counted),
   playlists and collections from `LinkedChildren` (members, owner,
   shares, open access).
-- P18.6 End to end: `jellyfin-rs import` runs every step (until then
-  it only reports, `--dry-run`); the fixture imported into a fresh
-  database; the
+- P18.6a `jellyfin-rs import` runs every step (database, then
+  configuration files) into the server's folders and database; a user
+  guide (docs/importing.md).
+- P18.6b End to end: the fixture imported into a fresh database; the
   server's answers for its users (views, items, user data, images,
   playback info, playlists) compared with what the Jellyfin container
   answered for the same requests (recorded by the fixture script), and a
-  scan afterwards changes nothing. A user guide (docs/importing.md).
+  scan afterwards changes nothing.
 
 ### Phase 19: Post-MVP features
 SyncPlay, books and photos, lyrics, media segments,

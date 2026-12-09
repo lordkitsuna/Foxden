@@ -5215,3 +5215,16 @@ commit hashes here; `git log --oneline` has them.
   access and shares from the same JSON (a playlist whose owner is gone
   gets no access rules, noted). User ids are read once by a
   shared `source_values::user_ids`.
+
+## P18.6a `jellyfin-rs import` (jf-server)
+- The command now imports: it reports, then (unless `--dry-run`) tries
+  the configuration files on a scratch store (so unreadable XML stops it
+  before anything is kept), writes the database through `JellyfinImport` (refused unless the database is
+  new) and then the configuration XML through
+  `JellyfinConfiguration::import`, and prints an `ImportSummary` (rows
+  per table, configuration files, what was left out).
+- It takes the server's `--datadir`, `--configdir` and `--database-url`
+  (same environment variables); Jellyfin's configuration folder option
+  is now `--jellyfin-config-dir`, so it is not mistaken for ours.
+- `startup_options::data_dir` shares the default data folder logic.
+- User guide: docs/importing.md.

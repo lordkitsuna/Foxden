@@ -3,6 +3,7 @@
 
 use std::env;
 use std::net::SocketAddr;
+use std::path::Path;
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -108,14 +109,21 @@ impl StartupOptions {
     /// `$HOME/.local/share/jellyfin-rs`, else `./data`.
     #[must_use]
     pub fn data_dir(&self) -> PathBuf {
-        if let Some(dir) = &self.data_dir {
-            return dir.clone();
-        }
-        let base = env::var_os("XDG_DATA_HOME")
-            .map(PathBuf::from)
-            .or_else(|| env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/share")));
-        base.map_or_else(|| PathBuf::from("data"), |base| base.join("jellyfin-rs"))
+        data_dir(self.data_dir.as_deref())
     }
+}
+
+/// The data folder: `given`, else `$XDG_DATA_HOME/jellyfin-rs`, else
+/// `$HOME/.local/share/jellyfin-rs`, else `./data`.
+#[must_use]
+pub fn data_dir(given: Option<&Path>) -> PathBuf {
+    if let Some(dir) = given {
+        return dir.to_path_buf();
+    }
+    let base = env::var_os("XDG_DATA_HOME")
+        .map(PathBuf::from)
+        .or_else(|| env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/share")));
+    base.map_or_else(|| PathBuf::from("data"), |base| base.join("jellyfin-rs"))
 }
 
 /// A Jellyfin setting from the environment: `JELLYFIN_` + the key with `:`

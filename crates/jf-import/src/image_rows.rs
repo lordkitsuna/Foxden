@@ -170,12 +170,12 @@ impl ImageRows {
             .map_or((0, 0), |counts| (counts.chapters, counts.trickplay));
         if chapters > 0 {
             self.notes.push(format!(
-                "{chapters} chapter images are not imported; they are extracted again"
+                "{chapters} chapter images are not imported; this server does not make them yet"
             ));
         }
         if trickplay > 0 {
             self.notes.push(format!(
-                "trickplay tiles of {trickplay} resolutions are not imported"
+                "trickplay tiles of {trickplay} resolutions are not imported (their descriptions are)"
             ));
         }
         Ok(())

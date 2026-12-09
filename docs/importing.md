@@ -1,0 +1,73 @@
+# Importing a Jellyfin installation
+
+`jellyfin-rs import` moves a Jellyfin 10.11 installation into a new
+jellyfin-rs one, once (ADR 0059): users can sign in with their
+passwords, devices stay signed in, and watched state, favourites,
+playlists and collections carry over. Jellyfin's files are only read.
+
+## What is imported
+
+- Configuration: `system`, `network`, `branding`, `encoding`, `metadata`,
+  `xbmcmetadata`, `subtitles` and `livetv` XML become this server's TOML
+  files. Host-specific settings (metadata and cache folders, the ffmpeg
+  binary, the transcode folder) are set back to this server's defaults
+  and listed at the end.
+- Libraries with their options and media folders, keeping their ids.
+- Users: password hashes as Jellyfin wrote them, permissions, policies,
+  preferences, access schedules, profile images; API keys and devices
+  (sessions stay valid); display preferences; the activity log.
+- Items with their ids: metadata, your edits and locked fields, people,
+  provider ids, media streams, chapters, attachments, keyframes, media
+  segments, and the file facts that let the first scan skip probing
+  unchanged files.
+- Images: pictures in Jellyfin's metadata folder are copied (hard-linked
+  when on the same file system) and kept like uploaded images; artwork
+  beside the media is used where it is.
+- User data (played, positions, favourites, ratings, stream choices),
+  playlists with their owner and shares, and collections.
+
+## What is not
+
+- `database.xml`, `logging.default.json` and Jellyfin's migration state.
+- Plugins and their settings, and items of plugin-defined types (listed).
+- Chapter images and trickplay tiles (this server does not make or
+  serve them yet; the trickplay descriptions are kept).
+- User data of items that no longer exist (counted), playlist members
+  that match no imported item (counted).
+
+## Steps
+
+1. Stop Jellyfin, and back up its program data folder.
+2. Create an empty PostgreSQL 19 database for jellyfin-rs; the import
+   refuses a database that already has users, libraries or items.
+3. Make the media reachable from this host. When a media folder is at a
+   different path than Jellyfin saw it (a container's `/media`, say),
+   pass `--map old=new` for each one. Jellyfin's program data folder is
+   mapped already; a metadata folder set outside it (`MetadataPath`)
+   needs its own `--map`.
+4. See what will be imported:
+
+   ```sh
+   jellyfin-rs import /path/to/jellyfin/config --map /media=/srv/media --dry-run
+   ```
+
+   The path is Jellyfin's program data folder: the container's
+   `/config`, or `/var/lib/jellyfin` for the distribution packages, whose
+   configuration lives in `/etc/jellyfin` (`--jellyfin-config-dir`).
+5. Import, with the data folder, configuration folder and database this
+   server will run with (`--datadir`/`JELLYFIN_DATA_DIR`,
+   `--configdir`/`JELLYFIN_CONFIG_DIR`,
+   `--database-url`/`DATABASE_URL`, as for the server itself):
+
+   ```sh
+   jellyfin-rs import /path/to/jellyfin/config --map /media=/srv/media \
+       --datadir /srv/jellyfin-rs --database-url postgres://...
+   ```
+
+   The configuration files are read first, so one this server cannot
+   read stops the import before anything is written. The database is
+   written in one transaction: on an error it keeps nothing, and the
+   import can simply be run again (images already copied stay and are
+   replaced). The configuration files are written last.
+6. Start jellyfin-rs with the same folders and database. A library scan
+   afterwards finds the imported items unchanged.

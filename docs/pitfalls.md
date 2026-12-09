@@ -1733,7 +1733,8 @@ SQL were never affected.
   `rowid` gives the stored order. Order matters only within a type here
   (`image_index`).
 - Chapter images and trickplay tiles are not imported (the report says
-  how many); they are extracted again.
+  how many); this server does not make them yet. Trickplay descriptions
+  (`TrickplayInfos`) are kept.
 - Jellyfin's `UserData` holds one row per key of an item (provider ids,
   the item id, the series/album composite); they collapse onto the one
   `user_data_key` the item has here. Like Jellyfin's

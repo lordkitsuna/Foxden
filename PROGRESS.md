@@ -855,8 +855,10 @@ the items, reshaped to the tree a scan here builds. P18.4b adds streams,
 chapters, attachments, keyframes, segments, trickplay infos and the file
 facts a scan compares. P18.4c imports item images (metadata
 folder pictures copied). P18.5 imports user data, playlists and
-collections. Next: P18.6, the `jellyfin-rs import` command end to end
-and `docs/importing.md`. The oxideav-aac encoder improvements run in a separate session
+collections. `jellyfin-rs import` runs the whole import (database, then
+configuration files; guide in docs/importing.md). Next: P18.6b, the
+fixture's recorded Jellyfin answers compared with ours after an import,
+and a scan afterwards changing nothing. The oxideav-aac encoder improvements run in a separate session
 (handoff in `.agent-tmp/`); this one only moves off the pinned commit
 once upstream releases.
 Phase 17 is done. P17.7e encodes
