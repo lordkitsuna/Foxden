@@ -1517,6 +1517,19 @@ TrueHD decoder, gated on the harness like every other codec.
 - P17.5 AAC-LC encoder (`oxideav-aac`), gated on the harness.
 - P17.6 Text subtitle renderer (SRT/VTT/simple ASS) with `cosmic-text` +
   `tiny-skia` → bitmaps for burn-in; evaluate `rassa` for full ASS later.
+  - Evaluation (2026-12-09, not yet decided or built): `rassa` 0.7.1, a
+    Rust port of libass with a libass-shaped API (image planes with
+    colour and position), rendered `/tmp/jfdemo/styled.ass`-style
+    scripts within a pixel of jellyfin-ffmpeg's `subtitles=` burn-in
+    (same glyph boxes, mean difference about 22/255 over lit pixels). On a
+    script using most override tags (moves, fades, karaoke, rotations,
+    `\t`, blur, clips) it lit about the same pixels as libass but differed
+    more (mean 57-74/255 over lit pixels); which tags differ was not
+    looked into. It links system FreeType and fontconfig
+    (`freetype-rs`, `yeslogic-fontconfig-sys`), present on Ubuntu and
+    Arch. Using it would cover full ASS at once; the cost is two C
+    libraries and a young crate.
+
 - P17.7 Native audio transcode path in the backend chain (decode → resample
   → encode → packager), replacing ffmpeg for audio-only jobs. Includes the
   stereo downmix matrices of ADR 0011, checked by the harness against

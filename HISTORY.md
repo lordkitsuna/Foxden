@@ -4423,3 +4423,9 @@ commit hashes here; `git log --oneline` has them.
 - The test signal's LFE channel now holds only 50 and 80 Hz tones, so
   lossy 5.1 round trips measure something (they read 0 dB before).
 - oxideav-aac builds with opt-level 3 in the dev profile.
+
+## Hand-over to the laptop (2026-12-09)
+- The cloud session stopped after P17.5 at the user's request: Phase 16
+  moves to the user's Arch Linux laptop. P17.6 was evaluated, not
+  built: `rassa` (Rust libass port) against jellyfin-ffmpeg's burn-in,
+  notes under P17.6 in PLAN.md.

@@ -705,7 +705,12 @@ off: about 2 dB below jellyfin-ffmpeg's encoder (docs/pitfalls.md), so
 AAC encoding stays on ffmpeg.
 
 ## Next
-P17.6: the text subtitle renderer for burn-in (PLAN; split it first). The user is setting up
-their Arch Linux laptop (AMD APU) for Phase 16, which runs there in a
-terminal session; Phase 17 runs here meanwhile, one session at a time
-on `main`.
+Phase 16 (GPU pipeline) on the user's Arch Linux laptop (AMD APU), in a
+terminal session there; the cloud session stopped on 2026-12-09 to hand
+over (one session at a time on `main`). First set the laptop up per
+docs/dev-environment.md and record its section there.
+Phase 17 still open: P17.6 (text subtitle renderer) and P17.7 (native
+audio transcode path). P17.6 was not started in code; an evaluation of
+`rassa` 0.7.1 (a Rust port of libass, MIT; needs system FreeType and
+fontconfig) is in PLAN.md under P17.6 and suggests using it instead of
+cosmic-text + tiny-skia.
