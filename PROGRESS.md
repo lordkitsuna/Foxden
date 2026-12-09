@@ -822,9 +822,10 @@ ADR 0057): native decoders (`subtitles::pgs_decoder`,
 libplacebo overlays in the stage (`PlaceboStage::upload_overlay`,
 `Overlay`). Text subtitles, sidecar picture files and DVB subtitles are
 still burnt in by ffmpeg (the GPU path declines them).
-The Vulkan H.264 encode sometimes damages a 16x8 block on RADV when
-another process uses the video engine at the same time (H.264 only;
-docs/pitfalls.md): P16.9d, narrowed down but open.
+The Vulkan H.264 encode on RADV damages the first macroblock of some P
+pictures, deterministically, depending on content and QP (H.264 only;
+docs/pitfalls.md): P16.9d, reduced to a four-frame raw-input case for a
+Mesa report.
 
 ## Next
 P16.11 (trickplay and chapter images from GPU-decoded frames). P16.9d

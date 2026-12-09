@@ -1444,16 +1444,18 @@ SQL were never affected.
   orange came out as Y 224, Cb 187, Cr 27). `pl_frames_infer` keeps the
   system unknown. `placebo_colour::repr` takes unspecified matrices as
   BT.601, as swscale does (and ffmpeg's `overlay` with it, at any size).
-- Vulkan H.264 encode on RADV (Mesa 26.3) sometimes damages
-  one 16x8 block at the top-left of a P picture: the bitstream is valid
-  (ffmpeg decodes it without errors), the rendered input read back
-  just before the encode is right, HEVC from the same input is clean.
-  It comes with another process using the GPU's video engine at the
-  same time (even decoding only): 6-10 runs in 10 damaged under such
-  load, none in 13 idle runs; the same damage each time (frame 19 of
-  the reproducer at 38.0 dB). A DPB barrier between encodes (needed
-  anyway, now in `EncodeSession::barriers`) does not change it.
-  Reproducer: `gpu_burn_in` with `GpuOutputCodec::H264` and no
-  `SubtitleBurnIn`, the 1920x1080 canvas case, run beside
-  `gpu_segments` in another process. ffmpeg's `h264_vulkan` fails on
-  this clip with `-g 10`, so it gave no comparison. Open: PLAN P16.9d.
+- Vulkan H.264 encode on RADV (Mesa 26.3) damages macroblock (0,0) of
+  some P pictures, depending on content and QP: the top 16x8 of a P_L0
+  16x16 macroblock is coded as if its prediction were black (decoded
+  is about reference + source), while the rest of the macroblock and
+  the bitstream are right; the damage then carries on by prediction.
+  It is deterministic (an earlier note blaming concurrent GPU use was
+  wrong) and follows from raw NV12 frames copied into the encoder's
+  input, at constant QP as under VBR: a 128x192 input of four frames
+  (IDR and three P) damages the last at 13 of QP 1-20. CAVLC,
+  deblocking off, the rate control hints, a DPB barrier between
+  encodes and the RADV_DEBUG memory switches change nothing; the
+  validation layers (synchronization included) report nothing. HEVC
+  is clean. ffmpeg 7.1's and GStreamer 1.28's Vulkan encoders fail
+  outright on this driver (an encode query status other than
+  complete), so they give no comparison. Open: PLAN P16.9d.

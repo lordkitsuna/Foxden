@@ -4920,3 +4920,9 @@ commit hashes here; `git log --oneline` has them.
 - The H.264 damaged block narrowed down (docs/pitfalls.md): it comes
   with concurrent use of the video engine by another process, H.264
   only; the barrier does not change it. Still open.
+
+## P16.9d (part) H.264 damage characterised (docs)
+- The damaged block is deterministic, not load dependent (the previous
+  entry's finding was wrong): the encoder predicts the top 16x8 of
+  macroblock (0,0) as black. Reduced to four raw 128x192 frames at
+  constant QP; docs/pitfalls.md corrected.
