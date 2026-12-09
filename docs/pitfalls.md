@@ -1448,7 +1448,12 @@ SQL were never affected.
   one 16x8 block at the top-left of a P picture: the bitstream is valid
   (ffmpeg decodes it without errors), the rendered input read back
   just before the encode is right, HEVC from the same input is clean.
-  It depends on the content and on timing (another GPU process running
-  makes it come and go). Reproducer: `gpu_burn_in` with
-  `GpuOutputCodec::H264` and no `SubtitleBurnIn`, the 1920x1080 canvas
-  case, frame 19 (the last of segment 1) at 38 dB. Open: PLAN P16.9d.
+  It comes with another process using the GPU's video engine at the
+  same time (even decoding only): 6-10 runs in 10 damaged under such
+  load, none in 13 idle runs; the same damage each time (frame 19 of
+  the reproducer at 38.0 dB). A DPB barrier between encodes (needed
+  anyway, now in `EncodeSession::barriers`) does not change it.
+  Reproducer: `gpu_burn_in` with `GpuOutputCodec::H264` and no
+  `SubtitleBurnIn`, the 1920x1080 canvas case, run beside
+  `gpu_segments` in another process. ffmpeg's `h264_vulkan` fails on
+  this clip with `-g 10`, so it gave no comparison. Open: PLAN P16.9d.

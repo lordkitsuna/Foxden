@@ -822,14 +822,15 @@ ADR 0057): native decoders (`subtitles::pgs_decoder`,
 libplacebo overlays in the stage (`PlaceboStage::upload_overlay`,
 `Overlay`). Text subtitles, sidecar picture files and DVB subtitles are
 still burnt in by ffmpeg (the GPU path declines them).
-The Vulkan H.264 encode sometimes damages a 16x8 block on RADV
-(docs/pitfalls.md): open as P16.9d.
+The Vulkan H.264 encode sometimes damages a 16x8 block on RADV when
+another process uses the video engine at the same time (H.264 only;
+docs/pitfalls.md): P16.9d, narrowed down but open.
 
 ## Next
-P16.9d: the H.264 encode's damaged block (reproducer in
-docs/pitfalls.md). Then P16.11 (trickplay and chapter images from
-GPU-decoded frames). P16.10e (text subtitles on the GPU path) waits on
-the P17.6 renderer choice (cosmic-text + tiny-skia or `rassa`), a
+P16.11 (trickplay and chapter images from GPU-decoded frames). P16.9d
+(the H.264 damaged block, reproducer in docs/pitfalls.md) needs either
+a Mesa report or more driver-level digging, a question for the user. P16.10e (text subtitles on the GPU path)
+waits on the P17.6 renderer choice (cosmic-text + tiny-skia or `rassa`), a
 question for the user.
 Phase 16 runs on the user's Arch Linux laptop (AMD
 APU) in a terminal session there (one session at a time on `main`;

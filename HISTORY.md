@@ -4912,3 +4912,11 @@ commit hashes here; `git log --oneline` has them.
   `gpu_jobs` checks which subtitles the GPU path takes.
 - Found: the Vulkan H.264 encode sometimes damages a 16x8 block on RADV
   (docs/pitfalls.md); P16.9d added to PLAN.
+
+## P16.9d (part) Encode DPB barrier (jf-gpu)
+- `EncodeSession::barriers` makes each encode's reconstruction visible
+  to the next (a host wait between submissions is no memory
+  dependency).
+- The H.264 damaged block narrowed down (docs/pitfalls.md): it comes
+  with concurrent use of the video engine by another process, H.264
+  only; the barrier does not change it. Still open.

@@ -261,7 +261,8 @@ impl<'device> EncodeSession<'device> {
     }
 
     /// The source picture into the encode layout (libplacebo's work was
-    /// waited for on the host), and the DPB laid out on first use.
+    /// waited for on the host), and the DPB laid out on first use and
+    /// its last writes made visible after.
     fn barriers(&self, frame: &ScaledFrame<'_>) -> Vec<vk::ImageMemoryBarrier2> {
         let read = Scope {
             stage: vk::PipelineStageFlags2::VIDEO_ENCODE_KHR,
@@ -276,21 +277,28 @@ impl<'device> EncodeSession<'device> {
             Scope::NONE,
             read,
         )];
-        if !self.started {
-            barriers.push(vulkan_barrier::layout(
-                self.dpb.image(),
-                LayoutChange {
-                    old: vk::ImageLayout::UNDEFINED,
-                    new: vk::ImageLayout::VIDEO_ENCODE_DPB_KHR,
-                },
-                Scope::NONE,
-                Scope {
-                    stage: vk::PipelineStageFlags2::VIDEO_ENCODE_KHR,
-                    access: vk::AccessFlags2::VIDEO_ENCODE_READ_KHR
-                        | vk::AccessFlags2::VIDEO_ENCODE_WRITE_KHR,
-                },
-            ));
-        }
+        let dpb_access = Scope {
+            stage: vk::PipelineStageFlags2::VIDEO_ENCODE_KHR,
+            access: vk::AccessFlags2::VIDEO_ENCODE_READ_KHR
+                | vk::AccessFlags2::VIDEO_ENCODE_WRITE_KHR,
+        };
+        // The last encode's reconstruction made visible to this one: a
+        // host wait between submissions orders them but makes no device
+        // write visible to the next device read.
+        let (old, previous) = if self.started {
+            (vk::ImageLayout::VIDEO_ENCODE_DPB_KHR, dpb_access)
+        } else {
+            (vk::ImageLayout::UNDEFINED, Scope::NONE)
+        };
+        barriers.push(vulkan_barrier::layout(
+            self.dpb.image(),
+            LayoutChange {
+                old,
+                new: vk::ImageLayout::VIDEO_ENCODE_DPB_KHR,
+            },
+            previous,
+            dpb_access,
+        ));
         barriers
     }
 }
