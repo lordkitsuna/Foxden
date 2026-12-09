@@ -51,6 +51,7 @@ ButtonPreviousTrack
 ButtonRemove
 ButtonRename
 ButtonResume
+ButtonRevoke
 ButtonScanAllLibraries
 ButtonSelectDirectory
 ButtonShutdown
@@ -74,6 +75,9 @@ Default
 DefaultMetadataLangaugeDescription
 DeinterlaceMethodHelp
 Delete
+DeleteAll
+DeleteDeviceConfirmation
+DeleteDevicesConfirmation
 DeleteName
 DeleteUserConfirmation
 Descending
@@ -82,6 +86,7 @@ Director
 Directors
 Display
 Down
+Edit
 Editor
 EnableFallbackFont
 EnableFallbackFontHelp
@@ -109,6 +114,10 @@ HeaderActiveRecordings
 HeaderActivity
 HeaderAddUser
 HeaderAdmin
+HeaderApiKey
+HeaderApiKeys
+HeaderApiKeysHelp
+HeaderApp
 HeaderAppearsOn
 HeaderAudioBooks
 HeaderAudioSettings
@@ -116,9 +125,13 @@ HeaderAutoDiscovery
 HeaderBlockItemsWithNoRating
 HeaderCastAndCrew
 HeaderConfigureRemoteAccess
+HeaderConfirmRevokeApiKey
 HeaderContinueListening
 HeaderContinueReading
 HeaderContinueWatching
+HeaderDateIssued
+HeaderDeleteDevice
+HeaderDeleteDevices
 HeaderDeviceAccess
 HeaderDevices
 HeaderFeatureAccess
@@ -133,6 +146,7 @@ HeaderMusicQuality
 HeaderMyMedia
 HeaderMyMediaSmall
 HeaderNetworking
+HeaderNewApiKey
 HeaderNextEpisodePlayingInValue
 HeaderOtherItems
 HeaderPassword
@@ -171,6 +185,8 @@ LabelAbortedByServerShutdown
 LabelAllowContentWithTags
 LabelAllowedRemoteAddresses
 LabelAllowedRemoteAddressesMode
+LabelAppName
+LabelAppNameExample
 LabelAudioLanguagePreference
 LabelAutomaticDiscovery
 LabelAutomaticDiscoveryHelp
@@ -196,6 +212,7 @@ LabelCustomTagDelimitersHelp
 LabelDay
 LabelDeinterlaceMethod
 LabelDelimiterWhitelist
+LabelDevice
 LabelDisplayLanguage
 LabelDisplayLanguageHelp
 LabelDownMixAudioScale
@@ -280,6 +297,8 @@ LabelServerVersion
 LabelSize
 LabelSkipBackLength
 LabelSkipForwardLength
+LabelSlowResponseEnabled
+LabelSlowResponseTime
 LabelSortBy
 LabelSortOrder
 LabelSpecialSeasonsDisplayName
@@ -318,6 +337,7 @@ LabelYoureDone
 LanNetworksHelp
 Large
 Larger
+LastActive
 LastSeen
 LatestFromLibrary
 Letterer
@@ -340,6 +360,7 @@ MediaSegmentType.Recap
 Menu
 MessageAreYouSureYouWishToRemoveMediaFolder
 MessageConfirmRestart
+MessageConfirmRevokeApiKey
 MessageConfirmShutdown
 MessageInvalidUser
 MessageNoFavoritesAvailable
@@ -459,6 +480,7 @@ Subtitles
 Sunday
 TabAccess
 TabDashboard
+TabLogs
 TabMusic
 TabNetworking
 TabParentalControl

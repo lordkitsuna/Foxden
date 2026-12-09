@@ -102,6 +102,37 @@ pub async fn admin_shell(api: &ApiClient, caller: &Caller) -> Result<ShellData, 
     Ok(shell.in_section(Section::Dashboard))
 }
 
+/// A dashboard page titled `title`, `current` marked in the section list,
+/// with `content` built inside the page (components need its context).
+pub fn render_page<V: IntoView + 'static>(
+    state: &WebState,
+    caller: &Caller,
+    shell: ShellData,
+    title: &str,
+    current: DashboardPage,
+    content: impl FnOnce() -> V + 'static,
+) -> Response {
+    let spoilers = shell.spoilers;
+    let heading = title.to_owned();
+    let body = move || {
+        let inner = content();
+        view! {
+            <AppShell shell=shell>
+                <h1 class="page-title">{heading}</h1>
+                <DashboardFrame current=current>{inner}</DashboardFrame>
+            </AppShell>
+        }
+    };
+    let page = Page {
+        title,
+        caller,
+        options: &state.options,
+        hydration: Hydration::None,
+        spoilers,
+    };
+    page_shell::render(page, body)
+}
+
 /// `GET /web/dashboard`.
 pub async fn show(State(state): State<WebState>, caller: Caller) -> Result<Response, PageError> {
     let shell = admin_shell(&state.api, &caller).await?;

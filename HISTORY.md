@@ -4224,3 +4224,18 @@ commit hashes here; `git log --oneline` has them.
   (categories, a trigger added and removed, a task started, the log's
   views and pager); keys, settings, select and wasm-loads rerun.
 
+## P15.13i Logs, devices and API keys
+- `logs_page`: `/web/dashboard/logs` (jellyfin-web's slow response
+  warning settings; the log files, newest first, with date and size)
+  and `/web/dashboard/logs/{name}` (the file's text; `ApiClient::get_text`).
+- `devices_page`: `/web/dashboard/devices` (each device's name, app, last
+  user and activity; Edit renames it through `/Devices/Options`, Delete
+  signs it out, both in popovers; Delete All signs out every device but
+  this one).
+- `api_keys_page`: `/web/dashboard/keys` (each key with its app and date
+  issued, Revoke asked first; a form creating one for a named app).
+- `dashboard_page::render_page`: the shared frame of these pages.
+- Tests: `dashboard_logs_devices_and_keys`; `.agent-tmp/web/system.mjs`
+  (a log opened, a device renamed and named back, a key created and
+  revoked); keys, settings, select, wasm-loads and dashboard rerun.
+

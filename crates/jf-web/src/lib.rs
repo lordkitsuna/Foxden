@@ -61,6 +61,8 @@ mod api_client;
 #[cfg(feature = "ssr")]
 mod api_extensions;
 #[cfg(feature = "ssr")]
+mod api_keys_page;
+#[cfg(feature = "ssr")]
 mod app_shell;
 #[cfg(feature = "ssr")]
 mod asset;
@@ -82,6 +84,8 @@ mod config_form;
 mod dashboard_nav;
 #[cfg(feature = "ssr")]
 mod dashboard_page;
+#[cfg(feature = "ssr")]
+mod devices_page;
 #[cfg(feature = "ssr")]
 mod display_settings_page;
 #[cfg(feature = "ssr")]
@@ -148,6 +152,8 @@ mod local_fields;
 mod login_form;
 #[cfg(feature = "ssr")]
 mod login_page;
+#[cfg(feature = "ssr")]
+mod logs_page;
 #[cfg(feature = "ssr")]
 mod music_entries;
 #[cfg(feature = "ssr")]

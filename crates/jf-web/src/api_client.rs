@@ -58,6 +58,18 @@ impl ApiClient {
         Ok(serde_json::from_slice(&body)?)
     }
 
+    /// `GET path_and_query`, the answer as text (a log file).
+    pub async fn get_text(
+        &self,
+        caller: &Caller,
+        path_and_query: &str,
+    ) -> Result<String, ApiFailure> {
+        let body = self
+            .send(caller, Method::GET, path_and_query, Body::empty())
+            .await?;
+        Ok(String::from_utf8_lossy(&body).into_owned())
+    }
+
     /// `POST path` with a JSON body, the answer decoded.
     pub async fn post<B: Serialize, T: DeserializeOwned>(
         &self,

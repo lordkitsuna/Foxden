@@ -671,3 +671,5 @@ fieldset.access legend { padding: 0 6px; font-weight: 600; }
 .activity-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
 .activity-table th, .activity-table td { padding: 6px 10px; text-align: left; border-bottom: 1px solid var(--line); vertical-align: top; }
 .activity-table th { color: var(--muted); font-weight: 600; }
+.log-text { max-height: 75vh; overflow: auto; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: #07090d; font-size: 0.8rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.log-list li { justify-content: flex-start; gap: 16px; }

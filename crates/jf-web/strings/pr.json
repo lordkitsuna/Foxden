@@ -52,6 +52,7 @@
  "Shows": "Sagas",
  "Songs": "Shantees",
  "TabDashboard": "The Helm",
+ "TabLogs": "Capt'n's Logs",
  "ValueSongCount": "{0} shanties",
  "ValueSpecialEpisodeName": "Special Tale – {0}",
  "WelcomeToProject": "Ahoy, matey! This be Jellyfin!"

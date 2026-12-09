@@ -1850,6 +1850,99 @@ async fn dashboard_tasks_and_activity(pool: PgPool) {
     );
 }
 
+/// The dashboard's logs, devices and API keys (P15.13i).
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn dashboard_logs_devices_and_keys(pool: PgPool) {
+    let f = fixture(pool.clone()).await;
+    sqlx::query("UPDATE users SET is_administrator = true WHERE username = 'erin'")
+        .execute(&pool)
+        .await
+        .expect("administrator");
+    let signed_in = send(
+        &f,
+        "POST",
+        "/web/login",
+        None,
+        Some("username=erin&password=secret"),
+    )
+    .await;
+    let cookie = cookies(&signed_in, "/web").join("; ");
+    let logs = page_text(&f, &cookie, "/web/dashboard/logs").await;
+    assert!(logs.contains("name=\"SlowResponseThresholdMs\""), "{logs}");
+    send(
+        &f,
+        "POST",
+        "/web/dashboard/logs",
+        Some(&cookie),
+        Some("EnableSlowResponseWarning=true&SlowResponseThresholdMs=750"),
+    )
+    .await;
+    assert_eq!(f.config.server().slow_response_threshold_ms, 750);
+    let devices = page_text(&f, &cookie, "/web/dashboard/devices").await;
+    let device = api_json(&f, &cookie, "/Devices").await["Items"][0].clone();
+    let id = device["Id"]
+        .as_str()
+        .expect("the browser's device")
+        .to_owned();
+    assert!(devices.contains("Delete All"), "{devices}");
+    let renamed = send(
+        &f,
+        "POST",
+        &format!("/web/dashboard/devices/rename?id={id}"),
+        Some(&cookie),
+        Some("name=Den+laptop"),
+    )
+    .await;
+    assert_eq!(location(&renamed), "/web/dashboard/devices");
+    let devices = page_text(&f, &cookie, "/web/dashboard/devices").await;
+    assert!(devices.contains("<strong>Den laptop</strong>"), "{devices}");
+    send(
+        &f,
+        "POST",
+        "/web/dashboard/devices/delete-all",
+        Some(&cookie),
+        None,
+    )
+    .await;
+    let devices = page_text(&f, &cookie, "/web/dashboard/devices").await;
+    assert!(
+        devices.contains("Den laptop"),
+        "this browser stays: {devices}"
+    );
+    send(
+        &f,
+        "POST",
+        "/web/dashboard/keys",
+        Some(&cookie),
+        Some("app=Tester"),
+    )
+    .await;
+    let keys = api_json(&f, &cookie, "/Auth/Keys").await;
+    let token = keys["Items"]
+        .as_array()
+        .and_then(|keys| keys.iter().find(|key| key["AppName"] == "Tester"))
+        .and_then(|key| key["AccessToken"].as_str())
+        .expect("the new key")
+        .to_owned();
+    let page = page_text(&f, &cookie, "/web/dashboard/keys").await;
+    assert!(page.contains(&format!("<code>{token}</code>")), "{page}");
+    let revoked = send(
+        &f,
+        "POST",
+        &format!("/web/dashboard/keys/{token}/revoke"),
+        Some(&cookie),
+        None,
+    )
+    .await;
+    assert_eq!(location(&revoked), "/web/dashboard/keys");
+    assert!(
+        !page_text(&f, &cookie, "/web/dashboard/keys")
+            .await
+            .contains(&token),
+        "revoked"
+    );
+}
+
 /// The API's JSON answer to `path`, as the signed-in browser's user
 /// (the token from its cookies).
 async fn api_json(f: &Fixture, cookie: &str, path: &str) -> serde_json::Value {

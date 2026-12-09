@@ -20,10 +20,12 @@ use tower_http::services::ServeDir;
 use crate::about_page;
 use crate::activity_page;
 use crate::api_client::ApiClient;
+use crate::api_keys_page;
 use crate::asset;
 use crate::base_path::BasePath;
 use crate::caller::Caller;
 use crate::dashboard_page;
+use crate::devices_page;
 use crate::display_settings_page;
 use crate::favorites_page;
 use crate::home_page;
@@ -33,6 +35,7 @@ use crate::libraries_page;
 use crate::library_manage_page;
 use crate::library_page;
 use crate::login_page;
+use crate::logs_page;
 use crate::page_error::NeedsSignIn;
 use crate::page_etag;
 use crate::quick_connect_page;
@@ -173,6 +176,7 @@ fn dashboard_routes() -> Router<WebState> {
         .merge(dashboard_user_routes())
         .merge(dashboard_library_routes())
         .merge(dashboard_task_routes())
+        .merge(dashboard_system_routes())
         .route(
             &format!("{ROOT}/dashboard/scan"),
             routing::post(dashboard_page::scan),
@@ -234,6 +238,38 @@ fn dashboard_task_routes() -> Router<WebState> {
         .route(
             &format!("{ROOT}/dashboard/activity"),
             routing::get(activity_page::show),
+        )
+}
+
+/// The dashboard's logs, devices and API keys (P15.13i).
+fn dashboard_system_routes() -> Router<WebState> {
+    let page = |path: &str| format!("{ROOT}/dashboard{path}");
+    Router::new()
+        .route(
+            &page("/logs"),
+            routing::get(logs_page::show).post(logs_page::save),
+        )
+        .route(&page("/logs/{name}"), routing::get(logs_page::show_file))
+        .route(&page("/devices"), routing::get(devices_page::show))
+        .route(
+            &page("/devices/rename"),
+            routing::post(devices_page::rename),
+        )
+        .route(
+            &page("/devices/delete"),
+            routing::post(devices_page::delete),
+        )
+        .route(
+            &page("/devices/delete-all"),
+            routing::post(devices_page::delete_all),
+        )
+        .route(
+            &page("/keys"),
+            routing::get(api_keys_page::show).post(api_keys_page::create),
+        )
+        .route(
+            &page("/keys/{key}/revoke"),
+            routing::post(api_keys_page::revoke),
         )
 }
 
