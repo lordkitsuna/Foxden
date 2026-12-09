@@ -98,18 +98,11 @@ impl<'picture> H264DecodeInfo<'picture> {
         &self.begin_slots
     }
 
-    /// The decode command's info; it points into `self`.
-    pub(crate) fn decode_info(
-        &self,
-        source: vk::Buffer,
-        range: vk::DeviceSize,
-    ) -> vk::VideoDecodeInfoKHR {
+    /// The decode command's info but its source; it points into `self`.
+    pub(crate) fn decode_info(&self) -> vk::VideoDecodeInfoKHR {
         let (references, setup) = self.slots.split_at(self.slots.len() - 1);
         vk::VideoDecodeInfoKHR {
             next: (&raw const *self.h264_picture).cast(),
-            src_buffer: source,
-            src_buffer_offset: 0,
-            src_buffer_range: range,
             dst_picture_resource: self.output,
             setup_reference_slot: setup.as_ptr(),
             reference_slot_count: u32::try_from(references.len()).expect("at most 17 slots"),

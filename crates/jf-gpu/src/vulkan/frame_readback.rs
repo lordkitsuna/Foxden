@@ -1,5 +1,5 @@
-//! `FrameReadback`: copies a decoded NV12 image to the host on the
-//! general queue.
+//! `FrameReadback`: copies a decoded two-plane 4:2:0 image (NV12 or
+//! P010) to the host on the general queue.
 
 use vulkanalia::vk;
 
@@ -7,10 +7,19 @@ use crate::gpu_error::GpuError;
 use crate::nv12_frame::Nv12Frame;
 use crate::vulkan::gpu_buffer::GpuBuffer;
 use crate::vulkan::one_time_commands::OneTimeCommands;
+use crate::vulkan::picture_format::PictureFormat;
 use crate::vulkan::video_device::VideoDevice;
 use crate::vulkan::vulkan_barrier;
 use crate::vulkan::vulkan_barrier::LayoutChange;
 use crate::vulkan::vulkan_barrier::Scope;
+
+/// The two planes of a picture as bytes, rows without padding.
+pub(crate) struct FramePlanes {
+    /// `width * height` samples.
+    pub(crate) luma: Vec<u8>,
+    /// `width * height / 2` samples: Cb and Cr alternate.
+    pub(crate) chroma: Vec<u8>,
+}
 
 pub(crate) struct FrameReadback<'device> {
     device: &'device VideoDevice,
@@ -28,15 +37,33 @@ impl<'device> FrameReadback<'device> {
         })
     }
 
-    /// Reads `image` (of `extent`, in `layout`, which it is left in) and
-    /// waits.
+    /// Reads the NV12 `image` (of `extent`, in `layout`, which it is left
+    /// in) and waits.
     pub(crate) fn read(
         &mut self,
         image: vk::Image,
         layout: vk::ImageLayout,
         extent: vk::Extent2D,
     ) -> Result<Nv12Frame, GpuError> {
-        let luma_size = extent.width as usize * extent.height as usize;
+        let planes = self.read_planes(image, layout, extent, PictureFormat::Nv12)?;
+        Ok(Nv12Frame {
+            width: extent.width,
+            height: extent.height,
+            luma: planes.luma,
+            chroma: planes.chroma,
+        })
+    }
+
+    /// Reads `image` (of `extent` in `format`, in `layout`, which it is
+    /// left in) and waits.
+    pub(crate) fn read_planes(
+        &mut self,
+        image: vk::Image,
+        layout: vk::ImageLayout,
+        extent: vk::Extent2D,
+        format: PictureFormat,
+    ) -> Result<FramePlanes, GpuError> {
+        let luma_size = extent.width as usize * extent.height as usize * format.sample_bytes();
         let size = luma_size + luma_size / 2;
         let buffer = match self.buffer.take() {
             Some(buffer) if buffer.size() >= size => buffer,
@@ -51,6 +78,7 @@ impl<'device> FrameReadback<'device> {
             image,
             layout,
             extent,
+            luma_size as vk::DeviceSize,
             buffer.buffer(),
         );
         let submitted = self.commands.submit_and_wait();
@@ -59,9 +87,7 @@ impl<'device> FrameReadback<'device> {
         // SAFETY: the copy into the buffer was waited for and nothing else
         // uses it.
         let bytes = unsafe { buffer.bytes() };
-        Ok(Nv12Frame {
-            width: extent.width,
-            height: extent.height,
+        Ok(FramePlanes {
             luma: bytes[..luma_size].to_vec(),
             chroma: bytes[luma_size..size].to_vec(),
         })
@@ -69,13 +95,15 @@ impl<'device> FrameReadback<'device> {
 }
 
 /// Layout to transfer, both planes into `buffer` (luma, then the
-/// interleaved chroma), layout back, and the copy made visible to the host.
+/// interleaved chroma at `luma_size`), layout back, and the copy made
+/// visible to the host.
 fn record_copy(
     device: &VideoDevice,
     command_buffer: vk::CommandBuffer,
     image: vk::Image,
     layout: vk::ImageLayout,
     extent: vk::Extent2D,
+    luma_size: vk::DeviceSize,
     buffer: vk::Buffer,
 ) {
     use vulkanalia::vk::DeviceV1_0;
@@ -106,7 +134,6 @@ fn record_copy(
         .src_access_mask(vk::AccessFlags2::TRANSFER_WRITE)
         .dst_stage_mask(vk::PipelineStageFlags2::HOST)
         .dst_access_mask(vk::AccessFlags2::HOST_READ)];
-    let luma_size = vk::DeviceSize::from(extent.width) * vk::DeviceSize::from(extent.height);
     let regions = [
         plane_copy(
             vk::ImageAspectFlags::PLANE_0,

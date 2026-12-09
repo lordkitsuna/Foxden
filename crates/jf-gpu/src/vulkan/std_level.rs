@@ -46,6 +46,17 @@ pub(crate) fn h264_idc(level_idc: u8) -> video::StdVideoH264LevelIdc {
     video::StdVideoH264LevelIdc(i32::try_from(position).unwrap_or(0))
 }
 
+/// The std level for a profile-tier-level's `general_level_idc` (thirty
+/// times the level).
+pub(crate) fn hevc_idc(level_idc: u8) -> video::StdVideoH265LevelIdc {
+    let wanted = (level_idc / 30, level_idc % 30 / 3);
+    let position = HEVC.iter().position(|&level| level == wanted);
+    // An unknown level asks for the highest; the parser accepts only the
+    // levels in the table.
+    let position = position.unwrap_or(HEVC.len() - 1);
+    video::StdVideoH265LevelIdc(i32::try_from(position).unwrap_or(0))
+}
+
 pub(crate) fn h264(level: video::StdVideoH264LevelIdc) -> Option<CodecLevel> {
     from_table(&H264, level.0)
 }

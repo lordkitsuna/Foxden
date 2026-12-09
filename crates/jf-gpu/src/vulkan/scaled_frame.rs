@@ -8,6 +8,7 @@ use crate::nv12_frame::Nv12Frame;
 use crate::vulkan::frame_readback::FrameReadback;
 use crate::vulkan::gpu_image::GpuImage;
 use crate::vulkan::gpu_image::ImageSpec;
+use crate::vulkan::picture_format::PictureFormat;
 use crate::vulkan::placebo_stage::PlaceboStage;
 
 /// The image a `ScaledFrame` renders into.
@@ -82,6 +83,7 @@ impl<'stage> ScaledFrame<'stage> {
         let image = GpuImage::new(
             device,
             &ImageSpec {
+                format: PictureFormat::Nv12,
                 extent,
                 layers: 1,
                 usage,

@@ -4,6 +4,8 @@
 use vulkanalia::vk;
 use vulkanalia::vk::video;
 
+use crate::vulkan::picture_format::PictureFormat;
+
 /// `VkVideoProfileInfoKHR` → a codec profile structure `C`, and a
 /// one-entry `VkVideoProfileListInfoKHR` for images and buffers.
 pub(crate) struct VideoProfile<C> {
@@ -24,7 +26,25 @@ impl VideoProfile<vk::VideoDecodeH264ProfileInfoKHR> {
             picture_layout: vk::VideoDecodeH264PictureLayoutFlagsKHR::PROGRESSIVE,
             ..Default::default()
         };
-        Self::new(codec, vk::VideoCodecOperationFlagsKHR::DECODE_H264)
+        Self::new(
+            codec,
+            vk::VideoCodecOperationFlagsKHR::DECODE_H264,
+            PictureFormat::Nv12,
+        )
+    }
+}
+
+impl VideoProfile<vk::VideoDecodeH265ProfileInfoKHR> {
+    /// HEVC decode, 4:2:0 in `format`, for `profile_idc`.
+    pub(crate) fn h265_decode(
+        profile_idc: video::StdVideoH265ProfileIdc,
+        format: PictureFormat,
+    ) -> Self {
+        let codec = vk::VideoDecodeH265ProfileInfoKHR {
+            std_profile_idc: profile_idc,
+            ..Default::default()
+        };
+        Self::new(codec, vk::VideoCodecOperationFlagsKHR::DECODE_H265, format)
     }
 }
 
@@ -35,19 +55,23 @@ impl VideoProfile<vk::VideoEncodeH264ProfileInfoKHR> {
             std_profile_idc: profile_idc,
             ..Default::default()
         };
-        Self::new(codec, vk::VideoCodecOperationFlagsKHR::ENCODE_H264)
+        Self::new(
+            codec,
+            vk::VideoCodecOperationFlagsKHR::ENCODE_H264,
+            PictureFormat::Nv12,
+        )
     }
 }
 
 impl<C> VideoProfile<C> {
-    fn new(codec: C, operation: vk::VideoCodecOperationFlagsKHR) -> Self {
+    fn new(codec: C, operation: vk::VideoCodecOperationFlagsKHR, format: PictureFormat) -> Self {
         let mut chain = Box::new(Chain {
             codec,
             profile: vk::VideoProfileInfoKHR {
                 video_codec_operation: operation,
                 chroma_subsampling: vk::VideoChromaSubsamplingFlagsKHR::_420,
-                luma_bit_depth: vk::VideoComponentBitDepthFlagsKHR::_8,
-                chroma_bit_depth: vk::VideoComponentBitDepthFlagsKHR::_8,
+                luma_bit_depth: format.component_depth(),
+                chroma_bit_depth: format.component_depth(),
                 ..Default::default()
             },
             list: vk::VideoProfileListInfoKHR {

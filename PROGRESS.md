@@ -755,13 +755,18 @@ reference picture sets, DPB and output order over cros-codecs' parser;
 RASL pictures of the starting IRAP picture skipped; 4:2:0 at 8 or 10
 bits). `DpbSlot` and `PictureId` moved to the crate root, re-exported
 by both codec modules.
+P16.6b decodes HEVC on the GPU (ADR 0049): `jf_gpu::HevcDecoder`, Main
+to NV12 and Main 10 to P010, read back as `DecodedFrame`
+(`Nv12Frame`/`P010Frame`); the codec-independent half of both decoders
+is `vulkan::decode_session::DecodeSession`. Every HEVC fixture decodes
+bit-exact against jellyfin-ffmpeg.
 
 ## Next
-P16.6b, the Vulkan HEVC decoder: a decode session and parameters
-object (VPS/SPS/PPS std structures) following `HevcStream`'s events,
-NV12 output for Main and P010 for Main 10, each frame compared with
-jellyfin-ffmpeg's decode (`testdata/video/*.framemd5`). Then P16.6c,
-GPU transcodes from HEVC sources.
+P16.6c, GPU transcodes from HEVC sources: `GpuTranscode` takes HEVC
+input (`HevcStream` + `HevcDecoder`), the libplacebo stage takes P010
+pictures (10-bit SDR down to the 8-bit H.264 output; HDR sources stay
+on ffmpeg until P16.7's tone mapping), and the backend chain accepts
+HEVC jobs the device can decode.
 Phase 16 runs on the user's Arch Linux laptop (AMD
 APU) in a terminal session there (one session at a time on `main`;
 docs/dev-environment.md, "Laptop").

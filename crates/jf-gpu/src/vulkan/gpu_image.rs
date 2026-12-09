@@ -1,11 +1,12 @@
-//! `GpuImage`: a 2D NV12 image (or array of them) with its own memory
-//! and a view.
+//! `GpuImage`: a 2D multi-planar image (or array of them) with its own
+//! memory and a view.
 
 use vulkanalia::vk;
 use vulkanalia::vk::Handle;
 
 use crate::gpu_error::GpuError;
 use crate::vulkan::gpu_memory;
+use crate::vulkan::picture_format::PictureFormat;
 use crate::vulkan::video_device::VideoDevice;
 
 /// The format of decoded 8-bit 4:2:0 pictures.
@@ -13,6 +14,8 @@ pub(crate) const NV12: vk::Format = vk::Format::G8_B8R8_2PLANE_420_UNORM;
 
 /// What a `GpuImage` is made for.
 pub(crate) struct ImageSpec<'a> {
+    /// NV12, or P010 for 10-bit pictures.
+    pub(crate) format: PictureFormat,
     pub(crate) extent: vk::Extent2D,
     /// Array layers (an encode DPB keeps one picture per layer).
     pub(crate) layers: u32,
@@ -23,12 +26,12 @@ pub(crate) struct ImageSpec<'a> {
     /// The video profiles it serves (video images only).
     pub(crate) profiles: Option<&'a vk::VideoProfileListInfoKHR>,
     /// The usage of its view, made only for video coding (a sampled or
-    /// storage view of NV12 would need a YCbCr conversion; libplacebo
+    /// storage view of a multi-planar format would need a YCbCr conversion; libplacebo
     /// makes plane views of its own). `None`: no view.
     pub(crate) view_usage: Option<vk::ImageUsageFlags>,
 }
 
-/// An NV12 image in device-local memory, with a view of all of it.
+/// An image in device-local memory, with a view of all of it.
 pub(crate) struct GpuImage<'device> {
     device: &'device VideoDevice,
     image: vk::Image,
@@ -50,7 +53,7 @@ impl<'device> GpuImage<'device> {
                 .map_or(std::ptr::null(), |profiles| (&raw const *profiles).cast()),
             flags: spec.flags,
             image_type: vk::ImageType::_2D,
-            format: NV12,
+            format: spec.format.format(),
             extent: vk::Extent3D {
                 width: spec.extent.width,
                 height: spec.extent.height,
@@ -94,7 +97,7 @@ impl<'device> GpuImage<'device> {
         unsafe { raw.bind_image_memory(image, this.memory, 0) }
             .map_err(|code| GpuError::vulkan("vkBindImageMemory", code))?;
         if let Some(usage) = spec.view_usage {
-            this.view = create_view(device, image, spec.layers, usage)?;
+            this.view = create_view(device, image, spec, usage)?;
         }
         Ok(this)
     }
@@ -109,12 +112,12 @@ impl<'device> GpuImage<'device> {
     }
 }
 
-/// A view of all of a bound NV12 `image` (of `layers` layers), used only
-/// for `usage`.
+/// A view of all of a bound `image` made for `spec`, used only for
+/// `usage`.
 fn create_view(
     device: &VideoDevice,
     image: vk::Image,
-    layers: u32,
+    spec: &ImageSpec<'_>,
     usage: vk::ImageUsageFlags,
 ) -> Result<vk::ImageView, GpuError> {
     use vulkanalia::vk::DeviceV1_0;
@@ -126,12 +129,12 @@ fn create_view(
     let info = vk::ImageViewCreateInfo {
         next: (&raw const view_usage).cast(),
         image,
-        view_type: if layers > 1 {
+        view_type: if spec.layers > 1 {
             vk::ImageViewType::_2D_ARRAY
         } else {
             vk::ImageViewType::_2D
         },
-        format: NV12,
+        format: spec.format.format(),
         subresource_range: color_range(),
         ..Default::default()
     };

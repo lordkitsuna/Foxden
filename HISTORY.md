@@ -4628,3 +4628,19 @@ commit hashes here; `git log --oneline` has them.
   slot is overwritten before output, every reference is in its slot,
   decoding from a later CRA picture skips its leading pictures.
 
+## P16.6b Vulkan HEVC decode (jf-gpu)
+- `jf_gpu::HevcDecoder` (ADR 0049): Main to NV12, Main 10 to P010,
+  parameters object from VPS/SPS/PPS std structures
+  (`vulkan::std_h265_vps`, `std_h265_sps`, `std_h265_pps`,
+  `std_h265_common`; explicit short-term sets, default scaling lists when
+  the SPS sends none), per-picture info in `vulkan::h265_decode_info`.
+- `vulkan::decode_session::DecodeSession`: session, images, bitstream,
+  submission and readback shared by `H264Decoder` and `HevcDecoder`;
+  `PictureFormat` (NV12, P010) for images, profiles, capability checks
+  and readback.
+- `DecodedFrame`, `P010Frame` (public), `to_planar` as `yuv420p10le`.
+- Fixture `hevc_scaling_lists` (default lists); tests: every HEVC
+  fixture bit-exact against jellyfin-ffmpeg, Main 10 as P010, a stream
+  cut at a CRA picture equal to the full decode's tail. The framemd5 and
+  NAL helpers moved to the tests' `common`.
+

@@ -4,32 +4,8 @@
 use jf_gpu::H264Decoder;
 use jf_gpu::h264::H264Stream;
 use jf_gpu::h264::StreamEvent;
-use md5::Digest;
-use md5::Md5;
 
 use crate::common;
-
-/// The MD5s of ffmpeg's output frames, in output order.
-fn expected_checksums(name: &str) -> Vec<String> {
-    let text = std::fs::read_to_string(common::fixture(name, "framemd5")).expect("fixture md5");
-    let mut checksums = Vec::new();
-    for line in text.lines() {
-        if line.starts_with('#') {
-            continue;
-        }
-        let checksum = line.rsplit(',').next().expect("a checksum column");
-        checksums.push(checksum.trim().to_owned());
-    }
-    checksums
-}
-
-fn hex(bytes: &[u8]) -> String {
-    let mut text = String::with_capacity(bytes.len() * 2);
-    for byte in bytes {
-        text.push_str(&format!("{byte:02x}"));
-    }
-    text
-}
 
 /// Decodes `name` on the GPU and checks every output frame.
 fn check_decode(name: &str) {
@@ -42,7 +18,7 @@ fn check_decode(name: &str) {
     stream.finish().expect("the stream ends");
     let slot_count = stream.slot_count().expect("a sequence");
 
-    let expected = expected_checksums(name);
+    let expected = common::frame_checksums(name);
     let mut decoder: Option<H264Decoder<'_>> = None;
     let mut visible = None;
     let mut actual = Vec::new();
@@ -66,7 +42,7 @@ fn check_decode(name: &str) {
                 let decoder = decoder.as_mut().expect("a picture was decoded first");
                 let frame = decoder.read_output(slot).expect("the frame reads back");
                 let planar = frame.to_planar(visible.expect("a picture was decoded first"));
-                actual.push(hex(&Md5::digest(&planar)));
+                actual.push(common::md5_hex(&planar));
             }
         }
     }

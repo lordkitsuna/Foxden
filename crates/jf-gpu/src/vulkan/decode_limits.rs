@@ -3,7 +3,7 @@
 use vulkanalia::vk;
 
 use crate::gpu_error::GpuError;
-use crate::vulkan::gpu_image;
+use crate::vulkan::picture_format::PictureFormat;
 use crate::vulkan::video_device::VideoDevice;
 use crate::vulkan::video_profile::VideoProfile;
 
@@ -42,19 +42,23 @@ impl DecodeLimits {
         Ok(())
     }
 
-    /// The capabilities for `profile`, if NV12 serves as its DPB and
-    /// output format.
-    pub(crate) fn query(
+    /// The capabilities for `profile` (`codec` takes the codec's own
+    /// answer), if `format` serves as its DPB and output format.
+    pub(crate) fn query<P, C>(
         device: &VideoDevice,
-        profile: &VideoProfile<vk::VideoDecodeH264ProfileInfoKHR>,
-    ) -> Result<Self, GpuError> {
+        profile: &VideoProfile<P>,
+        codec: &mut C,
+        format: PictureFormat,
+    ) -> Result<Self, GpuError>
+    where
+        C: vk::Cast<Target = C> + vk::ExtendsVideoCapabilitiesKHR,
+    {
         use vulkanalia::vk::HasBuilder;
         use vulkanalia::vk::KhrVideoQueueExtensionInstanceCommands;
 
-        let mut codec = vk::VideoDecodeH264CapabilitiesKHR::default();
         let mut decode = vk::VideoDecodeCapabilitiesKHR::default();
         let mut capabilities = vk::VideoCapabilitiesKHR::builder()
-            .push_next(&mut codec)
+            .push_next(codec)
             .push_next(&mut decode);
         let instance = device.instance();
         // SAFETY: the profile chain and the answer chain live for the call.
@@ -65,7 +69,7 @@ impl DecodeLimits {
                 &mut capabilities,
             )
         }
-        .map_err(|code| GpuError::NotSupported(format!("this H.264 profile ({code})")))?;
+        .map_err(|code| GpuError::NotSupported(format!("this decode profile ({code})")))?;
         let mut capabilities = *capabilities;
         capabilities.next = std::ptr::null_mut();
         let flags = decode.flags;
@@ -91,9 +95,11 @@ impl DecodeLimits {
             let formats = video_formats(device, &info)?;
             if !formats
                 .iter()
-                .any(|format| format.format == gpu_image::NV12)
+                .any(|offered| offered.format == format.format())
             {
-                return Err(GpuError::NotSupported(format!("NV12 images for {usage:?}")));
+                return Err(GpuError::NotSupported(format!(
+                    "{format:?} images for {usage:?}"
+                )));
             }
         }
         Ok(Self {

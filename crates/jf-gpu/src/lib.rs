@@ -6,6 +6,7 @@
 mod codec_capability;
 mod codec_profile;
 mod decode_error;
+mod decoded_frame;
 mod dpb_slot;
 mod gpu_capabilities;
 mod gpu_error;
@@ -15,6 +16,7 @@ pub mod hevc;
 #[cfg(not(feature = "vulkan"))]
 mod not_built_in;
 mod nv12_frame;
+mod p010_frame;
 mod picture_id;
 mod video_colour;
 #[cfg(feature = "vulkan")]
@@ -28,6 +30,7 @@ pub use codec_profile::CodecDirection;
 pub use codec_profile::CodecProfile;
 pub use codec_profile::VideoCodec;
 pub use decode_error::DecodeError;
+pub use decoded_frame::DecodedFrame;
 pub use gpu_capabilities::GpuCapabilities;
 pub use gpu_error::GpuError;
 pub use h264_encode_settings::FrameRate;
@@ -39,6 +42,7 @@ pub use h264_encode_settings::RateControl;
 pub use not_built_in::probe;
 pub use nv12_frame::Nv12Frame;
 pub use nv12_frame::VisibleRect;
+pub use p010_frame::P010Frame;
 pub use video_colour::ColourPrimaries;
 pub use video_colour::MatrixCoefficients;
 pub use video_colour::TransferCharacteristics;
@@ -49,6 +53,8 @@ pub use vulkan::EncodedFrame;
 pub use vulkan::H264Decoder;
 #[cfg(feature = "vulkan")]
 pub use vulkan::H264Encoder;
+#[cfg(feature = "vulkan")]
+pub use vulkan::HevcDecoder;
 #[cfg(feature = "vulkan")]
 pub use vulkan::PictureKind;
 #[cfg(feature = "vulkan")]

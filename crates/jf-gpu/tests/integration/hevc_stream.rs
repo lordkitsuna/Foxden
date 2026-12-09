@@ -186,56 +186,13 @@ fn chroma_422_is_declined() {
     );
 }
 
-/// A NAL unit of an Annex B stream.
-#[derive(Debug, Clone, Copy)]
-struct NalUnit {
-    /// Where it starts, after its start code.
-    start: usize,
-    /// `nal_unit_type`.
-    kind: u8,
-}
-
-/// Each NAL unit of `data`.
-fn nal_units(data: &[u8]) -> Vec<NalUnit> {
-    let mut units = Vec::new();
-    let mut index = 0;
-    while index + 4 <= data.len() {
-        if data[index..index + 3] == [0, 0, 1] {
-            units.push(NalUnit {
-                start: index + 3,
-                kind: (data[index + 3] >> 1) & 0x3F,
-            });
-            index += 3;
-        } else {
-            index += 1;
-        }
-    }
-    units
-}
-
 #[test]
 fn decoding_from_a_later_cra_skips_its_leading_pictures() {
-    /// `nal_unit_type` of a CRA picture and of RASL pictures.
-    const CRA: u8 = 21;
+    /// `nal_unit_type` of RASL pictures.
     const RASL: [u8; 2] = [8, 9];
     let data = std::fs::read(common::fixture("hevc_open_gop", "hevc")).expect("fixture stream");
-    let units = nal_units(&data);
-    let first_slice = units
-        .iter()
-        .find(|unit| unit.kind < 32)
-        .expect("a slice")
-        .start;
-    let cra = units
-        .iter()
-        .filter(|unit| unit.kind == CRA)
-        .nth(1)
-        .expect("a CRA picture after the first")
-        .start;
-    // The parameter sets, then the stream from the CRA picture (each
-    // picture is one slice segment here).
-    let mut cut = data[..first_slice - 3].to_vec();
-    cut.extend_from_slice(&data[cra - 3..]);
-    let pictures: Vec<u8> = nal_units(&cut)
+    let cut = common::cut_at_second_cra(&data);
+    let pictures: Vec<u8> = common::nal_units(&cut)
         .into_iter()
         .map(|unit| unit.kind)
         .filter(|kind| *kind < 32)

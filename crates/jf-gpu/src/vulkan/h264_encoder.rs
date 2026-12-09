@@ -22,6 +22,7 @@ use crate::vulkan::h264_encode_info::EncodedReference;
 use crate::vulkan::h264_encode_info::H264EncodeInfo;
 use crate::vulkan::h264_encode_info::PictureSetup;
 use crate::vulkan::one_time_commands::OneTimeCommands;
+use crate::vulkan::picture_format::PictureFormat;
 use crate::vulkan::scaled_frame::EncodeUse;
 use crate::vulkan::scaled_frame::FrameSpec;
 use crate::vulkan::scaled_frame::ScaledFrame;
@@ -118,6 +119,7 @@ impl<'device> H264Encoder<'device> {
         let dpb = GpuImage::new(
             device,
             &ImageSpec {
+                format: PictureFormat::Nv12,
                 extent,
                 layers: u32::from(DPB_SLOTS),
                 usage: vk::ImageUsageFlags::VIDEO_ENCODE_DPB_KHR,

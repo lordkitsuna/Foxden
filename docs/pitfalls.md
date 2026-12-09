@@ -1338,6 +1338,9 @@ SQL were never affected.
   stripped of them (`encoded_h264::length_prefixed`); each segment's
   encoder writes the same parameter sets as the one that made the init
   segment, since both come from the same settings.
+- Run `scripts/gen-video-fixtures.sh "$JELLYFIN_FFMPEG_DIR"`: the
+  framemd5 oracles must come from jellyfin-ffmpeg, and without the
+  argument (the ffmpeg on `PATH`) a libx265 clip came out empty once.
 - x265 turns open GOP on by default: keyframes after the first are CRA
   pictures with RASL leading pictures unless `open-gop=0`; with few
   B-frames and short GOPs it may place no leading pictures at all (the

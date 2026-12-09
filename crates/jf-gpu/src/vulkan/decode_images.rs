@@ -8,6 +8,7 @@ use crate::gpu_error::GpuError;
 use crate::vulkan::decode_limits::OutputMode;
 use crate::vulkan::gpu_image::GpuImage;
 use crate::vulkan::gpu_image::ImageSpec;
+use crate::vulkan::picture_format::PictureFormat;
 use crate::vulkan::video_device::VideoDevice;
 
 pub(crate) struct DecodeImages<'device> {
@@ -17,9 +18,11 @@ pub(crate) struct DecodeImages<'device> {
 }
 
 impl<'device> DecodeImages<'device> {
-    /// `slot_count` images of `extent` for the profile list `profiles`.
+    /// `slot_count` images of `extent` in `format` for the profile list
+    /// `profiles`.
     pub(crate) fn new(
         device: &'device VideoDevice,
+        format: PictureFormat,
         extent: vk::Extent2D,
         slot_count: usize,
         output: OutputMode,
@@ -43,6 +46,7 @@ impl<'device> DecodeImages<'device> {
             vk::ImageCreateFlags::MUTABLE_FORMAT | vk::ImageCreateFlags::EXTENDED_USAGE;
         let dpb_spec = if output == OutputMode::InDpb {
             ImageSpec {
+                format,
                 extent,
                 layers: 1,
                 usage: vk::ImageUsageFlags::VIDEO_DECODE_DPB_KHR | readable,
@@ -56,6 +60,7 @@ impl<'device> DecodeImages<'device> {
             }
         } else {
             ImageSpec {
+                format,
                 extent,
                 layers: 1,
                 usage: vk::ImageUsageFlags::VIDEO_DECODE_DPB_KHR,
@@ -72,6 +77,7 @@ impl<'device> DecodeImages<'device> {
         let mut outputs = Vec::new();
         if output == OutputMode::Distinct {
             let output_spec = ImageSpec {
+                format,
                 extent,
                 layers: 1,
                 usage: readable,
