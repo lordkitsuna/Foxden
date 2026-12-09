@@ -1356,8 +1356,8 @@ SQL were never affected.
   NaluType"), which H.265 leaves unspecified and Dolby Vision uses for
   RPUs (62): `HevcStream::push` skips them before parsing. Fixtures made
   with `add-dovi-record.py` carry a record but no RPUs, so they do not
-  show this. Its H.264 parser likewise rejects types 17, 18 and 22..=31,
-  which `H264Stream::push` does not skip yet.
+  show this. Its H.264 parser likewise rejects the reserved and
+  unspecified types 17, 18 and 22..=31; `H264Stream::push` skips them.
 - jellyfin-ffmpeg's `tonemapx` and its libplacebo filter, both at
   BT.2390, differ by about 13 dB (luma PSNR) on the synthetic HDR clips
   (testsrc2 colours up to 10000 cd/m²): `tonemapx` is no reference for

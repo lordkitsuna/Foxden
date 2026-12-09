@@ -4707,3 +4707,9 @@ commit hashes here; `git log --oneline` has them.
   RPU after every slice decodes bit-exact.
 - Fixture `gpu_hevc_dovi_p8_aac.mp4` (the HDR10 clip with a dvvC record,
   `scripts/gen-probe-fixtures.sh`); segment and job tests.
+
+## P16.7 follow-up: H.264 streams with reserved NAL unit types (jf-gpu)
+- `H264Stream::push` skips NAL units of the reserved and unspecified
+  types 17, 18 and 22..=31, which cros-codecs' parser rejected (found in
+  the P16.7c review); test: a stream with a type 30 unit after each slice
+  decodes bit-exact.

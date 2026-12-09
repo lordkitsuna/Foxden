@@ -9,12 +9,18 @@ use crate::common;
 
 /// Decodes `name` on the GPU and checks every output frame.
 fn check_decode(name: &str) {
+    let data = std::fs::read(common::fixture(name, "h264")).expect("fixture stream");
+    check_stream(name, &data);
+}
+
+/// Decodes `data`, a form of `name`, on the GPU and checks every output
+/// frame against `name`'s.
+fn check_stream(name: &str, data: &[u8]) {
     let Some(device) = common::video_device() else {
         return;
     };
-    let data = std::fs::read(common::fixture(name, "h264")).expect("fixture stream");
     let mut stream = H264Stream::new();
-    stream.push(0, &data).expect("the stream parses");
+    stream.push(0, data).expect("the stream parses");
     stream.finish().expect("the stream ends");
     let slot_count = stream.slot_count().expect("a sequence");
 
@@ -54,6 +60,28 @@ fn check_decode(name: &str) {
             "{name}: frame {index} differs from ffmpeg's"
         );
     }
+}
+
+#[test]
+fn reserved_and_unspecified_units_are_skipped() {
+    /// A NAL unit of the unspecified type 30.
+    const UNSPECIFIED: [u8; 6] = [0, 0, 1, 30, 0x19, 0x80];
+    let name = "h264_high_bframes";
+    let data = std::fs::read(common::fixture(name, "h264")).expect("fixture stream");
+    let units = common::nal_units(&data);
+    let mut with_units = Vec::with_capacity(data.len() + units.len() * UNSPECIFIED.len());
+    for (index, unit) in units.iter().enumerate() {
+        let start = if index == 0 { 0 } else { unit.start - 3 };
+        let end = units
+            .get(index + 1)
+            .map_or(data.len(), |next| next.start - 3);
+        with_units.extend_from_slice(&data[start..end]);
+        // H.264's `nal_unit_type`: 1 and 5 are slices.
+        if matches!(data[unit.start] & 0x1F, 1 | 5) {
+            with_units.extend_from_slice(&UNSPECIFIED);
+        }
+    }
+    check_stream(name, &with_units);
 }
 
 #[test]
