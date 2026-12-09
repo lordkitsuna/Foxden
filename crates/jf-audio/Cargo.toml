@@ -13,5 +13,6 @@ workspace = true
 opus-pure = { workspace = true }
 oxideav-ac3 = { workspace = true }
 oxideav-core = { workspace = true }
+oxideav-dts = { workspace = true }
 symphonia = { workspace = true }
 thiserror = { workspace = true }

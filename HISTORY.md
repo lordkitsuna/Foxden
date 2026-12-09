@@ -4380,3 +4380,11 @@ commit hashes here; `git log --oneline` has them.
   random dither each puts in zero-bit mantissas; measured flat across the
   spectrum while the undithered LFE matches at 108 dB (ADR 0040 notes).
   Every clip passes (33-84 dB): both decoders enabled.
+
+## P17.3b DTS core decoder
+- `OxideavDecoder` gains DTS through `oxideav-dts` 0.0.3 (MIT): planar
+  32-bit samples scaled by 2^-31, channels moved from the core's order
+  to ffmpeg's by the frame header's AMODE (`channel_order::dts_offsets`).
+- The DTS clips pass at 97-121 dB against jellyfin-ffmpeg: enabled.
+  DTS-HD extensions are not decoded (the core is); no DTS-HD clip exists
+  to check. P17.3 is done.

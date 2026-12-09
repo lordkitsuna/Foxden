@@ -1507,7 +1507,7 @@ TrueHD decoder, gated on the harness like every other codec.
   DTS-HD MA is transcoded from its embedded core). Split:
   - P17.3a AC-3 and E-AC-3 with `oxideav-ac3`.
   - P17.3b DTS core with `oxideav-dts` (DTS-HD streams decoded from their
-    core, as jellyfin-ffmpeg's decode is compared with the whole stream).
+    core; no DTS-HD clip, as jellyfin-ffmpeg cannot make one).
 - P17.4 Encoders: Opus (`unsafe-libopus` now; switch to `opus-pure` if it passes
   the harness), FLAC (`flacenc`).
 - P17.5 AAC-LC encoder (`oxideav-aac`), gated on the harness.

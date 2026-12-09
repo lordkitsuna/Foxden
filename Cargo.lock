@@ -2054,6 +2054,7 @@ dependencies = [
  "opus-pure",
  "oxideav-ac3",
  "oxideav-core",
+ "oxideav-dts",
  "symphonia",
  "thiserror 2.0.21",
 ]
@@ -2980,6 +2981,15 @@ dependencies = [
  "bytemuck",
  "serde_json",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "oxideav-dts"
+version = "0.0.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a7351b0d85ce68696be0a92412468f371fcab12787aa18b66334629d067a029b"
+dependencies = [
+ "oxideav-core",
 ]
 
 [[package]]

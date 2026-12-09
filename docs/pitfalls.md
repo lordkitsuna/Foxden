@@ -1209,4 +1209,11 @@ SQL were never affected.
   count; the wrapper derives it from the bytes per frame. Dither makes it
   differ from ffmpeg by flat noise (ADR 0040 notes): 33 to 38 dB on the
   noisy clips, 67 to 83 dB on the probe fixtures' tones.
+- DTS (`oxideav-dts` through `OxideavDecoder`): planar `i32` samples on
+  a 32-bit scale (divide by 2^31, not 2^23), channels in the core's order
+  (C, L, R, SL, SR, then LFE as one more plane); the wrapper reads AMODE
+  from the packet's frame header and sorts the channels by ffmpeg's mask
+  order (`channel_order::dts_offsets`). DTS-HD extensions are ignored, so
+  a DTS-HD MA stream decodes as its lossy core; there is no DTS-HD clip
+  to check that (jellyfin-ffmpeg cannot encode one).
 

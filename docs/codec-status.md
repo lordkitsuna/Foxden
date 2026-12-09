@@ -16,7 +16,7 @@ cases pass; "none" means no native codec yet.
 | aac | enabled | none |
 | ac3 | enabled | untested |
 | eac3 | enabled | untested |
-| dts | none | untested |
+| dts | enabled | untested |
 | truehd | none | untested |
 | mlp | none | untested |
 | flac | enabled | none |
@@ -37,7 +37,7 @@ length are in frames (ours against jellyfin-ffmpeg's).
 | aac_lc_stereo.mka | 0 | aac | passes | 0 | 0 | 127.6 dB |
 | ac3_51.mka | 0 | ac3 | passes | 0 | 0 | 33.5 dB |
 | alac_stereo_16bit.mka | 0 | alac | passes | 0 | 0 | bit-exact |
-| dts_51.mka | 0 | dts | no native decoder | | | |
+| dts_51.mka | 0 | dts | passes | 0 | 0 | 99.8 dB |
 | eac3_stereo.mka | 0 | eac3 | passes | 0 | 0 | 38.2 dB |
 | flac_51_24bit.mka | 0 | flac | passes | 0 | 0 | bit-exact |
 | flac_stereo_16bit.mka | 0 | flac | passes | 0 | 0 | bit-exact |
@@ -58,8 +58,8 @@ length are in frames (ours against jellyfin-ffmpeg's).
 | alac_stereo.mka | 0 | alac | passes | 0 | 0 | bit-exact |
 | av1_opus.mp4 | 1 | opus | passes | 312 | 312 | 80.5 dB |
 | covr.m4a | 0 | aac | passes | 1024 | 1024 | 135.9 dB |
-| dts_51.mka | 0 | dts | no native decoder | | | |
-| dts_stereo.mka | 0 | dts | no native decoder | | | |
+| dts_51.mka | 0 | dts | passes | 0 | 0 | 96.8 dB |
+| dts_stereo.mka | 0 | dts | passes | 0 | 0 | 120.7 dB |
 | eac3_51.mp4 | 0 | eac3 | passes | 256 | 256 | 73.8 dB |
 | eac3_stereo.mka | 0 | eac3 | passes | 0 | 0 | 83.5 dB |
 | edge_blocks.mkv | 0 | pcm_s16le | passes | 0 | 0 | bit-exact |
