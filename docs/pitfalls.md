@@ -1530,3 +1530,16 @@ SQL were never affected.
   HLS Jellyfin passes `-ac` even after a downmix `pan`, where it changes
   nothing.
 
+## Resampling (jf-audio `Resampler`, P17.7b)
+- jellyfin-ffmpeg resamples float audio with x86 SIMD that sums the
+  taps in another order than swresample's C code: compare with the C
+  path (`-cpuflags 0`) for bit-exactness, with a tolerance otherwise
+  (1-2 float ulps).
+- swresample's flush reflects the end before checking whether enough
+  input came to start: an input shorter than the filter still gives
+  output once the reflection makes up the difference (30 frames at
+  44.1 kHz do, 20 do not).
+- The float build's linear interpolation mixes precisions:
+  `val += (v2 - val) * inv_src_incr * frac` takes a float difference,
+  multiplies in double and rounds back to float.
+

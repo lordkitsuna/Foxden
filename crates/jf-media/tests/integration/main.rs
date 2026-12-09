@@ -22,6 +22,7 @@ mod master_playlist;
 mod pgs_decoding;
 mod pgs_script;
 mod remux_segments;
+mod resampling;
 mod sample_entries;
 mod season_segments;
 mod segment_workers;

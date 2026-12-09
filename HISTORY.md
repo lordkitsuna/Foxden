@@ -5020,3 +5020,13 @@ commit hashes here; `git log --oneline` has them.
   eleven layouts with and without the boost, and plain rematrices)
   through jellyfin-ffmpeg on f32 input: all bit-exact.
 
+## P17.7b Sample-rate conversion (jf-audio)
+- jf-audio `Resampler`: a port of swresample's default resampler
+  (Kaiser-windowed sinc, beta 9, 32 taps at a 0.97 cutoff and more when
+  downsampling, 1024 phases or the exact ratio's numerator, linear
+  interpolation between phases when the ratio needs it), with its
+  mirrored start and reflected end, fed in any chunk sizes.
+- `resampling` (jf-media) converts the harness signal between eleven
+  rate pairs at five lengths (short ones included) and compares with
+  jellyfin-ffmpeg's `-ar`: bit-exact with swresample's C code
+  (`-cpuflags 0`) and within 2.4e-7 of its default SIMD code.
