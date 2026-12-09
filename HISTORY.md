@@ -4854,3 +4854,17 @@ commit hashes here; `git log --oneline` has them.
   burns them. Test `gpu_jobs::burnt_in_subtitles_are_declined`.
 - PLAN: P16.10 split into a-e (PGS and VobSub decoding, libplacebo
   overlays, burn-in on the GPU path, text through P17.6).
+
+## P16.10a PGS decoding (jf-media)
+- `subtitles::pgs_decoder::PgsDecoder` ports ffmpeg 7.1's `pgssubdec.c`
+  (ADR 0057) into `subtitles::subtitle_picture::SubtitlePicture`s:
+  RGBA bitmaps placed on the presentation canvas, shown until the next
+  picture. Damaged input follows ffmpeg without `explode`: stale palette
+  slots across epochs, unchecked reads past segment ends, ENOMEM for
+  impossible object lengths.
+- Test `pgs_decoding`: hand-made `.sup` files against jellyfin-ffmpeg's
+  overlay on black, every frame within 1, at four canvas sizes around
+  the BT.601/709 switch and with a damaged script; fed a segment or a
+  display set per packet.
+- ffmpeg 7.1 sources read: `pgssubdec.c`, libavutil `colorspace.h`,
+  `imgutils.c`, `mem.c`, libavcodec `utils.c`.

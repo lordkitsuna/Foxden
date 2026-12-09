@@ -15,6 +15,7 @@ mod gpu_jobs;
 mod gpu_segments;
 mod hdr_copies;
 mod master_playlist;
+mod pgs_decoding;
 mod remux_segments;
 mod sample_entries;
 mod season_segments;

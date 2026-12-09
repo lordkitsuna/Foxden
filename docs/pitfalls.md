@@ -850,6 +850,13 @@ SQL were never affected.
   `FFmpeg:probesize` (1G), Jellyfin's startup-configuration defaults;
   disc folders (`VideoType` DVD/Blu-ray concat inputs) are not built yet.
 - Not yet: 3D frame packing scale filters.
+- Flaky under load (seen 2026-12-09): jf-api's
+  `progressive_transcodes::adaptive_presets_start_slower_and_learn`
+  waits 5 s for the encoder speed to be learned and failed once while
+  GPU and ffmpeg tests ran alongside the full checks; it passes alone.
+- The ffmpeg CLI starts every input at its own first time: a `.sup`
+  whose first display set is at 0.5 s shows it at 0 s against a lavfi
+  source. Tests start such files with an empty display set at 0.
 - Flaky (seen 2026-12-08): jf-api's `burn_in::picture_subtitles_are_burnt_in`
   fails in a full `cargo test --workspace` run on the 2-core container
   (the sidecar's second event drawn two frames, 1/6 s, earlier than the
