@@ -74,6 +74,7 @@ fn check_renders(name: &str, rendering: &Rendering, mut check: impl FnMut(&Nv12F
                         &decoder.output_image(slot).expect("the slot exists"),
                         visible,
                         PictureColour::from(rendering.colour),
+                        None,
                         target,
                         rendering.target_colour,
                     )
@@ -313,6 +314,7 @@ fn ten_bit_pictures_render_to_8_bits() {
                         &decoder.output_image(slot).expect("the slot exists"),
                         visible,
                         PictureColour::from(VideoColour::BT709),
+                        None,
                         target,
                         VideoColour::BT709,
                     )
@@ -405,6 +407,7 @@ fn tone_map_hdr10(algorithm: ToneMapAlgorithm, metadata: Metadata) -> Option<Ton
                         &decoder.output_image(slot).expect("the slot exists"),
                         visible,
                         colour,
+                        None,
                         target,
                         VideoColour::BT709,
                     )

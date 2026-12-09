@@ -4,6 +4,7 @@ mod av1_decode;
 mod av1_stream;
 mod common;
 mod device_probe;
+mod film_grain;
 mod h264_decode;
 mod h264_encode;
 mod h264_stream;

@@ -1352,6 +1352,11 @@ SQL were never affected.
   system libplacebo (`ldd`), and generate its references with that
   (ADR 0050). Jellyfin's `upscaler=none:downscaler=none` also changes
   chroma at sharp edges against the stage's default scalers.
+- SVT-AV1's `film-grain` on a clean source (testsrc2) gives grain too
+  faint to test against (about 52 dB without it); `av1_heavy_grain`
+  adds noise to the source first (`-vf noise`), which SVT-AV1 models.
+- The libplacebo stage smooths chroma film grain (chroma goes up to full
+  size and back down through filters): compare grain on luma.
 - `Mp4Demuxer::seek`: a seek landing on the lead track's first sample
   (any time before its second keyframe) must rewind the other tracks to
   their first sample; placing them by decode time skips AAC's priming

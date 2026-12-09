@@ -11,6 +11,7 @@ use parking_lot::Mutex;
 use vulkanalia::vk;
 use vulkanalia::vk::Handle;
 
+use crate::film_grain::FilmGrain;
 use crate::gpu_error::GpuError;
 use crate::nv12_frame::VisibleRect;
 use crate::picture_colour::PictureColour;
@@ -20,6 +21,7 @@ use crate::vulkan::decoded_image::DecodedImage;
 use crate::vulkan::h264_encoder::H264Encoder;
 use crate::vulkan::picture_format::PictureFormat;
 use crate::vulkan::placebo_colour;
+use crate::vulkan::placebo_film_grain;
 use crate::vulkan::scaled_frame::FrameSpec;
 use crate::vulkan::scaled_frame::ScaledFrame;
 use crate::vulkan::timeline_semaphore::TimelineSemaphore;
@@ -158,7 +160,7 @@ impl<'device> PlaceboStage<'device> {
     /// Renders the `visible` part of the decoded picture `image`, in
     /// `colour`, onto all of `target` in `target_colour`: scaled, its
     /// colours converted (libplacebo's default quality, dithered; HDR
-    /// tone mapped as `set_tone_mapping` says).
+    /// tone mapped as `set_tone_mapping` says), `film_grain` added.
     ///
     /// # Errors
     /// libplacebo fails (it logs why), or a Vulkan call fails.
@@ -167,19 +169,18 @@ impl<'device> PlaceboStage<'device> {
         image: &DecodedImage<'_>,
         visible: VisibleRect,
         colour: PictureColour,
+        film_grain: Option<&FilmGrain>,
         target: &mut ScaledFrame<'_>,
         target_colour: VideoColour,
     ) -> Result<(), GpuError> {
         let source = &image.source;
         let source_texture = self.wrap(source)?;
-        let result = self.render_wrapped(
-            source,
-            source_texture,
-            visible,
-            colour,
-            target,
-            target_colour,
-        );
+        let mut source_frame = frame(source_texture, source.format, colour, rect(visible));
+        if let Some(grain) = film_grain {
+            source_frame.film_grain = placebo_film_grain::data(grain);
+        }
+        let result =
+            self.render_wrapped(source, source_texture, &source_frame, target, target_colour);
         let mut texture = source_texture;
         // SAFETY: the GPU is done with the texture: `render_wrapped`
         // waited for the semaphore or, on any failure after the release,
@@ -193,8 +194,7 @@ impl<'device> PlaceboStage<'device> {
         &self,
         source: &SourceImage,
         source_texture: ffi::pl_tex,
-        visible: VisibleRect,
-        colour: PictureColour,
+        source_frame: &ffi::pl_frame,
         target: &mut ScaledFrame<'_>,
         target_colour: VideoColour,
     ) -> Result<(), GpuError> {
@@ -206,7 +206,6 @@ impl<'device> PlaceboStage<'device> {
         // Both images are idle: decodes and readbacks wait for the GPU.
         self.release(source_texture, source.layout);
         self.release(target.texture(), target.layout());
-        let source_frame = frame(source_texture, source.format, colour, rect(visible));
         let algorithm = self.tone_mapping.get();
         let colour_map = colour_map_params(algorithm);
         let params = render_params(&colour_map);
@@ -228,7 +227,7 @@ impl<'device> PlaceboStage<'device> {
         let rendered = unsafe {
             ffi::pl_render_image(
                 renderer,
-                &raw const source_frame,
+                source_frame,
                 &raw const target_frame,
                 &raw const params,
             )

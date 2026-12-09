@@ -143,6 +143,14 @@ make_av1 av1_intra_only 96x64 yuv420p lp=1:keyint=8:irefresh-type=1
 make_av1 av1_overlay 96x64 yuv420p lp=1:enable-overlays=1
 # Film grain parameters on every frame.
 make_av1 av1_film_grain 96x64 yuv420p lp=1:film-grain=8
+# Strong grain (SVT-AV1 models the noise added to its source), and its
+# pictures as shown with grain added by libdav1d (the specification's
+# synthesis) for the stage's film grain (P16.8d2): yuv420p, every frame.
+make_av1 av1_heavy_grain 96x64 yuv420p lp=1:film-grain=50 -vf noise=alls=40:allf=t+u
+if [[ ! -e av1_heavy_grain.grain.yuv ]]; then
+    "$ffmpeg" "${common[@]}" -c:v libdav1d -i av1_heavy_grain.obu -pix_fmt yuv420p \
+        -f rawvideo av1_heavy_grain.grain.yuv
+fi
 # Loop restoration (self-guided) at a slow preset.
 make_av1 av1_restoration 128x128 yuv420p lp=1 -preset 2 -crf 50
 

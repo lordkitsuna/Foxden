@@ -116,6 +116,7 @@ fn overlays_decode_bit_exact() {
 #[test]
 fn film_grain_frames_decode_bit_exact_without_grain() {
     check_decode("av1_film_grain");
+    check_decode("av1_heavy_grain");
 }
 
 #[test]

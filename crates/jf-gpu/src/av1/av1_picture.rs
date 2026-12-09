@@ -11,6 +11,7 @@ use cros_codecs::codec::av1::parser::REFS_PER_FRAME;
 use cros_codecs::codec::av1::parser::SequenceHeaderObu;
 
 use crate::dpb_slot::DpbSlot;
+use crate::film_grain::FilmGrain;
 use crate::hdr_metadata::HdrMetadata;
 use crate::picture_id::PictureId;
 
@@ -135,5 +136,8 @@ pub enum StreamEvent {
         slot: DpbSlot,
         /// The timestamp of the temporal unit that shows it.
         timestamp: u64,
+        /// The film grain to add as it is shown (the decoded frame has
+        /// none).
+        film_grain: Option<Box<FilmGrain>>,
     },
 }

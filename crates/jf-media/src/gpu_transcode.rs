@@ -6,6 +6,7 @@ use std::borrow::Cow;
 use std::path::Path;
 
 use jf_gpu::EncodedFrame;
+use jf_gpu::FilmGrain;
 use jf_gpu::GpuError;
 use jf_gpu::H264Encoder;
 use jf_gpu::HdrMetadata;
@@ -13,7 +14,6 @@ use jf_gpu::PictureColour;
 use jf_gpu::PictureKind;
 use jf_gpu::PlaceboStage;
 use jf_gpu::ScaledFrame;
-use jf_gpu::VideoColour;
 use jf_gpu::VideoDevice;
 use jf_gpu::VisibleRect;
 use jf_gpu::h264::DpbSlot;
@@ -317,23 +317,36 @@ struct Pipeline<'stage, 'device> {
 }
 
 impl Pipeline<'_, '_> {
-    /// Renders the picture decoded into `slot`, in `colour`, for the
-    /// encoder (in `target_colour`) and encodes it as `kind` allows.
+    /// Renders the picture decoded into `slot` (in `gpu_encode`'s source
+    /// colours, with `hdr`) with `film_grain` added, for the encoder,
+    /// and encodes it as `kind` allows.
     fn encode(
         &mut self,
         slot: DpbSlot,
         visible: VisibleRect,
-        colour: PictureColour,
-        target_colour: VideoColour,
+        hdr: HdrMetadata,
+        film_grain: Option<&FilmGrain>,
+        gpu_encode: &GpuEncode,
         kind: PictureKind,
     ) -> Result<EncodedFrame, RemuxError> {
+        let colour = PictureColour {
+            description: gpu_encode.source_colour,
+            hdr,
+        };
         let decoder = self
             .decoder
             .as_ref()
             .expect("pictures are output after their decode");
         let image = decoder.output_image(slot).map_err(gpu_error)?;
         self.stage
-            .render(&image, visible, colour, &mut self.frame, target_colour)
+            .render(
+                &image,
+                visible,
+                colour,
+                film_grain,
+                &mut self.frame,
+                gpu_encode.settings.colour,
+            )
             .map_err(gpu_error)?;
         self.encoder
             .encode(&mut self.frame, kind)
@@ -409,12 +422,12 @@ impl Encoding<'_> {
                     hdr = picture.hdr();
                     decoder.decode(&picture).map_err(gpu_error)?;
                 }
-                SourceEvent::Output { slot, timestamp } => {
-                    let packet = usize::try_from(timestamp)
-                        .ok()
-                        .and_then(|position| packets.get(position))
-                        .expect("timestamps are packet positions");
-                    let pts = packet.pts.unwrap_or(0);
+                SourceEvent::Output {
+                    slot,
+                    timestamp,
+                    film_grain,
+                } => {
+                    let pts = packet_pts(packets, timestamp);
                     let ticks = self.input.ticks(pts);
                     if self.window.start.is_some_and(|start| ticks < start) {
                         continue;
@@ -429,12 +442,14 @@ impl Encoding<'_> {
                     } else {
                         PictureKind::Any
                     };
-                    let colour = PictureColour {
-                        description: self.encode.source_colour,
+                    let picture = pipeline.encode(
+                        slot,
+                        visible,
                         hdr,
-                    };
-                    let target_colour = self.encode.settings.colour;
-                    let picture = pipeline.encode(slot, visible, colour, target_colour, kind)?;
+                        film_grain.as_deref(),
+                        self.encode,
+                        kind,
+                    )?;
                     encoded.push(TimedSample {
                         pts,
                         dts: pts,
@@ -493,6 +508,15 @@ impl SampleFraming {
             Self::Av1 { .. } | Self::Vp9 => Ok(Cow::Borrowed(&packet.data)),
         }
     }
+}
+
+/// The presentation time of the packet at position `timestamp`.
+fn packet_pts(packets: &[Packet], timestamp: u64) -> i64 {
+    let packet = usize::try_from(timestamp)
+        .ok()
+        .and_then(|position| packets.get(position))
+        .expect("timestamps are packet positions");
+    packet.pts.unwrap_or(0)
 }
 
 /// Each sample lasts until the next; the last until `next_pts` (the

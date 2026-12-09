@@ -2,6 +2,7 @@
 //! VP9, as one sequence of decode and output events.
 
 use jf_gpu::DecodeError;
+use jf_gpu::FilmGrain;
 use jf_gpu::HdrMetadata;
 use jf_gpu::VisibleRect;
 use jf_gpu::av1;
@@ -41,6 +42,8 @@ pub(crate) enum SourceEvent {
     Output {
         slot: DpbSlot,
         timestamp: u64,
+        /// The film grain to add (AV1).
+        film_grain: Option<Box<FilmGrain>>,
     },
 }
 
@@ -92,7 +95,11 @@ impl SourceStream {
                 }
                 h264::StreamEvent::Output {
                     slot, timestamp, ..
-                } => SourceEvent::Output { slot, timestamp },
+                } => SourceEvent::Output {
+                    slot,
+                    timestamp,
+                    film_grain: None,
+                },
             }),
             Self::Hevc(stream) => stream.next_event().map(|event| match event {
                 hevc::StreamEvent::Decode(picture) => {
@@ -100,15 +107,26 @@ impl SourceStream {
                 }
                 hevc::StreamEvent::Output {
                     slot, timestamp, ..
-                } => SourceEvent::Output { slot, timestamp },
+                } => SourceEvent::Output {
+                    slot,
+                    timestamp,
+                    film_grain: None,
+                },
             }),
             Self::Av1(stream) => stream.next_event().map(|event| match event {
                 av1::StreamEvent::Decode(picture) => {
                     SourceEvent::Decode(SourcePicture::Av1(picture))
                 }
                 av1::StreamEvent::Output {
-                    slot, timestamp, ..
-                } => SourceEvent::Output { slot, timestamp },
+                    slot,
+                    timestamp,
+                    film_grain,
+                    ..
+                } => SourceEvent::Output {
+                    slot,
+                    timestamp,
+                    film_grain,
+                },
             }),
             Self::Vp9(stream) => stream.next_event().map(|event| match event {
                 vp9::StreamEvent::Decode(picture) => {
@@ -116,7 +134,11 @@ impl SourceStream {
                 }
                 vp9::StreamEvent::Output {
                     slot, timestamp, ..
-                } => SourceEvent::Output { slot, timestamp },
+                } => SourceEvent::Output {
+                    slot,
+                    timestamp,
+                    film_grain: None,
+                },
             }),
         }
     }

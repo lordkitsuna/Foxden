@@ -30,6 +30,7 @@ mod hevc_decoder;
 mod one_time_commands;
 mod picture_format;
 mod placebo_colour;
+mod placebo_film_grain;
 mod placebo_stage;
 mod scaled_frame;
 mod session_parameters;

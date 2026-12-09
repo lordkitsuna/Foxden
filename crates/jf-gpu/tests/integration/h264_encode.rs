@@ -69,6 +69,7 @@ fn encode_fixture(name: &str, settings: &H264EncodeSettings) -> Option<Encoded> 
                         &decoder.output_image(slot).expect("the slot exists"),
                         visible,
                         PictureColour::from(VideoColour::BT709),
+                        None,
                         &mut frame,
                         settings.colour,
                     )

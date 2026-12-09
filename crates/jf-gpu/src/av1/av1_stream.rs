@@ -25,6 +25,7 @@ use crate::av1::metadata_obu;
 use crate::av1::obu_framing::ObuFraming;
 use crate::decode_error::DecodeError;
 use crate::dpb_slot::DpbSlot;
+use crate::film_grain::FilmGrain;
 use crate::hdr_metadata::HdrMetadata;
 use crate::picture_id::PictureId;
 
@@ -328,6 +329,7 @@ impl Av1Stream {
             picture: picture.id,
             slot: picture.slot,
             timestamp: picture.timestamp,
+            film_grain: film_grain(&picture.header),
         });
         self.events
             .push_back(StreamEvent::Decode(Box::new(picture)));
@@ -361,6 +363,7 @@ impl Av1Stream {
             picture: stored.id,
             slot: stored.reference.slot,
             timestamp,
+            film_grain: film_grain(header),
         });
         Ok(())
     }
@@ -378,6 +381,11 @@ impl Av1Stream {
             })
             .expect("eight reference frames leave one of nine slots free")
     }
+}
+
+/// The grain `header` (as shown) applies.
+fn film_grain(header: &FrameHeaderObu) -> Option<Box<FilmGrain>> {
+    FilmGrain::from_av1(&header.film_grain_params).map(Box::new)
 }
 
 #[cfg(test)]

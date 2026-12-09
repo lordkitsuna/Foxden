@@ -4773,3 +4773,14 @@ commit hashes here; `git log --oneline` has them.
 - Fixtures: `gpu_av1_aac.mp4` (SVT-AV1), `gpu_av1_hdr10_aac.mp4`
   (10-bit, HDR10 metadata OBUs), `gpu_vp9_opus.webm`; GPU segment tests
   for each (fMP4, and MPEG-TS for AV1).
+
+## P16.8d2 AV1 film grain in the libplacebo stage (jf-gpu, jf-media)
+- `jf_gpu::FilmGrain` (ADR 0054): AV1 grain parameters, offsets removed,
+  from cros-codecs' `film_grain_params`; `av1::StreamEvent::Output`
+  carries the grain of the frame as shown (frames shown again included).
+- `PlaceboStage::render` takes `Option<&FilmGrain>` and sets
+  `pl_frame.film_grain` (`vulkan::placebo_film_grain`); jf-media's
+  `SourceEvent::Output` passes the grain to the stage.
+- Fixture `av1_heavy_grain` (noise added before SVT-AV1) with libdav1d's
+  grained pictures (`.grain.yuv`); luma grain matches libdav1d's within
+  rounding.

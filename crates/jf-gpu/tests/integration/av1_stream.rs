@@ -96,6 +96,7 @@ fn run_units(units: &[&[u8]], timestamps: &[u64]) -> Result<Run, DecodeError> {
                 picture,
                 slot,
                 timestamp,
+                ..
             } => {
                 assert_eq!(
                     slots.get(&slot),
