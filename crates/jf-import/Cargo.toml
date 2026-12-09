@@ -10,7 +10,14 @@ license.workspace = true
 workspace = true
 
 [dependencies]
+jf-core = { path = "../jf-core" }
+jf-db = { path = "../jf-db" }
 jf-library = { path = "../jf-library" }
 rusqlite = { workspace = true }
 tempfile = { workspace = true }
 thiserror = { workspace = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+sqlx = { workspace = true }
+tokio = { workspace = true }

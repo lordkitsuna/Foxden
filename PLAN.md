@@ -1725,7 +1725,9 @@ so clients, user data and images carry over (ADR 0059). Split:
   rows reattached where the key matches, else dropped and counted),
   playlists and collections from `LinkedChildren` (members, owner,
   shares, open access).
-- P18.6 End to end: the fixture imported into a fresh database; the
+- P18.6 End to end: `jellyfin-rs import` runs every step (until then
+  it only reports, `--dry-run`); the fixture imported into a fresh
+  database; the
   server's answers for its users (views, items, user data, images,
   playback info, playlists) compared with what the Jellyfin container
   answered for the same requests (recorded by the fixture script), and a

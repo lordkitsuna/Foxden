@@ -1650,3 +1650,23 @@ SQL were never affected.
 - In the fixture run, `GET /Shows/{id}/Episodes` answered no episodes
   for a series of plain `S01E01` files right after the scan; `/Items`
   with `includeItemTypes=Episode` lists them.
+- Jellyfin's XML (configuration, `options.xml`) is .NET `XmlSerializer`
+  output: a property is an element, a list a wrapper element with one
+  child per item (`<string>`, `<MediaPathInfo>`), a null a missing
+  element or `xsi:nil="true"` (`<EncoderPreset xsi:nil="true" />`), and
+  every property is written. Without the target type a one-item list
+  and a one-property object look the same, so
+  `jf_library::metadata::from_xml` reads by the type and guesses only
+  for `deserialize_any` (lists when the items are primitives, several,
+  or objects).
+- Files Jellyfin writes only when saved (`branding.xml`, `metadata.xml`,
+  `livetv.xml`, ...) may be missing; their defaults stay.
+- Settings naming places on the old host go back to ours on import:
+  `MetadataPath`, `CachePath`, `EncoderAppPath`/`EncoderAppPathDisplay`
+  (the container's `/usr/lib/jellyfin-ffmpeg/ffmpeg`),
+  `TranscodingTempPath`. Device paths (`VaapiDevice`) are kept.
+- Library ids stored by Jellyfin equal `ItemId::from_key(CollectionFolder,
+  "<program data>/root/default/<Name>")` computed here (the key is made
+  relative to the program data folder), checked on the fixture. The
+  Collections library's folder is `%AppDataPath%/collections` there and
+  becomes our own collections folder.

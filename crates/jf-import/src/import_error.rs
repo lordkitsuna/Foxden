@@ -25,6 +25,9 @@ pub enum ImportError {
     /// The folder is not a Jellyfin installation this importer reads.
     #[error("{0}")]
     Unsupported(String),
+    /// This server's database fails.
+    #[error("the server's database: {0}")]
+    Target(jf_db::Error),
     /// An argument is malformed (such as a path mapping).
     #[error("invalid argument: {0}")]
     InvalidArgument(String),
@@ -38,6 +41,12 @@ impl ImportError {
             path: path.into(),
             source,
         }
+    }
+
+    /// A failure of this server's database.
+    #[must_use]
+    pub fn target(error: jf_db::Error) -> Self {
+        Self::Target(error)
     }
 
     /// A database error while doing `context`.

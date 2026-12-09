@@ -5130,3 +5130,23 @@ commit hashes here; `git log --oneline` has them.
 - `jellyfin-rs import <program data> [--config-dir] [--map old=new]...
   --dry-run` prints the report; the import itself arrives with the
   following steps.
+
+## P18.2 Importer: configuration and libraries (jf-library, jf-api, jf-import)
+- `jf_library::metadata::from_xml` / `XmlValue`: serde over the XML
+  element tree as .NET's `XmlSerializer` writes objects (elements per
+  property, wrapper lists, `xsi:nil`), read by the target type, with a
+  documented guess for `deserialize_any`.
+- `jf_api::JellyfinConfiguration::import`: Jellyfin's `system`,
+  `network`, `branding`, `encoding`, `metadata`, `xbmcmetadata`,
+  `subtitles` and `livetv` XML into our TOML files through the wire
+  DTOs; host-specific settings (metadata and cache folders, the ffmpeg
+  binary, the transcode folder) go back to our defaults and are
+  reported; `database.xml` and the logging file are left out. A test
+  checks that every element in the fixture's files has a field.
+- `jf_import::JellyfinLibraries`: `root/default/<Name>` (`options.xml`,
+  `.mblink` as a fallback, `<type>.collection`) read with Jellyfin's
+  library ids (equal to ours, checked) and media folders mapped; the
+  Collections library takes our collections folder; stored into an
+  empty library table.
+- The `import` command still only reports; it runs every step from
+  P18.6 (PLAN updated).

@@ -844,8 +844,11 @@ empty database, keeping Jellyfin's ids). P18.1 adds the fixture
 (`testdata/jellyfin-10.11/`, made by the official 10.11.11 container,
 `scripts/gen-jellyfin-fixture.py`), the `jf-import` crate's
 `JellyfinSource` (private database copy, migration check, `PathMap`) and
-`jellyfin-rs import ... --dry-run`. Next: P18.2, configuration and
-libraries. The oxideav-aac encoder improvements run in a separate session
+`jellyfin-rs import ... --dry-run`. P18.2 imports the configuration
+XML into our TOML files (`jf_api::JellyfinConfiguration`, through
+`jf_library::metadata::from_xml`) and the libraries with Jellyfin's ids
+(`jf_import::JellyfinLibraries`); the command runs them from P18.6.
+Next: P18.3, users and security. The oxideav-aac encoder improvements run in a separate session
 (handoff in `.agent-tmp/`); this one only moves off the pinned commit
 once upstream releases.
 Phase 17 is done. P17.7e encodes

@@ -17,6 +17,7 @@ mod provider_links;
 mod season_nfo;
 mod series_nfo;
 mod xml_tree;
+mod xml_value;
 
 pub use audio_tag_merge::Refresh;
 pub use audio_tag_merge::apply_audio_tags;
@@ -76,3 +77,6 @@ pub use xml_tree::XmlAttribute;
 pub use xml_tree::XmlElement;
 pub use xml_tree::XmlNode;
 pub use xml_tree::parse_roots;
+pub use xml_value::XmlValue;
+pub use xml_value::XmlValueError;
+pub use xml_value::from_xml;

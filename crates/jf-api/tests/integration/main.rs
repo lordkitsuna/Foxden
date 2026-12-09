@@ -29,6 +29,7 @@ mod item_lookup_routes;
 mod item_refresh_routes;
 mod item_update_routes;
 mod items_routes;
+mod jellyfin_configurations;
 mod latest_routes;
 mod linked_items;
 mod live_tv_routes;

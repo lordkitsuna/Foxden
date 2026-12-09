@@ -16,12 +16,14 @@ jf-probe = { path = "../jf-probe" }
 notify = { workspace = true }
 quick-xml = { workspace = true }
 regex = { workspace = true }
+serde = { workspace = true }
 thiserror = { workspace = true }
 tokio = { workspace = true }
 tokio-util = { workspace = true }
 tracing = { workspace = true }
 
 [dev-dependencies]
+serde_json = { workspace = true }
 criterion = { workspace = true }
 image = { workspace = true }
 sqlx = { workspace = true }
