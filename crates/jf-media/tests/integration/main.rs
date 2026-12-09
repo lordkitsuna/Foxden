@@ -4,6 +4,7 @@
 mod audio_arguments;
 mod backend_chain;
 mod command_line;
+mod conformance_cases;
 mod decode_times;
 mod ffmpeg_binary;
 mod hdr_copies;

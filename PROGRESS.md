@@ -664,10 +664,14 @@ P17.1 is split into a-c in PLAN.md (ADR 0040). P17.1a adds the L1 crate
 `jf-audio`: codec ids (`AudioCodec`, ffprobe's names), `AudioSpec`,
 `PcmBuffer` (interleaved f32 on ffmpeg's scale), the `AudioDecoder` and
 `AudioEncoder` traits, and `signal_compare` (lag, SNR per channel,
-bit-exactness).
+bit-exactness). P17.1b adds the decoder harness (jf-media
+`ConformanceCase`: each audio stream of a Matroska or MP4 clip, decoded
+natively and compared with jellyfin-ffmpeg's float WAV decode against
+`jf_audio::DecoderFloor`), `jf_audio::open_decoder` and a native PCM
+decoder, bit-exact on the fixtures.
 
 ## Next
-P17.1b: the decoder harness in jf-media (PLAN). The user is setting up
+P17.1c: the encoder side of the harness and `cargo xtask codec-status` (PLAN). The user is setting up
 their Arch Linux laptop (AMD APU) for Phase 16, which runs there in a
 terminal session; Phase 17 runs here meanwhile, one session at a time
 on `main`.

@@ -1471,7 +1471,7 @@ TrueHD decoder, gated on the harness like every other codec.
     `AudioEncoder` traits, and `signal_compare` (lag search, SNR per
     channel, bit-exactness, length difference) with unit tests on
     synthetic signals. Layer table, PLAN sections 2 and 3.1.
-  - P17.1b The decoder harness in jf-media (`codec_conformance`): each
+  - P17.1b The decoder harness in jf-media (`conformance_case`): each
     case is an audio stream of a `testdata/media` clip (or an official
     vector), demuxed by jf-probe, decoded by a native decoder and
     compared with jellyfin-ffmpeg's `f32le` decode of the same stream

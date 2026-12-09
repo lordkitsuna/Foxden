@@ -17,6 +17,7 @@ pub mod colour_codes;
 pub mod command_line;
 pub mod compatible_audio;
 pub mod condition_processor;
+pub mod conformance_case;
 pub mod container_helper;
 pub mod cpu_cores;
 pub mod decode_times;

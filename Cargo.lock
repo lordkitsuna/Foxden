@@ -2149,6 +2149,7 @@ dependencies = [
  "chardetng",
  "chrono",
  "encoding_rs",
+ "jf-audio",
  "jf-core",
  "jf-probe",
  "regex",

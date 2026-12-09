@@ -13,6 +13,7 @@ workspace = true
 chardetng = { workspace = true }
 chrono = { workspace = true }
 encoding_rs = { workspace = true }
+jf-audio = { path = "../jf-audio" }
 jf-core = { path = "../jf-core" }
 jf-probe = { path = "../jf-probe" }
 regex = { workspace = true }

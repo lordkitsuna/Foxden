@@ -4269,3 +4269,19 @@ commit hashes here; `git log --oneline` has them.
 - Layer table (xtask, PLAN 2 and 3.1) gains jf-audio at L1.
 - Tests: unit tests on synthetic tones (delays either way, noise per
   channel, shapes).
+
+## P17.1b Decoder harness
+- jf-media `conformance_case`: `ConformanceCase::in_folder` lists every
+  audio stream of the clips jf-probe demuxes natively (Matroska, MP4);
+  `run` decodes one through a decoder opener, gets jellyfin-ffmpeg's
+  decode (`-c:a pcm_f32le -f wav -` to a pipe) and compares with a lag
+  of up to two frames, giving `CaseOutcome` (passed, failed with the
+  reason, unsupported, error). Synchronous: offline tooling.
+- jf-audio: `DecoderFloor` (lossless bit-exact; lossy 60 dB, AC-3 and
+  E-AC-3 40 dB for their decoder-side dither) and `max_frame_length`;
+  `read_float_wav` (ffmpeg's piped WAV: sizes unknown, chunks before
+  `data` skipped); `open_decoder`, the registry; `PcmDecoder` (every PCM
+  encoding on ffmpeg's float scale, 24-bit through s32 as ffmpeg does).
+- Tests: unit tests (PCM scale, WAV reading, floors); jf-media
+  `conformance_cases` (the PCM clips bit-exact, a noisy and a shortened
+  decoder fail, AAC unsupported).
