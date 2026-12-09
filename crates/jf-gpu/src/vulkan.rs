@@ -1,6 +1,9 @@
 //! The Vulkan side of the pipeline (vulkanalia). Unsafe code is allowed
 //! here only (ADR 0041); every block says why it is sound.
 
+mod av1_decode_info;
+mod av1_decoder;
+mod av1_session_parameters;
 mod capability_query;
 mod decode_images;
 mod decode_limits;
@@ -29,6 +32,7 @@ mod placebo_colour;
 mod placebo_stage;
 mod scaled_frame;
 mod session_parameters;
+mod std_av1_sequence;
 mod std_h265_common;
 mod std_h265_pps;
 mod std_h265_sps;
@@ -45,6 +49,7 @@ mod vulkan_barrier;
 mod vulkan_error;
 mod vulkan_instance;
 
+pub use av1_decoder::Av1Decoder;
 pub use decoded_image::DecodedImage;
 pub use h264_decoder::H264Decoder;
 pub use h264_encoder::EncodedFrame;

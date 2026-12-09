@@ -1352,6 +1352,10 @@ SQL were never affected.
   system libplacebo (`ldd`), and generate its references with that
   (ADR 0050). Jellyfin's `upscaler=none:downscaler=none` also changes
   chroma at sharp edges against the stage's default scalers.
+- Vulkan AV1 decode (RADV): `StdVideoAV1LoopRestoration::LoopRestorationSize`
+  is log2 of the unit size less 5, not the size in samples (in samples
+  every frame with loop restoration decodes wrong); CDEF secondary
+  strengths go as coded (3, not the specification's 4). ADR 0052.
 - cros-codecs' AV1 parser (0.0.6) panics instead of erring on a set
   `obu_reserved_1bit`, an OBU without a size field in the low overhead
   format, an `obu_size` past the data, a tile group before any frame

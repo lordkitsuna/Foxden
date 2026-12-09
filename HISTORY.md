@@ -4726,3 +4726,14 @@ commit hashes here; `git log --oneline` has them.
   jellyfin-ffmpeg, MD5s from libdav1d without film grain): `av1_main`,
   `av1_main10`, `av1_tiles`, `av1_keyframes`, `av1_intra_only`,
   `av1_overlay`, `av1_film_grain`, `av1_restoration`.
+
+## P16.8b Vulkan AV1 decode (jf-gpu)
+- `jf_gpu::Av1Decoder` (ADR 0052): AV1 Main decode on the shared
+  `DecodeSession`, NV12 or P010, one parameters object per sequence
+  header (`StdAv1Sequence`, `Av1SessionParameters`), the frame header's
+  std structures from cros-codecs' parse (`Av1DecodeInfo`). Film grain
+  is left out (reconstruction only). Frame ids, superres and frame size
+  changes are declined.
+- Value forms found by testing: `LoopRestorationSize` is log2 less 5,
+  CDEF secondary strengths as coded.
+- Every AV1 fixture decodes bit-exact against libdav1d (without grain).

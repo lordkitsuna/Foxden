@@ -1520,7 +1520,10 @@ image. Tests use tiny clips only (the GPU also runs the main model).
     parser (superframes, hidden frames, reference slots) and Vulkan VP9
     decode, bit-exact likewise.
   - P16.8d GPU transcodes from AV1 and VP9 sources (jf-media), and the
-    backend chain checks the device's AV1/VP9 decode.
+    backend chain checks the device's AV1/VP9 decode; AV1 film grain
+    applied by the libplacebo stage from the frame's parameters (the
+    decoder gives the reconstruction, ADR 0052), and AV1 HDR metadata
+    OBUs read for tone mapping.
 - P16.9 HEVC encode; AV1 encode where the device supports it.
 - P16.10 Subtitle overlay: PGS/VobSub bitmaps and our text renderer (P17.6)
   through libplacebo overlays.

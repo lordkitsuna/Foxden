@@ -48,6 +48,19 @@ impl VideoProfile<vk::VideoDecodeH265ProfileInfoKHR> {
     }
 }
 
+impl VideoProfile<vk::VideoDecodeAV1ProfileInfoKHR> {
+    /// AV1 Main decode, 4:2:0 in `format`, without film grain (the
+    /// reconstructed frames; ADR 0052).
+    pub(crate) fn av1_decode(format: PictureFormat) -> Self {
+        let codec = vk::VideoDecodeAV1ProfileInfoKHR {
+            std_profile: video::STD_VIDEO_AV1_PROFILE_MAIN,
+            film_grain_support: vk::FALSE,
+            ..Default::default()
+        };
+        Self::new(codec, vk::VideoCodecOperationFlagsKHR::DECODE_AV1, format)
+    }
+}
+
 impl VideoProfile<vk::VideoEncodeH264ProfileInfoKHR> {
     /// H.264 encode, 8-bit 4:2:0, for `profile_idc`.
     pub(crate) fn h264_encode(profile_idc: video::StdVideoH264ProfileIdc) -> Self {

@@ -787,11 +787,15 @@ P16.8 is split into a-d in PLAN.md. P16.8a adds the AV1 stream state
 overhead OBUs, nine DPB slots for the eight reference slots, hidden
 frames shown by `show_existing_frame`, tile offsets; Main profile at 8
 or 10 bits). AV1 fixtures (SVT-AV1) are in testdata/video.
+P16.8b decodes AV1 on the GPU (ADR 0052): `jf_gpu::Av1Decoder`, Main
+to NV12 and Main 10 to P010, without film grain (the stage applies it
+in P16.8d); every AV1 fixture decodes bit-exact against libdav1d.
+Declined: frame ids, superres, frame size changes.
 
 ## Next
-P16.8b, AV1 decode on the GPU (Vulkan Video `VK_KHR_video_decode_av1`,
-bit-exact against the fixtures' framemd5; film grain decided there),
-then P16.8c (VP9) and P16.8d (GPU transcodes from AV1 and VP9).
+P16.8c, VP9 decode on the GPU (profiles 0 and 2: stream state over
+cros-codecs' VP9 parser, Vulkan `VK_KHR_video_decode_vp9`), then P16.8d
+(GPU transcodes from AV1 and VP9, AV1 film grain in the stage).
 Phase 16 runs on the user's Arch Linux laptop (AMD
 APU) in a terminal session there (one session at a time on `main`;
 docs/dev-environment.md, "Laptop").
