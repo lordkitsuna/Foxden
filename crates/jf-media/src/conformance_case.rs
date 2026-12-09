@@ -21,7 +21,7 @@ use jf_audio::PcmBuffer;
 use jf_audio::SignalComparison;
 use jf_probe::StreamInfo;
 
-use crate::remux_track;
+use crate::audio_transcode;
 use crate::source_demuxer::SourceDemuxer;
 
 /// One audio stream to check.
@@ -142,13 +142,7 @@ impl ConformanceCase {
             .find(|stream| stream.index == self.stream)
             .map(|stream| stream.codec_private.clone())
             .unwrap_or_default();
-        // MP4 keeps AAC's AudioSpecificConfig inside `esds` in the sample
-        // entry; Matroska stores it bare.
-        let extradata = if codec == AudioCodec::Aac && !demuxer.is_matroska() {
-            remux_track::entry_config(&private)
-        } else {
-            private
-        };
+        let extradata = audio_transcode::decoder_extradata(codec, demuxer.is_matroska(), &private);
         Ok(DecoderConfig {
             codec,
             spec: AudioSpec::new(sample_rate, channels),

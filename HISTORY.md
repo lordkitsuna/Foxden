@@ -5054,3 +5054,26 @@ commit hashes here; `git log --oneline` has them.
 - Researched and set aside: patching 0.1.7 (two fixes, deadzone rounding
   and a bit reservoir, closed the old 2 dB gap but not the speed) and
   porting ffmpeg's encoder (about 6,300 lines of C).
+
+## P17.7d AudioTranscode (jf-media)
+- `AudioTranscode` runs one stream as ffmpeg transcodes it for a job:
+  native decoder, the cut at `-ss`'s sample, the `-af` downmix filters,
+  swresample's rematrix and resampler in its order, the native encoder.
+  Packets come out timed in output samples, priming before 0, with the
+  encoder's extradata and delay for the muxer. `AudioSource` and
+  `AudioTarget` describe the stream and what is asked of it;
+  `seek_time` says where to read from (lossy codecs 200 ms early, so the
+  first frame is not damaged as ffmpeg's is); `decoder_extradata` takes
+  AAC's config out of MP4's `esds` (shared with the conformance cases).
+- `SampleClock` ports ffmpeg's decoded-audio timestamps
+  (`av_rescale_delta` with its gap reset), which Matroska's millisecond
+  times need for a sample-exact cut. `AudioMix::stages` splits the mix
+  into the filter stage and swresample's rematrix.
+- `audio_transcodes` (jf-media) checks against jellyfin-ffmpeg from the
+  same `-ss`: nine float PCM transcodes (downmix filters, swresample's
+  downmix, upmixes, 22.05 to 96 kHz) bit-exact with swresample's C code;
+  5.1 at 44.1 kHz to stereo AAC at 48 kHz with ffmpeg's packet count and
+  times (within a sample) and no more damage than ffmpeg's encode; an
+  AAC-in-MP4 source cut with no damage (130 dB against a clean cut,
+  where ffmpeg's `-ss` gives 44 dB).
+

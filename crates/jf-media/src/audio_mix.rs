@@ -25,19 +25,85 @@ pub struct AudioMix {
     pub output_channels: Option<u16>,
 }
 
+/// The two places ffmpeg mixes channels: the `-af` filters (`pan`,
+/// `volume`), then swresample's rematrix for `-ac`, which runs inside
+/// the resampling stage.
+#[derive(Debug, Clone)]
+pub struct MixStages {
+    /// The `pan` and `volume` filters; none when there are none.
+    pub filters: Option<ChannelMixer>,
+    /// The rematrix to `-ac`'s default layout; none when the filters
+    /// already give it.
+    pub rematrix: Option<ChannelMixer>,
+    /// The layout after both.
+    pub output: ChannelLayout,
+}
+
 impl AudioMix {
     /// The mixer, for an encoder of `samples` (swresample keeps the
-    /// rematrix within full scale for integers); none when ffmpeg would
-    /// mix what it cannot.
+    /// rematrix within full scale for integers), with the downmix
+    /// filters of `settings`; none when ffmpeg would mix what it cannot.
     #[must_use]
     pub fn mixer(
         &self,
         settings: &AudioEncodingSettings,
         samples: SampleType,
     ) -> Option<ChannelMixer> {
+        let (mut steps, layout) = self.filter_steps(Some(settings))?;
+        if let Rematrix::Matrix(matrix) = self.rematrix(layout, samples)? {
+            steps.push(MixStep::Matrix(matrix));
+        }
+        ChannelMixer::try_new(usize::from(self.input.channel_count()), steps)
+    }
+
+    /// The two stages, with the downmix filters of `settings` when the
+    /// job runs them (`None` for audio-only HLS, whose arguments have no
+    /// `-af`); none when ffmpeg would mix what it cannot.
+    #[must_use]
+    pub fn stages(
+        &self,
+        settings: Option<&AudioEncodingSettings>,
+        samples: SampleType,
+    ) -> Option<MixStages> {
+        let (steps, layout) = self.filter_steps(settings)?;
+        let filters = if steps.is_empty() {
+            None
+        } else {
+            Some(ChannelMixer::try_new(
+                usize::from(self.input.channel_count()),
+                steps,
+            )?)
+        };
+        let (rematrix, output) = match self.rematrix(layout, samples)? {
+            Rematrix::Unneeded => (None, layout),
+            Rematrix::Matrix(matrix) => {
+                let output = matrix.output_layout();
+                let mixer = ChannelMixer::try_new(
+                    usize::from(layout.channel_count()),
+                    vec![MixStep::Matrix(matrix)],
+                )?;
+                (Some(mixer), output)
+            }
+        };
+        Some(MixStages {
+            filters,
+            rematrix,
+            output,
+        })
+    }
+
+    /// The `pan` and `volume` steps for stereo out of more channels, and
+    /// the layout after them.
+    fn filter_steps(
+        &self,
+        settings: Option<&AudioEncodingSettings>,
+    ) -> Option<(Vec<MixStep>, ChannelLayout)> {
         let mut steps = Vec::new();
         let mut layout = self.input;
-        if self.output_channels == Some(2) && self.input.channel_count() > 2 {
+        if let Some(settings) = settings
+            && self.output_channels == Some(2)
+            && self.input.channel_count() > 2
+        {
             if let Some(filter) = settings.down_mix.filter(&self.stored_layout) {
                 for pan in filter.split(',') {
                     let matrix = pan_matrix(pan, layout)?;
@@ -50,15 +116,29 @@ impl AudioMix {
                 steps.push(MixStep::Volume(settings.down_mix_boost));
             }
         }
-        if let Some(channels) = self.output_channels {
-            let target = ChannelLayout::default_for(channels)?;
-            if target != layout {
-                let matrix = MixMatrix::rematrix(layout, target, samples)?;
-                steps.push(MixStep::Matrix(matrix));
-            }
-        }
-        ChannelMixer::try_new(usize::from(self.input.channel_count()), steps)
+        Some((steps, layout))
     }
+
+    /// `-ac`'s rematrix from `layout`; none when swresample refuses it.
+    fn rematrix(&self, layout: ChannelLayout, samples: SampleType) -> Option<Rematrix> {
+        let Some(channels) = self.output_channels else {
+            return Some(Rematrix::Unneeded);
+        };
+        let target = ChannelLayout::default_for(channels)?;
+        if target == layout {
+            return Some(Rematrix::Unneeded);
+        }
+        Some(Rematrix::Matrix(MixMatrix::rematrix(
+            layout, target, samples,
+        )?))
+    }
+}
+
+/// What `-ac` asks of the layout the filters leave.
+enum Rematrix {
+    /// It is already `-ac`'s layout, or there is no `-ac`.
+    Unneeded,
+    Matrix(MixMatrix),
 }
 
 /// A `pan=<layout>|c0=<gain>*c<n>+…|…` filter over audio of `input`:

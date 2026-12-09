@@ -1558,3 +1558,33 @@ SQL were never affected.
   `val += (v2 - val) * inv_src_incr * frac` takes a float difference,
   multiplies in double and rounds back to float.
 
+## Audio transcoding (jf-media `AudioTranscode`, P17.7d)
+- ffmpeg mixes in two places: the `-af` filters (`pan`, `volume`) first,
+  then swresample's rematrix for `-ac` together with `-ar`. swresample
+  resamples before it rematrixes when `out_ch / in_ch - 1 <
+  out_rate / in_rate - 1`, the channel ratio in integers (so a downmix
+  usually resamples first, an upmix rematrixes first); the resampler
+  then runs on that stage's channel count. Audio-only HLS arguments
+  carry no `-af`: the downmix there is swresample's own.
+- `-ss` counts from the file's start time (ffprobe's `start_time`), not
+  from 0: -21 ms for AAC in Matroska (`CodecDelay` times the priming
+  packet before 0), 0 for AAC in MP4 (the edit list hides the priming).
+  The first packet's time is not the start time.
+- ffmpeg places decoded audio with `av_rescale_delta`: each frame
+  follows the previous one, clipped into the half-unit window its
+  packet's rounded time allows, and placed afresh after a gap. With
+  Matroska's millisecond times the position drifts within ±0.5 ms;
+  matching it sample for sample needs the same clock (`SampleClock`)
+  and the same first packet (seek where ffmpeg seeks).
+- After a Matroska seek ffmpeg drops the blocks timed before the cue
+  (AAC's priming in the first cluster), so its clock starts from the
+  next packet; ours keeps the priming and lands up to 0.5 ms apart.
+  Accepted: below the container's own precision.
+- ffmpeg decodes from the packet holding the start (MP4 seeks to the
+  sample), so an AAC transcode's first frame lacks its overlap: 44 dB
+  against a clean cut in the test. Lossy sources are read from 200 ms
+  earlier (`seek_time`), lossless ones from where ffmpeg seeks.
+- jellyfin-ffmpeg's AAC packet times come from its input frames, which
+  the resampler rescales from millisecond times: they wobble by a sample
+  where ours count samples.
+
