@@ -74,6 +74,16 @@ impl DecoderFloor {
     }
 }
 
+/// The jellyfin-ffmpeg decoder the harness compares `codec` with, when
+/// not ffmpeg's default. For Opus that is libopus, the RFC 6716 reference
+/// decoder: ffmpeg's own Opus decoder runs up to two samples off it on
+/// mono, SILK and surround streams (about 20 dB), where two independent
+/// ports of libopus agree with libopus at 80 to 88 dB.
+#[must_use]
+pub fn reference_decoder(codec: AudioCodec) -> Option<&'static str> {
+    (codec == AudioCodec::Opus).then_some("libopus")
+}
+
 /// The lag the harness searches for `codec`: two frames for lossy codecs
 /// (decoders differ in delay); a little for lossless ones, which must not
 /// be shifted at all, so a shift is only reported.

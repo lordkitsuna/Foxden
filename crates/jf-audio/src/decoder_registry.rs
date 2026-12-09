@@ -5,6 +5,7 @@ use crate::audio_codec::AudioCodec;
 use crate::audio_decoder::AudioDecoder;
 use crate::audio_decoder::DecoderConfig;
 use crate::audio_error::AudioError;
+use crate::native_opus_decoder::NativeOpusDecoder;
 use crate::pcm_decoder::PcmDecoder;
 use crate::symphonia_decoder::SymphoniaDecoder;
 
@@ -17,6 +18,7 @@ use crate::symphonia_decoder::SymphoniaDecoder;
 pub fn open_decoder(config: &DecoderConfig) -> Result<Box<dyn AudioDecoder>, AudioError> {
     match config.codec {
         AudioCodec::Pcm(_) => Ok(Box::new(PcmDecoder::try_new(config)?)),
+        AudioCodec::Opus => Ok(Box::new(NativeOpusDecoder::try_new(config)?)),
         codec if SymphoniaDecoder::handles(codec) => {
             Ok(Box::new(SymphoniaDecoder::try_new(config)?))
         }

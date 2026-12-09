@@ -1196,4 +1196,11 @@ SQL were never affected.
 - From MP4, jellyfin-ffmpeg applies the edit list and drops AAC's 1024
   priming frames; our decode keeps them (lag 1024 in the harness). The
   native transcode path (P17.7) must trim by the edit list.
+- Opus: `opus-decoder` 0.1.1 panics on an overflowing shift
+  (`celt/vq.rs`) in debug builds; `opus-pure` 0.2.6 (a libopus 1.6.1
+  port, decoder and encoder) is used instead. Its multistream decoder
+  knows only the standard layouts of mapping families 0 and 1, so other
+  tables are declined; family 1 comes out in Vorbis order and is
+  reordered like Vorbis. The 312 frames of pre-skip are not trimmed
+  (lag 312 in the harness).
 

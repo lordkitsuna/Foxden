@@ -685,10 +685,13 @@ enabled for MP3 (about 120 dB against jellyfin-ffmpeg) and MP2 (81 to
 enabled) and Vorbis (stereo 138 dB, but symphonia's 5.1 decode is wrong,
 so Vorbis is not enabled; docs/pitfalls.md). P17.2c adds AAC-LC mono
 and stereo through symphonia (125 to 139 dB, enabled); other AAC streams
-(5.1, HE-AAC) are declined and stay on ffmpeg.
+(5.1, HE-AAC) are declined and stay on ffmpeg. P17.2d adds Opus through
+`opus-pure` (`jf_audio::NativeOpusDecoder`, 80 to 88 dB against
+jellyfin-ffmpeg's libopus decoder, the reference for Opus per ADR 0040's
+notes; enabled). P17.2 is done.
 
 ## Next
-P17.2d: the Opus decoder with `opus-decoder` (PLAN). The user is setting up
+P17.3: AC-3, E-AC-3 and DTS decoders (PLAN; split it first). The user is setting up
 their Arch Linux laptop (AMD APU) for Phase 16, which runs there in a
 terminal session; Phase 17 runs here meanwhile, one session at a time
 on `main`.

@@ -29,3 +29,14 @@ codec must meet before the backend chain may use it.
 Codec crates can be swapped one module at a time. Without
 jellyfin-ffmpeg the harness skips, so the status file is made on a
 machine that has it.
+
+## Notes
+
+- P17.2d (2026-12-08): for Opus the reference is jellyfin-ffmpeg's
+  libopus decoder (`-c:a libopus`), the RFC 6716 reference
+  implementation. ffmpeg's own Opus decoder, its default, runs up to two
+  samples off libopus on mono, SILK and surround streams (about 20 dB),
+  where two independent Rust ports of libopus (`opus-decoder`,
+  `opus-pure`) both agree with libopus. `jf_audio::reference_decoder`
+  names such exceptions.
+

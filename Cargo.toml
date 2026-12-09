@@ -71,6 +71,7 @@ image = { version = "0.25.10", default-features = false, features = [
     "webp",
 ] }
 fast_image_resize = "6.2.0"
+opus-pure = "0.2.6"
 symphonia = { version = "0.6.1", default-features = false, features = ["opt-simd", "mp2", "mp3", "flac", "alac", "vorbis", "aac"] }
 zstd = { version = "0.14.5", default-features = false }
 zip = { version = "9.9.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
@@ -161,4 +162,8 @@ opt-level = 3
 
 # The codec harness compares long signals and searches lags in tests.
 [profile.dev.package.jf-audio]
+opt-level = 3
+
+# The Opus decoder runs in the codec harness's tests.
+[profile.dev.package.opus-pure]
 opt-level = 3

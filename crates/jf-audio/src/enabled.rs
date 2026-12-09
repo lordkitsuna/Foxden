@@ -19,7 +19,7 @@ pub const FAMILIES: [&str; 13] = [
 
 /// The enabled families by direction. Add one only with its harness
 /// cases passing.
-const ENABLED: [(CodecDirection, &str); 7] = [
+const ENABLED: [(CodecDirection, &str); 8] = [
     (CodecDirection::Decode, "pcm"),
     (CodecDirection::Encode, "pcm"),
     (CodecDirection::Decode, "mp2"),
@@ -27,6 +27,7 @@ const ENABLED: [(CodecDirection, &str); 7] = [
     (CodecDirection::Decode, "flac"),
     (CodecDirection::Decode, "alac"),
     (CodecDirection::Decode, "aac"),
+    (CodecDirection::Decode, "opus"),
 ];
 
 /// Whether the native `direction` of `codec` may be used.

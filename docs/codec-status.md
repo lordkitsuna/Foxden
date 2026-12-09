@@ -22,7 +22,7 @@ cases pass; "none" means no native codec yet.
 | flac | enabled | none |
 | alac | enabled | untested |
 | vorbis | fails | untested |
-| opus | none | none |
+| opus | enabled | none |
 
 ## Decoders
 
@@ -45,9 +45,9 @@ length are in frames (ours against jellyfin-ffmpeg's).
 | mp3_cbr_stereo_44k.mka | 0 | mp3 | passes | 0 | 551 | 122.0 dB |
 | mp3_mono_22k.mka | 0 | mp3 | passes | 0 | 299 | 119.1 dB |
 | mp3_vbr_joint_48k.mka | 0 | mp3 | passes | 0 | 815 | 122.2 dB |
-| opus_51.mka | 0 | opus | no native decoder | | | |
-| opus_mono_voip.mka | 0 | opus | no native decoder | | | |
-| opus_stereo.mka | 0 | opus | no native decoder | | | |
+| opus_51.mka | 0 | opus | passes | 312 | 960 | 87.8 dB |
+| opus_mono_voip.mka | 0 | opus | passes | 312 | 960 | 87.9 dB |
+| opus_stereo.mka | 0 | opus | passes | 312 | 960 | 87.8 dB |
 | vorbis_51.mka | 0 | vorbis | fails: worst channel -19.7 dB, below 60 dB (lag 128) | 128 | 128 | -19.7 dB |
 | vorbis_stereo_q5.mka | 0 | vorbis | passes | 128 | 128 | 137.9 dB |
 | aac_51.m4a | 0 | aac | no native decoder | | | |
@@ -56,7 +56,7 @@ length are in frames (ours against jellyfin-ffmpeg's).
 | ac3_51.mkv | 0 | ac3 | no native decoder | | | |
 | alac_24bit.m4a | 0 | alac | passes | 0 | 0 | bit-exact |
 | alac_stereo.mka | 0 | alac | passes | 0 | 0 | bit-exact |
-| av1_opus.mp4 | 1 | opus | no native decoder | | | |
+| av1_opus.mp4 | 1 | opus | passes | 312 | 312 | 80.5 dB |
 | covr.m4a | 0 | aac | passes | 1024 | 1024 | 135.9 dB |
 | dts_51.mka | 0 | dts | no native decoder | | | |
 | dts_stereo.mka | 0 | dts | no native decoder | | | |
@@ -72,17 +72,17 @@ length are in frames (ours against jellyfin-ffmpeg's).
 | hevc_ac3_eac3_subs.mp4 | 2 | eac3 | no native decoder | | | |
 | hevc_ac3_flac.mkv | 1 | ac3 | no native decoder | | | |
 | hevc_ac3_flac.mkv | 2 | flac | passes | 0 | 0 | bit-exact |
-| image_attachments.mka | 0 | opus | no native decoder | | | |
+| image_attachments.mka | 0 | opus | passes | 312 | 960 | 81.0 dB |
 | mlp_51.mka | 0 | mlp | no native decoder | | | |
 | mp2_stereo.mka | 0 | mp2 | passes | 0 | 0 | 80.9 dB |
 | mp3_stereo.mka | 0 | mp3 | passes | 0 | 239 | 123.0 dB |
-| opus_51.mka | 0 | opus | no native decoder | | | |
-| opus_stereo.mp4 | 0 | opus | no native decoder | | | |
+| opus_51.mka | 0 | opus | passes | 312 | 960 | 88.5 dB |
+| opus_stereo.mp4 | 0 | opus | passes | 312 | 312 | 84.0 dB |
 | pcm_s24le.mka | 0 | pcm_s24le | passes | 0 | 0 | bit-exact |
 | pcm_twos.mov | 0 | pcm_s16be | passes | 0 | 0 | bit-exact |
 | truehd_51.mka | 0 | truehd | no native decoder | | | |
 | truehd_stereo.mp4 | 0 | truehd | no native decoder | | | |
-| vp9_opus.webm | 1 | opus | no native decoder | | | |
+| vp9_opus.webm | 1 | opus | passes | 312 | 960 | 80.5 dB |
 
 ## Encoders
 

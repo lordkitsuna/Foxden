@@ -21,6 +21,7 @@ use crate::audio_decoder::AudioDecoder;
 use crate::audio_decoder::DecoderConfig;
 use crate::audio_error::AudioError;
 use crate::audio_spec::AudioSpec;
+use crate::channel_order;
 use crate::pcm_buffer::PcmBuffer;
 
 /// A symphonia decoder for one stream.
@@ -111,9 +112,9 @@ impl AudioDecoder for SymphoniaDecoder {
         }
         decoded.copy_to_vec_interleaved::<f32>(&mut self.samples);
         if self.codec == AudioCodec::Vorbis
-            && let Some(offsets) = vorbis_offsets(usize::from(channels))
+            && let Some(offsets) = channel_order::vorbis_offsets(usize::from(channels))
         {
-            reorder(&mut self.samples, offsets);
+            channel_order::reorder(&mut self.samples, offsets);
         }
         Ok(PcmBuffer::from_interleaved(spec, self.samples.clone()))
     }
@@ -193,33 +194,6 @@ fn is_plain_aac(config: &[u8]) -> bool {
     object_type == 2 && frequency_index != 15 && matches!(channel_configuration, 1 | 2)
 }
 
-/// Vorbis channels in the order jellyfin-ffmpeg puts them, from the
-/// Vorbis order symphonia decodes them in (ffmpeg's
-/// `ff_vorbis_channel_layout_offsets`): output channel `i` is input
-/// channel `offsets[i]`.
-fn vorbis_offsets(channels: usize) -> Option<&'static [usize]> {
-    const OFFSETS: [&[usize]; 6] = [
-        &[0, 2, 1],
-        &[0, 1, 2, 3],
-        &[0, 2, 1, 3, 4],
-        &[0, 2, 1, 5, 3, 4],
-        &[0, 2, 1, 6, 5, 3, 4],
-        &[0, 2, 1, 7, 5, 6, 3, 4],
-    ];
-    OFFSETS.get(channels.checked_sub(3)?).copied()
-}
-
-/// Reorders interleaved `samples` of `offsets.len()` channels.
-fn reorder(samples: &mut [f32], offsets: &[usize]) {
-    let mut frame = vec![0.0; offsets.len()];
-    for chunk in samples.chunks_exact_mut(offsets.len()) {
-        frame.copy_from_slice(chunk);
-        for (output, input) in chunk.iter_mut().zip(offsets) {
-            *output = frame[*input];
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -277,15 +251,5 @@ mod tests {
         assert!(!is_plain_aac(&[0x11, 0xB0]), "LC 5.1");
         assert!(!is_plain_aac(&[0x2B, 0x92, 0x08, 0x00]), "HE-AAC");
         assert!(!is_plain_aac(&[]), "no config");
-    }
-
-    #[test]
-    fn vorbis_51_in_ffmpegs_order() {
-        // Vorbis order: FL, FC, FR, RL, RR, LFE.
-        let mut samples = vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0];
-        reorder(&mut samples, vorbis_offsets(6).expect("5.1"));
-        // ffmpeg's: FL, FR, FC, LFE, BL, BR.
-        assert_eq!(samples, [1.0, 3.0, 2.0, 6.0, 4.0, 5.0]);
-        assert_eq!(vorbis_offsets(2), None);
     }
 }

@@ -178,19 +178,31 @@ impl ConformanceCase {
 
     /// jellyfin-ffmpeg's decode of the stream, as 32-bit float.
     fn reference(&self, ffmpeg: &Path) -> Result<PcmBuffer, String> {
-        ffmpeg_decode(ffmpeg, &self.clip, &format!("0:{}", self.stream))
+        let codec = AudioCodec::from_ffmpeg_name(&self.codec_name);
+        ffmpeg_decode(ffmpeg, &self.clip, &format!("0:{}", self.stream), codec)
     }
 }
 
 /// jellyfin-ffmpeg's decode of the `map` stream of `input` (`0:1`,
-/// `0:a:0`), as 32-bit float.
+/// `0:a:0`), as 32-bit float, with `jf_audio::reference_decoder` for
+/// `codec` where it names one.
 ///
 /// # Errors
 ///
 /// When ffmpeg cannot be run, fails, or writes no float WAV.
-pub fn ffmpeg_decode(ffmpeg: &Path, input: &Path, map: &str) -> Result<PcmBuffer, String> {
-    let output = Command::new(ffmpeg)
-        .args(["-v", "error", "-nostdin", "-i"])
+pub fn ffmpeg_decode(
+    ffmpeg: &Path,
+    input: &Path,
+    map: &str,
+    codec: Option<AudioCodec>,
+) -> Result<PcmBuffer, String> {
+    let mut command = Command::new(ffmpeg);
+    command.args(["-v", "error", "-nostdin"]);
+    if let Some(decoder) = codec.and_then(jf_audio::reference_decoder) {
+        command.args(["-c:a", decoder]);
+    }
+    let output = command
+        .arg("-i")
         .arg(input)
         .args(["-map", map])
         .args([

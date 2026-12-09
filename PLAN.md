@@ -1501,7 +1501,8 @@ TrueHD decoder, gated on the harness like every other codec.
     from Matroska and MP4 as symphonia wants it).
   - P17.2c AAC through the wrapper (what symphonia lacks, such as SBR,
     stays on ffmpeg: the decoder declines those streams).
-  - P17.2d Opus with `opus-decoder` (channel mapping, pre-skip).
+  - P17.2d Opus with `opus-pure` (channel mapping, pre-skip; it replaced
+    `opus-decoder`, which panics on an overflowing shift in debug builds).
 - P17.3 Decoders: `oxideav-ac3` (AC-3, E-AC-3) and `oxideav-dts` (DTS core;
   DTS-HD MA is transcoded from its embedded core).
 - P17.4 Encoders: Opus (`unsafe-libopus` now; switch to `opus-pure` if it passes

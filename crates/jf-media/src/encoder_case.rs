@@ -98,7 +98,7 @@ impl EncoderCase {
         std::fs::write(&ours_path, &file.bytes).map_err(|error| error.to_string())?;
         let ours = self.compare(
             signal,
-            &conformance_case::ffmpeg_decode(ffmpeg, &ours_path, "0:a:0")?,
+            &conformance_case::ffmpeg_decode(ffmpeg, &ours_path, "0:a:0", Some(self.codec))?,
         )?;
         if EncoderFloor::of(self.codec) == EncoderFloor::BitExact {
             return Ok(RoundTrip::Lossless(ours));
@@ -109,7 +109,7 @@ impl EncoderCase {
         let ffmpeg_path = self.ffmpeg_encode(ffmpeg, signal, target_bit_rate, scratch)?;
         let theirs = self.compare(
             signal,
-            &conformance_case::ffmpeg_decode(ffmpeg, &ffmpeg_path, "0:a:0")?,
+            &conformance_case::ffmpeg_decode(ffmpeg, &ffmpeg_path, "0:a:0", Some(self.codec))?,
         )?;
         let mut bytes = 0_usize;
         for packet in &packets {

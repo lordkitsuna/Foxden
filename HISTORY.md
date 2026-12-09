@@ -4356,3 +4356,17 @@ commit hashes here; `git log --oneline` has them.
 - AAC-LC passes at 125-139 dB against jellyfin-ffmpeg: decoder enabled.
 - Tests: the wrapper's ALAC cookie, AAC config and Vorbis order unit
   tests (meant for P17.2b; they had not been added).
+
+## P17.2d Opus decoder
+- `jf_audio::NativeOpusDecoder` over `opus-pure` 0.2.6 (BSD-3-Clause,
+  pure Rust port of libopus 1.6.1): `OpusHead` (Matroska) or `dOps`
+  (MP4) read for channels, gain and mapping; standard layouts of
+  families 0 and 1 only; 48 kHz out, gain applied, family 1 reordered to
+  ffmpeg's order (`channel_order`, shared with the Vorbis wrapper).
+  `opus-decoder`, the planned crate, panicked in debug builds and gave
+  the same results, so it was dropped.
+- The harness compares Opus with jellyfin-ffmpeg's libopus decoder
+  (`jf_audio::reference_decoder`, ADR 0040 notes): ffmpeg's own decoder
+  is about 20 dB off libopus on mono, SILK and 5.1 streams. Every Opus
+  clip passes at 80-88 dB: decoder enabled. P17.2 is done.
+- opus-pure builds with opt-level 3 in the dev profile.
