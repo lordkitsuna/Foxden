@@ -1,5 +1,7 @@
 //! `EncodeLimits`: what the driver allows for one encode profile.
 
+use std::ops::RangeInclusive;
+
 use vulkanalia::vk;
 
 use crate::gpu_error::GpuError;
@@ -8,26 +10,77 @@ use crate::vulkan::gpu_image;
 use crate::vulkan::video_device::VideoDevice;
 use crate::vulkan::video_profile::VideoProfile;
 
-pub(crate) struct EncodeLimits {
-    pub(crate) capabilities: vk::VideoCapabilitiesKHR,
-    pub(crate) encode: vk::VideoEncodeCapabilitiesKHR,
-    pub(crate) h264: vk::VideoEncodeH264CapabilitiesKHR,
+/// A codec's encode capability structure.
+pub(crate) trait CodecCapabilities:
+    vk::ExtendsVideoCapabilitiesKHR + vk::Cast<Target = Self> + Default
+{
+    /// The codec, for errors.
+    const NAME: &'static str;
+
+    /// Unlinks the structure from the chain it was queried in.
+    fn clear_next(&mut self);
+
+    /// The quantisers the device takes.
+    fn quantisers(&self) -> RangeInclusive<i32>;
+
+    /// How many references a P picture may use.
+    fn p_picture_references(&self) -> u32;
 }
 
-impl EncodeLimits {
+impl CodecCapabilities for vk::VideoEncodeH264CapabilitiesKHR {
+    const NAME: &'static str = "H.264";
+
+    fn clear_next(&mut self) {
+        self.next = std::ptr::null_mut();
+    }
+
+    fn quantisers(&self) -> RangeInclusive<i32> {
+        self.min_qp..=self.max_qp
+    }
+
+    fn p_picture_references(&self) -> u32 {
+        self.max_p_picture_l0_reference_count
+    }
+}
+
+impl CodecCapabilities for vk::VideoEncodeH265CapabilitiesKHR {
+    const NAME: &'static str = "HEVC";
+
+    fn clear_next(&mut self) {
+        self.next = std::ptr::null_mut();
+    }
+
+    fn quantisers(&self) -> RangeInclusive<i32> {
+        self.min_qp..=self.max_qp
+    }
+
+    fn p_picture_references(&self) -> u32 {
+        self.max_p_picture_l0_reference_count
+    }
+}
+
+/// The capabilities of one encode profile: Vulkan's, the encode
+/// operation's and the codec's (`C`).
+pub(crate) struct EncodeLimits<C> {
+    pub(crate) capabilities: vk::VideoCapabilitiesKHR,
+    pub(crate) encode: vk::VideoEncodeCapabilitiesKHR,
+    pub(crate) codec: C,
+}
+
+impl<C: CodecCapabilities> EncodeLimits<C> {
     /// The capabilities for `profile`, if NV12 serves as its source and
     /// DPB format.
-    pub(crate) fn query(
+    pub(crate) fn query<P>(
         device: &VideoDevice,
-        profile: &VideoProfile<vk::VideoEncodeH264ProfileInfoKHR>,
+        profile: &VideoProfile<P>,
     ) -> Result<Self, GpuError> {
         use vulkanalia::vk::HasBuilder;
         use vulkanalia::vk::KhrVideoQueueExtensionInstanceCommands;
 
-        let mut h264 = vk::VideoEncodeH264CapabilitiesKHR::default();
+        let mut codec = C::default();
         let mut encode = vk::VideoEncodeCapabilitiesKHR::default();
         let mut capabilities = vk::VideoCapabilitiesKHR::builder()
-            .push_next(&mut h264)
+            .push_next(&mut codec)
             .push_next(&mut encode);
         // SAFETY: the profile chain and the answer chain live for the call.
         unsafe {
@@ -39,11 +92,11 @@ impl EncodeLimits {
                     &mut capabilities,
                 )
         }
-        .map_err(|code| GpuError::NotSupported(format!("H.264 encode ({code})")))?;
+        .map_err(|code| GpuError::NotSupported(format!("{} encode ({code})", C::NAME)))?;
         let mut capabilities = *capabilities;
         capabilities.next = std::ptr::null_mut();
         encode.next = std::ptr::null_mut();
-        h264.next = std::ptr::null_mut();
+        codec.clear_next();
         // Sources are also libplacebo's targets, rendered through plane
         // views: they need a mutable format.
         let plane_views =
@@ -72,7 +125,7 @@ impl EncodeLimits {
         Ok(Self {
             capabilities,
             encode,
-            h264,
+            codec,
         })
     }
 

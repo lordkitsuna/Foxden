@@ -9,9 +9,9 @@ use std::path::Path;
 use std::path::PathBuf;
 use std::process::Command;
 
+use jf_gpu::EncodeSettings;
 use jf_gpu::FrameRate;
 use jf_gpu::GpuError;
-use jf_gpu::H264EncodeSettings;
 use jf_gpu::PlaceboStage;
 use jf_gpu::RateControl;
 use jf_gpu::ToneMapAlgorithm;
@@ -156,7 +156,7 @@ fn setup(source: Clip) -> Option<Setup> {
     let plan = SegmentPlan::equal_lengths(source.segment_ms, 4 * TICKS_PER_SECOND).expect("plan");
     let video = &probe.streams[STREAMS[0]];
     let source_colour = gpu_encode_settings::video_colour(ColourCodes::from_stream(video));
-    let settings = H264EncodeSettings {
+    let settings = EncodeSettings {
         width: WIDTH,
         height: HEIGHT,
         frame_rate: FrameRate {

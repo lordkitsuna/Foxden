@@ -9,13 +9,17 @@ mod codec_profile;
 mod decode_error;
 mod decoded_frame;
 mod dpb_slot;
+mod encode_settings;
 mod film_grain;
 mod gpu_capabilities;
 mod gpu_error;
 pub mod h264;
-mod h264_encode_settings;
+#[cfg(feature = "vulkan")]
+mod h264_level;
 mod hdr_metadata;
 pub mod hevc;
+#[cfg(feature = "vulkan")]
+mod hevc_level;
 #[cfg(not(feature = "vulkan"))]
 mod not_built_in;
 mod nv12_frame;
@@ -37,14 +41,14 @@ pub use codec_profile::CodecProfile;
 pub use codec_profile::VideoCodec;
 pub use decode_error::DecodeError;
 pub use decoded_frame::DecodedFrame;
+pub use encode_settings::EncodeSettings;
+pub use encode_settings::FrameRate;
+pub use encode_settings::MAX_KEYFRAME_INTERVAL;
+pub use encode_settings::MacroblockSize;
+pub use encode_settings::RateControl;
 pub use film_grain::FilmGrain;
 pub use gpu_capabilities::GpuCapabilities;
 pub use gpu_error::GpuError;
-pub use h264_encode_settings::FrameRate;
-pub use h264_encode_settings::H264EncodeSettings;
-pub use h264_encode_settings::MAX_KEYFRAME_INTERVAL;
-pub use h264_encode_settings::MacroblockSize;
-pub use h264_encode_settings::RateControl;
 pub use hdr_metadata::Chromaticity;
 pub use hdr_metadata::ContentLight;
 pub use hdr_metadata::HdrMetadata;
@@ -72,6 +76,8 @@ pub use vulkan::H264Decoder;
 pub use vulkan::H264Encoder;
 #[cfg(feature = "vulkan")]
 pub use vulkan::HevcDecoder;
+#[cfg(feature = "vulkan")]
+pub use vulkan::HevcEncoder;
 #[cfg(feature = "vulkan")]
 pub use vulkan::PictureKind;
 #[cfg(feature = "vulkan")]

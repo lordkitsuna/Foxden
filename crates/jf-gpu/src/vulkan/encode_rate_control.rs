@@ -1,12 +1,13 @@
 //! `EncodeRateControl`: the rate control state of an encode session as
-//! one boxed chain (`VkVideoEncodeRateControlInfoKHR` → its H.264 part,
-//! and one layer), given at the reset and with every later
+//! one boxed chain (`VkVideoEncodeRateControlInfoKHR` → its H.264 or
+//! HEVC part, and one layer), given at the reset and with every later
 //! `vkCmdBeginVideoCodingKHR`.
 
 use vulkanalia::vk;
 
-use crate::h264_encode_settings::H264EncodeSettings;
-use crate::h264_encode_settings::RateControl;
+use crate::codec_profile::VideoCodec;
+use crate::encode_settings::EncodeSettings;
+use crate::encode_settings::RateControl;
 
 pub(crate) struct EncodeRateControl {
     chain: Box<Chain>,
@@ -15,11 +16,14 @@ pub(crate) struct EncodeRateControl {
 struct Chain {
     info: vk::VideoEncodeRateControlInfoKHR,
     h264: vk::VideoEncodeH264RateControlInfoKHR,
+    h265: vk::VideoEncodeH265RateControlInfoKHR,
     layer: vk::VideoEncodeRateControlLayerInfoKHR,
 }
 
 impl EncodeRateControl {
-    pub(crate) fn new(settings: &H264EncodeSettings) -> Self {
+    /// The rate control `settings` ask for, for a `codec` (H.264 or
+    /// HEVC) session.
+    pub(crate) fn new(settings: &EncodeSettings, codec: VideoCodec) -> Self {
         let (mode, average, maximum) = match settings.rate_control {
             RateControl::ConstantBitrate { bits_per_second } => (
                 vk::VideoEncodeRateControlModeFlagsKHR::CBR,
@@ -53,8 +57,15 @@ impl EncodeRateControl {
                     | vk::VideoEncodeH264RateControlFlagsKHR::REFERENCE_PATTERN_FLAT,
                 gop_frame_count: settings.keyframe_interval,
                 idr_period: settings.keyframe_interval,
-                consecutive_b_frame_count: 0,
                 temporal_layer_count: layers,
+                ..Default::default()
+            },
+            h265: vk::VideoEncodeH265RateControlInfoKHR {
+                flags: vk::VideoEncodeH265RateControlFlagsKHR::REGULAR_GOP
+                    | vk::VideoEncodeH265RateControlFlagsKHR::REFERENCE_PATTERN_FLAT,
+                gop_frame_count: settings.keyframe_interval,
+                idr_period: settings.keyframe_interval,
+                sub_layer_count: layers,
                 ..Default::default()
             },
             layer: vk::VideoEncodeRateControlLayerInfoKHR {
@@ -66,7 +77,11 @@ impl EncodeRateControl {
             },
         });
         // The box does not move its contents, so these stay valid.
-        chain.info.next = (&raw const chain.h264).cast();
+        chain.info.next = match codec {
+            VideoCodec::H264 => (&raw const chain.h264).cast(),
+            VideoCodec::Hevc => (&raw const chain.h265).cast(),
+            VideoCodec::Av1 | VideoCodec::Vp9 => panic!("no {} encoder", codec.as_str()),
+        };
         if layers > 0 {
             chain.info.layers = &raw const chain.layer;
         }

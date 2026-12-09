@@ -1352,6 +1352,10 @@ SQL were never affected.
   system libplacebo (`ldd`), and generate its references with that
   (ADR 0050). Jellyfin's `upscaler=none:downscaler=none` also changes
   chroma at sharp edges against the stage's default scalers.
+- Vulkan HEVC encode on RADV (Mesa 26.3): 64x64 coding tree blocks
+  only, input granularity 64x16, a minimum coded size of 130x128, one
+  reference picture; round the coded size up to the granularity and crop
+  with the conformance window (ADR 0055).
 - SVT-AV1's `film-grain` on a clean source (testsrc2) gives grain too
   faint to test against (about 52 dB without it); `av1_heavy_grain`
   adds noise to the source first (`-vf noise`), which SVT-AV1 models.

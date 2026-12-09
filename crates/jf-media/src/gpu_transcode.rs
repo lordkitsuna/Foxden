@@ -366,7 +366,7 @@ impl Encoding<'_> {
         let stage = PlaceboStage::new(device).map_err(gpu_error)?;
         stage.set_tone_mapping(self.encode.tone_mapping);
         let encoder = H264Encoder::new(device, &self.encode.settings).map_err(gpu_error)?;
-        let frame = stage.new_encoder_frame(&encoder).map_err(gpu_error)?;
+        let frame = stage.new_h264_frame(&encoder).map_err(gpu_error)?;
         let mut pipeline = Pipeline {
             stage: &stage,
             encoder,

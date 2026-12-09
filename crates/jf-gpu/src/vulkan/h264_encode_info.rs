@@ -4,6 +4,7 @@
 use vulkanalia::vk;
 use vulkanalia::vk::video;
 
+use crate::vulkan::encode_session::PictureEncodeInfo;
 use crate::vulkan::std_zeroed::StdZeroedExt;
 
 /// `STD_VIDEO_H264_NO_REFERENCE_PICTURE` (bound as a `u32`): an empty
@@ -139,17 +140,19 @@ impl H264EncodeInfo {
         inner_ref.picture.std_picture_info = &raw const inner_ref.picture_std;
         Self { inner }
     }
+}
 
+impl PictureEncodeInfo for H264EncodeInfo {
     /// The slots `vkCmdBeginVideoCodingKHR` names, valid while `self`
     /// lives.
-    pub(crate) fn begin_slots(&self) -> &[vk::VideoReferenceSlotInfoKHR] {
+    fn begin_slots(&self) -> &[vk::VideoReferenceSlotInfoKHR] {
         let count = if self.inner.has_reference { 2 } else { 1 };
         &self.inner.begin_slots[..count]
     }
 
     /// The encode command's info, writing into `buffer` (up to `range`
     /// bytes) from the picture `source`; valid while `self` lives.
-    pub(crate) fn encode_info(
+    fn encode_info(
         &self,
         buffer: vk::Buffer,
         range: vk::DeviceSize,

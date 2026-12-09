@@ -1,9 +1,9 @@
-//! `EncodeParameterSets`: the SPS and PPS an `H264Encoder` writes, as
+//! `H264ParameterSets`: the SPS and PPS an `H264Encoder` writes, as
 //! Vulkan Video std structures.
 
 use vulkanalia::vk::video;
 
-use crate::h264_encode_settings::H264EncodeSettings;
+use crate::encode_settings::EncodeSettings;
 use crate::vulkan::std_level;
 use crate::vulkan::std_zeroed::StdZeroedExt;
 
@@ -12,17 +12,17 @@ pub(crate) const LOG2_MAX_FRAME_NUM_MINUS4: u8 = 4;
 
 /// The SPS (with its VUI) and PPS, boxed so the SPS's pointer to its VUI
 /// survives a move.
-pub(crate) struct EncodeParameterSets {
+pub(crate) struct H264ParameterSets {
     sps: video::StdVideoH264SequenceParameterSet,
     pps: video::StdVideoH264PictureParameterSet,
     _vui: Box<video::StdVideoH264SequenceParameterSetVui>,
 }
 
-impl EncodeParameterSets {
+impl H264ParameterSets {
     /// Sets for `settings` at `level_idc`: High profile, picture order
     /// count type 2 (output order is decode order), one reference frame,
     /// CABAC, cropped to the picture size.
-    pub(crate) fn new(settings: &H264EncodeSettings, level_idc: u8) -> Self {
+    pub(crate) fn new(settings: &EncodeSettings, level_idc: u8) -> Self {
         let size = settings.macroblocks();
         let (width_mbs, height_mbs) = (size.columns, size.rows);
         let vui = Box::new(vui(settings));
@@ -75,7 +75,7 @@ impl EncodeParameterSets {
 
 /// Colour, square pixels, timing and "no reordering" (so players need
 /// not wait for later pictures).
-fn vui(settings: &H264EncodeSettings) -> video::StdVideoH264SequenceParameterSetVui {
+fn vui(settings: &EncodeSettings) -> video::StdVideoH264SequenceParameterSetVui {
     let mut flags = video::StdVideoH264SpsVuiFlags::zeroed();
     flags.set_aspect_ratio_info_present_flag(1);
     flags.set_video_signal_type_present_flag(1);

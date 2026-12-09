@@ -734,7 +734,7 @@ and colour converted (`VideoColour`, H.273 code points), into a
 like the decoder.
 P16.5 is split into a and b in PLAN.md. P16.5a adds H.264 encode
 (ADR 0046): `jf_gpu::H264Encoder` (High profile, IDR and P pictures,
-CBR/VBR/constant QP, SPS cropping and VUI, `H264EncodeSettings` with
+CBR/VBR/constant QP, SPS cropping and VUI, `EncodeSettings` with
 the level from table A-1) encodes `ScaledFrame`s made for it
 (`PlaceboStage::new_encoder_frame`) into Annex B `EncodedFrame`s.
 P16.5b is split into b1 and b2 in PLAN.md. P16.5b1 adds the segment
@@ -804,8 +804,13 @@ tone mapping. P16.8d2 adds AV1 film grain in the libplacebo stage (ADR
 0054): `jf_gpu::FilmGrain` rides on each AV1 output event and
 `PlaceboStage::render` hands it to libplacebo.
 
+P16.9a encodes HEVC on the GPU (ADR 0055): `jf_gpu::HevcEncoder` (Main,
+IDR and P pictures) on `vulkan::EncodeSession`, which the H.264 encoder
+now shares; `H264EncodeSettings` is renamed `EncodeSettings`.
+
 ## Next
-P16.9: HEVC encode, and AV1 encode where the device supports it.
+P16.9b: HEVC output on jf-media's GPU path when the job asks for it
+(fMP4 `hvcC`, MPEG-TS), the backend chain checking HEVC encode.
 Phase 16 runs on the user's Arch Linux laptop (AMD
 APU) in a terminal session there (one session at a time on `main`;
 docs/dev-environment.md, "Laptop").

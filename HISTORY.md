@@ -4784,3 +4784,19 @@ commit hashes here; `git log --oneline` has them.
 - Fixture `av1_heavy_grain` (noise added before SVT-AV1) with libdav1d's
   grained pictures (`.grain.yuv`); luma grain matches libdav1d's within
   rounding.
+
+## P16.9a HEVC encode (jf-gpu)
+- `vulkan::EncodeSession` (ADR 0055): the session, DPB, bitstream
+  buffer, feedback, rate control and recording every encoder shares;
+  `PictureEncodeInfo` for a codec's per-picture structures;
+  `EncodeLimits<C>`, per-codec rate control and session parameters.
+  `H264Encoder` rebuilt on it; `H264EncodeSettings` renamed
+  `EncodeSettings`, its H.264 level table moved to `h264_level`;
+  `PlaceboStage::new_encoder_frame` renamed `new_h264_frame`.
+- `jf_gpu::HevcEncoder`: Main profile, IDR and P pictures with one
+  reference, block sizes from the device, the coded size rounded to its
+  input granularity and cropped; `hevc_level` picks the Main tier level;
+  `PlaceboStage::new_hevc_frame`.
+- Tests: the stream decodes on the GPU and with jellyfin-ffmpeg to the
+  same pictures, over 35 dB from the input, also over 288 pictures with
+  a forced keyframe; CBR near its target.

@@ -1,10 +1,10 @@
 //! P16.5a: pictures decoded, scaled by the libplacebo stage and encoded
 //! with Vulkan Video, then decoded again and compared with what went in.
 
+use jf_gpu::EncodeSettings;
 use jf_gpu::EncodedFrame;
 use jf_gpu::FrameRate;
 use jf_gpu::H264Decoder;
-use jf_gpu::H264EncodeSettings;
 use jf_gpu::H264Encoder;
 use jf_gpu::Nv12Frame;
 use jf_gpu::PictureColour;
@@ -27,12 +27,12 @@ struct Encoded {
 
 /// Decodes `name`, renders each picture at the encoder's size and
 /// encodes it with `settings`.
-fn encode_fixture(name: &str, settings: &H264EncodeSettings) -> Option<Encoded> {
+fn encode_fixture(name: &str, settings: &EncodeSettings) -> Option<Encoded> {
     let device = common::video_device()?;
     assert!(device.can_encode(), "the test device encodes");
     let stage = PlaceboStage::new(&device).expect("libplacebo takes the device");
     let mut encoder = H264Encoder::new(&device, settings).expect("an encoder");
-    let mut frame = stage.new_encoder_frame(&encoder).expect("an encoder frame");
+    let mut frame = stage.new_h264_frame(&encoder).expect("an encoder frame");
     let data = std::fs::read(common::fixture(name, "h264")).expect("fixture stream");
     let mut stream = H264Stream::new();
     stream.push(0, &data).expect("the stream parses");
@@ -132,8 +132,8 @@ fn psnr(actual: &[u8], expected: &[u8]) -> f64 {
     10.0 * (255.0 * 255.0 / mean).log10()
 }
 
-fn settings(rate_control: RateControl) -> H264EncodeSettings {
-    H264EncodeSettings {
+fn settings(rate_control: RateControl) -> EncodeSettings {
+    EncodeSettings {
         // Not whole macroblocks: the SPS crops 192x144 to this.
         width: 192,
         height: 136,

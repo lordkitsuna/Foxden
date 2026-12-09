@@ -1,8 +1,8 @@
 //! The H.264 stream a GPU transcode of a job writes.
 
 use jf_gpu::ColourPrimaries;
+use jf_gpu::EncodeSettings;
 use jf_gpu::FrameRate;
-use jf_gpu::H264EncodeSettings;
 use jf_gpu::MAX_KEYFRAME_INTERVAL;
 use jf_gpu::MatrixCoefficients;
 use jf_gpu::RateControl;
@@ -32,7 +32,7 @@ pub fn h264_settings(
     job: &EncodingJob,
     frame_rate: FrameRate,
     colour: VideoColour,
-) -> Result<H264EncodeSettings, String> {
+) -> Result<EncodeSettings, String> {
     let (width, height) = job
         .output_size()
         .ok_or_else(|| "no output size".to_owned())?;
@@ -62,7 +62,7 @@ pub fn h264_settings(
     let keyframe_interval = per_second
         .saturating_mul(KEYFRAME_SECONDS)
         .clamp(1, MAX_KEYFRAME_INTERVAL);
-    Ok(H264EncodeSettings {
+    Ok(EncodeSettings {
         width,
         height,
         frame_rate,

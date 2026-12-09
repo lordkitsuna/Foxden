@@ -9,6 +9,7 @@ mod h264_decode;
 mod h264_encode;
 mod h264_stream;
 mod hevc_decode;
+mod hevc_encode;
 mod hevc_stream;
 mod placebo_stage;
 mod vp9_decode;

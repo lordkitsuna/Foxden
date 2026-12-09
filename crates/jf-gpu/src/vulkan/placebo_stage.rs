@@ -19,6 +19,7 @@ use crate::tone_map_algorithm::ToneMapAlgorithm;
 use crate::video_colour::VideoColour;
 use crate::vulkan::decoded_image::DecodedImage;
 use crate::vulkan::h264_encoder::H264Encoder;
+use crate::vulkan::hevc_encoder::HevcEncoder;
 use crate::vulkan::picture_format::PictureFormat;
 use crate::vulkan::placebo_colour;
 use crate::vulkan::placebo_film_grain;
@@ -146,14 +147,21 @@ impl<'device> PlaceboStage<'device> {
         )
     }
 
-    /// A picture of the encoder's size to render into and then encode.
+    /// A picture of the H.264 encoder's size to render into and then
+    /// encode.
     ///
     /// # Errors
     /// A Vulkan call fails.
-    pub fn new_encoder_frame(
-        &self,
-        encoder: &H264Encoder<'_>,
-    ) -> Result<ScaledFrame<'_>, GpuError> {
+    pub fn new_h264_frame(&self, encoder: &H264Encoder<'_>) -> Result<ScaledFrame<'_>, GpuError> {
+        ScaledFrame::new(self, &encoder.frame_spec())
+    }
+
+    /// A picture of the HEVC encoder's size to render into and then
+    /// encode.
+    ///
+    /// # Errors
+    /// A Vulkan call fails.
+    pub fn new_hevc_frame(&self, encoder: &HevcEncoder<'_>) -> Result<ScaledFrame<'_>, GpuError> {
         ScaledFrame::new(self, &encoder.frame_spec())
     }
 
