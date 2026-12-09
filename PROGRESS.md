@@ -816,13 +816,15 @@ of the device's alignment; jf-media's GPU path writes it to fMP4
 declining sizes the device would pad (1080p on RADV).
 
 The GPU path declines jobs burning subtitles in (ffmpeg burns them)
-until P16.10 draws them. P16.10a decodes PGS natively
-(`subtitles::pgs_decoder`, ADR 0057) into placed RGBA bitmaps.
+until P16.10 draws them. P16.10a-b decode PGS and VobSub
+natively (`subtitles::pgs_decoder`, `subtitles::vobsub_decoder`, ADR
+0057) into placed RGBA bitmaps with ffmpeg's display times.
 
 ## Next
-P16.10b: VobSub (`dvd_subtitle`) decoding into the same pictures,
-checked against jellyfin-ffmpeg; then c-d (libplacebo overlays, burn-in
-on the GPU path). P16.10e (text) waits on the P17.6 renderer choice.
+P16.10c: libplacebo overlays in the stage (jf-gpu): RGBA bitmaps in
+output coordinates drawn over the frame, compared with ffmpeg's overlay;
+then P16.10d (burn-in on the GPU path). P16.10e (text) waits on the
+P17.6 renderer choice.
 Phase 16 runs on the user's Arch Linux laptop (AMD
 APU) in a terminal session there (one session at a time on `main`;
 docs/dev-environment.md, "Laptop").

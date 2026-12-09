@@ -854,6 +854,12 @@ SQL were never affected.
   `progressive_transcodes::adaptive_presets_start_slower_and_learn`
   waits 5 s for the encoder speed to be learned and failed once while
   GPU and ffmpeg tests ran alongside the full checks; it passes alone.
+- ffmpeg's output of `[0:v][0:s]overlay` stops soon after the
+  subtitle track's last event, before the video ends, even with
+  `eof_action=pass`; oracle tests compare the frames it gives.
+- `-fix_sub_duration` holds each subtitle until the next one arrives,
+  so the last subtitle of a converted track is dropped; tests end their
+  scripts with an extra clear.
 - The ffmpeg CLI starts every input at its own first time: a `.sup`
   whose first display set is at 0.5 s shows it at 0 s against a lavfi
   source. Tests start such files with an empty display set at 0.

@@ -4868,3 +4868,16 @@ commit hashes here; `git log --oneline` has them.
   display set per packet.
 - ffmpeg 7.1 sources read: `pgssubdec.c`, libavutil `colorspace.h`,
   `imgutils.c`, `mem.c`, libavcodec `utils.c`.
+
+## P16.10b VobSub decoding (jf-media)
+- `subtitles::vobsub_decoder::VobSubDecoder` ports ffmpeg 7.1's
+  `dvdsubdec.c` (ADR 0057): private data palette and size, SPU
+  reassembly, control sequences (HD forms too), 2-bit and 8-bit runs,
+  `guess_palette`, cropping to drawn pixels.
+- `SubtitlePicture` gains `start_ms` and `end_ms` (`AVSubtitle`'s
+  display times; PGS: 0 and `u32::MAX`).
+- Tests: unit tests on an SPU from ffmpeg's encoder (times, reassembly,
+  runs, palette parsing); `vobsub_decoding` against jellyfin-ffmpeg on
+  DVD tracks ffmpeg made from PGS scripts, every frame within 1 with the
+  CLI's heartbeat timing. The PGS script builder moved to the shared
+  test module `pgs_script`.

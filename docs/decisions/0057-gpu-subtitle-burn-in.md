@@ -14,10 +14,14 @@ until a part of P16.10 can draw that kind (PLAN P16.10 a-e).
 ## Decision
 
 - Picture subtitles are decoded natively in jf-media (`subtitles`) into
-  `SubtitlePicture`s: RGBA bitmaps (straight alpha) placed on the
-  stream's canvas, each shown from its time until the next picture, as
-  ffmpeg's decoders give them to the CLI (no end time; an empty picture
-  clears). The GPU stage draws them as libplacebo overlays (P16.10c).
+  `SubtitlePicture`s, ffmpeg's `AVSubtitle`: RGBA bitmaps (straight
+  alpha) placed on the stream's canvas, shown from the packet's time
+  plus `start_ms` until plus `end_ms` (`u32::MAX`: no end) or the next
+  picture; an empty picture clears. As ffmpeg's CLI (`sub2video`), an
+  end is only acted on at a heartbeat from the same file's video (the
+  first frame whose time less 1 µs reaches it); a 0 end the decoder
+  leaves becomes the packet's duration. The GPU stage draws them as
+  libplacebo overlays (P16.10c).
 - Decoders port ffmpeg's (7.1) behaviour, damaged input included, as
   it runs without `-err_detect explode`; they are checked against
   jellyfin-ffmpeg overlaying the same stream on black
@@ -53,3 +57,31 @@ and cropped), alpha, long runs, a clear and a palette-only update at
 damaged script (a new epoch resending part of a palette, a position past
 the canvas, an oversized object, short data, a missing object and a
 missing palette).
+
+## VobSub (P16.10b)
+
+`VobSubDecoder` ports `dvdsubdec.c`:
+- The track's private data (Matroska `CodecPrivate`, the `.idx` header)
+  gives `palette:` (sixteen `0xRRGGBB` values read as `strtoul` reads
+  them) and `size:` (the canvas; an invalid size refuses the track, as
+  ffmpeg fails to open the decoder). Without a palette the four colours
+  are shades of white by how many are opaque (`guess_palette`).
+- An SPU whose control sequences lie past the bytes received is kept and
+  the next packets appended (up to 64 KiB). Control sequences set the
+  start and end (ticks of 1024/90 ms), colour map and alpha (kept
+  between SPUs), area, field offsets, menu (forced) and the HD forms
+  (4-byte offsets, 8-bit runs with a YCbCr palette and 256 alphas).
+  The 2-bit run-length fields give the even and odd lines.
+- Ordinary SPUs are cropped to their non-transparent pixels (nothing
+  left: no subtitle); menu SPUs are not. A picture's time is that of the
+  packet completing its SPU; a packet discarded for control sequences
+  past its own size keeps an SPU being put together, a failed one drops
+  it.
+
+Checked by `vobsub_decoding` (jf-media): a PGS script turned into a DVD
+track by ffmpeg's `dvdsub` encoder in Matroska beside a lossless black
+video, demuxed by `SourceDemuxer` and decoded by us, against ffmpeg
+overlaying the same file, every frame it gives within 1, at 720x576 and
+720x480, stopping at the next subtitle and at the encoder's 0xFFFF "no
+end"; unit tests cover the guessed palette, an HD SPU with 8-bit runs,
+reassembly and damage.

@@ -28,6 +28,7 @@ pub mod text_decoders;
 pub mod text_encoding;
 pub mod text_lines;
 pub mod time_code;
+pub mod vobsub_decoder;
 pub mod web_vtt;
 pub mod web_vtt_numbered;
 

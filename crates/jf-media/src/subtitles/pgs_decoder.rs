@@ -355,6 +355,8 @@ impl PgsDecoder {
     fn end_segment(&mut self, pts: Option<i64>) -> Option<SubtitlePicture> {
         let mut picture = SubtitlePicture {
             pts: self.presentation.pts.take().or(pts),
+            start_ms: 0,
+            end_ms: u32::MAX,
             canvas_width: self.canvas_width,
             canvas_height: self.canvas_height,
             bitmaps: Vec::new(),
