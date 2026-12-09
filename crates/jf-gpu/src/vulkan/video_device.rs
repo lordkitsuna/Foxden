@@ -2,6 +2,8 @@
 //! encode queue, when there is one) of the chosen GPU, and a general
 //! queue (graphics, compute, transfer) for everything else.
 
+use parking_lot::Mutex;
+use parking_lot::MutexGuard;
 use vulkanalia::Device;
 use vulkanalia::Instance;
 use vulkanalia::vk;
@@ -52,6 +54,12 @@ pub struct VideoDevice {
     memory: vk::PhysicalDeviceMemoryProperties,
     decode_queue: Queue,
     general_queue: Queue,
+    /// The device extensions enabled (libplacebo is told about them).
+    extensions: Vec<vk::ExtensionName>,
+    /// Held while submitting to any queue or waiting for the device to
+    /// be idle (Vulkan wants both externally synchronised); libplacebo
+    /// takes it through its queue callbacks.
+    queue_lock: Mutex<()>,
     /// Dropped after `device` (fields drop after `Drop::drop`).
     instance: VulkanInstance,
 }
@@ -68,7 +76,13 @@ impl VideoDevice {
         use vulkanalia::vk::InstanceV1_0;
 
         let capabilities = capabilities(&instance, &choice)?;
-        let device = create_device(&instance, &choice)?;
+        let mut extensions = Vec::new();
+        for extension in &WANTED_EXTENSIONS {
+            if choice.extensions.contains(&extension.name) {
+                extensions.push(extension.name);
+            }
+        }
+        let device = create_device(&instance, &choice, &extensions)?;
         // SAFETY: `choice.physical` belongs to the instance.
         let memory = unsafe {
             instance
@@ -95,6 +109,8 @@ impl VideoDevice {
                 family: choice.general_family,
                 handle: general,
             },
+            extensions,
+            queue_lock: Mutex::new(()),
             instance,
         })
     }
@@ -109,6 +125,30 @@ impl VideoDevice {
 
     pub(crate) fn physical(&self) -> vk::PhysicalDevice {
         self.physical
+    }
+
+    /// Holds every queue of the device for a submit or an idle wait.
+    pub(crate) fn lock_queues(&self) -> MutexGuard<'_, ()> {
+        self.queue_lock.lock()
+    }
+
+    /// Waits until the device has nothing queued (holding the queues).
+    pub(crate) fn wait_idle(&self) -> Result<(), GpuError> {
+        use vulkanalia::vk::DeviceV1_0;
+
+        let _queues = self.lock_queues();
+        // SAFETY: the queue lock is held, so no queue is in use.
+        unsafe { self.device.device_wait_idle() }
+            .map_err(|code| GpuError::vulkan("vkDeviceWaitIdle", code))
+    }
+
+    /// The lock itself, for libplacebo's callbacks.
+    pub(crate) fn queue_lock(&self) -> &Mutex<()> {
+        &self.queue_lock
+    }
+
+    pub(crate) fn extensions(&self) -> &[vk::ExtensionName] {
+        &self.extensions
     }
 
     pub(crate) fn decode_queue(&self) -> Queue {
@@ -199,7 +239,13 @@ fn capabilities(
     })
 }
 
-fn create_device(instance: &VulkanInstance, choice: &DeviceChoice) -> Result<Device, GpuError> {
+/// The device, with libplacebo's required features (timeline semaphores,
+/// host query reset) besides synchronization2.
+fn create_device(
+    instance: &VulkanInstance,
+    choice: &DeviceChoice,
+    extensions: &[vk::ExtensionName],
+) -> Result<Device, GpuError> {
     use vulkanalia::vk::HasBuilder;
 
     let priorities = [1.0_f32];
@@ -224,20 +270,23 @@ fn create_device(instance: &VulkanInstance, choice: &DeviceChoice) -> Result<Dev
             );
         }
     }
-    let mut extensions = Vec::new();
-    for extension in &WANTED_EXTENSIONS {
-        if choice.extensions.contains(&extension.name) {
-            extensions.push(extension.name.as_ptr());
-        }
+    let mut names = Vec::with_capacity(extensions.len());
+    for extension in extensions {
+        names.push(extension.as_ptr());
     }
+    let mut vulkan12 = vk::PhysicalDeviceVulkan12Features::builder()
+        .timeline_semaphore(true)
+        .host_query_reset(true);
     let mut vulkan13 = vk::PhysicalDeviceVulkan13Features::builder().synchronization2(true);
     let info = vk::DeviceCreateInfo::builder()
         .queue_create_infos(&queues)
-        .enabled_extension_names(&extensions)
+        .enabled_extension_names(&names)
+        .push_next(&mut vulkan12)
         .push_next(&mut vulkan13);
     // SAFETY: `choice.physical` belongs to the instance; the families
     // exist with at least one queue; every named extension is offered by
-    // the device; `info` and everything it points to lives for the call.
+    // the device; the features are core in Vulkan 1.2 (required of a 1.3
+    // device); `info` and everything it points to lives for the call.
     unsafe {
         instance
             .instance()

@@ -6,11 +6,9 @@
 
 pub mod ffi;
 mod placebo_error;
+mod placebo_gpu;
 mod placebo_log;
-mod placebo_vulkan;
-mod renderer;
 
 pub use placebo_error::PlaceboError;
+pub use placebo_gpu::PlaceboGpu;
 pub use placebo_log::PlaceboLog;
-pub use placebo_vulkan::PlaceboVulkan;
-pub use renderer::Renderer;

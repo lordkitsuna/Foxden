@@ -27,4 +27,7 @@ pub enum GpuError {
     /// guarantees (a bug in the caller).
     #[error("invalid picture for the GPU decoder: {0}")]
     InvalidPicture(String),
+    /// A libplacebo call failed (libplacebo logs why).
+    #[error("{call} failed (libplacebo)")]
+    Placebo { call: &'static str },
 }

@@ -34,21 +34,33 @@ impl<'device> DecodeImages<'device> {
         } else {
             &both
         };
-        let readable =
-            vk::ImageUsageFlags::VIDEO_DECODE_DST_KHR | vk::ImageUsageFlags::TRANSFER_SRC;
+        // Output pictures are copied out and sampled by libplacebo through
+        // plane views (R8, RG8), which need a mutable format.
+        let readable = vk::ImageUsageFlags::VIDEO_DECODE_DST_KHR
+            | vk::ImageUsageFlags::TRANSFER_SRC
+            | vk::ImageUsageFlags::SAMPLED;
+        let plane_views =
+            vk::ImageCreateFlags::MUTABLE_FORMAT | vk::ImageCreateFlags::EXTENDED_USAGE;
         let dpb_spec = if output == OutputMode::InDpb {
             ImageSpec {
                 extent,
                 usage: vk::ImageUsageFlags::VIDEO_DECODE_DPB_KHR | readable,
+                flags: plane_views,
                 families: shared,
-                profiles,
+                profiles: Some(profiles),
+                view_usage: Some(
+                    vk::ImageUsageFlags::VIDEO_DECODE_DPB_KHR
+                        | vk::ImageUsageFlags::VIDEO_DECODE_DST_KHR,
+                ),
             }
         } else {
             ImageSpec {
                 extent,
                 usage: vk::ImageUsageFlags::VIDEO_DECODE_DPB_KHR,
+                flags: vk::ImageCreateFlags::empty(),
                 families: &both[..1],
-                profiles,
+                profiles: Some(profiles),
+                view_usage: Some(vk::ImageUsageFlags::VIDEO_DECODE_DPB_KHR),
             }
         };
         let mut dpb = Vec::with_capacity(slot_count);
@@ -60,8 +72,10 @@ impl<'device> DecodeImages<'device> {
             let output_spec = ImageSpec {
                 extent,
                 usage: readable,
+                flags: plane_views,
                 families: shared,
-                profiles,
+                profiles: Some(profiles),
+                view_usage: Some(vk::ImageUsageFlags::VIDEO_DECODE_DST_KHR),
             };
             for _ in 0..slot_count {
                 outputs.push(GpuImage::new(device, &output_spec)?);
@@ -84,6 +98,18 @@ impl<'device> DecodeImages<'device> {
         match self.outputs.get(usize::from(slot.0)) {
             Some(output) => (output, vk::ImageLayout::VIDEO_DECODE_DST_KHR),
             None => (self.dpb(slot), vk::ImageLayout::VIDEO_DECODE_DPB_KHR),
+        }
+    }
+
+    /// The usage output images were made with.
+    pub(crate) fn output_usage(&self) -> vk::ImageUsageFlags {
+        let usage = vk::ImageUsageFlags::VIDEO_DECODE_DST_KHR
+            | vk::ImageUsageFlags::TRANSFER_SRC
+            | vk::ImageUsageFlags::SAMPLED;
+        if self.has_separate_outputs() {
+            usage
+        } else {
+            usage | vk::ImageUsageFlags::VIDEO_DECODE_DPB_KHR
         }
     }
 

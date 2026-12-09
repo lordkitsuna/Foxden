@@ -1,0 +1,378 @@
+//! `PlaceboStage`: libplacebo on jf-gpu's device, scaling and converting
+//! decoded pictures (PLAN P16.4, ADR 0045).
+
+use std::cell::Cell;
+use std::ffi::c_void;
+
+use jf_placebo_sys::PlaceboGpu;
+use jf_placebo_sys::PlaceboLog;
+use jf_placebo_sys::ffi;
+use parking_lot::Mutex;
+use vulkanalia::vk;
+use vulkanalia::vk::Handle;
+
+use crate::gpu_error::GpuError;
+use crate::h264::DpbSlot;
+use crate::nv12_frame::VisibleRect;
+use crate::video_colour::VideoColour;
+use crate::vulkan::gpu_image::NV12;
+use crate::vulkan::h264_decoder::H264Decoder;
+use crate::vulkan::placebo_colour;
+use crate::vulkan::scaled_frame::ScaledFrame;
+use crate::vulkan::timeline_semaphore::TimelineSemaphore;
+use crate::vulkan::video_device::VideoDevice;
+
+/// A Vulkan image handed to libplacebo for one render: its handle, its
+/// layout before and after, its usage and size.
+pub(crate) struct SourceImage {
+    pub(crate) image: vk::Image,
+    pub(crate) layout: vk::ImageLayout,
+    pub(crate) usage: vk::ImageUsageFlags,
+    pub(crate) extent: vk::Extent2D,
+}
+
+/// libplacebo imported onto a [`VideoDevice`] (its general queue, shared
+/// through the device's queue lock), with a renderer.
+pub struct PlaceboStage<'device> {
+    /// First: libplacebo is finished (and destroyed) before the semaphore
+    /// it signals goes.
+    gpu: PlaceboGpu,
+    semaphore: TimelineSemaphore<'device>,
+    /// The last value the semaphore was asked to reach.
+    signalled: Cell<u64>,
+    device: &'device VideoDevice,
+}
+
+impl<'device> PlaceboStage<'device> {
+    /// Imports `device` into libplacebo.
+    ///
+    /// # Errors
+    /// libplacebo rejects the device (it logs why), or a Vulkan call fails.
+    pub fn new(device: &'device VideoDevice) -> Result<Self, GpuError> {
+        use vulkanalia::vk::DeviceV1_0;
+        use vulkanalia::vk::InstanceV1_0;
+
+        let log = PlaceboLog::new()?;
+        let mut extension_names = Vec::with_capacity(device.extensions().len());
+        for extension in device.extensions() {
+            extension_names.push(extension.as_ptr());
+        }
+        let num_extensions = i32::try_from(extension_names.len())
+            .map_err(|_| GpuError::NotSupported("that many device extensions".to_owned()))?;
+        // The features the device was made with (`create_device`).
+        let mut vulkan13 = vk::PhysicalDeviceVulkan13Features {
+            synchronization2: vk::TRUE,
+            ..Default::default()
+        };
+        let mut vulkan12 = vk::PhysicalDeviceVulkan12Features {
+            next: (&raw mut vulkan13).cast(),
+            timeline_semaphore: vk::TRUE,
+            host_query_reset: vk::TRUE,
+            ..Default::default()
+        };
+        let features = vk::PhysicalDeviceFeatures2 {
+            next: (&raw mut vulkan12).cast(),
+            ..Default::default()
+        };
+        let general = ffi::pl_vulkan_queue {
+            index: device.general_queue().family,
+            count: 1,
+            flags: 0,
+        };
+        let params = ffi::pl_vulkan_import_params {
+            instance: dispatchable(device.instance().handle().as_raw()),
+            // libplacebo's own link to the loader vulkanalia also opened.
+            get_proc_addr: None,
+            phys_device: dispatchable(device.physical().as_raw()),
+            device: dispatchable(device.device().handle().as_raw()),
+            extensions: extension_names.as_ptr(),
+            num_extensions,
+            queue_graphics: general,
+            queue_compute: general,
+            queue_transfer: general,
+            features: (&raw const features).cast(),
+            lock_queue: Some(lock_queue),
+            unlock_queue: Some(unlock_queue),
+            queue_ctx: std::ptr::from_ref(device.queue_lock()).cast_mut().cast(),
+            ..Default::default()
+        };
+        // SAFETY: every handle is live and outlives the stage (`'device`);
+        // the extensions and features are those the device was made with;
+        // the general family has one queue, with graphics, compute and
+        // transfer; `queue_ctx` points to the device's queue lock, which
+        // lives as long; the chain lives for the call.
+        let gpu = unsafe { PlaceboGpu::import(log, &params) }?;
+        Ok(Self {
+            gpu,
+            semaphore: TimelineSemaphore::new(device)?,
+            signalled: Cell::new(0),
+            device,
+        })
+    }
+
+    /// An NV12 picture of `width` x `height` (even, at least 2) to render
+    /// into.
+    ///
+    /// # Errors
+    /// The size is odd or zero, or a Vulkan call fails.
+    pub fn new_frame(&self, width: u32, height: u32) -> Result<ScaledFrame<'_>, GpuError> {
+        ScaledFrame::new(self, vk::Extent2D { width, height })
+    }
+
+    /// Renders the `visible` part of the picture decoded into `slot`, in
+    /// `colour`, onto all of `target` in `target_colour`: scaled, its
+    /// colours converted (libplacebo's default quality, dithered).
+    ///
+    /// # Errors
+    /// The slot does not exist, libplacebo fails (it logs why), or a
+    /// Vulkan call fails.
+    pub fn render(
+        &self,
+        decoder: &H264Decoder<'_>,
+        slot: DpbSlot,
+        visible: VisibleRect,
+        colour: VideoColour,
+        target: &mut ScaledFrame<'_>,
+        target_colour: VideoColour,
+    ) -> Result<(), GpuError> {
+        let source = decoder.output_source(slot)?;
+        let source_texture = self.wrap(&source)?;
+        let result = self.render_wrapped(
+            &source,
+            source_texture,
+            visible,
+            colour,
+            target,
+            target_colour,
+        );
+        let mut texture = source_texture;
+        // SAFETY: the GPU is done with the texture: `render_wrapped`
+        // waited for the semaphore or, on any failure after the release,
+        // for all of libplacebo's work; destroying a wrapped texture
+        // leaves the image.
+        unsafe { ffi::pl_tex_destroy(self.gpu.gpu(), &raw mut texture) };
+        result
+    }
+
+    fn render_wrapped(
+        &self,
+        source: &SourceImage,
+        source_texture: ffi::pl_tex,
+        visible: VisibleRect,
+        colour: VideoColour,
+        target: &mut ScaledFrame<'_>,
+        target_colour: VideoColour,
+    ) -> Result<(), GpuError> {
+        if !target.is_held() {
+            return Err(GpuError::Placebo {
+                call: "pl_vulkan_hold_ex",
+            });
+        }
+        // Both images are idle: decodes and readbacks wait for the GPU.
+        self.release(source_texture, source.layout);
+        self.release(target.texture(), target.layout());
+        let source_frame = frame(source_texture, colour, rect(visible));
+        let target_extent = target.extent();
+        let target_frame = frame(
+            target.texture(),
+            target_colour,
+            ffi::pl_rect2df {
+                x0: 0.0,
+                y0: 0.0,
+                x1: as_float(target_extent.width),
+                y1: as_float(target_extent.height),
+            },
+        );
+        let renderer = self.gpu.renderer();
+        // SAFETY: both frames name live textures of this GPU; the default
+        // parameters are libplacebo's constant.
+        let rendered = unsafe {
+            ffi::pl_render_image(
+                renderer,
+                &raw const source_frame,
+                &raw const target_frame,
+                &raw const ffi::pl_render_default_params,
+            )
+        };
+        // Hold both back even after a failure, so the decoder and the
+        // readback find their images in the layouts they expect.
+        let source_held = self.hold(source_texture, source.layout);
+        let target_held = self.hold(target.texture(), vk::ImageLayout::TRANSFER_SRC_OPTIMAL);
+        let waited = self.semaphore.wait(self.signalled.get());
+        target.set_held(target_held.then_some(vk::ImageLayout::TRANSFER_SRC_OPTIMAL));
+        if waited.is_err() || !(source_held && target_held) {
+            // No semaphore says when the images are free: wait for all of
+            // libplacebo's work before the caller destroys or reuses them.
+            // SAFETY: the GPU is live.
+            unsafe { ffi::pl_gpu_finish(self.gpu.gpu()) };
+        }
+        waited?;
+        if !(source_held && target_held) {
+            return Err(GpuError::Placebo {
+                call: "pl_vulkan_hold_ex",
+            });
+        }
+        if !rendered {
+            return Err(GpuError::Placebo {
+                call: "pl_render_image",
+            });
+        }
+        Ok(())
+    }
+
+    /// Wraps a decoder's image for libplacebo; it starts held.
+    fn wrap(&self, source: &SourceImage) -> Result<ffi::pl_tex, GpuError> {
+        self.wrap_image(source.image, source.extent, source.usage)
+    }
+
+    pub(crate) fn wrap_image(
+        &self,
+        image: vk::Image,
+        extent: vk::Extent2D,
+        usage: vk::ImageUsageFlags,
+    ) -> Result<ffi::pl_tex, GpuError> {
+        let params = ffi::pl_vulkan_wrap_params {
+            image: non_dispatchable(image.as_raw()),
+            width: i32::try_from(extent.width).expect("a checked coded width"),
+            height: i32::try_from(extent.height).expect("a checked coded height"),
+            format: ffi::VkFormat(NV12.as_raw().cast_unsigned()),
+            usage: usage.bits(),
+            ..Default::default()
+        };
+        // SAFETY: the image is a live NV12 image of the device with this
+        // size and usage, usable by the general family.
+        let texture = unsafe { ffi::pl_vulkan_wrap(self.gpu.gpu(), &raw const params) };
+        if texture.is_null() {
+            return Err(GpuError::Placebo {
+                call: "pl_vulkan_wrap",
+            });
+        }
+        Ok(texture)
+    }
+
+    /// Hands a held, idle texture in `layout` to libplacebo.
+    fn release(&self, texture: ffi::pl_tex, layout: vk::ImageLayout) {
+        let params = ffi::pl_vulkan_release_params {
+            tex: texture,
+            layout: ffi::VkImageLayout(layout.as_raw().cast_unsigned()),
+            qf: vk::QUEUE_FAMILY_IGNORED,
+            ..Default::default()
+        };
+        // SAFETY: the texture is held and nothing uses the image.
+        unsafe { ffi::pl_vulkan_release_ex(self.gpu.gpu(), &raw const params) };
+    }
+
+    /// Takes a texture back in `layout`; the stage's semaphore reaches
+    /// `self.signalled` once it is free. Whether libplacebo agreed.
+    fn hold(&self, texture: ffi::pl_tex, layout: vk::ImageLayout) -> bool {
+        let value = self.signalled.get() + 1;
+        let params = ffi::pl_vulkan_hold_params {
+            tex: texture,
+            layout: ffi::VkImageLayout(layout.as_raw().cast_unsigned()),
+            qf: vk::QUEUE_FAMILY_IGNORED,
+            semaphore: ffi::pl_vulkan_sem {
+                sem: non_dispatchable(self.semaphore.handle().as_raw()),
+                value,
+            },
+            ..Default::default()
+        };
+        // SAFETY: the texture was released to libplacebo; the semaphore is
+        // a timeline semaphore of the device, signalled in increasing order.
+        let held = unsafe { ffi::pl_vulkan_hold_ex(self.gpu.gpu(), &raw const params) };
+        if held {
+            self.signalled.set(value);
+        }
+        held
+    }
+
+    pub(crate) fn device(&self) -> &'device VideoDevice {
+        self.device
+    }
+
+    pub(crate) fn gpu(&self) -> ffi::pl_gpu {
+        self.gpu.gpu()
+    }
+}
+
+impl Drop for PlaceboStage<'_> {
+    fn drop(&mut self) {
+        // SAFETY: the GPU is live; finishing lets nothing of libplacebo's
+        // run past the semaphore.
+        unsafe { ffi::pl_gpu_finish(self.gpu.gpu()) };
+    }
+}
+
+/// A two-plane picture of an NV12 texture: luma, then Cb and Cr.
+fn frame(texture: ffi::pl_tex, colour: VideoColour, crop: ffi::pl_rect2df) -> ffi::pl_frame {
+    // SAFETY: a wrapped NV12 texture has its two plane textures.
+    let planes = unsafe { (*texture).planes };
+    let mut frame = ffi::pl_frame {
+        num_planes: 2,
+        repr: placebo_colour::repr(colour),
+        color: placebo_colour::space(colour),
+        crop,
+        ..Default::default()
+    };
+    frame.planes[0] = ffi::pl_plane {
+        texture: planes[0],
+        components: 1,
+        component_mapping: [0, -1, -1, -1],
+        ..Default::default()
+    };
+    frame.planes[1] = ffi::pl_plane {
+        texture: planes[1],
+        components: 2,
+        component_mapping: [1, 2, -1, -1],
+        ..Default::default()
+    };
+    // SAFETY: `frame` is a complete local value.
+    unsafe {
+        ffi::pl_frame_set_chroma_location(&raw mut frame, ffi::pl_chroma_location::PL_CHROMA_LEFT)
+    };
+    frame
+}
+
+fn rect(visible: VisibleRect) -> ffi::pl_rect2df {
+    ffi::pl_rect2df {
+        x0: as_float(visible.left),
+        y0: as_float(visible.top),
+        x1: as_float(visible.left + visible.width),
+        y1: as_float(visible.top + visible.height),
+    }
+}
+
+/// A picture coordinate as a float; coded sizes fit 16 bits (H.264 and
+/// the drivers stop far below), which a larger value breaks (a panic).
+fn as_float(value: u32) -> f32 {
+    let value = u16::try_from(value).expect("a coded size fits 16 bits");
+    f32::from(value)
+}
+
+fn dispatchable<T>(raw: usize) -> *mut T {
+    std::ptr::with_exposed_provenance_mut(raw)
+}
+
+fn non_dispatchable<T>(raw: u64) -> *mut T {
+    dispatchable(usize::try_from(raw).expect("a 64-bit target"))
+}
+
+/// libplacebo's queue lock: the device's queue lock, taken and left
+/// locked until `unlock_queue`.
+unsafe extern "C" fn lock_queue(context: *mut c_void, _family: u32, _index: u32) {
+    use parking_lot::lock_api::RawMutex;
+
+    // SAFETY: `context` is the device's queue lock (`new`), alive while
+    // libplacebo is.
+    let lock = unsafe { &*context.cast::<Mutex<()>>() };
+    // SAFETY: locking the raw mutex directly pairs with `unlock_queue`.
+    unsafe { lock.raw() }.lock();
+}
+
+unsafe extern "C" fn unlock_queue(context: *mut c_void, _family: u32, _index: u32) {
+    use parking_lot::lock_api::RawMutex;
+
+    // SAFETY: as `lock_queue`.
+    let lock = unsafe { &*context.cast::<Mutex<()>>() };
+    // SAFETY: libplacebo unlocks only what it locked in `lock_queue`.
+    unsafe { lock.raw().unlock() };
+}

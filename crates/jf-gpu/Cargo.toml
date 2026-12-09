@@ -13,10 +13,12 @@ workspace = true
 default = ["vulkan"]
 # Talks to the Vulkan loader at run time. Without it, `probe` reports
 # that the GPU pipeline was not built in.
-vulkan = ["dep:vulkanalia"]
+vulkan = ["dep:vulkanalia", "dep:parking_lot", "dep:jf-placebo-sys"]
 
 [dependencies]
 cros-codecs = { workspace = true }
+jf-placebo-sys = { path = "../jf-placebo-sys", optional = true }
+parking_lot = { workspace = true, optional = true }
 thiserror = { workspace = true }
 vulkanalia = { workspace = true, optional = true }
 

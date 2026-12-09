@@ -82,6 +82,7 @@ impl<'device> OneTimeCommands<'device> {
         unsafe {
             raw.end_command_buffer(self.buffer)
                 .map_err(|code| GpuError::vulkan("vkEndCommandBuffer", code))?;
+            let _queues = self.device.lock_queues();
             raw.queue_submit(self.queue.handle, &[submit], self.fence)
                 .map_err(|code| GpuError::vulkan("vkQueueSubmit", code))?;
         }
@@ -92,7 +93,7 @@ impl<'device> OneTimeCommands<'device> {
         let waited = unsafe {
             let waited = raw.wait_for_fences(&[self.fence], true, u64::MAX);
             if waited.is_err() {
-                let _ = raw.device_wait_idle();
+                let _ = self.device.wait_idle();
             }
             waited
         };

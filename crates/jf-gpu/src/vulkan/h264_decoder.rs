@@ -21,6 +21,7 @@ use crate::vulkan::gpu_image;
 use crate::vulkan::h264_decode_info::H264DecodeInfo;
 use crate::vulkan::h264_decode_profile::H264DecodeProfile;
 use crate::vulkan::one_time_commands::OneTimeCommands;
+use crate::vulkan::placebo_stage::SourceImage;
 use crate::vulkan::session_parameters::SessionParameters;
 use crate::vulkan::video_device::VideoDevice;
 use crate::vulkan::video_session::VideoSession;
@@ -134,6 +135,19 @@ impl<'device> H264Decoder<'device> {
         self.check_slot(slot)?;
         let (image, layout) = self.images.output(slot);
         self.readback.read(image.image(), layout, self.extent)
+    }
+
+    /// The image holding the picture decoded into `slot`, for the
+    /// libplacebo stage.
+    pub(crate) fn output_source(&self, slot: DpbSlot) -> Result<SourceImage, GpuError> {
+        self.check_slot(slot)?;
+        let (image, layout) = self.images.output(slot);
+        Ok(SourceImage {
+            image: image.image(),
+            layout,
+            usage: self.images.output_usage(),
+            extent: self.extent,
+        })
     }
 
     /// What `H264Stream` guarantees, checked because a picture's fields

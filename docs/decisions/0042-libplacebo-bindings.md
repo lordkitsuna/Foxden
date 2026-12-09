@@ -18,8 +18,10 @@ on any other.
 - C enums become newtypes, never Rust enums, so an unlisted value is not
   undefined behaviour.
 - `unsafe` is allowed in this crate. The raw bindings are in `ffi`; small
-  wrappers (`PlaceboLog`, `PlaceboVulkan`, `Renderer`) own the handles,
-  destroy them on drop and tie their lifetimes together with borrows.
+  wrappers own the handles and destroy them on drop: `PlaceboLog`, and
+  `PlaceboGpu` (P16.4; it replaced the borrowing `PlaceboVulkan` and
+  `Renderer`), which owns a device (made by libplacebo or imported), its
+  renderer and the log, and drops them in that order.
   libplacebo's log goes to `tracing` (target `libplacebo`).
 - jf-gpu uses it under its `vulkan` feature (from P16.4).
 

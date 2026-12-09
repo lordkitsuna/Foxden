@@ -1,0 +1,241 @@
+//! P16.4: decoded pictures through the libplacebo stage, compared with
+//! the decoder's own output (and CPU references) within the error
+//! libplacebo's dithering and filtering leave.
+
+use jf_gpu::H264Decoder;
+use jf_gpu::MatrixCoefficients;
+use jf_gpu::Nv12Frame;
+use jf_gpu::PlaceboStage;
+use jf_gpu::ScaledFrame;
+use jf_gpu::VideoColour;
+use jf_gpu::VisibleRect;
+use jf_gpu::h264::H264Stream;
+use jf_gpu::h264::StreamEvent;
+
+use crate::common;
+
+/// How the stage renders each picture: the target size (from the
+/// visible rectangle) and the colours on both sides.
+struct Rendering {
+    size: fn(VisibleRect) -> (u32, u32),
+    colour: VideoColour,
+    target_colour: VideoColour,
+}
+
+/// Decodes `name`, renders each output picture as `rendering` says and
+/// calls `check` with the picture as decoded and as rendered.
+fn check_renders(name: &str, rendering: &Rendering, mut check: impl FnMut(&Nv12Frame, &Nv12Frame)) {
+    let Some(device) = common::video_device() else {
+        return;
+    };
+    let stage = PlaceboStage::new(&device).expect("libplacebo takes the device");
+    let data = std::fs::read(common::fixture(name, "h264")).expect("fixture stream");
+    let mut stream = H264Stream::new();
+    stream.push(0, &data).expect("the stream parses");
+    stream.finish().expect("the stream ends");
+    let slot_count = stream.slot_count().expect("a sequence");
+    let mut decoder: Option<H264Decoder<'_>> = None;
+    let mut target: Option<ScaledFrame<'_>> = None;
+    let mut visible = None;
+    let mut outputs = 0;
+    while let Some(event) = stream.next_event() {
+        match event {
+            StreamEvent::Decode(picture) => {
+                if decoder.is_none() {
+                    decoder =
+                        Some(H264Decoder::new(&device, &picture, slot_count).expect("a decoder"));
+                }
+                let rectangle = picture.sps().visible_rectangle();
+                visible = Some(VisibleRect {
+                    left: rectangle.min.x,
+                    top: rectangle.min.y,
+                    width: rectangle.max.x - rectangle.min.x,
+                    height: rectangle.max.y - rectangle.min.y,
+                });
+                let decoder = decoder.as_mut().expect("made above");
+                decoder.decode(&picture).expect("the picture decodes");
+            }
+            StreamEvent::Output { slot, .. } => {
+                let decoder = decoder.as_mut().expect("a picture was decoded first");
+                let visible = visible.expect("a picture was decoded first");
+                let decoded = decoder.read_output(slot).expect("the frame reads back");
+                if target.is_none() {
+                    let (width, height) = (rendering.size)(visible);
+                    target = Some(stage.new_frame(width, height).expect("a target"));
+                }
+                let target = target.as_mut().expect("made above");
+                stage
+                    .render(
+                        decoder,
+                        slot,
+                        visible,
+                        rendering.colour,
+                        target,
+                        rendering.target_colour,
+                    )
+                    .expect("libplacebo renders");
+                let rendered = target.read().expect("the rendered frame reads back");
+                check(&decoded, &rendered);
+                outputs += 1;
+            }
+        }
+    }
+    assert!(outputs > 0, "{name}: pictures came out");
+}
+
+/// Peak signal-to-noise ratio of two equally long sample planes, in dB.
+fn psnr(actual: &[u8], expected: &[u8]) -> f64 {
+    assert_eq!(actual.len(), expected.len(), "plane sizes");
+    let mut squared = 0.0;
+    for (a, b) in actual.iter().zip(expected) {
+        let difference = f64::from(*a) - f64::from(*b);
+        squared += difference * difference;
+    }
+    let mean = squared / f64::from(u32::try_from(actual.len()).expect("a small plane"));
+    if mean == 0.0 {
+        return f64::INFINITY;
+    }
+    10.0 * (255.0 * 255.0 / mean).log10()
+}
+
+fn max_difference(actual: &[u8], expected: &[u8]) -> u8 {
+    let mut largest = 0;
+    for (a, b) in actual.iter().zip(expected) {
+        largest = largest.max(a.abs_diff(*b));
+    }
+    largest
+}
+
+#[test]
+fn same_size_and_colour_keeps_the_picture() {
+    let rendering = Rendering {
+        size: |visible| (visible.width, visible.height),
+        colour: VideoColour::BT709,
+        target_colour: VideoColour::BT709,
+    };
+    check_renders("h264_baseline", &rendering, |frame, actual| {
+        // Only dithering moves luma. Chroma goes up to full size and back
+        // down through filters, which blur testsrc2's sharp colour edges
+        // (whatever the chroma siting: measured 31 dB).
+        assert!(
+            max_difference(&actual.luma, &frame.luma) <= 1,
+            "luma within 1"
+        );
+        let chroma_psnr = psnr(&actual.chroma, &frame.chroma);
+        assert!(chroma_psnr > 28.0, "chroma PSNR {chroma_psnr:.1} dB");
+    });
+}
+
+/// A 2x2 box average of a plane of `width` columns of `components`
+/// interleaved samples.
+fn halve(plane: &[u8], width: usize, components: usize) -> Vec<u8> {
+    let row = width * components;
+    let height = plane.len() / row;
+    let mut half = Vec::with_capacity(plane.len() / 4);
+    for y in (0..height).step_by(2) {
+        for x in (0..width).step_by(2) {
+            for component in 0..components {
+                let at = |dx: usize, dy: usize| {
+                    u32::from(plane[(y + dy) * row + (x + dx) * components + component])
+                };
+                let sum = at(0, 0) + at(1, 0) + at(0, 1) + at(1, 1);
+                half.push(u8::try_from((sum + 2) / 4).expect("an average of bytes"));
+            }
+        }
+    }
+    half
+}
+
+#[test]
+fn halving_matches_a_box_filter() {
+    let rendering = Rendering {
+        size: |visible| (visible.width / 2, visible.height / 2),
+        colour: VideoColour::BT709,
+        target_colour: VideoColour::BT709,
+    };
+    check_renders("h264_baseline", &rendering, |frame, actual| {
+        let width = usize::try_from(frame.width).expect("a small width");
+        let luma = halve(&frame.luma, width, 1);
+        let chroma = halve(&frame.chroma, width / 2, 2);
+        // libplacebo's kernel is sharper than a box, which testsrc2's
+        // edges show (measured 27 dB); a shifted or misscaled picture
+        // matches far worse (19 dB).
+        // The box average one luma sample to the left: what a misplaced
+        // picture would match.
+        let half_width = width / 2;
+        let mut shifted = luma.clone();
+        for (index, value) in shifted.iter_mut().enumerate() {
+            if index % half_width + 1 < half_width {
+                *value = luma[index + 1];
+            }
+        }
+        let luma_psnr = psnr(&actual.luma, &luma);
+        let chroma_psnr = psnr(&actual.chroma, &chroma);
+        let shifted_psnr = psnr(&actual.luma, &shifted);
+        assert!(luma_psnr > 25.0, "luma PSNR {luma_psnr:.1} dB");
+        assert!(
+            luma_psnr > shifted_psnr + 5.0,
+            "box ({luma_psnr:.1} dB) beats shifted ({shifted_psnr:.1} dB)"
+        );
+        assert!(chroma_psnr > 25.0, "chroma PSNR {chroma_psnr:.1} dB");
+    });
+}
+
+/// Limited-range Y'CbCr to R'G'B' (0-1) and back with matrix
+/// coefficients `kr`, `kb`.
+fn to_rgb(y: u8, cb: u8, cr: u8, kr: f64, kb: f64) -> [f64; 3] {
+    let y = (f64::from(y) - 16.0) / 219.0;
+    let pb = (f64::from(cb) - 128.0) / 224.0;
+    let pr = (f64::from(cr) - 128.0) / 224.0;
+    let kg = 1.0 - kr - kb;
+    let r = y + 2.0 * (1.0 - kr) * pr;
+    let b = y + 2.0 * (1.0 - kb) * pb;
+    let g = (y - kr * r - kb * b) / kg;
+    [r, g, b]
+}
+
+fn to_luma(rgb: [f64; 3], kr: f64, kb: f64) -> u8 {
+    let [r, g, b] = rgb;
+    let y = kr * r + (1.0 - kr - kb) * g + kb * b;
+    let value = (16.0 + 219.0 * y).round().clamp(0.0, 255.0);
+    // In range after the clamp.
+    #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let value = value as u8;
+    value
+}
+
+#[test]
+fn bt601_converts_to_bt709() {
+    let rendering = Rendering {
+        size: |visible| (visible.width, visible.height),
+        colour: VideoColour {
+            matrix: MatrixCoefficients(6),
+            ..VideoColour::BT709
+        },
+        target_colour: VideoColour::BT709,
+    };
+    check_renders("h264_baseline", &rendering, |frame, actual| {
+        let width = usize::try_from(frame.width).expect("a small width");
+        let mut expected = Vec::with_capacity(frame.luma.len());
+        for (index, luma) in frame.luma.iter().enumerate() {
+            let (x, y) = (index % width, index / width);
+            let chroma = (y / 2) * width + (x / 2) * 2;
+            let rgb = to_rgb(
+                *luma,
+                frame.chroma[chroma],
+                frame.chroma[chroma + 1],
+                0.299,
+                0.114,
+            );
+            expected.push(to_luma(rgb, 0.2126, 0.0722));
+        }
+        let unconverted = psnr(&frame.luma, &expected);
+        let converted = psnr(&actual.luma, &expected);
+        // Chroma upsampling differs from the nearest sample used here.
+        assert!(converted > 30.0, "luma PSNR {converted:.1} dB");
+        assert!(
+            converted > unconverted + 3.0,
+            "converted ({converted:.1} dB) beats unconverted ({unconverted:.1} dB)"
+        );
+    });
+}

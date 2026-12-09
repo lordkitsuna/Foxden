@@ -715,7 +715,7 @@ P16.2 adds the L1 FFI crate `jf-placebo-sys` (ADR 0042): bindgen at
 build time over the system libplacebo (7.349 or newer, found with
 pkg-config), C enums as newtypes, and owning wrappers `PlaceboLog`
 (into `tracing`), `PlaceboVulkan` (a libplacebo-made device for now)
-and `Renderer`. jf-gpu starts using it in P16.4.
+and `Renderer`; P16.4 replaced the last two with `PlaceboGpu`.
 P16.3 is split into a and b in PLAN.md. P16.3a adds `jf_gpu::h264`
 (ADR 0043): `H264Stream` over cros-codecs' parser and DPB yields
 `Decode` and `Output` events (slices, order counts, references with DPB
@@ -726,12 +726,19 @@ session and parameters, NV12 DPB and output images, bitstream buffer)
 follows `H264Stream`'s events and reads frames back (`Nv12Frame`) on a
 new general queue of `VideoDevice`; every fixture decodes bit for bit
 like jellyfin-ffmpeg. Each call still waits for the GPU. P16.3 is done.
+P16.4 adds the libplacebo stage (ADR 0045): `jf_gpu::PlaceboStage`
+imports `VideoDevice` into libplacebo (shared queue lock, libplacebo's
+features enabled), wraps decoded NV12 images and renders them, scaled
+and colour converted (`VideoColour`, H.273 code points), into a
+`ScaledFrame` (an NV12 image read back as `Nv12Frame`). Synchronous,
+like the decoder.
 
 ## Next
-P16.4, the libplacebo stage: import jf-gpu's device into libplacebo
-(`pl_vulkan_import` with the general queue and the features libplacebo
-needs), wrap decoded NV12 images (`pl_vulkan_wrap`) and scale and
-convert them. Phase 16 runs on the user's Arch Linux laptop (AMD
+P16.5, H.264 encode with Vulkan Video: session and parameters, rate
+control (CBR/VBR), encoding `ScaledFrame`s (which then need the encode
+source usage), bitstream out into the HLS packager; milestone M6 is an
+H.264 to H.264 transcode on the GPU end to end.
+Phase 16 runs on the user's Arch Linux laptop (AMD
 APU) in a terminal session there (one session at a time on `main`;
 docs/dev-environment.md, "Laptop").
 Phase 17 still open: P17.6 (text subtitle renderer) and P17.7 (native

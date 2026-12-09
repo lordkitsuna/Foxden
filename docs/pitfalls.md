@@ -1276,8 +1276,23 @@ SQL were never affected.
   re-exports it. Macros that expand to other macros or calls
   (`PL_VK_MIN_VERSION`, the `pl_*_params(...)` helpers) are not bound.
 - `pl_vulkan_import` needs a device with graphics, compute and transfer
-  queues and libplacebo's required features; jf-gpu's `VideoDevice`
-  (P16.1) has only video queues, so P16.4 extends it.
+  queues and libplacebo's required features: in libplacebo 7.3xx only
+  Vulkan 1.2 `timelineSemaphore` and `hostQueryReset`
+  (`pl_vulkan_required_features`; walk its `pNext` chain to see).
+  libplacebo submits to the queues it is given from inside its calls, so
+  every other submit and `vkDeviceWaitIdle` on the device must take the
+  same lock (`VideoDevice::lock_queues`, handed to libplacebo as
+  `lock_queue`/`unlock_queue`).
+- `pl_vulkan_wrap` of a planar image (NV12) makes per-plane views
+  (R8, RG8): the image needs `MUTABLE_FORMAT | EXTENDED_USAGE`, and any
+  view of the whole NV12 image then has to narrow its usage with
+  `VkImageViewUsageCreateInfo` (a sampled NV12 view would need a YCbCr
+  conversion). A wrapped texture starts held: release it before
+  rendering, hold it back (with a timeline semaphore, required for
+  planar images) before touching the image again.
+- libplacebo round trips chroma through full resolution, so even a
+  same-size, same-colour render is not lossless in chroma (about 31 dB
+  on testsrc2's colour edges); luma stays within dithering.
 - cros-codecs (ADR 0043): `Nalu::next` takes the rest of the buffer as
   the last NAL unit, so `H264Stream::push` wants whole NAL units; its
   `Dpb` has no "needed for output" getter, but a bumped entry's

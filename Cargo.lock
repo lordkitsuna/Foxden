@@ -2208,7 +2208,9 @@ name = "jf-gpu"
 version = "0.1.0"
 dependencies = [
  "cros-codecs",
+ "jf-placebo-sys",
  "md-5 0.11.0",
+ "parking_lot",
  "thiserror 2.0.21",
  "vulkanalia",
 ]

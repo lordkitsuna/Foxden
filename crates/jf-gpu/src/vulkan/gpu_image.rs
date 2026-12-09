@@ -16,8 +16,13 @@ pub(crate) struct ImageSpec<'a> {
     pub(crate) usage: vk::ImageUsageFlags,
     /// More than one family shares the image concurrently.
     pub(crate) families: &'a [u32],
-    /// The video profiles it serves.
-    pub(crate) profiles: &'a vk::VideoProfileListInfoKHR,
+    pub(crate) flags: vk::ImageCreateFlags,
+    /// The video profiles it serves (video images only).
+    pub(crate) profiles: Option<&'a vk::VideoProfileListInfoKHR>,
+    /// The usage of its view, made only for video coding (a sampled or
+    /// storage view of NV12 would need a YCbCr conversion; libplacebo
+    /// makes plane views of its own). `None`: no view.
+    pub(crate) view_usage: Option<vk::ImageUsageFlags>,
 }
 
 /// An NV12 image in device-local memory, with a view of all of it.
@@ -37,7 +42,10 @@ impl<'device> GpuImage<'device> {
 
         let concurrent = spec.families.len() > 1;
         let info = vk::ImageCreateInfo {
-            next: (&raw const *spec.profiles).cast(),
+            next: spec
+                .profiles
+                .map_or(std::ptr::null(), |profiles| (&raw const *profiles).cast()),
+            flags: spec.flags,
             image_type: vk::ImageType::_2D,
             format: NV12,
             extent: vk::Extent3D {
@@ -82,16 +90,9 @@ impl<'device> GpuImage<'device> {
         // SAFETY: the memory fits the image and is bound once.
         unsafe { raw.bind_image_memory(image, this.memory, 0) }
             .map_err(|code| GpuError::vulkan("vkBindImageMemory", code))?;
-        let view_info = vk::ImageViewCreateInfo {
-            image,
-            view_type: vk::ImageViewType::_2D,
-            format: NV12,
-            subresource_range: color_range(),
-            ..Default::default()
-        };
-        // SAFETY: the image is bound to memory; the view covers it.
-        this.view = unsafe { raw.create_image_view(&view_info, None) }
-            .map_err(|code| GpuError::vulkan("vkCreateImageView", code))?;
+        if let Some(usage) = spec.view_usage {
+            this.view = create_view(device, image, usage)?;
+        }
         Ok(this)
     }
 
@@ -99,9 +100,36 @@ impl<'device> GpuImage<'device> {
         self.image
     }
 
+    /// The view, or a null handle when the spec asked for none.
     pub(crate) fn view(&self) -> vk::ImageView {
         self.view
     }
+}
+
+/// A view of all of a bound NV12 `image`, used only for `usage`.
+fn create_view(
+    device: &VideoDevice,
+    image: vk::Image,
+    usage: vk::ImageUsageFlags,
+) -> Result<vk::ImageView, GpuError> {
+    use vulkanalia::vk::DeviceV1_0;
+
+    let view_usage = vk::ImageViewUsageCreateInfo {
+        usage,
+        ..Default::default()
+    };
+    let info = vk::ImageViewCreateInfo {
+        next: (&raw const view_usage).cast(),
+        image,
+        view_type: vk::ImageViewType::_2D,
+        format: NV12,
+        subresource_range: color_range(),
+        ..Default::default()
+    };
+    // SAFETY: the image is bound to memory; the view covers it; `info`
+    // and its chain live for the call.
+    unsafe { device.device().create_image_view(&info, None) }
+        .map_err(|code| GpuError::vulkan("vkCreateImageView", code))
 }
 
 /// The whole image (one level, one layer), all planes.

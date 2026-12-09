@@ -12,6 +12,7 @@ pub mod h264;
 #[cfg(not(feature = "vulkan"))]
 mod not_built_in;
 mod nv12_frame;
+mod video_colour;
 #[cfg(feature = "vulkan")]
 #[allow(unsafe_code)]
 mod vulkan;
@@ -29,8 +30,16 @@ pub use gpu_error::GpuError;
 pub use not_built_in::probe;
 pub use nv12_frame::Nv12Frame;
 pub use nv12_frame::VisibleRect;
+pub use video_colour::ColourPrimaries;
+pub use video_colour::MatrixCoefficients;
+pub use video_colour::TransferCharacteristics;
+pub use video_colour::VideoColour;
 #[cfg(feature = "vulkan")]
 pub use vulkan::H264Decoder;
+#[cfg(feature = "vulkan")]
+pub use vulkan::PlaceboStage;
+#[cfg(feature = "vulkan")]
+pub use vulkan::ScaledFrame;
 #[cfg(feature = "vulkan")]
 pub use vulkan::VideoDevice;
 #[cfg(feature = "vulkan")]

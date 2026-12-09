@@ -4,3 +4,4 @@ mod common;
 mod device_probe;
 mod h264_decode;
 mod h264_stream;
+mod placebo_stage;

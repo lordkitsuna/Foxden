@@ -4526,3 +4526,25 @@ commit hashes here; `git log --oneline` has them.
   lists decode bit for bit like jellyfin-ffmpeg's framemd5, clean under
   the validation layer. `H264Stream` also declines slice groups (FMO).
 - Installed in the workspace: `md-5` as a jf-gpu dev-dependency.
+
+## P16.4 libplacebo stage (jf-gpu)
+- `jf_gpu::PlaceboStage` (ADR 0045) imports jf-gpu's `VideoDevice` into
+  libplacebo (`pl_vulkan_import` on the general queue) and renders the
+  picture in a decoder slot, scaled and colour converted, into a
+  `ScaledFrame` (NV12, any even size, read back as `Nv12Frame`). Decoded
+  images are wrapped per render; both images are released to libplacebo
+  and held back on a timeline semaphore the host waits on.
+- `VideoDevice` enables libplacebo's required features (timeline
+  semaphores, host query reset), remembers its extensions and has one
+  queue lock for every submit and idle wait, which libplacebo takes
+  through its queue callbacks. Decode output images are now sampleable,
+  with plane views allowed.
+- `jf_gpu::VideoColour` (H.273 code points) for the colour on each side.
+- jf-placebo-sys: `PlaceboGpu` (device, renderer and log owned together,
+  created by libplacebo or imported) replaces `PlaceboVulkan` and
+  `Renderer`.
+- Tests: same size keeps luma within dithering, halving matches a box
+  filter and not a shifted one, a BT.601 matrix is converted to BT.709;
+  clean under the validation layer.
+- Installed in the workspace: `parking_lot` (already in the lock file)
+  for jf-gpu's queue lock.
