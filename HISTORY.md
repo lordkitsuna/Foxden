@@ -5195,3 +5195,12 @@ commit hashes here; `git log --oneline` has them.
   them again (sizes checked against the fixture's files).
 - Keyframes, segments and trickplay are tested on a copy of the fixture
   with rows added, since Jellyfin made none there.
+
+## P18.4c Importer: images (jf-import)
+- `BaseItemImageInfos` become item images in stored order: pictures in
+  Jellyfin's metadata folder are copied (hard-linked when possible) into
+  ours and kept as `Uploaded`, artwork beside the media stays as
+  `Folder`, remote URLs stay as `Nfo` images; blurhashes and sizes kept.
+- Chapter images and trickplay tiles are reported, not copied.
+- Tests check the copied files, and folder artwork, remote images and
+  backdrop order on a copy of the fixture with rows added.

@@ -46,20 +46,6 @@ async fn import(database: &Database, program_data: &Path, folder: &Path) -> Jell
     import
 }
 
-/// `from` copied to `to`, recursively.
-fn copy_folder(from: &Path, to: &Path) {
-    fs::create_dir_all(to).expect("a folder");
-    for entry in fs::read_dir(from).expect("lists") {
-        let entry = entry.expect("an entry");
-        let target = to.join(entry.file_name());
-        if entry.path().is_dir() {
-            copy_folder(&entry.path(), &target);
-        } else {
-            fs::copy(entry.path(), &target).expect("copies");
-        }
-    }
-}
-
 #[sqlx::test(migrator = "jf_db::MIGRATOR")]
 async fn streams_chapters_and_attachments_are_kept(pool: PgPool) {
     let database = Database::from_pool(pool).await.expect("migrates");
@@ -128,8 +114,8 @@ async fn file_facts_match_the_files(pool: PgPool) {
 async fn keyframes_segments_and_trickplay_are_kept(pool: PgPool) {
     let database = Database::from_pool(pool).await.expect("migrates");
     let installation = tempfile::tempdir().expect("a folder");
-    copy_folder(&common::program_data(), installation.path());
-    let connection = Connection::open(installation.path().join("data/jellyfin.db")).expect("opens");
+    let program_data = common::copy_program_data(installation.path());
+    let connection = Connection::open(program_data.join("data/jellyfin.db")).expect("opens");
     let heat = "E1245117-2622-A2DD-E24D-629C942B1433";
     connection
         .execute(
@@ -153,7 +139,7 @@ async fn keyframes_segments_and_trickplay_are_kept(pool: PgPool) {
         .expect("adds trickplay");
     drop(connection);
     let folder = tempfile::tempdir().expect("a folder");
-    import(&database, installation.path(), folder.path()).await;
+    import(&database, &program_data, folder.path()).await;
     let id = ItemId::from_uuid(HEAT);
     let keyframes = database
         .items()

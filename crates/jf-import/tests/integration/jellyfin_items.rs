@@ -42,12 +42,12 @@ fn source() -> JellyfinSource {
     .expect("the fixture opens")
 }
 
-/// The fixture imported into `database`, with `/srv/jellyfin-rs` as this
-/// server's program data folder.
+/// The fixture imported into `database`, with `folder` as this server's
+/// program data folder.
 async fn import(database: &Database, folder: &Path) {
     let config_dir = folder.join("config");
     let target = ImportTarget {
-        data_dir: Path::new("/srv/jellyfin-rs"),
+        data_dir: folder,
         config_dir: &config_dir,
     };
     let import = JellyfinImport::read(&source(), &target).expect("reads");
@@ -104,9 +104,10 @@ async fn items_hang_under_their_library(pool: PgPool) {
     );
     let library = item(&database, MOVIES).await;
     assert_eq!(library.links.top_parent_id, Some(movies));
+    let expected = folder.path().join("root/default/Movies");
     assert_eq!(
-        library.path.as_deref(),
-        Some("/srv/jellyfin-rs/root/default/Movies"),
+        library.path.as_deref().map(Path::new),
+        Some(expected.as_path()),
         "Jellyfin's own folders become ours"
     );
 }

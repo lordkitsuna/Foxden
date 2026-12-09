@@ -1724,4 +1724,14 @@ SQL were never affected.
   primitive collection). External streams come first in
   `MediaStreamInfos` (`StreamIndex` 0 for the first sidecar).
 - Trickplay infos are imported though no endpoint serves them yet.
+- Item images: those in Jellyfin's metadata folder
+  (`metadata/library/<xx>/<id>/`, the layout uploads use here too) are
+  downloaded, uploaded, extracted or generated; the import copies them
+  and marks them `Uploaded` so scans keep them. Images beside the media
+  become `Folder` artwork; a remote URL not yet downloaded is kept as an
+  NFO image is. `Blurhash` is UTF-8 text in a BLOB; `Id` is a GUID, so
+  `rowid` gives the stored order. Order matters only within a type here
+  (`image_index`).
+- Chapter images and trickplay tiles are not imported (the report says
+  how many); they are extracted again.
 

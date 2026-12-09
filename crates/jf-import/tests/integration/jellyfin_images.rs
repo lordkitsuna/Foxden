@@ -1,0 +1,138 @@
+//! P18.4c: item images in their stored order; pictures in Jellyfin's own
+//! folders copied into ours, artwork beside the media and remote images
+//! left where they are.
+
+use std::path::Path;
+
+use jf_core::ImageSource;
+use jf_core::ImageType;
+use jf_core::ItemId;
+use jf_db::Database;
+use jf_import::ImportTarget;
+use jf_import::JellyfinImport;
+use jf_import::JellyfinSource;
+use jf_import::PathMapping;
+use jf_import::SourceOptions;
+use rusqlite::Connection;
+use sqlx::PgPool;
+use uuid::Uuid;
+use uuid::uuid;
+
+use crate::common;
+
+const HEAT: Uuid = uuid!("E1245117-2622-A2DD-E24D-629C942B1433");
+const SERIES: Uuid = uuid!("6F3B840F-1351-6D47-A058-1815D69A855A");
+
+/// The installation at `program_data` imported into `database`, with
+/// `folder` as this server's program data folder.
+async fn import(database: &Database, program_data: &Path, folder: &Path) -> JellyfinImport {
+    let source = JellyfinSource::open(&SourceOptions {
+        program_data: program_data.to_owned(),
+        config_dir: None,
+        mappings: vec![PathMapping {
+            from: "/media".to_owned(),
+            to: common::fixture().join("media"),
+        }],
+    })
+    .expect("the installation opens");
+    let config_dir = folder.join("config");
+    let target = ImportTarget {
+        data_dir: folder,
+        config_dir: &config_dir,
+    };
+    let import = JellyfinImport::read(&source, &target).expect("reads");
+    import.write(database).await.expect("writes");
+    import
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn metadata_images_are_copied_into_ours(pool: PgPool) {
+    let database = Database::from_pool(pool).await.expect("migrates");
+    let folder = tempfile::tempdir().expect("a folder");
+    let import = import(&database, &common::program_data(), folder.path()).await;
+    assert!(import.notes().is_empty(), "{:?}", import.notes());
+    for id in [HEAT, SERIES] {
+        let item = database
+            .items()
+            .get(ItemId::from_uuid(id))
+            .await
+            .expect("reads")
+            .expect("imported");
+        assert_eq!(item.images.len(), 1, "{}", item.names.name);
+        let image = &item.images[0];
+        assert_eq!(image.kind, ImageType::Primary);
+        assert_eq!(image.source, ImageSource::Uploaded, "scans leave it alone");
+        let path = Path::new(&image.path);
+        assert!(
+            path.starts_with(folder.path().join("metadata/library")),
+            "{path:?}"
+        );
+        assert!(path.is_file(), "the file was copied: {path:?}");
+        assert!(image.blurhash.is_some());
+    }
+    let heat = database
+        .items()
+        .get(ItemId::from_uuid(HEAT))
+        .await
+        .expect("reads")
+        .expect("imported");
+    assert_eq!((heat.images[0].width, heat.images[0].height), (160, 90));
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn folder_artwork_and_remote_images_stay(pool: PgPool) {
+    let database = Database::from_pool(pool).await.expect("migrates");
+    let installation = tempfile::tempdir().expect("a folder");
+    let program_data = common::copy_program_data(installation.path());
+    let connection = Connection::open(program_data.join("data/jellyfin.db")).expect("opens");
+    let heat = "E1245117-2622-A2DD-E24D-629C942B1433";
+    connection
+        .execute(
+            "INSERT INTO BaseItemImageInfos (Id, ItemId, Path, ImageType, DateModified, Width, Height)
+             VALUES ('0A000000-0000-0000-0000-000000000001', ?1,
+                     '/media/movies/Heat (1995)/backdrop.jpg', 2, '2026-12-09 21:40:00', 1920, 1080),
+                    ('0A000000-0000-0000-0000-000000000002', ?1,
+                     'https://image.example/heat-logo.png', 4, '2026-12-09 21:40:00', 0, 0),
+                    ('0A000000-0000-0000-0000-000000000003', ?1,
+                     '/media/movies/Heat (1995)/fanart.jpg', 2, '2026-12-09 21:40:00', 1920, 1080)",
+            [heat],
+        )
+        .expect("adds images");
+    drop(connection);
+    let folder = tempfile::tempdir().expect("a folder");
+    import(&database, &program_data, folder.path()).await;
+    let item = database
+        .items()
+        .get(ItemId::from_uuid(HEAT))
+        .await
+        .expect("reads")
+        .expect("imported");
+    let sources_of = |kind: ImageType| -> Vec<ImageSource> {
+        item.images
+            .iter()
+            .filter(|image| image.kind == kind)
+            .map(|image| image.source)
+            .collect()
+    };
+    assert_eq!(sources_of(ImageType::Primary), [ImageSource::Uploaded]);
+    assert_eq!(sources_of(ImageType::Logo), [ImageSource::Nfo]);
+    let backdrops: Vec<&Path> = item
+        .images
+        .iter()
+        .filter(|image| image.kind == ImageType::Backdrop)
+        .map(|image| Path::new(&image.path))
+        .collect();
+    let movie = common::fixture().join("media/movies/Heat (1995)");
+    assert_eq!(
+        backdrops,
+        [movie.join("backdrop.jpg"), movie.join("fanart.jpg")],
+        "backdrops keep their stored order, beside the media"
+    );
+    assert_eq!(sources_of(ImageType::Backdrop), [ImageSource::Folder; 2]);
+    let logo = item
+        .images
+        .iter()
+        .find(|image| image.kind == ImageType::Logo)
+        .expect("the logo");
+    assert_eq!(logo.path, "https://image.example/heat-logo.png");
+}

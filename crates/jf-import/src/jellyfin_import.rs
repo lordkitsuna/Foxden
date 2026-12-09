@@ -18,6 +18,7 @@ use crate::activity_rows;
 use crate::device_rows::DeviceRows;
 use crate::display_preference_rows;
 use crate::file_copy::FileCopy;
+use crate::image_rows::ImageRows;
 use crate::import_error::ImportError;
 use crate::item_rows::ItemRows;
 use crate::jellyfin_libraries::JellyfinLibraries;
@@ -68,11 +69,19 @@ impl JellyfinImport {
         let libraries = JellyfinLibraries::read(source, target.data_dir)?;
         let users = UserRows::read(source, target.config_dir)?;
         let devices = DeviceRows::read(source)?;
-        let items = ItemRows::read(source, target.data_dir)?;
+        let mut items = ItemRows::read(source, target.data_dir)?;
         let imported: HashSet<ItemId> = items.items.iter().map(|item| item.id).collect();
-        let media = MediaRows::read(source, &source.target_paths(target.data_dir), &imported)?;
+        let paths = source.target_paths(target.data_dir);
+        let media = MediaRows::read(source, &paths, &imported)?;
+        let mut images = ImageRows::read(source, &paths, &imported)?;
+        for item in &mut items.items {
+            item.images = images.images.remove(&item.id).unwrap_or_default();
+        }
         let mut notes = users.notes;
-        notes.extend(items.notes);
+        notes.append(&mut items.notes);
+        notes.append(&mut images.notes);
+        let mut files = users.files;
+        files.append(&mut images.files);
         let tables = vec![
             libraries.rows(),
             users.users,
@@ -89,7 +98,7 @@ impl JellyfinImport {
             items: items.items,
             ancestors: items.ancestors,
             media,
-            files: users.files,
+            files,
             notes,
         })
     }

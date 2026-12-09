@@ -7,6 +7,7 @@ mod activity_rows;
 mod device_rows;
 mod display_preference_rows;
 pub mod file_copy;
+mod image_rows;
 pub mod import_error;
 mod item_rows;
 pub mod jellyfin_import;
