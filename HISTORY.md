@@ -4713,3 +4713,16 @@ commit hashes here; `git log --oneline` has them.
   types 17, 18 and 22..=31, which cros-codecs' parser rejected (found in
   the P16.7c review); test: a stream with a type 30 unit after each slice
   decodes bit-exact.
+
+## P16.8a AV1 stream state (jf-gpu)
+- `jf_gpu::av1::Av1Stream` (ADR 0051) over cros-codecs' AV1 parser:
+  low overhead OBUs (a missing last size field is written in), frames
+  with their tile offsets and the DPB slots of their reference frame
+  names (`Av1Picture`, `Av1Reference`), nine DPB slots, one output per
+  temporal unit (hidden frames shown by `show_existing_frame`); Main
+  profile at 8 or 10 bits, other sequences declined. OBU framing is
+  checked first, as the parser panics on bad framing.
+- Fixtures (`scripts/gen-video-fixtures.sh`, SVT-AV1 through
+  jellyfin-ffmpeg, MD5s from libdav1d without film grain): `av1_main`,
+  `av1_main10`, `av1_tiles`, `av1_keyframes`, `av1_intra_only`,
+  `av1_overlay`, `av1_film_grain`, `av1_restoration`.

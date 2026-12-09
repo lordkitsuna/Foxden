@@ -1,0 +1,34 @@
+#format: frame checksums
+#version: 2
+#hash: MD5
+#software: Lavf61.7.103
+#tb 0: 1/25
+#media_type 0: video
+#codec_id 0: rawvideo
+#dimensions 0: 96x64
+#sar 0: 1/1
+#stream#, dts,        pts, duration,     size, hash
+0,          0,          0,        1,    18432, 73868cd9d6fb72f542acdee421cd0cd3
+0,          1,          1,        1,    18432, 2f9066dfab841dfa30691f38b4fa2a5b
+0,          2,          2,        1,    18432, 75b34c6bbf29ec02798e6d894c1d8259
+0,          3,          3,        1,    18432, 5bd0ea8db8294d66c2b6b09a6e20d49d
+0,          4,          4,        1,    18432, 06de6d717265e5e2d05df7e6b24cd5ea
+0,          5,          5,        1,    18432, b77266f9326788ab8e51460bf23a9828
+0,          6,          6,        1,    18432, 1b437ce36a7a32f1eec837aba5e8158c
+0,          7,          7,        1,    18432, de490c40f676a34a396a0e0e1ee1be75
+0,          8,          8,        1,    18432, b73a515aa5564ab9e64321a4bc1d8fbf
+0,          9,          9,        1,    18432, f5940a0bfd521d74670f6290dadd4a70
+0,         10,         10,        1,    18432, 2734c9449adf899bebe6c3beeaf74a77
+0,         11,         11,        1,    18432, fef9e96eb61f25faee15ace1579e4902
+0,         12,         12,        1,    18432, 1f2b3f38a052ae367e86b2ae025e5673
+0,         13,         13,        1,    18432, d6b611fd532728e926ca5c2c87c12dbd
+0,         14,         14,        1,    18432, 9e06bfe2fde8b320877629be2a6f747a
+0,         15,         15,        1,    18432, 8c6da733ae56bca100699a57e86f6d19
+0,         16,         16,        1,    18432, f9a004416ec144981721e8e47d4ba0f6
+0,         17,         17,        1,    18432, ed62b5ef23b4991153baeda4b01d1a0e
+0,         18,         18,        1,    18432, 65a7d62dbd43f6f8708bbd0d3cba8b2a
+0,         19,         19,        1,    18432, d2e3fab904f70c29c817092b05bc7777
+0,         20,         20,        1,    18432, e70546af939a5034afebb42824bd2fd4
+0,         21,         21,        1,    18432, d0ae7a9c14e7b0364f0b90b8c8323a35
+0,         22,         22,        1,    18432, 84141f1b80839bcf3aed3704f1896e94
+0,         23,         23,        1,    18432, 4ed3eced2d6cb8dbfb77a7dc619f1b41

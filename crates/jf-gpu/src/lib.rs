@@ -3,6 +3,7 @@
 //! only the plain types are built and `probe` reports the pipeline
 //! missing (L1, ADR 0041).
 
+pub mod av1;
 mod codec_capability;
 mod codec_profile;
 mod decode_error;

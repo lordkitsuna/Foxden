@@ -1,5 +1,6 @@
 //! jf-gpu integration tests (one program per crate).
 
+mod av1_stream;
 mod common;
 mod device_probe;
 mod h264_decode;

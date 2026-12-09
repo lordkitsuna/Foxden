@@ -1352,6 +1352,15 @@ SQL were never affected.
   system libplacebo (`ldd`), and generate its references with that
   (ADR 0050). Jellyfin's `upscaler=none:downscaler=none` also changes
   chroma at sharp edges against the stage's default scalers.
+- cros-codecs' AV1 parser (0.0.6) panics instead of erring on a set
+  `obu_reserved_1bit`, an OBU without a size field in the low overhead
+  format, an `obu_size` past the data, a tile group before any frame
+  header, and frame headers with `buffer_removal_time`; `Av1Stream`
+  checks each OBU's framing first (ADR 0051). Its
+  `FrameHeaderObu::ref_frame_sign_bias` starts at `LAST_FRAME` (index
+  0), unlike `order_hints`, which is indexed by reference frame name;
+  its `Tile::mi_col_start`/`mi_col_end` hold row values. SVT-AV1 hangs
+  on a 16x16 clip; 64x64 and up work.
 - cros-codecs' H.265 parser rejects NAL unit types 48..=63 ("Invalid
   NaluType"), which H.265 leaves unspecified and Dolby Vision uses for
   RPUs (62): `HevcStream::push` skips them before parsing. Fixtures made

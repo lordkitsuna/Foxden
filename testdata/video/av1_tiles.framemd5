@@ -1,0 +1,34 @@
+#format: frame checksums
+#version: 2
+#hash: MD5
+#software: Lavf61.7.103
+#tb 0: 1/25
+#media_type 0: video
+#codec_id 0: rawvideo
+#dimensions 0: 128x128
+#sar 0: 1/1
+#stream#, dts,        pts, duration,     size, hash
+0,          0,          0,        1,    24576, dfa8b44fb1388e5d1a1b5b2b1a23ba75
+0,          1,          1,        1,    24576, bdd567f5db6a894f880e79f6bf64f29e
+0,          2,          2,        1,    24576, 5ae351f3aa2e8ed4088c44885d202fbe
+0,          3,          3,        1,    24576, 0b4439d241606fc6a47b4cac05ca64fb
+0,          4,          4,        1,    24576, e2c51d9c3da5b7df5accabb079866a38
+0,          5,          5,        1,    24576, d67c7a49acb7e1ed5a23324aa522deb0
+0,          6,          6,        1,    24576, aacf8d2f267ff6ab62463bd23f6ee92e
+0,          7,          7,        1,    24576, 3b607d62112b5912c2b5d014270a2461
+0,          8,          8,        1,    24576, 97f0c6a0d2ecc67e7a9bfb28b53eafbb
+0,          9,          9,        1,    24576, 1752fb9e196151d72b11c610d79b4997
+0,         10,         10,        1,    24576, 6fd45cd06c8087b6bdb42a6408f993b2
+0,         11,         11,        1,    24576, a7e51abc3d8c7f96c5b356a1015d4305
+0,         12,         12,        1,    24576, 92d3d9ce43b342ec9ecdc9d183510121
+0,         13,         13,        1,    24576, 38b0fbb7cdf55be11618fc92af20846d
+0,         14,         14,        1,    24576, 24de9bbd266438e2490e20eac1d73b54
+0,         15,         15,        1,    24576, 7ab6710bd745bd72dfd6bd533c1cb911
+0,         16,         16,        1,    24576, 3a62dc2ff22ce3cdc9b6c0c5ade2d2e2
+0,         17,         17,        1,    24576, b8c138b0c26495ad30b23873e61da915
+0,         18,         18,        1,    24576, d589ca0b2b3f46b969d8fd4c6796b1e3
+0,         19,         19,        1,    24576, f54969cc9a54103a0ff19e700436157b
+0,         20,         20,        1,    24576, 2a130e7b580004e576074d4c4c3b9ec8
+0,         21,         21,        1,    24576, dd0bfbf0f4bd11a23ca6801f3d8ff294
+0,         22,         22,        1,    24576, c72645d77b268cce2d9144545fc18174
+0,         23,         23,        1,    24576, 2b065c1af90a09a81823089963db97b3

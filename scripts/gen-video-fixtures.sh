@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# Generates the GPU decoder fixtures (PLAN P16.3, P16.6): tiny Annex B
-# elementary streams (.h264, .hevc) in testdata/video/, each with
+# Generates the GPU decoder fixtures (PLAN P16.3, P16.6, P16.8): tiny
+# elementary streams (Annex B .h264 and .hevc, AV1 .obu in the low
+# overhead format, a temporal delimiter per temporal unit) in
+# testdata/video/, each with
 #   <name>.pts.txt   the packets' presentation times in decode order
 #                    (sorting them gives the output order), and
 #   <name>.framemd5  jellyfin-ffmpeg's decode, one MD5 per output frame.
@@ -104,3 +106,42 @@ if [[ -n $api && ! -e hevc_hdr10.placebo$api.yuv ]]; then
         echo "no ffmpeg linked to libplacebo.so.$api: hevc_hdr10.placebo$api.yuv not made" >&2
     fi
 fi
+
+# make_av1 <name> <size> <pix_fmt> <SVT-AV1 parameters> [ffmpeg arguments...]:
+# 24 frames of testsrc2 through SVT-AV1 (preset 8 unless the arguments
+# say otherwise); the MD5s are libdav1d's decode without film grain
+# (the GPU decoder's reconstruction; grain is applied after it).
+make_av1() {
+    local name=$1 size=$2 pix_fmt=$3 params=$4
+    shift 4
+    [[ -e $name.obu ]] && return
+    local temp
+    temp=$(mktemp --suffix=.mkv)
+    SVT_LOG=1 "$ffmpeg" "${common[@]}" -f lavfi -i "testsrc2=size=${size}:rate=24:duration=1" \
+        -c:v libsvtav1 -pix_fmt "$pix_fmt" -preset 8 -crf 40 -svtav1-params "$params" "$@" "$temp"
+    "$ffprobe" -v error -select_streams v:0 -show_entries packet=pts \
+        -of csv=p=0 "$temp" > "$name.pts.txt"
+    "$ffmpeg" "${common[@]}" -i "$temp" -c copy -f obu "$name.obu"
+    "$ffmpeg" "${common[@]}" -c:v libdav1d -export_side_data film_grain -i "$name.obu" \
+        -pix_fmt "$pix_fmt" -f framemd5 "$name.framemd5"
+    rm -f "$temp"
+}
+
+# Main: SVT-AV1's hierarchical GOP, with hidden frames shown later by
+# show_existing_frame, and skip mode.
+make_av1 av1_main 96x64 yuv420p lp=1
+# Main, 10 bits (high_bitdepth).
+make_av1 av1_main10 96x64 yuv420p10le lp=1
+# Four tiles (2x2) in each frame OBU; CDEF on some frames.
+make_av1 av1_tiles 128x128 yuv420p lp=1:tile-columns=1:tile-rows=1
+# A key frame every 8 frames.
+make_av1 av1_keyframes 96x64 yuv420p lp=1:keyint=8:irefresh-type=2
+# Intra-only frames decoded hidden and shown later (forward keyframes as
+# SVT-AV1 codes them).
+make_av1 av1_intra_only 96x64 yuv420p lp=1:keyint=8:irefresh-type=1
+# Overlay frames: more frames decoded than temporal units.
+make_av1 av1_overlay 96x64 yuv420p lp=1:enable-overlays=1
+# Film grain parameters on every frame.
+make_av1 av1_film_grain 96x64 yuv420p lp=1:film-grain=8
+# Loop restoration (self-guided) at a slow preset.
+make_av1 av1_restoration 128x128 yuv420p lp=1 -preset 2 -crf 50

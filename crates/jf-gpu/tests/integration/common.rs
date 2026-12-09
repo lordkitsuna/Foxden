@@ -119,3 +119,69 @@ pub fn cut_at_second_cra(data: &[u8]) -> Vec<u8> {
     cut.extend_from_slice(&data[cra - 3..]);
     cut
 }
+
+/// One OBU of an AV1 stream with size fields.
+pub struct Obu {
+    pub start: usize,
+    pub end: usize,
+    /// `obu_type`.
+    pub kind: u8,
+}
+
+/// Each OBU of `data`, an AV1 stream in the low overhead format whose
+/// OBUs all have size fields.
+pub fn obus(data: &[u8]) -> Vec<Obu> {
+    let mut obus = Vec::new();
+    let mut index = 0;
+    while index < data.len() {
+        let header = data[index];
+        let mut position = index + 1 + usize::from(header & 0x04 != 0);
+        let mut size = 0;
+        let mut shift = 0;
+        loop {
+            let byte = data[position];
+            position += 1;
+            size |= usize::from(byte & 0x7F) << shift;
+            shift += 7;
+            if byte & 0x80 == 0 {
+                break;
+            }
+        }
+        obus.push(Obu {
+            start: index,
+            end: position + size,
+            kind: (header >> 3) & 0x0F,
+        });
+        index = position + size;
+    }
+    obus
+}
+
+/// An AV1 stream cut into its temporal units, each starting at its
+/// temporal delimiter.
+pub fn temporal_units(data: &[u8]) -> Vec<&[u8]> {
+    /// `OBU_TEMPORAL_DELIMITER`.
+    const TEMPORAL_DELIMITER: u8 = 2;
+    let starts: Vec<usize> = obus(data)
+        .into_iter()
+        .filter(|obu| obu.kind == TEMPORAL_DELIMITER)
+        .map(|obu| obu.start)
+        .collect();
+    let mut units = Vec::with_capacity(starts.len());
+    for (index, start) in starts.iter().enumerate() {
+        let end = starts.get(index + 1).copied().unwrap_or(data.len());
+        units.push(&data[*start..end]);
+    }
+    units
+}
+
+/// The fixture's packet timestamps, in decode order.
+pub fn packet_timestamps(name: &str) -> Vec<i64> {
+    let text = std::fs::read_to_string(fixture(name, "pts.txt")).expect("fixture pts");
+    let mut timestamps = Vec::new();
+    for line in text.lines() {
+        let value: i64 = line.trim().parse().expect("a pts");
+        timestamps.push(value);
+    }
+    timestamps
+}

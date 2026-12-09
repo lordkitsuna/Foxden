@@ -782,10 +782,16 @@ P16.7c: Dolby Vision with a compatible base layer (profiles 7 and 8) is
 transcoded on the GPU from that layer, as Jellyfin does; profile 5 stays
 with ffmpeg. `HevcStream` skips the unspecified NAL types (RPUs).
 P16.7 is done.
+P16.8 is split into a-d in PLAN.md. P16.8a adds the AV1 stream state
+(ADR 0051): `jf_gpu::av1::Av1Stream` over cros-codecs' parser (low
+overhead OBUs, nine DPB slots for the eight reference slots, hidden
+frames shown by `show_existing_frame`, tile offsets; Main profile at 8
+or 10 bits). AV1 fixtures (SVT-AV1) are in testdata/video.
 
 ## Next
-P16.8, AV1 and VP9 decode on the GPU (Vulkan Video `VK_KHR_video_decode_av1`
-and `_vp9`), then GPU transcodes from those sources.
+P16.8b, AV1 decode on the GPU (Vulkan Video `VK_KHR_video_decode_av1`,
+bit-exact against the fixtures' framemd5; film grain decided there),
+then P16.8c (VP9) and P16.8d (GPU transcodes from AV1 and VP9).
 Phase 16 runs on the user's Arch Linux laptop (AMD
 APU) in a terminal session there (one session at a time on `main`;
 docs/dev-environment.md, "Laptop").
