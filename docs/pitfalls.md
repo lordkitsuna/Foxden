@@ -1689,4 +1689,29 @@ SQL were never affected.
 - Session tokens (`Devices.AccessToken`) are stored hashed here
   (`jf_db::token_hash`); hashing them on import keeps clients signed in.
   API keys are stored as issued, as Jellyfin does.
+- Jellyfin's item tree differs from ours: a library's items hang under
+  a `Folder` item for each media folder (a child of the root, and the
+  items' `TopParentId`), listed in the `CollectionFolder`'s
+  `PhysicalFolderIds` (`N`-format GUIDs in `Data`), and the
+  `UserRootFolder` has no parent. A scan here puts items directly under
+  the `CollectionFolder` (their top parent too) and the user root under
+  the root, so the import leaves those folders out and relinks;
+  ancestors are then computed from the parents (Jellyfin's `AncestorIds`
+  also differ for that reason).
+- `UserView` items are rows in Jellyfin (`%MetadataPath%/views/...`);
+  here they are made on request and are not imported. The `PLACEHOLDER`
+  item holds detached user data (P18.5).
+- List columns (`Genres`, `Studios`, `Tags`, `Artists`, `AlbumArtists`,
+  `ProductionLocations`) are `|`-joined and may end in a stray `|`
+  (`"Fixture Studio|"`); empty parts are dropped.
+- `Peoples.Id` is a random GUID, not the person's item id; credits take
+  the id of the `Person` item of the same name (`jf_core::person_id`
+  when there is none). Directors' roles are stored as `""`.
+- Jellyfin stores user data once per key of `GetUserDataKeys` (several
+  rows per item); the key a scan here computes is always one of them,
+  checked on the fixture.
+- Item paths in Jellyfin's own folders (`/config/root/...`,
+  `%AppDataPath%/collections`, `%MetadataPath%/People/...`) map to this
+  server's program data folder (`JellyfinSource::target_paths`), so the
+  stored ids, hashed relative to that folder, stay right.
 

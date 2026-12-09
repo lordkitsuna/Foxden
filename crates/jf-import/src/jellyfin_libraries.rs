@@ -18,6 +18,7 @@ use uuid::Uuid;
 
 use crate::import_error::ImportError;
 use crate::jellyfin_source::JellyfinSource;
+use crate::path_map::PathMap;
 
 /// The `Type` of a library's folder item.
 const LIBRARY_FOLDER_TYPE: &str = "MediaBrowser.Controller.Entities.CollectionFolder";
@@ -31,8 +32,9 @@ pub struct JellyfinLibraries {
 
 impl JellyfinLibraries {
     /// Reads the libraries in `source`'s `root/default`, their media
-    /// folders mapped to this host; the Collections library's folder
-    /// becomes ours (`data_dir` is this server's program data folder).
+    /// folders mapped to this host and Jellyfin's own folders (such as
+    /// the Collections library's) to ours (`data_dir` is this server's
+    /// program data folder).
     ///
     /// # Errors
     /// A library folder or its options cannot be read, or the database
@@ -47,12 +49,10 @@ impl JellyfinLibraries {
             }
         }
         names.sort();
-        let ours = jf_library::collections_path(data_dir)
-            .to_string_lossy()
-            .into_owned();
+        let target = source.target_paths(data_dir);
         let mut libraries = Vec::new();
         for name in names {
-            libraries.push(read_library(source, &folder.join(&name), &name, &ours)?);
+            libraries.push(read_library(source, &target, &folder.join(&name), &name)?);
         }
         Ok(Self { libraries })
     }
@@ -81,9 +81,9 @@ impl JellyfinLibraries {
 /// One library folder `root/default/<name>`.
 fn read_library(
     source: &JellyfinSource,
+    target: &PathMap,
     folder: &Path,
     name: &str,
-    our_collections: &str,
 ) -> Result<Library, ImportError> {
     let options_path = folder.join("options.xml");
     let mut options: LibraryOptions = if options_path.is_file() {
@@ -133,7 +133,7 @@ fn read_library(
             .collect();
     }
     for info in &mut options.path_infos {
-        info.path = media_folder(source, &info.path, our_collections);
+        info.path = target.map(&info.path).to_string_lossy().into_owned();
     }
     Ok(Library {
         id: library_id(source, name)?,
@@ -141,18 +141,6 @@ fn read_library(
         library_type,
         options,
     })
-}
-
-/// A stored media folder on this host: Jellyfin's collections folder is
-/// ours, the rest go through the source's path map.
-fn media_folder(source: &JellyfinSource, stored: &str, our_collections: &str) -> String {
-    let mapped = source.paths().map(stored);
-    let theirs = source.folders().data.join("collections");
-    if mapped == theirs {
-        our_collections.to_owned()
-    } else {
-        mapped.to_string_lossy().into_owned()
-    }
 }
 
 /// `CollectionTypeOptions` from the `<type>.collection` file name

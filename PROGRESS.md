@@ -850,8 +850,9 @@ XML into our TOML files (`jf_api::JellyfinConfiguration`, through
 (`jf_import::JellyfinLibraries`); the command runs them from P18.6.
 P18.3 adds `jf_import::JellyfinImport` (rows written through
 `jf_db::BulkInsert` in one transaction): users, policy, profile images,
-sessions, API keys, display preferences, activity log. Next: P18.4a,
-items. The oxideav-aac encoder improvements run in a separate session
+sessions, API keys, display preferences, activity log. P18.4a imports
+the items, reshaped to the tree a scan here builds. Next: P18.4b, media
+data (streams, chapters, segments, trickplay, file facts). The oxideav-aac encoder improvements run in a separate session
 (handoff in `.agent-tmp/`); this one only moves off the pinned commit
 once upstream releases.
 Phase 17 is done. P17.7e encodes

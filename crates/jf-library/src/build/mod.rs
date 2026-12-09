@@ -34,6 +34,7 @@ pub use children_values::update_from_children;
 pub use content_type_override::ContentTypeOverride;
 pub use image_facts::read_image_facts;
 pub use key_assignment::assign_keys;
+pub use key_assignment::assign_user_data_keys;
 pub use library_items::library_items;
 pub use local_metadata::LocalMetadataOptions;
 pub use local_metadata::apply_local_metadata;

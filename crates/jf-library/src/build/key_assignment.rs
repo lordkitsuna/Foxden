@@ -5,6 +5,7 @@
 
 use std::collections::HashMap;
 
+use jf_core::Item;
 use jf_core::ItemId;
 use jf_core::ItemKind;
 use jf_core::SeriesGrouping;
@@ -20,6 +21,21 @@ use crate::build::ScannedItem;
 struct SeriesKeys {
     user_data: Vec<String>,
     presentation: String,
+}
+
+/// An item's user data keys (the first is stored) and presentation key.
+struct ItemKeys {
+    user_data: Vec<String>,
+    presentation: String,
+}
+
+impl ItemKeys {
+    fn from_pair((user_data, presentation): (Vec<String>, String)) -> Self {
+        Self {
+            user_data,
+            presentation,
+        }
+    }
 }
 
 /// Sets every item's sort name, user data key and presentation keys.
@@ -69,7 +85,10 @@ pub fn assign_keys(items: &mut [ScannedItem], context: &BuildContext<'_>) {
         } else {
             parent_series
         };
-        let (user_data, presentation) = keys(scanned, own_or_parent);
+        let ItemKeys {
+            user_data,
+            presentation,
+        } = keys(&scanned.item, own_or_parent);
         let item = &mut scanned.item;
         item.names.sort_name = sort_name;
         item.user_data_key = user_data.into_iter().next().unwrap_or_default();
@@ -78,26 +97,54 @@ pub fn assign_keys(items: &mut [ScannedItem], context: &BuildContext<'_>) {
     }
 }
 
+/// Sets every item's user data key as `assign_keys` does (series
+/// first, since seasons and episodes derive theirs), leaving names and
+/// presentation keys as they are: for items that come with their own,
+/// such as an imported installation's.
+pub fn assign_user_data_keys(items: &mut [Item]) {
+    let mut series: HashMap<ItemId, SeriesKeys> = HashMap::new();
+    for item in items.iter() {
+        if item.kind != ItemKind::Series {
+            continue;
+        }
+        series.insert(
+            item.id,
+            SeriesKeys {
+                user_data: jf_core::series_user_data_keys(item.id, &item.provider_ids),
+                presentation: item.presentation_unique_key.clone().unwrap_or_default(),
+            },
+        );
+    }
+    for item in items.iter_mut() {
+        let own_or_parent = if item.kind == ItemKind::Series {
+            series.get(&item.id)
+        } else {
+            item.links.series_id.and_then(|id| series.get(&id))
+        };
+        let user_data = keys(item, own_or_parent).user_data;
+        item.user_data_key = user_data.into_iter().next().unwrap_or_default();
+    }
+}
+
 /// The user data keys and presentation key of one item; `series` is the
 /// item's own keys for a series, else its series'.
-fn keys(scanned: &ScannedItem, series: Option<&SeriesKeys>) -> (Vec<String>, String) {
-    let item = &scanned.item;
+fn keys(item: &Item, series: Option<&SeriesKeys>) -> ItemKeys {
     let id = item.id;
     let base = jf_core::base_presentation_key(id);
-    match item.kind {
+    ItemKeys::from_pair(match item.kind {
         ItemKind::Movie | ItemKind::Video | ItemKind::MusicVideo => {
             let extra = item.extra_type.map(|extra_type| VideoExtra {
                 extra_type,
                 run_time_ticks: item.run_time_ticks,
             });
             (
-                jf_core::video_user_data_keys(id, &scanned.item.provider_ids, extra),
+                jf_core::video_user_data_keys(id, &item.provider_ids, extra),
                 base,
             )
         }
         ItemKind::Series => {
             let keys = series.map_or_else(
-                || jf_core::series_user_data_keys(id, &scanned.item.provider_ids),
+                || jf_core::series_user_data_keys(id, &item.provider_ids),
                 |keys| keys.user_data.clone(),
             );
             (keys, series.map_or(base, |keys| keys.presentation.clone()))
@@ -123,25 +170,21 @@ fn keys(scanned: &ScannedItem, series: Option<&SeriesKeys>) -> (Vec<String>, Str
             ),
             base,
         ),
-        ItemKind::Audio | ItemKind::MusicAlbum | ItemKind::MusicArtist => music_keys(scanned),
+        ItemKind::Audio | ItemKind::MusicAlbum | ItemKind::MusicArtist => {
+            return music_keys(item);
+        }
         _ => (jf_core::base_user_data_keys(id), base),
-    }
+    })
 }
 
 /// Keys of tracks, albums and artists.
-fn music_keys(scanned: &ScannedItem) -> (Vec<String>, String) {
-    let item = &scanned.item;
+fn music_keys(item: &Item) -> ItemKeys {
     let id = item.id;
     let base = jf_core::base_presentation_key(id);
-    match item.kind {
+    ItemKeys::from_pair(match item.kind {
         ItemKind::Audio => {
             let song = SongKey {
-                album_artist: scanned
-                    .item
-                    .values
-                    .album_artists
-                    .first()
-                    .map(String::as_str),
+                album_artist: item.values.album_artists.first().map(String::as_str),
                 album: item.audio.as_ref().and_then(|audio| audio.album.as_deref()),
                 parent_index_number: item.parent_index_number,
                 index_number: item.index_number,
@@ -152,21 +195,16 @@ fn music_keys(scanned: &ScannedItem) -> (Vec<String>, String) {
         ItemKind::MusicAlbum => (
             jf_core::album_user_data_keys(
                 id,
-                scanned
-                    .item
-                    .values
-                    .album_artists
-                    .first()
-                    .map(String::as_str),
+                item.values.album_artists.first().map(String::as_str),
                 &item.names.name,
-                &scanned.item.provider_ids,
+                &item.provider_ids,
             ),
             base,
         ),
         ItemKind::MusicArtist => (
-            jf_core::artist_user_data_keys(id, &item.names.name, &scanned.item.provider_ids),
+            jf_core::artist_user_data_keys(id, &item.names.name, &item.provider_ids),
             jf_core::artist_presentation_key(&item.names.name),
         ),
         _ => (jf_core::base_user_data_keys(id), base),
-    }
+    })
 }

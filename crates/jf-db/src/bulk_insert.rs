@@ -9,8 +9,15 @@ use sqlx::PgPool;
 use sqlx::Postgres;
 use sqlx::Transaction;
 
+use jf_core::Item;
+
 use crate::CopyRows;
 use crate::Error;
+use crate::ItemAncestors;
+use crate::item_ancestors;
+use crate::item_columns;
+use crate::item_lists;
+use crate::item_side_rows;
 use crate::table_export;
 use crate::table_import;
 
@@ -75,6 +82,27 @@ impl BulkInsert {
         let mut copy = self.transaction.copy_in_raw(&statement).await?;
         copy.send(rows.as_text().as_bytes()).await?;
         Ok(copy.finish().await?)
+    }
+
+    /// Saves `items` with their side tables, values and people, as
+    /// `ItemRepository::save_many` does; returns the rows written.
+    ///
+    /// # Errors
+    /// A query fails (e.g. a link points at a missing item).
+    pub async fn save_items(&mut self, items: &[Item]) -> Result<u64, Error> {
+        let mut written = item_columns::save_item_rows(&mut self.transaction, items).await?;
+        written += item_side_rows::save_side_rows(&mut self.transaction, items).await?;
+        written += item_lists::save_item_lists(&mut self.transaction, items).await?;
+        Ok(written)
+    }
+
+    /// Stores each item's ancestors, parent first; returns the rows
+    /// written.
+    ///
+    /// # Errors
+    /// A query fails (e.g. an ancestor is missing).
+    pub async fn save_ancestors(&mut self, batch: &[ItemAncestors]) -> Result<u64, Error> {
+        item_ancestors::save_ancestor_rows(&mut *self.transaction, batch).await
     }
 
     /// Moves identity sequences past the rows and commits.

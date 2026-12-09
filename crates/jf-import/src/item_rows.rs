@@ -1,0 +1,375 @@
+//! `ItemRows`: Jellyfin's `BaseItems` with their provider ids, locked
+//! fields and people, as items shaped like a scan here makes them: a
+//! library's items hang under its `CollectionFolder` (Jellyfin puts them
+//! under the media folder's own `Folder`, which is left out), ancestors
+//! follow from the parents (the user root folder is put under the root,
+//! as here), and user data keys are computed as a scan
+//! computes them. Names, sort names and presentation keys stay as stored.
+
+use std::collections::BTreeMap;
+use std::collections::HashMap;
+use std::path::Path;
+
+use jf_core::Item;
+use jf_core::ItemId;
+use jf_core::ItemKind;
+use jf_core::ItemPerson;
+use jf_core::MetadataField;
+use jf_core::PathCase;
+use jf_core::PersonKind;
+use jf_db::ItemAncestors;
+use serde_json::Value;
+use uuid::Uuid;
+
+use crate::import_error::ImportError;
+use crate::jellyfin_source::JellyfinSource;
+use crate::jellyfin_source::PLACEHOLDER_ID;
+use crate::source_item::SourceItem;
+use crate::source_values;
+
+/// `MetadataField` by stored integer.
+const METADATA_FIELDS: &[&str] = &[
+    "Cast",
+    "Genres",
+    "ProductionLocations",
+    "Studios",
+    "Tags",
+    "Name",
+    "Overview",
+    "Runtime",
+    "OfficialRating",
+];
+
+/// Types Jellyfin stores that are made on request here.
+const NOT_STORED: &[&str] = &["MediaBrowser.Controller.Entities.UserView"];
+
+/// The items to store, and what was left out.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct ItemRows {
+    /// Each item after its parent, owner, series and season.
+    pub items: Vec<Item>,
+    pub ancestors: Vec<ItemAncestors>,
+    pub notes: Vec<String>,
+}
+
+impl ItemRows {
+    /// Reads the items of `source`, their paths mapped into `data_dir`
+    /// (this server's program data folder).
+    ///
+    /// # Errors
+    /// A query fails or a value is not as Jellyfin stores it.
+    pub(crate) fn read(source: &JellyfinSource, data_dir: &Path) -> Result<Self, ImportError> {
+        let stored = source_values::rows(
+            source.connection(),
+            "reading items",
+            "SELECT * FROM BaseItems",
+            SourceItem::read,
+        )?;
+        let mut notes = Vec::new();
+        let kinds = item_kinds(&stored, &mut notes)?;
+        let root_folders = library_root_folders(&stored)?;
+        let target = source.target_paths(data_dir);
+        let mut providers = read_providers(source)?;
+        let mut locked = read_locked_fields(source)?;
+        let mut people = read_people(source, &stored, data_dir)?;
+        let mut items = Vec::new();
+        for source_item in &stored {
+            let id = source_values::guid(&source_item.id)?;
+            let Some(kind) = kinds.get(&id).copied() else {
+                continue;
+            };
+            if root_folders.contains_key(&id) {
+                continue;
+            }
+            let mut item = source_item.to_item(kind, &target)?;
+            set_links(&mut item, source_item, &kinds, &root_folders)?;
+            for provider in providers.remove(&id).unwrap_or_default() {
+                item.provider_ids.set(&provider.provider, &provider.value);
+            }
+            item.metadata.locked_fields = locked.remove(&id).unwrap_or_default();
+            item.people = people.remove(&id).unwrap_or_default();
+            items.push(item);
+        }
+        attach_user_root(&mut items);
+        jf_library::build::assign_user_data_keys(&mut items);
+        let ancestors = ancestors(&items);
+        let items = in_link_order(items, &ancestors);
+        Ok(Self {
+            items,
+            ancestors,
+            notes,
+        })
+    }
+}
+
+/// Each stored item's kind; the placeholder, items made on request here
+/// and types this server does not know are left out (the last noted).
+fn item_kinds(
+    stored: &[SourceItem],
+    notes: &mut Vec<String>,
+) -> Result<HashMap<Uuid, ItemKind>, ImportError> {
+    let mut by_name: HashMap<&str, ItemKind> = HashMap::new();
+    for kind in ItemKind::ALL {
+        if let Some(name) = kind.dotnet_type_name() {
+            by_name.insert(name, *kind);
+        }
+    }
+    let mut unknown: BTreeMap<&str, usize> = BTreeMap::new();
+    let mut kinds = HashMap::new();
+    for item in stored {
+        if item.id == PLACEHOLDER_ID || NOT_STORED.contains(&item.type_name.as_str()) {
+            continue;
+        }
+        match by_name.get(item.type_name.as_str()) {
+            Some(kind) => {
+                kinds.insert(source_values::guid(&item.id)?, *kind);
+            }
+            None => *unknown.entry(item.type_name.as_str()).or_default() += 1,
+        }
+    }
+    for (type_name, count) in unknown {
+        notes.push(format!(
+            "{count} items of type {type_name} are not imported"
+        ));
+    }
+    Ok(kinds)
+}
+
+/// The `Folder` items of the libraries' media folders, each with its
+/// library's `CollectionFolder` (from the collection folder's stored
+/// `PhysicalFolderIds`).
+fn library_root_folders(stored: &[SourceItem]) -> Result<HashMap<Uuid, Uuid>, ImportError> {
+    let mut folders = HashMap::new();
+    for item in stored {
+        if item.type_name != "MediaBrowser.Controller.Entities.CollectionFolder" {
+            continue;
+        }
+        let Some(data) = item.data.as_deref() else {
+            continue;
+        };
+        let data: Value = serde_json::from_str(data).map_err(|error| {
+            ImportError::Unsupported(format!("item {}'s Data is not JSON: {error}", item.id))
+        })?;
+        let library = source_values::guid(&item.id)?;
+        let ids = data
+            .get("PhysicalFolderIds")
+            .and_then(Value::as_array)
+            .map(Vec::as_slice)
+            .unwrap_or_default();
+        for id in ids {
+            let Some(id) = id.as_str() else {
+                continue;
+            };
+            folders.insert(source_values::guid(id)?, library);
+        }
+    }
+    Ok(folders)
+}
+
+/// The item's links as a scan here sets them: a library media folder
+/// becomes its collection folder, a link to an item left out is dropped,
+/// and a collection folder is its own top parent.
+fn set_links(
+    item: &mut Item,
+    source_item: &SourceItem,
+    kinds: &HashMap<Uuid, ItemKind>,
+    root_folders: &HashMap<Uuid, Uuid>,
+) -> Result<(), ImportError> {
+    let stored = source_item.links()?;
+    let link = |id: Option<Uuid>| {
+        let id = id?;
+        let id = root_folders.get(&id).copied().unwrap_or(id);
+        kinds.contains_key(&id).then(|| ItemId::from_uuid(id))
+    };
+    let links = &mut item.links;
+    links.parent_id = link(stored.parent);
+    links.top_parent_id = link(stored.top_parent);
+    links.owner_id = link(stored.owner);
+    links.series_id = link(stored.series);
+    links.season_id = link(stored.season);
+    if item.kind == ItemKind::CollectionFolder {
+        links.top_parent_id = Some(item.id);
+    }
+    Ok(())
+}
+
+/// Puts the user root folder ("Media Folders") under the root folder, as
+/// a scan here does (Jellyfin stores it without a parent).
+fn attach_user_root(items: &mut [Item]) {
+    let Some(root) = items
+        .iter()
+        .find(|item| item.kind == ItemKind::AggregateFolder)
+        .map(|item| item.id)
+    else {
+        return;
+    };
+    for item in items.iter_mut() {
+        if item.kind == ItemKind::UserRootFolder && item.links.parent_id.is_none() {
+            item.links.parent_id = Some(root);
+        }
+    }
+}
+
+/// Each item's ancestors, parent first, following the parent links.
+fn ancestors(items: &[Item]) -> Vec<ItemAncestors> {
+    let parents: HashMap<ItemId, ItemId> = items
+        .iter()
+        .filter_map(|item| Some((item.id, item.links.parent_id?)))
+        .collect();
+    let mut all = Vec::with_capacity(items.len());
+    for item in items {
+        let mut chain = Vec::new();
+        let mut next = parents.get(&item.id).copied();
+        while let Some(parent) = next {
+            if parent == item.id || chain.contains(&parent) {
+                break;
+            }
+            chain.push(parent);
+            next = parents.get(&parent).copied();
+        }
+        all.push(ItemAncestors {
+            item: item.id,
+            ancestors: chain,
+        });
+    }
+    all
+}
+
+/// `items` ordered so every item comes after its parent, owner, series
+/// and season (by depth, then items without an owner first), for saving
+/// in batches.
+fn in_link_order(mut items: Vec<Item>, ancestors: &[ItemAncestors]) -> Vec<Item> {
+    let depths: HashMap<ItemId, usize> = ancestors
+        .iter()
+        .map(|entry| (entry.item, entry.ancestors.len()))
+        .collect();
+    items.sort_by_key(|item| {
+        let depth = depths.get(&item.id).copied().unwrap_or_default();
+        (depth, item.links.owner_id.is_some())
+    });
+    items
+}
+
+/// A `BaseItemProviders` row.
+struct Provider {
+    item_id: String,
+    provider: String,
+    value: String,
+}
+
+/// `BaseItemProviders` by item.
+fn read_providers(source: &JellyfinSource) -> Result<HashMap<Uuid, Vec<Provider>>, ImportError> {
+    let stored = source_values::rows(
+        source.connection(),
+        "reading provider ids",
+        "SELECT ItemId, ProviderId, ProviderValue FROM BaseItemProviders",
+        |row| {
+            Ok(Provider {
+                item_id: row.get("ItemId")?,
+                provider: row.get("ProviderId")?,
+                value: row.get("ProviderValue")?,
+            })
+        },
+    )?;
+    let mut providers: HashMap<Uuid, Vec<Provider>> = HashMap::new();
+    for provider in stored {
+        providers
+            .entry(source_values::guid(&provider.item_id)?)
+            .or_default()
+            .push(provider);
+    }
+    Ok(providers)
+}
+
+/// `BaseItemMetadataFields` by item.
+fn read_locked_fields(
+    source: &JellyfinSource,
+) -> Result<HashMap<Uuid, Vec<MetadataField>>, ImportError> {
+    struct Locked {
+        field: i64,
+        item_id: String,
+    }
+    let stored = source_values::rows(
+        source.connection(),
+        "reading locked fields",
+        "SELECT Id, ItemId FROM BaseItemMetadataFields ORDER BY Id",
+        |row| {
+            Ok(Locked {
+                field: row.get("Id")?,
+                item_id: row.get("ItemId")?,
+            })
+        },
+    )?;
+    let mut locked: HashMap<Uuid, Vec<MetadataField>> = HashMap::new();
+    for entry in stored {
+        let name = source_values::enum_name("MetadataField", METADATA_FIELDS, entry.field)?;
+        let field: MetadataField = name.parse().map_err(|_| {
+            ImportError::Unsupported(format!("the locked field {name} is not known"))
+        })?;
+        locked
+            .entry(source_values::guid(&entry.item_id)?)
+            .or_default()
+            .push(field);
+    }
+    Ok(locked)
+}
+
+/// Each item's people in list order (`Peoples` and
+/// `PeopleBaseItemMap`), with the id of the person's item.
+fn read_people(
+    source: &JellyfinSource,
+    stored_items: &[SourceItem],
+    data_dir: &Path,
+) -> Result<HashMap<Uuid, Vec<ItemPerson>>, ImportError> {
+    struct Credit {
+        item_id: String,
+        name: String,
+        person_type: String,
+        role: Option<String>,
+        sort_order: Option<i64>,
+    }
+    let stored = source_values::rows(
+        source.connection(),
+        "reading people",
+        "SELECT m.ItemId, p.Name, p.PersonType, m.Role, m.SortOrder
+         FROM PeopleBaseItemMap m JOIN Peoples p ON p.Id = m.PeopleId
+         ORDER BY m.ItemId, m.ListOrder",
+        |row| {
+            Ok(Credit {
+                item_id: row.get("ItemId")?,
+                name: row.get("Name")?,
+                person_type: row.get("PersonType")?,
+                role: row.get("Role")?,
+                sort_order: row.get("SortOrder")?,
+            })
+        },
+    )?;
+    let mut person_items: HashMap<&str, &str> = HashMap::new();
+    for item in stored_items {
+        if item.type_name == "MediaBrowser.Controller.Entities.Person"
+            && let Some(name) = item.name.as_deref()
+        {
+            person_items.insert(name, item.id.as_str());
+        }
+    }
+    let mut people: HashMap<Uuid, Vec<ItemPerson>> = HashMap::new();
+    for credit in stored {
+        let item = source_values::guid(&credit.item_id)?;
+        let id = match person_items.get(credit.name.as_str()) {
+            Some(id) => ItemId::from_uuid(source_values::guid(id)?),
+            None => jf_core::person_id(&credit.name, data_dir, PathCase::Sensitive),
+        };
+        let kind: PersonKind = credit.person_type.parse().unwrap_or(PersonKind::Unknown);
+        people.entry(item).or_default().push(ItemPerson {
+            id,
+            name: credit.name,
+            kind,
+            role: credit.role,
+            sort_order: credit
+                .sort_order
+                .and_then(|order| i32::try_from(order).ok()),
+            image_url: None,
+        });
+    }
+    Ok(people)
+}

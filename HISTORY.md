@@ -5166,3 +5166,20 @@ commit hashes here; `git log --oneline` has them.
   Jellyfin's ids and `InternalId`s are kept.
 - Tests import the fixture into a fresh database and read it back
   through the repositories.
+
+## P18.4a Importer: items (jf-library, jf-db, jf-import)
+- `BaseItems` become `jf_core::Item`s saved through jf-db's item writers
+  inside the import transaction (`BulkInsert::save_items`,
+  `save_ancestors`), so derived rows come out as a scan writes them.
+- The tree is reshaped to ours: media folder `Folder`s left out and
+  their children put under the library's `CollectionFolder`, the user
+  root under the root, ancestors from the parents; `UserView` and the
+  placeholder are not imported, unknown plugin types are reported.
+- Kept: ids, names and sort names, presentation keys, overview and
+  ratings, dates, `|` lists, provider ids, locked fields, people (with
+  the `Person` items' ids), episode, series and track fields, basic file
+  facts, remote trailers. User data keys are computed as a scan does
+  (`jf_library::build::assign_user_data_keys`); each is one of the keys
+  Jellyfin stored user data under.
+- `JellyfinSource::target_paths` maps Jellyfin's own folders to this
+  server's; libraries use it too.

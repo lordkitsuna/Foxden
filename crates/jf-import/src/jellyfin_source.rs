@@ -85,6 +85,10 @@ pub struct JellyfinSource {
     folders: SourceFolders,
     /// The program data folder as Jellyfin saw it.
     stored_program_data: String,
+    /// `MetadataPath` from `system.xml`, as Jellyfin saw it.
+    stored_metadata: Option<String>,
+    /// The `--map` rewrites for media folders.
+    mappings: Vec<PathMapping>,
     paths: PathMap,
     connection: Connection,
     /// Holds the database copy `connection` reads.
@@ -126,8 +130,9 @@ impl JellyfinSource {
         for mapping in &options.mappings {
             paths.add(&mapping.from, &mapping.to);
         }
-        let metadata = match configured_metadata_path(&config)? {
-            Some(stored) => paths.map(&stored),
+        let stored_metadata = configured_metadata_path(&config)?;
+        let metadata = match &stored_metadata {
+            Some(stored) => paths.map(stored),
             None => program_data.join("metadata"),
         };
         paths.add_virtual(path_map::APP_DATA_PATH, &data);
@@ -140,6 +145,8 @@ impl JellyfinSource {
                 metadata,
             },
             stored_program_data,
+            stored_metadata,
+            mappings: options.mappings.clone(),
             paths,
             connection,
             _snapshot: snapshot,
@@ -156,6 +163,27 @@ impl JellyfinSource {
     #[must_use]
     pub fn paths(&self) -> &PathMap {
         &self.paths
+    }
+
+    /// Rewrites the installation's stored paths to this server's folders
+    /// (`data_dir` is its program data folder): Jellyfin's program data,
+    /// `data` and metadata folders become ours, media folders go through
+    /// the `--map` rewrites. Item paths keep their ids this way, since ids
+    /// hash paths relative to the program data folder.
+    #[must_use]
+    pub fn target_paths(&self, data_dir: &Path) -> PathMap {
+        let metadata = data_dir.join("metadata");
+        let mut paths = PathMap::new();
+        paths.add(&self.stored_program_data, data_dir);
+        for mapping in &self.mappings {
+            paths.add(&mapping.from, &mapping.to);
+        }
+        if let Some(stored) = &self.stored_metadata {
+            paths.add(stored, &metadata);
+        }
+        paths.add_virtual(path_map::APP_DATA_PATH, &data_dir.join("data"));
+        paths.add_virtual(path_map::METADATA_PATH, &metadata);
+        paths
     }
 
     /// The database (a private copy).

@@ -4,18 +4,24 @@
 
 use std::path::Path;
 
+use jf_core::Item;
 use jf_db::BulkInsert;
 use jf_db::CopyRows;
 use jf_db::Database;
+use jf_db::ItemAncestors;
 
 use crate::activity_rows;
 use crate::device_rows::DeviceRows;
 use crate::display_preference_rows;
 use crate::file_copy::FileCopy;
 use crate::import_error::ImportError;
+use crate::item_rows::ItemRows;
 use crate::jellyfin_libraries::JellyfinLibraries;
 use crate::jellyfin_source::JellyfinSource;
 use crate::user_rows::UserRows;
+
+/// Items saved per statement.
+const ITEM_BATCH: usize = 2000;
 
 /// This server's folders, where imported files go.
 #[derive(Debug, Clone, Copy)]
@@ -40,6 +46,9 @@ pub struct ImportedRows {
 pub struct JellyfinImport {
     /// Rows per table, each after the tables it references.
     tables: Vec<CopyRows>,
+    /// Items, each after the items it links to.
+    items: Vec<Item>,
+    ancestors: Vec<ItemAncestors>,
     files: Vec<FileCopy>,
     notes: Vec<String>,
 }
@@ -53,6 +62,9 @@ impl JellyfinImport {
         let libraries = JellyfinLibraries::read(source, target.data_dir)?;
         let users = UserRows::read(source, target.config_dir)?;
         let devices = DeviceRows::read(source)?;
+        let items = ItemRows::read(source, target.data_dir)?;
+        let mut notes = users.notes;
+        notes.extend(items.notes);
         let tables = vec![
             libraries.rows(),
             users.users,
@@ -66,8 +78,10 @@ impl JellyfinImport {
         ];
         Ok(Self {
             tables,
+            items: items.items,
+            ancestors: items.ancestors,
             files: users.files,
-            notes: users.notes,
+            notes,
         })
     }
 
@@ -75,6 +89,12 @@ impl JellyfinImport {
     #[must_use]
     pub fn notes(&self) -> &[String] {
         &self.notes
+    }
+
+    /// The items to store, each after the items it links to.
+    #[must_use]
+    pub fn items(&self) -> &[Item] {
+        &self.items
     }
 
     /// The files to copy.
@@ -112,6 +132,24 @@ impl JellyfinImport {
                 rows: count,
             });
         }
+        let mut items = 0;
+        for batch in self.items.chunks(ITEM_BATCH) {
+            insert
+                .save_items(batch)
+                .await
+                .map_err(ImportError::target)?;
+            items += batch.len();
+        }
+        for batch in self.ancestors.chunks(ITEM_BATCH) {
+            insert
+                .save_ancestors(batch)
+                .await
+                .map_err(ImportError::target)?;
+        }
+        imported.push(ImportedRows {
+            table: "items",
+            rows: u64::try_from(items).unwrap_or(u64::MAX),
+        });
         for file in &self.files {
             file.run()?;
         }
