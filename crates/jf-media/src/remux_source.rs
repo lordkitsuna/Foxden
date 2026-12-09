@@ -9,9 +9,9 @@ use jf_probe::Packet;
 use jf_probe::ProbeResult;
 
 use crate::encoding_job::EncodingJob;
-use crate::file_position;
 use crate::hdr_metadata_removal::HdrMetadataRemoval;
 use crate::init_segment::InitSegment;
+use crate::job_streams::JobStreams;
 use crate::media_segment::Fmp4Sample;
 use crate::media_segment::MediaSegment;
 use crate::media_segment::TrackFragment;
@@ -21,8 +21,10 @@ use crate::remux_track::RemuxTrack;
 use crate::remux_track::TICKS_PER_SECOND;
 use crate::segment_plan::SegmentPlan;
 use crate::segment_window;
+use crate::segment_window::Collected;
 use crate::segment_window::SegmentWindow;
 use crate::segment_window::TimedSample;
+use crate::segment_window::VideoCut;
 use crate::source_demuxer::SourceDemuxer;
 use crate::track_timing::MEASURED_PACKETS;
 use crate::ts_packager::TsPackager;
@@ -68,6 +70,31 @@ impl RemuxSource {
     /// # Errors
     /// Why the job is not a remux this packager serves.
     pub fn check(job: &EncodingJob) -> Result<(), String> {
+        if job.video_stream.is_none() && job.audio_stream.is_none() {
+            return Err("there is no stream to send".to_owned());
+        }
+        if let Some(stream) = &job.video_stream {
+            let codec = stream.codec.as_deref().unwrap_or_default();
+            if !job.copies_video() {
+                return Err(format!("the {codec} video is transcoded"));
+            }
+            if HdrMetadataRemoval::plan(&job.request, stream) != HdrMetadataRemoval::None {
+                return Err(format!(
+                    "the {codec} copy must drop dynamic HDR metadata, which only ffmpeg does"
+                ));
+            }
+        }
+        Self::check_packaging(job)
+    }
+
+    /// The part of `check` a transcode of the video shares: the container
+    /// is demuxed natively, the video codec goes into the segments (as
+    /// sent: copied or encoded), and the audio is copied in a codec they
+    /// carry.
+    ///
+    /// # Errors
+    /// Why the job's streams cannot be packaged.
+    pub fn check_packaging(job: &EncodingJob) -> Result<(), String> {
         let fmp4 = job
             .request
             .segment_container
@@ -88,19 +115,12 @@ impl RemuxSource {
         {
             return Err(format!("the {container} container is not demuxed natively"));
         }
-        if job.video_stream.is_none() && job.audio_stream.is_none() {
-            return Err("there is no stream to send".to_owned());
-        }
         if let Some(stream) = &job.video_stream {
-            let codec = stream.codec.as_deref().unwrap_or_default();
-            if !job.copies_video() {
-                return Err(format!("the {codec} video is transcoded"));
-            }
-            if HdrMetadataRemoval::plan(&job.request, stream) != HdrMetadataRemoval::None {
-                return Err(format!(
-                    "the {codec} copy must drop dynamic HDR metadata, which only ffmpeg does"
-                ));
-            }
+            let codec = if job.copies_video() {
+                stream.codec.as_deref().unwrap_or_default()
+            } else {
+                job.output_video_codec.as_deref().unwrap_or_default()
+            };
             if !known(video_codecs, Some(codec)) {
                 return Err(format!(
                     "{codec} video does not go into {segments} segments"
@@ -164,26 +184,13 @@ impl RemuxSource {
     /// The source is not a local file, cannot be read or probed, or a
     /// stream cannot be packaged natively.
     pub fn open_job(job: &EncodingJob) -> Result<Self, RemuxError> {
-        let path = job
-            .media_source
-            .path
-            .as_deref()
-            .filter(|path| !path.is_empty())
-            .ok_or(RemuxError::NoStreams)?;
-        let path = Path::new(path);
-        let probe = jf_probe::probe_file(path).map_err(RemuxError::read)?;
-        let mut streams = Vec::with_capacity(2);
-        for stream in [&job.video_stream, &job.audio_stream].into_iter().flatten() {
-            // Streams are numbered after any sidecars; the file's own
-            // count from 0 among themselves (`FindIndex`).
-            if stream.is_external {
-                return Err(RemuxError::ExternalStream(stream.index));
-            }
-            let position = file_position::file_position(&job.media_source.streams, stream.index)
-                .ok_or_else(|| RemuxError::read(format!("stream index {}", stream.index)))?;
-            streams.push(position);
-        }
-        Self::open(path, &probe, &streams, DolbyVisionSignal::Keep)
+        let source = JobStreams::from_job(job)?;
+        Self::open(
+            &source.path,
+            &source.probe,
+            &source.streams,
+            DolbyVisionSignal::Keep,
+        )
     }
 
     /// The packaged tracks.
@@ -230,18 +237,31 @@ impl RemuxSource {
     }
 
     fn read_window(&mut self, window: SegmentWindow) -> Result<Vec<Vec<TimedSample>>, RemuxError> {
-        let lead = &self.tracks[0];
-        let seek_to = window.start.map_or(0, |start| {
-            lead.time_of_ticks(start - SEEK_MARGIN_TICKS).max(0)
-        });
-        self.demuxer.seek(lead.stream, seek_to)?;
-        let collected = segment_window::collect(&mut self.demuxer, &self.tracks, window)?;
+        let collected = self.read_packets(window, VideoCut::Keyframe)?;
         Ok(self
             .tracks
             .iter()
             .zip(collected)
             .map(|(track, packets)| segment_window::timed_samples(track, packets))
             .collect())
+    }
+
+    /// Each track's packets for `window`, read from a little before its
+    /// start (the lead track's keyframe there), video cut as `cut` says.
+    ///
+    /// # Errors
+    /// Reading fails.
+    pub fn read_packets(
+        &mut self,
+        window: SegmentWindow,
+        cut: VideoCut,
+    ) -> Result<Vec<Collected>, RemuxError> {
+        let lead = &self.tracks[0];
+        let seek_to = window.start.map_or(0, |start| {
+            lead.time_of_ticks(start - SEEK_MARGIN_TICKS).max(0)
+        });
+        self.demuxer.seek(lead.stream, seek_to)?;
+        segment_window::collect(&mut self.demuxer, &self.tracks, window, cut)
     }
 
     /// Media segment `index` of `plan`: video from the first keyframe at or
@@ -300,7 +320,7 @@ fn first_packets(
 }
 
 /// The fMP4 fragment of a track's samples, shifted by its constant shift.
-fn fragment(track: &RemuxTrack, samples: Vec<TimedSample>) -> TrackFragment {
+pub fn fragment(track: &RemuxTrack, samples: Vec<TimedSample>) -> TrackFragment {
     let base = samples.first().map_or(0, |sample| sample.dts) + track.timing.shift;
     let mut converted = Vec::with_capacity(samples.len());
     for sample in samples {

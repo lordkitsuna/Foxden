@@ -9,6 +9,12 @@ license.workspace = true
 [lints]
 workspace = true
 
+[features]
+default = ["gpu"]
+# The GPU transcode path (P16.5b): Vulkan Video and libplacebo through
+# jf-gpu. Without it the GPU backend declines every job.
+gpu = ["jf-gpu/vulkan"]
+
 [dependencies]
 chardetng = { workspace = true }
 chrono = { workspace = true }

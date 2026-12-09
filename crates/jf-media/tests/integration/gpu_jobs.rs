@@ -1,0 +1,142 @@
+//! Which jobs the GPU transcode takes (`GpuTranscode::check`) and the
+//! encode it makes of them (`gpu_encode_settings::h264_settings`).
+
+use jf_core::ItemId;
+use jf_core::MediaStream;
+use jf_core::MediaStreamType;
+use jf_gpu::FrameRate;
+use jf_gpu::RateControl;
+use jf_gpu::VideoColour;
+use jf_media::EncodingJob;
+use jf_media::EncodingRequest;
+use jf_media::MediaSource;
+use jf_media::encoding_job::EncoderOptions;
+use jf_media::encoding_job::TranscodePermissions;
+use jf_media::gpu_encode_settings;
+use jf_media::gpu_transcode::GpuTranscode;
+use jf_media::transcoding_job::TranscodingJobKind;
+
+const FILM: FrameRate = FrameRate {
+    numerator: 24,
+    denominator: 1,
+};
+
+/// The source's streams: 1080p 8-bit 4:2:0 progressive `video` and
+/// stereo `audio`.
+fn streams(video: &str, audio: &str) -> Vec<MediaStream> {
+    let mut picture = MediaStream::new(0, MediaStreamType::Video);
+    picture.codec = Some(video.to_owned());
+    picture.bit_rate = Some(8_000_000);
+    picture.bit_depth = Some(8);
+    picture.video.width = Some(1920);
+    picture.video.height = Some(1080);
+    picture.video.pixel_format = Some("yuv420p".to_owned());
+    picture.video.real_frame_rate = Some(24.0);
+    picture.video.average_frame_rate = Some(24.0);
+    let mut sound = MediaStream::new(1, MediaStreamType::Audio);
+    sound.codec = Some(audio.to_owned());
+    sound.bit_rate = Some(128_000);
+    sound.audio.channels = Some(2);
+    vec![picture, sound]
+}
+
+/// An HLS job for an MP4 of `streams`, the client taking H.264 at
+/// 1280 wide and 4 Mbit/s, and AAC in fMP4 segments.
+fn job_of(streams: Vec<MediaStream>, change: impl FnOnce(&mut EncodingRequest)) -> EncodingJob {
+    let mut source = MediaSource::new("abc".to_owned());
+    source.container = Some("mov,mp4,m4a,3gp,3g2,mj2".to_owned());
+    source.run_time_ticks = Some(600_000_000);
+    source.streams = streams;
+    let mut request = EncodingRequest::new(ItemId::from_uuid(uuid::Uuid::from_u128(1)));
+    request.video_codec = Some("h264".to_owned());
+    request.audio_codec = Some("aac".to_owned());
+    request.media_source_id = Some("abc".to_owned());
+    request.max_width = Some(1280);
+    request.video_bit_rate = Some(4_000_000);
+    request.segment_container = Some("mp4".to_owned());
+    change(&mut request);
+    let permissions = TranscodePermissions {
+        video: true,
+        audio: true,
+    };
+    EncodingJob::new(
+        request,
+        source,
+        true,
+        TranscodingJobKind::Hls,
+        "m3u8",
+        permissions,
+        EncoderOptions::default(),
+    )
+}
+
+fn job() -> EncodingJob {
+    job_of(streams("h264", "aac"), |_| {})
+}
+
+#[test]
+fn h264_transcodes_with_copied_audio_are_taken() {
+    assert_eq!(GpuTranscode::check(&job()), Ok(()));
+    let mut ts = job_of(streams("h264", "aac"), |request| {
+        request.segment_container = Some("ts".to_owned());
+    });
+    assert_eq!(GpuTranscode::check(&ts), Ok(()));
+    ts.audio_stream = None;
+    assert_eq!(GpuTranscode::check(&ts), Ok(()), "video alone");
+}
+
+#[test]
+fn other_jobs_are_declined_with_reasons() {
+    let declined = |job: &EncodingJob, reason: &str| {
+        let error = GpuTranscode::check(job).expect_err(reason);
+        assert!(error.contains(reason), "{error} (expected {reason})");
+    };
+    let copy = job_of(streams("h264", "aac"), |request| {
+        request.max_width = None;
+        request.video_bit_rate = Some(100_000_000);
+    });
+    assert!(copy.copies_video(), "the test job copies");
+    declined(&copy, "copied");
+    declined(&job_of(streams("hevc", "aac"), |_| {}), "hevc video");
+    declined(
+        &job_of(streams("h264", "truehd"), |_| {}),
+        "audio is transcoded",
+    );
+    let mut interlaced = streams("h264", "aac");
+    interlaced[0].video.is_interlaced = true;
+    declined(&job_of(interlaced, |_| {}), "interlaced");
+    let mut deep = streams("h264", "aac");
+    deep[0].video.pixel_format = Some("yuv420p10le".to_owned());
+    declined(&job_of(deep, |_| {}), "yuv420p10le");
+    let mut no_video = job();
+    no_video.video_stream = None;
+    declined(&no_video, "no video");
+}
+
+#[test]
+fn the_encode_follows_the_job() {
+    let job = job();
+    let settings =
+        gpu_encode_settings::h264_settings(&job, FILM, VideoColour::BT709).expect("settings");
+    assert_eq!((settings.width, settings.height), (1280, 720));
+    let bitrate = u64::try_from(job.output_video_bitrate.expect("a bitrate")).expect("positive");
+    assert_eq!(
+        settings.rate_control,
+        RateControl::VariableBitrate {
+            average_bits_per_second: bitrate,
+            max_bits_per_second: bitrate,
+        }
+    );
+    assert_eq!(settings.keyframe_interval, 240, "ten seconds");
+    assert_eq!(settings.colour, VideoColour::BT709);
+}
+
+#[test]
+fn frame_rate_changes_stay_with_ffmpeg() {
+    let job = job_of(streams("h264", "aac"), |request| {
+        request.max_framerate = Some(12.0);
+    });
+    let error = gpu_encode_settings::h264_settings(&job, FILM, VideoColour::BT709)
+        .expect_err("12 fps from 24");
+    assert!(error.contains("frame rate"), "{error}");
+}

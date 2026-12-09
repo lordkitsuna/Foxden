@@ -39,11 +39,30 @@ pub struct Collected {
     started: bool,
 }
 
+impl Collected {
+    /// The packets inside the segment.
+    #[must_use]
+    pub fn packets(&self) -> &[Packet] {
+        &self.packets
+    }
+}
+
+/// Where a segment's video starts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VideoCut {
+    /// At the first keyframe at or after the start (copied video).
+    Keyframe,
+    /// Wherever reading starts: everything a decoder needs to reach the
+    /// start (re-encoded video, cut after decoding).
+    Decode,
+}
+
 /// Reads each track's packets in `window`, and the first one past it.
 pub fn collect(
     demuxer: &mut SourceDemuxer,
     tracks: &[RemuxTrack],
     window: SegmentWindow,
+    cut: VideoCut,
 ) -> Result<Vec<Collected>, RemuxError> {
     let mut collected: Vec<Collected> = tracks.iter().map(|_| Collected::default()).collect();
     while let Some(packet) = demuxer.next_packet()? {
@@ -57,6 +76,11 @@ pub fn collect(
         let slot = &mut collected[position];
         if slot.next.is_some() {
             continue;
+        }
+        if cut == VideoCut::Decode && track.is_video() && packet.keyframe {
+            // Decoding starts at the first keyframe read, before the
+            // segment's start.
+            slot.started = true;
         }
         match place(track, &mut slot.started, &packet, window) {
             Place::Before => {}

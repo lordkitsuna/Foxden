@@ -471,6 +471,13 @@ PY
     echo "made keyframes_no_cues.mkv ($(stat -c %s keyframes_no_cues.mkv) bytes)"
 fi
 
+# The GPU transcode clip (P16.5b): big enough for hardware encoders
+# (128x128 at least), B-frames, keyframes every two seconds, AAC.
+make gpu_h264_aac.mp4 -f lavfi -i "testsrc2=size=320x240:rate=24:duration=4" \
+    -f lavfi -i "sine=frequency=440:sample_rate=48000:duration=4" \
+    -map 0:v -map 1:a -c:v libx264 -preset veryfast -crf 32 -bf 2 -g 48 \
+    -c:a aac -b:a 64k -ac 2 -movflags +faststart
+
 # Hand-built Matroska block forms for the demuxer (P11.2a).
 if [[ ! -e edge_blocks.mkv ]]; then
     python3 "$(dirname "$out")/../scripts/make-edge-blocks.py" edge_blocks.mkv

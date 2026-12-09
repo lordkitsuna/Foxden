@@ -737,13 +737,20 @@ P16.5 is split into a and b in PLAN.md. P16.5a adds H.264 encode
 CBR/VBR/constant QP, SPS cropping and VUI, `H264EncodeSettings` with
 the level from table A-1) encodes `ScaledFrame`s made for it
 (`PlaceboStage::new_encoder_frame`) into Annex B `EncodedFrame`s.
+P16.5b is split into b1 and b2 in PLAN.md. P16.5b1 adds the segment
+producer (ADR 0047): `jf_media::gpu_transcode::GpuTranscode` makes one
+fMP4 or MPEG-TS segment per call, H.264 video decoded from the keyframe
+before it, scaled and encoded from an IDR picture, audio copied as the
+remuxer does; `GpuTranscode::check` says which jobs it takes and
+`gpu_encode_settings` maps a job to the encode. jf-media's `gpu`
+feature (on through jf-api `gpu` and jf-server `vulkan`) builds it.
 
 ## Next
-P16.5b, the GPU transcode path (milestone M6): demux the source with
-jf-probe, feed `H264Stream`, decode, render through the stage, encode,
-and hand the encoded pictures with their timestamps to the HLS packager;
-`GpuBackend` then accepts H.264 to H.264 jobs within the device's limits
-instead of declining all of them.
+P16.5b2, serving GPU transcodes (milestone M6): `GpuBackend` accepts the
+jobs `GpuTranscode::check` takes when the device can encode them, and
+jf-api serves their HLS playlists and segments through `GpuTranscode`
+(blocking work off the async runtime, the `VideoDevice` shared between
+requests) instead of ffmpeg.
 Phase 16 runs on the user's Arch Linux laptop (AMD
 APU) in a terminal session there (one session at a time on `main`;
 docs/dev-environment.md, "Laptop").

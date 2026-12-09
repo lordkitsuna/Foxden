@@ -9,6 +9,10 @@ mod conformance_cases;
 mod decode_times;
 mod encoder_cases;
 mod ffmpeg_binary;
+#[cfg(feature = "gpu")]
+mod gpu_jobs;
+#[cfg(feature = "gpu")]
+mod gpu_segments;
 mod hdr_copies;
 mod master_playlist;
 mod remux_segments;

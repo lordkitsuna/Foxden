@@ -26,6 +26,9 @@ pub enum RemuxError {
         field: &'static str,
         value: String,
     },
+    /// The GPU pipeline failed (decoding, scaling or encoding).
+    #[error("the GPU pipeline failed: {0}")]
+    Gpu(String),
 }
 
 impl RemuxError {

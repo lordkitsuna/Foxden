@@ -1328,6 +1328,16 @@ SQL were never affected.
 - In `vkCmdBeginVideoCodingKHR` the picture being decoded is listed with
   slot index -1 (not yet active); in `vkCmdDecodeVideoKHR` its setup
   slot carries the real index.
+- A transcoded segment of an equal-length playlist starts between
+  keyframes: `GpuTranscode` reads video from the keyframe before its
+  start (`VideoCut::Decode`, nothing before the first keyframe read),
+  decodes everything up to the first keyframe after its end, and
+  encodes only the pictures shown inside it. The copied-video cut
+  (`VideoCut::Keyframe`) would lose or repeat pictures here.
+- The encoder's SPS/PPS go into the `avcC` record and every sample is
+  stripped of them (`encoded_h264::length_prefixed`); each segment's
+  encoder writes the same parameter sets as the one that made the init
+  segment, since both come from the same settings.
 - x264 at small sizes with `+ildct+ilme` codes MBAFF frames
   (`frame_mbs_only_flag` 0) rather than field pictures; the interlaced
   fixture checks the decline on the SPS.

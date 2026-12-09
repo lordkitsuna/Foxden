@@ -307,6 +307,7 @@ const FIXTURES: &[&str] = &[
     "styled_subs.mp4",
     "styled_vtt.mkv",
     "pgs_subs.mkv",
+    "gpu_h264_aac.mp4",
 ];
 
 /// A subtitle extraction oracle (`<name>.<index>.<ext>`, jf-media's

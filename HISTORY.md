@@ -4567,3 +4567,27 @@ commit hashes here; `git log --oneline` has them.
   400 kbit/s land within half of the target over one second; level
   choice unit tests. jellyfin-ffmpeg decodes the stream cleanly.
 
+## P16.5b1 GPU transcode segments (jf-media)
+- `jf_media::gpu_transcode::GpuTranscode` (ADR 0047): opens a job's
+  source like the remuxer (`job_streams::JobStreams`, factored out of
+  `RemuxSource::open_job`), writes an `avc1` video track from the
+  encoder's SPS/PPS (`encoded_h264::avc_config`) and makes each fMP4 or
+  MPEG-TS segment by decoding from the keyframe before it
+  (`segment_window::VideoCut::Decode`, `RemuxSource::read_packets`),
+  rendering and encoding the pictures shown inside it from an IDR
+  picture, and copying the audio as the remuxer does.
+- `GpuTranscode::check` takes progressive 8-bit 4:2:0 H.264 transcoded
+  to H.264 with copied or no audio, in containers and segment formats
+  the remuxer packages (`RemuxSource::check_packaging`, split out of
+  `RemuxSource::check`); `gpu_encode_settings::h264_settings` maps the
+  job to the encode (output size, VBR at the job's bitrate, IDR at least
+  every ten seconds, the source's frame rate and colours; frame rate
+  changes declined). `RemuxError::Gpu` carries GPU failures.
+- Features: jf-media `gpu` (default) builds the path; jf-api `gpu` and
+  jf-server `vulkan` turn it on.
+- Fixture `gpu_h264_aac.mp4` (320x240 with B pictures and AAC,
+  `scripts/gen-probe-fixtures.sh`). Tests: 1.5 s segments transcoded to
+  256x192 read back by jellyfin-ffmpeg with every source picture once,
+  each segment starting at its playlist time with a keyframe, the audio
+  copied, decoding cleanly and above 35 dB luma (about 40.8) against the
+  source scaled; MPEG-TS segments decode alone; job checks and settings.

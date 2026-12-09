@@ -1,0 +1,116 @@
+//! The H.264 stream a GPU transcode of a job writes.
+
+use jf_gpu::ColourPrimaries;
+use jf_gpu::FrameRate;
+use jf_gpu::H264EncodeSettings;
+use jf_gpu::MAX_KEYFRAME_INTERVAL;
+use jf_gpu::MatrixCoefficients;
+use jf_gpu::RateControl;
+use jf_gpu::TransferCharacteristics;
+use jf_gpu::VideoColour;
+
+use crate::colour_codes::ColourCodes;
+use crate::encoding_job::EncodingJob;
+
+/// H.273's "unspecified", for codes beyond a byte.
+const UNSPECIFIED: u8 = 2;
+
+/// Seconds between keyframes the encoder places itself; every segment
+/// also starts with one.
+const KEYFRAME_SECONDS: u32 = 10;
+
+/// The encode for `job`: its output size (made even), the source's frame
+/// rate and colours, its video bitrate as the average and the peak.
+///
+/// # Errors
+/// Why the GPU does not take the job: no output size or bitrate, or a
+/// frame rate change.
+pub fn h264_settings(
+    job: &EncodingJob,
+    frame_rate: FrameRate,
+    colour: VideoColour,
+) -> Result<H264EncodeSettings, String> {
+    let (width, height) = job
+        .output_size()
+        .ok_or_else(|| "no output size".to_owned())?;
+    let even = |value: i32| {
+        u32::try_from(value)
+            .ok()
+            .map(|value| value & !1)
+            .filter(|value| *value > 0)
+    };
+    let (Some(width), Some(height)) = (even(width), even(height)) else {
+        return Err(format!("an output size of {width}x{height}"));
+    };
+    let source_rate = f64::from(frame_rate.numerator) / f64::from(frame_rate.denominator.max(1));
+    if let Some(target) = job.target_framerate()
+        && f64::from(target) + 0.5 < source_rate
+    {
+        return Err(format!(
+            "a frame rate change ({source_rate:.3} to {target}) is not done on the GPU yet"
+        ));
+    }
+    let bitrate = job
+        .output_video_bitrate
+        .and_then(|bitrate| u64::try_from(bitrate).ok())
+        .filter(|bitrate| *bitrate > 0)
+        .ok_or_else(|| "no video bitrate".to_owned())?;
+    let per_second = frame_rate.numerator.div_ceil(frame_rate.denominator.max(1));
+    let keyframe_interval = per_second
+        .saturating_mul(KEYFRAME_SECONDS)
+        .clamp(1, MAX_KEYFRAME_INTERVAL);
+    Ok(H264EncodeSettings {
+        width,
+        height,
+        frame_rate,
+        keyframe_interval,
+        // Jellyfin caps its encoders at the bitrate (`-maxrate`).
+        rate_control: RateControl::VariableBitrate {
+            average_bits_per_second: bitrate,
+            max_bits_per_second: bitrate,
+        },
+        colour,
+    })
+}
+
+/// A frame rate written as ffprobe does ("24000/1001").
+#[must_use]
+pub fn frame_rate(text: &str) -> Option<FrameRate> {
+    let (numerator, denominator) = text.split_once('/')?;
+    let numerator: u32 = numerator.parse().ok()?;
+    let denominator: u32 = denominator.parse().ok()?;
+    (numerator > 0 && denominator > 0).then_some(FrameRate {
+        numerator,
+        denominator,
+    })
+}
+
+/// H.273 codes as the GPU pipeline takes them.
+#[must_use]
+pub fn video_colour(codes: ColourCodes) -> VideoColour {
+    let byte = |code: u16| u8::try_from(code).unwrap_or(UNSPECIFIED);
+    VideoColour {
+        primaries: ColourPrimaries(byte(codes.primaries)),
+        transfer: TransferCharacteristics(byte(codes.transfer)),
+        matrix: MatrixCoefficients(byte(codes.matrix)),
+        full_range: codes.full_range,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn frame_rates_read_as_fractions() {
+        assert_eq!(
+            frame_rate("24000/1001"),
+            Some(FrameRate {
+                numerator: 24000,
+                denominator: 1001
+            })
+        );
+        assert_eq!(frame_rate("0/0"), None);
+        assert_eq!(frame_rate("25"), None);
+    }
+}

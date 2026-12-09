@@ -1474,7 +1474,13 @@ image. Tests use tiny clips only (the GPU also runs the main model).
   - P16.5b Transcode path: demux (jf-probe) → `H264Stream` → decode →
     stage → encode → the HLS packager, timestamps carried through;
     `GpuBackend` accepts H.264 → H.264 jobs within the device's limits.
-    Milestone M6.
+    Milestone M6. Split:
+    - P16.5b1 Segment producer (jf-media `GpuTranscode`): one HLS segment
+      (fMP4 or MPEG-TS) per call, video decoded from the keyframe before
+      it and encoded from a keyframe, audio copied as the remuxer does.
+    - P16.5b2 Serving: `GpuBackend` accepts the jobs `GpuTranscode`
+      checks (and the device takes), jf-api serves their playlists and
+      segments through it, the device shared between requests.
 - P16.6 HEVC decode (Main, Main10).
 - P16.7 HDR → SDR tone mapping (libplacebo, BT.2390 default) + Dolby Vision
   profile 8 handling.

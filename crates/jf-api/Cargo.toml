@@ -6,6 +6,11 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 
+[features]
+default = ["gpu"]
+# The GPU transcode path (jf-media's `gpu`).
+gpu = ["jf-media/gpu"]
+
 [dependencies]
 axum = { workspace = true }
 base64 = { workspace = true }
@@ -19,7 +24,7 @@ jf-db = { path = "../jf-db" }
 jf-gpu = { path = "../jf-gpu", default-features = false }
 jf-images = { path = "../jf-images" }
 jf-library = { path = "../jf-library" }
-jf-media = { path = "../jf-media" }
+jf-media = { path = "../jf-media", default-features = false }
 jf-probe = { path = "../jf-probe" }
 jf-providers = { path = "../jf-providers" }
 jf-model = { path = "../jf-model" }
