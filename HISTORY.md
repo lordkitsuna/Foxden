@@ -4321,3 +4321,16 @@ commit hashes here; `git log --oneline` has them.
   test reads the status file's summary and fails when an enabled family
   is not "enabled" there or the other way round.
 - AGENTS.md notes the generated file. P17.1 is done.
+
+## P17.2a Codec clips and the symphonia wrapper (MP3, MP2)
+- PLAN splits P17.2 into a-d.
+- `scripts/gen-codec-vectors.sh` makes `testdata/codecs/` (1.2 MB):
+  Matroska clips from jellyfin-ffmpeg's encoders (MP3 CBR, VBR joint
+  stereo and mono 22 kHz, MP2, FLAC 16/24-bit, ALAC, Vorbis, AAC-LC,
+  Opus, AC-3, E-AC-3, DTS) of a signal with tones, a chirp and noise.
+  The status file scans it before `testdata/media`.
+- jf-audio `SymphoniaDecoder` over symphonia 0.6.1 (MPL-2.0; features
+  mp2, mp3, flac, alac, vorbis, aac, opt-simd): packets through
+  `decode_ref`, no gapless trimming, interleaved f32 out. MP3 and MP2
+  decoders enabled: MP3 119-123 dB, MP2 81-85 dB against
+  jellyfin-ffmpeg.

@@ -10,4 +10,5 @@ license.workspace = true
 workspace = true
 
 [dependencies]
+symphonia = { workspace = true }
 thiserror = { workspace = true }

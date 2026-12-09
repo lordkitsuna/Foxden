@@ -11,8 +11,8 @@ cases pass; "none" means no native codec yet.
 | Codec | Decoder | Encoder |
 | --- | --- | --- |
 | pcm | enabled | enabled |
-| mp2 | none | untested |
-| mp3 | none | untested |
+| mp2 | enabled | untested |
+| mp3 | enabled | untested |
 | aac | none | none |
 | ac3 | none | untested |
 | eac3 | none | untested |
@@ -21,17 +21,35 @@ cases pass; "none" means no native codec yet.
 | mlp | none | untested |
 | flac | none | none |
 | alac | none | untested |
-| vorbis | untested | untested |
+| vorbis | none | untested |
 | opus | none | none |
 
 ## Decoders
 
-Each audio stream of the Matroska and MP4 clips in `testdata/media`,
-decoded natively and compared with jellyfin-ffmpeg's decode. Lag and
+Each audio stream of the Matroska and MP4 clips in `testdata/codecs` and
+`testdata/media`, decoded natively and compared with jellyfin-ffmpeg's decode. Lag and
 length are in frames (ours against jellyfin-ffmpeg's).
 
 | Clip | Stream | Codec | Result | Lag | Length | Worst channel |
 | --- | --- | --- | --- | --- | --- | --- |
+| aac_lc_51.mka | 0 | aac | no native decoder | | | |
+| aac_lc_mono_22k.mka | 0 | aac | no native decoder | | | |
+| aac_lc_stereo.mka | 0 | aac | no native decoder | | | |
+| ac3_51.mka | 0 | ac3 | no native decoder | | | |
+| alac_stereo_16bit.mka | 0 | alac | no native decoder | | | |
+| dts_51.mka | 0 | dts | no native decoder | | | |
+| eac3_stereo.mka | 0 | eac3 | no native decoder | | | |
+| flac_51_24bit.mka | 0 | flac | no native decoder | | | |
+| flac_stereo_16bit.mka | 0 | flac | no native decoder | | | |
+| mp2_stereo_48k.mka | 0 | mp2 | passes | 0 | 0 | 84.8 dB |
+| mp3_cbr_stereo_44k.mka | 0 | mp3 | passes | 0 | 551 | 122.0 dB |
+| mp3_mono_22k.mka | 0 | mp3 | passes | 0 | 299 | 119.1 dB |
+| mp3_vbr_joint_48k.mka | 0 | mp3 | passes | 0 | 815 | 122.2 dB |
+| opus_51.mka | 0 | opus | no native decoder | | | |
+| opus_mono_voip.mka | 0 | opus | no native decoder | | | |
+| opus_stereo.mka | 0 | opus | no native decoder | | | |
+| vorbis_51.mka | 0 | vorbis | no native decoder | | | |
+| vorbis_stereo_q5.mka | 0 | vorbis | no native decoder | | | |
 | aac_51.m4a | 0 | aac | no native decoder | | | |
 | aac_stereo.mka | 0 | aac | no native decoder | | | |
 | aac_tags.m4a | 0 | aac | no native decoder | | | |
@@ -56,8 +74,8 @@ length are in frames (ours against jellyfin-ffmpeg's).
 | hevc_ac3_flac.mkv | 2 | flac | no native decoder | | | |
 | image_attachments.mka | 0 | opus | no native decoder | | | |
 | mlp_51.mka | 0 | mlp | no native decoder | | | |
-| mp2_stereo.mka | 0 | mp2 | no native decoder | | | |
-| mp3_stereo.mka | 0 | mp3 | no native decoder | | | |
+| mp2_stereo.mka | 0 | mp2 | passes | 0 | 0 | 80.9 dB |
+| mp3_stereo.mka | 0 | mp3 | passes | 0 | 239 | 123.0 dB |
 | opus_51.mka | 0 | opus | no native decoder | | | |
 | opus_stereo.mp4 | 0 | opus | no native decoder | | | |
 | pcm_s24le.mka | 0 | pcm_s24le | passes | 0 | 0 | bit-exact |

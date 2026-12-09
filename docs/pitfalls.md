@@ -1166,3 +1166,13 @@ SQL were never affected.
   posts (the folder browser pages) relies on that; keep it when changing
   the submit handler.
 
+## Native audio codecs (Phase 17)
+
+- The harness's reference is jellyfin-ffmpeg's decode of the same
+  Matroska or MP4 stream. From Matroska it trims nothing at the start, so
+  decoders run with symphonia's gapless trimming off; MP3 decoded by
+  symphonia then runs 240 to 820 frames longer than ffmpeg's (ffmpeg
+  drops the last frame's padding), within the one-frame tolerance.
+- symphonia 0.6 takes packets through `decode_ref(&PacketRef)`; its own
+  format readers are not used. Channels go in as `Position::from_count`.
+

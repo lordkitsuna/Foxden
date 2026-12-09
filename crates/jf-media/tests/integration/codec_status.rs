@@ -211,7 +211,11 @@ fn ffmpeg_version(ffmpeg: &Path) -> String {
 
 fn document(ffmpeg: &Path) -> String {
     let mut decoders: Vec<Row> = Vec::new();
-    for case in ConformanceCase::in_folder(&repository().join("testdata/media")) {
+    let mut cases = ConformanceCase::in_folder(&repository().join("testdata/codecs"));
+    cases.extend(ConformanceCase::in_folder(
+        &repository().join("testdata/media"),
+    ));
+    for case in cases {
         let family = AudioCodec::from_ffmpeg_name(&case.codec_name).map(AudioCodec::family);
         let (verdict, row) = decoder_row(&case, &case.run(ffmpeg, &jf_audio::open_decoder));
         decoders.push((family, verdict, row));
@@ -235,8 +239,8 @@ fn document(ffmpeg: &Path) -> String {
     );
     text.push_str(&summary(&decoders, &encoders));
     text.push_str(
-        "\n## Decoders\n\nEach audio stream of the Matroska and MP4 clips in `testdata/media`,\n\
-         decoded natively and compared with jellyfin-ffmpeg's decode. Lag and\n\
+        "\n## Decoders\n\nEach audio stream of the Matroska and MP4 clips in `testdata/codecs` and\n\
+         `testdata/media`, decoded natively and compared with jellyfin-ffmpeg's decode. Lag and\n\
          length are in frames (ours against jellyfin-ffmpeg's).\n\n\
          | Clip | Stream | Codec | Result | Lag | Length | Worst channel |\n\
          | --- | --- | --- | --- | --- | --- | --- |\n",

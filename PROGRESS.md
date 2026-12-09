@@ -677,9 +677,14 @@ the same bit rate) and a native PCM encoder. P17.1c2 adds
 `cargo xtask codec-status`, which writes `docs/codec-status.md` (every
 case, a summary per codec family), and `jf_audio::is_enabled`, whose
 families must pass there (PCM decode and encode so far). P17.1 is done.
+P17.2 is split into a-d in PLAN.md. P17.2a adds `testdata/codecs/`
+(harness clips from `scripts/gen-codec-vectors.sh`, scanned with
+`testdata/media`) and `jf_audio::SymphoniaDecoder` (symphonia 0.6),
+enabled for MP3 (about 120 dB against jellyfin-ffmpeg) and MP2 (81 to
+85 dB).
 
 ## Next
-P17.2: the symphonia and Opus decoders (PLAN; split it first). The user is setting up
+P17.2b: FLAC, ALAC and Vorbis through the symphonia wrapper (PLAN). The user is setting up
 their Arch Linux laptop (AMD APU) for Phase 16, which runs there in a
 terminal session; Phase 17 runs here meanwhile, one session at a time
 on `main`.

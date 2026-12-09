@@ -16,6 +16,7 @@ mod pcm_buffer;
 mod pcm_decoder;
 mod pcm_encoder;
 pub mod signal_compare;
+mod symphonia_decoder;
 mod test_signal;
 mod wav_file;
 
@@ -47,6 +48,7 @@ pub use pcm_buffer::PcmBuffer;
 pub use pcm_decoder::PcmDecoder;
 pub use pcm_encoder::PcmEncoder;
 pub use signal_compare::SignalComparison;
+pub use symphonia_decoder::SymphoniaDecoder;
 pub use test_signal::test_signal;
 pub use wav_file::WavSamples;
 pub use wav_file::read_float_wav;

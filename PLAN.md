@@ -1491,7 +1491,17 @@ TrueHD decoder, gated on the harness like every other codec.
       backend chain may use, which a test keeps in step with the status
       file.
 - P17.2 Decoders: symphonia (MP3, AAC, FLAC, Vorbis, ALAC, PCM) +
-  `opus-decoder` (Opus, pure Rust).
+  `opus-decoder` (Opus, pure Rust). PCM is our own (P17.1b). Split:
+  - P17.2a `testdata/codecs/` for harness-only clips (Matroska copies of
+    streams the probe fixtures hold only in Ogg or raw files;
+    `scripts/gen-codec-vectors.sh`), scanned with `testdata/media`; the
+    symphonia wrapper (`symphonia_decoder`, one module for every
+    symphonia codec) with MP3 and MP2.
+  - P17.2b FLAC, ALAC and Vorbis through the wrapper (their extradata
+    from Matroska and MP4 as symphonia wants it).
+  - P17.2c AAC through the wrapper (what symphonia lacks, such as SBR,
+    stays on ffmpeg: the decoder declines those streams).
+  - P17.2d Opus with `opus-decoder` (channel mapping, pre-skip).
 - P17.3 Decoders: `oxideav-ac3` (AC-3, E-AC-3) and `oxideav-dts` (DTS core;
   DTS-HD MA is transcoded from its embedded core).
 - P17.4 Encoders: Opus (`unsafe-libopus` now; switch to `opus-pure` if it passes
