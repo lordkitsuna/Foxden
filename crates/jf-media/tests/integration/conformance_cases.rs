@@ -1,6 +1,6 @@
 //! The decoder harness (P17.1b, ADR 0040) on the probe fixtures: the
 //! native PCM decoder is bit-exact with jellyfin-ffmpeg, a decoder that
-//! adds noise or drops samples fails, and codecs without a native
+//! adds noise or drops samples fails, and streams without a native
 //! decoder are reported as such. Running cases needs jellyfin-ffmpeg
 //! (`JELLYFIN_FFMPEG_DIR` or the dev environment's tools folder); without
 //! it they are skipped.
@@ -121,6 +121,7 @@ fn codecs_without_a_native_decoder_are_unsupported() {
     let Some(ffmpeg) = ffmpeg() else {
         return;
     };
-    let outcome = case("aac_stereo.mka").run(&ffmpeg, &jf_audio::open_decoder);
+    // symphonia declines AAC 5.1, so it stays on ffmpeg.
+    let outcome = case("aac_51.m4a").run(&ffmpeg, &jf_audio::open_decoder);
     assert_eq!(outcome, CaseOutcome::Unsupported);
 }

@@ -13,7 +13,7 @@ cases pass; "none" means no native codec yet.
 | pcm | enabled | enabled |
 | mp2 | enabled | untested |
 | mp3 | enabled | untested |
-| aac | none | none |
+| aac | enabled | none |
 | ac3 | none | untested |
 | eac3 | none | untested |
 | dts | none | untested |
@@ -33,8 +33,8 @@ length are in frames (ours against jellyfin-ffmpeg's).
 | Clip | Stream | Codec | Result | Lag | Length | Worst channel |
 | --- | --- | --- | --- | --- | --- | --- |
 | aac_lc_51.mka | 0 | aac | no native decoder | | | |
-| aac_lc_mono_22k.mka | 0 | aac | no native decoder | | | |
-| aac_lc_stereo.mka | 0 | aac | no native decoder | | | |
+| aac_lc_mono_22k.mka | 0 | aac | passes | 0 | 0 | 125.3 dB |
+| aac_lc_stereo.mka | 0 | aac | passes | 0 | 0 | 127.6 dB |
 | ac3_51.mka | 0 | ac3 | no native decoder | | | |
 | alac_stereo_16bit.mka | 0 | alac | passes | 0 | 0 | bit-exact |
 | dts_51.mka | 0 | dts | no native decoder | | | |
@@ -51,22 +51,22 @@ length are in frames (ours against jellyfin-ffmpeg's).
 | vorbis_51.mka | 0 | vorbis | fails: worst channel -19.7 dB, below 60 dB (lag 128) | 128 | 128 | -19.7 dB |
 | vorbis_stereo_q5.mka | 0 | vorbis | passes | 128 | 128 | 137.9 dB |
 | aac_51.m4a | 0 | aac | no native decoder | | | |
-| aac_stereo.mka | 0 | aac | no native decoder | | | |
-| aac_tags.m4a | 0 | aac | no native decoder | | | |
+| aac_stereo.mka | 0 | aac | passes | 0 | 0 | 138.8 dB |
+| aac_tags.m4a | 0 | aac | passes | 1024 | 1024 | 135.3 dB |
 | ac3_51.mkv | 0 | ac3 | no native decoder | | | |
 | alac_24bit.m4a | 0 | alac | passes | 0 | 0 | bit-exact |
 | alac_stereo.mka | 0 | alac | passes | 0 | 0 | bit-exact |
 | av1_opus.mp4 | 1 | opus | no native decoder | | | |
-| covr.m4a | 0 | aac | no native decoder | | | |
+| covr.m4a | 0 | aac | passes | 1024 | 1024 | 135.9 dB |
 | dts_51.mka | 0 | dts | no native decoder | | | |
 | dts_stereo.mka | 0 | dts | no native decoder | | | |
 | eac3_51.mp4 | 0 | eac3 | no native decoder | | | |
 | eac3_stereo.mka | 0 | eac3 | no native decoder | | | |
 | edge_blocks.mkv | 0 | pcm_s16le | passes | 0 | 0 | bit-exact |
 | flac_71.mka | 0 | flac | passes | 0 | 0 | bit-exact |
-| h264_aac.mp4 | 1 | aac | no native decoder | | | |
-| h264_aac_moov_last.mp4 | 1 | aac | no native decoder | | | |
-| h264_aac_subs.mkv | 1 | aac | no native decoder | | | |
+| h264_aac.mp4 | 1 | aac | passes | 1024 | 1024 | 135.3 dB |
+| h264_aac_moov_last.mp4 | 1 | aac | passes | 1024 | 1024 | 135.3 dB |
+| h264_aac_subs.mkv | 1 | aac | passes | 0 | 0 | 135.3 dB |
 | h264_alac.mov | 1 | alac | passes | 0 | 0 | bit-exact |
 | hevc_ac3_eac3_subs.mp4 | 1 | ac3 | no native decoder | | | |
 | hevc_ac3_eac3_subs.mp4 | 2 | eac3 | no native decoder | | | |

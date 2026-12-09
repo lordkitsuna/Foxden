@@ -1188,4 +1188,12 @@ SQL were never affected.
   Vorbis packet gives 128 frames ffmpeg drops (lag 128).
 - ALAC is checked in stereo only (16- and 24-bit); ALAC's own 5.1 order
   (C L R Ls Rs LFE) is untested.
+- symphonia's AAC decodes AAC-LC in mono and stereo only (more channels
+  fail with "aac too complex" at the first packet; no SBR/PS), so
+  `SymphoniaDecoder` declines other AudioSpecificConfigs up front and
+  those streams stay on ffmpeg. MP4's `esds` holds the config inside the
+  sample entry; jf-media's `remux_track::entry_config` cuts it out.
+- From MP4, jellyfin-ffmpeg applies the edit list and drops AAC's 1024
+  priming frames; our decode keeps them (lag 1024 in the harness). The
+  native transcode path (P17.7) must trim by the edit list.
 

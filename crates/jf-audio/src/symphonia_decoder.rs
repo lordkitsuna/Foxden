@@ -40,6 +40,12 @@ impl std::fmt::Debug for SymphoniaDecoder {
 }
 
 impl SymphoniaDecoder {
+    /// Whether symphonia decodes `codec` here.
+    #[must_use]
+    pub fn handles(codec: AudioCodec) -> bool {
+        codec_id(codec).is_some()
+    }
+
     /// A decoder for `config`.
     ///
     /// # Errors
@@ -49,6 +55,9 @@ impl SymphoniaDecoder {
     pub fn try_new(config: &DecoderConfig) -> Result<Self, AudioError> {
         let codec = config.codec;
         let id = codec_id(codec).ok_or(AudioError::Unsupported { codec })?;
+        if codec == AudioCodec::Aac && !is_plain_aac(&config.extradata) {
+            return Err(AudioError::Unsupported { codec });
+        }
         let mut parameters = AudioCodecParameters::new();
         parameters
             .for_codec(id)
@@ -118,6 +127,7 @@ fn codec_id(codec: AudioCodec) -> Option<AudioCodecId> {
         AudioCodec::Flac => Some(well_known::CODEC_ID_FLAC),
         AudioCodec::Alac => Some(well_known::CODEC_ID_ALAC),
         AudioCodec::Vorbis => Some(well_known::CODEC_ID_VORBIS),
+        AudioCodec::Aac => Some(well_known::CODEC_ID_AAC),
         _ => None,
     }
 }
@@ -167,6 +177,20 @@ fn box_body<'a>(bytes: &'a [u8], kind: &[u8; 4]) -> Option<&'a [u8]> {
         }
     }
     found
+}
+
+/// Whether symphonia decodes the AAC stream an AudioSpecificConfig
+/// describes: AAC-LC (object type 2) in mono or stereo. It refuses more
+/// channels ("too complex") and has no SBR or PS (HE-AAC), so those stay
+/// on ffmpeg.
+fn is_plain_aac(config: &[u8]) -> bool {
+    let [first, second, ..] = config else {
+        return false;
+    };
+    let object_type = first >> 3;
+    let frequency_index = ((first & 0x07) << 1) | (second >> 7);
+    let channel_configuration = (second >> 3) & 0x0F;
+    object_type == 2 && frequency_index != 15 && matches!(channel_configuration, 1 | 2)
 }
 
 /// Vorbis channels in the order jellyfin-ffmpeg puts them, from the
@@ -227,5 +251,41 @@ mod tests {
             symphonia_extradata(AudioCodec::Vorbis, &matroska),
             matroska.as_slice()
         );
+    }
+
+    #[test]
+    fn alac_cookie_from_an_mp4_sample_entry() {
+        let cookie: Vec<u8> = (100..124).collect();
+        let mut entry = vec![0, 0, 0, 72, b'a', b'l', b'a', b'c', 0, 0, 0, 0, 0, 0, 0, 1];
+        entry.extend_from_slice(&[0; 20]);
+        entry.extend_from_slice(&[0, 0, 0, 36, b'a', b'l', b'a', b'c', 0, 0, 0, 0]);
+        entry.extend_from_slice(&cookie);
+        assert_eq!(
+            symphonia_extradata(AudioCodec::Alac, &entry),
+            cookie.as_slice()
+        );
+        assert_eq!(
+            symphonia_extradata(AudioCodec::Alac, &cookie),
+            cookie.as_slice()
+        );
+    }
+
+    #[test]
+    fn plain_aac_only() {
+        // AAC-LC 48 kHz stereo, AAC-LC 48 kHz 5.1, HE-AAC (type 5) stereo.
+        assert!(is_plain_aac(&[0x11, 0x90]), "LC stereo");
+        assert!(!is_plain_aac(&[0x11, 0xB0]), "LC 5.1");
+        assert!(!is_plain_aac(&[0x2B, 0x92, 0x08, 0x00]), "HE-AAC");
+        assert!(!is_plain_aac(&[]), "no config");
+    }
+
+    #[test]
+    fn vorbis_51_in_ffmpegs_order() {
+        // Vorbis order: FL, FC, FR, RL, RR, LFE.
+        let mut samples = vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0];
+        reorder(&mut samples, vorbis_offsets(6).expect("5.1"));
+        // ffmpeg's: FL, FR, FC, LFE, BL, BR.
+        assert_eq!(samples, [1.0, 3.0, 2.0, 6.0, 4.0, 5.0]);
+        assert_eq!(vorbis_offsets(2), None);
     }
 }

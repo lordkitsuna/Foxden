@@ -4346,3 +4346,13 @@ commit hashes here; `git log --oneline` has them.
 - `jf_audio::max_lag`: lossless codecs search 64 frames (a shift fails
   them anyway); jf-audio builds with opt-level 3 in the dev profile, so
   the status test takes about a second instead of minutes.
+
+## P17.2c AAC through symphonia
+- `SymphoniaDecoder` takes AAC; `is_plain_aac` declines anything but
+  AAC-LC mono or stereo (symphonia fails 5.1 and has no SBR/PS), so
+  those streams stay on ffmpeg. `SymphoniaDecoder::handles` routes every
+  codec it has an id for. jf-media's `ConformanceCase` gives AAC from MP4
+  its AudioSpecificConfig (`remux_track::entry_config`, now crate-wide).
+- AAC-LC passes at 125-139 dB against jellyfin-ffmpeg: decoder enabled.
+- Tests: the wrapper's ALAC cookie, AAC config and Vorbis order unit
+  tests (meant for P17.2b; they had not been added).

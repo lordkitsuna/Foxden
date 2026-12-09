@@ -17,11 +17,9 @@ use crate::symphonia_decoder::SymphoniaDecoder;
 pub fn open_decoder(config: &DecoderConfig) -> Result<Box<dyn AudioDecoder>, AudioError> {
     match config.codec {
         AudioCodec::Pcm(_) => Ok(Box::new(PcmDecoder::try_new(config)?)),
-        AudioCodec::Mp2
-        | AudioCodec::Mp3
-        | AudioCodec::Flac
-        | AudioCodec::Alac
-        | AudioCodec::Vorbis => Ok(Box::new(SymphoniaDecoder::try_new(config)?)),
+        codec if SymphoniaDecoder::handles(codec) => {
+            Ok(Box::new(SymphoniaDecoder::try_new(config)?))
+        }
         codec => Err(AudioError::Unsupported { codec }),
     }
 }

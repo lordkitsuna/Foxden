@@ -683,10 +683,12 @@ P17.2 is split into a-d in PLAN.md. P17.2a adds `testdata/codecs/`
 enabled for MP3 (about 120 dB against jellyfin-ffmpeg) and MP2 (81 to
 85 dB). P17.2b adds FLAC and ALAC through the wrapper (bit-exact,
 enabled) and Vorbis (stereo 138 dB, but symphonia's 5.1 decode is wrong,
-so Vorbis is not enabled; docs/pitfalls.md).
+so Vorbis is not enabled; docs/pitfalls.md). P17.2c adds AAC-LC mono
+and stereo through symphonia (125 to 139 dB, enabled); other AAC streams
+(5.1, HE-AAC) are declined and stay on ffmpeg.
 
 ## Next
-P17.2c: AAC through the symphonia wrapper (PLAN). The user is setting up
+P17.2d: the Opus decoder with `opus-decoder` (PLAN). The user is setting up
 their Arch Linux laptop (AMD APU) for Phase 16, which runs there in a
 terminal session; Phase 17 runs here meanwhile, one session at a time
 on `main`.
