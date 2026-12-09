@@ -78,6 +78,10 @@ pub struct CodecCapability {
     pub max_active_references: u32,
     /// The highest level, when the driver reports a known one.
     pub max_level: Option<CodecLevel>,
+    /// Pictures are coded at their own size only when it is whole steps
+    /// of this (AV1 encode, which codes whole blocks and cannot crop the
+    /// rest); `None` when any size is (the codec crops).
+    pub frame_alignment: Option<Extent>,
 }
 
 impl CodecCapability {
@@ -85,6 +89,16 @@ impl CodecCapability {
     #[must_use]
     pub fn fits(&self, extent: Extent) -> bool {
         extent.is_within(self.min_extent, self.max_extent)
+    }
+
+    /// Whether a picture of `extent` is coded at its own size (whole
+    /// steps of `frame_alignment`); its limits are `fits`'.
+    #[must_use]
+    pub fn is_aligned(&self, extent: Extent) -> bool {
+        self.frame_alignment.is_none_or(|step| {
+            extent.width.is_multiple_of(step.width.max(1))
+                && extent.height.is_multiple_of(step.height.max(1))
+        })
     }
 }
 
@@ -99,5 +113,30 @@ impl fmt::Display for CodecCapability {
             write!(formatter, " level {level}")?;
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn aligned_encoders_take_only_whole_blocks() {
+        let mut codec = CodecCapability {
+            direction: CodecDirection::Encode,
+            profile: CodecProfile::Av1Main,
+            min_extent: Extent::new(128, 128),
+            max_extent: Extent::new(8192, 4352),
+            max_reference_slots: 9,
+            max_active_references: 1,
+            max_level: None,
+            frame_alignment: Some(Extent::new(64, 16)),
+        };
+        assert!(codec.is_aligned(Extent::new(1280, 720)));
+        assert!(codec.is_aligned(Extent::new(3840, 2160)));
+        assert!(!codec.is_aligned(Extent::new(1920, 1080)), "1080 rows");
+        assert!(!codec.is_aligned(Extent::new(1000, 720)), "1000 columns");
+        codec.frame_alignment = None;
+        assert!(codec.is_aligned(Extent::new(1920, 1080)), "cropping codecs");
     }
 }

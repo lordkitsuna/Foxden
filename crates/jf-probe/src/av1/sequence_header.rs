@@ -1,6 +1,7 @@
 //! `SequenceHeader`: an AV1 sequence header OBU, as far as the stream
 //! parameters need it (AV1 specification 5.5).
 
+use crate::av1::obus;
 use crate::bit_reader::BitReader;
 
 /// `OBU_SEQUENCE_HEADER`.
@@ -18,12 +19,16 @@ pub struct SequenceHeader {
     pub profile: u32,
     /// `seq_level_idx[0]`.
     pub level: u32,
+    /// `seq_tier[0]`.
+    pub high_tier: bool,
     pub max_width: u32,
     pub max_height: u32,
     pub bit_depth: u32,
     pub mono_chrome: bool,
     pub subsampling_x: bool,
     pub subsampling_y: bool,
+    /// `chroma_sample_position` (0 when not coded).
+    pub chroma_sample_position: u32,
     pub primaries: u32,
     pub transfer: u32,
     pub matrix: u32,
@@ -35,25 +40,9 @@ impl SequenceHeader {
     /// size field or running to the end).
     #[must_use]
     pub fn find(obus: &[u8]) -> Option<Self> {
-        let mut at = 0;
-        while at < obus.len() {
-            let header = obus[at];
-            let kind = (header >> 3) & 0xF;
-            let mut start = at + 1 + usize::from((header >> 2) & 1);
-            let size = if header & 2 != 0 {
-                let (size, length) = leb128(obus.get(start..)?)?;
-                start += length;
-                size
-            } else {
-                obus.len().checked_sub(start)?
-            };
-            let payload = obus.get(start..start.checked_add(size)?)?;
-            if kind == OBU_SEQUENCE_HEADER {
-                return Self::parse(payload);
-            }
-            at = start + size;
-        }
-        None
+        let units = obus::split(obus)?;
+        let header = units.iter().find(|unit| unit.kind == OBU_SEQUENCE_HEADER)?;
+        Self::parse(header.payload)
     }
 
     /// Parses a sequence header OBU's payload.
@@ -119,11 +108,9 @@ impl SequenceHeader {
         for index in 0..count {
             bits.skip(12)?; // operating point idc
             let level = bits.read(5)?;
+            let high_tier = level > 7 && bits.flag()?;
             if index == 0 {
-                self.level = level;
-            }
-            if level > 7 {
-                bits.skip(1)?; // tier
+                (self.level, self.high_tier) = (level, high_tier);
             }
             if decoder_model && bits.flag()? {
                 bits.skip(2 * delay_length + 1)?;
@@ -168,6 +155,9 @@ impl SequenceHeader {
             }
             _ => (true, false),
         };
+        if self.subsampling_x && self.subsampling_y {
+            self.chroma_sample_position = bits.read(2)?;
+        }
         Some(())
     }
 
@@ -178,18 +168,6 @@ impl SequenceHeader {
             && self.transfer == TRANSFER_SRGB
             && self.matrix == MATRIX_IDENTITY
     }
-}
-
-/// `leb128()`: a value and the bytes it took.
-fn leb128(data: &[u8]) -> Option<(usize, usize)> {
-    let mut value = 0_u64;
-    for (index, byte) in data.iter().take(8).enumerate() {
-        value |= u64::from(byte & 0x7F) << (index * 7);
-        if byte & 0x80 == 0 {
-            return Some((usize::try_from(value).ok()?, index + 1));
-        }
-    }
-    None
 }
 
 /// `uvlc()`.
@@ -222,13 +200,6 @@ mod tests {
                     .fold(0_u8, |byte, bit| (byte << 1) | u8::from(*bit == b'1'))
             })
             .collect()
-    }
-
-    #[test]
-    fn leb128_sizes() {
-        assert_eq!(leb128(&[0x05]), Some((5, 1)));
-        assert_eq!(leb128(&[0x80, 0x01]), Some((128, 2)));
-        assert_eq!(leb128(&[0x80]), None);
     }
 
     #[test]

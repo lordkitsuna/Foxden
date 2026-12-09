@@ -177,6 +177,7 @@ impl GpuTranscode {
         let (fourcc, config_kind) = match encode.codec {
             GpuOutputCodec::H264 => (*b"avc1", *b"avcC"),
             GpuOutputCodec::Hevc => (*b"hvc1", *b"hvcC"),
+            GpuOutputCodec::Av1 => (*b"av01", *b"av1C"),
         };
         let entry = VideoSampleEntry {
             fourcc,

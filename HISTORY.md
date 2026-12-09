@@ -4831,3 +4831,19 @@ commit hashes here; `git log --oneline` has them.
   left in each GOP; AV1 quantisers start at 1 (no lossless); the
   reference name is the lowest the device allows; the AV1 level checks
   the frame header rate.
+
+## P16.9c2 AV1 output on the GPU path (jf-media)
+- `GpuOutputCodec::Av1` (`av1` jobs) and `GpuEncoder::Av1`;
+  `encoded_av1`: the `av1C` record from the parsed sequence header and
+  samples without temporal delimiters; fMP4 sample entry `av01`.
+- jf-probe's `av1` module is public: `SequenceHeader` (now with tier and
+  chroma sample position) and `av1::obus::split`, the one OBU splitter.
+- `CodecCapability::frame_alignment` and `is_aligned` (jf-gpu), filled
+  for AV1 encode by `vulkan::frame_alignment::av1`, the rule
+  `Av1Encoder` checks too: the backend declines AV1 sizes the device
+  would pad (1080p on RADV) before the job opens. The capability query
+  keeps the encode capabilities it asks for.
+- Tests: AV1 output fMP4 segments from the H.264 clip and from HDR10
+  (codec, tag, every picture, keyframes, PSNR); `av1` jobs taken, in
+  MPEG-TS declined, `vp9` output declined; alignment, OBU and `av1C`
+  unit tests.

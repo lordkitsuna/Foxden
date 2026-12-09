@@ -120,6 +120,17 @@ const HDR10_TO_HEVC_CLIP: Clip = Clip {
     output: GpuOutputCodec::Hevc,
     ..HDR10_CLIP
 };
+/// The H.264 clip encoded to AV1 (256x192: whole blocks of RADV's
+/// 64x16 alignment).
+const H264_TO_AV1_CLIP: Clip = Clip {
+    output: GpuOutputCodec::Av1,
+    ..H264_CLIP
+};
+/// The HDR10 clip tone mapped and encoded to AV1.
+const HDR10_TO_AV1_CLIP: Clip = Clip {
+    output: GpuOutputCodec::Av1,
+    ..HDR10_CLIP
+};
 
 /// Video and audio.
 const STREAMS: [usize; 2] = [0, 1];
@@ -449,6 +460,7 @@ fn check_fmp4_segments(clip: Clip) {
     let tag = match setup.output {
         GpuOutputCodec::H264 => "avc1",
         GpuOutputCodec::Hevc => "hvc1",
+        GpuOutputCodec::Av1 => "av01",
     };
     assert_eq!(
         sizes.lines,
@@ -590,4 +602,14 @@ fn hevc_output_ts_segments_decode_from_each_start() {
 #[test]
 fn hdr10_to_hevc_fmp4_segments_are_tone_mapped() {
     check_fmp4_segments(HDR10_TO_HEVC_CLIP);
+}
+
+#[test]
+fn av1_output_fmp4_segments_carry_every_picture_from_keyframes() {
+    check_fmp4_segments(H264_TO_AV1_CLIP);
+}
+
+#[test]
+fn hdr10_to_av1_fmp4_segments_are_tone_mapped() {
+    check_fmp4_segments(HDR10_TO_AV1_CLIP);
 }

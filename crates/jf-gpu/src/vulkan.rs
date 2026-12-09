@@ -19,6 +19,7 @@ mod encode_limits;
 mod encode_rate_control;
 mod encode_session;
 mod encode_session_parameters;
+mod frame_alignment;
 mod frame_readback;
 mod gpu_buffer;
 mod gpu_image;

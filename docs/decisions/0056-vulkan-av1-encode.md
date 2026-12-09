@@ -51,3 +51,25 @@ same frames, close to the input, with key frames where asked, also past
 256 frames; CBR lands near its target. On RADV, 1280x720 and 3840x2160
 encode on the GPU while 1920x1080 (1080 is not a multiple of 16) stays
 with ffmpeg.
+
+## AV1 output in jf-media (P16.9c2)
+
+A job whose output codec is `av1` takes the GPU path when the device
+encodes AV1 Main at the output size and codes that size exactly.
+`CodecCapability::frame_alignment` holds, for AV1 encode, the steps
+`Av1Encoder` checks (the least common multiple of the coded picture
+alignment and the encode input granularity, one rule in
+`vulkan::frame_alignment`), and `is_aligned` lets the backend decline
+other sizes before the job opens, so 1920x1080 goes to ffmpeg on RADV.
+Other codecs have no alignment (they crop), so their check is unchanged.
+
+`GpuOutputCodec::Av1` and `GpuEncoder::Av1`; fMP4 tracks use the `av01`
+sample entry. Its `av1C` record (`encoded_av1::av1_config`) takes
+profile, level, tier, bit depth, monochrome, subsampling and chroma
+sample position from the driver's sequence header as jf-probe parses it
+(`jf_probe::av1`, now public with its OBU splitter `av1::obus`), with
+that header as configuration OBU; a header that does not parse leaves
+the job without a codec record, as for H.264 and HEVC. Samples are
+temporal units without temporal delimiters (AV1 in ISOBMFF 2.4); key
+frames keep their sequence header, as sync samples must. AV1 does not go
+into MPEG-TS segments (the packaging check declines it, as for copies).

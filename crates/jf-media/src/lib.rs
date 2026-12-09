@@ -24,6 +24,7 @@ pub mod decode_times;
 pub mod device_profile;
 pub mod down_mix_algorithm;
 pub mod elementary_file;
+pub mod encoded_av1;
 pub mod encoded_h264;
 pub mod encoded_hevc;
 pub mod encoder_case;

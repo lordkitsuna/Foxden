@@ -219,25 +219,37 @@ fn frame_rate_changes_stay_with_ffmpeg() {
 }
 
 #[test]
-fn hevc_output_is_taken_and_av1_output_declined() {
-    for name in ["hevc", "h265"] {
+fn hevc_and_av1_output_are_taken_and_vp9_output_declined() {
+    for (name, codec) in [
+        ("hevc", GpuOutputCodec::Hevc),
+        ("h265", GpuOutputCodec::Hevc),
+        ("av1", GpuOutputCodec::Av1),
+    ] {
         let job = job_of(streams("h264", "aac"), |request| {
             request.video_codec = Some(name.to_owned());
         });
         assert_eq!(
             gpu_encode_settings::output_codec(&job),
-            Ok(GpuOutputCodec::Hevc),
+            Ok(codec),
             "{name} out"
         );
     }
     // `h265` jobs stop at packaging (as copies do), so they go to ffmpeg.
-    let hevc = job_of(streams("h264", "aac"), |request| {
-        request.video_codec = Some("hevc".to_owned());
-    });
-    assert_eq!(GpuTranscode::check(&hevc), Ok(()), "HEVC out");
-    let av1 = job_of(streams("h264", "aac"), |request| {
+    for name in ["hevc", "av1"] {
+        let job = job_of(streams("h264", "aac"), |request| {
+            request.video_codec = Some(name.to_owned());
+        });
+        assert_eq!(GpuTranscode::check(&job), Ok(()), "{name} out");
+    }
+    let av1_ts = job_of(streams("h264", "aac"), |request| {
         request.video_codec = Some("av1".to_owned());
+        request.segment_container = Some("ts".to_owned());
     });
-    let error = GpuTranscode::check(&av1).expect_err("AV1 out");
-    assert!(error.contains("av1 video is not encoded"), "{error}");
+    let error = GpuTranscode::check(&av1_ts).expect_err("AV1 in MPEG-TS");
+    assert!(error.contains("MPEG-TS"), "{error}");
+    let vp9 = job_of(streams("h264", "aac"), |request| {
+        request.video_codec = Some("vp9".to_owned());
+    });
+    let error = GpuTranscode::check(&vp9).expect_err("VP9 out");
+    assert!(error.contains("vp9 video is not encoded"), "{error}");
 }

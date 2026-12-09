@@ -121,6 +121,7 @@ fn test_gpu(max: u32, encode: Option<u32>) -> GpuAvailability {
         max_reference_slots: 17,
         max_active_references: 16,
         max_level: None,
+        frame_alignment: None,
     };
     let mut codecs = vec![capability(CodecDirection::Decode)];
     if encode.is_some() {

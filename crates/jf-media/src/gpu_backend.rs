@@ -89,13 +89,21 @@ fn check(job: &EncodingJob, capabilities: &GpuCapabilities) -> Result<(), String
     let (width, height) = job
         .output_size()
         .ok_or_else(|| "no output size".to_owned())?;
+    // The size encoded (made even), and in whole macroblocks.
+    let picture = Extent::new(dimension(Some(width)) & !1, dimension(Some(height)) & !1);
     let output = Extent::new(
-        dimension(Some(width)).next_multiple_of(16),
-        dimension(Some(height)).next_multiple_of(16),
+        picture.width.next_multiple_of(16),
+        picture.height.next_multiple_of(16),
     );
     let encode = gpu_encode_settings::output_codec(job)?.profile();
-    if !capabilities.supports(CodecDirection::Encode, encode, output) {
-        return Err(format!("the device does not encode {encode} at {output}"));
+    // AV1 frames are coded at the picture size only in whole steps of
+    // the device's alignment (so already whole macroblocks); other codecs
+    // crop.
+    let takes = capabilities
+        .find(CodecDirection::Encode, encode)
+        .is_some_and(|codec| codec.fits(output) && codec.is_aligned(picture));
+    if !takes {
+        return Err(format!("the device does not encode {encode} at {picture}"));
     }
     Ok(())
 }

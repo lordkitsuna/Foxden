@@ -17,6 +17,7 @@ use crate::vulkan::encode_session::EncodedFrame;
 use crate::vulkan::encode_session::PictureKind;
 use crate::vulkan::encode_session_parameters::EncodeSessionParameters;
 use crate::vulkan::encode_session_parameters::ParameterSets;
+use crate::vulkan::frame_alignment;
 use crate::vulkan::hevc_encode_info::HevcEncodeInfo;
 use crate::vulkan::hevc_encode_info::HevcPictureSetup;
 use crate::vulkan::hevc_encode_info::HevcReference;
@@ -71,10 +72,16 @@ impl<'device> HevcEncoder<'device> {
         let extent = vk::Extent2D {
             width: settings
                 .width
-                .next_multiple_of(least_common_multiple(granularity.width, coding_block)),
+                .next_multiple_of(frame_alignment::least_common_multiple(
+                    granularity.width,
+                    coding_block,
+                )),
             height: settings
                 .height
-                .next_multiple_of(least_common_multiple(granularity.height, coding_block)),
+                .next_multiple_of(frame_alignment::least_common_multiple(
+                    granularity.height,
+                    coding_block,
+                )),
         };
         limits.check_extent(extent)?;
         encode_session::check_settings(settings, &limits)?;
@@ -278,16 +285,4 @@ fn block_sizes(codec: &vk::VideoEncodeH265CapabilitiesKHR) -> Result<BlockSizes,
         min_transform,
         max_transform: max_transform.min(coding_tree),
     })
-}
-
-/// The least common multiple of `a` and `b` (`b` when `a` is 0).
-fn least_common_multiple(a: u32, b: u32) -> u32 {
-    if a == 0 {
-        return b;
-    }
-    let (mut x, mut y) = (a, b);
-    while y != 0 {
-        (x, y) = (y, x % y);
-    }
-    a / x * b
 }

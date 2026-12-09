@@ -16,6 +16,7 @@ use crate::codec_profile::CodecDirection;
 use crate::codec_profile::CodecProfile;
 use crate::codec_profile::VideoCodec;
 use crate::gpu_error::GpuError;
+use crate::vulkan::frame_alignment;
 use crate::vulkan::std_level;
 
 /// The codec operation flag Vulkan uses for `codec` in `direction`, if it
@@ -61,6 +62,13 @@ pub(crate) fn capability(
         (CodecDirection::Encode, VideoCodec::Av1) => query.av1_encode(),
         (CodecDirection::Encode, VideoCodec::Vp9) => Ok(None),
     }
+}
+
+/// What the driver answered for one profile.
+struct QueryLimits {
+    video: vk::VideoCapabilitiesKHR,
+    /// Defaults when decoding.
+    encode: vk::VideoEncodeCapabilitiesKHR,
 }
 
 struct CapabilityQuery<'a> {
@@ -145,7 +153,17 @@ impl CapabilityQuery<'_> {
         };
         let mut codec = vk::VideoEncodeAV1CapabilitiesKHR::default();
         let limits = self.run(&mut profile, &mut codec)?;
-        Ok(limits.map(|limits| self.capability(&limits, std_level::av1(codec.max_level))))
+        Ok(limits.map(|limits| {
+            // The steps `Av1Encoder` takes.
+            let step = frame_alignment::av1(
+                codec.coded_picture_alignment,
+                limits.encode.encode_input_picture_granularity,
+            );
+            CodecCapability {
+                frame_alignment: Some(extent(step)),
+                ..self.capability(&limits, std_level::av1(codec.max_level))
+            }
+        }))
     }
 
     /// Asks the driver, with `codec_profile` in the profile chain and
@@ -154,7 +172,7 @@ impl CapabilityQuery<'_> {
         &self,
         codec_profile: &mut P,
         codec_limits: &mut C,
-    ) -> Result<Option<vk::VideoCapabilitiesKHR>, GpuError>
+    ) -> Result<Option<QueryLimits>, GpuError>
     where
         P: Cast<Target = P> + ExtendsVideoProfileInfoKHR,
         C: Cast<Target = C> + ExtendsVideoCapabilitiesKHR,
@@ -194,7 +212,10 @@ impl CapabilityQuery<'_> {
             )
         };
         match result {
-            Ok(()) => Ok(Some(*limits)),
+            Ok(()) => Ok(Some(QueryLimits {
+                video: *limits,
+                encode,
+            })),
             Err(code) if is_unsupported(code) => Ok(None),
             Err(code) => Err(GpuError::Vulkan {
                 call: "vkGetPhysicalDeviceVideoCapabilitiesKHR",
@@ -203,19 +224,16 @@ impl CapabilityQuery<'_> {
         }
     }
 
-    fn capability(
-        &self,
-        limits: &vk::VideoCapabilitiesKHR,
-        max_level: Option<CodecLevel>,
-    ) -> CodecCapability {
+    fn capability(&self, limits: &QueryLimits, max_level: Option<CodecLevel>) -> CodecCapability {
         CodecCapability {
             direction: self.direction,
             profile: self.profile,
-            min_extent: extent(limits.min_coded_extent),
-            max_extent: extent(limits.max_coded_extent),
-            max_reference_slots: limits.max_dpb_slots,
-            max_active_references: limits.max_active_reference_pictures,
+            min_extent: extent(limits.video.min_coded_extent),
+            max_extent: extent(limits.video.max_coded_extent),
+            max_reference_slots: limits.video.max_dpb_slots,
+            max_active_references: limits.video.max_active_reference_pictures,
             max_level,
+            frame_alignment: None,
         }
     }
 }

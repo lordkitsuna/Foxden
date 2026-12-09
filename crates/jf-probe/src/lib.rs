@@ -8,7 +8,7 @@
 mod ape_tag;
 mod attached_picture;
 mod audio;
-mod av1;
+pub mod av1;
 mod bit_reader;
 mod bitrate_buckets;
 mod byte_cursor;

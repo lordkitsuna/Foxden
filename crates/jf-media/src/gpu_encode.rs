@@ -10,25 +10,28 @@ use jf_gpu::VideoColour;
 pub enum GpuOutputCodec {
     H264,
     Hevc,
+    Av1,
 }
 
 impl GpuOutputCodec {
-    /// The profile it is encoded in: H.264 High, HEVC Main (8-bit, as
-    /// Jellyfin's own HEVC encodes).
+    /// The profile it is encoded in: H.264 High, HEVC Main or AV1 Main
+    /// (8-bit, as Jellyfin's own HEVC and AV1 encodes).
     #[must_use]
     pub fn profile(self) -> CodecProfile {
         match self {
             Self::H264 => CodecProfile::H264High,
             Self::Hevc => CodecProfile::HevcMain,
+            Self::Av1 => CodecProfile::Av1Main,
         }
     }
 
-    /// The codec name as Jellyfin writes it (`h264`, `hevc`).
+    /// The codec name as Jellyfin writes it (`h264`, `hevc`, `av1`).
     #[must_use]
     pub fn as_str(self) -> &'static str {
         match self {
             Self::H264 => "h264",
             Self::Hevc => "hevc",
+            Self::Av1 => "av1",
         }
     }
 }

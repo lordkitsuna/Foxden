@@ -23,6 +23,7 @@ use crate::vulkan::encode_session::EncodedFrame;
 use crate::vulkan::encode_session::PictureKind;
 use crate::vulkan::encode_session_parameters::EncodeSessionParameters;
 use crate::vulkan::encode_session_parameters::ParameterSets;
+use crate::vulkan::frame_alignment;
 use crate::vulkan::scaled_frame::EncodeUse;
 use crate::vulkan::scaled_frame::FrameSpec;
 use crate::vulkan::scaled_frame::ScaledFrame;
@@ -230,11 +231,8 @@ fn check_alignment(
 ) -> Result<vk::Extent2D, GpuError> {
     let alignment = limits.codec.coded_picture_alignment;
     let granularity = limits.encode.encode_input_picture_granularity;
-    let whole =
-        |size: u32, steps: [u32; 2]| steps.iter().all(|step| size.is_multiple_of(*step.max(&1)));
-    if !whole(settings.width, [alignment.width, granularity.width])
-        || !whole(settings.height, [alignment.height, granularity.height])
-    {
+    let step = frame_alignment::av1(alignment, granularity);
+    if !settings.width.is_multiple_of(step.width) || !settings.height.is_multiple_of(step.height) {
         return Err(GpuError::NotSupported(format!(
             "AV1 frames of {}x{} (the device codes whole {}x{} blocks from input in {}x{} \
              steps)",

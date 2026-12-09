@@ -1,4 +1,4 @@
-//! The H.264 or HEVC stream a GPU transcode of a job writes.
+//! The H.264, HEVC or AV1 stream a GPU transcode of a job writes.
 
 use jf_gpu::ColourPrimaries;
 use jf_gpu::EncodeSettings;
@@ -101,8 +101,8 @@ pub fn gpu_encode(
     })
 }
 
-/// The codec `job` asks to encode, if the GPU encodes it (H.264 or
-/// HEVC).
+/// The codec `job` asks to encode, if the GPU encodes it (H.264, HEVC
+/// or AV1).
 ///
 /// # Errors
 /// The GPU does not encode the codec.
@@ -111,6 +111,7 @@ pub fn output_codec(job: &EncodingJob) -> Result<GpuOutputCodec, String> {
     match codec.to_ascii_lowercase().as_str() {
         "h264" => Ok(GpuOutputCodec::H264),
         "hevc" | "h265" => Ok(GpuOutputCodec::Hevc),
+        "av1" => Ok(GpuOutputCodec::Av1),
         _ => Err(format!("{codec} video is not encoded on the GPU yet")),
     }
 }

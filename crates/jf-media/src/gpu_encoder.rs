@@ -1,5 +1,6 @@
 //! `GpuEncoder`: the GPU encoder of a transcode's output codec.
 
+use jf_gpu::Av1Encoder;
 use jf_gpu::EncodeSettings;
 use jf_gpu::EncodedFrame;
 use jf_gpu::GpuError;
@@ -10,6 +11,7 @@ use jf_gpu::PlaceboStage;
 use jf_gpu::ScaledFrame;
 use jf_gpu::VideoDevice;
 
+use crate::encoded_av1;
 use crate::encoded_h264;
 use crate::encoded_hevc;
 use crate::gpu_encode::GpuOutputCodec;
@@ -21,6 +23,8 @@ pub enum GpuEncoder<'device> {
     H264(H264Encoder<'device>),
     /// HEVC Main.
     Hevc(HevcEncoder<'device>),
+    /// AV1 Main.
+    Av1(Av1Encoder<'device>),
 }
 
 impl<'device> GpuEncoder<'device> {
@@ -36,26 +40,31 @@ impl<'device> GpuEncoder<'device> {
         Ok(match codec {
             GpuOutputCodec::H264 => Self::H264(H264Encoder::new(device, settings)?),
             GpuOutputCodec::Hevc => Self::Hevc(HevcEncoder::new(device, settings)?),
+            GpuOutputCodec::Av1 => Self::Av1(Av1Encoder::new(device, settings)?),
         })
     }
 
-    /// The MP4 codec configuration record (`avcC` or `hvcC`) of the
-    /// parameter sets; `None` if the driver wrote incomplete ones.
+    /// The MP4 codec configuration record (`avcC`, `hvcC` or `av1C`) of
+    /// the parameter sets or sequence header; `None` if the driver wrote
+    /// incomplete ones.
     #[must_use]
     pub fn codec_config(&self) -> Option<Vec<u8>> {
         match self {
             Self::H264(encoder) => encoded_h264::avc_config(encoder.header()),
             Self::Hevc(encoder) => encoded_hevc::hvc_config(encoder.header()),
+            Self::Av1(encoder) => encoded_av1::av1_config(encoder.header()),
         }
     }
 
-    /// An encoded picture as an MP4 sample (length-prefixed, without
-    /// parameter sets).
+    /// An encoded picture as an MP4 sample (H.264 and HEVC:
+    /// length-prefixed, without parameter sets; AV1: without temporal
+    /// delimiters).
     #[must_use]
     pub fn sample(&self, picture: &EncodedFrame) -> Vec<u8> {
         match self {
             Self::H264(_) => encoded_h264::length_prefixed(&picture.data),
             Self::Hevc(_) => encoded_hevc::length_prefixed(&picture.data),
+            Self::Av1(_) => encoded_av1::sample(&picture.data),
         }
     }
 
@@ -70,6 +79,7 @@ impl<'device> GpuEncoder<'device> {
         match self {
             Self::H264(encoder) => stage.new_h264_frame(encoder),
             Self::Hevc(encoder) => stage.new_hevc_frame(encoder),
+            Self::Av1(encoder) => stage.new_av1_frame(encoder),
         }
     }
 
@@ -85,6 +95,7 @@ impl<'device> GpuEncoder<'device> {
         match self {
             Self::H264(encoder) => encoder.encode(frame, kind),
             Self::Hevc(encoder) => encoder.encode(frame, kind),
+            Self::Av1(encoder) => encoder.encode(frame, kind),
         }
     }
 }
