@@ -1175,4 +1175,17 @@ SQL were never affected.
   drops the last frame's padding), within the one-frame tolerance.
 - symphonia 0.6 takes packets through `decode_ref(&PacketRef)`; its own
   format readers are not used. Channels go in as `Position::from_count`.
+- symphonia hands FLAC and ALAC setup in other shapes than our demuxers
+  store them: FLAC wants the bare 34-byte STREAMINFO (Matroska has the
+  `fLaC` marker and blocks, MP4 the whole sample entry with `dfLa`
+  inside), ALAC the 24- or 48-byte cookie (MP4: the inner `alac` box);
+  `symphonia_decoder::symphonia_extradata` cuts them out.
+- symphonia decodes Vorbis in Vorbis channel order; the wrapper reorders
+  3 to 8 channels as ffmpeg does (`ff_vorbis_channel_layout_offsets`).
+  Even so its 5.1 decode of libvorbis 320k is wrong (about 10 dB on front
+  left against jellyfin-ffmpeg, worse elsewhere) while stereo reaches
+  138 dB, so Vorbis stays on ffmpeg (not enabled). symphonia's first
+  Vorbis packet gives 128 frames ffmpeg drops (lag 128).
+- ALAC is checked in stereo only (16- and 24-bit); ALAC's own 5.1 order
+  (C L R Ls Rs LFE) is untested.
 

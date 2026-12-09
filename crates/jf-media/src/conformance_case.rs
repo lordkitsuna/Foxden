@@ -107,7 +107,7 @@ impl ConformanceCase {
             Ok(reference) => reference,
             Err(reason) => return CaseOutcome::Error(reason),
         };
-        let max_lag = 2 * jf_audio::max_frame_length(codec);
+        let max_lag = jf_audio::max_lag(codec);
         match jf_audio::signal_compare::compare(&reference, &decoded, max_lag) {
             Ok(comparison) => match DecoderFloor::of(codec).shortfall(codec, &comparison) {
                 None => CaseOutcome::Passed(comparison),

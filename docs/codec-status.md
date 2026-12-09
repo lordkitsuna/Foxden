@@ -19,9 +19,9 @@ cases pass; "none" means no native codec yet.
 | dts | none | untested |
 | truehd | none | untested |
 | mlp | none | untested |
-| flac | none | none |
-| alac | none | untested |
-| vorbis | none | untested |
+| flac | enabled | none |
+| alac | enabled | untested |
+| vorbis | fails | untested |
 | opus | none | none |
 
 ## Decoders
@@ -36,11 +36,11 @@ length are in frames (ours against jellyfin-ffmpeg's).
 | aac_lc_mono_22k.mka | 0 | aac | no native decoder | | | |
 | aac_lc_stereo.mka | 0 | aac | no native decoder | | | |
 | ac3_51.mka | 0 | ac3 | no native decoder | | | |
-| alac_stereo_16bit.mka | 0 | alac | no native decoder | | | |
+| alac_stereo_16bit.mka | 0 | alac | passes | 0 | 0 | bit-exact |
 | dts_51.mka | 0 | dts | no native decoder | | | |
 | eac3_stereo.mka | 0 | eac3 | no native decoder | | | |
-| flac_51_24bit.mka | 0 | flac | no native decoder | | | |
-| flac_stereo_16bit.mka | 0 | flac | no native decoder | | | |
+| flac_51_24bit.mka | 0 | flac | passes | 0 | 0 | bit-exact |
+| flac_stereo_16bit.mka | 0 | flac | passes | 0 | 0 | bit-exact |
 | mp2_stereo_48k.mka | 0 | mp2 | passes | 0 | 0 | 84.8 dB |
 | mp3_cbr_stereo_44k.mka | 0 | mp3 | passes | 0 | 551 | 122.0 dB |
 | mp3_mono_22k.mka | 0 | mp3 | passes | 0 | 299 | 119.1 dB |
@@ -48,14 +48,14 @@ length are in frames (ours against jellyfin-ffmpeg's).
 | opus_51.mka | 0 | opus | no native decoder | | | |
 | opus_mono_voip.mka | 0 | opus | no native decoder | | | |
 | opus_stereo.mka | 0 | opus | no native decoder | | | |
-| vorbis_51.mka | 0 | vorbis | no native decoder | | | |
-| vorbis_stereo_q5.mka | 0 | vorbis | no native decoder | | | |
+| vorbis_51.mka | 0 | vorbis | fails: worst channel -19.7 dB, below 60 dB (lag 128) | 128 | 128 | -19.7 dB |
+| vorbis_stereo_q5.mka | 0 | vorbis | passes | 128 | 128 | 137.9 dB |
 | aac_51.m4a | 0 | aac | no native decoder | | | |
 | aac_stereo.mka | 0 | aac | no native decoder | | | |
 | aac_tags.m4a | 0 | aac | no native decoder | | | |
 | ac3_51.mkv | 0 | ac3 | no native decoder | | | |
-| alac_24bit.m4a | 0 | alac | no native decoder | | | |
-| alac_stereo.mka | 0 | alac | no native decoder | | | |
+| alac_24bit.m4a | 0 | alac | passes | 0 | 0 | bit-exact |
+| alac_stereo.mka | 0 | alac | passes | 0 | 0 | bit-exact |
 | av1_opus.mp4 | 1 | opus | no native decoder | | | |
 | covr.m4a | 0 | aac | no native decoder | | | |
 | dts_51.mka | 0 | dts | no native decoder | | | |
@@ -63,15 +63,15 @@ length are in frames (ours against jellyfin-ffmpeg's).
 | eac3_51.mp4 | 0 | eac3 | no native decoder | | | |
 | eac3_stereo.mka | 0 | eac3 | no native decoder | | | |
 | edge_blocks.mkv | 0 | pcm_s16le | passes | 0 | 0 | bit-exact |
-| flac_71.mka | 0 | flac | no native decoder | | | |
+| flac_71.mka | 0 | flac | passes | 0 | 0 | bit-exact |
 | h264_aac.mp4 | 1 | aac | no native decoder | | | |
 | h264_aac_moov_last.mp4 | 1 | aac | no native decoder | | | |
 | h264_aac_subs.mkv | 1 | aac | no native decoder | | | |
-| h264_alac.mov | 1 | alac | no native decoder | | | |
+| h264_alac.mov | 1 | alac | passes | 0 | 0 | bit-exact |
 | hevc_ac3_eac3_subs.mp4 | 1 | ac3 | no native decoder | | | |
 | hevc_ac3_eac3_subs.mp4 | 2 | eac3 | no native decoder | | | |
 | hevc_ac3_flac.mkv | 1 | ac3 | no native decoder | | | |
-| hevc_ac3_flac.mkv | 2 | flac | no native decoder | | | |
+| hevc_ac3_flac.mkv | 2 | flac | passes | 0 | 0 | bit-exact |
 | image_attachments.mka | 0 | opus | no native decoder | | | |
 | mlp_51.mka | 0 | mlp | no native decoder | | | |
 | mp2_stereo.mka | 0 | mp2 | passes | 0 | 0 | 80.9 dB |

@@ -158,3 +158,7 @@ opt-level = 3
 
 [profile.dev.package.blake2]
 opt-level = 3
+
+# The codec harness compares long signals and searches lags in tests.
+[profile.dev.package.jf-audio]
+opt-level = 3

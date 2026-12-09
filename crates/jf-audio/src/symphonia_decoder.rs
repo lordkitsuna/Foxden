@@ -56,8 +56,9 @@ impl SymphoniaDecoder {
         if let Some(positions) = Position::from_count(u32::from(config.spec.channels)) {
             parameters.with_channels(Channels::Positioned(positions));
         }
-        if !config.extradata.is_empty() {
-            parameters.with_extra_data(config.extradata.clone().into_boxed_slice());
+        let extradata = symphonia_extradata(codec, &config.extradata);
+        if !extradata.is_empty() {
+            parameters.with_extra_data(extradata.to_vec().into_boxed_slice());
         }
         let options = AudioDecoderOptions::default().gapless(false);
         let inner = symphonia::default::get_codecs()
@@ -100,6 +101,11 @@ impl AudioDecoder for SymphoniaDecoder {
             return Ok(PcmBuffer::new(spec));
         }
         decoded.copy_to_vec_interleaved::<f32>(&mut self.samples);
+        if self.codec == AudioCodec::Vorbis
+            && let Some(offsets) = vorbis_offsets(usize::from(channels))
+        {
+            reorder(&mut self.samples, offsets);
+        }
         Ok(PcmBuffer::from_interleaved(spec, self.samples.clone()))
     }
 }
@@ -109,6 +115,117 @@ fn codec_id(codec: AudioCodec) -> Option<AudioCodecId> {
     match codec {
         AudioCodec::Mp2 => Some(well_known::CODEC_ID_MP2),
         AudioCodec::Mp3 => Some(well_known::CODEC_ID_MP3),
+        AudioCodec::Flac => Some(well_known::CODEC_ID_FLAC),
+        AudioCodec::Alac => Some(well_known::CODEC_ID_ALAC),
+        AudioCodec::Vorbis => Some(well_known::CODEC_ID_VORBIS),
         _ => None,
+    }
+}
+
+/// The setup bytes as symphonia reads them. Matroska stores FLAC's `fLaC`
+/// marker and metadata blocks, MP4 the whole sample entry with a `dfLa`
+/// or `alac` box inside; symphonia wants FLAC's bare STREAMINFO and ALAC's
+/// 24- or 48-byte magic cookie.
+fn symphonia_extradata(codec: AudioCodec, extradata: &[u8]) -> &[u8] {
+    match codec {
+        AudioCodec::Flac => {
+            let blocks = match extradata {
+                [b'f', b'L', b'a', b'C', rest @ ..] => rest,
+                other => box_body(other, b"dfLa")
+                    .and_then(|body| body.get(4..))
+                    .unwrap_or(other),
+            };
+            // A STREAMINFO block header: type 0 (the last-block flag aside), 34 bytes.
+            match blocks {
+                [kind, 0, 0, 34, info @ ..] if kind & 0x7F == 0 && info.len() >= 34 => &info[..34],
+                other => other,
+            }
+        }
+        AudioCodec::Alac if extradata.len() != 24 && extradata.len() != 48 => {
+            box_body(extradata, b"alac")
+                .and_then(|body| body.get(4..))
+                .filter(|cookie| cookie.len() == 24 || cookie.len() == 48)
+                .unwrap_or(extradata)
+        }
+        _ => extradata,
+    }
+}
+
+/// The body of the last box of type `kind` in `bytes` whose size fits,
+/// found by its type and the size before it (MP4 sample entries nest
+/// their configuration boxes after fields of fixed size).
+fn box_body<'a>(bytes: &'a [u8], kind: &[u8; 4]) -> Option<&'a [u8]> {
+    let mut found = None;
+    for at in 4..bytes.len().saturating_sub(3) {
+        if &bytes[at..at + 4] != kind {
+            continue;
+        }
+        let size = u32::from_be_bytes([bytes[at - 4], bytes[at - 3], bytes[at - 2], bytes[at - 1]]);
+        let end = (at - 4).checked_add(usize::try_from(size).ok()?)?;
+        if size >= 8 && end <= bytes.len() {
+            found = Some(&bytes[at + 4..end]);
+        }
+    }
+    found
+}
+
+/// Vorbis channels in the order jellyfin-ffmpeg puts them, from the
+/// Vorbis order symphonia decodes them in (ffmpeg's
+/// `ff_vorbis_channel_layout_offsets`): output channel `i` is input
+/// channel `offsets[i]`.
+fn vorbis_offsets(channels: usize) -> Option<&'static [usize]> {
+    const OFFSETS: [&[usize]; 6] = [
+        &[0, 2, 1],
+        &[0, 1, 2, 3],
+        &[0, 2, 1, 3, 4],
+        &[0, 2, 1, 5, 3, 4],
+        &[0, 2, 1, 6, 5, 3, 4],
+        &[0, 2, 1, 7, 5, 6, 3, 4],
+    ];
+    OFFSETS.get(channels.checked_sub(3)?).copied()
+}
+
+/// Reorders interleaved `samples` of `offsets.len()` channels.
+fn reorder(samples: &mut [f32], offsets: &[usize]) {
+    let mut frame = vec![0.0; offsets.len()];
+    for chunk in samples.chunks_exact_mut(offsets.len()) {
+        frame.copy_from_slice(chunk);
+        for (output, input) in chunk.iter_mut().zip(offsets) {
+            *output = frame[*input];
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn flac_extradata_is_the_bare_stream_info() {
+        let info: Vec<u8> = (0..34).collect();
+        let mut matroska = b"fLaC\x80\x00\x00\x22".to_vec();
+        matroska.extend_from_slice(&info);
+        matroska.extend_from_slice(&[0x84, 0, 0, 1, 9]);
+        assert_eq!(
+            symphonia_extradata(AudioCodec::Flac, &matroska),
+            info.as_slice()
+        );
+        let mut mp4 = vec![0, 0, 0, 50, b'f', b'L', b'a', b'C', 0, 0, 0, 0];
+        mp4.extend_from_slice(&[
+            0, 0, 0, 50, b'd', b'f', b'L', b'a', 0, 0, 0, 0, 0x80, 0, 0, 34,
+        ]);
+        mp4.extend_from_slice(&info);
+        assert_eq!(
+            symphonia_extradata(AudioCodec::Flac, &mp4[..]),
+            info.as_slice()
+        );
+        assert_eq!(
+            symphonia_extradata(AudioCodec::Flac, &info),
+            info.as_slice()
+        );
+        assert_eq!(
+            symphonia_extradata(AudioCodec::Vorbis, &matroska),
+            matroska.as_slice()
+        );
     }
 }

@@ -32,6 +32,7 @@ pub use audio_spec::AudioSpec;
 pub use decoder_floor::DecoderFloor;
 pub use decoder_floor::LOSSY_SNR_DB;
 pub use decoder_floor::max_frame_length;
+pub use decoder_floor::max_lag;
 pub use decoder_registry::open_decoder;
 pub use enabled::CodecDirection;
 pub use enabled::FAMILIES;

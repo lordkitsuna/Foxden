@@ -4334,3 +4334,15 @@ commit hashes here; `git log --oneline` has them.
   `decode_ref`, no gapless trimming, interleaved f32 out. MP3 and MP2
   decoders enabled: MP3 119-123 dB, MP2 81-85 dB against
   jellyfin-ffmpeg.
+
+## P17.2b FLAC, ALAC and Vorbis through symphonia
+- `SymphoniaDecoder` gains FLAC, ALAC and Vorbis: setup bytes cut to
+  what symphonia reads (FLAC's bare STREAMINFO from Matroska's `fLaC`
+  blocks or MP4's `dfLa`; ALAC's cookie from MP4's inner `alac` box),
+  Vorbis channels reordered to ffmpeg's order.
+- FLAC (stereo 16-bit, 5.1 24-bit, 7.1) and ALAC (stereo 16- and 24-bit,
+  Matroska, MP4, MOV) decode bit-exact: enabled. Vorbis stereo reaches
+  138 dB but 5.1 fails (symphonia's decode is wrong there): not enabled.
+- `jf_audio::max_lag`: lossless codecs search 64 frames (a shift fails
+  them anyway); jf-audio builds with opt-level 3 in the dev profile, so
+  the status test takes about a second instead of minutes.

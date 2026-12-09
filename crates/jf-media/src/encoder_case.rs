@@ -126,7 +126,7 @@ impl EncoderCase {
     }
 
     fn compare(&self, signal: &PcmBuffer, decoded: &PcmBuffer) -> Result<SignalComparison, String> {
-        let max_lag = 2 * jf_audio::max_frame_length(self.codec);
+        let max_lag = jf_audio::max_lag(self.codec);
         jf_audio::signal_compare::compare(signal, decoded, max_lag)
             .map_err(|error| error.to_string())
     }

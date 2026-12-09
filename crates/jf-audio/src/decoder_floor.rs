@@ -74,8 +74,19 @@ impl DecoderFloor {
     }
 }
 
-/// The most frames one packet of `codec` decodes to: the length tolerance
-/// and, doubled, the lag the harness searches.
+/// The lag the harness searches for `codec`: two frames for lossy codecs
+/// (decoders differ in delay); a little for lossless ones, which must not
+/// be shifted at all, so a shift is only reported.
+#[must_use]
+pub fn max_lag(codec: AudioCodec) -> usize {
+    if codec.is_lossless() {
+        64
+    } else {
+        2 * max_frame_length(codec)
+    }
+}
+
+/// The most frames one packet of `codec` decodes to: the length tolerance.
 #[must_use]
 pub fn max_frame_length(codec: AudioCodec) -> usize {
     match codec {
