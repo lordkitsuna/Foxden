@@ -1496,7 +1496,15 @@ image. Tests use tiny clips only (the GPU also runs the main model).
     - P16.6c2 `GpuTranscode` decodes HEVC sources and the backend chain
       sends 8/10-bit SDR HEVC jobs to it (jf-media).
 - P16.7 HDR → SDR tone mapping (libplacebo, BT.2390 default) + Dolby Vision
-  profile 8 handling.
+  profile 8 handling. (a/b/c)
+  - P16.7a the stage tone maps (jf-gpu): HDR10 static metadata from HEVC
+    SEI messages, `PictureColour`, Jellyfin's algorithms without peak
+    detection; compared with ffmpeg's libplacebo filter on the same
+    libplacebo (ADR 0050).
+  - P16.7b `GpuTranscode` takes PQ and HLG HEVC sources with the
+    configured algorithm (jf-media).
+  - P16.7c Dolby Vision profile 8 sources as their HDR10/HLG base layer
+    (or with RPU reshaping where libplacebo can apply it).
 - P16.8 AV1 and VP9 decode.
 - P16.9 HEVC encode; AV1 encode where the device supports it.
 - P16.10 Subtitle overlay: PGS/VobSub bitmaps and our text renderer (P17.6)

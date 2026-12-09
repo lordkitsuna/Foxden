@@ -8,6 +8,7 @@ use jf_gpu::EncodedFrame;
 use jf_gpu::GpuError;
 use jf_gpu::H264EncodeSettings;
 use jf_gpu::H264Encoder;
+use jf_gpu::PictureColour;
 use jf_gpu::PictureKind;
 use jf_gpu::PlaceboStage;
 use jf_gpu::ScaledFrame;
@@ -320,7 +321,13 @@ impl Pipeline<'_, '_> {
             .expect("pictures are output after their decode");
         let image = decoder.output_image(slot).map_err(gpu_error)?;
         self.stage
-            .render(&image, visible, colour, &mut self.frame, colour)
+            .render(
+                &image,
+                visible,
+                PictureColour::from(colour),
+                &mut self.frame,
+                colour,
+            )
             .map_err(gpu_error)?;
         self.encoder
             .encode(&mut self.frame, kind)

@@ -4667,3 +4667,20 @@ commit hashes here; `git log --oneline` has them.
   (`scripts/gen-probe-fixtures.sh`); segment tests per clip (the HEVC
   clip cut at its CRA picture), job and backend chain tests.
 
+
+## P16.7a the stage tone maps HDR (jf-gpu)
+- `HevcStream` reads mastering display and content light SEI messages
+  (`hevc::hdr_messages`) into `HdrMetadata`, carried on each
+  `HevcPicture` (`hdr`); `StreamEvent::Decode` boxes the picture.
+- `PlaceboStage::render` takes a `PictureColour` (colour and HDR
+  metadata, `From<VideoColour>`); `set_tone_mapping(ToneMapAlgorithm)`
+  (Jellyfin's algorithms, BT.2390 by default) and no peak detection, as
+  Jellyfin's libplacebo filter arguments; `LIBRARY_API_VERSION`.
+- ADR 0050: tone mapped pictures follow the linked libplacebo (7.387's
+  film response differs from jellyfin-ffmpeg's bundled libplacebo by
+  about 17 dB); the reference is made by an ffmpeg linked to the same
+  libplacebo and is named after its API version.
+- Fixture `hevc_hdr10` (bit-exact decode test) and
+  `hevc_hdr10.placebo387.yuv`; tests: the metadata is read, the algorithm
+  and metadata change the picture, and the stage matches ffmpeg's filter
+  on the same libplacebo (luma above 37 dB, chroma above 39 dB).

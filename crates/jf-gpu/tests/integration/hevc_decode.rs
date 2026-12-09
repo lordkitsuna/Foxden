@@ -116,6 +116,11 @@ fn main10_decodes_bit_exact_to_p010() {
 }
 
 #[test]
+fn hdr10_decodes_bit_exact() {
+    check_decode("hevc_hdr10");
+}
+
+#[test]
 fn default_scaling_lists_decode_bit_exact() {
     let data = std::fs::read(common::fixture("hevc_scaling_lists", "hevc")).expect("fixture");
     let mut stream = HevcStream::new();

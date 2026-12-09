@@ -1,5 +1,6 @@
 //! HEVC decoding: the stream state the Vulkan decoder follows.
 
+mod hdr_messages;
 mod hevc_picture;
 mod hevc_stream;
 mod reference_picture_set;

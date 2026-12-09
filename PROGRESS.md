@@ -767,12 +767,19 @@ P16.6c2 serves HEVC sources on the GPU (ADR 0047): `GpuTranscode` takes
 8- and 10-bit SDR HEVC (`SourceStream`/`SourceDecoder` wrap both
 codecs); HDR stays with ffmpeg. Decode cuts keep the pictures the ending
 keyframe leads (open GOPs). P16.6 is done.
+P16.7 is split into a, b and c in PLAN.md. P16.7a: the stage tone maps
+HDR sources (ADR 0050): `HevcStream` reads HDR10 static metadata from SEI
+messages (`HevcPicture.hdr`), `PlaceboStage::render` takes a
+`PictureColour`, `set_tone_mapping` picks a `ToneMapAlgorithm` (BT.2390
+by default, no peak detection). Pictures follow the linked libplacebo,
+not jellyfin-ffmpeg's bundled one (7.387's film response looks
+different).
 
 ## Next
-P16.7, HDR to SDR tone mapping in the libplacebo stage (BT.2390 by
-default, Jellyfin's tone-mapping options) for PQ and HLG HEVC sources,
-and Dolby Vision profile 8 handled as its HDR10/HLG base layer; then the
-GPU path takes HDR HEVC jobs.
+P16.7b: `GpuTranscode` takes PQ and HLG HEVC sources, tone mapped with
+the configured `TonemappingAlgorithm` (the stage's input colour from the
+stream, HDR metadata from `HevcPicture.hdr`); then P16.7c, Dolby Vision
+profile 8.
 Phase 16 runs on the user's Arch Linux laptop (AMD
 APU) in a terminal session there (one session at a time on `main`;
 docs/dev-environment.md, "Laptop").

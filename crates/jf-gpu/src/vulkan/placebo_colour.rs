@@ -2,6 +2,9 @@
 
 use jf_placebo_sys::ffi;
 
+use crate::hdr_metadata::Chromaticity;
+use crate::hdr_metadata::HdrMetadata;
+use crate::picture_colour::PictureColour;
 use crate::video_colour::VideoColour;
 use crate::vulkan::picture_format::PictureFormat;
 
@@ -41,8 +44,10 @@ pub(crate) fn repr(colour: VideoColour, format: PictureFormat) -> ffi::pl_color_
     }
 }
 
-/// The primaries and transfer; unknown ones are guessed by libplacebo.
-pub(crate) fn space(colour: VideoColour) -> ffi::pl_color_space {
+/// The primaries, transfer and HDR metadata; unknown ones are guessed by
+/// libplacebo.
+pub(crate) fn space(picture: &PictureColour) -> ffi::pl_color_space {
+    let colour = picture.description;
     let primaries = match colour.primaries.0 {
         1 => ffi::pl_color_primaries::PL_COLOR_PRIM_BT_709,
         4 => ffi::pl_color_primaries::PL_COLOR_PRIM_BT_470M,
@@ -61,6 +66,40 @@ pub(crate) fn space(colour: VideoColour) -> ffi::pl_color_space {
     ffi::pl_color_space {
         primaries,
         transfer,
-        ..Default::default()
+        hdr: hdr_metadata(&picture.hdr),
     }
+}
+
+/// HDR10 metadata in libplacebo's units (CIE xy, cd/m²); zero where the
+/// stream is silent, which libplacebo infers.
+fn hdr_metadata(hdr: &HdrMetadata) -> ffi::pl_hdr_metadata {
+    let mut metadata = ffi::pl_hdr_metadata::default();
+    if let Some(display) = hdr.mastering_display {
+        let xy = |point: Chromaticity| ffi::pl_cie_xy {
+            x: f32::from(point.x) * 0.000_02,
+            y: f32::from(point.y) * 0.000_02,
+        };
+        metadata.prim = ffi::pl_raw_primaries {
+            red: xy(display.red),
+            green: xy(display.green),
+            blue: xy(display.blue),
+            white: xy(display.white),
+        };
+        metadata.max_luma = luminance(display.max_luminance);
+        metadata.min_luma = luminance(display.min_luminance);
+    }
+    if let Some(light) = hdr.content_light {
+        metadata.max_cll = f32::from(light.max_content);
+        metadata.max_fall = f32::from(light.max_frame_average);
+    }
+    metadata
+}
+
+/// A luminance in 0.0001 cd/m² steps, in cd/m².
+fn luminance(steps: u32) -> f32 {
+    // Rounding to f32's 24 bits changes the value by under 1e-7 of it,
+    // far below a visible change.
+    #[expect(clippy::cast_possible_truncation, reason = "see above")]
+    let luminance = (f64::from(steps) * 0.0001) as f32;
+    luminance
 }

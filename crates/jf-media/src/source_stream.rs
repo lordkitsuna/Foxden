@@ -77,7 +77,7 @@ impl SourceStream {
             }),
             Self::Hevc(stream) => stream.next_event().map(|event| match event {
                 hevc::StreamEvent::Decode(picture) => {
-                    SourceEvent::Decode(SourcePicture::Hevc(Box::new(picture)))
+                    SourceEvent::Decode(SourcePicture::Hevc(picture))
                 }
                 hevc::StreamEvent::Output {
                     slot, timestamp, ..

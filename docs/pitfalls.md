@@ -1345,6 +1345,15 @@ SQL were never affected.
   H.264 leading B pictures) follow it in decode order but are shown
   before it. A transcoded segment ending at that keyframe must decode
   the keyframe and them; the segment starting there cannot (ADR 0047).
+- libplacebo's tone mapping changes between versions (7.387 adds a film
+  response and mastering clipping), and jellyfin-ffmpeg links its own
+  libplacebo statically: the same filter arguments give visibly different
+  HDR → SDR pictures. Compare the stage with an ffmpeg linked to the
+  system libplacebo (`ldd`), and generate its references with that
+  (ADR 0050). Jellyfin's `upscaler=none:downscaler=none` also changes
+  chroma at sharp edges against the stage's default scalers.
+- PQ → PQ through libplacebo is not an identity either: it tone maps
+  from the source's metadata peak to the target's assumed peak.
 - x265 turns open GOP on by default: keyframes after the first are CRA
   pictures with RASL leading pictures unless `open-gop=0`; with few
   B-frames and short GOPs it may place no leading pictures at all (the

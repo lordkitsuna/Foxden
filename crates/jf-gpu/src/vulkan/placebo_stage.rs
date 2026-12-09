@@ -13,6 +13,8 @@ use vulkanalia::vk::Handle;
 
 use crate::gpu_error::GpuError;
 use crate::nv12_frame::VisibleRect;
+use crate::picture_colour::PictureColour;
+use crate::tone_map_algorithm::ToneMapAlgorithm;
 use crate::video_colour::VideoColour;
 use crate::vulkan::decoded_image::DecodedImage;
 use crate::vulkan::h264_encoder::H264Encoder;
@@ -42,10 +44,16 @@ pub struct PlaceboStage<'device> {
     semaphore: TimelineSemaphore<'device>,
     /// The last value the semaphore was asked to reach.
     signalled: Cell<u64>,
+    /// How HDR sources are brought into SDR targets.
+    tone_mapping: Cell<ToneMapAlgorithm>,
     device: &'device VideoDevice,
 }
 
 impl<'device> PlaceboStage<'device> {
+    /// The API version of the libplacebo linked: how HDR is tone mapped
+    /// changes between versions (ADR 0050).
+    pub const LIBRARY_API_VERSION: u32 = ffi::PL_API_VER;
+
     /// Imports `device` into libplacebo.
     ///
     /// # Errors
@@ -108,8 +116,15 @@ impl<'device> PlaceboStage<'device> {
             gpu,
             semaphore: TimelineSemaphore::new(device)?,
             signalled: Cell::new(0),
+            tone_mapping: Cell::new(ToneMapAlgorithm::default()),
             device,
         })
+    }
+
+    /// Tone maps HDR sources with `algorithm` from now on (BT.2390 until
+    /// set), with no peak detection, as Jellyfin's libplacebo filter does.
+    pub fn set_tone_mapping(&self, algorithm: ToneMapAlgorithm) {
+        self.tone_mapping.set(algorithm);
     }
 
     /// An NV12 picture of `width` x `height` (even, at least 2) to render
@@ -142,7 +157,8 @@ impl<'device> PlaceboStage<'device> {
 
     /// Renders the `visible` part of the decoded picture `image`, in
     /// `colour`, onto all of `target` in `target_colour`: scaled, its
-    /// colours converted (libplacebo's default quality, dithered).
+    /// colours converted (libplacebo's default quality, dithered; HDR
+    /// tone mapped as `set_tone_mapping` says).
     ///
     /// # Errors
     /// libplacebo fails (it logs why), or a Vulkan call fails.
@@ -150,7 +166,7 @@ impl<'device> PlaceboStage<'device> {
         &self,
         image: &DecodedImage<'_>,
         visible: VisibleRect,
-        colour: VideoColour,
+        colour: PictureColour,
         target: &mut ScaledFrame<'_>,
         target_colour: VideoColour,
     ) -> Result<(), GpuError> {
@@ -178,7 +194,7 @@ impl<'device> PlaceboStage<'device> {
         source: &SourceImage,
         source_texture: ffi::pl_tex,
         visible: VisibleRect,
-        colour: VideoColour,
+        colour: PictureColour,
         target: &mut ScaledFrame<'_>,
         target_colour: VideoColour,
     ) -> Result<(), GpuError> {
@@ -191,11 +207,14 @@ impl<'device> PlaceboStage<'device> {
         self.release(source_texture, source.layout);
         self.release(target.texture(), target.layout());
         let source_frame = frame(source_texture, source.format, colour, rect(visible));
+        let algorithm = self.tone_mapping.get();
+        let colour_map = colour_map_params(algorithm);
+        let params = render_params(&colour_map);
         let target_extent = target.visible();
         let target_frame = frame(
             target.texture(),
             PictureFormat::Nv12,
-            target_colour,
+            PictureColour::from(target_colour),
             ffi::pl_rect2df {
                 x0: 0.0,
                 y0: 0.0,
@@ -204,14 +223,14 @@ impl<'device> PlaceboStage<'device> {
             },
         );
         let renderer = self.gpu.renderer();
-        // SAFETY: both frames name live textures of this GPU; the default
-        // parameters are libplacebo's constant.
+        // SAFETY: both frames name live textures of this GPU; `params`
+        // and the colour map parameters it points to live for the call.
         let rendered = unsafe {
             ffi::pl_render_image(
                 renderer,
                 &raw const source_frame,
                 &raw const target_frame,
-                &raw const ffi::pl_render_default_params,
+                &raw const params,
             )
         };
         // Hold both back even after a failure, so the decoder and the
@@ -323,19 +342,52 @@ impl Drop for PlaceboStage<'_> {
     }
 }
 
+/// libplacebo's default rendering, without peak detection and with
+/// `colour_map`.
+fn render_params(colour_map: &ffi::pl_color_map_params) -> ffi::pl_render_params {
+    // SAFETY: reading libplacebo's constant.
+    let defaults = unsafe { ffi::pl_render_default_params };
+    ffi::pl_render_params {
+        peak_detect_params: std::ptr::null(),
+        color_map_params: colour_map,
+        ..defaults
+    }
+}
+
+/// libplacebo's default colour mapping with `algorithm`'s tone curve.
+fn colour_map_params(algorithm: ToneMapAlgorithm) -> ffi::pl_color_map_params {
+    // libplacebo's tone curve descriptors are statics, valid for the
+    // program's life.
+    let function = match algorithm {
+        ToneMapAlgorithm::Clip => &raw const ffi::pl_tone_map_clip,
+        ToneMapAlgorithm::Linear => &raw const ffi::pl_tone_map_linear,
+        ToneMapAlgorithm::Gamma => &raw const ffi::pl_tone_map_gamma,
+        ToneMapAlgorithm::Reinhard => &raw const ffi::pl_tone_map_reinhard,
+        ToneMapAlgorithm::Hable => &raw const ffi::pl_tone_map_hable,
+        ToneMapAlgorithm::Mobius => &raw const ffi::pl_tone_map_mobius,
+        ToneMapAlgorithm::Bt2390 => &raw const ffi::pl_tone_map_bt2390,
+    };
+    // SAFETY: reading libplacebo's constant.
+    let defaults = unsafe { ffi::pl_color_map_default_params };
+    ffi::pl_color_map_params {
+        tone_mapping_function: function,
+        ..defaults
+    }
+}
+
 /// A two-plane picture of an NV12 or P010 texture: luma, then Cb and Cr.
 fn frame(
     texture: ffi::pl_tex,
     format: PictureFormat,
-    colour: VideoColour,
+    colour: PictureColour,
     crop: ffi::pl_rect2df,
 ) -> ffi::pl_frame {
     // SAFETY: a wrapped two-plane texture has its two plane textures.
     let planes = unsafe { (*texture).planes };
     let mut frame = ffi::pl_frame {
         num_planes: 2,
-        repr: placebo_colour::repr(colour, format),
-        color: placebo_colour::space(colour),
+        repr: placebo_colour::repr(colour.description, format),
+        color: placebo_colour::space(&colour),
         crop,
         ..Default::default()
     };

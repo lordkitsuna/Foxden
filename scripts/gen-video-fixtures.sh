@@ -81,3 +81,26 @@ make_hevc hevc_slices_cropped 200x140 yuv420p bframes=2:slices=3
 make_hevc hevc_scaling_lists 96x64 yuv420p bframes=2:keyint=24:scaling-list=default
 # Main 4:2:2 10 (range extensions): the GPU decoder declines it.
 make_hevc hevc_422 96x64 yuv422p10le bframes=0
+# HDR10: PQ in BT.2020 with mastering display (1000 cd/m²) and content
+# light messages.
+make_hevc hevc_hdr10 96x64 yuv420p10le "bframes=2:keyint=24:colorprim=bt2020:transfer=smpte2084:colormatrix=bt2020nc:master-display=G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)L(10000000,1):max-cll=1000,400:hdr10=1"
+# hevc_hdr10.placebo<API>.yuv: its first four pictures tone mapped to
+# BT.709 yuv420p by ffmpeg's libplacebo filter as Jellyfin asks (BT.2390,
+# no peak detection; libplacebo's default scalers, as the stage uses).
+# How libplacebo tone maps changes between versions and jellyfin-ffmpeg
+# carries its own, so this needs an ffmpeg linked to the libplacebo the
+# workspace builds with ($PLACEBO_FFMPEG, default ffmpeg on PATH; ADR
+# 0050).
+api=$(pkg-config --modversion libplacebo 2>/dev/null | cut -d. -f2)
+placebo_ffmpeg=${PLACEBO_FFMPEG:-$(command -v ffmpeg || true)}
+if [[ -n $api && ! -e hevc_hdr10.placebo$api.yuv ]]; then
+    if [[ -n $placebo_ffmpeg ]] && ldd "$placebo_ffmpeg" | grep -q "libplacebo.so.$api "; then
+        "$placebo_ffmpeg" -hide_banner -loglevel error -y \
+            -init_hw_device vulkan=vk -filter_hw_device vk \
+            -i hevc_hdr10.hevc -frames:v 4 \
+            -vf "hwupload,libplacebo=format=yuv420p:tonemapping=bt.2390:peak_detect=0:color_primaries=bt709:color_trc=bt709:colorspace=bt709,hwdownload,format=yuv420p" \
+            -f rawvideo "hevc_hdr10.placebo$api.yuv"
+    else
+        echo "no ffmpeg linked to libplacebo.so.$api: hevc_hdr10.placebo$api.yuv not made" >&2
+    fi
+fi

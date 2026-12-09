@@ -23,6 +23,8 @@ use cros_codecs::codec::h265::picture::Reference;
 
 use crate::decode_error::DecodeError;
 use crate::dpb_slot::DpbSlot;
+use crate::hdr_metadata::HdrMetadata;
+use crate::hevc::hdr_messages;
 use crate::hevc::hevc_picture::HevcPicture;
 use crate::hevc::hevc_picture::HevcReference;
 use crate::hevc::hevc_picture::StreamEvent;
@@ -45,6 +47,8 @@ pub struct HevcStream {
     skipping: bool,
     /// The independent slice segment header dependent segments copy.
     last_independent: Option<SliceHeader>,
+    /// The HDR10 metadata of the SEI messages so far.
+    hdr: HdrMetadata,
     /// `prevTid0Pic` (8.3.1).
     previous_tid0: Option<PictureData>,
     start: DecodingStart,
@@ -63,6 +67,7 @@ impl Default for HevcStream {
             current: None,
             skipping: false,
             last_independent: None,
+            hdr: HdrMetadata::default(),
             previous_tid0: None,
             start: DecodingStart {
                 first_in_bitstream: true,
@@ -191,33 +196,16 @@ impl HevcStream {
             // 7.4.2.4.4: parameter sets, delimiters and prefix SEI come
             // before the first slice segment of an access unit, so the
             // current picture is complete.
-            NaluType::VpsNut => {
+            NaluType::VpsNut | NaluType::SpsNut | NaluType::PpsNut => {
                 self.finish_picture()?;
-                self.parser
-                    .parse_vps(&nalu)
-                    .map_err(DecodeError::InvalidStream)?;
+                self.parameter_set(nalu)
+            }
+            NaluType::AudNut => self.finish_picture(),
+            NaluType::PrefixSeiNut => {
+                self.finish_picture()?;
+                hdr_messages::read(nalu.as_ref(), &mut self.hdr);
                 Ok(())
             }
-            NaluType::SpsNut => {
-                self.finish_picture()?;
-                self.parser
-                    .parse_sps(&nalu)
-                    .map_err(DecodeError::InvalidStream)?;
-                for pps in std::mem::take(&mut self.pending_pps) {
-                    if self.parser.parse_pps(&pps).is_err() {
-                        self.pending_pps.push(pps);
-                    }
-                }
-                Ok(())
-            }
-            NaluType::PpsNut => {
-                self.finish_picture()?;
-                if self.parser.parse_pps(&nalu).is_err() {
-                    self.pending_pps.push(nalu.into_owned());
-                }
-                Ok(())
-            }
-            NaluType::AudNut | NaluType::PrefixSeiNut => self.finish_picture(),
             NaluType::EosNut => {
                 self.finish_picture()?;
                 self.start.first_after_end_of_sequence = true;
@@ -231,6 +219,35 @@ impl HevcStream {
             // Suffix SEI, filler and reserved types.
             _ => Ok(()),
         }
+    }
+
+    /// Parses a VPS, SPS or PPS. A PPS whose SPS has not come yet waits
+    /// for it.
+    fn parameter_set(&mut self, nalu: Nalu<'_>) -> Result<(), DecodeError> {
+        match nalu.header.type_ {
+            NaluType::VpsNut => {
+                self.parser
+                    .parse_vps(&nalu)
+                    .map_err(DecodeError::InvalidStream)?;
+            }
+            NaluType::SpsNut => {
+                self.parser
+                    .parse_sps(&nalu)
+                    .map_err(DecodeError::InvalidStream)?;
+                for pps in std::mem::take(&mut self.pending_pps) {
+                    if self.parser.parse_pps(&pps).is_err() {
+                        self.pending_pps.push(pps);
+                    }
+                }
+            }
+            NaluType::PpsNut => {
+                if self.parser.parse_pps(&nalu).is_err() {
+                    self.pending_pps.push(nalu.into_owned());
+                }
+            }
+            _ => unreachable!("only parameter sets come here"),
+        }
+        Ok(())
     }
 
     fn slice_segment(&mut self, timestamp: u64, nalu: Nalu<'_>) -> Result<(), DecodeError> {
@@ -327,6 +344,7 @@ impl HevcStream {
             lt_curr: slots(&set.lt_curr),
             bitstream: Vec::new(),
             slice_offsets: Vec::new(),
+            hdr: self.hdr,
             header: Box::new(header.clone()),
             sps,
             pps,
@@ -422,7 +440,8 @@ impl HevcStream {
             timestamp: picture.timestamp,
         };
         let sps = Rc::clone(&picture.sps);
-        self.events.push_back(StreamEvent::Decode(picture));
+        self.events
+            .push_back(StreamEvent::Decode(Box::new(picture)));
         if data.valid_for_prev_tid0_pic {
             self.previous_tid0 = Some(data.clone());
         }

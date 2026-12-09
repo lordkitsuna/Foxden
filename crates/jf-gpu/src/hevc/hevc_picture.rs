@@ -9,6 +9,7 @@ use cros_codecs::codec::h265::parser::SliceHeader;
 use cros_codecs::codec::h265::parser::Sps;
 
 use crate::dpb_slot::DpbSlot;
+use crate::hdr_metadata::HdrMetadata;
 use crate::picture_id::PictureId;
 
 /// A reference picture the current one may use, or keeps for later ones.
@@ -53,6 +54,8 @@ pub struct HevcPicture {
     pub bitstream: Vec<u8>,
     /// Where each slice segment starts in `bitstream`.
     pub slice_offsets: Vec<u32>,
+    /// The HDR10 metadata the stream's SEI messages last gave.
+    pub hdr: HdrMetadata,
     /// The first slice segment's header.
     pub(crate) header: Box<SliceHeader>,
     pub(crate) sps: Rc<Sps>,
@@ -80,7 +83,7 @@ impl HevcPicture {
 #[derive(Debug, Clone)]
 pub enum StreamEvent {
     /// Decode this picture into its slot.
-    Decode(HevcPicture),
+    Decode(Box<HevcPicture>),
     /// The picture in `slot` is next in output order. Its slot stays
     /// untouched until the next `Decode`.
     Output {

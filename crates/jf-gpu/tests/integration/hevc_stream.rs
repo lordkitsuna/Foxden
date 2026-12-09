@@ -84,7 +84,7 @@ fn run(name: &str) -> Result<Run, DecodeError> {
                 check_references(&picture, &orders);
                 slots.insert(picture.slot, picture.id);
                 orders.insert(picture.slot, picture.order);
-                decoded.push(picture);
+                decoded.push(*picture);
             }
             StreamEvent::Output { picture, slot, .. } => {
                 assert_eq!(

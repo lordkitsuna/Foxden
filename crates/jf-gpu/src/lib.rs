@@ -12,12 +12,15 @@ mod gpu_capabilities;
 mod gpu_error;
 pub mod h264;
 mod h264_encode_settings;
+mod hdr_metadata;
 pub mod hevc;
 #[cfg(not(feature = "vulkan"))]
 mod not_built_in;
 mod nv12_frame;
 mod p010_frame;
+mod picture_colour;
 mod picture_id;
+mod tone_map_algorithm;
 mod video_colour;
 #[cfg(feature = "vulkan")]
 #[allow(unsafe_code)]
@@ -38,11 +41,17 @@ pub use h264_encode_settings::H264EncodeSettings;
 pub use h264_encode_settings::MAX_KEYFRAME_INTERVAL;
 pub use h264_encode_settings::MacroblockSize;
 pub use h264_encode_settings::RateControl;
+pub use hdr_metadata::Chromaticity;
+pub use hdr_metadata::ContentLight;
+pub use hdr_metadata::HdrMetadata;
+pub use hdr_metadata::MasteringDisplay;
 #[cfg(not(feature = "vulkan"))]
 pub use not_built_in::probe;
 pub use nv12_frame::Nv12Frame;
 pub use nv12_frame::VisibleRect;
 pub use p010_frame::P010Frame;
+pub use picture_colour::PictureColour;
+pub use tone_map_algorithm::ToneMapAlgorithm;
 pub use video_colour::ColourPrimaries;
 pub use video_colour::MatrixCoefficients;
 pub use video_colour::TransferCharacteristics;

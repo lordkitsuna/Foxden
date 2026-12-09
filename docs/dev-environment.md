@@ -41,6 +41,10 @@ pg_isready -h 127.0.0.1 -p 5419 || pg_dev_start
 - The GPU pipeline (Phase 16) needs, to build: libplacebo 7.349 or newer
   with its headers and pkg-config file, and libclang (bindgen, ADR 0042);
   to run its tests: a Vulkan Video driver and the Vulkan loader.
+  The HDR tone mapping reference (`hevc_hdr10.placebo<API>.yuv`, ADR 0050)
+  needs an ffmpeg with the `libplacebo` filter linked to the same
+  libplacebo (a distribution ffmpeg usually is; `PLACEBO_FFMPEG` names
+  another).
   Ubuntu 24.04's libplacebo (6.x) is too old for the workspace build;
   without a newer one, build jf-server with `--no-default-features`.
 - `target/` grows past 50 GB with tests and the JPEG XL variants; when the

@@ -7,6 +7,7 @@ use jf_gpu::H264Decoder;
 use jf_gpu::H264EncodeSettings;
 use jf_gpu::H264Encoder;
 use jf_gpu::Nv12Frame;
+use jf_gpu::PictureColour;
 use jf_gpu::PictureKind;
 use jf_gpu::PlaceboStage;
 use jf_gpu::RateControl;
@@ -67,7 +68,7 @@ fn encode_fixture(name: &str, settings: &H264EncodeSettings) -> Option<Encoded> 
                     .render(
                         &decoder.output_image(slot).expect("the slot exists"),
                         visible,
-                        VideoColour::BT709,
+                        PictureColour::from(VideoColour::BT709),
                         &mut frame,
                         settings.colour,
                     )

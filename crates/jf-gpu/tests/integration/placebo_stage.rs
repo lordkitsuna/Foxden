@@ -1,15 +1,21 @@
 //! P16.4: decoded pictures through the libplacebo stage, compared with
 //! the decoder's own output (and CPU references) within the error
-//! libplacebo's dithering and filtering leave.
+//! libplacebo's dithering and filtering leave; P16.7: HDR tone mapped as
+//! jellyfin-ffmpeg's libplacebo filter does it.
 
+use jf_gpu::ColourPrimaries;
 use jf_gpu::DecodedFrame;
 use jf_gpu::H264Decoder;
+use jf_gpu::HdrMetadata;
 use jf_gpu::HevcDecoder;
 use jf_gpu::MatrixCoefficients;
 use jf_gpu::Nv12Frame;
 use jf_gpu::P010Frame;
+use jf_gpu::PictureColour;
 use jf_gpu::PlaceboStage;
 use jf_gpu::ScaledFrame;
+use jf_gpu::ToneMapAlgorithm;
+use jf_gpu::TransferCharacteristics;
 use jf_gpu::VideoColour;
 use jf_gpu::VisibleRect;
 use jf_gpu::h264::H264Stream;
@@ -67,7 +73,7 @@ fn check_renders(name: &str, rendering: &Rendering, mut check: impl FnMut(&Nv12F
                     .render(
                         &decoder.output_image(slot).expect("the slot exists"),
                         visible,
-                        rendering.colour,
+                        PictureColour::from(rendering.colour),
                         target,
                         rendering.target_colour,
                     )
@@ -306,7 +312,7 @@ fn ten_bit_pictures_render_to_8_bits() {
                     .render(
                         &decoder.output_image(slot).expect("the slot exists"),
                         visible,
-                        VideoColour::BT709,
+                        PictureColour::from(VideoColour::BT709),
                         target,
                         VideoColour::BT709,
                     )
@@ -318,4 +324,170 @@ fn ten_bit_pictures_render_to_8_bits() {
         }
     }
     assert!(outputs > 0, "pictures came out");
+}
+
+/// `hevc_hdr10`'s colours: PQ in BT.2020, limited range.
+const HDR10: VideoColour = VideoColour {
+    primaries: ColourPrimaries(9),
+    transfer: TransferCharacteristics(16),
+    matrix: MatrixCoefficients(9),
+    full_range: false,
+};
+
+/// `hevc_hdr10`'s picture size.
+const HDR10_WIDTH: u32 = 96;
+const HDR10_HEIGHT: u32 = 64;
+/// The size of one `hevc_hdr10` picture's luma plane, and of the whole
+/// picture in yuv420p or NV12.
+const HDR10_LUMA: usize = (HDR10_WIDTH * HDR10_HEIGHT) as usize;
+const HDR10_FRAME: usize = HDR10_LUMA * 3 / 2;
+
+/// Which HDR metadata the source picture is described with.
+#[derive(Clone, Copy)]
+enum Metadata {
+    FromStream,
+    None,
+}
+
+/// `hevc_hdr10` tone mapped to BT.709: its first four pictures, and the
+/// HDR metadata the stream gave.
+struct ToneMapped {
+    frames: Vec<Nv12Frame>,
+    hdr: HdrMetadata,
+}
+
+/// Decodes `hevc_hdr10` and renders its first four pictures to BT.709
+/// with `algorithm`, described with `metadata`.
+fn tone_map_hdr10(algorithm: ToneMapAlgorithm, metadata: Metadata) -> Option<ToneMapped> {
+    let device = common::video_device()?;
+    let stage = PlaceboStage::new(&device).expect("libplacebo takes the device");
+    stage.set_tone_mapping(algorithm);
+    let data = std::fs::read(common::fixture("hevc_hdr10", "hevc")).expect("fixture stream");
+    let mut stream = HevcStream::new();
+    stream.push(0, &data).expect("the stream parses");
+    stream.finish().expect("the stream ends");
+    let slot_count = stream.slot_count().expect("a sequence");
+    let mut decoder: Option<HevcDecoder<'_>> = None;
+    let mut target: Option<ScaledFrame<'_>> = None;
+    let mut hdr = HdrMetadata::default();
+    let mut frames = Vec::new();
+    while let Some(event) = stream.next_event() {
+        match event {
+            HevcEvent::Decode(picture) => {
+                let decoder = decoder.get_or_insert_with(|| {
+                    HevcDecoder::new(&device, &picture, slot_count).expect("a decoder")
+                });
+                decoder.decode(&picture).expect("the picture decodes");
+                hdr = picture.hdr;
+            }
+            HevcEvent::Output { slot, .. } if frames.len() < 4 => {
+                let decoder = decoder.as_ref().expect("a picture was decoded first");
+                let target = target.get_or_insert_with(|| {
+                    stage
+                        .new_frame(HDR10_WIDTH, HDR10_HEIGHT)
+                        .expect("a target")
+                });
+                let visible = VisibleRect {
+                    left: 0,
+                    top: 0,
+                    width: HDR10_WIDTH,
+                    height: HDR10_HEIGHT,
+                };
+                let colour = PictureColour {
+                    description: HDR10,
+                    hdr: match metadata {
+                        Metadata::FromStream => hdr,
+                        Metadata::None => HdrMetadata::default(),
+                    },
+                };
+                stage
+                    .render(
+                        &decoder.output_image(slot).expect("the slot exists"),
+                        visible,
+                        colour,
+                        target,
+                        VideoColour::BT709,
+                    )
+                    .expect("libplacebo renders");
+                frames.push(target.read().expect("the rendered frame reads back"));
+            }
+            HevcEvent::Output { .. } => {}
+        }
+    }
+    assert_eq!(frames.len(), 4, "four pictures came out");
+    Some(ToneMapped { frames, hdr })
+}
+
+#[test]
+fn hdr10_metadata_and_algorithm_shape_the_tone_mapping() {
+    let Some(mapped) = tone_map_hdr10(ToneMapAlgorithm::Bt2390, Metadata::FromStream) else {
+        return;
+    };
+    let display = mapped
+        .hdr
+        .mastering_display
+        .expect("the mastering display message");
+    assert_eq!(display.max_luminance, 10_000_000, "1000 cd/m² mastering");
+    let light = mapped.hdr.content_light.expect("the content light message");
+    assert_eq!(light.max_content, 1000, "MaxCLL");
+
+    let clipped = tone_map_hdr10(ToneMapAlgorithm::Clip, Metadata::FromStream)
+        .expect("the device is still there");
+    let unmastered = tone_map_hdr10(ToneMapAlgorithm::Bt2390, Metadata::None)
+        .expect("the device is still there");
+    for (index, frame) in mapped.frames.iter().enumerate() {
+        let against_clip = psnr(&frame.luma, &clipped.frames[index].luma);
+        assert!(
+            against_clip < 30.0,
+            "frame {index}: BT.2390 and clipping agree ({against_clip:.1} dB)"
+        );
+        let against_unmastered = psnr(&frame.luma, &unmastered.frames[index].luma);
+        assert!(
+            against_unmastered < 30.0,
+            "frame {index}: the metadata changes nothing ({against_unmastered:.1} dB)"
+        );
+    }
+}
+
+#[test]
+fn hdr10_is_tone_mapped_as_ffmpeg_does_with_the_same_libplacebo() {
+    let version = PlaceboStage::LIBRARY_API_VERSION;
+    let reference = common::fixture("hevc_hdr10", &format!("placebo{version}.yuv"));
+    let Ok(expected) = std::fs::read(&reference) else {
+        // How libplacebo tone maps changes between versions (ADR 0050).
+        eprintln!(
+            "no hevc_hdr10 reference for libplacebo API {version}: \
+             scripts/gen-video-fixtures.sh makes one with an ffmpeg linked to it"
+        );
+        return;
+    };
+    let Some(mapped) = tone_map_hdr10(ToneMapAlgorithm::Bt2390, Metadata::FromStream) else {
+        return;
+    };
+    assert_eq!(expected.len(), HDR10_FRAME * 4, "four reference frames");
+    for (index, frame) in mapped.frames.iter().enumerate() {
+        let reference = &expected[index * HDR10_FRAME..(index + 1) * HDR10_FRAME];
+        let (luma, chroma) = reference.split_at(HDR10_LUMA);
+        // The same shaders; dithering differs.
+        let luma_psnr = psnr(&frame.luma, luma);
+        assert!(
+            luma_psnr > 37.0,
+            "frame {index}: luma PSNR {luma_psnr:.1} dB"
+        );
+        let chroma_psnr = psnr(&frame.chroma, &interleave(chroma));
+        assert!(
+            chroma_psnr > 39.0,
+            "frame {index}: chroma PSNR {chroma_psnr:.1} dB"
+        );
+    }
+}
+
+/// Planar Cb then Cr (yuv420p) as interleaved CbCr (NV12).
+fn interleave(planes: &[u8]) -> Vec<u8> {
+    let (cb, cr) = planes.split_at(planes.len() / 2);
+    let mut chroma = Vec::with_capacity(planes.len());
+    for (b, r) in cb.iter().zip(cr) {
+        chroma.extend([*b, *r]);
+    }
+    chroma
 }
