@@ -1405,7 +1405,9 @@ SQL were never affected.
   file) and keeps a stream's size changes in framemd5 output.
 - Vulkan AV1 decode (RADV): `StdVideoAV1LoopRestoration::LoopRestorationSize`
   is log2 of the unit size less 5, not the size in samples (in samples
-  every frame with loop restoration decodes wrong); CDEF secondary
+  every frame with loop restoration decodes wrong, and some hang the
+  video engine: the kernel logs a `vcn_unified_0` ring timeout and
+  resets the ring); CDEF secondary
   strengths go as coded (3, not the specification's 4). ADR 0052.
 - cros-codecs' AV1 parser (0.0.6) panics instead of erring on a set
   `obu_reserved_1bit`, an OBU without a size field in the low overhead
