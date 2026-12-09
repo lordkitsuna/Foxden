@@ -1501,8 +1501,14 @@ SQL were never affected.
   (`testsrc2` at 128x192, `-rc_mode cqp -qp 7 -bf 0`, from frame 17),
   so it is not our usage; ffmpeg 7.1's and GStreamer 1.28's Vulkan
   encoders fail outright on this driver. More DPB slots move the
-  damage to other frames without removing it. Open: PLAN P16.9d
-  (a Mesa report).
+  damage to other frames without removing it. Cause: before VCN 5,
+  RADV puts the H.264 colocated buffer in front of the reconstructed
+  pictures without aligning their offsets to 256 bytes. Mesa MR 47259
+  ("radv/video_enc: align recon pics on pre-VCN4", Cc mesa-stable)
+  aligns them; built from that MR, RADV encodes the repro clean at
+  every QP and ffmpeg's `testsrc2` case clean, and jf-gpu's and
+  jf-media's GPU tests pass. Open until a released Mesa carries it:
+  PLAN P16.9d.
 
 ## Channel mixing (jf-audio `ChannelMixer`, P17.7a)
 - swresample mixes float audio in f32 with the double matrix rounded to

@@ -1542,7 +1542,8 @@ image. Tests use tiny clips only (the GPU also runs the main model).
   - P16.9d The H.264 encode's damaged block (docs/pitfalls.md, "Vulkan
     H.264 encode"): find whether our encode parameters or RADV cause
     it, fix or work around it, and check H.264 output pictures against
-    their inputs block by block.
+    their inputs block by block. RADV's (Mesa MR 47259, verified by
+    building it); left: note the first Mesa release with the fix.
 - P16.10 Subtitle overlay: PGS/VobSub bitmaps and our text renderer (P17.6)
   through libplacebo overlays. Until a part lands, `GpuTranscode::check`
   declines jobs burning that subtitle in, so ffmpeg burns it. (a-e)
