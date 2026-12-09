@@ -4,6 +4,7 @@ use crate::audio_codec::AudioCodec;
 use crate::audio_encoder::AudioEncoder;
 use crate::audio_encoder::EncoderConfig;
 use crate::audio_error::AudioError;
+use crate::flac_encoder::FlacEncoder;
 use crate::pcm_encoder::PcmEncoder;
 
 /// A native encoder for `config`'s codec.
@@ -15,6 +16,7 @@ use crate::pcm_encoder::PcmEncoder;
 pub fn open_encoder(config: &EncoderConfig) -> Result<Box<dyn AudioEncoder>, AudioError> {
     match config.codec {
         AudioCodec::Pcm(_) => Ok(Box::new(PcmEncoder::try_new(config)?)),
+        AudioCodec::Flac => Ok(Box::new(FlacEncoder::try_new(config)?)),
         codec => Err(AudioError::Unsupported { codec }),
     }
 }

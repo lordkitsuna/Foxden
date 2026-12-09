@@ -147,6 +147,7 @@ mod tests {
             codec,
             spec,
             bit_rate: None,
+            bits_per_sample: None,
         })
         .expect("PCM");
         let frames = encoder
@@ -199,6 +200,7 @@ mod tests {
             codec: AudioCodec::Pcm(PcmEncoding::S16Le),
             spec,
             bit_rate: None,
+            bits_per_sample: None,
         })
         .expect("PCM");
         let first = encoder

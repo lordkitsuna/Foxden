@@ -10,6 +10,7 @@ license.workspace = true
 workspace = true
 
 [dependencies]
+flacenc = { workspace = true }
 opus-pure = { workspace = true }
 oxideav-ac3 = { workspace = true }
 oxideav-core = { workspace = true }

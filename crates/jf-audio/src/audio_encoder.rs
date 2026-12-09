@@ -15,6 +15,9 @@ pub struct EncoderConfig {
     /// Target bits per second for lossy codecs; `None` for the codec's
     /// default or a lossless codec.
     pub bit_rate: Option<u32>,
+    /// Bits per sample for lossless codecs that store integers (FLAC:
+    /// 16 or 24); `None` for the codec's default.
+    pub bits_per_sample: Option<u32>,
 }
 
 /// One packet an encoder made.

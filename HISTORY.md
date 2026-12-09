@@ -4388,3 +4388,14 @@ commit hashes here; `git log --oneline` has them.
 - The DTS clips pass at 97-121 dB against jellyfin-ffmpeg: enabled.
   DTS-HD extensions are not decoded (the core is); no DTS-HD clip exists
   to check. P17.3 is done.
+
+## P17.4a FLAC encoder
+- PLAN splits P17.4 into a (FLAC) and b (Opus).
+- jf-audio `FlacEncoder` over `flacenc` 0.5.1 (Apache-2.0, default
+  features off): samples quantised as ffmpeg converts float, fixed
+  4096-frame blocks encoded one at a time, STREAMINFO (the extradata)
+  updated after each frame, MD5 left zero. `EncoderConfig` gains
+  `bits_per_sample` (FLAC 16 or 24).
+- The stereo and 5.1 harness cases come back bit-exact through
+  jellyfin-ffmpeg: FLAC encoding enabled. A unit test round-trips 24-bit
+  through the native FLAC decoder.

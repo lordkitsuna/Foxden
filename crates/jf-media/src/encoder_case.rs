@@ -69,6 +69,7 @@ impl EncoderCase {
             codec: self.codec,
             spec: self.spec,
             bit_rate: self.bit_rate,
+            bits_per_sample: None,
         };
         let mut encoder = match open(&config) {
             Ok(encoder) => encoder,

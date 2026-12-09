@@ -1509,7 +1509,11 @@ TrueHD decoder, gated on the harness like every other codec.
   - P17.3b DTS core with `oxideav-dts` (DTS-HD streams decoded from their
     core; no DTS-HD clip, as jellyfin-ffmpeg cannot make one).
 - P17.4 Encoders: Opus (`unsafe-libopus` now; switch to `opus-pure` if it passes
-  the harness), FLAC (`flacenc`).
+  the harness), FLAC (`flacenc`). Split:
+  - P17.4a FLAC with `flacenc` (frames and STREAMINFO for the native
+    FLAC file the harness writes).
+  - P17.4b Opus with `opus-pure`, already the decoder (it encodes too,
+    so it is tried first), written to Ogg by its `OggOpusWriter`.
 - P17.5 AAC-LC encoder (`oxideav-aac`), gated on the harness.
 - P17.6 Text subtitle renderer (SRT/VTT/simple ASS) with `cosmic-text` +
   `tiny-skia` → bitmaps for burn-in; evaluate `rassa` for full ASS later.

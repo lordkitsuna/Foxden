@@ -19,7 +19,7 @@ cases pass; "none" means no native codec yet.
 | dts | enabled | untested |
 | truehd | none | untested |
 | mlp | none | untested |
-| flac | enabled | none |
+| flac | enabled | enabled |
 | alac | enabled | untested |
 | vorbis | fails | untested |
 | opus | enabled | none |
@@ -95,8 +95,8 @@ encoder at the same bit rate.
 | pcm_s16le | 2 | 48000 |  | passes | bit-exact | | |
 | pcm_s24le | 6 | 48000 |  | passes | bit-exact | | |
 | pcm_f32le | 1 | 48000 |  | passes | bit-exact | | |
-| flac | 2 | 48000 |  | no native encoder | | | |
-| flac | 6 | 48000 |  | no native encoder | | | |
+| flac | 2 | 48000 |  | passes | bit-exact | | |
+| flac | 6 | 48000 |  | passes | bit-exact | | |
 | opus | 2 | 48000 | 128 kbit/s | no native encoder | | | |
 | opus | 6 | 48000 | 256 kbit/s | no native encoder | | | |
 | aac | 2 | 48000 | 128 kbit/s | no native encoder | | | |
