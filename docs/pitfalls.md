@@ -1503,3 +1503,24 @@ SQL were never affected.
   encoders fail outright on this driver. More DPB slots move the
   damage to other frames without removing it. Open: PLAN P16.9d
   (a Mesa report).
+
+## Channel mixing (jf-audio `ChannelMixer`, P17.7a)
+- swresample mixes float audio in f32 with the double matrix rounded to
+  f32, summing an output's inputs in input order; but 5.1 (back or
+  side) and 7.1 to stereo with a symmetric matrix (equal centre and LFE
+  gains, no cross terms) go through `mix6to2`/`mix8to2`, which add
+  centre and LFE first. The plain `-ac 2` and the Dave750, Nightmode and
+  AC-4 pans all take that path; RFC 7845's do not (they cross the
+  surrounds). Summing in another order differs in thousands of samples.
+- `clev`/`slev` are float options: the -3 dB levels are `(float)M_SQRT1_2`
+  widened again, while other rematrix gains use `M_SQRT1_2` in double.
+- swresample normalises the `-ac` matrix only for integer output (or an
+  integer internal format); float output keeps gains above 1.
+- `pan` mixes in its input's sample format: on 16-bit sources (FLAC,
+  PCM) ffmpeg mixes in int16 and wraps on loud passages. The native
+  path mixes in f32 and does not.
+- `-ac N` is a rematrix to `av_channel_layout_default(N)` (6 is 5.1
+  with back surrounds), applied after the `-af` chain; for audio-only
+  HLS Jellyfin passes `-ac` even after a downmix `pan`, where it changes
+  nothing.
+

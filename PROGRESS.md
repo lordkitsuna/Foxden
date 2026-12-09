@@ -841,8 +841,13 @@ jellyfin-ffmpeg exactly on the fixtures.
 Phase 16 is done (milestone check-in with the user): P16.9d (the H.264
 damaged block) is reported to Mesa by the user, and P16.11 moved to
 Phase 19.
-Then P17.7 (native audio transcode path).
+Then P17.7b: sample-rate conversion (jf-audio `Resampler`, a port of
+swresample's default resampler), then P17.7c-d. AAC and MP3 output stay
+with ffmpeg until a native encoder passes the harness.
 Phase 16 runs on the user's Arch Linux laptop (AMD
 APU) in a terminal session there (one session at a time on `main`;
 docs/dev-environment.md, "Laptop").
-Phase 17 still open: P17.7 (native audio transcode path).
+Phase 17 still open: P17.7 (native audio transcode path, split a-d).
+P17.7a mixes channels natively (jf-audio `ChannelMixer`, jf-media
+`AudioMix`), bit-exact with jellyfin-ffmpeg for every downmix algorithm
+and `-ac`.

@@ -5002,3 +5002,21 @@ commit hashes here; `git log --oneline` has them.
   `subtitles=`, 86-94% of its samples), `gpu_jobs` for the check, and
   jf-api `hls_segments::gpu_transcodes_burn_in_a_subrip_sidecar` end to
   end on a server without ffmpeg.
+
+## P17.7a Channel mixing (jf-audio, jf-media)
+- PLAN splits P17.7 into a (mixing), b (resampling), c (the transcode
+  pipeline) and d (HLS: audio-only jobs and transcoded audio beside
+  copied or GPU video).
+- jf-audio `ChannelLayout` (ffmpeg's native layouts by mask, names and
+  `av_channel_layout_default`), `MixMatrix` (a port of swresample's
+  `swr_build_matrix2` with its default levels, normalised for integer
+  output only) and `ChannelMixer` (matrix and volume steps in f32 in
+  swresample's summation order, including its 5.1/7.1-to-stereo special
+  cases).
+- jf-media `AudioMix`: the steps Jellyfin's arguments ask ffmpeg for
+  (the ADR 0011 `pan` filters, parsed from `DownMixAlgorithm`'s text,
+  7.1 in two stages; the boost; then `-ac`).
+- `channel_mixing` (jf-media) runs 115 mixes (every algorithm over
+  eleven layouts with and without the boost, and plain rematrices)
+  through jellyfin-ffmpeg on f32 input: all bit-exact.
+

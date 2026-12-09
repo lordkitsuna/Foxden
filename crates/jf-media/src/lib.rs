@@ -9,6 +9,7 @@ pub mod attachment_extraction;
 pub mod audio_arguments;
 mod audio_decision;
 pub mod audio_fingerprint;
+pub mod audio_mix;
 pub mod audio_sample_entry;
 pub mod backend_chain;
 pub mod bitstream_options;

@@ -4,6 +4,7 @@
 mod audio_arguments;
 mod backend_chain;
 mod burn_in_script;
+mod channel_mixing;
 mod codec_status;
 mod command_line;
 mod conformance_cases;

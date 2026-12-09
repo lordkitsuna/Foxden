@@ -1652,7 +1652,27 @@ TrueHD decoder, gated on the harness like every other codec.
 - P17.7 Native audio transcode path in the backend chain (decode → resample
   → encode → packager), replacing ffmpeg for audio-only jobs. Includes the
   stereo downmix matrices of ADR 0011, checked by the harness against
-  jellyfin-ffmpeg's output for each algorithm.
+  jellyfin-ffmpeg's output for each algorithm. Split:
+  - P17.7a Channel mixing (jf-audio `ChannelLayout`, `ChannelMixer`):
+    swresample's `-ac` matrix (`swr_build_matrix2` with its defaults)
+    and the ADR 0011 `pan` matrices (parsed from the filters jf-media
+    already writes, 7.1 in two stages), with the `volume` boost, mixed
+    in f32 in swresample's order; bit-exact with jellyfin-ffmpeg on f32
+    multichannel input for every algorithm and the common layouts.
+  - P17.7b Sample-rate conversion (jf-audio `Resampler`): a port of
+    swresample's default resampler (Kaiser-windowed sinc, filter size
+    32, phase shift 10, linear interpolation, exact rationals), checked
+    against `-ar` on the harness signal.
+  - P17.7c `AudioTranscode` (jf-media): packets → native decoder → mixer
+    → resampler → native encoder with ffmpeg's frame sizes, priming and
+    timestamps, for one stream from any start; checked end to end
+    against the source mixed and resampled as ffmpeg does.
+  - P17.7d HLS: audio-only jobs and jobs copying the video with the
+    audio transcoded (the remuxer's and the GPU path's audio track),
+    when the output codec's native encoder is enabled; each segment
+    encoded from a pre-roll before its start so segments join without
+    gaps. Other output codecs (AAC and MP3 until an encoder passes the
+    harness) stay with ffmpeg.
 - Still on ffmpeg after this phase: hosts without Vulkan Video, MPEG-2, VC-1,
   MPEG-4 ASP, VP8, TrueHD (unless a separate AC-3 track exists).
 
