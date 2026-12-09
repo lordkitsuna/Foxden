@@ -1,7 +1,8 @@
-//! Reads the float WAV jellyfin-ffmpeg writes to a pipe (`-c:a pcm_f32le
-//! -f wav -`), the harness's reference decode: the `fmt ` chunk gives the
-//! shape, and everything after the `data` chunk's header is samples (a
-//! pipe cannot go back to fill in the sizes).
+//! WAV files for the harness: reading the float WAV jellyfin-ffmpeg
+//! writes to a pipe (`-c:a pcm_f32le -f wav -`), its reference decode,
+//! where the `fmt ` chunk gives the shape and everything after the
+//! `data` chunk's header is samples (a pipe cannot go back to fill in
+//! the sizes); and writing little-endian PCM for jellyfin-ffmpeg to read.
 
 use crate::audio_codec::AudioCodec;
 use crate::audio_codec::PcmEncoding;
@@ -56,6 +57,50 @@ fn read_format(chunk: &[u8]) -> Result<AudioSpec, AudioError> {
     Ok(AudioSpec::new(sample_rate, channels))
 }
 
+/// How the samples of a written WAV file are stored.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WavSamples {
+    /// Little-endian signed integers of this many bits (unsigned for 8).
+    Integer { bits: u16 },
+    /// Little-endian 32-bit floats.
+    Float,
+}
+
+/// A WAV file holding `data`, samples already in `samples`' layout.
+#[must_use]
+pub fn write_wav(spec: AudioSpec, samples: WavSamples, data: &[u8]) -> Vec<u8> {
+    let (format_tag, bits) = match samples {
+        WavSamples::Integer { bits } => (1_u16, bits),
+        WavSamples::Float => (3, 32),
+    };
+    let block_align = spec.channels * (bits / 8);
+    let data_size = u32::try_from(data.len()).unwrap_or(u32::MAX);
+    let mut bytes = Vec::with_capacity(44 + data.len());
+    bytes.extend_from_slice(b"RIFF");
+    bytes.extend_from_slice(&data_size.saturating_add(36).to_le_bytes());
+    bytes.extend_from_slice(b"WAVEfmt \x10\x00\x00\x00");
+    bytes.extend_from_slice(&format_tag.to_le_bytes());
+    bytes.extend_from_slice(&spec.channels.to_le_bytes());
+    bytes.extend_from_slice(&spec.sample_rate.to_le_bytes());
+    bytes.extend_from_slice(&(spec.sample_rate * u32::from(block_align)).to_le_bytes());
+    bytes.extend_from_slice(&block_align.to_le_bytes());
+    bytes.extend_from_slice(&bits.to_le_bytes());
+    bytes.extend_from_slice(b"data");
+    bytes.extend_from_slice(&data_size.to_le_bytes());
+    bytes.extend_from_slice(data);
+    bytes
+}
+
+/// `pcm` as a 32-bit float WAV file.
+#[must_use]
+pub fn write_float_wav(pcm: &PcmBuffer) -> Vec<u8> {
+    let mut data = Vec::with_capacity(pcm.samples().len() * 4);
+    for sample in pcm.samples() {
+        data.extend_from_slice(&sample.to_le_bytes());
+    }
+    write_wav(pcm.spec(), WavSamples::Float, &data)
+}
+
 fn invalid(reason: &str) -> AudioError {
     AudioError::InvalidData {
         codec: AudioCodec::Pcm(PcmEncoding::F32Le),
@@ -90,6 +135,14 @@ mod tests {
         let buffer = read_float_wav(&piped_wav(2, &[0.5, -0.5, 0.25, 0.0])).expect("WAV");
         assert_eq!(buffer.spec(), AudioSpec::new(44_100, 2));
         assert_eq!(buffer.samples(), &[0.5, -0.5, 0.25, 0.0]);
+    }
+
+    #[test]
+    fn written_float_wav_reads_back() {
+        let pcm = PcmBuffer::from_interleaved(AudioSpec::new(48_000, 3), vec![0.5, -1.0, 0.0]);
+        let bytes = write_float_wav(&pcm);
+        assert_eq!(bytes.len(), 44 + 12);
+        assert_eq!(read_float_wav(&bytes).expect("WAV"), pcm);
     }
 
     #[test]

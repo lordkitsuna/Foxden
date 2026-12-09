@@ -6,6 +6,7 @@ mod backend_chain;
 mod command_line;
 mod conformance_cases;
 mod decode_times;
+mod encoder_cases;
 mod ffmpeg_binary;
 mod hdr_copies;
 mod master_playlist;

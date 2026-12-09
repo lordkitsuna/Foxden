@@ -1478,12 +1478,18 @@ TrueHD decoder, gated on the harness like every other codec.
     against the codec's floor (lossless: bit-exact; lossy: SNR floor
     after alignment, length within one frame); a test decoder proves the
     runner. Skipped without jellyfin-ffmpeg, as other ffmpeg tests are.
-  - P17.1c The encoder side (round trip through jellyfin-ffmpeg's
-    decoder; lossless bit-exact, lossy within a margin of jellyfin-ffmpeg's
-    own encoder at the same bit rate, bit rate within its tolerance),
-    `cargo xtask codec-status` writing `docs/codec-status.md` (and
-    `--check`), and `jf_audio::enabled` listing the codecs the backend
-    chain may use, which a test keeps in step with the status file.
+  - P17.1c The encoder side, split in two:
+    - P17.1c1 The encoder harness (jf-media `EncoderCase`): a
+      deterministic test signal, our encoder's packets written as a file
+      jellyfin-ffmpeg reads (WAV, ADTS, FLAC, self-framed raw streams;
+      Ogg and MP4 come with the codecs that need them), decoded back and
+      compared: lossless bit-exact, lossy within 1 dB of jellyfin-ffmpeg's
+      own encoder at the same bit rate, the bit rate within 10 %. A native
+      PCM encoder proves it.
+    - P17.1c2 `cargo xtask codec-status` writing `docs/codec-status.md`
+      (and `--check`), and `jf_audio::enabled` listing the codecs the
+      backend chain may use, which a test keeps in step with the status
+      file.
 - P17.2 Decoders: symphonia (MP3, AAC, FLAC, Vorbis, ALAC, PCM) +
   `opus-decoder` (Opus, pure Rust).
 - P17.3 Decoders: `oxideav-ac3` (AC-3, E-AC-3) and `oxideav-dts` (DTS core;

@@ -668,10 +668,15 @@ bit-exactness). P17.1b adds the decoder harness (jf-media
 `ConformanceCase`: each audio stream of a Matroska or MP4 clip, decoded
 natively and compared with jellyfin-ffmpeg's float WAV decode against
 `jf_audio::DecoderFloor`), `jf_audio::open_decoder` and a native PCM
-decoder, bit-exact on the fixtures.
+decoder, bit-exact on the fixtures. P17.1c is split into c1 and c2.
+P17.1c1 adds the encoder harness (jf-media `EncoderCase`, `ElementaryFile`:
+jf-audio's `test_signal` through a native encoder, written as WAV, ADTS,
+FLAC or a raw self-framed stream, decoded by jellyfin-ffmpeg; lossless
+bit-exact, lossy within `SNR_MARGIN_DB` of jellyfin-ffmpeg's encoder at
+the same bit rate) and a native PCM encoder.
 
 ## Next
-P17.1c: the encoder side of the harness and `cargo xtask codec-status` (PLAN). The user is setting up
+P17.1c2: `cargo xtask codec-status` and the enabled codec list (PLAN). The user is setting up
 their Arch Linux laptop (AMD APU) for Phase 16, which runs there in a
 terminal session; Phase 17 runs here meanwhile, one session at a time
 on `main`.

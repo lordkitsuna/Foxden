@@ -170,30 +170,40 @@ impl ConformanceCase {
 
     /// jellyfin-ffmpeg's decode of the stream, as 32-bit float.
     fn reference(&self, ffmpeg: &Path) -> Result<PcmBuffer, String> {
-        let output = Command::new(ffmpeg)
-            .args(["-v", "error", "-nostdin", "-i"])
-            .arg(&self.clip)
-            .args(["-map", &format!("0:{}", self.stream)])
-            .args([
-                "-c:a",
-                "pcm_f32le",
-                "-fflags",
-                "+bitexact",
-                "-f",
-                "wav",
-                "-",
-            ])
-            .stdin(Stdio::null())
-            .output()
-            .map_err(|error| format!("cannot run ffmpeg: {error}"))?;
-        if !output.status.success() {
-            return Err(format!(
-                "ffmpeg failed: {}",
-                String::from_utf8_lossy(&output.stderr).trim()
-            ));
-        }
-        jf_audio::read_float_wav(&output.stdout).map_err(|error| error.to_string())
+        ffmpeg_decode(ffmpeg, &self.clip, &format!("0:{}", self.stream))
     }
+}
+
+/// jellyfin-ffmpeg's decode of the `map` stream of `input` (`0:1`,
+/// `0:a:0`), as 32-bit float.
+///
+/// # Errors
+///
+/// When ffmpeg cannot be run, fails, or writes no float WAV.
+pub fn ffmpeg_decode(ffmpeg: &Path, input: &Path, map: &str) -> Result<PcmBuffer, String> {
+    let output = Command::new(ffmpeg)
+        .args(["-v", "error", "-nostdin", "-i"])
+        .arg(input)
+        .args(["-map", map])
+        .args([
+            "-c:a",
+            "pcm_f32le",
+            "-fflags",
+            "+bitexact",
+            "-f",
+            "wav",
+            "-",
+        ])
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|error| format!("cannot run ffmpeg: {error}"))?;
+    if !output.status.success() {
+        return Err(format!(
+            "ffmpeg failed: {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        ));
+    }
+    jf_audio::read_float_wav(&output.stdout).map_err(|error| error.to_string())
 }
 
 /// Appends `pcm` to what was decoded so far, unless it is empty.

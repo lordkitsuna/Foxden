@@ -4285,3 +4285,25 @@ commit hashes here; `git log --oneline` has them.
 - Tests: unit tests (PCM scale, WAV reading, floors); jf-media
   `conformance_cases` (the PCM clips bit-exact, a noisy and a shortened
   decoder fail, AAC unsupported).
+
+## P17.1c1 Encoder harness
+- PLAN splits P17.1c into c1 (encoder harness) and c2 (status file,
+  enabled list).
+- jf-media `encoder_case`: `EncoderCase::run` encodes `test_signal`
+  (tones per channel, a sweep, quiet noise, on the 16-bit grid),
+  writes the packets with `ElementaryFile` (WAV for little-endian PCM,
+  ADTS, a native FLAC stream, AC-3/E-AC-3/MP3/MP2/DTS/TrueHD/MLP back to
+  back; Ogg and MP4 later), decodes it with jellyfin-ffmpeg and judges
+  `RoundTrip::Lossless` (bit-exact) or `RoundTrip::Lossy` (against
+  jellyfin-ffmpeg's encoder for the codec, in Matroska, at the same bit
+  rate). `conformance_case::ffmpeg_decode` is shared.
+- jf-audio: `PcmEncoder` (ffmpeg's rounding and clipping; 24-bit as the
+  top bytes of s32), `open_encoder`, `EncoderFloor` with
+  `lossless_shortfall`/`lossy_shortfall` (1 dB margin, 10 % bit rate),
+  `test_signal`, `write_wav`/`write_float_wav` (module renamed
+  `wav_file`).
+- Tests: unit tests (PCM round trips, rounding and clipping, floors,
+  ADTS and FLAC files, the signal); jf-media `encoder_cases` (PCM
+  s16/s24 5.1/f32 bit-exact, jellyfin-ffmpeg's AC-3 encoder wrapped as
+  ours passes and fails at half the bit rate, 8-bit PCM fails, Opus
+  unsupported).

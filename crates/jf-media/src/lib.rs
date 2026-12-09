@@ -23,6 +23,8 @@ pub mod cpu_cores;
 pub mod decode_times;
 pub mod device_profile;
 pub mod down_mix_algorithm;
+pub mod elementary_file;
+pub mod encoder_case;
 pub mod encoder_preset;
 pub mod encoder_speeds;
 pub mod encoding_bitrates;
