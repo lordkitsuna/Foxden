@@ -149,12 +149,12 @@ clients see, what the tests check), never its C# *structure*.
 | Layer | Crates | May depend on |
 |---|---|---|
 | L0 | `jf-model` (wire DTOs), `jf-core` (domain types, ids, errors, config, traits) | nothing internal; no axum, sqlx or tokio-runtime code in either |
-| L1 | `jf-naming`, `jf-probe`, `jf-images`, `jf-audio` (pure/leaf); `jf-placebo-sys` (FFI, no internal deps); `jf-gpu` | `jf-core`; `jf-gpu` also `jf-placebo-sys` |
+| L1 | `jf-naming`, `jf-probe`, `jf-images`, `jf-audio` (pure/leaf); `jf-placebo-sys` (FFI, no internal deps); `jf-gpu`; `jf-ass` (ASS rendering, no internal deps) | `jf-core`; `jf-gpu` also `jf-placebo-sys` |
 | L2 | `jf-db` | `jf-core` |
 | L3 | `jf-auth`, `jf-library`, `jf-media`, `jf-providers` (services) | L0–L2, and earlier L3 crates in this order: auth → library → media → providers |
 | L4 | `jf-api` (axum) | everything above |
 | L5 | `jf-server` (wiring only) | everything except jf-model |
-| web | `jf-web` | `jf-model` only (+ wasm crates) |
+| web | `jf-web` | `jf-model` and `jf-ass` (+ wasm crates) |
 
 - `jf-model` is used only by `jf-api` and `jf-web`. Services and the DB use
   domain types from `jf-core`; `jf-api/src/dto/` maps domain ↔ wire. This keeps
@@ -1562,8 +1562,7 @@ image. Tests use tiny clips only (the GPU also runs the main model).
     path: the subtitle track demuxed with the video, its canvas scaled
     to the output as Jellyfin's graph does, each frame drawn with the
     bitmaps showing at its time; sidecar `.sup`/`.sub` files after.
-  - P16.10e Text subtitles through the P17.6 renderer, once its
-    library is chosen (cosmic-text + tiny-skia or `rassa`).
+  - P16.10e Text subtitles through the P17.6 renderer (ADR 0058).
 - P16.11 Moved to Phase 19 (2026-12-09): trickplay and chapter images do
   not exist before then, so their GPU frame source is built with them.
 
@@ -1625,20 +1624,23 @@ TrueHD decoder, gated on the harness like every other codec.
   - P17.4b Opus with `opus-pure`, already the decoder (it encodes too,
     so it is tried first), written to Ogg by its `OggOpusWriter`.
 - P17.5 AAC-LC encoder (`oxideav-aac`), gated on the harness.
-- P17.6 Text subtitle renderer (SRT/VTT/simple ASS) with `cosmic-text` +
-  `tiny-skia` → bitmaps for burn-in; evaluate `rassa` for full ASS later.
-  - Evaluation (2026-12-09, not yet decided or built): `rassa` 0.7.1, a
-    Rust port of libass with a libass-shaped API (image planes with
-    colour and position), rendered `/tmp/jfdemo/styled.ass`-style
-    scripts within a pixel of jellyfin-ffmpeg's `subtitles=` burn-in
-    (same glyph boxes, mean difference about 22/255 over lit pixels). On a
-    script using most override tags (moves, fades, karaoke, rotations,
-    `\t`, blur, clips) it lit about the same pixels as libass but differed
-    more (mean 57-74/255 over lit pixels); which tags differ was not
-    looked into. It links system FreeType and fontconfig
-    (`freetype-rs`, `yeslogic-fontconfig-sys`), present on Ubuntu and
-    Arch. Using it would cover full ASS at once; the cost is two C
-    libraries and a young crate.
+- P17.6 Text subtitle renderer for burn-in (ADR 0058: cosmic-text +
+  tiny-skia over the ASS model jf-web already has; `rassa` was evaluated
+  and not taken). Split:
+  - P17.6a New L1 crate `jf-ass`: jf-web's browser-independent ASS code
+    (script, override tags, styled text, animation, layout, collisions,
+    transforms, colours, font names) moves there unchanged with its
+    tests; jf-web depends on it.
+  - P17.6b `jf-ass` raster backend (feature `raster`): fonts from the
+    system (fontdb) and the video's attachments, `TextMeasure` and the
+    drawing of runs (fill, outline, shadow, BorderStyle 3 boxes, blur,
+    clips, transforms) with cosmic-text and tiny-skia into RGBA bitmaps
+    for a moment of the script; checked against jellyfin-ffmpeg's
+    `subtitles=` burn-in as ADR 0036 checked the browser (glyph
+    placement, mean difference).
+  - P17.6c SRT, WebVTT and mov_text become ASS events as ffmpeg's text
+    decoders make them (its default style and play resolution), so
+    every text format renders through one path.
 
 - P17.7 Native audio transcode path in the backend chain (decode → resample
   → encode → packager), replacing ffmpeg for audio-only jobs. Includes the

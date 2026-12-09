@@ -2141,6 +2141,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "jf-ass"
+version = "0.1.0"
+
+[[package]]
 name = "jf-audio"
 version = "0.1.0"
 dependencies = [
@@ -2377,6 +2381,7 @@ dependencies = [
  "form_urlencoded",
  "futures-util",
  "hydration_context",
+ "jf-ass",
  "jf-model",
  "leptos",
  "serde",

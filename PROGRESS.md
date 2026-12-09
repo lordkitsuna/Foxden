@@ -825,12 +825,16 @@ still burnt in by ffmpeg (the GPU path declines them).
 The Vulkan H.264 encode on RADV damages the first macroblock of some P
 pictures, deterministically, depending on content and QP (H.264 only;
 docs/pitfalls.md): P16.9d, reduced to a four-frame raw-input case for a
-Mesa report.
+Mesa report, which the user has filed.
+The ASS model (script, override tags, layout) is in the L1 crate
+`jf-ass`, shared by the web client and, from P17.6b, burn-in (ADR 0058:
+cosmic-text + tiny-skia).
 
 ## Next
-P17.6 (text subtitle renderer): the user left the library choice to us
-(performance and maintainability); the `rassa` evaluation is in PLAN.md
-under P17.6. Then P16.10e (text subtitles on the GPU path) and P17.7.
+P17.6b: the `jf-ass` raster backend (cosmic-text + tiny-skia, feature
+`raster`), checked against jellyfin-ffmpeg's `subtitles=` burn-in; then
+P17.6c (SRT, WebVTT, mov_text as ASS), P16.10e (text subtitles on the
+GPU path) and P17.7.
 Phase 16 is otherwise done: P16.9d (the H.264 damaged block) is
 reported to Mesa by the user, and P16.11 moved to Phase 19.
 Phase 16 runs on the user's Arch Linux laptop (AMD

@@ -16,18 +16,18 @@ use web_sys::HtmlCanvasElement;
 use web_sys::js_sys::Reflect;
 use web_sys::wasm_bindgen::JsValue;
 
-use crate::ass_color::AssColor;
-use crate::ass_layout::EventLayout;
-use crate::ass_layout::Line;
-use crate::ass_layout::Piece;
-use crate::ass_layout::Scale;
-use crate::ass_layout::TextMeasure;
-use crate::ass_tags::ColorSlot;
-use crate::ass_tags::Point;
-use crate::ass_text::RunStyle;
-use crate::ass_text::StyledEvent;
-use crate::ass_text::TextItem;
-use crate::ass_transform::Affine;
+use jf_ass::Affine;
+use jf_ass::AssColor;
+use jf_ass::ColorSlot;
+use jf_ass::EventLayout;
+use jf_ass::Line;
+use jf_ass::Piece;
+use jf_ass::Point;
+use jf_ass::RunStyle;
+use jf_ass::Scale;
+use jf_ass::StyledEvent;
+use jf_ass::TextItem;
+use jf_ass::TextMeasure;
 
 /// The size fonts are measured at.
 const MEASURE_SIZE: f64 = 100.0;

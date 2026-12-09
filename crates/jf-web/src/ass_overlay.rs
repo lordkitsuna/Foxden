@@ -32,17 +32,18 @@ use web_sys::wasm_bindgen::JsCast;
 use web_sys::wasm_bindgen::JsValue;
 use web_sys::wasm_bindgen::closure::Closure;
 
+use jf_ass::AssScript;
+use jf_ass::Candidate;
+use jf_ass::Direction;
+use jf_ass::EventLayout;
+use jf_ass::Placement;
+use jf_ass::Point;
+use jf_ass::Scale;
+use jf_ass::StyledEvent;
+use jf_ass::ass_collisions;
+use jf_ass::ass_fonts;
+
 use crate::ass_canvas::AssCanvas;
-use crate::ass_collisions;
-use crate::ass_collisions::Candidate;
-use crate::ass_collisions::Direction;
-use crate::ass_fonts;
-use crate::ass_layout::EventLayout;
-use crate::ass_layout::Scale;
-use crate::ass_script::AssScript;
-use crate::ass_tags::Point;
-use crate::ass_text::Placement;
-use crate::ass_text::StyledEvent;
 
 /// How long fonts may take before the subtitles start without them
 /// (ADR 0021's wait for the first frame).

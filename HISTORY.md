@@ -4926,3 +4926,15 @@ commit hashes here; `git log --oneline` has them.
   entry's finding was wrong): the encoder predicts the top 16x8 of
   macroblock (0,0) as black. Reduced to four raw 128x192 frames at
   constant QP; docs/pitfalls.md corrected.
+
+## P17.6a jf-ass crate (ADR 0058)
+- Text burn-in will draw with cosmic-text + tiny-skia over the ASS model
+  the web client already had (ADR 0058, user left the choice to us);
+  `rassa` was not taken (young, single author, two C libraries).
+- New L1 crate `jf-ass` (no internal dependencies): jf-web's
+  browser-independent ASS modules (script, tags, styled text,
+  animation, layout, collisions, transforms, colours, font names) moved
+  there unchanged with their tests; jf-web depends on it. Layer table
+  (PLAN 3.1, `xtask check-layers`) updated.
+- PLAN: P16.11 (trickplay, chapter images) moved to Phase 19 (user
+  decision); P17.6 split into a-c.

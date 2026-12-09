@@ -1,0 +1,10 @@
+[package]
+name = "jf-ass"
+description = "ASS/SSA subtitles: the script, override tags, styled text and layout shared by the web client and burn-in (L1, ADR 0058)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true

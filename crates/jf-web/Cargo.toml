@@ -36,6 +36,8 @@ hydrate = [
 [dependencies]
 leptos = { workspace = true, features = ["islands"] }
 jf-model = { path = "../jf-model", optional = true }
+# The ASS model, shared with burn-in (ADR 0058).
+jf-ass = { path = "../jf-ass" }
 axum = { workspace = true, optional = true }
 chrono = { workspace = true, optional = true }
 console_error_panic_hook = { workspace = true, optional = true }
