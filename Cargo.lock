@@ -2371,6 +2371,7 @@ dependencies = [
  "chardetng",
  "chrono",
  "encoding_rs",
+ "jf-ass",
  "jf-audio",
  "jf-core",
  "jf-gpu",
