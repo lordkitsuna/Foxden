@@ -815,20 +815,22 @@ of the device's alignment; jf-media's GPU path writes it to fMP4
 (`av01`/`av1C`) when the job's output codec is `av1`, the backend
 declining sizes the device would pad (1080p on RADV).
 
-The GPU path declines jobs burning subtitles in (ffmpeg burns them)
-until P16.10 draws them. P16.10a-b decode PGS and VobSub
-natively (`subtitles::pgs_decoder`, `subtitles::vobsub_decoder`, ADR
-0057) into placed RGBA bitmaps with ffmpeg's display times. P16.10c
-lets `PlaceboStage::render` draw uploaded RGBA images (`OverlayImage`,
-`Overlay`) over the frame in the target's colours, as jellyfin-ffmpeg's
-`overlay` does; `render` takes a `SourcePicture`.
+The GPU path burns embedded PGS and VobSub subtitles in (P16.10a-d,
+ADR 0057): native decoders (`subtitles::pgs_decoder`,
+`subtitles::vobsub_decoder`), `SubtitleTimeline` with ffmpeg's
+`sub2video` timing, Jellyfin's canvas scaling (`SubtitleScaling`), and
+libplacebo overlays in the stage (`PlaceboStage::upload_overlay`,
+`Overlay`). Text subtitles, sidecar picture files and DVB subtitles are
+still burnt in by ffmpeg (the GPU path declines them).
+The Vulkan H.264 encode sometimes damages a 16x8 block on RADV
+(docs/pitfalls.md): open as P16.9d.
 
 ## Next
-P16.10d: burn embedded PGS and VobSub tracks in on the GPU path (the
-subtitle track demuxed with the video, its canvas scaled to the output
-as Jellyfin's graph does, sub2video timing), compared with the ffmpeg
-path. P16.10e (text) waits on the
-P17.6 renderer choice.
+P16.9d: the H.264 encode's damaged block (reproducer in
+docs/pitfalls.md). Then P16.11 (trickplay and chapter images from
+GPU-decoded frames). P16.10e (text subtitles on the GPU path) waits on
+the P17.6 renderer choice (cosmic-text + tiny-skia or `rassa`), a
+question for the user.
 Phase 16 runs on the user's Arch Linux laptop (AMD
 APU) in a terminal session there (one session at a time on `main`;
 docs/dev-environment.md, "Laptop").

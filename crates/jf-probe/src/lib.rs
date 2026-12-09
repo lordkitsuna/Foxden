@@ -78,6 +78,7 @@ pub use probe_result::SideData;
 pub use probe_result::StreamInfo;
 pub use probe_result::seconds_text;
 pub use rational::Rational;
+pub use rational::rescale;
 pub use raw_tags::ApeItem;
 pub use raw_tags::Id3v2Frame;
 pub use raw_tags::MatroskaSimpleTag;

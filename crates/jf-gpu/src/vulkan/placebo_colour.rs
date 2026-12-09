@@ -9,15 +9,18 @@ use crate::video_colour::VideoColour;
 use crate::vulkan::picture_format::PictureFormat;
 
 /// The matrix and range; the bit encoding of `format`
-/// (NV12 8-bit, P010 10 bits in 16). An unknown matrix is left
-/// for libplacebo to guess from the picture size.
+/// (NV12 8-bit, P010 10 bits in 16). An unknown matrix is BT.601,
+/// as swscale (and so ffmpeg's `overlay`) takes it at any size.
 pub(crate) fn repr(colour: VideoColour, format: PictureFormat) -> ffi::pl_color_repr {
     let sys = match colour.matrix.0 {
         1 => ffi::pl_color_system::PL_COLOR_SYSTEM_BT_709,
         5 | 6 => ffi::pl_color_system::PL_COLOR_SYSTEM_BT_601,
         7 => ffi::pl_color_system::PL_COLOR_SYSTEM_SMPTE_240M,
         9 => ffi::pl_color_system::PL_COLOR_SYSTEM_BT_2020_NC,
-        _ => ffi::pl_color_system::PL_COLOR_SYSTEM_UNKNOWN,
+        // Unspecified (or unknown) as swscale takes it: libplacebo would
+        // leave an unknown system unconverted, drawing overlays' RGB
+        // into the YCbCr planes as it is.
+        _ => ffi::pl_color_system::PL_COLOR_SYSTEM_BT_601,
     };
     let levels = if colour.full_range {
         ffi::pl_color_levels::PL_COLOR_LEVELS_FULL

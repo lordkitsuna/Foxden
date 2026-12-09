@@ -21,6 +21,7 @@ pub mod subtitle_error;
 pub mod subtitle_extraction;
 pub mod subtitle_parser;
 pub mod subtitle_picture;
+pub mod subtitle_timeline;
 pub mod subtitle_track;
 pub mod subtitle_writer;
 pub mod sup_muxer;

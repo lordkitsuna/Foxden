@@ -106,3 +106,43 @@ Checked by `placebo_stage::overlays_are_drawn_in_the_target_colours`
 (jf-gpu): an opaque red overlay gives those BT.709 values within 1, a
 half-alpha white one stretched from 2x2 blends luma within 2 of the
 YCbCr mix, and the picture outside is untouched.
+
+## Burn-in on the GPU path (P16.10d)
+
+`GpuTranscode::check` takes jobs burning an embedded PGS or VobSub
+track in (`PictureSubtitleCodec`) when Jellyfin's graph would draw it
+(a known output size); text subtitles, sidecar picture files and other
+picture codecs (DVB) stay with ffmpeg.
+
+- Placement: `SubtitleScaling` is Jellyfin's
+  `GetGraphicalSubPreProcessFilters` rule, now shared by the ffmpeg
+  arguments (`filters()`) and the GPU (`place()`): a canvas of the
+  output's shape (within 0.01) is stretched to the output size
+  (`GetFixedOutputSize`); another is scaled to the output height
+  (`scale=-1`: `av_rescale`), then centred by `pad` (truncated) or
+  `crop` (`lrint`), both offsets made even because the chain runs in
+  yuva420p, the overlay's input. Bitmaps not inside the canvas are
+  skipped, as `sub2video` skips them. The canvas is the subtitle
+  stream's probed size, or the video's.
+- Timing: `SubtitleTimeline` feeds each segment's subtitle packets
+  (read alongside the video, `SideStream`, not ending the read) to one
+  decoder in file order, skipping packets already fed, and keeps the
+  pictures with their `sub2video` times in microseconds
+  (`av_rescale_q`). A video frame shows the last picture starting at or
+  before its time, unless that picture's end is less than the frame's
+  time less 1 µs, or it has no bitmaps. Pictures replaced more than
+  two minutes before the segment asked for are dropped; asking for a
+  time before what is kept starts the decoder again there, as ffmpeg
+  starts again after a seek (a subtitle shown from before then is not
+  drawn until the next).
+- Each picture's bitmaps are uploaded once (`OverlayImage`) and drawn
+  on every frame it shows.
+
+Checked by `gpu_burn_in` (jf-media): Matroska files of x264 video
+(256x192) and the clean PGS script on a 640x480 canvas (stretched) and
+a 1920x1080 one (scaled and cropped), cut into one-second segments on
+the GPU (HEVC output) and compared with jellyfin-ffmpeg running the
+same filters and `overlay` on the same file: every frame within 40 dB,
+ours within a few levels of ffmpeg's on the samples its subtitle
+changes, and almost no sample far from ffmpeg's (a missing or extra
+subtitle fails).

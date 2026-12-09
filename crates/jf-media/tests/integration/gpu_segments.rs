@@ -232,8 +232,15 @@ fn setup(source: Clip) -> Option<Setup> {
 
 impl Setup {
     fn open(&self) -> GpuTranscode {
-        GpuTranscode::open(&self.clip, &self.probe, &STREAMS, self.encode, &self.device)
-            .expect("the GPU takes the clip")
+        GpuTranscode::open(
+            &self.clip,
+            &self.probe,
+            &STREAMS,
+            self.encode,
+            None,
+            &self.device,
+        )
+        .expect("the GPU takes the clip")
     }
 
     /// Writes `data` to a file named after the clip, the output codec and

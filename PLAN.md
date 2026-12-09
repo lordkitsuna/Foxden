@@ -1527,7 +1527,7 @@ image. Tests use tiny clips only (the GPU also runs the main model).
     - P16.8d2 AV1 film grain applied by the libplacebo stage from the
       frame's parameters (the decoder gives the reconstruction, ADR
       0052).
-- P16.9 HEVC encode; AV1 encode where the device supports it. (a-c)
+- P16.9 HEVC encode; AV1 encode where the device supports it. (a-d)
   - P16.9a HEVC (Main) encode in jf-gpu: the encode pieces made
     codec-generic (settings, limits, rate control, session parameters),
     VPS/SPS/PPS from the device's block sizes, P pictures with one
@@ -1539,6 +1539,10 @@ image. Tests use tiny clips only (the GPU also runs the main model).
     `Av1Encoder` (frames coded at the picture size only when it is whole
     blocks of the device's alignment), c2 jf-media AV1 output (fMP4
     `av01`/`av1C`).
+  - P16.9d The H.264 encode's damaged block (docs/pitfalls.md, "Vulkan
+    H.264 encode"): find whether our encode parameters or RADV cause
+    it, fix or work around it, and check H.264 output pictures against
+    their inputs block by block.
 - P16.10 Subtitle overlay: PGS/VobSub bitmaps and our text renderer (P17.6)
   through libplacebo overlays. Until a part lands, `GpuTranscode::check`
   declines jobs burning that subtitle in, so ffmpeg burns it. (a-e)

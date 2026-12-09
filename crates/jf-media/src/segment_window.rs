@@ -31,6 +31,24 @@ impl SegmentWindow {
     }
 }
 
+/// A stream read alongside the tracks (a subtitle burnt in): every
+/// packet of it read while the tracks' packets are, whatever its time.
+#[derive(Debug)]
+pub struct SideStream {
+    pub stream: usize,
+    pub packets: Vec<Packet>,
+}
+
+impl SideStream {
+    #[must_use]
+    pub fn new(stream: usize) -> Self {
+        Self {
+            stream,
+            packets: Vec::new(),
+        }
+    }
+}
+
 /// A track's packets in a segment and the first one after it.
 #[derive(Debug, Default)]
 pub struct Collected {
@@ -70,15 +88,23 @@ pub enum VideoCut {
     Decode,
 }
 
-/// Reads each track's packets in `window`, and the first one past it.
+/// Reads each track's packets in `window`, and the first one past it;
+/// `side` gets its stream's packets read meanwhile.
 pub fn collect(
     demuxer: &mut SourceDemuxer,
     tracks: &[RemuxTrack],
     window: SegmentWindow,
     cut: VideoCut,
+    mut side: Option<&mut SideStream>,
 ) -> Result<Vec<Collected>, RemuxError> {
     let mut collected: Vec<Collected> = tracks.iter().map(|_| Collected::default()).collect();
     while let Some(packet) = demuxer.next_packet()? {
+        if let Some(side) = side.as_deref_mut()
+            && side.stream == packet.stream_index
+        {
+            side.packets.push(packet);
+            continue;
+        }
         let Some(position) = tracks
             .iter()
             .position(|track| track.stream == packet.stream_index)

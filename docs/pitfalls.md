@@ -1438,3 +1438,17 @@ SQL were never affected.
 - x264 at small sizes with `+ildct+ilme` codes MBAFF frames
   (`frame_mbs_only_flag` 0) rather than field pictures; the interlaced
   fixture checks the decline on the SPS.
+- libplacebo leaves a frame whose colour system is unknown unconverted:
+  between two such frames the picture passes through untouched, but
+  target overlays are drawn as RGB straight into the YCbCr planes (an
+  orange came out as Y 224, Cb 187, Cr 27). `pl_frames_infer` keeps the
+  system unknown. `placebo_colour::repr` takes unspecified matrices as
+  BT.601, as swscale does (and ffmpeg's `overlay` with it, at any size).
+- Vulkan H.264 encode on RADV (Mesa 26.3) sometimes damages
+  one 16x8 block at the top-left of a P picture: the bitstream is valid
+  (ffmpeg decodes it without errors), the rendered input read back
+  just before the encode is right, HEVC from the same input is clean.
+  It depends on the content and on timing (another GPU process running
+  makes it come and go). Reproducer: `gpu_burn_in` with
+  `GpuOutputCodec::H264` and no `SubtitleBurnIn`, the 1920x1080 canvas
+  case, frame 19 (the last of segment 1) at 38 dB. Open: PLAN P16.9d.

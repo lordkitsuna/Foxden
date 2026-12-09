@@ -195,10 +195,11 @@ fn in_rect(x: usize, y: usize, rect: [usize; 4], grow: isize) -> bool {
     x >= left - grow && x < left + width + grow && y >= top - grow && y < top + height + grow
 }
 
-#[test]
-fn overlays_are_drawn_in_the_target_colours() {
-    // Opaque red over (8, 8) 32x16; white at half alpha, a 2x2 image
-    // stretched over (48, 24) 40x32 (the picture is 96x64).
+/// Draws an opaque `colour` over (8, 8) 32x16 and white at half alpha,
+/// a 2x2 image stretched over (48, 24) 40x32 (the picture is 96x64), on
+/// pictures rendered from and to `video` colours; the opaque overlay
+/// must come out as `expected` (Y, Cb, Cr) within 1.
+fn check_overlays(video: VideoColour, colour: [u8; 4], expected: [u8; 3]) {
     let red_rect = [8, 8, 32, 16];
     let white_rect = [48, 24, 40, 32];
     let overlay = |rect: [usize; 4], side: u32, rgba: [u8; 4]| {
@@ -215,10 +216,10 @@ fn overlays_are_drawn_in_the_target_colours() {
     };
     let rendering = Rendering {
         size: |visible| (visible.width, visible.height),
-        colour: VideoColour::BT709,
-        target_colour: VideoColour::BT709,
+        colour: video,
+        target_colour: video,
         overlays: vec![
-            overlay(red_rect, 4, [255, 0, 0, 255]),
+            overlay(red_rect, 4, colour),
             overlay(white_rect, 2, [255, 255, 255, 128]),
         ],
     };
@@ -229,8 +230,10 @@ fn overlays_are_drawn_in_the_target_colours() {
             let (x, y) = (index % width, index / width);
             let under = frame.luma[index];
             if in_rect(x, y, red_rect, -1) {
-                // Red in BT.709 limited range: Y 63.
-                assert!(sample.abs_diff(63) <= 1, "red luma {sample} at {x}, {y}");
+                assert!(
+                    sample.abs_diff(expected[0]) <= 1,
+                    "overlay luma {sample} at {x}, {y}"
+                );
             } else if in_rect(x, y, white_rect, -1) {
                 // White (235) at 128/255 over the picture.
                 let expected = 235.0 * alpha + f64::from(under) * (1.0 - alpha);
@@ -245,19 +248,38 @@ fn overlays_are_drawn_in_the_target_colours() {
                 );
             }
         }
-        // Red's Cb 102 and Cr 240 inside its chroma rectangle.
+        // The overlay's chroma inside its chroma rectangle.
         let [left, top, red_width, red_height] = red_rect.map(|value| value / 2);
         for row in top + 1..top + red_height - 1 {
             for column in left + 1..left + red_width - 1 {
                 let at = (row * width / 2 + column) * 2;
                 let (cb, cr) = (actual.chroma[at], actual.chroma[at + 1]);
                 assert!(
-                    cb.abs_diff(102) <= 1 && cr.abs_diff(240) <= 1,
-                    "red chroma {cb}, {cr} at {column}, {row}"
+                    cb.abs_diff(expected[1]) <= 1 && cr.abs_diff(expected[2]) <= 1,
+                    "overlay chroma {cb}, {cr} at {column}, {row}"
                 );
             }
         }
     });
+}
+
+#[test]
+fn overlays_are_drawn_in_the_target_colours() {
+    // Red in BT.709 limited range.
+    check_overlays(VideoColour::BT709, [255, 0, 0, 255], [63, 102, 240]);
+}
+
+#[test]
+fn overlays_on_unspecified_colours_take_the_guessed_matrix() {
+    // libplacebo guesses BT.601 for this standard definition picture, as
+    // ffmpeg's overlay converts for unspecified video: orange as BT.601.
+    let unspecified = VideoColour {
+        primaries: ColourPrimaries(2),
+        transfer: TransferCharacteristics(2),
+        matrix: MatrixCoefficients(2),
+        full_range: false,
+    };
+    check_overlays(unspecified, [242, 199, 13, 255], [180, 40, 160]);
 }
 
 /// A 2x2 box average of a plane of `width` columns of `components`

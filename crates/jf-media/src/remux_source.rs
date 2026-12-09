@@ -5,6 +5,7 @@
 
 use std::path::Path;
 
+use jf_probe::DemuxStream;
 use jf_probe::Packet;
 use jf_probe::ProbeResult;
 
@@ -23,6 +24,7 @@ use crate::segment_plan::SegmentPlan;
 use crate::segment_window;
 use crate::segment_window::Collected;
 use crate::segment_window::SegmentWindow;
+use crate::segment_window::SideStream;
 use crate::segment_window::TimedSample;
 use crate::segment_window::VideoCut;
 use crate::source_demuxer::SourceDemuxer;
@@ -193,6 +195,15 @@ impl RemuxSource {
         )
     }
 
+    /// The demuxer's description of ffprobe stream `index`.
+    #[must_use]
+    pub fn demux_stream(&self, index: usize) -> Option<&DemuxStream> {
+        self.demuxer
+            .streams()
+            .iter()
+            .find(|stream| stream.index == index)
+    }
+
     /// The packaged tracks.
     #[must_use]
     pub fn tracks(&self) -> &[RemuxTrack] {
@@ -237,7 +248,7 @@ impl RemuxSource {
     }
 
     fn read_window(&mut self, window: SegmentWindow) -> Result<Vec<Vec<TimedSample>>, RemuxError> {
-        let collected = self.read_packets(window, VideoCut::Keyframe)?;
+        let collected = self.read_packets(window, VideoCut::Keyframe, None)?;
         Ok(self
             .tracks
             .iter()
@@ -247,7 +258,8 @@ impl RemuxSource {
     }
 
     /// Each track's packets for `window`, read from a little before its
-    /// start (the lead track's keyframe there), video cut as `cut` says.
+    /// start (the lead track's keyframe there), video cut as `cut` says;
+    /// `side` gets its stream's packets read meanwhile.
     ///
     /// # Errors
     /// Reading fails.
@@ -255,13 +267,14 @@ impl RemuxSource {
         &mut self,
         window: SegmentWindow,
         cut: VideoCut,
+        side: Option<&mut SideStream>,
     ) -> Result<Vec<Collected>, RemuxError> {
         let lead = &self.tracks[0];
         let seek_to = window.start.map_or(0, |start| {
             lead.time_of_ticks(start - SEEK_MARGIN_TICKS).max(0)
         });
         self.demuxer.seek(lead.stream, seek_to)?;
-        segment_window::collect(&mut self.demuxer, &self.tracks, window, cut)
+        segment_window::collect(&mut self.demuxer, &self.tracks, window, cut, side)
     }
 
     /// Media segment `index` of `plan`: video from the first keyframe at or

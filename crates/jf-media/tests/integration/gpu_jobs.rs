@@ -255,20 +255,35 @@ fn hevc_and_av1_output_are_taken_and_vp9_output_declined() {
     assert!(error.contains("vp9 video is not encoded"), "{error}");
 }
 
+/// A job burning in a subtitle of `codec` (from a sidecar file when
+/// `external`).
+fn burning(codec: &str, external: bool) -> EncodingJob {
+    let mut all = streams("h264", "aac");
+    let mut subtitle = MediaStream::new(2, MediaStreamType::Subtitle);
+    subtitle.codec = Some(codec.to_owned());
+    subtitle.is_external = external;
+    all.push(subtitle);
+    let job = job_of(all, |request| {
+        request.subtitle_stream_index = Some(2);
+        request.subtitle_method = SubtitleDeliveryMethod::Encode;
+    });
+    assert!(job.encodes_subtitle(), "{codec}: burnt in");
+    assert!(job.subtitle_stream.is_some(), "{codec}: selected");
+    job
+}
+
 #[test]
-fn burnt_in_subtitles_are_declined() {
-    for codec in ["pgssub", "subrip"] {
-        let mut all = streams("h264", "aac");
-        let mut subtitle = MediaStream::new(2, MediaStreamType::Subtitle);
-        subtitle.codec = Some(codec.to_owned());
-        all.push(subtitle);
-        let job = job_of(all, |request| {
-            request.subtitle_stream_index = Some(2);
-            request.subtitle_method = SubtitleDeliveryMethod::Encode;
-        });
-        assert!(job.encodes_subtitle(), "{codec}: burnt in");
-        assert!(job.subtitle_stream.is_some(), "{codec}: selected");
-        let error = GpuTranscode::check(&job).expect_err(codec);
+fn embedded_pgs_and_dvd_subtitles_are_burnt_in_others_declined() {
+    for codec in ["PGSSUB", "dvdsub"] {
+        assert_eq!(
+            GpuTranscode::check(&burning(codec, false)),
+            Ok(()),
+            "{codec}"
+        );
+    }
+    // Text (P16.10e), sidecar pictures and other picture codecs: ffmpeg.
+    for (codec, external) in [("subrip", false), ("PGSSUB", true), ("dvbsub", false)] {
+        let error = GpuTranscode::check(&burning(codec, external)).expect_err(codec);
         assert!(error.contains("subtitle"), "{codec}: {error}");
     }
 }

@@ -4893,3 +4893,22 @@ commit hashes here; `git log --oneline` has them.
   input's matrix (red over BT.709: 63/102/240; over BT.470BG:
   81/90/240) and blends in YUV.
 - Test `placebo_stage::overlays_are_drawn_in_the_target_colours`.
+
+## P16.10d Burn-in on the GPU path (jf-media)
+- `GpuTranscode` burns embedded PGS and VobSub tracks in
+  (`SubtitleBurnIn`, ADR 0057): `subtitles::subtitle_timeline::
+  SubtitleTimeline` keeps decoded pictures with ffmpeg's `sub2video`
+  times, fed from the packets each segment reads alongside the video
+  (`segment_window::SideStream`); each picture's bitmaps are uploaded
+  once and drawn as overlays.
+- `subtitle_scaling::SubtitleScaling` holds Jellyfin's canvas scaling
+  rule for both the ffmpeg filters and the GPU placement (pad and crop
+  offsets as ffmpeg 7.1's `scale_eval.c`, `vf_pad.c`, `vf_crop.c` round
+  them); `fixed_output_size` moved there from `video_arguments`.
+- jf-gpu: unspecified colour matrices are BT.601 for libplacebo (an
+  unknown system left overlays unconverted); `jf_probe::rescale` is
+  exported.
+- Test `gpu_burn_in` against jellyfin-ffmpeg running Jellyfin's graph;
+  `gpu_jobs` checks which subtitles the GPU path takes.
+- Found: the Vulkan H.264 encode sometimes damages a 16x8 block on RADV
+  (docs/pitfalls.md); P16.9d added to PLAN.

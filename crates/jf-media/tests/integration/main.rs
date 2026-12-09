@@ -10,6 +10,8 @@ mod decode_times;
 mod encoder_cases;
 mod ffmpeg_binary;
 #[cfg(feature = "gpu")]
+mod gpu_burn_in;
+#[cfg(feature = "gpu")]
 mod gpu_jobs;
 #[cfg(feature = "gpu")]
 mod gpu_segments;

@@ -18,6 +18,7 @@ use crate::encoding_job::EncodingJob;
 use crate::file_position;
 use crate::hdr_metadata_removal::HdrMetadataRemoval;
 use crate::subtitle_format;
+use crate::subtitle_scaling::SubtitleScaling;
 use crate::video_encoding_settings::DeinterlaceMethod;
 use crate::video_encoding_settings::VideoEncodingSettings;
 use crate::video_range;
@@ -414,31 +415,17 @@ impl VideoArguments<'_> {
         subtitle: &MediaStream,
         main: &[String],
     ) -> Vec<String> {
-        let request = &self.job.request;
-        let swap = video
-            .video
-            .rotation
-            .is_some_and(|rotation| rotation.abs() == 90);
-        let (width, height) = if swap {
-            (video.video.height, video.video.width)
-        } else {
-            (video.video.width, video.video.height)
-        };
-        let Some(scaling) = graphical_subtitle_scaling(
-            (width, height),
-            (subtitle.video.width, subtitle.video.height),
-            (request.width, request.height),
-            (request.max_width, request.max_height),
-        ) else {
+        let Some(scaling) = SubtitleScaling::for_job(self.job, video, subtitle) else {
             return Vec::new();
         };
         let streams = &self.job.media_source.streams;
         let position =
             |stream: &MediaStream| file_position::file_position(streams, stream.index).unwrap_or(0);
         let graph = format!(
-            "[{}:{}]{scaling}[sub];[0:{}]{}[main];[main][sub]overlay=eof_action=pass:repeatlast=0",
+            "[{}:{}]{}[sub];[0:{}]{}[main];[main][sub]overlay=eof_action=pass:repeatlast=0",
             u8::from(subtitle.is_external),
             position(subtitle),
+            scaling.filters(),
             position(video),
             main.join(",")
         );
@@ -649,60 +636,6 @@ impl VideoArguments<'_> {
     }
 }
 
-/// `GetGraphicalSubPreProcessFilters`: the subtitle picture scaled (and
-/// padded when its shape differs) to the output size, from the video's
-/// size, the subtitle's, and the requested size and ceilings; `None`
-/// when the output size is unknown.
-fn graphical_subtitle_scaling(
-    video: (Option<i32>, Option<i32>),
-    subtitle: (Option<i32>, Option<i32>),
-    requested: (Option<i32>, Option<i32>),
-    ceilings: (Option<i32>, Option<i32>),
-) -> Option<String> {
-    let (width, height) = fixed_output_size(video, requested, ceilings)?;
-    if width <= 0 || height <= 0 {
-        return None;
-    }
-    if let (Some(sub_width), Some(sub_height)) = subtitle
-        && sub_width > 0
-        && sub_height > 0
-    {
-        let video_ratio = f64::from(width) / f64::from(height);
-        let subtitle_ratio = f64::from(sub_width) / f64::from(sub_height);
-        if (video_ratio - subtitle_ratio).abs() < 0.01 {
-            return Some(format!("scale,scale={width}:{height}:fast_bilinear"));
-        }
-    }
-    Some(format!(
-        "scale,scale=-1:{height}:fast_bilinear,crop,pad=max({width}\\,iw):max({height}\\,ih):(ow-iw)/2:(oh-ih)/2:black@0,crop={width}:{height}"
-    ))
-}
-
-/// `GetFixedOutputSize`: the requested size, else the video's, held
-/// within the ceilings (and 4096) and made even.
-fn fixed_output_size(
-    video: (Option<i32>, Option<i32>),
-    requested: (Option<i32>, Option<i32>),
-    ceilings: (Option<i32>, Option<i32>),
-) -> Option<(i32, i32)> {
-    let input_width = video.0.or(requested.0)?;
-    let input_height = video.1.or(requested.1)?;
-    let mut width = requested.0.unwrap_or(input_width);
-    let mut height = requested.1.unwrap_or(input_height);
-    let max_width = ceilings.0.unwrap_or(width).min(4096);
-    let max_height = ceilings.1.unwrap_or(height).min(4096);
-    if width > max_width || height > max_height {
-        let scale = (f64::from(max_width) / f64::from(width))
-            .min(f64::from(max_height) / f64::from(height));
-        // `Convert.ToInt32` rounds half to even.
-        #[expect(clippy::cast_possible_truncation, reason = "sizes within 4096")]
-        let scaled = |value: i32| (f64::from(value) * scale).round_ties_even() as i32;
-        width = max_width.min(scaled(width));
-        height = max_height.min(scaled(height));
-    }
-    Some((2 * (width / 2), 2 * (height / 2)))
-}
-
 /// `EscapeSubtitleFilterPath` for a path handed to ffmpeg as one word:
 /// slashes for backslashes, `\:` for colons, `'\\\''` for quotes. Jellyfin
 /// also escapes double quotes, for its own command-line quoting, which a
@@ -840,64 +773,4 @@ pub fn normalize_transcoding_level(codec: &str, level: &str) -> Option<String> {
         _ => level.to_owned(),
     };
     Some(normalized)
-}
-
-#[cfg(test)]
-mod tests {
-
-    #[test]
-    fn picture_subtitle_scaling() {
-        assert_eq!(
-            super::graphical_subtitle_scaling(
-                (Some(3840), Some(2160)),
-                (Some(1920), Some(1080)),
-                (None, None),
-                (Some(1920), None)
-            )
-            .as_deref(),
-            Some("scale,scale=1920:1080:fast_bilinear"),
-            "a 1080p PGS on 2160p video scaled to the 1080p output"
-        );
-        assert_eq!(
-            super::graphical_subtitle_scaling(
-                (Some(1440), Some(1080)),
-                (Some(1920), Some(1080)),
-                (None, None),
-                (None, None)
-            )
-            .as_deref(),
-            Some(
-                "scale,scale=-1:1080:fast_bilinear,crop,pad=max(1440\\,iw):max(1080\\,ih):(ow-iw)/2:(oh-ih)/2:black@0,crop=1440:1080"
-            ),
-            "another shape is padded and cropped"
-        );
-        assert_eq!(
-            super::graphical_subtitle_scaling(
-                (None, None),
-                (None, None),
-                (None, None),
-                (None, None)
-            ),
-            None,
-            "no size, no overlay (Jellyfin then draws nothing)"
-        );
-    }
-
-    #[test]
-    fn output_sizes() {
-        assert_eq!(
-            super::fixed_output_size((Some(1921), Some(1081)), (None, None), (None, None)),
-            Some((1920, 1080))
-        );
-        assert_eq!(
-            super::fixed_output_size((Some(7680), Some(4320)), (None, None), (None, None)),
-            Some((4096, 2304)),
-            "never past 4096"
-        );
-        assert_eq!(
-            super::fixed_output_size((Some(1920), Some(1080)), (Some(1280), None), (None, None)),
-            Some((1280, 1080)),
-            "a requested width alone keeps the height, as in Jellyfin"
-        );
-    }
 }
