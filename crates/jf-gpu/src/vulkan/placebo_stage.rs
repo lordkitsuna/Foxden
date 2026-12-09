@@ -11,21 +11,22 @@ use parking_lot::Mutex;
 use vulkanalia::vk;
 use vulkanalia::vk::Handle;
 
-use crate::film_grain::FilmGrain;
 use crate::gpu_error::GpuError;
 use crate::nv12_frame::VisibleRect;
 use crate::picture_colour::PictureColour;
 use crate::tone_map_algorithm::ToneMapAlgorithm;
 use crate::video_colour::VideoColour;
 use crate::vulkan::av1_encoder::Av1Encoder;
-use crate::vulkan::decoded_image::DecodedImage;
 use crate::vulkan::h264_encoder::H264Encoder;
 use crate::vulkan::hevc_encoder::HevcEncoder;
+use crate::vulkan::overlay::Overlay;
+use crate::vulkan::overlay_image::OverlayImage;
 use crate::vulkan::picture_format::PictureFormat;
 use crate::vulkan::placebo_colour;
 use crate::vulkan::placebo_film_grain;
 use crate::vulkan::scaled_frame::FrameSpec;
 use crate::vulkan::scaled_frame::ScaledFrame;
+use crate::vulkan::source_picture::SourcePicture;
 use crate::vulkan::timeline_semaphore::TimelineSemaphore;
 use crate::vulkan::video_device::VideoDevice;
 
@@ -175,30 +176,53 @@ impl<'device> PlaceboStage<'device> {
         ScaledFrame::new(self, &encoder.frame_spec())
     }
 
-    /// Renders the `visible` part of the decoded picture `image`, in
-    /// `colour`, onto all of `target` in `target_colour`: scaled, its
-    /// colours converted (libplacebo's default quality, dithered; HDR
-    /// tone mapped as `set_tone_mapping` says), `film_grain` added.
+    /// Uploads an RGBA image (straight alpha) to draw over frames with
+    /// `render`.
+    ///
+    /// # Errors
+    /// The size is zero or does not match `rgba`, or libplacebo fails.
+    pub fn upload_overlay(
+        &self,
+        width: u32,
+        height: u32,
+        rgba: &[u8],
+    ) -> Result<OverlayImage<'_>, GpuError> {
+        OverlayImage::upload(self.gpu.gpu(), width, height, rgba)
+    }
+
+    /// Renders the visible part of `picture` onto all of `target` in
+    /// `target_colour`: scaled, its colours converted (libplacebo's
+    /// default quality, dithered; HDR tone mapped as `set_tone_mapping`
+    /// says), its film grain added; then `overlays` drawn over it in
+    /// order, blended by their alpha in the target's colours (their RGB
+    /// values taken as the target's, as ffmpeg's `overlay` takes them).
     ///
     /// # Errors
     /// libplacebo fails (it logs why), or a Vulkan call fails.
     pub fn render(
         &self,
-        image: &DecodedImage<'_>,
-        visible: VisibleRect,
-        colour: PictureColour,
-        film_grain: Option<&FilmGrain>,
+        picture: &SourcePicture<'_>,
         target: &mut ScaledFrame<'_>,
         target_colour: VideoColour,
+        overlays: &[Overlay<'_>],
     ) -> Result<(), GpuError> {
-        let source = &image.source;
+        let source = &picture.image.source;
         let source_texture = self.wrap(source)?;
-        let mut source_frame = frame(source_texture, source.format, colour, rect(visible));
-        if let Some(grain) = film_grain {
+        let mut source_frame = frame(
+            source_texture,
+            source.format,
+            picture.colour,
+            rect(picture.visible),
+        );
+        if let Some(grain) = picture.film_grain {
             source_frame.film_grain = placebo_film_grain::data(grain);
         }
-        let result =
-            self.render_wrapped(source, source_texture, &source_frame, target, target_colour);
+        let target_render = TargetRender {
+            frame: target,
+            colour: target_colour,
+            overlays,
+        };
+        let result = self.render_wrapped(source, source_texture, &source_frame, target_render);
         let mut texture = source_texture;
         // SAFETY: the GPU is done with the texture: `render_wrapped`
         // waited for the semaphore or, on any failure after the release,
@@ -213,9 +237,13 @@ impl<'device> PlaceboStage<'device> {
         source: &SourceImage,
         source_texture: ffi::pl_tex,
         source_frame: &ffi::pl_frame,
-        target: &mut ScaledFrame<'_>,
-        target_colour: VideoColour,
+        target_render: TargetRender<'_, '_, '_>,
     ) -> Result<(), GpuError> {
+        let TargetRender {
+            frame: target,
+            colour: target_colour,
+            overlays,
+        } = target_render;
         if !target.is_held() {
             return Err(GpuError::Placebo {
                 call: "pl_vulkan_hold_ex",
@@ -227,21 +255,18 @@ impl<'device> PlaceboStage<'device> {
         let algorithm = self.tone_mapping.get();
         let colour_map = colour_map_params(algorithm);
         let params = render_params(&colour_map);
-        let target_extent = target.visible();
-        let target_frame = frame(
-            target.texture(),
-            PictureFormat::Nv12,
-            PictureColour::from(target_colour),
-            ffi::pl_rect2df {
-                x0: 0.0,
-                y0: 0.0,
-                x1: as_float(target_extent.width),
-                y1: as_float(target_extent.height),
-            },
-        );
+        let mut target_frame = target_frame(target, target_colour);
+        let parts = overlay_parts(overlays);
+        let placebo_overlays = placebo_overlays(overlays, &parts, target_frame.color);
+        if !placebo_overlays.is_empty() {
+            target_frame.overlays = placebo_overlays.as_ptr();
+            target_frame.num_overlays = i32::try_from(placebo_overlays.len())
+                .map_err(|_| GpuError::NotSupported("that many overlays".to_owned()))?;
+        }
         let renderer = self.gpu.renderer();
-        // SAFETY: both frames name live textures of this GPU; `params`
-        // and the colour map parameters it points to live for the call.
+        // SAFETY: both frames name live textures of this GPU, as do the
+        // overlays, whose parts live for the call; `params` and the colour
+        // map parameters it points to live for the call.
         let rendered = unsafe {
             ffi::pl_render_image(
                 renderer,
@@ -357,6 +382,79 @@ impl Drop for PlaceboStage<'_> {
         // run past the semaphore.
         unsafe { ffi::pl_gpu_finish(self.gpu.gpu()) };
     }
+}
+
+/// The target side of a render.
+struct TargetRender<'frame, 'stage, 'overlay> {
+    frame: &'frame mut ScaledFrame<'stage>,
+    colour: VideoColour,
+    overlays: &'overlay [Overlay<'overlay>],
+}
+
+/// The NV12 target, all of its visible part.
+fn target_frame(target: &ScaledFrame<'_>, colour: VideoColour) -> ffi::pl_frame {
+    let extent = target.visible();
+    frame(
+        target.texture(),
+        PictureFormat::Nv12,
+        PictureColour::from(colour),
+        ffi::pl_rect2df {
+            x0: 0.0,
+            y0: 0.0,
+            x1: as_float(extent.width),
+            y1: as_float(extent.height),
+        },
+    )
+}
+
+/// One part per overlay: all of its image onto its rectangle.
+fn overlay_parts(overlays: &[Overlay<'_>]) -> Vec<ffi::pl_overlay_part> {
+    let mut parts = Vec::with_capacity(overlays.len());
+    for overlay in overlays {
+        parts.push(ffi::pl_overlay_part {
+            src: ffi::pl_rect2df {
+                x0: 0.0,
+                y0: 0.0,
+                x1: as_float(overlay.image.width()),
+                y1: as_float(overlay.image.height()),
+            },
+            dst: ffi::pl_rect2df {
+                x0: overlay.left,
+                y0: overlay.top,
+                x1: overlay.left + overlay.width,
+                y1: overlay.top + overlay.height,
+            },
+            color: [0.0; 4],
+        });
+    }
+    parts
+}
+
+/// The overlays as libplacebo takes them: full range RGB with straight
+/// alpha in the target frame's coordinates and colour space.
+fn placebo_overlays(
+    overlays: &[Overlay<'_>],
+    parts: &[ffi::pl_overlay_part],
+    colour: ffi::pl_color_space,
+) -> Vec<ffi::pl_overlay> {
+    // SAFETY: reading libplacebo's constant.
+    let rgb = unsafe { ffi::pl_color_repr_rgb };
+    let mut list = Vec::with_capacity(overlays.len());
+    for (overlay, part) in overlays.iter().zip(parts) {
+        list.push(ffi::pl_overlay {
+            tex: overlay.image.texture(),
+            mode: ffi::pl_overlay_mode::PL_OVERLAY_NORMAL,
+            coords: ffi::pl_overlay_coords::PL_OVERLAY_COORDS_DST_FRAME,
+            repr: ffi::pl_color_repr {
+                alpha: ffi::pl_alpha_mode::PL_ALPHA_INDEPENDENT,
+                ..rgb
+            },
+            color: colour,
+            parts: part,
+            num_parts: 1,
+        });
+    }
+    list
 }
 
 /// libplacebo's default rendering, without peak detection and with

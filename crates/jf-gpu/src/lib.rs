@@ -83,11 +83,17 @@ pub use vulkan::HevcDecoder;
 #[cfg(feature = "vulkan")]
 pub use vulkan::HevcEncoder;
 #[cfg(feature = "vulkan")]
+pub use vulkan::Overlay;
+#[cfg(feature = "vulkan")]
+pub use vulkan::OverlayImage;
+#[cfg(feature = "vulkan")]
 pub use vulkan::PictureKind;
 #[cfg(feature = "vulkan")]
 pub use vulkan::PlaceboStage;
 #[cfg(feature = "vulkan")]
 pub use vulkan::ScaledFrame;
+#[cfg(feature = "vulkan")]
+pub use vulkan::SourcePicture;
 #[cfg(feature = "vulkan")]
 pub use vulkan::VideoDevice;
 #[cfg(feature = "vulkan")]

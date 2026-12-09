@@ -4881,3 +4881,15 @@ commit hashes here; `git log --oneline` has them.
   DVD tracks ffmpeg made from PGS scripts, every frame within 1 with the
   CLI's heartbeat timing. The PGS script builder moved to the shared
   test module `pgs_script`.
+
+## P16.10c libplacebo overlays (jf-gpu)
+- `PlaceboStage::upload_overlay` gives an `OverlayImage` (RGBA8 texture,
+  straight alpha); `render` draws `Overlay`s (image, rectangle in target
+  pixels) as libplacebo target overlays after scaling and tone mapping,
+  in the target's colour space (ADR 0057).
+- `render` now takes a `SourcePicture` (image, visible rectangle,
+  colour, film grain) and the overlay list.
+- Measured: jellyfin-ffmpeg 7.1's `overlay` converts RGBA with the main
+  input's matrix (red over BT.709: 63/102/240; over BT.470BG:
+  81/90/240) and blends in YUV.
+- Test `placebo_stage::overlays_are_drawn_in_the_target_colours`.

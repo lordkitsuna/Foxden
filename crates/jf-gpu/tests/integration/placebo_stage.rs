@@ -10,10 +10,13 @@ use jf_gpu::HdrMetadata;
 use jf_gpu::HevcDecoder;
 use jf_gpu::MatrixCoefficients;
 use jf_gpu::Nv12Frame;
+use jf_gpu::Overlay;
+use jf_gpu::OverlayImage;
 use jf_gpu::P010Frame;
 use jf_gpu::PictureColour;
 use jf_gpu::PlaceboStage;
 use jf_gpu::ScaledFrame;
+use jf_gpu::SourcePicture;
 use jf_gpu::ToneMapAlgorithm;
 use jf_gpu::TransferCharacteristics;
 use jf_gpu::VideoColour;
@@ -31,6 +34,49 @@ struct Rendering {
     size: fn(VisibleRect) -> (u32, u32),
     colour: VideoColour,
     target_colour: VideoColour,
+    overlays: Vec<TestOverlay>,
+}
+
+/// An overlay image and where it goes, in target pixels.
+struct TestOverlay {
+    image_width: u32,
+    image_height: u32,
+    rgba: Vec<u8>,
+    left: u32,
+    top: u32,
+    width: u32,
+    height: u32,
+}
+
+fn upload<'stage>(
+    stage: &'stage PlaceboStage<'_>,
+    overlays: &[TestOverlay],
+) -> Vec<OverlayImage<'stage>> {
+    let mut images = Vec::new();
+    for overlay in overlays {
+        let image = stage
+            .upload_overlay(overlay.image_width, overlay.image_height, &overlay.rgba)
+            .expect("the overlay uploads");
+        images.push(image);
+    }
+    images
+}
+
+fn place<'image>(
+    overlays: &[TestOverlay],
+    images: &'image [OverlayImage<'image>],
+) -> Vec<Overlay<'image>> {
+    let mut placed = Vec::new();
+    for (overlay, image) in overlays.iter().zip(images) {
+        placed.push(Overlay {
+            image,
+            left: as_float(overlay.left),
+            top: as_float(overlay.top),
+            width: as_float(overlay.width),
+            height: as_float(overlay.height),
+        });
+    }
+    placed
 }
 
 /// Decodes `name`, renders each output picture as `rendering` says and
@@ -40,6 +86,8 @@ fn check_renders(name: &str, rendering: &Rendering, mut check: impl FnMut(&Nv12F
         return;
     };
     let stage = PlaceboStage::new(&device).expect("libplacebo takes the device");
+    let images = upload(&stage, &rendering.overlays);
+    let overlays = place(&rendering.overlays, &images);
     let data = std::fs::read(common::fixture(name, "h264")).expect("fixture stream");
     let mut stream = H264Stream::new();
     stream.push(0, &data).expect("the stream parses");
@@ -71,12 +119,14 @@ fn check_renders(name: &str, rendering: &Rendering, mut check: impl FnMut(&Nv12F
                 let target = target.as_mut().expect("made above");
                 stage
                     .render(
-                        &decoder.output_image(slot).expect("the slot exists"),
-                        visible,
-                        PictureColour::from(rendering.colour),
-                        None,
+                        &SourcePicture::new(
+                            &decoder.output_image(slot).expect("the slot exists"),
+                            visible,
+                            PictureColour::from(rendering.colour),
+                        ),
                         target,
                         rendering.target_colour,
+                        &overlays,
                     )
                     .expect("libplacebo renders");
                 let rendered = target.read().expect("the rendered frame reads back");
@@ -86,6 +136,10 @@ fn check_renders(name: &str, rendering: &Rendering, mut check: impl FnMut(&Nv12F
         }
     }
     assert!(outputs > 0, "{name}: pictures came out");
+}
+
+fn as_float(value: u32) -> f32 {
+    f32::from(u16::try_from(value).expect("a small coordinate"))
 }
 
 /// Peak signal-to-noise ratio of two equally long sample planes, in dB.
@@ -117,6 +171,7 @@ fn same_size_and_colour_keeps_the_picture() {
         size: |visible| (visible.width, visible.height),
         colour: VideoColour::BT709,
         target_colour: VideoColour::BT709,
+        overlays: Vec::new(),
     };
     check_renders("h264_baseline", &rendering, |frame, actual| {
         // Only dithering moves luma. Chroma goes up to full size and back
@@ -128,6 +183,80 @@ fn same_size_and_colour_keeps_the_picture() {
         );
         let chroma_psnr = psnr(&actual.chroma, &frame.chroma);
         assert!(chroma_psnr > 28.0, "chroma PSNR {chroma_psnr:.1} dB");
+    });
+}
+
+/// Whether (`x`, `y`) lies in `rect` (left, top, width, height) grown by
+/// `grow` pixels on each side (shrunk when negative).
+fn in_rect(x: usize, y: usize, rect: [usize; 4], grow: isize) -> bool {
+    let [left, top, width, height] = rect.map(|value| isize::try_from(value).expect("small"));
+    let x = isize::try_from(x).expect("small");
+    let y = isize::try_from(y).expect("small");
+    x >= left - grow && x < left + width + grow && y >= top - grow && y < top + height + grow
+}
+
+#[test]
+fn overlays_are_drawn_in_the_target_colours() {
+    // Opaque red over (8, 8) 32x16; white at half alpha, a 2x2 image
+    // stretched over (48, 24) 40x32 (the picture is 96x64).
+    let red_rect = [8, 8, 32, 16];
+    let white_rect = [48, 24, 40, 32];
+    let overlay = |rect: [usize; 4], side: u32, rgba: [u8; 4]| {
+        let [left, top, width, height] = rect.map(|value| u32::try_from(value).expect("small"));
+        TestOverlay {
+            image_width: side,
+            image_height: side,
+            rgba: rgba.repeat(usize::try_from(side * side).expect("small")),
+            left,
+            top,
+            width,
+            height,
+        }
+    };
+    let rendering = Rendering {
+        size: |visible| (visible.width, visible.height),
+        colour: VideoColour::BT709,
+        target_colour: VideoColour::BT709,
+        overlays: vec![
+            overlay(red_rect, 4, [255, 0, 0, 255]),
+            overlay(white_rect, 2, [255, 255, 255, 128]),
+        ],
+    };
+    check_renders("h264_baseline", &rendering, |frame, actual| {
+        let width = usize::try_from(actual.width).expect("small");
+        let alpha = 128.0 / 255.0;
+        for (index, sample) in actual.luma.iter().enumerate() {
+            let (x, y) = (index % width, index / width);
+            let under = frame.luma[index];
+            if in_rect(x, y, red_rect, -1) {
+                // Red in BT.709 limited range: Y 63.
+                assert!(sample.abs_diff(63) <= 1, "red luma {sample} at {x}, {y}");
+            } else if in_rect(x, y, white_rect, -1) {
+                // White (235) at 128/255 over the picture.
+                let expected = 235.0 * alpha + f64::from(under) * (1.0 - alpha);
+                assert!(
+                    (f64::from(*sample) - expected).abs() <= 2.0,
+                    "blended luma {sample} at {x}, {y}, expected {expected:.1}"
+                );
+            } else if !in_rect(x, y, red_rect, 2) && !in_rect(x, y, white_rect, 2) {
+                assert!(
+                    sample.abs_diff(under) <= 1,
+                    "luma {sample} at {x}, {y} moved"
+                );
+            }
+        }
+        // Red's Cb 102 and Cr 240 inside its chroma rectangle.
+        let [left, top, red_width, red_height] = red_rect.map(|value| value / 2);
+        for row in top + 1..top + red_height - 1 {
+            for column in left + 1..left + red_width - 1 {
+                let at = (row * width / 2 + column) * 2;
+                let (cb, cr) = (actual.chroma[at], actual.chroma[at + 1]);
+                assert!(
+                    cb.abs_diff(102) <= 1 && cr.abs_diff(240) <= 1,
+                    "red chroma {cb}, {cr} at {column}, {row}"
+                );
+            }
+        }
     });
 }
 
@@ -157,6 +286,7 @@ fn halving_matches_a_box_filter() {
         size: |visible| (visible.width / 2, visible.height / 2),
         colour: VideoColour::BT709,
         target_colour: VideoColour::BT709,
+        overlays: Vec::new(),
     };
     check_renders("h264_baseline", &rendering, |frame, actual| {
         let width = usize::try_from(frame.width).expect("a small width");
@@ -218,6 +348,7 @@ fn bt601_converts_to_bt709() {
             ..VideoColour::BT709
         },
         target_colour: VideoColour::BT709,
+        overlays: Vec::new(),
     };
     check_renders("h264_baseline", &rendering, |frame, actual| {
         let width = usize::try_from(frame.width).expect("a small width");
@@ -311,12 +442,14 @@ fn ten_bit_pictures_render_to_8_bits() {
                 });
                 stage
                     .render(
-                        &decoder.output_image(slot).expect("the slot exists"),
-                        visible,
-                        PictureColour::from(VideoColour::BT709),
-                        None,
+                        &SourcePicture::new(
+                            &decoder.output_image(slot).expect("the slot exists"),
+                            visible,
+                            PictureColour::from(VideoColour::BT709),
+                        ),
                         target,
                         VideoColour::BT709,
+                        &[],
                     )
                     .expect("libplacebo renders");
                 let rendered = target.read().expect("the rendered frame reads back");
@@ -402,15 +535,10 @@ fn tone_map_hdr10(algorithm: ToneMapAlgorithm, metadata: Metadata) -> Option<Ton
                         Metadata::None => HdrMetadata::default(),
                     },
                 };
+                let image = decoder.output_image(slot).expect("the slot exists");
+                let picture = SourcePicture::new(&image, visible, colour);
                 stage
-                    .render(
-                        &decoder.output_image(slot).expect("the slot exists"),
-                        visible,
-                        colour,
-                        None,
-                        target,
-                        VideoColour::BT709,
-                    )
+                    .render(&picture, target, VideoColour::BT709, &[])
                     .expect("libplacebo renders");
                 frames.push(target.read().expect("the rendered frame reads back"));
             }

@@ -13,6 +13,7 @@ use jf_gpu::PictureColour;
 use jf_gpu::PictureKind;
 use jf_gpu::PlaceboStage;
 use jf_gpu::ScaledFrame;
+use jf_gpu::SourcePicture;
 use jf_gpu::VideoDevice;
 use jf_gpu::VisibleRect;
 use jf_gpu::h264::DpbSlot;
@@ -351,12 +352,15 @@ impl Pipeline<'_, '_> {
         let image = decoder.output_image(slot).map_err(gpu_error)?;
         self.stage
             .render(
-                &image,
-                visible,
-                colour,
-                film_grain,
+                &SourcePicture {
+                    image: &image,
+                    visible,
+                    colour,
+                    film_grain,
+                },
                 &mut self.frame,
                 gpu_encode.settings.colour,
+                &[],
             )
             .map_err(gpu_error)?;
         self.encoder

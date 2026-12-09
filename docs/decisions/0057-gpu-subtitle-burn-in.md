@@ -85,3 +85,24 @@ overlaying the same file, every frame it gives within 1, at 720x576 and
 720x480, stopping at the next subtitle and at the encoder's 0xFFFF "no
 end"; unit tests cover the guessed palette, an HD SPU with 8-bit runs,
 reassembly and damage.
+
+## Overlays in the stage (P16.10c)
+
+`PlaceboStage::upload_overlay` makes an `OverlayImage` (an RGBA8
+texture, straight alpha) and `PlaceboStage::render` draws a list of
+`Overlay`s (an image stretched over a rectangle in target pixels) on
+the target frame, after scaling and tone mapping: libplacebo target
+overlays (`PL_OVERLAY_COORDS_DST_FRAME`, RGB full range,
+`PL_ALPHA_INDEPENDENT`), their RGB taken in the target's colour space.
+
+This is what jellyfin-ffmpeg 7.1's `overlay` does: it negotiates the
+RGBA input's conversion with the main input's matrix (opaque red over
+BT.709 video gives Y 63, Cb 102, Cr 240; over BT.470BG Y 81, Cb 90,
+Cr 240) and blends in YUV. libplacebo blends in the target's encoded
+RGB before converting; the conversion is affine, so the result is the
+same up to clipping and chroma subsampling at overlay edges.
+
+Checked by `placebo_stage::overlays_are_drawn_in_the_target_colours`
+(jf-gpu): an opaque red overlay gives those BT.709 values within 1, a
+half-alpha white one stretched from 2x2 blends luma within 2 of the
+YCbCr mix, and the picture outside is untouched.

@@ -11,6 +11,7 @@ use jf_gpu::PictureColour;
 use jf_gpu::PictureKind;
 use jf_gpu::PlaceboStage;
 use jf_gpu::RateControl;
+use jf_gpu::SourcePicture;
 use jf_gpu::VideoColour;
 use jf_gpu::VisibleRect;
 use jf_gpu::h264::H264Stream;
@@ -66,12 +67,14 @@ fn encode_fixture(name: &str, settings: &EncodeSettings) -> Option<Encoded> {
                 let visible = visible.expect("a picture was decoded first");
                 stage
                     .render(
-                        &decoder.output_image(slot).expect("the slot exists"),
-                        visible,
-                        PictureColour::from(VideoColour::BT709),
-                        None,
+                        &SourcePicture::new(
+                            &decoder.output_image(slot).expect("the slot exists"),
+                            visible,
+                            PictureColour::from(VideoColour::BT709),
+                        ),
                         &mut frame,
                         settings.colour,
+                        &[],
                     )
                     .expect("libplacebo renders");
                 let input = frame.read().expect("the rendered frame reads back");

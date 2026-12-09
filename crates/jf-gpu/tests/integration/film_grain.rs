@@ -7,6 +7,7 @@ use jf_gpu::Nv12Frame;
 use jf_gpu::PictureColour;
 use jf_gpu::PlaceboStage;
 use jf_gpu::ScaledFrame;
+use jf_gpu::SourcePicture;
 use jf_gpu::VideoColour;
 use jf_gpu::VisibleRect;
 use jf_gpu::av1::Av1Stream;
@@ -59,12 +60,15 @@ fn render(with_grain: bool) -> Option<Vec<Nv12Frame>> {
                 };
                 stage
                     .render(
-                        &decoder.output_image(slot).expect("the slot exists"),
-                        visible,
-                        PictureColour::from(VideoColour::BT709),
-                        film_grain.as_deref().filter(|_| with_grain),
+                        &SourcePicture {
+                            image: &decoder.output_image(slot).expect("the slot exists"),
+                            visible,
+                            colour: PictureColour::from(VideoColour::BT709),
+                            film_grain: film_grain.as_deref().filter(|_| with_grain),
+                        },
                         target,
                         VideoColour::BT709,
+                        &[],
                     )
                     .expect("libplacebo renders");
                 frames.push(target.read().expect("the rendered frame reads back"));

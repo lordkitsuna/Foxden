@@ -16,6 +16,7 @@ use jf_gpu::PictureColour;
 use jf_gpu::PictureKind;
 use jf_gpu::PlaceboStage;
 use jf_gpu::ScaledFrame;
+use jf_gpu::SourcePicture;
 use jf_gpu::VideoColour;
 use jf_gpu::VideoDevice;
 use jf_gpu::VisibleRect;
@@ -151,15 +152,11 @@ pub fn encode_baseline(
                 StreamEvent::Output { slot, .. } => {
                     let decoder = decoder.as_ref().expect("a picture was decoded first");
                     let visible = visible.expect("a picture was decoded first");
+                    let image = decoder.output_image(slot).expect("the slot exists");
+                    let colour = PictureColour::from(VideoColour::BT709);
+                    let picture = SourcePicture::new(&image, visible, colour);
                     stage
-                        .render(
-                            &decoder.output_image(slot).expect("the slot exists"),
-                            visible,
-                            PictureColour::from(VideoColour::BT709),
-                            None,
-                            &mut frame,
-                            settings.colour,
-                        )
+                        .render(&picture, &mut frame, settings.colour, &[])
                         .expect("libplacebo renders");
                     let input = frame.read().expect("the rendered frame reads back");
                     encoded.inputs.push(input.to_planar(picture_rect));
