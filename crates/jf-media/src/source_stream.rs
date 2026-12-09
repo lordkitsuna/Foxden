@@ -2,6 +2,7 @@
 //! sequence of decode and output events.
 
 use jf_gpu::DecodeError;
+use jf_gpu::HdrMetadata;
 use jf_gpu::VisibleRect;
 use jf_gpu::h264;
 use jf_gpu::h264::DpbSlot;
@@ -88,6 +89,14 @@ impl SourceStream {
 }
 
 impl SourcePicture {
+    /// The HDR10 metadata the stream gave (none for H.264).
+    pub(crate) fn hdr(&self) -> HdrMetadata {
+        match self {
+            Self::H264(_) => HdrMetadata::default(),
+            Self::Hevc(picture) => picture.hdr,
+        }
+    }
+
     /// The part of the picture its SPS shows.
     pub(crate) fn visible_rect(&self) -> VisibleRect {
         let rectangle = match self {

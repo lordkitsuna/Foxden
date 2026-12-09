@@ -774,12 +774,15 @@ messages (`HevcPicture.hdr`), `PlaceboStage::render` takes a
 by default, no peak detection). Pictures follow the linked libplacebo,
 not jellyfin-ffmpeg's bundled one (7.387's film response looks
 different).
+P16.7b: GPU transcodes take PQ and HLG HEVC sources and tone map them to
+BT.709 with the configured `TonemappingAlgorithm` (`GpuEncode`: source
+colours for the stage, BT.709 for the encode; jf-api passes the
+`Tonemapping*` options). Dolby Vision stays with ffmpeg.
 
 ## Next
-P16.7b: `GpuTranscode` takes PQ and HLG HEVC sources, tone mapped with
-the configured `TonemappingAlgorithm` (the stage's input colour from the
-stream, HDR metadata from `HevcPicture.hdr`); then P16.7c, Dolby Vision
-profile 8.
+P16.7c: Dolby Vision profile 8 sources on the GPU (as their HDR10/HLG
+base layer, or with RPU reshaping where libplacebo can apply it); a
+decision on whether profile 5 (IPT, no base layer) is in scope.
 Phase 16 runs on the user's Arch Linux laptop (AMD
 APU) in a terminal session there (one session at a time on `main`;
 docs/dev-environment.md, "Laptop").

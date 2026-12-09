@@ -103,6 +103,20 @@ fn hevc_sdr_transcodes_are_taken() {
 }
 
 #[test]
+fn hdr_hevc_transcodes_are_taken_to_tone_map() {
+    for transfer in ["smpte2084", "arib-std-b67"] {
+        let mut hdr = streams("hevc", "aac");
+        hdr[0].video.pixel_format = Some("yuv420p10le".to_owned());
+        hdr[0].video.color_transfer = Some(transfer.to_owned());
+        assert_eq!(
+            GpuTranscode::check(&job_of(hdr, |_| {})),
+            Ok(()),
+            "{transfer} HEVC is taken"
+        );
+    }
+}
+
+#[test]
 fn other_jobs_are_declined_with_reasons() {
     let declined = |job: &EncodingJob, reason: &str| {
         let error = GpuTranscode::check(job).expect_err(reason);
@@ -115,15 +129,9 @@ fn other_jobs_are_declined_with_reasons() {
     assert!(copy.copies_video(), "the test job copies");
     declined(&copy, "copied");
     declined(&job_of(streams("vp9", "aac"), |_| {}), "vp9 video");
-    for transfer in ["smpte2084", "arib-std-b67"] {
-        let mut hdr = streams("hevc", "aac");
-        hdr[0].video.pixel_format = Some("yuv420p10le".to_owned());
-        hdr[0].video.color_transfer = Some(transfer.to_owned());
-        declined(&job_of(hdr, |_| {}), "HDR");
-    }
     let mut dolby_vision = streams("hevc", "aac");
     dolby_vision[0].video.dolby_vision = Some(DolbyVisionConfig::default());
-    declined(&job_of(dolby_vision, |_| {}), "HDR");
+    declined(&job_of(dolby_vision, |_| {}), "Dolby Vision");
     let mut high_422 = streams("hevc", "aac");
     high_422[0].video.pixel_format = Some("yuv422p10le".to_owned());
     declined(&job_of(high_422, |_| {}), "yuv422p10le");

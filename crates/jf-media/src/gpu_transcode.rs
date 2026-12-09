@@ -6,8 +6,8 @@ use std::path::Path;
 
 use jf_gpu::EncodedFrame;
 use jf_gpu::GpuError;
-use jf_gpu::H264EncodeSettings;
 use jf_gpu::H264Encoder;
+use jf_gpu::HdrMetadata;
 use jf_gpu::PictureColour;
 use jf_gpu::PictureKind;
 use jf_gpu::PlaceboStage;
@@ -23,6 +23,7 @@ use crate::annex_b::AnnexB;
 use crate::colour_codes::ColourCodes;
 use crate::encoded_h264;
 use crate::encoding_job::EncodingJob;
+use crate::gpu_encode::GpuEncode;
 use crate::gpu_encode_settings;
 use crate::init_segment::InitSegment;
 use crate::init_segment::TrackKind;
@@ -42,6 +43,7 @@ use crate::source_stream::SourceEvent;
 use crate::source_stream::SourceStream;
 use crate::track_timing::TrackTiming;
 use crate::ts_packager::TsPackager;
+use crate::video_encoding_settings::ToneMapping;
 use crate::video_sample_entry::DolbyVisionSignal;
 use crate::video_sample_entry::VideoSampleEntry;
 
@@ -54,14 +56,13 @@ pub struct GpuTranscode {
     input: RemuxTrack,
     /// The tracks as written: the encoded video first.
     tracks: Vec<RemuxTrack>,
-    settings: H264EncodeSettings,
-    colour: VideoColour,
+    encode: GpuEncode,
 }
 
 impl GpuTranscode {
     /// Whether the GPU path takes `job`: H.264 (8-bit) or HEVC (8- or
-    /// 10-bit) SDR video transcoded to H.264 in a container demuxed
-    /// natively, its audio copied or absent.
+    /// 10-bit; SDR, or PQ and HLG tone mapped) video transcoded to H.264
+    /// in a container demuxed natively, its audio copied or absent.
     ///
     /// # Errors
     /// Why it does not.
@@ -92,9 +93,8 @@ impl GpuTranscode {
                 "{pixel_format} {codec} video is not decoded on the GPU yet"
             ));
         }
-        let transfer = video.video.color_transfer.as_deref().unwrap_or_default();
-        if matches!(transfer, "smpte2084" | "arib-std-b67") || video.video.dolby_vision.is_some() {
-            return Err("HDR video is not tone mapped on the GPU yet".to_owned());
+        if video.video.dolby_vision.is_some() {
+            return Err("Dolby Vision video is not handled on the GPU yet".to_owned());
         }
         if video.video.is_interlaced {
             return Err("interlaced video is not decoded on the GPU yet".to_owned());
@@ -110,12 +110,17 @@ impl GpuTranscode {
     }
 
     /// Opens the source of `job` (`check` it first) with the encode its
-    /// output asks for; `device` writes the parameter sets.
+    /// output asks for, HDR tone mapped as `tone_mapping` says; `device`
+    /// writes the parameter sets.
     ///
     /// # Errors
     /// The source cannot be read or packaged, or the GPU does not take
     /// the encode.
-    pub fn open_job(job: &EncodingJob, device: &VideoDevice) -> Result<Self, RemuxError> {
+    pub fn open_job(
+        job: &EncodingJob,
+        device: &VideoDevice,
+        tone_mapping: &ToneMapping,
+    ) -> Result<Self, RemuxError> {
         let source = JobStreams::from_job(job)?;
         let video = source
             .probe
@@ -128,19 +133,13 @@ impl GpuTranscode {
             .and_then(gpu_encode_settings::frame_rate)
             .ok_or_else(|| RemuxError::Gpu("the video has no frame rate".to_owned()))?;
         let colour = gpu_encode_settings::video_colour(ColourCodes::from_stream(video));
-        let settings =
-            gpu_encode_settings::h264_settings(job, frame_rate, colour).map_err(RemuxError::Gpu)?;
-        Self::open(
-            &source.path,
-            &source.probe,
-            &source.streams,
-            settings,
-            device,
-        )
+        let encode = gpu_encode_settings::gpu_encode(job, frame_rate, colour, tone_mapping)
+            .map_err(RemuxError::Gpu)?;
+        Self::open(&source.path, &source.probe, &source.streams, encode, device)
     }
 
-    /// Opens `path` to transcode `streams[0]` (H.264 video) as `settings`
-    /// say and copy the rest, as tracks 1, 2, ….
+    /// Opens `path` to transcode `streams[0]` (H.264 or HEVC video) as
+    /// `encode` says and copy the rest, as tracks 1, 2, ….
     ///
     /// # Errors
     /// The file cannot be read, a stream cannot be packaged, or the GPU
@@ -149,9 +148,10 @@ impl GpuTranscode {
         path: &Path,
         probe: &ProbeResult,
         streams: &[usize],
-        settings: H264EncodeSettings,
+        encode: GpuEncode,
         device: &VideoDevice,
     ) -> Result<Self, RemuxError> {
+        let settings = encode.settings;
         let source = RemuxSource::open(path, probe, streams, DolbyVisionSignal::Drop)?;
         let input = source.tracks()[0].clone();
         if !input.is_video() || !matches!(input.codec.as_str(), "h264" | "hevc") {
@@ -160,7 +160,6 @@ impl GpuTranscode {
         let encoder = H264Encoder::new(device, &settings).map_err(gpu_error)?;
         let config = encoded_h264::avc_config(encoder.header())
             .ok_or_else(|| RemuxError::Gpu("the encoder wrote no parameter sets".to_owned()))?;
-        let colour = settings.colour;
         let entry = VideoSampleEntry {
             fourcc: *b"avc1",
             width: u16::try_from(settings.width).unwrap_or(u16::MAX),
@@ -195,8 +194,7 @@ impl GpuTranscode {
             source,
             input,
             tracks,
-            settings,
-            colour,
+            encode,
         })
     }
 
@@ -278,8 +276,7 @@ impl GpuTranscode {
             .collect();
         let encoding = Encoding {
             input: &self.input,
-            settings: &self.settings,
-            colour: self.colour,
+            encode: &self.encode,
             window,
         };
         samples.push(encoding.run(device, video.packets())?);
@@ -291,8 +288,7 @@ impl GpuTranscode {
 /// One segment's video encode.
 struct Encoding<'job> {
     input: &'job RemuxTrack,
-    settings: &'job H264EncodeSettings,
-    colour: VideoColour,
+    encode: &'job GpuEncode,
     window: SegmentWindow,
 }
 
@@ -306,13 +302,14 @@ struct Pipeline<'stage, 'device> {
 }
 
 impl Pipeline<'_, '_> {
-    /// Renders the picture decoded into `slot` for the encoder and
-    /// encodes it as `kind` allows.
+    /// Renders the picture decoded into `slot`, in `colour`, for the
+    /// encoder (in `target_colour`) and encodes it as `kind` allows.
     fn encode(
         &mut self,
         slot: DpbSlot,
         visible: VisibleRect,
-        colour: VideoColour,
+        colour: PictureColour,
+        target_colour: VideoColour,
         kind: PictureKind,
     ) -> Result<EncodedFrame, RemuxError> {
         let decoder = self
@@ -321,13 +318,7 @@ impl Pipeline<'_, '_> {
             .expect("pictures are output after their decode");
         let image = decoder.output_image(slot).map_err(gpu_error)?;
         self.stage
-            .render(
-                &image,
-                visible,
-                PictureColour::from(colour),
-                &mut self.frame,
-                colour,
-            )
+            .render(&image, visible, colour, &mut self.frame, target_colour)
             .map_err(gpu_error)?;
         self.encoder
             .encode(&mut self.frame, kind)
@@ -345,7 +336,8 @@ impl Encoding<'_> {
     ) -> Result<Vec<TimedSample>, RemuxError> {
         let stream = self.parse(packets)?;
         let stage = PlaceboStage::new(device).map_err(gpu_error)?;
-        let encoder = H264Encoder::new(device, self.settings).map_err(gpu_error)?;
+        stage.set_tone_mapping(self.encode.tone_mapping);
+        let encoder = H264Encoder::new(device, &self.encode.settings).map_err(gpu_error)?;
         let frame = stage.new_encoder_frame(&encoder).map_err(gpu_error)?;
         let mut pipeline = Pipeline {
             stage: &stage,
@@ -393,6 +385,7 @@ impl Encoding<'_> {
     ) -> Result<Vec<TimedSample>, RemuxError> {
         let slot_count = stream.slot_count().unwrap_or(1);
         let mut visible: Option<VisibleRect> = None;
+        let mut hdr = HdrMetadata::default();
         let mut encoded: Vec<TimedSample> = Vec::new();
         let mut next_pts: Option<i64> = None;
         while let Some(event) = stream.next_event() {
@@ -404,6 +397,7 @@ impl Encoding<'_> {
                             .map_err(gpu_error)?;
                     let decoder = pipeline.decoder.insert(decoder);
                     visible = Some(picture.visible_rect());
+                    hdr = picture.hdr();
                     decoder.decode(&picture).map_err(gpu_error)?;
                 }
                 SourceEvent::Output { slot, timestamp } => {
@@ -426,7 +420,12 @@ impl Encoding<'_> {
                     } else {
                         PictureKind::Any
                     };
-                    let picture = pipeline.encode(slot, visible, self.colour, kind)?;
+                    let colour = PictureColour {
+                        description: self.encode.source_colour,
+                        hdr,
+                    };
+                    let target_colour = self.encode.settings.colour;
+                    let picture = pipeline.encode(slot, visible, colour, target_colour, kind)?;
                     encoded.push(TimedSample {
                         pts,
                         dts: pts,

@@ -24,11 +24,17 @@ use jf_media::gpu_transcode::GpuTranscode;
 use jf_media::media_backend::BackendKind;
 #[cfg(feature = "gpu")]
 use jf_media::shared_gpu::SharedGpu;
+#[cfg(feature = "gpu")]
+use jf_media::video_encoding_settings::ToneMapping;
 
 use crate::ApiError;
+#[cfg(feature = "gpu")]
+use crate::AppState;
 use crate::HlsCall;
 use crate::api_route;
 use crate::encoding_query::HlsAction;
+#[cfg(feature = "gpu")]
+use crate::encoding_settings::EncodingSettings;
 use crate::file_response;
 use crate::hls_jobs::HlsJobKey;
 use crate::hls_jobs::OpenPlayback;
@@ -103,6 +109,8 @@ async fn segment(call: &HlsCall, kind: RequestKind) -> Result<Response, ApiError
         fmp4,
         #[cfg(feature = "gpu")]
         gpu: Arc::clone(&state.gpu_device),
+        #[cfg(feature = "gpu")]
+        tone_mapping: tone_mapping(state),
     };
     let made = tokio::task::spawn_blocking(move || maker.make(&slot, plan))
         .await
@@ -190,6 +198,15 @@ enum SegmentFailure {
     Broken(String),
 }
 
+/// How GPU transcodes tone map HDR sources: the `Tonemapping*` options.
+#[cfg(feature = "gpu")]
+fn tone_mapping(state: &AppState) -> ToneMapping {
+    EncodingSettings::read(&state.config)
+        .transcode()
+        .video
+        .tone_mapping
+}
+
 /// One segment request's work, done on a blocking thread.
 struct SegmentMaker {
     backend: BackendKind,
@@ -198,6 +215,9 @@ struct SegmentMaker {
     fmp4: bool,
     #[cfg(feature = "gpu")]
     gpu: Arc<SharedGpu>,
+    /// How GPU transcodes tone map HDR sources.
+    #[cfg(feature = "gpu")]
+    tone_mapping: ToneMapping,
 }
 
 impl SegmentMaker {
@@ -237,7 +257,7 @@ impl SegmentMaker {
         #[cfg(feature = "gpu")]
         if self.backend == BackendKind::Gpu {
             let device = self.gpu.device()?;
-            return GpuTranscode::open_job(&self.job, device)
+            return GpuTranscode::open_job(&self.job, device, &self.tone_mapping)
                 .map(|transcode| SegmentSource::Gpu(Box::new(transcode)));
         }
         debug_assert_eq!(

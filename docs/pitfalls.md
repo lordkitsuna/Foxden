@@ -1352,6 +1352,10 @@ SQL were never affected.
   system libplacebo (`ldd`), and generate its references with that
   (ADR 0050). Jellyfin's `upscaler=none:downscaler=none` also changes
   chroma at sharp edges against the stage's default scalers.
+- jellyfin-ffmpeg's `tonemapx` and its libplacebo filter, both at
+  BT.2390, differ by about 13 dB (luma PSNR) on the synthetic HDR clips
+  (testsrc2 colours up to 10000 cd/m²): `tonemapx` is no reference for
+  the GPU's tone mapping.
 - PQ → PQ through libplacebo is not an identity either: it tone maps
   from the source's metadata peak to the target's assumed peak.
 - x265 turns open GOP on by default: keyframes after the first are CRA

@@ -43,6 +43,17 @@ ffmpeg linked to the same libplacebo matches within dithering (about
   API version exists. Checks that hold on any version (the metadata is
   read; the algorithm and the metadata change the picture) always run.
 
+- GPU transcodes (P16.7b) take PQ and HLG sources: `GpuEncode` keeps the
+  source's colours for the stage and encodes BT.709 (the `Tonemapping*`
+  options' algorithm; a name the GPU does not know takes BT.2390). The
+  ffmpeg path's `EnableTonemapping` and `tonemapx` availability do not
+  matter here: the GPU always tone maps HDR it takes. Dolby Vision stays
+  with ffmpeg until P16.7c. Only the algorithm is used: `TonemappingRange`,
+  `TonemappingPeak`, `TonemappingDesat` and `TonemappingParam` are not
+  applied on the GPU (the output is limited range). The GPU transcode
+  segment test compares with ffmpeg's libplacebo filter from an ffmpeg
+  linked to the same libplacebo, when there is one.
+
 ## Consequences
 
 GPU tone mapping does not look exactly like Jellyfin's ffmpeg path, and

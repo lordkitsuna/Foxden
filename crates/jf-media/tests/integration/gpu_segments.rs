@@ -12,20 +12,36 @@ use std::process::Command;
 use jf_gpu::FrameRate;
 use jf_gpu::GpuError;
 use jf_gpu::H264EncodeSettings;
+use jf_gpu::PlaceboStage;
 use jf_gpu::RateControl;
+use jf_gpu::ToneMapAlgorithm;
 use jf_gpu::VideoDevice;
 use jf_media::SegmentPlan;
 use jf_media::colour_codes::ColourCodes;
+use jf_media::gpu_encode::GpuEncode;
 use jf_media::gpu_encode_settings;
 use jf_media::gpu_transcode::GpuTranscode;
 use jf_media::source_demuxer::SourceDemuxer;
 use jf_probe::ProbeResult;
 
-/// A source clip and the segment length it is cut into.
+/// A source clip, the segment length it is cut into, and how its
+/// pictures look once transcoded.
 #[derive(Clone, Copy)]
 struct Clip {
     name: &'static str,
     segment_ms: i32,
+    reference: Reference,
+}
+
+/// What a transcoded clip's pictures are compared with (scaled to the
+/// output size).
+#[derive(Clone, Copy)]
+enum Reference {
+    /// The source's pictures.
+    Source,
+    /// The source tone mapped to BT.709 (BT.2390) by ffmpeg's libplacebo
+    /// filter, from an ffmpeg linked to the stage's libplacebo.
+    ToneMapped,
 }
 
 /// H.264 with B-frames and closed GOPs, cut away from its keyframes
@@ -33,6 +49,7 @@ struct Clip {
 const H264_CLIP: Clip = Clip {
     name: "gpu_h264_aac.mp4",
     segment_ms: 1500,
+    reference: Reference::Source,
 };
 /// 8-bit HEVC with open GOPs, cut at its CRA keyframe (2 s): the first
 /// segment ends there, with pictures the keyframe leads, and the second
@@ -40,11 +57,19 @@ const H264_CLIP: Clip = Clip {
 const HEVC_CLIP: Clip = Clip {
     name: "gpu_hevc_aac.mp4",
     segment_ms: 2000,
+    reference: Reference::Source,
 };
 /// 10-bit HEVC.
 const HEVC_10_BIT_CLIP: Clip = Clip {
     name: "gpu_hevc10_aac.mp4",
     segment_ms: 1500,
+    reference: Reference::Source,
+};
+/// HDR10 HEVC (PQ, BT.2020, 1000 cd/m² mastering), tone mapped.
+const HDR10_CLIP: Clip = Clip {
+    name: "gpu_hevc_hdr10_aac.mp4",
+    segment_ms: 1500,
+    reference: Reference::ToneMapped,
 };
 /// Video and audio.
 const STREAMS: [usize; 2] = [0, 1];
@@ -81,7 +106,8 @@ struct Setup {
     clip: PathBuf,
     probe: ProbeResult,
     plan: SegmentPlan,
-    settings: H264EncodeSettings,
+    encode: GpuEncode,
+    reference: Reference,
 }
 
 fn setup(source: Clip) -> Option<Setup> {
@@ -103,6 +129,7 @@ fn setup(source: Clip) -> Option<Setup> {
     let probe = jf_probe::probe_file(&clip).expect("probe");
     let plan = SegmentPlan::equal_lengths(source.segment_ms, 4 * TICKS_PER_SECOND).expect("plan");
     let video = &probe.streams[STREAMS[0]];
+    let source_colour = gpu_encode_settings::video_colour(ColourCodes::from_stream(video));
     let settings = H264EncodeSettings {
         width: WIDTH,
         height: HEIGHT,
@@ -115,29 +142,30 @@ fn setup(source: Clip) -> Option<Setup> {
             average_bits_per_second: 1_000_000,
             max_bits_per_second: 1_000_000,
         },
-        colour: gpu_encode_settings::video_colour(ColourCodes::from_stream(video)),
+        colour: gpu_encode_settings::output_colour(source_colour),
+    };
+    let encode = GpuEncode {
+        settings,
+        source_colour,
+        // The reference (`luma_psnr`) tone maps with BT.2390 too.
+        tone_mapping: ToneMapAlgorithm::Bt2390,
     };
     Some(Setup {
         name: source.name,
+        reference: source.reference,
         device,
         tools,
         clip,
         probe,
         plan,
-        settings,
+        encode,
     })
 }
 
 impl Setup {
     fn open(&self) -> GpuTranscode {
-        GpuTranscode::open(
-            &self.clip,
-            &self.probe,
-            &STREAMS,
-            self.settings,
-            &self.device,
-        )
-        .expect("the GPU takes the clip")
+        GpuTranscode::open(&self.clip, &self.probe, &STREAMS, self.encode, &self.device)
+            .expect("the GPU takes the clip")
     }
 
     /// Writes `data` to a file named after the clip and `suffix`.
@@ -214,17 +242,33 @@ fn times_of(lines: &[String], stream: usize) -> Vec<i64> {
     times
 }
 
-/// The average luma PSNR of `path`'s video against the source scaled to
-/// its size, as ffmpeg measures it.
-fn luma_psnr(setup: &Setup, path: &Path) -> f64 {
-    let output = Command::new(setup.tools.join("ffmpeg"))
+/// The average luma PSNR of `path`'s video against the clip's reference
+/// at its size, as ffmpeg measures it; `None` when no ffmpeg can make the
+/// reference.
+fn luma_psnr(setup: &Setup, path: &Path) -> Option<f64> {
+    let (ffmpeg, devices, reference) = match setup.reference {
+        Reference::Source => (
+            setup.tools.join("ffmpeg"),
+            Vec::new(),
+            format!("[1:v]scale={WIDTH}:{HEIGHT}:flags=bicubic[reference]"),
+        ),
+        Reference::ToneMapped => (
+            placebo_ffmpeg()?,
+            vec!["-init_hw_device", "vulkan=vk", "-filter_hw_device", "vk"],
+            format!(
+                "[1:v]hwupload,libplacebo=w={WIDTH}:h={HEIGHT}:format=yuv420p:tonemapping=bt.2390:peak_detect=0:color_primaries=bt709:color_trc=bt709:colorspace=bt709,hwdownload,format=yuv420p[reference]"
+            ),
+        ),
+    };
+    let output = Command::new(ffmpeg)
         .args(["-hide_banner", "-nostats", "-i"])
         .arg(path)
+        .args(devices)
         .arg("-i")
         .arg(&setup.clip)
         .args([
             "-lavfi",
-            &format!("[1:v]scale={WIDTH}:{HEIGHT}:flags=bicubic[reference];[0:v][reference]psnr"),
+            &format!("{reference};[0:v][reference]psnr"),
             "-f",
             "null",
             "-",
@@ -241,7 +285,32 @@ fn luma_psnr(setup: &Setup, path: &Path) -> f64 {
         .nth(1)
         .and_then(|rest| rest.split_whitespace().next())
         .expect("a luma value");
-    value.parse::<f64>().expect("a number")
+    Some(value.parse::<f64>().expect("a number"))
+}
+
+/// An ffmpeg linked to the libplacebo the stage uses (`PLACEBO_FFMPEG`,
+/// else `ffmpeg` on `PATH`): how libplacebo tone maps changes between
+/// versions, and jellyfin-ffmpeg carries its own (ADR 0050).
+fn placebo_ffmpeg() -> Option<PathBuf> {
+    let candidate = std::env::var_os("PLACEBO_FFMPEG")
+        .map(PathBuf::from)
+        .or_else(|| {
+            let path = std::env::var_os("PATH")?;
+            std::env::split_paths(&path)
+                .map(|directory| directory.join("ffmpeg"))
+                .find(|file| file.is_file())
+        })?;
+    let linked = Command::new("ldd").arg(&candidate).output().ok()?;
+    let library = format!("libplacebo.so.{} ", PlaceboStage::LIBRARY_API_VERSION);
+    if String::from_utf8_lossy(&linked.stdout).contains(&library) {
+        Some(candidate)
+    } else {
+        eprintln!(
+            "{} does not link {library}: the tone mapped pictures are not compared",
+            candidate.display()
+        );
+        None
+    }
 }
 
 /// Segment `index` (after the init segment in `alone`) starts with a
@@ -320,8 +389,38 @@ fn check_fmp4_segments(clip: Clip) {
     );
     let decoding = ffprobe(&setup.tools, &path, &["-show_entries", "frame=pts"]).errors;
     assert!(decoding.is_empty(), "decoding reported\n{decoding}");
-    let psnr = luma_psnr(&setup, &path);
-    assert!(psnr > 35.0, "luma PSNR {psnr:.2} dB");
+    check_pictures(&setup, &path);
+}
+
+/// The transcoded pictures in `path` look like the clip's reference, in
+/// BT.709 when tone mapped.
+fn check_pictures(setup: &Setup, path: &Path) {
+    if let Some(psnr) = luma_psnr(setup, path) {
+        let floor = match setup.reference {
+            Reference::Source => 35.0,
+            // libplacebo against libplacebo: scaling and dithering
+            // differ, and the encode loses some.
+            Reference::ToneMapped => 33.0,
+        };
+        assert!(
+            psnr > floor,
+            "{}: luma PSNR {psnr:.2} dB, want more than {floor}",
+            setup.name
+        );
+    }
+    if let Reference::ToneMapped = setup.reference {
+        let colours = ffprobe(
+            &setup.tools,
+            path,
+            &[
+                "-select_streams",
+                "v:0",
+                "-show_entries",
+                "stream=color_primaries,color_transfer,color_space",
+            ],
+        );
+        assert_eq!(colours.lines, ["bt709,bt709,bt709"], "SDR BT.709 out");
+    }
 }
 
 /// MPEG-TS segments of `clip`: each decodes alone, every picture once.
@@ -378,4 +477,9 @@ fn hevc_open_gop_ts_segments_decode_from_each_start() {
 #[test]
 fn hevc_10_bit_fmp4_segments_carry_every_picture() {
     check_fmp4_segments(HEVC_10_BIT_CLIP);
+}
+
+#[test]
+fn hdr10_fmp4_segments_are_tone_mapped() {
+    check_fmp4_segments(HDR10_CLIP);
 }

@@ -4684,3 +4684,16 @@ commit hashes here; `git log --oneline` has them.
   `hevc_hdr10.placebo387.yuv`; tests: the metadata is read, the algorithm
   and metadata change the picture, and the stage matches ffmpeg's filter
   on the same libplacebo (luma above 37 dB, chroma above 39 dB).
+
+## P16.7b GPU transcodes tone map HDR (jf-media, jf-api)
+- `GpuTranscode::check` takes PQ and HLG HEVC (Dolby Vision still
+  declined); `GpuEncode` (encode settings, source colours, tone mapping
+  algorithm) from `gpu_encode_settings::gpu_encode`: HDR sources encode
+  as BT.709. The stage renders each picture with its stream's HDR10
+  metadata (`SourcePicture::hdr`).
+- `ToneMapAlgorithm` parses Jellyfin's names (`FromStr`); jf-api's GPU
+  segments pass the `Tonemapping*` options (`hls_segment::tone_mapping`).
+- Fixture `gpu_hevc_hdr10_aac.mp4`; segment test against ffmpeg's
+  libplacebo filter on the same libplacebo (skipped without one) and
+  BT.709 tags; jellyfin-ffmpeg's `tonemapx` is too different to compare
+  with.

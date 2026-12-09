@@ -37,6 +37,7 @@ pub mod ffmpeg_progress;
 pub mod file_position;
 pub mod fingerprint_match;
 pub mod gpu_backend;
+pub mod gpu_encode;
 pub mod gpu_encode_settings;
 #[cfg(feature = "gpu")]
 pub mod gpu_transcode;

@@ -489,6 +489,13 @@ make gpu_hevc10_aac.mp4 -f lavfi -i "testsrc2=size=320x240:rate=24:duration=4" \
     -map 0:v -map 1:a -c:v libx265 -pix_fmt yuv420p10le -preset veryfast -crf 30 \
     -x265-params log-level=error:bframes=2:keyint=48:min-keyint=48:open-gop=0 -tag:v hvc1 \
     -c:a aac -b:a 64k -ac 2 -movflags +faststart
+# HDR10 for GPU tone mapping (P16.7b): PQ in BT.2020, mastering display
+# (1000 cd/m²) and content light messages, closed GOPs.
+make gpu_hevc_hdr10_aac.mp4 -f lavfi -i "testsrc2=size=320x240:rate=24:duration=4" \
+    -f lavfi -i "sine=frequency=440:sample_rate=48000:duration=4" \
+    -map 0:v -map 1:a -c:v libx265 -pix_fmt yuv420p10le -preset veryfast -crf 30 \
+    -x265-params "log-level=error:bframes=2:keyint=48:min-keyint=48:open-gop=0:colorprim=bt2020:transfer=smpte2084:colormatrix=bt2020nc:master-display=G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)L(10000000,1):max-cll=1000,400:hdr10=1" \
+    -tag:v hvc1 -c:a aac -b:a 64k -ac 2 -movflags +faststart
 
 # Hand-built Matroska block forms for the demuxer (P11.2a).
 if [[ ! -e edge_blocks.mkv ]]; then

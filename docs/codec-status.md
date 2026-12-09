@@ -67,6 +67,7 @@ length are in frames (ours against jellyfin-ffmpeg's).
 | gpu_h264_aac.mp4 | 1 | aac | passes | 1024 | 1024 | 134.8 dB |
 | gpu_hevc10_aac.mp4 | 1 | aac | passes | 1024 | 1024 | 134.8 dB |
 | gpu_hevc_aac.mp4 | 1 | aac | passes | 1024 | 1024 | 134.8 dB |
+| gpu_hevc_hdr10_aac.mp4 | 1 | aac | passes | 1024 | 1024 | 134.8 dB |
 | h264_aac.mp4 | 1 | aac | passes | 1024 | 1024 | 135.3 dB |
 | h264_aac_moov_last.mp4 | 1 | aac | passes | 1024 | 1024 | 135.3 dB |
 | h264_aac_subs.mkv | 1 | aac | passes | 0 | 0 | 135.3 dB |

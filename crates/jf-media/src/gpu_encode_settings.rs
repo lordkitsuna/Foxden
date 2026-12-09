@@ -6,11 +6,14 @@ use jf_gpu::H264EncodeSettings;
 use jf_gpu::MAX_KEYFRAME_INTERVAL;
 use jf_gpu::MatrixCoefficients;
 use jf_gpu::RateControl;
+use jf_gpu::ToneMapAlgorithm;
 use jf_gpu::TransferCharacteristics;
 use jf_gpu::VideoColour;
 
 use crate::colour_codes::ColourCodes;
 use crate::encoding_job::EncodingJob;
+use crate::gpu_encode::GpuEncode;
+use crate::video_encoding_settings::ToneMapping;
 
 /// H.273's "unspecified", for codes beyond a byte.
 const UNSPECIFIED: u8 = 2;
@@ -71,6 +74,39 @@ pub fn h264_settings(
         },
         colour,
     })
+}
+
+/// The GPU encode for `job` from a source in `source_colour`: HDR
+/// sources (PQ or HLG) are tone mapped to BT.709 with `tone_mapping`'s
+/// algorithm (every Jellyfin name is known; BT.2390 otherwise).
+///
+/// # Errors
+/// As `h264_settings`.
+pub fn gpu_encode(
+    job: &EncodingJob,
+    frame_rate: FrameRate,
+    source_colour: VideoColour,
+    tone_mapping: &ToneMapping,
+) -> Result<GpuEncode, String> {
+    Ok(GpuEncode {
+        settings: h264_settings(job, frame_rate, output_colour(source_colour))?,
+        source_colour,
+        tone_mapping: tone_mapping
+            .algorithm
+            .parse::<ToneMapAlgorithm>()
+            .unwrap_or_default(),
+    })
+}
+
+/// The colours a source in `source` is encoded in: HDR (PQ or HLG) is
+/// tone mapped to BT.709, SDR keeps its own.
+#[must_use]
+pub fn output_colour(source: VideoColour) -> VideoColour {
+    if matches!(source.transfer, TransferCharacteristics(16 | 18)) {
+        VideoColour::BT709
+    } else {
+        source
+    }
 }
 
 /// A frame rate written as ffprobe does ("24000/1001").
