@@ -1456,6 +1456,9 @@ SQL were never affected.
   deblocking off, the rate control hints, a DPB barrier between
   encodes and the RADV_DEBUG memory switches change nothing; the
   validation layers (synchronization included) report nothing. HEVC
-  is clean. ffmpeg 7.1's and GStreamer 1.28's Vulkan encoders fail
-  outright on this driver (an encode query status other than
-  complete), so they give no comparison. Open: PLAN P16.9d.
+  is clean. ffmpeg 9.1's `h264_vulkan` damages the same macroblock
+  (`testsrc2` at 128x192, `-rc_mode cqp -qp 7 -bf 0`, from frame 17),
+  so it is not our usage; ffmpeg 7.1's and GStreamer 1.28's Vulkan
+  encoders fail outright on this driver. More DPB slots move the
+  damage to other frames without removing it. Open: PLAN P16.9d
+  (a Mesa report).
