@@ -5672,3 +5672,28 @@ commit hashes here; `git log --oneline` has them.
 - `jf-test-oidc`: an in-process provider (discovery, token with PKCE
   and Basic, JWKS, userinfo; RS256 with a test-only key or ES256; one
   `Tamper` at a time) for the tests.
+
+## P19.3g: OpenID Connect in the web client
+
+- jf-api `/rs/SignIn` (anonymous): `GET Providers` (enabled OIDC
+  providers), `POST Oidc/{providerId}/Start` (`ReturnTo`; throttled;
+  answers the provider address and the browser binding), `POST
+  Oidc/Finish` (state, code, `Iss`, binding; answers
+  `AuthenticateByName`'s session plus `ReturnTo`, logs a made user;
+  refusals count for the throttle and are logged as failed logins).
+  `AppState.oidc` holds the `OidcClient`.
+- OIDC settings gain a required `RedirectUri` (the address registered
+  at the provider): the redirect address is never built from the
+  request's `Host`. Sign-ins under way are capped at 100 per client
+  address, and ended ones leave the queue at once.
+- jf-web: "Sign in with {name}" buttons on the sign-in page, the start
+  (binding in the `jf_oidc` cookie, device id kept) and the callback
+  (token cookie as a password sign-in; refusals, provider errors and a
+  missing cookie show the sign-in page with a message). The binding
+  cookie is read as base64url (the header-safe check refused `_`, so
+  about half of all sign-ins failed).
+- `OidcClient` builds the token request's form before awaiting (the
+  serializer is not `Send`, which handlers need).
+- No jellyfin-web credentials page: jellyfin-web is not served here
+  (ADR 0032), and another origin's storage cannot be written (ADR 0063
+  amended).

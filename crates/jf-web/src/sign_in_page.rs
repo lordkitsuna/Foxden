@@ -182,7 +182,7 @@ const LDAP_FIELDS: [Field; 11] = [
     ),
 ];
 
-const OIDC_FIELDS: [Field; 8] = [
+const OIDC_FIELDS: [Field; 9] = [
     field(
         "Issuer",
         "RsOidcIssuer",
@@ -190,6 +190,12 @@ const OIDC_FIELDS: [Field; 8] = [
         FieldKind::Text,
     ),
     field("ClientId", "RsOidcClientId", None, FieldKind::Text),
+    field(
+        "RedirectUri",
+        "RsOidcRedirectUri",
+        Some("RsOidcRedirectUriHint"),
+        FieldKind::Text,
+    ),
     field(
         "Scopes",
         "RsOidcScopes",

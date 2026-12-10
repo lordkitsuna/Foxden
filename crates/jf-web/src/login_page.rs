@@ -20,12 +20,13 @@ use crate::caller::TOKEN_COOKIE;
 use crate::login_form;
 use crate::login_form::LoginForm;
 use crate::login_form::QuickConnectOffer;
+use crate::oidc_sign_in_page;
 use crate::page_error::PageError;
 use crate::web_state::WebState;
 use crate::wizard_page;
 
 /// Cookies last a year (Jellyfin tokens do not expire).
-const COOKIE_SECONDS: u32 = 365 * 24 * 60 * 60;
+pub(crate) const COOKIE_SECONDS: u32 = 365 * 24 * 60 * 60;
 
 /// The sign-in form's fields.
 #[derive(Debug, Deserialize)]
@@ -123,6 +124,7 @@ pub async fn form(
         error_key,
         next: next.unwrap_or_default(),
         quick_connect,
+        providers: oidc_sign_in_page::buttons(state, caller).await,
     };
     login_form::render(state, caller, login)
 }

@@ -39,6 +39,7 @@ mod media_info_routes;
 mod media_segments_routes;
 mod media_sources;
 mod next_up_routes;
+mod oidc_sign_in_routes;
 mod peak_bitrate;
 mod play_command;
 mod playback_decision_routes;

@@ -161,7 +161,7 @@ async fn a_provider_named_any_way_is_unlinked_and_checked(pool: PgPool) {
     let oidc = json!({
         "Kind": "Oidc",
         "Name": "Sso",
-        "Settings": {"Issuer": "https://sso.example", "ClientId": "jf"},
+        "Settings": {"Issuer": "https://sso.example", "ClientId": "jf", "RedirectUri": "https://media.example/web/login/oidc/callback"},
     });
     let (status, text) = common::post(&f, "admin-token", "/rs/AuthProviders", &oidc).await;
     assert_eq!(status, StatusCode::OK, "{text}");

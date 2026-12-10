@@ -109,6 +109,7 @@ mod negotiation;
 mod network_interface;
 mod next_up;
 mod next_up_routes;
+mod oidc_sign_in_routes;
 mod package_routes;
 mod password_reset;
 mod periodic_subscribers;

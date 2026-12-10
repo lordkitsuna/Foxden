@@ -37,6 +37,7 @@ use crate::library_manage_page;
 use crate::library_page;
 use crate::login_page;
 use crate::logs_page;
+use crate::oidc_sign_in_page;
 use crate::page_error::NeedsSignIn;
 use crate::page_etag;
 use crate::plugin_page;
@@ -90,22 +91,11 @@ pub fn web_router(api: Router, site_dir: &Path) -> Router {
         .merge(user_data_routes())
         .merge(personal_routes())
         .merge(dashboard_routes())
-        .route(
-            &format!("{ROOT}/login"),
-            routing::get(login_page::show).post(login_page::submit),
-        )
+        .merge(login_routes())
         .route(&format!("{ROOT}/wizard"), routing::get(wizard_page::start))
         .route(
             &format!("{ROOT}/wizard/{{step}}"),
             routing::get(wizard_page::show).post(wizard_page::save),
-        )
-        .route(
-            &format!("{ROOT}/login/quick-connect"),
-            routing::get(quick_connect_page::show),
-        )
-        .route(
-            &format!("{ROOT}/logout"),
-            routing::post(login_page::sign_out),
         )
         .route(
             &format!("{ROOT}/robots.txt"),
@@ -126,6 +116,31 @@ pub fn web_router(api: Router, site_dir: &Path) -> Router {
         .layer(middleware::from_fn(page_etag::page_etag))
         .layer(middleware::from_fn(sign_in_redirect))
         .with_state(state)
+}
+
+/// Signing in (a password, OpenID Connect, Quick Connect) and out.
+fn login_routes() -> Router<WebState> {
+    Router::new()
+        .route(
+            &format!("{ROOT}/login"),
+            routing::get(login_page::show).post(login_page::submit),
+        )
+        .route(
+            &format!("{ROOT}/login/oidc/callback"),
+            routing::get(oidc_sign_in_page::callback),
+        )
+        .route(
+            &format!("{ROOT}/login/oidc/{{providerId}}"),
+            routing::post(oidc_sign_in_page::start),
+        )
+        .route(
+            &format!("{ROOT}/login/quick-connect"),
+            routing::get(quick_connect_page::show),
+        )
+        .route(
+            &format!("{ROOT}/logout"),
+            routing::post(login_page::sign_out),
+        )
 }
 
 /// Search, favourites and the user's settings.

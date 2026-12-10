@@ -10,6 +10,7 @@
 use std::collections::HashMap;
 use std::collections::VecDeque;
 use std::fmt;
+use std::net::IpAddr;
 use std::sync::Mutex;
 use std::time::Duration;
 use std::time::Instant;
@@ -46,6 +47,9 @@ const KEYS_REFETCH_AFTER: Duration = Duration::from_secs(60);
 const PENDING_LIFETIME: Duration = Duration::from_secs(600);
 /// The most sign-ins under way at once.
 const MAX_PENDING: usize = 10_000;
+/// The most sign-ins under way from one client address: past it, that
+/// client's oldest is forgotten, so one address cannot push out others'.
+const MAX_PENDING_PER_CLIENT: usize = 100;
 /// Clock difference allowed for `exp` and `iat`, in seconds.
 const LEEWAY_SECONDS: f64 = 60.0;
 
@@ -103,6 +107,8 @@ struct Pending {
     /// SHA-256 of the browser's binding secret.
     binding: [u8; 32],
     redirect_uri: String,
+    /// The address the sign-in began from.
+    client: IpAddr,
     /// The caller's, given back at the end (where to go next).
     return_to: String,
     started: Instant,
@@ -132,13 +138,25 @@ pub struct OidcPerson {
     pub return_to: String,
 }
 
+impl OidcPerson {
+    /// How the person is named in logs: their user name claim, else
+    /// their subject.
+    #[must_use]
+    pub fn described(&self) -> String {
+        self.username
+            .clone()
+            .unwrap_or_else(|| self.subject.clone())
+    }
+}
+
 /// A sign-in to begin: the provider and its settings.
 #[derive(Debug, Clone, Copy)]
 pub struct OidcStart<'a> {
     pub provider_id: Uuid,
     pub settings: &'a OidcSettings,
-    /// This server's callback address, as registered at the provider.
-    pub redirect_uri: &'a str,
+    /// The address beginning it (each address has a share of the
+    /// sign-ins kept).
+    pub client: IpAddr,
     pub return_to: &'a str,
 }
 
@@ -181,14 +199,73 @@ impl fmt::Debug for OidcCallback<'_> {
     }
 }
 
-/// Sign-ins under way, by `state`, and their states oldest first (a
-/// state whose sign-in has ended stays there until it would expire, or
-/// the queue is full: the limit counts the queue, so ended sign-ins
-/// cannot make it grow).
+/// Sign-ins under way, by `state`, their states oldest first, and how
+/// many each client address has.
 #[derive(Default)]
 struct PendingSignIns {
     by_state: HashMap<String, Pending>,
     order: VecDeque<String>,
+    per_client: HashMap<IpAddr, usize>,
+}
+
+impl PendingSignIns {
+    /// Keeps `pending` under `state`, forgetting expired ones, the
+    /// client's oldest past its share, and the oldest of all past the
+    /// limit.
+    fn insert(&mut self, state: String, pending: Pending) {
+        while let Some(oldest) = self.order.front() {
+            let ended = self.by_state.get(oldest).is_none_or(|kept| {
+                kept.started.elapsed() >= PENDING_LIFETIME || self.order.len() >= MAX_PENDING
+            });
+            if !ended {
+                break;
+            }
+            if let Some(oldest) = self.order.pop_front() {
+                self.forget(&oldest);
+            }
+        }
+        let count = self.per_client.get(&pending.client).copied().unwrap_or(0);
+        if count >= MAX_PENDING_PER_CLIENT {
+            let client = pending.client;
+            let oldest = self
+                .order
+                .iter()
+                .find(|kept| {
+                    self.by_state
+                        .get(*kept)
+                        .is_some_and(|kept| kept.client == client)
+                })
+                .cloned();
+            if let Some(oldest) = oldest {
+                self.remove(&oldest);
+            }
+        }
+        *self.per_client.entry(pending.client).or_default() += 1;
+        self.order.push_back(state.clone());
+        self.by_state.insert(state, pending);
+    }
+
+    /// Sign-in `state`, no longer kept.
+    fn remove(&mut self, state: &str) -> Option<Pending> {
+        // Usually a recent one: searched from the newest.
+        if let Some(index) = self.order.iter().rposition(|kept| kept == state) {
+            self.order.remove(index);
+        }
+        self.forget(state)
+    }
+
+    /// Sign-in `state` out of the map and its client's count (the
+    /// queue's entry is the caller's).
+    fn forget(&mut self, state: &str) -> Option<Pending> {
+        let pending = self.by_state.remove(state)?;
+        if let Some(count) = self.per_client.get_mut(&pending.client) {
+            *count -= 1;
+            if *count == 0 {
+                self.per_client.remove(&pending.client);
+            }
+        }
+        Some(pending)
+    }
 }
 
 /// The OpenID Connect client (one per server).
@@ -236,6 +313,9 @@ impl OidcClient {
     ///
     /// # Errors
     /// [`OidcError::Unavailable`] when discovery fails.
+    ///
+    /// # Panics
+    /// A lock is poisoned.
     pub async fn start(&self, start: OidcStart<'_>) -> Result<OidcStarted, OidcError> {
         let documents = self
             .documents(start.provider_id, start.settings, Keys::Kept)
@@ -256,7 +336,7 @@ impl OidcClient {
         url.query_pairs_mut()
             .append_pair("response_type", "code")
             .append_pair("client_id", &start.settings.client_id)
-            .append_pair("redirect_uri", start.redirect_uri)
+            .append_pair("redirect_uri", &start.settings.redirect_uri)
             .append_pair("scope", &scopes.join(" "))
             .append_pair("state", &state)
             .append_pair("nonce", &nonce)
@@ -267,11 +347,15 @@ impl OidcClient {
             nonce,
             verifier,
             binding: Sha256::digest(binding.as_bytes()).into(),
-            redirect_uri: start.redirect_uri.to_owned(),
+            redirect_uri: start.settings.redirect_uri.clone(),
+            client: start.client,
             return_to: start.return_to.to_owned(),
             started: Instant::now(),
         };
-        self.remember(state, pending);
+        self.pending
+            .lock()
+            .expect("pending sign-ins")
+            .insert(state, pending);
         Ok(OidcStarted {
             url: url.into(),
             binding,
@@ -369,7 +453,6 @@ impl OidcClient {
             .pending
             .lock()
             .expect("pending sign-ins")
-            .by_state
             .remove(callback.state)
             .filter(|pending| pending.started.elapsed() < PENDING_LIFETIME)
             .ok_or(OidcError::UnknownState)?;
@@ -383,26 +466,6 @@ impl OidcClient {
         Ok(pending)
     }
 
-    /// Keeps `pending` under `state`, forgetting expired ones, and the
-    /// oldest when too many are under way (so starts cannot block others
-    /// for long).
-    fn remember(&self, state: String, pending: Pending) {
-        let mut all = self.pending.lock().expect("pending sign-ins");
-        while let Some(oldest) = all.order.front() {
-            let ended = all.by_state.get(oldest).is_none_or(|kept| {
-                kept.started.elapsed() >= PENDING_LIFETIME || all.order.len() >= MAX_PENDING
-            });
-            if !ended {
-                break;
-            }
-            if let Some(oldest) = all.order.pop_front() {
-                all.by_state.remove(&oldest);
-            }
-        }
-        all.order.push_back(state.clone());
-        all.by_state.insert(state, pending);
-    }
-
     /// The code exchanged at the token endpoint.
     async fn redeem(
         &self,
@@ -412,27 +475,30 @@ impl OidcClient {
         pending: &Pending,
         code: &str,
     ) -> Result<TokenAnswer, OidcError> {
-        let mut form = Serializer::new(String::new());
-        form.append_pair("grant_type", "authorization_code")
-            .append_pair("code", code)
-            .append_pair("redirect_uri", &pending.redirect_uri)
-            .append_pair("code_verifier", &pending.verifier);
-        let mut request = self.http.post(&discovery.token_endpoint);
-        match client_secret.filter(|secret| !secret.is_empty()) {
-            // RFC 6749 2.3.1: both form-encoded, then Basic.
-            Some(secret) => {
-                request = request.basic_auth(
-                    form_encoded(&settings.client_id),
-                    Some(form_encoded(secret)),
-                );
-            }
-            None => {
+        let secret = client_secret.filter(|secret| !secret.is_empty());
+        // Built before any await: the serializer is not `Send`.
+        let form = {
+            let mut form = Serializer::new(String::new());
+            form.append_pair("grant_type", "authorization_code")
+                .append_pair("code", code)
+                .append_pair("redirect_uri", &pending.redirect_uri)
+                .append_pair("code_verifier", &pending.verifier);
+            if secret.is_none() {
                 form.append_pair("client_id", &settings.client_id);
             }
+            form.finish()
+        };
+        let mut request = self.http.post(&discovery.token_endpoint);
+        if let Some(secret) = secret {
+            // RFC 6749 2.3.1: both form-encoded, then Basic.
+            request = request.basic_auth(
+                form_encoded(&settings.client_id),
+                Some(form_encoded(secret)),
+            );
         }
         let response = request
             .header(CONTENT_TYPE, "application/x-www-form-urlencoded")
-            .body(form.finish())
+            .body(form)
             .send()
             .await
             .map_err(|error| OidcError::Unavailable(error.to_string()))?;
@@ -720,6 +786,8 @@ async fn read_limited(mut response: Response) -> Result<Vec<u8>, OidcError> {
 
 #[cfg(test)]
 mod tests {
+    use std::net::Ipv4Addr;
+
     use super::*;
 
     fn claims(value: &Value) -> Map<String, Value> {
@@ -757,44 +825,52 @@ mod tests {
         assert!(check_claims(&no_iat, expected).is_err(), "iat is required");
     }
 
-    #[test]
-    fn past_the_limit_the_oldest_sign_in_is_forgotten() {
-        let client = OidcClient::new().expect("client");
-        let pending = |started| Pending {
+    fn pending(client: IpAddr) -> Pending {
+        Pending {
             provider_id: Uuid::nil(),
             nonce: String::new(),
             verifier: String::new(),
             binding: [0; 32],
             redirect_uri: String::new(),
+            client,
             return_to: String::new(),
-            started,
-        };
-        let oldest = Instant::now();
-        client.remember("oldest".to_owned(), pending(oldest));
+            started: Instant::now(),
+        }
+    }
+
+    fn address(number: usize) -> IpAddr {
+        IpAddr::V4(Ipv4Addr::from(u32::try_from(number).expect("small")))
+    }
+
+    #[test]
+    fn past_the_limit_the_oldest_sign_in_is_forgotten() {
+        let mut all = PendingSignIns::default();
+        all.insert("oldest".to_owned(), pending(address(0)));
         for count in 1..=MAX_PENDING {
-            client.remember(count.to_string(), pending(Instant::now()));
+            all.insert(count.to_string(), pending(address(count)));
         }
-        assert_eq!(client.provider_of("oldest"), None);
+        assert!(!all.by_state.contains_key("oldest"));
+        assert!(all.by_state.contains_key(&MAX_PENDING.to_string()));
         assert_eq!(
-            client.provider_of(&MAX_PENDING.to_string()),
-            Some(Uuid::nil())
+            (all.by_state.len(), all.order.len()),
+            (MAX_PENDING, MAX_PENDING)
         );
-        let all = client.pending.lock().expect("pending");
-        assert_eq!(all.by_state.len(), MAX_PENDING);
-        drop(all);
-        // Sign-ins ended at once (a wrong binding) leave their states in
-        // the queue: the limit still holds.
-        for count in 0..MAX_PENDING {
-            let state = format!("ended-{count}");
-            client.remember(state.clone(), pending(Instant::now()));
-            let callback = OidcCallback {
-                state: &state,
-                code: "",
-                issuer: None,
-                binding: "wrong",
-            };
-            assert!(client.take_pending(callback).is_err());
+    }
+
+    #[test]
+    fn one_address_cannot_push_out_others() {
+        let mut all = PendingSignIns::default();
+        all.insert("someone".to_owned(), pending(address(1)));
+        for count in 0..MAX_PENDING * 2 {
+            let state = format!("flood-{count}");
+            all.insert(state.clone(), pending(address(2)));
+            if count % 2 == 0 {
+                // Ended at once (a wrong binding): gone from the queue too.
+                assert!(all.remove(&state).is_some());
+            }
         }
-        assert!(client.pending.lock().expect("pending").order.len() <= MAX_PENDING);
+        assert!(all.by_state.contains_key("someone"));
+        assert_eq!(all.per_client[&address(2)], MAX_PENDING_PER_CLIENT);
+        assert_eq!(all.order.len(), MAX_PENDING_PER_CLIENT + 1);
     }
 }

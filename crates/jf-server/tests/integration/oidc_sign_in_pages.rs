@@ -1,0 +1,140 @@
+//! P19.3g: the web client's OpenID Connect sign-in (ADR 0063): a button
+//! per provider, the trip to the provider and back, the token stored as a
+//! password sign-in stores it.
+
+use axum::http::StatusCode;
+use axum::http::header;
+use axum::response::Response;
+use jf_db::SignInProviderSettings;
+use jf_test_oidc::IdentityProvider;
+use jf_test_oidc::Served;
+use jf_test_oidc::Signing;
+use jf_test_oidc::Tamper;
+use serde_json::json;
+use sqlx::PgPool;
+
+use crate::web_pages::Fixture;
+use crate::web_pages::fixture;
+use crate::web_pages::location;
+use crate::web_pages::send;
+use crate::web_pages::text;
+
+const ORIGIN: &str = "http://media.example";
+
+async fn provider(f: &Fixture) -> (Served, String) {
+    let served = IdentityProvider {
+        client_id: "jellyfin".to_owned(),
+        client_secret: "client-secret".to_owned(),
+        signing: Signing::Rs256,
+        tamper: Tamper::Nothing,
+        userinfo_only: Vec::new(),
+    }
+    .serve()
+    .await;
+    let settings = SignInProviderSettings {
+        kind: "Oidc".to_owned(),
+        name: "Company SSO".to_owned(),
+        enabled: true,
+        settings: json!({"Issuer": served.issuer, "ClientId": "jellyfin", "RedirectUri": format!("{ORIGIN}/web/login/oidc/callback"), "CreateUsers": true}),
+        secret: Some("client-secret".to_owned()),
+    };
+    let created = f
+        .database
+        .sign_in_providers()
+        .create(&settings)
+        .await
+        .expect("provider");
+    (served, created.id.simple().to_string())
+}
+
+/// The `name=value` of each `Set-Cookie`.
+fn set_cookies(response: &Response) -> Vec<String> {
+    response
+        .headers()
+        .get_all(header::SET_COOKIE)
+        .iter()
+        .map(|value| {
+            let text = value.to_str().expect("ASCII");
+            text.split(';').next().expect("a pair").to_owned()
+        })
+        .collect()
+}
+
+#[jf_test_database::test]
+async fn a_button_signs_in_through_the_provider(pool: PgPool) {
+    let f = fixture(pool).await;
+    let (served, id) = provider(&f).await;
+    let page = text(send(&f, "GET", "/web/login", None, None).await).await;
+    assert!(page.contains("Sign in with Company SSO"), "{page}");
+    assert!(
+        page.contains(&format!(r#"action="web/login/oidc/{id}""#)),
+        "{page}"
+    );
+
+    served.sign_in_as("s-gina", &json!({"preferred_username": "gina"}));
+    let uri = format!("{ORIGIN}/web/login/oidc/{id}");
+    let started = send(&f, "POST", &uri, None, Some("next=%2Fweb%2Ffavorites")).await;
+    assert_eq!(started.status(), StatusCode::SEE_OTHER);
+    let cookies = set_cookies(&started);
+    assert!(
+        cookies.iter().any(|cookie| cookie.starts_with("jf_oidc=")),
+        "{cookies:?}"
+    );
+    assert!(
+        cookies
+            .iter()
+            .any(|cookie| cookie.starts_with("jf_device=")),
+        "{cookies:?}"
+    );
+    let back = served.approve(location(&started)).expect("approved");
+    let path = back.strip_prefix(ORIGIN).expect("our callback");
+    assert!(path.starts_with("/web/login/oidc/callback?"), "{back}");
+
+    // Another browser (no binding cookie) is refused.
+    let elsewhere = send(&f, "GET", path, None, None).await;
+    assert_eq!(elsewhere.status(), StatusCode::OK);
+    let refused = text(elsewhere).await;
+    assert!(refused.contains("The sign-in was refused"), "{refused}");
+
+    // The browser that began it is signed in, once.
+    served.sign_in_as("s-gina", &json!({"preferred_username": "gina"}));
+    let started = send(&f, "POST", &uri, None, Some("next=%2Fweb%2Ffavorites")).await;
+    let cookie = set_cookies(&started).join("; ");
+    let back = served.approve(location(&started)).expect("approved");
+    let path = back.strip_prefix(ORIGIN).expect("our callback");
+    let signed_in = send(&f, "GET", path, Some(&cookie), None).await;
+    assert_eq!(signed_in.status(), StatusCode::SEE_OTHER);
+    assert_eq!(location(&signed_in), "/web/favorites");
+    let cookies = set_cookies(&signed_in);
+    assert!(
+        cookies
+            .iter()
+            .any(|cookie| cookie.starts_with("jf_token=") && cookie.len() > 9),
+        "{cookies:?}"
+    );
+    assert!(
+        cookies.contains(&"jf_oidc=".to_owned()),
+        "the binding is forgotten: {cookies:?}"
+    );
+    let again = send(&f, "GET", path, Some(&cookie), None).await;
+    assert_eq!(again.status(), StatusCode::OK, "used once");
+}
+
+#[jf_test_database::test]
+async fn a_provider_error_shows_the_sign_in_page(pool: PgPool) {
+    let f = fixture(pool).await;
+    let page = send(
+        &f,
+        "GET",
+        "/web/login/oidc/callback?error=access_denied&state=x",
+        Some("jf_oidc=abc"),
+        None,
+    )
+    .await;
+    assert_eq!(page.status(), StatusCode::OK);
+    let page = text(page).await;
+    assert!(page.contains("The sign-in was refused"), "{page}");
+    let unknown = format!("{ORIGIN}/web/login/oidc/{}", uuid::Uuid::new_v4().simple());
+    let page = text(send(&f, "POST", &unknown, None, Some("next=")).await).await;
+    assert!(page.contains("The sign-in was refused"), "{page}");
+}

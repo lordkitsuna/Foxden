@@ -119,6 +119,11 @@ pub struct OidcSettings {
     pub issuer: String,
     /// The client id the provider gave this server.
     pub client_id: String,
+    /// The address the provider sends people back to, as registered
+    /// there: this server's `{BaseUrl}/web/login/oidc/callback`, with the
+    /// scheme and host people reach it by. Configured, never taken from a
+    /// request (a forged `Host` must not choose where codes go).
+    pub redirect_uri: String,
     /// The scopes asked for; `openid` among them.
     pub scopes: Vec<String>,
     /// The ID token claim holding the user name.
@@ -138,6 +143,7 @@ impl Default for OidcSettings {
         Self {
             issuer: String::new(),
             client_id: String::new(),
+            redirect_uri: String::new(),
             scopes: vec!["openid".to_owned(), "profile".to_owned()],
             username_claim: "preferred_username".to_owned(),
             groups_claim: "groups".to_owned(),
@@ -276,6 +282,7 @@ impl OidcSettings {
         for text in [
             &mut self.issuer,
             &mut self.client_id,
+            &mut self.redirect_uri,
             &mut self.username_claim,
             &mut self.groups_claim,
             &mut self.allowed_group,
@@ -290,6 +297,7 @@ impl OidcSettings {
         let mut problems = too_long(&[
             ("Issuer", &self.issuer),
             ("ClientId", &self.client_id),
+            ("RedirectUri", &self.redirect_uri),
             ("UsernameClaim", &self.username_claim),
             ("GroupsClaim", &self.groups_claim),
             ("AllowedGroup", &self.allowed_group),
@@ -303,6 +311,11 @@ impl OidcSettings {
         }
         if self.client_id.is_empty() {
             problems.push("ClientId is required.".to_owned());
+        }
+        if !is_redirect_uri(&self.redirect_uri) {
+            problems.push(
+                "RedirectUri must be an http:// or https:// URL without a fragment.".to_owned(),
+            );
         }
         if self.scopes.len() > MAX_SCOPES
             || self.scopes.iter().any(|scope| {
@@ -406,6 +419,19 @@ fn is_issuer(issuer: &str) -> bool {
         }
 }
 
+/// An absolute `http(s)://` address with a host, without user info or a
+/// fragment (RFC 6749 3.1.2).
+fn is_redirect_uri(address: &str) -> bool {
+    let Ok(url) = Url::parse(address) else {
+        return false;
+    };
+    matches!(url.scheme(), "https" | "http")
+        && url.host_str().is_some_and(|host| !host.is_empty())
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url.fragment().is_none()
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::json;
@@ -451,7 +477,7 @@ mod tests {
 
     #[test]
     fn oidc_issuers_are_https_or_local() {
-        let settings = |issuer: &str| json!({"Issuer": issuer, "ClientId": "jellyfin"});
+        let settings = |issuer: &str| json!({"Issuer": issuer, "ClientId": "jellyfin", "RedirectUri": "https://media.example/web/login/oidc/callback"});
         for good in [
             "https://id.example",
             "http://localhost:9000",
@@ -473,6 +499,22 @@ mod tests {
                 "{bad}"
             );
         }
+        for redirect in [
+            None,
+            Some("/web/login/oidc/callback"),
+            Some("javascript:alert(1)"),
+            Some("https://user@media.example/cb"),
+            Some("https://media.example/cb#x"),
+        ] {
+            let mut settings = json!({"Issuer": "https://id.example", "ClientId": "jellyfin"});
+            if let Some(redirect) = redirect {
+                settings["RedirectUri"] = json!(redirect);
+            }
+            assert!(
+                SignInSettings::parse(SignInKind::Oidc, &settings).is_err(),
+                "{redirect:?}"
+            );
+        }
         let no_openid = json!({"Issuer": "https://i", "ClientId": "c", "Scopes": ["profile"]});
         assert!(
             SignInSettings::parse(SignInKind::Oidc, &no_openid).is_err(),
@@ -482,13 +524,13 @@ mod tests {
 
     #[test]
     fn written_settings_read_back() {
-        let value = json!({"Issuer": "https://id.example", "ClientId": "jf", "CreateUsers": true});
+        let value = json!({"Issuer": "https://id.example", "ClientId": "jf", "RedirectUri": "https://media.example/web/login/oidc/callback", "CreateUsers": true});
         let settings = SignInSettings::parse(SignInKind::Oidc, &value).expect("valid");
         let again = SignInSettings::parse(SignInKind::Oidc, &settings.to_value()).expect("valid");
         assert_eq!(settings, again);
         assert_eq!("ldap".parse::<SignInKind>(), Ok(SignInKind::Ldap));
         assert_eq!("Saml".parse::<SignInKind>(), Err(UnknownSignInKind));
-        let padded = json!({"Issuer": " https://id.example ", "ClientId": " jf "});
+        let padded = json!({"Issuer": " https://id.example ", "ClientId": " jf ", "RedirectUri": "https://media.example/web/login/oidc/callback"});
         let Ok(SignInSettings::Oidc(oidc)) = SignInSettings::parse(SignInKind::Oidc, &padded)
         else {
             panic!("valid once trimmed");

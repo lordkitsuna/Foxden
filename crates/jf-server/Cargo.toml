@@ -42,6 +42,7 @@ tracing-subscriber = { workspace = true }
 [dev-dependencies]
 jf-test-database = { path = "../jf-test-database" }
 jf-test-ldap = { path = "../jf-test-ldap" }
+jf-test-oidc = { path = "../jf-test-oidc" }
 example-notifier = { path = "../../examples/notifier" }
 rustls = { workspace = true }
 jf-auth = { path = "../jf-auth" }

@@ -48,12 +48,14 @@ zstd = { workspace = true }
 [dev-dependencies]
 jf-test-database = { path = "../jf-test-database" }
 jf-test-ldap = { path = "../jf-test-ldap" }
+jf-test-oidc = { path = "../jf-test-oidc" }
 base64 = { workspace = true }
 image = { workspace = true }
 sqlx = { workspace = true }
 tempfile = { workspace = true }
 tower = { workspace = true }
 tracing-subscriber = { workspace = true }
+url = { workspace = true }
 
 [lints]
 workspace = true

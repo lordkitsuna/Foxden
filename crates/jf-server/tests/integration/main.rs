@@ -10,6 +10,7 @@ mod library_structure_routes;
 #[cfg(unix)]
 mod listeners;
 mod localization_routes;
+mod oidc_sign_in_pages;
 mod quick_connect;
 mod sessions;
 mod sign_in_pages;

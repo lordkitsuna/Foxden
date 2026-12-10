@@ -210,7 +210,7 @@ async fn an_oidc_provider_round_trips_and_keeps_its_secret(pool: PgPool) {
     let page = "/web/dashboard/signin";
     let user = sign_in_erin(&f).await;
     let new = format!("{page}/new/oidc");
-    let form = "name=Sso&enabled=on&Issuer=https%3A%2F%2Fsso.example&ClientId=jf&Scopes=openid+profile++email&UsernameClaim=preferred_username&GroupsClaim=groups&secret=s3cret";
+    let form = "name=Sso&enabled=on&Issuer=https%3A%2F%2Fsso.example&ClientId=jf&RedirectUri=https%3A%2F%2Fmedia.example%2Fweb%2Flogin%2Foidc%2Fcallback&Scopes=openid+profile++email&UsernameClaim=preferred_username&GroupsClaim=groups&secret=s3cret";
     let refused = send(&f, "POST", &new, Some(&user), Some(form)).await;
     assert_eq!(
         refused.status(),
@@ -238,7 +238,7 @@ async fn an_oidc_provider_round_trips_and_keeps_its_secret(pool: PgPool) {
 
     // Left blank the secret is kept; switches left out are off.
     let provider_page = format!("{page}/{id}");
-    let kept = "name=Sso&Issuer=https%3A%2F%2Fsso.example&ClientId=jf&Scopes=openid&UsernameClaim=preferred_username&GroupsClaim=groups&secret=";
+    let kept = "name=Sso&Issuer=https%3A%2F%2Fsso.example&ClientId=jf&RedirectUri=https%3A%2F%2Fmedia.example%2Fweb%2Flogin%2Foidc%2Fcallback&Scopes=openid&UsernameClaim=preferred_username&GroupsClaim=groups&secret=";
     let saved = send(&f, "POST", &provider_page, Some(&cookie), Some(kept)).await;
     assert_eq!(location(&saved), format!("{provider_page}?saved=1"));
     let stored = api_json(&f, &cookie, &api).await;
@@ -255,7 +255,7 @@ async fn an_oidc_provider_round_trips_and_keeps_its_secret(pool: PgPool) {
     assert!(tested.contains("can be tested so far"), "{tested}");
 
     // A refused edit keeps the stored name as the title.
-    let blank = "name=&Issuer=https%3A%2F%2Fsso.example&ClientId=jf";
+    let blank = "name=&Issuer=https%3A%2F%2Fsso.example&ClientId=jf&RedirectUri=https%3A%2F%2Fmedia.example%2Fweb%2Flogin%2Foidc%2Fcallback";
     let answer = text(send(&f, "POST", &provider_page, Some(&cookie), Some(blank)).await).await;
     assert!(answer.contains("<title>Sso"), "{answer}");
     assert!(answer.contains("enter it again"), "{answer}");

@@ -154,6 +154,8 @@ mod music_rows;
 #[cfg(feature = "ssr")]
 mod network_settings;
 #[cfg(feature = "ssr")]
+mod oidc_sign_in_page;
+#[cfg(feature = "ssr")]
 mod page_error;
 #[cfg(feature = "ssr")]
 mod page_etag;
@@ -175,6 +177,8 @@ mod plugins_page;
 mod posted_form;
 #[cfg(feature = "ssr")]
 mod poster_card;
+#[cfg(feature = "ssr")]
+mod provider_button;
 #[cfg(feature = "ssr")]
 mod quick_connect_page;
 #[cfg(feature = "ssr")]

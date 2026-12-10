@@ -5,6 +5,8 @@
 //! provider makes accounts and no user has the name. Unlike LDAP, a
 //! claimed name never links an existing user.
 
+use std::net::IpAddr;
+
 use jf_core::OidcSettings;
 use jf_core::SignInKind;
 use jf_core::SignInSettings;
@@ -33,12 +35,14 @@ pub enum OidcSignInError {
     /// The flow failed (see [`OidcError`]).
     #[error(transparent)]
     Oidc(#[from] OidcError),
-    /// The person is not in the provider's allowed group.
-    #[error("not in the allowed group")]
-    NotAllowed,
-    /// No user is linked to the person, and none was made.
-    #[error("no user is linked to this person")]
-    NoUser,
+    /// The person (named as the provider names them) is not in the
+    /// provider's allowed group.
+    #[error("{0} is not in the allowed group")]
+    NotAllowed(String),
+    /// No user is linked to the person (named as the provider names
+    /// them), and none was made.
+    #[error("no user is linked to {0}")]
+    NoUser(String),
     /// The user may not sign in (disabled, remote access, schedule).
     #[error(transparent)]
     Login(#[from] LoginError),
@@ -58,10 +62,10 @@ pub struct OidcSignedIn {
     pub return_to: String,
 }
 
-/// Begins a sign-in at enabled provider `provider_id`: the address to
-/// send the browser to and the secret it keeps (see [`OidcStarted`]). The
-/// provider comes back to `redirect_uri` (registered there), and
-/// `return_to` is given back at the end.
+/// Begins a sign-in at enabled provider `provider_id` for a browser at
+/// `browser`: the address to send the browser to and the secret it keeps
+/// (see [`OidcStarted`]). The provider comes back to its settings'
+/// `RedirectUri`, and `return_to` is given back at the end.
 ///
 /// # Errors
 /// [`OidcSignInError::NoProvider`], or the provider is unavailable.
@@ -69,14 +73,14 @@ pub async fn start_oidc_sign_in(
     database: &Database,
     client: &OidcClient,
     provider_id: Uuid,
-    redirect_uri: &str,
+    browser: IpAddr,
     return_to: &str,
 ) -> Result<OidcStarted, OidcSignInError> {
     let found = OidcProvider::enabled(database, provider_id).await?;
     let start = OidcStart {
         provider_id,
         settings: &found.settings,
-        redirect_uri,
+        client: browser,
         return_to,
     };
     Ok(client.start(start).await?)
@@ -106,7 +110,7 @@ pub async fn finish_oidc_sign_in(
     let is_member = |group: &str| person.groups.iter().any(|member_of| member_of == group);
     if !settings.allowed_group.is_empty() && !is_member(&settings.allowed_group) {
         tracing::info!(provider = %provider.name, subject = %person.subject, "not in the allowed group");
-        return Err(OidcSignInError::NotAllowed);
+        return Err(OidcSignInError::NotAllowed(person.described()));
     }
     let Some(username) = person
         .username
@@ -114,7 +118,7 @@ pub async fn finish_oidc_sign_in(
         .filter(|name| !name.trim().is_empty())
     else {
         tracing::warn!(provider = %provider.name, claim = %settings.username_claim, "the provider gave no user name");
-        return Err(OidcSignInError::NoUser);
+        return Err(OidcSignInError::NoUser(person.described()));
     };
     let vouched = Vouched {
         provider: &provider,
@@ -127,7 +131,7 @@ pub async fn finish_oidc_sign_in(
         administrator: (!settings.admin_group.is_empty()).then(|| is_member(&settings.admin_group)),
     };
     let Some(found) = external_sign_in::vouched_user(database, &vouched).await? else {
-        return Err(OidcSignInError::NoUser);
+        return Err(OidcSignInError::NoUser(person.described()));
     };
     login::check_access(&found.user, context)?;
     let signed_in = login::complete_sign_in(

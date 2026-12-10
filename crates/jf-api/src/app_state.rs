@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use jf_auth::LoginThrottle;
+use jf_auth::OidcClient;
 use jf_core::LocalNetwork;
 use jf_core::PathCase;
 use jf_core::ServerIdentity;
@@ -114,6 +115,8 @@ pub struct AppState {
     pub quick_connect: Arc<QuickConnect>,
     /// Failed logins per client address.
     pub login_throttle: Arc<LoginThrottle>,
+    /// OpenID Connect sign-ins under way, provider documents.
+    pub oidc: Arc<OidcClient>,
     /// Library scans (the server runs its loop).
     pub scans: Arc<ScanCoordinator>,
     /// Item image processing.
@@ -157,10 +160,7 @@ impl AppState {
         identity: Arc<ServerIdentity>,
         environment: Arc<ServerEnvironment>,
     ) -> Self {
-        let images = Arc::new(ImageService::new(
-            &environment.paths.cache_dir.join("images"),
-            config.server().parallel_image_encoding_limit,
-        ));
+        let images = image_service(&config, &environment);
         let remote_images = remote_image_fetcher(&environment, &identity);
         let subtitle_extractions = Arc::new(SubtitleExtractions::new(
             environment.paths.internal_data_dir(),
@@ -203,6 +203,7 @@ impl AppState {
             refresh_progress_notifier,
             quick_connect: Arc::new(QuickConnect::new()),
             login_throttle: Arc::new(LoginThrottle::new()),
+            oidc: Arc::new(OidcClient::new().expect("the HTTP client builds")),
             scans,
             images,
             remote_images,
@@ -347,6 +348,14 @@ impl AppState {
         )
         .contains(address)
     }
+}
+
+/// The item image service, caching under `<cache>/images`.
+fn image_service(config: &ConfigStore, environment: &ServerEnvironment) -> Arc<ImageService> {
+    Arc::new(ImageService::new(
+        &environment.paths.cache_dir.join("images"),
+        config.server().parallel_image_encoding_limit,
+    ))
 }
 
 /// The NFO image fetcher, identifying itself as the server.

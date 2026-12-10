@@ -10,6 +10,7 @@ use crate::caller::Caller;
 use crate::page_shell;
 use crate::page_shell::Hydration;
 use crate::page_shell::Page;
+use crate::provider_button::ProviderButton;
 use crate::spoiler_protection::SpoilerProtection;
 use crate::web_state::WebState;
 
@@ -21,6 +22,33 @@ pub struct LoginForm {
     /// Where to go afterwards (`BasePath::return_to`).
     pub next: String,
     pub quick_connect: QuickConnectOffer,
+    /// A button per enabled OpenID Connect provider.
+    pub providers: Vec<ProviderButton>,
+}
+
+/// A provider's sign-in button.
+struct ProviderLink {
+    /// "Sign in with {name}".
+    label: String,
+    /// The form's action.
+    action: String,
+}
+
+/// A form per provider button, each posting `next` along.
+fn provider_forms(buttons: &[ProviderLink], next: &str) -> impl IntoView + use<> {
+    let mut forms = Vec::new();
+    for button in buttons {
+        let next = next.to_owned();
+        forms.push(view! {
+            <form method="post" action=button.action.clone()>
+                <input type="hidden" name="next" value=next/>
+                <button class="button secondary" type="submit">
+                    {button.label.clone()}
+                </button>
+            </form>
+        });
+    }
+    forms
 }
 
 /// Whether the server lets users sign in with Quick Connect.
@@ -42,6 +70,13 @@ pub fn render(state: &WebState, caller: &Caller, login: LoginForm) -> Response {
         }
         view! { <a class="button secondary" href=href>{text.get("ButtonUseQuickConnect")}</a> }
     });
+    let mut buttons = Vec::new();
+    for provider in &login.providers {
+        buttons.push(ProviderLink {
+            label: text.format("RsSignInWith", &provider.name),
+            action: format!("web/login/oidc/{}", provider.id),
+        });
+    }
     let next = login.next;
     let body = move || {
         view! {
@@ -65,6 +100,7 @@ pub fn render(state: &WebState, caller: &Caller, login: LoginForm) -> Response {
                         </label>
                         <button class="button" type="submit">{text.get("ButtonSignIn")}</button>
                     </form>
+                    {provider_forms(&buttons, &next)}
                     {quick_connect}
                 </div>
             </div>

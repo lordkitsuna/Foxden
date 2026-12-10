@@ -58,6 +58,7 @@ use crate::media_info_routes::MEDIA_INFO_ROUTES;
 use crate::media_segments_routes::MEDIA_SEGMENTS_ROUTES;
 use crate::movies_routes::MOVIES_ROUTES;
 use crate::next_up_routes::NEXT_UP_ROUTES;
+use crate::oidc_sign_in_routes::OIDC_SIGN_IN_ROUTES;
 use crate::package_routes::PACKAGE_ROUTES;
 use crate::playback_decision_routes::PLAYBACK_DECISION_ROUTES;
 use crate::playback_report_routes::HIDDEN_PLAYBACK_REPORT_ROUTES;
@@ -221,6 +222,7 @@ pub const RS_ROUTE_TABLES: &[&[ApiRoute]] = &[
     EVENT_FEED_ROUTES,
     WEBHOOK_ROUTES,
     SIGN_IN_PROVIDER_ROUTES,
+    OIDC_SIGN_IN_ROUTES,
     USER_IDENTITY_ROUTES,
     PLUGIN_REGISTRATION_ROUTES,
 ];

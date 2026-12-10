@@ -1,6 +1,9 @@
 //! P19.3f: signing in through an OpenID Connect provider (ADR 0063),
 //! against the in-process provider of `jf-test-oidc`.
 
+use std::net::IpAddr;
+use std::net::Ipv4Addr;
+
 use chrono::NaiveDate;
 use chrono::Utc;
 use jf_auth::LoginContext;
@@ -21,6 +24,8 @@ use sqlx::PgPool;
 use url::Url;
 use uuid::Uuid;
 
+/// The browser's address.
+const BROWSER: IpAddr = IpAddr::V4(Ipv4Addr::LOCALHOST);
 const CALLBACK: &str = "http://127.0.0.1:8096/rs/AuthProviders/Oidc/Callback";
 
 fn context() -> LoginContext {
@@ -50,7 +55,7 @@ async fn identity_provider(signing: Signing, tamper: Tamper, userinfo_only: &[&s
 }
 
 async fn add_provider(database: &Database, served: &Served, extra: Value) -> Uuid {
-    let mut settings = json!({"Issuer": served.issuer, "ClientId": "jellyfin", "Scopes": ["openid", "profile", "groups"]});
+    let mut settings = json!({"Issuer": served.issuer, "ClientId": "jellyfin", "RedirectUri": CALLBACK, "Scopes": ["openid", "profile", "groups"]});
     if let (Some(settings), Some(extra)) = (settings.as_object_mut(), extra.as_object()) {
         settings.extend(extra.clone());
     }
@@ -95,7 +100,7 @@ async fn approved(
     provider: Uuid,
 ) -> Result<Approved, OidcSignInError> {
     let started =
-        jf_auth::start_oidc_sign_in(database, client, provider, CALLBACK, "/web/home").await?;
+        jf_auth::start_oidc_sign_in(database, client, provider, BROWSER, "/web/home").await?;
     let back = Url::parse(&served.approve(&started.url).expect("approved")).expect("callback");
     assert!(back.as_str().starts_with(CALLBACK), "{back}");
     let answer = |name: &str| {
@@ -226,7 +231,7 @@ async fn es256_and_claims_from_userinfo(pool: PgPool) {
     );
     let outsider = sign_in(&database, &client, &served, provider).await;
     assert!(
-        matches!(outsider, Err(OidcSignInError::NotAllowed)),
+        matches!(outsider, Err(OidcSignInError::NotAllowed(_))),
         "{outsider:?}"
     );
 }
@@ -275,7 +280,10 @@ async fn names_never_link_existing_users(pool: PgPool) {
     let provider = add_provider(&database, &served, json!({})).await;
     served.sign_in_as("s-ana", &json!({"preferred_username": "ana"}));
     let nobody = sign_in(&database, &client, &served, provider).await;
-    assert!(matches!(nobody, Err(OidcSignInError::NoUser)), "{nobody:?}");
+    assert!(
+        matches!(nobody, Err(OidcSignInError::NoUser(_))),
+        "{nobody:?}"
+    );
 
     // Not even a user an administrator gave the provider (the claim may
     // be the person's to change): the administrator links by subject.
@@ -292,7 +300,7 @@ async fn names_never_link_existing_users(pool: PgPool) {
     .expect("user");
     let unlinked = sign_in(&database, &client, &served, provider).await;
     assert!(
-        matches!(unlinked, Err(OidcSignInError::NoUser)),
+        matches!(unlinked, Err(OidcSignInError::NoUser(_))),
         "{unlinked:?}"
     );
     let providers = database.sign_in_providers();
@@ -310,14 +318,14 @@ async fn names_never_link_existing_users(pool: PgPool) {
         kind: "Oidc".to_owned(),
         name: "Sso".to_owned(),
         enabled: true,
-        settings: json!({"Issuer": served.issuer, "ClientId": "jellyfin", "CreateUsers": true}),
+        settings: json!({"Issuer": served.issuer, "ClientId": "jellyfin", "RedirectUri": CALLBACK, "CreateUsers": true}),
         secret: Some("client-secret".to_owned()),
     };
     providers.update(provider, &makes).await.expect("updated");
     served.sign_in_as("s-impostor", &json!({"preferred_username": "ana"}));
     let impostor = sign_in(&database, &client, &served, provider).await;
     assert!(
-        matches!(impostor, Err(OidcSignInError::NoUser)),
+        matches!(impostor, Err(OidcSignInError::NoUser(_))),
         "{impostor:?}"
     );
 }
@@ -399,7 +407,7 @@ async fn a_wrong_secret_or_a_disabled_provider_is_refused(pool: PgPool) {
         kind: "Oidc".to_owned(),
         name: "Sso".to_owned(),
         enabled: true,
-        settings: json!({"Issuer": served.issuer, "ClientId": "jellyfin"}),
+        settings: json!({"Issuer": served.issuer, "ClientId": "jellyfin", "RedirectUri": CALLBACK}),
         secret: Some("not-the-secret".to_owned()),
     };
     let providers = database.sign_in_providers();
@@ -420,7 +428,7 @@ async fn a_wrong_secret_or_a_disabled_provider_is_refused(pool: PgPool) {
         .update(provider, &disabled)
         .await
         .expect("updated");
-    let started = jf_auth::start_oidc_sign_in(&database, &client, provider, CALLBACK, "").await;
+    let started = jf_auth::start_oidc_sign_in(&database, &client, provider, BROWSER, "").await;
     assert!(
         matches!(started, Err(OidcSignInError::NoProvider)),
         "{started:?}"

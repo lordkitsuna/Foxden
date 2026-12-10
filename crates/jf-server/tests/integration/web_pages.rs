@@ -36,7 +36,7 @@ use uuid::Uuid;
 pub(crate) struct Fixture {
     app: Router,
     config: Arc<ConfigStore>,
-    database: Database,
+    pub(crate) database: Database,
     movies: ItemId,
     heat: ItemId,
     _dirs: TempDir,

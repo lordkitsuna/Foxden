@@ -91,9 +91,12 @@ users are refused (the directory owns the password). Built on `ldap3`
 discovery from the issuer URL, ID token checks (signature from JWKS,
 `iss`, `aud`, `exp`, nonce). The user name and groups come from
 configurable claims. Our web client's sign-in page shows a button per
-OIDC provider; the callback issues a normal Jellyfin access token. For
-jellyfin-web, the callback page stores the token where jellyfin-web
-keeps its credentials, as Jellyfin's SSO plugin does. A user who
+OIDC provider; the callback issues a normal Jellyfin access token.
+(Amended 2026-12-10, P19.3g: no jellyfin-web credentials page. This
+server serves its own client at `/web` in jellyfin-web's place (ADR
+0032), so a jellyfin-web hosted elsewhere runs on another origin whose
+`localStorage` a page here cannot write; it signs in with Quick Connect
+like other apps.) A user who
 signed in only through OIDC has no password, so other apps sign in with
 Quick Connect. Built on `reqwest` and `ring` (both already in the
 build), with no OpenID Connect library (decided in P19.3f: the flow,

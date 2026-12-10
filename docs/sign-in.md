@@ -203,6 +203,40 @@ The server (jf-auth `OidcClient`, `start_oidc_sign_in`,
    apply as for a password.
 
 An administrator links a person by `Subject`: the provider's `sub`.
-The web pages (buttons, the callback that issues the Jellyfin token)
-are P19.3g.
+### Over the API and in the web client
+
+Anonymous routes (`/rs/SignIn`) let a web client drive the flow:
+
+- `GET /rs/SignIn/Providers`: `[{Id, Name}]`, the enabled OIDC
+  providers, for buttons.
+- `POST /rs/SignIn/Oidc/{providerId}/Start` with `ReturnTo`: `{Url,
+  Binding}`. The provider sends people back to the provider's
+  `RedirectUri` setting, never to an address taken from the request: a
+  forged `Host` would otherwise choose where codes go, and an attacker
+  holding the state and binding of a sign-in he began could finish it
+  with a victim's code at a provider that accepts loose redirect
+  addresses. Register exactly
+  `https://<host><BaseUrl>/web/login/oidc/callback` there (never a
+  pattern) and give the same value as `RedirectUri`. 404 for no
+  enabled OIDC provider, 400 for a `ReturnTo` over 2048 bytes, 429 when
+  the login throttle holds the address back, 502 when discovery fails.
+  Each client address keeps at most 100 sign-ins under way (its oldest
+  is forgotten), so one address cannot push out others'.
+- `POST /rs/SignIn/Oidc/Finish` with the callback's `State`, `Code`,
+  `Iss` and the `Binding`: `AuthenticateByName`'s answer plus
+  `ReturnTo`; the authorization header names the client and device. 401
+  when unknown, used, from another browser, refused or matched to no
+  user; 502 when the provider cannot be reached. Refusals count for the
+  login throttle and are logged as failed logins (`AuthenticationFailed`,
+  named as the provider names the person). `ReturnTo` comes back as
+  given: a client checks it before following it (the web client keeps
+  it to its own `/web/` pages).
+
+The web client's sign-in page shows "Sign in with {name}" per provider;
+the button posts to `web/login/oidc/{id}`, which keeps `Binding` in the
+`jf_oidc` cookie (`HttpOnly`, `SameSite=Lax`, ten minutes) and the
+device id cookie, then sends the browser on. The provider returns to
+`web/login/oidc/callback`, which finishes, stores the token cookie as a
+password sign-in does and forgets `jf_oidc`. A provider error, a missing
+cookie or a refusal shows the sign-in page with a message.
 

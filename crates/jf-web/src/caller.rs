@@ -24,6 +24,8 @@ pub const TOKEN_COOKIE: &str = "jf_token";
 pub const LANGUAGE_COOKIE: &str = "jf_language";
 /// The cookie holding a pending Quick Connect secret.
 pub const QUICK_CONNECT_COOKIE: &str = "jf_quick_connect";
+/// The cookie binding an OpenID Connect sign-in to this browser.
+pub const OIDC_COOKIE: &str = "jf_oidc";
 /// The cookie naming the theme version the browser has cached.
 pub const THEME_COOKIE: &str = "jf_theme";
 /// The cookie holding the browser's device id.
@@ -42,6 +44,7 @@ pub struct Caller {
     cached_theme: Option<String>,
     translations: Translations,
     quick_connect_secret: Option<String>,
+    oidc_binding: Option<String>,
     /// The browser keeps a music queue (`jf-music`, ADR 0035).
     music_queue: bool,
     extensions: Extensions,
@@ -72,6 +75,12 @@ impl Caller {
     /// The Quick Connect secret this browser waits on, if any.
     pub fn quick_connect_secret(&self) -> Option<&str> {
         self.quick_connect_secret.as_deref()
+    }
+
+    /// The secret of the OpenID Connect sign-in this browser began.
+    #[must_use]
+    pub fn oidc_binding(&self) -> Option<&str> {
+        self.oidc_binding.as_deref()
     }
 
     pub fn token(&self) -> Option<&str> {
@@ -119,6 +128,7 @@ impl<S: Send + Sync> FromRequestParts<S> for Caller {
             device_id,
             quick_connect_secret: cookie(&parts.headers, QUICK_CONNECT_COOKIE)
                 .filter(|secret| is_header_safe(secret)),
+            oidc_binding: cookie(&parts.headers, OIDC_COOKIE).filter(|secret| is_base64url(secret)),
             cached_theme: cookie(&parts.headers, THEME_COOKIE),
             music_queue: cookie(&parts.headers, MUSIC_COOKIE).as_deref() == Some("1"),
             translations: Translations::choose(
@@ -162,6 +172,14 @@ fn cookie(headers: &HeaderMap, name: &str) -> Option<String> {
     None
 }
 
+/// Whether `value` is unpadded base64url text (a sign-in's binding).
+fn is_base64url(value: &str) -> bool {
+    !value.is_empty()
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
+}
+
 /// Whether `value` can go inside a quoted header parameter as is.
 fn is_header_safe(value: &str) -> bool {
     !value.is_empty()
@@ -173,6 +191,14 @@ fn is_header_safe(value: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_binding_is_base64url() {
+        assert!(is_base64url("Zu_a-4avo2"));
+        assert!(!is_base64url(""));
+        assert!(!is_base64url("a b"));
+        assert!(!is_base64url("a\"b"));
+    }
 
     #[test]
     fn cookies_are_read_by_name() {

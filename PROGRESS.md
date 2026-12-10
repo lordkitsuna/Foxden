@@ -919,12 +919,14 @@ their password.
 P19.3e adds the dashboard's sign-in provider pages (add, edit, test)
 and a user's Sign-in tab (link, unlink).
 P19.3f adds the OpenID Connect core in jf-auth (`OidcClient`: discovery,
-code flow with PKCE, ID token checks with ring, userinfo; sign-in by the
-LDAP rules), tested against an in-process provider (`jf-test-oidc`).
-Next: P19.3g, OIDC in the web clients: the start and callback routes
-(issuing the Jellyfin token), our sign-in buttons, the jellyfin-web
-credentials page, linking one's own account, and testing OIDC
-providers from the dashboard (discovery and keys).
+code flow with PKCE, ID token checks with ring, userinfo; people matched
+by `sub`), tested against an in-process provider (`jf-test-oidc`).
+P19.3g adds `/rs/SignIn` (providers, start, finish) and the web
+client's "Sign in with ..." buttons and callback; no jellyfin-web
+credentials page (another origin, ADR 0063 amended).
+Next: P19.3g2, linking one's own account to an OIDC identity from the
+profile, and testing OIDC providers from the dashboard (discovery and
+keys); then P19.3h, the setup guides.
 Optional LDAP/OIDC/SSO sign-in follows P19.2. The oxideav-aac encoder improvements run in a separate session
 (handoff in `.agent-tmp/`); this one only moves off the pinned commit
 once upstream releases.
