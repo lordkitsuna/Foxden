@@ -69,6 +69,33 @@ impl LdapProvider {
     }
 }
 
+/// The entry LDAP provider `provider` (enabled or not) finds for
+/// `username`, for an administrator linking a user to it.
+///
+/// # Errors
+/// [`DirectoryError`]; `Unavailable` for a provider of another kind or
+/// with settings that do not read.
+pub async fn look_up_entry(
+    provider: &SignInProvider,
+    username: &str,
+) -> Result<DirectoryEntry, DirectoryError> {
+    let settings = match provider.kind.parse::<SignInKind>() {
+        Ok(SignInKind::Ldap) => SignInSettings::parse(SignInKind::Ldap, &provider.settings),
+        _ => {
+            return Err(DirectoryError::Unavailable(
+                "not an LDAP provider".to_owned(),
+            ));
+        }
+    };
+    let Ok(SignInSettings::Ldap(settings)) = settings else {
+        return Err(DirectoryError::Unavailable(
+            "the LDAP settings do not read".to_owned(),
+        ));
+    };
+    let directory = LdapDirectory::new(&settings, provider.secret.as_deref());
+    directory.look_up(username).await
+}
+
 /// Whether `password` is `user`'s at the provider the user's
 /// `AuthenticationProviderId` names. One not (or no longer) available
 /// refuses, as Jellyfin's `InvalidAuthProvider` does: never the local

@@ -69,6 +69,7 @@ mod tv_shows_routes;
 mod universal_transcodes;
 mod unmatched_report_routes;
 mod user_dto;
+mod user_identity_routes;
 mod user_image_routes;
 mod user_library_routes;
 mod user_views_routes;

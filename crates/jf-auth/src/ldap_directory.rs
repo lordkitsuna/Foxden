@@ -125,6 +125,28 @@ impl<'a> LdapDirectory<'a> {
         Ok(entry)
     }
 
+    /// The entry for `username` as the search account sees it (no
+    /// password is checked), within 15 seconds: for an administrator
+    /// linking a user. The allowed group does not apply.
+    ///
+    /// # Errors
+    /// [`DirectoryError`]: `Refused` when the filter finds no one entry.
+    pub async fn look_up(&self, username: &str) -> Result<DirectoryEntry, DirectoryError> {
+        if username.trim().is_empty() {
+            return Err(DirectoryError::Refused);
+        }
+        let looked_up = tokio::time::timeout(BUDGET, async {
+            let mut ldap = self.connect().await?;
+            let found = self.find(&mut ldap, username).await;
+            let _ = ldap.with_timeout(TIMEOUT).unbind().await;
+            found
+        })
+        .await;
+        looked_up.map_err(|_| {
+            DirectoryError::Unavailable("the directory did not answer in time".to_owned())
+        })?
+    }
+
     /// Connects, finds the entry and binds as it.
     async fn check(
         &self,

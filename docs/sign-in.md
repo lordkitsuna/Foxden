@@ -104,3 +104,38 @@ unknown or disabled (for example users imported from a Jellyfin that
 used the LDAP plugin, before an administrator sets them up here), the
 sign-in is refused, as Jellyfin refuses with its `InvalidAuthProvider`.
 Quick Connect still works for them.
+
+Such a user's password is the provider's: changing or resetting it
+(`/Users/Password`) is refused with 403 (Jellyfin's `InvalidAuthProvider`
+answers 204 and changes nothing; jellyfin-web shows the refusal as an
+error, which says more), the forgot-password PIN is not
+offered to them (answered as for an unknown name), and `HasPassword` is
+true, as Jellyfin answers for other providers.
+
+## Linking: `/rs/Users/{userId}/Identities` (administrators)
+
+- `GET`: the user's identities, `[{ProviderId, ProviderName, Subject,
+  LinkedAt}]`, in the providers' order.
+- `POST` `{ProviderId, Username}` (an LDAP provider looks the name up
+  as its search account sees it, enabled or not) or `{ProviderId,
+  Subject}` (the provider's permanent id for the person): links them,
+  makes the provider the user's and removes their local password, in
+  one transaction; the same link again is a link (the provider is made
+  theirs again). 400 for an
+  unknown provider or a name the directory does not find once, 409 when
+  the identity or the user is linked there already, 502 when the
+  directory cannot be asked.
+- `DELETE /{providerId}`, body `{NewPw}` (required, not blank):
+  unlinks, and a user whose provider that is (named in any case, with
+  or without dashes; linked or not, so users of a deleted provider or
+  imported from Jellyfin's LDAP plugin are repaired here too) gets
+  Jellyfin's default provider with `NewPw` as their local password:
+  never none, so no one signs in with an empty password. 204, or 404
+  when neither applies.
+
+A linked user signs in by the directory's name: the provider is asked
+for the name given, and the entry it finds must be the linked one. A
+user linked to an entry of another name (local `erin`, directory
+`gina`) signs in as `gina`; signing in as `erin` asks the directory for
+`erin`.
+

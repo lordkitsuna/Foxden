@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT identity.provider_id, identity.subject, identity.user_id, identity.linked_at\n             FROM user_identities identity\n             JOIN sign_in_providers provider ON provider.id = identity.provider_id\n             WHERE identity.user_id = $1\n             ORDER BY provider.created_at, provider.id",
+  "query": "SELECT identity.provider_id, provider.name AS provider_name, identity.subject,\n                    identity.user_id, identity.linked_at\n             FROM user_identities identity\n             JOIN sign_in_providers provider ON provider.id = identity.provider_id\n             WHERE identity.user_id = $1\n             ORDER BY provider.created_at, provider.id",
   "describe": {
     "columns": [
       {
@@ -16,6 +16,17 @@
       },
       {
         "ordinal": 1,
+        "name": "provider_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "sign_in_providers",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
         "name": "subject",
         "type_info": "Text",
         "origin": {
@@ -26,7 +37,7 @@
         }
       },
       {
-        "ordinal": 2,
+        "ordinal": 3,
         "name": "user_id",
         "type_info": "Uuid",
         "origin": {
@@ -37,7 +48,7 @@
         }
       },
       {
-        "ordinal": 3,
+        "ordinal": 4,
         "name": "linked_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -57,8 +68,9 @@
       false,
       false,
       false,
+      false,
       false
     ]
   },
-  "hash": "c1f3ca76001de71c634e9d6a3ca4449f1bc4312d4daf47357e97e7a815464842"
+  "hash": "f014dadf9f4b3d15f098fdeacc8c23e79d5e689b28080547938042d5d56e886e"
 }

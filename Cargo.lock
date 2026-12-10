@@ -2307,6 +2307,7 @@ dependencies = [
  "jf-probe",
  "jf-providers",
  "jf-test-database",
+ "jf-test-ldap",
  "reqwest",
  "rustix",
  "rustls",

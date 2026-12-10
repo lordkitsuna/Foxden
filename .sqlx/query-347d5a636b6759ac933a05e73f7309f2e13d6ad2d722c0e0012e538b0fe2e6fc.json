@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE users SET authentication_provider_id = $3, password_hash = $4\n             WHERE id = $1\n               AND replace(lower(authentication_provider_id), '-', '') = replace($2::text, '-', '')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "347d5a636b6759ac933a05e73f7309f2e13d6ad2d722c0e0012e538b0fe2e6fc"
+}

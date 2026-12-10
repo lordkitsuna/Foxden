@@ -95,6 +95,7 @@ use crate::tv_shows_routes::TV_SHOWS_ROUTES;
 use crate::universal_audio_routes::UNIVERSAL_AUDIO_ROUTES;
 use crate::unmatched_report_routes::UNMATCHED_REPORT_ROUTES;
 use crate::user_admin_routes::USER_ADMIN_ROUTES;
+use crate::user_identity_routes::USER_IDENTITY_ROUTES;
 use crate::user_image_routes::HIDDEN_USER_IMAGE_ROUTES;
 use crate::user_image_routes::USER_IMAGE_ROUTES;
 use crate::user_library_routes::HIDDEN_USER_LIBRARY_ROUTES;
@@ -220,6 +221,7 @@ pub const RS_ROUTE_TABLES: &[&[ApiRoute]] = &[
     EVENT_FEED_ROUTES,
     WEBHOOK_ROUTES,
     SIGN_IN_PROVIDER_ROUTES,
+    USER_IDENTITY_ROUTES,
     PLUGIN_REGISTRATION_ROUTES,
 ];
 

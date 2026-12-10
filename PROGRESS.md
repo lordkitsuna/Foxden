@@ -912,8 +912,12 @@ a name with no local user signs in its linked user; tests run against an
 in-process directory (`jf-test-ldap`, on `ldap3_proto`).
 P19.3c makes accounts at a first LDAP sign-in (`CreateUsers`) and
 follows `AdminGroup` at each sign-in.
-Next: P19.3d, linking and unlinking by an administrator, and password
-changes refused for linked users.
+P19.3d lets an administrator link and unlink a user's identity
+(`/rs/Users/{userId}/Identities`, a directory name looked up) and
+refuses password changes and resets for users whose provider keeps
+their password.
+Next: P19.3e, dashboard pages for providers (add, edit, test the
+connection) and a user's links.
 Optional LDAP/OIDC/SSO sign-in follows P19.2. The oxideav-aac encoder improvements run in a separate session
 (handoff in `.agent-tmp/`); this one only moves off the pinned commit
 once upstream releases.

@@ -178,7 +178,8 @@ struct FoundUser {
     username: String,
 }
 
-/// `GetUserByName`: the user with this name ignoring case, if any.
+/// `GetUserByName`: the user with this name ignoring case, if any and if
+/// their password is local.
 async fn find_user(state: &AppState, name: &str) -> Result<Option<FoundUser>, ApiError> {
     if name.trim().is_empty() {
         return Ok(None);
@@ -195,7 +196,13 @@ async fn find_user(state: &AppState, name: &str) -> Result<Option<FoundUser>, Ap
         .details(&[id])
         .await
         .map_err(|error| ApiError::Internal(error.to_string()))?;
-    Ok(details.into_iter().next().map(|user| FoundUser {
+    // A sign-in provider keeps that user's password (ADR 0063): no reset,
+    // answered as for a name nobody has.
+    let user = details
+        .into_iter()
+        .next()
+        .filter(|user| jf_auth::uses_local_password(&user.authentication_provider_id));
+    Ok(user.map(|user| FoundUser {
         id,
         username: user.username,
     }))

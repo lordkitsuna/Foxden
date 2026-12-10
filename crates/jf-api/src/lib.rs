@@ -195,6 +195,7 @@ mod user_checks;
 mod user_data_batch;
 mod user_data_notifier;
 mod user_dto;
+mod user_identity_routes;
 mod user_image_routes;
 mod user_item_target;
 mod user_library_routes;

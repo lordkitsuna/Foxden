@@ -79,6 +79,8 @@ impl fmt::Debug for SignInProviderSettings {
 pub struct UserIdentity {
     /// The provider vouching for it.
     pub provider_id: Uuid,
+    /// That provider's name.
+    pub provider_name: String,
     /// The provider's permanent id for the person.
     pub subject: String,
     /// The user it signs in as.
@@ -96,6 +98,29 @@ pub enum LinkedUserCreation {
     NameTaken,
     /// The subject is linked to someone already; nothing changed.
     SubjectLinked,
+}
+
+/// An end to a user's sign-in through a provider
+/// ([`SignInProviderRepository::unlink_user`]).
+#[derive(Debug, Clone, Copy)]
+pub struct Unlinking<'a> {
+    pub provider_id: Uuid,
+    pub user_id: Uuid,
+    /// The provider the user gets instead (Jellyfin's default).
+    pub default_provider: &'a str,
+    /// The user's new local password, hashed.
+    pub password_hash: &'a str,
+}
+
+/// What [`SignInProviderRepository::link_user`] did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UserLinking {
+    /// Linked, and the user now signs in through the provider.
+    Linked,
+    /// The subject is linked to a user already; nothing changed.
+    SubjectLinked,
+    /// The user is linked to another subject there; nothing changed.
+    UserLinked,
 }
 
 /// Reads and writes sign-in providers and linked identities.
@@ -292,20 +317,84 @@ impl<'pool> SignInProviderRepository<'pool> {
         Ok(LinkedUserCreation::Created)
     }
 
-    /// Removes `user_id`'s identity at provider `provider_id`; whether it
-    /// had one.
+    /// Links `subject` of provider `provider_id` to `user_id`, makes the
+    /// provider the user's (`authentication_provider`, its id as users
+    /// name it) and removes the user's local password, all or nothing (an
+    /// administrator's link). Linking a user again to the subject they
+    /// have is a link (the provider is made theirs again).
     ///
     /// # Errors
-    /// The query fails.
-    pub async fn unlink(&self, provider_id: Uuid, user_id: Uuid) -> Result<bool, Error> {
-        let removed = sqlx::query!(
-            "DELETE FROM user_identities WHERE provider_id = $1 AND user_id = $2",
+    /// The query fails (the user or the provider does not exist).
+    pub async fn link_user(
+        &self,
+        provider_id: Uuid,
+        subject: &str,
+        user_id: Uuid,
+        authentication_provider: &str,
+    ) -> Result<UserLinking, Error> {
+        let mut transaction = self.pool.begin().await?;
+        sqlx::query!(
+            "INSERT INTO user_identities (provider_id, subject, user_id) VALUES ($1, $2, $3)
+             ON CONFLICT DO NOTHING",
+            provider_id,
+            subject,
+            user_id,
+        )
+        .execute(&mut *transaction)
+        .await?;
+        let held = sqlx::query_scalar!(
+            "SELECT subject FROM user_identities WHERE provider_id = $1 AND user_id = $2",
             provider_id,
             user_id,
         )
-        .execute(self.pool)
+        .fetch_optional(&mut *transaction)
         .await?;
-        Ok(removed.rows_affected() > 0)
+        match held {
+            Some(held) if held == subject => {}
+            Some(_) => return Ok(UserLinking::UserLinked),
+            None => return Ok(UserLinking::SubjectLinked),
+        }
+        sqlx::query!(
+            "UPDATE users SET authentication_provider_id = $2, password_hash = NULL WHERE id = $1",
+            user_id,
+            authentication_provider,
+        )
+        .execute(&mut *transaction)
+        .await?;
+        transaction.commit().await?;
+        Ok(UserLinking::Linked)
+    }
+
+    /// Ends `user_id`'s sign-in through provider `provider_id`: removes
+    /// their identity there and, when it is their provider (its id in any
+    /// case, with or without dashes), gives them `default_provider` with
+    /// `password_hash` as their local password, all or nothing. Whether
+    /// anything changed.
+    ///
+    /// # Errors
+    /// The query fails.
+    pub async fn unlink_user(&self, unlinking: &Unlinking<'_>) -> Result<bool, Error> {
+        let mut transaction = self.pool.begin().await?;
+        let removed = sqlx::query!(
+            "DELETE FROM user_identities WHERE provider_id = $1 AND user_id = $2",
+            unlinking.provider_id,
+            unlinking.user_id,
+        )
+        .execute(&mut *transaction)
+        .await?;
+        let reset = sqlx::query!(
+            "UPDATE users SET authentication_provider_id = $3, password_hash = $4
+             WHERE id = $1
+               AND replace(lower(authentication_provider_id), '-', '') = replace($2::text, '-', '')",
+            unlinking.user_id,
+            unlinking.provider_id.simple().to_string(),
+            unlinking.default_provider,
+            unlinking.password_hash,
+        )
+        .execute(&mut *transaction)
+        .await?;
+        transaction.commit().await?;
+        Ok(removed.rows_affected() + reset.rows_affected() > 0)
     }
 
     /// `user_id`'s linked identities, by provider age.
@@ -315,7 +404,8 @@ impl<'pool> SignInProviderRepository<'pool> {
     pub async fn identities_of(&self, user_id: Uuid) -> Result<Vec<UserIdentity>, Error> {
         let identities = sqlx::query_as!(
             UserIdentity,
-            "SELECT identity.provider_id, identity.subject, identity.user_id, identity.linked_at
+            "SELECT identity.provider_id, provider.name AS provider_name, identity.subject,
+                    identity.user_id, identity.linked_at
              FROM user_identities identity
              JOIN sign_in_providers provider ON provider.id = identity.provider_id
              WHERE identity.user_id = $1

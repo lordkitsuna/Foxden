@@ -47,6 +47,7 @@ zstd = { workspace = true }
 
 [dev-dependencies]
 jf-test-database = { path = "../jf-test-database" }
+jf-test-ldap = { path = "../jf-test-ldap" }
 base64 = { workspace = true }
 image = { workspace = true }
 sqlx = { workspace = true }

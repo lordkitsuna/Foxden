@@ -175,6 +175,44 @@ async fn update_password_legacy(
     change_password(&state, &origin, &negotiation, &target, &request).await
 }
 
+/// The caller's check of `user`'s current password, counted as a login:
+/// `Some` refusal when it fails.
+async fn check_current_password(
+    state: &AppState,
+    origin: &ClientOrigin,
+    negotiation: &Negotiation,
+    user: &UserDetails,
+    request: &UpdateUserPassword,
+) -> Result<Option<Response>, ApiError> {
+    let address = origin.remote_ip.to_canonical();
+    user_checks::check_login_throttle(state, address)?;
+    let context = LoginContext {
+        is_local: state.is_in_local_network(address),
+        now: Utc::now(),
+        local_now: Local::now().naive_local(),
+        new_session: false,
+    };
+    let current = request.current_pw.as_deref().unwrap_or_default();
+    let result =
+        jf_auth::authenticate_by_name(&state.database, &user.username, current, context).await;
+    user_checks::record_login_result(state, address, &result);
+    if let Err(error) = &result {
+        user_checks::log_failed_login(state, error, FailedLogin::PasswordCheck).await;
+    }
+    match result {
+        Ok(_) => Ok(None),
+        Err(LoginError::InvalidCredentials | LoginError::LockedOut { .. }) => {
+            user_checks::status_text(
+                negotiation,
+                StatusCode::FORBIDDEN,
+                "Invalid user or password entered.",
+            )
+            .map(Some)
+        }
+        Err(error) => Err(user_checks::login_error(error)),
+    }
+}
+
 /// `UpdateUserPassword`: a reset removes the password; a change needs the
 /// current password unless an administrator changes another user's, and
 /// then logs out the user's other devices.
@@ -189,6 +227,12 @@ async fn change_password(
         Ok(user) => user,
         Err(response) => return Ok(response),
     };
+    if !jf_auth::uses_local_password(&user.authentication_provider_id) {
+        // A sign-in provider keeps the password (ADR 0063).
+        return Err(user_admin_routes::password_error(
+            jf_auth::PasswordChangeError::KeptByProvider,
+        ));
+    }
     if request.reset_password {
         jf_auth::change_password(&state.database, user.id, "")
             .await
@@ -201,33 +245,11 @@ async fn change_password(
     // out `userId`, even for their own account; we always ask for it when
     // the target is the caller (M1 review, F).
     let caller = user_checks::principal_user_id(&target.principal);
-    if !user_checks::is_admin(&target.principal) || user.id == caller {
-        let address = origin.remote_ip.to_canonical();
-        user_checks::check_login_throttle(state, address)?;
-        let context = LoginContext {
-            is_local: state.is_in_local_network(address),
-            now: Utc::now(),
-            local_now: Local::now().naive_local(),
-            new_session: false,
-        };
-        let current = request.current_pw.as_deref().unwrap_or_default();
-        let result =
-            jf_auth::authenticate_by_name(&state.database, &user.username, current, context).await;
-        user_checks::record_login_result(state, address, &result);
-        if let Err(error) = &result {
-            user_checks::log_failed_login(state, error, FailedLogin::PasswordCheck).await;
-        }
-        match result {
-            Ok(_) => {}
-            Err(LoginError::InvalidCredentials | LoginError::LockedOut { .. }) => {
-                return user_checks::status_text(
-                    negotiation,
-                    StatusCode::FORBIDDEN,
-                    "Invalid user or password entered.",
-                );
-            }
-            Err(error) => return Err(user_checks::login_error(error)),
-        }
+    if (!user_checks::is_admin(&target.principal) || user.id == caller)
+        && let Some(refusal) =
+            check_current_password(state, origin, negotiation, user, request).await?
+    {
+        return Ok(refusal);
     }
     jf_auth::change_password(
         &state.database,

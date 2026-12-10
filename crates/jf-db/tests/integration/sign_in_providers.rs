@@ -2,6 +2,7 @@
 
 use jf_db::Database;
 use jf_db::SignInProviderSettings;
+use jf_db::Unlinking;
 use serde_json::json;
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -101,9 +102,16 @@ async fn an_identity_links_one_user_per_provider(pool: PgPool) {
     let identities = providers.identities_of(ben).await.expect("read");
     assert_eq!(identities.len(), 1);
     assert_eq!(identities[0].provider_id, lab);
-    assert!(providers.unlink(office, ana).await.expect("unlinked"));
+    assert_eq!(identities[0].provider_name, "Lab");
+    let unlinking = Unlinking {
+        provider_id: office,
+        user_id: ana,
+        default_provider: "Default",
+        password_hash: "$PBKDF2-SHA512$iterations=1$00$00",
+    };
+    assert!(providers.unlink_user(&unlinking).await.expect("unlinked"));
     assert!(
-        !providers.unlink(office, ana).await.expect("ran"),
+        !providers.unlink_user(&unlinking).await.expect("ran"),
         "already"
     );
     assert!(providers.delete(lab).await.expect("deleted"));

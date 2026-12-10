@@ -282,8 +282,7 @@ async fn check_credentials(
     user: &UserDetails,
     password: &str,
 ) -> Result<Vouching, LoginError> {
-    let provider = &user.authentication_provider_id;
-    if provider.is_empty() || provider.eq_ignore_ascii_case(DEFAULT_AUTHENTICATION_PROVIDER) {
+    if uses_local_password(&user.authentication_provider_id) {
         let valid = check_password(database, user, password).await?;
         let verdict = if valid {
             Verdict::Valid
@@ -293,6 +292,14 @@ async fn check_credentials(
         return Ok(Vouching::from(verdict));
     }
     external_sign_in::check_linked_user(database, user, password).await
+}
+
+/// Whether a user whose `AuthenticationProviderId` is `provider` signs in
+/// with their local password (Jellyfin's default provider, or none named);
+/// otherwise a sign-in provider keeps their password (ADR 0063).
+#[must_use]
+pub fn uses_local_password(provider: &str) -> bool {
+    provider.is_empty() || provider.eq_ignore_ascii_case(DEFAULT_AUTHENTICATION_PROVIDER)
 }
 
 /// `DefaultAuthenticationProvider.Authenticate`: whether `password` is

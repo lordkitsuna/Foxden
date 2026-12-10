@@ -13,14 +13,17 @@ use jf_model::generated::objects::UserConfiguration;
 use jf_model::generated::objects::UserDto;
 use jf_model::generated::objects::UserPolicy;
 
-/// `GetUserDto(user)`. `HasPassword` is the default provider's: a stored
-/// hash.
+/// `GetUserDto(user)`. `HasPassword` is the default provider's (a stored
+/// hash), or true for a user of another provider.
 #[must_use]
 pub fn user_dto(user: &UserDetails, server: &ServerConfiguration, server_id: &str) -> UserDto {
-    let has_password = user
-        .password_hash
-        .as_deref()
-        .is_some_and(|hash| !hash.is_empty());
+    // A sign-in provider's user always has one (Jellyfin's
+    // `InvalidAuthProvider` and the LDAP plugin answer true).
+    let has_password = !jf_auth::uses_local_password(&user.authentication_provider_id)
+        || user
+            .password_hash
+            .as_deref()
+            .is_some_and(|hash| !hash.is_empty());
     UserDto {
         configuration: Some(user_configuration(user, server)),
         enable_auto_login: Some(user.enable_auto_login),

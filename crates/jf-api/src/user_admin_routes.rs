@@ -244,6 +244,7 @@ pub fn password_error(error: PasswordChangeError) -> ApiError {
     match error {
         PasswordChangeError::NotFound(_) => ApiError::Exception(StatusCode::NOT_FOUND),
         PasswordChangeError::EmptyAdminPassword => ApiError::Exception(StatusCode::BAD_REQUEST),
+        PasswordChangeError::KeptByProvider => ApiError::Exception(StatusCode::FORBIDDEN),
         PasswordChangeError::Task(_) | PasswordChangeError::Database(_) => {
             ApiError::Internal(format!("changing a password: {error}"))
         }

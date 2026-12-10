@@ -145,11 +145,12 @@ pub async fn add_user(
     sqlx::query(
         "INSERT INTO users (id, username, authentication_provider_id, password_reset_provider_id,
                             is_administrator, enable_all_folders)
-         VALUES ($1, $2, 'Default', 'Default', $3, $3)",
+         VALUES ($1, $2, $4, 'Default', $3, $3)",
     )
     .bind(id)
     .bind(name)
     .bind(folders.is_none())
+    .bind(jf_auth::DEFAULT_AUTHENTICATION_PROVIDER)
     .execute(pool)
     .await
     .expect("user");

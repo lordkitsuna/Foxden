@@ -5603,3 +5603,27 @@ commit hashes here; `git log --oneline` has them.
   (jf-db `create_linked_user`), and a sign-in that loses a race to make
   the same person uses the winner's user; `DirectoryEntry::is_member`
   is shared by the allowed and administrators' groups.
+
+## P19.3d: linking by an administrator, provider passwords
+
+- `/rs/Users/{userId}/Identities` (GET, POST, DELETE `/{providerId}`,
+  administrators): POST takes `Username` (an LDAP provider looks it up
+  as the search account, jf-auth `look_up_entry` and
+  `LdapDirectory::look_up`) or `Subject`; linking also makes the
+  provider the user's and unlinking gives them Jellyfin's default
+  provider back, each in one transaction (jf-db `link_user`,
+  `unlink_user`; 409 for a conflict).
+- A user whose provider is not the default (jf-auth
+  `uses_local_password`) cannot change or reset a local password
+  (`PasswordChangeError::KeptByProvider`, 403, checked before the
+  current password is asked of the directory), is offered no
+  forgot-password PIN, and has `HasPassword` true (as Jellyfin answers
+  for other providers).
+- The current-password check of `/Users/Password` moved into its own
+  function (length).
+- After review: linking removes the local password and unlinking needs
+  a new one (`{NewPw}`, jf-auth `hash_password`), so unlinking never
+  leaves a user signing in with an empty or forgotten password; unlink
+  matches the user's provider id however it is written (dashes, case)
+  and repairs users of a deleted provider; the same link again
+  succeeds; identities carry their provider's name (one query).
