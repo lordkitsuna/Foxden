@@ -6,7 +6,6 @@ use std::path::Path;
 
 use jf_core::ImageSource;
 use jf_core::ImageType;
-use jf_core::ItemId;
 use jf_db::Database;
 use jf_import::ImportTarget;
 use jf_import::JellyfinImport;
@@ -54,7 +53,7 @@ async fn metadata_images_are_copied_into_ours(pool: PgPool) {
     for id in [HEAT, SERIES] {
         let item = database
             .items()
-            .get(ItemId::from_uuid(id))
+            .get(common::ours(&import, id))
             .await
             .expect("reads")
             .expect("imported");
@@ -72,7 +71,7 @@ async fn metadata_images_are_copied_into_ours(pool: PgPool) {
     }
     let heat = database
         .items()
-        .get(ItemId::from_uuid(HEAT))
+        .get(common::ours(&import, HEAT))
         .await
         .expect("reads")
         .expect("imported");
@@ -100,10 +99,10 @@ async fn folder_artwork_and_remote_images_stay(pool: PgPool) {
         .expect("adds images");
     drop(connection);
     let folder = tempfile::tempdir().expect("a folder");
-    import(&database, &program_data, folder.path()).await;
+    let import = import(&database, &program_data, folder.path()).await;
     let item = database
         .items()
-        .get(ItemId::from_uuid(HEAT))
+        .get(common::ours(&import, HEAT))
         .await
         .expect("reads")
         .expect("imported");

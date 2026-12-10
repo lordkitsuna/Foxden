@@ -1,7 +1,6 @@
 //! Server binary: wiring, startup, scheduled tasks (L5).
 
 mod import_options;
-mod import_summary;
 mod logging;
 mod shutdown_signal;
 mod startup_options;

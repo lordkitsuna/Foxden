@@ -14,6 +14,7 @@ use serde_json::Value;
 use uuid::Uuid;
 
 use crate::import_error::ImportError;
+use crate::item_ids::ItemIds;
 use crate::jellyfin_source::JellyfinSource;
 use crate::path_map::PathMap;
 use crate::source_values;
@@ -35,7 +36,8 @@ struct SourceList {
 
 impl ListRows {
     /// The members and access of the playlists and collections among
-    /// `items`; member paths are mapped through `target` to find them.
+    /// `items` (`ids` gives their ids from Jellyfin's); member paths are
+    /// mapped through `target` to find them.
     ///
     /// # Errors
     /// A query fails or a value is not as Jellyfin stores it.
@@ -43,13 +45,13 @@ impl ListRows {
         source: &JellyfinSource,
         target: &PathMap,
         items: &[Item],
+        ids: &ItemIds,
     ) -> Result<Self, ImportError> {
         let lists: HashMap<ItemId, ItemKind> = items
             .iter()
             .filter(|item| matches!(item.kind, ItemKind::Playlist | ItemKind::BoxSet))
             .map(|item| (item.id, item.kind))
             .collect();
-        let imported: HashSet<ItemId> = items.iter().map(|item| item.id).collect();
         let by_path: HashMap<&str, ItemId> = items
             .iter()
             .filter_map(|item| Some((item.path.as_deref()?, item.id)))
@@ -86,11 +88,13 @@ impl ListRows {
         };
         let members = Members {
             target,
-            imported: &imported,
+            ids,
             by_path: &by_path,
         };
         for list in stored {
-            let id = ItemId::from_uuid(source_values::guid(&list.id)?);
+            let Some(id) = ids.get_stored(&list.id)? else {
+                continue;
+            };
             let Some(kind) = lists.get(&id) else {
                 continue;
             };
@@ -195,7 +199,7 @@ impl ListRows {
 /// How members are found among the imported items.
 struct Members<'a> {
     target: &'a PathMap,
-    imported: &'a HashSet<ItemId>,
+    ids: &'a ItemIds,
     /// Imported items by their path here.
     by_path: &'a HashMap<&'a str, ItemId>,
 }
@@ -208,8 +212,7 @@ impl Members<'_> {
             .get("ItemId")
             .and_then(Value::as_str)
             .and_then(|id| Uuid::parse_str(id).ok())
-            .map(ItemId::from_uuid)
-            .filter(|id| self.imported.contains(id));
+            .and_then(|id| self.ids.get(ItemId::from_uuid(id)));
         by_id.or_else(|| {
             let path = child.get("Path").and_then(Value::as_str)?;
             let mapped = self.target.map(path);

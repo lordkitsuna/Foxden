@@ -9,6 +9,7 @@ use jf_core::Item;
 use jf_core::ItemId;
 use jf_core::ItemKind;
 use jf_core::MetadataField;
+use jf_core::PathCase;
 use jf_core::PersonKind;
 use jf_db::Database;
 use jf_db::ItemQuery;
@@ -44,7 +45,7 @@ fn source() -> JellyfinSource {
 
 /// The fixture imported into `database`, with `folder` as this server's
 /// program data folder.
-async fn import(database: &Database, folder: &Path) {
+async fn import(database: &Database, folder: &Path) -> JellyfinImport {
     let config_dir = folder.join("config");
     let target = ImportTarget {
         data_dir: folder,
@@ -53,12 +54,13 @@ async fn import(database: &Database, folder: &Path) {
     let import = JellyfinImport::read(&source(), &target).expect("reads");
     assert!(import.notes().is_empty(), "{:?}", import.notes());
     import.write(database).await.expect("writes");
+    import
 }
 
-async fn item(database: &Database, id: Uuid) -> Item {
+async fn item(database: &Database, import: &JellyfinImport, id: Uuid) -> Item {
     database
         .items()
-        .get(ItemId::from_uuid(id))
+        .get(common::ours(import, id))
         .await
         .expect("reads")
         .expect("imported")
@@ -68,7 +70,7 @@ async fn item(database: &Database, id: Uuid) -> Item {
 async fn items_hang_under_their_library(pool: PgPool) {
     let database = Database::from_pool(pool).await.expect("migrates");
     let folder = tempfile::tempdir().expect("a folder");
-    import(&database, folder.path()).await;
+    let import = import(&database, folder.path()).await;
     let page = database
         .items()
         .query(&ItemQuery::default())
@@ -90,8 +92,8 @@ async fn items_hang_under_their_library(pool: PgPool) {
     );
     assert_eq!(kinds.get(&ItemKind::Movie), Some(&3));
     assert_eq!(kinds.get(&ItemKind::Episode), Some(&3));
-    let heat = item(&database, HEAT).await;
-    let movies = ItemId::from_uuid(MOVIES);
+    let heat = item(&database, &import, HEAT).await;
+    let movies = common::ours(&import, MOVIES);
     assert_eq!(heat.links.parent_id, Some(movies));
     assert_eq!(heat.links.top_parent_id, Some(movies));
     let ancestors = database.items().ancestors(heat.id).await.expect("reads");
@@ -102,7 +104,7 @@ async fn items_hang_under_their_library(pool: PgPool) {
         heat.path.as_deref().map(Path::new),
         Some(expected.as_path())
     );
-    let library = item(&database, MOVIES).await;
+    let library = item(&database, &import, MOVIES).await;
     assert_eq!(library.links.top_parent_id, Some(movies));
     let expected = folder.path().join("root/default/Movies");
     assert_eq!(
@@ -116,8 +118,8 @@ async fn items_hang_under_their_library(pool: PgPool) {
 async fn metadata_edits_and_locks_are_kept(pool: PgPool) {
     let database = Database::from_pool(pool).await.expect("migrates");
     let folder = tempfile::tempdir().expect("a folder");
-    import(&database, folder.path()).await;
-    let bunny = item(&database, BIG_BUCK_BUNNY).await;
+    let import = import(&database, folder.path()).await;
+    let bunny = item(&database, &import, BIG_BUCK_BUNNY).await;
     assert_eq!(
         bunny.metadata.locked_fields,
         [MetadataField::Genres, MetadataField::Overview]
@@ -125,7 +127,7 @@ async fn metadata_edits_and_locks_are_kept(pool: PgPool) {
     assert_eq!(bunny.values.tags, ["edited"]);
     assert_eq!(bunny.values.genres, ["Animation", "Comedy", "Fixture"]);
     assert_eq!(bunny.provider_ids.get("Imdb"), Some("tt1254207"));
-    let heat = item(&database, HEAT).await;
+    let heat = item(&database, &import, HEAT).await;
     let people: Vec<(&str, PersonKind, Option<&str>)> = heat
         .people
         .iter()
@@ -135,7 +137,7 @@ async fn metadata_edits_and_locks_are_kept(pool: PgPool) {
         people,
         [
             ("Fixture Actor", PersonKind::Actor, Some("Lead")),
-            ("Fixture Director", PersonKind::Director, Some("")),
+            ("Fixture Director", PersonKind::Director, None),
         ]
     );
 }
@@ -144,14 +146,20 @@ async fn metadata_edits_and_locks_are_kept(pool: PgPool) {
 async fn episodes_link_to_their_series_and_season(pool: PgPool) {
     let database = Database::from_pool(pool).await.expect("migrates");
     let folder = tempfile::tempdir().expect("a folder");
-    import(&database, folder.path()).await;
-    let episode = item(&database, EPISODE_1).await;
-    assert_eq!(episode.links.series_id, Some(ItemId::from_uuid(SERIES)));
-    assert_eq!(episode.links.season_id, Some(ItemId::from_uuid(SEASON_1)));
-    assert_eq!(episode.links.parent_id, Some(ItemId::from_uuid(SEASON_1)));
+    let import = import(&database, folder.path()).await;
+    let episode = item(&database, &import, EPISODE_1).await;
+    assert_eq!(episode.links.series_id, Some(common::ours(&import, SERIES)));
+    assert_eq!(
+        episode.links.season_id,
+        Some(common::ours(&import, SEASON_1))
+    );
+    assert_eq!(
+        episode.links.parent_id,
+        Some(common::ours(&import, SEASON_1))
+    );
     assert_eq!(episode.index_number, Some(1));
     assert!(episode.file.is_some(), "a file's facts");
-    let series = item(&database, SERIES).await;
+    let series = item(&database, &import, SERIES).await;
     let status = series.series.as_ref().and_then(|series| series.status);
     assert_eq!(status.map(|status| status.as_str()), Some("Continuing"));
 }
@@ -193,16 +201,52 @@ fn user_data_keys_are_jellyfins() {
     let import = JellyfinImport::read(&source, &target).expect("reads");
     assert!(by_item.len() >= 6, "the fixture has user data");
     for (id, keys) in &by_item {
+        let ours = common::ours(&import, *id);
         let item = import
             .items()
             .iter()
-            .find(|item| item.id.as_uuid() == *id)
+            .find(|item| item.id == ours)
             .expect("the item is imported");
+        // An item keyed by its id, whose media folder moved, has a new
+        // key with its new id (its user data follows, P18.5).
+        let new_id_key = ours.as_uuid().to_string();
         assert!(
-            keys.contains(&item.user_data_key),
+            keys.contains(&item.user_data_key) || item.user_data_key == new_id_key,
             "{}: {:?} is one of {keys:?}",
             item.names.name,
             item.user_data_key
         );
     }
+}
+
+/// Media whose folder moved (`/media` here is elsewhere) takes the ids a
+/// scan gives it, with its links, keys and user data following; items in
+/// Jellyfin's own folders keep their ids, which are relative to it.
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn moved_media_takes_the_ids_a_scan_gives(pool: PgPool) {
+    let database = Database::from_pool(pool).await.expect("migrates");
+    let folder = tempfile::tempdir().expect("a folder");
+    let import = import(&database, folder.path()).await;
+    let data_dir = folder.path().to_string_lossy();
+    let heat = item(&database, &import, HEAT).await;
+    let path = heat.path.as_deref().expect("a path");
+    let scanned = ItemId::from_key(ItemKind::Movie, path, &data_dir, PathCase::Sensitive);
+    assert_eq!(Some(heat.id), scanned);
+    assert_ne!(heat.id.as_uuid(), HEAT, "a new id");
+    assert_eq!(
+        heat.presentation_unique_key.as_deref(),
+        Some(heat.id.as_uuid().simple().to_string().as_str()),
+        "the key made from the id follows it"
+    );
+    let episode = item(&database, &import, EPISODE_1).await;
+    let series = common::ours(&import, SERIES);
+    assert_eq!(episode.links.series_id, Some(series));
+    assert_eq!(
+        common::ours(&import, MOVIES).as_uuid(),
+        MOVIES,
+        "libraries keep theirs"
+    );
+    let moved = import.moved_ids();
+    assert_eq!(moved.get(&ItemId::from_uuid(HEAT)), Some(&heat.id));
+    assert!(!moved.contains_key(&ItemId::from_uuid(MOVIES)));
 }

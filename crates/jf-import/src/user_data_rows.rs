@@ -10,12 +10,14 @@ use std::collections::HashMap;
 use std::collections::HashSet;
 
 use jf_core::Item;
+use jf_core::ItemId;
 use jf_db::CopyRows;
 use jf_db::CopyValue;
 use rusqlite::Row;
 use uuid::Uuid;
 
 use crate::import_error::ImportError;
+use crate::item_ids::ItemIds;
 use crate::jellyfin_source::JellyfinSource;
 use crate::jellyfin_source::PLACEHOLDER_ID;
 use crate::source_values;
@@ -104,11 +106,16 @@ struct Choice {
 }
 
 impl UserDataRows {
-    /// The user data of `items` for the installation's users.
+    /// The user data of `items` (`ids` gives their ids from Jellyfin's)
+    /// for the installation's users.
     ///
     /// # Errors
     /// A query fails or a value is not as Jellyfin stores it.
-    pub(crate) fn read(source: &JellyfinSource, items: &[Item]) -> Result<Self, ImportError> {
+    pub(crate) fn read(
+        source: &JellyfinSource,
+        items: &[Item],
+        ids: &ItemIds,
+    ) -> Result<Self, ImportError> {
         let users = source_values::user_ids(source.connection())?;
         let keys: HashMap<Uuid, &str> = items
             .iter()
@@ -127,7 +134,8 @@ impl UserDataRows {
         for entry in stored {
             let item = source_values::guid(&entry.item_id)?;
             let user_id = source_values::guid(&entry.user_id)?;
-            let key = match keys.get(&item) {
+            let ours = ids.get(ItemId::from_uuid(item));
+            let key = match ours.and_then(|ours| keys.get(&ours.as_uuid())) {
                 Some(key) => (*key).to_owned(),
                 None if item == placeholder && known_keys.contains(entry.key.as_str()) => {
                     entry.key.clone()

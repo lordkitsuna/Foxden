@@ -1747,4 +1747,23 @@ SQL were never affected.
   collections often only `Path`; members resolve by id among imported
   items, else by the mapped path. Playlist owner, `OpenAccess` and
   `Shares` are in the same JSON; shares to unknown users are dropped.
+- Importing with `--map` changes the ids of the moved media (ADR 0059
+  amendment): look items up through `JellyfinImport::item_id`, not by
+  Jellyfin's id. A movie's presentation key and an id-keyed item's user
+  data key are its id, so they change with it.
+- Jellyfin stores `MediaType` `Unknown` on folders, an empty `Role` for
+  none, and no `DateLastRefreshed` on items whose NFO it read; the import
+  stores none, none and the last-saved date, as a scan here would, so
+  the first scan neither rewrites nor refreshes them. It also leaves out
+  `Person` items nobody is credited as (Jellyfin keeps some for music
+  artists; a scan here removes them).
+- Scans keep an existing item's `date_created` (Jellyfin sets
+  `DateCreated` once); feed an album's tracks in sort-name order when
+  ranking its artists (Jellyfin reads children ordered by `SortName`);
+  series grouping keys use the series' own metadata language, else the
+  library's, else the server's `PreferredMetadataLanguage`.
+- Library restrictions do not hide the playlists folder or playlists
+  (search: playlists only):
+  Jellyfin's playlists view is every user's, and which playlists a user
+  sees is decided by owner, shares and open access.
 

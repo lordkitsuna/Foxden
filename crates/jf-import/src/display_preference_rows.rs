@@ -7,12 +7,14 @@
 use std::collections::BTreeMap;
 
 use jf_core::DisplayPreferences;
+use jf_core::ItemId;
 use jf_db::CopyRows;
 use jf_db::CopyValue;
 use rusqlite::Row;
 use uuid::Uuid;
 
 use crate::import_error::ImportError;
+use crate::item_ids::ItemIds;
 use crate::jellyfin_source::JellyfinSource;
 use crate::source_values;
 
@@ -107,11 +109,12 @@ struct Merged {
     custom_values: Vec<Option<String>>,
 }
 
-/// The merged rows.
+/// The merged rows, with the ids of items whose media folder moved
+/// followed (`ids`).
 ///
 /// # Errors
 /// A query fails or a value is not as Jellyfin stores it.
-pub(crate) fn read(source: &JellyfinSource) -> Result<CopyRows, ImportError> {
+pub(crate) fn read(source: &JellyfinSource, ids: &ItemIds) -> Result<CopyRows, ImportError> {
     let mut merged: BTreeMap<Key, Merged> = BTreeMap::new();
     read_views(source, &mut merged)?;
     read_sorts(source, &mut merged)?;
@@ -143,7 +146,7 @@ pub(crate) fn read(source: &JellyfinSource) -> Result<CopyRows, ImportError> {
         let sort = parts.sort.as_ref().unwrap_or(&default_sort);
         rows.push(&[
             CopyValue::Uuid(key.user_id),
-            CopyValue::Uuid(key.item_id),
+            CopyValue::Uuid(ids.follow(ItemId::from_uuid(key.item_id)).as_uuid()),
             CopyValue::Text(&key.client),
             CopyValue::Bool(view.show_sidebar),
             CopyValue::Bool(view.show_backdrop),

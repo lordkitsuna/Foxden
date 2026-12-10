@@ -73,6 +73,9 @@ pub struct ScanSettings<'a> {
     /// The server's `MetadataCountryCode`, whose rating system scores
     /// parental ratings.
     pub metadata_country_code: &'a str,
+    /// The server's `PreferredMetadataLanguage`, for libraries that set
+    /// none (series grouping keys).
+    pub metadata_language: &'a str,
     /// Run on each probed media file.
     pub probe_hook: Option<&'a ProbeHook>,
     /// Folders whose content type was set (`ContentTypes`).
@@ -129,6 +132,7 @@ pub async fn scan_library(
         library,
         now: settings.now,
         content_types: settings.content_types,
+        metadata_language: settings.metadata_language,
     };
     let mut items = cpu_bound(|| build::library_items(&context, &trees));
     let refresh = RefreshTargets::of(
@@ -332,14 +336,15 @@ enum Images {
     Replace,
 }
 
-/// Keeps what the scan does not decide: root folder dates (no file time)
-/// and fields other parts of the server set.
+/// Keeps what the scan does not decide: when the item was added (Jellyfin
+/// sets `DateCreated` once, when it first stores an item), root folder
+/// dates (no file time) and fields other parts of the server set.
 fn carry_over(item: &mut Item, previous: &Item, images: Images) {
+    item.dates.date_created = previous.dates.date_created;
     if matches!(
         item.kind,
         ItemKind::AggregateFolder | ItemKind::UserRootFolder | ItemKind::CollectionFolder
     ) {
-        item.dates.date_created = previous.dates.date_created;
         item.dates.date_modified = previous.dates.date_modified;
     }
     item.data.clone_from(&previous.data);

@@ -97,6 +97,7 @@ async fn build_with(
         library: &library,
         now: Utc.timestamp_opt(1_700_000_000, 0).single().expect("time"),
         content_types: &overrides,
+        metadata_language: "",
     };
     let items = library_items(&context, &[tree]);
     Built {

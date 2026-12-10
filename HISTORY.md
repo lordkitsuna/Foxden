@@ -5228,3 +5228,28 @@ commit hashes here; `git log --oneline` has them.
   is now `--jellyfin-config-dir`, so it is not mistaken for ours.
 - `startup_options::data_dir` shares the default data folder logic.
 - User guide: docs/importing.md.
+
+## P18.6b Importer end to end (jf-import, jf-library, jf-db, jf-server)
+- `imported_installation` (jf-server tests) imports the fixture through
+  `ImportSummary::import` (moved into the jf-server library), signs both
+  users in with their Jellyfin passwords and compares `/Users/{id}`,
+  `/UserViews`, the recursive item listing (ids, names, types, paths,
+  provider ids, runtimes, genres, tags, people, user data, image types,
+  streams), resume and playlists with the recorded answers; then a scan
+  through the app's coordinator must leave the item tables unchanged.
+- Moved media takes the ids a scan gives it (`ItemIds`, ADR 0059
+  amendment), with links, credits, keys, media, images, user data, list
+  members, display preferences and activity entries following;
+  `JellyfinImport::item_id`/`moved_ids`, reported in the summary. The
+  import step is `jf_server::import_installation`.
+- Import fidelity: folders' `Unknown` media type, empty roles, missing
+  last-refreshed dates and uncredited `Person` items stored as a scan
+  here would.
+- Found by the comparison: the playlists folder and playlists were
+  hidden from users limited to some libraries (jf-db restrictions); scans
+  rewrote `date_created`, ranked album artists in path rather than
+  sort-name order, and grouped series by the library's metadata language
+  only (now the series', the library's, then the server's; jf-library).
+- Left for P18.6c: Jellyfin shows the playlists folder through a
+  per-user `UserView`; the test ignores that view's id and type.
+

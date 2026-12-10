@@ -106,6 +106,7 @@ impl Fixture {
             // After the files were written, as in a real scan.
             now: Utc::now() + chrono::Duration::seconds(seconds),
             metadata_country_code: "US",
+            metadata_language: "en",
             probe_hook: None,
             local_providers: &local_providers(),
             content_types: &[],
@@ -357,6 +358,7 @@ async fn the_coordinator_scans_on_request(pool: PgPool) {
         sort: SortSettings::default(),
         parallelism: 2,
         metadata_country_code: "US".to_owned(),
+        metadata_language: "en".to_owned(),
         probe_hook: None,
         change_hook: None,
         progress_hook: None,
@@ -523,6 +525,7 @@ impl Background {
             sort: SortSettings::default(),
             parallelism: 2,
             metadata_country_code: "US".to_owned(),
+            metadata_language: "en".to_owned(),
             probe_hook: None,
             change_hook: None,
             progress_hook: None,

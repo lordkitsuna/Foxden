@@ -41,8 +41,11 @@ pub(crate) enum LibraryScope {
     /// Jellyfin keeps items whose `TopParent` is one of the user's views,
     /// which leaves out root folders, the libraries themselves, by-name
     /// items (people, genres) and extras (no parent, so no top parent).
+    /// The playlists view is every user's, so the playlists folder and
+    /// playlists pass (`PLAYLIST_KINDS`).
     Inside,
-    /// `Inside`, plus by-name items (genres, music genres, studios,
+    /// `Inside` for library items and playlists (not the playlists
+    /// folder), plus by-name items (genres, music genres, studios,
     /// people, years, artists without a library folder): Jellyfin's
     /// `IncludeItemsByName`, used by search.
     InsideOrByName,
@@ -50,6 +53,11 @@ pub(crate) enum LibraryScope {
     /// query names its parent or its items.
     NotInOthers,
 }
+
+/// The playlists folder and playlists: Jellyfin's playlists view is one
+/// of every user's views, whatever their libraries; which playlists a
+/// user sees is decided by `push_linked_visibility`.
+const PLAYLIST_KINDS: &str = "i.kind IN ('Playlist', 'PlaylistsFolder')";
 
 impl ContentRestrictions {
     /// The restrictions of `user`: enabled folders unless all are, the
@@ -97,17 +105,21 @@ impl ContentRestrictions {
         match (scope, ids) {
             (LibraryScope::Inside, ids) => {
                 // `<>` also drops items without a top parent.
-                sql.push(" AND i.owner_id IS NULL AND i.top_parent_id <> i.id");
+                sql.push(" AND i.owner_id IS NULL AND (");
+                sql.push(PLAYLIST_KINDS);
+                sql.push(" OR (i.top_parent_id <> i.id");
                 if let Some(ids) = ids {
                     sql.push(" AND i.top_parent_id = ANY(")
                         .push_bind(ids)
                         .push(")");
                 }
+                sql.push("))");
             }
             (LibraryScope::InsideOrByName, ids) => {
                 sql.push(
                     " AND ((i.kind IN ('Genre', 'MusicGenre', 'Studio', 'Person', 'Year') \
                      OR (i.kind = 'MusicArtist' AND i.parent_id IS NULL)) \
+                     OR (i.owner_id IS NULL AND i.kind = 'Playlist') \
                      OR (i.owner_id IS NULL AND i.top_parent_id <> i.id",
                 );
                 if let Some(ids) = ids {
@@ -118,7 +130,9 @@ impl ContentRestrictions {
                 sql.push("))");
             }
             (LibraryScope::NotInOthers, Some(ids)) => {
-                sql.push(" AND (i.top_parent_id IS NULL OR i.top_parent_id = ANY(")
+                sql.push(" AND (i.top_parent_id IS NULL OR ");
+                sql.push(PLAYLIST_KINDS);
+                sql.push(" OR i.top_parent_id = ANY(")
                     .push_bind(ids)
                     .push("))");
             }

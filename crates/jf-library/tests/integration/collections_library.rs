@@ -62,6 +62,7 @@ async fn made_once_and_box_sets_survive_scans(pool: PgPool) {
         permits: &IoPermits::new(1),
         now: Utc::now(),
         metadata_country_code: "US",
+        metadata_language: "en",
         probe_hook: None,
         local_providers: &local_providers(),
         content_types: &[],

@@ -5,6 +5,10 @@ use std::fs;
 use std::path::Path;
 use std::path::PathBuf;
 
+use jf_core::ItemId;
+use jf_import::JellyfinImport;
+use uuid::Uuid;
+
 /// `testdata/jellyfin-10.11`.
 pub fn fixture() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/jellyfin-10.11")
@@ -33,4 +37,12 @@ fn copy_tree(from: &Path, to: &Path) {
             fs::copy(entry.path(), &target).expect("copy a file");
         }
     }
+}
+
+/// The id here of the item Jellyfin calls `jellyfin_id` (new when its
+/// media folder moved, as in these tests).
+pub fn ours(import: &JellyfinImport, jellyfin_id: Uuid) -> ItemId {
+    import
+        .item_id(ItemId::from_uuid(jellyfin_id))
+        .expect("the item is imported")
 }

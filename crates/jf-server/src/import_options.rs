@@ -1,25 +1,19 @@
 //! `ImportOptions`: `jellyfin-rs import`, the one-time import of a
 //! Jellyfin 10.11 installation (ADR 0059).
 
-use std::fs;
 use std::path::Path;
 use std::path::PathBuf;
 use std::time::Duration;
 
 use anyhow::Context;
 use clap::Parser;
-use jf_api::ConfigStore;
-use jf_api::JellyfinConfiguration;
 use jf_core::ServerPaths;
 use jf_db::Database;
 use jf_db::PoolOptions;
-use jf_import::ImportTarget;
-use jf_import::JellyfinImport;
 use jf_import::JellyfinSource;
 use jf_import::PathMapping;
 use jf_import::SourceOptions;
 
-use crate::import_summary::ImportSummary;
 use crate::startup_options;
 
 /// The import writes in one transaction; a few connections suffice.
@@ -93,7 +87,7 @@ impl ImportOptions {
                 let database = Database::connect(database_url, POOL_OPTIONS)
                     .await
                     .context("connecting to PostgreSQL and migrating")?;
-                let summary = import(&source, &paths, &database).await?;
+                let summary = jf_server::import_installation(&source, &paths, &database).await?;
                 print!("{summary}");
                 println!("Done; start jellyfin-rs with the same folders and database.");
                 anyhow::Ok(())
@@ -113,55 +107,6 @@ impl ImportOptions {
         })
         .with_context(|| format!("opening {}", self.program_data.display()))
     }
-}
-
-/// Imports `source` into `database` and the server at `paths`: the
-/// configuration files are tried on a scratch copy first, so a file this
-/// server cannot read stops the import before anything is kept; then the
-/// database (refused unless it is new, all or nothing), then the
-/// configuration files for real.
-///
-/// # Errors
-/// The installation cannot be read, the database is not new, or a write
-/// fails.
-pub async fn import(
-    source: &JellyfinSource,
-    paths: &ServerPaths,
-    database: &Database,
-) -> anyhow::Result<ImportSummary> {
-    let target = ImportTarget {
-        data_dir: &paths.data_dir,
-        config_dir: &paths.config_dir,
-    };
-    let import = JellyfinImport::read(source, &target).context("reading the installation")?;
-    check_configuration(source, paths)?;
-    let rows = import
-        .write(database)
-        .await
-        .context("writing the database")?;
-    let store = ConfigStore::open(&paths.config_dir).context("loading our configuration")?;
-    let configuration = JellyfinConfiguration::import(&source.folders().config, &store)
-        .context("importing the configuration files")?;
-    Ok(ImportSummary {
-        rows,
-        configuration,
-        notes: import.notes().to_vec(),
-    })
-}
-
-/// Imports the configuration files into a scratch folder below the cache
-/// folder, which is removed again.
-fn check_configuration(source: &JellyfinSource, paths: &ServerPaths) -> anyhow::Result<()> {
-    let scratch = paths.cache_dir.join("import-check");
-    fs::create_dir_all(&scratch).with_context(|| format!("creating {}", scratch.display()))?;
-    let checked = ConfigStore::open(&scratch)
-        .context("opening a scratch configuration")
-        .and_then(|store| {
-            JellyfinConfiguration::import(&source.folders().config, &store)
-                .context("reading the configuration files")
-        });
-    fs::remove_dir_all(&scratch).with_context(|| format!("removing {}", scratch.display()))?;
-    checked.map(|_| ())
 }
 
 #[cfg(test)]
@@ -195,7 +140,9 @@ mod tests {
         let folder = tempfile::tempdir().expect("a folder");
         let paths = ServerPaths::new(folder.path(), None, None, None, Path::new("web"));
         paths.create_dirs().expect("folders");
-        let summary = import(&source, &paths, &database).await.expect("imports");
+        let summary = jf_server::import_installation(&source, &paths, &database)
+            .await
+            .expect("imports");
         let users = summary.rows.iter().find(|table| table.table == "users");
         assert_eq!(users.map(|table| table.rows), Some(2), "{summary}");
         assert!(
@@ -206,7 +153,7 @@ mod tests {
                 .any(|file| file == "system.xml"),
             "{summary}"
         );
-        let again = import(&source, &paths, &database).await;
+        let again = jf_server::import_installation(&source, &paths, &database).await;
         let error = again.expect_err("a second import is refused");
         assert!(format!("{error:#}").contains("new database"), "{error:#}");
     }

@@ -77,6 +77,8 @@ pub async fn collections_library(
         library: &library,
         now: settings.now,
         content_types: &[],
+        // Only the root folder is built here.
+        metadata_language: "",
     };
     let items = database.items();
     for scanned in build::library_items(&context, &[]) {

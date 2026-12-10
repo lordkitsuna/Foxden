@@ -856,9 +856,10 @@ chapters, attachments, keyframes, segments, trickplay infos and the file
 facts a scan compares. P18.4c imports item images (metadata
 folder pictures copied). P18.5 imports user data, playlists and
 collections. `jellyfin-rs import` runs the whole import (database, then
-configuration files; guide in docs/importing.md). Next: P18.6b, the
-fixture's recorded Jellyfin answers compared with ours after an import,
-and a scan afterwards changing nothing. The oxideav-aac encoder improvements run in a separate session
+configuration files; guide in docs/importing.md). An imported fixture answers its users as
+Jellyfin did, and a scan afterwards changes nothing (moved media takes
+new ids). Next: P18.6c, the playlists view as Jellyfin's per-user
+`UserView` (`GetNamedView`). The oxideav-aac encoder improvements run in a separate session
 (handoff in `.agent-tmp/`); this one only moves off the pinned commit
 once upstream releases.
 Phase 17 is done. P17.7e encodes

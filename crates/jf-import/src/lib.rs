@@ -9,6 +9,7 @@ mod display_preference_rows;
 pub mod file_copy;
 mod image_rows;
 pub mod import_error;
+mod item_ids;
 mod item_rows;
 pub mod jellyfin_import;
 pub mod jellyfin_libraries;

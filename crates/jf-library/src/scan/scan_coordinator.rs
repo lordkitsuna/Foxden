@@ -62,6 +62,8 @@ pub struct ScanConfig {
     pub parallelism: usize,
     /// The server's `MetadataCountryCode`.
     pub metadata_country_code: String,
+    /// The server's `PreferredMetadataLanguage`.
+    pub metadata_language: String,
     /// Run on each probed media file (the server's subtitle extraction).
     pub probe_hook: Option<ProbeHook>,
     /// Told what each library scan changed (the server's notifications).
@@ -86,6 +88,7 @@ impl ScanConfig {
             permits,
             now: Utc::now(),
             metadata_country_code: &self.metadata_country_code,
+            metadata_language: &self.metadata_language,
             probe_hook: self.probe_hook.as_ref(),
             local_providers: &self.local_providers,
             content_types: &self.content_types,

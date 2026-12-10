@@ -5,6 +5,7 @@ mod client_origin_layer;
 mod compression;
 mod cors;
 mod forwarded_headers;
+mod import_summary;
 mod known_proxies;
 mod proxy_cache;
 mod relative_uri;
@@ -20,6 +21,8 @@ mod unix_socket_settings;
 
 pub use app::app;
 pub use forwarded_headers::Forwarded;
+pub use import_summary::ImportSummary;
+pub use import_summary::import_installation;
 pub use known_proxies::IpFamilies;
 pub use known_proxies::KnownProxies;
 pub use serve::serve;

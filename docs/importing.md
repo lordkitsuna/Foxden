@@ -44,7 +44,11 @@ playlists and collections carry over. Jellyfin's files are only read.
    different path than Jellyfin saw it (a container's `/media`, say),
    pass `--map old=new` for each one. Jellyfin's program data folder is
    mapped already; a metadata folder set outside it (`MetadataPath`)
-   needs its own `--map`.
+   needs its own `--map`. An item's id comes from its path, so media at
+   a new path gets new ids (as a scan would give it; the summary says
+   how many): watched state, playlists and edits carry over, but clients
+   that remembered an item (a resume link, a download) must find it
+   again. Keep the media at the paths Jellyfin used to avoid that.
 4. See what will be imported:
 
    ```sh

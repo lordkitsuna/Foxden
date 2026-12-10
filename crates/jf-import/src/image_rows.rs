@@ -6,7 +6,6 @@
 //! not yet downloaded keep their URL, as an NFO's do.
 
 use std::collections::HashMap;
-use std::collections::HashSet;
 use std::path::Path;
 
 use jf_core::ImageSource;
@@ -16,6 +15,7 @@ use jf_core::ItemImage;
 
 use crate::file_copy::FileCopy;
 use crate::import_error::ImportError;
+use crate::item_ids::ItemIds;
 use crate::jellyfin_source::JellyfinSource;
 use crate::path_map::PathMap;
 use crate::source_values;
@@ -65,7 +65,7 @@ impl ImageRows {
     pub(crate) fn read(
         source: &JellyfinSource,
         target: &PathMap,
-        imported: &HashSet<ItemId>,
+        imported: &ItemIds,
     ) -> Result<Self, ImportError> {
         let stored = source_values::rows(
             source.connection(),
@@ -86,10 +86,9 @@ impl ImageRows {
         )?;
         let mut rows = Self::default();
         for image in stored {
-            let item = ItemId::from_uuid(source_values::guid(&image.item_id)?);
-            if !imported.contains(&item) {
+            let Some(item) = imported.get_stored(&image.item_id)? else {
                 continue;
-            }
+            };
             if let Some(converted) = rows.image(source, target, &image)? {
                 rows.images.entry(item).or_default().push(converted);
             }

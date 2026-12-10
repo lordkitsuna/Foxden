@@ -186,6 +186,13 @@ impl JellyfinSource {
         paths
     }
 
+    /// The program data folder as Jellyfin saw it (`/config` in its
+    /// container).
+    #[must_use]
+    pub fn stored_program_data(&self) -> &str {
+        &self.stored_program_data
+    }
+
     /// The database (a private copy).
     #[must_use]
     pub fn connection(&self) -> &Connection {

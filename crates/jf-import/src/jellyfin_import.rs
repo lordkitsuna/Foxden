@@ -2,7 +2,7 @@
 //! database and folders, written into this server's empty database in
 //! one transaction (ADR 0059).
 
-use std::collections::HashSet;
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use jf_core::Item;
@@ -20,6 +20,7 @@ use crate::display_preference_rows;
 use crate::file_copy::FileCopy;
 use crate::image_rows::ImageRows;
 use crate::import_error::ImportError;
+use crate::item_ids::ItemIds;
 use crate::item_rows::ItemRows;
 use crate::jellyfin_libraries::JellyfinLibraries;
 use crate::jellyfin_source::JellyfinSource;
@@ -57,6 +58,8 @@ pub struct JellyfinImport {
     /// Items, each after the items it links to.
     items: Vec<Item>,
     ancestors: Vec<ItemAncestors>,
+    /// Jellyfin's item ids with ours.
+    ids: ItemIds,
     media: MediaRows,
     /// Rows that refer to items, written after them.
     item_tables: Vec<CopyRows>,
@@ -74,15 +77,14 @@ impl JellyfinImport {
         let users = UserRows::read(source, target.config_dir)?;
         let devices = DeviceRows::read(source)?;
         let mut items = ItemRows::read(source, target.data_dir)?;
-        let imported: HashSet<ItemId> = items.items.iter().map(|item| item.id).collect();
         let paths = source.target_paths(target.data_dir);
-        let media = MediaRows::read(source, &paths, &imported)?;
-        let mut images = ImageRows::read(source, &paths, &imported)?;
+        let media = MediaRows::read(source, &paths, &items.ids)?;
+        let mut images = ImageRows::read(source, &paths, &items.ids)?;
         for item in &mut items.items {
             item.images = images.images.remove(&item.id).unwrap_or_default();
         }
-        let mut user_data = UserDataRows::read(source, &items.items)?;
-        let mut lists = ListRows::read(source, &paths, &items.items)?;
+        let mut user_data = UserDataRows::read(source, &items.items, &items.ids)?;
+        let mut lists = ListRows::read(source, &paths, &items.items, &items.ids)?;
         let mut notes = users.notes;
         notes.append(&mut items.notes);
         notes.append(&mut images.notes);
@@ -98,13 +100,14 @@ impl JellyfinImport {
             devices.api_keys,
             devices.devices,
             devices.device_options,
-            display_preference_rows::read(source)?,
-            activity_rows::read(source)?,
+            display_preference_rows::read(source, &items.ids)?,
+            activity_rows::read(source, &items.ids)?,
         ];
         Ok(Self {
             tables,
             items: items.items,
             ancestors: items.ancestors,
+            ids: items.ids,
             media,
             item_tables: vec![
                 user_data.rows,
@@ -121,6 +124,20 @@ impl JellyfinImport {
     #[must_use]
     pub fn notes(&self) -> &[String] {
         &self.notes
+    }
+
+    /// The id here of the item Jellyfin calls `jellyfin_id`, if it is
+    /// imported: Jellyfin's own unless its media folder moved.
+    #[must_use]
+    pub fn item_id(&self, jellyfin_id: ItemId) -> Option<ItemId> {
+        self.ids.get(jellyfin_id)
+    }
+
+    /// The items whose id changed because their media folder moved:
+    /// Jellyfin's id with ours, in Jellyfin's id order.
+    #[must_use]
+    pub fn moved_ids(&self) -> BTreeMap<ItemId, ItemId> {
+        self.ids.moved().collect()
     }
 
     /// The items to store, each after the items it links to.

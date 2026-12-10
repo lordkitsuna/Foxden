@@ -28,6 +28,8 @@ use jf_core::Item;
 use jf_core::ItemId;
 use jf_core::ItemKind;
 use jf_core::MetadataField;
+use jf_core::SortInput;
+use jf_core::SortOptions;
 use jf_core::localization::RatingScore;
 
 use crate::build::ScannedItem;
@@ -236,8 +238,12 @@ pub fn least_restrictive_rating<'a>(
 }
 
 /// `AlbumMetadataService`: the name from the tracks' album tag (unless
-/// locked), and the artists and album artists, most frequent first.
+/// locked), and the artists and album artists, most frequent first, ties
+/// in the tracks' sort name order (Jellyfin reads children ordered so).
 fn set_album_from_songs(folder: &mut Item, songs: &[&Item]) {
+    let mut songs = songs.to_vec();
+    songs.sort_by_cached_key(|song| song_sort_name(song));
+    let songs = songs.as_slice();
     if !is_field_locked(folder, MetadataField::Name)
         && let Some(name) = songs
             .iter()
@@ -249,6 +255,25 @@ fn set_album_from_songs(folder: &mut Item, songs: &[&Item]) {
     folder.values.artists = by_frequency(songs.iter().flat_map(|song| &song.values.artists));
     folder.values.album_artists =
         by_frequency(songs.iter().flat_map(|song| &song.values.album_artists));
+}
+
+/// A track's sort name (not assigned yet while building): its disc and
+/// track numbers and name, or the one it was given.
+fn song_sort_name(song: &Item) -> String {
+    let input = SortInput {
+        kind: song.kind,
+        name: &song.names.name,
+        forced: song.names.forced_sort_name.as_deref(),
+        parent_index_number: song.parent_index_number,
+        index_number: song.index_number,
+    };
+    // Track sort names use no sort settings.
+    let options = SortOptions {
+        remove_words: &[],
+        remove_characters: &[],
+        replace_characters: &[],
+    };
+    jf_core::sort_name(&input, &options)
 }
 
 fn is_field_locked(item: &Item, field: MetadataField) -> bool {

@@ -4,7 +4,6 @@
 //! and `TrickplayInfos` as rows. Kept only for imported items.
 
 use std::collections::BTreeMap;
-use std::collections::HashSet;
 
 use jf_core::AudioFields;
 use jf_core::Chapter;
@@ -23,6 +22,7 @@ use jf_db::ItemMedia;
 use rusqlite::Row;
 
 use crate::import_error::ImportError;
+use crate::item_ids::ItemIds;
 use crate::jellyfin_source::JellyfinSource;
 use crate::path_map::PathMap;
 use crate::source_values;
@@ -65,7 +65,7 @@ impl MediaRows {
     pub(crate) fn read(
         source: &JellyfinSource,
         target: &PathMap,
-        imported: &HashSet<ItemId>,
+        imported: &ItemIds,
     ) -> Result<Self, ImportError> {
         let mut media: BTreeMap<ItemId, ItemMedia> = BTreeMap::new();
         read_streams(source, target, imported, &mut media)?;
@@ -78,12 +78,6 @@ impl MediaRows {
             trickplay: read_trickplay(source, imported)?,
         })
     }
-}
-
-/// The item id of a row, if that item is imported.
-fn imported_item(text: &str, imported: &HashSet<ItemId>) -> Result<Option<ItemId>, ImportError> {
-    let id = ItemId::from_uuid(source_values::guid(text)?);
-    Ok(imported.contains(&id).then_some(id))
 }
 
 /// A `MediaStreamInfos` row.
@@ -231,7 +225,7 @@ fn read_video(row: &Row<'_>) -> rusqlite::Result<VideoFields> {
 fn read_streams(
     source: &JellyfinSource,
     target: &PathMap,
-    imported: &HashSet<ItemId>,
+    imported: &ItemIds,
     media: &mut BTreeMap<ItemId, ItemMedia>,
 ) -> Result<(), ImportError> {
     let stored = source_values::rows(
@@ -241,7 +235,7 @@ fn read_streams(
         SourceStream::read,
     )?;
     for stream in stored {
-        let Some(item) = imported_item(&stream.item_id, imported)? else {
+        let Some(item) = imported.get_stored(&stream.item_id)? else {
             continue;
         };
         let converted = stream.to_stream(target)?;
@@ -256,7 +250,7 @@ fn read_streams(
 
 fn read_chapters(
     source: &JellyfinSource,
-    imported: &HashSet<ItemId>,
+    imported: &ItemIds,
     media: &mut BTreeMap<ItemId, ItemMedia>,
 ) -> Result<(), ImportError> {
     struct SourceChapter {
@@ -277,7 +271,7 @@ fn read_chapters(
         },
     )?;
     for chapter in stored {
-        let Some(item) = imported_item(&chapter.item_id, imported)? else {
+        let Some(item) = imported.get_stored(&chapter.item_id)? else {
             continue;
         };
         media
@@ -294,7 +288,7 @@ fn read_chapters(
 
 fn read_attachments(
     source: &JellyfinSource,
-    imported: &HashSet<ItemId>,
+    imported: &ItemIds,
     media: &mut BTreeMap<ItemId, ItemMedia>,
 ) -> Result<(), ImportError> {
     struct SourceAttachment {
@@ -322,7 +316,7 @@ fn read_attachments(
         },
     )?;
     for entry in stored {
-        let Some(item) = imported_item(&entry.item_id, imported)? else {
+        let Some(item) = imported.get_stored(&entry.item_id)? else {
             continue;
         };
         media
@@ -337,7 +331,7 @@ fn read_attachments(
 /// `KeyframeData`: the ticks are a JSON array (EF's primitive collection).
 fn read_keyframes(
     source: &JellyfinSource,
-    imported: &HashSet<ItemId>,
+    imported: &ItemIds,
 ) -> Result<Vec<ItemKeyframes>, ImportError> {
     struct SourceKeyframes {
         item_id: String,
@@ -358,7 +352,7 @@ fn read_keyframes(
     )?;
     let mut keyframes = Vec::new();
     for entry in stored {
-        let Some(item) = imported_item(&entry.item_id, imported)? else {
+        let Some(item) = imported.get_stored(&entry.item_id)? else {
             continue;
         };
         let ticks: Vec<i64> = match entry.ticks.as_deref() {
@@ -378,10 +372,7 @@ fn read_keyframes(
     Ok(keyframes)
 }
 
-fn read_segments(
-    source: &JellyfinSource,
-    imported: &HashSet<ItemId>,
-) -> Result<CopyRows, ImportError> {
+fn read_segments(source: &JellyfinSource, imported: &ItemIds) -> Result<CopyRows, ImportError> {
     struct Segment {
         id: String,
         item_id: String,
@@ -417,7 +408,7 @@ fn read_segments(
         ],
     );
     for segment in &stored {
-        let Some(item) = imported_item(&segment.item_id, imported)? else {
+        let Some(item) = imported.get_stored(&segment.item_id)? else {
             continue;
         };
         let kind =
@@ -434,10 +425,7 @@ fn read_segments(
     Ok(rows)
 }
 
-fn read_trickplay(
-    source: &JellyfinSource,
-    imported: &HashSet<ItemId>,
-) -> Result<CopyRows, ImportError> {
+fn read_trickplay(source: &JellyfinSource, imported: &ItemIds) -> Result<CopyRows, ImportError> {
     struct Trickplay {
         item_id: String,
         width: i64,
@@ -479,7 +467,7 @@ fn read_trickplay(
         ],
     );
     for entry in &stored {
-        let Some(item) = imported_item(&entry.item_id, imported)? else {
+        let Some(item) = imported.get_stored(&entry.item_id)? else {
             continue;
         };
         rows.push(&[

@@ -35,6 +35,9 @@ pub struct BuildContext<'a> {
     pub now: DateTime<Utc>,
     /// Folders whose content type was set (`ContentTypes`).
     pub content_types: &'a [ContentTypeOverride],
+    /// The server's `PreferredMetadataLanguage`, for libraries that set
+    /// none.
+    pub metadata_language: &'a str,
 }
 
 impl BuildContext<'_> {

@@ -193,10 +193,12 @@ impl SourceItem {
         item.is_folder = self.is_folder;
         item.is_virtual = self.is_virtual;
         item.is_locked = self.is_locked;
+        // Jellyfin stores `Unknown` where a scan here stores none.
         item.media_type = self
             .media_type
             .as_deref()
-            .and_then(|name| name.parse::<MediaType>().ok());
+            .and_then(|name| name.parse::<MediaType>().ok())
+            .filter(|media_type| *media_type != MediaType::Unknown);
         item.extra_type = self.extra_type()?;
         item.path = self
             .path
@@ -224,6 +226,11 @@ impl SourceItem {
         self.set_values(&mut item);
         self.set_kind_data(&mut item, data.as_ref(), target);
         Ok(item)
+    }
+
+    /// The path as stored (virtual prefixes and Jellyfin's folders).
+    pub(crate) fn stored_path(&self) -> Option<&str> {
+        self.path.as_deref()
     }
 
     /// The stored links.
@@ -282,8 +289,12 @@ impl SourceItem {
         let created = time(self.date_created.as_deref())?;
         dates.date_created = created.or(modified).unwrap_or(DateTime::<Utc>::UNIX_EPOCH);
         dates.date_modified = modified.unwrap_or(dates.date_created);
-        dates.date_last_refreshed = time(self.date_last_refreshed.as_deref())?;
         dates.date_last_saved = time(self.date_last_saved.as_deref())?;
+        // Jellyfin leaves it empty on items whose local metadata it read
+        // (their values are stored); without one a scan here would read
+        // it again.
+        dates.date_last_refreshed =
+            time(self.date_last_refreshed.as_deref())?.or(dates.date_last_saved);
         dates.date_last_media_added = time(self.date_last_media_added.as_deref())?;
         Ok(())
     }

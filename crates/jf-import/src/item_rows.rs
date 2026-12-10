@@ -8,11 +8,13 @@
 
 use std::collections::BTreeMap;
 use std::collections::HashMap;
+use std::collections::HashSet;
 use std::path::Path;
 
 use jf_core::Item;
 use jf_core::ItemId;
 use jf_core::ItemKind;
+use jf_core::ItemLinks;
 use jf_core::ItemPerson;
 use jf_core::MetadataField;
 use jf_core::PathCase;
@@ -22,6 +24,8 @@ use serde_json::Value;
 use uuid::Uuid;
 
 use crate::import_error::ImportError;
+use crate::item_ids::ItemIds;
+use crate::item_ids::ItemMove;
 use crate::jellyfin_source::JellyfinSource;
 use crate::jellyfin_source::PLACEHOLDER_ID;
 use crate::source_item::SourceItem;
@@ -49,6 +53,8 @@ pub(crate) struct ItemRows {
     /// Each item after its parent, owner, series and season.
     pub items: Vec<Item>,
     pub ancestors: Vec<ItemAncestors>,
+    /// Jellyfin's ids with ours.
+    pub ids: ItemIds,
     pub notes: Vec<String>,
 }
 
@@ -72,6 +78,8 @@ impl ItemRows {
         let mut providers = read_providers(source)?;
         let mut locked = read_locked_fields(source)?;
         let mut people = read_people(source, &stored, data_dir)?;
+        let program_data = data_dir.to_string_lossy();
+        let mut ids = ItemIds::default();
         let mut items = Vec::new();
         for source_item in &stored {
             let id = source_values::guid(&source_item.id)?;
@@ -82,6 +90,14 @@ impl ItemRows {
                 continue;
             }
             let mut item = source_item.to_item(kind, &target)?;
+            item.id = ids.insert(&ItemMove {
+                kind,
+                jellyfin_id: item.id,
+                stored_path: source_item.stored_path(),
+                stored_program_data: source.stored_program_data(),
+                path: item.path.as_deref(),
+                program_data: &program_data,
+            });
             set_links(&mut item, source_item, &kinds, &root_folders)?;
             for provider in providers.remove(&id).unwrap_or_default() {
                 item.provider_ids.set(&provider.provider, &provider.value);
@@ -90,6 +106,8 @@ impl ItemRows {
             item.people = people.remove(&id).unwrap_or_default();
             items.push(item);
         }
+        follow_moves(&mut items, &ids);
+        leave_out_uncredited_people(&mut items, &mut ids);
         attach_user_root(&mut items);
         jf_library::build::assign_user_data_keys(&mut items);
         let ancestors = ancestors(&items);
@@ -97,6 +115,7 @@ impl ItemRows {
         Ok(Self {
             items,
             ancestors,
+            ids,
             notes,
         })
     }
@@ -191,6 +210,75 @@ fn set_links(
         links.top_parent_id = Some(item.id);
     }
     Ok(())
+}
+
+/// Links and presentation keys made with Jellyfin's ids of moved items
+/// made with ours (a movie's key is its id, a season's its series' key
+/// and number).
+fn follow_moves(items: &mut [Item], ids: &ItemIds) {
+    let keys: HashMap<String, String> = ids
+        .moved()
+        .map(|(jellyfin, ours)| {
+            let key = |id: ItemId| id.as_uuid().simple().to_string();
+            (key(jellyfin), key(ours))
+        })
+        .collect();
+    if keys.is_empty() {
+        return;
+    }
+    for item in items {
+        follow_links(&mut item.links, ids);
+        for person in &mut item.people {
+            person.id = ids.follow(person.id);
+        }
+        for key in [
+            &mut item.presentation_unique_key,
+            &mut item.series_presentation_unique_key,
+        ] {
+            if let Some(text) = key.as_mut() {
+                follow_key(text, &keys);
+            }
+        }
+    }
+}
+
+fn follow_links(links: &mut ItemLinks, ids: &ItemIds) {
+    for link in [
+        &mut links.parent_id,
+        &mut links.top_parent_id,
+        &mut links.owner_id,
+        &mut links.series_id,
+        &mut links.season_id,
+    ] {
+        if let Some(id) = *link {
+            *link = Some(ids.follow(id));
+        }
+    }
+}
+
+/// `key` with a moved item's id at its start replaced.
+fn follow_key(key: &mut String, keys: &HashMap<String, String>) {
+    let start = key.split('-').next().unwrap_or_default();
+    if let Some(ours) = keys.get(start) {
+        *key = format!("{ours}{}", &key[start.len()..]);
+    }
+}
+
+/// Leaves out people no imported item credits (Jellyfin keeps such
+/// `Person` items, for music artists among others; a scan here removes
+/// them).
+fn leave_out_uncredited_people(items: &mut Vec<Item>, ids: &mut ItemIds) {
+    let credited: HashSet<ItemId> = items
+        .iter()
+        .flat_map(|item| item.people.iter().map(|person| person.id))
+        .collect();
+    items.retain(|item| {
+        let keep = item.kind != ItemKind::Person || credited.contains(&item.id);
+        if !keep {
+            ids.remove_ours(item.id);
+        }
+        keep
+    });
 }
 
 /// Puts the user root folder ("Media Folders") under the root folder, as
@@ -364,7 +452,8 @@ fn read_people(
             id,
             name: credit.name,
             kind,
-            role: credit.role,
+            // Jellyfin stores no role as an empty one.
+            role: credit.role.filter(|role| !role.is_empty()),
             sort_order: credit
                 .sort_order
                 .and_then(|order| i32::try_from(order).ok()),

@@ -1733,6 +1733,11 @@ so clients, user data and images carry over (ADR 0059). Split:
   playback info, playlists) compared with what the Jellyfin container
   answered for the same requests (recorded by the fixture script), and a
   scan afterwards changes nothing.
+- P18.6c The playlists view as Jellyfin shows it: a `UserView` of each
+  user's own (`UserView.IsUserSpecific`, `GetNamedView`'s
+  `38_namedview_` id) whose items are the playlists folder's, usable as a
+  parent, an item and an image owner; the P18.6b comparison then checks
+  that view's id and type too.
 
 ### Phase 19: Post-MVP features
 SyncPlay, books and photos, lyrics, media segments,

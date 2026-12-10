@@ -38,20 +38,31 @@ impl ItemKeys {
     }
 }
 
+/// A language unless it is empty (Jellyfin's `IsNullOrEmpty` checks).
+fn set_language(language: Option<&str>) -> Option<&str> {
+    language.filter(|language| !language.is_empty())
+}
+
 /// Sets every item's sort name, user data key and presentation keys.
 pub fn assign_keys(items: &mut [ScannedItem], context: &BuildContext<'_>) {
     let library_ids = [context.library.id];
     let options = &context.library.options;
-    let grouping = SeriesGrouping {
-        enabled: options.enable_automatic_series_grouping,
-        preferred_language: options.preferred_metadata_language.as_deref(),
-        library_ids: &library_ids,
-    };
+    // The library's language, else the server's (a series' own comes
+    // first; its parents are library folders, which set none).
+    let fallback_language = set_language(options.preferred_metadata_language.as_deref())
+        .or(set_language(Some(context.metadata_language)));
     let mut series: HashMap<ItemId, SeriesKeys> = HashMap::new();
     for scanned in items
         .iter()
         .filter(|scanned| scanned.item.kind == ItemKind::Series)
     {
+        // `GetPreferredMetadataLanguage`.
+        let grouping = SeriesGrouping {
+            enabled: options.enable_automatic_series_grouping,
+            preferred_language: set_language(scanned.item.metadata.preferred_language.as_deref())
+                .or(fallback_language),
+            library_ids: &library_ids,
+        };
         let id = scanned.item.id;
         let user_data = jf_core::series_user_data_keys(id, &scanned.item.provider_ids);
         let presentation = jf_core::series_presentation_key(id, &user_data, &grouping);

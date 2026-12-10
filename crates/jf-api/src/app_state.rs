@@ -402,6 +402,7 @@ fn scan_config_source(
             },
             parallelism,
             metadata_country_code: server.metadata_country_code.clone(),
+            metadata_language: server.preferred_metadata_language.clone(),
             probe_hook: Some(probe_hook.clone()),
             change_hook: Some(change_hook.clone()),
             progress_hook: Some(progress_hook.clone()),

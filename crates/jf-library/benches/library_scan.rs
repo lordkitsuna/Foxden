@@ -98,6 +98,7 @@ impl BenchLibrary {
             permits: &IoPermits::new(8),
             now: Utc::now(),
             metadata_country_code: "US",
+            metadata_language: "en",
             probe_hook: None,
             local_providers: &local_providers(),
             content_types: &[],

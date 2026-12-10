@@ -41,3 +41,19 @@ A user moves by stopping Jellyfin, running `jf-server import` on its
 folder and starting jellyfin-rs; clients keep their tokens and ids.
 Anything we do not model (plugin item types, plugin configuration,
 Live TV tuner state) is reported and skipped, not guessed.
+
+## Amendment (P18.6b): media that moved
+
+An item's id is the hash of its path (relative to the program data
+folder when below it), so media reached at another path here (`--map`)
+would get new ids from the first scan, which would replace every such
+item. The import therefore gives an item whose stored id is the hash of
+its stored path the hash of its new path instead, and every row that
+refers to it follows (links, credits, presentation keys made from the
+id, media, images, user data, playlist and collection members, display
+preferences, the activity log). Items in Jellyfin's own folders
+(libraries, playlists, collections, and people unless the metadata
+folder was set outside the program data folder) keep their ids.
+Clients keep their ids only for media at the same path as before; the
+user guide says so, and the import reports how many ids changed.
+

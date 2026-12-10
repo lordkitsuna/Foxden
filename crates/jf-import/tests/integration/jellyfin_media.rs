@@ -5,7 +5,6 @@
 use std::fs;
 use std::path::Path;
 
-use jf_core::ItemId;
 use jf_core::MediaStreamType;
 use jf_db::Database;
 use jf_import::ImportTarget;
@@ -50,8 +49,8 @@ async fn import(database: &Database, program_data: &Path, folder: &Path) -> Jell
 async fn streams_chapters_and_attachments_are_kept(pool: PgPool) {
     let database = Database::from_pool(pool).await.expect("migrates");
     let folder = tempfile::tempdir().expect("a folder");
-    import(&database, &common::program_data(), folder.path()).await;
-    let ids = [ItemId::from_uuid(HEAT), ItemId::from_uuid(SINTEL)];
+    let import = import(&database, &common::program_data(), folder.path()).await;
+    let ids = [common::ours(&import, HEAT), common::ours(&import, SINTEL)];
     let media = database.items().media_of(&ids).await.expect("reads");
     let heat = media.get(&ids[0]).expect("Heat's media");
     assert_eq!(heat.streams.len(), 4);
@@ -102,7 +101,7 @@ async fn file_facts_match_the_files(pool: PgPool) {
     let sintel = import
         .items()
         .iter()
-        .find(|item| item.id.as_uuid() == SINTEL)
+        .find(|item| item.id == common::ours(&import, SINTEL))
         .and_then(|item| item.file.as_ref())
         .expect("Sintel's file");
     let sidecar = common::fixture().join("media/movies/Sintel (2010)/Sintel (2010).en.srt");
@@ -139,8 +138,8 @@ async fn keyframes_segments_and_trickplay_are_kept(pool: PgPool) {
         .expect("adds trickplay");
     drop(connection);
     let folder = tempfile::tempdir().expect("a folder");
-    import(&database, &program_data, folder.path()).await;
-    let id = ItemId::from_uuid(HEAT);
+    let import = import(&database, &program_data, folder.path()).await;
+    let id = common::ours(&import, HEAT);
     let keyframes = database
         .items()
         .keyframes_of(id)
@@ -155,7 +154,7 @@ async fn keyframes_segments_and_trickplay_are_kept(pool: PgPool) {
     assert_eq!(segments[0].end_ticks, 10_000_000);
     let trickplay: i64 =
         sqlx::query_scalar("SELECT count(*) FROM trickplay_infos WHERE item_id = $1")
-            .bind(HEAT)
+            .bind(id.as_uuid())
             .fetch_one(database.pool())
             .await
             .expect("counts");

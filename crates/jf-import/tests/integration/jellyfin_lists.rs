@@ -4,7 +4,6 @@
 
 use std::path::Path;
 
-use jf_core::ItemId;
 use jf_core::PlaylistShare;
 use jf_core::UserItemData;
 use jf_db::Database;
@@ -59,10 +58,11 @@ async fn user_data(
     user: Uuid,
     item: Uuid,
 ) -> UserItemData {
+    let id = common::ours(import, item);
     let key = &import
         .items()
         .iter()
-        .find(|candidate| candidate.id.as_uuid() == item)
+        .find(|candidate| candidate.id == id)
         .expect("the item is imported")
         .user_data_key;
     database
@@ -160,7 +160,10 @@ async fn playlists_and_collections_keep_members_and_shares(pool: PgPool) {
         .expect("reads");
     assert_eq!(
         members,
-        [ItemId::from_uuid(MP3_TRACK), ItemId::from_uuid(FLAC_TRACK)]
+        [
+            common::ours(&import, MP3_TRACK),
+            common::ours(&import, FLAC_TRACK)
+        ]
     );
     let access = database
         .playlist_access()
@@ -184,7 +187,10 @@ async fn playlists_and_collections_keep_members_and_shares(pool: PgPool) {
         .expect("reads");
     assert_eq!(
         collection,
-        [ItemId::from_uuid(HEAT), ItemId::from_uuid(BIG_BUCK_BUNNY)],
+        [
+            common::ours(&import, HEAT),
+            common::ours(&import, BIG_BUCK_BUNNY)
+        ],
         "found by path"
     );
 }

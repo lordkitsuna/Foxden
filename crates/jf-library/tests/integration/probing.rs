@@ -87,6 +87,7 @@ async fn probe_library_with(
         library: &library,
         now: Utc.timestamp_opt(1_700_000_000, 0).single().expect("time"),
         content_types: &[],
+        metadata_language: "",
     };
     let mut items = jf_library::build::library_items(&context, &[tree]);
     let options = ProbeOptions {

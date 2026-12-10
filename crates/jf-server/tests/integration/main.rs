@@ -4,6 +4,7 @@
 mod branding_routes;
 mod devices_and_keys;
 mod http_shell;
+mod imported_installation;
 mod library_structure_routes;
 #[cfg(unix)]
 mod listeners;
