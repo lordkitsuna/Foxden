@@ -1770,3 +1770,27 @@ SQL were never affected.
   Jellyfin's playlists view is every user's, and which playlists a user
   sees is decided by owner, shares and open access.
 
+
+## Trickplay frame pass (jf-media `sample_point`, ADR 0062, P19.1b)
+
+- A demuxed MP4 stream's `codec_private` is the whole sample entry; the
+  decoder configuration (`avcC`, `hvcC`, `av1C`) is inside it
+  (`remux_track::entry_config`). Matroska's is the configuration itself.
+- The ffmpeg sampler learns each raw frame's time from `showinfo` lines
+  on stderr (logged at `info`, before the frame is written): pair the
+  n-th frame with the n-th line. Several widths come from one decode by
+  stacking them (`split`, `scale`, `pad`, `vstack`) into one raw frame.
+- ffmpeg (without `-copyts`) counts `showinfo` times and `-ss` from the
+  file's start (`format.start_time`, often -21 ms with AAC priming or
+  1.4 s in MPEG-TS); the keyframe index and the GPU path use stream
+  times. `FfmpegFrameSampler.start_ticks` converts.
+- The probe's keyframe times and ffmpeg's decoded keyframe times differ
+  by rounding: match them within a millisecond, and seek to a point
+  whose keyframe ffmpeg did not output. Match each frame as it arrives:
+  keeping every keyframe's pictures of a film takes hundreds of MB.
+- GPU and ffmpeg thumbnails of one picture differ by a mean of about 2.5
+  per byte at the source size and 7 scaled down (libplacebo against
+  swscale bicubic); another window's picture differs by 15 or more.
+- The window count is ffmpeg's `fps` filter's: the duration over the
+  interval rounded half up, not one per interval started (180.013 s at
+  10 s keeps 18).

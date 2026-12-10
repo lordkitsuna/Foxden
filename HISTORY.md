@@ -5300,3 +5300,20 @@ commit hashes here; `git log --oneline` has them.
 - The importer copies Jellyfin's trickplay sheets from its data folder
   under the items' ids here (`TrickplayFiles`).
 - Phase 19 planned: P19.1a-d trickplay and chapter images.
+
+## P19.1b: trickplay frame pass
+
+- ADR 0062: a thumbnail is any picture shown in its interval; the
+  interval's first keyframe is decoded alone, an interval without one
+  decodes forward from the keyframe before it. Our design, not
+  Jellyfin's full decode per width.
+- jf-media `sample_point` (windows, sample points, Jellyfin's
+  thumbnail size), `GpuFrameSampler` (native demux, Vulkan decode,
+  libplacebo scaling and tone mapping, RGB readback, all widths from one
+  decode) and `FfmpegFrameSampler` (one `-skip_frame nokey` run with
+  the widths stacked, seeks for intervals without a keyframe).
+- jf-images `TileSheet` (row-major cells, full-size sheets, JPEG) and
+  jf-core `sheet_bandwidth` (Jellyfin's formula).
+- Benchmark example `frame_sampler_bench`: on a 3-minute 1080p H.264
+  clip, Jellyfin's command takes 2.99 s and 32.9 s of CPU time; the GPU
+  sampler 0.55 s and 0.18 s; the ffmpeg sampler 1.1 s and 1.2 s.

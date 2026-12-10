@@ -52,6 +52,19 @@ impl TrickplayInfo {
     }
 }
 
+/// The bandwidth one sheet of `bytes` stands for, as Jellyfin computes
+/// it: bits per thumbnail interval, rounded up
+/// (`ceil(bytes * 8 / tile_width / tile_height / (interval / 1000))`); a
+/// set's bandwidth is its sheets' largest.
+#[must_use]
+pub fn sheet_bandwidth(bytes: u64, tile_width: i32, tile_height: i32, interval: i32) -> i32 {
+    let bits = u128::from(bytes) * 8 * 1000;
+    let per = u128::from(tile_width.max(1).unsigned_abs())
+        * u128::from(tile_height.max(1).unsigned_abs())
+        * u128::from(interval.max(1).unsigned_abs());
+    i32::try_from(bits.div_ceil(per)).unwrap_or(i32::MAX)
+}
+
 /// A trickplay set's folder name (`TrickplayManager.GetTrickplayDirectory`):
 /// `{width} - {tile width}x{tile height}`.
 #[must_use]
@@ -111,6 +124,15 @@ mod tests {
     use uuid::Uuid;
 
     use super::*;
+
+    #[test]
+    fn bandwidth_is_bits_per_interval_rounded_up() {
+        // 40 000 bytes over 100 thumbnails of 10 s: 320 bits/s.
+        assert_eq!(sheet_bandwidth(40_000, 10, 10, 10_000), 320);
+        assert_eq!(sheet_bandwidth(40_001, 10, 10, 10_000), 321);
+        // Short intervals raise it: 1 s gives ten times as much.
+        assert_eq!(sheet_bandwidth(40_000, 10, 10, 1_000), 3200);
+    }
 
     fn info(thumbnail_count: i32) -> TrickplayInfo {
         TrickplayInfo {

@@ -703,7 +703,7 @@ impl Encoding<'_> {
 const AV1_CONFIG_MARKER: u8 = 0x81;
 
 /// How a container sample becomes the stream state's input.
-enum SampleFraming {
+pub(crate) enum SampleFraming {
     /// Length-prefixed NAL units (H.264, HEVC) to Annex B.
     AnnexB(AnnexB),
     /// AV1's OBUs as stored, a key frame's sample led by the
@@ -715,7 +715,7 @@ enum SampleFraming {
 }
 
 impl SampleFraming {
-    fn try_new(codec: &str, config: &[u8]) -> Result<Self, RemuxError> {
+    pub(crate) fn try_new(codec: &str, config: &[u8]) -> Result<Self, RemuxError> {
         let missing = || RemuxError::MissingConfig(codec.to_owned());
         Ok(match codec {
             "h264" => Self::AnnexB(AnnexB::from_avcc(config).ok_or_else(missing)?),
@@ -730,7 +730,10 @@ impl SampleFraming {
         })
     }
 
-    fn convert<'packet>(&self, packet: &'packet Packet) -> Result<Cow<'packet, [u8]>, RemuxError> {
+    pub(crate) fn convert<'packet>(
+        &self,
+        packet: &'packet Packet,
+    ) -> Result<Cow<'packet, [u8]>, RemuxError> {
         match self {
             Self::AnnexB(annex_b) => annex_b
                 .convert(&packet.data, packet.keyframe)
@@ -811,6 +814,6 @@ fn text_burn_in(job: &EncodingJob) -> Result<Option<SubtitleBurnIn>, RemuxError>
     }))
 }
 
-fn gpu_error(error: GpuError) -> RemuxError {
+pub(crate) fn gpu_error(error: GpuError) -> RemuxError {
     RemuxError::Gpu(error.to_string())
 }

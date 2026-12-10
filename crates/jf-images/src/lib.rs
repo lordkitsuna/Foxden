@@ -14,6 +14,7 @@ mod processing_options;
 #[cfg(feature = "jxl-rust")]
 mod rust_jxl_encoder;
 mod splashscreen_builder;
+mod tile_sheet;
 mod webp_encoder;
 
 pub use image_facts::ImageFacts;
@@ -41,3 +42,4 @@ pub use splashscreen_builder::SPLASHSCREEN_ROWS;
 pub use splashscreen_builder::SPLASHSCREEN_WIDTH;
 pub use splashscreen_builder::SplashscreenBuilder;
 pub use splashscreen_builder::SplashscreenError;
+pub use tile_sheet::TileSheet;

@@ -40,14 +40,18 @@ pub mod encoding_job;
 pub mod encoding_request;
 pub mod ffmpeg_binary;
 pub mod ffmpeg_command;
+pub mod ffmpeg_frame_sampler;
 pub mod ffmpeg_progress;
 pub mod file_position;
 pub mod fingerprint_match;
+
 pub mod gpu_backend;
 pub mod gpu_encode;
 pub mod gpu_encode_settings;
 #[cfg(feature = "gpu")]
 pub mod gpu_encoder;
+#[cfg(feature = "gpu")]
+pub mod gpu_frame_sampler;
 #[cfg(feature = "gpu")]
 pub mod gpu_transcode;
 pub mod hdr_metadata_removal;
@@ -71,6 +75,7 @@ pub mod remux_source;
 pub mod remux_track;
 pub mod resolution_limit;
 mod sample_clock;
+pub mod sample_point;
 pub mod season_segments;
 mod segment_cleaner;
 pub mod segment_plan;

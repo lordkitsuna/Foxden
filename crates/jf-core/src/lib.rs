@@ -165,6 +165,7 @@ pub use sort_name::sort_name;
 pub use transport_stream_timestamp::TransportStreamTimestamp;
 pub use trickplay_info::TrickplayInfo;
 pub use trickplay_info::TrickplayLocation;
+pub use trickplay_info::sheet_bandwidth;
 pub use trickplay_info::trickplay_data_dir;
 pub use trickplay_info::trickplay_dir;
 pub use trickplay_info::trickplay_folder_name;

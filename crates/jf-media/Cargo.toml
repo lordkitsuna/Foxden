@@ -35,3 +35,7 @@ uuid = { workspace = true }
 [dev-dependencies]
 tempfile = { workspace = true }
 uuid = { workspace = true }
+
+[[example]]
+name = "frame_sampler_bench"
+required-features = ["gpu"]

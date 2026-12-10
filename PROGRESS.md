@@ -864,8 +864,11 @@ new ids). The playlists view is Jellyfin's per-user `UserView`
 separate processes, ADR 0061). Phase 19 started with P19.1, trickplay
 and chapter images: P19.1a stores and serves trickplay sets (endpoints,
 DTO field, master playlist lines, importer copies Jellyfin's sheets).
-Next: P19.1b, the frame pass (keyframe seeks, GPU first, sheets in
-memory; our own design, measured against Jellyfin's ffmpeg command). The oxideav-aac encoder improvements run in a separate session
+P19.1b samples one picture per interval from keyframes (ADR 0062: GPU
+first, ffmpeg otherwise; tile sheets in memory), about 50 times less
+CPU time than Jellyfin's ffmpeg command.
+Next: P19.1c, trickplay generation (the task, scan-time generation,
+cleanup, the move task, Jellyfin's existing-sheets import). The oxideav-aac encoder improvements run in a separate session
 (handoff in `.agent-tmp/`); this one only moves off the pinned commit
 once upstream releases.
 Phase 17 is done. P17.7e encodes

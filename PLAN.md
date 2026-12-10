@@ -1763,7 +1763,7 @@ trickplay endpoints, backups. Plan each as its own phase when reached.
     decode and scaling (jf-gpu, libplacebo stage) first, ffmpeg (one
     frame per seek) for the rest. Measured against Jellyfin's ffmpeg
     command on the test media.
-  - P19.1b The frame pass: a `FrameSampler` (jf-media) that yields frames
+  - P19.1b The frame pass (ADR 0062): a `FrameSampler` (jf-media) that yields frames
     at requested times by seeking through the keyframe index, native demux
     plus GPU decode and scaling where supported, ffmpeg seeks otherwise;
     tile sheets built in memory (jf-images: row-major cells, full-size
