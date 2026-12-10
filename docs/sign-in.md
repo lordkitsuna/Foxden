@@ -54,6 +54,27 @@ must include `openid`], `UsernameClaim` [`preferred_username`],
 provider by name, its `Id` being the provider's GUID without dashes: the
 `AuthenticationProviderId` of the users it signs in.
 
+`POST /rs/AuthProviders/{providerId}/Test` (`{Username}` optional)
+tests a provider's saved settings, enabled or not: an LDAP provider
+connects, binds its search account and reads its base DN, or looks the
+name up and answers the entry (`Dn`, `Subject`, `Username`, `Groups`).
+200 for any outcome of the test, `{Success, Message, Entry}` (OIDC
+providers answer that they cannot be tested yet); 404 for an unknown
+provider.
+
+## The dashboard
+
+Dashboard, Sign-in providers (`/web/dashboard/signin`) lists the
+providers with Edit, Enable or Disable and Delete, and adds an LDAP
+directory or an OpenID Connect provider. A provider's page edits its
+settings and secret (never shown; left blank it is kept, or removed
+with its box) and tests the saved settings. A user's page has a Sign-in
+tab: the identities they are linked to, each unlinked with the local
+password they get (also offered for a provider the user signs in
+through without an identity, such as a deleted one), and a form
+linking one by directory name or permanent id. Their Password tab says
+the provider keeps the password instead of offering a change.
+
 ## Signing in through LDAP
 
 `POST /Users/AuthenticateByName` (every client's sign-in form):

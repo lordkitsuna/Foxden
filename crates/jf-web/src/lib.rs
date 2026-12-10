@@ -190,6 +190,10 @@ mod settings_store;
 #[cfg(feature = "ssr")]
 mod shell_data;
 #[cfg(feature = "ssr")]
+mod sign_in_page;
+#[cfg(feature = "ssr")]
+mod sign_in_tab;
+#[cfg(feature = "ssr")]
 mod song_table;
 #[cfg(feature = "ssr")]
 mod spoiler_protection;

@@ -42,6 +42,8 @@ use crate::page_shell;
 use crate::page_shell::Hydration;
 use crate::page_shell::Page;
 use crate::posted_form::PostedForm;
+use crate::sign_in_tab;
+use crate::sign_in_tab::SignInTab;
 use crate::translations::Translations;
 use crate::user_data_change;
 use crate::web_state::WebState;
@@ -53,10 +55,17 @@ enum UserTab {
     Access,
     Parental,
     Password,
+    SignIn,
 }
 
 impl UserTab {
-    const ALL: [Self; 4] = [Self::Profile, Self::Access, Self::Parental, Self::Password];
+    const ALL: [Self; 5] = [
+        Self::Profile,
+        Self::Access,
+        Self::Parental,
+        Self::Password,
+        Self::SignIn,
+    ];
 
     fn from_path(path: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|tab| tab.path() == path)
@@ -68,6 +77,7 @@ impl UserTab {
             Self::Access => "access",
             Self::Parental => "parental",
             Self::Password => "password",
+            Self::SignIn => "signin",
         }
     }
 
@@ -77,6 +87,7 @@ impl UserTab {
             Self::Access => "TabAccess",
             Self::Parental => "TabParentalControl",
             Self::Password => "HeaderPassword",
+            Self::SignIn => "RsSignInTab",
         }
     }
 }
@@ -110,16 +121,16 @@ pub async fn show(
         UserTab::Parental => {
             TabContent::Parental(parental_sections(&state.api, &caller, text).await?, policy)
         }
-        UserTab::Password => TabContent::Password { is_self },
+        UserTab::Password => TabContent::Password {
+            is_self,
+            local: sign_in_tab::uses_local_password(&user_provider(&policy)),
+        },
+        UserTab::SignIn => TabContent::SignIn(
+            sign_in_tab::load(&state.api, &caller, &id, user_provider(&policy)).await?,
+        ),
     };
     let message = outcome.saved.map(|kind| {
-        let key = match kind.as_str() {
-            "mismatch" => "PasswordMatchError",
-            "reset" => "PasswordResetComplete",
-            "password" => "PasswordSaved",
-            _ => "SettingsSaved",
-        };
-        view! { <p class="settings-hint" role="status">{text.get(key)}</p> }
+        view! { <p class="settings-hint" role="status">{text.get(saved_message(&kind))}</p> }
     });
     let title = title_of(&user);
     let heading = title.clone();
@@ -154,7 +165,8 @@ enum TabContent {
     Profile(Value),
     Access(Vec<AccessList>, Value),
     Parental(Vec<ConfigSection>, Value),
-    Password { is_self: bool },
+    Password { is_self: bool, local: bool },
+    SignIn(SignInTab),
 }
 
 impl TabContent {
@@ -165,9 +177,33 @@ impl TabContent {
             Self::Parental(sections, policy) => {
                 config_form::render(sections, &policy, action, text).into_any()
             }
-            Self::Password { is_self } => password_form(action, is_self, text).into_any(),
+            Self::Password { local: false, .. } => view! {
+                <p class="settings-hint">{text.get("RsPasswordKeptByProvider")}</p>
+            }
+            .into_any(),
+            Self::Password { is_self, .. } => password_form(action, is_self, text).into_any(),
+            Self::SignIn(tab) => sign_in_tab::render(tab, action, text).into_any(),
         }
     }
+}
+
+/// The message key for a save's outcome (`?saved=`).
+fn saved_message(saved: &str) -> &'static str {
+    match saved {
+        "mismatch" => "PasswordMatchError",
+        "reset" => "PasswordResetComplete",
+        "password" => "PasswordSaved",
+        other => sign_in_tab::message_key(other).unwrap_or("SettingsSaved"),
+    }
+}
+
+/// The policy's `AuthenticationProviderId`.
+fn user_provider(policy: &Value) -> String {
+    policy
+        .get("AuthenticationProviderId")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_owned()
 }
 
 fn title_of(user: &Value) -> String {
@@ -471,6 +507,7 @@ pub async fn save(
     let form = PostedForm::parse(&body);
     let saved = match tab {
         UserTab::Password => save_password(&state.api, &caller, &id, &form).await?,
+        UserTab::SignIn => sign_in_tab::save(&state.api, &caller, &id, &form).await?,
         _ => {
             save_policy(&state.api, &caller, &id, tab, &form).await?;
             "settings"
@@ -513,7 +550,7 @@ async fn save_policy(
                 object.insert("MaxParentalSubRating".to_owned(), Value::Null);
             }
         }
-        UserTab::Password => {}
+        UserTab::Password | UserTab::SignIn => {}
     }
     api.post_ignoring_answer(caller, &format!("/Users/{id}/Policy"), &policy)
         .await

@@ -44,6 +44,7 @@ use crate::plugins_page;
 use crate::quick_connect_page;
 use crate::search_page;
 use crate::server_settings_page;
+use crate::sign_in_page;
 use crate::tasks_page;
 use crate::user_data_change;
 use crate::user_edit_page;
@@ -181,6 +182,7 @@ fn dashboard_routes() -> Router<WebState> {
         .merge(dashboard_library_routes())
         .merge(dashboard_task_routes())
         .merge(dashboard_system_routes())
+        .merge(sign_in_routes())
         .route(
             &format!("{ROOT}/dashboard/scan"),
             routing::post(dashboard_page::scan),
@@ -243,6 +245,22 @@ fn dashboard_task_routes() -> Router<WebState> {
             &format!("{ROOT}/dashboard/activity"),
             routing::get(activity_page::show),
         )
+}
+
+/// The dashboard's sign-in providers (P19.3e).
+fn sign_in_routes() -> Router<WebState> {
+    let page = |path: &str| format!("{ROOT}/dashboard/signin{path}");
+    Router::new()
+        .route(&page(""), routing::get(sign_in_page::show))
+        .route(
+            &page("/new/{kind}"),
+            routing::get(sign_in_page::show_new).post(sign_in_page::post_new),
+        )
+        .route(
+            &page("/{id}"),
+            routing::get(sign_in_page::show_provider).post(sign_in_page::post_provider),
+        )
+        .route(&page("/{id}/{action}"), routing::post(sign_in_page::act))
 }
 
 /// The dashboard's logs, devices and API keys (P15.13i).

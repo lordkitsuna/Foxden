@@ -11,6 +11,7 @@ use ldap3_proto::simple::LdapMsg;
 use ldap3_proto::simple::LdapPartialAttribute;
 use ldap3_proto::simple::LdapResultCode;
 use ldap3_proto::simple::LdapSearchResultEntry;
+use ldap3_proto::simple::LdapSearchScope;
 use ldap3_proto::simple::SearchRequest;
 use ldap3_proto::simple::ServerOps;
 use ldap3_proto::simple::SimpleBindRequest;
@@ -172,6 +173,9 @@ fn search(directory: &Directory, request: &SearchRequest, bound: bool) -> Vec<Ld
         )];
     }
     let base = request.base.to_ascii_lowercase();
+    if request.scope == LdapSearchScope::Base {
+        return read_base(directory, request, &base);
+    }
     let mut answers = Vec::new();
     for entry in &directory.entries {
         let under_base = entry.dn.to_ascii_lowercase().ends_with(&base);
@@ -188,6 +192,23 @@ fn search(directory: &Directory, request: &SearchRequest, bound: bool) -> Vec<Ld
     }
     answers.push(request.gen_success());
     answers
+}
+
+/// A base-scope search: the entry named, which exists when stored or when
+/// a stored entry is under it (the directory's parents are implied).
+fn read_base(directory: &Directory, request: &SearchRequest, base: &str) -> Vec<LdapMsg> {
+    let exists = directory.entries.iter().any(|entry| {
+        let dn = entry.dn.to_ascii_lowercase();
+        dn == base || dn.ends_with(&format!(",{base}"))
+    });
+    if !exists {
+        return vec![request.gen_error(LdapResultCode::NoSuchObject, "no such entry".to_owned())];
+    }
+    let entry = LdapSearchResultEntry {
+        dn: request.base.clone(),
+        attributes: Vec::new(),
+    };
+    vec![request.gen_result_entry(entry), request.gen_success()]
 }
 
 fn matches(entry: &Entry, filter: &LdapFilter) -> bool {

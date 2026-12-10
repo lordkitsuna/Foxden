@@ -2586,6 +2586,7 @@ dependencies = [
  "jf-import",
  "jf-library",
  "jf-test-database",
+ "jf-test-ldap",
  "jf-web",
  "rustls",
  "serde_json",

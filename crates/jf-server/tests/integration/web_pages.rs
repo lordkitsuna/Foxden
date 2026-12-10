@@ -33,7 +33,7 @@ use tempfile::TempDir;
 use tower::ServiceExt;
 use uuid::Uuid;
 
-struct Fixture {
+pub(crate) struct Fixture {
     app: Router,
     config: Arc<ConfigStore>,
     database: Database,
@@ -119,7 +119,7 @@ fn credit(name: &str, kind: PersonKind, role: Option<&str>) -> ItemPerson {
     }
 }
 
-async fn fixture(pool: PgPool) -> Fixture {
+pub(crate) async fn fixture(pool: PgPool) -> Fixture {
     let dirs = tempfile::tempdir().expect("temp dir");
     let config = Arc::new(ConfigStore::open(dirs.path()).expect("config"));
     let mut server = (*config.server()).clone();
@@ -159,7 +159,7 @@ async fn fixture(pool: PgPool) -> Fixture {
     }
 }
 
-async fn send(
+pub(crate) async fn send(
     fixture: &Fixture,
     method: &str,
     uri: &str,
@@ -170,7 +170,7 @@ async fn send(
 }
 
 /// `send`, from a page of `site` (`Sec-Fetch-Site`).
-async fn send_from(
+pub(crate) async fn send_from(
     fixture: &Fixture,
     method: &str,
     uri: &str,
@@ -198,14 +198,14 @@ async fn send_from(
         .expect("infallible")
 }
 
-async fn text(response: Response) -> String {
+pub(crate) async fn text(response: Response) -> String {
     let bytes = body::to_bytes(response.into_body(), usize::MAX)
         .await
         .expect("body");
     String::from_utf8(bytes.to_vec()).expect("UTF-8")
 }
 
-fn location(response: &Response) -> &str {
+pub(crate) fn location(response: &Response) -> &str {
     response.headers()[header::LOCATION]
         .to_str()
         .expect("ASCII")
@@ -1016,7 +1016,7 @@ async fn item_details_and_marks(pool: PgPool) {
 }
 
 /// The page at `path`, as text.
-async fn page_text(f: &Fixture, cookie: &str, path: &str) -> String {
+pub(crate) async fn page_text(f: &Fixture, cookie: &str, path: &str) -> String {
     text(send(f, "GET", path, Some(cookie), None).await).await
 }
 
@@ -1992,7 +1992,7 @@ async fn dashboard_backups(pool: PgPool) {
 
 /// The API's JSON answer to `path`, as the signed-in browser's user
 /// (the token from its cookies).
-async fn api_json(f: &Fixture, cookie: &str, path: &str) -> serde_json::Value {
+pub(crate) async fn api_json(f: &Fixture, cookie: &str, path: &str) -> serde_json::Value {
     let token = cookie
         .split("; ")
         .find_map(|part| part.strip_prefix("jf_token="))
@@ -2405,7 +2405,7 @@ async fn dashboard_webhooks(pool: PgPool) {
 }
 
 /// Erin's sign-in cookie.
-async fn sign_in_erin(f: &Fixture) -> String {
+pub(crate) async fn sign_in_erin(f: &Fixture) -> String {
     let signed_in = send(
         f,
         "POST",

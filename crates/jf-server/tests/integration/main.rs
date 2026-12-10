@@ -12,6 +12,7 @@ mod listeners;
 mod localization_routes;
 mod quick_connect;
 mod sessions;
+mod sign_in_pages;
 mod startup_wizard;
 mod system_admin_routes;
 mod system_routes;

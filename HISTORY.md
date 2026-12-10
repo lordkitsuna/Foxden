@@ -5627,3 +5627,23 @@ commit hashes here; `git log --oneline` has them.
   matches the user's provider id however it is written (dashes, case)
   and repairs users of a deleted provider; the same link again
   succeeds; identities carry their provider's name (one query).
+
+## P19.3e: sign-in dashboard pages
+
+- `POST /rs/AuthProviders/{id}/Test`: an LDAP provider's connection
+  (connect, search account, base DN read; jf-auth `check_connection`)
+  or a name looked up; answered `{Success, Message, Entry}`.
+  jf-test-ldap answers base-scope searches (noSuchObject for a base
+  nothing is under).
+- jf-web `sign_in_page`: Dashboard, Sign-in providers (list, Enable or
+  Disable, Delete asked first, add LDAP or OIDC), a provider's page
+  (fields per kind from one table, the secret never shown and kept when
+  blank, refusals shown with the server's reasons, a test of the saved
+  settings, answers `no-store`). `sign_in_tab`: a user's Sign-in tab
+  (identities with unlink and the new password, a link form; a
+  provider without an identity can be left too); the Password tab says
+  a provider keeps the password. jf-web `ApiClient` gains
+  `post_or_problems` and `delete_or_problems` (a 400's
+  `ValidationProblemDetails` messages).
+- jf-server page test helpers are `pub(crate)` for the new
+  `sign_in_pages` test file.

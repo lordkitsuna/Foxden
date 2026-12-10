@@ -11,6 +11,7 @@ use axum::http::StatusCode;
 use axum::http::header;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
+use serde_json::Value;
 
 use crate::caller::Caller;
 
@@ -103,6 +104,49 @@ impl ApiClient {
         Ok(())
     }
 
+    /// `POST path` with a JSON body: the answer decoded, or the problems
+    /// a 400 `ValidationProblemDetails` lists (`Err` inside), for a form
+    /// to show.
+    pub async fn post_or_problems<B: Serialize, T: DeserializeOwned>(
+        &self,
+        caller: &Caller,
+        path: &str,
+        body: &B,
+    ) -> Result<Result<T, Vec<String>>, ApiFailure> {
+        let json = serde_json::to_vec(body)?;
+        let (status, answer) = self
+            .send_answer(caller, Method::POST, path, Body::from(json))
+            .await?;
+        if status == StatusCode::BAD_REQUEST {
+            return Ok(Err(problems(&answer)));
+        }
+        if !status.is_success() {
+            return Err(ApiFailure::Status(status));
+        }
+        Ok(Ok(serde_json::from_slice(&answer)?))
+    }
+
+    /// `DELETE path` with a JSON body: the problems of a 400 (`Err`
+    /// inside), else the answer ignored.
+    pub async fn delete_or_problems<B: Serialize>(
+        &self,
+        caller: &Caller,
+        path: &str,
+        body: &B,
+    ) -> Result<Result<(), Vec<String>>, ApiFailure> {
+        let json = serde_json::to_vec(body)?;
+        let (status, answer) = self
+            .send_answer(caller, Method::DELETE, path, Body::from(json))
+            .await?;
+        if status == StatusCode::BAD_REQUEST {
+            return Ok(Err(problems(&answer)));
+        }
+        if !status.is_success() {
+            return Err(ApiFailure::Status(status));
+        }
+        Ok(Ok(()))
+    }
+
     /// `DELETE path`, the answer ignored.
     pub async fn delete(&self, caller: &Caller, path: &str) -> Result<(), ApiFailure> {
         self.send(caller, Method::DELETE, path, Body::empty())
@@ -117,6 +161,21 @@ impl ApiClient {
         uri: &str,
         body: Body,
     ) -> Result<Bytes, ApiFailure> {
+        let (status, answer) = self.send_answer(caller, method, uri, body).await?;
+        if !status.is_success() {
+            return Err(ApiFailure::Status(status));
+        }
+        Ok(answer)
+    }
+
+    /// The answer's status and body, whatever the status (but 401).
+    async fn send_answer(
+        &self,
+        caller: &Caller,
+        method: Method,
+        uri: &str,
+        body: Body,
+    ) -> Result<(StatusCode, Bytes), ApiFailure> {
         use tower::ServiceExt;
 
         let mut request = Request::builder()
@@ -135,11 +194,26 @@ impl ApiClient {
         if status == StatusCode::UNAUTHORIZED {
             return Err(ApiFailure::Unauthorized);
         }
-        if !status.is_success() {
-            return Err(ApiFailure::Status(status));
-        }
-        axum::body::to_bytes(response.into_body(), MAX_BODY_BYTES)
+        let answer = axum::body::to_bytes(response.into_body(), MAX_BODY_BYTES)
             .await
-            .map_err(|error| ApiFailure::Body(error.to_string()))
+            .map_err(|error| ApiFailure::Body(error.to_string()))?;
+        Ok((status, answer))
     }
+}
+
+/// The messages of a `ValidationProblemDetails` (`errors`, each field's
+/// list), or none.
+fn problems(answer: &[u8]) -> Vec<String> {
+    let details: Value = serde_json::from_slice(answer).unwrap_or_default();
+    let mut messages = Vec::new();
+    if let Some(errors) = details.get("errors").and_then(Value::as_object) {
+        for field in errors.values() {
+            for message in field.as_array().into_iter().flatten() {
+                if let Some(message) = message.as_str() {
+                    messages.push(message.to_owned());
+                }
+            }
+        }
+    }
+    messages
 }

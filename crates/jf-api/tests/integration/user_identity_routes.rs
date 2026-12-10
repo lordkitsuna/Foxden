@@ -204,3 +204,65 @@ async fn log_in(f: &Fixture, name: &str, password: &str) -> StatusCode {
     let _ = body::to_bytes(response.into_body(), usize::MAX).await;
     status
 }
+
+#[jf_test_database::test]
+async fn a_provider_is_tested(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    let served = Directory {
+        entries: vec![Entry::new(
+            "uid=gina,ou=people,dc=example",
+            "gina-pw",
+            &[
+                ("uid", "gina"),
+                ("entryUUID", "s-gina"),
+                ("memberOf", "cn=media,dc=example"),
+            ],
+        )],
+        anonymous_search: true,
+        ..Directory::default()
+    }
+    .serve()
+    .await;
+    let test = |id: &str| format!("/rs/AuthProviders/{id}/Test");
+    let id = provider(&f, &served.url).await;
+    let (status, text) = common::post(&f, "admin-token", &test(&id), &json!({})).await;
+    assert_eq!(status, StatusCode::OK, "{text}");
+    let answer: Value = serde_json::from_str(&text).expect("JSON");
+    assert_eq!(answer["Success"], true, "{text}");
+    let (_, text) = common::post(&f, "admin-token", &test(&id), &json!({"Username": "gina"})).await;
+    let answer: Value = serde_json::from_str(&text).expect("JSON");
+    assert_eq!(answer["Entry"]["Subject"], "s-gina", "{text}");
+    assert_eq!(answer["Entry"]["Groups"][0], "cn=media,dc=example");
+    let (_, text) = common::post(
+        &f,
+        "admin-token",
+        &test(&id),
+        &json!({"Username": "nobody"}),
+    )
+    .await;
+    assert!(text.contains("\"Success\":false"), "{text}");
+
+    let down = provider(&f, "ldap://127.0.0.1:1").await;
+    let (_, text) = common::post(&f, "admin-token", &test(&down), &json!({})).await;
+    assert!(text.contains("\"Success\":false"), "{text}");
+    let elsewhere = json!({
+        "Kind": "Ldap",
+        "Name": "Elsewhere",
+        "Settings": {"Url": served.url, "AllowPlaintext": true, "BaseDn": "dc=other"},
+    });
+    let (_, text) = common::post(&f, "admin-token", "/rs/AuthProviders", &elsewhere).await;
+    let elsewhere: Value = serde_json::from_str(&text).expect("JSON");
+    let (_, text) = common::post(
+        &f,
+        "admin-token",
+        &test(elsewhere["Id"].as_str().expect("id")),
+        &json!({}),
+    )
+    .await;
+    assert!(text.contains("base DN"), "{text}");
+    let (status, _) = common::post(&f, "erin-token", &test(&id), &json!({})).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let unknown = uuid::Uuid::new_v4().simple().to_string();
+    let (status, _) = common::post(&f, "admin-token", &test(&unknown), &json!({})).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}

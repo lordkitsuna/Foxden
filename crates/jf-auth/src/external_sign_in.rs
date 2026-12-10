@@ -79,6 +79,25 @@ pub async fn look_up_entry(
     provider: &SignInProvider,
     username: &str,
 ) -> Result<DirectoryEntry, DirectoryError> {
+    let settings = ldap_settings(provider)?;
+    let directory = LdapDirectory::new(&settings, provider.secret.as_deref());
+    directory.look_up(username).await
+}
+
+/// Whether LDAP provider `provider` (enabled or not) answers as its
+/// settings expect (`LdapDirectory::check_connection`), for an
+/// administrator's test.
+///
+/// # Errors
+/// [`DirectoryError::Unavailable`] saying what failed.
+pub async fn check_connection(provider: &SignInProvider) -> Result<(), DirectoryError> {
+    let settings = ldap_settings(provider)?;
+    let directory = LdapDirectory::new(&settings, provider.secret.as_deref());
+    directory.check_connection().await
+}
+
+/// `provider`'s LDAP settings.
+fn ldap_settings(provider: &SignInProvider) -> Result<LdapSettings, DirectoryError> {
     let settings = match provider.kind.parse::<SignInKind>() {
         Ok(SignInKind::Ldap) => SignInSettings::parse(SignInKind::Ldap, &provider.settings),
         _ => {
@@ -87,13 +106,12 @@ pub async fn look_up_entry(
             ));
         }
     };
-    let Ok(SignInSettings::Ldap(settings)) = settings else {
-        return Err(DirectoryError::Unavailable(
+    match settings {
+        Ok(SignInSettings::Ldap(settings)) => Ok(settings),
+        _ => Err(DirectoryError::Unavailable(
             "the LDAP settings do not read".to_owned(),
-        ));
-    };
-    let directory = LdapDirectory::new(&settings, provider.secret.as_deref());
-    directory.look_up(username).await
+        )),
+    }
 }
 
 /// Whether `password` is `user`'s at the provider the user's

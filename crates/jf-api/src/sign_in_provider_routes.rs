@@ -14,6 +14,7 @@ use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Response;
 use axum::routing;
+use jf_auth::DirectoryError;
 use jf_core::SignInKind;
 use jf_core::SignInSettings;
 use jf_db::SignInProvider;
@@ -65,6 +66,11 @@ pub const SIGN_IN_PROVIDER_ROUTES: &[ApiRoute] = &[
         method: Method::DELETE,
         path: "/rs/AuthProviders/{providerId}",
         endpoint: |filter| routing::on(filter, delete),
+    },
+    ApiRoute {
+        method: Method::POST,
+        path: "/rs/AuthProviders/{providerId}/Test",
+        endpoint: |filter| routing::on(filter, test),
     },
 ];
 
@@ -215,6 +221,83 @@ async fn delete(
         return Err(ApiError::Status(StatusCode::NOT_FOUND));
     }
     Ok(StatusCode::NO_CONTENT.into_response())
+}
+
+/// A test's body: a name to look up, or none to check the connection.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct TestBody {
+    username: Option<String>,
+}
+
+/// A test's outcome.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "PascalCase")]
+struct TestResult {
+    success: bool,
+    /// What failed, for the administrator (empty on success).
+    message: String,
+    /// The entry a looked-up name found.
+    entry: Option<TestEntry>,
+}
+
+/// A directory entry as a test found it.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "PascalCase")]
+struct TestEntry {
+    dn: String,
+    subject: String,
+    username: String,
+    groups: Vec<String>,
+}
+
+/// `POST /rs/AuthProviders/{providerId}/Test` (`{Username}` optional):
+/// an LDAP provider, enabled or not, connects, binds its search account
+/// and reads its base DN, or looks the name up. Answered 200 either way
+/// (`Success`, `Message`); 404 for an unknown provider.
+async fn test(
+    _: Authorized<RequiresElevation>,
+    State(state): State<AppState>,
+    Path(provider_id): Path<String>,
+    body: Result<JsonBody<TestBody>, JsonBodyRejection>,
+) -> Result<Response, ApiError> {
+    let id = user_checks::route_guid("providerId", &provider_id)?;
+    let JsonBody(body) = body.map_err(|rejection| rejection.for_parameter("test"))?;
+    let Some(provider) = state.database.sign_in_providers().get(id).await? else {
+        return Err(ApiError::Status(StatusCode::NOT_FOUND));
+    };
+    let failed = |message: String| TestResult {
+        success: false,
+        message,
+        entry: None,
+    };
+    let result = if provider.kind.parse::<SignInKind>() != Ok(SignInKind::Ldap) {
+        failed("Only LDAP providers can be tested so far.".to_owned())
+    } else {
+        let username = body.username.as_deref().map(str::trim).unwrap_or_default();
+        let checked = if username.is_empty() {
+            jf_auth::check_connection(&provider).await.map(|()| None)
+        } else {
+            jf_auth::look_up_entry(&provider, username).await.map(Some)
+        };
+        match checked {
+            Ok(entry) => TestResult {
+                success: true,
+                message: String::new(),
+                entry: entry.map(|entry| TestEntry {
+                    dn: entry.dn,
+                    subject: entry.subject,
+                    username: entry.username,
+                    groups: entry.groups,
+                }),
+            },
+            Err(DirectoryError::Refused) => {
+                failed("The directory has no one entry of that name.".to_owned())
+            }
+            Err(DirectoryError::Unavailable(reason)) => failed(reason),
+        }
+    };
+    Ok(Json(result).into_response())
 }
 
 /// The provider `body` asks for (with `stored`'s values where it has

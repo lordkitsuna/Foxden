@@ -22,6 +22,8 @@ const TIMEOUT: Duration = Duration::from_secs(10);
 const BUDGET: Duration = Duration::from_secs(15);
 /// The LDAP result code for more entries than the size limit.
 const SIZE_LIMIT_EXCEEDED: u32 = 4;
+/// `noSuchObject`: a base DN that does not exist.
+const NO_SUCH_OBJECT: u32 = 32;
 /// The LDAP result code for wrong credentials.
 const INVALID_CREDENTIALS: u32 = 49;
 /// The attribute listing an entry's groups (OpenLDAP's `memberof`
@@ -178,6 +180,74 @@ impl<'a> LdapDirectory<'a> {
         Ok(ldap)
     }
 
+    /// Binds as the search account, when the settings name one.
+    async fn bind_search_account(&self, ldap: &mut Ldap) -> Result<(), DirectoryError> {
+        let bind_dn = &self.settings.bind_dn;
+        if bind_dn.is_empty() {
+            return Ok(());
+        }
+        let password = self.search_password.unwrap_or_default();
+        if password.is_empty() {
+            return Err(DirectoryError::Unavailable(
+                "the search account has no password".to_owned(),
+            ));
+        }
+        let bound = ldap
+            .with_timeout(TIMEOUT)
+            .simple_bind(bind_dn, password)
+            .await?;
+        if bound.rc != 0 {
+            return Err(DirectoryError::Unavailable(format!(
+                "the search account was refused ({})",
+                bound.rc
+            )));
+        }
+        Ok(())
+    }
+
+    /// Whether the directory answers as the settings expect: it connects
+    /// (with TLS as asked), the search account binds and the base DN can
+    /// be read; within 15 seconds. For an administrator's test.
+    ///
+    /// # Errors
+    /// [`DirectoryError::Unavailable`] saying what failed.
+    pub async fn check_connection(&self) -> Result<(), DirectoryError> {
+        let checked = tokio::time::timeout(BUDGET, async {
+            let mut ldap = self.connect().await?;
+            let checked = self.read_base(&mut ldap).await;
+            let _ = ldap.with_timeout(TIMEOUT).unbind().await;
+            checked
+        })
+        .await;
+        checked.map_err(|_| {
+            DirectoryError::Unavailable("the directory did not answer in time".to_owned())
+        })?
+    }
+
+    /// Binds as the search account and reads the base DN's entry.
+    async fn read_base(&self, ldap: &mut Ldap) -> Result<(), DirectoryError> {
+        self.bind_search_account(ldap).await?;
+        let SearchResult(entries, outcome) = ldap
+            .with_timeout(TIMEOUT)
+            .search(
+                &self.settings.base_dn,
+                Scope::Base,
+                "(objectClass=*)",
+                ["1.1"],
+            )
+            .await?;
+        match (outcome.rc, entries.is_empty()) {
+            (0, false) => Ok(()),
+            (0, true) | (NO_SUCH_OBJECT, _) => Err(DirectoryError::Unavailable(format!(
+                "the base DN {} was not found",
+                self.settings.base_dn
+            ))),
+            (code, _) => Err(DirectoryError::Unavailable(format!(
+                "reading the base DN failed ({code})"
+            ))),
+        }
+    }
+
     /// The one entry the filter finds for `username`, as the search account.
     async fn find(
         &self,
@@ -185,24 +255,7 @@ impl<'a> LdapDirectory<'a> {
         username: &str,
     ) -> Result<DirectoryEntry, DirectoryError> {
         let settings = self.settings;
-        if !settings.bind_dn.is_empty() {
-            let password = self.search_password.unwrap_or_default();
-            if password.is_empty() {
-                return Err(DirectoryError::Unavailable(
-                    "the search account has no password".to_owned(),
-                ));
-            }
-            let bound = ldap
-                .with_timeout(TIMEOUT)
-                .simple_bind(&settings.bind_dn, password)
-                .await?;
-            if bound.rc != 0 {
-                return Err(DirectoryError::Unavailable(format!(
-                    "the search account was refused ({})",
-                    bound.rc
-                )));
-            }
-        }
+        self.bind_search_account(ldap).await?;
         let filter = settings
             .user_filter
             .replace("{username}", &ldap3::ldap_escape(username.trim()));

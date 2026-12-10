@@ -916,8 +916,10 @@ P19.3d lets an administrator link and unlink a user's identity
 (`/rs/Users/{userId}/Identities`, a directory name looked up) and
 refuses password changes and resets for users whose provider keeps
 their password.
-Next: P19.3e, dashboard pages for providers (add, edit, test the
-connection) and a user's links.
+P19.3e adds the dashboard's sign-in provider pages (add, edit, test)
+and a user's Sign-in tab (link, unlink).
+Next: P19.3f, OIDC core: discovery, the code flow with PKCE, ID token
+checks, claims, identity lookup and making users.
 Optional LDAP/OIDC/SSO sign-in follows P19.2. The oxideav-aac encoder improvements run in a separate session
 (handoff in `.agent-tmp/`); this one only moves off the pinned commit
 once upstream releases.
