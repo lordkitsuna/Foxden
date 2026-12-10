@@ -1,0 +1,271 @@
+//! `SignInProviderRepository`: the `sign_in_providers` table (ADR 0063),
+//! external sign-in providers, and `user_identities`, the identities
+//! they vouch for linked to users.
+
+use std::fmt;
+
+use chrono::DateTime;
+use chrono::Utc;
+use serde_json::Value;
+use sqlx::PgPool;
+use uuid::Uuid;
+
+use crate::Error;
+
+/// A sign-in provider (its secret left out of `Debug`).
+#[derive(Clone, PartialEq)]
+pub struct SignInProvider {
+    /// Its id (also, without dashes, its users' `AuthenticationProviderId`).
+    pub id: Uuid,
+    /// `Ldap` or `Oidc` (jf-core `SignInKind`).
+    pub kind: String,
+    /// What the administrator and the sign-in page call it.
+    pub name: String,
+    /// Whether it signs people in.
+    pub enabled: bool,
+    /// The kind's settings (jf-core `SignInSettings`), without the secret.
+    pub settings: Value,
+    /// The LDAP search account's password or the OIDC client secret.
+    pub secret: Option<String>,
+    /// When it was added (providers are tried oldest first).
+    pub created_at: DateTime<Utc>,
+}
+
+impl fmt::Debug for SignInProvider {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("SignInProvider")
+            .field("id", &self.id)
+            .field("kind", &self.kind)
+            .field("name", &self.name)
+            .field("enabled", &self.enabled)
+            .field("settings", &self.settings)
+            .field("created_at", &self.created_at)
+            .finish_non_exhaustive()
+    }
+}
+
+/// A provider's fields, to create or replace one (the secret left out of
+/// `Debug`). The kind is fixed at creation.
+#[derive(Clone, PartialEq)]
+pub struct SignInProviderSettings {
+    /// `Ldap` or `Oidc`; ignored by `update`.
+    pub kind: String,
+    /// As [`SignInProvider`]'s.
+    pub name: String,
+    /// As [`SignInProvider`]'s.
+    pub enabled: bool,
+    /// As [`SignInProvider`]'s.
+    pub settings: Value,
+    /// As [`SignInProvider`]'s.
+    pub secret: Option<String>,
+}
+
+impl fmt::Debug for SignInProviderSettings {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("SignInProviderSettings")
+            .field("kind", &self.kind)
+            .field("name", &self.name)
+            .field("enabled", &self.enabled)
+            .field("settings", &self.settings)
+            .finish_non_exhaustive()
+    }
+}
+
+/// An identity a provider vouches for, linked to a user.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UserIdentity {
+    /// The provider vouching for it.
+    pub provider_id: Uuid,
+    /// The provider's permanent id for the person.
+    pub subject: String,
+    /// The user it signs in as.
+    pub user_id: Uuid,
+    /// When it was linked.
+    pub linked_at: DateTime<Utc>,
+}
+
+/// Reads and writes sign-in providers and linked identities.
+#[derive(Debug, Clone, Copy)]
+pub struct SignInProviderRepository<'pool> {
+    pool: &'pool PgPool,
+}
+
+impl<'pool> SignInProviderRepository<'pool> {
+    /// A repository using `pool`.
+    #[must_use]
+    pub const fn new(pool: &'pool PgPool) -> Self {
+        Self { pool }
+    }
+
+    /// Every provider, oldest first (the order LDAP providers are tried).
+    ///
+    /// # Errors
+    /// The query fails.
+    pub async fn list(&self) -> Result<Vec<SignInProvider>, Error> {
+        let providers = sqlx::query_as!(
+            SignInProvider,
+            "SELECT id, kind, name, enabled, settings, secret, created_at
+             FROM sign_in_providers ORDER BY created_at, id",
+        )
+        .fetch_all(self.pool)
+        .await?;
+        Ok(providers)
+    }
+
+    /// The provider `id`, if any.
+    ///
+    /// # Errors
+    /// The query fails.
+    pub async fn get(&self, id: Uuid) -> Result<Option<SignInProvider>, Error> {
+        let provider = sqlx::query_as!(
+            SignInProvider,
+            "SELECT id, kind, name, enabled, settings, secret, created_at
+             FROM sign_in_providers WHERE id = $1",
+            id,
+        )
+        .fetch_optional(self.pool)
+        .await?;
+        Ok(provider)
+    }
+
+    /// Adds a provider with a new id.
+    ///
+    /// # Errors
+    /// The query fails.
+    pub async fn create(&self, settings: &SignInProviderSettings) -> Result<SignInProvider, Error> {
+        let provider = sqlx::query_as!(
+            SignInProvider,
+            "INSERT INTO sign_in_providers (id, kind, name, enabled, settings, secret)
+             VALUES ($1, $2, $3, $4, $5, $6)
+             RETURNING id, kind, name, enabled, settings, secret, created_at",
+            Uuid::new_v4(),
+            settings.kind,
+            settings.name,
+            settings.enabled,
+            settings.settings,
+            settings.secret,
+        )
+        .fetch_one(self.pool)
+        .await?;
+        Ok(provider)
+    }
+
+    /// Replaces the name, state, settings and secret of provider `id`
+    /// (not its kind); the provider, if it exists.
+    ///
+    /// # Errors
+    /// The query fails.
+    pub async fn update(
+        &self,
+        id: Uuid,
+        settings: &SignInProviderSettings,
+    ) -> Result<Option<SignInProvider>, Error> {
+        let provider = sqlx::query_as!(
+            SignInProvider,
+            "UPDATE sign_in_providers SET name = $2, enabled = $3, settings = $4, secret = $5
+             WHERE id = $1
+             RETURNING id, kind, name, enabled, settings, secret, created_at",
+            id,
+            settings.name,
+            settings.enabled,
+            settings.settings,
+            settings.secret,
+        )
+        .fetch_optional(self.pool)
+        .await?;
+        Ok(provider)
+    }
+
+    /// Removes provider `id` and its linked identities; whether it
+    /// existed.
+    ///
+    /// # Errors
+    /// The query fails.
+    pub async fn delete(&self, id: Uuid) -> Result<bool, Error> {
+        let removed = sqlx::query!("DELETE FROM sign_in_providers WHERE id = $1", id)
+            .execute(self.pool)
+            .await?;
+        Ok(removed.rows_affected() > 0)
+    }
+
+    /// The user `subject` of provider `provider_id` is linked to, if any.
+    ///
+    /// # Errors
+    /// The query fails.
+    pub async fn linked_user(
+        &self,
+        provider_id: Uuid,
+        subject: &str,
+    ) -> Result<Option<Uuid>, Error> {
+        let user = sqlx::query_scalar!(
+            "SELECT user_id FROM user_identities WHERE provider_id = $1 AND subject = $2",
+            provider_id,
+            subject,
+        )
+        .fetch_optional(self.pool)
+        .await?;
+        Ok(user)
+    }
+
+    /// Links `subject` of provider `provider_id` to `user_id`. False, and
+    /// nothing changed, when the subject is linked to someone (this user
+    /// included: compare `linked_user` to tell) or the user already has an
+    /// identity at that provider.
+    ///
+    /// # Errors
+    /// The query fails (an unknown provider or user among others).
+    pub async fn link(
+        &self,
+        provider_id: Uuid,
+        subject: &str,
+        user_id: Uuid,
+    ) -> Result<bool, Error> {
+        let linked = sqlx::query!(
+            "INSERT INTO user_identities (provider_id, subject, user_id) VALUES ($1, $2, $3)
+             ON CONFLICT DO NOTHING",
+            provider_id,
+            subject,
+            user_id,
+        )
+        .execute(self.pool)
+        .await?;
+        Ok(linked.rows_affected() > 0)
+    }
+
+    /// Removes `user_id`'s identity at provider `provider_id`; whether it
+    /// had one.
+    ///
+    /// # Errors
+    /// The query fails.
+    pub async fn unlink(&self, provider_id: Uuid, user_id: Uuid) -> Result<bool, Error> {
+        let removed = sqlx::query!(
+            "DELETE FROM user_identities WHERE provider_id = $1 AND user_id = $2",
+            provider_id,
+            user_id,
+        )
+        .execute(self.pool)
+        .await?;
+        Ok(removed.rows_affected() > 0)
+    }
+
+    /// `user_id`'s linked identities, by provider age.
+    ///
+    /// # Errors
+    /// The query fails.
+    pub async fn identities_of(&self, user_id: Uuid) -> Result<Vec<UserIdentity>, Error> {
+        let identities = sqlx::query_as!(
+            UserIdentity,
+            "SELECT identity.provider_id, identity.subject, identity.user_id, identity.linked_at
+             FROM user_identities identity
+             JOIN sign_in_providers provider ON provider.id = identity.provider_id
+             WHERE identity.user_id = $1
+             ORDER BY provider.created_at, provider.id",
+            user_id,
+        )
+        .fetch_all(self.pool)
+        .await?;
+        Ok(identities)
+    }
+}

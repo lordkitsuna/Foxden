@@ -54,6 +54,7 @@ mod route_tables;
 mod safe_retry;
 mod search_routes;
 mod server_events;
+mod sign_in_provider_routes;
 mod stereo_downmix_routes;
 mod stream_builder;
 mod stream_routes;

@@ -5537,3 +5537,23 @@ commit hashes here; `git log --oneline` has them.
   accounts linked only by an administrator; optional accounts made on
   first sign-in with group rules; Quick Connect for clients without a
   browser. PLAN gains sub-steps P19.3a-h.
+
+## P19.3a: sign-in providers
+
+- Migration 0032: `sign_in_providers` (kind `Ldap`/`Oidc`, name,
+  enabled, jsonb settings, write-only secret) and `user_identities`
+  (provider, permanent subject, user; one subject per user per
+  provider). jf-core `SignInSettings` (`LdapSettings`, `OidcSettings`,
+  PascalCase with defaults, unknown fields refused): LDAP needs TLS
+  (`ldaps://` or StartTLS) unless `AllowPlaintext`; OIDC issuers are
+  `https://` except on this machine (`localhost`, `127.0.0.1`, `[::1]`),
+  both parsed with `url` (no user information, query or fragment, so
+  `http://localhost:1@evil.example` is refused); text is trimmed,
+  settings must be an object, LDAP filters must balance. jf-db `SignInProviderRepository`
+  (providers, link/unlink/lookup). jf-api `/rs/AuthProviders` (GET, POST,
+  GET/POST/DELETE by id; kind fixed; absent fields kept; secrets only as
+  `HasSecret`); `/Auth/Providers` lists Default, then enabled providers by name (as
+  Jellyfin orders them), each by its GUID.
+  A user whose provider is not the default was already refused a local
+  password; that refusal now spends a password check too (same timing).
+  `docs/sign-in.md` started.

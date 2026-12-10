@@ -21,6 +21,7 @@ use crate::MediaSegmentRepository;
 use crate::PlaybackDecisionRepository;
 use crate::PlaylistAccessRepository;
 use crate::PluginRepository;
+use crate::SignInProviderRepository;
 use crate::StereoDownmixRepository;
 use crate::TableExport;
 use crate::TableImport;
@@ -172,6 +173,12 @@ impl Database {
     #[must_use]
     pub const fn plugins(&self) -> PluginRepository<'_> {
         PluginRepository::new(&self.pool)
+    }
+
+    /// The external sign-in providers and linked identities.
+    #[must_use]
+    pub const fn sign_in_providers(&self) -> SignInProviderRepository<'_> {
+        SignInProviderRepository::new(&self.pool)
     }
 
     /// The outgoing webhooks.

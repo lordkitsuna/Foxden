@@ -21,6 +21,7 @@ pub use first_user::update_first_user;
 pub use login::LoginContext;
 pub use login::LoginError;
 pub use login::authenticate_by_name;
+pub use login::authentication_provider_id;
 pub use login_throttle::LoginThrottle;
 pub use login_throttle::RetryAfter;
 pub use password_change::PasswordChangeError;

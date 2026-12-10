@@ -130,6 +130,13 @@ pub async fn authenticate_by_name(
     Ok(user)
 }
 
+/// The `AuthenticationProviderId` users of external provider `id` have
+/// (ADR 0063): its GUID without dashes.
+#[must_use]
+pub fn authentication_provider_id(id: Uuid) -> String {
+    id.simple().to_string()
+}
+
 /// Whether this failure reaches an administrator's lockout limit (which,
 /// unlike Jellyfin, never disables an administrator: M1 review, C).
 fn reached_lockout(user: &UserDetails) -> bool {
@@ -181,6 +188,11 @@ async fn check_password(
 ) -> Result<bool, LoginError> {
     let provider = &user.authentication_provider_id;
     if !provider.is_empty() && !provider.eq_ignore_ascii_case(DEFAULT_AUTHENTICATION_PROVIDER) {
+        // Another provider vouches for this user (ADR 0063); one not (or
+        // no longer) available refuses, as Jellyfin's
+        // `InvalidAuthProvider` does: never the local password. The
+        // check is spent anyway, so the answer takes as long.
+        spend_a_password_check(password).await?;
         return Ok(false);
     }
     let stored = user.password_hash.as_deref();

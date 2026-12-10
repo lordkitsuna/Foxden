@@ -314,12 +314,25 @@ async fn remove_user(
 /// `GET /Auth/Providers` (`RequiresElevation`): the enabled providers.
 async fn auth_providers(
     _: Authorized<RequiresElevation>,
+    State(state): State<AppState>,
     negotiation: Negotiation,
 ) -> Result<Response, ApiError> {
-    negotiation.json(&[NameIdPair {
+    let mut providers = vec![NameIdPair {
         id: Some(DEFAULT_AUTHENTICATION_PROVIDER.to_owned()),
         name: Some("Default".to_owned()),
-    }])
+    }];
+    // ADR 0063: each enabled external provider, by the id users name it,
+    // after Default by name (as Jellyfin orders them).
+    let mut external = state.database.sign_in_providers().list().await?;
+    external.retain(|provider| provider.enabled);
+    external.sort_by(|first, second| first.name.cmp(&second.name));
+    for provider in external {
+        providers.push(NameIdPair {
+            id: Some(jf_auth::authentication_provider_id(provider.id)),
+            name: Some(provider.name),
+        });
+    }
+    negotiation.json(&providers)
 }
 
 /// `GET /Auth/PasswordResetProviders` (`RequiresElevation`).

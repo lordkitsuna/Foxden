@@ -903,7 +903,10 @@ copied per test). ADR 0063 decides external sign-in: LDAP first, then
 OIDC; identities linked by permanent id, existing accounts linked by an
 administrator, optional accounts on first sign-in, Quick Connect for
 apps without a browser.
-Next: P19.3a, sign-in providers and the identity table.
+P19.3a adds sign-in providers (`/rs/AuthProviders`, settings checked
+in jf-core `SignInSettings`, write-only secrets) and the identity table;
+`/Auth/Providers` lists enabled ones (`docs/sign-in.md`).
+Next: P19.3b, LDAP sign-in through `AuthenticateByName`.
 Optional LDAP/OIDC/SSO sign-in follows P19.2. The oxideav-aac encoder improvements run in a separate session
 (handoff in `.agent-tmp/`); this one only moves off the pinned commit
 once upstream releases.

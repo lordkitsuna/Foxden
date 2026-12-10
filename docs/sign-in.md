@@ -1,0 +1,64 @@
+# External sign-in (ADR 0063)
+
+Local accounts sign in with their Jellyfin password, as always. An
+administrator may add external sign-in providers: LDAP directories
+(the normal name-and-password form, every app) and OpenID Connect
+providers (browser sign-in; other apps use Quick Connect). All are off
+until enabled. The setup guides come with P19.3h.
+
+## Providers: `/rs/AuthProviders` (administrators)
+
+| Request | Does |
+|---|---|
+| `GET /rs/AuthProviders` | Every provider, oldest first (LDAP providers are tried in this order). |
+| `POST /rs/AuthProviders` | Adds one; answers it as stored. |
+| `GET /rs/AuthProviders/{id}` | One provider. |
+| `POST /rs/AuthProviders/{id}` | Changes the fields given; others are kept. |
+| `DELETE /rs/AuthProviders/{id}` | Removes it and its linked identities (204). |
+
+A provider:
+
+```json
+{"Id": "...", "Kind": "Ldap", "Name": "Office directory", "Enabled": false,
+ "Settings": {...}, "HasSecret": true, "CreatedAt": "..."}
+```
+
+- `Kind` (`Ldap` or `Oidc`) is set when adding and cannot change.
+- `Enabled` is false for a new provider unless given.
+- `Settings` (an object) is replaced whole when given; absent fields
+  take their defaults, unknown ones are refused (400 naming the
+  problems); text is trimmed. Absent or `null` keeps the stored
+  settings.
+- `Secret` (the LDAP search account's password, or the OIDC client
+  secret) is write-only: absent keeps it, `""` removes it; answers say
+  only `HasSecret`.
+
+LDAP settings (defaults in brackets): `Url` (`ldaps://` or `ldap://`),
+`StartTls` [false], `AllowPlaintext` [false; an `ldap://` URL needs
+StartTLS or this], `BindDn` [empty: search anonymously], `BaseDn`
+(required), `UserFilter` [`(uid={username})`], `UsernameAttribute`
+[`uid`], `SubjectAttribute` [`entryUUID`; Active Directory:
+`objectGUID`], `AllowedGroup`, `AdminGroup` [empty], `CreateUsers`
+[false].
+
+LDAP `Url` is a server only: no user, path, query or fragment; a
+`UserFilter`'s parentheses must pair up.
+
+OIDC settings: `Issuer` (`https://`; `http://` only for `localhost`,
+`127.0.0.1` or `[::1]`; no user information, query or fragment), `ClientId` (required), `Scopes` [`openid`, `profile`;
+must include `openid`], `UsernameClaim` [`preferred_username`],
+`GroupsClaim` [`groups`], `AllowedGroup`, `AdminGroup` [empty],
+`CreateUsers` [false].
+
+`GET /Auth/Providers` (Jellyfin's) lists `Default`, then each enabled
+provider by name, its `Id` being the provider's GUID without dashes: the
+`AuthenticationProviderId` of the users it signs in.
+
+## Users and providers
+
+A user whose `AuthenticationProviderId` is not Jellyfin's default
+provider never signs in with a local password. When that provider is
+unknown or disabled (for example users imported from a Jellyfin that
+used the LDAP plugin, before an administrator sets them up here), the
+sign-in is refused, as Jellyfin refuses with its `InvalidAuthProvider`.
+Quick Connect still works for them.

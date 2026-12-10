@@ -1,0 +1,273 @@
+//! `/rs/AuthProviders` (ADR 0063, our extension): external sign-in
+//! providers, for administrators. A provider is a kind (`Ldap` or
+//! `Oidc`, fixed at creation), a name, whether it is enabled (off when
+//! made), the kind's settings (jf-core `SignInSettings`) and a secret
+//! that is never answered: `HasSecret` says whether one is set.
+
+use std::fmt;
+
+use axum::Json;
+use axum::extract::Path;
+use axum::extract::State;
+use axum::http::Method;
+use axum::http::StatusCode;
+use axum::response::IntoResponse;
+use axum::response::Response;
+use axum::routing;
+use jf_core::SignInKind;
+use jf_core::SignInSettings;
+use jf_db::SignInProvider;
+use jf_db::SignInProviderSettings;
+use jf_model::JfDateTime;
+use jf_model::JfGuid;
+use serde::Deserialize;
+use serde::Serialize;
+use serde_json::Value;
+use serde_json::json;
+
+use crate::ApiError;
+use crate::ApiRoute;
+use crate::AppState;
+use crate::Authorized;
+use crate::JsonBody;
+use crate::JsonBodyRejection;
+use crate::RequiresElevation;
+use crate::user_checks;
+
+/// The longest name.
+const MAX_NAME: usize = 200;
+/// The longest secret.
+const MAX_SECRET: usize = 4096;
+
+/// The provider routes.
+pub const SIGN_IN_PROVIDER_ROUTES: &[ApiRoute] = &[
+    ApiRoute {
+        method: Method::GET,
+        path: "/rs/AuthProviders",
+        endpoint: |filter| routing::on(filter, list),
+    },
+    ApiRoute {
+        method: Method::POST,
+        path: "/rs/AuthProviders",
+        endpoint: |filter| routing::on(filter, create),
+    },
+    ApiRoute {
+        method: Method::GET,
+        path: "/rs/AuthProviders/{providerId}",
+        endpoint: |filter| routing::on(filter, get),
+    },
+    ApiRoute {
+        method: Method::POST,
+        path: "/rs/AuthProviders/{providerId}",
+        endpoint: |filter| routing::on(filter, update),
+    },
+    ApiRoute {
+        method: Method::DELETE,
+        path: "/rs/AuthProviders/{providerId}",
+        endpoint: |filter| routing::on(filter, delete),
+    },
+];
+
+/// A provider on the wire (never its secret).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "PascalCase")]
+struct ProviderDto {
+    id: JfGuid,
+    kind: String,
+    name: String,
+    enabled: bool,
+    settings: Value,
+    has_secret: bool,
+    created_at: JfDateTime,
+}
+
+impl ProviderDto {
+    fn from_provider(provider: SignInProvider) -> Self {
+        Self {
+            id: JfGuid::from(provider.id),
+            kind: provider.kind,
+            name: provider.name,
+            enabled: provider.enabled,
+            settings: provider.settings,
+            has_secret: provider.secret.is_some(),
+            created_at: JfDateTime::from(provider.created_at),
+        }
+    }
+}
+
+/// A provider as posted; in an update, an absent field is kept (the
+/// secret left out of `Debug`).
+#[derive(Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct ProviderBody {
+    /// Required for a new provider; an update may only repeat it.
+    kind: Option<String>,
+    name: Option<String>,
+    /// False for a new provider when absent.
+    enabled: Option<bool>,
+    /// Replaced whole when given (absent fields take their defaults).
+    settings: Option<Value>,
+    /// Set when given; an empty one removes it.
+    secret: Option<String>,
+}
+
+impl fmt::Debug for ProviderBody {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("ProviderBody")
+            .field("kind", &self.kind)
+            .field("name", &self.name)
+            .field("enabled", &self.enabled)
+            .field("settings", &self.settings)
+            .finish_non_exhaustive()
+    }
+}
+
+/// `GET /rs/AuthProviders`: every provider, oldest first.
+async fn list(
+    _: Authorized<RequiresElevation>,
+    State(state): State<AppState>,
+) -> Result<Response, ApiError> {
+    let providers = state.database.sign_in_providers().list().await?;
+    let mut dtos = Vec::new();
+    for provider in providers {
+        dtos.push(ProviderDto::from_provider(provider));
+    }
+    Ok(Json(dtos).into_response())
+}
+
+/// `GET /rs/AuthProviders/{providerId}`.
+async fn get(
+    _: Authorized<RequiresElevation>,
+    State(state): State<AppState>,
+    Path(provider_id): Path<String>,
+) -> Result<Response, ApiError> {
+    let id = user_checks::route_guid("providerId", &provider_id)?;
+    let Some(provider) = state.database.sign_in_providers().get(id).await? else {
+        return Err(ApiError::Status(StatusCode::NOT_FOUND));
+    };
+    Ok(Json(ProviderDto::from_provider(provider)).into_response())
+}
+
+/// `POST /rs/AuthProviders`: a new provider, answered as stored.
+async fn create(
+    _: Authorized<RequiresElevation>,
+    State(state): State<AppState>,
+    body: Result<JsonBody<ProviderBody>, JsonBodyRejection>,
+) -> Result<Response, ApiError> {
+    let JsonBody(body) = body.map_err(|rejection| rejection.for_parameter("provider"))?;
+    let kind = body
+        .kind
+        .as_deref()
+        .unwrap_or_default()
+        .parse::<SignInKind>();
+    let kind = kind.map_err(|unknown| refused(vec![unknown.to_string()]))?;
+    let settings = checked(kind, body, None)?;
+    let provider = state.database.sign_in_providers().create(&settings).await?;
+    Ok(Json(ProviderDto::from_provider(provider)).into_response())
+}
+
+/// `POST /rs/AuthProviders/{providerId}`: changes the fields given.
+async fn update(
+    _: Authorized<RequiresElevation>,
+    State(state): State<AppState>,
+    Path(provider_id): Path<String>,
+    body: Result<JsonBody<ProviderBody>, JsonBodyRejection>,
+) -> Result<Response, ApiError> {
+    let id = user_checks::route_guid("providerId", &provider_id)?;
+    let JsonBody(body) = body.map_err(|rejection| rejection.for_parameter("provider"))?;
+    let providers = state.database.sign_in_providers();
+    let Some(stored) = providers.get(id).await? else {
+        return Err(ApiError::Status(StatusCode::NOT_FOUND));
+    };
+    let Ok(kind) = stored.kind.parse::<SignInKind>() else {
+        return Err(ApiError::Internal(format!(
+            "provider {id} has kind {}",
+            stored.kind
+        )));
+    };
+    if body
+        .kind
+        .as_deref()
+        .is_some_and(|asked| asked.parse::<SignInKind>() != Ok(kind))
+    {
+        return Err(refused(vec![
+            "Kind cannot change; add a new provider.".to_owned(),
+        ]));
+    }
+    let settings = checked(kind, body, Some(stored))?;
+    let Some(provider) = providers.update(id, &settings).await? else {
+        return Err(ApiError::Status(StatusCode::NOT_FOUND));
+    };
+    Ok(Json(ProviderDto::from_provider(provider)).into_response())
+}
+
+/// `DELETE /rs/AuthProviders/{providerId}`; 204. Its linked identities
+/// go with it; users who signed in through it cannot sign in until an
+/// administrator gives them another provider or a password.
+async fn delete(
+    _: Authorized<RequiresElevation>,
+    State(state): State<AppState>,
+    Path(provider_id): Path<String>,
+) -> Result<Response, ApiError> {
+    let id = user_checks::route_guid("providerId", &provider_id)?;
+    if !state.database.sign_in_providers().delete(id).await? {
+        return Err(ApiError::Status(StatusCode::NOT_FOUND));
+    }
+    Ok(StatusCode::NO_CONTENT.into_response())
+}
+
+/// The provider `body` asks for (with `stored`'s values where it has
+/// none), or a 400 naming what is wrong.
+fn checked(
+    kind: SignInKind,
+    body: ProviderBody,
+    stored: Option<SignInProvider>,
+) -> Result<SignInProviderSettings, ApiError> {
+    let mut problems = Vec::new();
+    let stored_name = stored.as_ref().map(|provider| provider.name.clone());
+    let name = body
+        .name
+        .or(stored_name)
+        .unwrap_or_default()
+        .trim()
+        .to_owned();
+    if name.is_empty() || name.chars().count() > MAX_NAME {
+        problems.push(format!("Name must hold 1 to {MAX_NAME} characters."));
+    }
+    let given = body
+        .settings
+        .or_else(|| stored.as_ref().map(|provider| provider.settings.clone()));
+    let settings = match SignInSettings::parse(kind, &given.unwrap_or_else(|| json!({}))) {
+        Ok(settings) => settings.to_value(),
+        Err(settings_problems) => {
+            problems.extend(settings_problems);
+            Value::Null
+        }
+    };
+    let secret = match body.secret {
+        Some(secret) if secret.is_empty() => None,
+        Some(secret) if secret.len() > MAX_SECRET => {
+            problems.push(format!("Secret is longer than {MAX_SECRET} bytes."));
+            None
+        }
+        Some(secret) => Some(secret),
+        None => stored.as_ref().and_then(|provider| provider.secret.clone()),
+    };
+    if !problems.is_empty() {
+        return Err(refused(problems));
+    }
+    let stored_enabled = stored.as_ref().is_some_and(|provider| provider.enabled);
+    Ok(SignInProviderSettings {
+        kind: kind.as_str().to_owned(),
+        name,
+        enabled: body.enabled.unwrap_or(stored_enabled),
+        settings,
+        secret,
+    })
+}
+
+/// A 400 listing `problems` under `provider`.
+fn refused(problems: Vec<String>) -> ApiError {
+    ApiError::Validation(vec![("provider".to_owned(), problems)])
+}

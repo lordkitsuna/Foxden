@@ -160,6 +160,7 @@ mod session_registry;
 mod session_routes;
 mod session_sockets;
 mod sessions_listener;
+mod sign_in_provider_routes;
 mod similar_items_routes;
 mod splashscreen_routes;
 mod splashscreen_task;

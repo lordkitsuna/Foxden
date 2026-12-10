@@ -77,6 +77,7 @@ use crate::scheduled_tasks_routes::SCHEDULED_TASKS_ROUTES;
 use crate::search_routes::SEARCH_ROUTES;
 use crate::session_control_routes::SESSION_CONTROL_ROUTES;
 use crate::session_routes::SESSION_ROUTES;
+use crate::sign_in_provider_routes::SIGN_IN_PROVIDER_ROUTES;
 use crate::similar_items_routes::SIMILAR_ITEMS_ROUTES;
 use crate::splashscreen_routes::SPLASHSCREEN_ROUTES;
 use crate::startup_routes::STARTUP_ROUTES;
@@ -218,6 +219,7 @@ pub const RS_ROUTE_TABLES: &[&[ApiRoute]] = &[
     ABOUT_ROUTES,
     EVENT_FEED_ROUTES,
     WEBHOOK_ROUTES,
+    SIGN_IN_PROVIDER_ROUTES,
     PLUGIN_REGISTRATION_ROUTES,
 ];
 
