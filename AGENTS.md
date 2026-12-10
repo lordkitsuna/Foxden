@@ -32,7 +32,8 @@ native probing and demuxing, replaces ffprobe), `jf-images` (L1), `jf-ass` (L1 A
 subtitle model and layout, shared by jf-web and burn-in), `jf-db` (L2 sqlx),
 `jf-auth`, `jf-library`, `jf-media`, `jf-providers` (L3), `jf-api` (L4 axum
 routers), `jf-server` (L5 wiring), `jf-web` (Leptos client), `xtask`
-(codegen and checks).
+(codegen and checks), `examples/notifier` (an example plugin: an outside
+program on the public API, depending on no internal crate).
 
 ## Session memory
 

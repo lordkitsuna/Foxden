@@ -32,6 +32,8 @@ const fn row(name: &'static str, layer: &'static str, allowed: &'static [&'stati
 
 /// The layer table. `xtask` is exempt and not listed.
 const LAYERS: &[Layer] = &[
+    // An example plugin: an outside program, using the public API only.
+    row("example-notifier", "example", &[]),
     row("jf-model", "L0", &[]),
     row("jf-core", "L0", &[]),
     row("jf-naming", "L1", &["jf-core"]),

@@ -896,8 +896,9 @@ registration (`/rs/Plugins`, a settings schema) behind Jellyfin's
 registrations (nothing installs); P19.2f generated settings pages
 for jellyfin-web (`/web/ConfigurationPage`) and our dashboard's
 Plugins pages.
-Next: P19.2g, a worked example plugin in `examples/` run by an
-integration test, and `docs/plugins.md` completed.
+P19.2g adds the example plugin `examples/notifier`, run by an
+integration test; P19.2 is complete.
+Next: optional LDAP/OIDC/SSO sign-in (an ADR first, PLAN Phase 19).
 Optional LDAP/OIDC/SSO sign-in follows P19.2. The oxideav-aac encoder improvements run in a separate session
 (handoff in `.agent-tmp/`); this one only moves off the pinned commit
 once upstream releases.

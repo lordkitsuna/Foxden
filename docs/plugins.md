@@ -9,6 +9,34 @@ dashboard's API keys page (or `POST /Auth/Keys?app=<name>`). Send it
 like any client does: an `Authorization: MediaBrowser Token="<key>"`
 header, or `?api_key=<key>` where headers are awkward (WebSockets).
 
+## Writing a plugin
+
+A plugin's life, in order:
+
+1. Register at each start (`POST /rs/Plugins`, below): its fixed id,
+   name, version and settings schema. The server keeps its
+   configuration and state across registrations.
+2. Open the event feed (`/rs/Events`), then read its configuration
+   (`GET /Plugins/{id}/Configuration`) and whether it is enabled
+   (`GET /rs/Plugins/{id}`, `Enabled`): in that order, no change can
+   slip between the two.
+3. Handle events. Its own `PluginConfigurationChanged` says to read the
+   configuration again; its own `PluginEnabled` and `PluginDisabled`
+   resume and pause it; a `Missed` notice means reading both again.
+4. When the feed drops, connect again (waiting longer each time) with
+   `Instance` and `After` to resume; read what it tracks again if
+   `Hello` says `Missed`. Send the API key in the `Authorization`
+   header, not the URL, which proxies and access logs keep.
+
+`examples/notifier` is a worked example in Rust (any language that
+speaks HTTP and WebSocket will do): it posts the events an
+administrator picks to a chat webhook (`{"text": "..."}`), its settings
+being the webhook URL, the event types and a prefix. Run it with
+`JELLYFIN_API_KEY=<key> cargo run -p example-notifier --
+http://localhost:8096`, then set it up on the dashboard's Plugins page.
+An integration test (jf-server `example_plugin`) runs it against a
+server.
+
 ## The event feed
 
 `GET /rs/Events` is a WebSocket for administrators (an API key or an
@@ -39,9 +67,10 @@ feeds already open with it.
    `Types` leaves out).
 
 The server keeps the last 1024 events. A plugin that reconnects passes
-the `Instance` it saw and, as `After`, the larger of the last event's
-`Sequence` and `Hello`'s `LastSequence` (with a narrow `Types`, the last
-event seen can be far behind); when `Hello` says `Missed`, it
+the `Instance` it saw and, as `After`, the last event it handled. With a
+narrow `Types` that can be far behind: once the replay after `Hello` is
+through (never during it, or a drop would lose the rest), it may move
+`After` up to `Hello`'s `LastSequence`. When `Hello` says `Missed`, it
 should read whatever it tracks from the API again. A large scan or
 marking a whole series played can pass 1024 events.
 

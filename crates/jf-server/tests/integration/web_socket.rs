@@ -28,14 +28,17 @@ use tokio_util::sync::CancellationToken;
 use tower::ServiceExt;
 use uuid::Uuid;
 
-struct Fixture {
-    app: Router,
-    state: AppState,
-    address: String,
+/// A server listening on a local port, with an administrator signed in
+/// as `admin-token` (also used by `example_plugin`).
+pub struct Fixture {
+    pub app: Router,
+    pub state: AppState,
+    /// `127.0.0.1:<port>`.
+    pub address: String,
     _dirs: TempDir,
 }
 
-async fn fixture(pool: PgPool) -> Fixture {
+pub async fn fixture(pool: PgPool) -> Fixture {
     let dirs = tempfile::tempdir().expect("temp dir");
     let config = Arc::new(ConfigStore::open(dirs.path()).expect("config"));
     let mut server = (*config.server()).clone();

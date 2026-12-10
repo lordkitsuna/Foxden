@@ -5499,3 +5499,21 @@ commit hashes here; `git log --oneline` has them.
   typed; `4.0` read as whole), hidden `shown` markers so a save only
   changes the settings the form drew, a refused save answered 422 with
   the typed values; save answers are `no-store`.
+
+## P19.2g: an example plugin
+
+- `examples/notifier` (crate `example-notifier`, a workspace member with
+  its own layer row and no internal dependencies): registers with a
+  settings schema (chat webhook URL, event types, prefix), opens the
+  feed before reading its settings (so no change slips between),
+  re-reads them on its own `PluginConfigurationChanged` and on
+  `Missed`, pauses and resumes on its own `PluginDisabled` and
+  `PluginEnabled` (from the event, not a re-read that could race),
+  resumes the feed with `Instance`/`After` (moved only by handled
+  events, so a drop mid-replay loses nothing), retries registration and
+  the feed with a doubling wait (gives up on a 4xx), sends its key in
+  the `Authorization` header (not the URL), skips a message that is not
+  JSON, and posts `{"text": ...}` to the webhook (WSS through rustls). jf-server's `example_plugin` test runs it against a live
+  server (the `web_socket` fixture, now shared). `docs/plugins.md`
+  gains "Writing a plugin". P19.2 (plugins as separate processes) is
+  complete.

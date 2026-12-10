@@ -1,0 +1,24 @@
+[package]
+name = "example-notifier"
+description = "An example plugin (ADR 0061): posts server events to a chat webhook."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow = { workspace = true }
+futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }
+reqwest = { workspace = true }
+rustls = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true }
+tokio-tungstenite = { version = "0.29.0", features = ["rustls-tls-native-roots"] }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
