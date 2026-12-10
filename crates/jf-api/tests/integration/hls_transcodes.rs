@@ -113,7 +113,7 @@ fn files_of(folder: &Path, stem: &str) -> usize {
         .unwrap_or(0)
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn segments_in_order_and_after_a_seek(pool: PgPool) {
     let Some(f) = common::fixture_with_real_ffmpeg(pool).await else {
         return;
@@ -171,7 +171,7 @@ async fn segments_in_order_and_after_a_seek(pool: PgPool) {
     assert_eq!(files_of(&folder, &stem), 0, "the playback's files are gone");
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn an_unpinged_playback_times_out(pool: PgPool) {
     let Some(f) = common::fixture_with_real_ffmpeg(pool).await else {
         return;
@@ -214,7 +214,7 @@ fn live_urls(f: &Fixture, text: &str) -> Vec<String> {
     urls
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn live_playlists_and_their_segments(pool: PgPool) {
     let Some(f) = common::fixture_with_real_ffmpeg(pool).await else {
         return;
@@ -273,7 +273,7 @@ async fn live_playlists_and_their_segments(pool: PgPool) {
     assert!(f.transcodes.active_jobs().is_empty());
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn legacy_routes_stay_in_the_transcode_folder(pool: PgPool) {
     let f = common::fixture(pool).await;
     let id = f.heat.id;
@@ -396,7 +396,7 @@ fn decode_problems(bytes: &[u8], folder: &Path) -> (String, Vec<String>) {
     (errors, gaps)
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn presets_change_at_segment_boundaries(pool: PgPool) {
     let Some(f) = common::fixture_with_real_ffmpeg(pool).await else {
         return;
@@ -501,7 +501,7 @@ fn parallel_options() -> TranscodingOptions {
     }
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn segment_parallel_workers_make_one_continuous_stream(pool: PgPool) {
     let Some(f) = common::fixture_with_real_ffmpeg(pool).await else {
         return;
@@ -547,7 +547,7 @@ async fn segment_parallel_workers_make_one_continuous_stream(pool: PgPool) {
     assert!(gaps.is_empty(), "no gap where chunks meet: {gaps:?}");
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn a_segment_parallel_group_restarts_at_a_far_seek(pool: PgPool) {
     let Some(f) = common::fixture_with_real_ffmpeg(pool).await else {
         return;

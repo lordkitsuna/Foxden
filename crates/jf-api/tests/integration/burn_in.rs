@@ -152,7 +152,7 @@ fn logged_commands(f: &Fixture) -> String {
     text
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn picture_subtitles_are_burnt_in(pool: PgPool) {
     let Some(f) = common::fixture_with_real_ffmpeg(pool).await else {
         return;
@@ -246,7 +246,7 @@ fn with_font(folder: &Path, font: &[u8]) -> PathBuf {
     path
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn embedded_text_subtitles_are_burnt_in_with_their_fonts(pool: PgPool) {
     let Some(f) = common::fixture_with_real_ffmpeg(pool).await else {
         return;
@@ -296,7 +296,7 @@ async fn embedded_text_subtitles_are_burnt_in_with_their_fonts(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn sidecar_text_subtitles_keep_their_character_set(pool: PgPool) {
     let Some(f) = common::fixture_with_real_ffmpeg(pool).await else {
         return;

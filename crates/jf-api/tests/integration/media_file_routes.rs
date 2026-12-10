@@ -85,7 +85,7 @@ async fn heat_at(f: &Fixture, folder: &TempDir, name: &str) -> Item {
     heat
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn original_file(pool: PgPool) {
     let f = common::fixture(pool).await;
     let folder = tempfile::tempdir().expect("folder");
@@ -134,7 +134,7 @@ async fn original_file(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn downloads(pool: PgPool) {
     let f = common::fixture(pool).await;
     let folder = tempfile::tempdir().expect("folder");
@@ -224,7 +224,7 @@ async fn song(f: &Fixture, folder: &TempDir) -> Item {
     song
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn universal_audio(pool: PgPool) {
     let f = common::fixture(pool).await;
     let folder = tempfile::tempdir().expect("folder");

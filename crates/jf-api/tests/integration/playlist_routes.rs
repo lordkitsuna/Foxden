@@ -87,7 +87,7 @@ fn status(result: &(StatusCode, String)) -> StatusCode {
     result.0
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn create_and_read(pool: PgPool) {
     let f = common::fixture(pool).await;
     let music = with_music(&f).await;
@@ -168,7 +168,7 @@ async fn create_and_read(pool: PgPool) {
     assert_eq!(stored(&f, films).await.media_type, Some(MediaType::Video));
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn creation_checks(pool: PgPool) {
     let f = common::fixture(pool).await;
     let music = with_music(&f).await;
@@ -213,7 +213,7 @@ async fn creation_checks(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn sharing(pool: PgPool) {
     let f = common::fixture(pool).await;
     let mix = create(&f, "admin-token", &json!({"Name": "Mix"})).await;
@@ -280,7 +280,7 @@ async fn sharing(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn updates(pool: PgPool) {
     let f = common::fixture(pool).await;
     let music = with_music(&f).await;

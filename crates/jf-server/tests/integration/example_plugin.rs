@@ -74,7 +74,7 @@ async fn next(received: &mut mpsc::UnboundedReceiver<String>) -> String {
         .expect("the receiver runs")
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn the_example_notifier_posts_the_events_it_is_set_to(pool: PgPool) {
     let f = web_socket::fixture(pool).await;
     f.state

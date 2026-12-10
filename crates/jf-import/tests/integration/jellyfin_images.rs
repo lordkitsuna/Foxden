@@ -44,7 +44,7 @@ async fn import(database: &Database, program_data: &Path, folder: &Path) -> Jell
     import
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn metadata_images_are_copied_into_ours(pool: PgPool) {
     let database = Database::from_pool(pool).await.expect("migrates");
     let folder = tempfile::tempdir().expect("a folder");
@@ -78,7 +78,7 @@ async fn metadata_images_are_copied_into_ours(pool: PgPool) {
     assert_eq!((heat.images[0].width, heat.images[0].height), (160, 90));
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn folder_artwork_and_remote_images_stay(pool: PgPool) {
     let database = Database::from_pool(pool).await.expect("migrates");
     let installation = tempfile::tempdir().expect("a folder");
@@ -136,7 +136,7 @@ async fn folder_artwork_and_remote_images_stay(pool: PgPool) {
     assert_eq!(logo.path, "https://image.example/heat-logo.png");
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn trickplay_sheets_follow_the_item(pool: PgPool) {
     let database = Database::from_pool(pool).await.expect("migrates");
     let installation = tempfile::tempdir().expect("a folder");
@@ -184,7 +184,7 @@ async fn trickplay_sheets_follow_the_item(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn chapter_pictures_follow_the_item(pool: PgPool) {
     let database = Database::from_pool(pool).await.expect("migrates");
     let installation = tempfile::tempdir().expect("a folder");

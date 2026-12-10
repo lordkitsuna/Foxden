@@ -104,7 +104,7 @@ async fn play(f: &Fixture, episode: &Item, date: &str) {
     assert_eq!(status, StatusCode::OK, "{body}");
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn next_up_follows_what_was_watched(pool: PgPool) {
     let f = common::fixture(pool).await;
     let shows = common::add_library(&f, "Shows", LibraryType::TvShows).await;
@@ -201,7 +201,7 @@ async fn next_up_follows_what_was_watched(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn rewatching_offers_the_episode_after_the_last_played(pool: PgPool) {
     let f = common::fixture(pool).await;
     let shows = common::add_library(&f, "Shows", LibraryType::TvShows).await;
@@ -224,7 +224,7 @@ async fn rewatching_offers_the_episode_after_the_last_played(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn next_up_for_one_series(pool: PgPool) {
     let f = common::fixture(pool).await;
     let shows = common::add_library(&f, "Shows", LibraryType::TvShows).await;
@@ -254,7 +254,7 @@ async fn next_up_for_one_series(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn upcoming_from_yesterday(pool: PgPool) {
     let f = common::fixture(pool).await;
     let shows = common::add_library(&f, "Shows", LibraryType::TvShows).await;
@@ -302,7 +302,7 @@ async fn set_hidden(f: &Fixture, method: Method, item: &Item) -> StatusCode {
     common::send(f, method, "admin-token", &uri, None).await.0
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn dropped_series_stay_out_until_played_again(pool: PgPool) {
     let f = common::fixture(pool).await;
     let shows = common::add_library(&f, "Shows", LibraryType::TvShows).await;
@@ -396,7 +396,7 @@ async fn dropped_series_stay_out_until_played_again(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn hidden_items_switched_off(pool: PgPool) {
     let mut f = common::fixture(pool).await;
     let dirs = tempfile::tempdir().expect("config");

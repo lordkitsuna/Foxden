@@ -79,7 +79,7 @@ fn upload_body(language: &str, format: &str) -> serde_json::Value {
     })
 }
 
-#[sqlx::test]
+#[jf_test_database::test]
 async fn upload_and_delete(pool: PgPool) {
     let f = common::fixture(pool).await;
     let folder = heat_with_sidecar(&f).await;
@@ -178,7 +178,7 @@ async fn upload_and_delete(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[jf_test_database::test]
 async fn upload_errors(pool: PgPool) {
     let f = common::fixture(pool).await;
     let _folder = heat_with_sidecar(&f).await;

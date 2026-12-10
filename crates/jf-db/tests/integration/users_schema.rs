@@ -16,7 +16,7 @@ async fn insert_user(pool: &PgPool, username: &str) -> sqlx::Result<Uuid> {
     Ok(id)
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn new_users_get_jellyfin_defaults(pool: PgPool) -> sqlx::Result<()> {
     let id = insert_user(&pool, "alice").await?;
     let (mode, sync_play, hide_played, internal_id): (String, String, bool, i64) = sqlx::query_as(
@@ -33,7 +33,7 @@ async fn new_users_get_jellyfin_defaults(pool: PgPool) -> sqlx::Result<()> {
     Ok(())
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn usernames_are_unique_ignoring_case(pool: PgPool) -> sqlx::Result<()> {
     insert_user(&pool, "Alice").await?;
     let duplicate = insert_user(&pool, "aLICE").await;
@@ -41,7 +41,7 @@ async fn usernames_are_unique_ignoring_case(pool: PgPool) -> sqlx::Result<()> {
     Ok(())
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn permission_defaults_and_preferences_cascade(pool: PgPool) -> sqlx::Result<()> {
     let id = insert_user(&pool, "bob").await?;
     // Permissions are columns with Jellyfin's defaults.
@@ -92,7 +92,7 @@ async fn permission_defaults_and_preferences_cascade(pool: PgPool) -> sqlx::Resu
     Ok(())
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn access_schedule_hours_are_bounded(pool: PgPool) -> sqlx::Result<()> {
     let id = insert_user(&pool, "carol").await?;
     let insert = |hour: f64| {
@@ -111,7 +111,7 @@ async fn access_schedule_hours_are_bounded(pool: PgPool) -> sqlx::Result<()> {
 
 /// M1 review, D: only a hash of each device token is stored, and lookups
 /// work by token.
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn device_tokens_are_stored_hashed(pool: PgPool) -> Result<(), jf_db::Error> {
     let database = jf_db::Database::from_pool(pool.clone()).await?;
     let id = Uuid::new_v4();

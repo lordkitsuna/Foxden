@@ -51,7 +51,7 @@ impl Fixture {
     }
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn added_libraries_get_clean_numbered_names(pool: PgPool) {
     let fixture = Fixture::new(pool).await;
     let folders = fixture.folders();
@@ -107,7 +107,7 @@ async fn added_libraries_get_clean_numbered_names(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn adding_checks_names_and_folders(pool: PgPool) {
     let fixture = Fixture::new(pool).await;
     let folders = fixture.folders();
@@ -128,7 +128,7 @@ async fn adding_checks_names_and_folders(pool: PgPool) {
     assert!(folders.list().await.unwrap().is_empty(), "nothing added");
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn rename_and_remove(pool: PgPool) {
     let fixture = Fixture::new(pool).await;
     let folders = fixture.folders();
@@ -168,7 +168,7 @@ async fn rename_and_remove(pool: PgPool) {
     assert!(matches!(again, Err(LibraryError::NotFound(_))), "{again:?}");
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn media_paths(pool: PgPool) {
     let fixture = Fixture::new(pool).await;
     let folders = fixture.folders();

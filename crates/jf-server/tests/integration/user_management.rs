@@ -157,7 +157,7 @@ fn names(users: &Value) -> Vec<&str> {
         .collect()
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn listing_and_reading_users(pool: PgPool) {
     let fixture = fixture(pool).await;
     let all = json(send(&fixture, "GET", "/Users", Some("erin-a"), None).await).await;
@@ -228,7 +228,7 @@ async fn listing_and_reading_users(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn creating_and_deleting_users(pool: PgPool) {
     let fixture = fixture(pool).await;
     let body = json!({"Name": "newbie", "Password": "pw"});
@@ -310,7 +310,7 @@ async fn creating_and_deleting_users(pool: PgPool) {
     assert_eq!(text(only).await, "Error processing request.");
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn policy_updates(pool: PgPool) {
     let fixture = fixture(pool).await;
     let admin_policy = format!("/Users/{}/Policy", fixture.admin);
@@ -412,7 +412,7 @@ async fn policy_updates(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn passwords(pool: PgPool) {
     let fixture = fixture(pool).await;
     let wrong = send(
@@ -560,7 +560,7 @@ async fn passwords(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn configuration_and_rename(pool: PgPool) {
     let fixture = fixture(pool).await;
     let mut me = json(send(&fixture, "GET", "/Users/Me", Some("erin-a"), None).await).await;

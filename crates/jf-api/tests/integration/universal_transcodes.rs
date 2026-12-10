@@ -119,7 +119,7 @@ fn probe(bytes: &[u8], folder: &Path, name: &str) -> String {
     lines.join(" ")
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn universal_transcodes(pool: PgPool) {
     let Some(f) = common::fixture_with_real_ffmpeg(pool).await else {
         return;

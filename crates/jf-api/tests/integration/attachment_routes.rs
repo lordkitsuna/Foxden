@@ -69,7 +69,7 @@ async fn fetch(f: &common::Fixture, uri: &str) -> (StatusCode, String, Vec<u8>) 
     (status, content_type, bytes.to_vec())
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn attached_fonts_are_served(pool: PgPool) {
     let Some(f) = common::fixture_with_real_ffmpeg(pool).await else {
         return;

@@ -80,7 +80,7 @@ async fn chapters(f: &Fixture) -> Vec<Value> {
     dto["Chapters"].as_array().expect("chapters").clone()
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn the_task_takes_keeps_and_drops_pictures(pool: PgPool) {
     let Some(f) = common::fixture_with_real_ffmpeg(pool).await else {
         return;
@@ -186,7 +186,7 @@ async fn the_task_takes_keeps_and_drops_pictures(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn a_failed_video_is_recorded_and_skipped(pool: PgPool) {
     let Some(f) = common::fixture_with_real_ffmpeg(pool).await else {
         return;

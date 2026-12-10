@@ -19,7 +19,7 @@ fn keyframes(ticks: Vec<i64>) -> Option<KeyframeData> {
     KeyframeData::new(120_000_000, ticks)
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn keyframes_round_trip_and_get_replaced(pool: PgPool) {
     let database = Database::from_pool(pool).await.expect("migrations apply");
     let heat = movie("/movies/Heat.mkv");

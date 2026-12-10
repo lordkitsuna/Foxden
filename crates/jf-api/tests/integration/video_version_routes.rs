@@ -8,7 +8,7 @@ use serde_json::Value;
 use serde_json::json;
 use sqlx::PgPool;
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn additional_parts_are_always_empty(pool: PgPool) {
     let f = common::fixture(pool).await;
     let empty = json!({"Items": [], "TotalRecordCount": 0, "StartIndex": 0});
@@ -46,7 +46,7 @@ async fn additional_parts_are_always_empty(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn alternate_sources_have_nothing_to_delete(pool: PgPool) {
     let f = common::fixture(pool).await;
     let delete = |token: &'static str, id: String| {
@@ -77,7 +77,7 @@ async fn alternate_sources_have_nothing_to_delete(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn merging_is_refused(pool: PgPool) {
     let f = common::fixture(pool).await;
     let uri = format!("/Videos/MergeVersions?ids={},{}", f.heat.id, f.alien.id);

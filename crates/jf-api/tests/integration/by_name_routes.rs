@@ -84,7 +84,7 @@ async fn music_library(f: &Fixture) -> String {
         .to_owned()
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn genres_and_studios_of_visible_items(pool: PgPool) {
     let f = common::fixture(pool).await;
     with_names(&f).await;
@@ -147,7 +147,7 @@ async fn genres_and_studios_of_visible_items(pool: PgPool) {
     assert!(common::names(&common::list(&f, "erin-token", "/Studios").await).is_empty());
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn favourite_genres(pool: PgPool) {
     let f = common::fixture(pool).await;
     with_names(&f).await;
@@ -164,7 +164,7 @@ async fn favourite_genres(pool: PgPool) {
     assert_eq!(common::names(&favorites), ["Horror"]);
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn people_by_credit(pool: PgPool) {
     let f = common::fixture(pool).await;
     with_names(&f).await;
@@ -189,7 +189,7 @@ async fn people_by_credit(pool: PgPool) {
     assert_eq!(common::names(&one), ["Al Pacino"]);
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn one_by_name_item(pool: PgPool) {
     let f = common::fixture(pool).await;
     with_names(&f).await;
@@ -220,7 +220,7 @@ async fn one_by_name_item(pool: PgPool) {
     assert_eq!(slug["Name"], "Rock/Pop", "a slug's - read as /");
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn artists_and_album_artists(pool: PgPool) {
     let f = common::fixture(pool).await;
     with_names(&f).await;

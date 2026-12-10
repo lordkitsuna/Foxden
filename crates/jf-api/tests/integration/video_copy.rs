@@ -76,7 +76,7 @@ async fn decide(f: &Fixture, query: &str) -> (String, String) {
     )
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn the_video_is_copied(pool: PgPool) {
     let f = common::fixture(pool).await;
     hevc_heat(&f).await;
@@ -107,7 +107,7 @@ async fn the_video_is_copied(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn switched_off(pool: PgPool) {
     let mut f = common::fixture(pool).await;
     hevc_heat(&f).await;

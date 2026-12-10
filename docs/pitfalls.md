@@ -188,10 +188,25 @@ details belong in `docs/wire-format.md`, decisions in `docs/decisions/`.
   cloud cluster used C, the laptop's Podman image `en_US.utf8`, which
   puts `crime` before `Crime`.
 
+## Database tests: `#[jf_test_database::test]`, not `#[sqlx::test]`
+
+`#[sqlx::test]` migrates a new database for every test and draws every
+test's connections from one 20-connection pool per test program, with a
+30-second acquire timeout. With 16 tests at once the setups queued and
+tests failed with `PoolTimedOut` (jf-server worst: about 23 s a test
+that takes 1 s alone). `#[jf_test_database::test]` on
+`async fn name(pool: PgPool)` migrates once into
+`jf_test_template_<migrations hash>` (under an advisory lock), copies it
+per test (`CREATE DATABASE ... TEMPLATE`), gives each test its own pool
+of 5, and drops the database afterwards, also after a panic. A new
+migration makes a new template; older ones, and databases of test
+processes that died on this machine, are dropped the next time a
+template is made. jf-server's tests went from about 90 s to 23 s.
+
 ## Counting SQL statements in tests
 
 `tests/integration/common/query_counter.rs::count_queries` counts sqlx's
-`sqlx::query` tracing events. It relies on `#[sqlx::test]`'s
+`sqlx::query` tracing events. It relies on `#[jf_test_database::test]`'s
 current-thread runtime (a thread-local subscriber); a multi-thread
 runtime would miss statements run on other workers. Compare a request
 before and after doubling the data, not a page of 1 against a page of

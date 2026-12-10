@@ -82,7 +82,7 @@ async fn heat_on_disk(f: &Fixture, folder: &TempDir) -> Item {
     heat
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn static_video(pool: PgPool) {
     let f = common::fixture(pool).await;
     let folder = tempfile::tempdir().expect("folder");
@@ -153,7 +153,7 @@ async fn static_video(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn access(pool: PgPool) {
     let f = common::fixture(pool).await;
     let folder = tempfile::tempdir().expect("folder");
@@ -179,7 +179,7 @@ async fn access(pool: PgPool) {
     assert_eq!(erin.status, StatusCode::NOT_FOUND, "not in her libraries");
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn refusals(pool: PgPool) {
     let f = common::fixture(pool).await;
     let folder = tempfile::tempdir().expect("folder");
@@ -229,7 +229,7 @@ async fn refusals(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn static_audio(pool: PgPool) {
     let f = common::fixture(pool).await;
     let folder = tempfile::tempdir().expect("folder");

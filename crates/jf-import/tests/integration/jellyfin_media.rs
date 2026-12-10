@@ -45,7 +45,7 @@ async fn import(database: &Database, program_data: &Path, folder: &Path) -> Jell
     import
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn streams_chapters_and_attachments_are_kept(pool: PgPool) {
     let database = Database::from_pool(pool).await.expect("migrates");
     let folder = tempfile::tempdir().expect("a folder");
@@ -83,7 +83,7 @@ async fn streams_chapters_and_attachments_are_kept(pool: PgPool) {
 
 /// A scan reuses stored facts when size, modification time and sidecars
 /// match, so the import records them as a scan does.
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn file_facts_match_the_files(pool: PgPool) {
     let database = Database::from_pool(pool).await.expect("migrates");
     let folder = tempfile::tempdir().expect("a folder");
@@ -109,7 +109,7 @@ async fn file_facts_match_the_files(pool: PgPool) {
     assert!(sintel.has_subtitles);
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn keyframes_segments_and_trickplay_are_kept(pool: PgPool) {
     let database = Database::from_pool(pool).await.expect("migrates");
     let installation = tempfile::tempdir().expect("a folder");

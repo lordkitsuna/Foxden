@@ -100,7 +100,7 @@ async fn json(response: Response) -> Value {
     serde_json::from_slice(&bytes).expect("JSON")
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn login_then_use_the_token(pool: PgPool) {
     let fixture = fixture(pool).await;
     let response = send(
@@ -178,7 +178,7 @@ async fn login_then_use_the_token(pool: PgPool) {
     assert_eq!(devices, 1);
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn failures_map_to_jellyfin_statuses(pool: PgPool) {
     let fixture = fixture(pool).await;
     let wrong = send(
@@ -254,7 +254,7 @@ async fn failures_map_to_jellyfin_statuses(pool: PgPool) {
 
 /// M1 review, C: three free failures per address, then a wait that refuses
 /// even the right password with 429 and `Retry-After`.
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn repeated_failures_are_throttled(pool: PgPool) {
     let fixture = fixture(pool).await;
     for _ in 0..3 {

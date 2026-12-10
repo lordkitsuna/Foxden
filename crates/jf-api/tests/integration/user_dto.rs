@@ -7,7 +7,7 @@ use jf_model::generated::objects::CastReceiverApplication;
 use serde_json::Value;
 use sqlx::PgPool;
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn builds_the_dto_like_get_user_dto(pool: PgPool) {
     let database = Database::from_pool(pool.clone()).await.expect("database");
     let first = jf_auth::ensure_first_user(&database, Some("erin"))

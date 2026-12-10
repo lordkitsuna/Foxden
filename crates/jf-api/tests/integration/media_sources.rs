@@ -87,7 +87,7 @@ async fn heat_dto(f: &Fixture) -> Value {
     serde_json::from_str(&body).expect("JSON")
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn media_fields(pool: PgPool) {
     let f = common::fixture(pool).await;
     probed_heat(&f).await;
@@ -139,7 +139,7 @@ async fn media_fields(pool: PgPool) {
     assert_eq!(&page["Items"][0]["MediaStreams"], streams, "lists too");
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn user_preferences_pick_tracks(pool: PgPool) {
     let f = common::fixture(pool).await;
     probed_heat(&f).await;
@@ -163,7 +163,7 @@ async fn user_preferences_pick_tracks(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn chapter_pictures(pool: PgPool) {
     let f = common::fixture(pool).await;
     probed_heat(&f).await;

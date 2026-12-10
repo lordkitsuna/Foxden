@@ -45,7 +45,7 @@ async fn database(pool: PgPool) -> Database {
         .expect("migrations apply to the test database")
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn every_field_round_trips(pool: PgPool) {
     let db = database(pool).await;
     let items = db.items();
@@ -133,7 +133,7 @@ async fn every_field_round_trips(pool: PgPool) {
     assert_eq!(items.get(track.id).await.unwrap(), Some(track));
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn saving_again_updates_and_drops_side_rows(pool: PgPool) {
     let db = database(pool).await;
     let items = db.items();
@@ -155,7 +155,7 @@ async fn saving_again_updates_and_drops_side_rows(pool: PgPool) {
     assert_eq!(stored.file, None);
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn ancestors_are_ordered_and_replaced(pool: PgPool) {
     let db = database(pool).await;
     let items = db.items();
@@ -187,7 +187,7 @@ async fn ancestors_are_ordered_and_replaced(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn delete_reports_whether_the_item_existed(pool: PgPool) {
     let db = database(pool).await;
     let items = db.items();

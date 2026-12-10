@@ -21,7 +21,7 @@ fn registration(id: Uuid, name: &str, version: &str) -> PluginRegistration {
     }
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn register_again_keeps_configuration_image_and_state(pool: PgPool) {
     let database = Database::from_pool(pool).await.expect("database");
     let plugins = database.plugins();

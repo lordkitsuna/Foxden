@@ -10,7 +10,7 @@ use jf_core::ImageType;
 use serde_json::Value;
 use sqlx::PgPool;
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn there_are_no_remote_images_or_providers(pool: PgPool) {
     let f = common::fixture(pool).await;
     let heat = f.bluey.id;
@@ -69,7 +69,7 @@ async fn png_server() -> String {
     format!("http://{address}")
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn a_download_becomes_the_items_image(pool: PgPool) {
     let f = common::fixture(pool).await;
     let base = png_server().await;

@@ -76,7 +76,7 @@ async fn layers(f: &Fixture, session: &str) -> Value {
     records["Items"][0]["Layers"].clone()
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn the_peak_counts(pool: PgPool) {
     let f = common::fixture(pool).await;
     bursty_heat(&f, Some(12_000_000)).await;
@@ -93,7 +93,7 @@ async fn the_peak_counts(pool: PgPool) {
     assert_eq!(layers(&f, session).await, json!(["PeakBitrate"]));
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn without_a_peak(pool: PgPool) {
     let f = common::fixture(pool).await;
     bursty_heat(&f, None).await;
@@ -106,7 +106,7 @@ async fn without_a_peak(pool: PgPool) {
     assert_eq!(layers(&f, session).await, json!([]));
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn switched_off(pool: PgPool) {
     let mut f = common::fixture(pool).await;
     bursty_heat(&f, Some(12_000_000)).await;

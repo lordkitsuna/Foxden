@@ -150,7 +150,7 @@ fn device_ids(result: &Value) -> Vec<&str> {
         .collect()
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn listing_and_reading_devices(pool: PgPool) {
     let fixture = fixture(pool).await;
     login_erin(&fixture).await;
@@ -249,7 +249,7 @@ async fn listing_and_reading_devices(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn options_and_deleting(pool: PgPool) {
     let fixture = fixture(pool).await;
     let erin = login_erin(&fixture).await;
@@ -372,7 +372,7 @@ async fn options_and_deleting(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn api_keys(pool: PgPool) {
     let fixture = fixture(pool).await;
     assert_eq!(

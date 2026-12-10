@@ -12,7 +12,7 @@ fn json_of(body: &str) -> Value {
     serde_json::from_str(body).expect("JSON")
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn the_server_configuration_is_replaced_whole(pool: PgPool) {
     let f = common::fixture(pool).await;
     let (status, body) = common::get(&f, "erin-token", "/System/Configuration").await;
@@ -50,7 +50,7 @@ async fn the_server_configuration_is_replaced_whole(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn named_configurations(pool: PgPool) {
     let f = common::fixture(pool).await;
     let (status, body) = common::get(&f, "erin-token", "/System/Configuration/encoding").await;
@@ -128,7 +128,7 @@ async fn named_configurations(pool: PgPool) {
     assert_eq!(status, StatusCode::BAD_REQUEST, "does not fit the type");
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn branding_keeps_the_uploaded_splashscreen(pool: PgPool) {
     let f = common::fixture(pool).await;
     let mut branding = (*f.config.branding()).clone();

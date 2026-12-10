@@ -70,7 +70,7 @@ fn video_properties(bytes: &[u8], folder: &Path) -> String {
     text.lines().next().unwrap_or_default().to_owned()
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn hdr10_becomes_sdr_for_an_sdr_client(pool: PgPool) {
     let Some(f) = common::fixture_with_real_ffmpeg(pool).await else {
         return;

@@ -53,7 +53,7 @@ fn of_type<'a>(events: &'a [Value], kind: &str) -> Vec<&'a Value> {
         .collect()
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn sign_ins_and_users_are_published(pool: PgPool) {
     let f = common::fixture(pool.clone()).await;
     // The fixture's users name no real provider; logins need it.
@@ -111,7 +111,7 @@ async fn sign_ins_and_users_are_published(pool: PgPool) {
     assert_eq!(numbers, expected, "numbered in order from 1");
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn playback_and_user_data_are_published(pool: PgPool) {
     let f = common::fixture(pool).await;
     let heat = f.heat.id.as_uuid().simple().to_string();
@@ -162,7 +162,7 @@ async fn playback_and_user_data_are_published(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn edits_and_logouts_are_published(pool: PgPool) {
     let f = common::fixture(pool).await;
     let heat = f.heat.id.as_uuid().simple().to_string();

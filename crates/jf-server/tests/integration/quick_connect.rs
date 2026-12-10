@@ -131,7 +131,7 @@ async fn json(response: Response) -> Value {
     serde_json::from_str(&text(response).await).expect("JSON")
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn a_device_logs_in_with_an_authorized_code(pool: PgPool) {
     let fixture = fixture(pool).await;
     assert_eq!(
@@ -261,7 +261,7 @@ async fn a_device_logs_in_with_an_authorized_code(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn disabled_quick_connect(pool: PgPool) {
     let fixture = fixture(pool).await;
     let mut server = (*fixture.config.server()).clone();
@@ -293,7 +293,7 @@ async fn disabled_quick_connect(pool: PgPool) {
 }
 
 /// M1 review, G: a disabled user cannot be authorized.
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn disabled_users_are_refused(pool: PgPool) {
     let fixture = fixture(pool.clone()).await;
     let request = json(send(&fixture, "POST", "/QuickConnect/Initiate", TV, None).await).await;

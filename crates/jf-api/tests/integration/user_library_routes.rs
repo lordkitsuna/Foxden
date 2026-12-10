@@ -64,7 +64,7 @@ fn names(dtos: &Value) -> Vec<&str> {
         .collect()
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn an_item_has_every_field(pool: PgPool) {
     let f = common::fixture(pool).await;
     let uri = format!("/Items/{}", f.heat.id);
@@ -101,7 +101,7 @@ async fn an_item_has_every_field(pool: PgPool) {
     assert_eq!(status, StatusCode::BAD_REQUEST, "not a GUID");
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn the_root_folder_and_the_empty_id(pool: PgPool) {
     let f = common::fixture(pool).await;
     let root = ok::<BaseItemDto>(&f, Method::GET, "erin-token", "/Items/Root").await;
@@ -127,7 +127,7 @@ async fn the_root_folder_and_the_empty_id(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn trailers_and_special_features(pool: PgPool) {
     let f = common::fixture(pool).await;
     add_extras(&f).await;
@@ -151,7 +151,7 @@ async fn trailers_and_special_features(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn favourites_and_likes(pool: PgPool) {
     let f = common::fixture(pool).await;
     let favorite = format!("/UserFavoriteItems/{}", f.bluey.id);

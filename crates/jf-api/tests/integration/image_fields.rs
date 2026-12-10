@@ -50,7 +50,7 @@ async fn dto(f: &Fixture, item: &Item, query: &str) -> Value {
     result["Items"][0].clone()
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn own_images(pool: PgPool) {
     let f = common::fixture(pool).await;
     let mut poster = image(ImageType::Primary, "/movies/poster.jpg", 1);
@@ -90,7 +90,7 @@ async fn own_images(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn episodes_inherit_from_season_and_series(pool: PgPool) {
     let f = common::fixture(pool).await;
     let (series, episodes) = common::add_show(&f).await;
@@ -165,7 +165,7 @@ async fn episodes_inherit_from_season_and_series(pool: PgPool) {
     assert!(without_images.get("ParentLogoItemId").is_none());
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn songs_use_album_and_artist(pool: PgPool) {
     let f = common::fixture(pool).await;
     let music = common::add_library(&f, "Music", LibraryType::Music).await;
@@ -205,7 +205,7 @@ async fn songs_use_album_and_artist(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn libraries_owners_and_where_inheriting_stops(pool: PgPool) {
     let f = common::fixture(pool).await;
     let kids = with_images(
@@ -257,7 +257,7 @@ async fn libraries_owners_and_where_inheriting_stops(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn primary_image_aspect_ratio(pool: PgPool) {
     let f = common::fixture(pool).await;
     let ratio = |dto: &Value| dto["PrimaryImageAspectRatio"].as_f64();
@@ -311,7 +311,7 @@ async fn primary_image_aspect_ratio(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn people_photos(pool: PgPool) {
     let f = common::fixture(pool).await;
     let credit = |name: &str| jf_core::ItemPerson {

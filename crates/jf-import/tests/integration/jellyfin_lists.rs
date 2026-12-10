@@ -73,7 +73,7 @@ async fn user_data(
         .expect("imported")
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn played_state_positions_and_ratings_carry_over(pool: PgPool) {
     let database = Database::from_pool(pool).await.expect("migrates");
     let folder = tempfile::tempdir().expect("a folder");
@@ -96,7 +96,7 @@ async fn played_state_positions_and_ratings_carry_over(pool: PgPool) {
     assert_eq!(rows, 7, "one row per user and item, not per key");
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn detached_user_data_is_reattached_by_key(pool: PgPool) {
     let database = Database::from_pool(pool).await.expect("migrates");
     let installation = tempfile::tempdir().expect("a folder");
@@ -139,7 +139,7 @@ async fn detached_user_data_is_reattached_by_key(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn playlists_and_collections_keep_members_and_shares(pool: PgPool) {
     let database = Database::from_pool(pool).await.expect("migrates");
     let folder = tempfile::tempdir().expect("a folder");

@@ -6,7 +6,7 @@ use jf_db::Database;
 use sqlx::PgPool;
 use uuid::Uuid;
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn access_has_defaults_permissions_and_schedules(pool: PgPool) {
     let database = Database::from_pool(pool.clone()).await.expect("database");
     let user = Uuid::new_v4();

@@ -62,7 +62,7 @@ async fn no_content(f: &Fixture, method: Method, token: &str, uri: &str) {
     assert_eq!(status, StatusCode::NO_CONTENT, "{uri}: {body}");
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn list_add_remove_move(pool: PgPool) {
     let f = common::fixture(pool).await;
     let mix = create(&f, "admin-token", &[&f.heat, &f.alien]).await;
@@ -113,7 +113,7 @@ async fn list_add_remove_move(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn shared_users_see_what_they_may(pool: PgPool) {
     let f = common::fixture(pool).await;
     let mix = create(&f, "admin-token", &[&f.heat, &f.bluey, &f.alien]).await;

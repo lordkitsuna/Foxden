@@ -52,7 +52,7 @@ fn media(kind: ItemKind, path: &str, name: &str, parent: &Item, days_ago: i64) -
     media
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn movies_newest_first_without_played(pool: PgPool) {
     let f = common::fixture(pool).await;
     let items = f.database.items();
@@ -122,7 +122,7 @@ async fn movies_newest_first_without_played(pool: PgPool) {
     assert_eq!(status, StatusCode::NOT_FOUND, "no user");
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn episodes_group_by_series(pool: PgPool) {
     let f = common::fixture(pool).await;
     let shows = common::add_library(&f, "Shows", LibraryType::TvShows).await;
@@ -187,7 +187,7 @@ async fn episodes_group_by_series(pool: PgPool) {
     assert_eq!(groups.len(), 2, "two series");
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn songs_group_by_album(pool: PgPool) {
     let f = common::fixture(pool).await;
     let music = common::add_library(&f, "Music", LibraryType::Music).await;
@@ -247,7 +247,7 @@ async fn songs_group_by_album(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn a_busy_series_does_not_crowd_out_the_others(pool: PgPool) {
     let f = common::fixture(pool).await;
     let shows = common::add_library(&f, "Shows", LibraryType::TvShows).await;

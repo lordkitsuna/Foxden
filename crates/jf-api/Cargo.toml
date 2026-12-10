@@ -46,6 +46,7 @@ zip = { workspace = true }
 zstd = { workspace = true }
 
 [dev-dependencies]
+jf-test-database = { path = "../jf-test-database" }
 base64 = { workspace = true }
 image = { workspace = true }
 sqlx = { workspace = true }

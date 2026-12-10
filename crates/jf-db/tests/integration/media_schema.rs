@@ -27,7 +27,7 @@ async fn insert_user(pool: &PgPool) -> sqlx::Result<Uuid> {
     Ok(id)
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn user_data_key_defaults_to_the_item_id(pool: PgPool) -> sqlx::Result<()> {
     let plain = insert_movie(&pool, None).await?;
     let keyed = insert_movie(&pool, Some("tmdb-949")).await?;
@@ -40,7 +40,7 @@ async fn user_data_key_defaults_to_the_item_id(pool: PgPool) -> sqlx::Result<()>
     Ok(())
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn user_data_survives_item_recreation(pool: PgPool) -> sqlx::Result<()> {
     let user = insert_user(&pool).await?;
     let old = insert_movie(&pool, Some("tmdb-949")).await?;
@@ -70,7 +70,7 @@ async fn user_data_survives_item_recreation(pool: PgPool) -> sqlx::Result<()> {
     Ok(())
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn media_rows_are_checked_and_cascade(pool: PgPool) -> sqlx::Result<()> {
     let movie = insert_movie(&pool, None).await?;
     sqlx::query(

@@ -63,7 +63,7 @@ where
     (status, String::from_utf8(bytes.to_vec()).expect("UTF-8"))
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn unix_socket_serves_http1_and_http2(pool: PgPool) {
     let dir = tempfile::tempdir().expect("temp dir");
     let settings = UnixSocketSettings {
@@ -82,7 +82,7 @@ async fn unix_socket_serves_http1_and_http2(pool: PgPool) {
     }
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn tcp_serves_cleartext_http2(pool: PgPool) {
     let dir = tempfile::tempdir().expect("temp dir");
     let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");

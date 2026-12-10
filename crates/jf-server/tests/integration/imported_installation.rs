@@ -423,7 +423,7 @@ async fn compare(server: &Imported, name: &str) -> Vec<String> {
     found
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn users_get_the_answers_jellyfin_gave(pool: PgPool) {
     let server = imported(pool).await;
     let mut found = compare(&server, "admin").await;
@@ -482,7 +482,7 @@ async fn digest(database: &Database) -> Vec<String> {
     digests
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn a_scan_after_the_import_changes_nothing(pool: PgPool) {
     let server = imported(pool).await;
     let before = digest(&server.database).await;

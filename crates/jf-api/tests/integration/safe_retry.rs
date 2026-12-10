@@ -102,7 +102,7 @@ async fn stop(f: &Fixture, item: &Item, session: &str, position: i64, failed: bo
     assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn a_retry_takes_the_layer_back(pool: PgPool) {
     let f = common::fixture(pool).await;
     remux(&f, &f.heat, "truehd").await;
@@ -143,7 +143,7 @@ async fn a_retry_takes_the_layer_back(pool: PgPool) {
     assert!(decide(&f, &f.heat, "").await.1, "reset");
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn stop_reports(pool: PgPool) {
     let f = common::fixture(pool).await;
     remux(&f, &f.heat, "truehd").await;
@@ -178,7 +178,7 @@ async fn stop_reports(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn faithful_decisions_teach_nothing(pool: PgPool) {
     let f = common::fixture(pool).await;
     remux(&f, &f.heat, "ac3").await;
@@ -189,7 +189,7 @@ async fn faithful_decisions_teach_nothing(pool: PgPool) {
     assert!(learned(&f).await.is_empty(), "no bolder layer to blame");
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn switched_off(pool: PgPool) {
     let mut f = common::fixture(pool).await;
     remux(&f, &f.heat, "truehd").await;
@@ -244,7 +244,7 @@ async fn age(f: &Fixture, interval: &str) {
         .expect("aged");
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn old_decisions_are_not_blamed(pool: PgPool) {
     let f = common::fixture(pool).await;
     remux(&f, &f.heat, "truehd").await;
@@ -263,7 +263,7 @@ async fn old_decisions_are_not_blamed(pool: PgPool) {
     assert_eq!(learned(&f).await.len(), 1, "Failed counts at any age");
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn the_named_session_is_blamed(pool: PgPool) {
     let f = common::fixture(pool).await;
     remux(&f, &f.heat, "truehd").await;
@@ -282,7 +282,7 @@ async fn the_named_session_is_blamed(pool: PgPool) {
     assert_eq!(learned(&f).await.len(), 1, "the earlier session did");
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn direct_stream_off_is_a_retry_too(pool: PgPool) {
     let f = common::fixture(pool).await;
     remux(&f, &f.heat, "truehd").await;

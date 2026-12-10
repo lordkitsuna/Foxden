@@ -155,7 +155,7 @@ async fn status(
     status
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn default_policy(pool: PgPool) {
     let fixture = fixture(pool).await;
     assert_eq!(
@@ -184,7 +184,7 @@ async fn default_policy(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn elevation_and_setup(pool: PgPool) {
     let fixture = fixture(pool).await;
     assert_eq!(
@@ -214,7 +214,7 @@ async fn elevation_and_setup(pool: PgPool) {
     assert_eq!(status(&fixture, "/setup", None, None).await, StatusCode::OK);
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn lan_rules_use_the_client_origin(pool: PgPool) {
     let fixture = fixture(pool).await;
     let lan = Some("192.168.1.20");

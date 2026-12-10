@@ -14,7 +14,7 @@ fn settings(name: &str) -> WebhookSettings {
     }
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn create_list_update_delete(pool: PgPool) {
     let database = Database::from_pool(pool).await.expect("database");
     let webhooks = database.webhooks();

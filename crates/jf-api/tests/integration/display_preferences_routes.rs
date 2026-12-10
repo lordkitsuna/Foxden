@@ -42,7 +42,7 @@ fn update() -> Value {
     })
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn defaults_before_any_update(pool: PgPool) {
     let f = common::fixture(pool).await;
     let dto = preferences(
@@ -87,7 +87,7 @@ async fn defaults_before_any_update(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn updates_are_kept_per_user_view_and_client(pool: PgPool) {
     let f = common::fixture(pool).await;
     let uri = "/DisplayPreferences/usersettings?client=emby";
@@ -144,7 +144,7 @@ async fn updates_are_kept_per_user_view_and_client(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn users_clients_and_bodies_checked(pool: PgPool) {
     let f = common::fixture(pool).await;
     let erin = f.users[1].simple();

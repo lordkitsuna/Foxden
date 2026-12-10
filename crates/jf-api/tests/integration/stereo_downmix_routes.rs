@@ -29,7 +29,7 @@ fn setting(body: &str) -> Value {
     serde_json::from_str(body).expect("JSON")
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn setting_per_device(pool: PgPool) {
     let f = common::fixture(pool).await;
     let (status, body) = common::get(&f, "admin-token", URI).await;
@@ -120,7 +120,7 @@ async fn first_source(f: &Fixture, token: &str) -> Value {
     setting(&body)["MediaSources"][0].clone()
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn decisions(pool: PgPool) {
     let f = common::fixture(pool).await;
     surround_heat(&f).await;
@@ -156,7 +156,7 @@ async fn decisions(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn universal_audio(pool: PgPool) {
     let f = common::fixture(pool).await;
     let folder = tempfile::tempdir().expect("folder");
@@ -209,7 +209,7 @@ async fn universal_audio(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn switched_off(pool: PgPool) {
     let mut f = common::fixture(pool).await;
     surround_heat(&f).await;

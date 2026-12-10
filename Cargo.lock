@@ -2253,6 +2253,7 @@ dependencies = [
  "jf-model",
  "jf-probe",
  "jf-providers",
+ "jf-test-database",
  "reqwest",
  "rustix",
  "rustls",
@@ -2308,6 +2309,7 @@ dependencies = [
  "hex",
  "jf-core",
  "jf-db",
+ "jf-test-database",
  "pbkdf2",
  "sha1 0.11.0",
  "sha2 0.11.1",
@@ -2339,6 +2341,7 @@ dependencies = [
  "chrono",
  "futures-util",
  "jf-core",
+ "jf-test-database",
  "serde_json",
  "sha2 0.11.1",
  "sqlx",
@@ -2382,6 +2385,7 @@ dependencies = [
  "jf-core",
  "jf-db",
  "jf-library",
+ "jf-test-database",
  "rusqlite",
  "serde_json",
  "sqlx",
@@ -2403,6 +2407,7 @@ dependencies = [
  "jf-images",
  "jf-naming",
  "jf-probe",
+ "jf-test-database",
  "notify",
  "quick-xml",
  "regex",
@@ -2521,6 +2526,7 @@ dependencies = [
  "jf-images",
  "jf-import",
  "jf-library",
+ "jf-test-database",
  "jf-web",
  "rustls",
  "serde_json",
@@ -2535,6 +2541,24 @@ dependencies = [
  "tracing-appender",
  "tracing-subscriber",
  "uuid",
+]
+
+[[package]]
+name = "jf-test-database"
+version = "0.1.0"
+dependencies = [
+ "jf-test-database-macros",
+ "sqlx",
+ "tokio",
+]
+
+[[package]]
+name = "jf-test-database-macros"
+version = "0.1.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
 ]
 
 [[package]]

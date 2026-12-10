@@ -56,7 +56,7 @@ fn has(log: &[(String, String, String)], name: &str, kind: &str) -> bool {
         .any(|(entry, entry_kind, _)| entry == name && entry_kind == kind)
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn logins_sessions_and_playback_are_logged(pool: PgPool) {
     let f = common::fixture(pool.clone()).await;
     // The fixture's users name no real provider; logins need it.
@@ -115,7 +115,7 @@ async fn logins_sessions_and_playback_are_logged(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn user_changes_are_logged(pool: PgPool) {
     let f = common::fixture(pool).await;
     let new = json!({"Name": "fred", "Password": "secret"});

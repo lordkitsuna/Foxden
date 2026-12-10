@@ -34,7 +34,7 @@ async fn set_preference(f: &Fixture, user: Uuid, kind: &str, values: Vec<String>
     .expect("preference");
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn libraries_in_the_users_order(pool: PgPool) {
     let f = common::fixture(pool).await;
     let [admin, erin] = f.users;
@@ -79,7 +79,7 @@ async fn libraries_in_the_users_order(pool: PgPool) {
     assert_eq!(body, "Error processing request.", "the exception path");
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn grouping_options_list_movie_tv_and_mixed_libraries(pool: PgPool) {
     let f = common::fixture(pool).await;
     common::add_library(&f, "Music", LibraryType::Music).await;

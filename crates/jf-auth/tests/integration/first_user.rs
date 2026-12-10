@@ -6,7 +6,7 @@ use jf_core::PermissionKind;
 use jf_db::Database;
 use sqlx::PgPool;
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn first_user_is_created_once_as_admin(pool: PgPool) {
     let database = Database::from_pool(pool).await.expect("database");
     let first = jf_auth::ensure_first_user(&database, Some("jellyfin"))
@@ -41,7 +41,7 @@ async fn first_user_is_created_once_as_admin(pool: PgPool) {
     assert_eq!(invalid.username, "jellyfin");
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn invalid_account_names_fall_back(pool: PgPool) {
     let database = Database::from_pool(pool).await.expect("database");
     let first = jf_auth::ensure_first_user(&database, Some("bad name!"))
@@ -50,7 +50,7 @@ async fn invalid_account_names_fall_back(pool: PgPool) {
     assert_eq!(first.username, "MyJellyfinUser");
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn update_renames_and_sets_the_password(pool: PgPool) {
     let database = Database::from_pool(pool.clone()).await.expect("database");
     assert!(matches!(

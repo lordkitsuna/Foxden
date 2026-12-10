@@ -31,7 +31,7 @@ async fn add_user(pool: &PgPool, name: &str, number: u128) -> Uuid {
     user
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn children_keep_their_order(pool: PgPool) {
     let database = Database::from_pool(pool).await.expect("migrates");
     let playlist = item(ItemKind::Playlist, "/data/playlists/Mix");
@@ -74,7 +74,7 @@ async fn children_keep_their_order(pool: PgPool) {
     assert_eq!(left, 0, "removed with the parent");
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn playlist_sharing_reads_back(pool: PgPool) {
     let owner = add_user(&pool, "owner", 1).await;
     let first = add_user(&pool, "first", 2).await;

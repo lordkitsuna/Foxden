@@ -65,7 +65,7 @@ async fn text(response: Response) -> String {
     String::from_utf8(bytes.to_vec()).expect("UTF-8")
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn defaults_are_empty(pool: PgPool) {
     let fixture = fixture(pool).await;
     let response = get(&fixture, "/Branding/Configuration", None).await;
@@ -86,7 +86,7 @@ async fn defaults_are_empty(pool: PgPool) {
     }
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn saved_branding_is_served(pool: PgPool) {
     let fixture = fixture(pool).await;
     fixture

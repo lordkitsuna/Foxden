@@ -31,7 +31,7 @@ async fn toggle(f: &Fixture, method: Method, token: &str, uri: &str) -> Value {
     serde_json::from_str(&body).expect("JSON")
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn one_item(pool: PgPool) {
     let f = common::fixture(pool).await;
     let data_uri = format!("/UserItems/{}/UserData", id(&f.heat));
@@ -65,7 +65,7 @@ async fn one_item(pool: PgPool) {
     assert!(dto["LastPlayedDate"].is_string(), "now");
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn every_item_below_a_folder(pool: PgPool) {
     let f = common::fixture(pool.clone()).await;
     let (series, episodes) = common::add_show(&f).await;
@@ -129,7 +129,7 @@ async fn every_item_below_a_folder(pool: PgPool) {
     }
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn users_and_items_checked(pool: PgPool) {
     let f = common::fixture(pool).await;
     let heat = format!("/UserPlayedItems/{}", id(&f.heat));

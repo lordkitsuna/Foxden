@@ -5517,3 +5517,15 @@ commit hashes here; `git log --oneline` has them.
   server (the `web_socket` fixture, now shared). `docs/plugins.md`
   gains "Writing a plugin". P19.2 (plugins as separate processes) is
   complete.
+
+## Test databases from a template
+
+- `#[sqlx::test]` timed out (`PoolTimedOut`) under load: it migrates a
+  database per test and shares one 20-connection pool per test program.
+  New test-support crates `jf-test-database` (`run`) and
+  `jf-test-database-macros` (`#[jf_test_database::test]`) migrate once
+  into a template database per migration set, copy it for each test,
+  give each its own pool and drop it afterwards (a `Drop` guard, so also
+  after a panic). All 471 database tests use it; jf-server's run went
+  from about 90 s to 23 s with no timeouts at 16 threads. Notes in
+  `docs/pitfalls.md`.

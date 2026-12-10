@@ -228,7 +228,7 @@ fn cookies(response: &Response, path: &str) -> Vec<String> {
         .collect()
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn sign_in_browse_and_sign_out(pool: PgPool) {
     let f = fixture(pool).await;
     let anonymous = send(&f, "GET", "/web/", None, None).await;
@@ -368,7 +368,7 @@ async fn sign_in_browse_and_sign_out(pool: PgPool) {
 
 /// Behind a base URL (`/jf`), the pages say so: `<base href>`, the
 /// redirects, the cookie path and the island loader.
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn pages_follow_the_base_url(pool: PgPool) {
     let f = fixture(pool).await;
     let mut network = (*f.config.network()).clone();
@@ -394,7 +394,7 @@ async fn pages_follow_the_base_url(pool: PgPool) {
 
 /// Pages speak the browser's language (jellyfin-web's translations):
 /// `Accept-Language`, else the language chosen in our settings.
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn pages_speak_the_browser_language(pool: PgPool) {
     let f = fixture(pool).await;
     let request = Request::get("/web/login")
@@ -420,7 +420,7 @@ async fn pages_speak_the_browser_language(pool: PgPool) {
 
 /// A page asked for while signed out comes back after signing in, with a
 /// password or with Quick Connect approved on another device.
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn sign_in_returns_to_the_page_asked_for(pool: PgPool) {
     let f = fixture(pool).await;
     let heat = format!("/web/item/{}", f.heat.as_uuid().simple());
@@ -537,7 +537,7 @@ async fn sign_in_returns_to_the_page_asked_for(pool: PgPool) {
 
 /// The home page's rows: Continue Watching after a stop half way, and the
 /// latest items of each library.
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn home_rows_follow_playback(pool: PgPool) {
     let f = fixture(pool).await;
     let form = "username=erin&password=secret";
@@ -608,7 +608,7 @@ async fn home_rows_follow_playback(pool: PgPool) {
 
 /// The playback and subtitle settings: each stored where jellyfin-web
 /// stores it, and shown again by the pages.
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn user_settings_store_where_jellyfin_web_does(pool: PgPool) {
     let f = fixture(pool).await;
     let form = "username=erin&password=secret";
@@ -733,7 +733,7 @@ async fn browser_kept_fields(f: &Fixture, cookie: &str) {
 
 /// The favourites page: jellyfin-web's empty message, then a favourite
 /// in its section; the drawer links it.
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn favorites_list_the_marked_items(pool: PgPool) {
     let f = fixture(pool).await;
     let form = "username=erin&password=secret";
@@ -768,7 +768,7 @@ async fn favorites_list_the_marked_items(pool: PgPool) {
 
 /// The search page: results grouped as jellyfin-web groups them, a
 /// message when nothing matches, the top bar's way there.
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn search_groups_results(pool: PgPool) {
     let f = fixture(pool).await;
     let form = "username=erin&password=secret";
@@ -795,7 +795,7 @@ async fn search_groups_results(pool: PgPool) {
 
 /// The home screen settings: sections in the order and choice the user
 /// saves, kept where jellyfin-web keeps them, and the merged row.
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn home_sections_follow_the_settings(pool: PgPool) {
     let f = fixture(pool).await;
     let form = "username=erin&password=secret";
@@ -852,7 +852,7 @@ async fn home_sections_follow_the_settings(pool: PgPool) {
 
 /// A library page's cards can be selected (P15.12d): the bar's form
 /// marks the posted ids played or not and returns to the page.
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn selected_cards_are_marked(pool: PgPool) {
     let f = fixture(pool).await;
     let signed_in = send(
@@ -933,7 +933,7 @@ async fn selected_cards_are_marked(pool: PgPool) {
 
 /// An item's page: details, people, and the played and favourite forms,
 /// which change the user's data and return to the page.
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn item_details_and_marks(pool: PgPool) {
     let f = fixture(pool).await;
     let signed_in = send(
@@ -1097,7 +1097,7 @@ async fn save_show(f: &Fixture) -> [ItemId; 4] {
 /// The dashboard (P15.13a): administrators only, linked from their
 /// drawer; its home shows the server, devices, activity and paths, and
 /// starts a library scan. The About page is everyone's.
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn dashboard_is_for_administrators(pool: PgPool) {
     let f = fixture(pool.clone()).await;
     let sign_in = || {
@@ -1154,7 +1154,7 @@ async fn dashboard_is_for_administrators(pool: PgPool) {
 /// The dashboard's general and networking settings (P15.13b): shown from
 /// the server's configuration, saved back with fields the form does not
 /// show kept.
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn dashboard_settings_pages_save_the_configuration(pool: PgPool) {
     let f = fixture(pool.clone()).await;
     sqlx::query("UPDATE users SET is_administrator = true WHERE username = 'erin'")
@@ -1219,7 +1219,7 @@ async fn dashboard_settings_pages_save_the_configuration(pool: PgPool) {
 
 /// The dashboard's users (P15.13c): the list, adding a user with access
 /// to one library, deleting them.
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn dashboard_adds_and_deletes_users(pool: PgPool) {
     let f = fixture(pool.clone()).await;
     sqlx::query("UPDATE users SET is_administrator = true WHERE username = 'erin'")
@@ -1296,7 +1296,7 @@ async fn dashboard_adds_and_deletes_users(pool: PgPool) {
 
 /// One user's dashboard pages (P15.13d): profile, access, parental
 /// control and password, each saved into the user's policy or password.
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn dashboard_edits_a_user(pool: PgPool) {
     let f = fixture(pool.clone()).await;
     sqlx::query("UPDATE users SET is_administrator = true WHERE username = 'erin'")
@@ -1438,7 +1438,7 @@ async fn find_user(f: &Fixture, cookie: &str, name: &str) -> serde_json::Value {
 /// The dashboard's libraries (P15.13e): add one with a folder from the
 /// folder browser, manage its folders and options, rename and remove it;
 /// the default metadata language and country.
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn dashboard_manages_libraries(pool: PgPool) {
     let f = fixture(pool.clone()).await;
     sqlx::query("UPDATE users SET is_administrator = true WHERE username = 'erin'")
@@ -1584,7 +1584,7 @@ async fn dashboard_manages_libraries(pool: PgPool) {
 /// The startup wizard (P15.13f): the sign-in page leads there until the
 /// server is set up; each step stores its answers; finishing leads to the
 /// sign-in page, where the first user signs in.
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn startup_wizard_sets_the_server_up(pool: PgPool) {
     let f = fixture(pool).await;
     let mut server = (*f.config.server()).clone();
@@ -1698,7 +1698,7 @@ async fn startup_wizard_sets_the_server_up(pool: PgPool) {
 
 /// The dashboard's playback settings (P15.13g): resume, streaming and
 /// transcoding saved into the server's and the encoding configuration.
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn dashboard_playback_settings(pool: PgPool) {
     let f = fixture(pool.clone()).await;
     sqlx::query("UPDATE users SET is_administrator = true WHERE username = 'erin'")
@@ -1775,7 +1775,7 @@ async fn dashboard_playback_settings(pool: PgPool) {
 
 /// The dashboard's scheduled tasks and activity log (P15.13h): the list,
 /// a task's triggers added and removed, a run started; the log's views.
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn dashboard_tasks_and_activity(pool: PgPool) {
     let f = fixture(pool.clone()).await;
     sqlx::query("UPDATE users SET is_administrator = true WHERE username = 'erin'")
@@ -1851,7 +1851,7 @@ async fn dashboard_tasks_and_activity(pool: PgPool) {
 }
 
 /// The dashboard's logs, devices and API keys (P15.13i).
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn dashboard_logs_devices_and_keys(pool: PgPool) {
     let f = fixture(pool.clone()).await;
     sqlx::query("UPDATE users SET is_administrator = true WHERE username = 'erin'")
@@ -1946,7 +1946,7 @@ async fn dashboard_logs_devices_and_keys(pool: PgPool) {
 /// The dashboard's backups (P15.13j): one created with metadata, listed
 /// with its contents and a confirming Restore; an unknown archive is not
 /// restored.
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn dashboard_backups(pool: PgPool) {
     let f = fixture(pool.clone()).await;
     sqlx::query("UPDATE users SET is_administrator = true WHERE username = 'erin'")
@@ -2011,7 +2011,7 @@ async fn api_json(f: &Fixture, cookie: &str, path: &str) -> serde_json::Value {
 /// Spoiler protection (P15.12f, ADR 0039): set on the display page,
 /// unstarted episodes' descriptions fold away on the season and episode
 /// pages; a played episode's stays open.
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn spoiler_protection_folds_unwatched_descriptions(pool: PgPool) {
     let f = fixture(pool).await;
     let [_, season, first, second] = save_show(&f).await;
@@ -2082,7 +2082,7 @@ async fn spoiler_protection_folds_unwatched_descriptions(pool: PgPool) {
 /// Series, season and episode pages: seasons with their years, the
 /// episodes' crew, the episode list with played toggles that return to
 /// the season, links between them.
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn tv_pages(pool: PgPool) {
     let f = fixture(pool).await;
     let [series, season, first, episode] = save_show(&f).await;
@@ -2211,7 +2211,7 @@ async fn save_album(f: &Fixture) -> ItemId {
 /// An album page lists its tracks by disc with their lengths, and the
 /// album opens as a page of its own (artist names need by-name artist
 /// items, which this fixture has none of).
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn album_pages(pool: PgPool) {
     let f = fixture(pool).await;
     let album = save_album(&f).await;
@@ -2252,7 +2252,7 @@ async fn album_pages(pool: PgPool) {
 }
 
 /// A person's page: their life and the movies they are credited on.
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn person_pages(pool: PgPool) {
     let f = fixture(pool).await;
     let director = credit("Michael Mann", PersonKind::Director, None);
@@ -2285,7 +2285,7 @@ async fn person_pages(pool: PgPool) {
     }
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn dashboard_webhooks(pool: PgPool) {
     let f = fixture(pool.clone()).await;
     let page = "/web/dashboard/webhooks";
@@ -2417,7 +2417,7 @@ async fn sign_in_erin(f: &Fixture) -> String {
     cookies(&signed_in, "/web").join("; ")
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn dashboard_plugins(pool: PgPool) {
     let f = fixture(pool.clone()).await;
     let page = "/web/dashboard/plugins";

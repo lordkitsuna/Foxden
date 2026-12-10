@@ -19,7 +19,7 @@ use sqlx::PgPool;
 
 const DATA_DIR: &str = "/srv/jellyfin";
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn made_once_and_box_sets_survive_scans(pool: PgPool) {
     let database = Database::from_pool(pool).await.expect("migrates");
     let sort = SortSettings::default();
@@ -90,7 +90,7 @@ fn local_providers() -> Vec<std::sync::Arc<dyn jf_library::build::LocalMetadataP
 
 /// After scans, collections take their items' earliest date, genres and
 /// least restrictive rating; a second pass changes nothing.
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn collections_follow_their_items(pool: PgPool) {
     let database = Database::from_pool(pool).await.expect("migrates");
     let id =

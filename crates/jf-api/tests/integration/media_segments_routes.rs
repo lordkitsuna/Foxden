@@ -59,7 +59,7 @@ fn spans(body: &str) -> Vec<(String, i64, i64)> {
         .collect()
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn chapters_become_segments(pool: PgPool) {
     let f = common::fixture(pool).await;
     let id = with_chapters(&f).await;
@@ -93,7 +93,7 @@ async fn chapters_become_segments(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn hidden_items_and_disabled_providers(pool: PgPool) {
     let f = common::fixture(pool.clone()).await;
     let id = with_chapters(&f).await;

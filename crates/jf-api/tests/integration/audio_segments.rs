@@ -117,7 +117,7 @@ fn near(ticks: i64, seconds: u32) -> bool {
     (ticks - i64::from(seconds) * SECOND).abs() < SECOND
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn a_season_gets_its_intros_and_credits(pool: PgPool) {
     let Some(f) = common::fixture_with_real_ffmpeg(pool).await else {
         return;
@@ -214,7 +214,7 @@ async fn a_season_gets_its_intros_and_credits(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn switches_and_disabled_providers(pool: PgPool) {
     let Some(mut f) = common::fixture_with_real_ffmpeg(pool).await else {
         return;

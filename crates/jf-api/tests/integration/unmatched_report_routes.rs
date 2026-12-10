@@ -30,7 +30,7 @@ fn names(page: &Value) -> Vec<&str> {
         .collect()
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn movies_and_series_without_provider_ids(pool: PgPool) {
     let f = common::fixture(pool).await;
     let (series, _) = common::add_show(&f).await;
@@ -75,7 +75,7 @@ async fn movies_and_series_without_provider_ids(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn switched_off(pool: PgPool) {
     let mut f = common::fixture(pool).await;
     let dirs = tempfile::tempdir().expect("config");

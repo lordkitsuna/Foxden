@@ -15,7 +15,7 @@ async fn refresh(f: &Fixture, token: &str, uri: &str) -> StatusCode {
     common::send(f, Method::POST, token, uri, None).await.0
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn a_refresh_is_queued_with_its_options(pool: PgPool) {
     let f = common::fixture(pool).await;
     let heat = f.heat.id.as_uuid().simple();
@@ -53,7 +53,7 @@ async fn a_refresh_is_queued_with_its_options(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn refresh_errors(pool: PgPool) {
     let f = common::fixture(pool).await;
     let heat = f.heat.id.as_uuid();

@@ -66,7 +66,7 @@ async fn item(database: &Database, import: &JellyfinImport, id: Uuid) -> Item {
         .expect("imported")
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn items_hang_under_their_library(pool: PgPool) {
     let database = Database::from_pool(pool).await.expect("migrates");
     let folder = tempfile::tempdir().expect("a folder");
@@ -114,7 +114,7 @@ async fn items_hang_under_their_library(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn metadata_edits_and_locks_are_kept(pool: PgPool) {
     let database = Database::from_pool(pool).await.expect("migrates");
     let folder = tempfile::tempdir().expect("a folder");
@@ -142,7 +142,7 @@ async fn metadata_edits_and_locks_are_kept(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn episodes_link_to_their_series_and_season(pool: PgPool) {
     let database = Database::from_pool(pool).await.expect("migrates");
     let folder = tempfile::tempdir().expect("a folder");
@@ -222,7 +222,7 @@ fn user_data_keys_are_jellyfins() {
 /// Media whose folder moved (`/media` here is elsewhere) takes the ids a
 /// scan gives it, with its links, keys and user data following; items in
 /// Jellyfin's own folders keep their ids, which are relative to it.
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn moved_media_takes_the_ids_a_scan_gives(pool: PgPool) {
     let database = Database::from_pool(pool).await.expect("migrates");
     let folder = tempfile::tempdir().expect("a folder");

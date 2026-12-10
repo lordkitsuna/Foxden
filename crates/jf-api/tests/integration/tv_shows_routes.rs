@@ -100,7 +100,7 @@ async fn show(f: &Fixture) -> Show {
     }
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn seasons_by_sort_name(pool: PgPool) {
     let f = common::fixture(pool).await;
     let show = show(&f).await;
@@ -132,7 +132,7 @@ async fn seasons_by_sort_name(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn episodes_in_aired_order(pool: PgPool) {
     let f = common::fixture(pool).await;
     let show = show(&f).await;
@@ -186,7 +186,7 @@ async fn episodes_in_aired_order(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn episode_errors(pool: PgPool) {
     let f = common::fixture(pool).await;
     let show = show(&f).await;

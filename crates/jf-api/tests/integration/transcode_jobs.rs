@@ -74,7 +74,7 @@ async fn start(
         .expect("ffmpeg starts")
 }
 
-#[sqlx::test(migrations = "../jf-db/migrations")]
+#[jf_test_database::test]
 async fn reports_and_stops_reach_the_jobs(pool: PgPool) {
     let Some(ffmpeg) = ffmpeg() else { return };
     let f = common::fixture(pool).await;

@@ -186,7 +186,7 @@ impl Fixture {
     }
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn a_scan_saves_and_an_unchanged_rescan_writes_nothing(pool: PgPool) {
     let fixture = Fixture::new(pool).await;
     let first = fixture.scan(0).await;
@@ -262,7 +262,7 @@ async fn a_scan_saves_and_an_unchanged_rescan_writes_nothing(pool: PgPool) {
     assert_eq!(after, before, "no row rewritten");
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn parental_ratings_are_scored_and_follow_the_nfo(pool: PgPool) {
     let fixture = Fixture::new(pool).await;
     fixture.scan(0).await;
@@ -298,7 +298,7 @@ async fn parental_ratings_are_scored_and_follow_the_nfo(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn vanished_files_are_removed_but_not_from_unreadable_folders(pool: PgPool) {
     let mut fixture = Fixture::new(pool).await;
     fixture.scan(0).await;
@@ -390,7 +390,7 @@ async fn trickplay_set(fixture: &Fixture, item: &Item) -> TrickplayFolders {
     folders
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn trickplay_goes_with_a_changed_or_removed_file(pool: PgPool) {
     let mut fixture = Fixture::new(pool).await;
     fixture.data_dir = fixture.dir.path().join("program-data");
@@ -440,7 +440,7 @@ async fn trickplay_goes_with_a_changed_or_removed_file(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn removed_libraries_lose_their_items(pool: PgPool) {
     let fixture = Fixture::new(pool).await;
     fixture.scan(0).await;
@@ -472,7 +472,7 @@ async fn removed_libraries_lose_their_items(pool: PgPool) {
     let _ = ItemKind::Movie;
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn the_coordinator_scans_on_request(pool: PgPool) {
     use std::sync::Arc;
 
@@ -734,7 +734,7 @@ async fn monitored_change_scanned(pool: PgPool, monitored: bool) -> bool {
     found
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn the_monitor_rescans_after_changes(pool: PgPool) {
     assert!(
         monitored_change_scanned(pool, true).await,
@@ -742,7 +742,7 @@ async fn the_monitor_rescans_after_changes(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn unmonitored_libraries_wait_for_a_scan(pool: PgPool) {
     assert!(
         !monitored_change_scanned(pool, false).await,
@@ -750,7 +750,7 @@ async fn unmonitored_libraries_wait_for_a_scan(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn local_artwork_is_stored_and_kept(pool: PgPool) {
     let f = Fixture::new(pool).await;
     let heat = f.media().join("Heat (1995)");
@@ -867,7 +867,7 @@ async fn local_artwork_is_stored_and_kept(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn embedded_cover_art_is_extracted_and_kept(pool: PgPool) {
     let mut f = Fixture::new(pool).await;
     let music = f.dir.path().join("music");
@@ -962,7 +962,7 @@ async fn embedded_cover_art_is_extracted_and_kept(pool: PgPool) {
     assert_eq!(images().await, extracted, "reprobed: the same cached file");
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn nfo_artwork_fills_kinds_without_folder_artwork(pool: PgPool) {
     let f = Fixture::new(pool).await;
     let heat = f.media().join("Heat (1995)");
@@ -1087,7 +1087,7 @@ async fn nfo_artwork_fills_kinds_without_folder_artwork(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn video_pictures_fill_missing_kinds(pool: PgPool) {
     let f = Fixture::new(pool).await;
     let ronin = f.media().join("Ronin (1998)/Ronin (1998).mkv");
@@ -1164,7 +1164,7 @@ async fn video_pictures_fill_missing_kinds(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn replace_all_images_reads_nfo_images_again_and_keeps_uploads(pool: PgPool) {
     let f = Fixture::new(pool).await;
     let heat = f.media().join("Heat (1995)");
@@ -1236,7 +1236,7 @@ async fn replace_all_images_reads_nfo_images_again_and_keeps_uploads(pool: PgPoo
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn image_sizes_and_blurhashes_are_read_once(pool: PgPool) {
     let f = Fixture::new(pool).await;
     let heat = f.media().join("Heat (1995)");
@@ -1304,7 +1304,7 @@ async fn image_sizes_and_blurhashes_are_read_once(pool: PgPool) {
     assert_eq!(facts().await, first);
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn uploads_outlive_scans_and_win_over_folder_artwork(pool: PgPool) {
     let f = Fixture::new(pool).await;
     let heat = f.media().join("Heat (1995)");
@@ -1360,7 +1360,7 @@ async fn uploads_outlive_scans_and_win_over_folder_artwork(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn hidden_artwork_stays_hidden(pool: PgPool) {
     let f = Fixture::new(pool).await;
     let heat = f.media().join("Heat (1995)");

@@ -110,7 +110,7 @@ fn heat_folder(f: &Fixture) -> PathBuf {
     jf_core::trickplay_data_dir(&f.data_path, f.heat.id)
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn the_task_makes_keeps_and_clears_sets(pool: PgPool) {
     let Some(f) = common::fixture_with_real_ffmpeg(pool).await else {
         return;
@@ -180,7 +180,7 @@ async fn the_task_makes_keeps_and_clears_sets(pool: PgPool) {
     assert!(!heat_folder(&f).exists(), "its folder removed");
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn sheets_without_a_set_are_imported(pool: PgPool) {
     let Some(f) = common::fixture_with_real_ffmpeg(pool).await else {
         return;
@@ -205,7 +205,7 @@ async fn sheets_without_a_set_are_imported(pool: PgPool) {
     assert_eq!((set.width, set.height, set.thumbnail_count), (320, 180, 1));
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn sets_move_where_the_library_keeps_them(pool: PgPool) {
     let Some(f) = common::fixture_with_real_ffmpeg(pool).await else {
         return;

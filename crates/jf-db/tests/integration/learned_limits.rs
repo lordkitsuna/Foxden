@@ -7,7 +7,7 @@ fn limit(layer: &str, characteristic: &str) -> (String, String) {
     (layer.to_owned(), characteristic.to_owned())
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn learn_list_reset(pool: PgPool) {
     let database = Database::from_pool(pool).await.expect("database");
     let limits = database.learned_limits();

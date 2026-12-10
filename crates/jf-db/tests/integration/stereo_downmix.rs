@@ -18,7 +18,7 @@ async fn user(pool: &PgPool, name: &str) -> Uuid {
     id
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn per_user_and_device(pool: PgPool) {
     let erin = user(&pool, "erin").await;
     let finn = user(&pool, "finn").await;

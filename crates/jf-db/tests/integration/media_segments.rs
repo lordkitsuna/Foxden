@@ -37,7 +37,7 @@ fn segment(item: ItemId, kind: SegmentKind, start: i64, provider: &str) -> Store
     }
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn segments_are_replaced_per_provider(pool: PgPool) {
     let database = Database::from_pool(pool).await.expect("migrations apply");
     let heat = item(ItemKind::Movie, "/movies/Heat.mkv", "Heat");
@@ -93,7 +93,7 @@ async fn segments_are_replaced_per_provider(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn episodes_with_files_and_their_analysis(pool: PgPool) {
     let database = Database::from_pool(pool).await.expect("migrations apply");
     let season = item(ItemKind::Season, "/tv/Show/Season 1", "Season 1");

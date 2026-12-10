@@ -28,7 +28,7 @@ fn entries(path: &str, wanted: &str) -> (Vec<String>, String) {
     (names, text)
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn backups_are_created_listed_and_read(pool: PgPool) {
     let f = common::fixture(pool).await;
     let options = json!({"Database": true, "Metadata": true});
@@ -118,7 +118,7 @@ async fn backups_are_created_listed_and_read(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn without_options_the_tables_stay_out(pool: PgPool) {
     let f = common::fixture(pool).await;
     let (status, body) = common::send(
@@ -162,7 +162,7 @@ async fn add_activity(pool: &PgPool, name: &str) {
     .expect("entry");
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn a_backup_restores_at_the_next_start(pool: PgPool) {
     let f = common::fixture(pool.clone()).await;
     let root = f.data_path.parent().expect("program data").to_path_buf();
@@ -229,7 +229,7 @@ async fn a_backup_restores_at_the_next_start(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn other_archives_are_refused(pool: PgPool) {
     let f = common::fixture(pool).await;
     let backups = f.data_path.join("backups");

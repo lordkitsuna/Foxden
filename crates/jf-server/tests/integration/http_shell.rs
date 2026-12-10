@@ -86,7 +86,7 @@ async fn text(response: Response) -> String {
     String::from_utf8(bytes.to_vec()).expect("UTF-8 body")
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn root_and_web_redirects(pool: PgPool) {
     let shell = shell(pool).await;
     let root = get(&shell, "/").await;
@@ -102,7 +102,7 @@ async fn root_and_web_redirects(pool: PgPool) {
 
 /// `/web/` is our client (ADR 0032): its pages, files and jellyfin-web's
 /// start page; nothing else below it.
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn web_client_pages_and_files(pool: PgPool) {
     let shell = shell(pool).await;
     finish_setup(&shell);
@@ -173,7 +173,7 @@ async fn web_client_pages_and_files(pool: PgPool) {
     assert_eq!(unknown.status(), StatusCode::NOT_FOUND, "no catch-all page");
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn unknown_paths_are_bare_404s(pool: PgPool) {
     let shell = shell(pool).await;
     for uri in ["/nope", "/Users/x/Nope", "/webx"] {
@@ -183,7 +183,7 @@ async fn unknown_paths_are_bare_404s(pool: PgPool) {
     }
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn routes_ignore_case_and_legacy_prefixes(pool: PgPool) {
     let shell = shell(pool).await;
     for uri in ["/health", "/HEALTH", "/emby/health", "/MediaBrowser/Health"] {
@@ -193,7 +193,7 @@ async fn routes_ignore_case_and_legacy_prefixes(pool: PgPool) {
     }
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn base_url_prefixes_everything(pool: PgPool) {
     let shell = shell(pool).await;
     let mut network = (*shell.config.network()).clone();
@@ -222,7 +222,7 @@ async fn base_url_prefixes_everything(pool: PgPool) {
     assert_eq!(location(&web), "/jf/web/");
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn cors_allows_any_origin_by_default(pool: PgPool) {
     let shell = shell(pool).await;
     let simple = Request::get("/health")
@@ -259,7 +259,7 @@ async fn cors_allows_any_origin_by_default(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn cors_host_list_echoes_allowed_origins_with_credentials(pool: PgPool) {
     let shell = shell(pool).await;
     let mut server = (*shell.config.server()).clone();
@@ -290,7 +290,7 @@ async fn cors_host_list_echoes_allowed_origins_with_credentials(pool: PgPool) {
 
 /// Text answers are compressed as the client allows (P15.6c); media never;
 /// pages carry a weak ETag and answer 304 when unchanged.
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn compression_and_page_revalidation(pool: PgPool) {
     let shell = shell(pool).await;
     finish_setup(&shell);

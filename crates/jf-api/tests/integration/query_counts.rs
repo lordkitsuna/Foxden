@@ -238,7 +238,7 @@ async fn statements(f: &Fixture, uri: &str) -> (usize, usize) {
     (count, returned)
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn list_endpoints_run_the_same_queries_for_more_items(pool: PgPool) {
     let f = common::fixture(pool).await;
     let libraries = libraries(&f).await;

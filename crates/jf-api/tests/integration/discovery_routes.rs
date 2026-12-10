@@ -16,7 +16,7 @@ use serde_json::json;
 use sqlx::PgPool;
 use uuid::Uuid;
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn trailers_are_items_of_one_kind(pool: PgPool) {
     let f = common::fixture(pool).await;
     let mut trailer = common::item(
@@ -41,7 +41,7 @@ async fn trailers_are_items_of_one_kind(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn suggestions_are_random_visible_items(pool: PgPool) {
     let f = common::fixture(pool).await;
     let mut missing = common::item(
@@ -79,7 +79,7 @@ async fn suggestions_are_random_visible_items(pool: PgPool) {
     assert_eq!(counted["TotalRecordCount"], 3);
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn recommendations_follow_plays_and_likes(pool: PgPool) {
     let f = common::fixture(pool).await;
     let mut heat = f.heat.clone();
@@ -162,7 +162,7 @@ fn rows(body: &str) -> Vec<(String, String)> {
         .collect()
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn recently_played_rows_come_first_and_twice(pool: PgPool) {
     let f = common::fixture(pool).await;
     let mut heat = f.heat.clone();
@@ -210,7 +210,7 @@ async fn recently_played_rows_come_first_and_twice(pool: PgPool) {
 
 /// Similar items: the same kind, a shared genre, a shared tag when the
 /// item has tags, never the item itself; none for episodes.
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn similar_items_share_genres_and_tags(pool: PgPool) {
     let f = common::fixture(pool).await;
     let mut heat = f.heat.clone();

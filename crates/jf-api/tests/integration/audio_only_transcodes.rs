@@ -132,7 +132,7 @@ fn logged_commands(f: &Fixture) -> String {
     text
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn hls_in_mpeg_ts_copies_h264(pool: PgPool) {
     let Some(f) = common::fixture_with_real_ffmpeg(pool).await else {
         return;
@@ -193,7 +193,7 @@ fn start_time(folder: &Path, name: &str) -> f64 {
         .expect("a start time")
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn hls_in_fmp4_copies_hevc_as_hvc1(pool: PgPool) {
     let Some(f) = common::fixture_with_real_ffmpeg(pool).await else {
         return;
@@ -215,7 +215,7 @@ async fn hls_in_fmp4_copies_hevc_as_hvc1(pool: PgPool) {
     assert!(!ffmpeg_ran(&f), "the segments are made natively");
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn progressive_streams_copy_the_video(pool: PgPool) {
     let Some(f) = common::fixture_with_real_ffmpeg(pool).await else {
         return;
@@ -283,7 +283,7 @@ fn dolby_vision_source(folder: &Path) -> std::path::PathBuf {
     path
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn dolby_vision_copies_are_tagged_for_dolby_vision_players(pool: PgPool) {
     let Some(f) = common::fixture_with_real_ffmpeg(pool).await else {
         return;

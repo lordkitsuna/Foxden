@@ -96,7 +96,7 @@ fn get(uri: &str) -> Request<Body> {
     Request::get(uri).body(Body::empty()).expect("request")
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn public_info_is_anonymous(pool: PgPool) {
     let fixture = fixture(pool).await;
     let response = send(&fixture, get("/System/Info/Public")).await;
@@ -123,7 +123,7 @@ async fn public_info_is_anonymous(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn ping_answers_the_product_name(pool: PgPool) {
     let fixture = fixture(pool).await;
     let response = send(&fixture, get("/System/Ping")).await;
@@ -147,7 +147,7 @@ async fn ping_answers_the_product_name(pool: PgPool) {
     assert_eq!(text(response).await, "Jellyfin Server");
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn info_is_open_only_during_the_wizard(pool: PgPool) {
     let fixture = fixture(pool).await;
     let response = send(&fixture, get("/System/Info")).await;
@@ -177,7 +177,7 @@ async fn info_is_open_only_during_the_wizard(pool: PgPool) {
     assert_eq!(send(&fixture, authorized).await.status(), StatusCode::OK);
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn camel_case_profile(pool: PgPool) {
     let fixture = fixture(pool).await;
     let request = Request::get("/System/Info/Public")
@@ -195,7 +195,7 @@ async fn camel_case_profile(pool: PgPool) {
 
 /// Over real TCP from a non-loopback address outside the configured LAN, the
 /// endpoint info must see that address (not fall back to loopback).
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn endpoint_info_sees_the_tcp_client(pool: PgPool) {
     let Some(address) = NetworkInterface::host_interfaces(true, false)
         .into_iter()

@@ -62,7 +62,7 @@ async fn json(f: &Fixture, token: &str, uri: &str) -> Value {
     serde_json::from_str(&text).expect("JSON")
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn plugins_register_and_are_listed_as_jellyfin_lists_them(pool: PgPool) {
     let f = common::fixture(pool).await;
     let first = register(&f, &registration("1.0.0")).await;
@@ -126,7 +126,7 @@ async fn plugins_register_and_are_listed_as_jellyfin_lists_them(pool: PgPool) {
     }
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn configuration_follows_the_schema(pool: PgPool) {
     let f = common::fixture(pool).await;
     register(&f, &registration("1.0")).await;
@@ -171,7 +171,7 @@ async fn configuration_follows_the_schema(pool: PgPool) {
     assert_eq!(read["Url"], "https://chat.example", "the others stay");
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn plugins_are_enabled_disabled_imaged_and_uninstalled(pool: PgPool) {
     let f = common::fixture(pool).await;
     register(&f, &registration("1.2.0")).await;
@@ -280,7 +280,7 @@ async fn plugins_are_enabled_disabled_imaged_and_uninstalled(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn plugins_are_for_administrators(pool: PgPool) {
     let f = common::fixture(pool).await;
     register(&f, &registration("1.0")).await;
@@ -323,7 +323,7 @@ async fn upload(f: &Fixture, content_type: &str, bytes: &[u8]) -> StatusCode {
         .status()
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn packages_are_the_registered_plugins(pool: PgPool) {
     let f = common::fixture(pool).await;
     assert_eq!(json(&f, "admin-token", "/Packages").await, json!([]));
@@ -437,7 +437,7 @@ async fn packages_are_the_registered_plugins(pool: PgPool) {
     assert_eq!(status, StatusCode::FORBIDDEN);
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn plugins_with_settings_get_a_page_for_jellyfin_web(pool: PgPool) {
     let f = common::fixture(pool).await;
     let mut body = registration("1.0");

@@ -34,6 +34,9 @@ const fn row(name: &'static str, layer: &'static str, allowed: &'static [&'stati
 const LAYERS: &[Layer] = &[
     // An example plugin: an outside program, using the public API only.
     row("example-notifier", "example", &[]),
+    // Test support, used as dev-dependencies only.
+    row("jf-test-database", "test", &["jf-test-database-macros"]),
+    row("jf-test-database-macros", "test", &[]),
     row("jf-model", "L0", &[]),
     row("jf-core", "L0", &[]),
     row("jf-naming", "L1", &["jf-core"]),

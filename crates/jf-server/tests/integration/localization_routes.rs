@@ -15,7 +15,7 @@ use serde_json::Value;
 use sqlx::PgPool;
 use tower::ServiceExt;
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn open_during_the_wizard_then_signed_in_only(pool: PgPool) {
     let dirs = tempfile::tempdir().expect("temp dir");
     let config = Arc::new(ConfigStore::open(dirs.path()).expect("config"));

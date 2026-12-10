@@ -39,7 +39,7 @@ async fn stored(f: &Fixture, item: &Item) -> Item {
         .expect("stored")
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn the_editor_round_trip_saves_the_fields(pool: PgPool) {
     let f = common::fixture(pool).await;
     let mut dto = item_json(&f, &f.heat).await;
@@ -99,7 +99,7 @@ async fn the_editor_round_trip_saves_the_fields(pool: PgPool) {
     assert_eq!(shown["PremiereDate"], "1995-12-15T00:00:00.0000000Z");
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn absent_fields_follow_jellyfin(pool: PgPool) {
     let f = common::fixture(pool).await;
     let before = stored(&f, &f.heat).await;
@@ -140,7 +140,7 @@ async fn show_with_season(f: &Fixture) -> (Item, Item, Vec<Item>) {
     (series, season, moved)
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn series_edits_cascade_to_seasons_and_episodes(pool: PgPool) {
     let f = common::fixture(pool).await;
     let (mut series, season, episodes) = show_with_season(&f).await;
@@ -183,7 +183,7 @@ async fn series_edits_cascade_to_seasons_and_episodes(pool: PgPool) {
     assert_eq!(second.values.tags, ["Kids", "old"], "locked");
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn locking_a_folder_locks_everything_below(pool: PgPool) {
     let f = common::fixture(pool).await;
     let mut dto = item_json(&f, &f.movies).await;
@@ -200,7 +200,7 @@ async fn locking_a_folder_locks_everything_below(pool: PgPool) {
     assert!(!stored(&f, &f.heat).await.is_locked, "unlocked again");
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn a_display_order_change_queues_a_replacing_refresh(pool: PgPool) {
     let f = common::fixture(pool).await;
     let (series, _, _) = show_with_season(&f).await;
@@ -224,7 +224,7 @@ async fn a_display_order_change_queues_a_replacing_refresh(pool: PgPool) {
     assert_eq!(stored_series.display_order.as_deref(), Some("absolute"));
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn update_errors(pool: PgPool) {
     let f = common::fixture(pool).await;
     let (series, _, _) = show_with_season(&f).await;
@@ -291,7 +291,7 @@ async fn editor(f: &Fixture, item: &Item) -> Value {
     serde_json::from_str(&body).expect("JSON")
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn the_editor_offers_ids_ratings_and_cultures(pool: PgPool) {
     let f = common::fixture(pool).await;
     let info = editor(&f, &f.heat).await;
@@ -339,7 +339,7 @@ async fn the_editor_offers_ids_ratings_and_cultures(pool: PgPool) {
     assert_eq!(info["ContentType"], Value::Null);
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn a_mixed_library_item_takes_a_content_type(pool: PgPool) {
     let f = common::fixture(pool).await;
     let offered = |info: &Value| -> Vec<(String, String)> {
@@ -386,7 +386,7 @@ async fn a_mixed_library_item_takes_a_content_type(pool: PgPool) {
     assert!(f.config.server().content_types.is_empty(), "blank removes");
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn editor_errors(pool: PgPool) {
     let f = common::fixture(pool).await;
     let missing = uuid::Uuid::from_u128(99);

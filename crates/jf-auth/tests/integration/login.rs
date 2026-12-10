@@ -52,7 +52,7 @@ where
         .expect("query")
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn password_login_rehashes_and_records_the_login(pool: PgPool) {
     let database = Database::from_pool(pool.clone()).await.expect("database");
     let old = PasswordHash::create_pbkdf2_sha512("secret", b"0123456789abcdef", 1000).to_string();
@@ -85,7 +85,7 @@ async fn password_login_rehashes_and_records_the_login(pool: PgPool) {
     assert_eq!(count, 0);
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn no_password_means_an_empty_one(pool: PgPool) {
     let database = Database::from_pool(pool.clone()).await.expect("database");
     add_user(&pool, "open", None).await;
@@ -106,7 +106,7 @@ async fn no_password_means_an_empty_one(pool: PgPool) {
     ));
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn failures_lock_the_user_out(pool: PgPool) {
     let database = Database::from_pool(pool.clone()).await.expect("database");
     let hash = PasswordHash::create("secret").to_string();
@@ -146,7 +146,7 @@ async fn failures_lock_the_user_out(pool: PgPool) {
     assert_eq!(count, 2);
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn access_checks_come_before_the_password(pool: PgPool) {
     let database = Database::from_pool(pool.clone()).await.expect("database");
     let id = add_user(&pool, "kid", None).await;
@@ -177,7 +177,7 @@ async fn access_checks_come_before_the_password(pool: PgPool) {
     ));
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn other_providers_fail_and_empty_ones_become_default(pool: PgPool) {
     let database = Database::from_pool(pool.clone()).await.expect("database");
     let ldap = add_user(&pool, "ldap", None).await;
@@ -212,7 +212,7 @@ async fn other_providers_fail_and_empty_ones_become_default(pool: PgPool) {
     assert_eq!(stored, PROVIDER);
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn administrators_are_never_locked_out(pool: PgPool) {
     let database = Database::from_pool(pool.clone()).await.expect("database");
     let hash = PasswordHash::create("secret").to_string();

@@ -148,7 +148,7 @@ fn ids(sessions: &Value) -> Vec<String> {
         .collect()
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn listing_sessions(pool: PgPool) {
     let fixture = fixture(pool).await;
     let (erin, erin_session) = login(&fixture, "erin", "dev-1").await;
@@ -231,7 +231,7 @@ async fn listing_sessions(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn capabilities_and_logout(pool: PgPool) {
     let fixture = fixture(pool).await;
     let (erin, session) = login(&fixture, "erin", "dev-1").await;
@@ -331,7 +331,7 @@ async fn capabilities_and_logout(pool: PgPool) {
     assert_eq!(left, json!([]), "the device's sessions ended");
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn custom_device_names_and_providers(pool: PgPool) {
     let fixture = fixture(pool).await;
     sqlx::query("INSERT INTO device_options (device_id, custom_name) VALUES ('tv', 'Living Room')")

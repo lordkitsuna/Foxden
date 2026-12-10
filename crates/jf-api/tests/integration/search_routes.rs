@@ -88,7 +88,7 @@ fn names(result: &Value) -> Vec<&str> {
         .collect()
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn items_and_people_match(pool: PgPool) {
     let f = common::fixture(pool).await;
     with_names(&f).await;
@@ -164,7 +164,7 @@ async fn items_and_people_match(pool: PgPool) {
     assert_eq!(paged["TotalRecordCount"], 5, "all matches");
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn restrictions_and_artists(pool: PgPool) {
     let f = common::fixture(pool).await;
     with_names(&f).await;

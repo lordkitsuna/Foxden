@@ -76,7 +76,7 @@ fn video_query(f: &Fixture, session: &str) -> String {
     )
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn whole_transcodes(pool: PgPool) {
     let Some(f) = common::fixture_with_real_ffmpeg(pool).await else {
         return;
@@ -142,7 +142,7 @@ fn job_of(
     f.transcodes.job_for_session(session)
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn clients_that_stop_early(pool: PgPool) {
     let Some(f) = common::fixture_with_real_ffmpeg(pool).await else {
         return;
@@ -196,7 +196,7 @@ fn logged_commands(f: &Fixture) -> String {
     text
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn adaptive_presets_start_slower_and_learn(pool: PgPool) {
     let Some(f) = common::fixture_with_real_ffmpeg(pool).await else {
         return;

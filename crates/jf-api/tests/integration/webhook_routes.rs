@@ -131,7 +131,7 @@ fn deliver(f: &Fixture) -> CancellationToken {
     token
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn webhooks_are_kept_checked_and_delivered(pool: PgPool) {
     let f = common::fixture(pool).await;
     let (base, mut received) = receiver().await;
@@ -220,7 +220,7 @@ async fn webhooks_are_kept_checked_and_delivered(pool: PgPool) {
     token.cancel();
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn failures_are_retried_redirects_refused_and_deleted_webhooks_stop(pool: PgPool) {
     let f = common::fixture(pool).await;
     let (base, mut received) = receiver().await;
@@ -286,7 +286,7 @@ async fn failures_are_retried_redirects_refused_and_deleted_webhooks_stop(pool: 
     token.cancel();
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn webhooks_are_for_administrators_and_known_ids(pool: PgPool) {
     let f = common::fixture(pool).await;
     let body = json!({"Name": "log", "Url": "https://hooks.example/in"});

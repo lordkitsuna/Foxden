@@ -103,7 +103,7 @@ async fn first_source(f: &Fixture, uri: &str, body: &Value) -> Value {
     response(status, &body)["MediaSources"][0].clone()
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn sources_without_a_profile(pool: PgPool) {
     let f = common::fixture(pool).await;
     probed_heat(&f).await;
@@ -140,7 +140,7 @@ async fn sources_without_a_profile(pool: PgPool) {
     assert_eq!(status, StatusCode::NOT_FOUND, "not in her libraries");
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn a_video_without_a_file(pool: PgPool) {
     let f = common::fixture(pool).await;
     let mut virtual_movie =
@@ -153,7 +153,7 @@ async fn a_video_without_a_file(pool: PgPool) {
     assert_eq!(response(status, &body)["ErrorCode"], "NoCompatibleStream");
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn direct_play(pool: PgPool) {
     let f = common::fixture(pool).await;
     probed_heat(&f).await;
@@ -198,7 +198,7 @@ async fn direct_play(pool: PgPool) {
     assert_eq!(source["TranscodingContainer"], "ts");
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn no_backend_no_transcoding(pool: PgPool) {
     // PLAN section 1: with no ffmpeg, a transcode only ffmpeg could do
     // (MP3 audio: no native encoder) is reported as one the source does
@@ -225,7 +225,7 @@ async fn no_backend_no_transcoding(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn transcoding(pool: PgPool) {
     let f = common::fixture(pool).await;
     probed_heat(&f).await;
@@ -272,7 +272,7 @@ async fn transcoding(pool: PgPool) {
     assert_eq!(status, StatusCode::OK, "a blank id is none");
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn request_switches(pool: PgPool) {
     let f = common::fixture(pool).await;
     probed_heat(&f).await;
@@ -331,7 +331,7 @@ async fn request_switches(pool: PgPool) {
     assert_eq!(source["SupportsDirectPlay"], true, "the query wins");
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn user_limits(pool: PgPool) {
     let f = common::fixture(pool).await;
     probed_heat(&f).await;
@@ -363,7 +363,7 @@ async fn user_limits(pool: PgPool) {
     assert!(source.get("TranscodingUrl").is_none(), "{source}");
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn audio(pool: PgPool) {
     let f = common::fixture(pool).await;
     let mut song = common::item(
@@ -476,7 +476,7 @@ async fn raw(f: &Fixture, method: &str, uri: &str) -> (StatusCode, Option<String
     request(f, method, uri, None, None).await
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn live_streams_and_bitrate_test(pool: PgPool) {
     let f = common::fixture(pool).await;
     let (status, kind, bytes) = raw(&f, "GET", "/Playback/BitrateTest").await;

@@ -228,7 +228,7 @@ fn is_message_id(value: &Value) -> bool {
         .is_some_and(|id| id.len() == 32 && id.chars().all(|c| c.is_ascii_hexdigit()))
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn a_socket_needs_a_token(pool: PgPool) {
     let f = fixture(pool).await;
     let url = format!("ws://{}/socket?api_key=wrong&deviceId=x", f.address);
@@ -240,7 +240,7 @@ async fn a_socket_needs_a_token(pool: PgPool) {
     }
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn keep_alive_and_the_bound_session(pool: PgPool) {
     let f = fixture(pool).await;
     let mut socket = connect(&f, "?api_key=admin-token&deviceId=admin-dev").await;
@@ -311,7 +311,7 @@ async fn keep_alive_and_the_bound_session(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn plain_requests_to_socket_are_not_found(pool: PgPool) {
     let f = fixture(pool).await;
     let request = Request::get("/socket")
@@ -322,7 +322,7 @@ async fn plain_requests_to_socket_are_not_found(pool: PgPool) {
     assert_eq!(response.status(), StatusCode::NOT_FOUND);
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn session_lists_follow_session_events(pool: PgPool) {
     let f = fixture(pool).await;
     let mut socket = connect(&f, "?api_key=admin-token&deviceId=admin-dev").await;
@@ -390,7 +390,7 @@ async fn session_lists_follow_session_events(pool: PgPool) {
     assert!(quiet.is_err(), "no list after SessionsStop: {quiet:?}");
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn user_data_changes_reach_the_users_sessions(pool: PgPool) {
     let f = fixture(pool).await;
     add_movie_library(&f).await;
@@ -427,7 +427,7 @@ async fn user_data_changes_reach_the_users_sessions(pool: PgPool) {
     assert!(quiet.is_err(), "no message for progress: {quiet:?}");
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn library_changes_reach_sessions(pool: PgPool) {
     let f = fixture(pool).await;
     let mut socket = connect_admin(&f).await;
@@ -455,7 +455,7 @@ async fn library_changes_reach_sessions(pool: PgPool) {
     assert!(removed.iter().any(|id| id == movie.as_str()), "{data}");
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn administrators_see_library_scan_progress(pool: PgPool) {
     let f = fixture(pool).await;
     let mut socket = connect_admin(&f).await;
@@ -494,7 +494,7 @@ async fn administrators_see_library_scan_progress(pool: PgPool) {
     assert_eq!(rest, ["100", "100", "0"]);
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn a_restart_is_announced_and_closes_the_socket(pool: PgPool) {
     let f = fixture(pool).await;
     let mut socket = connect(&f, "?api_key=admin-token&deviceId=admin-dev").await;
@@ -517,7 +517,7 @@ async fn a_restart_is_announced_and_closes_the_socket(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn playback_reports_reach_session_lists(pool: PgPool) {
     let f = fixture(pool).await;
     add_movie_library(&f).await;
@@ -558,7 +558,7 @@ async fn playback_reports_reach_session_lists(pool: PgPool) {
     assert!(!still_playing, "{list}");
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn remote_control_commands_reach_the_session(pool: PgPool) {
     let f = fixture(pool).await;
     let mut socket = connect_admin(&f).await;
@@ -646,7 +646,7 @@ async fn remote_control_commands_reach_the_session(pool: PgPool) {
     }
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn task_runs_reach_task_lists_and_administrators(pool: PgPool) {
     let f = fixture(pool).await;
     let mut socket = connect_admin(&f).await;
@@ -684,7 +684,7 @@ async fn task_runs_reach_task_lists_and_administrators(pool: PgPool) {
         .expect("sent");
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn new_activity_entries_reach_subscribers_and_the_log(pool: PgPool) {
     let f = fixture(pool).await;
     let mut socket = connect_admin(&f).await;
@@ -767,7 +767,7 @@ async fn feed_refusal(f: &Fixture, query: &str) -> StatusCode {
     }
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn the_event_feed_is_for_administrators(pool: PgPool) {
     let f = fixture(pool).await;
     assert_eq!(feed_refusal(&f, "").await, StatusCode::UNAUTHORIZED);
@@ -799,7 +799,7 @@ async fn the_event_feed_is_for_administrators(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn the_event_feed_streams_filters_and_resumes(pool: PgPool) {
     let f = fixture(pool).await;
     let mut feed = follow_events(&f, "&Types=ItemAdded,usercreated").await;
@@ -845,7 +845,7 @@ async fn the_event_feed_streams_filters_and_resumes(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn a_plugin_follows_with_its_api_key(pool: PgPool) {
     let f = fixture(pool).await;
     let (status, _) = call(&f, "POST", "/Auth/Keys?app=Notifier", None).await;

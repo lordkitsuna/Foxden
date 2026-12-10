@@ -26,7 +26,7 @@ fn paths(body: &str) -> Vec<String> {
         .collect()
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn folders_are_listed_and_checked(pool: PgPool) {
     let f = common::fixture(pool).await;
     let dir = tempfile::tempdir().expect("dir");
@@ -114,7 +114,7 @@ async fn folders_are_listed_and_checked(pool: PgPool) {
     assert_eq!(left.len(), 4, "the probe file is gone");
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn parents_drives_and_defaults(pool: PgPool) {
     let f = common::fixture(pool).await;
     let (status, body) = common::get(

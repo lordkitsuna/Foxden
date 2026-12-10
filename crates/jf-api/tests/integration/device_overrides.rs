@@ -86,7 +86,7 @@ async fn set(f: &Fixture, settings: &Value) {
     assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn routes(pool: PgPool) {
     let f = common::fixture(pool).await;
     let settings =
@@ -138,7 +138,7 @@ async fn routes(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn relaxing_and_the_safe_retry(pool: PgPool) {
     let f = common::fixture(pool).await;
     heat(&f, "hevc", "truehd", 2).await;
@@ -169,7 +169,7 @@ async fn relaxing_and_the_safe_retry(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn a_higher_bitrate(pool: PgPool) {
     let f = common::fixture(pool).await;
     heat(&f, "h264", "aac", 2).await;
@@ -201,7 +201,7 @@ async fn a_higher_bitrate(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn a_layer_turned_off(pool: PgPool) {
     let f = common::fixture(pool).await;
     heat(&f, "h264", "truehd", 2).await;
@@ -240,7 +240,7 @@ async fn a_layer_turned_off(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn tightening(pool: PgPool) {
     let f = common::fixture(pool).await;
     heat(&f, "hevc", "ac3", 6).await;
@@ -278,7 +278,7 @@ async fn tightening(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn switched_off(pool: PgPool) {
     let mut f = common::fixture(pool).await;
     heat(&f, "h264", "aac", 2).await;

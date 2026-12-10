@@ -88,7 +88,7 @@ fn ids(data: &Value) -> Vec<&str> {
         .collect()
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn play_commands_expand_their_items(pool: PgPool) {
     let f = common::fixture(pool.clone()).await;
     let (series, episodes) = common::add_show(&f).await;
@@ -164,7 +164,7 @@ async fn play_commands_expand_their_items(pool: PgPool) {
     assert_eq!(ids(&single), [id(&episodes[0])], "no autoplay");
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn play_commands_are_checked(pool: PgPool) {
     let f = common::fixture(pool.clone()).await;
     let (session, mut received) = admin_session(&f).await;

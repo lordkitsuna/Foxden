@@ -38,7 +38,7 @@ async fn database(pool: PgPool) -> Database {
         .expect("migrations apply to the test database")
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn libraries_round_trip_and_list_by_name(pool: PgPool) {
     let db = database(pool).await;
     let libraries = db.libraries();
@@ -81,7 +81,7 @@ async fn libraries_round_trip_and_list_by_name(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn rename_keeps_the_id(pool: PgPool) {
     let db = database(pool).await;
     let libraries = db.libraries();
@@ -115,7 +115,7 @@ async fn rename_keeps_the_id(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn options_update_and_delete(pool: PgPool) {
     let db = database(pool).await;
     let libraries = db.libraries();
@@ -146,7 +146,7 @@ async fn options_update_and_delete(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn partial_stored_options_take_defaults(pool: PgPool) {
     let db = database(pool.clone()).await;
     sqlx::query(

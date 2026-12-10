@@ -107,7 +107,7 @@ fn media(item: ItemId) -> ItemMedia {
     }
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn media_round_trips(pool: PgPool) {
     let database = Database::from_pool(pool).await.expect("migrations apply");
     let heat = movie("/movies/Heat.mkv");
@@ -133,7 +133,7 @@ async fn media_round_trips(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn saving_replaces(pool: PgPool) {
     let database = Database::from_pool(pool).await.expect("migrations apply");
     let heat = movie("/movies/Heat.mkv");
@@ -158,7 +158,7 @@ async fn saving_replaces(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn chapter_images_are_set_and_outlive_a_probe(pool: PgPool) {
     let database = Database::from_pool(pool).await.expect("migrations apply");
     let heat = movie("/movies/Heat.mkv");

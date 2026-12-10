@@ -23,6 +23,7 @@ tokio-util = { workspace = true }
 tracing = { workspace = true }
 
 [dev-dependencies]
+jf-test-database = { path = "../jf-test-database" }
 serde_json = { workspace = true }
 criterion = { workspace = true }
 image = { workspace = true }

@@ -66,7 +66,7 @@ fn base64(bytes: &[u8]) -> Vec<u8> {
         .into_bytes()
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn profile_images_round_trip(pool: PgPool) {
     let f = common::fixture(pool).await;
     let admin = f.users[0].simple().to_string();
@@ -173,7 +173,7 @@ async fn profile_images_round_trip(pool: PgPool) {
     assert_eq!(again.0, StatusCode::NO_CONTENT, "nothing to delete");
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn uploads_are_checked(pool: PgPool) {
     let f = common::fixture(pool.clone()).await;
     let admin = f.users[0].simple().to_string();

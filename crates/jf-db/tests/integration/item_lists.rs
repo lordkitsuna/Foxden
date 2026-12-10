@@ -66,7 +66,7 @@ async fn row_versions(pool: &PgPool) -> Vec<String> {
     .expect("row versions")
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn lists_round_trip_and_resave_writes_nothing(pool: PgPool) {
     let db = Database::from_pool(pool.clone()).await.expect("database");
     let items = db.items();
@@ -97,7 +97,7 @@ async fn lists_round_trip_and_resave_writes_nothing(pool: PgPool) {
     assert_eq!(row_versions(&pool).await, before, "no row rewritten");
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn changes_rewrite_only_what_changed(pool: PgPool) {
     let db = Database::from_pool(pool.clone()).await.expect("database");
     let items = db.items();

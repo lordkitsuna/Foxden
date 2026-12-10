@@ -1,0 +1,16 @@
+[package]
+name = "jf-test-database"
+description = "A fresh migrated PostgreSQL database per test, copied from a template (tests only)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+jf-test-database-macros = { path = "../jf-test-database-macros" }
+sqlx = { workspace = true }
+tokio = { workspace = true }

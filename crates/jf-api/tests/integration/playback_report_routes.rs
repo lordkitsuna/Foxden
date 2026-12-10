@@ -38,7 +38,7 @@ async fn report(f: &Fixture, token: &str, uri: &str, body: &Value) {
     assert_eq!(status, StatusCode::NO_CONTENT, "{uri}: {text}");
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn start_progress_stop(pool: PgPool) {
     let f = common::fixture(pool).await;
     let movie = long_movie(&f).await;
@@ -86,7 +86,7 @@ async fn start_progress_stop(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn obsolete_query_forms(pool: PgPool) {
     let f = common::fixture(pool).await;
     let movie = long_movie(&f).await;
@@ -127,7 +127,7 @@ async fn obsolete_query_forms(pool: PgPool) {
     assert_eq!(status, StatusCode::BAD_REQUEST);
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn reports_checked(pool: PgPool) {
     let f = common::fixture(pool).await;
     let heat = json!({"ItemId": id(&f.heat)});
@@ -174,7 +174,7 @@ async fn admin_session(f: &Fixture) -> Value {
     sessions[0].clone()
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn reports_show_on_the_session(pool: PgPool) {
     let f = common::fixture(pool).await;
     let movie = long_movie(&f).await;
@@ -226,7 +226,7 @@ async fn reports_show_on_the_session(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn viewing_shows_on_the_session(pool: PgPool) {
     let f = common::fixture(pool).await;
     let movie = long_movie(&f).await;
@@ -259,7 +259,7 @@ async fn viewing_shows_on_the_session(pool: PgPool) {
     }
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn playback_moves_on_between_reports(pool: PgPool) {
     let f = common::fixture(pool).await;
     let movie = long_movie(&f).await;
@@ -298,7 +298,7 @@ async fn playback_moves_on_between_reports(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn a_stop_in_the_end_credits_counts_as_played(pool: PgPool) {
     let f = common::fixture(pool).await;
     let mut episode = common::item(ItemKind::Movie, "/movies/Ep.mkv", "Ep", Some(&f.movies));

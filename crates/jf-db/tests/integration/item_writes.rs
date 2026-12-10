@@ -176,7 +176,7 @@ async fn saved_library(pool: &PgPool) -> (Database, Library) {
     (db, library)
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn an_unchanged_rescan_writes_no_rows(pool: PgPool) {
     let (db, library) = saved_library(&pool).await;
     let before = row_versions(&pool).await;
@@ -200,7 +200,7 @@ async fn an_unchanged_rescan_writes_no_rows(pool: PgPool) {
     assert_eq!(stored.as_ref(), Some(&library.episodes[0]), "round trip");
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn a_change_rewrites_only_the_changed_rows(pool: PgPool) {
     let (db, library) = saved_library(&pool).await;
     let before = row_versions(&pool).await;
@@ -227,7 +227,7 @@ async fn a_change_rewrites_only_the_changed_rows(pool: PgPool) {
     assert_eq!(stored.as_ref(), Some(&items[3]), "series round trip");
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn ancestor_lists_change_incrementally(pool: PgPool) {
     let (db, library) = saved_library(&pool).await;
     let items = db.items();
@@ -254,7 +254,7 @@ async fn ancestor_lists_change_incrementally(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn moving_a_folder_moves_its_subtree(pool: PgPool) {
     let (db, library) = saved_library(&pool).await;
     let items = db.items();
@@ -293,7 +293,7 @@ async fn moving_a_folder_moves_its_subtree(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn images_save_in_order_and_rewrite_only_changes(pool: PgPool) {
     use jf_core::ImageType;
     use jf_core::ItemImage;

@@ -21,5 +21,6 @@ thiserror = { workspace = true }
 uuid = { workspace = true }
 
 [dev-dependencies]
+jf-test-database = { path = "../jf-test-database" }
 sqlx = { workspace = true }
 tokio = { workspace = true }

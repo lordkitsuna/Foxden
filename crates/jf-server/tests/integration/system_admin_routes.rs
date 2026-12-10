@@ -102,7 +102,7 @@ async fn text(response: Response) -> String {
     String::from_utf8(bytes.to_vec()).expect("UTF-8")
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn storage_needs_an_admin(pool: PgPool) {
     let fixture = fixture(pool).await;
     let denied = send(&fixture, "GET", "/System/Info/Storage", Some("user")).await;
@@ -129,7 +129,7 @@ async fn storage_needs_an_admin(pool: PgPool) {
     assert_eq!(storage["Libraries"], Value::Array(Vec::new()));
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn logs_list_and_download(pool: PgPool) {
     let fixture = fixture(pool).await;
     let log_dir = fixture.dirs.path().join("log");
@@ -175,7 +175,7 @@ async fn logs_list_and_download(pool: PgPool) {
     assert_eq!(problem["errors"]["name"][0], "The name field is required.");
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn shutdown_and_restart(pool: PgPool) {
     let fixture = fixture(pool).await;
     let denied = send(&fixture, "POST", "/System/Shutdown", Some("user")).await;
@@ -201,7 +201,7 @@ async fn shutdown_and_restart(pool: PgPool) {
     .expect("the server stops");
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn old_logs_are_archived_and_still_served(pool: PgPool) {
     let fixture = fixture(pool).await;
     let log_dir = fixture.dirs.path().join("log");
@@ -265,7 +265,7 @@ async fn old_logs_are_archived_and_still_served(pool: PgPool) {
 }
 
 /// The API's `/web/ConfigurationPages` wins over the web client's files.
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn configuration_pages_beside_the_web_client(pool: PgPool) {
     let fixture = fixture(pool).await;
     let response = send(&fixture, "GET", "/web/configurationpages", Some("admin")).await;

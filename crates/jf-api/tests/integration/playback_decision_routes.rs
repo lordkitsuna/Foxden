@@ -90,7 +90,7 @@ async fn decisions(f: &Fixture, query: &str) -> Vec<Value> {
     items
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn playback_info_records(pool: PgPool) {
     let f = common::fixture(pool).await;
     surround_heat(&f).await;
@@ -146,7 +146,7 @@ async fn playback_info_records(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn filters_and_access(pool: PgPool) {
     let f = common::fixture(pool).await;
     surround_heat(&f).await;
@@ -177,7 +177,7 @@ async fn filters_and_access(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn universal_audio_records(pool: PgPool) {
     let f = common::fixture(pool).await;
     let mut song = common::item(ItemKind::Audio, "/music/song.flac", "Song", Some(&f.movies));
@@ -214,7 +214,7 @@ async fn universal_audio_records(pool: PgPool) {
     assert_eq!(rows[0]["PlayMethod"], "DirectPlay");
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn switched_off(pool: PgPool) {
     let mut f = common::fixture(pool).await;
     surround_heat(&f).await;

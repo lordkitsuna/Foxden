@@ -77,7 +77,7 @@ async fn decide(f: &Fixture, query: &str) -> Value {
     serde_json::from_str(&body).expect("JSON")
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn plays_the_compatible_track(pool: PgPool) {
     let f = common::fixture(pool).await;
     remux_heat(&f).await;
@@ -114,7 +114,7 @@ async fn plays_the_compatible_track(pool: PgPool) {
     assert_eq!(source["DefaultAudioStreamIndex"], 1);
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn switched_off(pool: PgPool) {
     let mut f = common::fixture(pool).await;
     remux_heat(&f).await;

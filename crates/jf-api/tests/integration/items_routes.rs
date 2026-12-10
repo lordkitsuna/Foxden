@@ -13,7 +13,7 @@ use serde_json::json;
 use sqlx::PgPool;
 use uuid::Uuid;
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn recursive_movies_for_an_administrator(pool: PgPool) {
     let f = common::fixture(pool).await;
     let result = common::list(
@@ -49,7 +49,7 @@ async fn recursive_movies_for_an_administrator(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn libraries_and_children_follow_the_users_access(pool: PgPool) {
     let f = common::fixture(pool).await;
     let all = common::list(&f, "admin-token", "/Items").await;
@@ -83,7 +83,7 @@ async fn libraries_and_children_follow_the_users_access(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn ids_keep_their_order_and_other_libraries_drop_out(pool: PgPool) {
     let f = common::fixture(pool).await;
     let uri = format!("/Items?ids={},{}", f.heat.id, f.alien.id);
@@ -106,7 +106,7 @@ async fn ids_keep_their_order_and_other_libraries_drop_out(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn users_parents_and_errors(pool: PgPool) {
     let f = common::fixture(pool).await;
     let [admin, erin] = f.users;
@@ -148,7 +148,7 @@ async fn users_parents_and_errors(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn an_api_key_sees_everything(pool: PgPool) {
     let f = common::fixture(pool).await;
     let root = common::list(&f, "key-token", "/Items").await;
@@ -169,7 +169,7 @@ async fn an_api_key_sees_everything(pool: PgPool) {
     assert_ne!(f.kids.id, f.movies.id, "two libraries");
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn user_data_reads_updates_and_resumes(pool: PgPool) {
     let f = common::fixture(pool).await;
     let admin = f.users[0];
@@ -223,7 +223,7 @@ async fn user_data_reads_updates_and_resumes(pool: PgPool) {
     assert!(common::names(&erin).is_empty(), "her own data");
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn resume_order_and_excluded_libraries(pool: PgPool) {
     let f = common::fixture(pool).await;
     let admin = f.users[0];
@@ -276,7 +276,7 @@ async fn resume_order_and_excluded_libraries(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn user_data_errors(pool: PgPool) {
     let f = common::fixture(pool).await;
     let [admin, erin] = f.users;
@@ -318,7 +318,7 @@ async fn user_data_errors(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn a_series_counts_its_unplayed_episodes(pool: PgPool) {
     let f = common::fixture(pool).await;
     let (series, episodes) = common::add_show(&f).await;
@@ -356,7 +356,7 @@ async fn a_series_counts_its_unplayed_episodes(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn requested_fields_come_through(pool: PgPool) {
     let f = common::fixture(pool).await;
     let uri = format!(
@@ -377,7 +377,7 @@ async fn requested_fields_come_through(pool: PgPool) {
     assert!(plain["Items"][0].get("Overview").is_none(), "not asked for");
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn related_items_fill_names_and_counts(pool: PgPool) {
     let f = common::fixture(pool).await;
     let mut series = common::item(ItemKind::Series, "/kids/Show", "Show", Some(&f.kids));
@@ -456,7 +456,7 @@ async fn related_items_fill_names_and_counts(pool: PgPool) {
     assert_eq!(items[0]["LocalTrailerCount"], 0);
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn list_dtos_carry_the_users_data_and_counts(pool: PgPool) {
     let f = common::fixture(pool).await;
     let (series, episodes) = common::add_show(&f).await;

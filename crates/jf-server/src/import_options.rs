@@ -132,7 +132,7 @@ mod tests {
         options.run().expect("the report");
     }
 
-    #[sqlx::test(migrator = "jf_db::MIGRATOR")]
+    #[jf_test_database::test]
     async fn the_fixture_imports_once(pool: sqlx::PgPool) {
         let database = Database::from_pool(pool).await.expect("migrates");
         let options = ImportOptions::parse_from(fixture_arguments(&[]));

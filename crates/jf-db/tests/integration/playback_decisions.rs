@@ -37,7 +37,7 @@ fn decision(session: &str, user_id: Uuid, device: Option<&str>, item: u128) -> N
     }
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn record_list_and_prune(pool: PgPool) {
     let erin = user(&pool, "erin").await;
     let finn = user(&pool, "finn").await;

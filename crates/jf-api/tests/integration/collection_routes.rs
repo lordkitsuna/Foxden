@@ -53,7 +53,7 @@ async fn children(f: &Fixture, collection: ItemId) -> Vec<ItemId> {
         .expect("reads")
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn create_add_remove(pool: PgPool) {
     let f = Box::pin(managed(pool)).await;
     let uri = format!(
@@ -126,7 +126,7 @@ async fn create_add_remove(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn requests_checked(pool: PgPool) {
     let f = Box::pin(managed(pool)).await;
     let (status, _) = request(&f, Method::POST, "erin-token", "/Collections?name=X").await;
@@ -184,7 +184,7 @@ async fn requests_checked(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn collections_take_the_least_restrictive_rating(pool: PgPool) {
     let f = Box::pin(managed(pool)).await;
     for (movie, rating) in [(&f.heat, "R"), (&f.alien, "PG")] {

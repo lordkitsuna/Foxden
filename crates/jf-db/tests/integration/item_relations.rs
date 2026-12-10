@@ -23,7 +23,7 @@ fn extra(owner: &Item, path: &str, extra_type: ExtraType) -> Item {
     extra
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn extras_are_counted_by_owner_and_kind(pool: PgPool) {
     let db = Database::from_pool(pool).await.expect("migrates");
     let heat = item(ItemKind::Movie, "/m/Heat/Heat.mkv", "Heat");
@@ -66,7 +66,7 @@ async fn extras_are_counted_by_owner_and_kind(pool: PgPool) {
     assert_eq!(counts, expected, "only the owners asked for");
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn artists_match_names_exactly(pool: PgPool) {
     let db = Database::from_pool(pool).await.expect("migrates");
     let kraftwerk = item(ItemKind::MusicArtist, "/music/Kraftwerk", "Kraftwerk");

@@ -68,7 +68,7 @@ async fn json(f: &Fixture, token: &str, uri: &str) -> Value {
     serde_json::from_str(&body).expect("JSON")
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn legacy_filters_list_the_values(pool: PgPool) {
     let f = common::fixture(pool).await;
     with_values(&f).await;
@@ -109,7 +109,7 @@ async fn legacy_filters_list_the_values(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn filters2_lists_genre_items(pool: PgPool) {
     let f = common::fixture(pool).await;
     with_values(&f).await;

@@ -22,7 +22,7 @@ async fn database_with_user(pool: PgPool) -> (Database, Uuid) {
     (db, user)
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn saved_data_reads_back(pool: PgPool) {
     let (db, user) = database_with_user(pool.clone()).await;
     assert_eq!(

@@ -49,7 +49,7 @@ async fn tv_tree(pool: &PgPool) -> sqlx::Result<[Uuid; 4]> {
     Ok([library, series, season, episode])
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn closure_finds_descendants_and_deletes_cascade(pool: PgPool) -> sqlx::Result<()> {
     let [library, series, _season, episode] = tv_tree(&pool).await?;
     let (descendants,): (i64,) =
@@ -80,7 +80,7 @@ async fn closure_finds_descendants_and_deletes_cascade(pool: PgPool) -> sqlx::Re
     Ok(())
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn kinds_and_locked_fields_are_checked(pool: PgPool) -> sqlx::Result<()> {
     assert!(insert_item(&pool, "Spaceship", "x", None).await.is_err());
     let movie = insert_item(&pool, "Movie", "Heat", None).await?;
@@ -95,7 +95,7 @@ async fn kinds_and_locked_fields_are_checked(pool: PgPool) -> sqlx::Result<()> {
     Ok(())
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn values_people_and_provider_ids(pool: PgPool) -> sqlx::Result<()> {
     let movie = insert_item(&pool, "Movie", "Heat", None).await?;
     let (genre,): (i64,) = sqlx::query_as(
@@ -157,7 +157,7 @@ async fn values_people_and_provider_ids(pool: PgPool) -> sqlx::Result<()> {
     Ok(())
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn clean_names_support_substring_search(pool: PgPool) -> sqlx::Result<()> {
     let [_, series, _, _] = tv_tree(&pool).await?;
     sqlx::query("UPDATE items SET clean_name = 'the expanse' WHERE id = $1")
@@ -172,7 +172,7 @@ async fn clean_names_support_substring_search(pool: PgPool) -> sqlx::Result<()> 
     Ok(())
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn side_tables_cascade_with_their_item(pool: PgPool) -> sqlx::Result<()> {
     let [_, series, _, episode] = tv_tree(&pool).await?;
     sqlx::query(

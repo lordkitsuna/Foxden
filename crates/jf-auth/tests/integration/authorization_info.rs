@@ -19,7 +19,7 @@ fn credentials(token: &str) -> RequestCredentials {
     }
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn device_and_api_key_tokens(pool: PgPool) {
     let database = Database::from_pool(pool.clone()).await.expect("database");
     let user = Uuid::new_v4();

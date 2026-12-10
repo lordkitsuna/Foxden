@@ -19,7 +19,7 @@ fn json_of(body: &str) -> Value {
     serde_json::from_str(body).expect("JSON")
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn no_plugin_pages(pool: PgPool) {
     let f = common::fixture(pool).await;
     let (status, body) = common::get(
@@ -61,7 +61,7 @@ async fn upload(f: &Fixture, client: &str, document: Vec<u8>) -> (StatusCode, St
     (status, String::from_utf8(bytes.to_vec()).expect("UTF-8"))
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn client_logs_are_stored_in_the_log_folder(pool: PgPool) {
     let f = common::fixture(pool).await;
     let log_dir = f.data_path.parent().expect("program data").join("log");
@@ -106,7 +106,7 @@ async fn anonymous_post(f: &Fixture, uri: &str, body: &Value) -> (StatusCode, St
     (status, String::from_utf8(bytes.to_vec()).expect("UTF-8"))
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn a_pin_from_the_server_folder_resets_the_password(pool: PgPool) {
     let f = common::fixture(pool).await;
     let program_data = f.data_path.parent().expect("program data").to_path_buf();
@@ -184,7 +184,7 @@ async fn a_pin_from_the_server_folder_resets_the_password(pool: PgPool) {
     assert_eq!(status, StatusCode::NOT_FOUND, "only once");
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn wrong_pins_are_throttled(pool: PgPool) {
     let f = common::fixture(pool).await;
     let mut statuses = Vec::new();

@@ -78,7 +78,7 @@ async fn text(response: Response) -> String {
     String::from_utf8(bytes.to_vec()).expect("UTF-8")
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn walks_the_wizard(pool: PgPool) {
     let fixture = fixture(pool).await;
 
@@ -178,7 +178,7 @@ async fn walks_the_wizard(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn bodies_follow_mvc(pool: PgPool) {
     let fixture = fixture(pool).await;
     let missing = send(&fixture, "POST", "/Startup/Configuration", Some("")).await;

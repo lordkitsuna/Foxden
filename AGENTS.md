@@ -32,7 +32,8 @@ native probing and demuxing, replaces ffprobe), `jf-images` (L1), `jf-ass` (L1 A
 subtitle model and layout, shared by jf-web and burn-in), `jf-db` (L2 sqlx),
 `jf-auth`, `jf-library`, `jf-media`, `jf-providers` (L3), `jf-api` (L4 axum
 routers), `jf-server` (L5 wiring), `jf-web` (Leptos client), `xtask`
-(codegen and checks), `examples/notifier` (an example plugin: an outside
+(codegen and checks), `jf-test-database` (test support: a fresh
+database per test), `examples/notifier` (an example plugin: an outside
 program on the public API, depending on no internal crate).
 
 ## Session memory
@@ -79,9 +80,10 @@ commit.
   `cargo deny check licenses`, `cargo sqlx prepare --workspace --check`,
   and for the web client's islands `cargo clippy -p jf-web --features
   hydrate --target wasm32-unknown-unknown -- -D warnings`.
-  jf-db tests need
+  Database tests need
   `DATABASE_URL` pointing at a PostgreSQL 19 server whose role may create
-  databases (`#[sqlx::test]` makes one per test). After changing a
+  databases: `#[jf_test_database::test]` (not `#[sqlx::test]`) copies a
+  migrated template into a database per test. After changing a
   `query!`/`query_file!` or a migration, run `cargo sqlx prepare --workspace`
   and commit `.sqlx/` (builds without a database use it).
 

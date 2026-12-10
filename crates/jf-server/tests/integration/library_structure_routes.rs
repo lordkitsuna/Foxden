@@ -153,7 +153,7 @@ fn encode(value: &str) -> &str {
     value
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn add_and_list(pool: PgPool) {
     let fixture = fixture(pool).await;
     let (first, second) = (fixture.media("b"), fixture.media("a"));
@@ -234,7 +234,7 @@ async fn add_and_list(pool: PgPool) {
     assert_eq!(user.status(), StatusCode::FORBIDDEN, "admins only");
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn rename_and_remove(pool: PgPool) {
     let fixture = fixture(pool).await;
     for name in ["Movies", "Shows"] {
@@ -305,7 +305,7 @@ async fn rename_and_remove(pool: PgPool) {
     assert_eq!(again.status(), StatusCode::NOT_FOUND, "already gone");
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn media_paths_and_options(pool: PgPool) {
     let fixture = fixture(pool).await;
     send(&fixture, "POST", "/Library/VirtualFolders?name=Music", None).await;
@@ -399,7 +399,7 @@ async fn media_paths_and_options(pool: PgPool) {
     assert_eq!(unknown.status(), StatusCode::NOT_FOUND, "unknown id");
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn refresh_scans_the_libraries(pool: PgPool) {
     let fixture = fixture(pool.clone()).await;
     let folder = fixture.media("films");
@@ -436,7 +436,7 @@ async fn json_of(response: Response) -> Value {
 /// Jellyfin's id of "Scan Media Library".
 const SCAN_TASK: &str = "7738148ffcd07979c7ceb148e06b3aed";
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn the_scan_task_runs_on_request(pool: PgPool) {
     let fixture = fixture(pool.clone()).await;
     let list = json_of(send(&fixture, "GET", "/ScheduledTasks", None).await).await;
@@ -544,7 +544,7 @@ async fn run_task(fixture: &Fixture, type_name: &str) -> Value {
     panic!("{type_name} did not finish");
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn cleanup_tasks_remove_old_files_and_entries(pool: PgPool) {
     let fixture = fixture(pool.clone()).await;
     let transcodes = fixture.dirs.path().join("cache/transcodes");
@@ -605,7 +605,7 @@ async fn cleanup_tasks_remove_old_files_and_entries(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn a_full_scan_draws_the_splashscreen(pool: PgPool) {
     let fixture = fixture(pool).await;
     let shutdown = tokio_util::sync::CancellationToken::new();
@@ -685,7 +685,7 @@ async fn a_full_scan_draws_the_splashscreen(pool: PgPool) {
 
 /// Routing ignores case: `branding` in any case reaches the literal
 /// `Branding` routes (the update keeps the uploaded splashscreen).
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn branding_configuration_in_any_case(pool: PgPool) {
     let fixture = fixture(pool).await;
     let mut branding = (*fixture.state.config.branding()).clone();

@@ -257,7 +257,7 @@ fn movies_query() -> ItemQuery {
     }
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn libraries_limit_queries_over_everything(pool: PgPool) {
     let f = fixture(pool).await;
     let restrictions = ContentRestrictions {
@@ -296,7 +296,7 @@ async fn libraries_limit_queries_over_everything(pool: PgPool) {
     assert_eq!(names(&f, without_user).await.len(), 15, "everything");
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn parental_rating_and_unrated_restrictions(pool: PgPool) {
     let f = fixture(pool).await;
     let limited = |restrictions: ContentRestrictions| ItemQuery {
@@ -351,7 +351,7 @@ async fn parental_rating_and_unrated_restrictions(pool: PgPool) {
     assert_eq!(names(&f, series).await, ["Expanse"]);
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn tags_restrict_items_and_their_series(pool: PgPool) {
     let f = fixture(pool).await;
     let in_movies = |restrictions: ContentRestrictions| ItemQuery {
@@ -381,7 +381,7 @@ async fn tags_restrict_items_and_their_series(pool: PgPool) {
     assert_eq!(names(&f, everything).await, ["Expanse", "Pilot"]);
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn likes_and_favorites_or_likes(pool: PgPool) {
     let f = fixture(pool).await;
     let rated = |query: ItemQuery| ItemQuery {
@@ -411,7 +411,7 @@ async fn likes_and_favorites_or_likes(pool: PgPool) {
     assert_eq!(names(&f, neither).await, ["Amélie", "Bluey"]);
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn name_ranges_compare_sort_names(pool: PgPool) {
     let f = fixture(pool).await;
     let from_b = ItemQuery {
@@ -431,7 +431,7 @@ async fn name_ranges_compare_sort_names(pool: PgPool) {
     assert_eq!(names(&f, blank).await.len(), 3, "blank means no filter");
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn rating_filters(pool: PgPool) {
     let f = fixture(pool).await;
     let with = |ratings: RatingFilters| ItemQuery {
@@ -491,7 +491,7 @@ async fn rating_filters(pool: PgPool) {
     }
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn presence_filters(pool: PgPool) {
     let f = fixture(pool).await;
     let with = |presence: PresenceFilters| ItemQuery {
@@ -568,7 +568,7 @@ async fn presence_filters(pool: PgPool) {
     }
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn names_and_ids_of_linked_values(pool: PgPool) {
     let f = fixture(pool).await;
     let with = |values: ValueFilters| ItemQuery {
@@ -654,7 +654,7 @@ async fn names_and_ids_of_linked_values(pool: PgPool) {
     }
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn people_by_id_name_and_kind(pool: PgPool) {
     let f = fixture(pool).await;
     let pacino = jf_core::person_id("Al Pacino", "/config".as_ref(), PathCase::Sensitive);
@@ -680,7 +680,7 @@ async fn people_by_id_name_and_kind(pool: PgPool) {
     assert_eq!(names(&f, with(by_name)).await, ["Heat"]);
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn status_lock_dates_and_airing(pool: PgPool) {
     let f = fixture(pool).await;
     let continuing = ItemQuery {
@@ -717,7 +717,7 @@ async fn status_lock_dates_and_airing(pool: PgPool) {
     assert_ne!(f.expanse.id, f.amelie.id, "distinct items");
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn restrictions_come_from_the_user(pool: PgPool) {
     let db = Database::from_pool(pool.clone()).await.expect("migrates");
     let library = Uuid::new_v4();
@@ -771,7 +771,7 @@ async fn restrictions_come_from_the_user(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn jellyfins_sort_keys(pool: PgPool) {
     let f = fixture(pool).await;
     let sorted = |field: ItemSortField, direction: SortDirection| ItemQuery {
@@ -799,7 +799,7 @@ async fn jellyfins_sort_keys(pool: PgPool) {
     }
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn image_types_keep_items_with_such_an_image(pool: PgPool) {
     use jf_core::ImageType;
     use jf_core::ItemImage;

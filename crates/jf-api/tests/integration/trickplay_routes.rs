@@ -35,7 +35,7 @@ async fn heat_set(f: &Fixture) -> TrickplayInfo {
     info
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn the_tiles_playlist(pool: PgPool) {
     let f = common::fixture(pool).await;
     heat_set(&f).await;
@@ -75,7 +75,7 @@ async fn the_tiles_playlist(pool: PgPool) {
     assert_eq!(status, StatusCode::NOT_FOUND, "no such width");
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn tile_sheets(pool: PgPool) {
     let f = common::fixture(pool).await;
     heat_set(&f).await;
@@ -103,7 +103,7 @@ async fn tile_sheets(pool: PgPool) {
     }
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn the_trickplay_field(pool: PgPool) {
     let f = common::fixture(pool).await;
     heat_set(&f).await;

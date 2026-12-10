@@ -52,7 +52,7 @@ async fn imported(database: &Database, folder: &Path) -> JellyfinImport {
     import
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn users_keep_their_ids_policy_and_image(pool: PgPool) {
     let database = Database::from_pool(pool).await.expect("migrates");
     let folder = tempfile::tempdir().expect("a folder");
@@ -83,7 +83,7 @@ async fn users_keep_their_ids_policy_and_image(pool: PgPool) {
     assert!(expected.is_file(), "the image file was copied");
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn sessions_and_api_keys_stay_valid(pool: PgPool) {
     let database = Database::from_pool(pool).await.expect("migrates");
     let folder = tempfile::tempdir().expect("a folder");
@@ -125,7 +125,7 @@ async fn sessions_and_api_keys_stay_valid(pool: PgPool) {
     assert_eq!(names, ["fixture-app"]);
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn display_preferences_are_merged(pool: PgPool) {
     let database = Database::from_pool(pool).await.expect("migrates");
     let folder = tempfile::tempdir().expect("a folder");
@@ -160,7 +160,7 @@ async fn display_preferences_are_merged(pool: PgPool) {
     assert_eq!(preferences, expected);
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn the_activity_log_keeps_its_entries(pool: PgPool) {
     let database = Database::from_pool(pool).await.expect("migrates");
     let folder = tempfile::tempdir().expect("a folder");
@@ -194,7 +194,7 @@ async fn the_activity_log_keeps_its_entries(pool: PgPool) {
     assert_eq!(next.id, 7);
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn a_second_import_is_refused(pool: PgPool) {
     let database = Database::from_pool(pool).await.expect("migrates");
     let folder = tempfile::tempdir().expect("a folder");

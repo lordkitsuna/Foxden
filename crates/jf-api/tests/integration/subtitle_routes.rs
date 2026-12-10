@@ -118,7 +118,7 @@ fn subtitles(f: &Fixture, rest: &str) -> String {
     format!("/Videos/{id}/{}/Subtitles/{rest}", id.simple())
 }
 
-#[sqlx::test]
+#[jf_test_database::test]
 async fn embedded_tracks_from_the_cache(pool: PgPool) {
     let f = common::fixture(pool).await;
     clip_heat(&f).await;
@@ -175,7 +175,7 @@ async fn embedded_tracks_from_the_cache(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[jf_test_database::test]
 async fn sidecars_shift_the_stream_numbers(pool: PgPool) {
     let f = common::fixture(pool).await;
     clip_heat(&f).await;
@@ -262,7 +262,7 @@ fn sidecar(name: &str) -> PathBuf {
         .join(name)
 }
 
-#[sqlx::test]
+#[jf_test_database::test]
 async fn sidecar_files(pool: PgPool) {
     let f = common::fixture(pool).await;
     clip_heat(&f).await;
@@ -315,7 +315,7 @@ async fn sidecar_files(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[jf_test_database::test]
 async fn embedded_pgs_as_it_is(pool: PgPool) {
     let f = common::fixture(pool).await;
     heat_as(&f, "pgs_subs.mkv").await;
@@ -327,7 +327,7 @@ async fn embedded_pgs_as_it_is(pool: PgPool) {
     assert_eq!(text.status, StatusCode::BAD_REQUEST, "no parser for PGS");
 }
 
-#[sqlx::test]
+#[jf_test_database::test]
 async fn playback_info_extracts_ahead(pool: PgPool) {
     let f = common::fixture(pool).await;
     heat_as(&f, "pgs_subs.mkv").await;
@@ -356,7 +356,7 @@ async fn playback_info_extracts_ahead(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[jf_test_database::test]
 async fn stream_errors(pool: PgPool) {
     let f = common::fixture(pool).await;
     clip_heat(&f).await;
@@ -374,7 +374,7 @@ async fn stream_errors(pool: PgPool) {
     assert_eq!(format.status, StatusCode::BAD_REQUEST, "no writer");
 }
 
-#[sqlx::test]
+#[jf_test_database::test]
 async fn hls_subtitle_playlist(pool: PgPool) {
     let f = common::fixture(pool).await;
     clip_heat(&f).await;

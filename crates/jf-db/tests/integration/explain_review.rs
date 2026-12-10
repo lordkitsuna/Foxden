@@ -203,7 +203,7 @@ fn sorted(field: ItemSortField, direction: SortDirection) -> Vec<SortSpec> {
     vec![SortSpec { field, direction }]
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 #[ignore = "a review, not a check: prints query plans"]
 async fn explain_list_search_and_descendant_queries(pool: PgPool) {
     let user = add_user(&pool, "admin").await;

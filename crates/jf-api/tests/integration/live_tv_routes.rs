@@ -13,7 +13,7 @@ fn json_of(body: &str) -> Value {
     serde_json::from_str(body).expect("JSON")
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn live_tv_reads_are_empty(pool: PgPool) {
     let f = common::fixture(pool).await;
     let (status, body) = common::get(&f, "erin-token", "/LiveTv/Info").await;
@@ -87,7 +87,7 @@ async fn live_tv_reads_are_empty(pool: PgPool) {
     assert_eq!((end - start).num_days(), 7, "seven guide days by default");
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn live_tv_setup_is_refused(pool: PgPool) {
     let f = common::fixture(pool.clone()).await;
     // Live TV management is a permission of its own, even for administrators.

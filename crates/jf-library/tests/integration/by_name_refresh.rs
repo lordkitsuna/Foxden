@@ -53,7 +53,7 @@ async fn by_name(db: &Database) -> Vec<(String, String)> {
     items
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn by_name_items_follow_the_names_in_use(pool: PgPool) {
     let db = Database::from_pool(pool.clone()).await.expect("migrates");
     let mut heat = item(ItemKind::Movie, "/m/Heat.mkv", "Heat");
@@ -139,7 +139,7 @@ async fn by_name_items_follow_the_names_in_use(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn people_take_photos_from_their_credits(pool: PgPool) {
     let db = Database::from_pool(pool.clone()).await.expect("migrates");
     let credit = |name: &str, url: Option<&str>| ItemPerson {

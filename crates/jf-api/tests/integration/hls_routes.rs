@@ -94,7 +94,7 @@ fn master(f: &Fixture, query: &str) -> String {
     )
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn a_remux_gets_its_master_playlist(pool: PgPool) {
     let f = common::fixture(pool).await;
     hevc_heat(&f).await;
@@ -129,7 +129,7 @@ async fn a_remux_gets_its_master_playlist(pool: PgPool) {
     assert_eq!(head.headers.get(header::EXPIRES).expect("expires"), "0");
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn hls_subtitles_join_the_manifest(pool: PgPool) {
     let f = common::fixture(pool).await;
     hevc_heat(&f).await;
@@ -150,7 +150,7 @@ async fn hls_subtitles_join_the_manifest(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn refused_requests(pool: PgPool) {
     let f = common::fixture(pool).await;
     hevc_heat(&f).await;
@@ -206,7 +206,7 @@ async fn refused_requests(pool: PgPool) {
     }
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn transcodes_need_ffmpeg(pool: PgPool) {
     let f = common::fixture_without_ffmpeg(pool).await;
     hevc_heat(&f).await;
@@ -225,7 +225,7 @@ async fn transcodes_need_ffmpeg(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn routes_without_a_remux(pool: PgPool) {
     let f = common::fixture(pool).await;
     hevc_heat(&f).await;

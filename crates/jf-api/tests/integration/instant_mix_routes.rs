@@ -108,7 +108,7 @@ fn song_names(indexes: &[usize]) -> Vec<String> {
         .collect()
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn songs_sharing_the_genres(pool: PgPool) {
     let f = common::fixture(pool).await;
     let music = with_music(&f).await;
@@ -154,7 +154,7 @@ async fn songs_sharing_the_genres(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn music_genres(pool: PgPool) {
     let f = common::fixture(pool).await;
     with_music(&f).await;
@@ -171,7 +171,7 @@ async fn music_genres(pool: PgPool) {
     assert_eq!(sorted_mix(&f, &uri).await, song_names(&[2]));
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn limits_and_odd_items(pool: PgPool) {
     let f = common::fixture(pool).await;
     let music = with_music(&f).await;

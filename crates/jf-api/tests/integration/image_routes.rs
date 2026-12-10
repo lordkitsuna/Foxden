@@ -102,7 +102,7 @@ async fn with_artwork(f: &Fixture) -> (Item, TempDir) {
     (heat, dir)
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn the_image_list(pool: PgPool) {
     let f = common::fixture(pool).await;
     let (heat, dir) = with_artwork(&f).await;
@@ -139,7 +139,7 @@ async fn the_image_list(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn originals_are_sent_with_jellyfins_headers(pool: PgPool) {
     let f = common::fixture(pool).await;
     let (heat, dir) = with_artwork(&f).await;
@@ -195,7 +195,7 @@ async fn originals_are_sent_with_jellyfins_headers(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn processed_images(pool: PgPool) {
     let f = common::fixture(pool).await;
     let (heat, _dir) = with_artwork(&f).await;
@@ -229,7 +229,7 @@ async fn processed_images(pool: PgPool) {
     assert_eq!(decoded.width(), 120);
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn missing_and_hidden_images(pool: PgPool) {
     let f = common::fixture(pool).await;
     let (heat, _dir) = with_artwork(&f).await;
@@ -323,7 +323,7 @@ async fn image_server() -> String {
     format!("http://{address}")
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn nfo_urls_are_fetched_on_first_request(pool: PgPool) {
     let f = common::fixture(pool).await;
     let base = image_server().await;
@@ -434,7 +434,7 @@ async fn nfo_urls_are_fetched_on_first_request(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn by_name_images(pool: PgPool) {
     let f = common::fixture(pool).await;
     let (_, person) = common::get(&f, "admin-token", "/Persons/Al%20Pacino").await;
@@ -509,7 +509,7 @@ async fn upload(f: &Fixture, uri: &str, token: &str, body: String) -> StatusCode
         .status()
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn uploads_and_deletes(pool: PgPool) {
     let f = common::fixture(pool).await;
     let (heat, _dir) = with_artwork(&f).await;
@@ -645,7 +645,7 @@ async fn uploads_and_deletes(pool: PgPool) {
     assert_eq!(answer.status(), StatusCode::BAD_REQUEST);
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn library_artwork_is_hidden_and_backdrops_reorder(pool: PgPool) {
     let f = common::fixture(pool).await;
     let (heat, dir) = with_artwork(&f).await;
@@ -714,7 +714,7 @@ async fn library_artwork_is_hidden_and_backdrops_reorder(pool: PgPool) {
     assert_eq!(gone.status, StatusCode::NOT_FOUND);
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn the_splashscreen(pool: PgPool) {
     let f = common::fixture(pool).await;
     let admin = [("Authorization", "MediaBrowser Token=\"admin-token\"")];

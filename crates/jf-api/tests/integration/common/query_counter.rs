@@ -1,5 +1,5 @@
 //! Counting the SQL statements a request runs: sqlx reports each finished
-//! statement as a `sqlx::query` tracing event (debug level). `#[sqlx::test]`
+//! statement as a `sqlx::query` tracing event (debug level). `#[jf_test_database::test]`
 //! runs on a current-thread runtime, so a thread-local subscriber sees all
 //! of them.
 

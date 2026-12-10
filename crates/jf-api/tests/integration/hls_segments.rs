@@ -243,7 +243,7 @@ fn write(name: &str, bytes: &[u8]) -> PathBuf {
     path
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn fmp4_segments_carry_the_source_packets(pool: PgPool) {
     let f = common::fixture(pool).await;
     clip_heat(&f).await;
@@ -257,7 +257,7 @@ async fn fmp4_segments_carry_the_source_packets(pool: PgPool) {
     }
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn sidecars_shift_the_stream_numbers(pool: PgPool) {
     let f = common::fixture(pool).await;
     clip_heat(&f).await;
@@ -273,7 +273,7 @@ async fn sidecars_shift_the_stream_numbers(pool: PgPool) {
     }
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn ts_segments_carry_every_packet(pool: PgPool) {
     let f = common::fixture(pool).await;
     clip_heat(&f).await;
@@ -289,7 +289,7 @@ async fn ts_segments_carry_every_packet(pool: PgPool) {
     }
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn segment_requests_jellyfin_refuses(pool: PgPool) {
     let f = common::fixture(pool).await;
     clip_heat(&f).await;
@@ -332,7 +332,7 @@ async fn segment_requests_jellyfin_refuses(pool: PgPool) {
     }
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn audio_hls_remuxes_an_audio_file(pool: PgPool) {
     let f = common::fixture(pool).await;
     let path = media("aac_stereo.mka");
@@ -409,13 +409,13 @@ async fn check_gpu_playback(pool: PgPool, container: &str, content_type: &str) {
 }
 
 #[cfg(feature = "gpu")]
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn gpu_transcodes_serve_fmp4_segments(pool: PgPool) {
     check_gpu_playback(pool, "mp4", "video/mp4").await;
 }
 
 #[cfg(feature = "gpu")]
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn gpu_transcodes_serve_ts_segments(pool: PgPool) {
     check_gpu_playback(pool, "ts", "video/mp2t").await;
 }
@@ -443,7 +443,7 @@ fn luma_frames(tools: &Path, path: &Path) -> Vec<Vec<u8>> {
 /// segment route, drawn by jf-ass) changes the pictures it shows on, and
 /// only those.
 #[cfg(feature = "gpu")]
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn gpu_transcodes_burn_in_a_subrip_sidecar(pool: PgPool) {
     let Some(f) = common::fixture_with_gpu_only(pool).await else {
         return;

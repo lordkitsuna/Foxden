@@ -55,7 +55,7 @@ async fn collection_named(f: &Fixture, name: &str, ids: &[&Item]) -> String {
     result["Id"].as_str().expect("an id").to_owned()
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn playlists_show_to_whom_they_are_shared(pool: PgPool) {
     let f = common::fixture(pool).await;
     let mix = playlist(&f, &[&f.heat, &f.bluey]).await;
@@ -79,7 +79,7 @@ async fn playlists_show_to_whom_they_are_shared(pool: PgPool) {
     assert_eq!(common::names(&items), ["Bluey"], "only what erin may see");
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn playlist_items_in_order(pool: PgPool) {
     let f = common::fixture(pool).await;
     let mix = playlist(&f, &[&f.heat, &f.alien]).await;
@@ -100,7 +100,7 @@ async fn playlist_items_in_order(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn collections_by_premiere_date_and_visibility(pool: PgPool) {
     let f = common::fixture(pool).await;
     // Premiere order differs from name order.
@@ -170,7 +170,7 @@ async fn json_ok(f: &Fixture, token: &str, uri: &str) -> Value {
     serde_json::from_str(&body).expect("JSON")
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn the_playlists_view(pool: PgPool) {
     let f = common::fixture(pool).await;
     let admin = f.users[0].simple();
@@ -238,7 +238,7 @@ async fn the_playlists_view(pool: PgPool) {
     assert_eq!(listed["Items"][0]["ChildCount"], 1, "without the field");
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn counts_and_played_state(pool: PgPool) {
     let f = common::fixture(pool).await;
     let ids = vec![id(&f.heat), id(&f.alien)];
@@ -286,7 +286,7 @@ async fn counts_and_played_state(pool: PgPool) {
     assert_eq!(dto["UserData"]["UnplayedItemCount"], 1, "Bluey");
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn collapsing_movies_into_collections(pool: PgPool) {
     let f = common::fixture(pool).await;
     let set = collection(&f, &[&f.alien]).await;

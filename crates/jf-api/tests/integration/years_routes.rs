@@ -9,7 +9,7 @@ use jf_core::PathCase;
 use serde_json::Value;
 use sqlx::PgPool;
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn years_of_the_items_seen(pool: PgPool) {
     let f = common::fixture(pool).await;
     let years = common::list(&f, "admin-token", "/Years").await;
@@ -46,7 +46,7 @@ async fn years_of_the_items_seen(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn one_year(pool: PgPool) {
     let f = common::fixture(pool).await;
     let (status, body) = common::get(&f, "admin-token", "/Years/1995").await;

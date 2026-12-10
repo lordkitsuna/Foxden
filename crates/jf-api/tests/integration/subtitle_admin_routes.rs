@@ -6,7 +6,7 @@ use axum::http::StatusCode;
 use serde_json::Value;
 use sqlx::PgPool;
 
-#[sqlx::test]
+#[jf_test_database::test]
 async fn fallback_fonts(pool: PgPool) {
     let f = common::fixture(pool).await;
     let (status, body) = common::get(&f, "admin-token", "/FallbackFont/Fonts").await;
@@ -75,7 +75,7 @@ async fn fallback_fonts(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[jf_test_database::test]
 async fn remote_subtitles_without_providers(pool: PgPool) {
     let f = common::fixture(pool).await;
     let heat = f.heat.id.as_uuid();

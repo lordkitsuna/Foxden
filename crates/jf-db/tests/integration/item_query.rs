@@ -206,7 +206,7 @@ fn sorted_by(field: ItemSortField, direction: SortDirection) -> Vec<SortSpec> {
     vec![SortSpec { field, direction }]
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn children_versus_descendants(pool: PgPool) {
     let lib = library(pool).await;
     let children = ItemQuery {
@@ -241,7 +241,7 @@ async fn children_versus_descendants(pool: PgPool) {
     assert_eq!(names(&lib, &under_series).await, ["Episode 1", "Episode 2"]);
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn paging_reports_the_total(pool: PgPool) {
     let lib = library(pool).await;
     let mut query = ItemQuery {
@@ -279,7 +279,7 @@ async fn paging_reports_the_total(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn sorting_puts_nulls_first_ascending(pool: PgPool) {
     let lib = library(pool).await;
     let mut query = ItemQuery {
@@ -294,7 +294,7 @@ async fn sorting_puts_nulls_first_ascending(pool: PgPool) {
     assert_eq!(names(&lib, &query).await, ["Heat", "Alien", "100% Wolf"]);
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn user_data_filters_and_sorts(pool: PgPool) {
     let lib = library(pool).await;
     let movies = |query: ItemQuery| ItemQuery {
@@ -338,7 +338,7 @@ async fn user_data_filters_and_sorts(pool: PgPool) {
     assert_eq!(names(&lib, &no_user).await.len(), 3);
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn genres_years_and_text(pool: PgPool) {
     let lib = library(pool).await;
     let horror = ItemQuery {
@@ -387,7 +387,7 @@ async fn genres_years_and_text(pool: PgPool) {
     assert!(names(&lib, &wildcard).await.is_empty());
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn ids_series_and_episode_numbers(pool: PgPool) {
     let lib = library(pool).await;
     let by_ids = ItemQuery {

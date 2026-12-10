@@ -10,7 +10,7 @@ use serde_json::Value;
 use serde_json::json;
 use sqlx::PgPool;
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn external_id_infos_follow_the_item_kind(pool: PgPool) {
     let f = common::fixture(pool).await;
     let uri = format!("/Items/{}/ExternalIdInfos", f.heat.id);
@@ -31,7 +31,7 @@ async fn external_id_infos_follow_the_item_kind(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn remote_searches_find_nothing(pool: PgPool) {
     let f = common::fixture(pool).await;
     let query =
@@ -76,7 +76,7 @@ async fn remote_searches_find_nothing(pool: PgPool) {
     assert_eq!(status, StatusCode::BAD_REQUEST, "a body that does not bind");
 }
 
-#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+#[jf_test_database::test]
 async fn applying_a_result_sets_ids_and_queues_a_replacing_refresh(pool: PgPool) {
     let f = common::fixture(pool).await;
     let result = json!({"Name": "Heat", "ProviderIds": {"Tmdb": "949", "Imdb": null}});
