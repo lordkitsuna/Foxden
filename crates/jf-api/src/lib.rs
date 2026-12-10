@@ -126,6 +126,7 @@ mod playlist_routes;
 mod playlists_view;
 mod plugin_registration_routes;
 mod plugin_routes;
+mod plugin_settings_page;
 mod policy;
 mod progressive_transcode;
 mod published_override;

@@ -1834,6 +1834,8 @@ trickplay endpoints, backups. Plan each as its own phase when reached.
     each schema as a form (`ConfigForm`); `/web/ConfigurationPages` and
     `/web/ConfigurationPage` serve a generated page per plugin so
     jellyfin-web's dashboard shows them too.
+    - P19.2f1 The generated pages for jellyfin-web.
+    - P19.2f2 Our dashboard's plugin list and settings forms.
   - P19.2g A worked example: a small notification plugin in `examples/`
     using the feed, registration and settings, run by an integration
     test; `docs/plugins.md` completed.

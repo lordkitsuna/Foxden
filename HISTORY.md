@@ -5472,3 +5472,14 @@ commit hashes here; `git log --oneline` has them.
   400; cancelling is a 204 (400 for a malformed id). The repository
   list is stored in the server configuration (`Enabled` true when
   absent, a `null` body refused) and never fetched.
+
+## P19.2f1: plugin settings pages for jellyfin-web
+
+- `/web/ConfigurationPages` lists a page per registered plugin with
+  settings; `/web/ConfigurationPage?name=` serves it, generated from
+  the schema (jf-api `plugin_settings_page`: jellyfin-web's
+  `data-role="page"` form with `emby-*` fields, plugin text escaped,
+  `$` too so `translateHtml` leaves it), and the shared controller
+  module `assets/plugin-settings.js` that fills and saves the fields
+  through `ApiClient.getPluginConfiguration` and
+  `updatePluginConfiguration`. P19.2f is split into f1 and f2.

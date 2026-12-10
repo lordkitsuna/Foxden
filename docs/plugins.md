@@ -128,6 +128,21 @@ still running registers again as new), the image (anyone may fetch it;
 revalidated by `ETag`) and the manifest. Events are published only
 when the state changed (a second Disable is quiet). Nothing installs, loads or stops a plugin here.
 
+### Settings pages
+
+Each plugin with settings gets a settings page generated from its
+schema. Our dashboard shows it (P19.2f2); for jellyfin-web,
+`/web/ConfigurationPages` lists it (`Name` `plugin-<id>`, `DisplayName`
+the plugin's name, `PluginId`, not in the main menu) and
+`/web/ConfigurationPage?name=plugin-<id>` serves it in jellyfin-web's
+plugin page form (`emby-*` fields, `${Save}`), with the shared
+controller at `?name=plugin-<id>.js`. The page holds the schema only,
+never values (it is anonymous, as in Jellyfin): the controller reads
+and saves the configuration through `/Plugins/{id}/Configuration`. A
+`StringList` is edited one entry per line (empty lines dropped, so an
+entry cannot hold a line break); an emptied number takes its default. A
+refused save shows jellyfin-web's error with the server's problems.
+
 ### Packages and repositories
 
 Nothing installs from repositories here. `/Packages` lists each

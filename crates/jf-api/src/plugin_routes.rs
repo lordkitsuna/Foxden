@@ -384,7 +384,7 @@ async fn manifest(
 
 /// The plugin's schema (checked when it registered; empty if it no
 /// longer reads, which only a schema change of ours could cause).
-fn stored_schema(plugin: &Plugin) -> SettingsSchema {
+pub fn stored_schema(plugin: &Plugin) -> SettingsSchema {
     SettingsSchema::parse(&plugin.settings_schema).unwrap_or_else(|problems| {
         tracing::warn!(plugin = %plugin.id, ?problems, "a stored settings schema no longer reads");
         SettingsSchema::default()

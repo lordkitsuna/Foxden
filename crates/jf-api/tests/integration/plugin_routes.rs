@@ -436,3 +436,133 @@ async fn packages_are_the_registered_plugins(pool: PgPool) {
     let (status, _) = common::get(&f, "erin-token", "/Packages").await;
     assert_eq!(status, StatusCode::FORBIDDEN);
 }
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn plugins_with_settings_get_a_page_for_jellyfin_web(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    let mut body = registration("1.0");
+    body["Name"] = json!("Chat <notifier>");
+    body["Settings"][0]["Description"] = json!("Where ${Save} goes");
+    body["Settings"][0]["Label"] = json!(r#"Chat "address" ${Save}"#);
+    let extra = json!([
+        {"Name": "Loud", "Type": "Boolean", "Description": "Ring"},
+        {"Name": "Mode", "Type": "String", "Choices": ["a\"b", "c"]},
+        {"Name": "Notes", "Type": "String", "Multiline": true},
+        {"Name": "Rooms", "Type": "StringList"},
+    ]);
+    for setting in extra.as_array().expect("array") {
+        body["Settings"]
+            .as_array_mut()
+            .expect("array")
+            .push(setting.clone());
+    }
+    register(&f, &body).await;
+    let mut quiet = registration("1.0");
+    quiet["Id"] = json!("00000000000000000000000000000002");
+    quiet["Name"] = json!("No settings");
+    quiet["Settings"] = json!([]);
+    register(&f, &quiet).await;
+
+    let values = json!({"Token": "very-secret-token", "Url": "https://chat.example/hook"});
+    let (status, _) = common::post(
+        &f,
+        "admin-token",
+        &format!("/Plugins/{ID}/Configuration"),
+        &values,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, _) = common::get(&f, "erin-token", "/web/ConfigurationPages").await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let pages = json(&f, "admin-token", "/web/ConfigurationPages").await;
+    let name = format!("plugin-{ID}");
+    assert_eq!(
+        pages,
+        json!([{
+            "DisplayName": "Chat <notifier>",
+            "EnableInMainMenu": false,
+            "Name": name,
+            "PluginId": ID,
+        }]),
+        "only plugins with settings"
+    );
+    let menu = json(
+        &f,
+        "admin-token",
+        "/web/ConfigurationPages?enableInMainMenu=true",
+    )
+    .await;
+    assert_eq!(menu, json!([]), "none in the main menu");
+
+    let request = Request::get(format!(
+        "/web/ConfigurationPage?name={}",
+        name.to_uppercase()
+    ))
+    .body(Body::empty())
+    .expect("request");
+    let response = f.app.clone().oneshot(request).await.expect("infallible");
+    assert_eq!(
+        response.status(),
+        StatusCode::OK,
+        "anonymous, the name in any case"
+    );
+    assert_eq!(response.headers()[header::CONTENT_TYPE], "text/html");
+    let bytes = body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .expect("body");
+    let page = String::from_utf8(bytes.to_vec()).expect("UTF-8");
+    for expected in [
+        r#"data-role="page""#,
+        &format!(r#"data-controller="__plugin/{name}.js""#),
+        &format!(r#"data-plugin-id="{ID}""#),
+        "Chat &lt;notifier&gt;",
+        r#"data-setting="Url" data-kind="String""#,
+        r#"label="Chat &quot;address&quot; &#36;{Save}" type="text""#,
+        r#"type="number" step="1" min="0" max="5""#,
+        r#"type="password" autocomplete="new-password""#,
+        "Where &#36;{Save} goes",
+        "<span>${Save}</span>",
+        r#"data-refused="${ErrorDefault}""#,
+        r#"<input is="emby-checkbox" type="checkbox" id="setting-Loud" data-setting="Loud" data-kind="Boolean"/>"#,
+        r#"<div class="fieldDescription checkboxFieldDescription">Ring</div>"#,
+        r#"<option value="a&quot;b">a&quot;b</option>"#,
+        r#"<textarea is="emby-textarea" id="setting-Notes" data-setting="Notes" data-kind="String""#,
+        r#"data-setting="Rooms" data-kind="StringList""#,
+    ] {
+        assert!(page.contains(expected), "{expected} in {page}");
+    }
+    for value in ["very-secret-token", "chat.example"] {
+        assert!(
+            !page.contains(value),
+            "no values in the anonymous page: {value}"
+        );
+    }
+    let request = Request::get(format!("/web/ConfigurationPage?name={name}.js"))
+        .body(Body::empty())
+        .expect("request");
+    let response = f.app.clone().oneshot(request).await.expect("infallible");
+    assert_eq!(response.headers()[header::CONTENT_TYPE], "text/javascript");
+    let bytes = body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .expect("body");
+    assert!(
+        String::from_utf8_lossy(&bytes).contains("updatePluginConfiguration"),
+        "the controller"
+    );
+    let (status, _) = common::get(
+        &f,
+        "",
+        "/web/ConfigurationPage?name=plugin-00000000000000000000000000000002",
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "no settings, no page");
+    let (status, _) = common::get(
+        &f,
+        "",
+        "/web/ConfigurationPage?name=plugin-00000000000000000000000000000002.js",
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "nor a controller");
+    let (status, _) = common::get(&f, "", "/web/ConfigurationPage").await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "no name");
+}

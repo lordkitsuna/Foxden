@@ -36,6 +36,20 @@ pub enum SettingKind {
     StringList,
 }
 
+impl SettingKind {
+    /// Its name, as the schema writes it.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::String => "String",
+            Self::Integer => "Integer",
+            Self::Number => "Number",
+            Self::Boolean => "Boolean",
+            Self::StringList => "StringList",
+        }
+    }
+}
+
 /// One setting.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "PascalCase", deny_unknown_fields)]
