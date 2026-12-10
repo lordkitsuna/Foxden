@@ -7,6 +7,7 @@ use std::net::IpAddr;
 use axum::http::StatusCode;
 use jf_auth::AuthorizationInfo;
 use jf_db::UserDetails;
+use jf_model::JfGuid;
 use jf_model::generated::objects::AuthenticationResult;
 use uuid::Uuid;
 
@@ -15,6 +16,9 @@ use crate::AppState;
 use crate::SessionUser;
 use crate::activity_entries;
 use crate::activity_log;
+use crate::server_event::AuthenticationEvent;
+use crate::server_event::ServerEvent;
+use crate::server_events;
 use crate::session_activity;
 use crate::session_activity::SessionClient;
 use crate::session_events;
@@ -82,6 +86,14 @@ pub async fn start_session(
         }),
     )
     .await?;
+    let success = AuthenticationEvent {
+        user_id: Some(JfGuid::from(user.id)),
+        user_name: user.username.clone(),
+        device_name: Some(client.device_name.clone()),
+        client: Some(client.app.clone()),
+        remote_end_point: session.remote_end_point.clone(),
+    };
+    server_events::publish(state, ServerEvent::AuthenticationSuccess(success));
     // `AuthenticationSucceededLogger`.
     let culture = state.config.server().ui_culture.clone();
     let remote = session.remote_end_point.as_deref();

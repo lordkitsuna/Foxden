@@ -19,6 +19,10 @@ use crate::Negotiation;
 use crate::QueryError;
 use crate::activity_entries;
 use crate::activity_log;
+use crate::server_event::AuthenticationEvent;
+use crate::server_event::ServerEvent;
+use crate::server_event::UserEvent;
+use crate::server_events;
 use crate::session_events;
 
 /// A `Guid` route value; MVC's binding error when it does not parse.
@@ -185,6 +189,11 @@ pub fn record_login_result<T>(state: &AppState, address: IpAddr, result: &Result
 pub async fn log_failed_login(state: &AppState, error: &LoginError, attempt: FailedLogin<'_>) {
     let culture = state.config.server().ui_culture.clone();
     if let LoginError::LockedOut { user_id, username } = error {
+        let user = UserEvent {
+            user_id: JfGuid::from(*user_id),
+            user_name: username.clone(),
+        };
+        server_events::publish(state, ServerEvent::UserLockedOut(user));
         let entry = activity_entries::locked_out(&culture, *user_id, username);
         activity_log::add_activity(state, entry).await;
     }
@@ -193,6 +202,14 @@ pub async fn log_failed_login(state: &AppState, error: &LoginError, attempt: Fai
         LoginError::InvalidCredentials | LoginError::LockedOut { .. }
     );
     if wrong && let FailedLogin::Session { username, remote } = attempt {
+        let failure = AuthenticationEvent {
+            user_id: None,
+            user_name: username.to_owned(),
+            device_name: None,
+            client: None,
+            remote_end_point: Some(remote.to_owned()),
+        };
+        server_events::publish(state, ServerEvent::AuthenticationFailure(failure));
         let entry = activity_entries::login_failed(&culture, username, Some(remote));
         activity_log::add_activity(state, entry).await;
     }

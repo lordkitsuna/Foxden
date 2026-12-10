@@ -34,6 +34,9 @@ use crate::item_list;
 use crate::media_source_dto;
 use crate::playback_user_data;
 use crate::playback_user_data::PlaybackReport;
+use crate::server_event::ServerEvent;
+use crate::server_events;
+use crate::server_events::ReportedPlayback;
 use crate::session_events;
 use crate::session_registry::SessionError;
 use crate::session_registry::SessionEvent;
@@ -288,7 +291,17 @@ pub async fn end_playback(
         position: info.position_ticks,
         failed: info.failed,
     };
-    playback_user_data::apply_to_users(state, session, info.item_id, report).await?;
+    let saved = playback_user_data::apply_to_users(state, session, info.item_id, report).await;
+    let report = ReportedPlayback {
+        item_id: info.item_id,
+        item_name: media.as_ref().and_then(|media| media.name.as_deref()),
+        play_session_id: info.play_session_id.as_deref(),
+        position_ticks: info.position_ticks,
+        is_paused: false,
+    };
+    let event = server_events::playback(session, report);
+    server_events::publish(state, ServerEvent::PlaybackStop(event));
+    saved?;
     session_events::publish(state, SessionEvent::PlaybackStopped);
     log_playback(state, session, media.as_ref(), info.item_id, false).await;
     Ok(())

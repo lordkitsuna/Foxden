@@ -53,6 +53,7 @@ use crate::activity_log_cleanup_task::ActivityLogCleanupTask;
 use crate::activity_log_listener::ActivityLogListener;
 use crate::automatic_progress::AutomaticProgress;
 use crate::chapter_images_task::ChapterImagesTask;
+use crate::event_hub::EventHub;
 use crate::file_cleanup_task::FileCleanupTask;
 use crate::library_change_notifier::LibraryChangeNotifier;
 use crate::library_scan_task::LibraryScanTask;
@@ -60,6 +61,7 @@ use crate::media_segment_extraction_task::MediaSegmentExtractionTask;
 use crate::picture_queue::PictureQueue;
 use crate::refresh_progress_notifier::RefreshProgressNotifier;
 use crate::scheduled_tasks_listener::ScheduledTasksListener;
+use crate::server_events;
 use crate::session_sockets::SessionSockets;
 use crate::sessions_listener::SessionsListener;
 use crate::splashscreen_task::SplashscreenTask;
@@ -89,6 +91,8 @@ pub struct AppState {
     pub session_sockets: Arc<SessionSockets>,
     /// The sockets following the session list (`SessionsStart`).
     pub sessions_listener: Arc<SessionsListener>,
+    /// Server events for plugins (ADR 0061).
+    pub events: Arc<EventHub>,
     /// The scheduled tasks.
     pub tasks: Arc<TaskManager>,
     /// The sockets subscribed to the activity log.
@@ -162,20 +166,17 @@ impl AppState {
         let library_change_notifier = Arc::new(LibraryChangeNotifier::new());
         let refresh_progress_notifier = Arc::new(RefreshProgressNotifier::new());
         let pictures = Arc::new(PictureQueue::new());
-        let scans = Arc::new(ScanCoordinator::new(
-            database.clone(),
-            scan_config_source(
-                Arc::clone(&config),
-                Arc::clone(&environment),
-                ScanHooks {
-                    pictures: Arc::clone(&pictures),
-                    subtitle_extractions: Arc::clone(&subtitle_extractions),
-                    providers: Arc::clone(&metadata_providers),
-                    library_changes: Arc::clone(&library_change_notifier),
-                    refresh_progress: Arc::clone(&refresh_progress_notifier),
-                },
-            ),
-        ));
+        let events = Arc::new(EventHub::new());
+        let hooks = ScanHooks {
+            pictures: Arc::clone(&pictures),
+            subtitle_extractions: Arc::clone(&subtitle_extractions),
+            providers: Arc::clone(&metadata_providers),
+            library_changes: Arc::clone(&library_change_notifier),
+            refresh_progress: Arc::clone(&refresh_progress_notifier),
+            events: Arc::clone(&events),
+        };
+        let source = scan_config_source(Arc::clone(&config), Arc::clone(&environment), hooks);
+        let scans = Arc::new(ScanCoordinator::new(database.clone(), source));
         let transcodes = Arc::new(TranscodeManager::new(pacing_source(&config)));
         let tasks = scheduled_tasks(&environment);
         Self {
@@ -186,6 +187,7 @@ impl AppState {
             sessions: Arc::new(SessionRegistry::new()),
             session_sockets: Arc::new(SessionSockets::new()),
             sessions_listener: Arc::new(SessionsListener::new()),
+            events,
             automatic_progress: Arc::new(AutomaticProgress::new()),
             tasks,
             scheduled_tasks_listener: Arc::new(ScheduledTasksListener::new()),
@@ -360,6 +362,7 @@ struct ScanHooks {
     providers: Arc<MetadataProviders>,
     library_changes: Arc<LibraryChangeNotifier>,
     refresh_progress: Arc<RefreshProgressNotifier>,
+    events: Arc<EventHub>,
 }
 
 /// The server's scheduled tasks.
@@ -392,8 +395,10 @@ fn scan_config_source(
         let config = Arc::clone(&config);
         let notifier = hooks.library_changes;
         let pictures = hooks.pictures;
+        let events = hooks.events;
         ChangeHook::new(move |changes| {
             notifier.record(&config, changes);
+            server_events::library_changed(&events, changes);
             for item in changes.added.iter().chain(&changes.updated) {
                 if !item.is_folder && item.has_path {
                     pictures.queue(item.id, RefreshMode::Missing);

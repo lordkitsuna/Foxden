@@ -19,6 +19,7 @@ use jf_images::ImageFacts;
 
 use crate::ApiError;
 use crate::AppState;
+use crate::server_events;
 
 /// `FromBase64Transform`: base64 with white space ignored.
 ///
@@ -103,7 +104,7 @@ pub async fn attach_image(
     }
     item.images.push(image);
     state.database.items().save_images(item).await?;
-    state.library_change_notifier.updated(&state.config, item);
+    server_events::item_updated(state, item);
     Ok(())
 }
 

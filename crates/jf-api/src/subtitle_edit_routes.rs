@@ -32,6 +32,7 @@ use crate::RequiresElevation;
 use crate::SubtitleManagement;
 use crate::image_routes;
 use crate::item_list;
+use crate::server_events;
 use crate::user_checks;
 
 pub const SUBTITLE_EDIT_ROUTES: &[ApiRoute] = &[
@@ -180,7 +181,7 @@ async fn delete(
             file.hidden_sidecars.push(path);
         }
         state.database.items().save(&item).await?;
-        state.library_change_notifier.updated(&state.config, &item);
+        server_events::item_updated(&state, &item);
     }
     refresh(&state, item.id).await?;
     Ok(StatusCode::NO_CONTENT.into_response())

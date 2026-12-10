@@ -39,6 +39,9 @@ use crate::playback_user_data;
 use crate::playback_user_data::PlaybackReport;
 use crate::safe_retry;
 use crate::safe_retry::StopReport;
+use crate::server_event::ServerEvent;
+use crate::server_events;
+use crate::server_events::ReportedPlayback;
 use crate::session_activity;
 use crate::session_events;
 use crate::session_playback;
@@ -321,8 +324,13 @@ impl Reporter<'_> {
         .await?;
         let item_id = info.item_id;
         let playing = info.item.clone();
+        let event = server_events::playback(&session, progress_report(&info));
         state.automatic_progress.start(state, session_id, info);
-        playback_user_data::apply_to_users(state, &session, item_id, PlaybackReport::Start).await?;
+        let saved =
+            playback_user_data::apply_to_users(state, &session, item_id, PlaybackReport::Start)
+                .await;
+        server_events::publish(state, ServerEvent::PlaybackStart(event));
+        saved?;
         session_events::publish(state, SessionEvent::PlaybackStarted);
         session_playback::log_playback(state, &session, playing.as_ref(), item_id, true).await;
         Ok(StatusCode::NO_CONTENT.into_response())
@@ -350,7 +358,10 @@ impl Reporter<'_> {
             audio_stream_index: info.audio_stream_index,
             subtitle_stream_index: info.subtitle_stream_index,
         };
-        playback_user_data::apply_to_users(state, &session, info.item_id, report).await?;
+        let saved = playback_user_data::apply_to_users(state, &session, info.item_id, report).await;
+        let event = server_events::playback(&session, progress_report(&info));
+        server_events::publish(state, ServerEvent::PlaybackProgress(event));
+        saved?;
         session_events::publish(state, SessionEvent::PlaybackProgress);
         state.automatic_progress.start(state, session_id, info);
         Ok(StatusCode::NO_CONTENT.into_response())
@@ -442,5 +453,16 @@ async fn now_playing_item(
     match user_checks::find_user(state, user_id).await? {
         Some(user) => item_list::visible_item(state, &user, id).await,
         None => Ok(None),
+    }
+}
+
+/// A start or progress report as events show it.
+fn progress_report(info: &PlaybackProgressInfo) -> ReportedPlayback<'_> {
+    ReportedPlayback {
+        item_id: info.item_id,
+        item_name: info.item.as_ref().and_then(|item| item.name.as_deref()),
+        play_session_id: info.play_session_id.as_deref(),
+        position_ticks: info.position_ticks,
+        is_paused: info.is_paused,
     }
 }

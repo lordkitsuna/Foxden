@@ -18,6 +18,8 @@ use serde::Serialize;
 
 use crate::ApiError;
 use crate::AppState;
+use crate::activity_entries::UserChange;
+use crate::activity_log;
 use crate::user_admin_routes;
 
 /// Reset files are `passwordreset<md5 of the upper-cased name>.json`.
@@ -113,6 +115,13 @@ impl PasswordReset {
             jf_auth::change_password(&state.database, user.id, pin)
                 .await
                 .map_err(user_admin_routes::password_error)?;
+            activity_log::log_user_change(
+                state,
+                UserChange::PasswordChanged,
+                user.id,
+                &user.username,
+            )
+            .await;
             users_reset.push(user.username);
             let _ = fs::remove_file(&path);
         }

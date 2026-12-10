@@ -41,6 +41,7 @@ use crate::QueryParams;
 use crate::RequiresElevation;
 use crate::item_list;
 use crate::metadata_editor;
+use crate::server_events;
 use crate::user_checks;
 
 /// The item lookup routes.
@@ -144,7 +145,7 @@ async fn apply_search_result(
         item.provider_ids = kept;
         item.dates.date_last_saved = Some(Utc::now());
         state.database.items().save(&item).await?;
-        state.library_change_notifier.updated(&state.config, &item);
+        server_events::item_updated(&state, &item);
     }
     state.scans.request_refresh(RefreshScope {
         root: item.id,

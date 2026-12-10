@@ -26,6 +26,8 @@ use crate::picture_queue;
 use crate::scheduled_task::ScheduledTask;
 use crate::scheduled_task::TaskContext;
 use crate::scheduled_task::TaskFailure;
+use crate::server_event::ServerEvent;
+use crate::server_events;
 use crate::session_events;
 use crate::task_trigger::TaskTrigger;
 use crate::task_worker::TaskWorker;
@@ -254,6 +256,7 @@ async fn record_end(
         activity_log::add_activity(state, entry).await;
     }
     worker.finish(result.clone());
+    server_events::publish(state, ServerEvent::TaskCompleted(result.clone()));
     // `TaskCompleted`: the task lists, then `TaskCompletedNotifier`.
     state
         .scheduled_tasks_listener

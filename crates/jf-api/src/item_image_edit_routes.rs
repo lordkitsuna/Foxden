@@ -31,6 +31,7 @@ use crate::RequiresElevation;
 use crate::image_routes;
 use crate::image_upload;
 use crate::item_list;
+use crate::server_events;
 use crate::user_checks;
 
 /// The item image edit routes.
@@ -212,7 +213,7 @@ async fn update_index(
     if let (Some(first), Some(second)) = (at(index), at(new_index)) {
         item.images.swap(first, second);
         state.database.items().save_images(&item).await?;
-        state.library_change_notifier.updated(&state.config, &item);
+        server_events::item_updated(&state, &item);
     }
     Ok(StatusCode::NO_CONTENT.into_response())
 }
@@ -252,6 +253,6 @@ async fn remove(
         });
     }
     state.database.items().save_images(&item).await?;
-    state.library_change_notifier.updated(&state.config, &item);
+    server_events::item_updated(state, &item);
     Ok(StatusCode::NO_CONTENT.into_response())
 }

@@ -12,6 +12,9 @@ use crate::AppState;
 use crate::activity_entries;
 use crate::activity_entries::UserChange;
 use crate::periodic_subscribers::Delivery;
+use crate::server_event::ServerEvent;
+use crate::server_event::UserEvent;
+use crate::server_events;
 
 /// Stores `entry` and tells the subscribed sockets; a failure is logged,
 /// as an event consumer's would be.
@@ -24,6 +27,18 @@ pub async fn add_activity(state: &AppState, entry: NewActivity) {
 
 /// `UserCreatedLogger`, `UserDeletedLogger`, `UserPasswordChangedLogger`.
 pub async fn log_user_change(state: &AppState, change: UserChange, user_id: Uuid, user_name: &str) {
+    let user = UserEvent {
+        user_id: JfGuid::from(user_id),
+        user_name: user_name.to_owned(),
+    };
+    server_events::publish(
+        state,
+        match change {
+            UserChange::Created => ServerEvent::UserCreated(user),
+            UserChange::Deleted => ServerEvent::UserDeleted(user),
+            UserChange::PasswordChanged => ServerEvent::UserPasswordChanged(user),
+        },
+    );
     let culture = state.config.server().ui_culture.clone();
     let entry = activity_entries::user_changed(&culture, change, user_id, user_name);
     add_activity(state, entry).await;

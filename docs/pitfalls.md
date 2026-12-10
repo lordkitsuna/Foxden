@@ -1921,3 +1921,24 @@ SQL were never affected.
   with sqlite, even read-only, leaves `-shm`/`-wal` files beside it,
   which fails `the_source_is_not_written`; copy it first.
 
+## Server events (P19.2)
+
+- `UserDataSaved` events include playback progress saves, which the
+  WebSocket's `UserDataChanged` leaves out (as Jellyfin does); every
+  user data save goes through `server_events::user_data_saved`, which
+  does both. `PlaybackProgress` events come from client reports only,
+  not from the server's automatic progress between them.
+- A subscriber resuming after event `n` gets the kept events after it;
+  `missed` is set when `n + 1` is older than the ring's oldest.
+  Subscribing takes the hub's lock, so nothing published in between is
+  lost or repeated.
+- Numbers start at 1 again after a restart, so a resume from a number
+  at or past the next one is `missed` too; a missed subscriber must
+  resync from the API (a large scan or marking a whole series played can
+  pass the 1024 kept events).
+- Edits change items through `server_events::item_updated` (the
+  `LibraryChanged` batch and `ItemUpdated`), never the notifier alone.
+  `SessionEnd` is published where sessions end, not in the spawned
+  activity logging, so it is never late. The startup wizard's user
+  changes publish nothing: no plugin can be registered before it ends.
+

@@ -26,6 +26,7 @@ impl LibraryChanges {
 pub struct ChangedItem {
     pub id: ItemId,
     pub kind: ItemKind,
+    pub name: String,
     pub is_folder: bool,
     /// Whether it has a path (`HasPathProtocol`).
     pub has_path: bool,
@@ -39,6 +40,7 @@ impl ChangedItem {
         Self {
             id: item.id,
             kind: item.kind,
+            name: item.names.name.clone(),
             is_folder: item.is_folder,
             has_path: item.path.as_deref().is_some_and(|path| !path.is_empty()),
             parent_id: item.links.parent_id,

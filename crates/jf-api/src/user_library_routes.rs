@@ -35,6 +35,8 @@ use crate::QueryParams;
 use crate::UserDataBatch;
 use crate::UserItemTarget;
 use crate::item_list;
+use crate::server_event::UserDataReason;
+use crate::server_events;
 use crate::user_checks;
 use crate::user_data_batch;
 
@@ -276,7 +278,7 @@ async fn update(
     change(&mut data);
     state.database.user_data().save(user.id, &data).await?;
     let items = std::slice::from_ref(&item);
-    state.user_data_notifier.saved(user.id, items);
+    server_events::user_data_saved(state, user.id, items, UserDataReason::UpdateUserRating);
     let batch = UserDataBatch::load(state, &user, items, &DtoOptions::default()).await?;
     Ok(batch.user_data(&item, false).0)
 }

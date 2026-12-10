@@ -15,6 +15,8 @@ use crate::SessionEvent;
 use crate::SessionUser;
 use crate::activity_entries;
 use crate::activity_log;
+use crate::server_event::ServerEvent;
+use crate::server_events;
 use crate::session_events;
 use crate::user_checks;
 
@@ -63,6 +65,8 @@ pub async fn log_activity(
         session_events::publish(state, event);
     }
     if logged.event == Some(SessionEvent::Started) {
+        let details = server_events::session_details(&logged.session);
+        server_events::publish(state, ServerEvent::SessionStart(details));
         let culture = state.config.server().ui_culture.clone();
         if let Some(entry) = activity_entries::session_changed(&culture, &logged.session, true) {
             activity_log::add_activity(state, entry).await;

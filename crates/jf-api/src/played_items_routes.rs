@@ -29,6 +29,8 @@ use crate::QueryParams;
 use crate::UserDataBatch;
 use crate::UserItemTarget;
 use crate::item_list;
+use crate::server_event::UserDataReason;
+use crate::server_events;
 use crate::user_library_routes;
 
 /// The played item routes.
@@ -79,7 +81,7 @@ async fn mark_played(
         .user_data()
         .mark_played(user.id, &keys, date_played, Utc::now())
         .await?;
-    state.user_data_notifier.saved(user.id, &marked);
+    server_events::user_data_saved(&state, user.id, &marked, UserDataReason::TogglePlayed);
     negotiation.json(&user_data_dto(&state, &user, &item).await?)
 }
 
@@ -98,7 +100,7 @@ async fn mark_unplayed(
         .user_data()
         .mark_unplayed(user.id, &keys)
         .await?;
-    state.user_data_notifier.saved(user.id, &marked);
+    server_events::user_data_saved(&state, user.id, &marked, UserDataReason::TogglePlayed);
     negotiation.json(&user_data_dto(&state, &user, &item).await?)
 }
 

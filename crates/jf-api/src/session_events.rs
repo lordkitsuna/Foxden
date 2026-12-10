@@ -9,6 +9,8 @@ use crate::ApiError;
 use crate::AppState;
 use crate::activity_entries;
 use crate::activity_log;
+use crate::server_event::ServerEvent;
+use crate::server_events;
 use crate::session_registry::SessionEvent;
 
 /// Tells the listeners about `event`.
@@ -26,6 +28,10 @@ pub fn end_device_sessions(state: &AppState, device_id: &str) {
         return;
     }
     publish(state, SessionEvent::Ended);
+    for session in &ended {
+        let details = server_events::session_details(session);
+        server_events::publish(state, ServerEvent::SessionEnd(details));
+    }
     let state = state.clone();
     tokio::spawn(async move {
         for session in ended {

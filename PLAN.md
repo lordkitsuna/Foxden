@@ -1799,6 +1799,42 @@ trickplay endpoints, backups. Plan each as its own phase when reached.
   - No in-process plugins (no native libraries, no WASM runtime), no remote
     metadata providers (ADR 0060). Needs a plugin cannot meet this way
     become core features or API additions.
+  Sub-steps (P19.2, the event types after Jellyfin's Webhook plugin's
+  notification types so plugins written for it map over):
+  - P19.2a Server events: a `ServerEvent` (typed, numbered, timestamped)
+    published on one hub in `AppState` (a broadcast channel plus a ring
+    of recent events) from the places that already see them: library
+    changes (item added, updated, removed, per item, not batched),
+    playback start/progress/stop, user data saved, users created,
+    updated, deleted, password changed, locked out, sign-in success and
+    failure, sessions started and ended, tasks completed. No consumer
+    yet but tests.
+  - P19.2b The event feed: `/rs/Events`, a WebSocket for administrators
+    (an API key or an admin token) streaming events as JSON
+    (`{Sequence, Type, Date, Data}`), filtered by the types asked for,
+    resuming after a sequence number while the ring still holds it (a
+    gap marker otherwise). Jellyfin's own WebSocket is left unchanged.
+    `docs/plugins.md` starts here.
+  - P19.2c Webhooks: stored targets (URL, secret, event types,
+    enabled), delivered as JSON POSTs signed with HMAC-SHA256 over the
+    timestamp and body, retried with backoff from a bounded queue;
+    `/rs/Webhooks` for administrators and a dashboard page.
+  - P19.2d Plugin registration: a plugin registers itself with its API
+    key (`/rs/Plugins`: id, name, version, description, a settings
+    schema, an image); Jellyfin's `/Plugins` endpoints answer from the
+    registrations (list, enable/disable, uninstall forgets it,
+    configuration read and written as the schema allows, image,
+    manifest), and a settings change is an event.
+  - P19.2e Packages and repositories: `/Packages` lists the registered
+    plugins as packages, `/Repositories` is kept and returned, installs
+    are refused (nothing installs from repositories here).
+  - P19.2f Settings pages: our dashboard lists the plugins and renders
+    each schema as a form (`ConfigForm`); `/web/ConfigurationPages` and
+    `/web/ConfigurationPage` serve a generated page per plugin so
+    jellyfin-web's dashboard shows them too.
+  - P19.2g A worked example: a small notification plugin in `examples/`
+    using the feed, registration and settings, run by an integration
+    test; `docs/plugins.md` completed.
 - LDAP, OIDC and SSO sign-in as built-in, optional features (Jellyfin
   needs plugins for them), off by default: local username/password
   accounts, including those imported from Jellyfin with their password

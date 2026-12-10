@@ -5381,3 +5381,14 @@ commit hashes here; `git log --oneline` has them.
   time-named chapters get the localized "Chapter N".
 - jf-import copies Jellyfin's chapter pictures into the item's chapters
   folder and keeps their rows' picture and date; missing ones are noted.
+
+## P19.2a: server events
+
+- PLAN.md gains the P19.2 sub-steps (plugins as separate processes).
+- jf-api `ServerEvent` (types after Jellyfin's Webhook plugin's
+  notification types; small payloads, ids in `N` form) and `EventHub`
+  in `AppState` (numbered, timestamped, a broadcast channel and a ring
+  of the last 1024 for resuming). Published from the scan change hook
+  (one event per item; `ChangedItem` gains the item's name), playback
+  reports, user data saves (with Jellyfin's save reason), user changes,
+  sign-ins, sessions and finished tasks.

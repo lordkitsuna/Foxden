@@ -25,6 +25,8 @@ use tokio::sync::mpsc::UnboundedReceiver;
 use uuid::Uuid;
 
 use crate::AppState;
+use crate::server_event::ServerEvent;
+use crate::server_events;
 use crate::session_activity;
 use crate::session_events;
 use crate::session_registry::SessionEvent;
@@ -84,6 +86,8 @@ pub(crate) async fn serve(
     {
         session_events::publish(&state, SessionEvent::Ended);
         if let Some(session) = ending {
+            let details = server_events::session_details(&session);
+            server_events::publish(&state, ServerEvent::SessionEnd(details));
             session_events::log_session_end(&state, &session).await;
         }
     }

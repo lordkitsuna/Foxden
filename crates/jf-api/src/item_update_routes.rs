@@ -41,6 +41,7 @@ use crate::item_update::ChildCascade;
 use crate::item_update::EditContext;
 use crate::item_update::TagChange;
 use crate::metadata_editor;
+use crate::server_events;
 use crate::user_checks;
 
 /// The item update routes.
@@ -166,7 +167,7 @@ async fn save_rated(state: &AppState, item: &mut Item, country: &str) -> Result<
     jf_library::build::assign_parental_rating(item, &parents, country);
     item.dates.date_last_saved = Some(Utc::now());
     state.database.items().save(item).await?;
-    state.library_change_notifier.updated(&state.config, item);
+    server_events::item_updated(state, item);
     Ok(())
 }
 

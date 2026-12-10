@@ -16,6 +16,8 @@ use jf_model::generated::objects::SessionInfoDto;
 use crate::ApiError;
 use crate::AppState;
 use crate::item_list;
+use crate::server_event::UserDataReason;
+use crate::server_events;
 use crate::user_checks;
 use crate::user_data_batch;
 
@@ -67,12 +69,12 @@ pub async fn apply_to_users(
         if update(&mut data, &item, &user, report, settings) {
             played_by_credits(&mut data, report, credits);
             state.database.user_data().save(user.id, &data).await?;
-            // `UserDataSaveReason.PlaybackProgress` is not announced.
-            if !matches!(report, PlaybackReport::Progress { .. }) {
-                state
-                    .user_data_notifier
-                    .saved(user.id, std::slice::from_ref(&item));
-            }
+            let reason = match report {
+                PlaybackReport::Start => UserDataReason::PlaybackStart,
+                PlaybackReport::Progress { .. } => UserDataReason::PlaybackProgress,
+                PlaybackReport::Stopped { .. } => UserDataReason::PlaybackFinished,
+            };
+            server_events::user_data_saved(state, user.id, std::slice::from_ref(&item), reason);
         }
     }
     Ok(())

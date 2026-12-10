@@ -38,6 +38,9 @@ use crate::RequestAuth;
 use crate::RequiresElevation;
 use crate::activity_entries::UserChange;
 use crate::activity_log;
+use crate::server_event::ServerEvent;
+use crate::server_event::UserEvent;
+use crate::server_events;
 use crate::user_admin_routes;
 use crate::user_checks;
 use crate::user_checks::FailedLogin;
@@ -289,7 +292,17 @@ async fn store_configuration(
         Err(response) => return Ok(response),
     };
     save_configuration(state, user.id, config).await?;
+    user_updated(state, user.id, &user.username);
     Ok(no_content())
+}
+
+/// `UserUpdated` for plugins.
+fn user_updated(state: &AppState, user_id: Uuid, user_name: &str) {
+    let user = UserEvent {
+        user_id: JfGuid::from(user_id),
+        user_name: user_name.to_owned(),
+    };
+    server_events::publish(state, ServerEvent::UserUpdated(user));
 }
 
 /// `UpdateConfigurationAsync`: `CastReceiverId` only when the server lists
@@ -408,6 +421,7 @@ async fn rename_and_configure(
         rename(state, user, name).await?;
     }
     save_configuration(state, user.id, config).await?;
+    user_updated(state, user.id, name);
     Ok(no_content())
 }
 
@@ -474,5 +488,6 @@ async fn update_policy(
     if !users.update_policy(user_id, &update).await? {
         return Err(ApiError::Exception(StatusCode::BAD_REQUEST));
     }
+    user_updated(&state, user_id, &user.username);
     Ok(no_content())
 }

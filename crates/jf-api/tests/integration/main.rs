@@ -52,6 +52,7 @@ mod remote_image_routes;
 mod route_tables;
 mod safe_retry;
 mod search_routes;
+mod server_events;
 mod stereo_downmix_routes;
 mod stream_builder;
 mod stream_routes;
