@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE chapters SET image_path = changed.path, image_date_modified = changed.date\n             FROM UNNEST($2::int4[], $3::int8[], $4::text[], $5::timestamptz[])\n                  AS changed (chapter_index, start, path, date)\n             WHERE chapters.item_id = $1 AND chapters.chapter_index = changed.chapter_index\n               AND chapters.start_position_ticks = changed.start\n               AND (chapters.image_path IS DISTINCT FROM changed.path\n                    OR chapters.image_date_modified IS DISTINCT FROM changed.date)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4Array",
+        "Int8Array",
+        "TextArray",
+        "TimestamptzArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "91d353eb5d602214ec662d9aef9fbd289b3266682badabb7af500772a14c41e5"
+}

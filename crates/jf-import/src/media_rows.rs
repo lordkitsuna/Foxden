@@ -281,6 +281,8 @@ fn read_chapters(
             .push(Chapter {
                 start_position_ticks: chapter.start,
                 name: chapter.name,
+                // Pictures are imported with the picture files.
+                image: None,
             });
     }
     Ok(())

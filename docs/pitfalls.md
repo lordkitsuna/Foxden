@@ -1850,3 +1850,18 @@ SQL were never affected.
   `<folder>.partial` so a failed copy leaves the old set whole. After a
   move the old place's item folder is removed only when empty (Jellyfin's
   non-recursive delete): files of the user's beside the media keep it.
+
+## Chapter pictures (P19.1d)
+
+- Jellyfin's `ChapterInfo` DTO carries `ImagePath`, the server-side path
+  of the picture; clients ignore it, but it is on the wire, so it is
+  sent as Jellyfin does.
+- The chapter image tag hashes the item's media path with the picture's
+  write time, not the picture's path (`ChapterRepository.Map`).
+- Chapter pictures are not listed by `/Items/{id}/Images`; they are only
+  reachable by index through `Images/Chapter/{index}`, looked up in the
+  chapter rows (`BaseItem.GetImageInfo`).
+- A re-probe replaces the chapter rows; a picture is kept for the
+  chapter at the same start (Jellyfin keeps them because the picture's
+  file name holds the start and is found again on disk).
+

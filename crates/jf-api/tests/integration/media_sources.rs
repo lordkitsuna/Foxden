@@ -3,8 +3,14 @@
 
 use crate::common;
 
+use axum::body::Body;
+use axum::http::Request;
 use axum::http::StatusCode;
+use axum::http::header;
+use chrono::DateTime;
+use chrono::Utc;
 use jf_core::Chapter;
+use jf_core::ChapterImage;
 use jf_core::FileData;
 use jf_core::MediaAttachment;
 use jf_core::MediaStream;
@@ -15,6 +21,7 @@ use jf_model::generated::objects::BaseItemDto;
 use serde_json::Value;
 use serde_json::json;
 use sqlx::PgPool;
+use tower::ServiceExt;
 
 use common::Fixture;
 
@@ -56,6 +63,7 @@ async fn probed_heat(f: &Fixture) {
         chapters: vec![Chapter {
             start_position_ticks: 0,
             name: Some("Opening".to_owned()),
+            image: None,
         }],
         attachments: vec![MediaAttachment {
             index: 4,
@@ -153,4 +161,55 @@ async fn user_preferences_pick_tracks(pool: PgPool) {
         source["MediaStreams"][3]["Score"].is_number(),
         "scored subtitle"
     );
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn chapter_pictures(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    probed_heat(&f).await;
+    let folder = tempfile::tempdir().expect("temp dir");
+    let picture = folder.path().join("0.jpg");
+    image::RgbImage::new(64, 36)
+        .save(&picture)
+        .expect("a picture is written");
+    let written = DateTime::parse_from_rfc3339("2024-05-01T10:00:00Z")
+        .expect("a time")
+        .with_timezone(&Utc);
+    let chapters = [Chapter {
+        start_position_ticks: 0,
+        name: Some("Opening".to_owned()),
+        image: Some(ChapterImage {
+            path: picture.to_string_lossy().into_owned(),
+            date_modified: written,
+        }),
+    }];
+    f.database
+        .items()
+        .save_chapter_images(f.heat.id, &chapters)
+        .await
+        .expect("saved");
+
+    let dto = heat_dto(&f).await;
+    let chapter = &dto["Chapters"][0];
+    assert_eq!(chapter["ImagePath"], picture.to_string_lossy().as_ref());
+    assert_eq!(chapter["ImageDateModified"], "2024-05-01T10:00:00.0000000Z");
+    let path = f.heat.path.as_deref().expect("a path");
+    let ticks = jf_core::dotnet_date::ticks(written);
+    let tag = jf_core::md5_guid(&format!("{path}{ticks}"))
+        .simple()
+        .to_string();
+    assert_eq!(chapter["ImageTag"], tag, "Jellyfin's tag");
+
+    let uri = format!("/Items/{}/Images/Chapter/0", f.heat.id);
+    let request = Request::builder()
+        .uri(&uri)
+        .header(header::AUTHORIZATION, "MediaBrowser Token=\"admin-token\"")
+        .body(Body::empty())
+        .expect("request");
+    let response = f.app.clone().oneshot(request).await.expect("infallible");
+    assert_eq!(response.status(), StatusCode::OK, "served");
+    assert_eq!(response.headers()[header::CONTENT_TYPE], "image/jpeg");
+    let uri = format!("/Items/{}/Images/Chapter/1", f.heat.id);
+    let (status, _) = common::get(&f, "admin-token", &uri).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "no such chapter");
 }

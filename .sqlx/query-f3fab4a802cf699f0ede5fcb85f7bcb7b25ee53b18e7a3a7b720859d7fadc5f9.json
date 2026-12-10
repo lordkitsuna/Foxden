@@ -1,0 +1,76 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT item_id, start_position_ticks, name, image_path, image_date_modified\n         FROM chapters WHERE item_id = ANY($1) ORDER BY item_id, chapter_index",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "item_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "chapters",
+            "name": "item_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "start_position_ticks",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "chapters",
+            "name": "start_position_ticks"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "chapters",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "image_path",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "chapters",
+            "name": "image_path"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "image_date_modified",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "chapters",
+            "name": "image_date_modified"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "f3fab4a802cf699f0ede5fcb85f7bcb7b25ee53b18e7a3a7b720859d7fadc5f9"
+}

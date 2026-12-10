@@ -139,6 +139,7 @@ mod tests {
             #[expect(clippy::cast_possible_truncation, reason = "test minutes are small")]
             start_position_ticks: (minutes * 600_000_000.0) as i64,
             name: Some(name.to_owned()),
+            image: None,
         }
     }
 

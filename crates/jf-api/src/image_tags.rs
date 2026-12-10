@@ -4,6 +4,7 @@
 
 use std::collections::BTreeMap;
 
+use jf_core::ChapterImage;
 use jf_core::Item;
 use jf_core::ItemId;
 use jf_core::ItemImage;
@@ -21,6 +22,16 @@ use crate::RelatedItems;
 #[must_use]
 pub fn image_tag(owner: &Item, image: &ItemImage) -> String {
     let ticks = image.date_modified.map_or(0, jf_core::dotnet_date::ticks);
+    let path = owner.path.as_deref().unwrap_or_default();
+    jf_core::md5_guid(&format!("{path}{ticks}"))
+        .simple()
+        .to_string()
+}
+
+/// `ImageProcessor.GetImageCacheTag` for a chapter's picture of `owner`.
+#[must_use]
+pub fn chapter_image_tag(owner: &Item, image: &ChapterImage) -> String {
+    let ticks = jf_core::dotnet_date::ticks(image.date_modified);
     let path = owner.path.as_deref().unwrap_or_default();
     jf_core::md5_guid(&format!("{path}{ticks}"))
         .simple()

@@ -4,7 +4,10 @@
 
 use std::collections::HashMap;
 
+use chrono::DateTime;
+use chrono::Utc;
 use jf_core::Chapter;
+use jf_core::ChapterImage;
 use jf_core::DolbyVisionConfig;
 use jf_core::ItemId;
 use jf_core::MediaAttachment;
@@ -49,6 +52,7 @@ pub(crate) async fn save_media(
     batch: &[&ItemMedia],
 ) -> Result<u64, Error> {
     let ids: Vec<Uuid> = batch.iter().map(|media| media.item.as_uuid()).collect();
+    let kept = stored_chapter_images(transaction, &ids).await?;
     let mut written = 0;
     written += sqlx::query!("DELETE FROM media_streams WHERE item_id = ANY($1)", &ids)
         .execute(&mut **transaction)
@@ -68,14 +72,7 @@ pub(crate) async fn save_media(
     for media in batch {
         let item = media.item.as_uuid();
         streams.extend(media.streams.iter().map(|stream| stream_row(item, stream)));
-        for (index, chapter) in media.chapters.iter().enumerate() {
-            chapters.push(json!({
-                "item_id": item,
-                "chapter_index": index,
-                "start_position_ticks": chapter.start_position_ticks,
-                "name": chapter.name,
-            }));
-        }
+        chapters.extend(chapter_rows(item, &media.chapters, &kept));
         attachments.extend(
             media
                 .attachments
@@ -105,6 +102,73 @@ pub(crate) async fn save_media(
     .await?
     .rows_affected();
     Ok(written)
+}
+
+/// `chapters` of `item` as `chapters` rows; a probe brings no pictures, so
+/// a chapter without one keeps the one `kept` at its start.
+fn chapter_rows(
+    item: Uuid,
+    chapters: &[Chapter],
+    kept: &HashMap<(Uuid, i64), ChapterImage>,
+) -> Vec<Value> {
+    let mut rows = Vec::new();
+    for (index, chapter) in chapters.iter().enumerate() {
+        let image = chapter
+            .image
+            .as_ref()
+            .or_else(|| kept.get(&(item, chapter.start_position_ticks)));
+        rows.push(json!({
+            "item_id": item,
+            "chapter_index": index,
+            "start_position_ticks": chapter.start_position_ticks,
+            "name": chapter.name,
+            "image_path": image.map(|image| &image.path),
+            "image_date_modified": image.map(|image| image.date_modified),
+        }));
+    }
+    rows
+}
+
+/// A chapter row's picture: any non-empty path, the date .NET's minimum
+/// when missing (`ChapterRepository.Map`).
+pub(crate) fn chapter_image(
+    path: Option<String>,
+    date_modified: Option<DateTime<Utc>>,
+) -> Option<ChapterImage> {
+    let path = path.filter(|path| !path.is_empty())?;
+    Some(ChapterImage {
+        path,
+        date_modified: date_modified.unwrap_or_else(jf_core::dotnet_date::min_value),
+    })
+}
+
+/// The stored chapter pictures of `ids`, by item and chapter start.
+async fn stored_chapter_images(
+    transaction: &mut Transaction<'_, Postgres>,
+    ids: &[Uuid],
+) -> Result<HashMap<(Uuid, i64), ChapterImage>, Error> {
+    let rows = sqlx::query!(
+        r#"SELECT item_id, start_position_ticks, image_path AS "image_path!",
+                  image_date_modified
+           FROM chapters
+           WHERE item_id = ANY($1) AND image_path <> ''"#,
+        ids,
+    )
+    .fetch_all(&mut **transaction)
+    .await?;
+    let mut images = HashMap::new();
+    for row in rows {
+        images.insert(
+            (row.item_id, row.start_position_ticks),
+            ChapterImage {
+                path: row.image_path,
+                date_modified: row
+                    .image_date_modified
+                    .unwrap_or_else(jf_core::dotnet_date::min_value),
+            },
+        );
+    }
+    Ok(images)
 }
 
 /// A `media_streams` row as JSON, keyed by column.
@@ -192,17 +256,19 @@ pub(crate) async fn load_media(
     let uuids: Vec<Uuid> = ids.iter().map(|id| id.as_uuid()).collect();
     load_streams(connection, &uuids, &mut media).await?;
     let chapters = sqlx::query!(
-        "SELECT item_id, start_position_ticks, name FROM chapters
-         WHERE item_id = ANY($1) ORDER BY item_id, chapter_index",
+        "SELECT item_id, start_position_ticks, name, image_path, image_date_modified
+         FROM chapters WHERE item_id = ANY($1) ORDER BY item_id, chapter_index",
         &uuids,
     )
     .fetch_all(&mut *connection)
     .await?;
     for row in chapters {
         if let Some(entry) = media.get_mut(&ItemId::from_uuid(row.item_id)) {
+            let image = chapter_image(row.image_path, row.image_date_modified);
             entry.chapters.push(Chapter {
                 start_position_ticks: row.start_position_ticks,
                 name: row.name,
+                image,
             });
         }
     }

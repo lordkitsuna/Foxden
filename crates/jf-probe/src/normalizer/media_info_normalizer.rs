@@ -295,6 +295,7 @@ fn chapter(chapter: &ChapterInfo) -> Chapter {
     Chapter {
         start_position_ticks,
         name: chapter.tags.get("title").cloned(),
+        image: None,
     }
 }
 

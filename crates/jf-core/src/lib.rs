@@ -131,6 +131,7 @@ pub use library_options::TypeOptions;
 pub use library_type::LibraryType;
 pub use local_network::LocalNetwork;
 pub use media_info::Chapter;
+pub use media_info::ChapterImage;
 pub use media_info::EmbeddedMetadata;
 pub use media_info::MediaAttachment;
 pub use media_info::MediaInfo;

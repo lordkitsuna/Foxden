@@ -873,8 +873,10 @@ scans (never blocking the scan). P19.1c2 keeps them up: a file whose
 write time changes loses its sets (made again by the queue), a removed
 item its folder, and "Migrate Trickplay Image Location" moves sets
 where `SaveTrickplayWithMedia` says.
-Next: P19.1d, chapter images (from the same keyframe pass where it
-fits; Jellyfin's paths, tags and "Extract Chapter Images" task). The oxideav-aac encoder improvements run in a separate session
+P19.1d1 stores chapter pictures (kept across re-probes) and serves
+them (DTO fields, `/Items/{id}/Images/Chapter/{index}`).
+Next: P19.1d2, chapter picture extraction from keyframes (Jellyfin's
+rules, the "Extract Chapter Images" task, scan-time extraction). The oxideav-aac encoder improvements run in a separate session
 (handoff in `.agent-tmp/`); this one only moves off the pinned commit
 once upstream releases.
 Phase 17 is done. P17.7e encodes

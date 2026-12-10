@@ -316,6 +316,7 @@ async fn a_stop_in_the_end_credits_counts_as_played(pool: PgPool) {
         media.chapters.push(jf_core::Chapter {
             start_position_ticks: minutes * MINUTE,
             name: Some(name.to_owned()),
+            image: None,
         });
     }
     f.database

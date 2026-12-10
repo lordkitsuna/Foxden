@@ -1777,12 +1777,15 @@ trickplay endpoints, backups. Plan each as its own phase when reached.
   - P19.1c2 Trickplay upkeep: sets cleared when the file changes or the
     item goes, and the "Migrate Trickplay Image Location" task for
     `SaveTrickplayWithMedia`.
-  - P19.1d Chapter images from the same pass: chapter image columns kept
-    across re-probes, seek rules, the failures file, the "Extract Chapter
-    Images" task and scan-time extraction, dummy chapters
-    (`DummyChapterDuration`), `ImageTag`/`ImageDateModified` in DTOs,
-    `/Items/{id}/Images/Chapter/{index}`; the importer copies Jellyfin's
-    chapter images.
+  - P19.1d1 Chapter pictures stored and served: chapter image columns
+    kept across re-probes, `ImagePath`/`ImageTag`/`ImageDateModified` in
+    DTOs, `/Items/{id}/Images/Chapter/{index}`.
+  - P19.1d2 Chapter picture extraction from keyframes (as ADR 0062):
+    Jellyfin's eligibility and seek rules, existing files reused, dead
+    ones deleted, the failures file, the "Extract Chapter Images" task and
+    scan-time extraction; pruned with the trickplay data on a file change.
+  - P19.1d3 Dummy chapters (`DummyChapterDuration`); the importer copies
+    Jellyfin's chapter pictures.
 - Plugins as separate processes (ADR 0061), in layers:
   - Events: a complete server event feed (item added or changed, playback
     started/progress/stopped, user data, users, tasks) over the WebSocket,

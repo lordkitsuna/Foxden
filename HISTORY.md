@@ -5345,3 +5345,14 @@ commit hashes here; `git log --oneline` has them.
   moved to where the library keeps them, across file systems by copying.
 - jf-core: `trickplay_dir` takes Jellyfin's `DataPath`;
   `ServerPaths::internal_data_dir_of`.
+
+## P19.1d1: chapter pictures stored and served
+
+- jf-core `ChapterImage` (path, write time) on `Chapter`; jf-db stores
+  and loads it, `save_chapter_images` sets a video's, and `save_media`
+  keeps the stored picture of a chapter at the same start (a probe
+  brings none).
+- jf-api: `ChapterInfo` gets `ImagePath`, `ImageDateModified` and
+  `ImageTag` (Jellyfin's tag: the MD5 of the item's path and the
+  picture's ticks); `/Items/{id}/Images/Chapter/{index}` serves the
+  chapter's picture from its row.

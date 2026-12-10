@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT image_path, image_date_modified FROM chapters\n             WHERE item_id = $1 AND chapter_index = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "image_path",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "chapters",
+            "name": "image_path"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "image_date_modified",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "chapters",
+            "name": "image_date_modified"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      true,
+      true
+    ]
+  },
+  "hash": "7445dbf25f3d44ab366ca27305672c3f92637ae89a900f5de620ff769d297754"
+}

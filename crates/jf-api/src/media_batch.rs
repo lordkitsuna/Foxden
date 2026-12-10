@@ -216,7 +216,7 @@ impl MediaBatch {
             dto.chapters = Some(
                 chapters
                     .iter()
-                    .map(media_source_dto::chapter_info)
+                    .map(|chapter| media_source_dto::chapter_info(item, chapter))
                     .collect(),
             );
         }

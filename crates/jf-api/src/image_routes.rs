@@ -314,6 +314,9 @@ pub async fn serve_item(
     item: &Item,
 ) -> Result<Response, ApiError> {
     let index = usize::try_from(call.request.index.unwrap_or(0)).ok();
+    if kind == jf_core::ImageType::Chapter {
+        return serve_chapter(state, negotiation, call, item, index).await;
+    }
     let image = index.and_then(|index| {
         item.images
             .iter()
@@ -333,6 +336,30 @@ pub async fn serve_item(
         return user_checks::status_text(negotiation, StatusCode::NOT_FOUND, &text);
     };
     send_image(state, call, copy, image.date_modified).await
+}
+
+/// `item`'s chapter picture at `index` (`BaseItem.GetImageInfo`: from the
+/// chapter's row).
+async fn serve_chapter(
+    state: &AppState,
+    negotiation: &Negotiation,
+    call: &ImageCallRef<'_>,
+    item: &Item,
+    index: Option<usize>,
+) -> Result<Response, ApiError> {
+    let image = match index {
+        Some(index) => state.database.items().chapter_image(item.id, index).await?,
+        None => None,
+    };
+    let Some(image) = image else {
+        let text = format!("{} does not have an image of type Chapter", item.names.name);
+        return user_checks::status_text(negotiation, StatusCode::NOT_FOUND, &text);
+    };
+    let copy = LocalCopy {
+        path: PathBuf::from(&image.path),
+        size: None,
+    };
+    send_image(state, call, copy, Some(image.date_modified)).await
 }
 
 /// What an image response depends on beyond the file.
@@ -377,7 +404,7 @@ pub async fn send_image(
     let file = match processed {
         ProcessedImage::Original => ServedFile {
             content_type: mime_type(&copy.path),
-            modified: modified.unwrap_or_else(dotnet_min_date),
+            modified: modified.unwrap_or_else(jf_core::dotnet_date::min_value),
             path: copy.path,
         },
         ProcessedImage::Encoded { path, format } => ServedFile {
@@ -449,11 +476,6 @@ async fn local_copy(
         path: found.path,
         size,
     }))
-}
-
-/// .NET's `DateTime.MinValue`: the date of an image without one.
-fn dotnet_min_date() -> DateTime<Utc> {
-    DateTime::<Utc>::from_timestamp(-62_135_596_800, 0).expect("0001-01-01 is a valid date")
 }
 
 /// The file sent for a request.

@@ -166,14 +166,17 @@ async fn a_season_gets_its_intros_and_credits(pool: PgPool) {
             Chapter {
                 start_position_ticks: 0,
                 name: Some("Prologue".to_owned()),
+                image: None,
             },
             Chapter {
                 start_position_ticks: 10 * SECOND,
                 name: Some("Opening".to_owned()),
+                image: None,
             },
             Chapter {
                 start_position_ticks: 50 * SECOND,
                 name: Some("Part A".to_owned()),
+                image: None,
             },
         ],
         ..ItemMedia::new(episodes[1].id)

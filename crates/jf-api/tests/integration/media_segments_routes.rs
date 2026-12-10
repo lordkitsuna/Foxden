@@ -16,6 +16,7 @@ fn chapter(minutes: i64, name: &str) -> Chapter {
     Chapter {
         start_position_ticks: minutes * MINUTE,
         name: Some(name.to_owned()),
+        image: None,
     }
 }
 

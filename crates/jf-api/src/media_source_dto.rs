@@ -14,10 +14,12 @@ use jf_media::MediaSource;
 use jf_media::static_media_source;
 use jf_media::subtitle_format;
 use jf_media::video_range;
+use jf_model::JfDateTime;
 use jf_model::generated::enums::AudioSpatialFormat;
 use jf_model::generated::enums::MediaSourceType;
 use jf_model::generated::objects;
 
+use crate::image_tags;
 use crate::stream_display_title;
 use crate::stream_display_title::StreamLabels;
 
@@ -233,15 +235,22 @@ fn attachment(attachment: &MediaAttachment) -> objects::MediaAttachment {
     }
 }
 
-/// A chapter as `ChapterInfo` (no image yet: the default date is .NET's
+/// A chapter of `owner` as `ChapterInfo` (`ChapterRepository.Map`): its
+/// picture's path, time and tag, if it has one (else the date is .NET's
 /// minimum).
 #[must_use]
-pub fn chapter_info(chapter: &Chapter) -> objects::ChapterInfo {
-    objects::ChapterInfo {
+pub fn chapter_info(owner: &Item, chapter: &Chapter) -> objects::ChapterInfo {
+    let mut info = objects::ChapterInfo {
         start_position_ticks: chapter.start_position_ticks,
         name: chapter.name.clone(),
         ..objects::ChapterInfo::default()
+    };
+    if let Some(image) = &chapter.image {
+        info.image_path = Some(image.path.clone());
+        info.image_date_modified = JfDateTime::from(image.date_modified);
+        info.image_tag = Some(image_tags::chapter_image_tag(owner, image));
     }
+    info
 }
 
 #[cfg(test)]

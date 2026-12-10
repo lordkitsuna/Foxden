@@ -1,7 +1,10 @@
 //! Stored streams, chapters and attachments (`ItemRepository::save_media`,
 //! `media_of`).
 
+use chrono::DateTime;
+use chrono::Utc;
 use jf_core::Chapter;
+use jf_core::ChapterImage;
 use jf_core::DolbyVisionConfig;
 use jf_core::Item;
 use jf_core::ItemId;
@@ -85,10 +88,12 @@ fn media(item: ItemId) -> ItemMedia {
             Chapter {
                 start_position_ticks: 0,
                 name: Some("Opening".to_owned()),
+                image: None,
             },
             Chapter {
                 start_position_ticks: 600_000_000,
                 name: None,
+                image: None,
             },
         ],
         attachments: vec![MediaAttachment {
@@ -150,5 +155,53 @@ async fn saving_replaces(pool: PgPool) {
         gone[&heat.id],
         ItemMedia::new(heat.id),
         "deleted with the item"
+    );
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn chapter_images_are_set_and_outlive_a_probe(pool: PgPool) {
+    let database = Database::from_pool(pool).await.expect("migrations apply");
+    let heat = movie("/movies/Heat.mkv");
+    database.items().save(&heat).await.expect("saved");
+    let mut saved = media(heat.id);
+    database.items().save_media(&[&saved]).await.expect("saved");
+    let written = DateTime::parse_from_rfc3339("2024-05-01T10:00:00Z")
+        .expect("a time")
+        .with_timezone(&Utc);
+    saved.chapters[1].image = Some(ChapterImage {
+        path: "/data/chapters/1.jpg".to_owned(),
+        date_modified: written,
+    });
+    let changed = database
+        .items()
+        .save_chapter_images(heat.id, &saved.chapters)
+        .await
+        .expect("saved");
+    assert_eq!(changed, 1, "only the chapter whose picture changed");
+    let loaded = database.items().media_of(&[heat.id]).await.expect("reads");
+    assert_eq!(loaded[&heat.id], saved);
+
+    // A probe finds the chapters again, without pictures.
+    let mut reprobed = media(heat.id);
+    reprobed.chapters.push(Chapter {
+        start_position_ticks: 1_200_000_000,
+        name: None,
+        image: None,
+    });
+    database
+        .items()
+        .save_media(&[&reprobed])
+        .await
+        .expect("saved");
+    let loaded = database.items().media_of(&[heat.id]).await.expect("reads");
+    let images: Vec<Option<&str>> = loaded[&heat.id]
+        .chapters
+        .iter()
+        .map(|chapter| chapter.image.as_ref().map(|image| image.path.as_str()))
+        .collect();
+    assert_eq!(
+        images,
+        [None, Some("/data/chapters/1.jpg"), None],
+        "kept by start"
     );
 }

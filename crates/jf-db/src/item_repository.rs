@@ -3,6 +3,10 @@
 
 use std::collections::HashMap;
 
+use chrono::DateTime;
+use chrono::Utc;
+use jf_core::Chapter;
+use jf_core::ChapterImage;
 use jf_core::Item;
 use jf_core::ItemId;
 use jf_core::KeyframeData;
@@ -173,6 +177,74 @@ impl<'pool> ItemRepository<'pool> {
     pub async fn keyframes_of(&self, item: ItemId) -> Result<Option<KeyframeData>, Error> {
         let mut connection = self.pool.acquire().await?;
         item_keyframes::load(&mut connection, item).await
+    }
+
+    /// Sets the pictures of `item`'s chapters, by index (`None` clears
+    /// one), where the stored chapter still starts where `chapters` say
+    /// (a probe meanwhile may have moved them); returns how many chapters
+    /// changed.
+    ///
+    /// # Errors
+    /// The query fails.
+    ///
+    /// # Panics
+    /// More chapters than an `i32` counts (a broken probe).
+    pub async fn save_chapter_images(
+        &self,
+        item: ItemId,
+        chapters: &[Chapter],
+    ) -> Result<u64, Error> {
+        let mut indexes = Vec::new();
+        let mut starts = Vec::new();
+        let mut paths = Vec::new();
+        let mut dates = Vec::new();
+        for (index, chapter) in chapters.iter().enumerate() {
+            indexes.push(i32::try_from(index).expect("a chapter count fits in i32"));
+            starts.push(chapter.start_position_ticks);
+            paths.push(chapter.image.as_ref().map(|image| image.path.clone()));
+            dates.push(chapter.image.as_ref().map(|image| image.date_modified));
+        }
+        let result = sqlx::query!(
+            "UPDATE chapters SET image_path = changed.path, image_date_modified = changed.date
+             FROM UNNEST($2::int4[], $3::int8[], $4::text[], $5::timestamptz[])
+                  AS changed (chapter_index, start, path, date)
+             WHERE chapters.item_id = $1 AND chapters.chapter_index = changed.chapter_index
+               AND chapters.start_position_ticks = changed.start
+               AND (chapters.image_path IS DISTINCT FROM changed.path
+                    OR chapters.image_date_modified IS DISTINCT FROM changed.date)",
+            item.as_uuid(),
+            &indexes,
+            &starts,
+            &paths as &[Option<String>],
+            &dates as &[Option<DateTime<Utc>>],
+        )
+        .execute(self.pool)
+        .await?;
+        Ok(result.rows_affected())
+    }
+
+    /// The picture of `item`'s chapter at `index`
+    /// (`ChapterManager.GetChapter`).
+    ///
+    /// # Errors
+    /// The query fails.
+    pub async fn chapter_image(
+        &self,
+        item: ItemId,
+        index: usize,
+    ) -> Result<Option<ChapterImage>, Error> {
+        let Ok(index) = i32::try_from(index) else {
+            return Ok(None);
+        };
+        let row = sqlx::query!(
+            "SELECT image_path, image_date_modified FROM chapters
+             WHERE item_id = $1 AND chapter_index = $2",
+            item.as_uuid(),
+            index,
+        )
+        .fetch_optional(self.pool)
+        .await?;
+        Ok(row.and_then(|row| item_media::chapter_image(row.image_path, row.image_date_modified)))
     }
 
     /// The stored streams, chapters and attachments of `ids` (empty for an

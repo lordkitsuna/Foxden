@@ -47,6 +47,17 @@ pub struct Chapter {
     /// Start in 100 ns ticks, rounded to whole milliseconds.
     pub start_position_ticks: i64,
     pub name: Option<String>,
+    /// The picture extracted for it, if any.
+    pub image: Option<ChapterImage>,
+}
+
+/// A chapter's extracted picture (`ChapterInfo.ImagePath`,
+/// `ImageDateModified`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChapterImage {
+    pub path: String,
+    /// The file's write time.
+    pub date_modified: DateTime<Utc>,
 }
 
 /// Item metadata read from the file's tags.

@@ -111,6 +111,16 @@ fn year_month(text: &str) -> Option<NaiveDate> {
 /// The ticks of the Unix epoch.
 const UNIX_EPOCH_TICKS: i64 = 621_355_968_000_000_000;
 
+/// .NET's `DateTime.MinValue` (0001-01-01), the date of a value without
+/// one.
+///
+/// # Panics
+/// Never: the date is in chrono's range.
+#[must_use]
+pub fn min_value() -> DateTime<Utc> {
+    DateTime::<Utc>::from_timestamp(-62_135_596_800, 0).expect("0001-01-01 is a valid date")
+}
+
 /// `DateTime.Ticks`: 100-nanosecond intervals since 0001-01-01.
 #[must_use]
 pub fn ticks(time: DateTime<Utc>) -> i64 {
