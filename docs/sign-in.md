@@ -54,6 +54,34 @@ must include `openid`], `UsernameClaim` [`preferred_username`],
 provider by name, its `Id` being the provider's GUID without dashes: the
 `AuthenticationProviderId` of the users it signs in.
 
+## Signing in through LDAP
+
+`POST /Users/AuthenticateByName` (every client's sign-in form):
+
+1. A local user of that name with Jellyfin's default provider signs in
+   with the local password; the directory is never asked about the name.
+2. A local user whose provider is an enabled LDAP provider is checked
+   by that directory (search, then a bind as the entry found). The
+   first time it vouches for the user with an entry whose user name
+   (`UsernameAttribute`) is the user's own, the entry's permanent id is
+   linked to them (an administrator chose the provider for them); after
+   that only the linked entry signs them in. An entry of another name
+   (a filter that also matches mail addresses, say) is never linked by
+   itself: an administrator links it.
+3. No local user of that name: the enabled LDAP providers are asked,
+   oldest first; the first that accepts the name and password decides,
+   and the user linked to the entry signs in (if that user still uses
+   the provider). Nobody linked: refused (P19.3c may make an account).
+
+An empty password is refused before the directory is asked (a name with
+an empty password is an "unauthenticated bind" directories accept). A
+filter that finds several entries refuses. With `AllowedGroup` set, only
+entries whose `memberOf` lists it are accepted. A check (connect,
+search, bind) gets 15 seconds. In step 2 a wrong password counts towards
+the user's lockout as for local passwords; a directory that cannot be
+reached, or a link an administrator must sort out, refuses without
+counting (and is logged).
+
 ## Users and providers
 
 A user whose `AuthenticationProviderId` is not Jellyfin's default

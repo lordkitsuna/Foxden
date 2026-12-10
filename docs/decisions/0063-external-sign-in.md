@@ -60,7 +60,13 @@ an administrator like any other account.
 
 **Linking.** An administrator links a user to an identity on the user's
 page (it resolves the name to the subject through the provider), or
-unlinks it (the user then needs a local password again). Signed in,
+unlinks it (the user then needs a local password again). Choosing a
+provider as a user's authentication provider (our dashboard, or
+jellyfin-web's user editor, which offers `/Auth/Providers`) is also an
+administrator's link: that user's name is looked up at their next
+sign-in, and the subject the directory vouches for is linked to them
+then, if the entry's user name is the user's own (amended 2026-12-10,
+P19.3b). Signed in,
 a user may link their own account to an OIDC identity by signing in
 with it once from their profile.
 

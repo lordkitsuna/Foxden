@@ -2,7 +2,9 @@
 
 mod authorization_header;
 mod authorization_info;
+mod external_sign_in;
 mod first_user;
+mod ldap_directory;
 mod login;
 mod login_throttle;
 mod password_change;
@@ -18,6 +20,9 @@ pub use first_user::DEFAULT_PASSWORD_RESET_PROVIDER;
 pub use first_user::StartupUserError;
 pub use first_user::ensure_first_user;
 pub use first_user::update_first_user;
+pub use ldap_directory::DirectoryEntry;
+pub use ldap_directory::DirectoryError;
+pub use ldap_directory::LdapDirectory;
 pub use login::LoginContext;
 pub use login::LoginError;
 pub use login::authenticate_by_name;

@@ -5557,3 +5557,31 @@ commit hashes here; `git log --oneline` has them.
   A user whose provider is not the default was already refused a local
   password; that refusal now spends a password check too (same timing).
   `docs/sign-in.md` started.
+
+## P19.3b: LDAP sign-in
+
+- jf-auth `LdapDirectory` (`ldap3` 0.12 with rustls/ring, no native
+  TLS): connects (StartTLS when set, 10-second timeouts), binds as the
+  search account (or searches anonymously), searches with the escaped
+  name (size limit 2: none or several refuse), reads the subject
+  (text, or hex for a binary `objectGUID`), user name and `memberOf`,
+  then binds as the entry with the password. An empty password is
+  refused before connecting (unauthenticated binds succeed).
+- `authenticate_by_name` routes by the user's provider: Default checks
+  the local password; an enabled LDAP provider asks its directory and,
+  the first time, links the entry's subject to the user (an
+  administrator chose the provider: ADR 0063 amended); anything else is
+  refused after a full-cost password check. A name with no local user
+  asks the enabled LDAP providers oldest first and signs in the user
+  linked to the entry, if that user still uses the provider.
+- After review: a three-way verdict (valid, invalid, unavailable) so a
+  directory outage or a link to sort out refuses without counting
+  towards the lockout; the first-sign-in link needs the entry's user
+  name to be the user's own; `AllowedGroup` enforced; a 15-second budget
+  per check; `sizeLimitExceeded` (several entries) refuses; a password
+  check is spent on every external path (no timing difference); the
+  provider is recorded after a local sign-in only when the user named
+  none (as Jellyfin).
+- New test-support crate `jf-test-ldap`: an in-process LDAP directory on
+  `ldap3_proto` (MPL-2.0; simple binds, equality/presence/and/or/not
+  filters, unauthenticated binds like real servers).

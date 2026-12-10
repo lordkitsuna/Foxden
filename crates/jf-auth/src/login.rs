@@ -16,6 +16,7 @@ use uuid::Uuid;
 use crate::DEFAULT_AUTHENTICATION_PROVIDER;
 use crate::PasswordHash;
 use crate::PasswordHashError;
+use crate::external_sign_in;
 
 /// Why a login failed, with the exception Jellyfin throws.
 #[derive(Debug, Error)]
@@ -84,37 +85,34 @@ pub async fn authenticate_by_name(
         return Err(LoginError::BlankUsername);
     }
     let users = database.users();
-    let Some(id) = users
+    let local = users
         .id_by_normalized_name(&jf_core::normalize_username(username))
-        .await?
-    else {
-        spend_a_password_check(password).await?;
-        return Err(LoginError::InvalidCredentials);
-    };
-    let Some(mut user) = users.details(&[id]).await?.pop() else {
-        return Err(LoginError::InvalidCredentials);
-    };
-    let success = check_password(database, &user, password).await?;
-    check_access(&user, context)?;
-    if !success {
-        if users.record_failed_login(user.id).await? {
-            tracing::warn!(user = %user.username, "disabling user after unsuccessful login attempts");
-            return Err(LoginError::LockedOut {
-                user_id: user.id,
-                username: user.username,
-            });
-        } else if reached_lockout(&user) {
-            tracing::warn!(
-                user = %user.username,
-                "administrator reached the lockout limit; not disabled (login attempts are throttled instead)"
-            );
+        .await?;
+    let (mut user, verdict) = match local {
+        Some(id) => {
+            let Some(user) = users.details(&[id]).await?.pop() else {
+                return Err(LoginError::InvalidCredentials);
+            };
+            let verdict = check_credentials(database, &user, password).await?;
+            (user, verdict)
         }
-        return Err(LoginError::InvalidCredentials);
+        // No local user of that name: a directory may know the person.
+        None => match external_sign_in::directory_user(database, username, password).await? {
+            Some(user) => (user, Verdict::Valid),
+            None => return Err(LoginError::InvalidCredentials),
+        },
+    };
+    check_access(&user, context)?;
+    match verdict {
+        Verdict::Valid => {}
+        Verdict::Invalid => return Err(failed_attempt(database, user).await?),
+        // Not the person's doing (an outage, a link to sort out): refused,
+        // but not counted towards the lockout.
+        Verdict::Unavailable => return Err(LoginError::InvalidCredentials),
     }
-    if !user
-        .authentication_provider_id
-        .eq_ignore_ascii_case(DEFAULT_AUTHENTICATION_PROVIDER)
-    {
+    // Jellyfin records the provider that vouched when the user named none
+    // (only the local password can vouch for such a user).
+    if user.authentication_provider_id.is_empty() {
         users
             .set_authentication_provider(user.id, DEFAULT_AUTHENTICATION_PROVIDER)
             .await?;
@@ -148,7 +146,7 @@ fn reached_lockout(user: &UserDetails) -> bool {
 
 /// For an unknown user name, a password check against a fixed hash, so the
 /// answer takes as long as for a real user (M1 review, H).
-async fn spend_a_password_check(password: &str) -> Result<(), LoginError> {
+pub(crate) async fn spend_a_password_check(password: &str) -> Result<(), LoginError> {
     static DUMMY: LazyLock<PasswordHash> =
         LazyLock::new(|| PasswordHash::create("no user has this password"));
     let password = password.to_owned();
@@ -177,24 +175,63 @@ fn check_access(user: &UserDetails, context: LoginContext) -> Result<(), LoginEr
     Ok(())
 }
 
-/// `GetAuthenticationProviders` + `DefaultAuthenticationProvider.Authenticate`:
-/// only the default provider exists, so a user assigned to another one
-/// fails (Jellyfin's `InvalidAuthProvider`). No stored hash and an empty
-/// password succeed. A correct password with an outdated hash is rehashed.
+/// What checking a password found.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Verdict {
+    /// The password is the user's.
+    Valid,
+    /// It is not (counts towards the lockout).
+    Invalid,
+    /// It could not be checked: the directory is down, or the link to
+    /// the directory entry needs an administrator (not counted).
+    Unavailable,
+}
+
+/// Counts a wrong password for `user`; the error to answer.
+async fn failed_attempt(database: &Database, user: UserDetails) -> Result<LoginError, LoginError> {
+    if database.users().record_failed_login(user.id).await? {
+        tracing::warn!(user = %user.username, "disabling user after unsuccessful login attempts");
+        return Ok(LoginError::LockedOut {
+            user_id: user.id,
+            username: user.username,
+        });
+    } else if reached_lockout(&user) {
+        tracing::warn!(
+            user = %user.username,
+            "administrator reached the lockout limit; not disabled (login attempts are throttled instead)"
+        );
+    }
+    Ok(LoginError::InvalidCredentials)
+}
+
+/// Whether `password` is `user`'s: the local password for Jellyfin's
+/// default provider, otherwise the provider the user's
+/// `AuthenticationProviderId` names (ADR 0063).
+async fn check_credentials(
+    database: &Database,
+    user: &UserDetails,
+    password: &str,
+) -> Result<Verdict, LoginError> {
+    let provider = &user.authentication_provider_id;
+    if provider.is_empty() || provider.eq_ignore_ascii_case(DEFAULT_AUTHENTICATION_PROVIDER) {
+        let valid = check_password(database, user, password).await?;
+        return Ok(if valid {
+            Verdict::Valid
+        } else {
+            Verdict::Invalid
+        });
+    }
+    external_sign_in::check_linked_user(database, user, password).await
+}
+
+/// `DefaultAuthenticationProvider.Authenticate`: whether `password` is
+/// `user`'s local password. No stored hash and an empty password
+/// succeed; a correct password with an outdated hash is rehashed.
 async fn check_password(
     database: &Database,
     user: &UserDetails,
     password: &str,
 ) -> Result<bool, LoginError> {
-    let provider = &user.authentication_provider_id;
-    if !provider.is_empty() && !provider.eq_ignore_ascii_case(DEFAULT_AUTHENTICATION_PROVIDER) {
-        // Another provider vouches for this user (ADR 0063); one not (or
-        // no longer) available refuses, as Jellyfin's
-        // `InvalidAuthProvider` does: never the local password. The
-        // check is spent anyway, so the answer takes as long.
-        spend_a_password_check(password).await?;
-        return Ok(false);
-    }
     let stored = user.password_hash.as_deref();
     if stored.is_none_or(str::is_empty) && password.is_empty() {
         return Ok(true);

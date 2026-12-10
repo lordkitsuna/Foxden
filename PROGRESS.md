@@ -906,7 +906,11 @@ apps without a browser.
 P19.3a adds sign-in providers (`/rs/AuthProviders`, settings checked
 in jf-core `SignInSettings`, write-only secrets) and the identity table;
 `/Auth/Providers` lists enabled ones (`docs/sign-in.md`).
-Next: P19.3b, LDAP sign-in through `AuthenticateByName`.
+P19.3b signs users in through LDAP (`ldap3`, rustls): users given an
+LDAP provider are linked to their directory entry at the first sign-in;
+a name with no local user signs in its linked user; tests run against an
+in-process directory (`jf-test-ldap`, on `ldap3_proto`).
+Next: P19.3c, accounts made on first sign-in and the group rules.
 Optional LDAP/OIDC/SSO sign-in follows P19.2. The oxideav-aac encoder improvements run in a separate session
 (handoff in `.agent-tmp/`); this one only moves off the pinned commit
 once upstream releases.
