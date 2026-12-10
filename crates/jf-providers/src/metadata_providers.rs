@@ -1,6 +1,6 @@
 //! `MetadataProviders`: the server's metadata providers (Jellyfin's
-//! `ProviderManager` registrations). Only local ones exist: the NFO
-//! reader; remote providers come later (post-MVP, off by default). The
+//! `ProviderManager` registrations). Only local ones exist, the NFO
+//! reader: there are no remote providers (ADR 0060). The
 //! external ids (`IExternalId`) are Jellyfin's built-in ones: they name
 //! the provider id fields the metadata editor shows, fetch nothing.
 

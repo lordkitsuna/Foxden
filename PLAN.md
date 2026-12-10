@@ -58,9 +58,9 @@ These decisions are final; do not re-open them.
   `album.nfo`, plus local artwork (`poster.jpg`, `fanart.jpg`, `banner.jpg`,
   `clearlogo.png`, `seasonNN-poster.jpg`, `<name>-thumb.jpg`). For music,
   embedded tags (incl. MusicBrainz IDs) are the source of truth.
-  - **No server-side matching by default.** No remote provider is enabled out
-    of the box. Remote providers (TMDB, MusicBrainz...) are optional
-    `MetadataProvider` implementations, off by default (Phase 19).
+  - **No server-side matching, ever (ADR 0060).** There are no remote
+    metadata providers (TMDB, MusicBrainz, OMDb...), not even opt-in, and
+    no Identify flow: the *arr manager does the matching.
   - **Identity comes from the NFO:** `<uniqueid>` (tvdb/tmdb/imdb...),
     `<season>`, `<episode>`. NFO numbering always wins (this fixes anime
     absolute-numbering mismatches).
@@ -127,7 +127,7 @@ crates/
   jf-gpu/      Vulkan Video decode/encode + libplacebo stage (created in Phase 16)
   jf-placebo-sys/ libplacebo FFI bindings (created in Phase 16)
   jf-providers/ metadata refresh pipeline, MetadataProvider trait, editor
-               overrides; optional remote providers later (NFO reading itself
+               overrides; local providers only, ADR 0060 (NFO reading itself
                lives in jf-library::metadata)
   jf-auth/     users, passwords, tokens, auth header, sessions
   jf-api/      axum routers (thin), extractors (auth), error mapping
@@ -1071,15 +1071,15 @@ are replaced by the GPU pipeline (Phase 16).
   - P13.2c `GET /Items/{itemId}/MetadataEditor` and
     `POST /Items/{itemId}/ContentType`.
 - P13.3 `ItemLookupController` / `RemoteImageController` / RemoteSearch:
-  wire-compatible responses that return empty results while no remote
-  provider is enabled.
+  wire-compatible responses that return empty results (there are no
+  remote providers, ADR 0060).
 - P13.4 Unmatched / missing-metadata report endpoint for the dashboard.
 - P13.5 Scans honour `ServerConfiguration.ContentTypes` overrides (a
   folder of a mixed library resolved as shows, movies, ...), as
   `LibraryManager.ResolvePath`'s `GetContentTypeOverride` does (P13.2c
   stores and shows them); overridden folders are resolved as their own
   parts of the walked tree.
-- Remote providers are post-MVP and off by default (Phase 19).
+- There are no remote providers (ADR 0060).
 
 ### Phase 14: Sessions, realtime, tasks
 - P14.1 WebSocket `/socket`: keep-alive, message types, session binding.
@@ -1746,10 +1746,8 @@ trickplay endpoints, backups. Plan each as its own phase when reached.
   the `/Trickplay` endpoints and chapter image extraction, with frames
   decoded on the GPU path (jf-gpu) where the host has it and ffmpeg
   otherwise.
-- Optional remote metadata providers, off by default: TMDB (movies, TV,
-  people, images; 3.5K C#), MusicBrainz + AudioDb, OMDb, and the Identify
-  flow for unmatched items.
-- Plugin system for third-party providers and features: decide between
+- Plugin system for third-party features (no remote metadata providers,
+  ADR 0060): decide between
   compile-time features and a sandboxed runtime (e.g. WASM components) with an
   ADR before building it.
 

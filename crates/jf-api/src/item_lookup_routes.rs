@@ -1,5 +1,5 @@
-//! `ItemLookupController`: the "Identify" dialog. No remote metadata
-//! provider is enabled (Phase 19), so remote searches bind their query
+//! `ItemLookupController`: the "Identify" dialog. There are no remote
+//! metadata providers (ADR 0060), so remote searches bind their query
 //! and answer `[]`; applying a result sets its provider ids and queues a
 //! full refresh replacing the metadata (P13.1a), which reads the NFO and
 //! the path where Jellyfin would ask the remote providers.

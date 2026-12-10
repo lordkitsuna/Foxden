@@ -5267,3 +5267,12 @@ commit hashes here; `git log --oneline` has them.
   are the folder's.
 - The end-to-end comparison now checks the view's id and type too.
 - Phase 18 (importer) is done.
+
+## ADR 0060: no remote metadata providers
+
+- Records the project's decision that metadata comes only from the *arr
+  managers' NFOs, local artwork and embedded tags: no remote providers
+  or Identify flow, not even opt-in. ADR 0001 and PLAN.md had recorded
+  them as optional and off by default (Phase 19); PLAN.md section 1,
+  Phase 13 and Phase 19 now say otherwise. No code had been built for
+  them.

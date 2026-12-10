@@ -316,8 +316,8 @@ SQL were never affected.
 ## Identify and remote images (no remote providers)
 - Remote searches bind their body (400 when it does not bind; a missing
   `SearchInfo` is Jellyfin's null dereference, 500) and answer `[]`;
-  `RemoteImages` answers no images and no providers. Remote providers are
-  Phase 19.
+  `RemoteImages` answers no images and no providers. There are no
+  remote providers (ADR 0060).
 - `RemoteSearch/Apply` sets the result's provider ids (merges never
   erase provider ids, so they survive) and queues a full replace-all
   refresh instead of running it before answering: a refresh is a library
