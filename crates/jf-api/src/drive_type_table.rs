@@ -6,7 +6,7 @@
 
 /// The `DriveType` .NET reports for a file system type (`Unknown` when the
 /// magic number is not listed or names no known type).
-#[expect(clippy::too_many_lines, reason = "one arm per file system type")]
+#[allow(clippy::too_many_lines, reason = "one arm per file system type")]
 #[must_use]
 pub const fn drive_type(magic: u64) -> &'static str {
     match magic {

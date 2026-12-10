@@ -215,7 +215,7 @@ fn pair(left: ChannelPosition, right: ChannelPosition) -> Pair {
 
 /// The folding rules of `swr_build_matrix2` for the input channels the
 /// output lacks; none where swresample would assert.
-#[expect(
+#[allow(
     clippy::too_many_lines,
     reason = "one rule per position, as in swresample"
 )]

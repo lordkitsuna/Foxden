@@ -132,7 +132,7 @@ pub fn replace_local_metadata(
 }
 
 /// `MergeData`: `source` into `target`.
-#[expect(
+#[allow(
     clippy::too_many_lines,
     reason = "one rule per field, in Jellyfin's order"
 )]

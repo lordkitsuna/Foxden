@@ -92,7 +92,6 @@ pub struct EncodingRequest {
 impl EncodingRequest {
     /// A request for `item_id` with the controllers' defaults.
     #[must_use]
-    #[expect(clippy::too_many_lines, reason = "one line per field")]
     pub fn new(item_id: ItemId) -> Self {
         Self {
             item_id,

@@ -5697,3 +5697,15 @@ commit hashes here; `git log --oneline` has them.
 - No jellyfin-web credentials page: jellyfin-web is not served here
   (ADR 0032), and another origin's storage cannot be written (ADR 0063
   amended).
+
+## Style: function length is advisory
+
+- User decision (2026-12-10): `clippy.toml` `too-many-lines-threshold`
+  60 → 100, and `too_many_lines` no longer fails the pre-commit clippy
+  run (`allow` in `[workspace.lints]`). An advisory run (`-W
+  clippy::too_many_lines`, AGENTS.md) lists new long functions; STYLE.md
+  [Modules] says to split only where a part has its own job, and to
+  keep tables, struct literals, route lists and markup whole.
+- The five long functions with a written reason keep it as
+  `#[allow(..., reason)]` (an `expect` would be unfulfilled now); two
+  exemptions under 100 lines were removed.

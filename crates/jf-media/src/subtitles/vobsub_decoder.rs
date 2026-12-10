@@ -206,7 +206,7 @@ impl VobSubDecoder {
     }
 
     /// `decode_dvd_subtitles`.
-    #[expect(
+    #[allow(
         clippy::too_many_lines,
         reason = "one control sequence loop, as ffmpeg's"
     )]

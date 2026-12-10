@@ -106,7 +106,7 @@ pub(crate) struct ItemRow {
 impl TryFrom<ItemRow> for Item {
     type Error = Error;
 
-    #[expect(
+    #[allow(
         clippy::too_many_lines,
         reason = "maps a 64-column row field by field; splitting it hides the mapping"
     )]

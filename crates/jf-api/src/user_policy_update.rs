@@ -42,7 +42,6 @@ pub fn policy_update(policy: &UserPolicy) -> Result<PolicyUpdate<'_>, ApiError> 
     })
 }
 
-#[expect(clippy::too_many_lines, reason = "one row per permission flag")]
 fn granted_permissions(policy: &UserPolicy) -> Vec<PermissionKind> {
     use PermissionKind as Kind;
     let flags = [

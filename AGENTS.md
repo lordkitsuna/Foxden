@@ -80,6 +80,10 @@ commit.
   `cargo deny check licenses`, `cargo sqlx prepare --workspace --check`,
   and for the web client's islands `cargo clippy -p jf-web --features
   hydrate --target wasm32-unknown-unknown -- -D warnings`.
+  Advisory, never blocking (user decision 2026-12-10): `cargo clippy -p
+  <changed crates> --all-targets -- -W clippy::too_many_lines` lists
+  functions past 100 lines; look at new ones, and split only where it
+  reads better (STYLE.md [Modules]).
   Database tests need
   `DATABASE_URL` pointing at a PostgreSQL 19 server whose role may create
   databases: `#[jf_test_database::test]` (not `#[sqlx::test]`) copies a

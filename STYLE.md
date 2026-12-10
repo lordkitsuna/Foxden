@@ -19,6 +19,11 @@ only for deliberate alignment or generated code, never for taste).
   them heavily.
 
 ## Modules
+- Function length is advisory, never a reason on its own to split: a
+  function past 100 lines is worth a look (`clippy.toml`
+  `too-many-lines-threshold`; AGENTS.md has the advisory command), and
+  is split when a part has its own job and a good name. Tables, struct
+  literals, route lists and straight-line markup stay whole.
 - Name a file/leaf module after its main type (`foo.rs` for `Foo`).
 - Non-leaf modules (`mod.rs`, `lib.rs` with submodules) only declare modules
   and re-export; no implementation there.
