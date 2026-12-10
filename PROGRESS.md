@@ -858,8 +858,9 @@ folder pictures copied). P18.5 imports user data, playlists and
 collections. `jellyfin-rs import` runs the whole import (database, then
 configuration files; guide in docs/importing.md). An imported fixture answers its users as
 Jellyfin did, and a scan afterwards changes nothing (moved media takes
-new ids). Next: P18.6c, the playlists view as Jellyfin's per-user
-`UserView` (`GetNamedView`). The oxideav-aac encoder improvements run in a separate session
+new ids). The playlists view is Jellyfin's per-user `UserView`
+(`GetNamedView`), made on request. Phase 18 is done; next is Phase 19
+(post-MVP features), to be planned into sub-steps first. The oxideav-aac encoder improvements run in a separate session
 (handoff in `.agent-tmp/`); this one only moves off the pinned commit
 once upstream releases.
 Phase 17 is done. P17.7e encodes

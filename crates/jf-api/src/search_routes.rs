@@ -33,6 +33,7 @@ use crate::Negotiation;
 use crate::QueryParams;
 use crate::RelatedItems;
 use crate::item_dto;
+use crate::item_list;
 use crate::items_request;
 use crate::user_checks;
 
@@ -65,6 +66,7 @@ async fn get_search_hints(
     let user = request_user(&state, &authorized, &params).await?;
     let kinds = search_kinds(&params)?;
     let parent = items_request::optional_guid(&params, "parentId")?.map(ItemId::from_uuid);
+    let parent = item_list::ancestor_id(&state, user.as_ref(), parent).await?;
     let start_index = params.optional::<i32>("startIndex")?;
     let limit = params.optional::<i32>("limit")?;
     let mut query = ItemQuery {

@@ -240,9 +240,9 @@ async fn by_name_list(
     };
     if let Some(parent_id) = items_request::optional_guid(params, "parentId")? {
         let parent_id = ItemId::from_uuid(parent_id);
-        match item_list::item(state, parent_id).await? {
+        match item_list::parent(state, user.as_ref(), parent_id).await? {
             Some(parent) if parent.is_folder => {
-                items.ancestor_ids = vec![parent_id];
+                items.ancestor_ids = vec![parent.id];
                 if list == ListKind::Genres && is_music_library(state, &parent).await? {
                     kind = ItemKind::MusicGenre;
                 }

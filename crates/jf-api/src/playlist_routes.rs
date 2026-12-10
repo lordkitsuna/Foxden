@@ -324,7 +324,7 @@ pub async fn playlists_folder(state: &AppState) -> Result<Item, ApiError> {
     Ok(folder)
 }
 
-fn path_case(state: &AppState) -> PathCase {
+pub fn path_case(state: &AppState) -> PathCase {
     if state.config.server().enable_case_sensitive_item_ids {
         PathCase::Sensitive
     } else {

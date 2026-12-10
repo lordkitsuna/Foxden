@@ -148,7 +148,7 @@ async fn get_item(
     target: UserItemTarget,
     negotiation: Negotiation,
 ) -> Result<Response, ApiError> {
-    let (user, item) = user_and_item(&state, &authorized, target).await?;
+    let (user, item) = user_and_item_or_view(&state, &authorized, target).await?;
     let dto = full_dtos(&state, &authorized, &user, &[item]).await?.pop();
     negotiation.json(&dto)
 }
@@ -174,7 +174,7 @@ async fn get_intros(
     target: UserItemTarget,
     negotiation: Negotiation,
 ) -> Result<Response, ApiError> {
-    user_and_item(&state, &authorized, target).await?;
+    user_and_item_or_view(&state, &authorized, target).await?;
     negotiation.json(&BaseItemDtoQueryResult::default())
 }
 
@@ -187,7 +187,7 @@ async fn get_local_trailers(
     target: UserItemTarget,
     negotiation: Negotiation,
 ) -> Result<Response, ApiError> {
-    let (user, item) = user_and_item(&state, &authorized, target).await?;
+    let (user, item) = user_and_item_or_view(&state, &authorized, target).await?;
     let mut trailers: Vec<Item> = state.database.items().extras(item.id).await?;
     trailers.retain(|extra| extra.extra_type == Some(ExtraType::Trailer));
     let has_trailers = matches!(
@@ -210,7 +210,7 @@ async fn get_special_features(
     target: UserItemTarget,
     negotiation: Negotiation,
 ) -> Result<Response, ApiError> {
-    let (user, item) = user_and_item(&state, &authorized, target).await?;
+    let (user, item) = user_and_item_or_view(&state, &authorized, target).await?;
     let mut extras = state.database.items().extras(item.id).await?;
     extras.retain(|extra| extra.extra_type.is_some_and(ExtraType::is_special_feature));
     let dtos = full_dtos(&state, &authorized, &user, &extras).await?;
@@ -295,6 +295,25 @@ async fn user_and_item(
         user_root(state).await?
     } else {
         item_list::visible_item(state, &user, ItemId::from_uuid(item_id))
+            .await?
+            .ok_or(ApiError::Status(StatusCode::NOT_FOUND))?
+    };
+    Ok((user, item))
+}
+
+/// `user_and_item`, where the item may also be the user's playlists view:
+/// for the routes that only read it.
+async fn user_and_item_or_view(
+    state: &AppState,
+    authorized: &Authorized<DefaultPolicy>,
+    target: UserItemTarget,
+) -> Result<(UserDetails, Item), ApiError> {
+    let user = target_user(state, authorized, target).await?;
+    let item_id = target.item_id.unwrap_or_else(Uuid::nil);
+    let item = if item_id.is_nil() {
+        user_root(state).await?
+    } else {
+        item_list::visible_item_or_view(state, &user, ItemId::from_uuid(item_id))
             .await?
             .ok_or(ApiError::Status(StatusCode::NOT_FOUND))?
     };

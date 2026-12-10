@@ -84,7 +84,10 @@ async fn get_movie_recommendations(
     let options = DtoOptions::from_query(&params, authorized.auth.info.client.as_deref())?;
     let parent = items_request::optional_guid(&params, "parentId")?
         .filter(|id| !id.is_nil())
-        .map(|id| ParentFilter::Descendants(ItemId::from_uuid(id)));
+        .map(ItemId::from_uuid);
+    let parent = item_list::ancestor_id(&state, user.as_ref(), parent)
+        .await?
+        .map(ParentFilter::Descendants);
     let category_limit =
         usize::try_from(params.optional::<i32>("categoryLimit")?.unwrap_or(5)).unwrap_or(0);
     let item_limit = u32::try_from(params.optional::<i32>("itemLimit")?.unwrap_or(8)).unwrap_or(0);

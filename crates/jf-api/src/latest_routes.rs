@@ -229,7 +229,7 @@ async fn latest_parents(
     parent_id: Option<ItemId>,
 ) -> Result<Vec<Item>, ApiError> {
     if let Some(id) = parent_id
-        && let Some(parent) = item_list::item(state, id).await?
+        && let Some(parent) = item_list::parent(state, Some(user), id).await?
         && parent.is_folder
     {
         return Ok(vec![parent]);

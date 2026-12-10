@@ -73,7 +73,7 @@ async fn get_years(
         ..ItemQuery::default()
     };
     let parent = match items_request::optional_guid(&params, "parentId")? {
-        Some(id) => item_list::item(&state, ItemId::from_uuid(id)).await?,
+        Some(id) => item_list::parent(&state, user.as_ref(), ItemId::from_uuid(id)).await?,
         None if user.is_some() => item_list::root(&state, ItemKind::UserRootFolder).await?,
         None => item_list::root(&state, ItemKind::AggregateFolder).await?,
     };

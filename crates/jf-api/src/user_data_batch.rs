@@ -25,6 +25,7 @@ use crate::ApiError;
 use crate::AppState;
 use crate::DtoOptions;
 use crate::item_access;
+use crate::playlist_routes;
 
 /// A user's data and counts for one page.
 #[derive(Debug)]
@@ -36,6 +37,8 @@ pub struct UserDataBatch<'a> {
     descendants: HashMap<ItemId, FolderCount>,
     /// Visible direct children of each folder (`ChildCount`).
     children: HashMap<ItemId, i64>,
+    /// The folder a user's playlists view counts the items of.
+    playlists_folder: ItemId,
 }
 
 impl<'a> UserDataBatch<'a> {
@@ -55,6 +58,7 @@ impl<'a> UserDataBatch<'a> {
             data: HashMap::new(),
             descendants: HashMap::new(),
             children: HashMap::new(),
+            playlists_folder: playlist_routes::playlists_folder_id(state),
         };
         let wants_children = options.contains_field(ItemFields::ChildCount);
         if !options.enable_user_data && !wants_children {
@@ -103,7 +107,7 @@ impl<'a> UserDataBatch<'a> {
             .filter(|item| {
                 item.is_folder && counts_descendants(item.kind) && !has_linked_children(item.kind)
             })
-            .map(|item| item.id)
+            .map(|item| self.counted_id(item))
             .collect();
         if !counted.is_empty() {
             let query = ItemQuery {
@@ -132,7 +136,7 @@ impl<'a> UserDataBatch<'a> {
                     && !child_count_is_recursive(item.kind)
                     && !has_linked_children(item.kind)
             })
-            .map(|item| item.id)
+            .map(|item| self.counted_id(item))
             .collect();
         if !parents.is_empty() {
             // A series counts its seasons, not episodes loose in its folder.
@@ -146,6 +150,16 @@ impl<'a> UserDataBatch<'a> {
             }
         }
         Ok(())
+    }
+
+    /// The folder whose items `item` counts: the playlists folder for the
+    /// playlists view (`UserView.GetChildCount`), else the item itself.
+    fn counted_id(&self, item: &Item) -> ItemId {
+        if item.kind == ItemKind::UserView {
+            self.playlists_folder
+        } else {
+            item.id
+        }
     }
 
     /// The user the batch is for.
@@ -191,7 +205,7 @@ impl<'a> UserDataBatch<'a> {
         if !counts_descendants(item.kind) {
             return (dto, None);
         }
-        let counts = self.descendants.get(&item.id);
+        let counts = self.descendants.get(&self.counted_id(item));
         let total = counts.map_or(0, |count| count.total);
         let recursive = with_recursive.then(|| to_i32(total));
         if has_played_status(item) {
@@ -231,7 +245,10 @@ impl<'a> UserDataBatch<'a> {
                     .get(&item.id)
                     .map_or(0, |count| count.total)
             } else {
-                self.children.get(&item.id).copied().unwrap_or(0)
+                self.children
+                    .get(&self.counted_id(item))
+                    .copied()
+                    .unwrap_or(0)
             };
             dto.child_count = Some(to_i32(count));
         }

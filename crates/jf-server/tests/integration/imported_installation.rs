@@ -391,18 +391,12 @@ async fn compare(server: &Imported, name: &str) -> Vec<String> {
             .expect("views")
             .iter()
             .map(|view| {
-                // P18.6c: Jellyfin shows the playlists folder through a
-                // UserView of each user's own.
-                if view["CollectionType"] == "playlists" {
-                    json!([view["Name"], view["CollectionType"]])
-                } else {
-                    json!([
-                        view["Id"],
-                        view["Name"],
-                        view["Type"],
-                        view["CollectionType"]
-                    ])
-                }
+                json!([
+                    view["Id"],
+                    view["Name"],
+                    view["Type"],
+                    view["CollectionType"]
+                ])
             })
             .collect()
     };

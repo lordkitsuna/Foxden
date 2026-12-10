@@ -995,12 +995,24 @@ Ported in `jf_api::user_views_routes` (P8.2d), with the obsolete
   (ordinal, ignoring case). No user: 404 with the exception body.
 - `GET /UserViews/GroupingOptions`: `[{Name, Id}]` of the movie, TV and
   mixed libraries, by name. No user: 404 problem details.
+- The playlists folder appears, when the user may see a playlist in it,
+  as a `UserView` of the user's own (`UserView.IsUserSpecific`,
+  `LibraryManager.GetNamedView`; `jf_api::playlists_view`): id
+  `GetNewItemId("38_namedview_" + name + userIdN + folderIdN +
+  "playlists", typeof(UserView))`, so each user has another id and
+  clients keep it (home sections); name and sort name the folder's, no
+  parent, `CollectionType` `playlists`, no images, counts the folder's.
+  It is made on request, never stored: item and image reads resolve it
+  for its user, and as `parentId` it stands for the folder (`UserView`'s
+  `GetIdsForAncestorQuery`). Routes that write (user data, edits,
+  images, refresh) answer 404 for it.
 - Not yet: views grouped by `GroupedFolders` (Jellyfin merges those
   libraries into one "Movies"/"TV Shows" view; we list them as they
   are), `presetViews` (Jellyfin wraps the library in a view), the
   "Folders" view (`EnableFolderView`), channels and Live TV
-  (`includeExternalContent`), playlists libraries. All need `UserView`
-  items, which come with collections, playlists and Live TV.
+  (`includeExternalContent`), playlists libraries; `/Items` with a user
+  and no parent lists the user root's children, where Jellyfin lists
+  `GetUserViews` (so the playlists view is missing there).
 
 ## Seasons and episodes (`/Shows/{seriesId}/...`)
 

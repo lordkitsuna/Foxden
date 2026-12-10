@@ -5253,3 +5253,17 @@ commit hashes here; `git log --oneline` has them.
 - Left for P18.6c: Jellyfin shows the playlists folder through a
   per-user `UserView`; the test ignores that view's id and type.
 
+## P18.6c: the playlists view as Jellyfin shows it
+
+- `jf_api::playlists_view`: the playlists folder is listed in
+  `/UserViews` as a `UserView` of each user's own, with
+  `GetNamedView`'s `38_namedview_` id (checked against both recorded
+  fixture users), `CollectionType` `playlists`. Made on request, never
+  stored: reads (`item_list::visible_item_or_view`: item, intros,
+  trailers, special features, images) resolve it for its user, writes
+  answer 404, and as `parentId` it stands for the folder
+  (`item_list::parent`/`ancestor_id`: items, filters, by-name lists,
+  years, next up, latest, resume, search, movie suggestions). Its counts
+  are the folder's.
+- The end-to-end comparison now checks the view's id and type too.
+- Phase 18 (importer) is done.

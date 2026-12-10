@@ -178,8 +178,7 @@ async fn find_items(
     request: &mut ItemsRequest,
 ) -> Result<Listing, ApiError> {
     let user_root = item_list::root(state, ItemKind::UserRootFolder).await?;
-    let Some(parent) = parent_item(state, request.parent_id, user.is_some(), &user_root).await?
-    else {
+    let Some(parent) = parent_item(state, user, request.parent_id, &user_root).await? else {
         return Ok(Listing::Items(empty_page()));
     };
     let is_user_root = parent.kind == ItemKind::UserRootFolder;
@@ -215,7 +214,8 @@ async fn find_items(
             state.database.items().query(&libraries).await?,
         ));
     }
-    let parent_id = request.parent_id.map(ItemId::from_uuid);
+    // The parent as stored (a playlists view is the playlists folder).
+    let parent_id = request.parent_id.map(|_| parent.id);
     query.parent = match (request.recursive, query.ids.is_empty()) {
         (true, _) => parent_id.map(ParentFilter::Descendants),
         (false, false) => parent_id.map(ParentFilter::Children),
@@ -237,16 +237,16 @@ async fn find_items(
 /// root for a user or the root folder; `None` before anything is scanned.
 async fn parent_item(
     state: &AppState,
+    user: Option<&UserDetails>,
     parent_id: Option<uuid::Uuid>,
-    has_user: bool,
     user_root: &Option<Item>,
 ) -> Result<Option<Item>, ApiError> {
     match parent_id {
-        Some(id) => item_list::item(state, ItemId::from_uuid(id))
+        Some(id) => item_list::parent(state, user, ItemId::from_uuid(id))
             .await?
             .ok_or(ApiError::Exception(StatusCode::BAD_REQUEST))
             .map(Some),
-        None if has_user => Ok(user_root.clone()),
+        None if user.is_some() => Ok(user_root.clone()),
         None => item_list::root(state, ItemKind::AggregateFolder).await,
     }
 }

@@ -23,6 +23,7 @@ use crate::UserDataBatch;
 use crate::dto_fields::FieldSettings;
 use crate::item_dto;
 use crate::item_dto::DtoContext;
+use crate::playlists_view;
 use crate::user_checks;
 
 /// The stored item `id`.
@@ -85,6 +86,81 @@ pub async fn visible_item(
     Ok(hidden.filter(|found| found.kind == ItemKind::UserRootFolder))
 }
 
+/// `visible_item`, or `user`'s playlists view, which is never stored: for
+/// the routes that only read an item (the view takes no writes).
+///
+/// # Errors
+/// A query fails.
+pub async fn visible_item_or_view(
+    state: &AppState,
+    user: &UserDetails,
+    id: ItemId,
+) -> Result<Option<Item>, ApiError> {
+    if let Some(found) = visible_item(state, user, id).await? {
+        return Ok(Some(found));
+    }
+    let folder = playlists_view::folder_of(state, user.id, id).await?;
+    Ok(folder.map(|folder| playlists_view::view(state, user.id, &folder)))
+}
+
+/// `visible_to_request` with `visible_item_or_view`.
+///
+/// # Errors
+/// A query fails.
+pub async fn visible_to_request_or_view(
+    state: &AppState,
+    auth: &RequestAuth,
+    id: ItemId,
+) -> Result<Option<Item>, ApiError> {
+    let user_id = auth.principal().and_then(|principal| principal.user_id);
+    let user = match user_id {
+        Some(user_id) => user_checks::find_user(state, user_id).await?,
+        None => None,
+    };
+    match user {
+        Some(user) => visible_item_or_view(state, &user, id).await,
+        None => item(state, id).await,
+    }
+}
+
+/// A `parentId`'s item: the stored item, else, for `user`, the playlists
+/// folder when the id is their playlists view (`UserView`'s
+/// `GetIdsForAncestorQuery`).
+///
+/// # Errors
+/// A query fails.
+pub async fn parent(
+    state: &AppState,
+    user: Option<&UserDetails>,
+    id: ItemId,
+) -> Result<Option<Item>, ApiError> {
+    if let Some(found) = item(state, id).await? {
+        return Ok(Some(found));
+    }
+    match user {
+        Some(user) => playlists_view::folder_of(state, user.id, id).await,
+        None => Ok(None),
+    }
+}
+
+/// `parent`'s id, or `id` when it names nothing: for routes that filter by
+/// ancestor without loading the parent.
+///
+/// # Errors
+/// A query fails.
+pub async fn ancestor_id(
+    state: &AppState,
+    user: Option<&UserDetails>,
+    id: Option<ItemId>,
+) -> Result<Option<ItemId>, ApiError> {
+    let Some(id) = id else {
+        return Ok(None);
+    };
+    Ok(Some(
+        parent(state, user, id).await?.map_or(id, |found| found.id),
+    ))
+}
+
 /// The item, if it exists and the caller (when authenticated) may see
 /// it: for anonymous routes, which look items up without a user.
 ///
@@ -142,7 +218,7 @@ pub async fn item_dtos(
     options: &DtoOptions,
     user: Option<&UserDetails>,
 ) -> Result<Vec<BaseItemDto>, ApiError> {
-    let collection_types = if items
+    let mut collection_types = if items
         .iter()
         .any(|item| item.kind == ItemKind::CollectionFolder)
     {
@@ -150,6 +226,12 @@ pub async fn item_dtos(
     } else {
         HashMap::new()
     };
+    // The only views made here are users' playlists views.
+    for item in items {
+        if item.kind == ItemKind::UserView {
+            collection_types.insert(item.id, CollectionType::Playlists);
+        }
+    }
     let related = RelatedItems::load(&state.database, items, options).await?;
     let batch = match user {
         Some(user) => Some(UserDataBatch::load(state, user, items, options).await?),

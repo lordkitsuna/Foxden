@@ -117,6 +117,7 @@ mod played_items_routes;
 mod playlist_item_routes;
 mod playlist_items;
 mod playlist_routes;
+mod playlists_view;
 mod policy;
 mod progressive_transcode;
 mod published_override;

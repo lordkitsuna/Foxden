@@ -36,6 +36,7 @@ use crate::QueryParams;
 use crate::UserItemTarget;
 use crate::item_list;
 use crate::playlist_routes;
+use crate::playlists_view;
 use crate::user_checks;
 use crate::user_library_routes;
 
@@ -156,15 +157,18 @@ async fn user_libraries(state: &AppState, user: &UserDetails) -> Result<Vec<Item
         ..ItemQuery::default()
     };
     let mut views = state.database.items().query(&query).await?.items;
-    if let Some(folder) = playlists_view(state, user).await? {
-        views.push(folder);
+    if let Some(folder) = visible_playlists_folder(state, user).await? {
+        views.push(playlists_view::view(state, user.id, &folder));
     }
     Ok(views)
 }
 
-/// The playlists folder, a virtual child of the root the user root lists
-/// too, when the user may see a playlist in it (`GetUserViews`).
-async fn playlists_view(state: &AppState, user: &UserDetails) -> Result<Option<Item>, ApiError> {
+/// The playlists folder, a child of the root shown as a view of the
+/// user's own, when the user may see a playlist in it (`GetUserViews`).
+async fn visible_playlists_folder(
+    state: &AppState,
+    user: &UserDetails,
+) -> Result<Option<Item>, ApiError> {
     let id = playlist_routes::playlists_folder_id(state);
     let Some(folder) = item_list::item(state, id).await? else {
         return Ok(None);

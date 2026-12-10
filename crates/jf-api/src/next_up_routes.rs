@@ -109,7 +109,7 @@ async fn next_up_series(
         return Ok(vec![series.id]);
     }
     let parents = match items_request::optional_guid(params, "parentId")? {
-        Some(id) => item_list::item(state, ItemId::from_uuid(id))
+        Some(id) => item_list::parent(state, Some(user), ItemId::from_uuid(id))
             .await?
             .map(|parent| vec![parent.id])
             .unwrap_or_default(),

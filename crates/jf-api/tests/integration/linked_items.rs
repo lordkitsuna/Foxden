@@ -7,9 +7,13 @@ use axum::http::StatusCode;
 use chrono::TimeZone;
 use chrono::Utc;
 use jf_core::Item;
+use jf_core::ItemId;
+use jf_core::ItemKind;
+use jf_core::PathCase;
 use serde_json::Value;
 use serde_json::json;
 use sqlx::PgPool;
+use uuid::Uuid;
 
 use common::Fixture;
 
@@ -149,7 +153,7 @@ async fn collections_by_premiere_date_and_visibility(pool: PgPool) {
     )
     .await;
     assert_eq!(common::names(&items), ["Bluey"]);
-    let person = common::item(jf_core::ItemKind::Person, "/data/People/A/Al", "Al", None);
+    let person = common::item(ItemKind::Person, "/data/People/A/Al", "Al", None);
     f.database.items().save(&person).await.expect("saves");
     let people = collection_named(&f, "People", &[&person]).await;
     let uri = format!("/Users/{erin}/Items/{people}");
@@ -187,8 +191,36 @@ async fn the_playlists_view(pool: PgPool) {
         .clone();
     assert_eq!(
         (&view["Type"], &view["CollectionType"]),
-        (&json!("ManualPlaylistsFolder"), &json!("playlists"))
+        (&json!("UserView"), &json!("playlists")),
+        "a view of the user's own over the playlists folder"
     );
+    let folder_id: Uuid = sqlx::query_scalar("SELECT id FROM items WHERE kind = 'PlaylistsFolder'")
+        .fetch_one(f.database.pool())
+        .await
+        .expect("the folder");
+    let key = format!(
+        "38_namedview_Playlists{admin}{}playlists",
+        folder_id.simple()
+    );
+    let expected =
+        ItemId::from_key(ItemKind::UserView, &key, "", PathCase::Sensitive).expect("an id");
+    assert_eq!(
+        view["Id"],
+        json!(expected.as_uuid().simple().to_string()),
+        "GetNamedView's id"
+    );
+    let uri = format!("/Users/{admin}/Items/{}", expected.as_uuid().simple());
+    let item = json_ok(&f, "admin-token", &uri).await;
+    assert_eq!(
+        (&item["Type"], &item["Name"]),
+        (&json!("UserView"), &json!("Playlists"))
+    );
+    let view_id = expected.as_uuid().simple();
+    let uri = format!("/Items/Filters?userId={admin}&parentId={view_id}");
+    assert_eq!(common::get(&f, "admin-token", &uri).await.0, StatusCode::OK);
+    let uri = format!("/UserFavoriteItems/{view_id}?userId={admin}");
+    let (status, _) = common::post(&f, "admin-token", &uri, &json!({})).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "the view takes no user data");
     let erin_views = json_ok(&f, "erin-token", &format!("/UserViews?userId={erin}")).await;
     assert!(
         !common::names(&erin_views).contains(&"Playlists"),

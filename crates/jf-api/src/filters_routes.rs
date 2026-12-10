@@ -77,7 +77,7 @@ async fn get_query_filters_legacy(
         return negotiation.json(&result);
     }
     let parent = match items_request::optional_guid(&params, "parentId")? {
-        Some(id) => item_list::item(&state, ItemId::from_uuid(id)).await?,
+        Some(id) => item_list::parent(&state, user.as_ref(), ItemId::from_uuid(id)).await?,
         None if user.is_some() => item_list::root(&state, ItemKind::UserRootFolder).await?,
         None => item_list::root(&state, ItemKind::AggregateFolder).await?,
     };
@@ -121,7 +121,7 @@ async fn get_query_filters(
     let single = (include.len() == 1).then(|| include[0]);
     let parent = match items_request::optional_guid(&params, "parentId")? {
         Some(id) if !single.is_some_and(|kind| PARENTLESS_KINDS.contains(&kind)) => {
-            item_list::item(&state, ItemId::from_uuid(id)).await?
+            item_list::parent(&state, user.as_ref(), ItemId::from_uuid(id)).await?
         }
         _ => None,
     };
