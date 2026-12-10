@@ -885,8 +885,10 @@ P19.2 (plugins as separate processes, ADR 0061) is planned as a-g in
 PLAN.md. P19.2a publishes server events (`jf_api::EventHub`,
 `ServerEvent`): items, playback, user data, users, sign-ins, sessions
 and tasks, numbered, with a ring of recent ones for resuming.
-Next: P19.2b, the `/rs/Events` WebSocket feed for administrators and
-`docs/plugins.md`. Optional LDAP/OIDC/SSO sign-in follows P19.2. The oxideav-aac encoder improvements run in a separate session
+P19.2b streams them at `/rs/Events` (a WebSocket for administrators:
+type filter, resume by run instance and number; `docs/plugins.md`).
+Next: P19.2c, signed webhooks. Optional LDAP/OIDC/SSO sign-in follows
+P19.2. The oxideav-aac encoder improvements run in a separate session
 (handoff in `.agent-tmp/`); this one only moves off the pinned commit
 once upstream releases.
 Phase 17 is done. P17.7e encodes

@@ -2,7 +2,8 @@
 //! WebSocket upgrade request on any path (clients use `/socket`) is taken
 //! over: without a valid token it is refused (`SecurityException`, 403);
 //! otherwise the socket is accepted and served by
-//! `web_socket_connection`. Every other request goes on.
+//! `web_socket_connection`. Every other request goes on, and so does an
+//! upgrade to our event feed (`/rs/Events`), which its route serves.
 
 use axum::extract::FromRequestParts;
 use axum::extract::Request;
@@ -20,6 +21,7 @@ use crate::ApiError;
 use crate::AppState;
 use crate::ClientOrigin;
 use crate::RequestAuth;
+use crate::event_feed_routes;
 use crate::web_socket_connection;
 
 /// The middleware (layer it inside the client origin resolution).
@@ -28,7 +30,11 @@ pub async fn handle_web_socket(
     request: Request,
     next: Next,
 ) -> Response {
-    if !is_web_socket_request(request.method(), request.headers()) {
+    let feed = request
+        .uri()
+        .path()
+        .eq_ignore_ascii_case(event_feed_routes::EVENT_FEED_PATH);
+    if feed || !is_web_socket_request(request.method(), request.headers()) {
         return next.run(request).await;
     }
     let (mut parts, _body) = request.into_parts();

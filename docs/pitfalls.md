@@ -1941,4 +1941,8 @@ SQL were never affected.
   `SessionEnd` is published where sessions end, not in the spawned
   activity logging, so it is never late. The startup wizard's user
   changes publish nothing: no plugin can be registered before it ends.
+- Jellyfin's WebSocket middleware takes every upgrade on any path; it
+  passes `/rs/Events` on to its route (compare the path, ignoring case,
+  after the base URL is stripped). The feed's extractors run before the
+  handler, so a request that is not an upgrade fails there.
 

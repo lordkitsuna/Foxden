@@ -48,6 +48,7 @@ mod encoding_query;
 mod encoding_settings;
 mod environment_routes;
 mod episode_order;
+mod event_feed_routes;
 mod event_hub;
 mod extension_options;
 mod file_cleanup_task;

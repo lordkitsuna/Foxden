@@ -29,6 +29,7 @@ use crate::device_routes::DEVICE_ROUTES;
 use crate::display_preferences_routes::DISPLAY_PREFERENCES_ROUTES;
 use crate::dynamic_hls_routes::DYNAMIC_HLS_ROUTES;
 use crate::environment_routes::ENVIRONMENT_ROUTES;
+use crate::event_feed_routes::EVENT_FEED_ROUTES;
 use crate::filters_routes::FILTERS_ROUTES;
 use crate::forgot_password_routes::FORGOT_PASSWORD_ROUTES;
 use crate::hidden_resume_routes::HIDDEN_ITEM_ROUTES;
@@ -209,6 +210,7 @@ pub const RS_ROUTE_TABLES: &[&[ApiRoute]] = &[
     UNMATCHED_REPORT_ROUTES,
     HIDDEN_ITEM_ROUTES,
     ABOUT_ROUTES,
+    EVENT_FEED_ROUTES,
 ];
 
 /// Paths served outside the API spec (ASP.NET infrastructure).

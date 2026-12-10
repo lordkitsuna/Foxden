@@ -9,6 +9,7 @@ use std::sync::Mutex;
 
 use chrono::Utc;
 use tokio::sync::broadcast;
+use uuid::Uuid;
 
 use crate::server_event::EventRecord;
 use crate::server_event::ServerEvent;
@@ -22,6 +23,8 @@ const LIVE_BACKLOG: usize = 1024;
 /// The published events.
 #[derive(Debug)]
 pub struct EventHub {
+    /// This run's id: numbers start again with another.
+    instance: Uuid,
     sender: broadcast::Sender<Arc<EventRecord>>,
     state: Mutex<HubState>,
 }
@@ -41,6 +44,9 @@ pub struct EventSubscription {
     pub backlog: Vec<Arc<EventRecord>>,
     /// Whether events after the number asked for are no longer kept.
     pub missed: bool,
+    /// The last event published before the live ones (0 before the
+    /// first).
+    pub last: u64,
     /// The events published from now on.
     pub live: broadcast::Receiver<Arc<EventRecord>>,
 }
@@ -57,6 +63,7 @@ impl EventHub {
     pub fn new() -> Self {
         let (sender, _) = broadcast::channel(LIVE_BACKLOG);
         Self {
+            instance: Uuid::new_v4(),
             sender,
             state: Mutex::new(HubState {
                 next: 1,
@@ -94,10 +101,12 @@ impl EventHub {
     pub fn subscribe(&self, after: Option<u64>) -> EventSubscription {
         let state = self.state.lock().expect("the event hub lock");
         let live = self.sender.subscribe();
+        let last = state.next - 1;
         let Some(after) = after else {
             return EventSubscription {
                 backlog: Vec::new(),
                 missed: false,
+                last,
                 live,
             };
         };
@@ -115,8 +124,15 @@ impl EventHub {
             backlog,
             // Past the last event: numbered before a restart.
             missed: after >= state.next || after.saturating_add(1) < oldest,
+            last,
             live,
         }
+    }
+
+    /// This run's id (event numbers belong to it).
+    #[must_use]
+    pub fn instance(&self) -> Uuid {
+        self.instance
     }
 
     /// The last published event's number (0 before the first).
@@ -132,7 +148,6 @@ impl EventHub {
 #[cfg(test)]
 mod tests {
     use jf_model::JfGuid;
-    use uuid::Uuid;
 
     use super::*;
     use crate::server_event::UserEvent;

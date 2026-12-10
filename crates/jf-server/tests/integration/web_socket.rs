@@ -19,6 +19,7 @@ use jf_core::ServerIdentity;
 use jf_db::Database;
 use jf_db::NewDevice;
 use serde_json::Value;
+use serde_json::json;
 use sqlx::PgPool;
 use tempfile::TempDir;
 use tokio::net::TcpListener;
@@ -743,4 +744,136 @@ async fn new_activity_entries_reach_subscribers_and_the_log(pool: PgPool) {
     .await;
     assert_eq!(second["Items"][0]["Name"], "Older");
     assert_eq!(second["StartIndex"], 1);
+}
+
+/// The event feed (`/rs/Events`) with `query`, for the administrator.
+async fn follow_events(f: &Fixture, query: &str) -> Socket {
+    let url = format!("ws://{}/rs/Events?api_key=admin-token{query}", f.address);
+    tokio_tungstenite::connect_async(url)
+        .await
+        .expect("connects")
+        .0
+}
+
+/// The feed's refusal status for `query`.
+async fn feed_refusal(f: &Fixture, query: &str) -> StatusCode {
+    let url = format!("ws://{}/rs/Events{query}", f.address);
+    match tokio_tungstenite::connect_async(url).await {
+        Err(tokio_tungstenite::tungstenite::Error::Http(response)) => response.status(),
+        other => panic!("refused, got {other:?}"),
+    }
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn the_event_feed_is_for_administrators(pool: PgPool) {
+    let f = fixture(pool).await;
+    assert_eq!(feed_refusal(&f, "").await, StatusCode::UNAUTHORIZED);
+    assert_eq!(
+        feed_refusal(&f, "?api_key=admin-token&Types=NoSuchEvent").await,
+        StatusCode::BAD_REQUEST
+    );
+    let (status, user) = call(&f, "POST", "/Users/New", Some(json!({"Name": "fred"}))).await;
+    assert_eq!(status, StatusCode::OK, "{user}");
+    let fred = user["Id"].as_str().expect("id").replace('-', "");
+    let token = "fred-token";
+    f.state
+        .database
+        .devices()
+        .create(&NewDevice {
+            user_id: Uuid::parse_str(&fred).expect("a GUID"),
+            access_token: token,
+            app_name: "Test",
+            app_version: "1",
+            device_name: "Phone",
+            device_id: "fred-dev",
+        })
+        .await
+        .expect("device");
+    assert_eq!(
+        feed_refusal(&f, "?api_key=fred-token").await,
+        StatusCode::FORBIDDEN,
+        "not an administrator"
+    );
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn the_event_feed_streams_filters_and_resumes(pool: PgPool) {
+    let f = fixture(pool).await;
+    let mut feed = follow_events(&f, "&Types=ItemAdded,usercreated").await;
+    let hello = next_json(&mut feed).await;
+    assert_eq!(hello["Type"], "Hello", "{hello}");
+    assert_eq!(hello["Data"]["Missed"], false);
+    let instance = hello["Data"]["Instance"]
+        .as_str()
+        .expect("an id")
+        .to_owned();
+    let (status, _) = call(&f, "POST", "/Users/New", Some(json!({"Name": "fred"}))).await;
+    assert_eq!(status, StatusCode::OK);
+    let created = next_json(&mut feed).await;
+    assert_eq!(created["Type"], "UserCreated", "{created}");
+    assert_eq!(created["Data"]["UserName"], "fred");
+    add_movie_library(&f).await;
+    loop {
+        let event = next_json(&mut feed).await;
+        assert_eq!(
+            event["Type"], "ItemAdded",
+            "only the types asked for: {event}"
+        );
+        if event["Data"]["Type"] == "Movie" {
+            assert_eq!(event["Data"]["Name"], "Heat", "{event}");
+            break;
+        }
+    }
+
+    let first = created["Sequence"].as_u64().expect("a number");
+    let query = format!("&Types=UserCreated&Instance={instance}&After={}", first - 1);
+    let mut resumed = follow_events(&f, &query).await;
+    let hello = next_json(&mut resumed).await;
+    assert_eq!(hello["Data"]["Missed"], false, "{hello}");
+    let again = next_json(&mut resumed).await;
+    assert_eq!(again, created, "the kept event, as sent before");
+
+    let other_run = format!("&Instance={}&After=1", Uuid::new_v4());
+    let mut restarted = follow_events(&f, &other_run).await;
+    let hello = next_json(&mut restarted).await;
+    assert_eq!(
+        hello["Data"]["Missed"], true,
+        "numbers of another run: {hello}"
+    );
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn a_plugin_follows_with_its_api_key(pool: PgPool) {
+    let f = fixture(pool).await;
+    let (status, _) = call(&f, "POST", "/Auth/Keys?app=Notifier", None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, keys) = call(&f, "GET", "/Auth/Keys", None).await;
+    assert_eq!(status, StatusCode::OK, "{keys}");
+    let key = keys["Items"][0]["AccessToken"].as_str().expect("a key");
+    let url = format!("ws://{}/rs/Events?api_key={key}&After=1000", f.address);
+    let mut feed = tokio_tungstenite::connect_async(url)
+        .await
+        .expect("an API key may follow")
+        .0;
+    let hello = next_json(&mut feed).await;
+    assert_eq!(hello["Type"], "Hello", "{hello}");
+    assert_eq!(
+        hello["Data"]["Missed"], true,
+        "a number not reached yet belongs to an earlier run"
+    );
+    let instance = hello["Data"]["Instance"].as_str().expect("an id");
+    assert!(
+        is_message_id(&hello["Data"]["Instance"]),
+        "N form: {instance}"
+    );
+    feed.send(Message::Text("anything".into()))
+        .await
+        .expect("sent");
+    let (status, _) = call(&f, "POST", "/Users/New", Some(json!({"Name": "fred"}))).await;
+    assert_eq!(status, StatusCode::OK);
+    let created = next_json(&mut feed).await;
+    assert_eq!(
+        created["Type"], "UserCreated",
+        "what plugins send is ignored: {created}"
+    );
 }

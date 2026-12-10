@@ -5392,3 +5392,13 @@ commit hashes here; `git log --oneline` has them.
   (one event per item; `ChangedItem` gains the item's name), playback
   reports, user data saves (with Jellyfin's save reason), user changes,
   sign-ins, sessions and finished tasks.
+
+## P19.2b: the event feed
+
+- `/rs/Events` (jf-api `event_feed_routes`): a WebSocket for
+  administrators; `Hello` (run instance, last number, missed), the kept
+  events after `After` when resuming, then live events filtered by
+  `Types`; `Missed` when a slow reader lags; pings and closes on
+  shutdown. Jellyfin's WebSocket middleware lets this path through to
+  its route. `EventHub` gains a per-run instance id.
+- `docs/plugins.md` documents the feed and the event types.
