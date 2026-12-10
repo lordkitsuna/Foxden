@@ -24,6 +24,7 @@ jf-ass = { path = "../jf-ass", features = ["raster"], optional = true }
 jf-audio = { path = "../jf-audio" }
 jf-core = { path = "../jf-core" }
 jf-gpu = { path = "../jf-gpu", default-features = false }
+jf-images = { path = "../jf-images" }
 jf-probe = { path = "../jf-probe" }
 regex = { workspace = true }
 rustix = { workspace = true, features = ["time"] }
@@ -33,6 +34,7 @@ tracing = { workspace = true }
 uuid = { workspace = true }
 
 [dev-dependencies]
+image = { workspace = true }
 tempfile = { workspace = true }
 uuid = { workspace = true }
 

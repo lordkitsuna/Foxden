@@ -97,7 +97,6 @@ fn with_gpu(plan: &Plan) -> usize {
                 write_ppm(Path::new("first.ppm"), &point.frames[0]);
             }
             count += 1;
-            Ok(())
         })
         .expect("samples");
     count
@@ -115,8 +114,9 @@ fn with_ffmpeg(plan: &Plan, ffmpeg: PathBuf) -> usize {
         .enable_all()
         .build()
         .expect("a runtime");
-    let sampled = runtime
-        .block_on(sampler.sample(&plan.points, &plan.sizes))
+    let mut sampled = Vec::new();
+    runtime
+        .block_on(sampler.sample(&plan.points, &plan.sizes, |point| sampled.push(point)))
         .expect("samples");
     if let Some(point) = sampled.first() {
         write_ppm(Path::new("first.ppm"), &point.frames[0]);

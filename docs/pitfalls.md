@@ -1794,3 +1794,35 @@ SQL were never affected.
 - The window count is ffmpeg's `fps` filter's: the duration over the
   interval rounded half up, not one per interval started (180.013 s at
   10 s keeps 18).
+
+## Trickplay generation (jf-api `trickplay_refresh`, `trickplay_queue`, P19.1c1)
+
+- Jellyfin's `TrickplayOptions` that steer its ffmpeg command
+  (`EnableHwAcceleration`, `EnableHwEncoding`, `EnableKeyFrameOnlyExtraction`,
+  `ProcessThreads`, `ProcessPriority`, `Qscale`) are not read: pictures
+  come from keyframes on the GPU when the startup probe found one, else
+  from ffmpeg (ADR 0062). `Interval` (at least 1000), `WidthResolutions`,
+  `TileWidth`, `TileHeight` and `JpegQuality` are.
+- `ScanBehavior` `Blocking` is not followed: scans and refreshes queue
+  their videos (`TrickplayQueue`) and finish; the worker runs beside the
+  scheduled tasks (`run_scheduled_tasks`), one video at a time with the
+  task (the queue's lock).
+- As Jellyfin: `replace` (a full refresh with `regenerateTrickplay`)
+  makes the sets even when the library has trickplay off; a set's row
+  and width are the even width capped by the coded width, while the
+  thumbnails keep the display aspect (SAR applied).
+- Jellyfin's import of sheets found without a set records one thumbnail
+  per sheet file and bandwidth over whole seconds (followed), and the
+  configured width, which differs from the folder's for an odd width or
+  a narrower video, so its pruning deletes the folder it imported; here
+  the folder's width is recorded.
+- A set is written into `<folder>.partial`, its row saved, then renamed
+  into place: a refresh stopped between them leaves a row without sheets,
+  which the next refresh makes again (sheets without a row would be
+  imported with the wrong counts). The pruning after each refresh
+  removes any folder without a stored set, leftover `.partial` folders
+  included.
+- The sheets are tiled and encoded on a blocking thread on both paths;
+  the queue worker is its own tokio task. A cancelled task drops the
+  ffmpeg run (killed) but a GPU sampling already started finishes on its
+  thread.

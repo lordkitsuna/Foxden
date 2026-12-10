@@ -10,6 +10,7 @@ use axum::response::IntoResponse;
 use axum::response::Response;
 use axum::routing;
 use jf_core::ItemId;
+use jf_core::MetadataRefreshMode;
 use jf_core::RefreshOptions;
 use jf_library::build::RefreshScope;
 use jf_model::generated::enums;
@@ -21,6 +22,7 @@ use crate::Authorized;
 use crate::QueryParams;
 use crate::RequiresElevation;
 use crate::item_list;
+use crate::trickplay_refresh::RefreshMode;
 use crate::user_checks;
 
 /// The item refresh routes.
@@ -30,9 +32,10 @@ pub const ITEM_REFRESH_ROUTES: &[ApiRoute] = &[ApiRoute {
     endpoint: |filter| routing::on(filter, refresh_item),
 }];
 
-/// `POST /Items/{itemId}/Refresh` (`RefreshItem`). `regenerateTrickplay`
-/// is bound (an invalid value is a 400) but unused: there is no
-/// trickplay yet.
+/// `POST /Items/{itemId}/Refresh` (`RefreshItem`): the refresh queued
+/// for the next scan run, and the videos below the item queued for their
+/// trickplay sets (`TrickplayProvider`), made again when
+/// `regenerateTrickplay` comes with a full metadata refresh.
 async fn refresh_item(
     authorized: Authorized<RequiresElevation>,
     State(state): State<AppState>,
@@ -41,14 +44,22 @@ async fn refresh_item(
 ) -> Result<Response, ApiError> {
     let id = ItemId::from_uuid(user_checks::route_guid("itemId", &raw_id)?);
     let options = refresh_options(&params)?;
-    let _: Option<bool> = params.optional_bool("regenerateTrickplay")?;
+    let regenerate = params
+        .optional_bool("regenerateTrickplay")?
+        .unwrap_or(false);
     let Some(item) = item_list::visible_to_request(&state, &authorized.auth, id).await? else {
         return Err(ApiError::Status(StatusCode::NOT_FOUND));
+    };
+    let mode = if regenerate && options.metadata == MetadataRefreshMode::FullRefresh {
+        RefreshMode::Replace
+    } else {
+        RefreshMode::Missing
     };
     state.scans.request_refresh(RefreshScope {
         root: item.id,
         options,
     });
+    state.trickplay.queue(item.id, mode);
     Ok(StatusCode::NO_CONTENT.into_response())
 }
 

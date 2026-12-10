@@ -119,6 +119,7 @@ pub use table_export::quote_identifier;
 pub use table_import::TableImport;
 pub use token_hash::token_hash;
 pub use trickplay_repository::TrickplayRepository;
+pub use trickplay_repository::TrickplayVideo;
 pub use user_data_repository::UserDataRepository;
 pub use user_details::StoredAccessSchedule;
 pub use user_details::UserDetails;

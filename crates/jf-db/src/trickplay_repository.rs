@@ -8,6 +8,16 @@ use uuid::Uuid;
 
 use crate::Error;
 
+/// A video the trickplay task looks at.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TrickplayVideo {
+    pub id: ItemId,
+    /// Its library (`top_parent_id`).
+    pub library_id: Option<ItemId>,
+    pub path: String,
+    pub run_time_ticks: Option<i64>,
+}
+
 /// Reads and writes trickplay sets.
 #[derive(Debug, Clone, Copy)]
 pub struct TrickplayRepository<'pool> {
@@ -102,5 +112,79 @@ impl<'pool> TrickplayRepository<'pool> {
         .execute(self.pool)
         .await?;
         Ok(())
+    }
+
+    /// Deletes every set of `item`.
+    ///
+    /// # Errors
+    /// The query fails.
+    pub async fn delete_item(&self, item: ItemId) -> Result<(), Error> {
+        sqlx::query!(
+            "DELETE FROM trickplay_infos WHERE item_id = $1",
+            item.as_uuid()
+        )
+        .execute(self.pool)
+        .await?;
+        Ok(())
+    }
+
+    /// Every video file in the libraries (the task's query: video media,
+    /// not virtual, not a folder), extras included, by id.
+    ///
+    /// # Errors
+    /// The query fails.
+    pub async fn videos(&self) -> Result<Vec<TrickplayVideo>, Error> {
+        let rows = sqlx::query!(
+            r#"SELECT id, top_parent_id, path AS "path!", run_time_ticks
+               FROM items
+               WHERE media_type = 'Video' AND NOT is_virtual AND NOT is_folder
+                 AND path IS NOT NULL
+               ORDER BY id"#,
+        )
+        .fetch_all(self.pool)
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|row| TrickplayVideo {
+                id: ItemId::from_uuid(row.id),
+                library_id: row.top_parent_id.map(ItemId::from_uuid),
+                path: row.path,
+                run_time_ticks: row.run_time_ticks,
+            })
+            .collect())
+    }
+
+    /// The videos at or below `root` (children by folder, extras by
+    /// owner), as `videos` gives them.
+    ///
+    /// # Errors
+    /// The query fails.
+    pub async fn videos_under(&self, root: ItemId) -> Result<Vec<TrickplayVideo>, Error> {
+        let rows = sqlx::query!(
+            r#"WITH RECURSIVE tree (id) AS (
+                   SELECT id FROM items WHERE id = $1
+                   UNION
+                   SELECT child.id FROM items child
+                   JOIN tree ON child.parent_id = tree.id OR child.owner_id = tree.id
+               )
+               SELECT items.id, items.top_parent_id, items.path AS "path!",
+                      items.run_time_ticks
+               FROM items JOIN tree ON tree.id = items.id
+               WHERE items.media_type = 'Video' AND NOT items.is_virtual
+                 AND NOT items.is_folder AND items.path IS NOT NULL
+               ORDER BY items.id"#,
+            root.as_uuid(),
+        )
+        .fetch_all(self.pool)
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|row| TrickplayVideo {
+                id: ItemId::from_uuid(row.id),
+                library_id: row.top_parent_id.map(ItemId::from_uuid),
+                path: row.path,
+                run_time_ticks: row.run_time_ticks,
+            })
+            .collect())
     }
 }

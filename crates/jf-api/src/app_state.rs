@@ -61,6 +61,9 @@ use crate::session_sockets::SessionSockets;
 use crate::sessions_listener::SessionsListener;
 use crate::splashscreen_task::SplashscreenTask;
 use crate::task_manager::TaskManager;
+use crate::trickplay_images_task::TrickplayImagesTask;
+use crate::trickplay_queue::TrickplayQueue;
+use crate::trickplay_refresh::RefreshMode;
 use crate::user_data_notifier::UserDataNotifier;
 
 /// The encoder speeds file in the internal data folder.
@@ -126,6 +129,8 @@ pub struct AppState {
     pub gpu_device: Arc<SharedGpu>,
     /// Problems found at startup, for the dashboard.
     pub warnings: Arc<ServerWarnings>,
+    /// Videos waiting for trickplay sets, and the turn to make them.
+    pub trickplay: Arc<TrickplayQueue>,
 }
 
 impl AppState {
@@ -145,23 +150,21 @@ impl AppState {
             &environment.paths.cache_dir.join("images"),
             config.server().parallel_image_encoding_limit,
         ));
-        let user_agent = format!("Jellyfin-Server/{}", identity.version);
-        let remote_images = Arc::new(
-            RemoteImageFetcher::new(&environment.paths.cache_dir, &user_agent)
-                .expect("the HTTP client builds with the ring provider"),
-        );
+        let remote_images = remote_image_fetcher(&environment, &identity);
         let subtitle_extractions = Arc::new(SubtitleExtractions::new(
             environment.paths.internal_data_dir(),
         ));
         let metadata_providers = Arc::new(MetadataProviders::new());
         let library_change_notifier = Arc::new(LibraryChangeNotifier::new());
         let refresh_progress_notifier = Arc::new(RefreshProgressNotifier::new());
+        let trickplay = Arc::new(TrickplayQueue::new());
         let scans = Arc::new(ScanCoordinator::new(
             database.clone(),
             scan_config_source(
                 Arc::clone(&config),
                 Arc::clone(&environment),
                 ScanHooks {
+                    trickplay: Arc::clone(&trickplay),
                     subtitle_extractions: Arc::clone(&subtitle_extractions),
                     providers: Arc::clone(&metadata_providers),
                     library_changes: Arc::clone(&library_change_notifier),
@@ -200,6 +203,7 @@ impl AppState {
             gpu: GpuAvailability::Missing("not probed".to_owned()),
             gpu_device: Arc::new(SharedGpu::new()),
             warnings: Arc::new(ServerWarnings::new()),
+            trickplay,
         }
     }
 
@@ -333,8 +337,21 @@ impl AppState {
     }
 }
 
+/// The NFO image fetcher, identifying itself as the server.
+fn remote_image_fetcher(
+    environment: &ServerEnvironment,
+    identity: &ServerIdentity,
+) -> Arc<RemoteImageFetcher> {
+    let user_agent = format!("Jellyfin-Server/{}", identity.version);
+    Arc::new(
+        RemoteImageFetcher::new(&environment.paths.cache_dir, &user_agent)
+            .expect("the HTTP client builds with the ring provider"),
+    )
+}
+
 /// What scans run besides the scan itself.
 struct ScanHooks {
+    trickplay: Arc<TrickplayQueue>,
     subtitle_extractions: Arc<SubtitleExtractions>,
     providers: Arc<MetadataProviders>,
     library_changes: Arc<LibraryChangeNotifier>,
@@ -353,6 +370,7 @@ fn scheduled_tasks(environment: &ServerEnvironment) -> Arc<TaskManager> {
             Box::new(ActivityLogCleanupTask),
             Box::new(SplashscreenTask),
             Box::new(MediaSegmentExtractionTask),
+            Box::new(TrickplayImagesTask),
         ],
     ))
 }
@@ -367,7 +385,15 @@ fn scan_config_source(
     let change_hook = {
         let config = Arc::clone(&config);
         let notifier = hooks.library_changes;
-        ChangeHook::new(move |changes| notifier.record(&config, changes))
+        let trickplay = hooks.trickplay;
+        ChangeHook::new(move |changes| {
+            notifier.record(&config, changes);
+            for item in changes.added.iter().chain(&changes.updated) {
+                if !item.is_folder && item.has_path {
+                    trickplay.queue(item.id, RefreshMode::Missing);
+                }
+            }
+        })
     };
     let progress_hook = {
         let notifier = hooks.refresh_progress;

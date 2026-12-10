@@ -1768,11 +1768,15 @@ trickplay endpoints, backups. Plan each as its own phase when reached.
     plus GPU decode and scaling where supported, ffmpeg seeks otherwise;
     tile sheets built in memory (jf-images: row-major cells, full-size
     sheets, JPEG quality, bandwidth as Jellyfin computes it); benchmarks.
-  - P19.1c Trickplay generation: the "Generate Trickplay Images" task,
-    generation during scans (`ExtractTrickplayImagesDuringLibraryScan`,
-    blocking or not), `regenerateTrickplay`, which videos qualify, cleanup
-    when the file changes or the item goes, `SaveTrickplayWithMedia` and
-    the move task, Jellyfin's existing-sheets import.
+  - P19.1c1 Trickplay generation: the generator (one pass for every
+    missing width), the per-video refresh (which videos qualify, library
+    switch, `regenerateTrickplay`, Jellyfin's existing-sheets import,
+    pruning), the "Generate Trickplay Images" task, and generation during
+    scans and refreshes (`ExtractTrickplayImagesDuringLibraryScan`) through
+    a queue.
+  - P19.1c2 Trickplay upkeep: sets cleared when the file changes or the
+    item goes, and the "Migrate Trickplay Image Location" task for
+    `SaveTrickplayWithMedia`.
   - P19.1d Chapter images from the same pass: chapter image columns kept
     across re-probes, seek rules, the failures file, the "Extract Chapter
     Images" task and scan-time extraction, dummy chapters

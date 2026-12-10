@@ -867,8 +867,11 @@ DTO field, master playlist lines, importer copies Jellyfin's sheets).
 P19.1b samples one picture per interval from keyframes (ADR 0062: GPU
 first, ffmpeg otherwise; tile sheets in memory), about 50 times less
 CPU time than Jellyfin's ffmpeg command.
-Next: P19.1c, trickplay generation (the task, scan-time generation,
-cleanup, the move task, Jellyfin's existing-sheets import). The oxideav-aac encoder improvements run in a separate session
+P19.1c1 generates sets: the "Generate Trickplay Images" task, and
+videos queued by scans and refreshes in libraries that extract during
+scans (never blocking the scan).
+Next: P19.1c2, trickplay upkeep (sets cleared when the file changes or
+the item goes, the move task for `SaveTrickplayWithMedia`). The oxideav-aac encoder improvements run in a separate session
 (handoff in `.agent-tmp/`); this one only moves off the pinned commit
 once upstream releases.
 Phase 17 is done. P17.7e encodes

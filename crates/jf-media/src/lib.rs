@@ -103,6 +103,8 @@ pub mod transcode_reasons;
 pub mod transcoding_conditions;
 pub mod transcoding_job;
 mod transcoding_throttler;
+pub mod trickplay_generator;
+pub mod trickplay_sheets;
 pub mod ts_packager;
 pub mod ts_writer;
 pub mod video_arguments;

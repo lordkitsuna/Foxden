@@ -117,17 +117,17 @@ impl GpuFrameSampler {
     }
 
     /// The picture at each of `points`, at every one of `sizes`, handed
-    /// to `on_frame` in point order as they are made. A point
+    /// to `on_point` in point order as they are made. A point
     /// whose packets cannot be found is skipped.
     ///
     /// # Errors
-    /// Reading, decoding or rendering fails, or `on_frame` does.
+    /// Reading, decoding or rendering fails.
     pub fn sample(
         &mut self,
         device: &VideoDevice,
         points: &[SamplePoint],
         sizes: &[ThumbnailSize],
-        mut on_frame: impl FnMut(SampledPoint) -> Result<(), RemuxError>,
+        mut on_point: impl FnMut(SampledPoint),
     ) -> Result<(), RemuxError> {
         let stage = PlaceboStage::new(device).map_err(gpu_transcode::gpu_error)?;
         stage.set_tone_mapping(self.tone_mapping);
@@ -151,7 +151,7 @@ impl GpuFrameSampler {
             };
             let frames = self.render(&stage, &decoded, &shown, &mut targets)?;
             decoder = Some(decoded);
-            on_frame(SampledPoint { position, frames })?;
+            on_point(SampledPoint { position, frames });
         }
         Ok(())
     }

@@ -367,7 +367,7 @@ impl VideoArguments<'_> {
             filters.push(scale);
         }
         if tone_map {
-            filters.push(self.tonemapx_filter());
+            filters.push(self.settings.tone_mapping.tonemapx_filter());
         } else {
             filters.push("format=yuv420p".to_owned());
         }
@@ -450,23 +450,6 @@ impl VideoArguments<'_> {
     fn tone_maps(&self, stream: &MediaStream) -> bool {
         let (range, _) = video_range::video_color_range(stream);
         self.job.tonemapx && video_color_bit_depth(stream) >= 10 && range == VideoRange::Hdr
-    }
-
-    /// The `tonemapx` filter to BT.709 in yuv420p (also what Dolby
-    /// Vision reshaping needs).
-    fn tonemapx_filter(&self) -> String {
-        let tone = self.settings.tone_mapping;
-        let mut filter = format!(
-            "tonemapx=tonemap={}:desat={}:peak={}:t=bt709:m=bt709:p=bt709:format=yuv420p",
-            tone.algorithm, tone.desat, tone.peak
-        );
-        if tone.param != 0.0 {
-            filter.push_str(&format!(":param={}", tone.param));
-        }
-        if let Some(range) = tone.range {
-            filter.push_str(&format!(":range={range}"));
-        }
-        filter
     }
 
     /// `GetSwDeinterlaceFilter`: double rate only up to 30 fps.

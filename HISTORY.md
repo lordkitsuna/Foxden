@@ -5317,3 +5317,18 @@ commit hashes here; `git log --oneline` has them.
 - Benchmark example `frame_sampler_bench`: on a 3-minute 1080p H.264
   clip, Jellyfin's command takes 2.99 s and 32.9 s of CPU time; the GPU
   sampler 0.55 s and 0.18 s; the ffmpeg sampler 1.1 s and 1.2 s.
+
+## P19.1c1: trickplay generation
+
+- jf-media `trickplay_generator` (probe, plan, GPU then ffmpeg, every
+  missing width from one pass) and `TrickplaySheets` (sheets encoded as
+  they fill; a point without a picture repeats the one before). Both
+  samplers now hand pictures over in point order (the ffmpeg one seeks
+  inline while its keyframe run waits), so a film's thumbnails are never
+  all in memory. `ToneMapping::tonemapx_filter` shared with the ffmpeg
+  arguments.
+- jf-api `trickplay_refresh` (`RefreshTrickplayDataAsync`: eligibility,
+  library switch, replace, import, write, prune), `TrickplayImagesTask`
+  ("Generate Trickplay Images", daily 3:00), `TrickplayQueue` fed by the
+  scan change hook and `POST /Items/{id}/Refresh` (`regenerateTrickplay`).
+- jf-db `TrickplayRepository::videos`, `videos_under`, `delete_item`.

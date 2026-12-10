@@ -66,12 +66,14 @@ fn with_ffmpeg(ffmpeg: PathBuf, clip: &Clip) -> Vec<SampledPoint> {
         start_ticks: ffmpeg_frame_sampler::start_ticks(&clip.probe),
         prefilter: None,
     };
+    let mut sampled = Vec::new();
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
         .expect("a runtime")
-        .block_on(sampler.sample(&clip.points, &clip.sizes))
-        .expect("ffmpeg samples")
+        .block_on(sampler.sample(&clip.points, &clip.sizes, |point| sampled.push(point)))
+        .expect("ffmpeg samples");
+    sampled
 }
 
 fn positions(sampled: &[SampledPoint]) -> Vec<usize> {
@@ -116,7 +118,7 @@ mod gpu {
 
     use super::Clip;
 
-    fn video_device() -> Option<VideoDevice> {
+    pub(super) fn video_device() -> Option<VideoDevice> {
         match VideoDevice::open() {
             Ok(device) => Some(device),
             Err(error @ (GpuError::NoLoader(_) | GpuError::NoVideoDevice)) => {
@@ -138,8 +140,7 @@ mod gpu {
         let mut sampled = Vec::new();
         sampler
             .sample(device, &clip.points, &clip.sizes, |point| {
-                sampled.push(point);
-                Ok(())
+                sampled.push(point)
             })
             .expect("the GPU samples");
         sampled
@@ -225,4 +226,78 @@ mod gpu {
             );
         }
     }
+}
+
+/// Generates `gpu_h264_aac.mp4`'s sets (320x240; 1 s apart, 2x2 sheets,
+/// widths 128 and 400) with `backends`.
+fn generate_with(
+    backends: &jf_media::trickplay_generator::TrickplayBackends,
+) -> Vec<jf_media::trickplay_generator::GeneratedSet> {
+    use jf_media::trickplay_generator::TrickplayRequest;
+    use jf_media::trickplay_sheets::SheetLayout;
+
+    let request = TrickplayRequest {
+        path: clip("gpu_h264_aac.mp4").path,
+        stream: 0,
+        widths: vec![128, 400],
+        layout: SheetLayout {
+            interval: 1000,
+            tile_width: 2,
+            tile_height: 2,
+            jpeg_quality: 90,
+        },
+    };
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("a runtime")
+        .block_on(jf_media::trickplay_generator::generate(&request, backends))
+        .expect("generates")
+}
+
+/// The four thumbnails of each width on one 2x2 sheet.
+fn assert_sets(sets: &[jf_media::trickplay_generator::GeneratedSet]) {
+    let widths: Vec<i32> = sets.iter().map(|set| set.width).collect();
+    assert_eq!(widths, [128, 320], "400 is wider than the video");
+    for set in sets {
+        assert_eq!(set.sheets.thumbnail_count, 4, "a thumbnail a second");
+        assert_eq!(set.sheets.sheets.len(), 1, "one sheet holds four");
+        let sheet = image::load_from_memory(&set.sheets.sheets[0]).expect("a JPEG");
+        assert_eq!(
+            (sheet.width(), sheet.height()),
+            (set.size.width * 2, set.size.height * 2),
+            "a full 2x2 sheet"
+        );
+    }
+}
+
+#[test]
+fn ffmpeg_generates_sets() {
+    let Some(ffmpeg) = ffmpeg() else {
+        eprintln!("jellyfin-ffmpeg not found");
+        return;
+    };
+    let backends = jf_media::trickplay_generator::TrickplayBackends {
+        ffmpeg: Some(ffmpeg),
+        ..Default::default()
+    };
+    assert_sets(&generate_with(&backends));
+}
+
+#[cfg(feature = "gpu")]
+#[test]
+fn the_gpu_generates_sets() {
+    use std::sync::Arc;
+
+    use jf_media::shared_gpu::SharedGpu;
+
+    if gpu::video_device().is_none() {
+        return;
+    }
+    // No ffmpeg: a GPU failure fails the test.
+    let backends = jf_media::trickplay_generator::TrickplayBackends {
+        gpu: Some(Arc::new(SharedGpu::new())),
+        ..Default::default()
+    };
+    assert_sets(&generate_with(&backends));
 }

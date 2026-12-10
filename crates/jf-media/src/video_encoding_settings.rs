@@ -37,6 +37,25 @@ impl Default for ToneMapping {
     }
 }
 
+impl ToneMapping {
+    /// The `tonemapx` filter to BT.709 in yuv420p (also what Dolby
+    /// Vision reshaping needs).
+    #[must_use]
+    pub fn tonemapx_filter(&self) -> String {
+        let mut filter = format!(
+            "tonemapx=tonemap={}:desat={}:peak={}:t=bt709:m=bt709:p=bt709:format=yuv420p",
+            self.algorithm, self.desat, self.peak
+        );
+        if self.param != 0.0 {
+            filter.push_str(&format!(":param={}", self.param));
+        }
+        if let Some(range) = self.range {
+            filter.push_str(&format!(":range={range}"));
+        }
+        filter
+    }
+}
+
 /// The `EncodingOptions` the video arguments read.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct VideoEncodingSettings {

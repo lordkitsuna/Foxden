@@ -4,8 +4,9 @@
 //! One run decodes only the keyframes (`-skip_frame nokey`), every size
 //! at once: the sizes are scaled side by side and stacked into one raw
 //! RGB frame, and `showinfo` gives each frame's time. A point without a
-//! keyframe of its own is then seeked to alone (`-ss`, decoding from the
-//! keyframe before it).
+//! keyframe of its own is seeked to alone (`-ss`, decoding from the
+//! keyframe before it) while the run waits, so the pictures come in point
+//! order, a few at a time.
 //!
 //! ffmpeg counts time from the file's start, the keyframe index from the
 //! stream's zero: `start_ticks` converts.
@@ -20,6 +21,7 @@ use tokio::io::AsyncBufReadExt;
 use tokio::io::AsyncReadExt;
 use tokio::io::BufReader;
 use tokio::process::Child;
+use tokio::process::ChildStdout;
 use tokio::process::Command;
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
@@ -61,8 +63,8 @@ pub struct FfmpegFrameSampler {
 
 impl FfmpegFrameSampler {
     /// The picture at each of `points` at every one of `sizes` (at least
-    /// one), in point order; a point ffmpeg finds no picture for is left
-    /// out.
+    /// one), handed to `on_point` in point order as they are made; a point
+    /// ffmpeg finds no picture for is left out.
     ///
     /// # Errors
     /// ffmpeg cannot run or fails.
@@ -70,56 +72,29 @@ impl FfmpegFrameSampler {
         &self,
         points: &[SamplePoint],
         sizes: &[ThumbnailSize],
-    ) -> Result<Vec<SampledPoint>, FrameSampleError> {
-        let mut found: Vec<Option<Vec<RgbFrame>>> = vec![None; points.len()];
-        if points.iter().any(SamplePoint::keyframe_only) {
-            self.keyframes(points, sizes, &mut found).await?;
-        }
-        let mut sampled = Vec::with_capacity(points.len());
-        for (position, (point, frames)) in points.iter().zip(found).enumerate() {
-            let frames = match frames {
-                Some(frames) => Some(frames),
-                None => self.seek(point.shown_at, sizes).await?,
-            };
-            if let Some(frames) = frames {
-                sampled.push(SampledPoint { position, frames });
-            }
-        }
-        Ok(sampled)
-    }
-
-    /// Decodes the keyframes, keeping into `found` those that keyframe-only
-    /// `points` stand on.
-    async fn keyframes(
-        &self,
-        points: &[SamplePoint],
-        sizes: &[ThumbnailSize],
-        found: &mut [Option<Vec<RgbFrame>>],
+        mut on_point: impl FnMut(SampledPoint),
     ) -> Result<(), FrameSampleError> {
-        let mut command = self.command();
-        command
-            .args(["-skip_frame", "nokey", "-i"])
-            .arg(&self.file)
-            .args(self.output_arguments(sizes, true))
-            .args(["-fps_mode", "passthrough", "-f", "rawvideo", "-"]);
-        let mut child = command.spawn().map_err(FrameSampleError::Spawn)?;
-        let (mut times, log) = read_times(&mut child);
-        let mut stdout = child.stdout.take().expect("stdout is piped");
-        let mut buffer = vec![0; stacked_length(sizes)];
-        loop {
-            match stdout.read_exact(&mut buffer).await {
-                Ok(_) => {}
-                Err(error) if error.kind() == ErrorKind::UnexpectedEof => break,
-                Err(error) => return Err(FrameSampleError::Read(error)),
+        let mut keyframes = if points.iter().any(SamplePoint::keyframe_only) {
+            Some(KeyframeRun::start(self, sizes)?)
+        } else {
+            None
+        };
+        for (position, point) in points.iter().enumerate() {
+            let mut frames = None;
+            if let Some(run) = keyframes.as_mut().filter(|_| point.keyframe_only()) {
+                frames = run.take(point.keyframe, sizes).await?;
             }
-            let Some(shown) = times.recv().await else {
-                break;
-            };
-            if let Some(position) = keyframe_point(points, shown + self.start_ticks) {
-                found[position] = Some(unstack(&buffer, sizes));
+            if frames.is_none() {
+                frames = self.seek(point.shown_at, sizes).await?;
+            }
+            if let Some(frames) = frames {
+                on_point(SampledPoint { position, frames });
             }
         }
-        finish(child, log).await
+        match keyframes {
+            Some(run) => run.finish().await,
+            None => Ok(()),
+        }
     }
 
     /// The first picture shown at or after `ticks`.
@@ -186,6 +161,105 @@ impl FfmpegFrameSampler {
     }
 }
 
+/// The keyframe-only run, read as far as the points need.
+struct KeyframeRun {
+    child: Child,
+    stdout: ChildStdout,
+    times: mpsc::UnboundedReceiver<i64>,
+    log: JoinHandle<String>,
+    start_ticks: i64,
+    /// One stacked frame.
+    buffer: Vec<u8>,
+    /// The stream time of a keyframe read past the point that asked; its
+    /// pictures are still in `buffer`.
+    waiting: Option<i64>,
+    ended: bool,
+}
+
+impl KeyframeRun {
+    fn start(
+        sampler: &FfmpegFrameSampler,
+        sizes: &[ThumbnailSize],
+    ) -> Result<Self, FrameSampleError> {
+        let mut command = sampler.command();
+        command
+            .args(["-skip_frame", "nokey", "-i"])
+            .arg(&sampler.file)
+            .args(sampler.output_arguments(sizes, true))
+            .args(["-fps_mode", "passthrough", "-f", "rawvideo", "-"]);
+        let mut child = command.spawn().map_err(FrameSampleError::Spawn)?;
+        let (times, log) = read_times(&mut child);
+        let stdout = child.stdout.take().expect("stdout is piped");
+        Ok(Self {
+            child,
+            stdout,
+            times,
+            log,
+            start_ticks: sampler.start_ticks,
+            buffer: vec![0; stacked_length(sizes)],
+            waiting: None,
+            ended: false,
+        })
+    }
+
+    /// The pictures of the keyframe at `keyframe` (stream time), reading
+    /// on to it; `None` when the run has no such keyframe.
+    async fn take(
+        &mut self,
+        keyframe: i64,
+        sizes: &[ThumbnailSize],
+    ) -> Result<Option<Vec<RgbFrame>>, FrameSampleError> {
+        loop {
+            let ticks = match self.waiting.take() {
+                Some(ticks) => ticks,
+                None => match self.next().await? {
+                    Some(ticks) => ticks,
+                    None => return Ok(None),
+                },
+            };
+            if (ticks - keyframe).abs() <= KEYFRAME_TOLERANCE {
+                return Ok(Some(unstack(&self.buffer, sizes)));
+            }
+            if ticks > keyframe {
+                self.waiting = Some(ticks);
+                return Ok(None);
+            }
+        }
+    }
+
+    /// Reads the next keyframe into `buffer`: its stream time.
+    async fn next(&mut self) -> Result<Option<i64>, FrameSampleError> {
+        if self.ended {
+            return Ok(None);
+        }
+        match self.stdout.read_exact(&mut self.buffer).await {
+            Ok(_) => {}
+            Err(error) if error.kind() == ErrorKind::UnexpectedEof => {
+                self.ended = true;
+                return Ok(None);
+            }
+            Err(error) => return Err(FrameSampleError::Read(error)),
+        }
+        let Some(shown) = self.times.recv().await else {
+            self.ended = true;
+            return Ok(None);
+        };
+        Ok(Some(shown + self.start_ticks))
+    }
+
+    /// Waits for ffmpeg when it was read to its end (its log is the error
+    /// when it failed); stops it otherwise.
+    async fn finish(mut self) -> Result<(), FrameSampleError> {
+        if !self.ended {
+            // The points needed no more keyframes.
+            let _ = self.child.kill().await;
+            return Ok(());
+        }
+        drop(self.stdout);
+        finish(self.child, self.log).await
+    }
+}
+
 /// The filters that scale a picture to each of `sizes` and stack them,
 /// top to bottom, padded to the widest.
 fn stack_filter(sizes: &[ThumbnailSize]) -> String {
@@ -234,14 +308,6 @@ pub fn start_ticks(probe: &ProbeResult) -> i64 {
     )]
     let ticks = (seconds * TICKS_PER_SECOND as f64).round() as i64;
     ticks
-}
-
-/// The keyframe-only point a keyframe decoded at `ticks` (stream time)
-/// stands for, if any.
-fn keyframe_point(points: &[SamplePoint], ticks: i64) -> Option<usize> {
-    points.iter().position(|point| {
-        point.keyframe_only() && (point.keyframe - ticks).abs() <= KEYFRAME_TOLERANCE
-    })
 }
 
 /// The bytes of one stacked frame.
@@ -355,31 +421,6 @@ mod tests {
         let frames = unstack(&stacked, &[SMALL, LARGE]);
         assert_eq!(frames[0].pixels, (0..6).collect::<Vec<u8>>());
         assert_eq!(frames[1].pixels, (12..36).collect::<Vec<u8>>());
-    }
-
-    #[test]
-    fn keyframes_find_their_points_in_stream_time() {
-        let points = [
-            SamplePoint {
-                keyframe: 0,
-                shown_at: 0,
-            },
-            SamplePoint {
-                keyframe: 0,
-                shown_at: 10_000_000,
-            },
-            SamplePoint {
-                keyframe: 20_000_000,
-                shown_at: 20_000_000,
-            },
-        ];
-        // A file starting at -21 ms: ffmpeg shows the 2 s keyframe at
-        // 2.021 s.
-        let start = -210_000;
-        assert_eq!(keyframe_point(&points, 20_210_000 + start), Some(2));
-        assert_eq!(keyframe_point(&points, 20_210_000), None);
-        assert_eq!(keyframe_point(&points, 5_000), Some(0));
-        assert_eq!(keyframe_point(&points, 10_000_000), None);
     }
 
     #[test]
