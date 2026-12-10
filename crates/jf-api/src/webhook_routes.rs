@@ -100,24 +100,31 @@ impl WebhookDto {
     }
 }
 
-/// A webhook as posted.
+/// A webhook as posted; in an update, an absent field is kept.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "PascalCase")]
 struct WebhookBody {
-    #[serde(default)]
-    name: String,
-    #[serde(default)]
-    url: String,
-    /// Kept (or made, for a new webhook) when absent.
+    name: Option<String>,
+    url: Option<String>,
+    /// Made, for a new webhook, when absent.
     secret: Option<String>,
-    #[serde(default)]
-    event_types: Vec<String>,
-    #[serde(default = "enabled_by_default")]
-    enabled: bool,
+    /// Empty for every type.
+    event_types: Option<Vec<String>>,
+    /// True for a new webhook when absent.
+    enabled: Option<bool>,
 }
 
-const fn enabled_by_default() -> bool {
-    true
+impl WebhookBody {
+    /// This body with `stored`'s values where it has none.
+    fn or_stored(self, stored: Webhook) -> Self {
+        Self {
+            name: self.name.or(Some(stored.name)),
+            url: self.url.or(Some(stored.url)),
+            secret: self.secret.or(Some(stored.secret)),
+            event_types: self.event_types.or(Some(stored.event_types)),
+            enabled: self.enabled.or(Some(stored.enabled)),
+        }
+    }
 }
 
 /// A test delivery's outcome.
@@ -150,13 +157,13 @@ async fn create(
     body: Result<JsonBody<WebhookBody>, JsonBodyRejection>,
 ) -> Result<Response, ApiError> {
     let JsonBody(body) = body.map_err(|rejection| rejection.for_parameter("webhook"))?;
-    let settings = checked(body, None)?;
+    let settings = checked(body)?;
     let webhook = state.database.webhooks().create(&settings).await?;
     reload(&state).await;
     Ok(Json(WebhookDto::from_webhook(webhook, true)).into_response())
 }
 
-/// `POST /rs/Webhooks/{webhookId}`: replaces a webhook's settings.
+/// `POST /rs/Webhooks/{webhookId}`: changes the settings given.
 async fn update(
     _: Authorized<RequiresElevation>,
     State(state): State<AppState>,
@@ -170,7 +177,7 @@ async fn update(
         return Err(ApiError::Status(StatusCode::NOT_FOUND));
     };
     let new_secret = body.secret.is_some();
-    let settings = checked(body, Some(stored.secret))?;
+    let settings = checked(body.or_stored(stored))?;
     let Some(webhook) = webhooks.update(id, &settings).await? else {
         return Err(ApiError::Status(StatusCode::NOT_FOUND));
     };
@@ -237,17 +244,16 @@ async fn reload(state: &AppState) {
     }
 }
 
-/// The settings `body` asks for, or a 400 naming what is wrong;
-/// `stored_secret` is kept when no secret is given.
-fn checked(body: WebhookBody, stored_secret: Option<String>) -> Result<WebhookSettings, ApiError> {
+/// The settings `body` asks for, or a 400 naming what is wrong.
+fn checked(body: WebhookBody) -> Result<WebhookSettings, ApiError> {
     let mut problems = Vec::new();
-    let name = body.name.trim().to_owned();
+    let name = body.name.unwrap_or_default().trim().to_owned();
     if name.is_empty() || name.chars().count() > MAX_NAME {
         problems.push(format!(
             "The Name field must hold 1 to {MAX_NAME} characters."
         ));
     }
-    let url = body.url.trim().to_owned();
+    let url = body.url.unwrap_or_default().trim().to_owned();
     let is_web_url = url.len() <= MAX_URL
         && Url::parse(&url)
             .is_ok_and(|parsed| matches!(parsed.scheme(), "http" | "https") && parsed.has_host());
@@ -255,7 +261,7 @@ fn checked(body: WebhookBody, stored_secret: Option<String>) -> Result<WebhookSe
         problems.push("The Url field must be an http or https URL.".to_owned());
     }
     let mut event_types = Vec::new();
-    for requested in &body.event_types {
+    for requested in body.event_types.iter().flatten() {
         match ServerEvent::TYPES
             .iter()
             .find(|known| known.eq_ignore_ascii_case(requested.trim()))
@@ -277,7 +283,7 @@ fn checked(body: WebhookBody, stored_secret: Option<String>) -> Result<WebhookSe
             String::new()
         }
         Some(secret) => secret,
-        None => stored_secret.unwrap_or_else(new_secret),
+        None => new_secret(),
     };
     if !problems.is_empty() {
         return Err(ApiError::Validation(vec![("webhook".to_owned(), problems)]));
@@ -287,7 +293,7 @@ fn checked(body: WebhookBody, stored_secret: Option<String>) -> Result<WebhookSe
         url,
         secret,
         event_types,
-        enabled: body.enabled,
+        enabled: body.enabled.unwrap_or(true),
     })
 }
 

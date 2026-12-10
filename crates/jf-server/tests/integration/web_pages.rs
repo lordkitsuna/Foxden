@@ -2284,3 +2284,135 @@ async fn person_pages(pool: PgPool) {
         assert!(page.contains(expected), "{expected}: {page}");
     }
 }
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn dashboard_webhooks(pool: PgPool) {
+    let f = fixture(pool.clone()).await;
+    let page = "/web/dashboard/webhooks";
+    let user = sign_in_erin(&f).await;
+    let refused = send(&f, "GET", page, Some(&user), None).await;
+    assert_eq!(
+        refused.status(),
+        StatusCode::FORBIDDEN,
+        "for administrators"
+    );
+    sqlx::query("UPDATE users SET is_administrator = true WHERE username = 'erin'")
+        .execute(&pool)
+        .await
+        .expect("administrator");
+    let cookie = sign_in_erin(&f).await;
+    let shown = page_text(&f, &cookie, page).await;
+    assert!(
+        shown.contains(r#"value="UserCreated""#),
+        "a box per type: {shown}"
+    );
+
+    let short = "name=Chat&url=http%3A%2F%2F127.0.0.1%3A9%2Fin&secret=short&type=UserCreated";
+    let answer = send(&f, "POST", page, Some(&cookie), Some(short)).await;
+    assert_eq!(answer.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    let kept = text(answer).await;
+    assert!(kept.contains("The server refused these settings"), "{kept}");
+    assert!(
+        kept.contains(r#"value="short""#),
+        "the form keeps what was typed: {kept}"
+    );
+    assert_eq!(
+        api_json(&f, &cookie, "/rs/Webhooks").await,
+        serde_json::json!([])
+    );
+
+    // Port 9 (discard) is closed: the test delivery fails at once.
+    let form = "name=%3Cb%3EChat&url=http%3A%2F%2F127.0.0.1%3A9%2Fin&secret=&type=UserCreated&type=UserDeleted";
+    let answer = send(&f, "POST", page, Some(&cookie), Some(form)).await;
+    assert_eq!(
+        answer.headers()[header::CACHE_CONTROL],
+        "no-store",
+        "it holds the secret"
+    );
+    let created = text(answer).await;
+    assert!(
+        created.contains("The secret of &lt;b&gt;Chat, shown only now:"),
+        "{created}"
+    );
+    let webhooks = api_json(&f, &cookie, "/rs/Webhooks").await;
+    let id = webhooks[0]["Id"]
+        .as_str()
+        .expect("the new webhook")
+        .to_owned();
+    assert_eq!(
+        webhooks[0]["EventTypes"],
+        serde_json::json!(["UserCreated", "UserDeleted"])
+    );
+    let shown = page_text(&f, &cookie, page).await;
+    assert!(shown.contains("UserCreated, UserDeleted"), "{shown}");
+    assert!(
+        !shown.contains("shown only now"),
+        "the secret is shown once"
+    );
+    assert!(!shown.contains("<b>Chat"), "names are escaped: {shown}");
+
+    let base = format!("{page}/{id}");
+    let disabled = send(&f, "POST", &format!("{base}/disable"), Some(&cookie), None).await;
+    assert_eq!(location(&disabled), page);
+    let shown = page_text(&f, &cookie, page).await;
+    let enable = format!(r#"action="web/dashboard/webhooks/{id}/enable""#);
+    assert!(shown.contains(&enable), "{shown}");
+    assert_eq!(
+        api_json(&f, &cookie, "/rs/Webhooks").await[0]["EventTypes"]
+            .as_array()
+            .map(Vec::len),
+        Some(2),
+        "kept"
+    );
+    let test = format!("test={id}");
+    let tested = text(send(&f, "POST", page, Some(&cookie), Some(&test)).await).await;
+    assert!(
+        tested.contains("<strong>&lt;b&gt;Chat</strong>"),
+        "{tested}"
+    );
+    assert!(tested.contains("no answer"), "{tested}");
+
+    let delete = format!("{base}/delete");
+    let elsewhere = send_from(&f, "POST", &delete, Some(&cookie), None, "cross-site").await;
+    assert_eq!(
+        elsewhere.status(),
+        StatusCode::FORBIDDEN,
+        "not from another site"
+    );
+    let elsewhere = send_from(&f, "POST", page, Some(&cookie), Some(&test), "cross-site").await;
+    assert_eq!(
+        elsewhere.status(),
+        StatusCode::FORBIDDEN,
+        "not from another site"
+    );
+    let bad = send(
+        &f,
+        "POST",
+        &format!("{page}/x%2Fy/delete"),
+        Some(&cookie),
+        None,
+    )
+    .await;
+    assert_eq!(bad.status(), StatusCode::BAD_REQUEST);
+    let unknown = send(&f, "POST", &format!("{base}/nothing"), Some(&cookie), None).await;
+    assert_eq!(unknown.status(), StatusCode::NOT_FOUND);
+    let deleted = send(&f, "POST", &delete, Some(&cookie), None).await;
+    assert_eq!(location(&deleted), page);
+    assert_eq!(
+        api_json(&f, &cookie, "/rs/Webhooks").await,
+        serde_json::json!([])
+    );
+}
+
+/// Erin's sign-in cookie.
+async fn sign_in_erin(f: &Fixture) -> String {
+    let signed_in = send(
+        f,
+        "POST",
+        "/web/login",
+        None,
+        Some("username=erin&password=secret"),
+    )
+    .await;
+    cookies(&signed_in, "/web").join("; ")
+}

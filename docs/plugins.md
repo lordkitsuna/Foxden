@@ -47,6 +47,8 @@ marking a whole series played can pass 1024 events.
 
 ### Event types
 
+`GET /rs/Events/Types` (administrators) lists them.
+
 The names follow Jellyfin's Webhook plugin, so plugins written for it
 map over. Ids are GUIDs without dashes, as in Jellyfin's API; the data is
 kept small, and a plugin asks the API for more.
@@ -66,7 +68,8 @@ No event carries a token, password or API key.
 ## Webhooks
 
 For a receiver that only takes HTTP, the server posts events to
-webhooks an administrator sets up (`/rs/Webhooks`). Each delivery is a
+webhooks an administrator sets up, on the dashboard's Webhooks page or
+through `/rs/Webhooks`. Each delivery is a
 `POST` of one event, its body exactly as the feed sends it, with:
 
 | Header | Value |
@@ -89,7 +92,7 @@ does not resume after a restart: use the feed for that.
 |---|---|
 | `GET /rs/Webhooks` | Every webhook: `Id`, `Name`, `Url`, `EventTypes`, `Enabled`, `CreatedAt` (never the secret). |
 | `POST /rs/Webhooks` | A new one from `Name` (up to 200 characters), `Url` (`http` or `https`, up to 2048), `Secret` (16 to 512 characters; made, 32 random bytes in hex, when absent), `EventTypes` (all when empty), `Enabled` (default true); answered as stored, with `Secret`. A problem is a 400 naming it. |
-| `POST /rs/Webhooks/{id}` | Replaces its settings; the secret is kept when absent, and shown in the answer only when given. |
+| `POST /rs/Webhooks/{id}` | Changes the settings given (absent ones kept: `{"Enabled": false}` only disables); the secret is shown in the answer only when given. |
 | `DELETE /rs/Webhooks/{id}` | Removes it (204). |
 | `POST /rs/Webhooks/{id}/Test` | Posts a `Test` event once, also when disabled; answers `StatusCode` or `Error`. |
 

@@ -649,6 +649,10 @@ details.spoiler[open] > summary { margin-bottom: 6px; }
 .config-form .settings-field, .config-form .text-field { width: 100%; }
 .config-form h2 { margin: 12px 0 0; font-size: 1.1rem; }
 .config-form .settings-field .settings-hint { font-size: 0.85rem; }
+.event-types { border: 0; margin: 0; padding: 0; }
+.event-types legend { padding: 0; margin-bottom: 6px; }
+.event-type-choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 6px 16px; }
+.inline-form { display: inline; }
 .user-list { list-style: none; margin: 16px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; max-width: 720px; }
 .user-row { display: flex; align-items: center; gap: 14px; padding: 10px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg-raised); }
 .user-row .avatar { flex: none; }

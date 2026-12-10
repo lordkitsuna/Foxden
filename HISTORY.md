@@ -5418,3 +5418,19 @@ commit hashes here; `git log --oneline` has them.
   secret is shown only in the answer that set it.
 - Dependency: `hmac` 0.13 (already in the tree through other crates),
   now used by jf-api with `sha2`, `hex`, `reqwest` and `rustls`.
+
+## P19.2c2: the Webhooks dashboard page
+
+- jf-web `webhooks_page` (`/web/dashboard/webhooks`, in the dashboard's
+  list after API keys): every webhook with its URL, events and state;
+  Test (the outcome shown in the answering page), Enable or Disable,
+  Delete (asked first); a form adding one with a box per event type, the
+  new secret shown once in the answering page. Strings of our own
+  (`Rs...`) in `strings/own/en-us.json`.
+- `GET /rs/Events/Types` lists the event types (jf-web cannot see
+  jf-api's list).
+- The form and Test post to the page's own address, answered with the
+  page (`Cache-Control: no-store`, it may hold the secret); settings the
+  API refuses keep the form filled with a notice (422).
+- `POST /rs/Webhooks/{id}` now keeps absent fields, so Enable and
+  Disable send only `Enabled` and cannot undo another edit.

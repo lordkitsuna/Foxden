@@ -212,6 +212,8 @@ mod web_router;
 #[cfg(feature = "ssr")]
 mod web_state;
 #[cfg(feature = "ssr")]
+mod webhooks_page;
+#[cfg(feature = "ssr")]
 mod wide_card;
 #[cfg(feature = "ssr")]
 mod wizard_page;

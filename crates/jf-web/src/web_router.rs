@@ -48,6 +48,7 @@ use crate::user_edit_page;
 use crate::user_settings_page;
 use crate::users_page;
 use crate::web_state::WebState;
+use crate::webhooks_page;
 use crate::wizard_page;
 
 /// Where the web client lives below the base URL.
@@ -271,6 +272,14 @@ fn dashboard_system_routes() -> Router<WebState> {
         .route(
             &page("/keys/{key}/revoke"),
             routing::post(api_keys_page::revoke),
+        )
+        .route(
+            &page("/webhooks"),
+            routing::get(webhooks_page::show).post(webhooks_page::post),
+        )
+        .route(
+            &page("/webhooks/{id}/{action}"),
+            routing::post(webhooks_page::act),
         )
         .route(
             &page("/backups"),

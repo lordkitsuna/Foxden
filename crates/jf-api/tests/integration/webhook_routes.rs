@@ -189,13 +189,17 @@ async fn webhooks_are_kept_checked_and_delivered(pool: PgPool) {
     assert_eq!(status, StatusCode::OK, "{text}");
     let webhook: Value = serde_json::from_str(&text).expect("JSON");
     assert_eq!(webhook.get("Secret"), None, "not shown unless set");
-    assert_eq!(webhook["EventTypes"], json!([]), "all types");
+    assert_eq!(
+        webhook["EventTypes"],
+        json!(["UserCreated"]),
+        "kept when absent"
+    );
     add_user(&f, "gina").await;
     assert!(
         stays_quiet(&mut received, Duration::from_millis(500)).await,
         "a disabled webhook gets nothing"
     );
-    let enabled = json!({"Name": "chat", "Url": format!("{base}/ok")});
+    let enabled = json!({"Enabled": true});
     let (status, _) =
         common::post(&f, "admin-token", &format!("/rs/Webhooks/{id}"), &enabled).await;
     assert_eq!(status, StatusCode::OK);
@@ -312,4 +316,27 @@ async fn webhooks_are_for_administrators_and_known_ids(pool: PgPool) {
     assert_eq!(status, StatusCode::NOT_FOUND);
     let (status, _) = common::post(&f, "admin-token", "/rs/Webhooks/not-an-id", &body).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    let (status, _) = common::get(&f, "erin-token", "/rs/Events/Types").await;
+    assert_eq!(
+        status,
+        StatusCode::FORBIDDEN,
+        "types are for administrators"
+    );
+    let (status, types) = common::get(&f, "admin-token", "/rs/Events/Types").await;
+    assert_eq!(status, StatusCode::OK);
+    let types: Vec<String> = serde_json::from_str(&types).expect("JSON");
+    assert!(types.iter().any(|name| name == "UserCreated"), "{types:?}");
+
+    let (status, changed) =
+        common::post(&f, "admin-token", &path, &json!({"Enabled": false})).await;
+    assert_eq!(status, StatusCode::OK, "{changed}");
+    let changed: Value = serde_json::from_str(&changed).expect("JSON");
+    assert_eq!(changed["Name"], "log", "absent fields are kept: {changed}");
+    assert_eq!(changed["Url"], "https://hooks.example/in", "{changed}");
+    assert_eq!(changed["Enabled"], false, "{changed}");
+    assert!(
+        changed.get("Secret").is_none_or(Value::is_null),
+        "{changed}"
+    );
 }

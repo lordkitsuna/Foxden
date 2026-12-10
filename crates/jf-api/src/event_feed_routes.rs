@@ -16,6 +16,7 @@ use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::Duration;
 
+use axum::Json;
 use axum::extract::State;
 use axum::extract::ws::Message;
 use axum::extract::ws::WebSocket;
@@ -39,12 +40,19 @@ use crate::event_hub::EventSubscription;
 use crate::server_event::EventRecord;
 use crate::server_event::ServerEvent;
 
-/// The event feed route.
-pub const EVENT_FEED_ROUTES: &[ApiRoute] = &[ApiRoute {
-    method: Method::GET,
-    path: EVENT_FEED_PATH,
-    endpoint: |filter| routing::on(filter, follow),
-}];
+/// The event feed routes.
+pub const EVENT_FEED_ROUTES: &[ApiRoute] = &[
+    ApiRoute {
+        method: Method::GET,
+        path: EVENT_FEED_PATH,
+        endpoint: |filter| routing::on(filter, follow),
+    },
+    ApiRoute {
+        method: Method::GET,
+        path: "/rs/Events/Types",
+        endpoint: |filter| routing::on(filter, event_types),
+    },
+];
 
 /// The feed's path (Jellyfin's WebSocket middleware leaves it alone).
 pub const EVENT_FEED_PATH: &str = "/rs/Events";
@@ -99,6 +107,11 @@ async fn follow(
         missed: subscription.missed,
     };
     Ok(upgrade.on_upgrade(move |socket| stream(state, socket, hello, subscription, wanted)))
+}
+
+/// `GET /rs/Events/Types`: every event type's name.
+async fn event_types(_: Authorized<RequiresElevation>) -> Json<&'static [&'static str]> {
+    Json(ServerEvent::TYPES)
 }
 
 /// `Types`: known event names only (400 otherwise).
