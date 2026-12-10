@@ -38,6 +38,7 @@ const LAYERS: &[Layer] = &[
     row("jf-test-database", "test", &["jf-test-database-macros"]),
     row("jf-test-database-macros", "test", &[]),
     row("jf-test-ldap", "test", &[]),
+    row("jf-test-oidc", "test", &[]),
     row("jf-model", "L0", &[]),
     row("jf-core", "L0", &[]),
     row("jf-naming", "L1", &["jf-core"]),

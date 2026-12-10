@@ -5647,3 +5647,28 @@ commit hashes here; `git log --oneline` has them.
   `ValidationProblemDetails` messages).
 - jf-server page test helpers are `pub(crate)` for the new
   `sign_in_pages` test file.
+
+## P19.3f: OpenID Connect core
+
+- jf-auth `OidcClient`: discovery (issuer must match, endpoints https
+  or local http, kept an hour, keys fetched again once for an unknown
+  `kid`), the authorization code flow with PKCE S256, `state` and
+  `nonce` (sign-ins under way kept in memory ten minutes, used once,
+  bound to the browser by a secret for a cookie, at most 10 000 with
+  the oldest forgotten), the RFC 9207 callback `iss` check, the token
+  request (HTTP Basic with form-encoded id
+  and secret, or a public client), ID token checks (`iss`, `aud`,
+  `azp`, `exp`, `iat`, `nonce`) and userinfo for missing claims (same
+  `sub`); answers read up to 1 MiB, no redirects followed.
+- `JsonWebKeySet`: JWS verification with ring (RS*, PS*, ES256/384,
+  EdDSA; never `none` or HMAC); no OpenID Connect or JWT library (ADR
+  0063 amended: the subject is the provider's `sub`).
+- `start_oidc_sign_in` / `finish_oidc_sign_in`: the allowed group, then
+  `external_sign_in::vouched_user`, now shared with LDAP (linked user;
+  a first link by name only for LDAP, whose names are the directory's;
+  or a new user when the name is free), the access checks and
+  `login::complete_sign_in` (split out of `sign_in_by_name`). A claimed
+  OIDC name never links an existing user: administrators link by `sub`.
+- `jf-test-oidc`: an in-process provider (discovery, token with PKCE
+  and Basic, JWKS, userinfo; RS256 with a test-only key or ES256; one
+  `Tamper` at a time) for the tests.

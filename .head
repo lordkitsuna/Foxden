@@ -1,0 +1,71 @@
+//! P19.3f: signing in through an OpenID Connect provider (ADR 0063),
+//! against the in-process provider of `jf-test-oidc`.
+
+use chrono::NaiveDate;
+use chrono::Utc;
+use jf_auth::LoginContext;
+use jf_auth::OidcClient;
+use jf_auth::OidcError;
+use jf_auth::OidcSignInError;
+use jf_auth::OidcSignedIn;
+use jf_db::Database;
+use jf_db::SignInProviderSettings;
+use jf_test_oidc::IdentityProvider;
+use jf_test_oidc::Served;
+use jf_test_oidc::Signing;
+use jf_test_oidc::Tamper;
+use serde_json::Value;
+use serde_json::json;
+use sqlx::PgPool;
+use url::Url;
+use uuid::Uuid;
+
+const CALLBACK: &str = "http://127.0.0.1:8096/rs/AuthProviders/Oidc/Callback";
+
+fn context() -> LoginContext {
+    LoginContext {
+        is_local: true,
+        now: Utc::now(),
+        local_now: NaiveDate::from_ymd_opt(2026, 11, 16)
+            .and_then(|date| date.and_hms_opt(10, 0, 0))
+            .expect("date"),
+        new_session: true,
+    }
+}
+
+async fn identity_provider(signing: Signing, tamper: Tamper, userinfo_only: &[&str]) -> Served {
+    IdentityProvider {
+        client_id: "jellyfin".to_owned(),
+        client_secret: "client-secret".to_owned(),
+        signing,
+        tamper,
+        userinfo_only: userinfo_only
+            .iter()
+            .map(|claim| (*claim).to_owned())
+            .collect(),
+    }
+    .serve()
+    .await
+}
+
+async fn add_provider(database: &Database, served: &Served, extra: Value) -> Uuid {
+    let mut settings = json!({"Issuer": served.issuer, "ClientId": "jellyfin", "Scopes": ["openid", "profile", "groups"]});
+    if let (Some(settings), Some(extra)) = (settings.as_object_mut(), extra.as_object()) {
+        settings.extend(extra.clone());
+    }
+    let provider = SignInProviderSettings {
+        kind: "Oidc".to_owned(),
+        name: "Sso".to_owned(),
+        enabled: true,
+        settings,
+        secret: Some("client-secret".to_owned()),
+    };
+    database
+        .sign_in_providers()
+        .create(&provider)
+        .await
+        .expect("provider")
+        .id
+}
+
+/// One sign-in from start to finish, approved at the provider.

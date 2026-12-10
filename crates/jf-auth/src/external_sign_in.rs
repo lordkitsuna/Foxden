@@ -62,11 +62,6 @@ impl LdapProvider {
         let group = &self.settings.admin_group;
         (!group.is_empty()).then(|| entry.is_member(group))
     }
-
-    /// Whether `id` names this provider (as a user's provider id).
-    fn is_named_by(&self, id: &str) -> bool {
-        Uuid::try_parse(id).is_ok_and(|id| id == self.provider.id)
-    }
 }
 
 /// The entry LDAP provider `provider` (enabled or not) finds for
@@ -216,13 +211,13 @@ async fn linked(
 
 /// The user an enabled LDAP provider vouches for as `username`, when no
 /// local user has that name: the providers are asked oldest first, and
-/// the first that accepts the name and password decides. Only a linked user of that
-/// provider signs in, or a new one when the provider makes accounts.
+/// the first that accepts the name and password decides (see
+/// [`vouched_user`]).
 pub(crate) async fn directory_user(
     database: &Database,
     username: &str,
     password: &str,
-) -> Result<Option<DirectoryUser>, LoginError> {
+) -> Result<Option<ProviderUser>, LoginError> {
     // Spent whatever happens: an unknown name takes as long as a known one.
     login::spend_a_password_check(password).await?;
     let mut providers = Vec::new();
@@ -233,86 +228,184 @@ pub(crate) async fn directory_user(
         let Ok(entry) = provider.authenticate(username, password).await else {
             continue;
         };
-        let id = provider.provider.id;
-        let linked = database
-            .sign_in_providers()
-            .linked_user(id, &entry.subject)
-            .await?;
-        let Some(user_id) = linked else {
-            return new_user(database, provider, &entry).await;
-        };
-        let Some(user) = database.users().details(&[user_id]).await?.pop() else {
-            return Ok(None);
-        };
-        if !provider.is_named_by(&user.authentication_provider_id) {
-            tracing::warn!(user = %user.username, dn = %entry.dn, "the linked user signs in with another provider");
-            return Ok(None);
-        }
-        return Ok(Some(DirectoryUser {
-            user,
-            created: false,
+        let vouched = Vouched {
+            provider: &provider.provider,
+            subject: &entry.subject,
+            username: &entry.username,
+            described: &entry.dn,
+            // The directory's own name attribute, not one the person sets.
+            link_by_name: true,
+            create_users: provider.settings.create_users,
             administrator: provider.administrator(&entry),
-        }));
+        };
+        return vouched_user(database, &vouched).await;
     }
     Ok(None)
 }
 
-/// A user a directory vouched for.
-pub(crate) struct DirectoryUser {
-    pub(crate) user: UserDetails,
-    /// Made at this sign-in.
-    pub(crate) created: bool,
-    /// As [`Vouching`]'s.
+/// A person a provider vouched for (a directory entry, an ID token).
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Vouched<'a> {
+    pub(crate) provider: &'a SignInProvider,
+    /// The provider's permanent id for the person.
+    pub(crate) subject: &'a str,
+    /// The person's user name there.
+    pub(crate) username: &'a str,
+    /// Names the person in the log (a DN, a subject).
+    pub(crate) described: &'a str,
+    /// Whether the user name is the provider's to give (a directory
+    /// attribute), so that a first sign-in may link the user of that name
+    /// an administrator gave the provider. Not for names a person can
+    /// change themselves (OpenID Connect's `preferred_username`): there an
+    /// administrator links by subject.
+    pub(crate) link_by_name: bool,
+    /// Whether the provider makes accounts at a first sign-in.
+    pub(crate) create_users: bool,
+    /// What its administrators' group says, when it has one.
     pub(crate) administrator: Option<bool>,
 }
 
-/// A new user for `entry`, when its provider makes accounts at a first
-/// sign-in: named as the directory names the person, signing in through
-/// the provider, linked to the entry, an administrator when in the
-/// administrators' group. `None` when the provider does not make
-/// accounts or the name is taken or not a valid user name.
-async fn new_user(
+/// A user a provider vouched for.
+#[derive(Debug, Clone)]
+pub(crate) struct ProviderUser {
+    pub(crate) user: UserDetails,
+    /// Made at this sign-in.
+    pub(crate) created: bool,
+    /// As [`Vouched`]'s (applied after the access checks).
+    pub(crate) administrator: Option<bool>,
+}
+
+/// The user `vouched` signs in as: the one linked to the person (who
+/// must still sign in through that provider); else, the first time and
+/// when the provider's names are trusted ([`Vouched::link_by_name`]), the
+/// user of the person's own name whom an administrator gave the provider
+/// (then linked); else, when no user has the name, a new user when the
+/// provider makes accounts.
+/// `None` when none applies (an administrator must link them).
+pub(crate) async fn vouched_user(
     database: &Database,
-    provider: &LdapProvider,
-    entry: &DirectoryEntry,
-) -> Result<Option<DirectoryUser>, LoginError> {
-    let name = &provider.provider.name;
-    if !provider.settings.create_users {
-        tracing::info!(provider = %name, dn = %entry.dn, "no user is linked to this directory entry");
+    vouched: &Vouched<'_>,
+) -> Result<Option<ProviderUser>, LoginError> {
+    let provider = vouched.provider;
+    let providers = database.sign_in_providers();
+    let user_id = match providers.linked_user(provider.id, vouched.subject).await? {
+        Some(linked) => linked,
+        None => match first_link(database, vouched).await? {
+            FirstLink::Linked(user_id) => user_id,
+            FirstLink::Refused => return Ok(None),
+            FirstLink::Nobody => return new_user(database, vouched).await,
+        },
+    };
+    let Some(user) = database.users().details(&[user_id]).await?.pop() else {
+        return Ok(None);
+    };
+    if !is_named_by(provider.id, &user.authentication_provider_id) {
+        tracing::warn!(user = %user.username, person = %vouched.described, "the linked user signs in with another provider");
         return Ok(None);
     }
-    if !jf_core::is_valid_username(&entry.username) {
-        tracing::warn!(provider = %name, dn = %entry.dn, "the directory's user name is not a valid user name");
+    Ok(Some(ProviderUser {
+        user,
+        created: false,
+        administrator: vouched.administrator,
+    }))
+}
+
+/// What a person no user is linked to finds under their own name.
+enum FirstLink {
+    /// The user an administrator gave the provider, now linked.
+    Linked(Uuid),
+    /// A user of that name who is not to be linked by a sign-in.
+    Refused,
+    /// No user of that name.
+    Nobody,
+}
+
+/// Links the user of `vouched`'s own name, when an administrator gave
+/// them the provider (and they are linked to no one else there), and the
+/// provider's names are trusted.
+async fn first_link(database: &Database, vouched: &Vouched<'_>) -> Result<FirstLink, LoginError> {
+    let normalized = jf_core::normalize_username(vouched.username);
+    let Some(user_id) = database.users().id_by_normalized_name(&normalized).await? else {
+        return Ok(FirstLink::Nobody);
+    };
+    let Some(user) = database.users().details(&[user_id]).await?.pop() else {
+        return Ok(FirstLink::Nobody);
+    };
+    let provider = vouched.provider;
+    if !vouched.link_by_name || !is_named_by(provider.id, &user.authentication_provider_id) {
+        tracing::warn!(provider = %provider.name, person = %vouched.described, "a user of the person's name exists; an administrator must link them");
+        return Ok(FirstLink::Refused);
+    }
+    if database
+        .sign_in_providers()
+        .link(provider.id, vouched.subject, user.id)
+        .await?
+    {
+        tracing::info!(user = %user.username, person = %vouched.described, "linked at the first sign-in");
+        return Ok(FirstLink::Linked(user.id));
+    }
+    // Linked to another person there, or just now to this one.
+    match database
+        .sign_in_providers()
+        .linked_user(provider.id, vouched.subject)
+        .await?
+    {
+        Some(linked) => Ok(FirstLink::Linked(linked)),
+        None => {
+            tracing::warn!(user = %user.username, person = %vouched.described, "the user is linked to another person; an administrator must unlink them");
+            Ok(FirstLink::Refused)
+        }
+    }
+}
+
+/// Whether `id` (a user's provider id) names provider `provider_id`.
+fn is_named_by(provider_id: Uuid, id: &str) -> bool {
+    Uuid::try_parse(id).is_ok_and(|id| id == provider_id)
+}
+
+/// A new user for `vouched`, when its provider makes accounts at a first
+/// sign-in: named as the provider names the person, signing in through
+/// it, linked to the person, an administrator when in the
+/// administrators' group. `None` when the provider makes no accounts or
+/// the name is not a valid user name.
+async fn new_user(
+    database: &Database,
+    vouched: &Vouched<'_>,
+) -> Result<Option<ProviderUser>, LoginError> {
+    let provider = vouched.provider;
+    if !vouched.create_users {
+        tracing::info!(provider = %provider.name, person = %vouched.described, "no user is linked to this person");
+        return Ok(None);
+    }
+    if !jf_core::is_valid_username(vouched.username) {
+        tracing::warn!(provider = %provider.name, person = %vouched.described, "the provider's user name is not a valid user name");
         return Ok(None);
     }
     let id = Uuid::new_v4();
-    let authentication_provider = login::authentication_provider_id(provider.provider.id);
+    let authentication_provider = login::authentication_provider_id(provider.id);
     let new = NewUser {
         id,
-        username: &entry.username,
-        normalized_username: &jf_core::normalize_username(&entry.username),
+        username: vouched.username,
+        normalized_username: &jf_core::normalize_username(vouched.username),
         authentication_provider_id: &authentication_provider,
         password_reset_provider_id: DEFAULT_PASSWORD_RESET_PROVIDER,
-        administrator: provider.administrator(entry).unwrap_or(false),
+        administrator: vouched.administrator.unwrap_or(false),
     };
     let providers = database.sign_in_providers();
     let creation = providers
-        .create_linked_user(&new, provider.provider.id, &entry.subject)
+        .create_linked_user(&new, provider.id, vouched.subject)
         .await?;
     let (user_id, created) = match creation {
         LinkedUserCreation::Created => {
-            tracing::info!(provider = %name, dn = %entry.dn, user = %entry.username, "made a user at the first sign-in");
+            tracing::info!(provider = %provider.name, person = %vouched.described, user = %vouched.username, "made a user at the first sign-in");
             (id, true)
         }
         // Another sign-in of the same person may have just made it.
         LinkedUserCreation::NameTaken | LinkedUserCreation::SubjectLinked => {
-            match providers
-                .linked_user(provider.provider.id, &entry.subject)
-                .await?
-            {
+            match providers.linked_user(provider.id, vouched.subject).await? {
                 Some(linked) => (linked, false),
                 None => {
-                    tracing::warn!(provider = %name, dn = %entry.dn, "a user of the directory's name exists; an administrator must link them");
+                    tracing::warn!(provider = %provider.name, person = %vouched.described, user = %vouched.username, "the user name is taken; an administrator must link them");
                     return Ok(None);
                 }
             }
@@ -321,10 +414,10 @@ async fn new_user(
     let Some(user) = database.users().details(&[user_id]).await?.pop() else {
         return Ok(None);
     };
-    if !provider.is_named_by(&user.authentication_provider_id) {
+    if !is_named_by(provider.id, &user.authentication_provider_id) {
         return Ok(None);
     }
-    Ok(Some(DirectoryUser {
+    Ok(Some(ProviderUser {
         user,
         created,
         administrator: None,

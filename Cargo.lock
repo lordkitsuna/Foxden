@@ -2358,6 +2358,7 @@ name = "jf-auth"
 version = "0.1.0"
 dependencies = [
  "argon2",
+ "base64 0.22.1",
  "chrono",
  "getrandom 0.3.4",
  "hex",
@@ -2365,9 +2366,13 @@ dependencies = [
  "jf-db",
  "jf-test-database",
  "jf-test-ldap",
+ "jf-test-oidc",
  "ldap3",
  "pbkdf2",
+ "reqwest",
+ "ring",
  "rustls",
+ "serde",
  "serde_json",
  "sha1 0.11.0",
  "sha2 0.11.1",
@@ -2375,6 +2380,7 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "tracing",
+ "url",
  "uuid",
 ]
 
@@ -2629,6 +2635,20 @@ dependencies = [
  "ldap3_proto",
  "tokio",
  "tokio-util",
+]
+
+[[package]]
+name = "jf-test-oidc"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "base64 0.22.1",
+ "ring",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+ "tokio",
+ "url",
 ]
 
 [[package]]

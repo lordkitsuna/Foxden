@@ -160,3 +160,49 @@ user linked to an entry of another name (local `erin`, directory
 `gina`) signs in as `gina`; signing in as `erin` asks the directory for
 `erin`.
 
+## Signing in through OpenID Connect
+
+The server (jf-auth `OidcClient`, `start_oidc_sign_in`,
+`finish_oidc_sign_in`) uses the authorization code flow with PKCE
+(S256), `state` and `nonce`:
+
+1. Discovery from `{Issuer}/.well-known/openid-configuration`; the
+   document's `issuer` must be the configured one (a trailing `/`
+   aside), and its endpoints `https://` (or `http://` to this machine).
+   Discovery and keys are kept an hour per provider; the keys are
+   fetched again once when a token names a key they lack.
+2. Beginning: the browser goes to the authorization endpoint with the
+   scopes (`openid` always among them), a random `state`, `nonce` and
+   PKCE challenge. A sign-in under way is kept in memory for ten
+   minutes and ends once (a restart forgets them); past 10 000 (counting
+   sign-ins just ended) the oldest is forgotten. Beginning also gives a binding secret for the
+   browser to keep in an `HttpOnly` cookie: the callback must bring it
+   (or a callback address carried to another browser would sign that
+   browser in, login CSRF). A callback `iss` parameter (RFC 9207) must be
+   the provider's issuer, and is required when its discovery document
+   says it sends one.
+3. The callback's code is exchanged at the token endpoint, the client
+   authenticated with HTTP Basic (the secret), or as a public client
+   with PKCE alone when there is no secret.
+4. The ID token's signature is checked against the provider's keys
+   (RS256/384/512, PS256/384/512, ES256/384, EdDSA; never `none` or
+   HMAC; a key's `alg`, when given, must be the token's; a `crit`
+   header is refused), then `iss`, `aud` (the client id among them),
+   `azp` (required with several audiences), `exp` and `iat` (both
+   required, a minute's leeway, fractions allowed) and `nonce`. When
+   the user name or groups claim is missing, userinfo is asked (its
+   `sub` must match; it adds claims, never replaces the token's).
+5. `AllowedGroup` is checked against the groups claim (names compared
+   exactly); the person is the provider's `sub`: the user linked to
+   it; else, when no user has the claimed name, a new user with
+   `CreateUsers`; else refused. Unlike LDAP, a claimed name never links
+   an existing user, not even one an administrator gave the provider:
+   `preferred_username` is often the person's to change (OpenID Connect
+   Core 5.7), so an administrator links by `Subject`. `AdminGroup` is
+   followed, and the access checks (disabled, remote access, schedules)
+   apply as for a password.
+
+An administrator links a person by `Subject`: the provider's `sub`.
+The web pages (buttons, the callback that issues the Jellyfin token)
+are P19.3g.
+

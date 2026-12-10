@@ -110,9 +110,8 @@ pub async fn sign_in_by_name(
     if username.trim().is_empty() {
         return Err(LoginError::BlankUsername);
     }
-    let users = database.users();
     let Checked {
-        mut user,
+        user,
         verdict,
         created,
         administrator,
@@ -125,6 +124,20 @@ pub async fn sign_in_by_name(
         // but not counted towards the lockout.
         Verdict::Unavailable => return Err(LoginError::InvalidCredentials),
     }
+    complete_sign_in(database, user, created, administrator, context).await
+}
+
+/// After the checks: records the sign-in, clears failed attempts and
+/// follows a provider's administrators' group (`administrator`), for a
+/// user who passed the access checks.
+pub(crate) async fn complete_sign_in(
+    database: &Database,
+    mut user: UserDetails,
+    created: bool,
+    administrator: Option<bool>,
+    context: LoginContext,
+) -> Result<SignedIn, LoginError> {
+    let users = database.users();
     // Jellyfin records the provider that vouched when the user named none
     // (only the local password can vouch for such a user).
     if user.authentication_provider_id.is_empty() {
@@ -182,7 +195,7 @@ pub(crate) async fn spend_a_password_check(password: &str) -> Result<(), LoginEr
 }
 
 /// The checks Jellyfin makes for a found user before the password result.
-fn check_access(user: &UserDetails, context: LoginContext) -> Result<(), LoginError> {
+pub(crate) fn check_access(user: &UserDetails, context: LoginContext) -> Result<(), LoginError> {
     if user.has_permission(PermissionKind::IsDisabled) {
         return Err(LoginError::Disabled(user.username.clone()));
     }

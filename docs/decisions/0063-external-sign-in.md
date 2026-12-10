@@ -33,7 +33,10 @@ each enabled provider (its `Id` is the user's
 **Identities.** A table links `(provider, subject)` to a user, unique
 both ways per provider. The subject is permanent: LDAP's
 `entryUUID`/`objectGUID` (the attribute is configurable), OIDC's
-`iss` + `sub`. Never a user name or an email address: those can change
+`sub` (a provider names one issuer, whose `iss` every token must carry;
+amended 2026-12-10, P19.3f: `iss` + `sub` before). An OIDC sign-in
+never links an existing user by its name claim, even one given the
+provider: `preferred_username` may be the person's to change. Never a user name or an email address: those can change
 or be chosen by the user at the identity provider.
 
 **Signing in by name and password** (`AuthenticateByName`):
@@ -92,8 +95,10 @@ OIDC provider; the callback issues a normal Jellyfin access token. For
 jellyfin-web, the callback page stores the token where jellyfin-web
 keeps its credentials, as Jellyfin's SSO plugin does. A user who
 signed in only through OIDC has no password, so other apps sign in with
-Quick Connect. Built on `openidconnect` (MIT) or `reqwest` plus
-`jsonwebtoken`, decided in its sub-step.
+Quick Connect. Built on `reqwest` and `ring` (both already in the
+build), with no OpenID Connect library (decided in P19.3f: the flow,
+discovery and JWS checks are small, and `openidconnect` would bring a
+second HTTP and crypto stack).
 
 ## Consequences
 
