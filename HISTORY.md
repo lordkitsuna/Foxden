@@ -5529,3 +5529,11 @@ commit hashes here; `git log --oneline` has them.
   after a panic). All 471 database tests use it; jf-server's run went
   from about 90 s to 23 s with no timeouts at 16 threads. Notes in
   `docs/pitfalls.md`.
+
+## P19.3 planned: ADR 0063, external sign-in
+
+- The user chose LDAP first, then OIDC (no SAML); identities linked by
+  the provider's permanent id (never a name or email); existing local
+  accounts linked only by an administrator; optional accounts made on
+  first sign-in with group rules; Quick Connect for clients without a
+  browser. PLAN gains sub-steps P19.3a-h.

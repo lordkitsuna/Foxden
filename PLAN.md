@@ -1839,13 +1839,28 @@ trickplay endpoints, backups. Plan each as its own phase when reached.
   - P19.2g A worked example: a small notification plugin in `examples/`
     using the feed, registration and settings, run by an integration
     test; `docs/plugins.md` completed.
-- LDAP, OIDC and SSO sign-in as built-in, optional features (Jellyfin
-  needs plugins for them), off by default: local username/password
-  accounts, including those imported from Jellyfin with their password
-  hashes (Phase 18), stay the default and keep working alongside them.
-  An ADR on account linking, provisioning and how clients that only
-  know username/password sign in once SSO is enabled (Quick Connect,
-  LDAP bind), then sub-steps.
+- P19.3 LDAP and OIDC sign-in as built-in, optional features (Jellyfin
+  needs plugins for them), off by default (ADR 0063): local accounts,
+  including those imported from Jellyfin, stay the default and keep
+  working alongside them.
+  - P19.3a Providers: the table, `/rs/AuthProviders` (secrets
+    write-only), the identity table, `/Auth/Providers` listing them.
+  - P19.3b LDAP sign-in through `AuthenticateByName`: search and bind,
+    TLS, identity lookup, refusal when a local name is unlinked, tests
+    against an in-process `ldap3_proto` server.
+  - P19.3c Making users on first sign-in and the group rules (allowed,
+    administrator), checked at each sign-in.
+  - P19.3d Linking and unlinking by an administrator (API), refusing
+    password changes and resets for linked users.
+  - P19.3e Dashboard pages: providers (add, edit, test the connection)
+    and a user's links.
+  - P19.3f OIDC core: discovery, code flow with PKCE, ID token checks,
+    claims, identity lookup and making users.
+  - P19.3g OIDC in the web clients: our sign-in buttons and callback,
+    the jellyfin-web credentials page, linking one's own account.
+  - P19.3h `docs/sign-in.md`: setting up LDAP (OpenLDAP, Active
+    Directory, LLDAP) and OIDC (Authentik, Keycloak, Authelia), Quick
+    Connect for other apps.
 
 ### Phase 20: Extensions (ADR 0005, ADR 0006)
 Each is opt-in, configurable, and tested to leave plain Jellyfin requests

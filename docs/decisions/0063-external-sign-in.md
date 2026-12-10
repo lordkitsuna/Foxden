@@ -1,0 +1,100 @@
+# 0063. External sign-in: LDAP, then OIDC
+
+## Context
+
+Jellyfin signs users in with a local password only; LDAP and single
+sign-on come from third-party plugins, which cannot run here (ADR
+0061). PLAN Phase 19 makes both built-in, optional and off by default.
+Local accounts, including those imported from Jellyfin with their
+password hashes (ADR 0059), stay the default and keep working beside
+them.
+
+Every Jellyfin client knows `POST /Users/AuthenticateByName` (a name
+and a password). Many also know Quick Connect (the app shows a code; a
+signed-in user approves it). Only a browser can follow an OpenID
+Connect redirect.
+
+The user decided (2026-12-10): LDAP first, then OIDC (no SAML); an
+external identity is tied to an account by the provider's permanent id,
+and an existing local account is linked only by an administrator;
+accounts may be made on first sign-in; clients with only a
+name-and-password form use Quick Connect once a user signs in through
+OIDC.
+
+## Decision
+
+**Providers.** An administrator adds sign-in providers (kind `Ldap` or
+`Oidc`, a name, enabled, settings), kept in the database. Secrets (the
+LDAP search account's password, the OIDC client secret) are write-only:
+the API never returns them. `GET /Auth/Providers` lists `Default` and
+each enabled provider (its `Id` is the user's
+`AuthenticationProviderId`).
+
+**Identities.** A table links `(provider, subject)` to a user, unique
+both ways per provider. The subject is permanent: LDAP's
+`entryUUID`/`objectGUID` (the attribute is configurable), OIDC's
+`iss` + `sub`. Never a user name or an email address: those can change
+or be chosen by the user at the identity provider.
+
+**Signing in by name and password** (`AuthenticateByName`):
+1. A local user of that name whose `AuthenticationProviderId` is
+   `Default` signs in with the local password, as now. Its name is
+   never looked up in LDAP, so a look-alike directory entry cannot take
+   it over.
+2. Otherwise, each enabled LDAP provider (in order) searches for the
+   name (service account and filter, then a bind as the found entry
+   with the password; the directory checks the password). On success
+   the subject is looked up in the identity table:
+   - linked: that user signs in;
+   - not linked and no local user has that name: a new user is made if
+     the provider allows it (below);
+   - not linked but a local user has that name: refused, and the
+     server log says an administrator must link them.
+3. Jellyfin's rules apply as before: disabled users, remote access,
+   access schedules, failed-attempt throttling and lockout.
+
+A linked user's local password is not used (Jellyfin's
+`AuthenticationProviderId` semantics). Users imported from Jellyfin
+whose provider was the LDAP plugin are kept as they are and linked by
+an administrator like any other account.
+
+**Linking.** An administrator links a user to an identity on the user's
+page (it resolves the name to the subject through the provider), or
+unlinks it (the user then needs a local password again). Signed in,
+a user may link their own account to an OIDC identity by signing in
+with it once from their profile.
+
+**New users.** Per provider, off by default: make an account on first
+sign-in with the server's default new-user policy, named after the
+directory's or token's user name (refused if taken). Optional group
+rules per provider: only members of a group may sign in; members of
+another become administrators. Group rules are checked at each sign-in,
+so removing someone from the group takes effect at their next one
+(existing tokens are not revoked; the administrator can sign them out).
+
+**LDAP.** `ldaps://` or StartTLS with certificate checks; plain LDAP
+only with an explicit setting. Password changes and resets for LDAP
+users are refused (the directory owns the password). Built on `ldap3`
+(MIT/Apache-2.0). Tests use an in-process LDAP server built on
+`ldap3_proto` (MPL-2.0), so they need no container.
+
+**OIDC.** Authorization code flow with PKCE as a confidential client,
+discovery from the issuer URL, ID token checks (signature from JWKS,
+`iss`, `aud`, `exp`, nonce). The user name and groups come from
+configurable claims. Our web client's sign-in page shows a button per
+OIDC provider; the callback issues a normal Jellyfin access token. For
+jellyfin-web, the callback page stores the token where jellyfin-web
+keeps its credentials, as Jellyfin's SSO plugin does. A user who
+signed in only through OIDC has no password, so other apps sign in with
+Quick Connect. Built on `openidconnect` (MIT) or `reqwest` plus
+`jsonwebtoken`, decided in its sub-step.
+
+## Consequences
+
+- Nothing changes for servers that add no provider.
+- Clients need no change: LDAP users use the normal form, OIDC users
+  use the web or Quick Connect.
+- A matching name never links accounts by itself; an administrator
+  links existing accounts once.
+- Tokens issued through a provider are normal Jellyfin tokens: revoking
+  them works as for any other token.

@@ -898,7 +898,12 @@ for jellyfin-web (`/web/ConfigurationPage`) and our dashboard's
 Plugins pages.
 P19.2g adds the example plugin `examples/notifier`, run by an
 integration test; P19.2 is complete.
-Next: optional LDAP/OIDC/SSO sign-in (an ADR first, PLAN Phase 19).
+Database tests use `#[jf_test_database::test]` (a migrated template
+copied per test). ADR 0063 decides external sign-in: LDAP first, then
+OIDC; identities linked by permanent id, existing accounts linked by an
+administrator, optional accounts on first sign-in, Quick Connect for
+apps without a browser.
+Next: P19.3a, sign-in providers and the identity table.
 Optional LDAP/OIDC/SSO sign-in follows P19.2. The oxideav-aac encoder improvements run in a separate session
 (handoff in `.agent-tmp/`); this one only moves off the pinned commit
 once upstream releases.
