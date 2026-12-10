@@ -5276,3 +5276,12 @@ commit hashes here; `git log --oneline` has them.
   them as optional and off by default (Phase 19); PLAN.md section 1,
   Phase 13 and Phase 19 now say otherwise. No code had been built for
   them.
+
+## ADR 0061: plugins as separate processes
+
+- Records the plugin design, for Phase 19: plugins are separate
+  processes using a complete event feed (and optional signed webhooks)
+  and the public API, registering a settings schema the dashboard renders
+  as a page; `/Plugins` and `/Packages` answer from the registrations. No
+  in-process plugins (no native libraries, no WASM runtime). LDAP, OIDC
+  and SSO sign-in become built-in Phase 19 features.

@@ -94,8 +94,9 @@ These decisions are final; do not re-open them.
   `reference/web/src/strings/*.json`.
 - **First usable release (MVP) scope:** movies, TV and music libraries: scan,
   metadata, browse, direct play, remux, transcode fallback, users, web client.
-  Later: SyncPlay, books, photos, plugins API (none: .NET plugins
-  can't run), DLNA (dropped upstream too).
+  Later: SyncPlay, books, photos, plugins as separate processes
+  (ADR 0061: .NET plugins can't run, none run in-process), LDAP/OIDC/SSO
+  sign-in. Not planned: DLNA (dropped upstream too).
 - **License:** GPL-3.0-only (derived from Jellyfin; matches the server's
   declared `GPL-3.0-only` package licence and jellyfin-web's
   `GPL-2.0-or-later`; ADR 0002). `deny.toml` allows only GPL-3.0-compatible
@@ -1746,10 +1747,23 @@ trickplay endpoints, backups. Plan each as its own phase when reached.
   the `/Trickplay` endpoints and chapter image extraction, with frames
   decoded on the GPU path (jf-gpu) where the host has it and ffmpeg
   otherwise.
-- Plugin system for third-party features (no remote metadata providers,
-  ADR 0060): decide between
-  compile-time features and a sandboxed runtime (e.g. WASM components) with an
-  ADR before building it.
+- Plugins as separate processes (ADR 0061), in layers:
+  - Events: a complete server event feed (item added or changed, playback
+    started/progress/stopped, user data, users, tasks) over the WebSocket,
+    plus optional signed outgoing webhooks; plugins act through the public
+    API with an API key of their own.
+  - Registration: a plugin registers its name, version and a settings
+    schema; `/Plugins` and `/Packages` answer in Jellyfin's shape from
+    those registrations (no package installs from repositories).
+  - Generated settings pages: the dashboard renders each plugin's schema as
+    a form and stores the values, which the plugin reads through the API.
+  - No in-process plugins (no native libraries, no WASM runtime), no remote
+    metadata providers (ADR 0060). Needs a plugin cannot meet this way
+    become core features or API additions.
+- LDAP, OIDC and SSO sign-in as built-in features (Jellyfin needs plugins
+  for them): an ADR on account linking, provisioning and how clients that
+  only know username/password sign in (Quick Connect, LDAP bind), then
+  sub-steps.
 
 ### Phase 20: Extensions (ADR 0005, ADR 0006)
 Each is opt-in, configurable, and tested to leave plain Jellyfin requests
