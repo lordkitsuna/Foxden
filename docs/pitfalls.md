@@ -1826,3 +1826,27 @@ SQL were never affected.
   the queue worker is its own tokio task. A cancelled task drops the
   ffmpeg run (killed) but a GPU sampling already started finishes on its
   thread.
+
+## Trickplay upkeep (jf-library `extracted_data`, jf-api `move_sets`, P19.1c2)
+
+- Jellyfin prunes extracted data when a refresh sees a new write time
+  (`MetadataService`, `item.HasChanged`): both trickplay folders and the
+  rows, for videos only. Here the scan's probe planning flags
+  `file_changed` for videos (write time only, as Jellyfin; a size change
+  alone does not count, nor a time that cannot be read) and the scan
+  prunes after saving. The change hook then queues the video, which gets
+  new sets where its library extracts during scans.
+- A removed item's rows go by cascade; its data-folder trickplay folder
+  is removed by the scan that removed it. Items gone with a removed
+  library (`remove_deleted_libraries`, by cascade) keep their folders,
+  as only the folder ids are known there.
+- The pruning does not take the trickplay lock: a set being made for
+  the same video at that moment is saved after it and kept, made from
+  the old file. The next change or a replace fixes it.
+- Jellyfin's move (`MoveGeneratedTrickplayDataAsync`) moves a set only
+  when its old folder has files, and skips it when the new folder
+  exists but is empty (its `Directory.Move` would fail); here a set
+  with files replaces whatever is at the new place, through
+  `<folder>.partial` so a failed copy leaves the old set whole. After a
+  move the old place's item folder is removed only when empty (Jellyfin's
+  non-recursive delete): files of the user's beside the media keep it.

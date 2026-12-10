@@ -869,9 +869,12 @@ first, ffmpeg otherwise; tile sheets in memory), about 50 times less
 CPU time than Jellyfin's ffmpeg command.
 P19.1c1 generates sets: the "Generate Trickplay Images" task, and
 videos queued by scans and refreshes in libraries that extract during
-scans (never blocking the scan).
-Next: P19.1c2, trickplay upkeep (sets cleared when the file changes or
-the item goes, the move task for `SaveTrickplayWithMedia`). The oxideav-aac encoder improvements run in a separate session
+scans (never blocking the scan). P19.1c2 keeps them up: a file whose
+write time changes loses its sets (made again by the queue), a removed
+item its folder, and "Migrate Trickplay Image Location" moves sets
+where `SaveTrickplayWithMedia` says.
+Next: P19.1d, chapter images (from the same keyframe pass where it
+fits; Jellyfin's paths, tags and "Extract Chapter Images" task). The oxideav-aac encoder improvements run in a separate session
 (handoff in `.agent-tmp/`); this one only moves off the pinned commit
 once upstream releases.
 Phase 17 is done. P17.7e encodes

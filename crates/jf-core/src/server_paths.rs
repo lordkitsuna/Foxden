@@ -47,7 +47,13 @@ impl ServerPaths {
     /// Jellyfin's `DataPath`: `<data_dir>/data` (holds `device.txt`).
     #[must_use]
     pub fn internal_data_dir(&self) -> PathBuf {
-        self.data_dir.join("data")
+        Self::internal_data_dir_of(&self.data_dir)
+    }
+
+    /// Jellyfin's `DataPath` below the program data folder `data_dir`.
+    #[must_use]
+    pub fn internal_data_dir_of(data_dir: &Path) -> PathBuf {
+        data_dir.join("data")
     }
 
     /// Jellyfin's default `InternalMetadataPath`: `<data_dir>/metadata`.

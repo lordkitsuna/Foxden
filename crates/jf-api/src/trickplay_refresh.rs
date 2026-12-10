@@ -73,8 +73,12 @@ pub async fn refresh(
     let media_path = Path::new(&video.path);
     let location =
         TrickplayLocation::from_save_with_media(library.options.save_trickplay_with_media);
-    let directory =
-        jf_core::trickplay_dir(&state.environment.paths, video.id, media_path, location);
+    let directory = jf_core::trickplay_dir(
+        &state.environment.paths.internal_data_dir(),
+        video.id,
+        media_path,
+        location,
+    );
     let repository = state.database.trickplay();
     let _one_at_a_time = state.trickplay.lock().await;
     if !library.options.enable_trickplay_image_extraction || replace {
@@ -343,6 +347,100 @@ async fn remove_folder(folder: &Path) {
             tracing::warn!(folder = %folder.display(), %error, "Unable to clear trickplay directory");
         }
     }
+}
+
+/// Moves `video`'s sets (`sets`) to where its library keeps them now
+/// (`MoveGeneratedTrickplayDataAsync`): each set whose folder in the other
+/// place holds files replaces the one in the right place; the other
+/// place's item folder goes when no set folder is left in it.
+///
+/// # Errors
+/// The database fails, or a set cannot be moved.
+pub async fn move_sets(
+    state: &AppState,
+    video: &TrickplayVideo,
+    sets: &[TrickplayInfo],
+) -> Result<(), TrickplayRefreshError> {
+    let interval = state
+        .config
+        .server()
+        .trickplay_options
+        .interval
+        .max(MIN_INTERVAL);
+    let Some(Eligible { library, .. }) = eligible(state, video, interval).await? else {
+        return Ok(());
+    };
+    if !library.options.enable_trickplay_image_extraction {
+        return Ok(());
+    }
+    let _one_at_a_time = state.trickplay.lock().await;
+    let (from, to) = if library.options.save_trickplay_with_media {
+        (TrickplayLocation::DataFolder, TrickplayLocation::WithMedia)
+    } else {
+        (TrickplayLocation::WithMedia, TrickplayLocation::DataFolder)
+    };
+    let data = state.environment.paths.internal_data_dir();
+    let media = Path::new(&video.path);
+    let source = jf_core::trickplay_dir(&data, video.id, media, from);
+    let target = jf_core::trickplay_dir(&data, video.id, media, to);
+    let mut moved_any = false;
+    for set in sets {
+        let folder = set.folder_name();
+        let moving = source.join(&folder);
+        if sheet_files(&moving).await.is_empty() {
+            continue;
+        }
+        move_folder(&moving, &target.join(&folder)).await?;
+        moved_any = true;
+        tracing::info!(path = %video.path, to = %target.display(), "Moved trickplay images");
+    }
+    if moved_any && no_folders_in(&source).await {
+        // As Jellyfin: only an empty folder goes (files in it keep it).
+        let _ = tokio::fs::remove_dir(&source).await;
+    }
+    Ok(())
+}
+
+/// Moves `from` to `to`, replacing it; across file systems by copying
+/// (`ManagedFileSystem.MoveDirectory`). The set reaches `<to>.partial`
+/// first, so a failed move leaves `to` as it was.
+async fn move_folder(from: &Path, to: &Path) -> io::Result<()> {
+    let mut staging = to.as_os_str().to_owned();
+    staging.push(".partial");
+    let staging = PathBuf::from(staging);
+    if let Some(parent) = to.parent() {
+        tokio::fs::create_dir_all(parent).await?;
+    }
+    remove_folder(&staging).await;
+    let copied = tokio::fs::rename(from, &staging).await.is_err();
+    if copied {
+        tokio::fs::create_dir_all(&staging).await?;
+        let mut entries = tokio::fs::read_dir(from).await?;
+        while let Some(entry) = entries.next_entry().await? {
+            if entry.file_type().await?.is_file() {
+                tokio::fs::copy(entry.path(), staging.join(entry.file_name())).await?;
+            }
+        }
+    }
+    remove_folder(to).await;
+    tokio::fs::rename(&staging, to).await?;
+    if copied {
+        tokio::fs::remove_dir_all(from).await?;
+    }
+    Ok(())
+}
+
+/// Whether `folder` exists and holds no folders.
+async fn no_folders_in(folder: &Path) -> bool {
+    let Ok(mut entries) = tokio::fs::read_dir(folder).await else {
+        return false;
+    };
+    while let Ok(Some(entry)) = entries.next_entry().await {
+        if entry.file_type().await.is_ok_and(|kind| kind.is_dir()) {
+            return false;
+        }
+    }
+    true
 }
 
 /// Whether the video is a backdrop (in a `backdrops` folder), which gets

@@ -2,6 +2,7 @@
 
 mod by_name_refresh;
 mod change_hook;
+mod extracted_data;
 mod item_media_refresh;
 mod library_changes;
 mod library_cleanup;

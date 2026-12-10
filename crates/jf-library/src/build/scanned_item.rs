@@ -23,6 +23,9 @@ pub struct ScannedItem {
     /// The keyframes of a file probed in this scan, to replace the stored
     /// ones (set together with `media`).
     pub keyframes: Option<ItemKeyframes>,
+    /// The stored file's write time changed (`BaseItem.HasChanged`): the
+    /// data extracted from it is stale.
+    pub file_changed: bool,
 }
 
 impl ScannedItem {
@@ -35,6 +38,7 @@ impl ScannedItem {
             ancestors,
             media: None,
             keyframes: None,
+            file_changed: false,
         }
     }
 

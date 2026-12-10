@@ -171,6 +171,7 @@ mod task_worker;
 mod transcode_backend;
 mod transcoding_options;
 mod trickplay_images_task;
+mod trickplay_move_task;
 mod trickplay_queue;
 mod trickplay_refresh;
 mod trickplay_routes;

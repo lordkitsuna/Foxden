@@ -5332,3 +5332,16 @@ commit hashes here; `git log --oneline` has them.
   ("Generate Trickplay Images", daily 3:00), `TrickplayQueue` fed by the
   scan change hook and `POST /Items/{id}/Refresh` (`regenerateTrickplay`).
 - jf-db `TrickplayRepository::videos`, `videos_under`, `delete_item`.
+
+## P19.1c2: trickplay upkeep
+
+- jf-library `extracted_data`: a scan that finds a video's write time
+  changed (`ScannedItem::file_changed`, set while planning probes) drops
+  its trickplay rows and both folders (Jellyfin's
+  `DeleteExternalItemDataAsync`); items a scan removes lose their
+  data-folder trickplay folder.
+- jf-api `trickplay_refresh::move_sets` and `TrickplayMoveTask`
+  ("Migrate Trickplay Image Location", Maintenance, no triggers): sets
+  moved to where the library keeps them, across file systems by copying.
+- jf-core: `trickplay_dir` takes Jellyfin's `DataPath`;
+  `ServerPaths::internal_data_dir_of`.

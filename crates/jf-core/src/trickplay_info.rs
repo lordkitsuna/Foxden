@@ -5,7 +5,6 @@ use std::path::Path;
 use std::path::PathBuf;
 
 use crate::ItemId;
-use crate::ServerPaths;
 
 /// The thumbnails of one item at one width, `tile_width` by `tile_height`
 /// to a sheet (`0.jpg`, `1.jpg`, ... in row-major order).
@@ -96,17 +95,18 @@ impl TrickplayLocation {
 /// Where an item's trickplay sets are kept (`PathManager.GetTrickplayDirectory`):
 /// beside the media as `<file name>.trickplay` when the library saves them
 /// with the media, else `<data>/trickplay/<first two characters of the
-/// id>/<id>` (ids in Jellyfin's `D` format).
+/// id>/<id>` (ids in Jellyfin's `D` format), `data` Jellyfin's `DataPath`
+/// (`ServerPaths::internal_data_dir`).
 #[must_use]
 pub fn trickplay_dir(
-    paths: &ServerPaths,
+    data: &Path,
     item_id: ItemId,
     media_path: &Path,
     location: TrickplayLocation,
 ) -> PathBuf {
     match location {
         TrickplayLocation::WithMedia => media_path.with_extension("trickplay"),
-        TrickplayLocation::DataFolder => trickplay_data_dir(&paths.internal_data_dir(), item_id),
+        TrickplayLocation::DataFolder => trickplay_data_dir(data, item_id),
     }
 }
 
@@ -124,6 +124,7 @@ mod tests {
     use uuid::Uuid;
 
     use super::*;
+    use crate::ServerPaths;
 
     #[test]
     fn bandwidth_is_bits_per_interval_rounded_up() {
@@ -168,7 +169,7 @@ mod tests {
             ItemId::from_uuid(Uuid::parse_str("4c1e1b5c3f2d4a6b8e9f0a1b2c3d4e5f").expect("an id"));
         assert_eq!(
             trickplay_dir(
-                &paths,
+                &paths.internal_data_dir(),
                 id,
                 Path::new("/m/Heat (1995).mkv"),
                 TrickplayLocation::DataFolder
@@ -177,7 +178,7 @@ mod tests {
         );
         assert_eq!(
             trickplay_dir(
-                &paths,
+                &paths.internal_data_dir(),
                 id,
                 Path::new("/m/Heat (1995).mkv"),
                 TrickplayLocation::WithMedia

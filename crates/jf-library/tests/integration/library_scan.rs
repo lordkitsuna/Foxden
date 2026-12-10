@@ -4,10 +4,13 @@ use std::fs;
 use std::path::Path;
 use std::path::PathBuf;
 use std::sync::Mutex;
+use std::time::Duration;
+use std::time::SystemTime;
 
 use chrono::Utc;
 use jf_core::ImageSource;
 use jf_core::ImageType;
+use jf_core::Item;
 use jf_core::ItemId;
 use jf_core::ItemKind;
 use jf_core::Library;
@@ -17,6 +20,9 @@ use jf_core::MediaPathInfo;
 use jf_core::MetadataRefreshMode;
 use jf_core::PathCase;
 use jf_core::RefreshOptions;
+use jf_core::ServerPaths;
+use jf_core::TrickplayInfo;
+use jf_core::TrickplayLocation;
 use jf_db::Database;
 use jf_library::IoPermits;
 use jf_library::build::RefreshScope;
@@ -33,6 +39,8 @@ struct Fixture {
     pool: PgPool,
     dir: TempDir,
     library: Library,
+    /// The program data folder scans are given.
+    data_dir: PathBuf,
 }
 
 impl Fixture {
@@ -81,6 +89,7 @@ impl Fixture {
             pool,
             dir,
             library,
+            data_dir: PathBuf::from(DATA_DIR),
         }
     }
 
@@ -97,7 +106,7 @@ impl Fixture {
         let scope: Vec<RefreshScope> = scope.into_iter().copied().collect();
         let sort = SortSettings::default();
         let settings = ScanSettings {
-            data_dir: Path::new(DATA_DIR),
+            data_dir: &self.data_dir,
             cache_dir: &self.dir.path().join("cache"),
             item_path_case: PathCase::Sensitive,
             person_path_case: PathCase::Insensitive,
@@ -131,6 +140,31 @@ impl Fixture {
             .fetch_all(&self.pool)
             .await
             .expect("items")
+    }
+
+    /// The stored item of the file named `name`.
+    async fn stored_file(&self, name: &str) -> Item {
+        let id: uuid::Uuid = sqlx::query_scalar("SELECT id FROM items WHERE path LIKE $1")
+            .bind(format!("%/{name}"))
+            .fetch_one(&self.pool)
+            .await
+            .expect("stored");
+        self.database
+            .items()
+            .get(ItemId::from_uuid(id))
+            .await
+            .expect("reads")
+            .expect("stored")
+    }
+
+    /// How many trickplay sets `item` has.
+    async fn trickplay_sets(&self, item: ItemId) -> usize {
+        self.database
+            .trickplay()
+            .of_items(&[item])
+            .await
+            .expect("reads")
+            .len()
     }
 
     /// Every row's version in the tables a scan writes.
@@ -306,6 +340,101 @@ async fn vanished_files_are_removed_but_not_from_unreadable_folders(pool: PgPool
     assert!(
         fixture.kinds().await.contains(&"Movie Ronin".to_owned()),
         "kept"
+    );
+}
+
+/// An item's trickplay folders, in both places a library may keep them.
+struct TrickplayFolders {
+    data_folder: PathBuf,
+    with_media: PathBuf,
+}
+
+impl TrickplayFolders {
+    /// Whether each is there: the data folder's, then the media's.
+    fn exist(&self) -> [bool; 2] {
+        [self.data_folder.exists(), self.with_media.exists()]
+    }
+}
+
+/// A trickplay set of `item`, its sheets in both places; the folders.
+async fn trickplay_set(fixture: &Fixture, item: &Item) -> TrickplayFolders {
+    let info = TrickplayInfo {
+        item_id: item.id,
+        width: 320,
+        height: 180,
+        tile_width: 10,
+        tile_height: 10,
+        thumbnail_count: 3,
+        interval: 10_000,
+        bandwidth: 1000,
+    };
+    fixture
+        .database
+        .trickplay()
+        .save(&info)
+        .await
+        .expect("saved");
+    let media = Path::new(item.path.as_deref().expect("a file"));
+    let data = ServerPaths::internal_data_dir_of(&fixture.data_dir);
+    let folders = TrickplayFolders {
+        data_folder: jf_core::trickplay_dir(&data, item.id, media, TrickplayLocation::DataFolder),
+        with_media: jf_core::trickplay_dir(&data, item.id, media, TrickplayLocation::WithMedia),
+    };
+    for folder in [&folders.data_folder, &folders.with_media] {
+        let set = folder.join(info.folder_name());
+        fs::create_dir_all(&set).expect("set folder");
+        fs::write(set.join("0.jpg"), "sheet").expect("sheet");
+    }
+    folders
+}
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn trickplay_goes_with_a_changed_or_removed_file(pool: PgPool) {
+    let mut fixture = Fixture::new(pool).await;
+    fixture.data_dir = fixture.dir.path().join("program-data");
+    fixture.scan(0).await;
+    let heat = fixture.stored_file("Heat (1995).mp4").await;
+    let trailer = fixture.stored_file("trailer.mp4").await;
+    let heat_folders = trickplay_set(&fixture, &heat).await;
+    let trailer_folders = trickplay_set(&fixture, &trailer).await;
+    fixture.scan(6).await;
+    assert_eq!(
+        fixture.trickplay_sets(heat.id).await,
+        1,
+        "an unchanged file keeps its set"
+    );
+    assert!(heat_folders.exist() == [true, true], "and its sheets");
+
+    let later = SystemTime::now() + Duration::from_secs(60);
+    fs::File::options()
+        .write(true)
+        .open(heat.path.as_deref().expect("a file"))
+        .expect("opens")
+        .set_modified(later)
+        .expect("touches");
+    fixture.scan(120).await;
+    assert_eq!(
+        fixture.trickplay_sets(heat.id).await,
+        0,
+        "a changed file loses its set"
+    );
+    assert!(heat_folders.exist() == [false, false], "in both places");
+    assert_eq!(
+        fixture.trickplay_sets(trailer.id).await,
+        1,
+        "the others are kept"
+    );
+
+    fs::remove_dir_all(fixture.media().join("Heat (1995)")).expect("remove movie");
+    fixture.scan(200).await;
+    assert_eq!(
+        fixture.trickplay_sets(trailer.id).await,
+        0,
+        "a removed item's rows go"
+    );
+    assert!(
+        !trailer_folders.data_folder.exists(),
+        "and its folder in the data folder"
     );
 }
 

@@ -132,7 +132,7 @@ async fn sheet_path(
     };
     let location = TrickplayLocation::from_save_with_media(save_with_media);
     let folder = jf_core::trickplay_dir(
-        &state.environment.paths,
+        &state.environment.paths.internal_data_dir(),
         item.id,
         Path::new(media),
         location,

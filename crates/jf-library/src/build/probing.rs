@@ -147,6 +147,16 @@ fn plan_probes(
 ) -> Vec<ProbeJob> {
     let mut jobs = Vec::new();
     for (index, scanned) in items.iter_mut().enumerate() {
+        let stored_file = stored
+            .get(&scanned.item.id)
+            .and_then(|item| item.file.as_ref());
+        let written = |file: Option<&FileData>| file.and_then(|file| file.file_modified);
+        // Only videos have extracted data; a missing time is no change.
+        scanned.file_changed = probed_item(&scanned.item) == Some(ProbedItem::Video)
+            && matches!(
+                (written(scanned.item.file.as_ref()), written(stored_file)),
+                (Some(now), Some(then)) if now != then
+            );
         let item = &mut scanned.item;
         let Some(media) = probed_item(item) else {
             continue;

@@ -62,6 +62,7 @@ use crate::sessions_listener::SessionsListener;
 use crate::splashscreen_task::SplashscreenTask;
 use crate::task_manager::TaskManager;
 use crate::trickplay_images_task::TrickplayImagesTask;
+use crate::trickplay_move_task::TrickplayMoveTask;
 use crate::trickplay_queue::TrickplayQueue;
 use crate::trickplay_refresh::RefreshMode;
 use crate::user_data_notifier::UserDataNotifier;
@@ -371,6 +372,7 @@ fn scheduled_tasks(environment: &ServerEnvironment) -> Arc<TaskManager> {
             Box::new(SplashscreenTask),
             Box::new(MediaSegmentExtractionTask),
             Box::new(TrickplayImagesTask),
+            Box::new(TrickplayMoveTask),
         ],
     ))
 }
