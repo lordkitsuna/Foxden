@@ -1760,10 +1760,13 @@ trickplay endpoints, backups. Plan each as its own phase when reached.
   - No in-process plugins (no native libraries, no WASM runtime), no remote
     metadata providers (ADR 0060). Needs a plugin cannot meet this way
     become core features or API additions.
-- LDAP, OIDC and SSO sign-in as built-in features (Jellyfin needs plugins
-  for them): an ADR on account linking, provisioning and how clients that
-  only know username/password sign in (Quick Connect, LDAP bind), then
-  sub-steps.
+- LDAP, OIDC and SSO sign-in as built-in, optional features (Jellyfin
+  needs plugins for them), off by default: local username/password
+  accounts, including those imported from Jellyfin with their password
+  hashes (Phase 18), stay the default and keep working alongside them.
+  An ADR on account linking, provisioning and how clients that only
+  know username/password sign in once SSO is enabled (Quick Connect,
+  LDAP bind), then sub-steps.
 
 ### Phase 20: Extensions (ADR 0005, ADR 0006)
 Each is opt-in, configurable, and tested to leave plain Jellyfin requests
