@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT image AS \"bytes!\", image_type AS \"content_type!\"\n               FROM plugins WHERE id = $1 AND image IS NOT NULL AND image_type IS NOT NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "bytes!",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "plugins",
+            "name": "image"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "content_type!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "plugins",
+            "name": "image_type"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true,
+      true
+    ]
+  },
+  "hash": "95ce0b38dd325686662102debaa3b712d7dda50d92e8680d05cd2d1b1124f932"
+}

@@ -62,8 +62,71 @@ kept small, and a plugin asks the API for more.
 | `AuthenticationSuccess`, `AuthenticationFailure` | `UserId` (none on failure), `UserName` (the name tried), `DeviceName`, `Client`, `RemoteEndPoint`. |
 | `SessionStart`, `SessionEnd` | `SessionId`, `UserId`, `UserName`, `DeviceId`, `DeviceName`, `Client`, `RemoteEndPoint`. |
 | `TaskCompleted` | The task's result as `/ScheduledTasks` reports it (`TaskResult`: `Key`, `Name`, `Status`, `StartTimeUtc`, `EndTimeUtc`, `ErrorMessage`, ...). |
+| `PluginInstalled`, `PluginUpdated` | A plugin registered for the first time, or with another version: `Id`, `Name`, `Version`. |
+| `PluginUninstalled` | An administrator uninstalled (forgot) it. |
+| `PluginEnabled`, `PluginDisabled` | An administrator enabled or disabled it (ours). A disabled plugin should pause until enabled; nothing stops it from here. |
+| `PluginConfigurationChanged` | Its configuration was saved (ours): read it again. |
 
 No event carries a token, password or API key.
+
+## Registration
+
+A plugin registers itself at each start with `POST /rs/Plugins` (its
+API key):
+
+```json
+{
+  "Id": "5c1e2a5d0b8f4f9a9d1e3b7c6a2f8e41",
+  "Name": "Chat notifier",
+  "Version": "1.0.0",
+  "Description": "Posts new items to a chat room.",
+  "Overview": "", "Owner": "", "Category": "Notifications", "Changelog": "",
+  "Settings": [
+    {"Name": "Url", "Type": "String", "Label": "Chat address"},
+    {"Name": "Retries", "Type": "Integer", "Minimum": 0, "Maximum": 5, "Default": 2},
+    {"Name": "Token", "Type": "String", "Secret": true}
+  ]
+}
+```
+
+- `Id` is the plugin's own fixed GUID (any form); registering again
+  replaces what it said before and keeps its configuration, image and
+  enabled state. `Version` is 2 to 4 whole numbers (.NET's
+  `System.Version`, written back as .NET does: `01.2` is `1.2`). Name, owner and category up to 200 characters,
+  description 2000, overview and changelog 20000.
+- `Settings`, in the order the settings page shows them. Each has a
+  `Name` (letters, digits, `_`; the configuration's key) and a `Type`:
+  `String`, `Integer`, `Number`, `Boolean` or `StringList`. Optional:
+  `Label`, `Description`, `Default` (else the type's empty value, a
+  number's nearest bound to 0, a `String`'s first choice), `Choices`
+  (a `String`'s only values), `Minimum`/`Maximum` (numbers),
+  `MaxLength` (a string's or list entry's characters, up to 65536),
+  `Secret` and `Multiline` (`String`). An `Integer`'s values and bounds
+  are whole numbers (`2.0` is not one; bounds within ±2^53). The
+  default, given or not, must fit the setting. Up to 100 settings;
+  anything else is a 400.
+- `POST /rs/Plugins/{id}/Image`: the body is a PNG, JPEG, WebP or GIF
+  (up to 1 MiB) with its `Content-Type`.
+- `GET /rs/Plugins` and `GET /rs/Plugins/{id}`: the registrations with
+  `Settings`, `Enabled`, `HasImage`, `RegisteredAt`, `UpdatedAt`.
+
+The plugin reads its configuration with
+`GET /Plugins/{id}/Configuration`: an object with every setting's value
+(its default until one is saved; a stored value its current schema
+refuses falls back to the default). `POST /Plugins/{id}/Configuration`
+saves one (absent settings at their default, unknown keys ignored, a
+value that does not fit its setting a 400), then publishes
+`PluginConfigurationChanged` if anything changed. A plugin without
+settings answers `{}` (Jellyfin: 404 for a plugin without
+configuration).
+
+Jellyfin's `/Plugins` answers from the registrations: the list
+(`Status` `Active` or `Disabled`), enable and disable (by id and
+version; versions compare as .NET's do, so `1.2` is not `1.2.0`),
+uninstall (the registration and configuration are forgotten; a plugin
+still running registers again as new), the image (anyone may fetch it;
+revalidated by `ETag`) and the manifest. Events are published only
+when the state changed (a second Disable is quiet). Nothing installs, loads or stops a plugin here.
 
 ## Webhooks
 

@@ -46,6 +46,7 @@ mod playback_report_routes;
 mod played_items_routes;
 mod playlist_item_routes;
 mod playlist_routes;
+mod plugin_routes;
 mod progressive_transcodes;
 mod query_counts;
 mod remote_image_routes;

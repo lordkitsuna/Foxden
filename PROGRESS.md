@@ -890,10 +890,11 @@ type filter, resume by run instance and number; `docs/plugins.md`).
 P19.2c1 posts them to webhooks (`/rs/Webhooks`; jf-db `webhooks`,
 jf-api `WebhookDelivery`: a queue and task per webhook, HMAC-SHA256
 signatures, retries).
-P19.2c2 adds the dashboard's Webhooks page (jf-web `webhooks_page`) and
-`GET /rs/Events/Types`.
-Next: P19.2d, plugin registration behind Jellyfin's `/Plugins`
-endpoints. Optional LDAP/OIDC/SSO sign-in follows P19.2. The oxideav-aac encoder improvements run in a separate session
+P19.2c2 added the dashboard's Webhooks page; P19.2d plugin
+registration (`/rs/Plugins`, a settings schema) behind Jellyfin's
+`/Plugins` endpoints.
+Next: P19.2e, `/Packages` and `/Repositories` from the registrations.
+Optional LDAP/OIDC/SSO sign-in follows P19.2. The oxideav-aac encoder improvements run in a separate session
 (handoff in `.agent-tmp/`); this one only moves off the pinned commit
 once upstream releases.
 Phase 17 is done. P17.7e encodes

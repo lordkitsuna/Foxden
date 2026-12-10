@@ -20,6 +20,7 @@ use crate::LinkedChildRepository;
 use crate::MediaSegmentRepository;
 use crate::PlaybackDecisionRepository;
 use crate::PlaylistAccessRepository;
+use crate::PluginRepository;
 use crate::StereoDownmixRepository;
 use crate::TableExport;
 use crate::TableImport;
@@ -165,6 +166,12 @@ impl Database {
     #[must_use]
     pub const fn device_overrides(&self) -> DeviceOverrideRepository<'_> {
         DeviceOverrideRepository::new(&self.pool)
+    }
+
+    /// The registered plugins.
+    #[must_use]
+    pub const fn plugins(&self) -> PluginRepository<'_> {
+        PluginRepository::new(&self.pool)
     }
 
     /// The outgoing webhooks.

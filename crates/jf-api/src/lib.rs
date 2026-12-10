@@ -123,6 +123,8 @@ mod playlist_item_routes;
 mod playlist_items;
 mod playlist_routes;
 mod playlists_view;
+mod plugin_registration_routes;
+mod plugin_routes;
 mod policy;
 mod progressive_transcode;
 mod published_override;

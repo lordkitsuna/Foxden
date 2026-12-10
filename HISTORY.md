@@ -5434,3 +5434,29 @@ commit hashes here; `git log --oneline` has them.
   API refuses keep the form filled with a notice (422).
 - `POST /rs/Webhooks/{id}` now keeps absent fields, so Enable and
   Disable send only `Enabled` and cannot undo another edit.
+
+## P19.2d: plugin registration and `/Plugins`
+
+- Migration 0031 `plugins`; jf-db `PluginRepository` (register as an
+  upsert keeping configuration, image and state, reporting the previous
+  version; enable, configuration, image, delete).
+- jf-core `SettingsSchema`: a plugin's settings as an ordered array
+  (`String`, `Integer`, `Number`, `Boolean`, `StringList` with labels,
+  defaults, choices, bounds, lengths, secret, multiline), checked when
+  registered; configuration read with defaults filled and stale values
+  dropped, written checked (unknown keys ignored, as Jellyfin's
+  deserializer does). An array, not a JSON Schema object, because jsonb
+  and serde_json do not keep key order.
+- `/rs/Plugins` (register, list, get, image upload: PNG, JPEG, WebP or
+  GIF checked by magic bytes, no SVG); Jellyfin's nine `/Plugins`
+  endpoints answer from the registrations (versions compared as
+  `System.Version`, manifest in `meta.json`'s shape).
+- Events `PluginInstalled`, `PluginUpdated`, `PluginUninstalled`
+  (Webhook plugin names), `PluginEnabled`, `PluginDisabled`,
+  `PluginConfigurationChanged` (ours).
+- Registrations of one plugin take a transaction-scoped advisory lock,
+  so concurrent ones report the right previous version (one
+  `PluginInstalled`); enable, disable, uninstall and configuration
+  writes are conditional (`enabled <> $3`, `version = $2`,
+  `IS DISTINCT FROM`) and publish only on a real change. Versions are
+  stored as .NET writes them back.

@@ -17,6 +17,7 @@ mod linked_children;
 mod media_schema;
 mod media_segments;
 mod playback_decisions;
+mod plugins;
 mod stereo_downmix;
 mod user_data_repository;
 mod user_repository;

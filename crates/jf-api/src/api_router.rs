@@ -65,6 +65,8 @@ use crate::played_items_routes::HIDDEN_PLAYED_ITEMS_ROUTES;
 use crate::played_items_routes::PLAYED_ITEMS_ROUTES;
 use crate::playlist_item_routes::PLAYLIST_ITEM_ROUTES;
 use crate::playlist_routes::PLAYLIST_ROUTES;
+use crate::plugin_registration_routes::PLUGIN_REGISTRATION_ROUTES;
+use crate::plugin_routes::PLUGIN_ROUTES;
 use crate::quick_connect_routes::HIDDEN_QUICK_CONNECT_ROUTES;
 use crate::quick_connect_routes::QUICK_CONNECT_ROUTES;
 use crate::remote_image_routes::REMOTE_IMAGE_ROUTES;
@@ -144,6 +146,7 @@ pub const ROUTE_TABLES: &[&[ApiRoute]] = &[
     PLAYBACK_REPORT_ROUTES,
     PLAYLIST_ROUTES,
     PLAYLIST_ITEM_ROUTES,
+    PLUGIN_ROUTES,
     COLLECTION_ROUTES,
     LATEST_ROUTES,
     LIBRARY_ROUTES,
@@ -213,6 +216,7 @@ pub const RS_ROUTE_TABLES: &[&[ApiRoute]] = &[
     ABOUT_ROUTES,
     EVENT_FEED_ROUTES,
     WEBHOOK_ROUTES,
+    PLUGIN_REGISTRATION_ROUTES,
 ];
 
 /// Paths served outside the API spec (ASP.NET infrastructure).

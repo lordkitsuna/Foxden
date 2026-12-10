@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE plugins SET enabled = $3, updated_at = now()\n             WHERE id = $1 AND version = $2 AND enabled <> $3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2cba0da0ffc57ee710cdc35fb174ea42abff3fad7bd276f941f849ff1e40b1d8"
+}

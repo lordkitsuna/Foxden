@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM plugins WHERE id = $1 AND ($2::text IS NULL OR version = $2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ded6f5ff51e6b8e93b6c69ce9c3dba82cd60e1e2d769d335393c3513b17f63cd"
+}

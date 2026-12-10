@@ -48,6 +48,18 @@ pub enum ServerEvent {
     SessionEnd(SessionDetails),
     /// A scheduled task ended, as `/ScheduledTasks` reports it.
     TaskCompleted(TaskResult),
+    /// A plugin registered for the first time.
+    PluginInstalled(PluginEvent),
+    /// A plugin registered with another version.
+    PluginUpdated(PluginEvent),
+    /// An administrator uninstalled (forgot) a plugin.
+    PluginUninstalled(PluginEvent),
+    /// An administrator enabled a plugin (ours).
+    PluginEnabled(PluginEvent),
+    /// An administrator disabled a plugin (ours); it should pause.
+    PluginDisabled(PluginEvent),
+    /// A plugin's configuration was saved (ours); it should read it again.
+    PluginConfigurationChanged(PluginEvent),
 }
 
 impl ServerEvent {
@@ -70,6 +82,12 @@ impl ServerEvent {
         "SessionStart",
         "SessionEnd",
         "TaskCompleted",
+        "PluginInstalled",
+        "PluginUpdated",
+        "PluginUninstalled",
+        "PluginEnabled",
+        "PluginDisabled",
+        "PluginConfigurationChanged",
     ];
 
     /// The event's type name (`Type`).
@@ -93,8 +111,25 @@ impl ServerEvent {
             Self::SessionStart(_) => "SessionStart",
             Self::SessionEnd(_) => "SessionEnd",
             Self::TaskCompleted(_) => "TaskCompleted",
+            Self::PluginInstalled(_) => "PluginInstalled",
+            Self::PluginUpdated(_) => "PluginUpdated",
+            Self::PluginUninstalled(_) => "PluginUninstalled",
+            Self::PluginEnabled(_) => "PluginEnabled",
+            Self::PluginDisabled(_) => "PluginDisabled",
+            Self::PluginConfigurationChanged(_) => "PluginConfigurationChanged",
         }
     }
+}
+
+/// A plugin that changed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct PluginEvent {
+    /// The plugin's own GUID.
+    pub id: JfGuid,
+    pub name: String,
+    /// As `/Plugins` gives it.
+    pub version: String,
 }
 
 /// An item that changed.
@@ -233,6 +268,11 @@ mod tests {
             parent_id: None,
         };
         let playback = playback(id);
+        let plugin = PluginEvent {
+            id,
+            name: "Chat".to_owned(),
+            version: "1.0".to_owned(),
+        };
         let user = UserEvent {
             user_id: id,
             user_name: "anna".to_owned(),
@@ -267,6 +307,12 @@ mod tests {
             ServerEvent::SessionStart(session.clone()),
             ServerEvent::SessionEnd(session),
             ServerEvent::TaskCompleted(TaskResult::default()),
+            ServerEvent::PluginInstalled(plugin.clone()),
+            ServerEvent::PluginUpdated(plugin.clone()),
+            ServerEvent::PluginUninstalled(plugin.clone()),
+            ServerEvent::PluginEnabled(plugin.clone()),
+            ServerEvent::PluginDisabled(plugin.clone()),
+            ServerEvent::PluginConfigurationChanged(plugin),
         ]
     }
 
