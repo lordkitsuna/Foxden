@@ -118,6 +118,7 @@ pub use plugin_repository::PluginRepository;
 pub use plugin_repository::Registered;
 pub use presence_filters::PresenceFilters;
 pub use rating_filters::RatingFilters;
+pub use sign_in_provider_repository::LinkedUserCreation;
 pub use sign_in_provider_repository::SignInProvider;
 pub use sign_in_provider_repository::SignInProviderRepository;
 pub use sign_in_provider_repository::SignInProviderSettings;

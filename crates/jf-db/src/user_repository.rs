@@ -240,6 +240,35 @@ impl<'pool> UserRepository<'pool> {
         Ok(())
     }
 
+    /// Grants or revokes administration (ADR 0063 group rules), with the
+    /// content deletion and remote control an administrator gets when
+    /// made; never revokes the last administrator's (the administrators
+    /// are locked while counted). Returns whether it changed.
+    ///
+    /// # Errors
+    /// The query fails.
+    pub async fn set_administrator(&self, id: Uuid, administrator: bool) -> Result<bool, Error> {
+        let mut transaction = self.pool.begin().await?;
+        let administrators =
+            sqlx::query_scalar!("SELECT id FROM users WHERE is_administrator FOR UPDATE")
+                .fetch_all(&mut *transaction)
+                .await?;
+        if !administrator && administrators == [id] {
+            return Ok(false);
+        }
+        let changed = sqlx::query!(
+            "UPDATE users SET is_administrator = $2, enable_content_deletion = $2,
+                              enable_remote_control_of_other_users = $2
+             WHERE id = $1 AND is_administrator <> $2",
+            id,
+            administrator,
+        )
+        .execute(&mut *transaction)
+        .await?;
+        transaction.commit().await?;
+        Ok(changed.rows_affected() > 0)
+    }
+
     /// Sets (or with `None` clears) the user's profile image; returns
     /// whether the user exists.
     ///

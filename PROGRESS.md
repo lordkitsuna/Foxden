@@ -910,7 +910,10 @@ P19.3b signs users in through LDAP (`ldap3`, rustls): users given an
 LDAP provider are linked to their directory entry at the first sign-in;
 a name with no local user signs in its linked user; tests run against an
 in-process directory (`jf-test-ldap`, on `ldap3_proto`).
-Next: P19.3c, accounts made on first sign-in and the group rules.
+P19.3c makes accounts at a first LDAP sign-in (`CreateUsers`) and
+follows `AdminGroup` at each sign-in.
+Next: P19.3d, linking and unlinking by an administrator, and password
+changes refused for linked users.
 Optional LDAP/OIDC/SSO sign-in follows P19.2. The oxideav-aac encoder improvements run in a separate session
 (handoff in `.agent-tmp/`); this one only moves off the pinned commit
 once upstream releases.

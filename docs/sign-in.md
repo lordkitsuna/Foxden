@@ -71,7 +71,12 @@ provider by name, its `Id` being the provider's GUID without dashes: the
 3. No local user of that name: the enabled LDAP providers are asked,
    oldest first; the first that accepts the name and password decides,
    and the user linked to the entry signs in (if that user still uses
-   the provider). Nobody linked: refused (P19.3c may make an account).
+   the provider). Nobody linked: with `CreateUsers`, a new user is made,
+   named as the directory names the person (`UsernameAttribute`),
+   signing in through the provider and linked to the entry, in one
+   transaction (refused when a user of that name exists, so an
+   administrator links them, or when the directory's name is not a
+   valid user name); without it, refused.
 
 An empty password is refused before the directory is asked (a name with
 an empty password is an "unauthenticated bind" directories accept). A
@@ -81,6 +86,15 @@ search, bind) gets 15 seconds. In step 2 a wrong password counts towards
 the user's lockout as for local passwords; a directory that cannot be
 reached, or a link an administrator must sort out, refuses without
 counting (and is logged).
+
+With `AdminGroup` set, an LDAP user is made an administrator, or stops
+being one, at each sign-in that passes the access checks (disabled,
+remote access, schedules), as the group's `memberOf` membership says;
+with it go content deletion and remote control of other users, as for
+the first administrator. The last administrator is never demoted. A
+directory that does not fill `memberOf` demotes every LDAP user of the
+provider (but the last administrator): leave `AdminGroup` empty there. A new user is announced (`UserCreated`, the
+activity log) like one an administrator adds.
 
 ## Users and providers
 

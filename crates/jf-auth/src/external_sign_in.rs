@@ -6,10 +6,13 @@ use jf_core::LdapSettings;
 use jf_core::SignInKind;
 use jf_core::SignInSettings;
 use jf_db::Database;
+use jf_db::LinkedUserCreation;
+use jf_db::NewUser;
 use jf_db::SignInProvider;
 use jf_db::UserDetails;
 use uuid::Uuid;
 
+use crate::DEFAULT_PASSWORD_RESET_PROVIDER;
 use crate::DirectoryEntry;
 use crate::DirectoryError;
 use crate::LdapDirectory;
@@ -18,7 +21,7 @@ use crate::login;
 use crate::login::Verdict;
 
 /// An enabled LDAP provider and its settings.
-struct LdapProvider {
+pub(crate) struct LdapProvider {
     provider: SignInProvider,
     settings: LdapSettings,
 }
@@ -53,6 +56,13 @@ impl LdapProvider {
         answer
     }
 
+    /// Whether `entry` should be an administrator, when this provider has
+    /// an administrators' group.
+    fn administrator(&self, entry: &DirectoryEntry) -> Option<bool> {
+        let group = &self.settings.admin_group;
+        (!group.is_empty()).then(|| entry.is_member(group))
+    }
+
     /// Whether `id` names this provider (as a user's provider id).
     fn is_named_by(&self, id: &str) -> bool {
         Uuid::try_parse(id).is_ok_and(|id| id == self.provider.id)
@@ -72,7 +82,7 @@ pub(crate) async fn check_linked_user(
     database: &Database,
     user: &UserDetails,
     password: &str,
-) -> Result<Verdict, LoginError> {
+) -> Result<Vouching, LoginError> {
     // Spent whatever the provider: the answer takes as long as for a
     // local password (and for a name nobody has).
     login::spend_a_password_check(password).await?;
@@ -86,12 +96,33 @@ pub(crate) async fn check_linked_user(
             provider = %user.authentication_provider_id,
             "the user's authentication provider is not available"
         );
-        return Ok(Verdict::Invalid);
+        return Ok(Vouching::from(Verdict::Invalid));
     };
     match provider.authenticate(&user.username, password).await {
-        Ok(entry) => linked(database, provider.provider.id, &entry, user).await,
-        Err(DirectoryError::Refused) => Ok(Verdict::Invalid),
-        Err(DirectoryError::Unavailable(_)) => Ok(Verdict::Unavailable),
+        Ok(entry) => Ok(Vouching {
+            verdict: linked(database, provider.provider.id, &entry, user).await?,
+            administrator: provider.administrator(&entry),
+        }),
+        Err(DirectoryError::Refused) => Ok(Vouching::from(Verdict::Invalid)),
+        Err(DirectoryError::Unavailable(_)) => Ok(Vouching::from(Verdict::Unavailable)),
+    }
+}
+
+/// What a provider said about a user.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Vouching {
+    pub(crate) verdict: Verdict,
+    /// Whether the user should be an administrator, when the provider
+    /// has an administrators' group (applied after the access checks).
+    pub(crate) administrator: Option<bool>,
+}
+
+impl From<Verdict> for Vouching {
+    fn from(verdict: Verdict) -> Self {
+        Self {
+            verdict,
+            administrator: None,
+        }
     }
 }
 
@@ -141,12 +172,12 @@ async fn linked(
 /// The user an enabled LDAP provider vouches for as `username`, when no
 /// local user has that name: the providers are asked oldest first, and
 /// the first that accepts the name and password decides. Only a linked user of that
-/// provider signs in.
+/// provider signs in, or a new one when the provider makes accounts.
 pub(crate) async fn directory_user(
     database: &Database,
     username: &str,
     password: &str,
-) -> Result<Option<UserDetails>, LoginError> {
+) -> Result<Option<DirectoryUser>, LoginError> {
     // Spent whatever happens: an unknown name takes as long as a known one.
     login::spend_a_password_check(password).await?;
     let mut providers = Vec::new();
@@ -158,13 +189,12 @@ pub(crate) async fn directory_user(
             continue;
         };
         let id = provider.provider.id;
-        let Some(user_id) = database
+        let linked = database
             .sign_in_providers()
             .linked_user(id, &entry.subject)
-            .await?
-        else {
-            tracing::info!(provider = %provider.provider.name, dn = %entry.dn, "no user is linked to this directory entry");
-            return Ok(None);
+            .await?;
+        let Some(user_id) = linked else {
+            return new_user(database, provider, &entry).await;
         };
         let Some(user) = database.users().details(&[user_id]).await?.pop() else {
             return Ok(None);
@@ -173,7 +203,85 @@ pub(crate) async fn directory_user(
             tracing::warn!(user = %user.username, dn = %entry.dn, "the linked user signs in with another provider");
             return Ok(None);
         }
-        return Ok(Some(user));
+        return Ok(Some(DirectoryUser {
+            user,
+            created: false,
+            administrator: provider.administrator(&entry),
+        }));
     }
     Ok(None)
+}
+
+/// A user a directory vouched for.
+pub(crate) struct DirectoryUser {
+    pub(crate) user: UserDetails,
+    /// Made at this sign-in.
+    pub(crate) created: bool,
+    /// As [`Vouching`]'s.
+    pub(crate) administrator: Option<bool>,
+}
+
+/// A new user for `entry`, when its provider makes accounts at a first
+/// sign-in: named as the directory names the person, signing in through
+/// the provider, linked to the entry, an administrator when in the
+/// administrators' group. `None` when the provider does not make
+/// accounts or the name is taken or not a valid user name.
+async fn new_user(
+    database: &Database,
+    provider: &LdapProvider,
+    entry: &DirectoryEntry,
+) -> Result<Option<DirectoryUser>, LoginError> {
+    let name = &provider.provider.name;
+    if !provider.settings.create_users {
+        tracing::info!(provider = %name, dn = %entry.dn, "no user is linked to this directory entry");
+        return Ok(None);
+    }
+    if !jf_core::is_valid_username(&entry.username) {
+        tracing::warn!(provider = %name, dn = %entry.dn, "the directory's user name is not a valid user name");
+        return Ok(None);
+    }
+    let id = Uuid::new_v4();
+    let authentication_provider = login::authentication_provider_id(provider.provider.id);
+    let new = NewUser {
+        id,
+        username: &entry.username,
+        normalized_username: &jf_core::normalize_username(&entry.username),
+        authentication_provider_id: &authentication_provider,
+        password_reset_provider_id: DEFAULT_PASSWORD_RESET_PROVIDER,
+        administrator: provider.administrator(entry).unwrap_or(false),
+    };
+    let providers = database.sign_in_providers();
+    let creation = providers
+        .create_linked_user(&new, provider.provider.id, &entry.subject)
+        .await?;
+    let (user_id, created) = match creation {
+        LinkedUserCreation::Created => {
+            tracing::info!(provider = %name, dn = %entry.dn, user = %entry.username, "made a user at the first sign-in");
+            (id, true)
+        }
+        // Another sign-in of the same person may have just made it.
+        LinkedUserCreation::NameTaken | LinkedUserCreation::SubjectLinked => {
+            match providers
+                .linked_user(provider.provider.id, &entry.subject)
+                .await?
+            {
+                Some(linked) => (linked, false),
+                None => {
+                    tracing::warn!(provider = %name, dn = %entry.dn, "a user of the directory's name exists; an administrator must link them");
+                    return Ok(None);
+                }
+            }
+        }
+    };
+    let Some(user) = database.users().details(&[user_id]).await?.pop() else {
+        return Ok(None);
+    };
+    if !provider.is_named_by(&user.authentication_provider_id) {
+        return Ok(None);
+    }
+    Ok(Some(DirectoryUser {
+        user,
+        created,
+        administrator: None,
+    }))
 }

@@ -22,6 +22,8 @@ use crate::JsonBodyRejection;
 use crate::Negotiation;
 use crate::QueryParams;
 use crate::RequestAuth;
+use crate::activity_entries::UserChange;
+use crate::activity_log;
 use crate::client_fields;
 use crate::user_checks;
 use crate::user_checks::FailedLogin;
@@ -104,8 +106,15 @@ async fn open_session(
     };
     user_checks::check_login_throttle(state, remote_ip)?;
     let result =
-        jf_auth::authenticate_by_name(&state.database, login.username, login.password, context)
-            .await;
+        jf_auth::sign_in_by_name(&state.database, login.username, login.password, context).await;
+    if let Ok(signed_in) = &result
+        && signed_in.created
+    {
+        // A directory's person, made at their first sign-in (ADR 0063).
+        let user = &signed_in.user;
+        activity_log::log_user_change(state, UserChange::Created, user.id, &user.username).await;
+    }
+    let result = result.map(|signed_in| signed_in.user);
     user_checks::record_login_result(state, remote_ip, &result);
     if let Err(error) = &result {
         let attempt = FailedLogin::Session {

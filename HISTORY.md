@@ -5585,3 +5585,21 @@ commit hashes here; `git log --oneline` has them.
 - New test-support crate `jf-test-ldap`: an in-process LDAP directory on
   `ldap3_proto` (MPL-2.0; simple binds, equality/presence/and/or/not
   filters, unauthenticated binds like real servers).
+
+## P19.3c: accounts at first sign-in, group rules
+
+- With `CreateUsers`, a person a directory vouches for who is linked to
+  nobody gets a user at their first sign-in: named by the directory's
+  user name, signing in through the provider, linked to the entry, an
+  administrator when in `AdminGroup`; refused when the name is taken
+  (an administrator links them). jf-auth `sign_in_by_name` returns
+  `SignedIn { user, created }` (`authenticate_by_name` wraps it); the
+  login route logs and announces a made user (`UserCreated`).
+- `AdminGroup` is followed at each LDAP sign-in that passes the access
+  checks (not at a password check): jf-db `set_administrator` sets
+  administration with content deletion and remote control, and locks
+  the administrators while counting so the last is never demoted.
+- After review: the user and its link are made in one transaction
+  (jf-db `create_linked_user`), and a sign-in that loses a race to make
+  the same person uses the winner's user; `DirectoryEntry::is_member`
+  is shared by the allowed and administrators' groups.

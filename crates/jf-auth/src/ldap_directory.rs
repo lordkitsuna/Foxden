@@ -42,6 +42,16 @@ pub struct DirectoryEntry {
     pub groups: Vec<String>,
 }
 
+impl DirectoryEntry {
+    /// Whether its `memberOf` lists `group` (DNs, any case).
+    #[must_use]
+    pub fn is_member(&self, group: &str) -> bool {
+        self.groups
+            .iter()
+            .any(|member_of| member_of.eq_ignore_ascii_case(group))
+    }
+}
+
 /// Why the directory did not vouch for someone.
 #[derive(Debug, Error)]
 pub enum DirectoryError {
@@ -108,12 +118,7 @@ impl<'a> LdapDirectory<'a> {
             DirectoryError::Unavailable("the directory did not answer in time".to_owned())
         })??;
         let group = &self.settings.allowed_group;
-        if !group.is_empty()
-            && !entry
-                .groups
-                .iter()
-                .any(|member_of| member_of.eq_ignore_ascii_case(group))
-        {
+        if !group.is_empty() && !entry.is_member(group) {
             tracing::info!(dn = %entry.dn, "not in the allowed group");
             return Err(DirectoryError::Refused);
         }

@@ -17,6 +17,7 @@ use crate::DEFAULT_AUTHENTICATION_PROVIDER;
 use crate::PasswordHash;
 use crate::PasswordHashError;
 use crate::external_sign_in;
+use crate::external_sign_in::Vouching;
 
 /// Why a login failed, with the exception Jellyfin throws.
 #[derive(Debug, Error)]
@@ -81,27 +82,41 @@ pub async fn authenticate_by_name(
     password: &str,
     context: LoginContext,
 ) -> Result<UserDetails, LoginError> {
+    sign_in_by_name(database, username, password, context)
+        .await
+        .map(|signed_in| signed_in.user)
+}
+
+/// Someone signed in by name.
+#[derive(Debug, Clone)]
+pub struct SignedIn {
+    /// The user, as stored after the sign-in.
+    pub user: UserDetails,
+    /// Made at this sign-in (a directory's person, ADR 0063).
+    pub created: bool,
+}
+
+/// [`authenticate_by_name`], also saying whether the user was made at
+/// this sign-in.
+///
+/// # Errors
+/// See [`LoginError`].
+pub async fn sign_in_by_name(
+    database: &Database,
+    username: &str,
+    password: &str,
+    context: LoginContext,
+) -> Result<SignedIn, LoginError> {
     if username.trim().is_empty() {
         return Err(LoginError::BlankUsername);
     }
     let users = database.users();
-    let local = users
-        .id_by_normalized_name(&jf_core::normalize_username(username))
-        .await?;
-    let (mut user, verdict) = match local {
-        Some(id) => {
-            let Some(user) = users.details(&[id]).await?.pop() else {
-                return Err(LoginError::InvalidCredentials);
-            };
-            let verdict = check_credentials(database, &user, password).await?;
-            (user, verdict)
-        }
-        // No local user of that name: a directory may know the person.
-        None => match external_sign_in::directory_user(database, username, password).await? {
-            Some(user) => (user, Verdict::Valid),
-            None => return Err(LoginError::InvalidCredentials),
-        },
-    };
+    let Checked {
+        mut user,
+        verdict,
+        created,
+        administrator,
+    } = find_and_check(database, username, password).await?;
     check_access(&user, context)?;
     match verdict {
         Verdict::Valid => {}
@@ -125,7 +140,17 @@ pub async fn authenticate_by_name(
         user.last_activity_date = session_start;
     }
     user.invalid_login_attempt_count = 0;
-    Ok(user)
+    // A provider's administrators' group, followed at each sign-in that
+    // passed the access checks (not at a password check).
+    if let (true, Some(administrator)) = (context.new_session, administrator)
+        && users.set_administrator(user.id, administrator).await?
+    {
+        tracing::info!(user = %user.username, administrator, "administration follows the directory group");
+        if let Some(stored) = users.details(&[user.id]).await?.pop() {
+            user = stored;
+        }
+    }
+    Ok(SignedIn { user, created })
 }
 
 /// The `AuthenticationProviderId` users of external provider `id` have
@@ -175,6 +200,51 @@ fn check_access(user: &UserDetails, context: LoginContext) -> Result<(), LoginEr
     Ok(())
 }
 
+/// The user a name stands for, and what checking the password found.
+struct Checked {
+    user: UserDetails,
+    verdict: Verdict,
+    /// Made at this sign-in.
+    created: bool,
+    /// What a provider's administrators' group says the user should be.
+    administrator: Option<bool>,
+}
+
+/// The local user called `username` and whether `password` is theirs; or,
+/// with no local user of that name, the user a directory vouches for.
+async fn find_and_check(
+    database: &Database,
+    username: &str,
+    password: &str,
+) -> Result<Checked, LoginError> {
+    let users = database.users();
+    let local = users
+        .id_by_normalized_name(&jf_core::normalize_username(username))
+        .await?;
+    if let Some(id) = local {
+        let Some(user) = users.details(&[id]).await?.pop() else {
+            return Err(LoginError::InvalidCredentials);
+        };
+        let vouching = check_credentials(database, &user, password).await?;
+        return Ok(Checked {
+            user,
+            verdict: vouching.verdict,
+            created: false,
+            administrator: vouching.administrator,
+        });
+    }
+    // No local user of that name: a directory may know the person.
+    match external_sign_in::directory_user(database, username, password).await? {
+        Some(found) => Ok(Checked {
+            user: found.user,
+            verdict: Verdict::Valid,
+            created: found.created,
+            administrator: found.administrator,
+        }),
+        None => Err(LoginError::InvalidCredentials),
+    }
+}
+
 /// What checking a password found.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Verdict {
@@ -211,15 +281,16 @@ async fn check_credentials(
     database: &Database,
     user: &UserDetails,
     password: &str,
-) -> Result<Verdict, LoginError> {
+) -> Result<Vouching, LoginError> {
     let provider = &user.authentication_provider_id;
     if provider.is_empty() || provider.eq_ignore_ascii_case(DEFAULT_AUTHENTICATION_PROVIDER) {
         let valid = check_password(database, user, password).await?;
-        return Ok(if valid {
+        let verdict = if valid {
             Verdict::Valid
         } else {
             Verdict::Invalid
-        });
+        };
+        return Ok(Vouching::from(verdict));
     }
     external_sign_in::check_linked_user(database, user, password).await
 }

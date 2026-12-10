@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE users SET is_administrator = $2, enable_content_deletion = $2,\n                              enable_remote_control_of_other_users = $2\n             WHERE id = $1 AND is_administrator <> $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7d7089733c3c5b4e2fa97ad391933e42f862c2000c2661390520c9b18f2c1ce9"
+}

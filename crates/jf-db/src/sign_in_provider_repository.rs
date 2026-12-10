@@ -11,6 +11,7 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::Error;
+use crate::NewUser;
 
 /// A sign-in provider (its secret left out of `Debug`).
 #[derive(Clone, PartialEq)]
@@ -84,6 +85,17 @@ pub struct UserIdentity {
     pub user_id: Uuid,
     /// When it was linked.
     pub linked_at: DateTime<Utc>,
+}
+
+/// What [`SignInProviderRepository::create_linked_user`] did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LinkedUserCreation {
+    /// The user was made and linked.
+    Created,
+    /// A user of that name exists; nothing changed.
+    NameTaken,
+    /// The subject is linked to someone already; nothing changed.
+    SubjectLinked,
 }
 
 /// Reads and writes sign-in providers and linked identities.
@@ -232,6 +244,52 @@ impl<'pool> SignInProviderRepository<'pool> {
         .execute(self.pool)
         .await?;
         Ok(linked.rows_affected() > 0)
+    }
+
+    /// Makes `user` and links `subject` of provider `provider_id` to it,
+    /// both or neither (a first sign-in, ADR 0063).
+    ///
+    /// # Errors
+    /// The query fails.
+    pub async fn create_linked_user(
+        &self,
+        user: &NewUser<'_>,
+        provider_id: Uuid,
+        subject: &str,
+    ) -> Result<LinkedUserCreation, Error> {
+        let mut transaction = self.pool.begin().await?;
+        let created = sqlx::query!(
+            "INSERT INTO users (id, username, normalized_username, authentication_provider_id,
+                                password_reset_provider_id, is_administrator,
+                                enable_content_deletion, enable_remote_control_of_other_users)
+             VALUES ($1, $2, $3, $4, $5, $6, $6, $6)
+             ON CONFLICT DO NOTHING",
+            user.id,
+            user.username,
+            user.normalized_username,
+            user.authentication_provider_id,
+            user.password_reset_provider_id,
+            user.administrator,
+        )
+        .execute(&mut *transaction)
+        .await?;
+        if created.rows_affected() == 0 {
+            return Ok(LinkedUserCreation::NameTaken);
+        }
+        let linked = sqlx::query!(
+            "INSERT INTO user_identities (provider_id, subject, user_id) VALUES ($1, $2, $3)
+             ON CONFLICT DO NOTHING",
+            provider_id,
+            subject,
+            user.id,
+        )
+        .execute(&mut *transaction)
+        .await?;
+        if linked.rows_affected() == 0 {
+            return Ok(LinkedUserCreation::SubjectLinked);
+        }
+        transaction.commit().await?;
+        Ok(LinkedUserCreation::Created)
     }
 
     /// Removes `user_id`'s identity at provider `provider_id`; whether it
