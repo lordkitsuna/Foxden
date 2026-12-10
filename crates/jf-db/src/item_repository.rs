@@ -223,6 +223,21 @@ impl<'pool> ItemRepository<'pool> {
         Ok(result.rows_affected())
     }
 
+    /// Clears the pictures of `item`'s chapters (their file changed).
+    ///
+    /// # Errors
+    /// The query fails.
+    pub async fn clear_chapter_images(&self, item: ItemId) -> Result<(), Error> {
+        sqlx::query!(
+            "UPDATE chapters SET image_path = NULL, image_date_modified = NULL
+             WHERE item_id = $1 AND image_path IS NOT NULL",
+            item.as_uuid(),
+        )
+        .execute(self.pool)
+        .await?;
+        Ok(())
+    }
+
     /// The picture of `item`'s chapter at `index`
     /// (`ChapterManager.GetChapter`).
     ///

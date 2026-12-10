@@ -18,6 +18,7 @@ use base64::Engine;
 use jf_core::Item;
 use jf_core::ItemId;
 use jf_core::MediaStreamType;
+use jf_core::ServerPaths;
 use jf_model::generated::objects::UploadSubtitleDto;
 
 use crate::ApiError;
@@ -63,14 +64,7 @@ async fn visible(
 
 /// `<metadata>/library/<id[..2]>/<id>` (`GetInternalMetadataPath`).
 fn metadata_folder(state: &AppState, id: ItemId) -> PathBuf {
-    let hex = id.as_uuid().simple().to_string();
-    state
-        .environment
-        .paths
-        .metadata_dir()
-        .join("library")
-        .join(&hex[..2])
-        .join(hex)
+    ServerPaths::item_metadata_dir(&state.environment.paths.metadata_dir(), id)
 }
 
 /// `POST /Videos/{itemId}/Subtitles` (`UploadSubtitle`): the base64 data

@@ -11,6 +11,7 @@ mod output_format;
 mod overlay;
 mod perspective;
 mod processing_options;
+pub mod rgb_jpeg;
 #[cfg(feature = "jxl-rust")]
 mod rust_jxl_encoder;
 mod splashscreen_builder;

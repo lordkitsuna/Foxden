@@ -5,6 +5,8 @@ use std::io;
 use std::path::Path;
 use std::path::PathBuf;
 
+use crate::ItemId;
+
 /// The server's directories (Jellyfin's `--datadir`, `--configdir`,
 /// `--cachedir`, `--logdir`, `--webdir`).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -59,7 +61,31 @@ impl ServerPaths {
     /// Jellyfin's default `InternalMetadataPath`: `<data_dir>/metadata`.
     #[must_use]
     pub fn metadata_dir(&self) -> PathBuf {
-        self.data_dir.join("metadata")
+        Self::metadata_dir_of(&self.data_dir)
+    }
+
+    /// Jellyfin's default `InternalMetadataPath` below the program data
+    /// folder `data_dir`.
+    #[must_use]
+    pub fn metadata_dir_of(data_dir: &Path) -> PathBuf {
+        data_dir.join("metadata")
+    }
+
+    /// An item's own metadata folder below `metadata_dir`,
+    /// `<metadata>/library/<id[..2]>/<id>` (ids in Jellyfin's `N` format;
+    /// `BaseItem.GetInternalMetadataPath`): its chapter pictures, uploaded
+    /// images and subtitles.
+    #[must_use]
+    pub fn item_metadata_dir(metadata_dir: &Path, id: ItemId) -> PathBuf {
+        let hex = id.as_uuid().simple().to_string();
+        metadata_dir.join("library").join(&hex[..2]).join(hex)
+    }
+
+    /// An item's chapter pictures folder below `metadata_dir`
+    /// (`PathManager.GetChapterImageFolderPath`).
+    #[must_use]
+    pub fn chapter_images_dir(metadata_dir: &Path, id: ItemId) -> PathBuf {
+        Self::item_metadata_dir(metadata_dir, id).join("chapters")
     }
 
     /// Jellyfin's default transcode folder: `<cache_dir>/transcodes`.

@@ -14,20 +14,18 @@ use jf_probe::StreamInfo;
 
 use crate::ffmpeg_frame_sampler;
 use crate::ffmpeg_frame_sampler::FfmpegFrameSampler;
-use crate::ffmpeg_frame_sampler::FrameSampleError;
 use crate::sample_point;
 use crate::sample_point::SamplePoint;
 use crate::sample_point::SampledPoint;
 use crate::sample_point::ThumbnailSize;
+use crate::sampler_backends;
+use crate::sampler_backends::SamplerBackends;
+use crate::sampling_error::SamplingError;
 #[cfg(feature = "gpu")]
 use crate::shared_gpu::SharedGpu;
 use crate::trickplay_sheets::SheetLayout;
 use crate::trickplay_sheets::SheetSet;
 use crate::trickplay_sheets::TrickplaySheets;
-use crate::video_encoding_settings::ToneMapping;
-
-/// .NET ticks per second.
-const TICKS_PER_SECOND: f64 = 10_000_000.0;
 
 /// What to make.
 #[derive(Debug, Clone)]
@@ -42,20 +40,6 @@ pub struct TrickplayRequest {
     pub layout: SheetLayout,
 }
 
-/// How pictures can be made.
-#[derive(Debug, Clone, Default)]
-pub struct TrickplayBackends {
-    /// The GPU, when the startup probe found one.
-    #[cfg(feature = "gpu")]
-    pub gpu: Option<Arc<SharedGpu>>,
-    /// The ffmpeg binary.
-    pub ffmpeg: Option<PathBuf>,
-    /// Whether ffmpeg has `tonemapx` (HDR is left as it is otherwise).
-    pub tonemapx: bool,
-    /// How HDR is tone mapped (the encoding options').
-    pub tone_mapping: ToneMapping,
-}
-
 /// One width's finished set.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GeneratedSet {
@@ -65,32 +49,6 @@ pub struct GeneratedSet {
     pub size: ThumbnailSize,
     /// The sheets and what they hold.
     pub sheets: SheetSet,
-}
-
-/// Why no sets were made.
-#[derive(Debug, thiserror::Error)]
-pub enum TrickplayError {
-    /// The file cannot be read natively.
-    #[error("cannot probe the file: {0}")]
-    Probe(String),
-    /// The stream asked for is not a video with a size.
-    #[error("the file has no video stream {0} with a size")]
-    NoVideo(usize),
-    /// The file has no duration to divide.
-    #[error("the video has no duration")]
-    NoDuration,
-    /// The GPU did not take the file and there is no ffmpeg.
-    #[error("no GPU or ffmpeg to decode the video")]
-    NoBackend,
-    /// ffmpeg failed.
-    #[error(transparent)]
-    Ffmpeg(#[from] FrameSampleError),
-    /// The thread tiling the sheets stopped (it panicked).
-    #[error("the sheets were not finished: {0}")]
-    Stopped(String),
-    /// A sheet could not be encoded.
-    #[error("cannot encode a sheet: {0}")]
-    Encode(#[from] ProcessError),
 }
 
 /// A set's width and its thumbnails' size.
@@ -123,13 +81,9 @@ struct SamplingPlan {
 /// The file cannot be probed or decoded, or a sheet encoded.
 pub async fn generate(
     request: &TrickplayRequest,
-    backends: &TrickplayBackends,
-) -> Result<Vec<GeneratedSet>, TrickplayError> {
-    let path = request.path.clone();
-    let probe = tokio::task::spawn_blocking(move || jf_probe::probe_file(&path))
-        .await
-        .map_err(|error| TrickplayError::Probe(error.to_string()))?
-        .map_err(|error| TrickplayError::Probe(error.to_string()))?;
+    backends: &SamplerBackends,
+) -> Result<Vec<GeneratedSet>, SamplingError> {
+    let probe = sampler_backends::probe(&request.path).await?;
     let plan = plan(&probe, request)?;
     #[cfg(feature = "gpu")]
     if let Some(gpu) = backends.gpu.as_ref().filter(|_| plan.has_keyframes) {
@@ -141,7 +95,7 @@ pub async fn generate(
         }
     }
     let Some(ffmpeg) = &backends.ffmpeg else {
-        return Err(TrickplayError::NoBackend);
+        return Err(SamplingError::NoBackend);
     };
     let sampler = FfmpegFrameSampler {
         ffmpeg: ffmpeg.clone(),
@@ -172,7 +126,7 @@ pub async fn generate(
     drop(sender);
     let sets = filled
         .await
-        .map_err(|error| TrickplayError::Stopped(error.to_string()))?;
+        .map_err(|error| SamplingError::Stopped(error.to_string()))?;
     sampled?;
     sets
 }
@@ -184,7 +138,7 @@ async fn on_gpu(
     probe: &ProbeResult,
     plan: &SamplingPlan,
     gpu: Arc<SharedGpu>,
-    backends: &TrickplayBackends,
+    backends: &SamplerBackends,
 ) -> Result<Vec<GeneratedSet>, String> {
     use jf_gpu::ToneMapAlgorithm;
 
@@ -248,7 +202,7 @@ impl Filling {
         }
     }
 
-    fn finish(self, plan: &SamplingPlan) -> Result<Vec<GeneratedSet>, TrickplayError> {
+    fn finish(self, plan: &SamplingPlan) -> Result<Vec<GeneratedSet>, SamplingError> {
         if let Some(error) = self.failed {
             return Err(error.into());
         }
@@ -267,20 +221,20 @@ impl Filling {
 }
 
 /// The widths and points for `request`'s stream of `probe`.
-fn plan(probe: &ProbeResult, request: &TrickplayRequest) -> Result<SamplingPlan, TrickplayError> {
+fn plan(probe: &ProbeResult, request: &TrickplayRequest) -> Result<SamplingPlan, SamplingError> {
     let video = probe
         .streams
         .iter()
         .find(|stream| stream.index == request.stream)
         .filter(|stream| stream.width.is_some_and(|width| width > 0))
         .filter(|stream| stream.height.is_some_and(|height| height > 0))
-        .ok_or(TrickplayError::NoVideo(request.stream))?;
+        .ok_or(SamplingError::NoVideo(request.stream))?;
     let duration = match &probe.keyframes {
         Some(keyframes) => keyframes.total_duration_ticks,
-        None => seconds_ticks(probe.format.duration.as_deref()).unwrap_or(0),
+        None => sampler_backends::seconds_ticks(probe.format.duration.as_deref()).unwrap_or(0),
     };
     if duration <= 0 {
-        return Err(TrickplayError::NoDuration);
+        return Err(SamplingError::NoDuration);
     }
     let windows = sample_point::windows(duration, request.layout.interval);
     let keyframes = probe
@@ -293,10 +247,7 @@ fn plan(probe: &ProbeResult, request: &TrickplayRequest) -> Result<SamplingPlan,
         points: sample_point::sample_points(&windows, keyframes),
         has_keyframes: !keyframes.is_empty(),
         start_ticks: ffmpeg_frame_sampler::start_ticks(probe),
-        hdr: matches!(
-            video.color_transfer.as_deref(),
-            Some("smpte2084" | "arib-std-b67")
-        ),
+        hdr: sampler_backends::is_hdr(video),
     })
 }
 
@@ -306,7 +257,8 @@ fn plan(probe: &ProbeResult, request: &TrickplayRequest) -> Result<SamplingPlan,
 fn set_widths(video: &StreamInfo, widths: &[i32]) -> Vec<SetSize> {
     let coded_width = video.width.unwrap_or(0);
     let height = video.height.unwrap_or(0);
-    let display_width = display_width(coded_width, video.sample_aspect_ratio.as_deref());
+    let display_width =
+        sampler_backends::display_width(coded_width, video.sample_aspect_ratio.as_deref());
     let mut sets: Vec<SetSize> = Vec::new();
     for &wanted in widths {
         let set = set_width(wanted, coded_width);
@@ -332,30 +284,6 @@ pub fn set_width(wanted: i32, video_width: u32) -> i32 {
     let wanted = u32::try_from(wanted).unwrap_or(0);
     let width = (wanted.min(video_width) / 2 * 2).max(2);
     i32::try_from(width).unwrap_or(i32::MAX)
-}
-
-/// A coded width stretched by a sample aspect ratio (`num:den`).
-fn display_width(coded_width: u32, sample_aspect_ratio: Option<&str>) -> u32 {
-    let ratio = sample_aspect_ratio.and_then(|text| {
-        let (numerator, denominator) = text.split_once(':')?;
-        let numerator: u64 = numerator.parse().ok()?;
-        let denominator: u64 = denominator.parse().ok()?;
-        (numerator > 0 && denominator > 0).then_some((numerator, denominator))
-    });
-    match ratio {
-        Some((numerator, denominator)) => {
-            u32::try_from(u64::from(coded_width) * numerator / denominator).unwrap_or(u32::MAX)
-        }
-        None => coded_width,
-    }
-}
-
-/// Seconds as ffprobe writes them, in ticks.
-fn seconds_ticks(text: Option<&str>) -> Option<i64> {
-    let seconds: f64 = text?.parse().ok()?;
-    #[expect(clippy::cast_possible_truncation, reason = "a duration in ticks fits")]
-    let ticks = (seconds * TICKS_PER_SECOND).round() as i64;
-    Some(ticks)
 }
 
 #[cfg(test)]
@@ -389,11 +317,5 @@ mod tests {
             set_widths(&video(720, 480, "32:27"), &[320]),
             [set(320, size(320, 180))]
         );
-    }
-
-    #[test]
-    fn durations_read_as_ticks() {
-        assert_eq!(seconds_ticks(Some("180.013000")), Some(1_800_130_000));
-        assert_eq!(seconds_ticks(None), None);
     }
 }

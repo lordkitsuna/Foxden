@@ -8,7 +8,6 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::path::PathBuf;
 
-use jf_core::ItemId;
 use jf_core::MediaStream;
 use jf_core::MediaStreamType;
 use jf_core::ordinal_ignore_case;
@@ -137,14 +136,6 @@ pub fn numbered(external: Vec<MediaStream>, own: Vec<MediaStream>) -> Vec<MediaS
         streams.push(stream);
     }
     streams
-}
-
-/// `<metadata>/library/<id[..2]>/<id>` (`BaseItem.GetInternalMetadataPath`),
-/// where downloaded and uploaded subtitles go.
-#[must_use]
-pub fn internal_metadata_folder(metadata_dir: &Path, id: ItemId) -> PathBuf {
-    let hex = id.as_uuid().simple().to_string();
-    metadata_dir.join("library").join(&hex[..2]).join(hex)
 }
 
 /// The files of each folder, sorted (Jellyfin sorts with the culture's

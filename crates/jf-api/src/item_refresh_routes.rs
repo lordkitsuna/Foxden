@@ -59,7 +59,7 @@ async fn refresh_item(
         root: item.id,
         options,
     });
-    state.trickplay.queue(item.id, mode);
+    state.pictures.queue(item.id, mode);
     Ok(StatusCode::NO_CONTENT.into_response())
 }
 

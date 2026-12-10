@@ -14,6 +14,7 @@ use jf_core::ImageType;
 use jf_core::Item;
 use jf_core::ItemId;
 use jf_core::ItemImage;
+use jf_core::ServerPaths;
 use jf_images::ImageFacts;
 
 use crate::ApiError;
@@ -109,12 +110,7 @@ pub async fn attach_image(
 /// `<data>/metadata/library/<first 2 hex>/<id>` (Jellyfin's internal
 /// metadata path).
 fn metadata_folder(data_dir: &Path, id: ItemId) -> PathBuf {
-    let hex = id.as_uuid().simple().to_string();
-    data_dir
-        .join("metadata")
-        .join("library")
-        .join(&hex[..2])
-        .join(hex)
+    ServerPaths::item_metadata_dir(&ServerPaths::metadata_dir_of(data_dir), id)
 }
 
 /// `primary`, `logo`...; backdrops `backdrop`, `backdrop1`... (the first

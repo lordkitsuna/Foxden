@@ -18,6 +18,7 @@ pub mod bitstream_options;
 pub mod box_writer;
 #[cfg(feature = "gpu")]
 pub mod burnt_subtitles;
+pub mod chapter_pictures;
 pub mod colour_codes;
 pub mod command_line;
 pub mod compatible_audio;
@@ -76,6 +77,8 @@ pub mod remux_track;
 pub mod resolution_limit;
 mod sample_clock;
 pub mod sample_point;
+pub mod sampler_backends;
+pub mod sampling_error;
 pub mod season_segments;
 mod segment_cleaner;
 pub mod segment_plan;

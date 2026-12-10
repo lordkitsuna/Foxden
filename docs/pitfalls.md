@@ -1864,4 +1864,44 @@ SQL were never affected.
 - A re-probe replaces the chapter rows; a picture is kept for the
   chapter at the same start (Jellyfin keeps them because the picture's
   file name holds the start and is found again on disk).
+- Extraction (`chapter_image_refresh`) follows
+  `ChapterManager.RefreshChapterImages`: the average chapter gap is the
+  gaps' sum over the number of chapters (not gaps), so one chapter never
+  gets a picture; chapters from the run time on are left alone; a
+  picture is `{DateModified ticks}_{start ticks}.jpg` in the item's
+  metadata folder's `chapters`, so a changed file gets new names; the
+  first chapter at zero is taken 15 s in (or at the run time if
+  shorter).
+- Here every missing picture of a video is taken in one pass over the
+  file (`jf_media::chapter_pictures`, the trickplay sampler: the first
+  keyframe within 10 s or before the next chapter, else the picture
+  shown at the time; the video's display size), not one ffmpeg run per
+  chapter with `thumbnail=n=24`. The pictures differ from Jellyfin's
+  (keyframe, not the "most representative" of 24 frames); only their
+  names and tags matter on the wire.
+- Jellyfin's loop stops at the first failed chapter, leaving later
+  chapters' links untouched; here links are decided for every chapter
+  first, then the pictures taken, the first missing one ending the
+  writes. A failed video goes into `chapter-failures.txt` (cache folder,
+  `path + DateModified ticks`, `|`-separated, as Jellyfin's) and the task
+  skips its extraction until the file changes.
+- Jellyfin's `SaveChapters` also drops chapters past the run time; here
+  only the picture columns are written.
+- The scan-time path: Jellyfin's probe calls `RefreshChapterImages` with
+  `ExtractChapterImagesDuringLibraryScan`; here the picture queue (the
+  former trickplay queue) refreshes every queued video's chapter
+  pictures, extracting only in such libraries, one sampling job at a time
+  with trickplay.
+- A file whose write time changed loses its chapters folder and the
+  links (`clear_chapter_images`): the re-probe would otherwise keep links
+  to the deleted pictures by start.
+- The stored stream numbering counts sidecar streams first (Jellyfin
+  10.11), so the samplers are given the video stream's position in the
+  file (`file_position`), for trickplay and chapter pictures alike.
+- A chapter refresh holds the picture lock from its listing of the
+  folder to its deletions, so the task and the queue never work on one
+  video's folder at once; leftover `.partial` files are deleted with the
+  dead pictures. A removed item loses its chapters folder (Jellyfin
+  deletes the whole metadata folder; here uploaded images and subtitles
+  there are left).
 

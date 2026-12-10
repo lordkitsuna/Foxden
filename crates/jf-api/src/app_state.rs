@@ -51,10 +51,12 @@ use crate::SubtitleExtractions;
 use crate::activity_log_cleanup_task::ActivityLogCleanupTask;
 use crate::activity_log_listener::ActivityLogListener;
 use crate::automatic_progress::AutomaticProgress;
+use crate::chapter_images_task::ChapterImagesTask;
 use crate::file_cleanup_task::FileCleanupTask;
 use crate::library_change_notifier::LibraryChangeNotifier;
 use crate::library_scan_task::LibraryScanTask;
 use crate::media_segment_extraction_task::MediaSegmentExtractionTask;
+use crate::picture_queue::PictureQueue;
 use crate::refresh_progress_notifier::RefreshProgressNotifier;
 use crate::scheduled_tasks_listener::ScheduledTasksListener;
 use crate::session_sockets::SessionSockets;
@@ -63,7 +65,6 @@ use crate::splashscreen_task::SplashscreenTask;
 use crate::task_manager::TaskManager;
 use crate::trickplay_images_task::TrickplayImagesTask;
 use crate::trickplay_move_task::TrickplayMoveTask;
-use crate::trickplay_queue::TrickplayQueue;
 use crate::trickplay_refresh::RefreshMode;
 use crate::user_data_notifier::UserDataNotifier;
 
@@ -130,8 +131,9 @@ pub struct AppState {
     pub gpu_device: Arc<SharedGpu>,
     /// Problems found at startup, for the dashboard.
     pub warnings: Arc<ServerWarnings>,
-    /// Videos waiting for trickplay sets, and the turn to make them.
-    pub trickplay: Arc<TrickplayQueue>,
+    /// Videos waiting for trickplay sets and chapter pictures, and the
+    /// turn to make them.
+    pub pictures: Arc<PictureQueue>,
 }
 
 impl AppState {
@@ -158,14 +160,14 @@ impl AppState {
         let metadata_providers = Arc::new(MetadataProviders::new());
         let library_change_notifier = Arc::new(LibraryChangeNotifier::new());
         let refresh_progress_notifier = Arc::new(RefreshProgressNotifier::new());
-        let trickplay = Arc::new(TrickplayQueue::new());
+        let pictures = Arc::new(PictureQueue::new());
         let scans = Arc::new(ScanCoordinator::new(
             database.clone(),
             scan_config_source(
                 Arc::clone(&config),
                 Arc::clone(&environment),
                 ScanHooks {
-                    trickplay: Arc::clone(&trickplay),
+                    pictures: Arc::clone(&pictures),
                     subtitle_extractions: Arc::clone(&subtitle_extractions),
                     providers: Arc::clone(&metadata_providers),
                     library_changes: Arc::clone(&library_change_notifier),
@@ -204,7 +206,7 @@ impl AppState {
             gpu: GpuAvailability::Missing("not probed".to_owned()),
             gpu_device: Arc::new(SharedGpu::new()),
             warnings: Arc::new(ServerWarnings::new()),
-            trickplay,
+            pictures,
         }
     }
 
@@ -352,7 +354,7 @@ fn remote_image_fetcher(
 
 /// What scans run besides the scan itself.
 struct ScanHooks {
-    trickplay: Arc<TrickplayQueue>,
+    pictures: Arc<PictureQueue>,
     subtitle_extractions: Arc<SubtitleExtractions>,
     providers: Arc<MetadataProviders>,
     library_changes: Arc<LibraryChangeNotifier>,
@@ -372,6 +374,7 @@ fn scheduled_tasks(environment: &ServerEnvironment) -> Arc<TaskManager> {
             Box::new(SplashscreenTask),
             Box::new(MediaSegmentExtractionTask),
             Box::new(TrickplayImagesTask),
+            Box::new(ChapterImagesTask),
             Box::new(TrickplayMoveTask),
         ],
     ))
@@ -387,12 +390,12 @@ fn scan_config_source(
     let change_hook = {
         let config = Arc::clone(&config);
         let notifier = hooks.library_changes;
-        let trickplay = hooks.trickplay;
+        let pictures = hooks.pictures;
         ChangeHook::new(move |changes| {
             notifier.record(&config, changes);
             for item in changes.added.iter().chain(&changes.updated) {
                 if !item.is_folder && item.has_path {
-                    trickplay.queue(item.id, RefreshMode::Missing);
+                    pictures.queue(item.id, RefreshMode::Missing);
                 }
             }
         })

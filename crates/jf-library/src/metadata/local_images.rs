@@ -6,11 +6,10 @@
 use std::path::Path;
 use std::path::PathBuf;
 
+use jf_core::IMAGE_EXTENSIONS;
 use jf_core::ImageType;
 use jf_core::ordinal_ignore_case;
 
-/// `BaseItem.SupportedImageExtensions`, in preference order.
-const EXTENSIONS: [&str; 7] = [".png", ".jpg", ".jpeg", ".webp", ".tbn", ".gif", ".svg"];
 /// Primary image names by item kind, in order.
 const COMMON_NAMES: [&str; 4] = ["poster", "folder", "cover", "default"];
 const MUSIC_NAMES: [&str; 6] = ["folder", "poster", "cover", "jacket", "default", "albumart"];
@@ -174,7 +173,11 @@ fn image_entries(entries: &[FolderEntry], with_directories: bool) -> Vec<&Folder
             .path
             .extension()
             .map(|extension| format!(".{}", extension.to_string_lossy()));
-        extension.and_then(|extension| EXTENSIONS.iter().position(|known| *known == extension))
+        extension.and_then(|extension| {
+            IMAGE_EXTENSIONS
+                .iter()
+                .position(|known| *known == extension)
+        })
     });
     files
 }
@@ -183,7 +186,7 @@ fn image_entries(entries: &[FolderEntry], with_directories: bool) -> Vec<&Folder
 /// ignoring case.
 fn extension_index(path: &Path) -> Option<usize> {
     let extension = format!(".{}", path.extension()?.to_string_lossy());
-    EXTENSIONS
+    IMAGE_EXTENSIONS
         .iter()
         .position(|known| ordinal_ignore_case::eq(known, &extension))
 }

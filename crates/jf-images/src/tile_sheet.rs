@@ -2,12 +2,9 @@
 //! trickplay serves them (Jellyfin's `tile` filter: row-major cells, the
 //! sheet always full size, cells without a thumbnail black).
 
-use image::ExtendedColorType;
-use image::ImageEncoder;
-use image::codecs::jpeg::JpegEncoder;
-
 use crate::ImageSize;
 use crate::ProcessError;
+use crate::rgb_jpeg;
 
 /// A sheet being filled, RGB.
 #[derive(Debug, Clone)]
@@ -63,16 +60,11 @@ impl TileSheet {
     /// # Errors
     /// The encoder fails.
     pub fn to_jpeg(&self, quality: u8) -> Result<Vec<u8>, ProcessError> {
-        let mut bytes = Vec::new();
-        JpegEncoder::new_with_quality(&mut bytes, quality.clamp(1, 100))
-            .write_image(
-                &self.pixels,
-                self.tile.width * self.columns,
-                self.tile.height * self.rows,
-                ExtendedColorType::Rgb8,
-            )
-            .map_err(|_| ProcessError::Encode)?;
-        Ok(bytes)
+        let size = ImageSize {
+            width: self.tile.width * self.columns,
+            height: self.tile.height * self.rows,
+        };
+        rgb_jpeg::encode(size, &self.pixels, quality)
     }
 }
 

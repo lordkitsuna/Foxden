@@ -1,7 +1,8 @@
-//! Trickplay data made from a video's file, dropped when the file
-//! changes (Jellyfin's `ExternalDataManager.DeleteExternalItemDataAsync`,
-//! run when a refresh finds a new write time: both trickplay folders and
-//! the rows) or the item goes (`LibraryManager`'s internal metadata
+//! Trickplay sets and chapter pictures made from a video's file, dropped
+//! when the file changes (Jellyfin's
+//! `ExternalDataManager.DeleteExternalItemDataAsync`, run when a refresh
+//! finds a new write time: both trickplay folders, the chapters folder and
+//! their rows) or the item goes (`LibraryManager`'s internal metadata
 //! paths: the data folder's trickplay folder; the rows go by cascade).
 
 use std::io;
@@ -15,8 +16,8 @@ use jf_db::Database;
 use crate::LibraryError;
 use crate::build::ScannedItem;
 
-/// Drops the trickplay sets of the videos in `items` whose files changed;
-/// `data_dir` is the program data folder.
+/// Drops the trickplay sets and chapter pictures of the videos in `items`
+/// whose files changed; `data_dir` is the program data folder.
 ///
 /// # Errors
 /// The database fails.
@@ -26,6 +27,7 @@ pub async fn prune_changed(
     items: &[ScannedItem],
 ) -> Result<(), LibraryError> {
     let data = ServerPaths::internal_data_dir_of(data_dir);
+    let metadata = ServerPaths::metadata_dir_of(data_dir);
     for scanned in items {
         if !scanned.file_changed {
             continue;
@@ -44,16 +46,21 @@ pub async fn prune_changed(
             ))
             .await;
         }
+        remove_folder(&ServerPaths::chapter_images_dir(&metadata, item.id)).await;
         database.trickplay().delete_item(item.id).await?;
+        database.items().clear_chapter_images(item.id).await?;
     }
     Ok(())
 }
 
-/// Removes the data folder's trickplay folders of the items `gone`.
+/// Removes the data folder's trickplay folders and the chapter pictures
+/// of the items `gone`.
 pub async fn remove_gone(data_dir: &Path, gone: &[ItemId]) {
     let data = ServerPaths::internal_data_dir_of(data_dir);
+    let metadata = ServerPaths::metadata_dir_of(data_dir);
     for id in gone {
         remove_folder(&jf_core::trickplay_data_dir(&data, *id)).await;
+        remove_folder(&ServerPaths::chapter_images_dir(&metadata, *id)).await;
     }
 }
 

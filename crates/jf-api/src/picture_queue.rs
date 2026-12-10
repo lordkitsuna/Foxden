@@ -1,7 +1,8 @@
-//! `TrickplayQueue`: videos whose trickplay sets are brought up to date
-//! outside the scheduled task, as Jellyfin's `TrickplayProvider` does
-//! during scans and refreshes (only in libraries with
-//! `ExtractTrickplayImagesDuringLibraryScan`). Scans and refreshes queue
+//! `PictureQueue`: videos whose trickplay sets and chapter pictures are
+//! brought up to date outside the scheduled tasks, as Jellyfin's
+//! `TrickplayProvider` and probe do during scans and refreshes (made only
+//! in libraries with `ExtractTrickplayImagesDuringLibraryScan` and
+//! `ExtractChapterImagesDuringLibraryScan`). Scans and refreshes queue
 //! the videos they touched and go on (Jellyfin's `NonBlocking`; the
 //! `Blocking` behaviour is not followed: a scan never waits); one worker
 //! makes them, one video at a time with the task (the queue's lock).
@@ -15,6 +16,8 @@ use tokio::sync::MutexGuard;
 use tokio::sync::mpsc;
 
 use crate::AppState;
+use crate::chapter_image_refresh;
+use crate::chapter_image_refresh::Extraction;
 use crate::trickplay_refresh;
 use crate::trickplay_refresh::RefreshMode;
 
@@ -28,7 +31,7 @@ struct QueuedRefresh {
 
 /// The queue and the lock that makes one video at a time.
 #[derive(Debug)]
-pub struct TrickplayQueue {
+pub struct PictureQueue {
     lock: tokio::sync::Mutex<()>,
     /// The requests queued and not yet started (a request already
     /// waiting is not queued twice).
@@ -37,7 +40,7 @@ pub struct TrickplayQueue {
     receiver: Mutex<Option<mpsc::UnboundedReceiver<QueuedRefresh>>>,
 }
 
-impl Default for TrickplayQueue {
+impl Default for PictureQueue {
     fn default() -> Self {
         let (sender, receiver) = mpsc::unbounded_channel();
         Self {
@@ -49,7 +52,7 @@ impl Default for TrickplayQueue {
     }
 }
 
-impl TrickplayQueue {
+impl PictureQueue {
     /// An empty queue.
     #[must_use]
     pub fn new() -> Self {
@@ -78,9 +81,9 @@ impl TrickplayQueue {
 
 /// Works through the queue until the server stops (once: a second call
 /// returns at once). Run it as its own task: a video takes a while.
-pub async fn run_trickplay_queue(state: &AppState) {
+pub async fn run_picture_queue(state: &AppState) {
     let receiver = state
-        .trickplay
+        .pictures
         .receiver
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -90,22 +93,19 @@ pub async fn run_trickplay_queue(state: &AppState) {
     };
     while let Some(request) = receiver.recv().await {
         state
-            .trickplay
+            .pictures
             .pending
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .remove(&request);
         if let Err(error) = refresh_root(state, request).await {
-            tracing::error!(root = %request.root.as_uuid(), %error, "Error creating trickplay files");
+            tracing::error!(root = %request.root.as_uuid(), %error, "Error refreshing pictures");
         }
     }
 }
 
 /// Brings the videos of one request up to date.
-async fn refresh_root(
-    state: &AppState,
-    request: QueuedRefresh,
-) -> Result<(), trickplay_refresh::TrickplayRefreshError> {
+async fn refresh_root(state: &AppState, request: QueuedRefresh) -> Result<(), jf_db::Error> {
     let videos = state
         .database
         .trickplay()
@@ -115,17 +115,27 @@ async fn refresh_root(
         let Some(library_id) = video.library_id else {
             continue;
         };
-        let during_scans = state
-            .database
-            .libraries()
-            .get(library_id)
-            .await?
-            .is_some_and(|library| library.options.extract_trickplay_images_during_library_scan);
-        if !during_scans {
+        let Some(library) = state.database.libraries().get(library_id).await? else {
             continue;
-        }
-        if let Err(error) = trickplay_refresh::refresh(state, &video, request.mode).await {
+        };
+        let options = &library.options;
+        if options.extract_trickplay_images_during_library_scan
+            && let Err(error) = trickplay_refresh::refresh(state, &video, request.mode).await
+        {
             tracing::error!(path = %video.path, %error, "Error creating trickplay files");
+        }
+        // As Jellyfin's probe: pictures found are linked on every refresh,
+        // taken only where the library extracts during scans.
+        let extraction = if options.extract_chapter_images_during_library_scan {
+            Extraction::Allowed
+        } else {
+            Extraction::Skipped
+        };
+        let Some(item) = state.database.items().get(video.id).await? else {
+            continue;
+        };
+        if let Err(error) = chapter_image_refresh::refresh(state, &item, extraction).await {
+            tracing::error!(path = %video.path, %error, "Error refreshing chapter images");
         }
     }
     Ok(())

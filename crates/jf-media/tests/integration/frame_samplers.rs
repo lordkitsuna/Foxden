@@ -231,7 +231,7 @@ mod gpu {
 /// Generates `gpu_h264_aac.mp4`'s sets (320x240; 1 s apart, 2x2 sheets,
 /// widths 128 and 400) with `backends`.
 fn generate_with(
-    backends: &jf_media::trickplay_generator::TrickplayBackends,
+    backends: &jf_media::sampler_backends::SamplerBackends,
 ) -> Vec<jf_media::trickplay_generator::GeneratedSet> {
     use jf_media::trickplay_generator::TrickplayRequest;
     use jf_media::trickplay_sheets::SheetLayout;
@@ -277,7 +277,7 @@ fn ffmpeg_generates_sets() {
         eprintln!("jellyfin-ffmpeg not found");
         return;
     };
-    let backends = jf_media::trickplay_generator::TrickplayBackends {
+    let backends = jf_media::sampler_backends::SamplerBackends {
         ffmpeg: Some(ffmpeg),
         ..Default::default()
     };
@@ -295,9 +295,76 @@ fn the_gpu_generates_sets() {
         return;
     }
     // No ffmpeg: a GPU failure fails the test.
-    let backends = jf_media::trickplay_generator::TrickplayBackends {
+    let backends = jf_media::sampler_backends::SamplerBackends {
         gpu: Some(Arc::new(SharedGpu::new())),
         ..Default::default()
     };
     assert_sets(&generate_with(&backends));
+}
+
+/// Takes `gpu_h264_aac.mp4`'s pictures at 0, 2 and 1 seconds with
+/// `backends`.
+fn chapter_pictures_with(
+    backends: &jf_media::sampler_backends::SamplerBackends,
+) -> jf_media::chapter_pictures::ChapterPictures {
+    use jf_media::chapter_pictures::ChapterPictureRequest;
+
+    let second = 10_000_000;
+    let request = ChapterPictureRequest {
+        path: clip("gpu_h264_aac.mp4").path,
+        stream: 0,
+        times: vec![0, 2 * second, second],
+        jpeg_quality: 90,
+    };
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("a runtime")
+        .block_on(jf_media::chapter_pictures::extract(&request, backends))
+        .expect("extracts")
+}
+
+/// A full-size JPEG for every time.
+fn assert_chapter_pictures(pictures: &jf_media::chapter_pictures::ChapterPictures) {
+    assert_eq!(pictures.len(), 3, "one per time");
+    for picture in pictures {
+        let picture = picture.as_ref().expect("a picture");
+        let decoded = image::load_from_memory(picture).expect("a JPEG");
+        assert_eq!(
+            (decoded.width(), decoded.height()),
+            (320, 240),
+            "the video's size"
+        );
+    }
+}
+
+#[test]
+fn ffmpeg_takes_chapter_pictures() {
+    let Some(ffmpeg) = ffmpeg() else {
+        eprintln!("jellyfin-ffmpeg not found");
+        return;
+    };
+    let backends = jf_media::sampler_backends::SamplerBackends {
+        ffmpeg: Some(ffmpeg),
+        ..Default::default()
+    };
+    assert_chapter_pictures(&chapter_pictures_with(&backends));
+}
+
+#[cfg(feature = "gpu")]
+#[test]
+fn the_gpu_takes_chapter_pictures() {
+    use std::sync::Arc;
+
+    use jf_media::shared_gpu::SharedGpu;
+
+    if gpu::video_device().is_none() {
+        return;
+    }
+    // No ffmpeg: a GPU failure fails the test.
+    let backends = jf_media::sampler_backends::SamplerBackends {
+        gpu: Some(Arc::new(SharedGpu::new())),
+        ..Default::default()
+    };
+    assert_chapter_pictures(&chapter_pictures_with(&backends));
 }

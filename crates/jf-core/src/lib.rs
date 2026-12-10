@@ -101,6 +101,7 @@ pub use item::SeriesData;
 pub use item_id::ItemId;
 pub use item_id::PathCase;
 pub use item_id::md5_guid;
+pub use item_image::IMAGE_EXTENSIONS;
 pub use item_image::ItemImage;
 pub use item_keys::SeriesGrouping;
 pub use item_keys::SongKey;

@@ -17,11 +17,12 @@ use jf_core::TrickplayInfo;
 use jf_core::TrickplayLocation;
 use jf_db::TrickplayVideo;
 use jf_images::ImageFacts;
+use jf_media::file_position;
 #[cfg(feature = "gpu")]
 use jf_media::gpu_backend::GpuAvailability;
+use jf_media::sampler_backends::SamplerBackends;
+use jf_media::sampling_error::SamplingError;
 use jf_media::trickplay_generator;
-use jf_media::trickplay_generator::TrickplayBackends;
-use jf_media::trickplay_generator::TrickplayError;
 use jf_media::trickplay_generator::TrickplayRequest;
 use jf_media::trickplay_sheets::SheetLayout;
 use jf_model::generated::objects::TrickplayOptions;
@@ -41,7 +42,7 @@ pub enum TrickplayRefreshError {
     #[error(transparent)]
     Database(#[from] jf_db::Error),
     #[error(transparent)]
-    Generate(#[from] TrickplayError),
+    Generate(#[from] SamplingError),
     #[error("cannot write the sheets: {0}")]
     Write(#[from] io::Error),
 }
@@ -67,7 +68,12 @@ pub async fn refresh(
     let replace = mode == RefreshMode::Replace;
     let options = state.config.server().trickplay_options.clone();
     let interval = options.interval.max(MIN_INTERVAL);
-    let Some(Eligible { library, stream }) = eligible(state, video, interval).await? else {
+    let Some(Eligible {
+        library,
+        stream,
+        file_stream,
+    }) = eligible(state, video, interval).await?
+    else {
         return Ok(());
     };
     let media_path = Path::new(&video.path);
@@ -80,7 +86,7 @@ pub async fn refresh(
         location,
     );
     let repository = state.database.trickplay();
-    let _one_at_a_time = state.trickplay.lock().await;
+    let _one_at_a_time = state.pictures.lock().await;
     if !library.options.enable_trickplay_image_extraction || replace {
         remove_folder(&directory).await;
         repository.delete_item(video.id).await?;
@@ -103,7 +109,7 @@ pub async fn refresh(
     let missing = missing_widths(state, video, &directory, &options, video_width, replace).await?;
     if !missing.is_empty() {
         let layout = layout(&options, interval);
-        make(state, video, &stream, &directory, missing, layout).await?;
+        make(state, video, file_stream, &directory, missing, layout).await?;
     }
     prune(state, video, &directory).await?;
     Ok(())
@@ -150,6 +156,9 @@ struct Eligible {
     library: Library,
     /// Its video stream.
     stream: MediaStream,
+    /// That stream's position in the file (the stored numbering counts
+    /// sidecar streams first).
+    file_stream: usize,
 }
 
 /// The video's library and stream, when it can have trickplay
@@ -170,28 +179,37 @@ async fn eligible(
         return Ok(None);
     };
     let media = state.database.items().media_of(&[video.id]).await?;
-    let stream = media.get(&video.id).and_then(|media| {
-        media
-            .streams
-            .iter()
-            .find(|stream| stream.kind == MediaStreamType::Video)
-            .cloned()
-    });
-    Ok(stream.map(|stream| Eligible { library, stream }))
+    let Some(streams) = media.get(&video.id).map(|media| media.streams.as_slice()) else {
+        return Ok(None);
+    };
+    let Some(stream) = streams
+        .iter()
+        .find(|stream| stream.kind == MediaStreamType::Video)
+    else {
+        return Ok(None);
+    };
+    let Some(file_stream) = file_position::file_position(streams, stream.index) else {
+        return Ok(None);
+    };
+    Ok(Some(Eligible {
+        library,
+        stream: stream.clone(),
+        file_stream,
+    }))
 }
 
 /// Makes the sets of `widths` and stores them.
 async fn make(
     state: &AppState,
     video: &TrickplayVideo,
-    stream: &MediaStream,
+    file_stream: usize,
     directory: &Path,
     widths: Vec<i32>,
     layout: SheetLayout,
 ) -> Result<(), TrickplayRefreshError> {
     let request = TrickplayRequest {
         path: PathBuf::from(&video.path),
-        stream: usize::try_from(stream.index).unwrap_or(0),
+        stream: file_stream,
         widths,
         layout,
     };
@@ -214,9 +232,9 @@ async fn make(
 }
 
 /// How pictures are made on this server.
-fn backends(state: &AppState) -> TrickplayBackends {
+pub(crate) fn backends(state: &AppState) -> SamplerBackends {
     let found = state.ffmpeg.as_ref();
-    TrickplayBackends {
+    SamplerBackends {
         #[cfg(feature = "gpu")]
         gpu: matches!(state.gpu, GpuAvailability::Found(_))
             .then(|| std::sync::Arc::clone(&state.gpu_device)),
@@ -373,7 +391,7 @@ pub async fn move_sets(
     if !library.options.enable_trickplay_image_extraction {
         return Ok(());
     }
-    let _one_at_a_time = state.trickplay.lock().await;
+    let _one_at_a_time = state.pictures.lock().await;
     let (from, to) = if library.options.save_trickplay_with_media {
         (TrickplayLocation::DataFolder, TrickplayLocation::WithMedia)
     } else {

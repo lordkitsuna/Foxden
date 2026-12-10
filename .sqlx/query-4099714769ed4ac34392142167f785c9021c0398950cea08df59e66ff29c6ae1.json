@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE chapters SET image_path = NULL, image_date_modified = NULL\n             WHERE item_id = $1 AND image_path IS NOT NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4099714769ed4ac34392142167f785c9021c0398950cea08df59e66ff29c6ae1"
+}

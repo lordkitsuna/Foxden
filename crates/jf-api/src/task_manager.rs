@@ -22,13 +22,13 @@ use crate::AppState;
 use crate::activity_entries;
 use crate::activity_log;
 use crate::periodic_subscribers::Delivery;
+use crate::picture_queue;
 use crate::scheduled_task::ScheduledTask;
 use crate::scheduled_task::TaskContext;
 use crate::scheduled_task::TaskFailure;
 use crate::session_events;
 use crate::task_trigger::TaskTrigger;
 use crate::task_worker::TaskWorker;
-use crate::trickplay_queue;
 use crate::web_socket_connection;
 
 /// `TaskOptions`.
@@ -161,15 +161,15 @@ pub async fn run_scheduled_tasks(state: AppState, shutdown: CancellationToken) {
     for worker in state.tasks.workers() {
         state.tasks.start_triggers(&state, worker, true);
     }
-    let trickplay = {
+    let pictures = {
         let state = state.clone();
-        tokio::spawn(async move { trickplay_queue::run_trickplay_queue(&state).await })
+        tokio::spawn(async move { picture_queue::run_picture_queue(&state).await })
     };
     tokio::select! {
         () = shutdown.cancelled() => {}
         () = run_post_scan_tasks(&state) => {}
     }
-    trickplay.abort();
+    pictures.abort();
     for worker in state.tasks.workers() {
         worker.replace_timers(Vec::new());
         worker.cancel();

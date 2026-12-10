@@ -27,6 +27,7 @@ use jf_core::ItemImage;
 use jf_core::MediaInfo;
 use jf_core::MediaStreamType;
 use jf_core::MediaType;
+use jf_core::ServerPaths;
 use jf_db::ItemKeyframes;
 use jf_db::ItemMedia;
 use jf_probe::ProbeResult;
@@ -289,7 +290,7 @@ async fn find_sidecars(items: &[ScannedItem], metadata_dir: &Path) -> HashMap<us
         let Some(folder) = Path::new(&path).parent().map(Path::to_path_buf) else {
             continue;
         };
-        let metadata = sidecar_streams::internal_metadata_folder(metadata_dir, item.id);
+        let metadata = ServerPaths::item_metadata_dir(metadata_dir, item.id);
         let hidden = item
             .file
             .as_ref()

@@ -6,6 +6,9 @@ use chrono::Utc;
 use crate::ImageSource;
 use crate::ImageType;
 
+/// `BaseItem.SupportedImageExtensions`, in preference order.
+pub const IMAGE_EXTENSIONS: [&str; 7] = [".png", ".jpg", ".jpeg", ".webp", ".tbn", ".gif", ".svg"];
+
 /// An image file of an item; images of one kind are in order (backdrops
 /// 0, 1, ...).
 #[derive(Debug, Clone, PartialEq, Eq)]

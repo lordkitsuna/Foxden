@@ -5356,3 +5356,19 @@ commit hashes here; `git log --oneline` has them.
   `ImageTag` (Jellyfin's tag: the MD5 of the item's path and the
   picture's ticks); `/Items/{id}/Images/Chapter/{index}` serves the
   chapter's picture from its row.
+
+## P19.1d2: chapter picture extraction
+
+- jf-media `chapter_pictures` (one picture per chapter time from the
+  trickplay samplers, display size, JPEG as each comes; GPU then
+  ffmpeg). `SamplerBackends` and `SamplingError` moved out of
+  `trickplay_generator` to be shared; jf-images `rgb_jpeg::encode`.
+- jf-api `chapter_image_refresh` (`RefreshChapterImages`: eligibility,
+  average gap, run time stop, links to pictures on disk, extraction,
+  dead pictures deleted), `ChapterImagesTask` ("Extract Chapter Images",
+  daily 2:00, at most 4 h, `chapter-failures.txt`), and the
+  `PictureQueue` (renamed from `TrickplayQueue`) refreshing chapter
+  pictures of scanned videos.
+- jf-library: a changed file loses its chapter pictures too.
+- jf-core: `ServerPaths::item_metadata_dir` (three copies replaced),
+  `metadata_dir_of`, `IMAGE_EXTENSIONS`.

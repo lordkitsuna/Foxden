@@ -10,6 +10,7 @@ mod authorization;
 mod backup_routes;
 mod burn_in;
 mod by_name_routes;
+mod chapter_images;
 mod collection_routes;
 mod common;
 mod compatible_audio_track;
