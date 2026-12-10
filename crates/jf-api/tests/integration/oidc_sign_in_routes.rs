@@ -180,3 +180,84 @@ async fn another_browser_or_a_bad_start_is_refused(pool: PgPool) {
     let (status, _) = anonymous(&f, Method::POST, &unknown, Some(&start)).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
+
+#[jf_test_database::test]
+async fn a_user_links_and_unlinks_their_own_account(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    let served = identity_provider().await;
+    let provider = add_provider(&f, "Oidc", true, oidc_settings(&served)).await;
+    served.sign_in_as("s-erin", &json!({"preferred_username": "not-erin"}));
+    let link = format!("/rs/SignIn/Oidc/{provider}/Link");
+    // Erin has no password: an empty one is hers.
+    let start = json!({"ReturnTo": "/web/settings/sign-in", "Password": ""});
+
+    let (status, _) = anonymous(&f, Method::POST, &link, Some(&start)).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED, "signed in only");
+    let wrong = json!({"ReturnTo": "/web/settings/sign-in", "Password": "guess"});
+    let (status, _) = common::post(&f, "erin-token", &link, &wrong).await;
+    assert_eq!(
+        status,
+        StatusCode::FORBIDDEN,
+        "the current password is needed"
+    );
+    let begin = || async {
+        let (status, started) = common::post(&f, "erin-token", &link, &start).await;
+        assert_eq!(status, StatusCode::OK, "{started}");
+        let started: Value = serde_json::from_str(&started).expect("JSON");
+        let url = started["Url"].as_str().expect("url");
+        assert!(url.contains("prompt=login"), "a fresh sign-in: {url}");
+        let back = Url::parse(&served.approve(url).expect("approved")).expect("callback");
+        finish_body(&back, started["Binding"].as_str().expect("binding"))
+    };
+
+    // Finished in another user's request (or none): refused.
+    let carried = begin().await;
+    let (status, _) = common::post(&f, "admin-token", "/rs/SignIn/Oidc/Finish", &carried).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let carried = begin().await;
+    let (status, _) = anonymous(&f, Method::POST, "/rs/SignIn/Oidc/Finish", Some(&carried)).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    let own = begin().await;
+    let (status, linked) = common::post(&f, "erin-token", "/rs/SignIn/Oidc/Finish", &own).await;
+    assert_eq!(status, StatusCode::OK, "{linked}");
+    let linked: Value = serde_json::from_str(&linked).expect("JSON");
+    assert_eq!(
+        linked,
+        json!({"Linked": true, "ReturnTo": "/web/settings/sign-in"})
+    );
+    let (status, identities) = common::get(&f, "erin-token", "/rs/SignIn/Identities").await;
+    assert_eq!(status, StatusCode::OK);
+    let identities: Value = serde_json::from_str(&identities).expect("JSON");
+    assert_eq!(identities[0]["ProviderId"], provider.as_str());
+    assert_eq!(identities[0]["Subject"], "s-erin");
+    assert_eq!(identities[0]["KeepsPassword"], false);
+    assert_eq!(identities.as_array().map(Vec::len), Some(1));
+
+    // The link signs her in as erin, not as a new "not-erin".
+    let (back, binding) = approved(&f, &served, &provider).await;
+    let body = finish_body(&back, &binding);
+    let (status, session) =
+        anonymous(&f, Method::POST, "/rs/SignIn/Oidc/Finish", Some(&body)).await;
+    assert_eq!(status, StatusCode::OK, "{session}");
+    assert_eq!(session["User"]["Name"], "erin");
+
+    let (status, _) = common::send(&f, Method::DELETE, "erin-token", &link, None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, _) = common::send(&f, Method::DELETE, "erin-token", &link, None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[jf_test_database::test]
+async fn an_administrator_tests_an_oidc_provider(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    let served = identity_provider().await;
+    let provider = add_provider(&f, "Oidc", false, oidc_settings(&served)).await;
+    let uri = format!("/rs/AuthProviders/{provider}/Test");
+    let (status, tested) = common::post(&f, "admin-token", &uri, &json!({})).await;
+    assert_eq!(status, StatusCode::OK, "{tested}");
+    let tested: Value = serde_json::from_str(&tested).expect("JSON");
+    assert_eq!(tested["Success"], true, "{tested}");
+    assert_eq!(tested["Provider"]["Issuer"], served.issuer.as_str());
+    assert_eq!(tested["Provider"]["KeyCount"], 2);
+}

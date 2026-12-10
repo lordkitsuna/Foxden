@@ -46,6 +46,7 @@ use crate::quick_connect_page;
 use crate::search_page;
 use crate::server_settings_page;
 use crate::sign_in_page;
+use crate::sign_in_settings_page;
 use crate::tasks_page;
 use crate::user_data_change;
 use crate::user_edit_page;
@@ -162,6 +163,18 @@ fn personal_routes() -> Router<WebState> {
         .route(
             &format!("{ROOT}/settings/playback"),
             routing::get(user_settings_page::show_playback).post(user_settings_page::save_playback),
+        )
+        .route(
+            &format!("{ROOT}/settings/sign-in"),
+            routing::get(sign_in_settings_page::show),
+        )
+        .route(
+            &format!("{ROOT}/settings/sign-in/{{providerId}}/link"),
+            routing::post(sign_in_settings_page::link),
+        )
+        .route(
+            &format!("{ROOT}/settings/sign-in/{{providerId}}/unlink"),
+            routing::post(sign_in_settings_page::unlink),
         )
         .route(
             &format!("{ROOT}/settings/subtitles"),

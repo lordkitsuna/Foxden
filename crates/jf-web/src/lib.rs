@@ -196,6 +196,8 @@ mod shell_data;
 #[cfg(feature = "ssr")]
 mod sign_in_page;
 #[cfg(feature = "ssr")]
+mod sign_in_settings_page;
+#[cfg(feature = "ssr")]
 mod sign_in_tab;
 #[cfg(feature = "ssr")]
 mod song_table;

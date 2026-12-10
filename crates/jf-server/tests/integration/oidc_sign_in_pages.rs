@@ -16,7 +16,10 @@ use sqlx::PgPool;
 use crate::web_pages::Fixture;
 use crate::web_pages::fixture;
 use crate::web_pages::location;
+use crate::web_pages::page_text;
 use crate::web_pages::send;
+use crate::web_pages::send_from;
+use crate::web_pages::sign_in_erin;
 use crate::web_pages::text;
 
 const ORIGIN: &str = "http://media.example";
@@ -137,4 +140,67 @@ async fn a_provider_error_shows_the_sign_in_page(pool: PgPool) {
     let unknown = format!("{ORIGIN}/web/login/oidc/{}", uuid::Uuid::new_v4().simple());
     let page = text(send(&f, "POST", &unknown, None, Some("next=")).await).await;
     assert!(page.contains("The sign-in was refused"), "{page}");
+}
+
+#[jf_test_database::test]
+async fn a_user_links_their_account_from_their_settings(pool: PgPool) {
+    let f = fixture(pool).await;
+    let (served, id) = provider(&f).await;
+    let erin = sign_in_erin(&f).await;
+    let page = "/web/settings/sign-in";
+    let shown = page_text(&f, &erin, page).await;
+    assert!(shown.contains("Company SSO"), "{shown}");
+    let link = format!("{ORIGIN}{page}/{id}/link");
+    assert!(
+        shown.contains(&format!(r#"action="web/settings/sign-in/{id}/link""#)),
+        "{shown}"
+    );
+
+    let forged = send_from(
+        &f,
+        "POST",
+        &link,
+        Some(&erin),
+        Some("password=secret"),
+        "cross-site",
+    )
+    .await;
+    assert_eq!(forged.status(), StatusCode::FORBIDDEN);
+
+    served.sign_in_as("s-erin", &json!({"preferred_username": "someone"}));
+    let wrong = send(&f, "POST", &link, Some(&erin), Some("password=guess")).await;
+    assert_eq!(location(&wrong), "/web/settings/sign-in?done=password");
+    let started = send(&f, "POST", &link, Some(&erin), Some("password=secret")).await;
+    assert_eq!(started.status(), StatusCode::SEE_OTHER);
+    let cookies = set_cookies(&started);
+    assert!(
+        cookies.contains(&"jf_oidc_link=1".to_owned()),
+        "{cookies:?}"
+    );
+    let binding = cookies
+        .into_iter()
+        .find(|cookie| cookie.starts_with("jf_oidc="))
+        .expect("binding");
+    let back = served.approve(location(&started)).expect("approved");
+    let path = back.strip_prefix(ORIGIN).expect("our callback");
+    let cookie = format!("{erin}; {binding}");
+    let linked = send(&f, "GET", path, Some(&cookie), None).await;
+    assert_eq!(linked.status(), StatusCode::SEE_OTHER);
+    assert_eq!(location(&linked), "/web/settings/sign-in?done=linked");
+    let shown = page_text(&f, &erin, "/web/settings/sign-in?done=linked").await;
+    assert!(shown.contains("Your account is linked."), "{shown}");
+    assert!(shown.contains("<code>s-erin</code>"), "{shown}");
+    assert!(
+        shown.contains(&format!(r#"action="web/settings/sign-in/{id}/unlink""#)),
+        "{shown}"
+    );
+
+    let unlink = format!("{page}/{id}/unlink");
+    let unlinked = send(&f, "POST", &unlink, Some(&erin), None).await;
+    assert_eq!(location(&unlinked), "/web/settings/sign-in?done=unlinked");
+    let shown = page_text(&f, &erin, page).await;
+    assert!(
+        shown.contains(&format!(r#"action="web/settings/sign-in/{id}/link""#)),
+        "{shown}"
+    );
 }

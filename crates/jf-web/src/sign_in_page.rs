@@ -84,6 +84,17 @@ struct TestResult {
     success: bool,
     message: String,
     entry: Option<TestEntry>,
+    #[serde(default)]
+    provider: Option<TestProvider>,
+}
+
+/// What an OpenID Connect provider's test found.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct TestProvider {
+    issuer: String,
+    key_count: usize,
+    has_userinfo: bool,
 }
 
 /// An entry a test found.
@@ -446,9 +457,15 @@ pub async fn show_new(
     Ok(render_provider(&state, &caller, shell, editing, None))
 }
 
+/// Whether provider kind `kind` (as the server writes it, any case) is
+/// LDAP; the other kind is OpenID Connect.
+fn is_ldap(kind: &str) -> bool {
+    kind.eq_ignore_ascii_case("ldap")
+}
+
 /// The defaults of a new provider's settings, as the server fills them.
 fn new_settings(kind: &str) -> Value {
-    if kind.eq_ignore_ascii_case("ldap") {
+    if is_ldap(kind) {
         serde_json::json!({
             "UserFilter": "(uid={username})",
             "UsernameAttribute": "uid",
@@ -473,7 +490,7 @@ fn render_provider(
     let text = caller.translations();
     let title = match (&editing.id, &editing.title) {
         (Some(_), title) => title.clone(),
-        (None, _) if editing.kind.eq_ignore_ascii_case("ldap") => text.get("RsAddLdap").to_owned(),
+        (None, _) if is_ldap(&editing.kind) => text.get("RsAddLdap").to_owned(),
         (None, _) => text.get("RsAddOidc").to_owned(),
     };
     let content = move || {
@@ -481,7 +498,7 @@ fn render_provider(
         let test = editing
             .id
             .is_some()
-            .then(|| test_form(&editing.action(), text));
+            .then(|| test_form(&editing.action(), is_ldap(&editing.kind), text));
         let form = provider_form(&editing, text);
         view! {
             {notice}
@@ -529,6 +546,21 @@ fn test_view(result: TestResult, text: Translations) -> impl IntoView + use<> {
         }
         .into_any();
     }
+    if let Some(provider) = result.provider {
+        let userinfo = text.get(if provider.has_userinfo {
+            "RsUserinfoYes"
+        } else {
+            "RsUserinfoNo"
+        });
+        return view! {
+            <dl class="settings-hint test-entry" role="status">
+                <dt>{text.get("RsOidcIssuer")}</dt><dd><code>{provider.issuer}</code></dd>
+                <dt>{text.get("RsSigningKeys")}</dt><dd>{provider.key_count}</dd>
+                <dt>{text.get("RsUserinfo")}</dt><dd>{userinfo}</dd>
+            </dl>
+        }
+        .into_any();
+    }
     let Some(entry) = result.entry else {
         return view! { <p class="settings-hint" role="status">{text.get("RsTestConnected")}</p> }
             .into_any();
@@ -556,7 +588,7 @@ fn provider_form(editing: &Editing, text: Translations) -> impl IntoView + use<>
     for field in fields {
         inputs.push(setting_input(field, editing.settings.get(field.key), text));
     }
-    let secret_label = if editing.kind.eq_ignore_ascii_case("ldap") {
+    let secret_label = if is_ldap(&editing.kind) {
         "RsLdapBindPassword"
     } else {
         "RsOidcClientSecret"
@@ -637,16 +669,26 @@ fn setting_input(field: &'static Field, value: Option<&Value>, text: Translation
     }
 }
 
-/// Testing the saved settings: the connection, or a name looked up.
-fn test_form(action: &str, text: Translations) -> impl IntoView + use<> {
-    view! {
-        <form class="settings-form config-form" method="post" action=action.to_owned() data-in-place="">
-            <h2>{text.get("RsTest")}</h2>
-            <p class="settings-hint">{text.get("RsTestHint")}</p>
+/// Testing the saved settings: the connection, or (LDAP) a name looked up.
+fn test_form(action: &str, is_ldap: bool, text: Translations) -> impl IntoView + use<> {
+    let hint = text.get(if is_ldap {
+        "RsTestHint"
+    } else {
+        "RsTestOidcHint"
+    });
+    let username = is_ldap.then(|| {
+        view! {
             <label class="settings-field">
                 {text.get("LabelUsername")}
                 <input class="text-field" type="text" name="username" maxlength="512" autocomplete="off"/>
             </label>
+        }
+    });
+    view! {
+        <form class="settings-form config-form" method="post" action=action.to_owned() data-in-place="">
+            <h2>{text.get("RsTest")}</h2>
+            <p class="settings-hint">{hint}</p>
+            {username}
             <button class="button secondary" type="submit" name="test" value="true">{text.get("RsTest")}</button>
         </form>
     }

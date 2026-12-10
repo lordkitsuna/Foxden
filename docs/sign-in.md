@@ -68,7 +68,10 @@ Dashboard, Sign-in providers (`/web/dashboard/signin`) lists the
 providers with Edit, Enable or Disable and Delete, and adds an LDAP
 directory or an OpenID Connect provider. A provider's page edits its
 settings and secret (never shown; left blank it is kept, or removed
-with its box) and tests the saved settings. A user's page has a Sign-in
+with its box) and tests the saved settings: for LDAP the connection or
+a name looked up; for OpenID Connect the discovery document and keys,
+fetched afresh (the issuer, the number of keys and whether there is a
+userinfo endpoint are shown). A user's page has a Sign-in
 tab: the identities they are linked to, each unlinked with the local
 password they get (also offered for a provider the user signs in
 through without an identity, such as a deleted one), and a form
@@ -194,7 +197,8 @@ The server (jf-auth `OidcClient`, `start_oidc_sign_in`,
    `sub` must match; it adds claims, never replaces the token's).
 5. `AllowedGroup` is checked against the groups claim (names compared
    exactly); the person is the provider's `sub`: the user linked to
-   it; else, when no user has the claimed name, a new user with
+   it (whichever provider keeps that user's password: a link is
+   enough); else, when no user has the claimed name, a new user with
    `CreateUsers`; else refused. Unlike LDAP, a claimed name never links
    an existing user, not even one an administrator gave the provider:
    `preferred_username` is often the person's to change (OpenID Connect
@@ -240,3 +244,42 @@ device id cookie, then sends the browser on. The provider returns to
 password sign-in does and forgets `jf_oidc`. A provider error, a missing
 cookie or a refusal shows the sign-in page with a message.
 
+### Linking one's own account
+
+A signed-in user links their account to an OpenID Connect identity by
+signing in at the provider once, and keeps their password: either way
+signs them in afterwards.
+
+- `POST /rs/SignIn/Oidc/{providerId}/Link` with `ReturnTo` and
+  `Password` (signed in): as `Start`. The password must be the caller's
+  current one, checked as a sign-in is (throttled, logged): 403
+  otherwise, so a stolen session token cannot add a lasting way in. A
+  user whose password an OIDC provider keeps has none to give: an
+  administrator links them. The sign-in under way remembers the user,
+  and asks the provider for `prompt=login`, so the person signs in
+  there now rather than riding a provider session someone else left in
+  the browser.
+- `POST /rs/SignIn/Oidc/Finish` then answers `{Linked: true, ReturnTo}`
+  without starting a session, when the request is signed in as that
+  same user (403 when signed in as another, 401 when not signed in: a
+  callback carried to another browser links no one). The `AllowedGroup` rule applies; 409 when the person is
+  linked to another user there, or the user to another person.
+- `DELETE /rs/SignIn/Oidc/{providerId}/Link` (signed in): 204, 404 when
+  not linked, 409 when that provider keeps the user's password (an
+  administrator unlinks those, setting a password).
+- `GET /rs/SignIn/Identities` (signed in): `[{ProviderId, ProviderName,
+  Subject, LinkedAt, KeepsPassword}]`, the caller's links (disabled
+  providers too).
+
+In the web client, Settings, Sign-in (`/web/settings/sign-in`) lists the
+enabled providers with Link (and a current-password field) or, when
+linked, the permanent id linked and Unlink (not offered when the
+provider keeps the password); links to disabled providers are listed
+too. Link goes to the provider as a sign-in does (a `jf_oidc_link`
+cookie marks it, so a failure returns to this page), and the callback
+returns to the page.
+
+Since P19.3g2 an OIDC identity row signs its user in whatever their
+`AuthenticationProviderId`: an administrator who wants to stop someone
+signing in through a provider unlinks them (the user's Sign-in tab),
+rather than only setting their provider back to the default.

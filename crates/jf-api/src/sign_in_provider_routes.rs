@@ -239,6 +239,17 @@ struct TestResult {
     message: String,
     /// The entry a looked-up name found.
     entry: Option<TestEntry>,
+    /// What an OpenID Connect provider publishes.
+    provider: Option<TestProvider>,
+}
+
+/// An OpenID Connect provider as a test found it.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "PascalCase")]
+struct TestProvider {
+    issuer: String,
+    key_count: usize,
+    has_userinfo: bool,
 }
 
 /// A directory entry as a test found it.
@@ -266,38 +277,68 @@ async fn test(
     let Some(provider) = state.database.sign_in_providers().get(id).await? else {
         return Err(ApiError::Status(StatusCode::NOT_FOUND));
     };
-    let failed = |message: String| TestResult {
-        success: false,
-        message,
-        entry: None,
-    };
-    let result = if provider.kind.parse::<SignInKind>() != Ok(SignInKind::Ldap) {
-        failed("Only LDAP providers can be tested so far.".to_owned())
-    } else {
-        let username = body.username.as_deref().map(str::trim).unwrap_or_default();
-        let checked = if username.is_empty() {
-            jf_auth::check_connection(&provider).await.map(|()| None)
-        } else {
-            jf_auth::look_up_entry(&provider, username).await.map(Some)
-        };
-        match checked {
-            Ok(entry) => TestResult {
-                success: true,
-                message: String::new(),
-                entry: entry.map(|entry| TestEntry {
-                    dn: entry.dn,
-                    subject: entry.subject,
-                    username: entry.username,
-                    groups: entry.groups,
+    let result = match provider.kind.parse::<SignInKind>() {
+        Ok(SignInKind::Ldap) => test_ldap(&provider, body.username.as_deref()).await,
+        Ok(SignInKind::Oidc) => match jf_auth::check_oidc_provider(&state.oidc, &provider).await {
+            Ok(check) => TestResult {
+                provider: Some(TestProvider {
+                    issuer: check.issuer,
+                    key_count: check.key_count,
+                    has_userinfo: check.has_userinfo,
                 }),
+                ..TestResult::passed()
             },
-            Err(DirectoryError::Refused) => {
-                failed("The directory has no one entry of that name.".to_owned())
-            }
-            Err(DirectoryError::Unavailable(reason)) => failed(reason),
-        }
+            Err(error) => TestResult::failed(error.to_string()),
+        },
+        Err(_) => TestResult::failed("The provider's kind is unknown.".to_owned()),
     };
     Ok(Json(result).into_response())
+}
+
+/// An LDAP provider's test: the connection, or (`username`) a name
+/// looked up.
+async fn test_ldap(provider: &SignInProvider, username: Option<&str>) -> TestResult {
+    let username = username.map(str::trim).unwrap_or_default();
+    let checked = if username.is_empty() {
+        jf_auth::check_connection(provider).await.map(|()| None)
+    } else {
+        jf_auth::look_up_entry(provider, username).await.map(Some)
+    };
+    match checked {
+        Ok(entry) => TestResult {
+            entry: entry.map(|entry| TestEntry {
+                dn: entry.dn,
+                subject: entry.subject,
+                username: entry.username,
+                groups: entry.groups,
+            }),
+            ..TestResult::passed()
+        },
+        Err(DirectoryError::Refused) => {
+            TestResult::failed("The directory has no one entry of that name.".to_owned())
+        }
+        Err(DirectoryError::Unavailable(reason)) => TestResult::failed(reason),
+    }
+}
+
+impl TestResult {
+    fn passed() -> Self {
+        Self {
+            success: true,
+            message: String::new(),
+            entry: None,
+            provider: None,
+        }
+    }
+
+    fn failed(message: String) -> Self {
+        Self {
+            success: false,
+            message,
+            entry: None,
+            provider: None,
+        }
+    }
 }
 
 /// The provider `body` asks for (with `stored`'s values where it has

@@ -71,7 +71,16 @@ sign-in, and the subject the directory vouches for is linked to them
 then, if the entry's user name is the user's own (amended 2026-12-10,
 P19.3b). Signed in,
 a user may link their own account to an OIDC identity by signing in
-with it once from their profile.
+with it once from their profile, and unlink it there. Such a link alone
+lets them sign in through that provider, and they keep their password
+(amended 2026-12-10, P19.3g2): an LDAP link still needs the directory as
+the user's authentication provider, since it checks the password, but an
+OIDC sign-in vouches for the person by itself (so an identity left
+behind when an administrator set a user's provider back to the default
+now signs them in: unlinking is what revokes). Linking one's own account
+asks for the current password and sends the provider `prompt=login`. A
+user cannot unlink the provider that keeps their password; an
+administrator does that.
 
 **New users.** Per provider, off by default: make an account on first
 sign-in with the server's default new-user policy, named after the

@@ -252,7 +252,11 @@ async fn an_oidc_provider_round_trips_and_keeps_its_secret(pool: PgPool) {
     assert_eq!(api_json(&f, &cookie, &api).await["HasSecret"], false);
     let tested =
         text(send(&f, "POST", &provider_page, Some(&cookie), Some("test=true")).await).await;
-    assert!(tested.contains("can be tested so far"), "{tested}");
+    assert!(tested.contains("The test failed"), "{tested}");
+    assert!(
+        !tested.contains(r#"name="username""#),
+        "no name to look up: {tested}"
+    );
 
     // A refused edit keeps the stored name as the title.
     let blank = "name=&Issuer=https%3A%2F%2Fsso.example&ClientId=jf&RedirectUri=https%3A%2F%2Fmedia.example%2Fweb%2Flogin%2Foidc%2Fcallback";

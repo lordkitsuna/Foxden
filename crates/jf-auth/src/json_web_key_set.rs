@@ -63,6 +63,18 @@ struct Header {
 }
 
 impl JsonWebKeySet {
+    /// How many keys the set has.
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.keys.len()
+    }
+
+    /// Whether the set has no keys.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.keys.is_empty()
+    }
+
     /// Whether a key has id `kid`.
     #[must_use]
     pub fn has_key(&self, kid: &str) -> bool {

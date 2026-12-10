@@ -235,6 +235,7 @@ pub(crate) async fn directory_user(
             described: &entry.dn,
             // The directory's own name attribute, not one the person sets.
             link_by_name: true,
+            requires_provider: true,
             create_users: provider.settings.create_users,
             administrator: provider.administrator(&entry),
         };
@@ -259,6 +260,11 @@ pub(crate) struct Vouched<'a> {
     /// change themselves (OpenID Connect's `preferred_username`): there an
     /// administrator links by subject.
     pub(crate) link_by_name: bool,
+    /// Whether a linked user must also have the provider as their
+    /// password provider (LDAP: it checks their password). An OpenID
+    /// Connect link alone lets its person sign in: a user may link their
+    /// own account and keep their password.
+    pub(crate) requires_provider: bool,
     /// Whether the provider makes accounts at a first sign-in.
     pub(crate) create_users: bool,
     /// What its administrators' group says, when it has one.
@@ -275,8 +281,9 @@ pub(crate) struct ProviderUser {
     pub(crate) administrator: Option<bool>,
 }
 
-/// The user `vouched` signs in as: the one linked to the person (who
-/// must still sign in through that provider); else, the first time and
+/// The user `vouched` signs in as: the one linked to the person (who,
+/// with [`Vouched::requires_provider`], must still sign in through that
+/// provider); else, the first time and
 /// when the provider's names are trusted ([`Vouched::link_by_name`]), the
 /// user of the person's own name whom an administrator gave the provider
 /// (then linked); else, when no user has the name, a new user when the
@@ -299,7 +306,7 @@ pub(crate) async fn vouched_user(
     let Some(user) = database.users().details(&[user_id]).await?.pop() else {
         return Ok(None);
     };
-    if !is_named_by(provider.id, &user.authentication_provider_id) {
+    if vouched.requires_provider && !is_named_by(provider.id, &user.authentication_provider_id) {
         tracing::warn!(user = %user.username, person = %vouched.described, "the linked user signs in with another provider");
         return Ok(None);
     }
@@ -358,8 +365,11 @@ async fn first_link(database: &Database, vouched: &Vouched<'_>) -> Result<FirstL
     }
 }
 
-/// Whether `id` (a user's provider id) names provider `provider_id`.
-fn is_named_by(provider_id: Uuid, id: &str) -> bool {
+/// Whether `id` (a user's `AuthenticationProviderId`) names provider
+/// `provider_id`, in any form a GUID is written: whether that provider
+/// keeps the user's password.
+#[must_use]
+pub fn is_named_by(provider_id: Uuid, id: &str) -> bool {
     Uuid::try_parse(id).is_ok_and(|id| id == provider_id)
 }
 

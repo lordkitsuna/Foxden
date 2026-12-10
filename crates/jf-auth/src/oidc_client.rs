@@ -96,6 +96,8 @@ enum Keys {
     Kept,
     /// Fetched again (unless that was just done).
     Refetched,
+    /// Fetched again, always (an administrator's test).
+    Fresh,
 }
 
 /// A sign-in under way (its secrets left out of `Debug`).
@@ -109,6 +111,7 @@ struct Pending {
     redirect_uri: String,
     /// The address the sign-in began from.
     client: IpAddr,
+    purpose: OidcPurpose,
     /// The caller's, given back at the end (where to go next).
     return_to: String,
     started: Instant,
@@ -136,6 +139,8 @@ pub struct OidcPerson {
     pub groups: Vec<String>,
     /// What the caller gave at the start.
     pub return_to: String,
+    /// What the sign-in was begun for.
+    pub purpose: OidcPurpose,
 }
 
 impl OidcPerson {
@@ -149,6 +154,15 @@ impl OidcPerson {
     }
 }
 
+/// What a sign-in at a provider is for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OidcPurpose {
+    /// Signing in to this server.
+    SignIn,
+    /// Linking the person to this signed-in user.
+    Link(Uuid),
+}
+
 /// A sign-in to begin: the provider and its settings.
 #[derive(Debug, Clone, Copy)]
 pub struct OidcStart<'a> {
@@ -157,7 +171,20 @@ pub struct OidcStart<'a> {
     /// The address beginning it (each address has a share of the
     /// sign-ins kept).
     pub client: IpAddr,
+    /// Signing in, or linking a signed-in user.
+    pub purpose: OidcPurpose,
     pub return_to: &'a str,
+}
+
+/// What a provider's test found.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OidcCheck {
+    /// The issuer its discovery document names.
+    pub issuer: String,
+    /// How many keys it publishes.
+    pub key_count: usize,
+    /// Whether it has a userinfo endpoint.
+    pub has_userinfo: bool,
 }
 
 /// A sign-in begun.
@@ -342,6 +369,11 @@ impl OidcClient {
             .append_pair("nonce", &nonce)
             .append_pair("code_challenge", &challenge)
             .append_pair("code_challenge_method", "S256");
+        if let OidcPurpose::Link(_) = start.purpose {
+            // The person must sign in now, not ride a provider session
+            // someone else may have left in this browser (login CSRF).
+            url.query_pairs_mut().append_pair("prompt", "login");
+        }
         let pending = Pending {
             provider_id: start.provider_id,
             nonce,
@@ -349,6 +381,7 @@ impl OidcClient {
             binding: Sha256::digest(binding.as_bytes()).into(),
             redirect_uri: start.settings.redirect_uri.clone(),
             client: start.client,
+            purpose: start.purpose,
             return_to: start.return_to.to_owned(),
             started: Instant::now(),
         };
@@ -359,6 +392,24 @@ impl OidcClient {
         Ok(OidcStarted {
             url: url.into(),
             binding,
+        })
+    }
+
+    /// Fetches provider `provider_id`'s discovery document and keys
+    /// afresh, checked as a sign-in checks them (kept for sign-ins).
+    ///
+    /// # Errors
+    /// [`OidcError::Unavailable`] saying what failed.
+    pub async fn check(
+        &self,
+        provider_id: Uuid,
+        settings: &OidcSettings,
+    ) -> Result<OidcCheck, OidcError> {
+        let documents = self.documents(provider_id, settings, Keys::Fresh).await?;
+        Ok(OidcCheck {
+            issuer: documents.discovery.issuer.clone(),
+            key_count: documents.keys.len(),
+            has_userinfo: documents.discovery.userinfo_endpoint.is_some(),
         })
     }
 
@@ -443,6 +494,7 @@ impl OidcClient {
                 .map(str::to_owned),
             groups: groups(claims.get(&settings.groups_claim)),
             return_to: pending.return_to,
+            purpose: pending.purpose,
         })
     }
 
@@ -602,7 +654,11 @@ impl OidcClient {
         if let Some(kept) = kept
             && kept.issuer == settings.issuer
             && kept.fetched.elapsed() < DOCUMENTS_LIFETIME
-            && (keys == Keys::Kept || kept.fetched.elapsed() < KEYS_REFETCH_AFTER)
+            && match keys {
+                Keys::Kept => true,
+                Keys::Refetched => kept.fetched.elapsed() < KEYS_REFETCH_AFTER,
+                Keys::Fresh => false,
+            }
         {
             return Ok(kept);
         }
@@ -833,6 +889,7 @@ mod tests {
             binding: [0; 32],
             redirect_uri: String::new(),
             client,
+            purpose: OidcPurpose::SignIn,
             return_to: String::new(),
             started: Instant::now(),
         }

@@ -24,6 +24,8 @@ use crate::caller::Caller;
 use crate::caller::OIDC_COOKIE;
 use crate::login_page;
 use crate::provider_button::ProviderButton;
+use crate::sign_in_settings_page;
+use crate::sign_in_tab;
 use crate::web_state::WebState;
 
 /// How long a sign-in may take at the provider (as the server keeps it).
@@ -55,9 +57,11 @@ struct StartRequest {
     return_to: String,
 }
 
+/// A sign-in begun (`Start` or `Link`): where to send the browser, and
+/// the secret it keeps.
 #[derive(Deserialize)]
 #[serde(rename_all = "PascalCase")]
-struct Started {
+pub(crate) struct Started {
     url: String,
     binding: String,
 }
@@ -70,10 +74,7 @@ pub async fn start(
     Form(form): Form<StartForm>,
 ) -> Response {
     let next = form.next;
-    if !provider_id
-        .chars()
-        .all(|character| character.is_ascii_alphanumeric() || character == '-')
-    {
+    if !sign_in_tab::is_provider_id(&provider_id) {
         return login_page::form(&state, &caller, Some("RsSignInRefused"), next).await;
     }
     // An address too long to keep is dropped (home afterwards).
@@ -86,6 +87,13 @@ pub async fn start(
         Ok(started) => started,
         Err(failure) => return failed(&state, &caller, &failure, next).await,
     };
+    to_provider(&caller, &started, false)
+}
+
+/// The browser sent to the provider, keeping the sign-in's binding (and
+/// its device id, which the session made at the end names), and whether
+/// it links the signed-in user (`linking`).
+pub(crate) fn to_provider(caller: &Caller, started: &Started, linking: bool) -> Response {
     let mut response = Redirect::to(&started.url).into_response();
     let headers = response.headers_mut();
     let cookies = [
@@ -95,12 +103,17 @@ pub async fn start(
             &started.binding,
             PENDING_SECONDS,
         ),
-        // The session made at the end names this browser's device.
         caller::cookie_header(
             caller.base(),
             caller::DEVICE_COOKIE,
             caller.device_id(),
             login_page::COOKIE_SECONDS,
+        ),
+        caller::cookie_header(
+            caller.base(),
+            caller::OIDC_LINK_COOKIE,
+            if linking { "1" } else { "" },
+            if linking { PENDING_SECONDS } else { 0 },
         ),
     ];
     for cookie in cookies {
@@ -137,6 +150,9 @@ struct Finished {
     #[serde(flatten)]
     authentication: AuthenticationResult,
     return_to: String,
+    /// A link (no session) rather than a sign-in.
+    #[serde(default)]
+    linked: bool,
 }
 
 /// `GET /web/login/oidc/callback`: signed in, or the sign-in page saying
@@ -173,14 +189,24 @@ pub async fn callback(
         .await;
     let mut response = match finished {
         Ok(Finished {
+            linked: true,
+            return_to,
+            ..
+        }) => Redirect::to(&caller.base().return_to(Some(&return_to))).into_response(),
+        Ok(Finished {
             authentication:
                 AuthenticationResult {
                     access_token: Some(token),
                     ..
                 },
             return_to,
+            ..
         }) => login_page::signed_in(&caller, &token, Some(&return_to)),
         Ok(_) => login_page::form(&state, &caller, Some("RsSignInRefused"), None).await,
+        // A link of the signed-in user that failed.
+        Err(failure) if caller.is_oidc_linking() => {
+            sign_in_settings_page::link_failed(&caller, &failure)
+        }
         Err(failure) => failed(&state, &caller, &failure, None).await,
     };
     forget_binding(&caller, &mut response);
@@ -202,8 +228,8 @@ async fn failed(
 }
 
 fn forget_binding(caller: &Caller, response: &mut Response) {
-    response.headers_mut().append(
-        header::SET_COOKIE,
-        caller::cookie_header(caller.base(), OIDC_COOKIE, "", 0),
-    );
+    for name in [OIDC_COOKIE, caller::OIDC_LINK_COOKIE] {
+        let forgotten = caller::cookie_header(caller.base(), name, "", 0);
+        response.headers_mut().append(header::SET_COOKIE, forgotten);
+    }
 }

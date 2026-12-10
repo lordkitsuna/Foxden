@@ -142,7 +142,7 @@ fn same_provider(one: &str, other: &str) -> bool {
 
 /// Whether `id` is a provider's id (a GUID, any form) rather than
 /// another program's provider name.
-fn is_provider_id(id: &str) -> bool {
+pub(crate) fn is_provider_id(id: &str) -> bool {
     let hex = id.replace('-', "");
     hex.len() == 32 && hex.bytes().all(|byte| byte.is_ascii_hexdigit())
 }

@@ -924,9 +924,13 @@ by `sub`), tested against an in-process provider (`jf-test-oidc`).
 P19.3g adds `/rs/SignIn` (providers, start, finish) and the web
 client's "Sign in with ..." buttons and callback; no jellyfin-web
 credentials page (another origin, ADR 0063 amended).
-Next: P19.3g2, linking one's own account to an OIDC identity from the
-profile, and testing OIDC providers from the dashboard (discovery and
-keys); then P19.3h, the setup guides.
+P19.3g2 lets a signed-in user link and unlink their own OIDC identity
+(`/rs/SignIn/Oidc/{providerId}/Link`, `/rs/SignIn/Identities`, the
+web client's Settings, Sign-in tab), keeping their password, and tests
+OIDC providers from the dashboard (discovery and keys fetched afresh).
+Next: P19.3h, the setup guides in docs/sign-in.md (OpenLDAP, Active
+Directory, LLDAP; Authentik, Keycloak, Authelia; Quick Connect); then
+a check-in with the user at the end of P19.3.
 Optional LDAP/OIDC/SSO sign-in follows P19.2. The oxideav-aac encoder improvements run in a separate session
 (handoff in `.agent-tmp/`); this one only moves off the pinned commit
 once upstream releases.

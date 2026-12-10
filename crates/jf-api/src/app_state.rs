@@ -160,7 +160,10 @@ impl AppState {
         identity: Arc<ServerIdentity>,
         environment: Arc<ServerEnvironment>,
     ) -> Self {
-        let images = image_service(&config, &environment);
+        let images = Arc::new(ImageService::new(
+            &environment.paths.cache_dir.join("images"),
+            config.server().parallel_image_encoding_limit,
+        ));
         let remote_images = remote_image_fetcher(&environment, &identity);
         let subtitle_extractions = Arc::new(SubtitleExtractions::new(
             environment.paths.internal_data_dir(),
@@ -348,14 +351,6 @@ impl AppState {
         )
         .contains(address)
     }
-}
-
-/// The item image service, caching under `<cache>/images`.
-fn image_service(config: &ConfigStore, environment: &ServerEnvironment) -> Arc<ImageService> {
-    Arc::new(ImageService::new(
-        &environment.paths.cache_dir.join("images"),
-        config.server().parallel_image_encoding_limit,
-    ))
 }
 
 /// The NFO image fetcher, identifying itself as the server.

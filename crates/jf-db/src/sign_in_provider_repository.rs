@@ -123,6 +123,17 @@ pub enum UserLinking {
     UserLinked,
 }
 
+/// What [`SignInProviderRepository::unlink_own`] did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OwnUnlinking {
+    /// The identity is gone.
+    Unlinked,
+    /// No identity at that provider.
+    NotLinked,
+    /// The provider keeps the user's password: left linked.
+    KeepsPassword,
+}
+
 /// Reads and writes sign-in providers and linked identities.
 #[derive(Debug, Clone, Copy)]
 pub struct SignInProviderRepository<'pool> {
@@ -333,6 +344,15 @@ impl<'pool> SignInProviderRepository<'pool> {
         authentication_provider: &str,
     ) -> Result<UserLinking, Error> {
         let mut transaction = self.pool.begin().await?;
+        // The user's row first, as `unlink_own` takes it: an identity it
+        // removes meanwhile cannot leave them with the provider and no
+        // identity.
+        sqlx::query!(
+            "SELECT 1 AS \"locked\" FROM users WHERE id = $1 FOR UPDATE",
+            user_id
+        )
+        .fetch_optional(&mut *transaction)
+        .await?;
         sqlx::query!(
             "INSERT INTO user_identities (provider_id, subject, user_id) VALUES ($1, $2, $3)
              ON CONFLICT DO NOTHING",
@@ -395,6 +415,44 @@ impl<'pool> SignInProviderRepository<'pool> {
         .await?;
         transaction.commit().await?;
         Ok(removed.rows_affected() + reset.rows_affected() > 0)
+    }
+
+    /// Removes `user_id`'s own identity at provider `provider_id`, unless
+    /// that provider keeps their password (`authentication_provider_id`
+    /// naming it in any form a GUID is written): unlinking would leave
+    /// them no way to sign in, which is an administrator's job
+    /// (`unlink_user`).
+    ///
+    /// # Errors
+    /// The query fails.
+    pub async fn unlink_own(
+        &self,
+        provider_id: Uuid,
+        user_id: Uuid,
+    ) -> Result<OwnUnlinking, Error> {
+        let mut transaction = self.pool.begin().await?;
+        let password_provider: Option<String> = sqlx::query_scalar!(
+            "SELECT authentication_provider_id FROM users WHERE id = $1 FOR UPDATE",
+            user_id,
+        )
+        .fetch_optional(&mut *transaction)
+        .await?;
+        if password_provider.is_some_and(|id| Uuid::try_parse(&id) == Ok(provider_id)) {
+            return Ok(OwnUnlinking::KeepsPassword);
+        }
+        let removed = sqlx::query!(
+            "DELETE FROM user_identities WHERE provider_id = $1 AND user_id = $2",
+            provider_id,
+            user_id,
+        )
+        .execute(&mut *transaction)
+        .await?;
+        transaction.commit().await?;
+        Ok(if removed.rows_affected() > 0 {
+            OwnUnlinking::Unlinked
+        } else {
+            OwnUnlinking::NotLinked
+        })
     }
 
     /// `user_id`'s linked identities, by provider age.

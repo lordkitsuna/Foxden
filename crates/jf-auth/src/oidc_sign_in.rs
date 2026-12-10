@@ -17,8 +17,11 @@ use uuid::Uuid;
 use crate::LoginContext;
 use crate::LoginError;
 use crate::OidcCallback;
+use crate::OidcCheck;
 use crate::OidcClient;
 use crate::OidcError;
+use crate::OidcPerson;
+use crate::OidcPurpose;
 use crate::OidcStart;
 use crate::OidcStarted;
 use crate::SignedIn;
@@ -43,6 +46,14 @@ pub enum OidcSignInError {
     /// them), and none was made.
     #[error("no user is linked to {0}")]
     NoUser(String),
+    /// A link was finished by another user than the one who began it, or
+    /// by no one signed in.
+    #[error("the link was begun by another user")]
+    OtherUser,
+    /// The person is linked to another user there, or the user to
+    /// another person.
+    #[error("already linked otherwise")]
+    AlreadyLinked,
     /// The user may not sign in (disabled, remote access, schedule).
     #[error(transparent)]
     Login(#[from] LoginError),
@@ -54,6 +65,24 @@ impl From<jf_db::Error> for OidcSignInError {
     }
 }
 
+/// How a sign-in at a provider ended.
+#[derive(Debug, Clone)]
+pub enum OidcOutcome {
+    /// Boxed: a user's details are large beside a link.
+    SignedIn(Box<OidcSignedIn>),
+    /// A signed-in user linked to the person.
+    Linked(OidcLinked),
+}
+
+/// A user linked to a person at a provider by their own sign-in there.
+#[derive(Debug, Clone)]
+pub struct OidcLinked {
+    /// The user the person is now linked to.
+    pub user_id: Uuid,
+    /// What the caller gave when beginning.
+    pub return_to: String,
+}
+
 /// Someone signed in through an OpenID Connect provider.
 #[derive(Debug, Clone)]
 pub struct OidcSignedIn {
@@ -63,8 +92,9 @@ pub struct OidcSignedIn {
 }
 
 /// Begins a sign-in at enabled provider `provider_id` for a browser at
-/// `browser`: the address to send the browser to and the secret it keeps
-/// (see [`OidcStarted`]). The provider comes back to its settings'
+/// `browser`, to sign in or (`purpose`) to link a signed-in user: the
+/// address to send the browser to and the secret it keeps (see
+/// [`OidcStarted`]). The provider comes back to its settings'
 /// `RedirectUri`, and `return_to` is given back at the end.
 ///
 /// # Errors
@@ -74,6 +104,7 @@ pub async fn start_oidc_sign_in(
     client: &OidcClient,
     provider_id: Uuid,
     browser: IpAddr,
+    purpose: OidcPurpose,
     return_to: &str,
 ) -> Result<OidcStarted, OidcSignInError> {
     let found = OidcProvider::enabled(database, provider_id).await?;
@@ -81,15 +112,18 @@ pub async fn start_oidc_sign_in(
         provider_id,
         settings: &found.settings,
         client: browser,
+        purpose,
         return_to,
     };
     Ok(client.start(start).await?)
 }
 
 /// Ends a sign-in at its callback: the user the person signs in as,
-/// after the access checks (as a password sign-in). A person is matched
-/// by their `sub` only, never by a claimed name: an administrator links
-/// existing users, or the provider makes accounts.
+/// after the access checks (as a password sign-in), or, for a link, the
+/// person linked to the user who began it (`signed_in_as`, the user the
+/// callback's request is signed in as, must be them). A person is matched
+/// by their `sub` only, never by a claimed name: an administrator or the
+/// user links existing users, or the provider makes accounts.
 ///
 /// # Errors
 /// [`OidcSignInError`].
@@ -97,8 +131,9 @@ pub async fn finish_oidc_sign_in(
     database: &Database,
     client: &OidcClient,
     callback: OidcCallback<'_>,
+    signed_in_as: Option<Uuid>,
     context: LoginContext,
-) -> Result<OidcSignedIn, OidcSignInError> {
+) -> Result<OidcOutcome, OidcSignInError> {
     let provider_id = client
         .provider_of(callback.state)
         .ok_or(OidcError::UnknownState)?;
@@ -107,11 +142,53 @@ pub async fn finish_oidc_sign_in(
         .finish(callback, &settings, provider.secret.as_deref())
         .await?;
     // Group names are compared exactly, as OpenID Connect claims are.
-    let is_member = |group: &str| person.groups.iter().any(|member_of| member_of == group);
-    if !settings.allowed_group.is_empty() && !is_member(&settings.allowed_group) {
+    if !settings.allowed_group.is_empty() && !person.groups.contains(&settings.allowed_group) {
         tracing::info!(provider = %provider.name, subject = %person.subject, "not in the allowed group");
         return Err(OidcSignInError::NotAllowed(person.described()));
     }
+    match person.purpose {
+        OidcPurpose::Link(user_id) if signed_in_as == Some(user_id) => {
+            link_own(database, &provider, &person, user_id).await
+        }
+        OidcPurpose::Link(_) => Err(OidcSignInError::OtherUser),
+        OidcPurpose::SignIn => {
+            let signed_in = sign_in_person(database, &provider, &settings, person, context).await?;
+            Ok(OidcOutcome::SignedIn(Box::new(signed_in)))
+        }
+    }
+}
+
+/// `person` linked to `user_id` (again, when they already are).
+async fn link_own(
+    database: &Database,
+    provider: &SignInProvider,
+    person: &OidcPerson,
+    user_id: Uuid,
+) -> Result<OidcOutcome, OidcSignInError> {
+    let providers = database.sign_in_providers();
+    let linked = providers
+        .link(provider.id, &person.subject, user_id)
+        .await?
+        || providers.linked_user(provider.id, &person.subject).await? == Some(user_id);
+    if !linked {
+        tracing::info!(provider = %provider.name, person = %person.described(), "a link was refused: linked otherwise");
+        return Err(OidcSignInError::AlreadyLinked);
+    }
+    tracing::info!(provider = %provider.name, person = %person.described(), %user_id, "a user linked their account");
+    Ok(OidcOutcome::Linked(OidcLinked {
+        user_id,
+        return_to: person.return_to.clone(),
+    }))
+}
+
+/// The user `person` signs in as, after the access checks.
+async fn sign_in_person(
+    database: &Database,
+    provider: &SignInProvider,
+    settings: &OidcSettings,
+    person: OidcPerson,
+    context: LoginContext,
+) -> Result<OidcSignedIn, OidcSignInError> {
     let Some(username) = person
         .username
         .as_deref()
@@ -121,14 +198,16 @@ pub async fn finish_oidc_sign_in(
         return Err(OidcSignInError::NoUser(person.described()));
     };
     let vouched = Vouched {
-        provider: &provider,
+        provider,
         subject: &person.subject,
         username,
         described: &person.subject,
         // A claim the person may be able to change: never trusted to link.
         link_by_name: false,
+        requires_provider: false,
         create_users: settings.create_users,
-        administrator: (!settings.admin_group.is_empty()).then(|| is_member(&settings.admin_group)),
+        administrator: (!settings.admin_group.is_empty())
+            .then(|| person.groups.contains(&settings.admin_group)),
     };
     let Some(found) = external_sign_in::vouched_user(database, &vouched).await? else {
         return Err(OidcSignInError::NoUser(person.described()));
@@ -146,6 +225,29 @@ pub async fn finish_oidc_sign_in(
         signed_in,
         return_to: person.return_to,
     })
+}
+
+/// What OpenID Connect provider `provider` (enabled or not) publishes,
+/// for an administrator's test.
+///
+/// # Errors
+/// [`OidcError::Unavailable`] saying what failed, also for a provider of
+/// another kind or with settings that do not read.
+pub async fn check_oidc_provider(
+    client: &OidcClient,
+    provider: &SignInProvider,
+) -> Result<OidcCheck, OidcError> {
+    let unreadable =
+        || OidcError::Unavailable("the OpenID Connect settings do not read".to_owned());
+    if provider.kind.parse::<SignInKind>() != Ok(SignInKind::Oidc) {
+        return Err(unreadable());
+    }
+    let Ok(SignInSettings::Oidc(settings)) =
+        SignInSettings::parse(SignInKind::Oidc, &provider.settings)
+    else {
+        return Err(unreadable());
+    };
+    client.check(provider.id, &settings).await
 }
 
 /// An enabled OpenID Connect provider and its settings.

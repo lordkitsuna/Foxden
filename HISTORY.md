@@ -5709,3 +5709,32 @@ commit hashes here; `git log --oneline` has them.
 - The five long functions with a written reason keep it as
   `#[allow(..., reason)]` (an `expect` would be unfulfilled now); two
   exemptions under 100 lines were removed.
+
+## P19.3g2: linking one's own OIDC identity, testing OIDC providers
+
+- jf-api (signed in): `POST /rs/SignIn/Oidc/{providerId}/Link` begins a
+  sign-in that remembers the user; `Finish` then links the person
+  (`{Linked: true, ReturnTo}`, no session) only when its request is
+  signed in as that user, with `AllowedGroup` applied and 409 when
+  linked otherwise. `DELETE .../Link` unlinks (409 when that provider
+  keeps the password: jf-db `unlink_own`), `GET /rs/SignIn/Identities`
+  lists the caller's links.
+- An OIDC link alone signs its user in (they keep their password);
+  LDAP links still need the directory as the password provider
+  (`Vouched::requires_provider`, ADR 0063 amended). A behaviour change:
+  an identity left behind when an administrator set a user's provider
+  back to the default now signs them in; unlinking revokes.
+- Review fixes: linking asks for the current password (a stolen
+  session token must not add a lasting way in) and sends `prompt=login`
+  (no riding a provider session someone else left); the identities list
+  shows the linked `Subject`; `link_user` locks the user row first, as
+  `unlink_own` does; provider ids compare as GUIDs in any form; a
+  Finish signed in as another user is 403.
+- `/rs/AuthProviders/{id}/Test` tests OIDC providers: discovery and
+  keys fetched afresh (`OidcClient::check`), answering the issuer, the
+  key count and whether there is a userinfo endpoint; the dashboard
+  shows them and leaves out the name field for OIDC.
+- jf-web: Settings, Sign-in (`/web/settings/sign-in`) with Link and
+  Unlink per enabled OIDC provider; the callback returns a link to it.
+- `AppState::new` takes back the image service set-up split out only
+  for the old length limit.

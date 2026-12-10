@@ -27,17 +27,24 @@ use jf_auth::LoginContext;
 use jf_auth::LoginError;
 use jf_auth::OidcCallback;
 use jf_auth::OidcError;
+use jf_auth::OidcOutcome;
+use jf_auth::OidcPurpose;
 use jf_auth::OidcSignInError;
 use jf_core::SignInKind;
+use jf_db::OwnUnlinking;
+use jf_model::JfDateTime;
 use jf_model::JfGuid;
 use jf_model::generated::objects::AuthenticationResult;
 use serde::Deserialize;
 use serde::Serialize;
+use uuid::Uuid;
 
 use crate::ApiError;
 use crate::ApiRoute;
 use crate::AppState;
+use crate::Authorized;
 use crate::ClientOrigin;
+use crate::DefaultPolicy;
 use crate::JsonBody;
 use crate::JsonBodyRejection;
 use crate::Negotiation;
@@ -63,6 +70,21 @@ pub const OIDC_SIGN_IN_ROUTES: &[ApiRoute] = &[
         method: Method::POST,
         path: "/rs/SignIn/Oidc/{providerId}/Start",
         endpoint: |filter| routing::on(filter, start),
+    },
+    ApiRoute {
+        method: Method::POST,
+        path: "/rs/SignIn/Oidc/{providerId}/Link",
+        endpoint: |filter| routing::on(filter, start_link),
+    },
+    ApiRoute {
+        method: Method::DELETE,
+        path: "/rs/SignIn/Oidc/{providerId}/Link",
+        endpoint: |filter| routing::on(filter, unlink),
+    },
+    ApiRoute {
+        method: Method::GET,
+        path: "/rs/SignIn/Identities",
+        endpoint: |filter| routing::on(filter, identities),
     },
     ApiRoute {
         method: Method::POST,
@@ -104,6 +126,17 @@ struct StartRequest {
     return_to: String,
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct LinkRequest {
+    #[serde(default)]
+    return_to: String,
+    /// The caller's current password: a session token alone must not
+    /// add a lasting way into the account.
+    #[serde(default)]
+    password: String,
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "PascalCase")]
 struct StartAnswer {
@@ -122,11 +155,87 @@ async fn start(
     negotiation: Negotiation,
     body: Result<JsonBody<StartRequest>, JsonBodyRejection>,
 ) -> Result<Response, ApiError> {
-    let provider_id = user_checks::route_guid("providerId", &provider_id)?;
     let JsonBody(request) = body.map_err(|rejection| rejection.for_parameter("request"))?;
-    let remote_ip = origin.remote_ip.to_canonical();
-    user_checks::check_login_throttle(&state, remote_ip)?;
-    if request.return_to.len() > MAX_RETURN_TO {
+    let begin = Begin {
+        provider_id: &provider_id,
+        origin: &origin,
+        purpose: OidcPurpose::SignIn,
+        return_to: &request.return_to,
+    };
+    negotiation.json(&begin_sign_in(&state, begin).await?)
+}
+
+/// `POST /rs/SignIn/Oidc/{providerId}/Link` (signed in): as `Start`, for
+/// linking the caller's account to the person they sign in as there.
+/// `Password` must be the caller's current password (checked as a
+/// sign-in is, throttled and logged): 403 otherwise, also for a user
+/// with no password of their own to give (an administrator links those).
+async fn start_link(
+    authorized: Authorized<DefaultPolicy>,
+    State(state): State<AppState>,
+    Path(provider_id): Path<String>,
+    origin: ClientOrigin,
+    negotiation: Negotiation,
+    body: Result<JsonBody<LinkRequest>, JsonBodyRejection>,
+) -> Result<Response, ApiError> {
+    let user_id =
+        signed_in_user(&authorized.auth).ok_or(ApiError::Status(StatusCode::UNAUTHORIZED))?;
+    let JsonBody(request) = body.map_err(|rejection| rejection.for_parameter("request"))?;
+    check_own_password(&state, &origin, user_id, &request.password).await?;
+    let begin = Begin {
+        provider_id: &provider_id,
+        origin: &origin,
+        purpose: OidcPurpose::Link(user_id),
+        return_to: &request.return_to,
+    };
+    negotiation.json(&begin_sign_in(&state, begin).await?)
+}
+
+/// Whether `password` is `user_id`'s current password, counted as a
+/// sign-in by the login throttle and logged when wrong.
+async fn check_own_password(
+    state: &AppState,
+    origin: &ClientOrigin,
+    user_id: Uuid,
+    password: &str,
+) -> Result<(), ApiError> {
+    let address = origin.remote_ip.to_canonical();
+    user_checks::check_login_throttle(state, address)?;
+    let Some(user) = state.database.users().details(&[user_id]).await?.pop() else {
+        return Err(ApiError::Status(StatusCode::UNAUTHORIZED));
+    };
+    let context = LoginContext {
+        is_local: state.is_in_local_network(address),
+        now: Utc::now(),
+        local_now: Local::now().naive_local(),
+        new_session: false,
+    };
+    let result =
+        jf_auth::authenticate_by_name(&state.database, &user.username, password, context).await;
+    user_checks::record_login_result(state, address, &result);
+    match result {
+        Ok(_) => Ok(()),
+        Err(error @ (LoginError::InvalidCredentials | LoginError::LockedOut { .. })) => {
+            user_checks::log_failed_login(state, &error, FailedLogin::PasswordCheck).await;
+            Err(ApiError::Status(StatusCode::FORBIDDEN))
+        }
+        Err(error) => Err(user_checks::login_error(error)),
+    }
+}
+
+/// A sign-in to begin, from a route.
+struct Begin<'a> {
+    provider_id: &'a str,
+    origin: &'a ClientOrigin,
+    purpose: OidcPurpose,
+    return_to: &'a str,
+}
+
+async fn begin_sign_in(state: &AppState, begin: Begin<'_>) -> Result<StartAnswer, ApiError> {
+    let provider_id = user_checks::route_guid("providerId", begin.provider_id)?;
+    let remote_ip = begin.origin.remote_ip.to_canonical();
+    user_checks::check_login_throttle(state, remote_ip)?;
+    if begin.return_to.len() > MAX_RETURN_TO {
         return Err(ApiError::Status(StatusCode::BAD_REQUEST));
     }
     let started = jf_auth::start_oidc_sign_in(
@@ -134,15 +243,94 @@ async fn start(
         &state.oidc,
         provider_id,
         remote_ip,
-        &request.return_to,
+        begin.purpose,
+        begin.return_to,
     )
     .await
     .map_err(sign_in_error)?;
-    let answer = StartAnswer {
+    Ok(StartAnswer {
         url: started.url,
         binding: started.binding,
+    })
+}
+
+/// `DELETE /rs/SignIn/Oidc/{providerId}/Link` (signed in): the caller's
+/// link to that provider removed. 404 when there is none, 409 when the
+/// provider keeps their password (an administrator unlinks those).
+async fn unlink(
+    authorized: Authorized<DefaultPolicy>,
+    State(state): State<AppState>,
+    Path(provider_id): Path<String>,
+) -> Result<Response, ApiError> {
+    use axum::response::IntoResponse;
+
+    let user_id =
+        signed_in_user(&authorized.auth).ok_or(ApiError::Status(StatusCode::UNAUTHORIZED))?;
+    let provider_id = user_checks::route_guid("providerId", &provider_id)?;
+    let status = match state
+        .database
+        .sign_in_providers()
+        .unlink_own(provider_id, user_id)
+        .await?
+    {
+        OwnUnlinking::Unlinked => StatusCode::NO_CONTENT,
+        OwnUnlinking::NotLinked => StatusCode::NOT_FOUND,
+        OwnUnlinking::KeepsPassword => StatusCode::CONFLICT,
     };
-    negotiation.json(&answer)
+    Ok(status.into_response())
+}
+
+/// One of the caller's links.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "PascalCase")]
+struct OwnIdentity {
+    provider_id: JfGuid,
+    provider_name: String,
+    /// The provider's permanent id for the person, so a user can tell
+    /// whom they are linked to.
+    subject: String,
+    linked_at: JfDateTime,
+    /// Whether the provider keeps the caller's password (then only an
+    /// administrator unlinks it).
+    keeps_password: bool,
+}
+
+/// `GET /rs/SignIn/Identities` (signed in): the caller's links, enabled
+/// providers or not.
+async fn identities(
+    authorized: Authorized<DefaultPolicy>,
+    State(state): State<AppState>,
+    negotiation: Negotiation,
+) -> Result<Response, ApiError> {
+    let user_id =
+        signed_in_user(&authorized.auth).ok_or(ApiError::Status(StatusCode::UNAUTHORIZED))?;
+    let Some(user) = state.database.users().details(&[user_id]).await?.pop() else {
+        return Err(ApiError::Status(StatusCode::UNAUTHORIZED));
+    };
+    let mut own = Vec::new();
+    for identity in state
+        .database
+        .sign_in_providers()
+        .identities_of(user_id)
+        .await?
+    {
+        own.push(OwnIdentity {
+            provider_id: JfGuid::from(identity.provider_id),
+            provider_name: identity.provider_name,
+            subject: identity.subject,
+            linked_at: JfDateTime::from(identity.linked_at),
+            keeps_password: jf_auth::is_named_by(
+                identity.provider_id,
+                &user.authentication_provider_id,
+            ),
+        });
+    }
+    negotiation.json(&own)
+}
+
+/// The user a request is signed in as.
+fn signed_in_user(auth: &RequestAuth) -> Option<Uuid> {
+    auth.info.user_id.filter(|_| auth.succeeded)
 }
 
 #[derive(Debug, Deserialize)]
@@ -163,9 +351,21 @@ struct FinishAnswer {
     return_to: String,
 }
 
+/// A finished link's answer.
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+struct LinkedAnswer {
+    linked: bool,
+    return_to: String,
+}
+
 /// `POST /rs/SignIn/Oidc/Finish`: 401 when the sign-in is unknown,
 /// refused or matches no user, 502 when the provider cannot be reached,
 /// else as `AuthenticateByName` (disabled, remote access, schedules).
+/// A link (begun with `Link`) answers `{Linked: true, ReturnTo}`, when
+/// the request is signed in as the user who began it (403 when signed
+/// in as another, 401 when not signed in, 409 when the person or the
+/// user is linked otherwise).
 async fn finish(
     State(state): State<AppState>,
     auth: RequestAuth,
@@ -189,10 +389,28 @@ async fn finish(
         issuer: request.iss.as_deref(),
         binding: &request.binding,
     };
-    let result =
-        jf_auth::finish_oidc_sign_in(&state.database, &state.oidc, callback, context).await;
+    let signed_in_as = signed_in_user(&auth);
+    let result = jf_auth::finish_oidc_sign_in(
+        &state.database,
+        &state.oidc,
+        callback,
+        signed_in_as,
+        context,
+    )
+    .await;
     let signed_in = match result {
-        Ok(signed_in) => signed_in,
+        Ok(OidcOutcome::SignedIn(signed_in)) => *signed_in,
+        Ok(OidcOutcome::Linked(linked)) => {
+            let answer = LinkedAnswer {
+                linked: true,
+                return_to: linked.return_to,
+            };
+            return negotiation.json(&answer);
+        }
+        // Signed in, as someone else: forbidden, not unauthorized.
+        Err(OidcSignInError::OtherUser) if signed_in_as.is_some() => {
+            return Err(ApiError::Status(StatusCode::FORBIDDEN));
+        }
         Err(error) => {
             record_refusal(&state, &error, remote_ip).await;
             return Err(sign_in_error(error));
@@ -234,10 +452,12 @@ fn sign_in_error(error: OidcSignInError) -> ApiError {
     tracing::info!(%error, "OpenID Connect sign-in failed");
     match error {
         OidcSignInError::NoProvider => ApiError::Status(StatusCode::NOT_FOUND),
+        OidcSignInError::AlreadyLinked => ApiError::Status(StatusCode::CONFLICT),
         OidcSignInError::Oidc(OidcError::Unavailable(_)) => {
             ApiError::Status(StatusCode::BAD_GATEWAY)
         }
         OidcSignInError::Oidc(OidcError::UnknownState | OidcError::Refused(_))
+        | OidcSignInError::OtherUser
         | OidcSignInError::NotAllowed(_)
         | OidcSignInError::NoUser(_) => ApiError::Exception(StatusCode::UNAUTHORIZED),
         OidcSignInError::Login(error) => user_checks::login_error(error),

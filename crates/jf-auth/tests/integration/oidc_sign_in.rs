@@ -10,9 +10,12 @@ use jf_auth::LoginContext;
 use jf_auth::OidcCallback;
 use jf_auth::OidcClient;
 use jf_auth::OidcError;
+use jf_auth::OidcOutcome;
+use jf_auth::OidcPurpose;
 use jf_auth::OidcSignInError;
 use jf_auth::OidcSignedIn;
 use jf_db::Database;
+use jf_db::OwnUnlinking;
 use jf_db::SignInProviderSettings;
 use jf_test_oidc::IdentityProvider;
 use jf_test_oidc::Served;
@@ -99,8 +102,19 @@ async fn approved(
     served: &Served,
     provider: Uuid,
 ) -> Result<Approved, OidcSignInError> {
+    approved_for(database, client, served, provider, OidcPurpose::SignIn).await
+}
+
+async fn approved_for(
+    database: &Database,
+    client: &OidcClient,
+    served: &Served,
+    provider: Uuid,
+    purpose: OidcPurpose,
+) -> Result<Approved, OidcSignInError> {
     let started =
-        jf_auth::start_oidc_sign_in(database, client, provider, BROWSER, "/web/home").await?;
+        jf_auth::start_oidc_sign_in(database, client, provider, BROWSER, purpose, "/web/home")
+            .await?;
     let back = Url::parse(&served.approve(&started.url).expect("approved")).expect("callback");
     assert!(back.as_str().starts_with(CALLBACK), "{back}");
     let answer = |name: &str| {
@@ -124,7 +138,12 @@ async fn sign_in(
     provider: Uuid,
 ) -> Result<OidcSignedIn, OidcSignInError> {
     let approved = approved(database, client, served, provider).await?;
-    jf_auth::finish_oidc_sign_in(database, client, approved.callback(), context()).await
+    match jf_auth::finish_oidc_sign_in(database, client, approved.callback(), None, context())
+        .await?
+    {
+        OidcOutcome::SignedIn(signed_in) => Ok(*signed_in),
+        OidcOutcome::Linked(linked) => panic!("a sign-in, not {linked:?}"),
+    }
 }
 
 async fn is_administrator(pool: &PgPool, user: Uuid) -> bool {
@@ -337,7 +356,8 @@ async fn a_sign_in_ends_once_in_its_own_browser(pool: PgPool) {
     let served = identity_provider(Signing::Rs256, Tamper::Nothing, &[]).await;
     let provider = add_provider(&database, &served, json!({"CreateUsers": true})).await;
     served.sign_in_as("s-gina", &json!({"preferred_username": "gina"}));
-    let finish = |callback| jf_auth::finish_oidc_sign_in(&database, &client, callback, context());
+    let finish =
+        |callback| jf_auth::finish_oidc_sign_in(&database, &client, callback, None, context());
 
     let first = approved(&database, &client, &served, provider)
         .await
@@ -428,9 +448,152 @@ async fn a_wrong_secret_or_a_disabled_provider_is_refused(pool: PgPool) {
         .update(provider, &disabled)
         .await
         .expect("updated");
-    let started = jf_auth::start_oidc_sign_in(&database, &client, provider, BROWSER, "").await;
+    let started = jf_auth::start_oidc_sign_in(
+        &database,
+        &client,
+        provider,
+        BROWSER,
+        OidcPurpose::SignIn,
+        "",
+    )
+    .await;
     assert!(
         matches!(started, Err(OidcSignInError::NoProvider)),
         "{started:?}"
+    );
+}
+
+#[jf_test_database::test]
+async fn a_user_links_their_own_account_and_keeps_their_password(pool: PgPool) {
+    let database = Database::from_pool(pool.clone()).await.expect("database");
+    let client = OidcClient::new().expect("client");
+    let served = identity_provider(Signing::Rs256, Tamper::Nothing, &[]).await;
+    let provider = add_provider(&database, &served, json!({})).await;
+    let [ana, ben] = [Uuid::new_v4(), Uuid::new_v4()];
+    for (id, name) in [(ana, "ana"), (ben, "ben")] {
+        sqlx::query(
+            "INSERT INTO users (id, username, password_hash, authentication_provider_id, password_reset_provider_id)
+             VALUES ($1, $2, 'hash', $3, 'Default')",
+        )
+        .bind(id)
+        .bind(name)
+        .bind(jf_auth::DEFAULT_AUTHENTICATION_PROVIDER)
+        .execute(&pool)
+        .await
+        .expect("user");
+    }
+    served.sign_in_as("s-ana", &json!({"preferred_username": "someone-else"}));
+    let link = OidcPurpose::Link(ana);
+
+    // Finished by someone else (a callback carried to ben's session).
+    let carried = approved_for(&database, &client, &served, provider, link)
+        .await
+        .expect("approved");
+    let finished =
+        jf_auth::finish_oidc_sign_in(&database, &client, carried.callback(), Some(ben), context())
+            .await;
+    assert!(
+        matches!(finished, Err(OidcSignInError::OtherUser)),
+        "{finished:?}"
+    );
+
+    let own = approved_for(&database, &client, &served, provider, link)
+        .await
+        .expect("approved");
+    let finished =
+        jf_auth::finish_oidc_sign_in(&database, &client, own.callback(), Some(ana), context())
+            .await;
+    let Ok(OidcOutcome::Linked(linked)) = finished else {
+        panic!("{finished:?}");
+    };
+    assert_eq!(
+        (linked.user_id, linked.return_to.as_str()),
+        (ana, "/web/home")
+    );
+
+    // The link alone signs her in; her password stays hers.
+    let signed_in = sign_in(&database, &client, &served, provider)
+        .await
+        .expect("signed in");
+    assert_eq!(signed_in.signed_in.user.id, ana);
+    let kept: (String, Option<String>) =
+        sqlx::query_as("SELECT authentication_provider_id, password_hash FROM users WHERE id = $1")
+            .bind(ana)
+            .fetch_one(&pool)
+            .await
+            .expect("read");
+    assert_eq!(
+        kept,
+        (
+            jf_auth::DEFAULT_AUTHENTICATION_PROVIDER.to_owned(),
+            Some("hash".to_owned())
+        )
+    );
+
+    // The same person cannot also be ben's.
+    let taken = approved_for(
+        &database,
+        &client,
+        &served,
+        provider,
+        OidcPurpose::Link(ben),
+    )
+    .await
+    .expect("approved");
+    let finished =
+        jf_auth::finish_oidc_sign_in(&database, &client, taken.callback(), Some(ben), context())
+            .await;
+    assert!(
+        matches!(finished, Err(OidcSignInError::AlreadyLinked)),
+        "{finished:?}"
+    );
+
+    // Unlinked by herself; a provider keeping a password is not.
+    let providers = database.sign_in_providers();
+    assert_eq!(
+        providers.unlink_own(provider, ana).await.expect("unlink"),
+        OwnUnlinking::Unlinked
+    );
+    assert_eq!(
+        providers.unlink_own(provider, ana).await.expect("unlink"),
+        OwnUnlinking::NotLinked
+    );
+    sqlx::query("UPDATE users SET authentication_provider_id = $2 WHERE id = $1")
+        .bind(ben)
+        .bind(jf_auth::authentication_provider_id(provider))
+        .execute(&pool)
+        .await
+        .expect("provider");
+    assert!(providers.link(provider, "s-ben", ben).await.expect("link"));
+    assert_eq!(
+        providers.unlink_own(provider, ben).await.expect("unlink"),
+        OwnUnlinking::KeepsPassword
+    );
+}
+
+#[jf_test_database::test]
+async fn an_administrator_tests_a_provider(pool: PgPool) {
+    let database = Database::from_pool(pool.clone()).await.expect("database");
+    let client = OidcClient::new().expect("client");
+    let served = identity_provider(Signing::Rs256, Tamper::Nothing, &[]).await;
+    let provider = add_provider(&database, &served, json!({})).await;
+    let stored = database
+        .sign_in_providers()
+        .get(provider)
+        .await
+        .expect("read")
+        .expect("provider");
+    let check = jf_auth::check_oidc_provider(&client, &stored)
+        .await
+        .expect("checked");
+    assert_eq!(check.issuer, served.issuer);
+    assert_eq!(check.key_count, 2);
+    assert!(check.has_userinfo);
+    let mut moved = stored.clone();
+    moved.settings["Issuer"] = json!("http://127.0.0.1:9/nowhere");
+    let failed = jf_auth::check_oidc_provider(&client, &moved).await;
+    assert!(
+        matches!(failed, Err(OidcError::Unavailable(_))),
+        "{failed:?}"
     );
 }
