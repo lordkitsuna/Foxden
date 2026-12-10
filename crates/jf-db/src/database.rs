@@ -26,6 +26,7 @@ use crate::TableImport;
 use crate::TrickplayRepository;
 use crate::UserDataRepository;
 use crate::UserRepository;
+use crate::WebhookRepository;
 
 /// The embedded schema migrations (`crates/jf-db/migrations`).
 pub static MIGRATOR: Migrator = sqlx::migrate!("./migrations");
@@ -164,6 +165,12 @@ impl Database {
     #[must_use]
     pub const fn device_overrides(&self) -> DeviceOverrideRepository<'_> {
         DeviceOverrideRepository::new(&self.pool)
+    }
+
+    /// The outgoing webhooks.
+    #[must_use]
+    pub const fn webhooks(&self) -> WebhookRepository<'_> {
+        WebhookRepository::new(&self.pool)
     }
 
     /// The activity log.

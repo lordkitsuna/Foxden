@@ -243,6 +243,11 @@ fn spawn_server_notifications(supervisor: &mut TaskSupervisor, state: &AppState)
         jf_api::run_scheduled_tasks(scheduling, token).await;
         Ok(())
     });
+    let posting = state.clone();
+    supervisor.spawn("webhooks", |token| async move {
+        jf_api::run_webhooks(posting, token).await;
+        Ok(())
+    });
     let checking = state.clone();
     supervisor.spawn("playback-checks", |token| async move {
         Box::pin(jf_api::run_playback_checks(checking, token)).await;

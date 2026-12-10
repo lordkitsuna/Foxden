@@ -17,6 +17,8 @@ base64 = { workspace = true }
 chrono = { workspace = true }
 form_urlencoded = { workspace = true }
 getrandom = { workspace = true }
+hex = { workspace = true }
+hmac = { workspace = true }
 if-addrs = { workspace = true }
 jf-auth = { path = "../jf-auth" }
 jf-core = { path = "../jf-core" }
@@ -25,12 +27,15 @@ jf-gpu = { path = "../jf-gpu", default-features = false }
 jf-images = { path = "../jf-images" }
 jf-library = { path = "../jf-library" }
 jf-media = { path = "../jf-media", default-features = false }
+jf-model = { path = "../jf-model" }
 jf-probe = { path = "../jf-probe" }
 jf-providers = { path = "../jf-providers" }
-jf-model = { path = "../jf-model" }
+reqwest = { workspace = true }
 rustix = { workspace = true }
+rustls = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
+sha2 = { workspace = true }
 thiserror = { workspace = true }
 tokio = { workspace = true }
 tokio-util = { workspace = true }

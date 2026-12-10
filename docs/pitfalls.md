@@ -1945,4 +1945,11 @@ SQL were never affected.
   passes `/rs/Events` on to its route (compare the path, ignoring case,
   after the base URL is stripped). The feed's extractors run before the
   handler, so a request that is not an upgrade fails there.
+- Webhook reloads compare each webhook's stored row: an unchanged one
+  keeps its task and queue (an unrelated edit must not reorder or repeat
+  its events); the reload holds the targets' lock from the query to the
+  swap, so two edits at once cannot leave a stale list. reqwest follows
+  redirects by default, which would re-send the signed body elsewhere:
+  the webhook client sets `Policy::none()`. `reqwest::Error`'s text
+  holds the URL (webhook URLs often hold tokens): log `without_url()`.
 

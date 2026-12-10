@@ -48,6 +48,7 @@ mod user_details;
 mod user_repository;
 mod user_updates;
 mod value_filters;
+mod webhook_repository;
 
 pub use activity_log_repository::ActivityEntry;
 pub use activity_log_repository::ActivityLogRepository;
@@ -131,3 +132,6 @@ pub use user_updates::PolicyUpdate;
 pub use user_updates::PreferenceValues;
 pub use user_updates::UserCounts;
 pub use value_filters::ValueFilters;
+pub use webhook_repository::Webhook;
+pub use webhook_repository::WebhookRepository;
+pub use webhook_repository::WebhookSettings;

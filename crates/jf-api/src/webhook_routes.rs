@@ -1,0 +1,299 @@
+//! `/rs/Webhooks` (ADR 0061, our extension): the outgoing webhooks,
+//! for administrators. A webhook is a name, an `http`/`https` URL, the
+//! secret deliveries are signed with (made when none is given; shown
+//! only in the answer that set it), the event types it wants (all when
+//! empty) and whether it is enabled.
+
+use axum::Json;
+use axum::extract::Path;
+use axum::extract::State;
+use axum::http::Method;
+use axum::http::StatusCode;
+use axum::response::IntoResponse;
+use axum::response::Response;
+use axum::routing;
+use chrono::Utc;
+use jf_db::Webhook;
+use jf_db::WebhookSettings;
+use jf_model::JfDateTime;
+use jf_model::JfGuid;
+use reqwest::Url;
+use serde::Deserialize;
+use serde::Serialize;
+use serde_json::json;
+
+use crate::ApiError;
+use crate::ApiRoute;
+use crate::AppState;
+use crate::Authorized;
+use crate::JsonBody;
+use crate::JsonBodyRejection;
+use crate::RequiresElevation;
+use crate::server_event::ServerEvent;
+use crate::user_checks;
+use crate::webhook_delivery::DeliveryResult;
+use crate::webhook_delivery::Posting;
+
+/// The longest name.
+const MAX_NAME: usize = 200;
+/// The longest URL.
+const MAX_URL: usize = 2048;
+/// The shortest and longest secret.
+const SECRET_LENGTHS: std::ops::RangeInclusive<usize> = 16..=512;
+
+/// The webhook routes.
+pub const WEBHOOK_ROUTES: &[ApiRoute] = &[
+    ApiRoute {
+        method: Method::GET,
+        path: "/rs/Webhooks",
+        endpoint: |filter| routing::on(filter, list),
+    },
+    ApiRoute {
+        method: Method::POST,
+        path: "/rs/Webhooks",
+        endpoint: |filter| routing::on(filter, create),
+    },
+    ApiRoute {
+        method: Method::POST,
+        path: "/rs/Webhooks/{webhookId}",
+        endpoint: |filter| routing::on(filter, update),
+    },
+    ApiRoute {
+        method: Method::DELETE,
+        path: "/rs/Webhooks/{webhookId}",
+        endpoint: |filter| routing::on(filter, delete),
+    },
+    ApiRoute {
+        method: Method::POST,
+        path: "/rs/Webhooks/{webhookId}/Test",
+        endpoint: |filter| routing::on(filter, test),
+    },
+];
+
+/// A webhook on the wire.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "PascalCase")]
+struct WebhookDto {
+    id: JfGuid,
+    name: String,
+    url: String,
+    /// Only in the answer that set it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    secret: Option<String>,
+    event_types: Vec<String>,
+    enabled: bool,
+    created_at: JfDateTime,
+}
+
+impl WebhookDto {
+    /// `webhook` on the wire, its secret shown when `show_secret`.
+    fn from_webhook(webhook: Webhook, show_secret: bool) -> Self {
+        Self {
+            id: JfGuid::from(webhook.id),
+            name: webhook.name,
+            url: webhook.url,
+            secret: show_secret.then_some(webhook.secret),
+            event_types: webhook.event_types,
+            enabled: webhook.enabled,
+            created_at: JfDateTime::from(webhook.created_at),
+        }
+    }
+}
+
+/// A webhook as posted.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct WebhookBody {
+    #[serde(default)]
+    name: String,
+    #[serde(default)]
+    url: String,
+    /// Kept (or made, for a new webhook) when absent.
+    secret: Option<String>,
+    #[serde(default)]
+    event_types: Vec<String>,
+    #[serde(default = "enabled_by_default")]
+    enabled: bool,
+}
+
+const fn enabled_by_default() -> bool {
+    true
+}
+
+/// A test delivery's outcome.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "PascalCase")]
+struct TestResult {
+    /// The receiver's answer.
+    status_code: Option<u16>,
+    /// Why there was no answer.
+    error: Option<String>,
+}
+
+/// `GET /rs/Webhooks`: every webhook, oldest first.
+async fn list(
+    _: Authorized<RequiresElevation>,
+    State(state): State<AppState>,
+) -> Result<Response, ApiError> {
+    let webhooks = state.database.webhooks().list().await?;
+    let mut dtos = Vec::new();
+    for webhook in webhooks {
+        dtos.push(WebhookDto::from_webhook(webhook, false));
+    }
+    Ok(Json(dtos).into_response())
+}
+
+/// `POST /rs/Webhooks`: a new webhook, answered as stored.
+async fn create(
+    _: Authorized<RequiresElevation>,
+    State(state): State<AppState>,
+    body: Result<JsonBody<WebhookBody>, JsonBodyRejection>,
+) -> Result<Response, ApiError> {
+    let JsonBody(body) = body.map_err(|rejection| rejection.for_parameter("webhook"))?;
+    let settings = checked(body, None)?;
+    let webhook = state.database.webhooks().create(&settings).await?;
+    reload(&state).await;
+    Ok(Json(WebhookDto::from_webhook(webhook, true)).into_response())
+}
+
+/// `POST /rs/Webhooks/{webhookId}`: replaces a webhook's settings.
+async fn update(
+    _: Authorized<RequiresElevation>,
+    State(state): State<AppState>,
+    Path(webhook_id): Path<String>,
+    body: Result<JsonBody<WebhookBody>, JsonBodyRejection>,
+) -> Result<Response, ApiError> {
+    let id = user_checks::route_guid("webhookId", &webhook_id)?;
+    let JsonBody(body) = body.map_err(|rejection| rejection.for_parameter("webhook"))?;
+    let webhooks = state.database.webhooks();
+    let Some(stored) = webhooks.get(id).await? else {
+        return Err(ApiError::Status(StatusCode::NOT_FOUND));
+    };
+    let new_secret = body.secret.is_some();
+    let settings = checked(body, Some(stored.secret))?;
+    let Some(webhook) = webhooks.update(id, &settings).await? else {
+        return Err(ApiError::Status(StatusCode::NOT_FOUND));
+    };
+    reload(&state).await;
+    Ok(Json(WebhookDto::from_webhook(webhook, new_secret)).into_response())
+}
+
+/// `DELETE /rs/Webhooks/{webhookId}`; 204.
+async fn delete(
+    _: Authorized<RequiresElevation>,
+    State(state): State<AppState>,
+    Path(webhook_id): Path<String>,
+) -> Result<Response, ApiError> {
+    let id = user_checks::route_guid("webhookId", &webhook_id)?;
+    if !state.database.webhooks().delete(id).await? {
+        return Err(ApiError::Status(StatusCode::NOT_FOUND));
+    }
+    reload(&state).await;
+    Ok(StatusCode::NO_CONTENT.into_response())
+}
+
+/// `POST /rs/Webhooks/{webhookId}/Test`: posts a `Test` event once (even
+/// to a disabled webhook) and answers how it went.
+async fn test(
+    _: Authorized<RequiresElevation>,
+    State(state): State<AppState>,
+    Path(webhook_id): Path<String>,
+) -> Result<Response, ApiError> {
+    let id = user_checks::route_guid("webhookId", &webhook_id)?;
+    let Some(webhook) = state.database.webhooks().get(id).await? else {
+        return Err(ApiError::Status(StatusCode::NOT_FOUND));
+    };
+    let body = json!({
+        "Sequence": 0,
+        "Date": Utc::now(),
+        "Type": "Test",
+        "Data": {},
+    });
+    let body = body.to_string();
+    let posting = Posting {
+        type_name: "Test",
+        delivery_id: "test",
+        body: body.as_bytes(),
+    };
+    let result = state.webhooks.post(&webhook, posting).await;
+    let answer = match result {
+        DeliveryResult::Answered(status) => TestResult {
+            status_code: Some(status),
+            error: None,
+        },
+        DeliveryResult::Failed(error) => TestResult {
+            status_code: None,
+            error: Some(error),
+        },
+    };
+    Ok(Json(answer).into_response())
+}
+
+/// Applies a stored change to the deliveries; a failure is logged (the
+/// change is saved, and the next reload applies it).
+async fn reload(state: &AppState) {
+    if let Err(error) = state.webhooks.reload(&state.database).await {
+        tracing::error!(%error, "cannot apply the webhook change yet");
+    }
+}
+
+/// The settings `body` asks for, or a 400 naming what is wrong;
+/// `stored_secret` is kept when no secret is given.
+fn checked(body: WebhookBody, stored_secret: Option<String>) -> Result<WebhookSettings, ApiError> {
+    let mut problems = Vec::new();
+    let name = body.name.trim().to_owned();
+    if name.is_empty() || name.chars().count() > MAX_NAME {
+        problems.push(format!(
+            "The Name field must hold 1 to {MAX_NAME} characters."
+        ));
+    }
+    let url = body.url.trim().to_owned();
+    let is_web_url = url.len() <= MAX_URL
+        && Url::parse(&url)
+            .is_ok_and(|parsed| matches!(parsed.scheme(), "http" | "https") && parsed.has_host());
+    if !is_web_url {
+        problems.push("The Url field must be an http or https URL.".to_owned());
+    }
+    let mut event_types = Vec::new();
+    for requested in &body.event_types {
+        match ServerEvent::TYPES
+            .iter()
+            .find(|known| known.eq_ignore_ascii_case(requested.trim()))
+        {
+            Some(known) if !event_types.iter().any(|kept| kept == known) => {
+                event_types.push((*known).to_owned());
+            }
+            Some(_) => {}
+            None => problems.push(format!("{requested} is not an event type.")),
+        }
+    }
+    let secret = match body.secret.map(|secret| secret.trim().to_owned()) {
+        Some(secret) if !SECRET_LENGTHS.contains(&secret.len()) => {
+            problems.push(format!(
+                "The Secret field must hold {} to {} characters.",
+                SECRET_LENGTHS.start(),
+                SECRET_LENGTHS.end()
+            ));
+            String::new()
+        }
+        Some(secret) => secret,
+        None => stored_secret.unwrap_or_else(new_secret),
+    };
+    if !problems.is_empty() {
+        return Err(ApiError::Validation(vec![("webhook".to_owned(), problems)]));
+    }
+    Ok(WebhookSettings {
+        name,
+        url,
+        secret,
+        event_types,
+        enabled: body.enabled,
+    })
+}
+
+/// 32 random bytes as hex.
+fn new_secret() -> String {
+    let mut bytes = [0_u8; 32];
+    getrandom::fill(&mut bytes).expect("the OS random source works");
+    hex::encode(bytes)
+}

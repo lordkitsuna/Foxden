@@ -62,3 +62,34 @@ kept small, and a plugin asks the API for more.
 | `TaskCompleted` | The task's result as `/ScheduledTasks` reports it (`TaskResult`: `Key`, `Name`, `Status`, `StartTimeUtc`, `EndTimeUtc`, `ErrorMessage`, ...). |
 
 No event carries a token, password or API key.
+
+## Webhooks
+
+For a receiver that only takes HTTP, the server posts events to
+webhooks an administrator sets up (`/rs/Webhooks`). Each delivery is a
+`POST` of one event, its body exactly as the feed sends it, with:
+
+| Header | Value |
+|---|---|
+| `Content-Type` | `application/json` |
+| `X-Webhook-Event` | The event type. |
+| `X-Webhook-Signature` | `t=<unix seconds>,v1=<hex>`: HMAC-SHA256, keyed with the webhook's secret, of `<unix seconds>.<body>`. |
+| `X-Webhook-Delivery` | `<run instance>:<sequence>`, the same on every attempt of one delivery (to drop repeats). |
+
+A receiver checks the signature over the raw body and should refuse an
+old `t`. Any 2xx answer is a delivery. No answer, a 5xx, 408 or 429 is
+tried again after 1, 10 and 60 seconds, then given up (logged); other
+answers are not tried again. Redirects are not followed. Each webhook
+gets its events in order from a queue of 1024; when that is full, new
+events are dropped for it (logged). Changing, disabling or deleting a
+webhook drops what its queue still held; other webhooks go on. A webhook
+does not resume after a restart: use the feed for that.
+
+| Request | Meaning |
+|---|---|
+| `GET /rs/Webhooks` | Every webhook: `Id`, `Name`, `Url`, `EventTypes`, `Enabled`, `CreatedAt` (never the secret). |
+| `POST /rs/Webhooks` | A new one from `Name` (up to 200 characters), `Url` (`http` or `https`, up to 2048), `Secret` (16 to 512 characters; made, 32 random bytes in hex, when absent), `EventTypes` (all when empty), `Enabled` (default true); answered as stored, with `Secret`. A problem is a 400 naming it. |
+| `POST /rs/Webhooks/{id}` | Replaces its settings; the secret is kept when absent, and shown in the answer only when given. |
+| `DELETE /rs/Webhooks/{id}` | Removes it (204). |
+| `POST /rs/Webhooks/{id}/Test` | Posts a `Test` event once, also when disabled; answers `StatusCode` or `Error`. |
+

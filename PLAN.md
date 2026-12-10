@@ -1817,8 +1817,10 @@ trickplay endpoints, backups. Plan each as its own phase when reached.
     `docs/plugins.md` starts here.
   - P19.2c Webhooks: stored targets (URL, secret, event types,
     enabled), delivered as JSON POSTs signed with HMAC-SHA256 over the
-    timestamp and body, retried with backoff from a bounded queue;
-    `/rs/Webhooks` for administrators and a dashboard page.
+    timestamp and body, retried with backoff from a bounded queue.
+    - P19.2c1 Storage, delivery and `/rs/Webhooks` for administrators
+      (with a test delivery).
+    - P19.2c2 A dashboard page for them.
   - P19.2d Plugin registration: a plugin registers itself with its API
     key (`/rs/Plugins`: id, name, version, description, a settings
     schema, an image); Jellyfin's `/Plugins` endpoints answer from the

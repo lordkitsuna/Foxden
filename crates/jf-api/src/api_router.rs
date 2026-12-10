@@ -102,6 +102,7 @@ use crate::user_update_routes::USER_UPDATE_ROUTES;
 use crate::user_views_routes::HIDDEN_USER_VIEWS_ROUTES;
 use crate::user_views_routes::USER_VIEWS_ROUTES;
 use crate::video_version_routes::VIDEO_VERSION_ROUTES;
+use crate::webhook_routes::WEBHOOK_ROUTES;
 use crate::years_routes::YEARS_ROUTES;
 
 /// Every route table, one per controller module. Rows are added as the
@@ -211,6 +212,7 @@ pub const RS_ROUTE_TABLES: &[&[ApiRoute]] = &[
     HIDDEN_ITEM_ROUTES,
     ABOUT_ROUTES,
     EVENT_FEED_ROUTES,
+    WEBHOOK_ROUTES,
 ];
 
 /// Paths served outside the API spec (ASP.NET infrastructure).

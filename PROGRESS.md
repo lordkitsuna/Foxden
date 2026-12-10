@@ -887,8 +887,11 @@ PLAN.md. P19.2a publishes server events (`jf_api::EventHub`,
 and tasks, numbered, with a ring of recent ones for resuming.
 P19.2b streams them at `/rs/Events` (a WebSocket for administrators:
 type filter, resume by run instance and number; `docs/plugins.md`).
-Next: P19.2c, signed webhooks. Optional LDAP/OIDC/SSO sign-in follows
-P19.2. The oxideav-aac encoder improvements run in a separate session
+P19.2c1 posts them to webhooks (`/rs/Webhooks`; jf-db `webhooks`,
+jf-api `WebhookDelivery`: a queue and task per webhook, HMAC-SHA256
+signatures, retries).
+Next: P19.2c2, a dashboard page for webhooks. Optional LDAP/OIDC/SSO
+sign-in follows P19.2. The oxideav-aac encoder improvements run in a separate session
 (handoff in `.agent-tmp/`); this one only moves off the pinned commit
 once upstream releases.
 Phase 17 is done. P17.7e encodes

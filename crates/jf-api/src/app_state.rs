@@ -70,6 +70,7 @@ use crate::trickplay_images_task::TrickplayImagesTask;
 use crate::trickplay_move_task::TrickplayMoveTask;
 use crate::trickplay_refresh::RefreshMode;
 use crate::user_data_notifier::UserDataNotifier;
+use crate::webhook_delivery::WebhookDelivery;
 
 /// The encoder speeds file in the internal data folder.
 const ENCODER_SPEEDS_FILE: &str = "encoder-speeds.txt";
@@ -93,6 +94,8 @@ pub struct AppState {
     pub sessions_listener: Arc<SessionsListener>,
     /// Server events for plugins (ADR 0061).
     pub events: Arc<EventHub>,
+    /// The webhooks events are posted to.
+    pub webhooks: Arc<WebhookDelivery>,
     /// The scheduled tasks.
     pub tasks: Arc<TaskManager>,
     /// The sockets subscribed to the activity log.
@@ -167,6 +170,8 @@ impl AppState {
         let refresh_progress_notifier = Arc::new(RefreshProgressNotifier::new());
         let pictures = Arc::new(PictureQueue::new());
         let events = Arc::new(EventHub::new());
+        let agent = user_agent(&identity);
+        let webhooks = Arc::new(WebhookDelivery::new(&agent, events.instance()));
         let hooks = ScanHooks {
             pictures: Arc::clone(&pictures),
             subtitle_extractions: Arc::clone(&subtitle_extractions),
@@ -188,6 +193,7 @@ impl AppState {
             session_sockets: Arc::new(SessionSockets::new()),
             sessions_listener: Arc::new(SessionsListener::new()),
             events,
+            webhooks,
             automatic_progress: Arc::new(AutomaticProgress::new()),
             tasks,
             scheduled_tasks_listener: Arc::new(ScheduledTasksListener::new()),
@@ -348,11 +354,15 @@ fn remote_image_fetcher(
     environment: &ServerEnvironment,
     identity: &ServerIdentity,
 ) -> Arc<RemoteImageFetcher> {
-    let user_agent = format!("Jellyfin-Server/{}", identity.version);
     Arc::new(
-        RemoteImageFetcher::new(&environment.paths.cache_dir, &user_agent)
+        RemoteImageFetcher::new(&environment.paths.cache_dir, &user_agent(identity))
             .expect("the HTTP client builds with the ring provider"),
     )
+}
+
+/// The `User-Agent` of the server's own requests.
+fn user_agent(identity: &ServerIdentity) -> String {
+    format!("Jellyfin-Server/{}", identity.version)
 }
 
 /// What scans run besides the scan itself.

@@ -44,6 +44,8 @@ pub struct Fixture {
     pub session_sockets: Arc<jf_api::SessionSockets>,
     /// The app's server events (ADR 0061).
     pub events: Arc<jf_api::EventHub>,
+    /// The app's state, for its background tasks.
+    pub state: AppState,
     /// The server probed a GPU and found one.
     pub gpu_found: bool,
     pub movies: Item,
@@ -259,7 +261,8 @@ async fn build_fixture(pool: PgPool, ffmpeg: FfmpegSetup) -> Fixture {
     let session_sockets = Arc::clone(&state.session_sockets);
     let events = Arc::clone(&state.events);
     Fixture {
-        app: jf_api::api_router(state),
+        app: jf_api::api_router(state.clone()),
+        state,
         config,
         database,
         _dirs: dirs,

@@ -5402,3 +5402,19 @@ commit hashes here; `git log --oneline` has them.
   shutdown. Jellyfin's WebSocket middleware lets this path through to
   its route. `EventHub` gains a per-run instance id.
 - `docs/plugins.md` documents the feed and the event types.
+
+## P19.2c1: webhooks
+
+- Migration 0030 `webhooks` and jf-db `WebhookRepository`.
+- jf-api `WebhookDelivery` (in `AppState`, fed by `run_webhooks`, a
+  supervised task): each enabled webhook has a queue of 1024 and its own
+  task posting events in order, signed (`X-Webhook-Signature:
+  t=<unix>,v1=<HMAC-SHA256 hex of "<t>.<body>">`, plus
+  `X-Webhook-Delivery`), retried after 1, 10 and 60 seconds on no
+  answer, 5xx, 408 or 429; redirects not followed. A reload keeps
+  unchanged webhooks' tasks and cancels those of changed or removed
+  ones (mid-retry too); shutdown cancels all. `/rs/Webhooks` lists,
+  creates, replaces, deletes and test-posts them for administrators; the
+  secret is shown only in the answer that set it.
+- Dependency: `hmac` 0.13 (already in the tree through other crates),
+  now used by jf-api with `sha2`, `hex`, `reqwest` and `rustls`.
