@@ -38,7 +38,7 @@ use crate::server_events;
 use crate::user_checks;
 
 /// The `targetAbi` manifests give: the Jellyfin version served.
-const TARGET_ABI: &str = "10.11.11.0";
+pub const TARGET_ABI: &str = "10.11.11.0";
 
 /// The `/Plugins` routes.
 pub const PLUGIN_ROUTES: &[ApiRoute] = &[

@@ -109,6 +109,7 @@ mod negotiation;
 mod network_interface;
 mod next_up;
 mod next_up_routes;
+mod package_routes;
 mod password_reset;
 mod periodic_subscribers;
 mod picture_queue;

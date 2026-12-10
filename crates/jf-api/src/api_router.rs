@@ -58,6 +58,7 @@ use crate::media_info_routes::MEDIA_INFO_ROUTES;
 use crate::media_segments_routes::MEDIA_SEGMENTS_ROUTES;
 use crate::movies_routes::MOVIES_ROUTES;
 use crate::next_up_routes::NEXT_UP_ROUTES;
+use crate::package_routes::PACKAGE_ROUTES;
 use crate::playback_decision_routes::PLAYBACK_DECISION_ROUTES;
 use crate::playback_report_routes::HIDDEN_PLAYBACK_REPORT_ROUTES;
 use crate::playback_report_routes::PLAYBACK_REPORT_ROUTES;
@@ -147,6 +148,7 @@ pub const ROUTE_TABLES: &[&[ApiRoute]] = &[
     PLAYLIST_ROUTES,
     PLAYLIST_ITEM_ROUTES,
     PLUGIN_ROUTES,
+    PACKAGE_ROUTES,
     COLLECTION_ROUTES,
     LATEST_ROUTES,
     LIBRARY_ROUTES,

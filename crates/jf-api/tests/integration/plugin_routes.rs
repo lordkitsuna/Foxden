@@ -322,3 +322,117 @@ async fn upload(f: &Fixture, content_type: &str, bytes: &[u8]) -> StatusCode {
         .expect("infallible")
         .status()
 }
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn packages_are_the_registered_plugins(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    assert_eq!(json(&f, "admin-token", "/Packages").await, json!([]));
+    register(&f, &registration("1.2.0")).await;
+    let packages = json(&f, "admin-token", "/Packages").await;
+    let package = &packages[0];
+    assert_eq!(package["guid"], ID, "{package}");
+    assert_eq!(package["name"], "Chat notifier");
+    assert_eq!(package["category"], "Notifications");
+    assert_eq!(package["versions"][0]["version"], "1.2.0");
+    assert_eq!(package["versions"][0]["VersionNumber"], "1.2.0");
+    assert_eq!(package["versions"][0]["targetAbi"], "10.11.11.0");
+    assert_eq!(
+        package["versions"][0]["repositoryName"],
+        "Registered plugins"
+    );
+    assert_eq!(package["versions"][0]["repositoryUrl"], "");
+    assert!(package["versions"][0]["timestamp"].is_string(), "{package}");
+    assert!(package.get("imageUrl").is_none(), "{package}");
+    let by_name = json(&f, "admin-token", "/Packages/chat%20NOTIFIER").await;
+    assert_eq!(by_name["guid"], ID, "names match in any case");
+    let path = format!("/Packages/other?assemblyGuid={ID}");
+    assert_eq!(
+        json(&f, "admin-token", &path).await["guid"],
+        ID,
+        "the GUID wins"
+    );
+    let (status, _) = common::get(&f, "admin-token", "/Packages/other").await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, _) = common::get(&f, "admin-token", "/Packages/x?assemblyGuid=nope").await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    let installs = [
+        (
+            "/Packages/Installed/Chat%20notifier",
+            StatusCode::NO_CONTENT,
+        ),
+        (
+            "/Packages/Installed/Chat%20notifier?version=1.2.0",
+            StatusCode::NO_CONTENT,
+        ),
+        (
+            "/Packages/Installed/Chat%20notifier?version=2.0",
+            StatusCode::NOT_FOUND,
+        ),
+        (
+            "/Packages/Installed/Chat%20notifier?repositoryUrl=https%3A%2F%2Frepo.example",
+            StatusCode::NOT_FOUND,
+        ),
+        (
+            "/Packages/Installed/Something%20else",
+            StatusCode::NOT_FOUND,
+        ),
+        (
+            "/Packages/Installed/CHAT%20NOTIFIER",
+            StatusCode::NO_CONTENT,
+        ),
+        (
+            "/Packages/Installed/Chat%20notifier?version=one",
+            StatusCode::BAD_REQUEST,
+        ),
+        (
+            "/Packages/Installed/Chat%20notifier?assemblyGuid=00000000000000000000000000000000",
+            StatusCode::NO_CONTENT,
+        ),
+    ];
+    for (path, expected) in installs {
+        let (status, _) = common::post(&f, "admin-token", path, &json!({})).await;
+        assert_eq!(status, expected, "{path}");
+    }
+    let (status, _) = common::send(
+        &f,
+        Method::DELETE,
+        "admin-token",
+        &format!("/Packages/Installing/{ID}"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, _) = common::send(
+        &f,
+        Method::DELETE,
+        "admin-token",
+        "/Packages/Installing/nope",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    let repositories =
+        json!([{"Name": "Mine", "Url": "https://repo.example/manifest.json", "Enabled": true}]);
+    let (status, _) = common::post(&f, "admin-token", "/Repositories", &repositories).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(
+        json(&f, "admin-token", "/Repositories").await,
+        repositories,
+        "kept"
+    );
+    let unsaid = json!([{"Name": "Other", "Url": "https://other.example/manifest.json"}]);
+    let (status, _) = common::post(&f, "admin-token", "/Repositories", &unsaid).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let kept = json(&f, "admin-token", "/Repositories").await;
+    assert_eq!(kept[0]["Enabled"], true, "enabled unless said: {kept}");
+    for bad in [json!(null), json!({"Name": "x"})] {
+        let (status, _) = common::post(&f, "admin-token", "/Repositories", &bad).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{bad}");
+    }
+    let (status, _) = common::get(&f, "erin-token", "/Repositories").await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, _) = common::get(&f, "erin-token", "/Packages").await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+}

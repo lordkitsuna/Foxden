@@ -5460,3 +5460,15 @@ commit hashes here; `git log --oneline` has them.
   writes are conditional (`enabled <> $3`, `version = $2`,
   `IS DISTINCT FROM`) and publish only on a real change. Versions are
   stored as .NET writes them back.
+
+## P19.2e: packages and repositories
+
+- jf-api `package_routes`: Jellyfin's six `/Packages` and
+  `/Repositories` endpoints. Packages are the registered plugins (one
+  version each, repository "Registered plugins"), found by name (any
+  case) or `assemblyGuid` (which wins, as `FilterPackages`); installing
+  a registered plugin is a no-op 204, anything else (another version,
+  any `repositoryUrl`, an unknown name) a 404, a malformed version a
+  400; cancelling is a 204 (400 for a malformed id). The repository
+  list is stored in the server configuration (`Enabled` true when
+  absent, a `null` body refused) and never fetched.

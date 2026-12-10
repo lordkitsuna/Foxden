@@ -128,6 +128,23 @@ still running registers again as new), the image (anyone may fetch it;
 revalidated by `ETag`) and the manifest. Events are published only
 when the state changed (a second Disable is quiet). Nothing installs, loads or stops a plugin here.
 
+### Packages and repositories
+
+Nothing installs from repositories here. `/Packages` lists each
+registered plugin as a package with its one version (repository
+"Registered plugins", no URL); `/Packages/{name}` finds one by name
+(any case, as .NET's OrdinalIgnoreCase) or `assemblyGuid`.
+`POST /Packages/Installed/{name}` is a 204 for a registered plugin (at
+`version`, when given: nothing to install) and a 404 for anything else,
+including any `repositoryUrl`; a malformed `version` is a 400 (Jellyfin
+answers 400 or 500 by how it is malformed). jellyfin-web asks to confirm
+an install from a repository it does not know (the empty URL), then
+reports success for the no-op. `DELETE /Packages/Installing/{id}` is a
+204 (a 400 for a malformed id). `/Repositories` keeps and returns the
+list it is given (`Enabled` true when absent; a `null` body a 400),
+which is never fetched. A package's `timestamp` is when the plugin
+first registered.
+
 ## Webhooks
 
 For a receiver that only takes HTTP, the server posts events to

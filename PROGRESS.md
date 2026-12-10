@@ -892,8 +892,10 @@ jf-api `WebhookDelivery`: a queue and task per webhook, HMAC-SHA256
 signatures, retries).
 P19.2c2 added the dashboard's Webhooks page; P19.2d plugin
 registration (`/rs/Plugins`, a settings schema) behind Jellyfin's
-`/Plugins` endpoints.
-Next: P19.2e, `/Packages` and `/Repositories` from the registrations.
+`/Plugins` endpoints; P19.2e `/Packages` and `/Repositories` from the
+registrations (nothing installs).
+Next: P19.2f, settings pages: our dashboard's plugin list and a form
+per schema, and `/web/ConfigurationPages` for jellyfin-web.
 Optional LDAP/OIDC/SSO sign-in follows P19.2. The oxideav-aac encoder improvements run in a separate session
 (handoff in `.agent-tmp/`); this one only moves off the pinned commit
 once upstream releases.
