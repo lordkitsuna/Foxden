@@ -1,7 +1,8 @@
 //! The media parts of a page of DTOs (`MediaSources`, `MediaStreams`,
-//! `Chapters`), loaded with one query for the page's playable items (and
-//! one for the user's remembered tracks).
+//! `Chapters`, `Trickplay`), loaded with one query for the page's playable
+//! items (and one for the user's remembered tracks, one for trickplay).
 
+use std::collections::BTreeMap;
 use std::collections::HashMap;
 
 use jf_core::Item;
@@ -9,6 +10,7 @@ use jf_core::ItemId;
 use jf_core::MediaAttachment;
 use jf_core::MediaType;
 use jf_core::PermissionKind;
+use jf_core::TrickplayInfo;
 use jf_core::UserItemData;
 use jf_db::ItemMedia;
 use jf_db::UserDetails;
@@ -22,6 +24,8 @@ use jf_media::static_media_source::TrackPreferences;
 use jf_model::generated::enums::ItemFields;
 use jf_model::generated::objects::BaseItemDto;
 use jf_model::generated::objects::MediaSourceInfo;
+use jf_model::generated::objects::TrickplayInfoDto;
+use uuid::Uuid;
 
 use crate::ApiError;
 use crate::AppState;
@@ -35,6 +39,8 @@ pub struct MediaBatch {
     /// The user's data for those items, by user data key.
     user_data: HashMap<String, UserItemData>,
     ui_culture: String,
+    /// Trickplay sets by item, when asked for.
+    trickplay: HashMap<ItemId, Vec<TrickplayInfo>>,
 }
 
 /// Items with media sources (`IHasMediaSources`): playable files.
@@ -51,6 +57,7 @@ impl MediaBatch {
             ItemFields::MediaSources,
             ItemFields::MediaStreams,
             ItemFields::Chapters,
+            ItemFields::Trickplay,
         ]
         .into_iter()
         .any(|field| options.contains_field(field))
@@ -93,7 +100,32 @@ impl MediaBatch {
             media,
             user_data,
             ui_culture,
+            trickplay: HashMap::new(),
         })
+    }
+
+    /// Loads the trickplay sets of `items`' videos (the `Trickplay`
+    /// field).
+    ///
+    /// # Errors
+    /// The query fails.
+    pub async fn load_trickplay(
+        &mut self,
+        state: &AppState,
+        items: &[Item],
+    ) -> Result<(), ApiError> {
+        let videos: Vec<ItemId> = items
+            .iter()
+            .filter(|item| has_media_sources(item) && item.media_type == Some(MediaType::Video))
+            .map(|item| item.id)
+            .collect();
+        if videos.is_empty() {
+            return Ok(());
+        }
+        for info in state.database.trickplay().of_items(&videos).await? {
+            self.trickplay.entry(info.item_id).or_default().push(info);
+        }
+        Ok(())
     }
 
     /// `item`'s media source, with `user`'s preferences and permissions.
@@ -155,7 +187,8 @@ impl MediaBatch {
         &self.ui_culture
     }
 
-    /// Fills the requested `MediaSources`, `MediaStreams` and `Chapters`.
+    /// Fills the requested `MediaSources`, `MediaStreams`, `Chapters` and
+    /// `Trickplay`.
     pub fn add_fields(
         &self,
         dto: &mut BaseItemDto,
@@ -187,6 +220,48 @@ impl MediaBatch {
                     .collect(),
             );
         }
+        if options.contains_field(ItemFields::Trickplay)
+            && item.media_type == Some(MediaType::Video)
+        {
+            dto.trickplay = Some(self.trickplay_manifest(&source));
+        }
+    }
+
+    /// `GetTrickplayManifest`: the sets of each local source with a GUID
+    /// id, by source id then width (empty without any).
+    fn trickplay_manifest(
+        &self,
+        source: &MediaSource,
+    ) -> BTreeMap<String, BTreeMap<String, TrickplayInfoDto>> {
+        let mut manifest = BTreeMap::new();
+        let Ok(id) = Uuid::parse_str(&source.id) else {
+            return manifest;
+        };
+        if source.protocol != MediaProtocol::File {
+            return manifest;
+        }
+        let Some(infos) = self.trickplay.get(&ItemId::from_uuid(id)) else {
+            return manifest;
+        };
+        let mut widths = BTreeMap::new();
+        for info in infos {
+            widths.insert(info.width.to_string(), trickplay_info_dto(info));
+        }
+        manifest.insert(source.id.clone(), widths);
+        manifest
+    }
+}
+
+/// `TrickplayInfoDto(info)`.
+const fn trickplay_info_dto(info: &TrickplayInfo) -> TrickplayInfoDto {
+    TrickplayInfoDto {
+        bandwidth: info.bandwidth,
+        height: info.height,
+        interval: info.interval,
+        thumbnail_count: info.thumbnail_count,
+        tile_height: info.tile_height,
+        tile_width: info.tile_width,
+        width: info.width,
     }
 }
 

@@ -21,6 +21,7 @@ pub mod path_map;
 mod source_item;
 pub mod source_report;
 mod source_values;
+mod trickplay_files;
 mod user_data_rows;
 mod user_rows;
 

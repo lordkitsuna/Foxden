@@ -11,6 +11,7 @@ use jf_db::ItemQuery;
 use jf_db::TotalCount;
 use jf_db::UserDetails;
 use jf_model::generated::enums::CollectionType;
+use jf_model::generated::enums::ItemFields;
 use jf_model::generated::objects::BaseItemDto;
 
 use crate::ApiError;
@@ -238,7 +239,11 @@ pub async fn item_dtos(
         None => None,
     };
     let media = if MediaBatch::wanted(options) {
-        Some(MediaBatch::load(state, items, user).await?)
+        let mut batch = MediaBatch::load(state, items, user).await?;
+        if options.contains_field(ItemFields::Trickplay) {
+            batch.load_trickplay(state, items).await?;
+        }
+        Some(batch)
     } else {
         None
     };

@@ -860,8 +860,12 @@ configuration files; guide in docs/importing.md). An imported fixture answers it
 Jellyfin did, and a scan afterwards changes nothing (moved media takes
 new ids). The playlists view is Jellyfin's per-user `UserView`
 (`GetNamedView`), made on request. Phase 18 is done; next is Phase 19
-(post-MVP features; no remote metadata providers, ADR 0060), to be
-planned into sub-steps first. The oxideav-aac encoder improvements run in a separate session
+(post-MVP features; no remote metadata providers, ADR 0060; plugins as
+separate processes, ADR 0061). Phase 19 started with P19.1, trickplay
+and chapter images: P19.1a stores and serves trickplay sets (endpoints,
+DTO field, master playlist lines, importer copies Jellyfin's sheets).
+Next: P19.1b, the frame pass (keyframe seeks, GPU first, sheets in
+memory; our own design, measured against Jellyfin's ffmpeg command). The oxideav-aac encoder improvements run in a separate session
 (handoff in `.agent-tmp/`); this one only moves off the pinned commit
 once upstream releases.
 Phase 17 is done. P17.7e encodes

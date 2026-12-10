@@ -11,12 +11,15 @@ use axum::http::StatusCode;
 use axum::http::header;
 use axum::response::Response;
 use axum::routing;
+use jf_core::ItemId;
 use jf_core::MediaStreamType;
+use jf_core::TrickplayInfo;
 use jf_core::mime_types;
 use jf_media::EncodingJob;
 use jf_media::HlsVariant;
 use jf_media::MasterPlaylist;
 use jf_media::backend_chain::FallbackPolicy;
+use uuid::Uuid;
 
 use crate::ApiError;
 use crate::ApiRoute;
@@ -124,10 +127,24 @@ async fn master_playlist(call: &HlsCall, kind: RequestKind) -> Result<Response, 
     let job = call.job(kind, HlsAction::Master).await?;
     stream_routes::choose_backend(&call.state, &job)?;
     let titles = subtitle_titles(&call.state, &job);
+    // `AddTrickplay` for video (`VideoRequest`) that is not a live
+    // stream (a source with a runtime), keyed by the source id.
+    let source_id = job.request.media_source_id.as_deref();
+    let wanted = kind == RequestKind::Video
+        && job.request.enable_trickplay
+        && job.media_source.run_time_ticks.is_some();
+    let trickplay = match source_id.and_then(|id| Uuid::parse_str(id).ok()) {
+        Some(id) if wanted => {
+            let item = ItemId::from_uuid(id);
+            call.state.database.trickplay().of_items(&[item]).await?
+        }
+        _ => Vec::new(),
+    };
     let master = MasterCall {
         method: &call.method,
         raw_query: call.raw_query.as_deref(),
         access_token: call.info().token.as_deref().unwrap_or_default(),
+        trickplay: &trickplay,
     };
     master_response(&master, &job, &titles)
 }
@@ -138,6 +155,8 @@ pub(crate) struct MasterCall<'a> {
     /// The query as received (without `?`); the variant URL repeats it.
     pub raw_query: Option<&'a str>,
     pub access_token: &'a str,
+    /// The source's trickplay sets.
+    pub trickplay: &'a [TrickplayInfo],
 }
 
 /// The master playlist of `job` (empty for HEAD), not cached.
@@ -158,6 +177,7 @@ pub(crate) fn master_response(
             variant_url: &variant_url,
             subtitle_titles: titles,
             access_token: call.access_token,
+            trickplay: call.trickplay,
         }
         .to_playlist()
     };

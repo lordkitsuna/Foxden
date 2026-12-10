@@ -146,35 +146,18 @@ impl ImageRows {
     }
 
     /// Notes the pictures made again rather than imported: chapter
-    /// images and trickplay tiles.
+    /// images.
     fn note_skipped(&mut self, source: &JellyfinSource) -> Result<(), ImportError> {
-        struct Skipped {
-            chapters: i64,
-            trickplay: i64,
-        }
         let counts = source_values::rows(
             source.connection(),
             "counting chapter images",
-            "SELECT (SELECT count(*) FROM Chapters WHERE ImagePath IS NOT NULL) AS Chapters,
-                    (SELECT count(*) FROM TrickplayInfos) AS Trickplay",
-            |row| {
-                Ok(Skipped {
-                    chapters: row.get("Chapters")?,
-                    trickplay: row.get("Trickplay")?,
-                })
-            },
+            "SELECT count(*) AS Chapters FROM Chapters WHERE ImagePath IS NOT NULL",
+            |row| row.get::<_, i64>("Chapters"),
         )?;
-        let (chapters, trickplay) = counts
-            .first()
-            .map_or((0, 0), |counts| (counts.chapters, counts.trickplay));
+        let chapters = counts.first().copied().unwrap_or(0);
         if chapters > 0 {
             self.notes.push(format!(
                 "{chapters} chapter images are not imported; this server does not make them yet"
-            ));
-        }
-        if trickplay > 0 {
-            self.notes.push(format!(
-                "trickplay tiles of {trickplay} resolutions are not imported (their descriptions are)"
             ));
         }
         Ok(())

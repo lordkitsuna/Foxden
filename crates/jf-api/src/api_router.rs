@@ -85,6 +85,7 @@ use crate::suggestions_routes::HIDDEN_SUGGESTIONS_ROUTES;
 use crate::suggestions_routes::SUGGESTIONS_ROUTES;
 use crate::system_admin_routes::SYSTEM_ADMIN_ROUTES;
 use crate::system_routes::SYSTEM_ROUTES;
+use crate::trickplay_routes::TRICKPLAY_ROUTES;
 use crate::tv_shows_routes::TV_SHOWS_ROUTES;
 use crate::universal_audio_routes::UNIVERSAL_AUDIO_ROUTES;
 use crate::unmatched_report_routes::UNMATCHED_REPORT_ROUTES;
@@ -107,6 +108,7 @@ use crate::years_routes::YEARS_ROUTES;
 pub const ROUTE_TABLES: &[&[ApiRoute]] = &[
     API_KEY_ROUTES,
     ATTACHMENT_ROUTES,
+    TRICKPLAY_ROUTES,
     BACKUP_ROUTES,
     BRANDING_ROUTES,
     CHANNELS_ROUTES,

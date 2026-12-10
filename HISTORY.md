@@ -5285,3 +5285,18 @@ commit hashes here; `git log --oneline` has them.
   as a page; `/Plugins` and `/Packages` answer from the registrations. No
   in-process plugins (no native libraries, no WASM runtime). LDAP, OIDC
   and SSO sign-in become built-in Phase 19 features.
+
+## P19.1a: trickplay storage and serving
+
+- `jf_core::TrickplayInfo` (sheet count, folder name), `trickplay_dir`
+  and `trickplay_data_dir` (Jellyfin's layouts); jf-db
+  `TrickplayRepository` (`Database::trickplay`).
+- `GET /Videos/{itemId}/Trickplay/{width}/tiles.m3u8` and
+  `.../{index}.jpg` (jf-api `trickplay_routes`), the `Trickplay` DTO
+  field (`MediaBatch::load_trickplay`), and the master playlist's
+  `#EXT-X-IMAGE-STREAM-INF` lines (`MasterPlaylist.trickplay`).
+- `ApiRoute::mount_path` mounts a parameter with a fixed suffix
+  (`{index}.jpg`) as one parameter, which axum's router needs.
+- The importer copies Jellyfin's trickplay sheets from its data folder
+  under the items' ids here (`TrickplayFiles`).
+- Phase 19 planned: P19.1a-d trickplay and chapter images.

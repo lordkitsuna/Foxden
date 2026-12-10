@@ -2188,9 +2188,10 @@ limits), then the first source:
   entries still name the group.
 - Left out until they can be served: the SDR fallback variants of HDR
   copies (H.264, and HEVC or AV1 when their encoding is allowed) and the
-  adaptive bit rate variants, which all need the transcoder (Phase 12),
-  and the trickplay `#EXT-X-IMAGE-STREAM-INF` lines (no trickplay yet;
-  Jellyfin writes none without trickplay images either). A request the
+  adaptive bit rate variants, which all need the transcoder (Phase 12).
+  Trickplay sets of the source (`MediaSourceId`) follow the variants as
+  `AddTrickplay` writes them, for video with `enableTrickplay` (default
+  true) whose source has a runtime (Jellyfin skips live streams): `#EXT-X-IMAGE-STREAM-INF:BANDWIDTH=..,RESOLUTION=WxH,CODECS="jpeg",URI="Trickplay/{w}/tiles.m3u8?MediaSourceId={as requested}&ApiKey={token}"`. A request the
   native remuxer cannot serve (`RemuxSource::serves`: anything but copies
   from Matroska or MP4 of H.264 or HEVC video and AAC, MP3, MP2, AC-3 or
   E-AC-3 audio in MPEG-TS segments, the default, or also AV1 and VP9
@@ -2250,6 +2251,33 @@ limits), then the first source:
   0020 notes); `DELETE /Videos/ActiveEncodings` (both `deviceId` and
   `playSessionId` required, 400) closes the open playbacks of the play
   session, or of the device when the session is blank, and answers 204.
+
+## Trickplay (`TrickplayController`, P19.1a)
+
+Sets are `trickplay_infos` rows (item, width: height, tiles across and
+down, thumbnail count, interval in ms, bandwidth); sheets `0.jpg`,
+`1.jpg`... in `<data>/trickplay/<xx>/<id "D">/<width> - <W>x<H>/`, or in
+`<media file>.trickplay/...` when the library saves them with the media.
+- `GET /Videos/{itemId}/Trickplay/{width}/tiles.m3u8?mediaSourceId=`: the
+  set of `mediaSourceId`, else the item; no visibility check (as in
+  Jellyfin). Content type `application/vnd.apple.mpegurl; charset=utf-8`; 404
+  problem details without the set or with 0 thumbnails. Text with `\n`:
+  `#EXTM3U`, `#EXT-X-TARGETDURATION:{sheet count}` (Jellyfin's, not a
+  duration), `#EXT-X-VERSION:7`, `#EXT-X-MEDIA-SEQUENCE:1`,
+  `#EXT-X-PLAYLIST-TYPE:VOD`, `#EXT-X-IMAGES-ONLY`, then per sheet
+  `#EXTINF:{seconds},` (interval times the sheet's thumbnails; all
+  sheets but the last are full), `#EXT-X-TILES:RESOLUTION=WxH,LAYOUT=
+  {across}x{down},DURATION={interval seconds}` and
+  `{i}.jpg?MediaSourceId={source id "N"}&ApiKey={token}`; then
+  `#EXT-X-ENDLIST`. Numbers as .NET `{0:0.###}`.
+- `GET .../{index}.jpg?mediaSourceId=`: the sheet of an item the user may
+  see, `image/jpeg` with `Content-Disposition: attachment`; 404 for an
+  unknown item, width or missing file. The route segment `{index}.jpg` is
+  mounted as one parameter (`ApiRoute::mount_path`).
+- `BaseItemDto.Trickplay` (field `Trickplay`, videos only):
+  `{source id: {"width": TrickplayInfoDto}}`, `{}` without sets.
+- jellyfin-web only fetches sheets (width: the largest at most 20% of
+  the screen, else the smallest), never `tiles.m3u8`.
 
 ## Subtitle conversion (`SubtitleEncoder.ConvertSubtitles`, P11.5a)
 

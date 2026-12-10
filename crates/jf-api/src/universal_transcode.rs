@@ -106,6 +106,8 @@ pub(crate) async fn transcode(
             method: http.method,
             raw_query: http.raw_query,
             access_token: http.info.token.as_deref().unwrap_or_default(),
+            // The universal route is audio's: no `VideoRequest`.
+            trickplay: &[],
         };
         return dynamic_hls_routes::master_response(&master, &job, &BTreeMap::new());
     }

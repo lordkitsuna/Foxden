@@ -6,6 +6,7 @@ use jf_core::DolbyVisionConfig;
 use jf_core::ItemId;
 use jf_core::MediaStream;
 use jf_core::MediaStreamType;
+use jf_core::TrickplayInfo;
 use jf_media::EncodingJob;
 use jf_media::EncodingRequest;
 use jf_media::MasterPlaylist;
@@ -15,6 +16,7 @@ use jf_media::device_profile::SubtitleDeliveryMethod;
 use jf_media::encoding_job::EncoderOptions;
 use jf_media::encoding_job::TranscodePermissions;
 use jf_media::transcoding_job::TranscodingJobKind;
+use uuid::Uuid;
 
 const URL: &str = "main.m3u8?MediaSourceId=abc";
 
@@ -72,6 +74,7 @@ fn playlist(job: &EncodingJob, titles: &BTreeMap<i32, String>) -> String {
         variant_url: URL,
         subtitle_titles: titles,
         access_token: "token",
+        trickplay: &[],
     }
     .to_playlist()
 }
@@ -232,5 +235,36 @@ fn transcodes_name_the_video_codec_they_encode() {
     assert!(
         text.contains(",CODECS=\"avc1.") && text.contains("29,mp4a.40.2\","),
         "level 4.1 when none is asked: {text}"
+    );
+}
+
+#[test]
+fn trickplay_sets_follow_the_variants() {
+    let job = job(vec![video("h264", "High", 41.0), audio("aac")], request());
+    let info = TrickplayInfo {
+        item_id: ItemId::from_uuid(Uuid::from_u128(1)),
+        width: 320,
+        height: 134,
+        tile_width: 10,
+        tile_height: 10,
+        thumbnail_count: 600,
+        interval: 10_000,
+        bandwidth: 13_457,
+    };
+    let titles = BTreeMap::new();
+    let text = MasterPlaylist {
+        job: &job,
+        variant_url: URL,
+        subtitle_titles: &titles,
+        access_token: "token",
+        trickplay: &[info],
+    }
+    .to_playlist();
+    assert!(
+        text.ends_with(
+            "\n#EXT-X-IMAGE-STREAM-INF:BANDWIDTH=13457,RESOLUTION=320x134,CODECS=\"jpeg\",\
+             URI=\"Trickplay/320/tiles.m3u8?MediaSourceId=abc&ApiKey=token\"\n"
+        ),
+        "{text}"
     );
 }

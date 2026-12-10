@@ -1,13 +1,13 @@
 //! `MasterPlaylist`: the HLS master playlist of a remux or transcode, as
 //! `DynamicHlsHelper.GetMasterPlaylistInternal` writes it. The entries
 //! that need a transcode (SDR fallbacks of HDR video, adaptive bit rates)
-//! come with Phase 12, the trickplay entries with trickplay
-//! (docs/wire-format.md).
+//! come with Phase 12 (docs/wire-format.md).
 
 use std::collections::BTreeMap;
 use std::fmt::Write;
 
 use jf_core::MediaStream;
+use jf_core::TrickplayInfo;
 
 use crate::device_profile::SubtitleDeliveryMethod;
 use crate::device_profile::VideoRangeType;
@@ -33,8 +33,12 @@ pub struct MasterPlaylist<'job> {
     pub variant_url: &'job str,
     /// The display titles of the source's subtitle streams by index.
     pub subtitle_titles: &'job BTreeMap<i32, String>,
-    /// The caller's token, which subtitle playlist URLs carry.
+    /// The caller's token, which subtitle and trickplay playlist URLs
+    /// carry.
     pub access_token: &'job str,
+    /// The source's trickplay sets, by width (none for audio or when the
+    /// request turns trickplay off).
+    pub trickplay: &'job [TrickplayInfo],
 }
 
 impl MasterPlaylist<'_> {
@@ -64,7 +68,25 @@ impl MasterPlaylist<'_> {
                 text.push_str(&entry.replace(&codecs, &codecs_field(job, Some(HEVC_LEVEL_5))));
             }
         }
+        self.write_trickplay(&mut text);
         text
+    }
+
+    /// `AddTrickplay`: one `#EXT-X-IMAGE-STREAM-INF` line per width.
+    fn write_trickplay(&self, text: &mut String) {
+        let source_id = self
+            .job
+            .request
+            .media_source_id
+            .as_deref()
+            .unwrap_or_default();
+        for info in self.trickplay {
+            let _ = writeln!(
+                text,
+                "#EXT-X-IMAGE-STREAM-INF:BANDWIDTH={},RESOLUTION={}x{},CODECS=\"jpeg\",URI=\"Trickplay/{}/tiles.m3u8?MediaSourceId={source_id}&ApiKey={}\"",
+                info.bandwidth, info.width, info.height, info.width, self.access_token
+            );
+        }
     }
 
     /// "subs" when text subtitles go into the manifest and none is

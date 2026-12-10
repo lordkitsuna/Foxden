@@ -26,6 +26,7 @@ use crate::jellyfin_libraries::JellyfinLibraries;
 use crate::jellyfin_source::JellyfinSource;
 use crate::list_rows::ListRows;
 use crate::media_rows::MediaRows;
+use crate::trickplay_files::TrickplayFiles;
 use crate::user_data_rows::UserDataRows;
 use crate::user_rows::UserRows;
 
@@ -85,13 +86,18 @@ impl JellyfinImport {
         }
         let mut user_data = UserDataRows::read(source, &items.items, &items.ids)?;
         let mut lists = ListRows::read(source, &paths, &items.items, &items.ids)?;
+        // Our `ServerPaths::internal_data_dir`, Jellyfin's `DataPath`.
+        let internal_data = target.data_dir.join("data");
+        let mut trickplay = TrickplayFiles::read(source, &internal_data, &items.ids)?;
         let mut notes = users.notes;
         notes.append(&mut items.notes);
         notes.append(&mut images.notes);
         notes.append(&mut user_data.notes);
         notes.append(&mut lists.notes);
+        notes.append(&mut trickplay.notes);
         let mut files = users.files;
         files.append(&mut images.files);
+        files.append(&mut trickplay.files);
         let tables = vec![
             libraries.rows(),
             users.users,

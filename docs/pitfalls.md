@@ -1723,7 +1723,6 @@ SQL were never affected.
 - `KeyframeData.KeyframeTicks` is a JSON array in text (EF Core's
   primitive collection). External streams come first in
   `MediaStreamInfos` (`StreamIndex` 0 for the first sidecar).
-- Trickplay infos are imported though no endpoint serves them yet.
 - Item images: those in Jellyfin's metadata folder
   (`metadata/library/<xx>/<id>/`, the layout uploads use here too) are
   downloaded, uploaded, extracted or generated; the import copies them
@@ -1732,9 +1731,13 @@ SQL were never affected.
   NFO image is. `Blurhash` is UTF-8 text in a BLOB; `Id` is a GUID, so
   `rowid` gives the stored order. Order matters only within a type here
   (`image_index`).
-- Chapter images and trickplay tiles are not imported (the report says
-  how many); this server does not make them yet. Trickplay descriptions
-  (`TrickplayInfos`) are kept.
+- Chapter images are not imported (the report says how many); this
+  server does not make them yet. Trickplay sets (`TrickplayInfos`) are,
+  and their sheets in Jellyfin's data folder
+  (`data/trickplay/<xx>/<id "D">/<width> - <W>x<H>/`) are copied under
+  the item's id here (it changes when the media moved); sheets kept
+  beside the media (`SaveTrickplayWithMedia`) stay there, and a set with
+  sheets in neither is noted.
 - Jellyfin's `UserData` holds one row per key of an item (provider ids,
   the item id, the series/album composite); they collapse onto the one
   `user_data_key` the item has here. Like Jellyfin's

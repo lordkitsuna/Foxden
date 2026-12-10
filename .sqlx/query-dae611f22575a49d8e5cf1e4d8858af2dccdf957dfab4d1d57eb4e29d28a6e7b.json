@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO trickplay_infos (item_id, width, height, tile_width, tile_height,\n                 thumbnail_count, interval, bandwidth)\n             VALUES ($1, $2, $3, $4, $5, $6, $7, $8)\n             ON CONFLICT (item_id, width) DO UPDATE SET\n                 height = EXCLUDED.height, tile_width = EXCLUDED.tile_width,\n                 tile_height = EXCLUDED.tile_height,\n                 thumbnail_count = EXCLUDED.thumbnail_count,\n                 interval = EXCLUDED.interval, bandwidth = EXCLUDED.bandwidth",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4",
+        "Int4",
+        "Int4",
+        "Int4",
+        "Int4",
+        "Int4",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "dae611f22575a49d8e5cf1e4d8858af2dccdf957dfab4d1d57eb4e29d28a6e7b"
+}

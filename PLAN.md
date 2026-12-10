@@ -1743,10 +1743,42 @@ so clients, user data and images carry over (ADR 0059). Split:
 ### Phase 19: Post-MVP features
 SyncPlay, books and photos, lyrics, media segments,
 trickplay endpoints, backups. Plan each as its own phase when reached.
-- Trickplay and chapter images (the former P16.11): generation, storage,
-  the `/Trickplay` endpoints and chapter image extraction, with frames
-  decoded on the GPU path (jf-gpu) where the host has it and ffmpeg
-  otherwise.
+- P19.1 Trickplay and chapter images (the former P16.11). Off by default
+  per library, as in Jellyfin; frames decoded on the GPU path (jf-gpu)
+  where the host has it, ffmpeg otherwise.
+  - P19.1a Trickplay storage and serving: `trickplay_infos` read and
+    written (jf-db), the folder layout (data folder or beside the media,
+    `{width} - {TW}x{TH}/{i}.jpg`), `GET /Videos/{id}/Trickplay/{w}/tiles.m3u8`
+    and `.../{index}.jpg`, the `Trickplay` DTO field and the master
+    playlist's `#EXT-X-IMAGE-STREAM-INF` lines; the importer copies
+    Jellyfin's tiles, so imported rows have files.
+  - Generation is ours, not Jellyfin's pipeline (only what clients see
+    must match: sheet layout, thumbnail times, playlists, DTOs). Jellyfin
+    runs ffmpeg once per width over the whole file, writes every frame as
+    a JPEG and decodes them again to tile. Here one pass per file: seek
+    to the stored keyframe before each thumbnail time and decode only
+    from there (or take the keyframe itself; measured), scale each frame
+    to every configured width straight into its sheet cell, encode each
+    sheet once; chapter image times are taken in the same pass. GPU
+    decode and scaling (jf-gpu, libplacebo stage) first, ffmpeg (one
+    frame per seek) for the rest. Measured against Jellyfin's ffmpeg
+    command on the test media.
+  - P19.1b The frame pass: a `FrameSampler` (jf-media) that yields frames
+    at requested times by seeking through the keyframe index, native demux
+    plus GPU decode and scaling where supported, ffmpeg seeks otherwise;
+    tile sheets built in memory (jf-images: row-major cells, full-size
+    sheets, JPEG quality, bandwidth as Jellyfin computes it); benchmarks.
+  - P19.1c Trickplay generation: the "Generate Trickplay Images" task,
+    generation during scans (`ExtractTrickplayImagesDuringLibraryScan`,
+    blocking or not), `regenerateTrickplay`, which videos qualify, cleanup
+    when the file changes or the item goes, `SaveTrickplayWithMedia` and
+    the move task, Jellyfin's existing-sheets import.
+  - P19.1d Chapter images from the same pass: chapter image columns kept
+    across re-probes, seek rules, the failures file, the "Extract Chapter
+    Images" task and scan-time extraction, dummy chapters
+    (`DummyChapterDuration`), `ImageTag`/`ImageDateModified` in DTOs,
+    `/Items/{id}/Images/Chapter/{index}`; the importer copies Jellyfin's
+    chapter images.
 - Plugins as separate processes (ADR 0061), in layers:
   - Events: a complete server event feed (item added or changed, playback
     started/progress/stopped, user data, users, tasks) over the WebSocket,

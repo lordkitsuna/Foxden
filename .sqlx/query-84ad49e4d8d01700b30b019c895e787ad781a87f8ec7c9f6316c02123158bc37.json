@@ -1,0 +1,112 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT item_id, width, height, tile_width, tile_height, thumbnail_count,\n                    interval, bandwidth\n             FROM trickplay_infos WHERE item_id = ANY($1) ORDER BY item_id, width",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "item_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "trickplay_infos",
+            "name": "item_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "width",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "trickplay_infos",
+            "name": "width"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "height",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "trickplay_infos",
+            "name": "height"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "tile_width",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "trickplay_infos",
+            "name": "tile_width"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "tile_height",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "trickplay_infos",
+            "name": "tile_height"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "thumbnail_count",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "trickplay_infos",
+            "name": "thumbnail_count"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "interval",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "trickplay_infos",
+            "name": "interval"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "bandwidth",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "trickplay_infos",
+            "name": "bandwidth"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "84ad49e4d8d01700b30b019c895e787ad781a87f8ec7c9f6316c02123158bc37"
+}

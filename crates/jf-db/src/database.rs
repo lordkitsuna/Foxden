@@ -23,6 +23,7 @@ use crate::PlaylistAccessRepository;
 use crate::StereoDownmixRepository;
 use crate::TableExport;
 use crate::TableImport;
+use crate::TrickplayRepository;
 use crate::UserDataRepository;
 use crate::UserRepository;
 
@@ -175,6 +176,12 @@ impl Database {
     #[must_use]
     pub const fn media_segments(&self) -> MediaSegmentRepository<'_> {
         MediaSegmentRepository::new(&self.pool)
+    }
+
+    /// Trickplay sets.
+    #[must_use]
+    pub const fn trickplay(&self) -> TrickplayRepository<'_> {
+        TrickplayRepository::new(&self.pool)
     }
 
     /// What users hid from Continue Watching and Next Up (ADR 0026).

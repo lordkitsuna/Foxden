@@ -1,0 +1,89 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT height, tile_width, tile_height, thumbnail_count, interval, bandwidth\n             FROM trickplay_infos WHERE item_id = $1 AND width = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "height",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "trickplay_infos",
+            "name": "height"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "tile_width",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "trickplay_infos",
+            "name": "tile_width"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "tile_height",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "trickplay_infos",
+            "name": "tile_height"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "thumbnail_count",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "trickplay_infos",
+            "name": "thumbnail_count"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "interval",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "trickplay_infos",
+            "name": "interval"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "bandwidth",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "trickplay_infos",
+            "name": "bandwidth"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "ba83bfb49744fb8bcdd8870ae7e6923c9083a1bdd35b22807443cf1653c915c8"
+}

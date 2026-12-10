@@ -170,6 +170,7 @@ mod task_trigger;
 mod task_worker;
 mod transcode_backend;
 mod transcoding_options;
+mod trickplay_routes;
 mod tv_shows_routes;
 mod universal_audio_routes;
 mod universal_transcode;

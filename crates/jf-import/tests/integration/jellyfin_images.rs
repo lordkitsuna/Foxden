@@ -135,3 +135,51 @@ async fn folder_artwork_and_remote_images_stay(pool: PgPool) {
         .expect("the logo");
     assert_eq!(logo.path, "https://image.example/heat-logo.png");
 }
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn trickplay_sheets_follow_the_item(pool: PgPool) {
+    let database = Database::from_pool(pool).await.expect("migrates");
+    let installation = tempfile::tempdir().expect("a folder");
+    let program_data = common::copy_program_data(installation.path());
+    let connection = Connection::open(program_data.join("data/jellyfin.db")).expect("opens");
+    connection
+        .execute(
+            "INSERT INTO TrickplayInfos
+                 (ItemId, Width, Height, TileWidth, TileHeight, ThumbnailCount, Interval, Bandwidth)
+             VALUES (?1, 320, 134, 10, 10, 105, 10000, 13457),
+                    (?1, 640, 268, 10, 10, 105, 10000, 40000)",
+            ["E1245117-2622-A2DD-E24D-629C942B1433"],
+        )
+        .expect("adds trickplay sets");
+    drop(connection);
+    // Only the 320 set has sheets in the data folder.
+    let sheets =
+        program_data.join("data/trickplay/e1/e1245117-2622-a2dd-e24d-629c942b1433/320 - 10x10");
+    std::fs::create_dir_all(&sheets).expect("a folder");
+    for name in ["0.jpg", "1.jpg"] {
+        std::fs::write(sheets.join(name), name).expect("a sheet");
+    }
+    let folder = tempfile::tempdir().expect("a folder");
+    let import = import(&database, &program_data, folder.path()).await;
+    let heat = common::ours(&import, HEAT);
+    assert_ne!(heat.as_uuid(), HEAT, "the media moved, so the id did");
+    let ours = jf_core::trickplay_data_dir(&folder.path().join("data"), heat).join("320 - 10x10");
+    for name in ["0.jpg", "1.jpg"] {
+        assert_eq!(
+            std::fs::read_to_string(ours.join(name)).expect("copied"),
+            name
+        );
+    }
+    let sets = database.trickplay().of_items(&[heat]).await.expect("reads");
+    let widths: Vec<i32> = sets.iter().map(|set| set.width).collect();
+    assert_eq!(widths, [320, 640]);
+    assert_eq!((sets[0].height, sets[0].bandwidth), (134, 13457));
+    assert!(
+        import
+            .notes()
+            .iter()
+            .any(|note| note.starts_with("1 trickplay sets have no sheets")),
+        "{:?}",
+        import.notes()
+    );
+}

@@ -35,18 +35,17 @@ impl<S> ApiRoute<S> {
     }
 
     /// The path axum mounts: a segment of several parameters
-    /// (`{segmentId}.{container}`, which axum cannot match) becomes one
-    /// parameter named after the whole segment
-    /// (`{segmentId}.{container}` as `{segmentId.container}`); the handler
-    /// splits it (`dotted_parameter`).
+    /// (`{segmentId}.{container}`) or of a parameter and a fixed suffix
+    /// (`{index}.jpg`), which axum cannot match, becomes one parameter
+    /// named after the whole segment (`{segmentId.container}`,
+    /// `{index.jpg}`); the handler splits it (`dotted_parameter`).
     #[must_use]
     pub fn mount_path(&self) -> String {
         let mut segments = Vec::new();
         for segment in self.path.split('/') {
-            if segment.starts_with('{')
-                && segment.ends_with('}')
-                && segment.matches('{').count() > 1
-            {
+            let several = segment.ends_with('}') && segment.matches('{').count() > 1;
+            let suffixed = !segment.ends_with('}');
+            if segment.starts_with('{') && (several || suffixed) {
                 segments.push(format!("{{{}}}", segment.replace(['{', '}'], "")));
             } else {
                 segments.push(segment.to_owned());
@@ -103,6 +102,15 @@ mod tests {
         assert_eq!(
             route.mount_path(),
             "/Videos/{itemId}/hls1/{playlistId}/{segmentId.container}"
+        );
+        let suffixed: ApiRoute<()> = ApiRoute {
+            method: Method::GET,
+            path: "/Videos/{itemId}/Trickplay/{width}/{index}.jpg",
+            endpoint: |filter| on(filter, none),
+        };
+        assert_eq!(
+            suffixed.mount_path(),
+            "/Videos/{itemId}/Trickplay/{width}/{index.jpg}"
         );
         assert_eq!(
             super::dotted_parameter("-1.mp4"),
