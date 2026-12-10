@@ -893,10 +893,11 @@ signatures, retries).
 P19.2c2 added the dashboard's Webhooks page; P19.2d plugin
 registration (`/rs/Plugins`, a settings schema) behind Jellyfin's
 `/Plugins` endpoints; P19.2e `/Packages` and `/Repositories` from the
-registrations (nothing installs); P19.2f1 generated settings pages
-for jellyfin-web (`/web/ConfigurationPage`).
-Next: P19.2f2, our dashboard's plugin list and a settings form per
-schema.
+registrations (nothing installs); P19.2f generated settings pages
+for jellyfin-web (`/web/ConfigurationPage`) and our dashboard's
+Plugins pages.
+Next: P19.2g, a worked example plugin in `examples/` run by an
+integration test, and `docs/plugins.md` completed.
 Optional LDAP/OIDC/SSO sign-in follows P19.2. The oxideav-aac encoder improvements run in a separate session
 (handoff in `.agent-tmp/`); this one only moves off the pinned commit
 once upstream releases.

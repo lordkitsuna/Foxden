@@ -241,6 +241,11 @@ impl Setting {
                 "{name}: Choices, Secret and Multiline are for String settings."
             ));
         }
+        if self.secret && (self.multiline || !self.choices.is_empty()) {
+            return Some(format!(
+                "{name}: a Secret is one line of free text (no Multiline or Choices)."
+            ));
+        }
         if let Some(longest) = self.max_length {
             if !matches!(self.kind, SettingKind::String | SettingKind::StringList) {
                 return Some(format!("{name}: MaxLength is for strings."));
@@ -423,6 +428,8 @@ mod tests {
             json!([{"Name": "a", "Type": "Boolean", "MaxLength": 3}]),
             json!([{"Name": "a", "Type": "String", "MaxLength": 2, "Choices": ["long", "x"]}]),
             json!([{"Name": "a", "Type": "Integer", "Default": 2.0}]),
+            json!([{"Name": "a", "Type": "String", "Secret": true, "Multiline": true}]),
+            json!([{"Name": "a", "Type": "String", "Secret": true, "Choices": ["x"]}]),
         ];
         for case in cases {
             assert!(SettingsSchema::parse(&case).is_err(), "{case}");

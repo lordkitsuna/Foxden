@@ -101,7 +101,8 @@ API key):
   number's nearest bound to 0, a `String`'s first choice), `Choices`
   (a `String`'s only values), `Minimum`/`Maximum` (numbers),
   `MaxLength` (a string's or list entry's characters, up to 65536),
-  `Secret` and `Multiline` (`String`). An `Integer`'s values and bounds
+  `Secret` and `Multiline` (`String`; a secret is one line of free
+  text, without `Multiline` or `Choices`). An `Integer`'s values and bounds
   are whole numbers (`2.0` is not one; bounds within ±2^53). The
   default, given or not, must fit the setting. Up to 100 settings;
   anything else is a 400.
@@ -131,7 +132,12 @@ when the state changed (a second Disable is quiet). Nothing installs, loads or s
 ### Settings pages
 
 Each plugin with settings gets a settings page generated from its
-schema. Our dashboard shows it (P19.2f2); for jellyfin-web,
+schema. Our dashboard's Plugins page lists every registered plugin
+(enable, disable, uninstall) and links to it: a form that never shows
+a secret (left empty, the saved one is kept), takes a `StringList` one
+entry per line and a number as text (`4.0` is a whole number; emptied,
+its default), changes only the settings it drew (one added since keeps
+its value), and keeps what was typed when the server refuses a value. For jellyfin-web,
 `/web/ConfigurationPages` lists it (`Name` `plugin-<id>`, `DisplayName`
 the plugin's name, `PluginId`, not in the main menu) and
 `/web/ConfigurationPage?name=plugin-<id>` serves it in jellyfin-web's

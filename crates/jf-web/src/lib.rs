@@ -168,6 +168,10 @@ mod playback_settings;
 #[cfg(feature = "ssr")]
 mod playback_target;
 #[cfg(feature = "ssr")]
+mod plugin_page;
+#[cfg(feature = "ssr")]
+mod plugins_page;
+#[cfg(feature = "ssr")]
 mod posted_form;
 #[cfg(feature = "ssr")]
 mod poster_card;

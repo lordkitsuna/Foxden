@@ -24,6 +24,7 @@ pub enum DashboardPage {
     Devices,
     Keys,
     Webhooks,
+    Plugins,
     Backups,
 }
 
@@ -34,7 +35,7 @@ struct Entry {
     label: &'static str,
 }
 
-const ENTRIES: [Entry; 16] = [
+const ENTRIES: [Entry; 17] = [
     Entry {
         page: DashboardPage::Home,
         href: "web/dashboard",
@@ -109,6 +110,11 @@ const ENTRIES: [Entry; 16] = [
         page: DashboardPage::Webhooks,
         href: "web/dashboard/webhooks",
         label: "RsWebhooks",
+    },
+    Entry {
+        page: DashboardPage::Plugins,
+        href: "web/dashboard/plugins",
+        label: "TabPlugins",
     },
     Entry {
         page: DashboardPage::Backups,

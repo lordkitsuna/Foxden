@@ -2416,3 +2416,161 @@ async fn sign_in_erin(f: &Fixture) -> String {
     .await;
     cookies(&signed_in, "/web").join("; ")
 }
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn dashboard_plugins(pool: PgPool) {
+    let f = fixture(pool.clone()).await;
+    let page = "/web/dashboard/plugins";
+    let user = sign_in_erin(&f).await;
+    let refused = send(&f, "GET", page, Some(&user), None).await;
+    assert_eq!(
+        refused.status(),
+        StatusCode::FORBIDDEN,
+        "for administrators"
+    );
+    sqlx::query("UPDATE users SET is_administrator = true WHERE username = 'erin'")
+        .execute(&pool)
+        .await
+        .expect("administrator");
+    let cookie = sign_in_erin(&f).await;
+    let empty = page_text(&f, &cookie, page).await;
+    assert!(empty.contains("No plugin has registered yet."), "{empty}");
+
+    let id = Uuid::from_u128(0x5c1e_2a5d_0b8f_4f9a_9d1e_3b7c_6a2f_8e41);
+    let database = Database::from_pool(pool.clone()).await.expect("database");
+    let registration = jf_db::PluginRegistration {
+        id,
+        name: "Chat <notifier>".to_owned(),
+        version: "1.2.0".to_owned(),
+        description: "Posts to chat".to_owned(),
+        overview: String::new(),
+        owner: "someone".to_owned(),
+        category: String::new(),
+        changelog: String::new(),
+        settings_schema: serde_json::json!([
+            {"Name": "Url", "Type": "String", "Label": "Chat address"},
+            {"Name": "Retries", "Type": "Integer", "Minimum": 0, "Maximum": 5, "Default": 2},
+            {"Name": "Token", "Type": "String", "Secret": true},
+            {"Name": "Loud", "Type": "Boolean"},
+            {"Name": "Rooms", "Type": "StringList"},
+        ]),
+    };
+    database
+        .plugins()
+        .register(&registration)
+        .await
+        .expect("registered");
+    let hex = id.simple().to_string();
+    let listed = page_text(&f, &cookie, page).await;
+    assert!(
+        listed.contains("Chat &lt;notifier&gt;"),
+        "escaped: {listed}"
+    );
+    assert!(
+        listed.contains(&format!(r#"href="web/dashboard/plugins/{hex}""#)),
+        "{listed}"
+    );
+
+    let settings = format!("{page}/{hex}");
+    let drawn = "shown=Url&shown=Retries&shown=Token&shown=Loud&shown=Rooms";
+    let form = &format!(
+        "{drawn}&Url=https%3A%2F%2Fchat.example&Retries=4&Token=s3cret&Loud=true&Rooms=a%0D%0Ab%0D%0A"
+    );
+    let saved = text(send(&f, "POST", &settings, Some(&cookie), Some(form)).await).await;
+    assert!(saved.contains("Settings saved."), "{saved}");
+    let configuration = api_json(&f, &cookie, &format!("/Plugins/{hex}/Configuration")).await;
+    assert_eq!(
+        configuration,
+        serde_json::json!({"Url": "https://chat.example", "Retries": 4, "Token": "s3cret", "Loud": true, "Rooms": ["a", "b"]})
+    );
+    assert!(!saved.contains("s3cret"), "a secret is not shown");
+    assert!(
+        saved.contains(r#"<input type="hidden" name="shown" value="Token">"#),
+        "{saved}"
+    );
+    let kept = &format!("{drawn}&Url=https%3A%2F%2Fchat.example&Retries=4&Token=&Rooms=");
+    send(&f, "POST", &settings, Some(&cookie), Some(kept)).await;
+    let configuration = api_json(&f, &cookie, &format!("/Plugins/{hex}/Configuration")).await;
+    assert_eq!(
+        configuration["Token"], "s3cret",
+        "an empty secret keeps the saved one"
+    );
+    assert_eq!(configuration["Loud"], false, "unticked");
+
+    let bad = &format!("{drawn}&Url=x&Retries=9&Token=");
+    let answer = send(&f, "POST", &settings, Some(&cookie), Some(bad)).await;
+    assert_eq!(answer.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    let answer = text(answer).await;
+    assert!(
+        answer.contains("The server refused these settings"),
+        "{answer}"
+    );
+    assert!(
+        answer.contains(r#"value="9""#),
+        "the form keeps what was typed: {answer}"
+    );
+    assert!(!answer.contains("s3cret"), "nor in a refused answer");
+    let bad_id = send(&f, "GET", &format!("{page}/x%2Fy"), Some(&cookie), None).await;
+    assert_eq!(bad_id.status(), StatusCode::BAD_REQUEST);
+
+    let disabled = send(
+        &f,
+        "POST",
+        &format!("{settings}/disable"),
+        Some(&cookie),
+        None,
+    )
+    .await;
+    assert_eq!(location(&disabled), page);
+    let listed = page_text(&f, &cookie, page).await;
+    assert!(
+        listed.contains(&format!(r#"action="web/dashboard/plugins/{hex}/enable""#)),
+        "{listed}"
+    );
+    let enabled = send(
+        &f,
+        "POST",
+        &format!("{settings}/enable"),
+        Some(&cookie),
+        None,
+    )
+    .await;
+    assert_eq!(location(&enabled), page);
+    let listed = page_text(&f, &cookie, page).await;
+    let disable = format!(r#"action="web/dashboard/plugins/{hex}/disable""#);
+    assert!(listed.contains(&disable), "{listed}");
+    let elsewhere = send_from(
+        &f,
+        "POST",
+        &format!("{settings}/uninstall"),
+        Some(&cookie),
+        None,
+        "cross-site",
+    )
+    .await;
+    assert_eq!(elsewhere.status(), StatusCode::FORBIDDEN);
+    let unknown = send(
+        &f,
+        "POST",
+        &format!("{settings}/nothing"),
+        Some(&cookie),
+        None,
+    )
+    .await;
+    assert_eq!(unknown.status(), StatusCode::NOT_FOUND);
+    let removed = send(
+        &f,
+        "POST",
+        &format!("{settings}/uninstall"),
+        Some(&cookie),
+        None,
+    )
+    .await;
+    assert_eq!(location(&removed), page);
+    assert!(
+        page_text(&f, &cookie, page)
+            .await
+            .contains("No plugin has registered yet."),
+        "uninstalled"
+    );
+}

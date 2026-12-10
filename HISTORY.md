@@ -5483,3 +5483,19 @@ commit hashes here; `git log --oneline` has them.
   module `assets/plugin-settings.js` that fills and saves the fields
   through `ApiClient.getPluginConfiguration` and
   `updatePluginConfiguration`. P19.2f is split into f1 and f2.
+
+## P19.2f2: the dashboard's plugin pages
+
+- jf-web `plugins_page` (`/web/dashboard/plugins`, after Webhooks in
+  the dashboard list): each registered plugin with its image, version,
+  developer, state and description; Settings, Enable or Disable,
+  Uninstall (asked first), through Jellyfin's `/Plugins` endpoints.
+- jf-web `plugin_page` (`/web/dashboard/plugins/{id}`): the settings
+  form drawn from the schema (`ConfigForm` uses fixed translation keys,
+  so plugin settings get their own small renderer with its markup);
+  secrets never rendered (the schema now refuses a `Secret` with
+  `Multiline` or `Choices`) and kept when left empty, lists one entry
+  per line, numbers as text fields (a refused entry comes back as
+  typed; `4.0` read as whole), hidden `shown` markers so a save only
+  changes the settings the form drew, a refused save answered 422 with
+  the typed values; save answers are `no-store`.

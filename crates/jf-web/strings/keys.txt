@@ -60,6 +60,7 @@ ButtonSignIn
 ButtonSignOut
 ButtonStart
 ButtonStop
+ButtonUninstall
 ButtonUseQuickConnect
 Channels
 Collections
@@ -85,6 +86,7 @@ Descending
 DeviceAccessHelp
 Director
 Directors
+DisablePlugin
 Display
 Down
 Edit
@@ -92,6 +94,7 @@ Editor
 EnableFallbackFont
 EnableFallbackFontHelp
 EnableNextVideoInfoOverlay
+EnablePlugin
 EnableQuickConnect
 EnableTonemapping
 EncoderPresetHelp
@@ -216,6 +219,7 @@ LabelDatabase
 LabelDay
 LabelDeinterlaceMethod
 LabelDelimiterWhitelist
+LabelDeveloper
 LabelDevice
 LabelDisplayLanguage
 LabelDisplayLanguageHelp
@@ -244,6 +248,7 @@ LabelHomeNetworkQuality
 LabelHttpsPort
 LabelHttpsPortHelp
 LabelImageCache
+LabelInstalled
 LabelInternetQuality
 LabelKnownProxies
 LabelLanNetworks
@@ -494,6 +499,7 @@ TabLogs
 TabMusic
 TabNetworking
 TabParentalControl
+TabPlugins
 TabScheduledTasks
 TabServer
 TabStreaming
@@ -507,6 +513,7 @@ Trailers
 Transcoding
 Translator
 Tuesday
+UninstallPluginConfirmation
 Unknown
 Unmute
 Unplayed

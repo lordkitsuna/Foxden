@@ -653,6 +653,12 @@ details.spoiler[open] > summary { margin-bottom: 6px; }
 .event-types legend { padding: 0; margin-bottom: 6px; }
 .event-type-choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 6px 16px; }
 .inline-form { display: inline; }
+.plugin-list { display: flex; flex-direction: column; gap: 16px; }
+.plugin-card { display: flex; gap: 16px; padding: 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg-raised); }
+.plugin-card h2 { margin: 0 0 4px; font-size: 1.1rem; }
+.plugin-image { width: 96px; height: 96px; object-fit: contain; border-radius: 8px; flex: none; }
+.plugin-details { min-width: 0; }
+.plugin-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .user-list { list-style: none; margin: 16px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; max-width: 720px; }
 .user-row { display: flex; align-items: center; gap: 14px; padding: 10px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg-raised); }
 .user-row .avatar { flex: none; }

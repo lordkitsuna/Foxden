@@ -39,6 +39,8 @@ use crate::login_page;
 use crate::logs_page;
 use crate::page_error::NeedsSignIn;
 use crate::page_etag;
+use crate::plugin_page;
+use crate::plugins_page;
 use crate::quick_connect_page;
 use crate::search_page;
 use crate::server_settings_page;
@@ -280,6 +282,15 @@ fn dashboard_system_routes() -> Router<WebState> {
         .route(
             &page("/webhooks/{id}/{action}"),
             routing::post(webhooks_page::act),
+        )
+        .route(&page("/plugins"), routing::get(plugins_page::show))
+        .route(
+            &page("/plugins/{id}"),
+            routing::get(plugin_page::show).post(plugin_page::save),
+        )
+        .route(
+            &page("/plugins/{id}/{action}"),
+            routing::post(plugins_page::act),
         )
         .route(
             &page("/backups"),
