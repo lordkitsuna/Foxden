@@ -32,6 +32,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::IoPermits;
 use crate::LibraryError;
+use crate::build::ChapterSettings;
 use crate::build::ContentTypeOverride;
 use crate::build::LocalMetadataProvider;
 use crate::build::ProbeHook;
@@ -64,6 +65,8 @@ pub struct ScanConfig {
     pub metadata_country_code: String,
     /// The server's `PreferredMetadataLanguage`.
     pub metadata_language: String,
+    /// The server's `DummyChapterDuration` and `UICulture`.
+    pub chapters: ChapterSettings,
     /// Run on each probed media file (the server's subtitle extraction).
     pub probe_hook: Option<ProbeHook>,
     /// Told what each library scan changed (the server's notifications).
@@ -89,6 +92,7 @@ impl ScanConfig {
             now: Utc::now(),
             metadata_country_code: &self.metadata_country_code,
             metadata_language: &self.metadata_language,
+            chapters: &self.chapters,
             probe_hook: self.probe_hook.as_ref(),
             local_providers: &self.local_providers,
             content_types: &self.content_types,

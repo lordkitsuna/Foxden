@@ -93,7 +93,6 @@ impl ImageRows {
                 rows.images.entry(item).or_default().push(converted);
             }
         }
-        rows.note_skipped(source)?;
         Ok(rows)
     }
 
@@ -143,24 +142,6 @@ impl ImageRows {
                 .and_then(|bytes| String::from_utf8(bytes.to_vec()).ok()),
             source: image_source,
         }))
-    }
-
-    /// Notes the pictures made again rather than imported: chapter
-    /// images.
-    fn note_skipped(&mut self, source: &JellyfinSource) -> Result<(), ImportError> {
-        let counts = source_values::rows(
-            source.connection(),
-            "counting chapter images",
-            "SELECT count(*) AS Chapters FROM Chapters WHERE ImagePath IS NOT NULL",
-            |row| row.get::<_, i64>("Chapters"),
-        )?;
-        let chapters = counts.first().copied().unwrap_or(0);
-        if chapters > 0 {
-            self.notes.push(format!(
-                "{chapters} chapter images are not imported; this server does not make them yet"
-            ));
-        }
-        Ok(())
     }
 }
 

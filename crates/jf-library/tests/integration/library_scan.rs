@@ -25,6 +25,7 @@ use jf_core::TrickplayInfo;
 use jf_core::TrickplayLocation;
 use jf_db::Database;
 use jf_library::IoPermits;
+use jf_library::build::ChapterSettings;
 use jf_library::build::RefreshScope;
 use jf_library::build::SortSettings;
 use jf_library::scan::ScanReport;
@@ -116,6 +117,7 @@ impl Fixture {
             now: Utc::now() + chrono::Duration::seconds(seconds),
             metadata_country_code: "US",
             metadata_language: "en",
+            chapters: &ChapterSettings::default(),
             probe_hook: None,
             local_providers: &local_providers(),
             content_types: &[],
@@ -488,6 +490,7 @@ async fn the_coordinator_scans_on_request(pool: PgPool) {
         parallelism: 2,
         metadata_country_code: "US".to_owned(),
         metadata_language: "en".to_owned(),
+        chapters: ChapterSettings::default(),
         probe_hook: None,
         change_hook: None,
         progress_hook: None,
@@ -655,6 +658,7 @@ impl Background {
             parallelism: 2,
             metadata_country_code: "US".to_owned(),
             metadata_language: "en".to_owned(),
+            chapters: ChapterSettings::default(),
             probe_hook: None,
             change_hook: None,
             progress_hook: None,

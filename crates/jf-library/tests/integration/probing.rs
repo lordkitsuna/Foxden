@@ -16,6 +16,7 @@ use jf_core::LibraryOptions;
 use jf_core::LibraryType;
 use jf_core::PathCase;
 use jf_library::build::BuildContext;
+use jf_library::build::ChapterSettings;
 use jf_library::build::ProbeHook;
 use jf_library::build::ProbeOptions;
 use jf_library::build::ScannedItem;
@@ -60,15 +61,23 @@ async fn probe_library(
     library_type: LibraryType,
     stored: &HashMap<ItemId, Item>,
 ) -> Vec<ScannedItem> {
-    probe_library_with(root, library_type, stored, None).await
+    probe_library_with(
+        root,
+        library_type,
+        stored,
+        None,
+        &ChapterSettings::default(),
+    )
+    .await
 }
 
-/// `probe_library` with a probe hook.
+/// `probe_library` with a probe hook and chapter settings.
 async fn probe_library_with(
     root: &Path,
     library_type: LibraryType,
     stored: &HashMap<ItemId, Item>,
     hook: Option<&ProbeHook>,
+    chapters: &ChapterSettings,
 ) -> Vec<ScannedItem> {
     let library = Library {
         id: ItemId::from_uuid(uuid::Uuid::from_u128(7)),
@@ -101,9 +110,20 @@ async fn probe_library_with(
         hook,
         metadata_dir: Path::new("/nonexistent/metadata"),
         refresh: None,
+        chapters,
     };
     jf_library::build::probe_media(&mut items, stored, &options).await;
     items
+}
+
+/// A movie library probed with `hook`.
+async fn probe_movies_with_hook(
+    root: &Path,
+    stored: &HashMap<ItemId, Item>,
+    hook: &ProbeHook,
+) -> Vec<ScannedItem> {
+    let chapters = ChapterSettings::default();
+    probe_library_with(root, LibraryType::Movies, stored, Some(hook), &chapters).await
 }
 
 fn find(items: &[ScannedItem], kind: ItemKind) -> Item {
@@ -240,7 +260,7 @@ async fn the_hook_sees_each_probed_file() {
     )
     .await;
     let root = dir.path().join("media");
-    let items = probe_library_with(&root, LibraryType::Movies, &HashMap::new(), Some(&hook)).await;
+    let items = probe_movies_with_hook(&root, &HashMap::new(), &hook).await;
     let movie = find(&items, ItemKind::Movie);
     let seen = std::mem::take(&mut *calls.lock().expect("calls"));
     assert_eq!(
@@ -253,7 +273,7 @@ async fn the_hook_sees_each_probed_file() {
         "one call for the new file, with its probe"
     );
     let stored: HashMap<ItemId, Item> = [(movie.id, movie)].into();
-    probe_library_with(&root, LibraryType::Movies, &stored, Some(&hook)).await;
+    probe_movies_with_hook(&root, &stored, &hook).await;
     assert!(
         calls.lock().expect("calls").is_empty(),
         "an unchanged file is not probed, so the hook does not run"
@@ -439,4 +459,33 @@ async fn unreadable_files_get_no_facts() {
     let track = find(&items, ItemKind::Audio);
     assert_eq!(track.run_time_ticks, None, "no run time");
     assert_eq!(track.names.name, "01", "file name kept");
+}
+
+#[tokio::test]
+async fn videos_without_chapters_get_dummy_ones() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let root = dir.path().join("media");
+    let movie = root.join("Clip (2020)/Clip (2020).mkv");
+    fs::create_dir_all(movie.parent().expect("parent")).expect("folder");
+    fs::copy(fixture("keyframes_cues.mkv"), &movie).expect("copy");
+    let settings = ChapterSettings {
+        dummy_duration_seconds: 5,
+        ui_culture: "de".to_owned(),
+    };
+    let items =
+        probe_library_with(&root, LibraryType::Movies, &HashMap::new(), None, &settings).await;
+    let scanned = items
+        .iter()
+        .find(|scanned| scanned.item.kind == ItemKind::Movie)
+        .expect("movie");
+    let chapters = &scanned.media.as_ref().expect("probed media").chapters;
+    let found: Vec<(i64, Option<&str>)> = chapters
+        .iter()
+        .map(|chapter| (chapter.start_position_ticks, chapter.name.as_deref()))
+        .collect();
+    assert_eq!(
+        found,
+        [(0, Some("Kapitel 1")), (50_000_000, Some("Kapitel 2"))],
+        "twelve seconds hold two whole five-second chapters"
+    );
 }

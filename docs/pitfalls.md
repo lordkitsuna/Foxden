@@ -1731,8 +1731,11 @@ SQL were never affected.
   NFO image is. `Blurhash` is UTF-8 text in a BLOB; `Id` is a GUID, so
   `rowid` gives the stored order. Order matters only within a type here
   (`image_index`).
-- Chapter images are not imported (the report says how many); this
-  server does not make them yet. Trickplay sets (`TrickplayInfos`) are,
+- Chapter pictures in Jellyfin's metadata folder are copied into the
+  item's chapters folder here under their own names
+  (`{DateModified ticks}_{start}.jpg`), their rows keeping Jellyfin's
+  `ImageDateModified`; a picture missing on disk, or a row naming a file
+  outside Jellyfin's folders (never copied), is noted and taken again. Trickplay sets (`TrickplayInfos`) are imported,
   and their sheets in Jellyfin's data folder
   (`data/trickplay/<xx>/<id "D">/<width> - <W>x<H>/`) are copied under
   the item's id here (it changes when the media moved); sheets kept
@@ -1904,4 +1907,17 @@ SQL were never affected.
   dead pictures. A removed item loses its chapters folder (Jellyfin
   deletes the whole metadata folder; here uploaded images and subtitles
   there are left).
+- `DummyChapterDuration` (seconds, 0 off) gives a probed video without
+  chapters one every duration, as many as fit whole in the run time
+  (none past twelve hours: Jellyfin fails that probe). Chapters without a
+  name or named like a time (.NET's `TimeSpan.TryParse`: a bare number
+  counts as days up to 10675199, so a chapter named "3" becomes
+  "Chapter 3" but "20240101" stays; the invariant culture's forms are
+  followed, Jellyfin uses the server's culture) get the
+  `ChapterNameValue` phrase in the server's `UICulture`. Both apply to
+  every probe here (Jellyfin: refreshes in `Default` or `FullRefresh`
+  mode, which every probe of a scan is).
+- Opening the importer's fixture database (`testdata/jellyfin-10.11`)
+  with sqlite, even read-only, leaves `-shm`/`-wal` files beside it,
+  which fails `the_source_is_not_written`; copy it first.
 

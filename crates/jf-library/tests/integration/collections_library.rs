@@ -12,6 +12,7 @@ use jf_core::PathCase;
 use jf_db::Database;
 use jf_library::CollectionsSettings;
 use jf_library::IoPermits;
+use jf_library::build::ChapterSettings;
 use jf_library::build::SortSettings;
 use jf_library::scan::ScanSettings;
 use sqlx::PgPool;
@@ -63,6 +64,7 @@ async fn made_once_and_box_sets_survive_scans(pool: PgPool) {
         now: Utc::now(),
         metadata_country_code: "US",
         metadata_language: "en",
+        chapters: &ChapterSettings::default(),
         probe_hook: None,
         local_providers: &local_providers(),
         content_types: &[],

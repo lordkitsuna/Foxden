@@ -4,15 +4,19 @@
 //! and `TrickplayInfos` as rows. Kept only for imported items.
 
 use std::collections::BTreeMap;
+use std::path::Path;
+use std::path::PathBuf;
 
 use jf_core::AudioFields;
 use jf_core::Chapter;
+use jf_core::ChapterImage;
 use jf_core::DolbyVisionConfig;
 use jf_core::ItemId;
 use jf_core::KeyframeData;
 use jf_core::MediaAttachment;
 use jf_core::MediaStream;
 use jf_core::MediaStreamType;
+use jf_core::ServerPaths;
 use jf_core::StreamFlags;
 use jf_core::VideoFields;
 use jf_db::CopyRows;
@@ -21,6 +25,7 @@ use jf_db::ItemKeyframes;
 use jf_db::ItemMedia;
 use rusqlite::Row;
 
+use crate::file_copy::FileCopy;
 use crate::import_error::ImportError;
 use crate::item_ids::ItemIds;
 use crate::jellyfin_source::JellyfinSource;
@@ -54,28 +59,44 @@ pub(crate) struct MediaRows {
     pub keyframes: Vec<ItemKeyframes>,
     pub segments: CopyRows,
     pub trickplay: CopyRows,
+    /// Chapter pictures in Jellyfin's metadata folder, copied into ours.
+    pub files: Vec<FileCopy>,
+    /// What could not be imported.
+    pub notes: Vec<String>,
 }
 
 impl MediaRows {
     /// Reads the media rows of the items in `imported`, stream paths
-    /// mapped through `target`.
+    /// mapped through `target`, chapter pictures copied below
+    /// `metadata` (ours).
     ///
     /// # Errors
     /// A query fails or a value is not as Jellyfin stores it.
     pub(crate) fn read(
         source: &JellyfinSource,
         target: &PathMap,
+        metadata: &Path,
         imported: &ItemIds,
     ) -> Result<Self, ImportError> {
         let mut media: BTreeMap<ItemId, ItemMedia> = BTreeMap::new();
         read_streams(source, target, imported, &mut media)?;
-        read_chapters(source, imported, &mut media)?;
+        let pictures = read_chapters(source, imported, metadata, &mut media)?;
         read_attachments(source, imported, &mut media)?;
+        let mut notes = Vec::new();
+        if pictures.missing > 0 {
+            notes.push(format!(
+                "chapter images missing from Jellyfin's folders: {} \
+                 (taken again where the library extracts them)",
+                pictures.missing
+            ));
+        }
         Ok(Self {
             media: media.into_values().collect(),
             keyframes: read_keyframes(source, imported)?,
             segments: read_segments(source, imported)?,
             trickplay: read_trickplay(source, imported)?,
+            files: pictures.files,
+            notes,
         })
     }
 }
@@ -248,32 +269,91 @@ fn read_streams(
     Ok(())
 }
 
+/// The chapter pictures to copy, and how many were not found.
+#[derive(Default)]
+struct ChapterPictures {
+    files: Vec<FileCopy>,
+    missing: usize,
+}
+
+impl ChapterPictures {
+    /// The picture a chapter row names (`stored_path`), queued for copying
+    /// into `folder` when it is one of Jellyfin's own (never a file
+    /// elsewhere a row names) and on disk; counted as missing otherwise.
+    fn take(
+        &mut self,
+        source: &JellyfinSource,
+        folder: PathBuf,
+        stored_path: Option<&str>,
+        date_modified: Option<&str>,
+    ) -> Result<Option<ChapterImage>, ImportError> {
+        let Some(stored_path) = stored_path.filter(|path| !path.is_empty()) else {
+            return Ok(None);
+        };
+        let from = source.paths().map(stored_path);
+        let folders = source.folders();
+        let own = from.starts_with(&folders.program_data) || from.starts_with(&folders.metadata);
+        let name = match from.file_name() {
+            Some(name) if own && from.is_file() => name.to_owned(),
+            _ => {
+                self.missing += 1;
+                return Ok(None);
+            }
+        };
+        let to = folder.join(name);
+        let image = ChapterImage {
+            path: to.to_string_lossy().into_owned(),
+            date_modified: source_values::optional_time(date_modified)?
+                .unwrap_or_else(jf_core::dotnet_date::min_value),
+        };
+        self.files.push(FileCopy { from, to });
+        Ok(Some(image))
+    }
+}
+
+/// Reads the chapters; a picture found in Jellyfin's folders is copied
+/// into the item's chapters folder below `metadata` under its own name
+/// (Jellyfin's `{DateModified ticks}_{start}.jpg`, which a refresh finds
+/// again), others are left to be taken again.
 fn read_chapters(
     source: &JellyfinSource,
     imported: &ItemIds,
+    metadata: &Path,
     media: &mut BTreeMap<ItemId, ItemMedia>,
-) -> Result<(), ImportError> {
+) -> Result<ChapterPictures, ImportError> {
     struct SourceChapter {
         item_id: String,
         start: i64,
         name: Option<String>,
+        image_path: Option<String>,
+        image_date_modified: Option<String>,
     }
     let stored = source_values::rows(
         source.connection(),
         "reading chapters",
-        "SELECT ItemId, StartPositionTicks, Name FROM Chapters ORDER BY ItemId, ChapterIndex",
+        "SELECT ItemId, StartPositionTicks, Name, ImagePath, ImageDateModified
+         FROM Chapters ORDER BY ItemId, ChapterIndex",
         |row| {
             Ok(SourceChapter {
                 item_id: row.get("ItemId")?,
                 start: row.get("StartPositionTicks")?,
                 name: row.get("Name")?,
+                image_path: row.get("ImagePath")?,
+                image_date_modified: row.get("ImageDateModified")?,
             })
         },
     )?;
+    let mut pictures = ChapterPictures::default();
     for chapter in stored {
         let Some(item) = imported.get_stored(&chapter.item_id)? else {
             continue;
         };
+        let image = pictures.take(
+            source,
+            ServerPaths::chapter_images_dir(metadata, item),
+            chapter.image_path.as_deref(),
+            chapter.image_date_modified.as_deref(),
+        )?;
         media
             .entry(item)
             .or_insert_with(|| ItemMedia::new(item))
@@ -281,11 +361,10 @@ fn read_chapters(
             .push(Chapter {
                 start_position_ticks: chapter.start,
                 name: chapter.name,
-                // Pictures are imported with the picture files.
-                image: None,
+                image,
             });
     }
-    Ok(())
+    Ok(pictures)
 }
 
 fn read_attachments(

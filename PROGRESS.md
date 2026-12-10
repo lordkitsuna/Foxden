@@ -878,8 +878,12 @@ them (DTO fields, `/Items/{id}/Images/Chapter/{index}`).
 P19.1d2 takes them from keyframes in one pass per video (GPU first,
 ffmpeg otherwise): the "Extract Chapter Images" task and the picture
 queue fed by scans.
-Next: P19.1d3, dummy chapters (`DummyChapterDuration`) and the importer
-copying Jellyfin's chapter pictures. The oxideav-aac encoder improvements run in a separate session
+P19.1d3 adds dummy chapters and Jellyfin's chapter names to probes,
+and the importer copies Jellyfin's chapter pictures. P19.1 (trickplay
+and chapter images) is done.
+Next: the remaining Phase 19 items, plugins as separate processes (ADR
+0061; the event feed first) and optional LDAP/OIDC/SSO sign-in; the
+user picks which comes first. The oxideav-aac encoder improvements run in a separate session
 (handoff in `.agent-tmp/`); this one only moves off the pinned commit
 once upstream releases.
 Phase 17 is done. P17.7e encodes

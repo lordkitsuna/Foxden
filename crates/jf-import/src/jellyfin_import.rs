@@ -7,6 +7,7 @@ use std::path::Path;
 
 use jf_core::Item;
 use jf_core::ItemId;
+use jf_core::ServerPaths;
 use jf_db::BulkInsert;
 use jf_db::CopyRows;
 use jf_db::Database;
@@ -79,7 +80,8 @@ impl JellyfinImport {
         let devices = DeviceRows::read(source)?;
         let mut items = ItemRows::read(source, target.data_dir)?;
         let paths = source.target_paths(target.data_dir);
-        let media = MediaRows::read(source, &paths, &items.ids)?;
+        let metadata = ServerPaths::metadata_dir_of(target.data_dir);
+        let mut media = MediaRows::read(source, &paths, &metadata, &items.ids)?;
         let mut images = ImageRows::read(source, &paths, &items.ids)?;
         for item in &mut items.items {
             item.images = images.images.remove(&item.id).unwrap_or_default();
@@ -95,9 +97,11 @@ impl JellyfinImport {
         notes.append(&mut user_data.notes);
         notes.append(&mut lists.notes);
         notes.append(&mut trickplay.notes);
+        notes.append(&mut media.notes);
         let mut files = users.files;
         files.append(&mut images.files);
         files.append(&mut trickplay.files);
+        files.append(&mut media.files);
         let tables = vec![
             libraries.rows(),
             users.users,

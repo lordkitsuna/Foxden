@@ -5372,3 +5372,12 @@ commit hashes here; `git log --oneline` has them.
 - jf-library: a changed file loses its chapter pictures too.
 - jf-core: `ServerPaths::item_metadata_dir` (three copies replaced),
   `metadata_dir_of`, `IMAGE_EXTENSIONS`.
+
+## P19.1d3: dummy chapters, chapter names, imported chapter pictures
+
+- jf-library `ChapterSettings` (`DummyChapterDuration`, `UICulture`,
+  carried through `ScanConfig`, `ScanSettings` and `ProbeOptions`):
+  a probed video without chapters gets dummy ones; unnamed or
+  time-named chapters get the localized "Chapter N".
+- jf-import copies Jellyfin's chapter pictures into the item's chapters
+  folder and keeps their rows' picture and date; missing ones are noted.

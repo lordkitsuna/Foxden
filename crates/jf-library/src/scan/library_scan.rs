@@ -34,6 +34,7 @@ use crate::IoPermits;
 use crate::LibraryError;
 use crate::build;
 use crate::build::BuildContext;
+use crate::build::ChapterSettings;
 use crate::build::ContentTypeOverride;
 use crate::build::LocalMetadataOptions;
 use crate::build::LocalMetadataProvider;
@@ -77,6 +78,8 @@ pub struct ScanSettings<'a> {
     /// The server's `PreferredMetadataLanguage`, for libraries that set
     /// none (series grouping keys).
     pub metadata_language: &'a str,
+    /// Dummy chapters and chapter names.
+    pub chapters: &'a ChapterSettings,
     /// Run on each probed media file.
     pub probe_hook: Option<&'a ProbeHook>,
     /// Folders whose content type was set (`ContentTypes`).
@@ -433,6 +436,7 @@ pub(crate) fn probe_options<'a>(
         },
         hook: settings.probe_hook,
         refresh: None,
+        chapters: settings.chapters,
     }
 }
 

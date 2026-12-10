@@ -183,3 +183,62 @@ async fn trickplay_sheets_follow_the_item(pool: PgPool) {
         import.notes()
     );
 }
+
+#[sqlx::test(migrator = "jf_db::MIGRATOR")]
+async fn chapter_pictures_follow_the_item(pool: PgPool) {
+    let database = Database::from_pool(pool).await.expect("migrates");
+    let installation = tempfile::tempdir().expect("a folder");
+    let program_data = common::copy_program_data(installation.path());
+    let connection = Connection::open(program_data.join("data/jellyfin.db")).expect("opens");
+    let jellyfin_folder = "/config/metadata/library/e1/e12451172622a2dde24d629c942b1433/chapters";
+    connection
+        .execute(
+            "UPDATE Chapters SET ImagePath = CASE ChapterIndex
+                         WHEN 0 THEN ?2 || '/638000000000000000_0.jpg'
+                         ELSE '/media/movies/Heat (1995)/poster.jpg' END,
+                     ImageDateModified = '2026-12-09 21:40:00'
+             WHERE ItemId = ?1",
+            ["E1245117-2622-A2DD-E24D-629C942B1433", jellyfin_folder],
+        )
+        .expect("adds chapter pictures");
+    drop(connection);
+    // Only the first chapter's picture is on disk; the second row names a
+    // file outside Jellyfin's folders, which is not copied.
+    let pictures =
+        program_data.join("metadata/library/e1/e12451172622a2dde24d629c942b1433/chapters");
+    std::fs::create_dir_all(&pictures).expect("a folder");
+    std::fs::write(pictures.join("638000000000000000_0.jpg"), "picture").expect("a picture");
+    let folder = tempfile::tempdir().expect("a folder");
+    let import = import(&database, &program_data, folder.path()).await;
+    let heat = common::ours(&import, HEAT);
+    let media = database.items().media_of(&[heat]).await.expect("reads");
+    let images: Vec<Option<&jf_core::ChapterImage>> = media[&heat]
+        .chapters
+        .iter()
+        .map(|chapter| chapter.image.as_ref())
+        .collect();
+    let ours = jf_core::ServerPaths::chapter_images_dir(&folder.path().join("metadata"), heat)
+        .join("638000000000000000_0.jpg");
+    let first = images[0].expect("imported");
+    assert_eq!(
+        Path::new(&first.path),
+        ours,
+        "in our item's chapters folder"
+    );
+    assert_eq!(
+        first.date_modified.to_rfc3339(),
+        "2026-12-09T21:40:00+00:00"
+    );
+    assert_eq!(std::fs::read_to_string(&ours).expect("copied"), "picture");
+    assert!(
+        images[1].is_none(),
+        "a picture outside Jellyfin's folders is left"
+    );
+    assert!(
+        import.notes().iter().any(|note| note
+            == "chapter images missing from Jellyfin's folders: 1 \
+                                 (taken again where the library extracts them)"),
+        "{:?}",
+        import.notes()
+    );
+}

@@ -9,6 +9,7 @@ use jf_core::LocalNetwork;
 use jf_core::PathCase;
 use jf_core::ServerIdentity;
 use jf_db::Database;
+use jf_library::build::ChapterSettings;
 use jf_library::build::ContentTypeOverride;
 use jf_library::build::ProbeHook;
 use jf_library::build::SortSettings;
@@ -434,6 +435,10 @@ fn scan_config_source(
             parallelism,
             metadata_country_code: server.metadata_country_code.clone(),
             metadata_language: server.preferred_metadata_language.clone(),
+            chapters: ChapterSettings {
+                dummy_duration_seconds: server.dummy_chapter_duration,
+                ui_culture: server.ui_culture.clone(),
+            },
             probe_hook: Some(probe_hook.clone()),
             change_hook: Some(change_hook.clone()),
             progress_hook: Some(progress_hook.clone()),

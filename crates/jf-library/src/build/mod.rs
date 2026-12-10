@@ -3,6 +3,7 @@
 mod artwork;
 mod audio_cover;
 mod build_context;
+mod chapter_settings;
 mod children_values;
 mod content_type_override;
 mod extra_items;
@@ -28,6 +29,7 @@ mod video_images;
 
 pub use build_context::BuildContext;
 pub use build_context::SortSettings;
+pub use chapter_settings::ChapterSettings;
 pub use children_values::apply_to_linked;
 pub use children_values::least_restrictive_rating;
 pub use children_values::update_from_children;

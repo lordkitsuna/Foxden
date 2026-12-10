@@ -36,6 +36,7 @@ use jf_probe::ProbedItem;
 use tokio::task::JoinSet;
 
 use crate::IoPermits;
+use crate::build::ChapterSettings;
 use crate::build::RefreshTargets;
 use crate::build::ScannedItem;
 use crate::build::audio_cover;
@@ -73,6 +74,8 @@ pub struct ProbeOptions<'a> {
     /// A metadata refresh's items and options: those it reprobes are
     /// probed even when unchanged (none for a plain scan).
     pub refresh: Option<&'a RefreshTargets>,
+    /// Dummy chapters and chapter names.
+    pub chapters: &'a ChapterSettings,
 }
 
 /// A file to probe.
@@ -122,10 +125,16 @@ pub async fn probe_media(
                 .filter(|data| data.keyframe_ticks.len() <= KEYFRAME_LIMIT),
         });
         let info = found.info;
+        let mut chapters = info.chapters;
+        if item.media_type == Some(MediaType::Video) {
+            options
+                .chapters
+                .complete(&mut chapters, &info.streams, info.run_time_ticks);
+        }
         scanned.media = Some(ItemMedia {
             item: item.id,
             streams: info.streams,
-            chapters: info.chapters,
+            chapters,
             attachments: info.attachments,
         });
     }

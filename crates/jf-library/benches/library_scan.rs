@@ -23,6 +23,7 @@ use jf_core::MediaPathInfo;
 use jf_core::PathCase;
 use jf_db::Database;
 use jf_library::IoPermits;
+use jf_library::build::ChapterSettings;
 use jf_library::build::SortSettings;
 use jf_library::scan::ScanSettings;
 use sqlx::Executor;
@@ -99,6 +100,7 @@ impl BenchLibrary {
             now: Utc::now(),
             metadata_country_code: "US",
             metadata_language: "en",
+            chapters: &ChapterSettings::default(),
             probe_hook: None,
             local_providers: &local_providers(),
             content_types: &[],
