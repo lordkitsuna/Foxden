@@ -44,6 +44,8 @@ struct Fake {
     second_channel: Arc<AtomicBool>,
     /// Whether the feed has found an older video late.
     late_video: Arc<AtomicBool>,
+    /// Whether the Twitch channel is live.
+    live_now: Arc<AtomicBool>,
     /// Whether the fake's picture addresses have expired.
     pictures_gone: Arc<AtomicBool>,
 }
@@ -172,11 +174,32 @@ async fn fake_rustpiped() -> Fake {
         second_channel: Arc::new(AtomicBool::new(true)),
         pictures_gone: Arc::new(AtomicBool::new(false)),
         late_video: Arc::new(AtomicBool::new(false)),
+        live_now: Arc::new(AtomicBool::new(false)),
     };
     let app = Router::new()
         .route("/x/subscriptions", routing::get(subscriptions))
         .route("/x/feed", routing::get(feed))
         .route("/x/hls/{playlist}", routing::get(hls))
+        .route(
+            "/x/live",
+            routing::get(|State(fake): State<Fake>| async move {
+                if !fake.live_now.load(Ordering::SeqCst) {
+                    return Json(json!({"items": []}));
+                }
+                Json(json!({"items": [{
+                    "service": "twitch", "id": "12826", "login": "streamer", "name": "Streamer",
+                    "title": "Live now!", "viewers": 12, "startedMs": APRIL_2026
+                }]}))
+            }),
+        )
+        .route(
+            "/x/hls/twitch/streamer.m3u8",
+            routing::get(|| async {
+                "#EXTM3U\n\
+                 #EXT-X-STREAM-INF:BANDWIDTH=3000000,RESOLUTION=1280x720,CODECS=\"avc1.4D401F,mp4a.40.2\"\n\
+                 /x/hls/twitch/720p.m3u8\n"
+            }),
+        )
         .route("/x/streams/youtube/{video}", routing::get(detail))
         .route(
             "/subs/a.vtt",
@@ -300,8 +323,8 @@ async fn subscriptions_become_series_seasons_and_episodes(pool: PgPool) {
     let series = items(&f, &library, "Series").await;
     assert_eq!(
         names(&series),
-        ["First Channel", "Second Channel"],
-        "YouTube channels"
+        ["First Channel", "Second Channel", "Streamer"],
+        "YouTube and Twitch channels"
     );
     let first = series[0]["Id"].as_str().expect("id").to_owned();
     let seasons = items(&f, &first, "Season").await;
@@ -377,7 +400,11 @@ async fn subscriptions_become_series_seasons_and_episodes(pool: PgPool) {
         "its played state stayed with it"
     );
     let series = items(&f, &library, "Series").await;
-    assert_eq!(names(&series), ["First Channel"], "unsubscribed: gone");
+    assert_eq!(
+        names(&series),
+        ["First Channel", "Streamer"],
+        "unsubscribed: gone"
+    );
     let episodes = items(&f, &library, "Episode").await;
     assert_eq!(
         names(&episodes),
@@ -590,4 +617,72 @@ fn names_of_chapters(chapters: &[Value]) -> Vec<&str> {
         .iter()
         .map(|chapter| chapter["Name"].as_str().expect("name"))
         .collect()
+}
+
+/// The id of the scheduled task with `key`.
+async fn task_id(f: &Fixture, key: &str) -> String {
+    let (status, body) = common::get(f, "admin-token", "/ScheduledTasks").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    json_body(&body)
+        .as_array()
+        .expect("tasks")
+        .iter()
+        .find(|task| task["Key"] == key)
+        .and_then(|task| task["Id"].as_str())
+        .expect("the task")
+        .to_owned()
+}
+
+#[jf_test_database::test]
+async fn live_broadcasts_come_and_go(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    let [_, erin] = f.users;
+    let fake = fake_rustpiped().await;
+    let library = link_and_sync(&f, &fake).await;
+    let series = items(&f, &library, "Series").await;
+    let streamer = series
+        .iter()
+        .find(|series| series["Name"] == "Streamer")
+        .and_then(|series| series["Id"].as_str())
+        .expect("the Twitch channel")
+        .to_owned();
+    assert!(
+        items(&f, &streamer, "Episode").await.is_empty(),
+        "offline: nothing"
+    );
+
+    let live_task = task_id(&f, "RustpipedLive").await;
+    fake.live_now.store(true, Ordering::SeqCst);
+    run_task(&f, &live_task).await;
+    let episodes = items(&f, &streamer, "Episode").await;
+    assert_eq!(names(&episodes), ["Live now!"], "the broadcast, while live");
+    let live = episodes[0]["Id"].as_str().expect("id").to_owned();
+    let uri = format!("/Items/{live}/PlaybackInfo?UserId={erin}");
+    let (status, answer) = common::post(
+        &f,
+        "erin-token",
+        &uri,
+        &json!({"DeviceProfile": hls_profile()}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    let source = &json_body(&answer)["MediaSources"][0];
+    assert_eq!(
+        source["Path"],
+        format!("{}/x/hls/twitch/streamer.m3u8", fake.address),
+        "the channel's live playlist, by its login: {source}"
+    );
+    assert_eq!(source["IsInfiniteStream"], true, "endless");
+    assert!(source["RunTimeTicks"].is_null(), "no run time");
+    assert_eq!(
+        source["SupportsDirectPlay"], true,
+        "played directly: {source}"
+    );
+
+    fake.live_now.store(false, Ordering::SeqCst);
+    run_task(&f, &live_task).await;
+    assert!(
+        items(&f, &streamer, "Episode").await.is_empty(),
+        "ended: removed (nothing plays it yet)"
+    );
 }

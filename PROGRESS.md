@@ -956,9 +956,12 @@ rustpiped's HLS master (capped to the client's bitrate) as a remote
 source, direct played by HLS clients, transcoded from one variant
 otherwise. P20.9e: opening an episode saves rustpiped's full
 description and chapters; its subtitles are offered at play time.
+P20.9f: Twitch channels are series, their live broadcasts episodes
+while live (checked every 2 minutes).
 P20.6 (DASH) is dropped and P20.7 (`/rs/Sync`) postponed (user
 decision); P20.8 (`/rs/` OpenAPI) follows P20.9.
-Next: P20.9f, live Twitch (and later YouTube) broadcasts.
+Next: P20.9g, optional per-user watch-state sync with rustpiped's
+`/x/history`.
 The oxideav-aac encoder improvements run in a separate session
 (handoff in `.agent-tmp/`); this one only moves off the pinned commit
 once upstream releases.

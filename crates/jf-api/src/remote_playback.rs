@@ -26,9 +26,12 @@ use jf_media::MediaSource;
 use jf_model::generated::enums::PlaybackErrorCode;
 use jf_providers::HlsMaster;
 use jf_providers::HlsVariant;
+use jf_providers::RemoteService;
 use jf_providers::RemoteSubtitle;
 use jf_providers::RustpipedClient;
 use jf_providers::RustpipedError;
+use jf_providers::RustpipedKey;
+use jf_providers::TwitchLogin;
 use jf_providers::VideoId;
 use reqwest::Url;
 use uuid::Uuid;
@@ -115,20 +118,23 @@ pub struct Playlist {
     address: Url,
     master: HlsMaster,
     subtitles: Vec<RemoteSubtitle>,
+    /// A live broadcast: endless, and not capped (`maxHeight` is
+    /// rustpiped's for YouTube videos).
+    is_live: bool,
 }
 
 impl RemotePlaylists {
-    fn get(&self, video: &VideoId) -> Option<Arc<Playlist>> {
+    fn get(&self, key: &str) -> Option<Arc<Playlist>> {
         let kept = self
             .kept
             .lock()
             .expect("the playlist cache is not poisoned");
-        kept.get(video.as_str())
+        kept.get(key)
             .filter(|kept| kept.read.elapsed() < KEEP)
             .map(|kept| Arc::clone(&kept.playlist))
     }
 
-    fn put(&self, video: &VideoId, playlist: Arc<Playlist>) {
+    fn put(&self, key: &str, playlist: Arc<Playlist>) {
         let mut kept = self
             .kept
             .lock()
@@ -138,7 +144,7 @@ impl RemotePlaylists {
         }
         if kept.len() < MAX_KEPT {
             let read = Instant::now();
-            kept.insert(video.as_str().to_owned(), Kept { read, playlist });
+            kept.insert(key.to_owned(), Kept { read, playlist });
         }
     }
 }
@@ -213,10 +219,14 @@ pub async fn playlist(
     state: &AppState,
     item: &Item,
 ) -> Result<Option<Arc<Playlist>>, RemotePlaybackError> {
-    let Some(video) = video_of(item) else {
-        return Ok(None);
+    let video = video_of(item);
+    let twitch_channel = twitch_live_of(item);
+    let key = match (&video, &twitch_channel) {
+        (Some(video), _) => format!("youtube:{}", video.as_str()),
+        (None, Some(channel)) => format!("twitch:{channel}"),
+        (None, None) => return Ok(None),
     };
-    if let Some(playlist) = state.remote_playlists.get(&video) {
+    if let Some(playlist) = state.remote_playlists.get(&key) {
         return Ok(Some(playlist));
     }
     let address = rustpiped_routes::load_settings(state)?.address;
@@ -224,7 +234,11 @@ pub async fn playlist(
         return Err(RemotePlaybackError::NoAddress);
     }
     let client = RustpipedClient::without_key(&state.rustpiped_http, &address)?;
-    let url = client.video_playlist(&video, None)?;
+    let url = match (&video, twitch_channel) {
+        (Some(video), _) => client.video_playlist(video, None)?,
+        (None, Some(channel)) => twitch_live_playlist(state, &address, item, &channel).await?,
+        (None, None) => return Ok(None),
+    };
     let master = client.master_playlist(url.clone()).await?;
     if master.variants.is_empty() {
         let message = "the playlist has no variant".to_owned();
@@ -244,9 +258,52 @@ pub async fn playlist(
         address: url,
         master,
         subtitles,
+        is_live: video.is_none(),
     });
-    state.remote_playlists.put(&video, Arc::clone(&playlist));
+    state.remote_playlists.put(&key, Arc::clone(&playlist));
     Ok(Some(playlist))
+}
+
+/// The Twitch channel whose live broadcast `item` is
+/// (`rustpiped://<owner>/twitch/live/<channel>/<broadcast>`).
+#[must_use]
+pub fn twitch_live_of(item: &Item) -> Option<String> {
+    let rest = item.path.as_deref()?.strip_prefix("rustpiped://")?;
+    let (_owner, rest) = rest.split_once('/')?;
+    let (channel, _broadcast) = rest.strip_prefix("twitch/live/")?.split_once('/')?;
+    (!channel.is_empty()).then(|| channel.to_owned())
+}
+
+/// The live playlist of `channel`, by the login it has now (logins
+/// change; ids do not), from the owner's live list.
+async fn twitch_live_playlist(
+    state: &AppState,
+    address: &str,
+    item: &Item,
+    channel: &str,
+) -> Result<Url, RemotePlaybackError> {
+    let offline = || {
+        RemotePlaybackError::Rustpiped(RustpipedError::Unavailable {
+            message: "the channel is not live".to_owned(),
+            reason: Some("offline".to_owned()),
+        })
+    };
+    let Some(owner) = owner_of(item) else {
+        return Err(offline());
+    };
+    let Some(account) = state.database.rustpiped_accounts().get(owner).await? else {
+        return Err(offline());
+    };
+    let key = RustpipedKey::new(account.api_key);
+    let client = RustpipedClient::try_new(&state.rustpiped_http, address, &key)?;
+    let login = client
+        .live()
+        .await?
+        .into_iter()
+        .find(|live| live.service == RemoteService::Twitch && live.id == channel)
+        .and_then(|live| live.login)
+        .ok_or_else(offline)?;
+    Ok(client.twitch_live_playlist(&TwitchLogin::new(login))?)
 }
 
 impl Playlist {
@@ -256,7 +313,7 @@ impl Playlist {
     pub fn play_directly(&self, source: &mut MediaSource, limits: VariantLimits) {
         let variant = self.variant(limits);
         let mut address = self.address.clone();
-        if let Some(height) = variant.height {
+        if let Some(height) = variant.height.filter(|_| !self.is_live) {
             address
                 .query_pairs_mut()
                 .append_pair("maxHeight", &height.to_string());
@@ -326,6 +383,10 @@ impl Playlist {
     fn describe(&self, source: &mut MediaSource, variant: &HlsVariant, separate_audio: bool) {
         source.protocol = MediaProtocol::Http;
         source.is_remote = true;
+        if self.is_live {
+            source.is_infinite_stream = true;
+            source.run_time_ticks = None;
+        }
         source.size = None;
         source.etag = None;
         source.timestamp = None;
@@ -397,6 +458,7 @@ mod tests {
             address,
             master,
             subtitles: Vec::new(),
+            is_live: false,
         }
     }
 

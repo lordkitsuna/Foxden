@@ -30,6 +30,7 @@ use jf_core::PathCase;
 use jf_library::build;
 use jf_library::build::BuildContext;
 use jf_library::build::ScannedItem;
+use jf_providers::LiveChannel;
 use jf_providers::RemoteChannel;
 use jf_providers::RemoteItem;
 use jf_providers::RemoteItemKind;
@@ -60,6 +61,8 @@ pub struct SubscriptionInput<'a> {
     pub stored: Vec<Item>,
     /// The feed items new since the last sync.
     pub feed: &'a [RemoteItem],
+    /// The channels live now (`/x/live`).
+    pub live: &'a [LiveChannel],
 }
 
 /// A season's episode, for numbering.
@@ -82,13 +85,21 @@ impl SubscriptionItems {
         let series_ids: HashSet<ItemId> = series.values().map(|item| item.id).collect();
         let (mut episodes, mut leftovers) = split_stored(stored, &series_ids);
         for remote in input.feed.iter().filter(|remote| is_synced_item(remote)) {
-            let Some(parent) = series.get(&remote.channel_id) else {
+            let Some(parent) = series.get(&channel_key(remote.service, &remote.channel_id)) else {
                 continue;
             };
             let id = episode_id(context, input.owner, &remote.id);
             let episode = episode_item(context, input.owner, parent, remote, episodes.remove(&id));
             episodes.insert(id, episode);
         }
+        place_live(
+            context,
+            input.owner,
+            &series,
+            input.live,
+            &mut episodes,
+            &mut leftovers,
+        );
         for episode in episodes.values_mut() {
             // A premiere or stream whose time has come plays now.
             if episode.is_virtual
@@ -143,11 +154,103 @@ fn channel_series(
 ) -> BTreeMap<String, Item> {
     let mut series = BTreeMap::new();
     for channel in channels.iter().filter(|channel| is_synced_channel(channel)) {
-        let id = item_id(ItemKind::Series, &series_path(owner, &channel.id), context);
+        let path = series_path(owner, channel.service, &channel.id);
+        let id = item_id(ItemKind::Series, &path, context);
         let item = series_item(context, owner, channel, stored.remove(&id));
-        series.insert(channel.id.clone(), item);
+        series.insert(channel_key(channel.service, &channel.id), item);
     }
     series
+}
+
+/// The series map's key of a channel: ids are unique per service only.
+fn channel_key(service: RemoteService, channel: &str) -> String {
+    format!("{}:{channel}", service_name(service))
+}
+
+fn service_name(service: RemoteService) -> &'static str {
+    match service {
+        RemoteService::Youtube => "youtube",
+        RemoteService::Twitch => "twitch",
+        RemoteService::Unknown => "unknown",
+    }
+}
+
+/// Adds an episode for each Twitch broadcast live now, and moves the
+/// stored ones that ended to `leftovers` (removed: nothing plays them
+/// until rustpiped keeps VODs, P20.9h).
+fn place_live(
+    context: &BuildContext<'_>,
+    owner: Uuid,
+    series: &BTreeMap<String, Item>,
+    live: &[LiveChannel],
+    episodes: &mut HashMap<ItemId, Item>,
+    leftovers: &mut HashMap<ItemId, Item>,
+) {
+    let mut on_air = HashSet::new();
+    for channel in live
+        .iter()
+        .filter(|channel| channel.service == RemoteService::Twitch)
+    {
+        let Some(parent) = series.get(&channel_key(channel.service, &channel.id)) else {
+            continue;
+        };
+        let path = live_path(owner, &channel.id, &broadcast_id(channel));
+        let id = item_id(ItemKind::Episode, &path, context);
+        let episode = live_item(context, parent, channel, &path, episodes.remove(&id));
+        on_air.insert(id);
+        episodes.insert(id, episode);
+    }
+    let ended: Vec<ItemId> = episodes
+        .iter()
+        .filter(|(id, episode)| {
+            episode.path.as_deref().is_some_and(is_live_path) && !on_air.contains(*id)
+        })
+        .map(|(id, _)| *id)
+        .collect();
+    for id in ended {
+        if let Some(episode) = episodes.remove(&id) {
+            leftovers.insert(id, episode);
+        }
+    }
+}
+
+/// The broadcast's id: rustpiped's feed id (`live-<startedMs>`).
+fn broadcast_id(channel: &LiveChannel) -> String {
+    channel
+        .item_id
+        .clone()
+        .or_else(|| {
+            channel
+                .started
+                .map(|started| format!("live-{}", started.timestamp_millis()))
+        })
+        .unwrap_or_else(|| "live".to_owned())
+}
+
+/// A live broadcast's episode: the stored one, or a new one.
+fn live_item(
+    context: &BuildContext<'_>,
+    series: &Item,
+    channel: &LiveChannel,
+    path: &str,
+    stored: Option<Item>,
+) -> Item {
+    let started = channel.started.unwrap_or(context.now);
+    let mut item = stored
+        .unwrap_or_else(|| new_item(context, ItemKind::Episode, path, &channel.title, started));
+    item.media_type = Some(MediaType::Video);
+    item.links.series_id = Some(series.id);
+    item.is_virtual = false;
+    item.dates.premiere_date = Some(started);
+    item.dates.production_year = Some(started.year());
+    item.run_time_ticks = None;
+    if item.episode.is_none() {
+        item.episode = Some(EpisodeData::default());
+    }
+    if may_set(&item, MetadataField::Name) {
+        item.names.name.clone_from(&channel.title);
+    }
+    item
 }
 
 /// The stored episodes of kept series, and everything else.
@@ -239,7 +342,10 @@ fn with_ancestors(
 /// Whether a channel's videos are synced: YouTube for now (Twitch
 /// broadcasts come with live playback and VODs, P20.9f and h).
 fn is_synced_channel(channel: &RemoteChannel) -> bool {
-    channel.service == RemoteService::Youtube
+    matches!(
+        channel.service,
+        RemoteService::Youtube | RemoteService::Twitch
+    )
 }
 
 /// Whether a feed item becomes an episode: a YouTube video, or a
@@ -254,9 +360,24 @@ fn is_synced_item(item: &RemoteItem) -> bool {
         && item.members_only != Some(true)
 }
 
-/// `rustpiped://<owner>/youtube/channel/<id>`.
-fn series_path(owner: Uuid, channel: &str) -> String {
-    format!("rustpiped://{owner}/youtube/channel/{channel}")
+/// `rustpiped://<owner>/<service>/channel/<id>`.
+fn series_path(owner: Uuid, service: RemoteService, channel: &str) -> String {
+    format!(
+        "rustpiped://{owner}/{}/channel/{channel}",
+        service_name(service)
+    )
+}
+
+/// `rustpiped://<owner>/twitch/live/<channel>/<broadcast>`: playback
+/// plays the channel's live stream.
+fn live_path(owner: Uuid, channel: &str, broadcast: &str) -> String {
+    format!("rustpiped://{owner}/twitch/live/{channel}/{broadcast}")
+}
+
+fn is_live_path(path: &str) -> bool {
+    path.split_once("://")
+        .and_then(|(_, rest)| rest.split_once('/'))
+        .is_some_and(|(_, rest)| rest.starts_with("twitch/live/"))
 }
 
 /// `rustpiped://<owner>/youtube/video/<id>`: playback reads the id back.
@@ -314,7 +435,7 @@ fn series_item(
     channel: &RemoteChannel,
     stored: Option<Item>,
 ) -> Item {
-    let path = series_path(owner, &channel.id);
+    let path = series_path(owner, channel.service, &channel.id);
     let mut item = stored
         .unwrap_or_else(|| new_item(context, ItemKind::Series, &path, &channel.name, context.now));
     item.links.parent_id = Some(context.library.id);

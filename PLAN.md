@@ -1922,7 +1922,9 @@ unchanged. Order by measured benefit; plan each as sub-steps when reached.
     `/x/streams` when an item is opened. Done (no burn-in of these
     subtitles).
   - P20.9f Live: Twitch (and later YouTube) broadcasts while live, the
-    live list every 2 minutes, finished broadcasts.
+    live list every 2 minutes, finished broadcasts. Done for Twitch;
+    finished broadcasts are removed until rustpiped's VODs ship (P20.9h),
+    YouTube live waits for its part D.
   - P20.9g Optional per-user watch-state sync with `/x/history`.
   - P20.9h The planned parts as rustpiped ships them: flags (A,
     age-restricted as a parental rating), channel art (B), Twitch

@@ -4,6 +4,7 @@
 //! into `<metadata>/rustpiped` during the sync, as rustpiped's addresses
 //! do not last; one that fails keeps its address and is tried again.
 
+use std::collections::BTreeSet;
 use std::collections::HashMap;
 use std::collections::HashSet;
 use std::path::Path;
@@ -27,6 +28,7 @@ use jf_library::scan::ChangedItem;
 use jf_library::scan::LibraryChanges;
 use jf_providers::FeedCursor;
 use jf_providers::FeedStart;
+use jf_providers::LiveChannel;
 use jf_providers::MAX_FEED_PAGE;
 use jf_providers::RemoteImageFetcher;
 use jf_providers::RemoteItem;
@@ -80,13 +82,28 @@ pub struct SyncRun {
     pub refused: usize,
 }
 
-/// Syncs every linked user, until `cancel`; per-user failures are
-/// logged and counted. `progress` hears the share done, 0 to 100.
+/// What a run over the linked users does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SyncKind {
+    /// Syncs each user.
+    Full,
+    /// Syncs the users whose live broadcasts changed since their last
+    /// sync (one `/x/live` request each otherwise).
+    LiveChanges,
+}
+
+/// The live broadcasts of the users synced, as last seen.
+pub type LiveSeen = std::sync::Mutex<HashMap<Uuid, BTreeSet<String>>>;
+
+/// Syncs every linked user (or only those `kind` asks for), until
+/// `cancel`; per-user failures are logged and counted. `progress` hears
+/// the share done, 0 to 100.
 ///
 /// # Errors
 /// The settings or the links cannot be read.
 pub async fn sync_all(
     state: &AppState,
+    kind: SyncKind,
     cancel: &CancellationToken,
     progress: &(dyn Fn(f64) + Send + Sync),
 ) -> Result<SyncRun, SyncError> {
@@ -106,7 +123,11 @@ pub async fn sync_all(
         if cancel.is_cancelled() {
             break;
         }
-        match sync_account(state, &address, *user_id).await {
+        let synced = match kind {
+            SyncKind::Full => sync_account(state, &address, *user_id).await,
+            SyncKind::LiveChanges => sync_if_live_changed(state, &address, *user_id).await,
+        };
+        match synced {
             Ok(()) => {}
             Err(SyncError::Rustpiped(RustpipedError::Unauthorized)) => {
                 run.refused += 1;
@@ -134,6 +155,41 @@ pub async fn sync_user(state: &AppState, user_id: Uuid) -> Result<(), SyncError>
     }
 }
 
+/// Syncs the user when the broadcasts live now differ from those of
+/// their last sync.
+async fn sync_if_live_changed(
+    state: &AppState,
+    address: &str,
+    user_id: Uuid,
+) -> Result<(), SyncError> {
+    let Some(account) = state.database.rustpiped_accounts().get(user_id).await? else {
+        return Ok(());
+    };
+    let key = RustpipedKey::new(account.api_key);
+    let client = RustpipedClient::try_new(&state.rustpiped_http, address, &key)?;
+    let live = live_ids(&client.live().await?);
+    let seen = state
+        .rustpiped_live_seen
+        .lock()
+        .expect("the live list is not poisoned")
+        .get(&user_id)
+        .cloned();
+    if seen.as_ref() == Some(&live) {
+        return Ok(());
+    }
+    sync_account(state, address, user_id).await
+}
+
+/// What tells live broadcasts apart: channel and start.
+fn live_ids(live: &[LiveChannel]) -> BTreeSet<String> {
+    live.iter()
+        .map(|channel| {
+            let started = channel.started.map(|started| started.timestamp_millis());
+            format!("{:?}:{}:{started:?}", channel.service, channel.id)
+        })
+        .collect()
+}
+
 fn address(state: &AppState) -> Result<Option<String>, SyncError> {
     let address = rustpiped_routes::load_settings(state)?.address;
     Ok(Some(address).filter(|address| !address.is_empty()))
@@ -155,6 +211,7 @@ async fn sync_account(state: &AppState, address: &str, user_id: Uuid) -> Result<
     let client = RustpipedClient::try_new(&state.rustpiped_http, address, &key)?;
     let now = Utc::now();
     let channels = client.subscriptions().await?;
+    let live = client.live().await?;
     let stored = stored_items(state, library_id).await?;
     if channels.is_empty() && stored.iter().any(|item| item.kind == ItemKind::Series) {
         // Every channel gone at once is likelier a fault than a choice:
@@ -185,6 +242,7 @@ async fn sync_account(state: &AppState, address: &str, user_id: Uuid) -> Result<
         channels: &channels,
         stored,
         feed: &feed.items,
+        live: &live,
     });
     let pictures = state.environment.paths.metadata_dir().join("rustpiped");
     keep_pictures(&state.remote_images, &pictures, &mut built.items).await;
@@ -202,6 +260,11 @@ async fn sync_account(state: &AppState, address: &str, user_id: Uuid) -> Result<
         .rustpiped_accounts()
         .record_sync(&account, feed.cursor.as_ref().map(FeedCursor::as_str), now)
         .await?;
+    state
+        .rustpiped_live_seen
+        .lock()
+        .expect("the live list is not poisoned")
+        .insert(user_id, live_ids(&live));
     tracing::info!(
         user = %user_id,
         channels = channels.len(),

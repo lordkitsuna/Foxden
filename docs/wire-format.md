@@ -2659,6 +2659,18 @@ is set.
   (index 2 on) as external `webvtt` tracks whose path is rustpiped's
   address; clients get this server's subtitle URL, which fetches the
   track. The transcoder gets no subtitle streams (no burn-in).
+- Live broadcasts (P20.9f): Twitch channels are series too (empty
+  while offline). Each sync also reads `/x/live`; a Twitch broadcast
+  live now is an episode at `rustpiped://<owner>/twitch/live/<channel
+  id>/<broadcast id>` (rustpiped's `live-<startedMs>`), dated its
+  start, without run time, until the channel leaves the live list; then
+  it is removed (today rustpiped has nothing to play afterwards; VODs
+  are P20.9h). "Check rustpiped live broadcasts" (`RustpipedLive`,
+  every 2 minutes, rustpiped's own pace) reads each user's `/x/live`
+  and runs a sync only when it differs from the last sync's. Playback
+  finds the channel's current login in the owner's `/x/live` (logins
+  change) and plays `/x/hls/twitch/{login}.m3u8` as an infinite source
+  without `maxHeight`. Feed items of Twitch are ignored.
 - A user's own library (`libraries.owner_id`) is seen by its owner
   alone, whatever their folder access, and by no one else, administrators
   with every folder included (the owner's libraries join the enabled

@@ -42,6 +42,7 @@ use crate::HlsJobs;
 use crate::encoding_settings::EncodingSettings;
 use crate::remote_detail::RemoteDetails;
 use crate::remote_playback::RemotePlaylists;
+use crate::rustpiped_sync::LiveSeen;
 use jf_model::generated::objects::ServerConfiguration;
 use jf_providers::MetadataProviders;
 use jf_providers::RemoteImageFetcher;
@@ -157,6 +158,8 @@ pub struct AppState {
     pub remote_playlists: Arc<RemotePlaylists>,
     /// rustpiped video details read lately (P20.9e).
     pub remote_details: Arc<RemoteDetails>,
+    /// Each user's live broadcasts at their last rustpiped sync (P20.9f).
+    pub rustpiped_live_seen: Arc<LiveSeen>,
 }
 
 impl AppState {
@@ -238,6 +241,7 @@ impl AppState {
             rustpiped_sync_turn: Arc::new(tokio::sync::Mutex::new(())),
             remote_playlists: Arc::new(RemotePlaylists::default()),
             remote_details: Arc::new(RemoteDetails::default()),
+            rustpiped_live_seen: Arc::new(LiveSeen::default()),
         }
     }
 
@@ -412,7 +416,8 @@ fn scheduled_tasks(environment: &ServerEnvironment) -> Arc<TaskManager> {
             Box::new(TrickplayImagesTask),
             Box::new(ChapterImagesTask),
             Box::new(TrickplayMoveTask),
-            Box::new(RustpipedSyncTask),
+            Box::new(RustpipedSyncTask::full()),
+            Box::new(RustpipedSyncTask::live()),
         ],
     ))
 }

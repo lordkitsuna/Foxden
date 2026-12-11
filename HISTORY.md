@@ -6045,3 +6045,21 @@ commit hashes here; `git log --oneline` has them.
   picture on opening, a subtitle track delivered through this server,
   the full description kept through a sync.
 
+## P20.9f: live Twitch broadcasts
+
+- Twitch channels become series (the series map keyed by service and
+  id, as ids are unique per service). Each sync reads `/x/live`: a
+  live Twitch broadcast is an episode (`rustpiped://<owner>/twitch/live
+  /<channel>/<broadcast>`) dated its start, without run time; one that
+  left the live list is removed, as rustpiped has nothing to play
+  until its VODs ship (P20.9h).
+- "Check rustpiped live broadcasts" (`RustpipedLive`, every 2 minutes):
+  per user one `/x/live` request, a sync only when the broadcasts
+  differ from the last sync's (`AppState::rustpiped_live_seen`). The
+  sync task type serves both tasks (`SyncKind`).
+- Playback of a live episode: the channel's current login from the
+  owner's `/x/live`, then `/x/hls/twitch/{login}.m3u8` as an infinite
+  remote source, not capped.
+- Test against the fake rustpiped: an offline channel's empty series,
+  the broadcast appearing, playing and disappearing.
+
