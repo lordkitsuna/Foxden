@@ -5993,3 +5993,12 @@ commit hashes here; `git log --oneline` has them.
   numbering, premieres past and to come, pictures served after
   rustpiped's address stopped working, played state kept through a
   renumbering, an unsubscribed channel removed.
+
+## P20.6, P20.7 and P20.8: decided
+
+- User decision 2026-12-11: P20.6 (CMAF and a DASH manifest) dropped,
+  as every DASH-capable client also plays our fMP4 HLS; P20.7
+  (`/rs/Sync`) postponed until a client of ours polls full lists;
+  P20.8 (`docs/rs-openapi.json` from the `/rs/` route tables) to be
+  built after P20.9.
+

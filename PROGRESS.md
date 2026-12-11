@@ -952,10 +952,10 @@ its owner sees (`libraries.owner_id`). P20.9c syncs it (the "Sync
 rustpiped subscriptions" task, every 15 minutes and at linking):
 YouTube channels as series, a season per year, videos as episodes,
 pictures cached at sync.
+P20.6 (DASH) is dropped and P20.7 (`/rs/Sync`) postponed (user
+decision); P20.8 (`/rs/` OpenAPI) follows P20.9.
 Next: P20.9d, playback (an HLS media source built at play time from
-the episode's `rustpiped://` path). Still open with the user:
-the recommendation to drop P20.6 (DASH), defer P20.7 (`/rs/Sync`, no
-client polls) and build P20.8 (`/rs/` OpenAPI).
+the episode's `rustpiped://` path).
 The oxideav-aac encoder improvements run in a separate session
 (handoff in `.agent-tmp/`); this one only moves off the pinned commit
 once upstream releases.

@@ -1890,11 +1890,13 @@ unchanged. Order by measured benefit; plan each as sub-steps when reached.
   seeks and adapt their preset (their segments cannot be mixed), and a
   second viewer with the exact same profile is rare for gigabytes of
   disk per title.
-- P20.6 CMAF segments shared by HLS and a new DASH manifest
-  (`/rs/Videos/{id}/manifest.mpd`); HLS output stays as Jellyfin's.
-- P20.7 `/rs/Sync`: changes since a cursor (items, user data) so our clients
-  stop polling full lists.
-- P20.8 `docs/rs-openapi.json` generated from the `/rs/` route tables.
+- P20.6 Dropped (user decision 2026-12-11): every client that plays
+  DASH also plays HLS, which already serves fMP4 segments.
+- P20.7 Postponed (user decision 2026-12-11) until a client of ours
+  polls full lists: `/rs/Sync`, changes since a cursor (items, user
+  data).
+- P20.8 `docs/rs-openapi.json` generated from the `/rs/` route tables
+  (to build after P20.9, user decision 2026-12-11).
 - P20.9 Remote channels (ADR 0010): a library of the user's YouTube and
   Twitch subscriptions through rustpiped (its API guide, 2026-12-10:
   keys, subscriptions, feed, live list, detail, HLS and history are
