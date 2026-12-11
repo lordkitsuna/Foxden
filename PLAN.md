@@ -1884,8 +1884,12 @@ unchanged. Order by measured benefit; plan each as sub-steps when reached.
 - P20.3 Response compression: done in P15.6c (level 5 since P20.1).
 - P20.4 Keyframe index per file: done in P11.1 (stored at scan time;
   copied video is cut on real keyframes).
-- P20.5 Segment reuse: a finished transcode's segments are kept in the cache
-  (keyed by source + profile) and served again to the next viewer or seek.
+- P20.5 Segment reuse: dropped (user decision 2026-12-10). Remuxed
+  segments cost about as much to cut again as to read back, GPU segments
+  are made independently and cheaply on a seek, ffmpeg runs restart on
+  seeks and adapt their preset (their segments cannot be mixed), and a
+  second viewer with the exact same profile is rare for gigabytes of
+  disk per title.
 - P20.6 CMAF segments shared by HLS and a new DASH manifest
   (`/rs/Videos/{id}/manifest.mpd`); HLS output stays as Jellyfin's.
 - P20.7 `/rs/Sync`: changes since a cursor (items, user data) so our clients

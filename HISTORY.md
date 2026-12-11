@@ -5881,3 +5881,13 @@ commit hashes here; `git log --oneline` has them.
 - HLS segments get no caching: a player does not fetch one twice.
 - PLAN: P20.3 (compression, P15.6c) and P20.4 (keyframes, P11.1) marked
   as done earlier.
+
+## P20.5: dropped (segment reuse)
+
+- Mapped how segments are made: remuxed and GPU segments are made one
+  at a time on request and never stored; ffmpeg jobs write per-session
+  files, restart on seeks and change presets with load. A cache would
+  save little (remuxing again costs about as much as reading back; GPU
+  segments are cheap; ffmpeg runs cannot be mixed) and would hold
+  gigabytes per title for a second viewer with the exact same profile.
+  Dropped by the user.

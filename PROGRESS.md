@@ -941,7 +941,10 @@ API reads request bodies up to Kestrel's 30 000 000 bytes, and
 `/health` answers `Unhealthy` (503) while the database is unreachable.
 P20.2 adds entity tags to images (`If-None-Match` → 304); P20.3 and
 P20.4 were already done (P15.6c, P11.1).
-Next: P20.5, segment reuse; plan its sub-steps first.
+P20.5 (segment reuse) was dropped: little gain for gigabytes of disk.
+Next: the user decides the rest of Phase 20 (P20.6 DASH, P20.7
+`/rs/Sync`, P20.8 `/rs/` OpenAPI, P20.9 remote channels), whose
+benefits were questioned at P20.5.
 Optional LDAP/OIDC/SSO sign-in follows P19.2. The oxideav-aac encoder improvements run in a separate session
 (handoff in `.agent-tmp/`); this one only moves off the pinned commit
 once upstream releases.
