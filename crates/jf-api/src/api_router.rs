@@ -13,6 +13,7 @@ use axum::routing;
 use crate::ApiRoute;
 use crate::AppState;
 use crate::RoutePaths;
+use crate::about_routes::ABOUT_DOCS;
 use crate::about_routes::ABOUT_ROUTES;
 use crate::activity_log_routes::ACTIVITY_LOG_ROUTES;
 use crate::api_key_routes::API_KEY_ROUTES;
@@ -27,14 +28,17 @@ use crate::collection_routes::COLLECTION_ROUTES;
 use crate::configuration_routes::CONFIGURATION_ROUTES;
 use crate::configuration_routes::HIDDEN_CONFIGURATION_ROUTES;
 use crate::dashboard_routes::DASHBOARD_ROUTES;
+use crate::device_override_routes::DEVICE_OVERRIDE_DOCS;
 use crate::device_override_routes::DEVICE_OVERRIDE_ROUTES;
 use crate::device_routes::DEVICE_ROUTES;
 use crate::display_preferences_routes::DISPLAY_PREFERENCES_ROUTES;
 use crate::dynamic_hls_routes::DYNAMIC_HLS_ROUTES;
 use crate::environment_routes::ENVIRONMENT_ROUTES;
+use crate::event_feed_routes::EVENT_FEED_DOCS;
 use crate::event_feed_routes::EVENT_FEED_ROUTES;
 use crate::filters_routes::FILTERS_ROUTES;
 use crate::forgot_password_routes::FORGOT_PASSWORD_ROUTES;
+use crate::hidden_resume_routes::HIDDEN_ITEM_DOCS;
 use crate::hidden_resume_routes::HIDDEN_ITEM_ROUTES;
 use crate::hls_segment_routes::HLS_SEGMENT_ROUTES;
 use crate::image_routes::IMAGE_ROUTES;
@@ -51,6 +55,7 @@ use crate::items_routes::ITEMS_ROUTES;
 use crate::items_routes::TRAILERS_ROUTES;
 use crate::latest_routes::HIDDEN_LATEST_ROUTES;
 use crate::latest_routes::LATEST_ROUTES;
+use crate::learned_limit_routes::LEARNED_LIMIT_DOCS;
 use crate::learned_limit_routes::LEARNED_LIMIT_ROUTES;
 use crate::library_routes::LIBRARY_ROUTES;
 use crate::library_structure_routes::LIBRARY_STRUCTURE_ROUTES;
@@ -61,8 +66,10 @@ use crate::media_info_routes::MEDIA_INFO_ROUTES;
 use crate::media_segments_routes::MEDIA_SEGMENTS_ROUTES;
 use crate::movies_routes::MOVIES_ROUTES;
 use crate::next_up_routes::NEXT_UP_ROUTES;
+use crate::oidc_sign_in_routes::OIDC_SIGN_IN_DOCS;
 use crate::oidc_sign_in_routes::OIDC_SIGN_IN_ROUTES;
 use crate::package_routes::PACKAGE_ROUTES;
+use crate::playback_decision_routes::PLAYBACK_DECISION_DOCS;
 use crate::playback_decision_routes::PLAYBACK_DECISION_ROUTES;
 use crate::playback_report_routes::HIDDEN_PLAYBACK_REPORT_ROUTES;
 use crate::playback_report_routes::PLAYBACK_REPORT_ROUTES;
@@ -70,6 +77,7 @@ use crate::played_items_routes::HIDDEN_PLAYED_ITEMS_ROUTES;
 use crate::played_items_routes::PLAYED_ITEMS_ROUTES;
 use crate::playlist_item_routes::PLAYLIST_ITEM_ROUTES;
 use crate::playlist_routes::PLAYLIST_ROUTES;
+use crate::plugin_registration_routes::PLUGIN_REGISTRATION_DOCS;
 use crate::plugin_registration_routes::PLUGIN_REGISTRATION_ROUTES;
 use crate::plugin_routes::PLUGIN_ROUTES;
 use crate::quick_connect_routes::HIDDEN_QUICK_CONNECT_ROUTES;
@@ -77,15 +85,19 @@ use crate::quick_connect_routes::QUICK_CONNECT_ROUTES;
 use crate::remote_image_routes::REMOTE_IMAGE_ROUTES;
 use crate::resume_routes::HIDDEN_RESUME_ROUTES;
 use crate::resume_routes::RESUME_ROUTES;
+use crate::rs_openapi::RsDoc;
+use crate::rustpiped_routes::RUSTPIPED_DOCS;
 use crate::rustpiped_routes::RUSTPIPED_ROUTES;
 use crate::scheduled_tasks_routes::SCHEDULED_TASKS_ROUTES;
 use crate::search_routes::SEARCH_ROUTES;
 use crate::session_control_routes::SESSION_CONTROL_ROUTES;
 use crate::session_routes::SESSION_ROUTES;
+use crate::sign_in_provider_routes::SIGN_IN_PROVIDER_DOCS;
 use crate::sign_in_provider_routes::SIGN_IN_PROVIDER_ROUTES;
 use crate::similar_items_routes::SIMILAR_ITEMS_ROUTES;
 use crate::splashscreen_routes::SPLASHSCREEN_ROUTES;
 use crate::startup_routes::STARTUP_ROUTES;
+use crate::stereo_downmix_routes::STEREO_DOWNMIX_DOCS;
 use crate::stereo_downmix_routes::STEREO_DOWNMIX_ROUTES;
 use crate::stream_routes::STREAM_ROUTES;
 use crate::subtitle_admin_routes::SUBTITLE_ADMIN_ROUTES;
@@ -98,8 +110,10 @@ use crate::system_routes::SYSTEM_ROUTES;
 use crate::trickplay_routes::TRICKPLAY_ROUTES;
 use crate::tv_shows_routes::TV_SHOWS_ROUTES;
 use crate::universal_audio_routes::UNIVERSAL_AUDIO_ROUTES;
+use crate::unmatched_report_routes::UNMATCHED_REPORT_DOCS;
 use crate::unmatched_report_routes::UNMATCHED_REPORT_ROUTES;
 use crate::user_admin_routes::USER_ADMIN_ROUTES;
+use crate::user_identity_routes::USER_IDENTITY_DOCS;
 use crate::user_identity_routes::USER_IDENTITY_ROUTES;
 use crate::user_image_routes::HIDDEN_USER_IMAGE_ROUTES;
 use crate::user_image_routes::USER_IMAGE_ROUTES;
@@ -112,6 +126,7 @@ use crate::user_update_routes::USER_UPDATE_ROUTES;
 use crate::user_views_routes::HIDDEN_USER_VIEWS_ROUTES;
 use crate::user_views_routes::USER_VIEWS_ROUTES;
 use crate::video_version_routes::VIDEO_VERSION_ROUTES;
+use crate::webhook_routes::WEBHOOK_DOCS;
 use crate::webhook_routes::WEBHOOK_ROUTES;
 use crate::years_routes::YEARS_ROUTES;
 
@@ -230,6 +245,25 @@ pub const RS_ROUTE_TABLES: &[&[ApiRoute]] = &[
     USER_IDENTITY_ROUTES,
     RUSTPIPED_ROUTES,
     PLUGIN_REGISTRATION_ROUTES,
+];
+
+/// The descriptions of the `/rs/` routes (`docs/rs-openapi.json`), one
+/// table per route table above.
+pub const RS_DOC_TABLES: &[&[RsDoc]] = &[
+    DEVICE_OVERRIDE_DOCS,
+    LEARNED_LIMIT_DOCS,
+    PLAYBACK_DECISION_DOCS,
+    STEREO_DOWNMIX_DOCS,
+    UNMATCHED_REPORT_DOCS,
+    HIDDEN_ITEM_DOCS,
+    ABOUT_DOCS,
+    EVENT_FEED_DOCS,
+    WEBHOOK_DOCS,
+    SIGN_IN_PROVIDER_DOCS,
+    OIDC_SIGN_IN_DOCS,
+    USER_IDENTITY_DOCS,
+    RUSTPIPED_DOCS,
+    PLUGIN_REGISTRATION_DOCS,
 ];
 
 /// Paths served outside the API spec (ASP.NET infrastructure).

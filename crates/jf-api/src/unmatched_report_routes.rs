@@ -17,6 +17,7 @@ use jf_db::PresenceFilters;
 use jf_db::TotalCount;
 use jf_model::JfDateTime;
 use jf_model::JfGuid;
+use schemars::JsonSchema;
 use serde::Serialize;
 
 use crate::ApiError;
@@ -27,6 +28,30 @@ use crate::Negotiation;
 use crate::QueryParams;
 use crate::RequiresElevation;
 use crate::items_request;
+use crate::rs_openapi;
+use crate::rs_openapi::Access;
+use crate::rs_openapi::AnswerDoc;
+use crate::rs_openapi::QueryDoc;
+use crate::rs_openapi::QueryKind;
+use crate::rs_openapi::RsDoc;
+
+/// The descriptions of these routes (`docs/rs-openapi.json`).
+pub const UNMATCHED_REPORT_DOCS: &[RsDoc] = &[RsDoc {
+    method: Method::GET,
+    path: "/rs/Library/Unmatched",
+    summary: "Library items no metadata provider matched.",
+    access: Access::Administrator,
+    query: &[
+        QueryDoc::optional("limit", QueryKind::Integer, "At most this many."),
+        QueryDoc::optional("startIndex", QueryKind::Integer, "Skip this many."),
+        QueryDoc::optional("parentId", QueryKind::Guid, "Only below this folder."),
+    ],
+    body: None,
+    answers: &[
+        AnswerDoc::json(200, "The items.", rs_openapi::schema::<UnmatchedPage>),
+        AnswerDoc::status(404, "The extension is switched off."),
+    ],
+}];
 
 /// The unmatched report routes.
 pub const UNMATCHED_REPORT_ROUTES: &[ApiRoute] = &[ApiRoute {
@@ -40,7 +65,7 @@ const DEFAULT_LIMIT: u32 = 100;
 const MAX_LIMIT: u32 = 1000;
 
 /// One unmatched item on the wire.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 struct UnmatchedItem {
     id: JfGuid,
@@ -70,7 +95,7 @@ impl UnmatchedItem {
 }
 
 /// A page of unmatched items.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 struct UnmatchedPage {
     items: Vec<UnmatchedItem>,

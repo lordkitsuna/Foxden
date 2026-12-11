@@ -13,6 +13,9 @@
 //!    answers it (the authorization header names the client), with
 //!    `ReturnTo`.
 
+use schemars::JsonSchema;
+use schemars::Schema;
+use schemars::SchemaGenerator;
 use std::net::IpAddr;
 
 use axum::extract::Path;
@@ -53,11 +56,116 @@ use crate::activity_entries::UserChange;
 use crate::activity_log;
 use crate::client_fields;
 use crate::client_fields::ClientFields;
+use crate::rs_openapi;
+use crate::rs_openapi::Access;
+use crate::rs_openapi::AnswerDoc;
+use crate::rs_openapi::BodyDoc;
+use crate::rs_openapi::RsDoc;
 use crate::user_checks;
 use crate::user_checks::FailedLogin;
 
 /// The longest `ReturnTo` kept for a sign-in.
 const MAX_RETURN_TO: usize = 2048;
+
+/// The descriptions of these routes (`docs/rs-openapi.json`).
+pub const OIDC_SIGN_IN_DOCS: &[RsDoc] = &[
+    RsDoc {
+        method: Method::GET,
+        path: "/rs/SignIn/Providers",
+        summary: "The OpenID Connect providers to offer on the sign-in page.",
+        access: Access::Anonymous,
+        query: &[],
+        body: None,
+        answers: &[AnswerDoc::json(
+            200,
+            "The providers.",
+            rs_openapi::schema::<Vec<ProviderButton>>,
+        )],
+    },
+    RsDoc {
+        method: Method::POST,
+        path: "/rs/SignIn/Oidc/{providerId}/Start",
+        summary: "Starts signing in with an OpenID Connect provider.",
+        access: Access::Anonymous,
+        query: &[],
+        body: Some(BodyDoc::Json(rs_openapi::schema::<StartRequest>)),
+        answers: &[
+            AnswerDoc::json(
+                200,
+                "Where to send the browser.",
+                rs_openapi::schema::<StartAnswer>,
+            ),
+            AnswerDoc::status(404, "No such provider."),
+            AnswerDoc::status(409, "The provider is switched off."),
+            AnswerDoc::status(502, "The provider cannot be reached."),
+        ],
+    },
+    RsDoc {
+        method: Method::POST,
+        path: "/rs/SignIn/Oidc/{providerId}/Link",
+        summary: "Starts linking the signed-in user to an OpenID Connect account.",
+        access: Access::User,
+        query: &[],
+        body: Some(BodyDoc::Json(rs_openapi::schema::<LinkRequest>)),
+        answers: &[
+            AnswerDoc::json(
+                200,
+                "Where to send the browser.",
+                rs_openapi::schema::<StartAnswer>,
+            ),
+            AnswerDoc::status(403, "The password is wrong."),
+            AnswerDoc::status(404, "No such provider."),
+            AnswerDoc::status(409, "Already linked, or the provider is switched off."),
+            AnswerDoc::status(502, "The provider cannot be reached."),
+        ],
+    },
+    RsDoc {
+        method: Method::DELETE,
+        path: "/rs/SignIn/Oidc/{providerId}/Link",
+        summary: "Unlinks the signed-in user from an OpenID Connect account.",
+        access: Access::User,
+        query: &[],
+        body: None,
+        answers: &[
+            AnswerDoc::status(204, "Unlinked."),
+            AnswerDoc::status(404, "Not linked."),
+            AnswerDoc::status(409, "The only way to sign in: set a password first."),
+        ],
+    },
+    RsDoc {
+        method: Method::GET,
+        path: "/rs/SignIn/Identities",
+        summary: "The signed-in user's linked accounts.",
+        access: Access::User,
+        query: &[],
+        body: None,
+        answers: &[AnswerDoc::json(
+            200,
+            "The accounts.",
+            rs_openapi::schema::<Vec<OwnIdentity>>,
+        )],
+    },
+    RsDoc {
+        method: Method::POST,
+        path: "/rs/SignIn/Oidc/Finish",
+        summary: "Finishes an OpenID Connect sign-in or link, with what the provider sent back.",
+        access: Access::Anonymous,
+        query: &[],
+        body: Some(BodyDoc::Json(rs_openapi::schema::<FinishRequest>)),
+        answers: &[
+            AnswerDoc::json(
+                200,
+                "Signed in (Jellyfin's AuthenticationResult and more), or linked.",
+                finish_answer_schema,
+            ),
+            AnswerDoc::status(401, "The provider refused."),
+            AnswerDoc::status(403, "A link started by another user."),
+            AnswerDoc::status(404, "No such provider."),
+            AnswerDoc::status(409, "No user for the account."),
+            AnswerDoc::status(502, "The provider cannot be reached."),
+        ],
+    },
+];
 
 /// The OpenID Connect sign-in routes.
 pub const OIDC_SIGN_IN_ROUTES: &[ApiRoute] = &[
@@ -94,7 +202,7 @@ pub const OIDC_SIGN_IN_ROUTES: &[ApiRoute] = &[
 ];
 
 /// A provider to offer a button for.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 struct ProviderButton {
     id: JfGuid,
@@ -119,14 +227,14 @@ async fn providers(
     negotiation.json(&buttons)
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 struct StartRequest {
     #[serde(default)]
     return_to: String,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 struct LinkRequest {
     #[serde(default)]
@@ -137,7 +245,7 @@ struct LinkRequest {
     password: String,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 struct StartAnswer {
     url: String,
@@ -281,7 +389,7 @@ async fn unlink(
 }
 
 /// One of the caller's links.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 struct OwnIdentity {
     provider_id: JfGuid,
@@ -333,7 +441,7 @@ fn signed_in_user(auth: &RequestAuth) -> Option<Uuid> {
     auth.info.user_id.filter(|_| auth.succeeded)
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 struct FinishRequest {
     state: String,
@@ -351,8 +459,31 @@ struct FinishAnswer {
     return_to: String,
 }
 
+/// The finish route's two answers: a sign-in (Jellyfin's
+/// `AuthenticationResult`, described in Jellyfin's own spec, and
+/// `ReturnTo`), or a link.
+fn finish_answer_schema(generator: &mut SchemaGenerator) -> Schema {
+    let linked = generator.subschema_for::<LinkedAnswer>();
+    schemars::json_schema!({
+        "oneOf": [
+            {
+                "type": "object",
+                "description": "Signed in: Jellyfin's AuthenticationResult, and where to go next.",
+                "properties": {
+                    "User": {"type": "object", "description": "Jellyfin's UserDto."},
+                    "SessionInfo": {"type": "object", "description": "Jellyfin's SessionInfoDto."},
+                    "AccessToken": {"type": "string"},
+                    "ServerId": {"type": "string"},
+                    "ReturnTo": {"type": "string"}
+                }
+            },
+            linked
+        ]
+    })
+}
+
 /// A finished link's answer.
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 struct LinkedAnswer {
     linked: bool,

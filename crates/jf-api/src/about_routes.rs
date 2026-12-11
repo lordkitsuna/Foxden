@@ -8,11 +8,31 @@
 use axum::http::Method;
 use axum::response::Response;
 use axum::routing;
+use schemars::JsonSchema;
 use serde::Serialize;
 
 use crate::ApiError;
 use crate::ApiRoute;
 use crate::Negotiation;
+use crate::rs_openapi;
+use crate::rs_openapi::Access;
+use crate::rs_openapi::AnswerDoc;
+use crate::rs_openapi::RsDoc;
+
+/// The descriptions of these routes (`docs/rs-openapi.json`).
+pub const ABOUT_DOCS: &[RsDoc] = &[RsDoc {
+    method: Method::GET,
+    path: "/rs/System/About",
+    summary: "What this server is and which of its extensions are on.",
+    access: Access::Anonymous,
+    query: &[],
+    body: None,
+    answers: &[AnswerDoc::json(
+        200,
+        "The server.",
+        rs_openapi::schema::<About>,
+    )],
+}];
 
 /// The about route.
 pub const ABOUT_ROUTES: &[ApiRoute] = &[ApiRoute {
@@ -30,7 +50,7 @@ const LICENCE: &str = "GPL-3.0-only";
 const SOURCE_URL: Option<&str> = option_env!("JF_SOURCE_URL");
 
 /// The answer.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 struct About {
     version: &'static str,
@@ -41,7 +61,7 @@ struct About {
 }
 
 /// The JPEG XL backend.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 struct JpegXl {
     name: &'static str,

@@ -7,6 +7,7 @@ use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Response;
 use axum::routing;
+use schemars::JsonSchema;
 use serde::Serialize;
 
 use crate::ApiError;
@@ -19,6 +20,61 @@ use crate::Negotiation;
 use crate::QueryParams;
 use crate::RequiresElevation;
 use crate::device_override::DeviceOverride;
+use crate::rs_openapi;
+use crate::rs_openapi::Access;
+use crate::rs_openapi::AnswerDoc;
+use crate::rs_openapi::BodyDoc;
+use crate::rs_openapi::QueryDoc;
+use crate::rs_openapi::QueryKind;
+use crate::rs_openapi::RsDoc;
+
+/// The descriptions of these routes (`docs/rs-openapi.json`).
+pub const DEVICE_OVERRIDE_DOCS: &[RsDoc] = &[
+    RsDoc {
+        method: Method::GET,
+        path: "/rs/Playback/DeviceOverrides",
+        summary: "The playback overrides set for devices.",
+        access: Access::Administrator,
+        query: &[QueryDoc::optional(
+            "deviceId",
+            QueryKind::Text,
+            "Only this device's override.",
+        )],
+        body: None,
+        answers: &[
+            AnswerDoc::json(200, "The overrides.", rs_openapi::schema::<OverridePage>),
+            AnswerDoc::status(404, "The extension is switched off."),
+        ],
+    },
+    RsDoc {
+        method: Method::POST,
+        path: "/rs/Playback/DeviceOverrides",
+        summary: "Sets a device's playback override.",
+        access: Access::Administrator,
+        query: &[],
+        body: Some(BodyDoc::Json(rs_openapi::schema::<DeviceOverride>)),
+        answers: &[
+            AnswerDoc::status(204, "Saved."),
+            AnswerDoc::status(404, "The extension is switched off."),
+        ],
+    },
+    RsDoc {
+        method: Method::DELETE,
+        path: "/rs/Playback/DeviceOverrides",
+        summary: "Removes a device's playback override.",
+        access: Access::Administrator,
+        query: &[QueryDoc::required(
+            "deviceId",
+            QueryKind::Text,
+            "The device.",
+        )],
+        body: None,
+        answers: &[
+            AnswerDoc::status(204, "Removed."),
+            AnswerDoc::status(404, "The extension is switched off."),
+        ],
+    },
+];
 
 /// The device override routes.
 pub const DEVICE_OVERRIDE_ROUTES: &[ApiRoute] = &[
@@ -40,7 +96,7 @@ pub const DEVICE_OVERRIDE_ROUTES: &[ApiRoute] = &[
 ];
 
 /// A list of device settings.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 struct OverridePage {
     items: Vec<DeviceOverride>,

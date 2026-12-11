@@ -959,9 +959,11 @@ description and chapters; its subtitles are offered at play time.
 P20.9f: Twitch channels are series, their live broadcasts episodes
 while live (checked every 2 minutes).
 P20.6 (DASH) is dropped and P20.7 (`/rs/Sync`) postponed (user
-decision); P20.8 (`/rs/` OpenAPI) follows P20.9.
-Next: P20.9g, optional per-user watch-state sync with rustpiped's
-`/x/history`.
+decision). P20.8 is done: `docs/rs-openapi.json` describes the `/rs/`
+routes (`cargo xtask rs-openapi`). P20.9h waits on rustpiped's planned
+parts.
+Next: P20.9g, two-way resume sync with rustpiped's `/x/history` (user
+decision 2026-12-11: wanted, to move between devices mid-video).
 The oxideav-aac encoder improvements run in a separate session
 (handoff in `.agent-tmp/`); this one only moves off the pinned commit
 once upstream releases.

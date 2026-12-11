@@ -21,6 +21,7 @@ use jf_db::UserIdentity;
 use jf_db::UserLinking;
 use jf_model::JfDateTime;
 use jf_model::JfGuid;
+use schemars::JsonSchema;
 use serde::Deserialize;
 use serde::Serialize;
 
@@ -31,8 +32,55 @@ use crate::Authorized;
 use crate::JsonBody;
 use crate::JsonBodyRejection;
 use crate::RequiresElevation;
+use crate::rs_openapi;
+use crate::rs_openapi::Access;
+use crate::rs_openapi::AnswerDoc;
+use crate::rs_openapi::BodyDoc;
+use crate::rs_openapi::RsDoc;
 use crate::user_admin_routes;
 use crate::user_checks;
+
+/// The descriptions of these routes (`docs/rs-openapi.json`).
+pub const USER_IDENTITY_DOCS: &[RsDoc] = &[
+    RsDoc {
+        method: Method::GET,
+        path: "/rs/Users/{userId}/Identities",
+        summary: "A user's linked sign-in accounts.",
+        access: Access::Administrator,
+        query: &[],
+        body: None,
+        answers: &[
+            AnswerDoc::json(200, "The accounts.", rs_openapi::schema::<Vec<IdentityDto>>),
+            AnswerDoc::status(404, "No such user."),
+        ],
+    },
+    RsDoc {
+        method: Method::POST,
+        path: "/rs/Users/{userId}/Identities",
+        summary: "Links a user to an account of a sign-in provider.",
+        access: Access::Administrator,
+        query: &[],
+        body: Some(BodyDoc::Json(rs_openapi::schema::<LinkBody>)),
+        answers: &[
+            AnswerDoc::json(200, "The link.", rs_openapi::schema::<IdentityDto>),
+            AnswerDoc::status(404, "No such user or provider."),
+            AnswerDoc::status(409, "The account is linked to another user."),
+            AnswerDoc::status(502, "The provider cannot be reached."),
+        ],
+    },
+    RsDoc {
+        method: Method::DELETE,
+        path: "/rs/Users/{userId}/Identities/{providerId}",
+        summary: "Unlinks a user from a sign-in provider.",
+        access: Access::Administrator,
+        query: &[],
+        body: Some(BodyDoc::Json(rs_openapi::schema::<UnlinkBody>)),
+        answers: &[
+            AnswerDoc::status(204, "Unlinked."),
+            AnswerDoc::status(404, "Not linked."),
+        ],
+    },
+];
 
 /// The identity routes.
 pub const USER_IDENTITY_ROUTES: &[ApiRoute] = &[
@@ -54,7 +102,7 @@ pub const USER_IDENTITY_ROUTES: &[ApiRoute] = &[
 ];
 
 /// A linked identity on the wire.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 struct IdentityDto {
     provider_id: JfGuid,
@@ -66,7 +114,7 @@ struct IdentityDto {
 
 /// A link to make: the person by their name at the directory (LDAP), or
 /// by their subject (any provider).
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 struct LinkBody {
     provider_id: JfGuid,
@@ -172,7 +220,7 @@ async fn unlink(
 }
 
 /// An unlink's body.
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 struct UnlinkBody {
     new_pw: Option<String>,

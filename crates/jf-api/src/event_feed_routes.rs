@@ -37,8 +37,56 @@ use crate::Authorized;
 use crate::QueryParams;
 use crate::RequiresElevation;
 use crate::event_hub::EventSubscription;
+use crate::rs_openapi;
+use crate::rs_openapi::Access;
+use crate::rs_openapi::AnswerDoc;
+use crate::rs_openapi::QueryDoc;
+use crate::rs_openapi::QueryKind;
+use crate::rs_openapi::RsDoc;
 use crate::server_event::EventRecord;
 use crate::server_event::ServerEvent;
+
+/// The descriptions of these routes (`docs/rs-openapi.json`).
+pub const EVENT_FEED_DOCS: &[RsDoc] = &[
+    RsDoc {
+        method: Method::GET,
+        path: EVENT_FEED_PATH,
+        summary: "A WebSocket of server events (plugins): a Hello notice, then each event as it happens.",
+        access: Access::Administrator,
+        query: &[
+            QueryDoc::optional(
+                "Types",
+                QueryKind::Text,
+                "Only these event types, comma separated.",
+            ),
+            QueryDoc::optional(
+                "After",
+                QueryKind::Integer,
+                "Replay the events after this sequence number first.",
+            ),
+            QueryDoc::optional(
+                "Instance",
+                QueryKind::Text,
+                "The instance id the sequence number belongs to.",
+            ),
+        ],
+        body: None,
+        answers: &[AnswerDoc::status(101, "The WebSocket.")],
+    },
+    RsDoc {
+        method: Method::GET,
+        path: "/rs/Events/Types",
+        summary: "The event types the feed sends.",
+        access: Access::Administrator,
+        query: &[],
+        body: None,
+        answers: &[AnswerDoc::json(
+            200,
+            "The types.",
+            rs_openapi::schema::<Vec<String>>,
+        )],
+    },
+];
 
 /// The event feed routes.
 pub const EVENT_FEED_ROUTES: &[ApiRoute] = &[

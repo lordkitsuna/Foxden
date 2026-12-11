@@ -19,6 +19,7 @@ use jf_core::ItemKind;
 use jf_db::UserDetails;
 use jf_model::JfDateTime;
 use jf_model::JfGuid;
+use schemars::JsonSchema;
 use serde::Serialize;
 
 use crate::ApiError;
@@ -28,7 +29,64 @@ use crate::Authorized;
 use crate::DefaultPolicy;
 use crate::Negotiation;
 use crate::item_list;
+use crate::rs_openapi;
+use crate::rs_openapi::Access;
+use crate::rs_openapi::AnswerDoc;
+use crate::rs_openapi::RsDoc;
 use crate::user_checks;
+
+/// The descriptions of these routes (`docs/rs-openapi.json`).
+pub const HIDDEN_ITEM_DOCS: &[RsDoc] = &[
+    RsDoc {
+        method: Method::GET,
+        path: "/rs/Users/{userId}/Items/Hidden",
+        summary: "The items the user hid from Continue Watching.",
+        access: Access::User,
+        query: &[],
+        body: None,
+        answers: &[
+            AnswerDoc::json(
+                200,
+                "The hidden items.",
+                rs_openapi::schema::<Vec<HiddenItemDto>>,
+            ),
+            AnswerDoc::status(403, "Another user's, and not an administrator."),
+            AnswerDoc::status(404, "No such user, or the extension is switched off."),
+        ],
+    },
+    RsDoc {
+        method: Method::POST,
+        path: "/rs/Users/{userId}/Items/{itemId}/Hidden",
+        summary: "Hides an item from the user's Continue Watching.",
+        access: Access::User,
+        query: &[],
+        body: None,
+        answers: &[
+            AnswerDoc::status(204, "Hidden."),
+            AnswerDoc::status(403, "Another user's, and not an administrator."),
+            AnswerDoc::status(
+                404,
+                "No such user or item, or the extension is switched off.",
+            ),
+        ],
+    },
+    RsDoc {
+        method: Method::DELETE,
+        path: "/rs/Users/{userId}/Items/{itemId}/Hidden",
+        summary: "Shows a hidden item in the user's Continue Watching again.",
+        access: Access::User,
+        query: &[],
+        body: None,
+        answers: &[
+            AnswerDoc::status(204, "Shown again."),
+            AnswerDoc::status(403, "Another user's, and not an administrator."),
+            AnswerDoc::status(
+                404,
+                "No such user or item, or the extension is switched off.",
+            ),
+        ],
+    },
+];
 
 /// The hidden item routes.
 pub const HIDDEN_ITEM_ROUTES: &[ApiRoute] = &[
@@ -50,7 +108,7 @@ pub const HIDDEN_ITEM_ROUTES: &[ApiRoute] = &[
 ];
 
 /// One hidden item on the wire.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 struct HiddenItemDto {
     item_id: JfGuid,

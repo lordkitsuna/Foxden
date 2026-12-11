@@ -18,6 +18,7 @@ use jf_db::WebhookSettings;
 use jf_model::JfDateTime;
 use jf_model::JfGuid;
 use reqwest::Url;
+use schemars::JsonSchema;
 use serde::Deserialize;
 use serde::Serialize;
 use serde_json::json;
@@ -29,6 +30,11 @@ use crate::Authorized;
 use crate::JsonBody;
 use crate::JsonBodyRejection;
 use crate::RequiresElevation;
+use crate::rs_openapi;
+use crate::rs_openapi::Access;
+use crate::rs_openapi::AnswerDoc;
+use crate::rs_openapi::BodyDoc;
+use crate::rs_openapi::RsDoc;
 use crate::server_event::ServerEvent;
 use crate::user_checks;
 use crate::webhook_delivery::DeliveryResult;
@@ -40,6 +46,76 @@ const MAX_NAME: usize = 200;
 const MAX_URL: usize = 2048;
 /// The shortest and longest secret.
 const SECRET_LENGTHS: std::ops::RangeInclusive<usize> = 16..=512;
+
+/// The descriptions of these routes (`docs/rs-openapi.json`).
+pub const WEBHOOK_DOCS: &[RsDoc] = &[
+    RsDoc {
+        method: Method::GET,
+        path: "/rs/Webhooks",
+        summary: "The webhooks.",
+        access: Access::Administrator,
+        query: &[],
+        body: None,
+        answers: &[AnswerDoc::json(
+            200,
+            "The webhooks (without their secrets).",
+            rs_openapi::schema::<Vec<WebhookDto>>,
+        )],
+    },
+    RsDoc {
+        method: Method::POST,
+        path: "/rs/Webhooks",
+        summary: "Adds a webhook.",
+        access: Access::Administrator,
+        query: &[],
+        body: Some(BodyDoc::Json(rs_openapi::schema::<WebhookBody>)),
+        answers: &[AnswerDoc::json(
+            200,
+            "The webhook, its secret shown once.",
+            rs_openapi::schema::<WebhookDto>,
+        )],
+    },
+    RsDoc {
+        method: Method::POST,
+        path: "/rs/Webhooks/{webhookId}",
+        summary: "Changes a webhook.",
+        access: Access::Administrator,
+        query: &[],
+        body: Some(BodyDoc::Json(rs_openapi::schema::<WebhookBody>)),
+        answers: &[
+            AnswerDoc::json(200, "The webhook.", rs_openapi::schema::<WebhookDto>),
+            AnswerDoc::status(404, "No such webhook."),
+        ],
+    },
+    RsDoc {
+        method: Method::DELETE,
+        path: "/rs/Webhooks/{webhookId}",
+        summary: "Removes a webhook.",
+        access: Access::Administrator,
+        query: &[],
+        body: None,
+        answers: &[
+            AnswerDoc::status(204, "Removed."),
+            AnswerDoc::status(404, "No such webhook."),
+        ],
+    },
+    RsDoc {
+        method: Method::POST,
+        path: "/rs/Webhooks/{webhookId}/Test",
+        summary: "Sends a test event to a webhook.",
+        access: Access::Administrator,
+        query: &[],
+        body: None,
+        answers: &[
+            AnswerDoc::json(
+                200,
+                "How the delivery went.",
+                rs_openapi::schema::<TestResult>,
+            ),
+            AnswerDoc::status(404, "No such webhook."),
+        ],
+    },
+];
 
 /// The webhook routes.
 pub const WEBHOOK_ROUTES: &[ApiRoute] = &[
@@ -71,7 +147,7 @@ pub const WEBHOOK_ROUTES: &[ApiRoute] = &[
 ];
 
 /// A webhook on the wire.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 struct WebhookDto {
     id: JfGuid,
@@ -101,7 +177,7 @@ impl WebhookDto {
 }
 
 /// A webhook as posted; in an update, an absent field is kept.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 struct WebhookBody {
     name: Option<String>,
@@ -128,7 +204,7 @@ impl WebhookBody {
 }
 
 /// A test delivery's outcome.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 struct TestResult {
     /// The receiver's answer.

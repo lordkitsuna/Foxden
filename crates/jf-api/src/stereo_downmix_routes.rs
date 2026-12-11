@@ -8,6 +8,7 @@ use axum::response::IntoResponse;
 use axum::response::Response;
 use axum::routing;
 use jf_auth::AuthorizationInfo;
+use schemars::JsonSchema;
 use serde::Deserialize;
 use serde::Serialize;
 use uuid::Uuid;
@@ -21,6 +22,51 @@ use crate::JsonBody;
 use crate::JsonBodyRejection;
 use crate::Negotiation;
 use crate::QueryParams;
+use crate::rs_openapi;
+use crate::rs_openapi::Access;
+use crate::rs_openapi::AnswerDoc;
+use crate::rs_openapi::BodyDoc;
+use crate::rs_openapi::QueryDoc;
+use crate::rs_openapi::QueryKind;
+use crate::rs_openapi::RsDoc;
+
+/// The descriptions of these routes (`docs/rs-openapi.json`).
+pub const STEREO_DOWNMIX_DOCS: &[RsDoc] = &[
+    RsDoc {
+        method: Method::GET,
+        path: "/rs/Playback/StereoDownmix",
+        summary: "Whether the signed-in user's device gets stereo downmixes.",
+        access: Access::User,
+        query: &[QueryDoc::optional(
+            "deviceId",
+            QueryKind::Text,
+            "The device; the caller's own when left out.",
+        )],
+        body: None,
+        answers: &[
+            AnswerDoc::json(
+                200,
+                "The setting.",
+                rs_openapi::schema::<StereoDownmixSetting>,
+            ),
+            AnswerDoc::status(403, "No user is signed in."),
+            AnswerDoc::status(404, "The extension is switched off."),
+        ],
+    },
+    RsDoc {
+        method: Method::POST,
+        path: "/rs/Playback/StereoDownmix",
+        summary: "Sets whether the signed-in user's device gets stereo downmixes.",
+        access: Access::User,
+        query: &[],
+        body: Some(BodyDoc::Json(rs_openapi::schema::<StereoDownmixSetting>)),
+        answers: &[
+            AnswerDoc::status(204, "Saved."),
+            AnswerDoc::status(403, "No user is signed in."),
+            AnswerDoc::status(404, "The extension is switched off."),
+        ],
+    },
+];
 
 /// The stereo downmix routes.
 pub const STEREO_DOWNMIX_ROUTES: &[ApiRoute] = &[
@@ -37,7 +83,7 @@ pub const STEREO_DOWNMIX_ROUTES: &[ApiRoute] = &[
 ];
 
 /// The preference on one device.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct StereoDownmixSetting {
     /// The device; when set, absent means the caller's own.

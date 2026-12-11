@@ -1896,7 +1896,8 @@ unchanged. Order by measured benefit; plan each as sub-steps when reached.
   polls full lists: `/rs/Sync`, changes since a cursor (items, user
   data).
 - P20.8 `docs/rs-openapi.json` generated from the `/rs/` route tables
-  (to build after P20.9, user decision 2026-12-11).
+  (to build after P20.9, user decision 2026-12-11). Done: `RsDoc` rows
+  beside the route rows, schemas from the types (`schemars`).
 - P20.9 Remote channels (ADR 0010): a library of the user's YouTube and
   Twitch subscriptions through rustpiped (its API guide, 2026-12-10:
   keys, subscriptions, feed, live list, detail, HLS and history are
@@ -1925,7 +1926,9 @@ unchanged. Order by measured benefit; plan each as sub-steps when reached.
     live list every 2 minutes, finished broadcasts. Done for Twitch;
     finished broadcasts are removed until rustpiped's VODs ship (P20.9h),
     YouTube live waits for its part D.
-  - P20.9g Optional per-user watch-state sync with `/x/history`.
+  - P20.9g Optional per-user watch-state sync with `/x/history`
+    (wanted, user decision 2026-12-11: positions follow the user
+    between devices and rustpiped's own players).
   - P20.9h The planned parts as rustpiped ships them: flags (A,
     age-restricted as a parental rating), channel art (B), Twitch
     artwork, VODs and the batch lookup (C), YouTube live (D).

@@ -23,6 +23,7 @@ use jf_model::JfGuid;
 use jf_providers::RustpipedClient;
 use jf_providers::RustpipedError;
 use jf_providers::RustpipedKey;
+use schemars::JsonSchema;
 use serde::Deserialize;
 use serde::Serialize;
 
@@ -37,6 +38,11 @@ use crate::JsonBodyRejection;
 use crate::RequiresElevation;
 use crate::collection_routes;
 use crate::named_configuration;
+use crate::rs_openapi;
+use crate::rs_openapi::Access;
+use crate::rs_openapi::AnswerDoc;
+use crate::rs_openapi::BodyDoc;
+use crate::rs_openapi::RsDoc;
 use crate::rustpiped_sync;
 use crate::user_checks;
 
@@ -45,6 +51,72 @@ const SETTINGS_KEY: &str = "rustpiped";
 
 /// The name of a user's library of subscriptions.
 const LIBRARY_NAME: &str = "Subscriptions";
+
+/// The descriptions of these routes (`docs/rs-openapi.json`).
+pub const RUSTPIPED_DOCS: &[RsDoc] = &[
+    RsDoc {
+        method: Method::GET,
+        path: "/rs/Rustpiped/Settings",
+        summary: "The rustpiped instance subscriptions come from.",
+        access: Access::Administrator,
+        query: &[],
+        body: None,
+        answers: &[AnswerDoc::json(
+            200,
+            "The settings.",
+            rs_openapi::schema::<RustpipedSettings>,
+        )],
+    },
+    RsDoc {
+        method: Method::POST,
+        path: "/rs/Rustpiped/Settings",
+        summary: "Sets the rustpiped instance subscriptions come from.",
+        access: Access::Administrator,
+        query: &[],
+        body: Some(BodyDoc::Json(rs_openapi::schema::<RustpipedSettings>)),
+        answers: &[AnswerDoc::status(204, "Saved.")],
+    },
+    RsDoc {
+        method: Method::GET,
+        path: "/rs/Users/{userId}/Rustpiped",
+        summary: "Whether a user's rustpiped account is linked.",
+        access: Access::User,
+        query: &[],
+        body: None,
+        answers: &[
+            AnswerDoc::json(200, "The link.", rs_openapi::schema::<LinkStatusDto>),
+            AnswerDoc::status(403, "Another user's, and not an administrator."),
+            AnswerDoc::status(404, "No such user."),
+        ],
+    },
+    RsDoc {
+        method: Method::POST,
+        path: "/rs/Users/{userId}/Rustpiped",
+        summary: "Links a user's rustpiped account (checking the key), creating their Subscriptions library.",
+        access: Access::User,
+        query: &[],
+        body: Some(BodyDoc::Json(rs_openapi::schema::<LinkBody>)),
+        answers: &[
+            AnswerDoc::json(200, "The link.", rs_openapi::schema::<LinkStatusDto>),
+            AnswerDoc::status(403, "Another user's, and not an administrator."),
+            AnswerDoc::status(404, "No such user."),
+            AnswerDoc::status(502, "rustpiped refused the key or cannot be reached."),
+        ],
+    },
+    RsDoc {
+        method: Method::DELETE,
+        path: "/rs/Users/{userId}/Rustpiped",
+        summary: "Unlinks a user's rustpiped account and removes their Subscriptions library.",
+        access: Access::User,
+        query: &[],
+        body: None,
+        answers: &[
+            AnswerDoc::status(204, "Unlinked."),
+            AnswerDoc::status(403, "Another user's, and not an administrator."),
+            AnswerDoc::status(404, "No such user."),
+        ],
+    },
+];
 
 /// The rustpiped routes.
 pub const RUSTPIPED_ROUTES: &[ApiRoute] = &[
@@ -76,7 +148,7 @@ pub const RUSTPIPED_ROUTES: &[ApiRoute] = &[
 ];
 
 /// The server's rustpiped settings (`rustpiped.toml`).
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(default, rename_all = "PascalCase")]
 pub struct RustpipedSettings {
     /// The instance's address, such as `https://tube.example.org`;
@@ -85,7 +157,7 @@ pub struct RustpipedSettings {
 }
 
 /// A user's link on the wire; the key is never sent back.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 struct LinkStatusDto {
     /// An administrator has named a rustpiped instance.
@@ -98,7 +170,7 @@ struct LinkStatusDto {
 }
 
 /// A link to make (no `Debug`: it holds the key).
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 struct LinkBody {
     api_key: Option<String>,

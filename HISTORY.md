@@ -6063,3 +6063,18 @@ commit hashes here; `git log --oneline` has them.
 - Test against the fake rustpiped: an offline channel's empty series,
   the broadcast appearing, playing and disappearing.
 
+## P20.8: the `/rs/` OpenAPI description
+
+- `docs/rs-openapi.json` (OpenAPI 3.0.4) describes the 44 routes under
+  `/rs/`: an `RsDoc` row per route beside its `ApiRoute` row (summary,
+  access, query, body, answers; 400, 401 and 403 added from the access),
+  tables in `RS_DOC_TABLES`. Schemas come from the body and answer
+  types (`schemars` 1.2.3, MIT, new): requests under the deserialize
+  contract, answers under the serialize one; doc comments become
+  descriptions. `JfGuid` and `JfDateTime` describe themselves as uuid
+  and date-time strings; the OIDC finish answer embeds Jellyfin's
+  `AuthenticationResult`, described by reference to Jellyfin's spec.
+- `cargo xtask rs-openapi [--check]` rewrites it through jf-api's
+  `route_tables::rs_openapi_document_is_current` test, as
+  `api-coverage` does; another test requires one row per `/rs/` route.
+

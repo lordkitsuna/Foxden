@@ -110,3 +110,17 @@ impl<'de> Deserialize<'de> for JfDateTime {
         text.parse::<Self>().map_err(D::Error::custom)
     }
 }
+
+impl schemars::JsonSchema for JfDateTime {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "DateTime".into()
+    }
+
+    fn inline_schema() -> bool {
+        true
+    }
+
+    fn json_schema(_generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        schemars::json_schema!({"type": "string", "format": "date-time"})
+    }
+}

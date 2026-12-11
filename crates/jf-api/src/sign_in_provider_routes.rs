@@ -4,6 +4,7 @@
 //! made), the kind's settings (jf-core `SignInSettings`) and a secret
 //! that is never answered: `HasSecret` says whether one is set.
 
+use schemars::JsonSchema;
 use std::fmt;
 
 use axum::Json;
@@ -33,12 +34,99 @@ use crate::Authorized;
 use crate::JsonBody;
 use crate::JsonBodyRejection;
 use crate::RequiresElevation;
+use crate::rs_openapi;
+use crate::rs_openapi::Access;
+use crate::rs_openapi::AnswerDoc;
+use crate::rs_openapi::BodyDoc;
+use crate::rs_openapi::RsDoc;
 use crate::user_checks;
 
 /// The longest name.
 const MAX_NAME: usize = 200;
 /// The longest secret.
 const MAX_SECRET: usize = 4096;
+
+/// The descriptions of these routes (`docs/rs-openapi.json`).
+pub const SIGN_IN_PROVIDER_DOCS: &[RsDoc] = &[
+    RsDoc {
+        method: Method::GET,
+        path: "/rs/AuthProviders",
+        summary: "The sign-in providers (LDAP, OpenID Connect).",
+        access: Access::Administrator,
+        query: &[],
+        body: None,
+        answers: &[AnswerDoc::json(
+            200,
+            "The providers.",
+            rs_openapi::schema::<Vec<ProviderDto>>,
+        )],
+    },
+    RsDoc {
+        method: Method::POST,
+        path: "/rs/AuthProviders",
+        summary: "Adds a sign-in provider.",
+        access: Access::Administrator,
+        query: &[],
+        body: Some(BodyDoc::Json(rs_openapi::schema::<ProviderBody>)),
+        answers: &[AnswerDoc::json(
+            200,
+            "The provider.",
+            rs_openapi::schema::<ProviderDto>,
+        )],
+    },
+    RsDoc {
+        method: Method::GET,
+        path: "/rs/AuthProviders/{providerId}",
+        summary: "One sign-in provider.",
+        access: Access::Administrator,
+        query: &[],
+        body: None,
+        answers: &[
+            AnswerDoc::json(200, "The provider.", rs_openapi::schema::<ProviderDto>),
+            AnswerDoc::status(404, "No such provider."),
+        ],
+    },
+    RsDoc {
+        method: Method::POST,
+        path: "/rs/AuthProviders/{providerId}",
+        summary: "Changes a sign-in provider (not its kind).",
+        access: Access::Administrator,
+        query: &[],
+        body: Some(BodyDoc::Json(rs_openapi::schema::<ProviderBody>)),
+        answers: &[
+            AnswerDoc::json(200, "The provider.", rs_openapi::schema::<ProviderDto>),
+            AnswerDoc::status(404, "No such provider."),
+        ],
+    },
+    RsDoc {
+        method: Method::DELETE,
+        path: "/rs/AuthProviders/{providerId}",
+        summary: "Removes a sign-in provider.",
+        access: Access::Administrator,
+        query: &[],
+        body: None,
+        answers: &[
+            AnswerDoc::status(204, "Removed."),
+            AnswerDoc::status(404, "No such provider."),
+        ],
+    },
+    RsDoc {
+        method: Method::POST,
+        path: "/rs/AuthProviders/{providerId}/Test",
+        summary: "Tries a sign-in provider's settings.",
+        access: Access::Administrator,
+        query: &[],
+        body: Some(BodyDoc::Json(rs_openapi::schema::<TestBody>)),
+        answers: &[
+            AnswerDoc::json(
+                200,
+                "What each step came to.",
+                rs_openapi::schema::<TestResult>,
+            ),
+            AnswerDoc::status(404, "No such provider."),
+        ],
+    },
+];
 
 /// The provider routes.
 pub const SIGN_IN_PROVIDER_ROUTES: &[ApiRoute] = &[
@@ -75,7 +163,7 @@ pub const SIGN_IN_PROVIDER_ROUTES: &[ApiRoute] = &[
 ];
 
 /// A provider on the wire (never its secret).
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 struct ProviderDto {
     id: JfGuid,
@@ -103,7 +191,7 @@ impl ProviderDto {
 
 /// A provider as posted; in an update, an absent field is kept (the
 /// secret left out of `Debug`).
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 struct ProviderBody {
     /// Required for a new provider; an update may only repeat it.
@@ -224,14 +312,14 @@ async fn delete(
 }
 
 /// A test's body: a name to look up, or none to check the connection.
-#[derive(Debug, Default, Deserialize)]
+#[derive(Debug, Default, Deserialize, JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 struct TestBody {
     username: Option<String>,
 }
 
 /// A test's outcome.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 struct TestResult {
     success: bool,
@@ -244,7 +332,7 @@ struct TestResult {
 }
 
 /// An OpenID Connect provider as a test found it.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 struct TestProvider {
     issuer: String,
@@ -253,7 +341,7 @@ struct TestProvider {
 }
 
 /// A directory entry as a test found it.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 struct TestEntry {
     dn: String,

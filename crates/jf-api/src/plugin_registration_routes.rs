@@ -21,6 +21,7 @@ use jf_db::PluginImage;
 use jf_db::PluginRegistration;
 use jf_model::JfDateTime;
 use jf_model::JfGuid;
+use schemars::JsonSchema;
 use serde::Deserialize;
 use serde::Serialize;
 use serde_json::Value;
@@ -33,6 +34,11 @@ use crate::JsonBody;
 use crate::JsonBodyRejection;
 use crate::RequiresElevation;
 use crate::plugin_routes;
+use crate::rs_openapi;
+use crate::rs_openapi::Access;
+use crate::rs_openapi::AnswerDoc;
+use crate::rs_openapi::BodyDoc;
+use crate::rs_openapi::RsDoc;
 use crate::server_event::ServerEvent;
 use crate::server_events;
 use crate::user_checks;
@@ -45,6 +51,60 @@ const MAX_DESCRIPTION_LENGTH: usize = 2_000;
 const MAX_TEXT_LENGTH: usize = 20_000;
 /// The largest image.
 const MAX_IMAGE: usize = 1024 * 1024;
+
+/// The descriptions of these routes (`docs/rs-openapi.json`).
+pub const PLUGIN_REGISTRATION_DOCS: &[RsDoc] = &[
+    RsDoc {
+        method: Method::GET,
+        path: "/rs/Plugins",
+        summary: "The registered outside plugins.",
+        access: Access::Administrator,
+        query: &[],
+        body: None,
+        answers: &[AnswerDoc::json(
+            200,
+            "The plugins.",
+            rs_openapi::schema::<Vec<PluginDto>>,
+        )],
+    },
+    RsDoc {
+        method: Method::POST,
+        path: "/rs/Plugins",
+        summary: "Registers an outside plugin (or updates it, by id).",
+        access: Access::Administrator,
+        query: &[],
+        body: Some(BodyDoc::Json(rs_openapi::schema::<RegistrationBody>)),
+        answers: &[AnswerDoc::json(
+            200,
+            "The plugin.",
+            rs_openapi::schema::<PluginDto>,
+        )],
+    },
+    RsDoc {
+        method: Method::GET,
+        path: "/rs/Plugins/{pluginId}",
+        summary: "One registered plugin.",
+        access: Access::Administrator,
+        query: &[],
+        body: None,
+        answers: &[
+            AnswerDoc::json(200, "The plugin.", rs_openapi::schema::<PluginDto>),
+            AnswerDoc::status(404, "No such plugin."),
+        ],
+    },
+    RsDoc {
+        method: Method::POST,
+        path: "/rs/Plugins/{pluginId}/Image",
+        summary: "Sets a plugin's picture (up to 1 MiB).",
+        access: Access::Administrator,
+        query: &[],
+        body: Some(BodyDoc::Image),
+        answers: &[
+            AnswerDoc::status(204, "Saved."),
+            AnswerDoc::status(404, "No such plugin."),
+        ],
+    },
+];
 
 /// The registration routes.
 pub const PLUGIN_REGISTRATION_ROUTES: &[ApiRoute] = &[
@@ -71,7 +131,7 @@ pub const PLUGIN_REGISTRATION_ROUTES: &[ApiRoute] = &[
 ];
 
 /// What a plugin sends to register.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 struct RegistrationBody {
     id: Option<JfGuid>,
@@ -99,7 +159,7 @@ fn no_settings() -> Value {
 }
 
 /// A registered plugin on the wire.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 struct PluginDto {
     id: JfGuid,

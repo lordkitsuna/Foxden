@@ -10,6 +10,7 @@ use jf_media::MediaSource;
 use jf_media::device_profile::DirectPlayProfile;
 use jf_media::device_profile::ProfileType;
 use jf_media::stereo_downmix;
+use schemars::JsonSchema;
 use serde::Deserialize;
 use serde::Serialize;
 
@@ -20,7 +21,7 @@ use crate::AppState;
 pub const LAYER: &str = "DeviceOverride";
 
 /// One extra direct play entry.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct DirectPlayEntry {
     pub container: String,
@@ -38,7 +39,7 @@ fn video() -> String {
 }
 
 /// A device's settings over its profile.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "PascalCase", default)]
 pub struct DeviceOverride {
     /// The device, in requests and lists (not stored in the settings).

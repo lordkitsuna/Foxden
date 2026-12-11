@@ -94,3 +94,17 @@ impl<'de> Deserialize<'de> for JfGuid {
         }
     }
 }
+
+impl schemars::JsonSchema for JfGuid {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "Guid".into()
+    }
+
+    fn inline_schema() -> bool {
+        true
+    }
+
+    fn json_schema(_generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        schemars::json_schema!({"type": "string", "format": "uuid"})
+    }
+}

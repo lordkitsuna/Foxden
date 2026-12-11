@@ -1,0 +1,3013 @@
+{
+  "components": {
+    "schemas": {
+      "About": {
+        "description": "The answer.",
+        "properties": {
+          "JellyfinVersion": {
+            "type": "string"
+          },
+          "JpegXl": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JpegXl"
+              },
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true
+              }
+            ]
+          },
+          "Licence": {
+            "type": "string"
+          },
+          "SourceUrl": {
+            "nullable": true,
+            "type": "string"
+          },
+          "Version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "Version",
+          "JellyfinVersion",
+          "Licence",
+          "SourceUrl",
+          "JpegXl"
+        ],
+        "type": "object"
+      },
+      "DecisionDto": {
+        "description": "One decision on the wire.",
+        "properties": {
+          "Bolder": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "DecidedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "DeviceId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "Id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "ItemId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "Layers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "MediaSourceId": {
+            "type": "string"
+          },
+          "PlayMethod": {
+            "type": "string"
+          },
+          "PlaySessionId": {
+            "type": "string"
+          },
+          "TranscodeReasons": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "UserId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "Id",
+          "PlaySessionId",
+          "UserId",
+          "DeviceId",
+          "ItemId",
+          "MediaSourceId",
+          "PlayMethod",
+          "TranscodeReasons",
+          "Layers",
+          "Bolder",
+          "DecidedAt"
+        ],
+        "type": "object"
+      },
+      "DecisionPage": {
+        "description": "A page of decisions.",
+        "properties": {
+          "Items": {
+            "items": {
+              "$ref": "#/components/schemas/DecisionDto"
+            },
+            "type": "array"
+          },
+          "TotalRecordCount": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "Items",
+          "TotalRecordCount"
+        ],
+        "type": "object"
+      },
+      "DeviceOverride": {
+        "description": "A device's settings over its profile.",
+        "properties": {
+          "DeviceId": {
+            "description": "The device, in requests and lists (not stored in the settings).",
+            "nullable": true,
+            "type": "string"
+          },
+          "DirectPlay": {
+            "default": [],
+            "description": "Played directly besides what the profile lists.",
+            "items": {
+              "$ref": "#/components/schemas/DirectPlayEntry"
+            },
+            "type": "array"
+          },
+          "DisabledLayers": {
+            "default": [],
+            "description": "Our layers turned off for this device (`CompatibleAudioTrack`,\n`VideoCopy`, `PeakBitrate`).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "MaxAudioChannels": {
+            "description": "At most this many audio channels, as the stereo downmix limits two.",
+            "format": "int32",
+            "nullable": true,
+            "type": "integer"
+          },
+          "MaxStreamingBitrate": {
+            "description": "Replaces the requested and profile limit (the remote limit still\napplies).",
+            "format": "int32",
+            "nullable": true,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "DirectPlayEntry": {
+        "description": "One extra direct play entry.",
+        "properties": {
+          "AudioCodec": {
+            "nullable": true,
+            "type": "string"
+          },
+          "Container": {
+            "type": "string"
+          },
+          "Type": {
+            "default": "Video",
+            "description": "`Video` (the default) or `Audio`.",
+            "type": "string"
+          },
+          "VideoCodec": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "Container"
+        ],
+        "type": "object"
+      },
+      "FinishRequest": {
+        "properties": {
+          "Binding": {
+            "type": "string"
+          },
+          "Code": {
+            "type": "string"
+          },
+          "Iss": {
+            "default": null,
+            "nullable": true,
+            "type": "string"
+          },
+          "State": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "State",
+          "Code",
+          "Binding"
+        ],
+        "type": "object"
+      },
+      "HiddenItemDto": {
+        "description": "One hidden item on the wire.",
+        "properties": {
+          "HiddenDate": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "ItemId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ItemId",
+          "HiddenDate"
+        ],
+        "type": "object"
+      },
+      "IdentityDto": {
+        "description": "A linked identity on the wire.",
+        "properties": {
+          "LinkedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "ProviderId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "ProviderName": {
+            "type": "string"
+          },
+          "Subject": {
+            "description": "The provider's permanent id for the person.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ProviderId",
+          "ProviderName",
+          "Subject",
+          "LinkedAt"
+        ],
+        "type": "object"
+      },
+      "JpegXl": {
+        "description": "The JPEG XL backend.",
+        "properties": {
+          "Homepage": {
+            "type": "string"
+          },
+          "Licence": {
+            "type": "string"
+          },
+          "Name": {
+            "type": "string"
+          },
+          "SourceRequired": {
+            "description": "The backend's licence asks the server to offer its source.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "Name",
+          "Licence",
+          "Homepage",
+          "SourceRequired"
+        ],
+        "type": "object"
+      },
+      "LearnedLimitDto": {
+        "description": "One learned limit on the wire.",
+        "properties": {
+          "Characteristic": {
+            "type": "string"
+          },
+          "DeviceId": {
+            "type": "string"
+          },
+          "Layer": {
+            "type": "string"
+          },
+          "LearnedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "PlaySessionId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "DeviceId",
+          "Layer",
+          "Characteristic",
+          "PlaySessionId",
+          "LearnedAt"
+        ],
+        "type": "object"
+      },
+      "LimitPage": {
+        "description": "A list of learned limits.",
+        "properties": {
+          "Items": {
+            "items": {
+              "$ref": "#/components/schemas/LearnedLimitDto"
+            },
+            "type": "array"
+          },
+          "TotalRecordCount": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "Items",
+          "TotalRecordCount"
+        ],
+        "type": "object"
+      },
+      "LinkBody": {
+        "description": "A link to make: the person by their name at the directory (LDAP), or\nby their subject (any provider).",
+        "properties": {
+          "ProviderId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "Subject": {
+            "nullable": true,
+            "type": "string"
+          },
+          "Username": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "ProviderId"
+        ],
+        "type": "object"
+      },
+      "LinkBody2": {
+        "description": "A link to make (no `Debug`: it holds the key).",
+        "properties": {
+          "ApiKey": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "LinkRequest": {
+        "properties": {
+          "Password": {
+            "default": "",
+            "description": "The caller's current password: a session token alone must not\nadd a lasting way into the account.",
+            "type": "string"
+          },
+          "ReturnTo": {
+            "default": "",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "LinkStatusDto": {
+        "description": "A user's link on the wire; the key is never sent back.",
+        "properties": {
+          "Available": {
+            "description": "An administrator has named a rustpiped instance.",
+            "type": "boolean"
+          },
+          "LastSync": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "LibraryId": {
+            "description": "The user's library of subscriptions.",
+            "format": "uuid",
+            "nullable": true,
+            "type": "string"
+          },
+          "Linked": {
+            "type": "boolean"
+          },
+          "LinkedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "Available",
+          "Linked",
+          "LibraryId",
+          "LinkedAt",
+          "LastSync"
+        ],
+        "type": "object"
+      },
+      "LinkedAnswer": {
+        "description": "A finished link's answer.",
+        "properties": {
+          "Linked": {
+            "type": "boolean"
+          },
+          "ReturnTo": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "Linked",
+          "ReturnTo"
+        ],
+        "type": "object"
+      },
+      "OverridePage": {
+        "description": "A list of device settings.",
+        "properties": {
+          "Items": {
+            "items": {
+              "$ref": "#/components/schemas/DeviceOverride"
+            },
+            "type": "array"
+          },
+          "TotalRecordCount": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "Items",
+          "TotalRecordCount"
+        ],
+        "type": "object"
+      },
+      "OwnIdentity": {
+        "description": "One of the caller's links.",
+        "properties": {
+          "KeepsPassword": {
+            "description": "Whether the provider keeps the caller's password (then only an\nadministrator unlinks it).",
+            "type": "boolean"
+          },
+          "LinkedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "ProviderId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "ProviderName": {
+            "type": "string"
+          },
+          "Subject": {
+            "description": "The provider's permanent id for the person, so a user can tell\nwhom they are linked to.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ProviderId",
+          "ProviderName",
+          "Subject",
+          "LinkedAt",
+          "KeepsPassword"
+        ],
+        "type": "object"
+      },
+      "PluginDto": {
+        "description": "A registered plugin on the wire.",
+        "properties": {
+          "Category": {
+            "type": "string"
+          },
+          "Changelog": {
+            "type": "string"
+          },
+          "Description": {
+            "type": "string"
+          },
+          "Enabled": {
+            "type": "boolean"
+          },
+          "HasImage": {
+            "type": "boolean"
+          },
+          "Id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "Name": {
+            "type": "string"
+          },
+          "Overview": {
+            "type": "string"
+          },
+          "Owner": {
+            "type": "string"
+          },
+          "RegisteredAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "Settings": {},
+          "UpdatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "Version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "Id",
+          "Name",
+          "Version",
+          "Description",
+          "Overview",
+          "Owner",
+          "Category",
+          "Changelog",
+          "Settings",
+          "Enabled",
+          "HasImage",
+          "RegisteredAt",
+          "UpdatedAt"
+        ],
+        "type": "object"
+      },
+      "ProviderBody": {
+        "description": "A provider as posted; in an update, an absent field is kept (the\nsecret left out of `Debug`).",
+        "properties": {
+          "Enabled": {
+            "description": "False for a new provider when absent.",
+            "nullable": true,
+            "type": "boolean"
+          },
+          "Kind": {
+            "description": "Required for a new provider; an update may only repeat it.",
+            "nullable": true,
+            "type": "string"
+          },
+          "Name": {
+            "nullable": true,
+            "type": "string"
+          },
+          "Secret": {
+            "description": "Set when given; an empty one removes it.",
+            "nullable": true,
+            "type": "string"
+          },
+          "Settings": {
+            "description": "Replaced whole when given (absent fields take their defaults)."
+          }
+        },
+        "type": "object"
+      },
+      "ProviderButton": {
+        "description": "A provider to offer a button for.",
+        "properties": {
+          "Id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "Name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "Id",
+          "Name"
+        ],
+        "type": "object"
+      },
+      "ProviderDto": {
+        "description": "A provider on the wire (never its secret).",
+        "properties": {
+          "CreatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "Enabled": {
+            "type": "boolean"
+          },
+          "HasSecret": {
+            "type": "boolean"
+          },
+          "Id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "Kind": {
+            "type": "string"
+          },
+          "Name": {
+            "type": "string"
+          },
+          "Settings": {}
+        },
+        "required": [
+          "Id",
+          "Kind",
+          "Name",
+          "Enabled",
+          "Settings",
+          "HasSecret",
+          "CreatedAt"
+        ],
+        "type": "object"
+      },
+      "RegistrationBody": {
+        "description": "What a plugin sends to register.",
+        "properties": {
+          "Category": {
+            "default": "",
+            "type": "string"
+          },
+          "Changelog": {
+            "default": "",
+            "type": "string"
+          },
+          "Description": {
+            "default": "",
+            "type": "string"
+          },
+          "Id": {
+            "format": "uuid",
+            "nullable": true,
+            "type": "string"
+          },
+          "Name": {
+            "default": "",
+            "type": "string"
+          },
+          "Overview": {
+            "default": "",
+            "type": "string"
+          },
+          "Owner": {
+            "default": "",
+            "type": "string"
+          },
+          "Settings": {
+            "default": [],
+            "description": "The settings schema (`jf_core::SettingsSchema`); none when absent."
+          },
+          "Version": {
+            "default": "",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "RustpipedSettings": {
+        "description": "The server's rustpiped settings (`rustpiped.toml`).",
+        "properties": {
+          "Address": {
+            "default": "",
+            "description": "The instance's address, such as `https://tube.example.org`;\nempty: no linking.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "StartAnswer": {
+        "properties": {
+          "Binding": {
+            "type": "string"
+          },
+          "Url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "Url",
+          "Binding"
+        ],
+        "type": "object"
+      },
+      "StartRequest": {
+        "properties": {
+          "ReturnTo": {
+            "default": "",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "StereoDownmixSetting": {
+        "description": "The preference on one device.",
+        "properties": {
+          "DeviceId": {
+            "description": "The device; when set, absent means the caller's own.",
+            "nullable": true,
+            "type": "string"
+          },
+          "Enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "Enabled"
+        ],
+        "type": "object"
+      },
+      "TestBody": {
+        "description": "A test's body: a name to look up, or none to check the connection.",
+        "properties": {
+          "Username": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "TestEntry": {
+        "description": "A directory entry as a test found it.",
+        "properties": {
+          "Dn": {
+            "type": "string"
+          },
+          "Groups": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "Subject": {
+            "type": "string"
+          },
+          "Username": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "Dn",
+          "Subject",
+          "Username",
+          "Groups"
+        ],
+        "type": "object"
+      },
+      "TestProvider": {
+        "description": "An OpenID Connect provider as a test found it.",
+        "properties": {
+          "HasUserinfo": {
+            "type": "boolean"
+          },
+          "Issuer": {
+            "type": "string"
+          },
+          "KeyCount": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "Issuer",
+          "KeyCount",
+          "HasUserinfo"
+        ],
+        "type": "object"
+      },
+      "TestResult": {
+        "description": "A test delivery's outcome.",
+        "properties": {
+          "Error": {
+            "description": "Why there was no answer.",
+            "nullable": true,
+            "type": "string"
+          },
+          "StatusCode": {
+            "description": "The receiver's answer.",
+            "format": "uint16",
+            "maximum": 65535,
+            "minimum": 0,
+            "nullable": true,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "StatusCode",
+          "Error"
+        ],
+        "type": "object"
+      },
+      "TestResult2": {
+        "description": "A test's outcome.",
+        "properties": {
+          "Entry": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TestEntry"
+              },
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true
+              }
+            ],
+            "description": "The entry a looked-up name found."
+          },
+          "Message": {
+            "description": "What failed, for the administrator (empty on success).",
+            "type": "string"
+          },
+          "Provider": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TestProvider"
+              },
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true
+              }
+            ],
+            "description": "What an OpenID Connect provider publishes."
+          },
+          "Success": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "Success",
+          "Message",
+          "Entry",
+          "Provider"
+        ],
+        "type": "object"
+      },
+      "UnlinkBody": {
+        "description": "An unlink's body.",
+        "properties": {
+          "NewPw": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "UnmatchedItem": {
+        "description": "One unmatched item on the wire.",
+        "properties": {
+          "DateCreated": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "Id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "LibraryId": {
+            "description": "The library (`CollectionFolder`) it is in.",
+            "format": "uuid",
+            "nullable": true,
+            "type": "string"
+          },
+          "Name": {
+            "type": "string"
+          },
+          "Path": {
+            "nullable": true,
+            "type": "string"
+          },
+          "ProductionYear": {
+            "format": "int32",
+            "nullable": true,
+            "type": "integer"
+          },
+          "Type": {
+            "description": "`Movie` or `Series`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "Id",
+          "Name",
+          "Type",
+          "Path",
+          "ProductionYear",
+          "LibraryId",
+          "DateCreated"
+        ],
+        "type": "object"
+      },
+      "UnmatchedPage": {
+        "description": "A page of unmatched items.",
+        "properties": {
+          "Items": {
+            "items": {
+              "$ref": "#/components/schemas/UnmatchedItem"
+            },
+            "type": "array"
+          },
+          "StartIndex": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "TotalRecordCount": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "Items",
+          "TotalRecordCount",
+          "StartIndex"
+        ],
+        "type": "object"
+      },
+      "WebhookBody": {
+        "description": "A webhook as posted; in an update, an absent field is kept.",
+        "properties": {
+          "Enabled": {
+            "description": "True for a new webhook when absent.",
+            "nullable": true,
+            "type": "boolean"
+          },
+          "EventTypes": {
+            "description": "Empty for every type.",
+            "items": {
+              "type": "string"
+            },
+            "nullable": true,
+            "type": "array"
+          },
+          "Name": {
+            "nullable": true,
+            "type": "string"
+          },
+          "Secret": {
+            "description": "Made, for a new webhook, when absent.",
+            "nullable": true,
+            "type": "string"
+          },
+          "Url": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "WebhookDto": {
+        "description": "A webhook on the wire.",
+        "properties": {
+          "CreatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "Enabled": {
+            "type": "boolean"
+          },
+          "EventTypes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "Id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "Name": {
+            "type": "string"
+          },
+          "Secret": {
+            "description": "Only in the answer that set it.",
+            "nullable": true,
+            "type": "string"
+          },
+          "Url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "Id",
+          "Name",
+          "Url",
+          "EventTypes",
+          "Enabled",
+          "CreatedAt"
+        ],
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "MediaBrowser": {
+        "description": "As for the Jellyfin API: `MediaBrowser Token=\"...\"` (or `X-Emby-Token`, or `api_key` in the query).",
+        "in": "header",
+        "name": "Authorization",
+        "type": "apiKey"
+      }
+    }
+  },
+  "info": {
+    "description": "The routes jellyfin-rs adds under /rs/, next to the Jellyfin 10.11.11 API. Generated from the route tables (cargo xtask rs-openapi).",
+    "title": "jellyfin-rs extensions",
+    "version": "1"
+  },
+  "openapi": "3.0.4",
+  "paths": {
+    "/rs/AuthProviders": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ProviderDto"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "The providers."
+          },
+          "400": {
+            "description": "A malformed request: an id, a parameter or the body."
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "403": {
+            "description": "Not an administrator."
+          }
+        },
+        "security": [
+          {
+            "MediaBrowser": []
+          }
+        ],
+        "summary": "The sign-in providers (LDAP, OpenID Connect)."
+      },
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProviderBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderDto"
+                }
+              }
+            },
+            "description": "The provider."
+          },
+          "400": {
+            "description": "A malformed request: an id, a parameter or the body."
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "403": {
+            "description": "Not an administrator."
+          }
+        },
+        "security": [
+          {
+            "MediaBrowser": []
+          }
+        ],
+        "summary": "Adds a sign-in provider."
+      }
+    },
+    "/rs/AuthProviders/{providerId}": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "providerId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Removed."
+          },
+          "400": {
+            "description": "A malformed request: an id, a parameter or the body."
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "403": {
+            "description": "Not an administrator."
+          },
+          "404": {
+            "description": "No such provider."
+          }
+        },
+        "security": [
+          {
+            "MediaBrowser": []
+          }
+        ],
+        "summary": "Removes a sign-in provider."
+      },
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "providerId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderDto"
+                }
+              }
+            },
+            "description": "The provider."
+          },
+          "400": {
+            "description": "A malformed request: an id, a parameter or the body."
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "403": {
+            "description": "Not an administrator."
+          },
+          "404": {
+            "description": "No such provider."
+          }
+        },
+        "security": [
+          {
+            "MediaBrowser": []
+          }
+        ],
+        "summary": "One sign-in provider."
+      },
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "providerId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProviderBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderDto"
+                }
+              }
+            },
+            "description": "The provider."
+          },
+          "400": {
+            "description": "A malformed request: an id, a parameter or the body."
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "403": {
+            "description": "Not an administrator."
+          },
+          "404": {
+            "description": "No such provider."
+          }
+        },
+        "security": [
+          {
+            "MediaBrowser": []
+          }
+        ],
+        "summary": "Changes a sign-in provider (not its kind)."
+      }
+    },
+    "/rs/AuthProviders/{providerId}/Test": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "providerId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestResult2"
+                }
+              }
+            },
+            "description": "What each step came to."
+          },
+          "400": {
+            "description": "A malformed request: an id, a parameter or the body."
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "403": {
+            "description": "Not an administrator."
+          },
+          "404": {
+            "description": "No such provider."
+          }
+        },
+        "security": [
+          {
+            "MediaBrowser": []
+          }
+        ],
+        "summary": "Tries a sign-in provider's settings."
+      }
+    },
+    "/rs/Events": {
+      "get": {
+        "parameters": [
+          {
+            "description": "Only these event types, comma separated.",
+            "in": "query",
+            "name": "Types",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Replay the events after this sequence number first.",
+            "in": "query",
+            "name": "After",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The instance id the sequence number belongs to.",
+            "in": "query",
+            "name": "Instance",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "101": {
+            "description": "The WebSocket."
+          },
+          "400": {
+            "description": "A malformed request: an id, a parameter or the body."
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "403": {
+            "description": "Not an administrator."
+          }
+        },
+        "security": [
+          {
+            "MediaBrowser": []
+          }
+        ],
+        "summary": "A WebSocket of server events (plugins): a Hello notice, then each event as it happens."
+      }
+    },
+    "/rs/Events/Types": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "The types."
+          },
+          "400": {
+            "description": "A malformed request: an id, a parameter or the body."
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "403": {
+            "description": "Not an administrator."
+          }
+        },
+        "security": [
+          {
+            "MediaBrowser": []
+          }
+        ],
+        "summary": "The event types the feed sends."
+      }
+    },
+    "/rs/Library/Unmatched": {
+      "get": {
+        "parameters": [
+          {
+            "description": "At most this many.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Skip this many.",
+            "in": "query",
+            "name": "startIndex",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only below this folder.",
+            "in": "query",
+            "name": "parentId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnmatchedPage"
+                }
+              }
+            },
+            "description": "The items."
+          },
+          "400": {
+            "description": "A malformed request: an id, a parameter or the body."
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "403": {
+            "description": "Not an administrator."
+          },
+          "404": {
+            "description": "The extension is switched off."
+          }
+        },
+        "security": [
+          {
+            "MediaBrowser": []
+          }
+        ],
+        "summary": "Library items no metadata provider matched."
+      }
+    },
+    "/rs/Playback/Decisions": {
+      "get": {
+        "parameters": [
+          {
+            "description": "At most this many, 1 to 1000.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only this user's.",
+            "in": "query",
+            "name": "userId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only this device's.",
+            "in": "query",
+            "name": "deviceId",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only this item's.",
+            "in": "query",
+            "name": "itemId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only this play session's.",
+            "in": "query",
+            "name": "playSessionId",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionPage"
+                }
+              }
+            },
+            "description": "The decisions."
+          },
+          "400": {
+            "description": "A malformed request: an id, a parameter or the body."
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "403": {
+            "description": "Not an administrator."
+          },
+          "404": {
+            "description": "The extension is switched off."
+          }
+        },
+        "security": [
+          {
+            "MediaBrowser": []
+          }
+        ],
+        "summary": "Recent playback decisions and why they were made, newest first."
+      }
+    },
+    "/rs/Playback/DeviceOverrides": {
+      "delete": {
+        "parameters": [
+          {
+            "description": "The device.",
+            "in": "query",
+            "name": "deviceId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Removed."
+          },
+          "400": {
+            "description": "A malformed request: an id, a parameter or the body."
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "403": {
+            "description": "Not an administrator."
+          },
+          "404": {
+            "description": "The extension is switched off."
+          }
+        },
+        "security": [
+          {
+            "MediaBrowser": []
+          }
+        ],
+        "summary": "Removes a device's playback override."
+      },
+      "get": {
+        "parameters": [
+          {
+            "description": "Only this device's override.",
+            "in": "query",
+            "name": "deviceId",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OverridePage"
+                }
+              }
+            },
+            "description": "The overrides."
+          },
+          "400": {
+            "description": "A malformed request: an id, a parameter or the body."
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "403": {
+            "description": "Not an administrator."
+          },
+          "404": {
+            "description": "The extension is switched off."
+          }
+        },
+        "security": [
+          {
+            "MediaBrowser": []
+          }
+        ],
+        "summary": "The playback overrides set for devices."
+      },
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeviceOverride"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Saved."
+          },
+          "400": {
+            "description": "A malformed request: an id, a parameter or the body."
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "403": {
+            "description": "Not an administrator."
+          },
+          "404": {
+            "description": "The extension is switched off."
+          }
+        },
+        "security": [
+          {
+            "MediaBrowser": []
+          }
+        ],
+        "summary": "Sets a device's playback override."
+      }
+    },
+    "/rs/Playback/LearnedLimits": {
+      "delete": {
+        "parameters": [
+          {
+            "description": "The device.",
+            "in": "query",
+            "name": "deviceId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only this layer.",
+            "in": "query",
+            "name": "layer",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only this characteristic.",
+            "in": "query",
+            "name": "characteristic",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Forgotten."
+          },
+          "400": {
+            "description": "A malformed request: an id, a parameter or the body."
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "403": {
+            "description": "Not an administrator."
+          },
+          "404": {
+            "description": "The extension is switched off."
+          }
+        },
+        "security": [
+          {
+            "MediaBrowser": []
+          }
+        ],
+        "summary": "Forgets a device's learned limits."
+      },
+      "get": {
+        "parameters": [
+          {
+            "description": "Only this device's limits.",
+            "in": "query",
+            "name": "deviceId",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LimitPage"
+                }
+              }
+            },
+            "description": "The limits."
+          },
+          "400": {
+            "description": "A malformed request: an id, a parameter or the body."
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "403": {
+            "description": "Not an administrator."
+          },
+          "404": {
+            "description": "The extension is switched off."
+          }
+        },
+        "security": [
+          {
+            "MediaBrowser": []
+          }
+        ],
+        "summary": "What devices were found unable to play (learned from their failures)."
+      }
+    },
+    "/rs/Playback/StereoDownmix": {
+      "get": {
+        "parameters": [
+          {
+            "description": "The device; the caller's own when left out.",
+            "in": "query",
+            "name": "deviceId",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StereoDownmixSetting"
+                }
+              }
+            },
+            "description": "The setting."
+          },
+          "400": {
+            "description": "A malformed request: an id, a parameter or the body."
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "403": {
+            "description": "No user is signed in."
+          },
+          "404": {
+            "description": "The extension is switched off."
+          }
+        },
+        "security": [
+          {
+            "MediaBrowser": []
+          }
+        ],
+        "summary": "Whether the signed-in user's device gets stereo downmixes."
+      },
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StereoDownmixSetting"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Saved."
+          },
+          "400": {
+            "description": "A malformed request: an id, a parameter or the body."
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "403": {
+            "description": "No user is signed in."
+          },
+          "404": {
+            "description": "The extension is switched off."
+          }
+        },
+        "security": [
+          {
+            "MediaBrowser": []
+          }
+        ],
+        "summary": "Sets whether the signed-in user's device gets stereo downmixes."
+      }
+    },
+    "/rs/Plugins": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PluginDto"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "The plugins."
+          },
+          "400": {
+            "description": "A malformed request: an id, a parameter or the body."
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "403": {
+            "description": "Not an administrator."
+          }
+        },
+        "security": [
+          {
+            "MediaBrowser": []
+          }
+        ],
+        "summary": "The registered outside plugins."
+      },
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegistrationBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PluginDto"
+                }
+              }
+            },
+            "description": "The plugin."
+          },
+          "400": {
+            "description": "A malformed request: an id, a parameter or the body."
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "403": {
+            "description": "Not an administrator."
+          }
+        },
+        "security": [
+          {
+            "MediaBrowser": []
+          }
+        ],
+        "summary": "Registers an outside plugin (or updates it, by id)."
+      }
+    },
+    "/rs/Plugins/{pluginId}": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pluginId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PluginDto"
+                }
+              }
+            },
+            "description": "The plugin."
+          },
+          "400": {
+            "description": "A malformed request: an id, a parameter or the body."
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "403": {
+            "description": "Not an administrator."
+          },
+          "404": {
+            "description": "No such plugin."
+          }
+        },
+        "security": [
+          {
+            "MediaBrowser": []
+          }
+        ],
+        "summary": "One registered plugin."
+      }
+    },
+    "/rs/Plugins/{pluginId}/Image": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pluginId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "image/gif": {
+              "schema": {
+                "format": "binary",
+                "type": "string"
+              }
+            },
+            "image/jpeg": {
+              "schema": {
+                "format": "binary",
+                "type": "string"
+              }
+            },
+            "image/png": {
+              "schema": {
+                "format": "binary",
+                "type": "string"
+              }
+            },
+            "image/webp": {
+              "schema": {
+                "format": "binary",
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Saved."
+          },
+          "400": {
+            "description": "A malformed request: an id, a parameter or the body."
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "403": {
+            "description": "Not an administrator."
+          },
+          "404": {
+            "description": "No such plugin."
+          }
+        },
+        "security": [
+          {
+            "MediaBrowser": []
+          }
+        ],
+        "summary": "Sets a plugin's picture (up to 1 MiB)."
+      }
+    },
+    "/rs/Rustpiped/Settings": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RustpipedSettings"
+                }
+              }
+            },
+            "description": "The settings."
+          },
+          "400": {
+            "description": "A malformed request: an id, a parameter or the body."
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "403": {
+            "description": "Not an administrator."
+          }
+        },
+        "security": [
+          {
+            "MediaBrowser": []
+          }
+        ],
+        "summary": "The rustpiped instance subscriptions come from."
+      },
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RustpipedSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Saved."
+          },
+          "400": {
+            "description": "A malformed request: an id, a parameter or the body."
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "403": {
+            "description": "Not an administrator."
+          }
+        },
+        "security": [
+          {
+            "MediaBrowser": []
+          }
+        ],
+        "summary": "Sets the rustpiped instance subscriptions come from."
+      }
+    },
+    "/rs/SignIn/Identities": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/OwnIdentity"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "The accounts."
+          },
+          "400": {
+            "description": "A malformed request: an id, a parameter or the body."
+          },
+          "401": {
+            "description": "Not signed in."
+          }
+        },
+        "security": [
+          {
+            "MediaBrowser": []
+          }
+        ],
+        "summary": "The signed-in user's linked accounts."
+      }
+    },
+    "/rs/SignIn/Oidc/Finish": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FinishRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "description": "Signed in: Jellyfin's AuthenticationResult, and where to go next.",
+                      "properties": {
+                        "AccessToken": {
+                          "type": "string"
+                        },
+                        "ReturnTo": {
+                          "type": "string"
+                        },
+                        "ServerId": {
+                          "type": "string"
+                        },
+                        "SessionInfo": {
+                          "description": "Jellyfin's SessionInfoDto.",
+                          "type": "object"
+                        },
+                        "User": {
+                          "description": "Jellyfin's UserDto.",
+                          "type": "object"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    {
+                      "$ref": "#/components/schemas/LinkedAnswer"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Signed in (Jellyfin's AuthenticationResult and more), or linked."
+          },
+          "400": {
+            "description": "A malformed request: an id, a parameter or the body."
+          },
+          "401": {
+            "description": "The provider refused."
+          },
+          "403": {
+            "description": "A link started by another user."
+          },
+          "404": {
+            "description": "No such provider."
+          },
+          "409": {
+            "description": "No user for the account."
+          },
+          "502": {
+            "description": "The provider cannot be reached."
+          }
+        },
+        "summary": "Finishes an OpenID Connect sign-in or link, with what the provider sent back."
+      }
+    },
+    "/rs/SignIn/Oidc/{providerId}/Link": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "providerId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Unlinked."
+          },
+          "400": {
+            "description": "A malformed request: an id, a parameter or the body."
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "404": {
+            "description": "Not linked."
+          },
+          "409": {
+            "description": "The only way to sign in: set a password first."
+          }
+        },
+        "security": [
+          {
+            "MediaBrowser": []
+          }
+        ],
+        "summary": "Unlinks the signed-in user from an OpenID Connect account."
+      },
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "providerId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StartAnswer"
+                }
+              }
+            },
+            "description": "Where to send the browser."
+          },
+          "400": {
+            "description": "A malformed request: an id, a parameter or the body."
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "403": {
+            "description": "The password is wrong."
+          },
+          "404": {
+            "description": "No such provider."
+          },
+          "409": {
+            "description": "Already linked, or the provider is switched off."
+          },
+          "502": {
+            "description": "The provider cannot be reached."
+          }
+        },
+        "security": [
+          {
+            "MediaBrowser": []
+          }
+        ],
+        "summary": "Starts linking the signed-in user to an OpenID Connect account."
+      }
+    },
+    "/rs/SignIn/Oidc/{providerId}/Start": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "providerId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StartAnswer"
+                }
+              }
+            },
+            "description": "Where to send the browser."
+          },
+          "400": {
+            "description": "A malformed request: an id, a parameter or the body."
+          },
+          "404": {
+            "description": "No such provider."
+          },
+          "409": {
+            "description": "The provider is switched off."
+          },
+          "502": {
+            "description": "The provider cannot be reached."
+          }
+        },
+        "summary": "Starts signing in with an OpenID Connect provider."
+      }
+    },
+    "/rs/SignIn/Providers": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ProviderButton"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "The providers."
+          },
+          "400": {
+            "description": "A malformed request: an id, a parameter or the body."
+          }
+        },
+        "summary": "The OpenID Connect providers to offer on the sign-in page."
+      }
+    },
+    "/rs/System/About": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/About"
+                }
+              }
+            },
+            "description": "The server."
+          },
+          "400": {
+            "description": "A malformed request: an id, a parameter or the body."
+          }
+        },
+        "summary": "What this server is and which of its extensions are on."
+      }
+    },
+    "/rs/Users/{userId}/Identities": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "userId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/IdentityDto"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "The accounts."
+          },
+          "400": {
+            "description": "A malformed request: an id, a parameter or the body."
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "403": {
+            "description": "Not an administrator."
+          },
+          "404": {
+            "description": "No such user."
+          }
+        },
+        "security": [
+          {
+            "MediaBrowser": []
+          }
+        ],
+        "summary": "A user's linked sign-in accounts."
+      },
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "userId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdentityDto"
+                }
+              }
+            },
+            "description": "The link."
+          },
+          "400": {
+            "description": "A malformed request: an id, a parameter or the body."
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "403": {
+            "description": "Not an administrator."
+          },
+          "404": {
+            "description": "No such user or provider."
+          },
+          "409": {
+            "description": "The account is linked to another user."
+          },
+          "502": {
+            "description": "The provider cannot be reached."
+          }
+        },
+        "security": [
+          {
+            "MediaBrowser": []
+          }
+        ],
+        "summary": "Links a user to an account of a sign-in provider."
+      }
+    },
+    "/rs/Users/{userId}/Identities/{providerId}": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "userId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "providerId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnlinkBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Unlinked."
+          },
+          "400": {
+            "description": "A malformed request: an id, a parameter or the body."
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "403": {
+            "description": "Not an administrator."
+          },
+          "404": {
+            "description": "Not linked."
+          }
+        },
+        "security": [
+          {
+            "MediaBrowser": []
+          }
+        ],
+        "summary": "Unlinks a user from a sign-in provider."
+      }
+    },
+    "/rs/Users/{userId}/Items/Hidden": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "userId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/HiddenItemDto"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "The hidden items."
+          },
+          "400": {
+            "description": "A malformed request: an id, a parameter or the body."
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "403": {
+            "description": "Another user's, and not an administrator."
+          },
+          "404": {
+            "description": "No such user, or the extension is switched off."
+          }
+        },
+        "security": [
+          {
+            "MediaBrowser": []
+          }
+        ],
+        "summary": "The items the user hid from Continue Watching."
+      }
+    },
+    "/rs/Users/{userId}/Items/{itemId}/Hidden": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "userId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "itemId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Shown again."
+          },
+          "400": {
+            "description": "A malformed request: an id, a parameter or the body."
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "403": {
+            "description": "Another user's, and not an administrator."
+          },
+          "404": {
+            "description": "No such user or item, or the extension is switched off."
+          }
+        },
+        "security": [
+          {
+            "MediaBrowser": []
+          }
+        ],
+        "summary": "Shows a hidden item in the user's Continue Watching again."
+      },
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "userId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "itemId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Hidden."
+          },
+          "400": {
+            "description": "A malformed request: an id, a parameter or the body."
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "403": {
+            "description": "Another user's, and not an administrator."
+          },
+          "404": {
+            "description": "No such user or item, or the extension is switched off."
+          }
+        },
+        "security": [
+          {
+            "MediaBrowser": []
+          }
+        ],
+        "summary": "Hides an item from the user's Continue Watching."
+      }
+    },
+    "/rs/Users/{userId}/Rustpiped": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "userId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Unlinked."
+          },
+          "400": {
+            "description": "A malformed request: an id, a parameter or the body."
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "403": {
+            "description": "Another user's, and not an administrator."
+          },
+          "404": {
+            "description": "No such user."
+          }
+        },
+        "security": [
+          {
+            "MediaBrowser": []
+          }
+        ],
+        "summary": "Unlinks a user's rustpiped account and removes their Subscriptions library."
+      },
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "userId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkStatusDto"
+                }
+              }
+            },
+            "description": "The link."
+          },
+          "400": {
+            "description": "A malformed request: an id, a parameter or the body."
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "403": {
+            "description": "Another user's, and not an administrator."
+          },
+          "404": {
+            "description": "No such user."
+          }
+        },
+        "security": [
+          {
+            "MediaBrowser": []
+          }
+        ],
+        "summary": "Whether a user's rustpiped account is linked."
+      },
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "userId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkBody2"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkStatusDto"
+                }
+              }
+            },
+            "description": "The link."
+          },
+          "400": {
+            "description": "A malformed request: an id, a parameter or the body."
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "403": {
+            "description": "Another user's, and not an administrator."
+          },
+          "404": {
+            "description": "No such user."
+          },
+          "502": {
+            "description": "rustpiped refused the key or cannot be reached."
+          }
+        },
+        "security": [
+          {
+            "MediaBrowser": []
+          }
+        ],
+        "summary": "Links a user's rustpiped account (checking the key), creating their Subscriptions library."
+      }
+    },
+    "/rs/Webhooks": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/WebhookDto"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "The webhooks (without their secrets)."
+          },
+          "400": {
+            "description": "A malformed request: an id, a parameter or the body."
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "403": {
+            "description": "Not an administrator."
+          }
+        },
+        "security": [
+          {
+            "MediaBrowser": []
+          }
+        ],
+        "summary": "The webhooks."
+      },
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WebhookBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookDto"
+                }
+              }
+            },
+            "description": "The webhook, its secret shown once."
+          },
+          "400": {
+            "description": "A malformed request: an id, a parameter or the body."
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "403": {
+            "description": "Not an administrator."
+          }
+        },
+        "security": [
+          {
+            "MediaBrowser": []
+          }
+        ],
+        "summary": "Adds a webhook."
+      }
+    },
+    "/rs/Webhooks/{webhookId}": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "webhookId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Removed."
+          },
+          "400": {
+            "description": "A malformed request: an id, a parameter or the body."
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "403": {
+            "description": "Not an administrator."
+          },
+          "404": {
+            "description": "No such webhook."
+          }
+        },
+        "security": [
+          {
+            "MediaBrowser": []
+          }
+        ],
+        "summary": "Removes a webhook."
+      },
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "webhookId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WebhookBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookDto"
+                }
+              }
+            },
+            "description": "The webhook."
+          },
+          "400": {
+            "description": "A malformed request: an id, a parameter or the body."
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "403": {
+            "description": "Not an administrator."
+          },
+          "404": {
+            "description": "No such webhook."
+          }
+        },
+        "security": [
+          {
+            "MediaBrowser": []
+          }
+        ],
+        "summary": "Changes a webhook."
+      }
+    },
+    "/rs/Webhooks/{webhookId}/Test": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "webhookId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestResult"
+                }
+              }
+            },
+            "description": "How the delivery went."
+          },
+          "400": {
+            "description": "A malformed request: an id, a parameter or the body."
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "403": {
+            "description": "Not an administrator."
+          },
+          "404": {
+            "description": "No such webhook."
+          }
+        },
+        "security": [
+          {
+            "MediaBrowser": []
+          }
+        ],
+        "summary": "Sends a test event to a webhook."
+      }
+    }
+  }
+}

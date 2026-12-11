@@ -10,6 +10,7 @@ use jf_db::DecisionFilter;
 use jf_db::PlaybackDecision;
 use jf_model::JfDateTime;
 use jf_model::JfGuid;
+use schemars::JsonSchema;
 use serde::Serialize;
 
 use crate::ApiError;
@@ -20,6 +21,36 @@ use crate::Negotiation;
 use crate::QueryParams;
 use crate::RequiresElevation;
 use crate::items_request;
+use crate::rs_openapi;
+use crate::rs_openapi::Access;
+use crate::rs_openapi::AnswerDoc;
+use crate::rs_openapi::QueryDoc;
+use crate::rs_openapi::QueryKind;
+use crate::rs_openapi::RsDoc;
+
+/// The descriptions of these routes (`docs/rs-openapi.json`).
+pub const PLAYBACK_DECISION_DOCS: &[RsDoc] = &[RsDoc {
+    method: Method::GET,
+    path: "/rs/Playback/Decisions",
+    summary: "Recent playback decisions and why they were made, newest first.",
+    access: Access::Administrator,
+    query: &[
+        QueryDoc::optional("limit", QueryKind::Integer, "At most this many, 1 to 1000."),
+        QueryDoc::optional("userId", QueryKind::Guid, "Only this user's."),
+        QueryDoc::optional("deviceId", QueryKind::Text, "Only this device's."),
+        QueryDoc::optional("itemId", QueryKind::Guid, "Only this item's."),
+        QueryDoc::optional(
+            "playSessionId",
+            QueryKind::Text,
+            "Only this play session's.",
+        ),
+    ],
+    body: None,
+    answers: &[
+        AnswerDoc::json(200, "The decisions.", rs_openapi::schema::<DecisionPage>),
+        AnswerDoc::status(404, "The extension is switched off."),
+    ],
+}];
 
 /// The decision record routes.
 pub const PLAYBACK_DECISION_ROUTES: &[ApiRoute] = &[ApiRoute {
@@ -33,7 +64,7 @@ const DEFAULT_LIMIT: i64 = 100;
 const MAX_LIMIT: i64 = 1000;
 
 /// One decision on the wire.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 struct DecisionDto {
     id: i64,
@@ -69,7 +100,7 @@ impl DecisionDto {
 }
 
 /// A page of decisions.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 struct DecisionPage {
     items: Vec<DecisionDto>,

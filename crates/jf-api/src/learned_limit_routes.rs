@@ -9,6 +9,7 @@ use axum::response::Response;
 use axum::routing;
 use jf_db::LearnedLimit;
 use jf_model::JfDateTime;
+use schemars::JsonSchema;
 use serde::Serialize;
 
 use crate::ApiError;
@@ -18,6 +19,52 @@ use crate::Authorized;
 use crate::Negotiation;
 use crate::QueryParams;
 use crate::RequiresElevation;
+use crate::rs_openapi;
+use crate::rs_openapi::Access;
+use crate::rs_openapi::AnswerDoc;
+use crate::rs_openapi::QueryDoc;
+use crate::rs_openapi::QueryKind;
+use crate::rs_openapi::RsDoc;
+
+/// The descriptions of these routes (`docs/rs-openapi.json`).
+pub const LEARNED_LIMIT_DOCS: &[RsDoc] = &[
+    RsDoc {
+        method: Method::GET,
+        path: "/rs/Playback/LearnedLimits",
+        summary: "What devices were found unable to play (learned from their failures).",
+        access: Access::Administrator,
+        query: &[QueryDoc::optional(
+            "deviceId",
+            QueryKind::Text,
+            "Only this device's limits.",
+        )],
+        body: None,
+        answers: &[
+            AnswerDoc::json(200, "The limits.", rs_openapi::schema::<LimitPage>),
+            AnswerDoc::status(404, "The extension is switched off."),
+        ],
+    },
+    RsDoc {
+        method: Method::DELETE,
+        path: "/rs/Playback/LearnedLimits",
+        summary: "Forgets a device's learned limits.",
+        access: Access::Administrator,
+        query: &[
+            QueryDoc::required("deviceId", QueryKind::Text, "The device."),
+            QueryDoc::optional("layer", QueryKind::Text, "Only this layer."),
+            QueryDoc::optional(
+                "characteristic",
+                QueryKind::Text,
+                "Only this characteristic.",
+            ),
+        ],
+        body: None,
+        answers: &[
+            AnswerDoc::status(204, "Forgotten."),
+            AnswerDoc::status(404, "The extension is switched off."),
+        ],
+    },
+];
 
 /// The learned limit routes.
 pub const LEARNED_LIMIT_ROUTES: &[ApiRoute] = &[
@@ -34,7 +81,7 @@ pub const LEARNED_LIMIT_ROUTES: &[ApiRoute] = &[
 ];
 
 /// One learned limit on the wire.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 struct LearnedLimitDto {
     device_id: String,
@@ -57,7 +104,7 @@ impl LearnedLimitDto {
 }
 
 /// A list of learned limits.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 struct LimitPage {
     items: Vec<LearnedLimitDto>,
