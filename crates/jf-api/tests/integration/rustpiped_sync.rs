@@ -191,10 +191,14 @@ async fn sync_task(f: &Fixture) -> String {
         .find(|task| task["Key"] == "RustpipedSync")
         .expect("the sync task")
         .clone();
-    assert_eq!(task["Name"], "Sync rustpiped subscriptions");
+    assert_eq!(
+        task["Name"], "Sync rustpiped subscriptions",
+        "English, ours"
+    );
     assert_eq!(
         task["Triggers"][0]["IntervalTicks"],
-        15 * 60 * 10_000_000_i64
+        15 * 60 * 10_000_000_i64,
+        "every 15 minutes"
     );
     task["Id"].as_str().expect("id").to_owned()
 }
