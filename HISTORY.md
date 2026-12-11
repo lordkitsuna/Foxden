@@ -5776,3 +5776,12 @@ commit hashes here; `git log --oneline` has them.
   search names `memberOf` and the subject attribute (operational
   attributes), attribute names match in any case, and both TLS clients
   use the system's trust store.
+
+## Response compression at level 5
+
+- `jf-server` compression used each codec's library default, tuned for
+  files compressed once: Brotli 11, which on a 2 MB JSON answer took
+  934 ms against 16 ms at level 5, for an answer 18 % smaller (zstd 5:
+  11 ms). All three codecs now compress at level 5. Found while
+  planning the reverse-proxy guide (P20.1), where nginx faces the same
+  choice.
