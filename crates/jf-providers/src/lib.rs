@@ -1,6 +1,7 @@
 //! Metadata refresh pipeline, MetadataProvider trait, editor overrides (L3).
 
 mod feed_page;
+mod hls_master;
 mod live_channel;
 mod metadata_providers;
 mod remote_channel;
@@ -18,6 +19,9 @@ pub use feed_page::FeedCursor;
 pub use feed_page::FeedPage;
 pub use feed_page::FeedStart;
 pub use feed_page::MAX_FEED_PAGE;
+pub use hls_master::HlsAudio;
+pub use hls_master::HlsMaster;
+pub use hls_master::HlsVariant;
 pub use live_channel::LiveChannel;
 pub use metadata_providers::ExternalId;
 pub use metadata_providers::MetadataProviders;

@@ -40,6 +40,7 @@ use crate::item_list;
 use crate::playback_info;
 use crate::playback_info::Caller;
 use crate::playback_info::PlaybackRequest;
+use crate::remote_playback::VariantLimits;
 use crate::safe_retry;
 use crate::safe_retry::LearnedLimits;
 use crate::user_checks;
@@ -111,7 +112,9 @@ async fn get_playback_info(
         target.item_id,
     )
     .await?;
-    let (response, _) = playback_info::playback_info(&state, &item, user.as_ref(), None).await?;
+    let limits = VariantLimits::default();
+    let (response, _) =
+        playback_info::playback_info(&state, &item, user.as_ref(), None, limits).await?;
     negotiation.json(&response)
 }
 
@@ -148,15 +151,29 @@ async fn post_playback_info(
         .or_else(|| body.media_source_id.clone());
     let live_stream_id = query.live_stream_id.as_deref();
     no_live_stream(live_stream_id.or(body.live_stream_id.as_deref()))?;
-    let (mut response, sources) =
-        playback_info::playback_info(&state, &item, user.as_ref(), media_source_id.as_deref())
-            .await?;
-    let Some(profile) = profile.filter(|_| response.error_code.is_none()) else {
+    let request = query.merge(&body, media_source_id.as_deref());
+    let is_local = state.is_in_local_network(origin.remote_ip);
+    let media_profile = profile.as_ref().map(device_profile_dto::to_media_profile);
+    let limits = playback_info::variant_limits(
+        &state,
+        request.max_streaming_bitrate,
+        media_profile.as_ref(),
+        user.as_ref(),
+        is_local,
+    );
+    let (mut response, sources) = playback_info::playback_info(
+        &state,
+        &item,
+        user.as_ref(),
+        media_source_id.as_deref(),
+        limits,
+    )
+    .await?;
+    let Some(profile) = media_profile.filter(|_| response.error_code.is_none()) else {
         return negotiation.json(&response);
     };
     // `SetDeviceSpecificData` needs the user (404 without one).
     let user = user.ok_or(ApiError::Exception(StatusCode::NOT_FOUND))?;
-    let request = query.merge(&body, media_source_id.as_deref());
     let device_id = info.device_id.as_deref();
     if !request.enable_direct_play || !request.enable_direct_stream {
         // A client's fallback after a failure (ADR 0019 safe retry).
@@ -167,12 +184,11 @@ async fn post_playback_info(
     let caller = Caller {
         device_id,
         token: info.token.as_deref(),
-        is_local: state.is_in_local_network(origin.remote_ip),
+        is_local,
         stereo_downmix: playback_info::wants_stereo_downmix(&state, user.id, device_id).await?,
         learned: &learned,
         overrides: overrides.as_ref(),
     };
-    let profile = device_profile_dto::to_media_profile(&profile);
     playback_info::decide_sources(
         &state,
         &item,

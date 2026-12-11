@@ -40,6 +40,7 @@ use jf_media::transcode_manager::TranscodeManager;
 use crate::ConfigStore;
 use crate::HlsJobs;
 use crate::encoding_settings::EncodingSettings;
+use crate::remote_playback::RemotePlaylists;
 use jf_model::generated::objects::ServerConfiguration;
 use jf_providers::MetadataProviders;
 use jf_providers::RemoteImageFetcher;
@@ -151,6 +152,8 @@ pub struct AppState {
     /// Held by the rustpiped sync: one at a time (the task and a fresh
     /// link may overlap).
     pub rustpiped_sync_turn: Arc<tokio::sync::Mutex<()>>,
+    /// rustpiped master playlists read lately (P20.9d).
+    pub remote_playlists: Arc<RemotePlaylists>,
 }
 
 impl AppState {
@@ -230,6 +233,7 @@ impl AppState {
             pictures,
             rustpiped_http,
             rustpiped_sync_turn: Arc::new(tokio::sync::Mutex::new(())),
+            remote_playlists: Arc::new(RemotePlaylists::default()),
         }
     }
 

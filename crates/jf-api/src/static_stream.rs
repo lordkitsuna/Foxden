@@ -8,6 +8,7 @@ use axum::http::StatusCode;
 use jf_core::Item;
 use jf_core::ItemId;
 use jf_core::mime_types;
+use jf_media::EncodingRequest;
 use jf_media::MediaSource;
 use uuid::Uuid;
 
@@ -16,6 +17,8 @@ use crate::AppState;
 use crate::MediaBatch;
 use crate::StreamRequest;
 use crate::playback_info;
+use crate::remote_playback;
+use crate::remote_playback::VariantLimits;
 
 /// Which source of an item a stream request names.
 #[derive(Debug, Clone, Copy)]
@@ -42,7 +45,28 @@ pub async fn source_of(
     }
     let batch = MediaBatch::load(state, std::slice::from_ref(item), None).await?;
     let sources = playback_info::playback_media_sources(&batch, item, None);
-    choose_source(sources, choice.media_source_id, item.id)
+    let mut source = choose_source(sources, choice.media_source_id, item.id)?;
+    if let Some(playlist) = remote_playback::playlist(state, item).await? {
+        playlist.play_directly(&mut source, VariantLimits::default());
+    }
+    Ok(source)
+}
+
+/// Points a rustpiped video's `source` (from `source_of`) at what the
+/// transcoder reads for `request`: one variant and its audio.
+///
+/// # Errors
+/// rustpiped fails.
+pub async fn for_transcoder(
+    state: &AppState,
+    item: &Item,
+    source: &mut MediaSource,
+    request: &EncodingRequest,
+) -> Result<(), ApiError> {
+    if let Some(playlist) = remote_playback::playlist(state, item).await? {
+        playlist.transcode(source, VariantLimits::of_request(request));
+    }
+    Ok(())
 }
 
 /// The requested source: the first without an id, the one with that id

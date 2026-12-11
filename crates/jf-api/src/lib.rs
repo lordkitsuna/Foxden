@@ -138,6 +138,7 @@ mod refresh_progress_notifier;
 mod related_items;
 mod remote_control;
 mod remote_image_routes;
+mod remote_playback;
 mod request_auth;
 mod request_credentials;
 mod resume_routes;

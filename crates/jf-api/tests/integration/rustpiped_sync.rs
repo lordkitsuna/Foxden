@@ -1,6 +1,7 @@
 //! The rustpiped sync (P20.9c): a linked user's channels become series,
 //! each year of videos a season, videos episodes, against a fake
-//! rustpiped that pages its feed.
+//! rustpiped that pages its feed; and their playback (P20.9d) from the
+//! fake's HLS playlists.
 
 use crate::common;
 
@@ -14,6 +15,7 @@ use std::time::Duration;
 use axum::Json;
 use axum::Router;
 use axum::body::Body;
+use axum::extract::Path;
 use axum::extract::Query;
 use axum::extract::State;
 use axum::http::Request;
@@ -116,6 +118,28 @@ fn png() -> Vec<u8> {
     bytes.into_inner()
 }
 
+/// Video a's master playlist (two variants, audio apart); video c is
+/// gone.
+async fn hls(Path(playlist): Path<String>) -> Response {
+    match playlist.as_str() {
+        "a.m3u8" => (
+            [(header::CONTENT_TYPE, "application/vnd.apple.mpegurl")],
+            "#EXTM3U\n\
+             #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"a\",NAME=\"Original\",DEFAULT=YES,CHANNELS=\"2\",URI=\"/x/hls/a-audio.m3u8\"\n\
+             #EXT-X-STREAM-INF:BANDWIDTH=5000000,RESOLUTION=1920x1080,CODECS=\"avc1.640028,mp4a.40.2\",AUDIO=\"a\"\n\
+             /x/hls/a-1080.m3u8\n\
+             #EXT-X-STREAM-INF:BANDWIDTH=2500000,RESOLUTION=1280x720,CODECS=\"avc1.64001f,mp4a.40.2\",AUDIO=\"a\"\n\
+             /x/hls/a-720.m3u8\n",
+        )
+            .into_response(),
+        _ => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({"error": "unplayable", "message": "This video is private"})),
+        )
+            .into_response(),
+    }
+}
+
 async fn fake_rustpiped() -> Fake {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
@@ -129,6 +153,7 @@ async fn fake_rustpiped() -> Fake {
     let app = Router::new()
         .route("/x/subscriptions", routing::get(subscriptions))
         .route("/x/feed", routing::get(feed))
+        .route("/x/hls/{playlist}", routing::get(hls))
         .route(
             "/proxy/{*picture}",
             routing::get(|State(fake): State<Fake>| async move {
@@ -336,5 +361,128 @@ async fn subscriptions_become_series_seasons_and_episodes(pool: PgPool) {
             "Video premiered"
         ],
         "kept, not repeated"
+    );
+}
+
+/// Links erin to `fake` and syncs; erin's library id.
+async fn link_and_sync(f: &Fixture, fake: &Fake) -> String {
+    let [_, erin] = f.users;
+    let (status, _) = common::post(
+        f,
+        "admin-token",
+        "/rs/Rustpiped/Settings",
+        &json!({"Address": fake.address}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "address saved");
+    let link = format!("/rs/Users/{erin}/Rustpiped");
+    let (status, body) = common::post(f, "erin-token", &link, &json!({"ApiKey": "key"})).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let task = sync_task(f).await;
+    run_task(f, &task).await;
+    json_body(&body)["LibraryId"]
+        .as_str()
+        .expect("library")
+        .to_owned()
+}
+
+/// A profile that plays HLS of H.264 and AAC directly, else transcodes
+/// to HLS.
+fn hls_profile() -> Value {
+    json!({
+        "DirectPlayProfiles": [
+            {"Container": "hls", "Type": "Video", "VideoCodec": "h264", "AudioCodec": "aac"}
+        ],
+        "TranscodingProfiles": [
+            {"Container": "ts", "Type": "Video", "Protocol": "hls", "VideoCodec": "h264",
+             "AudioCodec": "aac", "Context": "Streaming"}
+        ]
+    })
+}
+
+#[jf_test_database::test]
+async fn videos_play_from_rustpiped(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    let [_, erin] = f.users;
+    let fake = fake_rustpiped().await;
+    let library = link_and_sync(&f, &fake).await;
+    let episodes = items(&f, &library, "Episode").await;
+    let id_of = |name: &str| {
+        episodes
+            .iter()
+            .find(|episode| episode["Name"] == name)
+            .and_then(|episode| episode["Id"].as_str())
+            .expect("the episode")
+            .to_owned()
+    };
+    let a = id_of("Video a");
+
+    let uri = format!("/Items/{a}/PlaybackInfo?UserId={erin}");
+    let body = json!({"DeviceProfile": hls_profile(), "MaxStreamingBitrate": 3_000_000});
+    let (status, answer) = common::post(&f, "erin-token", &uri, &body).await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    let source = &json_body(&answer)["MediaSources"][0];
+    assert_eq!(
+        source["Path"],
+        format!("{}/x/hls/a.m3u8?maxHeight=720", fake.address),
+        "the master, capped to the variant within 3 Mbit/s: {source}"
+    );
+    assert_eq!(source["Protocol"], "Http", "over HTTP");
+    assert_eq!(source["IsRemote"], true, "remote");
+    assert_eq!(source["Container"], "hls", "HLS");
+    assert_eq!(
+        source["SupportsDirectPlay"], true,
+        "played directly: {source}"
+    );
+    assert_eq!(source["MediaStreams"][0]["Codec"], "h264", "its video");
+    assert_eq!(source["MediaStreams"][0]["Height"], 720, "720p");
+    assert_eq!(source["MediaStreams"][1]["Codec"], "aac", "its audio");
+
+    let mp4_only = json!({"DeviceProfile": {
+        "DirectPlayProfiles": [{"Container": "mp4", "Type": "Video"}],
+        "TranscodingProfiles": hls_profile()["TranscodingProfiles"]
+    }});
+    let (status, answer) = common::post(&f, "erin-token", &uri, &mp4_only).await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    let source = &json_body(&answer)["MediaSources"][0];
+    assert_eq!(source["SupportsDirectPlay"], false, "not HLS: {source}");
+    assert!(
+        source["TranscodingUrl"]
+            .as_str()
+            .is_some_and(|url| url.contains("master.m3u8")),
+        "transcoded to HLS by the server: {source}"
+    );
+
+    let request = Request::builder()
+        .uri(format!("/Videos/{a}/stream?static=true"))
+        .header(header::AUTHORIZATION, r#"MediaBrowser Token="erin-token""#)
+        .body(Body::empty())
+        .expect("request");
+    let response = f.app.clone().oneshot(request).await.expect("infallible");
+    assert_eq!(
+        response.status(),
+        StatusCode::TEMPORARY_REDIRECT,
+        "the file is rustpiped's"
+    );
+    assert_eq!(
+        response.headers()[header::LOCATION],
+        format!("{}/x/hls/a.m3u8?maxHeight=1080", fake.address).as_str(),
+        "to the master"
+    );
+
+    let c = id_of("Video c");
+    let uri = format!("/Items/{c}/PlaybackInfo?UserId={erin}");
+    let (status, answer) = common::post(
+        &f,
+        "erin-token",
+        &uri,
+        &json!({"DeviceProfile": hls_profile()}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    assert_eq!(
+        json_body(&answer)["ErrorCode"],
+        "NoCompatibleStream",
+        "rustpiped cannot play it"
     );
 }

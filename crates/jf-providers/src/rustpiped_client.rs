@@ -21,6 +21,7 @@ use serde::de::DeserializeOwned;
 
 use crate::FeedPage;
 use crate::FeedStart;
+use crate::HlsMaster;
 use crate::LiveChannel;
 use crate::MAX_FEED_PAGE;
 use crate::RemoteChannel;
@@ -100,7 +101,8 @@ struct LiveList {
 pub struct RustpipedClient {
     client: Client,
     base: Url,
-    authorization: HeaderValue,
+    /// None for a client of the routes that need no key (playlists).
+    authorization: Option<HeaderValue>,
 }
 
 impl fmt::Debug for RustpipedClient {
@@ -141,6 +143,20 @@ impl RustpipedClient {
         base_url: &str,
         key: &RustpipedKey,
     ) -> Result<Self, RustpipedError> {
+        let mut authorization = HeaderValue::from_str(&format!("Key {}", key.as_str()))
+            .map_err(|_| RustpipedError::InvalidAddress("the API key is not text".to_owned()))?;
+        authorization.set_sensitive(true);
+        Ok(Self {
+            authorization: Some(authorization),
+            ..Self::without_key(client, base_url)?
+        })
+    }
+
+    /// A client of the routes that need no key (the HLS playlists).
+    ///
+    /// # Errors
+    /// `InvalidAddress`, as `try_new`.
+    pub fn without_key(client: &Client, base_url: &str) -> Result<Self, RustpipedError> {
         let mut base = Url::parse(base_url)
             .map_err(|error| RustpipedError::InvalidAddress(error.to_string()))?;
         if !matches!(base.scheme(), "http" | "https") {
@@ -157,13 +173,10 @@ impl RustpipedClient {
         if !base.path().ends_with('/') {
             base.set_path(&format!("{}/", base.path()));
         }
-        let mut authorization = HeaderValue::from_str(&format!("Key {}", key.as_str()))
-            .map_err(|_| RustpipedError::InvalidAddress("the API key is not text".to_owned()))?;
-        authorization.set_sensitive(true);
         Ok(Self {
             client: client.clone(),
             base,
-            authorization,
+            authorization: None,
         })
     }
 
@@ -241,6 +254,29 @@ impl RustpipedClient {
         Ok(url)
     }
 
+    /// Fetches the playlist at `url` (from `video_playlist`), following
+    /// redirects.
+    ///
+    /// # Errors
+    /// See `RustpipedError`; `InvalidAnswer` when it is not a playlist.
+    pub async fn master_playlist(&self, url: Url) -> Result<HlsMaster, RustpipedError> {
+        let mut response = self
+            .client
+            .get(url)
+            .send()
+            .await
+            .map_err(|error| RustpipedError::Network(error_chain(&error.without_url())))?;
+        let status = response.status();
+        let retry_after = retry_after(response.headers());
+        let address = response.url().clone();
+        let body = read_body(&mut response).await?;
+        if !status.is_success() {
+            return Err(error_for(status, &body, retry_after));
+        }
+        let text = String::from_utf8_lossy(&body);
+        HlsMaster::parse(&text, &address).map_err(RustpipedError::InvalidAnswer)
+    }
+
     /// The HLS playlist of a Twitch channel's live broadcast.
     ///
     /// # Errors
@@ -270,11 +306,14 @@ impl RustpipedClient {
                 pairs.append_pair(name, value);
             }
         }
-        let mut response = self
+        let mut request = self
             .client
             .get(url)
-            .header(header::AUTHORIZATION, self.authorization.clone())
-            .header(header::ACCEPT, "application/json")
+            .header(header::ACCEPT, "application/json");
+        if let Some(authorization) = &self.authorization {
+            request = request.header(header::AUTHORIZATION, authorization.clone());
+        }
+        let mut response = request
             .send()
             .await
             .map_err(|error| RustpipedError::Network(error_chain(&error.without_url())))?;

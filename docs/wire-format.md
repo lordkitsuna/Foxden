@@ -2631,6 +2631,22 @@ is set.
   rustpiped's addresses do not last. Clients hear of changes through
   `LibraryChanged` (the owner's only); no server events are published
   for these items, so plugins and webhooks do not see them.
+- Playback of these episodes (P20.9d): `PlaybackInfo` reads the
+  video's master playlist (`/x/hls/{id}.m3u8`, kept 5 minutes) and
+  answers a remote source (`Protocol` `Http`, `IsRemote`, `Container`
+  `hls`, `Path` the master with `maxHeight` set to the tallest variant
+  within the client's bitrate limit), whose streams are that variant's
+  video (index 0) and its audio (index 1). Clients whose profile takes
+  `hls` direct play it (jellyfin-web's does); others get a
+  `TranscodingUrl`, and the transcoder reads one variant's playlist
+  plus the audio rendition as a second input (`-map 0:0 -map 1:0`),
+  never the master, whose streams ffmpeg numbers across all variants.
+  `/Videos/{id}/stream?static=true` redirects (307) to the master
+  where Jellyfin would proxy. When rustpiped fails, `PlaybackInfo`
+  answers `ErrorCode` `NoCompatibleStream` (`RateLimitExceeded` on
+  429) and rustpiped's message goes to the log: Jellyfin's answer has
+  no field for a message. Item lists' `MediaSources` keep the stored
+  `rustpiped://` path (no playlist is read for a list).
 - A user's own library (`libraries.owner_id`) is seen by its owner
   alone, whatever their folder access, and by no one else, administrators
   with every folder included (the owner's libraries join the enabled

@@ -11,6 +11,8 @@ use axum::http::HeaderMap;
 use axum::http::Method;
 use axum::http::StatusCode;
 use axum::http::header;
+use axum::response::IntoResponse;
+use axum::response::Redirect;
 use axum::response::Response;
 use axum::routing;
 use jf_core::Item;
@@ -210,7 +212,8 @@ async fn progressive(
         media_source_id: request.media_source_id.as_deref(),
         live_stream_id: request.live_stream_id.as_deref(),
     };
-    let source = static_stream::source_of(&call.state, &item, choice).await?;
+    let mut source = static_stream::source_of(&call.state, &item, choice).await?;
+    static_stream::for_transcoder(&call.state, &item, &mut source, &request).await?;
     let job = EncodingJob::new(
         request,
         source,
@@ -264,8 +267,15 @@ pub(crate) async fn send_stream(
     if !wants_static {
         return Err(no_transcoder());
     }
+    if source.is_remote
+        && let Some(address) = source.path.as_deref()
+    {
+        // Jellyfin proxies remote sources; a redirect costs nothing here
+        // (a rustpiped playlist needs no key).
+        return Ok(Redirect::temporary(address).into_response());
+    }
     if source.protocol != MediaProtocol::File {
-        // Jellyfin proxies static HTTP sources; remote sources are not
+        // Jellyfin proxies static HTTP sources; other ones are not
         // proxied yet.
         let protocol = source.protocol.as_str();
         let text = format!("Input protocol {protocol} cannot be streamed statically");

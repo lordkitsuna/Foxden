@@ -951,11 +951,14 @@ Subscriptions tab), and an owned "Subscriptions" TV-shows library only
 its owner sees (`libraries.owner_id`). P20.9c syncs it (the "Sync
 rustpiped subscriptions" task, every 15 minutes and at linking):
 YouTube channels as series, a season per year, videos as episodes,
-pictures cached at sync.
+pictures kept at sync. P20.9d plays them: `PlaybackInfo` answers
+rustpiped's HLS master (capped to the client's bitrate) as a remote
+source, direct played by HLS clients, transcoded from one variant
+otherwise.
 P20.6 (DASH) is dropped and P20.7 (`/rs/Sync`) postponed (user
 decision); P20.8 (`/rs/` OpenAPI) follows P20.9.
-Next: P20.9d, playback (an HLS media source built at play time from
-the episode's `rustpiped://` path).
+Next: P20.9e, detail (description, chapters and WebVTT subtitles from
+`/x/streams` when an item is opened).
 The oxideav-aac encoder improvements run in a separate session
 (handoff in `.agent-tmp/`); this one only moves off the pinned commit
 once upstream releases.

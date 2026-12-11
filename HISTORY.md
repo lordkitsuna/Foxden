@@ -6002,3 +6002,27 @@ commit hashes here; `git log --oneline` has them.
   P20.8 (`docs/rs-openapi.json` from the `/rs/` route tables) to be
   built after P20.9.
 
+## P20.9d: playing rustpiped videos
+
+- jf-providers `HlsMaster`: a master playlist's variants (size,
+  bandwidth, frame rate, codecs as Jellyfin names them, audio group)
+  and audio renditions, addresses resolved; a media playlist is one
+  variant. `RustpipedClient::without_key` and `master_playlist` (fetch,
+  rustpiped's error mapping).
+- jf-api `remote_playback`: a `rustpiped://.../youtube/video/<id>`
+  episode's source is rustpiped's master playlist, read at play time
+  and kept 5 minutes (`AppState::remote_playlists`). `PlaybackInfo`
+  gives clients the master capped (`maxHeight`) to the tallest variant
+  within their bitrate limit, as a remote HTTP `hls` source with that
+  variant's video and audio as streams, so HLS clients direct play it;
+  the transcoder (HLS, progressive, universal) reads one variant within
+  the request's limits and the audio rendition as a second input,
+  never the master (ffmpeg numbers a master's streams across all
+  variants). The static stream route redirects (307) remote sources.
+  rustpiped failures answer `NoCompatibleStream` (`RateLimitExceeded`
+  on 429), the message logged.
+- Test against the fake rustpiped: capped master and direct play,
+  transcode for a profile without HLS, the redirect, an unplayable
+  video. ffmpeg's reading of a video-only fMP4 variant plus an audio
+  playlist checked by hand.
+

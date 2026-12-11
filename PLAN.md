@@ -1916,7 +1916,8 @@ unchanged. Order by measured benefit; plan each as sub-steps when reached.
   - P20.9d Playback: an HTTP media source built at play time
     (`/x/hls/{id}.m3u8`, `maxHeight` from the user's limits), direct
     play for clients that take HLS, ffmpeg from the URL otherwise;
-    rustpiped's error message shown on failure.
+    rustpiped's error message shown on failure. Done; the message
+    goes to the log, as `PlaybackInfo` only carries an error code.
   - P20.9e Detail: description, chapters and WebVTT subtitles from
     `/x/streams` when an item is opened.
   - P20.9f Live: Twitch (and later YouTube) broadcasts while live, the

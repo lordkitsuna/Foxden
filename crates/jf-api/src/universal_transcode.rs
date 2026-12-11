@@ -84,7 +84,8 @@ pub(crate) async fn transcode(
         media_source_id: request.media_source_id.as_deref(),
         live_stream_id: None,
     };
-    let media = static_stream::source_of(http.state, item, choice).await?;
+    let mut media = static_stream::source_of(http.state, item, choice).await?;
+    static_stream::for_transcoder(http.state, item, &mut media, &request).await?;
     let kind = if hls {
         TranscodingJobKind::Hls
     } else {

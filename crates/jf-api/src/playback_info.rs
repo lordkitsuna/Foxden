@@ -36,6 +36,8 @@ use crate::MediaBatch;
 use crate::device_override;
 use crate::device_override::DeviceOverride;
 use crate::media_source_dto;
+use crate::remote_playback;
+use crate::remote_playback::VariantLimits;
 use crate::safe_retry;
 use crate::safe_retry::LearnedLimits;
 use crate::transcode_backend;
@@ -114,7 +116,8 @@ pub async fn wants_stereo_downmix(
 }
 
 /// `GetPlaybackInfo`: the item's playable sources (only `media_source_id`
-/// when given) with a new play session, or `NoCompatibleStream`.
+/// when given) with a new play session, or `NoCompatibleStream`. A
+/// rustpiped video's source is its playlist, within `limits`.
 ///
 /// # Errors
 /// A query fails.
@@ -123,19 +126,35 @@ pub async fn playback_info(
     item: &Item,
     user: Option<&UserDetails>,
     media_source_id: Option<&str>,
+    limits: VariantLimits,
 ) -> Result<(PlaybackInfoResponse, Vec<MediaSource>), ApiError> {
     let batch = MediaBatch::load(state, std::slice::from_ref(item), user).await?;
     let wanted = media_source_id.filter(|id| !id.trim().is_empty());
-    let sources: Vec<MediaSource> = playback_media_sources(&batch, item, user)
+    let mut sources: Vec<MediaSource> = playback_media_sources(&batch, item, user)
         .into_iter()
         .filter(|source| wanted.is_none_or(|wanted| source.id.eq_ignore_ascii_case(wanted)))
         .collect();
-    if sources.is_empty() {
+    let failure = |code| {
         let response = PlaybackInfoResponse {
-            error_code: Some(PlaybackErrorCode::NoCompatibleStream),
+            error_code: Some(code),
             ..PlaybackInfoResponse::default()
         };
-        return Ok((response, sources));
+        Ok((response, Vec::new()))
+    };
+    if sources.is_empty() {
+        return failure(PlaybackErrorCode::NoCompatibleStream);
+    }
+    match remote_playback::playlist(state, item).await {
+        Ok(Some(playlist)) => {
+            for source in &mut sources {
+                playlist.play_directly(source, limits);
+            }
+        }
+        Ok(None) => {}
+        Err(error) => {
+            tracing::warn!(item = %item.id, %error, "a rustpiped video cannot be played");
+            return failure(error.error_code());
+        }
     }
     // ADR 0021: subtitles extracted before the client asks for them.
     state.subtitle_extractions.prepare(&sources);
@@ -647,6 +666,27 @@ fn set_subtitle_info(
                 stream.is_external_url = Some(subtitle.is_external_url);
             }
         }
+    }
+}
+
+/// The limits a rustpiped video's variant is chosen within: the
+/// bitrate `decision_options` will hold the client to.
+#[must_use]
+pub fn variant_limits(
+    state: &AppState,
+    requested: Option<i32>,
+    profile: Option<&device_profile::DeviceProfile>,
+    user: Option<&UserDetails>,
+    is_local: bool,
+) -> VariantLimits {
+    let requested = requested.or_else(|| profile.and_then(|profile| profile.max_streaming_bitrate));
+    let max_bitrate = match user {
+        Some(user) => max_bitrate(state, requested, user, is_local),
+        None => requested,
+    };
+    VariantLimits {
+        max_bitrate: max_bitrate.map(i64::from).filter(|bitrate| *bitrate > 0),
+        ..VariantLimits::default()
     }
 }
 

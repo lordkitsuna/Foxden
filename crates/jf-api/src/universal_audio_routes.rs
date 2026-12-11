@@ -42,6 +42,7 @@ use crate::media_info_routes;
 use crate::playback_info;
 use crate::playback_info::Caller;
 use crate::playback_info::PlaybackRequest;
+use crate::remote_playback::VariantLimits;
 use crate::safe_retry::LearnedLimits;
 use crate::stream_request;
 use crate::stream_routes;
@@ -238,7 +239,8 @@ async fn decide(
     let profile = device_profile_dto::to_media_profile(&query.device_profile());
     let media_source_id = query.media_source_id.as_deref();
     let (mut response, sources) =
-        playback_info::playback_info(state, item, user, media_source_id).await?;
+        playback_info::playback_info(state, item, user, media_source_id, VariantLimits::default())
+            .await?;
     let request = PlaybackRequest {
         media_source_id,
         max_streaming_bitrate: query.max_streaming_bitrate,

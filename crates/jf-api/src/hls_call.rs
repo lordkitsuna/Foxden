@@ -121,7 +121,8 @@ impl HlsCall {
             media_source_id: request.media_source_id.as_deref(),
             live_stream_id: request.live_stream_id.as_deref(),
         };
-        let source = static_stream::source_of(&self.state, &item, choice).await?;
+        let mut source = static_stream::source_of(&self.state, &item, choice).await?;
+        static_stream::for_transcoder(&self.state, &item, &mut source, &request).await?;
         Ok(EncodingJob::new(
             request,
             source,
