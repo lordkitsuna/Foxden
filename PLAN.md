@@ -1876,12 +1876,14 @@ unchanged. Order by measured benefit; plan each as sub-steps when reached.
   - P20.1c The PostgreSQL side (`docs/postgresql.md`): host and
     container setups, tuning, backups/restore and major-version
     upgrades; `/health` follows the database, as Jellyfin's does.
-- P20.2 Caching: strong `ETag` + `Cache-Control` on images, static web files
-  and immutable segments; `If-None-Match` / `If-Modified-Since` → 304.
-- P20.3 Response compression: Brotli and zstd for JSON and text, negotiated
-  by `Accept-Encoding`; never on media bytes.
-- P20.4 Keyframe index per file (stored at probe time) so HLS segments cut
-  on real keyframes, seeks start instantly and segment lists are exact.
+- P20.2 Caching. Already there: immutable web assets and page ETags
+  (P15.6c), `Last-Modified` with 304 on files (P8). Added: a weak
+  `ETag` on images with `If-None-Match` → 304 (Jellyfin's own
+  `If-Modified-Since` case is kept). HLS segments are not cached:
+  players do not fetch one twice.
+- P20.3 Response compression: done in P15.6c (level 5 since P20.1).
+- P20.4 Keyframe index per file: done in P11.1 (stored at scan time;
+  copied video is cut on real keyframes).
 - P20.5 Segment reuse: a finished transcode's segments are kept in the cache
   (keyed by source + profile) and served again to the next viewer or seek.
 - P20.6 CMAF segments shared by HLS and a new DASH manifest

@@ -1861,6 +1861,13 @@ P9.1b (`jf_api::image_tags`).
   a `tag`) and `Last-Modified`, or the no-cache pair when the request says
   `Cache-Control: no-cache`. 304 only in Jellyfin's odd case: a tag, the
   image not newer than `If-Modified-Since`, and that date over a year old.
+  Extension (P20.2): a weak `ETag` from the served file's path, size and
+  time, and 304 when `If-None-Match` names it (or `*`); not with
+  `no-cache`. Jellyfin sends no tag, so its clients' requests are
+  answered as before; browsers revalidate untagged images (user
+  avatars) without downloading them again. When `If-None-Match` is
+  sent it decides alone (RFC 9110 13.2.2). The tag follows the file's
+  own time; `Last-Modified` of an original follows the item's date.
 - The list (`ImageInfo`): singular kinds first without an index, then
   backdrops/screenshots/chapters with indexes; `Size` is the file length,
   `Width`/`Height` null while unknown.

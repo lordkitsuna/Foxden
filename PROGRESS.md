@@ -939,7 +939,9 @@ docs/postgresql.md (PostgreSQL 19 on the host or in a container,
 tuning, backups, upgrades). Traefik was dropped (user decision). The
 API reads request bodies up to Kestrel's 30 000 000 bytes, and
 `/health` answers `Unhealthy` (503) while the database is unreachable.
-Next: P20.2, caching (ETag and Cache-Control); plan its sub-steps first.
+P20.2 adds entity tags to images (`If-None-Match` → 304); P20.3 and
+P20.4 were already done (P15.6c, P11.1).
+Next: P20.5, segment reuse; plan its sub-steps first.
 Optional LDAP/OIDC/SSO sign-in follows P19.2. The oxideav-aac encoder improvements run in a separate session
 (handoff in `.agent-tmp/`); this one only moves off the pinned commit
 once upstream releases.

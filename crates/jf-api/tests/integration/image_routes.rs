@@ -196,6 +196,65 @@ async fn originals_are_sent_with_jellyfins_headers(pool: PgPool) {
 }
 
 #[jf_test_database::test]
+async fn entity_tags_revalidate_images(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    let (heat, _dir) = with_artwork(&f).await;
+    let uri = format!("/Items/{}/Images/Primary", id(&heat));
+    let first = request(&f, Method::GET, &uri, &[]).await;
+    let tag = header_text(&first, "etag").to_owned();
+    assert!(tag.starts_with("W/\""), "a weak tag: {tag}");
+
+    let strong = tag.trim_start_matches("W/").to_owned();
+    let listed = format!("\"a,{tag},b\", \"other\", {tag}");
+    for sent in [tag.as_str(), strong.as_str(), "*", listed.as_str()] {
+        let again = request(&f, Method::GET, &uri, &[("If-None-Match", sent)]).await;
+        assert_eq!(again.status, StatusCode::NOT_MODIFIED, "{sent}");
+        assert!(again.body.is_empty(), "{sent}");
+        assert_eq!(header_text(&again, "etag"), tag, "{sent}");
+        assert_eq!(header_text(&again, "cache-control"), "public", "{sent}");
+        assert_eq!(header_text(&again, "vary"), "Accept", "{sent}");
+    }
+    let quoted_comma = format!("\"x,{tag},y\"");
+    let inside = request(&f, Method::GET, &uri, &[("If-None-Match", &quoted_comma)]).await;
+    assert_eq!(inside.status, StatusCode::OK, "a comma inside one tag");
+    let precedence = request(
+        &f,
+        Method::GET,
+        &format!("{uri}?tag=abc"),
+        &[
+            ("If-None-Match", "W/\"0\""),
+            ("If-Modified-Since", "Mon, 01 Jan 2024 00:00:00 GMT"),
+        ],
+    )
+    .await;
+    assert_eq!(
+        precedence.status,
+        StatusCode::OK,
+        "If-None-Match decides over Jellyfin's If-Modified-Since case"
+    );
+    let stale = request(&f, Method::GET, &uri, &[("If-None-Match", "W/\"0\"")]).await;
+    assert_eq!(stale.status, StatusCode::OK);
+    assert_eq!(stale.body, first.body);
+
+    let fresh = request(
+        &f,
+        Method::GET,
+        &uri,
+        &[
+            ("Cache-Control", "no-cache"),
+            ("If-None-Match", tag.as_str()),
+        ],
+    )
+    .await;
+    assert_eq!(fresh.status, StatusCode::OK, "no-cache asks for the file");
+    assert_eq!(header_text(&fresh, "etag"), "", "and gets no tag");
+
+    let webp = request(&f, Method::GET, &format!("{uri}?format=Webp"), &[]).await;
+    assert_eq!(header_text(&webp, "content-type"), "image/webp");
+    assert_ne!(header_text(&webp, "etag"), tag, "another file, another tag");
+}
+
+#[jf_test_database::test]
 async fn processed_images(pool: PgPool) {
     let f = common::fixture(pool).await;
     let (heat, _dir) = with_artwork(&f).await;

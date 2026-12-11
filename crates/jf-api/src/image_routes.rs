@@ -5,6 +5,7 @@
 //! with a token, the item must be visible to that user, as Jellyfin's
 //! `GetItemById(itemId, User.GetUserId())`.
 
+use std::collections::hash_map::DefaultHasher;
 use std::path::Path;
 use std::path::PathBuf;
 
@@ -531,10 +532,26 @@ async fn respond(call: &ImageCallRef<'_>, file: &ServedFile) -> Result<Response,
         .header(header::VARY, "Accept")
         .header(header::CONTENT_DISPOSITION, "attachment");
     let caching = caching(call, file, now);
+    let entity_tag = if caching.cacheable {
+        entity_tag(&file.path).await
+    } else {
+        None
+    };
     for (name, value) in caching.headers {
         builder = builder.header(name, value);
     }
-    if caching.not_modified {
+    if let Some(tag) = &entity_tag {
+        builder = builder.header(header::ETAG, tag);
+    }
+    // If-None-Match, when sent, decides alone (RFC 9110 13.2.2).
+    let not_modified = if call.headers.contains_key(header::IF_NONE_MATCH) {
+        entity_tag
+            .as_deref()
+            .is_some_and(|tag| is_none_match_hit(call.headers, tag))
+    } else {
+        caching.not_modified
+    };
+    if not_modified {
         return builder
             .status(StatusCode::NOT_MODIFIED)
             .body(axum::body::Body::empty())
@@ -554,6 +571,8 @@ async fn respond(call: &ImageCallRef<'_>, file: &ServedFile) -> Result<Response,
 struct Caching {
     headers: Vec<(header::HeaderName, String)>,
     not_modified: bool,
+    /// Caching allowed (the client did not ask `no-cache`).
+    cacheable: bool,
 }
 
 /// `no-cache` asked: nothing cached; else public (a year with a tag),
@@ -574,6 +593,7 @@ fn caching(call: &ImageCallRef<'_>, file: &ServedFile, now: DateTime<Utc>) -> Ca
                 (header::PRAGMA, value),
             ],
             not_modified: false,
+            cacheable: false,
         };
     }
     let tagged = call.request.is_tagged();
@@ -599,5 +619,56 @@ fn caching(call: &ImageCallRef<'_>, file: &ServedFile, now: DateTime<Utc>) -> Ca
             (header::LAST_MODIFIED, last_modified),
         ],
         not_modified: tagged && file.modified <= since && since + year < now,
+        cacheable: true,
     }
+}
+
+/// An entity tag for the file sent (an extension: Jellyfin sends none),
+/// from its path, size and modification time. Weak: two encodings of one
+/// picture are different files with different tags anyway, and weak tags
+/// are all `If-None-Match` compares.
+async fn entity_tag(path: &Path) -> Option<String> {
+    use std::hash::Hash;
+    use std::hash::Hasher;
+    let metadata = tokio::fs::metadata(path).await.ok()?;
+    let modified = metadata
+        .modified()
+        .ok()?
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()?;
+    let mut hasher = DefaultHasher::new();
+    path.hash(&mut hasher);
+    metadata.len().hash(&mut hasher);
+    modified.hash(&mut hasher);
+    Some(format!("W/\"{:016x}\"", hasher.finish()))
+}
+
+/// Whether `If-None-Match` names `tag` (weak comparison, RFC 9110
+/// 13.1.2), or is `*`. Requests without it, all of Jellyfin's clients'
+/// own, are answered as Jellyfin does.
+fn is_none_match_hit(request: &HeaderMap, tag: &str) -> bool {
+    let wanted = without_weakness(tag);
+    request
+        .get_all(header::IF_NONE_MATCH)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .any(|value| value.trim() == "*" || quoted_tags(value).any(|sent| sent == wanted))
+}
+
+/// An entity tag without its `W/`, quotes kept.
+fn without_weakness(tag: &str) -> &str {
+    tag.strip_prefix("W/").unwrap_or(tag)
+}
+
+/// The quoted tags of an `If-None-Match` list, each without its `W/`. A
+/// comma may stand inside quotes, so the list is read by its quotes.
+fn quoted_tags(list: &str) -> impl Iterator<Item = &str> {
+    let mut rest = list;
+    std::iter::from_fn(move || {
+        let start = rest.find('"')?;
+        let end = start + 1 + rest[start + 1..].find('"')?;
+        let tag = &rest[start..=end];
+        rest = &rest[end + 1..];
+        Some(tag)
+    })
 }

@@ -5865,3 +5865,19 @@ commit hashes here; `git log --oneline` has them.
     `Unhealthy`, with ASP.NET's no-cache headers, tested by closing the
     pool. A pool busy past its acquire timeout counts as healthy, so
     load does not get the server restarted.
+
+## P20.2: entity tags on images
+
+- Most of P20.2 was already in place: immutable web assets and page
+  ETags (P15.6c), `Last-Modified` and 304 on files. Images copied
+  Jellyfin's 304 rule (only for an `If-Modified-Since` over a year old),
+  so a browser revalidating an untagged image (a user's avatar)
+  downloaded it again each time.
+- jf-api `image_routes`: a weak `ETag` per served file (path, size,
+  modification time; each format and width is its own file, so `Vary:
+  Accept` stays right) and 304 for a matching `If-None-Match` or `*`,
+  with the caching headers. Not sent with `no-cache`. Requests without
+  `If-None-Match` get Jellyfin's answer unchanged.
+- HLS segments get no caching: a player does not fetch one twice.
+- PLAN: P20.3 (compression, P15.6c) and P20.4 (keyframes, P11.1) marked
+  as done earlier.
