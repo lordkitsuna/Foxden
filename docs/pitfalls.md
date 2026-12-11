@@ -140,6 +140,12 @@ details belong in `docs/wire-format.md`, decisions in `docs/decisions/`.
 
 
 ## Browse queries (jf-db `ItemQuery`)
+- `restrictions: None` sees everything, users' own libraries (P20.9)
+  included: it is for the server's own work. A route building a query
+  for a request sets `Some(ContentRestrictions::for_viewer(user))`, so a
+  request with no user (an API key) still leaves the users' own
+  libraries out; `ContentRestrictions::default()` is a user with every
+  folder (the library scope narrowed), not "no user".
 - Jellyfin derives "likes" from the user's rating (`Rating >= 6.5`);
   `user_data.likes` is not read by queries. Unrated items are neither
   liked nor disliked.

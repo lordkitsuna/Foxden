@@ -58,7 +58,7 @@ pub async fn expand(
 fn expansion_query(item: &Item, user: Option<&UserDetails>) -> Option<ItemQuery> {
     let base = ItemQuery {
         user_id: user.map(|user| user.id),
-        restrictions: user.map(ContentRestrictions::for_user),
+        restrictions: Some(ContentRestrictions::for_viewer(user)),
         total_count: TotalCount::Skip,
         ..ItemQuery::default()
     };

@@ -134,7 +134,7 @@ async fn playable(
     }
     let mut query = ItemQuery {
         user_id: user.map(|user| user.id),
-        restrictions: user.map(ContentRestrictions::for_user),
+        restrictions: Some(ContentRestrictions::for_viewer(user)),
         is_folder: Some(false),
         is_virtual: Some(false),
         sort: vec![SortSpec {

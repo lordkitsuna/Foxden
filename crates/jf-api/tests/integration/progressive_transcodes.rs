@@ -166,7 +166,13 @@ async fn clients_that_stop_early(pool: PgPool) {
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
     assert!(job_of(&f, "early").is_none(), "killed by its timer");
-    tokio::time::sleep(Duration::from_millis(500)).await;
+    // Deleted after the kill; a loaded machine can take a while.
+    for _ in 0..50 {
+        if !output.exists() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
     assert!(!output.exists(), "its output deleted");
 
     // A stopped playback kills its job while the response is still open.

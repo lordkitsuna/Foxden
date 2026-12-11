@@ -61,7 +61,7 @@ async fn get_years(
     let include: Vec<BaseItemKind> = params.comma_list("includeItemTypes");
     let mut query = ItemQuery {
         user_id: user.as_ref().map(|user| user.id),
-        restrictions: user.as_ref().map(ContentRestrictions::for_user),
+        restrictions: Some(ContentRestrictions::for_viewer(user.as_ref())),
         include_kinds: items_request::kinds(&include),
         exclude_kinds: items_request::kinds(&params.comma_list("excludeItemTypes")),
         media_types: params

@@ -131,6 +131,22 @@ impl<'pool> LibraryRepository<'pool> {
         row.map(Library::try_from).transpose()
     }
 
+    /// The shared library with `id`, or `None` (also for a user's own).
+    ///
+    /// # Errors
+    /// The query fails or a stored value is not valid.
+    pub async fn get_shared(&self, id: ItemId) -> Result<Option<Library>, Error> {
+        let row = sqlx::query_as!(
+            LibraryRow,
+            "SELECT id, name, library_type, options FROM libraries
+             WHERE id = $1 AND owner_id IS NULL",
+            id.as_uuid(),
+        )
+        .fetch_optional(self.pool)
+        .await?;
+        row.map(Library::try_from).transpose()
+    }
+
     /// The shared library named exactly `name`, or `None`.
     ///
     /// # Errors

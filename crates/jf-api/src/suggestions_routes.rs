@@ -65,7 +65,7 @@ async fn get_suggestions(
     let start_index = params.optional::<i32>("startIndex")?;
     let query = ItemQuery {
         user_id: user.as_ref().map(|user| user.id),
-        restrictions: user.as_ref().map(ContentRestrictions::for_user),
+        restrictions: Some(ContentRestrictions::for_viewer(user.as_ref())),
         include_kinds: items_request::kinds(&kinds),
         media_types: params
             .comma_list::<String>("mediaType")

@@ -71,7 +71,7 @@ async fn get_search_hints(
     let limit = params.optional::<i32>("limit")?;
     let mut query = ItemQuery {
         user_id: user.as_ref().map(|user| user.id),
-        restrictions: user.as_ref().map(ContentRestrictions::for_user),
+        restrictions: Some(ContentRestrictions::for_viewer(user.as_ref())),
         search_term: Some(jf_core::remove_diacritics(&term)),
         sort: vec![SortSpec {
             field: ItemSortField::SortName,

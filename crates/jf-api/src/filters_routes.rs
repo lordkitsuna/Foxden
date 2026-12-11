@@ -175,7 +175,7 @@ async fn get_query_filters(
 fn visible_items(user: Option<&UserDetails>, include: &[BaseItemKind]) -> ItemQuery {
     ItemQuery {
         user_id: user.map(|user| user.id),
-        restrictions: user.map(ContentRestrictions::for_user),
+        restrictions: Some(ContentRestrictions::for_viewer(user)),
         include_kinds: items_request::kinds(include),
         total_count: TotalCount::Skip,
         ..ItemQuery::default()

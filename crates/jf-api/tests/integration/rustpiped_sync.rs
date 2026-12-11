@@ -824,3 +824,65 @@ async fn positions_follow_the_user_through_rustpiped(pool: PgPool) {
         "the newer position from the other device"
     );
 }
+
+#[jf_test_database::test]
+async fn a_users_own_library_stays_theirs(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    let [_, erin] = f.users;
+    let fake = fake_rustpiped().await;
+    let library = link_and_sync(&f, &fake).await;
+    let episodes = items(&f, &library, "Episode").await;
+    let video = episodes[0]["Id"].as_str().expect("an episode");
+
+    // Every folder, as the administrator: the Collections library too.
+    sqlx::query(
+        "UPDATE users SET enable_collection_management = true, enable_all_folders = true \
+         WHERE id = $1",
+    )
+    .bind(erin)
+    .execute(f.database.pool())
+    .await
+    .expect("grants");
+    let (status, body) = common::post(
+        &f,
+        "erin-token",
+        &format!("/Collections?name=Later&ids={video}"),
+        &json!(null),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (_, body) = common::get(
+        &f,
+        "key-token",
+        "/Items?Recursive=true&IncludeItemTypes=Episode",
+    )
+    .await;
+    assert!(
+        !body.contains("Video a"),
+        "an API key lists no user's own library: {body}"
+    );
+    let collections = "/Items?Recursive=true&IncludeItemTypes=BoxSet";
+    let (_, body) = common::get(&f, "erin-token", collections).await;
+    assert!(body.contains("Later"), "the owner sees it: {body}");
+    for token in ["admin-token", "key-token"] {
+        let (_, body) = common::get(&f, token, collections).await;
+        assert!(
+            !body.contains("Later"),
+            "{token}: a collection of another user's videos alone: {body}"
+        );
+    }
+
+    let options = json!({"Id": library, "LibraryOptions": {"EnableRealtimeMonitor": true}});
+    let (status, _) = common::post(
+        &f,
+        "admin-token",
+        "/Library/VirtualFolders/LibraryOptions",
+        &options,
+    )
+    .await;
+    assert_eq!(
+        status,
+        StatusCode::NOT_FOUND,
+        "not a folder to manage, also by id"
+    );
+}

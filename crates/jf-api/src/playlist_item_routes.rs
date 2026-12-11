@@ -124,7 +124,7 @@ async fn accessible_children(
     }
     let query = ItemQuery {
         ids: children.clone(),
-        restrictions: user.map(ContentRestrictions::for_user),
+        restrictions: Some(ContentRestrictions::for_viewer(user)),
         total_count: TotalCount::Skip,
         ..ItemQuery::default()
     };

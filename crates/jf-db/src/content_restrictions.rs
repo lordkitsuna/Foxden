@@ -22,6 +22,10 @@ pub struct ContentRestrictions {
     /// The libraries (CollectionFolder ids) the user may browse; `None`
     /// for all of them.
     pub libraries: Option<Vec<ItemId>>,
+    /// For a request made for no user (an API key): the library scope is
+    /// not narrowed, as Jellyfin sets no user, but the users' own
+    /// libraries stay hidden (P20.9).
+    pub without_user: bool,
     /// Items rated above this are hidden; unrated items are not.
     pub max_parental_rating: Option<RatingScore>,
     /// `UnratedItem` names whose unrated items are hidden.
@@ -93,11 +97,49 @@ impl ContentRestrictions {
             blocked_unrated,
             blocked_tags: clean_tags(user.preference("BlockedTags")),
             allowed_tags: clean_tags(user.preference("AllowedTags")),
+            without_user: false,
         }
+    }
+
+    /// The restrictions of `user`, or `without_user` for none.
+    #[must_use]
+    pub fn for_viewer(user: Option<&UserDetails>) -> Self {
+        user.map_or_else(
+            || Self {
+                without_user: true,
+                ..Self::default()
+            },
+            Self::for_user,
+        )
     }
 
     /// Appends ` AND ...` conditions for these restrictions on `items i`.
     pub(crate) fn push_conditions(&self, scope: LibraryScope, sql: &mut QueryBuilder<Postgres>) {
+        if !self.without_user {
+            self.push_library_scope(scope, sql);
+        }
+        self.push_others_libraries_hidden(sql);
+        self.push_linked_visibility(sql);
+        if let Some(max) = self.max_parental_rating {
+            push_rating_at_most(max, sql);
+        }
+        if !self.blocked_unrated.is_empty() {
+            sql.push(" AND (i.inherited_parental_rating_value IS NOT NULL OR i.unrated_type IS NULL OR NOT (i.unrated_type = ANY(")
+                .push_bind(&self.blocked_unrated)
+                .push(")))");
+        }
+        if !self.blocked_tags.is_empty() {
+            sql.push(" AND NOT ");
+            push_has_tag_or_series_tag(&self.blocked_tags, sql);
+        }
+        if !self.allowed_tags.is_empty() {
+            sql.push(" AND ");
+            push_has_tag_or_series_tag(&self.allowed_tags, sql);
+        }
+    }
+
+    /// ` AND` the item is in `scope` of the user's libraries.
+    fn push_library_scope(&self, scope: LibraryScope, sql: &mut QueryBuilder<Postgres>) {
         let ids: Option<Vec<Uuid>> = self
             .libraries
             .as_ref()
@@ -138,24 +180,6 @@ impl ContentRestrictions {
             }
             (LibraryScope::NotInOthers, None) => {}
         }
-        self.push_others_libraries_hidden(sql);
-        self.push_linked_visibility(sql);
-        if let Some(max) = self.max_parental_rating {
-            push_rating_at_most(max, sql);
-        }
-        if !self.blocked_unrated.is_empty() {
-            sql.push(" AND (i.inherited_parental_rating_value IS NOT NULL OR i.unrated_type IS NULL OR NOT (i.unrated_type = ANY(")
-                .push_bind(&self.blocked_unrated)
-                .push(")))");
-        }
-        if !self.blocked_tags.is_empty() {
-            sql.push(" AND NOT ");
-            push_has_tag_or_series_tag(&self.blocked_tags, sql);
-        }
-        if !self.allowed_tags.is_empty() {
-            sql.push(" AND ");
-            push_has_tag_or_series_tag(&self.allowed_tags, sql);
-        }
     }
 
     /// The enabled libraries `ids` as an array, with the libraries the
@@ -185,7 +209,8 @@ impl ContentRestrictions {
     }
 
     /// ` AND` playlists the user may see (ADR 0016) and collections with
-    /// no items in libraries or one in the user's (`BoxSet.IsVisible`).
+    /// no items in libraries or one in the user's (`BoxSet.IsVisible`;
+    /// with every folder, one outside other users' own libraries).
     fn push_linked_visibility(&self, sql: &mut QueryBuilder<Postgres>) {
         if let Some(user) = self.user_id {
             sql.push(
@@ -210,6 +235,21 @@ impl ContentRestrictions {
                  WHERE lc.parent_id = i.id AND c.top_parent_id = ANY(",
             );
             self.push_allowed_ids(ids, sql);
+            sql.push(")))");
+        } else {
+            // Every folder: any library but another user's own (P20.9).
+            sql.push(
+                " AND (i.kind <> 'BoxSet' OR NOT EXISTS (SELECT 1 FROM linked_children lc \
+                 JOIN items c ON c.id = lc.child_id \
+                 WHERE lc.parent_id = i.id AND c.top_parent_id IS NOT NULL) \
+                 OR EXISTS (SELECT 1 FROM linked_children lc JOIN items c ON c.id = lc.child_id \
+                 WHERE lc.parent_id = i.id AND c.top_parent_id IS NOT NULL \
+                 AND NOT EXISTS (SELECT 1 FROM libraries owned \
+                 WHERE owned.id = c.top_parent_id AND owned.owner_id IS NOT NULL",
+            );
+            if let Some(user) = self.user_id {
+                sql.push(" AND owned.owner_id <> ").push_bind(user);
+            }
             sql.push(")))");
         }
     }

@@ -181,7 +181,7 @@ async fn get_upcoming_episodes(
     let start_index = params.optional::<i32>("startIndex")?;
     let query = ItemQuery {
         user_id: user.as_ref().map(|user| user.id),
-        restrictions: user.as_ref().map(ContentRestrictions::for_user),
+        restrictions: Some(ContentRestrictions::for_viewer(user.as_ref())),
         parent: items_request::optional_guid(&params, "parentId")?
             .filter(|id| !id.is_nil())
             .map(|id| ParentFilter::Descendants(ItemId::from_uuid(id))),

@@ -180,7 +180,8 @@ impl<'a> VirtualFolders<'a> {
     /// `UpdateLibraryOptions`: replaces the library's options. Media
     /// folders the new options leave out stay (Jellyfin keeps their
     /// shortcuts, so they stay in `Locations` and are still scanned).
-    /// Returns whether the library exists.
+    /// Returns whether the library exists (a user's own library, which
+    /// their subscriptions fill, does not here).
     ///
     /// # Errors
     /// The database fails.
@@ -189,7 +190,7 @@ impl<'a> VirtualFolders<'a> {
         id: ItemId,
         mut options: LibraryOptions,
     ) -> Result<bool, LibraryError> {
-        let Some(library) = self.database.libraries().get(id).await? else {
+        let Some(library) = self.database.libraries().get_shared(id).await? else {
             return Ok(false);
         };
         for info in library.options.path_infos {

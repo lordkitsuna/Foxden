@@ -273,7 +273,7 @@ async fn seasons(
 fn scoped_query(user: Option<&UserDetails>) -> ItemQuery {
     ItemQuery {
         user_id: user.map(|user| user.id),
-        restrictions: user.map(ContentRestrictions::for_user),
+        restrictions: Some(ContentRestrictions::for_viewer(user)),
         sort: vec![SortSpec {
             field: ItemSortField::SortName,
             direction: SortDirection::Ascending,

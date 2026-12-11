@@ -125,7 +125,7 @@ async fn list_items(
     {
         options.add_field(ItemFields::Tags);
     }
-    let restrictions = user.as_ref().map(ContentRestrictions::for_user);
+    let restrictions = Some(ContentRestrictions::for_viewer(user.as_ref()));
     request.query.user_id = user.as_ref().map(|user| user.id);
     request.query.restrictions = restrictions;
     let page = match find_items(state, user.as_ref(), &mut request).await? {
@@ -395,7 +395,7 @@ async fn collapsed_page(
     let page = repository.query(query).await?;
     let collections = ItemQuery {
         user_id: user.map(|user| user.id),
-        restrictions: user.map(ContentRestrictions::for_user),
+        restrictions: Some(ContentRestrictions::for_viewer(user)),
         include_kinds: vec![ItemKind::BoxSet],
         total_count: jf_db::TotalCount::Skip,
         ..ItemQuery::default()

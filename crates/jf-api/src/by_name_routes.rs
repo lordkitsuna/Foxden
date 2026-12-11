@@ -285,7 +285,7 @@ fn matching_items(
 ) -> ItemQuery {
     let mut items = ItemQuery {
         user_id: user.map(|user| user.id),
-        restrictions: user.map(ContentRestrictions::for_user),
+        restrictions: Some(ContentRestrictions::for_viewer(user)),
         include_kinds: items_request::kinds(include),
         exclude_kinds: items_request::kinds(&params.comma_list("excludeItemTypes")),
         ..ItemQuery::default()

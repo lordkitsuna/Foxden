@@ -6096,3 +6096,19 @@ commit hashes here; `git log --oneline` has them.
   stop, marking played and unplayed, another device's newer position
   taken on opening.
 
+## P20.9 follow-ups: users' own libraries kept to their owners
+
+- `POST /Library/VirtualFolders/LibraryOptions` answers 404 for a
+  user's own library (`LibraryRepository::get_shared`), as the folder
+  list leaves it out.
+- A collection whose items are all in other users' own libraries is
+  hidden also from users with every folder and from API keys.
+- Found on the way: routes answering an API key (no user) built their
+  queries without restrictions, so `/Items` and others listed every
+  user's Subscriptions items. `ContentRestrictions::for_viewer` now
+  gives them `without_user` restrictions: no library scope (as
+  Jellyfin), the users' own libraries hidden.
+- Test: a collection of the owner's video seen by them alone, an API
+  key listing none of their episodes, the options refused by id.- `progressive_transcodes::clients_that_stop_early` waits up to 5 s
+  for the killed job's output to go (a fixed 500 ms failed under load).
+

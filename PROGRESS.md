@@ -966,9 +966,7 @@ parts.
 Every planned phase is done; check in with the user (milestone).
 Waiting: P20.9h (rustpiped's planned parts), P20.7 (a client of ours
 polling full lists), P20.9c2 (a user wanting Shorts or upcoming
-videos shown). Small open items: an administrator can change an owned
-library's options by id; a BoxSet whose only children are in an owned
-library still shows its name.
+videos shown).
 The oxideav-aac encoder improvements run in a separate session
 (handoff in `.agent-tmp/`); this one only moves off the pinned commit
 once upstream releases.

@@ -95,7 +95,7 @@ async fn get_similar_items(
     };
     let query = ItemQuery {
         user_id: user.as_ref().map(|user| user.id),
-        restrictions: user.as_ref().map(ContentRestrictions::for_user),
+        restrictions: Some(ContentRestrictions::for_viewer(user.as_ref())),
         include_kinds,
         exclude_ids: vec![item.id],
         values: ValueFilters {

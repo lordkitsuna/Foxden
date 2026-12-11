@@ -268,7 +268,7 @@ fn people_of(movies: &[Item], wanted: impl Fn(PersonKind) -> bool) -> Vec<String
 fn user_query(user: Option<&UserDetails>, kinds: Vec<ItemKind>) -> ItemQuery {
     ItemQuery {
         user_id: user.map(|user| user.id),
-        restrictions: user.map(ContentRestrictions::for_user),
+        restrictions: Some(ContentRestrictions::for_viewer(user)),
         include_kinds: kinds,
         total_count: TotalCount::Skip,
         ..ItemQuery::default()

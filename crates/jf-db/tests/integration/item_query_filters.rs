@@ -757,6 +757,7 @@ async fn restrictions_come_from_the_user(pool: PgPool) {
             blocked_unrated: vec!["Movie".to_owned()],
             blocked_tags: vec!["secret".to_owned()],
             allowed_tags: vec!["kids".to_owned()],
+            without_user: false,
         }
     );
     sqlx::query("UPDATE users SET enable_all_folders = true")

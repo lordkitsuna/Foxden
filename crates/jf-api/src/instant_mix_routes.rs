@@ -230,7 +230,7 @@ async fn mix_from_genres(
 fn songs_query(user: Option<&UserDetails>) -> ItemQuery {
     ItemQuery {
         user_id: user.map(|user| user.id),
-        restrictions: user.map(ContentRestrictions::for_user),
+        restrictions: Some(ContentRestrictions::for_viewer(user)),
         include_kinds: vec![ItemKind::Audio],
         total_count: TotalCount::Skip,
         ..ItemQuery::default()
