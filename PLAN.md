@@ -1928,7 +1928,7 @@ unchanged. Order by measured benefit; plan each as sub-steps when reached.
     YouTube live waits for its part D.
   - P20.9g Optional per-user watch-state sync with `/x/history`
     (wanted, user decision 2026-12-11: positions follow the user
-    between devices and rustpiped's own players).
+    between devices and rustpiped's own players). Done.
   - P20.9h The planned parts as rustpiped ships them: flags (A,
     age-restricted as a parental rating), channel art (B), Twitch
     artwork, VODs and the batch lookup (C), YouTube live (D).

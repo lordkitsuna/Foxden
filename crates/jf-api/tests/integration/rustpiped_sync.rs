@@ -8,6 +8,7 @@ use crate::common;
 use std::collections::HashMap;
 use std::io::Cursor;
 use std::sync::Arc;
+use std::sync::Mutex;
 use std::sync::atomic::AtomicBool;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
@@ -18,6 +19,7 @@ use axum::body::Body;
 use axum::extract::Path;
 use axum::extract::Query;
 use axum::extract::State;
+use axum::http::Method;
 use axum::http::Request;
 use axum::http::StatusCode;
 use axum::http::header;
@@ -46,6 +48,9 @@ struct Fake {
     late_video: Arc<AtomicBool>,
     /// Whether the Twitch channel is live.
     live_now: Arc<AtomicBool>,
+    /// The watch history, and what was sent to it.
+    history: Arc<Mutex<Vec<Value>>>,
+    history_log: Arc<Mutex<Vec<String>>>,
     /// Whether the fake's picture addresses have expired.
     pictures_gone: Arc<AtomicBool>,
 }
@@ -175,11 +180,51 @@ async fn fake_rustpiped() -> Fake {
         pictures_gone: Arc::new(AtomicBool::new(false)),
         late_video: Arc::new(AtomicBool::new(false)),
         live_now: Arc::new(AtomicBool::new(false)),
+        history: Arc::new(Mutex::new(vec![json!({
+            "service": "youtube", "id": "b", "position": 30, "watchedAt": now_ms() - 60_000
+        })])),
+        history_log: Arc::new(Mutex::new(Vec::new())),
     };
     let app = Router::new()
         .route("/x/subscriptions", routing::get(subscriptions))
         .route("/x/feed", routing::get(feed))
         .route("/x/hls/{playlist}", routing::get(hls))
+        .route(
+            "/x/history",
+            routing::get(|State(fake): State<Fake>| async move {
+                let mut items = fake.history.lock().expect("history").clone();
+                items.sort_by_key(|entry| std::cmp::Reverse(entry["watchedAt"].as_i64()));
+                Json(json!({"items": items, "nextBefore": null}))
+            })
+            .post(|State(fake): State<Fake>, Json(body): Json<Value>| async move {
+                let video = body["videoId"].as_str().expect("videoId").to_owned();
+                let position = body["position"].as_f64().expect("position");
+                fake.history_log
+                    .lock()
+                    .expect("log")
+                    .push(format!("POST {video} {position}"));
+                let mut history = fake.history.lock().expect("history");
+                history.retain(|entry| entry["id"] != video.as_str());
+                history.push(json!({
+                    "service": "youtube", "id": video, "position": position, "watchedAt": now_ms()
+                }));
+                Json(json!({"ok": true}))
+            }),
+        )
+        .route(
+            "/x/history/{video}",
+            routing::delete(|State(fake): State<Fake>, Path(video): Path<String>| async move {
+                fake.history_log
+                    .lock()
+                    .expect("log")
+                    .push(format!("DELETE {video}"));
+                fake.history
+                    .lock()
+                    .expect("history")
+                    .retain(|entry| entry["id"] != video.as_str());
+                Json(json!({"ok": true}))
+            }),
+        )
         .route(
             "/x/live",
             routing::get(|State(fake): State<Fake>| async move {
@@ -684,5 +729,98 @@ async fn live_broadcasts_come_and_go(pool: PgPool) {
     assert!(
         items(&f, &streamer, "Episode").await.is_empty(),
         "ended: removed (nothing plays it yet)"
+    );
+}
+
+fn now_ms() -> i64 {
+    let since_epoch = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("after 1970");
+    i64::try_from(since_epoch.as_millis()).expect("in range")
+}
+
+/// Waits until `fake`'s history received `line`.
+async fn history_received(fake: &Fake, line: &str) {
+    for _ in 0..100 {
+        if fake
+            .history_log
+            .lock()
+            .expect("log")
+            .iter()
+            .any(|sent| sent == line)
+        {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let sent = fake.history_log.lock().expect("log").clone();
+    panic!("the history did not receive {line:?}: {sent:?}");
+}
+
+#[jf_test_database::test]
+async fn positions_follow_the_user_through_rustpiped(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    let [_, erin] = f.users;
+    let fake = fake_rustpiped().await;
+    let library = link_and_sync(&f, &fake).await;
+    let episodes = items(&f, &library, "Episode").await;
+    let id_of = |name: &str| {
+        episodes
+            .iter()
+            .find(|episode| episode["Name"] == name)
+            .and_then(|episode| episode["Id"].as_str())
+            .expect("the episode")
+            .to_owned()
+    };
+    let (a, b, c) = (id_of("Video a"), id_of("Video b"), id_of("Video c"));
+
+    let (_, body) = common::get(&f, "erin-token", &format!("/Items/{b}")).await;
+    assert_eq!(
+        json_body(&body)["UserData"]["PlaybackPositionTicks"],
+        300_000_000_i64,
+        "the sync brought rustpiped's position (30 s of 61.5)"
+    );
+
+    let stop = json!({"ItemId": a, "PositionTicks": 200_000_000_i64});
+    let (status, _) =
+        common::post(&f, "erin-token", "/Sessions/Playing", &json!({"ItemId": a})).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, _) = common::post(&f, "erin-token", "/Sessions/Playing/Stopped", &stop).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    // 20 s of a 61.5 s video: played, as Jellyfin keeps no resume
+    // point in items under 5 minutes; rustpiped hears the end.
+    history_received(&fake, "POST a 61.5").await;
+
+    let (status, _) = common::post(
+        &f,
+        "erin-token",
+        &format!("/UserPlayedItems/{c}"),
+        &json!(null),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    history_received(&fake, "POST c 61.5").await;
+    let (status, _) = common::send(
+        &f,
+        Method::DELETE,
+        "erin-token",
+        &format!("/UserPlayedItems/{c}"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    history_received(&fake, "DELETE c").await;
+
+    // Another device moved on in video a; opening it here resumes there.
+    tokio::time::sleep(Duration::from_millis(5)).await;
+    fake.history.lock().expect("history").push(json!({
+        "service": "youtube", "id": "a", "position": 45, "watchedAt": now_ms() + 1000
+    }));
+    let (status, body) = common::get(&f, "erin-token", &format!("/Users/{erin}/Items/{a}")).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        json_body(&body)["UserData"]["PlaybackPositionTicks"],
+        450_000_000_i64,
+        "the newer position from the other device"
     );
 }

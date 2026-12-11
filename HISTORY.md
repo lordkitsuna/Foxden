@@ -6078,3 +6078,21 @@ commit hashes here; `git log --oneline` has them.
   `route_tables::rs_openapi_document_is_current` test, as
   `api-coverage` does; another test requires one row per `/rs/` route.
 
+## P20.9g: watch state shared with rustpiped
+
+- User decision 2026-12-11: wanted, so a long video started on one
+  device resumes on another or in rustpiped's own players.
+- jf-providers: `HistoryEntry`/`HistoryPage`; `RustpipedClient`
+  `history_page`, `record_history`, `forget_history` (requests share
+  one `send`).
+- jf-api `rustpiped_history`: pushes after playback saves user data
+  (progress every 30 s at most per video, stops always, starts never)
+  and after marking played (the end) or unplayed (forget); pulls the
+  history at each sync down to `history_pulled_at` (migration 0035)
+  and its first page when the owner opens an episode. The newer side
+  wins; 5 seconds of difference is the same position; past
+  `MaxResumePct` the video counts as played.
+- Test against the fake rustpiped's history: a synced position, a
+  stop, marking played and unplayed, another device's newer position
+  taken on opening.
+

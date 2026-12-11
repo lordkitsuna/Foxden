@@ -145,6 +145,7 @@ mod request_credentials;
 mod resume_routes;
 mod route_paths;
 pub mod rs_openapi;
+mod rustpiped_history;
 mod rustpiped_routes;
 mod rustpiped_sync;
 mod rustpiped_sync_task;

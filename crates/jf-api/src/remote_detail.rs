@@ -21,10 +21,12 @@ use jf_providers::RustpipedClient;
 use jf_providers::RustpipedKey;
 use jf_providers::VideoDetail;
 use jf_providers::VideoId;
+use uuid::Uuid;
 
 use crate::AppState;
 use crate::remote_playback;
 use crate::remote_playback::RemotePlaybackError;
+use crate::rustpiped_history;
 use crate::rustpiped_routes;
 
 /// How long a fetched detail is used again (its subtitle and chapter
@@ -100,16 +102,20 @@ pub async fn detail(
     Ok(Some(detail))
 }
 
-/// `item` as it is to be shown when opened: a rustpiped video's full
-/// description and chapters saved first (waiting `OPEN_WAIT` at most).
-/// Failures are logged; the item shows as stored.
-pub async fn refresh_on_open(state: &AppState, item: Item) -> Item {
+/// `item` as it is to be shown when `viewer` opens it: a rustpiped
+/// video's full description and chapters saved first, and the owner's
+/// latest positions from rustpiped's history (waiting `OPEN_WAIT` at
+/// most). Failures are logged; the item shows as stored.
+pub async fn refresh_on_open(state: &AppState, viewer: Uuid, item: Item) -> Item {
     if remote_playback::video_of(&item).is_none() {
         return item;
     }
     let task_state = state.clone();
     let task_item = item.clone();
     let task = tokio::spawn(async move {
+        if let Err(error) = rustpiped_history::pull_on_open(&task_state, viewer, &task_item).await {
+            tracing::warn!(%error, "the rustpiped history cannot be read");
+        }
         let refreshed = refresh(&task_state, task_item).await;
         if let Err(error) = &refreshed {
             tracing::warn!(%error, "the detail of a rustpiped video cannot be read");

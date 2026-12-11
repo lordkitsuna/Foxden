@@ -42,6 +42,7 @@ use crate::HlsJobs;
 use crate::encoding_settings::EncodingSettings;
 use crate::remote_detail::RemoteDetails;
 use crate::remote_playback::RemotePlaylists;
+use crate::rustpiped_history::HistoryPushes;
 use crate::rustpiped_sync::LiveSeen;
 use jf_model::generated::objects::ServerConfiguration;
 use jf_providers::MetadataProviders;
@@ -160,6 +161,8 @@ pub struct AppState {
     pub remote_details: Arc<RemoteDetails>,
     /// Each user's live broadcasts at their last rustpiped sync (P20.9f).
     pub rustpiped_live_seen: Arc<LiveSeen>,
+    /// When each user's rustpiped videos were last pushed (P20.9g).
+    pub rustpiped_history_pushes: Arc<HistoryPushes>,
 }
 
 impl AppState {
@@ -242,6 +245,7 @@ impl AppState {
             remote_playlists: Arc::new(RemotePlaylists::default()),
             remote_details: Arc::new(RemoteDetails::default()),
             rustpiped_live_seen: Arc::new(LiveSeen::default()),
+            rustpiped_history_pushes: Arc::new(HistoryPushes::default()),
         }
     }
 

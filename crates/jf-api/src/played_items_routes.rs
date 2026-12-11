@@ -29,6 +29,7 @@ use crate::QueryParams;
 use crate::UserDataBatch;
 use crate::UserItemTarget;
 use crate::item_list;
+use crate::rustpiped_history;
 use crate::server_event::UserDataReason;
 use crate::server_events;
 use crate::user_library_routes;
@@ -81,6 +82,7 @@ async fn mark_played(
         .user_data()
         .mark_played(user.id, &keys, date_played, Utc::now())
         .await?;
+    rustpiped_history::after_marked(&state, user.id, &marked, true);
     server_events::user_data_saved(&state, user.id, &marked, UserDataReason::TogglePlayed);
     negotiation.json(&user_data_dto(&state, &user, &item).await?)
 }
@@ -100,6 +102,7 @@ async fn mark_unplayed(
         .user_data()
         .mark_unplayed(user.id, &keys)
         .await?;
+    rustpiped_history::after_marked(&state, user.id, &marked, false);
     server_events::user_data_saved(&state, user.id, &marked, UserDataReason::TogglePlayed);
     negotiation.json(&user_data_dto(&state, &user, &item).await?)
 }

@@ -2671,6 +2671,19 @@ is set.
   finds the channel's current login in the owner's `/x/live` (logins
   change) and plays `/x/hls/twitch/{login}.m3u8` as an infinite source
   without `maxHeight`. Feed items of Twitch are ignored.
+- Watch state (P20.9g) is shared with the owner's rustpiped history,
+  YouTube only. Pushed in the background: playback progress (every 30
+  seconds at most per video) and stops, but not starts (they would
+  overwrite rustpiped's resume point); marking played sends the end,
+  unplayed forgets the video. Pulled: at each sync, the history down to
+  the newest entry read before (`rustpiped_accounts.history_pulled_at`,
+  at most 5 pages of 200); and its first 50 entries when the owner
+  opens an episode, within the same 2 second wait. An entry wins when
+  it is newer than the item's `LastPlayedDate` and moves the position
+  by 5 seconds or more; past `MaxResumePct` of the run time it marks the
+  video played. Jellyfin's own rules still apply to reports here, so
+  stopping early in a video under `MinResumeDurationSeconds` marks it
+  played and rustpiped hears the end.
 - A user's own library (`libraries.owner_id`) is seen by its owner
   alone, whatever their folder access, and by no one else, administrators
   with every folder included (the owner's libraries join the enabled

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "DELETE FROM rustpiped_accounts WHERE user_id = $1\n             RETURNING user_id, api_key, library_id, feed_cursor, linked_at, synced_at",
+  "query": "SELECT user_id, api_key, library_id, feed_cursor, linked_at, synced_at, history_pulled_at\n             FROM rustpiped_accounts WHERE user_id = $1",
   "describe": {
     "columns": [
       {
@@ -68,6 +68,17 @@
             "name": "synced_at"
           }
         }
+      },
+      {
+        "ordinal": 6,
+        "name": "history_pulled_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "rustpiped_accounts",
+            "name": "history_pulled_at"
+          }
+        }
       }
     ],
     "parameters": {
@@ -81,8 +92,9 @@
       true,
       true,
       false,
+      true,
       true
     ]
   },
-  "hash": "3eca328fa48127bfc1e7d2a2931d6bc0c240852c0b9246ddf51e6691fbfb1597"
+  "hash": "a16b3158929e046f4780251d575c12c84cffe10f4ff7c6448181e083db9ad4d2"
 }

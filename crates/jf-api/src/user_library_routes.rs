@@ -152,7 +152,7 @@ async fn get_item(
     negotiation: Negotiation,
 ) -> Result<Response, ApiError> {
     let (user, item) = user_and_item_or_view(&state, &authorized, target).await?;
-    let item = remote_detail::refresh_on_open(&state, item).await;
+    let item = remote_detail::refresh_on_open(&state, user.id, item).await;
     let dto = full_dtos(&state, &authorized, &user, &[item]).await?.pop();
     negotiation.json(&dto)
 }

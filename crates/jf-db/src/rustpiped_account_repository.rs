@@ -21,6 +21,8 @@ pub struct RustpipedAccount {
     pub feed_cursor: Option<String>,
     pub linked_at: DateTime<Utc>,
     pub synced_at: Option<DateTime<Utc>>,
+    /// The newest watch history entry read (P20.9g).
+    pub history_pulled_at: Option<DateTime<Utc>>,
 }
 
 impl std::fmt::Debug for RustpipedAccount {
@@ -32,6 +34,7 @@ impl std::fmt::Debug for RustpipedAccount {
             .field("feed_cursor", &self.feed_cursor)
             .field("linked_at", &self.linked_at)
             .field("synced_at", &self.synced_at)
+            .field("history_pulled_at", &self.history_pulled_at)
             .finish_non_exhaustive()
     }
 }
@@ -44,6 +47,7 @@ struct AccountRow {
     feed_cursor: Option<String>,
     linked_at: DateTime<Utc>,
     synced_at: Option<DateTime<Utc>>,
+    history_pulled_at: Option<DateTime<Utc>>,
 }
 
 impl From<AccountRow> for RustpipedAccount {
@@ -55,6 +59,7 @@ impl From<AccountRow> for RustpipedAccount {
             feed_cursor: row.feed_cursor,
             linked_at: row.linked_at,
             synced_at: row.synced_at,
+            history_pulled_at: row.history_pulled_at,
         }
     }
 }
@@ -79,7 +84,7 @@ impl<'pool> RustpipedAccountRepository<'pool> {
     pub async fn get(&self, user_id: Uuid) -> Result<Option<RustpipedAccount>, Error> {
         let row = sqlx::query_as!(
             AccountRow,
-            "SELECT user_id, api_key, library_id, feed_cursor, linked_at, synced_at
+            "SELECT user_id, api_key, library_id, feed_cursor, linked_at, synced_at, history_pulled_at
              FROM rustpiped_accounts WHERE user_id = $1",
             user_id,
         )
@@ -104,7 +109,7 @@ impl<'pool> RustpipedAccountRepository<'pool> {
             "INSERT INTO rustpiped_accounts (user_id, api_key, library_id) VALUES ($1, $2, $3)
              ON CONFLICT (user_id) DO UPDATE SET api_key = EXCLUDED.api_key,
                  library_id = EXCLUDED.library_id, feed_cursor = NULL, synced_at = NULL,
-                 linked_at = now()",
+                 history_pulled_at = NULL, linked_at = now()",
             user_id,
             api_key,
             library_id.as_uuid(),
@@ -122,7 +127,8 @@ impl<'pool> RustpipedAccountRepository<'pool> {
         let row = sqlx::query_as!(
             AccountRow,
             "DELETE FROM rustpiped_accounts WHERE user_id = $1
-             RETURNING user_id, api_key, library_id, feed_cursor, linked_at, synced_at",
+             RETURNING user_id, api_key, library_id, feed_cursor, linked_at, synced_at,
+                 history_pulled_at",
             user_id,
         )
         .fetch_optional(self.pool)
@@ -137,7 +143,7 @@ impl<'pool> RustpipedAccountRepository<'pool> {
     pub async fn all(&self) -> Result<Vec<RustpipedAccount>, Error> {
         let rows = sqlx::query_as!(
             AccountRow,
-            "SELECT user_id, api_key, library_id, feed_cursor, linked_at, synced_at
+            "SELECT user_id, api_key, library_id, feed_cursor, linked_at, synced_at, history_pulled_at
              FROM rustpiped_accounts ORDER BY linked_at",
         )
         .fetch_all(self.pool)
@@ -145,8 +151,9 @@ impl<'pool> RustpipedAccountRepository<'pool> {
         Ok(rows.into_iter().map(RustpipedAccount::from).collect())
     }
 
-    /// Records a finished sync: the feed position to go on from, unless
-    /// the link was made again meanwhile (its `linked_at` changed).
+    /// Records a finished sync: the feed position to go on from and the
+    /// newest history entry read, unless the link was made again
+    /// meanwhile (its `linked_at` changed).
     ///
     /// # Errors
     /// The query fails.
@@ -155,14 +162,17 @@ impl<'pool> RustpipedAccountRepository<'pool> {
         account: &RustpipedAccount,
         feed_cursor: Option<&str>,
         synced_at: DateTime<Utc>,
+        history_pulled_at: Option<DateTime<Utc>>,
     ) -> Result<(), Error> {
         sqlx::query!(
-            "UPDATE rustpiped_accounts SET feed_cursor = $3, synced_at = $4
+            "UPDATE rustpiped_accounts SET feed_cursor = $3, synced_at = $4,
+                 history_pulled_at = COALESCE($5, history_pulled_at)
              WHERE user_id = $1 AND linked_at = $2",
             account.user_id,
             account.linked_at,
             feed_cursor,
             synced_at,
+            history_pulled_at,
         )
         .execute(self.pool)
         .await?;

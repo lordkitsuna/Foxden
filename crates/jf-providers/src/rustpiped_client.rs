@@ -10,6 +10,7 @@ use std::fmt;
 use std::time::Duration;
 
 use reqwest::Client;
+use reqwest::Method;
 use reqwest::Response;
 use reqwest::StatusCode;
 use reqwest::Url;
@@ -21,6 +22,7 @@ use serde::de::DeserializeOwned;
 
 use crate::FeedPage;
 use crate::FeedStart;
+use crate::HistoryPage;
 use crate::HlsMaster;
 use crate::LiveChannel;
 use crate::MAX_FEED_PAGE;
@@ -235,6 +237,55 @@ impl RustpipedClient {
         self.get(&path, &[]).await
     }
 
+    /// `GET /x/history`: a page of the user's watch history, newest
+    /// first, before `before` when given.
+    ///
+    /// # Errors
+    /// See `RustpipedError`.
+    pub async fn history_page(
+        &self,
+        before: Option<i64>,
+        limit: u32,
+    ) -> Result<HistoryPage, RustpipedError> {
+        let mut query = vec![("limit", limit.clamp(1, 200).to_string())];
+        if let Some(before) = before {
+            query.push(("before", before.to_string()));
+        }
+        self.get("x/history", &query).await
+    }
+
+    /// `POST /x/history`: records where the user stopped in a video.
+    ///
+    /// # Errors
+    /// See `RustpipedError`.
+    pub async fn record_history(
+        &self,
+        video: &VideoId,
+        position: Duration,
+        duration: Option<Duration>,
+    ) -> Result<(), RustpipedError> {
+        let mut body = serde_json::json!({
+            "videoId": video.as_str(),
+            "position": position.as_secs_f64(),
+        });
+        if let Some(duration) = duration {
+            body["duration"] = serde_json::json!(duration.as_secs_f64());
+        }
+        self.send(Method::POST, "x/history", &[], Some(&body))
+            .await?;
+        Ok(())
+    }
+
+    /// `DELETE /x/history/{videoId}`: forgets a video.
+    ///
+    /// # Errors
+    /// See `RustpipedError`.
+    pub async fn forget_history(&self, video: &VideoId) -> Result<(), RustpipedError> {
+        let path = format!("x/history/{}", path_segment(video.as_str())?);
+        self.send(Method::DELETE, &path, &[], None).await?;
+        Ok(())
+    }
+
     /// The HLS playlist of a YouTube video (or live stream), at most
     /// `max_height` tall when given. It needs no key; build it at play
     /// time, never store it.
@@ -299,6 +350,19 @@ impl RustpipedClient {
         path: &str,
         query: &[(&str, String)],
     ) -> Result<T, RustpipedError> {
+        let body = self.send(Method::GET, path, query, None).await?;
+        serde_json::from_slice(&body)
+            .map_err(|error| RustpipedError::InvalidAnswer(format!("{path}: {error}")))
+    }
+
+    /// Sends a request and returns the body of a successful answer.
+    async fn send(
+        &self,
+        method: Method,
+        path: &str,
+        query: &[(&str, String)],
+        json: Option<&serde_json::Value>,
+    ) -> Result<Vec<u8>, RustpipedError> {
         let mut url = self.url(path)?;
         if !query.is_empty() {
             let mut pairs = url.query_pairs_mut();
@@ -308,10 +372,15 @@ impl RustpipedClient {
         }
         let mut request = self
             .client
-            .get(url)
+            .request(method, url)
             .header(header::ACCEPT, "application/json");
         if let Some(authorization) = &self.authorization {
             request = request.header(header::AUTHORIZATION, authorization.clone());
+        }
+        if let Some(json) = json {
+            request = request
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(json.to_string());
         }
         let mut response = request
             .send()
@@ -321,8 +390,7 @@ impl RustpipedClient {
         let retry_after = retry_after(response.headers());
         let body = read_body(&mut response).await?;
         if status.is_success() {
-            return serde_json::from_slice(&body)
-                .map_err(|error| RustpipedError::InvalidAnswer(format!("{path}: {error}")));
+            return Ok(body);
         }
         Err(error_for(status, &body, retry_after))
     }

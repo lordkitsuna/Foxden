@@ -42,6 +42,7 @@ use uuid::Uuid;
 use crate::AppState;
 use crate::ConfigError;
 use crate::collection_routes;
+use crate::rustpiped_history;
 use crate::rustpiped_routes;
 use crate::subscription_items::SubscriptionInput;
 use crate::subscription_items::SubscriptionItems;
@@ -255,10 +256,23 @@ async fn sync_account(state: &AppState, address: &str, user_id: Uuid) -> Result<
             .library_change_notifier
             .record(&state.config, &changes);
     }
+    // Positions from rustpiped's history (P20.9g): a failure leaves them
+    // for the next sync.
+    let history =
+        rustpiped_history::pull(state, &client, user_id, account.history_pulled_at, None).await;
+    let history_pulled_at = history.unwrap_or_else(|error| {
+        tracing::warn!(user = %user_id, %error, "the rustpiped history cannot be read");
+        None
+    });
     state
         .database
         .rustpiped_accounts()
-        .record_sync(&account, feed.cursor.as_ref().map(FeedCursor::as_str), now)
+        .record_sync(
+            &account,
+            feed.cursor.as_ref().map(FeedCursor::as_str),
+            now,
+            history_pulled_at,
+        )
         .await?;
     state
         .rustpiped_live_seen

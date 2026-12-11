@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT user_id, api_key, library_id, feed_cursor, linked_at, synced_at\n             FROM rustpiped_accounts WHERE user_id = $1",
+  "query": "SELECT user_id, api_key, library_id, feed_cursor, linked_at, synced_at, history_pulled_at\n             FROM rustpiped_accounts ORDER BY linked_at",
   "describe": {
     "columns": [
       {
@@ -68,12 +68,21 @@
             "name": "synced_at"
           }
         }
+      },
+      {
+        "ordinal": 6,
+        "name": "history_pulled_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "rustpiped_accounts",
+            "name": "history_pulled_at"
+          }
+        }
       }
     ],
     "parameters": {
-      "Left": [
-        "Uuid"
-      ]
+      "Left": []
     },
     "nullable": [
       false,
@@ -81,8 +90,9 @@
       true,
       true,
       false,
+      true,
       true
     ]
   },
-  "hash": "680255d1dac6a51d7a47a14ed5f70ef33fc89d3105cebd256772c8690cd2edd2"
+  "hash": "b5269b3b032692f0345a851c8268103da3728fcb48778184bf89864e461bd469"
 }

@@ -957,13 +957,18 @@ source, direct played by HLS clients, transcoded from one variant
 otherwise. P20.9e: opening an episode saves rustpiped's full
 description and chapters; its subtitles are offered at play time.
 P20.9f: Twitch channels are series, their live broadcasts episodes
-while live (checked every 2 minutes).
+while live (checked every 2 minutes). P20.9g shares resume positions
+both ways with the user's rustpiped history.
 P20.6 (DASH) is dropped and P20.7 (`/rs/Sync`) postponed (user
 decision). P20.8 is done: `docs/rs-openapi.json` describes the `/rs/`
 routes (`cargo xtask rs-openapi`). P20.9h waits on rustpiped's planned
 parts.
-Next: P20.9g, two-way resume sync with rustpiped's `/x/history` (user
-decision 2026-12-11: wanted, to move between devices mid-video).
+Every planned phase is done; check in with the user (milestone).
+Waiting: P20.9h (rustpiped's planned parts), P20.7 (a client of ours
+polling full lists), P20.9c2 (a user wanting Shorts or upcoming
+videos shown). Small open items: an administrator can change an owned
+library's options by id; a BoxSet whose only children are in an owned
+library still shows its name.
 The oxideav-aac encoder improvements run in a separate session
 (handoff in `.agent-tmp/`); this one only moves off the pinned commit
 once upstream releases.

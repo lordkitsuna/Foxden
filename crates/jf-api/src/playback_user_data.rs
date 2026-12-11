@@ -16,6 +16,7 @@ use jf_model::generated::objects::SessionInfoDto;
 use crate::ApiError;
 use crate::AppState;
 use crate::item_list;
+use crate::rustpiped_history;
 use crate::server_event::UserDataReason;
 use crate::server_events;
 use crate::user_checks;
@@ -69,6 +70,12 @@ pub async fn apply_to_users(
         if update(&mut data, &item, &user, report, settings) {
             played_by_credits(&mut data, report, credits);
             state.database.user_data().save(user.id, &data).await?;
+            // A start says nothing new, and would overwrite rustpiped's
+            // resume point with the start.
+            if report != PlaybackReport::Start {
+                let stopped = matches!(report, PlaybackReport::Stopped { .. });
+                rustpiped_history::after_playback(state, user.id, &item, &data, stopped);
+            }
             let reason = match report {
                 PlaybackReport::Start => UserDataReason::PlaybackStart,
                 PlaybackReport::Progress { .. } => UserDataReason::PlaybackProgress,
