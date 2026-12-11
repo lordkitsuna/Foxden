@@ -7,8 +7,6 @@ use axum::http::Method;
 use axum::http::StatusCode;
 use axum::response::Response;
 use axum::routing;
-use jf_core::Item;
-use jf_core::ItemId;
 use jf_core::ItemKind;
 use jf_db::ContentRestrictions;
 use jf_db::ItemQuery;
@@ -16,7 +14,6 @@ use jf_db::ItemSortField;
 use jf_db::SortDirection;
 use jf_db::SortSpec;
 use jf_db::TotalCount;
-use jf_db::UserDetails;
 use jf_db::ValueFilters;
 use jf_model::generated::objects::BaseItemDtoQueryResult;
 use uuid::Uuid;
@@ -74,7 +71,7 @@ async fn get_similar_items(
     } else {
         user_checks::find_user(&state, user_id).await?
     };
-    let item = base_item(&state, user.as_ref(), item_id)
+    let item = item_list::item_or_root(&state, user.as_ref(), item_id)
         .await?
         .ok_or(ApiError::Status(StatusCode::NOT_FOUND))?;
     if item.kind == ItemKind::Episode
@@ -121,28 +118,6 @@ async fn get_similar_items(
         total_record_count: i32::try_from(dtos.len()).unwrap_or(i32::MAX),
         items: dtos,
     })
-}
-
-/// The item asked for (the user's root folder, or the root, for the
-/// empty id), if the user may see it.
-async fn base_item(
-    state: &AppState,
-    user: Option<&UserDetails>,
-    id: Uuid,
-) -> Result<Option<Item>, ApiError> {
-    if id.is_nil() {
-        let kind = if user.is_some() {
-            ItemKind::UserRootFolder
-        } else {
-            ItemKind::AggregateFolder
-        };
-        return item_list::root(state, kind).await;
-    }
-    let id = ItemId::from_uuid(id);
-    match user {
-        Some(user) => item_list::visible_item(state, user, id).await,
-        None => item_list::item(state, id).await,
-    }
 }
 
 /// Jellyfin's `IItemByName` kinds.

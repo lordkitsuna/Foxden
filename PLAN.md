@@ -1932,6 +1932,17 @@ unchanged. Order by measured benefit; plan each as sub-steps when reached.
   - P20.9h The planned parts as rustpiped ships them: flags (A,
     age-restricted as a parental rating), channel art (B), Twitch
     artwork, VODs and the batch lookup (C), YouTube live (D).
+- P20.10 The 16 Library operations no phase covered (theme media,
+  counts, ancestors, media folders and paths, available options, update
+  reports from Sonarr and Radarr, deletion). Done.
+
+### Phase 21: SyncPlay
+User decision 2026-12-11: wanted, and a major feature: Jellyfin's
+SyncPlay is unreliable, so the aim is a sturdier one on the same wire
+protocol (the `SyncPlay` and `TimeSync` endpoints, the WebSocket
+messages clients expect). Planned as sub-steps after research:
+Jellyfin's implementation, its known failure modes, and how clients
+(jellyfin-web, the Android and iOS apps) drive it.
 
 ## 6. Estimates (for scheduling only)
 Server: about 258K lines of non-test C# in 10.11.11; the web client is about

@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH below AS (SELECT item_id AS id FROM item_ancestors WHERE ancestor_id = $1)\n               SELECT id AS \"id!\" FROM below\n               UNION\n               SELECT e.id FROM items e\n               WHERE e.owner_id = $1 OR e.owner_id IN (SELECT id FROM below)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "2769065df67646582a8da63b76fef68f334d2f57178ef2bbf34f596f9ef209a5"
+}

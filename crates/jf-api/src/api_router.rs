@@ -43,6 +43,7 @@ use crate::hidden_resume_routes::HIDDEN_ITEM_ROUTES;
 use crate::hls_segment_routes::HLS_SEGMENT_ROUTES;
 use crate::image_routes::IMAGE_ROUTES;
 use crate::instant_mix_routes::INSTANT_MIX_ROUTES;
+use crate::item_delete_routes::ITEM_DELETE_ROUTES;
 use crate::item_file_routes::ITEM_FILE_ROUTES;
 use crate::item_image_edit_routes::ITEM_IMAGE_EDIT_ROUTES;
 use crate::item_lookup_routes::ITEM_LOOKUP_ROUTES;
@@ -57,8 +58,10 @@ use crate::latest_routes::HIDDEN_LATEST_ROUTES;
 use crate::latest_routes::LATEST_ROUTES;
 use crate::learned_limit_routes::LEARNED_LIMIT_DOCS;
 use crate::learned_limit_routes::LEARNED_LIMIT_ROUTES;
+use crate::library_options_info_routes::LIBRARY_OPTIONS_INFO_ROUTES;
 use crate::library_routes::LIBRARY_ROUTES;
 use crate::library_structure_routes::LIBRARY_STRUCTURE_ROUTES;
+use crate::library_update_routes::LIBRARY_UPDATE_ROUTES;
 use crate::live_tv_routes::LIVE_TV_ROUTES;
 use crate::live_tv_setup_routes::LIVE_TV_SETUP_ROUTES;
 use crate::localization_routes::LOCALIZATION_ROUTES;
@@ -107,6 +110,7 @@ use crate::suggestions_routes::HIDDEN_SUGGESTIONS_ROUTES;
 use crate::suggestions_routes::SUGGESTIONS_ROUTES;
 use crate::system_admin_routes::SYSTEM_ADMIN_ROUTES;
 use crate::system_routes::SYSTEM_ROUTES;
+use crate::theme_media_routes::THEME_MEDIA_ROUTES;
 use crate::trickplay_routes::TRICKPLAY_ROUTES;
 use crate::tv_shows_routes::TV_SHOWS_ROUTES;
 use crate::universal_audio_routes::UNIVERSAL_AUDIO_ROUTES;
@@ -174,6 +178,9 @@ pub const ROUTE_TABLES: &[&[ApiRoute]] = &[
     COLLECTION_ROUTES,
     LATEST_ROUTES,
     LIBRARY_ROUTES,
+    LIBRARY_OPTIONS_INFO_ROUTES,
+    LIBRARY_UPDATE_ROUTES,
+    ITEM_DELETE_ROUTES,
     LIBRARY_STRUCTURE_ROUTES,
     LOCALIZATION_ROUTES,
     MEDIA_INFO_ROUTES,
@@ -193,6 +200,7 @@ pub const ROUTE_TABLES: &[&[ApiRoute]] = &[
     UNIVERSAL_AUDIO_ROUTES,
     ITEM_FILE_ROUTES,
     SIMILAR_ITEMS_ROUTES,
+    THEME_MEDIA_ROUTES,
     SUGGESTIONS_ROUTES,
     SYSTEM_ROUTES,
     SYSTEM_ADMIN_ROUTES,

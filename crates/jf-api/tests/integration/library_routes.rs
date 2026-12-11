@@ -1,0 +1,345 @@
+//! `LibraryController`'s read-only routes: theme media, item counts,
+//! ancestors, the media folders and their paths, the available options.
+
+use crate::common;
+
+use axum::http::StatusCode;
+use jf_core::ExtraType;
+use jf_core::Item;
+use jf_core::ItemId;
+use jf_core::ItemKind;
+use jf_core::PathCase;
+use jf_model::generated::objects::AllThemeMediaResult;
+use jf_model::generated::objects::BaseItemDtoQueryResult;
+use jf_model::generated::objects::ItemCounts;
+use jf_model::generated::objects::LibraryOptionsResultDto;
+use jf_model::generated::objects::ThemeMediaResult;
+use serde_json::Value;
+use sqlx::PgPool;
+
+use common::Fixture;
+
+/// A 200 JSON body, checked against `T`.
+async fn ok<T: serde::de::DeserializeOwned>(f: &Fixture, token: &str, uri: &str) -> Value {
+    let (status, body) = common::get(f, token, uri).await;
+    assert_eq!(status, StatusCode::OK, "{uri}: {body}");
+    serde_json::from_str::<T>(&body).expect("the wire model");
+    serde_json::from_str(&body).expect("JSON")
+}
+
+fn names(list: &Value) -> Vec<&str> {
+    list.as_array()
+        .expect("a list")
+        .iter()
+        .map(|dto| dto["Name"].as_str().expect("a name"))
+        .collect()
+}
+
+/// A theme extra of `extra_type` owned by `owner`.
+async fn theme(f: &Fixture, owner: &Item, path: &str, name: &str, extra_type: ExtraType) {
+    let id = ItemId::from_key(ItemKind::Audio, path, "/data", PathCase::Sensitive).expect("an id");
+    let mut extra = Item::new(id, ItemKind::Audio, name);
+    extra.path = Some(path.to_owned());
+    extra.names.sort_name = name.to_lowercase();
+    extra.extra_type = Some(extra_type);
+    extra.links.owner_id = Some(owner.id);
+    f.database.items().save(&extra).await.expect("an extra");
+}
+
+#[jf_test_database::test]
+async fn theme_media_of_an_item_or_its_parents(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    theme(&f, &f.heat, "/movies/b.mp3", "Second", ExtraType::ThemeSong).await;
+    theme(&f, &f.heat, "/movies/a.mp3", "First", ExtraType::ThemeSong).await;
+    theme(
+        &f,
+        &f.movies,
+        "/movies/lib.mp3",
+        "Library",
+        ExtraType::ThemeSong,
+    )
+    .await;
+
+    let heat = f.heat.id;
+    let songs =
+        ok::<ThemeMediaResult>(&f, "admin-token", &format!("/Items/{heat}/ThemeSongs")).await;
+    assert_eq!(names(&songs["Items"]), ["First", "Second"], "by sort name");
+    assert_eq!(songs["TotalRecordCount"], 2);
+    assert_eq!(songs["OwnerId"], heat.as_uuid().simple().to_string());
+    let descending = format!("/Items/{heat}/ThemeSongs?sortBy=SortName&sortOrder=Descending");
+    let songs = ok::<ThemeMediaResult>(&f, "admin-token", &descending).await;
+    assert_eq!(names(&songs["Items"]), ["Second", "First"], "as asked");
+
+    let alien = f.alien.id;
+    let own =
+        ok::<ThemeMediaResult>(&f, "admin-token", &format!("/Items/{alien}/ThemeSongs")).await;
+    assert_eq!(own["TotalRecordCount"], 0, "none of its own");
+    let inherited = format!("/Items/{alien}/ThemeSongs?inheritFromParent=true");
+    let inherited = ok::<ThemeMediaResult>(&f, "admin-token", &inherited).await;
+    assert_eq!(names(&inherited["Items"]), ["Library"], "the library's");
+    assert_eq!(
+        inherited["OwnerId"],
+        f.movies.id.as_uuid().simple().to_string()
+    );
+
+    let all =
+        ok::<AllThemeMediaResult>(&f, "admin-token", &format!("/Items/{heat}/ThemeMedia")).await;
+    assert_eq!(all["ThemeSongsResult"]["TotalRecordCount"], 2);
+    assert_eq!(all["ThemeVideosResult"]["TotalRecordCount"], 0);
+    assert_eq!(all["SoundtrackSongsResult"]["TotalRecordCount"], 0);
+
+    let (status, _) = common::get(&f, "erin-token", &format!("/Items/{heat}/ThemeSongs")).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "not in erin's libraries");
+}
+
+#[jf_test_database::test]
+async fn counts_and_ancestors_follow_the_user(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    let counts = ok::<ItemCounts>(&f, "admin-token", "/Items/Counts").await;
+    assert_eq!(counts["MovieCount"], 3, "{counts}");
+    let counts = ok::<ItemCounts>(&f, "erin-token", "/Items/Counts").await;
+    assert_eq!(counts["MovieCount"], 1, "Kids only: {counts}");
+    let counts = ok::<ItemCounts>(&f, "erin-token", "/Items/Counts?isFavorite=true").await;
+    assert_eq!(counts["MovieCount"], 0, "no favourites");
+
+    let heat = f.heat.id;
+    let ancestors = ok::<Vec<Value>>(&f, "admin-token", &format!("/Items/{heat}/Ancestors")).await;
+    assert_eq!(names(&ancestors), ["Movies"], "up to the user's library");
+    let ancestors = ok::<Vec<Value>>(&f, "key-token", &format!("/Items/{heat}/Ancestors")).await;
+    assert_eq!(
+        names(&ancestors),
+        ["Movies", "Media Folders", "root"],
+        "without a user, up to the root"
+    );
+    let (status, _) = common::get(&f, "erin-token", &format!("/Items/{heat}/Ancestors")).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let reviews =
+        ok::<BaseItemDtoQueryResult>(&f, "erin-token", &format!("/Items/{heat}/CriticReviews"))
+            .await;
+    assert_eq!(reviews["TotalRecordCount"], 0, "obsolete: none");
+}
+
+#[jf_test_database::test]
+async fn media_folders_for_administrators(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    let mut movies = f
+        .database
+        .libraries()
+        .get(f.movies.id)
+        .await
+        .expect("reads")
+        .expect("a library");
+    movies
+        .options
+        .path_infos
+        .push(jf_core::MediaPathInfo::new("/movies"));
+    f.database
+        .libraries()
+        .update_options(movies.id, &movies.options)
+        .await
+        .expect("saved");
+
+    let paths = ok::<Vec<String>>(&f, "admin-token", "/Library/PhysicalPaths").await;
+    assert_eq!(paths, serde_json::json!(["/movies"]));
+    let folders = ok::<BaseItemDtoQueryResult>(&f, "admin-token", "/Library/MediaFolders").await;
+    assert_eq!(names(&folders["Items"]), ["Kids", "Movies"], "by sort name");
+    let hidden =
+        ok::<BaseItemDtoQueryResult>(&f, "admin-token", "/Library/MediaFolders?isHidden=true")
+            .await;
+    assert_eq!(hidden["TotalRecordCount"], 0, "no playlists folder yet");
+
+    movies.options.enabled = false;
+    f.database
+        .libraries()
+        .update_options(movies.id, &movies.options)
+        .await
+        .expect("saved");
+    let folders = ok::<BaseItemDtoQueryResult>(&f, "admin-token", "/Library/MediaFolders").await;
+    assert_eq!(names(&folders["Items"]), ["Kids"], "disabled left out");
+
+    for uri in ["/Library/PhysicalPaths", "/Library/MediaFolders"] {
+        let (status, _) = common::get(&f, "erin-token", uri).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{uri}");
+    }
+}
+
+#[jf_test_database::test]
+async fn available_options_list_our_providers(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    let uri = "/Libraries/AvailableOptions?libraryContentType=tvshows&isNewLibrary=true";
+    let options = ok::<LibraryOptionsResultDto>(&f, "erin-token", uri).await;
+    let types: Vec<&str> = options["TypeOptions"]
+        .as_array()
+        .expect("a list")
+        .iter()
+        .map(|type_options| type_options["Type"].as_str().expect("a type"))
+        .collect();
+    assert_eq!(types, ["Series", "Season", "Episode"]);
+    assert_eq!(names(&options["MetadataReaders"]), ["Nfo"]);
+    assert_eq!(
+        names(&options["MediaSegmentProviders"]),
+        ["Chapter Names", "Audio Fingerprint"]
+    );
+    let episode = &options["TypeOptions"][2];
+    assert_eq!(
+        names(&episode["ImageFetchers"]),
+        ["Embedded Image Extractor"]
+    );
+    assert_eq!(
+        episode["ImageFetchers"][0]["DefaultEnabled"], false,
+        "Jellyfin's default for a new library"
+    );
+    assert_eq!(options["MetadataSavers"], serde_json::json!([]));
+}
+
+#[jf_test_database::test]
+async fn update_reports_ask_for_a_scan(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    let mut heat = f.heat.clone();
+    heat.provider_ids.set("Imdb", "tt0113277");
+    f.database.items().save(&heat).await.expect("saved");
+    let mut movies = f
+        .database
+        .libraries()
+        .get(f.movies.id)
+        .await
+        .expect("reads")
+        .expect("a library");
+    movies
+        .options
+        .path_infos
+        .push(jf_core::MediaPathInfo::new("/movies"));
+    f.database
+        .libraries()
+        .update_options(movies.id, &movies.options)
+        .await
+        .expect("saved");
+
+    let post = async |uri: &str, body: &Value| {
+        let (status, text) = common::post(&f, "erin-token", uri, body).await;
+        assert_eq!(status, StatusCode::NO_CONTENT, "{uri}: {text}");
+    };
+    let null = Value::Null;
+    post("/Library/Movies/Updated?imdbId=tt0000001", &null).await;
+    post("/Library/Series/Added?tvdbId=1", &null).await;
+    let elsewhere =
+        serde_json::json!({"Updates": [{"Path": "/downloads/x.mkv", "UpdateType": "Created"}]});
+    post("/Library/Media/Updated", &elsewhere).await;
+    assert!(!f.scans.is_scan_requested(), "nothing of ours");
+
+    post("/Library/Movies/Added?imdbId=TT0113277", &null).await;
+    assert!(f.scans.is_scan_requested(), "Heat, case aside");
+
+    let (status, _) = common::post(
+        &f,
+        "erin-token",
+        "/Library/Media/Updated",
+        &serde_json::json!({"Updates": [{"UpdateType": "Created"}]}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "an update without a path");
+}
+
+#[jf_test_database::test]
+async fn deleting_removes_files_and_items(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    let media = tempfile::tempdir().expect("a folder");
+    let root = media.path().join("movies");
+    let own_folder = root.join("Heat (1995)");
+    std::fs::create_dir_all(&own_folder).expect("folders");
+    std::fs::write(own_folder.join("Heat.mkv"), b"x").expect("a file");
+    std::fs::write(own_folder.join("Heat.nfo"), b"x").expect("a file");
+    std::fs::write(root.join("Alien.mkv"), b"x").expect("a file");
+    std::fs::write(root.join("Alien.en.srt"), b"x").expect("a file");
+    std::fs::write(root.join("Aliens.mkv"), b"x").expect("a file");
+
+    let mut movies = f
+        .database
+        .libraries()
+        .get(f.movies.id)
+        .await
+        .expect("reads")
+        .expect("a library");
+    movies
+        .options
+        .path_infos
+        .push(jf_core::MediaPathInfo::new(&root.to_string_lossy()));
+    f.database
+        .libraries()
+        .update_options(movies.id, &movies.options)
+        .await
+        .expect("saved");
+    let mut heat = f.heat.clone();
+    heat.path = Some(own_folder.join("Heat.mkv").to_string_lossy().into_owned());
+    let mut alien = f.alien.clone();
+    alien.path = Some(root.join("Alien.mkv").to_string_lossy().into_owned());
+    for movie in [&heat, &alien] {
+        f.database.items().save(movie).await.expect("saved");
+    }
+    theme(
+        &f,
+        &heat,
+        &own_folder.join("theme.mp3").to_string_lossy(),
+        "Theme",
+        ExtraType::ThemeSong,
+    )
+    .await;
+    sqlx::query("UPDATE users SET enable_content_deletion = true WHERE id = $1")
+        .bind(f.users[0])
+        .execute(f.database.pool())
+        .await
+        .expect("granted");
+
+    let (status, _) = common::send(
+        &f,
+        axum::http::Method::DELETE,
+        "erin-token",
+        &format!("/Items/{}", f.heat.id),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "not erin's to see");
+    let (status, _) = common::send(
+        &f,
+        axum::http::Method::DELETE,
+        "admin-token",
+        &format!("/Items/{}", f.heat.id),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert!(!own_folder.exists(), "a movie alone: its folder");
+    assert!(
+        f.database
+            .items()
+            .get(f.heat.id)
+            .await
+            .expect("reads")
+            .is_none(),
+        "gone from the library"
+    );
+
+    let (status, _) = common::send(
+        &f,
+        axum::http::Method::DELETE,
+        "admin-token",
+        &format!("/Items?ids={}", f.alien.id),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert!(!root.join("Alien.mkv").exists(), "the file");
+    assert!(!root.join("Alien.en.srt").exists(), "its subtitles");
+    assert!(root.join("Aliens.mkv").exists(), "media beside it stays");
+    assert!(root.exists(), "the library folder stays");
+
+    let (status, _) = common::send(
+        &f,
+        axum::http::Method::DELETE,
+        "admin-token",
+        &format!("/Items/{}", f.movies.id),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED, "libraries never");
+}

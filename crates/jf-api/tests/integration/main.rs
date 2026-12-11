@@ -33,6 +33,7 @@ mod item_update_routes;
 mod items_routes;
 mod jellyfin_configurations;
 mod latest_routes;
+mod library_routes;
 mod linked_items;
 mod live_tv_routes;
 mod media_file_routes;

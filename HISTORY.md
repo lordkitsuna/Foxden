@@ -6124,3 +6124,24 @@ commit hashes here; `git log --oneline` has them.
 - Test: a sign-in forwarded as https by the socket proxy gets `Secure`
   cookies; plain HTTP or an untrusted client's header does not.
 
+## P20.10: the missing Library operations
+
+- User decision 2026-12-11: build them before real-client testing; the
+  *arr update reports matter for the project's layout.
+- jf-api `theme_media_routes` (ThemeSongs, ThemeVideos, ThemeMedia,
+  inherited from parents), `library_routes` (CriticReviews, Counts,
+  Ancestors, PhysicalPaths, MediaFolders), `library_options_info_routes`
+  (AvailableOptions: our providers and Jellyfin's default image
+  options), `library_update_routes` (Series/Movies Added and Updated,
+  Media/Updated: a scan when something of ours matches),
+  `item_delete_routes` with `item_deletion` (folder or file and
+  sidecars, never outside or at a library folder).
+- jf-db `ItemRepository::has_provider_id`, `descendants`,
+  `ids_under_path`; jf-library `ScanCoordinator::is_scan_requested`.
+- `item_list::item_or_root` (from the similar items route) gives API
+  keys the no-user restrictions, so single-item lookups by key also
+  leave users' own libraries out.
+- Tests: the read-only routes, update reports with and without a match,
+  deletion of a movie's own folder and of a file with its subtitles
+  beside other media, refusals.
+

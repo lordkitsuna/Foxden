@@ -9,6 +9,7 @@ use jf_core::Chapter;
 use jf_core::ChapterImage;
 use jf_core::Item;
 use jf_core::ItemId;
+use jf_core::ItemKind;
 use jf_core::KeyframeData;
 use sqlx::PgConnection;
 use sqlx::PgPool;
@@ -355,6 +356,66 @@ impl<'pool> ItemRepository<'pool> {
         let rows = sqlx::query_scalar!(
             "SELECT DISTINCT ancestor_id FROM item_ancestors WHERE item_id = ANY($1)",
             &ids,
+        )
+        .fetch_all(self.pool)
+        .await?;
+        Ok(rows.into_iter().map(ItemId::from_uuid).collect())
+    }
+
+    /// Whether an item of `kind` has the provider id `provider`
+    /// (case-insensitive) with `value` (case-insensitive, as Jellyfin
+    /// compares them).
+    ///
+    /// # Errors
+    /// The query fails.
+    pub async fn has_provider_id(
+        &self,
+        kind: ItemKind,
+        provider: &str,
+        value: &str,
+    ) -> Result<bool, Error> {
+        let found = sqlx::query_scalar!(
+            r#"SELECT EXISTS (SELECT 1 FROM items i JOIN item_provider_ids p ON p.item_id = i.id
+                 WHERE i.kind = $1 AND lower(p.provider) = lower($2)
+                   AND lower(p.value) = lower($3)) AS "found!""#,
+            kind.as_str(),
+            provider,
+            value,
+        )
+        .fetch_one(self.pool)
+        .await?;
+        Ok(found)
+    }
+
+    /// Everything under the item: its descendants and the extras of it
+    /// and of them (`GetRecursiveChildren` with the extras).
+    ///
+    /// # Errors
+    /// The query fails.
+    pub async fn descendants(&self, id: ItemId) -> Result<Vec<ItemId>, Error> {
+        let rows = sqlx::query_scalar!(
+            r#"WITH below AS (SELECT item_id AS id FROM item_ancestors WHERE ancestor_id = $1)
+               SELECT id AS "id!" FROM below
+               UNION
+               SELECT e.id FROM items e
+               WHERE e.owner_id = $1 OR e.owner_id IN (SELECT id FROM below)"#,
+            id.as_uuid(),
+        )
+        .fetch_all(self.pool)
+        .await?;
+        Ok(rows.into_iter().map(ItemId::from_uuid).collect())
+    }
+
+    /// The items whose path is `folder` or below it.
+    ///
+    /// # Errors
+    /// The query fails.
+    pub async fn ids_under_path(&self, folder: &str) -> Result<Vec<ItemId>, Error> {
+        let prefix = format!("{}/", folder.trim_end_matches('/'));
+        let rows = sqlx::query_scalar!(
+            "SELECT id FROM items WHERE path = $1 OR starts_with(path, $2)",
+            folder,
+            prefix,
         )
         .fetch_all(self.pool)
         .await?;

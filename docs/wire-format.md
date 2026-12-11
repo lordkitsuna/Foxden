@@ -2417,6 +2417,41 @@ down, thumbnail count, interval in ms, bandwidth); sheets `0.jpg`,
 - `DELETE /Videos/{itemId}/Subtitles/{index}` (`RequiresElevation`): 404
   unless the user sees the item; 400 for no subtitle stream at that index
   or one without a file (embedded); 204.
+## Library operations (`LibraryController`)
+
+- Theme songs and videos are an item's extras of those types, by sort
+  name then the requested order; `inheritFromParent` walks up the
+  parents until one has some, and `OwnerId` names it. `ThemeMedia`'s
+  soundtrack result is always empty, as in Jellyfin.
+- `/Items/{id}/Ancestors`: for a user, the parents up to their library
+  (Jellyfin's `TranslateParentItem` finds no library for the user root,
+  so the walk ends there); for an API key, up to the root folder.
+- `/Items/Counts` fills Jellyfin's eight counts (albums, episodes,
+  movies, series, songs, music videos, collections, books) for what the
+  user sees, virtual items left out; the others stay 0.
+- `/Libraries/AvailableOptions` lists this server's providers, not
+  Jellyfin's plugins: the reader `Nfo`, the image fetchers `Embedded
+  Image Extractor` (videos) and `Image Extractor` (audio), the segment
+  providers `Chapter Names` and `Audio Fingerprint` (episodes); no
+  savers, remote fetchers, subtitle or lyric fetchers. A new library
+  starts with Jellyfin's defaults (only `Image Extractor` of these on).
+- Update reports (`/Library/Series|Movies/Added|Updated`,
+  `/Library/Media/Updated`) ask for the incremental scan the realtime
+  monitor asks for, when a series has the TheTVDB id, a movie the IMDb
+  id (or else the TMDB id), or a reported path is in a library folder;
+  reports before the scan starts make one scan. A media update without
+  a path is a 400.
+- Deleting (`DELETE /Items/{id}`, `DELETE /Items?ids=`): a folder item
+  takes its folder; a movie, music video or video that no other item
+  shares its folder with takes that folder; everything else (episodes,
+  tracks, shared folders) takes the file and the pictures, NFOs and
+  subtitles beside it named after it. Unlike Jellyfin, nothing outside
+  the item's library folders (or the data folder, for collections and
+  playlists) and no library folder is ever deleted: such an item only
+  leaves the library. Children, extras and metadata folders go with it;
+  clients get `LibraryChanged` and plugins `ItemDeleted`. Administrators
+  need `EnableContentDeletion` too, as in Jellyfin.
+
 ## Extensions (`/rs/`, ADR 0005)
 
 Our own routes, outside Jellyfin's spec and `api-coverage`

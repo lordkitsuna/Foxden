@@ -172,6 +172,12 @@ impl ScanCoordinator {
         self.next_ticket()
     }
 
+    /// Whether a full scan was asked for and has not started yet.
+    #[must_use]
+    pub fn is_scan_requested(&self) -> bool {
+        self.full_scan.load(Ordering::SeqCst)
+    }
+
     /// Wakes the scan loop; the request's number.
     fn next_ticket(&self) -> u64 {
         let mut ticket = 0;

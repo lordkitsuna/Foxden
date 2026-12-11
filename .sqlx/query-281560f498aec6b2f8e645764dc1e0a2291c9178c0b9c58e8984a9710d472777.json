@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (SELECT 1 FROM items i JOIN item_provider_ids p ON p.item_id = i.id\n                 WHERE i.kind = $1 AND lower(p.provider) = lower($2)\n                   AND lower(p.value) = lower($3)) AS \"found!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "found!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "281560f498aec6b2f8e645764dc1e0a2291c9178c0b9c58e8984a9710d472777"
+}

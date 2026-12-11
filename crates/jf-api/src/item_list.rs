@@ -13,6 +13,7 @@ use jf_db::UserDetails;
 use jf_model::generated::enums::CollectionType;
 use jf_model::generated::enums::ItemFields;
 use jf_model::generated::objects::BaseItemDto;
+use uuid::Uuid;
 
 use crate::ApiError;
 use crate::AppState;
@@ -85,6 +86,38 @@ pub async fn visible_item(
     }
     let hidden = item(state, id).await?;
     Ok(hidden.filter(|found| found.kind == ItemKind::UserRootFolder))
+}
+
+/// The item asked for (the user's root folder, or the root, for the
+/// empty id), if `user` may see it; without a user (an API key), any
+/// item but those of the users' own libraries.
+///
+/// # Errors
+/// A query fails.
+pub async fn item_or_root(
+    state: &AppState,
+    user: Option<&UserDetails>,
+    id: Uuid,
+) -> Result<Option<Item>, ApiError> {
+    if id.is_nil() {
+        let kind = if user.is_some() {
+            ItemKind::UserRootFolder
+        } else {
+            ItemKind::AggregateFolder
+        };
+        return root(state, kind).await;
+    }
+    let id = ItemId::from_uuid(id);
+    if let Some(user) = user {
+        return visible_item(state, user, id).await;
+    }
+    let query = ItemQuery {
+        ids: vec![id],
+        restrictions: Some(ContentRestrictions::for_viewer(None)),
+        total_count: TotalCount::Skip,
+        ..ItemQuery::default()
+    };
+    Ok(state.database.items().query(&query).await?.items.pop())
 }
 
 /// `visible_item`, or `user`'s playlists view, which is never stored: for
