@@ -35,6 +35,7 @@ use crate::QueryParams;
 use crate::UserDataBatch;
 use crate::UserItemTarget;
 use crate::item_list;
+use crate::remote_detail;
 use crate::server_event::UserDataReason;
 use crate::server_events;
 use crate::user_checks;
@@ -151,6 +152,7 @@ async fn get_item(
     negotiation: Negotiation,
 ) -> Result<Response, ApiError> {
     let (user, item) = user_and_item_or_view(&state, &authorized, target).await?;
+    let item = remote_detail::refresh_on_open(&state, item).await;
     let dto = full_dtos(&state, &authorized, &user, &[item]).await?.pop();
     negotiation.json(&dto)
 }

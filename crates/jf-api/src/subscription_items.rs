@@ -384,7 +384,9 @@ fn episode_item(
         if may_set(&item, MetadataField::Name) {
             item.names.name.clone_from(&remote.title);
         }
-        if remote.short_description.is_some() && may_set(&item, MetadataField::Overview) {
+        // The feed's short description fills an empty overview only: the
+        // full one, saved when the episode is opened (P20.9e), stays.
+        if item.overview.is_none() && may_set(&item, MetadataField::Overview) {
             item.overview.clone_from(&remote.short_description);
         }
         set_remote_image(

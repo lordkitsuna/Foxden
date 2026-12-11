@@ -21,6 +21,7 @@ use jf_media::chapter_pictures::ChapterPictureRequest;
 use jf_media::file_position;
 
 use crate::AppState;
+use crate::remote_playback;
 use crate::trickplay_refresh;
 
 /// .NET ticks per second.
@@ -67,6 +68,10 @@ pub async fn refresh(
     item: &Item,
     extraction: Extraction,
 ) -> Result<ChapterOutcome, ChapterRefreshError> {
+    if remote_playback::video_of(item).is_some() {
+        // rustpiped's chapter pictures are addresses, not files to keep.
+        return Ok(ChapterOutcome::Done);
+    }
     let id = item.id;
     let items = state.database.items();
     let Some(media) = items.media_of(&[id]).await?.remove(&id) else {

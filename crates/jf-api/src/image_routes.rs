@@ -356,10 +356,22 @@ async fn serve_chapter(
         let text = format!("{} does not have an image of type Chapter", item.names.name);
         return user_checks::status_text(negotiation, StatusCode::NOT_FOUND, &text);
     };
-    let copy = LocalCopy {
-        path: PathBuf::from(&image.path),
-        size: None,
+    let path = if Path::new(&image.path).is_absolute() {
+        PathBuf::from(&image.path)
+    } else if let Some(path) = state.remote_images.cached(&image.path) {
+        // A remote video's chapter picture (rustpiped, P20.9e).
+        path
+    } else {
+        match state.remote_images.fetch(&image.path).await {
+            Ok(fetched) => fetched.path,
+            Err(FetchError::Gone) => {
+                let text = format!("{} does not have an image of type Chapter", item.names.name);
+                return user_checks::status_text(negotiation, StatusCode::NOT_FOUND, &text);
+            }
+            Err(error) => return Err(ApiError::Internal(error.to_string())),
+        }
     };
+    let copy = LocalCopy { path, size: None };
     send_image(state, call, copy, Some(image.date_modified)).await
 }
 

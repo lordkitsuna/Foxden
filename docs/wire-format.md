@@ -2647,6 +2647,18 @@ is set.
   429) and rustpiped's message goes to the log: Jellyfin's answer has
   no field for a message. Item lists' `MediaSources` keep the stored
   `rustpiped://` path (no playlist is read for a list).
+- Opening one (`GET /Items/{id}`, P20.9e) reads rustpiped's detail
+  (`/x/streams/youtube/{id}`, with the owner's key; kept 30 minutes),
+  waiting 2 seconds at most (a slower answer is saved for the next
+  opening): the description, HTML turned to text, becomes the
+  `Overview` unless locked (the sync's short description only fills an
+  empty one); the chapters replace the stored ones, their pictures kept
+  as addresses and fetched through the remote image cache when asked
+  for (the chapter image task leaves these items alone). Subtitles are
+  never stored: at play time they follow the video and audio streams
+  (index 2 on) as external `webvtt` tracks whose path is rustpiped's
+  address; clients get this server's subtitle URL, which fetches the
+  track. The transcoder gets no subtitle streams (no burn-in).
 - A user's own library (`libraries.owner_id`) is seen by its owner
   alone, whatever their folder access, and by no one else, administrators
   with every folder included (the owner's libraries join the enabled

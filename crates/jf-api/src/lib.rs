@@ -137,6 +137,7 @@ mod quick_connect_routes;
 mod refresh_progress_notifier;
 mod related_items;
 mod remote_control;
+mod remote_detail;
 mod remote_image_routes;
 mod remote_playback;
 mod request_auth;

@@ -1919,7 +1919,8 @@ unchanged. Order by measured benefit; plan each as sub-steps when reached.
     rustpiped's error message shown on failure. Done; the message
     goes to the log, as `PlaybackInfo` only carries an error code.
   - P20.9e Detail: description, chapters and WebVTT subtitles from
-    `/x/streams` when an item is opened.
+    `/x/streams` when an item is opened. Done (no burn-in of these
+    subtitles).
   - P20.9f Live: Twitch (and later YouTube) broadcasts while live, the
     live list every 2 minutes, finished broadcasts.
   - P20.9g Optional per-user watch-state sync with `/x/history`.

@@ -26,14 +26,17 @@ use jf_media::MediaSource;
 use jf_model::generated::enums::PlaybackErrorCode;
 use jf_providers::HlsMaster;
 use jf_providers::HlsVariant;
+use jf_providers::RemoteSubtitle;
 use jf_providers::RustpipedClient;
 use jf_providers::RustpipedError;
 use jf_providers::VideoId;
 use reqwest::Url;
+use uuid::Uuid;
 
 use crate::ApiError;
 use crate::AppState;
 use crate::ConfigError;
+use crate::remote_detail;
 use crate::rustpiped_routes;
 
 /// How long a fetched master playlist is used again (stream requests of
@@ -55,6 +58,9 @@ pub enum RemotePlaybackError {
     /// playlist; its message.
     #[error(transparent)]
     Rustpiped(#[from] RustpipedError),
+    /// The database failed (the owner's link, the item's chapters).
+    #[error("database: {0}")]
+    Database(#[from] jf_db::Error),
 }
 
 impl RemotePlaybackError {
@@ -83,6 +89,7 @@ impl From<RemotePlaybackError> for ApiError {
             RemotePlaybackError::NoAddress | RemotePlaybackError::Settings(_) => {
                 StatusCode::SERVICE_UNAVAILABLE
             }
+            RemotePlaybackError::Database(_) => StatusCode::INTERNAL_SERVER_ERROR,
         };
         tracing::warn!(%error, "a rustpiped video cannot be played");
         Self::Exception(status)
@@ -101,11 +108,13 @@ struct Kept {
     playlist: Arc<Playlist>,
 }
 
-/// A video's master playlist and its address (without `maxHeight`).
+/// A video's master playlist and its address (without `maxHeight`),
+/// and its subtitles (from its detail).
 #[derive(Debug)]
 pub struct Playlist {
     address: Url,
     master: HlsMaster,
+    subtitles: Vec<RemoteSubtitle>,
 }
 
 impl RemotePlaylists {
@@ -187,6 +196,14 @@ pub fn video_of(item: &Item) -> Option<VideoId> {
     (!id.is_empty() && !id.contains('/')).then(|| VideoId::new(id.to_owned()))
 }
 
+/// The user whose rustpiped library `item` is in.
+#[must_use]
+pub fn owner_of(item: &Item) -> Option<Uuid> {
+    let rest = item.path.as_deref()?.strip_prefix("rustpiped://")?;
+    let (owner, _) = rest.split_once('/')?;
+    Uuid::parse_str(owner).ok()
+}
+
 /// `item`'s master playlist, read lately or now; None when `item` is
 /// not rustpiped's.
 ///
@@ -213,9 +230,20 @@ pub async fn playlist(
         let message = "the playlist has no variant".to_owned();
         return Err(RustpipedError::InvalidAnswer(message).into());
     }
+    // Subtitles are a bonus: playback goes on without them.
+    let subtitles = match remote_detail::detail(state, item).await {
+        Ok(detail) => detail
+            .map(|detail| detail.subtitles.clone())
+            .unwrap_or_default(),
+        Err(error) => {
+            tracing::warn!(%error, "no subtitles for a rustpiped video");
+            Vec::new()
+        }
+    };
     let playlist = Arc::new(Playlist {
         address: url,
         master,
+        subtitles,
     });
     state.remote_playlists.put(&video, Arc::clone(&playlist));
     Ok(Some(playlist))
@@ -236,6 +264,23 @@ impl Playlist {
         source.path = Some(address.to_string());
         source.container = Some("hls".to_owned());
         self.describe(source, variant, false);
+        // External WebVTT tracks, which the subtitle routes fetch; the
+        // transcoder gets none (it cannot burn in an address).
+        for (index, subtitle) in (2..).zip(&self.subtitles) {
+            let mut stream = MediaStream::new(index, MediaStreamType::Subtitle);
+            stream.codec = Some("webvtt".to_owned());
+            stream.is_external = true;
+            stream.path = Some(subtitle.url.clone());
+            stream.language.clone_from(&subtitle.code);
+            stream.title = subtitle.name.clone().map(|name| {
+                if subtitle.auto_generated {
+                    format!("{name} (auto-generated)")
+                } else {
+                    name
+                }
+            });
+            source.streams.push(stream);
+        }
         // Clients send the playlist to their own player; it changes
         // variant as it goes.
         source.supports_direct_stream = false;
@@ -348,7 +393,11 @@ mod tests {
             #EXT-X-STREAM-INF:BANDWIDTH=2500000,RESOLUTION=1280x720,CODECS=\"avc1.64001f,mp4a.40.2\",AUDIO=\"a\"\n\
             720.m3u8\n";
         let master = HlsMaster::parse(text, &address).expect("parses");
-        Playlist { address, master }
+        Playlist {
+            address,
+            master,
+            subtitles: Vec::new(),
+        }
     }
 
     #[test]

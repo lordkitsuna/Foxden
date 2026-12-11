@@ -212,6 +212,9 @@ async fn readable_track(
     let target = match CacheTarget::of(source, stream) {
         Some(target) => target,
         None => match stream.path.as_deref().filter(|_| stream.is_external) {
+            Some(path) if path.starts_with("http://") || path.starts_with("https://") => {
+                return remote_track(state, path).await;
+            }
             Some(path) => return sidecar_file(path).await,
             None => return Err(ApiError::Internal("the source has no path".to_owned())),
         },
@@ -238,6 +241,42 @@ async fn readable_track(
         .await
         .map_err(|error| ApiError::Internal(error.to_string()))?;
     Ok((bytes, format.format().to_owned()))
+}
+
+/// A remote WebVTT track (a rustpiped video's, P20.9e), fetched as
+/// asked for: its address does not last.
+async fn remote_track(state: &AppState, address: &str) -> Result<(Vec<u8>, String), ApiError> {
+    const MAX_BYTES: usize = 8 * 1024 * 1024;
+    let failed = |error: &dyn std::fmt::Display| {
+        tracing::warn!(%error, "a remote subtitle track cannot be fetched");
+        ApiError::Exception(StatusCode::BAD_GATEWAY)
+    };
+    let response = state
+        .rustpiped_http
+        .get(address)
+        .send()
+        .await
+        .map_err(|error| failed(&error.without_url()))?;
+    if response.status() == reqwest::StatusCode::NOT_FOUND {
+        return Err(ApiError::Exception(StatusCode::NOT_FOUND));
+    }
+    let response = response
+        .error_for_status()
+        .map_err(|error| failed(&error.without_url()))?;
+    if response
+        .content_length()
+        .is_some_and(|length| length > MAX_BYTES as u64)
+    {
+        return Err(failed(&"larger than 8 MiB"));
+    }
+    let bytes = response
+        .bytes()
+        .await
+        .map_err(|error| failed(&error.without_url()))?;
+    if bytes.len() > MAX_BYTES {
+        return Err(failed(&"larger than 8 MiB"));
+    }
+    Ok((bytes.to_vec(), "vtt".to_owned()))
 }
 
 /// A sidecar file read as `GetReadableFile` and `GetSubtitleStream` read

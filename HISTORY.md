@@ -6026,3 +6026,22 @@ commit hashes here; `git log --oneline` has them.
   video. ffmpeg's reading of a video-only fMP4 variant plus an audio
   playlist checked by hand.
 
+## P20.9e: rustpiped video detail
+
+- jf-api `remote_detail`: opening a rustpiped episode (`GET
+  /Items/{id}`) reads `/x/streams/youtube/{id}` with the owner's key
+  (kept 30 minutes, `AppState::remote_details`), waiting 2 seconds at
+  most and finishing in the background otherwise. The HTML description
+  becomes the overview as text (unless locked); the chapters are saved
+  with their picture addresses, which the chapter image route fetches
+  through the remote image cache, and the chapter image refresh skips
+  these items. The sync's short description now only fills an empty
+  overview.
+- Subtitles stay unstored: `remote_playback` appends them at play time
+  as external `webvtt` streams (index 2 on) with rustpiped's address;
+  the subtitle routes fetch such tracks (8 MiB at most). The transcoder
+  gets none, so they cannot be burnt in.
+- Test against the fake rustpiped: description, chapters and a chapter
+  picture on opening, a subtitle track delivered through this server,
+  the full description kept through a sync.
+
