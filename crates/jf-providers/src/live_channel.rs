@@ -1,0 +1,36 @@
+//! `LiveChannel`: a followed channel that is live now (`/x/live`).
+
+use chrono::DateTime;
+use chrono::Utc;
+use serde::Deserialize;
+
+use crate::RemoteService;
+use crate::wire_values;
+
+/// A channel broadcasting now. Twitch only until rustpiped's
+/// `youtubeLive` part ships.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LiveChannel {
+    pub service: RemoteService,
+    /// The channel id (`RemoteChannel::id`).
+    pub id: String,
+    /// The Twitch login, which the live playlist takes.
+    #[serde(default)]
+    pub login: Option<String>,
+    /// The channel's name.
+    pub name: String,
+    /// The broadcast's title.
+    pub title: String,
+    #[serde(default, deserialize_with = "wire_values::count_unless_negative")]
+    pub viewers: Option<u64>,
+    #[serde(
+        default,
+        rename = "startedMs",
+        deserialize_with = "wire_values::time_unless_unset"
+    )]
+    pub started: Option<DateTime<Utc>>,
+    /// Planned: the feed item of the current broadcast.
+    #[serde(default)]
+    pub item_id: Option<String>,
+}

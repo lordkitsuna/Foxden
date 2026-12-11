@@ -1,0 +1,375 @@
+//! `RustpipedClient`: one user's view of a rustpiped instance (ADR 0010),
+//! through the parts of its API meant for a media server.
+//!
+//! Every request carries the user's API key (`Authorization: Key ...`).
+//! Answers are JSON; errors are `{error, message, reason?}` and are told
+//! apart by status alone, as rustpiped's guide asks.
+
+use std::error::Error;
+use std::fmt;
+use std::time::Duration;
+
+use reqwest::Client;
+use reqwest::Response;
+use reqwest::StatusCode;
+use reqwest::Url;
+use reqwest::header;
+use reqwest::header::HeaderMap;
+use reqwest::header::HeaderValue;
+use serde::Deserialize;
+use serde::de::DeserializeOwned;
+
+use crate::FeedPage;
+use crate::FeedStart;
+use crate::LiveChannel;
+use crate::MAX_FEED_PAGE;
+use crate::RemoteChannel;
+use crate::RustpipedError;
+use crate::TwitchLogin;
+use crate::VideoDetail;
+use crate::VideoId;
+
+/// How long one request may take. Detail requests reach YouTube.
+const TIMEOUT: Duration = Duration::from_secs(30);
+
+/// The wait when a 429 carries no usable `Retry-After`.
+const DEFAULT_RETRY_AFTER: Duration = Duration::from_secs(60);
+
+/// The largest answer read; a feed page of 200 items is far below.
+const MAX_ANSWER_BYTES: usize = 16 * 1024 * 1024;
+
+/// A user's rustpiped API key. Its `Debug` hides it.
+#[derive(Clone, PartialEq, Eq)]
+pub struct RustpipedKey(String);
+
+impl RustpipedKey {
+    #[must_use]
+    pub const fn new(key: String) -> Self {
+        Self(key)
+    }
+
+    /// The key itself, for storing.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Debug for RustpipedKey {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("RustpipedKey(..)")
+    }
+}
+
+/// What `GET /config` says about the instance.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Deserialize)]
+pub struct RustpipedConfig {
+    /// The optional parts this instance has (`itemFlags`,
+    /// `channelMeta`, `twitchArtwork`, `youtubeLive`, ...).
+    #[serde(default)]
+    pub extensions: Vec<String>,
+}
+
+impl RustpipedConfig {
+    /// Whether the instance has shipped the part named `name`.
+    #[must_use]
+    pub fn has_extension(&self, name: &str) -> bool {
+        self.extensions.iter().any(|extension| extension == name)
+    }
+}
+
+/// The body of every rustpiped error.
+#[derive(Debug, Default, Deserialize)]
+struct ErrorBody {
+    #[serde(default)]
+    message: Option<String>,
+    #[serde(default)]
+    error: Option<String>,
+    #[serde(default)]
+    reason: Option<String>,
+}
+
+/// `/x/live`'s answer.
+#[derive(Debug, Deserialize)]
+struct LiveList {
+    items: Vec<LiveChannel>,
+}
+
+/// One user's client for one rustpiped instance.
+#[derive(Clone)]
+pub struct RustpipedClient {
+    client: Client,
+    base: Url,
+    authorization: HeaderValue,
+}
+
+impl fmt::Debug for RustpipedClient {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("RustpipedClient")
+            .field("base", &self.base.as_str())
+            .finish_non_exhaustive()
+    }
+}
+
+impl RustpipedClient {
+    /// The HTTP client every `RustpipedClient` shares (one connection
+    /// pool for all linked users).
+    ///
+    /// # Errors
+    /// The HTTP client cannot be built.
+    pub fn http_client(user_agent: &str) -> Result<Client, RustpipedError> {
+        // reqwest's rustls needs a process-wide provider: ring, as sqlx
+        // uses. Already installed is fine.
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        Client::builder()
+            .user_agent(user_agent)
+            .timeout(TIMEOUT)
+            .build()
+            .map_err(|error| RustpipedError::Network(error_chain(&error)))
+    }
+
+    /// A client for the instance at `base_url` (such as
+    /// `https://tube.example.org`), acting as the owner of `key`, over
+    /// `client` (from `http_client`).
+    ///
+    /// # Errors
+    /// `InvalidAddress`: not an http(s) URL, one carrying a user name or
+    /// password, or a key that cannot be a header.
+    pub fn try_new(
+        client: &Client,
+        base_url: &str,
+        key: &RustpipedKey,
+    ) -> Result<Self, RustpipedError> {
+        let mut base = Url::parse(base_url)
+            .map_err(|error| RustpipedError::InvalidAddress(error.to_string()))?;
+        if !matches!(base.scheme(), "http" | "https") {
+            return Err(RustpipedError::InvalidAddress(
+                "the address is not http(s)".to_owned(),
+            ));
+        }
+        if !base.username().is_empty() || base.password().is_some() {
+            return Err(RustpipedError::InvalidAddress(
+                "the address carries a user name or password".to_owned(),
+            ));
+        }
+        // Paths join below the base, also when it has a path of its own.
+        if !base.path().ends_with('/') {
+            base.set_path(&format!("{}/", base.path()));
+        }
+        let mut authorization = HeaderValue::from_str(&format!("Key {}", key.as_str()))
+            .map_err(|_| RustpipedError::InvalidAddress("the API key is not text".to_owned()))?;
+        authorization.set_sensitive(true);
+        Ok(Self {
+            client: client.clone(),
+            base,
+            authorization,
+        })
+    }
+
+    /// `GET /config`: the instance's optional parts.
+    ///
+    /// # Errors
+    /// See `RustpipedError`.
+    pub async fn config(&self) -> Result<RustpipedConfig, RustpipedError> {
+        self.get("config", &[]).await
+    }
+
+    /// `GET /x/subscriptions`: the user's channels.
+    ///
+    /// # Errors
+    /// See `RustpipedError`; `Unauthorized` for a bad key.
+    pub async fn subscriptions(&self) -> Result<Vec<RemoteChannel>, RustpipedError> {
+        self.get("x/subscriptions", &[]).await
+    }
+
+    /// `GET /x/feed`: up to `limit` items (at most `MAX_FEED_PAGE`) from
+    /// `start` on.
+    ///
+    /// # Errors
+    /// See `RustpipedError`; `BadRequest` for a refused cursor.
+    pub async fn feed_page(
+        &self,
+        start: &FeedStart,
+        limit: u32,
+    ) -> Result<FeedPage, RustpipedError> {
+        let limit = limit.clamp(1, MAX_FEED_PAGE).to_string();
+        let position = match start {
+            FeedStart::Since(time) => ("since", time.timestamp_millis().to_string()),
+            FeedStart::After(cursor) => ("cursor", cursor.as_str().to_owned()),
+        };
+        let query = [position, ("limit", limit)];
+        self.get("x/feed", &query).await
+    }
+
+    /// `GET /x/live`: the user's channels live now, busiest first.
+    ///
+    /// # Errors
+    /// See `RustpipedError`.
+    pub async fn live(&self) -> Result<Vec<LiveChannel>, RustpipedError> {
+        let list: LiveList = self.get("x/live", &[]).await?;
+        Ok(list.items)
+    }
+
+    /// `GET /x/streams/youtube/{id}`: a video's description, chapters
+    /// and subtitles, fetched fresh from YouTube (for an opened item,
+    /// not for syncing).
+    ///
+    /// # Errors
+    /// See `RustpipedError`; `Unplayable` or `NotFound` mark the item.
+    pub async fn video_detail(&self, video: &VideoId) -> Result<VideoDetail, RustpipedError> {
+        let path = format!("x/streams/youtube/{}", path_segment(video.as_str())?);
+        self.get(&path, &[]).await
+    }
+
+    /// The HLS playlist of a YouTube video (or live stream), at most
+    /// `max_height` tall when given. It needs no key; build it at play
+    /// time, never store it.
+    ///
+    /// # Errors
+    /// `InvalidAddress`: the id cannot be a path segment.
+    pub fn video_playlist(
+        &self,
+        video: &VideoId,
+        max_height: Option<u32>,
+    ) -> Result<Url, RustpipedError> {
+        let mut url = self.url(&format!("x/hls/{}.m3u8", path_segment(video.as_str())?))?;
+        if let Some(height) = max_height {
+            url.query_pairs_mut()
+                .append_pair("maxHeight", &height.to_string());
+        }
+        Ok(url)
+    }
+
+    /// The HLS playlist of a Twitch channel's live broadcast.
+    ///
+    /// # Errors
+    /// `InvalidAddress`: the login cannot be a path segment.
+    pub fn twitch_live_playlist(&self, login: &TwitchLogin) -> Result<Url, RustpipedError> {
+        self.url(&format!(
+            "x/hls/twitch/{}.m3u8",
+            path_segment(login.as_str())?
+        ))
+    }
+
+    fn url(&self, path: &str) -> Result<Url, RustpipedError> {
+        self.base
+            .join(path)
+            .map_err(|error| RustpipedError::InvalidAddress(format!("{path}: {error}")))
+    }
+
+    async fn get<T: DeserializeOwned>(
+        &self,
+        path: &str,
+        query: &[(&str, String)],
+    ) -> Result<T, RustpipedError> {
+        let mut url = self.url(path)?;
+        if !query.is_empty() {
+            let mut pairs = url.query_pairs_mut();
+            for (name, value) in query {
+                pairs.append_pair(name, value);
+            }
+        }
+        let mut response = self
+            .client
+            .get(url)
+            .header(header::AUTHORIZATION, self.authorization.clone())
+            .header(header::ACCEPT, "application/json")
+            .send()
+            .await
+            .map_err(|error| RustpipedError::Network(error_chain(&error.without_url())))?;
+        let status = response.status();
+        let retry_after = retry_after(response.headers());
+        let body = read_body(&mut response).await?;
+        if status.is_success() {
+            return serde_json::from_slice(&body)
+                .map_err(|error| RustpipedError::InvalidAnswer(format!("{path}: {error}")));
+        }
+        Err(error_for(status, &body, retry_after))
+    }
+}
+
+/// The answer's body, up to `MAX_ANSWER_BYTES`.
+async fn read_body(response: &mut Response) -> Result<Vec<u8>, RustpipedError> {
+    let too_large =
+        || RustpipedError::InvalidAnswer(format!("larger than {MAX_ANSWER_BYTES} bytes"));
+    let announced = response.content_length().unwrap_or(0);
+    if usize::try_from(announced).map_or(true, |announced| announced > MAX_ANSWER_BYTES) {
+        return Err(too_large());
+    }
+    let mut body = Vec::new();
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .map_err(|error| RustpipedError::Network(error_chain(&error.without_url())))?
+    {
+        if body.len() + chunk.len() > MAX_ANSWER_BYTES {
+            return Err(too_large());
+        }
+        body.extend_from_slice(&chunk);
+    }
+    Ok(body)
+}
+
+/// An error and its causes ("error sending request: connection
+/// refused"), as reqwest's own message leaves them out.
+fn error_chain(error: &dyn Error) -> String {
+    let mut text = error.to_string();
+    let mut source = error.source();
+    while let Some(cause) = source {
+        text = format!("{text}: {cause}");
+        source = cause.source();
+    }
+    text
+}
+
+/// `value` as one path segment: `/`, `?`, `#` and `%` are encoded, and
+/// ids that are empty or all dots (which a URL reads as `.` or `..`)
+/// are refused.
+fn path_segment(value: &str) -> Result<String, RustpipedError> {
+    if value.bytes().all(|byte| byte == b'.') {
+        return Err(RustpipedError::InvalidAddress(format!(
+            "not an id: {value:?}"
+        )));
+    }
+    let mut segment = String::with_capacity(value.len());
+    for byte in value.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~' | b'@') {
+            segment.push(char::from(byte));
+        } else {
+            segment.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    Ok(segment)
+}
+
+/// `Retry-After` in seconds (rustpiped sends no dates).
+fn retry_after(headers: &HeaderMap) -> Option<Duration> {
+    let value = headers.get(header::RETRY_AFTER)?.to_str().ok()?;
+    let seconds: u64 = value.trim().parse().ok()?;
+    Some(Duration::from_secs(seconds))
+}
+
+/// The error for a failed status, with rustpiped's message.
+fn error_for(status: StatusCode, body: &[u8], retry_after: Option<Duration>) -> RustpipedError {
+    let parsed: ErrorBody = serde_json::from_slice(body).unwrap_or_default();
+    let message = parsed
+        .message
+        .or(parsed.error)
+        .unwrap_or_else(|| status.to_string());
+    let reason = parsed.reason;
+    match status {
+        StatusCode::BAD_REQUEST => RustpipedError::BadRequest { message },
+        StatusCode::UNAUTHORIZED => RustpipedError::Unauthorized,
+        StatusCode::NOT_FOUND => RustpipedError::NotFound { message, reason },
+        StatusCode::TOO_MANY_REQUESTS => RustpipedError::RateLimited {
+            retry_after: retry_after.unwrap_or(DEFAULT_RETRY_AFTER),
+        },
+        StatusCode::FORBIDDEN | StatusCode::INTERNAL_SERVER_ERROR => {
+            RustpipedError::Unplayable { message, reason }
+        }
+        StatusCode::BAD_GATEWAY => RustpipedError::UpstreamFailed { message },
+        StatusCode::SERVICE_UNAVAILABLE => RustpipedError::Unavailable { message, reason },
+        _ => RustpipedError::InvalidAnswer(format!("{status}: {message}")),
+    }
+}

@@ -1,10 +1,40 @@
 //! Metadata refresh pipeline, MetadataProvider trait, editor overrides (L3).
 
+mod feed_page;
+mod live_channel;
 mod metadata_providers;
+mod remote_channel;
 mod remote_image_fetcher;
+mod remote_item;
+mod remote_service;
+mod rustpiped_client;
+mod rustpiped_error;
+mod twitch_login;
+mod video_detail;
+mod video_id;
+mod wire_values;
 
+pub use feed_page::FeedCursor;
+pub use feed_page::FeedPage;
+pub use feed_page::FeedStart;
+pub use feed_page::MAX_FEED_PAGE;
+pub use live_channel::LiveChannel;
 pub use metadata_providers::ExternalId;
 pub use metadata_providers::MetadataProviders;
+pub use remote_channel::RemoteChannel;
 pub use remote_image_fetcher::FetchError;
 pub use remote_image_fetcher::FetchedImage;
 pub use remote_image_fetcher::RemoteImageFetcher;
+pub use remote_item::RemoteItem;
+pub use remote_item::RemoteItemKind;
+pub use remote_item::RemoteThumbnail;
+pub use remote_service::RemoteService;
+pub use rustpiped_client::RustpipedClient;
+pub use rustpiped_client::RustpipedConfig;
+pub use rustpiped_client::RustpipedKey;
+pub use rustpiped_error::RustpipedError;
+pub use twitch_login::TwitchLogin;
+pub use video_detail::RemoteChapter;
+pub use video_detail::RemoteSubtitle;
+pub use video_detail::VideoDetail;
+pub use video_id::VideoId;

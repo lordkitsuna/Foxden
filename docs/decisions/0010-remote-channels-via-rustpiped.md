@@ -94,3 +94,33 @@ and VODs in 3–4. Facts that shape our side:
   placeholders, proxied, plus a ready 640x360 `thumbnail`.
 - **Twitch VODs:** `expiresAt` comes from the creation date plus the
   channel's retention; muted segments only if cheap to get.
+
+## Notes
+
+- 2026-12-11: rustpiped's integration guide (2026-12-10) fixes the
+  contract. Available: API keys (`Authorization: Key`), 30 requests/s
+  per key, `/x/subscriptions`, `/x/feed` (`since`, `cursor`, `limit` up
+  to 200, `channels`), `/x/live` (Twitch), `/x/streams/{service}/{id}`,
+  `/x/hls/...` playlists that need no key, `/x/history`. Item key:
+  `service` + `channelId` + `id` (Twitch broadcast ids are unique only
+  per channel). Planned, additive, announced in `GET /config`
+  `extensions`: `itemFlags` (A: `membersOnly`/`ageRestricted`, a
+  `reason` on playback errors), `channelMeta` (B: banner,
+  description), `twitchArtwork` (C: a fixed `thumbnails` size list
+  instead of the template, `vod`/`ended` kinds, the batch lookup
+  `GET /x/feed/items`), `youtubeLive` (D). Unknown kinds are kept and
+  not playable.
+- 2026-12-11: the guide corrects two statements above. A 500 means
+  the item exists but cannot be played (age-restricted, private): show
+  rustpiped's `message`, do not retry; 502 and 503 are the ones to
+  retry, 429 after `Retry-After`. A fetched master playlist is good
+  for at least 2 hours (not 6): fetch it again for longer sessions or
+  after a long pause. Errors are told apart by status, never by the
+  `error` field. Twitch playback routes take the channel's login,
+  which can change; channels are kept by the numeric id. Twitch items
+  have no `uploaded`: they are dated by `startedMs`. Fields of parts
+  not shipped are `null`, so every reader tolerates `null`.
+- 2026-12-11: presentation. Each linked user gets a TV-shows library:
+  a channel is a series, a season per year, an item an episode dated
+  by `uploaded`, so every Jellyfin client shows Next Up, Continue
+  Watching and Latest for it unchanged. Sub-steps: PLAN P20.9a–h.

@@ -1896,14 +1896,31 @@ unchanged. Order by measured benefit; plan each as sub-steps when reached.
   stop polling full lists.
 - P20.8 `docs/rs-openapi.json` generated from the `/rs/` route tables.
 - P20.9 Remote channels (ADR 0010): a library of the user's YouTube and
-  Twitch subscriptions through rustpiped. The steps, each planned in
-  detail when reached:
-  - per-user account linking (API key);
-  - channel folders and video items, synced from `/x/feed`;
-  - playback through rustpiped HLS, resolved at play time;
-  - live status;
-  - optional history sync.
-  It depends on the rustpiped extensions listed in the ADR.
+  Twitch subscriptions through rustpiped (its API guide, 2026-12-10:
+  keys, subscriptions, feed, live list, detail, HLS and history are
+  available; parts A–D are announced in `/config` `extensions`).
+  - P20.9a jf-providers `RustpipedClient`: `/config`, `/x/subscriptions`,
+    `/x/feed` paging, `/x/live`, `/x/streams`, errors (401, 429 with
+    `Retry-After`, 5xx), against a fake rustpiped in tests.
+  - P20.9b Linking: the rustpiped address (server setting), a per-user
+    API key checked against `/x/subscriptions`, a settings page, and a
+    per-user TV-shows library only that user can open.
+  - P20.9c Sync (scheduled task): channels as series (name, avatar,
+    banner, description), items as episodes in a season per year,
+    dated by `uploaded` (YouTube) or `startedMs` (Twitch); the stored cursor; subscription changes;
+    Shorts, upcoming and members-only hidden by default (per library).
+  - P20.9d Playback: an HTTP media source built at play time
+    (`/x/hls/{id}.m3u8`, `maxHeight` from the user's limits), direct
+    play for clients that take HLS, ffmpeg from the URL otherwise;
+    rustpiped's error message shown on failure.
+  - P20.9e Detail: description, chapters and WebVTT subtitles from
+    `/x/streams` when an item is opened.
+  - P20.9f Live: Twitch (and later YouTube) broadcasts while live, the
+    live list every 2 minutes, finished broadcasts.
+  - P20.9g Optional per-user watch-state sync with `/x/history`.
+  - P20.9h The planned parts as rustpiped ships them: flags (A,
+    age-restricted as a parental rating), channel art (B), Twitch
+    artwork, VODs and the batch lookup (C), YouTube live (D).
 
 ## 6. Estimates (for scheduling only)
 Server: about 258K lines of non-test C# in 10.11.11; the web client is about

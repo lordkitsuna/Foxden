@@ -5891,3 +5891,39 @@ commit hashes here; `git log --oneline` has them.
   segments are cheap; ffmpeg runs cannot be mixed) and would hold
   gigabytes per title for a second viewer with the exact same profile.
   Dropped by the user.
+
+## P20.9a: the rustpiped client
+
+- rustpiped's integration guide for media servers (2026-12-10) fixes the
+  contract; ADR 0010 notes what it says, corrects two earlier
+  statements (500 is unplayable, not retried; playlists last 2 h), and
+  records the presentation chosen (a TV-shows library per linked user:
+  channels as series, a season per year, items as episodes). PLAN
+  P20.9 split into a–h.
+- jf-providers `RustpipedClient`: `http_client` (one connection pool for
+  every linked user), `try_new` with the address (http(s), no
+  credentials in it) and a `RustpipedKey` (its `Debug` hides it; the
+  header is built once and marked sensitive). Calls: `config`
+  (`extensions`), `subscriptions`, `feed_page` (`FeedStart::Since` or
+  `After(FeedCursor)`, limit clamped to `MAX_FEED_PAGE`), `live`,
+  `video_detail(VideoId)`, and the playlist URLs `video_playlist`
+  (`maxHeight`) and `twitch_live_playlist(TwitchLogin)`. Ids are
+  percent-encoded as one path segment; empty and all-dot ids are
+  refused. Answers are read up to 16 MiB.
+- Types: `RemoteChannel`, `RemoteItem` (`RemoteItemKind` keeps unknown
+  kinds), `LiveChannel`, `VideoDetail` with `RemoteChapter` and
+  `RemoteSubtitle`, `RemoteService`. `wire_values` reads every field
+  `null`-tolerantly (the guide promises `null` for unshipped parts) and
+  maps -1 durations, counts and times to `None`, so one odd value never
+  fails a feed page.
+- `RustpipedError` by status, as the guide asks: 400 `BadRequest`, 401
+  `Unauthorized`, 404 `NotFound`, 429 `RateLimited` (`Retry-After`, else
+  a minute), 500 and the planned 403 `Unplayable`, 502
+  `UpstreamFailed`, 503 `Unavailable`, carrying `message` and the
+  planned `reason`; `Network` (with its causes), `InvalidAnswer` and
+  `InvalidAddress` for the rest. `is_temporary` for retries: only
+  429, 502, 503 and the network.
+- Tests against a fake rustpiped (axum, mounted below a path): the key
+  header, paging with the cursor, a Twitch item in the guide's shape
+  with explicit nulls, unknown kinds and services, every error, path
+  escapes, playlist URLs, the key and credentials kept out of text.

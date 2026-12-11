@@ -942,10 +942,14 @@ API reads request bodies up to Kestrel's 30 000 000 bytes, and
 P20.2 adds entity tags to images (`If-None-Match` → 304); P20.3 and
 P20.4 were already done (P15.6c, P11.1).
 P20.5 (segment reuse) was dropped: little gain for gigabytes of disk.
-Next: the user decides the rest of Phase 20 (P20.6 DASH, P20.7
-`/rs/Sync`, P20.8 `/rs/` OpenAPI, P20.9 remote channels), whose
-benefits were questioned at P20.5.
-Optional LDAP/OIDC/SSO sign-in follows P19.2. The oxideav-aac encoder improvements run in a separate session
+P20.9 (remote channels through rustpiped) is under way, against
+rustpiped's integration guide: P20.9a, the rustpiped client in
+jf-providers, is done.
+Next: P20.9b, linking (the rustpiped address, per-user API keys, a
+settings page, a per-user TV-shows library). Still open with the user:
+the recommendation to drop P20.6 (DASH), defer P20.7 (`/rs/Sync`, no
+client polls) and build P20.8 (`/rs/` OpenAPI).
+The oxideav-aac encoder improvements run in a separate session
 (handoff in `.agent-tmp/`); this one only moves off the pinned commit
 once upstream releases.
 Phase 17 is done. P17.7e encodes
