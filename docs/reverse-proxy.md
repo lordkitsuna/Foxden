@@ -102,6 +102,8 @@ ExecStart=/usr/local/bin/jf-server \
     --unix-socket-permissions 660 \
     --bind 127.0.0.1:8096
 Restart=on-failure
+# Until PostgreSQL is up (docs/postgresql.md).
+RestartSec=5s
 
 # Hardening. The server writes only its own directories (and, if set
 # up to, artwork, NFO files or subtitles next to the media: add those

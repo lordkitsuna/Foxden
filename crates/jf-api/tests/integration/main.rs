@@ -20,6 +20,7 @@ mod discovery_routes;
 mod display_preferences_routes;
 mod environment_routes;
 mod filters_routes;
+mod health_check;
 mod hls_routes;
 mod hls_segments;
 mod hls_transcodes;

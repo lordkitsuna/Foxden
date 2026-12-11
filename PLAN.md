@@ -1870,10 +1870,12 @@ unchanged. Order by measured benefit; plan each as sub-steps when reached.
   - P20.1a nginx over the Unix socket (the recommended setup), with
     HTTP/3, TLS, compression, workers and system settings; nginx over
     TCP (`docs/reverse-proxy.md`).
-  - P20.1b Traefik over TCP (keepalive, streaming, forwarded headers,
-    WebSocket upgrade, HTTP/3).
-  - P20.1c The PostgreSQL side: a container setup, backups/restore and
-    major-version upgrades.
+  - P20.1b Traefik: dropped (user decision 2026-12-10). It cannot
+    reach a Unix socket, its 60 s read timeout cuts slow uploads, and
+    its WebSocket works over HTTP/1.1 only; nginx covers the need.
+  - P20.1c The PostgreSQL side (`docs/postgresql.md`): host and
+    container setups, tuning, backups/restore and major-version
+    upgrades; `/health` follows the database, as Jellyfin's does.
 - P20.2 Caching: strong `ETag` + `Cache-Control` on images, static web files
   and immutable segments; `If-None-Match` / `If-Modified-Since` → 304.
 - P20.3 Response compression: Brotli and zstd for JSON and text, negotiated

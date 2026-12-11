@@ -5824,3 +5824,44 @@ commit hashes here; `git log --oneline` has them.
   transcoding), notes for OpenSSL before 3.5, distribution Brotli
   packages, certificate reloads, and nginx over TCP across hosts.
 - PLAN P20.1 split into a (nginx), b (Traefik), c (PostgreSQL).
+
+## P20.1c: the PostgreSQL guide; `/health` follows the database
+
+- P20.1b (Traefik) dropped by the user: no Unix-socket upstream, a 60 s
+  read timeout that cuts slow uploads, WebSockets over HTTP/1.1 only.
+- docs/postgresql.md: what the server needs (PostgreSQL 19, `pg_trgm`
+  as a trusted extension, a role that only owns its database),
+  `DATABASE_URL` over a socket (`?host=` with sqlx), host installs with
+  peer authentication, the official image (the volume at
+  `/var/lib/postgresql` since 18, socket shared with the host), tuning
+  starting points, the server's own backups vs `pg_dump`, restore,
+  minor and major upgrades.
+- Tested with `postgres:19` in Podman: the container setup, the server
+  over the shared socket as a non-superuser owner, a dump taken while
+  the server ran and restored with `pg_restore -j` (library, played
+  state and tokens intact), a PostgreSQL restart under the running
+  server, the container upgrade steps (`pg_dumpall` from a separate
+  container over the shared socket, restored into a fresh volume) with
+  19 standing in for 20. Not tested: peer authentication on a host, a
+  real major upgrade.
+- Found by the tests:
+  - The official image trusts every connection on its socket. Shared
+    with the host, any local user could connect as any role:
+    `POSTGRES_INITDB_ARGS=--auth-local=scram-sha-256
+    --auth-host=scram-sha-256` closes it, and initialization still
+    works.
+  - `pg_restore --jobs` cannot read standard input.
+  - With passwords on the socket, `docker compose exec` commands need
+    `PGPASSWORD` from the secret file.
+  - A `pg_dumpall` restore sets the superuser's password to the old
+    cluster's; with a different password file psql's next `\connect`
+    fails and the restore stops partway. Keep the same file.
+  - The image's socket answers during first-start setup; a TCP
+    `pg_isready` waits for the real server.
+  - `/health` said `Healthy` with the database gone, while every API
+    call failed. Jellyfin's checks the database
+    (`DbContextFactoryHealthCheck`): ours now takes a pooled connection
+    (`Database::check_connection`, which sqlx pings) and answers 503
+    `Unhealthy`, with ASP.NET's no-cache headers, tested by closing the
+    pool. A pool busy past its acquire timeout counts as healthy, so
+    load does not get the server restarted.

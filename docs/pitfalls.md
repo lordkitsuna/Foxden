@@ -19,6 +19,14 @@ details belong in `docs/wire-format.md`, decisions in `docs/decisions/`.
   otherwise; `jf_api::api_router` sets Kestrel's 30 000 000 bytes
   (`DefaultBodyLimit`), which Jellyfin keeps (base64 image uploads).
   A handler that reads a raw `Body` applies its own cap.
+- `/health` takes a pooled connection (`Database::check_connection`),
+  as Jellyfin's `DbContextFactoryHealthCheck` connects: 503 `Unhealthy`
+  when it cannot, but a pool busy past its timeout counts as healthy.
+  It is mounted in `api_router`, not `router_from`, because it needs
+  the state.
+- The official `postgres` image trusts every connection on its Unix
+  socket; sharing that socket with the host needs
+  `--auth-local=scram-sha-256` at initdb (docs/postgresql.md).
 - nginx: a `proxy_set_header` or `add_header` inside a location drops
   every one inherited from the server block. Test proxy configs by the
   headers the server receives, not only by status codes

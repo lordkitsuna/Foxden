@@ -76,6 +76,22 @@ impl Database {
         &self.pool
     }
 
+    /// Whether the database answers (Jellyfin's health check,
+    /// `CanConnectAsync`): a connection from the pool, which sqlx pings
+    /// when it reuses one, within the acquire timeout. A pool whose
+    /// connections all stay busy past that timeout counts as answering:
+    /// the database is working, and restarting the server would not help.
+    ///
+    /// # Errors
+    /// No connection can be had: the database is down or refuses, or the
+    /// pool is closed.
+    pub async fn check_connection(&self) -> Result<(), Error> {
+        match self.pool.acquire().await {
+            Ok(_) | Err(sqlx::Error::PoolTimedOut) => Ok(()),
+            Err(error) => Err(error.into()),
+        }
+    }
+
     /// A consistent read of every table, for a backup.
     ///
     /// # Errors

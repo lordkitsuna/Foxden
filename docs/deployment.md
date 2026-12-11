@@ -52,3 +52,8 @@ the server logs a warning once: add that proxy to `KnownProxies`.
 `docs/reverse-proxy.md`: nginx over the Unix socket (the recommended
 setup), with HTTP/3, TLS, compression, the system settings around it,
 and nginx over TCP.
+
+## Database
+
+`docs/postgresql.md`: PostgreSQL 19 on the host or in a container,
+tuning, backups and restore, and upgrades.

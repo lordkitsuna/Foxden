@@ -4,6 +4,8 @@ use std::collections::HashMap;
 
 use axum::Router;
 use axum::extract::DefaultBodyLimit;
+use axum::extract::State;
+use axum::http::StatusCode;
 use axum::http::header;
 use axum::response::IntoResponse;
 use axum::routing;
@@ -249,6 +251,7 @@ pub fn rs_routes() -> impl Iterator<Item = &'static ApiRoute> {
 /// The API routes with their state.
 pub fn api_router(state: AppState) -> Router {
     router_from(api_routes().chain(hidden_routes()).chain(rs_routes()))
+        .route("/health", routing::get(health))
         .layer(DefaultBodyLimit::max(MAX_REQUEST_BODY))
         .with_state(state)
 }
@@ -259,7 +262,7 @@ pub fn api_router(state: AppState) -> Router {
 /// their own (client logs) keep it.
 const MAX_REQUEST_BODY: usize = 30_000_000;
 
-/// `/health` plus `routes` (several methods on one path are merged). Rows
+/// `routes` (several methods on one path are merged). Rows
 /// whose paths differ only in parameter names (Jellyfin's
 /// `.../RemoteSearch/Subtitles/{language}` for GET and `{subtitleId}` for
 /// POST) are mounted under the first row's names, as the router allows
@@ -268,7 +271,7 @@ fn router_from<'a, S>(routes: impl Iterator<Item = &'a ApiRoute<S>>) -> Router<S
 where
     S: Clone + Send + Sync + 'static,
 {
-    let mut router = Router::new().route("/health", routing::get(health));
+    let mut router = Router::new();
     let mut mounted: HashMap<String, String> = HashMap::new();
     for route in routes {
         let path = route.mount_path();
@@ -309,9 +312,24 @@ pub fn api_route_paths() -> RoutePaths {
     RoutePaths::new(INFRASTRUCTURE_PATHS.iter().copied().chain(api))
 }
 
-/// ASP.NET's health check endpoint with no checks registered.
-async fn health() -> impl IntoResponse {
-    ([(header::CONTENT_TYPE, "text/plain")], "Healthy")
+/// ASP.NET's health check as Jellyfin sets it up: `Healthy` while the
+/// database answers, else `Unhealthy` with 503 (so container health
+/// checks and monitors see a server that cannot work), never cached.
+async fn health(State(state): State<AppState>) -> impl IntoResponse {
+    let (status, text) = match state.database.check_connection().await {
+        Ok(()) => (StatusCode::OK, "Healthy"),
+        Err(error) => {
+            tracing::warn!(%error, "health check: the database does not answer");
+            (StatusCode::SERVICE_UNAVAILABLE, "Unhealthy")
+        }
+    };
+    let headers = [
+        (header::CONTENT_TYPE, "text/plain"),
+        (header::CACHE_CONTROL, "no-store, no-cache"),
+        (header::PRAGMA, "no-cache"),
+        (header::EXPIRES, "Thu, 01 Jan 1970 00:00:00 GMT"),
+    ];
+    (status, headers, text)
 }
 
 #[cfg(test)]
