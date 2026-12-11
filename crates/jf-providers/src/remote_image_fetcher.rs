@@ -124,9 +124,25 @@ impl RemoteImageFetcher {
     }
 
     fn stem(&self, urls: &str) -> PathBuf {
-        let hash = jf_core::md5_guid(urls).simple().to_string();
-        self.folder.join(&hash[..1]).join(hash)
+        stem_in(&self.folder, urls)
     }
+
+    /// The copy of the picture at `urls` kept in `folder` (laid out as
+    /// the cache is: `<folder>/<h>/<hash>.<ext>`), if there is one.
+    #[must_use]
+    pub fn kept_in(folder: &Path, urls: &str) -> Option<PathBuf> {
+        let stem = stem_in(folder, urls);
+        EXTENSIONS
+            .iter()
+            .map(|extension| stem.with_extension(extension))
+            .find(|path| path.is_file())
+    }
+}
+
+/// `<folder>/<h>/<hash>`: the file of `urls` without its extension.
+fn stem_in(folder: &Path, urls: &str) -> PathBuf {
+    let hash = jf_core::md5_guid(urls).simple().to_string();
+    folder.join(&hash[..1]).join(hash)
 }
 
 /// Writes through a temporary file, so readers never see half an image.

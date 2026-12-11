@@ -129,4 +129,43 @@ impl<'pool> RustpipedAccountRepository<'pool> {
         .await?;
         Ok(row.map(RustpipedAccount::from))
     }
+
+    /// Every link.
+    ///
+    /// # Errors
+    /// The query fails.
+    pub async fn all(&self) -> Result<Vec<RustpipedAccount>, Error> {
+        let rows = sqlx::query_as!(
+            AccountRow,
+            "SELECT user_id, api_key, library_id, feed_cursor, linked_at, synced_at
+             FROM rustpiped_accounts ORDER BY linked_at",
+        )
+        .fetch_all(self.pool)
+        .await?;
+        Ok(rows.into_iter().map(RustpipedAccount::from).collect())
+    }
+
+    /// Records a finished sync: the feed position to go on from, unless
+    /// the link was made again meanwhile (its `linked_at` changed).
+    ///
+    /// # Errors
+    /// The query fails.
+    pub async fn record_sync(
+        &self,
+        account: &RustpipedAccount,
+        feed_cursor: Option<&str>,
+        synced_at: DateTime<Utc>,
+    ) -> Result<(), Error> {
+        sqlx::query!(
+            "UPDATE rustpiped_accounts SET feed_cursor = $3, synced_at = $4
+             WHERE user_id = $1 AND linked_at = $2",
+            account.user_id,
+            account.linked_at,
+            feed_cursor,
+            synced_at,
+        )
+        .execute(self.pool)
+        .await?;
+        Ok(())
+    }
 }

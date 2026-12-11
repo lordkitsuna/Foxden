@@ -30,12 +30,14 @@ use crate::ApiError;
 use crate::ApiRoute;
 use crate::AppState;
 use crate::Authorized;
+use crate::ConfigError;
 use crate::DefaultPolicy;
 use crate::JsonBody;
 use crate::JsonBodyRejection;
 use crate::RequiresElevation;
 use crate::collection_routes;
 use crate::named_configuration;
+use crate::rustpiped_sync;
 use crate::user_checks;
 
 /// The configuration file's name: `rustpiped.toml`.
@@ -106,10 +108,14 @@ struct LinkBody {
 ///
 /// # Errors
 /// The file cannot be read.
-fn rustpiped_settings(state: &AppState) -> Result<RustpipedSettings, ApiError> {
+pub(crate) fn load_settings(state: &AppState) -> Result<RustpipedSettings, ConfigError> {
     state
         .config
         .named(SETTINGS_KEY, &RustpipedSettings::default())
+}
+
+fn rustpiped_settings(state: &AppState) -> Result<RustpipedSettings, ApiError> {
+    load_settings(state)
         .map_err(|error| ApiError::Internal(format!("reading {SETTINGS_KEY}.toml: {error}")))
 }
 
@@ -200,6 +206,14 @@ async fn link(
     };
     accounts.link(user.id, key.as_str(), library_id).await?;
     tracing::info!(user = %user.id, "a user linked rustpiped");
+    // The library fills now rather than at the next scheduled sync.
+    let syncing = state.clone();
+    let user_id = user.id;
+    tokio::spawn(async move {
+        if let Err(error) = rustpiped_sync::sync_user(&syncing, user_id).await {
+            tracing::warn!(user = %user_id, %error, "the first rustpiped sync failed");
+        }
+    });
     let account = accounts.get(user.id).await?;
     Ok(Json(status_dto(true, account.as_ref())).into_response())
 }

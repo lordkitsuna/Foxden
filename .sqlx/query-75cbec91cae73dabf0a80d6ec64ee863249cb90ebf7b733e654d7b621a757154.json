@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, top_parent_id, path AS \"path!\", run_time_ticks\n               FROM items\n               WHERE media_type = 'Video' AND NOT is_virtual AND NOT is_folder\n                 AND path IS NOT NULL\n               ORDER BY id",
+  "query": "SELECT id, top_parent_id, path AS \"path!\", run_time_ticks\n               FROM items\n               WHERE media_type = 'Video' AND NOT is_virtual AND NOT is_folder\n                 AND path IS NOT NULL\n                 AND NOT EXISTS (SELECT 1 FROM libraries owned\n                                 WHERE owned.id = items.top_parent_id\n                                   AND owned.owner_id IS NOT NULL)\n               ORDER BY id",
   "describe": {
     "columns": [
       {
@@ -58,5 +58,5 @@
       true
     ]
   },
-  "hash": "8fec69950da9fcdec087d1e319cdd19c1e3ac84903afd58304436dbed9bbba6f"
+  "hash": "75cbec91cae73dabf0a80d6ec64ee863249cb90ebf7b733e654d7b621a757154"
 }

@@ -5958,3 +5958,38 @@ commit hashes here; `git log --oneline` has them.
 - Tests: the routes against a fake rustpiped (refused and failing keys,
   visibility to the owner alone, relinking keeps the library, unlinking,
   a deleted user's library gone), and the pages.
+
+## P20.9c: syncing rustpiped subscriptions
+
+- jf-api `SubscriptionItems` (pure): a linked user's YouTube channels
+  as series, each year of videos a season, videos as episodes numbered
+  by release within the year; stored items brought up to date (their
+  creation dates kept; locked fields and non-sync pictures left alone),
+  unsubscribed channels and empty seasons removed; folder values from
+  children and keys as the scanner computes them. Paths
+  `rustpiped://<owner>/youtube/...` make case-sensitive ids (unique per
+  owner) and will give playback the video id; an episode's user data
+  key is its path, so played state survives renumbering. Premieres and
+  streams to come are unaired (virtual) episodes until their time.
+  Shorts, members-only, live and Twitch items are not synced
+  (per-library switches deferred: P20.9c2).
+- `rustpiped_sync`: subscriptions (an empty list while series are
+  stored syncs nothing), then the feed from the stored cursor (90 days
+  on the first sync; a refused cursor falls back to an hour before the
+  last sync; at most 50 pages a run; a failing page keeps the earlier
+  ones), only new and changed rows saved, the owner's clients told, the
+  position recorded unless the link was made again meanwhile. Pictures
+  are downloaded into `<metadata>/rustpiped` during the sync (outside
+  the swept cache; a failure is retried next time). One sync at a time
+  (`AppState::rustpiped_sync_turn`); no server events for these
+  private items.
+- `ImageSource::Remote` (migration 0034) marks the sync's pictures.
+- "Sync rustpiped subscriptions" task (`RustpipedSync`, every 15
+  minutes; progress, cancellation; a refused key is logged, not a task
+  failure), and a sync right after linking.
+- Owned libraries' videos are left out of the trickplay, chapter
+  picture and audio segment tasks (no files to read).
+- Test against a fake rustpiped: two feed pages, filters, seasons and
+  numbering, premieres past and to come, pictures served after
+  rustpiped's address stopped working, played state kept through a
+  renumbering, an unsubscribed channel removed.

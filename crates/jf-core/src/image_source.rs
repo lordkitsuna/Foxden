@@ -15,5 +15,9 @@ name_enum! {
         /// Uploaded through the API, stored under the data folder; wins
         /// over the other sources of its kind (ADR 0018).
         Uploaded,
+        /// A remote library's picture (rustpiped, ADR 0010): its address
+        /// until the sync downloads it into the metadata folder; the sync
+        /// replaces it, and leaves the other sources alone.
+        Remote,
     }
 }

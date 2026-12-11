@@ -54,6 +54,7 @@ mod query_counts;
 mod remote_image_routes;
 mod route_tables;
 mod rustpiped_routes;
+mod rustpiped_sync;
 mod safe_retry;
 mod search_routes;
 mod server_events;

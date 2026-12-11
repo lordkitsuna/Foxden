@@ -393,7 +393,8 @@ fn keep_images(item: &mut Item, previous: &Item, images: Images) {
     for image in &previous.images {
         let keep = match image.source {
             ImageSource::Uploaded => true,
-            ImageSource::Folder => false,
+            // Remote pictures belong to libraries scans never reach.
+            ImageSource::Folder | ImageSource::Remote => false,
             ImageSource::Embedded | ImageSource::Nfo => {
                 images == Images::Keep && !covered.contains(&image.kind)
             }

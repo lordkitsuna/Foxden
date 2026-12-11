@@ -61,6 +61,7 @@ use crate::library_scan_task::LibraryScanTask;
 use crate::media_segment_extraction_task::MediaSegmentExtractionTask;
 use crate::picture_queue::PictureQueue;
 use crate::refresh_progress_notifier::RefreshProgressNotifier;
+use crate::rustpiped_sync_task::RustpipedSyncTask;
 use crate::scheduled_tasks_listener::ScheduledTasksListener;
 use crate::server_events;
 use crate::session_sockets::SessionSockets;
@@ -147,6 +148,9 @@ pub struct AppState {
     pub pictures: Arc<PictureQueue>,
     /// The HTTP client every user's rustpiped link shares (P20.9).
     pub rustpiped_http: reqwest::Client,
+    /// Held by the rustpiped sync: one at a time (the task and a fresh
+    /// link may overlap).
+    pub rustpiped_sync_turn: Arc<tokio::sync::Mutex<()>>,
 }
 
 impl AppState {
@@ -225,6 +229,7 @@ impl AppState {
             warnings: Arc::new(ServerWarnings::new()),
             pictures,
             rustpiped_http,
+            rustpiped_sync_turn: Arc::new(tokio::sync::Mutex::new(())),
         }
     }
 
@@ -399,6 +404,7 @@ fn scheduled_tasks(environment: &ServerEnvironment) -> Arc<TaskManager> {
             Box::new(TrickplayImagesTask),
             Box::new(ChapterImagesTask),
             Box::new(TrickplayMoveTask),
+            Box::new(RustpipedSyncTask),
         ],
     ))
 }

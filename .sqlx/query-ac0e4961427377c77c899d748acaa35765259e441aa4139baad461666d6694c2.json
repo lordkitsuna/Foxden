@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, season_id AS \"season_id!\", top_parent_id, path AS \"path!\",\n                      run_time_ticks, date_modified\n               FROM items\n               WHERE kind = 'Episode' AND NOT is_virtual AND NOT is_folder\n                 AND season_id IS NOT NULL AND path IS NOT NULL\n                 AND owner_id IS NULL AND extra_type IS NULL\n               ORDER BY season_id, parent_index_number NULLS LAST,\n                        index_number NULLS LAST, sort_name, id",
+  "query": "SELECT id, season_id AS \"season_id!\", top_parent_id, path AS \"path!\",\n                      run_time_ticks, date_modified\n               FROM items\n               WHERE kind = 'Episode' AND NOT is_virtual AND NOT is_folder\n                 AND season_id IS NOT NULL AND path IS NOT NULL\n                 AND owner_id IS NULL AND extra_type IS NULL\n                 AND NOT EXISTS (SELECT 1 FROM libraries owned\n                                 WHERE owned.id = items.top_parent_id\n                                   AND owned.owner_id IS NOT NULL)\n               ORDER BY season_id, parent_index_number NULLS LAST,\n                        index_number NULLS LAST, sort_name, id",
   "describe": {
     "columns": [
       {
@@ -82,5 +82,5 @@
       false
     ]
   },
-  "hash": "aff427b206668a4b4332b1c0dd21e030a17e4feda8f049dfd38e30760f7a1a31"
+  "hash": "ac0e4961427377c77c899d748acaa35765259e441aa4139baad461666d6694c2"
 }

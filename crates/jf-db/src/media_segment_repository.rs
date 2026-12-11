@@ -132,7 +132,8 @@ impl<'pool> MediaSegmentRepository<'pool> {
         Ok(true)
     }
 
-    /// Every episode with a file, by season and episode order.
+    /// Every episode with a file, by season and episode order (owned
+    /// libraries' remote episodes left out).
     ///
     /// # Errors
     /// The query fails.
@@ -144,6 +145,9 @@ impl<'pool> MediaSegmentRepository<'pool> {
                WHERE kind = 'Episode' AND NOT is_virtual AND NOT is_folder
                  AND season_id IS NOT NULL AND path IS NOT NULL
                  AND owner_id IS NULL AND extra_type IS NULL
+                 AND NOT EXISTS (SELECT 1 FROM libraries owned
+                                 WHERE owned.id = items.top_parent_id
+                                   AND owned.owner_id IS NOT NULL)
                ORDER BY season_id, parent_index_number NULLS LAST,
                         index_number NULLS LAST, sort_name, id"#,
         )

@@ -1,0 +1,489 @@
+//! `SubscriptionItems`: a user's rustpiped subscriptions as the items of
+//! their Subscriptions library (ADR 0010): a channel is a series, each
+//! year of its videos a season, a video an episode. Pure: it works on
+//! what is stored and what rustpiped sent, and says what to save and
+//! what to delete.
+//!
+//! Items have no files: their paths are `rustpiped://<owner>/...`
+//! addresses, which make their ids (unique per owner) and which playback
+//! reads back. An episode's user data key is its path, so its played
+//! state stays with the video when a late video renumbers its season.
+
+use std::collections::BTreeMap;
+use std::collections::HashMap;
+use std::collections::HashSet;
+use std::path::Path;
+
+use chrono::DateTime;
+use chrono::Datelike;
+use chrono::Utc;
+use jf_core::EpisodeData;
+use jf_core::ImageSource;
+use jf_core::ImageType;
+use jf_core::Item;
+use jf_core::ItemId;
+use jf_core::ItemImage;
+use jf_core::ItemKind;
+use jf_core::MediaType;
+use jf_core::MetadataField;
+use jf_core::PathCase;
+use jf_library::build;
+use jf_library::build::BuildContext;
+use jf_library::build::ScannedItem;
+use jf_providers::RemoteChannel;
+use jf_providers::RemoteItem;
+use jf_providers::RemoteItemKind;
+use jf_providers::RemoteService;
+use uuid::Uuid;
+
+/// What a sync changes in the library.
+#[derive(Debug, Default)]
+pub struct SubscriptionItems {
+    /// Every series, season and episode the library should hold, with
+    /// their ancestors and keys.
+    pub items: Vec<ScannedItem>,
+    /// Stored items to delete (channels unsubscribed, empty seasons).
+    pub removed: Vec<ItemId>,
+}
+
+/// The inputs of a sync.
+pub struct SubscriptionInput<'a> {
+    /// The library's build context (its library, sort settings, now).
+    pub context: &'a BuildContext<'a>,
+    /// The library's folder item.
+    pub library: &'a ScannedItem,
+    /// The user whose library it is.
+    pub owner: Uuid,
+    /// The user's channels, as rustpiped lists them now.
+    pub channels: &'a [RemoteChannel],
+    /// The library's stored items, its folder excluded.
+    pub stored: Vec<Item>,
+    /// The feed items new since the last sync.
+    pub feed: &'a [RemoteItem],
+}
+
+/// A season's episode, for numbering.
+struct Placed {
+    released: Option<DateTime<Utc>>,
+    id: ItemId,
+}
+
+impl SubscriptionItems {
+    /// The library's items after a sync.
+    #[must_use]
+    pub fn build(input: SubscriptionInput<'_>) -> Self {
+        let context = input.context;
+        let mut stored: HashMap<ItemId, Item> = input
+            .stored
+            .into_iter()
+            .map(|item| (item.id, item))
+            .collect();
+        let series = channel_series(context, input.owner, input.channels, &mut stored);
+        let series_ids: HashSet<ItemId> = series.values().map(|item| item.id).collect();
+        let (mut episodes, mut leftovers) = split_stored(stored, &series_ids);
+        for remote in input.feed.iter().filter(|remote| is_synced_item(remote)) {
+            let Some(parent) = series.get(&remote.channel_id) else {
+                continue;
+            };
+            let id = episode_id(context, input.owner, &remote.id);
+            let episode = episode_item(context, input.owner, parent, remote, episodes.remove(&id));
+            episodes.insert(id, episode);
+        }
+        for episode in episodes.values_mut() {
+            // A premiere or stream whose time has come plays now.
+            if episode.is_virtual
+                && episode
+                    .dates
+                    .premiere_date
+                    .is_some_and(|time| time <= context.now)
+            {
+                episode.is_virtual = false;
+            }
+        }
+        let mut seasons = place_in_seasons(context, &series, &mut episodes, &mut leftovers);
+        number_episodes(&mut episodes);
+        // A season of premieres still to come is unaired itself.
+        for season in seasons.values_mut() {
+            season.is_virtual = episodes
+                .values()
+                .filter(|episode| episode.links.season_id == Some(season.id))
+                .all(|episode| episode.is_virtual);
+        }
+        let kept: HashSet<ItemId> = series_ids
+            .iter()
+            .copied()
+            .chain(seasons.keys().copied())
+            .collect();
+        let removed = leftovers
+            .keys()
+            .copied()
+            .filter(|id| !kept.contains(id))
+            .collect();
+        let mut items = with_ancestors(input.library, series, seasons, episodes);
+        build::update_from_children(&mut items);
+        build::assign_keys(&mut items, context);
+        for scanned in &mut items {
+            if scanned.item.kind == ItemKind::Episode
+                && let Some(path) = &scanned.item.path
+            {
+                scanned.item.user_data_key.clone_from(path);
+            }
+        }
+        Self { items, removed }
+    }
+}
+
+/// The series of the synced channels, by channel id: stored ones
+/// (taken out of `stored`) brought up to date, or new.
+fn channel_series(
+    context: &BuildContext<'_>,
+    owner: Uuid,
+    channels: &[RemoteChannel],
+    stored: &mut HashMap<ItemId, Item>,
+) -> BTreeMap<String, Item> {
+    let mut series = BTreeMap::new();
+    for channel in channels.iter().filter(|channel| is_synced_channel(channel)) {
+        let id = item_id(ItemKind::Series, &series_path(owner, &channel.id), context);
+        let item = series_item(context, owner, channel, stored.remove(&id));
+        series.insert(channel.id.clone(), item);
+    }
+    series
+}
+
+/// The stored episodes of kept series, and everything else.
+fn split_stored(
+    stored: HashMap<ItemId, Item>,
+    series: &HashSet<ItemId>,
+) -> (HashMap<ItemId, Item>, HashMap<ItemId, Item>) {
+    let mut episodes = HashMap::new();
+    let mut leftovers = HashMap::new();
+    for (id, item) in stored {
+        let in_kept_series = item.links.series_id.is_some_and(|id| series.contains(&id));
+        if item.kind == ItemKind::Episode && in_kept_series {
+            episodes.insert(id, item);
+        } else {
+            leftovers.insert(id, item);
+        }
+    }
+    (episodes, leftovers)
+}
+
+/// Puts each episode in the season of its year; the seasons, stored
+/// ones taken out of `leftovers`.
+fn place_in_seasons(
+    context: &BuildContext<'_>,
+    series: &BTreeMap<String, Item>,
+    episodes: &mut HashMap<ItemId, Item>,
+    leftovers: &mut HashMap<ItemId, Item>,
+) -> HashMap<ItemId, Item> {
+    let by_id: HashMap<ItemId, &Item> = series.values().map(|item| (item.id, item)).collect();
+    let mut seasons: HashMap<ItemId, Item> = HashMap::new();
+    for episode in episodes.values_mut() {
+        let (Some(series_id), Some(year)) =
+            (episode.links.series_id, episode.dates.production_year)
+        else {
+            continue;
+        };
+        let Some(parent) = by_id.get(&series_id) else {
+            continue;
+        };
+        let id = item_id(ItemKind::Season, &season_path(parent, year), context);
+        let season = seasons
+            .entry(id)
+            .or_insert_with(|| season_item(context, parent, year, leftovers.remove(&id)));
+        episode.links.parent_id = Some(season.id);
+        episode.links.season_id = Some(season.id);
+        episode.parent_index_number = Some(year);
+    }
+    seasons
+}
+
+/// The items with their ancestors: series below the library, seasons
+/// below their series, episodes below their seasons.
+fn with_ancestors(
+    library: &ScannedItem,
+    series: BTreeMap<String, Item>,
+    seasons: HashMap<ItemId, Item>,
+    episodes: HashMap<ItemId, Item>,
+) -> Vec<ScannedItem> {
+    let mut items = Vec::new();
+    let mut ancestors: HashMap<ItemId, Vec<ItemId>> = HashMap::new();
+    for item in series.into_values() {
+        let scanned = ScannedItem::new(item, library.child_ancestors());
+        ancestors.insert(scanned.item.id, scanned.child_ancestors());
+        items.push(scanned);
+    }
+    for item in seasons.into_values() {
+        let parent = item
+            .links
+            .series_id
+            .and_then(|id| ancestors.get(&id))
+            .cloned()
+            .unwrap_or_default();
+        let scanned = ScannedItem::new(item, parent);
+        ancestors.insert(scanned.item.id, scanned.child_ancestors());
+        items.push(scanned);
+    }
+    for item in episodes.into_values() {
+        let parent = item
+            .links
+            .season_id
+            .and_then(|id| ancestors.get(&id))
+            .cloned()
+            .unwrap_or_default();
+        items.push(ScannedItem::new(item, parent));
+    }
+    items
+}
+
+/// Whether a channel's videos are synced: YouTube for now (Twitch
+/// broadcasts come with live playback and VODs, P20.9f and h).
+fn is_synced_channel(channel: &RemoteChannel) -> bool {
+    channel.service == RemoteService::Youtube
+}
+
+/// Whether a feed item becomes an episode: a YouTube video, or a
+/// scheduled premiere or stream (an unaired episode until its time, as
+/// the feed does not send it again), not live now, not a Short, not
+/// members-only (hidden by default, PLAN P20.9c).
+fn is_synced_item(item: &RemoteItem) -> bool {
+    item.service == RemoteService::Youtube
+        && matches!(item.kind, RemoteItemKind::Video | RemoteItemKind::Upcoming)
+        && !item.live
+        && !item.is_short
+        && item.members_only != Some(true)
+}
+
+/// `rustpiped://<owner>/youtube/channel/<id>`.
+fn series_path(owner: Uuid, channel: &str) -> String {
+    format!("rustpiped://{owner}/youtube/channel/{channel}")
+}
+
+/// `rustpiped://<owner>/youtube/video/<id>`: playback reads the id back.
+fn episode_path(owner: Uuid, video: &str) -> String {
+    format!("rustpiped://{owner}/youtube/video/{video}")
+}
+
+fn season_path(series: &Item, year: i32) -> String {
+    format!("{}/{year}", series.path.as_deref().unwrap_or_default())
+}
+
+/// The id of the item at `path`. YouTube ids are case-sensitive, so the
+/// path always is, whatever `EnableCaseSensitiveItemIds` says (the ids
+/// must not change with it: the feed would not bring the items back).
+fn item_id(kind: ItemKind, path: &str, context: &BuildContext<'_>) -> ItemId {
+    ItemId::from_key(
+        kind,
+        path,
+        &context.data_dir.to_string_lossy(),
+        PathCase::Sensitive,
+    )
+    .expect("a series, season or episode has a .NET type and a path")
+}
+
+fn episode_id(context: &BuildContext<'_>, owner: Uuid, video: &str) -> ItemId {
+    item_id(ItemKind::Episode, &episode_path(owner, video), context)
+}
+
+/// A new item of `kind` at `path` in the library.
+fn new_item(
+    context: &BuildContext<'_>,
+    kind: ItemKind,
+    path: &str,
+    name: &str,
+    created: DateTime<Utc>,
+) -> Item {
+    let mut item = Item::new(item_id(kind, path, context), kind, name);
+    item.path = Some(path.to_owned());
+    item.links.top_parent_id = Some(context.library.id);
+    item.is_folder = matches!(kind, ItemKind::Series | ItemKind::Season);
+    item.dates.date_created = created;
+    item.dates.date_modified = created;
+    item
+}
+
+/// Whether the sync may set `field` (not locked by the user).
+fn may_set(item: &Item, field: MetadataField) -> bool {
+    !item.is_locked && !item.metadata.locked_fields.contains(&field)
+}
+
+/// The channel's series: the stored one brought up to date, or a new one.
+fn series_item(
+    context: &BuildContext<'_>,
+    owner: Uuid,
+    channel: &RemoteChannel,
+    stored: Option<Item>,
+) -> Item {
+    let path = series_path(owner, &channel.id);
+    let mut item = stored
+        .unwrap_or_else(|| new_item(context, ItemKind::Series, &path, &channel.name, context.now));
+    item.links.parent_id = Some(context.library.id);
+    if may_set(&item, MetadataField::Name) {
+        item.names.name.clone_from(&channel.name);
+    }
+    if let Some(description) = &channel.description
+        && may_set(&item, MetadataField::Overview)
+    {
+        item.overview = Some(description.clone());
+    }
+    if !item.is_locked {
+        set_remote_image(
+            &mut item,
+            ImageType::Primary,
+            channel.avatar.as_deref(),
+            context.now,
+        );
+        set_remote_image(
+            &mut item,
+            ImageType::Banner,
+            channel.banner.as_deref(),
+            context.now,
+        );
+    }
+    item
+}
+
+/// A video's episode: the stored one brought up to date, or a new one.
+/// Its season is set afterwards.
+fn episode_item(
+    context: &BuildContext<'_>,
+    owner: Uuid,
+    series: &Item,
+    remote: &RemoteItem,
+    stored: Option<Item>,
+) -> Item {
+    let path = episode_path(owner, &remote.id);
+    let mut item = stored.unwrap_or_else(|| {
+        new_item(
+            context,
+            ItemKind::Episode,
+            &path,
+            &remote.title,
+            remote.discovered_at,
+        )
+    });
+    let upcoming = remote.kind == RemoteItemKind::Upcoming;
+    let released = if upcoming {
+        remote.scheduled_start
+    } else {
+        remote.uploaded
+    }
+    .unwrap_or(remote.discovered_at);
+    item.media_type = Some(MediaType::Video);
+    item.links.series_id = Some(series.id);
+    item.is_virtual = upcoming && released > context.now;
+    item.dates.premiere_date = Some(released);
+    item.dates.production_year = Some(released.year());
+    item.run_time_ticks = remote
+        .duration
+        .and_then(|duration| i64::try_from(duration.as_nanos() / 100).ok());
+    if item.episode.is_none() {
+        item.episode = Some(EpisodeData::default());
+    }
+    if !item.is_locked {
+        if may_set(&item, MetadataField::Name) {
+            item.names.name.clone_from(&remote.title);
+        }
+        if remote.short_description.is_some() && may_set(&item, MetadataField::Overview) {
+            item.overview.clone_from(&remote.short_description);
+        }
+        set_remote_image(
+            &mut item,
+            ImageType::Primary,
+            remote.thumbnail.as_deref(),
+            context.now,
+        );
+    }
+    item
+}
+
+/// The season of `year` in `series`: stored, or new.
+fn season_item(context: &BuildContext<'_>, series: &Item, year: i32, stored: Option<Item>) -> Item {
+    let mut item = stored.unwrap_or_else(|| {
+        new_item(
+            context,
+            ItemKind::Season,
+            &season_path(series, year),
+            &year.to_string(),
+            context.now,
+        )
+    });
+    item.links.parent_id = Some(series.id);
+    item.links.series_id = Some(series.id);
+    item.index_number = Some(year);
+    item.dates.production_year = Some(year);
+    item
+}
+
+/// Numbers each season's episodes by release, oldest first.
+fn number_episodes(episodes: &mut HashMap<ItemId, Item>) {
+    let mut by_season: HashMap<ItemId, Vec<Placed>> = HashMap::new();
+    for episode in episodes.values() {
+        if let Some(season) = episode.links.season_id {
+            by_season.entry(season).or_default().push(Placed {
+                released: episode.dates.premiere_date,
+                id: episode.id,
+            });
+        }
+    }
+    for mut list in by_season.into_values() {
+        list.sort_unstable_by_key(|placed| (placed.released, placed.id));
+        for (number, placed) in (1..).zip(list) {
+            if let Some(episode) = episodes.get_mut(&placed.id) {
+                episode.index_number = Some(number);
+            }
+        }
+    }
+}
+
+/// Whether the stored image `path` is the picture at `url`: the address
+/// itself, or the file the sync downloaded it to (named by its hash).
+#[must_use]
+pub fn is_picture_of(path: &str, url: &str) -> bool {
+    path == url
+        || Path::new(path)
+            .file_stem()
+            .is_some_and(|stem| stem.eq_ignore_ascii_case(picture_stem(url).as_str()))
+}
+
+/// The name, without extension, of the file `url` is kept in.
+#[must_use]
+pub fn picture_stem(url: &str) -> String {
+    jf_core::md5_guid(url).simple().to_string()
+}
+
+/// Sets the item's `kind` image to rustpiped's picture at `url`, or
+/// removes it, touching only the sync's own (`Remote`) pictures: one
+/// uploaded or added otherwise stays. A new picture moves its date on,
+/// so its tag changes.
+fn set_remote_image(item: &mut Item, kind: ImageType, url: Option<&str>, now: DateTime<Utc>) {
+    if item
+        .images
+        .iter()
+        .any(|image| image.kind == kind && image.source != ImageSource::Remote)
+    {
+        return;
+    }
+    let position = item.images.iter().position(|image| image.kind == kind);
+    match (position, url) {
+        (Some(index), Some(url)) if is_picture_of(&item.images[index].path, url) => {}
+        (Some(index), Some(url)) => item.images[index] = remote_image(kind, url, now),
+        (None, Some(url)) => item.images.push(remote_image(kind, url, now)),
+        (Some(index), None) => {
+            item.images.remove(index);
+        }
+        (None, None) => {}
+    }
+}
+
+fn remote_image(kind: ImageType, url: &str, now: DateTime<Utc>) -> ItemImage {
+    ItemImage {
+        kind,
+        path: url.to_owned(),
+        date_modified: Some(now),
+        width: 0,
+        height: 0,
+        blurhash: None,
+        source: ImageSource::Remote,
+    }
+}

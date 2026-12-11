@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "WITH RECURSIVE tree (id) AS (\n                   SELECT id FROM items WHERE id = $1\n                   UNION\n                   SELECT child.id FROM items child\n                   JOIN tree ON child.parent_id = tree.id OR child.owner_id = tree.id\n               )\n               SELECT items.id, items.top_parent_id, items.path AS \"path!\",\n                      items.run_time_ticks\n               FROM items JOIN tree ON tree.id = items.id\n               WHERE items.media_type = 'Video' AND NOT items.is_virtual\n                 AND NOT items.is_folder AND items.path IS NOT NULL\n               ORDER BY items.id",
+  "query": "WITH RECURSIVE tree (id) AS (\n                   SELECT id FROM items WHERE id = $1\n                   UNION\n                   SELECT child.id FROM items child\n                   JOIN tree ON child.parent_id = tree.id OR child.owner_id = tree.id\n               )\n               SELECT items.id, items.top_parent_id, items.path AS \"path!\",\n                      items.run_time_ticks\n               FROM items JOIN tree ON tree.id = items.id\n               WHERE items.media_type = 'Video' AND NOT items.is_virtual\n                 AND NOT items.is_folder AND items.path IS NOT NULL\n                 AND NOT EXISTS (SELECT 1 FROM libraries owned\n                                 WHERE owned.id = items.top_parent_id\n                                   AND owned.owner_id IS NOT NULL)\n               ORDER BY items.id",
   "describe": {
     "columns": [
       {
@@ -60,5 +60,5 @@
       true
     ]
   },
-  "hash": "866dd3574994dc78648533b6b20629d13f1cab3ce5beababf3894787c63c3311"
+  "hash": "5cd2466f46eb431dc3e5d918e34fbcfb9359554fc4877e2f3d690dd10a3ba39b"
 }

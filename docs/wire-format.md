@@ -2603,13 +2603,42 @@ is set.
   the feed over (it may belong to another rustpiped user).
 - `DELETE` the same (204; 404 when not linked) unlinks and deletes the
   library with its items.
+- The "Sync rustpiped subscriptions" task (ours, key `RustpipedSync`,
+  every 15 minutes; also run once when a user links) fills each linked
+  user's library: a YouTube channel is a `Series`, each year of its
+  videos a `Season` (name and `IndexNumber` the year), a video an
+  `Episode` (`ParentIndexNumber` the year, `IndexNumber` its place in
+  the year by upload, `PremiereDate` the upload time, `RunTimeTicks`
+  from `duration`, `Overview` the short description, `DateCreated` when
+  rustpiped first saw it). Paths are `rustpiped://<owner>/youtube/...`
+  addresses (`LocationType` `Remote`); ids ignore
+  `EnableCaseSensitiveItemIds` (YouTube ids are case-sensitive). An
+  episode's user data key is its path, so played state stays with the
+  video when a late, older video renumbers its year. A scheduled
+  premiere or stream is an unaired (virtual) episode dated its start
+  until that time passes (the feed does not send it again); a season of
+  only such episodes is virtual too. Not synced: Shorts, members-only
+  videos, live broadcasts, Twitch (P20.9f). The first sync reads 90
+  days of the feed; later ones go on from the stored cursor (or, when
+  rustpiped refuses it, from an hour before the last sync); a page
+  failing after the first keeps the pages read. A channel no longer
+  subscribed loses its series and episodes, unless rustpiped lists no
+  channel at all (nothing is synced then). Names, overviews and
+  pictures follow rustpiped unless locked; only the sync's own pictures
+  (`ImageSource::Remote`) are replaced, uploaded ones stay. Pictures
+  are downloaded into `<metadata>/rustpiped/` during the sync (up to
+  1000 a run; a failed one keeps its address and is tried again), as
+  rustpiped's addresses do not last. Clients hear of changes through
+  `LibraryChanged` (the owner's only); no server events are published
+  for these items, so plugins and webhooks do not see them.
 - A user's own library (`libraries.owner_id`) is seen by its owner
   alone, whatever their folder access, and by no one else, administrators
   with every folder included (the owner's libraries join the enabled
   folders; others' are left out of every user query, and every owned
   library out of queries made for no user: API keys, the public
   splashscreen). It is not listed
-  by `/Library/VirtualFolders`, never scanned, and goes with its owner
+  by `/Library/VirtualFolders`, never scanned or given trickplay,
+  chapter pictures or audio segments, and goes with its owner
   (deleting the user deletes its items in the same statement).
 
 ## Playback decision corrections

@@ -129,7 +129,8 @@ impl<'pool> TrickplayRepository<'pool> {
     }
 
     /// Every video file in the libraries (the task's query: video media,
-    /// not virtual, not a folder), extras included, by id.
+    /// not virtual, not a folder), extras included, by id. Owned
+    /// libraries' videos (remote, no file) are left out.
     ///
     /// # Errors
     /// The query fails.
@@ -139,6 +140,9 @@ impl<'pool> TrickplayRepository<'pool> {
                FROM items
                WHERE media_type = 'Video' AND NOT is_virtual AND NOT is_folder
                  AND path IS NOT NULL
+                 AND NOT EXISTS (SELECT 1 FROM libraries owned
+                                 WHERE owned.id = items.top_parent_id
+                                   AND owned.owner_id IS NOT NULL)
                ORDER BY id"#,
         )
         .fetch_all(self.pool)
@@ -172,6 +176,9 @@ impl<'pool> TrickplayRepository<'pool> {
                FROM items JOIN tree ON tree.id = items.id
                WHERE items.media_type = 'Video' AND NOT items.is_virtual
                  AND NOT items.is_folder AND items.path IS NOT NULL
+                 AND NOT EXISTS (SELECT 1 FROM libraries owned
+                                 WHERE owned.id = items.top_parent_id
+                                   AND owned.owner_id IS NOT NULL)
                ORDER BY items.id"#,
             root.as_uuid(),
         )

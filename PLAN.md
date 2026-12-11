@@ -1909,6 +1909,8 @@ unchanged. Order by measured benefit; plan each as sub-steps when reached.
     banner, description), items as episodes in a season per year,
     dated by `uploaded` (YouTube) or `startedMs` (Twitch); the stored cursor; subscription changes;
     Shorts, upcoming and members-only hidden by default (per library).
+    Done without the per-library switches, which wait for a user to
+    want Shorts or upcoming videos shown (P20.9c2, on demand).
   - P20.9d Playback: an HTTP media source built at play time
     (`/x/hls/{id}.m3u8`, `maxHeight` from the user's limits), direct
     play for clients that take HLS, ffmpeg from the URL otherwise;

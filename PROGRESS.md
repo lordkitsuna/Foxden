@@ -948,9 +948,12 @@ jf-providers, is done. P20.9b links accounts: the rustpiped address
 (`/rs/Rustpiped/Settings`, dashboard page), a user's key checked
 against rustpiped (`/rs/Users/{userId}/Rustpiped`, Settings,
 Subscriptions tab), and an owned "Subscriptions" TV-shows library only
-its owner sees (`libraries.owner_id`), empty until P20.9c syncs it.
-Next: P20.9c, the sync task (channels as series, a season per year,
-items as episodes, the feed cursor). Still open with the user:
+its owner sees (`libraries.owner_id`). P20.9c syncs it (the "Sync
+rustpiped subscriptions" task, every 15 minutes and at linking):
+YouTube channels as series, a season per year, videos as episodes,
+pictures cached at sync.
+Next: P20.9d, playback (an HLS media source built at play time from
+the episode's `rustpiped://` path). Still open with the user:
 the recommendation to drop P20.6 (DASH), defer P20.7 (`/rs/Sync`, no
 client polls) and build P20.8 (`/rs/` OpenAPI).
 The oxideav-aac encoder improvements run in a separate session
