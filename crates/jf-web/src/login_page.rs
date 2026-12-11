@@ -92,13 +92,8 @@ pub async fn submit(
 pub fn signed_in(caller: &Caller, token: &str, next: Option<&str>) -> Response {
     let mut response = Redirect::to(&caller.base().return_to(next)).into_response();
     let cookies = [
-        caller::cookie_header(caller.base(), TOKEN_COOKIE, token, COOKIE_SECONDS),
-        caller::cookie_header(
-            caller.base(),
-            DEVICE_COOKIE,
-            caller.device_id(),
-            COOKIE_SECONDS,
-        ),
+        caller::cookie_header(caller, TOKEN_COOKIE, token, COOKIE_SECONDS),
+        caller::cookie_header(caller, DEVICE_COOKIE, caller.device_id(), COOKIE_SECONDS),
     ];
     for value in cookies {
         response.headers_mut().append(header::SET_COOKIE, value);
@@ -139,7 +134,7 @@ pub async fn sign_out(State(state): State<WebState>, caller: Caller) -> Response
     let mut response = Redirect::to(&caller.base().web("login")).into_response();
     response.headers_mut().append(
         header::SET_COOKIE,
-        caller::cookie_header(caller.base(), TOKEN_COOKIE, "", 0),
+        caller::cookie_header(&caller, TOKEN_COOKIE, "", 0),
     );
     response
 }

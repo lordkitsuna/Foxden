@@ -17,6 +17,7 @@ use axum::http::header;
 use axum::middleware::Next;
 use axum::response::Response;
 use jf_api::ClientOrigin;
+use jf_web::HttpsRequest;
 
 use crate::Forwarded;
 use crate::IpFamilies;
@@ -54,6 +55,10 @@ pub async fn resolve_client_origin(
     };
     let proxies = shell.proxies.get(&network.known_proxies, families).await;
     let origin = client_origin(request.headers(), request.uri(), transport, &proxies);
+    if origin.scheme == "https" {
+        // The web client's cookies are then `Secure`.
+        request.extensions_mut().insert(HttpsRequest);
+    }
     request.extensions_mut().insert(origin);
     next.run(request).await
 }

@@ -9,6 +9,7 @@ use axum::http::header;
 use axum::response::IntoResponse;
 use axum::response::Response;
 
+use crate::caller;
 use crate::caller::Caller;
 use crate::caller::THEME_COOKIE;
 
@@ -112,12 +113,7 @@ pub async fn serve(Path(file): Path<String>, caller: Caller) -> Response {
     ];
     let mut response = (headers, asset.body).into_response();
     if *asset == THEME {
-        let path = caller.base().web("");
-        let cookie = format!(
-            "{THEME_COOKIE}={}; Path={}; Max-Age=31536000; SameSite=Lax",
-            asset.version(),
-            path.trim_end_matches('/')
-        );
+        let cookie = caller::cookie_text(&caller, THEME_COOKIE, &asset.version(), 31_536_000);
         if let Ok(value) = HeaderValue::from_str(&cookie) {
             response.headers_mut().append(header::SET_COOKIE, value);
         }

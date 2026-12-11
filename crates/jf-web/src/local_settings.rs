@@ -13,6 +13,7 @@
 
 use leptos::prelude::*;
 
+use crate::browser_cookie;
 use crate::browser_settings;
 use crate::browser_settings::QualitySlot;
 
@@ -149,14 +150,8 @@ fn set_value(field: &web_sys::Element, value: &str) {
 
 /// Sets cookie `name` (or clears it, for an empty value) under `path`.
 fn set_cookie(name: &str, value: &str, path: &str) {
-    use web_sys::wasm_bindgen::JsCast;
-
     let max_age = if value.is_empty() { 0 } else { 31_536_000 };
-    let text = format!("{name}={value}; Path={path}; Max-Age={max_age}; SameSite=Lax");
-    if let Some(document) = web_sys::window()
-        .and_then(|window| window.document())
-        .and_then(|document| document.dyn_into::<web_sys::HtmlDocument>().ok())
-    {
-        drop(document.set_cookie(&text));
-    }
+    browser_cookie::set(&format!(
+        "{name}={value}; Path={path}; Max-Age={max_age}; SameSite=Lax"
+    ));
 }

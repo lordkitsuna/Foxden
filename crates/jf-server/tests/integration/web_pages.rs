@@ -28,6 +28,7 @@ use jf_core::PathCase;
 use jf_core::PersonKind;
 use jf_core::ServerIdentity;
 use jf_db::Database;
+use jf_server::UnixSocketPeer;
 use sqlx::PgPool;
 use tempfile::TempDir;
 use tower::ServiceExt;
@@ -2573,4 +2574,46 @@ async fn dashboard_plugins(pool: PgPool) {
             .contains("No plugin has registered yet."),
         "uninstalled"
     );
+}
+
+/// Signs erin in, through a Unix socket proxy when `proxied`, saying
+/// the browser came over `proto`; the `Set-Cookie` headers.
+async fn sign_in_cookies(f: &Fixture, proto: &str, proxied: bool) -> Vec<String> {
+    let mut request = Request::post("/web/login")
+        .header("sec-fetch-site", "same-origin")
+        .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+        .header("x-forwarded-proto", proto)
+        .body(Body::from("username=erin&password=secret"))
+        .expect("request");
+    if proxied {
+        request.extensions_mut().insert(UnixSocketPeer);
+    }
+    let response = f.app.clone().oneshot(request).await.expect("infallible");
+    assert_eq!(response.status(), StatusCode::SEE_OTHER, "signed in");
+    response
+        .headers()
+        .get_all(header::SET_COOKIE)
+        .iter()
+        .map(|value| value.to_str().expect("ASCII").to_owned())
+        .collect()
+}
+
+#[jf_test_database::test]
+async fn cookies_are_secure_over_https(pool: PgPool) {
+    let f = fixture(pool).await;
+    let secure = sign_in_cookies(&f, "https", true).await;
+    assert!(
+        !secure.is_empty() && secure.iter().all(|cookie| cookie.contains("; Secure")),
+        "a trusted proxy says HTTPS: {secure:?}"
+    );
+    for (proto, proxied, why) in [
+        ("http", true, "plain HTTP"),
+        ("https", false, "an untrusted client's header"),
+    ] {
+        let cookies = sign_in_cookies(&f, proto, proxied).await;
+        assert!(
+            !cookies.is_empty() && cookies.iter().all(|cookie| !cookie.contains("Secure")),
+            "{why}: {cookies:?}"
+        );
+    }
 }

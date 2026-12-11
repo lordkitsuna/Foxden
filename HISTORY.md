@@ -6112,3 +6112,15 @@ commit hashes here; `git log --oneline` has them.
   key listing none of their episodes, the options refused by id.- `progressive_transcodes::clients_that_stop_early` waits up to 5 s
   for the killed job's output to go (a fixed 500 ms failed under load).
 
+## Secure cookies over HTTPS
+
+- The web client's cookies carry `Secure` when the request came over
+  HTTPS: jf-server's client origin middleware marks such requests
+  (`jf_web::HttpsRequest`, from the scheme a trusted proxy forwards),
+  and `caller::cookie_header`/`cookie_text` take the `Caller` (sign-in,
+  Quick Connect, OpenID Connect, the theme version). The cookies the
+  browser sets itself (settings, the music queue) go through
+  `browser_cookie::set`, which adds `Secure` on an https page.
+- Test: a sign-in forwarded as https by the socket proxy gets `Secure`
+  cookies; plain HTTP or an untrusted client's header does not.
+

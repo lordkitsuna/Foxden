@@ -97,20 +97,15 @@ pub(crate) fn to_provider(caller: &Caller, started: &Started, linking: bool) -> 
     let mut response = Redirect::to(&started.url).into_response();
     let headers = response.headers_mut();
     let cookies = [
+        caller::cookie_header(caller, OIDC_COOKIE, &started.binding, PENDING_SECONDS),
         caller::cookie_header(
-            caller.base(),
-            OIDC_COOKIE,
-            &started.binding,
-            PENDING_SECONDS,
-        ),
-        caller::cookie_header(
-            caller.base(),
+            caller,
             caller::DEVICE_COOKIE,
             caller.device_id(),
             login_page::COOKIE_SECONDS,
         ),
         caller::cookie_header(
-            caller.base(),
+            caller,
             caller::OIDC_LINK_COOKIE,
             if linking { "1" } else { "" },
             if linking { PENDING_SECONDS } else { 0 },
@@ -229,7 +224,7 @@ async fn failed(
 
 fn forget_binding(caller: &Caller, response: &mut Response) {
     for name in [OIDC_COOKIE, caller::OIDC_LINK_COOKIE] {
-        let forgotten = caller::cookie_header(caller.base(), name, "", 0);
+        let forgotten = caller::cookie_header(caller, name, "", 0);
         response.headers_mut().append(header::SET_COOKIE, forgotten);
     }
 }

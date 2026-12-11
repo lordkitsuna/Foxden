@@ -325,6 +325,7 @@ server {
     # One proxy, at the edge: the client's address, not a list it could
     # have written itself.
     proxy_set_header X-Forwarded-For $remote_addr;
+    # https here also makes the web client's cookies Secure.
     proxy_set_header X-Forwarded-Proto $scheme;
     # With the port: HTTP/3 clients send :authority, which nginx does not
     # turn into a Host header, and $host has no port. The server leaves

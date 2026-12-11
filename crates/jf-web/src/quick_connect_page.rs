@@ -69,7 +69,7 @@ pub async fn show(
     headers.append(
         header::SET_COOKIE,
         caller::cookie_header(
-            caller.base(),
+            &caller,
             QUICK_CONNECT_COOKIE,
             &result.secret,
             PENDING_SECONDS,
@@ -78,7 +78,7 @@ pub async fn show(
     headers.append(
         header::SET_COOKIE,
         caller::cookie_header(
-            caller.base(),
+            &caller,
             caller::DEVICE_COOKIE,
             caller.device_id(),
             PENDING_SECONDS,
@@ -118,7 +118,7 @@ async fn sign_in(state: &WebState, caller: &Caller, secret: &str, next: Option<&
 fn forget_secret(caller: &Caller, response: &mut Response) {
     response.headers_mut().append(
         header::SET_COOKIE,
-        caller::cookie_header(caller.base(), QUICK_CONNECT_COOKIE, "", 0),
+        caller::cookie_header(caller, QUICK_CONNECT_COOKIE, "", 0),
     );
 }
 

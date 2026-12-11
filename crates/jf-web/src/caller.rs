@@ -15,6 +15,7 @@ use uuid::Uuid;
 
 use crate::api_extensions::ApiExtensions;
 use crate::base_path::BasePath;
+use crate::https_request::HttpsRequest;
 use crate::music_queue::MUSIC_COOKIE;
 use crate::translations::Translations;
 
@@ -52,6 +53,8 @@ pub struct Caller {
     oidc_linking: bool,
     /// The browser keeps a music queue (`jf-music`, ADR 0035).
     music_queue: bool,
+    /// The request came over HTTPS: cookies are `Secure`.
+    https: bool,
     extensions: Extensions,
 }
 
@@ -145,6 +148,7 @@ impl<S: Send + Sync> FromRequestParts<S> for Caller {
                 .is_some_and(|value| value == "1"),
             cached_theme: cookie(&parts.headers, THEME_COOKIE),
             music_queue: cookie(&parts.headers, MUSIC_COOKIE).as_deref() == Some("1"),
+            https: parts.extensions.get::<HttpsRequest>().is_some(),
             translations: Translations::choose(
                 cookie(&parts.headers, LANGUAGE_COOKIE).as_deref(),
                 parts
@@ -161,12 +165,23 @@ impl<S: Send + Sync> FromRequestParts<S> for Caller {
     }
 }
 
-/// A `Set-Cookie` value for the web client's path.
-pub fn cookie_header(base: &BasePath, name: &str, value: &str, max_age: u32) -> HeaderValue {
-    let path = base.web("");
-    let path = path.trim_end_matches('/');
-    let text = format!("{name}={value}; Path={path}; Max-Age={max_age}; HttpOnly; SameSite=Lax");
+/// A `Set-Cookie` value for the web client's path, out of the page
+/// scripts' reach (`HttpOnly`).
+pub fn cookie_header(caller: &Caller, name: &str, value: &str, max_age: u32) -> HeaderValue {
+    let text = format!("{}; HttpOnly", cookie_text(caller, name, value, max_age));
     HeaderValue::from_str(&text).expect("cookie values are header-safe")
+}
+
+/// `name=value` with the web client's path, `max_age` and `SameSite=Lax`,
+/// `Secure` for a request over HTTPS.
+pub fn cookie_text(caller: &Caller, name: &str, value: &str, max_age: u32) -> String {
+    let path = caller.base.web("");
+    let path = path.trim_end_matches('/');
+    let mut text = format!("{name}={value}; Path={path}; Max-Age={max_age}; SameSite=Lax");
+    if caller.https {
+        text.push_str("; Secure");
+    }
+    text
 }
 
 /// The value of cookie `name`, if sent.

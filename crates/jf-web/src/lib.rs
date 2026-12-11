@@ -10,6 +10,7 @@ mod ass_canvas;
 mod ass_overlay;
 mod base_url;
 mod browser_api;
+mod browser_cookie;
 mod browser_settings;
 mod device_profile;
 mod fmp4_codecs;
@@ -101,6 +102,8 @@ mod home_rows;
 mod home_sections;
 #[cfg(feature = "ssr")]
 mod home_settings_page;
+#[cfg(feature = "ssr")]
+mod https_request;
 #[cfg(feature = "ssr")]
 mod icon;
 #[cfg(feature = "ssr")]
@@ -243,5 +246,7 @@ mod hydrate;
 pub use api_extensions::keep_api_extensions;
 #[cfg(feature = "ssr")]
 pub use base_path::BasePath;
+#[cfg(feature = "ssr")]
+pub use https_request::HttpsRequest;
 #[cfg(feature = "ssr")]
 pub use web_router::web_router;

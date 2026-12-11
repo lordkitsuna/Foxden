@@ -34,7 +34,8 @@ above jf-api in the layer table.
   replaces ADR 0007's "service functions" line.
 - Sign-in is a plain form posted to the web router, which authenticates
   in process (`/Users/AuthenticateByName`) and keeps the token in an
-  `HttpOnly`, `SameSite=Lax` cookie; pages read it from there. An island
+  `HttpOnly`, `SameSite=Lax` cookie (also `Secure` when the request
+  came over HTTPS, as a trusted proxy says); pages read it from there. An island
   that calls the API gets the token as a prop.
 - The client lives under `/web/` in jellyfin-web's place (user decision
   2026-12-07; it started under `/rs/web/` for the prototype). `--webdir`

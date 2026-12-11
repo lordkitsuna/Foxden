@@ -7,9 +7,9 @@
 use leptos::serde_json;
 use serde::Deserialize;
 use serde::Serialize;
-use web_sys::HtmlDocument;
 use web_sys::Storage;
-use web_sys::wasm_bindgen::JsCast;
+
+use crate::browser_cookie;
 
 /// The cookie telling the server that this browser has a queue.
 pub const MUSIC_COOKIE: &str = "jf-music";
@@ -209,12 +209,12 @@ impl MusicQueue {
         let key = storage_key(user_id);
         if self.entries.is_empty() {
             drop(storage.remove_item(&key));
-            set_cookie(&format!(
+            browser_cookie::set(&format!(
                 "{MUSIC_COOKIE}=; Path={cookie_path}; Max-Age=0; SameSite=Lax"
             ));
         } else if let Ok(text) = serde_json::to_string(self) {
             drop(storage.set_item(&key, &text));
-            set_cookie(&format!(
+            browser_cookie::set(&format!(
                 "{MUSIC_COOKIE}=1; Path={cookie_path}; Max-Age=31536000; SameSite=Lax"
             ));
         }
@@ -227,13 +227,6 @@ fn storage_key(user_id: &str) -> String {
 
 fn local_storage() -> Option<Storage> {
     web_sys::window()?.local_storage().ok().flatten()
-}
-
-fn set_cookie(cookie: &str) {
-    let document = web_sys::window().and_then(|window| window.document());
-    if let Some(document) = document.and_then(|document| document.dyn_into::<HtmlDocument>().ok()) {
-        drop(document.set_cookie(cookie));
-    }
 }
 
 #[cfg(test)]
