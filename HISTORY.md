@@ -5757,3 +5757,22 @@ commit hashes here; `git log --oneline` has them.
 - jf-auth: Active Directory's binary subject attributes (`objectGUID`,
   `objectSid`) are always hex, also when their bytes happen to be valid
   UTF-8 and ldap3 returns them as text.
+
+## Sign-in guides checked against current provider docs
+
+- docs/sign-in.md "Setting up" checked against each provider's own
+  documentation and source (December 2026: OpenLDAP 2.6.16, Windows
+  Server 2025, LLDAP 0.6.4, Authentik 2026.11, Keycloak 26.8, Authelia
+  4.39.28). Fixed: OpenLDAP's memberof overlay is no longer deprecated
+  (2.6.8) and covers `groupOfNames` by default only; Windows Server
+  2025 requires LDAP signing by default; LLDAP's LDAPS is off until
+  enabled; Authelia needs `jwks` and `hmac_secret`, and since 4.39 sends
+  the user name and groups in userinfo only. Added: Authentik's
+  authorization flow and subject mode, Keycloak's mapper defaults and
+  the `microprofile-jwt` trap, and that `AllowedGroup` applies to
+  administrators too.
+- Confirmed in our code: discovery trims the issuer's trailing slash,
+  the Basic client credentials are form-encoded (RFC 6749), the LDAP
+  search names `memberOf` and the subject attribute (operational
+  attributes), attribute names match in any case, and both TLS clients
+  use the system's trust store.

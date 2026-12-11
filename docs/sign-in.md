@@ -309,7 +309,13 @@ nobody else shares (a container network on the same host).
 Group rules (`AllowedGroup`, `AdminGroup`) are optional. With LDAP they
 are group DNs, matched against the entry's `memberOf` values (any
 case). With OpenID Connect they are group names, matched exactly
-against the groups claim.
+against the groups claim. `AllowedGroup` applies to everyone,
+administrators included: put the administrators' group inside it, or
+its members in both.
+
+These guides were checked against the providers' documentation in
+December 2026: OpenLDAP 2.6.16, Windows Server 2025, LLDAP 0.6.4,
+Authentik 2026.11, Keycloak 26.8 and Authelia 4.39.28.
 
 ### LDAP: OpenLDAP
 
@@ -322,18 +328,29 @@ against the groups claim.
 - `UserFilter`: `(&(objectClass=inetOrgPerson)(uid={username}))`.
 - `UsernameAttribute`: `uid`. `SubjectAttribute`: `entryUUID`.
 - Group rules read `memberOf`, which OpenLDAP fills only with the
-  `memberof` overlay (deprecated since 2.5) or `dynlist` with its
-  memberOf emulation. Either way only `groupOfNames` and
-  `groupOfUniqueNames` groups count. `posixGroup` groups (`memberUid`)
-  never appear, so a group rule naming one matches nobody. The overlay
-  also does not fill in memberships made before it was enabled.
-  Example: `cn=jellyfin-users,ou=groups,dc=example,dc=com`.
+  `memberof` overlay or with `dynlist`
+  (`dynlist-attrset groupOfURLs memberURL member+memberOf@groupOfNames`).
+  By default only `groupOfNames` groups (`member`) count;
+  `groupOfUniqueNames` needs the overlay configured for it
+  (`memberof-group-oc`, `memberof-member-ad`). `posixGroup` groups
+  (`memberUid`) never appear, so a group rule naming one matches
+  nobody. The overlay updates `memberOf` when a group changes, so groups
+  that existed before it was enabled must be rewritten; `dynlist`
+  computes it at each search and has no such gap.
+- `memberOf` and `entryUUID` are operational attributes. The server
+  asks for them by name, so a directory's access rules must let the
+  search account read them.
+  Example group: `cn=jellyfin-users,ou=groups,dc=example,dc=com`.
 
 ### LDAP: Active Directory
 
-- `Url`: `ldaps://dc1.ad.example.com` (636). Domain controllers often
-  refuse simple binds without TLS, and serve LDAPS only once they have
-  a certificate (none by default; AD CS or an imported one).
+- `Url`: `ldaps://dc1.ad.example.com` (636), or `ldap://` on 389
+  with `StartTls`. Both need a certificate on the domain controller
+  (Server Authentication usage, the DC's name in it); there is none
+  until AD CS issues one or one is imported. Windows Server 2025
+  domain controllers require LDAP signing by default, which refuses
+  simple binds without TLS whatever `AllowPlaintext` says; older ones
+  accept them unless signing was turned on.
 - `BindDn`: a service account, as a DN
   (`CN=svc-jellyfin,OU=Service Accounts,DC=ad,DC=example,DC=com`).
 - `BaseDn`: `DC=ad,DC=example,DC=com`, or an OU below it.
@@ -354,16 +371,18 @@ against the groups claim.
 
 ### LDAP: LLDAP
 
-- `Url`: `ldaps://lldap.example.com:6360`, or `ldap://lldap:3890`
-  with `AllowPlaintext` when LLDAP runs beside the server on the same
-  host's container network.
+- `Url`: `ldaps://lldap.example.com:6360` (LDAPS is off until
+  `ldaps_options` is enabled in LLDAP with a certificate), or
+  `ldap://lldap:3890` with `AllowPlaintext` when LLDAP runs beside the
+  server on the same host's container network.
 - `BindDn`: a user in the `lldap_strict_readonly` group, for example
   `uid=jellyfin,ou=people,dc=example,dc=com`.
 - `BaseDn`: `ou=people,dc=example,dc=com`.
 - `UserFilter`: `(uid={username})`. `UsernameAttribute`: `uid`.
   `SubjectAttribute`: `entryUUID`.
 - Groups: `cn=jellyfin_users,ou=groups,dc=example,dc=com` (LLDAP fills
-  `memberOf`).
+  `memberOf`). For administrators, `cn=lldap_admin,ou=groups,...` or a
+  group of your own as `AdminGroup`.
 
 ### OpenID Connect, on every provider
 
@@ -383,53 +402,105 @@ against the groups claim.
 
 ### OpenID Connect: Authentik
 
-- Create an OAuth2/OpenID provider (confidential client, redirect URI
-  as above, strict match) and an application using it.
+- Applications, Applications, New Application, with provider type
+  OAuth2/OIDC. Client type Confidential (the default). Under Redirect
+  URIs, add the callback address with matching mode Strict: always fill
+  it in, or Authentik keeps the first address it is sent.
+- Choose an Authorization flow (required), for example
+  `default-provider-authorization-implicit-consent`. To limit who may
+  sign in, bind groups or policies to the application, or use
+  `AllowedGroup`.
 - Choose a Signing Key, for example the self-signed certificate, and
   leave the Encryption Key empty. Without a signing key, Authentik
-  signs ID tokens with HS256 and the client secret, and the server
-  refuses HMAC-signed tokens.
+  signs ID tokens with HS256 and the client secret, which the server
+  refuses. With an encryption key, it sends encrypted tokens (JWE),
+  which the server cannot read.
+- Subject mode defaults to a hash of the user's id, so `sub` (the
+  `Subject` to link by) is that hash, not the user name. Modes based
+  on the user name or email make `sub` change when those change; keep
+  the default.
 - `Issuer`: `https://authentik.example.com/application/o/<slug>/`,
   with the application's slug and the trailing slash Authentik
   publishes.
-- `Scopes`: `openid profile email`. Authentik's profile scope carries
-  `preferred_username` and `groups` (group names).
+- `Scopes`: `openid profile`. Authentik's profile scope carries
+  `preferred_username` and `groups` (group names), in the ID token by
+  default.
+- Authentik's own Jellyfin page recommends its LDAP outpost (for
+  stock Jellyfin, which lacks OpenID Connect). That also works here,
+  with the LDAP settings above.
 
 ### OpenID Connect: Keycloak
 
-- In the realm, create an OpenID Connect client with Client
-  authentication on and Standard flow on. The valid redirect URI is the
-  exact callback address.
-- `Issuer`: `https://keycloak.example.com/realms/<realm>`.
-- Groups: add a "Group Membership" mapper to the client (or a client
-  scope it uses), with token claim name `groups`, "Full group path" off
-  (so names, not paths, are compared), and "Add to ID token" on.
-- `preferred_username` comes with the `profile` scope.
+- In the realm: Clients, Create client, client type OpenID Connect.
+  Capability config: Client authentication on, Standard flow checked.
+  Login settings: Valid redirect URIs is the exact callback address.
+  The secret is on the client's Credentials tab. Optionally set
+  Advanced, PKCE method to S256 to require PKCE (the server always
+  sends it).
+- `Issuer`: `https://keycloak.example.com/realms/<realm>`, without a
+  trailing slash. Keycloak before 17, or one started with
+  `--http-relative-path=/auth`, has `/auth` before `/realms`.
+- Groups: Clients, the client, Client scopes, `<client>-dedicated`,
+  Add mapper, By configuration, Group Membership. Token Claim Name
+  `groups` (it has no default), Full group path off (it defaults to on,
+  which gives `/parent/child` paths, not names), Add to ID token on.
+  With full paths off, two nested groups of the same name look alike.
+  Do not ask for the `microprofile-jwt` scope: its `groups` claim lists
+  realm roles, not groups.
+- `preferred_username` comes with the `profile` scope, a default scope
+  of every client.
 
 ### OpenID Connect: Authelia
 
-Under `identity_providers.oidc.clients`:
+The provider itself needs `hmac_secret` and a `jwks` RSA key (2048
+bits or more, `RS256`), which signs ID tokens with RS256 as the server
+needs. Then a client:
 
 ```yaml
-- client_id: 'jellyfin'
-  client_name: 'Jellyfin'
-  # A hash of the secret (authelia crypto hash generate); the plain
-  # secret goes in the provider's secret field in the dashboard.
-  client_secret: '$pbkdf2-sha512$...'
-  public: false
-  authorization_policy: 'two_factor'
-  require_pkce: true
-  pkce_challenge_method: 'S256'
-  redirect_uris:
-    - 'https://media.example.com/web/login/oidc/callback'
-  scopes: ['openid', 'profile', 'groups']
-  token_endpoint_auth_method: 'client_secret_basic'
+identity_providers:
+  oidc:
+    hmac_secret: 'a-random-string-of-64-or-more-characters'
+    jwks:
+      - key_id: 'main'
+        algorithm: 'RS256'
+        use: 'sig'
+        key: |
+          -----BEGIN PRIVATE KEY-----
+          ...
+          -----END PRIVATE KEY-----
+    clients:
+      - client_id: 'jellyfin'
+        client_name: 'Jellyfin'
+        # The digest from:
+        #   authelia crypto hash generate pbkdf2 --variant sha512 --random --random.length 72 --random.charset rfc3986
+        # It prints the secret too: that goes in the provider's secret
+        # field in the dashboard.
+        client_secret: '$pbkdf2-sha512$310000$...'
+        public: false
+        authorization_policy: 'two_factor'
+        require_pkce: true
+        pkce_challenge_method: 'S256'
+        redirect_uris:
+          - 'https://media.example.com/web/login/oidc/callback'
+        scopes: ['openid', 'profile', 'groups']
+        response_types: ['code']
+        grant_types: ['authorization_code']
+        token_endpoint_auth_method: 'client_secret_basic'
+        id_token_signed_response_alg: 'RS256'
+        userinfo_signed_response_alg: 'none'
 ```
 
-- `Issuer`: Authelia's own address, `https://auth.example.com`.
-- `Scopes`: `openid profile groups`. Authelia may put these claims in
-  userinfo rather than in the ID token. The server reads them from
-  there.
+- `Issuer`: Authelia's own address, `https://auth.example.com`, without
+  a trailing slash. Its discovery document names the issuer from the
+  forwarded headers; behind a proxy, `X-Forwarded-Proto` and
+  `X-Forwarded-Host` must match the public address, or the issuer check
+  fails.
+- `Scopes`: `openid profile groups`. Since 4.39, Authelia puts
+  `preferred_username` and `groups` only in userinfo, not in the ID
+  token, and the server reads them from there. No claims policy is
+  needed.
+- Linking an account asks for a fresh sign-in (`prompt=login`); Authelia
+  then shows its consent screen as well.
 
 ### Other apps: Quick Connect
 
