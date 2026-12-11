@@ -43,6 +43,7 @@ use crate::page_etag;
 use crate::plugin_page;
 use crate::plugins_page;
 use crate::quick_connect_page;
+use crate::quick_connect_settings_page;
 use crate::search_page;
 use crate::server_settings_page;
 use crate::sign_in_page;
@@ -163,6 +164,11 @@ fn personal_routes() -> Router<WebState> {
         .route(
             &format!("{ROOT}/settings/playback"),
             routing::get(user_settings_page::show_playback).post(user_settings_page::save_playback),
+        )
+        .route(
+            &format!("{ROOT}/settings/quick-connect"),
+            routing::get(quick_connect_settings_page::show)
+                .post(quick_connect_settings_page::approve),
         )
         .route(
             &format!("{ROOT}/settings/sign-in"),

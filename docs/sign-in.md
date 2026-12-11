@@ -4,7 +4,8 @@ Local accounts sign in with their Jellyfin password, as always. An
 administrator may add external sign-in providers: LDAP directories
 (the normal name-and-password form, every app) and OpenID Connect
 providers (browser sign-in; other apps use Quick Connect). All are off
-until enabled. The setup guides come with P19.3h.
+until enabled. Setup guides for common directories and providers are
+at the end ("Setting up").
 
 ## Providers: `/rs/AuthProviders` (administrators)
 
@@ -283,3 +284,163 @@ Since P19.3g2 an OIDC identity row signs its user in whatever their
 `AuthenticationProviderId`: an administrator who wants to stop someone
 signing in through a provider unlinks them (the user's Sign-in tab),
 rather than only setting their provider back to the default.
+
+## Setting up
+
+Add a provider in Dashboard, Sign-in providers, save it and press Test.
+The test runs from the server, with the saved settings, so it shows
+what the server reaches. For LDAP it binds and searches; give a user
+name to see the entry it finds. For OpenID Connect it reads only the
+discovery document and keys. The client id, the secret and the
+redirect address are first used at a sign-in, so try one sign-in
+before telling people. The values below are starting points: names,
+ports and paths differ from one installation to the next.
+
+TLS certificates (`ldaps://`, StartTLS, an `https://` issuer) are
+checked against the system's trust store. A directory or provider with
+a certificate from a private CA (Active Directory Certificate Services,
+a home-lab CA) fails until that CA is added to the trust store of the
+host or container the server runs in.
+
+`AllowPlaintext` sends passwords unencrypted. Use it only when the
+directory is on the same machine, or reached over a network link
+nobody else shares (a container network on the same host).
+
+Group rules (`AllowedGroup`, `AdminGroup`) are optional. With LDAP they
+are group DNs, matched against the entry's `memberOf` values (any
+case). With OpenID Connect they are group names, matched exactly
+against the groups claim.
+
+### LDAP: OpenLDAP
+
+- `Url`: `ldaps://ldap.example.com` (port 636), or `ldap://` with
+  `StartTls`.
+- `BindDn`: a read-only search account, for example
+  `cn=jellyfin,ou=services,dc=example,dc=com`, and its password as the
+  secret. Leave it empty if the directory allows anonymous search.
+- `BaseDn`: `ou=people,dc=example,dc=com`.
+- `UserFilter`: `(&(objectClass=inetOrgPerson)(uid={username}))`.
+- `UsernameAttribute`: `uid`. `SubjectAttribute`: `entryUUID`.
+- Group rules read `memberOf`, which OpenLDAP fills only with the
+  `memberof` overlay (deprecated since 2.5) or `dynlist` with its
+  memberOf emulation. Either way only `groupOfNames` and
+  `groupOfUniqueNames` groups count. `posixGroup` groups (`memberUid`)
+  never appear, so a group rule naming one matches nobody. The overlay
+  also does not fill in memberships made before it was enabled.
+  Example: `cn=jellyfin-users,ou=groups,dc=example,dc=com`.
+
+### LDAP: Active Directory
+
+- `Url`: `ldaps://dc1.ad.example.com` (636). Domain controllers often
+  refuse simple binds without TLS, and serve LDAPS only once they have
+  a certificate (none by default; AD CS or an imported one).
+- `BindDn`: a service account, as a DN
+  (`CN=svc-jellyfin,OU=Service Accounts,DC=ad,DC=example,DC=com`).
+- `BaseDn`: `DC=ad,DC=example,DC=com`, or an OU below it.
+- `UserFilter`:
+  `(&(objectCategory=person)(objectClass=user)(sAMAccountName={username}))`.
+  Adding `(!(userAccountControl:1.2.840.113556.1.4.803:=2))` leaves out
+  disabled accounts.
+- `UsernameAttribute`: `sAMAccountName`. `SubjectAttribute`:
+  `objectGUID`. It is binary and kept as hex of its raw bytes. That is
+  not the GUID string AD tools show, whose first three parts are byte
+  swapped. To link a user by hand, give their name (looked up) rather
+  than typing the GUID.
+- `memberOf` lists direct groups only, and never the primary group
+  (Domain Users), so a group rule naming that matches nobody. For
+  nested groups, put the rule
+  in the filter instead of `AllowedGroup`:
+  `(memberOf:1.2.840.113556.1.4.1941:=CN=Jellyfin,OU=Groups,DC=ad,DC=example,DC=com)`.
+
+### LDAP: LLDAP
+
+- `Url`: `ldaps://lldap.example.com:6360`, or `ldap://lldap:3890`
+  with `AllowPlaintext` when LLDAP runs beside the server on the same
+  host's container network.
+- `BindDn`: a user in the `lldap_strict_readonly` group, for example
+  `uid=jellyfin,ou=people,dc=example,dc=com`.
+- `BaseDn`: `ou=people,dc=example,dc=com`.
+- `UserFilter`: `(uid={username})`. `UsernameAttribute`: `uid`.
+  `SubjectAttribute`: `entryUUID`.
+- Groups: `cn=jellyfin_users,ou=groups,dc=example,dc=com` (LLDAP fills
+  `memberOf`).
+
+### OpenID Connect, on every provider
+
+- Register a confidential web application (client) with the redirect
+  URI `https://<host><BaseUrl>/web/login/oidc/callback`, exactly as
+  people reach the server. Give the same value as `RedirectUri`.
+- `ClientId` and the client secret (the secret field) come from the
+  provider. The server authenticates with HTTP Basic
+  (`client_secret_basic`) and always uses PKCE with S256.
+- `Scopes`: `openid profile`, and `groups` where the provider needs it
+  for the groups claim. `UsernameClaim` is usually
+  `preferred_username`, and `GroupsClaim` is `groups`. Claims missing
+  from the ID token are read from the userinfo endpoint.
+- Existing users are not matched by name. Link them on their Sign-in
+  tab by `Subject` (the provider's `sub`), or let them link themselves
+  in Settings, Sign-in. With `CreateUsers`, new people get an account.
+
+### OpenID Connect: Authentik
+
+- Create an OAuth2/OpenID provider (confidential client, redirect URI
+  as above, strict match) and an application using it.
+- Choose a Signing Key, for example the self-signed certificate, and
+  leave the Encryption Key empty. Without a signing key, Authentik
+  signs ID tokens with HS256 and the client secret, and the server
+  refuses HMAC-signed tokens.
+- `Issuer`: `https://authentik.example.com/application/o/<slug>/`,
+  with the application's slug and the trailing slash Authentik
+  publishes.
+- `Scopes`: `openid profile email`. Authentik's profile scope carries
+  `preferred_username` and `groups` (group names).
+
+### OpenID Connect: Keycloak
+
+- In the realm, create an OpenID Connect client with Client
+  authentication on and Standard flow on. The valid redirect URI is the
+  exact callback address.
+- `Issuer`: `https://keycloak.example.com/realms/<realm>`.
+- Groups: add a "Group Membership" mapper to the client (or a client
+  scope it uses), with token claim name `groups`, "Full group path" off
+  (so names, not paths, are compared), and "Add to ID token" on.
+- `preferred_username` comes with the `profile` scope.
+
+### OpenID Connect: Authelia
+
+Under `identity_providers.oidc.clients`:
+
+```yaml
+- client_id: 'jellyfin'
+  client_name: 'Jellyfin'
+  # A hash of the secret (authelia crypto hash generate); the plain
+  # secret goes in the provider's secret field in the dashboard.
+  client_secret: '$pbkdf2-sha512$...'
+  public: false
+  authorization_policy: 'two_factor'
+  require_pkce: true
+  pkce_challenge_method: 'S256'
+  redirect_uris:
+    - 'https://media.example.com/web/login/oidc/callback'
+  scopes: ['openid', 'profile', 'groups']
+  token_endpoint_auth_method: 'client_secret_basic'
+```
+
+- `Issuer`: Authelia's own address, `https://auth.example.com`.
+- `Scopes`: `openid profile groups`. Authelia may put these claims in
+  userinfo rather than in the ID token. The server reads them from
+  there.
+
+### Other apps: Quick Connect
+
+LDAP users sign in to every app with their directory password. People
+who sign in only through OpenID Connect have no password for the apps,
+so they use Quick Connect (on by default, in Dashboard, General):
+
+1. The app (a TV, a phone app) offers Quick Connect and shows a code.
+2. In the web client, signed in, Settings, Quick Connect
+   (`/web/settings/quick-connect`): enter the code and Authorize. Only
+   the server's own pages may post this form (`Sec-Fetch-Site:
+   same-origin`, not merely same-site). Approving someone else's code
+   would sign their device in as you.
+3. The app is signed in as that user.

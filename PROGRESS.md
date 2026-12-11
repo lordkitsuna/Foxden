@@ -928,9 +928,13 @@ P19.3g2 lets a signed-in user link and unlink their own OIDC identity
 (`/rs/SignIn/Oidc/{providerId}/Link`, `/rs/SignIn/Identities`, the
 web client's Settings, Sign-in tab), keeping their password, and tests
 OIDC providers from the dashboard (discovery and keys fetched afresh).
-Next: P19.3h, the setup guides in docs/sign-in.md (OpenLDAP, Active
-Directory, LLDAP; Authentik, Keycloak, Authelia; Quick Connect); then
-a check-in with the user at the end of P19.3.
+P19.3h adds the setup guides (docs/sign-in.md, "Setting up": OpenLDAP,
+Active Directory, LLDAP; Authentik, Keycloak, Authelia) and the web
+client's Settings, Quick Connect page, where a signed-in user approves
+another app's code (the way into apps for OIDC-only people). P19.3 is
+done.
+Next: check in with the user at the end of P19.3, then P20 (extensions,
+starting with the reverse-proxy guide, P20.1).
 Optional LDAP/OIDC/SSO sign-in follows P19.2. The oxideav-aac encoder improvements run in a separate session
 (handoff in `.agent-tmp/`); this one only moves off the pinned commit
 once upstream releases.

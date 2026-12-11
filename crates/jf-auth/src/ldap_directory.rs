@@ -29,6 +29,8 @@ const INVALID_CREDENTIALS: u32 = 49;
 /// The attribute listing an entry's groups (OpenLDAP's `memberof`
 /// overlay, Active Directory, LLDAP).
 const MEMBER_OF: &str = "memberOf";
+/// Subject attributes that are binary (Active Directory's).
+const BINARY_SUBJECTS: [&str; 2] = ["objectGUID", "objectSid"];
 
 /// A person the directory vouched for.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -295,14 +297,12 @@ impl<'a> LdapDirectory<'a> {
     /// `entry` as a [`DirectoryEntry`].
     fn read(&self, entry: &SearchEntry) -> Result<DirectoryEntry, DirectoryError> {
         let settings = self.settings;
-        let subject = first_value(entry, &settings.subject_attribute)
-            .or_else(|| first_binary(entry, &settings.subject_attribute))
-            .ok_or_else(|| {
-                DirectoryError::Unavailable(format!(
-                    "{} has no {}",
-                    entry.dn, settings.subject_attribute
-                ))
-            })?;
+        let subject = subject_of(entry, &settings.subject_attribute).ok_or_else(|| {
+            DirectoryError::Unavailable(format!(
+                "{} has no {}",
+                entry.dn, settings.subject_attribute
+            ))
+        })?;
         let username = first_value(entry, &settings.username_attribute).ok_or_else(|| {
             DirectoryError::Unavailable(format!(
                 "{} has no {}",
@@ -347,6 +347,20 @@ fn first_value(entry: &SearchEntry, name: &str) -> Option<String> {
         .find(|value| !value.is_empty())
 }
 
+/// The entry's permanent id, attribute `name`: text as given, binary in
+/// hex. Active Directory's binary ids are always hex, also when their
+/// bytes happen to be valid UTF-8 (ldap3 then returns them as text).
+fn subject_of(entry: &SearchEntry, name: &str) -> Option<String> {
+    let is_binary = BINARY_SUBJECTS
+        .iter()
+        .any(|binary| binary.eq_ignore_ascii_case(name));
+    if is_binary {
+        first_binary(entry, name).or_else(|| first_value(entry, name).map(hex::encode))
+    } else {
+        first_value(entry, name).or_else(|| first_binary(entry, name))
+    }
+}
+
 /// The first binary value of attribute `name`, in hex.
 fn first_binary(entry: &SearchEntry, name: &str) -> Option<String> {
     entry
@@ -356,4 +370,44 @@ fn first_binary(entry: &SearchEntry, name: &str) -> Option<String> {
         .and_then(|(_, values)| values.first())
         .filter(|value| !value.is_empty())
         .map(hex::encode)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashMap;
+
+    use ldap3::SearchEntry;
+
+    fn entry(text: &[(&str, &str)], binary: &[(&str, &[u8])]) -> SearchEntry {
+        SearchEntry {
+            dn: "cn=ana".to_owned(),
+            attrs: text
+                .iter()
+                .map(|(name, value)| ((*name).to_owned(), vec![(*value).to_owned()]))
+                .collect::<HashMap<String, Vec<String>>>(),
+            bin_attrs: binary
+                .iter()
+                .map(|(name, value)| ((*name).to_owned(), vec![value.to_vec()]))
+                .collect::<HashMap<String, Vec<Vec<u8>>>>(),
+        }
+    }
+
+    #[test]
+    fn binary_subjects_are_hex_even_when_they_read_as_text() {
+        let as_text = entry(&[("objectGUID", "AbcD")], &[]);
+        assert_eq!(
+            super::subject_of(&as_text, "objectguid").as_deref(),
+            Some("41626344")
+        );
+        let as_bytes = entry(&[], &[("objectGUID", &[0xff, 0x01])]);
+        assert_eq!(
+            super::subject_of(&as_bytes, "objectGUID").as_deref(),
+            Some("ff01")
+        );
+        let uuid = entry(&[("entryUUID", "5a1c-77")], &[]);
+        assert_eq!(
+            super::subject_of(&uuid, "entryUUID").as_deref(),
+            Some("5a1c-77")
+        );
+    }
 }

@@ -12,6 +12,7 @@ mod listeners;
 mod localization_routes;
 mod oidc_sign_in_pages;
 mod quick_connect;
+mod quick_connect_pages;
 mod sessions;
 mod sign_in_pages;
 mod startup_wizard;

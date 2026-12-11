@@ -5738,3 +5738,22 @@ commit hashes here; `git log --oneline` has them.
   Unlink per enabled OIDC provider; the callback returns a link to it.
 - `AppState::new` takes back the image service set-up split out only
   for the old length limit.
+
+## P19.3h: sign-in setup guides, approving Quick Connect codes
+
+- docs/sign-in.md "Setting up": LDAP (OpenLDAP with the memberof
+  overlay, Active Directory with objectGUID and nested groups through
+  the filter, LLDAP) and OpenID Connect (the common registration, then
+  Authentik, Keycloak with a group mapper, Authelia's client YAML), and
+  Quick Connect for other apps. Provider-side details are starting
+  points; the guide sends the reader to the dashboard's Test.
+- jf-web Settings, Quick Connect (`/web/settings/quick-connect`): a
+  signed-in user enters an app's code and approves it
+  (`/QuickConnect/Authorize`). The web client had no such page, and
+  people who sign in only through OpenID Connect have no password for
+  the apps. It checks `/QuickConnect/Enabled` first (the API's
+  "disabled" is a 401, which the web client reads as signed out), and
+  takes posts from its own origin only.
+- jf-auth: Active Directory's binary subject attributes (`objectGUID`,
+  `objectSid`) are always hex, also when their bytes happen to be valid
+  UTF-8 and ldap3 returns them as text.

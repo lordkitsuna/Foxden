@@ -34,8 +34,8 @@ use tower::ServiceExt;
 use uuid::Uuid;
 
 pub(crate) struct Fixture {
-    app: Router,
-    config: Arc<ConfigStore>,
+    pub(crate) app: Router,
+    pub(crate) config: Arc<ConfigStore>,
     pub(crate) database: Database,
     movies: ItemId,
     heat: ItemId,

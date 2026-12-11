@@ -30,6 +30,7 @@ Artists
 Ascending
 Audio
 Author
+Authorize
 Auto
 BirthDateValue
 BirthPlaceValue
@@ -293,6 +294,7 @@ LabelPublicHttpsPort
 LabelPublicHttpsPortHelp
 LabelPublishedServerUri
 LabelPublishedServerUriHelp
+LabelQuickConnectCode
 LabelRemoteClientBitrateLimit
 LabelRemoteClientBitrateLimitHelp
 LabelRequireHttps
@@ -458,7 +460,11 @@ Profile
 Programs
 QuickConnect
 QuickConnectAuthorizeCode
+QuickConnectAuthorizeFail
+QuickConnectAuthorizeSuccess
 QuickConnectDeactivated
+QuickConnectDescription
+QuickConnectInvalidCode
 QuickConnectNotActive
 RememberAudioSelections
 RememberSubtitleSelections

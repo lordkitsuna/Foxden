@@ -183,6 +183,7 @@
  "Profile": "रूपरेखा",
  "Programs": "कार्यक्रम",
  "QuickConnectAuthorizeCode": "लॉगइन करायला {0} हा कोड प्रविष्ट करा",
+ "QuickConnectInvalidCode": "अवैध जलद कनेक्ट कोड",
  "ResetPassword": "पासवर्ड रीसेट करा",
  "Restart": "बंद करून पुन्हा चालू करा",
  "Rewind": "रिवाइंड",

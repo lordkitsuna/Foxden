@@ -182,6 +182,8 @@ mod provider_button;
 #[cfg(feature = "ssr")]
 mod quick_connect_page;
 #[cfg(feature = "ssr")]
+mod quick_connect_settings_page;
+#[cfg(feature = "ssr")]
 mod search_page;
 #[cfg(feature = "ssr")]
 mod selection_bar;
