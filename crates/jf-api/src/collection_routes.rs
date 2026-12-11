@@ -15,7 +15,7 @@ use jf_core::ItemKind;
 use jf_core::PathCase;
 use jf_core::SortInput;
 use jf_core::SortOptions;
-use jf_library::CollectionsSettings;
+use jf_library::RowLibrarySettings;
 use jf_library::build::SortSettings;
 use jf_model::JfGuid;
 use jf_model::generated::objects::CollectionCreationResult;
@@ -88,7 +88,8 @@ async fn create_collection(
     })
 }
 
-fn path_case(state: &AppState) -> PathCase {
+/// How item ids read paths, by `EnableCaseSensitiveItemIds`.
+pub fn path_case(state: &AppState) -> PathCase {
     if state.config.server().enable_case_sensitive_item_ids {
         PathCase::Sensitive
     } else {
@@ -122,14 +123,19 @@ async fn existing_items(state: &AppState, ids: &[ItemId]) -> Result<Vec<Item>, A
     Ok(items)
 }
 
-async fn collections_library(state: &AppState) -> Result<jf_core::Library, ApiError> {
+/// The server's sort-name settings.
+pub fn sort_settings(state: &AppState) -> SortSettings {
     let server = state.config.server();
-    let sort = SortSettings {
+    SortSettings {
         remove_words: server.sort_remove_words.clone(),
         remove_characters: server.sort_remove_characters.clone(),
         replace_characters: server.sort_replace_characters.clone(),
-    };
-    let settings = CollectionsSettings {
+    }
+}
+
+async fn collections_library(state: &AppState) -> Result<jf_core::Library, ApiError> {
+    let sort = sort_settings(state);
+    let settings = RowLibrarySettings {
         data_dir: &state.environment.paths.data_dir,
         path_case: path_case(state),
         sort: &sort,

@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO rustpiped_accounts (user_id, api_key, library_id) VALUES ($1, $2, $3)\n             ON CONFLICT (user_id) DO UPDATE SET api_key = EXCLUDED.api_key,\n                 library_id = EXCLUDED.library_id, feed_cursor = NULL, synced_at = NULL,\n                 linked_at = now()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6e741ec0d56fde3e418953ab6abb50eec441805bfd1ff9f3f73dcc0d6cf30566"
+}

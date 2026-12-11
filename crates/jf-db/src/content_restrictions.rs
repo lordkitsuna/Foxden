@@ -109,9 +109,9 @@ impl ContentRestrictions {
                 sql.push(PLAYLIST_KINDS);
                 sql.push(" OR (i.top_parent_id <> i.id");
                 if let Some(ids) = ids {
-                    sql.push(" AND i.top_parent_id = ANY(")
-                        .push_bind(ids)
-                        .push(")");
+                    sql.push(" AND i.top_parent_id = ANY(");
+                    self.push_allowed_ids(ids, sql);
+                    sql.push(")");
                 }
                 sql.push("))");
             }
@@ -123,21 +123,22 @@ impl ContentRestrictions {
                      OR (i.owner_id IS NULL AND i.top_parent_id <> i.id",
                 );
                 if let Some(ids) = ids {
-                    sql.push(" AND i.top_parent_id = ANY(")
-                        .push_bind(ids)
-                        .push(")");
+                    sql.push(" AND i.top_parent_id = ANY(");
+                    self.push_allowed_ids(ids, sql);
+                    sql.push(")");
                 }
                 sql.push("))");
             }
             (LibraryScope::NotInOthers, Some(ids)) => {
                 sql.push(" AND (i.top_parent_id IS NULL OR ");
                 sql.push(PLAYLIST_KINDS);
-                sql.push(" OR i.top_parent_id = ANY(")
-                    .push_bind(ids)
-                    .push("))");
+                sql.push(" OR i.top_parent_id = ANY(");
+                self.push_allowed_ids(ids, sql);
+                sql.push("))");
             }
             (LibraryScope::NotInOthers, None) => {}
         }
+        self.push_others_libraries_hidden(sql);
         self.push_linked_visibility(sql);
         if let Some(max) = self.max_parental_rating {
             push_rating_at_most(max, sql);
@@ -156,9 +157,33 @@ impl ContentRestrictions {
             push_has_tag_or_series_tag(&self.allowed_tags, sql);
         }
     }
-}
 
-impl ContentRestrictions {
+    /// The enabled libraries `ids` as an array, with the libraries the
+    /// user owns, which they see whatever their folder access.
+    fn push_allowed_ids(&self, ids: Vec<Uuid>, sql: &mut QueryBuilder<Postgres>) {
+        sql.push_bind(ids);
+        if let Some(user) = self.user_id {
+            sql.push(" || ARRAY(SELECT id FROM libraries WHERE owner_id = ")
+                .push_bind(user)
+                .push(")");
+        }
+    }
+
+    /// Hides the items of libraries another user owns (P20.9), also from
+    /// users with access to every folder; without a user (the public
+    /// splashscreen, API keys), those of every owned library. Not
+    /// `i.owner_id`, an extra's owning item.
+    fn push_others_libraries_hidden(&self, sql: &mut QueryBuilder<Postgres>) {
+        sql.push(
+            " AND NOT EXISTS (SELECT 1 FROM libraries owned \
+             WHERE owned.id = i.top_parent_id AND owned.owner_id IS NOT NULL",
+        );
+        if let Some(user) = self.user_id {
+            sql.push(" AND owned.owner_id <> ").push_bind(user);
+        }
+        sql.push(")");
+    }
+
     /// ` AND` playlists the user may see (ADR 0016) and collections with
     /// no items in libraries or one in the user's (`BoxSet.IsVisible`).
     fn push_linked_visibility(&self, sql: &mut QueryBuilder<Postgres>) {
@@ -183,9 +208,9 @@ impl ContentRestrictions {
                  WHERE lc.parent_id = i.id AND c.top_parent_id IS NOT NULL) \
                  OR EXISTS (SELECT 1 FROM linked_children lc JOIN items c ON c.id = lc.child_id \
                  WHERE lc.parent_id = i.id AND c.top_parent_id = ANY(",
-            )
-            .push_bind(ids)
-            .push(")))");
+            );
+            self.push_allowed_ids(ids, sql);
+            sql.push(")))");
         }
     }
 }

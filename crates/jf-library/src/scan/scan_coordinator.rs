@@ -318,7 +318,7 @@ impl ScanCoordinator {
         if !full && refreshes.is_empty() {
             return Ok(());
         }
-        let mut libraries = self.database.libraries().all().await?;
+        let mut libraries = self.database.libraries().shared().await?;
         if !full && let Some(held) = self.holding_libraries(&libraries, &refreshes).await? {
             libraries.retain(|library| held.contains(&library.id));
         }

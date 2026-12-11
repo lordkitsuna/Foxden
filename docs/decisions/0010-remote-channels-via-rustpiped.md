@@ -124,3 +124,7 @@ and VODs in 3–4. Facts that shape our side:
   a channel is a series, a season per year, an item an episode dated
   by `uploaded`, so every Jellyfin client shows Next Up, Continue
   Watching and Latest for it unchanged. Sub-steps: PLAN P20.9a–h.
+- 2026-12-11: P20.9b. A user's library is a library they own
+  (`libraries.owner_id`): seen by them alone, administrators included,
+  never scanned; an administrator names the instance, each user links
+  with their own key, checked against rustpiped before it is kept.

@@ -206,6 +206,8 @@ mod song_table;
 #[cfg(feature = "ssr")]
 mod spoiler_protection;
 #[cfg(feature = "ssr")]
+mod subscriptions_settings_page;
+#[cfg(feature = "ssr")]
 mod tasks_page;
 #[cfg(feature = "ssr")]
 mod track_list;

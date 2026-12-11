@@ -944,9 +944,13 @@ P20.4 were already done (P15.6c, P11.1).
 P20.5 (segment reuse) was dropped: little gain for gigabytes of disk.
 P20.9 (remote channels through rustpiped) is under way, against
 rustpiped's integration guide: P20.9a, the rustpiped client in
-jf-providers, is done.
-Next: P20.9b, linking (the rustpiped address, per-user API keys, a
-settings page, a per-user TV-shows library). Still open with the user:
+jf-providers, is done. P20.9b links accounts: the rustpiped address
+(`/rs/Rustpiped/Settings`, dashboard page), a user's key checked
+against rustpiped (`/rs/Users/{userId}/Rustpiped`, Settings,
+Subscriptions tab), and an owned "Subscriptions" TV-shows library only
+its owner sees (`libraries.owner_id`), empty until P20.9c syncs it.
+Next: P20.9c, the sync task (channels as series, a season per year,
+items as episodes, the feed cursor). Still open with the user:
 the recommendation to drop P20.6 (DASH), defer P20.7 (`/rs/Sync`, no
 client polls) and build P20.8 (`/rs/` OpenAPI).
 The oxideav-aac encoder improvements run in a separate session

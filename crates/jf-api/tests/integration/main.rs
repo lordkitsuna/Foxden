@@ -53,6 +53,7 @@ mod progressive_transcodes;
 mod query_counts;
 mod remote_image_routes;
 mod route_tables;
+mod rustpiped_routes;
 mod safe_retry;
 mod search_routes;
 mod server_events;

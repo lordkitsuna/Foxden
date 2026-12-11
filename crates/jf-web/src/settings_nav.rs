@@ -13,6 +13,7 @@ pub enum SettingsPage {
     Subtitles,
     SignIn,
     QuickConnect,
+    Subscriptions,
 }
 
 /// A tab: its page, address and label key.
@@ -22,7 +23,7 @@ struct Tab {
     label: &'static str,
 }
 
-const TABS: [Tab; 6] = [
+const TABS: [Tab; 7] = [
     Tab {
         page: SettingsPage::Display,
         href: "web/settings/display",
@@ -52,6 +53,11 @@ const TABS: [Tab; 6] = [
         page: SettingsPage::QuickConnect,
         href: "web/settings/quick-connect",
         label: "QuickConnect",
+    },
+    Tab {
+        page: SettingsPage::Subscriptions,
+        href: "web/settings/subscriptions",
+        label: "RsSubscriptions",
     },
 ];
 

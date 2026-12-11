@@ -48,6 +48,7 @@ use crate::search_page;
 use crate::server_settings_page;
 use crate::sign_in_page;
 use crate::sign_in_settings_page;
+use crate::subscriptions_settings_page;
 use crate::tasks_page;
 use crate::user_data_change;
 use crate::user_edit_page;
@@ -171,6 +172,14 @@ fn personal_routes() -> Router<WebState> {
                 .post(quick_connect_settings_page::approve),
         )
         .route(
+            &format!("{ROOT}/settings/subscriptions"),
+            routing::get(subscriptions_settings_page::show).post(subscriptions_settings_page::link),
+        )
+        .route(
+            &format!("{ROOT}/settings/subscriptions/unlink"),
+            routing::post(subscriptions_settings_page::unlink),
+        )
+        .route(
             &format!("{ROOT}/settings/sign-in"),
             routing::get(sign_in_settings_page::show),
         )
@@ -206,6 +215,11 @@ fn dashboard_routes() -> Router<WebState> {
             &format!("{ROOT}/dashboard/playback/{{page}}"),
             routing::get(server_settings_page::show_playback)
                 .post(server_settings_page::save_playback),
+        )
+        .route(
+            &format!("{ROOT}/dashboard/subscriptions"),
+            routing::get(server_settings_page::show_subscriptions)
+                .post(server_settings_page::save_subscriptions),
         )
         .route(
             &format!("{ROOT}/dashboard/networking"),

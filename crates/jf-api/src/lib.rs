@@ -142,6 +142,7 @@ mod request_auth;
 mod request_credentials;
 mod resume_routes;
 mod route_paths;
+mod rustpiped_routes;
 mod safe_retry;
 mod scheduled_task;
 mod scheduled_tasks_listener;

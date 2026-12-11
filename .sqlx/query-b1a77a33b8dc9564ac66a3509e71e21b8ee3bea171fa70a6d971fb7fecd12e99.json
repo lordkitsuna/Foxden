@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, name, library_type, options FROM libraries WHERE name = $1",
+  "query": "SELECT id, name, library_type, options FROM libraries\n               WHERE owner_id IS NULL ORDER BY name COLLATE \"C\"",
   "describe": {
     "columns": [
       {
@@ -49,9 +49,7 @@
       }
     ],
     "parameters": {
-      "Left": [
-        "Text"
-      ]
+      "Left": []
     },
     "nullable": [
       false,
@@ -60,5 +58,5 @@
       false
     ]
   },
-  "hash": "b5b5d5ce800ebf6c9c4efbe1177cc654e18d2a285224dfb78de6b55dcadb4d74"
+  "hash": "b1a77a33b8dc9564ac66a3509e71e21b8ee3bea171fa70a6d971fb7fecd12e99"
 }

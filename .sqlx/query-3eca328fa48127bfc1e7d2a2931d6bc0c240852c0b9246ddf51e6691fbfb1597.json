@@ -1,0 +1,88 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM rustpiped_accounts WHERE user_id = $1\n             RETURNING user_id, api_key, library_id, feed_cursor, linked_at, synced_at",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "user_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "rustpiped_accounts",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "api_key",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "rustpiped_accounts",
+            "name": "api_key"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "library_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "rustpiped_accounts",
+            "name": "library_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "feed_cursor",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "rustpiped_accounts",
+            "name": "feed_cursor"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "linked_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "rustpiped_accounts",
+            "name": "linked_at"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "synced_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "rustpiped_accounts",
+            "name": "synced_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      true,
+      false,
+      true
+    ]
+  },
+  "hash": "3eca328fa48127bfc1e7d2a2931d6bc0c240852c0b9246ddf51e6691fbfb1597"
+}

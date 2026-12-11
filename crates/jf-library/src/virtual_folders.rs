@@ -38,12 +38,12 @@ impl<'a> VirtualFolders<'a> {
         }
     }
 
-    /// Every library, by name.
+    /// Every shared library (not one a user owns), by name.
     ///
     /// # Errors
     /// The database fails.
     pub async fn list(&self) -> Result<Vec<Library>, LibraryError> {
-        Ok(self.database.libraries().all().await?)
+        Ok(self.database.libraries().shared().await?)
     }
 
     /// `AddVirtualFolder`: a new library. The name is trimmed and cleaned

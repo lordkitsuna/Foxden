@@ -58,7 +58,7 @@ impl<'pool> LibraryRepository<'pool> {
         Self { pool }
     }
 
-    /// Every library, by name (ordinal).
+    /// Every library, shared and owned, by name (ordinal).
     ///
     /// # Errors
     /// The query fails or a stored value is not valid.
@@ -76,7 +76,47 @@ impl<'pool> LibraryRepository<'pool> {
         Ok(libraries)
     }
 
-    /// The library with `id`, or `None`.
+    /// The shared libraries (Jellyfin's virtual folders: those an
+    /// administrator manages and scans), by name (ordinal).
+    ///
+    /// # Errors
+    /// The query fails or a stored value is not valid.
+    pub async fn shared(&self) -> Result<Vec<Library>, Error> {
+        let rows = sqlx::query_as!(
+            LibraryRow,
+            r#"SELECT id, name, library_type, options FROM libraries
+               WHERE owner_id IS NULL ORDER BY name COLLATE "C""#
+        )
+        .fetch_all(self.pool)
+        .await?;
+        let mut libraries = Vec::with_capacity(rows.len());
+        for row in rows {
+            libraries.push(Library::try_from(row)?);
+        }
+        Ok(libraries)
+    }
+
+    /// The libraries `owner` owns, by name (ordinal).
+    ///
+    /// # Errors
+    /// The query fails or a stored value is not valid.
+    pub async fn owned_by(&self, owner: Uuid) -> Result<Vec<Library>, Error> {
+        let rows = sqlx::query_as!(
+            LibraryRow,
+            r#"SELECT id, name, library_type, options FROM libraries
+               WHERE owner_id = $1 ORDER BY name COLLATE "C""#,
+            owner,
+        )
+        .fetch_all(self.pool)
+        .await?;
+        let mut libraries = Vec::with_capacity(rows.len());
+        for row in rows {
+            libraries.push(Library::try_from(row)?);
+        }
+        Ok(libraries)
+    }
+
+    /// The library with `id` (shared or owned), or `None`.
     ///
     /// # Errors
     /// The query fails or a stored value is not valid.
@@ -91,14 +131,15 @@ impl<'pool> LibraryRepository<'pool> {
         row.map(Library::try_from).transpose()
     }
 
-    /// The library named exactly `name`, or `None`.
+    /// The shared library named exactly `name`, or `None`.
     ///
     /// # Errors
     /// The query fails or a stored value is not valid.
     pub async fn by_name(&self, name: &str) -> Result<Option<Library>, Error> {
         let row = sqlx::query_as!(
             LibraryRow,
-            "SELECT id, name, library_type, options FROM libraries WHERE name = $1",
+            "SELECT id, name, library_type, options FROM libraries
+             WHERE name = $1 AND owner_id IS NULL",
             name,
         )
         .fetch_optional(self.pool)
@@ -125,6 +166,27 @@ impl<'pool> LibraryRepository<'pool> {
         Ok(result.rows_affected() > 0)
     }
 
+    /// Adds `library`, owned by `owner`. Returns `false`, changing
+    /// nothing, when its id or one of the owner's names is taken.
+    ///
+    /// # Errors
+    /// The query fails (e.g. an empty name or an unknown owner).
+    pub async fn insert_owned(&self, library: &Library, owner: Uuid) -> Result<bool, Error> {
+        let result = sqlx::query!(
+            "INSERT INTO libraries (id, name, library_type, options, owner_id)
+             VALUES ($1, $2, $3, $4, $5)
+             ON CONFLICT DO NOTHING",
+            library.id.as_uuid(),
+            library.name,
+            library.library_type.map(LibraryType::as_str),
+            serde_json::to_value(&library.options)?,
+            owner,
+        )
+        .execute(self.pool)
+        .await?;
+        Ok(result.rows_affected() > 0)
+    }
+
     /// Renames the library; its id stays (ADR 0014).
     ///
     /// # Errors
@@ -134,7 +196,11 @@ impl<'pool> LibraryRepository<'pool> {
             r#"WITH renamed AS (
                    UPDATE libraries SET name = $2
                    WHERE id = $1
-                       AND NOT EXISTS (SELECT 1 FROM libraries WHERE name = $2 AND id <> $1)
+                       AND NOT EXISTS (
+                           SELECT 1 FROM libraries other
+                           WHERE other.name = $2 AND other.id <> $1
+                               AND other.owner_id IS NOT DISTINCT FROM libraries.owner_id
+                       )
                    RETURNING 1
                )
                SELECT EXISTS (SELECT 1 FROM renamed) AS "renamed!",

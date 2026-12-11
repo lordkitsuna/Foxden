@@ -5927,3 +5927,34 @@ commit hashes here; `git log --oneline` has them.
   header, paging with the cursor, a Twitch item in the guide's shape
   with explicit nulls, unknown kinds and services, every error, path
   escapes, playlist URLs, the key and credentials kept out of text.
+
+## P20.9b: linking rustpiped accounts
+
+- Migration 0033: `libraries.owner_id` (a library one user owns; shared
+  names stay unique, an owner's own names unique among theirs) and
+  `rustpiped_accounts` (key, library, feed cursor, link and sync
+  times). jf-db `RustpipedAccountRepository` (its `Debug` hides the
+  key); `LibraryRepository::shared`, `owned_by`, `insert_owned`;
+  `by_name` and renames look at shared libraries only.
+- Owned libraries: `ContentRestrictions` adds the user's own libraries
+  to their enabled folders and leaves every other owner's out of each
+  user query (administrators with every folder included). They are
+  never scanned or monitored, not listed by `/Library/VirtualFolders`,
+  and deleting a user deletes their items in the same statement (left
+  behind, the folder would show to everyone). jf-library
+  `create_owned_library` / `delete_owned_library`; the Collections
+  library's settings type is now `RowLibrarySettings`, shared by both.
+- `/rs/Rustpiped/Settings` (administrators; `rustpiped.toml`) and
+  `/rs/Users/{userId}/Rustpiped` (GET status, POST `{ApiKey}` checked
+  with `/x/subscriptions`, DELETE unlinks and drops the library). One
+  shared rustpiped HTTP client in `AppState`.
+- Web client: Settings gains a Subscriptions tab (link, use another key,
+  unlink; plain forms, cross-site posts refused) and the dashboard a
+  Subscriptions page for the address.
+- Queries made for no user (API keys, the public splashscreen) leave
+  every owned library out. Unlinking deletes the items before the
+  library row; a link reuses an owned TV-shows library an unfinished
+  link left behind.
+- Tests: the routes against a fake rustpiped (refused and failing keys,
+  visibility to the owner alone, relinking keeps the library, unlinking,
+  a deleted user's library gone), and the pages.

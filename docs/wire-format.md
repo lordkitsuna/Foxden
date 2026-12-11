@@ -2582,6 +2582,36 @@ learned, learned limits are ignored, the routes answer 404. Which clients
 send which signal is checked per client at M3; a client that turns direct
 stream off on every request would teach its device too early.
 
+### Remote channels (`/rs/Rustpiped/...`, `/rs/Users/{userId}/Rustpiped`, ADR 0010)
+
+PLAN P20.9b. Not an extension switch: linking is off while no address
+is set.
+- `GET /rs/Rustpiped/Settings` (administrators): `{"Address": "..."}`,
+  empty by default (`rustpiped.toml`). `POST` the same (204) saves it
+  trimmed; 400 for an address that is not http(s) or carries a user
+  name or password (the message never repeats the address).
+- `GET /rs/Users/{userId}/Rustpiped` (the user or an administrator,
+  403 otherwise; 404 for an unknown user): `{"Available": <address
+  set>, "Linked": bool, "LibraryId": "<N>"|null, "LinkedAt": date|null,
+  "LastSync": date|null}`. The key is never sent back.
+- `POST` the same with `{"ApiKey": "..."}`: asks rustpiped for the key
+  owner's subscriptions first. 400 (`ApiKey` problem) for a blank key,
+  no address, or a key rustpiped refuses (401) or another rustpiped
+  refusal; 502 when rustpiped is rate-limited, failing or unreachable.
+  Then makes the user's "Subscriptions" TV-shows library, or keeps the
+  one there is, and answers 200 with the status above. A new key starts
+  the feed over (it may belong to another rustpiped user).
+- `DELETE` the same (204; 404 when not linked) unlinks and deletes the
+  library with its items.
+- A user's own library (`libraries.owner_id`) is seen by its owner
+  alone, whatever their folder access, and by no one else, administrators
+  with every folder included (the owner's libraries join the enabled
+  folders; others' are left out of every user query, and every owned
+  library out of queries made for no user: API keys, the public
+  splashscreen). It is not listed
+  by `/Library/VirtualFolders`, never scanned, and goes with its owner
+  (deleting the user deletes its items in the same statement).
+
 ## Playback decision corrections
 
 - Audio candidates (`BuildVideoItem`): when the user's "play default

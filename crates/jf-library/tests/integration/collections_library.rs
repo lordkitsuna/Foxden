@@ -10,8 +10,8 @@ use jf_core::ItemKind;
 use jf_core::LibraryType;
 use jf_core::PathCase;
 use jf_db::Database;
-use jf_library::CollectionsSettings;
 use jf_library::IoPermits;
+use jf_library::RowLibrarySettings;
 use jf_library::build::ChapterSettings;
 use jf_library::build::SortSettings;
 use jf_library::scan::ScanSettings;
@@ -23,7 +23,7 @@ const DATA_DIR: &str = "/srv/jellyfin";
 async fn made_once_and_box_sets_survive_scans(pool: PgPool) {
     let database = Database::from_pool(pool).await.expect("migrates");
     let sort = SortSettings::default();
-    let settings = CollectionsSettings {
+    let settings = RowLibrarySettings {
         data_dir: Path::new(DATA_DIR),
         path_case: PathCase::Sensitive,
         sort: &sort,

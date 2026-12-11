@@ -95,16 +95,24 @@ impl UserRepository<'_> {
         Ok(result.rows_affected() > 0)
     }
 
-    /// Deletes a user with its devices, preferences and schedules. Returns
-    /// whether it existed.
+    /// Deletes a user with its devices, preferences, schedules and the
+    /// libraries it owns, their items included (left behind, they would
+    /// show to everyone). Returns whether it existed.
     ///
     /// # Errors
     /// The query fails.
     pub async fn delete(&self, id: Uuid) -> Result<bool, Error> {
-        let result = sqlx::query!("DELETE FROM users WHERE id = $1", id)
-            .execute(self.pool)
-            .await?;
-        Ok(result.rows_affected() > 0)
+        let deleted = sqlx::query_scalar!(
+            r#"WITH owned_items AS (
+                   DELETE FROM items WHERE id IN (SELECT id FROM libraries WHERE owner_id = $1)
+               ),
+               deleted AS (DELETE FROM users WHERE id = $1 RETURNING 1)
+               SELECT EXISTS (SELECT 1 FROM deleted) AS "deleted!""#,
+            id,
+        )
+        .fetch_one(self.pool)
+        .await?;
+        Ok(deleted)
     }
 
     /// The user counts, in one snapshot.

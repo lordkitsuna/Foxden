@@ -5,30 +5,17 @@
 use std::path::Path;
 use std::path::PathBuf;
 
-use chrono::DateTime;
-use chrono::Utc;
 use jf_core::Library;
 use jf_core::LibraryOptions;
 use jf_core::LibraryType;
 use jf_core::MediaPathInfo;
-use jf_core::PathCase;
 use jf_db::Database;
 
 use crate::LibraryError;
+use crate::RowLibrarySettings;
 use crate::VirtualFolders;
 use crate::build;
 use crate::build::BuildContext;
-use crate::build::SortSettings;
-
-/// What making the library's items needs.
-#[derive(Debug, Clone, Copy)]
-pub struct CollectionsSettings<'a> {
-    /// The program data path.
-    pub data_dir: &'a Path,
-    pub path_case: PathCase,
-    pub sort: &'a SortSettings,
-    pub now: DateTime<Utc>,
-}
 
 /// `<program data>/data/collections`, the folder collections are under.
 #[must_use]
@@ -44,12 +31,12 @@ pub fn collections_path(data_dir: &Path) -> PathBuf {
 /// The database fails.
 pub async fn collections_library(
     database: &Database,
-    settings: &CollectionsSettings<'_>,
+    settings: &RowLibrarySettings<'_>,
 ) -> Result<Library, LibraryError> {
     let path = collections_path(settings.data_dir)
         .to_string_lossy()
         .into_owned();
-    let libraries = database.libraries().all().await?;
+    let libraries = database.libraries().shared().await?;
     let existing = libraries.into_iter().find(|library| {
         library
             .options

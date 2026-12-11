@@ -21,6 +21,7 @@ use crate::MediaSegmentRepository;
 use crate::PlaybackDecisionRepository;
 use crate::PlaylistAccessRepository;
 use crate::PluginRepository;
+use crate::RustpipedAccountRepository;
 use crate::SignInProviderRepository;
 use crate::StereoDownmixRepository;
 use crate::TableExport;
@@ -189,6 +190,12 @@ impl Database {
     #[must_use]
     pub const fn plugins(&self) -> PluginRepository<'_> {
         PluginRepository::new(&self.pool)
+    }
+
+    /// Users' links to rustpiped.
+    #[must_use]
+    pub const fn rustpiped_accounts(&self) -> RustpipedAccountRepository<'_> {
+        RustpipedAccountRepository::new(&self.pool)
     }
 
     /// The external sign-in providers and linked identities.

@@ -99,7 +99,7 @@ async fn update_watches(
     watcher: &mut RecommendedWatcher,
     watched: &mut HashSet<PathBuf>,
 ) {
-    let libraries = match database.libraries().all().await {
+    let libraries = match database.libraries().shared().await {
         Ok(libraries) => libraries,
         Err(error) => {
             tracing::warn!(%error, "cannot read the libraries to monitor");

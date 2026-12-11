@@ -77,6 +77,7 @@ use crate::quick_connect_routes::QUICK_CONNECT_ROUTES;
 use crate::remote_image_routes::REMOTE_IMAGE_ROUTES;
 use crate::resume_routes::HIDDEN_RESUME_ROUTES;
 use crate::resume_routes::RESUME_ROUTES;
+use crate::rustpiped_routes::RUSTPIPED_ROUTES;
 use crate::scheduled_tasks_routes::SCHEDULED_TASKS_ROUTES;
 use crate::search_routes::SEARCH_ROUTES;
 use crate::session_control_routes::SESSION_CONTROL_ROUTES;
@@ -227,6 +228,7 @@ pub const RS_ROUTE_TABLES: &[&[ApiRoute]] = &[
     SIGN_IN_PROVIDER_ROUTES,
     OIDC_SIGN_IN_ROUTES,
     USER_IDENTITY_ROUTES,
+    RUSTPIPED_ROUTES,
     PLUGIN_REGISTRATION_ROUTES,
 ];
 

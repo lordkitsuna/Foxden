@@ -145,6 +145,8 @@ pub struct AppState {
     /// Videos waiting for trickplay sets and chapter pictures, and the
     /// turn to make them.
     pub pictures: Arc<PictureQueue>,
+    /// The HTTP client every user's rustpiped link shares (P20.9).
+    pub rustpiped_http: reqwest::Client,
 }
 
 impl AppState {
@@ -175,6 +177,8 @@ impl AppState {
         let events = Arc::new(EventHub::new());
         let agent = user_agent(&identity);
         let webhooks = Arc::new(WebhookDelivery::new(&agent, events.instance()));
+        let rustpiped_http =
+            jf_providers::RustpipedClient::http_client(&agent).expect("the HTTP client builds");
         let hooks = ScanHooks {
             pictures: Arc::clone(&pictures),
             subtitle_extractions: Arc::clone(&subtitle_extractions),
@@ -220,6 +224,7 @@ impl AppState {
             gpu_device: Arc::new(SharedGpu::new()),
             warnings: Arc::new(ServerWarnings::new()),
             pictures,
+            rustpiped_http,
         }
     }
 

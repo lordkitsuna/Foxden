@@ -2,8 +2,9 @@
 //! (`/web/dashboard/settings`: server name, display language, cache and
 //! metadata folders, Quick Connect, scan and image concurrency, from
 //! `/System/Configuration`), Networking (`/web/dashboard/networking`:
-//! the `network` named configuration) and the libraries' default
-//! metadata language and country (`/web/dashboard/libraries/metadata`).
+//! the `network` named configuration), the libraries' default
+//! metadata language and country (`/web/dashboard/libraries/metadata`)
+//! and the rustpiped address (`/web/dashboard/subscriptions`).
 //! Plain forms (`config_form`).
 
 use axum::extract::Path;
@@ -49,6 +50,8 @@ enum SettingsKind {
     General,
     Networking,
     Metadata,
+    /// The rustpiped instance users link their accounts at (ADR 0010).
+    Subscriptions,
     Resume,
     Streaming,
     Transcoding,
@@ -62,6 +65,7 @@ impl SettingsKind {
             }
             Self::Transcoding => "/System/Configuration/encoding",
             Self::Networking => "/System/Configuration/network",
+            Self::Subscriptions => "/rs/Rustpiped/Settings",
         }
     }
 
@@ -70,6 +74,7 @@ impl SettingsKind {
             Self::General => "web/dashboard/settings",
             Self::Networking => "web/dashboard/networking",
             Self::Metadata => "web/dashboard/libraries/metadata",
+            Self::Subscriptions => "web/dashboard/subscriptions",
             Self::Resume => "web/dashboard/playback/resume",
             Self::Streaming => "web/dashboard/playback/streaming",
             Self::Transcoding => "web/dashboard/playback/transcoding",
@@ -81,6 +86,7 @@ impl SettingsKind {
             Self::General => DashboardPage::General,
             Self::Networking => DashboardPage::Networking,
             Self::Metadata => DashboardPage::Metadata,
+            Self::Subscriptions => DashboardPage::Subscriptions,
             Self::Resume => DashboardPage::Resume,
             Self::Streaming => DashboardPage::Streaming,
             Self::Transcoding => DashboardPage::Transcoding,
@@ -92,6 +98,7 @@ impl SettingsKind {
             Self::General => "General",
             Self::Networking => "TabNetworking",
             Self::Metadata => "LabelMetadata",
+            Self::Subscriptions => "RsSubscriptions",
             Self::Resume => "ButtonResume",
             Self::Streaming => "TabStreaming",
             Self::Transcoding => "Transcoding",
@@ -113,6 +120,13 @@ impl SettingsKind {
                 Ok(general_sections(&languages))
             }
             Self::Networking => Ok(network_settings::sections(text)),
+            Self::Subscriptions => Ok(vec![ConfigSection {
+                title: "RsSubscriptions",
+                fields: vec![
+                    ConfigField::new("Address", "RsRustpipedAddress", FieldKind::Text)
+                        .with_help("RsRustpipedAddressHelp"),
+                ],
+            }]),
             Self::Resume => Ok(playback_settings::resume_sections()),
             Self::Streaming => Ok(playback_settings::streaming_sections()),
             Self::Transcoding => Ok(playback_settings::transcoding_sections(text)),
@@ -345,6 +359,31 @@ pub async fn save_general(
     body: String,
 ) -> Result<Response, PageError> {
     save(&state, &caller, &headers, &body, SettingsKind::General).await
+}
+
+/// `GET /web/dashboard/subscriptions`.
+pub async fn show_subscriptions(
+    State(state): State<WebState>,
+    caller: Caller,
+) -> Result<Response, PageError> {
+    show(&state, &caller, SettingsKind::Subscriptions).await
+}
+
+/// `POST /web/dashboard/subscriptions`.
+pub async fn save_subscriptions(
+    State(state): State<WebState>,
+    caller: Caller,
+    headers: HeaderMap,
+    body: String,
+) -> Result<Response, PageError> {
+    save(
+        &state,
+        &caller,
+        &headers,
+        &body,
+        SettingsKind::Subscriptions,
+    )
+    .await
 }
 
 /// `POST /web/dashboard/networking`.

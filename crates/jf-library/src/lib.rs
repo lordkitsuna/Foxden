@@ -10,12 +10,16 @@ pub mod scan;
 pub mod walk;
 
 mod library_error;
+mod owned_library;
+mod row_library_settings;
 mod virtual_folders;
 
-pub use collections_library::CollectionsSettings;
 pub use collections_library::collections_library;
 pub use collections_library::collections_path;
 pub use io_permits::IoPermits;
 pub use jf_core::valid_file_name;
 pub use library_error::LibraryError;
+pub use owned_library::create_owned_library;
+pub use owned_library::delete_owned_library;
+pub use row_library_settings::RowLibrarySettings;
 pub use virtual_folders::VirtualFolders;
