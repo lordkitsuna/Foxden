@@ -933,8 +933,11 @@ Active Directory, LLDAP; Authentik, Keycloak, Authelia) and the web
 client's Settings, Quick Connect page, where a signed-in user approves
 another app's code (the way into apps for OIDC-only people). P19.3 is
 done.
-Next: check in with the user at the end of P19.3, then P20 (extensions,
-starting with the reverse-proxy guide, P20.1).
+P20.1a adds docs/reverse-proxy.md: nginx over the Unix socket with
+HTTP/3, TLS, Brotli, workers and system settings, tested against nginx
+1.31.11 on all three HTTP versions. The API now reads request bodies
+up to Kestrel's 30 000 000 bytes (axum's 2 MB refused image uploads).
+Next: P20.1b, Traefik over TCP; then P20.1c, the PostgreSQL side.
 Optional LDAP/OIDC/SSO sign-in follows P19.2. The oxideav-aac encoder improvements run in a separate session
 (handoff in `.agent-tmp/`); this one only moves off the pinned commit
 once upstream releases.

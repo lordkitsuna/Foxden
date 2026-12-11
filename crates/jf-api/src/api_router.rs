@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 
 use axum::Router;
+use axum::extract::DefaultBodyLimit;
 use axum::http::header;
 use axum::response::IntoResponse;
 use axum::routing;
@@ -247,8 +248,16 @@ pub fn rs_routes() -> impl Iterator<Item = &'static ApiRoute> {
 
 /// The API routes with their state.
 pub fn api_router(state: AppState) -> Router {
-    router_from(api_routes().chain(hidden_routes()).chain(rs_routes())).with_state(state)
+    router_from(api_routes().chain(hidden_routes()).chain(rs_routes()))
+        .layer(DefaultBodyLimit::max(MAX_REQUEST_BODY))
+        .with_state(state)
 }
+
+/// The largest request body a handler reads whole: Kestrel's
+/// `MaxRequestBodySize` default, which Jellyfin keeps (axum's own 2 MB
+/// refused a 1.5 MB image uploaded as base64). Handlers with a limit of
+/// their own (client logs) keep it.
+const MAX_REQUEST_BODY: usize = 30_000_000;
 
 /// `/health` plus `routes` (several methods on one path are merged). Rows
 /// whose paths differ only in parameter names (Jellyfin's

@@ -240,3 +240,30 @@ async fn uploads_are_checked(pool: PgPool) {
         "\"User is not allowed to update the image.\""
     );
 }
+
+#[jf_test_database::test]
+async fn uploads_up_to_kestrels_limit_are_read(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    let upload = |size: usize| {
+        let mut body = png();
+        body.resize(size, 0);
+        call(
+            &f,
+            Method::POST,
+            "/UserImage",
+            Some("admin-token"),
+            Some("image/png"),
+            base64(&body),
+        )
+    };
+    // 3 MiB as base64 is 4 MiB: past axum's 2 MB default, within
+    // Kestrel's 30 000 000 bytes (bytes after the PNG's end are ignored).
+    let (status, _, _) = upload(3 * 1024 * 1024).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "a 4 MiB body is read");
+    let (status, _, _) = upload(23_000_000).await;
+    assert_eq!(
+        status,
+        StatusCode::PAYLOAD_TOO_LARGE,
+        "over 30 000 000 bytes as base64"
+    );
+}

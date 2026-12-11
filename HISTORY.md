@@ -5785,3 +5785,42 @@ commit hashes here; `git log --oneline` has them.
   11 ms). All three codecs now compress at level 5. Found while
   planning the reverse-proxy guide (P20.1), where nginx faces the same
   choice.
+
+## P20.1a: nginx over the Unix socket
+
+- docs/reverse-proxy.md: the server's systemd unit (socket in
+  `/run/jellyfin`, group access), nginx.conf for the whole server
+  (workers, shutdown timeout for QUIC, `quic_bpf`, TLSRef 6.0
+  intermediate TLS with X25519MLKEM768, `quic_gso`, `quic_host_key`,
+  Brotli and gzip at level 5), the site (an `upstream` block for
+  keepalive, HTTP/2 and HTTP/3 with `Alt-Svc`, unbuffered proxying,
+  the WebSocket location), sysctls (QUIC socket buffers, BBR with fq),
+  checking, and nginx over TCP. What is left out and why: OCSP stapling
+  (Let's Encrypt ended OCSP), 0-RTT (replay), `quic_retry`, HTTP/2 to
+  the upstream, compressing the server's answers again, `proxy_cache`.
+- Tested with nginx 1.31.11 built against OpenSSL 4.1.1 (native QUIC
+  API) and ngx_brotli, curl 8.23 as the client, the guide's own config
+  extracted from the document: HTTP/1.1, 2 and 3; 206 ranges; a 285 MB
+  direct stream at the socket's own speed on all three; HLS during a
+  transcode; 4.5 MB uploads; the WebSocket; the server's Brotli passed
+  through; the client's address (a forged `X-Forwarded-For` replaced);
+  `LocalAddress` with `EnablePublishedServerUriByRequest`.
+- Found by the tests:
+  - HTTP/3 requests have no `Host` header, so `$http_host` is empty
+    there and `$host` lacks the port: `X-Forwarded-Host` is
+    `$host:$server_port` (the server drops 443 for https).
+  - `quic_bpf` fails to start without root.
+  - QUIC socket buffers need `rcvbuf=`/`sndbuf=` on the listen line
+    (nginx sets none), capped by `net.core.rmem_max`.
+  - The API read request bodies up to axum's 2 MB default, so a
+    1.5 MB image (base64) was refused with 413. Jellyfin keeps
+    Kestrel's 30 000 000 bytes; `jf_api::api_router` now does too.
+- Review fixes: the WebSocket location set its own `proxy_set_header`
+  lines and so dropped `Host` and the forwarded headers (every
+  WebSocket session would have looked local); all headers now sit at
+  server level with a `map` for `Connection`, checked by capturing the
+  headers on the socket. Added: a default server that rejects unknown
+  names over TCP and QUIC, systemd hardening (tested with GPU
+  transcoding), notes for OpenSSL before 3.5, distribution Brotli
+  packages, certificate reloads, and nginx over TCP across hosts.
+- PLAN P20.1 split into a (nginx), b (Traefik), c (PostgreSQL).

@@ -1865,11 +1865,15 @@ trickplay endpoints, backups. Plan each as its own phase when reached.
 ### Phase 20: Extensions (ADR 0005, ADR 0006)
 Each is opt-in, configurable, and tested to leave plain Jellyfin requests
 unchanged. Order by measured benefit; plan each as sub-steps when reached.
-- P20.1 Reverse-proxy guide (ADR 0006): nginx over the Unix socket first
-  (the recommended setup), then nginx and Traefik over TCP (keepalive, `proxy_buffering off` for streams, forwarded
-  headers, WebSocket upgrade), each checked against a real proxy. Also the
-  PostgreSQL side: a container setup, backups/restore and major-version
-  upgrades.
+- P20.1 Reverse-proxy guide (ADR 0006), each setup checked against a
+  real proxy:
+  - P20.1a nginx over the Unix socket (the recommended setup), with
+    HTTP/3, TLS, compression, workers and system settings; nginx over
+    TCP (`docs/reverse-proxy.md`).
+  - P20.1b Traefik over TCP (keepalive, streaming, forwarded headers,
+    WebSocket upgrade, HTTP/3).
+  - P20.1c The PostgreSQL side: a container setup, backups/restore and
+    major-version upgrades.
 - P20.2 Caching: strong `ETag` + `Cache-Control` on images, static web files
   and immutable segments; `If-None-Match` / `If-Modified-Since` → 304.
 - P20.3 Response compression: Brotli and zstd for JSON and text, negotiated

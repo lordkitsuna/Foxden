@@ -47,35 +47,8 @@ checks). It reads `X-Forwarded-For/Proto/Host`:
 When a request carries `X-Forwarded-For` from a peer that is not trusted,
 the server logs a warning once: add that proxy to `KnownProxies`.
 
-## nginx (minimal)
+## Reverse proxy
 
-```nginx
-# WebSockets get "upgrade"; everything else an empty Connection header,
-# which keeps upstream connections alive.
-map $http_upgrade $connection_upgrade {
-    default upgrade;
-    ''      '';
-}
-upstream jellyfin {
-    server unix:/run/jellyfin/jellyfin.sock;
-    keepalive 32;
-}
-server {
-    listen 443 ssl;
-    http2 on;
-    # ssl_certificate ...;
-    location / {
-        proxy_pass http://jellyfin;
-        proxy_http_version 1.1;
-        proxy_set_header Connection $connection_upgrade;
-        proxy_set_header Upgrade $http_upgrade;
-        proxy_set_header Host $host;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-        proxy_set_header X-Forwarded-Host $http_host;
-        proxy_buffering off;
-    }
-}
-```
-
-A full guide (Traefik, HTTP/3 at the proxy, tuning) is Phase 20.1.
+`docs/reverse-proxy.md`: nginx over the Unix socket (the recommended
+setup), with HTTP/3, TLS, compression, the system settings around it,
+and nginx over TCP.

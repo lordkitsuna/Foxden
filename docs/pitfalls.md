@@ -15,8 +15,16 @@ details belong in `docs/wire-format.md`, decisions in `docs/decisions/`.
 - axum 0.8: `nest_service("")` at root rejected → use fallback_service.
   tower-http 0.7.1 ServeDir: no append_index;
   append_index_html_on_directories defaults true.
+- axum reads `Bytes`/`Json` bodies only up to 2 MB unless told
+  otherwise; `jf_api::api_router` sets Kestrel's 30 000 000 bytes
+  (`DefaultBodyLimit`), which Jellyfin keeps (base64 image uploads).
+  A handler that reads a raw `Body` applies its own cap.
+- nginx: a `proxy_set_header` or `add_header` inside a location drops
+  every one inherited from the server block. Test proxy configs by the
+  headers the server receives, not only by status codes
+  (docs/reverse-proxy.md).
 - clippy.toml: allow-unwrap-in-tests / allow-expect-in-tests = true (unit
-  tests may unwrap); too-many-lines-threshold = 60; catch_unwind disallowed.
+  tests may unwrap); too-many-lines-threshold = 100 (advisory); catch_unwind disallowed.
 - Workspace deps in use: form_urlencoded (jf-api), cargo_metadata (xtask), anyhow, serde, serde_json,
   thiserror, chrono, uuid (jf-model); axum/tower-http/tokio/leptos (P0.2
   hello world); sqlx (jf-db), tokio-util (jf-server).
