@@ -18,9 +18,11 @@ pub struct LiveChannel {
     /// The Twitch login, which the live playlist takes.
     #[serde(default)]
     pub login: Option<String>,
-    /// The channel's name.
+    /// The channel's name (empty when rustpiped has none).
+    #[serde(default, deserialize_with = "wire_values::null_as_default")]
     pub name: String,
-    /// The broadcast's title.
+    /// The broadcast's title (empty when rustpiped has none).
+    #[serde(default, deserialize_with = "wire_values::null_as_default")]
     pub title: String,
     #[serde(default, deserialize_with = "wire_values::count_unless_negative")]
     pub viewers: Option<u64>,

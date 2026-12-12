@@ -6232,3 +6232,12 @@ commit hashes here; `git log --oneline` has them.
   skip, a pause and resume, and a track's end. The video check still
   passes.
 
+## rustpiped's OpenAPI document
+
+- The user passed on rustpiped's OpenAPI document (2026-12-11); kept as
+  `spec/rustpiped-openapi-2026-12-11.json`, listed in AGENTS.md and
+  P20.9h.
+- Checked against our client: nullable channel names, feed item titles
+  and live entry names and titles are read as empty instead of failing
+  the page; history entries name their video by `url` (or `id`).
+

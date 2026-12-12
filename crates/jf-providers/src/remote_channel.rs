@@ -4,6 +4,7 @@ use serde::Deserialize;
 use serde::Deserializer;
 
 use crate::RemoteService;
+use crate::wire_values;
 
 /// A subscribed YouTube channel or followed Twitch channel. Image URLs
 /// point at rustpiped's proxy and are short-lived.
@@ -14,7 +15,8 @@ pub struct RemoteChannel {
     /// The YouTube channel id or the numeric Twitch user id (the Twitch
     /// login can change; this cannot).
     pub id: String,
-    /// The display name.
+    /// The display name (empty when rustpiped has none).
+    #[serde(default, deserialize_with = "wire_values::null_as_default")]
     pub name: String,
     /// The YouTube `@handle` or the Twitch login.
     #[serde(default)]

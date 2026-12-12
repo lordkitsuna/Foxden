@@ -22,6 +22,8 @@ islands. Fixed decisions: PLAN.md section 1.
   missing (the container can be replaced).
 - `HISTORY.md`: append-only record of finished steps; search, don't read.
 - `spec/jellyfin-openapi-10.11.11.json`: the API contract.
+  `spec/rustpiped-openapi-2026-12-11.json`: rustpiped's `/x` routes
+  (remote channels, ADR 0010), as rustpiped published them.
   `reference/server`, `reference/web`: the C# sources (gitignored, placed
   by the user).
 

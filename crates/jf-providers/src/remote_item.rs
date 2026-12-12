@@ -52,6 +52,8 @@ pub struct RemoteItem {
     /// The video id (YouTube) or broadcast id (Twitch).
     pub id: String,
     pub kind: RemoteItemKind,
+    /// Empty when rustpiped has none.
+    #[serde(default, deserialize_with = "wire_values::null_as_default")]
     pub title: String,
     /// A proxied image address. Twitch: planned.
     #[serde(default)]

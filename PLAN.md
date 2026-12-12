@@ -1935,7 +1935,10 @@ unchanged. Order by measured benefit; plan each as sub-steps when reached.
     shipped 2026-12-11. User decision 2026-12-11: a channel's older
     saved Twitch broadcasts are fetched on its first sync for the same
     recent window as YouTube videos
-    (`/x/channels/twitch/{login}/videos`).
+    (`/x/channels/twitch/{login}/videos`). rustpiped's OpenAPI document
+    is `spec/rustpiped-openapi-2026-12-11.json`; its routes for these
+    parts are `/x/feed/items`, `/x/streams/twitch/vod/{vodId}`,
+    `/x/hls/twitch/vod/{vodId}.m3u8` and the channel videos above.
 - P20.10 The 16 Library operations no phase covered (theme media,
   counts, ancestors, media folders and paths, available options, update
   reports from Sonarr and Radarr, deletion). Done.

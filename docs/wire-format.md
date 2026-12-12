@@ -2754,6 +2754,10 @@ is set.
   finds the channel's current login in the owner's `/x/live` (logins
   change) and plays `/x/hls/twitch/{login}.m3u8` as an infinite source
   without `maxHeight`. Feed items of Twitch are ignored.
+- rustpiped's OpenAPI document (`spec/rustpiped-openapi-2026-12-11.json`)
+  allows a null or missing channel `name`, feed item `title` and live
+  entry `name` and `title`. We read them as empty. A history entry names
+  its video by `url` (`/watch?v=<id>`); an `id` is read too.
 - Watch state (P20.9g) is shared with the owner's rustpiped history,
   YouTube only. Pushed in the background: playback progress (every 30
   seconds at most per video) and stops, but not starts (they would
