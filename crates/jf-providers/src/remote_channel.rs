@@ -39,6 +39,21 @@ pub struct RemoteChannel {
     pub description: Option<String>,
 }
 
+impl RemoteChannel {
+    /// The name to show: the display name, else (while rustpiped has not
+    /// fetched it, or for a deleted channel) the handle or the id.
+    #[must_use]
+    pub fn display_name(&self) -> &str {
+        if !self.name.is_empty() {
+            return &self.name;
+        }
+        self.handle
+            .as_deref()
+            .filter(|handle| !handle.is_empty())
+            .unwrap_or(&self.id)
+    }
+}
+
 const fn available_by_default() -> bool {
     true
 }
@@ -49,4 +64,22 @@ where
     D: Deserializer<'de>,
 {
     Ok(Option::<bool>::deserialize(deserializer)?.unwrap_or(true))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_channel_without_a_name_shows_its_handle_or_id() {
+        let mut channel: RemoteChannel = serde_json::from_str(
+            r#"{"service": "youtube", "id": "UC1", "name": null, "handle": "@example", "available": true}"#,
+        )
+        .expect("a channel");
+        assert_eq!(channel.display_name(), "@example", "not fetched yet");
+        channel.handle = None;
+        assert_eq!(channel.display_name(), "UC1");
+        channel.name = "Example".to_owned();
+        assert_eq!(channel.display_name(), "Example");
+    }
 }

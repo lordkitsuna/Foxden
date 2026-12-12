@@ -2756,8 +2756,17 @@ is set.
   without `maxHeight`. Feed items of Twitch are ignored.
 - rustpiped's OpenAPI document (`spec/rustpiped-openapi-2026-12-11.json`)
   allows a null or missing channel `name`, feed item `title` and live
-  entry `name` and `title`. We read them as empty. A history entry names
-  its video by `url` (`/watch?v=<id>`); an `id` is read too.
+  entry `name` and `title`. We read them as empty and show a stand-in
+  (the channel's handle or id, the item's id; a live entry's channel
+  name). rustpiped, 2026-12-12: a newly subscribed YouTube channel has
+  no name until its first channel fetch (minutes), which the next sync
+  picks up. A deleted channel keeps none (`available: false`). Titles
+  are null only in theory, except in history.
+- History entries: from 2026-12-12 rustpiped sends `service` (always
+  `youtube`) and `id`; older instances send only `url` (`/watch?v=<id>`).
+  We read `id`, else the `v=` of `url`. An entry is not a feed item:
+  its details are those stored when it was first recorded (`title` may
+  be null), and `views` and `uploaded` are -1.
 - Watch state (P20.9g) is shared with the owner's rustpiped history,
   YouTube only. Pushed in the background: playback progress (every 30
   seconds at most per video) and stops, but not starts (they would

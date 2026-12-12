@@ -36,3 +36,18 @@ pub struct LiveChannel {
     #[serde(default)]
     pub item_id: Option<String>,
 }
+
+impl LiveChannel {
+    /// The broadcast's title to show: the title, else the channel's name,
+    /// else its id.
+    #[must_use]
+    pub fn display_title(&self) -> &str {
+        if !self.title.is_empty() {
+            &self.title
+        } else if !self.name.is_empty() {
+            &self.name
+        } else {
+            &self.id
+        }
+    }
+}

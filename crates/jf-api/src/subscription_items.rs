@@ -236,8 +236,15 @@ fn live_item(
     stored: Option<Item>,
 ) -> Item {
     let started = channel.started.unwrap_or(context.now);
-    let mut item = stored
-        .unwrap_or_else(|| new_item(context, ItemKind::Episode, path, &channel.title, started));
+    let mut item = stored.unwrap_or_else(|| {
+        new_item(
+            context,
+            ItemKind::Episode,
+            path,
+            channel.display_title(),
+            started,
+        )
+    });
     item.media_type = Some(MediaType::Video);
     item.links.series_id = Some(series.id);
     item.is_virtual = false;
@@ -248,7 +255,7 @@ fn live_item(
         item.episode = Some(EpisodeData::default());
     }
     if may_set(&item, MetadataField::Name) {
-        item.names.name.clone_from(&channel.title);
+        channel.display_title().clone_into(&mut item.names.name);
     }
     item
 }
@@ -436,11 +443,18 @@ fn series_item(
     stored: Option<Item>,
 ) -> Item {
     let path = series_path(owner, channel.service, &channel.id);
-    let mut item = stored
-        .unwrap_or_else(|| new_item(context, ItemKind::Series, &path, &channel.name, context.now));
+    let mut item = stored.unwrap_or_else(|| {
+        new_item(
+            context,
+            ItemKind::Series,
+            &path,
+            channel.display_name(),
+            context.now,
+        )
+    });
     item.links.parent_id = Some(context.library.id);
     if may_set(&item, MetadataField::Name) {
-        item.names.name.clone_from(&channel.name);
+        channel.display_name().clone_into(&mut item.names.name);
     }
     if let Some(description) = &channel.description
         && may_set(&item, MetadataField::Overview)
@@ -479,7 +493,7 @@ fn episode_item(
             context,
             ItemKind::Episode,
             &path,
-            &remote.title,
+            remote.display_title(),
             remote.discovered_at,
         )
     });
@@ -503,7 +517,7 @@ fn episode_item(
     }
     if !item.is_locked {
         if may_set(&item, MetadataField::Name) {
-            item.names.name.clone_from(&remote.title);
+            remote.display_title().clone_into(&mut item.names.name);
         }
         // The feed's short description fills an empty overview only: the
         // full one, saved when the episode is opened (P20.9e), stays.

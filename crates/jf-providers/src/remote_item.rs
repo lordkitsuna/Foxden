@@ -126,3 +126,15 @@ pub struct RemoteItem {
     #[serde(default, deserialize_with = "wire_values::null_as_default")]
     pub is_short: bool,
 }
+
+impl RemoteItem {
+    /// The title to show: the title, else (untitled) the id.
+    #[must_use]
+    pub fn display_title(&self) -> &str {
+        if self.title.is_empty() {
+            &self.id
+        } else {
+            &self.title
+        }
+    }
+}

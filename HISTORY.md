@@ -6240,4 +6240,8 @@ commit hashes here; `git log --oneline` has them.
 - Checked against our client: nullable channel names, feed item titles
   and live entry names and titles are read as empty instead of failing
   the page; history entries name their video by `url` (or `id`).
+- rustpiped's answers (2026-12-12): history entries carry `id` from
+  that day (`url` before); a YouTube channel's name is null until its
+  first fetch. Series and episodes without a name show a stand-in
+  (`display_name`, `display_title`) until the next sync brings one.
 
