@@ -1965,7 +1965,12 @@ whole group. A new item's first start waits for everyone, at most
   removed, empty groups deleted, a join snapshot stamped at sending.
   Done: `jf-sync-play` (L1) and jf-api's routes.
 - P21.2 Tests with fake clients over WebSocket, and the conformance kit
-  of the syncplayv2 plugin project.
+  of the syncplayv2 plugin project. Done: jf-server's `sync_play` test
+  over real sockets. The kit (kontell/syncplay-conformance) was read and
+  not run: it tests that project's protocol v2 extension (snapshots,
+  member lists, beacons, `Hello`), which no stock client speaks, and
+  expects a stalled member to pause the group; its other ideas are in
+  our tests.
 - P21.3 Web client: create, join, leave; the player reports buffering
   and readiness and follows timed commands on the server's clock.
 - P21.4 Jellyfin Desktop: the same through its mpv player (wanted, user

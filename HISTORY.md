@@ -6171,3 +6171,16 @@ commit hashes here; `git log --oneline` has them.
 - Tests: a group through the router (join, a queue erin may not see,
   ready, a common start, leave), permissions, the settings.
 
+## P21.2: SyncPlay over real sockets
+
+- jf-server test `sync_play`: two users on real WebSockets against a
+  listening server form a group on a scanned movie, start together, a
+  member reporting from behind is sent ahead alone and started when the
+  group gets there (the other hears nothing), a second page of a device
+  hears the group, and a member whose sockets close and reopen is told
+  the paused position without the group hearing it left.
+- The syncplayv2 conformance kit was read and not run: it tests that
+  project's protocol v2 extension, and two scenarios expect the group to
+  pause for a stalled member (ADR 0064). jf-server gained chrono as a
+  dev-dependency.
+

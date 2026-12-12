@@ -105,10 +105,10 @@ fn spawn_background_tasks(state: &AppState) {
     ));
 }
 
-type Socket =
+pub(crate) type Socket =
     tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
 
-async fn connect(f: &Fixture, query: &str) -> Socket {
+pub(crate) async fn connect(f: &Fixture, query: &str) -> Socket {
     let url = format!("ws://{}/socket{query}", f.address);
     tokio_tungstenite::connect_async(url)
         .await
@@ -116,7 +116,7 @@ async fn connect(f: &Fixture, query: &str) -> Socket {
         .0
 }
 
-async fn next_json(socket: &mut Socket) -> Value {
+pub(crate) async fn next_json(socket: &mut Socket) -> Value {
     loop {
         let message = tokio::time::timeout(Duration::from_secs(5), socket.next())
             .await
@@ -188,7 +188,7 @@ async fn call(f: &Fixture, method: &str, uri: &str, body: Option<Value>) -> (Sta
 }
 
 /// A movie library holding "Heat (1995)", scanned; the library's folder.
-async fn add_movie_library(f: &Fixture) -> std::path::PathBuf {
+pub(crate) async fn add_movie_library(f: &Fixture) -> std::path::PathBuf {
     let folder = f._dirs.path().join("films");
     let movie = folder.join("Heat (1995)/Heat (1995).mkv");
     std::fs::create_dir_all(movie.parent().expect("parent")).expect("movie folder");
@@ -213,7 +213,7 @@ async fn library_id(f: &Fixture) -> String {
 }
 
 /// The id of the one item of `kind`.
-async fn only_id(f: &Fixture, kind: &str) -> String {
+pub(crate) async fn only_id(f: &Fixture, kind: &str) -> String {
     let uri = format!("/Items?Recursive=true&IncludeItemTypes={kind}");
     let (status, list) = call(f, "GET", &uri, None).await;
     assert_eq!(status, StatusCode::OK, "items");

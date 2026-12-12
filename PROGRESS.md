@@ -968,9 +968,11 @@ ADR 0064: the group keeps its own clock and late members catch up
 alone): P21.1 serves the 22 SyncPlay operations and `GetUtcTime`
 (381 of 388 operations now; the rest are lyrics and TMDB, which ADR
 0060 leaves out).
-Next: P21.2, tests with fake clients over real WebSockets and the
-syncplayv2 conformance kit; then P21.3 (our web client) and P21.4
-(Jellyfin Desktop). Lyrics wait on the user.
+P21.2 tests a group over real WebSockets (jf-server `sync_play`); the
+syncplayv2 conformance kit tests its own protocol extension and was
+not run (ADR 0064).
+Next: P21.3 (SyncPlay in our web client), then P21.4 (Jellyfin
+Desktop) and P21.5 (guest links). Lyrics wait on the user.
 Waiting: P20.9h (rustpiped's planned parts), P20.7 (a client of ours
 polling full lists), P20.9c2 (a user wanting Shorts or upcoming
 videos shown).

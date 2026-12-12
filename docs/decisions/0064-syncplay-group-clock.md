@@ -42,3 +42,10 @@ up alone.
 
 Same wire protocol and endpoints. Members of one group may be a
 fraction of a second apart.
+
+The syncplayv2 project's conformance kit (kontell/syncplay-conformance)
+does not apply: it tests that project's protocol v2 extension
+(`StateSnapshot`, `Members`, position beacons, `/SyncPlay/Hello`), which
+jellyfin-web, the apps and Jellyfin Desktop do not speak, and two of its
+scenarios require a stalled member to pause the group, which this
+design avoids.
