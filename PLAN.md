@@ -1991,6 +1991,13 @@ whole group. A new item's first start waits for everyone, at most
   it also ends when everyone has left, or when its creator revokes it.
   Browsers only (the apps need a sign-in). After P21.3.
 
+### Phase 22: Lyrics
+User decision 2026-12-11: wanted, low priority, after everything else
+planned. The 6 `Lyrics` operations (get, upload, delete, search and
+download through lyrics providers), from the sidecar `.lrc`/`.txt`
+files and the embedded tags the scanner already reads (P3), and synced
+lyrics in jf-web's music player.
+
 ## 6. Estimates (for scheduling only)
 Server: about 258K lines of non-test C# in 10.11.11; the web client is about
 120K lines of JS/TS. Expect around 100 sessions to M4 and around 300–500 for
