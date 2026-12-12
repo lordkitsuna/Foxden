@@ -1970,6 +1970,17 @@ whole group. A new item's first start waits for everyone, at most
   and readiness and follows timed commands on the server's clock.
 - P21.4 Jellyfin Desktop: the same through its mpv player (wanted, user
   decision 2026-12-11).
+- P21.5 Guest links (user decision 2026-12-11): a user with SyncPlay
+  create permission makes a link to their group; anyone with it joins
+  from a browser under a display name, without an account, and reaches
+  only that group's queue (items, pictures, subtitles, streams) and its
+  playback, through separate guest endpoints that check every item
+  against the queue; nothing else accepts a guest code. Guests' streams
+  use the creator's limits. Chosen when making the link: whether guests
+  control playback or only watch, how many may join (10 by default,
+  unlimited allowed), and the longest it lasts (24 hours by default);
+  it also ends when everyone has left, or when its creator revokes it.
+  Browsers only (the apps need a sign-in). After P21.3.
 
 ## 6. Estimates (for scheduling only)
 Server: about 258K lines of non-test C# in 10.11.11; the web client is about
