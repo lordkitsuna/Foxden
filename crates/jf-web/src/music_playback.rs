@@ -2,7 +2,10 @@
 //! the queue, one `<audio>` element, `PlaybackInfo` per track with the
 //! browser's device profile (`Audio/{id}/stream.{container}` for direct
 //! play), and the reports jellyfin-web sends (start, progress every 10 s
-//! and on pause, stop), one play session per track.
+//! and on pause, stop), one play session per track. In a SyncPlay group
+//! playing tracks, it shows and plays the group's queue (`MusicGroup`).
+
+use std::rc::Rc;
 
 use leptos::prelude::*;
 use leptos::serde_json;
@@ -21,12 +24,16 @@ use crate::browser_api::Delivery;
 use crate::browser_settings;
 use crate::browser_settings::MediaKind;
 use crate::device_profile::DeviceProfile;
+use crate::group_follow;
+use crate::group_follow::FollowOutcome;
+use crate::group_message::QueueUpdate;
 use crate::instant_mix;
 use crate::media_session;
 use crate::media_session::MediaAction;
 use crate::media_support::MediaSupport;
 use crate::music_deck::MusicDeck;
 use crate::music_deck::Preloaded;
+use crate::music_group::MusicGroup;
 use crate::music_player::MusicTarget;
 use crate::music_queue::MusicQueue;
 use crate::music_queue::QueueEntry;
@@ -40,6 +47,12 @@ use crate::playback_info::PlaybackPlan;
 use crate::playback_info::RequestProfile;
 use crate::playback_info::StreamCaller;
 use crate::playback_report::PlaybackReport;
+use crate::sync_play_follower::PlayerStep;
+use crate::sync_play_link;
+use crate::sync_play_link::GroupRequest;
+use crate::sync_play_link::MusicHandle;
+use crate::sync_play_link::PendingLoad;
+use crate::sync_play_link::PlayerHandle;
 
 const TICKS_PER_SECOND: f64 = 10_000_000.0;
 
@@ -55,6 +68,15 @@ const SAVE_INTERVAL: f64 = 5.0;
 /// "Previous" within this many seconds goes to the previous track; later
 /// it starts the track again (as jellyfin-web).
 const RESTART_THRESHOLD: f64 = 3.0;
+
+/// An event of the playing element's that a group hears of.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FollowEvent {
+    /// `canplay`, `seeked`.
+    CanPlay,
+    Waiting,
+    Playing,
+}
 
 /// A report of the current track.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -93,6 +115,8 @@ pub struct MusicPlayback {
     mix_asked: StoredValue<bool>,
     /// A desktop app's mpv, once connected (P15.10e).
     native: StoredValue<Option<NativePlayer>, LocalStorage>,
+    /// In a SyncPlay group playing tracks (P21.6).
+    pub group: MusicGroup,
 }
 
 impl MusicPlayback {
@@ -117,6 +141,7 @@ impl MusicPlayback {
             preparing: StoredValue::new(false),
             mix_asked: StoredValue::new(false),
             native: StoredValue::new_local(None),
+            group: MusicGroup::new(),
         }
     }
 
@@ -167,6 +192,21 @@ impl MusicPlayback {
             // A row queues its own track only.
             entries = entries.into_iter().skip(index).take(1).collect();
         }
+        if self.plays_for_group() {
+            let item_ids: Vec<String> = entries.into_iter().map(|entry| entry.id).collect();
+            sync_play_link::request(match mode.as_deref() {
+                Some("next") => GroupRequest::Queue {
+                    item_ids,
+                    next: true,
+                },
+                Some("add") => GroupRequest::Queue {
+                    item_ids,
+                    next: false,
+                },
+                _ => GroupRequest::NewQueue { item_ids, index },
+            });
+            return;
+        }
         let was_empty = self.queue.with_untracked(|queue| queue.entries.is_empty());
         match mode.as_deref() {
             Some("next") => self.queue.update(|queue| queue.insert_next(entries)),
@@ -186,17 +226,31 @@ impl MusicPlayback {
 
     /// Plays queue entry `index` (the view's queue).
     pub fn jump(self, index: usize) {
+        if self.group.is_active() {
+            self.request_row(index, GroupRequest::SetEntry);
+            return;
+        }
         self.queue
             .update(|queue| queue.current = index.min(queue.entries.len().saturating_sub(1)));
         self.play_current(0.0);
     }
 
     pub fn remove(self, index: usize) {
+        if self.group.is_active() {
+            self.request_row(index, GroupRequest::RemoveEntry);
+            return;
+        }
         self.queue.update(|queue| queue.remove(index));
         self.save(true);
     }
 
     pub fn move_entry(self, from: usize, to: usize) {
+        if self.group.is_active() {
+            if let (Some(entry), Some(index)) = (self.group.row(from), self.group.group_index(to)) {
+                sync_play_link::request(GroupRequest::MoveEntry { entry, index });
+            }
+            return;
+        }
         self.queue.update(|queue| queue.move_entry(from, to));
         self.save(true);
     }
@@ -205,12 +259,21 @@ impl MusicPlayback {
         let on = self
             .queue
             .with_untracked(|queue| queue.unshuffled.is_none());
+        if self.group.is_active() {
+            sync_play_link::request(GroupRequest::Shuffle(on));
+            return;
+        }
         self.queue
             .update(|queue| queue.set_shuffle(on, Math::random));
         self.save(true);
     }
 
     pub fn cycle_repeat(self) {
+        if self.group.is_active() {
+            let repeat = self.queue.with_untracked(|queue| queue.repeat.cycled());
+            sync_play_link::request(GroupRequest::Repeat(repeat));
+            return;
+        }
         self.queue
             .update(|queue| queue.repeat = queue.repeat.cycled());
         self.save(true);
@@ -256,9 +319,17 @@ impl MusicPlayback {
                 self.failed.set(true);
                 return;
             };
+            // A group's entry waits, paused, for the group's start: loaded
+            // fully, for `canplay` (the ready report) to come.
+            let in_group = self.group.follow.is_active();
+            if in_group {
+                element.set_preload("auto");
+            }
             element.set_src(&plan.url);
             self.plan.set_value(Some(plan));
-            drop(element.play());
+            if !in_group {
+                drop(element.play());
+            }
         });
     }
 
@@ -279,6 +350,21 @@ impl MusicPlayback {
     }
 
     pub fn toggle_play(self) {
+        if self.group.is_active() {
+            let request = if !self.group.follow.is_active() {
+                // The group's queue ran out: the shown track again.
+                let current = self.queue.with_untracked(|queue| queue.current);
+                self.group.row(current).map(GroupRequest::SetEntry)
+            } else if self.paused.get_untracked() {
+                Some(GroupRequest::Unpause)
+            } else {
+                Some(GroupRequest::Pause)
+            };
+            if let Some(request) = request {
+                sync_play_link::request(request);
+            }
+            return;
+        }
         if self.plan.with_value(Option::is_none) {
             // Restored after a reload: nothing is loaded yet.
             self.play_current(self.position.get_untracked());
@@ -304,6 +390,10 @@ impl MusicPlayback {
     }
 
     pub fn next(self) {
+        if self.group.is_active() {
+            sync_play_link::request(GroupRequest::NextItem);
+            return;
+        }
         let Some(index) = self.queue.with_untracked(MusicQueue::following) else {
             return;
         };
@@ -317,6 +407,10 @@ impl MusicPlayback {
 
     pub fn previous(self) {
         let first = self.queue.with_untracked(|queue| queue.current == 0);
+        if self.group.is_active() && !first && self.position.get_untracked() <= RESTART_THRESHOLD {
+            sync_play_link::request(GroupRequest::PreviousItem);
+            return;
+        }
         if first || self.position.get_untracked() > RESTART_THRESHOLD {
             self.seek_to(0.0);
             return;
@@ -327,6 +421,11 @@ impl MusicPlayback {
 
     pub fn seek_to(self, seconds: f64) {
         let to = seconds.clamp(0.0, self.duration.get_untracked().max(0.0));
+        if self.group.is_active() {
+            self.position.set(to);
+            sync_play_link::request(GroupRequest::Seek(to));
+            return;
+        }
         if self.with_native(|native| native.seek_to(to)) {
             self.position.set(to);
             return;
@@ -362,6 +461,12 @@ impl MusicPlayback {
         if !self.deck.is_active(which) {
             // The fade ends with the old track: the new one at full volume.
             self.deck.fade(1.0, self.volume.get_untracked());
+            return;
+        }
+        if self.group.follow.is_active() {
+            // The group moves on (or repeats) for everyone.
+            self.finish_report();
+            sync_play_link::request(GroupRequest::NextItem);
             return;
         }
         self.track_finished();
@@ -457,6 +562,11 @@ impl MusicPlayback {
         self.save(false);
         let duration = self.duration.get_untracked();
         media_session::set_position(position, duration);
+        if self.group.is_active() {
+            // No crossfade, preloading or endless play: the group decides.
+            self.group.follow.keep_in_step(&element);
+            return;
+        }
         let crossfade = f64::from(self.deck.crossfade.get_untracked());
         if self.deck.is_fading() {
             self.deck
@@ -636,6 +746,10 @@ impl MusicPlayback {
     /// Keeps the queue and position in the browser (now, or when the last
     /// save is old enough).
     fn save(self, now: bool) {
+        if self.group.is_active() {
+            // The browser's own queue stays kept for after.
+            return;
+        }
         let position = self.position.get_untracked();
         if !now && (position - self.last_save.get_value()).abs() < SAVE_INTERVAL {
             return;
@@ -692,6 +806,151 @@ impl MusicPlayback {
             };
             drop(api.post_and_forget(path, &report, delivery).await);
         });
+    }
+
+    /// Play buttons and queue changes go to the group: the bar follows
+    /// it, or it has no queue yet.
+    fn plays_for_group(self) -> bool {
+        self.group.is_active() || (sync_play_link::in_group() && self.group.has_no_queue())
+    }
+
+    /// `request` for the queue entry of the bar's row `index`.
+    fn request_row(self, index: usize, request: impl FnOnce(String) -> GroupRequest) {
+        if let Some(entry) = self.group.row(index) {
+            sync_play_link::request(request(entry));
+        }
+    }
+
+    /// The group's side of the bar, for the SyncPlay bar to call.
+    pub fn music_handle(self) -> MusicHandle {
+        MusicHandle {
+            queue: Rc::new(move |update| self.group_queue(update)),
+            load: Rc::new(move |pending| self.group_load(pending)),
+            left: Rc::new(move || self.group_left()),
+        }
+    }
+
+    fn player_handle(self) -> PlayerHandle {
+        PlayerHandle {
+            media: Rc::new(move || {
+                let element = self.group.follow.is_active().then(|| self.element())??;
+                Some(group_follow::media_state(&element))
+            }),
+            step: Rc::new(move |step| self.group_step(step)),
+        }
+    }
+
+    /// The group's queue changed: shown, while the bar follows the group.
+    fn group_queue(self, update: &QueueUpdate) {
+        self.group.set_update(update);
+        if !self.group.is_active() {
+            return;
+        }
+        let target = self.target.get_value();
+        leptos::task::spawn_local(async move {
+            self.group.look_up(&target, None).await;
+            self.show_group_queue();
+        });
+    }
+
+    fn show_group_queue(self) {
+        if !self.group.is_active() {
+            return;
+        }
+        let history = self.queue.with_untracked(|queue| queue.history.clone());
+        if let Some(queue) = self.group.queue(history) {
+            self.queue.set(queue);
+        }
+    }
+
+    /// A new entry of the group's that no player is attached for: a track
+    /// plays here (paused until the group starts), anything else opens its
+    /// page.
+    fn group_load(self, pending: PendingLoad) {
+        let target = self.target.get_value();
+        leptos::task::spawn_local(async move {
+            self.group.look_up(&target, Some(&pending.item_id)).await;
+            // mpv in a desktop app does not follow a group (P21.4).
+            let here =
+                self.group.is_track(&pending.item_id) == Some(true) && !NativePlayer::is_present();
+            if !here {
+                self.group_left();
+                sync_play_link::open_page(pending);
+                return;
+            }
+            if !self.group.is_active() {
+                self.group.active.set(true);
+            }
+            sync_play_link::attach_player(self.player_handle());
+            self.show_group_queue();
+            if let Some(row) = self.group.row_of(&pending.entry) {
+                self.queue.update(|queue| queue.current = row);
+            }
+            self.group.follow.begin(pending.item_id);
+            self.play_current(pending.position);
+        });
+    }
+
+    fn group_step(self, step: PlayerStep) {
+        if let PlayerStep::Load {
+            item_id,
+            entry,
+            position,
+        } = step
+        {
+            self.group_load(PendingLoad {
+                item_id,
+                entry,
+                position,
+            });
+            return;
+        }
+        let Some(element) = self.element() else {
+            return;
+        };
+        match self.group.follow.step(&element, step) {
+            FollowOutcome::Done | FollowOutcome::OpenItem(_) => {}
+            FollowOutcome::Stop => self.group.follow.end(),
+        }
+    }
+
+    /// An event of element `which`'s, for the group.
+    pub fn followed(self, which: usize, event: FollowEvent) {
+        if !self.deck.is_active(which) || !self.group.follow.is_active() {
+            return;
+        }
+        let Some(element) = self.element() else {
+            return;
+        };
+        match event {
+            FollowEvent::CanPlay => self.group.follow.can_play(&element),
+            FollowEvent::Waiting => self.group.follow.waiting(&element),
+            FollowEvent::Playing => self.group.follow.playing(&element),
+        }
+    }
+
+    /// The browser left the group, or its queue moved on to a video: the
+    /// browser's own queue again, paused.
+    fn group_left(self) {
+        if !self.group.is_active() {
+            return;
+        }
+        self.group.active.set(false);
+        if self.group.follow.is_active() {
+            self.group.follow.end();
+        }
+        self.finish_report();
+        self.deck.clear();
+        if let Some(element) = self.element() {
+            drop(element.pause());
+            element.set_playback_rate(1.0);
+            drop(element.remove_attribute("src"));
+            element.load();
+        }
+        self.plan.set_value(None);
+        self.paused.set(true);
+        self.queue.set(MusicQueue::default());
+        self.restore();
     }
 
     fn element(self) -> Option<HtmlMediaElement> {

@@ -27,6 +27,7 @@ use crate::browser_time;
 use crate::clock_sync::ClockSample;
 use crate::clock_sync::ClockSync;
 use crate::group_message::GroupMessage;
+use crate::music_queue::Repeat;
 use crate::sync_play_bar::SYNC_PLAY_COOKIE;
 use crate::sync_play_bar::SyncPlayLabels;
 use crate::sync_play_bar::SyncPlayTarget;
@@ -327,6 +328,7 @@ impl SyncPlayClient {
                 self.show(&self.label(|labels| &labels.access_denied), "");
             }
             GroupMessage::Queue(update) => {
+                sync_play_link::queue_changed(&update);
                 let step = self.clock.with_value(|clock| {
                     self.follower
                         .try_update_value(|follower| follower.queue(&update, now, clock))
@@ -353,18 +355,10 @@ impl SyncPlayClient {
         }
     }
 
-    /// A step to the player; a new entry without a player opens its page,
-    /// whose player then starts it.
+    /// A step to the player; a new entry without one goes to the music
+    /// player or opens its page, whose player then starts it.
     fn step(self, step: PlayerStep) {
-        let page = match &step {
-            PlayerStep::Load { item_id, .. } => Some(item_id.clone()),
-            _ => None,
-        };
-        if !sync_play_link::hand(step)
-            && let Some(item_id) = page
-        {
-            sync_play_link::open_item_page(&item_id);
-        }
+        sync_play_link::hand(step);
     }
 
     /// A request of the player's, sent to the group.
@@ -389,7 +383,7 @@ impl SyncPlayClient {
                     };
                     self.post("SyncPlay/Seek", &body).await;
                 }
-                GroupRequest::NextItem => {
+                GroupRequest::NextItem | GroupRequest::PreviousItem => {
                     let entry = self
                         .follower
                         .with_value(|follower| follower.entry().map(str::to_owned));
@@ -397,8 +391,58 @@ impl SyncPlayClient {
                         let body = EntryBody {
                             playlist_item_id: entry,
                         };
-                        self.post("SyncPlay/NextItem", &body).await;
+                        let path = if request == GroupRequest::NextItem {
+                            "SyncPlay/NextItem"
+                        } else {
+                            "SyncPlay/PreviousItem"
+                        };
+                        self.post(path, &body).await;
                     }
+                }
+                GroupRequest::SetEntry(entry) => {
+                    let body = EntryBody {
+                        playlist_item_id: entry,
+                    };
+                    self.post("SyncPlay/SetPlaylistItem", &body).await;
+                }
+                GroupRequest::RemoveEntry(entry) => {
+                    let body = serde_json::json!({
+                        "PlaylistItemIds": [entry],
+                        "ClearPlaylist": false,
+                        "ClearPlayingItem": false,
+                    });
+                    self.post("SyncPlay/RemoveFromPlaylist", &body).await;
+                }
+                GroupRequest::MoveEntry { entry, index } => {
+                    let body = serde_json::json!({ "PlaylistItemId": entry, "NewIndex": index });
+                    self.post("SyncPlay/MovePlaylistItem", &body).await;
+                }
+                GroupRequest::Shuffle(on) => {
+                    let mode = if on { "Shuffle" } else { "Sorted" };
+                    let body = serde_json::json!({ "Mode": mode });
+                    self.post("SyncPlay/SetShuffleMode", &body).await;
+                }
+                GroupRequest::Repeat(repeat) => {
+                    let mode = match repeat {
+                        Repeat::Off => "RepeatNone",
+                        Repeat::All => "RepeatAll",
+                        Repeat::One => "RepeatOne",
+                    };
+                    let body = serde_json::json!({ "Mode": mode });
+                    self.post("SyncPlay/SetRepeatMode", &body).await;
+                }
+                GroupRequest::NewQueue { item_ids, index } => {
+                    let body = serde_json::json!({
+                        "PlayingQueue": item_ids,
+                        "PlayingItemPosition": index,
+                        "StartPositionTicks": 0,
+                    });
+                    self.post("SyncPlay/SetNewQueue", &body).await;
+                }
+                GroupRequest::Queue { item_ids, next } => {
+                    let mode = if next { "QueueNext" } else { "Queue" };
+                    let body = serde_json::json!({ "ItemIds": item_ids, "Mode": mode });
+                    self.post("SyncPlay/Queue", &body).await;
                 }
             }
         });

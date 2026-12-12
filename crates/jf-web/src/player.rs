@@ -707,13 +707,12 @@ impl Player {
                 self.target.with_value(|target| self.session.stop(target));
                 drop(element.remove_attribute("src"));
                 element.load();
-                let item_id = pending.item_id.clone();
+                // Detached now: a track goes to the music player.
                 sync_play_link::hand(PlayerStep::Load {
                     item_id: pending.item_id,
                     entry: pending.entry,
                     position: pending.position,
                 });
-                sync_play_link::open_item_page(&item_id);
             }
             FollowOutcome::Stop => self.group.end(),
         }

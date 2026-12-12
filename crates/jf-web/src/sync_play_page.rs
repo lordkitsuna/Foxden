@@ -45,6 +45,9 @@ use crate::web_state::WebState;
 /// sooner when the group ends).
 const COOKIE_SECONDS: u32 = 86_400;
 
+/// The most of an artist's songs a group listens to (as its page's "Play").
+const ARTIST_SONGS: u32 = 300;
+
 /// Why the page shows a message.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Problem {
@@ -304,7 +307,8 @@ pub async fn watch_together(
     Ok(in_group(&caller, &group_id, &format!("item/{id}")))
 }
 
-/// The video items `item` stands for, in order.
+/// The items `item` stands for, in order: videos, or tracks (an album's,
+/// an artist's songs by album, as its page's "Play").
 async fn queue_of(
     api: &ApiClient,
     caller: &Caller,
@@ -316,6 +320,17 @@ async fn queue_of(
             Some(series_id) => format!("/Shows/{series_id}/Episodes?SeasonId={}", item.id),
             None => return Ok(Vec::new()),
         },
+        BaseItemKind::MusicAlbum => format!(
+            "/Items?ParentId={}&IncludeItemTypes=Audio&Recursive=true\
+             &SortBy=ParentIndexNumber,IndexNumber,SortName",
+            item.id
+        ),
+        BaseItemKind::MusicArtist => format!(
+            "/Items?ArtistIds={}&IncludeItemTypes=Audio&Recursive=true\
+             &SortBy=ProductionYear,Album,ParentIndexNumber,IndexNumber,SortName&Limit={ARTIST_SONGS}",
+            item.id
+        ),
+        BaseItemKind::Audio => return Ok(vec![item.id.to_string()]),
         _ if item.media_type == MediaType::Video => return Ok(vec![item.id.to_string()]),
         _ => return Ok(Vec::new()),
     };

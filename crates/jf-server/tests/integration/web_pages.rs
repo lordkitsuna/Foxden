@@ -2180,7 +2180,7 @@ async fn tv_pages(pool: PgPool) {
 
 /// An album "Night Cartography" by Lumen Drift on two discs, its second
 /// disc's track featuring a guest, below `movies`; returns the album.
-async fn save_album(f: &Fixture) -> ItemId {
+pub(crate) async fn save_album(f: &Fixture) -> ItemId {
     let items = f.database.items();
     let library = items.get(f.movies).await.expect("query").expect("library");
     let mut ancestors = vec![f.movies];

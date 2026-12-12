@@ -974,7 +974,8 @@ not run (ADR 0064).
 P21.3 brings SyncPlay to our web client (ADR 0065): the SyncPlay page
 and "Watch together" on items, a shell island holding the group's
 WebSocket across page swaps, and the video player following the group,
-with speed correction of small drift.
+with speed correction of small drift. P21.6 adds listening together:
+the music bar follows a group playing tracks.
 Next: P21.4 (Jellyfin Desktop through its mpv player), then P21.5
 (guest links), P20.9h (rustpiped's shipped parts, older Twitch
 broadcasts for the recent window), and Phase 22 (lyrics, last).

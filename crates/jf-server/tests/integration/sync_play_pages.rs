@@ -167,3 +167,35 @@ async fn watch_together_starts_a_group_on_the_item(pool: PgPool) {
         "a library is no queue"
     );
 }
+
+/// An album offers "Listen together": the group gets its tracks, and the
+/// music player is on every page of the group's.
+#[jf_test_database::test]
+async fn listen_together_starts_a_group_on_an_album(pool: PgPool) {
+    let f = web_pages::fixture(pool).await;
+    let cookie = signed_in(&f).await;
+    let id = web_pages::save_album(&f)
+        .await
+        .as_uuid()
+        .simple()
+        .to_string();
+    let item = web_pages::page_text(&f, &cookie, &format!("/web/item/{id}")).await;
+    assert!(item.contains("Listen together"), "{item}");
+    assert!(!item.contains("Watch together"), "{item}");
+
+    let together = web_pages::send(
+        &f,
+        "POST",
+        &format!("/web/item/{id}/together"),
+        Some(&cookie),
+        None,
+    )
+    .await;
+    assert_eq!(together.status(), StatusCode::SEE_OTHER);
+    let group = group_cookie(&together);
+    let page = web_pages::page_text(&f, &format!("{cookie}; jf-syncplay={group}"), "/web/").await;
+    assert!(
+        page.contains("class=\"music-bar\""),
+        "the music player: {page}"
+    );
+}

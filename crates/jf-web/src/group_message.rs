@@ -6,6 +6,7 @@ use leptos::serde_json;
 use leptos::serde_json::Value;
 use serde::Deserialize;
 
+use crate::music_queue::Repeat;
 use crate::utc_time::UtcTime;
 
 /// A command's action.
@@ -50,6 +51,9 @@ pub struct QueueUpdate {
     /// The playing entry's position at `last_update`, in ticks.
     pub start_position_ticks: i64,
     pub is_playing: bool,
+    /// `ShuffleMode` is `Shuffle`.
+    pub shuffled: bool,
+    pub repeat: Repeat,
 }
 
 impl QueueUpdate {
@@ -118,6 +122,10 @@ struct QueueData {
     start_position_ticks: i64,
     #[serde(default)]
     is_playing: bool,
+    #[serde(default)]
+    shuffle_mode: String,
+    #[serde(default)]
+    repeat_mode: String,
 }
 
 #[derive(Deserialize)]
@@ -182,6 +190,12 @@ fn read_update(update: &Value) -> Option<GroupMessage> {
                 playing_index: usize::try_from(queue.playing_item_index).ok(),
                 start_position_ticks: queue.start_position_ticks,
                 is_playing: queue.is_playing,
+                shuffled: queue.shuffle_mode == "Shuffle",
+                repeat: match queue.repeat_mode.as_str() {
+                    "RepeatAll" => Repeat::All,
+                    "RepeatOne" => Repeat::One,
+                    _ => Repeat::Off,
+                },
             })
         }
         "StateUpdate" => GroupMessage::State(StateData::deserialize(data).ok()?.state),
@@ -211,7 +225,7 @@ mod tests {
 
         let queue = r#"{"MessageType":"SyncPlayGroupUpdate","Data":{"GroupId":"g","Type":"PlayQueue","Data":{
             "Reason":"NewPlaylist","LastUpdate":"2026-12-11T20:00:00Z","Playlist":[{"ItemId":"i1","PlaylistItemId":"e1"}],
-            "PlayingItemIndex":0,"StartPositionTicks":0,"IsPlaying":false,"ShuffleMode":"Sorted","RepeatMode":"RepeatNone"}}}"#;
+            "PlayingItemIndex":0,"StartPositionTicks":0,"IsPlaying":false,"ShuffleMode":"Shuffle","RepeatMode":"RepeatOne"}}}"#;
         let Some(GroupMessage::Queue(queue)) = GroupMessage::read(queue) else {
             panic!("a queue");
         };
@@ -219,6 +233,8 @@ mod tests {
             queue.playing().map(|entry| entry.item_id.as_str()),
             Some("i1")
         );
+        assert!(queue.shuffled);
+        assert_eq!(queue.repeat, Repeat::One);
 
         let empty = r#"{"MessageType":"SyncPlayGroupUpdate","Data":{"GroupId":"g","Type":"PlayQueue","Data":{
             "Reason":"RemoveItems","LastUpdate":"2026-12-11T20:00:00Z","Playlist":[],"PlayingItemIndex":-1}}}"#;

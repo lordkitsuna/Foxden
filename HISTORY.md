@@ -6212,3 +6212,23 @@ commit hashes here; `git log --oneline` has them.
 - Tests: follower, clock and message units; jf-sync-play scenarios
   (quiet re-join, late start, unlisted groups); jf-server page tests.
 
+## P21.6: Listening together
+
+- User decision 2026-12-11: SyncPlay for music, separate from video's
+  "Watch together", built before P21.4.
+- "Listen together" on albums, songs and artists (`POST
+  /web/item/{id}/together` builds their tracks as the queue); the music
+  player is in the shell while in a group.
+- `MusicGroup`: the group's queue mirrored into the bar (tracks looked up
+  through `Items?Ids=`, `TrackItem` shared with Instant Mix), the
+  video player's `GroupFollow` on the playing `<audio>` element, which
+  preloads fully in a group so `canplay` brings the ready report.
+- `sync_play_link`: a music side (queue updates, a new entry without a
+  player, leaving); the bar's requests for the queue (set, remove, move,
+  shuffle, repeat, new queue, queue next or last, previous).
+- The follower starts an entry on every move to it (repeat one).
+- Checked in two headless browsers on a scratch server with a three-track
+  album: joined within 60 ms and correcting, then within 10 ms after a
+  skip, a pause and resume, and a track's end. The video check still
+  passes.
+

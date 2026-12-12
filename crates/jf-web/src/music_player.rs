@@ -10,7 +10,9 @@ use leptos::prelude::*;
 use crate::browser_api::BrowserApi;
 use crate::media_session::MediaSession;
 use crate::music_now_playing::NowPlayingView;
+use crate::music_playback::FollowEvent;
 use crate::music_playback::MusicPlayback;
+use crate::sync_play_link;
 
 /// What the music player is given by the shell.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -67,6 +69,7 @@ pub fn MusicPlayer(target: MusicTarget) -> impl IntoView {
         clicks.remove();
         leave.remove();
         keys.remove();
+        sync_play_link::leave_music();
     });
     // In the browser only: the queue and crossfade kept there, and the
     // system's media controls (held while the player lives).
@@ -74,6 +77,7 @@ pub fn MusicPlayer(target: MusicTarget) -> impl IntoView {
     Effect::new(move |_| {
         music.restore();
         music.deck.restore_crossfade();
+        sync_play_link::attach_music(music.music_handle());
         media_session.set_value(MediaSession::install(move |action| {
             music.media_action(action)
         }));
@@ -108,6 +112,10 @@ fn Deck(music: MusicPlayback, which: usize) -> impl IntoView {
             on:timeupdate=move |_| music.sync(which)
             on:durationchange=move |_| music.sync(which)
             on:ended=move |_| music.ended(which)
+            on:canplay=move |_| music.followed(which, FollowEvent::CanPlay)
+            on:seeked=move |_| music.followed(which, FollowEvent::CanPlay)
+            on:waiting=move |_| music.followed(which, FollowEvent::Waiting)
+            on:playing=move |_| music.followed(which, FollowEvent::Playing)
             on:error=move |_| if music.deck.is_active(which) { music.failed.set(true) }
         ></audio>
     }

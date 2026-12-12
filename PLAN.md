@@ -2014,6 +2014,16 @@ whole group. A new item's first start waits for everyone, at most
   it also ends when everyone has left, or when its creator revokes it.
   Browsers only (the apps need a sign-in). After P21.3.
 
+- P21.6 Listening together (user decision 2026-12-11, before P21.4):
+  "Listen together" on songs, albums, playlists and artists makes the
+  group's queue the music; the music bar follows the group (no page per
+  track), its controls (play, pause, seek, next, previous, shuffle,
+  repeat, play next, add to queue) act for the group, crossfade is off
+  in a group (gapless stays).
+  Done (ADR 0065), with one change: in a group a track change waits for
+  everyone to be ready (about a second), so it is not gapless. Playlists
+  wait for a music "Play" on their pages.
+
 ### Phase 22: Lyrics
 User decision 2026-12-11: wanted, low priority, after everything else
 planned. The 6 `Lyrics` operations (get, upload, delete, search and

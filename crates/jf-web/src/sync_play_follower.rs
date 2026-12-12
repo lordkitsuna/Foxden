@@ -150,8 +150,13 @@ impl SyncPlayFollower {
         let Some(playing) = update.playing() else {
             return self.entry.take().map(|_| PlayerStep::Stop);
         };
-        let is_new = update.reason == "NewPlaylist"
-            || self.entry.as_deref() != Some(&playing.playlist_item_id);
+        // A move to an entry starts it, even the same one again (repeat
+        // one; jellyfin-web's `onPlayQueueUpdate`).
+        let moved = matches!(
+            update.reason.as_str(),
+            "NewPlaylist" | "SetCurrentItem" | "NextItem" | "PreviousItem"
+        );
+        let is_new = moved || self.entry.as_deref() != Some(&playing.playlist_item_id);
         if !is_new {
             return None;
         }
@@ -298,6 +303,7 @@ mod tests {
 
     use crate::clock_sync::ClockSample;
     use crate::group_message::QueueEntry;
+    use crate::music_queue::Repeat;
 
     /// The server's clock runs 10 s ahead of the browser's.
     const OFFSET: f64 = 10_000.0;
@@ -335,6 +341,8 @@ mod tests {
             playing_index: Some(0),
             start_position_ticks: 600_000_000,
             is_playing: playing,
+            shuffled: false,
+            repeat: Repeat::Off,
         }
     }
 
@@ -378,6 +386,18 @@ mod tests {
             follower.queue(&same, UtcTime(3000.0), &clock),
             None,
             "the same entry goes on"
+        );
+        let mut again = queue("e1", 2550.0, false);
+        again.reason = "NextItem".to_owned();
+        again.start_position_ticks = 0;
+        assert_eq!(
+            follower.queue(&again, UtcTime(3000.0), &clock),
+            Some(PlayerStep::Load {
+                item_id: "item-e1".to_owned(),
+                entry: "e1".to_owned(),
+                position: 0.0,
+            }),
+            "repeat one: the next entry is the same"
         );
         let mut empty = queue("e1", 2600.0, false);
         empty.playing_index = None;

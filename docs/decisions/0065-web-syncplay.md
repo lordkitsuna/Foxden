@@ -39,9 +39,28 @@ correction is off by default.
   group's position, not the member's, so the player closes the gap.
 - A group whose members are all disconnected is not listed (it still
   waits for them).
+- Listening together (P21.6): albums, songs and artists offer "Listen
+  together", which makes their tracks the group's queue (as their pages'
+  "Play"). While in a group the shell always has the music player. A new
+  entry that no video player takes goes to the music player first. It
+  looks the item up and plays it if it is a track, otherwise it opens
+  the item's page. While the music player follows the group, it shows
+  the group's queue (tracks looked up once each). The browser's own
+  queue stays stored and comes back when the browser leaves. The bar's
+  controls, its queue view and the pages' play and queue buttons become
+  group requests. A track's end asks for the next one. Crossfade,
+  preloading and endless play are off, so each change of track waits
+  for everyone to be ready. In the checks this took about a second.
+- A queue update that moves to an entry (`NextItem`, `PreviousItem`,
+  `SetCurrentItem`, `NewPlaylist`) starts it, even when it is the same
+  entry (repeat one), as jellyfin-web does.
 
 ## Consequences
 
 Two headless browsers on one server stay within 20 ms, and a seek or a
-pause reaches both. The music player does not join groups. Jellyfin's
-apps (and Jellyfin Desktop, P21.4) keep jellyfin-web's own client.
+pause reaches both. The same holds for music, and after a skip or a
+track's end the two are within 10 ms. Tracks are not gapless in a group.
+A desktop app's mpv does not follow a music group. Playlists have no
+"Listen together" yet, because their pages have no music "Play".
+Jellyfin's apps (and Jellyfin Desktop, P21.4) keep jellyfin-web's own
+client.

@@ -5,6 +5,8 @@
 //! bar reads its media element and hands it each step, or keeps the
 //! entry to open for the next player to start; the player's requests
 //! (play, pause, seek, its reports) go to the group through the bar.
+//! The music player (in the shell too) sees the group's queue, and takes
+//! up a new entry no player is attached for when it is a track (P21.6).
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -12,6 +14,8 @@ use std::rc::Rc;
 use web_sys::HtmlElement;
 use web_sys::wasm_bindgen::JsCast;
 
+use crate::group_message::QueueUpdate;
+use crate::music_queue::Repeat;
 use crate::sync_play_follower::MediaState;
 use crate::sync_play_follower::PlayerStep;
 use crate::sync_play_follower::ReportKind;
@@ -26,6 +30,18 @@ pub struct PlayerHandle {
     pub step: Rc<dyn Fn(PlayerStep)>,
 }
 
+/// The music player's side.
+#[derive(Clone)]
+pub struct MusicHandle {
+    /// The group's queue changed.
+    pub queue: Rc<dyn Fn(&QueueUpdate)>,
+    /// A new entry no player is attached for: started if it is a track,
+    /// else its page opens (`open_page`).
+    pub load: Rc<dyn Fn(PendingLoad)>,
+    /// The browser left the group.
+    pub left: Rc<dyn Fn()>,
+}
+
 /// The entry the next player opens, from a `PlayerStep::Load`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PendingLoad {
@@ -35,7 +51,7 @@ pub struct PendingLoad {
 }
 
 /// What the player asks of the group.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum GroupRequest {
     /// Ready or buffering, with the media element's state.
     Report(ReportKind, MediaState),
@@ -43,8 +59,28 @@ pub enum GroupRequest {
     Pause,
     /// To this many seconds.
     Seek(f64),
-    /// The entry ended.
+    /// The entry ended, or "next".
     NextItem,
+    PreviousItem,
+    /// Play this queue entry (`PlaylistItemId`).
+    SetEntry(String),
+    RemoveEntry(String),
+    MoveEntry {
+        entry: String,
+        index: usize,
+    },
+    Shuffle(bool),
+    Repeat(Repeat),
+    /// A new queue of these items, from `index`.
+    NewQueue {
+        item_ids: Vec<String>,
+        index: usize,
+    },
+    /// These items after the current one (`next`) or at the end.
+    Queue {
+        item_ids: Vec<String>,
+        next: bool,
+    },
 }
 
 #[derive(Default)]
@@ -52,6 +88,7 @@ struct Link {
     player: Option<PlayerHandle>,
     pending: Option<PendingLoad>,
     group: Option<Rc<dyn Fn(GroupRequest)>>,
+    music: Option<MusicHandle>,
 }
 
 thread_local! {
@@ -82,27 +119,58 @@ pub fn media() -> Option<MediaState> {
     player().and_then(|player| (player.media)())
 }
 
-/// The bar's side: the step to the player, if one is attached; else
-/// false (and a `Load` is kept for the next player).
-pub fn hand(step: PlayerStep) -> bool {
+/// The bar's side: the step to the player, if one is attached; else a
+/// new entry goes to the music player, or its page opens.
+pub fn hand(step: PlayerStep) {
     if let Some(player) = player() {
         (player.step)(step);
-        return true;
+        return;
     }
-    if let PlayerStep::Load {
+    let PlayerStep::Load {
         item_id,
         entry,
         position,
     } = step
-    {
-        let pending = PendingLoad {
-            item_id,
-            entry,
-            position,
-        };
-        LINK.with_borrow_mut(|link| link.pending = Some(pending));
+    else {
+        return;
+    };
+    let pending = PendingLoad {
+        item_id,
+        entry,
+        position,
+    };
+    match music() {
+        Some(music) => (music.load)(pending),
+        None => open_page(pending),
     }
-    false
+}
+
+/// Opens the page of `pending`'s item, whose player starts it.
+pub fn open_page(pending: PendingLoad) {
+    let item_id = pending.item_id.clone();
+    LINK.with_borrow_mut(|link| link.pending = Some(pending));
+    open_item_page(&item_id);
+}
+
+fn music() -> Option<MusicHandle> {
+    LINK.with_borrow(|link| link.music.clone())
+}
+
+/// The music player's side, while it lives.
+pub fn attach_music(handle: MusicHandle) {
+    LINK.with_borrow_mut(|link| link.music = Some(handle));
+}
+
+/// The music player is gone (its island was removed).
+pub fn leave_music() {
+    LINK.with_borrow_mut(|link| link.music = None);
+}
+
+/// The bar's side: the group's queue changed.
+pub fn queue_changed(update: &QueueUpdate) {
+    if let Some(music) = music() {
+        (music.queue)(update);
+    }
 }
 
 /// The bar's side: the player's requests go to `send` until
@@ -113,6 +181,14 @@ pub fn attach_group(send: Rc<dyn Fn(GroupRequest)>) {
 
 pub fn leave_group() {
     LINK.with_borrow_mut(|link| link.group = None);
+    if let Some(music) = music() {
+        (music.left)();
+    }
+}
+
+/// Whether the browser is in a group (a bar is attached).
+pub fn in_group() -> bool {
+    LINK.with_borrow(|link| link.group.is_some())
 }
 
 /// The player's request to the group (dropped without a bar).
@@ -125,7 +201,7 @@ pub fn request(request: GroupRequest) {
 
 /// Opens the page of `item_id` through the page swapper, asking its
 /// player to start (`data-autoplay`, as "Up next" does).
-pub fn open_item_page(item_id: &str) {
+fn open_item_page(item_id: &str) {
     let Some(document) = web_sys::window().and_then(|window| window.document()) else {
         return;
     };

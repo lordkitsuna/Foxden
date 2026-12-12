@@ -78,6 +78,7 @@
  "RsLinkIdentity": "Link to a provider",
  "RsLinkRefused": "Not linked: give either a name or a permanent id, and a name the directory finds once.",
  "RsLinked": "Linked.",
+ "RsListenTogether": "Listen together",
  "RsMergeResumeNextUp": "Show Continue Watching and Next Up as one row",
  "RsNoGroups": "none",
  "RsNoIdentities": "Not linked to any sign-in provider: this user signs in with their own password.",

@@ -27,6 +27,8 @@ pub struct ActionState {
     music_queue: Option<String>,
     /// "Watch together" (SyncPlay) is offered: a video, season or series.
     together: bool,
+    /// "Listen together" is offered: music the page plays.
+    listen: bool,
 }
 
 /// Where the play button starts.
@@ -56,6 +58,7 @@ impl ActionState {
                 .map(|data| data.played),
             favorite: data.map(|data| data.is_favorite),
             music_queue: None,
+            listen: false,
             together: (has_player && item.media_type == MediaType::Video)
                 || matches!(item.r#type, BaseItemKind::Series | BaseItemKind::Season),
         }
@@ -65,6 +68,7 @@ impl ActionState {
     #[must_use]
     pub fn with_music_queue(mut self, queue: String) -> Self {
         self.music_queue = Some(queue);
+        self.listen = true;
         self
     }
 }
@@ -140,12 +144,17 @@ pub fn ItemActions(state: ActionState) -> impl IntoView {
             <MarkForm action=format!("web/item/{}/favorite", state.id) on=favorite title=title icon=IconName::Heart/>
         }
     });
-    let together = state.together.then(|| {
+    let together = (state.together || state.listen).then(|| {
+        let label = if state.listen {
+            text.get("RsListenTogether")
+        } else {
+            text.get("RsWatchTogether")
+        };
         view! {
             <form method="post" action=format!("web/item/{}/together", state.id)>
                 <button class="button secondary" type="submit">
                     <Icon name=IconName::Group/>
-                    {text.get("RsWatchTogether")}
+                    {label}
                 </button>
             </form>
         }

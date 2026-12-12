@@ -79,8 +79,9 @@ impl ShellData {
             .policy
             .as_ref()
             .is_some_and(|policy| policy.is_administrator);
-        let music = caller
-            .has_music_queue()
+        // A SyncPlay group may play tracks (P21.6).
+        let wants_music = caller.has_music_queue() || caller.sync_play_group().is_some();
+        let music = wants_music
             .then(|| music_target(caller, &user_id))
             .flatten();
         let sync_play = caller
