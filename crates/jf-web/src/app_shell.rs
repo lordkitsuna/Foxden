@@ -12,6 +12,7 @@ use crate::key_help::KeyHelp;
 use crate::music_player::MusicPlayer;
 use crate::shell_data::Section;
 use crate::shell_data::ShellData;
+use crate::sync_play_bar::SyncPlayBar;
 use crate::translations::Translations;
 
 /// The frame, with the page in `children`.
@@ -25,6 +26,7 @@ pub fn AppShell(shell: ShellData, children: Children) -> impl IntoView {
         .map(String::from)
         .unwrap_or_default();
     let music = shell.music.clone();
+    let sync_play = shell.sync_play.clone();
     view! {
         <header class="topbar">
             <button class="icon-button drawer-toggle" popovertarget="drawer" aria-label=text.get("HeaderLibraries")>
@@ -35,6 +37,9 @@ pub fn AppShell(shell: ShellData, children: Children) -> impl IntoView {
                 <span>"Jellyfin RS"</span>
             </a>
             <span class="spacer"></span>
+            <a class="icon-button" href="web/syncplay" aria-label=text.get("ButtonSyncPlay") title=text.get("ButtonSyncPlay")>
+                <Icon name=IconName::Group/>
+            </a>
             <a class="icon-button" href="web/search" aria-label=text.get("Search")>
                 <Icon name=IconName::Search/>
             </a>
@@ -44,6 +49,7 @@ pub fn AppShell(shell: ShellData, children: Children) -> impl IntoView {
         <Drawer views=shell.views section=shell.section is_administrator=shell.is_administrator/>
         <main id="content" class="content">{children()}</main>
         <div id="dock" class="dock"></div>
+        <div id="sync-play-bar">{sync_play.map(|target| view! { <SyncPlayBar target=target/> })}</div>
         <div id="music-bar">{music.map(|target| view! { <MusicPlayer target=target/> })}</div>
         <KeyHelp/>
     }

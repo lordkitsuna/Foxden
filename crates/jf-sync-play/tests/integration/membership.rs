@@ -67,3 +67,40 @@ fn a_member_coming_back_is_told_where_the_group_is() {
     assert_eq!(pause.position, room.position());
     assert!(room.take("a").is_empty());
 }
+
+#[test]
+fn joining_again_restores_quietly() {
+    let mut room = Room::playing(SyncPlaySettings::default(), &["a", "b"]);
+    let group = room.group.expect("a group");
+    room.clear();
+    // b's page reloads and joins the group it is in.
+    room.groups
+        .join(group, common::member("b"), room.now, &mut room.sent);
+    let messages = room.take("b");
+    assert!(
+        matches!(messages[0], Message::GroupJoined(ref info) if info.participants == ["a", "b"]),
+        "{messages:?}"
+    );
+    assert!(
+        matches!(messages[1], Message::PlayQueue(_)),
+        "where the group is: {messages:?}"
+    );
+    assert!(room.take("a").is_empty(), "nobody hears it joined again");
+}
+
+#[test]
+fn a_group_nobody_is_connected_to_is_not_listed() {
+    let mut room = Room::playing(SyncPlaySettings::default(), &["a", "b"]);
+    room.groups
+        .session_ended(&common::session("a"), room.now, &mut room.sent);
+    assert_eq!(room.groups.list(room.now).len(), 1, "b is still there");
+    room.groups
+        .session_ended(&common::session("b"), room.now, &mut room.sent);
+    assert!(
+        room.groups.list(room.now).is_empty(),
+        "waiting for them, unlisted"
+    );
+    room.groups
+        .session_connected(&common::session("b"), room.now, &mut room.sent);
+    assert_eq!(room.groups.list(room.now).len(), 1, "b is back");
+}

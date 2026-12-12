@@ -6184,3 +6184,31 @@ commit hashes here; `git log --oneline` has them.
   pause for a stalled member (ADR 0064). jf-server gained chrono as a
   dev-dependency.
 
+## P21.3: SyncPlay in the web client
+
+- User decisions 2026-12-11: lyrics are wanted, last (Phase 22); older
+  Twitch broadcasts come in for the same recent window as YouTube
+  (P20.9h).
+- jf-web core without a browser: `UtcTime` (the API's stamps without a
+  date library), `ClockSync` (`GetUtcTime`, the shortest round trip of
+  eight), `GroupMessage` (the socket's SyncPlay messages),
+  `SyncPlayFollower` (commands to player steps as jellyfin-web obeys
+  them, reports, `SpeedCorrection`).
+- `/web/syncplay` (list, create, join, leave; plain forms) and "Watch
+  together" on videos, seasons and series (`POST
+  /web/item/{id}/together`), with a group cookie; the `SyncPlayBar`
+  island in the shell on every page while in a group (socket, clock,
+  join, notices); `sync_play_link` between it and the player;
+  `GroupFollow` in the player (timed steps, reports from media events,
+  speed correction); a group icon; the SyncPlay strings of jellyfin-web
+  and two of our own.
+- Server (jf-sync-play): a join from a member already in the group
+  restores it quietly; a slightly late catch-up starts at the group's
+  position; groups with nobody connected are not listed.
+- Checked in two headless Chromium browsers on a scratch server: a
+  first catch-up left bea 310 to 420 ms behind, which led to the speed
+  correction and the late-start fix; then the two stay within 20 ms
+  through pauses, a seek from the other member, and a leave.
+- Tests: follower, clock and message units; jf-sync-play scenarios
+  (quiet re-join, late start, unlisted groups); jf-server page tests.
+

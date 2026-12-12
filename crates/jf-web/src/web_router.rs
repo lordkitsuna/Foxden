@@ -49,6 +49,7 @@ use crate::server_settings_page;
 use crate::sign_in_page;
 use crate::sign_in_settings_page;
 use crate::subscriptions_settings_page;
+use crate::sync_play_page;
 use crate::tasks_page;
 use crate::user_data_change;
 use crate::user_edit_page;
@@ -190,6 +191,26 @@ fn personal_routes() -> Router<WebState> {
         .route(
             &format!("{ROOT}/settings/sign-in/{{providerId}}/unlink"),
             routing::post(sign_in_settings_page::unlink),
+        )
+        .route(
+            &format!("{ROOT}/syncplay"),
+            routing::get(sync_play_page::show),
+        )
+        .route(
+            &format!("{ROOT}/syncplay/new"),
+            routing::post(sync_play_page::create),
+        )
+        .route(
+            &format!("{ROOT}/syncplay/join"),
+            routing::post(sync_play_page::join),
+        )
+        .route(
+            &format!("{ROOT}/syncplay/leave"),
+            routing::post(sync_play_page::leave),
+        )
+        .route(
+            &format!("{ROOT}/item/{{id}}/together"),
+            routing::post(sync_play_page::watch_together),
         )
         .route(
             &format!("{ROOT}/settings/subtitles"),

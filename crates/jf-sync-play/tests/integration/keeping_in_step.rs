@@ -65,6 +65,29 @@ fn a_small_drift_is_left_alone() {
 }
 
 #[test]
+fn a_slightly_late_catch_up_starts_where_the_group_is() {
+    let mut room = Room::playing(SyncPlaySettings::default(), &["a", "b"]);
+    let stalled_at = room.position();
+    room.buffering("b", stalled_at);
+    room.pass(TimeDelta::seconds(4));
+    room.ready("b", stalled_at, true);
+    let seek = common::only_command(&room.take("b"), CommandKind::Seek);
+    room.clear();
+    // Its load took longer than the lead: the group passed that point
+    // 300 ms ago, within the tolerance.
+    let lead = seek.position - room.position();
+    room.pass(lead.to_time_delta() + TimeDelta::milliseconds(300));
+    room.ready("b", seek.position, false);
+    let unpause = common::only_command(&room.take("b"), CommandKind::Unpause);
+    let group_then = room.position() + Ticks::from_time_delta(unpause.when - room.now);
+    assert_eq!(
+        unpause.position, group_then,
+        "the group's position, for the player to close the gap"
+    );
+    assert_eq!(status(&room, "b"), SyncStatus::InSync);
+}
+
+#[test]
 fn a_member_that_keeps_missing_plays_on_its_own_for_a_while() {
     let mut room = Room::playing(SyncPlaySettings::default(), &["a", "b"]);
     let start = room.position();

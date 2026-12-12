@@ -83,7 +83,9 @@ fn theme(caller: &Caller) -> impl IntoView + use<> {
 
 fn document(page: Page<'_>, body: impl IntoView + 'static) -> impl IntoView {
     // A browser with a music queue gets the music player on every page.
-    let islands = page.hydration == Hydration::Islands || page.caller.has_music_queue();
+    let islands = page.hydration == Hydration::Islands
+        || page.caller.has_music_queue()
+        || page.caller.sync_play_group().is_some();
     let scripts = islands.then(|| {
         let root = page.caller.base().web("");
         let root = root.trim_end_matches('/').to_owned();

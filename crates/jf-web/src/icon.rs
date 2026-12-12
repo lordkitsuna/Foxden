@@ -22,6 +22,8 @@ pub enum IconName {
     More,
     Search,
     Dashboard,
+    /// SyncPlay's groups.
+    Group,
 }
 
 impl IconName {
@@ -41,6 +43,7 @@ impl IconName {
             Self::More => "more",
             Self::Search => "search",
             Self::Dashboard => "dashboard",
+            Self::Group => "group",
         }
     }
 

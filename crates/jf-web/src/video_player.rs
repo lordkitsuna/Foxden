@@ -7,6 +7,7 @@
 
 use leptos::ev;
 use leptos::prelude::*;
+use web_sys::HtmlMediaElement;
 
 use crate::playback_session::PlaybackEvent;
 use crate::player::PlaybackTarget;
@@ -30,6 +31,9 @@ pub fn VideoPlayer(target: PlaybackTarget) -> impl IntoView {
     // stops (a browser player docks instead).
     let navigate = window_event_listener_untyped("jf-navigate", move |_| player.stop_native());
     on_cleanup(move || {
+        if player.group.is_active() {
+            player.group.end();
+        }
         leave.remove();
         keys.remove();
         navigate.remove();
@@ -103,14 +107,27 @@ fn PlayerVideo(player: Player) -> impl IntoView {
                 player.target.with_value(|target| player.session.tick(target));
                 player.sync();
                 player.watch();
+                with_element(player, |element| player.group.keep_in_step(element));
             }
             on:progress=move |_| player.sync()
             on:volumechange=move |_| player.sync()
             on:ratechange=move |_| player.sync()
             on:durationchange=move |_| player.sync()
             on:ended=move |_| player.ended()
+            on:canplay=move |_| with_element(player, |element| player.group.can_play(element))
+            on:seeked=move |_| with_element(player, |element| player.group.can_play(element))
+            on:waiting=move |_| with_element(player, |element| player.group.waiting(element))
+            on:playing=move |_| with_element(player, |element| player.group.playing(element))
             on:click=move |_| if player.state.get_untracked() == PlayerState::Ready { player.toggle_play() }
         ></video>
+    }
+}
+
+/// `act` on the player's media element, if it is there.
+fn with_element(player: Player, act: impl FnOnce(&HtmlMediaElement)) {
+    if let Some(element) = player.video.get_untracked() {
+        let element: HtmlMediaElement = element.into();
+        act(&element);
     }
 }
 

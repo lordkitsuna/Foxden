@@ -76,7 +76,11 @@ impl Group {
             let member = &mut self.members[index];
             member.catch_up.hit(load_time);
             member.sync = SyncStatus::InSync;
-            let unpause = self.command(CommandKind::Unpause, now + MIN_NOTICE, position, now);
+            // Where the group is then, not where the member is: the
+            // client plays the small difference away (or seeks).
+            let start = now + MIN_NOTICE;
+            let group_position = self.clamp(clock.position_at(start));
+            let unpause = self.command(CommandKind::Unpause, start, group_position, now);
             self.send(out, &session_id, unpause);
             return;
         }

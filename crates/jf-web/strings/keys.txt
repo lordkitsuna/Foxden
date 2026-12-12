@@ -61,6 +61,7 @@ ButtonSignIn
 ButtonSignOut
 ButtonStart
 ButtonStop
+ButtonSyncPlay
 ButtonUninstall
 ButtonUseQuickConnect
 Channels
@@ -175,6 +176,7 @@ HeaderSelectPath
 HeaderServerAddressSettings
 HeaderSetupLibrary
 HeaderStartNow
+HeaderSyncPlaySelectGroup
 HeaderTaskTriggers
 HeaderTracks
 HeaderUser
@@ -318,6 +320,10 @@ LabelStatus
 LabelStereoDownmixAlgorithm
 LabelStopping
 LabelSubtitlePlaybackMode
+LabelSyncPlayLeaveGroup
+LabelSyncPlayNewGroup
+LabelSyncPlayNewGroupDescription
+LabelSyncPlayNoGroups
 LabelSystem
 LabelTextSize
 LabelThrottleDelaySeconds
@@ -381,6 +387,12 @@ MessageNoFavoritesAvailable
 MessageRenameMediaFolder
 MessageRestoreDisclaimer
 MessageRestoreInProgress
+MessageSyncPlayCreateGroupDenied
+MessageSyncPlayGroupDoesNotExist
+MessageSyncPlayIsDisabled
+MessageSyncPlayLibraryAccessDenied
+MessageSyncPlayUserJoined
+MessageSyncPlayUserLeft
 MessageTheFollowingLocationWillBeRemovedFromLibrary
 MessageWaitingForServer
 MixedMoviesShows
@@ -499,6 +511,7 @@ Studios
 SubtitleOffset
 Subtitles
 Sunday
+SyncPlayGroupDefaultTitle
 TabAccess
 TabDashboard
 TabLogs

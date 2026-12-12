@@ -1017,6 +1017,18 @@ async fn item_details_and_marks(pool: PgPool) {
 }
 
 /// The page at `path`, as text.
+impl Fixture {
+    /// "Heat"'s id, as pages write it.
+    pub(crate) fn heat_id(&self) -> String {
+        self.heat.as_uuid().simple().to_string()
+    }
+
+    /// The movie library's id, as pages write it.
+    pub(crate) fn movies_id(&self) -> String {
+        self.movies.as_uuid().simple().to_string()
+    }
+}
+
 pub(crate) async fn page_text(f: &Fixture, cookie: &str, path: &str) -> String {
     text(send(f, "GET", path, Some(cookie), None).await).await
 }

@@ -971,8 +971,13 @@ alone): P21.1 serves the 22 SyncPlay operations and `GetUtcTime`
 P21.2 tests a group over real WebSockets (jf-server `sync_play`); the
 syncplayv2 conformance kit tests its own protocol extension and was
 not run (ADR 0064).
-Next: P21.3 (SyncPlay in our web client), then P21.4 (Jellyfin
-Desktop) and P21.5 (guest links). Lyrics wait on the user.
+P21.3 brings SyncPlay to our web client (ADR 0065): the SyncPlay page
+and "Watch together" on items, a shell island holding the group's
+WebSocket across page swaps, and the video player following the group,
+with speed correction of small drift.
+Next: P21.4 (Jellyfin Desktop through its mpv player), then P21.5
+(guest links), P20.9h (rustpiped's shipped parts, older Twitch
+broadcasts for the recent window), and Phase 22 (lyrics, last).
 Waiting: P20.9h (rustpiped's planned parts), P20.7 (a client of ours
 polling full lists), P20.9c2 (a user wanting Shorts or upcoming
 videos shown).

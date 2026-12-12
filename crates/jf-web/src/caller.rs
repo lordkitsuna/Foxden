@@ -17,6 +17,7 @@ use crate::api_extensions::ApiExtensions;
 use crate::base_path::BasePath;
 use crate::https_request::HttpsRequest;
 use crate::music_queue::MUSIC_COOKIE;
+use crate::sync_play_bar::SYNC_PLAY_COOKIE;
 use crate::translations::Translations;
 
 /// The cookie holding the access token.
@@ -53,6 +54,8 @@ pub struct Caller {
     oidc_linking: bool,
     /// The browser keeps a music queue (`jf-music`, ADR 0035).
     music_queue: bool,
+    /// The SyncPlay group this browser is in (`jf-syncplay`).
+    sync_play_group: Option<String>,
     /// The request came over HTTPS: cookies are `Secure`.
     https: bool,
     extensions: Extensions,
@@ -73,6 +76,12 @@ impl Caller {
     /// the music player.
     pub fn has_music_queue(&self) -> bool {
         self.music_queue
+    }
+
+    /// The SyncPlay group this browser is in: every page then renders the
+    /// SyncPlay bar, which joins it.
+    pub fn sync_play_group(&self) -> Option<&str> {
+        self.sync_play_group.as_deref()
     }
 
     /// The page's language and strings.
@@ -148,6 +157,7 @@ impl<S: Send + Sync> FromRequestParts<S> for Caller {
                 .is_some_and(|value| value == "1"),
             cached_theme: cookie(&parts.headers, THEME_COOKIE),
             music_queue: cookie(&parts.headers, MUSIC_COOKIE).as_deref() == Some("1"),
+            sync_play_group: cookie(&parts.headers, SYNC_PLAY_COOKIE).filter(|id| is_group_id(id)),
             https: parts.extensions.get::<HttpsRequest>().is_some(),
             translations: Translations::choose(
                 cookie(&parts.headers, LANGUAGE_COOKIE).as_deref(),
@@ -182,6 +192,14 @@ pub fn cookie_text(caller: &Caller, name: &str, value: &str, max_age: u32) -> St
         text.push_str("; Secure");
     }
     text
+}
+
+/// A group id as the API writes it (hex digits, dashes or not).
+pub fn is_group_id(id: &str) -> bool {
+    (32..=36).contains(&id.len())
+        && id
+            .bytes()
+            .all(|byte| byte.is_ascii_hexdigit() || byte == b'-')
 }
 
 /// The value of cookie `name`, if sent.

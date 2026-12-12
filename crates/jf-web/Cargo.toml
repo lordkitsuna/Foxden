@@ -84,6 +84,7 @@ web-sys = { workspace = true, features = [
     "NodeList",
     "MediaSource",
     "MediaSourceReadyState",
+    "MessageEvent",
     "MouseEvent",
     "PointerEvent",
     "RequestInit",
@@ -97,6 +98,7 @@ web-sys = { workspace = true, features = [
     "TextMetrics",
     "TimeRanges",
     "Url",
+    "WebSocket",
     "VttCue",
     "Window",
 ] }

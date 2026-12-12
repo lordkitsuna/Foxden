@@ -14,6 +14,7 @@ use crate::Delivery;
 use crate::Group;
 use crate::GroupId;
 use crate::GroupInfo;
+use crate::Member;
 use crate::Message;
 use crate::NewMember;
 use crate::Request;
@@ -150,11 +151,15 @@ impl SyncPlayGroups {
         self.groups.get(&group_id)
     }
 
-    /// Every group, with its items.
+    /// Every group someone is connected to, with its items (a group whose
+    /// members all dropped out waits for them unlisted).
     #[must_use]
     pub fn list(&self, now: DateTime<Utc>) -> Vec<ListedGroup> {
         let mut listed = Vec::new();
         for group in self.groups.values() {
+            if !group.members.iter().any(Member::is_connected) {
+                continue;
+            }
             listed.push(ListedGroup {
                 info: group.info(now),
                 item_ids: group.item_ids(),

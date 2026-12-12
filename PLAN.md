@@ -1977,6 +1977,29 @@ whole group. A new item's first start waits for everyone, at most
   our tests.
 - P21.3 Web client: create, join, leave; the player reports buffering
   and readiness and follows timed commands on the server's clock.
+  - P21.3a The core without a browser: the server's clock estimated
+    from `GetUtcTime` (the sample with the shortest round trip of the
+    last eight), the group messages read, and a follower turning each
+    command into player actions (seek, play at a local time, pause,
+    stop) as jellyfin-web does, ignoring commands from before joining
+    or for another entry; the Ready and Buffering reports.
+  - P21.3b The socket and the groups: a "Watch together" page (groups
+    the user may join, create, join, leave) and a SyncPlay island in
+    the shell on every page while the browser is in a group (a cookie,
+    as the music bar), holding the WebSocket across page swaps, showing
+    the group and its members, and opening each new queue entry's page;
+    "Watch together" on items (the item, a season's or series' episodes,
+    an album). The server answers a join from a session without a socket
+    as a reconnect when its first socket opens.
+    Done differently (ADR 0065): the island joins once its socket is
+    open, and a join from a member already in the group restores it
+    quietly. "Watch together" covers videos, seasons and series; albums
+    stay with the music player.
+  - P21.3c The player in a group: play, pause and seek go to the group,
+    commands drive the media element, buffering and readiness are
+    reported, the end of an entry asks for the next. Done, with speed
+    correction of small drift (ADR 0065), checked in two headless
+    browsers.
 - P21.4 Jellyfin Desktop: the same through its mpv player (wanted, user
   decision 2026-12-11).
 - P21.5 Guest links (user decision 2026-12-11): a user with SyncPlay

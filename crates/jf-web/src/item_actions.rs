@@ -25,6 +25,8 @@ pub struct ActionState {
     favorite: Option<bool>,
     /// The music player's entries for "Play" (JSON, ADR 0035).
     music_queue: Option<String>,
+    /// "Watch together" (SyncPlay) is offered: a video, season or series.
+    together: bool,
 }
 
 /// Where the play button starts.
@@ -54,6 +56,8 @@ impl ActionState {
                 .map(|data| data.played),
             favorite: data.map(|data| data.is_favorite),
             music_queue: None,
+            together: (has_player && item.media_type == MediaType::Video)
+                || matches!(item.r#type, BaseItemKind::Series | BaseItemKind::Season),
         }
     }
 
@@ -136,7 +140,17 @@ pub fn ItemActions(state: ActionState) -> impl IntoView {
             <MarkForm action=format!("web/item/{}/favorite", state.id) on=favorite title=title icon=IconName::Heart/>
         }
     });
-    view! { <div class="actions">{play} {music} {played} {favorite}</div> }
+    let together = state.together.then(|| {
+        view! {
+            <form method="post" action=format!("web/item/{}/together", state.id)>
+                <button class="button secondary" type="submit">
+                    <Icon name=IconName::Group/>
+                    {text.get("RsWatchTogether")}
+                </button>
+            </form>
+        }
+    });
+    view! { <div class="actions">{play} {together} {music} {played} {favorite}</div> }
 }
 
 /// A round toggle that posts the opposite of `on` to `action`, then

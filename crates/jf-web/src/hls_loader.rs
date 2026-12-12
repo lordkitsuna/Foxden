@@ -22,6 +22,7 @@ use web_sys::js_sys::Uint8Array;
 use web_sys::wasm_bindgen::JsCast;
 use web_sys::wasm_bindgen::JsValue;
 
+use crate::browser_time;
 use crate::fmp4_codecs;
 use crate::hls_playlist;
 use crate::hls_playlist::MediaPlaylist;
@@ -108,11 +109,11 @@ async fn feed(
             if source.ready_state() == MediaSourceReadyState::Open && !buffer.updating() {
                 drop(source.end_of_stream());
             }
-            sleep(IDLE_MS).await;
+            browser_time::sleep(IDLE_MS).await;
             continue;
         };
         if segment.start - position >= AHEAD {
-            sleep(IDLE_MS).await;
+            browser_time::sleep(IDLE_MS).await;
             continue;
         }
         trim(buffer, position).await?;
@@ -210,7 +211,7 @@ async fn fetch_bytes(url: &str, current: impl Fn() -> bool) -> Result<ArrayBuffe
         {
             return Ok(bytes);
         }
-        sleep(pause).await;
+        browser_time::sleep(pause).await;
         pause = (pause * 2).min(MAX_RETRY_MS);
     }
 }
@@ -239,19 +240,6 @@ async fn next_event(target: &EventTarget, name: &str) {
                 name, &resolve, &options,
             ),
         );
-    });
-    drop(JsFuture::from(promise).await);
-}
-
-/// Waits `milliseconds`.
-async fn sleep(milliseconds: i32) {
-    let promise = Promise::new(&mut |resolve, _reject| {
-        if let Some(window) = web_sys::window() {
-            drop(
-                window
-                    .set_timeout_with_callback_and_timeout_and_arguments_0(&resolve, milliseconds),
-            );
-        }
     });
     drop(JsFuture::from(promise).await);
 }

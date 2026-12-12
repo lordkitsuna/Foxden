@@ -169,27 +169,35 @@ impl Group {
 
     /// `SessionJoin`: the joiner learns the group and loads its item; the
     /// others go on (unless waiting for everyone).
+    ///
+    /// A session already in the group (a reloaded page) is told the group
+    /// again, keeping what was learned about it; the others hear nothing.
     pub fn join(&mut self, member: NewMember, now: DateTime<Utc>, out: &mut Vec<Delivery>) {
-        if let Some(index) = self.member_index(&member.session_id) {
-            self.members.remove(index);
-        }
         let session_id = member.session_id.clone();
-        let name = member.user_name.clone();
         let sync = match self.playback {
             Playback::Idle { .. } => SyncStatus::InSync,
             Playback::Waiting(_) | Playback::Paused { .. } | Playback::Playing(_) => {
                 SyncStatus::Loading { since: now }
             }
         };
-        self.members.push(Member::new(member, sync));
-        let info = self.info(now);
-        self.send(out, &session_id, Message::GroupJoined(info));
-        self.send_to_others(out, &session_id, &Message::UserJoined(name));
-        if let Playback::Playing(clock) = self.playback
-            && self.settings.wait_for_everyone
-        {
-            let position = self.clamp(clock.position_at(now));
-            self.wait_for(position, sync_play_settings::LONG_WAIT, now, out);
+        if let Some(index) = self.member_index(&session_id) {
+            let known = &mut self.members[index];
+            known.gone_since = None;
+            known.sync = sync;
+            let info = self.info(now);
+            self.send(out, &session_id, Message::GroupJoined(info));
+        } else {
+            let name = member.user_name.clone();
+            self.members.push(Member::new(member, sync));
+            let info = self.info(now);
+            self.send(out, &session_id, Message::GroupJoined(info));
+            self.send_to_others(out, &session_id, &Message::UserJoined(name));
+            if let Playback::Playing(clock) = self.playback
+                && self.settings.wait_for_everyone
+            {
+                let position = self.clamp(clock.position_at(now));
+                self.wait_for(position, sync_play_settings::LONG_WAIT, now, out);
+            }
         }
         match self.playback {
             Playback::Idle { position } => {

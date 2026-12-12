@@ -2492,6 +2492,13 @@ down, thumbnail count, interval in ms, bandwidth); sheets `0.jpg`,
   unseen (Jellyfin throws).
 - `/rs/SyncPlay/Settings` (administrators) holds `WaitForEveryone` in
   `syncplay.toml`.
+- `Join` for the group the session is already in (Jellyfin: "restore")
+  sends that session `GroupJoined` and where the group is. The others
+  hear nothing, and what was learned about the member stays.
+- `List` leaves out groups whose members have all disconnected (they
+  wait for them for a minute). Jellyfin lists them.
+- A member that catches up slightly late (within its tolerance) is
+  started with the group's position at the start time, not its own.
 
 ## Extensions (`/rs/`, ADR 0005)
 

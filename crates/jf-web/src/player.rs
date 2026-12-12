@@ -6,6 +6,7 @@
 //! speed, fullscreen, the theatre view and the controls hiding after 3 s.
 //! Compiled on the server too (islands are), where nothing runs.
 
+use std::rc::Rc;
 use std::time::Duration;
 
 use leptos::html::Div;
@@ -24,6 +25,9 @@ use crate::browser_settings;
 use crate::browser_settings::BrowserSettings;
 use crate::browser_settings::MediaKind;
 use crate::device_profile::DeviceProfile;
+use crate::group_follow;
+use crate::group_follow::FollowOutcome;
+use crate::group_follow::GroupFollow;
 use crate::hls_loader;
 use crate::media_support::MediaSupport;
 use crate::native_player::NativeEvent;
@@ -45,6 +49,10 @@ use crate::sleep_timer::SleepTimer;
 use crate::subtitles::OFFSET_STEP;
 use crate::subtitles::ShowOutcome;
 use crate::subtitles::Subtitles;
+use crate::sync_play_follower::PlayerStep;
+use crate::sync_play_link;
+use crate::sync_play_link::GroupRequest;
+use crate::sync_play_link::PlayerHandle;
 use crate::up_next::UpNext;
 
 const TICKS_PER_SECOND: f64 = 10_000_000.0;
@@ -227,6 +235,8 @@ pub struct Player {
     generation: StoredValue<u32>,
     /// Where the next media to load should start.
     resume_at: StoredValue<f64>,
+    /// The player in a SyncPlay group (P21.3c).
+    pub group: GroupFollow,
     /// Our ASS renderer failed: ASS is burned in from then on.
     ass_failed: StoredValue<bool>,
     hide_timer: StoredValue<Option<TimeoutHandle>>,
@@ -260,6 +270,7 @@ impl Player {
             native: StoredValue::new_local(None),
             generation: StoredValue::new(0),
             resume_at: StoredValue::new(0.0),
+            group: GroupFollow::new(),
             ass_failed: StoredValue::new(false),
             hide_timer: StoredValue::new(None),
         }
@@ -392,6 +403,10 @@ impl Player {
         let generation = self.generation.get_value().wrapping_add(1);
         self.generation.set_value(generation);
         self.skipper.reset();
+        if self.group.is_active() {
+            // Loaded ahead, played when the group starts.
+            element.set_preload("auto");
+        }
         if plan.is_hls && uses_loader(support) {
             let url = plan.url.clone();
             let media = element.clone();
@@ -419,7 +434,9 @@ impl Player {
             });
             return;
         }
-        drop(element.play());
+        if !self.group.is_active() {
+            drop(element.play());
+        }
     }
 
     /// Asks again for `choice` with ASS burned in by the server, after
@@ -480,6 +497,16 @@ impl Player {
 
     pub fn toggle_play(self) {
         let paused = self.paused.get_untracked();
+        if self.group.is_active() {
+            let request = if paused {
+                GroupRequest::Unpause
+            } else {
+                GroupRequest::Pause
+            };
+            sync_play_link::request(request);
+            self.poke();
+            return;
+        }
         if self.with_native(|native| {
             if paused {
                 native.play()
@@ -503,6 +530,11 @@ impl Player {
     pub fn seek_to(self, seconds: f64) {
         let end = self.duration.get_untracked().max(0.0);
         let to = seconds.clamp(0.0, end);
+        if self.group.is_active() {
+            sync_play_link::request(GroupRequest::Seek(to));
+            self.poke();
+            return;
+        }
         if self.with_native(|native| native.seek_to(to)) {
             self.position.set(to);
         } else if let Some(element) = self.video.get_untracked() {
@@ -521,7 +553,10 @@ impl Player {
             }
             self.skipper.at(position, &target.segments, &target.user_id)
         });
-        if let Some(seconds) = seek {
+        // In a group, every member skipping would be a seek each.
+        if let Some(seconds) = seek
+            && !self.group.is_active()
+        {
             self.seek_to(seconds);
         }
     }
@@ -548,6 +583,10 @@ impl Player {
     /// timer ran out (ADR 0038).
     pub fn ended(self) {
         self.target.with_value(|target| self.session.stop(target));
+        if self.group.is_active() {
+            sync_play_link::request(GroupRequest::NextItem);
+            return;
+        }
         let is_episode_with_next = self.target.with_value(|target| target.next.is_some());
         let at_end = if is_episode_with_next {
             self.sleep.episode_ended()
@@ -621,7 +660,62 @@ impl Player {
         };
         if let Ok(Some(main)) = frame.closest("main[data-autoplay]") {
             drop(main.remove_attribute("data-autoplay"));
-            self.start(StartAt::Beginning);
+            let item_id = self.target.with_value(|target| target.item_id.clone());
+            match sync_play_link::take_pending() {
+                Some(pending) if pending.item_id == item_id => {
+                    self.start_in_group(pending.position)
+                }
+                _ => self.start(StartAt::Beginning),
+            }
+        }
+    }
+
+    /// Starts the SyncPlay group's entry at `position` seconds, paused
+    /// until the group starts it (P21.3c).
+    pub fn start_in_group(self, position: f64) {
+        if self.state.get_untracked() != PlayerState::Idle {
+            return;
+        }
+        let item_id = self.target.with_value(|target| target.item_id.clone());
+        self.group.begin(item_id);
+        sync_play_link::attach_player(PlayerHandle {
+            media: Rc::new(move || {
+                let element: HtmlMediaElement = self.video.get_untracked()?.into();
+                Some(group_follow::media_state(&element))
+            }),
+            step: Rc::new(move |step| self.group_step(step)),
+        });
+        self.resume_at.set_value(position);
+        self.state.set(PlayerState::Loading);
+        self.set_theatre(true);
+        self.load(StreamChoice {
+            audio: None,
+            subtitle: None,
+        });
+    }
+
+    /// A step of the group's.
+    fn group_step(self, step: PlayerStep) {
+        let Some(element) = self.video.get_untracked() else {
+            return;
+        };
+        let element: HtmlMediaElement = element.into();
+        match self.group.step(&element, step) {
+            FollowOutcome::Done => {}
+            FollowOutcome::OpenItem(pending) => {
+                self.group.end();
+                self.target.with_value(|target| self.session.stop(target));
+                drop(element.remove_attribute("src"));
+                element.load();
+                let item_id = pending.item_id.clone();
+                sync_play_link::hand(PlayerStep::Load {
+                    item_id: pending.item_id,
+                    entry: pending.entry,
+                    position: pending.position,
+                });
+                sync_play_link::open_item_page(&item_id);
+            }
+            FollowOutcome::Stop => self.group.end(),
         }
     }
 

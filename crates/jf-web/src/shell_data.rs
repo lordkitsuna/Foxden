@@ -15,6 +15,8 @@ use crate::home_layout;
 use crate::music_player::MusicLabels;
 use crate::music_player::MusicTarget;
 use crate::spoiler_protection::SpoilerProtection;
+use crate::sync_play_bar::SyncPlayLabels;
+use crate::sync_play_bar::SyncPlayTarget;
 
 /// The shell's data.
 #[derive(Debug, Clone)]
@@ -36,6 +38,8 @@ pub struct ShellData {
     /// The music player's props, when the shell shows it (a music page,
     /// or a browser with a queue; ADR 0035).
     pub music: Option<MusicTarget>,
+    /// The SyncPlay bar's props, while the browser is in a group.
+    pub sync_play: Option<SyncPlayTarget>,
 }
 
 /// The drawer entry a page belongs to.
@@ -79,9 +83,13 @@ impl ShellData {
             .has_music_queue()
             .then(|| music_target(caller, &user_id))
             .flatten();
+        let sync_play = caller
+            .sync_play_group()
+            .and_then(|group_id| sync_play_target(caller, group_id));
         Ok(Self {
             latest_excludes,
             music,
+            sync_play,
             user_id,
             user_name: user.name.unwrap_or_default(),
             views: views.items,
@@ -105,6 +113,29 @@ impl ShellData {
     pub fn in_section(self, section: Section) -> Self {
         Self { section, ..self }
     }
+}
+
+/// The SyncPlay bar's props for `caller` (signed in) in `group_id`.
+fn sync_play_target(caller: &Caller, group_id: &str) -> Option<SyncPlayTarget> {
+    let token = caller.token()?;
+    let text = caller.translations();
+    let label = |key: &'static str| text.get(key).to_owned();
+    let cookie_path = caller.base().web("");
+    Some(SyncPlayTarget {
+        api: BrowserApi::new(caller.authorization()),
+        group_id: group_id.to_owned(),
+        device_id: caller.device_id().to_owned(),
+        api_key: token.to_owned(),
+        cookie_path: cookie_path.trim_end_matches('/').to_owned(),
+        labels: SyncPlayLabels {
+            title: label("ButtonSyncPlay"),
+            leave: label("LabelSyncPlayLeaveGroup"),
+            user_joined: label("MessageSyncPlayUserJoined"),
+            user_left: label("MessageSyncPlayUserLeft"),
+            group_missing: label("MessageSyncPlayGroupDoesNotExist"),
+            access_denied: label("MessageSyncPlayLibraryAccessDenied"),
+        },
+    })
 }
 
 /// The music player's props for `caller` (signed in).

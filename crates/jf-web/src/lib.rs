@@ -12,8 +12,12 @@ mod base_url;
 mod browser_api;
 mod browser_cookie;
 mod browser_settings;
+mod browser_time;
+mod clock_sync;
 mod device_profile;
 mod fmp4_codecs;
+mod group_follow;
+mod group_message;
 mod hls_loader;
 mod hls_playlist;
 mod instant_mix;
@@ -39,7 +43,12 @@ mod segment_skipper;
 mod sleep_timer;
 mod subtitle_track;
 mod subtitles;
+mod sync_play_bar;
+mod sync_play_client;
+mod sync_play_follower;
+mod sync_play_link;
 mod up_next;
+mod utc_time;
 mod video_player;
 
 #[cfg(feature = "ssr")]
@@ -210,6 +219,8 @@ mod song_table;
 mod spoiler_protection;
 #[cfg(feature = "ssr")]
 mod subscriptions_settings_page;
+#[cfg(feature = "ssr")]
+mod sync_play_page;
 #[cfg(feature = "ssr")]
 mod tasks_page;
 #[cfg(feature = "ssr")]
