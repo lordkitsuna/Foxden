@@ -1931,7 +1931,11 @@ unchanged. Order by measured benefit; plan each as sub-steps when reached.
     between devices and rustpiped's own players). Done.
   - P20.9h The planned parts as rustpiped ships them: flags (A,
     age-restricted as a parental rating), channel art (B), Twitch
-    artwork, VODs and the batch lookup (C), YouTube live (D).
+    artwork, VODs and the batch lookup (C), YouTube live (D). All four
+    shipped 2026-12-11. User decision 2026-12-11: a channel's older
+    saved Twitch broadcasts are fetched on its first sync for the same
+    recent window as YouTube videos
+    (`/x/channels/twitch/{login}/videos`).
 - P20.10 The 16 Library operations no phase covered (theme media,
   counts, ancestors, media folders and paths, available options, update
   reports from Sonarr and Radarr, deletion). Done.
