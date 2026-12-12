@@ -2004,7 +2004,8 @@ whole group. A new item's first start waits for everyone, at most
     correction of small drift (ADR 0065), checked in two headless
     browsers.
 - P21.4 Jellyfin Desktop: the same through its mpv player (wanted, user
-  decision 2026-12-11).
+  decision 2026-12-11). Done for video and music (ADR 0065), tested
+  with an emulated mpv; to be tried in the real app.
 - P21.5 Guest links (user decision 2026-12-11): a user with SyncPlay
   create permission makes a link to their group; anyone with it joins
   from a browser under a display name, without an account, and reaches

@@ -51,11 +51,31 @@ correction is off by default.
   group requests. A track's end asks for the next one. Crossfade,
   preloading and endless play are off, so each change of track waits
   for everyone to be ready. In the checks this took about a second.
+- Jellyfin Desktop (P21.4): the app shows our web client and plays
+  through its mpv (ADR 0034), so the group's steps drive mpv as they
+  drive an element. `GroupFollow` works on a `GroupMedia` (an element,
+  or the video or music player's mpv). The app's player source
+  (`PlayerComponent.cpp`, read 2026-12-12) gives what this needs. A load
+  with `autoplay: false` opens paused (`pause=yes`). `positionUpdate`
+  comes when the position moved 100 ms or more. `seekTo` is exact but
+  sends nothing when it is done. `buffering(percent)` comes while it
+  waits unpaused. `setPlaybackRate` is in thousandths. So with mpv,
+  ready is the position reaching a seek's or load's target (within
+  0.5 s), or its `paused` signal after the load, or a 2 s timeout. The
+  drift is measured at each position update, and buffering is reported
+  from `buffering`. Over mpv's picture the page is hidden, apart from
+  the SyncPlay pill.
 - A queue update that moves to an entry (`NextItem`, `PreviousItem`,
   `SetCurrentItem`, `NewPlaylist`) starts it, even when it is the same
   entry (repeat one), as jellyfin-web does.
 
 ## Consequences
+
+Tested with an emulated mpv (a fake `window.api.player` that behaves as
+the source describes) beside a browser, the members stay 20 to 60 ms
+apart through pauses, seeks, track changes and leaving. The rest is
+between Chrome's video clock and the fake's. Not yet tried in the real
+app.
 
 Two headless browsers on one server stay within 20 ms, and a seek or a
 pause reaches both. The same holds for music, and after a skip or a

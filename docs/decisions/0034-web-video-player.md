@@ -173,7 +173,11 @@ the WASM package, so its size is measured with each sub-step.
   The API is taken from the app's documentation for web developers (a
   copy in a fork's repository; the upstream file and `mpvVideoPlayer.js`
   could not be fetched without the user's approval): to be checked in
-  the real app. Tested by emulation only: a fake shell injected into
+  the real app. Checked against the app's `PlayerComponent.cpp`
+  (2026-12-12, P21.4). `load` is `stop` plus `queueMedia`. A missing or
+  false `autoplay` opens paused. `startMilliseconds` goes to mpv with six
+  significant digits, so it is coarser past 1000 s. `seekTo` is an exact
+  seek. The app also signals `buffering(percent)`, which we now hear. Tested by emulation only: a fake shell injected into
   headless Chrome records the calls and plays back events
   (`.agent-tmp/web/native.mjs`). WASM after P15.9f: 470 KB (199 KB gzip).
 - ASS/SSA, the user's decision of 2026-12-08: JASSUB is too large. A

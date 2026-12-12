@@ -31,16 +31,19 @@ pub enum NativeEvent {
     Duration(f64),
     Finished,
     Error,
+    /// Waiting for data (or a seek), while not paused.
+    Buffering,
 }
 
 /// The signals listened to, with their event.
-const SIGNALS: [&str; 6] = [
+const SIGNALS: [&str; 7] = [
     "playing",
     "paused",
     "positionUpdate",
     "updateDuration",
     "finished",
     "error",
+    "buffering",
 ];
 
 /// What `load` plays.
@@ -50,6 +53,8 @@ pub struct NativeMedia<'a> {
     /// The stream's absolute address.
     pub url: &'a str,
     pub start_seconds: f64,
+    /// Plays once loaded; else stays paused there (mpv's `pause=yes`).
+    pub autoplay: bool,
     /// `#N` (the Nth audio track, from 1), or empty for mpv's choice.
     pub audio: String,
     /// `#N`, `#,{url}` for a subtitle file, or empty for none.
@@ -124,6 +129,7 @@ impl NativePlayer {
                     "positionUpdate" => NativeEvent::Position(seconds()),
                     "updateDuration" => NativeEvent::Duration(seconds()),
                     "finished" => NativeEvent::Finished,
+                    "buffering" => NativeEvent::Buffering,
                     _ => NativeEvent::Error,
                 });
             });
@@ -148,7 +154,7 @@ impl NativePlayer {
             "startMilliseconds",
             &JsValue::from_f64((media.start_seconds * 1000.0).round()),
         );
-        set(&position, "autoplay", &JsValue::TRUE);
+        set(&position, "autoplay", &JsValue::from_bool(media.autoplay));
         let stream = Object::new();
         set(&stream, "type", &JsValue::from_str(media.kind));
         set(&stream, "headers", &Object::new());

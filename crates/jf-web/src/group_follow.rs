@@ -5,6 +5,9 @@
 //! buffering while it stalls, ready again (playing) when it resumes.
 //! While it plays, it keeps to where the group is (the last start's
 //! anchor) by speed (`SpeedCorrection`), or asks for a catch-up.
+//! The media is a `GroupMedia`: an `<audio>` or `<video>` element, or a
+//! desktop app's mpv (P21.4), which says nothing when a seek is done:
+//! there, ready is the position reaching the target (or a timeout).
 
 use leptos::prelude::*;
 use web_sys::HtmlMediaElement;
@@ -19,6 +22,62 @@ use crate::sync_play_link;
 use crate::sync_play_link::GroupRequest;
 use crate::sync_play_link::PendingLoad;
 use crate::utc_time::UtcTime;
+
+/// How long mpv may take to show that it reached a seek's target before
+/// the member reports ready anyway, in milliseconds.
+const READY_TIMEOUT: i32 = 2000;
+
+/// How near the target a position counts as reached, in seconds.
+const REACHED: f64 = 0.5;
+
+/// What a group's steps drive.
+pub trait GroupMedia: Clone + 'static {
+    /// Seconds.
+    fn position(&self) -> f64;
+    fn is_paused(&self) -> bool;
+    fn is_seeking(&self) -> bool;
+    fn play(&self);
+    fn pause(&self);
+    fn seek(&self, seconds: f64);
+    fn set_rate(&self, rate: f64);
+    /// Whether a done seek is announced (`seeked`); otherwise ready is the
+    /// position reaching the target.
+    fn announces_seeks(&self) -> bool;
+}
+
+impl GroupMedia for HtmlMediaElement {
+    fn position(&self) -> f64 {
+        self.current_time()
+    }
+
+    fn is_paused(&self) -> bool {
+        self.paused()
+    }
+
+    fn is_seeking(&self) -> bool {
+        self.seeking()
+    }
+
+    fn play(&self) {
+        drop(HtmlMediaElement::play(self));
+    }
+
+    fn pause(&self) {
+        drop(HtmlMediaElement::pause(self));
+    }
+
+    fn seek(&self, seconds: f64) {
+        self.set_current_time(seconds);
+    }
+
+    fn set_rate(&self, rate: f64) {
+        self.set_playback_rate(rate);
+    }
+
+    fn announces_seeks(&self) -> bool {
+        true
+    }
+}
 
 /// What the player does after a step `GroupFollow` cannot do alone.
 #[derive(Debug, Clone, PartialEq)]
@@ -46,6 +105,10 @@ pub struct GroupFollow {
     /// this browser moment.
     anchor: StoredValue<Option<Anchor>>,
     speed: StoredValue<SpeedCorrection>,
+    /// The speed set last.
+    rate: StoredValue<f64>,
+    /// Where a seek or load whose end is not announced goes.
+    target: StoredValue<Option<f64>>,
 }
 
 /// A position of the group's at a browser moment.
@@ -77,6 +140,8 @@ impl GroupFollow {
             generation: StoredValue::new(0),
             anchor: StoredValue::new(None),
             speed: StoredValue::new(SpeedCorrection::default()),
+            rate: StoredValue::new(1.0),
+            target: StoredValue::new(None),
         }
     }
 
@@ -98,10 +163,45 @@ impl GroupFollow {
     }
 
     /// Back to normal speed, no anchor: the group is not playing.
-    fn unanchor(self, element: &HtmlMediaElement) {
+    fn unanchor(self, media: &impl GroupMedia) {
         self.anchor.set_value(None);
         self.speed.set_value(SpeedCorrection::default());
-        element.set_playback_rate(1.0);
+        self.change_rate(media, 1.0);
+    }
+
+    fn change_rate(self, media: &impl GroupMedia, rate: f64) {
+        if (self.rate.get_value() - rate).abs() > f64::EPSILON {
+            self.rate.set_value(rate);
+            media.set_rate(rate);
+        }
+    }
+
+    /// `media` goes to `seconds` without announcing when it gets there:
+    /// ready once its position does (`reached`), or after a while.
+    pub fn expect_at(self, media: &impl GroupMedia, seconds: f64) {
+        self.target.set_value(Some(seconds));
+        let generation = self.generation.get_value();
+        let media = media.clone();
+        leptos::task::spawn_local(async move {
+            browser_time::sleep(READY_TIMEOUT).await;
+            if self.generation.try_get_value() == Some(generation) && self.ready_pending.get_value()
+            {
+                self.target.set_value(None);
+                self.can_play(&media);
+            }
+        });
+    }
+
+    /// `media`'s position moved, or it paused: ready if it reached the
+    /// target.
+    pub fn reached(self, media: &impl GroupMedia) {
+        let Some(target) = self.target.get_value() else {
+            return;
+        };
+        if (media.position() - target).abs() <= REACHED {
+            self.target.set_value(None);
+            self.can_play(media);
+        }
     }
 
     fn next_generation(self) -> u32 {
@@ -110,40 +210,37 @@ impl GroupFollow {
         generation
     }
 
-    /// Does `step` on `element`.
-    pub fn step(self, element: &HtmlMediaElement, step: PlayerStep) -> FollowOutcome {
+    /// Does `step` on `media`.
+    pub fn step(self, media: &impl GroupMedia, step: PlayerStep) -> FollowOutcome {
         let generation = self.next_generation();
+        self.target.set_value(None);
         if !matches!(step, PlayerStep::Seek(_) | PlayerStep::PlayAt { .. }) {
-            self.unanchor(element);
+            self.unanchor(media);
         }
         match step {
-            PlayerStep::Seek(seconds) => element.set_current_time(seconds),
-            PlayerStep::Pause => drop(element.pause()),
+            PlayerStep::Seek(seconds) => media.seek(seconds),
+            PlayerStep::Pause => media.pause(),
             PlayerStep::PlayAt { at, position } => {
                 self.anchor.set_value(Some(Anchor { at, position }));
-                let element = element.clone();
+                let media = media.clone();
                 leptos::task::spawn_local(async move {
                     browser_time::sleep_until(at).await;
                     if self.generation.try_get_value() == Some(generation) {
-                        drop(element.play());
+                        media.play();
                     }
                 });
             }
             PlayerStep::PauseAt { at, position } => {
-                let element = element.clone();
+                let media = media.clone();
                 leptos::task::spawn_local(async move {
                     browser_time::sleep_until(at).await;
                     if self.generation.try_get_value() == Some(generation) {
-                        drop(element.pause());
-                        element.set_current_time(position);
+                        media.pause();
+                        media.seek(position);
                     }
                 });
             }
-            PlayerStep::SeekAndReport(seconds) => {
-                drop(element.pause());
-                self.ready_pending.set_value(true);
-                element.set_current_time(seconds);
-            }
+            PlayerStep::SeekAndReport(seconds) => self.seek_and_report(media, seconds),
             PlayerStep::Load {
                 item_id,
                 entry,
@@ -160,86 +257,95 @@ impl GroupFollow {
                     });
                 }
                 // The same item again (repeat one, a queue of one).
-                drop(element.pause());
-                self.ready_pending.set_value(true);
-                element.set_current_time(position);
+                self.seek_and_report(media, position);
             }
             PlayerStep::Stop => {
-                drop(element.pause());
+                media.pause();
                 return FollowOutcome::Stop;
             }
         }
         FollowOutcome::Done
     }
 
-    /// The element can play (`canplay`, `seeked`): a report the group
-    /// waits for.
-    pub fn can_play(self, element: &HtmlMediaElement) {
-        if !self.is_active() || !self.ready_pending.get_value() || element.seeking() {
+    /// Paused at `seconds`; ready once it can play there.
+    fn seek_and_report(self, media: &impl GroupMedia, seconds: f64) {
+        media.pause();
+        self.ready_pending.set_value(true);
+        media.seek(seconds);
+        if !media.announces_seeks() {
+            self.expect_at(media, seconds);
+        }
+    }
+
+    /// The media can play (`canplay`, `seeked`, the target reached): a
+    /// report the group waits for.
+    pub fn can_play(self, media: &impl GroupMedia) {
+        if !self.is_active() || !self.ready_pending.get_value() || media.is_seeking() {
             return;
         }
         self.ready_pending.set_value(false);
         self.buffering.set_value(false);
-        drop(element.pause());
-        report(ReportKind::Ready, element);
+        self.target.set_value(None);
+        media.pause();
+        let state = MediaState {
+            position: media.position(),
+            paused: true,
+        };
+        sync_play_link::request(GroupRequest::Report(ReportKind::Ready, state));
     }
 
-    /// The element stalls (`waiting`).
-    pub fn waiting(self, element: &HtmlMediaElement) {
-        if self.is_active() && !self.ready_pending.get_value() && !element.paused() {
+    /// The media stalls (`waiting`, mpv's `buffering`).
+    pub fn waiting(self, media: &impl GroupMedia) {
+        if self.is_active() && !self.ready_pending.get_value() && !media.is_paused() {
             self.buffering.set_value(true);
-            report(ReportKind::Buffering, element);
+            report(ReportKind::Buffering, media);
         }
     }
 
     /// Playback moved on (`timeupdate`): the speed follows the drift from
     /// the group; far off, the server is asked for a catch-up.
-    pub fn keep_in_step(self, element: &HtmlMediaElement) {
+    pub fn keep_in_step(self, media: &impl GroupMedia) {
         let Some(anchor) = self.anchor.get_value() else {
             return;
         };
-        if element.paused() || element.seeking() || self.buffering.get_value() {
+        if media.is_paused() || media.is_seeking() || self.buffering.get_value() {
             return;
         }
         let now = browser_time::now();
         if now < anchor.at {
             return;
         }
-        let drift = anchor.position_at(now) - element.current_time();
+        let drift = anchor.position_at(now) - media.position();
         let change = self
             .speed
             .try_update_value(|speed| speed.change(drift))
             .unwrap_or(SpeedChange::Rate(1.0));
         match change {
-            SpeedChange::Rate(rate) => {
-                if (element.playback_rate() - rate).abs() > f64::EPSILON {
-                    element.set_playback_rate(rate);
-                }
-            }
+            SpeedChange::Rate(rate) => self.change_rate(media, rate),
             SpeedChange::CatchUp => {
-                self.unanchor(element);
-                report(ReportKind::Ready, element);
+                self.unanchor(media);
+                report(ReportKind::Ready, media);
             }
         }
     }
 
-    /// The element plays again (`playing`) after stalling.
-    pub fn playing(self, element: &HtmlMediaElement) {
+    /// The media plays again (`playing`) after stalling.
+    pub fn playing(self, media: &impl GroupMedia) {
         if self.is_active() && self.buffering.get_value() {
             self.buffering.set_value(false);
-            report(ReportKind::Ready, element);
+            report(ReportKind::Ready, media);
         }
     }
 }
 
-/// The element's state for a report.
-pub fn media_state(element: &HtmlMediaElement) -> MediaState {
+/// The media's state for a report.
+pub fn media_state(media: &impl GroupMedia) -> MediaState {
     MediaState {
-        position: element.current_time(),
-        paused: element.paused(),
+        position: media.position(),
+        paused: media.is_paused(),
     }
 }
 
-fn report(kind: ReportKind, element: &HtmlMediaElement) {
-    sync_play_link::request(GroupRequest::Report(kind, media_state(element)));
+fn report(kind: ReportKind, media: &impl GroupMedia) {
+    sync_play_link::request(GroupRequest::Report(kind, media_state(media)));
 }

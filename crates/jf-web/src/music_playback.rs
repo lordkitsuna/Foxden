@@ -26,6 +26,7 @@ use crate::browser_settings::MediaKind;
 use crate::device_profile::DeviceProfile;
 use crate::group_follow;
 use crate::group_follow::FollowOutcome;
+use crate::group_follow::GroupMedia;
 use crate::group_message::QueueUpdate;
 use crate::instant_mix;
 use crate::media_session;
@@ -713,19 +714,35 @@ impl MusicPlayback {
             kind: "music",
             url: &url,
             start_seconds: at,
+            // A group's entry waits, paused, for the group's start.
+            autoplay: !self.group.follow.is_active(),
             audio: String::new(),
             subtitle: String::new(),
         };
-        self.with_native(|native| native.load(&media))
+        let loaded = self.with_native(|native| native.load(&media));
+        if loaded && self.group.follow.is_active() {
+            self.paused.set(true);
+            self.group.follow.expect_at(&NativeMusic(self), at);
+        }
+        loaded
     }
 
     /// An event from mpv.
     fn on_native(self, event: NativeEvent) {
         match event {
-            NativeEvent::Playing => self.on_playing(),
-            NativeEvent::Paused => self.on_paused(),
+            NativeEvent::Playing => {
+                self.on_playing();
+                self.group.follow.playing(&NativeMusic(self));
+            }
+            NativeEvent::Paused => {
+                self.on_paused();
+                self.group.follow.reached(&NativeMusic(self));
+            }
+            NativeEvent::Buffering => self.group.follow.waiting(&NativeMusic(self)),
             NativeEvent::Position(seconds) => {
                 self.position.set(seconds);
+                self.group.follow.reached(&NativeMusic(self));
+                self.group.follow.keep_in_step(&NativeMusic(self));
                 if self.started.get_value()
                     && seconds - self.last_report.get_value() >= REPORT_INTERVAL
                 {
@@ -734,10 +751,16 @@ impl MusicPlayback {
                 self.save(false);
                 let duration = self.duration.get_untracked();
                 media_session::set_position(seconds, duration);
-                self.look_ahead(duration - seconds, 0.0);
+                if !self.group.is_active() {
+                    self.look_ahead(duration - seconds, 0.0);
+                }
             }
             NativeEvent::Duration(seconds) if seconds > 0.0 => self.duration.set(seconds),
             NativeEvent::Duration(_) => {}
+            NativeEvent::Finished if self.group.follow.is_active() => {
+                self.finish_report();
+                sync_play_link::request(GroupRequest::NextItem);
+            }
             NativeEvent::Finished => self.track_finished(),
             NativeEvent::Error => self.failed.set(true),
         }
@@ -833,8 +856,13 @@ impl MusicPlayback {
     fn player_handle(self) -> PlayerHandle {
         PlayerHandle {
             media: Rc::new(move || {
-                let element = self.group.follow.is_active().then(|| self.element())??;
-                Some(group_follow::media_state(&element))
+                if !self.group.follow.is_active() {
+                    return None;
+                }
+                if self.native.with_value(Option::is_some) {
+                    return Some(group_follow::media_state(&NativeMusic(self)));
+                }
+                Some(group_follow::media_state(&self.element()?))
             }),
             step: Rc::new(move |step| self.group_step(step)),
         }
@@ -870,9 +898,7 @@ impl MusicPlayback {
         let target = self.target.get_value();
         leptos::task::spawn_local(async move {
             self.group.look_up(&target, Some(&pending.item_id)).await;
-            // mpv in a desktop app does not follow a group (P21.4).
-            let here =
-                self.group.is_track(&pending.item_id) == Some(true) && !NativePlayer::is_present();
+            let here = self.group.is_track(&pending.item_id) == Some(true);
             if !here {
                 self.group_left();
                 sync_play_link::open_page(pending);
@@ -905,10 +931,15 @@ impl MusicPlayback {
             });
             return;
         }
-        let Some(element) = self.element() else {
-            return;
+        let outcome = if self.native.with_value(Option::is_some) {
+            self.group.follow.step(&NativeMusic(self), step)
+        } else {
+            let Some(element) = self.element() else {
+                return;
+            };
+            self.group.follow.step(&element, step)
         };
-        match self.group.follow.step(&element, step) {
+        match outcome {
             FollowOutcome::Done | FollowOutcome::OpenItem(_) => {}
             FollowOutcome::Stop => self.group.follow.end(),
         }
@@ -955,6 +986,46 @@ impl MusicPlayback {
 
     fn element(self) -> Option<HtmlMediaElement> {
         self.deck.active()
+    }
+}
+
+/// mpv in a desktop app, as a group's steps drive it (P21.4): its state
+/// is the bar's, kept from its signals.
+#[derive(Clone, Copy)]
+struct NativeMusic(MusicPlayback);
+
+impl GroupMedia for NativeMusic {
+    fn position(&self) -> f64 {
+        self.0.position.get_untracked()
+    }
+
+    fn is_paused(&self) -> bool {
+        self.0.paused.get_untracked()
+    }
+
+    fn is_seeking(&self) -> bool {
+        false
+    }
+
+    fn play(&self) {
+        self.0.with_native(NativePlayer::play);
+    }
+
+    fn pause(&self) {
+        self.0.with_native(NativePlayer::pause);
+    }
+
+    fn seek(&self, seconds: f64) {
+        self.0.position.set(seconds);
+        self.0.with_native(|native| native.seek_to(seconds));
+    }
+
+    fn set_rate(&self, rate: f64) {
+        self.0.with_native(|native| native.set_rate(rate));
+    }
+
+    fn announces_seeks(&self) -> bool {
+        false
     }
 }
 

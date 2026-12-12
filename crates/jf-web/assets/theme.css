@@ -499,6 +499,8 @@ body:has(.music-bar:not([hidden])) .dock { bottom: 92px; }
 /* Over the player's window-filling view: at its top, fading with its
    controls unless a notice ("Ada has joined") shows. */
 body:has(.player-frame.theatre) .sync-play-bar { top: 12px; }
+/* A desktop app's mpv: the page is hidden over its picture but the pill. */
+body:has(.player-frame.native-video.theatre) .sync-play-bar { visibility: visible; }
 body:has(.player-frame.theatre.osd-idle) .sync-play-bar:has(.sync-play-notice:empty) { opacity: 0; pointer-events: none; }
 .sync-play-bar form { margin: 0; }
 .sync-play-bar .button { padding: 4px 12px; }

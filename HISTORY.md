@@ -6245,3 +6245,20 @@ commit hashes here; `git log --oneline` has them.
   first fetch. Series and episodes without a name show a stand-in
   (`display_name`, `display_title`) until the next sync brings one.
 
+## P21.4: SyncPlay in Jellyfin Desktop
+
+- Read the app's `PlayerComponent.cpp` (2026-12-12) for mpv's bridge:
+  paused loads, position updates every 100 ms of movement, exact seeks
+  with no completion signal, a `buffering` signal.
+- `GroupMedia`: `GroupFollow` drives an element or mpv (`NativeVideo`
+  in the player, `NativeMusic` in the music bar). With mpv, ready is
+  the target reached, the `paused` signal after a load, or a 2 s
+  timeout. The speed set is remembered, not read back.
+- mpv loads a group's entry paused (`autoplay: false`); `buffering` is
+  heard; the music bar follows a group through mpv too; the SyncPlay
+  pill stays visible over mpv's picture.
+- Tested with a fake `window.api.player` (behaving as the source) beside
+  a browser on a scratch server: 20 to 60 ms apart for video and music,
+  through pauses, seeks, track changes and leaving. Not tried in the
+  real app.
+
