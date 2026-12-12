@@ -150,7 +150,7 @@ clients see, what the tests check), never its C# *structure*.
 | Layer | Crates | May depend on |
 |---|---|---|
 | L0 | `jf-model` (wire DTOs), `jf-core` (domain types, ids, errors, config, traits) | nothing internal; no axum, sqlx or tokio-runtime code in either |
-| L1 | `jf-naming`, `jf-probe`, `jf-images`, `jf-audio` (pure/leaf); `jf-placebo-sys` (FFI, no internal deps); `jf-gpu`; `jf-ass` (ASS rendering, no internal deps) | `jf-core`; `jf-gpu` also `jf-placebo-sys` |
+| L1 | `jf-naming`, `jf-probe`, `jf-images`, `jf-audio`, `jf-sync-play` (pure/leaf); `jf-placebo-sys` (FFI, no internal deps); `jf-gpu`; `jf-ass` (ASS rendering, no internal deps) | `jf-core`; `jf-gpu` also `jf-placebo-sys` |
 | L2 | `jf-db` | `jf-core` |
 | L3 | `jf-auth`, `jf-library`, `jf-media`, `jf-providers` (services), `jf-import` (Jellyfin importer) | L0–L2, and earlier L3 crates in this order: auth → library → media → providers → import |
 | L4 | `jf-api` (axum) | everything above |
@@ -1940,9 +1940,36 @@ unchanged. Order by measured benefit; plan each as sub-steps when reached.
 User decision 2026-12-11: wanted, and a major feature: Jellyfin's
 SyncPlay is unreliable, so the aim is a sturdier one on the same wire
 protocol (the `SyncPlay` and `TimeSync` endpoints, the WebSocket
-messages clients expect). Planned as sub-steps after research:
-Jellyfin's implementation, its known failure modes, and how clients
-(jellyfin-web, the Android and iOS apps) drive it.
+messages clients expect). Research (2026-12-11): Jellyfin's group waits without limit while any
+member buffers (no timeout; members leave only when their session
+ends), a tick/millisecond mix-up removes the recovery margin, one fixed
+500 ms tolerance makes slow links loop on corrections, commands reach
+one socket per session, and late joiners start at the wrong position.
+The Android app, Jellyfin Desktop, webOS and Tizen show the server's web
+client, so ours needs SyncPlay for them to have it.
+
+Design (user decision 2026-12-11): the group keeps playing on its own
+clock; a member who stalls, lags or drops out catches up alone and
+nobody else waits. After a short grace (2-3 s) the others go on; when
+the member is ready the server sends it alone a seek to where the group
+will be once it has loaded (aiming ahead by that member's learned load
+time); a member that keeps missing is left unsynced for a while and
+tried again later. Deliberate pause, seek and play still apply to the
+whole group. A new item's first start waits for everyone, at most
+10-15 s. A server setting offers Jellyfin's "wait for everyone" instead.
+- P21.1 Server: groups, members, the play queue, the group states, the
+  22 SyncPlay endpoints, `GetUtcTime`, the WebSocket messages, in
+  Jellyfin's wire format, with the design above; per-member tolerances
+  from measured delay, corrections rate-limited, every socket of a
+  session told, a disconnect grace (about 60 s) before a member is
+  removed, empty groups deleted, a join snapshot stamped at sending.
+  Done: `jf-sync-play` (L1) and jf-api's routes.
+- P21.2 Tests with fake clients over WebSocket, and the conformance kit
+  of the syncplayv2 plugin project.
+- P21.3 Web client: create, join, leave; the player reports buffering
+  and readiness and follows timed commands on the server's clock.
+- P21.4 Jellyfin Desktop: the same through its mpv player (wanted, user
+  decision 2026-12-11).
 
 ## 6. Estimates (for scheduling only)
 Server: about 258K lines of non-test C# in 10.11.11; the web client is about

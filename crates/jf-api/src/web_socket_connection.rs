@@ -14,6 +14,7 @@ use std::time::Instant;
 
 use axum::extract::ws::Message;
 use axum::extract::ws::WebSocket;
+use chrono::Utc;
 use jf_auth::AuthorizationInfo;
 use jf_model::JfGuid;
 use jf_model::generated::enums::SessionMessageType;
@@ -75,6 +76,12 @@ pub(crate) async fn serve(
         watched: true,
     };
     connection.force_keep_alive().await;
+    let member = jf_sync_play::SessionId::new(&session_id);
+    state
+        .sync_play
+        .change(&state, Utc::now(), |groups, now, out| {
+            groups.session_connected(&member, now, out);
+        });
     connection.run(&state, queued).await;
     state.sessions_listener.stop(&connection.key);
     state.scheduled_tasks_listener.stop(&connection.key);
@@ -85,6 +92,12 @@ pub(crate) async fn serve(
         .detach(&state.sessions, &connection.key)
     {
         session_events::publish(&state, SessionEvent::Ended);
+        let member = jf_sync_play::SessionId::new(&connection.key.session_id);
+        state
+            .sync_play
+            .change(&state, Utc::now(), |groups, now, out| {
+                groups.session_ended(&member, now, out);
+            });
         if let Some(session) = ending {
             let details = server_events::session_details(&session);
             server_events::publish(&state, ServerEvent::SessionEnd(details));

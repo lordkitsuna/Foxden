@@ -30,6 +30,7 @@ jf-media = { path = "../jf-media", default-features = false }
 jf-model = { path = "../jf-model" }
 jf-probe = { path = "../jf-probe" }
 jf-providers = { path = "../jf-providers" }
+jf-sync-play = { path = "../jf-sync-play" }
 reqwest = { workspace = true }
 rustix = { workspace = true }
 rustls = { workspace = true }

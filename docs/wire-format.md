@@ -2452,6 +2452,47 @@ down, thumbnail count, interval in ms, bandwidth); sheets `0.jpg`,
   clients get `LibraryChanged` and plugins `ItemDeleted`. Administrators
   need `EnableContentDeletion` too, as in Jellyfin.
 
+## SyncPlay (`SyncPlayController`, `TimeSyncController`, ADR 0064)
+
+- Permissions (Jellyfin's `SyncPlayAccessHandler`): every route needs
+  `SyncPlayAccess` `CreateAndJoinGroups` or `JoinGroups`, or the user
+  already in a group; `New` needs `CreateAndJoinGroups`, `Join`, `List`
+  and `{id}` either of the two, the requests within a group the user in
+  one (by any of their sessions). Refusals are a bare 403; a token
+  without a user is a 404. The permission is checked before the body
+  (a bad body of a refused request is still a 403). `GET /GetUtcTime`
+  is anonymous.
+- Group messages travel as `SyncPlayGroupUpdate` (`{GroupId, Type,
+  Data}`) and commands as `SyncPlayCommand` (`{GroupId, PlaylistItemId,
+  When, PositionTicks, Command, EmittedAt}`). `GroupLeft`'s data is the
+  group id with dashes; `NotInGroup` and `GroupDoesNotExist` carry the
+  empty id and text. They go to every open socket of the session
+  (Jellyfin: only the one active last).
+- A request from a session in no group answers 204 and sends it
+  `NotInGroup`; joining an unknown group sends `GroupDoesNotExist`, a
+  group whose queue the joiner may not see `LibraryAccessDenied`. A new
+  queue or items to queue that some member may not see are ignored as
+  in Jellyfin, but the requester hears `LibraryAccessDenied` (Jellyfin
+  says nothing).
+- `PlayQueueUpdate.LastUpdate` is the time it is sent and
+  `StartPositionTicks` the position then. jellyfin-web adds
+  `now - LastUpdate` to the position even while paused, and ignores an
+  update not later than the last one, so each update is stamped later
+  than the one before.
+- jellyfin-web ignores a command emitted before it joined
+  (`EmittedAt` < the `LastUpdatedAt` of its `GroupJoined`) or for
+  another playlist entry (but `Stop`). An `Unpause` timed ahead seeks
+  only when the player is more than 400 ms ahead; one timed in the past
+  unpauses and seeks to the position plus the time since. A `Seek`
+  makes it seek, wait to be ready, pause and send `Ready` with
+  `IsPlaying: false`, which the catch-up relies on. Its own sync
+  correction has been off by default since 10.9.
+- `List` and `{id}` show only groups whose queue the caller may see
+  (`{id}` answers 404 otherwise). An unknown item in a queue counts as
+  unseen (Jellyfin throws).
+- `/rs/SyncPlay/Settings` (administrators) holds `WaitForEveryone` in
+  `syncplay.toml`.
+
 ## Extensions (`/rs/`, ADR 0005)
 
 Our own routes, outside Jellyfin's spec and `api-coverage`

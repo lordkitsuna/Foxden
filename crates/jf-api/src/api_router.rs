@@ -108,6 +108,10 @@ use crate::subtitle_edit_routes::SUBTITLE_EDIT_ROUTES;
 use crate::subtitle_routes::SUBTITLE_ROUTES;
 use crate::suggestions_routes::HIDDEN_SUGGESTIONS_ROUTES;
 use crate::suggestions_routes::SUGGESTIONS_ROUTES;
+use crate::sync_play_request_routes::SYNC_PLAY_REQUEST_ROUTES;
+use crate::sync_play_routes::SYNC_PLAY_ROUTES;
+use crate::sync_play_settings_routes::SYNC_PLAY_SETTINGS_DOCS;
+use crate::sync_play_settings_routes::SYNC_PLAY_SETTINGS_ROUTES;
 use crate::system_admin_routes::SYSTEM_ADMIN_ROUTES;
 use crate::system_routes::SYSTEM_ROUTES;
 use crate::theme_media_routes::THEME_MEDIA_ROUTES;
@@ -180,6 +184,8 @@ pub const ROUTE_TABLES: &[&[ApiRoute]] = &[
     LIBRARY_ROUTES,
     LIBRARY_OPTIONS_INFO_ROUTES,
     LIBRARY_UPDATE_ROUTES,
+    SYNC_PLAY_ROUTES,
+    SYNC_PLAY_REQUEST_ROUTES,
     ITEM_DELETE_ROUTES,
     LIBRARY_STRUCTURE_ROUTES,
     LOCALIZATION_ROUTES,
@@ -252,6 +258,7 @@ pub const RS_ROUTE_TABLES: &[&[ApiRoute]] = &[
     OIDC_SIGN_IN_ROUTES,
     USER_IDENTITY_ROUTES,
     RUSTPIPED_ROUTES,
+    SYNC_PLAY_SETTINGS_ROUTES,
     PLUGIN_REGISTRATION_ROUTES,
 ];
 
@@ -271,6 +278,7 @@ pub const RS_DOC_TABLES: &[&[RsDoc]] = &[
     OIDC_SIGN_IN_DOCS,
     USER_IDENTITY_DOCS,
     RUSTPIPED_DOCS,
+    SYNC_PLAY_SETTINGS_DOCS,
     PLUGIN_REGISTRATION_DOCS,
 ];
 

@@ -253,6 +253,11 @@ fn spawn_server_notifications(supervisor: &mut TaskSupervisor, state: &AppState)
         Box::pin(jf_api::run_playback_checks(checking, token)).await;
         Ok(())
     });
+    let syncing = state.clone();
+    supervisor.spawn("sync-play", |token| async move {
+        jf_api::run_sync_play(syncing, token).await;
+        Ok(())
+    });
 }
 
 fn spawn_signal_watch(supervisor: &mut TaskSupervisor) {

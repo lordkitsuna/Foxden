@@ -6145,3 +6145,29 @@ commit hashes here; `git log --oneline` has them.
   deletion of a movie's own folder and of a file with its subtitles
   beside other media, refusals.
 
+## P21.1: SyncPlay on the server
+
+- User decisions 2026-12-11: SyncPlay is a major feature and must be
+  sturdier than Jellyfin's; a member that stalls, lags or drops out
+  catches up alone while the group plays on (ADR 0064), with Jellyfin's
+  waiting for everyone as a setting; Jellyfin Desktop is wanted (P21.4).
+- Research: Jellyfin's group waits without a limit while anyone
+  buffers, pauses everyone on a join, mixes ticks and milliseconds in
+  its recovery delay (`WaitingGroupState.cs`), uses one 500 ms tolerance
+  for every link, sends to one socket per session and stamps queue
+  snapshots with the last queue change. jellyfin-web's sync correction
+  is off by default, so the server's timed commands do all the syncing.
+- New L1 crate `jf-sync-play` (no I/O): `PlayQueue` (Jellyfin's queue
+  rules), `Group` (members, the four states, request handling, catch-up
+  with a learned lead per member, misses, on-its-own time, disconnect
+  grace), `SyncPlayGroups` (sessions to groups), 23 tests including
+  scenario tests of the catch-up.
+- jf-api: `SyncPlayHub` (the groups behind a lock, a 250 ms timer that
+  rests without groups), `sync_play_message` (the wire messages),
+  `sync_play_access` (the permissions, queue visibility and lengths),
+  `sync_play_routes`, `sync_play_request_routes`, `/rs/SyncPlay/Settings`
+  (`syncplay.toml`), `SessionSockets::send_all`; sessions' sockets
+  opening and their sessions ending reach the groups.
+- Tests: a group through the router (join, a queue erin may not see,
+  ready, a common start, leave), permissions, the settings.
+

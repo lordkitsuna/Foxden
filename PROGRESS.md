@@ -963,11 +963,14 @@ P20.6 (DASH) is dropped and P20.7 (`/rs/Sync`) postponed (user
 decision). P20.8 is done: `docs/rs-openapi.json` describes the `/rs/`
 routes (`cargo xtask rs-openapi`). P20.9h waits on rustpiped's planned
 parts.
-P20.10 adds the 16 missing Library operations (358 of 388 operations
-now; the rest are SyncPlay, TimeSync, lyrics and TMDB, which ADR 0060
-leaves out).
-Next: plan Phase 21, SyncPlay (user decision 2026-12-11: a major
-feature, to be sturdier than Jellyfin's); lyrics wait on the user.
+P20.10 adds the 16 missing Library operations. Phase 21 (SyncPlay,
+ADR 0064: the group keeps its own clock and late members catch up
+alone): P21.1 serves the 22 SyncPlay operations and `GetUtcTime`
+(381 of 388 operations now; the rest are lyrics and TMDB, which ADR
+0060 leaves out).
+Next: P21.2, tests with fake clients over real WebSockets and the
+syncplayv2 conformance kit; then P21.3 (our web client) and P21.4
+(Jellyfin Desktop). Lyrics wait on the user.
 Waiting: P20.9h (rustpiped's planned parts), P20.7 (a client of ours
 polling full lists), P20.9c2 (a user wanting Shorts or upcoming
 videos shown).

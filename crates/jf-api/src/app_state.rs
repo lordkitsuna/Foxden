@@ -54,6 +54,7 @@ use crate::ServerEnvironment;
 use crate::ServerWarnings;
 use crate::SessionRegistry;
 use crate::SubtitleExtractions;
+use crate::SyncPlayHub;
 use crate::activity_log_cleanup_task::ActivityLogCleanupTask;
 use crate::activity_log_listener::ActivityLogListener;
 use crate::automatic_progress::AutomaticProgress;
@@ -71,6 +72,7 @@ use crate::server_events;
 use crate::session_sockets::SessionSockets;
 use crate::sessions_listener::SessionsListener;
 use crate::splashscreen_task::SplashscreenTask;
+use crate::sync_play_settings_routes;
 use crate::task_manager::TaskManager;
 use crate::trickplay_images_task::TrickplayImagesTask;
 use crate::trickplay_move_task::TrickplayMoveTask;
@@ -163,6 +165,8 @@ pub struct AppState {
     pub rustpiped_live_seen: Arc<LiveSeen>,
     /// When each user's rustpiped videos were last pushed (P20.9g).
     pub rustpiped_history_pushes: Arc<HistoryPushes>,
+    /// The SyncPlay groups (ADR 0064).
+    pub sync_play: Arc<SyncPlayHub>,
 }
 
 impl AppState {
@@ -190,6 +194,9 @@ impl AppState {
         let library_change_notifier = Arc::new(LibraryChangeNotifier::new());
         let refresh_progress_notifier = Arc::new(RefreshProgressNotifier::new());
         let pictures = Arc::new(PictureQueue::new());
+        let sync_play = Arc::new(SyncPlayHub::new(
+            sync_play_settings_routes::load(&config).to_settings(),
+        ));
         let events = Arc::new(EventHub::new());
         let agent = user_agent(&identity);
         let webhooks = Arc::new(WebhookDelivery::new(&agent, events.instance()));
@@ -246,6 +253,7 @@ impl AppState {
             remote_details: Arc::new(RemoteDetails::default()),
             rustpiped_live_seen: Arc::new(LiveSeen::default()),
             rustpiped_history_pushes: Arc::new(HistoryPushes::default()),
+            sync_play,
         }
     }
 

@@ -29,6 +29,12 @@ pub fn end_device_sessions(state: &AppState, device_id: &str) {
     }
     publish(state, SessionEvent::Ended);
     for session in &ended {
+        let member = jf_sync_play::SessionId::new(session.id.as_deref().unwrap_or_default());
+        state
+            .sync_play
+            .change(state, chrono::Utc::now(), |groups, now, out| {
+                groups.session_ended(&member, now, out);
+            });
         let details = server_events::session_details(session);
         server_events::publish(state, ServerEvent::SessionEnd(details));
     }

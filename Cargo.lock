@@ -2312,6 +2312,7 @@ dependencies = [
  "jf-model",
  "jf-probe",
  "jf-providers",
+ "jf-sync-play",
  "jf-test-database",
  "jf-test-ldap",
  "jf-test-oidc",
@@ -2620,6 +2621,15 @@ dependencies = [
  "tracing",
  "tracing-appender",
  "tracing-subscriber",
+ "uuid",
+]
+
+[[package]]
+name = "jf-sync-play"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "jf-core",
  "uuid",
 ]
 

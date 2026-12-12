@@ -141,6 +141,22 @@ impl SessionSockets {
         latest.is_some_and(|socket| socket.outgoing.send(Outgoing::Text(text)).is_ok())
     }
 
+    /// Sends `text` to every open socket of the session (SyncPlay: a
+    /// message to the most recent socket alone misses the player when a
+    /// second page of the same device was used last); false when it has
+    /// none open.
+    pub fn send_all(&self, session_id: &str, text: &str) -> bool {
+        let sockets = self.lock();
+        let mut sent = false;
+        for socket in sockets.by_session.get(session_id).into_iter().flatten() {
+            sent |= socket
+                .outgoing
+                .send(Outgoing::Text(text.to_owned()))
+                .is_ok();
+        }
+        sent
+    }
+
     /// Closes every open socket, after what was sent to it before
     /// (Jellyfin closes them all when the server stops).
     pub fn close_all(&self) {

@@ -722,6 +722,17 @@
         ],
         "type": "object"
       },
+      "SyncPlaySettingsDto": {
+        "description": "The settings on the wire and in `syncplay.toml`.",
+        "properties": {
+          "WaitForEveryone": {
+            "default": false,
+            "description": "Pause the group while a member buffers or joins, as Jellyfin does\n(for at most a minute). Off (the default): the group plays on and\nthat member catches up alone.",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
       "TestBody": {
         "description": "A test's body: a name to look up, or none to check the connection.",
         "properties": {
@@ -2337,6 +2348,69 @@
           }
         },
         "summary": "The OpenID Connect providers to offer on the sign-in page."
+      }
+    },
+    "/rs/SyncPlay/Settings": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncPlaySettingsDto"
+                }
+              }
+            },
+            "description": "The settings."
+          },
+          "400": {
+            "description": "A malformed request: an id, a parameter or the body."
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "403": {
+            "description": "Not an administrator."
+          }
+        },
+        "security": [
+          {
+            "MediaBrowser": []
+          }
+        ],
+        "summary": "How SyncPlay groups treat a member that falls behind."
+      },
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SyncPlaySettingsDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Saved."
+          },
+          "400": {
+            "description": "A malformed request: an id, a parameter or the body."
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "403": {
+            "description": "Not an administrator."
+          }
+        },
+        "security": [
+          {
+            "MediaBrowser": []
+          }
+        ],
+        "summary": "Sets how SyncPlay groups treat a member that falls behind, for every group."
       }
     },
     "/rs/System/About": {

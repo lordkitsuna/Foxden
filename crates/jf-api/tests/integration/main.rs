@@ -66,6 +66,7 @@ mod stream_routes;
 mod subtitle_admin_routes;
 mod subtitle_edit_routes;
 mod subtitle_routes;
+mod sync_play_routes;
 mod tone_mapping;
 mod transcode_jobs;
 mod trickplay_generation;
