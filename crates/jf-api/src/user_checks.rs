@@ -171,15 +171,30 @@ pub fn check_login_throttle(state: &AppState, address: IpAddr) -> Result<(), Api
         })
 }
 
-/// Counts a login's result for its address: a wrong name or password is a
-/// failure, a success clears the address.
+/// Begins a password check from `address` (counted as a failure until
+/// its result is recorded), or the 429 to wait.
+///
+/// # Errors
+/// The address must wait.
+pub fn begin_login_attempt(state: &AppState, address: IpAddr) -> Result<(), ApiError> {
+    state
+        .login_throttle
+        .begin(address, Utc::now())
+        .map_err(|retry| ApiError::TooManyRequests {
+            retry_after_seconds: retry.seconds,
+        })
+}
+
+/// Counts a login's result for its address (ending the check
+/// [`begin_login_attempt`] began): a wrong name or password is a failure,
+/// a success clears the address.
 pub fn record_login_result<T>(state: &AppState, address: IpAddr, result: &Result<T, LoginError>) {
     match result {
         Ok(_) => state.login_throttle.record_success(address),
         Err(LoginError::InvalidCredentials | LoginError::LockedOut { .. }) => {
             state.login_throttle.record_failure(address, Utc::now());
         }
-        Err(_) => {}
+        Err(_) => state.login_throttle.release(address),
     }
 }
 

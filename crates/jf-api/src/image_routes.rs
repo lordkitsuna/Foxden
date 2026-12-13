@@ -415,6 +415,11 @@ pub async fn send_image(
     };
     let processed = state.images.process(source, options).await;
     let file = match processed {
+        // An image path can come from an NFO in a library, naming any
+        // file; one that is not an image is never sent.
+        ProcessedImage::Original if !mime_type(&copy.path).starts_with("image/") => {
+            return Err(ApiError::Status(StatusCode::NOT_FOUND));
+        }
         ProcessedImage::Original => ServedFile {
             content_type: mime_type(&copy.path),
             modified: modified.unwrap_or_else(jf_core::dotnet_date::min_value),

@@ -185,7 +185,7 @@ async fn check_current_password(
     request: &UpdateUserPassword,
 ) -> Result<Option<Response>, ApiError> {
     let address = origin.remote_ip.to_canonical();
-    user_checks::check_login_throttle(state, address)?;
+    user_checks::begin_login_attempt(state, address)?;
     let context = LoginContext {
         is_local: state.is_in_local_network(address),
         now: Utc::now(),

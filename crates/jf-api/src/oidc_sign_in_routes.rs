@@ -308,10 +308,10 @@ async fn check_own_password(
     password: &str,
 ) -> Result<(), ApiError> {
     let address = origin.remote_ip.to_canonical();
-    user_checks::check_login_throttle(state, address)?;
     let Some(user) = state.database.users().details(&[user_id]).await?.pop() else {
         return Err(ApiError::Status(StatusCode::UNAUTHORIZED));
     };
+    user_checks::begin_login_attempt(state, address)?;
     let context = LoginContext {
         is_local: state.is_in_local_network(address),
         now: Utc::now(),

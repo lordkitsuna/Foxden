@@ -41,6 +41,7 @@ use crate::logs_page;
 use crate::oidc_sign_in_page;
 use crate::page_error::NeedsSignIn;
 use crate::page_etag;
+use crate::page_guard;
 use crate::plugin_page;
 use crate::plugins_page;
 use crate::quick_connect_page;
@@ -121,6 +122,7 @@ pub fn web_router(api: Router, site_dir: &Path) -> Router {
         .layer(middleware::from_fn(page_etag::page_etag))
         .layer(middleware::from_fn(guest_redirect))
         .layer(middleware::from_fn(sign_in_redirect))
+        .layer(middleware::from_fn(page_guard::page_guard))
         .with_state(state)
 }
 

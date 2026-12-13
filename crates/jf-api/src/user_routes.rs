@@ -104,7 +104,7 @@ async fn open_session(
         local_now: Local::now().naive_local(),
         new_session: true,
     };
-    user_checks::check_login_throttle(state, remote_ip)?;
+    user_checks::begin_login_attempt(state, remote_ip)?;
     let result =
         jf_auth::sign_in_by_name(&state.database, login.username, login.password, context).await;
     if let Ok(signed_in) = &result

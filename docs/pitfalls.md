@@ -2018,3 +2018,34 @@ SQL were never affected.
   entry for it. The music bar *claims* the pending entry only once its
   lookup shows a track. Taking it outright stole videos from the page's
   player and detached it.
+
+## Security review (2026-12-13)
+
+- `NetworkConfiguration.EnableRemoteAccess` and `RemoteIPFilter` act in
+  `jf_api::remote_access`, a layer on every path (Jellyfin's
+  `IPBasedAccessValidationMiddleware`, 503). Storing a setting is not
+  enforcing it: when a setting promises a restriction, look for the code
+  that reads it.
+- Permission policies (`Policy::Permission`) run the default handler too,
+  as Jellyfin's `UserPermissionRequirement` derives from
+  `DefaultAuthorizationRequirement`. Only its refusals count (remote
+  access, schedules): unlike Jellyfin, administrators still need the
+  permission. Stricter is kept wherever the API stays the same.
+- The web client's forms are refused unless `Sec-Fetch-Site` says
+  `same-origin` or `none` (`jf_web::page_guard`). `SameSite=Lax` does not
+  stop sibling subdomains or other ports of the same host, which count as
+  the same site. The guard also sets the anti-framing and referrer
+  headers on every page.
+- A path built from a user's name needs more than `valid_file_name`: `..`
+  passes it. Playlists turn names of dots into underscores, and
+  `item_deletion::disk_target` refuses any path with `..`.
+- Image paths can come from NFOs in a library and name any file. The
+  image route sends an unprocessed original only when its extension is an
+  image type. Processed sizes are bounded by
+  `jf_images::image_size::MAX_PIXELS` (or the original's size), as the
+  sizes come from anonymous requests.
+- MKV attachments carry their own MIME type: active types (HTML, XML,
+  SVG, scripts) are sent as `application/octet-stream`, always with
+  `nosniff` and `Content-Security-Policy: sandbox`.
+- Deleting a playlist is for its owner or an administrator
+  (`Playlist.CanDelete`), not for content deletion permissions.

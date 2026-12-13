@@ -87,7 +87,13 @@ impl Policy {
                 },
                 Verdict::Pass,
             ],
-            Self::Permission(kind) => [user_permission(context, kind), Verdict::Pass],
+            // Jellyfin's default handler also runs here (remote access,
+            // schedules), but only its refusals count: unlike Jellyfin, an
+            // administrator needs the permission too (stricter, same API).
+            Self::Permission(kind) => [
+                only_refusal(default_handler(context, true, false)),
+                user_permission(context, kind),
+            ],
         };
         !verdicts.contains(&Verdict::Fail) && verdicts.contains(&Verdict::Succeed)
     }
@@ -135,6 +141,15 @@ fn default_handler(context: &PolicyContext<'_>, validate_schedule: bool, exact: 
         return Verdict::Fail;
     }
     succeed_if(exact)
+}
+
+/// A handler's refusal, its other verdicts ignored.
+fn only_refusal(verdict: Verdict) -> Verdict {
+    if verdict == Verdict::Fail {
+        Verdict::Fail
+    } else {
+        Verdict::Pass
+    }
 }
 
 /// `FirstTimeSetupHandler`.

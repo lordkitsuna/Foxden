@@ -59,11 +59,16 @@ pub fn disk_target(
     alone_in_folder: bool,
     allowed: &[PathBuf],
 ) -> DiskTarget {
-    // Strictly inside an allowed folder, and holding none.
+    // Strictly inside an allowed folder, and holding none. `..` could
+    // climb out while still starting with the folder's components.
     let deletable = |target: &Path| {
-        let inside = allowed
-            .iter()
-            .any(|root| target != root.as_path() && target.starts_with(root));
+        let climbs = target
+            .components()
+            .any(|component| component == std::path::Component::ParentDir);
+        let inside = !climbs
+            && allowed
+                .iter()
+                .any(|root| target != root.as_path() && target.starts_with(root));
         inside && !allowed.iter().any(|root| root.starts_with(target))
     };
     if item.is_folder {
@@ -288,6 +293,16 @@ mod tests {
             disk_target(&series, Path::new("/media"), false, &roots()),
             DiskTarget::Nothing,
             "above one"
+        );
+    }
+
+    #[test]
+    fn no_climbing_out() {
+        let playlist = item(ItemKind::Playlist, true);
+        assert_eq!(
+            disk_target(&playlist, Path::new("/data/playlists/.."), false, &roots()),
+            DiskTarget::Nothing,
+            "a playlist named .."
         );
     }
 

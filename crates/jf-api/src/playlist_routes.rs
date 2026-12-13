@@ -254,8 +254,15 @@ async fn new_playlist(
     media_type: MediaType,
 ) -> Result<Item, ApiError> {
     let folder = playlists_folder(state).await?;
+    // A name of dots alone (`..`) would name the playlists folder or the
+    // one above it, which deleting the playlist would then remove.
+    let mut file_name = jf_core::valid_file_name(name);
+    if file_name.trim().trim_matches('.').trim().is_empty() {
+        file_name = file_name.replace('.', "_");
+        file_name.push('_');
+    }
     let base = std::path::Path::new(folder.path.as_deref().unwrap_or_default())
-        .join(jf_core::valid_file_name(name))
+        .join(file_name)
         .to_string_lossy()
         .into_owned();
     let case = path_case(state);

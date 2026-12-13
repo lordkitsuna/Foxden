@@ -23,15 +23,15 @@ impl SizeRequest {
     /// The output size for an image of `original` size: an exact width
     /// and height (stretched), else one side with the aspect kept, then
     /// the maximums, then scaled down to just cover the fill box (never
-    /// cropped). Never 0.
+    /// cropped). Never 0, and never more pixels than [`MAX_PIXELS`] or
+    /// the original, whichever is more (shrunk with its shape kept): the
+    /// sizes come from anyone asking for a picture, and the resizer holds
+    /// the whole output in memory.
     #[must_use]
     pub fn target(&self, original: ImageSize) -> ImageSize {
         let resized = self.resize(original);
         let filled = fill(resized, self.fill_width, self.fill_height);
-        ImageSize {
-            width: filled.width.max(1),
-            height: filled.height.max(1),
-        }
+        bounded(filled, original)
     }
 
     /// `DrawingUtils.Resize`.
@@ -60,6 +60,32 @@ impl SizeRequest {
             && self.height.is_none()
             && self.max_width.is_none()
             && self.max_height.is_none()
+    }
+}
+
+/// The most pixels an enlarged picture gets (8K UHD).
+pub const MAX_PIXELS: u64 = 7680 * 4320;
+
+/// `size` shrunk, its shape kept, to at most [`MAX_PIXELS`] or the
+/// original's pixels; each side at least 1.
+fn bounded(size: ImageSize, original: ImageSize) -> ImageSize {
+    let pixels = |size: ImageSize| u64::from(size.width) * u64::from(size.height);
+    let limit = MAX_PIXELS.max(pixels(original));
+    let wanted = pixels(size);
+    if wanted <= limit {
+        return ImageSize {
+            width: size.width.max(1),
+            height: size.height.max(1),
+        };
+    }
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "the scale needs no exact pixel counts"
+    )]
+    let scale = (limit as f64 / wanted as f64).sqrt();
+    ImageSize {
+        width: to_pixels((f64::from(size.width) * scale).floor()).max(1),
+        height: to_pixels((f64::from(size.height) * scale).floor()).max(1),
     }
 }
 
@@ -121,6 +147,32 @@ mod tests {
 
     fn size(width: u32, height: u32) -> ImageSize {
         ImageSize { width, height }
+    }
+
+    #[test]
+    fn huge_requests_are_bounded() {
+        let original = size(1000, 500);
+        let asked = SizeRequest {
+            width: Some(60_000),
+            height: Some(60_000),
+            ..SizeRequest::default()
+        };
+        let target = asked.target(original);
+        let pixels = u64::from(target.width) * u64::from(target.height);
+        assert!(pixels <= super::MAX_PIXELS, "{target:?}");
+        assert_eq!(target.width, target.height, "the shape asked for is kept");
+        let tall = SizeRequest {
+            width: Some(u32::MAX),
+            ..SizeRequest::default()
+        };
+        let target = tall.target(size(1, 1));
+        assert!(target.width >= 1 && target.height >= 1, "{target:?}");
+        let big = size(10_000, 10_000);
+        assert_eq!(
+            SizeRequest::default().target(big),
+            big,
+            "a large original keeps its size"
+        );
     }
 
     #[test]

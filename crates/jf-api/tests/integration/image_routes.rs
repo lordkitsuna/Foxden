@@ -195,6 +195,30 @@ async fn originals_are_sent_with_jellyfins_headers(pool: PgPool) {
     );
 }
 
+/// An image path naming a file that is not an image (an NFO's `<thumb>`
+/// pointing at a secret) is never sent.
+#[jf_test_database::test]
+async fn files_that_are_not_images_are_not_sent(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    let dir = tempfile::tempdir().expect("temp dir");
+    let secret = dir.path().join("system.toml");
+    std::fs::write(&secret, "password = \"hunter2\"").expect("file");
+    let mut heat = f.heat.clone();
+    heat.images = vec![ItemImage::new(
+        ImageType::Primary,
+        secret.to_string_lossy().into_owned(),
+        None,
+    )];
+    f.database.items().save(&heat).await.expect("saves");
+    let uri = format!("/Items/{}/Images/Primary", id(&heat));
+    let answer = request(&f, Method::GET, &uri, &[]).await;
+    assert_eq!(answer.status, StatusCode::NOT_FOUND);
+    assert!(
+        !String::from_utf8_lossy(&answer.body).contains("hunter2"),
+        "the file's text"
+    );
+}
+
 #[jf_test_database::test]
 async fn entity_tags_revalidate_images(pool: PgPool) {
     let f = common::fixture(pool).await;

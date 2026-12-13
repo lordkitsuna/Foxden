@@ -6337,3 +6337,39 @@ way. Sessions and socket messages give guests no user. Fixed:
 - Guest names with control or direction-override characters are
   refused.
 The guest test now tries each of these.
+
+## Security review of the whole server
+
+Four read-only reviews covered authentication, per-route authorization,
+files, processes and outbound requests, and the web client. Every finding
+was checked against the code (and Jellyfin's source) before fixing:
+- Remote access off and the remote IP filter were stored but never
+  enforced. `jf_api::remote_access` now answers 503 to outside addresses
+  they turn away, on every path.
+- Permission policies (Download, CollectionManagement, LiveTv*,
+  SubtitleManagement, LyricManagement) skipped the default checks. A user
+  without remote access, or outside their schedule, passed them. They now
+  take the default handler's refusals as Jellyfin does, but not its
+  blanket pass for administrators: an administrator still needs the
+  permission (stricter than Jellyfin, user decision).
+- Web forms only refused `Sec-Fetch-Site: cross-site`, so a sibling
+  subdomain could post them with the user's cookie. `jf_web::page_guard`
+  now requires `same-origin`, for login and logout too. Pages also get
+  `X-Frame-Options`, `frame-ancestors`, `Referrer-Policy` and `nosniff`.
+- Anonymous image requests could ask for any size, and one large size
+  exhausted memory. Outputs are now bounded at 8K UHD's pixel count, or
+  the original's if that is more.
+- A playlist named `..` made its deletion remove the data folder.
+  Playlist folder names of dots are replaced, and deletion refuses `..`.
+- An NFO's `<thumb>` naming a non-image file got that file sent by the
+  anonymous image route when decoding failed. Unprocessed originals are
+  now sent only with an image extension.
+- Attachments of type HTML, SVG or script were served as such. They are
+  now sent as bytes, sandboxed and not sniffed.
+- Playlists can be deleted only by their owner or an administrator, as
+  in Jellyfin.
+- The login throttle counts checks in progress, so parallel guesses
+  wait. IPv6 addresses count by /64.
+- Guest-link addresses use the host a trusted proxy forwarded
+  (`jf_web::ClientHost`).
+- A guest pass now waits 10 minutes for its guest to join (was 2).

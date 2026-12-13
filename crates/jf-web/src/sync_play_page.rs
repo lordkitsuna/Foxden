@@ -98,7 +98,6 @@ pub async fn show(
     State(state): State<WebState>,
     caller: Caller,
     query: RawQuery,
-    headers: HeaderMap,
 ) -> Result<Response, PageError> {
     let shell = ShellData::load(&state.api, &caller)
         .await?
@@ -129,7 +128,7 @@ pub async fn show(
             .ok(),
         None => None,
     };
-    let origin = origin(&caller, &headers);
+    let origin = origin(&caller);
     let default_name = text
         .get("SyncPlayGroupDefaultTitle")
         .replace("{0}", &shell.user_name);
@@ -292,13 +291,10 @@ fn time_left(span: TimeDelta) -> String {
     format!("{} h {:02} min", minutes / 60, minutes % 60)
 }
 
-/// The web client's address as the browser reached it (`…/web/`), for
-/// links shared with others.
-fn origin(caller: &Caller, headers: &HeaderMap) -> String {
-    let host = headers
-        .get(header::HOST)
-        .and_then(|value| value.to_str().ok())
-        .unwrap_or("localhost");
+/// The web client's address as the browser reached it (`…/web/`, the
+/// host as a trusted proxy forwarded it), for links shared with others.
+fn origin(caller: &Caller) -> String {
+    let host = caller.host().unwrap_or("localhost");
     let scheme = if caller.is_https() { "https" } else { "http" };
     format!("{scheme}://{host}{}", caller.base().web(""))
 }

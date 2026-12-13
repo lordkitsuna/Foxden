@@ -211,6 +211,17 @@ async fn creation_checks(pool: PgPool) {
         json!([id(&f.bluey)]),
         "only items erin may see"
     );
+    // A name of dots stays inside the playlists folder (deleting the
+    // playlist removes its folder).
+    let dots = create(&f, "erin-token", &json!({"Name": ".."})).await;
+    let item = stored(&f, &dots).await;
+    let path = std::path::PathBuf::from(item.path.as_deref().expect("a path"));
+    assert_eq!(item.names.name, "..", "the name is kept");
+    assert!(
+        path.components()
+            .all(|component| component != std::path::Component::ParentDir),
+        "{path:?}"
+    );
 }
 
 #[jf_test_database::test]
@@ -326,5 +337,51 @@ async fn updates(pool: PgPool) {
             .0,
         StatusCode::NOT_FOUND,
         "not a playlist"
+    );
+}
+
+/// `Playlist.CanDelete`: only the owner or an administrator deletes a
+/// playlist, whatever the content-deletion permissions.
+#[jf_test_database::test]
+async fn only_owners_delete_playlists(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    let erin = user(&f, 1);
+    let mix = create(&f, "admin-token", &json!({"Name": "Mix"})).await;
+    let share = format!("/Playlists/{mix}/Users/{erin}");
+    let (code, text) = common::post(&f, "admin-token", &share, &json!({"CanEdit": true})).await;
+    assert_eq!(code, StatusCode::NO_CONTENT, "{text}");
+    sqlx::query("UPDATE users SET enable_content_deletion = true WHERE id = $1")
+        .bind(f.users[1])
+        .execute(f.database.pool())
+        .await
+        .expect("permission");
+    let delete = |token: &'static str, id: String| {
+        let f = &f;
+        async move {
+            common::send(f, Method::DELETE, token, &format!("/Items/{id}"), None)
+                .await
+                .0
+        }
+    };
+    assert_eq!(
+        delete("erin-token", mix.clone()).await,
+        StatusCode::UNAUTHORIZED,
+        "a shared editor with content deletion is not the owner"
+    );
+    sqlx::query("UPDATE users SET enable_content_deletion = false WHERE id = $1")
+        .bind(f.users[1])
+        .execute(f.database.pool())
+        .await
+        .expect("permission");
+    let own = create(&f, "erin-token", &json!({"Name": "Own"})).await;
+    assert_eq!(
+        delete("erin-token", own).await,
+        StatusCode::NO_CONTENT,
+        "the owner, without content deletion"
+    );
+    assert_eq!(
+        delete("admin-token", mix).await,
+        StatusCode::NO_CONTENT,
+        "an administrator"
     );
 }

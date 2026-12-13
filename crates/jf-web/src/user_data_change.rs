@@ -19,6 +19,7 @@ use jf_model::generated::objects::UserDto;
 use crate::api_client::ApiFailure;
 use crate::caller::Caller;
 use crate::page_error::PageError;
+use crate::page_guard;
 use crate::posted_form::PostedForm;
 use crate::web_state::WebState;
 
@@ -163,13 +164,11 @@ async fn apply(
     Ok(Redirect::to(&caller.base().return_to(Some(next))).into_response())
 }
 
-/// Whether the browser says the form came from another site. The
-/// sign-in cookie is `SameSite=Lax`, so such a post carries no token
-/// anyway; this refuses it before the API is asked.
+/// Whether the browser says the form came from anywhere but the
+/// client's own origin (`page_guard` refuses those already; handlers
+/// check again before asking the API).
 pub fn is_cross_site(headers: &HeaderMap) -> bool {
-    headers
-        .get("sec-fetch-site")
-        .is_some_and(|site| site.as_bytes() == b"cross-site")
+    !page_guard::is_own_origin(headers)
 }
 
 /// An item id as pages link it (hex digits, maybe with dashes).

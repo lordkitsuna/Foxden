@@ -132,3 +132,34 @@ fn permissions() {
     assert!(download.allows(&context(Some(&api_key()))));
     assert!(!download.allows(&context(None)));
 }
+
+#[test]
+fn permissions_check_remote_access_and_schedules() {
+    let download = Policy::Permission(PermissionKind::EnableContentDownloading);
+    let local_only = user(&[PermissionKind::EnableContentDownloading]);
+    let remote = PolicyContext {
+        is_local: false,
+        ..context(Some(&local_only))
+    };
+    assert!(
+        !download.allows(&remote),
+        "a remote user without remote access"
+    );
+    let mut night_only = user(&[REMOTE, PermissionKind::EnableContentDownloading]);
+    if let Some(access) = night_only.user.as_mut() {
+        access.access_schedules.push(AccessSchedule {
+            day_of_week: DynamicDayOfWeek::Everyday,
+            start_hour: 20.0,
+            end_hour: 22.0,
+        });
+    }
+    assert!(
+        !download.allows(&context(Some(&night_only))),
+        "outside the access schedule"
+    );
+    let admin = user(&[ADMIN, REMOTE]);
+    assert!(
+        !download.allows(&context(Some(&admin))),
+        "administrators need the permission too (stricter than Jellyfin)"
+    );
+}

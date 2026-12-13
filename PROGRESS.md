@@ -987,7 +987,12 @@ and guest pages (a name, then the group's video or music), checked in
 two headless browsers. Phase 21 is done. A security review of guest
 tokens then closed ways past the gate (repeated `Ids`, trickplay's
 `mediaSourceId`, acting for other users through an administrator's
-link, other devices' encodings, legacy HLS by file name).
+link, other devices' encodings, legacy HLS by file name). A review of the
+whole server followed. It fixed unenforced remote-access settings,
+permission policies without the default checks, same-site form posts,
+unbounded image sizes, `..` playlist folders, NFO images naming any file,
+active attachment types, playlist deletion by non-owners, and parallel
+login guesses. Low-risk and Jellyfin-parity items are listed for the user.
 Next: P20.9h (rustpiped's shipped parts, older Twitch
 broadcasts for the recent window), and Phase 22 (lyrics, last).
 Waiting: P20.9h (rustpiped's planned parts), P20.7 (a client of ours

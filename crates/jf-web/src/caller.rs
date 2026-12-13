@@ -15,6 +15,7 @@ use uuid::Uuid;
 
 use crate::api_extensions::ApiExtensions;
 use crate::base_path::BasePath;
+use crate::client_host::ClientHost;
 use crate::https_request::HttpsRequest;
 use crate::music_queue::MUSIC_COOKIE;
 use crate::sync_play_bar::SYNC_PLAY_COOKIE;
@@ -66,6 +67,8 @@ pub struct Caller {
     guest: bool,
     /// The request came over HTTPS: cookies are `Secure`.
     https: bool,
+    /// The host the browser reached (`ClientHost`).
+    host: Option<String>,
     extensions: Extensions,
 }
 
@@ -105,6 +108,11 @@ impl Caller {
     /// Whether the page was asked for over HTTPS.
     pub fn is_https(&self) -> bool {
         self.https
+    }
+
+    /// The host the browser reached, if jf-server said.
+    pub fn host(&self) -> Option<&str> {
+        self.host.as_deref()
     }
 
     /// Whether the browser is a guest let in by a link (P21.5): its
@@ -189,6 +197,10 @@ impl<S: Send + Sync> FromRequestParts<S> for Caller {
             sync_play_group: cookie(&parts.headers, SYNC_PLAY_COOKIE).filter(|id| is_group_id(id)),
             guest: cookie(&parts.headers, GUEST_COOKIE).as_deref() == Some("1"),
             https: parts.extensions.get::<HttpsRequest>().is_some(),
+            host: parts
+                .extensions
+                .get::<ClientHost>()
+                .map(|ClientHost(host)| host.clone()),
             translations: Translations::choose(
                 cookie(&parts.headers, LANGUAGE_COOKIE).as_deref(),
                 parts

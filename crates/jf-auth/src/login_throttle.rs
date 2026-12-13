@@ -1,6 +1,11 @@
 //! `LoginThrottle`: growing delays after failed logins from one client
 //! address (M1 review, C). Jellyfin has no rate limit; its only defence is
 //! the per-user lockout, which anyone can trigger.
+//!
+//! A password check in progress counts as a failure until it ends
+//! ([`LoginThrottle::begin`]), so many at once from one address wait like
+//! failures one after another. IPv6 addresses count by their /64, which
+//! one host usually holds whole.
 
 use std::collections::HashMap;
 use std::net::IpAddr;
@@ -25,6 +30,8 @@ const PRUNE_ABOVE: usize = 10_000;
 #[derive(Debug, Clone, Copy)]
 struct Failures {
     count: u32,
+    /// Password checks begun and not yet ended.
+    pending: u32,
     last: DateTime<Utc>,
 }
 
@@ -32,10 +39,11 @@ impl Failures {
     /// When the next attempt is allowed: three free failures, then 1, 2,
     /// 4 ... seconds after the last one, at most a minute.
     fn next_allowed(self) -> DateTime<Utc> {
-        if self.count < FREE_FAILURES {
+        let count = self.count.saturating_add(self.pending);
+        if count < FREE_FAILURES {
             return self.last;
         }
-        let exponent = (self.count - FREE_FAILURES).min(6);
+        let exponent = (count - FREE_FAILURES).min(6);
         let seconds = (1_i64 << exponent).min(MAX_DELAY_SECONDS);
         self.last + Duration::seconds(seconds)
     }
@@ -72,39 +80,96 @@ impl LoginThrottle {
     /// # Errors
     /// It must wait; the error says how long.
     pub fn check(&self, address: IpAddr, now: DateTime<Utc>) -> Result<(), RetryAfter> {
-        let Some(failures) = self.lock().get(&address).copied() else {
+        let Some(failures) = self.lock().get(&key(address)).copied() else {
             return Ok(());
         };
-        let allowed = failures.next_allowed();
-        if failures.forgotten(now) || now >= allowed {
-            return Ok(());
-        }
-        let wait = allowed - now;
-        Err(RetryAfter {
-            seconds: (wait.num_milliseconds() + 999) / 1000,
-        })
+        wait(failures, now)
     }
 
-    /// A wrong user name or password from `address`.
+    /// Like [`Self::check`], and when allowed, a password check begins:
+    /// it counts as a failure until [`Self::record_failure`],
+    /// [`Self::record_success`] or [`Self::release`] ends it.
+    ///
+    /// # Errors
+    /// It must wait; the error says how long.
+    pub fn begin(&self, address: IpAddr, now: DateTime<Utc>) -> Result<(), RetryAfter> {
+        let mut failures = self.lock();
+        let entry = entry(&mut failures, key(address), now);
+        wait(*entry, now)?;
+        entry.pending = entry.pending.saturating_add(1);
+        entry.last = now;
+        Ok(())
+    }
+
+    /// A wrong user name or password from `address` (ending a check
+    /// begun, if any).
     pub fn record_failure(&self, address: IpAddr, now: DateTime<Utc>) {
         let mut failures = self.lock();
-        if failures.len() > PRUNE_ABOVE {
-            failures.retain(|_, entry| !entry.forgotten(now));
-        }
-        let entry = failures.entry(address).or_insert(Failures {
-            count: 0,
-            last: now,
-        });
-        if entry.forgotten(now) {
-            entry.count = 0;
-        }
+        let entry = entry(&mut failures, key(address), now);
+        entry.pending = entry.pending.saturating_sub(1);
         entry.count = entry.count.saturating_add(1);
         entry.last = now;
     }
 
     /// A successful login from `address` clears its failures.
     pub fn record_success(&self, address: IpAddr) {
-        self.lock().remove(&address);
+        self.lock().remove(&key(address));
+    }
+
+    /// A check begun from `address` ended without a verdict on the
+    /// password (a disabled user, a failing database).
+    pub fn release(&self, address: IpAddr) {
+        if let Some(entry) = self.lock().get_mut(&key(address)) {
+            entry.pending = entry.pending.saturating_sub(1);
+        }
+    }
+}
+
+/// The entry of `key`, made or restarted when forgotten (pruning the
+/// forgotten ones when there are many).
+fn entry(
+    failures: &mut HashMap<IpAddr, Failures>,
+    key: IpAddr,
+    now: DateTime<Utc>,
+) -> &mut Failures {
+    if failures.len() > PRUNE_ABOVE {
+        failures.retain(|_, entry| !entry.forgotten(now) || entry.pending > 0);
+    }
+    let entry = failures.entry(key).or_insert(Failures {
+        count: 0,
+        pending: 0,
+        last: now,
+    });
+    if entry.forgotten(now) {
+        *entry = Failures {
+            count: 0,
+            pending: 0,
+            last: now,
+        };
+    }
+    entry
+}
+
+/// `Ok` when `failures` allow an attempt at `now`, else the wait.
+fn wait(failures: Failures, now: DateTime<Utc>) -> Result<(), RetryAfter> {
+    let allowed = failures.next_allowed();
+    if failures.forgotten(now) || now >= allowed {
+        return Ok(());
+    }
+    let wait = allowed - now;
+    Err(RetryAfter {
+        seconds: (wait.num_milliseconds() + 999) / 1000,
+    })
+}
+
+/// The address failures count under: IPv4 as it is, IPv6 by its /64.
+fn key(address: IpAddr) -> IpAddr {
+    match address.to_canonical() {
+        IpAddr::V6(address) => {
+            let network = u128::from(address) & !u128::from(u64::MAX);
+            IpAddr::V6(network.into())
+        }
+        v4 @ IpAddr::V4(_) => v4,
     }
 }
 
@@ -170,5 +235,37 @@ mod tests {
             Ok(()),
             "the count started over"
         );
+    }
+
+    #[test]
+    fn checks_in_progress_count() {
+        let throttle = LoginThrottle::new();
+        let now = Utc::now();
+        for _ in 0..3 {
+            assert_eq!(throttle.begin(address(), now), Ok(()), "free attempts");
+        }
+        assert_eq!(
+            throttle.begin(address(), now),
+            Err(RetryAfter { seconds: 1 }),
+            "a fourth at the same time waits"
+        );
+        throttle.release(address());
+        throttle.release(address());
+        throttle.release(address());
+        assert_eq!(throttle.begin(address(), now), Ok(()), "ended checks free");
+    }
+
+    #[test]
+    fn ipv6_counts_by_its_64() {
+        let throttle = LoginThrottle::new();
+        let now = Utc::now();
+        let one: IpAddr = "2001:db8:1:2::1".parse().expect("an address");
+        let other: IpAddr = "2001:db8:1:2:ffff::9".parse().expect("an address");
+        let elsewhere: IpAddr = "2001:db8:1:3::1".parse().expect("an address");
+        for _ in 0..3 {
+            throttle.record_failure(one, now);
+        }
+        assert!(throttle.check(other, now).is_err(), "the same /64");
+        assert_eq!(throttle.check(elsewhere, now), Ok(()), "another /64");
     }
 }

@@ -84,6 +84,8 @@ mod card_picture;
 #[cfg(feature = "ssr")]
 mod card_section;
 #[cfg(feature = "ssr")]
+mod client_host;
+#[cfg(feature = "ssr")]
 mod config_form;
 #[cfg(feature = "ssr")]
 mod dashboard_nav;
@@ -176,6 +178,8 @@ mod page_error;
 #[cfg(feature = "ssr")]
 mod page_etag;
 #[cfg(feature = "ssr")]
+mod page_guard;
+#[cfg(feature = "ssr")]
 mod page_shell;
 #[cfg(feature = "ssr")]
 mod pager;
@@ -261,6 +265,8 @@ mod hydrate;
 pub use api_extensions::keep_api_extensions;
 #[cfg(feature = "ssr")]
 pub use base_path::BasePath;
+#[cfg(feature = "ssr")]
+pub use client_host::ClientHost;
 #[cfg(feature = "ssr")]
 pub use https_request::HttpsRequest;
 #[cfg(feature = "ssr")]

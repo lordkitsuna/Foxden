@@ -33,7 +33,7 @@ The user chose the guest token behind one gate (2026-12-12).
     or an administrator revokes it.
   - A pass (a guest's token, also 128 random bits) ends with its link,
     when its guest leaves the group or is dropped after the disconnect
-    grace, or after 2 minutes if the guest never joins.
+    grace, or after 10 minutes if the guest never joins.
   - The guest count covers the passes held now, so a guest who leaves
     frees a place. Nothing is stored in the database: links last no
     longer than their group, which lives in memory.

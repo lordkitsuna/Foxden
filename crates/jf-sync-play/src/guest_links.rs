@@ -15,7 +15,7 @@ use crate::GroupId;
 use crate::SessionId;
 
 /// How long a pass waits for its guest to join the group.
-pub const JOIN_WINDOW: TimeDelta = TimeDelta::minutes(2);
+pub const JOIN_WINDOW: TimeDelta = TimeDelta::minutes(10);
 
 /// What the creator chose for a link.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -38,9 +38,12 @@ pub fn app(state: AppState, web_dir: &Path) -> Router {
         // Inside the client origin, which it reads; any path (Jellyfin's
         // `WebSocketHandlerMiddleware`).
         .layer(middleware::from_fn_with_state(
-            state,
+            state.clone(),
             jf_api::handle_web_socket,
         ))
+        // Inside the client origin, which it reads; before anything else
+        // answers (Jellyfin's `IPBasedAccessValidationMiddleware`).
+        .layer(middleware::from_fn_with_state(state, jf_api::remote_access))
         .layer(middleware::from_fn_with_state(
             shell.clone(),
             client_origin_layer::resolve_client_origin,

@@ -408,7 +408,9 @@ Sources: `UserController.AuthenticateUserByName`,
   with `429`, `Retry-After: <seconds>` and a text/plain message. Failures
   are wrong names or passwords (also the current-password check of a
   password change); a success clears the address, 15 quiet minutes forget
-  it. Lockout (`LoginAttemptsBeforeLockout`) never disables an
+  it. A check in progress counts as a failure until it ends, so parallel
+  attempts wait as if made one after another; IPv6 addresses count by
+  their /64 (security review, 2026-12-13). Lockout (`LoginAttemptsBeforeLockout`) never disables an
   administrator; the count still rises and a warning is logged. An unknown
   name costs a password check against a fixed hash, so timing does not
   reveal which names exist.

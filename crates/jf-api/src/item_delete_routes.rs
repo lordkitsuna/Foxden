@@ -9,6 +9,9 @@ use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Response;
 use axum::routing;
+use jf_core::Item;
+use jf_core::ItemKind;
+use jf_core::PermissionKind;
 use jf_db::UserDetails;
 use uuid::Uuid;
 
@@ -58,7 +61,7 @@ async fn delete_item(
     let item = item_list::item_or_root(&state, user.as_ref(), item_id)
         .await?
         .ok_or(ApiError::Status(StatusCode::NOT_FOUND))?;
-    if !item_access::can_delete(&item, user.as_ref()) {
+    if !may_delete(&state, &item, user.as_ref()).await? {
         return Ok(refused());
     }
     item_deletion::delete_item(&state, &item).await?;
@@ -93,12 +96,29 @@ async fn delete_items(
         let Some(item) = item else {
             return Err(ApiError::Status(StatusCode::NOT_FOUND));
         };
-        if !item_access::can_delete(&item, user.as_ref()) {
+        if !may_delete(&state, &item, user.as_ref()).await? {
             return Ok(refused());
         }
         item_deletion::delete_item(&state, &item).await?;
     }
     Ok(StatusCode::NO_CONTENT.into_response())
+}
+
+/// `CanDelete(user)`: a playlist only by its owner or an administrator
+/// (`Playlist.CanDelete`), anything else as `item_access::can_delete`.
+async fn may_delete(
+    state: &AppState,
+    item: &Item,
+    user: Option<&UserDetails>,
+) -> Result<bool, ApiError> {
+    let Some(user) = user.filter(|_| item.kind == ItemKind::Playlist) else {
+        return Ok(item_access::can_delete(item, user));
+    };
+    if user.has_permission(PermissionKind::IsAdministrator) {
+        return Ok(true);
+    }
+    let access = state.database.playlist_access().get(item.id).await?;
+    Ok(access.is_some_and(|access| access.owner_user_id == user.id))
 }
 
 /// The calling user, if the token has one that still exists.

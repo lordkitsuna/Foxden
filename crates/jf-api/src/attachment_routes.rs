@@ -88,14 +88,34 @@ async fn attachment(
     let content_type = attachment
         .mime_type
         .as_deref()
-        .filter(|mime| !mime.trim().is_empty())
+        .filter(|mime| !mime.trim().is_empty() && !is_active_content(mime))
         .unwrap_or("application/octet-stream");
     let body = Body::from_stream(tokio_util::io::ReaderStream::new(file));
     let mut response = Response::new(body);
     let value = HeaderValue::from_str(content_type)
         .map_err(|error| ApiError::Internal(error.to_string()))?;
-    response.headers_mut().insert(header::CONTENT_TYPE, value);
+    let headers = response.headers_mut();
+    headers.insert(header::CONTENT_TYPE, value);
+    // The media file names the type: never let a browser run it as a
+    // page of the server's origin.
+    headers.insert(
+        header::X_CONTENT_TYPE_OPTIONS,
+        HeaderValue::from_static("nosniff"),
+    );
+    headers.insert(
+        header::CONTENT_SECURITY_POLICY,
+        HeaderValue::from_static("sandbox"),
+    );
     Ok(response)
+}
+
+/// A type a browser would render as a document or run (HTML, XML, SVG,
+/// scripts): sent as plain bytes instead.
+fn is_active_content(mime: &str) -> bool {
+    let mime = mime.to_ascii_lowercase();
+    ["html", "xml", "svg", "javascript", "ecmascript", "pdf"]
+        .iter()
+        .any(|kind| mime.contains(kind))
 }
 
 /// Where `attachment` of `source` is on disk (named after its file name's
@@ -136,4 +156,19 @@ async fn extracted_file(
 
 fn not_found() -> ApiError {
     ApiError::Exception(StatusCode::NOT_FOUND)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn documents_and_scripts_are_not_served_as_such() {
+        assert!(is_active_content("text/html"), "a page");
+        assert!(is_active_content("Image/SVG+XML"), "svg");
+        assert!(is_active_content("application/javascript"), "a script");
+        assert!(!is_active_content("font/ttf"), "a font");
+        assert!(!is_active_content("application/vnd.ms-opentype"), "a font");
+        assert!(!is_active_content("image/jpeg"), "a cover");
+    }
 }
