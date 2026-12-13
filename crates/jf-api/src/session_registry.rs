@@ -130,7 +130,8 @@ pub fn default_capabilities() -> ClientCapabilitiesDto {
 }
 
 /// `SessionInfo.ContainsUser`: the primary or an additional user.
-fn contains_user(session: &SessionInfoDto, user_id: JfGuid) -> bool {
+#[must_use]
+pub fn contains_user(session: &SessionInfoDto, user_id: JfGuid) -> bool {
     session.user_id == user_id
         || session
             .additional_users

@@ -38,6 +38,7 @@ use crate::RequiresElevation;
 use crate::SessionCaller;
 use crate::SessionError;
 use crate::SessionFilter;
+use crate::remote_control;
 use crate::session_activity;
 use crate::session_events;
 use crate::session_registry;
@@ -281,9 +282,11 @@ async fn logout(
 }
 
 /// `POST /Sessions/{sessionId}/User/{userId}`: adds a user to a session
-/// (unknown session 404, its primary user 400, unknown user 404).
+/// (unknown session 404, its primary user 400, unknown user 404). Only
+/// administrators (stricter than Jellyfin: the added user's playback is
+/// then recorded from a device they may not hold).
 async fn add_user(
-    _: Authorized<DefaultPolicy>,
+    _: Authorized<RequiresElevation>,
     State(state): State<AppState>,
     Path((session_id, user_id)): Path<(String, String)>,
 ) -> Result<Response, ApiError> {
@@ -297,13 +300,23 @@ async fn add_user(
     Ok(no_content())
 }
 
-/// `DELETE /Sessions/{sessionId}/User/{userId}`.
+/// `DELETE /Sessions/{sessionId}/User/{userId}`: by an administrator, the
+/// session's primary user or the removed user (403 otherwise; stricter
+/// than Jellyfin).
 async fn remove_user(
-    _: Authorized<DefaultPolicy>,
+    authorized: Authorized<DefaultPolicy>,
     State(state): State<AppState>,
     Path((session_id, user_id)): Path<(String, String)>,
 ) -> Result<Response, ApiError> {
     let user_id: Uuid = user_checks::route_guid("userId", &user_id)?;
+    let principal = &authorized.auth.info;
+    let caller = user_checks::principal_user_id(principal);
+    let target = remote_control::target(&state, &session_id)?;
+    let allowed = user_checks::is_admin(principal)
+        || (!caller.is_nil() && (caller == user_id || target.user_id == JfGuid::from(caller)));
+    if !allowed {
+        return Err(ApiError::Exception(StatusCode::FORBIDDEN));
+    }
     state
         .sessions
         .remove_user(&session_id, user_id)

@@ -21,7 +21,7 @@ pub fn publish(state: &AppState, event: SessionEvent) {
 }
 
 /// Ends a device's sessions (`Logout`, a revoked token or device), with
-/// `SessionEnded` when one ended.
+/// `SessionEnded` when one ended, and closes their sockets.
 pub fn end_device_sessions(state: &AppState, device_id: &str) {
     let ended = state.sessions.end_device_sessions(device_id);
     if ended.is_empty() {
@@ -29,6 +29,9 @@ pub fn end_device_sessions(state: &AppState, device_id: &str) {
     }
     publish(state, SessionEvent::Ended);
     for session in &ended {
+        state
+            .session_sockets
+            .close_session(session.id.as_deref().unwrap_or_default());
         let member = jf_sync_play::SessionId::new(session.id.as_deref().unwrap_or_default());
         state
             .sync_play

@@ -35,7 +35,7 @@ async fn member(f: &Fixture, name: &str, token: &'static str) -> Member {
         .to_owned();
     let (outgoing, received) = mpsc::unbounded_channel();
     f.session_sockets
-        .attach(&f.sessions, &session, outgoing)
+        .attach(&f.sessions, &session, None, outgoing)
         .expect("the session exists");
     Member { token, received }
 }

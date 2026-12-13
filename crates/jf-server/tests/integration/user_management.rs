@@ -460,6 +460,31 @@ async fn passwords(pool: PgPool) {
         "the obsolete login by id"
     );
 
+    // Stricter than Jellyfin: a user resets their own password only with
+    // the current one.
+    assert_eq!(
+        status(
+            &fixture,
+            "POST",
+            "/Users/Password",
+            Some("erin-a"),
+            Some(json!({"ResetPassword": true}))
+        )
+        .await,
+        StatusCode::FORBIDDEN
+    );
+    let other_admin = format!("/Users/{}/Password", fixture.admin);
+    assert_eq!(
+        status(
+            &fixture,
+            "POST",
+            &other_admin,
+            Some("erin-a"),
+            Some(json!({"NewPw": "x"}))
+        )
+        .await,
+        StatusCode::FORBIDDEN
+    );
     // An administrator resets another user's password without the current one.
     let other = format!("/Users/Password?userId={}", fixture.erin);
     assert_eq!(
@@ -485,17 +510,10 @@ async fn passwords(pool: PgPool) {
     )
     .await;
     assert_eq!(erin["HasPassword"], false);
-    let other_admin = format!("/Users/{}/Password", fixture.admin);
     assert_eq!(
-        status(
-            &fixture,
-            "POST",
-            &other_admin,
-            Some("erin-a"),
-            Some(json!({"NewPw": "x"}))
-        )
-        .await,
-        StatusCode::FORBIDDEN
+        status(&fixture, "GET", "/Users/Me", Some("erin-a"), None).await,
+        StatusCode::UNAUTHORIZED,
+        "a reset logs the user out too"
     );
     assert_eq!(
         status(
@@ -552,7 +570,7 @@ async fn passwords(pool: PgPool) {
             &fixture,
             "POST",
             &format!("/Users/{}/EasyPassword", fixture.erin),
-            Some("erin-a"),
+            Some("Admin-a"),
             Some(json!({}))
         )
         .await,

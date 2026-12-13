@@ -311,17 +311,23 @@ async fn updates(pool: PgPool) {
     let (code, text) = common::post(&f, "admin-token", &format!("/Playlists/{mix}"), &update).await;
     assert_eq!(code, StatusCode::NO_CONTENT, "{text}");
     assert_eq!(stored(&f, &mix).await.names.name, "Renamed");
-    let dto = json_ok(&f, "erin-token", &format!("/Playlists/{mix}")).await;
+    let dto = json_ok(&f, "admin-token", &format!("/Playlists/{mix}")).await;
     let expected = json!({
         "OpenAccess": true,
         "Shares": [{"UserId": erin, "CanEdit": true}],
         "ItemIds": [id(&music.songs[1])]
     });
     assert_eq!(dto, expected, "items replaced; unknown users dropped");
+    let dto = json_ok(&f, "erin-token", &format!("/Playlists/{mix}")).await;
+    assert_eq!(
+        dto["ItemIds"],
+        json!([]),
+        "erin may not see the music library's songs"
+    );
     let keep = json!({"IsPublic": false});
     let (code, _) = common::post(&f, "erin-token", &format!("/Playlists/{mix}"), &keep).await;
     assert_eq!(code, StatusCode::NO_CONTENT, "an editor may update");
-    let dto = json_ok(&f, "erin-token", &format!("/Playlists/{mix}")).await;
+    let dto = json_ok(&f, "admin-token", &format!("/Playlists/{mix}")).await;
     assert_eq!(
         (&dto["OpenAccess"], &dto["ItemIds"]),
         (&json!(false), &json!([id(&music.songs[1])]))

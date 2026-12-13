@@ -298,6 +298,18 @@ async fn routes_without_a_remux(pool: PgPool) {
             None,
             StatusCode::UNAUTHORIZED,
         ),
+        (
+            "DELETE",
+            "/Videos/ActiveEncodings?deviceId=d&playSessionId=p".to_owned(),
+            Some("erin-token"),
+            StatusCode::FORBIDDEN,
+        ),
+        (
+            "DELETE",
+            "/Videos/ActiveEncodings?deviceId=ERIN-DEV&playSessionId=p".to_owned(),
+            Some("erin-token"),
+            StatusCode::NO_CONTENT,
+        ),
     ];
     for (method, uri, token, status) in cases {
         let answer = call(&f, method, &uri, token).await;

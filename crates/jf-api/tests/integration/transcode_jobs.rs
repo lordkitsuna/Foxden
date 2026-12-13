@@ -51,7 +51,7 @@ async fn start(
             kind: TranscodingJobKind::Hls,
             path: playlist,
             play_session_id: Some(session.to_owned()),
-            device_id: Some("device".to_owned()),
+            device_id: Some("admin-dev".to_owned()),
             live_stream_id: None,
         },
         command: FfmpegCommand {
@@ -95,7 +95,7 @@ async fn reports_and_stops_reach_the_jobs(pool: PgPool) {
     assert_eq!(status, StatusCode::NO_CONTENT);
     assert!(f.transcodes.job_for_session("one").is_some());
 
-    let stop = "/Videos/ActiveEncodings?deviceId=elsewhere&playSessionId=one";
+    let stop = "/Videos/ActiveEncodings?deviceId=ADMIN-DEV&playSessionId=one";
     let (status, _) = common::send(&f, Method::DELETE, "admin-token", stop, None).await;
     assert_eq!(status, StatusCode::NO_CONTENT);
     assert!(first.has_exited(), "killed before the answer");

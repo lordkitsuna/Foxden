@@ -191,10 +191,17 @@ async fn listing_sessions(pool: PgPool) {
         "no session supports remote control yet"
     );
 
-    // An additional user sees the session too.
+    // Only administrators add users to a session (stricter than
+    // Jellyfin); an additional user sees the session too.
     let add = format!("/Sessions/{erin_id}/User/{}", fixture.kim);
     assert_eq!(
         send(&fixture, "POST", &add, &erin, None).await.status(),
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        send(&fixture, "POST", &add, "admin-token", None)
+            .await
+            .status(),
         StatusCode::NO_CONTENT
     );
     let kim_view = ids(&json(send(&fixture, "GET", "/Sessions", &kim, None).await).await);
@@ -204,30 +211,74 @@ async fn listing_sessions(pool: PgPool) {
     );
     let erin_view = json(send(&fixture, "GET", "/Sessions", &erin, None).await).await;
     assert_eq!(erin_view[0]["AdditionalUsers"][0]["UserName"], "kim");
+    // The session's user or the added user may take the added user out;
+    // someone else may not.
+    let erin_user = erin_session["UserId"].as_str().expect("user id");
+    let take_erin = format!("/Sessions/{erin_id}/User/{erin_user}");
     assert_eq!(
-        send(&fixture, "DELETE", &add, &erin, None).await.status(),
-        StatusCode::NO_CONTENT
+        send(&fixture, "DELETE", &take_erin, &kim, None)
+            .await
+            .status(),
+        StatusCode::FORBIDDEN,
+        "erin's session, and erin is the one named"
+    );
+    assert_eq!(
+        send(&fixture, "DELETE", &add, &kim, None).await.status(),
+        StatusCode::NO_CONTENT,
+        "kim leaves"
     );
     assert!(
         !ids(&json(send(&fixture, "GET", "/Sessions", &kim, None).await).await).contains(&erin_id)
     );
+    send(&fixture, "POST", &add, "admin-token", None).await;
+    assert_eq!(
+        send(&fixture, "DELETE", &add, &erin, None).await.status(),
+        StatusCode::NO_CONTENT,
+        "erin takes kim out"
+    );
 
-    let erin_user = erin_session["UserId"].as_str().expect("user id");
     let primary = format!("/Sessions/{erin_id}/User/{erin_user}");
     assert_eq!(
-        send(&fixture, "POST", &primary, &erin, None).await.status(),
+        send(&fixture, "POST", &primary, "admin-token", None)
+            .await
+            .status(),
         StatusCode::BAD_REQUEST
     );
     let missing = format!("/Sessions/nope/User/{}", fixture.kim);
     assert_eq!(
-        send(&fixture, "POST", &missing, &erin, None).await.status(),
+        send(&fixture, "POST", &missing, "admin-token", None)
+            .await
+            .status(),
         StatusCode::NOT_FOUND
     );
     let nobody = format!("/Sessions/{erin_id}/User/{}", Uuid::new_v4());
     assert_eq!(
-        send(&fixture, "POST", &nobody, &erin, None).await.status(),
+        send(&fixture, "POST", &nobody, "admin-token", None)
+            .await
+            .status(),
         StatusCode::NOT_FOUND,
         "an unknown user is a 404 (Jellyfin: 500; M1 review, J)"
+    );
+
+    // Remote control and "now viewing" only of the caller's own sessions
+    // (stricter than Jellyfin), administrators any.
+    let message = json!({"Text": "Hello"});
+    for (session, token, expected) in [
+        (&kim_id, erin.as_str(), StatusCode::FORBIDDEN),
+        (&erin_id, erin.as_str(), StatusCode::NO_CONTENT),
+        (&kim_id, "admin-token", StatusCode::NO_CONTENT),
+    ] {
+        let uri = format!("/Sessions/{session}/Message");
+        let answer = send(&fixture, "POST", &uri, token, Some(message.clone())).await;
+        assert_eq!(answer.status(), expected, "{uri} by {token}");
+    }
+    let viewing = format!(
+        "/Sessions/Viewing?sessionId={kim_id}&itemId={}",
+        Uuid::new_v4()
+    );
+    assert_eq!(
+        send(&fixture, "POST", &viewing, &erin, None).await.status(),
+        StatusCode::FORBIDDEN
     );
 }
 

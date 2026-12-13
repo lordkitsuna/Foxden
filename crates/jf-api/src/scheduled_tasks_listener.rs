@@ -1,8 +1,8 @@
 //! `ScheduledTasksListener`: Jellyfin's `ScheduledTasksWebSocketListener`.
-//! A socket subscribes with `ScheduledTasksInfoStart` (any authenticated
-//! caller, as in Jellyfin) and gets `ScheduledTasksInfo` (the visible
-//! tasks' `TaskInfo`, by name, the empty `MessageId`) when a task starts
-//! or ends, and on its progress when due.
+//! A socket subscribes with `ScheduledTasksInfoStart` (an administrator's
+//! or an API key's; Jellyfin lets any user in) and gets
+//! `ScheduledTasksInfo` (the visible tasks' `TaskInfo`, by name, the empty
+//! `MessageId`) when a task starts or ends, and on its progress when due.
 
 use jf_model::JfGuid;
 use jf_model::generated::enums::SessionMessageType;

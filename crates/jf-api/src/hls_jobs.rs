@@ -54,8 +54,9 @@ pub enum VideoOutput {
 }
 
 impl HlsJobKey {
-    /// `KillTranscodingJobs`' match: the play session when one is named,
-    /// else the device (both ignoring case; absent matches absent).
+    /// `KillTranscodingJobs`' match: the play session when one is named
+    /// (and not one started for another device), else the device (both
+    /// ignoring case; absent matches absent).
     fn stopped_by(&self, device_id: Option<&str>, play_session_id: Option<&str>) -> bool {
         let same = |ours: Option<&str>, theirs: Option<&str>| match (ours, theirs) {
             (Some(ours), Some(theirs)) => ours.eq_ignore_ascii_case(theirs),
@@ -63,7 +64,13 @@ impl HlsJobKey {
             _ => false,
         };
         match play_session_id.filter(|id| !id.trim().is_empty()) {
-            Some(session) => same(self.play_session_id.as_deref(), Some(session)),
+            Some(session) => {
+                same(self.play_session_id.as_deref(), Some(session))
+                    && self.device_id.as_deref().is_none_or(|ours| {
+                        ours.trim().is_empty()
+                            || device_id.is_some_and(|theirs| ours.eq_ignore_ascii_case(theirs))
+                    })
+            }
             None => same(self.device_id.as_deref(), device_id),
         }
     }
@@ -243,7 +250,9 @@ mod tests {
         jobs.remove(&key("c", 1));
         assert_eq!(jobs.len(), 1, "removed");
         jobs.stop(Some("other"), Some("A"));
-        assert!(jobs.is_empty(), "the session, ignoring case and device");
+        assert_eq!(jobs.len(), 1, "not from another device");
+        jobs.stop(Some("D"), Some("A"));
+        assert!(jobs.is_empty(), "the session, ignoring case");
         let _again = jobs.slot(&key("a", 1), start + IDLE_LIMIT);
         jobs.stop(Some("D"), None);
         assert!(jobs.is_empty(), "the device without a session");

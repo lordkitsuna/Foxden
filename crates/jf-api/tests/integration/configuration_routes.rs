@@ -15,8 +15,10 @@ fn json_of(body: &str) -> Value {
 #[jf_test_database::test]
 async fn the_server_configuration_is_replaced_whole(pool: PgPool) {
     let f = common::fixture(pool).await;
-    let (status, body) = common::get(&f, "erin-token", "/System/Configuration").await;
-    assert_eq!(status, StatusCode::OK, "any user reads it");
+    let (status, _) = common::get(&f, "erin-token", "/System/Configuration").await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "administrators read it");
+    let (status, body) = common::get(&f, "admin-token", "/System/Configuration").await;
+    assert_eq!(status, StatusCode::OK);
     assert_eq!(json_of(&body)["LogFileRetentionDays"], 3);
     let (status, _) = common::post(&f, "erin-token", "/System/Configuration", &json!({})).await;
     assert_eq!(status, StatusCode::FORBIDDEN, "administrators write it");
@@ -59,6 +61,18 @@ async fn named_configurations(pool: PgPool) {
     assert_eq!(encoding["H264Crf"], 23, "{encoding}");
     assert_eq!(encoding["DownMixStereoAlgorithm"], "Dave750", "ADR 0011");
     assert_eq!(encoding["HardwareDecodingCodecs"], json!(["h264", "vc1"]));
+    assert_eq!(encoding["EncoderAppPathDisplay"], Value::Null, "no paths");
+    assert_eq!(encoding["TranscodingTempPath"], Value::Null);
+    for (key, status) in [
+        ("branding", StatusCode::OK),
+        ("network", StatusCode::FORBIDDEN),
+        ("livetv", StatusCode::FORBIDDEN),
+        ("nothing", StatusCode::NOT_FOUND),
+    ] {
+        let uri = format!("/System/Configuration/{key}");
+        let (answer, _) = common::get(&f, "erin-token", &uri).await;
+        assert_eq!(answer, status, "{key}, as a user");
+    }
 
     let crf = json!({"H264Crf": 20});
     let (status, body) =

@@ -72,7 +72,7 @@ fn probe(bytes: &[u8], folder: &Path, name: &str) -> String {
 fn video_query(f: &Fixture, session: &str) -> String {
     let source = f.heat.id.as_uuid().simple();
     format!(
-        "MediaSourceId={source}&DeviceId=d&PlaySessionId={session}&VideoCodec=h264&AudioCodec=aac&VideoBitrate=1500000&MaxAudioChannels=2"
+        "MediaSourceId={source}&DeviceId=admin-dev&PlaySessionId={session}&VideoCodec=h264&AudioCodec=aac&VideoBitrate=1500000&MaxAudioChannels=2"
     )
 }
 

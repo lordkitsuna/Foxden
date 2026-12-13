@@ -408,14 +408,22 @@ impl TranscodeManager {
     }
 
     /// `KillTranscodingJobs`: stops the jobs of `play_session_id` (when
-    /// given) or else of `device_id`.
+    /// given) or else of `device_id`. A play session's jobs started for
+    /// another device are left alone (stricter than Jellyfin, so another
+    /// device cannot stop them).
     pub async fn kill_jobs(&self, device_id: &str, play_session_id: Option<&str>, files: JobFiles) {
         let session = play_session_id.filter(|id| !id.trim().is_empty());
         let jobs: Vec<Arc<TranscodingJob>> = self
             .jobs()
             .iter()
             .filter(|job| match session {
-                Some(session) => same_text(job.identity.play_session_id.as_deref(), session),
+                Some(session) => {
+                    same_text(job.identity.play_session_id.as_deref(), session)
+                        && job.identity.device_id.as_deref().is_none_or(|job_device| {
+                            job_device.trim().is_empty()
+                                || job_device.eq_ignore_ascii_case(device_id)
+                        })
+                }
                 None => same_text(job.identity.device_id.as_deref(), device_id),
             })
             .cloned()

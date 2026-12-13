@@ -36,7 +36,7 @@ async fn admin_session(f: &Fixture) -> (String, UnboundedReceiver<Outgoing>) {
     let session = list[0]["Id"].as_str().expect("session id").to_owned();
     let (outgoing, received) = mpsc::unbounded_channel();
     f.session_sockets
-        .attach(&f.sessions, &session, outgoing)
+        .attach(&f.sessions, &session, None, outgoing)
         .expect("the session exists");
     (session, received)
 }

@@ -199,9 +199,11 @@ fn invalid_segment(negotiation: &Negotiation) -> Result<Response, ApiError> {
 }
 
 /// `StopEncodingProcess`: closes the play session's (or the device's)
-/// open remuxes and kills its ffmpeg jobs, deleting their files.
+/// open remuxes and kills its ffmpeg jobs, deleting their files. Only
+/// administrators may name another device than the caller's (403;
+/// stricter than Jellyfin).
 async fn stop_encoding(
-    _authorized: Authorized<DefaultPolicy>,
+    authorized: Authorized<DefaultPolicy>,
     State(state): State<AppState>,
     params: QueryParams,
 ) -> Result<Response, ApiError> {
@@ -216,6 +218,15 @@ async fn stop_encoding(
     }
     let device_id = params.get("deviceId");
     let play_session_id = params.get("playSessionId");
+    let principal = &authorized.auth.info;
+    let own_device = principal
+        .device_id
+        .as_deref()
+        .zip(device_id)
+        .is_some_and(|(own, named)| own.eq_ignore_ascii_case(named));
+    if !own_device && !user_checks::is_admin(principal) {
+        return Err(ApiError::Exception(StatusCode::FORBIDDEN));
+    }
     state.hls_jobs.stop(device_id, play_session_id);
     state
         .transcodes

@@ -2,9 +2,13 @@
 //! `SendPlaystateCommand`, `SendGeneralCommand`, `SendMessageCommand`),
 //! sent to the session's open WebSocket that received data last
 //! (`WebSocketController.SendMessage`); a session without one gets
-//! nothing. The target is found by id (404 otherwise); `AssertCanControl`
-//! checks nothing more.
+//! nothing. The target is found by id (404 otherwise), then
+//! `check_control` decides whether the caller may control it (Jellyfin's
+//! `AssertCanControl` checks nothing).
 
+use axum::http::StatusCode;
+use jf_auth::AuthorizationInfo;
+use jf_core::PermissionKind;
 use jf_model::JfGuid;
 use jf_model::generated::enums::GeneralCommandType;
 use jf_model::generated::enums::SessionMessageType;
@@ -18,6 +22,8 @@ use serde::Serialize;
 
 use crate::ApiError;
 use crate::AppState;
+use crate::session_registry;
+use crate::user_checks;
 use crate::web_socket_connection;
 
 /// `SendPlaystateCommand`: from `controlling` (the caller's session, if
@@ -102,7 +108,52 @@ pub fn target(state: &AppState, session_id: &str) -> Result<SessionInfoDto, ApiE
     state
         .sessions
         .get(session_id)
-        .ok_or(ApiError::Exception(axum::http::StatusCode::NOT_FOUND))
+        .ok_or(ApiError::Exception(StatusCode::NOT_FOUND))
+}
+
+/// Whether the caller may send commands to `target` (stricter than
+/// Jellyfin, as `GET /Sessions?controllableByUserId=` lists them):
+/// administrators and API keys any session; other users a session they
+/// are in, one without a user with `EnableSharedDeviceControl`, and
+/// another user's with `EnableRemoteControlOfOtherUsers`, each only on a
+/// device they may use.
+///
+/// # Errors
+/// The caller may not control `target` (403); the user lookup fails.
+pub async fn check_control(
+    state: &AppState,
+    principal: &AuthorizationInfo,
+    target: &SessionInfoDto,
+) -> Result<(), ApiError> {
+    let forbidden = ApiError::Exception(StatusCode::FORBIDDEN);
+    if principal.is_guest {
+        return Err(forbidden);
+    }
+    if user_checks::is_admin(principal) {
+        return Ok(());
+    }
+    let caller_id = user_checks::principal_user_id(principal);
+    if caller_id.is_nil() {
+        return Err(forbidden);
+    }
+    let Some(user) = user_checks::find_user(state, caller_id).await? else {
+        return Err(forbidden);
+    };
+    let allowed = if target.user_id.is_nil() {
+        user.has_permission(PermissionKind::EnableSharedDeviceControl)
+    } else {
+        session_registry::contains_user(target, JfGuid::from(caller_id))
+            || user.has_permission(PermissionKind::EnableRemoteControlOfOtherUsers)
+    };
+    let device_allowed = target
+        .device_id
+        .as_deref()
+        .is_none_or(|id| id.trim().is_empty() || user_checks::can_access_device(state, &user, id));
+    if allowed && device_allowed {
+        Ok(())
+    } else {
+        Err(forbidden)
+    }
 }
 
 /// Sends `message` to the session's latest socket, if it has one.

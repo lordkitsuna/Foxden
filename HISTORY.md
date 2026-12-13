@@ -6373,3 +6373,32 @@ was checked against the code (and Jellyfin's source) before fixing:
 - Guest-link addresses use the host a trusted proxy forwarded
   (`jf_web::ClientHost`).
 - A guest pass now waits 10 minutes for its guest to join (was 2).
+
+## Tightening what Jellyfin leaves open
+
+The user asked to tighten every item the whole-server review left at
+Jellyfin's level. Each is stricter than Jellyfin with the same API:
+- Remote control (play, playstate, commands, messages, browse) needs
+  the caller to be in the target session, `EnableSharedDeviceControl`
+  for a session without a user, or `EnableRemoteControlOfOtherUsers`
+  for another user's, on a device they may use
+  (`remote_control::check_control`; administrators and API keys any).
+- `POST /Sessions/{id}/User/{userId}` is for administrators; removing
+  an added user is for administrators, the session's user or the added
+  user.
+- `DELETE /Videos/ActiveEncodings` names the caller's own device unless
+  an administrator calls; a play session's jobs are stopped only from
+  the device they were started for (jf-media `kill_jobs`, `HlsJobs`).
+- `GET /System/Configuration` is for administrators. Named
+  configurations other than `branding` and `encoding` too; users get
+  `encoding` without its paths and devices (jellyfin-web's video player
+  reads it for the fallback font).
+- `ScheduledTasksInfoStart` is ignored from sockets of non-administrators.
+- `POST /Sessions/Viewing` names only a session the caller is in, and
+  only an item they may see.
+- `GET /Playlists/{id}` leaves out entries the caller may not see.
+- `ResetPassword` needs the current password as a change does, and logs
+  the user's other devices out.
+- A session ending (logout, revoked token or device, password change,
+  disabled or deleted user) closes its sockets; a revoked API key closes
+  the sockets it opened.

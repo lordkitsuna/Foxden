@@ -517,6 +517,48 @@ async fn a_restart_is_announced_and_closes_the_socket(pool: PgPool) {
     );
 }
 
+/// Waits for the server to close `socket`.
+async fn assert_closed(socket: &mut Socket, why: &str) {
+    loop {
+        let next = tokio::time::timeout(Duration::from_secs(5), socket.next())
+            .await
+            .unwrap_or_else(|_| panic!("{why} closes in time"));
+        if let None | Some(Ok(Message::Close(_)) | Err(_)) = next {
+            return;
+        }
+    }
+}
+
+#[jf_test_database::test]
+async fn revoked_tokens_close_their_sockets(pool: PgPool) {
+    let f = fixture(pool).await;
+    add_fred(&f).await;
+    let mut user_socket = connect(&f, "?api_key=fred-token&deviceId=fred-dev").await;
+    assert_eq!(
+        next_json(&mut user_socket).await["MessageType"],
+        "ForceKeepAlive"
+    );
+    let (status, _) = call(&f, "DELETE", "/Devices?id=fred-dev", None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "device deleted");
+    assert_closed(&mut user_socket, "the deleted device's socket").await;
+
+    let (status, _) = call(&f, "POST", "/Auth/Keys?app=Script", None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "key created");
+    let (_, keys) = call(&f, "GET", "/Auth/Keys", None).await;
+    let key = keys["Items"][0]["AccessToken"]
+        .as_str()
+        .expect("the key")
+        .to_owned();
+    let mut key_socket = connect(&f, &format!("?api_key={key}&deviceId=script")).await;
+    assert_eq!(
+        next_json(&mut key_socket).await["MessageType"],
+        "ForceKeepAlive"
+    );
+    let (status, _) = call(&f, "DELETE", &format!("/Auth/Keys/{key}"), None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "key revoked");
+    assert_closed(&mut key_socket, "the revoked key's socket").await;
+}
+
 #[jf_test_database::test]
 async fn playback_reports_reach_session_lists(pool: PgPool) {
     let f = fixture(pool).await;
@@ -649,13 +691,13 @@ async fn remote_control_commands_reach_the_session(pool: PgPool) {
 #[jf_test_database::test]
 async fn task_runs_reach_task_lists_and_administrators(pool: PgPool) {
     let f = fixture(pool).await;
+    add_fred(&f).await;
+    let mut user_socket = connect(&f, "?api_key=fred-token&deviceId=fred-dev").await;
     let mut socket = connect_admin(&f).await;
-    socket
-        .send(Message::text(
-            r#"{"MessageType":"ScheduledTasksInfoStart","Data":"0,1000"}"#,
-        ))
-        .await
-        .expect("sent");
+    let start = r#"{"MessageType":"ScheduledTasksInfoStart","Data":"0,1000"}"#;
+    for subscriber in [&mut user_socket, &mut socket] {
+        subscriber.send(Message::text(start)).await.expect("sent");
+    }
     socket
         .send(Message::text(r#"{"MessageType":"KeepAlive"}"#))
         .await
@@ -682,6 +724,19 @@ async fn task_runs_reach_task_lists_and_administrators(pool: PgPool) {
         .send(Message::text(r#"{"MessageType":"ScheduledTasksInfoStop"}"#))
         .await
         .expect("sent");
+    // A user's subscription is ignored: up to the answer to a later
+    // keep-alive, the user's socket got no task list.
+    user_socket
+        .send(Message::text(r#"{"MessageType":"KeepAlive"}"#))
+        .await
+        .expect("sent");
+    loop {
+        let message = next_json(&mut user_socket).await;
+        assert_ne!(message["MessageType"], "ScheduledTasksInfo", "{message}");
+        if message["MessageType"] == "KeepAlive" {
+            break;
+        }
+    }
 }
 
 #[jf_test_database::test]
@@ -758,6 +813,27 @@ async fn follow_events(f: &Fixture, query: &str) -> Socket {
         .0
 }
 
+/// A user who is not an administrator, `fred`, with the token
+/// `fred-token` on the device `fred-dev`.
+async fn add_fred(f: &Fixture) {
+    let (status, user) = call(f, "POST", "/Users/New", Some(json!({"Name": "fred"}))).await;
+    assert_eq!(status, StatusCode::OK, "{user}");
+    let fred = user["Id"].as_str().expect("id").replace('-', "");
+    f.state
+        .database
+        .devices()
+        .create(&NewDevice {
+            user_id: Uuid::parse_str(&fred).expect("a GUID"),
+            access_token: "fred-token",
+            app_name: "Test",
+            app_version: "1",
+            device_name: "Phone",
+            device_id: "fred-dev",
+        })
+        .await
+        .expect("device");
+}
+
 /// The feed's refusal status for `query`.
 async fn feed_refusal(f: &Fixture, query: &str) -> StatusCode {
     let url = format!("ws://{}/rs/Events{query}", f.address);
@@ -775,23 +851,7 @@ async fn the_event_feed_is_for_administrators(pool: PgPool) {
         feed_refusal(&f, "?api_key=admin-token&Types=NoSuchEvent").await,
         StatusCode::BAD_REQUEST
     );
-    let (status, user) = call(&f, "POST", "/Users/New", Some(json!({"Name": "fred"}))).await;
-    assert_eq!(status, StatusCode::OK, "{user}");
-    let fred = user["Id"].as_str().expect("id").replace('-', "");
-    let token = "fred-token";
-    f.state
-        .database
-        .devices()
-        .create(&NewDevice {
-            user_id: Uuid::parse_str(&fred).expect("a GUID"),
-            access_token: token,
-            app_name: "Test",
-            app_version: "1",
-            device_name: "Phone",
-            device_id: "fred-dev",
-        })
-        .await
-        .expect("device");
+    add_fred(&f).await;
     assert_eq!(
         feed_refusal(&f, "?api_key=fred-token").await,
         StatusCode::FORBIDDEN,

@@ -18,6 +18,9 @@ use jf_core::PlaylistAccess;
 use jf_core::PlaylistShare;
 use jf_core::SortInput;
 use jf_core::SortOptions;
+use jf_db::ContentRestrictions;
+use jf_db::ItemQuery;
+use jf_db::TotalCount;
 use jf_model::JfGuid;
 use jf_model::generated::enums;
 use jf_model::generated::objects::CreatePlaylistDto;
@@ -372,7 +375,8 @@ fn folder_item(state: &AppState, id: ItemId, kind: ItemKind, path: &str, name: &
 }
 
 /// `GET /Playlists/{playlistId}` (`GetPlaylist`): sharing and the ids of
-/// the items in it that still exist.
+/// the items in it that still exist and that the caller may see
+/// (stricter than Jellyfin, which lists hidden ones too).
 async fn get_playlist(
     authorized: Authorized<DefaultPolicy>,
     State(state): State<AppState>,
@@ -389,7 +393,23 @@ async fn get_playlist(
         .linked_children()
         .children(playlist.item.id)
         .await?;
-    let existing = state.database.items().get_many(&children).await?;
+    let user = if caller.is_nil() {
+        None
+    } else {
+        user_checks::find_user(&state, caller).await?
+    };
+    let existing = match &user {
+        Some(user) => {
+            let query = ItemQuery {
+                ids: children.clone(),
+                restrictions: Some(ContentRestrictions::for_user(user)),
+                total_count: TotalCount::Skip,
+                ..ItemQuery::default()
+            };
+            state.database.items().query(&query).await?.items
+        }
+        None => state.database.items().get_many(&children).await?,
+    };
     let mut item_ids = Vec::new();
     for child in children {
         if existing.iter().any(|item| item.id == child) {

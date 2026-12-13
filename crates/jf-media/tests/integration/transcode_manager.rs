@@ -139,11 +139,16 @@ async fn an_hls_job_runs_until_stopped_and_leaves_no_files() {
         "{progress:?}"
     );
 
-    // Another play session of the device is not touched; the device's is.
+    // Another play session of the device is not touched, nor this one
+    // from another device; the device's is.
     manager
         .kill_jobs("device-1", Some("session-2"), JobFiles::Delete)
         .await;
     assert!(!job.has_exited());
+    manager
+        .kill_jobs("device-2", Some("session-1"), JobFiles::Delete)
+        .await;
+    assert!(!job.has_exited(), "another device may not stop the job");
     manager.kill_jobs("DEVICE-1", None, JobFiles::Delete).await;
     assert!(job.has_exited());
     assert!(manager.active_jobs().is_empty());

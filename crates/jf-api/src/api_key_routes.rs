@@ -88,12 +88,14 @@ async fn create_key(
     Ok(StatusCode::NO_CONTENT.into_response())
 }
 
-/// `DELETE /Auth/Keys/{key}`: deletes the key with this token, if any. 204.
+/// `DELETE /Auth/Keys/{key}`: deletes the key with this token, if any,
+/// and closes the sockets it opened. 204.
 async fn revoke_key(
     _: Authorized<RequiresElevation>,
     State(state): State<AppState>,
     Path(key): Path<String>,
 ) -> Result<Response, ApiError> {
     state.database.api_keys().delete(&key).await?;
+    state.session_sockets.close_token(&key);
     Ok(StatusCode::NO_CONTENT.into_response())
 }

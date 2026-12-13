@@ -213,9 +213,10 @@ async fn check_current_password(
     }
 }
 
-/// `UpdateUserPassword`: a reset removes the password; a change needs the
-/// current password unless an administrator changes another user's, and
-/// then logs out the user's other devices.
+/// `UpdateUserPassword`: a reset removes the password, a change sets the
+/// new one. Either needs the current password unless an administrator
+/// changes another user's, and then logs out the user's other devices
+/// (Jellyfin checks neither for a reset).
 async fn change_password(
     state: &AppState,
     origin: &ClientOrigin,
@@ -233,14 +234,6 @@ async fn change_password(
             jf_auth::PasswordChangeError::KeptByProvider,
         ));
     }
-    if request.reset_password {
-        jf_auth::change_password(&state.database, user.id, "")
-            .await
-            .map_err(user_admin_routes::password_error)?;
-        let change = UserChange::PasswordChanged;
-        activity_log::log_user_change(state, change, user.id, &user.username).await;
-        return Ok(no_content());
-    }
     // Jellyfin skips the current password for an administrator who leaves
     // out `userId`, even for their own account; we always ask for it when
     // the target is the caller (M1 review, F).
@@ -251,13 +244,14 @@ async fn change_password(
     {
         return Ok(refusal);
     }
-    jf_auth::change_password(
-        &state.database,
-        user.id,
-        request.new_pw.as_deref().unwrap_or_default(),
-    )
-    .await
-    .map_err(user_admin_routes::password_error)?;
+    let new_password = if request.reset_password {
+        ""
+    } else {
+        request.new_pw.as_deref().unwrap_or_default()
+    };
+    jf_auth::change_password(&state.database, user.id, new_password)
+        .await
+        .map_err(user_admin_routes::password_error)?;
     let change = UserChange::PasswordChanged;
     activity_log::log_user_change(state, change, user.id, &user.username).await;
     let revoked = state

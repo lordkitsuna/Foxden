@@ -33,6 +33,7 @@ use crate::session_events;
 use crate::session_registry::SessionEvent;
 use crate::session_sockets::Outgoing;
 use crate::session_sockets::SocketKey;
+use crate::user_checks;
 use crate::web_socket_message::InboundMessage;
 
 /// `WebSocketLostTimeout`, seconds.
@@ -61,10 +62,12 @@ pub(crate) async fn serve(
     };
     let session_id = session.id.unwrap_or_default();
     let (outgoing, queued) = mpsc::unbounded_channel();
-    let Some(key) = state
-        .session_sockets
-        .attach(&state.sessions, &session_id, outgoing)
-    else {
+    let Some(key) = state.session_sockets.attach(
+        &state.sessions,
+        &session_id,
+        auth.token.as_deref(),
+        outgoing,
+    ) else {
         return;
     };
     tracing::info!(%remote_ip, "WS request");
@@ -184,6 +187,7 @@ impl Connection {
                 }
             }
             SessionMessageType::SessionsStop => state.sessions_listener.stop(&self.key),
+            SessionMessageType::ScheduledTasksInfoStart if !user_checks::is_admin(&self.auth) => {}
             SessionMessageType::ScheduledTasksInfoStart => {
                 let data = message.data.as_deref();
                 if !state.scheduled_tasks_listener.start(self.key.clone(), data) {

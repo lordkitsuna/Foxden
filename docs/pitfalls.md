@@ -2049,3 +2049,18 @@ SQL were never affected.
   `nosniff` and `Content-Security-Policy: sandbox`.
 - Deleting a playlist is for its owner or an administrator
   (`Playlist.CanDelete`), not for content deletion permissions.
+- Jellyfin leaves several session routes open to any user: remote
+  control (`AssertCanControl` checks nothing), adding users to sessions,
+  "now viewing" of any session, stopping any encoding. Here control
+  follows the rules `GET /Sessions?controllableByUserId=` lists by
+  (`remote_control::check_control`), and the others are limited to the
+  caller's own sessions and devices, administrators excepted.
+- Encoding jobs are stopped by play session only from the device that
+  started them (`kill_jobs`, `HlsJobs::stop`): play session ids are
+  shown in session lists.
+- Sockets close when their session ends or their API key is revoked
+  (`SessionSockets::close_session`, `close_token`); otherwise a
+  signed-out user's socket keeps getting messages.
+- Users who are not administrators read only the `branding` and
+  `encoding` named configurations, the latter without paths
+  (`hide_machine_details`).

@@ -992,7 +992,12 @@ whole server followed. It fixed unenforced remote-access settings,
 permission policies without the default checks, same-site form posts,
 unbounded image sizes, `..` playlist folders, NFO images naming any file,
 active attachment types, playlist deletion by non-owners, and parallel
-login guesses. Low-risk and Jellyfin-parity items are listed for the user.
+login guesses. A second pass then tightened what Jellyfin leaves open
+to any user: remote control, adding users to sessions, stopping other
+devices' encodings, reading the server configuration and the task feed,
+"now viewing" of other sessions or hidden items, hidden playlist
+entries, resetting one's password without the current one, and sockets
+outliving their token.
 Next: P20.9h (rustpiped's shipped parts, older Twitch
 broadcasts for the recent window), and Phase 22 (lyrics, last).
 Waiting: P20.9h (rustpiped's planned parts), P20.7 (a client of ours

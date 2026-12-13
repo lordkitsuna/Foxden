@@ -28,6 +28,7 @@ use crate::RequiresElevation;
 use crate::config_defaults;
 use crate::named_configuration;
 use crate::named_configuration::NamedConfiguration;
+use crate::user_checks;
 
 /// The Configuration routes.
 pub const CONFIGURATION_ROUTES: &[ApiRoute] = &[
@@ -73,9 +74,11 @@ pub const HIDDEN_CONFIGURATION_ROUTES: &[ApiRoute] = &[ApiRoute {
     endpoint: |filter| routing::on(filter, branding),
 }];
 
-/// `GET /System/Configuration`: the server configuration.
+/// `GET /System/Configuration`: the server configuration, for
+/// administrators (stricter than Jellyfin, which shows it to every user:
+/// it holds paths and server settings no client needs).
 async fn configuration(
-    _: Authorized<DefaultPolicy>,
+    _: Authorized<RequiresElevation>,
     State(state): State<AppState>,
     negotiation: Negotiation,
 ) -> Result<Response, ApiError> {
@@ -104,9 +107,12 @@ async fn update_configuration(
 }
 
 /// `GET /System/Configuration/{key}`: 404 for a key no store has
-/// (`ResourceNotFoundException`).
+/// (`ResourceNotFoundException`). Stricter than Jellyfin, users who are
+/// not administrators get only `branding` and `encoding` (which
+/// jellyfin-web's video player reads for its fallback font), the latter
+/// without its paths and devices; other keys are 403.
 async fn named(
-    _: Authorized<DefaultPolicy>,
+    authorized: Authorized<DefaultPolicy>,
     State(state): State<AppState>,
     RoutePath(key): RoutePath<String>,
     negotiation: Negotiation,
@@ -114,7 +120,35 @@ async fn named(
     let Some(named) = NamedConfiguration::from_key(&key) else {
         return Err(ApiError::Exception(StatusCode::NOT_FOUND));
     };
-    negotiation.json(&named.read(&state)?)
+    let mut configuration = named.read(&state)?;
+    if !user_checks::is_admin(&authorized.auth.info) {
+        match named {
+            NamedConfiguration::Branding => {}
+            NamedConfiguration::Encoding => hide_machine_details(&mut configuration),
+            _ => return Err(ApiError::Exception(StatusCode::FORBIDDEN)),
+        }
+    }
+    negotiation.json(&configuration)
+}
+
+/// Clears the encoding options that describe the machine (paths and
+/// devices).
+fn hide_machine_details(encoding: &mut Value) {
+    const HIDDEN: [&str; 6] = [
+        "TranscodingTempPath",
+        "FallbackFontPath",
+        "EncoderAppPath",
+        "EncoderAppPathDisplay",
+        "VaapiDevice",
+        "QsvDevice",
+    ];
+    if let Some(fields) = encoding.as_object_mut() {
+        for name in HIDDEN {
+            if let Some(value) = fields.get_mut(name) {
+                *value = Value::Null;
+            }
+        }
+    }
 }
 
 /// The hidden `GET /System/Configuration/Branding`.

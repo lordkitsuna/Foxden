@@ -20,17 +20,19 @@ use crate::session_registry::SessionRegistry;
 pub enum Outgoing {
     /// Send a text message.
     Text(String),
-    /// Close the socket (the server is stopping).
+    /// Close the socket (the server is stopping, or the socket's token or
+    /// session ended).
     Close,
 }
 
-/// One open socket: where its outgoing text goes, and when it last
-/// received data (`LastActivityDate`).
+/// One open socket: where its outgoing text goes, when it last received
+/// data (`LastActivityDate`) and the token it opened with.
 #[derive(Debug)]
 struct OpenSocket {
     id: u64,
     outgoing: UnboundedSender<Outgoing>,
     last_activity: Instant,
+    token: Option<String>,
 }
 
 #[derive(Debug, Default)]
@@ -62,12 +64,13 @@ impl SessionSockets {
         self.sockets.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// `EnsureController` + `AddWebSocket`: a socket of `session_id` opened;
-    /// none when the session no longer exists.
+    /// `EnsureController` + `AddWebSocket`: a socket of `session_id` opened
+    /// with `token`; none when the session no longer exists.
     pub fn attach(
         &self,
         sessions: &SessionRegistry,
         session_id: &str,
+        token: Option<&str>,
         outgoing: UnboundedSender<Outgoing>,
     ) -> Option<SocketKey> {
         if !sessions.set_controller(session_id, Controller::Connected) {
@@ -84,6 +87,7 @@ impl SessionSockets {
                 id,
                 outgoing,
                 last_activity: Instant::now(),
+                token: token.map(str::to_owned),
             });
         Some(SocketKey {
             session_id: session_id.to_owned(),
@@ -162,6 +166,24 @@ impl SessionSockets {
     pub fn close_all(&self) {
         for open in self.lock().by_session.values() {
             for socket in open {
+                let _ = socket.outgoing.send(Outgoing::Close);
+            }
+        }
+    }
+
+    /// Closes the sockets of a session that ended (stricter than
+    /// Jellyfin, whose sockets outlive their token: a signed-out,
+    /// disabled or deleted user's socket would still get messages).
+    pub fn close_session(&self, session_id: &str) {
+        for socket in self.lock().by_session.get(session_id).into_iter().flatten() {
+            let _ = socket.outgoing.send(Outgoing::Close);
+        }
+    }
+
+    /// Closes the sockets opened with `token` (a revoked API key).
+    pub fn close_token(&self, token: &str) {
+        for socket in self.lock().by_session.values().flatten() {
+            if socket.token.as_deref() == Some(token) {
                 let _ = socket.outgoing.send(Outgoing::Close);
             }
         }
