@@ -544,7 +544,7 @@
           },
           "MaxGuests": {
             "default": 10,
-            "description": "The most guests at once; 0 for no limit. Default 10.",
+            "description": "The most guests at once (at most 50); 0 for 50. Default 10.",
             "format": "uint32",
             "minimum": 0,
             "type": "integer"

@@ -6434,3 +6434,24 @@ an HMAC of the rendered page under a key made at start, so a page keeps
 its `ETag`. `navigation.js` copies it onto swapped pages' hydration
 scripts. Checked in headless Chromium: pages, islands, page swaps and
 playback without violations.
+
+## Hardening: the offline page cache and the sign-in page
+
+The service worker kept up to 30 pages, each holding the token its
+islands call the server with, until an explicit sign-out. It now
+empties the page cache whenever the sign-in page opens, which is also
+where a revoked or expired token lands.
+
+## Hardening: a budget for the image cache
+
+Processed images are cached under names made from the request, so many
+sizes of one picture could fill the disk. `jf_images::CacheBudget`
+keeps `resized-images` within 4 GiB: past it, the least recently used
+files go, down to three quarters (a file read is marked used at most
+daily; the file just written always stays).
+
+## Hardening: a ceiling for guest links
+
+A link with `MaxGuests` 0 let in any number of guests. Every link now
+admits at most 50 at once (`MAX_GUESTS_PER_LINK`); 0 means 50, and a
+larger number is refused.

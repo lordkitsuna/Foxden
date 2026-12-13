@@ -6,7 +6,10 @@
 // - the WASM package (web/pkg/*): network first, the cached copy offline;
 // - images (Items/*/Images/* with a tag): cache first, at most 400;
 // - pages (navigations below web/): network first; recent ones (at most
-//   30) open offline. Signing out empties the page cache.
+//   30) open offline. Signing out empties the page cache, and so does
+//   opening the sign-in page (where a revoked or expired token sends the
+//   browser): cached pages carry the token their islands call the server
+//   with. The sign-in page itself is not kept.
 // Everything else (the API, video) goes straight to the network.
 const VERSION = "__VERSION__";
 const ASSETS = `assets-${VERSION}`;
@@ -74,6 +77,10 @@ self.addEventListener("fetch", (event) => {
     return;
   }
   if (request.method !== "GET") return;
+  if (url.pathname.startsWith(`${web}login`)) {
+    event.waitUntil(caches.delete(PAGES));
+    return;
+  }
   if (url.pathname.startsWith(`${web}assets/`)) {
     event.respondWith(cacheFirst(request, ASSETS));
   } else if (url.pathname.startsWith(`${web}pkg/`)) {

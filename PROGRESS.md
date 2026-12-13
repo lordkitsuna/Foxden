@@ -998,10 +998,11 @@ devices' encodings, reading the server configuration and the task feed,
 "now viewing" of other sessions or hidden items, hidden playlist
 entries, resetting one's password without the current one, and sockets
 outliving their token. The lower-priority hardening items follow, one
-commit each: a per-user stream limit (done; `/rs/Streaming/Settings`,
-default 5) and bounded downloads (done), then a full Content-Security-Policy,
-keeping the token out of page HTML and the offline cache, and bounding
-the image cache.
+commit each: a per-user stream limit (`/rs/Streaming/Settings`,
+default 5), bounded downloads, a Content-Security-Policy with per-page
+nonces, the offline page cache emptied at the sign-in page, a size
+budget for the processed-image cache, and a ceiling of 50 guests per
+link. All are done.
 Next: P20.9h (rustpiped's shipped parts, older Twitch
 broadcasts for the recent window), and Phase 22 (lyrics, last).
 Waiting: P20.9h (rustpiped's planned parts), P20.7 (a client of ours

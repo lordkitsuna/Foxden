@@ -20,6 +20,7 @@ use jf_core::PermissionKind;
 use jf_sync_play::GuestLink;
 use jf_sync_play::GuestLinkOptions;
 use jf_sync_play::GuestRefusal;
+use jf_sync_play::MAX_GUESTS_PER_LINK;
 use jf_sync_play::NewGuest;
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -162,7 +163,7 @@ pub struct NewGuestLinkDto {
     /// Guests may play, pause, seek and move through the queue (not add
     /// to it); otherwise they only watch.
     pub control: bool,
-    /// The most guests at once; 0 for no limit. Default 10.
+    /// The most guests at once (at most 50); 0 for 50. Default 10.
     pub max_guests: u32,
     /// The longest the link lasts, hours (1 to 168). Default 24. It also
     /// ends when everyone has left the group.
@@ -232,7 +233,7 @@ async fn create(
 ) -> Result<Response, ApiError> {
     let caller = sync_play_access::caller(&state, &authorized, &origin, Need::Create).await?;
     let JsonBody(request) = body.map_err(|rejection| rejection.for_parameter("request"))?;
-    if !(1..=MAX_HOURS).contains(&request.hours) {
+    if !(1..=MAX_HOURS).contains(&request.hours) || request.max_guests > MAX_GUESTS_PER_LINK {
         return Err(ApiError::Bare(StatusCode::BAD_REQUEST));
     }
     let now = Utc::now();

@@ -271,7 +271,7 @@ fn GuestLinks(links: Vec<GuestLink>, origin: String, text: Translations) -> impl
             </label>
             <label class="settings-field">
                 {text.get("RsGuestLinkMaxGuests")}
-                <input class="text-field" type="number" name="max_guests" min="0" value="10" required=""/>
+                <input class="text-field" type="number" name="max_guests" min="0" max="50" value="10" required=""/>
             </label>
             <label class="settings-field">
                 {text.get("RsGuestLinkHours")}

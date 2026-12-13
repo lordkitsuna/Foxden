@@ -35,7 +35,9 @@ The user chose the guest token behind one gate (2026-12-12).
     when its guest leaves the group or is dropped after the disconnect
     grace, or after 10 minutes if the guest never joins.
   - The guest count covers the passes held now, so a guest who leaves
-    frees a place. Nothing is stored in the database: links last no
+    frees a place. A link lets in at most 50 at once
+    (`MAX_GUESTS_PER_LINK`): `MaxGuests` 0 means 50, and more is 400,
+    as a shared link could otherwise mint passes without end. Nothing is stored in the database: links last no
     longer than their group, which lives in memory.
 - **Identity.** `RequestAuth` looks a token up among the passes before
   the database. A guest acts with its link creator's access, so its

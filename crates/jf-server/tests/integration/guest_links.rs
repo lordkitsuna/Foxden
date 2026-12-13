@@ -314,7 +314,11 @@ async fn a_guest_reaches_only_its_group(pool: PgPool) {
         Some(&json!({"Control": true, "MaxGuests": 0})),
     )
     .await;
-    assert_eq!(link["MaxGuests"], Value::Null, "no limit");
+    assert_eq!(
+        link["MaxGuests"],
+        Value::Null,
+        "no limit given (the ceiling applies)"
+    );
     let come_in = format!(
         "/rs/SyncPlay/GuestLinks/{}/Guests",
         link["Code"].as_str().expect("a code")

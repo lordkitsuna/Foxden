@@ -2054,6 +2054,13 @@ SQL were never affected.
   `navigation.js` copies the nonce onto the hydration script of a page
   it swaps in. There is no `form-action`: the OIDC sign-in form posts
   on to the identity provider.
+- The service worker empties its page cache whenever the sign-in page
+  opens (sign-out, or a revoked or expired token sending the browser
+  there), as cached pages carry the token their islands use.
+- The processed-image cache (`resized-images`) is named by the request,
+  so anyone asking for many sizes would fill the disk: `CacheBudget`
+  keeps it within 4 GiB, deleting the least recently used files (a read
+  marks a file used at most daily) down to three quarters.
 - MKV attachments carry their own MIME type: active types (HTML, XML,
   SVG, scripts) are sent as `application/octet-stream`, always with
   `nosniff` and `Content-Security-Policy: sandbox`.

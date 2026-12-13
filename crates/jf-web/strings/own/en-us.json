@@ -40,7 +40,7 @@
  "RsGuestLinkFull": "This link has as many guests as it allows.",
  "RsGuestLinkGuests": "Guests: {0}",
  "RsGuestLinkHours": "Lasts at most (hours)",
- "RsGuestLinkMaxGuests": "Most guests (0 for no limit)",
+ "RsGuestLinkMaxGuests": "Most guests (up to 50; 0 for 50)",
  "RsGuestLinkRevoke": "End link",
  "RsGuestLinkWatchOnly": "Watch only",
  "RsGuestLinks": "Guest links",

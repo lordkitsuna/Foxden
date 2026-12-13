@@ -25,6 +25,7 @@ pub use guest_links::GuestLinkOptions;
 pub use guest_links::GuestLinks;
 pub use guest_links::GuestPass;
 pub use guest_links::GuestRefusal;
+pub use guest_links::MAX_GUESTS_PER_LINK;
 pub use guest_links::NewGuest;
 pub use member::CatchUp;
 pub use member::Member;

@@ -17,12 +17,18 @@ use crate::SessionId;
 /// How long a pass waits for its guest to join the group.
 pub const JOIN_WINDOW: TimeDelta = TimeDelta::minutes(10);
 
+/// The most guests one link lets in at once, whatever its creator chose:
+/// a link is shared, so one without a ceiling could mint passes without
+/// end.
+pub const MAX_GUESTS_PER_LINK: u32 = 50;
+
 /// What the creator chose for a link.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct GuestLinkOptions {
     /// Guests may control playback, not only watch.
     pub control: bool,
-    /// The most guests at once; `None` for no limit.
+    /// The most guests at once; `None` for [`MAX_GUESTS_PER_LINK`] (also
+    /// the ceiling of any number given).
     pub max_guests: Option<u32>,
     /// When the link ends at the latest.
     pub expires: DateTime<Utc>,
@@ -129,11 +135,13 @@ impl GuestLinks {
         now: DateTime<Utc>,
     ) -> Result<GuestPass, GuestRefusal> {
         let link = self.link(&guest.code, now).ok_or(GuestRefusal::NoLink)?;
-        if let Some(most) = link.options.max_guests {
-            let count = u32::try_from(self.guest_count(&guest.code)).unwrap_or(u32::MAX);
-            if count >= most {
-                return Err(GuestRefusal::Full);
-            }
+        let most = link
+            .options
+            .max_guests
+            .map_or(MAX_GUESTS_PER_LINK, |most| most.min(MAX_GUESTS_PER_LINK));
+        let count = u32::try_from(self.guest_count(&guest.code)).unwrap_or(u32::MAX);
+        if count >= most {
+            return Err(GuestRefusal::Full);
         }
         let pass = GuestPass {
             token: guest.token,
@@ -252,6 +260,20 @@ mod tests {
         assert!(
             links.admit(guest("c", "t2"), now).is_ok(),
             "a place is free"
+        );
+    }
+
+    #[test]
+    fn a_link_without_a_limit_still_has_a_ceiling() {
+        let now = Utc::now();
+        let mut links = GuestLinks::default();
+        links.add(link("c", None, now));
+        for number in 0..MAX_GUESTS_PER_LINK {
+            assert!(links.admit(guest("c", &format!("t{number}")), now).is_ok());
+        }
+        assert_eq!(
+            links.admit(guest("c", "one-more"), now),
+            Err(GuestRefusal::Full)
         );
     }
 
