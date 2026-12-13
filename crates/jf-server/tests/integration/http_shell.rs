@@ -128,7 +128,7 @@ async fn web_client_pages_and_files(pool: PgPool) {
         cache, "public, max-age=31536000, immutable",
         "versioned by content"
     );
-    assert!(login.contains("<style>"), "inlined on a first visit");
+    assert!(login.contains("<style nonce="), "inlined on a first visit");
     let cookie = theme.headers()[header::SET_COOKIE].to_str().expect("ASCII");
     assert!(
         cookie.starts_with("jf_theme=") && cookie.contains("Path=/web;"),
@@ -138,7 +138,7 @@ async fn web_client_pages_and_files(pool: PgPool) {
     let again = Request::get("/web/login").header(header::COOKIE, pair);
     let again = text(send(&shell, again.body(Body::empty()).expect("request")).await).await;
     assert!(
-        again.contains("rel=\"stylesheet\"") && !again.contains("<style>"),
+        again.contains("rel=\"stylesheet\"") && !again.contains("<style"),
         "linked once cached: {again}"
     );
     let stale = get(&shell, "/web/assets/theme-0000000000000000.css").await;

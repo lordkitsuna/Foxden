@@ -41,7 +41,7 @@ pub async fn show(State(state): State<WebState>, caller: Caller) -> Result<Respo
                 </p>
                 {live.map(|socket| view! { <div hidden=true data-live-socket=socket></div> })}
             </AppShell>
-            <script inner_html=LEGACY_LINKS></script>
+            <script nonce=use_nonce() inner_html=LEGACY_LINKS></script>
         }
     };
     let page = Page {

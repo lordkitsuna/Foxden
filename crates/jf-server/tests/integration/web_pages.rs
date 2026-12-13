@@ -2644,3 +2644,55 @@ async fn cookies_are_secure_over_https(pool: PgPool) {
         );
     }
 }
+
+/// Pages allow only the client's files and their own nonce's inline
+/// scripts and styles; the same page keeps its nonce (and `ETag`).
+#[jf_test_database::test]
+async fn pages_carry_a_content_security_policy(pool: PgPool) {
+    let f = fixture(pool).await;
+    let signed_in = send(
+        &f,
+        "POST",
+        "/web/login",
+        None,
+        Some("username=erin&password=secret"),
+    )
+    .await;
+    let cookie = cookies(&signed_in, "/web").join("; ");
+    let page = send(&f, "GET", "/web/", Some(&cookie), None).await;
+    let policy = page
+        .headers()
+        .get(header::CONTENT_SECURITY_POLICY)
+        .and_then(|value| value.to_str().ok())
+        .expect("a policy")
+        .to_owned();
+    let etag = page.headers().get(header::ETAG).cloned();
+    let html = text(page).await;
+    let nonce = policy
+        .split("'nonce-")
+        .nth(1)
+        .and_then(|rest| rest.split('\'').next())
+        .expect("a nonce")
+        .to_owned();
+    assert!(policy.contains("default-src 'self'"), "{policy}");
+    assert!(policy.contains("frame-ancestors 'self'"), "{policy}");
+    assert!(
+        html.contains(&format!("nonce=\"{nonce}\"")),
+        "inline elements carry it: {html}"
+    );
+    assert!(!html.contains("jf-nonce-placeholder"), "{html}");
+    let again = send(&f, "GET", "/web/", Some(&cookie), None).await;
+    assert_eq!(
+        again.headers().get(header::ETAG),
+        etag.as_ref(),
+        "same page"
+    );
+    assert_eq!(
+        again
+            .headers()
+            .get(header::CONTENT_SECURITY_POLICY)
+            .and_then(|value| value.to_str().ok()),
+        Some(policy.as_str()),
+        "same nonce"
+    );
+}

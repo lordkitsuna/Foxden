@@ -1,6 +1,8 @@
 //! `render`: a page as a complete HTML document: the head with the base
 //! URL, the theme (a cached asset) and, when the page has islands,
 //! Leptos's island loader. Pages are per user: `Cache-Control: private, no-cache`.
+//! Inline scripts and styles carry the page's nonce, which its
+//! Content-Security-Policy names (`PageNonce`).
 
 use std::sync::Arc;
 
@@ -15,6 +17,7 @@ use leptos::prelude::*;
 
 use crate::asset;
 use crate::caller::Caller;
+use crate::page_nonce::PageNonce;
 use crate::spoiler_protection::SpoilerProtection;
 
 /// Whether a page loads the WASM package.
@@ -56,13 +59,19 @@ pub fn render<V: IntoView + 'static>(page: Page<'_>, body: impl FnOnce() -> V) -
     let html = owner.with(|| {
         provide_context(page.caller.translations());
         provide_context(page.spoilers);
+        provide_context(PageNonce::placeholder());
         document(page, body()).to_html()
     });
+    let (nonce, html) = PageNonce::seal(&html);
     let mut response = Html(format!("<!DOCTYPE html>{html}")).into_response();
-    response.headers_mut().insert(
+    let headers = response.headers_mut();
+    headers.insert(
         header::CACHE_CONTROL,
         HeaderValue::from_static("private, no-cache"),
     );
+    if let Ok(policy) = HeaderValue::from_str(&nonce.policy()) {
+        headers.insert(header::CONTENT_SECURITY_POLICY, policy);
+    }
     response
 }
 
@@ -74,7 +83,7 @@ fn theme(caller: &Caller) -> impl IntoView + use<> {
         view! { <link rel="stylesheet" href=asset::THEME.href()/> }.into_any()
     } else {
         view! {
-            <style>{asset::THEME.body()}</style>
+            <style nonce=use_nonce()>{asset::THEME.body()}</style>
             <link rel="prefetch" href=asset::THEME.href()/>
         }
         .into_any()
@@ -102,7 +111,9 @@ fn document(page: Page<'_>, body: impl IntoView + 'static) -> impl IntoView {
                 <title>{title}</title>
                 <link rel="icon" type="image/svg+xml" href=asset::LOGO.href()/>
                 {theme(page.caller)}
-                <script type="module" src=asset::NAVIGATION.href()></script>
+                // The nonce lets the navigation script start the island
+                // loader of a page it swaps in.
+                <script type="module" src=asset::NAVIGATION.href() nonce=use_nonce()></script>
                 {scripts}
             </head>
             <body>{body}</body>

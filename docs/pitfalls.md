@@ -2044,6 +2044,16 @@ SQL were never affected.
   image type. Processed sizes are bounded by
   `jf_images::image_size::MAX_PIXELS` (or the original's size), as the
   sizes come from anonymous requests.
+- Web pages carry a `Content-Security-Policy` with a nonce
+  (`jf_web::page_nonce`): scripts and styles only from the server or
+  with the page's nonce, `wasm-unsafe-eval` for the islands, inline
+  `style` attributes allowed (the client sets many). Inline `<script>`
+  and `<style>` need `nonce=use_nonce()`; Leptos's hydration script adds
+  it itself. The nonce is an HMAC of the page (under a key made at
+  start), so the same page keeps its `ETag` and a 304 stays right.
+  `navigation.js` copies the nonce onto the hydration script of a page
+  it swaps in. There is no `form-action`: the OIDC sign-in form posts
+  on to the identity provider.
 - MKV attachments carry their own MIME type: active types (HTML, XML,
   SVG, scripts) are sent as `application/octet-stream`, always with
   `nosniff` and `Content-Security-Policy: sandbox`.

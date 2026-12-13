@@ -13,13 +13,16 @@ workspace = true
 # Pages and their axum router (jf-server).
 ssr = [
     "leptos/ssr",
+    "leptos/nonce",
     "dep:axum",
     "dep:chrono",
     "dep:jf-model",
     "dep:form_urlencoded",
     "dep:futures-util",
+    "dep:hmac",
     "dep:hydration_context",
     "dep:serde_json",
+    "dep:sha2",
     "dep:thiserror",
     "dep:tower",
     "dep:tower-http",
@@ -43,11 +46,14 @@ chrono = { workspace = true, optional = true }
 console_error_panic_hook = { workspace = true, optional = true }
 form_urlencoded = { workspace = true, optional = true }
 futures-util = { workspace = true, optional = true }
+# The pages' script nonces (`page_nonce`).
+hmac = { workspace = true, optional = true }
 # Leptos's server rendering context (islands mode), not re-exported.
 hydration_context = { workspace = true, optional = true }
 # Island props are serialized into the page.
 serde = { workspace = true }
 serde_json = { workspace = true, optional = true }
+sha2 = { workspace = true, optional = true }
 thiserror = { workspace = true, optional = true }
 tower = { workspace = true, optional = true }
 tower-http = { workspace = true, optional = true }

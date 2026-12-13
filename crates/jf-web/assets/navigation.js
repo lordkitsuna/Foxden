@@ -128,6 +128,9 @@
     if (loader) {
       const script = document.createElement("script");
       script.type = "module";
+      // The page's Content-Security-Policy allows inline scripts with its
+      // nonce, which this script's own tag carries.
+      script.nonce = [...document.scripts].find((own) => own.nonce)?.nonce || "";
       script.textContent = loader.textContent;
       document.head.append(script);
     }

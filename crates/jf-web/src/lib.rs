@@ -180,6 +180,8 @@ mod page_etag;
 #[cfg(feature = "ssr")]
 mod page_guard;
 #[cfg(feature = "ssr")]
+mod page_nonce;
+#[cfg(feature = "ssr")]
 mod page_shell;
 #[cfg(feature = "ssr")]
 mod pager;

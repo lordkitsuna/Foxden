@@ -6423,3 +6423,14 @@ tracks checked only the announced length before reading everything. A
 server could fill memory with a chunked answer. `jf_providers::BodyLimit`
 reads in chunks and stops past its limit (images 32 MiB, subtitle tracks
 8 MiB); the rustpiped client uses it too.
+
+## Hardening: a Content-Security-Policy
+
+Pages answer with a full policy: `default-src 'self'`, scripts and
+styles from the server or carrying the page's nonce, `wasm-unsafe-eval`
+for the islands, `object-src 'none'`, `base-uri 'self'`. The nonce
+(`jf_web::page_nonce`, Leptos's `nonce` feature on the server only) is
+an HMAC of the rendered page under a key made at start, so a page keeps
+its `ETag`. `navigation.js` copies it onto swapped pages' hydration
+scripts. Checked in headless Chromium: pages, islands, page swaps and
+playback without violations.
