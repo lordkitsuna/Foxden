@@ -360,7 +360,7 @@ async fn sign_in_browse_and_sign_out(pool: PgPool) {
     assert_eq!(location(&signed_out), "/web/login");
     assert_eq!(
         cookies(&signed_out, "/web"),
-        ["jf_token="],
+        ["jf_token=", "jf_guest="],
         "the token is forgotten"
     );
     let stale = send(&f, "GET", "/web/", Some(&cookie), None).await;

@@ -2002,8 +2002,14 @@ SQL were never affected.
 - Never let guests add to the queue (`SetNewQueue`, `Queue`): the gate
   allows any item that is in the queue, so adding would open every item
   the creator can see.
+- A gate check on a parameter must read it exactly as the handler does.
+  Joining and splitting `Ids` let `Ids=a,a&Ids=a,a` through, while the
+  handler takes repeated keys whole, skips what does not parse, and
+  lists everything for an empty list. Query parameters naming another
+  item (`mediaSourceId` on trickplay) need checking too, not only the
+  path.
 - A guest's `AuthorizationInfo` carries the creator's user (for limits
-  and access) and `is_guest`. Code that shows or records a user must
+  and access, without `IsAdministrator`) and `is_guest`. Code that shows or records a user must
   check `is_guest`: sessions take no user, and the socket refuses the
   listeners.
 - The music bar is a lazy island and may hydrate after the SyncPlay bar

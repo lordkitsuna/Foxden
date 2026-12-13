@@ -348,7 +348,14 @@ async fn come_in(
 ) -> Result<Response, ApiError> {
     let JsonBody(request) = body.map_err(|rejection| rejection.for_parameter("request"))?;
     let name = request.name.trim();
-    if name.is_empty() || name.chars().count() > MAX_NAME_CHARS {
+    // Control characters (line breaks, direction overrides) would let a
+    // name pose as something else in member lists and logs.
+    let is_control = |character: char| {
+        character.is_control()
+            || ('\u{202A}'..='\u{202E}').contains(&character)
+            || ('\u{2066}'..='\u{2069}').contains(&character)
+    };
+    if name.is_empty() || name.chars().count() > MAX_NAME_CHARS || name.chars().any(is_control) {
         return Err(ApiError::Bare(StatusCode::BAD_REQUEST));
     }
     let guest = NewGuest {

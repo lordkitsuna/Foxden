@@ -6314,3 +6314,26 @@ commit hashes here; `git log --oneline` has them.
   group played on; revoking sent it to the farewell. On a control link
   it followed an album within 40 ms and its skip moved everyone. The
   members' video and music checks still pass.
+
+## P21.5c: Security review of guest tokens
+
+Every way a guest token could reach the server was reviewed: the gate,
+token resolution, the socket, the web pages, and each handler the gate
+lets guests reach. All requests go through the API router (the web pages
+call it in process). The gate and `RequestAuth` read the token the same
+way. Sessions and socket messages give guests no user. Fixed:
+- `/Items?Ids=q,q&Ids=q,q` passed the gate, but the handler read no ids
+  and listed the creator's library. The gate now reads `Ids` with the
+  handler's parser and refuses an empty list.
+- Trickplay's `mediaSourceId` named any item. The gate now requires a
+  `mediaSourceId` to be one of the path item's own sources, on every
+  item route.
+- A guest of an administrator's link could act for any user (`UserId`).
+  Guests now get the creator's access without `IsAdministrator`.
+- `DELETE /Videos/ActiveEncodings` now only stops the guest's own
+  device's encodings.
+- The legacy HLS routes (file names whatever the item) and
+  `/Users/{userId}/Items/{itemId}` are no longer open to guests.
+- Guest names with control or direction-override characters are
+  refused.
+The guest test now tries each of these.

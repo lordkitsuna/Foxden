@@ -122,6 +122,15 @@ async fn a_guest_reaches_only_its_group(pool: PgPool) {
     )
     .await;
     assert_eq!(status, StatusCode::CONFLICT, "one guest at most");
+    let (status, _) = call(
+        &f,
+        Method::POST,
+        None,
+        &come_in,
+        Some(&json!({"Name": "ada\u{202E}tseug"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "no control characters");
     let token = access["AccessToken"].as_str().expect("a token").to_owned();
     let guest = Some(token.as_str());
 
@@ -168,6 +177,64 @@ async fn a_guest_reaches_only_its_group(pool: PgPool) {
             StatusCode::FORBIDDEN,
         ),
         (Method::GET, "/GetUtcTime".to_owned(), StatusCode::OK),
+        // Ways around the queue check (security review, 2026-12-13).
+        (
+            Method::GET,
+            format!("/Items?Ids={heat},{heat}&Ids={heat},{heat}"),
+            StatusCode::FORBIDDEN,
+        ),
+        (
+            Method::GET,
+            format!("/Videos/{heat}/Trickplay/320/tiles.m3u8?mediaSourceId={other}"),
+            StatusCode::FORBIDDEN,
+        ),
+        (
+            Method::GET,
+            format!("/Videos/{heat}/Trickplay/320/0.jpg?mediaSourceId={other}"),
+            StatusCode::FORBIDDEN,
+        ),
+        (
+            Method::GET,
+            format!("/Items/{heat}?userId={other}"),
+            StatusCode::FORBIDDEN,
+        ),
+        (
+            Method::GET,
+            format!("/Users/{other}/Items/{heat}"),
+            StatusCode::FORBIDDEN,
+        ),
+        (
+            Method::GET,
+            format!("/Videos/{heat}/hls/x/stream.m3u8"),
+            StatusCode::FORBIDDEN,
+        ),
+        (
+            Method::GET,
+            format!("/Audio/{heat}/hls/x/stream.mp3"),
+            StatusCode::FORBIDDEN,
+        ),
+        (
+            Method::DELETE,
+            "/Videos/ActiveEncodings?deviceId=someone-else&playSessionId=x".to_owned(),
+            StatusCode::FORBIDDEN,
+        ),
+    ] {
+        let (status, _) = call(&f, method.clone(), guest, &uri, None).await;
+        assert_eq!(status, expected, "{method} {uri}");
+    }
+    // What the guest's own player asks passes the gate.
+    let device = access["DeviceId"].as_str().expect("a device");
+    for (method, uri, expected) in [
+        (
+            Method::GET,
+            format!("/Videos/{heat}/Trickplay/320/tiles.m3u8?mediaSourceId={heat}"),
+            StatusCode::NOT_FOUND,
+        ),
+        (
+            Method::DELETE,
+            format!("/Videos/ActiveEncodings?deviceId={device}&playSessionId=x"),
+            StatusCode::NO_CONTENT,
+        ),
     ] {
         let (status, _) = call(&f, method.clone(), guest, &uri, None).await;
         assert_eq!(status, expected, "{method} {uri}");

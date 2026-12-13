@@ -76,13 +76,18 @@ impl RequestAuth {
 }
 
 /// A guest's identity: its own device (named after the guest) on the web
-/// client, acting with the link creator's access.
+/// client, acting with the link creator's access but never as an
+/// administrator (who may act for other users, as `UserId` asks).
 async fn guest_info(
     state: &AppState,
     credentials: RequestCredentials,
     pass: &GuestPass,
 ) -> Result<AuthorizationInfo, ApiError> {
-    let user = state.database.users().access(pass.creator_id).await?;
+    let mut user = state.database.users().access(pass.creator_id).await?;
+    if let Some(user) = &mut user {
+        user.permissions
+            .retain(|kind| *kind != PermissionKind::IsAdministrator);
+    }
     Ok(AuthorizationInfo {
         client: Some(GUEST_CLIENT.to_owned()),
         device: Some(pass.name.clone()),

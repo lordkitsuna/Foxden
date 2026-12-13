@@ -1,9 +1,11 @@
 //! `guest_gate`: the one gate guests pass (P21.5, ADR 0066). A request
 //! with a guest token reaches only the routes of [`RULES`], the item
 //! routes only for the items of its group's queue (pictures also for
-//! their albums, seasons and series), and the playback controls only when
-//! its link lets guests control; every other route answers 403. Behind
-//! the gate guests act with their link creator's access (`RequestAuth`).
+//! their albums, seasons and series) and only with a `mediaSourceId` of
+//! that item, and the playback controls only when its link lets guests
+//! control; every other route answers 403. Behind the gate guests act
+//! with their link creator's access, without its administration
+//! (`RequestAuth`).
 
 use std::collections::HashMap;
 use std::sync::LazyLock;
@@ -29,6 +31,9 @@ use crate::ApiRoute;
 use crate::AppState;
 use crate::QueryParams;
 use crate::api_router;
+use crate::items_request;
+use crate::media_batch::MediaBatch;
+use crate::playback_info;
 use crate::request_credentials;
 
 /// What a guest must have for a route.
@@ -48,6 +53,8 @@ enum Need {
     Picture(&'static str),
     /// `Ids` lists only items of the queue.
     QueueIds,
+    /// `deviceId` is the guest's own device.
+    OwnDevice,
 }
 
 /// The routes guests may use.
@@ -58,7 +65,7 @@ const RULES: &[(Method, &str, Need)] = &[
     (Method::GET, "/Branding/Configuration", Need::Nothing),
     (Method::GET, "/Branding/Css", Need::Nothing),
     (Method::GET, "/Branding/Css.css", Need::Nothing),
-    (Method::DELETE, "/Videos/ActiveEncodings", Need::Nothing),
+    (Method::DELETE, "/Videos/ActiveEncodings", Need::OwnDevice),
     (Method::POST, "/SyncPlay/Join", Need::Nothing),
     (Method::POST, "/SyncPlay/Leave", Need::Nothing),
     (Method::POST, "/SyncPlay/Buffering", Need::Nothing),
@@ -79,11 +86,6 @@ const RULES: &[(Method, &str, Need)] = &[
     (Method::POST, "/SyncPlay/SetShuffleMode", Need::Control),
     (Method::GET, "/Items", Need::QueueIds),
     (Method::GET, "/Items/{itemId}", Need::QueueItem("itemId")),
-    (
-        Method::GET,
-        "/Users/{userId}/Items/{itemId}",
-        Need::QueueItem("itemId"),
-    ),
     (
         Method::GET,
         "/Items/{itemId}/PlaybackInfo",
@@ -146,16 +148,6 @@ const RULES: &[(Method, &str, Need)] = &[
     ),
     (
         Method::GET,
-        "/Videos/{itemId}/hls/{playlistId}/stream.m3u8",
-        Need::QueueItem("itemId"),
-    ),
-    (
-        Method::GET,
-        "/Videos/{itemId}/hls/{playlistId}/{segmentId}.{segmentContainer}",
-        Need::QueueItem("itemId"),
-    ),
-    (
-        Method::GET,
         "/Videos/{itemId}/{mediaSourceId}/Subtitles/{index}/subtitles.m3u8",
         Need::QueueItem("itemId"),
     ),
@@ -214,16 +206,6 @@ const RULES: &[(Method, &str, Need)] = &[
         "/Audio/{itemId}/hls1/{playlistId}/{segmentId}.{container}",
         Need::QueueItem("itemId"),
     ),
-    (
-        Method::GET,
-        "/Audio/{itemId}/hls/{segmentId}/stream.aac",
-        Need::QueueItem("itemId"),
-    ),
-    (
-        Method::GET,
-        "/Audio/{itemId}/hls/{segmentId}/stream.mp3",
-        Need::QueueItem("itemId"),
-    ),
 ];
 
 /// A rule: what the route needs, and where its parameter is among the
@@ -243,7 +225,7 @@ static RULE_INDEX: LazyLock<HashMap<(Method, String), Rule>> = LazyLock::new(|| 
         let mount = ApiRoute::<()>::mount_path_of(path);
         let name = match need {
             Need::Group(name) | Need::QueueItem(name) | Need::Picture(name) => Some(*name),
-            Need::Nothing | Need::Control | Need::QueueIds => None,
+            Need::Nothing | Need::Control | Need::QueueIds | Need::OwnDevice => None,
         };
         let parameter = name.map(|name| {
             parameter_names(&mount)
@@ -333,13 +315,49 @@ async fn admits(
         Need::Nothing => true,
         Need::Control => pass.control,
         Need::Group(_) => id == Some(pass.group_id.as_uuid()),
-        Need::QueueItem(_) => id.is_some_and(|id| queue().contains(&ItemId::from_uuid(id))),
+        Need::QueueItem(_) => match id.map(ItemId::from_uuid) {
+            Some(id) if queue().contains(&id) => names_own_source(state, query, id).await?,
+            _ => false,
+        },
         Need::Picture(_) => match id {
             Some(id) => is_queue_picture(state, &queue(), ItemId::from_uuid(id)).await?,
             None => false,
         },
         Need::QueueIds => lists_queue_items(query, &queue()),
+        Need::OwnDevice => query.get("deviceId") == Some(pass.device_id.as_str()),
     })
+}
+
+/// Whether the request's `mediaSourceId`, if any, is one of `item`'s own
+/// sources (its versions): some routes read that source whatever the
+/// path's item (trickplay).
+async fn names_own_source(
+    state: &AppState,
+    query: &QueryParams,
+    item: ItemId,
+) -> Result<bool, ApiError> {
+    let Some(wanted) = query
+        .get("mediaSourceId")
+        .map(str::trim)
+        .filter(|wanted| !wanted.is_empty())
+    else {
+        return Ok(true);
+    };
+    let Ok(wanted) = Uuid::parse_str(wanted) else {
+        return Ok(false);
+    };
+    if wanted == item.as_uuid() {
+        return Ok(true);
+    }
+    let items = state.database.items().get_many(&[item]).await?;
+    let Some(found) = items.first() else {
+        return Ok(false);
+    };
+    let batch = MediaBatch::load(state, &items, None).await?;
+    let sources = playback_info::playback_media_sources(&batch, found, None);
+    Ok(sources
+        .iter()
+        .any(|source| Uuid::parse_str(&source.id).is_ok_and(|id| id == wanted)))
 }
 
 /// Whether `id` is an item of `queue` or the album, season or series of
@@ -361,24 +379,13 @@ async fn is_queue_picture(
     Ok(false)
 }
 
-/// Whether the request's `Ids` are items of `queue`, each readable (an
-/// entry the handler might read otherwise refuses).
+/// Whether the request's `Ids`, read as the handler reads them, are
+/// items of `queue`. An empty list is refused: the handler then lists
+/// everything (repeated keys are taken whole, and a value that does not
+/// parse is skipped, so `Ids=a,b&Ids=a,b` is empty there).
 fn lists_queue_items(query: &QueryParams, queue: &[ItemId]) -> bool {
-    let Some(raw) = query.joined("ids") else {
-        return false;
-    };
-    let mut any = false;
-    for entry in raw
-        .split(',')
-        .map(str::trim)
-        .filter(|entry| !entry.is_empty())
-    {
-        match Uuid::parse_str(entry) {
-            Ok(id) if queue.contains(&ItemId::from_uuid(id)) => any = true,
-            _ => return false,
-        }
-    }
-    any
+    let ids = items_request::guids(query, "ids");
+    !ids.is_empty() && ids.iter().all(|id| queue.contains(id))
 }
 
 #[cfg(test)]

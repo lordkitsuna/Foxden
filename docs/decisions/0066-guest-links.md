@@ -49,7 +49,9 @@ The user chose the guest token behind one gate (2026-12-12).
   and answers 403 to anything not listed. The table allows:
   - for the queue's items only: the item, `/Items?Ids=`, playback info,
     video and audio streams, HLS, subtitles, attachments, trickplay and
-    media segments;
+    media segments. A `mediaSourceId` must be one of the item's own
+    sources, and `Ids` is read with the handler's own parser;
+  - stopping encodings, only for the guest's own device;
   - pictures of queue items and of their albums, seasons and series;
   - SyncPlay: join (the handler admits only the link's group), leave,
     ready, buffering, ping, ignore-wait, and reading the own group;
@@ -98,5 +100,12 @@ The user chose the guest token behind one gate (2026-12-12).
   SyncPlay join, sessions (no user) and the socket's listeners.
 - Guests see the creator's user data on queue items (played state,
   position), as the item DTOs carry it.
+- Guests never act as administrators: the creator's access is copied
+  without `IsAdministrator`, so a `UserId` naming someone else is
+  refused (security review, 2026-12-13).
+- The legacy HLS routes (`/Videos/{id}/hls/...`, `/Audio/{id}/hls/...`)
+  and `/Users/{userId}/Items/{itemId}` are not open to guests: the
+  legacy segments are read by file name whatever the item, and the web
+  client uses neither.
 - Playback reports are refused, so guests leave no trace in "now
   playing" or the creator's history.
