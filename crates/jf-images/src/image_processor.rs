@@ -9,11 +9,12 @@
 //! losslessly, ADR 0008);
 //! the file goes to `<images>/resized-images/<c>/<md5>.<ext>`, named by
 //! the request (`ProcessingOptions::cache_name`), and is reused until the
-//! original's date changes. Callers run it on a blocking thread and limit
-//! how many run at once.
+//! original's date changes; the folder is kept within a `CacheBudget`.
+//! Callers run it on a blocking thread and limit how many run at once.
 
 use std::path::Path;
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use fast_image_resize::PixelType;
 use fast_image_resize::Resizer;
@@ -29,6 +30,7 @@ use image::codecs::jpeg::JpegEncoder;
 use image::codecs::png::PngEncoder;
 use thiserror::Error;
 
+use crate::CacheBudget;
 use crate::ImageReadError;
 use crate::ImageSize;
 use crate::JxlPixels;
@@ -73,19 +75,32 @@ pub enum ProcessError {
     Write(#[source] std::io::Error),
 }
 
+/// The processed-image cache's default size limit.
+pub const DEFAULT_CACHE_BYTES: u64 = 4 * 1024 * 1024 * 1024;
+
 /// Processes images into a cache folder.
 #[derive(Debug, Clone)]
 pub struct ImageProcessor {
     folder: PathBuf,
+    /// Shared by the clones (each request processes on its own thread).
+    budget: Arc<CacheBudget>,
 }
 
 impl ImageProcessor {
     /// Caches under `images_folder` (Jellyfin's image cache path,
-    /// `<cache>/images`).
+    /// `<cache>/images`), within [`DEFAULT_CACHE_BYTES`].
     #[must_use]
     pub fn new(images_folder: &Path) -> Self {
+        Self::with_cache_limit(images_folder, DEFAULT_CACHE_BYTES)
+    }
+
+    /// Caches under `images_folder` within `max_bytes`.
+    #[must_use]
+    pub fn with_cache_limit(images_folder: &Path, max_bytes: u64) -> Self {
+        let folder = images_folder.join("resized-images");
         Self {
-            folder: images_folder.join("resized-images"),
+            budget: Arc::new(CacheBudget::new(&folder, max_bytes)),
+            folder,
         }
     }
 
@@ -107,12 +122,17 @@ impl ImageProcessor {
         let name = options.cache_name(original.path, original.date_ticks, format);
         let path = self.cache_path(&name, format);
         if path.exists() {
+            CacheBudget::read(&path);
             return ProcessedImage::Encoded { path, format };
         }
         match encode(original.path, options, format) {
             Ok(None) => ProcessedImage::Original,
             Ok(Some(bytes)) => match write(&path, &bytes) {
-                Ok(()) => ProcessedImage::Encoded { path, format },
+                Ok(()) => {
+                    let size = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
+                    self.budget.added(&path, size);
+                    ProcessedImage::Encoded { path, format }
+                }
                 Err(error) => {
                     tracing::warn!(file = %path.display(), %error, "cannot cache an image");
                     ProcessedImage::Original

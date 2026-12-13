@@ -1,6 +1,7 @@
 //! Image processing and cache, replaces Jellyfin.Drawing.Skia (L1).
 
 pub mod blurhash;
+mod cache_budget;
 mod image_facts;
 mod image_processor;
 mod image_size;
@@ -18,6 +19,7 @@ mod splashscreen_builder;
 mod tile_sheet;
 mod webp_encoder;
 
+pub use cache_budget::CacheBudget;
 pub use image_facts::ImageFacts;
 pub use image_facts::ImageReadError;
 pub use image_processor::ImageProcessor;

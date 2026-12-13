@@ -283,3 +283,45 @@ fn without_a_backend_jpeg_xl_is_never_sent() {
     assert_eq!(format, OutputFormat::Jpeg);
     assert!(!is_jxl(&std::fs::read(path).expect("reads")));
 }
+
+/// The cache folder's bytes.
+fn cache_bytes(folder: &Path) -> u64 {
+    let mut total = 0;
+    for entry in std::fs::read_dir(folder).expect("cache folder").flatten() {
+        for file in std::fs::read_dir(entry.path())
+            .expect("subfolder")
+            .flatten()
+        {
+            total += file.metadata().expect("metadata").len();
+        }
+    }
+    total
+}
+
+/// Many sizes of one picture stay within the cache's limit: the least
+/// recently used go, the newest stays.
+#[test]
+fn the_cache_keeps_within_its_limit() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let images = dir.path().join("cache/images");
+    let limit = 200_000;
+    let processor = ImageProcessor::with_cache_limit(&images, limit);
+    let source = dir.path().join("poster.png");
+    poster(&source);
+    let mut last = None;
+    for width in (100..=400).step_by(20) {
+        let found = processor.process(
+            OriginalImage {
+                path: &source,
+                date_ticks: 1,
+                size: None,
+            },
+            &options(Some(width), 90, &[OutputFormat::Jpeg]),
+        );
+        last = Some(encoded(found).0);
+    }
+    let folder = images.join("resized-images");
+    let used = cache_bytes(&folder);
+    assert!(used <= limit, "{used} bytes kept, limit {limit}");
+    assert!(last.expect("processed").exists(), "the newest file stays");
+}
