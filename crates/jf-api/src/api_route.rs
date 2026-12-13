@@ -41,8 +41,14 @@ impl<S> ApiRoute<S> {
     /// `{index.jpg}`); the handler splits it (`dotted_parameter`).
     #[must_use]
     pub fn mount_path(&self) -> String {
+        Self::mount_path_of(self.path)
+    }
+
+    /// [`Self::mount_path`] of the template `path`.
+    #[must_use]
+    pub fn mount_path_of(path: &str) -> String {
         let mut segments = Vec::new();
-        for segment in self.path.split('/') {
+        for segment in path.split('/') {
             let several = segment.ends_with('}') && segment.matches('{').count() > 1;
             let suffixed = !segment.ends_with('}');
             if segment.starts_with('{') && (several || suffixed) {

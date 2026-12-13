@@ -978,7 +978,12 @@ with speed correction of small drift. P21.6 adds listening together:
 the music bar follows a group playing tracks. P21.4 drives Jellyfin
 Desktop's mpv from the group (video and music), tested with an emulated
 mpv only.
-Next: P21.5 (guest links), then P20.9h (rustpiped's shipped parts, older Twitch
+P21.5a lets guests in through links (ADR 0066): a guest token acts as
+the link's creator behind one gate (`jf_api::guest_gate`) that allows
+only the group's queue, its SyncPlay and the socket;
+`/rs/SyncPlay/GuestLinks` makes, lists and revokes links and lets
+guests in.
+Next: P21.5b (the web client's guest pages and link controls), then P20.9h (rustpiped's shipped parts, older Twitch
 broadcasts for the recent window), and Phase 22 (lyrics, last).
 Waiting: P20.9h (rustpiped's planned parts), P20.7 (a client of ours
 polling full lists), P20.9c2 (a user wanting Shorts or upcoming

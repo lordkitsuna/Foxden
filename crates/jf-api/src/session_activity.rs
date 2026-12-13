@@ -77,7 +77,8 @@ pub async fn log_activity(
 
 /// `RequestHelpers.GetSession`: the caller's session from its
 /// authorization (client fields from the request or its device), started
-/// if needed. An API key's session has no user.
+/// if needed. An API key's session has no user, nor has a guest's (P21.5:
+/// guests are not shown as the link's creator).
 ///
 /// # Errors
 /// As [`log_activity`].
@@ -87,7 +88,9 @@ pub async fn current_session(
     remote_ip: IpAddr,
 ) -> Result<SessionInfoDto, ApiError> {
     let user = match principal.user_id {
-        Some(id) if !id.is_nil() => user_checks::find_user(state, id).await?,
+        Some(id) if !id.is_nil() && !principal.is_guest => {
+            user_checks::find_user(state, id).await?
+        }
         _ => None,
     };
     let client = SessionClient {

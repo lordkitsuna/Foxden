@@ -56,6 +56,8 @@ mod file_response;
 mod filters_routes;
 mod folder_storage;
 mod forgot_password_routes;
+mod guest_gate;
+mod guest_link_routes;
 mod hidden_resume_routes;
 mod hls_call;
 mod hls_files;

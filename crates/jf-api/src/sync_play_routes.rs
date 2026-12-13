@@ -117,7 +117,8 @@ async fn creator_playback(
 }
 
 /// `POST /SyncPlay/Join` (`SyncPlayJoinGroup`): 204; the caller hears
-/// `GroupDoesNotExist` or `LibraryAccessDenied` over its socket.
+/// `GroupDoesNotExist` or `LibraryAccessDenied` over its socket. A guest
+/// joins its link's group only (403 otherwise).
 async fn join_group(
     authorized: Authorized<IgnoreParentalControl>,
     State(state): State<AppState>,
@@ -141,11 +142,22 @@ async fn join_group(
         sync_play_hub::deliver(&state, &[denied]);
         return Ok(StatusCode::NO_CONTENT.into_response());
     }
-    state
+    let Some(guest) = caller.guest.as_deref() else {
+        state
+            .sync_play
+            .change(&state, Utc::now(), |groups, now, out| {
+                groups.join(group_id, caller.member(), now, out);
+            });
+        return Ok(StatusCode::NO_CONTENT.into_response());
+    };
+    let joined = state
         .sync_play
         .change(&state, Utc::now(), |groups, now, out| {
-            groups.join(group_id, caller.member(), now, out);
+            groups.join_guest(&guest.token, group_id, caller.member(), now, out)
         });
+    if !joined {
+        return Err(ApiError::Bare(StatusCode::FORBIDDEN));
+    }
     Ok(StatusCode::NO_CONTENT.into_response())
 }
 

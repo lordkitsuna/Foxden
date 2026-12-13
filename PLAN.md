@@ -2017,6 +2017,17 @@ whole group. A new item's first start waits for everyone, at most
   unlimited allowed), and the longest it lasts (24 hours by default);
   it also ends when everyone has left, or when its creator revokes it.
   Browsers only (the apps need a sign-in). After P21.3.
+  Done differently (user decision 2026-12-12, ADR 0066): no separate
+  endpoints; a guest token acts as the creator on the existing routes
+  behind one gate that refuses everything but the queue's items, the
+  group's SyncPlay and the socket. Control lets guests pause, seek and
+  move through the queue, never add to it.
+  - P21.5a Server: links and passes (`jf_sync_play::GuestLinks`), the
+    guest token, the gate, guest members and sessions,
+    `/rs/SyncPlay/GuestLinks`. Done.
+  - P21.5b Web client: making, copying and revoking links on the
+    SyncPlay page; the guest's page (a name, then a player following
+    the group, video or music); a two-browser check.
 
 - P21.6 Listening together (user decision 2026-12-11, before P21.4):
   "Listen together" on songs, albums, playlists and artists makes the

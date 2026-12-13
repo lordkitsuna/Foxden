@@ -7,6 +7,7 @@ use axum::extract::DefaultBodyLimit;
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::http::header;
+use axum::middleware;
 use axum::response::IntoResponse;
 use axum::routing;
 
@@ -38,6 +39,9 @@ use crate::event_feed_routes::EVENT_FEED_DOCS;
 use crate::event_feed_routes::EVENT_FEED_ROUTES;
 use crate::filters_routes::FILTERS_ROUTES;
 use crate::forgot_password_routes::FORGOT_PASSWORD_ROUTES;
+use crate::guest_gate;
+use crate::guest_link_routes::GUEST_LINK_DOCS;
+use crate::guest_link_routes::GUEST_LINK_ROUTES;
 use crate::hidden_resume_routes::HIDDEN_ITEM_DOCS;
 use crate::hidden_resume_routes::HIDDEN_ITEM_ROUTES;
 use crate::hls_segment_routes::HLS_SEGMENT_ROUTES;
@@ -259,6 +263,7 @@ pub const RS_ROUTE_TABLES: &[&[ApiRoute]] = &[
     USER_IDENTITY_ROUTES,
     RUSTPIPED_ROUTES,
     SYNC_PLAY_SETTINGS_ROUTES,
+    GUEST_LINK_ROUTES,
     PLUGIN_REGISTRATION_ROUTES,
 ];
 
@@ -279,6 +284,7 @@ pub const RS_DOC_TABLES: &[&[RsDoc]] = &[
     USER_IDENTITY_DOCS,
     RUSTPIPED_DOCS,
     SYNC_PLAY_SETTINGS_DOCS,
+    GUEST_LINK_DOCS,
     PLUGIN_REGISTRATION_DOCS,
 ];
 
@@ -304,6 +310,10 @@ pub fn rs_routes() -> impl Iterator<Item = &'static ApiRoute> {
 pub fn api_router(state: AppState) -> Router {
     router_from(api_routes().chain(hidden_routes()).chain(rs_routes()))
         .route("/health", routing::get(health))
+        .route_layer(middleware::from_fn_with_state(
+            state.clone(),
+            guest_gate::guest_gate,
+        ))
         .layer(DefaultBodyLimit::max(MAX_REQUEST_BODY))
         .with_state(state)
 }
@@ -334,7 +344,7 @@ where
 }
 
 /// `path` with every parameter name left out (`/Items/{}`).
-fn path_shape(path: &str) -> String {
+pub(crate) fn path_shape(path: &str) -> String {
     let mut shape = String::with_capacity(path.len());
     let mut in_parameter = false;
     for character in path.chars() {

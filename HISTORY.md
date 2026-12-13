@@ -6262,3 +6262,30 @@ commit hashes here; `git log --oneline` has them.
   through pauses, seeks, track changes and leaving. Not tried in the
   real app.
 
+
+## P21.5a: Guest links, the server
+
+- The user chose a guest token on the existing routes behind one gate
+  over separate guest endpoints (2026-12-12, ADR 0066).
+- `jf_sync_play::GuestLinks` inside `SyncPlayGroups`: links (random
+  code, watch-only or control, most guests, expiry) and passes (guest
+  token, name, own device). A pass ends with its link, when its guest
+  leaves or is dropped, or after 2 minutes unused. A link ends with its
+  group, at expiry, or when revoked.
+- `RequestAuth` resolves guest tokens before the database: the
+  creator's access, the guest's own device and name,
+  `AuthorizationInfo.is_guest`. Guest sessions have no user. Guest
+  sockets cannot start the session, task or activity listeners.
+  Members are named "{name} (guest)".
+- `guest_gate`, a route layer of the API router, keeps a table of what
+  guests may reach: queue items (item, `Ids` lists, playback info,
+  streams, HLS, subtitles, attachments, trickplay, segments), pictures
+  of those items and their albums, seasons and series, the group's
+  SyncPlay (controls only for control links, never queue changes), time
+  sync, public info. Everything else answers 403. A test checks the
+  table against the routes.
+- `/rs/SyncPlay/GuestLinks`: make (10 guests and 24 hours by default,
+  at most 7 days), list, revoke (the creator or an administrator), and,
+  anonymously, look at a link and come in under a name.
+- Tests: the link store, guests in groups (jf-sync-play), and a guest
+  over a real socket (jf-server `guest_links`).

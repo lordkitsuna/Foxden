@@ -1990,3 +1990,19 @@ SQL were never affected.
   the webhook client sets `Policy::none()`. `reqwest::Error`'s text
   holds the URL (webhook URLs often hold tokens): log `without_url()`.
 
+
+## Guest links (jf-api `guest_gate`, ADR 0066, P21.5)
+
+- A guest token is refused everywhere except the routes in
+  `guest_gate::RULES`. A route the guest player starts calling must be
+  added there, or guests get 403. The rules are keyed by method and
+  mounted path shape (parameter names left out), and find their item
+  parameter by position, so a row whose path is mounted under another
+  row's names still matches. HEAD is checked as GET.
+- Never let guests add to the queue (`SetNewQueue`, `Queue`): the gate
+  allows any item that is in the queue, so adding would open every item
+  the creator can see.
+- A guest's `AuthorizationInfo` carries the creator's user (for limits
+  and access) and `is_guest`. Code that shows or records a user must
+  check `is_guest`: sessions take no user, and the socket refuses the
+  listeners.

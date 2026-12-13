@@ -215,6 +215,88 @@
         ],
         "type": "object"
       },
+      "GuestAccessDto": {
+        "description": "A guest's access.",
+        "properties": {
+          "AccessToken": {
+            "type": "string"
+          },
+          "DeviceId": {
+            "description": "The guest's own device id, which its session uses.",
+            "type": "string"
+          },
+          "GroupId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "AccessToken",
+          "GroupId",
+          "DeviceId"
+        ],
+        "type": "object"
+      },
+      "GuestLinkDto": {
+        "description": "A link.",
+        "properties": {
+          "Code": {
+            "description": "The link's secret, the last part of the web client's guest page\naddress.",
+            "type": "string"
+          },
+          "Control": {
+            "type": "boolean"
+          },
+          "Expires": {
+            "description": "When it ends at the latest (UTC).",
+            "type": "string"
+          },
+          "GroupId": {
+            "type": "string"
+          },
+          "Guests": {
+            "description": "The guests in now.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "MaxGuests": {
+            "description": "`null` for no limit.",
+            "format": "uint32",
+            "minimum": 0,
+            "nullable": true,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "Code",
+          "GroupId",
+          "Control",
+          "MaxGuests",
+          "Expires",
+          "Guests"
+        ],
+        "type": "object"
+      },
+      "GuestLinkInfoDto": {
+        "description": "A link as a guest sees it.",
+        "properties": {
+          "Control": {
+            "type": "boolean"
+          },
+          "GroupName": {
+            "type": "string"
+          },
+          "IsFull": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "GroupName",
+          "Control",
+          "IsFull"
+        ],
+        "type": "object"
+      },
       "HiddenItemDto": {
         "description": "One hidden item on the wire.",
         "properties": {
@@ -430,6 +512,44 @@
           "Linked",
           "ReturnTo"
         ],
+        "type": "object"
+      },
+      "NewGuestDto": {
+        "description": "A guest coming in.",
+        "properties": {
+          "Name": {
+            "description": "The name the group sees (1 to 32 characters), marked as a guest.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "Name"
+        ],
+        "type": "object"
+      },
+      "NewGuestLinkDto": {
+        "description": "A new link's options.",
+        "properties": {
+          "Control": {
+            "default": false,
+            "description": "Guests may play, pause, seek and move through the queue (not add\nto it); otherwise they only watch.",
+            "type": "boolean"
+          },
+          "Hours": {
+            "default": 24,
+            "description": "The longest the link lasts, hours (1 to 168). Default 24. It also\nends when everyone has left the group.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "MaxGuests": {
+            "default": 10,
+            "description": "The most guests at once; 0 for no limit. Default 10.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
         "type": "object"
       },
       "OverridePage": {
@@ -2348,6 +2468,190 @@
           }
         },
         "summary": "The OpenID Connect providers to offer on the sign-in page."
+      }
+    },
+    "/rs/SyncPlay/GuestLinks": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/GuestLinkDto"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "The links."
+          },
+          "400": {
+            "description": "A malformed request: an id, a parameter or the body."
+          },
+          "401": {
+            "description": "Not signed in."
+          }
+        },
+        "security": [
+          {
+            "MediaBrowser": []
+          }
+        ],
+        "summary": "The links into the caller's SyncPlay group, oldest first."
+      },
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewGuestLinkDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuestLinkDto"
+                }
+              }
+            },
+            "description": "The link."
+          },
+          "400": {
+            "description": "A malformed request: an id, a parameter or the body."
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "409": {
+            "description": "The caller is in no group."
+          }
+        },
+        "security": [
+          {
+            "MediaBrowser": []
+          }
+        ],
+        "summary": "Makes a link into the caller's SyncPlay group for guests without an account (needs SyncPlay access to create groups). Guests act with the caller's access, limited to the group's queue."
+      }
+    },
+    "/rs/SyncPlay/GuestLinks/{code}": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Ended."
+          },
+          "400": {
+            "description": "A malformed request: an id, a parameter or the body."
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "404": {
+            "description": "No such link."
+          }
+        },
+        "security": [
+          {
+            "MediaBrowser": []
+          }
+        ],
+        "summary": "Ends a link (its creator or an administrator): its guests leave the group."
+      },
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuestLinkInfoDto"
+                }
+              }
+            },
+            "description": "The link."
+          },
+          "400": {
+            "description": "A malformed request: an id, a parameter or the body."
+          },
+          "404": {
+            "description": "No such link, or it ended."
+          }
+        },
+        "summary": "What a guest sees before coming in: the group's name, whether guests control playback, whether the link is full."
+      }
+    },
+    "/rs/SyncPlay/GuestLinks/{code}/Guests": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewGuestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuestAccessDto"
+                }
+              }
+            },
+            "description": "The guest's access."
+          },
+          "400": {
+            "description": "A malformed request: an id, a parameter or the body."
+          },
+          "404": {
+            "description": "No such link, or it ended."
+          },
+          "409": {
+            "description": "The link has its most guests."
+          }
+        },
+        "summary": "Comes in through a link under a name: a guest token for the group, valid until the guest leaves it or the link ends. The guest then opens a socket and joins the group (`/SyncPlay/Join`)."
       }
     },
     "/rs/SyncPlay/Settings": {

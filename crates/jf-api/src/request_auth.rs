@@ -7,7 +7,9 @@ use axum::extract::FromRequestParts;
 use axum::http::request::Parts;
 use chrono::Utc;
 use jf_auth::AuthorizationInfo;
+use jf_auth::RequestCredentials;
 use jf_core::PermissionKind;
+use jf_sync_play::GuestPass;
 
 use crate::ApiError;
 use crate::AppState;
@@ -23,6 +25,8 @@ pub struct RequestAuth {
     /// False without a token, for an unknown token and for a disabled user:
     /// the request is then anonymous for every policy.
     pub succeeded: bool,
+    /// The pass of a guest token (P21.5).
+    pub guest: Option<Arc<GuestPass>>,
 }
 
 impl RequestAuth {
@@ -38,10 +42,18 @@ impl RequestAuth {
         let query = QueryParams::from_query(parts.uri.query().unwrap_or_default());
         let legacy = state.config.server().enable_legacy_authorization;
         let credentials = request_credentials(&parts.headers, &query, legacy);
-        let info =
-            AuthorizationInfo::resolve(&state.database, credentials, &state.identity, Utc::now())
+        let now = Utc::now();
+        let guest = credentials.token.as_deref().and_then(|token| {
+            state
+                .sync_play
+                .read(|groups| groups.guest(token, now).cloned())
+        });
+        let info = match &guest {
+            Some(pass) => guest_info(state, credentials, pass).await?,
+            None => AuthorizationInfo::resolve(&state.database, credentials, &state.identity, now)
                 .await
-                .map_err(|error| ApiError::Internal(format!("authenticating: {error}")))?;
+                .map_err(|error| ApiError::Internal(format!("authenticating: {error}")))?,
+        };
         let disabled = info
             .user
             .as_ref()
@@ -50,6 +62,7 @@ impl RequestAuth {
         let auth = Self {
             info: Arc::new(info),
             succeeded,
+            guest: guest.map(Arc::new),
         };
         parts.extensions.insert(auth.clone());
         Ok(auth)
@@ -61,6 +74,31 @@ impl RequestAuth {
         self.succeeded.then_some(&*self.info)
     }
 }
+
+/// A guest's identity: its own device (named after the guest) on the web
+/// client, acting with the link creator's access.
+async fn guest_info(
+    state: &AppState,
+    credentials: RequestCredentials,
+    pass: &GuestPass,
+) -> Result<AuthorizationInfo, ApiError> {
+    let user = state.database.users().access(pass.creator_id).await?;
+    Ok(AuthorizationInfo {
+        client: Some(GUEST_CLIENT.to_owned()),
+        device: Some(pass.name.clone()),
+        device_id: Some(pass.device_id.clone()),
+        version: Some(state.identity.version.clone()),
+        token: credentials.token,
+        user_id: Some(pass.creator_id),
+        is_authenticated: user.is_some(),
+        user,
+        is_api_key: false,
+        is_guest: true,
+    })
+}
+
+/// The client name of guests' sessions.
+const GUEST_CLIENT: &str = "Jellyfin RS Web (guest)";
 
 impl FromRequestParts<AppState> for RequestAuth {
     type Rejection = ApiError;

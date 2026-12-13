@@ -56,7 +56,7 @@ async fn add_user(f: &Fixture, pool: &PgPool, name: &str) {
         .expect("device");
 }
 
-async fn post(f: &Fixture, token: &str, uri: &str, body: &Value) -> (StatusCode, Value) {
+pub(crate) async fn post(f: &Fixture, token: &str, uri: &str, body: &Value) -> (StatusCode, Value) {
     let request = Request::post(uri)
         .header(
             header::AUTHORIZATION,
@@ -76,7 +76,7 @@ async fn post(f: &Fixture, token: &str, uri: &str, body: &Value) -> (StatusCode,
     )
 }
 
-async fn open(f: &Fixture, name: &str) -> Socket {
+pub(crate) async fn open(f: &Fixture, name: &str) -> Socket {
     let query = format!("?api_key={name}-token&deviceId={name}-dev");
     let mut socket = web_socket::connect(f, &query).await;
     let first = web_socket::next_json(&mut socket).await;
@@ -85,7 +85,7 @@ async fn open(f: &Fixture, name: &str) -> Socket {
 }
 
 /// The next SyncPlay message: ("Command:<kind>" or the update type, data).
-async fn next_sync_play(socket: &mut Socket) -> (String, Value) {
+pub(crate) async fn next_sync_play(socket: &mut Socket) -> (String, Value) {
     loop {
         let message = web_socket::next_json(socket).await;
         let data = message["Data"].clone();
@@ -129,7 +129,7 @@ fn time(value: &Value) -> DateTime<Utc> {
 }
 
 /// The movie, once the scan has found it.
-async fn movie(f: &Fixture) -> String {
+pub(crate) async fn movie(f: &Fixture) -> String {
     web_socket::add_movie_library(f).await;
     for _ in 0..100 {
         let request = Request::get("/Items?Recursive=true&IncludeItemTypes=Movie")

@@ -33,6 +33,10 @@ pub struct AuthorizationInfo {
     pub user: Option<UserAccess>,
     pub is_api_key: bool,
     pub is_authenticated: bool,
+    /// A guest let into one SyncPlay group by a link (P21.5): it acts
+    /// with `user`'s access, behind jf-api's guest gate, and its session
+    /// has no user.
+    pub is_guest: bool,
 }
 
 impl AuthorizationInfo {

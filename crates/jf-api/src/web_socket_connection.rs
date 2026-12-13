@@ -156,6 +156,15 @@ impl Connection {
             tracing::debug!(%text, "unreadable WebSocket message");
             return;
         };
+        let listens = matches!(
+            message.message_type,
+            SessionMessageType::SessionsStart
+                | SessionMessageType::ScheduledTasksInfoStart
+                | SessionMessageType::ActivityLogEntryStart
+        );
+        if listens && self.auth.is_guest {
+            return;
+        }
         match message.message_type {
             SessionMessageType::KeepAlive => {
                 self.last_keep_alive = Instant::now();

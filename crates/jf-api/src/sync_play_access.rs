@@ -3,6 +3,7 @@
 //! see a queue's items (`IsVisibleStandalone`).
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use axum::http::StatusCode;
 use jf_core::ItemId;
@@ -11,6 +12,7 @@ use jf_db::ItemQuery;
 use jf_db::TotalCount;
 use jf_db::UserDetails;
 use jf_model::generated::objects::SessionInfoDto;
+use jf_sync_play::GuestPass;
 use jf_sync_play::QueuedItem;
 use jf_sync_play::SessionId;
 use jf_sync_play::Ticks;
@@ -36,11 +38,13 @@ pub enum Need {
     Member,
 }
 
-/// The caller: its user and session.
+/// The caller: its user and session (a guest's user is its link's
+/// creator).
 #[derive(Debug)]
 pub struct SyncPlayCaller {
     pub user: UserDetails,
     pub session: SessionInfoDto,
+    pub guest: Option<Arc<GuestPass>>,
 }
 
 impl SyncPlayCaller {
@@ -51,10 +55,14 @@ impl SyncPlayCaller {
 
     #[must_use]
     pub fn member(&self) -> jf_sync_play::NewMember {
+        let user_name = match &self.guest {
+            Some(pass) => format!("{} (guest)", pass.name),
+            None => self.user.username.clone(),
+        };
         jf_sync_play::NewMember {
             session_id: self.session_id(),
             user_id: self.user.id,
-            user_name: self.user.username.clone(),
+            user_name,
         }
     }
 }
@@ -91,7 +99,11 @@ pub async fn caller(
         return Err(ApiError::Bare(StatusCode::FORBIDDEN));
     }
     let session = session_activity::current_session(state, info, origin.remote_ip).await?;
-    Ok(SyncPlayCaller { user, session })
+    Ok(SyncPlayCaller {
+        user,
+        session,
+        guest: authorized.auth.guest.clone(),
+    })
 }
 
 /// The items of `ids` with their lengths, when each of `users` may see
