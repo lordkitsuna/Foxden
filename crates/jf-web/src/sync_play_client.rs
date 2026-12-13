@@ -46,6 +46,8 @@ const SAMPLE_EVERY: i32 = 60_000;
 const REOPEN_AFTER: i32 = 3000;
 /// How long a notice shows, in milliseconds.
 const NOTICE_FOR: i32 = 5000;
+/// Where a guest goes when its group ends or puts it out.
+const GUEST_LEFT: &str = "web/guest/left";
 
 /// `GET /GetUtcTime`'s answer.
 #[derive(Deserialize)]
@@ -124,7 +126,9 @@ impl SyncPlayClient {
 
     /// Opens the socket; the player's requests come here from now on.
     pub fn connect(self) {
-        sync_play_link::attach_group(Rc::new(move |request| self.request(request)));
+        let guest = self.target.with_value(|target| target.guest);
+        let item_pages = if guest { "web/guest/item" } else { "web/item" };
+        sync_play_link::attach_group(Rc::new(move |request| self.request(request)), item_pages);
         let generation = self.generation.get_value() + 1;
         self.generation.set_value(generation);
         self.close_socket();
@@ -459,6 +463,13 @@ impl SyncPlayClient {
         ));
         sync_play_link::hand(PlayerStep::Stop);
         self.disconnect();
+        if self.target.with_value(|target| target.guest) {
+            // A guest has nowhere else to be (P21.5).
+            if let (Some(window), Some(url)) = (web_sys::window(), base_url::absolute(GUEST_LEFT)) {
+                drop(window.location().assign(&url));
+            }
+            return;
+        }
         if let Some(notice) = notice {
             self.show(&notice, "");
         }

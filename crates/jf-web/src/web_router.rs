@@ -29,6 +29,7 @@ use crate::dashboard_page;
 use crate::devices_page;
 use crate::display_settings_page;
 use crate::favorites_page;
+use crate::guest_page;
 use crate::home_page;
 use crate::home_settings_page;
 use crate::item_page;
@@ -118,11 +119,13 @@ pub fn web_router(api: Router, site_dir: &Path) -> Router {
             ServeDir::new(site_dir.join(PACKAGE_DIR)),
         )
         .layer(middleware::from_fn(page_etag::page_etag))
+        .layer(middleware::from_fn(guest_redirect))
         .layer(middleware::from_fn(sign_in_redirect))
         .with_state(state)
 }
 
-/// Signing in (a password, OpenID Connect, Quick Connect) and out.
+/// Signing in (a password, OpenID Connect, Quick Connect) and out, and
+/// guests' pages (P21.5).
 fn login_routes() -> Router<WebState> {
     Router::new()
         .route(
@@ -144,6 +147,26 @@ fn login_routes() -> Router<WebState> {
         .route(
             &format!("{ROOT}/logout"),
             routing::post(login_page::sign_out),
+        )
+        .route(
+            &format!("{ROOT}/guest/watch"),
+            routing::get(guest_page::watch),
+        )
+        .route(
+            &format!("{ROOT}/guest/left"),
+            routing::get(guest_page::left),
+        )
+        .route(
+            &format!("{ROOT}/guest/leave"),
+            routing::post(guest_page::leave),
+        )
+        .route(
+            &format!("{ROOT}/guest/item/{{id}}"),
+            routing::get(guest_page::item),
+        )
+        .route(
+            &format!("{ROOT}/guest/{{code}}"),
+            routing::get(guest_page::show).post(guest_page::come_in),
         )
 }
 
@@ -207,6 +230,14 @@ fn personal_routes() -> Router<WebState> {
         .route(
             &format!("{ROOT}/syncplay/leave"),
             routing::post(sync_play_page::leave),
+        )
+        .route(
+            &format!("{ROOT}/syncplay/links"),
+            routing::post(sync_play_page::create_link),
+        )
+        .route(
+            &format!("{ROOT}/syncplay/links/{{code}}/revoke"),
+            routing::post(sync_play_page::revoke_link),
         )
         .route(
             &format!("{ROOT}/item/{{id}}/together"),
@@ -449,6 +480,28 @@ async fn to_home(caller: Caller) -> Redirect {
 
 /// Pages that need a signed-in user send the browser to the sign-in
 /// page, which returns to them afterwards (`?next=`, GET pages only).
+/// A guest (P21.5) reaches only its own pages, the files, and signing in:
+/// any other page leads back to its group's page.
+async fn guest_redirect(caller: Caller, request: Request, next: Next) -> Response {
+    let path = request.uri().path();
+    let open = [
+        "/guest/",
+        "/assets/",
+        "/pkg/",
+        "/login",
+        "/logout",
+        "/sw.js",
+        "/robots.txt",
+    ];
+    let allowed = path
+        .strip_prefix(ROOT)
+        .is_some_and(|rest| open.iter().any(|prefix| rest.starts_with(prefix)));
+    if !caller.is_guest() || allowed {
+        return next.run(request).await;
+    }
+    Redirect::to(&caller.base().web("guest/watch")).into_response()
+}
+
 async fn sign_in_redirect(request: Request, next: Next) -> Response {
     let base = request
         .extensions()

@@ -104,6 +104,8 @@ mod folder_browser;
 #[cfg(feature = "ssr")]
 mod genre_tile;
 #[cfg(feature = "ssr")]
+mod guest_page;
+#[cfg(feature = "ssr")]
 mod home_layout;
 #[cfg(feature = "ssr")]
 mod home_page;

@@ -35,12 +35,18 @@ pub const OIDC_LINK_COOKIE: &str = "jf_oidc_link";
 pub const THEME_COOKIE: &str = "jf_theme";
 /// The cookie holding the browser's device id.
 pub const DEVICE_COOKIE: &str = "jf_device";
+/// The cookie marking the token as a guest's (P21.5, `1`).
+pub const GUEST_COOKIE: &str = "jf_guest";
 /// How the web client names itself to the API.
 const CLIENT_NAME: &str = "Jellyfin RS Web";
 const DEVICE_NAME: &str = "Web Browser";
 
 /// The browser behind a page request.
 #[derive(Debug, Clone)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent facts of one request (cookies, the scheme)"
+)]
 pub struct Caller {
     base: BasePath,
     token: Option<String>,
@@ -56,6 +62,8 @@ pub struct Caller {
     music_queue: bool,
     /// The SyncPlay group this browser is in (`jf-syncplay`).
     sync_play_group: Option<String>,
+    /// The token is a guest's, let in by a link (P21.5).
+    guest: bool,
     /// The request came over HTTPS: cookies are `Secure`.
     https: bool,
     extensions: Extensions,
@@ -82,6 +90,27 @@ impl Caller {
     /// SyncPlay bar, which joins it.
     pub fn sync_play_group(&self) -> Option<&str> {
         self.sync_play_group.as_deref()
+    }
+
+    /// The same browser without its token, for the API's anonymous
+    /// routes (a guest's token would be refused there).
+    #[must_use]
+    pub fn without_token(&self) -> Self {
+        Self {
+            token: None,
+            ..self.clone()
+        }
+    }
+
+    /// Whether the page was asked for over HTTPS.
+    pub fn is_https(&self) -> bool {
+        self.https
+    }
+
+    /// Whether the browser is a guest let in by a link (P21.5): its
+    /// token reaches only its group's queue.
+    pub fn is_guest(&self) -> bool {
+        self.guest
     }
 
     /// The page's language and strings.
@@ -158,6 +187,7 @@ impl<S: Send + Sync> FromRequestParts<S> for Caller {
             cached_theme: cookie(&parts.headers, THEME_COOKIE),
             music_queue: cookie(&parts.headers, MUSIC_COOKIE).as_deref() == Some("1"),
             sync_play_group: cookie(&parts.headers, SYNC_PLAY_COOKIE).filter(|id| is_group_id(id)),
+            guest: cookie(&parts.headers, GUEST_COOKIE).as_deref() == Some("1"),
             https: parts.extensions.get::<HttpsRequest>().is_some(),
             translations: Translations::choose(
                 cookie(&parts.headers, LANGUAGE_COOKIE).as_deref(),

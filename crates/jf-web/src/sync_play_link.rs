@@ -38,6 +38,10 @@ pub struct MusicHandle {
     /// A new entry no player is attached for: started if it is a track,
     /// else its page opens (`open_page`).
     pub load: Rc<dyn Fn(PendingLoad)>,
+    /// An entry whose page was opening when the music player attached:
+    /// started if it is a track and still pending, else left to the
+    /// page's player.
+    pub claim: Rc<dyn Fn(PendingLoad)>,
     /// The browser left the group.
     pub left: Rc<dyn Fn()>,
 }
@@ -89,6 +93,10 @@ struct Link {
     pending: Option<PendingLoad>,
     group: Option<Rc<dyn Fn(GroupRequest)>>,
     music: Option<MusicHandle>,
+    /// The group's last queue, for a music player attaching later.
+    queue: Option<QueueUpdate>,
+    /// Where an item's page is (`web/item` or a guest's `web/guest/item`).
+    item_pages: &'static str,
 }
 
 thread_local! {
@@ -108,6 +116,20 @@ pub fn leave_player() {
 /// one (taken: only the first player opens it).
 pub fn take_pending() -> Option<PendingLoad> {
     LINK.with_borrow_mut(|link| link.pending.take())
+}
+
+/// Takes the pending entry if it is still `entry`; whether it was.
+pub fn take_pending_entry(entry: &str) -> bool {
+    LINK.with_borrow_mut(|link| {
+        let matches = link
+            .pending
+            .as_ref()
+            .is_some_and(|pending| pending.entry == entry);
+        if matches {
+            link.pending = None;
+        }
+        matches
+    })
 }
 
 fn player() -> Option<PlayerHandle> {
@@ -156,9 +178,20 @@ fn music() -> Option<MusicHandle> {
     LINK.with_borrow(|link| link.music.clone())
 }
 
-/// The music player's side, while it lives.
+/// The music player's side, while it lives. A player hydrating after
+/// the group handed out an entry (its page opening, no player there yet)
+/// takes it: a track plays here, anything else goes on to its page.
 pub fn attach_music(handle: MusicHandle) {
-    LINK.with_borrow_mut(|link| link.music = Some(handle));
+    let (queue, pending) = LINK.with_borrow_mut(|link| {
+        link.music = Some(handle.clone());
+        (link.queue.clone(), link.pending.clone())
+    });
+    if let Some(update) = queue {
+        (handle.queue)(&update);
+    }
+    if let Some(pending) = pending {
+        (handle.claim)(pending);
+    }
 }
 
 /// The music player is gone (its island was removed).
@@ -168,6 +201,7 @@ pub fn leave_music() {
 
 /// The bar's side: the group's queue changed.
 pub fn queue_changed(update: &QueueUpdate) {
+    LINK.with_borrow_mut(|link| link.queue = Some(update.clone()));
     if let Some(music) = music() {
         (music.queue)(update);
     }
@@ -175,12 +209,18 @@ pub fn queue_changed(update: &QueueUpdate) {
 
 /// The bar's side: the player's requests go to `send` until
 /// `leave_group`.
-pub fn attach_group(send: Rc<dyn Fn(GroupRequest)>) {
-    LINK.with_borrow_mut(|link| link.group = Some(send));
+pub fn attach_group(send: Rc<dyn Fn(GroupRequest)>, item_pages: &'static str) {
+    LINK.with_borrow_mut(|link| {
+        link.group = Some(send);
+        link.item_pages = item_pages;
+    });
 }
 
 pub fn leave_group() {
-    LINK.with_borrow_mut(|link| link.group = None);
+    LINK.with_borrow_mut(|link| {
+        link.group = None;
+        link.queue = None;
+    });
     if let Some(music) = music() {
         (music.left)();
     }
@@ -208,7 +248,9 @@ fn open_item_page(item_id: &str) {
     let (Some(body), Ok(link)) = (document.body(), document.create_element("a")) else {
         return;
     };
-    drop(link.set_attribute("href", &format!("web/item/{item_id}")));
+    let pages = LINK.with_borrow(|link| link.item_pages);
+    let pages = if pages.is_empty() { "web/item" } else { pages };
+    drop(link.set_attribute("href", &format!("{pages}/{item_id}")));
     drop(link.set_attribute("data-autoplay", ""));
     if body.append_child(&link).is_ok()
         && let Ok(link) = link.dyn_into::<HtmlElement>()

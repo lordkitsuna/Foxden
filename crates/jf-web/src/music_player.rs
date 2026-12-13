@@ -26,6 +26,9 @@ pub struct MusicTarget {
     pub user_id: String,
     /// The icon sprite's address.
     pub icons: String,
+    /// Whether playback is reported (`Sessions/Playing`); not for guests
+    /// (P21.5), whom the server refuses.
+    pub reports: bool,
     pub labels: MusicLabels,
 }
 

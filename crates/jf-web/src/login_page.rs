@@ -94,6 +94,8 @@ pub fn signed_in(caller: &Caller, token: &str, next: Option<&str>) -> Response {
     let cookies = [
         caller::cookie_header(caller, TOKEN_COOKIE, token, COOKIE_SECONDS),
         caller::cookie_header(caller, DEVICE_COOKIE, caller.device_id(), COOKIE_SECONDS),
+        // A guest signing in is a guest no more (P21.5).
+        caller::cookie_header(caller, caller::GUEST_COOKIE, "", 0),
     ];
     for value in cookies {
         response.headers_mut().append(header::SET_COOKIE, value);
@@ -132,9 +134,11 @@ pub async fn sign_out(State(state): State<WebState>, caller: Caller) -> Response
         tracing::debug!("Sign-out: {failure}");
     }
     let mut response = Redirect::to(&caller.base().web("login")).into_response();
-    response.headers_mut().append(
-        header::SET_COOKIE,
-        caller::cookie_header(&caller, TOKEN_COOKIE, "", 0),
-    );
+    for name in [TOKEN_COOKIE, caller::GUEST_COOKIE] {
+        response.headers_mut().append(
+            header::SET_COOKIE,
+            caller::cookie_header(&caller, name, "", 0),
+        );
+    }
     response
 }

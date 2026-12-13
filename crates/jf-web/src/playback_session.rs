@@ -94,7 +94,7 @@ impl PlaybackSession {
     }
 
     pub fn report(self, target: &PlaybackTarget, event: PlaybackEvent) {
-        let Some(plan) = self.plan.get_untracked() else {
+        let Some(plan) = self.plan.get_untracked().filter(|_| target.reports) else {
             return;
         };
         let position = self.position();

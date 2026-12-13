@@ -2006,3 +2006,9 @@ SQL were never affected.
   and access) and `is_guest`. Code that shows or records a user must
   check `is_guest`: sessions take no user, and the socket refuses the
   listeners.
+- The music bar is a lazy island and may hydrate after the SyncPlay bar
+  has handed out the group's first entry (no player there yet, so its
+  page opened). `sync_play_link` keeps the last queue and the pending
+  entry for it. The music bar *claims* the pending entry only once its
+  lookup shows a track. Taking it outright stole videos from the page's
+  player and detached it.

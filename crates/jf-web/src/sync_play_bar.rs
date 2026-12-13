@@ -25,6 +25,9 @@ pub struct SyncPlayTarget {
     pub api_key: String,
     /// The cookie's path (the web client's).
     pub cookie_path: String,
+    /// The browser is a guest let in by a link (P21.5): items open on
+    /// guest pages, and leaving or the group's end leads to its farewell.
+    pub guest: bool,
     pub labels: SyncPlayLabels,
 }
 
@@ -47,6 +50,11 @@ pub struct SyncPlayLabels {
 #[island(lazy)]
 pub fn SyncPlayBar(target: SyncPlayTarget) -> impl IntoView {
     let labels = target.labels.clone();
+    let leave_action = if target.guest {
+        "web/guest/leave"
+    } else {
+        "web/syncplay/leave"
+    };
     let client = SyncPlayClient::new(target);
     let leave = window_event_listener(ev::pagehide, move |_| client.disconnect());
     on_cleanup(move || leave.remove());
@@ -59,7 +67,7 @@ pub fn SyncPlayBar(target: SyncPlayTarget) -> impl IntoView {
             <span class="sync-play-name">{move || client.name.get()}</span>
             <span class="sync-play-members muted">{members}</span>
             <span class="sync-play-notice" aria-live="polite">{move || client.notice.get()}</span>
-            <form method="post" action="web/syncplay/leave">
+            <form method="post" action=leave_action>
                 <button class="button secondary" type="submit">{labels.leave}</button>
             </form>
         </div>

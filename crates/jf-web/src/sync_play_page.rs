@@ -15,6 +15,9 @@ use axum::http::header;
 use axum::response::IntoResponse;
 use axum::response::Redirect;
 use axum::response::Response;
+use chrono::DateTime;
+use chrono::TimeDelta;
+use chrono::Utc;
 use jf_model::generated::enums::BaseItemKind;
 use jf_model::generated::enums::MediaType;
 use jf_model::generated::objects::BaseItemDto;
@@ -22,6 +25,7 @@ use jf_model::generated::objects::BaseItemDtoQueryResult;
 use jf_model::generated::objects::GroupInfoDto;
 use jf_model::generated::objects::UserDto;
 use leptos::prelude::*;
+use serde::Deserialize;
 use serde::Serialize;
 
 use crate::api_client::ApiClient;
@@ -71,11 +75,30 @@ struct NewQueue {
     start_position_ticks: i64,
 }
 
+/// A guest link of the browser's group (`/rs/SyncPlay/GuestLinks`).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct GuestLink {
+    code: String,
+    control: bool,
+    expires: String,
+    guests: u32,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+struct NewGuestLink {
+    control: bool,
+    max_guests: u32,
+    hours: u32,
+}
+
 /// `GET /web/syncplay[?problem=create]`.
 pub async fn show(
     State(state): State<WebState>,
     caller: Caller,
     query: RawQuery,
+    headers: HeaderMap,
 ) -> Result<Response, PageError> {
     let shell = ShellData::load(&state.api, &caller)
         .await?
@@ -98,6 +121,15 @@ pub async fn show(
     };
     let text = caller.translations();
     let current = caller.sync_play_group().map(str::to_owned);
+    let links = match current {
+        Some(_) => state
+            .api
+            .get::<Vec<GuestLink>>(&caller, "/rs/SyncPlay/GuestLinks")
+            .await
+            .ok(),
+        None => None,
+    };
+    let origin = origin(&caller, &headers);
     let default_name = text
         .get("SyncPlayGroupDefaultTitle")
         .replace("{0}", &shell.user_name);
@@ -113,8 +145,12 @@ pub async fn show(
             view! { <p class="settings-hint">{text.get(key)}</p> }
         });
         let lists = groups.ok().map(|groups| {
+            let links = links.clone().map(|links| {
+                view! { <GuestLinks links=links origin=origin.clone() text=text/> }
+            });
             view! {
                 <GroupList groups=groups current=current.clone() text=text/>
+                {links}
                 <h2 class="section-title">{text.get("LabelSyncPlayNewGroup")}</h2>
                 <form class="settings-form" method="post" action="web/syncplay/new">
                     <label class="settings-field">
@@ -190,6 +226,145 @@ fn GroupList(
         <h2 class="section-title">{text.get("HeaderSyncPlaySelectGroup")}</h2>
         {empty}
         <ul class="sync-play-groups">{rows}</ul>
+    }
+}
+
+/// The browser's group's guest links, each with its address, and the
+/// form making one.
+#[component]
+fn GuestLinks(links: Vec<GuestLink>, origin: String, text: Translations) -> impl IntoView {
+    let now = Utc::now();
+    let rows = links
+        .into_iter()
+        .map(|link| {
+            let address = format!("{origin}guest/{}", link.code);
+            let rights = if link.control {
+                "RsGuestLinkControlling"
+            } else {
+                "RsGuestLinkWatchOnly"
+            };
+            let ends = link
+                .expires
+                .parse::<DateTime<Utc>>()
+                .map(|expires| text.format("RsGuestLinkEnds", &time_left(expires - now)))
+                .unwrap_or_default();
+            let revoke = format!("web/syncplay/links/{}/revoke", link.code);
+            view! {
+                <li class="sync-play-group">
+                    <input class="text-field" type="text" readonly=true value=address.clone() aria-label=text.get("RsGuestLinks")/>
+                    <a href=address>{text.get(rights)}</a>
+                    <span class="muted">{text.format("RsGuestLinkGuests", &link.guests.to_string())}" · "{ends}</span>
+                    <form method="post" action=revoke>
+                        <button class="button secondary" type="submit">{text.get("RsGuestLinkRevoke")}</button>
+                    </form>
+                </li>
+            }
+        })
+        .collect_view();
+    view! {
+        <h2 class="section-title">{text.get("RsGuestLinks")}</h2>
+        <p class="settings-hint">{text.get("RsGuestLinksHelp")}</p>
+        <ul class="sync-play-groups">{rows}</ul>
+        <form class="settings-form" method="post" action="web/syncplay/links">
+            <label class="settings-toggle">
+                <input type="checkbox" name="control"/>
+                {text.get("RsGuestLinkControl")}
+            </label>
+            <label class="settings-field">
+                {text.get("RsGuestLinkMaxGuests")}
+                <input class="text-field" type="number" name="max_guests" min="0" value="10" required=""/>
+            </label>
+            <label class="settings-field">
+                {text.get("RsGuestLinkHours")}
+                <input class="text-field" type="number" name="hours" min="1" max="168" value="24" required=""/>
+            </label>
+            <button class="button" type="submit">{text.get("RsGuestLinkCreate")}</button>
+        </form>
+    }
+}
+
+/// `span` as "3 h 05 min" (or "12 min").
+fn time_left(span: TimeDelta) -> String {
+    let minutes = span.num_minutes().max(0);
+    if minutes < 60 {
+        return format!("{minutes} min");
+    }
+    format!("{} h {:02} min", minutes / 60, minutes % 60)
+}
+
+/// The web client's address as the browser reached it (`…/web/`), for
+/// links shared with others.
+fn origin(caller: &Caller, headers: &HeaderMap) -> String {
+    let host = headers
+        .get(header::HOST)
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or("localhost");
+    let scheme = if caller.is_https() { "https" } else { "http" };
+    format!("{scheme}://{host}{}", caller.base().web(""))
+}
+
+/// `POST /web/syncplay/links` (`control`, `max_guests`, `hours`): a new
+/// guest link to the browser's group.
+pub async fn create_link(
+    State(state): State<WebState>,
+    caller: Caller,
+    headers: HeaderMap,
+    body: String,
+) -> Result<Response, PageError> {
+    if user_data_change::is_cross_site(&headers) {
+        return Ok(StatusCode::FORBIDDEN.into_response());
+    }
+    let form = PostedForm::parse(&body);
+    let number = |name: &str| {
+        form.value(name)
+            .and_then(|value| value.trim().parse::<u32>().ok())
+    };
+    let (Some(max_guests), Some(hours)) = (number("max_guests"), number("hours")) else {
+        return Ok(StatusCode::BAD_REQUEST.into_response());
+    };
+    let request = NewGuestLink {
+        control: form.has("control"),
+        max_guests,
+        hours,
+    };
+    let back = caller.base().web("syncplay");
+    match state
+        .api
+        .post_ignoring_answer(&caller, "/rs/SyncPlay/GuestLinks", &request)
+        .await
+    {
+        Ok(()) | Err(ApiFailure::Status(StatusCode::CONFLICT | StatusCode::BAD_REQUEST)) => {
+            Ok(Redirect::to(&back).into_response())
+        }
+        Err(ApiFailure::Status(StatusCode::FORBIDDEN)) => {
+            Ok(Redirect::to(&caller.base().web("syncplay?problem=create")).into_response())
+        }
+        Err(failure) => Err(failure.into()),
+    }
+}
+
+/// `POST /web/syncplay/links/{code}/revoke`: ends a guest link.
+pub async fn revoke_link(
+    State(state): State<WebState>,
+    Path(code): Path<String>,
+    caller: Caller,
+    headers: HeaderMap,
+) -> Result<Response, PageError> {
+    if user_data_change::is_cross_site(&headers) {
+        return Ok(StatusCode::FORBIDDEN.into_response());
+    }
+    if code.len() != 32 || !code.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return Ok(StatusCode::NOT_FOUND.into_response());
+    }
+    match state
+        .api
+        .delete(&caller, &format!("/rs/SyncPlay/GuestLinks/{code}"))
+        .await
+    {
+        Ok(()) | Err(ApiFailure::Status(StatusCode::NOT_FOUND | StatusCode::FORBIDDEN)) => {
+            Ok(Redirect::to(&caller.base().web("syncplay")).into_response())
+        }
+        Err(failure) => Err(failure.into()),
     }
 }
 

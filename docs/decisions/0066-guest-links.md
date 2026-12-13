@@ -71,6 +71,25 @@ The user chose the guest token behind one gate (2026-12-12).
   limit), hours), list the group's links, revoke one, and, anonymously,
   read a link's group name and come in under a name.
 
+- **The web client** (P21.5b):
+  - The SyncPlay page of a browser in a group lists the group's links
+    (address, watch-only or control, guests, time left) with "End
+    link", and a form makes one.
+  - `/web/guest/{code}` shows the group's name and asks for a name. It
+    sets the guest's token, its device, the group cookie and the
+    `jf_guest` mark.
+  - `/web/guest/watch` is the group's page. The SyncPlay bar opens
+    videos on `/web/guest/item/{id}` (a player without "Up next" or user
+    settings), and tracks play in the music bar. Leaving, a revoked or
+    expired link, or the group ending lead to `/web/guest/left`, which
+    forgets the cookies.
+  - A guest browser asking for any other page goes back to the group's
+    page. Signing in drops the guest mark. The players send no playback
+    reports for guests.
+  - Link addresses are built from the request's `Host` and scheme. Behind
+    a proxy, they are right when the proxy passes `Host` on, as
+    docs/reverse-proxy.md does.
+
 ## Consequences
 
 - A route a guest player needs must be added to the gate's table.

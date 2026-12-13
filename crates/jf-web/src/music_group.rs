@@ -75,7 +75,11 @@ impl MusicGroup {
         ids.dedup();
         ids.retain(|id| self.known.with_value(|known| !known.contains_key(id)));
         for chunk in ids.chunks(LOOKUP_CHUNK) {
-            let path = format!("Items?Ids={}&UserId={}", chunk.join(","), target.user_id);
+            let mut path = format!("Items?Ids={}", chunk.join(","));
+            // A guest has no user of its own (P21.5).
+            if !target.user_id.is_empty() {
+                path.push_str(&format!("&UserId={}", target.user_id));
+            }
             let Ok(answer) = target.api.get_json::<TrackItems>(&path).await else {
                 return;
             };

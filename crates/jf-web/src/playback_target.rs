@@ -6,7 +6,9 @@ use jf_model::generated::enums::BaseItemKind;
 use jf_model::generated::enums::MediaSegmentType;
 use jf_model::generated::objects::BaseItemDto;
 use jf_model::generated::objects::BaseItemDtoQueryResult;
+use jf_model::generated::objects::DisplayPreferencesDto;
 use jf_model::generated::objects::MediaSegmentDtoQueryResult;
+use jf_model::generated::objects::UserConfiguration;
 
 use crate::api_client::ApiClient;
 use crate::api_client::ApiFailure;
@@ -42,9 +44,53 @@ pub async fn load(
         episode_after(api, caller, item),
         SettingsStore::load(api, caller),
     );
-    let (segments, next, settings) = (segments?, next?, settings?);
+    let viewer = Viewer {
+        user_id,
+        segments: segments?,
+        next: next?,
+        settings: settings?,
+        reports: true,
+    };
+    Ok(assemble(caller, item, token, viewer))
+}
+
+/// The same for a guest (P21.5): media segments only (a guest reads no
+/// user settings and no other episodes), the default settings, no
+/// reports.
+pub async fn load_guest(
+    api: &ApiClient,
+    caller: &Caller,
+    item: &BaseItemDto,
+    token: &str,
+) -> Result<PlaybackTarget, ApiFailure> {
+    let segments = segments(api, caller, item, caller.translations()).await?;
+    let viewer = Viewer {
+        user_id: String::new(),
+        segments,
+        next: None,
+        settings: SettingsStore {
+            configuration: UserConfiguration::default(),
+            preferences: DisplayPreferencesDto::default(),
+        },
+        reports: false,
+    };
+    Ok(assemble(caller, item, token, viewer))
+}
+
+/// What depends on who watches.
+struct Viewer {
+    user_id: String,
+    segments: Vec<SkipSegment>,
+    next: Option<BaseItemDto>,
+    settings: SettingsStore,
+    reports: bool,
+}
+
+fn assemble(caller: &Caller, item: &BaseItemDto, token: &str, viewer: Viewer) -> PlaybackTarget {
+    let text = caller.translations();
+    let settings = viewer.settings;
     let spoilers = SpoilerProtection::from_prefs(&settings.preferences.custom_prefs);
-    let next = next.map(|episode| NextEpisode {
+    let next = viewer.next.map(|episode| NextEpisode {
         href: format!("web/item/{}", episode.id),
         title: item_name::display_name(&episode, ParentInfo::Omit, text),
         image: spoilers
@@ -58,7 +104,7 @@ pub async fn load(
             name: chapter.name.clone().unwrap_or_default(),
         });
     }
-    Ok(PlaybackTarget {
+    PlaybackTarget {
         item_id: item.id.to_string(),
         title: item_name::display_name(item, ParentInfo::Include, text),
         api: BrowserApi::new(caller.authorization()),
@@ -72,12 +118,13 @@ pub async fn load(
         api_key: token.to_owned(),
         poster: item_image::backdrop(item).map(|image| image.src(1280)),
         icons: asset::ICONS.href(),
-        user_id,
-        segments,
+        user_id: viewer.user_id,
+        segments: viewer.segments,
         next,
         preferences: settings.player(),
+        reports: viewer.reports,
         labels: player_labels(&text),
-    })
+    }
 }
 
 /// `ticks` in seconds.

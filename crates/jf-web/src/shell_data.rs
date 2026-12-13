@@ -100,6 +100,35 @@ impl ShellData {
         })
     }
 
+    /// A guest's shell (P21.5), without asking the API (a guest may not
+    /// read users or libraries): no libraries, the SyncPlay bar, and the
+    /// music player for a group playing tracks.
+    #[must_use]
+    pub fn guest(caller: &Caller) -> Self {
+        let sync_play = caller
+            .sync_play_group()
+            .and_then(|group_id| sync_play_target(caller, group_id));
+        let music = sync_play
+            .is_some()
+            .then(|| music_target(caller, ""))
+            .flatten()
+            .map(|music| MusicTarget {
+                reports: false,
+                ..music
+            });
+        Self {
+            user_name: String::new(),
+            user_id: String::new(),
+            views: Vec::new(),
+            latest_excludes: Vec::new(),
+            is_administrator: false,
+            spoilers: SpoilerProtection::default(),
+            section: Section::Other,
+            music,
+            sync_play,
+        }
+    }
+
     /// The same, with the music player (a music page).
     #[must_use]
     pub fn with_music_player(mut self, caller: &Caller) -> Self {
@@ -128,6 +157,7 @@ fn sync_play_target(caller: &Caller, group_id: &str) -> Option<SyncPlayTarget> {
         device_id: caller.device_id().to_owned(),
         api_key: token.to_owned(),
         cookie_path: cookie_path.trim_end_matches('/').to_owned(),
+        guest: caller.is_guest(),
         labels: SyncPlayLabels {
             title: label("ButtonSyncPlay"),
             leave: label("LabelSyncPlayLeaveGroup"),
@@ -150,6 +180,7 @@ fn music_target(caller: &Caller, user_id: &str) -> Option<MusicTarget> {
         api_key: token.to_owned(),
         user_id: user_id.to_owned(),
         icons: asset::ICONS.href(),
+        reports: true,
         labels: MusicLabels {
             play: label("Play"),
             pause: label("ButtonPause"),

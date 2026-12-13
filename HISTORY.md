@@ -6289,3 +6289,28 @@ commit hashes here; `git log --oneline` has them.
   anonymously, look at a link and come in under a name.
 - Tests: the link store, guests in groups (jf-sync-play), and a guest
   over a real socket (jf-server `guest_links`).
+
+## P21.5b: Guest links, the web client
+
+- The SyncPlay page of a browser in a group lists its guest links
+  (address from the request's host, watch-only or control, guests, time
+  left, "End link") and makes new ones (control, most guests, hours).
+- Guest pages (`guest_page`): the link's page (the group's name and a
+  name to enter, or why the link cannot be used), the group's page, a
+  video's player page, leaving, and a farewell. They use `GuestShell`
+  (the shell's slots without libraries or user menu) and
+  `ShellData::guest`, which asks the API for nothing. Cookies: the
+  guest's token and device, the group, and `jf_guest`. Other pages send
+  a guest back to its group's page; signing in drops the mark.
+- The SyncPlay bar knows a guest (`SyncPlayTarget.guest`): videos open on
+  guest pages, Leave posts to the guest route, and the group's end leads
+  to the farewell. Players skip playback reports for guests; music
+  lookups leave out an empty `UserId`.
+- Fixed on the way: a music bar hydrating after the group's first entry
+  was handed out never started it. `sync_play_link` now keeps the last
+  queue and lets the music bar claim a pending track.
+- Checked in two headless browsers on a scratch server. A guest followed
+  a film within 10-30 ms; its watch-only pause was refused while the
+  group played on; revoking sent it to the farewell. On a control link
+  it followed an album within 40 ms and its skip moved everyone. The
+  members' video and music checks still pass.

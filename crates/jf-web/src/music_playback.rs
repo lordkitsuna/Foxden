@@ -793,6 +793,9 @@ impl MusicPlayback {
     }
 
     fn report(self, event: Report) {
+        if !self.target.with_value(|target| target.reports) {
+            return;
+        }
         let Some(plan) = self.plan.get_value() else {
             return;
         };
@@ -849,6 +852,7 @@ impl MusicPlayback {
         MusicHandle {
             queue: Rc::new(move |update| self.group_queue(update)),
             load: Rc::new(move |pending| self.group_load(pending)),
+            claim: Rc::new(move |pending| self.group_claim(pending)),
             left: Rc::new(move || self.group_left()),
         }
     }
@@ -904,17 +908,35 @@ impl MusicPlayback {
                 sync_play_link::open_page(pending);
                 return;
             }
-            if !self.group.is_active() {
-                self.group.active.set(true);
-            }
-            sync_play_link::attach_player(self.player_handle());
-            self.show_group_queue();
-            if let Some(row) = self.group.row_of(&pending.entry) {
-                self.queue.update(|queue| queue.current = row);
-            }
-            self.group.follow.begin(pending.item_id);
-            self.play_current(pending.position);
+            self.group_start(pending);
         });
+    }
+
+    /// `MusicHandle::claim`.
+    fn group_claim(self, pending: PendingLoad) {
+        let target = self.target.get_value();
+        leptos::task::spawn_local(async move {
+            self.group.look_up(&target, Some(&pending.item_id)).await;
+            if self.group.is_track(&pending.item_id) == Some(true)
+                && sync_play_link::take_pending_entry(&pending.entry)
+            {
+                self.group_start(pending);
+            }
+        });
+    }
+
+    /// Plays the group's entry `pending` (a track) here.
+    fn group_start(self, pending: PendingLoad) {
+        if !self.group.is_active() {
+            self.group.active.set(true);
+        }
+        sync_play_link::attach_player(self.player_handle());
+        self.show_group_queue();
+        if let Some(row) = self.group.row_of(&pending.entry) {
+            self.queue.update(|queue| queue.current = row);
+        }
+        self.group.follow.begin(pending.item_id);
+        self.play_current(pending.position);
     }
 
     fn group_step(self, step: PlayerStep) {

@@ -199,3 +199,96 @@ async fn listen_together_starts_a_group_on_an_album(pool: PgPool) {
         "the music player: {page}"
     );
 }
+
+/// The code of the first guest link on `page`.
+fn link_code(page: &str) -> String {
+    let start = page.find("/web/guest/").expect("a guest link") + "/web/guest/".len();
+    page[start..start + 32].to_owned()
+}
+
+#[jf_test_database::test]
+async fn guests_come_in_through_a_link(pool: PgPool) {
+    let f = web_pages::fixture(pool).await;
+    let cookie = signed_in(&f).await;
+    let created = web_pages::send(
+        &f,
+        "POST",
+        "/web/syncplay/new",
+        Some(&cookie),
+        Some("name=Film+night"),
+    )
+    .await;
+    let group = group_cookie(&created);
+    let in_group = format!("{cookie}; jf-syncplay={group}");
+    let page = web_pages::page_text(&f, &in_group, "/web/syncplay").await;
+    assert!(
+        page.contains("action=\"web/syncplay/links\""),
+        "the link form: {page}"
+    );
+    let made = web_pages::send(
+        &f,
+        "POST",
+        "/web/syncplay/links",
+        Some(&in_group),
+        Some("max_guests=10&hours=24&control=on"),
+    )
+    .await;
+    assert_eq!(web_pages::location(&made), "/web/syncplay");
+    let page = web_pages::page_text(&f, &in_group, "/web/syncplay").await;
+    for expected in ["Guests control playback", "Guests: 0", "Ends in 23 h"] {
+        assert!(page.contains(expected), "{expected}: {page}");
+    }
+    let code = link_code(&page);
+
+    // Someone without an account opens the link and comes in.
+    let invite = web_pages::send(&f, "GET", &format!("/web/guest/{code}"), None, None).await;
+    let invite = web_pages::text(invite).await;
+    for expected in [
+        "Film night",
+        "name=\"name\"",
+        "You can play, pause and seek",
+    ] {
+        assert!(invite.contains(expected), "{expected}: {invite}");
+    }
+    let came = web_pages::send(
+        &f,
+        "POST",
+        &format!("/web/guest/{code}"),
+        None,
+        Some("name=Gus"),
+    )
+    .await;
+    assert_eq!(web_pages::location(&came), "/web/guest/watch");
+    let guest = set_cookies(&came).join("; ");
+    assert!(
+        guest.contains("jf_guest=1") && guest.contains(&format!("jf-syncplay={group}")),
+        "{guest}"
+    );
+    let watch = web_pages::page_text(&f, &guest, "/web/guest/watch").await;
+    for expected in ["Film night", "SyncPlayBar", "web/guest/leave"] {
+        assert!(watch.contains(expected), "{expected}: {watch}");
+    }
+    let elsewhere = web_pages::send(&f, "GET", "/web/", Some(&guest), None).await;
+    assert_eq!(web_pages::location(&elsewhere), "/web/guest/watch");
+
+    let left = web_pages::send(&f, "POST", "/web/guest/leave", Some(&guest), None).await;
+    assert_eq!(web_pages::location(&left), "/web/guest/left");
+    assert!(
+        set_cookies(&left).contains(&"jf_guest=".to_owned()),
+        "forgotten"
+    );
+
+    // Ended by its maker: the link says so.
+    let revoked = web_pages::send(
+        &f,
+        "POST",
+        &format!("/web/syncplay/links/{code}/revoke"),
+        Some(&in_group),
+        None,
+    )
+    .await;
+    assert_eq!(web_pages::location(&revoked), "/web/syncplay");
+    let ended = web_pages::send(&f, "GET", &format!("/web/guest/{code}"), None, None).await;
+    let ended = web_pages::text(ended).await;
+    assert!(ended.contains("This link has ended."), "{ended}");
+}

@@ -55,6 +55,29 @@ pub fn AppShell(shell: ShellData, children: Children) -> impl IntoView {
     }
 }
 
+/// The frame of a guest's pages (P21.5): the logo, leading back to the
+/// group's page, and the same slots as `AppShell` (the page swapper and
+/// the islands keep working), without libraries or a user menu.
+#[component]
+pub fn GuestShell(shell: ShellData, children: Children) -> impl IntoView {
+    let ShellData {
+        music, sync_play, ..
+    } = shell;
+    view! {
+        <header class="topbar">
+            <a class="brand" href="web/guest/watch">
+                <img src=asset::LOGO.href() alt=""/>
+                <span>"Jellyfin RS"</span>
+            </a>
+        </header>
+        <main id="content" class="content">{children()}</main>
+        <div id="dock" class="dock"></div>
+        <div id="sync-play-bar">{sync_play.map(|target| view! { <SyncPlayBar target=target/> })}</div>
+        <div id="music-bar">{music.map(|target| view! { <MusicPlayer target=target/> })}</div>
+        <KeyHelp/>
+    }
+}
+
 /// The drawer: home, favourites, the libraries and, for
 /// administrators, the dashboard.
 #[component]

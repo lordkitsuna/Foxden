@@ -86,6 +86,9 @@ pub struct PlaybackTarget {
     /// The episode after this one, for "Up next".
     pub next: Option<NextEpisode>,
     pub preferences: PlayerPreferences,
+    /// Whether playback is reported (`Sessions/Playing`); not for guests
+    /// (P21.5), whom the server refuses.
+    pub reports: bool,
     pub labels: PlayerLabels,
 }
 

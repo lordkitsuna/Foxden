@@ -2027,7 +2027,7 @@ whole group. A new item's first start waits for everyone, at most
     `/rs/SyncPlay/GuestLinks`. Done.
   - P21.5b Web client: making, copying and revoking links on the
     SyncPlay page; the guest's page (a name, then a player following
-    the group, video or music); a two-browser check.
+    the group, video or music); a two-browser check. Done.
 
 - P21.6 Listening together (user decision 2026-12-11, before P21.4):
   "Listen together" on songs, albums, playlists and artists makes the
