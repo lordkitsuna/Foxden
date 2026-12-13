@@ -2064,3 +2064,7 @@ SQL were never affected.
 - Users who are not administrators read only the `branding` and
   `encoding` named configurations, the latter without paths
   (`hide_machine_details`).
+- Read outside answers with `jf_providers::BodyLimit`, never
+  `Response::bytes()`: a chunked answer has no length to check first.
+  Remote images stop at 32 MiB, remote subtitle tracks at 8 MiB,
+  rustpiped answers at 16 MiB (OIDC has its own 1 MiB reader in jf-auth).

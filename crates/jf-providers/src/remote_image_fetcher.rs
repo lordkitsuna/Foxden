@@ -15,11 +15,16 @@ use jf_images::ImageFacts;
 use reqwest::StatusCode;
 use thiserror::Error;
 
+use crate::BodyLimit;
+
 /// Extensions a cached copy may have.
 const EXTENSIONS: &[&str] = &["jpg", "png", "webp", "gif", "bmp", "tiff", "ico", "avif"];
 
 /// How long one download may take.
 const TIMEOUT: Duration = Duration::from_secs(60);
+/// The largest image downloaded: far above any poster or fan art, far
+/// below what would strain memory.
+const MAX_IMAGE_BYTES: usize = 32 * 1024 * 1024;
 
 /// Why an image could not be fetched.
 #[derive(Debug, Error)]
@@ -99,11 +104,12 @@ impl RemoteImageFetcher {
             if !status.is_success() {
                 return Err(FetchError::Failed(format!("{url} answered {status}")));
             }
-            let bytes = response
-                .bytes()
+            let mut response = response;
+            let bytes = BodyLimit::new(MAX_IMAGE_BYTES)
+                .read(&mut response)
                 .await
-                .map_err(|error| FetchError::Failed(error.to_string()))?;
-            return self.store(urls, bytes.to_vec()).await;
+                .map_err(|error| FetchError::Failed(format!("{url}: {error}")))?;
+            return self.store(urls, bytes).await;
         }
         Err(FetchError::Gone)
     }

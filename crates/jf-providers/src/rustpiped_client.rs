@@ -20,6 +20,8 @@ use reqwest::header::HeaderValue;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
+use crate::BodyError;
+use crate::BodyLimit;
 use crate::FeedPage;
 use crate::FeedStart;
 use crate::HistoryPage;
@@ -398,24 +400,13 @@ impl RustpipedClient {
 
 /// The answer's body, up to `MAX_ANSWER_BYTES`.
 async fn read_body(response: &mut Response) -> Result<Vec<u8>, RustpipedError> {
-    let too_large =
-        || RustpipedError::InvalidAnswer(format!("larger than {MAX_ANSWER_BYTES} bytes"));
-    let announced = response.content_length().unwrap_or(0);
-    if usize::try_from(announced).map_or(true, |announced| announced > MAX_ANSWER_BYTES) {
-        return Err(too_large());
-    }
-    let mut body = Vec::new();
-    while let Some(chunk) = response
-        .chunk()
+    BodyLimit::new(MAX_ANSWER_BYTES)
+        .read(response)
         .await
-        .map_err(|error| RustpipedError::Network(error_chain(&error.without_url())))?
-    {
-        if body.len() + chunk.len() > MAX_ANSWER_BYTES {
-            return Err(too_large());
-        }
-        body.extend_from_slice(&chunk);
-    }
-    Ok(body)
+        .map_err(|error| match error {
+            BodyError::TooLarge(_) => RustpipedError::InvalidAnswer(error.to_string()),
+            BodyError::Network(error) => RustpipedError::Network(error_chain(&error.without_url())),
+        })
 }
 
 /// An error and its causes ("error sending request: connection

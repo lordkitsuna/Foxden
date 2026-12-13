@@ -83,3 +83,65 @@ async fn gone_and_failed_fetches() {
         "no URL"
     );
 }
+
+/// A server answering every request with `head`, then (when `endless`)
+/// 64 KiB chunks until the client hangs up; its base URL.
+async fn raw_server(head: &'static str, endless: bool) -> String {
+    use tokio::io::AsyncReadExt;
+    use tokio::io::AsyncWriteExt;
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("binds");
+    let address = listener.local_addr().expect("address");
+    tokio::spawn(async move {
+        while let Ok((mut socket, _)) = listener.accept().await {
+            tokio::spawn(async move {
+                let mut request = [0_u8; 4096];
+                let _ = socket.read(&mut request).await;
+                if socket.write_all(head.as_bytes()).await.is_err() {
+                    return;
+                }
+                if !endless {
+                    return;
+                }
+                let chunk = [0_u8; 65_536];
+                loop {
+                    let size = format!("{:x}\r\n", chunk.len());
+                    if socket.write_all(size.as_bytes()).await.is_err()
+                        || socket.write_all(&chunk).await.is_err()
+                        || socket.write_all(b"\r\n").await.is_err()
+                    {
+                        return;
+                    }
+                }
+            });
+        }
+    });
+    format!("http://{address}")
+}
+
+#[tokio::test]
+async fn oversized_images_are_refused() {
+    let cache = tempfile::tempdir().expect("temp dir");
+    let fetcher = RemoteImageFetcher::new(cache.path(), "jellyfin-rs test").expect("client");
+    let endless = raw_server(
+        "HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nTransfer-Encoding: chunked\r\n\r\n",
+        true,
+    )
+    .await;
+    let refused = fetcher.fetch(&format!("{endless}/big.png")).await;
+    assert!(
+        matches!(&refused, Err(FetchError::Failed(text)) if text.contains("larger than")),
+        "an endless body: {refused:?}"
+    );
+    let announced = raw_server(
+        "HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: 999999999999\r\n\r\n",
+        false,
+    )
+    .await;
+    let refused = fetcher.fetch(&format!("{announced}/big.png")).await;
+    assert!(
+        matches!(&refused, Err(FetchError::Failed(text)) if text.contains("larger than")),
+        "an announced size: {refused:?}"
+    );
+}

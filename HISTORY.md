@@ -6415,3 +6415,11 @@ and native HLS playbacks by play session and refuses a new one (429),
 and `PlaybackInfo` answers `RateLimitExceeded` when the server would
 have to make the stream. A stop report now also closes the play
 session's native HLS playback, which otherwise lingered 5 minutes.
+
+## Hardening: bounded downloads
+
+Remote image downloads read the whole answer, and remote subtitle
+tracks checked only the announced length before reading everything. A
+server could fill memory with a chunked answer. `jf_providers::BodyLimit`
+reads in chunks and stops past its limit (images 32 MiB, subtitle tracks
+8 MiB); the rustpiped client uses it too.

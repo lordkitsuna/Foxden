@@ -28,6 +28,7 @@ use jf_media::subtitles::subtitle_extraction;
 use jf_media::subtitles::subtitle_parser;
 use jf_media::subtitles::text_encoding;
 use jf_model::JfGuid;
+use jf_providers::BodyLimit;
 use uuid::Uuid;
 
 use crate::ApiError;
@@ -260,23 +261,14 @@ async fn remote_track(state: &AppState, address: &str) -> Result<(Vec<u8>, Strin
     if response.status() == reqwest::StatusCode::NOT_FOUND {
         return Err(ApiError::Exception(StatusCode::NOT_FOUND));
     }
-    let response = response
+    let mut response = response
         .error_for_status()
         .map_err(|error| failed(&error.without_url()))?;
-    if response
-        .content_length()
-        .is_some_and(|length| length > MAX_BYTES as u64)
-    {
-        return Err(failed(&"larger than 8 MiB"));
-    }
-    let bytes = response
-        .bytes()
+    let bytes = BodyLimit::new(MAX_BYTES)
+        .read(&mut response)
         .await
-        .map_err(|error| failed(&error.without_url()))?;
-    if bytes.len() > MAX_BYTES {
-        return Err(failed(&"larger than 8 MiB"));
-    }
-    Ok((bytes.to_vec(), "vtt".to_owned()))
+        .map_err(|error| failed(&error))?;
+    Ok((bytes, "vtt".to_owned()))
 }
 
 /// A sidecar file read as `GetReadableFile` and `GetSubtitleStream` read

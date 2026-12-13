@@ -1,5 +1,6 @@
 //! Metadata refresh pipeline, MetadataProvider trait, editor overrides (L3).
 
+mod body_limit;
 mod feed_page;
 mod history_entry;
 mod hls_master;
@@ -16,6 +17,8 @@ mod video_detail;
 mod video_id;
 mod wire_values;
 
+pub use body_limit::BodyError;
+pub use body_limit::BodyLimit;
 pub use feed_page::FeedCursor;
 pub use feed_page::FeedPage;
 pub use feed_page::FeedStart;
