@@ -13,6 +13,9 @@ use std::time::Instant;
 use jf_core::ItemId;
 use jf_media::RemuxSource;
 use jf_media::SegmentPlan;
+use uuid::Uuid;
+
+use crate::stream_limit;
 #[cfg(feature = "gpu")]
 use jf_media::gpu_transcode::GpuTranscode;
 
@@ -29,6 +32,8 @@ pub struct HlsJobKey {
     pub media_source_id: String,
     pub device_id: Option<String>,
     pub play_session_id: Option<String>,
+    /// The user it plays for (`None` for API keys).
+    pub user_id: Option<Uuid>,
     /// The segment file extension, lower case (".ts", ".mp4").
     pub segment_extension: String,
     pub video_stream: Option<i32>,
@@ -186,6 +191,25 @@ impl HlsJobs {
         })
     }
 
+    /// The open playbacks of `user_id`, by `stream_limit::stream_key`
+    /// (idle ones dropped first).
+    #[must_use]
+    pub fn streams_of(&self, user_id: Uuid) -> Vec<String> {
+        let mut entries = self.lock();
+        let now = Instant::now();
+        entries.retain(|entry| now.saturating_duration_since(entry.last_used) < IDLE_LIMIT);
+        let mut streams = Vec::new();
+        for entry in entries.iter() {
+            if entry.key.user_id == Some(user_id) {
+                streams.push(stream_limit::stream_key(
+                    entry.key.play_session_id.as_deref(),
+                    entry.key.device_id.as_deref(),
+                ));
+            }
+        }
+        streams
+    }
+
     /// Forgets the playback `key` (its source failed).
     pub fn remove(&self, key: &HlsJobKey) {
         let mut entries = self.lock();
@@ -224,6 +248,7 @@ mod tests {
             media_source_id: "m".to_owned(),
             device_id: Some("d".to_owned()),
             play_session_id: Some(session.to_owned()),
+            user_id: None,
             segment_extension: ".ts".to_owned(),
             video_stream: Some(0),
             audio_stream: Some(audio),

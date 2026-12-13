@@ -49,6 +49,7 @@ use crate::ApiError;
 use crate::AppState;
 use crate::burn_in_files;
 use crate::encoding_settings::EncodingSettings;
+use crate::stream_limit;
 use crate::stream_routes;
 
 /// How long the reader waits between looks for more bytes.
@@ -182,6 +183,7 @@ async fn start_job(
     ffmpeg: &FfmpegBinary,
 ) -> Result<Arc<TranscodingJob>, ApiError> {
     let state = call.state;
+    stream_limit::check(state, &job.request)?;
     let prepared = Box::pin(burn_in_files::prepare(state, job)).await?;
     let job = prepared.as_deref().unwrap_or(job);
     let mut settings = EncodingSettings::read(&state.config).transcode();
@@ -264,6 +266,7 @@ async fn job_start(
             play_session_id: job.request.play_session_id.clone(),
             device_id: job.request.device_id.clone(),
             live_stream_id: job.request.live_stream_id.clone(),
+            user_id: job.request.user_id,
         },
         command: FfmpegCommand {
             arguments,

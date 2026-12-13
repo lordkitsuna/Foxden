@@ -1751,6 +1751,21 @@ async fn dashboard_playback_settings(pool: PgPool) {
     let server = f.config.server();
     assert_eq!((server.min_resume_pct, server.max_resume_pct), (10, 85));
     assert_eq!(server.remote_client_bitrate_limit, 12_500_000);
+    let limits = page_text(&f, &cookie, "/web/dashboard/playback/streamlimits").await;
+    assert!(
+        limits.contains("name=\"MaxStreamsPerUser\" value=\"5\""),
+        "the default: {limits}"
+    );
+    send(
+        &f,
+        "POST",
+        "/web/dashboard/playback/streamlimits",
+        Some(&cookie),
+        Some("MaxStreamsPerUser=2"),
+    )
+    .await;
+    let limits = api_json(&f, &cookie, "/rs/Streaming/Settings").await;
+    assert_eq!(limits["MaxStreamsPerUser"], 2, "{limits}");
     let transcoding = page_text(&f, &cookie, "/web/dashboard/playback/transcoding").await;
     for expected in [
         "name=\"EncoderPreset\"",

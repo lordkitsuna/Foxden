@@ -2792,6 +2792,18 @@ is set.
   chapter pictures or audio segments, and goes with its owner
   (deleting the user deletes its items in the same statement).
 
+### Stream limit (`/rs/Streaming/Settings`)
+
+No switch (a safeguard). `streaming.toml`'s `MaxStreamsPerUser` (default
+5, 0 = no limit) caps the play sessions one user has transcoded or
+remuxed by the server at once: ffmpeg jobs and natively made HLS
+playbacks, counted by play session (else device). API keys and direct
+plays are not counted. A request that would start one more is 429;
+`PlaybackInfo` answers `ErrorCode: RateLimitExceeded` (no sources) when
+no source can be played or streamed directly and the user is at the
+limit, which jellyfin-web shows as too many streams. A stop report
+closes the session's native HLS playback at once, so it stops counting.
+
 ## Playback decision corrections
 
 - Audio candidates (`BuildVideoItem`): when the user's "play default

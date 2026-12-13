@@ -113,8 +113,10 @@ impl HlsCall {
     /// list that is empty (400).
     pub async fn job(&self, kind: RequestKind, action: HlsAction) -> Result<EncodingJob, ApiError> {
         let item_id = self.target.item_id.unwrap_or_default();
-        let request = encoding_query::read(ItemId::from_uuid(item_id), &self.params, kind, action)?;
+        let mut request =
+            encoding_query::read(ItemId::from_uuid(item_id), &self.params, kind, action)?;
         let info = self.info();
+        request.user_id = info.user_id;
         let (_, item) =
             media_info_routes::user_and_item(&self.state, info, None, Some(item_id)).await?;
         let choice = SourceChoice {

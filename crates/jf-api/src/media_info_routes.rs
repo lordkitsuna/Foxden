@@ -18,9 +18,11 @@ use jf_core::Item;
 use jf_core::ItemId;
 use jf_db::UserDetails;
 use jf_model::JfGuid;
+use jf_model::generated::enums::PlaybackErrorCode;
 use jf_model::generated::objects::DeviceProfile;
 use jf_model::generated::objects::OpenLiveStreamDto;
 use jf_model::generated::objects::PlaybackInfoDto;
+use jf_model::generated::objects::PlaybackInfoResponse;
 use uuid::Uuid;
 
 use crate::ApiError;
@@ -43,6 +45,7 @@ use crate::playback_info::PlaybackRequest;
 use crate::remote_playback::VariantLimits;
 use crate::safe_retry;
 use crate::safe_retry::LearnedLimits;
+use crate::stream_limit;
 use crate::user_checks;
 
 /// The media info routes.
@@ -202,6 +205,20 @@ async fn post_playback_info(
     )
     .await?;
     playback_info::sort_media_sources(&mut response, request.max_streaming_bitrate);
+    let needs_the_server = !response.media_sources.is_empty()
+        && response
+            .media_sources
+            .iter()
+            .all(|source| !source.supports_direct_play && !source.supports_direct_stream);
+    let play_session_id = response.play_session_id.as_deref().unwrap_or_default();
+    if needs_the_server && stream_limit::is_at_limit(&state, user.id, play_session_id) {
+        // The user's stream limit (`/rs/Streaming/Settings`): clients
+        // show this code as too many streams.
+        response = PlaybackInfoResponse {
+            error_code: Some(PlaybackErrorCode::RateLimitExceeded),
+            ..PlaybackInfoResponse::default()
+        };
+    }
     negotiation.json(&response)
 }
 

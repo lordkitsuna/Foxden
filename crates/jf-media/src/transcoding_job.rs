@@ -13,6 +13,7 @@ use std::time::Instant;
 use tokio::io::AsyncWriteExt;
 use tokio::process::ChildStdin;
 use tokio::sync::watch;
+use uuid::Uuid;
 
 use crate::encoder_preset::EncoderPreset;
 use crate::encoder_speeds::SpeedLearning;
@@ -49,6 +50,8 @@ pub struct JobIdentity {
     pub play_session_id: Option<String>,
     pub device_id: Option<String>,
     pub live_stream_id: Option<String>,
+    /// The user the job streams for (`None` for API keys).
+    pub user_id: Option<Uuid>,
 }
 
 /// The kill timer (`_killTimer`): `created` from its first start until

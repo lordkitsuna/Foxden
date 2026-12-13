@@ -106,6 +106,8 @@ use crate::splashscreen_routes::SPLASHSCREEN_ROUTES;
 use crate::startup_routes::STARTUP_ROUTES;
 use crate::stereo_downmix_routes::STEREO_DOWNMIX_DOCS;
 use crate::stereo_downmix_routes::STEREO_DOWNMIX_ROUTES;
+use crate::stream_limit_routes::STREAM_LIMIT_DOCS;
+use crate::stream_limit_routes::STREAM_LIMIT_ROUTES;
 use crate::stream_routes::STREAM_ROUTES;
 use crate::subtitle_admin_routes::SUBTITLE_ADMIN_ROUTES;
 use crate::subtitle_edit_routes::SUBTITLE_EDIT_ROUTES;
@@ -263,6 +265,7 @@ pub const RS_ROUTE_TABLES: &[&[ApiRoute]] = &[
     USER_IDENTITY_ROUTES,
     RUSTPIPED_ROUTES,
     SYNC_PLAY_SETTINGS_ROUTES,
+    STREAM_LIMIT_ROUTES,
     GUEST_LINK_ROUTES,
     PLUGIN_REGISTRATION_ROUTES,
 ];
@@ -284,6 +287,7 @@ pub const RS_DOC_TABLES: &[&[RsDoc]] = &[
     USER_IDENTITY_DOCS,
     RUSTPIPED_DOCS,
     SYNC_PLAY_SETTINGS_DOCS,
+    STREAM_LIMIT_DOCS,
     GUEST_LINK_DOCS,
     PLUGIN_REGISTRATION_DOCS,
 ];

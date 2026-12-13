@@ -842,6 +842,19 @@
         ],
         "type": "object"
       },
+      "StreamingSettingsDto": {
+        "description": "The settings on the wire and in `streaming.toml`.",
+        "properties": {
+          "MaxStreamsPerUser": {
+            "default": 5,
+            "description": "Play sessions one user may have transcoded or remuxed by the\nserver at once (direct plays do not count; API keys are not\nlimited). 0: no limit. Default 5.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "SyncPlaySettingsDto": {
         "description": "The settings on the wire and in `syncplay.toml`.",
         "properties": {
@@ -2468,6 +2481,69 @@
           }
         },
         "summary": "The OpenID Connect providers to offer on the sign-in page."
+      }
+    },
+    "/rs/Streaming/Settings": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StreamingSettingsDto"
+                }
+              }
+            },
+            "description": "The settings."
+          },
+          "400": {
+            "description": "A malformed request: an id, a parameter or the body."
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "403": {
+            "description": "Not an administrator."
+          }
+        },
+        "security": [
+          {
+            "MediaBrowser": []
+          }
+        ],
+        "summary": "How many transcodes and remuxes one user may run at a time."
+      },
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StreamingSettingsDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Saved."
+          },
+          "400": {
+            "description": "A malformed request: an id, a parameter or the body."
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "403": {
+            "description": "Not an administrator."
+          }
+        },
+        "security": [
+          {
+            "MediaBrowser": []
+          }
+        ],
+        "summary": "Sets how many transcodes and remuxes one user may run at a time."
       }
     },
     "/rs/SyncPlay/GuestLinks": {

@@ -46,6 +46,7 @@ use crate::file_response;
 use crate::file_response::ServedFile;
 use crate::hls_files::HlsFiles;
 use crate::hls_parallel_plan;
+use crate::stream_limit;
 use crate::stream_routes;
 use crate::worker_logs::WorkerLogs;
 
@@ -97,6 +98,7 @@ pub async fn segment(
         let running = manager.begin_request(&output.playlist, TranscodingJobKind::Hls);
         return serve(call, &output, &request, running, &job).await;
     }
+    stream_limit::check(state, &job.request)?;
     let lock = manager.lock(&output.playlist).await;
     if tokio::fs::try_exists(&segment_path).await.unwrap_or(false) {
         let running = manager.begin_request(&output.playlist, TranscodingJobKind::Hls);
@@ -312,6 +314,7 @@ async fn start(
             play_session_id: job.request.play_session_id.clone(),
             device_id: job.request.device_id.clone(),
             live_stream_id: job.request.live_stream_id.clone(),
+            user_id: job.request.user_id,
         },
         command: FfmpegCommand {
             arguments,
@@ -549,6 +552,7 @@ pub async fn live_playlist(
             .await
             .unwrap_or(false)
         {
+            stream_limit::check(state, &job.request)?;
             let at = StartAt {
                 segment_length,
                 start_number: 0,

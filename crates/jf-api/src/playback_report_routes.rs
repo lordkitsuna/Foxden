@@ -184,7 +184,9 @@ fn ping_transcodes(state: &AppState, play_session_id: Option<&str>, paused: Opti
     }
 }
 
-/// A stopped playback kills its play session's ffmpeg jobs.
+/// A stopped playback kills its play session's ffmpeg jobs and closes its
+/// natively made HLS playbacks (so they stop counting against the user's
+/// stream limit).
 async fn kill_transcodes(
     state: &AppState,
     authorized: &Authorized<DefaultPolicy>,
@@ -197,6 +199,7 @@ async fn kill_transcodes(
             .device_id
             .as_deref()
             .unwrap_or_default();
+        state.hls_jobs.stop(Some(device_id), Some(play_session_id));
         state
             .transcodes
             .kill_jobs(device_id, Some(play_session_id), JobFiles::Delete)

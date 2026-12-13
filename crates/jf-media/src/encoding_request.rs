@@ -7,6 +7,7 @@
 use std::collections::BTreeMap;
 
 use jf_core::ItemId;
+use uuid::Uuid;
 
 use crate::device_profile::EncodingContext;
 use crate::device_profile::SubtitleDeliveryMethod;
@@ -25,6 +26,9 @@ pub struct EncodingRequest {
     pub item_id: ItemId,
     pub media_source_id: Option<String>,
     pub device_id: Option<String>,
+    /// The user the stream is for (`None` for API keys): their concurrent
+    /// streams are capped.
+    pub user_id: Option<Uuid>,
     pub container: Option<String>,
     /// The requested audio codecs, comma separated.
     pub audio_codec: Option<String>,
@@ -97,6 +101,7 @@ impl EncodingRequest {
             item_id,
             media_source_id: None,
             device_id: None,
+            user_id: None,
             container: None,
             audio_codec: None,
             enable_auto_stream_copy: true,

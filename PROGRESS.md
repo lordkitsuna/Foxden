@@ -997,7 +997,11 @@ to any user: remote control, adding users to sessions, stopping other
 devices' encodings, reading the server configuration and the task feed,
 "now viewing" of other sessions or hidden items, hidden playlist
 entries, resetting one's password without the current one, and sockets
-outliving their token.
+outliving their token. The lower-priority hardening items follow, one
+commit each: a per-user stream limit (done; `/rs/Streaming/Settings`,
+default 5), then size limits on downloads, a full Content-Security-Policy,
+keeping the token out of page HTML and the offline cache, and bounding
+the image cache.
 Next: P20.9h (rustpiped's shipped parts, older Twitch
 broadcasts for the recent window), and Phase 22 (lyrics, last).
 Waiting: P20.9h (rustpiped's planned parts), P20.7 (a client of ours

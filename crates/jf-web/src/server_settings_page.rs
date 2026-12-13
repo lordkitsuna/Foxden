@@ -54,6 +54,8 @@ enum SettingsKind {
     Subscriptions,
     Resume,
     Streaming,
+    /// Our own: how many streams one user may have made at once.
+    StreamLimits,
     Transcoding,
 }
 
@@ -66,6 +68,7 @@ impl SettingsKind {
             Self::Transcoding => "/System/Configuration/encoding",
             Self::Networking => "/System/Configuration/network",
             Self::Subscriptions => "/rs/Rustpiped/Settings",
+            Self::StreamLimits => "/rs/Streaming/Settings",
         }
     }
 
@@ -77,6 +80,7 @@ impl SettingsKind {
             Self::Subscriptions => "web/dashboard/subscriptions",
             Self::Resume => "web/dashboard/playback/resume",
             Self::Streaming => "web/dashboard/playback/streaming",
+            Self::StreamLimits => "web/dashboard/playback/streamlimits",
             Self::Transcoding => "web/dashboard/playback/transcoding",
         }
     }
@@ -89,6 +93,7 @@ impl SettingsKind {
             Self::Subscriptions => DashboardPage::Subscriptions,
             Self::Resume => DashboardPage::Resume,
             Self::Streaming => DashboardPage::Streaming,
+            Self::StreamLimits => DashboardPage::StreamLimits,
             Self::Transcoding => DashboardPage::Transcoding,
         }
     }
@@ -101,6 +106,7 @@ impl SettingsKind {
             Self::Subscriptions => "RsSubscriptions",
             Self::Resume => "ButtonResume",
             Self::Streaming => "TabStreaming",
+            Self::StreamLimits => "RsStreamLimits",
             Self::Transcoding => "Transcoding",
         }
     }
@@ -129,6 +135,17 @@ impl SettingsKind {
             }]),
             Self::Resume => Ok(playback_settings::resume_sections()),
             Self::Streaming => Ok(playback_settings::streaming_sections()),
+            Self::StreamLimits => Ok(vec![ConfigSection {
+                title: "RsStreamLimits",
+                fields: vec![
+                    ConfigField::new(
+                        "MaxStreamsPerUser",
+                        "RsMaxStreamsPerUser",
+                        FieldKind::Number,
+                    )
+                    .with_help("RsMaxStreamsPerUserHelp"),
+                ],
+            }]),
             Self::Transcoding => Ok(playback_settings::transcoding_sections(text)),
             Self::Metadata => {
                 let (languages, countries) = metadata_choices(api, caller).await?;
@@ -286,7 +303,7 @@ pub async fn show_playback(
     show(&state, &caller, kind).await
 }
 
-/// `POST /web/dashboard/playback/{resume|streaming|transcoding}`.
+/// `POST /web/dashboard/playback/{resume|streaming|streamlimits|transcoding}`.
 pub async fn save_playback(
     State(state): State<WebState>,
     Path(page): Path<String>,
@@ -305,6 +322,7 @@ fn playback_kind(page: &str) -> Option<SettingsKind> {
     match page {
         "resume" => Some(SettingsKind::Resume),
         "streaming" => Some(SettingsKind::Streaming),
+        "streamlimits" => Some(SettingsKind::StreamLimits),
         "transcoding" => Some(SettingsKind::Transcoding),
         _ => None,
     }

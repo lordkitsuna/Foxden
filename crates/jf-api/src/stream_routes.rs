@@ -206,6 +206,7 @@ async fn progressive(
         request.container = Some(container.clone());
     }
     let info = &call.authorized.auth.info;
+    request.user_id = info.user_id;
     let (_, item) =
         media_info_routes::user_and_item(&call.state, info, None, Some(item_id)).await?;
     let choice = SourceChoice {

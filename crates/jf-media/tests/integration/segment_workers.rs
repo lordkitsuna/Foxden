@@ -122,6 +122,7 @@ fn start(folder: &Path, plan: ParallelPlan) -> JobStart {
             play_session_id: Some("session".to_owned()),
             device_id: Some("device".to_owned()),
             live_stream_id: None,
+            user_id: None,
         },
         command: FfmpegCommand {
             arguments: Vec::new(),

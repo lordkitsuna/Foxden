@@ -18,6 +18,7 @@ pub enum DashboardPage {
     Subscriptions,
     Resume,
     Streaming,
+    StreamLimits,
     Transcoding,
     Tasks,
     Activity,
@@ -37,7 +38,7 @@ struct Entry {
     label: &'static str,
 }
 
-const ENTRIES: [Entry; 19] = [
+const ENTRIES: [Entry; 20] = [
     Entry {
         page: DashboardPage::Home,
         href: "web/dashboard",
@@ -87,6 +88,11 @@ const ENTRIES: [Entry; 19] = [
         page: DashboardPage::Streaming,
         href: "web/dashboard/playback/streaming",
         label: "TabStreaming",
+    },
+    Entry {
+        page: DashboardPage::StreamLimits,
+        href: "web/dashboard/playback/streamlimits",
+        label: "RsStreamLimits",
     },
     Entry {
         page: DashboardPage::Tasks,

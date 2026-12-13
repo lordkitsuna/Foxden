@@ -71,6 +71,7 @@ fn hls_start(folder: &Path, session: &str) -> JobStart {
             play_session_id: Some(session.to_owned()),
             device_id: Some("device-1".to_owned()),
             live_stream_id: None,
+            user_id: None,
         },
         command: FfmpegCommand {
             arguments: arguments(&command),
@@ -401,6 +402,7 @@ async fn a_finished_encode_teaches_its_speed() {
             play_session_id: Some("session-1".to_owned()),
             device_id: Some("device-1".to_owned()),
             live_stream_id: None,
+            user_id: None,
         },
         command: FfmpegCommand {
             arguments: arguments(&command),

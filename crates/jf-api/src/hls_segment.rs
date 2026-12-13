@@ -46,6 +46,7 @@ use crate::hls_jobs::VideoOutput;
 use crate::hls_transcode;
 use crate::hls_transcode::SegmentRequest;
 use crate::legacy_params::RequestKind;
+use crate::stream_limit;
 use crate::stream_request;
 use crate::stream_routes;
 
@@ -103,6 +104,7 @@ async fn segment(call: &HlsCall, kind: RequestKind) -> Result<Response, ApiError
     let extension = if fmp4 { ".mp4" } else { ".ts" };
     let key = job_key(&job, extension, &variant);
     let modified = source_modified(&job).await;
+    stream_limit::check(state, &job.request)?;
     let slot = state.hls_jobs.slot(&key, Instant::now());
     let job = with_subtitle_file(state, job, backend, &slot).await?;
     let maker = SegmentMaker::new(state, backend, job, name.segment_id, fmp4);
@@ -146,6 +148,7 @@ fn job_key(job: &EncodingJob, extension: &str, variant: &HlsVariant<'_>) -> HlsJ
         media_source_id: job.media_source.id.clone(),
         device_id: job.request.device_id.clone(),
         play_session_id: job.request.play_session_id.clone(),
+        user_id: job.request.user_id,
         segment_extension: extension.to_owned(),
         video_stream: job.video_stream.as_ref().map(|stream| stream.index),
         audio_stream: job.audio_stream.as_ref().map(|stream| stream.index),

@@ -241,3 +241,61 @@ async fn adaptive_presets_start_slower_and_learn(pool: PgPool) {
     let learned = f.encoder_speeds.speed(&tried).expect("veryfast learned");
     assert!(learned.speed > 0.0, "{learned:?}");
 }
+
+/// `/rs/Streaming/Settings`: a user's streams past the limit are refused
+/// (429), and `PlaybackInfo` answers `RateLimitExceeded` when the
+/// server would have to make the stream.
+#[jf_test_database::test]
+async fn streams_past_the_users_limit_are_refused(pool: PgPool) {
+    let Some(f) = common::fixture_with_real_ffmpeg(pool).await else {
+        return;
+    };
+    let temp = tempfile::tempdir().expect("temp dir");
+    common::store_as_heat(&f, &common::make_source(temp.path(), 600)).await;
+    let id = f.heat.id;
+    let (status, settings) = common::get(&f, "admin-token", "/rs/Streaming/Settings").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(settings, r#"{"MaxStreamsPerUser":5}"#, "the default");
+    let one = json!({"MaxStreamsPerUser": 1});
+    let (status, _) = common::post(&f, "admin-token", "/rs/Streaming/Settings", &one).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+
+    let first = format!("/Videos/{id}/stream.ts?{}", video_query(&f, "first"));
+    let running = open(&f, Method::GET, &first).await;
+    assert_eq!(running.status(), StatusCode::OK);
+    let second = format!("/Videos/{id}/stream.ts?{}", video_query(&f, "second"));
+    assert_eq!(
+        open(&f, Method::GET, &second).await.status(),
+        StatusCode::TOO_MANY_REQUESTS,
+        "a second stream"
+    );
+    let ask = json!({
+        "EnableDirectPlay": false,
+        "EnableDirectStream": false,
+        "DeviceProfile": {
+            "TranscodingProfiles": [{"Container": "ts", "Type": "Video", "VideoCodec": "h264", "AudioCodec": "aac", "Protocol": "hls"}]
+        }
+    });
+    let (status, text) = common::post(
+        &f,
+        "admin-token",
+        &format!("/Items/{id}/PlaybackInfo"),
+        &ask,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{text}");
+    let answer: serde_json::Value = serde_json::from_str(&text).expect("JSON");
+    assert_eq!(answer["ErrorCode"], "RateLimitExceeded", "{text}");
+
+    let stopped = json!({"ItemId": id.to_string(), "PlaySessionId": "first"});
+    let (status, _) = common::post(&f, "admin-token", "/Sessions/Playing/Stopped", &stopped).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    drop(running);
+    assert_eq!(
+        open(&f, Method::GET, &second).await.status(),
+        StatusCode::OK,
+        "the first one ended"
+    );
+    let stopped = json!({"ItemId": id.to_string(), "PlaySessionId": "second"});
+    common::post(&f, "admin-token", "/Sessions/Playing/Stopped", &stopped).await;
+}

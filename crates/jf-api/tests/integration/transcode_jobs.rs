@@ -53,6 +53,7 @@ async fn start(
             play_session_id: Some(session.to_owned()),
             device_id: Some("admin-dev".to_owned()),
             live_stream_id: None,
+            user_id: None,
         },
         command: FfmpegCommand {
             arguments: command.split(' ').map(str::to_owned).collect(),

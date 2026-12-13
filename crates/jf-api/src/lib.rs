@@ -183,6 +183,8 @@ mod startup_routes;
 mod static_stream;
 mod stereo_downmix_routes;
 mod stream_display_title;
+mod stream_limit;
+mod stream_limit_routes;
 mod stream_request;
 mod stream_routes;
 mod subscription_items;

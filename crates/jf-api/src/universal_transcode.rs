@@ -75,11 +75,12 @@ pub(crate) async fn transcode(
 ) -> Result<Response, ApiError> {
     let reasons = transcode_reasons(source);
     let hls = source.transcoding_sub_protocol == MediaStreamProtocol::Hls;
-    let request = if hls {
+    let mut request = if hls {
         hls_request(item, ask, source, play_session_id, reasons)
     } else {
         progressive_request(item, ask, source, play_session_id, reasons)
     };
+    request.user_id = http.info.user_id;
     let choice = SourceChoice {
         media_source_id: request.media_source_id.as_deref(),
         live_stream_id: None,

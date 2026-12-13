@@ -6402,3 +6402,16 @@ Jellyfin's level. Each is stricter than Jellyfin with the same API:
 - A session ending (logout, revoked token or device, password change,
   disabled or deleted user) closes its sockets; a revoked API key closes
   the sockets it opened.
+
+## Hardening: a per-user stream limit
+
+The first of the lower-priority hardening items from the security
+review. One user could start any number of transcodes. Now
+`/rs/Streaming/Settings` (`streaming.toml`, dashboard Playback, Stream
+limits) caps one user's concurrent server-made streams, default 5 (user
+decision), 0 for none. Jobs carry their user (`EncodingRequest`,
+`JobIdentity`, `HlsJobKey`); `jf_api::stream_limit` counts ffmpeg jobs
+and native HLS playbacks by play session and refuses a new one (429),
+and `PlaybackInfo` answers `RateLimitExceeded` when the server would
+have to make the stream. A stop report now also closes the play
+session's native HLS playback, which otherwise lingered 5 minutes.
