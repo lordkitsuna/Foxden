@@ -84,3 +84,18 @@ A desktop app's mpv does not follow a music group. Playlists have no
 "Listen together" yet, because their pages have no music "Play".
 Jellyfin's apps (and Jellyfin Desktop, P21.4) keep jellyfin-web's own
 client.
+
+## Amendment (2026-12-13): the room
+
+A group's entries used to open on the item's page, whose player then
+filled the window: the group's queue and links were on another page. A
+member now watches in a room (`/web/syncplay/room/{id}`, where "Watch
+together" leads and the bar opens each new entry): the player stays in
+the page at a theatre size, with the group (members, Leave, guest links)
+beside it and the queue below. The queue is an island (`SyncPlayRoom`)
+fed by the bar through `sync_play_link`, as the music player is; it
+plays, moves and removes entries and sets shuffle and repeat, with the
+SyncPlay requests the music bar already sends. The guest link forms
+there replace only their part of the page (`data-part`), so the playing
+video is not touched. A desktop app's mpv still fills the window, as it
+draws over it. Guests keep their own page for now.

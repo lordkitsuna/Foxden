@@ -7,6 +7,7 @@
 //! (play, pause, seek, its reports) go to the group through the bar.
 //! The music player (in the shell too) sees the group's queue, and takes
 //! up a new entry no player is attached for when it is a track (P21.6).
+//! The room page's island (`SyncPlayRoom`) sees the queue and members.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -44,6 +45,18 @@ pub struct MusicHandle {
     pub claim: Rc<dyn Fn(PendingLoad)>,
     /// The browser left the group.
     pub left: Rc<dyn Fn()>,
+}
+
+/// Hears the group's members.
+pub type MembersListener = Rc<dyn Fn(&[String])>;
+
+/// The room page's side (`SyncPlayRoom`).
+#[derive(Clone)]
+pub struct RoomHandle {
+    /// The group's queue changed.
+    pub queue: Rc<dyn Fn(&QueueUpdate)>,
+    /// The group's members changed.
+    pub members: MembersListener,
 }
 
 /// The entry the next player opens, from a `PlayerStep::Load`.
@@ -95,8 +108,12 @@ struct Link {
     music: Option<MusicHandle>,
     /// The group's last queue, for a music player attaching later.
     queue: Option<QueueUpdate>,
-    /// Where an item's page is (`web/item` or a guest's `web/guest/item`).
-    item_pages: &'static str,
+    /// The group's members, for a room attaching later.
+    members: Vec<String>,
+    room: Option<RoomHandle>,
+    /// Where an entry is watched (`web/syncplay/room` or a guest's
+    /// `web/guest/item`).
+    watch_pages: &'static str,
 }
 
 thread_local! {
@@ -205,14 +222,47 @@ pub fn queue_changed(update: &QueueUpdate) {
     if let Some(music) = music() {
         (music.queue)(update);
     }
+    if let Some(room) = room() {
+        (room.queue)(update);
+    }
+}
+
+/// The bar's side: the group's members changed.
+pub fn members_changed(members: &[String]) {
+    LINK.with_borrow_mut(|link| link.members = members.to_vec());
+    if let Some(room) = room() {
+        (room.members)(members);
+    }
+}
+
+fn room() -> Option<RoomHandle> {
+    LINK.with_borrow(|link| link.room.clone())
+}
+
+/// The room's side, while it lives: given the group's last queue and
+/// members at once.
+pub fn attach_room(handle: RoomHandle) {
+    let (queue, members) = LINK.with_borrow_mut(|link| {
+        link.room = Some(handle.clone());
+        (link.queue.clone(), link.members.clone())
+    });
+    if let Some(update) = queue {
+        (handle.queue)(&update);
+    }
+    (handle.members)(&members);
+}
+
+/// The room is gone (its island was removed).
+pub fn leave_room() {
+    LINK.with_borrow_mut(|link| link.room = None);
 }
 
 /// The bar's side: the player's requests go to `send` until
 /// `leave_group`.
-pub fn attach_group(send: Rc<dyn Fn(GroupRequest)>, item_pages: &'static str) {
+pub fn attach_group(send: Rc<dyn Fn(GroupRequest)>, watch_pages: &'static str) {
     LINK.with_borrow_mut(|link| {
         link.group = Some(send);
-        link.item_pages = item_pages;
+        link.watch_pages = watch_pages;
     });
 }
 
@@ -220,6 +270,7 @@ pub fn leave_group() {
     LINK.with_borrow_mut(|link| {
         link.group = None;
         link.queue = None;
+        link.members.clear();
     });
     if let Some(music) = music() {
         (music.left)();
@@ -248,7 +299,7 @@ fn open_item_page(item_id: &str) {
     let (Some(body), Ok(link)) = (document.body(), document.create_element("a")) else {
         return;
     };
-    let pages = LINK.with_borrow(|link| link.item_pages);
+    let pages = LINK.with_borrow(|link| link.watch_pages);
     let pages = if pages.is_empty() { "web/item" } else { pages };
     drop(link.set_attribute("href", &format!("{pages}/{item_id}")));
     drop(link.set_attribute("data-autoplay", ""));

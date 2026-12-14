@@ -42,6 +42,7 @@ use crate::posted_form::PostedForm;
 use crate::shell_data::Section;
 use crate::shell_data::ShellData;
 use crate::sync_play_bar::SYNC_PLAY_COOKIE;
+use crate::sync_play_room_page;
 use crate::translations::Translations;
 use crate::user_data_change;
 use crate::web_state::WebState;
@@ -82,7 +83,7 @@ struct NewQueue {
 /// A guest link of the browser's group (`/rs/SyncPlay/GuestLinks`).
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "PascalCase")]
-struct GuestLink {
+pub struct GuestLink {
     code: String,
     control: bool,
     expires: String,
@@ -149,7 +150,7 @@ pub async fn show(
         });
         let lists = groups.ok().map(|groups| {
             let links = links.clone().map(|links| {
-                view! { <GuestLinks links=links origin=origin.clone() text=text/> }
+                view! { <GuestLinks links=links origin=origin.clone() text=text back=None/> }
             });
             view! {
                 <GroupList groups=groups current=current.clone() text=text/>
@@ -233,10 +234,23 @@ fn GroupList(
 }
 
 /// The browser's group's guest links, each with its address, and the
-/// form making one.
+/// form making one. On the room page (`back`, its path below `web/`) the
+/// forms replace only the links' part (`data-part`), leaving the player
+/// be, and return there.
 #[component]
-fn GuestLinks(links: Vec<GuestLink>, origin: String, text: Translations) -> impl IntoView {
+pub fn GuestLinks(
+    links: Vec<GuestLink>,
+    origin: String,
+    text: Translations,
+    back: Option<String>,
+) -> impl IntoView {
     let now = Utc::now();
+    let part = back.as_ref().map(|_| sync_play_room_page::LINKS_PART);
+    let in_place = back.is_none().then_some("");
+    let back_field = move || {
+        back.clone()
+            .map(|back| view! { <input type="hidden" name="back" value=back/> })
+    };
     let rows = links
         .into_iter()
         .map(|link| {
@@ -258,7 +272,8 @@ fn GuestLinks(links: Vec<GuestLink>, origin: String, text: Translations) -> impl
                     <button class="button secondary" type="button" data-copy=address.clone() data-copied=text.get("Copied")>{text.get("Copy")}</button>
                     <a href=address>{text.get(rights)}</a>
                     <span class="muted">{text.format("RsGuestLinkGuests", &link.guests.to_string())}" · "{ends}</span>
-                    <form method="post" action=revoke data-in-place="">
+                    <form method="post" action=revoke data-in-place=in_place data-part=part>
+                        {back_field()}
                         <button class="button secondary" type="submit">{text.get("RsGuestLinkRevoke")}</button>
                     </form>
                 </li>
@@ -271,7 +286,8 @@ fn GuestLinks(links: Vec<GuestLink>, origin: String, text: Translations) -> impl
         <ul class="sync-play-groups">{rows}</ul>
         // Sent in place (the group's player and bar stay), and the new
         // link is copied (`data-copy-new`, navigation.js).
-        <form class="settings-form" method="post" action="web/syncplay/links" data-in-place="" data-copy-new="">
+        <form class="settings-form" method="post" action="web/syncplay/links" data-in-place=in_place data-part=part data-copy-new="">
+            {back_field()}
             <label class="settings-toggle">
                 <input type="checkbox" name="control"/>
                 {text.get("RsGuestLinkControl")}
@@ -300,7 +316,7 @@ fn time_left(span: TimeDelta) -> String {
 
 /// The web client's address as the browser reached it (`…/web/`, the
 /// host as a trusted proxy forwarded it), for links shared with others.
-fn origin(caller: &Caller) -> String {
+pub fn origin(caller: &Caller) -> String {
     let host = caller.host().unwrap_or("localhost");
     let scheme = if caller.is_https() { "https" } else { "http" };
     format!("{scheme}://{host}{}", caller.base().web(""))
@@ -330,7 +346,7 @@ pub async fn create_link(
         max_guests,
         hours,
     };
-    let back = caller.base().web("syncplay");
+    let back = back_to(&caller, &form);
     match state
         .api
         .post_ignoring_answer(&caller, "/rs/SyncPlay/GuestLinks", &request)
@@ -352,10 +368,12 @@ pub async fn revoke_link(
     Path(code): Path<String>,
     caller: Caller,
     headers: HeaderMap,
+    body: String,
 ) -> Result<Response, PageError> {
     if user_data_change::is_cross_site(&headers) {
         return Ok(StatusCode::FORBIDDEN.into_response());
     }
+    let back = back_to(&caller, &PostedForm::parse(&body));
     if code.len() != 32 || !code.bytes().all(|byte| byte.is_ascii_hexdigit()) {
         return Ok(StatusCode::NOT_FOUND.into_response());
     }
@@ -365,10 +383,20 @@ pub async fn revoke_link(
         .await
     {
         Ok(()) | Err(ApiFailure::Status(StatusCode::NOT_FOUND | StatusCode::FORBIDDEN)) => {
-            Ok(Redirect::to(&caller.base().web("syncplay")).into_response())
+            Ok(Redirect::to(&back).into_response())
         }
         Err(failure) => Err(failure.into()),
     }
+}
+
+/// Where a guest link form returns: the room it was sent from (`back`,
+/// `syncplay/room/{id}`), else the SyncPlay page.
+fn back_to(caller: &Caller, form: &PostedForm) -> String {
+    let room = form.text("back").filter(|back| {
+        back.strip_prefix("syncplay/room/")
+            .is_some_and(user_data_change::is_item_id)
+    });
+    caller.base().web(room.as_deref().unwrap_or("syncplay"))
 }
 
 /// `POST /web/syncplay/new` (`name`): creates the group and joins it.
@@ -482,7 +510,15 @@ pub async fn watch_together(
         .api
         .post_ignoring_answer(&caller, "/SyncPlay/SetNewQueue", &body)
         .await?;
-    Ok(in_group(&caller, &group_id, &format!("item/{id}")))
+    let first = body
+        .playing_queue
+        .first()
+        .map_or(id, |first| first.replace('-', ""));
+    Ok(in_group(
+        &caller,
+        &group_id,
+        &format!("syncplay/room/{first}"),
+    ))
 }
 
 /// `POST /web/items/queue` (`id` repeated, `mode` `next` or `add`,

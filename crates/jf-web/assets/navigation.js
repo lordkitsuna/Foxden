@@ -258,8 +258,8 @@
 
   // GET forms navigate; POST forms marked `data-in-place` (an item's
   // played and favourite marks) are sent and the page they return to
-  // replaces this one where it stands. Other POST forms (sign-in) load
-  // normally.
+  // replaces this one where it stands, those marked `data-part` replace
+  // one element of it. Other POST forms (sign-in) load normally.
   // A submit button's own `formmethod` and `formaction` win (a GET form
   // whose last button posts).
   document.addEventListener("submit", (event) => {
@@ -275,20 +275,39 @@
       event.preventDefault();
       url.search = data.toString();
       go(url.href);
-    } else if (form.hasAttribute("data-in-place")) {
+    } else if (form.hasAttribute("data-in-place") || form.dataset.part) {
       event.preventDefault();
       // A menu in the shell (a card's) stays while the page is swapped.
       form.closest(":popover-open")?.hidePopover();
       // A form making something to share (a guest link) copies the new
       // address the returned page lists.
       const known = new Set([...document.querySelectorAll("[data-copy]")].map((button) => button.dataset.copy));
-      go(url.href, { method: "POST", body: data, form, replace: true, keepScroll: true }).then(() => {
+      const sent = form.dataset.part
+        ? part(url.href, data, form.dataset.part)
+        : go(url.href, { method: "POST", body: data, form, replace: true, keepScroll: true });
+      sent.then(() => {
         if (!form.hasAttribute("data-copy-new")) return;
         const fresh = [...document.querySelectorAll("[data-copy]")].find((button) => !known.has(button.dataset.copy));
         if (fresh) copyFrom(fresh);
       });
     }
   });
+
+  // A form marked `data-part` (the SyncPlay room's guest links) is sent,
+  // and only the element with that id is taken from the page it returns
+  // to: the rest of the page (a playing player) stays as it is.
+  async function part(url, body, id) {
+    try {
+      const response = await fetch(url, { method: "POST", body, headers: { "X-JF-Navigation": "1" } });
+      const page = new DOMParser().parseFromString(await response.text(), "text/html");
+      const fresh = page.getElementById(id);
+      const old = document.getElementById(id);
+      if (fresh && old) old.replaceWith(fresh);
+      else location.reload();
+    } catch {
+      location.reload();
+    }
+  }
 
   // Copies `text`: the Clipboard API where the page is a secure context,
   // else a selected text field (plain http on a home network).

@@ -6648,3 +6648,22 @@ again. The inlined `<style>` now names the stylesheet (`data-theme`);
 navigation.js fetches it after the page's load and sets the cookie
 itself. Checked in Firefox: with the cookie deleted before each load,
 the next load restores it and every load completes.
+
+## SyncPlay room
+
+A user found the SyncPlay flow awkward: the group's video filled the
+window, and the group's queue and guest links were on another page. A
+member now watches in a room, `/web/syncplay/room/{id}`, where "Watch
+together" leads and where the bar opens each new entry. The player stays
+in the page at a theatre size (fullscreen still works; mpv in a desktop
+app still fills the window). Beside it, the group: name, Leave, the
+members live, and the guest links. Below it, the queue: each entry
+looked up once, with its picture, title and length, and buttons to play,
+move up or down, or remove it, plus shuffle and repeat
+(`SyncPlayRoom`, an island fed by the bar through `sync_play_link`).
+Guest link forms there carry `back` and `data-part`: navigation.js sends
+them and replaces only `#room-links`, so the video plays on. The bar's
+pill shows in the room only for its notices; narrow windows stack
+player, queue and group. ADR 0065 amended. Checked in Chromium with two
+members (one joining from the SyncPlay page lands in the room, both
+players in step), moving, removing and a guest link made in place.

@@ -48,6 +48,7 @@ mod sync_play_bar;
 mod sync_play_client;
 mod sync_play_follower;
 mod sync_play_link;
+mod sync_play_room;
 mod track_item;
 mod up_next;
 mod utc_time;
@@ -237,6 +238,8 @@ mod spoiler_protection;
 mod subscriptions_settings_page;
 #[cfg(feature = "ssr")]
 mod sync_play_page;
+#[cfg(feature = "ssr")]
+mod sync_play_room_page;
 #[cfg(feature = "ssr")]
 mod tasks_page;
 #[cfg(feature = "ssr")]

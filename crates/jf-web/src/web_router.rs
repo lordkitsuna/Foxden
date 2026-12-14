@@ -52,6 +52,7 @@ use crate::sign_in_page;
 use crate::sign_in_settings_page;
 use crate::subscriptions_settings_page;
 use crate::sync_play_page;
+use crate::sync_play_room_page;
 use crate::tasks_page;
 use crate::user_data_change;
 use crate::user_edit_page;
@@ -220,6 +221,10 @@ fn personal_routes() -> Router<WebState> {
         .route(
             &format!("{ROOT}/syncplay"),
             routing::get(sync_play_page::show),
+        )
+        .route(
+            &format!("{ROOT}/syncplay/room/{{id}}"),
+            routing::get(sync_play_room_page::show),
         )
         .route(
             &format!("{ROOT}/syncplay/new"),

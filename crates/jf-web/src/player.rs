@@ -859,13 +859,23 @@ impl Player {
 
     /// Fills the window with the player, or returns it to the page. mpv
     /// draws over the whole window, so leaving the theatre view stops it.
+    /// In a SyncPlay room the player stays in the page, beside the group
+    /// (fullscreen still fills the screen).
     pub fn set_theatre(self, on: bool) {
         if let Some(frame) = self.frame.get_untracked() {
+            let on = on && !self.in_room();
             drop(frame.class_list().toggle_with_force("theatre", on));
         }
         if !on {
             self.stop_native();
         }
+    }
+
+    /// Whether the player is in a SyncPlay room's page.
+    fn in_room(self) -> bool {
+        self.frame
+            .get_untracked()
+            .is_some_and(|frame| frame.closest(".room").ok().flatten().is_some())
     }
 
     fn in_theatre(self) -> bool {
@@ -903,7 +913,7 @@ impl Player {
     /// The keyboard while the player fills the window: space, arrows,
     /// F, M and Escape (jellyfin-web's video OSD keys).
     pub fn key(self, event: &KeyboardEvent) {
-        if !self.in_theatre()
+        if !(self.in_theatre() || self.in_room())
             || self.state.get_untracked() != PlayerState::Ready
             || event.ctrl_key()
             || event.alt_key()
@@ -1132,7 +1142,8 @@ impl Player {
             subtitle,
         };
         if let Some(frame) = self.frame.get_untracked() {
-            drop(frame.class_list().add_1("native-video"));
+            // mpv draws over the whole window, in a SyncPlay room too.
+            drop(frame.class_list().add_2("native-video", "theatre"));
         }
         self.skipper.reset();
         self.with_native(|native| native.load(&media));

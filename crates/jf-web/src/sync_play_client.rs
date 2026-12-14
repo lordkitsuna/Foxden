@@ -127,8 +127,12 @@ impl SyncPlayClient {
     /// Opens the socket; the player's requests come here from now on.
     pub fn connect(self) {
         let guest = self.target.with_value(|target| target.guest);
-        let item_pages = if guest { "web/guest/item" } else { "web/item" };
-        sync_play_link::attach_group(Rc::new(move |request| self.request(request)), item_pages);
+        let watch_pages = if guest {
+            "web/guest/item"
+        } else {
+            "web/syncplay/room"
+        };
+        sync_play_link::attach_group(Rc::new(move |request| self.request(request)), watch_pages);
         let generation = self.generation.get_value() + 1;
         self.generation.set_value(generation);
         self.close_socket();
@@ -309,12 +313,15 @@ impl SyncPlayClient {
             GroupMessage::Joined(group) => {
                 self.name.set(group.name.clone());
                 self.members.set(group.participants.clone());
+                sync_play_link::members_changed(&group.participants);
                 self.follower
                     .update_value(|follower| follower.joined(&group));
             }
             GroupMessage::UserJoined(name) => {
                 self.show(&self.label(|labels| &labels.user_joined), &name);
                 self.members.update(|members| members.push(name));
+                self.members
+                    .with_untracked(|members| sync_play_link::members_changed(members));
             }
             GroupMessage::UserLeft(name) => {
                 self.show(&self.label(|labels| &labels.user_left), &name);
@@ -323,6 +330,8 @@ impl SyncPlayClient {
                         members.remove(at);
                     }
                 });
+                self.members
+                    .with_untracked(|members| sync_play_link::members_changed(members));
             }
             GroupMessage::Left | GroupMessage::NotInGroup => self.end(None),
             GroupMessage::GroupDoesNotExist => {

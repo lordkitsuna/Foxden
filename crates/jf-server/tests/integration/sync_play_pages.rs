@@ -1,6 +1,7 @@
 //! The web client's SyncPlay page (`/web/syncplay`): creating, listing,
-//! joining and leaving groups, "Watch together" on an item, and the
-//! SyncPlay bar on every page while the browser is in a group.
+//! joining and leaving groups, "Watch together" on an item and its room
+//! (`/web/syncplay/room/{id}`), and the SyncPlay bar on every page while
+//! the browser is in a group.
 
 use axum::http::StatusCode;
 use axum::http::header;
@@ -141,17 +142,57 @@ async fn watch_together_starts_a_group_on_the_item(pool: PgPool) {
     )
     .await;
     assert_eq!(together.status(), StatusCode::SEE_OTHER);
-    assert_eq!(web_pages::location(&together), format!("/web/item/{id}"));
+    let room = format!("/web/syncplay/room/{id}");
+    assert_eq!(web_pages::location(&together), room, "into the room");
     let group = group_cookie(&together);
-    let page = web_pages::page_text(
-        &f,
-        &format!("{cookie}; jf-syncplay={group}"),
-        "/web/syncplay",
-    )
-    .await;
+    let in_group = format!("{cookie}; jf-syncplay={group}");
+    let page = web_pages::page_text(&f, &in_group, "/web/syncplay").await;
     assert!(
         page.contains("<strong>erin's group</strong>"),
         "named after the user: {page}"
+    );
+
+    // The room: the player, the group's island with the guest links as
+    // its children, whose forms replace only their part and come back.
+    let page = web_pages::page_text(&f, &in_group, &room).await;
+    for expected in [
+        "class=\"room\"",
+        "VideoPlayer",
+        "SyncPlayRoom",
+        "erin's group",
+        "id=\"room-links\"",
+        "data-part=\"room-links\"",
+        &format!("name=\"back\" value=\"syncplay/room/{id}\""),
+    ] {
+        assert!(page.contains(expected), "{expected}: {page}");
+    }
+    let made = web_pages::send(
+        &f,
+        "POST",
+        "/web/syncplay/links",
+        Some(&in_group),
+        Some(&format!("max_guests=10&hours=24&back=syncplay/room/{id}")),
+    )
+    .await;
+    assert_eq!(web_pages::location(&made), room, "back to the room");
+    let elsewhere = web_pages::send(
+        &f,
+        "POST",
+        "/web/syncplay/links",
+        Some(&in_group),
+        Some("max_guests=10&hours=24&back=https://example.com/"),
+    )
+    .await;
+    assert_eq!(
+        web_pages::location(&elsewhere),
+        "/web/syncplay",
+        "nowhere but a room"
+    );
+    let outside = web_pages::send(&f, "GET", &room, Some(&cookie), None).await;
+    assert_eq!(
+        web_pages::location(&outside),
+        format!("/web/item/{id}"),
+        "no group: the item's page"
     );
 
     let folder = f.movies_id();
