@@ -120,7 +120,11 @@ fn assemble(caller: &Caller, item: &BaseItemDto, token: &str, viewer: Viewer) ->
         chapters,
         device_id: caller.device_id().to_owned(),
         api_key: token.to_owned(),
-        poster: item_image::backdrop(item).map(|image| image.src(1280)),
+        // Something to look at before play: a wide picture, else the
+        // poster itself (letterboxed) rather than a black box.
+        poster: item_image::backdrop(item)
+            .or_else(|| item_image::landscape(item))
+            .map(|image| image.src(1280)),
         icons: asset::ICONS.href(),
         user_id: viewer.user_id,
         segments: viewer.segments,

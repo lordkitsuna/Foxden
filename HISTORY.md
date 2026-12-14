@@ -6710,3 +6710,18 @@ beside it, and the queue below, to read only (`RoomTarget.editable`;
 the server lets a guest play, pause and seek at most). Checked in
 Chromium: a guest joining through a link lands in the room with the
 member's queue and both names listed.
+
+## UX pass from a tour of every page
+
+The user asked for a look over the pages for clear UX improvements. A
+browser tour of every page (desktop and a 390 px phone) found, and this
+fixes: cards without artwork were empty dark boxes (now the item kind's
+icon, in poster and wide cards); the video player was a black box
+before play when an item had no backdrop (the poster now falls back to
+a wide picture, else the primary image); albums put "Listen together"
+before Play (Play comes first, as on video pages); "1 items" (our own
+singular); the user list's avatar letters sat in a corner; on a phone
+the playback and subtitle settings, dashboard libraries, user and
+activity pages scrolled sideways (`minmax(0, 1fr)` columns, selects
+and paths held to the width, wide tables scrolling by themselves) and
+the letter bar took three lines (one scrolling row now).

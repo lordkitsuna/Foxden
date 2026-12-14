@@ -148,6 +148,7 @@ fn entry_table(entries: Vec<ActivityLogEntry>, text: Translations) -> impl IntoV
         })
         .collect_view();
     view! {
+        <div class="table-scroll">
         <table class="activity-table">
             <thead>
                 <tr>
@@ -160,6 +161,7 @@ fn entry_table(entries: Vec<ActivityLogEntry>, text: Translations) -> impl IntoV
             </thead>
             <tbody>{rows}</tbody>
         </table>
+        </div>
     }
 }
 

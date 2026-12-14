@@ -8,6 +8,7 @@ use leptos::prelude::*;
 use crate::card_picture;
 use crate::card_picture::CardPicture;
 use crate::card_picture::Loading;
+use crate::icon::CardPlaceholder;
 use crate::item_image;
 use crate::item_link;
 use crate::item_menu::ItemMenuButton;
@@ -30,6 +31,7 @@ pub fn PosterCard(
         .and_then(|image| image.placeholder.clone())
         .unwrap_or_default();
     let marks = card_marks(&item);
+    let kind = item.r#type;
     let is_folder = item.is_folder == Some(true);
     let href = href.unwrap_or_else(|| item_link::href(&item));
     let class = if is_folder { "card" } else { "card playable" };
@@ -41,7 +43,10 @@ pub fn PosterCard(
         <div class="card-frame">
             <a class=class href=href data-id=id>
                 <div class="image" style=format!("--aspect:{aspect:.4};background-color:{placeholder}")>
-                    {image.map(|image| view! { <CardPicture image=image size=card_picture::POSTER loading=Loading::Lazy/> })}
+                    {match image {
+                        Some(image) => view! { <CardPicture image=image size=card_picture::POSTER loading=Loading::Lazy/> }.into_any(),
+                        None => view! { <CardPlaceholder kind=kind/> }.into_any(),
+                    }}
                     {marks}
                 </div>
                 <span class="name">{name}</span>

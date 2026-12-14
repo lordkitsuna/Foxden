@@ -117,14 +117,18 @@ pub fn ItemActions(state: ActionState) -> impl IntoView {
             {over}
         }
     });
-    let music = state.music_queue.map(|queue| {
+    // Play comes first on every page; the queue menu follows the
+    // group's button.
+    let music_play = state.music_queue.clone().map(|queue| {
         view! {
-            <button class="button play" type="button" data-music-play=queue.clone()>
+            <button class="button play" type="button" data-music-play=queue>
                 <Icon name=IconName::Play/>
                 {text.get("Play")}
             </button>
-            <QueueMenu id="item-queue-menu".to_owned() index=None queue=Some(queue)/>
         }
+    });
+    let music_menu = state.music_queue.map(|queue| {
+        view! { <QueueMenu id="item-queue-menu".to_owned() index=None queue=Some(queue)/> }
     });
     let played = state.played.map(|played| {
         let title = if played {
@@ -179,7 +183,7 @@ pub fn ItemActions(state: ActionState) -> impl IntoView {
             </div>
         }
     });
-    view! { <div class="actions">{play} {together} {group_queue} {music} {played} {favorite}</div> }
+    view! { <div class="actions">{play} {music_play} {together} {group_queue} {music_menu} {played} {favorite}</div> }
 }
 
 /// A round toggle that posts the opposite of `on` to `action`, then

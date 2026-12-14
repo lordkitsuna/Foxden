@@ -130,7 +130,12 @@ fn LibraryListing(listing: Listing) -> impl IntoView {
     let text = expect_context::<Translations>();
     let total = u32::try_from(listing.items.total_record_count).unwrap_or(0);
     let shown = u32::try_from(listing.items.items.len()).unwrap_or(0);
-    let item_count = text.format("ItemCount", &total.to_string());
+    // jellyfin-web's string has no singular.
+    let item_count = if total == 1 {
+        text.get("RsOneItem").to_owned()
+    } else {
+        text.format("ItemCount", &total.to_string())
+    };
     let query = listing.query;
     let play = listing.music_queue.map(|queue| {
         view! {

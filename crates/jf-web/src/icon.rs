@@ -1,5 +1,6 @@
 //! `Icon`: one symbol of the icon sprite.
 
+use jf_model::generated::enums::BaseItemKind;
 use jf_model::generated::enums::CollectionType;
 use leptos::prelude::*;
 
@@ -56,6 +57,39 @@ impl IconName {
             _ => Self::Folder,
         }
     }
+
+    /// The icon standing in for a picture `kind` of item lacks.
+    pub fn for_item(kind: BaseItemKind) -> Self {
+        match kind {
+            BaseItemKind::Series
+            | BaseItemKind::Season
+            | BaseItemKind::Episode
+            | BaseItemKind::TvChannel
+            | BaseItemKind::TvProgram => Self::Tv,
+            BaseItemKind::MusicAlbum
+            | BaseItemKind::MusicArtist
+            | BaseItemKind::MusicGenre
+            | BaseItemKind::MusicVideo
+            | BaseItemKind::Audio
+            | BaseItemKind::AudioBook => Self::Music,
+            BaseItemKind::Folder
+            | BaseItemKind::CollectionFolder
+            | BaseItemKind::UserView
+            | BaseItemKind::Playlist
+            | BaseItemKind::PlaylistsFolder
+            | BaseItemKind::PhotoAlbum
+            | BaseItemKind::Channel
+            | BaseItemKind::ChannelFolderItem => Self::Folder,
+            _ => Self::Film,
+        }
+    }
+}
+
+/// The icon in a card's empty picture box, so a missing picture still
+/// says what the card is.
+#[component]
+pub fn CardPlaceholder(kind: BaseItemKind) -> impl IntoView {
+    view! { <span class="card-placeholder"><Icon name=IconName::for_item(kind)/></span> }
 }
 
 /// An inline icon (decorative: its label is the text beside it).

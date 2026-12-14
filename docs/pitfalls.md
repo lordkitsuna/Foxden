@@ -1226,6 +1226,12 @@ SQL were never affected.
   `formmethod`/`formaction` before the form's. A GET form that also
   posts (the folder browser pages) relies on that; keep it when changing
   the submit handler.
+- Phones: a page that scrolls sideways is nearly always a grid track
+  of `1fr` (its minimum is the content's width: use `minmax(0, 1fr)`),
+  a `select` whose longest option sets its width (give it
+  `max-width: 100%`), an unbroken path (`overflow-wrap: anywhere`), or
+  a table (wrap it in `.table-scroll`). An island's `children` cannot
+  be optional: pass `""` where there are none.
 
 ## Native audio codecs (Phase 17)
 

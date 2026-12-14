@@ -45,6 +45,7 @@ pub async fn show(State(state): State<WebState>, caller: Caller) -> Result<Respo
                 </label>
                 <button class="button" type="submit">{text.get("HeaderNewApiKey")}</button>
             </form>
+            <div class="table-scroll">
             <table class="activity-table">
                 <thead>
                     <tr>
@@ -56,6 +57,7 @@ pub async fn show(State(state): State<WebState>, caller: Caller) -> Result<Respo
                 </thead>
                 <tbody>{rows}</tbody>
             </table>
+            </div>
         }
     };
     Ok(dashboard_page::render_page(

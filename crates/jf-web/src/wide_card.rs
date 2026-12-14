@@ -11,6 +11,7 @@ use crate::card_menu::CardMenu;
 use crate::card_picture;
 use crate::card_picture::CardPicture;
 use crate::card_picture::Loading;
+use crate::icon::CardPlaceholder;
 use crate::item_image;
 use crate::item_menu::ItemMenuButton;
 use crate::item_name;
@@ -58,6 +59,7 @@ pub fn WideCard(
         .filter(|percent| *percent > 0.0)
         .map(|percent| view! { <span class="progress"><span style=format!("width:{percent:.1}%")></span></span> });
     let text = expect_context::<Translations>();
+    let kind = item.r#type;
     let name = item_name::display_name(&item, ParentInfo::Include, text);
     let (title, subtitle) = if item.r#type == BaseItemKind::Episode {
         (item.series_name.unwrap_or_default(), Some(name))
@@ -67,7 +69,10 @@ pub fn WideCard(
     let card = view! {
         <a class="card wide playable" href=href>
             <div class="image" style=format!("--aspect:16/9;background-color:{placeholder}")>
-                {image.map(|image| view! { <CardPicture image=image size=card_picture::WIDE loading=Loading::Lazy/> })}
+                {match image {
+                    Some(image) => view! { <CardPicture image=image size=card_picture::WIDE loading=Loading::Lazy/> }.into_any(),
+                    None => view! { <CardPlaceholder kind=kind/> }.into_any(),
+                }}
                 {progress}
             </div>
             <span class="name">{title}</span>

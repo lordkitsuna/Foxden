@@ -118,6 +118,7 @@
  "RsOidcScopesHint": "Separated by spaces; openid is always asked for.",
  "RsOidcUsernameClaim": "User name claim",
  "RsOneEntryPerLine": "One entry per line.",
+ "RsOneItem": "1 item",
  "RsOwnLinkPassword": "Not linked: the password is wrong. Linking needs your current password; if a provider keeps it, ask an administrator to link your account.",
  "RsOwnLinkTaken": "Not linked: that account at the provider belongs to another user here, or yours is linked to another account there.",
  "RsOwnLinked": "Your account is linked.",
