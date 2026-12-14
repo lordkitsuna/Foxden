@@ -1013,7 +1013,10 @@ dropped (both rechecked through rustpiped's batch lookup), channel art,
 saved Twitch broadcasts as episodes (from ended broadcasts and a
 channel's VODs of the last 90 days), and YouTube streams playing live
 then as their recordings. P20.9 is done.
-Next: Phase 22 (lyrics, last).
+Phase 22 (lyrics) is split into a-e in PLAN.md. P22a finds a track's
+lyrics file, or writes the lyrics of its tags to an `.lrc` file, as its
+lyrics stream; tracks say `HasLyrics`.
+Next: P22b (parsing, `GET /Audio/{itemId}/Lyrics`).
 Waiting: P20.7 (a client of ours
 polling full lists), P20.9c2 (a user wanting Shorts or upcoming
 videos shown).

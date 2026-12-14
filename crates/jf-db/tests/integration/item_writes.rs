@@ -82,6 +82,7 @@ impl Library {
             album: Some("Album".to_owned()),
             lufs: Some(-14.1),
             normalization_gain: None,
+            has_lyrics: false,
         });
         Self {
             shows,

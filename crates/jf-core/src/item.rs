@@ -106,6 +106,9 @@ pub struct AudioData {
     pub album: Option<String>,
     pub lufs: Option<f32>,
     pub normalization_gain: Option<f32>,
+    /// Whether a lyrics stream is stored for the track (`HasLyrics`): read
+    /// from its media streams, not saved with the item.
+    pub has_lyrics: bool,
 }
 
 /// Facts about the file behind an item (`item_files` table).

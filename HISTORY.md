@@ -6778,3 +6778,25 @@ the letter bar took three lines (one scrolling row now).
 - Tested against the fake: a stream only in the live list playing
   endless, then its recording with a run time. P20.9h, and with it
   P20.9, is done.
+
+## P22a: lyrics streams on scan
+
+- Phase 22 split into a-e in PLAN.md. Jellyfin 10.11 has no lyrics
+  provider of its own (plugins add them).
+- jf-naming `ExternalKind::Lyric` (`.lrc`, `.elrc`, `.txt`). Tracks look
+  for lyrics files as videos look for sidecars (`Sidecars::find_lyrics`);
+  the first is the track's `Lyric` stream, numbered after the file's
+  own, as `AudioFileProber.AddExternalLyrics` does.
+- A track without one has the lyrics of its tags written to `<name>.lrc`
+  in its metadata folder on its probe (never the media folder, whatever
+  `SaveLyricsWithMedia` says: ADR 0023; not for locked tracks or extras),
+  recorded among its sidecar files so the next scan sees no change. The
+  ATL track is now read once per probe and shared with the tag reading.
+- `AudioData::has_lyrics`, read with the item from its stored streams (no
+  stored flag to keep in step); `HasLyrics` on every track's DTO.
+- Migration 0037: tracks probed before are probed once more on the next
+  scan, to find their lyrics.
+- Test clip `lyrics.flac` (LRC lyrics in its `LYRICS` comment; ffmpeg's
+  MP3 muxer writes `lyrics` as a TXXX frame, not USLT). Tests: tag
+  lyrics saved once and not reprobed, a lyrics file preferred (nothing
+  written), `has_lyrics` following the stored streams.

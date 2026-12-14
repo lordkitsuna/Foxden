@@ -31,3 +31,9 @@ both endpoints to succeed (204).
 The library stays untouched and the *arr manager never sees files it did
 not write. A hidden sidecar stays hidden even if the manager rewrites it
 under the same name; renaming it brings it back.
+
+## Lyrics (Phase 22, 2026-12-14)
+
+The same holds for lyrics: the lyrics a scan takes from a track's tags,
+and uploaded or downloaded lyrics, are written to the track's metadata
+folder whatever `SaveLyricsWithMedia` says.

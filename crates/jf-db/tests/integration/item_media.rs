@@ -3,6 +3,7 @@
 
 use chrono::DateTime;
 use chrono::Utc;
+use jf_core::AudioData;
 use jf_core::Chapter;
 use jf_core::ChapterImage;
 use jf_core::DolbyVisionConfig;
@@ -204,4 +205,39 @@ async fn chapter_images_are_set_and_outlive_a_probe(pool: PgPool) {
         [None, Some("/data/chapters/1.jpg"), None],
         "kept by start"
     );
+}
+
+#[jf_test_database::test]
+async fn a_track_has_lyrics_while_a_lyrics_stream_is_stored(pool: PgPool) {
+    let database = Database::from_pool(pool).await.expect("migrations apply");
+    let id = ItemId::from_key(
+        ItemKind::Audio,
+        "/music/01.flac",
+        "/config",
+        PathCase::Sensitive,
+    )
+    .expect("tracks have a type");
+    let mut track = Item::new(id, ItemKind::Audio, "Song");
+    track.audio = Some(AudioData::default());
+    database.items().save(&track).await.expect("saved");
+    let has_lyrics = || async {
+        let stored = database
+            .items()
+            .get(id)
+            .await
+            .expect("reads")
+            .expect("stored");
+        stored.audio.expect("audio").has_lyrics
+    };
+    assert!(!has_lyrics().await, "no streams yet");
+    let mut media = ItemMedia::new(id);
+    media.streams = vec![
+        MediaStream::new(0, MediaStreamType::Audio),
+        MediaStream::new(1, MediaStreamType::Lyric),
+    ];
+    database.items().save_media(&[&media]).await.expect("saved");
+    assert!(has_lyrics().await, "the lyrics stream");
+    media.streams.pop();
+    database.items().save_media(&[&media]).await.expect("saved");
+    assert!(!has_lyrics().await, "gone with the stream");
 }

@@ -2050,6 +2050,21 @@ planned. The 6 `Lyrics` operations (get, upload, delete, search and
 download through lyrics providers), from the sidecar `.lrc`/`.txt`
 files and the embedded tags the scanner already reads (P3), and synced
 lyrics in jf-web's music player.
+Jellyfin 10.11 ships no lyrics provider (plugins such as LRCLIB add
+them): its remote search answers an empty list.
+- P22a. Scan: a track's first lyrics file (`.lrc`, `.elrc`, `.txt`
+  named after it, in its folder or metadata folder) is its `Lyric`
+  stream, after the file's own; without one, the lyrics of its tags are
+  written to `<name>.lrc` in its metadata folder (never the media
+  folder, ADR 0023) and become it. `HasLyrics` on every track, read
+  from the stored streams. Tracks probed before are probed once more.
+- P22b. LRC and plain-text parsing (`LyricDto`: lines, word cues of
+  enhanced LRC) and `GET /Audio/{itemId}/Lyrics`.
+- P22c. Upload and delete (`LyricManagement`).
+- P22d. Remote search, download and preview: providers or none (the
+  user's call; Jellyfin's own answer is an empty search).
+- P22e. jf-web: the lyrics view beside the music player, following the
+  playing line of synced lyrics.
 
 ## 6. Estimates (for scheduling only)
 Server: about 258K lines of non-test C# in 10.11.11; the web client is about

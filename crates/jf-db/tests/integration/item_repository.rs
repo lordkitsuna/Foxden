@@ -127,6 +127,7 @@ async fn every_field_round_trips(pool: PgPool) {
         album: Some("Album".to_owned()),
         lufs: Some(-14.0),
         normalization_gain: Some(-2.5),
+        has_lyrics: false,
     });
     track.extra_type = Some(ExtraType::ThemeSong);
     items.save(&track).await.unwrap();

@@ -29,6 +29,9 @@ const SUBTITLE: &[&str] = &[
     "ass", "mks", "sami", "smi", "srt", "ssa", "sub", "sup", "vtt",
 ];
 
+/// `NamingOptions.LyricFileExtensions`.
+const LYRIC: &[&str] = &["lrc", "elrc", "txt"];
+
 const IMAGE: &[&str] = &["png", "jpg", "jpeg", "webp", "tbn", "gif", "svg"];
 
 /// The extension of `file_name` without the dot (`None` for `.hidden` or no
@@ -68,6 +71,12 @@ pub fn is_audio(file_name: &str) -> bool {
 #[must_use]
 pub fn is_subtitle(file_name: &str) -> bool {
     has_extension_in(file_name, SUBTITLE)
+}
+
+/// An external lyrics file (`.txt` too, next to a track).
+#[must_use]
+pub fn is_lyric(file_name: &str) -> bool {
+    has_extension_in(file_name, LYRIC)
 }
 
 /// An image the server can serve as artwork.

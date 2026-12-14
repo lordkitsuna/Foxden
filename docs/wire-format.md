@@ -2439,6 +2439,24 @@ down, thumbnail count, interval in ms, bandwidth); sheets `0.jpg`,
 - `DELETE /Videos/{itemId}/Subtitles/{index}` (`RequiresElevation`): 404
   unless the user sees the item; 400 for no subtitle stream at that index
   or one without a file (embedded); 204.
+## Lyrics (`LyricsController`, Phase 22)
+
+- Lyrics are a track's `Lyric` media stream (`AudioFileProber`): only
+  its first lyrics file (`.lrc`, `.elrc`, `.txt` named like the track,
+  optionally `.<language>` and flags after the name, in the track's
+  folder, then its metadata folder), numbered after the file's own
+  streams, with `Path` and `Language` (the culture's three-letter code,
+  `deu` for `de`), not `IsExternal`. It shows in the source's
+  `MediaStreams`.
+- Without a lyrics file, a scan writes the lyrics of the tags to
+  `<track name>.lrc`: the first synchronized lyrics as ATL formats
+  them (a leading and a trailing newline), else the plain text, in the
+  track's metadata folder (Jellyfin writes beside the track with
+  `SaveLyricsWithMedia`; media folders stay read-only here, ADR 0023).
+  A locked track is skipped.
+- `HasLyrics`: on every `Audio` item, `true` or `false`, whatever the
+  `Fields` (`DtoService`); absent on other kinds.
+
 ## Library operations (`LibraryController`)
 
 - Theme songs and videos are an item's extras of those types, by sort

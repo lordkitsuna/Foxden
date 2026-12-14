@@ -1,8 +1,10 @@
-//! `Sidecars`: a video's external subtitle and audio files on a scan
-//! (`MediaInfoResolver.GetExternalFiles` over the video's folder and its
-//! internal metadata folder) and the streams Jellyfin 10.11 makes of them
-//! (`GetExternalStreamsAsync`, `MergeMetadata`), numbered before the
-//! file's own streams (`FFProbeVideoInfo.Fetch`).
+//! `Sidecars`: a video's external subtitle and audio files, or a track's
+//! lyrics files, on a scan (`MediaInfoResolver.GetExternalFiles` over the
+//! file's folder and its internal metadata folder) and the streams
+//! Jellyfin 10.11 makes of them (`GetExternalStreamsAsync`,
+//! `MergeMetadata`): a video's numbered before the file's own streams
+//! (`FFProbeVideoInfo.Fetch`), a track's first lyrics file after them
+//! (`AudioFileProber.AddExternalLyrics`).
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -17,11 +19,13 @@ use jf_naming::external_path_parser;
 use jf_probe::ProbedFile;
 use jf_probe::ProbedItem;
 
-/// A video's matched sidecar files.
+/// A video's or a track's matched sidecar files.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Sidecars {
     pub subtitles: Vec<ExternalFile>,
     pub audio: Vec<ExternalFile>,
+    /// A track's lyrics files.
+    pub lyrics: Vec<ExternalFile>,
 }
 
 impl Sidecars {
@@ -40,17 +44,38 @@ impl Sidecars {
                 candidates,
                 ExternalKind::Audio,
             ),
+            lyrics: Vec::new(),
+        }
+    }
+
+    /// The lyrics files of the track at `track_path` among `candidates`.
+    #[must_use]
+    pub fn find_lyrics(track_path: &str, candidates: &[String]) -> Self {
+        Self {
+            lyrics: external_path_parser::external_files(
+                track_path,
+                candidates,
+                ExternalKind::Lyric,
+            ),
+            ..Self::default()
         }
     }
 
     /// The matched paths, subtitles first (what the item records).
     #[must_use]
     pub fn paths(&self) -> Vec<String> {
-        let mut paths = Vec::with_capacity(self.subtitles.len() + self.audio.len());
-        for file in self.subtitles.iter().chain(&self.audio) {
+        let mut paths = Vec::new();
+        for file in self.subtitles.iter().chain(&self.audio).chain(&self.lyrics) {
             paths.push(file.path.clone());
         }
         paths
+    }
+
+    /// The track's lyrics stream: its first lyrics file, numbered `index`.
+    #[must_use]
+    pub fn lyric_stream(&self, index: i32) -> Option<MediaStream> {
+        let file = self.lyrics.first()?;
+        Some(lyric_stream(index, &file.path, file.language.clone()))
     }
 
     /// The external streams, numbered from 0 (subtitles, then audio);
@@ -121,15 +146,31 @@ fn merge_metadata(stream: &mut MediaStream, file: &ExternalFile) {
     }
 }
 
+/// A lyrics file's stream (`MediaInfoResolver.GetExternalStreams` for
+/// audio: not marked external, as Jellyfin leaves it).
+#[must_use]
+pub fn lyric_stream(index: i32, path: &str, language: Option<String>) -> MediaStream {
+    let mut stream = MediaStream::new(index, MediaStreamType::Lyric);
+    stream.path = Some(path.to_owned());
+    stream.language = language;
+    stream
+}
+
+/// The next number after `streams`' (0 for none).
+#[must_use]
+pub fn next_index(streams: &[MediaStream]) -> i32 {
+    streams
+        .iter()
+        .map(|stream| stream.index + 1)
+        .max()
+        .unwrap_or(0)
+}
+
 /// The source's streams: the external ones as numbered, then the file's
 /// own numbered after them.
 #[must_use]
 pub fn numbered(external: Vec<MediaStream>, own: Vec<MediaStream>) -> Vec<MediaStream> {
-    let start = external
-        .iter()
-        .map(|stream| stream.index + 1)
-        .max()
-        .unwrap_or(0);
+    let start = next_index(&external);
     let mut streams = external;
     for (offset, mut stream) in own.into_iter().enumerate() {
         stream.index = start + i32::try_from(offset).unwrap_or(i32::MAX);

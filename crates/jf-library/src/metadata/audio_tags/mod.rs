@@ -16,6 +16,7 @@ pub use audio_tag_reader::AudioTagOptions;
 pub use audio_tag_reader::AudioTags;
 pub use audio_tag_reader::CustomDelimiters;
 pub use audio_tag_reader::read_audio_tags;
+pub use embedded_lyrics::embedded_lyrics;
 pub use tag_data::AdditionalField;
 pub use tag_data::LyricsSource;
 pub use tag_data::SEPARATOR;

@@ -1,6 +1,6 @@
 //! `ExternalPathParser` and `MediaInfoResolver.GetExternalFiles`
 //! (Jellyfin 10.11): which files next to a video are its external
-//! subtitle (or audio) files, and what their names say: language, title
+//! subtitle (or audio) files, and next to a track its lyrics files, and what their names say: language, title
 //! and the default, forced and hearing-impaired flags.
 //!
 //! Unlike `SubtitleSidecar` (the *arr naming, docs/arr-layout.md), this is
@@ -25,6 +25,8 @@ const HEARING_IMPAIRED_FLAGS: &[&str] = &["cc", "hi", "sdh"];
 pub enum ExternalKind {
     Subtitle,
     Audio,
+    /// A track's lyrics.
+    Lyric,
 }
 
 /// The flags an external file's name sets.
@@ -53,6 +55,7 @@ pub fn parse_file(path: &str, extra: &str, kind: ExternalKind) -> Option<Externa
     let matches_kind = match kind {
         ExternalKind::Subtitle => extensions::is_subtitle(path),
         ExternalKind::Audio => extensions::is_audio(path),
+        ExternalKind::Lyric => extensions::is_lyric(path),
     };
     if path.is_empty() || !matches_kind {
         return None;
@@ -388,5 +391,20 @@ mod tests {
         ];
         let found = super::external_files("/video/My.Video.mkv", &audio, ExternalKind::Audio);
         assert_eq!(found.len(), 1, "only the audio file");
+    }
+
+    #[test]
+    fn a_tracks_lyrics_files() {
+        let candidates = [
+            String::from("/music/01 Song.flac"),
+            String::from("/music/01 Song.en.lrc"),
+            String::from("/music/01 Song.txt"),
+            String::from("/music/01 Song (live).lrc"),
+            String::from("/music/01 Song.jpg"),
+        ];
+        let found = super::external_files("/music/01 Song.flac", &candidates, ExternalKind::Lyric);
+        let paths: Vec<&str> = found.iter().map(|file| file.path.as_str()).collect();
+        assert_eq!(paths, ["/music/01 Song.en.lrc", "/music/01 Song.txt"]);
+        assert_eq!(found[0].language.as_deref(), Some("eng"), "{found:?}");
     }
 }

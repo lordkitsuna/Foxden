@@ -222,6 +222,7 @@ const FIXTURES: &[&str] = &[
     "broadcast_rf64.wav",
     "cue_points.wav",
     "cover.flac",
+    "lyrics.flac",
     "edge_cues.flac",
     "cbr_cover.mp3",
     "vbr.mp3",

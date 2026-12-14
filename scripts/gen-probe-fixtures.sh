@@ -250,6 +250,11 @@ make cbr_cover.mp3 -f lavfi -i "sine=frequency=440:sample_rate=44100:duration=2"
     -metadata artist="Mp3 Artist" -metadata album="Mp3 Album" -metadata track=4/12 \
     -metadata date=2026 -metadata genre=Rock
 rm -f "$cover_jpeg"
+# FLAC with LRC lyrics in its LYRICS comment (Phase 22: written out as
+# an .lrc file; ffmpeg's MP3 muxer would put them in a TXXX frame).
+make lyrics.flac -f lavfi -i "sine=frequency=440:sample_rate=8000:duration=2" \
+    -c:a flac -metadata title="Lyric Song" \
+    -metadata lyrics="$(printf '[00:00.50]First line\n[00:01.20]Second line')"
 make vbr.mp3 -f lavfi -i "sine=frequency=440:sample_rate=48000:duration=2" -c:a libmp3lame -q:a 6
 make noxing.mp3 -f lavfi -i "sine=frequency=440:sample_rate=22050:duration=2" -c:a libmp3lame \
     -b:a 32k -write_xing 0 -id3v2_version 0

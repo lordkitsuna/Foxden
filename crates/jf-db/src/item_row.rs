@@ -89,6 +89,7 @@ pub(crate) struct ItemRow {
     pub album: Option<String>,
     pub lufs: Option<f32>,
     pub normalization_gain: Option<f32>,
+    pub has_lyrics: bool,
     pub has_file: bool,
     pub size: Option<i64>,
     pub file_modified: Option<DateTime<Utc>>,
@@ -192,6 +193,7 @@ impl TryFrom<ItemRow> for Item {
                 album: row.album,
                 lufs: row.lufs,
                 normalization_gain: row.normalization_gain,
+                has_lyrics: row.has_lyrics,
             }),
             file: row.has_file.then_some(FileData {
                 size: row.size,

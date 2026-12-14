@@ -61,23 +61,25 @@ async fn probe_library(
     library_type: LibraryType,
     stored: &HashMap<ItemId, Item>,
 ) -> Vec<ScannedItem> {
-    probe_library_with(
-        root,
-        library_type,
-        stored,
-        None,
-        &ChapterSettings::default(),
-    )
-    .await
+    probe_library_with(root, library_type, stored, &Setup::default()).await
 }
 
-/// `probe_library` with a probe hook and chapter settings.
+/// How a test library is probed.
+#[derive(Default)]
+struct Setup<'a> {
+    hook: Option<&'a ProbeHook>,
+    chapters: ChapterSettings,
+    /// The internal metadata folder (a missing one when `None`).
+    metadata_dir: Option<&'a Path>,
+}
+
+/// `probe_library` with a probe hook, chapter settings and a metadata
+/// folder.
 async fn probe_library_with(
     root: &Path,
     library_type: LibraryType,
     stored: &HashMap<ItemId, Item>,
-    hook: Option<&ProbeHook>,
-    chapters: &ChapterSettings,
+    setup: &Setup<'_>,
 ) -> Vec<ScannedItem> {
     let library = Library {
         id: ItemId::from_uuid(uuid::Uuid::from_u128(7)),
@@ -107,10 +109,12 @@ async fn probe_library_with(
             data_dir: Path::new(DATA_DIR),
             path_case: PathCase::Insensitive,
         },
-        hook,
-        metadata_dir: Path::new("/nonexistent/metadata"),
+        hook: setup.hook,
+        metadata_dir: setup
+            .metadata_dir
+            .unwrap_or(Path::new("/nonexistent/metadata")),
         refresh: None,
-        chapters,
+        chapters: &setup.chapters,
     };
     jf_library::build::probe_media(&mut items, stored, &options).await;
     items
@@ -122,8 +126,11 @@ async fn probe_movies_with_hook(
     stored: &HashMap<ItemId, Item>,
     hook: &ProbeHook,
 ) -> Vec<ScannedItem> {
-    let chapters = ChapterSettings::default();
-    probe_library_with(root, LibraryType::Movies, stored, Some(hook), &chapters).await
+    let setup = Setup {
+        hook: Some(hook),
+        ..Setup::default()
+    };
+    probe_library_with(root, LibraryType::Movies, stored, &setup).await
 }
 
 fn find(items: &[ScannedItem], kind: ItemKind) -> Item {
@@ -468,12 +475,14 @@ async fn videos_without_chapters_get_dummy_ones() {
     let movie = root.join("Clip (2020)/Clip (2020).mkv");
     fs::create_dir_all(movie.parent().expect("parent")).expect("folder");
     fs::copy(fixture("keyframes_cues.mkv"), &movie).expect("copy");
-    let settings = ChapterSettings {
-        dummy_duration_seconds: 5,
-        ui_culture: "de".to_owned(),
+    let setup = Setup {
+        chapters: ChapterSettings {
+            dummy_duration_seconds: 5,
+            ui_culture: "de".to_owned(),
+        },
+        ..Setup::default()
     };
-    let items =
-        probe_library_with(&root, LibraryType::Movies, &HashMap::new(), None, &settings).await;
+    let items = probe_library_with(&root, LibraryType::Movies, &HashMap::new(), &setup).await;
     let scanned = items
         .iter()
         .find(|scanned| scanned.item.kind == ItemKind::Movie)
@@ -487,5 +496,82 @@ async fn videos_without_chapters_get_dummy_ones() {
         found,
         [(0, Some("Kapitel 1")), (50_000_000, Some("Kapitel 2"))],
         "twelve seconds hold two whole five-second chapters"
+    );
+}
+
+/// The lyrics streams of the probed track.
+fn lyric_streams(items: &[ScannedItem]) -> Vec<jf_core::MediaStream> {
+    probed_streams(items)
+        .iter()
+        .filter(|stream| stream.kind == jf_core::MediaStreamType::Lyric)
+        .cloned()
+        .collect()
+}
+
+#[tokio::test]
+async fn a_tracks_tag_lyrics_are_saved_once() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let root = dir.path().join("media");
+    let metadata = dir.path().join("metadata");
+    let track = root.join("Artist/Album/01 Song.flac");
+    fs::create_dir_all(track.parent().expect("parent")).expect("folder");
+    fs::copy(fixture("lyrics.flac"), &track).expect("copy");
+    let setup = Setup {
+        metadata_dir: Some(&metadata),
+        ..Setup::default()
+    };
+    let items = probe_library_with(&root, LibraryType::Music, &HashMap::new(), &setup).await;
+    let streams = lyric_streams(&items);
+    assert_eq!(streams.len(), 1, "one lyrics stream: {streams:?}");
+    let saved = streams[0].path.clone().expect("a saved file");
+    assert!(
+        saved.starts_with(&*metadata.to_string_lossy()) && saved.ends_with("/01 Song.lrc"),
+        "in the metadata folder: {saved}"
+    );
+    assert_eq!(
+        fs::read_to_string(&saved).expect("saved"),
+        "\n[00:00.50]First line\n[00:01.20]Second line\n",
+        "as ATL formats synchronized lyrics"
+    );
+    assert_eq!(streams[0].index, 1, "after the file's own stream");
+    let song = find(&items, ItemKind::Audio);
+    assert_eq!(
+        song.file.as_ref().map(|file| file.sidecar_files.clone()),
+        Some(vec![saved.clone()]),
+        "recorded as matched"
+    );
+
+    let previous: HashMap<ItemId, Item> = [(song.id, song)].into();
+    let again = probe_library_with(&root, LibraryType::Music, &previous, &setup).await;
+    assert!(
+        again.iter().all(|scanned| scanned.media.is_none()),
+        "the saved file is no change"
+    );
+}
+
+#[tokio::test]
+async fn a_lyrics_file_beats_the_tags() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let root = dir.path().join("media");
+    let metadata = dir.path().join("metadata");
+    let track = root.join("Artist/Album/01 Song.flac");
+    fs::create_dir_all(track.parent().expect("parent")).expect("folder");
+    fs::copy(fixture("lyrics.flac"), &track).expect("copy");
+    let own = root.join("Artist/Album/01 Song.de.txt");
+    fs::write(&own, "Erste Zeile").expect("write");
+    let setup = Setup {
+        metadata_dir: Some(&metadata),
+        ..Setup::default()
+    };
+    let items = probe_library_with(&root, LibraryType::Music, &HashMap::new(), &setup).await;
+    let streams = lyric_streams(&items);
+    assert_eq!(streams.len(), 1, "{streams:?}");
+    assert_eq!(streams[0].path.as_deref(), Some(&*own.to_string_lossy()));
+    assert_eq!(streams[0].language.as_deref(), Some("deu"));
+    assert!(!streams[0].is_external, "as Jellyfin leaves it");
+    assert!(!metadata.exists(), "nothing saved");
+    assert!(
+        !root.join("Artist/Album/01 Song.lrc").exists(),
+        "nothing saved"
     );
 }

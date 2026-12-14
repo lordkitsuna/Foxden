@@ -27,6 +27,10 @@ SELECT i.id, i.kind, i.parent_id, i.top_parent_id, i.owner_id, i.extra_type,
        a.album AS "album?",
        a.lufs AS "lufs?",
        a.normalization_gain AS "normalization_gain?",
+       CASE WHEN a.item_id IS NULL THEN false
+            ELSE EXISTS (SELECT 1 FROM media_streams m
+                         WHERE m.item_id = i.id AND m.stream_type = 'Lyric')
+       END AS "has_lyrics!",
        f.item_id IS NOT NULL AS "has_file!",
        f.size AS "size?",
        f.file_modified AS "file_modified?",

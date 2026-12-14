@@ -343,6 +343,8 @@ impl SourceItem {
                     album: self.album.clone(),
                     lufs: source_values::narrow_float(self.lufs),
                     normalization_gain: source_values::narrow_float(self.normalization_gain),
+                    // Read from the imported streams.
+                    has_lyrics: false,
                 });
             }
             _ => {}

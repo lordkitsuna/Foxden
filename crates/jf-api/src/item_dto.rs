@@ -79,6 +79,8 @@ pub fn base_item_dto(item: &Item, context: &DtoContext<'_>) -> BaseItemDto {
     }
     if item.kind == ItemKind::Audio {
         dto.album = item.audio.as_ref().and_then(|audio| audio.album.clone());
+        // `DtoService`: every track says whether it has a lyrics stream.
+        dto.has_lyrics = Some(item.audio.as_ref().is_some_and(|audio| audio.has_lyrics));
         dto.extra_type = item
             .extra_type
             .and_then(|extra| extra.as_str().parse::<ExtraType>().ok());

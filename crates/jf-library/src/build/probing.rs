@@ -10,7 +10,10 @@
 //! keep no media facts until the ffprobe fallback exists (ADR 0009).
 //! A video's sidecar subtitle and audio files are found and probed with it
 //! (`Sidecars`, numbered before the file's own streams); another sidecar
-//! set probes an unchanged video again. Pictures embedded in a probed
+//! set probes an unchanged video again. A track's first lyrics file is its
+//! lyrics stream; a track without one has the lyrics of its tags written
+//! to `<name>.lrc` in its metadata folder (Jellyfin may write beside the
+//! track; media folders stay read-only here, ADR 0023). Pictures embedded in a probed
 //! file become its images
 //! (`audio_cover`, `video_images`), and the probe hook runs on each probed
 //! file (`ProbeHook`: the server's subtitle extraction, ADR 0021).
@@ -47,6 +50,7 @@ use crate::build::sidecar_streams;
 use crate::build::sidecar_streams::Sidecars;
 use crate::build::video_images;
 use crate::metadata;
+use crate::metadata::AtlTrack;
 use crate::metadata::AudioTagOptions;
 use crate::metadata::PersonIds;
 use crate::metadata::Refresh;
@@ -85,14 +89,20 @@ struct ProbeJob {
     item: ItemId,
     path: PathBuf,
     media: ProbedItem,
-    /// A video's sidecar files, probed with it.
+    /// A video's sidecar files, probed with it, or a track's lyrics files.
     sidecars: Sidecars,
+    /// Where a track without lyrics files saves the lyrics of its tags.
+    lyrics_folder: Option<PathBuf>,
 }
 
 /// What a probe found.
 struct Probed {
     info: MediaInfo,
     result: ProbeResult,
+    /// A track's tags.
+    track: Option<AtlTrack>,
+    /// The lyrics file written from the track's tags.
+    saved_lyrics: Option<String>,
 }
 
 /// Probes the new and changed media files of `items`; `stored` holds the
@@ -103,7 +113,7 @@ pub async fn probe_media(
     options: &ProbeOptions<'_>,
 ) {
     let sidecars = find_sidecars(items, options.metadata_dir).await;
-    let jobs = plan_probes(items, stored, sidecars, options.refresh);
+    let jobs = plan_probes(items, stored, sidecars, options);
     let probed = run_probes(jobs, options.permits, options.hook).await;
     let mut extracted = Vec::new();
     for (index, found) in probed {
@@ -111,6 +121,10 @@ pub async fn probe_media(
         let item = &mut scanned.item;
         let is_new = !stored.contains_key(&item.id);
         apply_probe(item, &found, is_new, options);
+        if let (Some(file), Some(saved)) = (&mut item.file, &found.saved_lyrics) {
+            // Recorded as matched: the next scan finds it unchanged.
+            file.sidecar_files.push(saved.clone());
+        }
         // A reprobed file's pictures replace those carried over.
         item.images
             .retain(|image| image.source != ImageSource::Embedded);
@@ -153,8 +167,9 @@ fn plan_probes(
     items: &mut [ScannedItem],
     stored: &HashMap<ItemId, Item>,
     mut sidecars: HashMap<usize, Sidecars>,
-    refresh: Option<&RefreshTargets>,
+    options: &ProbeOptions<'_>,
 ) -> Vec<ProbeJob> {
+    let refresh = options.refresh;
     let mut jobs = Vec::new();
     for (index, scanned) in items.iter_mut().enumerate() {
         let stored_file = stored
@@ -191,18 +206,52 @@ fn plan_probes(
                     file.sidecar_files = paths;
                 }
                 if let Some(path) = &item.path {
+                    let lyrics_folder = if found.lyrics.is_empty() {
+                        lyrics_folder(item, options)
+                    } else {
+                        None
+                    };
                     jobs.push(ProbeJob {
                         index,
                         item: item.id,
                         path: PathBuf::from(path),
                         media,
                         sidecars: found,
+                        lyrics_folder,
                     });
                 }
             }
         }
     }
     jobs
+}
+
+/// Where the lyrics of a track's tags are saved: its internal metadata
+/// folder, whatever `SaveLyricsWithMedia` says (media folders stay
+/// read-only, ADR 0023); none for a locked item, an extra or not a track.
+fn lyrics_folder(item: &Item, options: &ProbeOptions<'_>) -> Option<PathBuf> {
+    if item.media_type != Some(MediaType::Audio) || item.is_locked || item.extra_type.is_some() {
+        return None;
+    }
+    Some(ServerPaths::item_metadata_dir(
+        options.metadata_dir,
+        item.id,
+    ))
+}
+
+/// Writes `lyrics` as `<folder>/<track name>.lrc`; the path written.
+/// Blocking.
+fn save_lyrics(track: &Path, folder: &Path, lyrics: &str) -> Option<String> {
+    let name = format!("{}.lrc", track.file_stem()?.to_string_lossy());
+    let path = folder.join(name);
+    let written = std::fs::create_dir_all(folder).and_then(|()| std::fs::write(&path, lyrics));
+    match written {
+        Ok(()) => Some(path.to_string_lossy().into_owned()),
+        Err(error) => {
+            tracing::warn!(file = %path.display(), %error, "cannot save a track's lyrics");
+            None
+        }
+    }
 }
 
 /// A picture of the item at `index` in the scan.
@@ -272,10 +321,11 @@ fn keep_facts(item: &mut Item, previous: &FileData) {
     }
 }
 
-/// Where to look for one video's sidecars.
-struct VideoFolders {
-    /// The video's position in the scan.
+/// Where to look for one video's or track's sidecars.
+struct SidecarFolders {
+    /// The file's position in the scan.
     index: usize,
+    media: MediaType,
     path: String,
     folder: PathBuf,
     metadata: PathBuf,
@@ -283,16 +333,16 @@ struct VideoFolders {
     hidden: Vec<String>,
 }
 
-/// The sidecars of the scan's videos, by position in `items`: their
-/// folders and internal metadata folders listed once each, on a blocking
-/// thread.
+/// The sidecars of the scan's videos and tracks, by position in `items`:
+/// their folders and internal metadata folders listed once each, on a
+/// blocking thread.
 async fn find_sidecars(items: &[ScannedItem], metadata_dir: &Path) -> HashMap<usize, Sidecars> {
     let mut videos = Vec::new();
     for (index, scanned) in items.iter().enumerate() {
         let item = &scanned.item;
-        if item.media_type != Some(MediaType::Video) {
+        let Some(media @ (MediaType::Video | MediaType::Audio)) = item.media_type else {
             continue;
-        }
+        };
         let Some(path) = item.path.clone() else {
             continue;
         };
@@ -305,8 +355,9 @@ async fn find_sidecars(items: &[ScannedItem], metadata_dir: &Path) -> HashMap<us
             .as_ref()
             .map(|file| file.hidden_sidecars.clone())
             .unwrap_or_default();
-        videos.push(VideoFolders {
+        videos.push(SidecarFolders {
             index,
+            media,
             path,
             folder,
             metadata,
@@ -327,7 +378,11 @@ async fn find_sidecars(items: &[ScannedItem], metadata_dir: &Path) -> HashMap<us
             // Sidecars an administrator deleted stay out (ADR 0023).
             candidates.retain(|candidate| !video.hidden.contains(candidate));
             let (index, path) = (video.index, video.path);
-            let sidecars = Sidecars::find(&path, &candidates);
+            let sidecars = if video.media == MediaType::Audio {
+                Sidecars::find_lyrics(&path, &candidates)
+            } else {
+                Sidecars::find(&path, &candidates)
+            };
             if sidecars != Sidecars::default() {
                 found.insert(index, sidecars);
             }
@@ -380,11 +435,32 @@ fn probe(job: &ProbeJob, hook: Option<&ProbeHook>) -> Option<Probed> {
                 path,
             };
             let mut info = jf_probe::media_info(&result, &file);
-            if job.sidecars != Sidecars::default() {
+            let mut track = None;
+            let mut saved_lyrics = None;
+            if job.media == ProbedItem::Audio {
+                let tags = metadata::atl_track(&result.raw_tags);
+                let index = sidecar_streams::next_index(&info.streams);
+                if let Some(stream) = job.sidecars.lyric_stream(index) {
+                    info.streams.push(stream);
+                } else if let Some(lyrics) = metadata::embedded_lyrics(&tags.lyrics)
+                    && let Some(folder) = &job.lyrics_folder
+                    && let Some(saved) = save_lyrics(path, folder, &lyrics)
+                {
+                    info.streams
+                        .push(sidecar_streams::lyric_stream(index, &saved, None));
+                    saved_lyrics = Some(saved);
+                }
+                track = Some(tags);
+            } else if job.sidecars != Sidecars::default() {
                 let own = std::mem::take(&mut info.streams);
                 info.streams = sidecar_streams::numbered(job.sidecars.streams(), own);
             }
-            Some(Probed { info, result })
+            Some(Probed {
+                info,
+                result,
+                track,
+                saved_lyrics,
+            })
         }
         Err(error) => {
             tracing::warn!(file = %path.display(), %error, "cannot probe media file");
@@ -415,9 +491,11 @@ fn apply_probe(item: &mut Item, probed: &Probed, is_new: bool, options: &ProbeOp
             .any(|stream| stream.kind == MediaStreamType::Subtitle);
         file.timestamp = info.timestamp;
     }
-    if item.media_type == Some(MediaType::Audio) && item.extra_type.is_none() {
-        let track = metadata::atl_track(&probed.result.raw_tags);
-        let tags = metadata::read_audio_tags(&track, &info.metadata, &options.tag_options);
+    if item.media_type == Some(MediaType::Audio)
+        && item.extra_type.is_none()
+        && let Some(track) = &probed.track
+    {
+        let tags = metadata::read_audio_tags(track, &info.metadata, &options.tag_options);
         let mut merged = metadata::item_metadata(item);
         let refresh = if is_new {
             Refresh::ReplaceAll
