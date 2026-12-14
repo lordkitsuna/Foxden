@@ -126,6 +126,13 @@ impl<'device> PlaceboStage<'device> {
         })
     }
 
+    /// How many errors libplacebo has logged in this process: a failed
+    /// validation is only logged, and the render still succeeds.
+    #[must_use]
+    pub fn logged_errors() -> u64 {
+        jf_placebo_sys::error_count()
+    }
+
     /// Tone maps HDR sources with `algorithm` from now on (BT.2390 until
     /// set), with no peak detection, as Jellyfin's libplacebo filter does.
     pub fn set_tone_mapping(&self, algorithm: ToneMapAlgorithm) {

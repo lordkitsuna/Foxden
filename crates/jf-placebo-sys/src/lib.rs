@@ -12,3 +12,4 @@ mod placebo_log;
 pub use placebo_error::PlaceboError;
 pub use placebo_gpu::PlaceboGpu;
 pub use placebo_log::PlaceboLog;
+pub use placebo_log::error_count;

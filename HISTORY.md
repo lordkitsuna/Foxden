@@ -6525,3 +6525,16 @@ from the same position, as jellyfin-web retries. A failed transcode
 shows the playback error. The plan is now known before the element gets
 its source, so an early error finds it. Checked in Firefox with a
 truncated MP4.
+
+## Fix: GPU transcodes into padded frames
+
+Lowering the bitrate in the player stalled the stream: libplacebo
+logged "Validation failed: dst->params.blit_dst" with a backtrace for
+every frame. `pl_render_image` clears the target outside its crop, and
+encoder frames are padded (640x360 coded as 640x368), but our render
+targets lacked `TRANSFER_DST`. The failure is only logged and the render
+returns success, so the GPU tests never saw it. Render targets now take
+transfers. jf-placebo-sys counts the errors libplacebo logs
+(`error_count`, exposed as `PlaceboStage::logged_errors`), and the render
+and encode test helpers assert none were logged. With the fix reverted,
+the encode tests fail.

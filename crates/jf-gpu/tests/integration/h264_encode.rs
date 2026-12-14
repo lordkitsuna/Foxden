@@ -32,6 +32,7 @@ fn encode_fixture(name: &str, settings: &EncodeSettings) -> Option<Encoded> {
     let device = common::video_device()?;
     assert!(device.can_encode(), "the test device encodes");
     let stage = PlaceboStage::new(&device).expect("libplacebo takes the device");
+    let errors = PlaceboStage::logged_errors();
     let mut encoder = H264Encoder::new(&device, settings).expect("an encoder");
     let mut frame = stage.new_h264_frame(&encoder).expect("an encoder frame");
     let data = std::fs::read(common::fixture(name, "h264")).expect("fixture stream");
@@ -86,6 +87,13 @@ fn encode_fixture(name: &str, settings: &EncodeSettings) -> Option<Encoded> {
             }
         }
     }
+    // A frame with padding below its picture (136 rows coded as 144):
+    // libplacebo clears it, which needs the frame to take transfers.
+    assert_eq!(
+        PlaceboStage::logged_errors(),
+        errors,
+        "{name}: libplacebo logged no error"
+    );
     Some(encoded)
 }
 

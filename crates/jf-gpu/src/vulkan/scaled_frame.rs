@@ -69,10 +69,12 @@ impl<'stage> ScaledFrame<'stage> {
         }
         let device = stage.device();
         // libplacebo renders into plane views (R8, RG8): a mutable format
-        // whose usage is checked per plane.
+        // whose usage is checked per plane. Where it renders a plane
+        // apart first, it blits the result in (`TRANSFER_DST`).
         let mut usage = vk::ImageUsageFlags::COLOR_ATTACHMENT
             | vk::ImageUsageFlags::STORAGE
-            | vk::ImageUsageFlags::TRANSFER_SRC;
+            | vk::ImageUsageFlags::TRANSFER_SRC
+            | vk::ImageUsageFlags::TRANSFER_DST;
         let mut families = vec![device.general_queue().family];
         if let Some(encode) = &spec.encode {
             usage |= vk::ImageUsageFlags::VIDEO_ENCODE_SRC_KHR;

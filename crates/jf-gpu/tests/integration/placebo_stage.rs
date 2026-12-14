@@ -86,6 +86,7 @@ fn check_renders(name: &str, rendering: &Rendering, mut check: impl FnMut(&Nv12F
         return;
     };
     let stage = PlaceboStage::new(&device).expect("libplacebo takes the device");
+    let errors = PlaceboStage::logged_errors();
     let images = upload(&stage, &rendering.overlays);
     let overlays = place(&rendering.overlays, &images);
     let data = std::fs::read(common::fixture(name, "h264")).expect("fixture stream");
@@ -136,6 +137,11 @@ fn check_renders(name: &str, rendering: &Rendering, mut check: impl FnMut(&Nv12F
         }
     }
     assert!(outputs > 0, "{name}: pictures came out");
+    assert_eq!(
+        PlaceboStage::logged_errors(),
+        errors,
+        "{name}: libplacebo logged no error"
+    );
 }
 
 fn as_float(value: u32) -> f32 {

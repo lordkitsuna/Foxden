@@ -5,9 +5,22 @@ use std::ffi::CStr;
 use std::ffi::c_char;
 use std::ffi::c_void;
 use std::ptr;
+use std::sync::atomic::AtomicU64;
+use std::sync::atomic::Ordering;
 
 use crate::ffi;
 use crate::placebo_error::PlaceboError;
+
+/// Errors libplacebo logged in this process. Some failures (a failed
+/// validation) are only logged: the call goes on and returns success.
+static ERRORS: AtomicU64 = AtomicU64::new(0);
+
+/// How many errors libplacebo has logged in this process (tests check
+/// that a render logged none).
+#[must_use]
+pub fn error_count() -> u64 {
+    ERRORS.load(Ordering::Relaxed)
+}
 
 /// A `pl_log`, destroyed on drop.
 #[derive(Debug)]
@@ -68,6 +81,7 @@ extern "C" fn forward(_private: *mut c_void, level: ffi::pl_log_level, message: 
     let message = unsafe { CStr::from_ptr(message) }.to_string_lossy();
     match level {
         ffi::pl_log_level::PL_LOG_FATAL | ffi::pl_log_level::PL_LOG_ERR => {
+            ERRORS.fetch_add(1, Ordering::Relaxed);
             tracing::error!(target: "libplacebo", "{message}");
         }
         ffi::pl_log_level::PL_LOG_WARN => tracing::warn!(target: "libplacebo", "{message}"),

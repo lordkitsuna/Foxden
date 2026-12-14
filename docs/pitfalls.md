@@ -1394,6 +1394,15 @@ SQL were never affected.
   conversion). A wrapped texture starts held: release it before
   rendering, hold it back (with a timeline semaphore, required for
   planar images) before touching the image again.
+- libplacebo reports some failures only in its log: a failed validation
+  (a texture without the usage a call needs) logs an error with a
+  backtrace and the call carries on, `pl_render_image` returning success.
+  `pl_render_image` clears the target outside its crop, so a frame with
+  padding (an encoder frame: 360 rows coded as 368) needs `TRANSFER_DST`
+  for `pl_tex_clear`; without it every frame logged a backtrace, slow
+  enough to stall HLS. The render and encode tests assert that
+  `PlaceboStage::logged_errors()` did not move (a process-wide count, so
+  a failing test can fail its neighbours too).
 - libplacebo round trips chroma through full resolution, so even a
   same-size, same-colour render is not lossless in chroma (about 31 dB
   on testsrc2's colour edges); luma stays within dithering.
