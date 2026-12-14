@@ -66,6 +66,8 @@ struct Fake {
     /// the list was read.
     saved_vods: Arc<AtomicBool>,
     vod_list_reads: Arc<AtomicUsize>,
+    /// Whether the first channel streams on YouTube now.
+    youtube_live: Arc<AtomicBool>,
 }
 
 fn video(fake: &Fake, channel: &str, id: &str, uploaded: i64, extra: &Value) -> Value {
@@ -169,6 +171,16 @@ async fn lookup(
                 now_ms() - 2 * 86_400_000,
                 &json!({"membersOnly": learned}),
             )),
+            ["youtube", "UC1", "stream"] => {
+                let started = now_ms() - 3_600_000;
+                items.push(if fake.youtube_live.load(Ordering::SeqCst) {
+                    video(&fake, "UC1", "stream", started - 86_400_000,
+                          &json!({"kind": "live", "live": true, "duration": -1, "startedMs": started}))
+                } else {
+                    video(&fake, "UC1", "stream", started - 86_400_000,
+                          &json!({"duration": 5400, "startedMs": started}))
+                });
+            }
             ["twitch", "12826", broadcast] => {
                 let kind = *fake.broadcast_now.lock().expect("broadcast");
                 let mut item = json!({
@@ -244,7 +256,7 @@ fn png() -> Vec<u8> {
 /// gone.
 async fn hls(Path(playlist): Path<String>) -> Response {
     match playlist.as_str() {
-        "a.m3u8" => (
+        "a.m3u8" | "stream.m3u8" => (
             [(header::CONTENT_TYPE, "application/vnd.apple.mpegurl")],
             "#EXTM3U\n\
              #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"a\",NAME=\"Original\",DEFAULT=YES,CHANNELS=\"2\",URI=\"/x/hls/a-audio.m3u8\"\n\
@@ -304,6 +316,7 @@ async fn fake_rustpiped() -> Fake {
         broadcast_now: Arc::new(Mutex::new("ended")),
         saved_vods: Arc::new(AtomicBool::new(false)),
         vod_list_reads: Arc::new(AtomicUsize::new(0)),
+        youtube_live: Arc::new(AtomicBool::new(false)),
     };
     let app = Router::new()
         .route("/x/subscriptions", routing::get(subscriptions))
@@ -358,6 +371,14 @@ async fn fake_rustpiped() -> Fake {
         .route(
             "/x/live",
             routing::get(|State(fake): State<Fake>| async move {
+                if fake.youtube_live.load(Ordering::SeqCst) {
+                    return Json(json!({"items": [{
+                        "service": "youtube", "id": "UC1", "login": null, "name": "First Channel",
+                        "title": "Stream", "viewers": 40, "startedMs": now_ms() - 3_600_000,
+                        "itemId": "stream", "thumbnails": [],
+                        "thumbnail": format!("{}/proxy/vi/stream.png", fake.address)
+                    }]}));
+                }
                 if !fake.live_now.load(Ordering::SeqCst) {
                     return Json(json!({"items": []}));
                 }
@@ -1150,4 +1171,65 @@ async fn flags_learned_later_rate_or_drop_videos(pool: PgPool) {
             .all(|item| item["Name"] != "Video adult"),
         "a limit of 12 hides it: {rated}"
     );
+}
+
+#[jf_test_database::test]
+async fn a_youtube_stream_plays_live_then_as_its_recording(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    let [_, erin] = f.users;
+    let fake = fake_rustpiped().await;
+    let library = link_and_sync(&f, &fake).await;
+    let series = items(&f, &library, "Series").await;
+    let first = series[0]["Id"].as_str().expect("id").to_owned();
+    let live_task = task_id(&f, "RustpipedLive").await;
+    let stream = |episodes: Vec<Value>| {
+        episodes
+            .into_iter()
+            .find(|episode| episode["Name"] == "Stream")
+    };
+    let source_of = |id: String| {
+        let f = &f;
+        async move {
+            let uri = format!("/Items/{id}/PlaybackInfo?UserId={erin}");
+            let (status, answer) = common::post(
+                f,
+                "erin-token",
+                &uri,
+                &json!({"DeviceProfile": hls_profile()}),
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK, "{answer}");
+            json_body(&answer)["MediaSources"][0].clone()
+        }
+    };
+
+    fake.youtube_live.store(true, Ordering::SeqCst);
+    run_task(&f, &live_task).await;
+    let live = stream(items(&f, &first, "Episode").await).expect("the stream, from the live list");
+    assert!(
+        live["RunTimeTicks"].is_null(),
+        "no run time while live: {live}"
+    );
+    let id = live["Id"].as_str().expect("id").to_owned();
+    let source = source_of(id.clone()).await;
+    assert!(
+        source["Path"]
+            .as_str()
+            .is_some_and(|path| path.starts_with(&format!("{}/x/hls/stream.m3u8", fake.address))),
+        "the video's playlist: {source}"
+    );
+    assert_eq!(source["IsInfiniteStream"], true, "endless: {source}");
+
+    fake.youtube_live.store(false, Ordering::SeqCst);
+    run_task(&f, &live_task).await;
+    let recording = items(&f, &first, "Episode")
+        .await
+        .into_iter()
+        .find(|episode| episode["Id"] == id.as_str())
+        .expect("the same item, now the recording");
+    assert_eq!(recording["Name"], "Video stream", "the recording's title");
+    assert_eq!(recording["RunTimeTicks"], 5400 * 10_000_000_i64);
+    // The cached live playlist must not linger for the recording.
+    let source = source_of(id).await;
+    assert_eq!(source["RunTimeTicks"], 5400 * 10_000_000_i64, "{source}");
 }

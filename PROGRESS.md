@@ -1008,12 +1008,13 @@ room (`/web/syncplay/room/{id}`: the player at a theatre size, the
 group and its guest links beside it, the live queue below).
 Guests watch in the room too, and the player has "Playback Info"
 (stats for nerds; sessions carry `TranscodingInfo`).
-P20.9h is under way: parts A (age-restricted videos rated 18,
-members-only dropped, both rechecked through rustpiped's batch lookup),
-B and C (saved Twitch broadcasts as episodes, from ended broadcasts and
-a channel's older VODs of the last 90 days) are done.
-Next: P20.9h's part D (YouTube live), then Phase 22 (lyrics, last).
-Waiting: P20.9h (rustpiped's planned parts), P20.7 (a client of ours
+P20.9h is done: age-restricted videos rated 18 and members-only ones
+dropped (both rechecked through rustpiped's batch lookup), channel art,
+saved Twitch broadcasts as episodes (from ended broadcasts and a
+channel's VODs of the last 90 days), and YouTube streams playing live
+then as their recordings. P20.9 is done.
+Next: Phase 22 (lyrics, last).
+Waiting: P20.7 (a client of ours
 polling full lists), P20.9c2 (a user wanting Shorts or upcoming
 videos shown).
 The oxideav-aac encoder improvements run in a separate session

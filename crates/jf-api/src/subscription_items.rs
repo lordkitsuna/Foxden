@@ -301,18 +301,37 @@ fn place_live(
     leftovers: &mut HashMap<ItemId, Item>,
 ) {
     let mut on_air = HashSet::new();
-    for channel in live
-        .iter()
-        .filter(|channel| channel.service == RemoteService::Twitch)
-    {
+    for channel in live {
         let Some(parent) = series.get(&channel_key(channel.service, &channel.id)) else {
             continue;
         };
-        let path = live_path(owner, &channel.id, &broadcast_id(channel));
-        let id = item_id(ItemKind::Episode, &path, context);
-        let episode = live_item(context, parent, channel, &path, episodes.remove(&id));
-        on_air.insert(id);
-        episodes.insert(id, episode);
+        match channel.service {
+            RemoteService::Twitch => {
+                let path = live_path(owner, &channel.id, &broadcast_id(channel));
+                let id = item_id(ItemKind::Episode, &path, context);
+                let episode = live_item(context, parent, channel, &path, episodes.remove(&id));
+                on_air.insert(id);
+                episodes.insert(id, episode);
+            }
+            // A YouTube stream is its video: the feed's episode, or one
+            // made now when the feed has not sent it yet. It becomes the
+            // recording under the same id when the stream ends.
+            RemoteService::Youtube => {
+                let Some(video) = channel
+                    .item_id
+                    .as_deref()
+                    .filter(|video| !video.is_empty() && !video.contains('/'))
+                else {
+                    continue;
+                };
+                let path = episode_path(owner, video);
+                let id = item_id(ItemKind::Episode, &path, context);
+                episodes
+                    .entry(id)
+                    .or_insert_with(|| live_item(context, parent, channel, &path, None));
+            }
+            RemoteService::Unknown => {}
+        }
     }
     let ended: Vec<ItemId> = episodes
         .iter()
@@ -480,17 +499,19 @@ fn is_synced_channel(channel: &RemoteChannel) -> bool {
     )
 }
 
-/// Whether a feed item becomes an episode: a YouTube video, or a
-/// scheduled premiere or stream (an unaired episode until its time, as
-/// the feed does not send it again), not live now, not a Short, not
+/// Whether a feed item becomes an episode: a YouTube video, a stream
+/// live now (without a run time until it ends), or a scheduled
+/// premiere or stream (an unaired episode until its time, as the feed
+/// does not send it again), not a Short, not
 /// members-only (hidden by default, PLAN P20.9c); or a saved Twitch
 /// broadcast not expired. Live Twitch broadcasts come from `/x/live`.
 fn is_synced_item(item: &RemoteItem, now: DateTime<Utc>) -> bool {
     match item.service {
         RemoteService::Youtube => {
-            matches!(item.kind, RemoteItemKind::Video | RemoteItemKind::Upcoming)
-                && !item.live
-                && !item.is_short
+            matches!(
+                item.kind,
+                RemoteItemKind::Video | RemoteItemKind::Upcoming | RemoteItemKind::Live
+            ) && !item.is_short
                 && item.members_only != Some(true)
         }
         RemoteService::Twitch => {
@@ -654,10 +675,12 @@ fn episode_item(
         )
     });
     let upcoming = remote.kind == RemoteItemKind::Upcoming;
-    // Twitch broadcasts have no upload time: they are dated by their
-    // start.
+    // Twitch broadcasts have no upload time, and a YouTube stream's is
+    // when it was announced: broadcasts are dated by their start.
     let released = if upcoming {
         remote.scheduled_start
+    } else if remote.kind == RemoteItemKind::Live {
+        remote.started.or(remote.uploaded)
     } else {
         remote.uploaded.or(remote.started)
     }

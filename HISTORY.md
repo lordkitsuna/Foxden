@@ -6765,3 +6765,16 @@ the letter bar took three lines (one scrolling row now).
   its recent VOD and not the expired or older ones, read once.
 - docs/pitfalls.md: backup tests need 5 GB free in the temporary
   folder (they failed on a nearly full tmpfs).
+
+## P20.9h, part D: YouTube live
+
+- A YouTube stream is the episode of its video, from the feed's `live`
+  item or, when the feed has not sent it yet, from `/x/live`'s entry
+  (`itemId`). Dated by its start, without a run time while live.
+- Playback reads a YouTube episode without a run time as live: an
+  endless source. Its playlist is cached apart from the recording's.
+- The flag recheck of recent episodes turns it into the recording when
+  the stream ends (run time, title), under the same id.
+- Tested against the fake: a stream only in the live list playing
+  endless, then its recording with a run time. P20.9h, and with it
+  P20.9, is done.

@@ -236,7 +236,12 @@ pub async fn playlist(
     let video = video_of(item);
     let twitch_channel = twitch_live_of(item);
     let twitch_vod = twitch_vod_of(item);
+    // A YouTube video without a run time is a stream live now (its
+    // recording gets one when the sync hears that it ended).
+    let is_live = twitch_channel.is_some() || (video.is_some() && item.run_time_ticks.is_none());
     let key = match (&video, &twitch_channel, &twitch_vod) {
+        // The recording is not the stream's playlist kept a while.
+        (Some(video), _, _) if is_live => format!("youtube-live:{}", video.as_str()),
         (Some(video), _, _) => format!("youtube:{}", video.as_str()),
         (None, Some(channel), _) => format!("twitch:{channel}"),
         (None, None, Some(vod)) => format!("twitch-vod:{vod}"),
@@ -250,7 +255,6 @@ pub async fn playlist(
         return Err(RemotePlaybackError::NoAddress);
     }
     let client = RustpipedClient::without_key(&state.rustpiped_http, &address)?;
-    let is_live = twitch_channel.is_some();
     let url = match (&video, twitch_channel, twitch_vod) {
         (Some(video), _, _) => client.video_playlist(video, None)?,
         (None, Some(channel), _) => twitch_live_playlist(state, &address, item, &channel).await?,

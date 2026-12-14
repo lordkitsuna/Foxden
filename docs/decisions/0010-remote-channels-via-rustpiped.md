@@ -154,3 +154,9 @@ and VODs in 3–4. Facts that shape our side:
   synced before; the series' `DateLastRefreshed` records it. Live
   episodes show Twitch's preview, served from rustpiped rather than
   kept (its address changes every few minutes).
+- 2026-12-14: P20.9h, part D (`youtubeLive`). A YouTube stream is its
+  video's episode (the same id as its recording): from the feed's
+  `live` item, or made from `/x/live` when the feed has not sent it.
+  It has no run time while live, which playback reads as endless; the
+  recheck through the batch lookup turns it into the recording (a run
+  time, a playlist cached apart from the stream's). P20.9h is done.
