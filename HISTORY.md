@@ -6602,3 +6602,13 @@ so a chapter starting where another starts now gives no segment. An
 opening or recap longer than a quarter of the run time is dropped too.
 Segments come from chapters on each request, so no rescan is needed.
 ADR 0031 has the rules.
+
+## Fix: learning the speed of an encode that ends quickly
+
+`transcode_manager::a_finished_encode_teaches_its_speed` failed twice
+under the full test run. The stderr reader and the exit watcher of an
+ffmpeg job were separate tasks. The watcher read the speed sample as soon
+as the process exited, possibly before the reader had parsed the final
+progress lines, and for a short encode those can be the only ones past
+the 10 s sample threshold. The watcher now waits for the reader to reach
+the end of stderr (at most 2 s) before learning the speed.

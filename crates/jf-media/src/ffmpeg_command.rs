@@ -9,6 +9,7 @@ use std::path::PathBuf;
 use std::process::Stdio;
 use std::sync::Arc;
 use std::sync::Mutex;
+use std::time::Duration;
 use std::time::Instant;
 
 use tokio::io::AsyncReadExt;
@@ -17,6 +18,7 @@ use tokio::process::Child;
 use tokio::process::ChildStderr;
 use tokio::process::Command;
 use tokio::sync::watch;
+use tokio::task::JoinHandle;
 use uuid::Uuid;
 
 use crate::encoder_preset::EncoderPreset;
@@ -30,6 +32,8 @@ use crate::transcoding_job::WorkerInput;
 
 /// Output written before a speed report is trusted (10 s).
 const SAMPLE_AFTER_TICKS: i64 = 100_000_000;
+/// How long an exited ffmpeg's log may take to be read to its end.
+const READER_DRAIN: Duration = Duration::from_secs(2);
 
 /// How a job's ffmpeg runs.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -92,11 +96,13 @@ pub(crate) async fn spawn(
         playback_steps,
         started: Instant::now(),
     });
-    if let Some(stderr) = child.stderr.take() {
-        tokio::spawn(read_log(Arc::clone(&job), stderr, log, command));
-    }
+    let reader = child
+        .stderr
+        .take()
+        .map(|stderr| tokio::spawn(read_log(Arc::clone(&job), stderr, log, command)));
     tokio::spawn(wait_exit(
         child,
+        reader,
         Arc::clone(&job),
         exited_sender,
         kill_requested,
@@ -105,9 +111,12 @@ pub(crate) async fn spawn(
 }
 
 /// Waits for ffmpeg to exit (or kills it when asked), then records the
-/// exit as `OnFfMpegProcessExited` does.
+/// exit as `OnFfMpegProcessExited` does. The speed is learned once
+/// `reader` has read the last of stderr: the final progress lines may
+/// still be on their way when the process is gone.
 async fn wait_exit(
     mut child: Child,
+    reader: Option<JoinHandle<()>>,
     job: Arc<TranscodingJob>,
     exited: watch::Sender<bool>,
     mut kill_requested: watch::Receiver<bool>,
@@ -133,6 +142,11 @@ async fn wait_exit(
         state.exit_code = code;
         state.timer.created = false;
         state.timer.generation += 1;
+    }
+    if let Some(reader) = reader {
+        // Its stderr closes with the process; a child it left holding
+        // the pipe must not hold the job up.
+        let _ = tokio::time::timeout(READER_DRAIN, reader).await;
     }
     let sample = job.lock().speed_sample;
     if let (Some(learning), Some(speed)) = (job.learning.clone(), sample) {
