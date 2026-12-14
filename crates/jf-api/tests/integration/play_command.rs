@@ -116,6 +116,12 @@ async fn play_commands_expand_their_items(pool: PgPool) {
         "bad ids drop out"
     );
     assert_eq!(listed["StartPositionTicks"], 5);
+    // Off for new users here (Jellyfin: on).
+    sqlx::query("UPDATE users SET enable_next_episode_auto_play = true WHERE id = $1")
+        .bind(f.users[0])
+        .execute(&pool)
+        .await
+        .expect("setting");
     let first = play(
         &f,
         &mut received,
