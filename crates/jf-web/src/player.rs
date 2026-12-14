@@ -154,6 +154,9 @@ pub struct PlayerLabels {
     pub subtitles: String,
     pub off: String,
     pub speed: String,
+    /// "Quality", its menu.
+    pub quality: String,
+    pub auto: String,
     pub back: String,
     pub text_size: String,
     /// The subtitle sizes, smallest first (`SubtitleSize::ALL`).
@@ -201,6 +204,8 @@ pub enum Menu {
     Audio,
     Subtitles,
     Speed,
+    /// The streaming limit ("Auto" or a bitrate).
+    Quality,
     /// The sleep timer (ADR 0038).
     Sleep,
 }
@@ -229,6 +234,8 @@ pub struct Player {
     pub muted: RwSignal<bool>,
     pub volume: RwSignal<f64>,
     pub speed: RwSignal<f64>,
+    /// The streaming limit the stream was asked with (`None`: "Auto").
+    pub limit: RwSignal<Option<u32>>,
     pub buffered: RwSignal<Vec<BufferedRange>>,
     pub controls: RwSignal<bool>,
     pub menu: RwSignal<Option<Menu>>,
@@ -270,6 +277,7 @@ impl Player {
             muted: RwSignal::new(false),
             volume: RwSignal::new(1.0),
             speed: RwSignal::new(1.0),
+            limit: RwSignal::new(None),
             buffered: RwSignal::new(Vec::new()),
             controls: RwSignal::new(true),
             menu: RwSignal::new(None),
@@ -363,6 +371,31 @@ impl Player {
         });
     }
 
+    /// Saves `limit` as the streaming limit (`None`: "Auto") and asks for
+    /// the stream again from where playback is: a limit below the
+    /// source's bitrate makes the server transcode.
+    pub fn choose_quality(self, limit: Option<u32>) {
+        self.menu.set(None);
+        if limit == self.limit.get_untracked() {
+            return;
+        }
+        let Some(plan) = self.plan.get_untracked() else {
+            return;
+        };
+        let api = self.target.with_value(|target| target.api.clone());
+        leptos::task::spawn_local(async move {
+            if !browser_settings::choose_limit(&api, MediaKind::Video, limit).await {
+                return;
+            }
+            self.resume_at.set_value(self.position.get_untracked());
+            self.target.with_value(|target| self.session.stop(target));
+            self.load(StreamChoice {
+                audio: plan.audio_stream_index,
+                subtitle: Some(plan.subtitle_stream_index.unwrap_or(-1)),
+            });
+        });
+    }
+
     /// Asks `PlaybackInfo` for `choice` and plays the answer.
     fn load(self, choice: StreamChoice) {
         let target = self.target.get_value();
@@ -381,7 +414,15 @@ impl Player {
                 Some(profile) => RequestProfile::Native(profile),
                 None => RequestProfile::Browser(DeviceProfile::for_browser(&support)),
             };
-            let next = match ask_server(&target, profile, choice, start, transcode_only).await {
+            let limit = browser_settings::chosen_limit(&target.api, MediaKind::Video).await;
+            self.limit.set(limit);
+            let asked = Asked {
+                choice,
+                start,
+                limit,
+                transcode_only,
+            };
+            let next = match ask_server(&target, profile, asked).await {
                 Ok(Some(plan))
                     if !is_native && plan.is_hls && uses_loader(&support) && !support.mse_fmp4 =>
                 {
@@ -1210,23 +1251,38 @@ fn uses_loader(support: &MediaSupport) -> bool {
             .is_some_and(|query| query.contains("mse=1"))
 }
 
-/// Asks the server how to play `target` in this browser with `choice`
-/// from `start` seconds (only transcoded when `transcode_only`);
+/// What a stream is asked for with.
+#[derive(Debug, Clone, Copy)]
+struct Asked {
+    choice: StreamChoice,
+    /// Seconds.
+    start: f64,
+    /// The streaming limit, `None` for the device profile's.
+    limit: Option<u32>,
+    /// Only a transcode.
+    transcode_only: bool,
+}
+
+/// Asks the server how to play `target` in this browser as `asked`;
 /// `Ok(None)` when nothing it offers plays here.
 async fn ask_server(
     target: &PlaybackTarget,
     profile: RequestProfile,
-    choice: StreamChoice,
-    start: f64,
-    transcode_only: bool,
+    asked: Asked,
 ) -> Result<Option<PlaybackPlan>, ()> {
+    let Asked {
+        choice,
+        start,
+        limit,
+        transcode_only,
+    } = asked;
     #[expect(
         clippy::cast_possible_truncation,
         reason = "positions are far below 2^63 ticks"
     )]
     let start_ticks = (start * TICKS_PER_SECOND) as i64;
     let mut request = PlaybackInfoRequest::new(profile, start_ticks);
-    if let Some(limit) = browser_settings::chosen_limit(&target.api, MediaKind::Video).await {
+    if let Some(limit) = limit {
         request.max_streaming_bitrate = limit;
     }
     request.always_burn_in_subtitle_when_transcoding =

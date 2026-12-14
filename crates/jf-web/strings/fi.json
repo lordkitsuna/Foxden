@@ -474,6 +474,7 @@
  "Producer": "Tuottaja",
  "Profile": "Profiili",
  "Programs": "Sarjat",
+ "Quality": "Laatu",
  "QuickConnect": "Pikayhdistys",
  "QuickConnectAuthorizeCode": "Kirjaudu syöttämällä koodi {0}",
  "QuickConnectAuthorizeFail": "Tuntematon Pikayhdistyskoodi",

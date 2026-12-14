@@ -1,12 +1,14 @@
 //! `PlayerOsd`: the player's on-screen controls (jellyfin-web's video
 //! OSD, our own look): a back button and the title on top; a seek bar
 //! with what is buffered and the chapters, elapsed and remaining time;
-//! play/pause, ten seconds back and on, volume, the subtitle, audio and
-//! speed menus, the sleep timer (episodes with a next one; ADR 0038) and
+//! play/pause, ten seconds back and on, volume, the subtitle, audio,
+//! speed and quality menus, the sleep timer (episodes with a next one; ADR 0038) and
 //! fullscreen below.
 
 use leptos::prelude::*;
 
+use crate::browser_settings;
+use crate::browser_settings::VIDEO_QUALITIES;
 use crate::player::Menu;
 use crate::player::Player;
 use crate::player::StreamChoice;
@@ -49,13 +51,14 @@ pub fn PlayerOsd(player: Player) -> impl IntoView {
                    <MenuButton player=player menu=Menu::Subtitles title=labels.subtitles.clone() icon="subtitles"/>
                    <MenuButton player=player menu=Menu::Audio title=labels.audio.clone() icon="audio"/>
                    <MenuButton player=player menu=Menu::Speed title=labels.speed.clone() icon="speed"/>
+                   <MenuButton player=player menu=Menu::Quality title=labels.quality.clone() icon="quality"/>
                    {sleep}
                    <button class="osd-button" type="button" title=labels.fullscreen.clone() on:click=move |_| player.toggle_fullscreen()>
                        <OsdIcon player=player name="fullscreen"/>
                    </button>
                </div>
            </div>
-           <MenuList player=player off=labels.off/>
+           <MenuList player=player off=labels.off auto=labels.auto/>
        </div>
     }
 }
@@ -183,6 +186,27 @@ fn sleep_entries(player: Player, off: String) -> Vec<MenuEntry> {
     entries
 }
 
+/// The quality menu: "Auto" and jellyfin-web's bitrates; the one the
+/// stream was asked with is checked.
+fn quality_entries(player: Player, auto: String) -> Vec<MenuEntry> {
+    let current = player.limit.get();
+    let checked =
+        current.and_then(|limit| browser_settings::quality_choice(limit, &VIDEO_QUALITIES));
+    let mut entries = vec![MenuEntry {
+        label: auto,
+        checked: current.is_none(),
+        choose: Box::new(move || player.choose_quality(None)),
+    }];
+    for quality in VIDEO_QUALITIES {
+        entries.push(MenuEntry {
+            label: browser_settings::quality_name(quality),
+            checked: checked == Some(quality),
+            choose: Box::new(move || player.choose_quality(Some(quality))),
+        });
+    }
+    entries
+}
+
 /// A button opening (or closing) `menu`.
 #[component]
 fn MenuButton(player: Player, menu: Menu, title: String, icon: &'static str) -> impl IntoView {
@@ -205,14 +229,18 @@ struct MenuEntry {
 /// The open menu's entries: the source's subtitle streams (and off), its
 /// audio streams, or the speeds.
 #[component]
-fn MenuList(player: Player, off: String) -> impl IntoView {
+fn MenuList(player: Player, off: String, auto: String) -> impl IntoView {
     let off = StoredValue::new(off);
+    let auto = StoredValue::new(auto);
     let entries = move || -> Vec<MenuEntry> {
         let Some(menu) = player.menu.get() else {
             return Vec::new();
         };
         if menu == Menu::Sleep {
             return sleep_entries(player, off.get_value());
+        }
+        if menu == Menu::Quality {
+            return quality_entries(player, auto.get_value());
         }
         if menu == Menu::Speed {
             let current = player.speed.get();

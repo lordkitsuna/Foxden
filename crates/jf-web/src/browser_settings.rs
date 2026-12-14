@@ -187,7 +187,6 @@ pub fn quality_choice(limit: u32, qualities: &[u32]) -> Option<u32> {
 }
 
 /// A quality's name, as jellyfin-web writes it ("1.5 Mbps", "720 kbps").
-#[cfg(any(feature = "ssr", test))]
 pub fn quality_name(bitrate: u32) -> String {
     if bitrate >= 1_000_000 {
         let tenths = bitrate / 100_000;
@@ -237,12 +236,40 @@ pub async fn chosen_limit(api: &BrowserApi, media: MediaKind) -> Option<u32> {
     if home.is_none() && internet.is_none() {
         return None;
     }
-    let endpoint: EndpointAnswer = api.get_json("System/Endpoint").await.ok()?;
-    if endpoint.is_in_network {
+    if is_in_network(api).await? {
         home
     } else {
         internet
     }
+}
+
+/// Saves `limit` (`None`: "Auto") as the limit for `media` where the
+/// browser is, as the player's quality menu does (jellyfin-web's
+/// `setMaxStreamingBitrate`); false when that could not be told.
+pub async fn choose_limit(api: &BrowserApi, media: MediaKind, limit: Option<u32>) -> bool {
+    let Some(in_network) = is_in_network(api).await else {
+        return false;
+    };
+    let Some(storage) = web_sys::window().and_then(|window| window.local_storage().ok().flatten())
+    else {
+        return false;
+    };
+    let slot = QualitySlot { media, in_network };
+    match limit {
+        Some(limit) => {
+            drop(storage.set_item(&slot.limit_key(), &limit.to_string()));
+            drop(storage.set_item(&slot.auto_key(), "false"));
+        }
+        None => drop(storage.set_item(&slot.auto_key(), "true")),
+    }
+    true
+}
+
+/// Whether the browser is in the server's home network
+/// (`GET /System/Endpoint`).
+async fn is_in_network(api: &BrowserApi) -> Option<bool> {
+    let endpoint: EndpointAnswer = api.get_json("System/Endpoint").await.ok()?;
+    Some(endpoint.is_in_network)
 }
 
 /// The answer of `GET /System/Endpoint`, the field we read.

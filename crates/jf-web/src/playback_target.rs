@@ -218,6 +218,8 @@ fn player_labels(text: &Translations) -> PlayerLabels {
         subtitles: label("Subtitles"),
         off: label("Off"),
         speed: label("PlaybackRate"),
+        quality: label("Quality"),
+        auto: label("Auto"),
         back: label("ButtonBack"),
         text_size: label("LabelTextSize"),
         sizes: SubtitleSize::ALL

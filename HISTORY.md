@@ -6557,3 +6557,17 @@ only worked because it put the name into the address). On the add form
 itself (`browse=`), keeping the name and type. A blank name takes the
 folder's name ("/mnt/Anime" gives "Anime"); only a missing folder is
 refused.
+
+## Player quality menu
+
+The user asked to force a lower bitrate even when a file plays directly.
+The video player's OSD has a Quality menu (next to Speed) with "Auto" and
+jellyfin-web's bitrates. A choice is saved as jellyfin-web's
+`setMaxStreamingBitrate` saves it: the `maxbitrate-Video-{in network}`
+and `enableautobitratebitrate-…` local storage keys that Settings →
+Playback edits, for the network `GET /System/Endpoint` reports. The
+stream is then asked for again from the current position, so a limit
+below the source's bitrate transcodes. The player keeps the limit each
+stream was asked with (`Player::limit`) to check the menu entry. Checked
+in Chromium: 1.5 Mbps switched from direct play to HLS and back at the
+same position.
