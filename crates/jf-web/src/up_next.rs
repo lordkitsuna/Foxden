@@ -1,16 +1,14 @@
 //! `UpNext`: the card offering the next episode near the end of one
 //! (jellyfin-web's `upNextDialog`): it shows when the outro starts, or
-//! 30 to 40 s before the end of an episode of ten minutes or more without
-//! one, and counts down to the end, where the next episode plays unless
-//! the viewer hid the card.
+//! 30 to 40 s before the end of an episode without one (a quarter of a
+//! short one, at most 30 s; jellyfin-web shows none below ten minutes).
+//! With "play next episode automatically" it counts down to the end, where
+//! the next episode plays unless the viewer hid the card; without, it
+//! asks and stays after the end.
 
 use leptos::prelude::*;
 
 use crate::player::SkipSegment;
-
-/// The shortest run time that shows the card without an outro (as
-/// jellyfin-web: ten minutes).
-const MINIMUM_RUN_TIME_SECONDS: f64 = 600.0;
 
 /// The card's state; all `Copy`.
 #[derive(Debug, Clone, Copy)]
@@ -64,8 +62,8 @@ impl UpNext {
     }
 }
 
-/// Whether the card shows at `position`: in the outro, or near the end of
-/// a long episode (jellyfin-web's `showComingUpNextIfNeeded`).
+/// Whether the card shows at `position`: in the outro, or near the end
+/// (jellyfin-web's `showComingUpNextIfNeeded`, for short episodes too).
 fn shows_at(position: f64, duration: f64, segments: &[SkipSegment]) -> bool {
     let in_outro = segments
         .iter()
@@ -78,9 +76,9 @@ fn shows_at(position: f64, duration: f64, segments: &[SkipSegment]) -> bool {
     } else if duration >= 2400.0 {
         35.0
     } else {
-        30.0
+        (duration / 4.0).min(30.0)
     };
-    duration >= MINIMUM_RUN_TIME_SECONDS && duration - position <= lead
+    duration > 0.0 && duration - position <= lead
 }
 
 #[cfg(test)]
@@ -100,7 +98,11 @@ mod tests {
     fn the_outro_or_the_last_half_minute_shows_it() {
         assert!(shows_at(150.0, 180.0, &[outro(150.0)]), "in the outro");
         assert!(!shows_at(149.0, 180.0, &[outro(150.0)]), "before it");
-        assert!(!shows_at(170.0, 180.0, &[]), "short episodes need an outro");
+        assert!(shows_at(160.0, 180.0, &[]), "20 s left of 3 min");
+        assert!(!shows_at(140.0, 180.0, &[]), "40 s left of 3 min");
+        assert!(shows_at(50.0, 60.0, &[]), "a quarter of one minute");
+        assert!(!shows_at(40.0, 60.0, &[]), "20 s left of one minute");
+        assert!(!shows_at(0.0, 0.0, &[]), "no duration yet");
         assert!(shows_at(1300.0, 1320.0, &[]), "20 s left of 22 min");
         assert!(!shows_at(1280.0, 1320.0, &[]), "40 s left of 22 min");
         assert!(shows_at(2965.0, 3000.0, &[]), "40 s lead for 50 min");

@@ -225,6 +225,7 @@ fn player_labels(text: &Translations) -> PlayerLabels {
             .to_vec(),
         subtitle_offset: label("SubtitleOffset"),
         next_in: label("HeaderNextEpisodePlayingInValue"),
+        next_episode: label("HeaderNextEpisode"),
         seconds: label("HeaderSecondsValue"),
         start_now: label("HeaderStartNow"),
         sleep_timer: label("RsSleepTimer"),

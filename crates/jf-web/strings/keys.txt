@@ -157,6 +157,7 @@ HeaderMyMedia
 HeaderMyMediaSmall
 HeaderNetworking
 HeaderNewApiKey
+HeaderNextEpisode
 HeaderNextEpisodePlayingInValue
 HeaderOtherItems
 HeaderPassword

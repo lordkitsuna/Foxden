@@ -939,6 +939,11 @@ returns a device token after login. API keys stay readable (`GET
   order (creation order in SQLite); ours orders by `internal_id`.
 - Provider ids stored per user: the full type names of
   `DefaultAuthenticationProvider` and `DefaultPasswordResetProvider`.
+- `Configuration.EnableNextEpisodeAutoPlay` is false for new users
+  (Jellyfin: true; user decision 2026-12-13). The web client then offers
+  the next episode near the end of one ("Up next") and waits, and in a
+  SyncPlay group a member's player does not move the queue on when the
+  entry ends.
 
 
 ## One item and its extras (`UserLibraryController`)

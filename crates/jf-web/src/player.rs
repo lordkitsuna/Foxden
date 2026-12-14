@@ -160,6 +160,8 @@ pub struct PlayerLabels {
     pub subtitle_offset: String,
     /// "Next Episode Playing in {0}".
     pub next_in: String,
+    /// "Next Episode", over the card that asks.
+    pub next_episode: String,
     /// "{0} Seconds".
     pub seconds: String,
     pub start_now: String,
@@ -552,7 +554,12 @@ impl Player {
         let position = self.position.get_untracked();
         let duration = self.duration.get_untracked();
         let seek = self.target.with_value(|target| {
-            if target.next.is_some() && target.preferences.up_next_card && !self.sleep.ends_here() {
+            // In a group the queue decides what comes next (its Next button).
+            if target.next.is_some()
+                && target.preferences.up_next_card
+                && !self.sleep.ends_here()
+                && !self.group.is_active()
+            {
                 self.up_next.at(position, duration, &target.segments);
             }
             self.skipper.at(position, &target.segments, &target.user_id)
@@ -582,13 +589,20 @@ impl Player {
         }
     }
 
-    /// The media ended: reported, then the next episode unless the
-    /// viewer hid "Up next", browses elsewhere (docked) or the sleep
-    /// timer ran out (ADR 0038).
+    /// The media ended: reported, then, with "play next episode
+    /// automatically" (off by default), the next episode (a group's next
+    /// entry) unless the viewer hid "Up next", browses elsewhere (docked)
+    /// or the sleep timer ran out (ADR 0038). Without it the card stays,
+    /// asking.
     pub fn ended(self) {
         self.target.with_value(|target| self.session.stop(target));
         if self.group.is_active() {
-            sync_play_link::request(GroupRequest::NextItem);
+            if self
+                .target
+                .with_value(|target| target.preferences.autoplay_next)
+            {
+                sync_play_link::request(GroupRequest::NextItem);
+            }
             return;
         }
         let is_episode_with_next = self.target.with_value(|target| target.next.is_some());

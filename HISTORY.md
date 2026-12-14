@@ -6498,3 +6498,17 @@ get a menu with the two queue actions, and the selection bar gets them
 for several items. All post to `/web/items/queue`. Series and seasons go
 in as their episodes. A group with nothing playing starts the items, as
 jellyfin-web plays what is queued when nothing plays.
+
+## Next episodes are offered, not started
+
+The next episode started on its own: "play next episode automatically"
+was on (Jellyfin's default), and the "Up next" card only showed for
+episodes of ten minutes or more, so short ones gave no warning. In a
+SyncPlay group, the end of an entry always moved the queue on. Now the
+setting is off for new users (migration 0036; existing users keep
+theirs). The card shows near the end of any episode with a next one (a
+quarter of a short episode, at most 30 s). Without the setting the card
+asks ("Next Episode", "Start now") and stays after the end. In a group
+the setting decides whether a member's player moves the queue on. The
+card does not show in a group, where the queue, not the series, decides
+what comes next.

@@ -180,15 +180,23 @@ fn SkipButton(player: Player) -> impl IntoView {
     }
 }
 
-/// The next episode, with a countdown to its start.
+/// The next episode, with a countdown to its start when it plays by
+/// itself, else only asking.
 #[component]
 fn UpNextCard(player: Player) -> impl IntoView {
-    let (next, labels) = player
-        .target
-        .with_value(|target| (target.next.clone(), target.labels.clone()));
+    let (next, labels, autoplay) = player.target.with_value(|target| {
+        (
+            target.next.clone(),
+            target.labels.clone(),
+            target.preferences.autoplay_next,
+        )
+    });
     let next = next?;
-    let (next_in, seconds) = (labels.next_in, labels.seconds);
+    let (next_in, seconds, asking) = (labels.next_in, labels.seconds, labels.next_episode);
     let countdown = move || {
+        if !autoplay {
+            return asking.clone();
+        }
         let left = seconds.replace("{0}", &player.up_next.remaining.get().to_string());
         next_in.replace("{0}", &left)
     };
