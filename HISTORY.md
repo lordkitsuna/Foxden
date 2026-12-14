@@ -6682,3 +6682,21 @@ rate, bit rate and completion of the device's running ffmpeg, else the
 target bit rate and the last segment's position. Native GPU encodes
 leave `HardwareAccelerationType` out (no Vulkan in the enum). Tested end
 to end with real ffmpeg (`hls_transcodes`).
+
+## Playback Info in the player (stats for nerds)
+
+A user asked for "stats for nerds". The video player's Quality menu now
+ends with "Playback Info", which opens an overlay over the video, as
+jellyfin-web's playerstats: the play method (direct playing, remuxing,
+direct streaming, transcoding) and player; what the browser shows
+(resolution, dropped and corrupted frames from
+`getVideoPlaybackQuality`, seconds buffered ahead); while transcoding,
+the session's `TranscodingInfo` (codecs with "direct" for copies,
+channels, bit rate, progress, frame rate against the source's,
+the encoder, each reason in jellyfin-web's words); and the original
+media (container, size, bit rates, codec and profile, range type,
+audio channels and rate). It refreshes every second and asks
+`/Sessions?deviceId=` only while the stream is a transcode. The
+playback answer's sources and streams now carry the fields it reads.
+Checked in Chromium on a direct play and on a native GPU transcode
+forced by the quality menu.

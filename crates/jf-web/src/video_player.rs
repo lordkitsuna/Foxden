@@ -15,6 +15,7 @@ use crate::player::Player;
 use crate::player::PlayerState;
 use crate::player::StartAt;
 use crate::player_osd::PlayerOsd;
+use crate::player_stats::PlayerStats;
 
 /// The player.
 #[island(lazy)]
@@ -66,6 +67,7 @@ pub fn VideoPlayer(target: PlaybackTarget) -> impl IntoView {
                <PlayerOsd player=player/>
                <SkipButton player=player/>
                <UpNextCard player=player/>
+               <PlayerStats player=player/>
            </Show>
            {move || message().map(|text| view! { <p class="player-message" role="alert">{text}</p> })}
        </div>

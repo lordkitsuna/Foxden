@@ -204,6 +204,17 @@ fn quality_entries(player: Player, auto: String) -> Vec<MenuEntry> {
             choose: Box::new(move || player.choose_quality(Some(quality))),
         });
     }
+    // Stats for nerds, where people look for how it streams.
+    entries.push(MenuEntry {
+        label: player
+            .target
+            .with_value(|target| target.labels.stats.playback_info.clone()),
+        checked: player.stats.get(),
+        choose: Box::new(move || {
+            player.stats.update(|shown| *shown = !*shown);
+            player.menu.set(None);
+        }),
+    });
     entries
 }
 

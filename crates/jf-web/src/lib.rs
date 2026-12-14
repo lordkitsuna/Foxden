@@ -38,6 +38,7 @@ mod playback_session;
 mod player;
 mod player_keys;
 mod player_osd;
+mod player_stats;
 mod poster_grid;
 mod section_order;
 mod segment_skipper;

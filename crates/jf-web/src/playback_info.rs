@@ -85,7 +85,7 @@ impl RequestProfile {
 }
 
 /// The answer (`PlaybackInfoResponse`), the fields we read.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "PascalCase", default)]
 pub struct PlaybackInfoAnswer {
     pub media_sources: Vec<SourceAnswer>,
@@ -94,11 +94,15 @@ pub struct PlaybackInfoAnswer {
 }
 
 /// One media source of the answer.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "PascalCase", default)]
 pub struct SourceAnswer {
     pub id: Option<String>,
     pub container: Option<String>,
+    /// The file's size in bytes.
+    pub size: Option<i64>,
+    /// The whole source's bit rate.
+    pub bitrate: Option<i32>,
     pub supports_direct_play: bool,
     pub supports_direct_stream: bool,
     pub supports_transcoding: bool,
@@ -129,9 +133,9 @@ const FONT_TYPES: [&str; 6] = [
     "font/woff2",
 ];
 
-/// One stream of a media source, the fields the track menus and
-/// subtitles read.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+/// One stream of a media source, the fields the track menus, subtitles
+/// and the stats overlay read.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "PascalCase", default)]
 pub struct StreamAnswer {
     pub index: i32,
@@ -140,6 +144,15 @@ pub struct StreamAnswer {
     pub display_title: Option<String>,
     pub language: Option<String>,
     pub codec: Option<String>,
+    pub profile: Option<String>,
+    pub bit_rate: Option<i32>,
+    pub width: Option<i32>,
+    pub height: Option<i32>,
+    pub real_frame_rate: Option<f32>,
+    /// `SDR`, `HDR10`, `DOVI`, ...
+    pub video_range_type: Option<String>,
+    pub channels: Option<i32>,
+    pub sample_rate: Option<i32>,
     /// `External`, `Encode`, `Embed`, `Hls`.
     pub delivery_method: Option<String>,
     pub delivery_url: Option<String>,
@@ -175,8 +188,16 @@ impl PlayMethod {
     }
 }
 
+/// The source as a whole, for the stats overlay.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SourceFacts {
+    pub container: Option<String>,
+    pub size: Option<i64>,
+    pub bitrate: Option<i32>,
+}
+
 /// What the player plays.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct PlaybackPlan {
     /// Relative to `<base href>`.
     pub url: String,
@@ -191,6 +212,7 @@ pub struct PlaybackPlan {
     pub streams: Vec<StreamAnswer>,
     /// The source's fonts (for ASS subtitles), relative to `<base href>`.
     pub fonts: Vec<String>,
+    pub source: SourceFacts,
 }
 
 /// Who asks, for the stream addresses.
@@ -292,6 +314,11 @@ impl PlaybackPlan {
                 .filter(|index| *index >= 0),
             streams: source.media_streams.clone(),
             fonts: fonts(source, caller.api_key),
+            source: SourceFacts {
+                container: source.container.clone(),
+                size: source.size,
+                bitrate: source.bitrate,
+            },
         })
     }
 }

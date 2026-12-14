@@ -77,6 +77,8 @@
  "DeleteUserConfirmation": "Adakah anda pasti untuk memadam pengguna ini?",
  "Descending": "Menurun",
  "DeviceAccessHelp": "Ini hanya terpakai untuk peranti yang boleh dikenalpasti secara unik dan ia tidak akan menghalang akses pelayar. Penapisan akses peranti pengguna akan menghalang mereka dari menggunakan peranti yang baru sehingga ia disahkan di sini.",
+ "DirectPlaying": "Mainkan secara terus",
+ "DirectStreaming": "Mainkan secara terus",
  "Director": "Pengarah",
  "Directors": "Pengarah",
  "DisablePlugin": "Lumpuhkan",

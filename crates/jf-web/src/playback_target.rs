@@ -2,6 +2,8 @@
 //! server for an item's page: its chapters, media segments and, for an
 //! episode, the next one, so that the browser asks for none of them.
 
+use std::collections::BTreeMap;
+
 use jf_model::generated::enums::BaseItemKind;
 use jf_model::generated::enums::MediaSegmentType;
 use jf_model::generated::objects::BaseItemDto;
@@ -23,6 +25,8 @@ use crate::player::NextEpisode;
 use crate::player::PlaybackTarget;
 use crate::player::PlayerLabels;
 use crate::player::SkipSegment;
+use crate::player_stats;
+use crate::player_stats::StatsLabels;
 use crate::settings_store::SettingsStore;
 use crate::spoiler_protection::SpoilerProtection;
 use crate::subtitles::SubtitleSize;
@@ -236,5 +240,50 @@ fn player_labels(text: &Translations) -> PlayerLabels {
         hide: label("Hide"),
         no_stream: label("PlaybackErrorNoCompatibleStream"),
         failed: label("HeaderPlaybackError"),
+        stats: stats_labels(text),
+    }
+}
+
+fn stats_labels(text: &Translations) -> StatsLabels {
+    let label = |key: &'static str| text.get(key).to_owned();
+    let mut reasons = BTreeMap::new();
+    for reason in player_stats::REASONS {
+        reasons.insert(reason.to_owned(), label(reason));
+    }
+    StatsLabels {
+        playback_info: label("PlaybackData"),
+        play_method: label("LabelPlayMethod"),
+        player: label("LabelPlayer"),
+        video_info: label("LabelVideoInfo"),
+        resolution: label("LabelVideoResolution"),
+        dropped_frames: label("LabelDroppedFrames"),
+        corrupted_frames: label("LabelCorruptedFrames"),
+        buffered: label("RsBufferedAhead"),
+        seconds: label("RsSecondsShort"),
+        transcoding_info: label("LabelTranscodingInfo"),
+        remuxing_info: label("LabelRemuxingInfo"),
+        direct_streaming_info: label("LabelDirectStreamingInfo"),
+        original_media_info: label("LabelOriginalMediaInfo"),
+        container: label("LabelProfileContainer"),
+        size: label("LabelSize"),
+        bitrate: label("LabelBitrate"),
+        video_codec: label("LabelVideoCodec"),
+        audio_codec: label("LabelAudioCodec"),
+        audio_channels: label("LabelAudioChannels"),
+        progress: label("LabelTranscodingProgress"),
+        framerate: label("LabelTranscodingFramerate"),
+        reason: label("LabelReasonForTranscoding"),
+        hardware: label("LabelHardwareEncoding"),
+        video_bitrate: label("LabelVideoBitrate"),
+        range_type: label("LabelVideoRangeType"),
+        audio_bitrate: label("LabelAudioBitrate"),
+        sample_rate: label("LabelAudioSampleRate"),
+        direct_playing: label("DirectPlaying"),
+        remuxing: label("Remuxing"),
+        direct_streaming: label("DirectStreaming"),
+        transcoding: label("Transcoding"),
+        direct: label("RsStatsDirect"),
+        close: label("ButtonClose"),
+        reasons,
     }
 }

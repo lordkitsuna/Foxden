@@ -45,6 +45,7 @@ use crate::playback_session::PlaybackEvent;
 use crate::playback_session::PlaybackSession;
 use crate::player_keys;
 use crate::player_keys::KeyAction;
+use crate::player_stats::StatsLabels;
 use crate::segment_skipper::SegmentSkipper;
 use crate::sleep_timer::AtEnd;
 use crate::sleep_timer::SleepTimer;
@@ -178,6 +179,7 @@ pub struct PlayerLabels {
     pub no_stream: String,
     /// The server could not be asked.
     pub failed: String,
+    pub stats: StatsLabels,
 }
 
 /// Where the player is.
@@ -236,6 +238,8 @@ pub struct Player {
     pub speed: RwSignal<f64>,
     /// The streaming limit the stream was asked with (`None`: "Auto").
     pub limit: RwSignal<Option<u32>>,
+    /// "Playback Info" shows over the video (`PlayerStats`).
+    pub stats: RwSignal<bool>,
     pub buffered: RwSignal<Vec<BufferedRange>>,
     pub controls: RwSignal<bool>,
     pub menu: RwSignal<Option<Menu>>,
@@ -278,6 +282,7 @@ impl Player {
             volume: RwSignal::new(1.0),
             speed: RwSignal::new(1.0),
             limit: RwSignal::new(None),
+            stats: RwSignal::new(false),
             buffered: RwSignal::new(Vec::new()),
             controls: RwSignal::new(true),
             menu: RwSignal::new(None),
