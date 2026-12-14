@@ -2471,6 +2471,20 @@ down, thumbnail count, interval in ms, bandwidth); sheets `0.jpg`,
   minutes past `int`) is read as text: every line trimmed (blank ones
   kept), no `Start`, no `Cues` (jellyfin-web treats lyrics as synced
   when the first line has `Start`).
+- `POST /Audio/{itemId}/Lyrics?fileName=` (`LyricManagement`; an
+  administrator needs it too, API keys pass; any body type, read as
+  UTF-8): 400 validation without `fileName`; 404 unless the user sees a
+  track of that id; 400 `"No lyrics uploaded"` for an empty body, 400
+  `"Extension is required on filename"` for a name without extension
+  (both JSON strings by default), bare 400 when the lyrics do not parse
+  as that extension; else 200 with the parsed `LyricDto`. Saved as
+  `<track stem>.<extension lowercased>` in the track's metadata folder
+  (ADR 0023), replacing the track's lyrics.
+- `DELETE /Audio/{itemId}/Lyrics` (`LyricManagement`): 404 unless the
+  user sees the track; 204, with or without lyrics. Lyrics files in the
+  metadata folder are deleted, others hidden; all stay out of scans,
+  and the tags' lyrics are not written again (Jellyfin's refresh would
+  extract them again).
 
 ## Library operations (`LibraryController`)
 

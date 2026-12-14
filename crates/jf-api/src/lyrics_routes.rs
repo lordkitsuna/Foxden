@@ -1,11 +1,22 @@
 //! Lyrics (`LyricsController`, Phase 22): a track's lyrics read from its
-//! lyrics stream's file (`LyricManager.GetLyricsAsync`).
+//! lyrics stream's file (`LyricManager.GetLyricsAsync`), uploaded and
+//! deleted. Media folders stay read-only (ADR 0023): uploads go to the
+//! track's metadata folder; lyrics files there are deleted, others
+//! hidden, and either stays hidden so a scan neither finds it nor writes
+//! the tags' lyrics again. The stored lyrics stream changes at once
+//! (Jellyfin queues a refresh; ours would apply the tags again).
+
+use std::path::Path;
+use std::path::PathBuf;
 
 use axum::Json;
+use axum::body::Bytes;
 use axum::extract::Path as RoutePath;
 use axum::extract::State;
 use axum::http::Method;
 use axum::http::StatusCode;
+use axum::response::IntoResponse;
+use axum::response::Response;
 use axum::routing;
 use jf_core::Item;
 use jf_core::ItemId;
@@ -13,7 +24,10 @@ use jf_core::ItemKind;
 use jf_core::LyricCue;
 use jf_core::LyricLine as ParsedLine;
 use jf_core::Lyrics;
+use jf_core::MediaStream;
 use jf_core::MediaStreamType;
+use jf_core::ServerPaths;
+use jf_db::ItemMedia;
 use jf_model::generated::objects::LyricDto;
 use jf_model::generated::objects::LyricLine;
 use jf_model::generated::objects::LyricLineCue;
@@ -24,15 +38,31 @@ use crate::ApiRoute;
 use crate::AppState;
 use crate::Authorized;
 use crate::DefaultPolicy;
+use crate::LyricManagement;
+use crate::Negotiation;
+use crate::QueryParams;
 use crate::RequestAuth;
 use crate::item_list;
+use crate::server_events;
 use crate::user_checks;
 
-pub const LYRICS_ROUTES: &[ApiRoute] = &[ApiRoute {
-    method: Method::GET,
-    path: "/Audio/{itemId}/Lyrics",
-    endpoint: |filter| routing::on(filter, lyrics),
-}];
+pub const LYRICS_ROUTES: &[ApiRoute] = &[
+    ApiRoute {
+        method: Method::GET,
+        path: "/Audio/{itemId}/Lyrics",
+        endpoint: |filter| routing::on(filter, lyrics),
+    },
+    ApiRoute {
+        method: Method::POST,
+        path: "/Audio/{itemId}/Lyrics",
+        endpoint: |filter| routing::on(filter, upload),
+    },
+    ApiRoute {
+        method: Method::DELETE,
+        path: "/Audio/{itemId}/Lyrics",
+        endpoint: |filter| routing::on(filter, delete),
+    },
+];
 
 /// The track `raw_id` when the caller sees it (`GetItemById<Audio>`).
 async fn visible_track(
@@ -90,6 +120,163 @@ async fn read_lyrics(state: &AppState, id: ItemId) -> Result<Option<Lyrics>, Api
         }
     }
     Ok(None)
+}
+
+/// `POST /Audio/{itemId}/Lyrics?fileName=` (`UploadLyrics`): the body,
+/// read as lyrics of the file name's extension, saved as
+/// `<track name>.<extension>` in the track's metadata folder in place of
+/// its lyrics; the parsed lyrics. 400 for an empty body, a name without
+/// extension or lyrics that do not parse.
+async fn upload(
+    authorized: Authorized<LyricManagement>,
+    State(state): State<AppState>,
+    negotiation: Negotiation,
+    params: QueryParams,
+    RoutePath(raw_id): RoutePath<String>,
+    body: Bytes,
+) -> Result<Response, ApiError> {
+    let file_name = params.required("fileName")?;
+    let mut track = visible_track(&state, &authorized.auth, &raw_id).await?;
+    if body.is_empty() {
+        return user_checks::status_text(
+            &negotiation,
+            StatusCode::BAD_REQUEST,
+            "No lyrics uploaded",
+        );
+    }
+    let format = Path::new(file_name)
+        .extension()
+        .map(|extension| extension.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    if format.is_empty() {
+        return user_checks::status_text(
+            &negotiation,
+            StatusCode::BAD_REQUEST,
+            "Extension is required on filename",
+        );
+    }
+    let saved = save_lyrics(&state, &mut track, &format, &body).await?;
+    Ok(match saved {
+        Some(lyrics) => Json(lyric_dto(&lyrics)).into_response(),
+        None => StatusCode::BAD_REQUEST.into_response(),
+    })
+}
+
+/// Saves `content` as the track's lyrics in `format` (`SaveLyricAsync`),
+/// replacing its lyrics; the parsed lyrics, or `None` (nothing saved)
+/// when they do not parse.
+///
+/// # Errors
+/// The file cannot be written, or a query fails.
+pub async fn save_lyrics(
+    state: &AppState,
+    track: &mut Item,
+    format: &str,
+    content: &[u8],
+) -> Result<Option<Lyrics>, ApiError> {
+    let text = String::from_utf8_lossy(content);
+    let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
+    let Some(lyrics) = Lyrics::parse(&format!("lyric.{format}"), text) else {
+        return Ok(None);
+    };
+    let stem = track
+        .path
+        .as_deref()
+        .and_then(|path| Path::new(path).file_stem())
+        .map(|stem| stem.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let folder = metadata_folder(state, track.id);
+    let path = folder.join(format!("{stem}.{}", format.to_lowercase()));
+    remove_files(state, track).await?;
+    let cannot_save =
+        |error: std::io::Error| ApiError::Internal(format!("cannot save lyrics: {error}"));
+    tokio::fs::create_dir_all(&folder)
+        .await
+        .map_err(cannot_save)?;
+    tokio::fs::write(&path, content)
+        .await
+        .map_err(cannot_save)?;
+    let path = path.to_string_lossy().into_owned();
+    if let Some(file) = &mut track.file {
+        file.hidden_sidecars.retain(|hidden| *hidden != path);
+        file.sidecar_files = vec![path.clone()];
+    }
+    save_track(state, track, Some(path)).await?;
+    Ok(Some(lyrics))
+}
+
+/// `DELETE /Audio/{itemId}/Lyrics` (`DeleteLyrics`): 204, lyrics or not.
+async fn delete(
+    authorized: Authorized<LyricManagement>,
+    State(state): State<AppState>,
+    RoutePath(raw_id): RoutePath<String>,
+) -> Result<StatusCode, ApiError> {
+    let mut track = visible_track(&state, &authorized.auth, &raw_id).await?;
+    remove_files(&state, &mut track).await?;
+    save_track(&state, &track, None).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// `<metadata>/library/<id[..2]>/<id>` (`GetInternalMetadataPath`).
+fn metadata_folder(state: &AppState, id: ItemId) -> PathBuf {
+    ServerPaths::item_metadata_dir(&state.environment.paths.metadata_dir(), id)
+}
+
+/// Takes the track's lyrics files away (a track's matched sidecars are
+/// its lyrics files): those in its metadata folder deleted, every one
+/// hidden from scans.
+async fn remove_files(state: &AppState, track: &mut Item) -> Result<(), ApiError> {
+    let metadata = metadata_folder(state, track.id);
+    let Some(file) = &mut track.file else {
+        return Ok(());
+    };
+    for path in std::mem::take(&mut file.sidecar_files) {
+        if Path::new(&path).starts_with(&metadata) {
+            match tokio::fs::remove_file(&path).await {
+                Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                    return Err(ApiError::Internal(error.to_string()));
+                }
+                _ => {}
+            }
+        }
+        if !file.hidden_sidecars.contains(&path) {
+            file.hidden_sidecars.push(path);
+        }
+    }
+    Ok(())
+}
+
+/// Saves the track and its lyrics stream: the file at `lyrics`, numbered
+/// after its other streams, or none.
+async fn save_track(
+    state: &AppState,
+    track: &Item,
+    lyrics: Option<String>,
+) -> Result<(), ApiError> {
+    let items = state.database.items();
+    items.save(track).await?;
+    let mut media = items
+        .media_of(&[track.id])
+        .await?
+        .remove(&track.id)
+        .unwrap_or_else(|| ItemMedia::new(track.id));
+    media
+        .streams
+        .retain(|stream| stream.kind != MediaStreamType::Lyric);
+    if let Some(path) = lyrics {
+        let index = media
+            .streams
+            .iter()
+            .map(|stream| stream.index + 1)
+            .max()
+            .unwrap_or(0);
+        let mut stream = MediaStream::new(index, MediaStreamType::Lyric);
+        stream.path = Some(path);
+        media.streams.push(stream);
+    }
+    items.save_media(&[&media]).await?;
+    server_events::item_updated(state, track);
+    Ok(())
 }
 
 /// `LyricDto`: Jellyfin's own parsers leave the metadata empty.

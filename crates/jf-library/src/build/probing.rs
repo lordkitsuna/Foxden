@@ -92,7 +92,7 @@ struct ProbeJob {
     /// A video's sidecar files, probed with it, or a track's lyrics files.
     sidecars: Sidecars,
     /// Where a track without lyrics files saves the lyrics of its tags.
-    lyrics_folder: Option<PathBuf>,
+    lyrics_target: Option<PathBuf>,
 }
 
 /// What a probe found.
@@ -206,8 +206,8 @@ fn plan_probes(
                     file.sidecar_files = paths;
                 }
                 if let Some(path) = &item.path {
-                    let lyrics_folder = if found.lyrics.is_empty() {
-                        lyrics_folder(item, options)
+                    let lyrics_target = if found.lyrics.is_empty() {
+                        lyrics_target(item, path, options)
                     } else {
                         None
                     };
@@ -217,7 +217,7 @@ fn plan_probes(
                         path: PathBuf::from(path),
                         media,
                         sidecars: found,
-                        lyrics_folder,
+                        lyrics_target,
                     });
                 }
             }
@@ -226,25 +226,31 @@ fn plan_probes(
     jobs
 }
 
-/// Where the lyrics of a track's tags are saved: its internal metadata
-/// folder, whatever `SaveLyricsWithMedia` says (media folders stay
-/// read-only, ADR 0023); none for a locked item, an extra or not a track.
-fn lyrics_folder(item: &Item, options: &ProbeOptions<'_>) -> Option<PathBuf> {
+/// Where the lyrics of a track's tags are saved: `<track name>.lrc` in its
+/// internal metadata folder, whatever `SaveLyricsWithMedia` says (media
+/// folders stay read-only, ADR 0023); none for a locked item, an extra,
+/// not a track, or lyrics deleted through the API (hidden, so the tags do
+/// not bring them back).
+fn lyrics_target(item: &Item, track: &str, options: &ProbeOptions<'_>) -> Option<PathBuf> {
     if item.media_type != Some(MediaType::Audio) || item.is_locked || item.extra_type.is_some() {
         return None;
     }
-    Some(ServerPaths::item_metadata_dir(
-        options.metadata_dir,
-        item.id,
-    ))
+    let name = format!("{}.lrc", Path::new(track).file_stem()?.to_string_lossy());
+    let target = ServerPaths::item_metadata_dir(options.metadata_dir, item.id).join(name);
+    let hidden = item.file.as_ref().is_some_and(|file| {
+        file.hidden_sidecars
+            .iter()
+            .any(|path| Path::new(path) == target)
+    });
+    (!hidden).then_some(target)
 }
 
-/// Writes `lyrics` as `<folder>/<track name>.lrc`; the path written.
-/// Blocking.
-fn save_lyrics(track: &Path, folder: &Path, lyrics: &str) -> Option<String> {
-    let name = format!("{}.lrc", track.file_stem()?.to_string_lossy());
-    let path = folder.join(name);
-    let written = std::fs::create_dir_all(folder).and_then(|()| std::fs::write(&path, lyrics));
+/// Writes `lyrics` to `path`; the path written. Blocking.
+fn save_lyrics(path: &Path, lyrics: &str) -> Option<String> {
+    let written = path
+        .parent()
+        .map_or(Ok(()), std::fs::create_dir_all)
+        .and_then(|()| std::fs::write(path, lyrics));
     match written {
         Ok(()) => Some(path.to_string_lossy().into_owned()),
         Err(error) => {
@@ -443,8 +449,8 @@ fn probe(job: &ProbeJob, hook: Option<&ProbeHook>) -> Option<Probed> {
                 if let Some(stream) = job.sidecars.lyric_stream(index) {
                     info.streams.push(stream);
                 } else if let Some(lyrics) = metadata::embedded_lyrics(&tags.lyrics)
-                    && let Some(folder) = &job.lyrics_folder
-                    && let Some(saved) = save_lyrics(path, folder, &lyrics)
+                    && let Some(target) = &job.lyrics_target
+                    && let Some(saved) = save_lyrics(target, &lyrics)
                 {
                     info.streams
                         .push(sidecar_streams::lyric_stream(index, &saved, None));

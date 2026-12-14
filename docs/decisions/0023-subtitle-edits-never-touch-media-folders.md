@@ -37,3 +37,7 @@ under the same name; renaming it brings it back.
 The same holds for lyrics: the lyrics a scan takes from a track's tags,
 and uploaded or downloaded lyrics, are written to the track's metadata
 folder whatever `SaveLyricsWithMedia` says.
+Uploading lyrics replaces the track's: its lyrics files in the metadata
+folder are deleted, others hidden. Deleting lyrics does the same, and the
+deleted file stays hidden so a scan does not write the tags' lyrics to
+it again; an upload to that name shows it again.

@@ -2060,7 +2060,7 @@ them): its remote search answers an empty list.
   from the stored streams. Tracks probed before are probed once more.
 - P22b (done). LRC and plain-text parsing (`LyricDto`: lines, word cues of
   enhanced LRC) and `GET /Audio/{itemId}/Lyrics`.
-- P22c. Upload and delete (`LyricManagement`).
+- P22c (done). Upload and delete (`LyricManagement`).
 - P22d. Remote search, download and preview: providers or none (the
   user's call; Jellyfin's own answer is an empty search).
 - P22e. jf-web: the lyrics view beside the music player, following the

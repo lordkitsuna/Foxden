@@ -1017,8 +1017,9 @@ Phase 22 (lyrics) is split into a-e in PLAN.md. P22a finds a track's
 lyrics file, or writes the lyrics of its tags to an `.lrc` file, as its
 lyrics stream; tracks say `HasLyrics`. P22b serves them
 (`GET /Audio/{itemId}/Lyrics`; jf-core `Lyrics` reads LRC with word cues
-and plain text as Jellyfin does).
-Next: P22c (lyrics upload and delete).
+and plain text as Jellyfin does). P22c uploads and deletes them (the
+metadata folder only; deleted lyrics stay out of scans).
+Next: P22d (remote lyrics: providers or none, the user's call).
 Waiting: P20.7 (a client of ours
 polling full lists), P20.9c2 (a user wanting Shorts or upcoming
 videos shown).

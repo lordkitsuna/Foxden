@@ -6817,3 +6817,18 @@ the letter bar took three lines (one scrolling row now).
 - Tests: parser cases (sorting, repeats, metadata lines, word cues,
   UTF-16 positions, fallbacks); the route with synced lyrics and cues,
   plain lyrics without `Start`, 404s, `HasLyrics` on tracks only.
+
+## P22c: lyrics upload and delete
+
+- `POST`/`DELETE /Audio/{itemId}/Lyrics` (`jf_api::lyrics_routes`,
+  `LyricManagement`). An upload parses as its file name's extension and
+  is saved as `<track stem>.<extension>` in the track's metadata folder
+  (`save_lyrics`, for P22d's downloads too); the track's other lyrics
+  files are deleted (metadata folder) or hidden (elsewhere), ADR 0023.
+- The stored lyrics stream changes at once, without probing the track
+  again (the one-item media refresh would apply its tags again with
+  default options).
+- A deleted lyrics file stays hidden; the scan does not write the tags'
+  lyrics to a hidden path (Jellyfin's refresh would bring them back).
+- Tests: permission, replacement of a media-folder file, the stored
+  stream, delete, the 400 cases; a scan not rewriting deleted lyrics.

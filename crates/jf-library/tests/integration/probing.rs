@@ -71,6 +71,8 @@ struct Setup<'a> {
     chapters: ChapterSettings,
     /// The internal metadata folder (a missing one when `None`).
     metadata_dir: Option<&'a Path>,
+    /// Sidecars every file has hidden (ADR 0023).
+    hidden: Vec<String>,
 }
 
 /// `probe_library` with a probe hook, chapter settings and a metadata
@@ -101,6 +103,11 @@ async fn probe_library_with(
         metadata_language: "",
     };
     let mut items = jf_library::build::library_items(&context, &[tree]);
+    for scanned in &mut items {
+        if let Some(file) = &mut scanned.item.file {
+            file.hidden_sidecars.clone_from(&setup.hidden);
+        }
+    }
     let options = ProbeOptions {
         cache_dir: Path::new("/nonexistent/cache"),
         permits: &jf_library::IoPermits::new(2),
@@ -574,4 +581,29 @@ async fn a_lyrics_file_beats_the_tags() {
         !root.join("Artist/Album/01 Song.lrc").exists(),
         "nothing saved"
     );
+}
+
+#[tokio::test]
+async fn deleted_lyrics_do_not_come_back_from_the_tags() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let root = dir.path().join("media");
+    let metadata = dir.path().join("metadata");
+    let track = root.join("Artist/Album/01 Song.flac");
+    fs::create_dir_all(track.parent().expect("parent")).expect("folder");
+    fs::copy(fixture("lyrics.flac"), &track).expect("copy");
+    let first = Setup {
+        metadata_dir: Some(&metadata),
+        ..Setup::default()
+    };
+    let items = probe_library_with(&root, LibraryType::Music, &HashMap::new(), &first).await;
+    let saved = lyric_streams(&items)[0].path.clone().expect("saved");
+    fs::remove_file(&saved).expect("deleted");
+    let after_delete = Setup {
+        metadata_dir: Some(&metadata),
+        hidden: vec![saved.clone()],
+        ..Setup::default()
+    };
+    let items = probe_library_with(&root, LibraryType::Music, &HashMap::new(), &after_delete).await;
+    assert!(lyric_streams(&items).is_empty(), "no lyrics stream");
+    assert!(!Path::new(&saved).exists(), "not written again");
 }
