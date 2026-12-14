@@ -114,6 +114,11 @@ fn PlayerVideo(player: Player) -> impl IntoView {
             on:ratechange=move |_| player.sync()
             on:durationchange=move |_| player.sync()
             on:ended=move |_| player.ended()
+            on:error=move |_| with_element(player, |element| {
+                if let Some(error) = element.error() {
+                    player.media_failed(error.code());
+                }
+            })
             on:canplay=move |_| with_element(player, |element| player.group.can_play(element))
             on:seeked=move |_| with_element(player, |element| player.group.can_play(element))
             on:waiting=move |_| with_element(player, |element| player.group.waiting(element))

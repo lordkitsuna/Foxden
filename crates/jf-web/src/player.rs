@@ -34,6 +34,7 @@ use crate::media_support::MediaSupport;
 use crate::native_player::NativeEvent;
 use crate::native_player::NativeMedia;
 use crate::native_player::NativePlayer;
+use crate::playback_info::PlayMethod;
 use crate::playback_info::PlaybackInfoAnswer;
 use crate::playback_info::PlaybackInfoRequest;
 use crate::playback_info::PlaybackPlan;
@@ -245,6 +246,9 @@ pub struct Player {
     pub group: GroupFollow,
     /// Our ASS renderer failed: ASS is burned in from then on.
     ass_failed: StoredValue<bool>,
+    /// The browser could not play a direct play or stream: transcoded
+    /// from then on.
+    direct_failed: StoredValue<bool>,
     hide_timer: StoredValue<Option<TimeoutHandle>>,
 }
 
@@ -278,6 +282,7 @@ impl Player {
             resume_at: StoredValue::new(0.0),
             group: GroupFollow::new(),
             ass_failed: StoredValue::new(false),
+            direct_failed: StoredValue::new(false),
             hide_timer: StoredValue::new(None),
         }
     }
@@ -362,6 +367,7 @@ impl Player {
     fn load(self, choice: StreamChoice) {
         let target = self.target.get_value();
         let start = self.resume_at.get_value();
+        let transcode_only = self.direct_failed.get_value();
         leptos::task::spawn_local(async move {
             let mut support = MediaSupport::detect();
             if self.ass_failed.get_value() {
@@ -375,7 +381,7 @@ impl Player {
                 Some(profile) => RequestProfile::Native(profile),
                 None => RequestProfile::Browser(DeviceProfile::for_browser(&support)),
             };
-            let next = match ask_server(&target, profile, choice, start).await {
+            let next = match ask_server(&target, profile, choice, start, transcode_only).await {
                 Ok(Some(plan))
                     if !is_native && plan.is_hls && uses_loader(&support) && !support.mse_fmp4 =>
                 {
@@ -387,8 +393,9 @@ impl Player {
                     state
                 }
                 Ok(Some(plan)) => {
+                    // Known before the element can fail on it.
+                    self.plan.set(Some(plan.clone()));
                     self.play_plan(&plan, &support).await;
-                    self.plan.set(Some(plan));
                     PlayerState::Ready
                 }
                 Ok(None) => PlayerState::NoStream,
@@ -443,6 +450,35 @@ impl Player {
         if !self.group.is_active() {
             drop(element.play());
         }
+    }
+
+    /// The media element could not play its source (`MediaError` 2 to 4:
+    /// the network, a file the browser cannot decode, a type it turned
+    /// down after all). A direct play or stream is asked for again as a
+    /// transcode, from where it stopped (jellyfin-web's retry); a failed
+    /// transcode shows the error instead of a frozen picture.
+    pub fn media_failed(self, code: u16) {
+        const MEDIA_ERR_ABORTED: u16 = 1;
+        if code == MEDIA_ERR_ABORTED {
+            return;
+        }
+        let Some(plan) = self.plan.get_untracked() else {
+            return;
+        };
+        if plan.play_method == PlayMethod::Transcode || self.direct_failed.get_value() {
+            self.state.set(PlayerState::Failed);
+            return;
+        }
+        leptos::logging::warn!(
+            "the browser could not play the direct stream ({code}): transcoding"
+        );
+        self.direct_failed.set_value(true);
+        self.resume_at.set_value(self.position.get_untracked());
+        self.target.with_value(|target| self.session.stop(target));
+        self.load(StreamChoice {
+            audio: plan.audio_stream_index,
+            subtitle: Some(plan.subtitle_stream_index.unwrap_or(-1)),
+        });
     }
 
     /// Asks again for `choice` with ASS burned in by the server, after
@@ -1175,12 +1211,14 @@ fn uses_loader(support: &MediaSupport) -> bool {
 }
 
 /// Asks the server how to play `target` in this browser with `choice`
-/// from `start` seconds; `Ok(None)` when nothing it offers plays here.
+/// from `start` seconds (only transcoded when `transcode_only`);
+/// `Ok(None)` when nothing it offers plays here.
 async fn ask_server(
     target: &PlaybackTarget,
     profile: RequestProfile,
     choice: StreamChoice,
     start: f64,
+    transcode_only: bool,
 ) -> Result<Option<PlaybackPlan>, ()> {
     #[expect(
         clippy::cast_possible_truncation,
@@ -1195,6 +1233,10 @@ async fn ask_server(
         BrowserSettings::read().always_burn_in_when_transcoding;
     request.audio_stream_index = choice.audio;
     request.subtitle_stream_index = choice.subtitle;
+    if transcode_only {
+        request.enable_direct_play = false;
+        request.enable_direct_stream = false;
+    }
     if choice
         != (StreamChoice {
             audio: None,

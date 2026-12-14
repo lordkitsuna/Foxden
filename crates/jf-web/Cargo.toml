@@ -86,6 +86,7 @@ web-sys = { workspace = true, features = [
     "HtmlVideoElement",
     "KeyboardEvent",
     "Location",
+    "MediaError",
     "Navigator",
     "NodeList",
     "MediaSource",

@@ -6512,3 +6512,16 @@ asks ("Next Episode", "Start now") and stays after the end. In a group
 the setting decides whether a member's player moves the queue on. The
 card does not show in a group, where the queue, not the series, decides
 what comes next.
+
+## Fix: transcode when the browser cannot play a direct stream
+
+The player ignored the media element's errors. A file the browser could
+not decode (here an MP4 whose index points past its end: Firefox
+refuses it, Chromium plays up to the gap) froze on its last frame. Each
+attempt also logged decode warnings and kept the tab's loading
+indicator going. On `MediaError` 2 to 4 the player now asks
+`PlaybackInfo` again with direct play and direct stream off and goes on
+from the same position, as jellyfin-web retries. A failed transcode
+shows the playback error. The plan is now known before the element gets
+its source, so an early error finds it. Checked in Firefox with a
+truncated MP4.
