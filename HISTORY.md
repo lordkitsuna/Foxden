@@ -6589,3 +6589,16 @@ its client rarely reloads. Test fixtures that close sockets use no grace.
 A new test reconnects within the grace and checks the session's end once
 it passes. In Chromium, four page changes and a reload kept one session,
 and one "disconnected" came 10 s after the browser closed.
+
+## Fix: "Skip Intro" over a whole episode
+
+The user's anime release uses Matroska ordered chapters: "OP", "Main" and
+"ED" all start at 0:00 (the opening and ending live in other files), then
+two "Next ep. preview" chapters. A segment runs to the next chapter that
+starts later, so the "OP" chapter became an intro until the preview at
+20:40, and the button stayed for the whole episode. Only start times are
+kept (as Jellyfin's `ChapterInfo`, and as ffprobe lists these chapters),
+so a chapter starting where another starts now gives no segment. An
+opening or recap longer than a quarter of the run time is dropped too.
+Segments come from chapters on each request, so no rescan is needed.
+ADR 0031 has the rules.

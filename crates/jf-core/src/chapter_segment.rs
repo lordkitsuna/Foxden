@@ -5,7 +5,12 @@
 //! start (or the end); neighbouring chapters of one kind join ("ED" then
 //! "Credits"). Openings and recaps count only when they start in the first
 //! half of the run time, endings and previews only in the second half, so
-//! a stray name cannot hide the middle of an episode.
+//! a stray name cannot hide the middle of an episode. A chapter starting
+//! where another one starts gives no segment: ordered-chapter Matroska
+//! files list the opening and ending kept in other files at the start of
+//! the main part ("OP", "Main" and "ED" all at 0:00), and only start
+//! times are kept, so its extent is unknown. An opening or recap longer
+//! than a quarter of the run time is not one either.
 
 use crate::Chapter;
 use crate::ending_chapter;
@@ -70,12 +75,22 @@ pub fn chapter_segments(chapters: &[Chapter], run_time_ticks: Option<i64>) -> Ve
         if start < 0 || start >= run_time || kind.belongs_in_first_half() != in_first_half {
             continue;
         }
+        let shares_its_start = ordered
+            .iter()
+            .enumerate()
+            .any(|(other, chapter)| other != index && chapter.start_position_ticks == start);
+        if shares_its_start {
+            continue;
+        }
         let end = ordered[index + 1..]
             .iter()
             .map(|next| next.start_position_ticks)
             .find(|next| *next > start)
             .unwrap_or(run_time)
             .min(run_time);
+        if kind.belongs_in_first_half() && end - start > run_time / 4 {
+            continue;
+        }
         match segments.last_mut() {
             Some(last) if last.kind == kind && last.end_ticks == start => last.end_ticks = end,
             _ => segments.push(ChapterSegment {
@@ -196,6 +211,38 @@ mod tests {
             ],
             "the ending and the credits join"
         );
+    }
+
+    #[test]
+    fn ordered_chapters_starting_together_give_no_segment() {
+        // An ordered-chapter release: the opening and ending live in other
+        // files, listed at the start of the main part.
+        let chapters = [
+            chapter(0.0, "OP"),
+            chapter(0.0, "Main"),
+            chapter(0.0, "ED"),
+            chapter(20.666, "Next ep. preview"),
+            chapter(20.75, "Next ep. preview"),
+        ];
+        let segments = chapter_segments(&chapters, Some(21 * MINUTE));
+        assert_eq!(segments.len(), 1, "{segments:?}");
+        assert_eq!(segments[0].kind, SegmentKind::Preview);
+        assert_eq!(segments[0].end_ticks, 21 * MINUTE, "both previews");
+    }
+
+    #[test]
+    fn an_opening_longer_than_a_quarter_is_not_one() {
+        let chapters = [chapter(0.0, "Opening"), chapter(12.0, "Ending")];
+        let segments = chapter_segments(&chapters, Some(24 * MINUTE));
+        assert_eq!(
+            segments
+                .iter()
+                .map(|segment| segment.kind)
+                .collect::<Vec<_>>(),
+            [SegmentKind::Outro]
+        );
+        let short = [chapter(0.0, "Opening"), chapter(1.5, "Part A")];
+        assert_eq!(chapter_segments(&short, Some(24 * MINUTE)).len(), 1);
     }
 
     #[test]

@@ -18,7 +18,11 @@ shape unchanged: Jellyfin with a segment plugin answers the same way).
 - P15.1: segments are read from chapter names on each request
   (`jf_core::chapter_segments`): openings and recaps in the first half of
   the run time, endings, credits and previews in the second half; each
-  runs to the next chapter; neighbouring chapters of one kind join. The
+  runs to the next chapter; neighbouring chapters of one kind join. A
+  chapter starting where another starts gives none (ordered-chapter
+  Matroska files list the opening and ending kept in other files at
+  0:00 beside the main part, 2026-12-13), nor does an opening or recap
+  longer than a quarter of the run time. The
   provider is named "Chapter Names"; a library can disable it through
   `DisabledMediaSegmentProviders` (Jellyfin's MD5 provider id).
 - P15.2: audio detection per season, a second extension switch
