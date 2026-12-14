@@ -1694,6 +1694,32 @@ async fn startup_wizard_sets_the_server_up(pool: PgPool) {
     );
     let library = text(send(&f, "GET", "/web/wizard/library", None, None).await).await;
     assert!(library.contains("<strong>Films</strong>"), "{library}");
+    assert!(
+        library.contains("form=\"library-add\" formmethod=\"post\" name=\"next\""),
+        "Next posts the form: {library}"
+    );
+    // Next with a library filled in adds it and goes on.
+    let shows = f._dirs.path().join("wizard-shows");
+    std::fs::create_dir_all(&shows).expect("folder");
+    let shows_path = shows.to_string_lossy().replace('/', "%2F");
+    assert_eq!(
+        location(
+            &send(
+                &f,
+                "POST",
+                "/web/wizard/library",
+                None,
+                Some(&format!("type=tvshows&name=&path={shows_path}&next=1"))
+            )
+            .await
+        ),
+        "/web/wizard/settings"
+    );
+    let listed = text(send(&f, "GET", "/web/wizard/library", None, None).await).await;
+    assert!(
+        listed.contains("<strong>wizard-shows</strong>"),
+        "added under its folder's name: {listed}"
+    );
     assert_eq!(
         location(
             &send(

@@ -6612,3 +6612,26 @@ as the process exited, possibly before the reader had parsed the final
 progress lines, and for a short encode those can be the only ones past
 the 10 s sample threshold. The watcher now waits for the reader to reach
 the end of stderr (at most 2 s) before learning the speed.
+
+## Fix: the wizard's Next drops a library filled in
+
+On the wizard's library step "Next" was a link, so a name and folder
+filled in but not added with "OK" were lost. Next is now a submit button
+of the add form (`next=1`). A library filled in is added (a blank name
+takes the folder's), then the wizard goes on. A hint under the form says
+what OK and Next do, and that libraries can be added later; the step
+already lists the libraries added so far.
+
+## Library scan progress on the home page
+
+A new server's home page stayed empty while its first scan ran. For
+administrators the home page now starts with a card per library whose
+refresh is active (`RefreshStatus`/`RefreshProgress` of `GET
+/Library/VirtualFolders`), each with a progress bar (`LibraryScans`).
+navigation.js moves the bars with the `RefreshProgress` messages the
+server sends administrators' sessions, and refreshes the live page when
+a library without a card reports progress (a scan starting) or a scan
+ends. Other users see no card, as they get no progress messages
+(Jellyfin sends them to administrators only). Adding a library already
+starts a scan (`refreshLibrary=true`). Checked in Chromium while adding
+a library of 400 files.

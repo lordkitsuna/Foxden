@@ -714,3 +714,9 @@ fieldset.access legend { padding: 0 6px; font-weight: 600; }
 .activity-table th { color: var(--muted); font-weight: 600; }
 .log-text { max-height: 75vh; overflow: auto; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: #07090d; font-size: 0.8rem; white-space: pre-wrap; overflow-wrap: anywhere; }
 .log-list li { justify-content: flex-start; gap: 16px; }
+
+/* A library scan's progress on the home page. */
+.home-scans { display: flex; flex-direction: column; gap: 10px; margin: 8px 0 20px; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg-raised); max-width: 640px; }
+.home-scan { display: flex; flex-direction: column; gap: 6px; }
+.home-scan progress { width: 100%; height: 8px; accent-color: var(--accent); }
+.home-scans .settings-hint { margin: 0; }

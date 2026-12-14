@@ -326,10 +326,13 @@ fn library_form(
         })
         .collect_view();
     let form = libraries_page::add_library_form(&query, listing, "web/wizard/library", text);
+    // Next posts the add form too: a library filled in is added, not lost.
     view! {
         <ul class="wizard-libraries">{names}</ul>
         {form}
-        <a class="button" href="web/wizard/settings">{text.get("Next")}</a>
+        <p class="settings-hint">{text.get("RsWizardLibraryNext")}</p>
+        <button class="button" type="submit" form=libraries_page::ADD_FORM formmethod="post"
+            name="next" value="1">{text.get("Next")}</button>
     }
     .into_any()
 }
@@ -455,7 +458,13 @@ async fn apply(
             if libraries_page::library_name(form).is_some() {
                 libraries_page::create_library(api, caller, form).await?;
             }
-            return Ok("wizard/library".to_owned());
+            // "Next" moves on; "OK" stays to add another.
+            let next = if form.has("next") {
+                "wizard/settings"
+            } else {
+                "wizard/library"
+            };
+            return Ok(next.to_owned());
         }
         Step::Remote => {
             let remote = StartupRemoteAccessDto {

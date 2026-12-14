@@ -81,6 +81,15 @@
   let reopen = null;
   let reopenDelay = 1000;
   const isLive = () => document.querySelector("main#content [data-live-refresh]");
+  // A live page shown again from the server, two seconds after the last
+  // change reported (a scan reports many).
+  function refreshSoon() {
+    if (!isLive()) return;
+    clearTimeout(refresh);
+    refresh = setTimeout(() => {
+      if (!document.hidden && isLive()) go(location.href, { replace: true, keepScroll: true });
+    }, 2000);
+  }
   function live() {
     const wanted = document.body.dataset.socket;
     if (!wanted || socket) return;
@@ -103,11 +112,15 @@
         const seconds = Number(message.Data) || 60;
         keepAlive = setInterval(() => socket?.send('{"MessageType":"KeepAlive"}'), seconds * 500);
       } else if (message.MessageType === "UserDataChanged" || message.MessageType === "LibraryChanged") {
-        if (!isLive()) return;
-        clearTimeout(refresh);
-        refresh = setTimeout(() => {
-          if (!document.hidden && isLive()) go(location.href, { replace: true, keepScroll: true });
-        }, 2000);
+        refreshSoon();
+      } else if (message.MessageType === "RefreshProgress") {
+        // A library scan's share (administrators): its bar moves; a scan
+        // starting or ending changes what the live page shows.
+        const id = String(message.Data?.ItemId || "").replaceAll("-", "").toLowerCase();
+        const progress = Number(message.Data?.Progress);
+        const bar = id && document.querySelector(`main#content [data-scan-item="${id}"]`);
+        if (bar && progress < 100) bar.value = progress;
+        else if (progress > 0) refreshSoon();
       }
     });
     socket.addEventListener("close", () => {

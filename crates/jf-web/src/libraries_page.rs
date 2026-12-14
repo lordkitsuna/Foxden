@@ -290,7 +290,7 @@ impl AddQuery {
 }
 
 /// The add form's id: the folder browser's buttons submit it.
-const ADD_FORM: &str = "library-add";
+pub const ADD_FORM: &str = "library-add";
 
 /// The add form (content type, name, folder) and the folder browser at
 /// the folder typed; it browses with GET (a folder clicked submits the
