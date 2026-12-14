@@ -610,7 +610,7 @@ pub fn recheck_keys(stored: &[Item], since: DateTime<Utc>) -> Vec<RemoteItemKey>
             },
         ));
     }
-    wanted.sort_unstable_by(|left, right| right.0.cmp(&left.0));
+    wanted.sort_unstable_by_key(|(released, _)| std::cmp::Reverse(*released));
     wanted.into_iter().map(|(_, key)| key).collect()
 }
 
