@@ -74,6 +74,7 @@ use crate::sessions_listener::SessionsListener;
 use crate::splashscreen_task::SplashscreenTask;
 use crate::sync_play_settings_routes;
 use crate::task_manager::TaskManager;
+use crate::transcode_summaries::TranscodeSummaries;
 use crate::trickplay_images_task::TrickplayImagesTask;
 use crate::trickplay_move_task::TrickplayMoveTask;
 use crate::trickplay_refresh::RefreshMode;
@@ -138,6 +139,8 @@ pub struct AppState {
     pub subtitle_extractions: Arc<SubtitleExtractions>,
     /// The running ffmpeg jobs.
     pub transcodes: Arc<TranscodeManager>,
+    /// What each device's transcode makes, for its session.
+    pub transcode_summaries: Arc<TranscodeSummaries>,
     /// How fast this host encodes (ADR 0025): in memory until ffmpeg is
     /// found, then kept in the data folder.
     pub encoder_speeds: Arc<EncoderSpeeds>,
@@ -241,6 +244,7 @@ impl AppState {
             hls_jobs: Arc::new(HlsJobs::new()),
             subtitle_extractions,
             transcodes,
+            transcode_summaries: Arc::new(TranscodeSummaries::new()),
             encoder_speeds: Arc::new(EncoderSpeeds::default()),
             ffmpeg: None,
             gpu: GpuAvailability::Missing("not probed".to_owned()),

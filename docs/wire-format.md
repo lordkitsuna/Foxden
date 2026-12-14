@@ -505,6 +505,18 @@ processing request.". A `{userId}` that is not a GUID is a validation 400
   `SupportsRemoteControl` are false and `IsActive` is true; while one is
   open both follow the capabilities' `SupportsMediaControl`, and when the
   session's last socket closes the session ends.
+- `TranscodingInfo` shows on a session whose play method is `Transcode`
+  (a report claiming it without a job of its play session is a direct
+  play, `ValidatePlayMethod`). Jellyfin writes it at each ffmpeg progress
+  line (`ReportTranscodingProgress`); we build it when `GET /Sessions` is
+  read, from what the device's last transcode request makes (jf-api
+  `TranscodeSummaries`, matched by `DeviceId`): codecs ("copy" streams
+  give the source's codec and `IsVideoDirect`/`IsAudioDirect`), output
+  container, size, channels, `TranscodeReasons` from the request, and the
+  running ffmpeg's frame rate, bit rate and completion, else the target
+  bit rate and the last segment's position. ffmpeg encodes in software
+  here (`HardwareAccelerationType` `none`); a native GPU encode leaves the
+  field out, as the enum has no Vulkan.
 
 ## WebSocket (`WebSocketHandlerMiddleware`, `SessionWebSocketListener`)
 

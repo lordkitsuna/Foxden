@@ -34,6 +34,7 @@ use jf_media::job_pacing::InputProtocol;
 use jf_media::job_pacing::JobPacing;
 use jf_media::job_pacing::PacedStream;
 use jf_media::job_pacing::StreamInput;
+use jf_media::media_backend::BackendKind;
 use jf_media::media_source::MediaProtocol;
 use jf_media::transcode_manager;
 use jf_media::transcode_manager::JobStart;
@@ -51,6 +52,7 @@ use crate::burn_in_files;
 use crate::encoding_settings::EncodingSettings;
 use crate::stream_limit;
 use crate::stream_routes;
+use crate::transcode_summaries::ServedRequest;
 
 /// How long the reader waits between looks for more bytes.
 const READ_POLL: Duration = Duration::from_millis(50);
@@ -143,6 +145,12 @@ pub(crate) async fn transcode(
     if *call.method == Method::HEAD {
         return response(Body::empty(), &content_type);
     }
+    state.transcode_summaries.record(&ServedRequest {
+        job,
+        backend: BackendKind::Ffmpeg,
+        container,
+        position_ticks: job.request.start_time_ticks,
+    });
     let ffmpeg = state
         .ffmpeg
         .clone()

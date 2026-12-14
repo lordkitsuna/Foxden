@@ -588,3 +588,66 @@ async fn a_segment_parallel_group_restarts_at_a_far_seek(pool: PgPool) {
         logged_commands(&f)
     );
 }
+
+/// A session playing by transcode shows what its device's transcode
+/// makes (`TranscodingInfo`, as Jellyfin's `ReportTranscodingProgress`).
+#[jf_test_database::test]
+async fn a_transcoding_session_shows_its_transcode(pool: PgPool) {
+    let Some(f) = common::fixture_with_real_ffmpeg(pool).await else {
+        return;
+    };
+    let temp = tempfile::tempdir().expect("temp dir");
+    common::store_as_heat(&f, &common::make_source(temp.path(), 60)).await;
+    let playing = serde_json::json!({
+        "ItemId": f.heat.id.as_uuid().simple().to_string(),
+        "PlayMethod": "Transcode",
+        "PlaySessionId": "t",
+    });
+    let (status, text) = common::post(&f, "admin-token", "/Sessions/Playing", &playing).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{text}");
+    let sessions = || async {
+        let (status, body) = fetch(&f, Method::GET, "/Sessions").await;
+        assert_eq!(status, StatusCode::OK);
+        let sessions: serde_json::Value = serde_json::from_slice(&body).expect("JSON");
+        sessions
+            .as_array()
+            .expect("a list")
+            .iter()
+            .find(|session| session["NowPlayingItem"].is_object())
+            .cloned()
+            .expect("the playing session")
+    };
+    let session = sessions().await;
+    assert!(
+        session.get("TranscodingInfo").is_none(),
+        "nothing yet: {session}"
+    );
+    let device = session["DeviceId"].as_str().expect("a device").to_owned();
+
+    let urls = segment_urls(&f, "t").await;
+    for url in urls.iter().take(3) {
+        let url = url.replace("DeviceId=d&", &format!("DeviceId={device}&"));
+        let (status, _) = fetch(&f, Method::GET, &url).await;
+        assert_eq!(status, StatusCode::OK, "{url}");
+    }
+    // Reported once the job runs (a start before it plays directly, as
+    // Jellyfin's `ValidatePlayMethod` decides).
+    let (status, text) =
+        common::post(&f, "admin-token", "/Sessions/Playing/Progress", &playing).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{text}");
+    let info = sessions().await["TranscodingInfo"].clone();
+    assert_eq!(info["VideoCodec"], "h264", "{info}");
+    assert_eq!(info["AudioCodec"], "aac", "{info}");
+    assert_eq!(info["Container"], "mp4", "{info}");
+    assert_eq!(info["IsVideoDirect"], false, "{info}");
+    assert_eq!(info["AudioChannels"], 2, "{info}");
+    assert!(
+        info["Width"].as_i64().is_some_and(|width| width > 0),
+        "{info}"
+    );
+    assert!(
+        info["Bitrate"].as_i64().is_some_and(|rate| rate > 0),
+        "{info}"
+    );
+    assert!(info["CompletionPercentage"].is_number(), "{info}");
+}

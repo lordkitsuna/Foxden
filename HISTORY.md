@@ -6667,3 +6667,18 @@ pill shows in the room only for its notices; narrow windows stack
 player, queue and group. ADR 0065 amended. Checked in Chromium with two
 members (one joining from the SyncPlay page lands in the room, both
 players in step), moving, removing and a guest link made in place.
+
+## Sessions show their transcode (stats for nerds, server side)
+
+Sessions never carried `TranscodingInfo`, so no client (the dashboard's
+activity, jellyfin-web's playback info, our coming stats overlay) could
+say what a transcode makes. Jellyfin writes it into the session at every
+ffmpeg progress line; here jf-api's `TranscodeSummaries` records, per
+device, what each request a transcode serves makes (HLS segments of any
+backend, progressive streams), and `GET /Sessions` builds the session's
+`TranscodingInfo` from it while the session plays by transcode: codecs,
+direct flags, container, size, channels, reasons, and the live frame
+rate, bit rate and completion of the device's running ffmpeg, else the
+target bit rate and the last segment's position. Native GPU encodes
+leave `HardwareAccelerationType` out (no Vulkan in the enum). Tested end
+to end with real ffmpeg (`hls_transcodes`).

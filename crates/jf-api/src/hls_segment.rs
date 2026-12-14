@@ -49,7 +49,9 @@ use crate::legacy_params::RequestKind;
 use crate::stream_limit;
 use crate::stream_request;
 use crate::stream_routes;
+use crate::transcode_summaries::ServedRequest;
 
+const TICKS_PER_SECOND: i64 = 10_000_000;
 /// The init segment's number.
 const INIT_SEGMENT: i32 = -1;
 
@@ -89,6 +91,13 @@ async fn segment(call: &HlsCall, kind: RequestKind) -> Result<Response, ApiError
         keyframes: keyframes.as_ref(),
         user_agent: call.user_agent(),
     };
+    let segment_ticks = i64::from(variant.segment_length_seconds()) * TICKS_PER_SECOND;
+    state.transcode_summaries.record(&ServedRequest {
+        job: &job,
+        backend,
+        container: if variant.is_fmp4() { "mp4" } else { "ts" },
+        position_ticks: Some(i64::from(name.segment_id.max(0)) * segment_ticks),
+    });
     if backend == BackendKind::Ffmpeg {
         let request = SegmentRequest {
             segment_id: name.segment_id,

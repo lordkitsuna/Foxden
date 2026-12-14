@@ -206,6 +206,7 @@ mod task_trigger;
 mod task_worker;
 mod theme_media_routes;
 mod transcode_backend;
+mod transcode_summaries;
 mod transcoding_options;
 mod trickplay_images_task;
 mod trickplay_move_task;

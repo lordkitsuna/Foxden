@@ -18,8 +18,10 @@ use jf_core::PermissionKind;
 use jf_model::JfGuid;
 use jf_model::generated::enums::GeneralCommandType;
 use jf_model::generated::enums::MediaType;
+use jf_model::generated::enums::PlayMethod;
 use jf_model::generated::objects::ClientCapabilitiesDto;
 use jf_model::generated::objects::NameIdPair;
+use jf_model::generated::objects::SessionInfoDto;
 use uuid::Uuid;
 
 use crate::ApiError;
@@ -167,10 +169,26 @@ async fn sessions(
         active_within_seconds,
         now: Utc::now(),
     };
-    negotiation.json(&session_registry::filter_sessions(
-        state.sessions.all(),
-        &filter,
-    ))
+    let mut sessions = session_registry::filter_sessions(state.sessions.all(), &filter);
+    for session in &mut sessions {
+        fill_transcoding_info(&state, session);
+    }
+    negotiation.json(&sessions)
+}
+
+/// `TranscodingInfo` of a session playing by transcode, from its
+/// device's transcode (Jellyfin's `ReportTranscodingProgress`).
+fn fill_transcoding_info(state: &AppState, session: &mut SessionInfoDto) {
+    let transcoding = session
+        .play_state
+        .as_ref()
+        .is_some_and(|play| play.play_method == Some(PlayMethod::Transcode));
+    if !transcoding || session.now_playing_item.is_none() {
+        return;
+    }
+    if let Some(device_id) = session.device_id.as_deref() {
+        session.transcoding_info = state.transcode_summaries.info(device_id, &state.transcodes);
+    }
 }
 
 /// `controllableByUserId` through `RequestHelpers.GetUserId`: absent stays
