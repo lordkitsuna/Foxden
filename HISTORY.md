@@ -6635,3 +6635,16 @@ ends. Other users see no card, as they get no progress messages
 (Jellyfin sends them to administrators only). Adding a library already
 starts a scan (`refreshLibrary=true`). Checked in Chromium while adding
 a library of 400 files.
+
+## Fix: pages that never finish loading in Firefox
+
+A page with the theme inlined (no `jf_theme` cookie) prefetched the
+stylesheet with `<link rel="prefetch">`, whose response set the cookie.
+In a user's Firefox that prefetch never finished, so the page stayed
+`interactive` and the tab kept spinning. And when the cookie was gone but
+the service worker had the stylesheet cached, the worker answered the
+prefetch without the cookie, so every page stayed inlined and prefetched
+again. The inlined `<style>` now names the stylesheet (`data-theme`);
+navigation.js fetches it after the page's load and sets the cookie
+itself. Checked in Firefox: with the cookie deleted before each load,
+the next load restores it and every load completes.

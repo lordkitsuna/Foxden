@@ -400,6 +400,24 @@
   for (const island of document.querySelectorAll("leptos-island")) island.$$hydrated = true;
   live();
 
+  // The theme came inlined (no theme cookie): once the page is loaded,
+  // fetch it into the browser's caches and say so, so later pages link
+  // it (ADR 0032). Set here, as the service worker may answer from its
+  // cache, without the response's cookie.
+  const inlined = document.querySelector("style[data-theme]");
+  if (inlined) {
+    const theme = new URL(inlined.dataset.theme, base);
+    const version = theme.pathname.match(/theme-([0-9a-f]+)\.css$/)?.[1];
+    const cache = () =>
+      fetch(theme)
+        .then((response) => {
+          if (response.ok && version) document.cookie = `jf_theme=${version}; Path=${new URL("web", base).pathname}; Max-Age=31536000; SameSite=Lax`;
+        })
+        .catch(() => {});
+    if (document.readyState === "complete") cache();
+    else window.addEventListener("load", cache, { once: true });
+  }
+
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register(new URL("web/sw.js", base), { scope: base.pathname }).catch(() => {});
   }

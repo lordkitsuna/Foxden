@@ -79,14 +79,16 @@ pub fn render<V: IntoView + 'static>(page: Page<'_>, body: impl FnOnce() -> V) -
 
 /// The theme: linked once the browser has it cached (its cookie says
 /// which version), else inlined, so the first paint waits for no second
-/// request, and fetched at idle for the next page.
+/// request; navigation.js then fetches it and sets the cookie
+/// (`data-theme`). A prefetch link setting the cookie through its
+/// response hung some Firefox pages' loads, and missed the cookie when
+/// the service worker answered from its cache.
 fn theme(caller: &Caller) -> impl IntoView + use<> {
     if caller.has_cached_theme(&asset::THEME.version()) {
         view! { <link rel="stylesheet" href=asset::THEME.href()/> }.into_any()
     } else {
         view! {
-            <style nonce=use_nonce()>{asset::THEME.body()}</style>
-            <link rel="prefetch" href=asset::THEME.href()/>
+            <style nonce=use_nonce() data-theme=asset::THEME.href()>{asset::THEME.body()}</style>
         }
         .into_any()
     }

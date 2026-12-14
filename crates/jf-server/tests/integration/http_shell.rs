@@ -113,10 +113,10 @@ async fn web_client_pages_and_files(pool: PgPool) {
     assert_eq!(login.headers()[header::CACHE_CONTROL], "private, no-cache");
     let login = text(login).await;
     let theme = login
-        .split("href=\"")
-        .find(|part| part.starts_with("web/assets/theme-"))
+        .split("data-theme=\"")
+        .nth(1)
         .and_then(|part| part.split('"').next())
-        .expect("the theme link");
+        .expect("the inlined theme's address");
     let theme = get(&shell, &format!("/{theme}")).await;
     assert_eq!(theme.status(), StatusCode::OK);
     assert_eq!(
@@ -129,6 +129,10 @@ async fn web_client_pages_and_files(pool: PgPool) {
         "versioned by content"
     );
     assert!(login.contains("<style nonce="), "inlined on a first visit");
+    assert!(
+        login.contains(" data-theme=\"web/assets/theme-") && !login.contains("prefetch"),
+        "navigation.js fetches it, no prefetch link"
+    );
     let cookie = theme.headers()[header::SET_COOKIE].to_str().expect("ASCII");
     assert!(
         cookie.starts_with("jf_theme=") && cookie.contains("Path=/web;"),

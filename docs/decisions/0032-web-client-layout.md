@@ -51,8 +51,12 @@ above jf-api in the layer table.
 - Static files (theme, icon sprite, logo) are built into the server and
   served under `/web/assets/` with their content's FNV-1a hash in the
   name, cached for a year. The theme is inlined until the browser has
-  it: the page then prefetches it, its response sets a `jf_theme` cookie
-  with the version, and later pages link it. Linking it from the start
+  it: once the page is loaded, navigation.js fetches it and sets a
+  `jf_theme` cookie with the version (its response sets one too), and
+  later pages link it. A `<link rel="prefetch">` did this first; it kept
+  some Firefox pages loading forever, and when the service worker
+  answered it from its cache no cookie came, so every page stayed
+  inlined. Linking it from the start
   doubled the first paint on a slow link (464 ms against 216 ms); inlined
   it costs about 11 KB of HTML (3 KB compressed) on the first pages only.
 - The app shell needs no script: the library drawer and the user menu
