@@ -128,3 +128,13 @@ and VODs in 3–4. Facts that shape our side:
   (`libraries.owner_id`): seen by them alone, administrators included,
   never scanned; an administrator names the instance, each user links
   with their own key, checked against rustpiped before it is kept.
+- 2026-12-14: P20.9h, part A (`itemFlags`). The feed sends an item
+  once, mostly before rustpiped knows its flags, so each sync rechecks
+  the YouTube episodes of the last 14 days (at most 500) through the
+  batch lookup `GET /x/feed/items`: an age-restricted video is rated
+  `18` (an age, which every rating system reads as adults only, so
+  parental controls hide it), a members-only one leaves the library.
+  A refused playback (`reason` `age_restricted`, `members_only`,
+  `private`, `geo_blocked`) answers `PlaybackInfo` with `NotAllowed`.
+  Part B (`channelMeta`) needed nothing more: series already take the
+  banner (as their Banner image) and the description.

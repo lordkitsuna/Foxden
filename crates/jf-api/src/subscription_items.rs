@@ -33,9 +33,14 @@ use jf_library::build::ScannedItem;
 use jf_providers::LiveChannel;
 use jf_providers::RemoteChannel;
 use jf_providers::RemoteItem;
+use jf_providers::RemoteItemKey;
 use jf_providers::RemoteItemKind;
 use jf_providers::RemoteService;
 use uuid::Uuid;
+
+/// The rating of an age-restricted video: an age, which every rating
+/// system reads as adults only.
+pub const AGE_RESTRICTED: &str = "18";
 
 /// What a sync changes in the library.
 #[derive(Debug, Default)]
@@ -63,6 +68,8 @@ pub struct SubscriptionInput<'a> {
     pub feed: &'a [RemoteItem],
     /// The channels live now (`/x/live`).
     pub live: &'a [LiveChannel],
+    /// The server's `MetadataCountryCode`, for parental ratings.
+    pub country: &'a str,
 }
 
 /// A season's episode, for numbering.
@@ -84,11 +91,18 @@ impl SubscriptionItems {
         let series = channel_series(context, input.owner, input.channels, &mut stored);
         let series_ids: HashSet<ItemId> = series.values().map(|item| item.id).collect();
         let (mut episodes, mut leftovers) = split_stored(stored, &series_ids);
-        for remote in input.feed.iter().filter(|remote| is_synced_item(remote)) {
+        for remote in input.feed {
             let Some(parent) = series.get(&channel_key(remote.service, &remote.channel_id)) else {
                 continue;
             };
             let id = episode_id(context, input.owner, &remote.id);
+            if !is_synced_item(remote) {
+                // Found members-only (or otherwise unwanted) on a recheck.
+                if let Some(stored) = episodes.remove(&id) {
+                    leftovers.insert(id, stored);
+                }
+                continue;
+            }
             let episode = episode_item(context, input.owner, parent, remote, episodes.remove(&id));
             episodes.insert(id, episode);
         }
@@ -133,6 +147,7 @@ impl SubscriptionItems {
         let mut items = with_ancestors(input.library, series, seasons, episodes);
         build::update_from_children(&mut items);
         build::assign_keys(&mut items, context);
+        build::assign_parental_ratings(&mut items, input.country);
         for scanned in &mut items {
             if scanned.item.kind == ItemKind::Episode
                 && let Some(path) = &scanned.item.path
@@ -530,8 +545,73 @@ fn episode_item(
             remote.thumbnail.as_deref(),
             context.now,
         );
+        if may_set(&item, MetadataField::OfficialRating) {
+            rate(&mut item, remote.age_restricted);
+        }
     }
     item
+}
+
+/// Rates an age-restricted video for adults (`AGE_RESTRICTED`), so
+/// parental controls hide it; a video found not restricted loses that
+/// rating. Unknown (`None`) changes nothing.
+fn rate(item: &mut Item, age_restricted: Option<bool>) {
+    match age_restricted {
+        Some(true) => item.ratings.official_rating = Some(AGE_RESTRICTED.to_owned()),
+        Some(false) if item.ratings.official_rating.as_deref() == Some(AGE_RESTRICTED) => {
+            item.ratings.official_rating = None;
+        }
+        Some(false) | None => {}
+    }
+}
+
+/// The YouTube episodes released since `since` and not known to be
+/// age-restricted, newest first: their flags are rechecked through
+/// rustpiped's lookup, as it learns them only after a video is first
+/// seen (the feed sends an item once).
+#[must_use]
+pub fn recheck_keys(stored: &[Item], since: DateTime<Utc>) -> Vec<RemoteItemKey> {
+    let channels: HashMap<ItemId, &str> = stored
+        .iter()
+        .filter(|item| item.kind == ItemKind::Series)
+        .filter_map(|item| {
+            let channel = item.path.as_deref()?.split_once("/youtube/channel/")?.1;
+            Some((item.id, channel))
+        })
+        .collect();
+    let mut wanted: Vec<(DateTime<Utc>, RemoteItemKey)> = Vec::new();
+    for item in stored {
+        let (Some(released), Some(series)) = (item.dates.premiere_date, item.links.series_id)
+        else {
+            continue;
+        };
+        if item.kind != ItemKind::Episode
+            || released < since
+            || item.is_virtual
+            || item.ratings.official_rating.as_deref() == Some(AGE_RESTRICTED)
+        {
+            continue;
+        }
+        let (Some(channel), Some(video)) = (
+            channels.get(&series),
+            item.path
+                .as_deref()
+                .and_then(|path| path.split_once("/youtube/video/"))
+                .map(|(_, video)| video),
+        ) else {
+            continue;
+        };
+        wanted.push((
+            released,
+            RemoteItemKey {
+                service: RemoteService::Youtube,
+                channel_id: (*channel).to_owned(),
+                id: video.to_owned(),
+            },
+        ));
+    }
+    wanted.sort_unstable_by(|left, right| right.0.cmp(&left.0));
+    wanted.into_iter().map(|(_, key)| key).collect()
 }
 
 /// The season of `year` in `series`: stored, or new.

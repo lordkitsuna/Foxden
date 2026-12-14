@@ -6725,3 +6725,20 @@ the playback and subtitle settings, dashboard libraries, user and
 activity pages scrolled sideways (`minmax(0, 1fr)` columns, selects
 and paths held to the width, wide tables scrolling by themselves) and
 the letter bar took three lines (one scrolling row now).
+
+## P20.9h, part A: rustpiped's item flags
+
+- jf-providers: `feed_items` (the batch lookup `/x/feed/items`, at most
+  100 keys, `RemoteItemKey`), `twitch_vods` (a channel's saved
+  broadcasts, paged), `twitch_vod_playlist`, `RemoteItem::picture`
+  (the best of Twitch's fixed sizes), `LiveChannel` thumbnails; the
+  "planned" notes on shipped fields updated. Tested against the fake.
+- The sync rechecks the YouTube episodes of the last 14 days (newest
+  first, at most 500) through the lookup, as the feed sends each item
+  once and rustpiped learns flags later: age-restricted videos are
+  rated `18` (parental ratings are now assigned in the sync), a
+  members-only one leaves the library, a video found not restricted
+  loses that rating. A lookup failure keeps them as they are.
+- `PlaybackInfo` answers `NotAllowed` when rustpiped refuses a video
+  for its age restriction, a membership, privacy or the country.
+- Part B (channel banner and description) was already taken in P20.9c.

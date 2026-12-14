@@ -30,8 +30,10 @@ use jf_providers::FeedCursor;
 use jf_providers::FeedStart;
 use jf_providers::LiveChannel;
 use jf_providers::MAX_FEED_PAGE;
+use jf_providers::MAX_LOOKUP;
 use jf_providers::RemoteImageFetcher;
 use jf_providers::RemoteItem;
+use jf_providers::RemoteItemKey;
 use jf_providers::RustpipedClient;
 use jf_providers::RustpipedError;
 use jf_providers::RustpipedKey;
@@ -44,6 +46,7 @@ use crate::ConfigError;
 use crate::collection_routes;
 use crate::rustpiped_history;
 use crate::rustpiped_routes;
+use crate::subscription_items;
 use crate::subscription_items::SubscriptionInput;
 use crate::subscription_items::SubscriptionItems;
 
@@ -59,6 +62,11 @@ const MAX_PICTURES: usize = 1000;
 const PICTURE_FETCHES: usize = 6;
 /// Rows saved per statement batch.
 const SAVE_CHUNK: usize = 500;
+/// How far back episodes' flags are rechecked (rustpiped learns them as
+/// videos are opened, mostly when new).
+const RECHECK_DAYS: i64 = 14;
+/// The most episodes rechecked per sync.
+const MAX_RECHECKS: usize = 500;
 
 /// Why a sync failed.
 #[derive(Debug, thiserror::Error)]
@@ -220,7 +228,18 @@ async fn sync_account(state: &AppState, address: &str, user_id: Uuid) -> Result<
         tracing::warn!(user = %user_id, "rustpiped listed no subscriptions; nothing synced");
         return Ok(());
     }
-    let feed = read_feed(&client, &account, now).await?;
+    let mut feed = read_feed(&client, &account, now).await?;
+    // The current form of recent episodes, after the feed's: their
+    // flags, learned since.
+    let rechecks = subscription_items::recheck_keys(&stored, now - TimeDelta::days(RECHECK_DAYS));
+    feed.items.extend(
+        look_up(
+            &client,
+            &rechecks[..rechecks.len().min(MAX_RECHECKS)],
+            user_id,
+        )
+        .await,
+    );
     let before: HashMap<ItemId, Item> = stored.iter().map(|item| (item.id, item.clone())).collect();
     let sort = collection_routes::sort_settings(state);
     let context = BuildContext {
@@ -244,6 +263,7 @@ async fn sync_account(state: &AppState, address: &str, user_id: Uuid) -> Result<
         stored,
         feed: &feed.items,
         live: &live,
+        country: &state.config.server().metadata_country_code,
     });
     let pictures = state.environment.paths.metadata_dir().join("rustpiped");
     keep_pictures(&state.remote_images, &pictures, &mut built.items).await;
@@ -342,6 +362,26 @@ async fn read_feed(
         start = FeedStart::After(next);
     }
     Ok(read)
+}
+
+/// The current feed form of the items `keys` name, as far as rustpiped
+/// answers: a failed lookup is logged and leaves them as they are.
+async fn look_up(
+    client: &RustpipedClient,
+    keys: &[RemoteItemKey],
+    user_id: Uuid,
+) -> Vec<RemoteItem> {
+    let mut found = Vec::new();
+    for chunk in keys.chunks(MAX_LOOKUP) {
+        match client.feed_items(chunk).await {
+            Ok(lookup) => found.extend(lookup.items),
+            Err(error) => {
+                tracing::warn!(user = %user_id, %error, "a rustpiped lookup failed");
+                break;
+            }
+        }
+    }
+    found
 }
 
 /// The library's stored items, its folder left out.

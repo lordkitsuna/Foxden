@@ -6,6 +6,7 @@ use chrono::DateTime;
 use chrono::Utc;
 use serde::Deserialize;
 
+use crate::RemoteItemKey;
 use crate::RemoteService;
 use crate::wire_values;
 
@@ -17,13 +18,12 @@ pub enum RemoteItemKind {
     Video,
     /// A scheduled YouTube premiere or stream, not playable yet.
     Upcoming,
-    /// A broadcast; playable while `live` is true. Twitch items keep
-    /// this kind after the broadcast until rustpiped's `twitchArtwork`
-    /// part ships.
+    /// A broadcast live now (`live` is true), YouTube or Twitch. A
+    /// YouTube one becomes a `Video` under the same id when it ends.
     Live,
-    /// Planned (`twitchArtwork`): a finished Twitch broadcast with a VOD.
+    /// A finished Twitch broadcast with a saved VOD (`vod_id`).
     Vod,
-    /// Planned (`twitchArtwork`): a finished Twitch broadcast without one.
+    /// A finished Twitch broadcast without one: not playable.
     Ended,
     /// A kind added later: kept, not playable.
     #[serde(other)]
@@ -55,16 +55,17 @@ pub struct RemoteItem {
     /// Empty when rustpiped has none.
     #[serde(default, deserialize_with = "wire_values::null_as_default")]
     pub title: String,
-    /// A proxied image address. Twitch: planned.
+    /// A proxied image address. Twitch: the live preview, the VOD's
+    /// picture, or the channel's avatar for an ended broadcast.
     #[serde(default)]
     pub thumbnail: Option<String>,
-    /// Planned for Twitch: fixed sizes, to choose from.
+    /// Twitch, live or VOD: fixed sizes, to choose from.
     #[serde(default, deserialize_with = "wire_values::null_as_default")]
     pub thumbnails: Vec<RemoteThumbnail>,
-    /// The channel's name. Twitch: planned.
+    /// The channel's name.
     #[serde(default)]
     pub uploader_name: Option<String>,
-    /// The channel's picture. Twitch: planned.
+    /// The channel's picture.
     #[serde(default)]
     pub uploader_avatar: Option<String>,
     /// The first lines of the description (YouTube).
@@ -90,7 +91,7 @@ pub struct RemoteItem {
         deserialize_with = "wire_values::time_unless_unset"
     )]
     pub scheduled_start: Option<DateTime<Utc>>,
-    /// Live now. YouTube: planned (`youtubeLive`).
+    /// Live now.
     #[serde(default, deserialize_with = "wire_values::null_as_default")]
     pub live: bool,
     /// When a broadcast started.
@@ -103,23 +104,23 @@ pub struct RemoteItem {
     /// Viewers of a live broadcast.
     #[serde(default, deserialize_with = "wire_values::count_unless_negative")]
     pub viewers: Option<u64>,
-    /// Planned for Twitch: the channel's login, which its playlists take.
+    /// Twitch: the channel's login, which its live playlist takes.
     #[serde(default)]
     pub login: Option<String>,
-    /// Planned for Twitch: the category played.
+    /// Twitch: the category played.
     #[serde(default)]
     pub game: Option<String>,
-    /// Planned for Twitch `Vod` items.
+    /// Twitch `Vod` items: the saved broadcast, which its playlist takes.
     #[serde(default)]
     pub vod_id: Option<String>,
-    /// Planned for Twitch `Vod` items: hidden after this time.
+    /// Twitch `Vod` items: Twitch deletes the VOD then.
     #[serde(default, deserialize_with = "wire_values::time_unless_unset")]
     pub expires_at: Option<DateTime<Utc>>,
-    /// Planned (`itemFlags`): `None` while unknown.
+    /// Needs a channel membership; `None` while unknown.
     #[serde(default)]
     pub members_only: Option<bool>,
-    /// Planned (`itemFlags`): `None` while unknown. Such videos cannot
-    /// be played through rustpiped.
+    /// `None` while unknown. Such videos cannot be played through
+    /// rustpiped, by anyone.
     #[serde(default)]
     pub age_restricted: Option<bool>,
     /// A YouTube Short.
@@ -128,6 +129,23 @@ pub struct RemoteItem {
 }
 
 impl RemoteItem {
+    /// The item's key, for a lookup.
+    #[must_use]
+    pub fn key(&self) -> RemoteItemKey {
+        RemoteItemKey {
+            service: self.service,
+            channel_id: self.channel_id.clone(),
+            id: self.id.clone(),
+        }
+    }
+
+    /// The largest of `thumbnails` at most `max_width` wide, else
+    /// `thumbnail`.
+    #[must_use]
+    pub fn picture(&self, max_width: u32) -> Option<&str> {
+        best_thumbnail(&self.thumbnails, max_width).or(self.thumbnail.as_deref())
+    }
+
     /// The title to show: the title, else (untitled) the id.
     #[must_use]
     pub fn display_title(&self) -> &str {
@@ -137,4 +155,16 @@ impl RemoteItem {
             &self.title
         }
     }
+}
+
+/// The widest of `thumbnails` at most `max_width` wide, else the
+/// narrowest.
+#[must_use]
+pub fn best_thumbnail(thumbnails: &[RemoteThumbnail], max_width: u32) -> Option<&str> {
+    thumbnails
+        .iter()
+        .filter(|thumbnail| thumbnail.width <= max_width)
+        .max_by_key(|thumbnail| thumbnail.width)
+        .or_else(|| thumbnails.iter().min_by_key(|thumbnail| thumbnail.width))
+        .map(|thumbnail| thumbnail.url.as_str())
 }

@@ -14,3 +14,15 @@ pub enum RemoteService {
     #[serde(other)]
     Unknown,
 }
+
+impl RemoteService {
+    /// The name rustpiped uses (`youtube`, `twitch`).
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Youtube => "youtube",
+            Self::Twitch => "twitch",
+            Self::Unknown => "unknown",
+        }
+    }
+}

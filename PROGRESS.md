@@ -1008,8 +1008,11 @@ room (`/web/syncplay/room/{id}`: the player at a theatre size, the
 group and its guest links beside it, the live queue below).
 Guests watch in the room too, and the player has "Playback Info"
 (stats for nerds; sessions carry `TranscodingInfo`).
-Next: P20.9h (rustpiped's shipped parts, older Twitch
-broadcasts for the recent window), and Phase 22 (lyrics, last).
+P20.9h is under way: parts A (age-restricted videos rated 18,
+members-only dropped, both rechecked through rustpiped's batch lookup)
+and B are done.
+Next: P20.9h's part C (Twitch VODs, older saved broadcasts for the
+recent window) and D (YouTube live), then Phase 22 (lyrics, last).
 Waiting: P20.9h (rustpiped's planned parts), P20.7 (a client of ours
 polling full lists), P20.9c2 (a user wanting Shorts or upcoming
 videos shown).

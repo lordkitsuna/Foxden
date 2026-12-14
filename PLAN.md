@@ -1939,6 +1939,8 @@ unchanged. Order by measured benefit; plan each as sub-steps when reached.
     is `spec/rustpiped-openapi-2026-12-11.json`; its routes for these
     parts are `/x/feed/items`, `/x/streams/twitch/vod/{vodId}`,
     `/x/hls/twitch/vod/{vodId}.m3u8` and the channel videos above.
+    Done so far: A (rated `18`, rechecked through the batch lookup,
+    `NotAllowed` on refusal) and B (already taken at P20.9c).
 - P20.10 The 16 Library operations no phase covered (theme media,
   counts, ancestors, media folders and paths, available options, update
   reports from Sonarr and Radarr, deletion). Done.

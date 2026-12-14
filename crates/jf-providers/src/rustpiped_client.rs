@@ -26,11 +26,15 @@ use crate::FeedPage;
 use crate::FeedStart;
 use crate::HistoryPage;
 use crate::HlsMaster;
+use crate::ItemLookup;
 use crate::LiveChannel;
 use crate::MAX_FEED_PAGE;
+use crate::MAX_LOOKUP;
 use crate::RemoteChannel;
+use crate::RemoteItemKey;
 use crate::RustpipedError;
 use crate::TwitchLogin;
+use crate::TwitchVodPage;
 use crate::VideoDetail;
 use crate::VideoId;
 
@@ -228,6 +232,39 @@ impl RustpipedClient {
         Ok(list.items)
     }
 
+    /// `GET /x/feed/items`: the current feed form of stored items (at
+    /// most `MAX_LOOKUP`), without rustpiped asking YouTube or Twitch.
+    ///
+    /// # Errors
+    /// See `RustpipedError`; `BadRequest` for more than `MAX_LOOKUP`.
+    pub async fn feed_items(&self, keys: &[RemoteItemKey]) -> Result<ItemLookup, RustpipedError> {
+        if keys.len() > MAX_LOOKUP {
+            return Err(RustpipedError::BadRequest {
+                message: format!("at most {MAX_LOOKUP} items per lookup"),
+            });
+        }
+        let ids: Vec<String> = keys.iter().map(RemoteItemKey::to_query_value).collect();
+        self.get("x/feed/items", &[("ids", ids.join(","))]).await
+    }
+
+    /// `GET /x/channels/twitch/{login}/videos`: a page of the channel's
+    /// saved broadcasts, newest first, after `cursor` when given.
+    ///
+    /// # Errors
+    /// See `RustpipedError`.
+    pub async fn twitch_vods(
+        &self,
+        login: &TwitchLogin,
+        cursor: Option<&str>,
+    ) -> Result<TwitchVodPage, RustpipedError> {
+        let path = format!("x/channels/twitch/{}/videos", path_segment(login.as_str())?);
+        let query: Vec<(&str, String)> = cursor
+            .map(|cursor| ("cursor", cursor.to_owned()))
+            .into_iter()
+            .collect();
+        self.get(&path, &query).await
+    }
+
     /// `GET /x/streams/youtube/{id}`: a video's description, chapters
     /// and subtitles, fetched fresh from YouTube (for an opened item,
     /// not for syncing).
@@ -339,6 +376,14 @@ impl RustpipedClient {
             "x/hls/twitch/{}.m3u8",
             path_segment(login.as_str())?
         ))
+    }
+
+    /// The HLS playlist of a saved Twitch broadcast.
+    ///
+    /// # Errors
+    /// `InvalidAddress`: the id cannot be a path segment.
+    pub fn twitch_vod_playlist(&self, vod_id: &str) -> Result<Url, RustpipedError> {
+        self.url(&format!("x/hls/twitch/vod/{}.m3u8", path_segment(vod_id)?))
     }
 
     fn url(&self, path: &str) -> Result<Url, RustpipedError> {

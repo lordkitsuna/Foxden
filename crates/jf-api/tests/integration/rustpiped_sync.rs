@@ -53,6 +53,11 @@ struct Fake {
     history_log: Arc<Mutex<Vec<String>>>,
     /// Whether the fake's picture addresses have expired.
     pictures_gone: Arc<AtomicBool>,
+    /// Whether the feed has two videos of this week.
+    fresh: Arc<AtomicBool>,
+    /// Whether rustpiped has learned their flags since (one is
+    /// age-restricted, the other members-only).
+    flags_learned: Arc<AtomicBool>,
 }
 
 fn video(fake: &Fake, channel: &str, id: &str, uploaded: i64, extra: &Value) -> Value {
@@ -111,10 +116,55 @@ async fn feed(State(fake): State<Fake>, Query(query): Query<HashMap<String, Stri
             if fake.late_video.load(Ordering::SeqCst) {
                 items.push(video(&fake, "UC1", "late", MARCH_2026 - 86_400_000, &none));
             }
+            if fake.fresh.load(Ordering::SeqCst) {
+                items.push(video(&fake, "UC1", "adult", now_ms() - 86_400_000, &none));
+                items.push(video(
+                    &fake,
+                    "UC1",
+                    "club",
+                    now_ms() - 2 * 86_400_000,
+                    &none,
+                ));
+            }
             Json(json!({"items": items, "nextCursor": null})).into_response()
         }
         _ => StatusCode::BAD_REQUEST.into_response(),
     }
+}
+
+/// `/x/feed/items`: the stored form of the items asked for.
+async fn lookup(
+    State(fake): State<Fake>,
+    Query(query): Query<HashMap<String, String>>,
+) -> Response {
+    let learned = fake.flags_learned.load(Ordering::SeqCst);
+    let mut items = Vec::new();
+    let mut missing = Vec::new();
+    for key in query
+        .get("ids")
+        .map(String::as_str)
+        .unwrap_or_default()
+        .split(',')
+    {
+        match key.splitn(3, ':').collect::<Vec<_>>().as_slice() {
+            ["youtube", "UC1", "adult"] => items.push(video(
+                &fake,
+                "UC1",
+                "adult",
+                now_ms() - 86_400_000,
+                &json!({"ageRestricted": learned}),
+            )),
+            ["youtube", "UC1", "club"] => items.push(video(
+                &fake,
+                "UC1",
+                "club",
+                now_ms() - 2 * 86_400_000,
+                &json!({"membersOnly": learned}),
+            )),
+            _ => missing.push(key.to_owned()),
+        }
+    }
+    Json(json!({"items": items, "missing": missing})).into_response()
 }
 
 fn png() -> Vec<u8> {
@@ -184,10 +234,13 @@ async fn fake_rustpiped() -> Fake {
             "service": "youtube", "id": "b", "position": 30, "watchedAt": now_ms() - 60_000
         })])),
         history_log: Arc::new(Mutex::new(Vec::new())),
+        fresh: Arc::new(AtomicBool::new(false)),
+        flags_learned: Arc::new(AtomicBool::new(false)),
     };
     let app = Router::new()
         .route("/x/subscriptions", routing::get(subscriptions))
         .route("/x/feed", routing::get(feed))
+        .route("/x/feed/items", routing::get(lookup))
         .route("/x/hls/{playlist}", routing::get(hls))
         .route(
             "/x/history",
@@ -884,5 +937,62 @@ async fn a_users_own_library_stays_theirs(pool: PgPool) {
         status,
         StatusCode::NOT_FOUND,
         "not a folder to manage, also by id"
+    );
+}
+
+#[jf_test_database::test]
+async fn flags_learned_later_rate_or_drop_videos(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    let fake = fake_rustpiped().await;
+    fake.fresh.store(true, Ordering::SeqCst);
+    let library = link_and_sync(&f, &fake).await;
+    let fresh = |episodes: &[Value]| -> Vec<(String, Value)> {
+        let mut fresh: Vec<(String, Value)> = episodes
+            .iter()
+            .filter(|episode| {
+                matches!(episode["Name"].as_str(), Some("Video adult" | "Video club"))
+            })
+            .map(|episode| {
+                (
+                    episode["Name"].as_str().unwrap_or_default().to_owned(),
+                    episode["OfficialRating"].clone(),
+                )
+            })
+            .collect();
+        fresh.sort_by(|left, right| left.0.cmp(&right.0));
+        fresh
+    };
+    let episodes = items(&f, &library, "Episode").await;
+    assert_eq!(
+        fresh(&episodes),
+        [
+            ("Video adult".to_owned(), Value::Null),
+            ("Video club".to_owned(), Value::Null)
+        ],
+        "flags not known yet"
+    );
+
+    fake.flags_learned.store(true, Ordering::SeqCst);
+    let task = sync_task(&f).await;
+    run_task(&f, &task).await;
+    let episodes = items(&f, &library, "Episode").await;
+    assert_eq!(
+        fresh(&episodes),
+        [("Video adult".to_owned(), json!("18"))],
+        "rated for adults; members-only dropped"
+    );
+    let uri = format!(
+        "/Items?ParentId={library}&Recursive=true&IncludeItemTypes=Episode&MaxOfficialRating=12&IsMissing=false"
+    );
+    let (status, body) = common::get(&f, "erin-token", &uri).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let rated = json_body(&body);
+    assert!(
+        rated["Items"]
+            .as_array()
+            .expect("items")
+            .iter()
+            .all(|item| item["Name"] != "Video adult"),
+        "a limit of 12 hides it: {rated}"
     );
 }

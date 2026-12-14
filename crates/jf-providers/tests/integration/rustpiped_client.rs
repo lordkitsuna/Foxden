@@ -16,6 +16,7 @@ use axum::routing;
 use chrono::DateTime;
 use jf_providers::FeedCursor;
 use jf_providers::FeedStart;
+use jf_providers::RemoteItemKey;
 use jf_providers::RemoteItemKind;
 use jf_providers::RemoteService;
 use jf_providers::RustpipedClient;
@@ -140,6 +141,68 @@ async fn detail(headers: HeaderMap, Path(id): Path<String>) -> Response {
     }
 }
 
+/// `/x/feed/items`: the stored items asked for; `gone` is missing.
+async fn lookup(headers: HeaderMap, Query(query): Query<HashMap<String, String>>) -> Response {
+    if !key_is_right(&headers) {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+    let mut items = Vec::new();
+    let mut missing = Vec::new();
+    for key in query
+        .get("ids")
+        .map(String::as_str)
+        .unwrap_or_default()
+        .split(',')
+    {
+        match key.splitn(3, ':').collect::<Vec<_>>().as_slice() {
+            ["twitch", channel, id] => items.push(json!({
+                "service": "twitch", "channelId": channel, "id": id, "kind": "vod",
+                "title": "Finished", "duration": 7200, "views": -1, "uploaded": -1,
+                "discoveredAt": 1_765_400_000_000_i64, "startedMs": 1_765_400_000_000_i64,
+                "live": false, "vodId": "2001", "expiresAt": 1_767_000_000_000_i64,
+                "thumbnails": [
+                    {"url": "https://tube.test/proxy/v320.jpg", "width": 320, "height": 180},
+                    {"url": "https://tube.test/proxy/v1280.jpg", "width": 1280, "height": 720},
+                    {"url": "https://tube.test/proxy/v640.jpg", "width": 640, "height": 360}
+                ],
+                "isShort": false
+            })),
+            ["youtube", _, "gone"] => missing.push(key.to_owned()),
+            ["youtube", _, id] => {
+                let mut item = feed_item(id, "video", 1_765_400_000_000);
+                item["ageRestricted"] = json!(true);
+                items.push(item);
+            }
+            _ => return error(StatusCode::BAD_REQUEST, &json!({"message": "bad key"})),
+        }
+    }
+    Json(json!({"items": items, "missing": missing})).into_response()
+}
+
+/// `/x/channels/twitch/{login}/videos`: two pages of one VOD each.
+async fn vods(Path(login): Path<String>, Query(query): Query<HashMap<String, String>>) -> Response {
+    if login != "twitch" {
+        return error(
+            StatusCode::NOT_FOUND,
+            &json!({"message": "no such channel"}),
+        );
+    }
+    let (id, next) = match query.get("cursor").map(String::as_str) {
+        None => ("3002", Some("page2")),
+        Some("page2") => ("3001", None),
+        Some(_) => return error(StatusCode::BAD_REQUEST, &json!({"message": "bad cursor"})),
+    };
+    Json(json!({
+        "items": [{"id": id, "title": null, "createdAt": 1_765_000_000_000_i64,
+                   "lengthSeconds": 3600, "viewCount": 12,
+                   "thumbnail": "https://static/{width}x{height}.jpg",
+                   "thumbnails": [{"url": "https://tube.test/proxy/t.jpg", "width": 640, "height": 360}],
+                   "expiresAt": null, "game": "Chess"}],
+        "nextCursor": next
+    }))
+    .into_response()
+}
+
 /// Serves the fake rustpiped below `/tube`; its base URL.
 async fn server() -> String {
     let api = Router::new()
@@ -177,7 +240,9 @@ async fn server() -> String {
                 )
             }),
         )
-        .route("/x/streams/youtube/{id}", routing::get(detail));
+        .route("/x/streams/youtube/{id}", routing::get(detail))
+        .route("/x/feed/items", routing::get(lookup))
+        .route("/x/channels/twitch/{login}/videos", routing::get(vods));
     let app = Router::new().nest("/tube", api);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
@@ -407,4 +472,74 @@ fn playlists_and_the_key_stay_private() {
             "{address}: {refused:?}"
         );
     }
+}
+
+#[tokio::test]
+async fn lookups_and_saved_broadcasts() {
+    let base = server().await;
+    let rustpiped = client(&base, KEY);
+    let keys = [
+        RemoteItemKey {
+            service: RemoteService::Twitch,
+            channel_id: "12826".to_owned(),
+            id: "live-1765400000000".to_owned(),
+        },
+        RemoteItemKey {
+            service: RemoteService::Youtube,
+            channel_id: "UC1".to_owned(),
+            id: "abc".to_owned(),
+        },
+        RemoteItemKey {
+            service: RemoteService::Youtube,
+            channel_id: "UC1".to_owned(),
+            id: "gone".to_owned(),
+        },
+    ];
+    let lookup = rustpiped.feed_items(&keys).await.expect("lookup");
+    assert_eq!(lookup.missing, ["youtube:UC1:gone"]);
+    let vod = &lookup.items[0];
+    assert_eq!(vod.kind, RemoteItemKind::Vod);
+    assert_eq!(vod.vod_id.as_deref(), Some("2001"));
+    assert_eq!(vod.key(), keys[0]);
+    assert_eq!(vod.picture(1280), Some("https://tube.test/proxy/v1280.jpg"));
+    assert_eq!(vod.picture(700), Some("https://tube.test/proxy/v640.jpg"));
+    assert_eq!(
+        vod.picture(100),
+        Some("https://tube.test/proxy/v320.jpg"),
+        "the smallest"
+    );
+    assert_eq!(lookup.items[1].age_restricted, Some(true));
+    let too_many = vec![keys[0].clone(); 101];
+    assert!(matches!(
+        rustpiped.feed_items(&too_many).await,
+        Err(RustpipedError::BadRequest { .. })
+    ));
+
+    let login = TwitchLogin::new("twitch".to_owned());
+    let first = rustpiped
+        .twitch_vods(&login, None)
+        .await
+        .expect("first page");
+    assert_eq!(first.items[0].id, "3002");
+    assert_eq!(first.items[0].title, "", "null title");
+    assert_eq!(first.items[0].length, Some(Duration::from_secs(3600)));
+    let next = first.next_cursor.as_deref().expect("a next page");
+    let last = rustpiped
+        .twitch_vods(&login, Some(next))
+        .await
+        .expect("last page");
+    assert_eq!(last.items[0].id, "3001");
+    assert_eq!(last.next_cursor, None);
+    let unknown = TwitchLogin::new("nobody".to_owned());
+    assert!(matches!(
+        rustpiped.twitch_vods(&unknown, None).await,
+        Err(RustpipedError::NotFound { .. })
+    ));
+    assert_eq!(
+        rustpiped
+            .twitch_vod_playlist("2001")
+            .expect("a playlist")
+            .as_str(),
+        format!("{base}/x/hls/twitch/vod/2001.m3u8")
+    );
 }

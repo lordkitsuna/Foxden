@@ -69,10 +69,22 @@ pub enum RemotePlaybackError {
 impl RemotePlaybackError {
     /// The `PlaybackInfo` error clients show.
     #[must_use]
-    pub const fn error_code(&self) -> PlaybackErrorCode {
+    pub fn error_code(&self) -> PlaybackErrorCode {
         match self {
             Self::Rustpiped(RustpipedError::RateLimited { .. }) => {
                 PlaybackErrorCode::RateLimitExceeded
+            }
+            // Refused for everyone (age-restricted), or for this server
+            // (members-only, private, another country).
+            Self::Rustpiped(RustpipedError::Unplayable {
+                reason: Some(reason),
+                ..
+            }) if matches!(
+                reason.as_str(),
+                "age_restricted" | "members_only" | "private" | "geo_blocked"
+            ) =>
+            {
+                PlaybackErrorCode::NotAllowed
             }
             _ => PlaybackErrorCode::NoCompatibleStream,
         }
@@ -441,7 +453,32 @@ mod tests {
     use reqwest::Url;
 
     use super::Playlist;
+    use super::RemotePlaybackError;
     use super::VariantLimits;
+
+    #[test]
+    fn refused_videos_are_not_allowed() {
+        use jf_model::generated::enums::PlaybackErrorCode;
+        use jf_providers::RustpipedError;
+
+        let refused = |reason: Option<&str>| {
+            RemotePlaybackError::Rustpiped(RustpipedError::Unplayable {
+                message: "no".to_owned(),
+                reason: reason.map(str::to_owned),
+            })
+            .error_code()
+        };
+        assert_eq!(
+            refused(Some("age_restricted")),
+            PlaybackErrorCode::NotAllowed
+        );
+        assert_eq!(refused(Some("members_only")), PlaybackErrorCode::NotAllowed);
+        assert_eq!(
+            refused(Some("unavailable")),
+            PlaybackErrorCode::NoCompatibleStream
+        );
+        assert_eq!(refused(None), PlaybackErrorCode::NoCompatibleStream);
+    }
 
     fn playlist() -> Playlist {
         let address = Url::parse("https://tube.example/x/hls/abc.m3u8").expect("url");
