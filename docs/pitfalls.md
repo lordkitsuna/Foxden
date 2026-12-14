@@ -225,6 +225,14 @@ migration makes a new template; older ones, and databases of test
 processes that died on this machine, are dropped the next time a
 template is made. jf-server's tests went from about 90 s to 23 s.
 
+## Backup tests need 5 GB free in the temporary folder
+
+Creating a backup refuses, as Jellyfin does, when the backup folder has
+less than 5 GB free; the tests' folders are in the system's temporary
+folder. Where that is a small tmpfs, old build output there makes
+`backup_routes` and `web_pages::dashboard_backups` fail with 500
+("Error processing request"): free space, not a code fault.
+
 ## Counting SQL statements in tests
 
 `tests/integration/common/query_counter.rs::count_queries` counts sqlx's

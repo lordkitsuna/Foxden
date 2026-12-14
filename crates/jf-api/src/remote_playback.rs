@@ -130,9 +130,11 @@ pub struct Playlist {
     address: Url,
     master: HlsMaster,
     subtitles: Vec<RemoteSubtitle>,
-    /// A live broadcast: endless, and not capped (`maxHeight` is
-    /// rustpiped's for YouTube videos).
+    /// A live broadcast: endless.
     is_live: bool,
+    /// Whether the address takes `maxHeight` (YouTube's playlists do;
+    /// Twitch's do not).
+    takes_max_height: bool,
 }
 
 impl RemotePlaylists {
@@ -233,10 +235,12 @@ pub async fn playlist(
 ) -> Result<Option<Arc<Playlist>>, RemotePlaybackError> {
     let video = video_of(item);
     let twitch_channel = twitch_live_of(item);
-    let key = match (&video, &twitch_channel) {
-        (Some(video), _) => format!("youtube:{}", video.as_str()),
-        (None, Some(channel)) => format!("twitch:{channel}"),
-        (None, None) => return Ok(None),
+    let twitch_vod = twitch_vod_of(item);
+    let key = match (&video, &twitch_channel, &twitch_vod) {
+        (Some(video), _, _) => format!("youtube:{}", video.as_str()),
+        (None, Some(channel), _) => format!("twitch:{channel}"),
+        (None, None, Some(vod)) => format!("twitch-vod:{vod}"),
+        (None, None, None) => return Ok(None),
     };
     if let Some(playlist) = state.remote_playlists.get(&key) {
         return Ok(Some(playlist));
@@ -246,10 +250,12 @@ pub async fn playlist(
         return Err(RemotePlaybackError::NoAddress);
     }
     let client = RustpipedClient::without_key(&state.rustpiped_http, &address)?;
-    let url = match (&video, twitch_channel) {
-        (Some(video), _) => client.video_playlist(video, None)?,
-        (None, Some(channel)) => twitch_live_playlist(state, &address, item, &channel).await?,
-        (None, None) => return Ok(None),
+    let is_live = twitch_channel.is_some();
+    let url = match (&video, twitch_channel, twitch_vod) {
+        (Some(video), _, _) => client.video_playlist(video, None)?,
+        (None, Some(channel), _) => twitch_live_playlist(state, &address, item, &channel).await?,
+        (None, None, Some(vod)) => client.twitch_vod_playlist(&vod)?,
+        (None, None, None) => return Ok(None),
     };
     let master = client.master_playlist(url.clone()).await?;
     if master.variants.is_empty() {
@@ -270,7 +276,8 @@ pub async fn playlist(
         address: url,
         master,
         subtitles,
-        is_live: video.is_none(),
+        is_live,
+        takes_max_height: video.is_some(),
     });
     state.remote_playlists.put(&key, Arc::clone(&playlist));
     Ok(Some(playlist))
@@ -284,6 +291,16 @@ pub fn twitch_live_of(item: &Item) -> Option<String> {
     let (_owner, rest) = rest.split_once('/')?;
     let (channel, _broadcast) = rest.strip_prefix("twitch/live/")?.split_once('/')?;
     (!channel.is_empty()).then(|| channel.to_owned())
+}
+
+/// The saved Twitch broadcast `item` is
+/// (`rustpiped://<owner>/twitch/vod/<channel>/<vod>`).
+#[must_use]
+pub fn twitch_vod_of(item: &Item) -> Option<String> {
+    let rest = item.path.as_deref()?.strip_prefix("rustpiped://")?;
+    let (_owner, rest) = rest.split_once('/')?;
+    let (_channel, vod) = rest.strip_prefix("twitch/vod/")?.split_once('/')?;
+    (!vod.is_empty() && !vod.contains('/')).then(|| vod.to_owned())
 }
 
 /// The live playlist of `channel`, by the login it has now (logins
@@ -325,7 +342,7 @@ impl Playlist {
     pub fn play_directly(&self, source: &mut MediaSource, limits: VariantLimits) {
         let variant = self.variant(limits);
         let mut address = self.address.clone();
-        if let Some(height) = variant.height.filter(|_| !self.is_live) {
+        if let Some(height) = variant.height.filter(|_| self.takes_max_height) {
             address
                 .query_pairs_mut()
                 .append_pair("maxHeight", &height.to_string());
@@ -496,6 +513,7 @@ mod tests {
             master,
             subtitles: Vec::new(),
             is_live: false,
+            takes_max_height: true,
         }
     }
 

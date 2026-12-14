@@ -6742,3 +6742,26 @@ the letter bar took three lines (one scrolling row now).
 - `PlaybackInfo` answers `NotAllowed` when rustpiped refuses a video
   for its age restriction, a membership, privacy or the country.
 - Part B (channel banner and description) was already taken in P20.9c.
+
+## P20.9h, part C: saved Twitch broadcasts
+
+- A saved broadcast is an episode keyed by its VOD id, dated by its
+  start, with its length, Twitch's 1280-wide picture and an end date
+  (`expiresAt`), after which the sync removes it; it plays rustpiped's
+  VOD playlist (`twitch_vod_of`; `maxHeight` only on YouTube's).
+- Ended live episodes are looked up through `/x/feed/items` with the
+  recheck: a saved one becomes its VOD's episode, an unsaved, missing
+  or unanswered one leaves, one rustpiped still holds as live waits for
+  a later sync.
+- A Twitch channel's saved broadcasts of the last 90 days are read once
+  (`TwitchVod::to_remote_item`, at most 10 pages of 30), on its first
+  sync or the next one for channels synced before; the series'
+  `DateLastRefreshed` marks it. A list that fails is read again next
+  time; an unknown channel is not.
+- Live episodes show Twitch's preview, not kept on disk (its address
+  changes every few minutes).
+- Tests against the fake: a broadcast going live, ending unsettled,
+  saved (its VOD playing), and ending unsaved; a new channel bringing
+  its recent VOD and not the expired or older ones, read once.
+- docs/pitfalls.md: backup tests need 5 GB free in the temporary
+  folder (they failed on a nearly full tmpfs).

@@ -34,9 +34,12 @@ use jf_providers::MAX_LOOKUP;
 use jf_providers::RemoteImageFetcher;
 use jf_providers::RemoteItem;
 use jf_providers::RemoteItemKey;
+use jf_providers::RemoteItemKind;
+use jf_providers::RemoteService;
 use jf_providers::RustpipedClient;
 use jf_providers::RustpipedError;
 use jf_providers::RustpipedKey;
+use jf_providers::TwitchLogin;
 use tokio::task::JoinSet;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
@@ -49,6 +52,7 @@ use crate::rustpiped_routes;
 use crate::subscription_items;
 use crate::subscription_items::SubscriptionInput;
 use crate::subscription_items::SubscriptionItems;
+use crate::subscription_items::TwitchChannel;
 
 /// How far back the first sync of a link reaches.
 const FIRST_SYNC_DAYS: i64 = 90;
@@ -67,6 +71,8 @@ const SAVE_CHUNK: usize = 500;
 const RECHECK_DAYS: i64 = 14;
 /// The most episodes rechecked per sync.
 const MAX_RECHECKS: usize = 500;
+/// The most pages of a Twitch channel's saved broadcasts read (30 each).
+const MAX_CATALOGUE_PAGES: usize = 10;
 
 /// Why a sync failed.
 #[derive(Debug, thiserror::Error)]
@@ -229,18 +235,6 @@ async fn sync_account(state: &AppState, address: &str, user_id: Uuid) -> Result<
         return Ok(());
     }
     let mut feed = read_feed(&client, &account, now).await?;
-    // The current form of recent episodes, after the feed's: their
-    // flags, learned since.
-    let rechecks = subscription_items::recheck_keys(&stored, now - TimeDelta::days(RECHECK_DAYS));
-    feed.items.extend(
-        look_up(
-            &client,
-            &rechecks[..rechecks.len().min(MAX_RECHECKS)],
-            user_id,
-        )
-        .await,
-    );
-    let before: HashMap<ItemId, Item> = stored.iter().map(|item| (item.id, item.clone())).collect();
     let sort = collection_routes::sort_settings(state);
     let context = BuildContext {
         data_dir: &state.environment.paths.data_dir,
@@ -255,6 +249,31 @@ async fn sync_account(state: &AppState, address: &str, user_id: Uuid) -> Result<
         .into_iter()
         .find(|scanned| scanned.item.kind == ItemKind::CollectionFolder)
         .expect("library_items makes the library's folder");
+    // New Twitch channels' older saved broadcasts, as far back as the
+    // first sync reaches for YouTube.
+    let new_twitch = subscription_items::uncatalogued_twitch(&context, user_id, &channels, &stored);
+    let catalogue =
+        read_catalogues(&client, &new_twitch, now - TimeDelta::days(FIRST_SYNC_DAYS)).await;
+    feed.items.extend(catalogue.items);
+    // The current form of recent episodes (their flags, learned since)
+    // and of ended broadcasts (saved or not), after the feed's.
+    let rechecks = subscription_items::recheck_keys(&stored, now - TimeDelta::days(RECHECK_DAYS));
+    let ended = subscription_items::ended_broadcasts(&stored, &live);
+    let mut asked = ended.clone();
+    asked.extend_from_slice(&rechecks[..rechecks.len().min(MAX_RECHECKS)]);
+    let current = look_up(&client, &asked, user_id).await;
+    // An ended broadcast rustpiped still holds as live waits for the
+    // next sync; any other answer (or none) settles it.
+    let settled: HashSet<RemoteItemKey> = ended
+        .into_iter()
+        .filter(|key| {
+            !current
+                .iter()
+                .any(|item| item.kind == RemoteItemKind::Live && item.key() == *key)
+        })
+        .collect();
+    feed.items.extend(current);
+    let before: HashMap<ItemId, Item> = stored.iter().map(|item| (item.id, item.clone())).collect();
     let mut built = SubscriptionItems::build(SubscriptionInput {
         context: &context,
         library: &folder,
@@ -264,6 +283,8 @@ async fn sync_account(state: &AppState, address: &str, user_id: Uuid) -> Result<
         feed: &feed.items,
         live: &live,
         country: &state.config.server().metadata_country_code,
+        settled: &settled,
+        catalogued: &catalogue.channels,
     });
     let pictures = state.environment.paths.metadata_dir().join("rustpiped");
     keep_pictures(&state.remote_images, &pictures, &mut built.items).await;
@@ -362,6 +383,66 @@ async fn read_feed(
         start = FeedStart::After(next);
     }
     Ok(read)
+}
+
+/// Older saved broadcasts of Twitch channels, read once per channel.
+struct Catalogues {
+    /// Their VODs since the first sync's start, as feed items.
+    items: Vec<RemoteItem>,
+    /// The channels (`twitch:<id>`) read to the end (or that rustpiped
+    /// does not know): not read again.
+    channels: HashSet<String>,
+}
+
+/// Each channel's saved broadcasts back to `since` (at most
+/// `MAX_CATALOGUE_PAGES` pages); a channel whose list fails is read
+/// again at the next sync.
+async fn read_catalogues(
+    client: &RustpipedClient,
+    channels: &[TwitchChannel],
+    since: DateTime<Utc>,
+) -> Catalogues {
+    let mut catalogues = Catalogues {
+        items: Vec::new(),
+        channels: HashSet::new(),
+    };
+    for channel in channels {
+        let login = TwitchLogin::new(channel.login.clone());
+        let mut cursor: Option<String> = None;
+        let mut read = true;
+        for _ in 0..MAX_CATALOGUE_PAGES {
+            let page = match client.twitch_vods(&login, cursor.as_deref()).await {
+                Ok(page) => page,
+                // No such channel (any longer): nothing to read.
+                Err(RustpipedError::NotFound { .. }) => break,
+                Err(error) => {
+                    tracing::warn!(channel = %channel.login, %error, "a Twitch channel's VODs cannot be read");
+                    read = false;
+                    break;
+                }
+            };
+            let mut older = false;
+            for vod in page.items {
+                if vod.created_at.is_some_and(|created| created < since) {
+                    older = true;
+                    continue;
+                }
+                catalogues.items.push(vod.to_remote_item(&channel.id));
+            }
+            cursor = page.next_cursor;
+            if older || cursor.is_none() {
+                break;
+            }
+        }
+        if read {
+            catalogues.channels.insert(format!(
+                "{}:{}",
+                RemoteService::Twitch.as_str(),
+                channel.id
+            ));
+        }
+    }
+    catalogues
 }
 
 /// The current feed form of the items `keys` name, as far as rustpiped
@@ -463,8 +544,14 @@ async fn keep_pictures(
     let mut seen = HashSet::new();
     for scanned in items.iter() {
         for image in &scanned.item.images {
+            // Live previews change every few minutes: shown, not kept.
             if image.source != ImageSource::Remote
                 || Path::new(&image.path).is_absolute()
+                || scanned
+                    .item
+                    .path
+                    .as_deref()
+                    .is_some_and(subscription_items::is_live_path)
                 || !seen.insert(image.path.clone())
             {
                 continue;

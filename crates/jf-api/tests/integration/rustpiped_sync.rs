@@ -10,6 +10,7 @@ use std::io::Cursor;
 use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::atomic::AtomicBool;
+use std::sync::atomic::AtomicUsize;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
@@ -58,6 +59,13 @@ struct Fake {
     /// Whether rustpiped has learned their flags since (one is
     /// age-restricted, the other members-only).
     flags_learned: Arc<AtomicBool>,
+    /// What rustpiped says of the ended broadcast: "live" (not settled
+    /// yet), "vod" (saved) or "ended".
+    broadcast_now: Arc<Mutex<&'static str>>,
+    /// Whether the Twitch channel lists saved broadcasts, and how often
+    /// the list was read.
+    saved_vods: Arc<AtomicBool>,
+    vod_list_reads: Arc<AtomicUsize>,
 }
 
 fn video(fake: &Fake, channel: &str, id: &str, uploaded: i64, extra: &Value) -> Value {
@@ -161,10 +169,67 @@ async fn lookup(
                 now_ms() - 2 * 86_400_000,
                 &json!({"membersOnly": learned}),
             )),
+            ["twitch", "12826", broadcast] => {
+                let kind = *fake.broadcast_now.lock().expect("broadcast");
+                let mut item = json!({
+                    "service": "twitch", "channelId": "12826", "id": broadcast, "kind": kind,
+                    "title": "Live now!", "duration": -1, "views": -1, "uploaded": -1,
+                    "discoveredAt": APRIL_2026, "startedMs": APRIL_2026, "live": kind == "live",
+                    "thumbnail": format!("{}/proxy/avatar.png", fake.address), "isShort": false
+                });
+                if kind == "vod" {
+                    item["vodId"] = json!("2001");
+                    item["duration"] = json!(7200);
+                    item["expiresAt"] = json!(now_ms() + 30 * 86_400_000);
+                    item["thumbnails"] = json!([
+                        {"url": format!("{}/proxy/vod-320.png", fake.address), "width": 320, "height": 180},
+                        {"url": format!("{}/proxy/vod-1280.png", fake.address), "width": 1280, "height": 720}
+                    ]);
+                }
+                items.push(item);
+            }
             _ => missing.push(key.to_owned()),
         }
     }
     Json(json!({"items": items, "missing": missing})).into_response()
+}
+
+/// `/x/channels/twitch/{login}/videos`: a recent VOD, an expired one
+/// and one older than the first sync reaches, on two pages.
+async fn vod_list(
+    State(fake): State<Fake>,
+    Path(login): Path<String>,
+    Query(query): Query<HashMap<String, String>>,
+) -> Response {
+    if login != "streamer" {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    fake.vod_list_reads.fetch_add(1, Ordering::SeqCst);
+    if !fake.saved_vods.load(Ordering::SeqCst) {
+        return Json(json!({"items": [], "nextCursor": null})).into_response();
+    }
+    let day = 86_400_000;
+    let vod = |id: &str, title: &str, created: i64, expires: i64| {
+        json!({"id": id, "title": title, "createdAt": created, "lengthSeconds": 3600,
+               "viewCount": 5, "thumbnail": "https://static/{width}x{height}.jpg",
+               "thumbnails": [{"url": format!("{}/proxy/{id}.png", fake.address), "width": 640, "height": 360}],
+               "expiresAt": expires, "game": "Chess"})
+    };
+    if query.contains_key("cursor") {
+        return Json(json!({
+            "items": [vod("3001", "Long ago", now_ms() - 120 * day, now_ms() + day)],
+            "nextCursor": "more"
+        }))
+        .into_response();
+    }
+    Json(json!({
+        "items": [
+            vod("3003", "Expired", now_ms() - 5 * day, now_ms() - day),
+            vod("3002", "Last week", now_ms() - 7 * day, now_ms() + 50 * day)
+        ],
+        "nextCursor": "page2"
+    }))
+    .into_response()
 }
 
 fn png() -> Vec<u8> {
@@ -236,11 +301,23 @@ async fn fake_rustpiped() -> Fake {
         history_log: Arc::new(Mutex::new(Vec::new())),
         fresh: Arc::new(AtomicBool::new(false)),
         flags_learned: Arc::new(AtomicBool::new(false)),
+        broadcast_now: Arc::new(Mutex::new("ended")),
+        saved_vods: Arc::new(AtomicBool::new(false)),
+        vod_list_reads: Arc::new(AtomicUsize::new(0)),
     };
     let app = Router::new()
         .route("/x/subscriptions", routing::get(subscriptions))
         .route("/x/feed", routing::get(feed))
         .route("/x/feed/items", routing::get(lookup))
+        .route("/x/channels/twitch/{login}/videos", routing::get(vod_list))
+        .route(
+            "/x/hls/twitch/vod/{playlist}",
+            routing::get(|| async {
+                "#EXTM3U\n\
+                 #EXT-X-STREAM-INF:BANDWIDTH=3000000,RESOLUTION=1280x720,CODECS=\"avc1.4D401F,mp4a.40.2\"\n\
+                 /x/hls/twitch/vod-720p.m3u8\n"
+            }),
+        )
         .route("/x/hls/{playlist}", routing::get(hls))
         .route(
             "/x/history",
@@ -286,7 +363,9 @@ async fn fake_rustpiped() -> Fake {
                 }
                 Json(json!({"items": [{
                     "service": "twitch", "id": "12826", "login": "streamer", "name": "Streamer",
-                    "title": "Live now!", "viewers": 12, "startedMs": APRIL_2026
+                    "title": "Live now!", "viewers": 12, "startedMs": APRIL_2026,
+                    "itemId": format!("live-{APRIL_2026}"),
+                    "thumbnails": [{"url": format!("{}/proxy/preview.png", fake.address), "width": 640, "height": 360}]
                 }]}))
             }),
         )
@@ -776,13 +855,89 @@ async fn live_broadcasts_come_and_go(pool: PgPool) {
         source["SupportsDirectPlay"], true,
         "played directly: {source}"
     );
+    assert!(
+        episodes[0]["ImageTags"]["Primary"].is_string(),
+        "the live preview: {}",
+        episodes[0]
+    );
 
+    // Ended, but rustpiped has not settled it yet: kept for now.
+    *fake.broadcast_now.lock().expect("broadcast") = "live";
     fake.live_now.store(false, Ordering::SeqCst);
     run_task(&f, &live_task).await;
-    assert!(
-        items(&f, &streamer, "Episode").await.is_empty(),
-        "ended: removed (nothing plays it yet)"
+    assert_eq!(names(&items(&f, &streamer, "Episode").await), ["Live now!"]);
+
+    // Saved: the broadcast's episode becomes its VOD's.
+    *fake.broadcast_now.lock().expect("broadcast") = "vod";
+    let sync = sync_task(&f).await;
+    run_task(&f, &sync).await;
+    let episodes = items(&f, &streamer, "Episode").await;
+    assert_eq!(names(&episodes), ["Live now!"], "the saved broadcast");
+    assert_ne!(episodes[0]["Id"], live.as_str(), "a VOD episode");
+    assert_eq!(episodes[0]["RunTimeTicks"], 7200 * 10_000_000_i64);
+    let vod = episodes[0]["Id"].as_str().expect("id").to_owned();
+    let uri = format!("/Items/{vod}/PlaybackInfo?UserId={erin}");
+    let (status, answer) = common::post(
+        &f,
+        "erin-token",
+        &uri,
+        &json!({"DeviceProfile": hls_profile()}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    let source = &json_body(&answer)["MediaSources"][0];
+    assert_eq!(
+        source["Path"],
+        format!("{}/x/hls/twitch/vod/2001.m3u8", fake.address),
+        "the VOD's playlist: {source}"
     );
+    assert_ne!(source["IsInfiniteStream"], true, "it ends");
+
+    // A broadcast Twitch did not save leaves.
+    *fake.broadcast_now.lock().expect("broadcast") = "ended";
+    fake.live_now.store(true, Ordering::SeqCst);
+    run_task(&f, &live_task).await;
+    fake.live_now.store(false, Ordering::SeqCst);
+    run_task(&f, &live_task).await;
+    let episodes = items(&f, &streamer, "Episode").await;
+    assert_eq!(episodes.len(), 1, "only the VOD: {episodes:?}");
+    assert_eq!(episodes[0]["Id"], vod.as_str());
+}
+
+#[jf_test_database::test]
+async fn a_new_twitch_channel_brings_its_recent_vods(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    let fake = fake_rustpiped().await;
+    fake.saved_vods.store(true, Ordering::SeqCst);
+    let library = link_and_sync(&f, &fake).await;
+    let series = items(&f, &library, "Series").await;
+    let streamer = series
+        .iter()
+        .find(|series| series["Name"] == "Streamer")
+        .and_then(|series| series["Id"].as_str())
+        .expect("the Twitch channel")
+        .to_owned();
+    let episodes = items(&f, &streamer, "Episode").await;
+    assert_eq!(
+        names(&episodes),
+        ["Last week"],
+        "not the expired one, nor one older than 90 days"
+    );
+    assert_eq!(episodes[0]["RunTimeTicks"], 3600 * 10_000_000_i64);
+    let reads = fake.vod_list_reads.load(Ordering::SeqCst);
+    assert_eq!(
+        reads, 2,
+        "both pages, once: the link's sync and the task's are one turn"
+    );
+
+    let task = sync_task(&f).await;
+    run_task(&f, &task).await;
+    assert_eq!(
+        fake.vod_list_reads.load(Ordering::SeqCst),
+        reads,
+        "read once per channel"
+    );
+    assert_eq!(names(&items(&f, &streamer, "Episode").await), ["Last week"]);
 }
 
 fn now_ms() -> i64 {

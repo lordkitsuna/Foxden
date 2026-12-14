@@ -138,3 +138,19 @@ and VODs in 3–4. Facts that shape our side:
   `private`, `geo_blocked`) answers `PlaybackInfo` with `NotAllowed`.
   Part B (`channelMeta`) needed nothing more: series already take the
   banner (as their Banner image) and the description.
+- 2026-12-14: P20.9h, part C (`twitchArtwork`). A saved Twitch
+  broadcast is an episode keyed by its VOD id
+  (`rustpiped://<owner>/twitch/vod/<channel>/<vod>`), so the feed's
+  `vod` item and the channel's VOD list meet in one; it plays
+  `/x/hls/twitch/vod/{vodId}.m3u8` (no `maxHeight`: only YouTube's
+  playlist takes it), and leaves when `expiresAt` passes. A live
+  episode whose broadcast has ended is looked up in `/x/feed/items`:
+  saved, it comes back as its VOD's episode (a new id: live
+  broadcasts keep no position worth carrying); `ended`, missing, or a
+  failed lookup remove it; still `live` there (rustpiped not caught up)
+  keeps it until a later sync. A Twitch channel's saved broadcasts of
+  the first sync's 90 days are read once (`/x/channels/twitch/{login}/videos`,
+  at most 10 pages), on its first sync, or on the next one for channels
+  synced before; the series' `DateLastRefreshed` records it. Live
+  episodes show Twitch's preview, served from rustpiped rather than
+  kept (its address changes every few minutes).

@@ -7,6 +7,9 @@ use chrono::DateTime;
 use chrono::Utc;
 use serde::Deserialize;
 
+use crate::RemoteItem;
+use crate::RemoteItemKind;
+use crate::RemoteService;
 use crate::RemoteThumbnail;
 use crate::wire_values;
 
@@ -38,6 +41,43 @@ pub struct TwitchVod {
     /// The category played.
     #[serde(default)]
     pub game: Option<String>,
+}
+
+impl TwitchVod {
+    /// The VOD as the feed would send it, for `channel_id`'s channel:
+    /// a `Vod` item, keyed `vod-<id>` (the feed keys a broadcast by its
+    /// start; a library keys VODs by their own id).
+    #[must_use]
+    pub fn to_remote_item(&self, channel_id: &str) -> RemoteItem {
+        let started = self.created_at;
+        RemoteItem {
+            service: RemoteService::Twitch,
+            channel_id: channel_id.to_owned(),
+            id: format!("vod-{}", self.id),
+            kind: RemoteItemKind::Vod,
+            title: self.title.clone(),
+            thumbnail: None,
+            thumbnails: self.thumbnails.clone(),
+            uploader_name: None,
+            uploader_avatar: None,
+            short_description: None,
+            duration: self.length,
+            views: None,
+            uploaded: None,
+            discovered_at: started.unwrap_or_default(),
+            scheduled_start: None,
+            live: false,
+            started,
+            viewers: None,
+            login: None,
+            game: self.game.clone(),
+            vod_id: Some(self.id.clone()),
+            expires_at: self.expires_at,
+            members_only: None,
+            age_restricted: None,
+            is_short: false,
+        }
+    }
 }
 
 /// One page of a channel's saved broadcasts, newest first.
