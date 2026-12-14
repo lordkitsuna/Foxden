@@ -190,6 +190,7 @@ mod tests {
             album: String::new(),
             image: None,
             seconds: 180.0,
+            has_lyrics: None,
         }
     }
 

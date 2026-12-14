@@ -27,6 +27,7 @@ mod media_support;
 mod multi_select;
 mod music_deck;
 mod music_group;
+mod music_lyrics;
 mod music_now_playing;
 mod music_playback;
 mod music_player;

@@ -55,6 +55,7 @@ pub struct MusicLabels {
     /// "Crossfade".
     pub crossfade: String,
     pub off: String,
+    pub lyrics: String,
 }
 
 /// The music player.

@@ -6870,3 +6870,17 @@ the letter bar took three lines (one scrolling row now).
 - jf-api depends on jf-naming now (`extensions::is_lyric`).
 - Test against the fake LRCLIB: which tracks are asked, synced and
   plain saves, and a second run asking nothing.
+
+## P22e: lyrics in jf-web's Now Playing view
+
+- jf-web `music_lyrics`: the current track's lyrics, asked for
+  (`GET Audio/{id}/Lyrics`) while the Now Playing view is open, once
+  per track and not for tracks whose `HasLyrics` is false (queue entries
+  carry it now; queues kept before stay unknown and ask). A "Lyrics"
+  chip beside shuffle and repeat, shown for tracks that have some,
+  puts the lyrics panel where the queue is. Synced lyrics (jellyfin-web's
+  rule: the first line has a start) mark the playing line, keep it in
+  the middle, and seek on click; plain lyrics are text. Lines are plain
+  DOM written once per track, with one click listener (as the queue).
+- Checked in Chromium on a scratch server: the line followed playback
+  and a seek, and the chip hid for the next track, which has none.

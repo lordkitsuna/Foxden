@@ -408,6 +408,7 @@ ListPaging
 LiveTV
 LyricDownloadersHelp
 Lyricist
+Lyrics
 ManageLibrary
 MarkPlayed
 MarkUnplayed

@@ -2068,8 +2068,8 @@ them): its remote search answers an empty list.
   - P22d2 (done). The "Download missing lyrics" task (`DownloadLyrics`, daily)
     over enabled libraries, by exact match, not asking again for a
     track LRCLIB lacked for a while.
-- P22e. jf-web: the lyrics view beside the music player, following the
-  playing line of synced lyrics.
+- P22e (done). jf-web: the lyrics view beside the music player, following
+  the playing line of synced lyrics.
 
 ## 6. Estimates (for scheduling only)
 Server: about 258K lines of non-test C# in 10.11.11; the web client is about

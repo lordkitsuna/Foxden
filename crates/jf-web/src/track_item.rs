@@ -37,6 +37,8 @@ pub struct TrackItem {
     album_primary_image_tag: Option<String>,
     #[serde(default)]
     run_time_ticks: Option<i64>,
+    #[serde(default)]
+    has_lyrics: Option<bool>,
 }
 
 impl TrackItem {
@@ -69,6 +71,7 @@ impl TrackItem {
             album: self.album.unwrap_or_default(),
             image,
             seconds,
+            has_lyrics: self.has_lyrics,
         }
     }
 }

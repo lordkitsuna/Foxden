@@ -25,6 +25,10 @@ pub struct QueueEntry {
     /// The cover's address, relative to `<base href>`.
     pub image: Option<String>,
     pub seconds: f64,
+    /// Whether it has lyrics (`HasLyrics`); unknown in queues kept
+    /// before P22e.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub has_lyrics: Option<bool>,
 }
 
 /// What happens after the last track, or after each.
@@ -241,6 +245,7 @@ mod tests {
             album: String::new(),
             image: None,
             seconds: 60.0,
+            has_lyrics: None,
         }
     }
 

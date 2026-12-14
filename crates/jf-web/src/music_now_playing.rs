@@ -11,6 +11,8 @@ use web_sys::Element;
 use web_sys::Event;
 use web_sys::wasm_bindgen::JsCast;
 
+use crate::music_lyrics;
+use crate::music_lyrics::LyricsPanel;
 use crate::music_playback::MusicPlayback;
 use crate::music_queue::QueueEntry;
 use crate::music_queue::Repeat;
@@ -21,6 +23,11 @@ pub fn NowPlayingView(music: MusicPlayback) -> impl IntoView {
     let labels = music.target.with_value(|target| target.labels.clone());
     let current = move || music.queue.with(|queue| queue.current_entry().cloned());
     let region = labels.next_up.clone();
+    let lyrics = music_lyrics::track_lyrics(music);
+    let lyrics_pressed = RwSignal::new(false);
+    let has_lyrics = move || lyrics.with(Option::is_some);
+    let showing_lyrics = Signal::derive(move || lyrics_pressed.get() && has_lyrics());
+    let lyrics_label = labels.lyrics.clone();
     view! {
         <section class="now-playing" hidden=move || !music.open.get() aria-label=region>
             <button class="music-button np-close" type="button" title=labels.close on:click=move |_| music.open.set(false)>
@@ -36,9 +43,17 @@ pub fn NowPlayingView(music: MusicPlayback) -> impl IntoView {
                         <p class="np-album">{entry.album}</p>
                     }
                 })}
-                <PlayModes music=music/>
+                <div class="np-actions">
+                    <PlayModes music=music/>
+                    <button class="np-chip" type="button" hidden=move || !has_lyrics()
+                        aria-pressed=move || if lyrics_pressed.get() { "true" } else { "false" }
+                        on:click=move |_| lyrics_pressed.update(|pressed| *pressed = !*pressed)>
+                        {lyrics_label}
+                    </button>
+                </div>
             </div>
-            <div class="np-side">
+            <LyricsPanel music=music lyrics=lyrics shown=showing_lyrics/>
+            <div class="np-side" hidden=move || showing_lyrics.get()>
                 <h3>{labels.next_up}</h3>
                 <QueueList music=music/>
                 <h3>{labels.history}</h3>
@@ -204,7 +219,7 @@ fn entry_text(entry: &QueueEntry) -> String {
 }
 
 /// The element an event happened on.
-fn event_element(event: &Event) -> Option<Element> {
+pub fn event_element(event: &Event) -> Option<Element> {
     event.target()?.dyn_into::<Element>().ok()
 }
 
@@ -216,7 +231,7 @@ fn row_at(event: &Event) -> Option<(usize, Element)> {
 }
 
 /// `text` safe inside HTML text and attribute values.
-fn escape(text: &str) -> String {
+pub fn escape(text: &str) -> String {
     let mut escaped = String::with_capacity(text.len());
     for character in text.chars() {
         match character {

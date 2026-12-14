@@ -199,6 +199,7 @@ fn music_target(caller: &Caller, user_id: &str) -> Option<MusicTarget> {
             close: label("ButtonClose"),
             crossfade: label("RsCrossfade"),
             off: label("Off"),
+            lyrics: label("Lyrics"),
         },
     })
 }
