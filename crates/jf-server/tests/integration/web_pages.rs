@@ -15,6 +15,7 @@ use axum::response::Response;
 use jf_api::AppState;
 use jf_api::ConfigStore;
 use jf_api::ServerEnvironment;
+use jf_api::SyncPlayHub;
 use jf_auth::PasswordHash;
 use jf_core::Item;
 use jf_core::ItemId;
@@ -38,6 +39,8 @@ pub(crate) struct Fixture {
     pub(crate) app: Router,
     pub(crate) config: Arc<ConfigStore>,
     pub(crate) database: Database,
+    /// The server's SyncPlay groups, for tests to look into.
+    pub(crate) sync_play: Arc<SyncPlayHub>,
     movies: ItemId,
     heat: ItemId,
     _dirs: TempDir,
@@ -151,6 +154,7 @@ pub(crate) async fn fixture(pool: PgPool) -> Fixture {
         Arc::new(ServerEnvironment::for_dir(dirs.path())),
     );
     Fixture {
+        sync_play: Arc::clone(&state.sync_play),
         app: jf_server::app(state, &site),
         config,
         database,

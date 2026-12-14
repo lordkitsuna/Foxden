@@ -2606,6 +2606,7 @@ dependencies = [
  "jf-images",
  "jf-import",
  "jf-library",
+ "jf-sync-play",
  "jf-test-database",
  "jf-test-ldap",
  "jf-test-oidc",

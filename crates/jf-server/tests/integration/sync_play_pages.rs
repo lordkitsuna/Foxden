@@ -5,7 +5,9 @@
 use axum::http::StatusCode;
 use axum::http::header;
 use axum::response::Response;
+use jf_sync_play::GroupId;
 use sqlx::PgPool;
+use uuid::Uuid;
 
 use crate::web_pages;
 use crate::web_pages::Fixture;
@@ -168,6 +170,130 @@ async fn watch_together_starts_a_group_on_the_item(pool: PgPool) {
     );
 }
 
+/// The items of the group `group` (its cookie value) in playing order,
+/// and the playing entry's index.
+fn group_queue(f: &Fixture, group: &str) -> (Vec<String>, Option<usize>) {
+    let id = GroupId::from_uuid(group.parse::<Uuid>().expect("a group id"));
+    f.sync_play.read(|groups| {
+        let queue = groups.get(id).expect("the group").queue();
+        let items = queue
+            .entries()
+            .iter()
+            .map(|entry| entry.item_id.as_uuid().simple().to_string())
+            .collect();
+        (items, queue.playing_index())
+    })
+}
+
+/// Cards' "⋯" menus, the item page and the selection bar put items into
+/// the group's queue: after the playing entry or at the end; a group
+/// with nothing playing starts them.
+#[jf_test_database::test]
+async fn items_join_the_groups_queue(pool: PgPool) {
+    let f = web_pages::fixture(pool).await;
+    let cookie = signed_in(&f).await;
+    let id = f.heat_id();
+    let queue = |mode: &str| format!("id={id}&mode={mode}&next=%2Fweb%2Ffavorites");
+
+    let outside = web_pages::send(
+        &f,
+        "POST",
+        "/web/items/queue",
+        Some(&cookie),
+        Some(&queue("add")),
+    )
+    .await;
+    assert_eq!(
+        web_pages::location(&outside),
+        "/web/syncplay",
+        "no group to queue in"
+    );
+
+    let created = web_pages::send(
+        &f,
+        "POST",
+        "/web/syncplay/new",
+        Some(&cookie),
+        Some("name=Film+night"),
+    )
+    .await;
+    let group = group_cookie(&created);
+    let in_group = format!("{cookie}; jf-syncplay={group}");
+    let item = web_pages::page_text(&f, &in_group, &format!("/web/item/{id}")).await;
+    assert!(
+        item.contains("id=\"item-queue-menu\""),
+        "the item page's menu: {item}"
+    );
+    assert!(item.contains("id=\"item-menu\""), "the cards' menu: {item}");
+
+    let started = web_pages::send(
+        &f,
+        "POST",
+        "/web/items/queue",
+        Some(&in_group),
+        Some(&queue("add")),
+    )
+    .await;
+    assert_eq!(started.status(), StatusCode::SEE_OTHER);
+    assert_eq!(
+        web_pages::location(&started),
+        "/web/favorites",
+        "back to the page"
+    );
+    assert_eq!(
+        group_queue(&f, &group),
+        (vec![id.clone()], Some(0)),
+        "an idle group starts it"
+    );
+
+    web_pages::send(
+        &f,
+        "POST",
+        "/web/items/queue",
+        Some(&in_group),
+        Some(&queue("add")),
+    )
+    .await;
+    web_pages::send(
+        &f,
+        "POST",
+        "/web/items/queue",
+        Some(&in_group),
+        Some(&queue("next")),
+    )
+    .await;
+    let (items, playing) = group_queue(&f, &group);
+    assert_eq!(
+        (items.len(), playing),
+        (3, Some(0)),
+        "queued behind the playing entry"
+    );
+
+    let bad = web_pages::send(
+        &f,
+        "POST",
+        "/web/items/queue",
+        Some(&in_group),
+        Some(&queue("now")),
+    )
+    .await;
+    assert_eq!(bad.status(), StatusCode::BAD_REQUEST);
+    let folder = f.movies_id();
+    let nothing = web_pages::send(
+        &f,
+        "POST",
+        "/web/items/queue",
+        Some(&in_group),
+        Some(&format!("id={folder}&mode=add")),
+    )
+    .await;
+    assert_eq!(
+        nothing.status(),
+        StatusCode::BAD_REQUEST,
+        "a library is no queue"
+    );
+}
+
 /// An album offers "Listen together": the group gets its tracks, and the
 /// music player is on every page of the group's.
 #[jf_test_database::test]
@@ -181,7 +307,11 @@ async fn listen_together_starts_a_group_on_an_album(pool: PgPool) {
         .to_string();
     let item = web_pages::page_text(&f, &cookie, &format!("/web/item/{id}")).await;
     assert!(item.contains("Listen together"), "{item}");
-    assert!(!item.contains("Watch together"), "{item}");
+    assert_eq!(
+        item.matches("Watch together").count(),
+        1,
+        "only the cards' shared menu has it: {item}"
+    );
 
     let together = web_pages::send(
         &f,

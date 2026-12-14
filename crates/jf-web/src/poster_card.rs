@@ -10,6 +10,7 @@ use crate::card_picture::CardPicture;
 use crate::card_picture::Loading;
 use crate::item_image;
 use crate::item_link;
+use crate::item_menu::ItemMenuButton;
 use crate::spoiler_protection::SpoilerProtection;
 use crate::translations::Translations;
 
@@ -35,15 +36,19 @@ pub fn PosterCard(
     let name = item.name.clone().unwrap_or_default();
     let id = item.id.to_string();
     let year = subtitle.or_else(|| item.production_year.map(|year| year.to_string()));
+    // A link cannot hold buttons: the menu button sits beside it.
     view! {
-        <a class=class href=href data-id=id>
-            <div class="image" style=format!("--aspect:{aspect:.4};background-color:{placeholder}")>
-                {image.map(|image| view! { <CardPicture image=image size=card_picture::POSTER loading=Loading::Lazy/> })}
-                {marks}
-            </div>
-            <span class="name">{name}</span>
-            {year.map(|year| view! { <span class="year">{year}</span> })}
-        </a>
+        <div class="card-frame">
+            <a class=class href=href data-id=id>
+                <div class="image" style=format!("--aspect:{aspect:.4};background-color:{placeholder}")>
+                    {image.map(|image| view! { <CardPicture image=image size=card_picture::POSTER loading=Loading::Lazy/> })}
+                    {marks}
+                </div>
+                <span class="name">{name}</span>
+                {year.map(|year| view! { <span class="year">{year}</span> })}
+            </a>
+            <ItemMenuButton item=item/>
+        </div>
     }
 }
 

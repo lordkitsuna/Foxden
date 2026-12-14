@@ -47,6 +47,7 @@ jf-test-oidc = { path = "../jf-test-oidc" }
 example-notifier = { path = "../../examples/notifier" }
 rustls = { workspace = true }
 jf-auth = { path = "../jf-auth" }
+jf-sync-play = { path = "../jf-sync-play" }
 serde_json = { workspace = true }
 uuid = { workspace = true }
 image = { workspace = true }

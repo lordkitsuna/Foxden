@@ -1,4 +1,5 @@
 //! `ItemActions`: the buttons under an item's name: play (or resume),
+//! watch together (in a SyncPlay group, with a menu queueing it there),
 //! played and favourite. The marks are small POST forms
 //! (`user_data_change`), so they work without script; the page script
 //! sends them in place (`data-in-place`).
@@ -10,6 +11,7 @@ use leptos::prelude::*;
 
 use crate::icon::Icon;
 use crate::icon::IconName;
+use crate::item_menu::InGroup;
 use crate::track_list::QueueMenu;
 use crate::translations::Translations;
 
@@ -159,7 +161,25 @@ pub fn ItemActions(state: ActionState) -> impl IntoView {
             </form>
         }
     });
-    view! { <div class="actions">{play} {together} {music} {played} {favorite}</div> }
+    // In a group, a video can also join its queue (the menu works
+    // without script: the item is known here).
+    let group_queue = (state.together && InGroup::current().0).then(|| {
+        let next = format!("/web/item/{}", state.id);
+        view! {
+            <button class="round-button" type="button" popovertarget="item-queue-menu" title=text.get("ButtonMore") aria-label=text.get("ButtonMore")>
+                <Icon name=IconName::More/>
+            </button>
+            <div class="menu card-menu" id="item-queue-menu" popover="auto">
+                <form method="post" action="web/items/queue" data-in-place="">
+                    <input type="hidden" name="id" value=state.id.clone()/>
+                    <input type="hidden" name="next" value=next/>
+                    <button class="menu-item" type="submit" name="mode" value="next">{text.get("PlayNext")}</button>
+                    <button class="menu-item" type="submit" name="mode" value="add">{text.get("AddToPlayQueue")}</button>
+                </form>
+            </div>
+        }
+    });
+    view! { <div class="actions">{play} {together} {group_queue} {music} {played} {favorite}</div> }
 }
 
 /// A round toggle that posts the opposite of `on` to `action`, then

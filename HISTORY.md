@@ -6485,3 +6485,16 @@ these files were put there by hand. The series resolver now takes
 episodes only from season folders, at any depth. Videos elsewhere in a
 series folder are counted and logged as a warning per series, naming
 the fix (a `Season NN` folder).
+
+## Queueing in a SyncPlay group from cards, item pages and selections
+
+Videos could only replace a group's queue ("Watch together"); only
+music could be added. Cards outside the home rows had no menu at all.
+Every poster and wide card now has a "⋯" button opening one shared menu
+(`item_menu`), which navigation.js points at the card's item. It offers
+"Play next" and "Add to play queue" inside a group, "Watch together"
+outside one, and the played and favourite marks. Item pages in a group
+get a menu with the two queue actions, and the selection bar gets them
+for several items. All post to `/web/items/queue`. Series and seasons go
+in as their episodes. A group with nothing playing starts the items, as
+jellyfin-web plays what is queued when nothing plays.

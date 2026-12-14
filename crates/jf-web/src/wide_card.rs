@@ -12,6 +12,7 @@ use crate::card_picture;
 use crate::card_picture::CardPicture;
 use crate::card_picture::Loading;
 use crate::item_image;
+use crate::item_menu::ItemMenuButton;
 use crate::item_name;
 use crate::item_name::ParentInfo;
 use crate::spoiler_protection::SpoilerProtection;
@@ -36,7 +37,10 @@ pub fn WideCard(
     #[prop(optional)] art: CardArt,
     #[prop(optional)] menu_next: Option<&'static str>,
 ) -> impl IntoView {
-    let menu = menu_next.map(|next| view! { <CardMenu item=item.clone() next=next/> });
+    let menu = match menu_next {
+        Some(next) => view! { <CardMenu item=item.clone() next=next/> }.into_any(),
+        None => view! { <ItemMenuButton item=item.clone()/> }.into_any(),
+    };
     let href = format!("web/item/{}", item.id);
     let own = (art == CardArt::Own)
         .then(|| item_image::own_primary(&item))
@@ -70,9 +74,6 @@ pub fn WideCard(
             {subtitle.map(|text| view! { <span class="year">{text}</span> })}
         </a>
     };
-    match menu {
-        // A link cannot hold buttons: the menu sits beside it.
-        Some(menu) => view! { <div class="card-frame">{card} {menu}</div> }.into_any(),
-        None => card.into_any(),
-    }
+    // A link cannot hold buttons: the menu sits beside it.
+    view! { <div class="card-frame">{card} {menu}</div> }
 }

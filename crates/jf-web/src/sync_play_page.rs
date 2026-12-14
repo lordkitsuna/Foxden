@@ -19,6 +19,7 @@ use chrono::DateTime;
 use chrono::TimeDelta;
 use chrono::Utc;
 use jf_model::generated::enums::BaseItemKind;
+use jf_model::generated::enums::GroupStateType;
 use jf_model::generated::enums::MediaType;
 use jf_model::generated::objects::BaseItemDto;
 use jf_model::generated::objects::BaseItemDtoQueryResult;
@@ -51,6 +52,9 @@ const COOKIE_SECONDS: u32 = 86_400;
 
 /// The most of an artist's songs a group listens to (as its page's "Play").
 const ARTIST_SONGS: u32 = 300;
+
+/// The most items one "add to play queue" takes (a selection's).
+const QUEUE_ITEMS_LIMIT: usize = 200;
 
 /// Why the page shows a message.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -479,6 +483,68 @@ pub async fn watch_together(
         .post_ignoring_answer(&caller, "/SyncPlay/SetNewQueue", &body)
         .await?;
     Ok(in_group(&caller, &group_id, &format!("item/{id}")))
+}
+
+/// `POST /web/items/queue` (`id` repeated, `mode` `next` or `add`,
+/// `next`): the items (series and seasons as their episodes) into the
+/// browser's group's queue, after its playing entry or at the end; then
+/// back to `next`. A group with nothing playing starts them instead, as
+/// jellyfin-web plays what is queued when nothing plays.
+pub async fn queue_items(
+    State(state): State<WebState>,
+    caller: Caller,
+    headers: HeaderMap,
+    body: String,
+) -> Result<Response, PageError> {
+    if user_data_change::is_cross_site(&headers) {
+        return Ok(StatusCode::FORBIDDEN.into_response());
+    }
+    let form = PostedForm::parse(&body);
+    let mode = match form.value("mode") {
+        Some("next") => "QueueNext",
+        Some("add") => "Queue",
+        _ => return Ok(StatusCode::BAD_REQUEST.into_response()),
+    };
+    let ids: Vec<&str> = form.values("id").collect();
+    if ids.is_empty()
+        || ids.len() > QUEUE_ITEMS_LIMIT
+        || !ids.iter().all(|id| user_data_change::is_item_id(id))
+    {
+        return Ok(StatusCode::BAD_REQUEST.into_response());
+    }
+    let Some(group_id) = caller.sync_play_group().map(str::to_owned) else {
+        return Ok(Redirect::to(&caller.base().web("syncplay")).into_response());
+    };
+    let mut queue = Vec::new();
+    for id in ids {
+        let item: BaseItemDto = state.api.get(&caller, &format!("/Items/{id}")).await?;
+        queue.extend(queue_of(&state.api, &caller, &item).await?);
+    }
+    if queue.is_empty() {
+        return Ok(StatusCode::BAD_REQUEST.into_response());
+    }
+    let group: GroupInfoDto = state
+        .api
+        .get(&caller, &format!("/SyncPlay/{group_id}"))
+        .await?;
+    if group.state == GroupStateType::Idle {
+        let body = NewQueue {
+            playing_queue: queue,
+            playing_item_position: 0,
+            start_position_ticks: 0,
+        };
+        state
+            .api
+            .post_ignoring_answer(&caller, "/SyncPlay/SetNewQueue", &body)
+            .await?;
+    } else {
+        let body = serde_json::json!({ "ItemIds": queue, "Mode": mode });
+        state
+            .api
+            .post_ignoring_answer(&caller, "/SyncPlay/Queue", &body)
+            .await?;
+    }
+    Ok(Redirect::to(&caller.base().return_to(form.value("next"))).into_response())
 }
 
 /// The items `item` stands for, in order: videos, or tracks (an album's,

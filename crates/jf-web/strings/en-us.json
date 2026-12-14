@@ -620,6 +620,7 @@
  "RsQuickConnectAlreadyApproved": "That code was approved already; the app is signed in.",
  "RsRange": "Range: {0}.",
  "RsRemoveFromContinueWatching": "Remove from Continue Watching",
+ "RsRemoveFromFavorites": "Remove from favorites",
  "RsRemoveSecret": "Remove the saved secret",
  "RsRustpipedAddress": "rustpiped address",
  "RsRustpipedAddressHelp": "The address of a rustpiped instance, such as https://tube.example.org. Users link their own rustpiped accounts in their settings. Leave empty to turn linking off.",

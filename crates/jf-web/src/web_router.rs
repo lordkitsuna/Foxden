@@ -470,6 +470,10 @@ fn user_data_routes() -> Router<WebState> {
             routing::post(user_data_change::set_played_many),
         )
         .route(
+            &format!("{ROOT}/items/queue"),
+            routing::post(sync_play_page::queue_items),
+        )
+        .route(
             &format!("{ROOT}/item/{{id}}/hidden"),
             routing::post(user_data_change::set_hidden),
         )

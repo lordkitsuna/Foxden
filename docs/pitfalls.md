@@ -2054,6 +2054,14 @@ SQL were never affected.
   `navigation.js` copies the nonce onto the hydration script of a page
   it swaps in. There is no `form-action`: the OIDC sign-in form posts
   on to the identity provider.
+- Cards share one "⋯" menu (`item_menu`, in the shell): each card's
+  button carries `data-menu-*` (its id, played and favourite states,
+  whether the group can play it) and navigation.js points the menu's
+  forms at it before it opens. The popover anchors itself to the button
+  that opened it. The buttons stay hidden until the script runs
+  (`:root[data-script]`), since the forms have no action before that.
+  A form in a menu in the shell must close the menu itself when sent in
+  place: the swap only replaces `<main>`.
 - The service worker empties its page cache whenever the sign-in page
   opens (sign-out, or a revoked or expired token sending the browser
   there), as cached pages carry the token their islands use.

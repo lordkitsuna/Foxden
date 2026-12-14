@@ -1,11 +1,13 @@
 //! `SelectionBar`: the "Select" button and the bar of a selection of
 //! cards (`MultiSelect`): the count, "Select all", "Mark played", "Mark
-//! unplayed" and a close button. The marks post the selected ids to
-//! `/web/items/played` in place, returning to `next`. Hidden until the
-//! selection starts (without script there is none).
+//! unplayed", in a SyncPlay group "Play next" and "Add to play queue",
+//! and a close button. The buttons post the selected ids in place (to
+//! `/web/items/played`, or `/web/items/queue`), returning to `next`.
+//! Hidden until the selection starts (without script there is none).
 
 use leptos::prelude::*;
 
+use crate::item_menu::InGroup;
 use crate::multi_select::MultiSelect;
 use crate::translations::Translations;
 
@@ -26,6 +28,10 @@ pub fn SelectionBar(next: String) -> impl IntoView {
             <button class="button secondary" type="button" data-select-all="">{text.get("SelectAll")}</button>
             <button class="button" type="submit" name="value" value="true">{text.get("MarkPlayed")}</button>
             <button class="button" type="submit" name="value" value="false">{text.get("MarkUnplayed")}</button>
+            {InGroup::current().0.then(|| view! {
+                <button class="button" type="submit" formaction="web/items/queue" name="mode" value="next">{text.get("PlayNext")}</button>
+                <button class="button" type="submit" formaction="web/items/queue" name="mode" value="add">{text.get("AddToPlayQueue")}</button>
+            })}
             <MultiSelect/>
         </form>
     }

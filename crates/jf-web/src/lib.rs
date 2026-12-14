@@ -134,6 +134,8 @@ mod item_image;
 #[cfg(feature = "ssr")]
 mod item_link;
 #[cfg(feature = "ssr")]
+mod item_menu;
+#[cfg(feature = "ssr")]
 mod item_name;
 #[cfg(feature = "ssr")]
 mod item_page;

@@ -8,6 +8,8 @@
 // server reports a change of the user's data. Also registers the service
 // worker. Everything degrades to plain links without it.
 (() => {
+  // Controls that need this script show once it runs.
+  document.documentElement.dataset.script = "";
   const base = new URL(document.baseURI);
   const webRoot = new URL("web/", base);
   let navigation = 0;
@@ -252,6 +254,8 @@
       go(url.href);
     } else if (form.hasAttribute("data-in-place")) {
       event.preventDefault();
+      // A menu in the shell (a card's) stays while the page is swapped.
+      form.closest(":popover-open")?.hidePopover();
       // A form making something to share (a guest link) copies the new
       // address the returned page lists.
       const known = new Set([...document.querySelectorAll("[data-copy]")].map((button) => button.dataset.copy));
@@ -296,6 +300,33 @@
   document.addEventListener("click", (event) => {
     const button = event.target.closest?.("button[data-copy]");
     if (button) copyFrom(button);
+  });
+
+  // A card's "⋯" button (`data-menu-id`) points the page's one item
+  // menu at its item before the menu opens: the forms' actions and
+  // fields, the marks' labels, and the entries only videos have.
+  document.addEventListener("click", (event) => {
+    const opener = event.target.closest?.("[data-menu-id]");
+    const menu = opener && document.getElementById(opener.getAttribute("popovertarget"));
+    if (!menu) return;
+    const id = opener.dataset.menuId;
+    const next = location.pathname.slice(base.pathname.length - 1) + location.search;
+    const marks = { "data-menu-played": opener.dataset.menuPlayed, "data-menu-favorite": opener.dataset.menuFavorite };
+    for (const form of menu.querySelectorAll("form")) {
+      if (form.dataset.menuAction) form.setAttribute("action", form.dataset.menuAction.replace("{id}", id));
+      form.hidden = form.hasAttribute("data-menu-video") && !opener.hasAttribute("data-menu-video");
+      for (const field of form.querySelectorAll("[data-menu-field]")) {
+        if (field.dataset.menuField === "id") field.value = id;
+        if (field.dataset.menuField === "next") field.value = next;
+      }
+      for (const [marker, state] of Object.entries(marks)) {
+        if (!form.hasAttribute(marker)) continue;
+        const on = state === "true";
+        form.querySelector('[data-menu-field="value"]').value = on ? "false" : "true";
+        const submit = form.querySelector("button");
+        submit.textContent = on ? submit.dataset.labelOn : submit.dataset.labelOff;
+      }
+    }
   });
 
   // Keys for every page (P15.11c): `?` lists the shortcuts, the

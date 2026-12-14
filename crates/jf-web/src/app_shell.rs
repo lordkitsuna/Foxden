@@ -8,6 +8,7 @@ use leptos::prelude::*;
 use crate::asset;
 use crate::icon::Icon;
 use crate::icon::IconName;
+use crate::item_menu::ItemMenu;
 use crate::key_help::KeyHelp;
 use crate::music_player::MusicPlayer;
 use crate::shell_data::Section;
@@ -52,6 +53,7 @@ pub fn AppShell(shell: ShellData, children: Children) -> impl IntoView {
         <div id="sync-play-bar">{sync_play.map(|target| view! { <SyncPlayBar target=target/> })}</div>
         <div id="music-bar">{music.map(|target| view! { <MusicPlayer target=target/> })}</div>
         <KeyHelp/>
+        <ItemMenu/>
     }
 }
 

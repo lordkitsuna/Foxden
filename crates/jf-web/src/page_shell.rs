@@ -17,6 +17,7 @@ use leptos::prelude::*;
 
 use crate::asset;
 use crate::caller::Caller;
+use crate::item_menu::InGroup;
 use crate::page_nonce::PageNonce;
 use crate::spoiler_protection::SpoilerProtection;
 
@@ -59,6 +60,7 @@ pub fn render<V: IntoView + 'static>(page: Page<'_>, body: impl FnOnce() -> V) -
     let html = owner.with(|| {
         provide_context(page.caller.translations());
         provide_context(page.spoilers);
+        provide_context(InGroup(page.caller.sync_play_group().is_some()));
         provide_context(PageNonce::placeholder());
         document(page, body()).to_html()
     });
