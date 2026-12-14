@@ -24,7 +24,7 @@ use crate::resolve::ResolvedSeries;
 use crate::walk::FolderTree;
 
 /// For each series (child of `library`): the series, its seasons, its
-/// episodes (children of their season, else of the series) and extras.
+/// episodes (children of their season) and extras.
 #[must_use]
 pub fn series_items(
     context: &BuildContext<'_>,
@@ -59,11 +59,7 @@ pub fn series_items(
         }
         let mut episodes = Vec::new();
         for episode in &series.episodes {
-            let parent = episode
-                .season
-                .as_ref()
-                .and_then(|season| seasons.get(season))
-                .unwrap_or(&scanned);
+            let parent = seasons.get(&episode.season).unwrap_or(&scanned);
             episodes.push(episode_item(context, tree, episode, series_id, parent));
         }
         let extras = extra_items::extra_items(context, tree, &series.extras, series_id);

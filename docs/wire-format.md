@@ -1038,8 +1038,11 @@ is `userId` or the caller; an API key or an unknown user means no user
   `isMissing`, `startItemId`, `adjacentTo` (the item and its neighbours;
   an unknown id gives the first item), `sortBy=Random`, paging;
   `TotalRecordCount` counts before paging.
-- Not yet: episodes outside any season folder are not reachable through
-  seasons (Jellyfin creates virtual seasons for them).
+- Videos outside season folders (loose in a series folder, or in a
+  folder there that is no season) are not scanned at all, where Jellyfin
+  makes virtual seasons for them (user decision 2026-12-13: Sonarr always
+  uses season folders, so they were put there by hand). The scan logs a
+  warning naming the series.
 
 ## Next up and upcoming (`/Shows/NextUp`, `/Shows/Upcoming`)
 

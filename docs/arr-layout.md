@@ -67,6 +67,8 @@ Used only when no NFO exists; an NFO always wins.
   number is the ending episode); the rest is the episode title. Else a
   daily `YYYY-MM-DD` (also `.`/space separated) air date.
 - Season folder: `Season NN` (separators optional) or `Specials` → 0.
+  Episodes must be in one (at any depth): videos elsewhere in a series
+  folder are skipped, with a warning in the log.
 - Series folder, movie folder and movie file: `Title (YYYY)`; the title is
   only approximate (colon replacement).
 - Provider ID tags in any of these names: `{tvdb-…}`, `{tmdb-…}`,

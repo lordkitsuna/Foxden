@@ -134,11 +134,7 @@ async fn sonarr_episodes_and_extras() {
     );
     let first = episode(series, "S01E01 Dulcinea.mkv");
     assert_eq!(first.name, "Dulcinea", "title");
-    assert_eq!(
-        first.season,
-        Some(folder.join("Season 01")),
-        "season folder"
-    );
+    assert_eq!(first.season, folder.join("Season 01"), "season folder");
     assert!(first.nfo.is_some(), "episode NFO");
     let extras: Vec<(String, ExtraType)> = series
         .extras
@@ -160,10 +156,8 @@ async fn daily_and_unnumbered_episodes() {
     let (_dir, _root, found) = shows(&[
         "Daily Show/Season 2013/Daily Show 2013-10-30 Guest.mkv",
         "Daily Show/Season 2013/Clip.mkv",
-        "Flat/S02E05 Title.mkv",
-        "Flat/Episode Five.mkv",
-        "Flat/Bonus/S01E09 Nested.mkv",
-        "Dated/Dated 2020-01-02 Day.mkv",
+        "Numbered/Season 01/S02E05 Title.mkv",
+        "Numbered/Season 01/Episode Five.mkv",
     ])
     .await;
     let daily = &found[0];
@@ -183,35 +177,32 @@ async fn daily_and_unnumbered_episodes() {
         Some(2013),
         "from the folder"
     );
-    let dated = episode(&found[1], "Dated 2020-01-02 Day.mkv");
+    let numbered_show = &found[1];
     assert_eq!(
-        dated.parent_index_number,
-        Some(1),
-        "dated, no season folder: season 1"
-    );
-    let flat = &found[2];
-    assert!(flat.seasons.is_empty(), "no season folders");
-    assert_eq!(
-        numbers(flat),
+        numbers(numbered_show),
         [
-            numbered("S01E09 Nested.mkv", Some(1), Some(9), None),
-            numbered("Episode Five.mkv", None, None, None),
+            numbered("Episode Five.mkv", Some(1), None, None),
             numbered("S02E05 Title.mkv", Some(2), Some(5), None),
         ],
-        "file numbers; nothing to assume without numbers"
+        "the file's season wins over the folder's; else the folder's"
     );
     assert_eq!(
-        episode(flat, "Episode Five.mkv").name,
+        episode(numbered_show, "Episode Five.mkv").name,
         "Episode Five",
         "stem as name"
     );
 }
 
+/// Videos outside season folders are no episodes: loose in the series
+/// folder or in a folder that is no season (Jellyfin would make virtual
+/// seasons for them).
 #[tokio::test]
 async fn folders_that_are_not_seasons() {
     let (_dir, _root, found) = shows(&[
         "Show/S01E01 Pilot/S01E01 Pilot.mkv",
         "Show/Season 01/Part A/S01E02 Two.mkv",
+        "Show/S01E03 Loose.mkv",
+        "Show/Episode Four.mkv",
         "Show/trailer.mkv",
         "Loose.mkv",
     ])
@@ -226,16 +217,13 @@ async fn folders_that_are_not_seasons() {
     assert_eq!(seasons, [Some(1)], "an episode-named folder is no season");
     let nested = episode(show, "S01E02 Two.mkv");
     assert!(
-        nested
-            .season
-            .as_ref()
-            .is_some_and(|season| season.ends_with("Season 01")),
+        nested.season.ends_with("Season 01"),
         "nested episodes keep their season"
     );
     assert_eq!(
         show.episodes.len(),
-        2,
-        "the trailer is an extra: {:?}",
+        1,
+        "only the season folder's; the trailer is an extra: {:?}",
         show.episodes
     );
     assert_eq!(show.extras.len(), 1, "trailer");
@@ -247,7 +235,7 @@ async fn folders_that_are_not_seasons() {
 async fn resolve_given_video_in_extras_folder_and_extras_series_folder() {
     let (_dir, _root, found) = shows(&[
         "All My Children/Season 01/Extras/All My Children S01E01 - Behind The Scenes.mkv",
-        "Extras/Extras S01E01.mkv",
+        "Extras/Season 01/Extras S01E01.mkv",
     ])
     .await;
     assert!(

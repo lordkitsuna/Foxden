@@ -3,12 +3,15 @@
 //! `EpisodeResolver` find them, for the *arr layout (ADR 0003).
 //!
 //! Every folder at the top is a series. A folder in a series folder is a
-//! season when its name is a season name (`Season 01`, `Specials`); other
-//! folders there (Jellyfin makes them nameless seasons, or nothing when
-//! named like an episode) are searched as plain folders. Every video below
-//! a series that is not an extra is an episode, nested folders included.
+//! season when its name is a season name (`Season 01`, `Specials`). Every
+//! video below a season folder that is not an extra is an episode, nested
+//! folders included. Videos anywhere else in a series folder (loose in it,
+//! or in a folder that is no season) are skipped, where Jellyfin makes
+//! virtual seasons for them: Sonarr always uses season folders, so these
+//! are files put there by hand, and skipping them (logged) asks for them
+//! to be moved rather than showing a series with unreachable episodes.
 //! Files at the top of the media folder belong to no series and are
-//! skipped (Sonarr never puts files there).
+//! skipped too.
 
 use std::path::Path;
 
@@ -57,9 +60,10 @@ fn series(tree: &FolderTree, folder: &Path, season_zero_name: &str) -> ResolvedS
         episodes: Vec::new(),
         extras: folder_files::folder_extras(tree, folder),
     };
+    let mut skipped = 0_usize;
     for entry in tree.resolvable(folder) {
         if !entry.is_directory {
-            push_episode(tree, folder, entry, None, &mut resolved);
+            skipped += usize::from(is_episode_file(&entry.name()));
             continue;
         }
         let name = entry.name();
@@ -79,10 +83,17 @@ fn series(tree: &FolderTree, folder: &Path, season_zero_name: &str) -> ResolvedS
                     path: &entry.path,
                     number,
                 };
-                collect_episodes(tree, &entry.path, Some(season), &mut resolved);
+                collect_episodes(tree, &entry.path, season, &mut resolved);
             }
-            None => collect_episodes(tree, &entry.path, None, &mut resolved),
+            None => skipped += videos_below(tree, &entry.path),
         }
+    }
+    if skipped > 0 {
+        tracing::warn!(
+            series = %folder.display(),
+            files = skipped,
+            "videos outside season folders skipped; move them into a Season NN folder"
+        );
     }
     resolved
         .episodes
@@ -106,11 +117,29 @@ fn season_name(number: i32, season_zero_name: &str) -> String {
     }
 }
 
+/// Whether a file named `name` would be an episode: a video, no extra.
+fn is_episode_file(name: &str) -> bool {
+    extensions::is_video(name) && extras::file_extra_type(name).is_none()
+}
+
+/// The episode files in `folder` and below (that are skipped).
+fn videos_below(tree: &FolderTree, folder: &Path) -> usize {
+    let mut count = 0;
+    for entry in tree.resolvable(folder) {
+        if entry.is_directory {
+            count += videos_below(tree, &entry.path);
+        } else {
+            count += usize::from(is_episode_file(&entry.name()));
+        }
+    }
+    count
+}
+
 /// The episodes in `folder` and below.
 fn collect_episodes(
     tree: &FolderTree,
     folder: &Path,
-    season: Option<SeasonFolder<'_>>,
+    season: SeasonFolder<'_>,
     series: &mut ResolvedSeries,
 ) {
     for entry in tree.resolvable(folder) {
@@ -126,18 +155,18 @@ fn push_episode(
     tree: &FolderTree,
     folder: &Path,
     entry: &ScannedEntry,
-    season: Option<SeasonFolder<'_>>,
+    season: SeasonFolder<'_>,
     series: &mut ResolvedSeries,
 ) {
     let name = entry.name();
-    if !extensions::is_video(&name) || extras::file_extra_type(&name).is_some() {
+    if !is_episode_file(&name) {
         return;
     }
     let stem = extensions::stem(&name);
     let parsed = EpisodeFileName::from_stem(stem);
     let mut episode = ResolvedEpisode {
         path: entry.path.clone(),
-        season: season.map(|season| season.path.to_path_buf()),
+        season: season.path.to_path_buf(),
         name: parsed
             .as_ref()
             .and_then(|parsed| parsed.title.clone())
@@ -162,12 +191,7 @@ fn push_episode(
         None => {}
     }
     if episode.parent_index_number.is_none() {
-        episode.parent_index_number = match season {
-            Some(season) => Some(season.number),
-            // EpisodeResolver: no season folder but numbered → season 1.
-            None if episode.index_number.is_some() || episode.premiere_date.is_some() => Some(1),
-            None => None,
-        };
+        episode.parent_index_number = Some(season.number);
     }
     series.episodes.push(episode);
 }

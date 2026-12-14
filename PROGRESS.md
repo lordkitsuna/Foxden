@@ -39,9 +39,8 @@ grouping and TV/music cutoff). P8.2d serves `/UserViews` and grouping
 options (`jf_api::user_views_routes`; grouped and preset views need
 `UserView` items, not yet). P8.2 is done.
 P8.3a serves a series' seasons and episodes (`jf_api::tv_shows_routes`,
-`episode_order`: specials within seasons, aired order); episodes outside
-season folders are not yet reachable through seasons (no virtual
-seasons). P8.3b serves next up and upcoming (`jf_api::next_up_routes`;
+`episode_order`: specials within seasons, aired order); videos outside
+season folders are not scanned (no virtual seasons, by choice). P8.3b serves next up and upcoming (`jf_api::next_up_routes`;
 next up runs per-series queries, to batch in P8.x). P8.3 is done.
 P8.4a keeps by-name items (genres, music genres, studios, people,
 by-name artists) after each full scan (`scan::refresh_by_name_items`).

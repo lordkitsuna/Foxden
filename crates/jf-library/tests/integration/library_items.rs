@@ -265,11 +265,14 @@ async fn episodes() {
         ],
         "ancestors"
     );
-    let bonus = built.find(ItemKind::Episode, "Bonus");
+    let episodes = built
+        .items
+        .iter()
+        .filter(|item| item.item.kind == ItemKind::Episode)
+        .count();
     assert_eq!(
-        (parent(&bonus.item), bonus.item.links.season_id),
-        (Some(series.item.id), None),
-        "seasonless"
+        episodes, 1,
+        "the video outside a season folder is no episode"
     );
 }
 

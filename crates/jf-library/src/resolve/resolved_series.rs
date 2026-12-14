@@ -26,7 +26,7 @@ pub struct ResolvedSeason {
 pub struct ResolvedEpisode {
     pub path: PathBuf,
     /// The season folder it is in, at any depth.
-    pub season: Option<PathBuf>,
+    pub season: PathBuf,
     /// The title after the numbering, else the file stem.
     pub name: String,
     pub parent_index_number: Option<i32>,

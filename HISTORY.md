@@ -6474,3 +6474,14 @@ sent in place (`data-in-place`), keeping the bar and the docked player.
 Each link has a Copy button, and a new link is copied at once
 (`data-copy-new`, navigation.js). The copy uses the Clipboard API, or a
 selected text field when the page is plain http.
+
+## Videos outside season folders are skipped
+
+A series whose episodes sat loose in its folder showed them in counts
+and Next Up, but under no season, so the series page could not list
+them. Jellyfin makes virtual seasons for such files. The user chose
+instead to skip them (2026-12-13): Sonarr always uses season folders, so
+these files were put there by hand. The series resolver now takes
+episodes only from season folders, at any depth. Videos elsewhere in a
+series folder are counted and logged as a warning per series, naming
+the fix (a `Season NN` folder).
