@@ -1006,9 +1006,9 @@ User-reported web client fixes and requests from testing follow
 between plan steps. The latest: members of a SyncPlay group watch in a
 room (`/web/syncplay/room/{id}`: the player at a theatre size, the
 group and its guest links beside it, the live queue below).
-Next: stats for nerds (the server fills `SessionInfo.TranscodingInfo`;
-an overlay in our player as jellyfin-web's playerstats), the room for
-guests too, then P20.9h (rustpiped's shipped parts, older Twitch
+Guests watch in the room too, and the player has "Playback Info"
+(stats for nerds; sessions carry `TranscodingInfo`).
+Next: P20.9h (rustpiped's shipped parts, older Twitch
 broadcasts for the recent window), and Phase 22 (lyrics, last).
 Waiting: P20.9h (rustpiped's planned parts), P20.7 (a client of ours
 polling full lists), P20.9c2 (a user wanting Shorts or upcoming

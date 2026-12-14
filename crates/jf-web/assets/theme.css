@@ -547,6 +547,8 @@ body:has(.player-frame.theatre.osd-idle) .sync-play-bar:has(.sync-play-notice:em
 .room-queue-text > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .room-queue-actions { display: flex; flex: none; }
 .room-queue-actions .icon-button:disabled { opacity: 0.3; cursor: default; }
+/* A guest reads the queue: no changing it. */
+.room-queue-actions[hidden], .room-queue-head .icon-button[hidden] { display: none; }
 .room-arrow { font-size: 1.1rem; line-height: 1; }
 /* The room shows the group itself: the bar only for its notices. */
 body:has(.room) .sync-play-bar:has(.sync-play-notice:empty) { display: none; }

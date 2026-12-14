@@ -34,6 +34,7 @@ use crate::sync_play_page::GuestLinks;
 use crate::sync_play_room::RoomLabels;
 use crate::sync_play_room::RoomTarget;
 use crate::sync_play_room::SyncPlayRoom;
+use crate::translations::Translations;
 use crate::user_data_change;
 use crate::video_player::VideoPlayer;
 use crate::web_state::WebState;
@@ -78,29 +79,15 @@ pub async fn show(
         .await
         .ok();
     let text = caller.translations();
-    let label = |key: &'static str| text.get(key).to_owned();
     let room = RoomTarget {
         api: BrowserApi::new(caller.authorization()),
         user_id: shell.user_id.clone(),
         group_name: group.group_name.clone(),
+        editable: true,
+        leave_action: "web/syncplay/leave".to_owned(),
         members: group.participants.clone(),
         icons: asset::ICONS.href(),
-        labels: RoomLabels {
-            title: label("ButtonSyncPlay"),
-            leave: label("LabelSyncPlayLeaveGroup"),
-            members: label("RsSyncPlayWatching"),
-            queue: label("RsSyncPlayQueue"),
-            empty: label("RsSyncPlayQueueEmpty"),
-            play: label("Play"),
-            remove: label("ButtonRemove"),
-            up: label("Up"),
-            down: label("Down"),
-            shuffle: label("Shuffle"),
-            repeat: label("Repeat"),
-            repeat_all: label("RepeatAll"),
-            repeat_one: label("RepeatOne"),
-            minutes: label("RsMinutes"),
-        },
+        labels: room_labels(text),
     };
     let origin = sync_play_page::origin(&caller);
     let back = format!("syncplay/room/{id}");
@@ -129,4 +116,25 @@ pub async fn show(
         spoilers,
     };
     Ok(page_shell::render(page, body))
+}
+
+/// The room's words in `text`'s language.
+pub fn room_labels(text: Translations) -> RoomLabels {
+    let label = |key: &'static str| text.get(key).to_owned();
+    RoomLabels {
+        title: label("ButtonSyncPlay"),
+        leave: label("LabelSyncPlayLeaveGroup"),
+        members: label("RsSyncPlayWatching"),
+        queue: label("RsSyncPlayQueue"),
+        empty: label("RsSyncPlayQueueEmpty"),
+        play: label("Play"),
+        remove: label("ButtonRemove"),
+        up: label("Up"),
+        down: label("Down"),
+        shuffle: label("Shuffle"),
+        repeat: label("Repeat"),
+        repeat_all: label("RepeatAll"),
+        repeat_one: label("RepeatOne"),
+        minutes: label("RsMinutes"),
+    }
 }

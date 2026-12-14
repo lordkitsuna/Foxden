@@ -35,6 +35,12 @@ pub struct RoomTarget {
     pub user_id: String,
     /// The group's name, at the top of the side bar.
     pub group_name: String,
+    /// Whether the queue can be changed here (not by guests, whom the
+    /// server lets only play, pause and seek).
+    pub editable: bool,
+    /// Where Leave posts (`web/syncplay/leave`, a guest's
+    /// `web/guest/leave`).
+    pub leave_action: String,
     /// The members when the page was made, until the bar says more.
     pub members: Vec<String>,
     /// The icon sprite's address.
@@ -204,10 +210,12 @@ fn rows(
     rows
 }
 
-/// The room's live parts; `children` (the guest links) go below the
-/// group and its members.
+/// The room's live parts; `children` (the guest links, none for a
+/// guest) go below the group and its members.
 #[island]
 pub fn SyncPlayRoom(target: RoomTarget, children: Children) -> impl IntoView {
+    let editable = target.editable;
+    let leave_action = target.leave_action.clone();
     let target = StoredValue::new(target);
     let update = RwSignal::new(None::<QueueUpdate>);
     let known = RwSignal::new(HashMap::<String, RoomItem>::new());
@@ -277,7 +285,7 @@ pub fn SyncPlayRoom(target: RoomTarget, children: Children) -> impl IntoView {
                         class="room-queue-play"
                         type="button"
                         title=labels.play.clone()
-                        disabled=playing
+                        disabled={playing || !editable}
                         on:click=move |_| sync_play_link::request(GroupRequest::SetEntry(play_entry.clone()))
                     >
                         <span class="room-queue-thumb">{picture}{icon("play")}</span>
@@ -286,7 +294,7 @@ pub fn SyncPlayRoom(target: RoomTarget, children: Children) -> impl IntoView {
                             <span class="muted">{detail}</span>
                         </span>
                     </button>
-                    <span class="room-queue-actions">
+                    <span class="room-queue-actions" hidden=!editable>
                         <button
                             class="icon-button"
                             type="button"
@@ -361,6 +369,7 @@ pub fn SyncPlayRoom(target: RoomTarget, children: Children) -> impl IntoView {
                 <button
                     class="icon-button"
                     type="button"
+                    hidden=!editable
                     title=labels.shuffle.clone()
                     aria-label=labels.shuffle.clone()
                     aria-pressed=move || shuffled().to_string()
@@ -371,6 +380,7 @@ pub fn SyncPlayRoom(target: RoomTarget, children: Children) -> impl IntoView {
                 <button
                     class="icon-button"
                     type="button"
+                    hidden=!editable
                     title=repeat_label.clone()
                     aria-label=repeat_label
                     aria-pressed=move || (repeat() != Repeat::Off).to_string()
@@ -388,7 +398,7 @@ pub fn SyncPlayRoom(target: RoomTarget, children: Children) -> impl IntoView {
                     " "
                     <strong>{target.with_value(|target| target.group_name.clone())}</strong>
                 </p>
-                <form method="post" action="web/syncplay/leave">
+                <form method="post" action=leave_action>
                     <button class="button secondary" type="submit">{labels.leave}</button>
                 </form>
             </section>

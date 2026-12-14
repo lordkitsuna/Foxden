@@ -24,6 +24,7 @@ use serde::Serialize;
 use crate::api_client::ApiFailure;
 use crate::app_shell::GuestShell;
 use crate::asset;
+use crate::browser_api::BrowserApi;
 use crate::caller;
 use crate::caller::Caller;
 use crate::page_error::PageError;
@@ -35,6 +36,9 @@ use crate::posted_form::PostedForm;
 use crate::shell_data::ShellData;
 use crate::spoiler_protection::SpoilerProtection;
 use crate::sync_play_bar::SYNC_PLAY_COOKIE;
+use crate::sync_play_room::RoomTarget;
+use crate::sync_play_room::SyncPlayRoom;
+use crate::sync_play_room_page;
 use crate::user_data_change;
 use crate::video_player::VideoPlayer;
 use crate::web_state::WebState;
@@ -240,14 +244,15 @@ pub async fn watch(State(state): State<WebState>, caller: Caller) -> Result<Resp
     Ok(page_shell::render(page, body))
 }
 
-/// `GET /web/guest/item/{id}`: a video of the queue with its player,
-/// which follows the group; tracks play in the music bar instead.
+/// `GET /web/guest/item/{id}`: a video of the queue in the group's room
+/// (its player following the group, the members, the queue to read);
+/// tracks play in the music bar instead.
 pub async fn item(
     State(state): State<WebState>,
     Path(id): Path<String>,
     caller: Caller,
 ) -> Result<Response, PageError> {
-    let (Some(_), Some(token)) = (guest_group(&caller), caller.token()) else {
+    let (Some(group_id), Some(token)) = (guest_group(&caller), caller.token()) else {
         return Ok(to_farewell(&caller));
     };
     if !user_data_change::is_item_id(&id) {
@@ -265,14 +270,37 @@ pub async fn item(
         return Ok(Redirect::to(&caller.base().web("guest/watch")).into_response());
     }
     let target = playback_target::load_guest(&state.api, &caller, &item, token).await?;
+    let group = match state
+        .api
+        .get::<GroupInfoDto>(&caller, &format!("/SyncPlay/{group_id}"))
+        .await
+    {
+        Ok(group) => group,
+        Err(ApiFailure::Unauthorized | ApiFailure::Status(StatusCode::NOT_FOUND)) => {
+            return Ok(to_farewell(&caller));
+        }
+        Err(failure) => return Err(failure.into()),
+    };
+    let room = RoomTarget {
+        api: BrowserApi::new(caller.authorization()),
+        user_id: String::new(),
+        group_name: group.group_name,
+        editable: false,
+        leave_action: "web/guest/leave".to_owned(),
+        members: group.participants,
+        icons: asset::ICONS.href(),
+        labels: sync_play_room_page::room_labels(caller.translations()),
+    };
     let shell = ShellData::guest(&caller);
     let title = target.title.clone();
-    let heading = title.clone();
     let body = move || {
         view! {
             <GuestShell shell=shell>
-                <h1 class="page-title">{heading}</h1>
-                <div class="player-wrap" id="player"><VideoPlayer target=target/></div>
+                <div class="room">
+                    <div class="player-wrap" id="player"><VideoPlayer target=target/></div>
+                    // A guest has no links to share.
+                    <SyncPlayRoom target=room>""</SyncPlayRoom>
+                </div>
             </GuestShell>
         }
     };

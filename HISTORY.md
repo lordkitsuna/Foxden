@@ -6700,3 +6700,13 @@ audio channels and rate). It refreshes every second and asks
 playback answer's sources and streams now carry the fields it reads.
 Checked in Chromium on a direct play and on a native GPU transcode
 forced by the quality menu.
+
+## The SyncPlay room for guests
+
+Guests let in by a link watched on a bare player page. Their item page
+(`/web/guest/item/{id}`) is now the room too: the player at a theatre
+size, the group's name, members and Leave (to the guest farewell)
+beside it, and the queue below, to read only (`RoomTarget.editable`;
+the server lets a guest play, pause and seek at most). Checked in
+Chromium: a guest joining through a link lands in the room with the
+member's queue and both names listed.

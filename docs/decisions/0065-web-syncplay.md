@@ -98,4 +98,6 @@ plays, moves and removes entries and sets shuffle and repeat, with the
 SyncPlay requests the music bar already sends. The guest link forms
 there replace only their part of the page (`data-part`), so the playing
 video is not touched. A desktop app's mpv still fills the window, as it
-draws over it. Guests keep their own page for now.
+draws over it. Guests watch in the same room on their item page
+(`/web/guest/item/{id}`), with the queue to read only (the server lets
+them play, pause and seek at most) and Leave to the guest farewell.
