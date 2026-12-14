@@ -69,6 +69,7 @@ use crate::library_update_routes::LIBRARY_UPDATE_ROUTES;
 use crate::live_tv_routes::LIVE_TV_ROUTES;
 use crate::live_tv_setup_routes::LIVE_TV_SETUP_ROUTES;
 use crate::localization_routes::LOCALIZATION_ROUTES;
+use crate::lyrics_routes::LYRICS_ROUTES;
 use crate::media_info_routes::MEDIA_INFO_ROUTES;
 use crate::media_segments_routes::MEDIA_SEGMENTS_ROUTES;
 use crate::movies_routes::MOVIES_ROUTES;
@@ -169,6 +170,7 @@ pub const ROUTE_TABLES: &[&[ApiRoute]] = &[
     SUBTITLE_ROUTES,
     SUBTITLE_ADMIN_ROUTES,
     SUBTITLE_EDIT_ROUTES,
+    LYRICS_ROUTES,
     IMAGE_ROUTES,
     REMOTE_IMAGE_ROUTES,
     ITEM_IMAGE_EDIT_ROUTES,

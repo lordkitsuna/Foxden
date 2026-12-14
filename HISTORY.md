@@ -6800,3 +6800,20 @@ the letter bar took three lines (one scrolling row now).
   MP3 muxer writes `lyrics` as a TXXX frame, not USLT). Tests: tag
   lyrics saved once and not reprobed, a lyrics file preferred (nothing
   written), `has_lyrics` following the stored streams.
+
+## P22b: reading lyrics
+
+- jf-core `Lyrics` (`lyrics.rs`, `lrc_lyrics.rs`): Jellyfin's
+  `LrcLyricParser` over LrcParser 2025.623.0 (start times anywhere in a
+  line, several meaning one line each, stable sort by time, `<m:ss.xx>`
+  word tags read into time tags only for lines with one start time, cues
+  per non-blank part in UTF-16 positions, the last ending at the next
+  line), falling back to `TxtLyricParser` (every line trimmed, untimed).
+  LrcParser's rules were read from its source (karaoke-dev/LrcParser,
+  default branch; the tag itself not checked).
+- `GET /Audio/{itemId}/Lyrics` (`jf_api::lyrics_routes`): the first lyrics
+  stream whose file parses; a file gone since the scan is skipped (404,
+  where Jellyfin answers 500).
+- Tests: parser cases (sorting, repeats, metadata lines, word cues,
+  UTF-16 positions, fallbacks); the route with synced lyrics and cues,
+  plain lyrics without `Start`, 404s, `HasLyrics` on tracks only.

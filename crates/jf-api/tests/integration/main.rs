@@ -36,6 +36,7 @@ mod latest_routes;
 mod library_routes;
 mod linked_items;
 mod live_tv_routes;
+mod lyrics_routes;
 mod media_file_routes;
 mod media_info_routes;
 mod media_segments_routes;

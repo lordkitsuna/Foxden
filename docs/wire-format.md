@@ -2456,6 +2456,21 @@ down, thumbnail count, interval in ms, bandwidth); sheets `0.jpg`,
   A locked track is skipped.
 - `HasLyrics`: on every `Audio` item, `true` or `false`, whatever the
   `Fields` (`DtoService`); absent on other kinds.
+- `GET /Audio/{itemId}/Lyrics` (any user): 404 unless the user sees a
+  track of that id and one of its lyrics files parses (a file gone since
+  the scan is skipped; Jellyfin answers 500). The file is read as UTF-8
+  (a BOM dropped). `Metadata` is always `{}`. `.lrc`/`.elrc` read as
+  LRC (LrcParser 2025.623.0): `[m:ss.xx]` or `[m:ss.xxx]` tags anywhere
+  in a line are its start times (one line each, sorted by time, stable);
+  untimed lines (`[ar:...]` and other metadata) are dropped and
+  `[offset:]` is ignored; `Start` in ticks. A line with one start time
+  reads its `<m:ss.xx>` word tags: `Cues` hold each non-blank part
+  (`Position`/`EndPosition` in UTF-16 units of `Text`, the last ending at
+  the next line's `Start`, or with no `End` on the last line); a timed
+  line without word tags has `"Cues": []`. A file with no timed line (or
+  minutes past `int`) is read as text: every line trimmed (blank ones
+  kept), no `Start`, no `Cues` (jellyfin-web treats lyrics as synced
+  when the first line has `Start`).
 
 ## Library operations (`LibraryController`)
 
