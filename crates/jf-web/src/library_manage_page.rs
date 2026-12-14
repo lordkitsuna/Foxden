@@ -31,6 +31,7 @@ use crate::dashboard_nav::DashboardPage;
 use crate::dashboard_page;
 use crate::folder_browser::FolderBrowser;
 use crate::folder_browser::FolderListing;
+use crate::folder_browser::FolderTarget;
 use crate::libraries_page;
 use crate::page_error::PageError;
 use crate::page_shell;
@@ -190,7 +191,7 @@ pub async fn show(
                             <button class="button" type="submit" formmethod="post" formaction=format!("web/dashboard/libraries/folder/add?name={name}")>{text.get("Add")}</button>
                         </div>
                     </form>
-                    <FolderBrowser listing=listing link_to=format!("web/dashboard/libraries/manage?name={name}")/>
+                    <FolderBrowser listing=listing to=FolderTarget::Link(format!("web/dashboard/libraries/manage?name={name}"))/>
                     {options_form}
                 </DashboardFrame>
             </AppShell>

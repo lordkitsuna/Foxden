@@ -26,6 +26,7 @@ use crate::dashboard_nav::DashboardPage;
 use crate::dashboard_page;
 use crate::folder_browser::FolderBrowser;
 use crate::folder_browser::FolderListing;
+use crate::folder_browser::FolderTarget;
 use crate::page_error::PageError;
 use crate::page_shell;
 use crate::page_shell::Hydration;
@@ -272,10 +273,28 @@ pub struct AddQuery {
     pub content_type: String,
     #[serde(default)]
     pub path: String,
+    /// A folder clicked in the folder browser: shown in place of `path`.
+    #[serde(default)]
+    pub browse: String,
 }
 
+impl AddQuery {
+    /// The folder to show.
+    pub fn folder(&self) -> &str {
+        if self.browse.is_empty() {
+            &self.path
+        } else {
+            &self.browse
+        }
+    }
+}
+
+/// The add form's id: the folder browser's buttons submit it.
+const ADD_FORM: &str = "library-add";
+
 /// The add form (content type, name, folder) and the folder browser at
-/// the folder typed; it browses with GET and posts to `action`.
+/// the folder typed; it browses with GET (a folder clicked submits the
+/// form, keeping what was typed) and posts to `action`.
 pub fn add_library_form(
     query: &AddQuery,
     listing: FolderListing,
@@ -289,13 +308,8 @@ pub fn add_library_form(
             view! { <option value=content_type.value selected=selected>{text.get(content_type.label)}</option> }
         })
         .collect_view();
-    let link_to = format!(
-        "{action}?name={}&type={}",
-        encoded(&query.name),
-        encoded(&query.content_type)
-    );
     view! {
-        <form class="settings-form config-form" method="get" action=action>
+        <form class="settings-form config-form" id=ADD_FORM method="get" action=action>
             <label class="settings-field">
                 {text.get("LabelContentType")}
                 <select name="type">{types}</select>
@@ -313,7 +327,7 @@ pub fn add_library_form(
                 <button class="button" type="submit" formmethod="post">{text.get("ButtonOk")}</button>
             </div>
         </form>
-        <FolderBrowser listing=listing link_to=link_to/>
+        <FolderBrowser listing=listing to=FolderTarget::Form(ADD_FORM)/>
     }
 }
 
@@ -325,7 +339,7 @@ pub async fn show_add(
     caller: Caller,
 ) -> Result<Response, PageError> {
     let shell = dashboard_page::admin_shell(&state.api, &caller).await?;
-    let listing = FolderListing::load(&state.api, &caller, &query.path).await?;
+    let listing = FolderListing::load(&state.api, &caller, query.folder()).await?;
     let text = caller.translations();
     let title = text.get("ButtonAddMediaLibrary");
     let spoilers = shell.spoilers;
@@ -356,7 +370,7 @@ pub async fn add(
     body: String,
 ) -> Result<Response, PageError> {
     let form = PostedForm::parse(&body);
-    if form.text("name").is_none() || form.text("path").is_none() {
+    if library_name(&form).is_none() {
         return Ok(StatusCode::BAD_REQUEST.into_response());
     }
     act(
@@ -368,14 +382,29 @@ pub async fn add(
     .await
 }
 
-/// Creates the library the add form posted (its name and folder are
-/// there) and scans it.
+/// The name of the library the add form posted: the one typed, else its
+/// folder's (`/mnt/Anime`: "Anime"); `None` without a folder.
+pub fn library_name(form: &PostedForm) -> Option<String> {
+    let path = form.text("path")?;
+    if let Some(name) = form.text("name") {
+        return Some(name);
+    }
+    let folder = path
+        .trim_end_matches(['/', '\\'])
+        .rsplit(['/', '\\'])
+        .next()
+        .filter(|folder| !folder.is_empty())?;
+    Some(folder.to_owned())
+}
+
+/// Creates the library the add form posted (a folder, and a name or the
+/// folder's) and scans it.
 pub async fn create_library(
     api: &ApiClient,
     caller: &Caller,
     form: &PostedForm,
 ) -> Result<(), ApiFailure> {
-    let name = form.text("name").unwrap_or_default();
+    let name = library_name(form).unwrap_or_default();
     let path = form.text("path").unwrap_or_default();
     let content_type = form
         .value("type")
@@ -406,5 +435,24 @@ mod tests {
         );
         assert_eq!(content_type_label(None), "Other");
         assert_eq!(encoded("Kids & Family"), "Kids+%26+Family");
+    }
+
+    #[test]
+    fn a_library_without_a_name_takes_its_folders() {
+        let name = |body: &str| library_name(&PostedForm::parse(body));
+        assert_eq!(
+            name("name=&type=&path=%2Fmnt%2FAnime").as_deref(),
+            Some("Anime")
+        );
+        assert_eq!(
+            name("name=&path=%2Fmnt%2FAnime%2F").as_deref(),
+            Some("Anime")
+        );
+        assert_eq!(
+            name("name=Shows&path=%2Fmnt%2FTV").as_deref(),
+            Some("Shows")
+        );
+        assert_eq!(name("name=Shows&path="), None, "no folder");
+        assert_eq!(name("name=&path=%2F"), None, "the root has no name");
     }
 }

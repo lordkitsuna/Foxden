@@ -35,6 +35,7 @@ use crate::page_shell;
 use crate::page_shell::Hydration;
 use crate::page_shell::Page;
 use crate::posted_form::PostedForm;
+use crate::rich_text::RichText;
 use crate::server_settings_page;
 use crate::spoiler_protection::SpoilerProtection;
 use crate::translations::Translations;
@@ -204,7 +205,7 @@ impl StepContent {
             Step::Library => {
                 let (libraries, listing) = futures_util::join!(
                     api.get::<Vec<VirtualFolderInfo>>(caller, "/Library/VirtualFolders"),
-                    FolderListing::load(api, caller, &query.path),
+                    FolderListing::load(api, caller, query.folder()),
                 );
                 Self::Library {
                     libraries: libraries?,
@@ -387,7 +388,7 @@ fn remote_form(action: String, text: Translations) -> AnyView {
 /// The last step.
 fn finish_form(action: String, text: Translations) -> AnyView {
     view! {
-        <p>{text.get("WizardCompleted")}</p>
+        <p><RichText text=text.get("WizardCompleted")/></p>
         <form method="post" action=action>
             <button class="button" type="submit">{text.get("LabelFinish")}</button>
         </form>
@@ -451,7 +452,7 @@ async fn apply(
                 .await?;
         }
         Step::Library => {
-            if form.text("name").is_some() && form.text("path").is_some() {
+            if libraries_page::library_name(form).is_some() {
                 libraries_page::create_library(api, caller, form).await?;
             }
             return Ok("wizard/library".to_owned());

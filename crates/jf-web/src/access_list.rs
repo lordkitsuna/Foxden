@@ -9,6 +9,7 @@ use serde_json::Value;
 
 use crate::config_form::Choice;
 use crate::posted_form::PostedForm;
+use crate::rich_text::RichText;
 use crate::translations::Translations;
 
 /// One fieldset.
@@ -65,7 +66,7 @@ pub fn AccessFieldset(list: AccessList, policy: Value) -> impl IntoView {
                 {text.get(list.all_label)}
             </label>
             {boxes}
-            <p class="settings-hint">{text.get(list.help)}</p>
+            <p class="settings-hint"><RichText text=text.get(list.help)/></p>
         </fieldset>
     }
 }

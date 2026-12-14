@@ -701,8 +701,9 @@ fieldset.access legend { padding: 0 6px; font-weight: 600; }
 .folder-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; }
 .folder-browser { max-width: 640px; margin: 8px 0 24px; padding: 10px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg-raised); }
 .folder-browser ul { list-style: none; margin: 0; padding: 0; max-height: 320px; overflow-y: auto; columns: 2; }
-.folder-browser li a { display: block; padding: 3px 6px; border-radius: 6px; }
-.folder-browser li a:hover { background: var(--bg-hover); }
+.folder-browser li a, .folder-link { display: block; padding: 3px 6px; border-radius: 6px; }
+.folder-link { width: 100%; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.folder-browser li a:hover, .folder-link:hover { background: var(--bg-hover); }
 .login.wizard { width: min(560px, 92vw); }
 .login.wizard form { display: flex; flex-direction: column; gap: 14px; }
 .login.wizard select { padding: 10px 12px; border-radius: 8px; border: 1px solid var(--line); background: #0f1219; color: var(--fg); font: inherit; }

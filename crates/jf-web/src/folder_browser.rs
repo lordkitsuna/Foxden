@@ -63,26 +63,45 @@ fn parent_of(path: &str) -> Option<String> {
     })
 }
 
-/// The listing; each folder links to `link_to` with `path=` added.
+/// Where a folder clicked goes.
+#[derive(Debug, Clone)]
+pub enum FolderTarget {
+    /// This address with `path=` added.
+    Link(String),
+    /// Submits the form with this id, with `browse=` the folder: what
+    /// was typed in the form stays.
+    Form(&'static str),
+}
+
+/// The listing; each folder goes to `to`.
 #[component]
-pub fn FolderBrowser(listing: FolderListing, link_to: String) -> impl IntoView {
+pub fn FolderBrowser(listing: FolderListing, to: FolderTarget) -> impl IntoView {
     let text = expect_context::<Translations>();
-    let href = move |path: &str| {
-        let encoded: String = form_urlencoded::byte_serialize(path.as_bytes()).collect();
-        format!("{link_to}&path={encoded}")
+    let entry = move |path: &str, name: String| {
+        match &to {
+        FolderTarget::Link(link_to) => {
+            let encoded: String = form_urlencoded::byte_serialize(path.as_bytes()).collect();
+            let href = format!("{link_to}&path={encoded}");
+            view! { <li><a href=href>{name}</a></li> }.into_any()
+        }
+        FolderTarget::Form(form) => view! {
+            <li><button class="folder-link" type="submit" form=*form name="browse" value=path.to_owned()>{name}</button></li>
+        }
+        .into_any(),
+    }
     };
     let parent = listing
         .parent
         .as_deref()
-        .map(|parent| view! { <li><a href=href(parent)>".."</a></li> });
+        .map(|parent| entry(parent, "..".to_owned()));
     let folders = listing
         .folders
         .iter()
-        .map(|folder| view! { <li><a href=href(&folder.path)>{folder.name.clone()}</a></li> })
+        .map(|folder| entry(&folder.path, folder.name.clone()))
         .collect_view();
     view! {
         <div class="folder-browser">
-            <p class="settings-hint">{text.get("HeaderSelectPath")}" "<code>{listing.path.clone()}</code></p>
+            <p class="settings-hint">{text.get("HeaderSelectPath")}" "<code>{listing.path}</code></p>
             <ul>{parent}{folders}</ul>
         </div>
     }

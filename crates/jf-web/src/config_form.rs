@@ -8,6 +8,7 @@ use leptos::prelude::*;
 use serde_json::Value;
 
 use crate::posted_form::PostedForm;
+use crate::rich_text::RichText;
 use crate::translations::Translations;
 
 /// How a field is edited.
@@ -123,7 +124,7 @@ pub fn fields_view(
 fn render_field(field: ConfigField, stored: Option<&Value>, text: Translations) -> AnyView {
     let help = field
         .help
-        .map(|help| view! { <span class="settings-hint">{text.get(help)}</span> });
+        .map(|help| view! { <span class="settings-hint"><RichText text=text.get(help)/></span> });
     let label = text.get(field.label);
     let key = field.key;
     match field.kind {

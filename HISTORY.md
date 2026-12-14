@@ -6538,3 +6538,22 @@ transfers. jf-placebo-sys counts the errors libplacebo logs
 (`error_count`, exposed as `PlaceboStage::logged_errors`), and the render
 and encode test helpers assert none were logged. With the fix reverted,
 the encode tests fail.
+
+## Fix: translation markup and the add-library form
+
+Two reports from trying the test build. jellyfin-web's translations carry
+a little markup ("click <b>Finish</b>") that jellyfin-web inserts as HTML.
+We showed it as text on the wizard's last step and in the Base URL help.
+`RichText` shows bold, italic, code and line breaks and keeps any other
+tag as text, so a translation cannot add elements to a page. It is used
+for the wizard's closing text and for the help lines of config forms and
+access lists.
+
+Adding a library without pressing Enter after typing its name posted an
+empty name and got a bare 400. The folder browser's links were built
+from the page's address, so browsing dropped what had been typed (Enter
+only worked because it put the name into the address). On the add form
+(dashboard and wizard) each folder is now a submit button of the form
+itself (`browse=`), keeping the name and type. A blank name takes the
+folder's name ("/mnt/Anime" gives "Anime"); only a missing folder is
+refused.
