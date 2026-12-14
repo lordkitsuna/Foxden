@@ -2065,7 +2065,7 @@ them): its remote search answers an empty list.
   opt-in per music library (ADR 0067).
   - P22d1 (done). The LRCLIB client, the opt-in library option (with
     jf-web's library page), search, preview and download.
-  - P22d2. The "Download missing lyrics" task (`DownloadLyrics`, daily)
+  - P22d2 (done). The "Download missing lyrics" task (`DownloadLyrics`, daily)
     over enabled libraries, by exact match, not asking again for a
     track LRCLIB lacked for a while.
 - P22e. jf-web: the lyrics view beside the music player, following the

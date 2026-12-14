@@ -2496,6 +2496,15 @@ down, thumbnail count, interval in ms, bandwidth); sheets `0.jpg`,
   `[]`. `POST /Audio/{itemId}/RemoteSearch/Lyrics/{lyricId}` saves and
   answers the parsed lyrics (no metadata), 404 for an unknown id or
   text; `GET /Providers/Lyrics/{lyricId}` answers them without saving.
+- "Download missing lyrics" (`LyricScheduledTask`, key `DownloadLyrics`,
+  Library, every 24 hours) looks up each track without a `Lyric`
+  stream, in libraries that enabled LRCLIB, with LRCLIB's exact match
+  (`/api/get` with title, first artist (else first album artist), album
+  and length in seconds; tracks lacking one are not looked up) and saves
+  the synced lyrics, else the plain ones. Ours, not Jellyfin's: a track
+  LRCLIB had nothing for (or refused with a 4xx) is left for 30 days
+  (`lyrics_misses`), a track whose lyrics were deleted is left alone,
+  and a run fails at once when LRCLIB cannot be reached.
 - `/Libraries/AvailableOptions` lists `LyricFetchers`
   `[{"Name": "LrcLib Lyrics", "DefaultEnabled": false}]` for types with
   `Audio` (music, and no content type); library options default to

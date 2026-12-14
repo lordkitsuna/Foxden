@@ -2310,6 +2310,7 @@ dependencies = [
  "jf-library",
  "jf-media",
  "jf-model",
+ "jf-naming",
  "jf-probe",
  "jf-providers",
  "jf-sync-play",

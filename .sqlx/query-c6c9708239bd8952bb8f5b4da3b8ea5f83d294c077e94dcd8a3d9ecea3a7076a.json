@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT i.id FROM items i\n             WHERE i.top_parent_id = $1 AND i.kind = 'Audio'\n               AND NOT i.is_virtual AND i.extra_type IS NULL\n               AND NOT EXISTS (SELECT 1 FROM media_streams m\n                               WHERE m.item_id = i.id AND m.stream_type = 'Lyric')\n               AND NOT EXISTS (SELECT 1 FROM lyrics_misses l\n                               WHERE l.item_id = i.id AND l.missed_at >= $2)\n             ORDER BY i.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "c6c9708239bd8952bb8f5b4da3b8ea5f83d294c077e94dcd8a3d9ecea3a7076a"
+}

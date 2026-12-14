@@ -63,6 +63,7 @@ use crate::event_hub::EventHub;
 use crate::file_cleanup_task::FileCleanupTask;
 use crate::library_change_notifier::LibraryChangeNotifier;
 use crate::library_scan_task::LibraryScanTask;
+use crate::lyric_scheduled_task::LyricScheduledTask;
 use crate::media_segment_extraction_task::MediaSegmentExtractionTask;
 use crate::picture_queue::PictureQueue;
 use crate::refresh_progress_notifier::RefreshProgressNotifier;
@@ -441,6 +442,7 @@ fn scheduled_tasks(environment: &ServerEnvironment) -> Arc<TaskManager> {
             Box::new(TrickplayImagesTask),
             Box::new(ChapterImagesTask),
             Box::new(TrickplayMoveTask),
+            Box::new(LyricScheduledTask),
             Box::new(RustpipedSyncTask::full()),
             Box::new(RustpipedSyncTask::live()),
         ],

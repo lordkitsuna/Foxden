@@ -17,6 +17,7 @@ use crate::ItemRepository;
 use crate::LearnedLimitRepository;
 use crate::LibraryRepository;
 use crate::LinkedChildRepository;
+use crate::LyricsMissRepository;
 use crate::MediaSegmentRepository;
 use crate::PlaybackDecisionRepository;
 use crate::PlaylistAccessRepository;
@@ -244,6 +245,12 @@ impl Database {
     #[must_use]
     pub const fn playback_decisions(&self) -> PlaybackDecisionRepository<'_> {
         PlaybackDecisionRepository::new(&self.pool)
+    }
+
+    /// Tracks still without lyrics, and lyrics lookups that missed.
+    #[must_use]
+    pub const fn lyrics_misses(&self) -> LyricsMissRepository<'_> {
+        LyricsMissRepository::new(&self.pool)
     }
 
     /// Where users want audio mixed to stereo on the server (ADR 0011).

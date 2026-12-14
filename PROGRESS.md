@@ -1021,7 +1021,9 @@ and plain text as Jellyfin does). P22c uploads and deletes them (the
 metadata folder only; deleted lyrics stay out of scans).
 P22d1 adds LRCLIB as the lyrics provider, opt-in per music library
 (ADR 0067): search, preview and download.
-Next: P22d2 (the "Download missing lyrics" task).
+P22d2 adds Jellyfin's "Download missing lyrics" task over those
+libraries, leaving tracks LRCLIB lacked for 30 days.
+Next: P22e (jf-web's lyrics view beside the music player).
 Waiting: P20.7 (a client of ours
 polling full lists), P20.9c2 (a user wanting Shorts or upcoming
 videos shown).

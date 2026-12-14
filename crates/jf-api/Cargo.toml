@@ -26,6 +26,7 @@ jf-db = { path = "../jf-db" }
 jf-gpu = { path = "../jf-gpu", default-features = false }
 jf-images = { path = "../jf-images" }
 jf-library = { path = "../jf-library" }
+jf-naming = { path = "../jf-naming" }
 jf-media = { path = "../jf-media", default-features = false }
 jf-model = { path = "../jf-model" }
 jf-probe = { path = "../jf-probe" }

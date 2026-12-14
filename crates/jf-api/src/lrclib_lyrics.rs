@@ -14,6 +14,7 @@ use jf_model::generated::objects::LyricDto;
 use jf_model::generated::objects::LyricMetadata;
 use jf_model::generated::objects::RemoteLyricInfoDto;
 use jf_providers::LRCLIB_NAME;
+use jf_providers::LrcLibError;
 use jf_providers::LrcLibQuery;
 use jf_providers::LrcLibRecord;
 
@@ -231,6 +232,81 @@ pub async fn download(
     let format = remote.kind.format();
     let saved = lyrics_routes::save_lyrics(state, track, format, remote.text.as_bytes()).await?;
     Ok(saved.map(|lyrics| lyrics_routes::lyric_dto(&lyrics)))
+}
+
+/// How a lookup by exact match ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Lookup {
+    /// Lyrics were found and saved.
+    Saved,
+    /// LRCLIB has none for the track.
+    Missed,
+    /// The track lacks what the lookup needs (title, artist, album,
+    /// length).
+    Unsearchable,
+}
+
+/// Why a lookup by exact match failed.
+#[derive(Debug, thiserror::Error)]
+pub enum LookupError {
+    #[error(transparent)]
+    Provider(#[from] LrcLibError),
+    #[error("the lyrics cannot be saved: {0:?}")]
+    Save(ApiError),
+}
+
+/// The track's lyrics by exact match, saved when found: the plugin's
+/// strict search (title, first artist, album and length), its first
+/// result (synced lyrics before plain ones), as Jellyfin's
+/// "Download missing lyrics" task takes it.
+///
+/// # Errors
+/// LRCLIB fails, or the lyrics cannot be saved.
+pub async fn download_exact(state: &AppState, track: &mut Item) -> Result<Lookup, LookupError> {
+    let artist = track
+        .values
+        .artists
+        .first()
+        .or_else(|| track.values.album_artists.first());
+    let album = track
+        .audio
+        .as_ref()
+        .and_then(|audio| audio.album.as_deref());
+    let (Some(artist), Some(album), Some(ticks)) = (artist, album, track.run_time_ticks) else {
+        return Ok(Lookup::Unsearchable);
+    };
+    if track.names.name.is_empty() || artist.is_empty() || album.is_empty() {
+        return Ok(Lookup::Unsearchable);
+    }
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "a track's length in ticks is far below 2^52"
+    )]
+    let seconds = ticks as f64 / TICKS_PER_SECOND;
+    let query = LrcLibQuery {
+        track: &track.names.name,
+        artist,
+        album: Some(album),
+        duration: Some(seconds),
+    };
+    let Some(record) = state.lrclib.exact(&query).await? else {
+        return Ok(Lookup::Missed);
+    };
+    let Some(kind) = [Kind::Synced, Kind::Plain]
+        .into_iter()
+        .find(|kind| parse(&record, *kind).is_some())
+    else {
+        return Ok(Lookup::Missed);
+    };
+    let text = kind.text(&record).unwrap_or_default().to_owned();
+    let saved = lyrics_routes::save_lyrics(state, track, kind.format(), text.as_bytes())
+        .await
+        .map_err(LookupError::Save)?;
+    Ok(if saved.is_some() {
+        Lookup::Saved
+    } else {
+        Lookup::Missed
+    })
 }
 
 #[cfg(test)]

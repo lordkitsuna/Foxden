@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO lyrics_misses (item_id, missed_at) VALUES ($1, $2)\n             ON CONFLICT (item_id) DO UPDATE SET missed_at = EXCLUDED.missed_at",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "fdfe268be2361b555ec410e3ccd295a8dfbe8c74a3948e7dcf77cab23cb42924"
+}

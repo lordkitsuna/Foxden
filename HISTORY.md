@@ -6854,3 +6854,19 @@ the letter bar took three lines (one scrolling row now).
   (`FieldKind::Unticked`: a `Disabled...` list as ticked choices).
 - Tests: against a fake LRCLIB (off by default, search order, ids,
   metadata, preview, download, 404s), the migration, the form field.
+
+## P22d2: Download missing lyrics
+
+- jf-api `LyricScheduledTask` (Jellyfin's type name, key
+  `DownloadLyrics`, daily interval): each track without a lyrics stream
+  in a library that enabled LRCLIB, looked up by exact match
+  (`lrclib_lyrics::download_exact`: the plugin's strict search, title,
+  first artist, album and length) and saved, synced lyrics first.
+- Not as Jellyfin does it: misses (and 4xx refusals, such as lengths
+  over an hour) go to the new `lyrics_misses` table (migration 0039,
+  jf-db `LyricsMissRepository`) and are left for 30 days; tracks whose
+  lyrics were deleted (a hidden lyrics sidecar) are skipped; a network
+  failure ends the run instead of timing out on every track.
+- jf-api depends on jf-naming now (`extensions::is_lyric`).
+- Test against the fake LRCLIB: which tracks are asked, synced and
+  plain saves, and a second run asking nothing.

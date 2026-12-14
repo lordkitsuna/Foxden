@@ -26,7 +26,9 @@ on 2026-12-14 to have LRCLIB built in, opt-in.
   library says). Previews and downloads take the id a search gave.
 - The plugin's exact lookup (`/api/get` with length) is for the
   scheduled "Download missing lyrics" task (P22d2), over enabled
-  libraries only.
+  libraries only. A track LRCLIB lacked is not asked about again for
+  30 days (Jellyfin asks daily), and one whose lyrics the user deleted
+  not at all.
 - Requests go one at a time, 200 ms apart, a 429 retried once after
   `Retry-After`, as LRCLIB asks; the user agent names this server.
 - Downloads are saved like uploads (ADR 0023: the metadata folder).
