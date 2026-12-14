@@ -6455,3 +6455,12 @@ daily; the file just written always stays).
 A link with `MaxGuests` 0 let in any number of guests. Every link now
 admits at most 50 at once (`MAX_GUESTS_PER_LINK`); 0 means 50, and a
 larger number is refused.
+
+## Fix: the in-page player's size and controls
+
+After leaving the theatre view or full screen, the in-page player's
+controls sat at the top of the picture: with the top bar hidden, the
+bottom bar was the overlay's only child and its spacing put it first.
+It is now pinned to the bottom. The in-page frame also keeps one size
+(16:9, at most 78% of the window's height) with the picture fitted
+inside, instead of taking the media's shape.
