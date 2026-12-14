@@ -23,6 +23,7 @@ use crate::api_client::ApiFailure;
 use crate::app_shell::AppShell;
 use crate::caller::Caller;
 use crate::config_form;
+use crate::config_form::Choice;
 use crate::config_form::ConfigField;
 use crate::config_form::ConfigSection;
 use crate::config_form::FieldKind;
@@ -64,6 +65,9 @@ async fn find(
         .find(|library| library.name.as_deref() == Some(name))
         .ok_or(ApiFailure::Status(StatusCode::NOT_FOUND))
 }
+
+/// The LRCLIB lyrics provider's name (the server's `LRCLIB_LYRICS`).
+const LRCLIB_LYRICS: &str = "LrcLib Lyrics";
 
 /// The options the form shows for a library of `kind`.
 async fn option_sections(
@@ -137,6 +141,16 @@ fn type_fields(kind: Option<CollectionTypeOptions>) -> Vec<ConfigField> {
                 "LabelDelimiterWhitelist",
                 FieldKind::List,
             ),
+            // LRCLIB, off unless ticked (ADR 0067).
+            ConfigField::new(
+                "DisabledLyricFetchers",
+                "LabelLyricDownloaders",
+                FieldKind::Unticked(vec![Choice {
+                    value: LRCLIB_LYRICS.to_owned(),
+                    label: LRCLIB_LYRICS.to_owned(),
+                }]),
+            )
+            .with_help("LyricDownloadersHelp"),
         ],
         _ => Vec::new(),
     }

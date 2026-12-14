@@ -286,6 +286,7 @@ LabelLevel
 LabelLocalHttpServerPortNumber
 LabelLocalHttpServerPortNumberHelp
 LabelLogs
+LabelLyricDownloaders
 LabelMaxAudiobookResume
 LabelMaxAudiobookResumeHelp
 LabelMaxMuxingQueueSize
@@ -405,6 +406,7 @@ LibraryScanFanoutConcurrency
 LibraryScanFanoutConcurrencyHelp
 ListPaging
 LiveTV
+LyricDownloadersHelp
 Lyricist
 ManageLibrary
 MarkPlayed

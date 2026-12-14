@@ -157,6 +157,8 @@ pub struct AppState {
     pub pictures: Arc<PictureQueue>,
     /// The HTTP client every user's rustpiped link shares (P20.9).
     pub rustpiped_http: reqwest::Client,
+    /// LRCLIB, the lyrics provider (P22d, ADR 0067).
+    pub lrclib: Arc<jf_providers::LrcLibClient>,
     /// Held by the rustpiped sync: one at a time (the task and a fresh
     /// link may overlap).
     pub rustpiped_sync_turn: Arc<tokio::sync::Mutex<()>>,
@@ -205,6 +207,12 @@ impl AppState {
         let webhooks = Arc::new(WebhookDelivery::new(&agent, events.instance()));
         let rustpiped_http =
             jf_providers::RustpipedClient::http_client(&agent).expect("the HTTP client builds");
+        // LRCLIB asks clients to name themselves.
+        let lrclib = jf_providers::LrcLibClient::new(
+            jf_providers::LRCLIB_URL,
+            &format!("{agent} jellyfin-rs-lrclib"),
+        )
+        .expect("the LRCLIB client builds");
         let hooks = ScanHooks {
             pictures: Arc::clone(&pictures),
             subtitle_extractions: Arc::clone(&subtitle_extractions),
@@ -252,6 +260,7 @@ impl AppState {
             warnings: Arc::new(ServerWarnings::new()),
             pictures,
             rustpiped_http,
+            lrclib,
             rustpiped_sync_turn: Arc::new(tokio::sync::Mutex::new(())),
             remote_playlists: Arc::new(RemotePlaylists::default()),
             remote_details: Arc::new(RemoteDetails::default()),

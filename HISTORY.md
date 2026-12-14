@@ -6832,3 +6832,25 @@ the letter bar took three lines (one scrolling row now).
   lyrics to a hidden path (Jellyfin's refresh would bring them back).
 - Tests: permission, replacement of a media-folder file, the stored
   stream, delete, the 400 cases; a scan not rewriting deleted lyrics.
+
+## P22d1: LRCLIB lyrics, opt-in
+
+- User decision 2026-12-14: LRCLIB built in, opt-in per music library
+  (ADR 0067; ADR 0060's ban on remote metadata providers does not cover
+  lyrics).
+- jf-providers `LrcLibClient`: `/api/get`, `/api/search`, `/api/get/{id}`;
+  one request at a time 200 ms apart, a 429 retried once after
+  `Retry-After`; the user agent names this server. Behaviour taken from
+  the official plugin's source (jellyfin-plugin-lrclib, master) and
+  LRCLIB's API docs.
+- jf-api `lrclib_lyrics`: search (all artists joined, album, synced
+  results first; only for libraries that enabled LRCLIB), preview and
+  download (saved as uploads are) behind the three remote lyrics routes;
+  Jellyfin's provider id and remote id format.
+- Library options: `DisabledLyricFetchers` lists `LrcLib Lyrics` by
+  default (jf-core `LRCLIB_LYRICS`), migration 0038 adds it to stored
+  lists, `/Libraries/AvailableOptions` offers it with `DefaultEnabled:
+  false`. jf-web's library page has the "Lyric downloaders" box
+  (`FieldKind::Unticked`: a `Disabled...` list as ticked choices).
+- Tests: against a fake LRCLIB (off by default, search order, ids,
+  metadata, preview, download, 404s), the migration, the form field.

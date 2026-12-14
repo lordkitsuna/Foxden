@@ -1019,7 +1019,9 @@ lyrics stream; tracks say `HasLyrics`. P22b serves them
 (`GET /Audio/{itemId}/Lyrics`; jf-core `Lyrics` reads LRC with word cues
 and plain text as Jellyfin does). P22c uploads and deletes them (the
 metadata folder only; deleted lyrics stay out of scans).
-Next: P22d (remote lyrics: providers or none, the user's call).
+P22d1 adds LRCLIB as the lyrics provider, opt-in per music library
+(ADR 0067): search, preview and download.
+Next: P22d2 (the "Download missing lyrics" task).
 Waiting: P20.7 (a client of ours
 polling full lists), P20.9c2 (a user wanting Shorts or upcoming
 videos shown).

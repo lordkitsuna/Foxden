@@ -282,6 +282,7 @@
  "LabelLocalHttpServerPortNumber": "로컬 HTTP 포트 번호",
  "LabelLocalHttpServerPortNumberHelp": "HTTP 서버의 TCP 포트 번호입니다.",
  "LabelLogs": "로그",
+ "LabelLyricDownloaders": "가사 다운로더",
  "LabelMaxAudiobookResume": "남은 오디오북 재개 시간(분)",
  "LabelMaxAudiobookResumeHelp": "남은 시간이 이 값보다 작을 때 정지할 경우 완전히 재생된 것으로 간주합니다.",
  "LabelMaxMuxingQueueSize": "최대 muxing 대기열 크기",

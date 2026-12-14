@@ -130,6 +130,7 @@ pub use keyframe_data::KeyframeData;
 pub use library::Library;
 pub use library_options::EmbeddedSubtitleOptions;
 pub use library_options::ImageOption;
+pub use library_options::LRCLIB_LYRICS;
 pub use library_options::LibraryOptions;
 pub use library_options::MediaPathInfo;
 pub use library_options::TypeOptions;

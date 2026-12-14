@@ -32,6 +32,7 @@ use jf_model::generated::objects::LyricDto;
 use jf_model::generated::objects::LyricLine;
 use jf_model::generated::objects::LyricLineCue;
 use jf_model::generated::objects::LyricMetadata;
+use jf_model::generated::objects::RemoteLyricInfoDto;
 
 use crate::ApiError;
 use crate::ApiRoute;
@@ -43,6 +44,7 @@ use crate::Negotiation;
 use crate::QueryParams;
 use crate::RequestAuth;
 use crate::item_list;
+use crate::lrclib_lyrics;
 use crate::server_events;
 use crate::user_checks;
 
@@ -61,6 +63,21 @@ pub const LYRICS_ROUTES: &[ApiRoute] = &[
         method: Method::DELETE,
         path: "/Audio/{itemId}/Lyrics",
         endpoint: |filter| routing::on(filter, delete),
+    },
+    ApiRoute {
+        method: Method::GET,
+        path: "/Audio/{itemId}/RemoteSearch/Lyrics",
+        endpoint: |filter| routing::on(filter, search_remote),
+    },
+    ApiRoute {
+        method: Method::POST,
+        path: "/Audio/{itemId}/RemoteSearch/Lyrics/{lyricId}",
+        endpoint: |filter| routing::on(filter, download_remote),
+    },
+    ApiRoute {
+        method: Method::GET,
+        path: "/Providers/Lyrics/{lyricId}",
+        endpoint: |filter| routing::on(filter, remote_lyrics),
     },
 ];
 
@@ -215,6 +232,42 @@ async fn delete(
     remove_files(&state, &mut track).await?;
     save_track(&state, &track, None).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// `GET /Audio/{itemId}/RemoteSearch/Lyrics` (`SearchRemoteLyrics`).
+async fn search_remote(
+    authorized: Authorized<LyricManagement>,
+    State(state): State<AppState>,
+    RoutePath(raw_id): RoutePath<String>,
+) -> Result<Json<Vec<RemoteLyricInfoDto>>, ApiError> {
+    let track = visible_track(&state, &authorized.auth, &raw_id).await?;
+    Ok(Json(lrclib_lyrics::search(&state, &track).await?))
+}
+
+/// `POST /Audio/{itemId}/RemoteSearch/Lyrics/{lyricId}`
+/// (`DownloadRemoteLyrics`): 404 for lyrics that cannot be had.
+async fn download_remote(
+    authorized: Authorized<LyricManagement>,
+    State(state): State<AppState>,
+    RoutePath((raw_id, lyric_id)): RoutePath<(String, String)>,
+) -> Result<Json<LyricDto>, ApiError> {
+    let mut track = visible_track(&state, &authorized.auth, &raw_id).await?;
+    lrclib_lyrics::download(&state, &mut track, &lyric_id)
+        .await?
+        .map(Json)
+        .ok_or(ApiError::Status(StatusCode::NOT_FOUND))
+}
+
+/// `GET /Providers/Lyrics/{lyricId}` (`GetRemoteLyrics`).
+async fn remote_lyrics(
+    _: Authorized<LyricManagement>,
+    State(state): State<AppState>,
+    RoutePath(lyric_id): RoutePath<String>,
+) -> Result<Json<LyricDto>, ApiError> {
+    lrclib_lyrics::preview(&state, &lyric_id)
+        .await
+        .map(Json)
+        .ok_or(ApiError::Status(StatusCode::NOT_FOUND))
 }
 
 /// `<metadata>/library/<id[..2]>/<id>` (`GetInternalMetadataPath`).

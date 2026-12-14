@@ -2485,6 +2485,21 @@ down, thumbnail count, interval in ms, bandwidth); sheets `0.jpg`,
   metadata folder are deleted, others hidden; all stay out of scans,
   and the tags' lyrics are not written again (Jellyfin's refresh would
   extract them again).
+- Remote lyrics (ADR 0067): `GET /Audio/{itemId}/RemoteSearch/Lyrics`
+  (`LyricManagement`) answers `[]` unless the track's library enabled
+  LRCLIB (`LrcLib Lyrics` not in `DisabledLyricFetchers`); else each
+  LRCLIB record like the track as `RemoteLyricInfoDto`s: synced results
+  first, then plain ones, `Id` `<provider id>_<record>_<synced|plain>`
+  (provider id: `GetMD5` of `lrclib lyrics`, 32 lowercase hex),
+  `ProviderName` `LrcLib Lyrics`, `Lyrics.Metadata` with `Artist`,
+  `Album`, `Title`, `Length` (ticks) and `IsSynced`. A failed search is
+  `[]`. `POST /Audio/{itemId}/RemoteSearch/Lyrics/{lyricId}` saves and
+  answers the parsed lyrics (no metadata), 404 for an unknown id or
+  text; `GET /Providers/Lyrics/{lyricId}` answers them without saving.
+- `/Libraries/AvailableOptions` lists `LyricFetchers`
+  `[{"Name": "LrcLib Lyrics", "DefaultEnabled": false}]` for types with
+  `Audio` (music, and no content type); library options default to
+  `"DisabledLyricFetchers": ["LrcLib Lyrics"]`.
 
 ## Library operations (`LibraryController`)
 

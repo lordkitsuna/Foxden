@@ -169,3 +169,39 @@ async fn partial_stored_options_take_defaults(pool: PgPool) {
     assert_eq!(stored.options, expected, "defaults for the rest");
     assert_eq!(stored.library_type, None, "no type");
 }
+
+#[jf_test_database::test]
+async fn lrclib_becomes_opt_in_for_stored_libraries(pool: PgPool) {
+    let db = database(pool.clone()).await;
+    sqlx::query(
+        "INSERT INTO libraries (id, name, options) VALUES
+         ('00000000-0000-0000-0000-000000000001', 'Empty', '{\"DisabledLyricFetchers\": []}'),
+         ('00000000-0000-0000-0000-000000000002', 'Other', '{\"DisabledLyricFetchers\": [\"Other\"]}'),
+         ('00000000-0000-0000-0000-000000000003', 'Already', '{\"DisabledLyricFetchers\": [\"LrcLib Lyrics\"]}'),
+         ('00000000-0000-0000-0000-000000000004', 'Missing', '{}')",
+    )
+    .execute(&pool)
+    .await
+    .expect("inserted");
+    // The migration, run on libraries stored before it.
+    sqlx::raw_sql(include_str!("../../migrations/0038_lrclib_opt_in.sql"))
+        .execute(&pool)
+        .await
+        .expect("the migration runs");
+    let disabled = |name: &'static str| {
+        let db = &db;
+        async move {
+            db.libraries()
+                .by_name(name)
+                .await
+                .expect("reads")
+                .expect("stored")
+                .options
+                .disabled_lyric_fetchers
+        }
+    };
+    assert_eq!(disabled("Empty").await, ["LrcLib Lyrics"]);
+    assert_eq!(disabled("Other").await, ["Other", "LrcLib Lyrics"]);
+    assert_eq!(disabled("Already").await, ["LrcLib Lyrics"], "not twice");
+    assert_eq!(disabled("Missing").await, ["LrcLib Lyrics"], "the default");
+}

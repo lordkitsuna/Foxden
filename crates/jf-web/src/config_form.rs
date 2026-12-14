@@ -33,6 +33,19 @@ pub enum FieldKind {
     Choice(Vec<Choice>),
     /// Any of `choices`, ticked; stored as a list of their values.
     Checkboxes(Vec<Choice>),
+    /// Any of `choices`, ticked unless listed; stored as a list of the
+    /// unticked ones' values (Jellyfin's `Disabled...` lists), keeping
+    /// listed values that are no choice.
+    Unticked(Vec<Choice>),
+}
+
+/// Which choices of a checkbox list are ticked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Ticked {
+    /// Those the stored list holds.
+    Listed,
+    /// Those it does not.
+    Unlisted,
 }
 
 /// One choice of a `Choice` field.
@@ -139,7 +152,12 @@ fn render_field(field: ConfigField, stored: Option<&Value>, text: Translations) 
             }
             .into_any()
         }
-        FieldKind::Checkboxes(choices) => checkboxes_field(key, label, choices, stored, help),
+        FieldKind::Checkboxes(choices) => {
+            checkboxes_field(key, label, choices, stored, Ticked::Listed, help)
+        }
+        FieldKind::Unticked(choices) => {
+            checkboxes_field(key, label, choices, stored, Ticked::Unlisted, help)
+        }
         FieldKind::Choice(choices) => choice_field(key, label, choices, stored, help),
         kind => {
             let (input_type, value) = match kind {
@@ -168,16 +186,17 @@ fn checkboxes_field(
     label: &'static str,
     choices: Vec<Choice>,
     stored: Option<&Value>,
+    ticked: Ticked,
     help: Option<impl IntoView + 'static>,
 ) -> AnyView {
-    let ticked: Vec<String> = stored
+    let listed: Vec<String> = stored
         .and_then(Value::as_array)
         .map(|items| items.iter().map(display_value).collect())
         .unwrap_or_default();
     let boxes = choices
         .into_iter()
         .map(|choice| {
-            let on = ticked.contains(&choice.value);
+            let on = listed.contains(&choice.value) == (ticked == Ticked::Listed);
             view! {
                 <label class="settings-toggle">
                     <input type="checkbox" name=key value=choice.value checked=on/>
@@ -304,6 +323,26 @@ pub fn apply(sections: &[ConfigSection], config: &mut Value, form: &PostedForm) 
                     .collect();
                 Some(Value::Array(ticked))
             }
+            FieldKind::Unticked(choices) => {
+                let ticked: Vec<&str> = form.values(field.key).collect();
+                let mut unticked: Vec<Value> = stored
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                    .filter(|value| {
+                        !choices
+                            .iter()
+                            .any(|choice| choice.value == display_value(value))
+                    })
+                    .cloned()
+                    .collect();
+                for choice in choices {
+                    if !ticked.contains(&choice.value.as_str()) {
+                        unticked.push(Value::String(choice.value.clone()));
+                    }
+                }
+                Some(Value::Array(unticked))
+            }
             FieldKind::Choice(choices) => posted
                 .filter(|text| choices.iter().any(|choice| choice.value == *text))
                 .map(|text| chosen_value(stored, text)),
@@ -371,6 +410,38 @@ mod tests {
                 "Blacklist": true, "Untouched": [1, 2],
             }),
             "a bad number and an empty password keep theirs; an unticked box is off"
+        );
+    }
+
+    #[test]
+    fn unticked_choices_are_listed() {
+        let lrclib = Choice {
+            value: "LrcLib Lyrics".to_owned(),
+            label: "LrcLib Lyrics".to_owned(),
+        };
+        let sections = vec![ConfigSection {
+            title: "Library",
+            fields: vec![ConfigField::new(
+                "DisabledLyricFetchers",
+                "LabelLyricDownloaders",
+                FieldKind::Unticked(vec![lrclib]),
+            )],
+        }];
+        let mut config = serde_json::json!({"DisabledLyricFetchers": ["Gone", "LrcLib Lyrics"]});
+        apply(
+            &sections,
+            &mut config,
+            &PostedForm::parse("DisabledLyricFetchers=LrcLib+Lyrics"),
+        );
+        assert_eq!(
+            config,
+            serde_json::json!({"DisabledLyricFetchers": ["Gone"]}),
+            "ticked: no longer disabled; others kept"
+        );
+        apply(&sections, &mut config, &PostedForm::parse(""));
+        assert_eq!(
+            config,
+            serde_json::json!({"DisabledLyricFetchers": ["Gone", "LrcLib Lyrics"]})
         );
     }
 

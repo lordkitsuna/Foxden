@@ -286,6 +286,7 @@
  "LabelLocalHttpServerPortNumber": "Nomor port HTTP lokal",
  "LabelLocalHttpServerPortNumberHelp": "Nomor port TCP untuk server HTTP.",
  "LabelLogs": "Log",
+ "LabelLyricDownloaders": "Pengunduh lirik",
  "LabelMaxAudiobookResume": "Menit tersisa buku audio untuk dilanjutkan",
  "LabelMaxAudiobookResumeHelp": "Judul dianggap diputar penuh jika dihentikan saat durasi yang tersisa kurang dari nilai ini.",
  "LabelMaxMuxingQueueSize": "Ukuran antrian muxing maksimum",

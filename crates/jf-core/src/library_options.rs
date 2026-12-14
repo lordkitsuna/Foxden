@@ -19,6 +19,10 @@ name_enum! {
     }
 }
 
+/// The LRCLIB lyrics provider's name, as Jellyfin's LRCLIB plugin calls
+/// it (ADR 0067).
+pub const LRCLIB_LYRICS: &str = "LrcLib Lyrics";
+
 /// A media folder of a library.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "PascalCase", default)]
@@ -162,7 +166,8 @@ impl Default for LibraryOptions {
             save_subtitles_with_media: true,
             save_lyrics_with_media: false,
             save_trickplay_with_media: false,
-            disabled_lyric_fetchers: Vec::new(),
+            // LRCLIB is opt-in (ADR 0067).
+            disabled_lyric_fetchers: vec![LRCLIB_LYRICS.to_owned()],
             lyric_fetcher_order: Vec::new(),
             prefer_nonstandard_artists_tag: false,
             use_custom_tag_delimiters: false,

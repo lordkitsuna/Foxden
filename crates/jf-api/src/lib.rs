@@ -103,6 +103,7 @@ mod live_tv_setup_routes;
 mod localization_routes;
 mod log_archive;
 mod log_files;
+mod lrclib_lyrics;
 mod lyrics_routes;
 mod media_batch;
 mod media_info_routes;

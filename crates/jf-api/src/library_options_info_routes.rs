@@ -2,7 +2,8 @@
 //! library dialog offers for a content type. Jellyfin lists its provider
 //! plugins; this server lists its own: the NFO reader, the embedded
 //! picture extractors and the media segment providers. There are no
-//! remote fetchers (ADR 0060), savers, subtitle or lyric fetchers.
+//! remote fetchers (ADR 0060), savers or subtitle fetchers; LRCLIB is the
+//! one lyric fetcher, off by default (ADR 0067).
 
 use axum::extract::State;
 use axum::http::Method;
@@ -105,6 +106,15 @@ async fn available_options(
             default_image_options: default_image_options(item_type),
         });
     }
+    // LRCLIB, off unless chosen (ADR 0067).
+    let lyric_fetchers = if types.contains(&"Audio") {
+        vec![LibraryOptionInfoDto {
+            name: Some(jf_core::LRCLIB_LYRICS.to_owned()),
+            default_enabled: false,
+        }]
+    } else {
+        Vec::new()
+    };
     let metadata_readers = if types.contains(&"Playlist") {
         Vec::new()
     } else {
@@ -114,7 +124,7 @@ async fn available_options(
         metadata_savers: Vec::new(),
         metadata_readers,
         subtitle_fetchers: Vec::new(),
-        lyric_fetchers: Vec::new(),
+        lyric_fetchers,
         media_segment_providers: segment_providers,
         type_options,
     })

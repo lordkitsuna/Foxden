@@ -2061,8 +2061,13 @@ them): its remote search answers an empty list.
 - P22b (done). LRC and plain-text parsing (`LyricDto`: lines, word cues of
   enhanced LRC) and `GET /Audio/{itemId}/Lyrics`.
 - P22c (done). Upload and delete (`LyricManagement`).
-- P22d. Remote search, download and preview: providers or none (the
-  user's call; Jellyfin's own answer is an empty search).
+- P22d. Remote lyrics. User decision 2026-12-14: LRCLIB built in,
+  opt-in per music library (ADR 0067).
+  - P22d1 (done). The LRCLIB client, the opt-in library option (with
+    jf-web's library page), search, preview and download.
+  - P22d2. The "Download missing lyrics" task (`DownloadLyrics`, daily)
+    over enabled libraries, by exact match, not asking again for a
+    track LRCLIB lacked for a while.
 - P22e. jf-web: the lyrics view beside the music player, following the
   playing line of synced lyrics.
 
