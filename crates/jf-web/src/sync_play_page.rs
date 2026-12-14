@@ -251,9 +251,10 @@ fn GuestLinks(links: Vec<GuestLink>, origin: String, text: Translations) -> impl
             view! {
                 <li class="sync-play-group">
                     <input class="text-field" type="text" readonly=true value=address.clone() aria-label=text.get("RsGuestLinks")/>
+                    <button class="button secondary" type="button" data-copy=address.clone() data-copied=text.get("Copied")>{text.get("Copy")}</button>
                     <a href=address>{text.get(rights)}</a>
                     <span class="muted">{text.format("RsGuestLinkGuests", &link.guests.to_string())}" · "{ends}</span>
-                    <form method="post" action=revoke>
+                    <form method="post" action=revoke data-in-place="">
                         <button class="button secondary" type="submit">{text.get("RsGuestLinkRevoke")}</button>
                     </form>
                 </li>
@@ -264,7 +265,9 @@ fn GuestLinks(links: Vec<GuestLink>, origin: String, text: Translations) -> impl
         <h2 class="section-title">{text.get("RsGuestLinks")}</h2>
         <p class="settings-hint">{text.get("RsGuestLinksHelp")}</p>
         <ul class="sync-play-groups">{rows}</ul>
-        <form class="settings-form" method="post" action="web/syncplay/links">
+        // Sent in place (the group's player and bar stay), and the new
+        // link is copied (`data-copy-new`, navigation.js).
+        <form class="settings-form" method="post" action="web/syncplay/links" data-in-place="" data-copy-new="">
             <label class="settings-toggle">
                 <input type="checkbox" name="control"/>
                 {text.get("RsGuestLinkControl")}

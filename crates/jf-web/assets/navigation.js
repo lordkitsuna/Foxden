@@ -252,8 +252,50 @@
       go(url.href);
     } else if (form.hasAttribute("data-in-place")) {
       event.preventDefault();
-      go(url.href, { method: "POST", body: data, form, replace: true, keepScroll: true });
+      // A form making something to share (a guest link) copies the new
+      // address the returned page lists.
+      const known = new Set([...document.querySelectorAll("[data-copy]")].map((button) => button.dataset.copy));
+      go(url.href, { method: "POST", body: data, form, replace: true, keepScroll: true }).then(() => {
+        if (!form.hasAttribute("data-copy-new")) return;
+        const fresh = [...document.querySelectorAll("[data-copy]")].find((button) => !known.has(button.dataset.copy));
+        if (fresh) copyFrom(fresh);
+      });
     }
+  });
+
+  // Copies `text`: the Clipboard API where the page is a secure context,
+  // else a selected text field (plain http on a home network).
+  async function copy(text) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      const field = document.createElement("textarea");
+      field.value = text;
+      field.setAttribute("readonly", "");
+      field.style.position = "fixed";
+      field.style.opacity = "0";
+      document.body.append(field);
+      field.select();
+      const done = document.execCommand("copy");
+      field.remove();
+      return done;
+    }
+  }
+
+  // A `data-copy` button copies its value and says so for a moment.
+  async function copyFrom(button) {
+    if (!(await copy(button.dataset.copy))) return;
+    const label = button.textContent;
+    button.textContent = button.dataset.copied || label;
+    setTimeout(() => {
+      button.textContent = label;
+    }, 2000);
+  }
+
+  document.addEventListener("click", (event) => {
+    const button = event.target.closest?.("button[data-copy]");
+    if (button) copyFrom(button);
   });
 
   // Keys for every page (P15.11c): `?` lists the shortcuts, the

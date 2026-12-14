@@ -6464,3 +6464,13 @@ bottom bar was the overlay's only child and its spacing put it first.
 It is now pinned to the bottom. The in-page frame also keeps one size
 (16:9, at most 78% of the window's height) with the picture fitted
 inside, instead of taking the media's shape.
+
+## Fix: guest links made in place and copied
+
+Making or revoking a guest link posted a full page load. The SyncPlay
+bar came back with no memory of the group's entry and opened the item
+to play it, so the user landed back on the media. Both forms are now
+sent in place (`data-in-place`), keeping the bar and the docked player.
+Each link has a Copy button, and a new link is copied at once
+(`data-copy-new`, navigation.js). The copy uses the Clipboard API, or a
+selected text field when the page is plain http.
