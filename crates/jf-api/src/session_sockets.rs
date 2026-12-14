@@ -1,13 +1,15 @@
 //! `SessionSockets`: the open WebSockets of each session (Jellyfin's
 //! `WebSocketController` sockets). A message to a session goes to its
 //! open socket that received data last (`SendMessage`); the session
-//! registry learns when a session's first socket opens and its last one
-//! closes.
+//! registry learns when a session's first socket opens and when it has
+//! had none for `grace` (Jellyfin ends it with its last socket: a page
+//! reload would then log the user offline and online again).
 
 use std::collections::HashMap;
 use std::sync::Mutex;
 use std::sync::MutexGuard;
 use std::sync::PoisonError;
+use std::time::Duration;
 use std::time::Instant;
 
 use tokio::sync::mpsc::UnboundedSender;
@@ -41,10 +43,21 @@ struct Sockets {
     next_id: u64,
 }
 
+/// How long a session outlives its last socket: long enough for a
+/// browser to reload a page and reconnect.
+const GRACE: Duration = Duration::from_secs(10);
+
 /// The open WebSockets, by session id.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct SessionSockets {
     sockets: Mutex<Sockets>,
+    grace: Duration,
+}
+
+impl Default for SessionSockets {
+    fn default() -> Self {
+        Self::with_grace(GRACE)
+    }
 }
 
 /// A socket as `SessionSockets` knows it.
@@ -60,6 +73,21 @@ impl SessionSockets {
         Self::default()
     }
 
+    /// Sessions end `grace` after their last socket closed (tests: none).
+    #[must_use]
+    pub fn with_grace(grace: Duration) -> Self {
+        Self {
+            sockets: Mutex::default(),
+            grace,
+        }
+    }
+
+    /// How long a session outlives its last socket.
+    #[must_use]
+    pub fn grace(&self) -> Duration {
+        self.grace
+    }
+
     fn lock(&self) -> MutexGuard<'_, Sockets> {
         self.sockets.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -73,10 +101,12 @@ impl SessionSockets {
         token: Option<&str>,
         outgoing: UnboundedSender<Outgoing>,
     ) -> Option<SocketKey> {
+        // Locked before the registry, as in `end_if_unused`: a session
+        // cannot end between the two.
+        let mut sockets = self.lock();
         if !sessions.set_controller(session_id, Controller::Connected) {
             return None;
         }
-        let mut sockets = self.lock();
         sockets.next_id += 1;
         let id = sockets.next_id;
         sockets
@@ -95,22 +125,27 @@ impl SessionSockets {
         })
     }
 
-    /// The socket closed; the session ends with its last socket (true
-    /// then).
-    pub fn detach(&self, sessions: &SessionRegistry, key: &SocketKey) -> bool {
-        let last = {
-            let mut sockets = self.lock();
-            let Some(open) = sockets.by_session.get_mut(&key.session_id) else {
-                return false;
-            };
-            open.retain(|socket| socket.id != key.id);
-            let last = open.is_empty();
-            if last {
-                sockets.by_session.remove(&key.session_id);
-            }
-            last
+    /// The socket closed; true when it was its session's last one (call
+    /// `end_if_unused` once the grace is over).
+    pub fn detach(&self, key: &SocketKey) -> bool {
+        let mut sockets = self.lock();
+        let Some(open) = sockets.by_session.get_mut(&key.session_id) else {
+            return false;
         };
-        last && sessions.set_controller(&key.session_id, Controller::Gone)
+        open.retain(|socket| socket.id != key.id);
+        let last = open.is_empty();
+        if last {
+            sockets.by_session.remove(&key.session_id);
+        }
+        last
+    }
+
+    /// Ends `session_id` (`CloseIfNeededAsync`) unless a socket opened
+    /// for it again; true when it ended.
+    pub fn end_if_unused(&self, sessions: &SessionRegistry, session_id: &str) -> bool {
+        let sockets = self.lock();
+        !sockets.by_session.contains_key(session_id)
+            && sessions.set_controller(session_id, Controller::Gone)
     }
 
     /// Sends `text` to one socket; false when it is closed.

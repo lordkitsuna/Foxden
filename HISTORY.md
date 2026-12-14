@@ -6571,3 +6571,21 @@ below the source's bitrate transcodes. The player keeps the limit each
 stream was asked with (`Player::limit`) to check the menu entry. Checked
 in Chromium: 1.5 Mbps switched from direct play to HLS and back at the
 same position.
+
+## Fix: sessions going offline and online while browsing
+
+The activity log filled with "is online" / "has disconnected" pairs a few
+seconds apart while a tab stayed open. Our client opened the server's
+WebSocket only on the home page (to refresh itself) and closed it on any
+other page, and a session ends with its last socket. Now every signed-in
+page carries the socket address on `<body data-socket>`, which page swaps
+keep, so one socket lasts the visit; a closed socket is reopened (1 s,
+doubling to a minute). The home page's refresh-on-change is a separate
+marker (`data-live-refresh`). On the server a session now ends 10 s after
+its last socket closes, and only if none opened again (`SessionSockets`
+grace, `end_if_unused`). A full page load (saving a settings form, a
+reload) then counts as the same visit. Jellyfin ends the session at once;
+its client rarely reloads. Test fixtures that close sockets use no grace.
+A new test reconnects within the grace and checks the session's end once
+it passes. In Chromium, four page changes and a reload kept one session,
+and one "disconnected" came 10 s after the browser closed.

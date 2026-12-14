@@ -15,6 +15,7 @@ use futures_util::StreamExt;
 use jf_api::AppState;
 use jf_api::ConfigStore;
 use jf_api::ServerEnvironment;
+use jf_api::SessionSockets;
 use jf_core::ServerIdentity;
 use jf_db::Database;
 use jf_db::NewDevice;
@@ -39,6 +40,11 @@ pub struct Fixture {
 }
 
 pub async fn fixture(pool: PgPool) -> Fixture {
+    fixture_with_grace(pool, Duration::ZERO).await
+}
+
+/// The same, with sessions ending `grace` after their last socket.
+async fn fixture_with_grace(pool: PgPool, grace: Duration) -> Fixture {
     let dirs = tempfile::tempdir().expect("temp dir");
     let config = Arc::new(ConfigStore::open(dirs.path()).expect("config"));
     let mut server = (*config.server()).clone();
@@ -70,7 +76,7 @@ pub async fn fixture(pool: PgPool) -> Fixture {
         })
         .await
         .expect("device");
-    let state = AppState::new(
+    let mut state = AppState::new(
         config,
         database,
         Arc::new(ServerIdentity::with_id(
@@ -78,6 +84,7 @@ pub async fn fixture(pool: PgPool) -> Fixture {
         )),
         Arc::new(ServerEnvironment::for_dir(dirs.path())),
     );
+    state.session_sockets = Arc::new(SessionSockets::with_grace(grace));
     spawn_background_tasks(&state);
     let app = jf_server::app(state.clone(), &dirs.path().join("web"));
     let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
@@ -308,6 +315,49 @@ async fn keep_alive_and_the_bound_session(pool: PgPool) {
     assert!(
         after.iter().all(|session| session["Id"] != id.as_str()),
         "the session ends with its last socket: {after:?}"
+    );
+}
+
+/// The session of `device`, if listed.
+async fn session_of(f: &Fixture, device: &str) -> Option<Value> {
+    sessions(f)
+        .await
+        .into_iter()
+        .find(|session| session["DeviceId"] == device)
+}
+
+#[jf_test_database::test]
+async fn a_reconnect_within_the_grace_keeps_the_session(pool: PgPool) {
+    let grace = Duration::from_millis(600);
+    let f = fixture_with_grace(pool, grace).await;
+    let query = "?api_key=admin-token&deviceId=admin-dev";
+    let mut socket = connect(&f, query).await;
+    assert_eq!(
+        next_json(&mut socket).await["MessageType"],
+        "ForceKeepAlive"
+    );
+    let id = session_of(&f, "admin-dev").await.expect("listed")["Id"].clone();
+
+    // A page reload: the socket closes and the next page opens another.
+    socket.close(None).await.expect("closed");
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let mut again = connect(&f, query).await;
+    assert_eq!(next_json(&mut again).await["MessageType"], "ForceKeepAlive");
+    tokio::time::sleep(grace * 2).await;
+    let kept = session_of(&f, "admin-dev").await.expect("still listed");
+    assert_eq!(kept["Id"], id, "the same session");
+    assert_eq!(kept["IsActive"], true);
+
+    again.close(None).await.expect("closed");
+    tokio::time::sleep(grace / 3).await;
+    assert!(
+        session_of(&f, "admin-dev").await.is_some(),
+        "listed during the grace"
+    );
+    tokio::time::sleep(grace * 2).await;
+    assert!(
+        session_of(&f, "admin-dev").await.is_none(),
+        "ended once the grace passed"
     );
 }
 

@@ -3,8 +3,9 @@
 // its <main> in, keeping
 // the top bar, the drawer and the dock. A playing player island moves to
 // the dock instead of being dropped, and moves back when its page opens
-// again. Islands in the new content are hydrated. A page that asks for it
-// (`data-live-socket`, the home page) is refreshed in place when the
+// again. Islands in the new content are hydrated. A signed-in page keeps
+// the server's WebSocket open (<body data-socket>); a page that asks for
+// it (`data-live-refresh`, the home page) is refreshed in place when the
 // server reports a change of the user's data. Also registers the service
 // worker. Everything degrades to plain links without it.
 (() => {
@@ -69,21 +70,27 @@
     }
   }
 
-  // Live refresh: one WebSocket while a live page is shown.
+  // The server's WebSocket, open while a signed-in page is shown (the
+  // `data-socket` of <body>, which page swaps keep): it keeps the session
+  // online, as jellyfin-web's does. A live page (`data-live-refresh`,
+  // the home page) is refreshed when the user's data changes. A closed
+  // socket is reopened, waiting longer after each failure.
   let socket = null;
   let keepAlive = null;
   let refresh = null;
+  let reopen = null;
+  let reopenDelay = 1000;
+  const isLive = () => document.querySelector("main#content [data-live-refresh]");
   function live() {
-    const wanted = document.querySelector("main#content [data-live-socket]")?.dataset.liveSocket;
-    const address = wanted && new URL(wanted, document.baseURI);
-    if (address) address.protocol = address.protocol === "https:" ? "wss:" : "ws:";
-    if (socket && (!address || socket.url !== address.href)) {
-      socket.close();
-      socket = null;
-      clearInterval(keepAlive);
-    }
-    if (!address || socket) return;
+    const wanted = document.body.dataset.socket;
+    if (!wanted || socket) return;
+    const address = new URL(wanted, document.baseURI);
+    address.protocol = address.protocol === "https:" ? "wss:" : "ws:";
+    clearTimeout(reopen);
     socket = new WebSocket(address.href);
+    socket.addEventListener("open", () => {
+      reopenDelay = 1000;
+    });
     socket.addEventListener("message", (event) => {
       let message;
       try {
@@ -96,15 +103,18 @@
         const seconds = Number(message.Data) || 60;
         keepAlive = setInterval(() => socket?.send('{"MessageType":"KeepAlive"}'), seconds * 500);
       } else if (message.MessageType === "UserDataChanged" || message.MessageType === "LibraryChanged") {
+        if (!isLive()) return;
         clearTimeout(refresh);
         refresh = setTimeout(() => {
-          if (!document.hidden) go(location.href, { replace: true, keepScroll: true });
+          if (!document.hidden && isLive()) go(location.href, { replace: true, keepScroll: true });
         }, 2000);
       }
     });
     socket.addEventListener("close", () => {
       clearInterval(keepAlive);
       socket = null;
+      reopen = setTimeout(live, reopenDelay);
+      reopenDelay = Math.min(reopenDelay * 2, 60000);
     });
   }
 

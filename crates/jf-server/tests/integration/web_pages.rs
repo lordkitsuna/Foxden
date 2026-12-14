@@ -554,9 +554,10 @@ async fn home_rows_follow_playback(pool: PgPool) {
     let home = text(send(&f, "GET", "/web/", Some(&cookie), None).await).await;
     assert!(home.contains("Recently Added in Movies"), "{home}");
     assert!(!home.contains("Continue Watching"), "nothing started yet");
-    let socket = format!("data-live-socket=\"socket?api_key={token}&amp;deviceId=");
+    let socket = format!("<body data-socket=\"socket?api_key={token}&amp;deviceId=");
+    assert!(home.contains(&socket), "the page keeps a socket: {home}");
     assert!(
-        home.contains(&socket),
+        home.contains("data-live-refresh"),
         "the home page refreshes itself: {home}"
     );
     let stop = Request::post("/Sessions/Playing/Stopped")
@@ -1491,14 +1492,34 @@ async fn dashboard_manages_libraries(pool: PgPool) {
         ),
     )
     .await;
+    // Folders submit the form, keeping what was typed into it.
     for expected in [
-        ">kids</a>",
-        ">more</a>",
+        ">kids</button>",
+        ">more</button>",
+        "form=\"library-add\" name=\"browse\"",
         "<option value=\"movies\" selected>",
     ] {
         assert!(browse.contains(expected), "{expected}: {browse}");
     }
     let kids = media.join("kids").to_string_lossy().into_owned();
+    let into_kids = page_text(
+        &f,
+        &cookie,
+        &format!(
+            "/web/dashboard/libraries/add?type=movies&name=Kids&path={}&browse={}",
+            encode(&media_text),
+            encode(&kids)
+        ),
+    )
+    .await;
+    assert!(
+        into_kids.contains(&format!("name=\"path\" value=\"{kids}\"")),
+        "browsed into kids: {into_kids}"
+    );
+    assert!(
+        into_kids.contains("name=\"name\" value=\"Kids\""),
+        "the name stays"
+    );
     let added = send(
         &f,
         "POST",

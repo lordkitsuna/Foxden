@@ -89,10 +89,18 @@ pub(crate) async fn serve(
     state.sessions_listener.stop(&connection.key);
     state.scheduled_tasks_listener.stop(&connection.key);
     state.activity_log_listener.stop(&connection.key);
+    tracing::info!(%remote_ip, "WS closed");
+    if !state.session_sockets.detach(&connection.key) {
+        return;
+    }
+    let grace = state.session_sockets.grace();
+    if !grace.is_zero() {
+        tokio::time::sleep(grace).await;
+    }
     let ending = state.sessions.get(&connection.key.session_id);
     if state
         .session_sockets
-        .detach(&state.sessions, &connection.key)
+        .end_if_unused(&state.sessions, &connection.key.session_id)
     {
         session_events::publish(&state, SessionEvent::Ended);
         let member = jf_sync_play::SessionId::new(&connection.key.session_id);
@@ -107,7 +115,6 @@ pub(crate) async fn serve(
             session_events::log_session_end(&state, &session).await;
         }
     }
-    tracing::info!(%remote_ip, "WS closed");
 }
 
 /// An open socket and its keep-alive watch.

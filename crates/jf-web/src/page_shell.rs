@@ -104,6 +104,14 @@ fn document(page: Page<'_>, body: impl IntoView + 'static) -> impl IntoView {
     });
     let title = page.title.to_owned();
     let language = page.caller.translations();
+    // A signed-in page keeps the server's WebSocket open (navigation.js),
+    // as jellyfin-web does: the session stays online while the tab is.
+    let socket = page.caller.token().map(|token| {
+        format!(
+            "socket?api_key={token}&deviceId={}",
+            page.caller.device_id()
+        )
+    });
     view! {
         <html lang=language.code() dir=language.direction()>
             <head>
@@ -118,7 +126,7 @@ fn document(page: Page<'_>, body: impl IntoView + 'static) -> impl IntoView {
                 <script type="module" src=asset::NAVIGATION.href() nonce=use_nonce()></script>
                 {scripts}
             </head>
-            <body>{body}</body>
+            <body data-socket=socket>{body}</body>
         </html>
     }
 }
