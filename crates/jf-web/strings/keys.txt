@@ -738,3 +738,7 @@ PlaylistPublic
 PlaylistPublicDescription
 NewCollectionHelp
 NewCollectionNameExample
+RemoveFromPlaylist
+RemoveFromCollection
+Items
+MessageNoItemsAvailable

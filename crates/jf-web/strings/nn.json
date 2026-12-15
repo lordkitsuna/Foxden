@@ -267,6 +267,8 @@
  "QuickConnectAuthorizeSuccess": "Førespurnad autorisert",
  "QuickConnectDeactivated": "Hurtigtilkopling blei deaktivert før innloggingsførespurnaden kunne godkjennast",
  "ReleaseDate": "Utgjevingsdato",
+ "RemoveFromCollection": "Fjern frå samling",
+ "RemoveFromPlaylist": "Fjern frå speleliste",
  "Remuxing": "Ompakking",
  "Repeat": "Gjenta",
  "RepeatAll": "Gjenta alt",

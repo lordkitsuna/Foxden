@@ -39,6 +39,7 @@ use crate::item_page;
 use crate::libraries_page;
 use crate::library_manage_page;
 use crate::library_page;
+use crate::list_entries;
 use crate::login_page;
 use crate::logs_page;
 use crate::lyrics_editor_page;
@@ -502,6 +503,14 @@ fn user_data_routes() -> Router<WebState> {
                 .layer(DefaultBodyLimit::max(
                     subtitle_editor_page::MAX_UPLOAD_BYTES,
                 )),
+        )
+        .route(
+            &format!("{ROOT}/list/{{id}}/move"),
+            routing::post(list_entries::move_entry),
+        )
+        .route(
+            &format!("{ROOT}/list/{{id}}/remove"),
+            routing::post(list_entries::remove_entry),
         )
         .route(
             &format!("{ROOT}/add/playlist"),

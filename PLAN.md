@@ -2157,7 +2157,7 @@ answers for clients.
     - P23.5e1 (done) "Add to playlist" and "Add to collection" pages
       (an existing one or a new one); P23.5f's item menu and
       selection link them.
-    - P23.5e2 A playlist's page with its entries: remove, reorder;
+    - P23.5e2 (done) A playlist's page with its entries: remove, reorder;
       removing from a collection on its page.
     - P23.5e3 Save the music queue as a playlist.
   - P23.5f The item menu and multi-select: delete, refresh metadata,

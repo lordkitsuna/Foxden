@@ -226,6 +226,7 @@
  "Illustrator": "Illustreerder",
  "Images": "Foto's",
  "ItemCount": "{0} items",
+ "Items": "Items",
  "KnownProxiesHelp": "Komma-geskeide lys IP-adresse of gasheername van bekende gevolmagtigdes wat gebruik word wanneer jy aan jou Jelliefin-geval koppel. Dit is nodig om behoorlike gebruik van X-Forwarded-For opskrifte te maak. Vereis 'n herlaai nadat jy gespaar het.",
  "LabelAbortedByServerShutdown": "(Gestaak deur server afskakeling)",
  "LabelAirsAfterSeason": "Spele na seisoen",

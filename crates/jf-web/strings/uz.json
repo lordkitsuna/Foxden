@@ -204,6 +204,7 @@
  "Home": "Asosiy",
  "Images": "Rasmlar",
  "ItemCount": "{0} ta element(lar)",
+ "Items": "Elementlar",
  "KnownProxiesHelp": "Jellyfin instansiyangizga ulanishda ishlatiladigan maʼlum proksi-serverlarning IP manzillari yoki xost nomlarining vergul bilan ajratilgan roʻyxati. Bu \"X-Forwarded-For\" sarlavhalarini to'g'ri ishlatish uchun zarur. Saqlagandan keyin qayta ishga tushirish talab qilinadi.",
  "LabelAbortedByServerShutdown": "(Serverning o'chirilishi tufayli bekor qilingan)",
  "LabelAirsAfterSeason": "Fasldan keyingi efirlar",

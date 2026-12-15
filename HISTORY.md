@@ -7163,3 +7163,16 @@ the letter bar took three lines (one scrolling row now).
 - `user_data_change::selected_ids` reads the `id` list of a selection
   form or query. The pages have no link yet: P23.5f's item menu and
   selection bar add them.
+
+## P23.5e2: playlist entries and collection removal
+
+- Playlists open on a details page (`item_link::has_details_page`), as
+  in jellyfin-web, with jf-web `list_entries`: the entries in order,
+  and for users who may edit the playlist (`CanEdit`) buttons moving
+  each up or down and removing it (`/web/list/{id}/move`,
+  `/web/list/{id}/remove`).
+- A collection's page has a folded "Remove from collection" list for
+  users managing collections.
+- The collection pages are for users with `EnableCollectionManagement`
+  only, administrators included (P23.5e1 let administrators in): the
+  API asks everyone for it, and the user DTO reports it.

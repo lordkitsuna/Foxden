@@ -218,6 +218,8 @@
  "Producer": "Framleiðandi",
  "Quality": "Gæði",
  "ReleaseDate": "Útgáfudagur",
+ "RemoveFromCollection": "Fjarlægja úr safni",
+ "RemoveFromPlaylist": "Fjarlægja úr spilunarlista",
  "Repeat": "Endurtaka",
  "RepeatAll": "Endurtaka allt",
  "Rewind": "Spóla til baka",

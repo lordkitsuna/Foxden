@@ -913,6 +913,10 @@ SQL were never affected.
   counted 0 statements for a request once in the full checks; it
   passes alone. Suspect tracing's cached callsite interest racing the
   thread-local subscriber `count_queries` sets; not yet looked into.
+- Flaky under load (seen 2026-12-15): jf-media's
+  `transcode_manager::a_finished_encode_teaches_its_speed` found the
+  learned speed not yet kept on disk once in the full checks; it
+  passes alone.
 - Flaky under load (seen 2026-12-09): jf-api's
   `progressive_transcodes::adaptive_presets_start_slower_and_learn`
   waits 5 s for the encoder speed to be learned and failed once while

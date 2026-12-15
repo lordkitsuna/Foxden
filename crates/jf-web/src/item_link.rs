@@ -15,6 +15,7 @@ pub fn has_details_page(item: &BaseItemDto) -> bool {
                 | BaseItemKind::MusicAlbum
                 | BaseItemKind::MusicArtist
                 | BaseItemKind::BoxSet
+                | BaseItemKind::Playlist
         )
 }
 

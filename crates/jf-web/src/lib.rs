@@ -171,6 +171,8 @@ mod library_toolbar;
 #[cfg(feature = "ssr")]
 mod library_view;
 #[cfg(feature = "ssr")]
+mod list_entries;
+#[cfg(feature = "ssr")]
 mod local_fields;
 #[cfg(feature = "ssr")]
 mod login_form;

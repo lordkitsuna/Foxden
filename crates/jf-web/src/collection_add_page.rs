@@ -1,6 +1,8 @@
 //! "Add to collection" (`/web/add/collection?id=...`), as jellyfin-web's
-//! `collectionEditor`, for administrators and users managing
-//! collections: the items (`id`, repeated) go into a collection
+//! `collectionEditor`, for users managing collections (jellyfin-web
+//! offers it to administrators too, but the API asks them for
+//! `EnableCollectionManagement` like anyone, which the user DTO
+//! reports): the items (`id`, repeated) go into a collection
 //! (`POST /Collections/{id}/Items`) or a new one (`POST /Collections`),
 //! then the collection's page opens. New collections are locked, as
 //! jellyfin-web makes them by default; its "search for metadata" box is
@@ -96,10 +98,10 @@ pub async fn show(
     Ok(page_shell::render(page, body))
 }
 
-/// The page's frame, for administrators and users managing collections.
+/// The page's frame, for users managing collections.
 async fn collection_shell(state: &WebState, caller: &Caller) -> Result<ShellData, PageError> {
     let shell = ShellData::load(&state.api, caller).await?;
-    if !shell.is_administrator && !shell.manages_collections {
+    if !shell.manages_collections {
         return Err(PageError(ApiFailure::Status(StatusCode::FORBIDDEN)));
     }
     Ok(shell.in_section(Section::Other))

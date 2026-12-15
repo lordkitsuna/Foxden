@@ -124,3 +124,109 @@ async fn collection_managers_make_and_fill_collections(pool: PgPool) {
     let page = web_pages::page_text(&f, &cookie, &uri).await;
     assert!(page.contains("Michael Mann Collection</option>"), "{page}");
 }
+
+/// The names of the playlist's entries in order, and their entry ids.
+async fn entries(f: &Fixture, cookie: &str, playlist: &str) -> Vec<(String, String)> {
+    let found = web_pages::api_json(f, cookie, &format!("/Playlists/{playlist}/Items")).await;
+    found["Items"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|entry| {
+            let part = |key: &str| entry[key].as_str().unwrap_or_default().to_owned();
+            (part("Name"), part("PlaylistItemId"))
+        })
+        .collect()
+}
+
+#[jf_test_database::test]
+async fn playlist_entries_are_moved_and_removed(pool: PgPool) {
+    let f = web_pages::fixture(pool.clone()).await;
+    let cookie = metadata_editor_pages::signed_in(&f, &pool, false).await;
+    web_pages::save_album(&f).await;
+    let first = id_of(&pool, "Polaris").await;
+    let second = id_of(&pool, "Small Hours").await;
+    let created = add_to_playlist(
+        &f,
+        &cookie,
+        format!("id={first}&id={second}&playlist=&name=Mix"),
+    )
+    .await;
+    let playlist = opened(web_pages::location(&created));
+    let page = web_pages::page_text(&f, &cookie, &format!("/web/item/{playlist}")).await;
+    let polaris = page.find(">Polaris</a>").expect("the first entry");
+    let small_hours = page.find(">Small Hours</a>").expect("the second entry");
+    assert!(polaris < small_hours, "in order");
+    assert!(
+        page.contains(&format!("web/list/{playlist}/move")),
+        "{page}"
+    );
+
+    let listed = entries(&f, &cookie, &playlist).await;
+    let moved = web_pages::send(
+        &f,
+        "POST",
+        &format!("/web/list/{playlist}/move"),
+        Some(&cookie),
+        Some(&format!("entry={}&to=1", listed[0].1)),
+    )
+    .await;
+    assert_eq!(web_pages::location(&moved), format!("/web/item/{playlist}"));
+    let names: Vec<String> = entries(&f, &cookie, &playlist)
+        .await
+        .into_iter()
+        .map(|entry| entry.0)
+        .collect();
+    assert_eq!(names, ["Small Hours", "Polaris"]);
+
+    let listed = entries(&f, &cookie, &playlist).await;
+    web_pages::send(
+        &f,
+        "POST",
+        &format!("/web/list/{playlist}/remove"),
+        Some(&cookie),
+        Some(&format!("kind=playlist&entry={}", listed[0].1)),
+    )
+    .await;
+    let names: Vec<String> = entries(&f, &cookie, &playlist)
+        .await
+        .into_iter()
+        .map(|entry| entry.0)
+        .collect();
+    assert_eq!(names, ["Polaris"]);
+}
+
+#[jf_test_database::test]
+async fn collection_managers_remove_items(pool: PgPool) {
+    let f = web_pages::fixture(pool.clone()).await;
+    let cookie = metadata_editor_pages::signed_in(&f, &pool, true).await;
+    sqlx::query("UPDATE users SET enable_collection_management = true WHERE username = 'erin'")
+        .execute(&pool)
+        .await
+        .expect("permission");
+    let heat = f.heat.as_uuid().simple().to_string();
+    let created = web_pages::send(
+        &f,
+        "POST",
+        "/web/add/collection",
+        Some(&cookie),
+        Some(&format!("id={heat}&collection=&name=Mann")),
+    )
+    .await;
+    let collection = opened(web_pages::location(&created));
+    let page = web_pages::page_text(&f, &cookie, &format!("/web/item/{collection}")).await;
+    assert!(page.contains("Remove from collection"), "{page}");
+    let removed = web_pages::send(
+        &f,
+        "POST",
+        &format!("/web/list/{collection}/remove"),
+        Some(&cookie),
+        Some(&format!("kind=collection&entry={heat}")),
+    )
+    .await;
+    assert_eq!(
+        web_pages::location(&removed),
+        format!("/web/item/{collection}")
+    );
+    assert!(children(&f, &cookie, &collection).await.is_empty());
+}

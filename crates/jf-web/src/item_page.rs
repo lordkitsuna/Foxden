@@ -31,6 +31,8 @@ use crate::item_hero::ItemHero;
 use crate::item_link;
 use crate::item_row::ItemRow;
 use crate::item_sections::ItemSections;
+use crate::list_entries::ListEntries;
+use crate::list_entries::ListEntriesView;
 use crate::music_entries;
 use crate::music_rows::MusicRows;
 use crate::page_error::PageError;
@@ -69,6 +71,7 @@ pub async fn show(
         return Ok(Redirect::to(&caller.base().web(&format!("library/{id}"))).into_response());
     }
     let sections = ItemSections::load(&state.api, &caller, &item).await?;
+    let list = ListEntries::load(&state.api, &caller, &item, &shell).await?;
     let target = video_target(&state.api, &caller, &item, &shell.user_id).await?;
     let music_queue = music_queue(&state.api, &caller, &item, &sections.music.tracks).await?;
     let shell = if music_queue.is_some() {
@@ -104,6 +107,7 @@ pub async fn show(
                 <TvRows lists=tv/>
                 <MusicRows lists=music/>
                 <ItemGroups groups=groups/>
+                {list.map(|list| view! { <ListEntriesView list=list/> })}
                 <PeopleRows people=people/>
                 <ExtraRows special_features=special_features similar=similar/>
             </AppShell>
