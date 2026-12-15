@@ -2085,7 +2085,7 @@ answers for clients.
     administrator chose), with jf-web's checkboxes; the master playlist
     entries that waited on the transcoder: SDR fallbacks of copied HDR
     video and adaptive bit rates.
-  - P23.1b The item filters that have data now: `hasSubtitles`,
+  - P23.1b (done). The item filters that have data now: `hasSubtitles`,
     `isHd`, `is4K`, `minWidth`/`maxWidth`/`minHeight`/`maxHeight`,
     `videoTypes`, `isPlaceHolder` (always false here), `adjacentTo`;
     docs/wire-format.md's "Accepted but not applied" list brought up to

@@ -20,6 +20,7 @@ use crate::PresenceFilters;
 use crate::RatingFilters;
 use crate::SortSpec;
 use crate::ValueFilters;
+use crate::VideoFilters;
 use crate::content_restrictions::LibraryScope;
 use crate::name_filters;
 use crate::sort_spec;
@@ -90,6 +91,7 @@ pub struct ItemQuery {
     pub values: ValueFilters,
     pub ratings: RatingFilters,
     pub presence: PresenceFilters,
+    pub video: VideoFilters,
     /// A substring of the clean name or original title (Jellyfin's search).
     pub search_term: Option<String>,
     /// Sort name starts with (ignoring case).
@@ -332,6 +334,7 @@ impl ItemQuery {
         self.values.push_conditions(sql);
         self.ratings.push_conditions(sql);
         self.presence.push_conditions(sql);
+        self.video.push_conditions(sql);
         self.push_user_filters(sql);
         name_filters::push_conditions(self, sql);
         if let Some(used_by) = &self.used_by {

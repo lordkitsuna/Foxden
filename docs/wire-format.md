@@ -874,11 +874,25 @@ keeps that field.
   inherited score, `PremiereDate` falls back to January 1 of the
   production year, keys without a column (`Default`, `AirTime`,
   `AiredEpisodeOrder`, `SeriesDatePlayed`, ...) sort by sort name.
-- Accepted but not applied yet (no data): `adjacentTo`,
-  `collapseBoxSetItems`, `hasSubtitles`, `isHd`, `is4K`,
-  `is3D`, `videoTypes`, `isPlaceHolder`, `minWidth`/`maxWidth`/
-  `minHeight`/`maxHeight`, the live TV flags. ADR 0015 lists the filters
-  that behave correctly where Jellyfin does not.
+- Video filters (P23.1b), on the file's first video stream size as
+  Jellyfin's `BaseItemRepository` reads `Width`/`Height`: `isHd=false`
+  is SD (width under 1200), `isHd=true` HD (width 1200 or more, not
+  4K), `is4K=true` 4K (width 3800 or height 2100 or more); given
+  together, either definition matches, and `is4K=false` alone matches
+  nothing (Jellyfin chooses no definition then). `minWidth`,
+  `maxWidth`, `minHeight`, `maxHeight` compare the same size; items
+  without one match none of these. `hasSubtitles`: a subtitle stream,
+  embedded or a sidecar. `videoTypes`: every video is a `VideoFile`, so
+  a list without it matches nothing and non-video items never match.
+  `is3D=true` and `isPlaceHolder=true` match nothing (ADR 0017),
+  `false` everything.
+- `adjacentTo` (the last filter, as `FilterForAdjacency`): only the item
+  and its neighbours in the result's sort order, then paging; the total
+  counts those. Jellyfin applies it only when a folder filters in
+  memory, in that folder's order; collections, playlists and grouped
+  (collapsed) listings here ignore it.
+- Accepted but not applied: the live TV flags (ADR 0030). ADR 0015
+  lists the filters that behave correctly where Jellyfin does not.
 
 ## Rust mapping (jf-model)
 

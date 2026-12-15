@@ -32,6 +32,7 @@ use crate::Negotiation;
 use crate::QueryParams;
 use crate::item_list;
 use crate::items_request;
+use crate::tv_shows_routes;
 use crate::user_checks;
 
 /// The item list routes.
@@ -226,11 +227,39 @@ async fn find_items(
             collapsed_page(state, query, user, &kinds).await?,
         ));
     }
+    // `FilterForAdjacency`, the last filter, needs the whole result before
+    // paging.
+    let whole = request.adjacent_to.is_some();
+    let start = if whole {
+        std::mem::take(&mut query.start_index)
+    } else {
+        0
+    };
+    let limit = if whole { query.limit.take() } else { None };
     let mut page = state.database.items().query(query).await?;
     if query.sort.is_empty() && query.ids.len() > 1 {
         item_list::sort_by_request(&mut page.items, &query.ids);
     }
+    if let Some(adjacent) = request.adjacent_to {
+        page.items = tv_shows_routes::adjacent_items(page.items, adjacent);
+        page_in_memory(&mut page, start, limit);
+    }
     Ok(Listing::Items(page))
+}
+
+/// Pages `page`, whose items are the whole result, from `start` for at
+/// most `limit` items; its total (when wanted) is the whole count.
+fn page_in_memory(page: &mut ItemPage, start: u32, limit: Option<u32>) {
+    let total = page.items.len();
+    let start = usize::try_from(start).unwrap_or(usize::MAX);
+    page.items.drain(..start.min(total));
+    if let Some(limit) = limit {
+        page.items
+            .truncate(usize::try_from(limit).unwrap_or(usize::MAX));
+    }
+    if page.total_record_count.is_some() {
+        page.total_record_count = Some(i64::try_from(total).unwrap_or(i64::MAX));
+    }
 }
 
 /// `GetParentItem`: the named parent (400 when unknown), else the user
@@ -281,19 +310,11 @@ async fn linked_items(
         return Ok(repository.query(query).await?);
     }
     // Playlist order: page after ordering.
-    let start = usize::try_from(std::mem::take(&mut query.start_index)).unwrap_or(usize::MAX);
+    let start = std::mem::take(&mut query.start_index);
     let limit = query.limit.take();
     let mut page = repository.query(query).await?;
     item_list::sort_by_request(&mut page.items, &children);
-    let total = page.items.len();
-    page.items.drain(..start.min(total));
-    if let Some(limit) = limit {
-        page.items
-            .truncate(usize::try_from(limit).unwrap_or(usize::MAX));
-    }
-    if page.total_record_count.is_some() {
-        page.total_record_count = Some(i64::try_from(total).unwrap_or(i64::MAX));
-    }
+    page_in_memory(&mut page, start, limit);
     Ok(page)
 }
 

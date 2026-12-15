@@ -308,7 +308,7 @@ fn filter_episodes(mut episodes: Vec<Item>, params: &QueryParams) -> Result<Vec<
 
 /// `UserViewBuilder.FilterForAdjacency`: the item with its neighbours.
 /// An unknown item leaves the first one (Jellyfin's index -1).
-fn adjacent_items(list: Vec<Item>, adjacent: Uuid) -> Vec<Item> {
+pub fn adjacent_items(list: Vec<Item>, adjacent: Uuid) -> Vec<Item> {
     let index = list.iter().position(|item| item.id.as_uuid() == adjacent);
     let keep = |position: usize| match index {
         Some(index) => position + 1 == index || position == index || position == index + 1,

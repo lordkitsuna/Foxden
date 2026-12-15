@@ -5,10 +5,16 @@ use crate::common;
 
 use axum::http::Method;
 use axum::http::StatusCode;
+use common::Fixture;
 use common::SERVER_ID;
+use jf_core::FileData;
+use jf_core::Item;
 use jf_core::ItemId;
 use jf_core::ItemKind;
+use jf_core::MediaStream;
+use jf_core::MediaStreamType;
 use jf_core::PathCase;
+use jf_db::ItemMedia;
 use serde_json::json;
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -566,4 +572,78 @@ async fn list_dtos_carry_the_users_data_and_counts(pool: PgPool) {
         "an API key has no user"
     );
     assert_eq!(key["Items"][3]["CanDelete"], true);
+}
+
+/// Gives `item` a file of `width` x `height`, and a subtitle stream when
+/// `subtitled`.
+async fn with_file(f: &Fixture, item: &Item, size: [i32; 2], subtitled: bool) {
+    let mut item = item.clone();
+    item.file = Some(FileData {
+        width: Some(size[0]),
+        height: Some(size[1]),
+        ..FileData::default()
+    });
+    f.database.items().save(&item).await.expect("item");
+    let mut streams = vec![MediaStream::new(0, MediaStreamType::Video)];
+    if subtitled {
+        streams.push(MediaStream::new(1, MediaStreamType::Subtitle));
+    }
+    let media = ItemMedia {
+        item: item.id,
+        streams,
+        chapters: Vec::new(),
+        attachments: Vec::new(),
+    };
+    f.database
+        .items()
+        .save_media(&[&media])
+        .await
+        .expect("media");
+}
+
+#[jf_test_database::test]
+async fn video_filters_use_the_files_size_and_streams(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    with_file(&f, &f.heat, [1920, 1080], true).await;
+    with_file(&f, &f.alien, [3840, 2160], false).await;
+    with_file(&f, &f.bluey, [720, 576], false).await;
+    let cases: [(&str, &[&str]); 14] = [
+        ("isHd=true", &["Heat"]),
+        ("isHd=false", &["Bluey"]),
+        ("is4K=true", &["Alien"]),
+        ("isHd=true&is4K=true", &["Alien", "Heat"]),
+        ("is4K=false", &[]),
+        ("minWidth=1000", &["Alien", "Heat"]),
+        ("maxHeight=1080", &["Bluey", "Heat"]),
+        ("minHeight=600&maxWidth=2000", &["Heat"]),
+        ("hasSubtitles=true", &["Heat"]),
+        ("hasSubtitles=false", &["Alien", "Bluey"]),
+        ("videoTypes=VideoFile,Dvd", &["Alien", "Bluey", "Heat"]),
+        ("videoTypes=Dvd", &[]),
+        ("is3D=true", &[]),
+        (
+            "is3D=false&isPlaceHolder=false",
+            &["Alien", "Bluey", "Heat"],
+        ),
+    ];
+    for (filter, expected) in cases {
+        let uri = format!("/Items?recursive=true&includeItemTypes=Movie&sortBy=SortName&{filter}");
+        let result = common::list(&f, "admin-token", &uri).await;
+        assert_eq!(common::names(&result), expected, "{filter}");
+    }
+}
+
+#[jf_test_database::test]
+async fn adjacent_to_keeps_an_item_and_its_neighbours(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    let base = "/Items?recursive=true&includeItemTypes=Movie&sortBy=SortName";
+    let heat = f.heat.id.as_uuid().simple();
+    let result = common::list(&f, "admin-token", &format!("{base}&adjacentTo={heat}")).await;
+    assert_eq!(common::names(&result), ["Bluey", "Heat"]);
+    assert_eq!(result["TotalRecordCount"], 2);
+    let bluey = f.bluey.id.as_uuid().simple();
+    let uri = format!("{base}&adjacentTo={bluey}&startIndex=1&limit=1");
+    let result = common::list(&f, "admin-token", &uri).await;
+    assert_eq!(common::names(&result), ["Bluey"], "paged after the filter");
+    assert_eq!(result["TotalRecordCount"], 3);
 }

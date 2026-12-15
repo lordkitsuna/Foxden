@@ -6902,3 +6902,16 @@ the letter bar took three lines (one scrolling row now).
 - Tests: the entries in jf-media's master playlist tests, the URL
   amendments, and a route test where allowing HEVC turns a transcode
   from H.264 to HEVC.
+
+## P23.1b: the item filters that had data
+
+- jf-db `VideoFilters` on `ItemQuery`: `isHd`/`is4K` with Jellyfin's
+  widths (1200, 3800, height 2100), `minWidth`/`maxWidth`/`minHeight`/
+  `maxHeight` on the stored file size, `hasSubtitles` from the stored
+  streams, `videoTypes` (every video a `VideoFile`), `is3D` and
+  `isPlaceHolder` (never true here). Read by `ItemsRequest`.
+- `adjacentTo` on `/Items`: the item and its neighbours in sort order,
+  paged afterwards (`items_routes::page_in_memory`, shared with playlist
+  order); the TV episodes route's helper is reused.
+- docs/wire-format.md: the "accepted but not applied" list now holds
+  only the live TV flags (`collapseBoxSetItems` was done before).

@@ -16,6 +16,7 @@ use jf_db::SortDirection;
 use jf_db::SortSpec;
 use jf_db::TotalCount;
 use jf_db::ValueFilters;
+use jf_db::VideoFilters;
 use jf_model::JfDateTime;
 use jf_model::JfGuid;
 use jf_model::generated::enums::BaseItemKind;
@@ -42,6 +43,9 @@ pub struct ItemsRequest {
     /// `collapseBoxSetItems`: hide movies and series behind their
     /// collections (`None`: as the server's grouping settings say).
     pub collapse_box_set_items: Option<bool>,
+    /// `adjacentTo`: only this item and its neighbours in the result's
+    /// order.
+    pub adjacent_to: Option<Uuid>,
 }
 
 impl ItemsRequest {
@@ -76,6 +80,7 @@ impl ItemsRequest {
         query.values = value_filters(params);
         query.ratings = rating_filters(params, server_country)?;
         query.presence = presence_filters(params)?;
+        query.video = video_filters(params)?;
         apply_item_filters(&params.comma_list("filters"), &mut query);
         apply_default_sort(&mut query);
         Ok(Self {
@@ -89,6 +94,7 @@ impl ItemsRequest {
             recursive: params.optional_bool("recursive")?.unwrap_or(false),
             start_index,
             collapse_box_set_items: params.optional_bool("collapseBoxSetItems")?,
+            adjacent_to: optional_guid(params, "adjacentTo")?.filter(|id| !id.is_nil()),
             query,
         })
     }
@@ -212,6 +218,21 @@ fn presence_filters(params: &QueryParams) -> Result<PresenceFilters, ApiError> {
         has_theme_video: params.optional_bool("hasThemeVideo")?,
         // Not a Jellyfin parameter.
         has_any_provider_id: None,
+    })
+}
+
+fn video_filters(params: &QueryParams) -> Result<VideoFilters, ApiError> {
+    Ok(VideoFilters {
+        is_hd: params.optional_bool("isHd")?,
+        is_4k: params.optional_bool("is4K")?,
+        min_width: params.optional("minWidth")?,
+        max_width: params.optional("maxWidth")?,
+        min_height: params.optional("minHeight")?,
+        max_height: params.optional("maxHeight")?,
+        has_subtitles: params.optional_bool("hasSubtitles")?,
+        video_types: params.comma_list("videoTypes"),
+        is_3d: params.optional_bool("is3D")?,
+        is_placeholder: params.optional_bool("isPlaceHolder")?,
     })
 }
 
