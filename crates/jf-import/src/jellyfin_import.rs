@@ -86,6 +86,8 @@ impl JellyfinImport {
         for item in &mut items.items {
             item.images = images.images.remove(&item.id).unwrap_or_default();
         }
+        // Folders without a primary show a child's, as a first scan does.
+        jf_library::build::primary_from_children_of(&mut items.items, &items.ancestors);
         let mut user_data = UserDataRows::read(source, &items.items, &items.ids)?;
         let mut lists = ListRows::read(source, &paths, &items.items, &items.ids)?;
         // Our `ServerPaths::internal_data_dir`, Jellyfin's `DataPath`.

@@ -1903,6 +1903,17 @@ P9.1b (`jf_api::image_tags`).
   ratio; ADR 0012).
 
 ## Item images (`/Items/{itemId}/Images...`)
+- A plain folder or a music album without a primary image shows a
+  child's (P23.4c, `FolderImageProvider` and `MusicAlbumImageProvider`;
+  the provider interface is invariant, so series, seasons and artists,
+  whose metadata services ask for their own type, get none, as the
+  imported fixture's answers confirm): the first item below it with a local
+  primary image, files before folders, then by sort name; albums look
+  at their tracks only (their embedded covers). Jellyfin copies the
+  file into the folder's metadata; here the folder's image is the
+  child's file (source `Child`), chosen again at every scan, so its tag
+  follows the child's. Deleting it hides it like other library
+  artwork.
 - The `GET`/`HEAD` image routes need no token. With a valid token the
   item must be visible to that user (404 otherwise, as
   `GetItemById(itemId, User.GetUserId())`); the list

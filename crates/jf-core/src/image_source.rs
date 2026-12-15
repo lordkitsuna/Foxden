@@ -19,5 +19,10 @@ name_enum! {
         /// until the sync downloads it into the metadata folder; the sync
         /// replaces it, and leaves the other sources alone.
         Remote,
+        /// A folder's or album's primary image when it has none of its
+        /// own: a child's image file, as Jellyfin's folder image
+        /// providers take it (they copy the file; here it is the same
+        /// file). Rebuilt by each scan.
+        Child,
     }
 }

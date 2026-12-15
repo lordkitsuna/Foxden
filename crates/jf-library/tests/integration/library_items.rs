@@ -7,6 +7,8 @@ use std::path::PathBuf;
 use chrono::TimeZone;
 use chrono::Utc;
 use jf_core::ExtraType;
+use jf_core::ImageSource;
+use jf_core::ImageType;
 use jf_core::Item;
 use jf_core::ItemId;
 use jf_core::ItemKind;
@@ -255,6 +257,51 @@ async fn home_videos_keep_their_folders() {
     );
     assert!(beach.nfo.is_some(), "its NFO");
     assert_eq!(beach.item.media_type, Some(MediaType::Video));
+}
+
+#[tokio::test]
+async fn folders_without_a_primary_take_a_childs() {
+    let mut built = build(
+        LibraryType::HomeVideos,
+        &[
+            "Trip/Day 1/Beach.mkv",
+            "Trip/Day 1/Beach.jpg",
+            "Trip/Day 1/Alpha.mkv",
+            "Trip/Apple.mkv",
+            "Trip/Apple.jpg",
+            "Own/folder.jpg",
+            "Own/Clip.mkv",
+            "Own/Clip.jpg",
+        ],
+    )
+    .await;
+    jf_library::build::primary_from_children(&mut built.items);
+    let primary = |name: &str| {
+        let folder = built.find(ItemKind::Folder, name);
+        let images: Vec<(String, ImageSource)> = folder
+            .item
+            .images
+            .iter()
+            .filter(|image| image.kind == ImageType::Primary)
+            .map(|image| {
+                let file = image.path.rsplit('/').next().unwrap_or_default();
+                (file.to_owned(), image.source)
+            })
+            .collect();
+        images
+    };
+    let child = ImageSource::Child;
+    assert_eq!(primary("Day 1"), [("Beach.jpg".to_owned(), child)]);
+    assert_eq!(
+        primary("Trip"),
+        [("Apple.jpg".to_owned(), child)],
+        "by sort name among everything below"
+    );
+    assert_eq!(
+        primary("Own"),
+        [("folder.jpg".to_owned(), ImageSource::Folder)],
+        "its own artwork stays"
+    );
 }
 
 async fn shows() -> Built {

@@ -2128,7 +2128,7 @@ answers for clients.
   - P23.4b (done) Client auto-discovery: UDP 7359, answering "who is
     JellyfinServer?" as Jellyfin does, while `AutoDiscovery` is on; the
     address it gives follows the published URI (ADR 0006).
-  - P23.4c Images from children: an album's primary from a track's
+  - P23.4c (done) Images from children: an album's primary from a track's
     embedded cover, folders' from a child.
   - P23.4d Collages for collections, playlists, genres and library
     tiles without art, remade when their contents change.

@@ -161,6 +161,7 @@ pub async fn scan_library(
     build::read_image_facts(&mut items, settings.permits).await;
     cpu_bound(|| {
         build::update_from_children(&mut items);
+        build::primary_from_children(&mut items);
         build::assign_parental_ratings(&mut items, settings.metadata_country_code);
         build::assign_keys(&mut items, &context);
     });
@@ -397,8 +398,9 @@ fn keep_images(item: &mut Item, previous: &Item, images: Images) {
     for image in &previous.images {
         let keep = match image.source {
             ImageSource::Uploaded => true,
-            // Remote pictures belong to libraries scans never reach.
-            ImageSource::Folder | ImageSource::Remote => false,
+            // Remote pictures belong to libraries scans never reach; a
+            // child's picture is chosen again after the build.
+            ImageSource::Folder | ImageSource::Remote | ImageSource::Child => false,
             ImageSource::Embedded | ImageSource::Nfo => {
                 images == Images::Keep && !covered.contains(&image.kind)
             }

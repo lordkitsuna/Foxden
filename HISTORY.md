@@ -7024,3 +7024,14 @@ the letter bar took three lines (one scrolling row now).
 - `AddressSelector::smart_api_url_for(IpAddr)` (`GetSmartApiUrl(IPAddress)`),
   which the request form now calls.
 - jf-server runs it as the supervised task `auto-discovery`.
+
+## P23.4c: folder images from their children
+
+- `build::primary_from_children`, after the children values in each
+  scan (and `primary_from_children_of` in the importer, so a first scan
+  changes nothing): plain folders and albums without a primary image
+  take the first local primary below them (files first, then sort
+  name; albums from tracks only), as Jellyfin's folder image providers.
+  The folder points at the child's file (new `ImageSource::Child`,
+  migration 0040) instead of a copy; scans drop and choose it again,
+  and an admin's delete hides it.
