@@ -125,6 +125,8 @@ mod https_request;
 #[cfg(feature = "ssr")]
 mod icon;
 #[cfg(feature = "ssr")]
+mod image_editor_page;
+#[cfg(feature = "ssr")]
 mod item_actions;
 #[cfg(feature = "ssr")]
 mod item_details;

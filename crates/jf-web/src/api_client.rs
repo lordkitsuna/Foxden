@@ -115,7 +115,7 @@ impl ApiClient {
     ) -> Result<Result<T, Vec<String>>, ApiFailure> {
         let json = serde_json::to_vec(body)?;
         let (status, answer) = self
-            .send_answer(caller, Method::POST, path, Body::from(json))
+            .send_answer(caller, Outgoing::json(Method::POST, path), Body::from(json))
             .await?;
         if status == StatusCode::BAD_REQUEST {
             return Ok(Err(problems(&answer)));
@@ -136,7 +136,11 @@ impl ApiClient {
     ) -> Result<Result<(), Vec<String>>, ApiFailure> {
         let json = serde_json::to_vec(body)?;
         let (status, answer) = self
-            .send_answer(caller, Method::DELETE, path, Body::from(json))
+            .send_answer(
+                caller,
+                Outgoing::json(Method::DELETE, path),
+                Body::from(json),
+            )
             .await?;
         if status == StatusCode::BAD_REQUEST {
             return Ok(Err(problems(&answer)));
@@ -154,6 +158,27 @@ impl ApiClient {
         Ok(())
     }
 
+    /// `POST path` with a text body of `content_type` (an image upload's
+    /// base64), the answer ignored.
+    pub async fn post_text(
+        &self,
+        caller: &Caller,
+        path: &str,
+        content_type: &str,
+        body: String,
+    ) -> Result<(), ApiFailure> {
+        let request = Outgoing {
+            method: Method::POST,
+            uri: path,
+            content_type,
+        };
+        let (status, _) = self.send_answer(caller, request, Body::from(body)).await?;
+        if !status.is_success() {
+            return Err(ApiFailure::Status(status));
+        }
+        Ok(())
+    }
+
     async fn send(
         &self,
         caller: &Caller,
@@ -161,7 +186,9 @@ impl ApiClient {
         uri: &str,
         body: Body,
     ) -> Result<Bytes, ApiFailure> {
-        let (status, answer) = self.send_answer(caller, method, uri, body).await?;
+        let (status, answer) = self
+            .send_answer(caller, Outgoing::json(method, uri), body)
+            .await?;
         if !status.is_success() {
             return Err(ApiFailure::Status(status));
         }
@@ -172,17 +199,16 @@ impl ApiClient {
     async fn send_answer(
         &self,
         caller: &Caller,
-        method: Method,
-        uri: &str,
+        outgoing: Outgoing<'_>,
         body: Body,
     ) -> Result<(StatusCode, Bytes), ApiFailure> {
         use tower::ServiceExt;
 
         let mut request = Request::builder()
-            .method(method)
-            .uri(uri)
+            .method(outgoing.method)
+            .uri(outgoing.uri)
             .header(header::AUTHORIZATION, caller.authorization())
-            .header(header::CONTENT_TYPE, "application/json")
+            .header(header::CONTENT_TYPE, outgoing.content_type)
             .body(body)
             .map_err(|error| ApiFailure::Body(error.to_string()))?;
         request.extensions_mut().extend(caller.extensions().clone());
@@ -198,6 +224,24 @@ impl ApiClient {
             .await
             .map_err(|error| ApiFailure::Body(error.to_string()))?;
         Ok((status, answer))
+    }
+}
+
+/// A request's method, target and body type.
+struct Outgoing<'request> {
+    method: Method,
+    uri: &'request str,
+    content_type: &'request str,
+}
+
+impl<'request> Outgoing<'request> {
+    /// A request with a JSON body (or none).
+    fn json(method: Method, uri: &'request str) -> Self {
+        Self {
+            method,
+            uri,
+            content_type: "application/json",
+        }
     }
 }
 

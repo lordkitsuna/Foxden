@@ -2148,7 +2148,8 @@ answers for clients.
       ratings, numbers, display order), locks and external ids.
     - P23.5a2 (done) People: add, edit and remove credits (no
       reordering, as in jellyfin-web).
-  - P23.5b Image editor: list, upload, delete, backdrop order.
+  - P23.5b (done) Image editor: list, upload, delete, backdrop order
+    (no remote image search: the server has no image providers).
   - P23.5c Subtitles: upload and delete (no search: no provider).
   - P23.5d Lyrics editor: upload, delete, and LRCLIB search, preview
     and download where the library enabled it (ADR 0067).

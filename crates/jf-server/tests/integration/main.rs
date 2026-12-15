@@ -6,6 +6,7 @@ mod devices_and_keys;
 mod example_plugin;
 mod guest_links;
 mod http_shell;
+mod image_editor_pages;
 mod imported_installation;
 mod library_structure_routes;
 #[cfg(unix)]

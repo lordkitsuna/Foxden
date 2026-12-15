@@ -78,6 +78,7 @@ pub async fn show(
     let path = item.get("Path").and_then(Value::as_str).map(str::to_owned);
     let action = format!("web/item/{id}/edit");
     let back = format!("web/item/{id}");
+    let images = format!("web/item/{id}/images");
     let saved = outcome.saved.map(
         |_| view! { <p class="settings-hint" role="status">{text.get("MessageItemSaved")}</p> },
     );
@@ -95,6 +96,7 @@ pub async fn show(
         view! {
             <AppShell shell=shell>
                 <h1 class="page-title">{text.get("EditMetadata")}": "{heading}</h1>
+                <p><a href=images>{text.get("EditImages")}</a></p>
                 {saved}
                 <form class="settings-form config-form" method="post" action=action>
                     {path}
@@ -144,9 +146,12 @@ pub async fn save(
     Ok(Redirect::to(&caller.base().web(&format!("item/{id}/edit?saved=1"))).into_response())
 }
 
-/// The page's frame, for administrators only (`POST /Items/{id}` needs
-/// one).
-async fn editor_shell(state: &WebState, caller: &Caller, id: &str) -> Result<ShellData, PageError> {
+/// The page's frame, for administrators only (item edits need one).
+pub async fn editor_shell(
+    state: &WebState,
+    caller: &Caller,
+    id: &str,
+) -> Result<ShellData, PageError> {
     if !user_data_change::is_item_id(id) {
         return Err(PageError(ApiFailure::Status(StatusCode::NOT_FOUND)));
     }

@@ -9,7 +9,7 @@ use crate::web_pages;
 use crate::web_pages::Fixture;
 
 /// erin's cookies, made an administrator when `admin`.
-async fn signed_in(f: &Fixture, pool: &PgPool, admin: bool) -> String {
+pub(crate) async fn signed_in(f: &Fixture, pool: &PgPool, admin: bool) -> String {
     sqlx::query("UPDATE users SET is_administrator = $1 WHERE username = 'erin'")
         .bind(admin)
         .execute(pool)

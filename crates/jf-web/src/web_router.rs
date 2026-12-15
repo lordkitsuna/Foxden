@@ -6,6 +6,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use axum::Router;
+use axum::extract::DefaultBodyLimit;
 use axum::extract::Request;
 use axum::http::Method;
 use axum::middleware;
@@ -32,6 +33,7 @@ use crate::favorites_page;
 use crate::guest_page;
 use crate::home_page;
 use crate::home_settings_page;
+use crate::image_editor_page;
 use crate::item_page;
 use crate::libraries_page;
 use crate::library_manage_page;
@@ -482,6 +484,20 @@ fn user_data_routes() -> Router<WebState> {
         .route(
             &format!("{ROOT}/item/{{id}}/hidden"),
             routing::post(user_data_change::set_hidden),
+        )
+        .route(
+            &format!("{ROOT}/item/{{id}}/images"),
+            routing::get(image_editor_page::show)
+                .post(image_editor_page::upload)
+                .layer(DefaultBodyLimit::max(image_editor_page::MAX_UPLOAD_BYTES)),
+        )
+        .route(
+            &format!("{ROOT}/item/{{id}}/images/delete"),
+            routing::post(image_editor_page::delete),
+        )
+        .route(
+            &format!("{ROOT}/item/{{id}}/images/move"),
+            routing::post(image_editor_page::move_backdrop),
         )
         .route(
             &format!("{ROOT}/item/{{id}}/edit"),

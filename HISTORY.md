@@ -7102,3 +7102,18 @@ the letter bar took three lines (one scrolling row now).
   the other fields in `People`, in their order. No reordering, as in
   jellyfin-web; the role shows for every kind, where jellyfin-web
   shows it for actors and guest stars only.
+
+## P23.5b: the image editor
+
+- jf-web `image_editor_page` at `/web/item/{id}/images` (linked from
+  the metadata editor), for administrators: the item's images and
+  backdrops with previews and sizes, deleting each (with a
+  confirmation), moving backdrops left and right, and uploading an
+  image of a chosen type. The browser posts a multipart form; the page
+  sends the file to `POST /Items/{id}/Images/{type}` as base64, as
+  jellyfin-web does (`ApiClient::post_text`). Uploads are limited to
+  22 MB, so the base64 stays within the API's 30 MB body limit.
+  No remote image search: the server has no image providers, and
+  jellyfin-web hides the search then too.
+- jf-web enables axum's `multipart` feature (adds the multer crate)
+  and uses base64.
