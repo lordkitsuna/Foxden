@@ -26,6 +26,7 @@ use crate::CollectionManagement;
 use crate::Negotiation;
 use crate::QueryError;
 use crate::QueryParams;
+use crate::folder_image_refresh;
 use crate::item_list;
 
 /// The collection routes.
@@ -132,9 +133,12 @@ pub fn sort_settings(state: &AppState) -> SortSettings {
 /// their least restrictive rating.
 async fn add(state: &AppState, collection: &Item, ids: &[ItemId]) -> Result<(), ApiError> {
     let country = state.config.server().metadata_country_code.clone();
-    jf_library::add_to_collection(&state.database, collection, ids, &country)
+    let added = jf_library::add_to_collection(&state.database, collection, ids, &country)
         .await
         .map_err(|error| ApiError::Internal(error.to_string()))?;
+    if added {
+        folder_image_refresh::queue(state, collection.id);
+    }
     Ok(())
 }
 
@@ -177,6 +181,7 @@ async fn remove_items(
     children.retain(|child| !ids.contains(child));
     if children.len() < before {
         repository.set_children(collection.id, &children).await?;
+        folder_image_refresh::queue(&state, collection.id);
     }
     Ok(StatusCode::NO_CONTENT.into_response())
 }

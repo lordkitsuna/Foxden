@@ -27,6 +27,7 @@ use crate::DefaultPolicy;
 use crate::DtoOptions;
 use crate::Negotiation;
 use crate::QueryParams;
+use crate::folder_image_refresh;
 use crate::item_list;
 use crate::items_request;
 use crate::playlist_items;
@@ -206,6 +207,7 @@ async fn remove_items(
     let mut children = repository.children(playlist_id).await?;
     children.retain(|child| !removed.contains(&child.as_uuid()));
     repository.set_children(playlist_id, &children).await?;
+    folder_image_refresh::queue(&state, playlist_id);
     Ok(StatusCode::NO_CONTENT.into_response())
 }
 
@@ -245,6 +247,7 @@ async fn move_item(
     let mut children = repository.children(playlist.item.id).await?;
     if moved(&mut children, &accessible, entry, new_index) {
         repository.set_children(playlist.item.id, &children).await?;
+        folder_image_refresh::queue(&state, playlist.item.id);
     }
     Ok(StatusCode::NO_CONTENT.into_response())
 }

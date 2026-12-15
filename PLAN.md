@@ -2115,9 +2115,9 @@ answers for clients.
   - P23.3c (done) Mixed movies and shows: each folder resolved as a series
     (`tvshow.nfo` or season folders) or a movie, through the existing
     resolvers.
-  - P23.3d jf-web: the views for these libraries (music videos by
-    artist, home video folders). Proposed drop (2026-12-14, awaiting
-    the user): jellyfin-web's stable layout shows music video, home
+  - P23.3d (dropped, user decision 2026-12-15) jf-web: the views for
+    these libraries (music videos by artist, home video folders).
+    jellyfin-web's stable layout shows music video, home
     video and mixed libraries as plain folder lists, which jf-web's
     library page already does (folders open as folders, videos their
     details); grouping music videos by artist goes beyond it.
@@ -2130,14 +2130,14 @@ answers for clients.
     address it gives follows the published URI (ADR 0006).
   - P23.4c (done) Images from children: an album's primary from a track's
     embedded cover, folders' from a child.
-  - P23.4d Collages for collections, playlists, genres and library
-    tiles without art, remade when their contents change. Proposed
-    reshape (2026-12-14, awaiting the user): Jellyfin gives a locked
+  - P23.4d (done) Collages for collections, playlists, genres and
+    library tiles without art, remade when their contents change.
+    Reshaped (user decision 2026-12-15): Jellyfin gives a locked
     collection its first member's image (no collage), playlists and
     genres square collages of up to four pictures, and library tiles a
     960x540 strip with the library's name drawn on it (Skia text with
-    font fallback); do the first two, drop the library tiles (font
-    rendering for a picture jf-web and clients already caption).
+    font fallback); the first two are made, the library tiles dropped
+    (font rendering for a picture jf-web and clients already caption).
   - P23.4e (done) A frame as the primary image of videos with none (episodes,
     home videos), from the frame pass (ADR 0062).
   - P23.4f (done) Playlist files (`.m3u`, `.m3u8`) in music libraries as

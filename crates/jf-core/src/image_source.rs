@@ -24,5 +24,9 @@ name_enum! {
         /// providers take it (they copy the file; here it is the same
         /// file). Rebuilt by each scan.
         Child,
+        /// A playlist's or genre's collage of its items' pictures, drawn
+        /// into its metadata folder (Jellyfin's dynamic image providers);
+        /// remade after scans and edits when the pictures change.
+        Collage,
     }
 }

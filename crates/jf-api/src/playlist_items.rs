@@ -21,6 +21,7 @@ use jf_db::ValueFilters;
 
 use crate::ApiError;
 use crate::AppState;
+use crate::folder_image_refresh;
 use crate::item_list;
 
 /// The playable items `ids` stand for, in order: songs of a music genre
@@ -145,6 +146,7 @@ pub async fn add(
     repository.set_children(playlist.id, &children).await?;
     playlist.dates.date_last_media_added = Some(Utc::now());
     state.database.items().save(playlist).await?;
+    folder_image_refresh::queue(state, playlist.id);
     Ok(())
 }
 

@@ -55,6 +55,7 @@ mod extension_options;
 mod file_cleanup_task;
 mod file_response;
 mod filters_routes;
+mod folder_image_refresh;
 mod folder_storage;
 mod forgot_password_routes;
 mod frame_image_refresh;

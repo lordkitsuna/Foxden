@@ -1047,14 +1047,16 @@ named after the files); P23.3b scans home video libraries (a `Video`
 per file named after it, folders with videos below them as `Folder`
 items); P23.3c scans mixed libraries (and untyped ones, as Jellyfin
 does): folders with a season folder or `tvshow.nfo` are series, the
-rest movies. P23.3d (jf-web views for these libraries) is proposed for
-dropping: jf-web's folder view already shows them as jellyfin-web's
-stable layout does. P23.4a gathers movies sharing an NFO `<set>` into collections after
+rest movies. P23.3d (jf-web views for these libraries) was dropped:
+jf-web's folder view already shows them as jellyfin-web's stable
+layout does. P23.4a gathers movies sharing an NFO `<set>` into collections after
 scans (`AutomaticallyAddToCollection`, offered on jf-web's library
 page); P23.4b answers client discovery on UDP 7359. P23.4c gives
 folders and albums without a primary image a child's; P23.4e gives
 videos without one a frame of their own ("Screen Grabber"). P23.4d
-(collages) waits for the user: a reshape is proposed in PLAN.md. P23.4f
+gives locked collections their first member's picture and playlists
+and genres a 2x2 collage (no library tiles, by the user's choice).
+P23.4f
 reads `.m3u`/`.m3u8` files in music and mixed libraries as open
 playlists of their entries. Next is P23.5a: jf-web's metadata editor.
 Waiting: P20.7 (a client of ours

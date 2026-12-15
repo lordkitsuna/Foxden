@@ -188,7 +188,7 @@ fn load(path: &Path) -> Tile {
 }
 
 /// `image` drawn over black, as on Jellyfin's black wall.
-fn on_black(image: DynamicImage) -> RgbImage {
+pub(crate) fn on_black(image: DynamicImage) -> RgbImage {
     if !image.color().has_alpha() {
         return image.into_rgb8();
     }

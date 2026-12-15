@@ -397,7 +397,8 @@ fn keep_images(item: &mut Item, previous: &Item, images: Images) {
     covered.extend(uploaded);
     for image in &previous.images {
         let keep = match image.source {
-            ImageSource::Uploaded => true,
+            // Collages are the post-scan pass's to keep or replace.
+            ImageSource::Uploaded | ImageSource::Collage => true,
             // Remote pictures belong to libraries scans never reach; a
             // child's picture is chosen again after the build.
             ImageSource::Folder | ImageSource::Remote | ImageSource::Child => false,

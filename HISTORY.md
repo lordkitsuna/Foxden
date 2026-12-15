@@ -7059,3 +7059,20 @@ the letter bar took three lines (one scrolling row now).
   files inside typed libraries (`PlaylistItemsProvider`), maps them to
   items (`ItemRepository::media_ids_at_paths`) and sets the playlist's
   linked children; gives it open access with no owner.
+
+## P23.4d: collection, playlist and genre images
+
+- User decisions 2026-12-15: P23.3d dropped (jf-web's folder view
+  already serves music video, home video and mixed libraries); P23.4d
+  reshaped to Jellyfin's collection picture and playlist and genre
+  collages, without library tiles (no text rendering).
+- jf-images `square_collage` (`BuildSquareCollage`: 2x2, column by
+  column, wrapping, stretched cells, PNG).
+- jf-library `scan::refresh_dynamic_images` after scans and
+  `refresh_dynamic_image` for one item: locked collections point at
+  their first member's picture (`ImageSource::Child`); playlists,
+  genres and music genres get a collage in their metadata folder
+  (`ImageSource::Collage`, migration 0041) named after a hash of its
+  pictures, so it is redrawn only when they change; old files are
+  deleted. jf-api `folder_image_refresh::queue` runs it in the
+  background after playlist and collection edits.

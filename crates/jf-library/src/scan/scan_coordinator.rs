@@ -397,6 +397,10 @@ impl ScanCoordinator {
             ),
             Err(error) => tracing::error!(%error, "collection and playlist refresh failed"),
         }
+        match scan::refresh_dynamic_images(&self.database, &config.data_dir).await {
+            Ok(changed) => tracing::debug!(changed, "collection, playlist and genre images"),
+            Err(error) => tracing::error!(%error, "making collection and playlist images failed"),
+        }
     }
 
     /// The libraries holding the refreshed items; none (meaning all) when

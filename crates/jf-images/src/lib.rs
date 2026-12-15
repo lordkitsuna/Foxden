@@ -16,6 +16,7 @@ pub mod rgb_jpeg;
 #[cfg(feature = "jxl-rust")]
 mod rust_jxl_encoder;
 mod splashscreen_builder;
+mod square_collage;
 mod tile_sheet;
 mod webp_encoder;
 
@@ -45,4 +46,6 @@ pub use splashscreen_builder::SPLASHSCREEN_ROWS;
 pub use splashscreen_builder::SPLASHSCREEN_WIDTH;
 pub use splashscreen_builder::SplashscreenBuilder;
 pub use splashscreen_builder::SplashscreenError;
+pub use square_collage::COLLAGE_SIZE;
+pub use square_collage::square_collage;
 pub use tile_sheet::TileSheet;

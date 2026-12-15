@@ -3,6 +3,7 @@
 mod auto_collections;
 mod by_name_refresh;
 mod change_hook;
+mod dynamic_images;
 mod extracted_data;
 mod item_media_refresh;
 mod library_changes;
@@ -19,6 +20,8 @@ pub use by_name_refresh::ByNameReport;
 pub use by_name_refresh::ByNameSettings;
 pub use by_name_refresh::refresh_by_name_items;
 pub use change_hook::ChangeHook;
+pub use dynamic_images::refresh_dynamic_image;
+pub use dynamic_images::refresh_dynamic_images;
 pub use item_media_refresh::refresh_item_media;
 pub use library_changes::ChangedItem;
 pub use library_changes::LibraryChanges;

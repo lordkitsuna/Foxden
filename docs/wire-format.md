@@ -1915,6 +1915,20 @@ P9.1b (`jf_api::image_tags`).
   ratio; ADR 0012).
 
 ## Item images (`/Items/{itemId}/Images...`)
+- Generated images (P23.4d, Jellyfin's dynamic image providers), for
+  items without a primary image of their own: a locked collection
+  shows its first member's picture (source `Child`; unlocked ones get
+  none, as `CollectionImageProvider` skips them); a playlist a 600x600
+  PNG collage of its items' pictures, a genre of up to four movies' or
+  series', a music genre of up to four albums', music videos' or
+  tracks' (by sort name; Jellyfin picks at random), source `Collage`.
+  A member stands in with its series' (episodes) or album's (tracks)
+  picture. The collage is 2x2, filled column by column, pictures
+  stretched to their cells and repeated from the first when fewer
+  than four (`StripCollageBuilder.BuildSquareCollage`). Remade after
+  scans and, in the background, after a playlist's or collection's
+  items change, when the list of picture files changed. Library tiles
+  get no collage (user decision 2026-12-15).
 - A video without a primary image gets one of its frames (P23.4e,
   `VideoImageProvider`, the image fetcher "Screen Grabber"): the
   picture a tenth of the way in (ten seconds without a run time), at
