@@ -96,7 +96,7 @@ fn resolve_folder(
 }
 
 /// A video file that can be a movie (not an extra or a sample).
-fn is_movie_video(name: &str) -> bool {
+pub(crate) fn is_movie_video(name: &str) -> bool {
     extensions::is_video(name) && extras::file_extra_type(name).is_none() && !SAMPLE.is_match(name)
 }
 

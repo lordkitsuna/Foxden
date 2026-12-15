@@ -1043,7 +1043,9 @@ jf-web no longer offers books libraries and calls home video
 libraries "Videos", the importer leaves those items out (videos in a
 photo album move to its parent), and their queries answer empty lists.
 P23.3a scans music video libraries (the movie resolver's folders,
-named after the files). Next is P23.3b: home video libraries.
+named after the files); P23.3b scans home video libraries (a `Video`
+per file named after it, folders with videos below them as `Folder`
+items). Next is P23.3c: mixed movies and shows libraries.
 Waiting: P20.7 (a client of ours
 polling full lists), P20.9c2 (a user wanting Shorts or upcoming
 videos shown).

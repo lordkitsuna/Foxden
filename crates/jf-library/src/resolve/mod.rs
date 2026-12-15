@@ -1,16 +1,22 @@
 //! Resolvers: which files and folders are which items.
 
 mod folder_files;
+mod home_video_resolver;
 mod movie_resolver;
 mod music_resolver;
+mod resolved_home_videos;
 mod resolved_movie;
 mod resolved_music;
 mod resolved_series;
 mod series_resolver;
 
+pub use home_video_resolver::resolve_home_videos;
 pub use movie_resolver::resolve_movies;
 pub use movie_resolver::resolve_music_videos;
 pub use music_resolver::resolve_music;
+pub use resolved_home_videos::HomeVideo;
+pub use resolved_home_videos::HomeVideoFolder;
+pub use resolved_home_videos::ResolvedHomeVideos;
 pub use resolved_movie::ResolvedExtra;
 pub use resolved_movie::ResolvedMovie;
 pub use resolved_music::ResolvedAlbum;

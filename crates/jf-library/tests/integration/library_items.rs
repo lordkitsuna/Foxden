@@ -213,6 +213,50 @@ async fn music_videos_are_named_after_their_files() {
     assert_eq!(trailer.item.links.owner_id, Some(own.item.id), "its extra");
 }
 
+#[tokio::test]
+async fn home_videos_keep_their_folders() {
+    let built = build(
+        LibraryType::HomeVideos,
+        &[
+            "Birthday (2019).mp4",
+            "Holidays/2020/Beach.mkv",
+            "Holidays/2020/Beach.nfo",
+            "Holidays/2020/trailer.mkv",
+            "Holidays/Photos/IMG_0001.jpg",
+            "Holidays/folder.jpg",
+        ],
+    )
+    .await;
+    assert_eq!(
+        built.names()[3..],
+        [
+            "Folder Holidays",
+            "Folder 2020",
+            "Video Birthday (2019)",
+            "Video Beach"
+        ],
+        "photos-only folders and extras left out"
+    );
+    let loose = built.find(ItemKind::Video, "Birthday (2019)");
+    assert_eq!(parent(&loose.item), Some(built.library.id));
+    assert_eq!(loose.item.dates.production_year, None, "no year parsed");
+    let holidays = built.find(ItemKind::Folder, "Holidays");
+    assert_eq!(parent(&holidays.item), Some(built.library.id));
+    assert!(holidays.item.is_folder);
+    assert_eq!(holidays.item.images.len(), 1, "folder.jpg");
+    let year = built.find(ItemKind::Folder, "2020");
+    assert_eq!(parent(&year.item), Some(holidays.item.id));
+    let beach = built.find(ItemKind::Video, "Beach");
+    assert_eq!(parent(&beach.item), Some(year.item.id));
+    assert_eq!(
+        beach.ancestors[..2],
+        [year.item.id, holidays.item.id],
+        "ancestors"
+    );
+    assert!(beach.nfo.is_some(), "its NFO");
+    assert_eq!(beach.item.media_type, Some(MediaType::Video));
+}
+
 async fn shows() -> Built {
     build(
         LibraryType::TvShows,

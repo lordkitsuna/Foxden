@@ -46,6 +46,11 @@ struct Fixture {
 
 impl Fixture {
     async fn new(pool: PgPool) -> Self {
+        Self::of_type(pool, LibraryType::Movies).await
+    }
+
+    /// The fixture's files in a library of `library_type`.
+    async fn of_type(pool: PgPool, library_type: LibraryType) -> Self {
         let dir = tempfile::tempdir().expect("temp dir");
         let media = dir.path().join("movies");
         let video = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/media/h264_aac.mp4");
@@ -76,7 +81,7 @@ impl Fixture {
         let library = Library {
             id: ItemId::from_uuid(uuid::Uuid::from_u128(7)),
             name: "Movies".to_owned(),
-            library_type: Some(LibraryType::Movies),
+            library_type: Some(library_type),
             options,
         };
         let database = Database::from_pool(pool.clone()).await.expect("database");
@@ -260,6 +265,33 @@ async fn a_scan_saves_and_an_unchanged_rescan_writes_nothing(pool: PgPool) {
     );
     assert!(second.changes.is_empty(), "no change: {:?}", second.changes);
     assert_eq!(after, before, "no row rewritten");
+}
+
+#[jf_test_database::test]
+async fn home_videos_are_stored_with_their_folders(pool: PgPool) {
+    let fixture = Fixture::of_type(pool, LibraryType::HomeVideos).await;
+    let first = fixture.scan(0).await;
+    assert_eq!(first.probed, 1, "Ronin is no media");
+    assert_eq!(
+        fixture.kinds().await,
+        [
+            "AggregateFolder root",
+            "CollectionFolder Movies",
+            "Folder Heat (1995)",
+            "Folder Ronin (1998)",
+            "UserRootFolder Media Folders",
+            "Video Heat (1995)",
+            "Video Ronin (1998)",
+        ],
+        "folders and videos named after their files; the trailer is an extra"
+    );
+    let heat = fixture.stored_file("Heat (1995).mp4").await;
+    assert_eq!(
+        heat.names.name, "Heat (1995)",
+        "its NFO is movie.nfo, not read"
+    );
+    let second = fixture.scan(100).await;
+    assert_eq!(second.rows_written, 0, "unchanged rescan: {second:?}");
 }
 
 #[jf_test_database::test]

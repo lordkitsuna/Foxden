@@ -8,6 +8,7 @@ use jf_core::LibraryType;
 use crate::build::BuildContext;
 use crate::build::ScannedItem;
 use crate::build::content_type_override;
+use crate::build::home_video_items;
 use crate::build::key_assignment;
 use crate::build::movie_items;
 use crate::build::music_items;
@@ -49,6 +50,10 @@ fn resolve(
         Some(LibraryType::Movies) => {
             let movies = resolve::resolve_movies(tree);
             movie_items::movie_items(context, tree, &movies, library, ItemKind::Movie)
+        }
+        Some(LibraryType::HomeVideos) => {
+            let found = resolve::resolve_home_videos(tree);
+            home_video_items::home_video_items(context, tree, &found, library)
         }
         Some(LibraryType::MusicVideos) => {
             let videos = resolve::resolve_music_videos(tree);

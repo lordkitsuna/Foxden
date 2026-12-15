@@ -2110,7 +2110,7 @@ answers for clients.
   - P23.3a (done) Music videos: one `MusicVideo` per video, from its NFO
     (`<musicvideo>`: artist, album, year) or the file name; linked to
     artists by name as Jellyfin does.
-  - P23.3b Home videos: every video a `Video` item, folders as browsable
+  - P23.3b (done) Home videos: every video a `Video` item, folders as browsable
     `Folder` items; photos are not scanned.
   - P23.3c Mixed movies and shows: each folder resolved as a series
     (`tvshow.nfo` or season folders) or a movie, through the existing

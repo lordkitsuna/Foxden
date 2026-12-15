@@ -6972,3 +6972,15 @@ the letter bar took three lines (one scrolling row now).
   for music video libraries. Artists link by name in DTOs and become
   artist items through the by-name refresh, as before; the embedded
   tags of P23.1c2 fill a music video's album and artists.
+
+## P23.3b: home video libraries scanned
+
+- `resolve::resolve_home_videos` and `build::home_video_items`: every
+  video file a `Video` named after its file (no year parsed, its
+  `<stem>.nfo` read, images as a video in a mixed folder), every folder
+  with a video somewhere below it a `Folder` (folder artwork), each the
+  child of its folder or the library. Folders holding only photos are
+  left out (ADR 0068); extras folders, extras and samples are skipped
+  as Jellyfin's resolver skips them.
+- Tests: the build (nesting, ancestors, what is left out) and a stored
+  scan that an unchanged rescan does not rewrite.

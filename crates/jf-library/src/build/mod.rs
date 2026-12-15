@@ -8,6 +8,7 @@ mod children_values;
 mod content_type_override;
 mod extra_items;
 mod extracted_image;
+mod home_video_items;
 mod image_facts;
 mod key_assignment;
 mod library_items;
