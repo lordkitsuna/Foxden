@@ -203,6 +203,7 @@
  "LabelAudioSampleRate": "Klank monsterkoers",
  "LabelAutomaticDiscovery": "Aktiveer outomatiese ontdekking",
  "LabelAutomaticDiscoveryHelp": "Laat programme toe om Jellyfin outomaties op te spoor deur UDP poort 7359 te gebruik.",
+ "LabelAutomaticallyAddToCollectionHelp": "Wanneer ten minste 2 flieks dieselfde versamelingsnaam het, sal hulle outomaties by die versameling gevoeg word.",
  "LabelBaseUrl": "Basis URL",
  "LabelBaseUrlHelp": "Voeg 'n pasgemaakte subgids by die bediener -URL. Byvoorbeeld: <code>http://example.com/<b>&lt;baseurl&gt;</b> </code>",
  "LabelBindToLocalNetworkAddress": "Bind aan die plaaslike netwerkadres",

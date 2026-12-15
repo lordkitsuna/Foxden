@@ -630,3 +630,5 @@ AllowEmbeddedSubtitlesAllowTextOption
 AllowEmbeddedSubtitlesAllowImageOption
 AllowEmbeddedSubtitlesAllowNoneOption
 RsBooksNotKept
+LabelAutomaticallyAddToCollection
+LabelAutomaticallyAddToCollectionHelp

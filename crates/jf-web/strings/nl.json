@@ -229,6 +229,8 @@
  "LabelAudioSampleRate": "Bemonsteringsfrequentie geluid",
  "LabelAutomaticDiscovery": "Auto Discovery inschakelen",
  "LabelAutomaticDiscoveryHelp": "Sta applicaties toe automatisch Jellyfin te ontdekken via UDP-poort 7359.",
+ "LabelAutomaticallyAddToCollection": "Automatisch toevoegen aan collectie",
+ "LabelAutomaticallyAddToCollectionHelp": "Wanneer ten minste 2 films dezelfde collectienaam hebben, zullen ze automatisch aan de collectie worden toegevoegd.",
  "LabelBaseUrl": "Basis-URL",
  "LabelBaseUrlHelp": "Voegt een aangepaste submap toe aan de server-URL. Bijvoorbeeld: <code>http://example.com/<b>&lt;baseurl&gt;</b></code>",
  "LabelBindToLocalNetworkAddress": "Koppelen aan lokaal netwerkadres",

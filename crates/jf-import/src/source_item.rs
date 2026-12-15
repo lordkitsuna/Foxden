@@ -221,6 +221,13 @@ impl SourceItem {
             .preferred_country_code
             .clone_from(&self.preferred_metadata_country_code);
         item.data = remote_trailers(data.as_ref());
+        if kind == ItemKind::Movie {
+            let collection = data
+                .as_ref()
+                .and_then(|data| data.get("TmdbCollectionName"))
+                .and_then(Value::as_str);
+            item.set_collection_name(collection);
+        }
         self.set_ratings(&mut item);
         self.set_dates(&mut item)?;
         self.set_values(&mut item);

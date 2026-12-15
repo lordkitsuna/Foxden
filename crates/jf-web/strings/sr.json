@@ -229,6 +229,8 @@
  "LabelAudioSampleRate": "Брзина узорковања звука",
  "LabelAutomaticDiscovery": "Омогући аутоматско откривање",
  "LabelAutomaticDiscoveryHelp": "Омогућите апликацијама да аутоматски откривају Jellyfin помоћу УДП порта 7359.",
+ "LabelAutomaticallyAddToCollection": "Аутоматски додај у колекцију",
+ "LabelAutomaticallyAddToCollectionHelp": "Када бар 2 филма имају исто име колекције, они ће бити аутоматски додати у колекцију.",
  "LabelBaseUrl": "Основни УРЛ",
  "LabelBaseUrlHelp": "УРЛ-у сервера додајте прилагођени поддиректоријум. На пример: <code>http://example.com/<b>&lt;baseurl&gt;</b></code>",
  "LabelBindToLocalNetworkAddress": "Вежи за адресу локалне мреже",

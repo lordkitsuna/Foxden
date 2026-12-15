@@ -229,6 +229,8 @@
  "LabelAudioSampleRate": "Heli diskreetimissagedus",
  "LabelAutomaticDiscovery": "Luba automaatne avastamine",
  "LabelAutomaticDiscoveryHelp": "Luba rakendustel UDP pordi 7359 abil Jellyfin automaatselt tuvastada.",
+ "LabelAutomaticallyAddToCollection": "Lisa automaatselt kogumikku",
+ "LabelAutomaticallyAddToCollectionHelp": "Kui vähemalt kahel filmil on sama kogumiku nimi, lisatakse need automaatselt kogumikku.",
  "LabelBaseUrl": "Põhiline URL",
  "LabelBaseUrlHelp": "Lisa serveri URL -ile kohandatud alamkataloog. Näiteks: <code>http://example.com/<b>&lt;baseurl&gt;</b></code>",
  "LabelBindToLocalNetworkAddress": "Seo kohaliku võrgu aadressiga",

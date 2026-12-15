@@ -190,6 +190,7 @@
  "LabelAudioCodec": "Códec de audio",
  "LabelAudioLanguagePreference": "Idioma de audio preferido",
  "LabelAudioSampleRate": "Taxa de amostraxe de audio",
+ "LabelAutomaticallyAddToCollection": "Engadir automaticamente á colección",
  "LabelBaseUrl": "URL base",
  "LabelBaseUrlHelp": "Engada un subdirectorio personalizado ao URL do servidor. Por exemplo: <code>http://example.com/<b>&lt;baseurl&gt;</b></code>",
  "LabelBitrate": "Bitrate",

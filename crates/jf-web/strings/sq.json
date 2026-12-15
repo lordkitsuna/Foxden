@@ -189,6 +189,8 @@
  "LabelAppNameExample": "Shembull: Sickbeard, Sonarr",
  "LabelAudioChannels": "Kanalet e Audios",
  "LabelAudioLanguagePreference": "Gjuha e preferuar audio",
+ "LabelAutomaticallyAddToCollection": "Shto automatikisht ne koleksion",
+ "LabelAutomaticallyAddToCollectionHelp": "Kur të paktën 2 filma kanë të njëjtin emër të koleksionit, ata automatikisht do të vendosen në koleksion.",
  "LabelDay": "Dita e javës",
  "LabelEnableIP4": "Lejo IPv4",
  "LabelEnableIP4Help": "Lejo funksionalitetin e IPv4.",

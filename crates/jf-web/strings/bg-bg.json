@@ -229,6 +229,8 @@
  "LabelAudioSampleRate": "Честотна дискретизация на аудиото",
  "LabelAutomaticDiscovery": "Включи Автоматично Откриване",
  "LabelAutomaticDiscoveryHelp": "Позволи програмите да откриват автоматично Jellyfin използвайки UDP порт 7359.",
+ "LabelAutomaticallyAddToCollection": "Автоматично добавяне към колекция",
+ "LabelAutomaticallyAddToCollectionHelp": "Когато поне 2 филма имат еднакво име на колекция, то те автоматично ще бъдат добавени към колекция.",
  "LabelBaseUrl": "Основен URL",
  "LabelBaseUrlHelp": "Добавя потребителска папка към адреса на съръвра.Например: <code>http://example.com/<b>&lt;baseurl&gt;</b></code>",
  "LabelBindToLocalNetworkAddress": "\"Закачи\" към локален мрежов адрес",

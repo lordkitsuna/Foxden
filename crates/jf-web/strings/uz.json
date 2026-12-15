@@ -185,6 +185,8 @@
  "LabelAudioSampleRate": "Audio namuna tezligi",
  "LabelAutomaticDiscovery": "Avtomatik topishni yoqish",
  "LabelAutomaticDiscoveryHelp": "Ilovalarga UDP port 7359 yordamida Jellyfinni avtomatik ravishda topishga ruxsat bering.",
+ "LabelAutomaticallyAddToCollection": "To'plamga avtomatik qo'shish",
+ "LabelAutomaticallyAddToCollectionHelp": "Agar kamida ikkita film bir xil to'plam nomiga ega bo'lsa, ular avtomatik ravishda to'plamga qo'shiladi.",
  "LabelBaseUrl": "Asosiy URL",
  "LabelBaseUrlHelp": "Server URL manziliga maxsus pastki katalog qo'shadi. Masalan: <code>http://example.com/<b>&lt;baseurl&gt;</b></code>",
  "LabelBindToLocalNetworkAddress": "Mahalliy tarmoqdagi manzilga ulanish",

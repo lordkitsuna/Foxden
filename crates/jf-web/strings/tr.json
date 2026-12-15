@@ -229,6 +229,8 @@
  "LabelAudioSampleRate": "Ses örnekleme hızı",
  "LabelAutomaticDiscovery": "Otomatik Keşfetmeyi Etkinleştir",
  "LabelAutomaticDiscoveryHelp": "Uygulamaların, 7359 UDP bağlantı noktasını kullanarak Jellyfin'i otomatik olarak algılamasına izin verin.",
+ "LabelAutomaticallyAddToCollection": "Otomatik olarak koleksiyona ekle",
+ "LabelAutomaticallyAddToCollectionHelp": "Aynı koleksiyon adına sahip en az 2 film olduğunda, bunlar otomatik olarak koleksiyona eklenecektir.",
  "LabelBaseUrl": "Temel URL",
  "LabelBaseUrlHelp": "Sunucu URL'sine özel bir alt dizin ekleyin. Örnek: <code>http://example.com/<b>&lt;baseurl&gt;</b></code>",
  "LabelBindToLocalNetworkAddress": "Yerel ağ adresine bağlan",

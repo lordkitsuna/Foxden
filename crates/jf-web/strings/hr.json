@@ -216,6 +216,8 @@
  "LabelAudioSampleRate": "Brzina urozkovanja zvuka",
  "LabelAutomaticDiscovery": "Omogući Automatsko Otkrivanje",
  "LabelAutomaticDiscoveryHelp": "Omogući aplikacijama da automatski otkriju Jellyfin koristeći UDP ulaz 7359.",
+ "LabelAutomaticallyAddToCollection": "Automatski dodaj u kolekciju",
+ "LabelAutomaticallyAddToCollectionHelp": "Kada najmanje 2 filma imaju isti naziv kolekcije, automatski će se dodati u kolekciju.",
  "LabelBaseUrl": "Glavni URL",
  "LabelBaseUrlHelp": "Dodaj vlastiti poddirektorij URL-u poslužitelja. Npr: <code>http://example.com/<b>&lt;baseurl&gt;</b></code>",
  "LabelBindToLocalNetworkAddress": "Veži za lokalnu mrežnu adresu",

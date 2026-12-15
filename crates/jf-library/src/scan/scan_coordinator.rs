@@ -32,6 +32,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::IoPermits;
 use crate::LibraryError;
+use crate::RowLibrarySettings;
 use crate::build::ChapterSettings;
 use crate::build::ContentTypeOverride;
 use crate::build::LocalMetadataProvider;
@@ -356,7 +357,8 @@ impl ScanCoordinator {
     }
 
     /// Brings the by-name items (genres, studios, people, artists) up to
-    /// date, then collections and playlists in line with their items.
+    /// date, gathers automatic collections, then brings collections and
+    /// playlists in line with their items.
     async fn after_scans(&self, config: &ScanConfig) {
         let by_name = ByNameSettings {
             data_dir: &config.data_dir,
@@ -372,6 +374,17 @@ impl ScanCoordinator {
                 "by-name items refreshed"
             ),
             Err(error) => tracing::error!(%error, "by-name item refresh failed"),
+        }
+        let collections = RowLibrarySettings {
+            data_dir: &config.data_dir,
+            path_case: config.item_path_case,
+            sort: &config.sort,
+            now: Utc::now(),
+        };
+        let country = &config.metadata_country_code;
+        match scan::gather_collections(&self.database, &collections, country).await {
+            Ok(changed) => tracing::debug!(changed, "automatic collections gathered"),
+            Err(error) => tracing::error!(%error, "gathering automatic collections failed"),
         }
         match scan::refresh_linked_folders(&self.database, &config.metadata_country_code).await {
             Ok(changed) => tracing::debug!(

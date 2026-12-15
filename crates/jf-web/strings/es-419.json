@@ -209,6 +209,8 @@
  "LabelAudioSampleRate": "Frecuencia de muestreo de audio",
  "LabelAutomaticDiscovery": "Habilitar descubrimiento automatico",
  "LabelAutomaticDiscoveryHelp": "Permitir a las aplicaciones detectar automaticamente a Jellyfin usando el puerto UDP 7359.",
+ "LabelAutomaticallyAddToCollection": "Agregar automáticamente a la colección",
+ "LabelAutomaticallyAddToCollectionHelp": "Cuando al menos 2 películas tengan el mismo nombre de colección, se añadirán automáticamente a dicha colección.",
  "LabelBaseUrl": "URL base",
  "LabelBaseUrlHelp": "Añade un subdirectorio personalizado a la URL del servidor. Por ejemplo: <code>http://ejemplo.com/<b>&lt;urlbase&gt;</b></code>",
  "LabelBindToLocalNetworkAddress": "Vincular a la dirección de red local",

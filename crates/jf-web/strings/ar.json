@@ -229,6 +229,8 @@
  "LabelAudioSampleRate": "سرعة معينة الصوت",
  "LabelAutomaticDiscovery": "تفعيل الاستكشاف التلقائي",
  "LabelAutomaticDiscoveryHelp": "اسمح للتطبيقات باكتشاف Jellyfin تلقائيًا باستخدام منفذ UDP 7359.",
+ "LabelAutomaticallyAddToCollection": "إضافة إلى المجموعة تلقائيا",
+ "LabelAutomaticallyAddToCollectionHelp": "عندما يكون لفيلمين على الأقل نفس اسم المجموعة ، فسيتم إضافتهما تلقائيًا إلى المجموعة.",
  "LabelBaseUrl": "عنوان الرابط الاساسي",
  "LabelBaseUrlHelp": "اضافه مجلد فرعي مخصص لعنوان الخادم. كمثال <code>http://example.com/<b>&lt;baseurl&gt;</b></code>",
  "LabelBindToLocalNetworkAddress": "إربطه إلى عنوان شبكة محلي",

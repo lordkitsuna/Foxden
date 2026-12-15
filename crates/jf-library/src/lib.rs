@@ -1,6 +1,7 @@
 //! Library folders, resolvers, item tree, scanner, user data (L3).
 
 pub mod build;
+mod collection_items;
 mod collections_library;
 pub mod ignore;
 mod io_permits;
@@ -14,6 +15,8 @@ mod owned_library;
 mod row_library_settings;
 mod virtual_folders;
 
+pub use collection_items::add_to_collection;
+pub use collection_items::create_collection;
 pub use collections_library::collections_library;
 pub use collections_library::collections_path;
 pub use io_permits::IoPermits;

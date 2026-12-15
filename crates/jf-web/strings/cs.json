@@ -229,6 +229,8 @@
  "LabelAudioSampleRate": "Vzorkovací frekvence zvuku",
  "LabelAutomaticDiscovery": "Povolit automatické rozpoznání",
  "LabelAutomaticDiscoveryHelp": "Umožnit aplikacím automaticky objevit Jellyfin pomocí UDP portu 7359.",
+ "LabelAutomaticallyAddToCollection": "Automaticky přidat to kolekce",
+ "LabelAutomaticallyAddToCollectionHelp": "Pokud mají alespoň 2 filmy stejný název kolekce, budou automaticky přidány do kolekce.",
  "LabelBaseUrl": "Výchozí URL",
  "LabelBaseUrlHelp": "Přidá vlastní řetězec na konec adresy serveru, např.: <code>http://priklad.cz/<b>&lt;vlastni-retezec&gt;</b></code>",
  "LabelBindToLocalNetworkAddress": "Vázat na místní síťovou adresu",

@@ -1,5 +1,6 @@
 //! Library scans: walking, resolving, building, metadata and saving.
 
+mod auto_collections;
 mod by_name_refresh;
 mod change_hook;
 mod extracted_data;
@@ -12,6 +13,7 @@ mod linked_folder_refresh;
 mod progress_hook;
 mod scan_coordinator;
 
+pub use auto_collections::gather_collections;
 pub use by_name_refresh::ByNameReport;
 pub use by_name_refresh::ByNameSettings;
 pub use by_name_refresh::refresh_by_name_items;

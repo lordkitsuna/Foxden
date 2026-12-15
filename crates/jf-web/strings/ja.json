@@ -229,6 +229,8 @@
  "LabelAudioSampleRate": "音声サンプルレート",
  "LabelAutomaticDiscovery": "自動検出を有効",
  "LabelAutomaticDiscoveryHelp": "UDP ポート 7359 番を使用して、アプリケーションが自動的に Jellyfin を検出できるようにします。",
+ "LabelAutomaticallyAddToCollection": "自動でコレクションに追加する",
+ "LabelAutomaticallyAddToCollectionHelp": "2 つ以上の動画が同じコレクション名の場合、それらを自動でコレクションに追加します。",
  "LabelBaseUrl": "ベースURL",
  "LabelBaseUrlHelp": "サーバーの URL に、カスタム サブディレクトリを加えます。例 : <code>http://example.com/<b>&lt;baseurl&gt;</b></code>",
  "LabelBindToLocalNetworkAddress": "ローカルネットワークアドレスにバインド",

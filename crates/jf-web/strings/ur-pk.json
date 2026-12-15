@@ -220,6 +220,8 @@
  "LabelAudioSampleRate": "آڈیو نمونہ کی شرح",
  "LabelAutomaticDiscovery": "آٹو ڈسکوری کو فعال کریں",
  "LabelAutomaticDiscoveryHelp": "ایپلی کیشنز کو UDP پورٹ 7359 کا استعمال کر کے خود بخود جیلیفن کا پتہ لگانے کی اجازت دیں۔",
+ "LabelAutomaticallyAddToCollection": "خودکار طور پر مجموعہ میں شامل کریں",
+ "LabelAutomaticallyAddToCollectionHelp": "جب کم از کم 2 فلموں کا ایک ہی مجموعہ کا نام ہوگا، تو وہ خودکار طور پر مجموعہ میں شامل ہو جائیں گی۔",
  "LabelBaseUrl": "بنیادی URL",
  "LabelBaseUrlHelp": "سرور یو آر ایل میں ایک حسب ضرورت ذیلی ڈائرکٹری شامل کریں۔ مثال کے طور پر: <code>http://example.com/<b>&lt;baseurl&gt;</b></code>",
  "LabelBindToLocalNetworkAddress": "مقامی نیٹ ورک ایڈریس سے منسلک کریں",

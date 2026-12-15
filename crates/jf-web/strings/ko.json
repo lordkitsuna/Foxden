@@ -226,6 +226,8 @@
  "LabelAudioSampleRate": "오디오 샘플레이트",
  "LabelAutomaticDiscovery": "자동 탐색 활성화",
  "LabelAutomaticDiscoveryHelp": "프로그램이 포트 7359/UDP에서 자동으로 Jellyfin을 발견하도록 허용합니다.",
+ "LabelAutomaticallyAddToCollection": "컬렉션에 자동으로 추가",
+ "LabelAutomaticallyAddToCollectionHelp": "최소 두 개 이상의 영화가 같은 컬렉션 이름을 가질 때, 자동으로 컬렉션에 추가됩니다.",
  "LabelBaseUrl": "기본 URL",
  "LabelBaseUrlHelp": "서버 URL에 사용자 지정 하위 디렉터리를 추가합니다. <code>http://example.com/<b>&lt;baseurl&gt;</b></code>",
  "LabelBindToLocalNetworkAddress": "로컬 네트워크 주소로 바인드",

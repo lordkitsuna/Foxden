@@ -1803,9 +1803,15 @@ permission (administrators too) or an API key.
 - `POST`/`DELETE /Collections/{collectionId}/Items?ids=` (204): not a
   box set is 400 (`ArgumentException`); `ids` is required (validation
   400); adding needs every id to name an item (400) and skips items
-  already in it; removing ignores ids not in it. Jellyfin also raises
-  the collection's rating to its items' (`UpdateRatingToItems`): not
-  yet.
+  already in it; removing ignores ids not in it. Adding gives the
+  collection its items' least restrictive rating
+  (`UpdateRatingToItems`).
+- Automatic collections (P23.4a, `CollectionPostScanTask`): after
+  scans, the movies of libraries with `AutomaticallyAddToCollection`
+  are grouped by collection name (NFO `<set>`, kept in the item's data
+  as Jellyfin's `TmdbCollectionName`; the importer keeps it too). Each
+  group is added to the box set of that name, or to a new one when it
+  has at least two movies; movies are never taken out.
 
 ## Playlists and collections in item lists
 

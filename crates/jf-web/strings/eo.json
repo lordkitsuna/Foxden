@@ -204,6 +204,8 @@
  "LabelAudioSampleRate": "Aŭdia specimenada frekvenco",
  "LabelAutomaticDiscovery": "Ebligi Aŭtomatan Malkovron",
  "LabelAutomaticDiscoveryHelp": "Permesi al aplikaĵoj aŭtomate detekti Jellyfin per UDP-pordo 7359.",
+ "LabelAutomaticallyAddToCollection": "Aldoni aŭtomate al kolekto",
+ "LabelAutomaticallyAddToCollectionHelp": "Kiam almenaŭ 2 filmoj havas la saman kolektonomon, ili estos aŭtomate aldonitaj al la kolekto.",
  "LabelBaseUrl": "Baza URL-o",
  "LabelBaseUrlHelp": "Aldonu laŭmendan subkatalogon al la servila URL-o. Ekzemple: <code> http://example.com/ <b> &lt; baseurl &gt; </b> </code>",
  "LabelBindToLocalNetworkAddress": "Bindi al loka retadreso",

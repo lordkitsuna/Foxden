@@ -2122,7 +2122,7 @@ answers for clients.
     library page already does (folders open as folders, videos their
     details); grouping music videos by artist goes beyond it.
 - P23.4 Server features.
-  - P23.4a Automatic collections: movies sharing an NFO `<set>` gathered
+  - P23.4a (done) Automatic collections: movies sharing an NFO `<set>` gathered
     into a box set after scans, in libraries with
     `AutomaticallyAddToCollection`.
   - P23.4b Client auto-discovery: UDP 7359, answering "who is

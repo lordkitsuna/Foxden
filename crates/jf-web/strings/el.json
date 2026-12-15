@@ -229,6 +229,8 @@
  "LabelAudioSampleRate": "Ρυθμός δειγματοληψίας ήχου",
  "LabelAutomaticDiscovery": "Ενεργοποίηση Αυτόματης Ανακάλυψης",
  "LabelAutomaticDiscoveryHelp": "Να επιτρέπεται στις εφαρμογές να εντοπίζουν αυτόματα το Jellyfin χρησιμοποιώντας τη θύρα UDP 7359.",
+ "LabelAutomaticallyAddToCollection": "Αυτόματη προσθήκη στη συλλογή",
+ "LabelAutomaticallyAddToCollectionHelp": "Όταν το λιγότερο 2 ταινίες έχουν το ίδιο όνομα συλλογής, θα προστεθούν αυτόματα στη συλλογή.",
  "LabelBaseUrl": "Βασικό URL",
  "LabelBaseUrlHelp": "Προσθέστε έναν προσαρμοσμένο υποκατάλογο στη διεύθυνση URL του διακομιστή. Για παράδειγμα: <code>http://example.com/<b>&lt;baseurl&gt;</b></code>",
  "LabelBindToLocalNetworkAddress": "Σύνδεση σε τοπική διεύθυνση δικτύου",

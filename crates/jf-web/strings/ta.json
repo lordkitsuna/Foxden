@@ -229,6 +229,8 @@
  "LabelAudioSampleRate": "ஆடியோ மாதிரி வீதம்",
  "LabelAutomaticDiscovery": "ஆட்டோ கண்டுபிடிப்பை இயக்கு",
  "LabelAutomaticDiscoveryHelp": "UDP போர்ட் 7359 ஐப் பயன்படுத்தி ஜெல்லிஃபின் தானாகக் கண்டறிய பயன்பாடுகளை அனுமதிக்கவும்.",
+ "LabelAutomaticallyAddToCollection": "சேகரிப்பில் தானாகவே சேர்",
+ "LabelAutomaticallyAddToCollectionHelp": "குறைந்தது 2 திரைப்படங்களாவது ஒரே சேகரிப்புப் பெயரைப் பெற்றிருந்தால், அவை தானாகவே சேகரிப்பில் சேர்க்கப்படும்.",
  "LabelBaseUrl": "அடிப்படை URL",
  "LabelBaseUrlHelp": "சேவையக URL இல் தனிப்பயன் துணை அடைவைச் சேர்க்கவும். உதாரணத்திற்கு: <code>http://example.com/<b>&lt;baseurl&gt;</b></code>",
  "LabelBindToLocalNetworkAddress": "உள்ளூர் பிணைய முகவரியுடன் பிணைக்கவும்",

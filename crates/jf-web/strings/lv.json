@@ -229,6 +229,8 @@
  "LabelAudioSampleRate": "Audio izlases ātrums",
  "LabelAutomaticDiscovery": "Ieslēgt Automātisko Atklāšanu",
  "LabelAutomaticDiscoveryHelp": "Atļaut lietotnēm automātiksi atrast Jellyfin izmantojot UDP portu 7359.",
+ "LabelAutomaticallyAddToCollection": "Automātiski pievienot kolekcijai",
+ "LabelAutomaticallyAddToCollectionHelp": "Ja vismaz 2 filmām ir vienāds kolekcijas nosaukums, tās tiks automātiski pievienotas kolekcijai.",
  "LabelBaseUrl": "Pamata URL",
  "LabelBaseUrlHelp": "Servera URL pievienot pielāgotu apakšmapi. Piemēram: <code>http://example.com/<b>&lt;baseurl&gt;</b></code>",
  "LabelBindToLocalNetworkAddress": "Saistīt ar vietējā tīkla adresi",

@@ -16,6 +16,9 @@ use crate::ProviderIds;
 use crate::SeriesStatus;
 use crate::TransportStreamTimestamp;
 
+/// `data`'s key for a movie's collection name.
+const COLLECTION_NAME: &str = "TmdbCollectionName";
+
 /// Links from an item to other items.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ItemLinks {
@@ -192,6 +195,35 @@ pub struct Item {
 }
 
 impl Item {
+    /// A movie's collection (NFO `<set>`), kept in `data` as Jellyfin
+    /// keeps `TmdbCollectionName` in its Data column.
+    #[must_use]
+    pub fn collection_name(&self) -> Option<&str> {
+        self.data
+            .as_ref()?
+            .get(COLLECTION_NAME)?
+            .as_str()
+            .filter(|name| !name.is_empty())
+    }
+
+    /// Sets or clears the collection name in `data` (`data` becomes none
+    /// when nothing else is in it).
+    pub fn set_collection_name(&mut self, name: Option<&str>) {
+        let mut data = match self.data.take() {
+            Some(Value::Object(fields)) => fields,
+            _ => serde_json::Map::new(),
+        };
+        match name.filter(|name| !name.is_empty()) {
+            Some(name) => {
+                data.insert(COLLECTION_NAME.to_owned(), Value::from(name));
+            }
+            None => {
+                data.remove(COLLECTION_NAME);
+            }
+        }
+        self.data = (!data.is_empty()).then_some(Value::Object(data));
+    }
+
     /// Whether the item can be played to completion
     /// (`SupportsPlayedStatus`): videos, audio, books and most folders;
     /// playlists only of videos.
@@ -291,5 +323,29 @@ impl Item {
             images: Vec::new(),
             hidden_images: Vec::new(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn the_collection_name_lives_beside_other_data() {
+        let mut item = Item::new(ItemId::from_uuid(uuid::Uuid::nil()), ItemKind::Movie, "A");
+        item.set_collection_name(Some("Saga"));
+        assert_eq!(item.collection_name(), Some("Saga"));
+        item.data = Some(json!({ "RemoteTrailers": [1], "TmdbCollectionName": "Saga" }));
+        item.set_collection_name(None);
+        assert_eq!(
+            item.data,
+            Some(json!({ "RemoteTrailers": [1] })),
+            "others kept"
+        );
+        item.data = None;
+        item.set_collection_name(Some(""));
+        assert_eq!(item.data, None, "nothing stored for an empty name");
     }
 }

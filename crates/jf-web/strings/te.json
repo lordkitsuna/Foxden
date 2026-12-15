@@ -228,6 +228,8 @@
  "LabelAudioSampleRate": "ఆడియో నమూనా రేటు",
  "LabelAutomaticDiscovery": "ఆటో డిస్కవరీని ప్రారంభించండి",
  "LabelAutomaticDiscoveryHelp": "UDP పోర్ట్ 7359 ను ఉపయోగించడం ద్వారా జెల్లీఫిన్‌ను స్వయంచాలకంగా గుర్తించడానికి అనువర్తనాలను అనుమతించండి.",
+ "LabelAutomaticallyAddToCollection": "సేకరణకు స్వయంచాలకంగా జోడించు",
+ "LabelAutomaticallyAddToCollectionHelp": "రెండు సినిమాలు ఒకే కలెక్షన్ పేరు ఉన్నాయంటే, ఆటోమేటిక్‌గా ఆ కలెక్షన్‌లోకి వెళ్ళిపోతాయి.",
  "LabelBaseUrl": "మూల URL",
  "LabelBaseUrlHelp": "సర్వర్ URL కు అనుకూల ఉప డైరెక్టరీని జోడించండి. ఉదాహరణకు: <code>http://example.com/<b> &lt;baseurl&gt;</b> </code>",
  "LabelBindToLocalNetworkAddress": "స్థానిక నెట్‌వర్క్ చిరునామాతో బంధించండి",

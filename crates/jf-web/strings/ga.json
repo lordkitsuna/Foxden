@@ -229,6 +229,8 @@
  "LabelAudioSampleRate": "Ráta samplach fuaime",
  "LabelAutomaticDiscovery": "Cumasaigh Uathaimsiú",
  "LabelAutomaticDiscoveryHelp": "Ceadaigh iarratais a bhrath go huathoibríoch Jellyfin trí úsáid a bhaint UDP port 7359.",
+ "LabelAutomaticallyAddToCollection": "Cuir leis an mbailiúchán go huathoibríoch",
+ "LabelAutomaticallyAddToCollectionHelp": "Nuair a bhíonn an t-ainm bailiúcháin céanna ag 2 scannán ar a laghad, cuirfear leis an mbailiúchán iad go huathoibríoch.",
  "LabelBaseUrl": "Bun-URL",
  "LabelBaseUrlHelp": "Cuir fochomhadlann saincheaptha le URL an fhreastalaí. Mar shampla: <code>http://example.com/<b>&lt;baseurl&gt;</b></code>",
  "LabelBindToLocalNetworkAddress": "Ceangail le seoladh an líonra logánta",

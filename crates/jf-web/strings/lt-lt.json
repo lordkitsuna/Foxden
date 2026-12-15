@@ -229,6 +229,8 @@
  "LabelAudioSampleRate": "Garso takelio diskr.sparta",
  "LabelAutomaticDiscovery": "Įjungti automatinį atradimą",
  "LabelAutomaticDiscoveryHelp": "Leisti programoms automatiškai aptikti \"Jellyfin\" naudojant UDP prievadą 7359.",
+ "LabelAutomaticallyAddToCollection": "Automatiškai pridėti į rinkinį",
+ "LabelAutomaticallyAddToCollectionHelp": "Jei bent 2 filmai turi tą patį rinkinio pavadinimą, jie bus automatiškai įtraukti į rinkinį.",
  "LabelBaseUrl": "Bazinis URL adresas",
  "LabelBaseUrlHelp": "Pridėti subdirektorija prie serverio adreso. Pavyzdžiui: <code>http://example.com/<b>&lt;baseurl&gt;</b></code>",
  "LabelBindToLocalNetworkAddress": "Susieti su vietinio tinklo adresu",

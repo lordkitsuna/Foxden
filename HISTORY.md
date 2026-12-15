@@ -6997,3 +6997,19 @@ the letter bar took three lines (one scrolling row now).
 - A library without a type resolves as a mixed one (Jellyfin stores
   "mixed" as no type); a content type override without a resolver here
   still leaves its folders empty.
+
+## P23.4a: automatic collections
+
+- A movie's collection name (NFO `<set>`) is stored in the item's data
+  as Jellyfin's `TmdbCollectionName` (`Item::collection_name`,
+  `set_collection_name`); the importer keeps Jellyfin's.
+- Collection creation and adding moved from jf-api's routes into
+  jf-library (`create_collection`, `add_to_collection`) so scans can
+  use them.
+- `scan::gather_collections` runs after scans, before collections take
+  their items' values: movies of libraries with
+  `AutomaticallyAddToCollection`, grouped by name, go into the box set
+  of that name, or a new one for two or more (`CollectionPostScanTask`).
+- jf-web's library page offers the option for movie libraries.
+- docs/wire-format.md: the rating update on adding was already done;
+  the note saying otherwise is corrected.

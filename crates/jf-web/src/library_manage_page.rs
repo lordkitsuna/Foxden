@@ -2,7 +2,8 @@
 //! as jellyfin-web's library editor, reduced to what our server honours:
 //! its folders (add one through the folder browser, remove one) and the
 //! options our scans use (real time monitoring, the metadata language
-//! and country, for movies and shows embedded titles and subtitles, for
+//! and country, for movies automatic collections, for movies and shows
+//! embedded titles and subtitles, for
 //! shows embedded episode numbers, the specials' season name and series
 //! grouping, for music the artist tag and tag delimiters).
 
@@ -103,14 +104,27 @@ async fn option_sections(
     }])
 }
 
-/// The embedded metadata options of video libraries: titles, a show's
-/// episode numbers and which embedded subtitles to keep.
+/// The options of movie and show libraries: automatic collections
+/// (movies), embedded titles, a show's episode numbers and which
+/// embedded subtitles to keep.
 fn video_fields(kind: Option<CollectionTypeOptions>, text: Translations) -> Vec<ConfigField> {
     let shows = kind == Some(CollectionTypeOptions::Tvshows);
-    if !shows && kind != Some(CollectionTypeOptions::Movies) {
+    let movies = kind == Some(CollectionTypeOptions::Movies);
+    if !shows && !movies {
         return Vec::new();
     }
-    let mut fields = vec![
+    let mut fields = Vec::new();
+    if movies {
+        fields.push(
+            ConfigField::new(
+                "AutomaticallyAddToCollection",
+                "LabelAutomaticallyAddToCollection",
+                FieldKind::Flag,
+            )
+            .with_help("LabelAutomaticallyAddToCollectionHelp"),
+        );
+    }
+    fields.extend([
         ConfigField::new(
             "EnableEmbeddedTitles",
             "PreferEmbeddedTitlesOverFileNames",
@@ -123,7 +137,7 @@ fn video_fields(kind: Option<CollectionTypeOptions>, text: Translations) -> Vec<
             FieldKind::Flag,
         )
         .with_help("PreferEmbeddedExtrasTitlesOverFileNamesHelp"),
-    ];
+    ]);
     if shows {
         fields.push(
             ConfigField::new(

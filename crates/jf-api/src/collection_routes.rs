@@ -13,8 +13,6 @@ use jf_core::Item;
 use jf_core::ItemId;
 use jf_core::ItemKind;
 use jf_core::PathCase;
-use jf_core::SortInput;
-use jf_core::SortOptions;
 use jf_library::RowLibrarySettings;
 use jf_library::build::SortSettings;
 use jf_model::JfGuid;
@@ -69,19 +67,16 @@ async fn create_collection(
         .ok_or(INVALID)?;
     let ids = guid_list(&params, "ids")?;
     existing_items(&state, &ids).await?;
-    let library = collections_library(&state).await?;
-    let folder = library.options.path_infos[0].path.clone();
-    let path = std::path::Path::new(&folder)
-        .join(format!("{} [boxset]", jf_core::valid_file_name(name)))
-        .to_string_lossy()
-        .into_owned();
-    let program_data = state.environment.paths.data_dir.to_string_lossy();
-    let id = ItemId::from_key(ItemKind::BoxSet, &path, &program_data, path_case(&state))
-        .expect("a box set has a .NET type and a path");
-    let collection = match item_list::item(&state, id).await? {
-        Some(existing) => existing,
-        None => new_collection(&state, id, &path, name, is_locked, library.id).await?,
+    let sort = sort_settings(&state);
+    let settings = RowLibrarySettings {
+        data_dir: &state.environment.paths.data_dir,
+        path_case: path_case(&state),
+        sort: &sort,
+        now: Utc::now(),
     };
+    let collection = jf_library::create_collection(&state.database, &settings, name, is_locked)
+        .await
+        .map_err(|error| ApiError::Internal(error.to_string()))?;
     add(&state, &collection, &ids).await?;
     negotiation.json(&CollectionCreationResult {
         id: JfGuid::from(collection.id.as_uuid()),
@@ -133,87 +128,13 @@ pub fn sort_settings(state: &AppState) -> SortSettings {
     }
 }
 
-async fn collections_library(state: &AppState) -> Result<jf_core::Library, ApiError> {
-    let sort = sort_settings(state);
-    let settings = RowLibrarySettings {
-        data_dir: &state.environment.paths.data_dir,
-        path_case: path_case(state),
-        sort: &sort,
-        now: Utc::now(),
-    };
-    jf_library::collections_library(&state.database, &settings)
-        .await
-        .map_err(|error| ApiError::Internal(error.to_string()))
-}
-
-/// Stores a new box set under the Collections library.
-async fn new_collection(
-    state: &AppState,
-    id: ItemId,
-    path: &str,
-    name: &str,
-    is_locked: bool,
-    library: ItemId,
-) -> Result<Item, ApiError> {
-    let mut collection = Item::new(id, ItemKind::BoxSet, name);
-    collection.path = Some(path.to_owned());
-    collection.is_folder = true;
-    collection.is_locked = is_locked;
-    let now = Utc::now();
-    collection.dates.date_created = now;
-    collection.dates.date_modified = now;
-    collection.links.parent_id = Some(library);
-    collection.links.top_parent_id = Some(library);
-    let server = state.config.server();
-    let options = SortOptions {
-        remove_words: &server.sort_remove_words,
-        remove_characters: &server.sort_remove_characters,
-        replace_characters: &server.sort_replace_characters,
-    };
-    let input = SortInput {
-        kind: ItemKind::BoxSet,
-        name,
-        forced: None,
-        parent_index_number: None,
-        index_number: None,
-    };
-    collection.names.sort_name = jf_core::sort_name(&input, &options);
-    collection.presentation_unique_key = Some(jf_core::base_presentation_key(id));
-    let items = state.database.items();
-    let mut ancestors = items.ancestors(library).await?;
-    ancestors.insert(0, library);
-    items.save(&collection).await?;
-    items.set_ancestors(id, &ancestors).await?;
-    Ok(collection)
-}
-
-/// Appends the items not yet in the collection; when any was added, the
-/// collection takes its items' least restrictive rating
-/// (`UpdateRatingToItems`).
+/// Appends the items not yet in the collection, the collection taking
+/// their least restrictive rating.
 async fn add(state: &AppState, collection: &Item, ids: &[ItemId]) -> Result<(), ApiError> {
-    let repository = state.database.linked_children();
-    let mut children = repository.children(collection.id).await?;
-    let before = children.len();
-    for id in ids {
-        if !children.contains(id) {
-            children.push(*id);
-        }
-    }
-    if children.len() == before {
-        return Ok(());
-    }
-    repository.set_children(collection.id, &children).await?;
-    let items = state.database.items().get_many(&children).await?;
     let country = state.config.server().metadata_country_code.clone();
-    let mut rated = collection.clone();
-    if let Some((rating, score)) = jf_library::build::least_restrictive_rating(&items, &country) {
-        rated.ratings.official_rating = Some(rating);
-        rated.ratings.inherited_parental_rating_value = score.map(|score| score.score);
-        rated.ratings.inherited_parental_rating_sub_value = score.and_then(|score| score.sub_score);
-    }
-    if rated != *collection {
-        state.database.items().save(&rated).await?;
-    }
+    jf_library::add_to_collection(&state.database, collection, ids, &country)
+        .await
+        .map_err(|error| ApiError::Internal(error.to_string()))?;
     Ok(())
 }
 

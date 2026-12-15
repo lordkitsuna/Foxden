@@ -229,6 +229,8 @@
  "LabelAudioSampleRate": "Hang mintavételi sebessége",
  "LabelAutomaticDiscovery": "Az automatikus felfedezés engedélyezése",
  "LabelAutomaticDiscoveryHelp": "Engedélyezd, hogy az alkalmazások automatikusan észleljék a Jellyfin-t a 7359-es UDP port használatával.",
+ "LabelAutomaticallyAddToCollection": "Automatikus hozzáadás a gyűjteményhez",
+ "LabelAutomaticallyAddToCollectionHelp": "Ha legalább 2 filmnek ugyanaz a gyűjteményneve, a rendszer automatikusan hozzáadja őket a gyűjteményhez.",
  "LabelBaseUrl": "Alap URL",
  "LabelBaseUrlHelp": "Egyedi alkönyvtárat ad hozzá a szervered URL címéhez. Például: <code>http://pelda.com/<b>&lt;alapurl&gt;</b></code>",
  "LabelBindToLocalNetworkAddress": "Kötés a helyi hálózati címhez",

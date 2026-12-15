@@ -229,6 +229,8 @@
  "LabelAudioSampleRate": "Lydopsamlingsfrekvens",
  "LabelAutomaticDiscovery": "Aktiver automatisk opdagelse",
  "LabelAutomaticDiscoveryHelp": "Tillad, at applikationer automatisk finder Jellyfin ved hjælp af UDP-port 7359.",
+ "LabelAutomaticallyAddToCollection": "Automatisk tilføj til samling",
+ "LabelAutomaticallyAddToCollectionHelp": "Når mindst 2 film har det samme kollektionsnavn, bliver de automatisk tilføjet kollektionen.",
  "LabelBaseUrl": "Basis-URL",
  "LabelBaseUrlHelp": "Du kan tilføje et brugerdefineret underkatalog til serverens URL. For eksempel: <code>http://example.com/<b>&lt;baseurl&gt;</b> </code>",
  "LabelBindToLocalNetworkAddress": "Bind til lokal netværksadresse",

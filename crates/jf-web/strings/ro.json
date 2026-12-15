@@ -229,6 +229,8 @@
  "LabelAudioSampleRate": "Rata eșantionului audio",
  "LabelAutomaticDiscovery": "Activati Descoperirea Automată",
  "LabelAutomaticDiscoveryHelp": "Permiteți aplicațiilor să detecteze automat Jellyfin utilizând portul UDP 7359.",
+ "LabelAutomaticallyAddToCollection": "Adaugă automat la colecție",
+ "LabelAutomaticallyAddToCollectionHelp": "Cănd cel puțin 2 filme au același nume de colecție, acestea vor fi adăugate automat în colecție.",
  "LabelBaseUrl": "Adresa URL de bază",
  "LabelBaseUrlHelp": "Adaugă aici un subdirector personalizat la URL-ul serverului. De exemplu: <code>http://example.com/<b>&lt;baseurl&gt;</b></code>",
  "LabelBindToLocalNetworkAddress": "Utilizează adresa de rețea locală",

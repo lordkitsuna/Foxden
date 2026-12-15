@@ -229,6 +229,8 @@
  "LabelAudioSampleRate": "Tỉ lệ mẫu âm thanh",
  "LabelAutomaticDiscovery": "Bật Tự Động Phát Hiện",
  "LabelAutomaticDiscoveryHelp": "Cho phép ứng dụng tự động phát hiện Jellyfin qua cổng UDP 7359.",
+ "LabelAutomaticallyAddToCollection": "Tự động thêm vào bộ sưu tập",
+ "LabelAutomaticallyAddToCollectionHelp": "Khi có ít nhất 2 phim có cùng tên bộ sưu tập, chúng sẽ được tự động thêm vào bộ sưu tập.",
  "LabelBaseUrl": "URL cơ bản",
  "LabelBaseUrlHelp": "Thêm một thư mục con tùy chỉnh vào URL máy chủ. Ví dụ: <code>http://example.com/<b>&lt;baseurl&gt;</b></code>",
  "LabelBindToLocalNetworkAddress": "Liên kết với địa chỉ mạng cục bộ",

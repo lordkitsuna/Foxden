@@ -72,7 +72,7 @@ pub fn item_metadata(item: &Item) -> ItemMetadata {
         provider_ids: item.provider_ids.clone(),
         kind_fields: KindFields {
             album: item.audio.as_ref().and_then(|audio| audio.album.clone()),
-            collection_name: None,
+            collection_name: item.collection_name().map(str::to_owned),
             display_order: series.display_order,
             video_3d_format: None,
             series_status: series.status,
@@ -200,6 +200,7 @@ fn set_kind_fields(item: &mut Item, metadata: &ItemMetadata) {
                 display_order: fields.display_order.clone(),
             });
         }
+        ItemKind::Movie => item.set_collection_name(fields.collection_name.as_deref()),
         _ => {}
     }
     if let Some(audio) = &mut item.audio {

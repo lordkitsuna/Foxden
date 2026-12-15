@@ -229,6 +229,8 @@
  "LabelAudioSampleRate": "音訊取樣率",
  "LabelAutomaticDiscovery": "啟動自動探索",
  "LabelAutomaticDiscoveryHelp": "允許程式通過 UDP 7359 通訊埠自動偵測Jellyfin 。",
+ "LabelAutomaticallyAddToCollection": "自動加入系列",
+ "LabelAutomaticallyAddToCollectionHelp": "當至少有 2 部電影具有相同的系列名稱時，它們將被自動添加到系列中。",
  "LabelBaseUrl": "根路徑",
  "LabelBaseUrlHelp": "您可以在此處自訂伺服器網址的子目錄，如：<code>http://example.com/<b>&lt;baseurl&gt;</b></code>",
  "LabelBindToLocalNetworkAddress": "綁定本地網路地址",

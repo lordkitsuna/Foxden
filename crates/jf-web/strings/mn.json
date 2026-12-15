@@ -227,6 +227,8 @@
  "LabelAudioSampleRate": "Аудио sample rate",
  "LabelAutomaticDiscovery": "Auto Discovery идэвхжүүлэх",
  "LabelAutomaticDiscoveryHelp": "UDP порт 7359 ашиглан Jellyfin-ийг автоматаар илрүүлэхийг зөвшөөрөх.",
+ "LabelAutomaticallyAddToCollection": "Цуглуулгад автоматаар нэмэх",
+ "LabelAutomaticallyAddToCollectionHelp": "Хамгийн багадаа 2 кино нэг цуглуулгын нэртэй бол автоматаар цуглуулгад нэмэгдэнэ.",
  "LabelBaseUrl": "Суурь URL",
  "LabelBaseUrlHelp": "Сервер URL-д өөр subdirectory нэмнэ. Жишээ: <code>http://example.com/<b>&lt;baseurl&gt;</b></code>",
  "LabelBindToLocalNetworkAddress": "Орон нутгийн сүлжээний хаягт холбох",

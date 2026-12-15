@@ -204,6 +204,8 @@
  "LabelAudioSampleRate": "Dybystyq ülgı jiılıgı",
  "LabelAutomaticDiscovery": "Avtomatty baiqaudy qosu",
  "LabelAutomaticDiscoveryHelp": "Qoldanbalarğa Jellyfin-dı avtomatty anyqtauğa 7359 UDP-porty arqyly rūqsat etıledı.",
+ "LabelAutomaticallyAddToCollection": "Jiyntyqqa avtomatty üsteu",
+ "LabelAutomaticallyAddToCollectionHelp": "Kem degende 2 filmnıñ jiyntyq atauy bırdei bolğanda, olar jiyntyqqa avtomatty üstelınedı.",
  "LabelBaseUrl": "Negızgı URL",
  "LabelBaseUrlHelp": "Serverdıñ URL-mekenjaiyna jeke ışkı katalogty qosady. Mysaly: <code>http://example.com/<b>&lt;baseurl&gt;</b></code>",
  "LabelBindToLocalNetworkAddress": "Jergılıktı jelı mekenjaiyna bailastyru",

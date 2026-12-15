@@ -226,6 +226,8 @@
  "LabelAudioSampleRate": "Audio Sampleraate",
  "LabelAutomaticDiscovery": "Automatesch Entdeckung",
  "LabelAutomaticDiscoveryHelp": "Hëllef zur Automatescher Entdeckung",
+ "LabelAutomaticallyAddToCollection": "Automatesch an d'Kollektioun derbäisetzen",
+ "LabelAutomaticallyAddToCollectionHelp": "Hëllef zum Automateschen Derbäisetzen an d'Kollektioun",
  "LabelBaseUrl": "Basis URL",
  "LabelBaseUrlHelp": "Hëllef zur Basis URL",
  "LabelBindToLocalNetworkAddress": "Op lokal Netzwierk-Addresse bänneren",
