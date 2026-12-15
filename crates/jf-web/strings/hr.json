@@ -337,6 +337,7 @@
  "LabelPassword": "Lozinka",
  "LabelPasswordConfirm": "Potvrda nove lozinke",
  "LabelPath": "Putanja",
+ "LabelPersonRole": "Uloga",
  "LabelPlayDefaultAudioTrack": "Pokreni zadani audio zapis bez obzira na jezik",
  "LabelPlayMethod": "Način reprodukcije",
  "LabelPlayer": "Izvođač",

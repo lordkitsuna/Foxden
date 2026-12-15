@@ -362,6 +362,7 @@
  "LabelPassword": "Contrasenya",
  "LabelPasswordConfirm": "Contrasenya (confirmació)",
  "LabelPath": "Camí",
+ "LabelPersonRole": "Paper",
  "LabelPlayDefaultAudioTrack": "Reprodueix la pista d'àudio per defecte, independentment de l'idioma",
  "LabelPlayMethod": "Mètode de reproducció",
  "LabelPlayer": "Reproductor",

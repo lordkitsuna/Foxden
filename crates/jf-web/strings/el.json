@@ -362,6 +362,7 @@
  "LabelPassword": "Κωδικός",
  "LabelPasswordConfirm": "Κωδικός πρόσβασης (επιβεβαίωση)",
  "LabelPath": "Διαδρομή",
+ "LabelPersonRole": "Ρόλος",
  "LabelPlayDefaultAudioTrack": "Αναπαραγωγή προεπιλεγμένου κομματιού ήχου ανεξάρτητα από τη γλώσσα",
  "LabelPlayMethod": "Μέθοδος αναπαραγωγής",
  "LabelPlayer": "Πρόγραμμα αναπαραγωγής",

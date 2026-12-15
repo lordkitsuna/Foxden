@@ -5,9 +5,9 @@
 //! `POST /Items/{id}`. Which fields show and their labels follow
 //! jellyfin-web's rules per item type; the choices (ratings, languages,
 //! countries, external ids) come from `GET /Items/{id}/MetadataEditor`.
-//! Lists are edited one entry per line. People are left as they are
-//! (P23.5a2); air days and times, the 3D format and TV channels' fields
-//! are not offered.
+//! Lists are edited one entry per line, credits in `people_editor`. Air
+//! days and times, the 3D format and TV channels' fields are not
+//! offered.
 
 use axum::extract::Path;
 use axum::extract::Query;
@@ -34,6 +34,7 @@ use crate::page_error::PageError;
 use crate::page_shell;
 use crate::page_shell::Hydration;
 use crate::page_shell::Page;
+use crate::people_editor;
 use crate::posted_form::PostedForm;
 use crate::shell_data::Section;
 use crate::shell_data::ShellData;
@@ -67,6 +68,7 @@ pub async fn show(
     let text = caller.translations();
     let sections = sections(&item, &options, text);
     let external_ids = external_ids(&item, &options, text);
+    let people = people_editor::is_shown(kind_of(&item)).then(|| people_editor::rows(&item, text));
     let title = item
         .get("Name")
         .and_then(Value::as_str)
@@ -97,6 +99,7 @@ pub async fn show(
                 <form class="settings-form config-form" method="post" action=action>
                     {path}
                     {fields}
+                    {people}
                     {external_ids}
                     <button class="button" type="submit">{text.get("Save")}</button>
                     <a class="button" href=back>{text.get("ButtonCancel")}</a>
@@ -158,9 +161,13 @@ async fn editor_shell(state: &WebState, caller: &Caller, id: &str) -> Result<She
 fn apply(item: &mut Value, options: &Value, form: &PostedForm, text: Translations) {
     let sections = sections(item, options, text);
     config_form::apply(&sections, item, form);
+    let shows_people = people_editor::is_shown(kind_of(item));
     let Some(object) = item.as_object_mut() else {
         return;
     };
+    if shows_people {
+        people_editor::apply(object, form);
+    }
     let mut provider_ids = object
         .get("ProviderIds")
         .and_then(Value::as_object)

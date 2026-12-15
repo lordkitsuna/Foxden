@@ -362,6 +362,7 @@
  "LabelPassword": "Пароль",
  "LabelPasswordConfirm": "Пароль (подтверждение)",
  "LabelPath": "Путь",
+ "LabelPersonRole": "Роль",
  "LabelPlayDefaultAudioTrack": "Воспроизводить стандартную аудиодорожку независимо от языка",
  "LabelPlayMethod": "Метод воспроизведения",
  "LabelPlayer": "Проигрыватель",

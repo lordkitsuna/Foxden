@@ -256,6 +256,7 @@
  "LabelPassword": "Contrasinal",
  "LabelPasswordConfirm": "Contrasinal (confirmar)",
  "LabelPath": "Localización",
+ "LabelPersonRole": "Rol",
  "LabelPlayDefaultAudioTrack": "Reproducir a faixa de audio por defecto independentemente do idioma",
  "LabelPlayMethod": "Método de reprodución",
  "LabelPlayer": "Reprodutor",

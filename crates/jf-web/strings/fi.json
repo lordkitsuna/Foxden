@@ -362,6 +362,7 @@
  "LabelPassword": "Salasana",
  "LabelPasswordConfirm": "Salasanan varmistus",
  "LabelPath": "Tiedostosijainti",
+ "LabelPersonRole": "Rooli",
  "LabelPlayDefaultAudioTrack": "Toista oletusraita kielestä riippumatta",
  "LabelPlayMethod": "Toistotapa",
  "LabelPlayer": "Soitin",

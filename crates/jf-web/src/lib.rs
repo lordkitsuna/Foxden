@@ -195,6 +195,8 @@ mod page_shell;
 #[cfg(feature = "ssr")]
 mod pager;
 #[cfg(feature = "ssr")]
+mod people_editor;
+#[cfg(feature = "ssr")]
 mod person_card;
 #[cfg(feature = "ssr")]
 mod playback_settings;

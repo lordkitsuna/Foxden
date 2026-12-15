@@ -7093,3 +7093,12 @@ the letter bar took three lines (one scrolling row now).
   lines (strings or `{"Name"}` objects, keeping the stored object of a
   name), optional numbers and decimals (empty is null) and dates (a day
   input that keeps the stored time when the day is unchanged).
+
+## P23.5a2: the metadata editor's people
+
+- jf-web `people_editor`: in the metadata editor (not for people,
+  genres, studios and channels), a row per credit with its name, kind,
+  role and a box removing it, and an empty row adding one; saved with
+  the other fields in `People`, in their order. No reordering, as in
+  jellyfin-web; the role shows for every kind, where jellyfin-web
+  shows it for actors and guest stars only.

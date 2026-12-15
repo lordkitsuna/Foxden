@@ -30,9 +30,8 @@ async fn signed_in(f: &Fixture, pool: &PgPool, admin: bool) -> String {
 async fn administrators_edit_an_items_metadata(pool: PgPool) {
     let f = web_pages::fixture(pool.clone()).await;
     // The fixture's credits name person ids of another data folder than
-    // the server's, which a save would make again; the editor keeps
-    // people as they are (P23.5a2 edits them).
-    sqlx::query("DELETE FROM item_people")
+    // the server's, which a save cannot keep (docs/pitfalls.md).
+    sqlx::query("DELETE FROM people")
         .execute(&pool)
         .await
         .expect("no credits");
@@ -107,4 +106,88 @@ async fn other_users_may_not_edit(pool: PgPool) {
     assert_eq!(page.status(), StatusCode::FORBIDDEN);
     let saved = web_pages::send(&f, "POST", &uri, Some(&cookie), Some("Name=Mine")).await;
     assert_eq!(saved.status(), StatusCode::FORBIDDEN);
+}
+
+/// Posts the editor's `form`, which must be saved.
+async fn save(f: &Fixture, cookie: &str, uri: &str, form: &str) {
+    let saved = web_pages::send(f, "POST", uri, Some(cookie), Some(form)).await;
+    assert_eq!(saved.status(), StatusCode::SEE_OTHER, "{form}");
+}
+
+/// The item's credits as `(name, kind, role)`.
+async fn credits(f: &Fixture, cookie: &str, id: &str) -> Vec<(String, String, String)> {
+    let item = web_pages::api_json(f, cookie, &format!("/Items/{id}")).await;
+    let mut credits = Vec::new();
+    for person in item["People"].as_array().into_iter().flatten() {
+        let part = |key: &str| person[key].as_str().unwrap_or_default().to_owned();
+        credits.push((part("Name"), part("Type"), part("Role")));
+    }
+    credits
+}
+
+#[jf_test_database::test]
+async fn people_are_added_edited_and_removed(pool: PgPool) {
+    let f = web_pages::fixture(pool.clone()).await;
+    // The fixture's credits name person ids of another data folder than
+    // the server's; these are added through the editor instead.
+    sqlx::query("DELETE FROM people")
+        .execute(&pool)
+        .await
+        .expect("no credits");
+    let cookie = signed_in(&f, &pool, true).await;
+    let id = f.heat.as_uuid().simple().to_string();
+    let uri = format!("/web/item/{id}/edit");
+    let page = web_pages::page_text(&f, &cookie, &uri).await;
+    assert!(page.contains("name=\"People.0.Name\""), "an empty row");
+    assert!(!page.contains("People.0.Remove"), "nothing to remove");
+    save(
+        &f,
+        &cookie,
+        &uri,
+        "People.0.Name=Al+Pacino&People.0.Type=Actor&People.0.Role=Vincent+Hanna",
+    )
+    .await;
+    let pacino = (
+        "Al Pacino".to_owned(),
+        "Actor".to_owned(),
+        "Lt. Hanna".to_owned(),
+    );
+    let mann = (
+        "Michael Mann".to_owned(),
+        "Director".to_owned(),
+        String::new(),
+    );
+    assert_eq!(
+        credits(&f, &cookie, &id).await,
+        [(
+            "Al Pacino".to_owned(),
+            "Actor".to_owned(),
+            "Vincent Hanna".to_owned()
+        )]
+    );
+    save(
+        &f,
+        &cookie,
+        &uri,
+        "People.0.Name=Al+Pacino&People.0.Type=Actor&People.0.Role=Lt.+Hanna\
+         &People.1.Name=Michael+Mann&People.1.Type=Director&People.1.Role=",
+    )
+    .await;
+    assert_eq!(credits(&f, &cookie, &id).await, [pacino, mann.clone()]);
+    let page = web_pages::page_text(&f, &cookie, &uri).await;
+    assert!(
+        page.contains("name=\"People.1.Name\" value=\"Michael Mann\""),
+        "{page}"
+    );
+    assert!(page.contains("People.0.Remove"), "a box removing the first");
+    save(
+        &f,
+        &cookie,
+        &uri,
+        "People.0.Name=Al+Pacino&People.0.Type=Actor&People.0.Role=&People.0.Remove=true\
+         &People.1.Name=Michael+Mann&People.1.Type=Director&People.1.Role=\
+         &People.2.Name=&People.2.Type=Actor&People.2.Role=",
+    )
+    .await;
+    assert_eq!(credits(&f, &cookie, &id).await, [mann]);
 }

@@ -362,6 +362,7 @@
  "LabelPassword": "Mot de passe",
  "LabelPasswordConfirm": "Confirmer le mot de passe",
  "LabelPath": "Chemin",
+ "LabelPersonRole": "Rôle",
  "LabelPlayDefaultAudioTrack": "Lire la piste audio par défaut peu importe la langue",
  "LabelPlayMethod": "Méthode de lecture",
  "LabelPlayer": "Lecteur",

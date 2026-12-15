@@ -794,3 +794,5 @@ fieldset.access legend { padding: 0 6px; font-weight: 600; }
 .player-stats dl { display: grid; grid-template-columns: minmax(9em, max-content) 1fr; gap: 1px 12px; margin: 0; }
 .player-stats dt { color: #a9b0bd; }
 .player-stats dd { margin: 0; overflow-wrap: anywhere; }
+.config-form .person-row { display: grid; grid-template-columns: 2fr 1.5fr 2fr auto; gap: 8px; align-items: end; width: 100%; }
+@media (max-width: 600px) { .config-form .person-row { grid-template-columns: 1fr; } }

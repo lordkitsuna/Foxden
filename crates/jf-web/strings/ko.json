@@ -357,6 +357,7 @@
  "LabelPassword": "비밀번호",
  "LabelPasswordConfirm": "비밀번호 (확인)",
  "LabelPath": "경로",
+ "LabelPersonRole": "규칙",
  "LabelPlayDefaultAudioTrack": "언어에 상관없이 기본 오디오 트랙 재생",
  "LabelPlayMethod": "재생 방식",
  "LabelPlayer": "재생기",

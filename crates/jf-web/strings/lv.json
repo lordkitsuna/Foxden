@@ -362,6 +362,7 @@
  "LabelPassword": "Parole",
  "LabelPasswordConfirm": "Parole (apstiprinājums)",
  "LabelPath": "Ceļš",
+ "LabelPersonRole": "Loma",
  "LabelPlayDefaultAudioTrack": "Atskaņot noklusējuma audio celiņu neatkarīgi no valodas",
  "LabelPlayMethod": "Atskaņošanas metode",
  "LabelPlayer": "Atskaņotājs",

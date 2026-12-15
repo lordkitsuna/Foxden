@@ -896,6 +896,12 @@ SQL were never affected.
   `FFmpeg:probesize` (1G), Jellyfin's startup-configuration defaults;
   disc folders (`VideoType` DVD/Blu-ray concat inputs) are not built yet.
 - Not yet: 3D frame packing scale filters.
+- `people.name` is unique while a person's id comes from the data
+  folder and `EnableNormalizedItemByNameIds`: after either changes, a
+  known name gets a new id, its insert is skipped, and saving an item
+  crediting it fails on `item_people`'s foreign key. Nothing re-keys
+  people yet. Tests whose fixtures make person ids from another folder
+  than the server's delete `people` before saving credits.
 - Flaky under load (seen 2026-12-15): jf-api's
   `playback_report_routes::playback_moves_on_between_reports` (the
   paused position read after a fixed 1.3 s sleep) and

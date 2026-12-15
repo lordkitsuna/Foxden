@@ -362,6 +362,7 @@
  "LabelPassword": "Adgangskode",
  "LabelPasswordConfirm": "Adgangskode (bekræft)",
  "LabelPath": "Sti",
+ "LabelPersonRole": "Rolle",
  "LabelPlayDefaultAudioTrack": "Afspil standardlydsporet uanset sproget",
  "LabelPlayMethod": "Afspilnings metode",
  "LabelPlayer": "Afspiller",

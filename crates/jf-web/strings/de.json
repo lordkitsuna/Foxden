@@ -362,6 +362,7 @@
  "LabelPassword": "Passwort",
  "LabelPasswordConfirm": "Passwort (bestätigen)",
  "LabelPath": "Pfad",
+ "LabelPersonRole": "Rolle",
  "LabelPlayDefaultAudioTrack": "Standardtonspur unabhängig von der Sprache abspielen",
  "LabelPlayMethod": "Abspielmethode",
  "LabelPlayer": "Player",

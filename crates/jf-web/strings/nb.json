@@ -361,6 +361,7 @@
  "LabelPassword": "Passord",
  "LabelPasswordConfirm": "Passord (bekreft)",
  "LabelPath": "Filbane",
+ "LabelPersonRole": "Rolle",
  "LabelPlayDefaultAudioTrack": "Spill av standard lydspor uavhengig av språk",
  "LabelPlayMethod": "Avspillingsmetode",
  "LabelPlayer": "Avspiller",

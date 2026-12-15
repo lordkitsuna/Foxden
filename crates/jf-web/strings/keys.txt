@@ -689,3 +689,4 @@ EditMetadata
 RsAlternate
 RsRegional
 RsAlternateDvd
+LabelPersonRole

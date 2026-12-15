@@ -362,6 +362,7 @@
  "LabelPassword": "Jelszó",
  "LabelPasswordConfirm": "Jelszó (megerősítés)",
  "LabelPath": "Útvonal",
+ "LabelPersonRole": "Szerep",
  "LabelPlayDefaultAudioTrack": "Az alapértelmezett hangsáv lejátszása a nyelvtől függetlenül",
  "LabelPlayMethod": "Lejátszási mód",
  "LabelPlayer": "Lejátszó",

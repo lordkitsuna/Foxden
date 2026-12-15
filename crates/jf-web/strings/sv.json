@@ -362,6 +362,7 @@
  "LabelPassword": "Lösenord",
  "LabelPasswordConfirm": "Lösenord (bekräfta)",
  "LabelPath": "Sökväg",
+ "LabelPersonRole": "Roll",
  "LabelPlayDefaultAudioTrack": "Använd det förvalda ljudspåret oavsett språk",
  "LabelPlayMethod": "Spelmetod",
  "LabelPlayer": "Spelare",

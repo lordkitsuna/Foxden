@@ -1060,8 +1060,8 @@ P23.4f
 reads `.m3u`/`.m3u8` files in music and mixed libraries as open
 playlists of their entries. P23.5a is split: P23.5a1 gives
 administrators jf-web's metadata editor (`/web/item/{id}/edit`, the
-fields jellyfin-web shows per type, locks and external ids). Next is
-P23.5a2: editing people there.
+fields jellyfin-web shows per type, locks and external ids); P23.5a2
+edits the credits there. Next is P23.5b: the image editor.
 Waiting: P20.7 (a client of ours
 polling full lists), P20.9c2 (a user wanting Shorts or upcoming
 videos shown).

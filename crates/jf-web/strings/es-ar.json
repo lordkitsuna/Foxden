@@ -362,6 +362,7 @@
  "LabelPassword": "Contraseña",
  "LabelPasswordConfirm": "Contraseña (confirmación)",
  "LabelPath": "Ruta",
+ "LabelPersonRole": "Rol",
  "LabelPlayDefaultAudioTrack": "Reproducir la pista de audio predeterminada independientemente del idioma",
  "LabelPlayMethod": "Método de reproducción",
  "LabelPlayer": "Reproductor",
