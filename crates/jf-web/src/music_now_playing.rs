@@ -17,6 +17,9 @@ use crate::music_playback::MusicPlayback;
 use crate::music_queue::QueueEntry;
 use crate::music_queue::Repeat;
 
+/// The most tracks "Add to playlist" takes (a selection's limit).
+const SAVE_LIMIT: usize = 1000;
+
 /// The view, shown while `music.open`.
 #[component]
 pub fn NowPlayingView(music: MusicPlayback) -> impl IntoView {
@@ -28,6 +31,21 @@ pub fn NowPlayingView(music: MusicPlayback) -> impl IntoView {
     let has_lyrics = move || lyrics.with(Option::is_some);
     let showing_lyrics = Signal::derive(move || lyrics_pressed.get() && has_lyrics());
     let lyrics_label = labels.lyrics.clone();
+    let save_label = labels.add_to_playlist.clone();
+    // The queue's tracks into a playlist (`playlist_add_page`), as
+    // jellyfin-web's "Save" button opens its playlist editor.
+    let save_href = move || {
+        music.queue.with(|queue| {
+            let ids: Vec<String> = queue
+                .entries
+                .iter()
+                .take(SAVE_LIMIT)
+                .map(|entry| format!("id={}", entry.id))
+                .collect();
+            format!("web/add/playlist?{}", ids.join("&"))
+        })
+    };
+    let queue_empty = move || music.queue.with(|queue| queue.entries.is_empty());
     view! {
         <section class="now-playing" hidden=move || !music.open.get() aria-label=region>
             <button class="music-button np-close" type="button" title=labels.close on:click=move |_| music.open.set(false)>
@@ -50,6 +68,7 @@ pub fn NowPlayingView(music: MusicPlayback) -> impl IntoView {
                         on:click=move |_| lyrics_pressed.update(|pressed| *pressed = !*pressed)>
                         {lyrics_label}
                     </button>
+                    <a class="np-chip" href=save_href hidden=queue_empty>{save_label}</a>
                 </div>
             </div>
             <LyricsPanel music=music lyrics=lyrics shown=showing_lyrics/>

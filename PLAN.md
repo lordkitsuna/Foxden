@@ -2159,7 +2159,7 @@ answers for clients.
       selection link them.
     - P23.5e2 (done) A playlist's page with its entries: remove, reorder;
       removing from a collection on its page.
-    - P23.5e3 Save the music queue as a playlist.
+    - P23.5e3 (done) Save the music queue as a playlist.
   - P23.5f The item menu and multi-select: delete, refresh metadata,
     download, copy stream URL, add to collection or playlist.
   - P23.5g The user's own profile (image, password) and the forgot

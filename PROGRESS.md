@@ -1071,7 +1071,9 @@ playlist" and "Add to collection" pages (`/web/add/playlist`,
 `/web/add/collection`, linked once P23.5f's item menu exists). P23.5e2 gives
 playlists a details page listing their entries (moved and removed by
 users who may edit them) and collections a folded list removing items.
-Next is P23.5e3: saving the music queue as a playlist.
+P23.5e3 lets the music player's now-playing view
+put the queue into a playlist. P23.5e is done. Next is P23.5f: the
+item menu and multi-select.
 Waiting: P20.7 (a client of ours
 polling full lists), P20.9c2 (a user wanting Shorts or upcoming
 videos shown).

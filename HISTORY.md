@@ -7176,3 +7176,11 @@ the letter bar took three lines (one scrolling row now).
 - The collection pages are for users with `EnableCollectionManagement`
   only, administrators included (P23.5e1 let administrators in): the
   API asks everyone for it, and the user DTO reports it.
+
+## P23.5e3: the music queue into a playlist
+
+- The music player's now-playing view has an "Add to playlist" chip (as
+  jellyfin-web's queue page has a "Save" button opening its playlist
+  editor): a link to `/web/add/playlist` with the queue's track ids
+  (at most 1000, a selection's limit), hidden while the queue is
+  empty.

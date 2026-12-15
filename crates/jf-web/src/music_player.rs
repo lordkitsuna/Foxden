@@ -56,6 +56,8 @@ pub struct MusicLabels {
     pub crossfade: String,
     pub off: String,
     pub lyrics: String,
+    /// "Add to playlist": the queue's tracks into a playlist.
+    pub add_to_playlist: String,
 }
 
 /// The music player.

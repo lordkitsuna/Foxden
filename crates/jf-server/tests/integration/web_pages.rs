@@ -2316,6 +2316,9 @@ async fn album_pages(pool: PgPool) {
         "2 songs",
         // The music player (ADR 0035): in the shell, fed by the buttons.
         "<div id=\"music-bar\"><leptos-island",
+        // The queue's tracks into a playlist (P23.5e3), hidden while the
+        // queue is empty, as it is until the island reads it.
+        "href=\"web/add/playlist?\"",
         "data-music-play=\"[{&quot;id&quot;:",
         "&quot;name&quot;:&quot;Polaris&quot;",
         "data-music-queue=\"[{",
