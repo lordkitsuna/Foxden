@@ -2095,11 +2095,12 @@ answers for clients.
       `EnableSlowResponseWarning`/`SlowResponseThresholdMs` (with
       `X-Response-Time-ms`); `DisabledLocalMetadataReaders` stays
       unread, as in Jellyfin.
-    - P23.1c2 Embedded video metadata (`FetchEmbeddedInfo`: title,
-      sort name, overview, genres, studios, rating, dates, season and
-      episode numbers from the container's tags) filling what no NFO
-      gave, with `EnableEmbeddedTitles`, `EnableEmbeddedExtrasTitles`
-      and `EnableEmbeddedEpisodeInfos`.
+    - P23.1c2 (done). Embedded video metadata (`FetchEmbeddedInfo`:
+      title, sort name, overview, genres, studios, rating, dates, season
+      and episode numbers, people from the container's tags) filling
+      what no NFO gave, with `EnableEmbeddedTitles`,
+      `EnableEmbeddedExtrasTitles` and `EnableEmbeddedEpisodeInfos`,
+      offered with `AllowEmbeddedSubtitles` on jf-web's library page.
 - P23.2 Books and photos dropped (ADR 0068): jf-web stops offering
   books libraries and labels home video libraries "Videos"; a books
   library made elsewhere stays, empty, with a note on the libraries

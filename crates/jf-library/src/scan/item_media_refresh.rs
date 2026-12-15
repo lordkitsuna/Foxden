@@ -48,6 +48,8 @@ pub async fn refresh_item_media(
     let metadata_dir = settings.data_dir.join("metadata");
     let mut options =
         library_scan::probe_options(settings, &metadata_dir, AudioTagOptions::default());
+    // The embedded title and numbers stay as the last scan set them: this
+    // probe does not know whether an NFO gave them.
     if let Some(library) = scanned_library {
         options.embedded_subtitles = library.options.allow_embedded_subtitles;
     }

@@ -1035,9 +1035,11 @@ bit rate entries for remote clients. P23.1b applies the item filters
 that were accepted and ignored (`isHd`, `is4K`, sizes, `hasSubtitles`,
 `videoTypes`, `is3D`, `isPlaceHolder`, `adjacentTo`). P23.1c is split:
 P23.1c1 honours `AllowEmbeddedSubtitles`, `ChapterImageResolution` and
-the slow response warning (with `X-Response-Time-ms`). Next is P23.1c2:
-embedded video metadata (`FetchEmbeddedInfo`) with the `EnableEmbedded*`
-options.
+the slow response warning (with `X-Response-Time-ms`); P23.1c2 fills
+a video's empty fields from its own tags, with the `EnableEmbedded*`
+switches for titles and episode numbers, all offered on jf-web's
+library page. P23.1 is done. Next is P23.2: books and photos dropped
+(ADR 0068), with empty answers for their item types.
 Waiting: P20.7 (a client of ours
 polling full lists), P20.9c2 (a user wanting Shorts or upcoming
 videos shown).

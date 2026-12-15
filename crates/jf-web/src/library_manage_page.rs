@@ -2,8 +2,9 @@
 //! as jellyfin-web's library editor, reduced to what our server honours:
 //! its folders (add one through the folder browser, remove one) and the
 //! options our scans use (real time monitoring, the metadata language
-//! and country, for shows the specials' season name and series grouping,
-//! for music the artist tag and tag delimiters).
+//! and country, for movies and shows embedded titles and subtitles, for
+//! shows embedded episode numbers, the specials' season name and series
+//! grouping, for music the artist tag and tag delimiters).
 
 use axum::extract::Query;
 use axum::extract::State;
@@ -94,11 +95,66 @@ async fn option_sections(
             FieldKind::Choice(countries),
         ),
     ];
+    fields.extend(video_fields(kind, caller.translations()));
     fields.extend(type_fields(kind));
     Ok(vec![ConfigSection {
         title: "ManageLibrary",
         fields,
     }])
+}
+
+/// The embedded metadata options of video libraries: titles, a show's
+/// episode numbers and which embedded subtitles to keep.
+fn video_fields(kind: Option<CollectionTypeOptions>, text: Translations) -> Vec<ConfigField> {
+    let shows = kind == Some(CollectionTypeOptions::Tvshows);
+    if !shows && kind != Some(CollectionTypeOptions::Movies) {
+        return Vec::new();
+    }
+    let mut fields = vec![
+        ConfigField::new(
+            "EnableEmbeddedTitles",
+            "PreferEmbeddedTitlesOverFileNames",
+            FieldKind::Flag,
+        )
+        .with_help("PreferEmbeddedTitlesOverFileNamesHelp"),
+        ConfigField::new(
+            "EnableEmbeddedExtrasTitles",
+            "PreferEmbeddedExtrasTitlesOverFileNames",
+            FieldKind::Flag,
+        )
+        .with_help("PreferEmbeddedExtrasTitlesOverFileNamesHelp"),
+    ];
+    if shows {
+        fields.push(
+            ConfigField::new(
+                "EnableEmbeddedEpisodeInfos",
+                "PreferEmbeddedEpisodeInfosOverFileNames",
+                FieldKind::Flag,
+            )
+            .with_help("PreferEmbeddedEpisodeInfosOverFileNamesHelp"),
+        );
+    }
+    let mut subtitles = Vec::new();
+    for (value, label) in [
+        ("AllowAll", "AllowEmbeddedSubtitlesAllowAllOption"),
+        ("AllowText", "AllowEmbeddedSubtitlesAllowTextOption"),
+        ("AllowImage", "AllowEmbeddedSubtitlesAllowImageOption"),
+        ("AllowNone", "AllowEmbeddedSubtitlesAllowNoneOption"),
+    ] {
+        subtitles.push(Choice {
+            value: value.to_owned(),
+            label: text.get(label).to_owned(),
+        });
+    }
+    fields.push(
+        ConfigField::new(
+            "AllowEmbeddedSubtitles",
+            "AllowEmbeddedSubtitles",
+            FieldKind::Choice(subtitles),
+        )
+        .with_help("AllowEmbeddedSubtitlesHelp"),
+    );
+    fields
 }
 
 /// The options of libraries of `kind` alone.

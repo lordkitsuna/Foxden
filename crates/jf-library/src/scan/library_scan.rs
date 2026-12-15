@@ -47,6 +47,7 @@ use crate::build::ScannedItem;
 use crate::build::SortSettings;
 use crate::metadata::AudioTagOptions;
 use crate::metadata::CustomDelimiters;
+use crate::metadata::EmbeddedVideoOptions;
 use crate::metadata::PersonIds;
 use crate::scan::ChangedItem;
 use crate::scan::LibraryChanges;
@@ -154,6 +155,7 @@ pub async fn scan_library(
     let mut probe = probe_options(settings, &metadata_dir, tag_options(library));
     probe.refresh = Some(&refresh);
     probe.embedded_subtitles = library.options.allow_embedded_subtitles;
+    probe.embedded_video = embedded_video_options(library);
     build::probe_media(&mut items, &stored, &probe).await;
     drop_hidden_images(&mut items);
     build::read_image_facts(&mut items, settings.permits).await;
@@ -441,6 +443,17 @@ pub(crate) fn probe_options<'a>(
         refresh: None,
         chapters: settings.chapters,
         embedded_subtitles: EmbeddedSubtitleOptions::AllowAll,
+        embedded_video: EmbeddedVideoOptions::default(),
+    }
+}
+
+/// The library's `EnableEmbedded*` switches.
+fn embedded_video_options(library: &Library) -> EmbeddedVideoOptions {
+    let options = &library.options;
+    EmbeddedVideoOptions {
+        titles: options.enable_embedded_titles,
+        extras_titles: options.enable_embedded_extras_titles,
+        episode_infos: options.enable_embedded_episode_infos,
     }
 }
 

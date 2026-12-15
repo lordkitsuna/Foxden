@@ -6933,3 +6933,17 @@ the letter bar took three lines (one scrolling row now).
 - `DisabledLocalMetadataReaders` stays unread: Jellyfin never reads it.
 - P23.1c split: the embedded video metadata Jellyfin reads with the
   `EnableEmbedded*` options (`FetchEmbeddedInfo`) is P23.1c2.
+
+## P23.1c2: embedded video metadata
+
+- jf-library `metadata::apply_video_tags` (`video_tag_merge`), after
+  each video probe: the probe's `EmbeddedMetadata` fills empty, unlocked
+  fields as Jellyfin's `FetchEmbeddedInfo`/`FetchPeople` do. The scan
+  reads NFOs before probing, so tags only fill; the title
+  (`EnableEmbeddedTitles`, `EnableEmbeddedExtrasTitles`) and MP4 episode
+  numbers (`EnableEmbeddedEpisodeInfos`) apply only to videos without an
+  NFO. The one-item refresh after a subtitle change keeps them off,
+  since it does not know about the NFO.
+- jf-web's library page offers the three switches and
+  `AllowEmbeddedSubtitles` for movie and show libraries (jellyfin-web's
+  strings).

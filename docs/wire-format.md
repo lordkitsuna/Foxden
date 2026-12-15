@@ -2007,6 +2007,19 @@ P9.1b (`jf_api::image_tags`).
   smaller videos.
 - `DisabledLocalMetadataReaders` is stored and ignored: Jellyfin never
   reads it either (`LocalMetadataReaderOrder` decides).
+- A probed video's own tags (P23.1c2, `FetchEmbeddedInfo` and
+  `FetchPeople`) fill what is still empty and not locked: official
+  rating, genres and studios (trimmed), a music video's album and
+  artists, production year, premiere date (and the year from it),
+  index numbers, sort title, overview and people. The title replaces the
+  file name only under `EnableEmbeddedTitles` (extras also need
+  `EnableEmbeddedExtrasTitles`), and an MP4 episode's season and episode
+  tags beat the file name's numbers only under
+  `EnableEmbeddedEpisodeInfos`; neither applies to a video with an NFO.
+  Jellyfin probes before reading the NFO and lets the NFO win; a scan
+  here reads the NFO first, so tags only fill. Like the subtitle option,
+  a changed switch applies as files are probed again; the one-item
+  refresh after a subtitle change leaves the title and numbers alone.
 
 - Playable files (media type Video or Audio) have one source (ADR 0017):
   `Id` = the item id in `N` form; `Name` = the file name without its

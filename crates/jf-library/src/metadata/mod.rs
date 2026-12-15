@@ -16,6 +16,7 @@ mod people_list;
 mod provider_links;
 mod season_nfo;
 mod series_nfo;
+mod video_tag_merge;
 mod xml_tree;
 mod xml_value;
 
@@ -74,6 +75,9 @@ pub use season_nfo::read_season;
 pub use series_nfo::NamedSeason;
 pub use series_nfo::SeriesNfo;
 pub use series_nfo::read_series;
+pub use video_tag_merge::EmbeddedVideoOptions;
+pub use video_tag_merge::TaggedVideo;
+pub use video_tag_merge::apply_video_tags;
 pub use xml_tree::XmlAttribute;
 pub use xml_tree::XmlElement;
 pub use xml_tree::XmlNode;

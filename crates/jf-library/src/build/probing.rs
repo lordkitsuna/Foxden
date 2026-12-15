@@ -54,8 +54,10 @@ use crate::build::video_images;
 use crate::metadata;
 use crate::metadata::AtlTrack;
 use crate::metadata::AudioTagOptions;
+use crate::metadata::EmbeddedVideoOptions;
 use crate::metadata::PersonIds;
 use crate::metadata::Refresh;
+use crate::metadata::TaggedVideo;
 
 /// The most keyframes stored for a file (about an hour of all-intra
 /// video at 24 frames a second); more give none, and HLS falls back to
@@ -85,6 +87,8 @@ pub struct ProbeOptions<'a> {
     /// The library's `AllowEmbeddedSubtitles`: which of a video's own
     /// subtitle streams are kept (sidecars always are).
     pub embedded_subtitles: EmbeddedSubtitleOptions,
+    /// The library's switches for a video's embedded title and numbers.
+    pub embedded_video: EmbeddedVideoOptions,
 }
 
 /// A file to probe.
@@ -127,6 +131,22 @@ pub async fn probe_media(
         let item = &mut scanned.item;
         let is_new = !stored.contains_key(&item.id);
         apply_probe(item, &found, is_new, options);
+        if item.media_type == Some(MediaType::Video) {
+            let video = TaggedVideo {
+                kind: item.kind,
+                is_extra: item.extra_type.is_some(),
+                has_nfo: scanned.nfo.is_some(),
+                container: found.info.container.as_deref(),
+            };
+            let mut merged = metadata::item_metadata(item);
+            metadata::apply_video_tags(
+                &mut merged,
+                &found.info.metadata,
+                video,
+                options.embedded_video,
+            );
+            metadata::set_item_metadata(item, &merged, &options.person_ids);
+        }
         if let (Some(file), Some(saved)) = (&mut item.file, &found.saved_lyrics) {
             // Recorded as matched: the next scan finds it unchanged.
             file.sidecar_files.push(saved.clone());

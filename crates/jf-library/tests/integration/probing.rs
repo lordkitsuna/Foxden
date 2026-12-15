@@ -24,6 +24,7 @@ use jf_library::build::ProbeOptions;
 use jf_library::build::ScannedItem;
 use jf_library::build::SortSettings;
 use jf_library::metadata::AudioTagOptions;
+use jf_library::metadata::EmbeddedVideoOptions;
 use jf_library::metadata::PersonIds;
 use jf_library::walk::WalkOptions;
 use tempfile::TempDir;
@@ -77,6 +78,8 @@ struct Setup<'a> {
     hidden: Vec<String>,
     /// The library's `AllowEmbeddedSubtitles` (all when `None`).
     embedded_subtitles: Option<EmbeddedSubtitleOptions>,
+    /// The library's `EnableEmbedded*` switches.
+    embedded_video: EmbeddedVideoOptions,
 }
 
 /// `probe_library` with a probe hook, chapter settings and a metadata
@@ -129,6 +132,7 @@ async fn probe_library_with(
         embedded_subtitles: setup
             .embedded_subtitles
             .unwrap_or(EmbeddedSubtitleOptions::AllowAll),
+        embedded_video: setup.embedded_video,
     };
     jf_library::build::probe_media(&mut items, stored, &options).await;
     items
@@ -433,6 +437,46 @@ async fn disallowed_embedded_subtitles_are_left_out() {
         let file = find(&items, ItemKind::Movie).file.expect("file");
         assert!(file.has_subtitles, "{allowed:?}: the sidecars count");
     }
+}
+
+/// The movie's name after probing `files` with embedded titles on or off.
+async fn embedded_title(files: &[(&str, Option<&str>)], titles: bool) -> String {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let root = dir.path().join("media");
+    for (relative, source) in files {
+        let path = root.join(relative);
+        fs::create_dir_all(path.parent().expect("parent")).expect("folder");
+        match source {
+            Some(source) => fs::copy(fixture(source), &path).map(|_| ()).expect("copy"),
+            None => fs::write(&path, "<movie></movie>").expect("write"),
+        }
+    }
+    let setup = Setup {
+        embedded_video: EmbeddedVideoOptions {
+            titles,
+            ..EmbeddedVideoOptions::default()
+        },
+        ..Setup::default()
+    };
+    let items = probe_library_with(&root, LibraryType::Movies, &HashMap::new(), &setup).await;
+    find(&items, ItemKind::Movie).names.name
+}
+
+#[tokio::test]
+async fn embedded_titles_name_videos_without_an_nfo() {
+    let video = ("Clip (2020)/Clip (2020).mkv", Some("h264_aac_subs.mkv"));
+    assert_eq!(embedded_title(&[video], false).await, "Clip", "titles off");
+    assert_eq!(
+        embedded_title(&[video], true).await,
+        "Probe fixture",
+        "the title tag"
+    );
+    let nfo = ("Clip (2020)/Clip (2020).nfo", None);
+    assert_eq!(
+        embedded_title(&[video, nfo], true).await,
+        "Clip",
+        "an NFO's video"
+    );
 }
 
 #[tokio::test]
