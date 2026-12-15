@@ -7,6 +7,7 @@ mod attachment_routes;
 mod audio_only_transcodes;
 mod audio_segments;
 mod authorization;
+mod auto_discovery;
 mod backup_routes;
 mod burn_in;
 mod by_name_routes;

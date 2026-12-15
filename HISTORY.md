@@ -7013,3 +7013,14 @@ the letter bar took three lines (one scrolling row now).
 - jf-web's library page offers the option for movie libraries.
 - docs/wire-format.md: the rating update on adding was already done;
   the note saying otherwise is corrected.
+
+## P23.4b: client auto-discovery
+
+- jf-api `auto_discovery`: `run_auto_discovery` binds UDP
+  `0.0.0.0:7359` when `AutoDiscovery` is on at startup and answers
+  "who is JellyfinServer?" with Jellyfin's `ServerDiscoveryInfo` JSON
+  (field order and null `EndpointAddress` kept); `serve_discovery`
+  takes the socket, so the test uses its own port.
+- `AddressSelector::smart_api_url_for(IpAddr)` (`GetSmartApiUrl(IPAddress)`),
+  which the request form now calls.
+- jf-server runs it as the supervised task `auto-discovery`.

@@ -76,10 +76,17 @@ impl AddressSelector {
             let port = port.filter(|port| Some(*port) != default_port);
             return self.local_api_url(host, Some(&origin.scheme), Some(port));
         }
+        self.smart_api_url_for(origin.remote_ip)
+    }
+
+    /// `GetSmartApiUrl(IPAddress)`: the published URL, else the best bind
+    /// address for a client at `remote`.
+    #[must_use]
+    pub fn smart_api_url_for(&self, remote: IpAddr) -> String {
         if let Some(url) = &self.startup_url {
             return url.trim_matches('/').to_owned();
         }
-        let (bind, port) = self.bind_address(origin.remote_ip);
+        let (bind, port) = self.bind_address(remote);
         self.local_api_url(bind.trim_matches('/'), None, port.map(Some))
     }
 

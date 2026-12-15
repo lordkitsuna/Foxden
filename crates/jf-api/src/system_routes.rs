@@ -94,7 +94,7 @@ async fn endpoint_info(
 
 /// `ApplicationHost.FriendlyName`: the configured server name, else the
 /// machine name.
-fn server_name(state: &AppState) -> String {
+pub(crate) fn server_name(state: &AppState) -> String {
     let configured = &state.config.server().server_name;
     if configured.is_empty() {
         state.environment.machine_name.clone()

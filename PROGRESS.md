@@ -1051,7 +1051,8 @@ rest movies. P23.3d (jf-web views for these libraries) is proposed for
 dropping: jf-web's folder view already shows them as jellyfin-web's
 stable layout does. P23.4a gathers movies sharing an NFO `<set>` into collections after
 scans (`AutomaticallyAddToCollection`, offered on jf-web's library
-page). Next is P23.4b: client auto-discovery on UDP 7359.
+page); P23.4b answers client discovery on UDP 7359. Next is P23.4c:
+folder images made from their children.
 Waiting: P20.7 (a client of ours
 polling full lists), P20.9c2 (a user wanting Shorts or upcoming
 videos shown).

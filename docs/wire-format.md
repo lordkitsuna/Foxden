@@ -173,6 +173,20 @@ naming policy.
   `/`), and the trailing `/` trimmed. Port = `InternalHttpPort` unless an
   override gave one. Never `https` (ADR 0006).
 
+## Client discovery (UDP 7359, `AutoDiscoveryHost`)
+
+P23.4b, `jf_api::run_auto_discovery`. When the network setting
+`AutoDiscovery` is on at startup (a change needs a restart, as in
+Jellyfin), the server listens on `0.0.0.0:7359` (IPv4 only). A datagram
+whose text contains `who is JellyfinServer?` (any case) is answered to
+its sender with `{"Address":..., "Id":..., "Name":...,
+"EndpointAddress":null}` in that order: `Address` is
+`GetSmartApiUrl(IPAddress)` for the sender (the published URL, else the
+best bind address, as `LocalAddress` without the by-request option),
+`Id` the server id, `Name` the server name (else the machine name).
+Other datagrams get no answer; a port already taken is logged and
+discovery stays off.
+
 ## Response formatting (MVC output formatters)
 
 - Order (`ApiServiceCollectionExtensions`): PascalCase profile

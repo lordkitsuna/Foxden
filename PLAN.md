@@ -2125,7 +2125,7 @@ answers for clients.
   - P23.4a (done) Automatic collections: movies sharing an NFO `<set>` gathered
     into a box set after scans, in libraries with
     `AutomaticallyAddToCollection`.
-  - P23.4b Client auto-discovery: UDP 7359, answering "who is
+  - P23.4b (done) Client auto-discovery: UDP 7359, answering "who is
     JellyfinServer?" as Jellyfin does, while `AutoDiscovery` is on; the
     address it gives follows the published URI (ADR 0006).
   - P23.4c Images from children: an album's primary from a track's

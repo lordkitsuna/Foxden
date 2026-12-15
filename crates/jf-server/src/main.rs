@@ -230,8 +230,8 @@ fn spawn_library_scans(supervisor: &mut TaskSupervisor, state: &AppState) {
     });
 }
 
-/// Sends the server's own WebSocket messages (changes, progress, stop)
-/// and stops idle or long-paused playback.
+/// Sends the server's own WebSocket messages (changes, progress, stop),
+/// stops idle or long-paused playback and answers client discovery.
 fn spawn_server_notifications(supervisor: &mut TaskSupervisor, state: &AppState) {
     let notifying = state.clone();
     supervisor.spawn("server-notifications", |token| async move {
@@ -256,6 +256,11 @@ fn spawn_server_notifications(supervisor: &mut TaskSupervisor, state: &AppState)
     let syncing = state.clone();
     supervisor.spawn("sync-play", |token| async move {
         jf_api::run_sync_play(syncing, token).await;
+        Ok(())
+    });
+    let discovering = state.clone();
+    supervisor.spawn("auto-discovery", |token| async move {
+        jf_api::run_auto_discovery(discovering, token).await;
         Ok(())
     });
 }
