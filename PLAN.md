@@ -2090,13 +2090,16 @@ answers for clients.
     `videoTypes`, `isPlaceHolder` (always false here), `adjacentTo`;
     docs/wire-format.md's "Accepted but not applied" list brought up to
     date (`collapseBoxSetItems` is applied).
-  - P23.1c The library and server options stored but never read:
-    `AllowEmbeddedSubtitles`, `EnableEmbeddedTitles`,
-    `EnableEmbeddedExtrasTitles`, `EnableEmbeddedEpisodeInfos`,
-    `DisabledLocalMetadataReaders`, `ChapterImageResolution`,
-    `EnableSlowResponseWarning`/`SlowResponseThresholdMs`. Each is
-    honoured, or, where it means nothing here, listed in
-    docs/wire-format.md as ignored and left off jf-web's pages.
+  - P23.1c The library and server options stored but never read.
+    - P23.1c1 (done). `AllowEmbeddedSubtitles`, `ChapterImageResolution`,
+      `EnableSlowResponseWarning`/`SlowResponseThresholdMs` (with
+      `X-Response-Time-ms`); `DisabledLocalMetadataReaders` stays
+      unread, as in Jellyfin.
+    - P23.1c2 Embedded video metadata (`FetchEmbeddedInfo`: title,
+      sort name, overview, genres, studios, rating, dates, season and
+      episode numbers from the container's tags) filling what no NFO
+      gave, with `EnableEmbeddedTitles`, `EnableEmbeddedExtrasTitles`
+      and `EnableEmbeddedEpisodeInfos`.
 - P23.2 Books and photos dropped (ADR 0068): jf-web stops offering
   books libraries and labels home video libraries "Videos"; a books
   library made elsewhere stays, empty, with a note on the libraries

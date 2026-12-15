@@ -1,9 +1,9 @@
 //! `extract`: a video's chapter pictures, one per chapter time, taken as
 //! trickplay's thumbnails are (ADR 0062): the window from the time to the
 //! next chapter (at most `WINDOW_TICKS`) shows its first keyframe, else
-//! the picture shown at the time; at the video's display size (Jellyfin's
-//! `ChapterImageResolution` `MatchSource`), each encoded as a JPEG as it
-//! comes, on the GPU when the server has one and ffmpeg otherwise.
+//! the picture shown at the time; at the video's display size, or within
+//! the `ChapterImageResolution` box, each encoded as a JPEG as it comes,
+//! on the GPU when the server has one and ffmpeg otherwise.
 
 use std::path::PathBuf;
 #[cfg(feature = "gpu")]
@@ -38,6 +38,10 @@ pub struct ChapterPictureRequest {
     pub times: Vec<i64>,
     /// The JPEG quality.
     pub jpeg_quality: u8,
+    /// `ChapterImageResolution`'s box (`None` for `MatchSource`): larger
+    /// videos are scaled down into it, keeping their shape (Jellyfin's
+    /// `-s` stretches to the box, and enlarges smaller videos).
+    pub max_size: Option<ThumbnailSize>,
 }
 
 /// The chapters' pictures in a request's order, as JPEGs (`None` where
@@ -229,10 +233,13 @@ fn plan(
         video.sample_aspect_ratio.as_deref(),
     );
     // `scale=round(iw*sar/2)*2:round(ih/2)*2`.
-    let size = ThumbnailSize {
+    let display = ThumbnailSize {
         width: (display_width.div_ceil(2) * 2).max(2),
         height: (video.height.unwrap_or(0).div_ceil(2) * 2).max(2),
     };
+    let size = request
+        .max_size
+        .map_or(display, |bounds| fit_within(display, bounds));
     let mut positions: Vec<usize> = (0..request.times.len()).collect();
     positions.sort_by_key(|&position| request.times[position]);
     let windows = windows(&request.times, &positions, duration);
@@ -248,6 +255,29 @@ fn plan(
         has_keyframes: !keyframes.is_empty(),
         hdr: sampler_backends::is_hdr(video),
     })
+}
+
+/// `size` scaled down to fit `bounds` keeping its shape (as is when it
+/// fits), in even pixels of at least 2.
+fn fit_within(size: ThumbnailSize, bounds: ThumbnailSize) -> ThumbnailSize {
+    if size.width <= bounds.width && size.height <= bounds.height {
+        return size;
+    }
+    let scale = (f64::from(bounds.width) / f64::from(size.width))
+        .min(f64::from(bounds.height) / f64::from(size.height));
+    let even = |pixels: u32| {
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "a scale below 1 of a u32 is a small positive number"
+        )]
+        let half = (f64::from(pixels) * scale / 2.0).round() as u32;
+        (half * 2).max(2)
+    };
+    ThumbnailSize {
+        width: even(size.width),
+        height: even(size.height),
+    }
 }
 
 /// Each time's window, in time order (`order`): up to the next later time
@@ -293,5 +323,22 @@ mod tests {
             .map(|window| (window.start / second, window.end / second))
             .collect();
         assert_eq!(spans, [(0, 10), (60, 63), (60, 63), (63, 73), (200, 210)]);
+    }
+
+    #[test]
+    fn pictures_fit_the_resolution_box() {
+        let size = |width, height| ThumbnailSize { width, height };
+        let box_720 = size(1280, 720);
+        assert_eq!(
+            fit_within(size(3840, 1606), box_720),
+            size(1280, 536),
+            "wide film"
+        );
+        assert_eq!(fit_within(size(1440, 1080), box_720), size(960, 720), "4:3");
+        assert_eq!(
+            fit_within(size(854, 480), box_720),
+            size(854, 480),
+            "never enlarged"
+        );
     }
 }

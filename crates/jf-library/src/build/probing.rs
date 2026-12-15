@@ -22,12 +22,14 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::path::PathBuf;
 
+use jf_core::EmbeddedSubtitleOptions;
 use jf_core::FileData;
 use jf_core::ImageSource;
 use jf_core::Item;
 use jf_core::ItemId;
 use jf_core::ItemImage;
 use jf_core::MediaInfo;
+use jf_core::MediaStream;
 use jf_core::MediaStreamType;
 use jf_core::MediaType;
 use jf_core::ServerPaths;
@@ -80,6 +82,9 @@ pub struct ProbeOptions<'a> {
     pub refresh: Option<&'a RefreshTargets>,
     /// Dummy chapters and chapter names.
     pub chapters: &'a ChapterSettings,
+    /// The library's `AllowEmbeddedSubtitles`: which of a video's own
+    /// subtitle streams are kept (sidecars always are).
+    pub embedded_subtitles: EmbeddedSubtitleOptions,
 }
 
 /// A file to probe.
@@ -93,6 +98,7 @@ struct ProbeJob {
     sidecars: Sidecars,
     /// Where a track without lyrics files saves the lyrics of its tags.
     lyrics_target: Option<PathBuf>,
+    embedded_subtitles: EmbeddedSubtitleOptions,
 }
 
 /// What a probe found.
@@ -218,6 +224,7 @@ fn plan_probes(
                         media,
                         sidecars: found,
                         lyrics_target,
+                        embedded_subtitles: options.embedded_subtitles,
                     });
                 }
             }
@@ -457,9 +464,14 @@ fn probe(job: &ProbeJob, hook: Option<&ProbeHook>) -> Option<Probed> {
                     saved_lyrics = Some(saved);
                 }
                 track = Some(tags);
-            } else if job.sidecars != Sidecars::default() {
-                let own = std::mem::take(&mut info.streams);
-                info.streams = sidecar_streams::numbered(job.sidecars.streams(), own);
+            } else {
+                if job.sidecars != Sidecars::default() {
+                    let own = std::mem::take(&mut info.streams);
+                    info.streams = sidecar_streams::numbered(job.sidecars.streams(), own);
+                }
+                // After numbering: the streams kept keep their indexes.
+                info.streams
+                    .retain(|stream| keeps_subtitle(stream, job.embedded_subtitles));
             }
             Some(Probed {
                 info,
@@ -472,6 +484,21 @@ fn probe(job: &ProbeJob, hook: Option<&ProbeHook>) -> Option<Probed> {
             tracing::warn!(file = %path.display(), %error, "cannot probe media file");
             None
         }
+    }
+}
+
+/// Whether `stream` stays under `allowed` (`AllowEmbeddedSubtitles`, as
+/// `FFProbeVideoInfo` removes embedded text or picture subtitles); streams
+/// other than embedded subtitles always do.
+fn keeps_subtitle(stream: &MediaStream, allowed: EmbeddedSubtitleOptions) -> bool {
+    if stream.kind != MediaStreamType::Subtitle || stream.is_external {
+        return true;
+    }
+    match allowed {
+        EmbeddedSubtitleOptions::AllowAll => true,
+        EmbeddedSubtitleOptions::AllowText => stream.is_text_subtitle(),
+        EmbeddedSubtitleOptions::AllowImage => !stream.is_text_subtitle(),
+        EmbeddedSubtitleOptions::AllowNone => false,
     }
 }
 

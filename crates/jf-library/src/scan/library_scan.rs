@@ -14,6 +14,7 @@ use std::sync::Arc;
 
 use chrono::DateTime;
 use chrono::Utc;
+use jf_core::EmbeddedSubtitleOptions;
 use jf_core::ImageSource;
 use jf_core::ImageType;
 use jf_core::Item;
@@ -152,6 +153,7 @@ pub async fn scan_library(
     let metadata_dir = settings.data_dir.join("metadata");
     let mut probe = probe_options(settings, &metadata_dir, tag_options(library));
     probe.refresh = Some(&refresh);
+    probe.embedded_subtitles = library.options.allow_embedded_subtitles;
     build::probe_media(&mut items, &stored, &probe).await;
     drop_hidden_images(&mut items);
     build::read_image_facts(&mut items, settings.permits).await;
@@ -438,6 +440,7 @@ pub(crate) fn probe_options<'a>(
         hook: settings.probe_hook,
         refresh: None,
         chapters: settings.chapters,
+        embedded_subtitles: EmbeddedSubtitleOptions::AllowAll,
     }
 }
 

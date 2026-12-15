@@ -338,3 +338,21 @@ async fn compression_and_page_revalidation(pool: PgPool) {
         "too small to bother"
     );
 }
+
+#[jf_test_database::test]
+async fn every_answer_carries_its_response_time(pool: PgPool) {
+    let shell = shell(pool).await;
+    for uri in ["/System/Info/Public", "/nothing/here"] {
+        let response = get(&shell, uri).await;
+        let time = response
+            .headers()
+            .get("X-Response-Time-ms")
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| value.parse::<f64>().ok());
+        assert!(
+            time.is_some_and(|milliseconds| milliseconds >= 0.0),
+            "{uri}: {:?}",
+            response.headers()
+        );
+    }
+}

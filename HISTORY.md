@@ -6915,3 +6915,21 @@ the letter bar took three lines (one scrolling row now).
   order); the TV episodes route's helper is reused.
 - docs/wire-format.md: the "accepted but not applied" list now holds
   only the live TV flags (`collapseBoxSetItems` was done before).
+
+## P23.1c1: settings that were stored and never read
+
+- `AllowEmbeddedSubtitles`: a probe leaves out the file's own text,
+  picture or all subtitle streams as the library says (after sidecar
+  numbering, so indexes stay); full scans and the one-item refresh after
+  a subtitle upload both follow it. `MediaStream::is_text_format` and
+  `is_text_subtitle` moved to jf-core for the scanner (jf-media's
+  helpers call them).
+- `ChapterImageResolution`: chapter pictures fit within the setting's
+  box, keeping their shape and never enlarged (Jellyfin stretches with
+  `-s`).
+- `ResponseTimeMiddleware` (jf-api `response_time`): `X-Response-Time-ms`
+  on every answer, and the slow response debug log under
+  `EnableSlowResponseWarning`/`SlowResponseThresholdMs`.
+- `DisabledLocalMetadataReaders` stays unread: Jellyfin never reads it.
+- P23.1c split: the embedded video metadata Jellyfin reads with the
+  `EnableEmbedded*` options (`FetchEmbeddedInfo`) is P23.1c2.

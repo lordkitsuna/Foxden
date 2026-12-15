@@ -19,6 +19,8 @@ use jf_core::ServerPaths;
 use jf_media::chapter_pictures;
 use jf_media::chapter_pictures::ChapterPictureRequest;
 use jf_media::file_position;
+use jf_media::sample_point::ThumbnailSize;
+use jf_model::generated::enums::ImageResolution;
 
 use crate::AppState;
 use crate::remote_playback;
@@ -207,6 +209,23 @@ async fn plan(
     plan
 }
 
+/// `GetImageResolutionParameter`'s box for `resolution` (`None` for
+/// `MatchSource`).
+fn resolution_box(resolution: ImageResolution) -> Option<ThumbnailSize> {
+    let (width, height) = match resolution {
+        ImageResolution::P144 => (256, 144),
+        ImageResolution::P240 => (426, 240),
+        ImageResolution::P360 => (640, 360),
+        ImageResolution::P480 => (854, 480),
+        ImageResolution::P720 => (1280, 720),
+        ImageResolution::P1080 => (1920, 1080),
+        ImageResolution::P1440 => (2560, 1440),
+        ImageResolution::P2160 => (3840, 2160),
+        _ => return None,
+    };
+    Some(ThumbnailSize { width, height })
+}
+
 /// Takes the `wanted` pictures in one pass and links them; the first one
 /// missing stops the rest (Jellyfin stops at the first failure).
 async fn take(
@@ -225,6 +244,7 @@ async fn take(
         stream,
         times: wanted.iter().map(|wanted| wanted.time).collect(),
         jpeg_quality: JPEG_QUALITY,
+        max_size: resolution_box(state.config.server().chapter_image_resolution),
     };
     let backends = trickplay_refresh::backends(state);
     let pictures = match chapter_pictures::extract(&request, &backends).await {

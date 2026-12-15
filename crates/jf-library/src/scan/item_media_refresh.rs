@@ -40,9 +40,17 @@ pub async fn refresh_item_media(
     file.file_modified = metadata
         .and_then(|metadata| metadata.modified().ok())
         .map(chrono::DateTime::from);
+    let scanned_library = match item.links.top_parent_id {
+        Some(library) => database.libraries().get(library).await?,
+        None => None,
+    };
     let mut items = [ScannedItem::new(item, Vec::new())];
     let metadata_dir = settings.data_dir.join("metadata");
-    let options = library_scan::probe_options(settings, &metadata_dir, AudioTagOptions::default());
+    let mut options =
+        library_scan::probe_options(settings, &metadata_dir, AudioTagOptions::default());
+    if let Some(library) = scanned_library {
+        options.embedded_subtitles = library.options.allow_embedded_subtitles;
+    }
     // No stored copy: the item is probed whatever its file times say.
     build::probe_media(&mut items, &std::collections::HashMap::new(), &options).await;
     let [scanned] = items;

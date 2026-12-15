@@ -8,12 +8,14 @@ use std::path::PathBuf;
 
 use chrono::TimeZone;
 use chrono::Utc;
+use jf_core::EmbeddedSubtitleOptions;
 use jf_core::Item;
 use jf_core::ItemId;
 use jf_core::ItemKind;
 use jf_core::Library;
 use jf_core::LibraryOptions;
 use jf_core::LibraryType;
+use jf_core::MediaStreamType;
 use jf_core::PathCase;
 use jf_library::build::BuildContext;
 use jf_library::build::ChapterSettings;
@@ -73,6 +75,8 @@ struct Setup<'a> {
     metadata_dir: Option<&'a Path>,
     /// Sidecars every file has hidden (ADR 0023).
     hidden: Vec<String>,
+    /// The library's `AllowEmbeddedSubtitles` (all when `None`).
+    embedded_subtitles: Option<EmbeddedSubtitleOptions>,
 }
 
 /// `probe_library` with a probe hook, chapter settings and a metadata
@@ -122,6 +126,9 @@ async fn probe_library_with(
             .unwrap_or(Path::new("/nonexistent/metadata")),
         refresh: None,
         chapters: &setup.chapters,
+        embedded_subtitles: setup
+            .embedded_subtitles
+            .unwrap_or(EmbeddedSubtitleOptions::AllowAll),
     };
     jf_library::build::probe_media(&mut items, stored, &options).await;
     items
@@ -375,6 +382,57 @@ async fn sidecars_become_external_streams_numbered_first() {
     );
     assert_eq!(streams[0].path.as_deref(), Some(commentary.as_str()));
     assert_eq!(streams[2].path, None, "the file's own streams have no path");
+}
+
+#[tokio::test]
+async fn disallowed_embedded_subtitles_are_left_out() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let root = dir.path().join("media");
+    for (relative, source) in SIDECAR_FILES {
+        let path = root.join(relative);
+        fs::create_dir_all(path.parent().expect("parent")).expect("folder");
+        if let Some(source) = source {
+            fs::copy(fixture(source), &path).expect("copy");
+        }
+    }
+    let kinds = |items: &[ScannedItem]| -> Vec<(i32, bool, MediaStreamType)> {
+        probed_streams(items)
+            .iter()
+            .map(|stream| (stream.index, stream.is_external, stream.kind))
+            .collect()
+    };
+    let all = probe_library(&root, LibraryType::Movies, &HashMap::new()).await;
+    let all = kinds(&all);
+    assert!(
+        all.iter()
+            .any(|(_, external, kind)| !external && *kind == MediaStreamType::Subtitle),
+        "the file has a text subtitle of its own: {all:?}"
+    );
+    for (allowed, embedded_kept) in [
+        (EmbeddedSubtitleOptions::AllowText, true),
+        (EmbeddedSubtitleOptions::AllowImage, false),
+        (EmbeddedSubtitleOptions::AllowNone, false),
+    ] {
+        let setup = Setup {
+            embedded_subtitles: Some(allowed),
+            ..Setup::default()
+        };
+        let items = probe_library_with(&root, LibraryType::Movies, &HashMap::new(), &setup).await;
+        let expected: Vec<_> = all
+            .iter()
+            .filter(|(_, external, kind)| {
+                embedded_kept || *external || *kind != MediaStreamType::Subtitle
+            })
+            .copied()
+            .collect();
+        assert_eq!(
+            kinds(&items),
+            expected,
+            "{allowed:?}: sidecars and indexes kept"
+        );
+        let file = find(&items, ItemKind::Movie).file.expect("file");
+        assert!(file.has_subtitles, "{allowed:?}: the sidecars count");
+    }
 }
 
 #[tokio::test]

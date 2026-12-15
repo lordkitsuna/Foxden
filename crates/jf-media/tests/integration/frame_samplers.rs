@@ -315,6 +315,7 @@ fn chapter_pictures_with(
         stream: 0,
         times: vec![0, 2 * second, second],
         jpeg_quality: 90,
+        max_size: None,
     };
     tokio::runtime::Builder::new_current_thread()
         .enable_all()

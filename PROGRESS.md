@@ -1033,8 +1033,11 @@ administrator allows it (the settings were never read), and master
 playlists gain SDR fallback entries for copied HDR video and adaptive
 bit rate entries for remote clients. P23.1b applies the item filters
 that were accepted and ignored (`isHd`, `is4K`, sizes, `hasSubtitles`,
-`videoTypes`, `is3D`, `isPlaceHolder`, `adjacentTo`). Next is P23.1c:
-library and server options stored but never read.
+`videoTypes`, `is3D`, `isPlaceHolder`, `adjacentTo`). P23.1c is split:
+P23.1c1 honours `AllowEmbeddedSubtitles`, `ChapterImageResolution` and
+the slow response warning (with `X-Response-Time-ms`). Next is P23.1c2:
+embedded video metadata (`FetchEmbeddedInfo`) with the `EnableEmbedded*`
+options.
 Waiting: P20.7 (a client of ours
 polling full lists), P20.9c2 (a user wanting Shorts or upcoming
 videos shown).

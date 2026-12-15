@@ -4,17 +4,10 @@
 use jf_core::MediaStream;
 use jf_core::MediaStreamType;
 
-/// `IsTextFormat`: everything but PGS, DVD and DVB pictures (`sup`,
-/// `sub`). No format counts as text. (Jellyfin also lets any name with
-/// `microdvd` through; none of the picture names contains it.)
+/// `IsTextFormat` (`MediaStream::is_text_format`).
 #[must_use]
 pub fn is_text_format(format: Option<&str>) -> bool {
-    let codec = format.unwrap_or_default().to_ascii_lowercase();
-    !(codec.contains("pgs")
-        || codec.contains("dvdsub")
-        || codec.contains("dvbsub")
-        || codec == "sup"
-        || codec == "sub")
+    MediaStream::is_text_format(format)
 }
 
 /// `IsPgsFormat`.
@@ -35,10 +28,10 @@ fn is_known_subtitle(stream: &MediaStream) -> bool {
                 .is_some_and(|codec| !codec.is_empty()))
 }
 
-/// `IsTextSubtitleStream`.
+/// `IsTextSubtitleStream` (`MediaStream::is_text_subtitle`).
 #[must_use]
 pub fn is_text_subtitle_stream(stream: &MediaStream) -> bool {
-    is_known_subtitle(stream) && is_text_format(stream.codec.as_deref())
+    stream.is_text_subtitle()
 }
 
 /// `IsPgsSubtitleStream`.

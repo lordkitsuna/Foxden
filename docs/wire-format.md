@@ -34,6 +34,11 @@ naming policy.
    `200 Healthy` (text/plain). Unmatched paths → bare `404`.
 5. Controller status results (`NotFound()` ...) → RFC 9110 `ProblemDetails`
    (`application/problem+json`, `type`/`title`/`status`/`traceId`).
+6. `ResponseTimeMiddleware` (P23.1c1): every answer carries
+   `X-Response-Time-ms`, the milliseconds until its headers (a decimal
+   number), and one slower than `SlowResponseThresholdMs` (default 500)
+   is logged at debug level while `EnableSlowResponseWarning` is on, as
+   Jellyfin logs it.
 
 ## Listeners and client address
 
@@ -1987,6 +1992,21 @@ P9.1b (`jf_api::image_tags`).
 `BaseItem.GetVersionInfo`, `MediaStreamRepository.Map` and
 `MediaStream`'s computed properties (`jf_api::media_source_dto`,
 `media_batch`, `stream_display_title`; `jf_media::static_media_source`).
+
+- A library's `AllowEmbeddedSubtitles` (P23.1c1) leaves the file's own
+  text subtitles out (`AllowImage`), its picture subtitles (`AllowText`)
+  or both (`AllowNone`) when a video is probed, as `FFProbeVideoInfo`
+  does; sidecars always stay, the remaining streams keep their indexes,
+  and `HasSubtitles` follows what is left. A changed option applies as
+  files are probed again: a changed file, a refresh that replaces images
+  (the one that probes again here), or a subtitle upload or delete.
+- `ChapterImageResolution` (P23.1c1): chapter pictures larger than the
+  setting's box (`P144` 256x144 up to `P2160` 3840x2160) are scaled down
+  into it keeping their shape; `MatchSource` keeps the display size.
+  Jellyfin's `-s WxH` stretches every picture to the box and enlarges
+  smaller videos.
+- `DisabledLocalMetadataReaders` is stored and ignored: Jellyfin never
+  reads it either (`LocalMetadataReaderOrder` decides).
 
 - Playable files (media type Video or Audio) have one source (ADR 0017):
   `Id` = the item id in `N` form; `Name` = the file name without its

@@ -88,6 +88,30 @@ pub struct DolbyVisionConfig {
 }
 
 impl MediaStream {
+    /// `IsTextFormat`: everything but PGS, DVD and DVB pictures (`sup`,
+    /// `sub`). No format counts as text. (Jellyfin also lets any name
+    /// with `microdvd` through; none of the picture names contains it.)
+    #[must_use]
+    pub fn is_text_format(format: Option<&str>) -> bool {
+        let codec = format.unwrap_or_default().to_ascii_lowercase();
+        !(codec.contains("pgs")
+            || codec.contains("dvdsub")
+            || codec.contains("dvbsub")
+            || codec == "sup"
+            || codec == "sub")
+    }
+
+    /// `IsTextSubtitleStream`: a subtitle stream of a known (or
+    /// external) text format.
+    #[must_use]
+    pub fn is_text_subtitle(&self) -> bool {
+        let known =
+            self.is_external || self.codec.as_deref().is_some_and(|codec| !codec.is_empty());
+        self.kind == MediaStreamType::Subtitle
+            && known
+            && Self::is_text_format(self.codec.as_deref())
+    }
+
     /// A stream of `kind` at `index` with every other field empty.
     #[must_use]
     pub fn new(index: i32, kind: MediaStreamType) -> Self {
