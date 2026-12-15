@@ -7146,3 +7146,20 @@ the letter bar took three lines (one scrolling row now).
   to every administrator, as in jellyfin-web; a change the API forbids
   comes back as `?failed=forbidden` (`edit_outcome`) and the page says
   the permission is needed.
+
+## P23.5e1: "Add to playlist" and "Add to collection"
+
+- jf-web `playlist_add_page` (`/web/add/playlist?id=...`, ids repeated
+  as a selection posts them): the user's playlists they may edit
+  (`GET /Playlists/{id}/Users/{userId}`, `CanEdit`, asked at once for
+  all) or a new one, named and public or not; then the playlist's page.
+  As in Jellyfin 10.11, an item already in a playlist is not added
+  again.
+- jf-web `collection_add_page` (`/web/add/collection?id=...`), for
+  administrators and users managing collections (`ShellData` carries
+  `manages_collections`): a collection or a new one, locked as
+  jellyfin-web makes them by default, without its "search for
+  metadata" box (no metadata providers, ADR 0060).
+- `user_data_change::selected_ids` reads the `id` list of a selection
+  form or query. The pages have no link yet: P23.5f's item menu and
+  selection bar add them.

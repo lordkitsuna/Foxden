@@ -1066,7 +1066,10 @@ edits the credits there; P23.5b adds the image editor
 subtitle editor (`/web/item/{id}/subtitles`; for users managing
 subtitles it has no link until the item menu, P23.5f). P23.5d adds the
 lyrics editor (`/web/item/{id}/lyrics`: upload, delete, search and
-download). Next is P23.5e: collections and playlists in jf-web.
+download). P23.5e is split; P23.5e1 adds the "Add to
+playlist" and "Add to collection" pages (`/web/add/playlist`,
+`/web/add/collection`, linked once P23.5f's item menu exists). Next is
+P23.5e2: a playlist's page with its entries.
 Waiting: P20.7 (a client of ours
 polling full lists), P20.9c2 (a user wanting Shorts or upcoming
 videos shown).

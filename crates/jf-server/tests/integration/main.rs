@@ -9,6 +9,7 @@ mod http_shell;
 mod image_editor_pages;
 mod imported_installation;
 mod library_structure_routes;
+mod list_add_pages;
 #[cfg(unix)]
 mod listeners;
 mod localization_routes;

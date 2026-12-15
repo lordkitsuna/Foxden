@@ -26,6 +26,7 @@ use crate::asset;
 use crate::backups_page;
 use crate::base_path::BasePath;
 use crate::caller::Caller;
+use crate::collection_add_page;
 use crate::dashboard_page;
 use crate::devices_page;
 use crate::display_settings_page;
@@ -46,6 +47,7 @@ use crate::oidc_sign_in_page;
 use crate::page_error::NeedsSignIn;
 use crate::page_etag;
 use crate::page_guard;
+use crate::playlist_add_page;
 use crate::plugin_page;
 use crate::plugins_page;
 use crate::quick_connect_page;
@@ -500,6 +502,14 @@ fn user_data_routes() -> Router<WebState> {
                 .layer(DefaultBodyLimit::max(
                     subtitle_editor_page::MAX_UPLOAD_BYTES,
                 )),
+        )
+        .route(
+            &format!("{ROOT}/add/playlist"),
+            routing::get(playlist_add_page::show).post(playlist_add_page::save),
+        )
+        .route(
+            &format!("{ROOT}/add/collection"),
+            routing::get(collection_add_page::show).post(collection_add_page::save),
         )
         .route(
             &format!("{ROOT}/item/{{id}}/lyrics"),

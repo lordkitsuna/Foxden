@@ -33,6 +33,9 @@ pub struct ShellData {
     pub is_administrator: bool,
     /// Whether the user may upload subtitles (`EnableSubtitleManagement`).
     pub manages_subtitles: bool,
+    /// Whether the user may make and fill collections
+    /// (`EnableCollectionManagement`).
+    pub manages_collections: bool,
     /// The user's spoiler protection (ADR 0039).
     pub spoilers: SpoilerProtection,
     /// Where the page belongs, highlighted in the drawer.
@@ -85,6 +88,10 @@ impl ShellData {
             .policy
             .as_ref()
             .is_some_and(|policy| policy.enable_subtitle_management);
+        let manages_collections = user
+            .policy
+            .as_ref()
+            .is_some_and(|policy| policy.enable_collection_management);
         // A SyncPlay group may play tracks (P21.6).
         let wants_music = caller.has_music_queue() || caller.sync_play_group().is_some();
         let music = wants_music
@@ -102,6 +109,7 @@ impl ShellData {
             views: views.items,
             is_administrator,
             manages_subtitles,
+            manages_collections,
             spoilers,
             section: Section::Home,
         })
@@ -130,6 +138,7 @@ impl ShellData {
             latest_excludes: Vec::new(),
             is_administrator: false,
             manages_subtitles: false,
+            manages_collections: false,
             spoilers: SpoilerProtection::default(),
             section: Section::Other,
             music,

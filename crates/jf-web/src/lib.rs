@@ -89,6 +89,8 @@ mod card_section;
 #[cfg(feature = "ssr")]
 mod client_host;
 #[cfg(feature = "ssr")]
+mod collection_add_page;
+#[cfg(feature = "ssr")]
 mod config_form;
 #[cfg(feature = "ssr")]
 mod dashboard_nav;
@@ -208,6 +210,8 @@ mod person_card;
 mod playback_settings;
 #[cfg(feature = "ssr")]
 mod playback_target;
+#[cfg(feature = "ssr")]
+mod playlist_add_page;
 #[cfg(feature = "ssr")]
 mod plugin_page;
 #[cfg(feature = "ssr")]

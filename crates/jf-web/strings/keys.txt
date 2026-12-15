@@ -727,3 +727,14 @@ ConfirmDeleteLyrics
 Download
 Preview
 RsLyricsNeedPermission
+AddToCollection
+AddToPlaylist
+HeaderAddToCollection
+HeaderAddToPlaylist
+LabelPlaylist
+LabelCollection
+OptionNew
+PlaylistPublic
+PlaylistPublicDescription
+NewCollectionHelp
+NewCollectionNameExample

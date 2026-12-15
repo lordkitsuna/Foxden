@@ -1,8 +1,10 @@
 {
  "Actor": "නළුවා",
  "Add": "එක් කරන්න",
+ "AddToCollection": "එකතුවට එකතු කරන්න",
  "AddToFavorites": "ප්‍රියතමයන් වෙත එක් කරන්න",
  "AddToPlayQueue": "වාදන පෝලිමට එකතු කරන්න",
+ "AddToPlaylist": "ධාවන ලැයිස්තුවට එක් කරන්න",
  "AgeValue": "(වයස {0})",
  "Aired": "විකාශනය කරන ලදී",
  "Album": "ඇල්බමය",

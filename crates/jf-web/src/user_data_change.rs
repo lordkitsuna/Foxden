@@ -89,6 +89,14 @@ pub async fn set_favorite(
 
 /// The most items one selection marks.
 const SELECTION_LIMIT: usize = 1000;
+
+/// The selected items of a form or query (`id`, repeated): at most
+/// `SELECTION_LIMIT`, each an item id; else none.
+pub fn selected_ids(form: &PostedForm) -> Option<Vec<&str>> {
+    let ids: Vec<&str> = form.values("id").collect();
+    let valid = ids.len() <= SELECTION_LIMIT && ids.iter().all(|id| is_item_id(id));
+    valid.then_some(ids)
+}
 /// How many of its calls run at once.
 const SELECTION_CALLS_AT_ONCE: usize = 8;
 
@@ -112,10 +120,9 @@ pub async fn set_played_many(
         Some("false") => false,
         _ => return Ok(StatusCode::BAD_REQUEST.into_response()),
     };
-    let ids: Vec<&str> = form.values("id").collect();
-    if ids.len() > SELECTION_LIMIT || !ids.iter().all(|id| is_item_id(id)) {
+    let Some(ids) = selected_ids(&form) else {
         return Ok(StatusCode::BAD_REQUEST.into_response());
-    }
+    };
     let paths: Vec<String> = ids.iter().map(|id| Mark::Played.api_path(id, "")).collect();
     let api = &state.api;
     let caller = &caller;
