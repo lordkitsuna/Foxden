@@ -2140,7 +2140,7 @@ answers for clients.
     rendering for a picture jf-web and clients already caption).
   - P23.4e (done) A frame as the primary image of videos with none (episodes,
     home videos), from the frame pass (ADR 0062).
-  - P23.4f Playlist files (`.m3u`, `.m3u8`) in music libraries as
+  - P23.4f (done) Playlist files (`.m3u`, `.m3u8`) in music libraries as
     playlists, read-only, entries matched by path.
 - P23.5 jf-web: the editors the server already backs.
   - P23.5a Metadata editor (fields, locks, people, genres, studios,

@@ -20,6 +20,7 @@ mod music_items;
 mod nfo_artwork;
 mod nfo_provider;
 mod parental_ratings;
+mod playlist_file_items;
 mod probe_hook;
 mod probing;
 mod refresh_scope;

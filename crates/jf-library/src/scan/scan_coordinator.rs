@@ -382,6 +382,10 @@ impl ScanCoordinator {
             now: Utc::now(),
         };
         let country = &config.metadata_country_code;
+        match scan::link_playlist_files(&self.database).await {
+            Ok(changed) => tracing::debug!(changed, "playlist files linked"),
+            Err(error) => tracing::error!(%error, "linking playlist files failed"),
+        }
         match scan::gather_collections(&self.database, &collections, country).await {
             Ok(changed) => tracing::debug!(changed, "automatic collections gathered"),
             Err(error) => tracing::error!(%error, "gathering automatic collections failed"),

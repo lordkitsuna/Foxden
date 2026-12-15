@@ -10,6 +10,7 @@ mod library_cleanup;
 mod library_monitor;
 mod library_scan;
 mod linked_folder_refresh;
+mod playlist_file_links;
 mod progress_hook;
 mod scan_coordinator;
 
@@ -28,6 +29,7 @@ pub use library_scan::ScanReport;
 pub use library_scan::ScanSettings;
 pub use library_scan::scan_library;
 pub use linked_folder_refresh::refresh_linked_folders;
+pub use playlist_file_links::link_playlist_files;
 pub use progress_hook::ProgressHook;
 pub use progress_hook::ScanProgress;
 pub use scan_coordinator::RefreshState;

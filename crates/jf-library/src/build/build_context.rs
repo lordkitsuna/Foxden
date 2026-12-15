@@ -89,5 +89,6 @@ fn is_folder_kind(kind: ItemKind) -> bool {
             | ItemKind::Season
             | ItemKind::MusicAlbum
             | ItemKind::MusicArtist
+            | ItemKind::Playlist
     )
 }

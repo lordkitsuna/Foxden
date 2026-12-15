@@ -1054,8 +1054,9 @@ scans (`AutomaticallyAddToCollection`, offered on jf-web's library
 page); P23.4b answers client discovery on UDP 7359. P23.4c gives
 folders and albums without a primary image a child's; P23.4e gives
 videos without one a frame of their own ("Screen Grabber"). P23.4d
-(collages) waits for the user: a reshape is proposed in PLAN.md. Next
-is P23.4f: `.m3u` playlists in music libraries.
+(collages) waits for the user: a reshape is proposed in PLAN.md. P23.4f
+reads `.m3u`/`.m3u8` files in music and mixed libraries as open
+playlists of their entries. Next is P23.5a: jf-web's metadata editor.
 Waiting: P20.7 (a client of ours
 polling full lists), P20.9c2 (a user wanting Shorts or upcoming
 videos shown).

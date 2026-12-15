@@ -7047,3 +7047,15 @@ the letter bar took three lines (one scrolling row now).
   by default for new libraries); skipped for placeholders, shortcuts,
   remote videos and hidden frames.
 - P23.4d (collages) is held for the user with a proposed reshape.
+
+## P23.4f: playlist files
+
+- `resolve::playlist_files` and `build::playlist_file_items`: `.m3u` and
+  `.m3u8` files in music and mixed libraries become audio `Playlist`
+  items (folders, as in Jellyfin) under the nearest folder, artist or
+  album item.
+- `scan::link_playlist_files`, after scans and before the collection
+  pass: reads each file, resolves relative entries, keeps existing
+  files inside typed libraries (`PlaylistItemsProvider`), maps them to
+  items (`ItemRepository::media_ids_at_paths`) and sets the playlist's
+  linked children; gives it open access with no owner.

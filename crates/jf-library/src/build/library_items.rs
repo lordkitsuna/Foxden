@@ -14,6 +14,7 @@ use crate::build::home_video_items;
 use crate::build::key_assignment;
 use crate::build::movie_items;
 use crate::build::music_items;
+use crate::build::playlist_file_items;
 use crate::build::root_items;
 use crate::build::series_items;
 use crate::resolve;
@@ -76,7 +77,7 @@ fn resolve(
                 library,
                 ItemKind::Movie,
             ));
-            items
+            with_playlists(context, tree, items, library)
         }
         Some(LibraryType::TvShows) => {
             let season_zero = &context.library.options.season_zero_display_name;
@@ -84,8 +85,25 @@ fn resolve(
             series_items::series_items(context, tree, &series, library)
         }
         Some(LibraryType::Music) => {
-            music_items::music_items(context, tree, &resolve::resolve_music(tree), library)
+            let items =
+                music_items::music_items(context, tree, &resolve::resolve_music(tree), library);
+            with_playlists(context, tree, items, library)
         }
         _ => Vec::new(),
     }
+}
+
+/// `items` and the playlists of the playlist files beside them (music
+/// and mixed libraries, as Jellyfin's `PlaylistResolver`).
+fn with_playlists(
+    context: &BuildContext<'_>,
+    tree: &FolderTree,
+    mut items: Vec<ScannedItem>,
+    library: &ScannedItem,
+) -> Vec<ScannedItem> {
+    let files = resolve::playlist_files(tree);
+    let playlists =
+        playlist_file_items::playlist_file_items(context, tree, &files, &items, library);
+    items.extend(playlists);
+    items
 }

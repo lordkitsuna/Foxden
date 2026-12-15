@@ -406,6 +406,30 @@ impl<'pool> ItemRepository<'pool> {
         Ok(rows.into_iter().map(ItemId::from_uuid).collect())
     }
 
+    /// The media items (not folders, placeholders or extras) at `paths`,
+    /// by path; one per path.
+    ///
+    /// # Errors
+    /// The query fails.
+    pub async fn media_ids_at_paths(
+        &self,
+        paths: &[String],
+    ) -> Result<HashMap<String, ItemId>, Error> {
+        let rows = sqlx::query!(
+            r#"SELECT DISTINCT ON (path) path AS "path!", id FROM items
+               WHERE path = ANY($1) AND NOT is_folder AND NOT is_virtual
+                 AND owner_id IS NULL
+               ORDER BY path, id"#,
+            paths,
+        )
+        .fetch_all(self.pool)
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|row| (row.path, ItemId::from_uuid(row.id)))
+            .collect())
+    }
+
     /// The items whose path is `folder` or below it.
     ///
     /// # Errors

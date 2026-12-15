@@ -17,6 +17,7 @@ use jf_core::Library;
 use jf_core::LibraryOptions;
 use jf_core::LibraryType;
 use jf_core::MediaPathInfo;
+use jf_core::MediaType;
 use jf_core::MetadataRefreshMode;
 use jf_core::PathCase;
 use jf_core::RefreshOptions;
@@ -1440,4 +1441,88 @@ async fn hidden_artwork_stays_hidden(pool: PgPool) {
 
 fn local_providers() -> Vec<std::sync::Arc<dyn jf_library::build::LocalMetadataProvider>> {
     vec![std::sync::Arc::new(jf_library::build::NfoProvider)]
+}
+
+#[jf_test_database::test]
+async fn playlist_files_become_playlists_of_their_entries(pool: PgPool) {
+    let mut f = Fixture::new(pool).await;
+    let music = f.dir.path().join("music");
+    let album = music.join("Flac Artist/Flac Album");
+    fs::create_dir_all(&album).expect("folder");
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/media/cover.flac");
+    let first = album.join("01 - One.flac");
+    let second = album.join("02 - Two.flac");
+    fs::copy(&source, &first).expect("copy");
+    fs::copy(&source, &second).expect("copy");
+    let playlist = music.join("Road Trip.m3u");
+    let text = format!(
+        "#EXTM3U\n#EXTINF:10,Two\nFlac Artist/Flac Album/02 - Two.flac\n{}\nmissing.flac\n{}\n",
+        first.display(),
+        source.display(),
+    );
+    fs::write(&playlist, text).expect("playlist");
+    let mut options = LibraryOptions::default();
+    options
+        .path_infos
+        .push(MediaPathInfo::new(&music.to_string_lossy()));
+    f.library = Library {
+        id: ItemId::from_uuid(uuid::Uuid::from_u128(8)),
+        name: "Music".to_owned(),
+        library_type: Some(LibraryType::Music),
+        options,
+    };
+    f.database
+        .libraries()
+        .insert(&f.library)
+        .await
+        .expect("library row");
+    f.scan(5).await;
+    let id_of = |kind: ItemKind, path: &Path| {
+        ItemId::from_key(kind, &path.to_string_lossy(), DATA_DIR, PathCase::Sensitive).expect("id")
+    };
+    let playlist_id = id_of(ItemKind::Playlist, &playlist);
+    let items = f.database.items();
+    let stored = items
+        .get(playlist_id)
+        .await
+        .expect("reads")
+        .expect("a playlist");
+    assert_eq!(stored.names.name, "Road Trip");
+    assert!(stored.is_folder);
+    assert_eq!(stored.media_type, Some(MediaType::Audio));
+    assert_eq!(
+        stored.links.parent_id,
+        Some(f.library.id),
+        "beside the artists"
+    );
+    let changed = jf_library::scan::link_playlist_files(&f.database)
+        .await
+        .expect("links");
+    assert_eq!(changed, 1);
+    assert_eq!(
+        f.database
+            .linked_children()
+            .children(playlist_id)
+            .await
+            .expect("reads"),
+        [
+            id_of(ItemKind::Audio, &second),
+            id_of(ItemKind::Audio, &first)
+        ],
+        "in the file's order; missing and outside files left out"
+    );
+    let access = f
+        .database
+        .playlist_access()
+        .get(playlist_id)
+        .await
+        .expect("reads")
+        .expect("access");
+    assert!(access.open_access, "every user's");
+    let report = f.scan(6).await;
+    assert_eq!(report.rows_written, 0, "unchanged rescan: {report:?}");
+    let again = jf_library::scan::link_playlist_files(&f.database)
+        .await
+        .expect("links");
+    assert_eq!(again, 0, "the same entries");
 }

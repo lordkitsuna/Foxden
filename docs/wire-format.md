@@ -1741,6 +1741,18 @@ P14.4d1 (`jf_api::backup_routes`, `backup_archive`; jf-db `TableExport`).
 
 Ported in P8.7b (`jf_api::playlist_routes`, `playlist_items`; storage
 ADR 0016).
+- Playlist files (P23.4f, `PlaylistResolver` and
+  `PlaylistItemsProvider`): an `.m3u` or `.m3u8` file in a music or
+  mixed library is a `Playlist` named after the file (media type
+  Audio), a child of the nearest folder, artist or album item above it
+  (else of the library), open to every user and owned by no one
+  (`OwnerUserId` empty). After each scan its entries become its
+  children in the file's order: lines that are not empty or `#` tags,
+  relative ones from the file's folder, kept when the file exists in a
+  library of a known type (not collections or untyped libraries, as in
+  Jellyfin) and is one of its media items. `.pls`, `.wpl`, `.zpl` and
+  `[playlist]` folders are not read. Edits through the API last until
+  the next scan; the file is never written.
 - A playlist is an item under the playlists folder (Jellyfin's
   `DataPath/playlists`, `<program data>/data/playlists`, made on first
   use, kind `PlaylistsFolder`, named "Playlists"); its path is
