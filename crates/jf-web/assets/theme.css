@@ -800,3 +800,5 @@ fieldset.access legend { padding: 0 6px; font-weight: 600; }
 .image-card { margin: 0; display: flex; flex-direction: column; gap: 6px; }
 .image-card img { width: 100%; height: 160px; object-fit: contain; background: var(--bg-raised); border-radius: 8px; }
 .image-card figcaption { display: flex; justify-content: space-between; gap: 8px; }
+.subtitle-list { list-style: none; margin: 0 0 16px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.subtitle-track { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }

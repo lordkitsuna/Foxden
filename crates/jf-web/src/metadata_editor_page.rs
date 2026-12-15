@@ -79,6 +79,10 @@ pub async fn show(
     let action = format!("web/item/{id}/edit");
     let back = format!("web/item/{id}");
     let images = format!("web/item/{id}/images");
+    let subtitles = (item.get("MediaType").and_then(Value::as_str) == Some("Video")).then(|| {
+        let href = format!("web/item/{id}/subtitles");
+        view! { " · " <a href=href>{text.get("EditSubtitles")}</a> }
+    });
     let saved = outcome.saved.map(
         |_| view! { <p class="settings-hint" role="status">{text.get("MessageItemSaved")}</p> },
     );
@@ -96,7 +100,10 @@ pub async fn show(
         view! {
             <AppShell shell=shell>
                 <h1 class="page-title">{text.get("EditMetadata")}": "{heading}</h1>
-                <p><a href=images>{text.get("EditImages")}</a></p>
+                <p>
+                    <a href=images>{text.get("EditImages")}</a>
+                    {subtitles}
+                </p>
                 {saved}
                 <form class="settings-form config-form" method="post" action=action>
                     {path}

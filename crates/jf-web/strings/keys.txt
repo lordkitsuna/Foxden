@@ -710,3 +710,9 @@ MoveRight
 DeleteImage
 DeleteImageConfirmation
 ErrorDefault
+EditSubtitles
+MySubtitles
+HeaderUploadSubtitle
+LabelIsForced
+LabelIsHearingImpaired
+MessageAreYouSureDeleteSubtitles

@@ -14,15 +14,14 @@ use axum::extract::State;
 use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use axum::response::Redirect;
 use axum::response::Response;
 use leptos::prelude::*;
-use serde::Deserialize;
 use serde_json::Value;
 
-use crate::api_client::ApiFailure;
 use crate::app_shell::AppShell;
 use crate::caller::Caller;
+use crate::edit_outcome;
+use crate::edit_outcome::Outcome;
 use crate::metadata_editor_page;
 use crate::page_error::PageError;
 use crate::page_shell;
@@ -40,13 +39,6 @@ pub const MAX_UPLOAD_BYTES: usize = 22 * 1000 * 1000;
 const UPLOAD_TYPES: [&str; 10] = [
     "Primary", "Art", "Backdrop", "Banner", "Box", "BoxRear", "Disc", "Logo", "Menu", "Thumb",
 ];
-
-/// What the page says after a change (`?failed=1`).
-#[derive(Debug, Default, Deserialize)]
-pub struct Outcome {
-    #[serde(default)]
-    failed: Option<String>,
-}
 
 /// One of the item's images.
 struct Picture {
@@ -109,8 +101,8 @@ pub async fn show(
         .to_owned();
     let heading = title.clone();
     let failed = outcome
-        .failed
-        .map(|_| view! { <p class="settings-hint" role="alert">{text.get("ErrorDefault")}</p> });
+        .failed()
+        .then(|| view! { <p class="settings-hint" role="alert">{text.get("ErrorDefault")}</p> });
     let spoilers = shell.spoilers;
     let body = move || {
         let backdrop_count = backdrops.len();
@@ -281,10 +273,10 @@ pub async fn upload(
     }
     let kind = kind.filter(|kind| UPLOAD_TYPES.contains(&kind.as_str()));
     let (Some(kind), Some((content_type, bytes))) = (kind, file) else {
-        return Ok(back(&caller, &id, true));
+        return Ok(edit_outcome::back(&caller, &page_of(&id), true));
     };
     if bytes.is_empty() {
-        return Ok(back(&caller, &id, true));
+        return Ok(edit_outcome::back(&caller, &page_of(&id), true));
     }
     let encoded = {
         use base64::Engine;
@@ -296,7 +288,7 @@ pub async fn upload(
         .api
         .post_text(&caller, &path, &content_type, encoded)
         .await;
-    finish(&caller, &id, saved)
+    edit_outcome::finish(&caller, &page_of(&id), saved)
 }
 
 /// `POST /web/item/{id}/images/delete` (`type`, `index`).
@@ -313,7 +305,7 @@ pub async fn delete(
     metadata_editor_page::editor_shell(&state, &caller, &id).await?;
     let form = PostedForm::parse(&body);
     let Some(kind) = form.text("type").filter(|kind| is_image_type(kind)) else {
-        return Ok(back(&caller, &id, true));
+        return Ok(edit_outcome::back(&caller, &page_of(&id), true));
     };
     let path = match form
         .text("index")
@@ -323,7 +315,7 @@ pub async fn delete(
         None => format!("/Items/{id}/Images/{kind}"),
     };
     let deleted = state.api.delete(&caller, &path).await;
-    finish(&caller, &id, deleted)
+    edit_outcome::finish(&caller, &page_of(&id), deleted)
 }
 
 /// `POST /web/item/{id}/images/move` (`index`, `to`): moves a backdrop.
@@ -341,11 +333,11 @@ pub async fn move_backdrop(
     let form = PostedForm::parse(&body);
     let number = |name: &str| form.text(name).and_then(|value| value.parse::<u32>().ok());
     let (Some(index), Some(to)) = (number("index"), number("to")) else {
-        return Ok(back(&caller, &id, true));
+        return Ok(edit_outcome::back(&caller, &page_of(&id), true));
     };
     let path = format!("/Items/{id}/Images/Backdrop/{index}/Index?newIndex={to}");
     let moved = state.api.post_empty(&caller, &path).await;
-    finish(&caller, &id, moved)
+    edit_outcome::finish(&caller, &page_of(&id), moved)
 }
 
 /// Whether `kind` is an image type (letters only, so it stays one path
@@ -354,24 +346,7 @@ fn is_image_type(kind: &str) -> bool {
     !kind.is_empty() && kind.bytes().all(|byte| byte.is_ascii_alphabetic())
 }
 
-/// Back to the editor after a change; a refused change says so, other
-/// failures are the page's.
-fn finish(
-    caller: &Caller,
-    id: &str,
-    result: Result<(), ApiFailure>,
-) -> Result<Response, PageError> {
-    match result {
-        Ok(()) => Ok(back(caller, id, false)),
-        Err(ApiFailure::Status(StatusCode::BAD_REQUEST | StatusCode::NOT_FOUND)) => {
-            Ok(back(caller, id, true))
-        }
-        Err(failure) => Err(PageError(failure)),
-    }
-}
-
-/// The editor, saying the change failed when `failed`.
-fn back(caller: &Caller, id: &str, failed: bool) -> Response {
-    let query = if failed { "?failed=1" } else { "" };
-    Redirect::to(&caller.base().web(&format!("item/{id}/images{query}"))).into_response()
+/// The editor's page below `/web/`.
+fn page_of(id: &str) -> String {
+    format!("item/{id}/images")
 }

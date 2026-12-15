@@ -54,6 +54,7 @@ use crate::server_settings_page;
 use crate::sign_in_page;
 use crate::sign_in_settings_page;
 use crate::subscriptions_settings_page;
+use crate::subtitle_editor_page;
 use crate::sync_play_page;
 use crate::sync_play_room_page;
 use crate::tasks_page;
@@ -490,6 +491,18 @@ fn user_data_routes() -> Router<WebState> {
             routing::get(image_editor_page::show)
                 .post(image_editor_page::upload)
                 .layer(DefaultBodyLimit::max(image_editor_page::MAX_UPLOAD_BYTES)),
+        )
+        .route(
+            &format!("{ROOT}/item/{{id}}/subtitles"),
+            routing::get(subtitle_editor_page::show)
+                .post(subtitle_editor_page::upload)
+                .layer(DefaultBodyLimit::max(
+                    subtitle_editor_page::MAX_UPLOAD_BYTES,
+                )),
+        )
+        .route(
+            &format!("{ROOT}/item/{{id}}/subtitles/delete"),
+            routing::post(subtitle_editor_page::delete),
         )
         .route(
             &format!("{ROOT}/item/{{id}}/images/delete"),

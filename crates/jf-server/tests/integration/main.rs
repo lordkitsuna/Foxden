@@ -20,6 +20,7 @@ mod sessions;
 mod sign_in_pages;
 mod startup_wizard;
 mod subscriptions_pages;
+mod subtitle_editor_pages;
 mod sync_play;
 mod sync_play_pages;
 mod system_admin_routes;

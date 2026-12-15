@@ -7117,3 +7117,18 @@ the letter bar took three lines (one scrolling row now).
   jellyfin-web hides the search then too.
 - jf-web enables axum's `multipart` feature (adds the multer crate)
   and uses base64.
+
+## P23.5c: the subtitle editor
+
+- jf-web `subtitle_editor_page` at `/web/item/{id}/subtitles` (linked
+  from the metadata editor for videos), for administrators and users
+  managing subtitles (jellyfin-web's `canEditSubtitles`): the video's
+  subtitle tracks; deleting an external one for administrators (the
+  API needs elevation); uploading one with its language, forced and
+  hearing impaired marks for users with `EnableSubtitleManagement`
+  (the API needs it, administrators included). The file's extension
+  is the format, from jellyfin-web's list (sub, srt, vtt, ass, ssa,
+  mks). No search: the server has no subtitle providers.
+- jf-web `edit_outcome`: the image and subtitle editors' redirect back,
+  with `?failed=1` when the API refused a change. `ShellData` carries
+  `manages_subtitles`.

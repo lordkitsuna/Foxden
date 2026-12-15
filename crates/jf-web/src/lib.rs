@@ -99,6 +99,8 @@ mod devices_page;
 #[cfg(feature = "ssr")]
 mod display_settings_page;
 #[cfg(feature = "ssr")]
+mod edit_outcome;
+#[cfg(feature = "ssr")]
 mod episode_credits;
 #[cfg(feature = "ssr")]
 mod episode_list;
@@ -244,6 +246,8 @@ mod song_table;
 mod spoiler_protection;
 #[cfg(feature = "ssr")]
 mod subscriptions_settings_page;
+#[cfg(feature = "ssr")]
+mod subtitle_editor_page;
 #[cfg(feature = "ssr")]
 mod sync_play_page;
 #[cfg(feature = "ssr")]

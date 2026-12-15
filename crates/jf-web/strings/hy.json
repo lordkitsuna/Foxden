@@ -29,6 +29,7 @@
  "Folders": "Պանակներ",
  "HeaderContinueWatching": "Շարունակել դիտումը",
  "HeaderSecondsValue": "{0} Վարկյան",
+ "LabelIsHearingImpaired": "Լսողության խնդիր ունեցողների համար (SDH)",
  "ListPaging": "{0}-{1} {2}ից",
  "MessageSyncPlayUserJoined": "{0}ն միացել է խմբին",
  "MessageSyncPlayUserLeft": "{0}ն լքել է խումբը",
