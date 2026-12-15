@@ -15,6 +15,10 @@ use jf_media::RemuxSource;
 use jf_media::device_profile::SubtitleDeliveryMethod;
 use jf_media::encoding_job::EncoderOptions;
 use jf_media::encoding_job::TranscodePermissions;
+use jf_media::master_playlist::ClientNetwork;
+use jf_media::master_playlist::ExtraEntry;
+use jf_media::master_playlist::ExtraVariant;
+use jf_media::master_playlist::SdrCodec;
 use jf_media::transcoding_job::TranscodingJobKind;
 use uuid::Uuid;
 
@@ -41,7 +45,16 @@ fn audio(codec: &str) -> MediaStream {
 }
 
 fn job(streams: Vec<MediaStream>, request: EncodingRequest) -> EncodingJob {
+    job_with(streams, request, EncoderOptions::default())
+}
+
+fn job_with(
+    streams: Vec<MediaStream>,
+    request: EncodingRequest,
+    encoders: EncoderOptions,
+) -> EncodingJob {
     let mut source = MediaSource::new("abc".to_owned());
+    source.path = Some("/media/a.mkv".to_owned());
     source.container = Some("mkv".to_owned());
     source.run_time_ticks = Some(600_000_000);
     source.streams = streams;
@@ -56,8 +69,39 @@ fn job(streams: Vec<MediaStream>, request: EncodingRequest) -> EncodingJob {
         TranscodingJobKind::Hls,
         "m3u8",
         permissions,
-        EncoderOptions::default(),
+        encoders,
     )
+}
+
+fn hdr_hevc() -> MediaStream {
+    let mut stream = video("hevc", "Main 10", 153.0);
+    stream.video.color_transfer = Some("smpte2084".to_owned());
+    stream
+}
+
+/// The playlist with the extra entries `ExtraVariant::for_job` gives,
+/// each URL naming its variant.
+fn playlist_with_extras(
+    job: &EncodingJob,
+    encoders: EncoderOptions,
+    network: ClientNetwork,
+) -> String {
+    let mut extras = Vec::new();
+    for variant in ExtraVariant::for_job(job, encoders, network) {
+        extras.push(ExtraEntry {
+            variant,
+            url: format!("{variant:?}"),
+        });
+    }
+    MasterPlaylist {
+        job,
+        variant_url: URL,
+        subtitle_titles: &BTreeMap::new(),
+        access_token: "token",
+        trickplay: &[],
+        extras: &extras,
+    }
+    .to_playlist()
 }
 
 fn request() -> EncodingRequest {
@@ -75,6 +119,7 @@ fn playlist(job: &EncodingJob, titles: &BTreeMap<i32, String>) -> String {
         subtitle_titles: titles,
         access_token: "token",
         trickplay: &[],
+        extras: &[],
     }
     .to_playlist()
 }
@@ -160,6 +205,108 @@ fn dolby_vision_profile_8_1_is_pq_with_supplemental_codecs() {
         text.matches("#EXT-X-STREAM-INF").count(),
         1,
         "HDR: no 5.0 entry"
+    );
+}
+
+#[test]
+fn copied_hdr_video_gets_sdr_entries() {
+    let streams = || vec![hdr_hevc(), audio("eac3")];
+    let job = job(streams(), request());
+    assert!(job.copies_video(), "{job:?}");
+    let default = EncoderOptions::default();
+    assert_eq!(
+        ExtraVariant::for_job(&job, default, ClientNetwork::Local),
+        [ExtraVariant::Sdr(SdrCodec::H264)],
+        "H.264 always, HEVC only when allowed"
+    );
+    let allowed = EncoderOptions {
+        allow_hevc_encoding: true,
+        allow_av1_encoding: true,
+        ..EncoderOptions::default()
+    };
+    let job = job_with(streams(), request(), allowed);
+    let text = playlist_with_extras(&job, allowed, ClientNetwork::Local);
+    let bitrate = job.total_output_bitrate();
+    let lines: Vec<&str> = text.lines().collect();
+    assert_eq!(lines.len(), 7, "{text}");
+    assert!(lines[1].contains(",VIDEO-RANGE=PQ,"), "{text}");
+    let sdr = format!(
+        "#EXT-X-STREAM-INF:BANDWIDTH={bitrate},AVERAGE-BANDWIDTH={bitrate},VIDEO-RANGE=SDR,CODECS=\""
+    );
+    assert!(
+        lines[3].starts_with(&sdr) && lines[3].contains("hvc1."),
+        "{text}"
+    );
+    assert_eq!(lines[4], "Sdr(Hevc)");
+    assert!(
+        lines[5].starts_with(&sdr) && lines[5].contains("avc1."),
+        "{text}"
+    );
+    assert_eq!(lines[6], "Sdr(H264)");
+}
+
+#[test]
+fn sdr_video_gets_no_sdr_entries() {
+    let job = job(vec![video("hevc", "Main", 120.0), audio("aac")], request());
+    let allowed = EncoderOptions {
+        allow_hevc_encoding: true,
+        ..EncoderOptions::default()
+    };
+    assert_eq!(
+        ExtraVariant::for_job(&job, allowed, ClientNetwork::Remote),
+        []
+    );
+}
+
+#[test]
+fn remote_adaptive_transcodes_get_two_lower_entries() {
+    let mut asked = request();
+    asked.video_codec = Some("h264".to_owned());
+    asked.audio_codec = Some("aac".to_owned());
+    asked.video_bit_rate = Some(3_000_000);
+    asked.enable_adaptive_bitrate_streaming = true;
+    let streams = || vec![video("hevc", "Main", 120.0), audio("ac3")];
+    let job = job(streams(), asked.clone());
+    assert!(!job.copies_video() && !job.copies_audio(), "{job:?}");
+    let total = job.total_output_bitrate();
+    let variation = if total >= 3_000_000 {
+        1_000_000
+    } else {
+        500_000
+    };
+    let encoders = EncoderOptions::default();
+    assert_eq!(
+        ExtraVariant::for_job(&job, encoders, ClientNetwork::Remote),
+        [
+            ExtraVariant::LowerBitrate {
+                video_bitrate: 3_000_000 - variation,
+                bandwidth: total - variation,
+            },
+            ExtraVariant::LowerBitrate {
+                video_bitrate: 3_000_000 - 2 * variation,
+                bandwidth: total - 2 * variation,
+            },
+        ]
+    );
+    let text = playlist_with_extras(&job, encoders, ClientNetwork::Remote);
+    let low = total - 2 * variation;
+    assert!(
+        text.contains(&format!(
+            "#EXT-X-STREAM-INF:BANDWIDTH={low},AVERAGE-BANDWIDTH={low},"
+        )),
+        "{text}"
+    );
+    assert_eq!(
+        ExtraVariant::for_job(&job, encoders, ClientNetwork::Local),
+        [],
+        "not within the local network"
+    );
+    asked.enable_adaptive_bitrate_streaming = false;
+    let job = self::job(streams(), asked);
+    assert_eq!(
+        ExtraVariant::for_job(&job, encoders, ClientNetwork::Remote),
+        [],
+        "only when asked"
     );
 }
 
@@ -258,6 +405,7 @@ fn trickplay_sets_follow_the_variants() {
         subtitle_titles: &titles,
         access_token: "token",
         trickplay: &[info],
+        extras: &[],
     }
     .to_playlist();
     assert!(

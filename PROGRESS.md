@@ -1028,8 +1028,11 @@ synced lines follow playback and seek on click). Phase 22 is done.
 Phase 23 (parity gaps, user decision 2026-12-14) is planned as
 P23.1-P23.8 in PLAN.md from an audit of Jellyfin's behaviour and
 jellyfin-web against ours; books and photos are dropped as library
-types (ADR 0068). Next is P23.1a: `AllowHevcEncoding` and
-`AllowAv1Encoding` reach the encoders.
+types (ADR 0068). P23.1a lets transcodes pick HEVC or AV1 when the
+administrator allows it (the settings were never read), and master
+playlists gain SDR fallback entries for copied HDR video and adaptive
+bit rate entries for remote clients. Next is P23.1b: the item filters
+that have data now.
 Waiting: P20.7 (a client of ours
 polling full lists), P20.9c2 (a user wanting Shorts or upcoming
 videos shown).

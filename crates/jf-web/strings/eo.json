@@ -12,6 +12,7 @@
  "AllComplexFormats": "Ĉiuj Kompleksaj Formatoj (ASS, SSA, VobSub, PGS, SUB, IDX, ...)",
  "AllowFfmpegThrottling": "Rapidlimigi Transkodojn",
  "AllowFfmpegThrottlingHelp": "Kiam transkodo aŭ remiksiĝo sufiĉe malproksimiĝas de la nuna ludada pozicio, paŭzi la procezon por ke ĝi konsumi malpli da rimedoj. Ĉi tio estas plej utila kiam oni spektas sen serĉi ofte. Malŝaltu ĉi tion se vi spertas problemojn pri ludado.",
+ "AllowHevcEncoding": "Permesi kodadon en HEVC-formato",
  "AllowRemoteAccess": "Permesi telekonektojn al ĉi tiu servilo",
  "AllowRemoteAccessHelp": "Se malelektita, ĉiuj foraj konektoj estos blokitaj.",
  "AllowTonemappingHelp": "Tonmapado povas transformi la dinamikan intervalon de video de HDR al SDR konservante bildajn detalojn kaj kolorojn, kiuj estas tre gravaj informoj por reprezenti la originan scenon. Nuntempe funkcias nur kun HDR10 aŭ HLG videoj. Ĉi tio postulas la korespondantan rultempon de OpenCL aŭ CUDA.",

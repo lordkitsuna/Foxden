@@ -2080,9 +2080,11 @@ what ADRs 0006, 0017, 0030, 0060 and 0061 and DLNA leave out stays out.
 Books and photos are dropped as library types (ADR 0068), with empty
 answers for clients.
 - P23.1 Settings that do nothing today.
-  - P23.1a `AllowHevcEncoding` and `AllowAv1Encoding` reach the
-    encoders (`AppState::encoder_options` leaves both off whatever the
-    administrator chose), on the ffmpeg and GPU paths.
+  - P23.1a (done). `AllowHevcEncoding` and `AllowAv1Encoding` reach the
+    encoders (`AppState::encoder_options` left both off whatever the
+    administrator chose), with jf-web's checkboxes; the master playlist
+    entries that waited on the transcoder: SDR fallbacks of copied HDR
+    video and adaptive bit rates.
   - P23.1b The item filters that have data now: `hasSubtitles`,
     `isHd`, `is4K`, `minWidth`/`maxWidth`/`minHeight`/`maxHeight`,
     `videoTypes`, `isPlaceHolder` (always false here), `adjacentTo`;

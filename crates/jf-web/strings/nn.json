@@ -14,6 +14,7 @@
  "AllowContentWithTagsHelp": "Vis berre media med minst ein av dei angitte taggene.",
  "AllowFfmpegThrottling": "Avgrens hastigheit på omkoding",
  "AllowFfmpegThrottlingHelp": "Når ei omkoding eller ompakking kjem langt nok foran den noverande avspelingsposisjonen, stoppast prosessen slik at den sparar ressursar. Dette er mest nyttig når du sjeldan bytter posisjonen i videoen. Slå av dette viss du opplever problem med avspelinga.",
+ "AllowHevcEncoding": "Tillat koding i HEVC-format",
  "AllowRemoteAccess": "Tillat eksterne tilkoplingar til denne tenaren",
  "AllowRemoteAccessHelp": "Alle tilkoplingar via nettverk vil blokkerast dersom du ikkje aktiverer denne innstillinga.",
  "AllowSegmentDeletion": "Slett segment",

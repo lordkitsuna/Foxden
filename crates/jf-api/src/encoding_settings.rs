@@ -44,6 +44,8 @@ pub struct EncodingSettings {
     pub tonemapping_peak: Option<f64>,
     pub tonemapping_param: Option<f64>,
     pub tonemapping_range: Option<TonemappingRange>,
+    pub allow_hevc_encoding: Option<bool>,
+    pub allow_av1_encoding: Option<bool>,
 }
 
 impl EncodingSettings {

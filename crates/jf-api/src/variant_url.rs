@@ -3,6 +3,7 @@
 //! amended as `DynamicHlsHelper.GetMasterPlaylistInternal` amends it.
 
 use jf_media::EncodingJob;
+use jf_media::master_playlist::ExtraVariant;
 
 /// Characters `UrlEncoder.Default` leaves as they are besides ASCII
 /// letters and digits.
@@ -63,6 +64,34 @@ pub fn variant_url(raw_query: Option<&str>, job: &EncodingJob) -> String {
     format!("{base}{query}")
 }
 
+/// The URL of an entry after the main one: `variant_url` with its query
+/// amended as `GetMasterPlaylistInternal` amends it for that entry.
+/// Jellyfin amends one shared query, so an H.264 entry after an HEVC one
+/// also carries `hevc-profile=main`; each entry here gets only its own
+/// keys.
+#[must_use]
+pub fn extra_variant_url(variant_url: &str, variant: ExtraVariant) -> String {
+    let (base, query) = variant_url.split_once('?').unwrap_or((variant_url, ""));
+    let set = |key: &str, value: String| QueryKey {
+        key: key.to_owned(),
+        values: vec![value],
+    };
+    let mut values = Vec::new();
+    match variant {
+        ExtraVariant::Sdr(codec) => {
+            values.push(set("VideoCodec", codec.as_str().to_owned()));
+            if let Some(key) = codec.profile_key() {
+                values.push(set(key, "main".to_owned()));
+            }
+            values.push(set("AllowVideoStreamCopy", "false".to_owned()));
+        }
+        ExtraVariant::LowerBitrate { video_bitrate, .. } => {
+            values.push(set("VideoBitrate", video_bitrate.to_string()));
+        }
+    }
+    format!("{base}{}", with_values(parse_query(query), values))
+}
+
 /// One key of `QueryHelpers.ParseQuery` with all its values.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct QueryKey {
@@ -93,16 +122,26 @@ fn parse_query(query: &str) -> Vec<QueryKey> {
 
 /// `QueryHelpers.AddQueryString("", query)` after
 /// `query["AudioCodec"] = codec`.
-fn with_audio_codec(mut keys: Vec<QueryKey>, codec: &str) -> String {
-    match keys
-        .iter_mut()
-        .find(|known| known.key.eq_ignore_ascii_case("AudioCodec"))
-    {
-        Some(known) => known.values = vec![codec.to_owned()],
-        None => keys.push(QueryKey {
-            key: "AudioCodec".to_owned(),
-            values: vec![codec.to_owned()],
-        }),
+fn with_audio_codec(keys: Vec<QueryKey>, codec: &str) -> String {
+    let codec = QueryKey {
+        key: "AudioCodec".to_owned(),
+        values: vec![codec.to_owned()],
+    };
+    with_values(keys, vec![codec])
+}
+
+/// `QueryHelpers.AddQueryString("", query)` after `query[key] = value`
+/// for each of `set`, in order: a key already there (ignoring case)
+/// keeps its place and spelling, a new one goes last.
+fn with_values(mut keys: Vec<QueryKey>, set: Vec<QueryKey>) -> String {
+    for value in set {
+        match keys
+            .iter_mut()
+            .find(|known| known.key.eq_ignore_ascii_case(&value.key))
+        {
+            Some(known) => known.values = value.values,
+            None => keys.push(value),
+        }
     }
     let mut query = String::new();
     for known in &keys {
@@ -150,6 +189,30 @@ mod tests {
         assert_eq!(
             super::with_audio_codec(super::parse_query(""), "copy"),
             "?AudioCodec=copy"
+        );
+    }
+
+    #[test]
+    fn extra_entries_amend_their_own_keys() {
+        use jf_media::master_playlist::ExtraVariant;
+        use jf_media::master_playlist::SdrCodec;
+
+        let url = "main.m3u8?videoCodec=hevc,h264&AllowVideoStreamCopy=true&x=1";
+        assert_eq!(
+            super::extra_variant_url(url, ExtraVariant::Sdr(SdrCodec::Hevc)),
+            "main.m3u8?videoCodec=hevc&AllowVideoStreamCopy=false&x=1&hevc-profile=main"
+        );
+        assert_eq!(
+            super::extra_variant_url(url, ExtraVariant::Sdr(SdrCodec::H264)),
+            "main.m3u8?videoCodec=h264&AllowVideoStreamCopy=false&x=1"
+        );
+        let lower = ExtraVariant::LowerBitrate {
+            video_bitrate: 2_500_000,
+            bandwidth: 2_700_000,
+        };
+        assert_eq!(
+            super::extra_variant_url("live.m3u8", lower),
+            "live.m3u8?VideoBitrate=2500000"
         );
     }
 

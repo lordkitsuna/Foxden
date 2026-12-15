@@ -314,17 +314,21 @@ impl AppState {
         plan.learning
     }
 
-    /// The encoders' options for streaming jobs: what the ffmpeg found
-    /// can remove from video copies and whether it tone maps.
+    /// The encoders' options for streaming jobs: the codecs the
+    /// administrator lets the server encode (`AllowHevcEncoding`,
+    /// `AllowAv1Encoding`), what the ffmpeg found can remove from video
+    /// copies and whether it tone maps.
     #[must_use]
     pub fn encoder_options(&self) -> EncoderOptions {
+        let settings = EncodingSettings::read(&self.config);
         let found = self.ffmpeg.as_ref();
         EncoderOptions {
+            allow_hevc_encoding: settings.allow_hevc_encoding.unwrap_or(false),
+            allow_av1_encoding: settings.allow_av1_encoding.unwrap_or(false),
             bitstream_options: found
                 .map(|found| found.bitstream_options)
                 .unwrap_or_default(),
             tonemapx: found.is_some_and(|found| found.tonemapx_supported),
-            ..EncoderOptions::default()
         }
     }
 

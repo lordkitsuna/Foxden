@@ -1,8 +1,8 @@
 //! The playback settings' fields (jellyfin-web's Playback pages): resume
 //! (`/System/Configuration`), streaming (its remote bit rate limit) and
-//! transcoding (the `encoding` named configuration: the keys our ffmpeg
-//! jobs read; hardware acceleration is left out until Phase 16), shown by
-//! `server_settings_page`.
+//! transcoding (the `encoding` named configuration: the keys our encoders
+//! read; hardware acceleration is left out, as the GPU pipeline finds its
+//! device itself), shown by `server_settings_page`.
 
 use crate::config_form::Choice;
 use crate::config_form::ConfigField;
@@ -73,7 +73,7 @@ fn plain_choices(values: &[&str]) -> Vec<Choice> {
         .collect()
 }
 
-/// The transcoding settings our ffmpeg jobs read.
+/// The transcoding settings our encoders read.
 pub fn transcoding_sections(text: Translations) -> Vec<ConfigSection> {
     let presets = preset_choices(text);
     vec![
@@ -116,6 +116,14 @@ pub fn transcoding_sections(text: Translations) -> Vec<ConfigSection> {
                     .with_help("EnableFallbackFontHelp"),
                 ConfigField::new("FallbackFontPath", "LabelFallbackFontPath", FieldKind::Text)
                     .with_help("LabelFallbackFontPathHelp"),
+            ],
+        },
+        ConfigSection {
+            title: "LabelEncodingFormatOptions",
+            fields: vec![
+                ConfigField::new("AllowHevcEncoding", "AllowHevcEncoding", FieldKind::Flag)
+                    .with_help("EncodingFormatHelp"),
+                ConfigField::new("AllowAv1Encoding", "AllowAv1Encoding", FieldKind::Flag),
             ],
         },
         audio_section(),

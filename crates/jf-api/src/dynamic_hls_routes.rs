@@ -19,6 +19,9 @@ use jf_media::EncodingJob;
 use jf_media::HlsVariant;
 use jf_media::MasterPlaylist;
 use jf_media::backend_chain::FallbackPolicy;
+use jf_media::master_playlist::ClientNetwork;
+use jf_media::master_playlist::ExtraEntry;
+use jf_media::master_playlist::ExtraVariant;
 use uuid::Uuid;
 
 use crate::ApiError;
@@ -140,11 +143,18 @@ async fn master_playlist(call: &HlsCall, kind: RequestKind) -> Result<Response, 
         }
         _ => Vec::new(),
     };
+    let network = if call.state.is_in_local_network(call.remote_ip) {
+        ClientNetwork::Local
+    } else {
+        ClientNetwork::Remote
+    };
+    let extras = ExtraVariant::for_job(&job, call.state.encoder_options(), network);
     let master = MasterCall {
         method: &call.method,
         raw_query: call.raw_query.as_deref(),
         access_token: call.info().token.as_deref().unwrap_or_default(),
         trickplay: &trickplay,
+        extras: &extras,
     };
     master_response(&master, &job, &titles)
 }
@@ -157,6 +167,8 @@ pub(crate) struct MasterCall<'a> {
     pub access_token: &'a str,
     /// The source's trickplay sets.
     pub trickplay: &'a [TrickplayInfo],
+    /// The entries after the main one.
+    pub extras: &'a [ExtraVariant],
 }
 
 /// The master playlist of `job` (empty for HEAD), not cached.
@@ -172,12 +184,20 @@ pub(crate) fn master_response(
         String::new()
     } else {
         let variant_url = variant_url::variant_url(call.raw_query, job);
+        let mut extras = Vec::new();
+        for variant in call.extras {
+            extras.push(ExtraEntry {
+                variant: *variant,
+                url: variant_url::extra_variant_url(&variant_url, *variant),
+            });
+        }
         MasterPlaylist {
             job,
             variant_url: &variant_url,
             subtitle_titles: titles,
             access_token: call.access_token,
             trickplay: call.trickplay,
+            extras: &extras,
         }
         .to_playlist()
     };

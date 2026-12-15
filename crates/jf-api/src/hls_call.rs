@@ -1,6 +1,8 @@
 //! `HlsCall`: the parts of a request every HLS action reads, and
 //! `StreamingHelpers.GetStreamingState` over them (`HlsCall::job`).
 
+use std::net::IpAddr;
+
 use axum::extract::FromRequestParts;
 use axum::extract::RawPathParams;
 use axum::http::HeaderMap;
@@ -17,6 +19,7 @@ use jf_media::encoding_job::TranscodePermissions;
 use crate::ApiError;
 use crate::AppState;
 use crate::Authorized;
+use crate::ClientOrigin;
 use crate::DefaultPolicy;
 use crate::QueryParams;
 use crate::UserItemTarget;
@@ -40,6 +43,8 @@ pub struct HlsCall {
     pub headers: HeaderMap,
     /// The route's parameters by name.
     pub route: Vec<RouteValue>,
+    /// The client's address (`GetNormalizedRemoteIP`).
+    pub remote_ip: IpAddr,
 }
 
 /// One route parameter.
@@ -66,6 +71,11 @@ impl FromRequestParts<AppState> for HlsCall {
             });
         }
         let raw_query = parts.uri.query().map(str::to_owned);
+        let origin = parts
+            .extensions
+            .get::<ClientOrigin>()
+            .cloned()
+            .unwrap_or_else(ClientOrigin::unknown);
         Ok(Self {
             authorized,
             state: state.clone(),
@@ -75,6 +85,7 @@ impl FromRequestParts<AppState> for HlsCall {
             method: parts.method.clone(),
             headers: parts.headers.clone(),
             route,
+            remote_ip: origin.remote_ip,
         })
     }
 }

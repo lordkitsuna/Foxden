@@ -207,6 +207,35 @@ async fn refused_requests(pool: PgPool) {
 }
 
 #[jf_test_database::test]
+async fn allowing_hevc_encoding_lets_transcodes_choose_it(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    hevc_heat(&f).await;
+    let query =
+        "&VideoCodec=hevc,h264&AudioCodec=aac&AllowVideoStreamCopy=false&SegmentContainer=mp4";
+    let codecs = |body: &str| {
+        let entry = body.lines().nth(1).unwrap_or_default().to_owned();
+        let start = entry.find("CODECS=\"").map_or(0, |at| at + 8);
+        entry[start..].chars().take(4).collect::<String>()
+    };
+    let answer = call(&f, "GET", &master(&f, query), Some("admin-token")).await;
+    assert_eq!(answer.status, StatusCode::OK, "{}", answer.body);
+    assert_eq!(
+        codecs(&answer.body),
+        "avc1",
+        "HEVC last by default: {}",
+        answer.body
+    );
+
+    let allow = serde_json::json!({"AllowHevcEncoding": true});
+    let (status, body) =
+        common::post(&f, "admin-token", "/System/Configuration/encoding", &allow).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    let answer = call(&f, "GET", &master(&f, query), Some("admin-token")).await;
+    assert_eq!(answer.status, StatusCode::OK, "{}", answer.body);
+    assert_eq!(codecs(&answer.body), "hvc1", "allowed: {}", answer.body);
+}
+
+#[jf_test_database::test]
 async fn transcodes_need_ffmpeg(pool: PgPool) {
     let f = common::fixture_without_ffmpeg(pool).await;
     hevc_heat(&f).await;

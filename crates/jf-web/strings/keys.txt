@@ -9,10 +9,12 @@ Albums
 Alerts
 All
 AllComplexFormats
+AllowAv1Encoding
 AllowCollectionManagement
 AllowContentWithTagsHelp
 AllowFfmpegThrottling
 AllowFfmpegThrottlingHelp
+AllowHevcEncoding
 AllowRemoteAccess
 AllowRemoteAccessHelp
 AllowSegmentDeletion
@@ -115,6 +117,7 @@ EnablePlugin
 EnableQuickConnect
 EnableTonemapping
 EncoderPresetHelp
+EncodingFormatHelp
 Engineer
 Episodes
 EveryHour
@@ -264,6 +267,7 @@ LabelEnableIP6Help
 LabelEnableRealtimeMonitor
 LabelEnableRealtimeMonitorHelp
 LabelEncoderPreset
+LabelEncodingFormatOptions
 LabelEveryXMinutes
 LabelFailed
 LabelFallbackFontPath

@@ -12,6 +12,7 @@
  "AllComplexFormats": "Barlyq kürdelı pışımder (ASS, SSA, VobSub, PGS, SUB, IDX jäne t.b.)",
  "AllowFfmpegThrottling": "Qaita kodtaudy retteu",
  "AllowFfmpegThrottlingHelp": "Qaita kodtau nemese remuksiñ ağymdyq oinatu jaiğasymynan edäuır alğa ozğanda, qor közderın azdau tūtynatyndai etıp üdırıstı kıdırtedı. Būl jiı ızdemei qarau kezınde paidaly. Eger oinatu mäselelerı bolsa, ony öşırıñız.",
+ "AllowHevcEncoding": "HEVC pışımınde kodtauğa rūqsat etu",
  "AllowRemoteAccess": "Osy serverge syrtqy qosylymdar üşın rūqsat etu",
  "AllowRemoteAccessHelp": "Eger jalauşasyz bolsa, baryq syrtqy bailanystar qūrsaulanady.",
  "AllowTonemappingHelp": "Tonmapiñ, keskınnıñ egjeilerı men tüsterın saqtai otyryp, beinenıñ HDR dinamikalyq auqymyn SDR auqymyna türlendıre alady, būl tüpnūsqalyq sahnamen tanystyru üşın öte mañyzdy aqparat. Ağymda tek HDR10 nemese HLG beinelerımen jūmys ısteidı. Būl säikes keletın OpenCL nemese CUDA oryndalu ortalaryn qajet etedı.",

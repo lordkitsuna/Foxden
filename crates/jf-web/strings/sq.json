@@ -10,6 +10,7 @@
  "Alerts": "Alarmet",
  "All": "Të gjithë",
  "AllComplexFormats": "Të gjithë formatet kompleks (ASS, SSA, VobSub, PGS, SUB, IDX, …)",
+ "AllowAv1Encoding": "Lejo kodimin në formatin AV1",
  "AllowCollectionManagement": "Lejoni këtë përdorues për menaxhimin e koleksioneve",
  "AllowContentWithTagsHelp": "Shfaq vetëm median që ka të paktën një nga etiketat e specifikuara.",
  "AllowFfmpegThrottling": "Limito Transkodimin",

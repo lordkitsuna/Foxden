@@ -14,6 +14,7 @@
  "AllowContentWithTagsHelp": "Solo mostrar medios con al menos una de las etiquetas especificadas.",
  "AllowFfmpegThrottling": "Limitar transcodificaciones",
  "AllowFfmpegThrottlingHelp": "Cuando una transcodificación o remixeado se adelanta lo suficiente de la posición de reproducción actual, pausa el proceso para que consuma menos recursos. Esto es más útil cuando se mira sin buscar con frecuencia. Desactiva si experimentas problemas de reproducción.",
+ "AllowHevcEncoding": "Permitir codificacion en formato HEVC",
  "AllowRemoteAccess": "Permitir conexiones remotas a este servidor",
  "AllowRemoteAccessHelp": "Si no se marca, se bloquearán todas las conexiones remotas.",
  "AllowSegmentDeletion": "Borrar segmentos",

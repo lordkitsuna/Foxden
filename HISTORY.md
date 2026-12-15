@@ -6884,3 +6884,21 @@ the letter bar took three lines (one scrolling row now).
   DOM written once per track, with one click listener (as the queue).
 - Checked in Chromium on a scratch server: the line followed playback
   and a seek, and the chip hid for the next track, which has none.
+
+## P23.1a: HEVC and AV1 encoding settings, master playlist extras
+
+- `AllowHevcEncoding` and `AllowAv1Encoding` (encoding.toml) reach
+  `AppState::encoder_options`; before, both were always off whatever the
+  administrator chose, so transcodes never picked HEVC or AV1.
+- jf-media `ExtraVariant::for_job`: the master playlist entries after
+  the main one, which waited on the transcoder since P11.4 — SDR
+  fallbacks of copied HDR video (AV1/HEVC when allowed and copied, then
+  H.264) and the two lower adaptive bit rates for remote clients that
+  ask. jf-api `variant_url::extra_variant_url` amends each URL's own
+  query keys (Jellyfin shares one query between entries). `HlsCall`
+  carries the client's address for the local network check.
+- jf-web's transcoding page gains jellyfin-web's "Encoding format
+  options" (the two checkboxes); four string keys added.
+- Tests: the entries in jf-media's master playlist tests, the URL
+  amendments, and a route test where allowing HEVC turns a transcode
+  from H.264 to HEVC.

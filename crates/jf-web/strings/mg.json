@@ -13,6 +13,7 @@
  "AllowCollectionManagement": "Afaka manamboatra ny fitambarana ity mpampiasa ity",
  "AllowFfmpegThrottling": "Ahena ny asa famadihana format",
  "AllowFfmpegThrottlingHelp": "Rehefa lasa lavitra mihoatra ny playback ny asa famadihana endrika dia atsahatra kely ny fampiasana CPU. Tena ilaina izany rehefa mijery fotsiny fa tsy mandingana na mamerina matetika. Aza atao raha mahita olana amin'ny playback.",
+ "AllowHevcEncoding": "Avela hamadika format HEVC",
  "AllowRemoteAccess": "Avela hifandray amin'ny hafa ity serveur ity",
  "AllowRemoteAccessHelp": "Raha tsy marihina dia ho voasakana ny fifandraisana lavitra rehetra.",
  "AllowSegmentDeletion": "Vonoy ny sombiny",

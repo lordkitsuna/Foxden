@@ -2215,9 +2215,28 @@ limits), then the first source:
   FORCED=<YES|NO>,AUTOSELECT=YES,URI="<sourceId>/Subtitles/<index>/subtitles.m3u8?SegmentLength=30&ApiKey=<token>",
   LANGUAGE="<language or Unknown>"`. Delivery `Drop` writes no lines but
   entries still name the group.
-- Left out until they can be served: the SDR fallback variants of HDR
-  copies (H.264, and HEVC or AV1 when their encoding is allowed) and the
-  adaptive bit rate variants, which all need the transcoder (Phase 12).
+- After the main entry, as Jellyfin orders them (P23.1a):
+  - Copied HDR video (`VIDEO-RANGE` not SDR, a video request) gets SDR
+    fallback entries at the main entry's bandwidth: first AV1 or HEVC,
+    when that is the copied codec and `AllowAv1Encoding` /
+    `AllowHevcEncoding` is on (query `VideoCodec=<codec>`,
+    `<codec>-profile=main`, `AllowVideoStreamCopy=false`), then always
+    H.264 (`VideoCodec=h264`, `AllowVideoStreamCopy=false`). Each entry
+    describes the transcode (`VIDEO-RANGE=SDR`, the encoded codec's
+    `CODECS`). Jellyfin amends one shared query, so its H.264 URL after
+    an HEVC entry also carries `hevc-profile=main`; ours carries only
+    its own keys.
+  - The HEVC level 5.0 entry (above).
+  - Adaptive bit rates: for a client outside the local network that
+    asked `EnableAdaptiveBitrateStreaming`, transcoding both video and
+    audio of a source with a runtime and a path, with a `VideoBitrate`:
+    two entries claiming the total minus once and twice
+    `GetBitrateVariation(total)` (2 M from 10 Mbit/s, 1.5 M from 5,
+    1 M from 3, 500 k from 2, 300 k from 1, 200 k from 0.6, 100 k from
+    0.4, else 50 k), their URLs asking `VideoBitrate` minus the same.
+- `AllowHevcEncoding` and `AllowAv1Encoding` (default off) also decide
+  whether a transcode may pick HEVC or AV1 from the client's list
+  (`ShiftVideoCodecsIfNeeded` moves them last while off).
   Trickplay sets of the source (`MediaSourceId`) follow the variants as
   `AddTrickplay` writes them, for video with `enableTrickplay` (default
   true) whose source has a runtime (Jellyfin skips live streams): `#EXT-X-IMAGE-STREAM-INF:BANDWIDTH=..,RESOLUTION=WxH,CODECS="jpeg",URI="Trickplay/{w}/tiles.m3u8?MediaSourceId={as requested}&ApiKey={token}"`. A request the

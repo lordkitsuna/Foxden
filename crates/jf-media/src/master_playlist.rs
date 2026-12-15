@@ -1,7 +1,7 @@
 //! `MasterPlaylist`: the HLS master playlist of a remux or transcode, as
-//! `DynamicHlsHelper.GetMasterPlaylistInternal` writes it. The entries
-//! that need a transcode (SDR fallbacks of HDR video, adaptive bit rates)
-//! come with Phase 12 (docs/wire-format.md).
+//! `DynamicHlsHelper.GetMasterPlaylistInternal` writes it, with the
+//! further entries `ExtraVariant` names (SDR fallbacks of copied HDR
+//! video, lower bit rates).
 
 use std::collections::BTreeMap;
 use std::fmt::Write;
@@ -11,6 +11,7 @@ use jf_core::TrickplayInfo;
 
 use crate::device_profile::SubtitleDeliveryMethod;
 use crate::device_profile::VideoRangeType;
+use crate::encoding_job::EncoderOptions;
 use crate::encoding_job::EncodingJob;
 use crate::hls_codec_string;
 use crate::subtitle_format;
@@ -23,6 +24,116 @@ const HEVC_LEVEL_5: f64 = 150.0;
 
 /// The subtitle rendition group's id.
 const SUBTITLE_GROUP: &str = "subs";
+
+/// Where the client is, for adaptive bit rates (`IsInLocalNetwork`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ClientNetwork {
+    Local,
+    Remote,
+}
+
+/// A codec an SDR fallback entry transcodes HDR video to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SdrCodec {
+    Av1,
+    Hevc,
+    H264,
+}
+
+impl SdrCodec {
+    /// The codec's name in `VideoCodec`.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Av1 => "av1",
+            Self::Hevc => "hevc",
+            Self::H264 => "h264",
+        }
+    }
+
+    /// The query key asking for its Main profile, for AV1 and HEVC.
+    #[must_use]
+    pub fn profile_key(self) -> Option<&'static str> {
+        match self {
+            Self::Av1 => Some("av1-profile"),
+            Self::Hevc => Some("hevc-profile"),
+            Self::H264 => None,
+        }
+    }
+}
+
+/// An entry after the main one, whose variant URL the caller writes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ExtraVariant {
+    /// The HDR video transcoded to SDR in this codec rather than copied,
+    /// claiming the main entry's bandwidth.
+    Sdr(SdrCodec),
+    /// A transcode asking `video_bitrate`, claiming `bandwidth`.
+    LowerBitrate { video_bitrate: i32, bandwidth: i32 },
+}
+
+impl ExtraVariant {
+    /// The entries Jellyfin adds after the main one, in its order: SDR
+    /// fallbacks of copied HDR video (AV1 or HEVC when that codec is
+    /// copied and may be encoded, then H.264), and two lower bit rates
+    /// for a remote client that asked for adaptive streaming
+    /// (`EnableAdaptiveBitrateStreaming`) of a transcode.
+    #[must_use]
+    pub fn for_job(
+        job: &EncodingJob,
+        encoders: EncoderOptions,
+        network: ClientNetwork,
+    ) -> Vec<Self> {
+        let mut extras = Vec::new();
+        if let Some(stream) = job.video_stream.as_ref().filter(|_| job.is_video_request)
+            && job.copies_video()
+            && video_range::video_color_range(stream).0 == VideoRange::Hdr
+        {
+            let copied = job.actual_video_codec().unwrap_or_default();
+            let encodable = [
+                (SdrCodec::Av1, encoders.allow_av1_encoding),
+                (SdrCodec::Hevc, encoders.allow_hevc_encoding),
+            ];
+            for (codec, allowed) in encodable {
+                if allowed && copied.eq_ignore_ascii_case(codec.as_str()) {
+                    extras.push(Self::Sdr(codec));
+                }
+            }
+            extras.push(Self::Sdr(SdrCodec::H264));
+        }
+        if network == ClientNetwork::Remote
+            && job.request.enable_adaptive_bitrate_streaming
+            && job.media_source.run_time_ticks.is_some()
+            && job
+                .media_source
+                .path
+                .as_deref()
+                .is_some_and(|path| !path.trim().is_empty())
+            && !job.copies_video()
+            && !job.copies_audio()
+            && job.is_video_request
+            && let Some(requested) = job.request.video_bit_rate
+        {
+            let total = job.total_output_bitrate();
+            let variation = bitrate_variation(total);
+            for times in [1, 2] {
+                let lower = variation.saturating_mul(times);
+                extras.push(Self::LowerBitrate {
+                    video_bitrate: requested.saturating_sub(lower),
+                    bandwidth: total.saturating_sub(lower),
+                });
+            }
+        }
+        extras
+    }
+}
+
+/// An extra entry and its variant URL.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ExtraEntry {
+    pub variant: ExtraVariant,
+    pub url: String,
+}
 
 /// What the master playlist is made from.
 #[derive(Debug, Clone, Copy)]
@@ -39,6 +150,8 @@ pub struct MasterPlaylist<'job> {
     /// The source's trickplay sets, by width (none for audio or when the
     /// request turns trickplay off).
     pub trickplay: &'job [TrickplayInfo],
+    /// The entries after the main one (`ExtraVariant::for_job`).
+    pub extras: &'job [ExtraEntry],
 }
 
 impl MasterPlaylist<'_> {
@@ -50,11 +163,23 @@ impl MasterPlaylist<'_> {
         if group.is_some() {
             self.write_subtitles(&mut text);
         }
-        let entry = self.entry(group);
+        let job = self.job;
+        let entry = entry(job, job.total_output_bitrate(), self.variant_url, group);
         text.push_str(&entry);
+        for extra in self.extras {
+            if let ExtraVariant::Sdr(codec) = extra.variant {
+                let mut sdr = job.clone();
+                sdr.output_video_codec = Some(codec.as_str().to_owned());
+                text.push_str(&self::entry(
+                    &sdr,
+                    job.total_output_bitrate(),
+                    &extra.url,
+                    group,
+                ));
+            }
+        }
         // Apple A10 devices refuse SDR HEVC above level 5.0 in a master
         // playlist yet play it: a second entry claims 5.0.
-        let job = self.job;
         if let Some(stream) = &job.video_stream
             && job.copies_video()
             && stream.level.is_some_and(|level| level > HEVC_LEVEL_5)
@@ -66,6 +191,11 @@ impl MasterPlaylist<'_> {
             let codecs = codecs_field(job, None);
             if !codecs.is_empty() {
                 text.push_str(&entry.replace(&codecs, &codecs_field(job, Some(HEVC_LEVEL_5))));
+            }
+        }
+        for extra in self.extras {
+            if let ExtraVariant::LowerBitrate { bandwidth, .. } = extra.variant {
+                text.push_str(&self::entry(job, bandwidth, &extra.url, group));
             }
         }
         self.write_trickplay(&mut text);
@@ -140,33 +270,46 @@ impl MasterPlaylist<'_> {
             );
         }
     }
+}
 
-    /// `AppendPlaylist`: one `#EXT-X-STREAM-INF` entry and its URL.
-    fn entry(&self, subtitle_group: Option<&str>) -> String {
-        let job = self.job;
-        let bitrate = job.total_output_bitrate();
-        let mut line = format!("#EXT-X-STREAM-INF:BANDWIDTH={bitrate},AVERAGE-BANDWIDTH={bitrate}");
-        if let Some(stream) = &job.video_stream {
-            line.push_str(&video_range_field(job, stream));
-        }
-        line.push_str(&codecs_field(job, None));
-        line.push_str(&supplemental_codecs_field(job));
-        if let Some((width, height)) = job.output_size() {
-            let _ = write!(line, ",RESOLUTION={width}x{height}");
-        }
-        let rate = job.target_framerate().or_else(|| {
-            job.video_stream
-                .as_ref()
-                .and_then(|stream| stream.video.real_frame_rate)
-        });
-        if let Some(rate) = rate {
-            let rounded = (f64::from(rate) * 1000.0).round_ties_even() / 1000.0;
-            let _ = write!(line, ",FRAME-RATE={rounded}");
-        }
-        if let Some(group) = subtitle_group {
-            let _ = write!(line, ",SUBTITLES=\"{group}\"");
-        }
-        format!("{line}\n{}\n", self.variant_url)
+/// `AppendPlaylist`: one `#EXT-X-STREAM-INF` entry of `job` claiming
+/// `bitrate`, and its URL.
+fn entry(job: &EncodingJob, bitrate: i32, url: &str, subtitle_group: Option<&str>) -> String {
+    let mut line = format!("#EXT-X-STREAM-INF:BANDWIDTH={bitrate},AVERAGE-BANDWIDTH={bitrate}");
+    if let Some(stream) = &job.video_stream {
+        line.push_str(&video_range_field(job, stream));
+    }
+    line.push_str(&codecs_field(job, None));
+    line.push_str(&supplemental_codecs_field(job));
+    if let Some((width, height)) = job.output_size() {
+        let _ = write!(line, ",RESOLUTION={width}x{height}");
+    }
+    let rate = job.target_framerate().or_else(|| {
+        job.video_stream
+            .as_ref()
+            .and_then(|stream| stream.video.real_frame_rate)
+    });
+    if let Some(rate) = rate {
+        let rounded = (f64::from(rate) * 1000.0).round_ties_even() / 1000.0;
+        let _ = write!(line, ",FRAME-RATE={rounded}");
+    }
+    if let Some(group) = subtitle_group {
+        let _ = write!(line, ",SUBTITLES=\"{group}\"");
+    }
+    format!("{line}\n{url}\n")
+}
+
+/// `GetBitrateVariation`: how much each lower entry takes off.
+fn bitrate_variation(bitrate: i32) -> i32 {
+    match bitrate {
+        10_000_000.. => 2_000_000,
+        5_000_000.. => 1_500_000,
+        3_000_000.. => 1_000_000,
+        2_000_000.. => 500_000,
+        1_000_000.. => 300_000,
+        600_000.. => 200_000,
+        400_000.. => 100_000,
+        _ => 50_000,
     }
 }
 
