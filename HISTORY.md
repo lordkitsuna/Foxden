@@ -6960,3 +6960,15 @@ the letter bar took three lines (one scrolling row now).
   (`RsBooksNotKept`).
 - Tests: book and photo queries answer empty lists (`/Items` by type
   and media type, resume rows); the importer leaves them out.
+
+## P23.3a: music video libraries scanned
+
+- `resolve::resolve_music_videos`: the movie resolver's own-folder and
+  mixed-folder rules with Jellyfin's `parseName` false, so a music
+  video is named after its file (even in its own folder) and no year is
+  taken from the name; path provider ids, NFOs (`movie.nfo` or
+  `<name>.nfo`, any root element) and extras as for movies.
+- `movie_items` builds `MusicVideo` items (image rules of other videos)
+  for music video libraries. Artists link by name in DTOs and become
+  artist items through the by-name refresh, as before; the embedded
+  tags of P23.1c2 fill a music video's album and artists.

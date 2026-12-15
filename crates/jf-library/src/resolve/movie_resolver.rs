@@ -6,6 +6,10 @@
 //! subfolders are all extras folders is that movie's own folder. Any other
 //! folder holds a movie per video file ("mixed"), and its subfolders are
 //! searched the same way; so are the files at the media folder's top.
+//!
+//! `resolve_music_videos` finds a music videos library's videos the same
+//! way, named after their files as they are (`parseName` false: no year
+//! or tags taken out).
 
 use std::path::Path;
 use std::sync::LazyLock;
@@ -31,11 +35,30 @@ const MOVIE_NFO: &str = "movie.nfo";
 /// The ID tags movies take (`SetProviderIdsFromPath`).
 const MOVIE_PROVIDERS: &[Provider] = &[Provider::Tmdb, Provider::Imdb];
 
+/// How a resolved video is named.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Naming {
+    /// A movie: its folder's or file's title and year.
+    TitleYear,
+    /// A music video: its file name without the extension.
+    FileName,
+}
+
 /// Every movie in the walked media folder, by path.
 #[must_use]
 pub fn resolve_movies(tree: &FolderTree) -> Vec<ResolvedMovie> {
+    resolve_videos(tree, Naming::TitleYear)
+}
+
+/// Every music video in the walked media folder, by path.
+#[must_use]
+pub fn resolve_music_videos(tree: &FolderTree) -> Vec<ResolvedMovie> {
+    resolve_videos(tree, Naming::FileName)
+}
+
+fn resolve_videos(tree: &FolderTree, naming: Naming) -> Vec<ResolvedMovie> {
     let mut movies = Vec::new();
-    resolve_folder(tree, tree.root(), true, &mut movies);
+    resolve_folder(tree, tree.root(), true, naming, &mut movies);
     movies.sort_by(|left, right| left.path.cmp(&right.path));
     movies
 }
@@ -44,6 +67,7 @@ fn resolve_folder(
     tree: &FolderTree,
     folder: &Path,
     is_root: bool,
+    naming: Naming,
     movies: &mut Vec<ResolvedMovie>,
 ) {
     let mut videos = Vec::new();
@@ -60,14 +84,14 @@ fn resolve_folder(
     if let ([video], []) = (videos.as_slice(), subfolders.as_slice())
         && !is_root
     {
-        movies.push(own_folder_movie(tree, folder, video));
+        movies.push(own_folder_movie(tree, folder, video, naming));
         return;
     }
     for video in videos {
-        movies.push(mixed_folder_movie(tree, folder, video));
+        movies.push(mixed_folder_movie(tree, folder, video, naming));
     }
     for subfolder in subfolders {
-        resolve_folder(tree, &subfolder.path, false, movies);
+        resolve_folder(tree, &subfolder.path, false, naming, movies);
     }
 }
 
@@ -76,33 +100,55 @@ fn is_movie_video(name: &str) -> bool {
     extensions::is_video(name) && extras::file_extra_type(name).is_none() && !SAMPLE.is_match(name)
 }
 
-fn own_folder_movie(tree: &FolderTree, folder: &Path, video: &ScannedEntry) -> ResolvedMovie {
+fn own_folder_movie(
+    tree: &FolderTree,
+    folder: &Path,
+    video: &ScannedEntry,
+    naming: Naming,
+) -> ResolvedMovie {
     let folder_name = folder_files::file_name(folder);
     let parsed = TitleYear::from_name(&folder_name);
     let from_file = TitleYear::from_name(extensions::stem(&video.name()));
     let nfo = folder_files::existing_file(tree, folder, &folder.join(MOVIE_NFO))
         .or_else(|| folder_files::existing_file(tree, folder, &video.path.with_extension("nfo")));
+    let (name, production_year) = named(naming, &parsed, video);
     ResolvedMovie {
         path: video.path.clone(),
         folder: Some(folder.to_path_buf()),
-        name: parsed.title.clone(),
-        production_year: parsed.year,
+        name,
+        production_year,
         provider_ids: folder_files::provider_ids(&[&parsed, &from_file], MOVIE_PROVIDERS),
         nfo,
         extras: folder_files::folder_extras(tree, folder),
     }
 }
 
-fn mixed_folder_movie(tree: &FolderTree, folder: &Path, video: &ScannedEntry) -> ResolvedMovie {
+fn mixed_folder_movie(
+    tree: &FolderTree,
+    folder: &Path,
+    video: &ScannedEntry,
+    naming: Naming,
+) -> ResolvedMovie {
     let parsed = TitleYear::from_name(extensions::stem(&video.name()));
     let from_folder = TitleYear::from_name(&folder_files::file_name(folder));
+    let (name, production_year) = named(naming, &parsed, video);
     ResolvedMovie {
         path: video.path.clone(),
         folder: None,
-        name: parsed.title.clone(),
-        production_year: parsed.year,
+        name,
+        production_year,
         provider_ids: folder_files::provider_ids(&[&parsed, &from_folder], MOVIE_PROVIDERS),
         nfo: folder_files::existing_file(tree, folder, &video.path.with_extension("nfo")),
         extras: Vec::new(),
+    }
+}
+
+/// The name and year: `parsed`'s for a movie, the file's name for a
+/// music video (Jellyfin names it after its file even in its own
+/// folder).
+fn named(naming: Naming, parsed: &TitleYear, video: &ScannedEntry) -> (String, Option<i32>) {
+    match naming {
+        Naming::TitleYear => (parsed.title.clone(), parsed.year),
+        Naming::FileName => (extensions::stem(&video.name()).to_owned(), None),
     }
 }

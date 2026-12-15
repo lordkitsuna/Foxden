@@ -9,6 +9,7 @@ mod resolved_series;
 mod series_resolver;
 
 pub use movie_resolver::resolve_movies;
+pub use movie_resolver::resolve_music_videos;
 pub use music_resolver::resolve_music;
 pub use resolved_movie::ResolvedExtra;
 pub use resolved_movie::ResolvedMovie;

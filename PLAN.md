@@ -2107,7 +2107,7 @@ answers for clients.
   page; `Book`, `AudioBook`, `Photo` and `PhotoAlbum` queries answer
   empty lists (tested); the importer leaves those items out.
 - P23.3 The library types not scanned yet.
-  - P23.3a Music videos: one `MusicVideo` per video, from its NFO
+  - P23.3a (done) Music videos: one `MusicVideo` per video, from its NFO
     (`<musicvideo>`: artist, album, year) or the file name; linked to
     artists by name as Jellyfin does.
   - P23.3b Home videos: every video a `Video` item, folders as browsable

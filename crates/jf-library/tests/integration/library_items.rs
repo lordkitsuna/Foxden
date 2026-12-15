@@ -191,6 +191,28 @@ async fn movies_and_extras() {
     assert_eq!(parent(&trailer.item), None, "extras have no parent");
 }
 
+#[tokio::test]
+async fn music_videos_are_named_after_their_files() {
+    let built = build(
+        LibraryType::MusicVideos,
+        &[
+            "Artist - Song (2001).mp4",
+            "Band/Live (2005)/Band - Live at Home.mkv",
+            "Band/Live (2005)/movie.nfo",
+            "Band/Live (2005)/trailer.mp4",
+        ],
+    )
+    .await;
+    let loose = built.find(ItemKind::MusicVideo, "Artist - Song (2001)");
+    assert_eq!(loose.item.dates.production_year, None, "no year parsed");
+    assert_eq!(parent(&loose.item), Some(built.library.id));
+    assert_eq!(loose.item.media_type, Some(MediaType::Video));
+    let own = built.find(ItemKind::MusicVideo, "Band - Live at Home");
+    assert!(own.nfo.is_some(), "its folder's movie.nfo");
+    let trailer = built.find(ItemKind::Video, "trailer");
+    assert_eq!(trailer.item.links.owner_id, Some(own.item.id), "its extra");
+}
+
 async fn shows() -> Built {
     build(
         LibraryType::TvShows,

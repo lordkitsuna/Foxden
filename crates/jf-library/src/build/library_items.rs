@@ -2,6 +2,7 @@
 //! folders: the root folders, then what the library type's resolver
 //! finds, with keys assigned.
 
+use jf_core::ItemKind;
 use jf_core::LibraryType;
 
 use crate::build::BuildContext;
@@ -46,7 +47,12 @@ fn resolve(
 ) -> Vec<ScannedItem> {
     match library_type {
         Some(LibraryType::Movies) => {
-            movie_items::movie_items(context, tree, &resolve::resolve_movies(tree), library)
+            let movies = resolve::resolve_movies(tree);
+            movie_items::movie_items(context, tree, &movies, library, ItemKind::Movie)
+        }
+        Some(LibraryType::MusicVideos) => {
+            let videos = resolve::resolve_music_videos(tree);
+            movie_items::movie_items(context, tree, &videos, library, ItemKind::MusicVideo)
         }
         Some(LibraryType::TvShows) => {
             let season_zero = &context.library.options.season_zero_display_name;

@@ -1,4 +1,5 @@
-//! Items for the movies of a movies library, with their extras.
+//! Items for the movies of a movies library, or the music videos of a
+//! music videos library, with their extras.
 
 use jf_core::ItemKind;
 use jf_core::MediaType;
@@ -12,28 +13,30 @@ use crate::metadata::ImageOwnerKind;
 use crate::resolve::ResolvedMovie;
 use crate::walk::FolderTree;
 
-/// A `Movie` per resolved movie (child of `library`), then its extras.
+/// An item of `kind` (`Movie` or `MusicVideo`) per resolved video (child
+/// of `library`), then its extras.
 #[must_use]
 pub fn movie_items(
     context: &BuildContext<'_>,
     tree: &FolderTree,
     movies: &[ResolvedMovie],
     library: &ScannedItem,
+    kind: ItemKind,
 ) -> Vec<ScannedItem> {
+    let image_kind = if kind == ItemKind::Movie {
+        ImageOwnerKind::Movie
+    } else {
+        ImageOwnerKind::Video
+    };
     let mut items = Vec::new();
     for movie in movies {
-        let mut item = context.new_item(
-            ItemKind::Movie,
-            tree.entry(&movie.path),
-            &movie.path,
-            &movie.name,
-        );
+        let mut item = context.new_item(kind, tree.entry(&movie.path), &movie.path, &movie.name);
         item.media_type = Some(MediaType::Video);
         item.links.parent_id = Some(library.item.id);
         item.dates.production_year = movie.production_year;
         item.file = Some(tree.file_data(&movie.path));
         let image_owner = ImageOwner {
-            kind: ImageOwnerKind::Movie,
+            kind: image_kind,
             path: &movie.path,
             in_mixed_folder: movie.folder.is_none(),
             season: None,
