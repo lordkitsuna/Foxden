@@ -6984,3 +6984,16 @@ the letter bar took three lines (one scrolling row now).
   as Jellyfin's resolver skips them.
 - Tests: the build (nesting, ancestors, what is left out) and a stored
   scan that an unchanged rescan does not rewrite.
+
+## P23.3c: mixed movies and shows libraries scanned
+
+- `resolve::resolve_mixed_series`: a folder below the media folder is a
+  series when it holds `tvshow.nfo` or a season folder (Jellyfin's
+  `SeriesResolver` without a collection type), at any depth outside
+  other series; the rest of the tree resolves as a movies library
+  (`FolderTree::without` the series). Jellyfin's check of loose
+  episode files there looks at the folder's path, not the file's, so it
+  never matches; ours has none either.
+- A library without a type resolves as a mixed one (Jellyfin stores
+  "mixed" as no type); a content type override without a resolver here
+  still leaves its folders empty.

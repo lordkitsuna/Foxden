@@ -2112,11 +2112,15 @@ answers for clients.
     artists by name as Jellyfin does.
   - P23.3b (done) Home videos: every video a `Video` item, folders as browsable
     `Folder` items; photos are not scanned.
-  - P23.3c Mixed movies and shows: each folder resolved as a series
+  - P23.3c (done) Mixed movies and shows: each folder resolved as a series
     (`tvshow.nfo` or season folders) or a movie, through the existing
     resolvers.
   - P23.3d jf-web: the views for these libraries (music videos by
-    artist, home video folders).
+    artist, home video folders). Proposed drop (2026-12-14, awaiting
+    the user): jellyfin-web's stable layout shows music video, home
+    video and mixed libraries as plain folder lists, which jf-web's
+    library page already does (folders open as folders, videos their
+    details); grouping music videos by artist goes beyond it.
 - P23.4 Server features.
   - P23.4a Automatic collections: movies sharing an NFO `<set>` gathered
     into a box set after scans, in libraries with

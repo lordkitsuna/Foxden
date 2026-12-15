@@ -2,6 +2,8 @@
 //! folders: the root folders, then what the library type's resolver
 //! finds, with keys assigned.
 
+use std::path::PathBuf;
+
 use jf_core::ItemKind;
 use jf_core::LibraryType;
 
@@ -25,7 +27,9 @@ use crate::walk::FolderTree;
 pub fn library_items(context: &BuildContext<'_>, media_folders: &[FolderTree]) -> Vec<ScannedItem> {
     let mut items: Vec<ScannedItem> = root_items::root_items(context).into();
     let library = items[2].clone();
-    let library_type = context.library.library_type;
+    // A library without a type is a mixed one, as in Jellyfin (which
+    // stores "mixed" as no type).
+    let library_type = context.library.library_type.or(Some(LibraryType::Mixed));
     for tree in media_folders {
         if context.content_types.is_empty() {
             items.extend(resolve(context, tree, library_type, &library));
@@ -58,6 +62,21 @@ fn resolve(
         Some(LibraryType::MusicVideos) => {
             let videos = resolve::resolve_music_videos(tree);
             movie_items::movie_items(context, tree, &videos, library, ItemKind::MusicVideo)
+        }
+        Some(LibraryType::Mixed) => {
+            let season_zero = &context.library.options.season_zero_display_name;
+            let series = resolve::resolve_mixed_series(tree, season_zero);
+            let folders: Vec<PathBuf> = series.iter().map(|found| found.path.clone()).collect();
+            let movies = resolve::resolve_movies(&tree.without(&folders));
+            let mut items = series_items::series_items(context, tree, &series, library);
+            items.extend(movie_items::movie_items(
+                context,
+                tree,
+                &movies,
+                library,
+                ItemKind::Movie,
+            ));
+            items
         }
         Some(LibraryType::TvShows) => {
             let season_zero = &context.library.options.season_zero_display_name;

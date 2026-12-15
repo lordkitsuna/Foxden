@@ -26,4 +26,5 @@ pub use resolved_music::ResolvedTrack;
 pub use resolved_series::ResolvedEpisode;
 pub use resolved_series::ResolvedSeason;
 pub use resolved_series::ResolvedSeries;
+pub use series_resolver::resolve_mixed_series;
 pub use series_resolver::resolve_series;

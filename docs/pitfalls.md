@@ -355,8 +355,9 @@ SQL were never affected.
   folder, mostly where no type is inherited (mixed libraries); ours apply
   in typed libraries too, which only the API can set. Values that are
   not collection types (case-sensitive) are ignored; types without a
-  resolver here (photos, books, ...) leave their folders without items,
-  as an untyped library's. A change applies at the next scan.
+  resolver here (photos, books, ...) leave their folders without items
+  (an untyped library resolves as a mixed one, as in Jellyfin). A change
+  applies at the next scan.
 
 ## Identify and remote images (no remote providers)
 - Remote searches bind their body (400 when it does not bind; a missing

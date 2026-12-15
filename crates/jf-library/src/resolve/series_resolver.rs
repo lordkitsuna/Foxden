@@ -12,6 +12,9 @@
 //! to be moved rather than showing a series with unreachable episodes.
 //! Files at the top of the media folder belong to no series and are
 //! skipped too.
+//!
+//! `resolve_mixed_series` finds the series of a mixed library, whose
+//! other folders hold movies.
 
 use std::path::Path;
 
@@ -46,6 +49,48 @@ pub fn resolve_series(tree: &FolderTree, season_zero_name: &str) -> Vec<Resolved
         }
     }
     found
+}
+
+/// The series of a mixed movies and shows library's media folder, as
+/// Jellyfin's `SeriesResolver` finds them without a collection type: a
+/// folder below the media folder holding `tvshow.nfo` or a season folder
+/// (`Specials` counts here too), at any depth outside other series.
+#[must_use]
+pub fn resolve_mixed_series(tree: &FolderTree, season_zero_name: &str) -> Vec<ResolvedSeries> {
+    let mut found = Vec::new();
+    find_series_folders(tree, tree.root(), season_zero_name, &mut found);
+    found.sort_by(|left, right| left.path.cmp(&right.path));
+    found
+}
+
+fn find_series_folders(
+    tree: &FolderTree,
+    folder: &Path,
+    season_zero_name: &str,
+    found: &mut Vec<ResolvedSeries>,
+) {
+    for entry in tree.resolvable(folder) {
+        if !entry.is_directory || extras::folder_extra_type(&entry.name()).is_some() {
+            continue;
+        }
+        if is_series_folder(tree, &entry.path) {
+            found.push(series(tree, &entry.path, season_zero_name));
+        } else {
+            find_series_folders(tree, &entry.path, season_zero_name, found);
+        }
+    }
+}
+
+/// Whether a folder of an untyped library is a series.
+fn is_series_folder(tree: &FolderTree, folder: &Path) -> bool {
+    tree.resolvable(folder).any(|entry| {
+        let name = entry.name();
+        if entry.is_directory {
+            jf_naming::season_folder_number(&name).is_some()
+        } else {
+            name.eq_ignore_ascii_case(SERIES_NFO)
+        }
+    })
 }
 
 fn series(tree: &FolderTree, folder: &Path, season_zero_name: &str) -> ResolvedSeries {

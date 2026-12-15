@@ -34,8 +34,8 @@ const COLLECTION_TYPES: [&str; 13] = [
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ContentTypeOverride {
     pub path: PathBuf,
-    /// The type's resolver; none for a type without one here yet (its
-    /// folders then hold no items, as an untyped library's).
+    /// The type's resolver; none for a type without one here (its
+    /// folders then hold no items).
     pub library_type: Option<LibraryType>,
 }
 

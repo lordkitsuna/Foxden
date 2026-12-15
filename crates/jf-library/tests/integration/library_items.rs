@@ -571,26 +571,20 @@ const MIXED_FILES: [&str; 2] = [
 #[tokio::test]
 async fn content_types_resolve_folders_of_a_mixed_library() {
     let plain = build(LibraryType::Mixed, &MIXED_FILES).await;
-    assert!(
-        kinds(&plain).is_empty(),
-        "a mixed library: folders only, {:?}",
-        kinds(&plain)
-    );
+    let expected = [
+        "Episode Magic Xylophone",
+        "Movie Heat",
+        "Season Season 1",
+        "Series Bluey",
+    ];
+    assert_eq!(kinds(&plain), expected, "found without overrides too");
     let typed = build_with(
         LibraryType::Mixed,
         &MIXED_FILES,
         &[("Shows", "tvshows"), ("Films/", "movies")],
     )
     .await;
-    assert_eq!(
-        kinds(&typed),
-        [
-            "Episode Magic Xylophone",
-            "Movie Heat",
-            "Season Season 1",
-            "Series Bluey"
-        ]
-    );
+    assert_eq!(kinds(&typed), expected);
     let library = typed.find(ItemKind::CollectionFolder, "Library").item.id;
     assert_eq!(
         typed.find(ItemKind::Movie, "Heat").item.links.parent_id,
@@ -599,6 +593,34 @@ async fn content_types_resolve_folders_of_a_mixed_library() {
     assert_eq!(
         typed.find(ItemKind::Series, "Bluey").item.links.parent_id,
         Some(library)
+    );
+}
+
+#[tokio::test]
+async fn mixed_libraries_tell_series_from_movies() {
+    let built = build(
+        LibraryType::Mixed,
+        &[
+            "Kids/Bluey (2018)/Specials/Bluey (2018) - S00E01 - Extra.mkv",
+            "News (2020)/tvshow.nfo",
+            "Alien (1979)/Alien (1979).mkv",
+            "Loose (2001).mkv",
+            "Season 02/Stray.mkv",
+        ],
+    )
+    .await;
+    assert_eq!(
+        kinds(&built),
+        [
+            "Episode Extra",
+            "Movie Alien",
+            "Movie Loose",
+            "Movie Season 02",
+            "Season Specials",
+            "Series Bluey",
+            "Series News"
+        ],
+        "a season folder or tvshow.nfo makes a series, at any depth; a season folder at the top is a movie's own folder"
     );
 }
 

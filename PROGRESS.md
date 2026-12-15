@@ -1045,7 +1045,12 @@ photo album move to its parent), and their queries answer empty lists.
 P23.3a scans music video libraries (the movie resolver's folders,
 named after the files); P23.3b scans home video libraries (a `Video`
 per file named after it, folders with videos below them as `Folder`
-items). Next is P23.3c: mixed movies and shows libraries.
+items); P23.3c scans mixed libraries (and untyped ones, as Jellyfin
+does): folders with a season folder or `tvshow.nfo` are series, the
+rest movies. P23.3d (jf-web views for these libraries) is proposed for
+dropping: jf-web's folder view already shows them as jellyfin-web's
+stable layout does. Next is P23.4a: automatic collections from NFO
+`<set>`.
 Waiting: P20.7 (a client of ours
 polling full lists), P20.9c2 (a user wanting Shorts or upcoming
 videos shown).
