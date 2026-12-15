@@ -1024,9 +1024,12 @@ P22d1 adds LRCLIB as the lyrics provider, opt-in per music library
 P22d2 adds Jellyfin's "Download missing lyrics" task over those
 libraries, leaving tracks LRCLIB lacked for 30 days.
 P22e shows the lyrics in jf-web's Now Playing view (a Lyrics chip;
-synced lines follow playback and seek on click). Phase 22 is done:
-milestone check-in with the user (Phase 22 was the last planned
-phase).
+synced lines follow playback and seek on click). Phase 22 is done.
+Phase 23 (parity gaps, user decision 2026-12-14) is planned as
+P23.1-P23.8 in PLAN.md from an audit of Jellyfin's behaviour and
+jellyfin-web against ours; books and photos are dropped as library
+types (ADR 0068). Next is P23.1a: `AllowHevcEncoding` and
+`AllowAv1Encoding` reach the encoders.
 Waiting: P20.7 (a client of ours
 polling full lists), P20.9c2 (a user wanting Shorts or upcoming
 videos shown).

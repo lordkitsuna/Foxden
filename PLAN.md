@@ -94,9 +94,10 @@ These decisions are final; do not re-open them.
   `reference/web/src/strings/*.json`.
 - **First usable release (MVP) scope:** movies, TV and music libraries: scan,
   metadata, browse, direct play, remux, transcode fallback, users, web client.
-  Later: SyncPlay, books, photos, plugins as separate processes
+  Later: SyncPlay, plugins as separate processes
   (ADR 0061: .NET plugins can't run, none run in-process), LDAP/OIDC/SSO
-  sign-in. Not planned: DLNA (dropped upstream too).
+  sign-in. Not planned: DLNA (dropped upstream too), books and photos
+  (ADR 0068).
 - **License:** GPL-3.0-only (derived from Jellyfin; matches the server's
   declared `GPL-3.0-only` package licence and jellyfin-web's
   `GPL-2.0-or-later`; ADR 0002). `deny.toml` allows only GPL-3.0-compatible
@@ -2070,6 +2071,99 @@ them): its remote search answers an empty list.
     track LRCLIB lacked for a while.
 - P22e (done). jf-web: the lyrics view beside the music player, following
   the playing line of synced lyrics.
+
+### Phase 23: Parity gaps
+User decision 2026-12-14: after Phase 22, an audit compared Jellyfin
+10.11.11's server behaviour and jellyfin-web with ours (the API itself
+has 387 of 388 operations). The gaps below are built in this order;
+what ADRs 0006, 0017, 0030, 0060 and 0061 and DLNA leave out stays out.
+Books and photos are dropped as library types (ADR 0068), with empty
+answers for clients.
+- P23.1 Settings that do nothing today.
+  - P23.1a `AllowHevcEncoding` and `AllowAv1Encoding` reach the
+    encoders (`AppState::encoder_options` leaves both off whatever the
+    administrator chose), on the ffmpeg and GPU paths.
+  - P23.1b The item filters that have data now: `hasSubtitles`,
+    `isHd`, `is4K`, `minWidth`/`maxWidth`/`minHeight`/`maxHeight`,
+    `videoTypes`, `isPlaceHolder` (always false here), `adjacentTo`;
+    docs/wire-format.md's "Accepted but not applied" list brought up to
+    date (`collapseBoxSetItems` is applied).
+  - P23.1c The library and server options stored but never read:
+    `AllowEmbeddedSubtitles`, `EnableEmbeddedTitles`,
+    `EnableEmbeddedExtrasTitles`, `EnableEmbeddedEpisodeInfos`,
+    `DisabledLocalMetadataReaders`, `ChapterImageResolution`,
+    `EnableSlowResponseWarning`/`SlowResponseThresholdMs`. Each is
+    honoured, or, where it means nothing here, listed in
+    docs/wire-format.md as ignored and left off jf-web's pages.
+- P23.2 Books and photos dropped (ADR 0068): jf-web stops offering
+  books libraries and labels home video libraries "Videos"; a books
+  library made elsewhere stays, empty, with a note on the libraries
+  page; `Book`, `AudioBook`, `Photo` and `PhotoAlbum` queries answer
+  empty lists (tested); the importer leaves those items out.
+- P23.3 The library types not scanned yet.
+  - P23.3a Music videos: one `MusicVideo` per video, from its NFO
+    (`<musicvideo>`: artist, album, year) or the file name; linked to
+    artists by name as Jellyfin does.
+  - P23.3b Home videos: every video a `Video` item, folders as browsable
+    `Folder` items; photos are not scanned.
+  - P23.3c Mixed movies and shows: each folder resolved as a series
+    (`tvshow.nfo` or season folders) or a movie, through the existing
+    resolvers.
+  - P23.3d jf-web: the views for these libraries (music videos by
+    artist, home video folders).
+- P23.4 Server features.
+  - P23.4a Automatic collections: movies sharing an NFO `<set>` gathered
+    into a box set after scans, in libraries with
+    `AutomaticallyAddToCollection`.
+  - P23.4b Client auto-discovery: UDP 7359, answering "who is
+    JellyfinServer?" as Jellyfin does, while `AutoDiscovery` is on; the
+    address it gives follows the published URI (ADR 0006).
+  - P23.4c Images from children: an album's primary from a track's
+    embedded cover, folders' from a child.
+  - P23.4d Collages for collections, playlists, genres and library
+    tiles without art, remade when their contents change.
+  - P23.4e A frame as the primary image of videos with none (episodes,
+    home videos), from the frame pass (ADR 0062).
+  - P23.4f Playlist files (`.m3u`, `.m3u8`) in music libraries as
+    playlists, read-only, entries matched by path.
+- P23.5 jf-web: the editors the server already backs.
+  - P23.5a Metadata editor (fields, locks, people, genres, studios,
+    tags, provider ids), split if it grows past one session.
+  - P23.5b Image editor: list, upload, delete, backdrop order.
+  - P23.5c Subtitles: upload and delete (no search: no provider).
+  - P23.5d Lyrics editor: upload, delete, and LRCLIB search, preview
+    and download where the library enabled it (ADR 0067).
+  - P23.5e Collections and playlists: add to, create, remove from,
+    reorder; a playlist details page; save the music queue as a
+    playlist.
+  - P23.5f The item menu and multi-select: delete, refresh metadata,
+    download, copy stream URL, add to collection or playlist.
+  - P23.5g The user's own profile (image, password) and the forgot
+    password pages.
+- P23.6 jf-web player: trickplay thumbnails on the seek bar;
+  picture-in-picture.
+- P23.7 Remote control.
+  - P23.7a jf-web as a controllable session: capabilities
+    (`SupportsMediaControl`, playable types, commands) and the
+    `Play`, `Playstate` and `GeneralCommand` messages in the video and
+    music players.
+  - P23.7b jf-web controlling another session: a "play on" choice,
+    the remote control panel, and controls and messages on the
+    dashboard's session cards.
+- P23.8 Smaller gaps, each questioned before it is built.
+  - Server: the audio normalization scan (EBU R128, `EnableLUFSScan`);
+    user data cleanup for removed items; Prometheus `/metrics`
+    (`EnableMetrics`); the Folders view (`EnableFolderView`); person
+    images from `metadata/People`.
+  - jf-web: the library filter dialog (genres, years, ratings, tags,
+    HD/4K, features, series status); library tabs (Suggestions,
+    Upcoming, Networks, Episodes, music Playlists and Artists); the
+    rest of the display, home, playback and subtitle style settings;
+    controls settings; branding (custom CSS, login disclaimer) and its
+    dashboard page; the dashboard's library display, NFO and trickplay
+    pages; trailers, theme songs and videos, screensavers; media info
+    and scenes on item pages; the user policy fields left out
+    (deletion, SyncPlay, access schedules, sign-in provider, image).
 
 ## 6. Estimates (for scheduling only)
 Server: about 258K lines of non-test C# in 10.11.11; the web client is about
