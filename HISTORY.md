@@ -7035,3 +7035,15 @@ the letter bar took three lines (one scrolling row now).
   The folder points at the child's file (new `ImageSource::Child`,
   migration 0040) instead of a copy; scans drop and choose it again,
   and an admin's delete hides it.
+
+## P23.4e: a frame as a video's primary image
+
+- jf-api `frame_image_refresh`: the picture queue gives a video without
+  a primary image the frame a tenth of the way in (Jellyfin's
+  `VideoImageProvider`), taken with the chapter picture sampler (ADR
+  0062) at the video's size, stored as `frame.jpg` in its metadata
+  folder with the source `Embedded`. Gated by the library's type options
+  ("Screen Grabber", now offered by `/Libraries/AvailableOptions` and on
+  by default for new libraries); skipped for placeholders, shortcuts,
+  remote videos and hidden frames.
+- P23.4d (collages) is held for the user with a proposed reshape.

@@ -2131,8 +2131,14 @@ answers for clients.
   - P23.4c (done) Images from children: an album's primary from a track's
     embedded cover, folders' from a child.
   - P23.4d Collages for collections, playlists, genres and library
-    tiles without art, remade when their contents change.
-  - P23.4e A frame as the primary image of videos with none (episodes,
+    tiles without art, remade when their contents change. Proposed
+    reshape (2026-12-14, awaiting the user): Jellyfin gives a locked
+    collection its first member's image (no collage), playlists and
+    genres square collages of up to four pictures, and library tiles a
+    960x540 strip with the library's name drawn on it (Skia text with
+    font fallback); do the first two, drop the library tiles (font
+    rendering for a picture jf-web and clients already caption).
+  - P23.4e (done) A frame as the primary image of videos with none (episodes,
     home videos), from the frame pass (ADR 0062).
   - P23.4f Playlist files (`.m3u`, `.m3u8`) in music libraries as
     playlists, read-only, entries matched by path.

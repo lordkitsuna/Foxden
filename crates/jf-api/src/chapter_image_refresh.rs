@@ -273,7 +273,7 @@ async fn take(
 }
 
 /// Writes `bytes` to `path` through `<path>.partial`.
-async fn write(path: &Path, bytes: &[u8]) -> io::Result<()> {
+pub(crate) async fn write(path: &Path, bytes: &[u8]) -> io::Result<()> {
     if let Some(folder) = path.parent() {
         tokio::fs::create_dir_all(folder).await?;
     }
@@ -297,7 +297,7 @@ fn average_gap(chapters: &[Chapter]) -> i64 {
 }
 
 /// Whether the file is a shortcut (`.strm`), which has no frames here.
-fn is_shortcut(path: &str) -> bool {
+pub(crate) fn is_shortcut(path: &str) -> bool {
     Path::new(path)
         .extension()
         .is_some_and(|extension| extension.eq_ignore_ascii_case("strm"))

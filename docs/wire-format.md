@@ -1903,6 +1903,17 @@ P9.1b (`jf_api::image_tags`).
   ratio; ADR 0012).
 
 ## Item images (`/Items/{itemId}/Images...`)
+- A video without a primary image gets one of its frames (P23.4e,
+  `VideoImageProvider`, the image fetcher "Screen Grabber"): the
+  picture a tenth of the way in (ten seconds without a run time), at
+  the video's size, as `frame.jpg` in its metadata folder, taken by the
+  picture queue after scans and refreshes. It runs where the library's
+  type options for the item type list the fetcher, or have none.
+  `/Libraries/AvailableOptions` offers it for video types, on by default
+  for a new library as in Jellyfin. The image counts as extracted from
+  the file (source `Embedded`): kept while the file is unchanged and no
+  artwork file of the kind appears; a deleted one is hidden and not
+  taken again.
 - A plain folder or a music album without a primary image shows a
   child's (P23.4c, `FolderImageProvider` and `MusicAlbumImageProvider`;
   the provider interface is invariant, so series, seasons and artists,

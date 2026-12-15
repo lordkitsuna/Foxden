@@ -183,11 +183,15 @@ async fn available_options_list_our_providers(pool: PgPool) {
     let episode = &options["TypeOptions"][2];
     assert_eq!(
         names(&episode["ImageFetchers"]),
-        ["Embedded Image Extractor"]
+        ["Embedded Image Extractor", "Screen Grabber"]
     );
     assert_eq!(
         episode["ImageFetchers"][0]["DefaultEnabled"], false,
         "Jellyfin's default for a new library"
+    );
+    assert_eq!(
+        episode["ImageFetchers"][1]["DefaultEnabled"], true,
+        "the screen grabber is on in a new library"
     );
     assert_eq!(options["MetadataSavers"], serde_json::json!([]));
 }

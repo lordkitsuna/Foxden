@@ -1052,8 +1052,10 @@ dropping: jf-web's folder view already shows them as jellyfin-web's
 stable layout does. P23.4a gathers movies sharing an NFO `<set>` into collections after
 scans (`AutomaticallyAddToCollection`, offered on jf-web's library
 page); P23.4b answers client discovery on UDP 7359. P23.4c gives
-folders without a primary image a child's. Next is P23.4d: collages for
-collections, playlists, genres and library tiles.
+folders and albums without a primary image a child's; P23.4e gives
+videos without one a frame of their own ("Screen Grabber"). P23.4d
+(collages) waits for the user: a reshape is proposed in PLAN.md. Next
+is P23.4f: `.m3u` playlists in music libraries.
 Waiting: P20.7 (a client of ours
 polling full lists), P20.9c2 (a user wanting Shorts or upcoming
 videos shown).

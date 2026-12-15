@@ -1,7 +1,8 @@
 //! `GET /Libraries/AvailableOptions` (`GetLibraryOptionsInfo`): what the
 //! library dialog offers for a content type. Jellyfin lists its provider
 //! plugins; this server lists its own: the NFO reader, the embedded
-//! picture extractors and the media segment providers. There are no
+//! picture extractors, the screen grabber and the media segment
+//! providers. There are no
 //! remote fetchers (ADR 0060), savers or subtitle fetchers; LRCLIB is the
 //! one lyric fetcher, off by default (ADR 0067).
 
@@ -23,6 +24,7 @@ use crate::Authorized;
 use crate::FirstTimeSetupOrDefault;
 use crate::Negotiation;
 use crate::QueryParams;
+use crate::frame_image_refresh::SCREEN_GRABBER;
 use crate::media_segments_routes::CHAPTER_PROVIDER_NAME;
 use crate::segment_detection::AUDIO_PROVIDER_NAME;
 
@@ -82,7 +84,7 @@ async fn available_options(
         for (name, images) in image_fetchers_of(item_type) {
             // Jellyfin's `IsImageFetcherEnabledByDefault`.
             let default_enabled = if is_new_library {
-                name == AUDIO_IMAGES
+                name == AUDIO_IMAGES || name == SCREEN_GRABBER
             } else {
                 !disabled_image_fetchers(item_type)
                     .iter()
@@ -154,10 +156,13 @@ fn is_video(item_type: &str) -> bool {
 /// supplies.
 fn image_fetchers_of(item_type: &str) -> Vec<(&'static str, &'static [ImageType])> {
     if is_video(item_type) {
-        vec![(
-            EMBEDDED_IMAGES,
-            &[ImageType::Primary, ImageType::Backdrop, ImageType::Logo],
-        )]
+        vec![
+            (
+                EMBEDDED_IMAGES,
+                &[ImageType::Primary, ImageType::Backdrop, ImageType::Logo],
+            ),
+            (SCREEN_GRABBER, &[ImageType::Primary]),
+        ]
     } else if item_type == "Audio" {
         vec![(AUDIO_IMAGES, &[ImageType::Primary])]
     } else {

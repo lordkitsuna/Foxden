@@ -18,6 +18,7 @@ use tokio::sync::mpsc;
 use crate::AppState;
 use crate::chapter_image_refresh;
 use crate::chapter_image_refresh::Extraction;
+use crate::frame_image_refresh;
 use crate::trickplay_refresh;
 use crate::trickplay_refresh::RefreshMode;
 
@@ -136,6 +137,9 @@ async fn refresh_root(state: &AppState, request: QueuedRefresh) -> Result<(), jf
         };
         if let Err(error) = chapter_image_refresh::refresh(state, &item, extraction).await {
             tracing::error!(path = %video.path, %error, "Error refreshing chapter images");
+        }
+        if let Err(error) = frame_image_refresh::refresh(state, &item, options).await {
+            tracing::error!(path = %video.path, %error, "Error taking a video's frame");
         }
     }
     Ok(())
