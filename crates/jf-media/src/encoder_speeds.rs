@@ -21,7 +21,7 @@ use crate::encoder_preset::EncoderPreset;
 const NEW_WEIGHT: f32 = 0.3;
 /// Output heights are grouped up to these.
 const HEIGHT_CLASSES: [i32; 6] = [480, 720, 1080, 1440, 2160, 4320];
-const HEADER: &str = "# jellyfin-rs encoder speeds\t";
+const HEADER: &str = "# Foxden encoder speeds\t";
 
 /// What a speed is about.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]

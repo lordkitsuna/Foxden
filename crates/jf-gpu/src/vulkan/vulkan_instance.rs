@@ -45,7 +45,7 @@ impl VulkanInstance {
             });
         }
         let application = vk::ApplicationInfo::builder()
-            .application_name(b"jellyfin-rs\0")
+            .application_name(b"foxden\0")
             .engine_name(b"jf-gpu\0")
             .api_version(u32::from(NEEDED_VERSION));
         let info = vk::InstanceCreateInfo::builder().application_info(&application);

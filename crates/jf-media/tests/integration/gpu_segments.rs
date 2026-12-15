@@ -3,7 +3,7 @@
 //! jellyfin-ffmpeg: every source picture once, each segment starting
 //! with a keyframe where the playlist says, the audio copied, decoding
 //! without errors and close to the source scaled. Skipped without a
-//! Vulkan video device (unless `JF_REQUIRE_GPU`) or jellyfin-ffmpeg.
+//! Vulkan video device (unless `FOXDEN_REQUIRE_GPU`) or jellyfin-ffmpeg.
 
 use std::path::Path;
 use std::path::PathBuf;
@@ -152,8 +152,8 @@ fn video_device() -> Option<VideoDevice> {
         Ok(device) => Some(device),
         Err(error @ (GpuError::NoLoader(_) | GpuError::NoVideoDevice)) => {
             assert!(
-                std::env::var_os("JF_REQUIRE_GPU").is_none(),
-                "JF_REQUIRE_GPU is set, but: {error}"
+                std::env::var_os("FOXDEN_REQUIRE_GPU").is_none(),
+                "FOXDEN_REQUIRE_GPU is set, but: {error}"
             );
             eprintln!("skipped: {error}");
             None
@@ -189,8 +189,8 @@ fn setup(source: Clip) -> Option<Setup> {
         .supports(CodecDirection::Encode, profile, Extent::new(WIDTH, HEIGHT))
     {
         assert!(
-            std::env::var_os("JF_REQUIRE_GPU").is_none(),
-            "JF_REQUIRE_GPU is set, but the device cannot encode {profile}"
+            std::env::var_os("FOXDEN_REQUIRE_GPU").is_none(),
+            "FOXDEN_REQUIRE_GPU is set, but the device cannot encode {profile}"
         );
         return None;
     }

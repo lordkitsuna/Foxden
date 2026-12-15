@@ -26,7 +26,8 @@ use common::Fixture;
 /// requests' (`media.example`), which never choose it.
 const REDIRECT_URI: &str = "https://jf.home.example/web/login/oidc/callback";
 /// A browser's client fields, as the web client sends them.
-const BROWSER: &str = r#"MediaBrowser Client="Jellyfin RS Web", Device="Web Browser", DeviceId="browser-1", Version="1""#;
+const BROWSER: &str =
+    r#"MediaBrowser Client="Foxden Web", Device="Web Browser", DeviceId="browser-1", Version="1""#;
 
 /// An anonymous request from `https://media.example` with JSON `body`.
 async fn anonymous(

@@ -1,4 +1,4 @@
-//! `ImportSummary`: what `jellyfin-rs import` wrote, printed at its end,
+//! `ImportSummary`: what `foxden import` wrote, printed at its end,
 //! and `import_installation`, which writes it (ADR 0059).
 
 use std::collections::BTreeMap;

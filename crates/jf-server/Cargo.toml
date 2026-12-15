@@ -9,6 +9,10 @@ license.workspace = true
 [lints]
 workspace = true
 
+[[bin]]
+name = "foxden"
+path = "src/main.rs"
+
 [features]
 default = ["jxl-libjxl", "vulkan"]
 # The GPU pipeline (PLAN 3.2, ADR 0041): Vulkan Video through the system's

@@ -843,7 +843,7 @@ empty database, keeping Jellyfin's ids). P18.1 adds the fixture
 (`testdata/jellyfin-10.11/`, made by the official 10.11.11 container,
 `scripts/gen-jellyfin-fixture.py`), the `jf-import` crate's
 `JellyfinSource` (private database copy, migration check, `PathMap`) and
-`jellyfin-rs import ... --dry-run`. P18.2 imports the configuration
+`foxden import ... --dry-run`. P18.2 imports the configuration
 XML into our TOML files (`jf_api::JellyfinConfiguration`, through
 `jf_library::metadata::from_xml`) and the libraries with Jellyfin's ids
 (`jf_import::JellyfinLibraries`); the command runs them from P18.6.
@@ -854,7 +854,7 @@ the items, reshaped to the tree a scan here builds. P18.4b adds streams,
 chapters, attachments, keyframes, segments, trickplay infos and the file
 facts a scan compares. P18.4c imports item images (metadata
 folder pictures copied). P18.5 imports user data, playlists and
-collections. `jellyfin-rs import` runs the whole import (database, then
+collections. `foxden import` runs the whole import (database, then
 configuration files; guide in docs/importing.md). An imported fixture answers its users as
 Jellyfin did, and a scan afterwards changes nothing (moved media takes
 new ids). The playlists view is Jellyfin's per-user `UserView`
@@ -1072,8 +1072,13 @@ playlist" and "Add to collection" pages (`/web/add/playlist`,
 playlists a details page listing their entries (moved and removed by
 users who may edit them) and collections a folded list removing items.
 P23.5e3 lets the music player's now-playing view
-put the queue into a playlist. P23.5e is done. Next is P23.5f: the
-item menu and multi-select.
+put the queue into a playlist. P23.5e is done.
+The project is renamed Foxden (ADR 0069) in P23.R before the rest of
+Phase 23. P23.R1 renames what users and machines see: the program
+(`foxden`, `foxden import`), its data folder, our environment
+variables (`FOXDEN_*`), the web client ("Foxden Web"), user agents and
+our task keys. Next is P23.R2: the crates become `foxden-*`; then
+P23.R3 (`/rs/` to `/foxden/`), P23.R4 (the Ember theme), then P23.5f.
 Waiting: P20.7 (a client of ours
 polling full lists), P20.9c2 (a user wanting Shorts or upcoming
 videos shown).

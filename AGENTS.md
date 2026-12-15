@@ -2,7 +2,7 @@
 
 Instructions for any coding agent working in this repository.
 
-jellyfin-rs rewrites Jellyfin 10.11.11 (server and web) in Rust, wire
+Foxden rewrites Jellyfin 10.11.11 (server and web) in Rust, wire
 compatible with existing clients: axum 0.8, PostgreSQL 19 via sqlx, Leptos
 islands. Fixed decisions: PLAN.md section 1.
 

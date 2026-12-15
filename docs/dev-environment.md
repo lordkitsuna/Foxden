@@ -149,7 +149,7 @@ it. List them again with `vulkaninfo | grep -oE 'VK_KHR_video[a-z0-9_]*'
   without changing the git configuration: `git -c user.name=Claude -c
   user.email=noreply@anthropic.com commit ...`.
 - jf-gpu's device tests skip without a Vulkan Video device. Here run
-  them with `JF_REQUIRE_GPU=1`, so a missing device fails instead of
+  them with `FOXDEN_REQUIRE_GPU=1`, so a missing device fails instead of
   skipping, and from time to time under the validation layer:
   `VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation cargo test -p jf-gpu`
   (its messages go to stdout; none is expected).

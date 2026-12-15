@@ -1,6 +1,6 @@
 //! P16.1: the device and its video capabilities, on the GPU of the
 //! machine running the tests. Skipped without a Vulkan Video device,
-//! unless `JF_REQUIRE_GPU` is set (the GPU laptop sets it).
+//! unless `FOXDEN_REQUIRE_GPU` is set (the GPU laptop sets it).
 
 use jf_gpu::CodecDirection;
 use jf_gpu::CodecProfile;
@@ -16,8 +16,8 @@ fn probed() -> Option<GpuCapabilities> {
         Ok(capabilities) => Some(capabilities),
         Err(error @ (GpuError::NoLoader(_) | GpuError::NoVideoDevice)) => {
             assert!(
-                std::env::var_os("JF_REQUIRE_GPU").is_none(),
-                "JF_REQUIRE_GPU is set, but: {error}"
+                std::env::var_os("FOXDEN_REQUIRE_GPU").is_none(),
+                "FOXDEN_REQUIRE_GPU is set, but: {error}"
             );
             eprintln!("skipped: {error}");
             None

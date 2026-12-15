@@ -103,7 +103,7 @@ async fn guest_info(
 }
 
 /// The client name of guests' sessions.
-const GUEST_CLIENT: &str = "Jellyfin RS Web (guest)";
+const GUEST_CLIENT: &str = "Foxden Web (guest)";
 
 impl FromRequestParts<AppState> for RequestAuth {
     type Rejection = ApiError;

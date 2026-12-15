@@ -1,5 +1,5 @@
 //! P16.2: the bound libplacebo makes and destroys its objects. The GPU
-//! parts are skipped without a Vulkan device, unless `JF_REQUIRE_GPU` is
+//! parts are skipped without a Vulkan device, unless `FOXDEN_REQUIRE_GPU` is
 //! set (the GPU laptop sets it).
 
 use jf_placebo_sys::PlaceboGpu;
@@ -19,8 +19,8 @@ fn a_renderer_lives_on_a_vulkan_device() {
         Ok(gpu) => gpu,
         Err(error) => {
             assert!(
-                std::env::var_os("JF_REQUIRE_GPU").is_none(),
-                "JF_REQUIRE_GPU is set, but: {error}"
+                std::env::var_os("FOXDEN_REQUIRE_GPU").is_none(),
+                "FOXDEN_REQUIRE_GPU is set, but: {error}"
             );
             eprintln!("skipped: {error}");
             return;

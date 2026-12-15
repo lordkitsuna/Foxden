@@ -199,7 +199,7 @@ pub async fn fixture_with_real_ffmpeg(pool: PgPool) -> Option<Fixture> {
 
 /// The fixture of a server that found no ffmpeg but a Vulkan Video
 /// device at startup (transcodes only the GPU takes); `None` without a
-/// device, which `JF_REQUIRE_GPU` turns into a failure.
+/// device, which `FOXDEN_REQUIRE_GPU` turns into a failure.
 pub async fn fixture_with_gpu_only(pool: PgPool) -> Option<Fixture> {
     let fixture = Box::pin(build_fixture(pool, FfmpegSetup::MissingWithGpu)).await;
     fixture.gpu_found.then_some(fixture)
@@ -291,8 +291,8 @@ fn probe_gpu(state: &mut AppState) -> bool {
         GpuAvailability::Found(_) => true,
         GpuAvailability::Missing(reason) => {
             assert!(
-                std::env::var_os("JF_REQUIRE_GPU").is_none(),
-                "JF_REQUIRE_GPU is set, but: {reason}"
+                std::env::var_os("FOXDEN_REQUIRE_GPU").is_none(),
+                "FOXDEN_REQUIRE_GPU is set, but: {reason}"
             );
             eprintln!("skipped: {reason}");
             false

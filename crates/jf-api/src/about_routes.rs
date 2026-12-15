@@ -46,8 +46,8 @@ const JELLYFIN_VERSION: &str = "10.11.11";
 /// This server's licence.
 const LICENCE: &str = "GPL-3.0-only";
 /// Where this build's source is offered: set at build time with
-/// `JF_SOURCE_URL` (docs/dev-environment.md).
-const SOURCE_URL: Option<&str> = option_env!("JF_SOURCE_URL");
+/// `FOXDEN_SOURCE_URL` (docs/dev-environment.md).
+const SOURCE_URL: Option<&str> = option_env!("FOXDEN_SOURCE_URL");
 
 /// The answer.
 #[derive(Debug, Serialize, JsonSchema)]

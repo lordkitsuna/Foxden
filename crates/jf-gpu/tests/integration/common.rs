@@ -17,14 +17,14 @@ pub fn fixture(name: &str, extension: &str) -> PathBuf {
 }
 
 /// The device, or `None` (after saying why) when this machine has no
-/// Vulkan Video device and `JF_REQUIRE_GPU` is not set.
+/// Vulkan Video device and `FOXDEN_REQUIRE_GPU` is not set.
 pub fn video_device() -> Option<VideoDevice> {
     match VideoDevice::open() {
         Ok(device) => Some(device),
         Err(error @ (GpuError::NoLoader(_) | GpuError::NoVideoDevice)) => {
             assert!(
-                std::env::var_os("JF_REQUIRE_GPU").is_none(),
-                "JF_REQUIRE_GPU is set, but: {error}"
+                std::env::var_os("FOXDEN_REQUIRE_GPU").is_none(),
+                "FOXDEN_REQUIRE_GPU is set, but: {error}"
             );
             eprintln!("skipped: {error}");
             None

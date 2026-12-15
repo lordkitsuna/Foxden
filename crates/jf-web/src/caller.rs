@@ -39,7 +39,7 @@ pub const DEVICE_COOKIE: &str = "jf_device";
 /// The cookie marking the token as a guest's (P21.5, `1`).
 pub const GUEST_COOKIE: &str = "jf_guest";
 /// How the web client names itself to the API.
-const CLIENT_NAME: &str = "Jellyfin RS Web";
+const CLIENT_NAME: &str = "Foxden Web";
 const DEVICE_NAME: &str = "Web Browser";
 
 /// The browser behind a page request.

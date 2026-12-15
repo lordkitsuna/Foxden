@@ -1,4 +1,4 @@
-//! `ImportOptions`: `jellyfin-rs import`, the one-time import of a
+//! `ImportOptions`: `foxden import`, the one-time import of a
 //! Jellyfin 10.11 installation (ADR 0059).
 
 use std::path::Path;
@@ -22,11 +22,11 @@ const POOL_OPTIONS: PoolOptions = PoolOptions {
     acquire_timeout: Duration::from_secs(30),
 };
 
-/// `jellyfin-rs import <program data> ...`.
+/// `foxden import <program data> ...`.
 #[derive(Debug, Clone, Parser)]
 #[command(
-    name = "jellyfin-rs import",
-    about = "Imports a Jellyfin 10.11 installation into a new jellyfin-rs one (stop Jellyfin first)"
+    name = "foxden import",
+    about = "Imports a Jellyfin 10.11 installation into a new Foxden installation (stop Jellyfin first)"
 )]
 pub struct ImportOptions {
     /// Jellyfin's program data folder (holding `data/jellyfin.db`; the
@@ -89,7 +89,7 @@ impl ImportOptions {
                     .context("connecting to PostgreSQL and migrating")?;
                 let summary = jf_server::import_installation(&source, &paths, &database).await?;
                 print!("{summary}");
-                println!("Done; start jellyfin-rs with the same folders and database.");
+                println!("Done; start Foxden with the same folders and database.");
                 anyhow::Ok(())
             })
     }

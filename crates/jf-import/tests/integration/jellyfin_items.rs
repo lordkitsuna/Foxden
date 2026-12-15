@@ -201,7 +201,7 @@ fn user_data_keys_are_jellyfins() {
     let folder = tempfile::tempdir().expect("a folder");
     let config_dir = folder.path().join("config");
     let target = ImportTarget {
-        data_dir: Path::new("/srv/jellyfin-rs"),
+        data_dir: Path::new("/srv/foxden"),
         config_dir: &config_dir,
     };
     let import = JellyfinImport::read(&source, &target).expect("reads");

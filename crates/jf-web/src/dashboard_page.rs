@@ -187,7 +187,7 @@ fn ServerCard(info: SystemInfo, tasks: Vec<TaskInfo>) -> impl IntoView {
                 <dt>{text.get("LabelServerVersion")}</dt>
                 <dd>{info.version.unwrap_or_default()}</dd>
                 <dt>{text.get("LabelWebVersion")}</dt>
-                <dd>{format!("Jellyfin RS {}", env!("CARGO_PKG_VERSION"))}</dd>
+                <dd>{format!("Foxden {}", env!("CARGO_PKG_VERSION"))}</dd>
             </dl>
             <div class="dashboard-actions">
                 <form method="post" action="web/dashboard/scan" data-in-place="">

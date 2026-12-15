@@ -45,8 +45,8 @@ impl RustpipedSyncTask {
 impl ScheduledTask for RustpipedSyncTask {
     fn type_name(&self) -> &'static str {
         match self.kind {
-            SyncKind::Full => "JellyfinRs.Rustpiped.RustpipedSyncTask",
-            SyncKind::LiveChanges => "JellyfinRs.Rustpiped.RustpipedLiveTask",
+            SyncKind::Full => "Foxden.Rustpiped.RustpipedSyncTask",
+            SyncKind::LiveChanges => "Foxden.Rustpiped.RustpipedLiveTask",
         }
     }
 

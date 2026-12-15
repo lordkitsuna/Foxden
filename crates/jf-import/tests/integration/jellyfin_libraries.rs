@@ -42,7 +42,7 @@ fn library_paths(libraries: &JellyfinLibraries, name: &str) -> Vec<String> {
 
 #[test]
 fn libraries_keep_their_ids_types_and_options() {
-    let data_dir = Path::new("/srv/jellyfin-rs");
+    let data_dir = Path::new("/srv/foxden");
     let libraries = JellyfinLibraries::read(&source(), data_dir).expect("reads");
     let names: Vec<&str> = libraries
         .libraries
@@ -69,7 +69,7 @@ fn libraries_keep_their_ids_types_and_options() {
         let ours = ItemId::from_key(
             ItemKind::CollectionFolder,
             &key.to_string_lossy(),
-            "/srv/jellyfin-rs",
+            "/srv/foxden",
             PathCase::Sensitive,
         );
         assert_eq!(
@@ -86,7 +86,7 @@ fn libraries_keep_their_ids_types_and_options() {
     );
     assert_eq!(
         library_paths(&libraries, "Collections"),
-        ["/srv/jellyfin-rs/data/collections"],
+        ["/srv/foxden/data/collections"],
         "the collections folder is ours"
     );
     let movies_options = &libraries.libraries[1].options;

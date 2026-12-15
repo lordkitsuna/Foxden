@@ -152,8 +152,8 @@ pub fn document(docs: &[&RsDoc]) -> String {
     let document = json!({
         "openapi": "3.0.4",
         "info": {
-            "title": "jellyfin-rs extensions",
-            "description": "The routes jellyfin-rs adds under /rs/, next to the Jellyfin 10.11.11 API. Generated from the route tables (cargo xtask rs-openapi).",
+            "title": "Foxden extensions",
+            "description": "The routes Foxden adds under /rs/, next to the Jellyfin 10.11.11 API. Generated from the route tables (cargo xtask rs-openapi).",
             "version": "1"
         },
         "paths": paths,

@@ -143,7 +143,7 @@ pub async fn show(
                 <div class="login wizard">
                     <span class="brand">
                         <img src=asset::LOGO.href() alt=""/>
-                        <span>"Jellyfin RS"</span>
+                        <span>"Foxden"</span>
                     </span>
                     <h1>{text.get(step.title())}</h1>
                     {form}

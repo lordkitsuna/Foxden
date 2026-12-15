@@ -211,7 +211,7 @@ impl AppState {
         // LRCLIB asks clients to name themselves.
         let lrclib = jf_providers::LrcLibClient::new(
             jf_providers::LRCLIB_URL,
-            &format!("{agent} jellyfin-rs-lrclib"),
+            &format!("{agent} foxden-lrclib"),
         )
         .expect("the LRCLIB client builds");
         let hooks = ScanHooks {

@@ -1,6 +1,6 @@
 # Deployment
 
-**Never expose jellyfin-rs to the internet directly.** It speaks plain HTTP
+**Never expose Foxden to the internet directly.** It speaks plain HTTP
 only (HTTP/1.1 and cleartext HTTP/2), with no TLS (ADR 0006). Use it
 directly on a LAN or loopback; for anything beyond that, put a reverse
 proxy (nginx, Traefik, Caddy, ...) in front to handle TLS, HTTP/2 and
@@ -12,7 +12,7 @@ are kept for API compatibility but do nothing.
 ## Listeners
 
 - TCP: `InternalHttpPort` from network.toml (default 8096) on all
-  interfaces, or `--bind ADDR:PORT` / `JF_BIND`.
+  interfaces, or `--bind ADDR:PORT` / `FOXDEN_BIND`.
 - Unix socket (optional, for a proxy on the same host): `--unix-socket`
   or `JELLYFIN_kestrel__socket=true`; path `--unix-socket-path` /
   `JELLYFIN_kestrel__socketPath` (default `$XDG_RUNTIME_DIR/jellyfin.sock`,

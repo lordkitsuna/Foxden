@@ -35,7 +35,7 @@ pub fn AppShell(shell: ShellData, children: Children) -> impl IntoView {
             </button>
             <a class="brand" href="web/">
                 <img src=asset::LOGO.href() alt=""/>
-                <span>"Jellyfin RS"</span>
+                <span>"Foxden"</span>
             </a>
             <span class="spacer"></span>
             <a class="icon-button" href="web/syncplay" aria-label=text.get("ButtonSyncPlay") title=text.get("ButtonSyncPlay")>
@@ -69,7 +69,7 @@ pub fn GuestShell(shell: ShellData, children: Children) -> impl IntoView {
         <header class="topbar">
             <a class="brand" href="web/guest/watch">
                 <img src=asset::LOGO.href() alt=""/>
-                <span>"Jellyfin RS"</span>
+                <span>"Foxden"</span>
             </a>
         </header>
         <main id="content" class="content">{children()}</main>

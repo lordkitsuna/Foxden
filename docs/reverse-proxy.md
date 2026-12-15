@@ -1,11 +1,11 @@
 # Reverse proxy: nginx over the Unix socket (ADR 0006)
 
-jellyfin-rs speaks plain HTTP only. On the internet it sits behind a
+Foxden speaks plain HTTP only. On the internet it sits behind a
 reverse proxy that does TLS, HTTP/2 and HTTP/3. The recommended setup is
 nginx on the same host, talking to the server over its Unix socket:
 
 ```
-clients ──TLS: HTTP/1.1, HTTP/2, HTTP/3 (QUIC)──▶ nginx ──HTTP/1.1, Unix socket──▶ jellyfin-rs
+clients ──TLS: HTTP/1.1, HTTP/2, HTTP/3 (QUIC)──▶ nginx ──HTTP/1.1, Unix socket──▶ Foxden
 ```
 
 The socket skips the TCP stack between the two, needs no port, and is
@@ -68,13 +68,13 @@ for one client. CPU use was not measured.
 
 ## The server's side
 
-Run jellyfin-rs with the socket in its own runtime directory, reachable
+Run Foxden with the socket in its own runtime directory, reachable
 by a group nginx joins. A systemd unit (paths are examples):
 
 ```ini
-# /etc/systemd/system/jellyfin-rs.service
+# /etc/systemd/system/foxden.service
 [Unit]
-Description=jellyfin-rs
+Description=Foxden
 After=network-online.target postgresql.service
 Wants=network-online.target
 
@@ -94,8 +94,8 @@ LogsDirectory=jellyfin
 # is set by --unix-socket-permissions, whatever the umask.
 UMask=0027
 # DATABASE_URL and the like; never in the unit itself.
-EnvironmentFile=/etc/jellyfin-rs/environment
-ExecStart=/usr/local/bin/jf-server \
+EnvironmentFile=/etc/foxden/environment
+ExecStart=/usr/local/bin/foxden \
     --datadir /var/lib/jellyfin --cachedir /var/cache/jellyfin \
     --configdir /etc/jellyfin --logdir /var/log/jellyfin \
     --unix-socket --unix-socket-path /run/jellyfin/jellyfin.sock \
@@ -218,7 +218,7 @@ http {
     quic_host_key /etc/nginx/quic_host.key;   # openssl rand 80 > ...; chmod 600
 
     # Compression of what nginx serves itself and of upstream answers
-    # that arrive uncompressed (jellyfin-rs compresses its own). Level
+    # that arrive uncompressed (Foxden compresses its own). Level
     # 5: compressing as answers go out, where Brotli 11 costs about 60
     # times the CPU for 18 % less.
     brotli on;

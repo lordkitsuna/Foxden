@@ -1,6 +1,6 @@
 //! One-time import of a Jellyfin 10.11 installation (ADR 0059): its
 //! program data folder (`data/jellyfin.db`, the config XML,
-//! `root/default`, the metadata folder) into an empty jellyfin-rs
+//! `root/default`, the metadata folder) into an empty Foxden
 //! database, keeping Jellyfin's ids.
 
 mod activity_rows;

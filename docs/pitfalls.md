@@ -261,7 +261,7 @@ SQL were never affected.
   whether this build writes it, and `choose` never picks it otherwise.
 - `jf_images::jxl_backend()` describes the build's backend for
   `/rs/System/About` and the About page. A `jxl-rust` build must offer
-  its source (AGPL-3.0 network clause): build it with `JF_SOURCE_URL`
+  its source (AGPL-3.0 network clause): build it with `FOXDEN_SOURCE_URL`
   set to where the server's source is published; without it the About
   page says that no source address was given.
 
@@ -913,6 +913,10 @@ SQL were never affected.
   counted 0 statements for a request once in the full checks; it
   passes alone. Suspect tracing's cached callsite interest racing the
   thread-local subscriber `count_queries` sets; not yet looked into.
+  A second symptom (seen 2026-12-15, also alone, about one run in
+  three): recursive `/Items` with many `fields` ran 45 statements for
+  29 items and 50 for 59, so some statement depends on the items or
+  their random ids; not yet looked into.
 - Flaky under load (seen 2026-12-15): jf-media's
   `transcode_manager::a_finished_encode_teaches_its_speed` found the
   learned speed not yet kept on disk once in the full checks; it

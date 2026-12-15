@@ -15,13 +15,9 @@ use jf_server::UnixSocketSettings;
 
 /// How the server was started.
 #[derive(Debug, Clone, Parser)]
-#[command(
-    name = "jellyfin-rs",
-    version,
-    about = "A Jellyfin-compatible media server"
-)]
+#[command(name = "foxden", version, about = "A Jellyfin-compatible media server")]
 pub struct StartupOptions {
-    /// Data folder (default: `$XDG_DATA_HOME/jellyfin-rs`).
+    /// Data folder (default: `$XDG_DATA_HOME/foxden`).
     #[arg(short = 'd', long = "datadir", env = "JELLYFIN_DATA_DIR")]
     pub data_dir: Option<PathBuf>,
     /// The web client's site folder (its WASM package below `pkg/`, from
@@ -59,7 +55,7 @@ pub struct StartupOptions {
     /// Most PostgreSQL connections the server opens.
     #[arg(
         long = "database-max-connections",
-        env = "JF_DATABASE_MAX_CONNECTIONS",
+        env = "FOXDEN_DATABASE_MAX_CONNECTIONS",
         default_value_t = 16
     )]
     pub database_max_connections: u32,
@@ -67,12 +63,12 @@ pub struct StartupOptions {
     /// fails.
     #[arg(
         long = "database-acquire-timeout",
-        env = "JF_DATABASE_ACQUIRE_TIMEOUT",
+        env = "FOXDEN_DATABASE_ACQUIRE_TIMEOUT",
         default_value_t = 5
     )]
     pub database_acquire_timeout: u64,
     /// Listen address; default: all interfaces on the configured HTTP port.
-    #[arg(long = "bind", env = "JF_BIND")]
+    #[arg(long = "bind", env = "FOXDEN_BIND")]
     pub bind: Option<SocketAddr>,
     /// Also listen on a Unix socket (or `JELLYFIN_kestrel__socket=true`).
     #[arg(long = "unix-socket")]
@@ -105,16 +101,16 @@ impl StartupOptions {
         }
     }
 
-    /// The data folder: `--datadir`, else `$XDG_DATA_HOME/jellyfin-rs`, else
-    /// `$HOME/.local/share/jellyfin-rs`, else `./data`.
+    /// The data folder: `--datadir`, else `$XDG_DATA_HOME/foxden`, else
+    /// `$HOME/.local/share/foxden`, else `./data`.
     #[must_use]
     pub fn data_dir(&self) -> PathBuf {
         data_dir(self.data_dir.as_deref())
     }
 }
 
-/// The data folder: `given`, else `$XDG_DATA_HOME/jellyfin-rs`, else
-/// `$HOME/.local/share/jellyfin-rs`, else `./data`.
+/// The data folder: `given`, else `$XDG_DATA_HOME/foxden`, else
+/// `$HOME/.local/share/foxden`, else `./data`.
 #[must_use]
 pub fn data_dir(given: Option<&Path>) -> PathBuf {
     if let Some(dir) = given {
@@ -123,7 +119,7 @@ pub fn data_dir(given: Option<&Path>) -> PathBuf {
     let base = env::var_os("XDG_DATA_HOME")
         .map(PathBuf::from)
         .or_else(|| env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/share")));
-    base.map_or_else(|| PathBuf::from("data"), |base| base.join("jellyfin-rs"))
+    base.map_or_else(|| PathBuf::from("data"), |base| base.join("foxden"))
 }
 
 /// A Jellyfin setting from the environment: `JELLYFIN_` + the key with `:`

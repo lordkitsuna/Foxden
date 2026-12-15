@@ -823,7 +823,7 @@
  "RsSleepAfterThisEpisode": "Stop after this episode",
  "RsSleepTimer": "Sleep timer",
  "RsSourceCode": "Source code",
- "RsSourceMissing": "this build names no source address (set JF_SOURCE_URL when building)",
+ "RsSourceMissing": "this build names no source address (set FOXDEN_SOURCE_URL when building)",
  "RsSpaceFree": "{0} free of {1}",
  "RsSpoilerProtection": "Hide spoilers",
  "RsSpoilerProtectionHelp": "Blur the pictures of episodes you have not started yet and fold away their descriptions.",

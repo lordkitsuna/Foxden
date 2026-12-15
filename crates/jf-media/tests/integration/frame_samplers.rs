@@ -3,7 +3,7 @@
 //! picture for each window of a clip (keyframes at 0 s and 2 s, windows
 //! of 1 s: two keyframes alone, two decoded forward) and draws it alike.
 //! Skipped without jellyfin-ffmpeg, and the GPU's tests without a Vulkan
-//! video device (unless `JF_REQUIRE_GPU`).
+//! video device (unless `FOXDEN_REQUIRE_GPU`).
 
 use std::path::PathBuf;
 
@@ -123,8 +123,8 @@ mod gpu {
             Ok(device) => Some(device),
             Err(error @ (GpuError::NoLoader(_) | GpuError::NoVideoDevice)) => {
                 assert!(
-                    std::env::var_os("JF_REQUIRE_GPU").is_none(),
-                    "JF_REQUIRE_GPU is set, but: {error}"
+                    std::env::var_os("FOXDEN_REQUIRE_GPU").is_none(),
+                    "FOXDEN_REQUIRE_GPU is set, but: {error}"
                 );
                 eprintln!("skipped: {error}");
                 None

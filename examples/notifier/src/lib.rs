@@ -1,4 +1,4 @@
-//! An example plugin for jellyfin-rs (ADR 0061, `docs/plugins.md`): a
+//! An example plugin for Foxden (ADR 0061, `docs/plugins.md`): a
 //! separate program that registers itself, follows the event feed and
 //! posts chosen events to a chat webhook. It uses only the public API.
 

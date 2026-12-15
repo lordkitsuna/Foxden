@@ -86,7 +86,7 @@ pub fn AboutBlock(facts: AboutFacts) -> impl IntoView {
     view! {
         <dl class="facts-list">
             <dt>{text.get("LabelServerVersion")}</dt>
-            <dd>{format!("Jellyfin RS {}", facts.version)}</dd>
+            <dd>{format!("Foxden {}", facts.version)}</dd>
             <dt>{text.get("RsCompatibleWith")}</dt>
             <dd>{format!("Jellyfin {}", facts.jellyfin_version)}</dd>
             <dt>{text.get("RsLicence")}</dt>

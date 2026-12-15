@@ -143,7 +143,7 @@ impl Notifier {
             "Name": "Chat notifier",
             "Version": PLUGIN_VERSION,
             "Description": "Posts server events to a chat webhook.",
-            "Owner": "jellyfin-rs examples",
+            "Owner": "Foxden examples",
             "Category": "Notifications",
             "Settings": [
                 {"Name": "TargetUrl", "Type": "String", "Label": "Chat webhook URL",

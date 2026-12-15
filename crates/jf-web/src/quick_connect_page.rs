@@ -133,7 +133,7 @@ fn code_page(state: &WebState, caller: &Caller, code: &str) -> Response {
                 <div class="login">
                     <span class="brand">
                         <img src=asset::LOGO.href() alt=""/>
-                        <span>"Jellyfin RS"</span>
+                        <span>"Foxden"</span>
                     </span>
                     <h1>{text.get("QuickConnect")}</h1>
                     <p class="quick-connect-code">{code}</p>

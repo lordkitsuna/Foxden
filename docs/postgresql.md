@@ -1,6 +1,6 @@
 # PostgreSQL: setup, backups and upgrades
 
-jellyfin-rs keeps its library, users and settings in PostgreSQL 19. It
+Foxden keeps its library, users and settings in PostgreSQL 19. It
 creates its own tables at startup (and on each update), so it needs only
 an empty database that it owns. This guide covers running PostgreSQL on
 the same host, from packages or in a container, backing it up, and
@@ -302,7 +302,7 @@ recreate the container. The server reconnects by itself.
 
 **Major versions** (19 → 20, yearly; 20 is planned for September 2027)
 change the data format: the new version cannot start on the old data.
-Stop jellyfin-rs first in every case, and use the new version's tools:
+Stop Foxden first in every case, and use the new version's tools:
 a dump made by an older `pg_dump` may not load into a newer server.
 
 - Debian and Ubuntu: installing `postgresql-20` creates an empty

@@ -1161,8 +1161,8 @@
     }
   },
   "info": {
-    "description": "The routes jellyfin-rs adds under /rs/, next to the Jellyfin 10.11.11 API. Generated from the route tables (cargo xtask rs-openapi).",
-    "title": "jellyfin-rs extensions",
+    "description": "The routes Foxden adds under /rs/, next to the Jellyfin 10.11.11 API. Generated from the route tables (cargo xtask rs-openapi).",
+    "title": "Foxden extensions",
     "version": "1"
   },
   "openapi": "3.0.4",

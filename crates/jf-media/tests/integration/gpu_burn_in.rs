@@ -2,7 +2,7 @@
 //! jellyfin-ffmpeg running Jellyfin's subtitle graph (the canvas scaled
 //! as `SubtitleScaling` says, then `overlay`) on the same file; P16.10e:
 //! a SubRip file, compared with ffmpeg's `subtitles=` (libass). Skipped
-//! without a Vulkan video device (unless `JF_REQUIRE_GPU`) or
+//! without a Vulkan video device (unless `FOXDEN_REQUIRE_GPU`) or
 //! jellyfin-ffmpeg.
 
 use std::path::Path;
@@ -43,8 +43,8 @@ fn video_device() -> Option<VideoDevice> {
         Ok(device) => Some(device),
         Err(error @ (GpuError::NoLoader(_) | GpuError::NoVideoDevice)) => {
             assert!(
-                std::env::var_os("JF_REQUIRE_GPU").is_none(),
-                "JF_REQUIRE_GPU is set, but: {error}"
+                std::env::var_os("FOXDEN_REQUIRE_GPU").is_none(),
+                "FOXDEN_REQUIRE_GPU is set, but: {error}"
             );
             eprintln!("skipped: {error}");
             None
@@ -245,8 +245,8 @@ fn tools() -> Option<Tools> {
         .supports(CodecDirection::Encode, profile, size)
     {
         assert!(
-            std::env::var_os("JF_REQUIRE_GPU").is_none(),
-            "JF_REQUIRE_GPU is set, but the device cannot encode {profile}"
+            std::env::var_os("FOXDEN_REQUIRE_GPU").is_none(),
+            "FOXDEN_REQUIRE_GPU is set, but the device cannot encode {profile}"
         );
         return None;
     }

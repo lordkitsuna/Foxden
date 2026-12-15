@@ -395,7 +395,7 @@ fn BarePage(heading: String, #[prop(optional)] children: Option<Children>) -> im
             <div class="login">
                 <span class="brand">
                     <img src=asset::LOGO.href() alt=""/>
-                    <span>"Jellyfin RS"</span>
+                    <span>"Foxden"</span>
                 </span>
                 <h1>{heading}</h1>
                 {children.map(|children| children())}

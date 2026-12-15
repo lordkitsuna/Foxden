@@ -253,7 +253,7 @@ async fn server() -> String {
 }
 
 fn client(base: &str, key: &str) -> RustpipedClient {
-    let http = RustpipedClient::http_client("jellyfin-rs test").expect("HTTP client");
+    let http = RustpipedClient::http_client("foxden test").expect("HTTP client");
     RustpipedClient::try_new(&http, base, &RustpipedKey::new(key.to_owned())).expect("client")
 }
 

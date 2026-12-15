@@ -43,7 +43,7 @@ async fn server() -> String {
 async fn images_are_fetched_from_the_first_url_that_has_them() {
     let base = server().await;
     let cache = tempfile::tempdir().expect("temp dir");
-    let fetcher = RemoteImageFetcher::new(cache.path(), "jellyfin-rs test").expect("client");
+    let fetcher = RemoteImageFetcher::new(cache.path(), "foxden test").expect("client");
     let urls = format!("{base}/gone|{base}/forbidden|{base}/poster.png");
     assert!(fetcher.cached(&urls).is_none());
     let fetched = fetcher.fetch(&urls).await.expect("fetches");
@@ -62,7 +62,7 @@ async fn images_are_fetched_from_the_first_url_that_has_them() {
 async fn gone_and_failed_fetches() {
     let base = server().await;
     let cache = tempfile::tempdir().expect("temp dir");
-    let fetcher = RemoteImageFetcher::new(cache.path(), "jellyfin-rs test").expect("client");
+    let fetcher = RemoteImageFetcher::new(cache.path(), "foxden test").expect("client");
     let gone = fetcher
         .fetch(&format!("{base}/gone|{base}/forbidden"))
         .await;
@@ -123,7 +123,7 @@ async fn raw_server(head: &'static str, endless: bool) -> String {
 #[tokio::test]
 async fn oversized_images_are_refused() {
     let cache = tempfile::tempdir().expect("temp dir");
-    let fetcher = RemoteImageFetcher::new(cache.path(), "jellyfin-rs test").expect("client");
+    let fetcher = RemoteImageFetcher::new(cache.path(), "foxden test").expect("client");
     let endless = raw_server(
         "HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nTransfer-Encoding: chunked\r\n\r\n",
         true,

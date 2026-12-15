@@ -84,7 +84,7 @@ pub fn render(state: &WebState, caller: &Caller, login: LoginForm) -> Response {
                 <div class="login">
                     <span class="brand">
                         <img src=asset::LOGO.href() alt=""/>
-                        <span>"Jellyfin RS"</span>
+                        <span>"Foxden"</span>
                     </span>
                     <h1>{text.get("ButtonSignIn")}</h1>
                     {error.map(|message| view! { <p class="error">{message}</p> })}

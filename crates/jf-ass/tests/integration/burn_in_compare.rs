@@ -139,8 +139,8 @@ fn burn_in_matches_libass() {
             "t={time}: lit ours {} libass {}, mean difference {:.1}",
             comparison.lit_ours, comparison.lit_libass, comparison.mean_difference
         );
-        // Raw RGB frames to look at (`JF_ASS_DUMP=<folder>`).
-        if let Some(dump) = std::env::var_os("JF_ASS_DUMP").map(PathBuf::from) {
+        // Raw RGB frames to look at (`FOXDEN_ASS_DUMP=<folder>`).
+        if let Some(dump) = std::env::var_os("FOXDEN_ASS_DUMP").map(PathBuf::from) {
             std::fs::write(dump.join(format!("ours-{time}.rgb")), &ours).expect("dump");
             std::fs::write(dump.join(format!("libass-{time}.rgb")), &libass).expect("dump");
         }

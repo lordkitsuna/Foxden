@@ -1,7 +1,7 @@
 # Importing a Jellyfin installation
 
-`jellyfin-rs import` moves a Jellyfin 10.11 installation into a new
-jellyfin-rs one, once (ADR 0059): users can sign in with their
+`foxden import` moves a Jellyfin 10.11 installation into a new
+Foxden installation, once (ADR 0059): users can sign in with their
 passwords, devices stay signed in, and watched state, favourites,
 playlists and collections carry over. Jellyfin's files are only read.
 
@@ -38,7 +38,7 @@ playlists and collections carry over. Jellyfin's files are only read.
 ## Steps
 
 1. Stop Jellyfin, and back up its program data folder.
-2. Create an empty PostgreSQL 19 database for jellyfin-rs; the import
+2. Create an empty PostgreSQL 19 database for Foxden; the import
    refuses a database that already has users, libraries or items.
 3. Make the media reachable from this host. When a media folder is at a
    different path than Jellyfin saw it (a container's `/media`, say),
@@ -52,7 +52,7 @@ playlists and collections carry over. Jellyfin's files are only read.
 4. See what will be imported:
 
    ```sh
-   jellyfin-rs import /path/to/jellyfin/config --map /media=/srv/media --dry-run
+   foxden import /path/to/jellyfin/config --map /media=/srv/media --dry-run
    ```
 
    The path is Jellyfin's program data folder: the container's
@@ -64,8 +64,8 @@ playlists and collections carry over. Jellyfin's files are only read.
    `--database-url`/`DATABASE_URL`, as for the server itself):
 
    ```sh
-   jellyfin-rs import /path/to/jellyfin/config --map /media=/srv/media \
-       --datadir /srv/jellyfin-rs --database-url postgres://...
+   foxden import /path/to/jellyfin/config --map /media=/srv/media \
+       --datadir /srv/foxden --database-url postgres://...
    ```
 
    The configuration files are read first, so one this server cannot
@@ -73,5 +73,5 @@ playlists and collections carry over. Jellyfin's files are only read.
    written in one transaction: on an error it keeps nothing, and the
    import can simply be run again (images already copied stay and are
    replaced). The configuration files are written last.
-6. Start jellyfin-rs with the same folders and database. A library scan
+6. Start Foxden with the same folders and database. A library scan
    afterwards finds the imported items unchanged.

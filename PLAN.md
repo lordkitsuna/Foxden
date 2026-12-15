@@ -1686,7 +1686,7 @@ TrueHD decoder, gated on the harness like every other codec.
 ### Phase 18: Importer
 A one-time import of a Jellyfin 10.11 installation (its program data
 folder: `data/jellyfin.db`, the config XML, `root/default`, the metadata
-folder) into an empty jellyfin-rs database, keeping Jellyfin's item ids,
+folder) into an empty Foxden database, keeping Jellyfin's item ids,
 so clients, user data and images carry over (ADR 0059). Split:
 - P18.1 Fixture and source: `scripts/gen-jellyfin-fixture.sh` runs the
   official Jellyfin 10.11.11 container over `testdata/media`, drives it
@@ -1727,7 +1727,7 @@ so clients, user data and images carry over (ADR 0059). Split:
   rows reattached where the key matches, else dropped and counted),
   playlists and collections from `LinkedChildren` (members, owner,
   shares, open access).
-- P18.6a `jellyfin-rs import` runs every step (database, then
+- P18.6a `foxden import` runs every step (database, then
   configuration files) into the server's folders and database; a user
   guide (docs/importing.md).
 - P18.6b End to end: the fixture imported into a fresh database; the
@@ -2160,6 +2160,18 @@ answers for clients.
     - P23.5e2 (done) A playlist's page with its entries: remove, reorder;
       removing from a collection on its page.
     - P23.5e3 (done) Save the music queue as a playlist.
+  - P23.R Rename to Foxden (user decision 2026-12-15, ADR 0069), done
+    before the rest of Phase 23:
+    - P23.R1 (done) The names users and machines see: the program and its
+      commands, the data folder, our `JF_*` environment variables, the
+      web client's name and labels, user agents, stored task keys, the
+      docs.
+    - P23.R2 The crates `jf-*` become `foxden-*` (and `jf_` names in
+      cookies, browser storage and test databases).
+    - P23.R3 Our `/rs/` routes move to `/foxden/`, with the `Rs` names
+      in code, strings and `docs/rs-openapi.json`.
+    - P23.R4 The "Ember" default theme and placeholder logo and
+      favicon; `docs/branding.md` lists the assets to design.
   - P23.5f The item menu and multi-select: delete, refresh metadata,
     download, copy stream URL, add to collection or playlist.
   - P23.5g The user's own profile (image, password) and the forgot

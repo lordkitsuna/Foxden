@@ -7184,3 +7184,17 @@ the letter bar took three lines (one scrolling row now).
   editor): a link to `/web/add/playlist` with the queue's track ids
   (at most 1000, a selection's limit), hidden while the queue is
   empty.
+
+## P23.R1: the name Foxden
+
+- ADR 0069: the project is called Foxden (the user's Sonarr rewrite is
+  Denkeeper); Jellyfin's wire names stay, and nothing looks for the
+  old names.
+- The program is `foxden` (a `[[bin]]` name in jf-server; `foxden
+  import`), its default data folder `$XDG_DATA_HOME/foxden`, our
+  environment variables `FOXDEN_BIND`, `FOXDEN_DATABASE_*`,
+  `FOXDEN_SOURCE_URL`, `FOXDEN_REQUIRE_GPU` and `FOXDEN_ASS_DUMP`.
+- The web client names itself "Foxden Web" and shows "Foxden"; user
+  agents, the Vulkan application name, the encoder speeds header and
+  the rustpiped task keys (`Foxden.Rustpiped.*`) follow; the docs say
+  Foxden.
