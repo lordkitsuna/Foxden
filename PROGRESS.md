@@ -1064,8 +1064,9 @@ fields jellyfin-web shows per type, locks and external ids); P23.5a2
 edits the credits there; P23.5b adds the image editor
 (`/web/item/{id}/images`: upload, delete, backdrop order). P23.5c adds the
 subtitle editor (`/web/item/{id}/subtitles`; for users managing
-subtitles it has no link until the item menu, P23.5f). Next is
-P23.5d: the lyrics editor.
+subtitles it has no link until the item menu, P23.5f). P23.5d adds the
+lyrics editor (`/web/item/{id}/lyrics`: upload, delete, search and
+download). Next is P23.5e: collections and playlists in jf-web.
 Waiting: P20.7 (a client of ours
 polling full lists), P20.9c2 (a user wanting Shorts or upcoming
 videos shown).

@@ -101,6 +101,7 @@
  "RsLinkRefused": "Not linked: give either a name or a permanent id, and a name the directory finds once.",
  "RsLinked": "Linked.",
  "RsListenTogether": "Listen together",
+ "RsLyricsNeedPermission": "Changing lyrics needs the permission to manage lyrics, given on the user's profile in the dashboard.",
  "RsMaxStreamsPerUser": "Streams per user",
  "RsMaxStreamsPerUserHelp": "How many videos or songs the server may transcode or remux for one user at a time. Playback that goes straight to the app does not count. 0 means no limit.",
  "RsMergeResumeNextUp": "Show Continue Watching and Next Up as one row",

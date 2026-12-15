@@ -7132,3 +7132,17 @@ the letter bar took three lines (one scrolling row now).
 - jf-web `edit_outcome`: the image and subtitle editors' redirect back,
   with `?failed=1` when the API refused a change. `ShellData` carries
   `manages_subtitles`.
+
+## P23.5d: the lyrics editor
+
+- jf-web `lyrics_editor_page` at `/web/item/{id}/lyrics` (linked from
+  the metadata editor for audio), for administrators as jellyfin-web's
+  `canEditLyrics`: the track's lyrics with their times, deleting them,
+  uploading a `.lrc` or `.txt` file, and searching the providers
+  (LRCLIB where the library enabled it, ADR 0067) with a preview in a
+  `<details>` box and a button downloading each result.
+- Changes need `EnableLyricManagement`, which the user DTO never
+  reports (Jellyfin's `GetUserDto` leaves it false), so the forms show
+  to every administrator, as in jellyfin-web; a change the API forbids
+  comes back as `?failed=forbidden` (`edit_outcome`) and the page says
+  the permission is needed.

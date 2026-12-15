@@ -79,6 +79,10 @@ pub async fn show(
     let action = format!("web/item/{id}/edit");
     let back = format!("web/item/{id}");
     let images = format!("web/item/{id}/images");
+    let lyrics = (item.get("MediaType").and_then(Value::as_str) == Some("Audio")).then(|| {
+        let href = format!("web/item/{id}/lyrics");
+        view! { " · " <a href=href>{text.get("EditLyrics")}</a> }
+    });
     let subtitles = (item.get("MediaType").and_then(Value::as_str) == Some("Video")).then(|| {
         let href = format!("web/item/{id}/subtitles");
         view! { " · " <a href=href>{text.get("EditSubtitles")}</a> }
@@ -103,6 +107,7 @@ pub async fn show(
                 <p>
                     <a href=images>{text.get("EditImages")}</a>
                     {subtitles}
+                    {lyrics}
                 </p>
                 {saved}
                 <form class="settings-form config-form" method="post" action=action>

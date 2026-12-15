@@ -716,3 +716,14 @@ HeaderUploadSubtitle
 LabelIsForced
 LabelIsHearingImpaired
 MessageAreYouSureDeleteSubtitles
+EditLyrics
+SearchForLyrics
+HeaderAddLyrics
+NoLyricsSearchResultsFound
+LabelDuration
+LabelIsSynced
+HeaderDeleteLyrics
+ConfirmDeleteLyrics
+Download
+Preview
+RsLyricsNeedPermission

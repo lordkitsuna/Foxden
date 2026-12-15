@@ -177,6 +177,8 @@ mod login_page;
 #[cfg(feature = "ssr")]
 mod logs_page;
 #[cfg(feature = "ssr")]
+mod lyrics_editor_page;
+#[cfg(feature = "ssr")]
 mod metadata_editor_page;
 #[cfg(feature = "ssr")]
 mod music_entries;

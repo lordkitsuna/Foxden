@@ -40,6 +40,7 @@ use crate::library_manage_page;
 use crate::library_page;
 use crate::login_page;
 use crate::logs_page;
+use crate::lyrics_editor_page;
 use crate::metadata_editor_page;
 use crate::oidc_sign_in_page;
 use crate::page_error::NeedsSignIn;
@@ -499,6 +500,20 @@ fn user_data_routes() -> Router<WebState> {
                 .layer(DefaultBodyLimit::max(
                     subtitle_editor_page::MAX_UPLOAD_BYTES,
                 )),
+        )
+        .route(
+            &format!("{ROOT}/item/{{id}}/lyrics"),
+            routing::get(lyrics_editor_page::show)
+                .post(lyrics_editor_page::upload)
+                .layer(DefaultBodyLimit::max(lyrics_editor_page::MAX_UPLOAD_BYTES)),
+        )
+        .route(
+            &format!("{ROOT}/item/{{id}}/lyrics/delete"),
+            routing::post(lyrics_editor_page::delete),
+        )
+        .route(
+            &format!("{ROOT}/item/{{id}}/lyrics/download"),
+            routing::post(lyrics_editor_page::download),
         )
         .route(
             &format!("{ROOT}/item/{{id}}/subtitles/delete"),

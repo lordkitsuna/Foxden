@@ -2151,7 +2151,7 @@ answers for clients.
   - P23.5b (done) Image editor: list, upload, delete, backdrop order
     (no remote image search: the server has no image providers).
   - P23.5c (done) Subtitles: upload and delete (no search: no provider).
-  - P23.5d Lyrics editor: upload, delete, and LRCLIB search, preview
+  - P23.5d (done) Lyrics editor: upload, delete, and LRCLIB search, preview
     and download where the library enabled it (ADR 0067).
   - P23.5e Collections and playlists: add to, create, remove from,
     reorder; a playlist details page; save the music queue as a
