@@ -195,7 +195,6 @@
  "HeaderVideos": "Videos",
  "Hide": "Ocultar",
  "Home": "Inicio",
- "HomeVideosPhotos": "Videos y fotos caseras",
  "ItemCount": "{0} elementos",
  "KnownProxiesHelp": "Lista separada por comas de las direcciones IP o los nombres de host de los proxies conocidos que se utilizan al conectarse a su instancia de Jellyfin. Esto es necesario para hacer un uso adecuado de las cabeceras 'X-Forwarded-For'. Requiere un reinicio después de guardar.",
  "LabelAbortedByServerShutdown": "(Abortado por apagado del servidor)",

@@ -1038,8 +1038,11 @@ P23.1c1 honours `AllowEmbeddedSubtitles`, `ChapterImageResolution` and
 the slow response warning (with `X-Response-Time-ms`); P23.1c2 fills
 a video's empty fields from its own tags, with the `EnableEmbedded*`
 switches for titles and episode numbers, all offered on jf-web's
-library page. P23.1 is done. Next is P23.2: books and photos dropped
-(ADR 0068), with empty answers for their item types.
+library page. P23.1 is done. P23.2 drops books and photos (ADR 0068):
+jf-web no longer offers books libraries and calls home video
+libraries "Videos", the importer leaves those items out (videos in a
+photo album move to its parent), and their queries answer empty lists.
+Next is P23.3a: music video libraries scanned.
 Waiting: P20.7 (a client of ours
 polling full lists), P20.9c2 (a user wanting Shorts or upcoming
 videos shown).

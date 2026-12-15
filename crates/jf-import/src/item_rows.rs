@@ -47,6 +47,14 @@ const METADATA_FIELDS: &[&str] = &[
 /// Types Jellyfin stores that are made on request here.
 const NOT_STORED: &[&str] = &["MediaBrowser.Controller.Entities.UserView"];
 
+/// Kinds this server does not keep (ADR 0068): books and photos.
+const LEFT_OUT: &[ItemKind] = &[
+    ItemKind::Book,
+    ItemKind::AudioBook,
+    ItemKind::Photo,
+    ItemKind::PhotoAlbum,
+];
+
 /// The items to store, and what was left out.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct ItemRows {
@@ -73,7 +81,7 @@ impl ItemRows {
         )?;
         let mut notes = Vec::new();
         let kinds = item_kinds(&stored, &mut notes)?;
-        let root_folders = library_root_folders(&stored)?;
+        let stand_ins = stand_ins(&stored)?;
         let target = source.target_paths(data_dir);
         let mut providers = read_providers(source)?;
         let mut locked = read_locked_fields(source)?;
@@ -86,7 +94,7 @@ impl ItemRows {
             let Some(kind) = kinds.get(&id).copied() else {
                 continue;
             };
-            if root_folders.contains_key(&id) {
+            if stand_ins.contains_key(&id) {
                 continue;
             }
             let mut item = source_item.to_item(kind, &target)?;
@@ -98,7 +106,7 @@ impl ItemRows {
                 path: item.path.as_deref(),
                 program_data: &program_data,
             });
-            set_links(&mut item, source_item, &kinds, &root_folders)?;
+            set_links(&mut item, source_item, &kinds, &stand_ins)?;
             for provider in providers.remove(&id).unwrap_or_default() {
                 item.provider_ids.set(&provider.provider, &provider.value);
             }
@@ -121,8 +129,9 @@ impl ItemRows {
     }
 }
 
-/// Each stored item's kind; the placeholder, items made on request here
-/// and types this server does not know are left out (the last noted).
+/// Each stored item's kind; the placeholder, items made on request here,
+/// books and photos, and types this server does not know are left out
+/// (the last two noted).
 fn item_kinds(
     stored: &[SourceItem],
     notes: &mut Vec<String>,
@@ -134,12 +143,16 @@ fn item_kinds(
         }
     }
     let mut unknown: BTreeMap<&str, usize> = BTreeMap::new();
+    let mut left_out: BTreeMap<&str, usize> = BTreeMap::new();
     let mut kinds = HashMap::new();
     for item in stored {
         if item.id == PLACEHOLDER_ID || NOT_STORED.contains(&item.type_name.as_str()) {
             continue;
         }
         match by_name.get(item.type_name.as_str()) {
+            Some(kind) if LEFT_OUT.contains(kind) => {
+                *left_out.entry(kind.as_str()).or_default() += 1;
+            }
             Some(kind) => {
                 kinds.insert(source_values::guid(&item.id)?, *kind);
             }
@@ -151,7 +164,42 @@ fn item_kinds(
             "{count} items of type {type_name} are not imported"
         ));
     }
+    for (kind, count) in left_out {
+        notes.push(format!(
+            "{count} {kind} items are not imported: this server keeps no books or photos"
+        ));
+    }
     Ok(kinds)
+}
+
+/// The left-out items others link to, each with the item that takes
+/// its place in links: a library's media folder its `CollectionFolder`,
+/// a photo album (which can hold videos) its own parent.
+fn stand_ins(stored: &[SourceItem]) -> Result<HashMap<Uuid, Uuid>, ImportError> {
+    let mut stand_ins = library_root_folders(stored)?;
+    for item in stored {
+        if item.type_name != "MediaBrowser.Controller.Entities.PhotoAlbum" {
+            continue;
+        }
+        let id = source_values::guid(&item.id)?;
+        if let Some(parent) = item.links()?.parent {
+            stand_ins.insert(id, parent);
+        }
+    }
+    // Nested albums end at the first item kept, or a media folder's
+    // library; a cycle in a broken database ends anywhere.
+    let ids: Vec<Uuid> = stand_ins.keys().copied().collect();
+    for id in ids {
+        let mut target = stand_ins[&id];
+        for _ in 0..stand_ins.len() {
+            match stand_ins.get(&target) {
+                Some(next) => target = *next,
+                None => break,
+            }
+        }
+        stand_ins.insert(id, target);
+    }
+    Ok(stand_ins)
 }
 
 /// The `Folder` items of the libraries' media folders, each with its
@@ -192,12 +240,12 @@ fn set_links(
     item: &mut Item,
     source_item: &SourceItem,
     kinds: &HashMap<Uuid, ItemKind>,
-    root_folders: &HashMap<Uuid, Uuid>,
+    stand_ins: &HashMap<Uuid, Uuid>,
 ) -> Result<(), ImportError> {
     let stored = source_item.links()?;
     let link = |id: Option<Uuid>| {
         let id = id?;
-        let id = root_folders.get(&id).copied().unwrap_or(id);
+        let id = stand_ins.get(&id).copied().unwrap_or(id);
         kinds.contains_key(&id).then(|| ItemId::from_uuid(id))
     };
     let links = &mut item.links;

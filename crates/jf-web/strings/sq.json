@@ -182,7 +182,6 @@
  "HeaderVideos": "Videot",
  "Hide": "Fsheh",
  "Home": "Hyrje",
- "HomeVideosPhotos": "Videot dhe fotot e hyrjes",
  "ItemCount": "{0} artikuj",
  "KnownProxiesHelp": "Lista të IP adresave ose emra të hosteve prej proksive të njohura kur lidhen me Jellyfin. Kjo kërkohet për të përdorur titujt 'X-Përpara-Për'. Duhet të ristartohet pasi të ruhet.",
  "LabelAbortedByServerShutdown": "(Abortuar nga një fikje e serverit)",

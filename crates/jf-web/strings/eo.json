@@ -189,7 +189,6 @@
  "HeaderVideos": "Videoj",
  "Hide": "Kaŝu",
  "Home": "Hejmo",
- "HomeVideosPhotos": "Hejmaj Videoj kaj Fotoj",
  "InterlacedVideoNotSupported": "Interplektita video ne subtenatas",
  "ItemCount": "{0} aĵoj",
  "KnownProxiesHelp": "Komo apartigita listo de IP-adresoj aŭ gastignomoj de konataj prokuriloj uzataj kiam vi konektas al via Jellyfin-ekzemplo. Ĉi tio estas bezonata por ĝuste uzi \"X-Forwarded-For\" ĉapojn. Necesas relanĉon post savado.",

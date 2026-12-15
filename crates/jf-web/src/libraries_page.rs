@@ -44,8 +44,9 @@ pub struct ContentType {
     pub label: &'static str,
 }
 
-/// jellyfin-web's content types, in its order.
-pub const CONTENT_TYPES: [ContentType; 7] = [
+/// jellyfin-web's content types in its order, without books (ADR 0068);
+/// home video libraries hold videos only, labelled "Videos".
+pub const CONTENT_TYPES: [ContentType; 6] = [
     ContentType {
         value: "movies",
         label: "Movies",
@@ -59,12 +60,8 @@ pub const CONTENT_TYPES: [ContentType; 7] = [
         label: "Shows",
     },
     ContentType {
-        value: "books",
-        label: "Books",
-    },
-    ContentType {
         value: "homevideos",
-        label: "HomeVideosPhotos",
+        label: "HeaderVideos",
     },
     ContentType {
         value: "musicvideos",
@@ -78,6 +75,9 @@ pub const CONTENT_TYPES: [ContentType; 7] = [
 
 /// The label key of a library's content type.
 pub fn content_type_label(kind: Option<CollectionTypeOptions>) -> &'static str {
+    if kind == Some(CollectionTypeOptions::Books) {
+        return "Books";
+    }
     let value = kind.map(CollectionTypeOptions::as_str).unwrap_or_default();
     CONTENT_TYPES
         .iter()
@@ -142,12 +142,16 @@ fn LibraryRow(library: VirtualFolderInfo) -> impl IntoView {
             </form>
         }
     });
+    // Made by another client or the importer: it stays empty (ADR 0068).
+    let books = (library.collection_type == Some(CollectionTypeOptions::Books))
+        .then(|| view! { <span class="muted">{text.get("RsBooksNotKept")}</span> });
     view! {
         <li class="user-row library-row">
             <span class="user-text">
                 <a href=format!("web/dashboard/libraries/manage?name={query}")><strong>{name.clone()}</strong></a>
                 <span class="pill">{text.get(content_type_label(library.collection_type))}</span>
                 {locations.iter().map(|location| view! { <code class="muted">{location.clone()}</code> }).collect_view()}
+                {books}
             </span>
             <span class="dashboard-actions">
                 {scan}
@@ -434,6 +438,12 @@ mod tests {
             "Other"
         );
         assert_eq!(content_type_label(None), "Other");
+        assert_eq!(
+            content_type_label(Some(CollectionTypeOptions::Books)),
+            "Books",
+            "shown, though not offered"
+        );
+        assert!(CONTENT_TYPES.iter().all(|kind| kind.value != "books"));
         assert_eq!(encoded("Kids & Family"), "Kids+%26+Family");
     }
 

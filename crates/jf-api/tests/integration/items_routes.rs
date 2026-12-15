@@ -647,3 +647,22 @@ async fn adjacent_to_keeps_an_item_and_its_neighbours(pool: PgPool) {
     assert_eq!(common::names(&result), ["Bluey"], "paged after the filter");
     assert_eq!(result["TotalRecordCount"], 3);
 }
+
+/// ADR 0068: no books or photos are kept, and their queries answer
+/// empty lists (jellyfin-web's book and photo rows ask for them).
+#[jf_test_database::test]
+async fn book_and_photo_queries_answer_empty_lists(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    for uri in [
+        "/Items?recursive=true&includeItemTypes=Book,AudioBook",
+        "/Items?recursive=true&includeItemTypes=Photo,PhotoAlbum",
+        "/Items?recursive=true&mediaTypes=Photo",
+        "/Items?recursive=true&mediaTypes=Book",
+        "/UserItems/Resume?mediaTypes=Book",
+        "/UserItems/Resume?mediaTypes=Audio&includeItemTypes=AudioBook",
+    ] {
+        let result = common::list(&f, "admin-token", uri).await;
+        assert_eq!(result["Items"], json!([]), "{uri}");
+        assert_eq!(result["TotalRecordCount"], 0, "{uri}");
+    }
+}

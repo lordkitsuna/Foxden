@@ -187,7 +187,6 @@
  "HeaderVideos": "影片",
  "Hide": "隱藏",
  "Home": "首頁",
- "HomeVideosPhotos": "家庭影片及相片",
  "ItemCount": "{0}個項目",
  "KnownProxiesHelp": "輸入連接 Jellyfin 的代理伺服器 IP 位址或主機名稱（以逗號分隔），讓 X-Forwarded-For 標頭能正常運作。設定需要重新啟動才能生效。",
  "LabelAbortedByServerShutdown": "（因為伺服器關閉被中止）",

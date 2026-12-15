@@ -196,7 +196,6 @@
  "HeaderVideos": "Mga Video",
  "Hide": "Itago",
  "Home": "Home",
- "HomeVideosPhotos": "Mga Videos at Larawan sa Home",
  "InterlacedVideoNotSupported": "Hindi suportado ang interlaced na video",
  "ItemCount": "{0} mga item",
  "KnownProxiesHelp": "Comma separated list ng mga IP address o hostname ng mga kilalang proxy na ginagamit kapag kumokonekta sa iyong Jellyfin instance. Ito ay kinakailangan upang magamit nang wasto ang 'X-Forwarded-For' header. Nangangailangan ng reboot pagkatapos i-save.",

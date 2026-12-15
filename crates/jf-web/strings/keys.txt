@@ -204,7 +204,6 @@ HeaderVideoQuality
 HeaderVideos
 Hide
 Home
-HomeVideosPhotos
 Illustrator
 Inker
 InterlacedVideoNotSupported
@@ -630,3 +629,4 @@ AllowEmbeddedSubtitlesAllowAllOption
 AllowEmbeddedSubtitlesAllowTextOption
 AllowEmbeddedSubtitlesAllowImageOption
 AllowEmbeddedSubtitlesAllowNoneOption
+RsBooksNotKept

@@ -804,6 +804,11 @@ keeps that field.
 ## Item lists (`GET /Items`, `GET /Users/{userId}/Items`)
 
 `ItemsController.GetItems`, ported in `jf_api::items_routes` (P8.1c):
+- No books or photos are kept (ADR 0068): `Book`, `AudioBook`, `Photo`
+  and `PhotoAlbum` queries (by type or by the `Book`/`Photo` media
+  types, here and in resume rows) answer empty lists, never errors. A
+  books library made by another client or the importer stays empty;
+  `EnablePhotos` is stored and ignored.
 - User: `userId` (or the route's), else the caller; another user needs
   an administrator or API key (`SecurityException` 403); an unknown user
   404; no user and no API key → 400 `"userId is required"`. An API key

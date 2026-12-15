@@ -2101,7 +2101,7 @@ answers for clients.
       what no NFO gave, with `EnableEmbeddedTitles`,
       `EnableEmbeddedExtrasTitles` and `EnableEmbeddedEpisodeInfos`,
       offered with `AllowEmbeddedSubtitles` on jf-web's library page.
-- P23.2 Books and photos dropped (ADR 0068): jf-web stops offering
+- P23.2 (done) Books and photos dropped (ADR 0068): jf-web stops offering
   books libraries and labels home video libraries "Videos"; a books
   library made elsewhere stays, empty, with a note on the libraries
   page; `Book`, `AudioBook`, `Photo` and `PhotoAlbum` queries answer

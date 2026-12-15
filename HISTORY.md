@@ -6947,3 +6947,16 @@ the letter bar took three lines (one scrolling row now).
 - jf-web's library page offers the three switches and
   `AllowEmbeddedSubtitles` for movie and show libraries (jellyfin-web's
   strings).
+
+## P23.2: books and photos dropped (ADR 0068)
+
+- jf-import leaves `Book`, `AudioBook`, `Photo` and `PhotoAlbum` items
+  out with a note per kind; a left-out photo album's place in links
+  goes to its parent (Jellyfin keeps home videos in albums), as a
+  library media folder's goes to its library (`item_rows::stand_ins`).
+- jf-web's add form (dashboard and wizard) offers no books libraries
+  and labels home video libraries "Videos" (`HeaderVideos`); a books
+  library made elsewhere shows a note that it stays empty
+  (`RsBooksNotKept`).
+- Tests: book and photo queries answer empty lists (`/Items` by type
+  and media type, resume rows); the importer leaves them out.

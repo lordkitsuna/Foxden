@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 use std::path::Path;
+use std::path::PathBuf;
 
 use jf_core::Item;
 use jf_core::ItemId;
@@ -18,6 +19,7 @@ use jf_import::JellyfinImport;
 use jf_import::JellyfinSource;
 use jf_import::PathMapping;
 use jf_import::SourceOptions;
+use rusqlite::Connection;
 use sqlx::PgPool;
 use uuid::Uuid;
 use uuid::uuid;
@@ -32,8 +34,12 @@ const SEASON_1: Uuid = uuid!("C9A59F98-6867-C58E-AE2F-0DBA8FFB712F");
 const EPISODE_1: Uuid = uuid!("10831EE4-3B88-4ED1-0308-EB2417A278F1");
 
 fn source() -> JellyfinSource {
+    source_at(common::program_data())
+}
+
+fn source_at(program_data: PathBuf) -> JellyfinSource {
     JellyfinSource::open(&SourceOptions {
-        program_data: common::program_data(),
+        program_data,
         config_dir: None,
         mappings: vec![PathMapping {
             from: "/media".to_owned(),
@@ -249,4 +255,79 @@ async fn moved_media_takes_the_ids_a_scan_gives(pool: PgPool) {
     let moved = import.moved_ids();
     assert_eq!(moved.get(&ItemId::from_uuid(HEAT)), Some(&heat.id));
     assert!(!moved.contains_key(&ItemId::from_uuid(MOVIES)));
+}
+
+#[test]
+fn books_and_photos_are_left_out() {
+    let installation = tempfile::tempdir().expect("a folder");
+    let program_data = common::copy_program_data(installation.path());
+    let connection = Connection::open(program_data.join("data/jellyfin.db")).expect("opens");
+    // An album in the movies' media folder holding a photo and Big Buck
+    // Bunny (Jellyfin's home videos keep videos in albums), and a book.
+    let media_folder = "BA9C5CAD-4CCD-8753-66BF-54FD50E04928";
+    let album = "0A1B0000-0000-0000-0000-000000000001";
+    let rows = [
+        (album, "PhotoAlbum", media_folder, 1),
+        ("0A1B0000-0000-0000-0000-000000000002", "Photo", album, 0),
+        (
+            "0A1B0000-0000-0000-0000-000000000003",
+            "Book",
+            media_folder,
+            0,
+        ),
+    ];
+    for (id, kind, parent, is_folder) in rows {
+        connection
+            .execute(
+                "INSERT INTO BaseItems (Id, Type, ParentId, TopParentId, IsFolder, IsInMixedFolder,
+                                        IsLocked, IsMovie, IsRepeat, IsSeries, IsVirtualItem)
+                 VALUES (?1, ?2, ?3, ?4, ?5, 0, 0, 0, 0, 0, 0)",
+                (
+                    id,
+                    format!("MediaBrowser.Controller.Entities.{kind}"),
+                    parent,
+                    media_folder,
+                    is_folder,
+                ),
+            )
+            .expect("adds an item");
+    }
+    connection
+        .execute(
+            "UPDATE BaseItems SET ParentId = ?1 WHERE Id = ?2",
+            [album, &BIG_BUCK_BUNNY.to_string().to_uppercase()],
+        )
+        .expect("moves a movie into the album");
+    drop(connection);
+    let folder = tempfile::tempdir().expect("a folder");
+    let config_dir = folder.path().join("config");
+    let target = ImportTarget {
+        data_dir: folder.path(),
+        config_dir: &config_dir,
+    };
+    let import = JellyfinImport::read(&source_at(program_data), &target).expect("reads");
+    let left_out = [ItemKind::Book, ItemKind::Photo, ItemKind::PhotoAlbum];
+    assert!(
+        import
+            .items()
+            .iter()
+            .all(|item| !left_out.contains(&item.kind))
+    );
+    assert_eq!(
+        import.notes().len(),
+        3,
+        "one note per kind: {:?}",
+        import.notes()
+    );
+    let bunny = common::ours(&import, BIG_BUCK_BUNNY);
+    let bunny = import
+        .items()
+        .iter()
+        .find(|item| item.id == bunny)
+        .expect("imported");
+    assert_eq!(
+        bunny.links.parent_id,
+        Some(common::ours(&import, MOVIES)),
+        "the album's place goes to its parent's library"
+    );
 }
