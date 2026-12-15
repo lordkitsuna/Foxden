@@ -2143,8 +2143,10 @@ answers for clients.
   - P23.4f (done) Playlist files (`.m3u`, `.m3u8`) in music libraries as
     playlists, read-only, entries matched by path.
 - P23.5 jf-web: the editors the server already backs.
-  - P23.5a Metadata editor (fields, locks, people, genres, studios,
-    tags, provider ids), split if it grows past one session.
+  - P23.5a Metadata editor, split:
+    - P23.5a1 (done) The fields (genres, studios, tags, dates,
+      ratings, numbers, display order), locks and external ids.
+    - P23.5a2 People: add, edit, remove and reorder credits.
   - P23.5b Image editor: list, upload, delete, backdrop order.
   - P23.5c Subtitles: upload and delete (no search: no provider).
   - P23.5d Lyrics editor: upload, delete, and LRCLIB search, preview

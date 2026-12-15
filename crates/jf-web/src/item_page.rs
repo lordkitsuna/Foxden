@@ -82,6 +82,9 @@ pub async fn show(
     if let Some(queue) = music_queue {
         actions = actions.with_music_queue(queue);
     }
+    if shell.is_administrator {
+        actions = actions.with_editor();
+    }
     let rows = item_details::detail_rows(&item, sections.tv.credits.as_ref());
     let people = People::from_item(&item);
     let ItemSections {

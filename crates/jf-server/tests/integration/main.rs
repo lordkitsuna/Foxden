@@ -11,6 +11,7 @@ mod library_structure_routes;
 #[cfg(unix)]
 mod listeners;
 mod localization_routes;
+mod metadata_editor_pages;
 mod oidc_sign_in_pages;
 mod quick_connect;
 mod quick_connect_pages;

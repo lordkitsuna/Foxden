@@ -31,6 +31,8 @@ pub struct ActionState {
     together: bool,
     /// "Listen together" is offered: music the page plays.
     listen: bool,
+    /// "Edit metadata" is offered (administrators).
+    edit: bool,
 }
 
 /// Where the play button starts.
@@ -61,9 +63,17 @@ impl ActionState {
             favorite: data.map(|data| data.is_favorite),
             music_queue: None,
             listen: false,
+            edit: false,
             together: (has_player && item.media_type == MediaType::Video)
                 || matches!(item.r#type, BaseItemKind::Series | BaseItemKind::Season),
         }
+    }
+
+    /// The same, offering the metadata editor.
+    #[must_use]
+    pub fn with_editor(mut self) -> Self {
+        self.edit = true;
+        self
     }
 
     /// The same, playing `queue` (JSON entries) in the music player.
@@ -183,7 +193,15 @@ pub fn ItemActions(state: ActionState) -> impl IntoView {
             </div>
         }
     });
-    view! { <div class="actions">{play} {music_play} {together} {group_queue} {music_menu} {played} {favorite}</div> }
+    let editor = state.edit.then(|| {
+        let title = text.get("EditMetadata");
+        view! {
+            <a class="round-button" href=format!("web/item/{}/edit", state.id) title=title aria-label=title>
+                <Icon name=IconName::Edit/>
+            </a>
+        }
+    });
+    view! { <div class="actions">{play} {music_play} {together} {group_queue} {music_menu} {played} {favorite} {editor}</div> }
 }
 
 /// A round toggle that posts the opposite of `on` to `action`, then

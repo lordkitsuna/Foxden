@@ -38,6 +38,7 @@ use crate::library_manage_page;
 use crate::library_page;
 use crate::login_page;
 use crate::logs_page;
+use crate::metadata_editor_page;
 use crate::oidc_sign_in_page;
 use crate::page_error::NeedsSignIn;
 use crate::page_etag;
@@ -481,6 +482,10 @@ fn user_data_routes() -> Router<WebState> {
         .route(
             &format!("{ROOT}/item/{{id}}/hidden"),
             routing::post(user_data_change::set_hidden),
+        )
+        .route(
+            &format!("{ROOT}/item/{{id}}/edit"),
+            routing::get(metadata_editor_page::show).post(metadata_editor_page::save),
         )
 }
 

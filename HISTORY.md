@@ -7076,3 +7076,20 @@ the letter bar took three lines (one scrolling row now).
   pictures, so it is redrawn only when they change; old files are
   deleted. jf-api `folder_image_refresh::queue` runs it in the
   background after playlist and collection edits.
+
+## P23.5a1: the metadata editor's fields
+
+- jf-web `metadata_editor_page` at `/web/item/{id}/edit` (and an edit
+  button among the item page's actions), for administrators: the item
+  as `GET /Items/{id}` answers it, kept as JSON so that fields the page
+  does not show go back unchanged, posted whole to `POST /Items/{id}`.
+  Which fields show and their labels follow jellyfin-web's
+  `metadataEditor` per item type; ratings, languages, countries and
+  external ids come from `GET /Items/{id}/MetadataEditor`. Lists are
+  edited one entry per line; locked fields are the unticked boxes.
+  Not offered: air days and times, the 3D format, TV channel fields;
+  people follow in P23.5a2.
+- jf-web `config_form` gains field kinds for the editor: a paragraph,
+  lines (strings or `{"Name"}` objects, keeping the stored object of a
+  name), optional numbers and decimals (empty is null) and dates (a day
+  input that keeps the stored time when the day is unchanged).

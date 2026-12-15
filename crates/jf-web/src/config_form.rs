@@ -4,6 +4,7 @@
 //! are sent back unchanged. Each field names its JSON key and how it is
 //! edited, with jellyfin-web's label and help strings.
 
+use chrono::NaiveDate;
 use leptos::prelude::*;
 use serde_json::Value;
 
@@ -23,6 +24,21 @@ pub enum FieldKind {
     Flag,
     /// Values separated by commas, stored as a list of strings.
     List,
+    /// Text over several lines.
+    Paragraph,
+    /// One value per line, stored as a list of strings.
+    Lines,
+    /// One name per line, stored as a list of `{"Name": ...}` objects
+    /// (the DTOs' name and id pairs; ids of names kept are kept).
+    NamedLines,
+    /// A whole number; empty stores none.
+    OptionalNumber,
+    /// A number with decimals; empty stores none.
+    OptionalDecimal,
+    /// A day, stored as an ISO 8601 date and time: the stored time is
+    /// kept while the day is the same, midnight UTC otherwise; empty
+    /// stores none (jellyfin-web's `getDateValue`).
+    Date,
     /// A password: shown empty, changed only when one is typed.
     Secret,
     /// A bit rate shown in Mbit/s, stored in bit/s (0 or empty: none).
@@ -159,10 +175,30 @@ fn render_field(field: ConfigField, stored: Option<&Value>, text: Translations) 
             checkboxes_field(key, label, choices, stored, Ticked::Unlisted, help)
         }
         FieldKind::Choice(choices) => choice_field(key, label, choices, stored, help),
+        FieldKind::Paragraph | FieldKind::Lines | FieldKind::NamedLines => {
+            let value = match field.kind {
+                FieldKind::Lines => stored.map(lines_value).unwrap_or_default(),
+                FieldKind::NamedLines => stored.map(named_lines_value).unwrap_or_default(),
+                _ => stored.map(display_value).unwrap_or_default(),
+            };
+            view! {
+                <label class="settings-field">
+                    {label}
+                    <textarea class="text-field" name=key rows="4">{value}</textarea>
+                    {help}
+                </label>
+            }
+            .into_any()
+        }
         kind => {
             let (input_type, value) = match kind {
-                FieldKind::Number => ("number", stored.map(display_value).unwrap_or_default()),
-                FieldKind::Decimal => ("text", stored.map(display_value).unwrap_or_default()),
+                FieldKind::Number | FieldKind::OptionalNumber => {
+                    ("number", stored.map(display_value).unwrap_or_default())
+                }
+                FieldKind::Decimal | FieldKind::OptionalDecimal => {
+                    ("text", stored.map(display_value).unwrap_or_default())
+                }
+                FieldKind::Date => ("date", stored.map(day_value).unwrap_or_default()),
                 FieldKind::Megabits => ("number", stored.map(megabits_value).unwrap_or_default()),
                 FieldKind::Secret => ("password", String::new()),
                 FieldKind::List => ("text", stored.map(list_value).unwrap_or_default()),
@@ -275,6 +311,109 @@ fn list_value(value: &Value) -> String {
         .unwrap_or_default()
 }
 
+/// A stored list, one value per line.
+fn lines_value(value: &Value) -> String {
+    value
+        .as_array()
+        .map(|items| {
+            items
+                .iter()
+                .map(display_value)
+                .collect::<Vec<String>>()
+                .join("\n")
+        })
+        .unwrap_or_default()
+}
+
+/// A stored list of name and id pairs, one name per line.
+fn named_lines_value(value: &Value) -> String {
+    value
+        .as_array()
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(|item| item.get("Name").and_then(Value::as_str))
+                .collect::<Vec<&str>>()
+                .join("\n")
+        })
+        .unwrap_or_default()
+}
+
+/// The day of a stored date and time (`YYYY-MM-DD`).
+fn day_value(value: &Value) -> String {
+    value
+        .as_str()
+        .and_then(|text| text.get(..10))
+        .unwrap_or_default()
+        .to_owned()
+}
+
+/// The non-empty lines of a posted text, trimmed.
+fn posted_lines(text: &str) -> impl Iterator<Item = &str> {
+    text.lines().map(str::trim).filter(|line| !line.is_empty())
+}
+
+/// Posted names as name and id pairs, keeping the stored pair of a
+/// name.
+fn posted_names(stored: Option<&Value>, text: &str) -> Value {
+    let kept: Vec<&Value> = stored
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .collect();
+    let mut named = Vec::new();
+    for name in posted_lines(text) {
+        let known = kept
+            .iter()
+            .find(|item| item.get("Name").and_then(Value::as_str) == Some(name));
+        named.push(known.map_or_else(
+            || serde_json::json!({ "Name": name }),
+            |item| (*item).clone(),
+        ));
+    }
+    Value::Array(named)
+}
+
+/// A posted whole number, none when empty, `None` when not a number.
+fn posted_number(text: &str) -> Option<Value> {
+    let text = text.trim();
+    if text.is_empty() {
+        return Some(Value::Null);
+    }
+    text.parse::<i64>().ok().map(Value::from)
+}
+
+/// A posted number with decimals, none when empty, `None` when not a
+/// finite number.
+fn posted_decimal(text: &str) -> Option<Value> {
+    let text = text.trim();
+    if text.is_empty() {
+        return Some(Value::Null);
+    }
+    text.parse::<f64>()
+        .ok()
+        .filter(|number| number.is_finite())
+        .map(Value::from)
+}
+
+/// A posted day as a stored date and time.
+fn posted_day(stored: Option<&Value>, text: &str) -> Option<Value> {
+    let day = text.trim();
+    if day.is_empty() {
+        return Some(Value::Null);
+    }
+    if NaiveDate::parse_from_str(day, "%Y-%m-%d").is_err() {
+        return None;
+    }
+    if let Some(stored) = stored
+        .and_then(Value::as_str)
+        .filter(|stored| stored.starts_with(day))
+    {
+        return Some(Value::String(stored.to_owned()));
+    }
+    Some(Value::String(format!("{day}T00:00:00.0000000Z")))
+}
+
 /// Writes the posted `form` into `config` for `sections`' fields.
 pub fn apply(sections: &[ConfigSection], config: &mut Value, form: &PostedForm) {
     let Some(object) = config.as_object_mut() else {
@@ -298,6 +437,18 @@ pub fn apply(sections: &[ConfigSection], config: &mut Value, form: &PostedForm) 
                     .collect();
                 Value::Array(items)
             }),
+            FieldKind::Paragraph => posted.map(|text| Value::String(text.trim().to_owned())),
+            FieldKind::Lines => posted.map(|text| {
+                Value::Array(
+                    posted_lines(text)
+                        .map(|line| Value::String(line.to_owned()))
+                        .collect(),
+                )
+            }),
+            FieldKind::NamedLines => posted.map(|text| posted_names(stored, text)),
+            FieldKind::OptionalNumber => posted.and_then(posted_number),
+            FieldKind::OptionalDecimal => posted.and_then(posted_decimal),
+            FieldKind::Date => posted.and_then(|text| posted_day(stored, text)),
             FieldKind::Secret => posted
                 .filter(|text| !text.is_empty())
                 .map(|text| Value::String(text.to_owned())),
@@ -495,5 +646,38 @@ mod tests {
     fn lists_show_comma_separated() {
         assert_eq!(list_value(&serde_json::json!(["a", "b"])), "a, b");
         assert_eq!(display_value(&serde_json::json!(8096)), "8096");
+    }
+
+    #[test]
+    fn days_keep_their_stored_time_and_empty_ones_clear() {
+        let stored = Value::from("2020-01-02T13:14:15.0000000Z");
+        assert_eq!(
+            posted_day(Some(&stored), "2020-01-02"),
+            Some(stored.clone())
+        );
+        assert_eq!(
+            posted_day(Some(&stored), "2021-03-04"),
+            Some(Value::from("2021-03-04T00:00:00.0000000Z"))
+        );
+        assert_eq!(posted_day(Some(&stored), " "), Some(Value::Null));
+        assert_eq!(posted_day(Some(&stored), "2021-13-40"), None, "kept");
+    }
+
+    #[test]
+    fn names_keep_their_stored_ids() {
+        let stored = serde_json::json!([{"Name": "Warner", "Id": "1"}]);
+        assert_eq!(
+            posted_names(Some(&stored), "Warner\r\n\r\n  Legendary \n"),
+            serde_json::json!([{"Name": "Warner", "Id": "1"}, {"Name": "Legendary"}])
+        );
+    }
+
+    #[test]
+    fn optional_numbers_clear_when_empty() {
+        assert_eq!(posted_number(""), Some(Value::Null));
+        assert_eq!(posted_number(" 7 "), Some(Value::from(7)));
+        assert_eq!(posted_number("seven"), None);
+        assert_eq!(posted_decimal("8.5"), Some(Value::from(8.5)));
+        assert_eq!(posted_decimal("NaN"), None);
     }
 }

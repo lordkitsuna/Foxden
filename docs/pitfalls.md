@@ -896,6 +896,12 @@ SQL were never affected.
   `FFmpeg:probesize` (1G), Jellyfin's startup-configuration defaults;
   disc folders (`VideoType` DVD/Blu-ray concat inputs) are not built yet.
 - Not yet: 3D frame packing scale filters.
+- Flaky under load (seen 2026-12-15): jf-api's
+  `playback_report_routes::playback_moves_on_between_reports` (the
+  paused position read after a fixed 1.3 s sleep) and
+  `rustpiped_sync::opened_videos_show_their_detail` (the opened video's
+  detail not yet fetched) failed once in the full checks; both pass
+  alone.
 - Flaky under load (seen 2026-12-09): jf-api's
   `progressive_transcodes::adaptive_presets_start_slower_and_learn`
   waits 5 s for the encoder speed to be learned and failed once while

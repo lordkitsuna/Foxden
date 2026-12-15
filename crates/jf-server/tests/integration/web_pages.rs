@@ -42,7 +42,7 @@ pub(crate) struct Fixture {
     /// The server's SyncPlay groups, for tests to look into.
     pub(crate) sync_play: Arc<SyncPlayHub>,
     movies: ItemId,
-    heat: ItemId,
+    pub(crate) heat: ItemId,
     _dirs: TempDir,
 }
 
@@ -217,7 +217,7 @@ pub(crate) fn location(response: &Response) -> &str {
 }
 
 /// The `name=value` parts of the response's `Set-Cookie` headers.
-fn cookies(response: &Response, path: &str) -> Vec<String> {
+pub(crate) fn cookies(response: &Response, path: &str) -> Vec<String> {
     response
         .headers()
         .get_all(header::SET_COOKIE)

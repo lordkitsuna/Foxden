@@ -1,4 +1,5 @@
 {
+ "Absolute": "Absolu",
  "Actor": "Aktè",
  "Add": "Ajoute",
  "AddToFavorites": "Renmen",
@@ -16,6 +17,7 @@
  "Author": "Otè",
  "Authorize": "Otorize",
  "BirthDateValue": "Fet: {0}",
+ "BirthLocation": "Kote li Fet",
  "Books": "Liv",
  "ButtonAddMediaLibrary": "Ajoute Medya Libreri",
  "ButtonAddScheduledTaskTrigger": "Ajoute Gachèt",
