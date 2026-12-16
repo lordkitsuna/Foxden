@@ -20,6 +20,10 @@ use crate::sync_play_bar::SyncPlayTarget;
 
 /// The shell's data.
 #[derive(Debug, Clone)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "the user policy's independent flags, each read by name"
+)]
 pub struct ShellData {
     pub user_name: String,
     /// The user's id (32 hex digits), for settings kept per user in the
@@ -36,6 +40,9 @@ pub struct ShellData {
     /// Whether the user may make and fill collections
     /// (`EnableCollectionManagement`).
     pub manages_collections: bool,
+    /// Whether the user may delete anywhere or in some libraries
+    /// (`EnableContentDeletion`, `EnableContentDeletionFromFolders`).
+    pub deletes_content: bool,
     /// The user's spoiler protection (ADR 0039).
     pub spoilers: SpoilerProtection,
     /// Where the page belongs, highlighted in the drawer.
@@ -92,6 +99,13 @@ impl ShellData {
             .policy
             .as_ref()
             .is_some_and(|policy| policy.enable_collection_management);
+        let deletes_content = user.policy.as_ref().is_some_and(|policy| {
+            policy.enable_content_deletion
+                || policy
+                    .enable_content_deletion_from_folders
+                    .as_ref()
+                    .is_some_and(|folders| !folders.is_empty())
+        });
         // A SyncPlay group may play tracks (P21.6).
         let wants_music = caller.has_music_queue() || caller.sync_play_group().is_some();
         let music = wants_music
@@ -110,6 +124,7 @@ impl ShellData {
             is_administrator,
             manages_subtitles,
             manages_collections,
+            deletes_content,
             spoilers,
             section: Section::Home,
         })
@@ -139,6 +154,7 @@ impl ShellData {
             is_administrator: false,
             manages_subtitles: false,
             manages_collections: false,
+            deletes_content: false,
             spoilers: SpoilerProtection::default(),
             section: Section::Other,
             music,

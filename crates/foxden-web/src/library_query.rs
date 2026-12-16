@@ -129,7 +129,7 @@ impl LibraryQuery {
         };
         let mut path = format!(
             "{endpoint}?ParentId={parent}&SortBy={}{}&SortOrder={}&StartIndex={}&Limit={PAGE_SIZE}\
-             &Fields=PrimaryImageAspectRatio,DateCreated&ImageTypeLimit=1&EnableImageTypes=Primary,Backdrop,Thumb",
+             &Fields=PrimaryImageAspectRatio,DateCreated,CanDelete,CanDownload&ImageTypeLimit=1&EnableImageTypes=Primary,Backdrop,Thumb",
             self.sort.value,
             if self.sort.value == "SortName" {
                 ""

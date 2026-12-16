@@ -19,9 +19,9 @@ use crate::home_layout::HomeSection;
 use crate::shell_data::ShellData;
 
 /// Continue Watching, Listening or Reading, by media type.
-const RESUME: &str = "/UserItems/Resume?Limit=12&Fields=PrimaryImageAspectRatio&ImageTypeLimit=1\
+const RESUME: &str = "/UserItems/Resume?Limit=12&Fields=PrimaryImageAspectRatio,CanDelete,CanDownload&ImageTypeLimit=1\
                       &EnableImageTypes=Primary,Backdrop,Thumb&EnableTotalRecordCount=false&MediaTypes=";
-const NEXT_UP: &str = "/Shows/NextUp?Limit=24&Fields=PrimaryImageAspectRatio&ImageTypeLimit=1\
+const NEXT_UP: &str = "/Shows/NextUp?Limit=24&Fields=PrimaryImageAspectRatio,CanDelete,CanDownload&ImageTypeLimit=1\
                        &EnableImageTypes=Primary,Backdrop,Banner,Thumb&EnableTotalRecordCount=false\
                        &DisableFirstEpisode=false&EnableResumable=false";
 
@@ -134,7 +134,7 @@ fn latest_path(library: &BaseItemDto) -> String {
         16
     };
     format!(
-        "/Items/Latest?Limit={limit}&Fields=PrimaryImageAspectRatio&ImageTypeLimit=1\
+        "/Items/Latest?Limit={limit}&Fields=PrimaryImageAspectRatio,CanDelete,CanDownload&ImageTypeLimit=1\
          &EnableImageTypes=Primary,Backdrop,Thumb&ParentId={}",
         library.id
     )

@@ -232,6 +232,7 @@
   document.addEventListener("click", (event) => {
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     const link = event.target.closest("a[href]");
+    if (link?.hasAttribute("download")) link.closest(".menu:popover-open")?.hidePopover();
     if (!link || link.target || link.hasAttribute("download")) return;
     // A play button starts the page's player (without script it jumps
     // there): resuming, or from the beginning.
@@ -273,6 +274,8 @@
     const data = new URLSearchParams(new FormData(form, submitter));
     if (method === "get") {
       event.preventDefault();
+      // A menu in the shell (a card's) stays while the page is swapped.
+      form.closest(":popover-open")?.hidePopover();
       url.search = data.toString();
       go(url.href);
     } else if (form.hasAttribute("data-in-place") || form.dataset.part) {
@@ -348,7 +351,8 @@
 
   // A card's "⋯" button (`data-menu-id`) points the page's one item
   // menu at its item before the menu opens: the forms' actions and
-  // fields, the marks' labels, and the entries only videos have.
+  // fields, the links, the marks' labels, and only the entries the
+  // button offers (`data-menu-need="x"` needs `data-menu-x`).
   document.addEventListener("click", (event) => {
     const opener = event.target.closest?.("[data-menu-id]");
     const menu = opener && document.getElementById(opener.getAttribute("popovertarget"));
@@ -356,9 +360,14 @@
     const id = opener.dataset.menuId;
     const next = location.pathname.slice(base.pathname.length - 1) + location.search;
     const marks = { "data-menu-played": opener.dataset.menuPlayed, "data-menu-favorite": opener.dataset.menuFavorite };
+    for (const entry of menu.querySelectorAll("[data-menu-need]")) {
+      entry.hidden = !opener.hasAttribute(`data-menu-${entry.dataset.menuNeed}`);
+    }
+    for (const link of menu.querySelectorAll("[data-menu-href]")) {
+      link.setAttribute("href", link.dataset.menuHref.replace("{id}", id));
+    }
     for (const form of menu.querySelectorAll("form")) {
       if (form.dataset.menuAction) form.setAttribute("action", form.dataset.menuAction.replace("{id}", id));
-      form.hidden = form.hasAttribute("data-menu-video") && !opener.hasAttribute("data-menu-video");
       for (const field of form.querySelectorAll("[data-menu-field]")) {
         if (field.dataset.menuField === "id") field.value = id;
         if (field.dataset.menuField === "next") field.value = next;

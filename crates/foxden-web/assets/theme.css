@@ -77,6 +77,7 @@ leptos-island, leptos-children { display: contents; }
   padding: 9px 10px; border: 0; border-radius: 8px; background: none; cursor: pointer; text-align: left;
 }
 .menu-item:hover { background: var(--bg-hover); }
+.menu [hidden] { display: none; }
 
 /* Library drawer: a popover on narrow screens, a sidebar on wide ones. */
 .drawer {

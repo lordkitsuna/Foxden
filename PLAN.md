@@ -2178,8 +2178,8 @@ answers for clients.
       and lyrics editors, refresh metadata; the music and SyncPlay
       queue entries move into it) and the pages it leads to
       (`/web/delete`, `/web/refresh`, `/web/item/{id}/download`).
-    - P23.5f2 The cards' menu and the selection bar offer the same
-      (add to collection or playlist, delete, refresh; download on
+    - P23.5f2 (done) The cards' menu and the selection bar offer the
+      same (add to collection or playlist, delete, refresh; download on
       cards).
   - P23.5g The user's own profile (image, password) and the forgot
     password pages.

@@ -99,7 +99,7 @@ pub async fn load(
         BaseItemKind::Studio => format!("StudioIds={id}"),
         BaseItemKind::BoxSet => {
             let path = format!(
-                "/Items?ParentId={id}&Fields=ItemCounts,PrimaryImageAspectRatio,CanDelete,MediaSourceCount"
+                "/Items?ParentId={id}&Fields=ItemCounts,PrimaryImageAspectRatio,CanDelete,CanDownload,MediaSourceCount"
             );
             let children = api.get::<BaseItemDtoQueryResult>(caller, &path).await?;
             return Ok(collection_groups(children.items));
@@ -109,7 +109,7 @@ pub async fn load(
     let artists = async {
         if item.r#type == BaseItemKind::MusicGenre {
             let path = format!(
-                "/Artists/AlbumArtists?{filter}&Limit=8&SortBy=SortName&Fields=PrimaryImageAspectRatio"
+                "/Artists/AlbumArtists?{filter}&Limit=8&SortBy=SortName&Fields=PrimaryImageAspectRatio,CanDelete,CanDownload"
             );
             api.get::<BaseItemDtoQueryResult>(caller, &path)
                 .await
@@ -120,7 +120,7 @@ pub async fn load(
     };
     let calls = SECTIONS.iter().map(|section| {
         let path = format!(
-            "/Items?Recursive=true&IncludeItemTypes={}&{filter}&{}&Fields=ParentId,PrimaryImageAspectRatio&CollapseBoxSetItems=false",
+            "/Items?Recursive=true&IncludeItemTypes={}&{filter}&{}&Fields=ParentId,PrimaryImageAspectRatio,CanDelete,CanDownload&CollapseBoxSetItems=false",
             section.kind.as_str(),
             section.query
         );

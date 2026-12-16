@@ -115,12 +115,12 @@ fn delete_label(kind: BaseItemKind) -> &'static str {
 }
 
 /// A live TV channel or programme (no files, no metadata to refresh).
-fn is_live(item: &BaseItemDto) -> bool {
+pub fn is_live(item: &BaseItemDto) -> bool {
     matches!(item.r#type, BaseItemKind::TvChannel | BaseItemKind::Program)
 }
 
 /// jellyfin-web's `supportsAddingToCollection`.
-fn supports_collections(item: &BaseItemDto) -> bool {
+pub fn supports_collections(item: &BaseItemDto) -> bool {
     let refused = matches!(
         item.r#type,
         BaseItemKind::Genre
@@ -135,7 +135,7 @@ fn supports_collections(item: &BaseItemDto) -> bool {
 }
 
 /// jellyfin-web's `supportsAddingToPlaylist`.
-fn supports_playlists(item: &BaseItemDto) -> bool {
+pub fn supports_playlists(item: &BaseItemDto) -> bool {
     if is_live(item) || item.media_type == MediaType::Photo || item.collection_type.is_some() {
         return false;
     }

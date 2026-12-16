@@ -1090,7 +1090,11 @@ the image, subtitle and lyrics editors, refresh metadata), its
 music and SyncPlay queue entries included; delete and refresh are
 pages of their own (`/web/delete`, `/web/refresh`, taking several
 `id`s), downloads go through `/web/item/{id}/download` to the API.
-Next is P23.5f2: the cards' menu and the selection bar offer the same.
+P23.5f2 gives the cards' shared menu and the library's selection bar
+the same entries (download on cards; the selection's delete by the
+user's deletion policy, the cards' by each item's `CanDelete`), so
+P23.5f is done. Next is P23.5g: the user's own profile (image,
+password) and the forgot password pages.
 Waiting: P20.7 (a client of ours
 polling full lists), P20.9c2 (a user wanting Shorts or upcoming
 videos shown).

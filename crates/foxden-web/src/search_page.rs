@@ -29,7 +29,7 @@ use crate::shell_data::ShellData;
 use crate::web_state::WebState;
 
 /// jellyfin-web's `QUERY_OPTIONS`.
-const OPTIONS: &str = "Fields=PrimaryImageAspectRatio,CanDelete,MediaSourceCount\
+const OPTIONS: &str = "Fields=PrimaryImageAspectRatio,CanDelete,CanDownload,MediaSourceCount\
                        &EnableTotalRecordCount=false&ImageTypeLimit=1";
 
 /// The item types searched outside a library (jellyfin-web's

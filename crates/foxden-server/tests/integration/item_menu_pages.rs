@@ -54,15 +54,15 @@ async fn the_menu_offers_what_the_user_may_do(pool: PgPool) {
         "{page}"
     );
     for absent in [
-        "web/add/collection?",
-        "web/delete?",
-        "web/refresh?",
-        "/download",
-        "data-copy-url",
-        "/subtitles\"",
-        "/images\"",
+        "web/add/collection?".to_owned(),
+        "web/delete?".to_owned(),
+        "web/refresh?".to_owned(),
+        format!("web/item/{heat}/download"),
+        "data-copy-url".to_owned(),
+        "/subtitles\"".to_owned(),
+        "/images\"".to_owned(),
     ] {
-        assert!(!page.contains(absent), "{absent}: {page}");
+        assert!(!page.contains(&absent), "{absent}: {page}");
     }
 
     allow(&pool, Permission::Download, true).await;
@@ -193,4 +193,73 @@ async fn downloads_go_on_to_the_api(pool: PgPool) {
         location.starts_with(&format!("/Items/{heat}/Download?api_key=")),
         "{location}"
     );
+}
+
+/// The page of Heat's library.
+async fn library_page(f: &web_pages::Fixture, cookie: &str, heat: &str) -> String {
+    let library = web_pages::api_json(f, cookie, &format!("/Items/{heat}")).await["ParentId"]
+        .as_str()
+        .expect("a parent")
+        .to_owned();
+    web_pages::page_text(f, cookie, &format!("/web/library/{library}")).await
+}
+
+#[foxden_test_database::test]
+async fn cards_and_the_selection_offer_the_same(pool: PgPool) {
+    let f = web_pages::fixture(pool.clone()).await;
+    let cookie = metadata_editor_pages::signed_in(&f, &pool, false).await;
+    let heat = f.heat.as_uuid().simple().to_string();
+    let page = library_page(&f, &cookie, &heat).await;
+    let card_button = page
+        .split(&format!("data-menu-id=\"{heat}\""))
+        .nth(1)
+        .and_then(|rest| rest.split('>').next())
+        .expect("Heat's menu button")
+        .to_owned();
+    for offered in [
+        "data-menu-playlist",
+        "data-menu-collection",
+        "data-menu-download",
+        "data-menu-refresh",
+    ] {
+        assert!(card_button.contains(offered), "{offered}: {card_button}");
+    }
+    assert!(
+        !card_button.contains("data-menu-delete"),
+        "CanDelete: {card_button}"
+    );
+    assert!(
+        page.contains("action=\"web/add/playlist\" data-menu-need=\"playlist\""),
+        "{page}"
+    );
+    assert!(
+        page.contains("data-menu-href=\"web/item/{id}/download\""),
+        "{page}"
+    );
+    assert!(page.contains("formaction=\"web/add/playlist\""), "{page}");
+    for absent in [
+        "action=\"web/add/collection\"",
+        "formaction=\"web/add/collection\"",
+        "formaction=\"web/delete\"",
+        "action=\"web/refresh\"",
+        "formaction=\"web/refresh\"",
+    ] {
+        assert!(!page.contains(absent), "{absent}: {page}");
+    }
+
+    allow(&pool, Permission::Delete, true).await;
+    allow(&pool, Permission::Collections, true).await;
+    let admin = metadata_editor_pages::signed_in(&f, &pool, true).await;
+    let page = library_page(&f, &admin, &heat).await;
+    assert!(page.contains("data-menu-delete"), "CanDelete: {page}");
+    for present in [
+        "action=\"web/add/collection\" data-menu-need=\"collection\"",
+        "action=\"web/delete\" data-menu-need=\"delete\"",
+        "action=\"web/refresh\" data-menu-need=\"refresh\"",
+        "formaction=\"web/add/collection\"",
+        "formaction=\"web/delete\"",
+        "formaction=\"web/refresh\"",
+    ] {
+        assert!(page.contains(present), "{present}: {page}");
+    }
 }

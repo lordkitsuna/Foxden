@@ -7272,3 +7272,24 @@ the letter bar took three lines (one scrolling row now).
   refreshes of the items it adds), so its counts depended on timing and
   it failed about two runs in three. It now counts only statements
   inside a span around the request, and fails if it counts none.
+
+## P23.5f2: the cards' menu and the selection bar
+
+- The cards' shared "⋯" menu adds jellyfin-web's card entries: add to
+  collection (collection managers) or playlist, download, delete and
+  refresh metadata (administrators), each a GET form or link the page
+  script points at the card's item. A card's button says what its item
+  offers (`data-menu-collection`, `-playlist`, `-download`, `-delete`,
+  `-refresh`), and the script shows only the entries whose
+  `data-menu-need` it names (the video entries use it too).
+- The library's selection bar adds "Add to collection", "Add to
+  playlist", "Delete" (users who may delete somewhere: `ShellData`
+  `deletes_content`) and "Refresh metadata", GET buttons opening those
+  pages with the selected ids (`formmethod`).
+- The card listings ask for `CanDelete` and `CanDownload`; the shell
+  provides `MenuRights` as context.
+- Checked in headless Chromium on a preview server: the card menu's
+  entries per item, the selection bar, the item page's menu, and the
+  delete and refresh pages; the card's Delete and the selection's Add
+  to playlist open their pages with the right ids and `next`.
+

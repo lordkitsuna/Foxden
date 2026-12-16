@@ -25,7 +25,7 @@ use crate::web_state::WebState;
 
 /// jellyfin-web's query options for every section.
 const OPTIONS: &str = "SortBy=SeriesSortName,SortName&SortOrder=Ascending&Filters=IsFavorite\
-                       &Recursive=true&Fields=PrimaryImageAspectRatio&CollapseBoxSetItems=false\
+                       &Recursive=true&Fields=PrimaryImageAspectRatio,CanDelete,CanDownload&CollapseBoxSetItems=false\
                        &ExcludeLocationTypes=Virtual&EnableTotalRecordCount=false&Limit=20";
 
 /// One section: its title, the item type asked for, wide cards or not.

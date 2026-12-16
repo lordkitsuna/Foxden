@@ -27,7 +27,8 @@ const SIMILAR_LIMIT: u32 = 12;
 /// How many top tracks an artist's page lists.
 const TOP_TRACKS: u32 = 5;
 /// The fields jellyfin-web asks for with an item's children.
-const CHILD_FIELDS: &str = "ItemCounts,PrimaryImageAspectRatio,CanDelete,MediaSourceCount";
+const CHILD_FIELDS: &str =
+    "ItemCounts,PrimaryImageAspectRatio,CanDelete,CanDownload,MediaSourceCount";
 
 /// The lists below one item's details.
 #[derive(Debug, Clone, Default)]
@@ -104,7 +105,9 @@ async fn load_tv(
     let id = item.id;
     match item.r#type {
         BaseItemKind::Series => {
-            let next_up = format!("/Shows/NextUp?SeriesId={id}&Fields=MediaSourceCount");
+            let next_up = format!(
+                "/Shows/NextUp?SeriesId={id}&Fields=MediaSourceCount,CanDelete,CanDownload"
+            );
             let seasons = format!("/Shows/{id}/Seasons?Fields={CHILD_FIELDS}");
             // Only what the credits need: no images or user data.
             let episodes = format!(
@@ -182,7 +185,7 @@ async fn load_music(
     let more_from_artists = format!(
         "/Items?IncludeItemTypes=MusicAlbum&Recursive=true&ExcludeItemIds={id}\
          &SortBy=PremiereDate,ProductionYear,SortName&SortOrder=Descending\
-         &Fields=PrimaryImageAspectRatio&AlbumArtistIds={}",
+         &Fields=PrimaryImageAspectRatio,CanDelete,CanDownload&AlbumArtistIds={}",
         artist_ids.join(",")
     );
     match item.r#type {
@@ -227,12 +230,12 @@ async fn artist_albums(
     let albums = format!(
         "/Items?IncludeItemTypes=MusicAlbum&Recursive=true&AlbumArtistIds={id}\
          &SortBy=PremiereDate,ProductionYear,SortName&SortOrder=Descending,Descending,Ascending\
-         &Fields=ParentId,PrimaryImageAspectRatio,ChildCount&Limit=100"
+         &Fields=ParentId,PrimaryImageAspectRatio,ChildCount,CanDelete,CanDownload&Limit=100"
     );
     let appears_on = format!(
         "/Items?IncludeItemTypes=MusicAlbum&Recursive=true&ContributingArtistIds={id}\
          &ExcludeItemIds={id}&SortBy=PremiereDate,ProductionYear,SortName&SortOrder=Descending\
-         &Fields=PrimaryImageAspectRatio"
+         &Fields=PrimaryImageAspectRatio,CanDelete,CanDownload"
     );
     let (albums, appears_on) =
         futures_util::join!(list(api, caller, &albums), list(api, caller, &appears_on));
