@@ -57,6 +57,7 @@ mod file_response;
 mod filters_routes;
 mod folder_image_refresh;
 mod folder_storage;
+mod folders_view;
 mod forgot_password_routes;
 pub mod foxden_openapi;
 mod frame_image_refresh;

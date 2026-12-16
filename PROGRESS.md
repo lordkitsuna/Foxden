@@ -1107,8 +1107,10 @@ dashboard's devices jellyfin-web's session cards (what plays and how,
 play/pause, stop, a message); the "play on" choice and remote control
 panel are dropped for now. P23.8 lists the smaller gaps the user chose,
 P23.8a-P23.8m. P23.8a dates the user data of removed media (database
-triggers) and `CleanupUserDataTask` deletes it after 90 days. Next is
-P23.8b: the Folders view.
+triggers) and `CleanupUserDataTask` deletes it after 90 days. P23.8b
+adds the Folders view (`foxden_api::folders_view`, made on request; as a
+parent it is the user root folder). Next is P23.8c: the audio
+normalization scan.
 Waiting: P20.7 (a client of ours
 polling full lists), P20.9c2 (a user wanting Shorts or upcoming
 videos shown).

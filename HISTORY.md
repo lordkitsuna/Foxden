@@ -7396,3 +7396,15 @@ fills). `CleanupUserDataTask` (`UserDataRepository::prune_detached`)
 deletes data dated over 90 days ago whose key is still unused, so data
 an item took back in the meantime stays. Jellyfin gives the task no
 trigger; ours runs daily, as the data otherwise stays for good.
+
+## P23.8b: the Folders view
+With `EnableFolderView` on, `/UserViews` lists a "Folders" view (in the
+server's language) for every user, with Jellyfin's id
+(`GetNamedView(name, folders, "")`: the hash of
+`<metadata>/views/folders_namedview_<name>`) and collection type
+`folders` (`foxden_api::folders_view`). Jellyfin stores it; here it is
+made on request like the playlists view: `item_list::visible_item_or_view`
+answers it, and `item_list::parent` reads it as the user root folder,
+so its children are the libraries the user may see and its descendants
+everything in them. The setting gets its page in P23.8l (library
+display); until then it is set through `/System/Configuration`.

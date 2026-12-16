@@ -2211,7 +2211,7 @@ answers for clients.
   - P23.8a (done) User data cleanup: removing an item's last use of a
     user data key dates the data; `CleanupUserDataTask` deletes it after
     90 days (daily, where Jellyfin has no trigger).
-  - P23.8b The Folders view (`EnableFolderView`).
+  - P23.8b (done) The Folders view (`EnableFolderView`).
   - P23.8c The audio normalization scan (EBU R128, `EnableLUFSScan`).
   - P23.8d foxden-web: the library filter dialog (genres, years,
     ratings, tags, HD/4K, features, series status).

@@ -23,6 +23,7 @@ use crate::RelatedItems;
 use crate::RequestAuth;
 use crate::UserDataBatch;
 use crate::dto_fields::FieldSettings;
+use crate::folders_view;
 use crate::item_dto;
 use crate::item_dto::DtoContext;
 use crate::playlists_view;
@@ -120,8 +121,9 @@ pub async fn item_or_root(
     Ok(state.database.items().query(&query).await?.items.pop())
 }
 
-/// `visible_item`, or `user`'s playlists view, which is never stored: for
-/// the routes that only read an item (the view takes no writes).
+/// `visible_item`, or `user`'s playlists view or the Folders view, which
+/// are never stored: for the routes that only read an item (views take
+/// no writes).
 ///
 /// # Errors
 /// A query fails.
@@ -132,6 +134,9 @@ pub async fn visible_item_or_view(
 ) -> Result<Option<Item>, ApiError> {
     if let Some(found) = visible_item(state, user, id).await? {
         return Ok(Some(found));
+    }
+    if folders_view::is_view(state, id) {
+        return folders_view::view(state).await;
     }
     let folder = playlists_view::folder_of(state, user.id, id).await?;
     Ok(folder.map(|folder| playlists_view::view(state, user.id, &folder)))
@@ -159,7 +164,8 @@ pub async fn visible_to_request_or_view(
 
 /// A `parentId`'s item: the stored item, else, for `user`, the playlists
 /// folder when the id is their playlists view (`UserView`'s
-/// `GetIdsForAncestorQuery`).
+/// `GetIdsForAncestorQuery`) and the user root folder when it is the
+/// Folders view.
 ///
 /// # Errors
 /// A query fails.
@@ -172,6 +178,7 @@ pub async fn parent(
         return Ok(Some(found));
     }
     match user {
+        Some(_) if folders_view::is_view(state, id) => root(state, ItemKind::UserRootFolder).await,
         Some(user) => playlists_view::folder_of(state, user.id, id).await,
         None => Ok(None),
     }
@@ -260,10 +267,16 @@ pub async fn item_dtos(
     } else {
         HashMap::new()
     };
-    // The only views made here are users' playlists views.
+    // The views made here: the Folders view and users' playlists views.
+    let folders = folders_view::view_id(state);
     for item in items {
         if item.kind == ItemKind::UserView {
-            collection_types.insert(item.id, CollectionType::Playlists);
+            let collection_type = if item.id == folders {
+                CollectionType::Folders
+            } else {
+                CollectionType::Playlists
+            };
+            collection_types.insert(item.id, collection_type);
         }
     }
     let related = RelatedItems::load(&state.database, items, options).await?;

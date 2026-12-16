@@ -34,6 +34,7 @@ use crate::DtoOptions;
 use crate::Negotiation;
 use crate::QueryParams;
 use crate::UserItemTarget;
+use crate::folders_view;
 use crate::item_list;
 use crate::playlist_routes;
 use crate::playlists_view;
@@ -91,6 +92,9 @@ async fn get_user_views(
     };
     let include_hidden = params.optional_bool("includeHidden")?.unwrap_or(false);
     let mut views = user_libraries(&state, &user).await?;
+    if let Some(folders) = folders_view::view(&state).await? {
+        views.push(folders);
+    }
     if !include_hidden {
         let hidden = guids(user.preference("MyMediaExcludes"));
         views.retain(|view| !hidden.contains(&view.id.as_uuid()));

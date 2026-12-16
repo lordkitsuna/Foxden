@@ -349,7 +349,7 @@ fn new_id(state: &AppState, kind: ItemKind, path: &str, case: PathCase) -> ItemI
 }
 
 /// A folder item made now, with its sort name and keys.
-fn folder_item(state: &AppState, id: ItemId, kind: ItemKind, path: &str, name: &str) -> Item {
+pub fn folder_item(state: &AppState, id: ItemId, kind: ItemKind, path: &str, name: &str) -> Item {
     let mut item = Item::new(id, kind, name);
     item.path = Some(path.to_owned());
     item.is_folder = true;

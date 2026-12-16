@@ -103,3 +103,48 @@ async fn grouping_options_list_movie_tv_and_mixed_libraries(pool: PgPool) {
     let (status, _) = common::get(&f, "key-token", "/UserViews/GroupingOptions").await;
     assert_eq!(status, StatusCode::NOT_FOUND, "no user");
 }
+
+fn set_folder_view(f: &Fixture, enabled: bool) {
+    let mut server = (*f.config.server()).clone();
+    server.enable_folder_view = enabled;
+    f.config.save_server(server).expect("saves");
+}
+
+#[foxden_test_database::test]
+async fn the_folders_view_lists_the_users_libraries(pool: PgPool) {
+    let f = common::fixture(pool).await;
+    let [admin, erin] = f.users;
+    set_folder_view(&f, true);
+    let all = views(&f, "admin-token", "/UserViews").await;
+    assert_eq!(common::names(&all), ["Folders", "Kids", "Movies"]);
+    let view = &all["Items"][0];
+    assert_eq!(
+        (&view["Type"], &view["CollectionType"]),
+        (&json!("UserView"), &json!("folders"))
+    );
+    let id = view["Id"].as_str().expect("an id").to_owned();
+    let item = format!("/Users/{admin}/Items/{id}");
+    let (status, body) = common::get(&f, "admin-token", &item).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body.contains("\"Name\":\"Folders\""), "{body}");
+    let children = |user: Uuid| format!("/Items?userId={user}&parentId={id}");
+    assert_eq!(
+        common::names(&views(&f, "admin-token", &children(admin)).await),
+        ["Kids", "Movies"]
+    );
+    assert_eq!(
+        common::names(&views(&f, "erin-token", &children(erin)).await),
+        ["Kids"],
+        "only the libraries the user may see"
+    );
+    set_folder_view(&f, false);
+    assert_eq!(
+        common::names(&views(&f, "admin-token", "/UserViews").await),
+        ["Kids", "Movies"]
+    );
+    assert_eq!(
+        common::get(&f, "admin-token", &item).await.0,
+        StatusCode::NOT_FOUND,
+        "gone when switched off"
+    );
+}
