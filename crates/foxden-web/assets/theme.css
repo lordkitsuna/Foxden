@@ -736,7 +736,7 @@ details.spoiler[open] > summary { margin-bottom: 6px; }
 .facts-list dd { margin: 0; overflow-wrap: anywhere; }
 .muted { color: var(--muted); }
 .session-playing { color: var(--accent); }
-.button.danger { background: #c0392b; }
+.button.danger { background: #c0392b; color: #fff; }
 .menu.confirm { max-width: 320px; padding: 14px; }
 .menu.confirm p { margin: 0 0 12px; }
 .menu.confirm form { display: flex; gap: 8px; }

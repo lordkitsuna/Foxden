@@ -7238,3 +7238,5 @@ the letter bar took three lines (one scrolling row now).
   images to design.
 - Checked on a running server with headless Chromium (wizard, home,
   library, item and dashboard pages).
+- Follow-up: the danger button keeps white text (5.4:1 on its red;
+  the dark button text reached only 3.5:1 there).
