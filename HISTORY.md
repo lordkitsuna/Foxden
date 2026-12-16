@@ -7313,3 +7313,17 @@ the letter bar took three lines (one scrolling row now).
   whose password is now the PIN, or says the PIN was wrong (a wrong or
   throttled PIN alike).
 
+## P23.6: trickplay on the seek bar, picture-in-picture
+
+- The item page gives the player the trickplay resolutions of the item's
+  own media source (`PlaybackTarget.trickplay`, `trickplay::TrickplaySheet`).
+  Over the seek bar, the moment under the pointer shows in a bubble:
+  its thumbnail (jellyfin-web's choice: the widest sheet at most a fifth
+  of the display width, else the narrowest; the same tile arithmetic),
+  its chapter's name and its time. The bubble is kept over the bar at
+  either end.
+- A picture-in-picture button by fullscreen, where the browser has the
+  API (not Firefox, which offers its own) and the video plays in the
+  page rather than a desktop app's mpv; called through `Reflect`, as
+  web-sys keeps PiP among its unstable APIs.
+

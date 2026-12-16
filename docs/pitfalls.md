@@ -1275,6 +1275,15 @@ SQL were never affected.
   be fetched by the page script: `navigation.js` leaves such links to
   the browser; a GET form there would fetch the whole file.
 
+- Picture-in-picture (`requestPictureInPicture`) and the document's
+  PiP fields are among web-sys's unstable APIs: the player calls them
+  through `Reflect`. The browser refuses the request without a user
+  gesture and before the video's metadata has loaded; in a scripted
+  headless check, start playback and click with
+  `Input.dispatchMouseEvent`, not `element.click()` from `evaluate`.
+- The trickplay bubble's thumbnail is a CSS background positioned in
+  pixels: don't let CSS scale `.seek-thumb` (e.g. `max-width`), or the
+  offsets point at the wrong tile.
 ## Native audio codecs (Phase 17)
 
 - The harness's reference is jellyfin-ffmpeg's decode of the same

@@ -775,3 +775,4 @@ HeaderPasswordReset
 LabelPasswordRecoveryPinCode
 MessagePasswordResetForUsers
 MessageInvalidForgotPasswordPin
+PictureInPicture

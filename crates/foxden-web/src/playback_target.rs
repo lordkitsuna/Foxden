@@ -31,6 +31,7 @@ use crate::settings_store::SettingsStore;
 use crate::spoiler_protection::SpoilerProtection;
 use crate::subtitles::SubtitleSize;
 use crate::translations::Translations;
+use crate::trickplay::TrickplaySheet;
 
 const TICKS_PER_SECOND: f64 = 10_000_000.0;
 
@@ -108,8 +109,25 @@ fn assemble(caller: &Caller, item: &BaseItemDto, token: &str, viewer: Viewer) ->
             name: chapter.name.clone().unwrap_or_default(),
         });
     }
+    let item_id = item.id.to_string();
+    let mut trickplay = Vec::new();
+    let resolutions = item
+        .trickplay
+        .as_ref()
+        .and_then(|sources| sources.get(&item_id));
+    for info in resolutions.into_iter().flat_map(|widths| widths.values()) {
+        let size = |value: i32| u32::try_from(value).unwrap_or_default();
+        trickplay.push(TrickplaySheet {
+            width: size(info.width),
+            height: size(info.height),
+            tile_width: size(info.tile_width),
+            tile_height: size(info.tile_height),
+            interval_ms: size(info.interval),
+        });
+    }
     PlaybackTarget {
-        item_id: item.id.to_string(),
+        trickplay,
+        item_id,
         title: item_name::display_name(item, ParentInfo::Include, text),
         api: BrowserApi::new(caller.authorization()),
         start_ticks: item
@@ -222,6 +240,7 @@ fn player_labels(text: &Translations) -> PlayerLabels {
         unmute: label("Unmute"),
         fullscreen: label("Fullscreen"),
         exit_fullscreen: label("ExitFullscreen"),
+        picture_in_picture: label("PictureInPicture"),
         audio: label("Audio"),
         subtitles: label("Subtitles"),
         off: label("Off"),

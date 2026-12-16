@@ -56,6 +56,7 @@ use crate::sync_play_follower::PlayerStep;
 use crate::sync_play_link;
 use crate::sync_play_link::GroupRequest;
 use crate::sync_play_link::PlayerHandle;
+use crate::trickplay::TrickplaySheet;
 use crate::up_next::UpNext;
 
 const TICKS_PER_SECOND: f64 = 10_000_000.0;
@@ -74,6 +75,9 @@ pub struct PlaybackTarget {
     /// The item's length in seconds, until the media says.
     pub run_time_seconds: f64,
     pub chapters: Vec<ChapterMark>,
+    /// The trickplay thumbnails' resolutions (of the item's own media
+    /// source, which the player plays).
+    pub trickplay: Vec<TrickplaySheet>,
     /// The browser's device id and token, for the stream addresses.
     pub device_id: String,
     pub api_key: String,
@@ -151,6 +155,7 @@ pub struct PlayerLabels {
     pub unmute: String,
     pub fullscreen: String,
     pub exit_fullscreen: String,
+    pub picture_in_picture: String,
     pub audio: String,
     pub subtitles: String,
     pub off: String,
@@ -900,6 +905,36 @@ impl Player {
         }
     }
 
+    /// Whether the browser can show the video in its own window
+    /// (`document.pictureInPictureEnabled`; not Firefox, whose own
+    /// button does it) and the video plays here (not in a desktop app's
+    /// mpv).
+    pub fn picture_in_picture_available(self) -> bool {
+        let enabled = web_sys::window()
+            .and_then(|window| window.document())
+            .and_then(|document| {
+                Reflect::get(&document, &JsValue::from_str("pictureInPictureEnabled")).ok()
+            })
+            .is_some_and(|enabled| enabled.is_truthy());
+        enabled && self.native.with_value(Option::is_none)
+    }
+
+    /// Moves the video into a picture-in-picture window, or back
+    /// (`requestPictureInPicture`, `exitPictureInPicture`; web-sys has
+    /// them only among its unstable APIs).
+    pub fn toggle_picture_in_picture(self) {
+        let Some(document) = web_sys::window().and_then(|window| window.document()) else {
+            return;
+        };
+        let current = Reflect::get(&document, &JsValue::from_str("pictureInPictureElement"))
+            .is_ok_and(|element| element.is_truthy());
+        if current {
+            call_method(&document, "exitPictureInPicture");
+        } else if let Some(video) = self.video.get_untracked() {
+            call_method(&video, "requestPictureInPicture");
+        }
+    }
+
     /// Shows the controls and hides them again after a while of playback.
     pub fn poke(self) {
         self.controls.set(true);
@@ -1075,6 +1110,15 @@ fn swaps_in_place(plan: &PlaybackPlan, subtitle: Option<i32>) -> bool {
         })
     };
     delivered_apart(subtitle) && delivered_apart(plan.subtitle_stream_index)
+}
+
+/// Calls `target`'s method `name` without arguments, leaving its promise
+/// (the browser refuses quietly, e.g. without a user gesture).
+fn call_method(target: &JsValue, name: &str) {
+    let method = Reflect::get(target, &JsValue::from_str(name));
+    if let Ok(method) = method.and_then(JsCast::dyn_into::<web_sys::js_sys::Function>) {
+        drop(method.call0(target));
+    }
 }
 
 /// Enables the file's audio track at `position` and disables the others

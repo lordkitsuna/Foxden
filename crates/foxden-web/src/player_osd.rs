@@ -1,14 +1,17 @@
 //! `PlayerOsd`: the player's on-screen controls (jellyfin-web's video
 //! OSD, our own look): a back button and the title on top; a seek bar
-//! with what is buffered and the chapters, elapsed and remaining time;
+//! with what is buffered and the chapters, elapsed and remaining time,
+//! and a bubble with the time, chapter and trickplay thumbnail under the
+//! pointer;
 //! play/pause, ten seconds back and on, volume, the subtitle, audio,
-//! speed and quality menus, the sleep timer (episodes with a next one; ADR 0038) and
-//! fullscreen below.
+//! speed and quality menus, the sleep timer (episodes with a next one; ADR 0038),
+//! picture-in-picture (where the browser offers it) and fullscreen below.
 
 use leptos::prelude::*;
 
 use crate::browser_settings;
 use crate::browser_settings::VIDEO_QUALITIES;
+use crate::player::ChapterMark;
 use crate::player::Menu;
 use crate::player::Player;
 use crate::player::StreamChoice;
@@ -16,6 +19,7 @@ use crate::player_keys::SPEEDS;
 use crate::sleep_timer;
 use crate::subtitles::OFFSET_STEP;
 use crate::subtitles::SubtitleSize;
+use crate::trickplay;
 
 /// The controls of `player`.
 #[component]
@@ -27,6 +31,10 @@ pub fn PlayerOsd(player: Player) -> impl IntoView {
             target.next.is_some(),
         )
     });
+    // Known in the browser only: the button appears once hydrated.
+    let picture_in_picture = RwSignal::new(false);
+    Effect::new(move || picture_in_picture.set(player.picture_in_picture_available()));
+    let pip_label = labels.picture_in_picture.clone();
     let sleep = has_next.then(|| {
         view! {
             <span class="osd-sleep" class:osd-active=move || player.sleep.remaining.get().is_some()>
@@ -53,6 +61,11 @@ pub fn PlayerOsd(player: Player) -> impl IntoView {
                    <MenuButton player=player menu=Menu::Speed title=labels.speed.clone() icon="speed"/>
                    <MenuButton player=player menu=Menu::Quality title=labels.quality.clone() icon="quality"/>
                    {sleep}
+                   {move || picture_in_picture.get().then(|| view! {
+                       <button class="osd-button" type="button" title=pip_label.clone() on:click=move |_| player.toggle_picture_in_picture()>
+                           <OsdIcon player=player name="picture-in-picture"/>
+                       </button>
+                   })}
                    <button class="osd-button" type="button" title=labels.fullscreen.clone() on:click=move |_| player.toggle_fullscreen()>
                        <OsdIcon player=player name="fullscreen"/>
                    </button>
@@ -124,7 +137,8 @@ fn OsdIcon(player: Player, #[prop(into)] name: Signal<&'static str>) -> impl Int
 }
 
 /// The seek bar: buffered ranges and chapter marks under a range input,
-/// elapsed time before it and remaining time after it.
+/// elapsed time before it and remaining time after it; above the pointer
+/// a bubble with the moment's time, chapter and trickplay thumbnail.
 #[component]
 fn SeekBar(player: Player) -> impl IntoView {
     let chapters = player.target.with_value(|target| target.chapters.clone());
@@ -132,17 +146,31 @@ fn SeekBar(player: Player) -> impl IntoView {
         let duration = player.duration.get().max(0.001);
         (seconds / duration * 100.0).clamp(0.0, 100.0)
     };
+    // The moment under the pointer, while it is over the bar.
+    let hover = RwSignal::new(None::<f64>);
+    let track = NodeRef::<leptos::html::Div>::new();
+    let pointed = move |event: leptos::ev::PointerEvent| {
+        let Some(track) = track.get_untracked() else {
+            return;
+        };
+        let rect = track.get_bounding_client_rect();
+        let fraction =
+            ((f64::from(event.client_x()) - rect.left()) / rect.width().max(1.0)).clamp(0.0, 1.0);
+        hover.set(Some(fraction * player.duration.get_untracked()));
+    };
+    let chapter_marks = chapters.clone();
     view! {
         <div class="seek">
             <span class="osd-time">{move || clock(player.position.get())}</span>
-            <div class="seek-track">
+            <div class="seek-track" node_ref=track on:pointermove=pointed on:pointerleave=move |_| hover.set(None)>
+                {move || hover.get().map(|seconds| view! { <SeekBubble player=player seconds=seconds chapters=chapters.clone() left=percent(seconds)/> })}
                 <div class="seek-rail">
                     {move || player.buffered.get().into_iter().map(|range| {
                         let (start, end) = (percent(range.start), percent(range.end));
                         view! { <span class="seek-buffered" style=format!("left:{start:.3}%;width:{:.3}%", end - start)></span> }
                     }).collect_view()}
                     <span class="seek-played" style=move || format!("width:{:.3}%", percent(player.position.get()))></span>
-                    {chapters.into_iter().filter(|chapter| chapter.start_seconds > 0.5).map(|chapter| {
+                    {chapter_marks.into_iter().filter(|chapter| chapter.start_seconds > 0.5).map(|chapter| {
                         let start = chapter.start_seconds;
                         view! { <span class="seek-chapter" title=chapter.name style=move || format!("left:{:.3}%", percent(start))></span> }
                     }).collect_view()}
@@ -153,6 +181,61 @@ fn SeekBar(player: Player) -> impl IntoView {
                     on:input=move |event| player.seek_to(event_target_value(&event).parse::<f64>().unwrap_or(0.0))/>
             </div>
             <span class="osd-time">{move || format!("-{}", clock((player.duration.get() - player.position.get()).max(0.0)))}</span>
+        </div>
+    }
+}
+
+/// The bubble over the seek bar at `left` percent: the thumbnail of
+/// `seconds` (the trickplay sheet about a fifth of the display wide, as
+/// jellyfin-web picks), its chapter's name and the time.
+#[component]
+fn SeekBubble(
+    player: Player,
+    seconds: f64,
+    chapters: Vec<ChapterMark>,
+    left: f64,
+) -> impl IntoView {
+    let (sheets, item_id, api_key) = player.target.with_value(|target| {
+        (
+            target.trickplay.clone(),
+            target.item_id.clone(),
+            target.api_key.clone(),
+        )
+    });
+    let max_width = web_sys::window().map_or(0.0, |window| {
+        let width = window
+            .inner_width()
+            .ok()
+            .and_then(|width| width.as_f64())
+            .unwrap_or(0.0);
+        width * window.device_pixel_ratio() * 0.2
+    });
+    let sheet = trickplay::choose(&sheets, max_width);
+    // Half the bubble's width, to keep it over the bar at either end.
+    let half = sheet.map_or(40, |sheet| sheet.width / 2 + 8);
+    let thumbnail = sheet.map(|sheet| {
+        let spot = sheet.spot(seconds);
+        let src = format!(
+            "Videos/{item_id}/Trickplay/{}/{}.jpg?ApiKey={api_key}&MediaSourceId={item_id}",
+            sheet.width, spot.image
+        );
+        let style = format!(
+            "width:{}px;height:{}px;background-image:url('{src}');background-position:-{}px -{}px",
+            sheet.width, sheet.height, spot.x, spot.y
+        );
+        view! { <div class="seek-thumb" style=style></div> }
+    });
+    let chapter = chapters
+        .into_iter()
+        .take_while(|chapter| chapter.start_seconds <= seconds)
+        .last()
+        .map(|chapter| chapter.name)
+        .filter(|name| !name.is_empty());
+    view! {
+        <div class="seek-bubble" style=format!("left:clamp({half}px, {left:.3}%, calc(100% - {half}px))")>
+            {thumbnail}
+            {chapter.map(|name| view! { <span class="seek-bubble-chapter">{name}</span> })}
+            <span class="seek-bubble-time">{clock(seconds)}</span>
         </div>
     }
 }

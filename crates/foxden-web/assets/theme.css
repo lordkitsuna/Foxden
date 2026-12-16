@@ -410,6 +410,14 @@ body:has(.player-frame.native-video.theatre) { visibility: hidden; }
 .seek-input::-moz-range-track { background: none; }
 .seek-input::-webkit-slider-thumb { appearance: none; width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 4px rgb(242 118 46 / 0.4); }
 .seek-input::-moz-range-thumb { width: 14px; height: 14px; border: 0; border-radius: 50%; background: #fff; }
+.seek-bubble {
+  position: absolute; bottom: calc(100% + 10px); transform: translateX(-50%); pointer-events: none; z-index: 2;
+  display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px;
+  background: rgb(18 14 11 / 0.92); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow);
+}
+.seek-thumb { border-radius: 6px; background-repeat: no-repeat; background-color: #000; }
+.seek-bubble-chapter { max-width: 240px; color: var(--muted); font-size: 0.8rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.seek-bubble-time { font-weight: 650; font-variant-numeric: tabular-nums; }
 .osd-menu { position: absolute; z-index: 5; right: 16px; bottom: 96px; min-width: 200px; max-height: 50%; overflow-y: auto; padding: 6px; border-radius: 12px; background: rgb(31 24 20 / 0.92); backdrop-filter: blur(12px); box-shadow: var(--shadow); }
 .osd-menu-item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 12px; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .osd-menu-item::before { content: ""; width: 8px; height: 8px; border-radius: 50%; }

@@ -2186,7 +2186,7 @@ answers for clients.
       delete; shown in the top bar) and password.
     - P23.5g2 (done) The forgot password pages: a PIN file for the user
       name, then the PIN.
-- P23.6 foxden-web player: trickplay thumbnails on the seek bar;
+- P23.6 (done) foxden-web player: trickplay thumbnails on the seek bar;
   picture-in-picture.
 - P23.7 Remote control.
   - P23.7a foxden-web as a controllable session: capabilities
