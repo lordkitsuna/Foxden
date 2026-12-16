@@ -261,6 +261,15 @@ async fn sign_in_browse_and_sign_out(pool: PgPool) {
             .contains("Invalid username or password. Please try again."),
         "with the error"
     );
+    // The API answers an empty name 400, as Jellyfin does.
+    let nameless = send(&f, "POST", "/web/login", None, Some("username=&password=x")).await;
+    assert_eq!(nameless.status(), StatusCode::OK, "the form again");
+    assert!(
+        text(nameless)
+            .await
+            .contains("Invalid username or password. Please try again."),
+        "with the error"
+    );
     let signed_in = send(
         &f,
         "POST",

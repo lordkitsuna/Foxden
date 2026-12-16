@@ -1,8 +1,9 @@
 //! `AssCanvas`: measures and draws laid-out ASS events on a Canvas 2D
 //! context, the browser shaping the text. ASS font sizes are line
 //! heights (ascent plus descent), so each font's CSS size per ASS size
-//! is measured once. Shadows and outlines are drawn opaque on a scratch
-//! canvas and copied with their colour's opacity (and blur), so that
+//! comes from its file's extent when the video carries it, and is
+//! measured once otherwise. Shadows and outlines are drawn opaque on a
+//! scratch canvas and copied with their colour's opacity (and blur), so that
 //! overlapping strokes never darken; the outline's inside is cut out
 //! where the text goes, as libass does. Runs are rotated and sheared
 //! about the event's origin, sweeping karaoke fills part of a run, and
@@ -20,6 +21,7 @@ use foxden_ass::Affine;
 use foxden_ass::AssColor;
 use foxden_ass::ColorSlot;
 use foxden_ass::EventLayout;
+use foxden_ass::FontNames;
 use foxden_ass::Line;
 use foxden_ass::Piece;
 use foxden_ass::Point;
@@ -28,6 +30,7 @@ use foxden_ass::Scale;
 use foxden_ass::StyledEvent;
 use foxden_ass::TextItem;
 use foxden_ass::TextMeasure;
+use foxden_ass::ass_fonts;
 
 /// The size fonts are measured at.
 const MEASURE_SIZE: f64 = 100.0;
@@ -57,6 +60,8 @@ pub struct AssCanvas {
     /// The picture's top-left corner in the canvas (CSS pixels).
     pub picture_origin: Point,
     fonts: HashMap<String, FontMetrics>,
+    /// The fonts the video carries, as read from their files.
+    carried: Vec<FontNames>,
 }
 
 /// What every run of an event is drawn with.
@@ -90,6 +95,7 @@ impl AssCanvas {
         context: CanvasRenderingContext2d,
         scratch: HtmlCanvasElement,
         scratch_context: CanvasRenderingContext2d,
+        carried: Vec<FontNames>,
     ) -> Self {
         Self {
             context,
@@ -98,6 +104,7 @@ impl AssCanvas {
             pixel_ratio: 1.0,
             picture_origin: NOWHERE,
             fonts: HashMap::new(),
+            carried,
         }
     }
 
@@ -179,6 +186,20 @@ impl AssCanvas {
         let key = format!("{}|{}|{}", style.font_name, style.weight, style.italic);
         if let Some(metrics) = self.fonts.get(&key) {
             return *metrics;
+        }
+        // The canvas measures hhea's height, where libass uses the OS/2
+        // Windows one: a carried font's file says which.
+        let carried =
+            ass_fonts::extent_for(&self.carried, &style.font_name, style.weight, style.italic)
+                .and_then(|extent| {
+                    Some(FontMetrics {
+                        css_per_size: extent.ems_per_size()?,
+                        ascent_ratio: extent.ascent_ratio(),
+                    })
+                });
+        if let Some(metrics) = carried {
+            self.fonts.insert(key, metrics);
+            return metrics;
         }
         self.context.set_font(&css_font(style, MEASURE_SIZE));
         let measured = self.context.measure_text("H").ok();

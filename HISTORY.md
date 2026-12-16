@@ -7347,3 +7347,22 @@ the letter bar took three lines (one scrolling row now).
 - Checked in headless Chromium against a preview server, driven from
   another session over the API.
 
+
+## Fix: what real media found
+A test server with real releases (MKV, h264 with AAC, FLAC or E-AC3,
+fansub ASS with a dozen attached fonts, SRT) turned up three faults
+the generated test media did not:
+- Font attachments answered 404 on a video's first play: the player
+  asks for every font at once, each request ran the folder's whole
+  extraction, and the runs clashed on the same `.partial` files.
+  Extractions of a folder now take turns (`foxden_api::KeyGates`, the
+  subtitle cache's per-source gate made generic and shared with it);
+  burn-in takes the same turn.
+- The web client drew ASS text 12% too large in fonts like Roboto: the
+  canvas measures hhea's ascent and descent, libass the OS/2 Windows
+  ones. `ass_fonts` now reads each carried font's extent (`LineExtent`,
+  `extent_for`) and the canvas sizes carried fonts from it; checked
+  against libass frames of the same file, the lines now match to the
+  pixel.
+- Signing in with an empty name showed the bare error page (the API's
+  400): the sign-in form now says the name or password is wrong.

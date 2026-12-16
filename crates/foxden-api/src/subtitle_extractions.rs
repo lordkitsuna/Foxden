@@ -4,12 +4,9 @@
 //! cache missing or stale waits for an extraction already running
 //! instead of starting its own (ADR 0021).
 
-use std::collections::HashMap;
 use std::path::Path;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::Mutex;
-use std::sync::MutexGuard;
 
 use foxden_core::MediaStream;
 use foxden_core::MediaStreamType;
@@ -21,9 +18,7 @@ use foxden_probe::ProbeResult;
 use uuid::Uuid;
 
 use crate::ApiError;
-
-/// A source's turn to extract.
-type Gate = Arc<tokio::sync::Mutex<()>>;
+use crate::key_gates::KeyGates;
 
 /// Where a subtitle stream's cached track comes from: the file extracted
 /// and its cache folder's id.
@@ -67,7 +62,7 @@ fn is_mks(path: &str) -> bool {
 #[derive(Debug)]
 pub struct SubtitleExtractions {
     data_path: PathBuf,
-    gates: Mutex<HashMap<Uuid, Gate>>,
+    gates: KeyGates<Uuid>,
 }
 
 impl SubtitleExtractions {
@@ -76,7 +71,7 @@ impl SubtitleExtractions {
     pub fn new(data_path: PathBuf) -> Self {
         Self {
             data_path,
-            gates: Mutex::new(HashMap::new()),
+            gates: KeyGates::default(),
         }
     }
 
@@ -98,8 +93,7 @@ impl SubtitleExtractions {
         source: &Path,
         images: bool,
     ) -> Result<SubtitleCache, ApiError> {
-        let gate = self.gate(media_source_id);
-        let turn = gate.lock().await;
+        let turn = self.gates.turn(media_source_id).await;
         let cache = self.cache(media_source_id);
         let path = source.to_path_buf();
         let checked = tokio::task::spawn_blocking(move || {
@@ -108,7 +102,6 @@ impl SubtitleExtractions {
         })
         .await;
         drop(turn);
-        self.release(media_source_id, gate);
         let (cache, result) = checked.map_err(|error| ApiError::Internal(error.to_string()))?;
         result.map_err(|error| ApiError::Internal(error.to_string()))?;
         Ok(cache)
@@ -162,32 +155,11 @@ impl SubtitleExtractions {
         source: &Path,
         probe: &ProbeResult,
     ) -> Result<usize, SubtitleCacheError> {
-        let gate = self.gate(media_source_id);
-        let turn = gate.blocking_lock();
+        let turn = self.gates.blocking_turn(media_source_id);
         let stored = self
             .cache(media_source_id)
             .store_extracted(source, probe, false);
         drop(turn);
-        self.release(media_source_id, gate);
         stored
-    }
-
-    fn gates(&self) -> MutexGuard<'_, HashMap<Uuid, Gate>> {
-        self.gates
-            .lock()
-            .expect("no code panics while holding the gate map")
-    }
-
-    fn gate(&self, media_source_id: Uuid) -> Gate {
-        Arc::clone(self.gates().entry(media_source_id).or_default())
-    }
-
-    /// Forgets the gate once nobody else holds or waits for it.
-    fn release(&self, media_source_id: Uuid, gate: Gate) {
-        let mut gates = self.gates();
-        // The map's copy and `gate` are the only ones left.
-        if Arc::strong_count(&gate) == 2 {
-            gates.remove(&media_source_id);
-        }
     }
 }

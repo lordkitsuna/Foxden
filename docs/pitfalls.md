@@ -1219,8 +1219,11 @@ SQL were never affected.
   behind `Box<dyn AssDisplay>`), or the splitter leaves it in a shared
   chunk.
 - ASS font sizes are line heights (ascent plus descent, as VSFilter's
-  `lfHeight`), not CSS em sizes: measure each font's bounding box once
-  and scale. Canvas `letterSpacing` is not in web-sys 0.3.107 (set it
+  `lfHeight`), not CSS em sizes. libass takes the OS/2 Windows ascent
+  and descent; Canvas `fontBoundingBox*` gives hhea's, which is smaller
+  for many fonts (Roboto by 12%): take a carried font's extent from its
+  file (`ass_fonts::extent_for`), and measure the bounding box only for
+  fonts the video does not carry. Canvas `letterSpacing` is not in web-sys 0.3.107 (set it
   with `Reflect`). Semi-transparent outlines and shadows drawn with
   `strokeText` over `fillText` darken where they overlap: draw them
   opaque on a scratch canvas and copy with `globalAlpha`.
@@ -1417,6 +1420,12 @@ SQL were never affected.
   as libass gets them from fontconfig.
 - Font sizes are libass's: the ASS size is the OS/2 Windows ascent plus
   descent (hhea when absent), not the em.
+- A player asks for all of a video's fonts at once, and each request
+  for a missing font starts the folder's extraction: unserialized, they
+  clashed on the same `.partial` files and the losers answered 404 (seen
+  on real releases with a dozen fonts on slow storage). Extractions of a
+  folder take turns (`AppState::attachment_extractions`, `KeyGates`),
+  and a request that waited looks for its file again first.
 - On the GPU path (P16.10e) `AssRasterizer::render` answers `Unchanged`
   while the same events show; each segment's encode starts a new
   pipeline with nothing uploaded, so it calls `forget()` first, or a

@@ -49,6 +49,7 @@ use foxden_providers::MetadataProviders;
 use foxden_providers::RemoteImageFetcher;
 
 use crate::ImageService;
+use crate::KeyGates;
 use crate::QuickConnect;
 use crate::ServerEnvironment;
 use crate::ServerWarnings;
@@ -138,6 +139,8 @@ pub struct AppState {
     pub hls_jobs: Arc<HlsJobs>,
     /// The subtitle cache and its extractions (ADR 0021).
     pub subtitle_extractions: Arc<SubtitleExtractions>,
+    /// One font extraction per attachment folder at a time.
+    pub attachment_extractions: Arc<KeyGates<PathBuf>>,
     /// The running ffmpeg jobs.
     pub transcodes: Arc<TranscodeManager>,
     /// What each device's transcode makes, for its session.
@@ -252,6 +255,7 @@ impl AppState {
             metadata_providers,
             hls_jobs: Arc::new(HlsJobs::new()),
             subtitle_extractions,
+            attachment_extractions: Arc::new(KeyGates::default()),
             transcodes,
             transcode_summaries: Arc::new(TranscodeSummaries::new()),
             encoder_speeds: Arc::new(EncoderSpeeds::default()),

@@ -49,6 +49,7 @@ pub(crate) async fn prepare(
         sources.push(PathBuf::from(path));
     }
     let folder = fonts.clone();
+    let turn = state.attachment_extractions.turn(fonts.clone()).await;
     let extracted = tokio::task::spawn_blocking(move || {
         for source in sources {
             if let Err(error) = attachment_extraction::extract_attachments(&source, &folder) {
@@ -57,6 +58,7 @@ pub(crate) async fn prepare(
         }
     })
     .await;
+    drop(turn);
     if let Err(error) = extracted {
         tracing::warn!(%error, "attachment extraction stopped");
     }

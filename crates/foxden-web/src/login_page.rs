@@ -4,6 +4,7 @@
 use axum::Form;
 use axum::extract::Query;
 use axum::extract::State;
+use axum::http::StatusCode;
 use axum::http::header;
 use axum::response::IntoResponse;
 use axum::response::Redirect;
@@ -81,7 +82,9 @@ pub async fn submit(
             access_token: Some(token),
             ..
         }) => signed_in(&caller, &token, next.as_deref()),
-        Ok(_) | Err(ApiFailure::Unauthorized) => {
+        // An empty name is a 400 (a form sent without the browser's
+        // `required` check).
+        Ok(_) | Err(ApiFailure::Unauthorized | ApiFailure::Status(StatusCode::BAD_REQUEST)) => {
             form(&state, &caller, Some("MessageInvalidUser"), next).await
         }
         Err(failure) => PageError(failure).into_response(),

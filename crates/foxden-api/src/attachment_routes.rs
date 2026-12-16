@@ -6,7 +6,7 @@
 //! may see. The file comes from the source's attachment folder, where
 //! burn-in extracts them too (`burn_in_files`); a missing one is extracted
 //! natively first (Matroska only; images are never extracted, where
-//! Jellyfin refuses only `mjpeg`).
+//! Jellyfin refuses only `mjpeg`), one extraction per folder at a time.
 
 use std::path::PathBuf;
 
@@ -143,11 +143,18 @@ async fn extracted_file(
     let Some(media) = source.path.clone().map(PathBuf::from) else {
         return Ok(path);
     };
+    // A player asks for every font at once: the first request extracts
+    // them all, the others wait for it.
+    let turn = state.attachment_extractions.turn(folder.clone()).await;
+    if tokio::fs::try_exists(&path).await.unwrap_or(false) {
+        return Ok(path);
+    }
     let extracted = tokio::task::spawn_blocking(move || {
         attachment_extraction::extract_attachments(&media, &folder)
     })
     .await
     .map_err(|error| ApiError::Internal(error.to_string()))?;
+    drop(turn);
     if let Err(error) = extracted {
         tracing::warn!(%error, "cannot extract attachments");
     }

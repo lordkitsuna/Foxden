@@ -32,6 +32,7 @@ pub use ass_collisions::Candidate;
 pub use ass_collisions::Direction;
 pub use ass_color::AssColor;
 pub use ass_fonts::FontNames;
+pub use ass_fonts::LineExtent;
 pub use ass_layout::EventLayout;
 pub use ass_layout::Line;
 pub use ass_layout::Piece;

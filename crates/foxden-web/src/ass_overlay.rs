@@ -33,6 +33,7 @@ use web_sys::wasm_bindgen::closure::Closure;
 
 use foxden_ass::AssScript;
 use foxden_ass::AssTrack;
+use foxden_ass::FontNames;
 use foxden_ass::Point;
 use foxden_ass::Scale;
 use foxden_ass::ass_fonts;
@@ -120,12 +121,12 @@ async fn start(setup: AssSetup) -> Result<Box<dyn AssDisplay>, AssError> {
     let state = Rc::new(RefCell::new(Overlay {
         video: setup.video,
         canvas,
-        drawing: AssCanvas::new(context, scratch, scratch_context),
+        drawing: AssCanvas::new(context, scratch, scratch_context, fonts.names),
         track,
         offset: setup.offset,
         drawn: None,
         frame_request: None,
-        fonts,
+        fonts: fonts.faces,
     }));
     let display = AssOverlay {
         state: Rc::clone(&state),
@@ -364,14 +365,22 @@ async fn fetch(url: &str) -> Result<Response, AssError> {
     Ok(response)
 }
 
+/// The fonts added to the document.
+#[derive(Default)]
+struct LoadedFonts {
+    faces: Vec<FontFace>,
+    /// What their files say about them.
+    names: Vec<FontNames>,
+}
+
 /// Fetches the fonts and adds them to the document under the names
 /// their files give; gives up on what is not loaded within a few
-/// seconds. The faces added.
-async fn load_fonts(urls: &[String]) -> Vec<FontFace> {
+/// seconds.
+async fn load_fonts(urls: &[String]) -> LoadedFonts {
     let Some(document) = web_sys::window().and_then(|window| window.document()) else {
-        return Vec::new();
+        return LoadedFonts::default();
     };
-    let added = Rc::new(RefCell::new(Vec::new()));
+    let added = Rc::new(RefCell::new(LoadedFonts::default()));
     let loads = Array::new();
     for url in urls {
         let url = url.clone();
@@ -383,11 +392,13 @@ async fn load_fonts(urls: &[String]) -> Vec<FontFace> {
                 let buffer: ArrayBuffer =
                     JsFuture::from(response.array_buffer()?).await?.dyn_into()?;
                 let bytes = Uint8Array::new(&buffer).to_vec();
-                for face in faces(&bytes, &buffer) {
+                let names = ass_fonts::read(&bytes);
+                for face in faces(&names, &buffer) {
                     fonts.add(&face)?;
                     drop(JsFuture::from(face.load()?).await);
-                    added.borrow_mut().push(face);
+                    added.borrow_mut().faces.push(face);
                 }
+                added.borrow_mut().names.extend(names);
                 Ok(())
             }
             .await;
@@ -414,11 +425,11 @@ async fn load_fonts(urls: &[String]) -> Vec<FontFace> {
     added.take()
 }
 
-/// The faces of a font file: one per family name (with its weight and
-/// slant) and one per full or PostScript name.
-fn faces(bytes: &[u8], buffer: &ArrayBuffer) -> Vec<FontFace> {
+/// The faces of a font file whose fonts are `names`: one per family
+/// name (with its weight and slant) and one per full or PostScript name.
+fn faces(names: &[FontNames], buffer: &ArrayBuffer) -> Vec<FontFace> {
     let mut faces = Vec::new();
-    for font in ass_fonts::read(bytes) {
+    for font in names {
         let descriptors = FontFaceDescriptors::new();
         descriptors.set_weight(&font.weight.to_string());
         descriptors.set_style(if font.italic { "italic" } else { "normal" });

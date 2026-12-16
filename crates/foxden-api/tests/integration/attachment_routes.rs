@@ -19,20 +19,23 @@ use foxden_db::ItemMedia;
 use sqlx::PgPool;
 use tower::ServiceExt;
 
-/// `ass_vtt_subs.mkv` with `font.ttf` (holding `font`) attached, in
-/// `folder`.
-fn with_font(folder: &Path, font: &[u8]) -> PathBuf {
-    let font_path = folder.join("font.ttf");
-    std::fs::write(&font_path, font).expect("font");
+/// `ass_vtt_subs.mkv` with `fonts` (file names and contents) attached,
+/// in `folder`.
+fn with_fonts(folder: &Path, fonts: &[(&str, &[u8])]) -> PathBuf {
     let path = folder.join("styled.mkv");
     let ffmpeg = common::real_ffmpeg().expect("ffmpeg").ffmpeg;
     let source =
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../testdata/media/ass_vtt_subs.mkv");
-    let status = Command::new(ffmpeg)
+    let mut command = Command::new(ffmpeg);
+    command
         .args(["-hide_banner", "-loglevel", "error", "-y", "-i"])
-        .arg(source)
-        .arg("-attach")
-        .arg(&font_path)
+        .arg(source);
+    for (name, font) in fonts {
+        let font_path = folder.join(name);
+        std::fs::write(&font_path, font).expect("font");
+        command.arg("-attach").arg(&font_path);
+    }
+    let status = command
         .args([
             "-metadata:s:t",
             "mimetype=font/ttf",
@@ -76,7 +79,7 @@ async fn attached_fonts_are_served(pool: PgPool) {
     };
     let temp = tempfile::tempdir().expect("temp dir");
     let font = b"a font, as far as serving goes";
-    common::store_as_heat(&f, &with_font(temp.path(), font)).await;
+    common::store_as_heat(&f, &with_fonts(temp.path(), &[("font.ttf", font)])).await;
     let media = ItemMedia {
         item: f.heat.id,
         streams: Vec::new(),
@@ -128,5 +131,83 @@ async fn attached_fonts_are_served(pool: PgPool) {
     ] {
         let (status, _, _) = fetch(&f, &uri).await;
         assert_eq!(status, StatusCode::NOT_FOUND, "{why}");
+    }
+}
+
+/// A player asks for all the fonts at once: the requests wait for the
+/// extraction already running on the folder instead of racing it (on a
+/// slow disk, racing requests answered 404).
+#[foxden_test_database::test]
+async fn fonts_asked_for_at_once_wait_for_one_extraction(pool: PgPool) {
+    let Some(f) = common::fixture_with_real_ffmpeg(pool).await else {
+        return;
+    };
+    let temp = tempfile::tempdir().expect("temp dir");
+    let names: Vec<String> = (0..4).map(|n| format!("font{n}.ttf")).collect();
+    let contents: Vec<Vec<u8>> = (0..4)
+        .map(|n| format!("font {n} ").repeat(1000).into_bytes())
+        .collect();
+    let fonts: Vec<(&str, &[u8])> = names
+        .iter()
+        .zip(&contents)
+        .map(|(name, font)| (name.as_str(), font.as_slice()))
+        .collect();
+    common::store_as_heat(&f, &with_fonts(temp.path(), &fonts)).await;
+    let attachments = (0..4)
+        .map(|n| MediaAttachment {
+            index: 3 + n,
+            file_name: Some(format!("font{n}.ttf")),
+            mime_type: Some("font/ttf".to_owned()),
+            ..MediaAttachment::default()
+        })
+        .collect();
+    let media = ItemMedia {
+        item: f.heat.id,
+        streams: Vec::new(),
+        chapters: Vec::new(),
+        attachments,
+    };
+    f.database
+        .items()
+        .save_media(&[&media])
+        .await
+        .expect("media");
+    let id = f.heat.id.as_uuid();
+    let hyphenated = id.hyphenated().to_string();
+    let folder = f
+        .data_path
+        .join("attachments")
+        .join(&hyphenated[..2])
+        .join(&hyphenated);
+    let simple = id.simple().to_string();
+
+    // An extraction is running on the folder.
+    let running = f.state.attachment_extractions.turn(folder).await;
+    let mut requests = Vec::new();
+    for n in 0..4 {
+        let app = f.app.clone();
+        let uri = format!("/Videos/{simple}/{simple}/Attachments/{}", 3 + n);
+        requests.push(tokio::spawn(async move {
+            let request = Request::builder()
+                .uri(uri)
+                .body(Body::empty())
+                .expect("request");
+            let response = app.oneshot(request).await.expect("infallible");
+            let status = response.status();
+            let bytes = body::to_bytes(response.into_body(), usize::MAX)
+                .await
+                .expect("body");
+            (status, bytes.to_vec())
+        }));
+    }
+    let mut requests = requests.into_iter();
+    let mut first = requests.next().expect("four requests");
+    let waited = tokio::time::timeout(std::time::Duration::from_secs(3), &mut first).await;
+    assert!(waited.is_err(), "the requests wait for it");
+    drop(running);
+    for (n, request) in std::iter::once(first).chain(requests).enumerate() {
+        let (status, body) = request.await.expect("the request ran");
+        assert_eq!(status, StatusCode::OK, "font {n}");
+        assert_eq!(body, contents[n], "font {n}");
     }
 }
