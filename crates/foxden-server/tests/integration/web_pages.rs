@@ -786,9 +786,18 @@ async fn browser_kept_fields(f: &Fixture, cookie: &str) {
         "data-cookie=\"foxden_language\" data-cookie-path=\"/web\"",
         "<option value=\"bn_BD\">",
         "Display language",
+        &format!("data-key=\"{user_id}-screensaver\""),
+        &format!("data-key=\"{user_id}-screensaverTime\""),
+        &format!("data-key=\"{user_id}-backdropScreensaverInterval\""),
+        "<option value=\"backdropscreensaver\">",
     ] {
         assert!(display.contains(expected), "{expected}: {display}");
     }
+    let shell = page_text(f, cookie, "/web/").await;
+    assert!(
+        shell.contains(&format!("data-user=\"{user_id}\"")),
+        "the page script's user: {shell}"
+    );
 }
 
 /// The favourites page: jellyfin-web's empty message, then a favourite

@@ -3,7 +3,7 @@
 //! in the browser there; with the user's display preferences here, as
 //! the server decides what a page plays), in a plain form; the display language, kept in the browser as jellyfin-web
 //! keeps it and in the cookie our pages are rendered by
-//! (`local_fields::language_field`).
+//! (`local_fields::display_fields`), with the screensaver's settings.
 
 use axum::extract::State;
 use axum::http::HeaderMap;
@@ -40,7 +40,7 @@ pub async fn show(State(state): State<WebState>, caller: Caller) -> Result<Respo
         .in_section(Section::Other);
     let text = caller.translations();
     let title = text.get("Settings");
-    let language = local_fields::language_field(&caller, &shell.user_id, text);
+    let language = local_fields::display_fields(&caller, &shell.user_id, text);
     let spoilers = shell.spoilers;
     let theme = shell.theme;
     let body = move || {

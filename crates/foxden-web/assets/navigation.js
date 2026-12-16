@@ -349,6 +349,112 @@
     true,
   );
 
+  // The screensaver (P23.8i), as jellyfin-web's manager: after the idle
+  // time chosen in this browser (none by default), unless a video other
+  // than a theme plays; any input hides it. The backdrop one shows random
+  // backdrops of movies, shows and artists with their names; the logo
+  // one, ours drifting on black.
+  const saverSetting = (name) => {
+    const user = document.querySelector("main#content")?.dataset.user;
+    return user ? localStorage.getItem(`${user}-${name}`) : null;
+  };
+  let lastInput = Date.now();
+  let saver = null;
+  function hideSaver() {
+    if (!saver) return;
+    clearInterval(saver.timer);
+    saver.element.remove();
+    saver = null;
+  }
+  for (const type of ["mousemove", "mousedown", "keydown", "touchstart", "wheel"]) {
+    window.addEventListener(
+      type,
+      () => {
+        lastInput = Date.now();
+        hideSaver();
+      },
+      { capture: true, passive: true },
+    );
+  }
+  // A video stopping counts as activity (jellyfin-web's `playbackstop`).
+  for (const type of ["pause", "ended"]) {
+    document.addEventListener(
+      type,
+      (event) => {
+        if (event.target instanceof HTMLVideoElement) lastInput = Date.now();
+      },
+      true,
+    );
+  }
+  async function showSaver(kind) {
+    const element = document.createElement("div");
+    element.className = `screensaver ${kind === "logoscreensaver" ? "logo-saver" : "backdrop-saver"}`;
+    element.setAttribute("aria-hidden", "true");
+    document.body.append(element);
+    saver = { element, timer: null };
+    if (kind === "logoscreensaver") {
+      const logo = document.createElement("img");
+      logo.alt = "";
+      logo.src = document.querySelector(".brand img")?.src || "";
+      element.append(logo);
+      return;
+    }
+    const token = new URL(document.body.dataset.socket || "", base).searchParams.get("api_key");
+    const query =
+      "Items?ImageTypes=Backdrop&EnableImageTypes=Backdrop&IncludeItemTypes=Movie,Series,MusicArtist" +
+      "&SortBy=Random&Recursive=true&ImageTypeLimit=1&Limit=200";
+    let items = [];
+    try {
+      const response = await fetch(new URL(query, base), { headers: { "X-Emby-Token": token || "" } });
+      if (response.ok) items = (await response.json()).Items || [];
+    } catch {}
+    if (saver?.element !== element) return;
+    const width = Math.round(screen.width * (window.devicePixelRatio || 1));
+    const slides = items
+      .filter((item) => item.BackdropImageTags?.length > 0)
+      .map((item) => ({
+        src: new URL(`Items/${item.Id}/Images/Backdrop/0?tag=${item.BackdropImageTags[0]}&quality=90&maxWidth=${width}`, base).href,
+        title: item.Name || "",
+      }));
+    if (!slides.length) {
+      hideSaver();
+      return;
+    }
+    const caption = document.createElement("p");
+    caption.className = "caption";
+    element.append(caption);
+    let index = 0;
+    const next = () => {
+      const slide = slides[index % slides.length];
+      index += 1;
+      const picture = document.createElement("img");
+      picture.alt = "";
+      picture.addEventListener("load", () => {
+        for (const old of element.querySelectorAll("img.current")) {
+          old.classList.remove("current");
+          setTimeout(() => old.remove(), 1500);
+        }
+        picture.classList.add("current");
+        caption.textContent = slide.title;
+      });
+      picture.addEventListener("error", () => picture.remove());
+      picture.src = slide.src;
+      element.insertBefore(picture, caption);
+    };
+    next();
+    const seconds = parseInt(saverSetting("backdropScreensaverInterval"), 10) || 5;
+    saver.timer = setInterval(next, seconds * 1000);
+  }
+  setInterval(() => {
+    if (saver || document.hidden) return;
+    const kind = saverSetting("screensaver");
+    if (kind !== "backdropscreensaver" && kind !== "logoscreensaver") return;
+    const idle = (parseInt(saverSetting("screensaverTime"), 10) || 180) * 1000;
+    if (Date.now() - lastInput < idle) return;
+    if ([...document.querySelectorAll("video")].some((video) => !video.paused && !isTheme(video))) return;
+    showSaver(kind);
+  }, 5000);
+
   async function go(url, options = {}) {
     const current = ++navigation;
     let response;

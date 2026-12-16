@@ -7515,3 +7515,20 @@ in the full checks; `count_queries` now rebuilds tracing's callsite
 interest cache after setting its subscriber (a stale "never" interest
 is the likely cause), with `tracing-core` (already in the lockfile, MIT)
 added as a dev-dependency for it (docs/pitfalls.md).
+
+## P23.8i: the screensaver
+
+jellyfin-web's screensavers in foxden-web. The display settings page
+gains its three fields (screensaver: none, backdrop or logo, none by
+default; idle time, 180 seconds; backdrop interval, 5 seconds), kept in
+the browser under jellyfin-web's own per-user keys
+(`{user id}-screensaver` and so on) by the `LocalSettings` island,
+which now handles number inputs too. The app shell names the user on
+`main#content` (`data-user`) so the page script can read those keys.
+`navigation.js` checks every 5 seconds, as jellyfin-web's manager does:
+past the idle time since the last input or video stop, with no video
+playing (theme videos aside), it shows the backdrop screensaver (random
+backdrops of movies, shows and artists from jellyfin-web's own Items
+query, cross-faded with their names) or the logo one (ours drifting on
+black, still for reduced motion); any input hides it. Checked in a
+browser on a preview server.

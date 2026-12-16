@@ -37,6 +37,7 @@ pub fn AppShell(shell: ShellData, children: Children) -> impl IntoView {
     };
     let music = shell.music.clone();
     let sync_play = shell.sync_play.clone();
+    let user_id = shell.user_id.clone();
     let rights = MenuRights {
         collections: shell.manages_collections,
         delete: shell.deletes_content,
@@ -63,7 +64,9 @@ pub fn AppShell(shell: ShellData, children: Children) -> impl IntoView {
             <UserMenu name=shell.user_name/>
         </header>
         <Drawer views=shell.views section=shell.section is_administrator=shell.is_administrator/>
-        <main id="content" class="content">{children()}</main>
+        // The user, for the settings the page script reads from the
+        // browser's storage (the screensaver's).
+        <main id="content" class="content" data-user=user_id>{children()}</main>
         <div id="dock" class="dock"></div>
         <div id="sync-play-bar">{sync_play.map(|target| view! { <SyncPlayBar target=target/> })}</div>
         <div id="music-bar">{music.map(|target| view! { <MusicPlayer target=target/> })}</div>

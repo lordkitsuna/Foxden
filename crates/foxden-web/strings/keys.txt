@@ -869,3 +869,10 @@ ThemeSongs
 ThemeVideos
 EnableThemeSongsHelp
 EnableThemeVideosHelp
+LabelScreensaver
+LabelScreensaverTime
+LabelScreensaverTimeHelp
+LabelBackdropScreensaverInterval
+LabelBackdropScreensaverIntervalHelp
+BackdropScreensaver
+LogoScreensaver

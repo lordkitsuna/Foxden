@@ -203,6 +203,7 @@
  "LabelReasonForTranscoding": "Ástæða fyrir umkóðun",
  "LabelReleaseDate": "Útgáfudagur",
  "LabelRequireHttps": "Krefjast HTTPS",
+ "LabelScreensaver": "Skjáhvíla",
  "LabelSegmentKeepSeconds": "Tími til að halda bútum",
  "LabelSegmentKeepSecondsHelp": "Tími í sekúndum sem bútum er haldið eftir að biðlarinn halar þeim niður. Virkar einungis ef heimilt er að eyða bútum.",
  "LabelThrottleDelaySeconds": "Takmarka eftir",

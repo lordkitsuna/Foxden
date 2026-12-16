@@ -86,9 +86,12 @@ pub fn subtitle_fields(text: Translations) -> impl IntoView + use<> {
     )
 }
 
-/// The display page's language choice, kept as jellyfin-web keeps it
-/// (`{user id}-language`) and in the cookie our pages are rendered by.
-pub fn language_field(caller: &Caller, user_id: &str, text: Translations) -> impl IntoView + use<> {
+/// The display page's fields: the language, kept as jellyfin-web keeps
+/// it (`{user id}-language`) and in the cookie our pages are rendered
+/// by, and the screensaver (`{user id}-screensaver`, its idle time and
+/// the backdrops' interval, as jellyfin-web's; the page script reads
+/// them).
+pub fn display_fields(caller: &Caller, user_id: &str, text: Translations) -> impl IntoView + use<> {
     let options = translation_table::LANGUAGE_CHOICES
         .iter()
         .map(|(value, name)| view! { <option value=*value>{*name}</option> })
@@ -110,8 +113,38 @@ pub fn language_field(caller: &Caller, user_id: &str, text: Translations) -> imp
                 </select>
                 <span class="settings-hint">{text.get("LabelDisplayLanguageHelp")}</span>
             </label>
+            {screensaver_fields(user_id, text)}
         },
     )
+}
+
+/// jellyfin-web's screensaver choice (none by default), idle time (180
+/// seconds) and backdrop interval (5 seconds).
+fn screensaver_fields(user_id: &str, text: Translations) -> impl IntoView + use<> {
+    let savers = [
+        ("none", "None"),
+        ("backdropscreensaver", "BackdropScreensaver"),
+        ("logoscreensaver", "LogoScreensaver"),
+    ]
+    .into_iter()
+    .map(|(value, label)| view! { <option value=value>{text.get(label)}</option> })
+    .collect_view();
+    view! {
+        <label class="settings-field">
+            {text.get("LabelScreensaver")}
+            <select data-key=format!("{user_id}-screensaver")>{savers}</select>
+        </label>
+        <label class="settings-field">
+            {text.get("LabelScreensaverTime")}
+            <input type="number" min="5" max="86400" step="1" value="180" data-key=format!("{user_id}-screensaverTime")/>
+            <span class="settings-hint">{text.get("LabelScreensaverTimeHelp")}</span>
+        </label>
+        <label class="settings-field">
+            {text.get("LabelBackdropScreensaverInterval")}
+            <input type="number" min="1" max="3600" step="1" value="5" data-key=format!("{user_id}-backdropScreensaverInterval")/>
+            <span class="settings-hint">{text.get("LabelBackdropScreensaverIntervalHelp")}</span>
+        </label>
+    }
 }
 
 /// The fields' container, with the note that they stay in this browser

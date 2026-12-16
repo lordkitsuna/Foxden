@@ -2220,7 +2220,7 @@ answers for clients.
     Playlists tabs.
   - P23.8g (done) foxden-web: media info and scenes on item pages.
   - P23.8h (done) foxden-web: theme songs and videos (opt-in).
-  - P23.8i foxden-web: the screensaver.
+  - P23.8i (done) foxden-web: the screensaver.
   - P23.8j foxden-web: the rest of the display, home, playback and
     subtitle style settings our client acts on.
   - P23.8k foxden-web: branding (custom CSS, login disclaimer) and its

@@ -406,6 +406,7 @@
  "LabelRequireHttps": "Deviĝi HTTPS",
  "LabelRequireHttpsHelp": "Se elektite, la servilo aŭtomate redirektos ĉiujn petojn per HTTP al HTTPS. Ĉi tio ne efikas se la servilo ne aŭskultas sur HTTPS.",
  "LabelScheduledTaskLastRan": "Lasta lanĉo je {0}, prenante {1}.",
+ "LabelScreensaver": "Ekrankurteno",
  "LabelSeasonNumber": "Sezona numero",
  "LabelServerName": "Servila nomo",
  "LabelServerNameHelp": "Ĉi tiu nomo estos uzata por identigi la servilon kaj defaŭlta al la gastignomo de la servilo.",

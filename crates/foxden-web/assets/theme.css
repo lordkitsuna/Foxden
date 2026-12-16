@@ -868,3 +868,21 @@ fieldset.access legend { padding: 0 6px; font-weight: 600; }
 .media-facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 0; font-size: 0.9rem; }
 .media-facts dt { color: var(--muted); }
 .media-facts dd { margin: 0; overflow-wrap: anywhere; }
+
+/* The screensaver (P23.8i) */
+.screensaver { position: fixed; inset: 0; z-index: 1000; background: #000; cursor: none; overflow: hidden; }
+.backdrop-saver img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 1.2s ease; }
+.backdrop-saver img.current { opacity: 1; }
+.backdrop-saver .caption { position: absolute; left: 4vw; bottom: 5vh; margin: 0; color: #fff; font-size: clamp(1.4rem, 3vw, 2.6rem); font-weight: 700; text-shadow: 0 2px 14px rgb(0 0 0 / 0.85); }
+.logo-saver img { position: absolute; width: min(200px, 30vw); opacity: 0.85; animation: saver-drift 40s ease-in-out infinite alternate; }
+@keyframes saver-drift {
+  0% { left: 8%; top: 12%; }
+  25% { left: 62%; top: 64%; }
+  50% { left: 74%; top: 14%; }
+  75% { left: 14%; top: 60%; }
+  100% { left: 44%; top: 36%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .logo-saver img { animation: none; left: calc(50% - min(100px, 15vw)); top: 40%; }
+  .backdrop-saver img { transition: none; }
+}

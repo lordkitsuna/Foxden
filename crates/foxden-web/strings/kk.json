@@ -406,6 +406,7 @@
  "LabelRequireHttps": "HTTPS qajet etedı",
  "LabelRequireHttpsHelp": "Belgılengen bolsa, server HTTP arqyly kelgen barlyq saualdardy HTTPS üşın avtomatty bağyttaidy. Eger server HTTPS-portyn tyñdamasa, būl eşqandai äser etpeidı.",
  "LabelScheduledTaskLastRan": "Keiıngı qosylğany {0}, {1} aldy.",
+ "LabelScreensaver": "Ekran saqtağyş",
  "LabelSeasonNumber": "Mausym nömırı",
  "LabelServerName": "Server aty",
  "LabelServerNameHelp": "Būl atau serverdı anyqtau üşın paidalanylady jäne serverdıñ tüiın atauyna ädepkı bolady.",
